@@ -1,0 +1,22 @@
+# Sources and licences
+
+Source code uses the [MIT licence](LICENSE). Bence Damokos dedicates the generated models, procedural geometry and textures, and gallery renders to the public domain under [CC0 1.0 Universal](LICENSE-CC0). [Creative Commons](https://creativecommons.org/publicdomain/zero/1.0/) explains the dedication.
+
+The builder reads the input assets from a local installation. It writes the generated GLBs to `build/`.
+
+| Source | Use |
+| --- | --- |
+| [Blender](https://www.blender.org/about/license/) 5.2.6 LTS | Python builder, glTF import and export, Cycles and OpenImageDenoise |
+| [MPFB](https://static.makehumancommunity.org/mpfb/docs/getting_started.html) 2.0.18 | GPL build-time Blender extension. The [MakeHuman licence notes](https://static.makehumancommunity.org/about/license.html) distinguish code from CC0 assets |
+| MakeHuman core data in MPFB | CC0 base mesh and UV layout, macro and expression targets, `rig.game_engine.json` and `weights.game_engine.json`. See the [shape recipes](blender/human/shapes.py) |
+| [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html), `makehuman_system`, CC0 | Adult skin samples from `middleage_caucasian_female` and `middleage_caucasian_male`. The baker masks the pigment to the face, upper neck and hands and generates pores, normals and roughness |
+| Same CC0 pack | `eyebrow008`, `eyebrow012`, `eyelashes01`, `bluegreen` (`eyes/materials/bluegreen_eye.png`), `teeth_base`, `tongue01` and a brightness sample from `long01` (`hair/long01/long01_diffuse.png`) |
+| [Three.js](https://github.com/mrdoob/three.js/blob/r187/LICENSE) r187 and [pngjs](https://www.npmjs.com/package/pngjs) 7 | Runtime, glTF loader and Node PNG decoding, MIT |
+| [ImageMagick](https://imagemagick.org/) 7 and [DejaVu](https://dejavu-fonts.github.io/) Sans and Sans Mono | Gallery labels, layout and WebP encoding |
+| [de Leva, 1996](https://pubmed.ncbi.nlm.nih.gov/8872282/) and [ANSUR II](https://www.openlab.psu.edu/datasets/ansur2/) | [Arm lengths, shoulder geometry and eight survey comparisons](docs/anthropometry.md) |
+| [Ludewig et al., 2009](https://pmc.ncbi.nlm.nih.gov/articles/PMC2657311/) and McClure et al., 2001 | [Shoulder rhythm](docs/solvers.md), with an animation approximation above the measured range |
+| [Cao et al., 2021](https://doi.org/10.3390/app11135857) | Joint proportions for the [finger chains](src/solvers/grip-hand.mjs) |
+| [Mathiowetz et al., 1985](https://pubmed.ncbi.nlm.nih.gov/3970660/) | Adult grip, tip pinch and palmar pinch reference forces by hand |
+| [Seo and Armstrong, 2009](https://pmc.ncbi.nlm.nih.gov/articles/PMC6756432/) | Finger pad sliding friction on aluminium and rubber for the [load solver](docs/solvers.md#grips-and-loads) |
+
+The scalp hairstyles and their strand atlas, clothing, fabric pattern, footwear, accessories, beard and tattoo are generated here. The builder needs the hair sample from the same system pack as the skin. Each textured GLB records the system asset IDs in `appearance.assetIds`. Check the licences of additional assets before distributing your own builds.

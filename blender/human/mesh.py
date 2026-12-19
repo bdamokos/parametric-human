@@ -1,0 +1,72 @@
+"""Blender mesh objects, levels of detail and shape keys."""
+import bpy
+import numpy as np
+
+
+def coordinates(items, prop='co'):
+    out = np.empty((len(items), 3), np.float32)
+    items.foreach_get(prop, out.ravel())
+    return out
+
+
+def triangles(obj):
+    return sum(len(p.vertices)-2 for p in obj.data.polygons)
+
+
+def create(name, xyz, faces):
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(xyz.tolist(), [], faces)
+    mesh.polygons.foreach_set('use_smooth', np.ones(len(mesh.polygons), bool))
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    return obj
+
+
+def material(name, color, roughness, vertex_color=False):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    shader = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    shader.inputs['Base Color'].default_value = (*color, 1)
+    shader.inputs['Roughness'].default_value = roughness
+    if vertex_color:
+        paint = mat.node_tree.nodes.new('ShaderNodeVertexColor')
+        paint.layer_name = 'Color'
+        mat.node_tree.links.new(paint.outputs['Color'], shader.inputs['Base Color'])
+    return mat
+
+
+def reduce(source, name, offsets, target):
+    """Decimate a copy. The offsets ride along as point attributes, so all
+    shapes share one collapse history."""
+    obj = source.copy()
+    obj.data = source.data.copy()
+    obj.name = obj.data.name = name
+    bpy.context.collection.objects.link(obj)
+    keys = list(offsets)
+    for i, key in enumerate(keys):
+        obj.data.attributes.new(f'offset_{i}', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', offsets[key].astype(np.float32).ravel())
+    modifier = obj.modifiers.new('Reduce', 'DECIMATE')
+    modifier.ratio = target/triangles(source)
+    modifier.use_collapse_triangulate = True
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier=modifier.name)
+    result = {}
+    for i, key in enumerate(keys):
+        attribute = obj.data.attributes[f'offset_{i}']
+        result[key] = coordinates(attribute.data, 'vector').astype(float)
+        obj.data.attributes.remove(attribute)
+    return obj, result
+
+
+def add_keys(obj, offsets):
+    base = coordinates(obj.data.vertices).astype(float)
+    obj.shape_key_add(name='Basis', from_mix=False)
+    for name, offset in offsets.items():
+        key = obj.shape_key_add(name=name, from_mix=False)
+        key.data.foreach_set('co', (base+offset).astype(np.float32).ravel())
+        key.value = 0
+
+
+def bind(obj, armature):
+    obj.parent = armature
+    obj.modifiers.new('Skin', 'ARMATURE').object = armature

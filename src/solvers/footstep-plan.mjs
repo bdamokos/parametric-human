@@ -1,0 +1,328 @@
+// Floor geometry and timing, independent of animation state. Lengths in metres,
+// times in seconds. Facing +Z, anatomical right is -X. Positive yaw turns right.
+import { CatmullRomCurve3, Vector3 } from 'three';
+
+export const degree = Math.PI / 180;
+export const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
+export function smooth(value) {
+  const t = clamp(value);
+  return t * t * (3 - 2 * t);
+}
+export const sign = side => side === 'left' ? 1 : -1;
+export const other = side => side === 'left' ? 'right' : 'left';
+export const left = angle => new Vector3(Math.cos(angle), 0, Math.sin(angle));
+const delta = a => Math.atan2(Math.sin(a), Math.cos(a));
+const direction = d => Math.atan2(-d.x, d.z);
+const open = angle => angle > 0 ? 'right' : 'left';
+const midpoint = (a, b) => a.clone().lerp(b, .5);
+
+function point(value) {
+  const { x, z } = value;
+  if (!Number.isFinite(x) || !Number.isFinite(z)) throw TypeError('Expected finite floor coordinates {x,z}');
+  return new Vector3(x, 0, z);
+}
+
+// Solve the bounded least-squares projection onto sum(lengths) = distance.
+// KKT: every free variable has the same additive correction. Enumerate counts
+// rather than rounding and leaving an awkward partial step at the destination.
+function strides(distance, preferred) {
+  const units = distance / preferred;
+  if (units <= 1.10) return [distance];
+  let best, cost = Infinity;
+  for (let n = 2; n <= 2 + units / .75; ++n) {
+    const cruise = n - 2;
+    // On very short routes there are gaps between feasible counts. Let the
+    // two transition steps absorb these gaps, never the interior strides.
+    const lo = Math.max(.35, (units - 1.18 * cruise) / 2);
+    const hi = Math.min(1.18, (units - .75 * cruise) / 2);
+    if (lo > hi) continue;
+    const slow = clamp(.72, lo, hi), fast = clamp(.85, lo, hi);
+    const edge = clamp(.79 + (units - 1.58 - cruise) / n, slow, fast);
+    const middle = cruise ? (units - 2 * edge) / cruise : 1;
+    const penalty = 2 * (edge - .79) ** 2 + cruise * (middle - 1) ** 2
+      + 4 * (edge - clamp(edge, .72, .85)) ** 2;
+    if (penalty < cost) {
+      cost = penalty;
+      best = Array.from({ length: n }, (_, i) => preferred * (i && i < n - 1 ? middle : edge));
+    }
+  }
+  return best;
+}
+
+// A straight stroke suffices for most swings. If the chord enters the
+// opposite ankle's exclusion disc, take the shorter polar arc around it.
+// A radial interpolation stays outside the disc even through a half-turn.
+function swingPath(from, to, support, side) {
+  const a = from.position.clone().sub(support.position);
+  const b = to.position.clone().sub(support.position);
+  const line = b.clone().sub(a);
+  const nearest = a.clone().addScaledVector(line, clamp(-line.dot(a) / (line.lengthSq() || 1)));
+  if (Math.min(a.length(), b.length()) < .09 - 1e-8) throw RangeError('Overlapping foot plants');
+  const straight = t => from.position.clone().lerp(to.position, t);
+  const axis = line.clone().normalize();
+  const start = -a.dot(axis), end = b.dot(axis);
+  if (start > .2 && end > .2) {
+    // When cutting a bend the straight chord can cross the wrong side
+    // of the stance leg. Bow it out only near the pass, retaining both
+    // longitudinal speed and the correct anatomical side of the support.
+    const normal = new Vector3(axis.z, 0, -axis.x);
+    if (normal.dot(left(support.yaw)) * sign(side) < 0) normal.negate();
+    const offset = .17 - a.dot(normal);
+    if (offset <= 0) return straight;
+    return t => {
+      const along = t * (start + end);
+      const weight = smooth(along / (start - .15)) * smooth((start + end - along) / (end - .15));
+      return straight(t).addScaledVector(normal, weight * offset);
+    };
+  }
+  if (nearest.length() > .135) return straight;
+  const angle = direction(a);
+  let turn = delta(direction(b) - angle);
+  if (Math.abs(Math.abs(turn) - Math.PI) < 1e-6) turn = -sign(side) * Math.PI;
+  return t => {
+    const r = a.length() * (1 - t) + b.length() * t + .035 * Math.sin(Math.PI * t);
+    return support.position.clone().addScaledVector(left(angle + t * turn + Math.PI / 2), r);
+  };
+}
+
+// Human timing laws, fitted at a hip-to-ankle length of 0.82 m. Froude scaling
+// carries them to other legs: distance by L, time and speed by sqrt(L).
+// Sources, refits and their limits are summarised in docs/solvers.md.
+const REFERENCE_LEG = .82;
+export const DEFAULT_APA = { walk: .72, adjust: .58, turn: .58 };
+
+// Rest to rest, including a 0.72 s initiation: steady travel plus a start and
+// stop cost that saturates after about two metres.
+export function walkDuration(distance, legLength, speed) {
+  return distance / speed + 1.32 * (1 - Math.exp(-distance * REFERENCE_LEG / legLength / .79))
+    * Math.sqrt(legLength / REFERENCE_LEG);
+}
+
+// Ceiling on the body speed of a short walk: there is no room to build up
+// to the full pace and brake again. 66% at 1 m, 89% at 2 m, 99.6% at 5 m.
+export function plateauSpeed(distance, legLength, speed) {
+  return speed * (1 - Math.exp(-distance / (1.12 * legLength)));
+}
+
+// One-third power law of path curvature (1/m), v ~ k^(-1/3), with a C-infinity
+// shoulder so that a gentle bend never exceeds the straight walking speed.
+export function curvatureSpeed(curvature, legLength = REFERENCE_LEG) {
+  const k = Math.abs(curvature) * legLength / REFERENCE_LEG / .42;
+  return Math.max(.45, (1 + k ** 4) ** (-1 / 12));
+}
+
+// Mean speed factor between two arc lengths. Integrating time (1/v) over the
+// interval keeps a short tight bend from vanishing between two footfalls.
+function bend(path, legLength) {
+  if (path.straight) return () => 1;
+  const n = Math.max(16, Math.ceil(path.length / .025)), ds = path.length / n;
+  const heading = [path.heading(0)];
+  for (let i = 1; i <= n; ++i) heading.push(heading[i - 1] + delta(path.heading(i / n) - heading[i - 1]));
+  const reach = Math.max(1, Math.round(.2 * legLength / ds));
+  const elapsed = [0];
+  for (let i = 0; i < n; ++i) {
+    const a = Math.max(0, i - reach), b = Math.min(n, i + 1 + reach);
+    elapsed.push(elapsed[i] + ds / curvatureSpeed((heading[b] - heading[a]) / ((b - a) * ds), legLength));
+  }
+  const at = s => {
+    const x = clamp(s / ds, 0, n), i = Math.min(n - 1, Math.floor(x));
+    return elapsed[i] + (elapsed[i + 1] - elapsed[i]) * (x - i);
+  };
+  return (a, b) => b - a > 1e-9 ? (b - a) / (at(b) - at(a)) : 1;
+}
+
+// Pour the available time over the steps of one walk. Every step has a
+// comfortable minimum set by how far its foot must swing. The body then
+// shares one plateau speed, which is the level that uses up the remainder.
+// A short walk therefore peaks low, and a long one fills up to `speed`.
+function pace(walk, { distance, legLength, preferred, speed, slow, advance }) {
+  let landed = 0, centre = advance;
+  const last = walk.length - 1;
+  const ramp = smooth((distance * REFERENCE_LEG / legLength - 2) / 5);
+  const items = walk.map((step, i) => {
+    const before = landed;
+    landed += step.advance;
+    const next = (before + landed) / 2, span = [centre, i === last ? distance : next];
+    centre = span[1];
+    const swing = step.from.position.distanceTo(step.to.position) / preferred;
+    const edge = Math.min(1 - .12 / Math.max(1, i) ** 2, 1 - .10 / Math.max(1, last - i) ** 2);
+    return { step, length: Math.max(0, span[1] - span[0]), slow: slow(Math.max(0, i ? span[0] : 0), span[1]),
+      least: preferred / speed * ((i ? .62 : .74) + .16 * Math.min(2, swing)), ease: 1 + (edge - 1) * ramp };
+  });
+  const seconds = (item, v) => Math.max(item.least, item.length / (v * item.ease));
+  const budget = walkDuration(distance, legLength, speed) - DEFAULT_APA.walk;
+  // The initiation already contains the first 11% of the opening step.
+  const total = v => items.reduce((sum, item, i) => sum + seconds(item, v) * (i ? 1 : .89), 0);
+  let lo = .05 * speed, hi = plateauSpeed(distance, legLength, speed);
+  if (total(hi) < budget) for (let i = 0; i < 48; ++i) {
+    const mid = (lo + hi) / 2;
+    if (total(mid) > budget) lo = mid; else hi = mid;
+  }
+  for (const item of items) {
+    item.step.slow = item.slow;
+    item.step.duration = seconds(item, hi) / item.slow;
+  }
+  return hi;
+}
+
+function route(points) {
+  if (points.length === 1) return { length: 0 };
+  const path = new CatmullRomCurve3(points);
+  path.arcLengthDivisions = 100 * points.length;
+  const length = path.getLength();
+  return { length, straight: points.length === 2, at: u => path.getPointAt(u), heading: u => direction(path.getTangentAt(u)) };
+}
+
+export function buildPlan({
+  legLength, targetPos, startPos = { x: 0, z: 0 }, startYaw = 0, targetYaw,
+  leftFoot, rightFoot, weightBias = 0, waypoints = [], armSwing = true,
+  stanceWidth = clamp(.25 * legLength, .18, .24), enableApa = true, apaDuration,
+  headLead = true,
+}) {
+  if (!(legLength > 0 && Number.isFinite(legLength)) || !Number.isFinite(startYaw)
+    || !(Math.abs(weightBias) <= 1) || !(stanceWidth >= .15 && stanceWidth <= legLength * .55))
+    throw RangeError('Invalid leg length, yaw, weight bias or stance width');
+  if (apaDuration !== undefined && !Number.isFinite(apaDuration)) throw RangeError('Invalid APA duration');
+  const preferred = .78 * legLength;
+  const speed = Math.sqrt(.22 * 9.81 * legLength);
+  const half = stanceWidth / 2;
+  const plant = (center, yaw, side, radius = half) =>
+    ({ position: center.clone().addScaledVector(left(yaw), sign(side) * radius), yaw });
+  const initial = (foot, side) => {
+    if (!foot) return plant(point(startPos), startYaw, side);
+    const yaw = foot.yaw ?? startYaw;
+    if (!Number.isFinite(yaw)) throw RangeError('Invalid foot yaw');
+    return { position: point(foot.position ?? foot), yaw: startYaw + delta(yaw - startYaw) };
+  };
+  const feet = { left: initial(leftFoot, 'left'), right: initial(rightFoot, 'right') };
+  if (feet.left.position.distanceTo(feet.right.position) < .09) throw RangeError('Overlapping initial stance');
+  const origin = midpoint(feet.left.position, feet.right.position);
+  const goal = point(targetPos);
+  const points = [origin];
+  for (const p of [...waypoints.map(point), goal])
+    if (p.distanceTo(points.at(-1)) > 1e-8) points.push(p);
+  const path = route(points);
+  const distance = path.length;
+  const heading = distance ? startYaw + delta(path.heading(0) - startYaw) : startYaw;
+  const micro = distance <= .55 + 1e-8 && points.length <= 2;
+  const finish = targetYaw ?? (distance && !micro ? path.heading(1) : startYaw);
+  if (!Number.isFinite(finish)) throw RangeError('Invalid target yaw');
+  const turn = delta(finish - startYaw);
+  const lateral = goal.clone().sub(origin).dot(left(startYaw));
+  const steer = Math.abs(heading - startYaw) > 5 * degree && !micro ? heading - startYaw
+    : Math.abs(lateral) > .005 ? -lateral : 0;
+  // An opposite final facing is an arrival pivot, not a reason to cross
+  // the legs on takeoff. With no steering cue unload the lighter foot.
+  const opening = Math.abs(turn) > 20 * degree && turn * steer >= 0 ? turn : steer;
+  let side = opening ? open(opening) : weightBias < 0 ? 'left' : 'right';
+  let yaw = startYaw;
+  const steps = [];
+  // Geometry first. Timing needs the whole route.
+  const place = (to, kind, advance = 0, roll = 0) => {
+    const from = feet[side], support = feet[other(side)];
+    const arc = swingPath(from, to, support, side);
+    const duration = .36 + .14 * Math.min(1, from.position.distanceTo(to.position) / preferred)
+      + .08 * Math.abs(to.yaw - from.yaw);
+    feet[side] = to;
+    yaw = (feet.left.yaw + feet.right.yaw) / 2;
+    steps.push({ side, from, to, support, arc, kind, advance, roll, slow: 1, duration,
+      knot: { center: midpoint(to.position, support.position), yaw, twist: -sign(side) * roll } });
+    side = other(side);
+  };
+  const pivot = (center, facing) => {
+    const change = delta(facing - yaw);
+    if (Math.abs(change) < 1e-7) return;
+    side = open(change);
+    const end = yaw + change;
+    if (Math.abs(change) > 90 * degree) {
+      // Clear space behind the old stance before the other foot comes round.
+      // Reserve the full length of the other sole as it turns through.
+      const radius = legLength * (.33 + .12 * smooth((Math.abs(change) / degree - 100) / 75));
+      place(plant(center, yaw + change * .5, side, radius), 'pivot');
+    }
+    place(plant(center, end, side), 'pivot');
+    place(plant(center, end, side), 'close');
+  };
+  if (!distance) pivot(origin, finish);
+  else {
+    // When the goal is behind us, reorient before advancing. Preserve a
+    // lateral adjustment as a single opening move and a gather.
+    if (!micro && Math.abs(heading - yaw) > 65 * degree) pivot(origin, heading);
+    const lengths = micro ? [distance] : strides(distance, preferred);
+    let s = 0;
+    for (let i = 0; i < lengths.length; ++i) {
+      s += lengths[i];
+      const last = i === lengths.length - 1;
+      const u = last ? 1 : s / distance;
+      const tangent = path.heading(u);
+      let angle = last && (micro || Math.abs(delta(finish - tangent)) <= 40 * degree) ? finish : tangent;
+      if (micro && (Math.abs(turn) > 65 * degree || turn * steer < 0)) angle = startYaw;
+      angle = yaw + delta(angle - yaw);
+      const center = last ? goal : path.at(u);
+      const foot = plant(center, angle, side);
+      const support = feet[other(side)];
+      // A sharp bend or a combined side-step and contrary turn can put the
+      // requested landing on the support. Defer that rotation until gathered.
+      if (foot.position.distanceTo(support.position) < .14) {
+        angle = yaw;
+        side = center.clone().sub(support.position).dot(left(yaw)) > 0 ? 'left' : 'right';
+      }
+      const amplitude = micro ? 0 : clamp(lengths[i] / preferred)
+        * clamp(Math.cos(delta(angle - tangent)));
+      place(plant(center, angle, side), micro ? 'adjust' : 'walk', lengths[i], amplitude);
+      if (last) {
+        place(plant(goal, angle, side), 'close');
+        pivot(goal, finish);
+      }
+    }
+  }
+  const kind = !distance ? steps.length ? 'turn' : 'rest' : micro ? 'adjust' : 'walk';
+  const rest = { time: 0, center: origin, yaw: startYaw, twist: 0, velocity: new Vector3(), yawRate: 0 };
+  // The body falls forward during initiation, never towards a target beside
+  // or behind it. A pivot has nowhere to fall and only changes legs.
+  const apa = enableApa && steps.length ? { start: 0, rest, side: steps[0].side,
+    end: clamp(apaDuration ?? DEFAULT_APA[kind], .55, .85) } : null;
+  const ahead = steps[0]?.kind === 'pivot' || !distance ? 0
+    : Math.max(0, Math.cos(heading - startYaw)) * Math.min(1, distance / .55);
+  const lean = apa ? .055 * legLength * ahead : 0;
+  const first = steps.findIndex(step => step.kind === 'walk');
+  let cruise = speed;
+  if (first >= 0) {
+    const last = steps.findLastIndex(step => step.kind === 'walk');
+    cruise = pace(steps.slice(first, last + 2), { distance, legLength, preferred, speed,
+      slow: bend(path, legLength), advance: first ? 0 : lean });
+  }
+  // `settle` is where the first step takes over. Its own double support is
+  // the tail of the initiation, so that toe-off falls exactly on apa.end.
+  let time = apa ? apa.end - .11 * steps[0].duration : 0;
+  if (apa) {
+    apa.settle = time;
+    // Shift over the standing foot, 42% of the way out from the midline.
+    apa.shift = clamp(.21 * steps[0].from.position.distanceTo(steps[0].support.position), .030, .055);
+  }
+  const forward = new Vector3(-Math.sin(startYaw), 0, Math.cos(startYaw));
+  const knots = [apa ? { ...rest, time, center: origin.clone().addScaledVector(forward, lean) } : rest];
+  for (const step of steps) {
+    const { duration, knot } = step;
+    step.start = time;
+    step.end = time + duration;
+    step.lift = time + .11 * duration;
+    step.land = step.end - .11 * duration;
+    time = step.end;
+    knots.push({ ...knot, time });
+    delete step.knot;
+  }
+  if (apa) steps[0].lift = apa.end; // exact, whatever the rounding above
+  // Body path through the centres of double support. Share derivatives
+  // between adjacent cubic segments, with zero speed at the two rests.
+  knots.forEach((k, i) => {
+    const a = knots[i - 1], b = knots[i + 1];
+    k.velocity = a && b ? b.center.clone().sub(a.center).divideScalar(b.time - a.time) : new Vector3();
+    k.yawRate = a && b ? (b.yaw - a.yaw) / (b.time - a.time) : 0;
+  });
+  // t^3 of travel: still for the first instants, then 0.2 m/s at toe-off.
+  if (apa) knots[0].velocity = forward.clone().multiplyScalar(3 * lean / apa.settle);
+  return { kind, apa, cruise, headLead,
+    startFoot: steps[0]?.side ?? null, legLength, preferred, speed, stanceWidth, weightBias,
+    armSwing, distance, steps, knots, duration: time, targetPos: goal, targetYaw: finish, feet };
+}

@@ -1,0 +1,110 @@
+// Clothes, hairstyles and accessories that a recipe can name. Each part is a
+// small plugin with a place on the body. The registries are open, so other
+// packages add parts in the same way as the built-in ones.
+import { accessories } from './accessories.mjs';
+import { basics } from './basics.mjs';
+import { hair } from './hair.mjs';
+import { contract } from './contract.mjs';
+import { definePlugin } from './plugins.mjs';
+
+const { wardrobeSlots } = contract.library;
+
+function createRegistry(kind, check) {
+  const parts = new Map();
+  const registry = {
+    register(id, part) {
+      if (!/^[a-z][a-z0-9_]*$/.test(id)) throw new TypeError('Invalid ' + kind + ' id ' + id);
+      if (parts.has(id)) throw new RangeError(kind + ' ' + id + ' already exists');
+      const { families = null, targets, install, ...rest } = part;
+      if (typeof install !== 'function') throw new TypeError(kind + ' ' + id + ' needs an install function');
+      parts.set(id, Object.freeze({ id, families, targets, install, ...check(rest, kind + ' ' + id) }));
+      return registry;
+    },
+    has: id => parts.has(id),
+    ids: () => [...parts.keys()],
+    get(id) {
+      if (!parts.has(id)) throw new RangeError('Unknown ' + kind + ' ' + id);
+      return parts.get(id);
+    },
+  };
+  return Object.freeze(registry);
+}
+
+function only(rest, allowed, label) {
+  const extra = Object.keys(rest).filter(name => !allowed.includes(name));
+  if (extra.length) throw new RangeError('Unknown field ' + extra[0] + ' in ' + label);
+}
+
+function subset(list, allowed, label) {
+  if (!Array.isArray(list) || !list.length || list.some(name => !allowed.includes(name))) {
+    throw new RangeError('Expected ' + label + ' from ' + allowed.join(', '));
+  }
+  return Object.freeze([...list]);
+}
+
+// 'id' or { id, ...options }
+function choice(value) {
+  const { id, ...options } = typeof value === 'string' ? { id: value } : value ?? {};
+  if (typeof id !== 'string') throw new TypeError('Expected a part id or { id, ...options }');
+  return { id, options };
+}
+
+function list(value, name) {
+  if (value == null) return [];
+  if (!Array.isArray(value)) throw new TypeError('Expected ' + name + ' as a list');
+  return value.map(choice);
+}
+
+export function createLibrary({ wardrobe = {}, hair = {}, accessories = {} } = {}) {
+  const library = {
+    wardrobe: createRegistry('garment', ({ slots, ...rest }, label) => {
+      only(rest, [], label);
+      return { slots: subset(slots, wardrobeSlots, label + ' slots') };
+    }),
+    hair: createRegistry('hairstyle', (rest, label) => only(rest, [], label)),
+    accessories: createRegistry('accessory', ({ sockets, ...rest }, label) => {
+      only(rest, [], label);
+      return { sockets: subset(sockets, Object.keys(contract.sockets), label + ' sockets') };
+    }),
+    // The plugins for one recipe, in the order in which they go on.
+    resolve(recipe) {
+      const plugins = [], taken = new Map();
+      const add = (id, part, options, extra = {}, place) => plugins.push(definePlugin({
+        id, families: part.families, targets: part.targets,
+        install: context => part.install({
+          ...context, ...extra, options,
+          addMesh(mesh, settings = {}) {
+            const placed = mesh.isSkinnedMesh || settings.bone || settings.socket;
+            return context.addMesh(mesh, { ...placed ? {} : place, ...settings });
+          },
+        }),
+      }));
+      for (const { id, options } of list(recipe.wardrobe, 'wardrobe')) {
+        const part = library.wardrobe.get(id);
+        for (const slot of part.slots) {
+          if (taken.has(slot)) throw new RangeError('Garments ' + taken.get(slot) + ' and ' + id + ' both use slot ' + slot);
+          taken.set(slot, id);
+        }
+        add('wardrobe/' + id, part, options);
+      }
+      if (recipe.hair != null) {
+        const { id, options } = choice(recipe.hair);
+        add('hair/' + id, library.hair.get(id), options, {}, { bone: 'head' });
+      }
+      for (const { id, options: { socket, ...options } } of list(recipe.accessories, 'accessories')) {
+        const part = library.accessories.get(id), name = socket ?? part.sockets[0];
+        if (!part.sockets.includes(name)) throw new RangeError('Accessory ' + id + ' does not fit socket ' + name);
+        add('accessories/' + id + '@' + name, part, options, { socket: name }, { socket: name });
+      }
+      return plugins;
+    },
+  };
+  for (const [kind, parts] of Object.entries({ wardrobe, hair, accessories })) {
+    for (const [id, part] of Object.entries(parts)) library[kind].register(id, part);
+  }
+  return Object.freeze(library);
+}
+
+// The default library, with the built-in parts. Register more here, or pass
+// assembleHuman a separate one made with createLibrary.
+export const library = createLibrary({ ...basics, accessories, hair });

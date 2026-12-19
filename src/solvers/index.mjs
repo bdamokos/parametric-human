@@ -1,0 +1,21 @@
+// Generic kinematics over a Skeleton with the contract's joint names.
+// This layer never imports the assembly code, and the assembly code never imports it.
+export { solveHandChain, solveTwoHandTargets, solveFingerGrasp } from './hand-ik.mjs';
+export { solveWholeBodyReach } from './whole-body-ik.mjs';
+export { planFootsteps, measureLegLength, evaluateLocomotionPose } from './footstep-pose.mjs';
+export { scapulohumeralRhythm, rhythmFromDirection, clavicleDelta, scapulaDelta, BONE_PIN } from '../shared/scapulohumeral.mjs';
+export { walkDuration, plateauSpeed } from './footstep-plan.mjs';
+export {
+  createFacialExpressionEngine, planFacialExpression, sampleFacialExpression, FACIAL_EMOTIONS, FACIAL_EXPRESSION_KEYS,
+} from './facial-expression.mjs';
+export { sampleBreathing, stepBreathing } from './breathing.mjs';
+export {
+  SOFT_TISSUE_REGIONS, sampleSoftTissue, compressSoftTissue, pressureForIndentation, solveSoftTissue, createTissueMotion,
+} from './soft-tissue.mjs';
+export { createIdleLife } from './idle-life.mjs';
+export { createPortraitAttention, sampleEyeLife } from './portrait-attention.mjs';
+export { createClothSim, extractClothColliders, bakeCloth } from './cloth-drape.mjs';
+export { solveGrip } from './grip.mjs';
+export { gripTarget } from './hand-ik.mjs';
+export { motionPath, pointAt, directionAt, partVertices, movingGeometry } from './rigid-motion.mjs';
+export { assessLoad, gripStrength, strengthReferences, frictionPresets, hardwarePresets } from './load.mjs';

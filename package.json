@@ -1,0 +1,60 @@
+{
+  "name": "parametric-human",
+  "version": "0.1.0",
+  "description": "Parametric, anatomically neutral 3D human bases for Three.js, with a pose bridge, gaze control and a Blender builder",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/bdamokos/parametric-human.git" },
+  "homepage": "https://github.com/bdamokos/parametric-human#readme",
+  "bugs": { "url": "https://github.com/bdamokos/parametric-human/issues" },
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": "./src/index.mjs",
+    "./solvers": "./src/solvers/index.mjs",
+    "./solvers/scapulohumeral": "./src/shared/scapulohumeral.mjs",
+    "./node": "./src/node/index.mjs",
+    "./examples/tattoo": "./examples/plugins/tattoo.mjs",
+    "./examples/facial-hair": "./examples/plugins/facial-hair.mjs",
+    "./contract.json": "./contract.json",
+    "./solvers/facial-expression": "./src/solvers/facial-expression.mjs",
+    "./solvers/breathing": "./src/solvers/breathing.mjs",
+    "./solvers/soft-tissue": "./src/solvers/soft-tissue.mjs",
+    "./solvers/idle-life": "./src/solvers/idle-life.mjs",
+    "./solvers/portrait-attention": "./src/solvers/portrait-attention.mjs",
+    "./solvers/cloth-drape": "./src/solvers/cloth-drape.mjs",
+    "./examples/jewellery": "./examples/plugins/jewellery.mjs"
+  },
+  "files": [
+    "src",
+    "examples/plugins",
+    "blender",
+    "scripts",
+    "tests",
+    "CHANGELOG.md",
+    "!**/__pycache__",
+    "docs",
+    "contract.json",
+    "CONTRACT.md",
+    "LICENSE",
+    "LICENSE-CC0",
+    "LICENSE-ASSETS.md"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "contract": "node scripts/make-contract.mjs",
+    "test": "node --test --test-concurrency=3 tests/*.test.mjs",
+    "build:bases": "blender --background --disable-autoexec --python-exit-code 1 --python blender/build_base.py -- --out build",
+    "verify:bases": "blender --background --disable-autoexec --python-exit-code 1 --python blender/verify_base.py -- build"
+  },
+  "peerDependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "three": "0.187.0"
+  },
+  "dependencies": {
+    "pngjs": "7.0.0"
+  }
+}

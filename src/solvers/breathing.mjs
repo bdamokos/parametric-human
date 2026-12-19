@@ -1,0 +1,58 @@
+// Animation envelopes, in seconds and turns. No dependency on a clock or rig.
+function finite(x) {
+  if (!Number.isFinite(x)) throw TypeError('Expected a finite number');
+  return x;
+}
+const unit = x => Math.max(0, Math.min(1, finite(x ?? 0)));
+const wrap = x => finite(x) - Math.floor(x);
+const ease = x => .5 - .5 * Math.cos(Math.PI * unit(x));
+
+function rates({ exertion, arousal }) {
+  const work = unit(exertion), alert = unit(arousal);
+  return {
+    breathsPerMinute: 14 + 17 * work + 8 * alert * (1 - .5 * work),
+    beatsPerMinute: 64 + 62 * work + 32 * alert * (1 - .4 * work),
+    effort: work + .65 * alert * (1 - work),
+  };
+}
+
+function frame({ effort, ...tempo }, phase, pulsePhase, cue = {}) {
+  // A short pause after the longer outflow disappears as effort rises.
+  const peak = .38 + .06 * effort, end = .91 + .09 * effort;
+  function volume(p) {
+    return p < peak ? ease(p / peak) : 1 - ease((p - peak) / (end - peak));
+  }
+  const intake = Math.max(unit(cue.gasp), unit(cue.yawn));
+  const outflow = (1 - .72 * unit(cue.laughPulse)) * (1 - unit(cue.sigh));
+  const expand = p => (intake + (1 - intake) * volume(p)) * outflow;
+  const inflation = expand(phase), depth = 1 + .68 * effort;
+  const upper = .34 + .36 * effort;
+  // The ribcage follows the abdomen with a small delay. Excursions in metres.
+  const ribs = expand(wrap(phase - .035));
+  const pulse = ease(pulsePhase / .09) * (1 - ease((pulsePhase - .09) / .23));
+  return {
+    ...tempo, phase, pulsePhase, inflation, pulse,
+    abdomen: .008 * depth * (1 - upper) * inflation,
+    chest: .007 * depth * upper * ribs,
+    lift: .003 * depth * upper * ribs,
+  };
+}
+
+export function sampleBreathing(t, state = {}) {
+  finite(t);
+  const tempo = rates(state);
+  const phase = wrap(state.breathPhase ?? t * (tempo.breathsPerMinute / 60));
+  const pulsePhase = wrap(state.pulsePhase ?? t * (tempo.beatsPerMinute / 60));
+  return frame(tempo, phase, pulsePhase, state.breathCue);
+}
+
+// Integrate a linear change of rate without rephasing the whole performance.
+export function stepBreathing(previous, dt, state = {}) {
+  if (finite(dt) < 0) throw RangeError('Expected nonnegative seconds');
+  const next = rates(state);
+  function advance(phase, rate) {
+    const turnsPerSecond = (finite(previous[rate]) + next[rate]) / 120;
+    return wrap(finite(previous[phase]) + dt * turnsPerSecond);
+  }
+  return frame(next, advance('phase', 'breathsPerMinute'), advance('pulsePhase', 'beatsPerMinute'), state.breathCue);
+}

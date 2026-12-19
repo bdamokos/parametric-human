@@ -1,0 +1,211 @@
+import { BufferAttribute, Color, Vector3 } from 'three';
+import { attachMesh } from './attach.mjs';
+import { contract } from './contract.mjs';
+import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail.mjs';
+import { families } from './families.mjs';
+import { releaseShared, shareGeometry } from './geometry.mjs';
+import { library as defaultLibrary } from './library.mjs';
+import { finite, positive } from './math.mjs';
+import { installOptics } from './optics.mjs';
+import { resolveTargets } from './plugins.mjs';
+import { createPoseBridge } from './pose-bridge.mjs';
+import { rebind } from './rebind.mjs';
+import { createSockets } from './sockets.mjs';
+import { tintSkin } from './studio.mjs';
+
+const { asset } = contract;
+
+function readAsset(source) {
+  const scene = source?.scene ?? source, meta = scene?.userData?.[asset.userDataKey];
+  if (!scene?.isObject3D || meta?.kind !== 'body') throw new TypeError('Expected a decoded parametric human base');
+  if (meta.schema !== contract.schema) throw new RangeError('Unsupported base schema ' + meta.schema + '. Rebuild with the current builder.');
+  return { scene, meta };
+}
+
+function preset(kind, key) {
+  if (key === undefined) return;
+  const entries = contract.presets[kind];
+  if (typeof key !== 'string' || !Object.hasOwn(entries, key)) throw new RangeError('Unknown ' + kind + ' preset ' + key);
+  return entries[key];
+}
+
+function weight(name, value, signed) {
+  const [low, high] = [signed ? -1 : 0, 1];
+  if (finite(value, 'weight for ' + name) < low || value > high) throw new RangeError('Expected ' + name + ' from ' + low + ' to ' + high);
+  return value;
+}
+
+function color(value, label) {
+  if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)) throw new TypeError('Expected ' + label + ' as #rrggbb');
+  return new Color(value);
+}
+
+function setWeights(meshes, weights) {
+  for (const { morphTargetDictionary: names, morphTargetInfluences: influences } of meshes) {
+    for (const name in names) if (name in weights) influences[names[name]] = weights[name];
+  }
+}
+
+// Recolour the vertices inside the iris and leave the pupil and the white.
+function paintIris(mesh, { eyes }, iris) {
+  const source = mesh.geometry, { position, color: base } = source.attributes;
+  const geometry = mesh.geometry = shareGeometry(source), p = new Vector3();
+  const values = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    p.fromBufferAttribute(position, i);
+    p.sub(new Vector3().fromArray(p.x > 0 ? eyes.l : eyes.r)).normalize();
+    const angle = Math.acos(Math.min(1, p.z));
+    const inside = angle < eyes.irisAngle && angle > eyes.irisAngle * .45;
+    values.set(inside ? iris.toArray() : [base.getX(i), base.getY(i), base.getZ(i)], 3 * i);
+  }
+  geometry.setAttribute('color', new BufferAttribute(values, 3));
+  return () => releaseShared(geometry, source);
+}
+
+export function assembleHuman(source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
+  const { scene, meta } = readAsset(source);
+  resolveTargets(meta, plugins);
+  let r = { family: meta.family, variant: meta.variant, heightScale: 1, morphs: {}, ...recipe };
+  for (const plugin of plugins) r = plugin.recipe?.(r, { meta }) ?? r;
+  const { quality, detail } = detailSettings(r, meta);
+  // Explicit weights override the named identity. Resolve stature after fitting.
+  r = { ...r, morphs: { ...preset('build', r.build), ...preset('age', r.age), ...r.morphs } };
+  const requestedHeight = preset('stature', r.stature);
+  // Library parts are plugins too. They go on after the caller's own plugins.
+  const all = [...plugins, ...library.resolve(r)], allowed = resolveTargets(meta, all);
+  registry.variant(r.family, r.variant);
+  if (registry.get(meta.family).stage !== meta.stage) throw new RangeError('Wrong stage for ' + meta.family);
+  if (r.family !== meta.family || r.variant !== meta.variant) {
+    throw new RangeError('Recipe asks for ' + r.family + '/' + r.variant + ' but the base is ' + meta.family + '/' + meta.variant);
+  }
+  positive(r.heightScale, 'heightScale');
+  const identity = {}, resting = Object.fromEntries([...allowed.expression].map(name => [name, 0]));
+  for (const [name, value] of Object.entries(r.morphs)) {
+    if (allowed.identity.has(name)) identity[name] = weight(name, value, allowed.signed.has(name));
+    else if (allowed.expression.has(name)) resting[name] = weight(name, value);
+    else throw new RangeError('Unknown morph ' + name + ' for ' + meta.family);
+  }
+  const skin = r.skinHex && color(r.skinHex, 'skinHex'), iris = r.irisHex && color(r.irisHex, 'irisHex');
+
+  const root = scene.clone(), bones = {}, meshes = [], lod = [[], []], cleanup = [], remove = [];
+  root.name = r.name ?? meta.family;
+  root.traverse(object => {
+    if (object.isBone) bones[object.name] = object;
+    if (!object.isSkinnedMesh) return;
+    if (!detail.textures && asset.features.includes(object.name.slice(5))) {
+      remove.push(object);
+      return;
+    }
+    const level = /^LOD([01])_/.exec(object.name) ?? /^LOD([01])_/.exec(object.parent.name);
+    if (!level) throw new Error('Mesh ' + object.name + ' has no LOD');
+    meshes.push(object);
+    lod[level[1]].push(object);
+    const body = object.material.name === asset.materials.skin;
+    const material = object.material = body ? skinMaterial(object.material, detail) : faceMaterial(object.material, detail);
+    cleanup.push(() => material.dispose());
+    object.castShadow = object.receiveShadow = true;
+    object.frustumCulled = false;
+    if (material.transparent && material.map) material.alphaTest = .08;
+    if (!detail.textures) {
+      material.map = material.normalMap = material.roughnessMap = material.metalnessMap = null;
+      if (body) material.roughness = .65;
+    }
+    if (body) {
+      const reference = meta.appearance?.albedoReference ?? 1;
+      if (skin) material.color.copy(skin).multiplyScalar(material.map ? 1 / reference : 1);
+      else if (!material.map) material.color.multiplyScalar(reference);
+    }
+    if (iris && material.name === asset.materials.eyes) cleanup.push(paintIris(object, meta, iris));
+  });
+  for (const object of remove) object.removeFromParent();
+  const skeleton = rebind({ root, bones, meshes }, meta.jointOffsets, identity);
+  cleanup.push(() => skeleton.dispose());
+  setWeights(meshes, { ...identity, ...resting });
+
+  const stature = Object.entries(identity).reduce((sum, [name, w]) => sum + w * (meta.statureOffsets[name] ?? 0), meta.nativeHeight);
+  const scale = requestedHeight ? requestedHeight / stature : 1;
+  const figure = { root, bones, skeleton, lod, meta, quality, detail, recipe: r, nativeHeight: stature, plugins: new Map(), state: null };
+  const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
+    offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
+  figure.socket = createSockets(figure, identity);
+  const installed = [];
+  let shown = detail.lod, disposed = false, refinement;
+
+  function show(level) {
+    for (const mesh of new Set(lod.flat())) mesh.visible = lod[level].includes(mesh);
+    for (const hook of installed) hook.setLOD?.(level);
+  }
+  figure.setLOD = level => {
+    if (!lod[level]) throw new RangeError('Unknown LOD ' + level);
+    shown = level;
+    show(level);
+  };
+  figure.refinePaused = () => {
+    if (disposed || shown !== 0 || !refinement) return false;
+    root.updateMatrixWorld(true);
+    refinement.refine();
+    return true;
+  };
+  figure.updateControls = entry => {
+    const frame = { ...resting };
+    for (const [name, value] of Object.entries(entry.morphs ?? {})) {
+      if (!allowed.expression.has(name)) throw new RangeError('Not an expression target: ' + name);
+      frame[name] = weight(name, value);
+    }
+    // A wink on top of a blink must not push the lid past closed.
+    for (const name of ['blink_l', 'blink_r']) if (frame[name]) frame[name] = Math.min(frame[name], 1 - (frame.blink ?? 0));
+    setWeights(meshes, frame);
+    return Object.assign({}, ...installed.map(hook => hook.update?.(entry)));
+  };
+  figure.dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    root.removeFromParent();
+    for (const hook of installed.reverse()) hook.dispose?.();
+    for (const release of cleanup.reverse()) release();
+  };
+
+  try {
+    for (const body of meshes) {
+      if (body.material.name === asset.materials.skin && body.material.isMeshPhysicalMaterial && meta.landmarks) {
+        cleanup.push(tintSkin(body, meta));
+      }
+    }
+    installed.push(installOptics(figure, r));
+    for (const plugin of all) {
+      const hook = plugin.install?.({
+        figure, recipe: r, meta,
+        addMesh: (mesh, options) => attachMesh(figure, mesh, options, jointShift),
+        own(resource) {
+          cleanup.push(() => resource.dispose());
+          return resource;
+        },
+      }) ?? {};
+      installed.push(hook);
+      figure.plugins.set(plugin.id, hook);
+    }
+    if (detail.subdivision) {
+      const body = lod[0].find(object => object.material.name === asset.materials.skin);
+      refinement = refineSkin(body, meta.eyes);
+      installed.push(refinement);
+    }
+    show(0);
+    const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale });
+    figure.setPose = entry => {
+      // Contact is always measured on LOD0, whichever level is on display.
+      if (shown) show(0);
+      try {
+        figure.state = pose(entry);
+        for (const hook of installed) hook.afterPose?.(figure.state, entry);
+      } finally {
+        if (shown) show(shown);
+      }
+      return figure.state;
+    };
+    figure.setPose(r.pose ?? {});
+    return figure;
+  } catch (error) {
+    figure.dispose();
+    throw error;
+  }
+}

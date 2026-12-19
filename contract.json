@@ -1,0 +1,651 @@
+{
+  "name": "parametric-human",
+  "version": "0.1.0",
+  "schema": 1,
+  "quality": {
+    "low": {
+      "lod": 1,
+      "textures": false,
+      "microSkin": false,
+      "subdivision": false,
+      "hair": "solid",
+      "cloth": "simple"
+    },
+    "standard": {
+      "lod": 0,
+      "textures": true,
+      "microSkin": false,
+      "subdivision": false,
+      "hair": "cards",
+      "cloth": "woven"
+    },
+    "studio": {
+      "lod": 0,
+      "textures": true,
+      "microSkin": true,
+      "subdivision": true,
+      "hair": "cards",
+      "cloth": "woven"
+    }
+  },
+  "units": {
+    "length": "metre",
+    "up": "+Y",
+    "forward": "+Z",
+    "left": "+X"
+  },
+  "skeleton": {
+    "bones": {
+      "Root": null,
+      "pelvis": "Root",
+      "spine_01": "pelvis",
+      "spine_02": "spine_01",
+      "spine_03": "spine_02",
+      "neck_01": "spine_03",
+      "head": "neck_01",
+      "clavicle_l": "spine_03",
+      "upperarm_l": "clavicle_l",
+      "lowerarm_l": "upperarm_l",
+      "hand_l": "lowerarm_l",
+      "thumb_01_l": "hand_l",
+      "thumb_02_l": "thumb_01_l",
+      "thumb_03_l": "thumb_02_l",
+      "index_01_l": "hand_l",
+      "index_02_l": "index_01_l",
+      "index_03_l": "index_02_l",
+      "middle_01_l": "hand_l",
+      "middle_02_l": "middle_01_l",
+      "middle_03_l": "middle_02_l",
+      "ring_01_l": "hand_l",
+      "ring_02_l": "ring_01_l",
+      "ring_03_l": "ring_02_l",
+      "pinky_01_l": "hand_l",
+      "pinky_02_l": "pinky_01_l",
+      "pinky_03_l": "pinky_02_l",
+      "thigh_l": "pelvis",
+      "calf_l": "thigh_l",
+      "foot_l": "calf_l",
+      "ball_l": "foot_l",
+      "clavicle_r": "spine_03",
+      "upperarm_r": "clavicle_r",
+      "lowerarm_r": "upperarm_r",
+      "hand_r": "lowerarm_r",
+      "thumb_01_r": "hand_r",
+      "thumb_02_r": "thumb_01_r",
+      "thumb_03_r": "thumb_02_r",
+      "index_01_r": "hand_r",
+      "index_02_r": "index_01_r",
+      "index_03_r": "index_02_r",
+      "middle_01_r": "hand_r",
+      "middle_02_r": "middle_01_r",
+      "middle_03_r": "middle_02_r",
+      "ring_01_r": "hand_r",
+      "ring_02_r": "ring_01_r",
+      "ring_03_r": "ring_02_r",
+      "pinky_01_r": "hand_r",
+      "pinky_02_r": "pinky_01_r",
+      "pinky_03_r": "pinky_02_r",
+      "thigh_r": "pelvis",
+      "calf_r": "thigh_r",
+      "foot_r": "calf_r",
+      "ball_r": "foot_r"
+    },
+    "helpers": {
+      "thigh_half_l": {
+        "parent": "pelvis",
+        "follows": "thigh_l",
+        "share": 0.5
+      },
+      "thigh_half_r": {
+        "parent": "pelvis",
+        "follows": "thigh_r",
+        "share": 0.5
+      },
+      "calf_half_l": {
+        "parent": "thigh_l",
+        "follows": "calf_l",
+        "share": 0.5
+      },
+      "calf_half_r": {
+        "parent": "thigh_r",
+        "follows": "calf_r",
+        "share": 0.5
+      },
+      "upperarm_half_l": {
+        "parent": "clavicle_l",
+        "follows": "upperarm_l",
+        "share": 0.5,
+        "includeTwist": true
+      },
+      "upperarm_half_r": {
+        "parent": "clavicle_r",
+        "follows": "upperarm_r",
+        "share": 0.5,
+        "includeTwist": true
+      }
+    },
+    "gazePivots": {
+      "eye_l": {
+        "parent": "head",
+        "axis": "+Y"
+      },
+      "eye_r": {
+        "parent": "head",
+        "axis": "+Y"
+      }
+    },
+    "count": 61,
+    "maxInfluences": 4
+  },
+  "pose": {
+    "referenceHeight": 1.745,
+    "referenceHipHeight": 0.9,
+    "trunkShares": {
+      "spine_01": 0.3333333333333333,
+      "spine_02": 0.6666666666666666,
+      "spine_03": 1
+    },
+    "headShares": {
+      "neck_01": 0.4,
+      "head": 1
+    },
+    "headAim": {
+      "yaw": 75,
+      "up": 40,
+      "down": 50
+    },
+    "eyeAim": {
+      "yaw": 35,
+      "up": 25,
+      "down": 30
+    },
+    "clavicle": {
+      "start": 60,
+      "share": 0.3333333333333333,
+      "max": 30,
+      "behind": [
+        0.2,
+        0.6
+      ],
+      "high": [
+        100,
+        140
+      ]
+    }
+  },
+  "targets": {
+    "identity": [
+      "weight",
+      "muscle",
+      "curvy",
+      "height_delta",
+      "face_narrow",
+      "face_soft",
+      "muscle_upper",
+      "muscle_lower",
+      "body_fat_soft",
+      "abdomen_tone",
+      "adult_age",
+      "shoulder_width"
+    ],
+    "signed": [
+      "weight",
+      "muscle",
+      "curvy",
+      "height_delta"
+    ],
+    "expression": [
+      "blink",
+      "blink_l",
+      "blink_r",
+      "smile",
+      "jaw_open",
+      "expr_smile_duchenne",
+      "expr_smile_social_l",
+      "expr_smile_social_r",
+      "expr_brow_furrow",
+      "expr_brow_raise",
+      "expr_inner_brow_raise",
+      "expr_upper_lid_raise",
+      "expr_lid_tighten",
+      "expr_lip_part",
+      "expr_lip_press",
+      "expr_lip_pucker",
+      "expr_lip_stretch",
+      "expr_upper_lip_raise_l",
+      "expr_upper_lip_raise_r",
+      "expr_dimpler_smirk_l",
+      "expr_dimpler_smirk_r",
+      "expr_chin_frown",
+      "expr_jaw_drop",
+      "expr_nose_wrinkle",
+      "expr_nostril_flare",
+      "expr_neck_strain",
+      "expr_lip_pout_bite",
+      "expr_jaw_clench"
+    ]
+  },
+  "families": {
+    "female": {
+      "stage": "adult",
+      "status": "core",
+      "defaultVariant": "standard",
+      "identity": [
+        "weight",
+        "muscle",
+        "curvy",
+        "height_delta",
+        "face_narrow",
+        "face_soft",
+        "muscle_upper",
+        "muscle_lower",
+        "body_fat_soft",
+        "abdomen_tone",
+        "adult_age",
+        "shoulder_width"
+      ],
+      "variants": {
+        "standard": {
+          "nativeHeight": 1.745,
+          "file": "female_base.glb",
+          "macro": {
+            "gender": 0,
+            "age": 0.5,
+            "weight": 0.46,
+            "muscle": 0.46
+          },
+          "proportions": {
+            "acromionHalfBreadth": 0.1909,
+            "shoulderDepth": 0.0339,
+            "upperarm": 0.2767,
+            "lowerarm": 0.2658,
+            "hand": 0.1876
+          }
+        }
+      }
+    },
+    "male": {
+      "stage": "adult",
+      "status": "core",
+      "defaultVariant": "standard",
+      "identity": [
+        "weight",
+        "muscle",
+        "curvy",
+        "height_delta",
+        "face_narrow",
+        "face_soft",
+        "muscle_upper",
+        "muscle_lower",
+        "body_fat_soft",
+        "abdomen_tone",
+        "adult_age",
+        "shoulder_width"
+      ],
+      "variants": {
+        "standard": {
+          "nativeHeight": 1.745,
+          "file": "male_base.glb",
+          "macro": {
+            "gender": 1,
+            "age": 0.5,
+            "weight": 0.46,
+            "muscle": 0.46
+          },
+          "proportions": {
+            "acromionHalfBreadth": 0.2063,
+            "shoulderDepth": 0.0346,
+            "upperarm": 0.2823,
+            "lowerarm": 0.2695,
+            "hand": 0.1889
+          }
+        }
+      }
+    }
+  },
+  "asset": {
+    "userDataKey": "parametricHuman",
+    "lods": [
+      0,
+      1
+    ],
+    "lod1MaxTriangles": 15000,
+    "features": [
+      "brows",
+      "lashes",
+      "teeth",
+      "tongue",
+      "throat"
+    ],
+    "meshes": [
+      "LOD0_body",
+      "LOD0_eyes",
+      "LOD1_body",
+      "LOD1_eyes"
+    ],
+    "materials": {
+      "skin": "Human_skin",
+      "eyes": "Human_eyes"
+    },
+    "landmarks": [
+      "ear_l",
+      "ear_r"
+    ]
+  },
+  "sockets": {
+    "head": {
+      "bone": "head"
+    },
+    "neck": {
+      "bone": "neck_01",
+      "from": "neck_01",
+      "to": "head",
+      "share": 0.4
+    },
+    "ear_l": {
+      "bone": "head",
+      "landmark": "ear_l"
+    },
+    "ear_r": {
+      "bone": "head",
+      "landmark": "ear_r"
+    },
+    "wrist_l": {
+      "bone": "lowerarm_l",
+      "from": "lowerarm_l",
+      "to": "hand_l",
+      "share": 0.94,
+      "axis": "limb"
+    },
+    "wrist_r": {
+      "bone": "lowerarm_r",
+      "from": "lowerarm_r",
+      "to": "hand_r",
+      "share": 0.94,
+      "axis": "limb"
+    },
+    "finger_thumb_l": {
+      "bone": "thumb_02_l",
+      "from": "thumb_02_l",
+      "to": "thumb_03_l",
+      "share": 0.55,
+      "axis": "limb"
+    },
+    "finger_index_l": {
+      "bone": "index_01_l",
+      "from": "index_01_l",
+      "to": "index_02_l",
+      "share": 0.55,
+      "axis": "limb"
+    },
+    "finger_middle_l": {
+      "bone": "middle_01_l",
+      "from": "middle_01_l",
+      "to": "middle_02_l",
+      "share": 0.55,
+      "axis": "limb"
+    },
+    "finger_ring_l": {
+      "bone": "ring_01_l",
+      "from": "ring_01_l",
+      "to": "ring_02_l",
+      "share": 0.55,
+      "axis": "limb"
+    },
+    "finger_pinky_l": {
+      "bone": "pinky_01_l",
+      "from": "pinky_01_l",
+      "to": "pinky_02_l",
+      "share": 0.55,
+      "axis": "limb"
+    },
+    "finger_thumb_r": {
+      "bone": "thumb_02_r",
+      "from": "thumb_02_r",
+      "to": "thumb_03_r",
+      "share": 0.55,
+      "axis": "limb"
+    },
+    "finger_index_r": {
+      "bone": "index_01_r",
+      "from": "index_01_r",
+      "to": "index_02_r",
+      "share": 0.55,
+      "axis": "limb"
+    },
+    "finger_middle_r": {
+      "bone": "middle_01_r",
+      "from": "middle_01_r",
+      "to": "middle_02_r",
+      "share": 0.55,
+      "axis": "limb"
+    },
+    "finger_ring_r": {
+      "bone": "ring_01_r",
+      "from": "ring_01_r",
+      "to": "ring_02_r",
+      "share": 0.55,
+      "axis": "limb"
+    },
+    "finger_pinky_r": {
+      "bone": "pinky_01_r",
+      "from": "pinky_01_r",
+      "to": "pinky_02_r",
+      "share": 0.55,
+      "axis": "limb"
+    }
+  },
+  "library": {
+    "wardrobeSlots": [
+      "underlayer",
+      "top",
+      "bottom",
+      "outerwear",
+      "feet",
+      "hands",
+      "headwear"
+    ]
+  },
+  "recipe": [
+    "family",
+    "variant",
+    "heightScale",
+    "morphs",
+    "skinHex",
+    "irisHex",
+    "pose",
+    "name",
+    "wardrobe",
+    "hair",
+    "accessories",
+    "build",
+    "age",
+    "stature"
+  ],
+  "poseEntry": [
+    "root",
+    "scale",
+    "joints",
+    "surfaceY",
+    "seat",
+    "base",
+    "gaze",
+    "eyes",
+    "morphs",
+    "controls"
+  ],
+  "exports": {
+    ".": [
+      "assembleHuman",
+      "createPoseBridge",
+      "groundPose",
+      "supportHeights",
+      "restingHeight",
+      "rebind",
+      "createHelperDriver",
+      "createGazeDriver",
+      "definePlugin",
+      "fittedPositions",
+      "transferSkin",
+      "bindGarment",
+      "hideCovered",
+      "createFamilyRegistry",
+      "families",
+      "contract",
+      "createLibrary",
+      "library",
+      "cutGarment",
+      "createStudioLights"
+    ],
+    "./solvers": [
+      "solveHandChain",
+      "solveTwoHandTargets",
+      "solveFingerGrasp",
+      "solveGrip",
+      "gripTarget",
+      "motionPath",
+      "pointAt",
+      "directionAt",
+      "partVertices",
+      "movingGeometry",
+      "assessLoad",
+      "gripStrength",
+      "strengthReferences",
+      "frictionPresets",
+      "hardwarePresets",
+      "solveWholeBodyReach",
+      "planFootsteps",
+      "measureLegLength",
+      "evaluateLocomotionPose",
+      "scapulohumeralRhythm",
+      "rhythmFromDirection",
+      "clavicleDelta",
+      "scapulaDelta",
+      "BONE_PIN",
+      "walkDuration",
+      "plateauSpeed",
+      "planFacialExpression",
+      "sampleFacialExpression",
+      "createFacialExpressionEngine",
+      "FACIAL_EMOTIONS",
+      "FACIAL_EXPRESSION_KEYS",
+      "sampleBreathing",
+      "stepBreathing",
+      "SOFT_TISSUE_REGIONS",
+      "sampleSoftTissue",
+      "compressSoftTissue",
+      "pressureForIndentation",
+      "solveSoftTissue",
+      "createTissueMotion",
+      "createIdleLife",
+      "createPortraitAttention",
+      "sampleEyeLife",
+      "createClothSim",
+      "extractClothColliders",
+      "bakeCloth"
+    ],
+    "./node": [
+      "parseGLB",
+      "loadHuman",
+      "verifyAsset"
+    ],
+    "./examples/tattoo": [
+      "tattoo"
+    ],
+    "./examples/facial-hair": [
+      "facialHair"
+    ],
+    "./solvers/scapulohumeral": [
+      "BONE_PIN",
+      "scapulohumeralRhythm",
+      "rhythmFromDirection",
+      "clavicleDelta",
+      "scapulaDelta"
+    ],
+    "./solvers/facial-expression": [
+      "planFacialExpression",
+      "sampleFacialExpression",
+      "createFacialExpressionEngine",
+      "FACIAL_EMOTIONS",
+      "FACIAL_EXPRESSION_KEYS"
+    ],
+    "./solvers/breathing": [
+      "sampleBreathing",
+      "stepBreathing"
+    ],
+    "./solvers/soft-tissue": [
+      "SOFT_TISSUE_REGIONS",
+      "sampleSoftTissue",
+      "compressSoftTissue",
+      "pressureForIndentation",
+      "solveSoftTissue",
+      "createTissueMotion"
+    ],
+    "./solvers/idle-life": [
+      "createIdleLife"
+    ],
+    "./solvers/portrait-attention": [
+      "createPortraitAttention",
+      "sampleEyeLife"
+    ],
+    "./solvers/cloth-drape": [
+      "createClothSim",
+      "extractClothColliders",
+      "bakeCloth"
+    ],
+    "./examples/jewellery": [
+      "jewellery"
+    ]
+  },
+  "presets": {
+    "build": {
+      "athletic": {
+        "muscle": 0.58,
+        "muscle_upper": 0.42,
+        "muscle_lower": 0.42,
+        "abdomen_tone": 0.7,
+        "weight": -0.2
+      },
+      "muscular": {
+        "muscle": 0.95,
+        "muscle_upper": 0.85,
+        "muscle_lower": 0.8,
+        "abdomen_tone": 0.85,
+        "shoulder_width": 0.35
+      },
+      "lean": {
+        "weight": -0.88,
+        "muscle": 0.12,
+        "face_narrow": 0.38
+      },
+      "soft": {
+        "weight": 0.9,
+        "body_fat_soft": 0.74,
+        "face_soft": 0.6,
+        "muscle": -0.4
+      },
+      "broad": {
+        "shoulder_width": 0.94,
+        "weight": 0.47,
+        "muscle_upper": 0.36,
+        "curvy": -0.48
+      }
+    },
+    "age": {
+      "young_adult": {
+        "adult_age": 0
+      },
+      "middle_age": {
+        "adult_age": 0.5
+      },
+      "older_adult": {
+        "adult_age": 1
+      }
+    },
+    "stature": {
+      "short": 1.58,
+      "average": 1.745,
+      "tall": 1.91
+    }
+  }
+}

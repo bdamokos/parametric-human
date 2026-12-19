@@ -1,0 +1,74 @@
+// Final world-space triangles, including every morph and skin deformation.
+import { Box3, Ray, Vector3 } from 'three';
+
+export function eachFace(mesh, visit) {
+  const { attributes, index } = mesh.geometry;
+  const points = Array.from({ length: attributes.position.count }, (_, i) =>
+    mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
+  for (let k = 0; k < index.count; k += 3) {
+    const ids = [index.getX(k), index.getX(k + 1), index.getX(k + 2)];
+    const face = [points[ids[0]], points[ids[1]], points[ids[2]]];
+    if (visit(face, new Box3().setFromPoints(face), ids) === true) return true;
+  }
+  return false;
+}
+
+function eachCell({ min, max }, visit) {
+  const cell = v => Math.floor(v / .015);
+  for (let x = cell(min.x); x <= cell(max.x); x++)
+    for (let y = cell(min.y); y <= cell(max.y); y++)
+      for (let z = cell(min.z); z <= cell(max.z); z++)
+        if (visit((x * 512 + y) * 512 + z) === true) return true;
+  return false;
+}
+
+// A small triangle of skin can pass right through the middle of a large
+// triangle of fabric. Check the edges of both faces, after pruning distant pairs.
+export function crossingTest(meshesA, includeA) {
+  const cells = new Map(), ray = new Ray(), point = new Vector3();
+  function crosses(edges, face) {
+    return edges.some((start, i) => {
+      const end = edges[(i + 1) % 3];
+      ray.origin.copy(start);
+      ray.direction.subVectors(end, start).normalize();
+      return ray.intersectTriangle(...face, false, point) && start.distanceToSquared(point) <= start.distanceToSquared(end);
+    });
+  }
+  for (const meshA of meshesA) {
+    eachFace(meshA, (face, bounds, ids) => {
+      if (includeA && !includeA(meshA, ids, face)) return;
+      const triangle = { meshA, face, bounds, ids };
+      eachCell(bounds, key => {
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(triangle);
+      });
+    });
+  }
+  return (meshesB, includeB) => {
+    for (const meshB of meshesB) {
+      let hit;
+      eachFace(meshB, (b, box, indices) => {
+        if (includeB && !includeB(meshB, indices, b)) return;
+        return eachCell(box, key => {
+          for (const { meshA, face: a, bounds, ids } of cells.get(key) ?? []) {
+            if (!box.intersectsBox(bounds)) continue;
+            // A glTF UV seam can duplicate a vertex. Shared corners are
+            // adjacent faces even when they have separate texture indices.
+            if (meshA === meshB && (indices.some(i => ids.includes(i)) ||
+                b.some(p => a.some(q => p.equals(q))))) continue;
+            if (crosses(a, b) || crosses(b, a)) {
+              hit = { meshA, meshB, point: point.clone() };
+              return true;
+            }
+          }
+        });
+      });
+      if (hit) return hit;
+    }
+    return null;
+  };
+}
+
+export function firstCrossing(meshesA, meshesB, { includeA, includeB } = {}) {
+  return crossingTest(meshesA, includeA)(meshesB, includeB);
+}

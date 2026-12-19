@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Quaternion, Vector3 } from 'three';
+import { assembleHuman } from '../src/assemble.mjs';
+import { parseGLB } from '../src/node/index.mjs';
+import { planFacialExpression, sampleFacialExpression } from '../src/solvers/facial-expression.mjs';
+import { measureLegLength } from '../src/solvers/footstep-pose.mjs';
+import { createIdleLife } from '../src/solvers/idle-life.mjs';
+import { createTissueMotion, solveSoftTissue } from '../src/solvers/soft-tissue.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const at = bone => bone.getWorldPosition(new Vector3());
+const pupil = bone => new Vector3(0, 1, 0).applyQuaternion(bone.getWorldQuaternion(new Quaternion()));
+const deg = Math.PI / 180;
+const view = { yaw: -47, pitch: 27, distance: 1.8 };
+
+test('seekable idle motion preserves the caller’s authored pose and expression channels', () => {
+  const life = createIdleLife({ seed: 7 });
+  const pose = { root: { x: 2, z: -1, yaw: .45 }, controls: { a: 2 },
+    joints: { shoulder_l: { raise: 10 }, head: { tilt: 4 } }, morphs: { blink_l: .4 } };
+  const face = sampleFacialExpression(planFacialExpression('curious_quirk'), .9);
+  const input = { pose, face }, original = structuredClone(input);
+  const first = life.sample(3, input);
+  life.sample(18, input);
+  assert.deepEqual(life.sample(3, input), first);
+  assert.deepEqual(input, original);
+  assert.deepEqual(first.pose.joints.shoulder_l, pose.joints.shoulder_l);
+  assert.deepEqual(first.pose.controls, pose.controls);
+  assert.equal(first.pose.morphs.blink_l, .4);
+  assert.equal(first.pose.morphs.expr_brow_raise, face.expressions.expr_brow_raise);
+  const idle = life.sample(3, { pose });
+  const near = (x, y) => assert.ok(Math.abs(x - y) < 1e-10);
+  near(first.pose.eyes.pitch - idle.pose.eyes.pitch, -face.gazePitchDeg);
+  near(first.pose.joints.head.tilt - idle.pose.joints.head.tilt, face.headTiltDeg);
+  assert.notEqual(first.sway, createIdleLife({ seed: 9 }).sample(3).sway);
+});
+
+test('world targets and authored legs keep control, even during attention', () => {
+  const life = createIdleLife();
+  life.setViewer(0, view);
+  const gaze = { target: [1, 1, 4], headShare: .6 };
+  const pose = { gaze, joints: { knee_r: { flex: 7 } } };
+  const frame = life.sample(2.2, { pose });
+  assert.equal(frame.attention.phase, 'hold');
+  assert.equal(frame.pose.eyes, undefined);
+  assert.equal(frame.pose.joints.head, undefined);
+  assert.deepEqual(frame.pose.gaze, gaze);
+  assert.equal(frame.shift, 0);
+  assert.equal(frame.pose.root, undefined);
+  assert.deepEqual(frame.pose.joints.knee_r, pose.joints.knee_r);
+  const eyes = { yaw: 2, pitch: -6 };
+  assert.deepEqual(life.sample(2.2, { pose: { eyes } }).pose.eyes, eyes);
+  for (const pose of [{ seat: true }, { base: 'kneel' }, { base: 'floor_sit' }, { root: { pitch: 90 } }]) {
+    assert.equal(life.sample(2, { pose }).shift, 0);
+  }
+  assert.equal(life.sample(2, { stance: false }).shift, 0);
+});
+
+test('interaction eases out instead of snapping or restarting, then motion resumes', () => {
+  const idle = createIdleLife();
+  idle.setViewer(0, view);
+  const first = idle.sample(2.1);
+  idle.noteInteraction(2.1);
+  assert.deepEqual(idle.sample(2.1).pose, first.pose);
+  for (let i = 1; i <= 6; i++) idle.noteInteraction(2.1 + .05 * i);
+  const quiet = idle.sample(2.6);
+  assert.equal(Math.abs(quiet.shift), 0);
+  assert.equal(Math.abs(quiet.sway), 0);
+  assert.equal(quiet.pose.joints.head.yaw, 0);
+  assert.notEqual(idle.sample(3).breath.phase, quiet.breath.phase);
+  const baseline = createIdleLife();
+  for (const t of [5, 6, 7]) assert.deepEqual(idle.sample(t), baseline.sample(t));
+  assert.throws(() => idle.sample(1), /Replay/);
+  idle.reset();
+  assert.deepEqual(idle.sample(1), createIdleLife().sample(1));
+  assert.throws(() => createIdleLife({ legLength: 0 }));
+  assert.throws(() => idle.sample(2, { breath: { lift: NaN, abdomen: 0 } }));
+});
+
+function exercise(figure) {
+  const life = createIdleLife({ seed: 4, legLength: measureLegLength(figure.skeleton) });
+  const pose = { root: { yaw: .86, x: 1.3, z: -.34 } };
+  figure.setPose(pose);
+  const { pelvis, foot_l, foot_r, eye_l, eye_r } = figure.bones;
+  const feet = [foot_l, foot_r].map(at), start = at(pelvis);
+  life.setViewer(0, view);
+  const sight = new Vector3(0, 0, 1)
+    .applyAxisAngle(new Vector3(1, 0, 0), view.pitch * deg)
+    .applyAxisAngle(new Vector3(0, 1, 0), view.yaw * deg + pose.root.yaw);
+  const shifts = [];
+  for (const t of [0, 2.2, 4, 6, 8, 10, 12]) {
+    const f = life.sample(t, { pose });
+    figure.setPose(f.pose);
+    shifts.push(f.shift);
+    const delta = at(pelvis).sub(start);
+    assert.ok(Math.abs(Math.hypot(delta.x, delta.z) - Math.abs(f.shift)) < 1e-6);
+    for (const [k, foot] of [foot_l, foot_r].entries()) assert.ok(feet[k].distanceTo(at(foot)) < 1e-5);
+    if (t === 2.2) {
+      assert.equal(f.attention.phase, 'hold');
+      // Observe the actual pivot axis. Summing yaw and pitch would miss
+      // this elevated, off-centre target once the head tilts.
+      for (const eye of [eye_l, eye_r]) assert.ok(pupil(eye).angleTo(sight) < 1.2 * deg);
+    }
+  }
+  assert.ok(Math.min(...shifts) < -.015 && Math.max(...shifts) > .015);
+}
+
+test('the ankle anchors stay planted and pupils track the viewer on a scaled, rotated rig', t => {
+  const human = assembleHuman(syntheticHuman(), { heightScale: 1.15, morphs: { height_delta: .6 } });
+  t.after(() => human.dispose());
+  exercise(human);
+});
+
+const folder = process.env.HUMAN_BASES;
+const files = folder ? (await readdir(folder)).filter(f => /^(female|male)_base\.glb$/.test(f)) : [];
+for (const file of files) test(file + ' supports idle, eye contact and reversible skin motion', async t => {
+  const figure = assembleHuman(await parseGLB(await readFile(join(folder, file))));
+  t.after(() => figure.dispose());
+  exercise(figure);
+  const bodies = figure.lod.flat().filter(mesh => mesh.material.name === 'Human_skin');
+  assert.equal(bodies.length, 2);
+  const original = bodies.map(mesh => mesh.geometry);
+  const motion = createTissueMotion(bodies);
+  const life = createIdleLife();
+  const frame = life.sample(2, { breathPhase: .42, pose: { morphs: { blink: .85 } } });
+  figure.setPose(frame.pose);
+  motion.apply(frame.breath, solveSoftTissue(figure.skeleton));
+  for (const [k, mesh] of bodies.entries()) {
+    const p = mesh.geometry.attributes.position, base = original[k].attributes.position;
+    assert.ok(mesh.morphTargetInfluences[mesh.morphTargetDictionary.blink] >= .85);
+    let forward = 0, sag = 0;
+    for (let i = 0; i < p.count; i++) {
+      forward = Math.max(forward, p.getZ(i) - base.getZ(i));
+      sag = Math.max(sag, base.getY(i) - p.getY(i));
+    }
+    assert.ok(forward > .002 && forward < .01 && sag > .001 && sag < .01);
+  }
+  motion.dispose();
+  bodies.forEach((m, k) => assert.equal(m.geometry, original[k]));
+});

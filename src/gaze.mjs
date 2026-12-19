@@ -1,0 +1,61 @@
+import { MathUtils, Quaternion, Vector3 } from 'three';
+import { contract } from './contract.mjs';
+import { DEG, X, Y, Z, finite, turn, worldPoint, worldRotation } from './math.mjs';
+
+const { eyeAim } = contract.pose;
+
+// Yaw is positive to the figure's left and pitch is positive downwards, in radians.
+export function aimAngles(direction) {
+  const d = direction.clone().normalize();
+  return { yaw: Math.atan2(d.x, d.z), pitch: -Math.asin(MathUtils.clamp(d.y, -1, 1)) };
+}
+
+export function gazeOf(entry) {
+  const { gaze } = entry;
+  if (gaze == null) return null;
+  const { target, headShare = 1 } = Array.isArray(gaze) || gaze.isVector3 ? { target: gaze } : gaze;
+  const point = target?.isVector3 ? target.clone() : new Vector3().fromArray(target ?? []);
+  [point.x, point.y, point.z].forEach(v => finite(v, 'gaze target'));
+  if (!(headShare >= 0 && headShare <= 1)) throw new RangeError('Expected headShare from 0 to 1');
+  return { target: point, headShare };
+}
+
+// Eyeball aiming about the two gaze pivots. Create it in the bind pose, with
+// the root untransformed. Returns null for a figure without pivots.
+export function createGazeDriver({ bones }) {
+  const { head, eye_l, eye_r } = bones;
+  if (!head || !eye_l || !eye_r) return null;
+  const headBind = worldRotation(head), toHead = headBind.clone().invert();
+  const pivots = Object.entries({ l: eye_l, r: eye_r }).map(([side, bone]) => {
+    const bind = worldRotation(bone);
+    const ahead = new Quaternion().setFromUnitVectors(Y.clone().applyQuaternion(bind).normalize(), Z).multiply(bind);
+    return { side, bone, ahead, rest: bone.quaternion.clone() };
+  });
+
+  function set(pivot, yaw, pitch) {
+    const y = MathUtils.clamp(yaw, -eyeAim.yaw * DEG, eyeAim.yaw * DEG);
+    const p = MathUtils.clamp(pitch, -eyeAim.up * DEG, eyeAim.down * DEG);
+    pivot.bone.quaternion.copy(toHead).multiply(turn(Y, y)).multiply(turn(X, p)).multiply(pivot.ahead).normalize();
+    pivot.bone.updateMatrixWorld(true);
+    return { yaw: y / DEG, pitch: p / DEG, reached: Math.abs(y - yaw) < 1e-9 && Math.abs(p - pitch) < 1e-9 };
+  }
+
+  const each = solve => Object.fromEntries(pivots.map(pivot => [pivot.side, solve(pivot)]));
+  return {
+    reset() {
+      for (const { bone, rest } of pivots) bone.quaternion.copy(rest);
+    },
+    setAngles({ yaw = 0, pitch = 0 }) {
+      finite(yaw, 'eye yaw');
+      finite(pitch, 'eye pitch');
+      return each(pivot => set(pivot, yaw * DEG, pitch * DEG));
+    },
+    lookAt(target) {
+      const toBody = worldRotation(head).multiply(toHead).invert();
+      return each(pivot => {
+        const { yaw, pitch } = aimAngles(target.clone().sub(worldPoint(pivot.bone)).applyQuaternion(toBody));
+        return set(pivot, yaw, pitch);
+      });
+    },
+  };
+}
