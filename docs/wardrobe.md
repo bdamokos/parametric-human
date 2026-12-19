@@ -1,17 +1,17 @@
 # Dressing a figure
 
-Choose one garment per slot. Each entry accepts a Three.js `color`. The two-tone pieces also take a `trim` colour for contrast bands or the laces and midsole.
+Use one garment per slot. Each takes a Three.js `color`. Two-tone pieces accept `trim` for the contrast bands or the laces and midsole.
 
 | ID | Slot | Cut and options |
 | --- | --- | --- |
 | `basic_top` | `top` | Short sleeves. `sleeve` is the fraction of the upper arm covered, default 0.74 |
 | `basic_shorts` | `bottom` | `leg` is the fraction of the thigh covered, default 0.6 |
-| `long_sleeve` | `top` | Crew neck, contrast cuffs, collar and hem. Accepts `trim` |
+| `long_sleeve` | `top` | Crew neck with contrast cuffs, collar and hem. Accepts `trim` |
 | `trousers` | `bottom` | Tapered legs with ankle cuffs and waistband. Accepts `trim` |
-| `jacket` | `outerwear` | Zipped front with projecting teeth, slider and pull. Raised collar. Accepts `trim` |
-| `shoes` | `feet` | Trainers with tongues, crossed laces, shaped toe boxes and rubber soles. Accepts `trim` |
+| `jacket` | `outerwear` | Zipped front and raised collar. Accepts `trim` |
+| `shoes` | `feet` | Lace-up trainers. Accepts `trim` |
 
-Both length fractions must exceed 0.2 and can go up to 1. The jacket closes over either built-in top, so the assembler skips the hidden shirt mesh. The outfit fits in either recipe order.
+`sleeve` and `leg` must be greater than 0.2 and at most 1. A closed jacket suppresses either built-in top regardless of recipe order.
 
 ```js
 const figure = assembleHuman(base, {
@@ -29,16 +29,16 @@ const figure = assembleHuman(base, {
 
 ## How the fit works
 
-The tops and bottoms use [`cutGarment`](../CONTRACT.md#garments) on each fitted body mesh. They meet at the waist. The cut keeps the same edge weights on either side while giving the fabric room to bridge hollows between seams. The `ease` option sets that extra room in metres before smoothing and defaults to zero. The returned `depth` measures coverage at each body vertex and `inset` measures distance into the pattern at each garment vertex.
+[`cutGarment`](../CONTRACT.md#garments) fits tops and bottoms to each body LOD. At the waist the cuts share edge weights. `ease` adds room between seams before smoothing, in metres (default 0). The result includes `depth` per body vertex and `inset` per garment vertex.
 
-The shoes use the LOD0 foot and ankle bounds from `fittedPositions`. The pair shares one mesh across detail levels. `transferSkin` copies interpolated weights from the fitted feet. All pieces use `bindGarment` and take part in ground or seat contact. Set `surfaceY` when shoes should rest on the floor.
+Shoes share one mesh across LODs. `fittedPositions` supplies the LOD0 foot and ankle bounds and `transferSkin` copies interpolated foot weights. `bindGarment` includes each piece in support measurements. Set `surfaceY` to ground the soles.
 
-`hideCovered` removes fully covered triangles from a figure's own index. Near an opening, some triangles cross the hem. For those, the optional third argument `{ tuck: i => metres }` draws only covered vertices inward along their normals. The visible end stays put. `fittedPositions` still returns the untucked surface for the next garment. Disposing of the figure restores the original body geometry.
+`hideCovered` removes fully covered triangles from the figure’s index. At hems, pass `{ tuck: i => metres }` as the third argument to move only the covered vertices inward along their normals. Subsequent garments still fit to the original surface. Disposal restores the body geometry.
 
 ## Clearance and limits
 
-Run `HUMAN_BASES=build node --test tests/wardrobe.test.mjs` after building the bases. The tests compare the visible skin triangles with the garment triangles on both detail levels while standing and seated. The seated case uses 100° hip flexion, 8° hip abduction and 110° knee flexion. They also check contact under both shoes.
+The example uses 13° of shoulder abduction for hip clearance. Compressed folds can overlap at the waistband, hip or back of the knee.
 
-The woven setting uses a seeded cotton texture, bump relief, seams and matte finishes. During a forward lift, `setPose` relaxes the underarm sleeve in posed space. The [studio drape](drape.md) then solves five XPBD steps on selected shirt and trouser panels. It starts afresh on each pose and caps displacement at 6 mm. For an independent cloth mesh use `createClothSim` and supply its contacts.
+Woven cloth uses a seeded cotton texture, bump relief and seams. During forward arm lifts, `setPose` relaxes the underarm sleeve. [Studio drape](drape.md) then runs five XPBD steps on loose shirt and trouser panels, with up to 6 mm of displacement per pose. Seams and cut edges stay fixed.
 
-The built-in correction leaves the seams and cut edges in place. Compressed folds can overlap near the waistband, hip or back of the knee. The tests distinguish exposed skin from cloth self-contact. A hand posed through a hip can pass through trousers too. The example uses 13° of shoulder abduction to clear wider builds. Check contact again for custom lengths, extreme morph mixes and poses that press body parts together.
+`HUMAN_BASES=build node --test tests/wardrobe.test.mjs` checks shoe contact and visible skin against garments at both LODs, standing and seated. The seated pose uses 100° hip flexion, 8° hip abduction and 110° knee flexion.

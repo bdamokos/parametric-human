@@ -1,6 +1,6 @@
 # Rebuilding the gallery
 
-The eleven WebP sheets contain 86 Cycles frames. Use the [builder setup](building.md), Node 24 or newer, Three.js, Blender, ImageMagick 7 with WebP support, and the DejaVu Sans and DejaVu Sans Mono fonts. Set `MPFB_ASSETS_DIR` before starting. Run from the repository root.
+To rebuild the 11 WebP sheets from 86 Cycles frames, follow the [builder setup](building.md) and set `MPFB_ASSETS_DIR`. Install ImageMagick 7 with WebP support, DejaVu Sans and DejaVu Sans Mono. Run the commands from the repository root.
 
 ```bash
 npm ci
@@ -23,24 +23,23 @@ PLATE_SAMPLES=88 blender -b --factory-startup --python-exit-code 1 \
 node scripts/studio/plates.mjs "$frames"
 ```
 
-Keep the temporary directory for camera changes and partial rebuilds. It contains the bases, posed meshes, PNG textures, intermediate frames and row layouts. Frame files can include vertices outside the camera and under clothing. Keep them local.
+`plates.mjs` writes the selected WebP sheets to `docs/media/`, replacing files with the same names. Reuse `$frames` for partial renders. It contains the bases, posed meshes, textures, PNGs and layouts. Keep intermediate meshes local because they include geometry outside the crop and under clothing.
 
-Each script accepts an optional regular expression after the directory. The first two select frame names such as `^iris-` or `^(grasp|reach|seat|step)$`. The third selects sheet names such as `^motion$` and needs all the constituent PNGs.
+Pass a regular expression after the directory to select frames in `capture.mjs` and `render.py` (e.g. `^iris-` or `^(grasp|reach|seat|step)$`). `plates.mjs` selects sheets (e.g. `^motion$`) and requires every PNG for the selected sheets.
 
 ## From recipe to pixels
 
-1. [Capture](../scripts/studio/capture.mjs) fits the recipe, chooses the displayed detail level, applies the pose and runs any final solver. For subdivided bodies it calls `refinePaused`. Each frame stores triangle indices, posed positions, colours, UVs and material parameters. The vertical axis becomes Blender Z. Identical textures share a file in `maps/`.
-2. [Rendering](../scripts/studio/render.py) uses a curved floor and sweep, a warm key, cool fill, rim and background lights. Closer views use a 100 mm lens and an eyelight. The full-length views use 85 mm. The stature comparison and wireframe panels use orthographic projection. Blender reads the surfaces directly. A wireframe shader traces triangle edges. The isolated pivot uses an eye from the same figure.
-3. [Typesetting](../scripts/studio/plates.mjs) crops the expression grid above the base of the neck, adds labels, assembles rows, scales them to a common width when needed and strips image metadata.
+1. [Capture](../scripts/studio/capture.mjs) applies the recipe, LOD, pose and solvers, then calls `refinePaused` on subdivided bodies. It stores triangles, posed positions, colours, UVs and materials with Blender Z up. Identical textures share a file in `maps/`.
+2. [Rendering](../scripts/studio/render.py) uses a curved backdrop, warm key, cool fill, rim and background lights. Close-ups use a 100 mm lens and an eyelight, full-length views 85 mm. Stature and wireframe panels use orthographic projection.
+3. [Layout](../scripts/studio/plates.mjs) crops portraits, labels frames, scales rows to a common width and strips metadata.
 
-The renderer defaults to CPU and 72 samples. Select a Cycles backend with `PLATE_DEVICE` (for example `ONEAPI` or `OPTIX`), set the sample limit with `PLATE_SAMPLES` or use `PLATE_SCALE=0.5` for framing tests. Render full size for the final labels. The included images used Blender 5.2.6, AgX, adaptive sampling and OpenImageDenoise.
+Cycles defaults to CPU and 72 samples. Set `PLATE_DEVICE` to a backend such as `ONEAPI` or `OPTIX` and `PLATE_SAMPLES` to the sample limit. Use `PLATE_SCALE=0.5` to test framing and full size for final labels. The gallery uses Blender 5.2.6, AgX, adaptive sampling and OpenImageDenoise.
 
 ## Reading the comparisons
 
-- The finger solver receives a cylindrical grip of radius 26 mm. The target is invisible so the thumb and phalanges stay visible.
-- The seated and walking scenes move the whole figure vertically to put the lowest outsole on the floor. The seat height moves with the figure.
-- Expression panel 30 aims at `[0.42, 1.77, 0.92]` metres. Capture compares each pivot's transformed +Y direction with the ray from that pivot to the target. An error of 0.005° or more fails the capture. The label rounds to two decimals. The last five panels sample [expression scores](facial-expression.md).
-- All three eye close-ups share a lens, pose, iris and lighting. `pupilSize` changes the physical aperture relative to the iris before refraction.
-- Build images share camera, clothing and pose. The three joint studies use raking light. At UV seams the renderer shares shading normals across coincident skin vertices so the seam casts no false crease. It preserves the triangle indices and texture coordinates.
-- The stature comparison holds projection scale fixed while changing age, stature and hair tint together. The age key alone changes facial shape.
-- Each quality portrait uses its own base build and the matching runtime preset. The remaining dressed scenes use studio quality. The joint studies use neutral shading and the original body triangles.
+- **Motion.** The grip target is a hidden cylinder of radius 26 mm. Seated and walking poses align the lowest outsole with the floor. The seat moves with the figure.
+- **Expression.** In panel 30, each eye’s local +Y axis must point within 0.005° of `[0.42, 1.77, 0.92]` metres. The label rounds to two decimals. The last five panels sample [expression scores](facial-expression.md).
+- **Optics.** Only `pupilSize` changes across the three close-ups. The ratio applies before refraction.
+- **Build.** Camera, clothing and pose stay fixed. Joint studies use the original triangles, neutral shading and raking light. Coincident skin vertices share normals across UV seams.
+- **Stature.** Projection scale stays fixed while stature, age and hair tint vary together. The age key changes facial shape.
+- **Quality.** Each portrait pairs its base build with the matching runtime preset. Other dressed scenes use studio quality.

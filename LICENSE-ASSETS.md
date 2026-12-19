@@ -2,7 +2,7 @@
 
 Source code uses the [MIT licence](LICENSE). Bence Damokos dedicates the generated models, procedural geometry and textures, and gallery renders to the public domain under [CC0 1.0 Universal](LICENSE-CC0). [Creative Commons](https://creativecommons.org/publicdomain/zero/1.0/) explains the dedication.
 
-The builder reads the input assets from a local installation. It writes the generated GLBs to `build/`.
+Textured GLBs list the local MakeHuman inputs in `appearance.assetIds`.
 
 | Source | Use |
 | --- | --- |
@@ -19,4 +19,4 @@ The builder reads the input assets from a local installation. It writes the gene
 | [Mathiowetz et al., 1985](https://pubmed.ncbi.nlm.nih.gov/3970660/) | Adult grip, tip pinch and palmar pinch reference forces by hand |
 | [Seo and Armstrong, 2009](https://pmc.ncbi.nlm.nih.gov/articles/PMC6756432/) | Finger pad sliding friction on aluminium and rubber for the [load solver](docs/solvers.md#grips-and-loads) |
 
-The scalp hairstyles and their strand atlas, clothing, fabric pattern, footwear, accessories, beard and tattoo are generated here. The builder needs the hair sample from the same system pack as the skin. Each textured GLB records the system asset IDs in `appearance.assetIds`. Check the licences of additional assets before distributing your own builds.
+The library generates the hairstyles, strand atlas, garments, fabric patterns, footwear, accessories, beard and tattoo procedurally.

@@ -2,9 +2,9 @@
 
 ## 0.1.0
 
-Initial release.
+Initial release with two adult bases for Three.js, a Blender and MPFB builder, a shared 61-joint rig, two mesh levels and three quality presets.
 
-- Build two adult bases with Blender and MPFB, with a shared 61-joint rig, two mesh levels and three quality presets.
-- Assemble figures in Three.js with fitted clothing, hair, accessories, expression controls and gaze.
-- Pose the body, plan footsteps, fit opposed grips and estimate the force or torque needed to move a rigid object.
-- Animate breathing, soft tissue, attention and cloth. Extend the library with plugins and builder hooks.
+- Fitted clothing, hair, accessories, facial expressions and gaze
+- Reach, walking, opposed grips and force or torque estimates for rigid objects
+- Breathing, soft tissue, attention and cloth simulation
+- Runtime plugins and Blender build hooks

@@ -2,7 +2,7 @@
 
 ## Dress a figure
 
-Choose `studio` with woven cloth to settle the loose panels of `basic_top`, `long_sleeve` and `trousers`. Both detail levels respond to the current pose.
+At `studio` quality with woven cloth, `setPose` settles loose panels of `basic_top`, `long_sleeve` and `trousers` at both LODs.
 
 ```js
 import { assembleHuman } from 'parametric-human';
@@ -17,15 +17,15 @@ figure.setPose({
 });
 ```
 
-Each call starts from the tailored cut, skins it into the new pose and runs five fixed steps of extended position-based dynamics (XPBD). Edge lengths resist stretching. Signed hinge angles keep part of each pressed fold. Gravity pulls the loose fabric down, with up to 6 mm of travel in the figure's own coordinates. Averaging the correction over neighbouring vertices softens small kinks. The correction passes back through the skin weights so the same mesh, seams, colours and UVs remain in use.
+Each pose starts from the skinned cut and runs five steps of extended position-based dynamics (XPBD). Edge constraints resist stretch and hinge constraints preserve folds. Gravity moves loose fabric up to 6 mm in figure space. The solver smooths neighbouring corrections and transfers them back through the skin weights, preserving seams and UVs.
 
-The cut holds the cuffs, belt and neckline in place. The shoulder has its own raised-sleeve correction. In deep flexion the panel solver also defers to the cut at the hip crease and behind the knee. The closed jacket skips the hidden shirt. The jacket, shorts, shoes, simple cloth and other quality tiers retain their usual fit.
+Cuffs, belt and neckline stay fixed. Raised sleeves use a separate shoulder correction. Deep bends retain the original cut at the hip crease and behind the knee. A closed jacket skips the hidden shirt. Other garments, simple cloth and lower quality tiers keep their fitted shape.
 
-This short solve is repeatable when seeking between poses. It carries no velocity from an earlier pose. It adds CPU work to each pose and provides no general collision response to hands, props or other clothing. In particular, the two patterns meet at the waist, and tightly folded surfaces can overlap at the hip or behind the knee. Check extreme poses and custom outfits separately.
+The solve carries no velocity between poses, so seeking is repeatable. It ignores collisions with hands, props and other garments. Folds can overlap at the waist, hip and knee.
 
 ## Settle a separate mesh
 
-For a free sheet, give the solver an indexed Three.js `Mesh` with its own geometry. Use non-degenerate triangles, consistent winding and shared indices across sewn edges. Keep the transform fixed while stepping. Use a static mesh without skinning, instancing or active morph targets.
+`createClothSim` requires a static, indexed Three.js `Mesh` with its own geometry, consistent winding, non-degenerate triangles and shared indices across sewn edges. Keep the transform fixed. Skinning, instancing and active morph targets are unsupported.
 
 ```js
 import { DoubleSide, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three';
@@ -51,7 +51,7 @@ const blend = sim.bake(rest, 'Fold');
 blend.morphTargetInfluences[blend.morphTargetDictionary.Fold] = .5;
 ```
 
-The same functions are available from `parametric-human/solvers`. The solver works in world metres and seconds. Supply vectors as triples or Three.js `Vector3` values.
+`parametric-human/solvers` also exports these functions. Units are world metres and seconds. Vectors accept triples or Three.js `Vector3` values.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
@@ -65,16 +65,16 @@ The same functions are available from `parametric-human/solvers`. The solver wor
 | `layers` | `[]` | Local one-sided contacts. Each `{ outer, inner, normal, gap }` uses two vertex indices, an outward direction and a gap in metres |
 | `polish` | 0 | Optional passes after settling to reduce edge strain and check mid-edge contact. Polishing clears velocity |
 
-- `step()` advances one fixed step. `settle(count)` runs a batch. Both update local positions, normals and bounds in place and return `{ frame, displacement }`. Displacement is the largest vertex movement in the last step, before polishing.
-- `measure()` reads back the written geometry. It reports maximum relative edge stretch and compression, minimum triangle area, faces opposed to their vertex normals, maximum sampled contact depth, vertices deeper than 0.5 mm and face intersections by collider type.
-- `bakeCloth(mesh)` or `sim.bake()` clones the mesh and geometry and shares the material. Pass a matching rest mesh and an optional name for a relative position and normal morph. Use identical indices, vertex order and local coordinates.
+- `step()` and `settle(count)` update local positions, normals and bounds in place. Both return `{ frame, displacement }`, where `displacement` is the largest vertex movement in the last step before polishing.
+- `measure()` reports maximum relative edge stretch and compression, minimum triangle area, faces opposed to their vertex normals, maximum sampled contact depth, vertices deeper than 0.5 mm and face intersections by collider type.
+- `bakeCloth(mesh)` and `sim.bake()` clone the mesh and geometry and share the material. For a relative position and normal morph, pass a rest mesh with matching indices, vertex order and local coordinates, plus an optional morph name.
 
 ## Contact and verification
 
-`extractClothColliders(figure, { floorY: 0 })` captures the current LOD0 skin triangles and coarse bone capsules. A dressed figure may already have hidden skin triangles. For full coverage take the snapshot on the corresponding unclothed figure or supply explicit `surfaces`. Use `bones: false` to skip the capsules. Rebuild the snapshots and simulation after changing the support pose.
+`extractClothColliders(figure, { floorY: 0 })` captures the current LOD0 skin triangles and coarse bone capsules. For coverage under clothing, use the unclothed figure or supply `surfaces`. Set `bones: false` to omit capsules. Rebuild the colliders and simulation when the support pose changes.
 
-For independent obstacles, pass `null` as the first argument. Options include `boxes` as pairs of minimum and maximum corners, `planes` as `{ normal, constant }`, `capsules` as `{ a, b, radius }` and `furniture` as a list of meshes. The positive side of a plane is free space. Use outward-facing closed meshes for signed distance.
+For independent obstacles, pass `null` as the first argument. Options include `boxes` (pairs of minimum and maximum corners), `planes` (`{ normal, constant }`), `capsules` (`{ a, b, radius }`) and `furniture` (meshes). The positive side of a plane is free space. Signed distances require outward-facing closed meshes.
 
-Contact projects vertices against static surfaces. Fast motion, thin obstacles, coplanar faces or full enclosure can escape the sampled checks. Pins override contact. Explicit layer pairs only act at close range. There is no general self-collision solver.
+Pins override contact. The solver projects vertices against static surfaces and checks explicit layer pairs at close range. It has no general self-collision solver. Sampling can miss fast motion, thin obstacles, coplanar faces and full enclosure.
 
-Run `node --test tests/cloth-drape.test.mjs` for numerical checks and pose repeatability. With `HUMAN_BASES=build`, the tests also compare the final skinned panels with the standard cut while standing, seated with a forward lean and lifting one arm to 170°. They check visible skin against both garments and the moving faces against their own garment, the other layer and shoes. They also check face orientation and compare the squared distances to neighbouring vertex averages as a measure of local kinks.
+`node --test tests/cloth-drape.test.mjs` checks numerical behaviour and pose repeatability. Set `HUMAN_BASES=build` to compare draped and standard cuts while standing, leaning forward in a seat and raising one arm to 170°. The tests cover skin and garment intersections, face orientation and local kinks.

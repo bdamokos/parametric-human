@@ -1,6 +1,8 @@
 # Solvers
 
-`parametric-human/solvers` includes skeleton solvers and functions for manipulating rigid objects. The skeleton solvers accept any `Skeleton` with the contract's joint names. The kinematic solvers use world metres and radians. [Facial expression](facial-expression.md) uses seconds and emits angles in degrees. The skeleton solvers only write local joint rotations, except for the pelvis position in a whole-body reach or a walk. They calibrate from the inverse binds, so A-pose rigs with bent elbows and arbitrary bone roll work.
+Import from `parametric-human/solvers`. Kinematic solvers use world metres and radians. [Facial expression](facial-expression.md) uses seconds and returns degrees.
+
+Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names](../CONTRACT.md#rig). They calibrate from inverse binds to accommodate bent elbows and arbitrary bone roll. They write local rotations and, for walking and whole-body reach, pelvis position.
 
 | Function | Purpose |
 | --- | --- |
@@ -8,7 +10,7 @@
 | `createIdleLife`, `createPortraitAttention`, `sampleEyeLife` | [Shifts in stance, blinks, gaze and viewer response](life.md) |
 | `sampleBreathing`, `stepBreathing`, `solveSoftTissue`, `createTissueMotion` | [Respiration, compression profiles and reversible motion](life.md) |
 | `createClothSim`, `extractClothColliders`, `bakeCloth` | [XPBD cloth](drape.md), contact snapshots and mesh export |
-| `solveHandChain(skeleton, side, target, options)` | Places one wrist. The target is `{ position, quaternion }` or `{ position, palmNormal, fingerDir }`, with an optional `elbowPole`, `swivelBias` or `grasp`. The trunk, head and thighs act as capsules that the forearm avoids. |
+| `solveHandChain(skeleton, side, target, options)` | Wrist target `{ position, quaternion }` or `{ position, palmNormal, fingerDir }` with optional `elbowPole`, `swivelBias` or `grasp`. The forearm avoids trunk, head and thigh capsules. |
 | `solveTwoHandTargets(skeleton, left, right, options)` | Both wrists with one shared spine correction |
 | `solveFingerGrasp(skeleton, side, grasp)` | Shapes the fingers in the hand's own space |
 | `solveGrip`, `gripTarget` | [Fit the fingers and thumb to opposing surfaces](#grips-and-loads) and pose the hand |
@@ -17,13 +19,14 @@
 | `planFootsteps(options)` and `evaluateLocomotionPose(skeleton, plan, t)` | A footstep plan and a seekable walking pose. The floor is Y = 0. |
 | `scapulohumeralRhythm`, `rhythmFromDirection`, `clavicleDelta`, `scapulaDelta` | Shoulder rhythm from bone-pin measurements. Also available without imports as `parametric-human/solvers/scapulohumeral`. |
 
-Run `createHelperDriver(figure)()` after the last solver, because the half-angle helpers follow the final limb rotations.
+Create a [helper driver](../CONTRACT.md#rig) once per figure and call it after the last solver that rotates a limb. It reads the skeleton’s inverse binds. On custom rigs without inverse binds, create it in the bind pose.
 
 ## Grips and loads
 
-Fit a hand to an object once. Use that fit both to pose a skeleton and to estimate how much effort the movement takes. This example pulls a flat panel along a horizontal slide.
+This example uses the same sliding-panel grip for the wrist target and the force estimate. `human` is an assembled figure.
 
 ```js
+import { createHelperDriver } from 'parametric-human';
 import { solveGrip, motionPath, gripTarget, assessLoad, solveHandChain } from 'parametric-human/solvers';
 
 const panel = { half: [.16, .009, .10] };
@@ -34,48 +37,81 @@ const report = assessLoad({ motion, parts: [panel], contacts: [grip], load: { fr
 console.log(report.status, report.peak.required, report.peak.unit);
 
 const path = motionPath(motion);
-function pose(human, t) {
-  return solveHandChain(human.skeleton, grip.side, gripTarget(grip, path.at(t)));
+const driveHelpers = createHelperDriver(human);
+function pose(t) {
+  const target = gripTarget(grip, path.at(t));
+  const result = solveHandChain(human.skeleton, grip.side, target);
+  driveHelpers();
+  return result;
 }
 ```
 
 ### Contact geometry
 
-Use metres, +Y up, and `[x, y, z]` arrays in the object's local coordinates. Each part can have a `center` and a `yaw` in radians. Set `point` on the surface and `normal` pointing outwards.
+Specify `point` on the surface and `normal` facing outwards. Use object-local `[x, y, z]` arrays in metres, +Y up. Parts accept a `center` and a `yaw` in radians.
 
 | Part | Where to place the anchor |
 | --- | --- |
-| Box with `half: [x, y, z]` half extents | On the narrow edge. The fingers spread along its longer dimension and oppose the thumb across its width. Each finger can reach a different depth on a broad panel. |
+| `{ half: [x, y, z] }` (box half extents) | On the narrow edge. Fingers spread along its length, oppose the thumb across its width and can reach different depths on a broad panel. |
 | `{ type: 'cylinder', height, radius }` | On the curved surface with a radial normal |
 | `{ type: 'prism', height, radius, sides: 3 }` | On a longitudinal corner with the normal bisecting the adjoining faces. Radius runs to a vertex. The first corner points along −Z before yaw. |
 
 Rails and prisms run along Y, or X with `horizontal: true`. `partVertices(part)` returns triangle vertices, with cylinder facets tangent to the circular grip surface. `movingGeometry(parts, transform)` returns flat world triangle arrays by part.
 
-`solveGrip(part, options)` defaults to the right hand, 0.189 m `handLength` and 0.083 m `handBreadth` scaled with length. Choose `side: 'left'`, `reverse: true` to swap faces, or `style: 'pinch'` for thumb and index only. Supply raised strips as `trim: [part, …]`. The search checks finger capsules against each other, the grip surface and the trim's bounding boxes in the grip frame. `limits` accepts `maxApertureM` (0.115), `minExtensionBendDeg` (0) and `maxFingerBendDeg` (105).
+`solveGrip(part, options)` checks finger capsules against each other, the grip surface and the bounding boxes of any trim in the grip frame.
 
-The aperture limit caps the search. Joint reach also limits the fit. For example, the default hand can wrap a 54 mm rail but cannot close around a 60 mm rail.
+| Option | Default | Effect |
+| --- | --- | --- |
+| `side`, `reverse` | `'right'`, `false` | Use `reverse` to swap opposing faces independently of `side` (`'left'` or `'right'`). |
+| `style` | `'grip'` | `'pinch'` limits contact to thumb and index. |
+| `handLength`, `handBreadth` | 0.189 m, 0.083 m | Default breadth scales with length. |
+| `limits` | `maxApertureM: 0.115`, `minExtensionBendDeg: 0`, `maxFingerBendDeg: 105` | Joint reach can restrict the opening further. For the default hand, a 54 mm diameter rail fits and a 60 mm rail exceeds reach. |
+| `trim` | `[]` | Additional parts that obstruct individual fingers |
 
-The result contains the wrist and palm frame, joint angles in radians, 15 links and the contacting pads with their surface points and outward normals. An infeasible fit returns `null`. `gripTarget` turns the fit into a Three.js wrist target with a grasp. It transfers link directions and preserves the rig's own bone lengths, so pad positions can differ on a differently proportioned hand.
+An infeasible fit returns `null`. A fit includes the wrist, palm frame, joint angles in radians, 15 links and contact pads with points and outward normals. `gripTarget` converts it to a Three.js wrist target and grasp. It transfers link directions while retaining the rig’s bone lengths, so different hand proportions can shift the pads.
 
 ### Paths and effort
 
-`motionPath(motion).at(t)` returns a position and an xyzw quaternion for a fraction from 0 to 1. Apply `pointAt(transform, point)` or `directionAt(transform, direction)` to local arrays.
+`motionPath(motion).at(t)` returns `position` and `rotation` (an xyzw quaternion) for `t` from 0 to 1. Transform local arrays with `pointAt(transform, point)` or `directionAt(transform, direction)`.
 
 - `linear` takes `start` and `end`. `waypoints` takes a `waypoints` array with equal time per segment. Each key is a position or `{ position, rotation }`. Translation is linear and rotation follows the shortest quaternion arc.
 - `hinge` and `rotor` take a world `pivot`, `axis`, `startAngleDeg` (default 0) and `endAngleDeg`. The local origin sits at the pivot. Positive angles follow the right-hand rule. A rotor can have detents spaced by `stepDeg`.
 
-`assessLoad` samples 32 steps per segment by default. It checks breakaway at the start and at each intermediate detent. Inspect `loads`, peak utilisation (`peak`) and `firstOverload`, or query `at(t, mode)` for `'start'`, `'moving'` or `'hold'`. The estimate balances work along the constrained path. Translation uses newtons (`N`), rotation uses newton metres (`Nm`), and combined motion includes translational work per radian. Negative `effort` calls for braking.
+`assessLoad` balances gravity and resistance along the path, ignoring acceleration and fatigue. Translation uses newtons (`N`), rotation uses newton metres (`Nm`) and combined motion includes translational work per radian. Negative `effort` means braking.
 
-- **Load.** Supply `load.massKg` and a local `centerOfMass`, or let the solver use part volumes and `densityKgM3` (450). With no parts, supply mass and the centre defaults to the origin. Override `hardwarePresets` with `resistanceN` or `resistanceNm` for motion, `breakawayN` or `breakawayNm` for starting, and `staticSupportN` or `staticSupportNm` for holding. Specifying running resistance alone also sets breakaway.
-- **Friction.** Set `load.friction` or choose a `surface` from `frictionPresets`. The aluminium (0.6) and rubber (0.9) presets use [Seo and Armstrong's mean sliding measurements](https://pmc.ncbi.nlm.nih.gov/articles/PMC6756432/). Static friction can differ. The standard (0.5) and smooth (0.3) values are modelling choices.
-- **Strength.** `gripStrength(strength)` scales the [Mathiowetz et al. adult group means](https://www.carolinatherapy.net/wp-content/uploads/Grip-and-Pinch-Strength-Normative-Data-for-Adults.pdf) (1985, tables 2, 3 and 5). Choose `reference: 'women'` (default) or `'men'` from `strengthReferences`. Override maxima in newtons with e.g. `strength: { right: { gripN: 180, tipN: 30, palmarN: 45 } }`. Rails use grip, two-pad pinches use tip pinch, and other grips use palmar pinch. A palm contact `{ side, point, normal }` requires a `pushN` maximum. `workingFraction` (0.20) and `holdFraction` (0.12) set the usable shares.
+By default, `assessLoad` samples 32 steps per segment and checks breakaway at the start and intermediate detents. `loads` contains all samples. `peak` is the sample with highest utilisation and `firstOverload` is `null` if none exceed capacity. Query `at(t, mode)` with `'start'`, `'moving'` or `'hold'`.
 
-Each hand gets one contact. Fingers share one force budget equally and the thumb has a matching budget. Each pad can push inward and apply shear within its friction cone. Compare `required` with `direct` (normal force alone) and `available` (including friction). Status is `within-limit`, `friction-dependent` or `over-limit`. Utilisation is `null` for positive demand with no capacity. The estimate excludes acceleration and fatigue.
+### Load and strength settings
+
+Supply `load.massKg` and a local `load.centerOfMass` or derive them from part volumes and `densityKgM3` (default 450). Without parts, `massKg` is required and the centre defaults to the origin.
+
+| Override in `load` | Translation | Rotation |
+| --- | --- | --- |
+| Starting resistance | `breakawayN` | `breakawayNm` |
+| Running resistance | `resistanceN` | `resistanceNm` |
+| Static support | `staticSupportN` | `staticSupportNm` |
+
+Defaults come from `hardwarePresets`. Setting only running resistance also sets breakaway to that value. An explicit breakaway must be at least as high.
+
+Set `load.friction` directly or choose `load.surface` from `frictionPresets`. Aluminium (0.6) and rubber (0.9) use [Seo and Armstrong’s mean sliding measurements](https://pmc.ncbi.nlm.nih.gov/articles/PMC6756432/). Static friction can differ. `standard` (0.5) and `smooth` (0.3) are modelling choices.
+
+`gripStrength(strength)` scales the adult group means from [Mathiowetz et al.](https://www.carolinatherapy.net/wp-content/uploads/Grip-and-Pinch-Strength-Normative-Data-for-Adults.pdf) (1985, tables 2, 3 and 5). `strength.reference` selects `'women'` (default) or `'men'` from `strengthReferences`. Override maxima in newtons per hand, e.g. `strength: { right: { gripN: 180, tipN: 30, palmarN: 45 } }`.
+
+| Contact | Maximum |
+| --- | --- |
+| Rail grip | `gripN` |
+| Two-pad pinch | `tipN` |
+| Other opposed grips | `palmarN` |
+| Palm `{ side, point, normal }` | Supply `pushN` |
+
+`workingFraction` defaults to 0.20. `holdFraction` defaults to the smaller of 0.12 and `workingFraction`. Each hand has at most one contact. Fingers split the force equally and the thumb has a matching allowance. Each pad can push inward and apply shear within its friction cone.
+
+Compare `required` with `direct` (normal force alone) and `available` (including friction). Status is `within-limit`, `friction-dependent` or `over-limit`. `utilization` is `null` for positive demand with zero capacity.
 
 ## Sources and limits
 
 - **Shoulder rhythm.** Ludewig et al. 2009, J Bone Joint Surg Am 91:378 (12 adults, measured to 120°), checked against McClure et al. 2001, J Shoulder Elbow Surg 10:269. Values above 120° are extrapolated for animation.
-- **Walking.** Speeds scale with leg length from a 0.82 m reference leg. The refits are described in `src/solvers/footstep-plan.mjs`. The data come from adults.
+- **Walking.** Adult walking speeds scale with leg length from a 0.82 m reference. See the [footstep model](../src/solvers/footstep-plan.mjs).
 - **Whole-body reach** is quasi-static. It uses adult segment masses and does not model strength or fatigue.
 
-These are animation tools. They are not validated for clinical or safety decisions.
+The models have no clinical or safety validation.
