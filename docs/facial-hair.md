@@ -1,6 +1,6 @@
 # Trimmed beard and moustache
 
-The [facial hair example](../examples/plugins/facial-hair.mjs) adds a close beard, tapered sideburns and a parted moustache to either adult base. It works independently of the scalp hairstyle.
+The [facial hair plugin](../examples/plugins/facial-hair.mjs) fits a beard, sideburns and moustache to either base, independently of `hair`.
 
 ```js
 import { assembleHuman } from 'parametric-human';
@@ -19,16 +19,16 @@ human.setPose({
 });
 ```
 
-The example uses the default beard colour. Choose a six-digit hex colour to tint the whole trim. Vertex colours darken the roots and vary the tone from strand to strand. Each figure owns its material and two meshes. Call `human.dispose()` to release them.
+`color` takes a six-digit hex value (default `'#482f25'`). Vertex colours vary by strand and darken the roots. `human.dispose()` releases the material and both meshes.
 
 ## Fit and motion
 
-The plugin distributes roots by surface area on the template skin. It waits until the first pose so it can also use the subdivided triangles in studio quality. To change the outline, edit `groom()`. Its measurements are in millimetres from the midpoint of the eyes. The falloff at each edge shortens the hairs and thins the coverage.
+Edit `groom()` to change the outline and edge falloff. It uses millimetres from the midpoint between the eyes. The plugin distributes roots by triangle area at the first pose, after studio subdivision.
 
-Each root keeps its coordinates within a single triangle. After every `human.setPose()`, the plugin reads the posed corners of that triangle and rebuilds the affected strands in the head frame. This keeps the upper lip, cheeks and chin free to move independently. If you animate the rig directly, update its world matrices and call `human.plugins.get('facial-hair').afterPose()` before rendering.
+`human.setPose()` rebuilds each strand in head space from its root’s coordinates on the posed skin triangle. After direct bone edits, update the world matrices and call `human.plugins.get('facial-hair').afterPose()`.
 
-LOD0 uses two triangles per strand. `human.setLOD(1)` switches to fewer, wider strands with one triangle each. Both meshes use opaque strips and ordinary vertex colours. The roots touch the skin by design. There is no collision response, so check extreme expressions and high collars in the intended pose. Custom faces with different proportions may need a new outline.
+LOD0 uses two opaque triangles per strand. LOD1 uses fewer, wider strands with one triangle each. Strands can intersect high collars or fold into the skin during extreme expressions.
 
 ## Verification
 
-Run `node --test tests/facial-hair.test.mjs` to check opt-in behaviour, repeatability, resource ownership and LOD switching. After [building the bases](building.md), run `HUMAN_BASES=build node --test tests/facial-hair.test.mjs` to track sample roots on both faces through a head turn, jaw opening, asymmetric smile and lip pucker.
+`node --test tests/facial-hair.test.mjs` checks repeatability, resource ownership and LOD switching. Set `HUMAN_BASES=build` after [building both bases](building.md) to track roots through a head turn, jaw opening, asymmetric smile and lip pucker.

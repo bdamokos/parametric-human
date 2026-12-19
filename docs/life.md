@@ -1,6 +1,6 @@
 # Idle motion and portrait attention
 
-A standing figure can shift weight, breathe, blink and glance at a viewer with a single pose per frame. Time is in **seconds**. Yaw turns toward the figure’s left, pitch looks down, and joint and eye controls use degrees. The pose bridge takes `root.yaw` in radians.
+`createIdleLife` adds weight shifts, breathing, blinks and glances to a pose. Time is in seconds. Joint and eye angles use degrees, with positive yaw towards the figure’s left and positive pitch down. `root.yaw` uses radians.
 
 ## Start with a standing figure
 
@@ -18,15 +18,15 @@ function draw(seconds) {
 }
 ```
 
-Supply the original pose each time. Feeding back the previous output would add the offsets again. The sampler leaves the input unchanged. The result includes `breath`, lateral hip `shift` in metres, micro `sway` in degrees and the current `attention` sample. The seed can be a string or number.
+Pass the original `pose` on every frame to avoid accumulating offsets. `sample` leaves it unchanged and returns `{ pose, breath, shift, sway, attention }`. Hip `shift` is in metres and `sway` in degrees. `seed` accepts a string or number.
 
-Measure leg length at the scale used for playback. The default is 0.82 m. In an upright, straight-legged stance, the hips move sideways and lower slightly as both legs swing back to keep the ankle pivots planted. The soles can roll a little. For exact sole constraints, walking or a custom stance, pass `stance: false`. An explicit hip, knee or ankle control, a tilted root, a seat, `kneel` or `floor_sit` also disables the transfer. Upper-body motion continues.
+Measure leg length at playback scale (default 0.82 m). The weight shift assumes straight legs and keeps the ankles planted, allowing some sole roll. Use `stance: false` for walking or fixed soles. Hip, knee or ankle controls, root pitch or roll, `seat`, `kneel` and `floor_sit` disable the shift automatically.
 
-Use `idle.noteInteraction(seconds)` to fade out the posture and glance during direct manipulation. Breathing and spontaneous blinks continue. Idle motion returns after a short pause. A new viewer event can then prompt another look.
+`idle.noteInteraction(seconds)` fades out posture changes and glances during manipulation. Breathing and spontaneous blinks continue. Send a new viewer event to prompt another look.
 
 ## Follow a camera
 
-Call `setViewer` on a camera change. Calling it every frame would keep postponing the glance. Supply the direction **relative to the body** and distance in metres. Here the figure faces local +Z and the camera and figure share a world frame.
+Call `setViewer` when the camera moves. Each call restarts the delay before a glance. Supply body-relative angles and distance in metres. This example assumes local +Z forward and a shared world frame.
 
 ```js
 import { Quaternion, Vector3 } from 'three';
@@ -44,13 +44,13 @@ function cameraChanged(seconds, camera) {
 }
 ```
 
-After 0.8–1.25 seconds of stillness, the eyes lead a head turn, hold contact through a small nod, then glance away. Large turns bring a blink. The figure occasionally looks back. Viewers outside 0.35–3.5 m, beyond 58° either side, above 31° or below 34° receive no new glance. Motion during a look releases it smoothly. Use `idle.setViewer(seconds, null)` when the viewer leaves.
+A glance starts after 0.8–1.25 seconds of stillness, within 0.35–3.5 m, ±58° yaw and −31° to +34° pitch. The eyes lead the turn, followed by a nod and a look away. Motion releases the glance. Call `idle.setViewer(seconds, null)` when the viewer leaves.
 
-- `createPortraitAttention({ seed })` exposes the same `setViewer`, `sample(seconds)` and `reset()` for a custom rig. Each sample has `phase` (`rest`, `turn`, `hold`, `away`, `release`), `weight`, `head`, `eyes`, `blink` and `smile`. The angles already include the fade. Idle motion additionally compensates the eye direction for the posed spine, neck and head.
-- `sampleEyeLife(seconds, { seed, blinkRateScale })` returns `{ eyes, blink }` with small saccades, slow drift and occasional double blinks. A rate scale of 1 is the default, 0 suppresses spontaneous blinks and 2 doubles the opportunities. Changes in rate leave fixation times alone. Idle motion also accepts `blinkRateScale` when no facial score supplies it.
-- Both controllers can sample in any order after their most recent event. To seek across an event, call `reset()` and replay events up to the desired time in chronological order. Sampling never advances a random stream.
+- `createPortraitAttention({ seed })` exposes `setViewer`, `sample(seconds)` and `reset()` for custom rigs. Samples include `phase` (`rest`, `turn`, `hold`, `away`, `release`), `weight`, `head`, `eyes`, `blink` and `smile`. Angles already include the fade. `createIdleLife` also compensates for spine, neck and head rotation.
+- `sampleEyeLife(seconds, { seed, blinkRateScale })` returns `{ eyes, blink }` with saccades, drift and occasional double blinks. `blinkRateScale` controls spontaneous blink frequency independently of fixation timing (default 1, off at 0). A facial score overrides the idle sampler’s rate.
+- Both controllers allow seeking after the latest event. To seek earlier, call `reset()` and replay events in order up to the desired time.
 
-Portrait attention is directional. Use a pose’s `gaze` for exact convergence on a world point. It preserves the bridge’s own head aim. Explicit `eyes` also take priority over generated eye controls. The bridge applies its normal angular limits.
+For convergence on a world point, set `pose.gaze` to preserve the bridge’s head aim. Explicit `pose.eyes` also overrides generated eye angles. [Rotation limits](../CONTRACT.md#head-aim-and-eye-gaze) still apply.
 
 ## Combine a facial score, breathing and surface motion
 
@@ -80,14 +80,26 @@ function dispose() {
 }
 ```
 
-The [facial score](facial-expression.md) supplies morphs, blink rate, head and gaze cues. Its positive-up gaze pitch is converted to the bridge convention. The score owns the smile while active. To let the sampler handle breathing, omit `breath` and pass `exertion` and `arousal` directly to `idle.sample`. The face’s gasp, laugh, yawn and sigh envelopes are then picked up automatically.
+The [facial score](facial-expression.md) supplies morphs, blink rate, head motion and gaze. `idle.sample` converts the score’s positive-up gaze pitch and leaves the smile to the score. For automatic breathing, omit `breath` and pass `exertion` and `arousal` to `idle.sample`. It incorporates gasp, laugh, yawn and sigh cues.
 
 ### Timing and units
 
-- `sampleBreathing(seconds, state)` evaluates a fixed tempo. `exertion` and `arousal` are clamped to 0–1. Optional `breathPhase` and `pulsePhase` override the clocks in turns. The result gives `phase`, `pulsePhase`, `breathsPerMinute`, `beatsPerMinute`, normalized `inflation` and `pulse`, and `abdomen`, `chest` and `lift` excursions in metres. The ribcage follows the abdomen with a small delay.
-- `stepBreathing(previous, dt, state)` integrates between successive rates. Use it for changing effort so that a tempo change does not restart the cycle. Supply the current inputs at each step. For a seek, resample at a known phase or replay the rate changes.
-- `solveSoftTissue(skeleton, state, dt)` reads the posed spine and its inverse bind. Optional `acceleration: [x, y, z]` is world body acceleration in m/s², excluding gravity. A Three.js `Vector3` works too. The result contains torso-relative `offset` and `velocity` vectors in metres and m/s. Pass it back as `state.previous` for damping. With no history, zero time step or a gap over two seconds it samples equilibrium. Use a separate history for each figure.
-- `createTissueMotion(meshes)` fits the surface once after assembly. Include both detail levels and any closely fitted skinned clothes that should follow. The layer uses a separate position buffer on each affected mesh and leaves the original indices, morphs, normals and skin weights intact. Call `apply(breath, soft)` after posing, `apply()` to clear offsets, and `dispose()` before disposing the figure. The soft component is optional. Use one layer per mesh. This small-displacement effect assumes an upright bind pose and relative morphs. It does not recompute normals or solve collisions with clothing.
+`sampleBreathing(seconds, state)` samples a fixed tempo. `exertion` and `arousal` clamp to 0–1. Optional `breathPhase` and `pulsePhase` override the clocks in turns.
+
+| Output | Units |
+| --- | --- |
+| `phase`, `pulsePhase` | Turns |
+| `breathsPerMinute`, `beatsPerMinute` | Cycles per minute |
+| `inflation`, `pulse` | Normalized amplitudes |
+| `abdomen`, `chest`, `lift` | Metres |
+
+For changing effort, `stepBreathing(previous, dt, state)` integrates successive rates without restarting the cycle. Pass current inputs at each step. To seek, supply a known phase or replay rate changes.
+
+`solveSoftTissue(skeleton, state, dt)` reads the posed spine and its inverse bind. `state.acceleration` accepts a world-space triple or `Vector3` in m/s² excluding gravity. The result gives torso-relative `offset` (m) and `velocity` (m/s). Keep `state.previous` per figure for damping. Missing history, zero `dt` or a gap over two seconds resets the sample to equilibrium.
+
+`createTissueMotion(meshes)` fits one layer per mesh after assembly. Include both LODs and any close-fitting skinned garments. Call `apply(breath, soft)` after posing, `apply()` to clear offsets and `dispose()` before disposing the figure. `soft` is optional.
+
+The layer requires an upright bind pose and relative morphs. Only the position buffer changes. The layer leaves normals unchanged and skips clothing collisions.
 
 ## Estimate local compression
 
@@ -100,8 +112,14 @@ const clearanceMetres = load.indentation / 1000;
 const pressureKPa = pressureForIndentation(pad, 2);
 ```
 
-Choose a region from `SOFT_TISSUE_REGIONS`. The coordinate `t` runs from the proximal or upper end (0) to the distal or lower end (1). The angle is in radians, with 0 in front, π/2 toward the outer side and π behind. Both here and in the motion solver, `bodyFat` and `muscleTone` range from 0 to 1 and default to 0.5.
+Select a region from `SOFT_TISSUE_REGIONS`. `t` runs from the proximal or upper end (0) to the distal or lower end (1). `angle` runs from the front (0) through the outside (π/2) to the back (π), in radians. `bodyFat` and `muscleTone` range from 0 to 1 in both solvers (default 0.5).
 
-The sample gives two approximate layer depths, total `thickness`, proximity to a shallow landmark (`bony`) and maximum indentation (`limit`). Lengths are **millimetres** and pressure is **kPa**. Compression returns remaining layer depths, thickness, indentation and fractional strain. For a uniform force, use `10 * newtons / squareCentimetres` as the pressure. The inverse returns `Infinity` at or beyond the limit. These parameters are artistic estimates for animation and contact previews. They have no clinical validation.
+Lengths are **millimetres** and pressures **kPa**. For uniform pressure, use `10 * newtons / squareCentimetres`.
 
-The breathing, idle and attention modules also load directly from `parametric-human/solvers/breathing`, `parametric-human/solvers/idle-life` and `parametric-human/solvers/portrait-attention` without Three.js. The `parametric-human/solvers/soft-tissue` module uses Three.js.
+- `sampleSoftTissue` estimates two layer depths, total `thickness`, proximity to bone (`bony`) and maximum indentation (`limit`).
+- `compressSoftTissue` returns remaining depths, thickness, indentation and fractional strain.
+- `pressureForIndentation` returns `Infinity` at or beyond `limit`.
+
+The layer depths are animation estimates without clinical validation.
+
+The [breathing, idle and attention subpaths](../CONTRACT.md#package-exports) work without Three.js. Soft tissue requires Three.js.

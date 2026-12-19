@@ -1,33 +1,44 @@
 # Body proportions
 
-The bases have the arm lengths and shoulder height of measured adults. MakeHuman's own defaults do not: its female arms are about 10% too short, its male hands are 10% too long, and its shoulder marker lies level with the armpit. The builder corrects all three.
+The builder sets arm lengths and shoulder placement from adult measurements. The legs retain MakeHuman’s proportions.
 
 ## Sources
 
 | Source | Sample | Used for |
 | --- | --- | --- |
 | P. de Leva (1996), *Adjustments to Zatsiorsky-Seluyanov's segment inertia parameters*, J. Biomechanics 29(9), 1223–1230, Tables 2 and 4 | 15 women (mean 1.735 m) and 100 men (mean 1.741 m) | Upper arm, forearm, depth of the shoulder joint |
-| [ANSUR II](https://www.openlab.psu.edu/ansur2/) (2012), public data | US Army personnel who report their race as White only: 975 women, 2817 men | Hand length, shoulder breadth, and an independent check of everything |
+| [ANSUR II](https://www.openlab.psu.edu/ansur2/) (2012), public data | 975 women and 2,817 men in the US Army who reported their race as White only | Hand length, shoulder breadth and eight comparisons with the assembled bases |
 
-The check uses that part of ANSUR II because de Leva's sample is also Caucasian, and limb lengths relative to stature differ between populations. Other proportions can be added as [variants](building.md#adding-a-family).
+The ANSUR II subset follows the population sampled by de Leva. Limb proportions vary across populations. Use [variants](building.md#adding-a-family) for other proportions.
 
 ## Target lengths
 
-These are in `contract.json` under each variant's `proportions`, in metres at the native height of 1.745 m.
+The builder reads fixed lengths in metres from each variant’s `proportions` in [`contract.json`](../contract.json). The table gives millimetres at the native stature of 1.745 m.
 
 | Length (mm) | Female | Male | Origin |
 | --- | ---: | ---: | --- |
 | Shoulder joint to elbow joint | 276.7 | 282.3 | de Leva 275.1 and 281.7, scaled by stature |
 | Elbow joint to wrist joint | 265.8 | 269.5 | de Leva 264.3 and 268.9, scaled by stature |
-| Wrist joint to fingertip, hand flat | 187.6 | 188.9 | ANSUR II regression on stature, less 1.9 from stylion to the wrist joint |
+| Wrist joint to fingertip, hand flat | 187.6 | 188.9 | ANSUR II regression on stature, adjusted from stylion to wrist centre |
 | Shoulder joint below the acromion | 33.9 | 34.6 | de Leva 33.7 and 34.5, scaled by stature |
 | Half the breadth between the acromia | 190.9 | 206.3 | ANSUR II regression on stature |
 
-De Leva gives a shorter hand for women, 170.1 mm, from 15 subjects. The survey measures hand length directly on 975, so it is used for both.
+Both bases use ANSUR II hand lengths. Its female sample includes 975 direct measurements, compared with 15 in de Leva’s estimate of 170.1 mm.
 
 ## Result
 
-ANSUR II has surface landmarks. De Leva's offsets turn them into joint centres: the shoulder 33.7 mm (women) or 34.5 mm (men) below the acromion, the elbow 15.3 or 15.6 mm above the radiale, the wrist 1.9 or 2.0 mm beyond the stylion, the hip 2.8 or 3.2 mm above the trochanterion. The knee is taken level with the lateral epicondyle, and the ankle level with the lateral malleolus. All values are shares of the stature.
+The comparison converts ANSUR II surface landmarks to joint centres using de Leva’s offsets. Values below are in millimetres for women and men respectively.
+
+| Joint | Offset from landmark |
+| --- | --- |
+| Shoulder | 33.7 / 34.5 below the acromion |
+| Elbow | 15.3 / 15.6 above the radiale |
+| Wrist | 1.9 / 2.0 beyond the stylion |
+| Hip | 2.8 / 3.2 above the trochanterion |
+| Knee | Level with the lateral epicondyle |
+| Ankle | Level with the lateral malleolus |
+
+Survey columns give the mean ± one standard deviation as a fraction of stature.
 
 | Share of stature | Female survey | Female base | Male survey | Male base |
 | --- | ---: | ---: | ---: | ---: |
@@ -40,10 +51,10 @@ ANSUR II has surface landmarks. De Leva's offsets turn them into joint centres: 
 | Height of the fingertips, arms straight down | 0.375 ± 0.012 | 0.386 | 0.369 ± 0.012 | 0.383 |
 | Arm span | 1.007 ± 0.023 | 1.018 | 1.026 ± 0.024 | 1.055 |
 
-`tests/bases.test.mjs` holds these survey values and accepts a difference of up to two sample standard deviations for each measure on each standard base. The sample and this tolerance do not establish population coverage for other builds. It measures the assembled figure, with the arms held out to the side for the span.
+[The base tests](../tests/bases.test.mjs) allow two survey standard deviations per measure on each standard base. Arm span uses outstretched arms.
 
 ## Known differences
 
-- The male span is on the long side, although each segment is close to its source. In people the shoulder blades draw together when the arms are held out, and the rig does not model that.
-- The legs are MakeHuman's own. De Leva's female thigh (368.5 mm) is much shorter than in the survey, so the sources disagree there and the base lies on the survey's side. The male lower leg (439 mm) matches de Leva (441 mm at this stature) and is 1.9 standard deviations above the survey.
-- The knuckle joints lie at the base of the free fingers, about 1 to 2 cm beyond the true joint. The length of the whole hand is not affected.
+- The male base’s span exceeds the survey mean by 2.9% of stature. The rig omits shoulder blade retraction during arm extension.
+- The female thigh is closer to the survey mean than to de Leva’s 368.5 mm. The male lower leg measures 439 mm, close to de Leva’s 441 mm at this stature and 1.9 standard deviations above the survey mean.
+- Knuckle pivots sit 1–2 cm beyond the anatomical joints, at the base of the free fingers. Total hand length is unchanged.
