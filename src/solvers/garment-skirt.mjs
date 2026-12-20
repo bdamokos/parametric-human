@@ -70,8 +70,9 @@ function beltTail({ start, rows, cols, length }, positions, map) {
 // Spend more samples across the bridge, where the skin weights switch
 // sides. Each grid point tracks a real stitch, including the lap correction.
 const top = .213;
-function lattice(cloth, length, moving) {
-  const around = 48, rows = Math.ceil((length - top) / .037);
+function lattice(cloth, length, moving, flared) {
+  const around = flared ? 48 : 36;
+  const rows = Math.ceil((length - top) / (flared ? .037 : .062));
   const nodes = Array.from({ length: (rows + 1) * around }, () => ({ score: Infinity, trough: Infinity }));
   const offsets = new Float32Array(nodes.length * 3);
   const links = [];
@@ -210,14 +211,13 @@ function leg(figure, mesh, side, fit) {
   };
 }
 
-export function skirtMotion(figure, mesh, { fit, cloth, tails, flare }, moving) {
+export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, moving) {
   const { length, hip, thigh, rise } = fit;
   const positions = mesh.geometry.attributes.position.array;
-  const { nodes, offsets, apply, around } = lattice(cloth, length, moving);
+  const { nodes, offsets, apply, around } = lattice(cloth, length, moving, flared);
   const map = skin(mesh), left = leg(figure, mesh, 'l', fit), right = leg(figure, mesh, 'r', fit);
   const ties = tails.map(tail => beltTail(tail, positions, map));
   for (const { start, rows, cols } of tails) moving.fill(1, start, start + (rows + 1) * (cols + 1));
-  const bell = flare > .10;
   const freedom = .32 + .68 * sqrt(flare / .152);
   const frequency = 12 - 5 * freedom;
   const lateral = spring(frequency, .48), forward = spring(frequency * 1.09, .54);
@@ -248,7 +248,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare }, moving) 
     const split2 = frame.stride ** 2 + (left.ankle.z - right.ankle.z) ** 2 + (left.ankle.y - right.ankle.y) ** 2;
     const walking = split2 / (.11 ** 2 + split2) * (1 - lap);
     const strideLength = Math.sqrt(split2);
-    const drape = bell ? smoothstep(strideLength, .11, .38) * (1 - lap) : 0;
+    const drape = flared ? smoothstep(strideLength, .02, .54) * (1 - lap) : 0;
     const bridge = (.38 + .38 * freedom) * walking;
     const lag = stride(frame, frame.stride) - frame.stride;
     const dx = lateral(frame, clamp((gravity.x - acceleration.x) * .014, -.079, .079));
@@ -284,7 +284,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare }, moving) 
         const zr = right.hip.z + a * right.thigh.z + b * right.shin.z;
         const yl = left.hip.y + a * left.thigh.y + b * left.shin.y;
         const yr = right.hip.y + a * right.thigh.y + b * right.shin.y;
-        const span = zl - zr, turn = span / sqrt(.10 ** 2 + span ** 2);
+        const span = zl - zr, turn = span / sqrt(.16 ** 2 + span ** 2);
         const share = .5 + .5 * (.41 * side + .90 * turn * front);
         const weight = drape * smoothstep(d, top, .43);
         const taut = turn * turn;
@@ -306,6 +306,8 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare }, moving) 
       const margin = depth + .014 * smoothstep(delta.lengthSq() + (sweep * front) ** 2, 0, .025);
       const give = max(sweep, .04 * lap * release, .19 * drape * release);
       guide.set(.5 * side, 0, front).multiplyScalar(.5 * (d - top) * (1 - lap));
+      // Pick the contact normal partway to the hanging position so it
+      // keeps the fabric on the original side of each moving leg.
       if (drape) {
         p.addScaledVector(delta, .6 * drape);
         delta.multiplyScalar(1 - .6 * drape);

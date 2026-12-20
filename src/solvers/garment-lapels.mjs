@@ -5,7 +5,22 @@ const { smoothstep, clamp, lerp } = MathUtils;
 // Pair the roll line with the outermost local layer of the shirt. The
 // collar points and button stand are separate meshes on the open cut.
 // Work in pattern coordinates so a reach can't swap the two foreparts.
-function contacts(mesh, layers, { first, rows, cols }) {
+function lining(layers) {
+  const cells = new Map();
+  for (const layer of layers) {
+    const { position } = layer.geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i), y = position.getY(i);
+      if (Math.abs(x) > .14 || position.getZ(i) < 0) continue;
+      const key = Math.floor(y / .008) * 100 + Math.floor(x / .008);
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push({ x, y, z: position.getZ(i), layer, i });
+    }
+  }
+  return cells;
+}
+
+function contacts(mesh, cells, { first, rows, cols }) {
   const wool = mesh.geometry.attributes.position;
   const pairs = [];
   for (let row = 0; row <= rows; row++) {
@@ -13,16 +28,17 @@ function contacts(mesh, layers, { first, rows, cols }) {
       const id = first + row * (cols + 1) + col;
       const x = wool.getX(id), y = wool.getY(id);
       let best = -Infinity, match;
-      for (const layer of layers) {
-        const { position } = layer.geometry.attributes;
-        for (let i = 0; i < position.count; i++) {
-          const dx = x - position.getX(i), dy = y - position.getY(i);
-          const d2 = dx * dx + dy * dy;
+      const key = Math.floor(y / .008) * 100 + Math.floor(x / .008);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        const nearby = cells.get(key + 100 * a + b);
+        if (!nearby) continue;
+        for (const point of nearby) {
+          const d2 = (x - point.x) ** 2 + (y - point.y) ** 2;
           if (d2 > .007 ** 2) continue;
-          const score = position.getZ(i) - 145 * d2;
+          const score = point.z - 145 * d2;
           if (score > best) {
             best = score;
-            match = { layer, i, id, row, allowance: 145 * d2 };
+            match = { layer: point.layer, i: point.i, id, row, allowance: 145 * d2 };
           }
         }
       }
@@ -38,6 +54,7 @@ export function lapelMotion({ bones, skeleton }, mesh, data, moving) {
   const p = new Vector3(), q = new Vector3(), normal = new Vector3(), up = new Vector3();
   const chest = bones.spine_03, inverse = skeleton.boneInverses[skeleton.bones.indexOf(chest)];
   const frame = new Matrix4();
+  const cells = lining(layers);
   const leaves = panels.map(panel => {
     const { first, end, rows, cols, side } = panel;
     const hand = side > 0 ? 'l' : 'r';
@@ -53,7 +70,7 @@ export function lapelMotion({ bones, skeleton }, mesh, data, moving) {
       moving[id] = 1;
       stitches.push({ id, row, free, roll });
     }
-    return { side, stitches, pairs: contacts(mesh, layers, panel), pressure: new Float32Array(rows + 1),
+    return { side, stitches, pairs: contacts(mesh, cells, panel), pressure: new Float32Array(rows + 1),
       arm: bones['upperarm_' + hand], elbow: bones['lowerarm_' + hand], wrist: bones['hand_' + hand],
       hip: bones['thigh_' + hand] };
   });
