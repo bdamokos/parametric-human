@@ -31,9 +31,12 @@ function calibrate(skeleton, surfaces) {
   for (const mesh of surfaces) {
     if (mesh.skeleton !== skeleton || (mesh.userData.contact === false && !mesh.material.name?.startsWith('Garment_'))) continue;
     const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry;
-    const used = new Uint8Array(position.count);
-    if (index) for (const i of index.array) used[i] = 1;
-    for (let i = 0; i < position.count; i++) {
+    // Subdivision adds curved midpoints between the original landmarks.
+    // Changing the rendering tier must leave the pose unchanged.
+    const count = mesh.geometry.userData.sourceVertexCount ?? position.count;
+    const used = new Uint8Array(count);
+    if (index) for (const i of index.array) if (i < count) used[i] = 1;
+    for (let i = 0; i < count; i++) {
       if (index && !used[i]) continue;
       let arm = 0, helper = 0;
       for (let j = 0; j < 4; j++) {
