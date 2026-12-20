@@ -112,7 +112,7 @@ def comb_cards(part):
     # lane. They carry a few fibres each, finer and lighter than the lengths.
     span = np.linalg.norm(np.diff(middle, axis=1), axis=2).sum(axis=1)
     fine = (lane == 3) & (width < .0025)
-    cover = np.where(fine, np.where(span < .02, .3, .15), cover)
+    cover = np.where(fine, np.where(span < .02, .45, .15), cover)
     if view:
         cover = cover*(np.linalg.norm(middle-view[0], axis=2).min(axis=1) < view[1])
     thick = float(np.clip(.3*footprint, 6e-5, 2.2e-4))

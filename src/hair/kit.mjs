@@ -384,10 +384,13 @@ export function fringe(hair, fit, low, {
       let heading = along(root, band === 'ear' ? sideways.clone().addScaledVector(down, .15) : down.clone().addScaledVector(sideways, sweep));
       const escape = tied && band !== 'ear' && random() < (band === 'sideburn' ? .05 : .16);
       if (tied && !escape) heading = along(root, v(0, 1, 0).addScaledVector(back, .8)).lerp(heading, .1).normalize();
-      const base = coiled ? 2.5 + 3 * random() : tied && !escape ? 6 + 9 * random() : 3 + 7 * random() ** 1.4;
+      // The brow carries the longest and broadest; elsewhere they stay short
+      // of the ear and the jaw.
+      const brow = band === 'brow';
+      const base = coiled ? 2.5 + 3 * random() : tied && !escape ? 6 + 9 * random() : brow ? 4 + 8 * random() ** 1.3 : 3 + 7 * random() ** 1.4;
       const length = base * (band === 'sideburn' ? .7 : band === 'ear' ? .6 : 1) * (escape ? 1.9 : 1) * (1 - .45 * outer);
       strand(root, heading, {
-        length, half: (coiled ? .9 : .55 + .35 * random()) * (1 - .3 * outer), lift: coiled ? 1.1 : .55 + .5 * random(),
+        length, half: (coiled ? .9 : brow ? .7 + .4 * random() : .55 + .35 * random()) * (1 - .3 * outer), lift: coiled ? 1.1 : .55 + .5 * random(),
         rise: escape ? 1.4 + 1.6 * random() : coiled ? 1 : .35 * random(), bend: (random() - .5) * (escape ? 1.6 : .7),
         lane: outer > .5 || escape || random() < .6 ? 3 : 2, curl: coiled ? .35 + .35 * random() : 0, steps: coiled ? 6 : undefined,
       });
