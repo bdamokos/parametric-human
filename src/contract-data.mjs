@@ -521,6 +521,7 @@ export default {
       "createStudioLights"
     ],
     "./solvers": [
+      "solveArmClearance",
       "solveHandChain",
       "solveTwoHandTargets",
       "solveFingerGrasp",

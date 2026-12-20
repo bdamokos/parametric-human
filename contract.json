@@ -520,6 +520,7 @@
       "createStudioLights"
     ],
     "./solvers": [
+      "solveArmClearance",
       "solveHandChain",
       "solveTwoHandTargets",
       "solveFingerGrasp",

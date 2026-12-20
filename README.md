@@ -45,7 +45,6 @@ const human = assembleHuman(base, {
 
 human.setPose({
   surfaceY: 0,
-  joints: { shoulder_l: { abduct: 13 }, shoulder_r: { abduct: 13 } },
   gaze: [0.4, 1.7, 2],
   morphs: { expr_smile_duchenne: 0.5 },
 });
@@ -164,7 +163,7 @@ idle.setViewer(0, { yaw: 16, pitch: -6, distance: 2 });
 const seconds = 1.52;
 const face = sampleFacialExpression(performancePlan, seconds);
 const frame = idle.sample(seconds, { face, pose: {
-  surfaceY: 0, joints: { shoulder_l: { abduct: 13 }, shoulder_r: { abduct: 13 } },
+  surfaceY: 0,
 } });
 human.setPose({ ...frame.pose, pupilSize: .45 });
 ```
@@ -186,7 +185,7 @@ HUMAN_BASES=build HUMAN_SWEEP=1 npm test
 ## Limits
 
 - Waistbands and tight folds can overlap ([#52](https://github.com/bdamokos/parametric-human/issues/52)); garment and hair dynamics do not simulate full garment-on-garment or strand-level self-collision ([#51](https://github.com/bdamokos/parametric-human/issues/51), [#60](https://github.com/bdamokos/parametric-human/issues/60)).
-- Arms can intersect the hips and torso at rest ([#63](https://github.com/bdamokos/parametric-human/issues/63)). The quickstart uses 13° of shoulder abduction for clearance. Strong axial twist can cause folds overhead ([#64](https://github.com/bdamokos/parametric-human/issues/64)).
+- [Free arms](docs/solvers.md#free-arms) adjust to the body and clothing. Explicit shoulder, elbow or wrist controls take precedence and can place the arm inside the torso. Strong axial twist can cause folds overhead ([#64](https://github.com/bdamokos/parametric-human/issues/64)).
 - Extreme expression blends can clip the eyelids ([#65](https://github.com/bdamokos/parametric-human/issues/65)). See [lid clearance measurements](docs/optics.md#lid-clearance).
 
 ## Extending the library

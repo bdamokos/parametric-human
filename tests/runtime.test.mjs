@@ -62,8 +62,8 @@ test('posing rotates joints and never stretches them', () => {
   for (const [name, bone] of Object.entries(human.bones)) assert.ok(bone.position.equals(rest[name]), name);
 });
 
-test('zero controls hang the limbs and a flexed knee keeps the shin vertical on a chair', () => {
-  const human = assembleHuman(base);
+test('explicit zero controls hang the limbs and a flexed knee keeps the shin vertical on a chair', () => {
+  const human = assembleHuman(base, { pose: { joints: { shoulder_l: { abduct: 0 } } } });
   for (const [a, b] of [['upperarm_l', 'lowerarm_l'], ['thigh_r', 'calf_r'], ['calf_r', 'foot_r']]) {
     close(at(human.bones[b]).sub(at(human.bones[a])).normalize().y, -1, 1e-6, a);
   }
