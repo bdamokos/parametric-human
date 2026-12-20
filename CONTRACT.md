@@ -15,7 +15,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | Subpath | Exports |
 | --- | --- |
 | `parametric-human` | `assembleHuman`, `createPoseBridge`, `groundPose`, `supportHeights`, `restingHeight`, `rebind`, `createHelperDriver`, `createGazeDriver`, `createStudioLights`, `definePlugin`, `fittedPositions`, `transferSkin`, `bindGarment`, `cutGarment`, `hideCovered`, `createLibrary`, `library`, `setWatchTime`, `createFamilyRegistry`, `families`, `contract` |
-| `parametric-human/solvers` | `solveGrip`, `gripTarget`, `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry`, `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets`, `solveHandChain`, `solveTwoHandTargets`, `solveFingerGrasp`, `solveWholeBodyReach`, `planFootsteps`, `measureLegLength`, `evaluateLocomotionPose`, `scapulohumeralRhythm`, `rhythmFromDirection`, `clavicleDelta`, `scapulaDelta`, `BONE_PIN`, `walkDuration`, `plateauSpeed` |
+| `parametric-human/solvers` | `solveGrip`, `gripTarget`, `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry`, `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets`, `solveHandChain`, `solveTwoHandTargets`, `solveFingerGrasp`, `solveWholeBodyReach`, `planFootsteps`, `measureLegLength`, `evaluateLocomotionPose`, `planSitToStand`, `evaluateSitToStandPose`, `scapulohumeralRhythm`, `rhythmFromDirection`, `clavicleDelta`, `scapulaDelta`, `BONE_PIN`, `walkDuration`, `plateauSpeed` |
 | `parametric-human/solvers/facial-expression` | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine`, `FACIAL_EMOTIONS`, `FACIAL_EXPRESSION_KEYS` |
 | `parametric-human/solvers/cloth-drape` | `createClothSim`, `extractClothColliders`, `bakeCloth` |
 | `parametric-human/solvers/garment-motion` | `createGarmentMotion` |
@@ -24,6 +24,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/hair-physics` | `HAIR_STRUCTURES`, `createChainSolver`, `createHairPhysics`, `extractHairColliders` |
 | `parametric-human/solvers/idle-life` | `createIdleLife` |
 | `parametric-human/solvers/portrait-attention` | `createPortraitAttention`, `sampleEyeLife` |
+| `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose` |
 | `parametric-human/solvers/phone-interaction` | `createPhoneInteraction`, `samplePhoneGesture` |
 | `parametric-human/props/phones` | `PHONE_MODELS`, `createPhone` |
 | `parametric-human/props/phone-screen` | `PHONE_APPS`, `createPhoneScreen`, `phoneKeyboard` |
@@ -49,7 +50,7 @@ Bone roll and A-pose angles vary by family. Capture the bind pose and apply rota
 
 ### Rules for external retargeting
 
-1. For external retargeting, translate only `Root` or the figure’s `root` object. The built-in walking and whole-body reach solvers also move `pelvis`.
+1. For external retargeting, translate only `Root` or the figure’s `root` object. The built-in walking, chair transfer and whole-body reach solvers also move `pelvis`.
 2. Apply ⅓, ⅔ and the full trunk rotation to `spine_01`, `spine_02` and `spine_03` respectively. Split head rotation relative to the chest 40% to `neck_01` and 60% to `head`.
 3. After each pose change, run the function returned by `createHelperDriver(figure)`. `createPoseBridge` does this automatically.
 4. Lift the clavicle by one third of arm elevation above 60°, capped at 30°. Lift fades behind the chest. Above 120° the bridge gradually adds 12% of the difference from predicted scapular upward rotation and 28% of clavicular posterior roll.
@@ -317,4 +318,4 @@ Allow for garment thickness plus 6 to 8 mm when solving a hand onto a clothed bo
 
 ## Solvers
 
-Import [solvers](docs/solvers.md) from `parametric-human/solvers`. Skeletal solvers use the [joint names above](#rig). Apply the pose bridge first, then `evaluateLocomotionPose` or `solveWholeBodyReach`, followed by `solveHandChain` and `solveFingerGrasp` as needed. Run the helper driver last.
+Import [solvers](docs/solvers.md) from `parametric-human/solvers`. Skeletal solvers use the [joint names above](#rig). Apply the pose bridge first, then `evaluateLocomotionPose`, `evaluateSitToStandPose` or `solveWholeBodyReach`, followed by `solveHandChain` and `solveFingerGrasp` as needed. Run the helper driver last.

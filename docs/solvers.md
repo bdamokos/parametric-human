@@ -2,7 +2,7 @@
 
 Import from `parametric-human/solvers`. Kinematic solvers use world metres and radians. [Facial expression](facial-expression.md) uses seconds and returns degrees.
 
-Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names](../CONTRACT.md#rig). They calibrate from inverse binds to accommodate bent elbows and arbitrary bone roll. They write local rotations and, for walking and whole-body reach, pelvis position.
+Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names](../CONTRACT.md#rig). They calibrate from inverse binds to accommodate bent elbows and arbitrary bone roll. They write local rotations and, for walking, chair transfers and whole-body reach, pelvis position.
 
 | Function | Purpose |
 | --- | --- |
@@ -17,10 +17,76 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `solveGrip`, `gripTarget` | [Fit the fingers and thumb to opposing surfaces](#grips-and-loads) and pose the hand |
 | `motionPath`, `assessLoad`, `gripStrength` | Move a rigid body and compare force or torque with the contact capacity |
 | `solveWholeBodyReach(skeleton, { left, right }, { plantedFeet })` | Bends the spine, hips and knees only when the arms fall short. Throws if the centre of mass would leave the support polygon. |
-| `planFootsteps(options)` and `evaluateLocomotionPose(skeleton, plan, t)` | A footstep plan and a seekable walking pose. The floor is Y = 0. |
+| `planFootsteps(options)` and `evaluateLocomotionPose(skeleton, plan, t)` | A footstep plan and a seekable [walking pose](#walking). The floor is Y = 0. |
+| `planSitToStand(options)` and `evaluateSitToStandPose(skeleton, plan, t)` | [Stand up or sit down](#chair-transfers) with optional hand support. |
 | `scapulohumeralRhythm`, `rhythmFromDirection`, `clavicleDelta`, `scapulaDelta` | Shoulder rhythm from bone-pin measurements. Also available without imports as `parametric-human/solvers/scapulohumeral`. |
 
 Create a [helper driver](../CONTRACT.md#rig) once per figure and call it after the last solver that rotates a limb. It reads the skeleton’s inverse binds. On custom rigs without inverse binds, create it in the bind pose.
+
+## Walking
+
+Plan once per route, then sample in seconds. You can scrub backwards or jump straight to a footfall. A positive yaw turns right. The floor is Y = 0.
+
+```js
+import { createHelperDriver } from 'parametric-human';
+import { planFootsteps, evaluateLocomotionPose } from 'parametric-human/solvers';
+
+const { skeleton } = human;
+const helpers = createHelperDriver(human);
+const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 6 }, speed: 1.3 });
+function walk(seconds) {
+  const pose = evaluateLocomotionPose(skeleton, route, seconds);
+  helpers();
+  return pose;
+}
+```
+
+- `speed` is the desired cruise speed in m/s. Short routes and tight bends slow the figure down. The default is `sqrt(0.22 × 9.81 × L)`, where `L` is the measured hip-to-ankle length. Pass `legLength` in place of `skeleton` to plan offline. Replan after a scale change.
+- `profile` defaults to `'adult'`. Select `'older_adult'` to reduce pelvic rotation and list, ease the foot angle at toe-off and increase knee flexion slightly. Speed, step timing and stride length stay under the same controls.
+- `startPos`, `waypoints` and `targetPos` use floor coordinates `{ x, z }`. Set `startYaw` and `targetYaw` in radians. A change of facing at the same position produces a pivot.
+- `stepWidth` separates the walking tracks. `stanceWidth` sets the standing width and, when explicitly supplied, the default walking width. Distances are in metres.
+- The initial weight shift takes 0.72 s for walking or 0.58 s for adjustments and turns. Set `apaDuration` to tune it or `enableApa: false` to omit it. Set `headLead: false` or `armSwing: { right: false }` to leave those local rotations to another animation.
+
+Each step reports `lift` and `land` times. During stance, `pose.feet.left.plant.position` stays fixed while the ankle rolls over the heel, flat sole and forefoot. The `patch` is `'heel'`, `'flat'`, `'ball'` or `null` in swing. The solver measures the fitted LOD0 sole on assembled figures. It estimates the heel pivot on meshes that lack a heel and both pivots on standalone skeletons.
+
+At ordinary walking speed the knee bends about 16° under load, straightens over the supporting foot and reaches about 60° in swing. The free hip drops early in single support. A larger hip span relative to shoulder span adds up to one degree of pelvic list. During double support the solver fits the pelvis to both legs, keeping the head level while the shoulders counter-rotate.
+
+### Walking references
+
+The phase sequence follows [Perry’s description of normal gait](https://www.oandplibrary.org/alp/chap13-01.asp). The animation curves are analytic approximations. Their timing and amplitudes draw on these measurements.
+
+- [Fukuchi, Fukuchi and Duarte (2018)](https://doi.org/10.7717/peerj.4640) provide [normalised joint angles](https://doi.org/10.6084/m9.figshare.5722711). Across the 42 available comfortable overground records, averaging the two sides gives about 15° knee flexion at 15% of the stride and 62° at 75%. The optional older-adult profile draws on the 18 older participants. Their average knee flexion at 15% was 17.4° and their foot was inclined about 48° at 61% of the stride. Both cohorts walked at similar average speeds in these records.
+- [Schreiber and Moissenet (2019)](https://doi.org/10.1038/s41597-019-0124-4) provide [whole-body marker trajectories](https://doi.org/10.6084/m9.figshare.7734767). The usual-speed trials informed the lateral shift, vertical excursion and opposing shoulder and pelvic rotations. The breadth adjustment is an animation choice informed by [whole-body gait variation](https://pubmed.ncbi.nlm.nih.gov/25548119/).
+
+## Chair transfers
+
+Set `direction: 'rise'` to stand up or `direction: 'sit'` to sit down. You can scrub either motion in seconds. Both feet stay flat at their initial floor targets.
+
+```js
+import { createHelperDriver } from 'parametric-human';
+import { planSitToStand, evaluateSitToStandPose } from 'parametric-human/solvers/sit-to-stand';
+
+const { skeleton } = human;
+const helpers = createHelperDriver(human);
+const chair = planSitToStand({
+  skeleton, seatHeight: .455, duration: 1.8,
+  direction: 'rise', assistance: 'thigh_push'
+});
+function sample(seconds) {
+  const pose = evaluateSitToStandPose(skeleton, chair, seconds);
+  helpers();
+  return pose;
+}
+```
+
+Set `position` to the floor point between the ankles, as `{ x, y, z }`. It defaults to the world origin. Positive `yaw` turns right. Place the chair at `chair.seat`, the centre of its top surface, with a seat depth of `0.48 × chair.legLength`. The two `chair.armrests` give palm targets on horizontal rails.
+
+- Lengths are in metres. The seat height above the floor defaults to 53% of leg length and accepts 38–72%. The default armrest height above the seat is 26.5% and the centre-to-centre armrest width is 64%. Set `seatHeight`, `armrestHeight` and `armrestWidth` to match the furniture.
+- Duration defaults to 1.8 seconds at a leg length of 0.82 m and scales with the square root of leg length. Replan after scaling the figure.
+- All three modes rest the hands on the thighs when seated. In `unassisted` (the default) the arms swing forward for balance when rising. On descent the arms reach less far, and the hands move back towards the lap before the hips touch down. In `thigh_push` the hands travel with the thighs past seat-off. In `armrest_push` they move to the rails and stay there through seat-off.
+- On assembled figures the solver fits the seat, palms and individual fingers to the posed LOD0 surfaces, including trousers. Each hand reports its wrist `position`, measured palm `gap` in metres and `contact` ('thigh', 'armrest' or null). An unreachable support has no contact. Without surface geometry the solver estimates the pose and returns null for gap and contact.
+
+The four phases follow [Schenkman et al. (1990)](https://doi.org/10.1093/ptj/70.10.638). During `flexion_momentum` the trunk leans over the feet. `momentum_transfer` starts at seat-off and ends at maximum ankle dorsiflexion. `extension` brings the hips and knees upright, then `stabilization` settles the posture. The return value includes `phase`, `seated`, `trunkLean` and `ankleDorsiflexion`. The phase timing and angles approximate an adult transfer for animation. Assistance changes the arm motion and support targets without estimating muscle forces.
 
 ## Grips and loads
 
@@ -112,7 +178,7 @@ Compare `required` with `direct` (normal force alone) and `available` (including
 ## Sources and limits
 
 - **Shoulder rhythm.** Ludewig et al. 2009, J Bone Joint Surg Am 91:378 (12 adults, measured to 120°), checked against McClure et al. 2001, J Shoulder Elbow Surg 10:269. Values above 120° are extrapolated for animation.
-- **Walking.** Adult walking speeds scale with leg length from a 0.82 m reference. See the [footstep model](../src/solvers/footstep-plan.mjs).
+- **Walking.** Default walking speed scales with the square root of leg length. See the [footstep model](../src/solvers/footstep-plan.mjs).
 - **Whole-body reach** is quasi-static. It uses adult segment masses and does not model strength or fatigue.
 
 The models have no clinical or safety validation.

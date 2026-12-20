@@ -134,10 +134,14 @@ export function clothSystem(points, index, config, project, separate, compliance
 // Retain them only for the lifetime of the fitted figure. Simulation
 // and per-frame buffers are allocated by the optional solver.
 export const motionStates = new WeakMap();
+// Skeleton-only solvers can measure the worn surfaces on an assembled
+// character. Keep the LOD0 list by reference as patterns are installed.
+export const contactSurfaces = new WeakMap();
 
 export function registerMotion(figure) {
   const state = { panels: [], controls: {}, owner: null };
   motionStates.set(figure, state);
+  contactSurfaces.set(figure.skeleton, figure.lod[0]);
   return {
     restore() { state.owner?.restore(); },
     // Keep only the applied controls the solver needs. The caller can
@@ -153,6 +157,7 @@ export function registerMotion(figure) {
       state.owner?.dispose();
       state.panels.length = 0;
       motionStates.delete(figure);
+      contactSurfaces.delete(figure.skeleton);
     },
   };
 }

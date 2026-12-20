@@ -540,6 +540,8 @@ export default {
       "hardwarePresets",
       "solveWholeBodyReach",
       "planFootsteps",
+      "planSitToStand",
+      "evaluateSitToStandPose",
       "measureLegLength",
       "evaluateLocomotionPose",
       "scapulohumeralRhythm",
@@ -594,6 +596,10 @@ export default {
     "./props/phones": [
       "PHONE_MODELS",
       "createPhone"
+    ],
+    "./solvers/sit-to-stand": [
+      "planSitToStand",
+      "evaluateSitToStandPose"
     ],
     "./solvers/phone-interaction": [
       "createPhoneInteraction",

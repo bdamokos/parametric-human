@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { evaluateSitToStandPose, planSitToStand } from 'parametric-human/solvers/sit-to-stand';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const base = syntheticHuman();
+const at = b => b.getWorldPosition(new Vector3());
+const degrees = 180 / Math.PI;
+
+test('the trunk advances before seat-off and the ankles peak before extension', () => {
+  const human = assembleHuman(base, { heightScale: .87 });
+  const { skeleton, bones } = human;
+  const options = { skeleton, yaw: .82, position: { x: .6, y: .18, z: 1.2 }, duration: 2 };
+  const plan = planSitToStand(options);
+  const forward = new Vector3(-Math.sin(plan.yaw), 0, Math.cos(plan.yaw));
+  const up = new Vector3(0, 1, 0), phases = new Set(), samples = [];
+  for (let i = 0; i <= 40; i++) {
+    const pose = evaluateSitToStandPose(skeleton, plan, i / 20);
+    phases.add(pose.phase);
+    const hip = at(bones.thigh_l), knee = at(bones.calf_l), ankle = at(bones.foot_l);
+    const shin = knee.clone().sub(ankle);
+    for (const side of ['left', 'right']) {
+      assert.ok(at(bones['foot_' + side[0]]).distanceTo(plan.ankles[side]) < 1e-6);
+      assert.ok(at(bones['calf_' + side[0]]).distanceTo(pose.feet[side].knee) < 1e-6);
+    }
+    const trunk = at(bones.neck_01).sub(pose.pelvis);
+    samples.push({ y: hip.y, lean: trunk.dot(forward), dorsiflexion: shin.angleTo(up) * degrees,
+      bend: shin.angleTo(hip.sub(knee)) * degrees, pose });
+  }
+  assert.deepEqual([...phases], ['flexion_momentum', 'momentum_transfer', 'extension', 'stabilization']);
+  const initial = samples[0], loaded = samples[12], transfer = samples[19], extended = samples[30], final = samples[40];
+  assert.ok(initial.pose.seated && loaded.pose.seated && !transfer.pose.seated);
+  assert.ok(Math.abs(initial.y - loaded.y) < .02 && loaded.lean - initial.lean > .12);
+  assert.ok(transfer.dorsiflexion > loaded.dorsiflexion && transfer.dorsiflexion > extended.dorsiflexion);
+  assert.ok(transfer.bend > 65 && extended.bend < 28 && final.bend < 12);
+  assert.ok(final.y - loaded.y > .26 && final.lean < .06);
+  human.dispose();
+});
+
+test('both directions share endpoints and remain continuous through hand release', () => {
+  const human = assembleHuman(base);
+  const { skeleton, bones } = human;
+  const links = [bones.pelvis, bones.calf_r, bones.lowerarm_l, bones.hand_l, bones.middle_03_l];
+  const sample = (plan, t) => {
+    evaluateSitToStandPose(skeleton, plan, t);
+    return links.map(at);
+  };
+  for (const assistance of ['unassisted', 'thigh_push', 'armrest_push']) {
+    const rise = planSitToStand({ skeleton, assistance, duration: 1 });
+    const sit = planSitToStand({ skeleton, assistance, duration: 1, direction: 'sit' });
+    const seated = sample(rise, 0);
+    for (const t of [.025, .235, .33, .38, .46, .695, .71, .86]) {
+      for (const [plan, seconds] of [[rise, t], [sit, 1 - t]]) {
+        const earlier = sample(plan, seconds - 1e-7), later = sample(plan, seconds + 1e-7);
+        earlier.forEach((v, i) => assert.ok(v.distanceTo(later[i]) < .0001, assistance + ' jumped at ' + t));
+      }
+      const up = sample(rise, t), down = sample(sit, 1 - t);
+      // The unassisted counterbalance has its own timing on descent.
+      const shared = assistance === 'unassisted' ? 2 : links.length;
+      up.slice(0, shared).forEach((v, i) => assert.ok(v.distanceTo(down[i]) < 1e-6));
+    }
+    const standing = sample(rise, 1), start = sample(sit, 0);
+    standing.forEach((v, i) => assert.ok(v.distanceTo(start[i]) < 1e-6));
+    const end = sample(sit, 2);
+    seated.forEach((v, i) => assert.ok(v.distanceTo(end[i]) < 1e-6));
+  }
+  human.dispose();
+});
+
+test('unassisted hands return before seat contact and settle gently onto the lap', () => {
+  const human = assembleHuman(base);
+  const { skeleton, bones } = human;
+  const plan = planSitToStand({ skeleton, direction: 'sit', duration: 1.8 });
+  const frames = [];
+  for (let frame = 0; frame <= 108; frame++) {
+    const { seated } = evaluateSitToStandPose(skeleton, plan, frame / 60);
+    frames.push({ seated, left: at(bones.hand_l), right: at(bones.hand_r) });
+  }
+  for (const side of ['left', 'right']) {
+    const hands = frames.map(f => f[side]);
+    const peak = Math.max(...hands.map(p => p.z));
+    const onSeat = frames.find(f => f.seated)[side];
+    assert.ok(peak > hands[0].z + .1 && onSeat.z < peak - .1, 'late counterbalance');
+    const speeds = hands.slice(1).map((p, i) => p.distanceTo(hands[i]) * 60);
+    assert.ok(Math.max(...speeds) < 1.15 && Math.max(...speeds.slice(-12)) < .3);
+    assert.ok(Math.max(...frames.filter(f => f.seated).map(f => f[side].y)) < hands.at(-1).y + .035,
+      'wrist rises above the lap after seat contact');
+  }
+  human.dispose();
+});
+
+test('the pose bridge restores the original pelvis after an absolute transfer', () => {
+  const human = assembleHuman(base);
+  const { skeleton, bones } = human;
+  const entry = { joints: { hip_l: { raise: 84 }, knee_l: { flex: 90 } } };
+  human.setPose(entry);
+  const knee = at(bones.calf_l);
+  evaluateSitToStandPose(skeleton, planSitToStand({ skeleton }), 0);
+  human.setPose(entry);
+  assert.ok(at(bones.calf_l).distanceTo(knee) < 1e-6);
+  human.dispose();
+});
+
+test('invalid chair, timing and scale changes fail before sampling', () => {
+  const human = assembleHuman(base);
+  const { skeleton, root } = human;
+  for (const options of [{ duration: 0 }, { assistance: 'pull' }, { seatHeight: 2 }, { armrestWidth: -1 },
+    { yaw: NaN }, { position: { z: Infinity } }, { direction: 'stand' }])
+    assert.throws(() => planSitToStand({ skeleton, ...options }), RangeError);
+  const plan = planSitToStand({ skeleton });
+  assert.throws(() => evaluateSitToStandPose(skeleton, plan, NaN), TypeError);
+  root.scale.multiplyScalar(1.1);
+  assert.throws(() => evaluateSitToStandPose(skeleton, plan, 0), RangeError);
+  human.dispose();
+});
+
+test('armrest support stays on the rail and the elbows unfold continuously after release', () => {
+  const human = assembleHuman(base);
+  const { skeleton, bones } = human;
+  const plan = planSitToStand({ skeleton, duration: 1, assistance: 'armrest_push',
+    yaw: -1.15, position: { x: 2, z: -1 }, armrestWidth: .51, armrestHeight: .215 });
+  const pose = t => evaluateSitToStandPose(skeleton, plan, t);
+  assert.equal(pose(0).hands.right.contact, 'thigh');
+  const held = pose(.25).hands.right;
+  assert.equal(held.contact, 'armrest');
+  for (const t of [.3, .35, .4, .45]) {
+    const hand = pose(t).hands.right;
+    assert.equal(hand.contact, 'armrest');
+    assert.ok(hand.position.distanceTo(held.position) < .001);
+    assert.ok(Math.abs(hand.gap) < .0001);
+  }
+  let elbow = at(bones.lowerarm_r);
+  for (let frame = 28; frame <= 45; frame++) {
+    assert.equal(pose(frame / 60).hands.right.contact, null);
+    const next = at(bones.lowerarm_r);
+    assert.ok(next.distanceTo(elbow) < .075, 'elbow flipped at ' + frame);
+    elbow = next;
+  }
+  human.dispose();
+});

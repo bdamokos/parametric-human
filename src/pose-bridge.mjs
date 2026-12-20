@@ -63,6 +63,7 @@ export function createPoseBridge(figure, options = {}) {
   for (const name of required) if (!bones[name]) throw new Error('Missing joint ' + name);
 
   root.updateMatrixWorld(true);
+  const pelvisPosition = bones.pelvis.position.clone();
   const bind = {};
   for (const [name, bone] of Object.entries(bones)) {
     bind[name] = { p: worldPoint(bone), q: worldRotation(bone), local: bone.quaternion.clone() };
@@ -128,6 +129,9 @@ export function createPoseBridge(figure, options = {}) {
     for (const value of [x, y, z, yaw, pitch, roll]) finite(value, 'root value');
     const scale = positive(entry.scale ?? nativeHeight / referenceHeight, 'pose scale') * heightScale;
     const height = referenceHeight * scale;
+    // A previous absolute solver may have translated the pelvis. Restore
+    // the bind origin before fitting the new pose and its garments.
+    bones.pelvis.position.copy(pelvisPosition);
     for (const [name, bone] of Object.entries(bones)) bone.quaternion.copy(bind[name].local);
     world = chain(turn(Y, yaw), rx(pitch), ry(roll));
     root.quaternion.copy(world);

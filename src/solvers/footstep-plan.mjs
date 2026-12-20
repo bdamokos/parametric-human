@@ -1,6 +1,7 @@
 // Floor geometry and timing, independent of animation state. Lengths in metres,
 // times in seconds. Facing +Z, anatomical right is -X. Positive yaw turns right.
 import { CatmullRomCurve3, Vector3 } from 'three';
+import { naturalSpeed, walkingProfile } from './walking-profile.mjs';
 
 export const degree = Math.PI / 180;
 export const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
@@ -52,7 +53,7 @@ function strides(distance, preferred) {
 // A straight stroke suffices for most swings. If the chord enters the
 // opposite ankle's exclusion disc, take the shorter polar arc around it.
 // A radial interpolation stays outside the disc even through a half-turn.
-function swingPath(from, to, support, side) {
+function swingPath(from, to, support, side, passingWidth) {
   const a = from.position.clone().sub(support.position);
   const b = to.position.clone().sub(support.position);
   const line = b.clone().sub(a);
@@ -67,7 +68,7 @@ function swingPath(from, to, support, side) {
     // longitudinal speed and the correct anatomical side of the support.
     const normal = new Vector3(axis.z, 0, -axis.x);
     if (normal.dot(left(support.yaw)) * sign(side) < 0) normal.negate();
-    const offset = .17 - a.dot(normal);
+    const offset = passingWidth - a.dot(normal);
     if (offset <= 0) return straight;
     return t => {
       const along = t * (start + end);
@@ -135,7 +136,7 @@ function bend(path, legLength) {
 // comfortable minimum set by how far its foot must swing. The body then
 // shares one plateau speed, which is the level that uses up the remainder.
 // A short walk therefore peaks low, and a long one fills up to `speed`.
-function pace(walk, { distance, legLength, preferred, speed, slow, advance }) {
+function pace(walk, { transfer, distance, legLength, preferred, speed, slow, advance }) {
   let landed = 0, centre = advance;
   const last = walk.length - 1;
   const ramp = smooth((distance * REFERENCE_LEG / legLength - 2) / 5);
@@ -152,7 +153,7 @@ function pace(walk, { distance, legLength, preferred, speed, slow, advance }) {
   const seconds = (item, v) => Math.max(item.least, item.length / (v * item.ease));
   const budget = walkDuration(distance, legLength, speed) - DEFAULT_APA.walk;
   // The initiation already contains the first 11% of the opening step.
-  const total = v => items.reduce((sum, item, i) => sum + seconds(item, v) * (i ? 1 : .89), 0);
+  const total = v => items.reduce((sum, item, i) => sum + seconds(item, v) * (i ? 1 : 1 - transfer), 0);
   let lo = .05 * speed, hi = plateauSpeed(distance, legLength, speed);
   if (total(hi) < budget) for (let i = 0; i < 48; ++i) {
     const mid = (lo + hi) / 2;
@@ -177,14 +178,20 @@ export function buildPlan({
   legLength, targetPos, startPos = { x: 0, z: 0 }, startYaw = 0, targetYaw,
   leftFoot, rightFoot, weightBias = 0, waypoints = [], armSwing = true,
   stanceWidth = clamp(.25 * legLength, .18, .24), enableApa = true, apaDuration,
-  headLead = true,
+  headLead = true, speed = naturalSpeed(legLength), stepWidth, profile = 'adult',
 }) {
   if (!(legLength > 0 && Number.isFinite(legLength)) || !Number.isFinite(startYaw)
     || !(Math.abs(weightBias) <= 1) || !(stanceWidth >= .15 && stanceWidth <= legLength * .55))
     throw RangeError('Invalid leg length, yaw, weight bias or stance width');
   if (apaDuration !== undefined && !Number.isFinite(apaDuration)) throw RangeError('Invalid APA duration');
-  const preferred = .78 * legLength;
-  const speed = Math.sqrt(.22 * 9.81 * legLength);
+  if (!(Number.isFinite(speed) && speed > 0)) throw RangeError('Expected positive walking speed');
+  // Step length and cadence both increase with dimensionless speed. Bound
+  // the length so the ankle spheres still overlap in double support.
+  const gait = walkingProfile(legLength, speed, profile);
+  const { stepLength: preferred, transfer } = gait;
+  stepWidth ??= Math.min(stanceWidth, clamp(.145 * legLength, .105, .15));
+  if (!(stepWidth >= .09 && stepWidth <= .55 * legLength)) throw RangeError('Invalid step width');
+  const passingWidth = Math.max(.135, .17 * legLength);
   const half = stanceWidth / 2;
   const plant = (center, yaw, side, radius = half) =>
     ({ position: center.clone().addScaledVector(left(yaw), sign(side) * radius), yaw });
@@ -220,7 +227,7 @@ export function buildPlan({
   // Geometry first. Timing needs the whole route.
   const place = (to, kind, advance = 0, roll = 0) => {
     const from = feet[side], support = feet[other(side)];
-    const arc = swingPath(from, to, support, side);
+    const arc = swingPath(from, to, support, side, passingWidth);
     const duration = .36 + .14 * Math.min(1, from.position.distanceTo(to.position) / preferred)
       + .08 * Math.abs(to.yaw - from.yaw);
     feet[side] = to;
@@ -259,7 +266,9 @@ export function buildPlan({
       if (micro && (Math.abs(turn) > 65 * degree || turn * steer < 0)) angle = startYaw;
       angle = yaw + delta(angle - yaw);
       const center = last ? goal : path.at(u);
-      const foot = plant(center, angle, side);
+      // Gather to the standing width at either end of the route.
+      const radius = last ? half : stepWidth / 2;
+      const foot = plant(center, angle, side, radius);
       const support = feet[other(side)];
       // A sharp bend or a combined side-step and contrary turn can put the
       // requested landing on the support. Defer that rotation until gathered.
@@ -269,7 +278,7 @@ export function buildPlan({
       }
       const amplitude = micro ? 0 : clamp(lengths[i] / preferred)
         * clamp(Math.cos(delta(angle - tangent)));
-      place(plant(center, angle, side), micro ? 'adjust' : 'walk', lengths[i], amplitude);
+      place(plant(center, angle, side, radius), micro ? 'adjust' : 'walk', lengths[i], amplitude);
       if (last) {
         place(plant(goal, angle, side), 'close');
         pivot(goal, finish);
@@ -284,17 +293,21 @@ export function buildPlan({
     end: clamp(apaDuration ?? DEFAULT_APA[kind], .55, .85) } : null;
   const ahead = steps[0]?.kind === 'pivot' || !distance ? 0
     : Math.max(0, Math.cos(heading - startYaw)) * Math.min(1, distance / .55);
-  const lean = apa ? .055 * legLength * ahead : 0;
+  // At a very slow pace the first step can last several seconds.
+  // Limit the initial lean and its outgoing tangent to that pace.
+  const lean = apa ? Math.min(.055 * legLength, .125 * speed) * ahead : 0;
   const first = steps.findIndex(step => step.kind === 'walk');
   let cruise = speed;
   if (first >= 0) {
     const last = steps.findLastIndex(step => step.kind === 'walk');
-    cruise = pace(steps.slice(first, last + 2), { distance, legLength, preferred, speed,
+    cruise = pace(steps.slice(first, last + 2), { transfer, distance, legLength, preferred, speed,
       slow: bend(path, legLength), advance: first ? 0 : lean });
   }
   // `settle` is where the first step takes over. Its own double support is
   // the tail of the initiation, so that toe-off falls exactly on apa.end.
-  let time = apa ? apa.end - .11 * steps[0].duration : 0;
+  // Keep the preparatory shift ahead of the first swing even if an
+  // entire double-support interval would outlast the preparation.
+  let time = apa ? apa.end - Math.min(transfer * steps[0].duration, .38 * apa.end) : 0;
   if (apa) {
     apa.settle = time;
     // Shift over the standing foot, 42% of the way out from the midline.
@@ -306,8 +319,8 @@ export function buildPlan({
     const { duration, knot } = step;
     step.start = time;
     step.end = time + duration;
-    step.lift = time + .11 * duration;
-    step.land = step.end - .11 * duration;
+    step.lift = time + transfer * duration;
+    step.land = step.end - transfer * duration;
     time = step.end;
     knots.push({ ...knot, time });
     delete step.knot;
@@ -322,7 +335,13 @@ export function buildPlan({
   });
   // t^3 of travel: still for the first instants, then 0.2 m/s at toe-off.
   if (apa) knots[0].velocity = forward.clone().multiplyScalar(3 * lean / apa.settle);
-  return { kind, apa, cruise, headLead,
-    startFoot: steps[0]?.side ?? null, legLength, preferred, speed, stanceWidth, weightBias,
+  // A small outward foot progression angle during travel. Heading and
+  // gathering use the route tangents, independently of toe orientation.
+  for (const [i, step] of steps.entries()) {
+    if (step.kind === 'walk' && steps[i + 1]?.kind === 'walk')
+      step.to.yaw -= sign(step.side) * 4 * degree * step.roll;
+  }
+  return { kind, apa, cruise, headLead, profile, gait,
+    startFoot: steps[0]?.side ?? null, legLength, preferred, speed, stanceWidth, stepWidth, weightBias,
     armSwing, distance, steps, knots, duration: time, targetPos: goal, targetYaw: finish, feet };
 }

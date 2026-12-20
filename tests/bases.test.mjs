@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { BufferGeometry, Float32BufferAttribute, MeshBasicMaterial, Vector3 } from 'three';
-import { assembleHuman, bindGarment, fittedPositions, transferSkin } from 'parametric-human';
+import { BufferGeometry, Float32BufferAttribute, MeshBasicMaterial, Ray, Vector3 } from 'three';
+import { assembleHuman, bindGarment, createHelperDriver, fittedPositions, transferSkin } from 'parametric-human';
 import { parseGLB, verifyAsset } from 'parametric-human/node';
-import { evaluateLocomotionPose, planFootsteps, solveHandChain } from 'parametric-human/solvers';
+import { evaluateLocomotionPose, evaluateSitToStandPose, planFootsteps, planSitToStand, solveHandChain } from 'parametric-human/solvers';
 
 const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : [];
@@ -250,6 +250,111 @@ for (const file of files) {
         assert.ok(finger > .0025 && finger < .013, 'finger ' + finger);
       }
     }
+  });
+
+  test(file + ' walks on the actual skin and shoe contact patches', () => {
+    const angle = 180 / Math.PI;
+    for (const wardrobe of [[], ['derby']]) {
+      const human = figure({ wardrobe, pose: { surfaceY: 0 } });
+      const { skeleton, bones } = human;
+      const mesh = wardrobe.length ? human.lod[0].find(m => m.material.name === 'Garment_feet') : bodies(human)[0];
+      const p = new Vector3();
+      const position = i => mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+      const samples = { left: [], right: [] };
+      for (const i of new Set(mesh.geometry.index.array)) {
+        position(i);
+        if (p.y < .085) samples[p.x > 0 ? 'left' : 'right'].push(i);
+      }
+      const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 8 } });
+      const start = plan.steps[5].land, cycle = plan.steps[7].land - start;
+      const prior = {};
+      let pelvis;
+      for (let frame = 0; frame <= 100; frame++) {
+        const pose = evaluateLocomotionPose(skeleton, plan, start + cycle * frame / 100);
+        if (pelvis) {
+          const speed = (pose.pelvis.z - pelvis.z) * 100 / cycle;
+          assert.ok(speed > .70 * plan.speed && speed < 1.24 * plan.speed, 'pelvis speed ' + speed);
+          assert.ok(Math.abs(pose.pelvis.y - pelvis.y) * 100 / cycle < .35, 'vertical jolt');
+        }
+        pelvis = pose.pelvis;
+        human.root.updateMatrixWorld(true);
+        const hips = at(bones.thigh_l).sub(at(bones.thigh_r));
+        const shoulders = at(bones.upperarm_l).sub(at(bones.upperarm_r));
+        const flex = at(bones.calf_l).sub(at(bones.thigh_l)).angleTo(at(bones.foot_l).sub(at(bones.calf_l))) * angle;
+        if (!frame) assert.ok(flex < 8 && hips.z * shoulders.z < 0);
+        if (frame === 15) assert.ok(flex > 15 && flex < 18);
+        if (frame === 20) assert.ok(Math.asin(hips.y / hips.length()) * angle > 3);
+        if (frame === 40) assert.ok(flex < 7);
+        if (frame === 74) assert.ok(flex > 55 && flex < 65);
+        for (const side of ['left', 'right']) {
+          const foot = pose.feet[side];
+          let low = Infinity, index;
+          for (const i of samples[side]) if (position(i).y < low) { low = p.y; index = i; }
+          assert.ok(low >= -1e-6, 'sole below ground by ' + -low);
+          if (!foot.planted) { prior[side] = null; continue; }
+          assert.ok(low < .00015, 'stance gap ' + low);
+          const last = prior[side];
+          if (last) {
+            assert.ok(foot.plant.position.distanceTo(last.anchor) < 1e-8);
+            // During roll the lowest vertex changes. Track the same point
+            // only while it is still touching the floor.
+            position(last.index);
+            if (p.y <= .0001) assert.ok(Math.hypot(p.x - last.point.x, p.z - last.point.z) < .00015);
+          }
+          prior[side] = { index, point: position(index).clone(), anchor: foot.plant.position.clone() };
+        }
+      }
+      human.dispose();
+    }
+  });
+
+  test(file + ' seats the clothed hips, palm and each distal pad on the visible surface', () => {
+    const human = figure({ wardrobe: [file.startsWith('female') ? 'chinos' : 'pleated_trousers', 'derby'] });
+    const { skeleton, bones } = human, helpers = createHelperDriver(human);
+    const rise = planSitToStand({ skeleton, duration: 1, seatHeight: .455, assistance: 'thigh_push' });
+    const sit = planSitToStand({ skeleton, duration: 1, seatHeight: .455, direction: 'sit' });
+    const [skin] = bodies(human), cloth = human.lod[0].find(m => m.material.name === 'Garment_bottom');
+    const { skinIndex, skinWeight } = skin.geometry.attributes;
+    const pads = {};
+    for (const i of new Set(skin.geometry.index.array)) {
+      let k = 0;
+      for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, k)) k = j;
+      const name = skeleton.bones[skinIndex.getComponent(i, k)].name;
+      if (/^(hand|(?:thumb|index|middle|ring|pinky)_03)_[lr]$/.test(name)) (pads[name] ??= []).push(i);
+    }
+    assert.equal(Object.keys(pads).length, 12);
+    for (const [plan, t] of [[rise, 0], [rise, .32], [rise, .44], [sit, 1]]) {
+      const pose = evaluateSitToStandPose(skeleton, plan, t);
+      helpers();
+      human.root.updateMatrixWorld(true);
+      const vertices = skinned(cloth), indices = cloth.geometry.index.array;
+      const points = Array.from({ length: vertices.length / 3 }, (_, i) => new Vector3().fromArray(vertices, i * 3));
+      const seat = Math.min(...points.filter(p => p.z < plan.seat.z + .24 * plan.legLength && p.y > plan.seat.y - .15).map(p => p.y));
+      if (plan === sit || t <= .32) assert.ok(Math.abs(seat - plan.seat.y) < .001, 'seat clearance ' + (seat - plan.seat.y));
+      else assert.ok(seat > plan.seat.y + .025);
+      // Independent vertical rays through the dressed mesh. Checking
+      // the palm alone misses an open hand floating above a rounded lap.
+      const triangles = [];
+      for (let i = 0; i < indices.length; i += 3) {
+        const a = points[indices[i]], b = points[indices[i + 1]], c = points[indices[i + 2]];
+        if (a.y > .48) triangles.push({ a, b, c, lo: Math.min(a.z, b.z, c.z), hi: Math.max(a.z, b.z, c.z) });
+      }
+      const ray = new Ray(new Vector3(), new Vector3(0, -1, 0)), hit = new Vector3();
+      for (const [name, ids] of Object.entries(pads)) {
+        let gap = Infinity;
+        for (const id of ids) {
+          const p = skin.getVertexPosition(id, new Vector3()).applyMatrix4(skin.matrixWorld);
+          ray.origin.copy(p).y += .1;
+          for (const { a, b, c, lo, hi } of triangles) {
+            if (lo <= p.z && p.z <= hi && ray.intersectTriangle(a, b, c, false, hit)) gap = Math.min(gap, p.y - hit.y);
+          }
+        }
+        assert.ok(Math.abs(gap) < .001, name + ' gap ' + gap + ' at ' + t);
+      }
+      assert.equal(pose.hands.left.contact, 'thigh');
+      assert.ok(at(bones.foot_l).distanceTo(plan.ankles.left) < 1e-6);
+    }
+    human.dispose();
   });
 
   test(file + ' works with the solvers', () => {
