@@ -13,6 +13,9 @@
   "exports": {
     ".": "./src/index.mjs",
     "./solvers": "./src/solvers/index.mjs",
+    "./props/phone-screen": "./src/props/phone-screen.mjs",
+    "./props/phones": "./src/props/phones.mjs",
+    "./solvers/phone-interaction": "./src/solvers/phone-interaction.mjs",
     "./solvers/scapulohumeral": "./src/shared/scapulohumeral.mjs",
     "./node": "./src/node/index.mjs",
     "./examples/tattoo": "./examples/plugins/tattoo.mjs",

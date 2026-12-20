@@ -525,6 +525,8 @@ export default {
       "solveTwoHandTargets",
       "solveFingerGrasp",
       "solveGrip",
+      "createPhoneInteraction",
+      "samplePhoneGesture",
       "gripTarget",
       "motionPath",
       "pointAt",
@@ -583,6 +585,19 @@ export default {
     "./examples/facial-hair": [
       "facialHair",
       "styles"
+    ],
+    "./props/phone-screen": [
+      "PHONE_APPS",
+      "createPhoneScreen",
+      "phoneKeyboard"
+    ],
+    "./props/phones": [
+      "PHONE_MODELS",
+      "createPhone"
+    ],
+    "./solvers/phone-interaction": [
+      "createPhoneInteraction",
+      "samplePhoneGesture"
     ],
     "./solvers/scapulohumeral": [
       "BONE_PIN",
