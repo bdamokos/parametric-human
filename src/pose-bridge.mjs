@@ -6,6 +6,8 @@ import { contract } from './contract.mjs';
 import { aimAngles, createGazeDriver, gazeOf } from './gaze.mjs';
 import { createHelperDriver } from './helpers.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
+import { solveArmClearance } from './shared/arm-clearance.mjs';
+import { contactSurfaces } from './shared/cloth.mjs';
 import { rhythmFromDirection } from './shared/scapulohumeral.mjs';
 import { groundPose } from './support-fit.mjs';
 
@@ -140,7 +142,19 @@ export function createPoseBridge(figure, options = {}) {
       .sub(hip.clone().multiplyScalar(root.scale.x).applyQuaternion(world));
     root.updateMatrixWorld(true);
 
-    const { chest, head, ...frames } = bodyFrames(entry.joints ?? {});
+    // Reserve explicitly controlled limbs for the caller. A slight bend
+    // lets the free hand hang below the shoulder in the sagittal plane.
+    const standing = contactSurfaces.has(figure.skeleton) && !entry.seat && entry.base !== 'kneel' && entry.base !== 'floor_sit';
+    const joints = { ...entry.joints }, free = {};
+    for (const [s] of sides) {
+      const auto = standing && !joints['shoulder_' + s] && !joints['elbow_' + s] && !joints['wrist_' + s];
+      free[s === 'l' ? 'left' : 'right'] = auto;
+      if (auto) {
+        joints['shoulder_' + s] = { raise: -3 };
+        joints['elbow_' + s] = { flex: 8 };
+      }
+    }
+    const { chest, head, ...frames } = bodyFrames(joints);
     for (const [name, share] of Object.entries(trunkShares)) place(name, blend(identity, chest, share));
     for (const { side, sign, axis } of collars) {
       const arm = frames['upperarm_' + side], lift = clavicleLift(chest, arm);
@@ -156,6 +170,11 @@ export function createPoseBridge(figure, options = {}) {
     for (const [name, frame] of Object.entries(frames)) place(name, frame);
     placeHead(chest, head);
     driveHelpers();
+    if (free.left || free.right) {
+      // Sample the skinned armhole, then follow the corrected swing.
+      solveArmClearance(figure.skeleton, free);
+      driveHelpers();
+    }
     root.updateMatrixWorld(true);
     return { height };
   }

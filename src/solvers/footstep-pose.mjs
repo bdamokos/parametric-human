@@ -1,6 +1,7 @@
 // Absolute (seekable) floor locomotion for Three.Skeletons that use the
 // contract's joint names. Axes and layering: docs/solvers.md.
 import { Matrix4, Vector3 } from 'three';
+import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { buildPlan, clamp, degree, left, sign, smooth } from './footstep-plan.mjs';
 import { walkingProfile } from './walking-profile.mjs';
 import { X, Y, Z, sides, rotation, face, rigFor, setWorld, poseLeg } from './locomotion-rig.mjs';
@@ -385,6 +386,7 @@ export function evaluateLocomotionPose(skeleton, plan, t) {
   setWorld(rig.pelvis, orient);
   for (const side of sides) poseLeg(rig[side], feet[side], p.yaw);
   const chestYaw = poseUpper(rig, plan, p, orient);
+  solveArmClearance(skeleton, plan.armSwing);
   pelvis.updateWorldMatrix(true, true);
   return { time, feet, pelvis: center, yaw: p.yaw, pelvisYaw, chestYaw,
     headYaw: plan.headLead === false ? chestYaw : p.facing.head, gazeYaw: p.facing.gaze,

@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { assembleHuman, contract, createHelperDriver } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { createIdleLife, evaluateLocomotionPose, planFootsteps, solveArmClearance } from 'parametric-human/solvers';
+import { firstCrossing } from './support/clearance.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const at = b => b.getWorldPosition(new Vector3());
+const down = new Vector3(0, -1, 0);
+const opening = ({ bones }, s) => at(bones['lowerarm_' + s]).sub(at(bones['upperarm_' + s])).angleTo(down);
+
+// Check the actual posed triangles including coat tails, cuffs and fingers.
+// Exclude the continuous transition between the armhole and the chest.
+function surfaces(human, level = 0) {
+  const shells = human.lod[level].filter(m => m.skeleton === human.skeleton &&
+    (m.material.name === 'Human_skin' || m.material.name.startsWith('Garment_')));
+  const arms = new Set();
+  for (const s of ['l', 'r']) {
+    human.bones['upperarm_' + s].traverse(b => arms.add(b));
+    arms.add(human.bones['upperarm_half_' + s]);
+  }
+  const weights = new Map();
+  for (const mesh of shells) {
+    const { skinIndex, skinWeight } = mesh.geometry.attributes;
+    weights.set(mesh, Array.from({ length: skinIndex.count }, (_, i) => {
+      let w = 0;
+      for (let j = 0; j < 4; j++) {
+        const bone = human.skeleton.bones[skinIndex.getComponent(i, j)];
+        if (arms.has(bone)) w += skinWeight.getComponent(i, j);
+      }
+      return w;
+    }));
+  }
+  return () => firstCrossing(shells, shells, {
+    includeA: (m, ids) => ids.every(i => weights.get(m)[i] > .8),
+    includeB: (m, ids) => ids.every(i => weights.get(m)[i] < .2),
+  });
+}
+
+test('clearance preserves an authored arm, including explicit zero controls', t => {
+  const h = assembleHuman(syntheticHuman(), { wardrobe: ['peacoat', 'trousers'] });
+  t.after(() => h.dispose());
+  const { bones, skeleton } = h;
+  const joints = { shoulder_l: { abduct: 0 }, shoulder_r: { raise: 52 }, elbow_r: { flex: 70 } };
+  h.setPose({ joints });
+  assert.ok(opening(h, 'l') < 1e-6);
+  const check = surfaces(h);
+  assert.ok(check(), 'test pose must put an arm through the garment');
+  const authored = [bones.upperarm_r, bones.lowerarm_r, bones.hand_r];
+  const saved = authored.map(b => b.quaternion.clone());
+  const correction = solveArmClearance(skeleton, { right: false });
+  createHelperDriver(h)();
+  assert.ok(correction.left > 0 && correction.right === 0);
+  assert.ok(!check());
+  h.setPose({ joints: { shoulder_r: joints.shoulder_r, elbow_r: joints.elbow_r } });
+  assert.ok(opening(h, 'l') > .05);
+  const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 3 }, armSwing: { right: false } });
+  evaluateLocomotionPose(skeleton, plan, 1.5);
+  authored.forEach((b, i) => assert.ok(b.quaternion.angleTo(saved[i]) < 1e-6));
+});
+
+test('free arms follow the figure through scaling, yaw, LOD changes and absolute seeks', t => {
+  const h = assembleHuman(syntheticHuman(), { wardrobe: ['hoodie', 'a_line_skirt'] });
+  t.after(() => h.dispose());
+  const { bones, skeleton } = h;
+  const rest = bones.upperarm_l.quaternion.clone();
+  h.setLOD(1);
+  h.setPose({ scale: .85, root: { x: 4, yaw: 2.3, pitch: 7 } });
+  assert.ok(bones.upperarm_l.quaternion.angleTo(rest) < 1e-6);
+  const plan = planFootsteps({ skeleton, targetPos: { x: 2, z: 4 } });
+  const sample = t => {
+    evaluateLocomotionPose(skeleton, plan, t);
+    return at(bones.hand_l);
+  };
+  const time = plan.steps[3].land, hand = sample(time);
+  sample(time + .37);
+  assert.ok(sample(time).distanceTo(hand) < 1e-7);
+  h.setPose({});
+  assert.ok(bones.upperarm_l.quaternion.angleTo(rest) < 1e-6);
+});
+
+function checkMotion(h) {
+  const check = surfaces(h);
+  function separated(phase) {
+    const hit = check();
+    if (hit) assert.fail(phase + ' ' + hit.meshA.material.name + ' crosses ' + hit.meshB.material.name + ' at ' + hit.point.toArray());
+  }
+  separated('rest');
+  h.setPose(createIdleLife().sample(1.3).pose);
+  separated('idle');
+  h.setPose({ surfaceY: 0 });
+  separated('standing');
+  const { skeleton, bones } = h, helpers = createHelperDriver(h);
+  const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 5 }, speed: 1.35 });
+  const start = route.steps[4].land, stride = route.steps[6].land - start;
+  const hands = [bones.hand_l, bones.hand_r], last = [], previous = [];
+  for (let i = 0; i <= 120; i++) {
+    evaluateLocomotionPose(skeleton, route, start + stride * i / 120);
+    helpers();
+    if (i % 30 === 0 && i < 120) separated('stride ' + i / 120);
+    // A hard change of contact can kick a wrist even if the sleeve clears.
+    hands.forEach((hand, j) => {
+      const p = at(hand);
+      if (i >= 2) {
+        const change = p.clone().add(previous[j]).addScaledVector(last[j], -2);
+        assert.ok(change.length() < .003, hand.name + ' jerked at ' + i);
+      }
+      previous[j] = last[j];
+      last[j] = p;
+    });
+  }
+}
+
+const folder = process.env.HUMAN_BASES;
+for (const file of folder ? await readdir(folder) : []) {
+  if (!file.endsWith('_base.glb')) continue;
+  const base = await loadHuman(join(folder, file));
+  for (const build of Object.keys(contract.presets.build)) {
+    test(file + ' ' + build + ' clears the body and fitted peacoat throughout a stride', () => {
+      const bare = assembleHuman(base, { build, quality: 'low' });
+      const angles = ['l', 'r'].map(s => opening(bare, s));
+      try {
+        checkMotion(bare);
+      } finally {
+        bare.dispose();
+      }
+      const coat = assembleHuman(base, { build, wardrobe: ['peacoat', 'trousers'], quality: 'low' });
+      try {
+        for (const [i, side] of ['l', 'r'].entries()) {
+          const angle = opening(coat, side);
+          assert.ok(angle > angles[i] + .02 && angle < .36, 'shoulder carry must fit the coat');
+        }
+        checkMotion(coat);
+      } finally {
+        coat.dispose();
+      }
+    });
+  }
+  for (const [build, wardrobe] of [['muscular', ['puffer_jacket', 'jeans']], ['soft', ['hoodie', 'a_line_skirt']]]) {
+    test(file + ' ' + build + ' clears ' + wardrobe.join(' and '), t => {
+      const h = assembleHuman(base, { build, wardrobe, quality: 'standard' });
+      t.after(() => h.dispose());
+      assert.ok(!surfaces(h, 1)(), 'coarse mesh crossing');
+      checkMotion(h);
+    });
+  }
+}

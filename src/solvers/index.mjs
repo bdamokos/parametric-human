@@ -1,6 +1,7 @@
 // Generic kinematics over a Skeleton with the contract's joint names.
 // This layer never imports the assembly code, and the assembly code never imports it.
 export { solveHandChain, solveTwoHandTargets, solveFingerGrasp } from './hand-ik.mjs';
+export { solveArmClearance } from '../shared/arm-clearance.mjs';
 export { solveWholeBodyReach } from './whole-body-ik.mjs';
 export { planFootsteps, measureLegLength, evaluateLocomotionPose } from './footstep-pose.mjs';
 export { scapulohumeralRhythm, rhythmFromDirection, clavicleDelta, scapulaDelta, BONE_PIN } from '../shared/scapulohumeral.mjs';
