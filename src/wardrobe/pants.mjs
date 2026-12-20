@@ -29,7 +29,7 @@ function pantsPattern(spec) {
       return {
         update() { for (const shell of shells) shell.update(); },
         afterPose(state) {
-          if (contact) contact(state.pose.joints);
+          if (contact) contact();
           for (const shell of shells) shell.afterPose(state);
         },
         dispose() { for (const shell of shells) shell.dispose?.(); },

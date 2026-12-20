@@ -3,9 +3,9 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Vector3 } from 'three';
-import { assembleHuman } from 'parametric-human';
+import { assembleHuman, createHelperDriver } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
+import { createGarmentMotion, evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
 import { firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -103,6 +103,29 @@ for (const family of ['male', 'female']) {
       }
       const [straight, half, single] = bows;
       assert.ok(half > straight + .003 && single > half + .005, shoe + ' front bows ' + bows);
+    }
+  });
+
+  test(family + ' a walking foot drives the break without ankle controls', async t => {
+    const figure = assembleHuman(await loadHuman(path), { wardrobe: ['pleated_trousers', 'derby'] });
+    t.after(() => figure.dispose());
+    const motion = createGarmentMotion(figure), helpers = createHelperDriver(figure);
+    const { skeleton } = figure;
+    const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 5 }, speed: 1.35 });
+    const start = plan.steps[4].land, cycle = plan.steps[6].land - start;
+    const feet = figure.lod[0].filter(m => m.material.name === 'Garment_feet');
+    for (const [level, meshes] of figure.lod.entries()) {
+      figure.setLOD(level);
+      const cuffs = meshes.filter(m => m.material.name === 'Garment_bottom');
+      assert.ok(feet.length && cuffs.length);
+      for (let i = 0; i <= 3; i++) {
+        figure.setPose({ surfaceY: 0 });
+        evaluateLocomotionPose(skeleton, plan, start + cycle * i / 8);
+        helpers();
+        if (i) motion.step(cycle / 8);
+        else motion.settle();
+        assert.ok(!firstCrossing(feet, cuffs), 'vamp through cuff at phase ' + i / 8);
+      }
     }
   });
 
