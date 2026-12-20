@@ -16,17 +16,18 @@ export function braid({ figure, body, fit, spec, level, simple, own, main, trim,
   const cut = cutter(figure, fit, rim, spec, main, trim);
   const rows = courses(fit, spec, coarse).filter(row => row.d > spec.waist).slice(0, -1);
   const profile = coarse ? section.filter((_, i) => [0, 2, 5, 8, 10].includes(i)) : section;
-  const xyz = [], uv = [], rgb = [], joints = [], weights = [], indices = [], stitches = [];
+  const xyz = [], uv = [], rgb = [], joints = [], weights = [], indices = [], stitches = [], hem = [];
   function strip(leg, lines, crossSection) {
     for (const [j, row] of lines.entries()) {
       for (const [i, [x, h, light]] of crossSection.entries()) {
         const id = xyz.length / 3;
         const lift = row.lift + .001 * h;
-        const { p, skin, stitchData } = cut(leg, 1 + .0001 * x / row.span, { d: row.d, lift });
+        const { p, skin, hemData, stitchData } = cut(leg, 1 + .0001 * x / row.span, { d: row.d, lift });
         xyz.push(p.x, p.y, p.z);
         const shade = light * (row.shade ?? 1);
         rgb.push(trim.r * shade, trim.g * shade, trim.b * shade);
         uv.push(x / 64, -row.d / .064);
+        if (hemData) hem.push({ id, ...hemData });
         if (stitchData) stitches.push({ id, ...stitchData });
         for (let k = 0; k < 4; k++) {
           joints.push(skin[k]?.[0] ?? 0);
@@ -65,7 +66,7 @@ export function braid({ figure, body, fit, spec, level, simple, own, main, trim,
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const mesh = bindGarment(figure, geometry, satin, { lod: level });
-  const bend = bendFit(mesh, fit, spec.waist, rim, stitches);
-  motionPanel(figure, mesh, 'trousers', { legs: fit.legs, rest: bend.rest, boots: fit.boots, contact: fit.contact });
+  const bend = bendFit(mesh, fit, spec.waist, rim, stitches, hem);
+  motionPanel(figure, mesh, 'trousers', { legs: fit.legs, rest: bend.rest, cuffs: bend.cuffs, boots: fit.boots, contact: fit.contact });
   return bend;
 }

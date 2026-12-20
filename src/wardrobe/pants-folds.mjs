@@ -76,37 +76,38 @@ export function ankleFold(left, t, h, denim, pressed) {
 
 // Stiff canvas pulls diagonally from the loaded outseam. The knee dart
 // takes up the slack in front, leaving the excess cloth behind the knee.
-export function cargoFolds(left, t, hip, knee, hem) {
+export function cargoFolds(left, t, hip, knee, hem, fitted) {
+  const stack = fitted ? 0 : 1;
   if (left) return fold(t, hip, .27, .61, 8, 41, -11, 19, 3.9)
     + fold(t, hip, -.23, .42, 69, -25, -6, 14, 4.1)
     + fold(t, hip, 1.66, .53, 26, -21, 4, 17, 3.6)
     + fold(t, knee, 1.89, .94, -15, 25, -9, 15, 6.4)
     + fold(t, knee, 2.22, .71, 27, -15, 4, 16, 5)
     + fold(t, knee, -.48, .46, 34, 24, 5, 16, 3.3)
-    + fold(t, hem, -.31, .76, 43, -30, -7, 17, 8.6)
-    + fold(t, hem, .54, .69, 72, 9, -18, 19, 6.3)
-    + fold(t, hem, 1.82, .81, 33, -17, 4, 18, 3.9);
+    + stack * fold(t, hem, -.31, .76, 43, -30, -7, 17, 8.6)
+    + stack * fold(t, hem, .54, .69, 72, 9, -18, 19, 6.3)
+    + stack * fold(t, hem, 1.82, .81, 33, -17, 4, 18, 3.9);
   return fold(t, hip, -.17, .56, -4, 29, 13, 14, 4.1)
     + fold(t, hip, .21, .49, 56, -22, 8, 20, 3.8)
     + fold(t, hip, 1.97, .68, 13, 31, -8, 18, 4.3)
     + fold(t, knee, 2.19, .81, -31, -17, -8, 17, 5.2)
     + fold(t, knee, 1.83, .91, 13, 14, 6, 13, 6.8)
     + fold(t, knee, .49, .56, 20, -32, 1, 21, 3.6)
-    + fold(t, hem, .28, .84, 55, 37, -8, 21, 9.5)
-    + fold(t, hem, -.37, .61, 79, -11, -7, 16, 6.3)
-    + fold(t, hem, 1.57, .64, 34, 13, -9, 17, 4.2);
+    + stack * fold(t, hem, .28, .84, 55, 37, -8, 21, 9.5)
+    + stack * fold(t, hem, -.37, .61, 79, -11, -7, 16, 6.3)
+    + stack * fold(t, hem, 1.57, .64, 34, 13, -9, 17, 4.2);
 }
 
 // A loose crease slides off the grain as the knee bends. One front
 // hangs almost clear of the shoe, the other rests on the instep.
-export function linenDrape(left, t, hip, knee, hem) {
+export function linenDrape(left, t, hip, knee, hem, fitted) {
   const settle = Math.sin(4.5 * hip + (left ? -.3 : .86));
   const crease = t - (left ? .047 : -.062) * settle;
   const press = 1 - .41 * bell(knee / .070) - .56 * bell((hem - .035) / .062);
   const roll = .0052 * bell(crease / .104) + .0026 * bell(crease / .26)
     - .0018 * bell((crease + .26) / .15);
   const swing = .0021 * Math.cos(2 * Math.PI * t + settle) + .0013 * Math.sin(3 * Math.PI * t - settle);
-  return press * roll + swing + (left
+  return press * roll + swing + (fitted ? 0 : left
     ? fold(t, hem, .09, .76, 34, -22, 6, 21, 4.4)
     : fold(t, hem, -.22, .65, 77, 41, -8, 24, 5.1));
 }

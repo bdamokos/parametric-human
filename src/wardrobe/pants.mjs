@@ -2,6 +2,7 @@ import { Color } from 'three';
 import { contract } from '../contract.mjs';
 import { trouserBlock } from './pants-block.mjs';
 import { braid } from './pants-braid.mjs';
+import { shoeSupport } from './pants-break.mjs';
 import { pantsShell } from './pants-shell.mjs';
 import { ankleShare, hasTop } from './patterns.mjs';
 import { textile } from './textiles.mjs';
@@ -14,7 +15,8 @@ function pantsPattern(spec) {
       const simple = figure.detail.cloth === 'simple', material = textile('bottom', own, simple, spec.weave);
       const share = spec.shorts ?? ankleShare(recipe);
       const bodies = figure.lod.map(lod => lod.find(m => m.material.name === contract.asset.materials.skin));
-      const fit = trouserBlock(figure, bodies[0], spec, share);
+      const fit = trouserBlock(figure, bodies[0], spec, share, options.break);
+      const contact = fit.stack && shoeSupport(figure, fit);
       const shells = bodies.map((body, level) => pantsShell({
         figure, body, fit, spec, level, simple, own, main, trim, material, paired: hasTop(recipe),
       }));
@@ -26,7 +28,10 @@ function pantsPattern(spec) {
       }
       return {
         update() { for (const shell of shells) shell.update(); },
-        afterPose(state) { for (const shell of shells) shell.afterPose(state); },
+        afterPose(state) {
+          if (contact) contact(state.pose.joints);
+          for (const shell of shells) shell.afterPose(state);
+        },
         dispose() { for (const shell of shells) shell.dispose?.(); },
       };
     },

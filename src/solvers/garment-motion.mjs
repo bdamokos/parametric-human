@@ -124,7 +124,10 @@ function prepare(figure, registered) {
     const apply = panels.map(({ kind, data }) => factories[kind](figure, mesh, data, moving));
     if (moving.includes(1)) pieces.push({ mesh, apply, surface: surface(mesh.geometry, moving) });
   }
-  return pieces;
+  // A swinging lace can lift the hem even when the ankle is still.
+  // Solve the footwear first regardless of the order in the recipe.
+  const shoe = piece => Number(piece.mesh.material.name === 'Garment_feet');
+  return pieces.sort((a, b) => shoe(b) - shoe(a));
 }
 
 export function createGarmentMotion(figure) {

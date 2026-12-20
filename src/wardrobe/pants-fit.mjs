@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from 'three';
 import { posedWriter } from '../garment.mjs';
+import { fitCuffs } from './pants-break.mjs';
 
 const { abs, max, min } = Math;
 const { clamp, lerp, smoothstep } = MathUtils;
@@ -54,48 +55,15 @@ function bendRegions(fit, waist, rim, stitches) {
   return regions;
 }
 
-// The front of a tapered hem rests just above the lacing. Feed it
-// up the straight grain as the toe comes up.
-function shoeBreak(position, { legs, contact }) {
-  const p = new Vector3();
-  const cuffs = legs.map(({ side, ankle, knee }) => {
-    const up = knee.clone().sub(ankle).normalize();
-    const front = new Vector3(0, -up.z, up.y);
-    const points = [];
-    for (let i = 0; i < position.count; i++) {
-      p.fromBufferAttribute(position, i);
-      if (p.x * ankle.x <= 0) continue;
-      p.sub(ankle);
-      const pull = smoothstep(p.dot(front), .006, .06) * (1 - smoothstep(p.dot(up), .028, .186));
-      if (pull) points.push({ i, pull });
-    }
-    return { side, points, up };
-  });
-  return joints => {
-    let lifted = false;
-    for (const { side, points, up } of cuffs) {
-      const angle = joints['ankle_' + side]?.flex ?? 0;
-      if (angle >= 0) continue;
-      const travel = min(contact, -.102 * Math.sin(angle * MathUtils.DEG2RAD));
-      for (const { i, pull } of points) {
-        p.fromBufferAttribute(position, i).addScaledVector(up, pull * travel);
-        position.setXYZ(i, p.x, p.y, p.z);
-      }
-      lifted = true;
-    }
-    return lifted;
-  };
-}
-
 // Linear blends pull the fly through the waistband when sitting and
 // shorten the inside of a bent knee. Keep the standing draft immutable
 // and reshape just those turns, including their topstitching.
-export function bendFit(mesh, fit, waist, rim, stitches) {
+export function bendFit(mesh, fit, waist, rim, stitches, hem) {
   const { legs, rise } = fit, hip = legs[0].hip;
   const regions = bendRegions(fit, waist, rim, stitches);
   const { geometry } = mesh, { position, normal } = geometry.attributes;
-  const instep = fit.followsShoe && shoeBreak(position, fit);
   const rest = position.array.slice(), normals = normal.array.slice();
+  const cuffs = fit.stack && fitCuffs(position, rest, fit, hem);
   const p = new Vector3();
   let active = false;
   function update() {
@@ -112,7 +80,14 @@ export function bendFit(mesh, fit, waist, rim, stitches) {
     const lean = smoothstep(joints.spine?.lean ?? 0, 10, 34);
     const flex = legs.map(({ side }) => joints['knee_' + side]?.flex ?? 0);
     const bend = flex.map(a => smoothstep(a, 46, 103));
-    if (!(instep && instep(joints)) && !max(...lift, ...bend)) return;
+    if (cuffs) {
+      for (const cuff of cuffs) cuff.apply(0);
+      active = position.needsUpdate = true;
+    }
+    if (!max(...lift, ...bend)) {
+      if (cuffs) bentNormals(geometry);
+      return;
+    }
     active = true;
     const write = posedWriter(mesh);
     const bisect = angles.map((angle, i) => angle - .5 * flex[i] * MathUtils.DEG2RAD);
@@ -150,5 +125,5 @@ export function bendFit(mesh, fit, waist, rim, stitches) {
     position.needsUpdate = true;
     bentNormals(geometry);
   }
-  return { update, afterPose, rest };
+  return { update, afterPose, rest, cuffs };
 }
