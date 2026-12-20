@@ -103,8 +103,29 @@ function lattice(cloth, length, moving, flared) {
     links.push({ k: id * 3, l: 3 * l, r: 3 * r,
       w00: (1 - x) * (1 - y), w10: x * (1 - y), w01: (1 - x) * y, w11: x * y });
   }
-  function apply(positions) {
-    const stride = 3 * around;
+  // Distribute the load at a knee over neighbouring stitches. Smooth
+  // displacements only, retaining the original pleats and hem thickness.
+  const buffer = flared && offsets.slice();
+  const stride = 3 * around;
+  function soften(drape) {
+    for (let pass = 0; pass < 3; pass++) {
+      buffer.set(offsets);
+      for (let i = around; i < nodes.length; i++) {
+        const col = i % around;
+        const ease = drape * nodes[i].round;
+        if (!ease) continue;
+        const left = col ? -3 : stride - 3;
+        const right = col < around - 1 ? 3 : 3 - stride;
+        const below = i + around < nodes.length ? stride : 0;
+        for (let k = 3 * i; k < 3 * i + 3; k++) {
+          const mean = (buffer[k + left] + buffer[k + right] + buffer[k - stride] + buffer[k + below]) * .25;
+          offsets[k] += ease * (mean - buffer[k]);
+        }
+      }
+    }
+  }
+  function apply(positions, drape) {
+    if (drape) soften(drape);
     for (let i = 0; i < links.length; i++) {
       const { k, l, r, w00, w10, w01, w11 } = links[i];
       const a = l + stride, b = r + stride;
@@ -230,6 +251,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
     node.parts = map.parts(node.stitch.id);
     node.side = sin(a);
     node.front = cos(a);
+    node.round = .72 * smoothstep(node.front, -.28, .62);
     node.drop = freedom * clamp((d - top) / (length - top), 0, 1);
     node.release = smoothstep(d, top, min(.5, length));
     node.support = 1 - .63 * smoothstep(d - rise - thigh, .02, .26);
@@ -322,6 +344,6 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
       map.unskin(delta, transform, .32 + .65 * drape);
       delta.toArray(offsets, i * 3);
     }
-    apply(positions);
+    apply(positions, drape);
   };
 }
