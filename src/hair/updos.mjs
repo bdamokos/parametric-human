@@ -7,7 +7,7 @@ import { CatmullRomCurve3, MathUtils, Triangle } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { generator } from '../strands.mjs';
-import { cap, defineStyle, hairlineHeight, lock, tau, v } from './kit.mjs';
+import { cap, defineStyle, fringe, hairlineHeight, lock, meander, tau, v } from './kit.mjs';
 
 const { sin, cos, abs, PI } = Math, { lerp, smoothstep } = MathUtils;
 const aim = (angle, h) => v(Math.sqrt(1 - h * h) * sin(angle), h, Math.sqrt(1 - h * h) * cos(angle));
@@ -458,9 +458,15 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
     const angle = tau * (i + random()) / (i < sheet ? sheet : count) - PI;
     roots.push(aim(angle, lerp(hairlineHeight(angle) + (i < sheet ? .07 : .04), .97, random() ** 1.3)));
   }
+  // The parting wanders a little on its way to the nape.
+  const drift = meander(seed + 101), partLine = turn => parting + drift(MathUtils.clamp((turn - .53) / 2.97, 0, 1));
   if (ties.length > 1) {
+    hair.parting = Array.from({ length: 25 }, (_, i) => {
+      const turn = lerp(.53, 3.5, i / 24), x = partLine(turn);
+      return offset(v(x, Math.sqrt(1 - x * x) * sin(turn), Math.sqrt(1 - x * x) * cos(turn)), 0);
+    });
     for (let j = 0; j < (low ? 26 : 60); j++) {
-      const turn = lerp(.53, 3.5, (Math.floor(j / 2) + random()) / (low ? 13 : 30)), x = parting + (j % 2 ? -.014 : .014);
+      const turn = lerp(.53, 3.5, (Math.floor(j / 2) + random()) / (low ? 13 : 30)), x = partLine(turn) + (j % 2 ? -.014 : .014);
       roots.push(v(x, Math.sqrt(1 - x * x) * sin(turn), Math.sqrt(1 - x * x) * cos(turn)));
     }
     for (let j = 0; j < (low ? 10 : 36); j++) {
@@ -471,7 +477,7 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
   for (const [i, root] of roots.entries()) {
     const far = .7 + .3 * random(), rise = (i < sheet + count ? .6 : .2) + 2.4 * random(), phase = tau * random(), wide = 3 + 1.6 * random();
     const tie = tieOf(root);
-    if (root.dot(tie) > .95 || (i < sheet + count && ties.length > 1 && abs(root.x - parting) < .02)) continue;
+    if (root.dot(tie) > .95 || (i < sheet + count && ties.length > 1 && abs(root.x - partLine(Math.atan2(root.y, root.z))) < .02)) continue;
     const curve = sweepTo(root, tie, t => far * t, 9, i < sheet ? -.3 : 0);
     if (i < sheet) {
       card(hair.cards, curve, normal, low ? 6 : 13, 0, t => 5.2 * (.4 + .6 * smoothstep(t, 0, .1)) * (1 - .75 * smoothstep(t, .6, 1)), () => 0, t => .8 * sin(phase + 4 * t));
@@ -544,6 +550,8 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
     }));
     card(hair.cards, curve, normal, 7, drop > .05 ? 2 + i % 2 : 1 + i % 2, t => half * (.5 + .5 * sin(PI * t)), t => .4 * sin(PI * t), t => 1.5 * sin(phase + 3 * t) * (1 - t));
   }
+  // Short fine hairs pulled back along the whole hairline, a few escaped.
+  fringe(hair, fit, low, { tied: true, seed: seed + 7, crown: 5 });
 }
 
 // Free hair stays with the head at its tie and hands over to the upper spine

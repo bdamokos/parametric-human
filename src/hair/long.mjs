@@ -5,7 +5,7 @@ import { CatmullRomCurve3, MathUtils } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { generator } from '../strands.mjs';
-import { cap, defineStyle, hairlineHeight, lock, v } from './kit.mjs';
+import { cap, defineStyle, fringeBands, hairlineHeight, lock, meander, v } from './kit.mjs';
 
 const { sin, cos, abs, sqrt, max, min, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
 const cell = 40, bodies = new WeakMap();
@@ -283,11 +283,14 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
   if (!tied) {
     // The parting starts at the hairline.
     const edge = fringe ? .6 : sqrt(max(.5, 1 - part * part - (hairlineHeight(part) + .04) ** 2));
+    // It wanders a little on its way back over the crown.
+    const drift = meander(look.seed + 101);
+    crown.parting = Array.from({ length: 25 }, (_, i) => fit.offset(direction(part + drift(i / 24), lerp(edge, -.3, i / 24)), 0));
     // The two sides meet flat at the parting, with roots that cross it, and
     // lie close over the skull down to the temples and the ears.
     for (const side of [-1, 1]) for (let k = 0; k < 11; k++) {
       const u = (k + .5 + jitter(.18)) / 11, angle = lerp(.84, 2.3, u ** .92);
-      const root = direction(part + side * (.035 * (k % 2) - .008), lerp(edge, -.3, u) + jitter(.012));
+      const root = direction(part + drift(u) + side * (.035 * (k % 2) - .008), lerp(edge, -.3, u) + jitter(.012));
       const end = v(side * sin(angle), .04, cos(angle));
       const reach = (side * part < 0 ? 1 : .8) * (1 + abs(part));
       const fall = angle < 1.74 ? ahead(side, (angle - .84) / .19, end)
@@ -379,7 +382,9 @@ function style(id, look = looks[id]) {
   return defineStyle(id, build => {
     const body = measure(build.figure, build.fit);
     lobes = body.top - 175, shoulder = body.shoulder, chin = body.top - 240;
-    cap(build.crown, build.fit, { axis: look.tied ? .6 : .62, parted: true }, build.low);
+    // Loose lengths hide the nape and the ears.
+    const { brow, sideburn } = fringeBands, open = { brow, sideburn };
+    cap(build.crown, build.fit, { axis: look.tied ? .6 : .62, parted: true, edge: { seed: look.seed + 7, bands: look.tied ? fringeBands : open } }, build.low);
     mane(build, body, look);
   }, { weight, structure: look.wave ? 'wavy' : 'straight' });
 }

@@ -6,7 +6,7 @@ import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { generator } from '../strands.mjs';
 import { worldPoint } from '../math.mjs';
-import { cap, defineStyle, hairlineHeight, lock, tau, v } from './kit.mjs';
+import { cap, defineStyle, fringe, hairlineHeight, lock, meander, tau, v } from './kit.mjs';
 
 const { sin, cos, abs, sqrt, PI } = Math, { lerp, smoothstep, clamp } = MathUtils;
 
@@ -257,8 +257,10 @@ function cut(spec, levels) {
     // No head of hair is symmetric: even a centre parting sits a little to
     // one side, and the side it falls away from is fuller.
     const offCentre = spec.part ?? (spec.seed % 2 ? .05 : -.05), fuller = -Math.sign(offCentre);
+    // It wanders a little as it goes, and roots from both sides cross it.
+    const drift = meander(spec.seed + 101);
     const part = s => {
-      const z = lerp(.83, -.66, s), x = offCentre * (1 - smoothstep(s, .35, .85));
+      const z = lerp(.83, -.66, s), x = offCentre * (1 - smoothstep(s, .35, .85)) + drift(s) * (1 - smoothstep(s, .8, 1));
       return v(x, sqrt(Math.max(.01, 1 - z * z - x * x)), z);
     };
     for (const layer of spec.layers) {
@@ -284,6 +286,10 @@ function cut(spec, levels) {
     }
     spec.fringe?.({ lengths, fit, low, m, random, cards, radial, hang });
     if (!cards) return;
+    crown.parting = Array.from({ length: 25 }, (_, i) => offset(part(i / 24), 0));
+    // Baby hairs at the open brow and down the front of the sideburns.
+    // The lengths hide the nape.
+    fringe(crown, fit, low, { seed: spec.seed + 7, crown: 7, bands: { ...(!spec.fringe && { brow: [0, .98] }), sideburn: [.99, 1.13] } });
     // Comb the roots away from the parting on both sides. The fuller side
     // grows from just beyond the line and lies over it, so that the thin
     // roots of the two falls don't leave a seam of bare cap between them.

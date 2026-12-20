@@ -17,7 +17,7 @@ human.setPose({ joints: { head: { yaw: 35 } } });
 ## Choosing detail
 
 - `standard` uses curved strand cards with a 512 × 512 texture.
-- `studio` uses a 1024 × 1024 texture and, on all but the coils and locs, adds more overlapping cards and flyaways at LOD0.
+- `studio` uses a 1024 × 1024 texture and, on all but the coils and locs, adds more overlapping cards and flyaways at LOD0. Every style with [transition hairs](#hairline-and-partings) gets more of them.
 - `low` starts at LOD1 and uses solid locks without a hair texture.
 
 Override `detail.hair` with `'solid'` or `'cards'`. On `low`, `'cards'` uses the standard cards. `human.setLOD(1)` switches hair and body meshes together and keeps the material and texture.
@@ -41,48 +41,48 @@ Override `detail.hair` with `'solid'` or `'cards'`. On `low`, `'cards'` uses the
 
 | ID | Style | Motion | Standard LOD0 | Studio LOD0 | Cards LOD1 | Solid LOD0 | Solid LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `bob` | Chin bob | `straight` | 87,900 | 139,600 | 16,400 | 50,600 | 14,400 |
-| `french_bob` | French bob with fringe | `straight` | 100,500 | 162,400 | 19,700 | 54,600 | 17,200 |
-| `wavy_bob` | Wavy bob, side part | `wavy` | 104,600 | 165,600 | 17,400 | 56,500 | 14,400 |
-| `lob` | Sleek long bob | `straight` | 103,800 | 166,000 | 19,300 | 57,100 | 17,200 |
-| `shag` | Shag with curtain fringe | `wavy` | 116,800 | 188,200 | 22,400 | 60,700 | 19,300 |
-| `shoulder_layers` | Shoulder-length layers | `wavy` | 113,100 | 181,500 | 21,100 | 60,600 | 18,600 |
-| `curtain_bangs` | Mid-length with curtain bangs | `straight` | 117,600 | 188,400 | 24,000 | 60,700 | 21,600 |
+| `bob` | Chin bob | `straight` | 129,900 | 210,200 | 25,700 | 66,900 | 23,700 |
+| `french_bob` | French bob with fringe | `straight` | 101,000 | 163,600 | 19,600 | 54,600 | 17,200 |
+| `wavy_bob` | Wavy bob, side part | `wavy` | 107,000 | 170,600 | 17,500 | 56,500 | 14,400 |
+| `lob` | Sleek long bob | `straight` | 106,200 | 170,900 | 19,300 | 57,100 | 17,200 |
+| `shag` | Shag with curtain fringe | `wavy` | 117,300 | 189,500 | 22,500 | 60,700 | 19,300 |
+| `shoulder_layers` | Shoulder-length layers | `wavy` | 115,500 | 186,400 | 21,100 | 60,600 | 18,600 |
+| `curtain_bangs` | Mid-length with curtain bangs | `straight` | 118,200 | 189,600 | 24,000 | 60,700 | 21,600 |
 
 ### Long
 
 | ID | Style | Motion | Standard LOD0 | Studio LOD0 | Cards LOD1 | Solid LOD0 | Solid LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `long` | Long, swept back | `straight` | 90,800 | 144,900 | 14,300 | 69,000 | 16,600 |
-| `long_straight` | Long and sleek | `straight` | 90,000 | 145,400 | 14,300 | 69,000 | 16,600 |
-| `long_waves` | Long loose waves | `wavy` | 90,800 | 145,000 | 14,400 | 69,000 | 16,600 |
-| `long_layers` | Long layers, side part | `straight` | 90,700 | 145,800 | 14,300 | 69,000 | 16,600 |
-| `half_up` | Half up, half down | `straight` | 79,600 | 129,500 | 12,500 | 62,400 | 14,800 |
-| `long_fringe` | Long with a soft fringe | `straight` | 93,400 | 148,800 | 14,700 | 71,700 | 17,300 |
+| `long` | Long, swept back | `straight` | 93,300 | 149,900 | 14,300 | 69,000 | 16,600 |
+| `long_straight` | Long and sleek | `straight` | 92,400 | 150,300 | 14,300 | 69,000 | 16,600 |
+| `long_waves` | Long loose waves | `wavy` | 93,200 | 149,900 | 14,400 | 69,000 | 16,600 |
+| `long_layers` | Long layers, side part | `straight` | 93,100 | 150,700 | 14,300 | 69,000 | 16,600 |
+| `half_up` | Half up, half down | `straight` | 85,000 | 140,300 | 12,500 | 62,400 | 14,800 |
+| `long_fringe` | Long with a soft fringe | `straight` | 95,900 | 153,700 | 14,700 | 71,700 | 17,300 |
 
 ### Curls, coils and locs
 
 | ID | Style | Motion | Standard LOD0 | Studio LOD0 | Cards LOD1 | Solid LOD0 | Solid LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `afro` | Rounded afro | – | 78,100 | 78,100 | 12,400 | 31,700 | 5,900 |
-| `short_curls` | Short tapered curls | – | 55,700 | 55,700 | 9,500 | 30,200 | 5,400 |
-| `twist_out` | Twist-out | – | 75,600 | 75,600 | 8,200 | 31,700 | 5,900 |
-| `curly_bob` | Curly bob | `curly` | 65,600 | 74,100 | 9,400 | 139,700 | 16,700 |
-| `long_curls` | Long ringlets | `curly` | 101,200 | 109,700 | 12,700 | 221,200 | 26,000 |
-| `locs` | Shoulder-length locs | `coily` | 59,500 | 59,500 | 11,900 | 40,700 | 9,700 |
+| `afro` | Rounded afro | – | 67,200 | 69,600 | 11,500 | 31,700 | 5,900 |
+| `short_curls` | Short tapered curls | – | 50,000 | 52,400 | 9,000 | 30,200 | 5,400 |
+| `twist_out` | Twist-out | – | 65,000 | 67,400 | 7,900 | 31,700 | 5,900 |
+| `curly_bob` | Curly bob | `curly` | 47,500 | 56,900 | 9,200 | 121,500 | 15,800 |
+| `long_curls` | Long ringlets | `curly` | 110,400 | 119,900 | 13,700 | 307,500 | 29,900 |
+| `locs` | Shoulder-length locs | `coily` | 87,700 | 87,700 | 13,600 | 61,600 | 11,200 |
 
 ### Updos, tails and braids
 
 | ID | Style | Motion | Standard LOD0 | Studio LOD0 | Cards LOD1 | Solid LOD0 | Solid LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `ponytail` | High ponytail | `tail` | 88,900 | 123,100 | 7,200 | 51,100 | 13,100 |
-| `braid` | Low braid | `braid` | 71,800 | 85,500 | 6,400 | 46,400 | 11,100 |
-| `bun` | High bun | – | 82,500 | 118,600 | 7,400 | 51,900 | 13,300 |
-| `low_ponytail` | Low ponytail | `tail` | 89,700 | 123,000 | 7,200 | 51,100 | 13,100 |
-| `chignon` | Chignon | – | 82,900 | 118,100 | 7,300 | 51,900 | 13,300 |
-| `pigtails` | Pigtails | `tail` | 121,200 | 166,400 | 9,600 | 57,200 | 15,200 |
-| `twin_braids` | Twin braids | `braid` | 115,600 | 140,000 | 11,200 | 54,400 | 13,300 |
-| `side_braid` | Side braid | `braid` | 71,000 | 85,800 | 6,400 | 46,400 | 11,100 |
+| `ponytail` | High ponytail | `tail` | 94,300 | 133,900 | 7,200 | 51,100 | 13,100 |
+| `braid` | Low braid | `braid` | 77,200 | 96,300 | 6,400 | 46,400 | 11,100 |
+| `bun` | High bun | – | 88,000 | 129,400 | 7,400 | 51,900 | 13,300 |
+| `low_ponytail` | Low ponytail | `tail` | 95,100 | 133,800 | 7,200 | 51,100 | 13,100 |
+| `chignon` | Chignon | – | 88,300 | 128,900 | 7,300 | 51,900 | 13,300 |
+| `pigtails` | Pigtails | `tail` | 126,600 | 177,300 | 9,600 | 57,200 | 15,200 |
+| `twin_braids` | Twin braids | `braid` | 120,900 | 150,800 | 11,200 | 54,400 | 13,300 |
+| `side_braid` | Side braid | `braid` | 76,400 | 96,600 | 6,400 | 46,400 | 11,100 |
 
 The last five columns are triangle counts on the female base, rounded to the nearest hundred. They include the backing and precede alpha testing. Both card presets share the same LOD1 topology.
 
@@ -91,6 +91,22 @@ The last five columns are triangle counts on the female base, rounded to the nea
 [The card generator](../src/strands.mjs) packs four strand groups into one seeded RGBA texture shared by both LODs. Curls, coils and locs use [a texture of coiled fibres](../src/hair/coils.mjs) instead. On textured bases, `appearance.hairSample` adds brightness variation from the [CC0 `long01` sample](../LICENSE-ASSETS.md) to the other styles. Strands thin out towards the hairline to soften it. A recessed solid backing fills gaps at a distance.
 
 On export, multiply the card texture’s linear RGB by the linear vertex colour and material tint (`color`). Preserve the UVs (V runs from root to tip), double-sided rendering, alpha testing at 0.35 and depth writes. `human.dispose()` releases the geometries, materials and texture.
+
+## Hairline and partings
+
+Where the hair meets the skin, every combed, tied and curled style thins out into fine transition hairs instead of ending at the edge of its cap: baby hairs along the brow and temples, a taper down the front of each sideburn, short hairs along the edge above the ears and wisps at the nape. They lie on the skin, under the edge of the cap where it bridges the hollow of the temples. Each grows the way hair grows there: down and back at the temples, forwards on a sideburn, back along the edge above the ear and in towards the middle at the nape. Most root just inside the hairline and get shorter and sparser across it.
+
+- Tied styles pull them back towards the tie and let a few escape at the temples and nape.
+- Curls, coils and twist-outs get short coiled edge hairs.
+- Loose lengths that cover the ears or the nape leave those bands out, and a full fringe leaves out the brow.
+- Nothing grows over the ear. The hairline keeps hugging it.
+- The clipper cuts in [Short](#short) and the locs grow their own hairline from roots fitted to the skin.
+
+Six flyaways (14 at `studio`) rise off the crown, clear of the face and ears. They ride on the head with the crown. On the free lengths, wisps that leave the locks follow the same guide chains as the cards around them. Curls and coils have no flyaways.
+
+Partings wander a little on their way from the front hairline to the crown, each along its own course, and roots from both sides cross the line. Strand cards darken towards the root, so the hair grows out of the scalp and a parting reads as depth.
+
+A seeded generator places every transition hair and flyaway, so the same recipe always gives the same hairline. They exist only at LOD0. The crown's card mesh lists their vertices in `userData.fine` as `{ start, strays, end }`: baby hairs from `start`, flyaways from `strays`. A parted style lists points along its parting in `userData.parting`, in the space of its crown mesh.
 
 ## Fit and motion
 
@@ -102,6 +118,6 @@ Hats and headphones press the hair below them to within about 4 mm of the scalp,
 
 ## Verification
 
-After [building both bases](building.md), run `HUMAN_BASES=build node --test tests/hair*.test.mjs`. The suites check attachment, materials, atlas coverage, disposal, skin weights and motion. At standard quality they check skin intersections for every style on both bases and LODs, over several builds, with the head level, turned and tilted.
+After [building both bases](building.md), run `HUMAN_BASES=build node --test tests/hair*.test.mjs`. The suites check attachment, materials, atlas coverage, disposal, skin weights and motion, and that the transition hairs cover each visible band of the hairline, stay finer and shorter than the cards around them and lie on the skin clear of the ears and eyes. At standard quality they check skin intersections for every style on both bases and LODs, over several builds, with the head level, turned and tilted.
 
 Studio checks cover a 45° turn with `bun` and a 25° downward look with `braid` and `long`. The tests detect surface crossings across the full cards, including transparent areas. They impose no minimum gap.
