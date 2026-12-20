@@ -165,14 +165,15 @@ On most of these, a light `color` also brings light soft parts and a dark one da
 
 ### Hearing devices
 
-Both devices fit `ear_l` (default) or `ear_r`. The housing sits behind the ear, with room for a glasses arm between the housing and the head.
+All three devices fit `ear_l` (default) or `ear_r`. The housing sits behind the ear, with room for a glasses arm between the housing and the head.
 
 | ID | Piece | `color` |
 | --- | --- | --- |
-| `hearing_aid` | Behind-the-ear hearing aid with a clear tube to a soft receiver dome | Housing |
+| `hearing_aid` | Slim receiver-in-canal aid with a fine lead to a soft dome | Housing |
+| `hearing_aid_classic` | Full-size curved behind-the-ear aid with a thumbwheel, hinged battery door, clear hook and acoustic tubing to a fitted earmould | Housing |
 | `cochlear_implant` | External sound processor with an ear hook and a cable to a flat transmitter coil | Housing and coil |
 
-Choose a shell colour to blend with skin or hair, or use a contrasting colour. Both devices accept `sand`, `honey`, `copper`, `chestnut`, `umber`, `espresso`, `champagne`, `graphite` or any Three.js colour. The coil matches the processor unless you set `coilColor`.
+Choose a shell colour to blend with skin or hair, or use a contrasting colour. All three accept `sand`, `honey`, `copper`, `chestnut`, `umber`, `espresso`, `champagne`, `graphite` or any Three.js colour. The coil matches the processor unless you set `coilColor`.
 
 This recipe pairs a left hearing aid and a right processor with wire frames. The coil has a darker cover to blend with the hair.
 
@@ -222,7 +223,8 @@ Every colour option takes a Three.js colour.
 | `set` | `hair_pins` | `bobby` or `pearl` |
 | `knot` | `bandana` | `top` or `nape` |
 | `side` | `barrette`, `snap_clips`, `hair_pins` | `l` or `r`, the side of the head |
-| `finish` | `hearing_aid`, `cochlear_implant` | `metallic` (default on the hearing aid) or `matte` (default on the processor). Without a `color`, metallic uses champagne and matte uses graphite. |
+| `finish` | All [hearing devices](#hearing-devices) | `metallic` or `matte`. The slim aid defaults to metallic champagne, the classic aid to matte beige and the processor to matte graphite. |
+| `hairCover` | `cochlear_implant` | [How the hair falls over the transmitter](#with-hair). Choose `auto` (default), `over`, `mixed` or `exposed`. |
 | `coilColor` | `cochlear_implant` | Colour of the coil cover. Accepts the same [colours as the housing](#hearing-devices). |
 | `side` | `neckerchief`, `brooch`, `lapel_pin` | `l` or `r`, the side of the knot or pin |
 | `side` | `crossbody_bag`, `messenger_bag`, `document_bag` | `l` or `r`, the hip the bag hangs on |
@@ -314,7 +316,18 @@ Hats and headphones press the [hair](hair.md) below them to within about 4 mm of
 
 Headbands, clips, pins and the bandana are laid on the styled hair and press only the strands under and around them. The band of a pair of headphones also runs over the hair.
 
-With built-in hairstyles, hearing devices taper the hair close to the scalp around the fitted ear and under the coil. Loose locks can fall over the device. Choose a short cut or a bun to keep it visible.
+Hearing aids taper built-in hairstyles around the fitted ear. Loose locks can still fall over the aid. Choose a short cut or a bun to keep it visible.
+
+The implant coil sits against the scalp regardless of hairstyle. Set `hairCover` on each processor to control how the built-in hair falls over the coil and cable. For example, `{ id: 'cochlear_implant', socket: 'ear_r', hairCover: 'exposed' }` parts the hair on the right.
+
+| `hairCover` | How the hair falls |
+| --- | --- |
+| `auto` | Medium and long loose styles, including curly bobs, long curls and locs, use `over`. Crops and tied styles use `mixed`. |
+| `over` | The hair drapes over the coil and cable, rising slightly over the transmitter. |
+| `mixed` | The centre of the coil shows through. Strands fall across the rim and cable. |
+| `exposed` | The hair parts around the coil and cable to show both. |
+
+Custom hairstyles keep their own geometry. On a bare head the processor, coil and cable are visible in every mode.
 
 Scarves, necklaces and bags are fitted to the body and clothes and leave the hair as it is. [Hair physics](hair-physics.md) does not collide with accessories.
 

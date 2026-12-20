@@ -1,6 +1,9 @@
 // Behind-the-ear devices, drawn in millimetres from the earlobe landmark.
 // Work on the left (+X out, +Z forward) and mirror the finished parts.
-import { MathUtils, Matrix4 } from 'three';
+import { MathUtils, Matrix4, Triangle } from 'three';
+import { classicHousing, earmould } from './hearing-classic.mjs';
+import { earPath } from './hearing-path.mjs';
+import { hairCatalog } from '../hair/index.mjs';
 import { generatedHair } from '../hair/kit.mjs';
 import {
   cloth, concha, decal, hoop, lathe, mirrored, pipe, relief, sampled, skinOnly, spline, stand, tiers,
@@ -85,7 +88,7 @@ function receiver({ surfaces, side }, count, draw) {
 // Fit a flat circular transmitter to the head behind and above the pinna.
 // Estimate the tangent across the footprint, then lift that plane just
 // enough to clear the highest point of skin under the disc.
-function transmitter({ top, back, skin }, body, hair, count, shell, draw) {
+function transmitter({ top, back, skin }, body, count, shell, draw) {
   const y = top + 16, z = back - 24, radius = 13;
   const normal = v(20, skin(y - 10, z) - skin(y + 10, z), skin(y, z - 10) - skin(y, z + 10)).normalize();
   const forward = normal.clone().cross(up).normalize(), vertical = forward.clone().cross(normal);
@@ -97,9 +100,9 @@ function transmitter({ top, back, skin }, body, hair, count, shell, draw) {
     const p = at(i * tau / 32, r);
     lift = max(lift, (skin(p.y, p.z) - p.x) * normal.x);
   }
-  // Allow for the compressed hair under the cover, or just a fraction
-  // of a millimetre to prevent flicker on a bare scalp.
-  origin.addScaledVector(normal, lift + (hair ? 3.2 : .45));
+  // Hair parts around the magnet or passes over it. In either case
+  // the underside of the transmitter stays against the same scalp.
+  origin.addScaledVector(normal, lift + .6);
   const contacts = [origin];
   for (let i = 0; i < 16; i++) contacts.push(at(i * tau / 16, radius - 1), at(i * tau / 16, 6));
   const disc = profile => stand(lathe(profile, count(40)), origin, normal);
@@ -111,14 +114,14 @@ function transmitter({ top, back, skin }, body, hair, count, shell, draw) {
   const turn = 2.8, socket = at(turn, radius - .6, 2.1), end = at(turn, radius + 3.5, 2.1);
   const start = body.surface(.65, tau / 4);
   const lead = [start, start.clone().add(v(.4, 1, -4)),
-    start.clone().lerp(end, .47).add(v(3.5, -2, -5.3)), end, socket];
+    start.clone().lerp(end, .58).add(v(3.5, -.8, -2.7)), end, socket];
   contacts.push(...lead);
   draw('cable', charcoal, [
     ...pipe(lead, .8, { steps: count(28), sides: count(10) }),
     ...pipe([start.clone().add(v(0, 0, .65)), lead[1]], t => lerp(1.55, .91, t), { steps: 4, sides: count(14), ends: 'flat' }),
     ...pipe([end, socket], t => lerp(1, 1.7, t), { steps: 4, sides: count(14), ends: 'flat' }),
   ], .03, .55);
-  return { origin, normal, contacts };
+  return { origin, normal, contacts, lead };
 }
 
 // Separate whole locks that already hang over the ear. The rows of each
@@ -171,12 +174,62 @@ function clearScalp({ attributes: { position }, index }, toEar, skin, outer, rea
   }
 }
 
+// A loose cut falls over the transmitter. A cropped or gathered style
+// leaves the centre open with a fringe over the edge and part of the lead.
+function combing(hair, cover) {
+  if (cover !== 'auto') return cover;
+  const id = hair?.id ?? hair;
+  const group = hairCatalog.find(style => style.id === id)?.group;
+  return group === 'medium' || group === 'long' || ['long_curls', 'curly_bob', 'locs'].includes(id) ? 'over' : 'mixed';
+}
+
+// A short strand that cannot fit between the tube and the rim is
+// clipped. Use the same part in both the solid hair and the strand cards.
+// Keep indices into the original vertices for the motion guides.
+function partHair(geometry, toEar, coil, cover, loose, earpiece) {
+  if (cover === 'over') return;
+  const { position } = geometry.attributes, faces = geometry.index.array;
+  const near = new Uint8Array(position.count), p = v(), closest = v(), face = new Triangle();
+  const open = cover === 'exposed', center = coil?.origin.clone().setX(0);
+  const slit = coil && [...earpiece, ...coil.lead.slice(0, open ? 5 : 2)].map(q => q.clone().setX(0));
+  if (coil && !open) slit.push(coil.lead[1].clone().lerp(coil.lead[2], .56).setX(0));
+  for (let i = 0; i < position.count; i++) {
+    p.fromBufferAttribute(position, i).applyMatrix4(toEar);
+    if (p.x > -45 && p.y > -10 && p.y < 115 && p.z > -100 && p.z < 34) near[i] = 1;
+  }
+  const kept = [];
+  for (let k = 0; k < faces.length; k += 3) {
+    const a = faces[k], b = faces[k + 1], c = faces[k + 2];
+    if (near[a] || near[b] || near[c]) {
+      face.a.fromBufferAttribute(position, a).applyMatrix4(toEar);
+      face.b.fromBufferAttribute(position, b).applyMatrix4(toEar);
+      face.c.fromBufferAttribute(position, c).applyMatrix4(toEar);
+      if (coil) {
+        face.a.x = face.b.x = face.c.x = 0;
+        const extent = Math.max(face.a.distanceTo(face.b), face.b.distanceTo(face.c), face.c.distanceTo(face.a));
+        // Preserve the fringe on coarse cards, except for a strip wide
+        // enough to cut right through the transmitter.
+        const cut = open || extent > 23 ? 13 : 10 - 4.8 * smoothstep(extent, 6, 16);
+        if (face.closestPointToPoint(center, closest).distanceToSquared(center) < cut ** 2) continue;
+        if ((open || !loose) && slit.some(q => face.closestPointToPoint(q, closest).distanceToSquared(q) < 4 ** 2)) continue;
+      } else if (earpiece.some(q => face.closestPointToPoint(q, closest).distanceToSquared(q) < 3.25 ** 2)) continue;
+    }
+    kept.push(a, b, c);
+  }
+  if (kept.length !== faces.length) geometry.setIndex(kept);
+}
+
 // A close cut around the hook, case and coil. The crown tapers down to
 // stubble, while the free lengths of a bob or longer cut can hang over the
 // hardware. Include a margin for the span of the coarser LOD's triangles.
-function fitHair({ figure, frame, side }, earFit, earpiece, coil) {
+function fitHair({ figure, frame, side }, earFit, earpiece, coil, preference) {
+  const cover = coil && combing(figure.recipe.hair, preference);
   const { skin } = earFit;
   const contacts = coil ? earpiece.concat(coil.contacts) : earpiece;
+  if (cover === 'over') {
+    // Combing down over the wire also has to clear the pinna below it.
+    contacts.push(v(11, earFit.top - 13, -15), v(9, earFit.top - 22, -9), v(6, earFit.top - 8, -34));
+  }
   const p = v(), local = new Matrix4().makeScale(side * 1000, 1000, 1000).multiply(frame);
   for (const mesh of generatedHair(figure)) {
     const loose = mesh.isSkinnedMesh, toEar = local.clone(), { position } = mesh.geometry.attributes;
@@ -184,37 +237,56 @@ function fitHair({ figure, frame, side }, earFit, earpiece, coil) {
       mesh.updateWorldMatrix(true, false);
       toEar.multiply(mesh.matrixWorld);
     }
-    const fromEar = toEar.clone().invert(), outer = !loose && overhangs(mesh.geometry, toEar, earFit);
+    const fromEar = toEar.clone().invert(), outer = !coil && !loose && overhangs(mesh.geometry, toEar, earFit);
+    // The finer strands span shorter edges than the underlying cap.
+    // Extend their lift past the cap's edge to keep the surface covered.
+    const strands = cover === 'over' && !loose && mesh.geometry.attributes.uv;
+    let moved = false;
+    if (cover === 'over' && !loose) {
+      // Draw the hairline and the backing below it over the lead.
+      // Ease out over a longer distance below the ear to avoid a fold.
+      for (let i = 0; i < position.count; i++) {
+        p.fromBufferAttribute(position, i).applyMatrix4(toEar);
+        if (p.x < -48) continue;
+        const dy = p.y - earFit.top - 10, dz = p.z - earFit.back + 14;
+        const fall = (1 - smoothstep(Math.hypot(dy / (dy < 0 ? 50 : 34), dz / 24), .54, 1.85))
+          * smoothstep(p.x, -48, -18);
+        if (!fall) continue;
+        moved = true;
+        p.y -= 40 * fall;
+        // Sweep the ends forward over the cable socket below the helix.
+        p.z += (15 - 3 * smoothstep(p.y, earFit.top - 5, earFit.top + 2)) * fall;
+        p.x = max(p.x, skin(p.y, p.z) + (strands ? 6 : 3.8));
+        p.applyMatrix4(fromEar).toArray(position.array, 3 * i);
+      }
+    }
     const blend = new Float32Array(position.count), target = new Float32Array(position.count), reach = new Float32Array(position.count);
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i).applyMatrix4(toEar);
       if (p.x < -55 || p.y < -30 || p.y > 145 || p.z < -112 || p.z > 54) continue;
-      const hangs = loose || outer[i];
-      let distance = Infinity, above = -Infinity, earDistance = Infinity;
-      for (let j = 0; j < contacts.length; j++) {
-        const q = contacts[j];
+      const hangs = !!coil || loose || outer[i];
+      let distance = Infinity, above = -Infinity;
+      for (const q of contacts) {
         const d = (p.y - q.y) ** 2 + (p.z - q.z) ** 2;
         distance = min(distance, d);
-        if (j < earpiece.length) earDistance = min(earDistance, d);
-        if (hangs) above = max(above, q.x + 8 - .010 * d);
+        if (hangs) above = max(above, q.x + (strands ? 10.5 : 8) - (coil && !loose && cover !== 'over' ? .018 : .010) * d);
       }
       if (distance > 56 ** 2) continue;
+      // Tuck the lock against the head beside the case. During a quick
+      // turn this section follows the styled skin while the ends can swing.
+      if (loose && distance < 22 ** 2 && mesh.geometry.userData.guide) mesh.geometry.userData.guide.index[i] = -1;
       reach[i] = distance;
       if (hangs) {
         target[i] = max(0, above - p.x);
       } else {
         // A closer cut behind the case. Leave more hair at the crown,
         // where the cards turn over the upper rim of the ear.
-        let room = .85 + .03 * earDistance + 1.65 * smoothstep(p.y, earFit.top - 16, earFit.top - 9);
+        const room = .85 + .03 * distance + 1.65 * smoothstep(p.y, earFit.top - 16, earFit.top - 9);
         const x = skin(p.y, p.z);
-        if (coil) {
-          const { origin, normal } = coil;
-          const clearance = origin.x - x - ((p.y - origin.y) * normal.y + (p.z - origin.z) * normal.z) / normal.x;
-          room = min(room, max(1.5, clearance - 1.15));
-        }
         target[i] = min(0, x + room - p.x);
       }
-      blend[i] = 1 - smoothstep(Math.sqrt(distance), hangs ? 7 : 12, hangs ? 19 : 28);
+      blend[i] = strands ? 1 - smoothstep(Math.sqrt(distance), 16, 29)
+        : 1 - smoothstep(Math.sqrt(distance), hangs ? 7 : 12, hangs ? 19 : 28);
     }
     // A single card may span the entire transmitter. If it crosses the
     // footprint, keep all three corners on the same side of the case.
@@ -226,8 +298,7 @@ function fitHair({ figure, frame, side }, earFit, earpiece, coil) {
       weight[b] = max(weight[b], share);
       weight[c] = max(weight[c], share);
     }
-    if (!loose) clearScalp(mesh.geometry, toEar, skin, outer, reach, target, weight);
-    let moved = false;
+    if (!loose && !coil) clearScalp(mesh.geometry, toEar, skin, outer, reach, target, weight);
     for (let i = 0; i < position.count; i++) {
       if (!weight[i] || !target[i]) continue;
       p.fromBufferAttribute(position, i).applyMatrix4(toEar);
@@ -235,61 +306,75 @@ function fitHair({ figure, frame, side }, earFit, earpiece, coil) {
       p.applyMatrix4(fromEar).toArray(position.array, 3 * i);
       moved = true;
     }
-    if (moved) {
-      position.needsUpdate = true;
-      mesh.geometry.computeVertexNormals();
-    }
+    partHair(mesh.geometry, toEar, coil, cover, loose, earpiece);
+    if (moved) position.needsUpdate = true;
+    if (moved || mesh.geometry.index.array !== array) mesh.geometry.computeVertexNormals();
   }
 }
 
-function device(id, implant) {
+function device(id) {
+  const implant = id === 'cochlear_implant', classic = id === 'hearing_aid_classic';
   return part(id, ['ear_l', 'ear_r'], context => {
     const { figure, side, color, options, finish } = context;
     const fine = tiers[figure.quality] ?? 1, count = n => max(6, 2 * round(n * fine / 2));
-    const surface = options.finish ?? (implant ? 'matte' : 'metallic');
+    const surface = options.finish ?? (implant || classic ? 'matte' : 'metallic');
+    const cover = options.hairCover ?? 'auto';
+    if (implant && !['auto', 'over', 'mixed', 'exposed'].includes(cover)) {
+      throw new RangeError('Expected auto, over, mixed or exposed hairCover for ' + id);
+    }
     if (!['matte', 'metallic'].includes(surface)) throw new RangeError('Expected matte or metallic finish for ' + id);
     const draw = (name, tint, shapes, ...look) => finish(name, tint, side < 0 ? shapes.map(mirrored) : shapes, ...look);
     const metal = surface === 'metallic';
-    const housingColor = shade(color ?? (metal ? 'champagne' : 'graphite'));
+    const housingColor = shade(color ?? (classic ? '#bf8c60' : metal ? 'champagne' : 'graphite'));
     const coilColor = shade(options.coilColor ?? housingColor);
     const shell = (name, shapes) => draw(name, name === 'coil' ? coilColor : housingColor, shapes, metal ? .72 : .06, metal ? .33 : .63);
-    const ear = measureEar(context), { top, back } = ear;
-    const body = housing(ear, implant, count, fine > 1, figure.detail.textures, shell, draw);
-    const hook = [body.centre(.89), v(6, top - 1, back + 4), v(6.6, top + 1.11, -12),
-      v(6.6, top + 1.21, -5), v(6.1, top + .6, 1), v(5, top - 2.3, 4), v(5.35, top - 7, 6)];
+    const ear = measureEar(context);
+    const body = classic ? classicHousing(ear, count, fine > 1, figure.detail.textures, shell, draw)
+      : housing(ear, implant, count, fine > 1, figure.detail.textures, shell, draw);
+    const tip = implant ? undefined : classic ? earmould(context, count, draw) : receiver(context, count, draw);
+    const hook = earPath(context, ear, body.centre(.89), tip, id);
     const contacts = [...hook, ...[.1, .25, .4, .55, .7, .85].map(body.centre)];
-    let coil;
-    if (implant) {
-      coil = transmitter(ear, body, figure.recipe.hair, count, shell, draw);
-    } else {
-      const tip = receiver(context, count, draw);
-      hook.push(v(4.4, top - 14, 7), v(2.5, 31, 6), v(1, 26, 3), tip);
-      contacts.push(...hook.slice(-4));
+    const coil = implant ? transmitter(ear, body, count, shell, draw) : undefined;
+    // The rigid elbow narrows into soft vinyl on a traditional aid and
+    // into the finer receiver lead on the smaller instrument.
+    function width(t) {
+      if (implant) return lerp(1.48, 1.05, smoothstep(t, .02, .28));
+      if (classic) {
+        const joint = 1 - smoothstep(Math.abs(t - .6), .008, .024);
+        return 1.05 + .14 * joint + .1 * (1 - smoothstep(t, .44, .6)) + .55 * (1 - smoothstep(t, .02, .21));
+      }
+      return .55 + .23 * (1 - smoothstep(t, .34, .56)) + .58 * (1 - smoothstep(t, .02, .19));
     }
-    const width = t => lerp(implant ? 1.48 : 1.36, implant ? 1.05 : .61, smoothstep(t, .02, .42));
-    draw(implant ? 'hook' : 'tube', '#bfcdd2', pipe(hook, width, { steps: count(implant ? 30 : 48), sides: count(12) }),
-      .04, .16, { transparent: true, opacity: implant ? .49 : .24, depthWrite: false });
-    fitHair(context, ear, contacts, coil);
+    draw(implant ? 'hook' : 'tube', '#e4e6dc', pipe(hook, width, { steps: count(implant ? 30 : 48), sides: count(12) }),
+      .04, .16, { kind: 'vinyl', transparent: true, opacity: implant ? .49 : classic ? .38 : .24, depthWrite: false });
+    fitHair(context, ear, contacts, coil, cover);
   }, { measure: skinOnly });
 }
 
 export const parts = {
-  hearing_aid: device('hearing_aid', false),
-  cochlear_implant: device('cochlear_implant', true),
+  hearing_aid: device('hearing_aid'),
+  hearing_aid_classic: device('hearing_aid_classic'),
+  cochlear_implant: device('cochlear_implant'),
 };
 
 function entry(id, label, family, shots) {
   return { id, label, group: 'audio', family, shot: shots[0], shots };
 }
 export const catalog = [
-  entry('hearing_aid', 'Behind-the-ear hearing aid', 'female', [
+  entry('hearing_aid', 'Receiver-in-canal hearing aid', 'female', [
     { at: 'ear_l', offset: [0, .033, -.012], az: 119, el: 14, height: .084, hair: 'bun' },
     { at: 'ear_l', offset: [0, .032, -.007], az: 74, el: 6, height: .086, hair: 'pixie',
       options: { finish: 'matte', color: 'chestnut' }, wear: ['glasses'] },
   ]),
+  entry('hearing_aid_classic', 'Classic behind-the-ear hearing aid', 'female', [
+    { at: 'ear_l', offset: [0, .03, -.012], az: 120, el: 11, height: .09, hair: 'bun' },
+    { at: 'ear_r', socket: 'ear_r', offset: [0, .03, -.007], az: -77, el: 5, height: .088, hair: 'short',
+      options: { color: 'sand' }, wear: ['round_wire'] },
+  ]),
   entry('cochlear_implant', 'Cochlear implant processor', 'male', [
-    { at: 'ear_l', offset: [0, .047, -.024], az: 122, el: 9, height: .117, hair: 'textured_crop' },
+    { at: 'ear_l', offset: [0, .047, -.024], az: 109, el: 7, height: .126, hair: 'textured_crop' },
     { at: 'ear_r', socket: 'ear_r', offset: [0, .046, -.024], az: -92, el: 8, height: .12, hair: 'short',
-      options: { finish: 'metallic', color: 'honey', coilColor: 'espresso' }, wear: ['round_wire'] },
+      options: { finish: 'metallic', color: 'honey', coilColor: 'espresso', hairCover: 'exposed' }, wear: ['round_wire'] },
+    { at: 'ear_l', offset: [0, .017, .019], az: 65, el: 2, height: .33, hair: 'long_layers' },
   ]),
 ];

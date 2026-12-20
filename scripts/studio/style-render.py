@@ -3,7 +3,7 @@
 blender -b --factory-startup --python scripts/studio/style-render.py -- <frames> [pattern]
 
 Adds the finishes that jewellery and eyewear need to render.py's materials:
-lens, gem, pearl, enamel, leather, polished metal and lit screens. Strand cards (of the
+lens, vinyl, gem, pearl, enamel, leather, polished metal and lit screens. Strand cards (of the
 hairstyles and of the facial hair example) become
 individual hair fibres: every card is combed into as many curves as its
 atlas lane covers, shaded with the Principled Hair BSDF.
@@ -45,10 +45,16 @@ def comb(part):
     across = across[0]
     rows = xyz.reshape(-1, across, 3)
     v = uv[first, 1]
-    begin = np.r_[0, np.flatnonzero(np.diff(v) <= 0)+1]
-    length = np.diff(np.r_[begin, len(v)])
-    keep = length > 1
-    begin, length = begin[keep], length[keep]
+    # A fitted accessory can part a ribbon into separate runs. Only comb
+    # across a pair of rows if the faces spanning their width still exist.
+    faces = np.asarray(part['indices'], dtype=np.int64).reshape(-1, 3)
+    spans = np.bincount(faces.min(axis=1)//across, minlength=len(v))[:-1]
+    joined = (np.diff(v) > 0) & (spans == 2*(across-1))
+    begin = np.flatnonzero(joined & ~np.r_[False, joined[:-1]])
+    if not len(begin):
+        return None
+    end = np.flatnonzero(joined & ~np.r_[joined[1:], False])+1
+    length = end+1-begin
     # Resample every ribbon to the same number of rows.
     k = int(np.clip(length.max(), 28, 96))
     at = begin[:, None]+np.linspace(0, 1, k)[None]*(length[:, None]-1)
@@ -316,6 +322,11 @@ def material(name, rgb, rough=.55, metal=0, *rest, **more):
         # A darker tint for a more opaque lens.
         bs.inputs['Base Color'].default_value = (*[c**(1+4*opacity) for c in rgb], 1)
         bs.inputs['Coat Weight'].default_value = .3
+    elif finish == 'vinyl':
+        bs.inputs['Transmission Weight'].default_value = 1 - opacity * .45
+        bs.inputs['IOR'].default_value = 1.47
+        bs.inputs['Roughness'].default_value = .12
+        bs.inputs['Coat Weight'].default_value = .12
     elif finish == 'gem':
         bs.inputs['Transmission Weight'].default_value = .85
         bs.inputs['IOR'].default_value = 1.76
