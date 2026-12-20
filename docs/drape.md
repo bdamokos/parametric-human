@@ -13,7 +13,7 @@ const figure = assembleHuman(base, {
 });
 figure.setPose({
   surfaceY: 0,
-  joints: { shoulder_l: { raise: 170 }, shoulder_r: { abduct: 13 } },
+  joints: { shoulder_l: { raise: 170 } },
 });
 ```
 
@@ -25,7 +25,7 @@ The solve carries no velocity between poses, so seeking is repeatable. It ignore
 
 ## Animate fitted clothing
 
-Use [wardrobe patterns](wardrobe.md) with a garment controller when following a continuous motion. For a still image, the fitted pose already supplies the shape. Movement is opt-in.
+Use [wardrobe patterns](wardrobe.md) with a garment controller when following a continuous motion. For a still image, call `cloth.settle()` once after posing to include the same contact corrections.
 
 ```js
 import { assembleHuman } from 'parametric-human';
@@ -46,7 +46,14 @@ function animate(pose, seconds) {
 
 Pass elapsed seconds, for example `1 / 60`. Apply root motion and pose changes before the step. The controller reads the waist acceleration, root turn rate and stride, then displaces the visible panels. Soft hems trail a turn. A trouser cuff pulls up as the knee bends. Loose cords and lace loops swing from their attachments. A fitted skirt constrains the moving hem against the legs.
 
-On tailored long sleeves, bending the arm pulls the cuff back and tightens the cloth over the elbow point. Diagonal folds gather inside the bend and a broader fold forms over the biceps. For a still pose, call `cloth.settle()` after posing the arms to bring out these folds.
+The controller follows the posed skeleton. When using `evaluateLocomotionPose`, run the [helper driver](../CONTRACT.md#rig) after the walk solver and before stepping the cloth.
+
+- On tailored long sleeves, bending the arm pulls the cuff back and tightens the cloth over the elbow point. Diagonal folds gather inside the bend and a broader fold forms over the biceps. The static fit already shortens the cuff on a wrist wearing a watch.
+- A rolled lapel follows the shirt front underneath it. Reaching lifts the roll near the armhole. A hand beside the hip pulls on the lower part of the lapel.
+- The [trouser break](wardrobe.md#fit-and-movement) follows the shoe upper and laces. Lifting a knee takes up slack. The fold returns as the foot lands.
+- The A-line and maxi skirts span the advancing and trailing legs, bending over the knee while the fabric between the legs hangs lower. A coat worn over a skirt follows the moving fabric underneath.
+
+### Controlling motion
 
 - `cloth.settle()` places the garment at equilibrium in the current pose. Use this after a cut or teleport.
 - `cloth.reset()` restores the unanimated garment and forgets the previous velocity. The first step and steps after a gap longer than 250 ms settle automatically.

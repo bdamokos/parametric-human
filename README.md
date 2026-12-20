@@ -184,7 +184,7 @@ HUMAN_BASES=build HUMAN_SWEEP=1 npm test
 
 ## Limits
 
-- Waistbands and tight folds can overlap ([#52](https://github.com/bdamokos/parametric-human/issues/52)); garment and hair dynamics do not simulate full garment-on-garment or strand-level self-collision ([#51](https://github.com/bdamokos/parametric-human/issues/51), [#60](https://github.com/bdamokos/parametric-human/issues/60)).
+- [Garment motion](docs/drape.md#animate-fitted-clothing) handles selected contacts at lapels, cuffs and hems. Waistbands and tight folds can still overlap ([#52](https://github.com/bdamokos/parametric-human/issues/52)). Hair dynamics do not simulate full strand-level self-collision ([#51](https://github.com/bdamokos/parametric-human/issues/51), [#60](https://github.com/bdamokos/parametric-human/issues/60)).
 - [Free arms](docs/solvers.md#free-arms) adjust to the body and clothing. Explicit shoulder, elbow or wrist controls take precedence and can place the arm inside the torso. Strong axial twist can cause folds overhead ([#64](https://github.com/bdamokos/parametric-human/issues/64)).
 - Extreme expression blends can clip the eyelids ([#65](https://github.com/bdamokos/parametric-human/issues/65)). See [lid clearance measurements](docs/optics.md#lid-clearance).
 
