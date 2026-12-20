@@ -201,7 +201,7 @@ export function anatomyOf(figure) {
 }
 
 const defaults = {
-  latency: .2, eyeOnly: 16, headRecruitment: .9, headLag: .04, vorGain: .95, vorLatency: .01,
+  latency: .2, eyeOnly: 16, headRecruitment: 1, headLag: .04, vorGain: .95, vorLatency: .01,
   blinkThreshold: 30, blinkSlope: 6, neckShare: limits.neckShare,
 };
 
@@ -252,11 +252,13 @@ function eyesAt(plan, root, head) {
 }
 
 // Head contribution beyond the eye-only range (Stahl 1999), in head-in-space
-// yaw and pitch relative to the figure's facing.
+// yaw and pitch relative to the figure's facing. The head starts at the edge
+// of the range and the eyes finish EOR²/A from centre: 16° eccentric at the
+// edge, 6° after a 40° shift and 4° after a 60° shift.
 function recruit(plan, from, yaw, pitch, share) {
   const dy = wrap(yaw - from.yaw), dp = pitch - from.pitch, m = Math.hypot(dy, dp);
   if (!(m > plan.eyeOnly)) return { yaw: from.yaw, pitch: from.pitch };
-  const k = share * (m - plan.eyeOnly) / m;
+  const k = share * (m - plan.eyeOnly * plan.eyeOnly / m) / m;
   return { yaw: from.yaw + k * dy, pitch: from.pitch + k * dp };
 }
 

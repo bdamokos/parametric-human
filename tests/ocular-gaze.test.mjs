@@ -372,7 +372,7 @@ for (const file of folder ? await readdir(folder) : []) {
     assert.ok(landedHeadMoving, 'gaze held while the head was still turning');
     assert.ok(pupilRatio(h, 'r') > pupilSizeFor(pupilDiameter(1000)) + .1, 'dim light dilates');
 
-    const book = { origin: [.09, 1.34, .38], right: [-1, 0, 0], down: [0, -.7, -.71], width: .18, height: .22 };
+    const book = { origin: [.1, 1.52, .48], right: [-1, 0, 0], down: [0, -.82, -.57], width: .2, height: .24 };
     const reading = planReading(book, { ...quiet, anatomy, text: { lines: 4 } });
     for (const e of reading.events.slice(0, 40)) {
       const f = sampleOcularGaze(reading, e.end + .05);
