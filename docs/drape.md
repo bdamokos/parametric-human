@@ -46,6 +46,8 @@ function animate(pose, seconds) {
 
 Pass elapsed seconds, for example `1 / 60`. Apply root motion and pose changes before the step. The controller reads the waist acceleration, root turn rate and stride, then displaces the visible panels. Soft hems trail a turn. A trouser cuff pulls up as the knee bends. Loose cords and lace loops swing from their attachments. A fitted skirt constrains the moving hem against the legs.
 
+On tailored long sleeves, bending the arm pulls the cuff back and tightens the cloth over the elbow point. Diagonal folds gather inside the bend and a broader fold forms over the biceps. For a still pose, call `cloth.settle()` after posing the arms to bring out these folds.
+
 - `cloth.settle()` places the garment at equilibrium in the current pose. Use this after a cut or teleport.
 - `cloth.reset()` restores the unanimated garment and forgets the previous velocity. The first step and steps after a gap longer than 250 ms settle automatically.
 - `cloth.dispose()` restores the garment and detaches the controller. A figure accepts one controller at a time and disposes it when the figure is released.
