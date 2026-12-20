@@ -36,19 +36,47 @@ function toSegment(p, a, b) {
   const t = len ? clamp(((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1] + (p[2] - a[2]) * ab[2]) / len, 0, 1) : 0;
   return Math.hypot(p[0] - a[0] - ab[0] * t, p[1] - a[1] - ab[1] * t, p[2] - a[2] - ab[2] * t);
 }
+// The closest points of segments p0 p1 and q0 q1, as fractions [s, t] of each.
+function closest(p0x, p0y, p0z, p1x, p1y, p1z, q0x, q0y, q0z, q1x, q1y, q1z, out) {
+  const ux = p1x - p0x, uy = p1y - p0y, uz = p1z - p0z, vx = q1x - q0x, vy = q1y - q0y, vz = q1z - q0z;
+  const wx = p0x - q0x, wy = p0y - q0y, wz = p0z - q0z;
+  const a = ux * ux + uy * uy + uz * uz, b = ux * vx + uy * vy + uz * vz, c = vx * vx + vy * vy + vz * vz;
+  const d = ux * wx + uy * wy + uz * wz, e = vx * wx + vy * wy + vz * wz, den = a * c - b * b;
+  let s = a > 1e-18 ? (den > 1e-18 * a * c ? clamp((b * e - c * d) / den, 0, 1) : 0) : 0;
+  let t = c > 1e-18 ? (b * s + e) / c : 0;
+  if (t < 0 || t > 1) {
+    t = clamp(t, 0, 1);
+    s = a > 1e-18 ? clamp((b * t - d) / a, 0, 1) : 0;
+  }
+  out[0] = s; out[1] = t;
+  return out;
+}
+const segmentGap = (p0, p1, q0, q1) => {
+  const [s, t] = closest(...p0, ...p1, ...q0, ...q1, [0, 0]);
+  return Math.hypot(...[0, 1, 2].map(k => p0[k] + (p1[k] - p0[k]) * s - q0[k] - (q1[k] - q0[k]) * t));
+};
 
 // Chains of particles that follow moving rest targets. Each chain is
 //   { points, mobility, stiffness, shape, bend, damping, radius, through }
 // with rest `points` as [x, y, z] in metres. `mobility` (0 to 1 per point,
 // first point pinned) marks how free each point is and `radius` is its
-// thickness against the colliders, capsules { a, b, radius } in the same rest
-// space. `through` lists the colliders the chain ignores. Before every step the caller writes the pose into `targets`, `turns`
-// (the rotation of the rest shape at each point, xyzw) and `capsules` (ax, ay,
-// az, bx, by, bz per collider), then reads `positions` and `rotations`. `free`
-// flags the points that move. A step runs in equal substeps no longer than
-// `substep`, so the same sequence of steps always gives the same motion.
+// thickness against the colliders, capsules { a, b, radius, thin } in the
+// same rest space. `through` lists the colliders the chain ignores. Before
+// every step the caller writes the pose into `targets`, `turns` (the rotation
+// of the rest shape at each point, xyzw) and `capsules` (ax, ay, az, bx, by,
+// bz per collider), then reads `positions` and `rotations`. `free` flags the
+// points that move. A step runs in equal substeps no longer than `substep`,
+// so the same sequence of steps always gives the same motion.
+//
+// A `thin` collider, such as a strap or a headband, also stops the segments
+// between points, and a point or segment stays on the side of it where the
+// substep began: hair slides round its ends or over it, never through.
+// Contact holds still while the slip is under `grip` times the push. A
+// collider with a `kind` is worn: the chain keeps only `sheet` of its
+// thickness against it, and it gives way where the body pinches the hair
+// against it or where the chain cannot keep its length.
 export function createChainSolver(chains, {
-  gravity = [0, -9.81, 0], colliders = [], substep = 1 / 120, maxSubsteps = 8, friction = .1, maxSpeed = 12,
+  gravity = [0, -9.81, 0], colliders = [], substep = 1 / 120, maxSubsteps = 8, friction = .1, grip: hold = .5, sheet = .004, maxSpeed = 12,
 } = {}) {
   if (!(finite(substep) > 0)) throw RangeError('Expected a positive substep in seconds');
   gravity.forEach(finite);
@@ -68,6 +96,13 @@ export function createChainSolver(chains, {
   const free = new Uint8Array(n), lower = new Int32Array(n), upper = new Int32Array(n);
   const capsules = new Float64Array(6 * m), now = new Float64Array(6 * m), moved = new Float64Array(6 * m);
   const pairStart = new Int32Array(n + 1), pairCollider = [], pairLimit = [];
+  const edgeStart = new Int32Array(n + 1), edgeCollider = [], edgeLimit = [];
+  const start = many(3), aside = many(3), thin = new Uint8Array(m), worn = new Uint8Array(m), pressed = many(3), pinch = new Uint8Array(n);
+  colliders.forEach((collider, k) => {
+    thin[k] = collider.thin ? 1 : 0;
+    worn[k] = collider.kind ? 1 : 0;
+  });
+  const dressed = worn.includes(1);
 
   chains.forEach(({ points, mobility, stiffness = 1, shape = 0, bend = .3, damping = 3, radius = 0, through }, c) => {
     let moving = 0;
@@ -97,14 +132,23 @@ export function createChainSolver(chains, {
         // push the styled shape around.
         const size = finite(radius[j] ?? radius);
         colliders.forEach((collider, k) => {
-          const limit = Math.min(finite(collider.radius) + size, toSegment(p, collider.a, collider.b ?? collider.a) - 5e-4);
-          if (limit > 1e-3 && !through?.includes(collider)) {
+          if (through?.includes(collider)) return;
+          // Worn things meet the hair a lock at a time, not the whole curtain.
+          const near = collider.kind ? Math.min(size, sheet) : size;
+          const b = collider.b ?? collider.a, limit = Math.min(finite(collider.radius) + near, toSegment(p, collider.a, b) - 5e-4);
+          if (limit > 1e-3) {
             pairCollider.push(k);
             pairLimit.push(limit);
+          }
+          const edge = Math.min(collider.radius + near, segmentGap(before, p, collider.a, b) - 5e-4);
+          if (thin[k] && j && edge > 1e-3) {
+            edgeCollider.push(k);
+            edgeLimit.push(edge);
           }
         });
       }
       pairStart[i + 1] = pairCollider.length;
+      edgeStart[i + 1] = edgeCollider.length;
     });
   });
   colliders.forEach(({ a, b = a }, k) => capsules.set([...a, ...b].map(finite), 6 * k));
@@ -167,32 +211,143 @@ export function createChainSolver(chains, {
     }
   }
 
-  // Inelastic contact. Friction acts on the motion relative to the surface.
+  // Inelastic contact. Friction acts on the motion relative to the surface,
+  // and holds it still under a slip of `grip` times the push.
   // Returns the deepest push.
-  function collide() {
-    const s = solver.scale, grip = 1 - friction;
+  const pair = [0, 0], normal = [0, 0, 0];
+  // Push point i (share wi of the correction) and the moved collider k at t
+  // along `normal` by `push`, then take the relative motion out of the surface.
+  function respond(i, wi, k, t, push) {
+    const a = 3 * i, [x, y, z] = normal, grip = 1 - friction;
+    pos[a] += x * push * wi; pos[a + 1] += y * push * wi; pos[a + 2] += z * push * wi;
+    const cx = moved[k] + (moved[k + 3] - moved[k]) * t, cy = moved[k + 1] + (moved[k + 4] - moved[k + 1]) * t;
+    const cz = moved[k + 2] + (moved[k + 5] - moved[k + 2]) * t;
+    const vx = pos[a] - prev[a] - cx, vy = pos[a + 1] - prev[a + 1] - cy, vz = pos[a + 2] - prev[a + 2] - cz;
+    const away = vx * x + vy * y + vz * z, out = Math.max(away, 0) - away * grip;
+    prev[a] = pos[a] - cx - vx * grip - x * out;
+    prev[a + 1] = pos[a + 1] - cy - vy * grip - y * out;
+    prev[a + 2] = pos[a + 2] - cz - vz * grip - z * out;
+    // Static friction: a slip over the surface this substep smaller than
+    // `grip` times the push is undone, so hair resting on worn things does not
+    // creep. Hair
+    // pulled hard over an edge slides.
+    if (!hold || !worn[k / 6] || push > 1e-3 * solver.scale) return;
+    const sx = pos[a] - start[a] - cx, sy = pos[a + 1] - start[a + 1] - cy, sz = pos[a + 2] - start[a + 2] - cz;
+    const into = sx * x + sy * y + sz * z, tx = sx - into * x, ty = sy - into * y, tz = sz - into * z;
+    if (tx * tx + ty * ty + tz * tz > (hold * push * wi + 5e-5 * solver.scale) ** 2) return;
+    pos[a] -= tx; pos[a + 1] -= ty; pos[a + 2] -= tz;
+    prev[a] -= tx; prev[a + 1] -= ty; prev[a + 2] -= tz;
+  }
+  // Whether point i (or the point s along segment i - 1, i), now at x y z
+  // from collider k at t along it, came within r of its axis during the
+  // substep. If so, `normal` points to the side where it began.
+  function touched(i, s, k, t, x, y, z, r) {
+    if (!side(i, s, k, t)) return false;
+    if (x * x + y * y + z * z < r * r) return true;
+    // Where it began, carried along with the collider, to where it is.
+    const ax = now[k] + (now[k + 3] - now[k]) * t, ay = now[k + 1] + (now[k + 4] - now[k + 1]) * t;
+    const az = now[k + 2] + (now[k + 5] - now[k + 2]) * t;
+    closest(ax + offset[0], ay + offset[1], az + offset[2], ax + x, ay + y, az + z,
+      now[k], now[k + 1], now[k + 2], now[k + 3], now[k + 4], now[k + 5], pair);
+    const [f, g] = pair, mx = offset[0] + (x - offset[0]) * f + ax, my = offset[1] + (y - offset[1]) * f + ay;
+    const mz = offset[2] + (z - offset[2]) * f + az;
+    return Math.hypot(mx - now[k] - (now[k + 3] - now[k]) * g, my - now[k + 1] - (now[k + 4] - now[k + 1]) * g,
+      mz - now[k + 2] - (now[k + 5] - now[k + 2]) * g) < r;
+  }
+  const offset = [0, 0, 0];
+  // The side of collider k, at t along it, where the substep found point i
+  // (or the point s along segment i - 1, i), as `normal`. False if on the axis.
+  function side(i, s, k, t) {
+    let x = 0, y = 0, z = 0;
+    for (const [j, w] of [[i - 1, 1 - s], [i, s]]) {
+      if (!w) continue;
+      x += w * start[3 * j]; y += w * start[3 * j + 1]; z += w * start[3 * j + 2];
+    }
+    const ax = now[k] - moved[k] + (now[k + 3] - moved[k + 3] - now[k] + moved[k]) * t;
+    const ay = now[k + 1] - moved[k + 1] + (now[k + 4] - moved[k + 4] - now[k + 1] + moved[k + 1]) * t;
+    const az = now[k + 2] - moved[k + 2] + (now[k + 5] - moved[k + 5] - now[k + 2] + moved[k + 2]) * t;
+    x -= ax; y -= ay; z -= az;
+    offset[0] = x; offset[1] = y; offset[2] = z;
+    const d = Math.hypot(x, y, z);
+    if (d < 1e-9) return false;
+    normal[0] = x / d; normal[1] = y / d; normal[2] = z / d;
+    return true;
+  }
+  // How far point i has come this substep, plus the most a collider moved.
+  const travel = i => Math.hypot(pos[3 * i] - start[3 * i], pos[3 * i + 1] - start[3 * i + 1], pos[3 * i + 2] - start[3 * i + 2]) + sweep;
+  let sweep = 0;
+  // Whether the body pushed point i against the direction x y z.
+  const opposed = (i, x, y, z) => pressed[3 * i] * x + pressed[3 * i + 1] * y + pressed[3 * i + 2] * z < -.2 * Math.hypot(x, y, z);
+  function collide(bare) {
+    const s = solver.scale;
     let deepest = 0;
+    pinch.fill(0);
     for (let i = 0; i < n; i++) {
-      for (let q = pairStart[i]; q < pairStart[i + 1]; q++) {
-        const k = 6 * pairCollider[q], r = pairLimit[q] * s, a = 3 * i;
+      for (let l = liveStart[i]; l < edgeLive[i]; l++) {
+        const q = live[l], c = pairCollider[q];
+        if (bare && worn[c]) continue;
+        const k = 6 * c, r = pairLimit[q] * s, a = 3 * i;
         const ux = now[k + 3] - now[k], uy = now[k + 4] - now[k + 1], uz = now[k + 5] - now[k + 2];
         let x = pos[a] - now[k], y = pos[a + 1] - now[k + 1], z = pos[a + 2] - now[k + 2];
         const len = ux * ux + uy * uy + uz * uz;
         const along = x * ux + y * uy + z * uz, t = along <= 0 ? 0 : along >= len ? 1 : along / len;
         x -= ux * t; y -= uy * t; z -= uz * t;
         const d2 = x * x + y * y + z * z;
+        // Pinched between the body and something worn, the hair goes with the
+        // body and the cloth gives way.
+        if (worn[c] && pinch[i] && opposed(i, x, y, z)) continue;
+        if (thin[c]) {
+          // Push it out on the side where the substep found it, even if it
+          // has passed through the strip since.
+          if (!(d2 < (r + travel(i) + .002 * s) ** 2 && touched(i, 1, k, t, x, y, z, r))) {
+            if (d2 >= r * r || d2 < 1e-18) continue;
+            const d = Math.sqrt(d2);
+            normal[0] = x / d; normal[1] = y / d; normal[2] = z / d;
+          }
+          const push = r - (normal[0] * x + normal[1] * y + normal[2] * z);
+          if (push <= 0) continue;
+          deepest = Math.max(deepest, push);
+          respond(i, 1, k, t, push);
+          continue;
+        }
         if (d2 >= r * r || d2 < 1e-18) continue;
         const d = Math.sqrt(d2), push = r - d;
         deepest = Math.max(deepest, push);
-        x /= d; y /= d; z /= d;
-        pos[a] += x * push; pos[a + 1] += y * push; pos[a + 2] += z * push;
-        const cx = moved[k] + (moved[k + 3] - moved[k]) * t, cy = moved[k + 1] + (moved[k + 4] - moved[k + 1]) * t;
-        const cz = moved[k + 2] + (moved[k + 5] - moved[k + 2]) * t;
-        const vx = pos[a] - prev[a] - cx, vy = pos[a + 1] - prev[a + 1] - cy, vz = pos[a + 2] - prev[a + 2] - cz;
-        const away = vx * x + vy * y + vz * z, out = Math.max(away, 0) - away * grip;
-        prev[a] = pos[a] - cx - vx * grip - x * out;
-        prev[a + 1] = pos[a + 1] - cy - vy * grip - y * out;
-        prev[a + 2] = pos[a + 2] - cz - vz * grip - z * out;
+        normal[0] = x / d; normal[1] = y / d; normal[2] = z / d;
+        if (!worn[c]) {
+          pinch[i] = 1;
+          pressed[a] = normal[0]; pressed[a + 1] = normal[1]; pressed[a + 2] = normal[2];
+        }
+        respond(i, 1, k, t, push);
+      }
+      // The segment above the point against thin strips, which can slip
+      // between two points of a chain.
+      for (let l = edgeLive[i]; l < liveStart[i + 1]; l++) {
+        const q = live[l], c = edgeCollider[q];
+        if (bare && worn[c]) continue;
+        const k = 6 * c, r = edgeLimit[q] * s, a = 3 * i, b = a - 3;
+        closest(pos[b], pos[b + 1], pos[b + 2], pos[a], pos[a + 1], pos[a + 2],
+          now[k], now[k + 1], now[k + 2], now[k + 3], now[k + 4], now[k + 5], pair);
+        const [f, t] = pair;
+        // The ends are the points' own business.
+        if (f < .02 || f > .98) continue;
+        const x = pos[b] + (pos[a] - pos[b]) * f - now[k] - (now[k + 3] - now[k]) * t;
+        const y = pos[b + 1] + (pos[a + 1] - pos[b + 1]) * f - now[k + 1] - (now[k + 4] - now[k + 1]) * t;
+        const z = pos[b + 2] + (pos[a + 2] - pos[b + 2]) * f - now[k + 2] - (now[k + 5] - now[k + 2]) * t;
+        const d2 = x * x + y * y + z * z;
+        if (pinch[i] && opposed(i, x, y, z) || pinch[i - 1] && opposed(i - 1, x, y, z)) continue;
+        if (!(d2 < (r + Math.max(travel(i), travel(i - 1)) + .002 * s) ** 2 && touched(i, f, k, t, x, y, z, r))) {
+          if (d2 >= r * r || d2 < 1e-18) continue;
+          const d = Math.sqrt(d2);
+          normal[0] = x / d; normal[1] = y / d; normal[2] = z / d;
+        }
+        const push = r - (normal[0] * x + normal[1] * y + normal[2] * z);
+        if (push <= 0) continue;
+        // Share the push between both ends as they carry the closest point.
+        const w0 = free[i - 1] ? 1 - f : 0, w1 = f, sum = w0 * w0 + w1 * w1;
+        deepest = Math.max(deepest, push);
+        if (w0) respond(i - 1, w0 / sum, k, t, push);
+        respond(i, w1 / sum, k, t, push);
       }
     }
     return deepest;
@@ -202,10 +357,14 @@ export function createChainSolver(chains, {
   // their motion, then the particles by one fixed substep.
   function advance(f, calm) {
     const s = solver.scale;
+    sweep = 0;
     for (let k = 0; k < 6 * m; k++) {
       moved[k] = (capsules[k] - now[k]) * f;
       now[k] += moved[k];
+      sweep = Math.max(sweep, Math.abs(moved[k]));
     }
+    sweep *= Math.sqrt(3);
+    start.set(pos);
     for (let i = 0; i < n; i++) {
       const still = !free[i], damp = calm ? .6 : keep[i], inner = calm ? .4 : ease[i];
       for (let k = 0; k < 3; k++) {
@@ -248,6 +407,8 @@ export function createChainSolver(chains, {
   }
   // Lengths and contacts disturb each other. Alternate until a contact moves
   // a point by less than a fifth of a millimetre.
+  // Where worn things and lengths still disagree, the cloth gives way: the
+  // lengths hold, and only the body pushes back.
   function fit(rounds = 6) {
     const slack = 2e-4 * solver.scale;
     lengths();
@@ -256,6 +417,12 @@ export function createChainSolver(chains, {
       lengths(true);
       if (collide() < slack && k) break;
     }
+    if (!dressed) return;
+    // This last correction moves the hair without setting it in motion.
+    aside.set(pos);
+    lengths(true);
+    collide(true);
+    for (let a = 0; a < 3 * n; a++) prev[a] += pos[a] - aside[a];
   }
 
   function report() {
@@ -297,6 +464,42 @@ export function createChainSolver(chains, {
     }
   }
 
+  // The contacts each point can reach during the coming step: boxes round
+  // where it is and where it is going, and round each collider.
+  const box = new Float64Array(6 * m), live = new Int32Array(pairCollider.length + edgeCollider.length);
+  const liveStart = new Int32Array(n + 1), edgeLive = new Int32Array(n + 1);
+  let reachAll = true;
+  function nearby(time) {
+    const s = solver.scale, pad = (.02 + 3 * time) * s;
+    for (let k = 0; k < m; k++) {
+      const r = (colliders[k].radius + .05) * s + pad;
+      for (let e = 0; e < 3; e++) {
+        const v0 = capsules[6 * k + e], v1 = capsules[6 * k + 3 + e], v2 = now[6 * k + e], v3 = now[6 * k + 3 + e];
+        box[6 * k + e] = Math.min(v0, v1, v2, v3) - r;
+        box[6 * k + 3 + e] = Math.max(v0, v1, v2, v3) + r;
+      }
+    }
+    const hits = (k, lo, hi) => lo[0] <= box[6 * k + 3] && hi[0] >= box[6 * k] && lo[1] <= box[6 * k + 4] && hi[1] >= box[6 * k + 1] &&
+      lo[2] <= box[6 * k + 5] && hi[2] >= box[6 * k + 2];
+    const lo = [0, 0, 0], hi = [0, 0, 0];
+    let count = 0;
+    for (let i = 0; i < n; i++) {
+      liveStart[i] = count;
+      for (let e = 0; e < 3; e++) {
+        lo[e] = Math.min(pos[3 * i + e], targets[3 * i + e]);
+        hi[e] = Math.max(pos[3 * i + e], targets[3 * i + e]);
+      }
+      for (let q = pairStart[i]; q < pairStart[i + 1]; q++) if (reachAll || hits(pairCollider[q], lo, hi)) live[count++] = q;
+      edgeLive[i] = count;
+      for (let e = 0; e < 3 && edgeStart[i + 1] > edgeStart[i]; e++) {
+        lo[e] = Math.min(lo[e], pos[3 * i - 3 + e], targets[3 * i - 3 + e]);
+        hi[e] = Math.max(hi[e], pos[3 * i - 3 + e], targets[3 * i - 3 + e]);
+      }
+      for (let q = edgeStart[i]; q < edgeStart[i + 1]; q++) if (reachAll || hits(edgeCollider[q], lo, hi)) live[count++] = q;
+    }
+    liveStart[n] = count;
+  }
+
   function step(dt) {
     if (finite(dt) < 0) throw RangeError('Expected nonnegative seconds');
     const count = Math.min(maxSubsteps, Math.ceil(dt / h - 1e-6)), time = Math.min(dt, maxSubsteps * h);
@@ -325,13 +528,17 @@ export function createChainSolver(chains, {
     if (cut) now.set(capsules);
     was.set(turns);
     weigh();
+    reachAll = false;
+    nearby(time);
     if (count) tune(time / count);
     for (let k = 0; k < count; k++) advance(1 / (count - k));
     // With no time to move in, only fit the carried hair to its new place.
     if (!count) {
       now.set(capsules);
       moved.fill(0);
+      sweep = 0;
       positions.set(pos);
+      start.set(pos);
       fit(16);
       for (let a = 0; a < 3 * n; a++) prev[a] += pos[a] - positions[a];
     }
@@ -339,6 +546,8 @@ export function createChainSolver(chains, {
   }
 
   function reset() {
+    reachAll = true;
+    nearby(0);
     pos.set(targets);
     prev.set(targets);
     from.set(targets);
@@ -354,6 +563,7 @@ export function createChainSolver(chains, {
     reset();
     weigh();
     tune(h);
+    start.set(pos);
     for (let k = Math.round(seconds / h); k > 0; k--) advance(1, true);
     prev.set(pos);
     report();
@@ -372,8 +582,9 @@ const percentile = (values, share) => values.sort((a, b) => a - b)[Math.min(valu
 
 // Capsules for the head, neck, upper torso, shoulders and upper arms, measured
 // on the figure's body and clothes in the bind pose: { name, bone, a, b,
-// radius } in metres, each riding on one joint.
-export function extractHairColliders(figure, meshes) {
+// radius } in metres, each riding on one joint. Then those of what the figure
+// wears, from extractWornColliders with `options`.
+export function extractHairColliders(figure, meshes, options) {
   const { skeleton } = figure;
   const at = name => {
     if (!figure.bones[name]) throw RangeError('Missing joint ' + name);
@@ -446,6 +657,192 @@ export function extractHairColliders(figure, meshes) {
     add('shoulder_' + s, 'clavicle_' + s, neck, shoulder, Math.min(around(ridge, neck, shoulder, .7), .5 * Math.sqrt(length)));
     const elbow = at('lowerarm_' + s);
     add('upperarm_' + s, 'upperarm_' + s, shoulder, elbow, around(points['arm_' + s], shoulder, elbow, .5));
+  }
+  return [...colliders, ...extractWornColliders(figure, options)];
+}
+
+const SKIN = 'Human_skin';
+// What the figure wears that hair can rest on or part around, matched by
+// material name. Straps and housings are thin and need swept contact.
+const WORN = [
+  [/^Accessory_headphones_\w+_(band|pad|canopy|steel)$/, 'band'],
+  [/^Accessory_cochlear_implant_(coil|magnet)$/, 'coil'],
+  [/^Accessory_cochlear_implant_housing$/, 'processor'],
+  [/^Accessory_hearing_aid\w*_housing$/, 'processor'],
+  [/^Accessory_(backpack|[a-z]+_bag)_strap$/, 'strap'],
+  [/^Accessory_(knit_scarf|neckerchief)_/, 'neckline'],
+  [/^Garment_/, 'neckline'],
+];
+
+// Bind-space points of a worn mesh, each with the joint that carries it.
+function wornPoints(figure, mesh) {
+  const { skeleton } = figure, names = new Map(Object.entries(figure.bones).map(([name, bone]) => [bone, name]));
+  const { position, skinIndex, skinWeight } = mesh.geometry.attributes, out = [];
+  if (mesh.isSkinnedMesh) {
+    if (mesh.skeleton !== skeleton) return out;
+    for (let i = 0; i < position.count; i++) {
+      const p = Mesh.prototype.getVertexPosition.call(mesh, i, new Vector3()).applyMatrix4(mesh.bindMatrix);
+      let best = 0, joint = skinIndex.getComponent(i, 0);
+      for (let k = 0; k < skinIndex.itemSize; k++) {
+        if (skinWeight.getComponent(i, k) > best) [best, joint] = [skinWeight.getComponent(i, k), skinIndex.getComponent(i, k)];
+      }
+      out.push([p, names.get(skeleton.bones[joint])]);
+    }
+    return out;
+  }
+  // A rigid part rides on the joint above its socket. Undo that joint's pose.
+  let bone = mesh.parent;
+  while (bone && !names.has(bone)) bone = bone.parent;
+  if (!bone) return out;
+  figure.root.updateMatrixWorld(true);
+  const toBind = new Matrix4().multiplyMatrices(bindOf(skeleton, bone), new Matrix4().copy(bone.matrixWorld).invert()).multiply(mesh.matrixWorld);
+  for (let i = 0; i < position.count; i++) out.push([new Vector3().fromBufferAttribute(position, i).applyMatrix4(toBind), names.get(bone)]);
+  return out;
+}
+const dominant = list => {
+  const votes = new Map();
+  for (const [, bone] of list) votes.set(bone, (votes.get(bone) ?? 0) + 1);
+  return [...votes].reduce((best, entry) => entry[1] > best[1] ? entry : best)[0];
+};
+
+// Centrelines of strips such as straps and headbands: cells of `cell` metres,
+// grouped into connected strips and walked from one end in steps of `span`.
+function centrelines(list, cell, span) {
+  const cells = new Map(), key = (x, y, z) => x + ',' + y + ',' + z;
+  for (const entry of list) {
+    const [p] = entry, id = key(...p.toArray().map(v => Math.floor(v / cell)));
+    if (!cells.has(id)) cells.set(id, { id, at: p.toArray().map(v => Math.floor(v / cell)), members: [] });
+    cells.get(id).members.push(entry);
+  }
+  const around = c => {
+    const out = [];
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      const next = cells.get(key(c.at[0] + dx, c.at[1] + dy, c.at[2] + dz));
+      if (next && next !== c) out.push(next);
+    }
+    return out;
+  };
+  const walk = start => {
+    const depth = new Map([[start, 0]]), queue = [start];
+    for (let q = 0; q < queue.length; q++) for (const next of around(queue[q])) {
+      if (!depth.has(next)) { depth.set(next, depth.get(queue[q]) + 1); queue.push(next); }
+    }
+    return depth;
+  };
+  const seen = new Set(), lines = [];
+  for (const first of [...cells.values()].sort((a, b) => a.id < b.id ? -1 : 1)) {
+    if (seen.has(first)) continue;
+    const reach = walk(first);
+    for (const c of reach.keys()) seen.add(c);
+    // Walk from the end furthest from any cell, level by level.
+    const end = [...reach].reduce((best, entry) => entry[1] > best[1] ? entry : best)[0];
+    const levels = [];
+    for (const [c, d] of walk(end)) (levels[d] ??= []).push(...c.members);
+    const per = Math.max(1, Math.round(span / cell)), line = [];
+    for (let d = 0; d < levels.length; d += per) {
+      const group = levels.slice(d, d + per).flat();
+      if (!group.length) continue;
+      line.push({ centre: group.reduce((sum, [p]) => sum.add(p), new Vector3()).divideScalar(group.length), members: group });
+    }
+    if (line.length) lines.push(line);
+  }
+  return lines;
+}
+
+// Colliders for the garments and accessories the figure wears, in bind space
+// like the body: a ring along the top of every collar, hood or scarf where it
+// stands clear of the skin, capsules along straps and headbands, and a ball
+// for an implant coil. Each comes with `kind` and, if thin, `thin: true`.
+// Collar rims come only with `necklines`: hair resting on them can tremble.
+export function extractWornColliders(figure, { necklines = false } = {}) {
+  const level = [...new Set(figure.lod.flat())];
+  const groups = new Map();
+  for (const mesh of level) {
+    if (!mesh.isMesh || mesh.userData.hair) continue;
+    const match = WORN.find(([pattern]) => pattern.test(mesh.material?.name ?? ''));
+    if (!match || match[1] === 'neckline' && !necklines) continue;
+    // A worn part with a mesh per level of detail counts once, from the finer level.
+    if (figure.lod[1]?.includes(mesh) && !figure.lod[0]?.includes(mesh)) continue;
+    const name = match[1] === 'neckline' ? 'neckline' : match[1] + ':' + mesh.material.name.replace(/^Accessory_/, '') + ':' + mesh.name.split('_').at(-1);
+    if (!groups.has(name)) groups.set(name, { kind: match[1], label: mesh.material.name.replace(/^(Accessory|Garment)_/, ''), points: [] });
+    groups.get(name).points.push(...wornPoints(figure, mesh));
+  }
+  const colliders = [], at = name => new Vector3().setFromMatrixPosition(bindOf(figure.skeleton, figure.bones[name]));
+  const add = (name, kind, bone, a, b, radius, thin) => {
+    if (radius > 0 && bone) colliders.push({ name, bone, a: a.toArray(), b: b.toArray(), radius, kind, ...(thin && { thin: true }) });
+  };
+  const neck = at('neck_01'), head = at('head'), left = at('upperarm_l'), right = at('upperarm_r');
+  const shoulders = (left.y + right.y) / 2, width = left.distanceTo(right);
+  let count = 0;
+  for (const { kind, label, points } of groups.values()) {
+    if (kind === 'coil') {
+      // A flat coil on the scalp. Sink a ball under its outer face.
+      const centre = points.reduce((sum, [p]) => sum.add(p), new Vector3()).divideScalar(points.length);
+      const out = centre.clone().sub(head).setY(0).normalize();
+      const reach = percentile(points.map(([p]) => p.clone().sub(centre).projectOnPlane(out).length()), .9);
+      const face = percentile(points.map(([p]) => p.clone().sub(centre).dot(out)), .95);
+      const ball = centre.clone().addScaledVector(out, face - reach);
+      add('coil_' + count++, kind, dominant(points), ball, ball, reach, false);
+      continue;
+    }
+    if (kind === 'processor' || kind === 'band' || kind === 'strap') {
+      // Hair only reaches the upper half of the torso.
+      const near = points.filter(([p]) => p.y > shoulders - .45);
+      for (const line of centrelines(near, kind === 'processor' ? .008 : .025, kind === 'processor' ? .016 : .05)) {
+        for (let j = 0; j + 1 < line.length || (line.length === 1 && j === 0); j++) {
+          const a = line[j].centre, b = (line[j + 1] ?? line[j]).centre, members = [...line[j].members, ...(line[j + 1]?.members ?? [])];
+          // As thick as the strip, not as wide.
+          const spread = members.map(([p]) => toSegment(p.toArray(), a.toArray(), b.toArray()));
+          const radius = clamp(percentile(spread, kind === 'band' ? .5 : .6), .005, kind === 'processor' ? .012 : .016);
+          // A headband lies on hair pressed to the scalp. Straps and housings
+          // stand clear of it, where hair can swing through them.
+          add(kind + '_' + label + '_' + count++, kind, dominant(members), a, b, radius, kind !== 'band');
+        }
+      }
+      continue;
+    }
+    // Necklines: collars, hoods and scarves. Sample the top of what stands
+    // above the shoulder line, in sixteen sectors round the neck.
+    const axis = y => {
+      const t = clamp((y - neck.y) / (head.y - neck.y || 1), 0, 1);
+      return [neck.x + (head.x - neck.x) * t, neck.z + (head.z - neck.z) * t];
+    };
+    const most = .45 * width, sort = list => {
+      const sectors = Array.from({ length: 16 }, () => []);
+      for (const entry of list) {
+        const [p] = entry;
+        if (p.y < shoulders - .02 || p.y > head.y) continue;
+        const [cx, cz] = axis(p.y), r = Math.hypot(p.x - cx, p.z - cz);
+        if (r > most) continue;
+        const angle = Math.atan2(p.z - cz, p.x - cx);
+        sectors[Math.floor((angle / (2 * Math.PI) + .5) * 16) % 16].push([entry, r, angle]);
+      }
+      return sectors;
+    };
+    const sectors = sort(points), skin = sort(level.filter(mesh => mesh.isSkinnedMesh && mesh.material?.name === SKIN)
+      .flatMap(mesh => wornPoints(figure, mesh)));
+    const rim = .01, stand = .01, rings = [[]];
+    sectors.forEach((sector, s) => {
+      if (sector.length < 6) return;
+      const top = Math.max(...sector.map(([[p]]) => p.y));
+      if (top < shoulders + .015) return;
+      const angle = (s + .5) / 16 * 2 * Math.PI - Math.PI;
+      [top - rim].forEach((height, ring) => {
+        const near = ([[p]]) => Math.abs(p.y - height) < Math.max(rim, .2 * (top - shoulders));
+        const band = sector.filter(near), under = skin[s].filter(near);
+        if (band.length < 3) return;
+        // Cloth that lies on the skin adds nothing to the body's own capsules.
+        const outer = percentile(band.map(([, d]) => d), .9);
+        if (under.length && outer < percentile(under.map(([, d]) => d), .9) + stand) return;
+        const r = outer - rim, [cx, cz] = axis(height);
+        rings[ring][s] = { at: new Vector3(cx + r * Math.cos(angle), height, cz + r * Math.sin(angle)), members: band.map(([entry]) => entry) };
+      });
+    });
+    rings.forEach((ring, k) => ring.forEach((here, s) => {
+      const next = ring[(s + 1) % 16];
+      if (!here || !next) return;
+      add('neckline_' + s, 'neckline', dominant([...here.members, ...next.members]), here.at, next.at, rim, false);
+    }));
   }
   return colliders;
 }
@@ -564,7 +961,8 @@ export function createHairPhysics(figure, {
 
   // Hair lying on the scalp stays put. It frees up where the styled shape
   // leaves the head.
-  const scalp = colliders.filter(collider => collider.bone === 'head' && collider.name !== 'jaw');
+  // Worn things, such as a headband, are not the scalp.
+  const scalp = colliders.filter(collider => collider.bone === 'head' && collider.name !== 'jaw' && !collider.kind);
   const head = skeleton.bones.indexOf(figure.bones.head), held = clamp(finite(anchor ?? profile.anchor), 0, 1);
   const blends = [], chains = rests.map((points, c) => {
     let freedom = 0;
@@ -583,8 +981,9 @@ export function createHairPhysics(figure, {
     });
     const radius = tally[c].map(({ spread: sum, n }) => n ? Math.min(.04, Math.sqrt(sum / n)) : 0);
     // A lock styled deep inside the body runs through it. Holding it out
-    // would stretch the lock, so the body lets it pass.
-    const body = colliders.filter(({ bone }) => bone !== 'head');
+    // would stretch the lock, so the body lets it pass. Worn things already
+    // give way to the styled shape on their own.
+    const body = colliders.filter(({ bone, kind }) => bone !== 'head' && !kind);
     const through = body.some(({ a, b = a, radius: r }) =>
       points.some((point, j) => mobility[j] > 1e-3 && toSegment(point, a, b) < r - .015)) ? body : [];
     return { points, mobility, radius, through, stiffness: profile.stiffness * finite(stiffness), shape: profile.shape * stiffness,
