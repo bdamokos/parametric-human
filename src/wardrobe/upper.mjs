@@ -8,7 +8,8 @@ import { tailor } from '../tailoring.mjs';
 import { armTest, coversTop, limbLength, waist } from './patterns.mjs';
 import { bodice } from './bodice.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
-import { motionPanel } from '../shared/cloth.mjs';
+import { fitCuffs } from './cuff-fit.mjs';
+import { motionPanel, motionPanels } from '../shared/cloth.mjs';
 import { sew } from './notions.mjs';
 import { textile } from './textiles.mjs';
 
@@ -36,6 +37,9 @@ export function upper(spec) {
       const length = long ? limbLength(figure, 'lowerarm_', 'hand_', sleeve)
         : limbLength(figure, 'upperarm_', 'lowerarm_', sleeve);
       const restore = [], fits = [], motion = sleeveData(figure, spec);
+      const firstPanel = motionPanels(figure).length, shoulders = [];
+      const watches = new Set((recipe.accessories ?? []).filter(a => /watch$|^fitness_band$/.test(a.id ?? a))
+        .map(a => a.socket ?? 'wrist_l'));
       for (const level of [0, 1]) {
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
         const arm = armTest(figure, body), atNeck = new Uint8Array(body.geometry.attributes.position.count);
@@ -68,13 +72,24 @@ export function upper(spec) {
           motionPanel(figure, mesh, 'sleeve', motion);
           if (details) motionPanel(figure, details, 'sleeve', motion);
         }
-        if (!simple) fits.push(sleeveFit(figure, mesh, interior, level ? 6 : 24));
-        restore.push(hideCovered(body, i => depth[i] > (long && arm(i) ? .021 : 0) && !atNeck[i], {
+        if (!simple) shoulders.push(() => sleeveFit(figure, mesh, interior, level ? 6 : 24));
+        const reserve = i => watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
+          ? .059 : .021;
+        restore.push(hideCovered(body, i => depth[i] > (long && arm(i) ? reserve(i) : 0) && !atNeck[i], {
           tuck: i => Math.min(depth[i] * .5, .015),
         }));
       }
+      let sleeves = motionPanels(figure).slice(firstPanel).filter(p => p.kind === 'sleeve');
       return {
-        update() { for (const fit of fits) fit.update(); },
+        update() {
+          if (sleeves) {
+            if (sleeves.length && watches.size) fitCuffs(figure, sleeves);
+            sleeves = null;
+            for (const prepare of shoulders) fits.push(prepare());
+            shoulders.length = 0;
+          }
+          for (const fit of fits) fit.update();
+        },
         afterPose(state) { for (const fit of fits) fit.afterPose(state); },
         dispose() { for (const undo of restore.reverse()) undo(); },
       };
