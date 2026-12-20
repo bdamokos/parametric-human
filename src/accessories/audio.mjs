@@ -315,6 +315,21 @@ function grille(surface, s, axis, rise, sides) {
 // A silicone ear tip around +Z: a soft dome with its sound bore.
 const tip = sides => lathe([[4.3, 0], [5.4, 1.1], [5.85, 2.7], [5.3, 4.7], [4, 6.4], [2.7, 7.4], [2, 7.55], [1.6, 7.2], [1.45, 5.6]], sides);
 
+// The floor of the bowl behind the tragus, shared with hearing aid receivers.
+export function concha(field) {
+  let low = Infinity;
+  const floorAt = [];
+  for (let y = 13; y <= 31; y += .5) for (let z = -13; z <= 3; z += .5) {
+    const x = field.over(y, z);
+    if (x === -Infinity) continue;
+    floorAt.push([x, y, z]);
+    low = min(low, x);
+  }
+  const pit = floorAt.filter(([x]) => x < low + 1.5), seat = pit.length
+    ? pit.reduce((sum, [, y, z]) => sum.add(v(0, y / pit.length, z / pit.length)), v()) : v(0, 21, -4);
+  return seat;
+}
+
 // An earbud for either ear. `build` returns its finishes in the frame of the
 // left ear: +X out of the head, +Y up, +Z forward, the origin in the middle
 // of the body. The bud is then lowered along X into the concha, at the place
@@ -324,16 +339,7 @@ function bud(id, build) {
     const fine = tiers[figure.quality] ?? 1;
     const layers = build({ color, textures: figure.detail.textures, studio: fine > 1, count: n => max(6, 2 * round(n * fine / 2)) });
     const field = relief(surfaces, side, [-14, 52], [-36, 28], .5, -40);
-    let low = Infinity;
-    const floorAt = [];
-    for (let y = 13; y <= 31; y += .5) for (let z = -13; z <= 3; z += .5) {
-      const x = field.over(y, z);
-      if (x === -Infinity) continue;
-      floorAt.push([x, y, z]);
-      low = min(low, x);
-    }
-    const pit = floorAt.filter(([x]) => x < low + 1.5), seat = pit.length
-      ? pit.reduce((sum, [, y, z]) => sum.add(v(0, y / pit.length, z / pit.length)), v()) : v(0, 21, -4);
+    const seat = concha(field);
     const probe = [], p = v();
     for (const { shapes, loose } of layers) for (const shape of loose ? [] : shapes) {
       const { position } = shape.attributes;
@@ -878,6 +884,9 @@ function plastic(travel) {
     };
   };
 }
+
+// Shared with the ear-mounted hearing devices, in millimetres before mirroring.
+export { cloth, decal, hoop, lathe, mirrored, pipe, relief, sampled, skinOnly, spline, stand, tiers };
 
 export const parts = {
   earbuds_stem: bud('earbuds_stem', stemBud(false)),

@@ -24,7 +24,7 @@ const human = assembleHuman(base, {
 });
 ```
 
-`library.accessories.ids()` lists every ID and `library.accessories.get(id).sockets` the sockets of a part, default first. A part can appear once per socket. Earrings and earbuds are single pieces, so add one entry per ear.
+`library.accessories.ids()` lists every ID and `library.accessories.get(id).sockets` the sockets of a part, default first. A part can appear once per socket. For earrings, earbuds and hearing devices, add one entry per ear.
 
 ## Catalog
 
@@ -163,6 +163,30 @@ Earbuds default to `ear_l` and also fit `ear_r`. Headphones use `head`.
 
 On most of these, a light `color` also brings light soft parts and a dark one dark ones. The stem earbuds and `headphones_vintage` keep theirs.
 
+### Hearing devices
+
+Both devices fit `ear_l` (default) or `ear_r`. The housing sits behind the ear, with room for a glasses arm between the housing and the head.
+
+| ID | Piece | `color` |
+| --- | --- | --- |
+| `hearing_aid` | Behind-the-ear hearing aid with a clear tube to a soft receiver dome | Housing |
+| `cochlear_implant` | External sound processor with an ear hook and a cable to a flat transmitter coil | Housing and coil |
+
+Choose a shell colour to blend with skin or hair, or use a contrasting colour. Both devices accept `sand`, `honey`, `copper`, `chestnut`, `umber`, `espresso`, `champagne`, `graphite` or any Three.js colour. The coil matches the processor unless you set `coilColor`.
+
+This recipe pairs a left hearing aid and a right processor with wire frames. The coil has a darker cover to blend with the hair.
+
+```js
+const human = assembleHuman(base, {
+  hair: { id: 'short', color: '#362624' },
+  accessories: [
+    'round_wire',
+    { id: 'hearing_aid', finish: 'metallic', color: 'champagne' },
+    { id: 'cochlear_implant', socket: 'ear_r', finish: 'matte', color: 'honey', coilColor: 'espresso' },
+  ],
+});
+```
+
 ### Scarves, belt and pins
 
 | ID | Piece | Socket | `color` |
@@ -198,6 +222,8 @@ Every colour option takes a Three.js colour.
 | `set` | `hair_pins` | `bobby` or `pearl` |
 | `knot` | `bandana` | `top` or `nape` |
 | `side` | `barrette`, `snap_clips`, `hair_pins` | `l` or `r`, the side of the head |
+| `finish` | `hearing_aid`, `cochlear_implant` | `metallic` (default on the hearing aid) or `matte` (default on the processor). Without a `color`, metallic uses champagne and matte uses graphite. |
+| `coilColor` | `cochlear_implant` | Colour of the coil cover. Accepts the same [colours as the housing](#hearing-devices). |
 | `side` | `neckerchief`, `brooch`, `lapel_pin` | `l` or `r`, the side of the knot or pin |
 | `side` | `crossbody_bag`, `messenger_bag`, `document_bag` | `l` or `r`, the hip the bag hangs on |
 | `strap` | `smart_watch` | `sport` or `milanese`. The woven steel loop takes no `color`. |
@@ -288,6 +314,8 @@ Hats and headphones press the [hair](hair.md) below them to within about 4 mm of
 
 Headbands, clips, pins and the bandana are laid on the styled hair and press only the strands under and around them. The band of a pair of headphones also runs over the hair.
 
+With built-in hairstyles, hearing devices taper the hair close to the scalp around the fitted ear and under the coil. Loose locks can fall over the device. Choose a short cut or a bun to keep it visible.
+
 Scarves, necklaces and bags are fitted to the body and clothes and leave the hair as it is. [Hair physics](hair-physics.md) does not collide with accessories.
 
 ## Fit and motion
@@ -296,13 +324,13 @@ Assembly measures the skin of the finished figure, and where a part lies on clot
 
 | Motion | Parts |
 | --- | --- |
-| Rigid on the socket | Eyewear, hats, hair accessories, earrings, earbuds, headphones, `collar`, bracelets, watches and rings |
+| Rigid on the socket | Eyewear, hats, hair accessories, earrings, earbuds, headphones, hearing devices, `collar`, bracelets, watches and rings |
 | Skinned to the body and clothes | The other necklaces, scarves, `belt`, `brooch` and `lapel_pin`. The links of `glasses_chain` are skinned and its ends stay on the temples. |
 | Fitted again after every pose | Bags |
 
 Skinned necklaces also lift clear of the collarbone when an arm rises or the head turns. This and the fitting of the bags happen in `human.setPose()`. After direct bone edits, update the world matrices and call `human.plugins.get('accessories/<id>@<socket>').afterPose()`.
 
-Accessories never affect floor or seat contact. Parts do not make room for each other, so a watch and a bracelet on the same socket overlap. The example uses 12° of shoulder abduction to clear the hips. Tight grips can bring neighbouring fingers into contact with a band.
+Accessories never affect floor or seat contact. Hearing devices leave room for glasses. Other combinations can overlap, such as a watch and a bracelet on the same socket. The example uses 12° of shoulder abduction to clear the hips. Tight grips can bring neighbouring fingers into contact with a band.
 
 The three digital watches sit over a long sleeve. Wear `gmt_watch`, `saxon_watch`, `snow_dial_watch`, `mountain_dial_watch`, `multisport_watch` and `running_watch` with a bare forearm.
 

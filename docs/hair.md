@@ -98,7 +98,7 @@ On export, multiply the card texture’s linear RGB by the linear vertex colour 
 
 Without physics the lengths follow this static skin. [Hair physics](hair-physics.md) is opt-in and makes them swing, lag behind the head and slide over the shoulders. Hair contributes nothing to floor or seat contact.
 
-Hats and headphones press the hair below them to within about 4 mm of the scalp, and headbands, clips and pins press the strands under them. See [accessories with hair](accessories.md#with-hair). Scarves and collars leave the hair as it is, so check their clearance during head turns.
+Hats and headphones press the hair below them to within about 4 mm of the scalp, and headbands, clips and pins press the strands under them. Hearing devices taper the hair around the ear and under the coil. Loose lengths can hang over them. See [accessories with hair](accessories.md#with-hair). Scarves and collars leave the hair as it is, so check their clearance during head turns.
 
 ## Verification
 

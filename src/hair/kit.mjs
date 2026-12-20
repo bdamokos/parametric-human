@@ -306,6 +306,11 @@ export function gather(hair, { centre, offset }, low, axis) {
   }
 }
 
+// Only these meshes belong to a single figure and may be reshaped by
+// fitted accessories. Custom hairstyles can share geometry across figures.
+const generated = new WeakMap();
+export const generatedHair = figure => generated.get(figure) ?? [];
+
 // A hairstyle for the library. `build` lays out one level of detail:
 //   build({ id, crown, lengths, fit, low, detailed, studio, options, figure })
 // `crown` rides on the head socket. Anything added to `lengths` is skinned
@@ -321,7 +326,7 @@ export function defineStyle(id, build, {
   return {
     families,
     install({ figure, options, addMesh, own }) {
-      const fit = scalp(figure);
+      const fit = scalp(figure), meshes = [];
       const color = options.color ?? tint, studio = figure.quality === 'studio';
       const detailed = (figure.detail?.hair ?? (figure.quality === 'low' ? 'solid' : 'cards')) === 'cards';
       const material = own(new MeshStandardMaterial({ name: 'Hair_' + id, color, vertexColors: true, roughness }));
@@ -346,12 +351,14 @@ export function defineStyle(id, build, {
           mesh.frustumCulled = false;
           mesh.userData.contact = false;
           if (skin) mesh.userData.hair = { style: id, structure, guides };
+          meshes.push(mesh);
           addMesh(mesh, skin ? { lod } : { socket: 'head', lod });
           if (part.cards) mount(part.cards, skin, fibres);
         }
         mount(crown, false);
         if (lengths.triangles.length) mount(lengths, true);
       }
+      generated.set(figure, meshes);
     },
   };
 }

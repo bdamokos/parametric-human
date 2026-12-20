@@ -14,8 +14,9 @@ import * as hands from './hands.mjs';
 import * as wraps from './wraps.mjs';
 import * as carry from './carry.mjs';
 import * as audio from './audio.mjs';
+import * as hearing from './hearing.mjs';
 
-const families = [classic, eyewear, headwear, hairpieces, ears, neck, wrist, watches, digital, sport, smart, hands, wraps, carry, audio];
+const families = [classic, eyewear, headwear, hairpieces, ears, neck, wrist, watches, digital, sport, smart, hands, wraps, carry, audio, hearing];
 // A family may rebuild one of the six original parts: its `classics` then
 // stand behind the original id.
 export const accessories = Object.assign({}, ...families.map(family => family.parts), ...families.map(family => family.classics));

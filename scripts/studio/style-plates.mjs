@@ -24,7 +24,6 @@ const width = path => Number(execFileSync('magick', ['identify', '-format', '%w'
 const beards = await import('parametric-human/examples/facial-hair');
 const group = (catalog, ...groups) => catalog.filter(e => groups.includes(e.group));
 const watch = e => e.group === 'wrist' && /watch|fitness_band/.test(e.id);
-const audio = e => /^(earbuds|headphones)/.test(e.id);
 // [file, title, widest row in pixels, entries]
 const sheets = [
   ['portraits', 'Portraits', 3300, heroes.map(e => ({ ...e, group: 'portraits', hero: true }))],
@@ -36,11 +35,11 @@ const sheets = [
   ['facial-hair', 'Facial hair', 4000, (beards.styles ?? []).map(e => ({ ...e, group: 'facial-hair', beard: true }))],
   ['eyewear', 'Eyewear', 4000, group(accessoryCatalog, 'eyewear')],
   ['headwear', 'Hats and hair accessories', 4000, group(accessoryCatalog, 'headwear', 'hair')],
-  ['earrings', 'Earrings', 4000, group(accessoryCatalog, 'ears').filter(e => !audio(e))],
+  ['earrings', 'Earrings', 4000, group(accessoryCatalog, 'ears')],
   ['necklaces', 'Necklaces', 4000, group(accessoryCatalog, 'neck')],
   ['watches', 'Watches', 4000, accessoryCatalog.filter(watch)],
   ['bracelets-rings', 'Bracelets and rings', 4000, group(accessoryCatalog, 'wrist', 'hands').filter(e => !watch(e))],
-  ['audio', 'Earbuds and headphones', 4000, accessoryCatalog.filter(audio)],
+  ['audio', 'Earbuds, headphones and hearing devices', 4000, group(accessoryCatalog, 'audio')],
   ['scarves-belts-pins', 'Scarves, belt and pins', 4000, group(accessoryCatalog, 'wraps', 'waist', 'pins')],
   ['bags', 'Bags', 4000, group(accessoryCatalog, 'bags')],
 ];

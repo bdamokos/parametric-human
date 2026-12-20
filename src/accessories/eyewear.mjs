@@ -8,40 +8,13 @@ import {
 } from 'three';
 import { skinBlender } from '../garment.mjs';
 import { generator } from '../strands.mjs';
-import { ink, part, point, silver, tau, tube } from './kit.mjs';
+import { columns, ink, part, point, silver, tau, tube } from './kit.mjs';
 
 const { clamp, degToRad, lerp, smoothstep } = MathUtils;
 const { abs, cos, hypot, max, min, sign, sin } = Math;
 const power = (t, e) => sign(t) * abs(t) ** e;
 
 // --- Measuring the face -------------------------------------------------
-
-// Every depth at which a line along axis `c` crosses the surfaces, as a
-// function of the other two coordinates.
-function columns(surfaces, [a, b, c], keep = () => true) {
-  const cells = new Map(), size = 4, cell = v => Math.floor(v / size);
-  for (const { vertices, index } of surfaces) for (let k = 0; k < index.length; k += 3) {
-    const face = [vertices[index[k]], vertices[index[k + 1]], vertices[index[k + 2]]];
-    if (!face.every(keep)) continue;
-    const bounds = [a, b].map(axis => [cell(min(...face.map(p => p[axis]))), cell(max(...face.map(p => p[axis])))]);
-    for (let i = bounds[0][0]; i <= bounds[0][1]; i++) for (let j = bounds[1][0]; j <= bounds[1][1]; j++) {
-      const key = i * 4096 + j;
-      if (!cells.has(key)) cells.set(key, []);
-      cells.get(key).push(face);
-    }
-  }
-  return (u, v) => {
-    const depths = [];
-    for (const [p, q, r] of cells.get(cell(u) * 4096 + cell(v)) ?? []) {
-      const det = (q[a] - p[a]) * (r[b] - p[b]) - (r[a] - p[a]) * (q[b] - p[b]);
-      if (abs(det) < 1e-9) continue;
-      const s = ((u - p[a]) * (r[b] - p[b]) - (r[a] - p[a]) * (v - p[b])) / det;
-      const t = ((q[a] - p[a]) * (v - p[b]) - (u - p[a]) * (q[b] - p[b])) / det;
-      if (s >= -1e-6 && t >= -1e-6 && s + t <= 1 + 1e-6) depths.push(p[c] + s * (q[c] - p[c]) + t * (r[c] - p[c]));
-    }
-    return depths;
-  };
-}
 
 const faceSurfaces = (socket, material) => /^Human_(skin|brows|lashes|brow_fibres|lash_fibres)$/.test(material);
 
