@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { createGarmentMotion } from 'parametric-human/solvers';
+import { motionPanels } from '../src/shared/cloth.mjs';
+import { crossingTest, firstCrossing } from './support/clearance.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const panel = (figure, kind) => motionPanels(figure).find(p => p.kind === kind && p.mesh.visible);
+const at = bone => bone.getWorldPosition(new Vector3());
+
+// A pose-only offset would be unchanged when the insert moves. Force a
+// local contact after preparing the controller and check the wool follows.
+test('a raised shirt front lifts the rolled lapels without moving the fastening', t => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['blazer', 'oxford_shirt'] });
+  t.after(() => figure.dispose());
+  const motion = createGarmentMotion(figure);
+  const { mesh, data: { layers, belt, sy, throat } } = panel(figure, 'lapels');
+  const wool = mesh.geometry.attributes.position, cotton = layers[0].geometry.attributes.position;
+  const original = wool.array.slice();
+  motion.settle();
+  const rest = wool.array.slice();
+  for (let i = 0; i < cotton.count; i++) {
+    const height = (cotton.getY(i) - belt) / sy;
+    if (height > throat + .05 && height < .36) cotton.setZ(i, cotton.getZ(i) + .014);
+  }
+  motion.step(1 / 60);
+  let lift = 0;
+  for (let i = 0; i < wool.count; i++) {
+    const dz = wool.getZ(i) - rest[3 * i + 2];
+    if (wool.getY(i) < belt + .12 * sy) assert.equal(dz, 0);
+    lift = Math.max(lift, dz);
+  }
+  assert.ok(lift > .003 && lift < .014, 'local support ' + lift);
+  motion.reset();
+  assert.deepEqual(wool.array, original);
+});
+
+const stride = r => ({ joints: {
+  hip_l: { raise: r }, hip_r: { raise: -.45 * r }, knee_l: { flex: .5 * r }, knee_r: { flex: .9 * r },
+  shoulder_l: { abduct: 19, raise: -14 }, shoulder_r: { abduct: 19, raise: 22 }, elbow_r: { flex: 24 },
+} });
+
+function separated(a, b, label) {
+  const hit = firstCrossing(a, b);
+  if (hit) assert.fail(label + ' at ' + hit.point.toArray());
+}
+
+const folder = process.env.HUMAN_BASES;
+for (const file of folder ? await readdir(folder) : []) {
+  if (!file.endsWith('_base.glb')) continue;
+  const base = await loadHuman(join(folder, file));
+  for (const [top, side] of [['oxford_shirt', 'r'], ['blazer', 'l'], ['peacoat', 'r']]) {
+    test(file + ' ' + top + ' clears a sports watch at rest and on a reach', t => {
+      const socket = 'wrist_' + side;
+      const figure = assembleHuman(base, {
+        wardrobe: top === 'oxford_shirt' ? [top] : [top, 'oxford_shirt'],
+        accessories: [{ id: 'multisport_watch', socket }], quality: 'standard',
+      });
+      t.after(() => figure.dispose());
+      const motion = createGarmentMotion(figure);
+      const watch = figure.socket(socket).children.filter(o => o.isMesh);
+      assert.ok(watch.length);
+      for (const [level, meshes] of figure.lod.entries()) {
+        figure.setLOD(level);
+        const clothes = meshes.filter(m => m.material.name.startsWith('Garment_'));
+        for (const raise of [0, 60, 125]) {
+          figure.setPose({ joints: { ['shoulder_' + side]: { raise, abduct: 20 },
+            ['elbow_' + side]: { flex: raise ? 72 : 0 } } });
+          const check = crossingTest(watch);
+          assert.ok(!check(clothes), 'watch through the fitted cuff');
+          motion.step(1 / 60);
+          assert.ok(!check(clothes), 'watch through the moving cuff');
+          if (top === 'oxford_shirt') continue;
+          const { mesh, data: { layers, panels, belt, sy, throat } } = panel(figure, 'lapels');
+          const { position } = mesh.geometry.attributes;
+          // The returns turn under the shirt. Only test the visible face
+          // of the wool above the crossing of the two break lines.
+          const outer = (_, ids) => panels.some(({ first, rows, cols }) => ids.every(i =>
+            i >= first && i < first + (rows + 1) * (cols + 1) && position.getY(i) > belt + sy * (throat + .035)));
+          assert.ok(!crossingTest(layers)([mesh], outer), 'shirt through wool on reach ' + raise);
+        }
+      }
+    });
+  }
+
+  for (const skirt of ['a_line_skirt', 'maxi_skirt']) {
+    test(file + ' ' + skirt + ' spans both legs clear of the coat and shoes on long strides', t => {
+      const layers = skirt === 'maxi_skirt' ? ['peacoat', skirt] : [skirt, 'peacoat'];
+      const figure = assembleHuman(base, { wardrobe: [...layers, 'derby'], quality: 'standard' });
+      t.after(() => figure.dispose());
+      const motion = createGarmentMotion(figure);
+      for (const [level, meshes] of figure.lod.entries()) {
+        figure.setLOD(level);
+        const { mesh, data: { cloth, fit } } = panel(figure, 'skirt');
+        const coat = panel(figure, 'tails').mesh;
+        const feet = meshes.filter(m => m.material.name === 'Garment_feet');
+        const skin = meshes.find(m => m.material.name === 'Human_skin');
+        assert.ok(feet.length && skin);
+        const hem = cloth.filter(v => v.d > fit.length - .02);
+        const p = new Vector3();
+        for (const r of [25, 45, 55]) {
+          figure.setPose(stride(r));
+          const fitted = mesh.geometry.attributes.position.array.slice();
+          motion.settle();
+          const test = crossingTest([mesh]);
+          const hit = test([...feet, skin, coat]);
+          if (hit) assert.fail(r + ' degrees, ' + hit.meshB.material.name + ' at ' + hit.point.toArray());
+          if (r === 45) {
+            const knee = at(figure.bones.calf_l).applyMatrix4(mesh.bindMatrixInverse);
+            let front = -Infinity, highest = -Infinity;
+            for (const { id } of hem) {
+              mesh.getVertexPosition(id, p);
+              if (p.z > knee.z) highest = Math.max(highest, p.y);
+              front = Math.max(front, p.z);
+            }
+            assert.ok(front > knee.z + .08 && highest < knee.y - .068, 'the hem should hang below the advancing knee');
+          }
+          figure.setPose(stride(r));
+          assert.deepEqual(mesh.geometry.attributes.position.array, fitted);
+        }
+      }
+    });
+  }
+
+  if (file === 'female_base.glb') test('the coat covers the widest hip of the soft build', t => {
+    const figure = assembleHuman(base, { build: 'soft', wardrobe: ['peacoat', 'trousers'] });
+    t.after(() => figure.dispose());
+    for (const [level, meshes] of figure.lod.entries()) {
+      figure.setLOD(level);
+      const trousers = meshes.filter(m => m.material.name === 'Garment_bottom');
+      assert.ok(trousers.length);
+      separated(trousers, [panel(figure, 'tails').mesh], 'trousers through coat');
+    }
+  });
+}

@@ -6,9 +6,10 @@ import { cordMotion } from './garment-cords.mjs';
 import { skirtMotion } from './garment-skirt.mjs';
 import { trouserMotion } from './garment-trousers.mjs';
 import { sleeveMotion } from './garment-sleeves.mjs';
+import { lapelMotion } from './garment-lapels.mjs';
 import { tailMotion } from './garment-tails.mjs';
 
-const factories = { cords: cordMotion, skirt: skirtMotion, tails: tailMotion, trousers: trouserMotion, sleeve: sleeveMotion };
+const factories = { lapels: lapelMotion, cords: cordMotion, skirt: skirtMotion, tails: tailMotion, trousers: trouserMotion, sleeve: sleeveMotion };
 
 // Measure in world space first. Differentiating a local position instead
 // would miss braking and the centripetal acceleration in a turn.
@@ -124,7 +125,9 @@ function prepare(figure, registered) {
     const apply = panels.map(({ kind, data }) => factories[kind](figure, mesh, data, moving));
     if (moving.includes(1)) pieces.push({ mesh, apply, surface: surface(mesh.geometry, moving) });
   }
-  return pieces;
+  // Inner cloth supplies the contact surface, in either recipe order.
+  const skirts = new Set(registered.filter(p => p.kind === 'skirt').map(p => p.mesh));
+  return pieces.sort((a, b) => skirts.has(b.mesh) - skirts.has(a.mesh));
 }
 
 export function createGarmentMotion(figure) {

@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { skirtSupport } from './garment-layers.mjs';
 
 const { clamp } = MathUtils;
 
@@ -18,7 +19,9 @@ function lag(rate) {
   };
 }
 
-export function tailMotion(figure, mesh, { free, softness }, moving) {
+export function tailMotion(figure, mesh, data, moving) {
+  const { free, softness } = data;
+  const support = skirtSupport(figure, mesh, data);
   const positions = mesh.geometry.attributes.position.array;
   for (let i = 0; i < free.length; i += 4) moving[free[i] / 3] = 1;
   const rate = 25 - 9 * softness;
@@ -30,6 +33,8 @@ export function tailMotion(figure, mesh, { free, softness }, moving) {
     const spin = twist(frame, clamp(-.004 * turn, -.017, .017));
     const step = clamp(frame.stride - stride(frame, frame.stride), -.32, .32);
     if (frame.hidden) return;
+    const walk = frame.controls.seated ? 0 : MathUtils.smoothstep(Math.abs(frame.stride), .035, .28);
+    if (walk && support) support.sample();
     const strength = softness * (frame.controls.seated ? .22 : 1);
     // Pattern-space normals and distance to the seam are shared by the
     // shell, turned edges, pockets and fasteners. Only the free end moves.
@@ -41,6 +46,13 @@ export function tailMotion(figure, mesh, { free, softness }, moving) {
       positions[k] += t * (dx + side * outward);
       positions[k + 1] += t * (2 * (dx * dx + dz * dz) + .014 * Math.max(0, step * side * face));
       positions[k + 2] += t * (dz + face * outward);
+      if (walk) {
+        const front = Math.max(0, face), lead = MathUtils.smoothstep(frame.stride * side, -.12, .12);
+        const fold = walk * front * lead * t;
+        positions[k + 1] += .019 * fold;
+        positions[k + 2] += .028 * fold;
+        support?.lift(positions, k, walk * free[i + 1]);
+      }
     }
   };
 }

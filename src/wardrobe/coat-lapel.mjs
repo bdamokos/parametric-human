@@ -89,6 +89,7 @@ function lapel(ctx, cut, s) {
     const z = .00045 + free * (.00275 + turn * profile);
     return face(s * x, y, z + lift);
   }
+  const first = ctx.vertexCount();
   grid(cols, rows, (u, v) => leaf(u, v), u =>
     shade(cloth, 1.035 + .115 * sin(PI * u ** .64) - .10 * smoothstep(u, .94, 1)));
   if (!peak) {
@@ -116,6 +117,7 @@ function lapel(ctx, cut, s) {
       .881 + (y + (peak ? -.48 : .19) * x) / (top - start), h + .00036);
     buttonhole(ctx, slit, shade(main, .81), .022, peak ? .0037 : .0026);
   }
+  cut.panels.push({ first, rows, cols, side: s });
   return leaf;
 }
 
@@ -298,6 +300,7 @@ export function tailoredFront(details, ctx, peak = false) {
   const { strip, face, reverse, main } = details;
   const cut = draft(ctx, face, peak);
   const cuffs = [];
+  cut.panels = [];
   // The sleeve vent is cut from the same cloth right through to the
   // wrist. Only the turned underside takes the darker facing dye.
   const { position, color } = ctx.geometry.attributes;
@@ -308,6 +311,7 @@ export function tailoredFront(details, ctx, peak = false) {
   for (const s of sides) {
     const leaf = lapel(ctx, cut, s);
     collar(ctx, cut, s, leaf);
+    cut.panels.at(-1).end = ctx.vertexCount();
     if (!peak) {
       const wrist = cuff(ctx, s, ctx.spec.sleeve);
       cuffs.push(wrist);
@@ -318,7 +322,8 @@ export function tailoredFront(details, ctx, peak = false) {
   }
   fastening(ctx, cut);
   if (!peak) cut.square = breastPocket(ctx, face, cut.single ? .067 : .075);
-  if (!peak || selected(ctx.recipe, 'oxford_shirt')) oxford(ctx, cut, cuffs);
-  else ribInsert(ctx, cut);
+  const layers = !peak || selected(ctx.recipe, 'oxford_shirt') ? oxford(ctx, cut, cuffs) : ribInsert(ctx, cut);
+  ctx.panel('lapels', { layers, panels: cut.panels, belt: cut.belt, sy: cut.sy,
+    throat: cut.throat, gorge: cut.gorge, start: cut.start, peak });
   strip([0, .0005], [0, .439], .0022, shade(main, .62), .002, reverse);
 }

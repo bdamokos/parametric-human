@@ -145,7 +145,11 @@ export function sew(ctx, decorate) {
     }, dye, { metalness });
   }
 
-  decorate({ ...ctx, front: point(1), back: point(-1), grid, band, button });
+  const panels = [];
+  decorate({ ...ctx, front: point(1), back: point(-1), grid, band, button,
+    vertexCount: () => positions.length / 3,
+    panel: (kind, data) => panels.push({ kind, data }),
+  });
   if (!indices.length) return;
   const trim = own(new BufferGeometry());
   trim.setAttribute('position', new Float32BufferAttribute(positions, 3));
@@ -157,6 +161,7 @@ export function sew(ctx, decorate) {
   transferSkin(trim, mesh);
   const sewn = bindGarment(figure, trim, mesh.material, { lod: level });
   sewn.userData.coatInsert = mesh.uuid;
+  for (const { kind, data } of panels) motionPanel(figure, sewn, kind, data);
   if (cords.length) motionPanel(figure, sewn, 'cords', cords);
   return sewn;
 }

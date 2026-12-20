@@ -310,7 +310,8 @@ function panel(ctx, style) {
   garmentGrain(figure, cloth, 'tails');
   // Contact is measured before the fabric is arranged over the lap.
   cloth.userData.contact = false;
-  motionPanel(figure, cloth, 'tails', { free: new Float32Array(free), softness: pattern.softness });
+  motionPanel(figure, cloth, 'tails', { free: new Float32Array(free), softness: pattern.softness,
+    level, belt, length, pelvis, centre: fit.hip.z });
   return followLegs(ctx, cloth, fit, stitches);
 }
 

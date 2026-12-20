@@ -71,7 +71,7 @@ export function section(fit, d) {
   const t = smoothstep(d, -.037, .182);
   const flare = fit.flare * smoothstep(d, fit.bellows ? .165 : .24, fit.bellows ? .27 : .33)
     + (fit.wide ? .009 * smoothstep(d, .14, .23) : 0);
-  const hip = fit.hipRoom * smoothstep(d, .016, .112) * (1 - smoothstep(d, .154, .221));
+  const hip = fit.hipRoom * smoothstep(d, .016, .112) * (1 - smoothstep(d, .214, .308));
   const width = lerp(waist.width, fit.width, t) + flare + hip;
   const front = lerp(waist.front, fit.front, smoothstep(d, -.074, .184)) + flare * .65;
   const back = lerp(waist.back, fit.back, smoothstep(d, -.018, .103)) - flare * .65;

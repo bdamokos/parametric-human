@@ -233,12 +233,15 @@ export function oxford(ctx, cut, cuffs) {
     }, (_, v) => v === 2 / 7 || v > .75 ? trim : dye);
   });
   line(ctx, insert, 'oxford');
+  const layers = [insert];
   if (!cut.peak) turndown(ctx, cut, dye, trim, shirt?.buttoned ?? false, make => {
     const part = sew(ctx, make);
     line(ctx, part, 'oxford');
+    layers.push(part);
     return part;
   });
   if (cuffs.length) motionPanel(ctx.figure, insert, 'sleeve', sleeveData(ctx.figure, ctx.spec));
+  return layers;
 }
 
 // A narrow fisherman's rib fills the opening under the storm collar.
@@ -263,4 +266,5 @@ export function ribInsert(ctx, { at, face, low, start, opening, gorge, throat })
     }, (u, v) => shade(dye, (v === 0 || v === 1 ? .69 : .98) + .088 * cos(2 * PI * ribs * u)));
   });
   line(ctx, insert, 'rib');
+  return [insert];
 }

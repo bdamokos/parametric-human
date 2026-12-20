@@ -71,7 +71,7 @@ function beltTail({ start, rows, cols, length }, positions, map) {
 // sides. Each grid point tracks a real stitch, including the lap correction.
 const top = .213;
 function lattice(cloth, length, moving) {
-  const around = 36, rows = Math.ceil((length - top) / .062);
+  const around = 48, rows = Math.ceil((length - top) / .037);
   const nodes = Array.from({ length: (rows + 1) * around }, () => ({ score: Infinity, trough: Infinity }));
   const offsets = new Float32Array(nodes.length * 3);
   const links = [];
@@ -151,10 +151,10 @@ function skin(mesh) {
       }
       return blend;
     },
-    unskin(delta, transform) {
+    unskin(delta, transform, limit = .32) {
       inverse.setFromMatrix4(transform);
       if (abs(inverse.determinant()) < .03) delta.setScalar(0);
-      else delta.applyMatrix3(inverse.invert()).clampLength(0, .32);
+      else delta.applyMatrix3(inverse.invert()).clampLength(0, limit);
     },
   };
 }
@@ -195,7 +195,7 @@ function leg(figure, mesh, side, fit) {
     if (correction > 0) delta.addScaledVector(normal, correction);
   }
   return {
-    ankle, thigh,
+    ankle, thigh, hip, shin,
     update() {
       hip.setFromMatrixPosition(upper.matrixWorld).applyMatrix4(mesh.bindMatrixInverse);
       knee.setFromMatrixPosition(lower.matrixWorld).applyMatrix4(mesh.bindMatrixInverse);
@@ -217,6 +217,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare }, moving) 
   const map = skin(mesh), left = leg(figure, mesh, 'l', fit), right = leg(figure, mesh, 'r', fit);
   const ties = tails.map(tail => beltTail(tail, positions, map));
   for (const { start, rows, cols } of tails) moving.fill(1, start, start + (rows + 1) * (cols + 1));
+  const bell = flare > .10;
   const freedom = .32 + .68 * sqrt(flare / .152);
   const frequency = 12 - 5 * freedom;
   const lateral = spring(frequency, .48), forward = spring(frequency * 1.09, .54);
@@ -246,6 +247,8 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare }, moving) 
     // each other while one is lifted and the knees are still apart.
     const split2 = frame.stride ** 2 + (left.ankle.z - right.ankle.z) ** 2 + (left.ankle.y - right.ankle.y) ** 2;
     const walking = split2 / (.11 ** 2 + split2) * (1 - lap);
+    const strideLength = Math.sqrt(split2);
+    const drape = bell ? smoothstep(strideLength, .11, .38) * (1 - lap) : 0;
     const bridge = (.38 + .38 * freedom) * walking;
     const lag = stride(frame, frame.stride) - frame.stride;
     const dx = lateral(frame, clamp((gravity.x - acceleration.x) * .014, -.079, .079));
@@ -270,15 +273,51 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare }, moving) 
       const up = dy + (sx * sx + sz * sz) / (2 * (length - top));
       delta.set(sx * swing, up * swing + ease * (hip.y - (d - rise) - p.y),
         sz * swing + ease * (hip.z + z - p.z));
+      if (drape) {
+        const s = d - rise;
+        // Round the knee transition over a hand's breadth. Follow the
+        // shins below it, keeping a single span between the two limbs.
+        const lower = max(0, s - thigh + .09);
+        const b = (lower < .18 ? lower ** 2 / .36 : lower - .09) / fit.shin;
+        const a = (s - b * fit.shin) / thigh;
+        const zl = left.hip.z + a * left.thigh.z + b * left.shin.z;
+        const zr = right.hip.z + a * right.thigh.z + b * right.shin.z;
+        const yl = left.hip.y + a * left.thigh.y + b * left.shin.y;
+        const yr = right.hip.y + a * right.thigh.y + b * right.shin.y;
+        const span = zl - zr, turn = span / sqrt(.10 ** 2 + span ** 2);
+        const share = .5 + .5 * (.41 * side + .90 * turn * front);
+        const weight = drape * smoothstep(d, top, .43);
+        const taut = turn * turn;
+        const sag = .055 * taut * side ** 2 * release;
+        const trail = .011 * taut * front * release;
+        // A low hem rides over the instep and behind the raised heel.
+        // Leave the cloth between the feet hanging freely.
+        const tilt = lerp(right.shin.z, left.shin.z, share) / fit.shin;
+        const ankle = smoothstep(s - thigh, fit.shin - .25, fit.shin - .047);
+        const breakLift = ankle * smoothstep(tilt * front, -.06, .48) * (.042 + .065 * abs(front));
+        delta.x += weight * (-.22 * turn * turn * x + x - p.x);
+        delta.y += weight * (lerp(yr, yl, share) - sag - trail + breakLift - p.y - ease * (hip.y - (d - rise) - p.y));
+        delta.z += weight * (lerp(zr, zl, share) + z * (1 - .48 * turn * turn) - p.z
+          - ease * (hip.z + z - p.z));
+      }
       // The sweep of the shin grows below the knee. Reserve room between
       // sparse contacts even when the swing of the skirt itself is small.
       const sweep = reach * walking;
       const margin = depth + .014 * smoothstep(delta.lengthSq() + (sweep * front) ** 2, 0, .025);
-      const give = max(sweep, .04 * lap * release);
+      const give = max(sweep, .04 * lap * release, .19 * drape * release);
       guide.set(.5 * side, 0, front).multiplyScalar(.5 * (d - top) * (1 - lap));
+      if (drape) {
+        p.addScaledVector(delta, .6 * drape);
+        delta.multiplyScalar(1 - .6 * drape);
+      }
       left.collide(p, delta, margin, give, guide);
       right.collide(p, delta, margin, give, guide);
-      map.unskin(delta, transform);
+      if (drape) {
+        delta.add(p);
+        p.fromArray(positions, id * 3).applyMatrix4(transform);
+        delta.sub(p);
+      }
+      map.unskin(delta, transform, .32 + .65 * drape);
       delta.toArray(offsets, i * 3);
     }
     apply(positions);
