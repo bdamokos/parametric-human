@@ -11,7 +11,7 @@ import { Color, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import {
-  anatomyOf, planGazeShifts, planReading, sampleOcularGaze,
+  gazeAnatomyOf, planGazeShifts, planReading, sampleOcularGaze,
 } from '../../src/solvers/ocular-gaze.mjs';
 
 const [, , out, pattern = '.'] = process.argv;
@@ -198,7 +198,7 @@ if (frames) {
   const h = assembleHuman(base, { quality: 'standard', irisHex: '#6f8f86', skinHex: '#c28e72', hair: { id: 'short', color: '#3a2a22' },
     wardrobe: [{ id: 'basic_top', color: '#4f6f8f' }, { id: 'basic_shorts', color: '#1d2636' }], pose: { joints: relaxed } });
   h.setPose({ joints: relaxed });
-  const anatomy = anatomyOf(h);
+  const anatomy = gazeAnatomyOf(h);
   const eyes = () => h.bones.eye_l.getWorldPosition(new Vector3()).lerp(h.bones.eye_r.getWorldPosition(new Vector3()), .5);
   const pose = f => ({ ...f.pose, joints: { ...relaxed, ...f.pose.joints } });
   const face = { centre: eyes().add(new Vector3(0, -.07, 0)).toArray(), height: .36, width: 640, pixels: 480, az: 0, el: 1 };

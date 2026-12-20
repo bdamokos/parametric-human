@@ -24,6 +24,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/hair-physics` | `HAIR_STRUCTURES`, `createChainSolver`, `createHairPhysics`, `extractHairColliders` |
 | `parametric-human/solvers/idle-life` | `createIdleLife` |
 | `parametric-human/solvers/portrait-attention` | `createPortraitAttention`, `sampleEyeLife` |
+| `parametric-human/solvers/ocular-gaze` | `createOcularGaze`, `planGazeShifts`, `planReading`, `planInspection`, `appendReading`, `appendInspection`, `sampleOcularGaze`, `samplePupil`, `pupilDiameter`, `pupilSizeFor`, `saccadeDuration`, `saccadeMainSequence`, `gazeAnatomyOf`, `ocularLimits` |
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose` |
 | `parametric-human/solvers/phone-interaction` | `createPhoneInteraction`, `samplePhoneGesture` |
 | `parametric-human/props/phones` | `PHONE_MODELS`, `createPhone` |

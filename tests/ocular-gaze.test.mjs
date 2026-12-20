@@ -8,7 +8,7 @@ import { loadHuman } from 'parametric-human/node';
 import contract from '../src/contract-data.mjs';
 import { sampleEyeLife } from '../src/solvers/portrait-attention.mjs';
 import {
-  anatomyOf, createOcularGaze, limits, mainSequence, planGazeShifts, planInspection, planReading, pupilDiameter,
+  gazeAnatomyOf, createOcularGaze, ocularLimits, saccadeMainSequence, planGazeShifts, planInspection, planReading, pupilDiameter,
   pupilSizeFor, sampleOcularGaze, samplePupil,
 } from '../src/solvers/ocular-gaze.mjs';
 
@@ -55,8 +55,8 @@ test('saccades follow the main sequence with a fast rise and longer deceleration
     }
   }
   // Saturation: doubling a large amplitude adds little peak velocity.
-  assert.ok(mainSequence(60).peakVelocity < 1.15 * mainSequence(40).peakVelocity);
-  assert.ok(mainSequence(60).peakVelocity < 750);
+  assert.ok(saccadeMainSequence(60).peakVelocity < 1.15 * saccadeMainSequence(40).peakVelocity);
+  assert.ok(saccadeMainSequence(60).peakVelocity < 750);
 });
 
 // Catches a model that lands large saccades exactly or never corrects them.
@@ -106,9 +106,9 @@ test('eyes lead, the head follows slowly and gaze holds the target while the eye
 
 // Catches eye angles the rig would clip, including degenerate targets.
 test('eye-in-head angles stay within the contract limits for any target', () => {
-  assert.deepEqual({ ...limits.eyeAim }, contract.pose.eyeAim);
-  assert.deepEqual({ ...limits.headAim }, contract.pose.headAim);
-  assert.equal(limits.neckShare, contract.pose.headShares.neck_01);
+  assert.deepEqual({ ...ocularLimits.eyeAim }, contract.pose.eyeAim);
+  assert.deepEqual({ ...ocularLimits.headAim }, contract.pose.headAim);
+  assert.equal(ocularLimits.neckShare, contract.pose.headShares.neck_01);
   const targets = [ahead(90, 0, 1), ahead(-170, 0, 1), ahead(0, -80, 1), ahead(0, 85, 1), ahead(60, 40, .3), EYE, [0, 1.6, -2]];
   const plan = planGazeShifts({ ...quiet, shifts: targets.map((target, i) => ({ t: i * .9, target })) });
   for (let t = 0; t < 8; t += .004) {
@@ -301,6 +301,41 @@ test('seeking, stepping at any frame size and seeds agree', () => {
   assert.notDeepEqual(planReading(monitor, { seed: 5, text: { lines: 4 } }).events.map(e => e.onset), plan.events.map(e => e.onset));
 });
 
+// Catches a tracked target that never gets its saccade because every call
+// restarts the latency, and a light sensor read every frame that makes each
+// sample slower than the last.
+test('targets and light readings may arrive on every frame', () => {
+  const tracking = createOcularGaze({ ...quiet, seed: 3, luminance: 200 });
+  const once = createOcularGaze({ ...quiet, seed: 3, luminance: 200 });
+  once.setLuminance(5);
+  let frame, reference;
+  for (let i = 0; i < 1200; i++) {
+    const yaw = 10 + 3 * i / 120;
+    tracking.look(ahead(yaw, 0, 2));
+    tracking.setLuminance(5);
+    frame = tracking.step(1 / 120);
+    reference = once.step(1 / 120);
+    if (i > 120) assert.ok(Math.abs(frame.gaze.yaw - yaw) < 3, `frame ${i}: gaze ${frame.gaze.yaw}, target ${yaw}`);
+  }
+  assert.ok(Math.abs(frame.pupilDiameter - reference.pupilDiameter) < .02, frame.pupilDiameter + ' vs ' + reference.pupilDiameter);
+  assert.equal(tracking.plan.pupil.schedule.length, 2);
+
+  const still = createOcularGaze({ ...quiet, seed: 3 });
+  for (let i = 0; i < 600; i++) {
+    still.look(ahead(25, 5, 2));
+    still.step(1 / 60);
+  }
+  assert.equal(still.plan.events.length, 1);
+
+  const flicker = createOcularGaze({ ...quiet, luminance: 100 });
+  for (let i = 0; i < 5000; i++) {
+    flicker.setLuminance(100 + i % 7);
+    frame = flicker.step(1 / 60);
+  }
+  assert.ok(flicker.plan.pupil.schedule.length <= 300, 'history ' + flicker.plan.pupil.schedule.length);
+  assert.ok(frame.pupilDiameter < pupilDiameter(100) + .01 && frame.pupilDiameter > pupilDiameter(106) - .01, 'diameter ' + frame.pupilDiameter);
+});
+
 // Catches silent NaNs from bad input and degenerate surfaces.
 test('inputs are validated and degenerate surfaces stay finite', () => {
   assert.throws(() => planGazeShifts({ shifts: [{ t: 0, target: [0, NaN, 1] }] }), TypeError);
@@ -353,7 +388,7 @@ for (const file of folder ? await readdir(folder) : []) {
     const base = await loadHuman(join(folder, file));
     const h = assembleHuman(base, { quality: 'standard' });
     h.setPose({});
-    const anatomy = anatomyOf(h);
+    const anatomy = gazeAnatomyOf(h);
     const target = [1.1, 1.75, 1.3];
     const plan = planGazeShifts({ ...quiet, anatomy, luminance: 1000, shifts: [{ t: .1, target }] });
     plan.pupil.schedule.push({ t: .6, luminance: .05 });

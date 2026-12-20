@@ -7,12 +7,12 @@ import { sampleEyeLife } from './portrait-attention.mjs';
 
 // The contract's pose limits (contract.pose.eyeAim, headAim, headShares).
 // Solvers stay independent of the assembly layer; a test keeps these equal.
-export const limits = Object.freeze({
+export const ocularLimits = Object.freeze({
   eyeAim: Object.freeze({ yaw: 35, up: 25, down: 30 }),
   headAim: Object.freeze({ yaw: 75, up: 40, down: 50 }),
   neckShare: .4,
 });
-const { eyeAim, headAim } = limits;
+const { eyeAim, headAim } = ocularLimits;
 const DEG = Math.PI / 180;
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
@@ -119,7 +119,7 @@ const minimumJerk = u => {
   return x * x * x * (10 - 15 * x + 6 * x * x);
 };
 
-export function mainSequence(amplitude) {
+export function saccadeMainSequence(amplitude) {
   const duration = saccadeDuration(amplitude), skew = skewOf(amplitude);
   let peak = 0, at = 0;
   for (let i = 1; i < 400; i++) {
@@ -166,30 +166,52 @@ function pupilModel(options) {
 // 3 D (near triad; Kasthurirangan & Glasser 2006 report 0.3–0.5 mm/D).
 const nearShift = distance => -.4 * clamp(1 / Math.max(distance, .05) - .5, 0, 2.5);
 
-function pupilAt(model, t, distance) {
+// The diameter before the near response. The first entry of the schedule is
+// the steady state, or a folded state { luminance, from, diameter } that
+// stands for everything before `from`.
+function pupilRelaxed(model, t) {
   const steady = L => pupilDiameter(L, model);
-  const { schedule, latency } = model;
-  let d = steady(schedule[0].luminance), from = -Infinity, goal = d;
+  const relax = (d, goal, dt) => goal + (d - goal) * Math.exp(-dt / (d > goal ? model.constrict : model.dilate));
+  const { schedule, latency } = model, head = schedule[0];
+  let goal = steady(head.luminance), from = head.from ?? -Infinity, d = head.diameter ?? goal;
+  if (t <= from) return d;
   for (let i = 1; i < schedule.length; i++) {
     const at = schedule[i].t + latency;
     if (at > t) break;
-    if (from > -Infinity) d = goal + (d - goal) * Math.exp(-(at - from) / (d > goal ? model.constrict : model.dilate));
+    if (from > -Infinity) d = relax(d, goal, at - from);
     goal = steady(schedule[i].luminance);
     from = at;
   }
-  if (from > -Infinity) d = goal + (d - goal) * Math.exp(-(t - from) / (d > goal ? model.constrict : model.dilate));
+  return from > -Infinity ? relax(d, goal, t - from) : d;
+}
+
+function pupilAt(model, t, distance) {
+  let d = pupilRelaxed(model, t);
   if (model.near && Number.isFinite(distance)) d += nearShift(distance);
   return clamp(d, 1.5, 9);
 }
 
+// A live light sensor can report every frame: fold changes that have taken
+// effect into the first entry so sampling stays constant-time.
+const pupilHistory = 256;
+function pushLuminance(model, t, luminance) {
+  const schedule = model.schedule;
+  if (schedule.at(-1).luminance === luminance) return;
+  schedule.push({ t, luminance });
+  while (schedule.length > pupilHistory && schedule[1].t + model.latency <= t) {
+    const from = schedule[1].t + model.latency, diameter = pupilRelaxed(model, from);
+    schedule.splice(0, 2, { t: -Infinity, luminance: schedule[1].luminance, from, diameter });
+  }
+}
+
 // --- Plans ------------------------------------------------------------------
 // Rest positions of the neck pivot, head pivot and eye midpoint, measured
-// on the female base standing at the origin. Pass `anatomyOf(figure)` for
+// on the female base standing at the origin. Pass `gazeAnatomyOf(figure)` for
 // another figure.
 const female = { neck: [0, 1.4828, -.0203], head: [0, 1.5982, .0253], eyes: [0, 1.6383, .0997] };
 
 // Read the pivots from a figure that has just been posed with setPose({}).
-export function anatomyOf(figure) {
+export function gazeAnatomyOf(figure) {
   const at = name => {
     const bone = figure?.bones?.[name];
     if (!bone) throw new TypeError('Expected a figure with ' + name);
@@ -202,7 +224,7 @@ export function anatomyOf(figure) {
 
 const defaults = {
   latency: .2, eyeOnly: 16, headRecruitment: 1, headLag: .04, vorGain: .95, vorLatency: .01,
-  blinkThreshold: 30, blinkSlope: 6, neckShare: limits.neckShare,
+  blinkThreshold: 30, blinkSlope: 6, neckShare: ocularLimits.neckShare,
 };
 
 function makePlan(options = {}) {
@@ -677,8 +699,16 @@ export function createOcularGaze(options = {}) {
       return plan;
     },
     look(target, { latency } = {}) {
+      const to = point(target, 'gaze target');
+      if (latency !== undefined) nonnegative(latency, 'latency');
+      // A target that moves again before the eyes have left re-aims the
+      // saccade already in preparation; its latency does not start over.
+      const pending = plan.events[find(plan.events, time) + 1];
       truncate();
-      append(plan, point(target, 'gaze target'), { onset: time + (latency === undefined ? latencyOf(plan) : nonnegative(latency, 'latency')) });
+      const last = (plan.events.at(-1) ?? plan.first).target;
+      if (last[0] === to[0] && last[1] === to[1] && last[2] === to[2]) return;
+      const onset = time + (latency ?? latencyOf(plan));
+      append(plan, to, { onset: pending?.kind === 'shift' ? Math.max(time, Math.min(pending.onset, onset)) : onset });
     },
     read(surface, text) {
       truncate();
@@ -691,7 +721,7 @@ export function createOcularGaze(options = {}) {
     setLuminance(luminance) {
       nonnegative(luminance, 'luminance in cd/m²');
       plan.pupil ??= pupilModel({ ...options.pupil, luminance });
-      plan.pupil.schedule.push({ t: time, luminance });
+      pushLuminance(plan.pupil, time, luminance);
     },
     step(dt, motion) {
       time += nonnegative(dt, 'step seconds');

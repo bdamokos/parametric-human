@@ -6,12 +6,12 @@ The ocular gaze solver moves the eyes, head, lids and pupils the way people do w
 
 ```js
 import { assembleHuman } from 'parametric-human';
-import { anatomyOf, planGazeShifts, sampleOcularGaze } from 'parametric-human/solvers/ocular-gaze';
+import { gazeAnatomyOf, planGazeShifts, sampleOcularGaze } from 'parametric-human/solvers/ocular-gaze';
 
 const human = assembleHuman(base, { quality: 'studio' });
 human.setPose({});
 const plan = planGazeShifts({
-  anatomy: anatomyOf(human),       // pivots of this figure, read in the rest pose
+  anatomy: gazeAnatomyOf(human),       // pivots of this figure, read in the rest pose
   luminance: 120,                  // cd/m², enables the pupil
   shifts: [{ t: 0.5, target: [1.1, 1.7, 1.3] }],
 });
@@ -63,7 +63,7 @@ A surface is `{ origin, right, down, width, height }`: the top-left corner in wo
 | Option | Default | Effect |
 | --- | --- | --- |
 | `seed` | 0 | All random choices. The same seed gives the same plan |
-| `anatomy` | Female base at the origin | `{ neck, head, eyes }` rest positions; use `anatomyOf(figure)` after `setPose({})` |
+| `anatomy` | Female base at the origin | `{ neck, head, eyes }` rest positions; use `gazeAnatomyOf(figure)` after `setPose({})` |
 | `root` | Origin, facing +z | `{ x, y, z, yaw }` of the figure, as `setPose` reads it (yaw in radians) |
 | `start` | 2 m straight ahead | First fixation point |
 | `head` | Aimed at `start` | Initial head `{ yaw, pitch }` |
@@ -85,7 +85,7 @@ Inputs are checked: non-finite numbers throw `TypeError`, out-of-range values `R
 ```js
 import { createOcularGaze } from 'parametric-human/solvers/ocular-gaze';
 
-const gaze = createOcularGaze({ anatomy: anatomyOf(human), luminance: 300 });
+const gaze = createOcularGaze({ anatomy: gazeAnatomyOf(human), luminance: 300 });
 gaze.look([0.4, 1.6, 1.2]);                 // a new target, now
 gaze.read(phoneSurface, { lines: 8 });     // replaces anything not yet started
 gaze.setLuminance(2);                       // walked indoors
@@ -98,13 +98,13 @@ function frame(dt, walk) {
 
 | Method | Effect |
 | --- | --- |
-| `look(target, { latency })` | Schedules a gaze shift to a world point |
+| `look(target, { latency })` | Schedules a gaze shift to a world point. It may be called every frame: a target that moves before the eyes leave re-aims the saccade in preparation, and a moving target is followed in catch-up saccades |
 | `read(surface, text)`, `inspect(regions, settings)` | Start a scan once the current saccade ends |
-| `setLuminance(cdm2)` | Changes the light; the pupil responds after its latency |
+| `setLuminance(cdm2)` | Changes the light; the pupil responds after its latency. It may be called every frame with a sensor reading |
 | `step(dt, motion)` | Advances time and returns a frame. `step(0)` repeats the current frame |
 | `sample(motion)` | The current frame without advancing |
 | `reset()` | Back to the start state |
-| `time`, `plan` | Current time and the accumulated plan, which `sampleOcularGaze` can replay |
+| `time`, `plan` | Current time and the accumulated plan, which `sampleOcularGaze` can replay. The plan keeps the last 256 luminance changes |
 
 Stepping uses the same plan as sampling, so any frame rate follows the same trajectory. Only the VOR delay is interpolated between the motion samples you pass.
 
@@ -136,18 +136,19 @@ The eyes counter-rotate against `head` and `bob` with gain `vorGain` and delay `
 
 **Pupil.** The steady-state entrance pupil is the unified formula of Watson & Yellott (2012): the Stanley & Davies (1995) function of corneal flux density (luminance × field area × monocular factor), with their age term. With a 60° field and both eyes open it gives 7.5 mm at 0.001 cd/m², 5.2 mm at 1, 2.9 mm at 100 and 2.2 mm at 10 000. The change starts 0.25 s after the light changes (Ellis 1981 reports 0.2–0.3 s), then approaches the new size exponentially with a 0.3 s time constant when constricting and 1.5 s when dilating, so constriction completes within about a second and redilation takes several. Fixating closer than 2 m narrows the pupil by 0.4 mm per dioptre, up to 1 mm (near response; Kasthurirangan & Glasser 2006). `pupilSize` is the actual pupil over the iris, before refraction: the entrance pupil divided by the corneal magnification of 1.13 and by an 11.8 mm iris. A 6 mm entrance pupil is therefore 0.45, the package's resting value. `pupilDiameter(luminance, options)` and `pupilSizeFor(diameter, options)` expose the two steps.
 
-`mainSequence(amplitude)` returns `{ duration, peakVelocity, peakAt }` for one saccade and `saccadeDuration(amplitude)` the duration alone. `limits` holds the pose limits the solver respects.
+`saccadeMainSequence(amplitude)` returns `{ duration, peakVelocity, peakAt }` for one saccade and `saccadeDuration(amplitude)` the duration alone. `ocularLimits` holds the pose limits the solver respects.
 
 ## Limits
 
 - The trunk is assumed upright: head angles are relative to a chest aligned with the root. A strong spine lean or twist shifts the line of sight by the same angle.
 - The root yaw is honoured; root pitch and roll are not.
 - The rig's eye range (35°) is narrower than the human one (about 50°), so very large fast shifts complete with the head a little later than in people.
+- Smooth pursuit is not modelled. A moving target is followed in saccades, about five a second.
 - Torsion of the eyes (Listing's law) and of the head about the line of sight is not modelled.
 - Text reading uses character metrics, not words: no skipping of short words or longer fixations on rare ones.
 
 ## Verification
 
-[`tests/ocular-gaze.test.mjs`](../tests/ocular-gaze.test.mjs) measures sampled trajectories against the published ranges: main-sequence duration and peak velocity from 2° to 30°, undershoot and correction, eye onset before head onset with the head at under half the eye's peak velocity, gaze held on target during head catch-up, eye limits for targets in every direction, VOR residual under walking and vibration, reading statistics over 40 lines, microsaccade rate and size, blink coupling, pupil range and dynamics, seek/step agreement at 30 and 240 frames a second, determinism and input validation. With `HUMAN_BASES` set it drives both bases through a large shift and a reading scan and checks that each eye's line of sight passes within 1° of the target on every frame after landing, and that the rendered pupil matches `pupilSize`.
+[`tests/ocular-gaze.test.mjs`](../tests/ocular-gaze.test.mjs) measures sampled trajectories against the published ranges: main-sequence duration and peak velocity from 2° to 30°, undershoot and correction, eye onset before head onset with the head at under half the eye's peak velocity, gaze held on target during head catch-up, eye limits for targets in every direction, VOR residual under walking and vibration, reading statistics over 40 lines, microsaccade rate and size, blink coupling, pupil range and dynamics, targets and light readings arriving every frame, seek/step agreement at 30 and 240 frames a second, determinism and input validation. With `HUMAN_BASES` set it drives both bases through a large shift and a reading scan and checks that each eye's line of sight passes within 1° of the target on every frame after landing, and that the rendered pupil matches `pupilSize`.
 
 `node scripts/studio/ocular-gaze-demo.mjs <out>` writes trace plots (SVG) of a 40° shift, a reading scan, the VOR and the pupil response, and freezes face frames that `scripts/studio/render.py` renders: `gaze-shift-*` stills, a 30 frame-per-second `clip-*` sequence of the same shift, `reading-*` at the start and end of three lines of a book, and `pupil-bright`/`pupil-dim`.

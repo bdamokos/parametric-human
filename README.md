@@ -169,7 +169,7 @@ const frame = idle.sample(seconds, { face, pose: {
 human.setPose({ ...frame.pose, pupilSize: .45 });
 ```
 
-[Idle motion and attention](docs/life.md) covers breathing, blinks, glances, weight shifts and soft-tissue motion.
+[Idle motion and attention](docs/life.md) covers breathing, blinks, glances, weight shifts and soft-tissue motion. [Ocular gaze](docs/ocular-gaze.md) plans saccades with the head following the eyes, reading scans, gaze held steady while walking and pupils that follow the light.
 
 ![The same eye with pupil radius at 22, 45 and 72 percent of iris radius](docs/media/optics.webp)
 
