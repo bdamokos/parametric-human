@@ -4,7 +4,7 @@ import { MathUtils, Vector3 } from 'three';
 import { posedWriter } from './garment.mjs';
 import { worldPoint } from './math.mjs';
 
-export function sleeveFit(figure, mesh, depth) {
+export function sleeveFit(figure, mesh, depth, passes = 24) {
   const { bones } = figure, { geometry } = mesh;
   const { position } = geometry.attributes;
   const anchors = ['l', 'r'].map(s => worldPoint(bones['upperarm_' + s]));
@@ -54,7 +54,7 @@ export function sleeveFit(figure, mesh, depth) {
       for (const { i, p } of points) mesh.getVertexPosition(i, p);
       // A stretched panel bridges the crease between the deltoid and
       // chest. The relaxation distance decays at the edges of the patch.
-      for (let pass = 0; pass < 24; pass++) {
+      for (let pass = 0; pass < passes; pass++) {
         for (const { p, next, neighbours, strength, side } of points) {
           if (!lift[side]) continue;
           next.setScalar(0);

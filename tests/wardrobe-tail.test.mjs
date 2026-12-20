@@ -1,0 +1,190 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Ray, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { createGarmentMotion } from 'parametric-human/solvers';
+import { motionPanels } from '../src/shared/cloth.mjs';
+import { eachFace, firstCrossing } from './support/clearance.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value });
+const standing = both('shoulder', { abduct: 13 });
+const seated = { ...standing, ...both('hip', { raise: 100, abduct: 8 }), ...both('knee', { flex: 110 }) };
+const step = { ...standing, hip_l: { raise: 32 }, hip_r: { raise: -17 }, knee_r: { flex: 26 } };
+const tail = (figure, level) => motionPanels(figure)
+  .find(p => p.kind === 'tails' && figure.lod[level].includes(p.mesh)).mesh;
+
+function outfit(t, ...wardrobe) {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe, quality: 'standard' });
+  t.after(() => figure.dispose());
+  return figure;
+}
+
+// Follow paired stitches, including the little corners of the irregular
+// upper cut. An opening here can expose a void where skin was removed.
+test('the waist stays sewn when one leg lifts, the lap folds and the torso turns', t => {
+  const figure = outfit(t, 'peacoat');
+  for (const level of [0, 1]) {
+    const mesh = tail(figure, level);
+    const upper = figure.lod[level].find(m => m !== mesh && m.material.name === mesh.material.name && !m.userData.coatInsert);
+    const p = new Vector3(), q = new Vector3(), cuts = new Map(), pairs = [];
+    const key = (mesh, i) => mesh.getVertexPosition(i, p).toArray().join(',');
+    for (let i = 0; i < upper.geometry.attributes.position.count; i++) cuts.set(key(upper, i), i);
+    for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+      const match = cuts.get(key(mesh, i));
+      if (match !== undefined) pairs.push([match, i]);
+    }
+    assert.ok(pairs.length >= 20, 'missing common waistline');
+    const top = upper.geometry.attributes.uv, skirt = mesh.geometry.attributes.uv;
+    for (const [a, b] of pairs) {
+      assert.equal(top.getX(a), skirt.getX(b), 'warp jumps across the seam');
+      assert.equal(top.getY(a), skirt.getY(b), 'weft jumps across the seam');
+    }
+    for (const joints of [step, seated, { ...step, spine: { twist: 29, lean: 13 } }, standing]) {
+      figure.setPose({ joints });
+      for (const [a, b] of pairs) {
+        upper.getVertexPosition(a, p);
+        mesh.getVertexPosition(b, q);
+        assert.ok(p.distanceTo(q) < 1e-6, 'open seam at ' + p.toArray());
+        p.fromBufferAttribute(upper.geometry.attributes.normal, a);
+        q.fromBufferAttribute(mesh.geometry.attributes.normal, b);
+        assert.ok(p.distanceTo(q) < 1e-5, 'hard shading break at the waist');
+      }
+    }
+  }
+});
+
+// A raised lap can leave an opening between the waist of the trousers
+// and the front panel even when their triangles never intersect.
+function checkLining(figure, mesh) {
+  const centre = figure.bones.spine_01.getWorldPosition(new Vector3());
+  const rays = new Set(), point = new Vector3();
+  for (const height of [.012, .035, .063, .089]) {
+    const origin = centre.clone();
+    origin.y += height * figure.root.scale.y;
+    for (const a of [-.50, .025, .50]) rays.add(new Ray(origin, new Vector3(Math.sin(a), 0, Math.cos(a))));
+  }
+  eachFace(mesh, face => {
+    for (const ray of rays) if (ray.intersectTriangle(...face, false, point)) rays.delete(ray);
+    return !rays.size;
+  });
+  assert.equal(rays.size, 0, 'uncovered waist inside the seated lap');
+}
+
+test('the cardigan opens below its button band and covers the sides of the hips', t => {
+  const figure = outfit(t, 'cardigan');
+  const hip = figure.bones.thigh_l.getWorldPosition(new Vector3());
+  for (const level of [0, 1]) {
+    const mesh = tail(figure, level);
+    function covered(x, y) {
+      const ray = new Ray(new Vector3(x, y, hip.z), new Vector3(0, 0, 1)), hit = new Vector3();
+      return eachFace(mesh, face => !!ray.intersectTriangle(...face, false, hit));
+    }
+    assert.ok(covered(0, hip.y + .084));
+    assert.ok(!covered(0, hip.y - .05));
+    for (const x of [-hip.x, hip.x]) assert.ok(covered(x, hip.y - .05));
+  }
+});
+
+// Probe just inside and outside each possible leading edge. A central
+// strip or a reversed facing would put the step on the wrong side.
+test('the blazer crosses the button line on opposite sides for the two cuts', t => {
+  for (const family of ['male', 'female']) {
+    const figure = assembleHuman(syntheticHuman({ family }), { wardrobe: ['blazer'], quality: 'low' });
+    t.after(() => figure.dispose());
+    const origin = figure.bones.spine_01.getWorldPosition(new Vector3());
+    origin.y += .005;
+    for (const level of [0, 1]) {
+      function front(x) {
+        const ray = new Ray(origin.clone(), new Vector3(0, 0, 1)), hit = new Vector3();
+        ray.origin.x = x;
+        let z = -Infinity;
+        eachFace(tail(figure, level), face => {
+          if (ray.intersectTriangle(...face, false, hit)) z = Math.max(z, hit.z);
+        });
+        assert.ok(Number.isFinite(z));
+        return z;
+      }
+      const step = sign => front(.028 * sign) - front(.036 * sign);
+      const side = family === 'male' ? -1 : 1;
+      assert.ok(step(side) > step(-side) + .001, family + ' facing fails to cross centre');
+    }
+  }
+});
+
+test('the hoodie rib gathers unevenly over the hips and returns to the same folds', t => {
+  const figure = outfit(t, 'hoodie');
+  for (const level of [0, 1]) {
+    const { position } = tail(figure, level).geometry.attributes;
+    const initial = position.array.slice();
+    const span = Math.max(...initial.filter((_, i) => i % 3 === 0));
+    const low = sign => {
+      let y = Infinity;
+      for (let i = 0; i < position.count; i++) {
+        if (sign * position.getX(i) > .84 * span) y = Math.min(y, position.getY(i));
+      }
+      assert.ok(Number.isFinite(y));
+      return y;
+    };
+    assert.ok(Math.abs(low(1) - low(-1)) > .002, 'level or mirrored rib at the hips');
+    figure.setPose({ joints: step });
+    figure.setPose({ joints: standing });
+    assert.deepEqual(position.array, initial, 'the relaxed folds changed on a repeated pose');
+  }
+});
+
+test('the coat lags a turn at the hem, leaves the waist fixed and sheds all motion on reset', t => {
+  const figure = outfit(t, 'field_jacket'), motion = createGarmentMotion(figure);
+  figure.setLOD(0);
+  const position = tail(figure, 0).geometry.attributes.position;
+  const coarse = tail(figure, 1).geometry.attributes.position;
+  const base = position.array.slice(), other = coarse.array.slice();
+  const hip = figure.bones.thigh_l.getWorldPosition(new Vector3()).applyMatrix4(tail(figure, 0).bindMatrixInverse);
+  motion.settle();
+  for (let i = 1; i <= 8; i++) {
+    figure.setPose({ root: { yaw: i * .08 }, joints: standing });
+    motion.step(1 / 30);
+  }
+  function offset() {
+    let displacement = 0, n = 0;
+    for (let i = 0; i < position.count; i++) {
+      const x = base[3 * i], y = base[3 * i + 1], z = base[3 * i + 2];
+      if (y > hip.y + .06) assert.equal(position.getX(i), x, 'waist drifted');
+      if (y < hip.y - .135 && z > .09) {
+        displacement += position.getX(i) - x;
+        n++;
+      }
+    }
+    return displacement / n;
+  }
+  assert.ok(offset() < -.002, 'front hem did not trail the turn');
+  assert.deepEqual(coarse.array, other, 'hidden LOD moved');
+  motion.step(1 / 30);
+  assert.ok(offset() < -.001, 'lost inertia at a stop');
+  motion.reset();
+  assert.deepEqual(position.array, base);
+});
+
+// The full triangles catch an intrusion between vertices, including
+// the moving pleats and the inside face of the turned hem.
+for (const bottom of ['trousers', 'pleated_skirt']) {
+  test('the peacoat clears ' + bottom + ' through a stride and a seat', t => {
+    const figure = outfit(t, bottom, 'peacoat'), motion = createGarmentMotion(figure);
+    const bending = { ...standing, ...both('hip', { raise: 60, abduct: 6 }), ...both('knee', { flex: 67 }) };
+    for (const level of [0, 1]) {
+      figure.setLOD(level);
+      const mesh = tail(figure, level), layer = figure.lod[level].filter(m => m.material.name === 'Garment_bottom');
+      assert.ok(layer.length);
+      const base = mesh.geometry.attributes.position.array.slice();
+      for (const joints of [standing, step, bending, seated]) {
+        figure.setPose({ joints });
+        motion.step(1 / 30);
+        const hit = firstCrossing(layer, [mesh]);
+        if (hit) assert.fail('layer crossing at ' + hit.point.toArray());
+        if (joints === seated) checkLining(figure, mesh);
+      }
+      figure.setPose({ joints: standing });
+      assert.deepEqual(mesh.geometry.attributes.position.array, base, 'seat deformation persisted');
+    }
+  });
+}

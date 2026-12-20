@@ -1,0 +1,324 @@
+import { facedPanel } from './notions.mjs';
+import { selected } from './patterns.mjs';
+import { Color, MathUtils, Vector3 } from 'three';
+import { motionPanels } from '../shared/cloth.mjs';
+import { frontTurn, overlapSide, shade } from './coat-details.mjs';
+import { buttonhole, cuff, sewButton, sleeveVent } from './coat-lapel-buttons.mjs';
+import { oxford, oxfordStand, ribInsert } from './coat-lapel-shirt.mjs';
+import { neckline, opening as neckOpening } from './shirt-collars.mjs';
+
+const { sin, cos, PI, min, max } = Math;
+const { lerp, smoothstep } = MathUtils;
+const sides = [-1, 1];
+
+// A pressed collar bridges the hollow above the clavicle. Fit a periodic
+// quadratic spline through samples from the actual neck seam. The sparse
+// side sections then turn smoothly even on the coarse pattern.
+export function collarEdge(ctx) {
+  const at = neckline(ctx), count = 40, step = 2 * PI / count;
+  const sample = (i, d, h) => {
+    const a = (i + count) % count * step - PI;
+    const p = at(a, d, h), seam = at(a, 0, h);
+    // At the shoulder a given depth in the pattern can run almost twice
+    // as far across the cloth. Limit the actual width of the turned leaf.
+    const reach = Math.hypot(p.x - seam.x, p.z - seam.z);
+    return reach > .74 * d ? seam.lerp(p, .74 * d / reach) : p;
+  };
+  return (a, d, h) => {
+    const t = (a + PI) / step, i = Math.round(t), f = t - i;
+    const l = .5 * (.5 - f) ** 2, r = .5 * (.5 + f) ** 2;
+    return sample(i, d, h).multiplyScalar(1 - l - r)
+      .addScaledVector(sample(i - 1, d, h), l).addScaledVector(sample(i + 1, d, h), r);
+  };
+}
+
+function draft(ctx, face, peak) {
+  const { shoulder, neck, belt } = ctx;
+  const sx = shoulder.x / .18, sy = (neck.y - belt) / .47;
+  const low = (neckOpening(ctx) - belt) / sy;
+  // The straight extension continues into the roll. The two break lines
+  // cross well above the fastening, where the shirt first shows through.
+  const single = !peak && ctx.figure.meta.family === 'female';
+  const start = peak ? .203 : single ? .100 : .097, gorge = peak ? .369 : .398;
+  const extension = peak ? .079 : .032 / sx;
+  const opening = t => (peak ? .049 : .062) * t + .0024 * sin(PI * t)
+    - extension * max(0, 1 - t) ** (peak ? 3 : 2.45);
+  let cross = 0;
+  while (opening(cross) < 0) cross += .005;
+  const at = collarEdge(ctx), stand = peak ? null : oxfordStand(ctx, at, low);
+  return { face, sx, sy, belt, low, at, stand, peak, single, start, gorge, opening, rolls: new Map(),
+    hand: overlapSide(ctx), cross, throat: lerp(start, gorge, cross) };
+}
+
+// Pick stitching catches only the face of the cloth. Follow its contour
+// directly, even where an edge leaves the supporting body panel.
+function pick(ctx, count, line, dye) {
+  if (ctx.level || ctx.simple) return;
+  for (let i = 0; i < count; i++) {
+    ctx.grid(1, 1, (u, v) => line((i + .16 + .53 * v) / count, u - .5), dye);
+  }
+}
+
+// One piece from the break at the waist to the gorge. The fold is a
+// return, a rounded roll, a shallow hollow and a turned free edge. As it
+// reaches the top button the roll loses both its height and its width.
+function lapel(ctx, cut, s) {
+  const { grid, main, trim, level, simple } = ctx;
+  const { face, peak, start, opening, hand, cross } = cut;
+  const fine = !level && !simple, rows = fine ? 38 : 20, cols = fine ? 18 : 10;
+  const cloth = main.clone().lerp(trim, .14);
+  const top = cut.gorge;
+  const tip = peak ? .407 : .359;
+  // Measure across the roll, giving the notch a long, straight gorge.
+  // Keep the outside corner within the armscye on narrow shoulders.
+  const width = peak ? .091 : MathUtils.clamp((cut.single ? .069 : .076) / cut.sx, .071, .079);
+  // Carry a little fullness through the belly of the lapel, with a
+  // straight run into the button line and a crisp corner at the notch.
+  const spread = v => .0016 + width * v + (peak ? .006 : .0095 * smoothstep(v, 0, .34)) * sin(PI * v);
+  function leaf(u, v, lift = 0) {
+    const x = opening(v) + spread(v) * u;
+    const y = lerp(start, lerp(top, tip, u), v);
+    const turn = smoothstep(v, 0, .34);
+    const roll = .0105 * sin(PI * u ** .54) * (1 - .63 * u);
+    // The underlap stays pressed until it emerges from under the roll.
+    const free = s === hand ? 1 : smoothstep(v, cross - .14, cross + (peak ? .18 : .11));
+    const profile = peak ? .0032 + (.0042 + roll) * (1 - u)
+      + .0019 * sin(PI * u) - .0019 * smoothstep(u, .93, 1)
+      : .0017 + (.0084 + 1.41 * roll) * max(0, 1 - u) ** 1.88 + .0013 * sin(PI * u)
+        - .0011 * smoothstep(u, .94, 1);
+    const z = .00045 + free * (.00275 + turn * profile);
+    return face(s * x, y, z + lift);
+  }
+  grid(cols, rows, (u, v) => leaf(u, v), u =>
+    shade(cloth, 1.035 + .115 * sin(PI * u ** .64) - .10 * smoothstep(u, .94, 1)));
+  if (!peak) {
+    // The full facing follows the face around the break line. The
+    // pressed double layer is visible beneath the lifted free edge.
+    grid(cols, rows, (u, v) => leaf(u, v, -.0028), u => shade(cloth, .67 + .13 * u));
+  }
+  grid(peak ? 4 : 7, rows, (u, v) => {
+    const p = leaf(0, v);
+    p.x += s * (.0025 * u - (peak ? .0017 : .0048) * sin(PI * u)) * smoothstep(v, 0, .34);
+    p.z = lerp(p.z, face(p.x / cut.sx, (p.y - cut.belt) / cut.sy, .0003).z, u ** 1.35);
+    return p;
+  }, u => shade(cloth, 1 - .64 * u));
+  grid(3, rows, (u, v) => leaf(peak ? 1 - .025 * u * u : 1 + .010 * sin(PI * u),
+    v, -(peak ? .0035 : .0028) * u),
+    u => shade(cloth, 1 - .61 * u));
+  grid(cols, 2, (u, v) => leaf(u, 1, -.0032 * v), (_, v) => shade(cloth, .98 - .5 * v));
+  pick(ctx, peak ? 32 : 46, (v, d) => {
+    const t = lerp(s === hand ? .16 : cross + .07, .975, v);
+    return leaf(1 - (.0035 + .00055 * d) / (peak ? .002 + .067 * t : spread(t)), t, .00036);
+  }, shade(main, .79));
+  if (s > 0) {
+    // Work a slanting boutonnière through the rolled panel itself.
+    const slit = (x, y, h) => leaf(.67 + x / (peak ? .083 : spread(.881)),
+      .881 + (y + (peak ? -.48 : .19) * x) / (top - start), h + .00036);
+    buttonhole(ctx, slit, shade(main, .81), .022, peak ? .0037 : .0026);
+  }
+  return leaf;
+}
+
+// Follow the roll line over the shoulders, then turn the upper collar
+// down over its stand. The front shares the gorge seam with the lapel up
+// to the notch. Beyond that point each leaf has its own free corner.
+function collar(ctx, cut, s, leaf) {
+  const { main, trim, grid, level, simple } = ctx;
+  const { at, stand, face, low, sx, sy, belt, peak } = cut;
+  const fine = !level && !simple, rows = fine ? 40 : 22, cols = fine ? (peak ? 16 : 20) : 10;
+  const cloth = main.clone().lerp(trim, .32);
+  const angle = (u, t) => s * lerp(peak ? 1.13 + .15 * u : .95 + .33 * u, PI, t);
+  const radial = a => new Vector3(sin(a), 0, cos(a));
+  function back(u, t, lift = 0) {
+    const a = angle(u, t);
+    const p = at(a, .003 + (peak ? .052 : .041) * u ** 1.18, .0035 + lift);
+    if (stand) {
+      // Nest the wool roll against the measured shirt band, leaving the
+      // linen fold proud all the way around the nape. Ease out to the
+      // shoulder over the width of the turned leaf.
+      const roll = stand(a, .56, .0066 + lift);
+      return p.lerp(roll, (1 - u) ** 2).addScaledVector(radial(a), .003 * sin(PI * u));
+    }
+    const height = lerp(.006, .016, smoothstep(t, 0, .34));
+    p.y += height * (1 - u) ** 1.7;
+    p.z += .002 * (1 - u);
+    return p.addScaledVector(radial(a), .008 * (1 - u) + .0035 * sin(PI * u));
+  }
+  grid(rows, 5, (t, v) => at(angle(0, t), .012, .006).lerp(back(0, t), v),
+    (_, v) => shade(trim, .66 + .3 * v));
+  function upper(u, v, h = 0) {
+    if (v >= .5) return back(u, 2 * v - 1, h);
+    const t = 2 * v, notch = peak ? .34 : .40;
+    const seam = leaf(min(u, notch), 1, peak ? .0009 : .00048);
+    if (u > notch) {
+      const tip = peak ? face(s * .111, .406, .006) : face(s * .121, .402, .0036);
+      seam.lerp(tip, (u - notch) / (1 - notch));
+    }
+    const turn = back(u, 0);
+    const arch = face(s * lerp(peak ? .066 : .061, .099, u), peak ? min(.429, low - .014) : .432,
+      .0035 + (peak ? .010 : .016) * (1 - u) + .003 * sin(PI * u));
+    const p = seam.lerp(arch, t).lerp(arch.lerp(turn, t), t);
+    const y = (p.y - belt) / sy;
+    const limit = peak ? low : .45;
+    if (y < limit - .004) {
+      const floor = face(p.x / sx, y, .0038 + .009 * (1 - u) + .004 * sin(PI * u)).z;
+      p.z += max(0, floor - p.z) * smoothstep(t, 0, .3) * smoothstep(limit - y, .004, .022);
+    }
+    return p.addScaledVector(radial(angle(u, 0) * t), h);
+  }
+  const facing = !peak && facedPanel(cut, s, cols, rows / 2, (u, t) => upper(u, t / 2));
+  grid(cols, rows, (u, v) => facing && v <= .5 ? facing(u, v * 2) : upper(u, v), (u, v) =>
+    shade(cloth, !v ? .77 : 1 + .095 * sin(PI * u) - .08 * smoothstep(u, .94, 1)));
+  if (!peak) {
+    // Continue the turned inner edge of the lapel to the shoulder.
+    // The shirt below follows this same line, including on coarse cuts.
+    const rim = Array.from({ length: rows / 2 + 1 }, (_, i) => upper(0, i / rows));
+    grid(6, rows / 2, (u, v) => {
+      const p = rim[Math.round(v * rows / 2)].clone();
+      p.x += s * (.0025 * u - .0048 * sin(PI * u)) * (1 - v);
+      p.z -= .013 * u ** 1.35 * (1 - v * v);
+      return p;
+    }, u => shade(cloth, 1 - .64 * u));
+  }
+  grid(2, rows, (u, v) => upper(1, v, -.0032 * u), u => shade(cloth, 1 - .58 * u));
+  grid(cols, 2, (u, v) => upper(u, 0, -.0028 * v), (_, v) => shade(cloth, .84 - .47 * v));
+  pick(ctx, 40, (v, d) => upper(.933 + d * .013, .025 + v * .975, .00054), shade(main, .75));
+}
+
+// A pressed TV fold. One corner of the second turn sits just above
+// the first, with a round, doubled selvage along each horizontal edge.
+function pocketSquare(grid, at) {
+  const linen = new Color('#fffaf0');
+  for (const back of [true, false]) {
+    function fold(u, v, h = 0) {
+      const x = back ? .384 + .502 * u : .342 + .569 * u;
+      const top = 1.65 - .058 * u - .034 * sin(PI * u) + (back ? .135 - .226 * u : 0);
+      const d = (back ? .0011 : .0027) + .00048 * sin(PI * u) - .00031 * u ** 7;
+      return at(x + .006 * v, lerp(.90, top, v), lerp(.00065, d, smoothstep(v, 0, .35)) + h);
+    }
+    const dye = shade(linen, back ? .88 : 1);
+    grid(20, 6, (u, v) => fold(u, v), (u, v) => shade(dye, .85 + .15 * v - .11 * u ** 10));
+    grid(20, 5, (u, v) => {
+      const p = fold(u, 1, -.00074 * (1 - cos(PI * v)));
+      p.y += .00074 * sin(PI * v);
+      return p;
+    }, (_, v) => shade(dye, 1.03 - .25 * v));
+    for (const edge of [0, 1]) {
+      grid(2, 6, (u, v) => fold(edge, v, -.0015 * u), u => shade(dye, .90 - .21 * u));
+    }
+  }
+}
+
+// Press the inside end of the welt down where it slips beneath the lapel.
+export function breastPocket(ctx, face, length = .075) {
+  const { grid, main } = ctx;
+  const at = (u, v, z) => face(.062 + length * u + .0013 * v,
+    .234 + .012 * u + .014 * v - .0015 * sin(PI * u), z);
+  const turn = u => smoothstep(u, .33, .58) * smoothstep(1 - u, 0, .12);
+  grid(20, 2, (u, v) => at(u, .93 + .16 * v, .0008), shade(main, .44));
+  const lip = (u, v) => .0017 + turn(u) * (.00045 + .00075 * sin(PI * v) + .0017 * v);
+  grid(20, 6, (u, v) => at(u, v, lip(u, v)), (u, v) => shade(main, !v ? .54 : v === 1 ? .93 : 1.08));
+  grid(20, 2, (u, v) => at(u, 1, lerp(lip(u, 1), .0006, v)), (_, v) => shade(main, .85 - .44 * v));
+  // The handkerchief uses the finer cotton weave of the shirt.
+  return cotton => pocketSquare(cotton.grid, at);
+}
+
+// The cutaway is already sewn. Take the matching row of the facing
+// directly from it, including its pitch, instead of projecting onto the
+// coarser coat beneath. Even a small step here casts a transverse shadow.
+export function waistTurn({ figure, level, belt, mesh }) {
+  const tail = motionPanels(figure).find(p => p.kind === 'tails' &&
+    p.mesh.material.name === mesh.material.name && figure.lod[level].includes(p.mesh));
+  const row = new Map();
+  if (!tail) return row;
+  const { position, normal } = tail.mesh.geometry.attributes;
+  for (let i = 0; i < position.count; i++) {
+    if (position.getY(i) !== Math.fround(belt) || position.getZ(i) <= 0) continue;
+    const x = position.getX(i), z = position.getZ(i);
+    if (row.has(x) && row.get(x).z >= z) continue;
+    const nz = normal.getZ(i);
+    const slope = Math.abs(nz) > .08 ? MathUtils.clamp(-normal.getY(i) / nz, -.38, .38) : 0;
+    row.set(x, { z, slope });
+  }
+  return row;
+}
+
+function fastening(ctx, cut) {
+  const { grid, main } = ctx;
+  const { face, hand, peak, sx, start, gorge, throat, opening } = cut;
+  // A full forepart, with just the last 1.5 mm turned in. The leading
+  // edge meets the facing below the waist at the same physical station.
+  const edge = y => y > start ? opening((y - start) / (gorge - start)) * sx
+    : peak ? -sx * lerp(.068, .079, y / start) : -.032;
+  const cols = frontTurn.length - 1, seam = waistTurn(ctx), lower = .021;
+  // The second horn stays on the underlap. A little ease over its rim
+  // lifts the outer cloth, with the unoccupied eye just past centre.
+  const loose = -.029 * hand;
+  const ease = (x, y) => peak || cut.single ? 0
+    : .0053 * (1 - smoothstep(Math.hypot(x - loose, y - lower), .010, .021));
+  grid(cols, ctx.level ? 20 : 36, (u, v) => {
+    const [x, h] = frontTurn[Math.round(u * cols)];
+    const y = v < .5 ? 2 * v * start : lerp(start, throat, 2 * v - 1);
+    const sink = smoothstep(y, start + .018, throat);
+    const p = face(hand * (edge(y) + x) / sx, y, lerp(h, -.0004, sink));
+    const stitch = seam.get(Math.fround(p.x)), d = p.y - ctx.belt;
+    if (stitch && d < .023) p.z = lerp(stitch.z + d * stitch.slope, p.z, smoothstep(d, .004, .023));
+    p.z += ease(p.x, y);
+    return p;
+  }, u => shade(main, !u ? .61 : u < .16 ? .87 : 1.015));
+  if (peak) return;
+  for (const y of cut.single ? [start] : [lower, start]) {
+    // The eye sits on the centre line under the shank. The worked slit
+    // extends into the forepart, a few millimetres past the button rim.
+    buttonhole(ctx, (x, dy, h) => {
+      const offset = hand * (.0085 - x);
+      return face(offset / sx, y + dy, .0029 + ease(offset, y + dy) + h * .55);
+    }, shade(main, .91), .023, .0023);
+    // The unfastened underlap has sprung out towards the cutaway.
+    // Part of the horn rim peeks out beyond the unoccupied eye.
+    const lift = y === lower ? .0001 : .0037;
+    const centre = y === lower ? loose : 0;
+    sewButton(ctx, (x, dy, h) => face((x + centre) / sx, y + dy, lift + h), .0098, 'horn', .14 + y * 4);
+  }
+}
+
+// A dart gradually takes in the fullness at the waist. Fade the needle
+// marks as the seam runs out below the breast and above the hip pocket.
+export function dart({ grid, main, level }, surface, s, back) {
+  const length = back ? .30 : .157;
+  const fold = v => smoothstep(v, 0, .23) * (1 - smoothstep(v, .61, 1));
+  grid(4, level ? 16 : 30, (u, v) => {
+    const x = back ? .086 + .010 * v : .071 + .014 * v;
+    const dip = .00015 * sin(2 * PI * u) * fold(v);
+    return surface(s * (x - .0025 * sin(PI * v) + .0025 * (u - .5)), .007 + length * v, .00034 + dip);
+  }, (u, v) => shade(main, 1 + (u === .5 ? -.14 : u === .25 ? .045 : 0) * fold(v)));
+}
+
+export function tailoredFront(details, ctx, peak = false) {
+  const { strip, face, reverse, main } = details;
+  const cut = draft(ctx, face, peak);
+  const cuffs = [];
+  // The sleeve vent is cut from the same cloth right through to the
+  // wrist. Only the turned underside takes the darker facing dye.
+  const { position, color } = ctx.geometry.attributes;
+  for (let i = 0; i < position.count; i++) {
+    if (Math.abs(position.getX(i)) < 1.65 * ctx.shoulder.x || ctx.inset[i] > .033 || ctx.inset[i] < .002) continue;
+    color.setXYZ(i, main.r, main.g, main.b);
+  }
+  for (const s of sides) {
+    const leaf = lapel(ctx, cut, s);
+    collar(ctx, cut, s, leaf);
+    if (!peak) {
+      const wrist = cuff(ctx, s, ctx.spec.sleeve);
+      cuffs.push(wrist);
+      sleeveVent(ctx, wrist);
+      dart(ctx, face, s, false);
+      dart(ctx, reverse, s, true);
+    }
+  }
+  fastening(ctx, cut);
+  if (!peak) cut.square = breastPocket(ctx, face, cut.single ? .067 : .075);
+  if (!peak || selected(ctx.recipe, 'oxford_shirt')) oxford(ctx, cut, cuffs);
+  else ribInsert(ctx, cut);
+  strip([0, .0005], [0, .439], .0022, shade(main, .62), .002, reverse);
+}

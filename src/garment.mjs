@@ -1,5 +1,6 @@
 // Fit clothing to an assembled body and let it deform with the same weights.
 import { BufferAttribute, BufferGeometry, MathUtils, Matrix4, SkinnedMesh, Triangle, Uint16BufferAttribute, Vector3 } from 'three';
+import { withHardware } from './wardrobe/textiles.mjs';
 import { attachMesh } from './attach.mjs';
 import { releaseShared, shareGeometry } from './geometry.mjs';
 
@@ -241,7 +242,7 @@ export function posedWriter(mesh) {
 
 export function bindGarment(figure, geometry, material, { lod = [0, 1] } = {}) {
   if (!geometry.attributes.skinIndex || !geometry.attributes.skinWeight) throw new Error('Call transferSkin first');
-  const mesh = new SkinnedMesh(geometry, material);
+  const mesh = new SkinnedMesh(geometry, withHardware(geometry, material));
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   return attachMesh(figure, mesh, { lod });

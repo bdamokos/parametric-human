@@ -1,0 +1,83 @@
+import { garmentGrain } from './grain.mjs';
+import { Color, MathUtils } from 'three';
+import { contract } from '../contract.mjs';
+import { bindGarment, hideCovered } from '../garment.mjs';
+import { worldPoint } from '../math.mjs';
+import { sleeveFit } from '../sleeves.mjs';
+import { tailor } from '../tailoring.mjs';
+import { armTest, coversTop, limbLength, waist } from './patterns.mjs';
+import { bodice } from './bodice.mjs';
+import { sleeveData } from './sleeve-pattern.mjs';
+import { motionPanel } from '../shared/cloth.mjs';
+import { sew } from './notions.mjs';
+import { textile } from './textiles.mjs';
+
+// The shell keeps the same sewn waist as the foundation pieces. Each
+// pattern can reshape it before refinement and add trims after cutting.
+export function upper(spec) {
+  const { slot = 'top', long, sleeve = .74, vee = 0 } = spec;
+  return {
+    slots: [slot],
+    install({ figure, recipe, options, own }) {
+      if (spec.weave === 'oxford' && options.buttoned !== undefined && typeof options.buttoned !== 'boolean') {
+        throw new TypeError('Expected a boolean for oxford_shirt.buttoned');
+      }
+      if (slot === 'top' && coversTop(recipe)) return;
+      const simple = figure.detail.cloth === 'simple';
+      const material = textile(slot, own, simple, spec.weave);
+      const main = new Color(options.color ?? spec.color);
+      const edge = options.trim ?? spec.trim, trim = edge == null ? main.clone().multiplyScalar(.84) : new Color(edge);
+      const neck = worldPoint(figure.bones.neck_01), shoulder = worldPoint(figure.bones.upperarm_l);
+      const belt = waist(figure) + (spec.waistRise ?? 0);
+      // A buttoned Oxford reaches the stand across the entire chest.
+      // Cut away the throat only when its two foreparts are open.
+      const opening = spec.weave === 'oxford' && (options.buttoned ?? true) ? 0 : vee;
+      const height = neck.y + .012 * figure.nativeHeight + (spec.neck ?? 0);
+      const length = long ? limbLength(figure, 'lowerarm_', 'hand_', sleeve)
+        : limbLength(figure, 'upperarm_', 'lowerarm_', sleeve);
+      const restore = [], fits = [], motion = sleeveData(figure, spec);
+      for (const level of [0, 1]) {
+        const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
+        const arm = armTest(figure, body), atNeck = new Uint8Array(body.geometry.attributes.position.count);
+        function cover(p, i) {
+          if (arm(i)) return length(p);
+          const z = p.z - neck.z;
+          const plunge = opening * Math.max(0, 1 - Math.abs(p.x) / (spec.veeWidth ?? .075)) * MathUtils.smoothstep(z, .01, .048);
+          const collar = height - p.y - .35 * z + .58 * Math.max(0, Math.hypot(p.x, z) - .065) - plunge;
+          atNeck[i] = collar <= .006;
+          return Math.min(p.y - belt, collar);
+        }
+        const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder };
+        const { geometry, depth, inset, seam } = bodice(ctx, cover);
+        own(geometry);
+        Object.assign(ctx, { geometry, inset });
+        if (spec.shape) {
+          spec.shape(ctx);
+          geometry.computeVertexNormals();
+        }
+        // Cut the placket separately for each pattern, omitting the fixed
+        // centre zip used by the foundation jacket.
+        const yoke = spec.yoke && (p => spec.yoke(p, ctx));
+        const interior = tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam });
+        const mesh = bindGarment(figure, geometry, material, { lod: level });
+        if (spec.extend) fits.push(spec.extend({ ...ctx, mesh, inset: interior }));
+        const details = spec.decorate && sew({ ...ctx, mesh, inset: interior }, spec.decorate);
+        if (details) spec.finishDetails?.(details, ctx);
+        garmentGrain(figure, mesh, 'bodice');
+        if (motion.length) {
+          motionPanel(figure, mesh, 'sleeve', motion);
+          if (details) motionPanel(figure, details, 'sleeve', motion);
+        }
+        if (!simple) fits.push(sleeveFit(figure, mesh, interior, level ? 6 : 24));
+        restore.push(hideCovered(body, i => depth[i] > (long && arm(i) ? .021 : 0) && !atNeck[i], {
+          tuck: i => Math.min(depth[i] * .5, .015),
+        }));
+      }
+      return {
+        update() { for (const fit of fits) fit.update(); },
+        afterPose(state) { for (const fit of fits) fit.afterPose(state); },
+        dispose() { for (const undo of restore.reverse()) undo(); },
+      };
+    },
+  };
+}

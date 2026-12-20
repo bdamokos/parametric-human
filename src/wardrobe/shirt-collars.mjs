@@ -1,0 +1,99 @@
+// Follow the neck opening around the back, including the drop at the
+// front of a V. Each contour is a fixed distance inside the pattern.
+import { MathUtils, Vector3 } from 'three';
+
+const { PI, sin, atan2 } = Math;
+const step = .010;
+
+// On a coarse cut the lowest vertex of the V can sit between two
+// samples of the front panel. Start below the entire lip so no ray can
+// pass through the opening and pick up the back of the shirt.
+export function opening({ geometry, inset, neck }) {
+  const { position } = geometry.attributes;
+  let low = Infinity;
+  for (let i = 0; i < position.count; i++) {
+    if (inset[i] > .0001 || Math.abs(position.getX(i)) > .060 || position.getZ(i) < neck.z + .025) continue;
+    const y = position.getY(i);
+    if (y > neck.y - .19) low = Math.min(low, y);
+  }
+  return Number.isFinite(low) ? low : neck.y - .14;
+}
+
+export function neckline({ geometry, inset, neck }) {
+  const { position, normal } = geometry.attributes, index = geometry.index.array;
+  const rings = Array.from({ length: 9 }, () => []);
+  const point = (attr, i) => new Vector3().fromBufferAttribute(attr, i);
+  for (let k = 0; k < index.length; k++) {
+    // Only the ascending half-edge contributes a sample at each crossing.
+    const a = index[k], b = index[k % 3 === 2 ? k - 2 : k + 1];
+    if (inset[a] >= inset[b] || position.getY(a) < neck.y - .19 || Math.abs(position.getX(a)) > .155) continue;
+    for (let i = Math.ceil(inset[a] / step); i < rings.length && i * step < inset[b]; i++) {
+      const t = (i * step - inset[a]) / (inset[b] - inset[a]);
+      const p = point(position, a).lerp(point(position, b), t);
+      const n = point(normal, a).lerp(point(normal, b), t);
+      rings[i].push({ p, n, angle: atan2(p.x, p.z - neck.z) });
+    }
+  }
+  for (const ring of rings) {
+    ring.sort((a, b) => a.angle - b.angle);
+    const first = ring[0], last = ring.at(-1);
+    ring.unshift({ ...last, angle: last.angle - 2 * PI });
+    ring.push({ ...first, angle: first.angle + 2 * PI });
+  }
+  function sample(ring, angle, lift) {
+    const j = ring.findIndex(p => p.angle > angle);
+    const a = ring[j - 1], b = ring[j], t = (angle - a.angle) / (b.angle - a.angle);
+    return a.p.clone().lerp(b.p, t).addScaledVector(a.n.clone().lerp(b.n, t).normalize(), lift);
+  }
+  return (angle, distance, lift = .002) => {
+    if (angle === PI) angle = -PI;
+    const i = Math.floor(distance / step);
+    return sample(rings[i], angle, lift).lerp(sample(rings[i + 1], angle, lift), distance / step - i);
+  };
+}
+
+// A rolled binding sewn to the cut edge. The centre of the rib stands
+// proud of the two lines of stitching.
+export function binding({ grid, level, trim }, at, width, stripe) {
+  grid(level ? 36 : 64, 6, (u, v) => at((2 * u - 1) * PI, v * width, .0014 + .002 * sin(PI * v)),
+    (_, v) => v === 2 / 3 && stripe ? stripe : trim);
+}
+
+// The two leaves meet at the back. The turn of the cloth rounds over
+// the neck seam, then lies flat at the points and along the outer edge.
+export function collar(ctx, at, { dye, start, spread, length, tipping, buttonDown, camp }) {
+  const { grid, level, main, trim, button } = ctx;
+  const edge = dye.clone().multiplyScalar(.69);
+  const rows = level ? 6 : 10, cols = level ? 16 : 28;
+  for (const side of [-1, 1]) {
+    const leaf = (t, v, lift = 0) => {
+      // Concentrate the subdivisions where the point turns back up.
+      const u = t * (.45 + .55 * t);
+      const angle = MathUtils.lerp(start, PI, u) + spread * v * (1 - u) ** 3;
+      const drop = MathUtils.lerp(.033, length, (1 - u) ** 8);
+      const roll = .003 + .009 * sin(PI * v ** .7);
+      const point = at(side * angle, drop * v, roll + lift);
+      // The deep camp notch exposes more of the stand when the
+      // shoulders roll forward. Spread the leaf over the clavicle.
+      if (camp) {
+        const stand = sin(angle) ** 2 * MathUtils.smoothstep(u, .02, .23);
+        point.x += side * .012 * stand;
+        point.y += .005 * stand;
+      }
+      return point;
+    };
+    if (camp) {
+      // Revere below the notch, with the upper leaf turned over it.
+      grid(8, 5, (u, v) => at(side * (.036 + .35 * u + (.035 + .29 * u) * v),
+        .003 + (.017 + .047 * u) * v, .003 + .003 * sin(PI * v)),
+      (u, v) => v === 1 || u === 1 ? trim : main);
+    }
+    grid(cols, rows, leaf, (u, v) => v === 1 || u === 0 ? edge : dye);
+    if (tipping) grid(cols, 1, (u, v) => leaf(u, .80 + .075 * v, .0013), tipping);
+    if (buttonDown) {
+      const tip = leaf(.05, .715);
+      tip.z += .0028;
+      button(tip, .0043, buttonDown);
+    }
+  }
+}

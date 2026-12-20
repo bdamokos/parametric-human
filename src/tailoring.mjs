@@ -41,7 +41,7 @@ export function fabric(slot, own, simple = false, color = 0xffffff) {
 
 // Split the longer edges so gathered fabric can bend between body landmarks.
 // Share midpoints, skin influences and distance to the cut edge.
-function refine(geometry, inset) {
+function refine(geometry, inset, seam) {
   const { position, skinIndex, skinWeight } = geometry.attributes;
   const points = [...position.array], joints = [...skinIndex.array], weights = [...skinWeight.array];
   const blend = skinBlender(geometry.attributes), triangles = [], midpoints = new Map();
@@ -53,6 +53,7 @@ function refine(geometry, inset) {
     q.fromBufferAttribute(position, b);
     if (p.distanceToSquared(q) < .016 ** 2) return -1;
     const id = inset.push((inset[a] + inset[b]) * .5) - 1;
+    if (seam) seam.push((seam[a] + seam[b]) * .5);
     points.push(...p.lerp(q, .5).toArray());
     const skin = blend([[a, .5], [b, .5]]);
     for (let i = 0; i < 4; i++) {
@@ -194,9 +195,11 @@ function joinPanels(points, triangles) {
 
 // Cut the colour boundaries into the triangles. A narrow zip or cuff could
 // otherwise disappear between adjacent vertices on the coarser mesh.
-export function tailor(figure, geometry, inset, level, slot, main, trim, full) {
-  if (!level) refine(geometry, inset);
-  const { shoulder, belt } = drape(figure, geometry, inset, slot, full);
+export function tailor(figure, geometry, inset, level, slot, main, trim, full, finish) {
+  if (!level) refine(geometry, inset, finish?.seam);
+  const { shoulder, belt } = finish?.shaped
+    ? { shoulder: worldPoint(figure.bones.upperarm_l), belt: worldPoint(figure.bones.spine_01).y + .012 }
+    : drape(figure, geometry, inset, slot, full);
   const zip = slot === 'outerwear';
   const { position, normal } = geometry.attributes, blend = skinBlender(geometry.attributes);
   const points = [], normals = [], colors = [], weights = [], joints = [], triangles = [], uv = [], depth = [];
@@ -204,7 +207,7 @@ export function tailor(figure, geometry, inset, level, slot, main, trim, full) {
     main.clone().multiplyScalar(.62), main.clone().lerp(trim, .19), trim.clone().multiplyScalar(.54)];
   const vertices = Array.from({ length: position.count }, (_, i) => ({
     p: new Vector3().fromBufferAttribute(position, i), n: new Vector3().fromBufferAttribute(normal, i),
-    depth: inset[i], parts: [[i, 1]],
+    depth: inset[i], parts: [[i, 1]], seam: finish?.seam?.[i],
   }));
   const edges = new Map();
   function between(a, b, d, e) {
@@ -214,6 +217,7 @@ export function tailor(figure, geometry, inset, level, slot, main, trim, full) {
     if (edges.has(key)) return edges.get(key);
     const cut = {
       p, n: a.n.clone().lerp(b.n, t), depth: MathUtils.lerp(a.depth, b.depth, t),
+      seam: finish?.seam && MathUtils.lerp(a.seam, b.seam, t),
       parts: [...a.parts.map(([i, w]) => [i, w * (1 - t)]), ...b.parts.map(([i, w]) => [i, w * t])],
     };
     edges.set(key, cut);
@@ -268,7 +272,7 @@ export function tailor(figure, geometry, inset, level, slot, main, trim, full) {
     if (ring.length < 3) return;
     if (slot !== 'bottom') {
       // Raglan sleeves join the neck band and run down to the underarm.
-      const seam = v => Math.abs(v.p.x) - .42 * shoulder.x - .58 * (shoulder.y + .075 - v.p.y);
+      const seam = finish?.seam ? v => v.seam : v => Math.abs(v.p.x) - .42 * shoulder.x - .58 * (shoulder.y + .075 - v.p.y);
       if (ring.every(v => seam(v) < -.004)) return paint(ring, 0);
       if (ring.every(v => seam(v) > .005)) return paint(ring, 5);
       stripes(ring, seam, [[-.002, 0], [.001, 4], [.004, zip ? 2 : 5]], part => paint(part, 5));
@@ -290,7 +294,11 @@ export function tailor(figure, geometry, inset, level, slot, main, trim, full) {
     if (ring.length < 3) return;
     const rib = zip ? .037 : full ? .030 : .016;
     if (ring.every(v => v.depth > rib + .003)) return panel(ring);
-    stripes(ring, v => v.depth, [[.002, 6], [rib - .004, 1], [rib - .002, 6], [rib, 1]], panel);
+    const edges = [[.002, 6], [rib - .004, 1], [rib - .002, 6], [rib, 1]];
+    // A close parallel row confines the transition from rib to body dye
+    // to the actual stitch width, even on a large coarse triangle.
+    if (finish) edges.push([rib + .0009]);
+    stripes(ring, v => v.depth, edges, panel);
   }
   const { array } = geometry.index;
   for (let i = 0; i < array.length; i += 3) {
@@ -303,7 +311,11 @@ export function tailor(figure, geometry, inset, level, slot, main, trim, full) {
         ring = right;
       }
     }
-    bands(ring);
+    if (finish?.yoke) {
+      // Split the padded yoke and a narrow strip for the seam. A shared
+      // vertex between distant rows would spread the dye over a triangle.
+      stripes(ring, v => finish.yoke(v.p), [[-.0015], [.0015]], bands);
+    } else bands(ring);
   }
   if (zip) addZip({ vertices: [...edges.values()], palette, paint, level });
   const floats = (name, data, size) => geometry.setAttribute(name, new BufferAttribute(new Float32Array(data), size));

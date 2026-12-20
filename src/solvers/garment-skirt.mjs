@@ -1,0 +1,286 @@
+// The yoke follows the body. Below it, solve the swing of the skirt as
+// a whole and constrain a coarse grid on the posed fabric against the legs.
+// Interpolate displacements, so pleats and turned edges keep their depth.
+import { MathUtils, Matrix3, Matrix4, Vector3 } from 'three';
+
+const { clamp, lerp, smoothstep } = MathUtils;
+const { abs, sin, cos, sqrt, min, max, PI } = Math;
+
+// Exact underdamped response for a constant load over this frame.
+function spring(omega, damping) {
+  const decay = damping * omega, rate = sqrt(omega * omega - decay * decay);
+  let x = 0, speed = 0;
+  return ({ dt, settle }, target) => {
+    if (settle) {
+      speed = 0;
+      return x = target;
+    }
+    if (!dt) return x;
+    const e = Math.exp(-decay * dt), c = e * cos(rate * dt), s = e * sin(rate * dt) / rate;
+    const error = x - target;
+    x = target + error * (c + decay * s) + speed * s;
+    speed = speed * (c - decay * s) - error * omega * omega * s;
+    return x;
+  };
+}
+
+function beltTail({ start, rows, cols, length }, positions, map) {
+  const rate = 5.3 / sqrt(length), swing = spring(rate, .43), lift = spring(1.45 * rate, .5);
+  const knot = new Vector3(), p = new Vector3();
+  const mid = start + Math.floor(cols / 2), root = map.parts(mid);
+  const left = new Vector3(), right = new Vector3();
+  const sections = Array.from({ length: rows + 1 }, (_, j) => {
+    const first = start + j * (cols + 1), t = j / rows;
+    return { first, a: map.parts(first), b: map.parts(first + cols), t, free: t ** 1.6 };
+  });
+  function edge(delta, id, parts, seat, t) {
+    const transform = map.matrix(parts);
+    if (seat) {
+      // Guide both edges out from the knot and onto the rising lap.
+      p.fromArray(positions, 3 * id).applyMatrix4(transform);
+      delta.y += seat * (knot.y + .088 * t - p.y);
+      delta.z += seat * (knot.z + t * length * (.41 + .31 * t) - p.z);
+    }
+    map.unskin(delta, transform);
+  }
+  return (frame, lag, seat) => {
+    const { turn, gravity, acceleration } = frame;
+    const across = swing(frame, clamp(.0026 * (gravity.x - acceleration.x) - .006 * turn + .033 * lag, -.026, .026))
+      * (1 - .76 * seat);
+    const up = lift(frame, clamp(-.001 * acceleration.y + .017 * abs(lag) + 2.8 * across * across, -.003, .012));
+    if (frame.hidden) return;
+    const out = abs(across) * .34 + max(0, up);
+    if (seat) knot.fromArray(positions, 3 * mid).applyMatrix4(map.matrix(root));
+    for (let j = 1; j <= rows; j++) {
+      const { first, a, b, t, free } = sections[j];
+      left.set(free * across, free * up, free * out);
+      right.copy(left);
+      edge(left, first, a, seat, t);
+      edge(right, first + cols, b, seat, t);
+      for (let i = 0; i <= cols; i++) {
+        const k = 3 * (first + i), u = i / cols;
+        positions[k] += lerp(left.x, right.x, u);
+        positions[k + 1] += lerp(left.y, right.y, u);
+        positions[k + 2] += lerp(left.z, right.z, u);
+      }
+    }
+  };
+}
+
+// Spend more samples across the bridge, where the skin weights switch
+// sides. Each grid point tracks a real stitch, including the lap correction.
+const top = .213;
+function lattice(cloth, length, moving) {
+  const around = 36, rows = Math.ceil((length - top) / .062);
+  const nodes = Array.from({ length: (rows + 1) * around }, () => ({ score: Infinity, trough: Infinity }));
+  const offsets = new Float32Array(nodes.length * 3);
+  const links = [];
+  function track(index, stitch, x, y) {
+    const node = nodes[index], score = x * x + y * y;
+    // The sample may lie on the ridge of a pleat. Its clearance must
+    // also protect the deepest fold that will inherit this correction.
+    node.trough = min(node.trough, stitch.lift);
+    if (score < node.score) {
+      node.score = score;
+      node.stitch = stitch;
+    }
+  }
+  for (const stitch of cloth) {
+    const { a, d, id } = stitch;
+    if (d < top) continue;
+    moving[id] = 1;
+    const u = (.5 + (a + .16 * sin(2 * a)) / (2 * PI)) * around;
+    const v = rows * min(1, (d - top) / (length - top));
+    const i = min(around - 1, Math.floor(u)), j = min(rows - 1, Math.floor(v));
+    const l = j * around + i, r = j * around + (i + 1) % around;
+    const x = u - i, y = v - j;
+    track(l, stitch, x, y);
+    track(r, stitch, 1 - x, y);
+    track(l + around, stitch, x, 1 - y);
+    track(r + around, stitch, 1 - x, 1 - y);
+    // The four interpolation weights stay fixed through every pose.
+    links.push({ k: id * 3, l: 3 * l, r: 3 * r,
+      w00: (1 - x) * (1 - y), w10: x * (1 - y), w01: (1 - x) * y, w11: x * y });
+  }
+  function apply(positions) {
+    const stride = 3 * around;
+    for (let i = 0; i < links.length; i++) {
+      const { k, l, r, w00, w10, w01, w11 } = links[i];
+      const a = l + stride, b = r + stride;
+      positions[k] += w00 * offsets[l] + w10 * offsets[r] + w01 * offsets[a] + w11 * offsets[b];
+      positions[k + 1] += w00 * offsets[l + 1] + w10 * offsets[r + 1] + w01 * offsets[a + 1] + w11 * offsets[b + 1];
+      positions[k + 2] += w00 * offsets[l + 2] + w10 * offsets[r + 2] + w01 * offsets[a + 2] + w11 * offsets[b + 2];
+    }
+  }
+  return { nodes, offsets, apply, around };
+}
+
+// Skin only the proxy stitches. Keep the same linear map for taking
+// their corrections back into the vertex buffer before GPU skinning.
+function skin(mesh) {
+  const { skeleton, geometry } = mesh;
+  const { skinIndex, skinWeight } = geometry.attributes;
+  const palette = [], joints = [], blend = new Matrix4(), inverse = new Matrix3();
+  return {
+    parts(id) {
+      const parts = [];
+      for (let j = 0; j < 4; j++) {
+        const i = skinIndex.getComponent(id, j), w = skinWeight.getComponent(id, j);
+        if (!w) break;
+        if (!palette[i]) {
+          palette[i] = new Matrix4();
+          joints.push({ bone: skeleton.bones[i], inverse: skeleton.boneInverses[i], m: palette[i] });
+        }
+        parts.push({ w, matrix: palette[i] });
+      }
+      return parts;
+    },
+    update() {
+      for (let i = 0; i < joints.length; i++) {
+        const { m, bone, inverse } = joints[i];
+        m.multiplyMatrices(mesh.bindMatrixInverse, bone.matrixWorld).multiply(inverse);
+      }
+    },
+    matrix(parts) {
+      if (parts.length === 1) return parts[0].matrix;
+      const data = blend.elements;
+      for (let j = 0; j < 16; j++) data[j] = parts[0].w * parts[0].matrix.elements[j];
+      for (let i = 1; i < parts.length; i++) {
+        const { w, matrix } = parts[i];
+        for (let j = 0; j < 16; j++) data[j] += w * matrix.elements[j];
+      }
+      return blend;
+    },
+    unskin(delta, transform) {
+      inverse.setFromMatrix4(transform);
+      if (abs(inverse.determinant()) < .03) delta.setScalar(0);
+      else delta.applyMatrix3(inverse.invert()).clampLength(0, .32);
+    },
+  };
+}
+
+function leg(figure, mesh, side, fit) {
+  const hip = new Vector3(), knee = new Vector3(), ankle = new Vector3();
+  const thigh = new Vector3(), shin = new Vector3(), normal = new Vector3();
+  const upper = figure.bones['thigh_' + side], lower = figure.bones['calf_' + side], foot = figure.bones['foot_' + side];
+  const calf = clamp(fit.leg - fit.hip.x, .065, .085) + .019;
+  const cap = calf + .002, thick = clamp(fit.front - .032, .097, .127);
+  // Skinning can carry the bridge right through the opposite shin during
+  // a turn. Find the capsule's support plane from a point outside the
+  // pattern, then measure the actual stitch against that same plane.
+  function project(p, delta, start, axis, upper, margin, give, guide) {
+    normal.subVectors(p, start).add(guide);
+    const along = normal.dot(axis), length2 = axis.lengthSq();
+    const t = clamp(along / length2, 0, 1);
+    normal.addScaledVector(axis, -t);
+    const distance = normal.length();
+    normal.divideScalar(max(1e-6, distance));
+    const gap = distance - normal.dot(guide), travel = normal.dot(delta);
+    const cushion = .025;
+    if (gap + travel >= .15 + margin + cushion) return;
+    const end = clamp((along - guide.dot(axis) + delta.dot(axis)) / length2, 0, 1);
+    // Both capsules share the knee cap. The quads sit ahead of the
+    // thigh axis and the belly of the calf behind the shin.
+    const belly = upper ? 1 - smoothstep(min(t, end), .51, .95) : smoothstep(max(t, end), 0, .24);
+    const taper = upper ? 0 : smoothstep(min(t, end), .38, 1);
+    const r = upper ? lerp(cap, thick, belly) : lerp(cap, calf, belly) - .025 * taper;
+    const shift = upper ? .021 * belly / fit.thigh : (-.026 * belly + .015 * taper) / fit.shin;
+    const support = r + margin + shift * (normal.y * axis.z - normal.z * axis.y);
+    // Ease into contact with a quadratic ramp tangent to the hard stop.
+    // Limit separation at rest, where the fitted pattern is more precise.
+    const error = support - gap - travel;
+    if (error <= -cushion) return;
+    const push = error >= cushion ? error : (error + cushion) ** 2 / (4 * cushion);
+    const correction = min(push, give - travel);
+    if (correction > 0) delta.addScaledVector(normal, correction);
+  }
+  return {
+    ankle, thigh,
+    update() {
+      hip.setFromMatrixPosition(upper.matrixWorld).applyMatrix4(mesh.bindMatrixInverse);
+      knee.setFromMatrixPosition(lower.matrixWorld).applyMatrix4(mesh.bindMatrixInverse);
+      ankle.setFromMatrixPosition(foot.matrixWorld).applyMatrix4(mesh.bindMatrixInverse);
+      thigh.subVectors(knee, hip);
+      shin.subVectors(ankle, knee);
+    },
+    collide(p, delta, margin, give, guide) {
+      project(p, delta, hip, thigh, true, margin, give, guide);
+      project(p, delta, knee, shin, false, margin, give, guide);
+    },
+  };
+}
+
+export function skirtMotion(figure, mesh, { fit, cloth, tails, flare }, moving) {
+  const { length, hip, thigh, rise } = fit;
+  const positions = mesh.geometry.attributes.position.array;
+  const { nodes, offsets, apply, around } = lattice(cloth, length, moving);
+  const map = skin(mesh), left = leg(figure, mesh, 'l', fit), right = leg(figure, mesh, 'r', fit);
+  const ties = tails.map(tail => beltTail(tail, positions, map));
+  for (const { start, rows, cols } of tails) moving.fill(1, start, start + (rows + 1) * (cols + 1));
+  const freedom = .32 + .68 * sqrt(flare / .152);
+  const frequency = 12 - 5 * freedom;
+  const lateral = spring(frequency, .48), forward = spring(frequency * 1.09, .54);
+  const twist = spring(frequency * 1.25, .48), stride = spring(frequency * 1.3, .61);
+  const lift = spring(15, .55), spread = spring(10, .63);
+  const p = new Vector3(), delta = new Vector3(), guide = new Vector3();
+  for (const node of nodes) {
+    if (!node.stitch) continue;
+    const { a, d } = node.stitch;
+    node.parts = map.parts(node.stitch.id);
+    node.side = sin(a);
+    node.front = cos(a);
+    node.drop = freedom * clamp((d - top) / (length - top), 0, 1);
+    node.release = smoothstep(d, top, min(.5, length));
+    node.support = 1 - .63 * smoothstep(d - rise - thigh, .02, .26);
+    node.reach = .055 + max(0, d - rise - thigh);
+    node.depth = node.stitch.lift - node.trough;
+  }
+  return frame => {
+    const { gravity, acceleration, turn } = frame;
+    left.update();
+    right.update();
+    // Seated fabric rests on the lap. Keep motion below the knees and
+    // fade out the release from separate legs as both thighs lift.
+    const lap = smoothstep(min(left.thigh.z, right.thigh.z) / thigh, .45, .94);
+    // Combine knee and ankle separation continuously. The feet can pass
+    // each other while one is lifted and the knees are still apart.
+    const split2 = frame.stride ** 2 + (left.ankle.z - right.ankle.z) ** 2 + (left.ankle.y - right.ankle.y) ** 2;
+    const walking = split2 / (.11 ** 2 + split2) * (1 - lap);
+    const bridge = (.38 + .38 * freedom) * walking;
+    const lag = stride(frame, frame.stride) - frame.stride;
+    const dx = lateral(frame, clamp((gravity.x - acceleration.x) * .014, -.079, .079));
+    const dz = forward(frame, clamp((gravity.z - acceleration.z) * .013, -.071, .071));
+    const dy = lift(frame, clamp(-acceleration.y * .0016, -.009, .019));
+    const angle = twist(frame, clamp(-turn * .067, -.26, .26));
+    const out = spread(frame, min(.034, .0036 * turn * turn));
+    if (!frame.hidden) map.update();
+    const seat = lap * smoothstep(min(left.thigh.y, right.thigh.y) / thigh, -.43, .14);
+    for (let i = 0; i < ties.length; i++) ties[i](frame, lag, seat);
+    if (frame.hidden) return;
+    if (!lap && walking + abs(lag) + abs(dx) + abs(dy) + abs(dz) + abs(angle) + abs(out) < 1e-7) return;
+    for (let i = around; i < nodes.length; i++) {
+      const { stitch, side, front, parts, release, drop, support, depth, reach } = nodes[i];
+      if (!stitch) continue;
+      const { id, d, x, z } = stitch;
+      const transform = map.matrix(parts);
+      p.fromArray(positions, id * 3).applyMatrix4(transform);
+      const swing = drop * (1 - lap * support), ease = bridge * release;
+      const sx = dx + angle * z + out * side;
+      const sz = dz - angle * x + out * front + clamp(lag, -.4, .4) * .16 * side;
+      const up = dy + (sx * sx + sz * sz) / (2 * (length - top));
+      delta.set(sx * swing, up * swing + ease * (hip.y - (d - rise) - p.y),
+        sz * swing + ease * (hip.z + z - p.z));
+      // The sweep of the shin grows below the knee. Reserve room between
+      // sparse contacts even when the swing of the skirt itself is small.
+      const sweep = reach * walking;
+      const margin = depth + .014 * smoothstep(delta.lengthSq() + (sweep * front) ** 2, 0, .025);
+      const give = max(sweep, .04 * lap * release);
+      guide.set(.5 * side, 0, front).multiplyScalar(.5 * (d - top) * (1 - lap));
+      left.collide(p, delta, margin, give, guide);
+      right.collide(p, delta, margin, give, guide);
+      map.unskin(delta, transform);
+      delta.toArray(offsets, i * 3);
+    }
+    apply(positions);
+  };
+}

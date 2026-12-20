@@ -7,9 +7,11 @@ import { releaseShared, shareGeometry } from './geometry.mjs';
 import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
 import { installOptics } from './optics.mjs';
+import { selectPatterns } from './wardrobe/patterns.mjs';
 import { resolveTargets } from './plugins.mjs';
 import { createPoseBridge } from './pose-bridge.mjs';
 import { rebind } from './rebind.mjs';
+import { registerMotion } from './shared/cloth.mjs';
 import { createSockets } from './sockets.mjs';
 import { tintSkin } from './studio.mjs';
 
@@ -73,6 +75,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
   const requestedHeight = preset('stature', r.stature);
   // Library parts are plugins too. They go on after the caller's own plugins.
   const all = [...plugins, ...library.resolve(r)], allowed = resolveTargets(meta, all);
+  selectPatterns(r, library.wardrobe);
   registry.variant(r.family, r.variant);
   if (registry.get(meta.family).stage !== meta.stage) throw new RangeError('Wrong stage for ' + meta.family);
   if (r.family !== meta.family || r.variant !== meta.variant) {
@@ -125,6 +128,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
   const stature = Object.entries(identity).reduce((sum, [name, w]) => sum + w * (meta.statureOffsets[name] ?? 0), meta.nativeHeight);
   const scale = requestedHeight ? requestedHeight / stature : 1;
   const figure = { root, bones, skeleton, lod, meta, quality, detail, recipe: r, nativeHeight: stature, plugins: new Map(), state: null };
+  const motion = registerMotion(figure);
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
   figure.socket = createSockets(figure, identity);
@@ -154,12 +158,14 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     }
     // A wink on top of a blink must not push the lid past closed.
     for (const name of ['blink_l', 'blink_r']) if (frame[name]) frame[name] = Math.min(frame[name], 1 - (frame.blink ?? 0));
+    motion.restore();
     setWeights(meshes, frame);
     return Object.assign({}, ...installed.map(hook => hook.update?.(entry)));
   };
   figure.dispose = () => {
     if (disposed) return;
     disposed = true;
+    motion.dispose();
     root.removeFromParent();
     for (const hook of installed.reverse()) hook.dispose?.();
     for (const release of cleanup.reverse()) release();
@@ -196,6 +202,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       if (shown) show(0);
       try {
         figure.state = pose(entry);
+        motion.pose(figure.state.pose);
         for (const hook of installed) hook.afterPose?.(figure.state, entry);
       } finally {
         if (shown) show(shown);

@@ -1,0 +1,246 @@
+import { MathUtils, Quaternion, Vector3 } from 'three';
+import { fittedPositions } from '../garment.mjs';
+import { armTest } from './patterns.mjs';
+import { jersey } from './foundation.mjs';
+import { worldPoint, Z } from '../math.mjs';
+
+const { smoothstep, lerp } = MathUtils;
+const { sin, cos, PI, max, min } = Math;
+const bell = d => Math.exp(-d * d);
+const fold = d => bell(d) - .56 * bell(d + 1.55);
+
+// Blend almost linearly through the elbow, easing out at both ends.
+// Concentrating the turn at the hinge inverts the inside of a deep fold.
+function elbowTurn(t, span) {
+  const x = MathUtils.clamp(t / span, -1, 1);
+  return .5 + x * (.625 - .125 * x ** 4);
+}
+
+function forearmLine({ bones }, side, share) {
+  const elbow = worldPoint(bones['lowerarm_' + side]);
+  const axis = worldPoint(bones['hand_' + side]).sub(elbow);
+  const length = axis.length();
+  return { side, elbow, axis: axis.normalize(), length, cuff: length * share };
+}
+
+// Save the cutting lines before the first pose. Sewn details use the
+// same lines, even when the solver is attached with the arms raised.
+export function sleeveData(figure, { long, sleeve = .74 }) {
+  return long ? ['l', 'r'].map(side => forearmLine(figure, side, sleeve)) : [];
+}
+
+// Take three measurements from the fitted figure. Use broad sections
+// and allow for taper between skin rings, especially on the coarse mesh.
+// The cloth spans the hollow above the elbow in one continuous line.
+function measure(figure, body, upper, arm, end) {
+  const onArm = armTest(figure, body);
+  const { elbow, axis, length } = arm;
+  const points = fittedPositions(body), p = new Vector3();
+  let biceps = .045, forearm = .036, wrist = .024;
+  for (let i = 0; i < points.length; i += 3) {
+    if (!onArm(i / 3)) continue;
+    p.fromArray(points, i).sub(elbow);
+    const u = p.dot(upper), v = p.dot(axis);
+    if (u + v < 0) {
+      if (u < -.154 || u > -.047) continue;
+      const r = p.addScaledVector(upper, -u).length();
+      if (r < .083) biceps = max(biceps, r - .20 * max(0, -u - .118));
+    } else if (v > .023 && v < length) {
+      const r = p.addScaledVector(axis, -v).length();
+      if (r > .080) continue;
+      forearm = max(forearm, r);
+      wrist = max(wrist, r - .27 * max(0, end - .016 - v));
+    }
+  }
+  return { biceps, forearm, wrist };
+}
+
+// Ease can break into a broad fold or several smaller ones. Start from
+// opposite ends of the underarm seam on the two sleeves. Work in metres
+// on the pattern so the crests stay put through poses and LOD switches.
+function breaks(long, split, slack) {
+  if (!long) return split
+    ? (t, d, x, z) => (.58 - .42 * x) * (.0032 * fold((d - .031 - .012 * x - .008 * z) / .013)
+      + .0021 * fold((d - .072 + .023 * x - .009 * z) / .018))
+    : (t, d, x, z) => (.7 - .3 * x) * .0039 * fold((d - .046 + .017 * z - .012 * slack) / .019);
+
+  // Keep the outside point of the elbow taut. Let the fronts of the
+  // diagonal folds die out at different distances around the arm.
+  const drop = .015 * slack;
+  if (split) return (t, d, x, z) => {
+    const inside = smoothstep(z - .17 * x, -.70, .78);
+    const high = fold((t + .083 - drop - .015 * x - .020 * z) / .019);
+    const pinch = fold((t + .009 + .033 * x + .008 * z) / .015);
+    const low = fold((t - .038 + drop - .029 * x - .012 * z) / .014);
+    const gather = fold((d - .070 + .019 * x - .013 * z) / .018);
+    return inside * (.0034 * high + .0059 * pinch)
+      + .0042 * low * smoothstep(z + .58 * x, -.56, .92)
+      + .0031 * gather * (.62 - .38 * x);
+  };
+  return (t, d, x, z) => {
+    const inside = smoothstep(z + .28 * x, -.74, .66);
+    const high = fold((t + .045 + drop - .034 * x - .014 * z) / .018);
+    const low = fold((t - .022 + .031 * x - .009 * z) / .016);
+    const gather = fold((d - .063 - drop + .015 * z - .017 * x) / .016);
+    return inside * (.0060 * high + .0039 * low)
+      + .0042 * gather * (.64 + .36 * x) + .0021 * fold((t - .071 - .034 * z) / .024) * (1 - inside);
+  };
+}
+
+function blendSkin(from, to, t) {
+  const weights = new Map(from.map(([id, w]) => [id, w * (1 - t)]));
+  for (const [id, w] of to) weights.set(id, (weights.get(id) ?? 0) + w * t);
+  const top = [...weights].sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const total = top.reduce((sum, [, w]) => sum + w, 0);
+  return top.map(([id, w]) => [id, w / total]);
+}
+
+export function sleevePattern({ figure, body, side, spec, level, simple, rim, vertex, indices }) {
+  const { long, sleeve = .74, ease = .010, slot, weave } = spec;
+  const fine = !simple && !level, sign = side === 'l' ? 1 : -1;
+  const arm = forearmLine(figure, side, sleeve), { elbow, axis } = arm;
+  const upper = elbow.clone().sub(worldPoint(figure.bones['upperarm_' + side]));
+  const length = upper.length(), end = long ? arm.cuff : (sleeve - 1) * length;
+  const band = long ? .030 : .016, start = min(-.55 * length, end - band - .019);
+  upper.normalize();
+  const out = Z.clone().cross(upper).normalize().multiplyScalar(sign);
+  const lowerOut = out.clone().applyQuaternion(new Quaternion().setFromUnitVectors(upper, axis));
+  const joint = name => figure.skeleton.bones.indexOf(figure.bones[name + '_' + side]);
+  const half = joint('upperarm_half'), shoulder = joint('upperarm'), lower = joint('lowerarm');
+  const { biceps, forearm, wrist } = measure(figure, body, upper, arm, end);
+  const jacket = slot === 'outerwear', soft = weave === 'fleece' || weave === 'cashmere';
+  const suit = weave === 'hopsack', fineKnit = weave === 'cashmere';
+  const stiff = jacket && ['hopsack', 'tweed', 'melton', 'wool', 'denim'].includes(weave);
+  const slack = smoothstep(ease, .008, .020), split = side === (stiff || soft ? 'l' : 'r');
+  const crease = breaks(long, split, slack);
+  const relief = suit ? 1.10 : stiff ? 1.15 : fineKnit ? 1.22 : soft ? 1.48 : weave === 'crepe' ? .79 : 1.34;
+  const fitted = jersey(spec) && figure.meta.family === 'female';
+  const room = .005 + .38 * ease + (jacket ? .001 : 0) + (!long && level ? .004 : 0)
+    - (fitted && long ? .002 : 0);
+  // Grade the upper arm from the measured girth. Keep the extra
+  // clearance at a short hem, where exposed skin meets the turn.
+  const suppression = long ? min(.007, room * .48) : 0;
+  const taper = long ? (suit ? .007 : fineKnit ? .005 : weave === 'crepe' ? .006 : .0025) : 0;
+  const top = biceps + room - suppression - taper;
+  const bend = max(forearm - .002, biceps - .013) + room - .52 * suppression - .66 * taper;
+  // Start the taper above the elbow in a two-piece sleeve. Carry the
+  // crease across the crook, with no abrupt change in grain at the joint.
+  const shaped = suit || fineKnit || weave === 'crepe';
+  const opening = wrist + (.006 + .52 * ease) * (stiff ? 1.06 : soft ? .68 : .81);
+  const circumference = n => Array.from({ length: n }, (_, j) => {
+    const a = 2 * PI * j / n;
+    return { x: cos(a), z: sin(a), j };
+  });
+  let around = circumference(rim.length);
+  let previous = rim.map(v => v.id);
+  function ring(at) {
+    const next = around.map(at);
+    const ratio = next.length / previous.length;
+    for (let j = 0; j < previous.length; j++) {
+      const a = previous[j], b = previous[(j + 1) % previous.length];
+      // Fan out from a single sewn edge into the finer knitted ribs.
+      const mid = Math.floor(ratio / 2);
+      for (let h = 0; h < ratio; h++) {
+        const c = next[(j * ratio + h + 1) % next.length], d = next[j * ratio + h];
+        const fixed = h < mid ? a : b;
+        if (h === mid) sign > 0 ? indices.push(a, b, d) : indices.push(a, d, b);
+        if (sign > 0) indices.push(fixed, c, d);
+        else indices.push(fixed, d, c);
+      }
+    }
+    previous = next;
+  }
+
+  // Distances run from the elbow. Transport the ellipse through the
+  // bend in the bind pose without adopting either bone's local roll.
+  function section(t, turn = 0) {
+    const d = end - t, span = min(.125, end - .009);
+    const angle = long ? elbowTurn(t, span) : 0;
+    const along = upper.clone().lerp(axis, angle).normalize();
+    const centre = elbow.clone().addScaledVector(along, t);
+    const across = out.clone().lerp(lowerOut, angle);
+    const front = along.clone().cross(across).normalize().multiplyScalar(sign);
+    across.crossVectors(front, along).multiplyScalar(sign);
+    const high = shaped ? -.032 : .027;
+    const fall = long ? MathUtils.clamp((t - high) / (end - high), 0, 1) : 0;
+    const crook = lerp(top, bend, smoothstep(t, start, .019));
+    // Take shape out above the band. At the actual turnover the
+    // inward facing still has to clear the full biceps on rotation.
+    const tuck = fitted && !long ? .0038 * smoothstep(d, .022, .051) : 0;
+    const radius = lerp(crook, opening, .69 * fall + .31 * fall * fall) - tuck;
+    return ({ x, z, j }) => {
+      // The deltoid rolls off earlier at the front of the upper arm.
+      const shoulderRun = 1 + t / length + .034 * z + .018 * x;
+      const helper = half < 0 ? 0 : .85 * (1 - smoothstep(shoulderRun, .126, .722));
+      const flex = long ? angle : smoothstep(t + .012 * x + .008 * z, -.089, .063);
+      const skin = [[shoulder, (1 - helper) * (1 - flex)], [lower, flex]];
+      if (helper) skin.push([half, helper * (1 - flex)]);
+      const loose = smoothstep(d, band + .003, band + .026);
+      // The seam above the wrist braces a bank of folds. A slight
+      // twist drags them further up the rear than the face of the arm.
+      const bank = split ? .102 + .033 * x - .012 * z : .091 - .026 * x - .021 * z;
+      const pinch = long ? (.45 + .55 * smoothstep(z - .36 * x, -.72, .68)) *
+        (.0037 * fold((d - bank) / .012) + .0021 * fold((d - bank - .032 + .013 * z) / .015)) : 0;
+      const bankEase = smoothstep(end, .123, .183) * (stiff ? .34 : 1);
+      // The forward pitch of a two-piece sleeve traps a short fold
+      // across the crook. Its ends run into the outside seam.
+      const crookFold = (suit || fineKnit) ? .0029 * smoothstep(z, -.49, .85)
+        * fold((t + (split ? .034 - .026 * x : -.052 + .020 * x)) / .012) : 0;
+      const rib = fineKnit && fine && d < band
+        ? .00064 * cos(j * PI / 2) * smoothstep(d, .0005, .003) : 0;
+      const r = radius + turn + rib + loose * relief * (crease(t, d, x, z) + pinch * bankEase + crookFold);
+      // Remove excess ease along the inside seam. Padded sleeves must
+      // pass the temple when the upper arm goes straight overhead.
+      const dart = long ? max(0, .91 * radius - .067) * (1 - angle) * smoothstep(-x, .04, 1) : 0;
+      const p = centre.clone().addScaledVector(across, x * r * lerp(.91, .98, angle) + dart)
+        .addScaledVector(front, z * r);
+      return { p, skin };
+    };
+  }
+
+  // Carry the yoke slope into the crown, then turn down into the
+  // straight grain. Shorten both tangents in the hollow of the arm.
+  const cap = around.map(section(start));
+  const rows = fine ? 13 : 7;
+  for (let i = 1; i < rows; i++) {
+    const v = i / rows, u = 1 - v, w = smoothstep(v, 0, 1);
+    ring(({ x, z }, j) => {
+      const a = rim[j], b = cap[j], span = a.p.distanceTo(b.p);
+      const p = a.p.clone().lerp(b.p, w);
+      const reach = u * v * span * lerp(.34, 1, smoothstep(x, -.96, .08));
+      // Set the cap on the shoulder line. The line breaks sharply
+      // at a tailored sleeve head and more gradually in soft cloth.
+      const ridge = stiff ? .003 * bell((v - .13) / .11) : 0;
+      p.x += sign * ((suit ? .39 : stiff ? .62 : .56) * u * reach + ridge * smoothstep(x, 0, .87));
+      p.y -= (suit ? .69 : stiff ? .42 : .70) * smoothstep(x, -.12, .94) * u * reach;
+      p.z -= .29 * z * u * reach;
+      p.addScaledVector(upper, -.82 * v * reach);
+      // Short drag lines pull across the front of the sleeve head
+      // from the armpit, fading out before either sewn edge.
+      const drag = split ? fold((v - .58 + .28 * x) / .125) + .55 * fold((v - .35 + .14 * x) / .11)
+        : fold((v - .61 - .21 * x) / .16);
+      const strain = smoothstep(z, -.65, .73) * bell((x + .34) / .59);
+      p.z += strain * 16 * u * u * v * v * relief * .0070 * drag;
+      return vertex(p, blendSkin(a.skin, b.skin, w), end - start + u * span);
+    });
+  }
+  function sew(t, turn) {
+    const at = section(t, turn);
+    ring(a => {
+      const { p, skin } = at(a);
+      return vertex(p, skin, end - t);
+    });
+  }
+  const stop = end - band - .009;
+  const steps = Math.ceil((stop - start) / (fine ? (suit || fineKnit ? .006 : .009) : .016));
+  for (let i = 0; i <= steps; i++) sew(lerp(start, stop, i / steps));
+  // Press the seam, roll the facing out, then turn it under at the cut.
+  // Keep the band continuous even at the lower level of detail.
+  sew(end - band - .002, -.0016);
+  if (fineKnit && fine) around = circumference(4 * rim.length);
+  sew(end - band + .001, .0008);
+  if (fine) sew(end - .5 * band, .0011);
+  sew(end - .0025, .0012);
+  sew(end - .0006, .0004);
+  sew(end, -.0023);
+}

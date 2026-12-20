@@ -15,6 +15,7 @@ export {
 export { createIdleLife } from './idle-life.mjs';
 export { createPortraitAttention, sampleEyeLife } from './portrait-attention.mjs';
 export { createClothSim, extractClothColliders, bakeCloth } from './cloth-drape.mjs';
+export { createGarmentMotion } from './garment-motion.mjs';
 export { solveGrip } from './grip.mjs';
 export { gripTarget } from './hand-ik.mjs';
 export { motionPath, pointAt, directionAt, partVertices, movingGeometry } from './rigid-motion.mjs';

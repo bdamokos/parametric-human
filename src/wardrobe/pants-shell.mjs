@@ -1,0 +1,127 @@
+import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
+import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
+import { motionPanel } from '../shared/cloth.mjs';
+import { armTest } from './patterns.mjs';
+import { waistEdge } from './pants-block.mjs';
+import { beltAngle, columns, courses, cutter } from './pants-cut.mjs';
+import { finishBlock } from './pants-trim.mjs';
+import { bendFit } from './pants-fit.mjs';
+
+// Match the irregular top edge to the regular waistband. Both rings are
+// sorted from the centre back through the front, then back to the start.
+function waistband(edge, band, indices) {
+  edge.sort((a, b) => a.a - b.a);
+  band.sort((a, b) => a.a - b.a);
+  let i = 0, j = 0;
+  while (i < edge.length || j < band.length) {
+    const next = (edge[i]?.a ?? Infinity) < (band[j]?.a ?? Infinity);
+    indices.push(edge.at(i - 1).id, band.at(j - 1).id, next ? edge[i++].id : band[j++].id);
+  }
+}
+
+export function pantsShell({ figure, body, fit, spec, level, simple, own, main, trim, material, paired }) {
+  const rim = waistEdge(figure, body, fit.belt);
+  const coarse = simple || level, cut = cutter(figure, fit, rim, spec, main, trim);
+  const positions = [], colors = [], uv = [], indices = [], weights = [], joints = [], metalness = [];
+  const stitches = [];
+  function vertex({ p, skin, stitchData, color, uv: coords }, metal = 0) {
+    const id = positions.length / 3;
+    positions.push(p.x, p.y, p.z);
+    colors.push(color.r, color.g, color.b);
+    metalness.push(metal);
+    if (stitchData) stitches.push({ id, ...stitchData });
+    uv.push(...coords);
+    for (let j = 0; j < 4; j++) {
+      joints.push(skin[j]?.[0] ?? 0);
+      weights.push(skin[j]?.[1] ?? 0);
+    }
+    return id;
+  }
+  const edge = rim.edge.map(v => ({
+    a: v.a, id: vertex({ ...v, color: main, uv: [Math.abs(v.a) * .145 / .064, 0] }),
+  }));
+  function quad(a, b, c, d, reverse) {
+    if (reverse) indices.push(a, c, b, c, d, b);
+    else indices.push(a, b, c, c, b, d);
+  }
+
+  const band = [], rows = courses(fit, spec, coarse), turns = columns(coarse, spec.pressed);
+  const upper = turns.filter(t => t >= -.5 && t <= 2.5);
+  const seam = new Map();
+  for (const leg of fit.legs) {
+    let last;
+    for (const row of rows) {
+      const current = new Map(), split = row.d >= fit.fork;
+      for (const t of split ? turns : upper) {
+        const shared = row.d <= fit.fork && (t <= -.5 || t >= 2.5);
+        const key = shared && row.d + '/' + t;
+        if (shared && seam.has(key)) {
+          current.set(t, seam.get(key));
+          continue;
+        }
+        const id = vertex(cut(leg, t, row));
+        if (shared) seam.set(key, id);
+        if (!last) band.push({ id, a: leg.sign * beltAngle(t) });
+        current.set(t, id);
+      }
+      if (last) {
+        const loop = last.size === turns.length, list = loop ? turns : upper;
+        for (let i = 0; i < list.length - (loop ? 0 : 1); i++) {
+          const a = list[i], b = list[(i + 1) % list.length];
+          quad(last.get(a), current.get(a), last.get(b), current.get(b), leg.sign < 0);
+        }
+      }
+      last = current;
+    }
+  }
+  waistband(edge, band, indices);
+  const cords = [];
+  function grid(cols, count, at, reverse = false, cord = false) {
+    const start = positions.length / 3;
+    for (let j = 0; j <= count; j++) for (let i = 0; i <= cols; i++) {
+      const [leg, t, d, lift, color, metal] = at(i / cols, j / count);
+      const id = vertex(cut(leg, t, { d, lift }, color), metal);
+      if (i && j) quad(id - cols - 2, id - 1, id - cols - 1, id, reverse);
+    }
+    if (cord) {
+      const end = start + count * (cols + 1);
+      for (let i = 2; i < cols; i++) indices.push(end, end + i - 1, end + i);
+      cords.push({ start, sides: cols + 1, rings: count + 1 });
+    }
+  }
+  finishBlock({ fit, spec, coarse, main, trim, grid, family: figure.meta.family, waistWidth: rim.width });
+  const geometry = own(new BufferGeometry());
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('metalness', new Float32BufferAttribute(metalness, 1));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  geometry.setAttribute('skinIndex', new Uint16BufferAttribute(joints, 4));
+  geometry.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const mesh = bindGarment(figure, geometry, material, { lod: level });
+  const { update, afterPose, rest } = bendFit(mesh, fit, spec.waist, rim, stitches);
+  if (!spec.shorts) motionPanel(figure, mesh, 'trousers', { legs: fit.legs, rest, boots: fit.boots, contact: fit.contact });
+  if (cords.length) motionPanel(figure, mesh, 'cords', cords.map(cord => ({ ...cord, rest })));
+
+  // Retain a continuous strip of calf well inside the opening even at
+  // maximum pull, including on the higher and shorter boot patterns.
+  const arm = armTest(figure, body), points = fittedPositions(body), p = new Vector3();
+  const axes = fit.legs.map(({ hip, knee, ankle }) => spec.shorts
+    ? knee.clone().sub(hip).normalize() : ankle.clone().sub(knee).normalize());
+  const depth = i => fit.belt - points[3 * i + 1];
+  const dispose = hideCovered(body, i => {
+    if (arm(i) || depth(i) <= (paired ? -.08 : 0)) return false;
+    const j = points[3 * i] < 0 ? 1 : 0, { hip, knee, length } = fit.legs[j];
+    if (spec.shorts) {
+      p.fromArray(points, 3 * i).sub(hip);
+      const raised = spec.elastic ? MathUtils.smoothstep(Math.abs(p.x), .058, .085)
+        * (1 - MathUtils.smoothstep(Math.abs(p.z - .015), .020, .068)) * .028
+        : MathUtils.smoothstep(-p.z, -.016, .074) * .035;
+      const pull = fit.hike * MathUtils.smoothstep(-p.z, -.015, .048);
+      return p.dot(axes[j]) < length - .010 - raised - pull;
+    }
+    return p.fromArray(points, 3 * i).sub(knee).dot(axes[j]) < length - (fit.boots || spec.elastic ? .048 : .087);
+  }, { tuck: i => MathUtils.clamp(depth(i) * .5, 0, .014) });
+  return { update, afterPose, dispose };
+}

@@ -543,7 +543,8 @@ export default {
       "sampleEyeLife",
       "createClothSim",
       "extractClothColliders",
-      "bakeCloth"
+      "bakeCloth",
+      "createGarmentMotion"
     ],
     "./node": [
       "parseGLB",
@@ -593,6 +594,9 @@ export default {
       "createClothSim",
       "extractClothColliders",
       "bakeCloth"
+    ],
+    "./solvers/garment-motion": [
+      "createGarmentMotion"
     ],
     "./examples/jewellery": [
       "jewellery"

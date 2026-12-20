@@ -23,6 +23,35 @@ Cuffs, belt and neckline stay fixed. Raised sleeves use a separate shoulder corr
 
 The solve carries no velocity between poses, so seeking is repeatable. It ignores collisions with hands, props and other garments. Folds can overlap at the waist, hip and knee.
 
+## Animate fitted clothing
+
+Use [wardrobe patterns](wardrobe.md) with a garment controller when following a continuous motion. For a still image, the fitted pose already supplies the shape. Movement is opt-in.
+
+```js
+import { assembleHuman } from 'parametric-human';
+import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
+
+const figure = assembleHuman(base, {
+  quality: 'standard',
+  wardrobe: ['hoodie', 'jeans', 'court_sneaker'],
+});
+const cloth = createGarmentMotion(figure);
+
+function animate(pose, seconds) {
+  figure.setPose(pose);
+  cloth.step(seconds);
+  // Render the scene here.
+}
+```
+
+Pass elapsed seconds, for example `1 / 60`. Apply root motion and pose changes before the step. The controller reads the waist acceleration, root turn rate and stride, then displaces the visible panels. Soft hems trail a turn. A trouser cuff pulls up as the knee bends. Loose cords and lace loops swing from their attachments. A fitted skirt constrains the moving hem against the legs.
+
+- `cloth.settle()` places the garment at equilibrium in the current pose. Use this after a cut or teleport.
+- `cloth.reset()` restores the unanimated garment and forgets the previous velocity. The first step and steps after a gap longer than 250 ms settle automatically.
+- `cloth.dispose()` restores the garment and detaches the controller. A figure accepts one controller at a time and disposes it when the figure is released.
+
+A plugin may create the controller during installation. Call `step` after `figure.setPose` returns so the fitting hooks have finished and the chosen LOD is restored. Each call to `figure.setPose` starts with the static fit. For jumping to a specific frame, set the pose and settle. To reproduce a moving sequence, replay its time steps from a known pose. The controller only acts on registered panels. It leaves the original six wardrobe pieces alone. It does not resolve arbitrary contacts between cloth, hands, props or other garments.
+
 ## Settle a separate mesh
 
 `createClothSim` requires a static, indexed Three.js `Mesh` with its own geometry, consistent winding, non-degenerate triangles and shared indices across sewn edges. Keep the transform fixed. Skinning, instancing and active morph targets are unsupported.

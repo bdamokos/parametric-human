@@ -1,0 +1,46 @@
+import { MathUtils } from 'three';
+
+const { clamp } = MathUtils;
+
+// Critically damped response of a short, lined panel. Integrate in closed
+// form so quick turns have the same follow-through at different frame rates.
+function lag(rate) {
+  let x = 0, speed = 0;
+  return ({ dt, settle }, target) => {
+    if (settle) {
+      speed = 0;
+      return x = target;
+    }
+    const e = Math.exp(-rate * dt), offset = x - target;
+    const step = (speed + rate * offset) * dt;
+    speed = (speed - rate * step) * e;
+    return x = target + (offset + step) * e;
+  };
+}
+
+export function tailMotion(figure, mesh, { free, softness }, moving) {
+  const positions = mesh.geometry.attributes.position.array;
+  for (let i = 0; i < free.length; i += 4) moving[free[i] / 3] = 1;
+  const rate = 25 - 9 * softness;
+  const drift = lag(rate), swing = lag(rate * .91), twist = lag(rate * 1.14), stride = lag(rate);
+  return frame => {
+    const { gravity, acceleration, turn } = frame;
+    const x = drift(frame, clamp(.002 * (gravity.x - acceleration.x), -.014, .014));
+    const z = swing(frame, clamp(.002 * (gravity.z - acceleration.z), -.015, .015));
+    const spin = twist(frame, clamp(-.004 * turn, -.017, .017));
+    const step = clamp(frame.stride - stride(frame, frame.stride), -.32, .32);
+    if (frame.hidden) return;
+    const strength = softness * (frame.controls.seated ? .22 : 1);
+    // Pattern-space normals and distance to the seam are shared by the
+    // shell, turned edges, pockets and fasteners. Only the free end moves.
+    for (let i = 0; i < free.length; i += 4) {
+      const k = free[i], t = strength * free[i + 1], side = free[i + 2], face = free[i + 3];
+      const dx = x + spin * face, dz = z - spin * side - .025 * step * side;
+      // Let the trailing edge billow. Arrest the inward swing over a thigh.
+      const outward = Math.max(0, -side * dx - face * dz - .002);
+      positions[k] += t * (dx + side * outward);
+      positions[k + 1] += t * (2 * (dx * dx + dz * dz) + .014 * Math.max(0, step * side * face));
+      positions[k + 2] += t * (dz + face * outward);
+    }
+  };
+}

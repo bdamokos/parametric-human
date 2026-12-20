@@ -1,0 +1,176 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Ray, Vector3 } from 'three';
+import { assembleHuman, contract } from 'parametric-human';
+import { createGarmentMotion } from 'parametric-human/solvers';
+import { motionPanels } from '../src/shared/cloth.mjs';
+import { eachFace, firstCrossing } from './support/clearance.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const trousers = figure => motionPanels(figure).filter(panel => panel.kind === 'trousers');
+const seated = { joints: {
+  hip_l: { raise: 100, abduct: 8 }, hip_r: { raise: 100, abduct: 8 },
+  knee_l: { flex: 110 }, knee_r: { flex: 110 },
+} };
+
+// Measure the outermost layer seen from the front. A reversed lap can
+// otherwise pass the same topology, skin and motion checks.
+function frontDepth(mesh, probes) {
+  const result = probes.map(() => -Infinity), hit = new Vector3();
+  const rays = probes.map(([x, y]) => new Ray(new Vector3(x, y, .5), new Vector3(0, 0, -1)));
+  eachFace(mesh, (face, { min, max }) => {
+    for (let i = 0; i < rays.length; i++) {
+      const { x, y } = rays[i].origin;
+      if (x < min.x || x > max.x || y < min.y || y > max.y) continue;
+      if (rays[i].intersectTriangle(...face, false, hit)) result[i] = Math.max(result[i], hit.z);
+    }
+  });
+  assert.ok(result.every(Number.isFinite), 'missing front panel');
+  return result;
+}
+
+test('tailored flies change sides, jeans keep a left lap and the two legs break at different heights', () => {
+  for (const family of ['male', 'female']) for (const style of ['jeans', 'pleated_trousers']) {
+    const figure = assembleHuman(syntheticHuman({ family }), { wardrobe: [style] });
+    try {
+      const fly = figure.bones.spine_01.getWorldPosition(new Vector3()).y - .090;
+      const probes = [[.012, fly], [-.012, fly]];
+      for (let i = 0; i < 17; i++) for (const side of ['l', 'r']) {
+        const foot = figure.bones['foot_' + side].getWorldPosition(new Vector3());
+        probes.push([foot.x, foot.y + .060 + i * .005]);
+      }
+      for (const { mesh } of trousers(figure)) {
+        const [left, right, ...ankles] = frontDepth(mesh, probes);
+        const leftOver = style === 'jeans' || family === 'male';
+        assert.ok((leftOver ? left - right : right - left) > .001, family + ' ' + style + ' fly');
+        const deltas = [];
+        for (let i = 0; i < ankles.length; i += 2) deltas.push(ankles[i] - ankles[i + 1]);
+        assert.ok(Math.max(...deltas) > .003 && Math.min(...deltas) < -.003, 'mirrored ankle folds');
+      }
+    } finally { figure.dispose(); }
+  }
+});
+
+// Follow the connected cloth, leaving separate pocket facings, buttons
+// and stitching out of the edge count. An unsewn fork adds a fourth rim.
+function openings({ index, attributes: { position } }) {
+  const links = Array.from({ length: position.count }, () => new Set());
+  const edge = new Map(), count = position.count;
+  for (let i = 0; i < index.count; i += 3) for (let k = 0; k < 3; k++) {
+    const a = index.getX(i + k), b = index.getX(i + (k + 1) % 3);
+    links[a].add(b);
+    const key = Math.min(a, b) * count + Math.max(a, b);
+    if (!edge.has(key)) edge.set(key, a);
+    else {
+      assert.equal(edge.get(key), b, 'reversed face or non-manifold seam');
+      edge.set(key, -1);
+    }
+  }
+  const cloth = new Set([index.getX(0)]);
+  for (const i of cloth) for (const j of links[i]) cloth.add(j);
+  const boundary = new Map();
+  for (const [key, a] of edge) if (cloth.has(a)) {
+    const b = Math.floor(key / count) + key % count - a;
+    assert.ok(!boundary.has(a), 'branch in a cut edge');
+    boundary.set(a, b);
+  }
+  const rims = [];
+  while (boundary.size) {
+    const start = boundary.keys().next().value, loop = [];
+    let i = start;
+    do {
+      loop.push(i);
+      const next = boundary.get(i);
+      assert.ok(boundary.delete(i), 'open seam');
+      i = next;
+    } while (i !== start);
+    rims.push(loop);
+  }
+  return rims;
+}
+
+test('trousers form one continuous rise with a waist and two distinct leg openings', t => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['pleated_trousers'] });
+  t.after(() => figure.dispose());
+  for (const { mesh } of trousers(figure)) {
+    const { position } = mesh.geometry.attributes;
+    const rims = openings(mesh.geometry);
+    assert.equal(rims.length, 3);
+    for (const sign of [-1, 1]) {
+      assert.ok(rims.some(ring => ring.every(i => position.getY(i) < .20 && sign * position.getX(i) > 0)));
+    }
+  }
+});
+
+function reachesSkin(figure, level, point, direction) {
+  const mesh = figure.lod[level].find(m => m.material.name === contract.asset.materials.skin);
+  const { index } = mesh.geometry, ray = new Ray(point, direction);
+  const a = new Vector3(), b = new Vector3(), c = new Vector3(), hit = new Vector3();
+  const read = (i, p) => mesh.getVertexPosition(index.getX(i), p).applyMatrix4(mesh.matrixWorld);
+  for (let k = 0; k < index.count; k += 3) {
+    if (ray.intersectTriangle(read(k, a), read(k + 1, b), read(k + 2, c), false, hit)
+      && hit.distanceTo(point) < .074) return true;
+  }
+  return false;
+}
+
+test('each cuff follows its knee, stays over visible ankle skin and resets on pose or LOD changes', t => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['jeans'] });
+  t.after(() => figure.dispose());
+  const motion = createGarmentMotion(figure);
+  for (const level of [0, 1]) {
+    figure.setLOD(level);
+    const { mesh } = trousers(figure).find(panel => panel.mesh.visible);
+    const { position, metalness } = mesh.geometry.attributes;
+    assert.ok(metalness.array.some(n => n > .5) && metalness.array.some(n => !n));
+    const hidden = trousers(figure).find(panel => !panel.mesh.visible).mesh.geometry.attributes.position;
+    function travel(pose) {
+      figure.setPose(pose);
+      const rest = position.array.slice(), other = hidden.array.slice(), lift = [0, 0];
+      motion.settle();
+      assert.deepEqual(hidden.array, other);
+      for (let i = 0; i < position.count; i++) {
+        const j = position.getX(i) > 0 ? 0 : 1;
+        const dy = position.getY(i) - rest[3 * i + 1];
+        if (rest[3 * i + 1] > .40) assert.equal(dy, 0, 'cuff motion moved the thigh');
+        lift[j] = Math.max(lift[j], dy);
+      }
+      const moved = position.array.slice();
+      motion.step(1 / 60);
+      assert.deepEqual(position.array, moved, 'cuff accumulated drift');
+      return lift;
+    }
+    const standing = travel({});
+    assert.deepEqual(standing, [0, 0]);
+    // The tongue lifts only the front of the flexed ankle, even with
+    // the knee straight. Pulling the whole cuff would expose the heel.
+    const straight = position.array.slice();
+    const [toe, other] = travel({ joints: { ankle_l: { flex: -24 } } });
+    assert.ok(toe > .020 && toe < .060 && other === 0);
+    let heels = 0;
+    for (let i = 0; i < position.count; i++) {
+      if (straight[3 * i] > 0 && straight[3 * i + 1] < .20 && straight[3 * i + 2] < -.040) {
+        assert.equal(position.getY(i), straight[3 * i + 1]);
+        heels++;
+      }
+    }
+    assert.ok(heels > 0);
+    const [step, planted] = travel({ joints: { knee_l: { flex: 41 } } });
+    assert.ok(step > .003 && step < .014 && planted === 0);
+    for (const lift of travel(seated)) assert.ok(lift > step && lift < .040);
+    const body = figure.lod[level].find(m => m.material.name === contract.asset.materials.skin);
+    const crossing = firstCrossing([body], [mesh], { includeB: (_, ids) => ids.some(i => position.getY(i) < .28) });
+    assert.ok(!crossing, 'calf protrudes through the raised cuff');
+    for (const side of ['l', 'r']) {
+      const ankle = figure.bones['foot_' + side].getWorldPosition(new Vector3());
+      const axis = figure.bones['calf_' + side].getWorldPosition(new Vector3()).sub(ankle).normalize();
+      const around = new Vector3(1, 0, 0).projectOnPlane(axis).normalize();
+      const point = ankle.addScaledVector(axis, .045);
+      for (let i = 0; i < 8; i++) {
+        assert.ok(reachesSkin(figure, level, point, around), 'hidden skin exposed below the hem');
+        around.applyAxisAngle(axis, Math.PI / 4);
+      }
+    }
+    assert.deepEqual(travel({}), standing);
+  }
+});

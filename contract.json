@@ -542,7 +542,8 @@
       "sampleEyeLife",
       "createClothSim",
       "extractClothColliders",
-      "bakeCloth"
+      "bakeCloth",
+      "createGarmentMotion"
     ],
     "./node": [
       "parseGLB",
@@ -592,6 +593,9 @@
       "createClothSim",
       "extractClothColliders",
       "bakeCloth"
+    ],
+    "./solvers/garment-motion": [
+      "createGarmentMotion"
     ],
     "./examples/jewellery": [
       "jewellery"

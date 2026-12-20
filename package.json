@@ -24,6 +24,7 @@
     "./solvers/idle-life": "./src/solvers/idle-life.mjs",
     "./solvers/portrait-attention": "./src/solvers/portrait-attention.mjs",
     "./solvers/cloth-drape": "./src/solvers/cloth-drape.mjs",
+    "./solvers/garment-motion": "./src/solvers/garment-motion.mjs",
     "./examples/jewellery": "./examples/plugins/jewellery.mjs"
   },
   "files": [

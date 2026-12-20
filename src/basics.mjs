@@ -1,5 +1,5 @@
 // The built-in clothes share the wearer's fitted surface and skin weights.
-import { Color, MathUtils, Vector3 } from 'three';
+import { Color, MathUtils } from 'three';
 import { contract } from './contract.mjs';
 import { bindGarment, cutGarment, hideCovered } from './garment.mjs';
 import { fabric, tailor } from './tailoring.mjs';
@@ -7,51 +7,14 @@ import { worldPoint } from './math.mjs';
 import { panelFit } from './drape.mjs';
 import { sleeveFit } from './sleeves.mjs';
 import { shoes } from './shoes.mjs';
-
-const has = (recipe, ...ids) => recipe.wardrobe.some(part => ids.includes(part.id ?? part));
-const waist = figure => worldPoint(figure.bones.spine_01).y + .012;
-
-// Tension across a shirt bridges the centre of the chest and lets the
-// fabric fall towards the waist. Fit a sloping envelope to this particular
-// torso, then relax the panel without moving its seams or sleeves.
-function drapeFront(figure, geometry, inset, tension) {
-  const { position } = geometry.attributes, index = geometry.index.array;
-  const width = worldPoint(figure.bones.upperarm_l).x, { smoothstep } = MathUtils;
-  const points = inset.map((_, i) => new Vector3().fromBufferAttribute(position, i));
-  const strength = points.map(({ x, z }, i) => smoothstep(inset[i], .012, .075) * smoothstep(z, .024, .093)
-    * (1 - smoothstep(Math.abs(x) / width, .69, 1.07)));
-  const panel = points.flatMap((_, i) => strength[i] ? [i] : []);
-  // A shallow convex section across the front, falling away faster
-  // towards the sleeves. Round the transition over the chest.
-  const curve = x => 1.25 * x ** 2 + 44 * x ** 4;
-  const centre = panel.filter(j => Math.abs(points[j].x) <= .71 * width)
-    .map(j => ({ y: points[j].y, z: points[j].z + curve(points[j].x) }));
-  const heights = panel.map(i => {
-    const p = points[i];
-    let h = -Infinity;
-    for (const q of centre) {
-      const dy = (p.y - q.y) / .068;
-      const fall = .024 * (Math.sqrt(1 + dy * dy) - 1);
-      h = Math.max(h, q.z - fall);
-    }
-    return MathUtils.lerp(p.z, Math.max(h - curve(p.x), p.z), tension * strength[i]);
-  });
-  const neighbours = new Map(panel.map(i => [i, []]));
-  panel.forEach((i, k) => { points[i].z = heights[k]; });
-  for (let k = 0; k < index.length; k += 3) for (let j = 0; j < 3; j++) {
-    neighbours.get(index[k + j])?.push(points[index[k + (j + 1) % 3]]);
-  }
-  const average = new Vector3();
-  for (let pass = 0; pass < 12; pass++) {
-    for (const [i, ring] of neighbours) {
-      average.setScalar(0);
-      for (const p of ring) average.add(p);
-      points[i].lerp(average.divideScalar(ring.length), .4 * strength[i]);
-    }
-  }
-  for (const i of panel) position.setXYZ(i, ...points[i].toArray());
-  geometry.computeVertexNormals();
-}
+import { footwear } from './footwear/index.mjs';
+import { skirts } from './wardrobe/skirts.mjs';
+import { coats } from './wardrobe/coats.mjs';
+import { evening } from './wardrobe/evening.mjs';
+import { pants } from './wardrobe/pants.mjs';
+import { shirts } from './wardrobe/shirts.mjs';
+import { knits } from './wardrobe/knits.mjs';
+import { ankleShare, armTest, coversTop, drapeFront, hasTop, includePatterns, limbLength, waist } from './wardrobe/patterns.mjs';
 
 function garment(slot, color, pattern, trim) {
   return {
@@ -59,7 +22,7 @@ function garment(slot, color, pattern, trim) {
     install({ figure, recipe, options, own }) {
       // A zipped jacket covers the entire top. Avoid two independently
       // bending layers inside the elbow or shoulder.
-      if (slot === 'top' && has(recipe, 'jacket')) {
+      if (slot === 'top' && coversTop(recipe)) {
         share(options.sleeve, .74);
         return;
       }
@@ -92,25 +55,6 @@ function garment(slot, color, pattern, trim) {
   };
 }
 
-// Distinguish the arms from the torso by joint influence, regardless of bind angles.
-function armTest(figure, { geometry: { attributes: { skinIndex, skinWeight } } }) {
-  const arm = figure.skeleton.bones.map(bone => /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(bone.name));
-  return i => [0, 1, 2, 3].reduce((sum, j) => sum + (arm[skinIndex.getComponent(i, j)] ? skinWeight.getComponent(i, j) : 0), 0) > .5;
-}
-
-// Metres left to the end of a sleeve or leg that reaches a share of the limb.
-function limbLength({ bones }, from, to, share) {
-  const limbs = ['l', 'r'].map(s => {
-    const start = worldPoint(bones[from + s]), along = worldPoint(bones[to + s]).sub(start), length = along.length();
-    return { start, along: along.normalize(), length };
-  });
-  const p = new Vector3();
-  return point => {
-    const { start, along, length } = limbs[point.x > 0 ? 0 : 1];
-    return share * length - p.subVectors(point, start).dot(along);
-  };
-}
-
 const share = (value, fallback) => {
   if (value === undefined) return fallback;
   if (!Number.isFinite(value) || value <= .2 || value > 1) throw new RangeError('Expected a length above 0.2 and up to 1');
@@ -120,12 +64,12 @@ const share = (value, fallback) => {
 function bottom(full) {
   return (figure, body, { leg }, recipe) => {
     const onArm = armTest(figure, body);
-    const length = full ? limbLength(figure, 'calf_', 'foot_', .895)
+    const length = full ? limbLength(figure, 'calf_', 'foot_', ankleShare(recipe))
       : limbLength(figure, 'thigh_', 'calf_', share(leg, .6));
     const belt = waist(figure);
     // The top and bottom meet on the very same edges. A skin triangle
     // straddling this line lies under the outfit but neither part alone.
-    const paired = has(recipe, 'basic_top', 'long_sleeve', 'jacket');
+    const paired = hasTop(recipe);
     const underBelt = new Uint8Array(body.geometry.attributes.position.count);
     function cover(p, i) {
       if (onArm(i)) return -1;
@@ -165,12 +109,13 @@ function top(full, jacket = false) {
 }
 
 export const basics = {
-  wardrobe: {
+  wardrobe: includePatterns({
     shoes,
     basic_shorts: garment('bottom', '#2f3b4c', bottom(false)),
     basic_top: garment('top', '#8fa3b5', top(false)),
     long_sleeve: garment('top', '#90402e', top(true), '#382932'),
     trousers: garment('bottom', '#24334c', bottom(true), '#172135'),
     jacket: garment('outerwear', '#1d5052', top(true, true), '#0e2931'),
-  },
+    ...shirts, ...knits, ...coats, ...pants, ...skirts, ...footwear, ...evening,
+  }),
 };

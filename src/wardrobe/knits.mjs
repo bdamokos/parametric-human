@@ -1,0 +1,212 @@
+import { Color, MathUtils, Vector3 } from 'three';
+import { buttonBand } from './button-band.mjs';
+import { tails } from './coat-tails.mjs';
+import { upper } from './upper.mjs';
+import { foldedNeck } from './roll-neck.mjs';
+import { fitHood, hoodie } from './knit-hood.mjs';
+
+const { PI, sin, cos } = Math;
+const { lerp, smoothstep } = MathUtils;
+const sample = (steps, at) => Array.from({ length: steps + 1 }, (_, i) => at(i / steps));
+const sides = [-1, 1];
+const fine = ({ level, simple }) => !level && !simple;
+const bell = x => Math.exp(-x * x);
+const raglan = (shoulder, y) => .42 * shoulder.x + .58 * (shoulder.y + .075 - y);
+
+// Blouse fleece out above the waist rib and gather the forearm at the
+// cuffs. Leave the openings, inner elbow and shoulder fit undisturbed.
+function gather(waist, sleeve) {
+  return ({ geometry, shoulder, belt, inset }) => {
+    const { position, normal } = geometry.attributes;
+    const p = new Vector3(), n = new Vector3();
+    for (let i = 0; i < position.count; i++) {
+      p.fromBufferAttribute(position, i);
+      n.fromBufferAttribute(normal, i);
+      const x = Math.abs(p.x), d = inset[i], h = p.y - belt;
+      const arm = smoothstep(x, shoulder.x + .028, shoulder.x + .094);
+      const body = 1 - smoothstep(x, shoulder.x - .02, shoulder.x + .016);
+      const puff = waist * body * bell((h - .085 - .11 * x - .060 * p.x) / .083);
+      const fold = sleeve * arm * (p.x > 0
+        ? bell((d - .083 + .014 * sin(p.z * 49)) / .065)
+        : .85 * bell((d - .072 - .017 * cos(37 * p.z)) / .053));
+      p.addScaledVector(n, smoothstep(d, .026, .06) * (puff + fold));
+      position.setXYZ(i, p.x, p.y, p.z);
+    }
+  };
+}
+
+// Work down to the centre front on the actual cut edge. Coarse triangles
+// can bring the tip of a V a few millimetres higher than the paper pattern.
+function opening({ geometry, neck }) {
+  const { position } = geometry.attributes, index = geometry.index.array;
+  let top = neck.y - .17;
+  for (let i = 0; i < index.length; i++) {
+    const a = index[i], b = index[i % 3 === 2 ? i - 2 : i + 1];
+    const x = position.getX(a), other = position.getX(b);
+    if (x > 0 || other <= 0) continue;
+    const t = -x / (other - x);
+    if (lerp(position.getZ(a), position.getZ(b), t) > neck.z + .037) {
+      top = Math.max(top, lerp(position.getY(a), position.getY(b), t));
+    }
+  }
+  return top - .003;
+}
+
+// Each cable has two plies. At each crossing one rises while the other
+// sinks into the knit. The narrow cables at either side turn oppositely.
+function cables(ctx) {
+  const { front, grid, main, neck, belt, shoulder } = ctx;
+  const offset = shoulder.x * .38;
+  for (const column of [-1, 0, 1]) {
+    const centre = column * offset, turns = column ? 5 : 4;
+    const width = column ? .010 : .014, direction = column < 0 ? -1 : 1;
+    const top = neck.y - .046 + .005 * Math.abs(column);
+    for (const ply of sides) {
+      const phase = v => turns * 2 * PI * v;
+      grid(fine(ctx) ? 6 : 4, turns * (fine(ctx) ? 18 : 10), (u, v) => {
+        const a = phase(v), over = ply * direction * sin(a);
+        const x = centre + width * (ply * cos(a) + 1.65 * (u - .5));
+        const edge = smoothstep(Math.min(v, 1 - v), 0, .026);
+        const height = .003 + .0025 * over + .0036 * sin(PI * u) ** .65;
+        return front(x, lerp(belt + .03, top, v), .0008 + height * edge);
+      }, (u, v) => main.clone().multiplyScalar(.69 + .34 * sin(PI * u)
+        + .08 * ply * direction * sin(phase(v))));
+    }
+  }
+  // Slim raised wales separate the three chains.
+  for (const side of sides) for (const fraction of [.56, 1.48]) {
+    grid(4, fine(ctx) ? 48 : 25, (u, v) => front(side * offset * fraction + .009 * (u - .5),
+      lerp(belt + .03, neck.y - .042 - .024 * (fraction - .56), v), .001 + .0027 * sin(PI * u)), main);
+  }
+}
+
+function cardigan(ctx) {
+  buttonBand(ctx, { dye: ctx.trim, width: .037, top: opening(ctx), bottom: ctx.belt + .0005,
+    count: 5, knit: true, kind: 'horn' });
+}
+
+// Dye the raglan panels up to the seam cut by tailor. Use the existing
+// boundary vertices for the fine stripe around the cuffs, neck and waist.
+function sportPanels({ geometry, inset, shoulder, main }, sleeve, rib, stripe, width) {
+  const { position, color } = geometry.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const d = inset[i], seam = Math.abs(position.getX(i)) - raglan(shoulder, position.getY(i));
+    let dye;
+    if (d < width - .001) dye = d > width - .003 ? stripe : rib;
+    else if (seam > .0009) dye = sleeve;
+    else if (d < width + .0005) dye = main;
+    if (dye) color.setXYZ(i, dye.r, dye.g, dye.b);
+  }
+}
+
+// A chenille varsity letter with block serifs and a contrast cord around
+// the felt backing. Both halves finish flat at the base of the letter.
+function varsity(ctx) {
+  const { front, grid, band, main, trim, shoulder, neck, belt } = ctx;
+  const gold = new Color('#c09457'), rib = main.clone().multiplyScalar(.64);
+  sportPanels(ctx, trim, rib, gold, .030);
+  // Grade the position to the chest but use the same 52 mm badge on
+  // every size. The piping follows the perimeter of both serifs.
+  const centre = .44 * shoulder.x, y = lerp(belt, neck.y, .655), size = .052 / .164;
+  for (const side of sides) {
+    const at = (x, drop) => front(centre + side * size * x, y - size * drop, .0023);
+    grid(6, fine(ctx) ? 18 : 10, (u, v) => {
+      const inner = Math.max(0, .036 - .052 * v);
+      return at(lerp(inner, .068 - .051 * v, u), .021 + .124 * v);
+    }, trim);
+    grid(8, 3, (u, v) => at(.020 + .062 * u, .021 * v), trim);
+    const edge = [[0, .145], [.017, .145], [.068, .021], [.082, .021], [.082, 0],
+      [.020, 0], [.020, .021], [.036, .021], [0, .021 + .124 * .036 / .052]];
+    const path = [at(...edge[0])];
+    for (let i = 1; i < edge.length; i++) {
+      const [x0, y0] = edge[i - 1], [x, drop] = edge[i];
+      const steps = Math.ceil(size * Math.hypot(x - x0, drop - y0) / .004);
+      for (let j = 1; j <= steps; j++) path.push(at(lerp(x0, x, j / steps), lerp(y0, drop, j / steps)));
+    }
+    band(path, .0011, gold);
+  }
+}
+
+// Two racing tapes across the yoke turn up toward the sleeve seams. The
+// zip is sewn over the tapes, with the pull loop lifted off the slider.
+function track(ctx) {
+  const { grid, band, front, back, main, trim, shoulder, belt, button } = ctx;
+  const tape = main.clone().multiplyScalar(.45), metal = new Color('#adbcc3');
+  const accent = new Color('#edac49');
+  for (const side of sides) {
+    for (const surface of [front, back]) {
+      const stripe = (u, v) => {
+        const y = shoulder.y - .114 + .075 * u ** 1.4 + .031 * v;
+        const x = lerp(surface === back ? 0 : .004, raglan(shoulder, shoulder.y - .039 + .031 * v), u);
+        return surface(side * x, y, .003);
+      };
+      grid(16, 4, stripe, trim);
+      band(sample(16, u => stripe(u, 0)), .0025, accent);
+    }
+    const welt = (u, v) => front(side * (.107 - .053 * v + .014 * u),
+      belt + .046 + .106 * v + .007 * u, .003 + .002 * sin(PI * u));
+    grid(3, 14, welt, tape);
+    band(sample(14, v => welt(0, v)), .0018, trim);
+  }
+  const top = opening(ctx), rows = fine(ctx) ? 78 : 44;
+  const zip = (u, v) => front(.020 * (u - .5), lerp(belt + .005, top, v), .005);
+  grid(4, rows, zip, tape);
+  band(sample(rows, v => zip(.5, v)), .0021, metal);
+  button(front(0, top - .011, .009), .006, metal);
+  const pull = (x, dy) => front(x, top - dy, .013);
+  band([pull(-.003, .011), pull(-.004, .032), pull(.004, .032), pull(.003, .011)], .0017, accent);
+}
+
+// Match the printed seven on the front and back, reversing its horizontal
+// axis on the back panel so both read correctly to a spectator.
+function jersey(ctx) {
+  const { grid, front, back, main, trim, neck, shoulder } = ctx;
+  const ink = main.clone().multiplyScalar(.45), gold = new Color('#efb645');
+  sportPanels(ctx, ink, trim, gold, .016);
+  for (const side of sides) {
+    const print = side === 1 ? front : back;
+    const size = side === 1 ? .124 : .201;
+    const top = neck.y - (side === 1 ? .179 : .105);
+    const number = (u, v) => print(side * size * u, top - size * v, .0035);
+    grid(12, 4, (u, v) => number(.64 * u - .32, .19 * v), trim);
+    grid(4, fine(ctx) ? 20 : 12, (u, v) => number((1 + 2 * u) * .32 / 3 - .36 * v, .19 + .81 * v), trim);
+  }
+  // Split-colour pennant with a gold chief above the heart.
+  const badge = (u, v) => front(.45 * shoulder.x + .042 * (u - .5),
+    neck.y - .119 - (.036 + .015 * sin(PI * u)) * v, .003);
+  grid(8, 6, badge, (u, v) => v < .17 ? gold : u < .5 ? trim : ink);
+}
+
+export const knits = {
+  cable_sweater: upper({
+    color: '#e5d6b8', trim: '#c4b391', weave: 'knit', long: true, sleeve: .82, neck: -.018,
+    ease: .015, shape: gather(.008, .008), decorate: cables,
+  }),
+  rib_turtleneck: upper({
+    color: '#62384d', trim: '#512b40', weave: 'rib', long: true, sleeve: .80, neck: .001,
+    ease: .009, decorate: foldedNeck,
+  }),
+  cardigan: upper({
+    color: '#587466', trim: '#365347', weave: 'wool', long: true, sleeve: .77, neck: -.016, vee: .111,
+    ease: .013, extend: tails('cardigan'), decorate: cardigan,
+  }),
+  hoodie: upper({
+    color: '#c5b194', trim: '#bba78b', weave: 'cashmere', long: true, sleeve: .82, neck: -.022,
+    ease: .013, extend: tails('hoodie'), decorate: hoodie, finishDetails: fitHood,
+  }),
+  varsity_sweatshirt: upper({
+    raglan: true,
+    color: '#662d38', trim: '#e1d7c2', weave: 'cotton', long: true, sleeve: .78, neck: -.021,
+    ease: .016, shape: gather(.012, .008), decorate: varsity,
+  }),
+  track_top: upper({
+    raglan: true,
+    color: '#243750', trim: '#48aca6', weave: 'nylon', long: true, sleeve: .81, neck: -.003,
+    ease: .009, decorate: track,
+  }),
+  athletic_jersey: upper({
+    raglan: true,
+    color: '#126254', trim: '#f6edce', weave: 'pique', sleeve: .63, neck: -.021, vee: .049,
+    ease: .012, decorate: jersey,
+  }),
+};

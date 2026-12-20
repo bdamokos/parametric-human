@@ -1,0 +1,317 @@
+import { garmentGrain } from './grain.mjs';
+import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute } from 'three';
+import { bindGarment } from '../garment.mjs';
+import { motionPanel } from '../shared/cloth.mjs';
+import { shade } from './coat-details.mjs';
+import { block, facing, followLegs, section, waistSeam } from './coat-tails-fit.mjs';
+import { finish } from './coat-tails-trim.mjs';
+import { band, blouse, hoodieHem } from './knit-hem.mjs';
+
+const { abs, sin, cos, PI, max } = Math;
+const { smoothstep } = MathUtils;
+const tau = 2 * PI;
+const bell = x => Math.exp(-x * x);
+
+// Length is measured from the hip joint in fractions of a thigh. Each
+// vent splits one grain line, starting at a single shared stitch. Its
+// two lips can then diverge both around the body and out of the cloth.
+const front = (start, width, curve) => ({ a: 0, start, width, curve });
+const pair = (a, start, width) => [-a, a].map(a => ({ a, start, width }));
+// A single-vent, high-hip cut. The curved quarters begin to separate
+// sooner, leaving the fronts free of the thigh when the wearer sits.
+const fittedJacket = { drop: .069, ease: .003, waistEase: -.004, softness: .29,
+  bias: -.41, pocket: [.31, .035], vents: [front(.36, .262, .026), { a: -PI, start: .54, width: .033 }] };
+const patterns = {
+  peacoat: { drop: .51, ease: .011, softness: .65, bias: -.74, pocket: [.48, .142],
+    vents: [{ a: -PI, start: .48, width: .050 }] },
+  blazer: { drop: .315, ease: .006, waistEase: .003, softness: .32, bias: .53, pocket: [.30, .055],
+    vents: [front(.59, .156, .025), ...pair(2.62, .55, .038)] },
+  field: { drop: .39, ease: .009, softness: .72, bias: .95, pocket: [.22, .168], vents: pair(1.71, .74, .043) },
+  cardigan: { drop: .24, ease: .004, softness: .87, bias: -.38, pocket: [.32, .126], vents: [front(.28, .30, .014)] },
+  hoodie: { drop: .011, ease: .003, softness: .18, bias: .44, ribbed: true },
+  oxford: { drop: .18, ease: .002, softness: .70, bias: -.91 },
+  camp: { drop: .11, ease: .008, softness: .69, bias: .67, vents: pair(PI / 2, .67, .045) },
+};
+
+// A short ridge with a shaded trough on its slack side. Carry the
+// diagonal from the side seam across the waist into the upper piece.
+const tuck = u => bell(u) - .55 * bell(u + 1.45);
+function tension({ bias, softness, vents, pocket }, length) {
+  const pull = .002 + .0024 * softness;
+  return (a, d) => {
+    const side = sin(a), t = d / length;
+    const angle = .047 * bias * side + .017 * sin(3 * a + bias);
+    const fall = .025 + .012 * side * bias;
+    const crease = tuck((d + .016 - angle) / fall) * (.78 + .22 * sin(4 * a + 3 * bias));
+    let relief = crease * (1 - smoothstep(abs(side), .7, .99));
+    if (pocket) {
+      // The weight of the pocket pulls diagonally from its inner corner.
+      const arc = abs(a) - pocket[0];
+      const slope = .082 + .036 * bias * side;
+      relief += .56 * tuck((d - pocket[1] + slope * arc) / .014) * bell(arc / (.26 + .14 * side * bias));
+    }
+    for (const vent of vents ?? []) {
+      const arc = Math.atan2(sin(a - vent.a), cos(a - vent.a));
+      const delta = t - vent.start;
+      // The bar tack takes the strain. One wing pulls taut before the
+      // other, and the shallower trailing crease fades out sooner.
+      const skew = bias * cos(vent.a + .7);
+      const line = delta - abs(arc) * (.69 + .29 * skew * Math.sign(arc));
+      relief += .91 * tuck(line * length / .017) * bell((arc - .13 * skew) / .32);
+    }
+    return relief * pull;
+  };
+}
+
+function columns(count, vents = []) {
+  const cols = [];
+  for (let i = 0; i < count; i++) {
+    const a = i * tau / count - PI;
+    if (vents.every(v => abs(v.a - a) > .041)) cols.push({ a });
+  }
+  for (const vent of vents) {
+    for (const sign of [-1, 1]) {
+      cols.push({ a: vent.a, vent, sign });
+      const edge = vent.a + sign * .019;
+      cols.push({ a: edge < -PI ? edge + tau : edge, lip: vent });
+      if (!vent.a) for (const step of [.044, .093, .163]) {
+        if (cols.every(c => abs(c.a - sign * step) > .016)) cols.push({ a: sign * step });
+      }
+    }
+  }
+  return cols.sort((a, b) => a.a - b.a);
+}
+
+function courses(style, pattern, length, fine) {
+  const steps = Math.ceil(length / (fine ? .014 : .025));
+  const rows = new Set([.009, length - .011, length - .008, length - .006, length - .002, length]);
+  for (let i = 1; i < steps; i++) {
+    const d = length * i / steps;
+    if (d > .015 && d < length - .015) rows.add(d);
+  }
+  for (const vent of pattern.vents ?? []) rows.add(vent.start * length);
+  const rib = style === 'cardigan' ? .026 : 0;
+  if (rib) for (const n of [-.006, -.002, 0, .003]) rows.add(length - rib + n);
+  const thickness = style === 'oxford' || style === 'camp' ? .002 : .0035;
+  return [...rows].sort((a, b) => a - b).map(d => ({ d, rib: d >= length - rib && rib > 0 }))
+    .concat({ d: length - .0003, turn: thickness * .47 }, { d: length - .002, turn: thickness },
+      { d: length - .011, turn: thickness + .0007 });
+}
+
+// Map a line of grain around the vent. Keep both lips on the same
+// column above the bar tack, including on the coarse pattern.
+function cut(style, vents = [], column, t) {
+  let a = column.a, shorten = 0;
+  if (style === 'oxford') shorten = .072 * abs(sin(a)) ** 3 - .009 * (1 - cos(a));
+  if (style === 'field') shorten = -.009 * (1 - cos(a));
+  for (const vent of vents) {
+    const distance = Math.atan2(sin(column.a - vent.a), cos(column.a - vent.a));
+    const s = column.sign ?? Math.sign(distance);
+    const open = max(0, (t - vent.start) / (1 - vent.start));
+    const front = !vent.a;
+    const spread = vent.width * (front ? open * (.78 + .22 * open) : open);
+    a += s * spread * (1 - smoothstep(abs(distance), 0, front ? .94 : .39));
+    if (vent.curve) shorten += vent.curve * max(0, 1 - abs(distance) / .34) ** 2.45;
+  }
+  return { a, shorten: shorten * smoothstep(t, style === 'blazer' ? patterns.blazer.vents[0].start : .21, 1) };
+}
+
+// Ease the irregular lower edge of the torso onto the first regular
+// row without leaving a T junction along the seam.
+function join(rim, first, indices) {
+  let i = 0, j = 0;
+  while (i < rim.length || j < first.length) {
+    const a = rim[i]?.a ?? Infinity, b = first[j]?.a ?? Infinity;
+    indices.push(rim.at(i - 1).id, first.at(j - 1).id, a <= b ? rim[i++].id : first[j++].id);
+  }
+}
+
+function panel(ctx, style) {
+  const { own, figure, geometry: upper, mesh, level, simple, main, trim, belt } = ctx;
+  const fitted = style === 'blazer' && figure.meta.family === 'female';
+  const pattern = fitted ? fittedJacket : patterns[style];
+  const fit = block(ctx, pattern), { length, pelvis } = fit;
+  fit.ventEase = style === 'field' && fit.bellows ? .014 : 0;
+  const tensionAt = tension(pattern, length);
+  // Where a full hip approaches the hanging forearm, take the slack
+  // out of the side body. Release it above the pocket and below the ribcage.
+  const pinch = style === 'hoodie' ? MathUtils.clamp(fit.waist.width - ctx.shoulder.x - .004, 0, .013) : 0;
+  const pull = pinch ? (a, d) => tensionAt(a, d) - pinch * sin(a) ** 4 * bell(d / .034) : tensionAt;
+  waistSeam(ctx, fit, pull);
+  const fine = !simple && !level, cols = columns(fine ? 88 : 56, pattern.vents);
+  const rows = style === 'hoodie' ? [] : courses(style, pattern, length, fine);
+  const points = [], indices = [], colors = [], uv = [], joints = [], weights = [], stitches = [], free = [];
+  const metals = [];
+  const edge = shade(main, .55), thread = shade(main, 1.14);
+  const rib = main.clone().lerp(trim, .6);
+  function vertex(x, y, z, dye, skin) {
+    const i = points.length / 3;
+    points.push(x, y, z);
+    colors.push(dye.r, dye.g, dye.b);
+    uv.push((x + .68 * z) / .064, (y - .37 * z) / .064);
+    if (skin) {
+      for (let j = 0; j < 4; j++) {
+        joints.push(skin[j]?.[0] ?? 0);
+        weights.push(skin[j]?.[1] ?? 0);
+      }
+    } else {
+      joints.push(pelvis, 0, 0, 0);
+      weights.push(1, 0, 0, 0);
+    }
+    return i;
+  }
+
+  function stitch({ a, d, lift = 0, atX }, color) {
+    const side = sin(a), face = facing(a), t = d / length, gap = length - d;
+    // Let the knit catch above one hip and dip in front. The pressed
+    // wool hem has a much quieter fall away from the closed placket.
+    if (style === 'hoodie') {
+      const hike = .006 * sin(a + .45) - .004 * cos(2 * a) + .0022 * sin(3 * a - .7);
+      d -= (hike + .004 * side ** 4) * smoothstep(t, .08, .58);
+    } else if (style === 'blazer') {
+      d -= (.003 * sin(a - .68) + .0021 * sin(4 * a + .93)) * smoothstep(t, .13, 1);
+    }
+    let { width, middle, depth } = section(fit, d);
+    // Broad folds fan out from the side seam. Compress the knit just
+    // above the close rib, keeping room for the top of a trouser pocket.
+    const slack = sin(3 * a + pattern.bias);
+    const fall = smoothstep(t, .06 + .034 * slack, .91 + .089 * slack);
+    const folds = sin(8 * a + .83 * slack + 1.4 * t) + .36 * cos(13 * a - 2 * t);
+    const relief = pull(a, d) + pattern.softness * .007 * folds * fall * (1 - .63 * side ** 6);
+    if (style === 'hoodie') {
+      const draw = 1 - smoothstep(gap, band - .002, band + .019);
+      width -= .009 * draw + .004 * smoothstep(t, .1, .7);
+      width += (fit.joggers ? .007 : .0035) * side ** 8 * draw;
+      depth -= .008 * draw;
+      lift += blouse(a, gap, folds, relief, t);
+    } else lift += relief;
+    if (style === 'blazer') {
+      // Take in the side seam without reducing the room directly over
+      // the advancing thigh. Leave extra ease over a full skirt.
+      const draw = fit.skirt || fitted ? .002 : .004;
+      width -= draw * smoothstep(d, .004, .123);
+      // On the shorter block the turned hem falls directly over the
+      // folded pocket bags of a wide trouser, above the normal break.
+      if (fitted && fit.wide) width += .013 * smoothstep(d, .03, .109);
+      lift += .009 * smoothstep(t, .55, .91) * bell((abs(a) - .43) / .37);
+    }
+    if (style === 'cardigan') {
+      lift -= .003 * smoothstep(t, .78, .9);
+      lift += .018 * smoothstep(t, .48, .89) * bell((abs(a) - .46) / .42);
+    }
+    const x = atX ?? side * (width + lift), z = middle + face * (depth + lift);
+    const i = vertex(x, belt - d, z, color);
+    const hip = fit.hip.x * 1.5;
+    const share = smoothstep(x, -hip, hip);
+    const bridge = 1 - smoothstep(abs(x), 0, hip);
+    const short = pattern.ribbed && !fit.skirt;
+    const travel = short ? .20 * d + .002 * sin(d * 56 + slack * .38)
+      + .005 * bell((gap - band - .023 + .015 * side) / .016) * smoothstep(t, 0, .28)
+      : .54 * d + .004 * sin(d * (66 + 5 * slack + 4 * side * pattern.bias));
+    // The stretchy band spreads the pull from the centre over the lap.
+    // Keep a downward slope at both ends of the compressed fold, or
+    // consecutive rows of fleece can double back into sharp ridges.
+    const drop = short ? (.044 + .016 * bell(x / .063)) * (t - .05 * sin(PI * t)) : 0;
+    const roll = short ? .026 * smoothstep(-face, .15, .81) * smoothstep(t, .07, .96) : 0;
+    stitches.push({ i, d, side, face, share, bridge, travel, drop, roll });
+    if (t > .28) free.push(i * 3, ((t - .28) / .72) ** 2, side, cos(a));
+    return i;
+  }
+
+  const { position } = upper.attributes;
+  for (const v of fit.rim) v.id = vertex(position.getX(v.i), position.getY(v.i), position.getZ(v.i), main);
+
+  // The facing stays down at the original waist when the outer front
+  // rides up over a bent thigh. Turn it back above the tucked skin edge.
+  const lining = shade(main, .72), outside = fit.rim.filter(v => v.outside);
+  for (const v of outside) {
+    const { x, y, z, a, skin } = v;
+    const dx = .042 * sin(a), dz = .042 * cos(a);
+    // Let the allowance dip across the fly. Leave it clear of the
+    // side pleats where the skirt rises on a bent thigh.
+    const dip = .0032 * smoothstep(cos(a), .32, .82);
+    v.tuck = vertex(x - dx, max(belt + .0003, y) - dip, z - dz, edge, skin);
+    v.fold = vertex(x - dx, belt + .070, z - dz, lining, skin);
+    const dart = fitted ? .54 * sin(a) ** 2 : pinch / .042 * sin(a) ** 4;
+    v.lining = vertex(x - dart * dx, belt + .084, z - dart * dz, lining);
+  }
+  for (let j = 1; j < outside.length; j++) {
+    const a = outside[j - 1], b = outside[j];
+    indices.push(a.tuck, b.tuck, a.fold, b.tuck, b.fold, a.fold,
+      a.fold, b.fold, a.lining, b.fold, b.lining, a.lining);
+  }
+  if (style === 'hoodie') hoodieHem(ctx, fit, stitch, (top, bottom) => join(top, bottom, indices));
+  let prev;
+  for (const row of rows) {
+    const t = row.d / length, gap = length - row.d;
+    const current = [];
+    for (const col of cols) {
+      const { vent, sign, lip } = col;
+      const split = vent && row.d > vent.start * length;
+      if (vent && sign > 0 && !split) { current.push(current.at(-1)); continue; }
+      const { a, shorten } = cut(style, pattern.vents, col, t);
+      let color = row.rib ? rib : main, lift = 0;
+      if (lip?.a && t > lip.start) { lift = .0006; color = shade(main, 1.05); }
+      if (split && vent.a) { lift = sign * .0014; color = edge; }
+      if (row.rib && style === 'cardigan') color = shade(color, .98 + .04 * cos(24 * a));
+      if (gap < .009) lift += gap ? .001 : .0002;
+      if (row.turn) { lift = -row.turn; color = edge; }
+      else if (row.d === length - .008) color = row.rib ? shade(rib, 1.07) : thread;
+      const d = row.d - shorten;
+      const id = stitch({ a, d, lift }, color);
+      const v = { a, id };
+      if (split && !row.turn) {
+        // Turn the cut edge back into the lining. At a rear vent one
+        // panel extends behind its neighbour to form the underlap.
+        const underlap = sign === 1 && (style === 'peacoat' || style === 'blazer') && vent.a !== 0;
+        v.inside = stitch({ a: a + sign * .004, d, lift: -.003 }, edge);
+        v.facing = stitch({ a: a + (underlap ? -.13 : sign * .033), d, lift: -.006 }, shade(main, .74));
+        const last = prev[current.length];
+        const b = last.inside ?? last.id, c = last.facing ?? last.id;
+        const lip = [last.id, id, v.inside, b, v.inside, v.facing];
+        if (last.inside) lip.push(last.id, v.inside, b, b, v.facing, c);
+        indices.push(...(sign > 0 ? lip.reverse() : lip));
+      }
+      current.push(v);
+    }
+    if (!prev) join(fit.rim, current.filter((v, i) => v !== current[i - 1]), indices);
+    else for (let i = 0; i < cols.length; i++) {
+      if (cols[i].sign === 1) continue;
+      const a = prev.at(i - 1).id, b = prev[i].id, c = current.at(i - 1).id, d = current[i].id;
+      indices.push(a, c, b, b, c, d);
+    }
+    prev = current;
+  }
+  function grid(cols, rows, at, dye, { metalness = 0 } = {}) {
+    const start = points.length / 3;
+    for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
+      const u = i / cols, v = j / rows;
+      const id = stitch(at(u, v), typeof dye === 'function' ? dye(u, v) : dye);
+      if (i && j) indices.push(id - cols - 2, id - 1, id, id - cols - 2, id, id - cols - 1);
+    }
+    if (metalness) metals.push([start, points.length / 3, metalness]);
+  }
+  finish(ctx, style, fit, grid, pattern.vents?.find(v => !v.a),
+    (s, t, arc) => cut(style, pattern.vents, { a: s * arc, sign: s }, t));
+  const geometry = own(new BufferGeometry());
+  geometry.setAttribute('position', new Float32BufferAttribute(points, 3));
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  geometry.setAttribute('skinIndex', new Uint16BufferAttribute(joints, 4));
+  geometry.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4));
+  if (metals.length) {
+    const hardware = new Float32Array(points.length / 3);
+    for (const [start, end, value] of metals) hardware.fill(value, start, end);
+    geometry.setAttribute('metalness', new Float32BufferAttribute(hardware, 1));
+  }
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const cloth = bindGarment(figure, geometry, mesh.material, { lod: level });
+  garmentGrain(figure, cloth, 'tails');
+  // Contact is measured before the fabric is arranged over the lap.
+  cloth.userData.contact = false;
+  motionPanel(figure, cloth, 'tails', { free: new Float32Array(free), softness: pattern.softness });
+  return followLegs(ctx, cloth, fit, stitches);
+}
+
+export const tails = style => ctx => panel(ctx, style);

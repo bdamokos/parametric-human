@@ -1,0 +1,105 @@
+import { MathUtils, Vector3 } from 'three';
+import { pressStud, shade } from './coat-details.mjs';
+import { collarEdge } from './coat-lapel.mjs';
+import { buttonhole, cuff } from './coat-lapel-buttons.mjs';
+import { opening } from './shirt-collars.mjs';
+
+const { cos, sin, PI } = Math;
+const { lerp, smoothstep } = MathUtils;
+
+// Keep front fasteners clear of the cut edge. Rays above it would find
+// the back of the jacket, especially on the smaller patterns.
+export const throat = ctx => .47 * (opening(ctx) - ctx.belt - .003) / (ctx.neck.y - ctx.belt);
+
+// Wrap the vent around the cut sleeve before attaching the strap. The
+// denim button works through a stitched slit, the canvas strap snaps.
+export function strap(ctx, side, stud, thread, denim = false) {
+  const { grid, main, level, simple } = ctx;
+  const wrist = cuff(ctx, side, ctx.spec.sleeve);
+  const surface = (x, y, h = 0) => wrist(.74 + x / .05, .016 + y, h);
+  const width = denim ? .034 : .062;
+  const edge = (u, v, h) => {
+    const corner = (2 * v - 1) ** 6 * (denim ? .001 : .006);
+    const x = lerp(.013 - width, .013 - corner, u);
+    const y = (v - .5) * (denim ? .027 : .021);
+    return surface(x, y, h + .0013 * sin(PI * v) + .0007 * sin(PI * u));
+  };
+  grid(10, 6, (u, v) => edge(u, v, .0008), (u, v) =>
+    shade(main, !v || v === 1 || u === 1 ? .75 : 1.08));
+  if (!level && !simple) {
+    for (const y of [.105, .865]) grid(12, 1, (u, v) => edge(.955 * u, y + .028 * v, .00115), thread);
+    grid(1, 8, (u, v) => edge(.941 + .014 * u, .105 + .76 * v, .00115), thread);
+    if (denim) {
+      for (const d of [.0035, .026]) grid(52, 1, (u, v) =>
+        wrist(1.02 + (2 * PI - .75) * u, d + .00065 * v, .00045), thread);
+    }
+  }
+  if (denim) buttonhole(ctx, (x, y, h) => surface(x - .005, y, .0028 + h), main, .016, .002);
+  pressStud(ctx, (x, y, h) => surface(x, y, .0045 + h), .0066, stud);
+}
+
+// A two-piece collar. The points are pressed down, the roll is free and
+// a second seam holds the narrow band to the back neck.
+export function turnDown(ctx, face, { start, tip, cloth, thread, snap }) {
+  const { grid, level, simple, button, shoulder, belt, neck } = ctx;
+  const fine = !level && !simple, cols = fine ? 32 : 18, rows = fine ? 12 : 7;
+  const at = collarEdge(ctx), low = throat(ctx);
+  const radial = a => new Vector3(sin(a), 0, cos(a));
+  function stand(a, v) {
+    const p = at(a, .018 * (1 - v), .0038);
+    p.y += .007 * v;
+    return p.addScaledVector(radial(a), .002 * v);
+  }
+  grid(2 * cols, 5, (u, v) => stand(PI * (2 * u - 1), v), (_, v) => shade(cloth, !v ? .68 : .91));
+  for (const s of [-1, 1]) {
+    function leaf(u, v, lift = 0) {
+      const t = u * (.51 + .49 * u), a = s * lerp(start, PI, t);
+      const front = 1 - smoothstep(Math.abs(a), .69, 1.49);
+      const bend = at(a + s * .23 * front, .012, .012);
+      const edge = at(a + s * .43 * front, .045, .0036);
+      if (front) {
+        const x = lerp(tip[0], .103, 1 - (1 - t) ** 9);
+        const y = lerp(tip[1], low - .021, 1 - (1 - t) ** 8);
+        edge.lerp(face(s * x, y, .0045), front);
+      }
+      const p = stand(a, 1).lerp(bend, v).lerp(bend.lerp(edge, v), v);
+      const y = .47 * (p.y - belt) / (neck.y - belt);
+      if (front && y < low) {
+        const z = face(.18 * p.x / shoulder.x, y, .0045 + .005 * sin(PI * v)).z;
+        p.z += Math.max(0, z - p.z) * front * smoothstep(low - y, 0, .018);
+      }
+      return p.addScaledVector(radial(a), lift + .0021 * sin(PI * v));
+    }
+    grid(cols, rows, (u, v) => leaf(u, v), (u, v) =>
+      shade(cloth, !u || v === 1 ? .84 : 1 + .091 * sin(PI * v)));
+    grid(2, rows, (u, v) => leaf(0, v, -.0032 * u), u => shade(cloth, 1 - .51 * u));
+    grid(cols, 2, (u, v) => leaf(u, 1, -.0032 * v), (_, v) => shade(cloth, 1 - .51 * v));
+    if (fine) {
+      grid(cols, 1, (u, v) => leaf(.02 + .98 * u, .927 + .016 * v, .0007), thread);
+      grid(1, rows, (u, v) => leaf(.016 + .005 * u, .94 * v, .0007), thread);
+    }
+    if (snap) button(leaf(.046, .845, .003), .0063, snap, .88);
+  }
+}
+
+// The flight jacket rib tapers to zero height beside the zipper. On the
+// down jacket the padded binding swells towards the back of the neck.
+export function neckBand(ctx, padded = false) {
+  const { grid, level, simple, trim } = ctx;
+  const at = collarEdge(ctx), ribs = level || simple ? 38 : 68;
+  const profile = [[.031, .002], [.028, .003], [.024, .004], [.014, .006],
+    [.005, .006], [.001, .005], [0, .004], [0, .002]];
+  grid(ribs * 2, profile.length - 1, (u, v) => {
+    const a = (2 * u - 1) * PI, turn = smoothstep(Math.abs(a), .045, 1);
+    const [d, h] = profile[Math.round(v * (profile.length - 1))];
+    const loft = padded ? .0055 * sin(PI * v) : .00055 * cos(2 * PI * ribs * u);
+    const p = at(a, d, h + loft * turn);
+    if (!padded) {
+      const rise = turn * smoothstep(v, .3, .88);
+      p.y += .0055 * rise;
+      p.x += .005 * sin(a) * rise;
+      p.z += .005 * cos(a) * rise;
+    }
+    return p;
+  }, (u, v) => shade(trim, !v || v === 1 ? .63 : padded ? 1 : .98 + .092 * cos(2 * PI * ribs * u)));
+}

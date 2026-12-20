@@ -1,0 +1,187 @@
+// A short-lived correction to a posed, skinned outfit. setPose always
+// starts with the original panels, even between two simulation steps.
+import { Quaternion, Vector3 } from 'three';
+import { motionStates } from '../shared/cloth.mjs';
+import { cordMotion } from './garment-cords.mjs';
+import { skirtMotion } from './garment-skirt.mjs';
+import { trouserMotion } from './garment-trousers.mjs';
+import { sleeveMotion } from './garment-sleeves.mjs';
+import { tailMotion } from './garment-tails.mjs';
+
+const factories = { cords: cordMotion, skirt: skirtMotion, tails: tailMotion, trousers: trouserMotion, sleeve: sleeveMotion };
+
+// Measure in world space first. Differentiating a local position instead
+// would miss braking and the centripetal acceleration in a turn.
+function motionFrame({ root, bones }, controls) {
+  const centre = new Vector3(), previous = new Vector3();
+  const speed = new Vector3(), lastSpeed = new Vector3(), filtered = new Vector3();
+  const inverse = new Quaternion(), lastRotation = new Quaternion(), delta = new Quaternion();
+  const axis = new Vector3(), scale = new Vector3(), acceleration = new Vector3(), gravity = new Vector3();
+  const frame = { dt: 0, acceleration, gravity, turn: 0, stride: 0, settle: true, controls, hidden: false };
+  let elapsed = 0;
+  return (dt, settle) => {
+    // A render may not have run since the root or its parent moved.
+    // SkinnedMesh refreshes bindMatrixInverse in updateMatrixWorld.
+    root.parent?.updateWorldMatrix(true, false);
+    root.updateMatrixWorld(true);
+    root.matrixWorld.decompose(centre, inverse, scale);
+    inverse.invert();
+    centre.setFromMatrixPosition(bones.spine_01.matrixWorld);
+    frame.dt = dt;
+    frame.settle = settle;
+    if (settle) {
+      filtered.setScalar(0);
+      lastSpeed.setScalar(0);
+      frame.turn = elapsed = 0;
+    } else if (dt) {
+      speed.subVectors(centre, previous).divideScalar(dt);
+      const alpha = -Math.expm1(-dt * 26);
+      // The first pair of samples measures velocity. Wait for a third
+      // before differentiating it, to avoid a kick on a moving start.
+      if (elapsed) {
+        acceleration.subVectors(speed, lastSpeed).multiplyScalar(2 / (elapsed + dt)).clampLength(0, 30);
+        filtered.lerp(acceleration, alpha);
+      }
+      lastSpeed.copy(speed);
+      elapsed = dt;
+      delta.multiplyQuaternions(inverse, lastRotation);
+      const turn = -2 * Math.atan2(delta.y * Math.sign(delta.w), Math.abs(delta.w)) / dt;
+      frame.turn += alpha * (Math.max(-10, Math.min(10, turn)) - frame.turn);
+    }
+    previous.copy(centre);
+    lastRotation.copy(inverse).invert();
+    gravity.set(0, -9.81, 0).applyQuaternion(inverse);
+    acceleration.copy(filtered).applyQuaternion(inverse);
+    axis.setFromMatrixPosition(bones.calf_l.matrixWorld);
+    centre.setFromMatrixPosition(bones.calf_r.matrixWorld);
+    frame.stride = axis.sub(centre).applyQuaternion(inverse).z / scale.z;
+    return frame;
+  };
+}
+
+// Save the moving patches (e.g. just the laces on a shoe) and their
+// immediate neighbours. Each neighbour's normal also needs the stationary
+// faces on the far side of the boundary.
+function surface({ index, attributes: { position, normal } }, moving) {
+  const shaded = moving.slice(), triangles = index.array, offsets = [];
+  for (let i = 0; i < triangles.length; i += 3) {
+    const a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
+    if (moving[a] || moving[b] || moving[c]) shaded[a] = shaded[b] = shaded[c] = 1;
+  }
+  for (let i = 0; i < triangles.length; i += 3) {
+    const a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
+    if (shaded[a] || shaded[b] || shaded[c]) offsets.push(3 * a, 3 * b, 3 * c);
+  }
+  const faces = Uint32Array.from(offsets), p = position.array, n = normal.array;
+  const sums = new Float32Array(n.length), patches = [];
+  for (let i = 0; i < shaded.length; i++) {
+    if (!shaded[i]) continue;
+    const start = 3 * i;
+    while (shaded[i + 1]) i++;
+    const end = 3 * (i + 1);
+    patches.push({ start, end, points: p.subarray(start, end), normals: n.subarray(start, end),
+      base: new Float32Array(end - start), shading: new Float32Array(end - start) });
+  }
+  return {
+    save() {
+      for (const patch of patches) {
+        patch.base.set(patch.points);
+        patch.shading.set(patch.normals);
+      }
+    },
+    restore() {
+      for (const patch of patches) {
+        patch.points.set(patch.base);
+        patch.normals.set(patch.shading);
+      }
+      position.needsUpdate = normal.needsUpdate = true;
+    },
+    update() {
+      sums.fill(0);
+      for (let i = 0; i < faces.length; i += 3) {
+        const a = faces[i], b = faces[i + 1], c = faces[i + 2];
+        const ax = p[a] - p[b], ay = p[a + 1] - p[b + 1], az = p[a + 2] - p[b + 2];
+        const cx = p[c] - p[b], cy = p[c + 1] - p[b + 1], cz = p[c + 2] - p[b + 2];
+        const x = cy * az - cz * ay, y = cz * ax - cx * az, z = cx * ay - cy * ax;
+        sums[a] += x; sums[a + 1] += y; sums[a + 2] += z;
+        sums[b] += x; sums[b + 1] += y; sums[b + 2] += z;
+        sums[c] += x; sums[c + 1] += y; sums[c + 2] += z;
+      }
+      for (const { start, end } of patches) for (let i = start; i < end; i += 3) {
+        const x = sums[i], y = sums[i + 1], z = sums[i + 2];
+        const scale = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+        n[i] = x * scale; n[i + 1] = y * scale; n[i + 2] = z * scale;
+      }
+      position.needsUpdate = normal.needsUpdate = true;
+    },
+  };
+}
+
+function prepare(figure, registered) {
+  const pieces = [];
+  for (const [mesh, panels] of Map.groupBy(registered, panel => panel.mesh)) {
+    const moving = new Uint8Array(mesh.geometry.attributes.position.count);
+    const apply = panels.map(({ kind, data }) => factories[kind](figure, mesh, data, moving));
+    if (moving.includes(1)) pieces.push({ mesh, apply, surface: surface(mesh.geometry, moving) });
+  }
+  return pieces;
+}
+
+export function createGarmentMotion(figure) {
+  if (!figure?.bones?.spine_01 || !figure.root) throw new TypeError('Expected an assembled figure');
+  let state = motionStates.get(figure);
+  if (!state) throw new Error('This figure has been disposed');
+  if (state.owner) throw new Error('This figure already has garment motion');
+  let sample = motionFrame(figure, state.controls), fresh = true;
+  let pieces = [], panelCount = 0;
+  const active = [];
+
+  function restore() {
+    for (const patch of active) patch.restore();
+    active.length = 0;
+  }
+  function reset() {
+    restore();
+    fresh = true;
+  }
+  function dispose() {
+    if (!state) return;
+    reset();
+    pieces.length = 0;
+    state.owner = null;
+    state = sample = figure = null;
+  }
+  function step(seconds) {
+    if (!state) throw new Error('Garment motion has been disposed');
+    if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError('Expected nonnegative seconds');
+    restore();
+    // Explicit plugins can start motion before the wardrobe is installed.
+    // Panels are appended during assembly, sometimes to an existing mesh.
+    if (panelCount !== state.panels.length) {
+      pieces = prepare(figure, state.panels);
+      panelCount = state.panels.length;
+      fresh = true;
+    }
+    // Differentiate over the actual sample interval. The springs integrate
+    // it analytically, and a long pause invalidates the history altogether.
+    const settle = fresh || seconds > .25;
+    const frame = sample(seconds, settle);
+    for (const piece of pieces) {
+      // Advance the springs at both levels, but only deform the visible mesh.
+      frame.hidden = !piece.mesh.visible;
+      if (!frame.hidden) {
+        piece.surface.save();
+        active.push(piece.surface);
+      }
+      for (const apply of piece.apply) apply(frame);
+      if (!frame.hidden) piece.surface.update();
+    }
+    fresh = false;
+  }
+  function settle() {
+    reset();
+    step(0);
+  }
+  state.owner = { restore, dispose };
+  return { step, settle, reset, dispose };
+}

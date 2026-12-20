@@ -1,0 +1,76 @@
+import { Color } from 'three';
+import { contract } from '../contract.mjs';
+import { trouserBlock } from './pants-block.mjs';
+import { braid } from './pants-braid.mjs';
+import { pantsShell } from './pants-shell.mjs';
+import { ankleShare, hasTop } from './patterns.mjs';
+import { textile } from './textiles.mjs';
+
+function pantsPattern(spec) {
+  return {
+    slots: ['bottom'],
+    install({ figure, recipe, options, own }) {
+      const main = new Color(options.color ?? spec.color), trim = new Color(options.trim ?? spec.trim);
+      const simple = figure.detail.cloth === 'simple', material = textile('bottom', own, simple, spec.weave);
+      const share = spec.shorts ?? ankleShare(recipe);
+      const bodies = figure.lod.map(lod => lod.find(m => m.material.name === contract.asset.materials.skin));
+      const fit = trouserBlock(figure, bodies[0], spec, share);
+      const shells = bodies.map((body, level) => pantsShell({
+        figure, body, fit, spec, level, simple, own, main, trim, material, paired: hasTop(recipe),
+      }));
+      if (spec.style === 'dinner') {
+        const satin = textile('bottom', own, simple, 'satin');
+        for (const [level, body] of bodies.entries()) {
+          shells.push(braid({ figure, body, fit, spec, level, simple, own, main, trim, satin }));
+        }
+      }
+      return {
+        update() { for (const shell of shells) shell.update(); },
+        afterPose(state) { for (const shell of shells) shell.afterPose(state); },
+        dispose() { for (const shell of shells) shell.dispose?.(); },
+      };
+    },
+  };
+}
+
+export const dinnerTrousers = pantsPattern({
+  style: 'dinner', weave: 'hopsack', color: '#0e192c', trim: '#0c0d11',
+  waist: .041, cuff: .025, knee: .075, opening: .051, ease: .014, pressed: true,
+});
+
+// Waist and cuff are band widths. Knee and opening are leg radii, all
+// in bind-space metres. A short cut is measured along the thigh instead.
+export const pants = {
+  jeans: pantsPattern({
+    style: 'denim', weave: 'denim', color: '#101a2b', trim: '#89663e',
+    waist: .038, cuff: .015, knee: .073, opening: .056,
+  }),
+  pleated_trousers: pantsPattern({
+    style: 'pleated', weave: 'wool', color: '#b3aa9b', trim: '#817767',
+    waist: .042, cuff: .025, knee: .076, opening: .052, ease: .019, pressed: true,
+  }),
+  chinos: pantsPattern({
+    style: 'chino', weave: 'twill', color: '#bd996b', trim: '#93714a',
+    waist: .035, cuff: .026, knee: .078, opening: .071, ease: .017, turnup: true,
+  }),
+  wide_leg_trousers: pantsPattern({
+    style: 'linen', weave: 'linen', color: '#dccfb7', trim: '#ac9070',
+    waist: .055, cuff: .043, knee: .098, opening: .109, ease: .025,
+  }),
+  joggers: pantsPattern({
+    style: 'jogger', weave: 'knit', color: '#454e59', trim: '#c6d1cf',
+    waist: .046, cuff: .061, knee: .083, opening: .058, ease: .021, elastic: true,
+  }),
+  cargo_pants: pantsPattern({
+    style: 'cargo', weave: 'canvas', color: '#687254', trim: '#424d39',
+    waist: .043, cuff: .026, knee: .091, opening: .074, ease: .020,
+  }),
+  bermuda_shorts: pantsPattern({
+    style: 'bermuda', weave: 'twill', color: '#32716f', trim: '#205050',
+    waist: .037, cuff: .038, shorts: .745, ease: .020, turnup: true,
+  }),
+  track_shorts: pantsPattern({
+    style: 'track', weave: 'nylon', color: '#913f4a', trim: '#f1dab0',
+    waist: .044, cuff: .016, shorts: .64, ease: .026, elastic: true,
+  }),
+};

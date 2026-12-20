@@ -1,0 +1,162 @@
+// Lay pattern pieces against the *finished* shell. Use a small 2D index
+// to trace through its panels, keeping seams and fasteners above wrinkles.
+import { BufferGeometry, Float32BufferAttribute, Triangle, Vector3 } from 'three';
+import { bindGarment, transferSkin } from '../garment.mjs';
+import { motionPanel } from '../shared/cloth.mjs';
+import { panelGrain } from './textiles.mjs';
+
+function projection(geometry) {
+  const cells = new Map(), { position } = geometry.attributes, index = geometry.index.array;
+  const cell = x => Math.floor(x * 40);
+  const a = new Vector3(), b = new Vector3(), c = new Vector3();
+  const read = i => {
+    a.fromBufferAttribute(position, index[i]);
+    b.fromBufferAttribute(position, index[i + 1]);
+    c.fromBufferAttribute(position, index[i + 2]);
+  };
+  for (let i = 0; i < index.length; i += 3) {
+    read(i);
+    for (let x = cell(Math.min(a.x, b.x, c.x)); x <= cell(Math.max(a.x, b.x, c.x)); x++) {
+      for (let y = cell(Math.min(a.y, b.y, c.y)); y <= cell(Math.max(a.y, b.y, c.y)); y++) {
+        const key = x * 1024 + y;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(i);
+      }
+    }
+  }
+  const weights = new Vector3(), query = new Vector3();
+  return sign => (x, y, lift = .002, exact = false) => {
+    let z = -Infinity;
+    query.set(x, y, 0);
+    for (const i of cells.get(cell(x) * 1024 + cell(y)) ?? []) {
+      read(i);
+      const az = a.z, bz = b.z, cz = c.z;
+      a.z = b.z = c.z = 0;
+      if (!Triangle.getBarycoord(query, a, b, c, weights)) continue;
+      if (Math.min(weights.x, weights.y, weights.z) >= -1e-6) {
+        z = Math.max(z, sign * (weights.x * az + weights.y * bz + weights.z * cz));
+      }
+    }
+    if (exact && !Number.isFinite(z)) return;
+    // Outside a cut edge, continue from the nearest lip of that opening.
+    if (!Number.isFinite(z)) {
+      let best = Infinity;
+      for (let i = 0; i < position.count; i++) {
+        const d = (position.getX(i) - x) ** 2 + (position.getY(i) - y) ** 2;
+        const depth = position.getZ(i) * sign;
+        if (d < best && depth > 0) { best = d; z = depth; }
+      }
+      if (!Number.isFinite(z)) z = 0;
+    }
+    return new Vector3(x, y, sign * (z + lift));
+  };
+}
+
+// Sample the actual turned wool at the stitch rows. A rolled collar can
+// stand a centimetre off the coat front, and the exposed roll edge can
+// be much higher than the surface farther out on the shoulder.
+export function facedPanel(cut, side, cols, rows, at) {
+  const pos = [], index = [], rim = [];
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
+    const p = at(i / cols, j / rows);
+    if (!i) rim.push(p);
+    pos.push(p.x, p.y, p.z);
+    const k = j * (cols + 1) + i, a = k - cols - 2;
+    if (i && j) index.push(a, a + 1, k, a, k, k - 1);
+  }
+  const point = projection({
+    attributes: { position: new Float32BufferAttribute(pos, 3) }, index: { array: index },
+  })(1);
+  const surface = (x, y) => point(x, y, 0, true)?.z;
+  cut.rolls.set(side, (p, h) => {
+    const i = rim.findIndex(q => q.y > p.y);
+    const edge = i < 0 ? rim.at(-1) : !i ? rim[0] :
+      rim[i - 1].clone().lerp(rim[i], (p.y - rim[i - 1].y) / (rim[i].y - rim[i - 1].y));
+    const dx = (p.x - edge.x) * side;
+    const rise = (p.y - rim.at(-1).y) / .019;
+    if (dx <= -.016 || rise >= 1) return;
+    const wool = surface(p.x, p.y) ?? edge.z - .53 * Math.max(dx, 0);
+    const seat = Math.min(wool, edge.z - .28 * Math.max(dx, 0)) - .0055 + h;
+    const t = Math.min(1, (dx + .016) / .014);
+    const ease = Math.max(0, rise);
+    p.z += Math.min(0, seat - p.z) * t * t * (3 - 2 * t) * (1 - ease * ease * (3 - 2 * ease));
+  });
+  return (u, v) => new Vector3().fromArray(pos, 3 * (Math.round(v * rows) * (cols + 1) + Math.round(u * cols)));
+}
+
+export function sew(ctx, decorate) {
+  const { figure, geometry, mesh, own, level } = ctx;
+  const point = projection(geometry), positions = [], uv = [], colors = [], indices = [];
+  const cords = [], metals = [];
+  // The dinner jacket's inserts and folded hood have their own cutting lines.
+  const rolled = !ctx.simple && !ctx.dinnerInsert && ['hopsack', 'melton', 'oxford'].includes(ctx.spec.weave);
+  function grid(cols, rows, at, dye, { metalness = 0 } = {}) {
+    const start = positions.length / 3;
+    for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
+      const u = i / cols, v = j / rows;
+      const p = at(u, v), color = typeof dye === 'function' ? dye(u, v) : dye;
+      positions.push(p.x, p.y, p.z);
+      uv.push((p.x + .68 * p.z) / .064, (p.y - .37 * p.z) / .064);
+      colors.push(color.r, color.g, color.b);
+      metals.push(typeof metalness === 'function' ? metalness(u, v) : metalness);
+      if (i && j) {
+        const d = start + j * (cols + 1) + i, a = d - cols - 2;
+        indices.push(a, a + 1, d, a, d, d - 1);
+      }
+    }
+    if (rolled && !metalness) panelGrain(positions, uv, start, cols, rows);
+  }
+
+  // Parallel transport the section so a cord cannot twist at an inflection.
+  function band(points, radius, dye, finish) {
+    const tip = finish?.isColor && finish;
+    if (points.length < 2) return;
+    let across = new Vector3(0, 0, 1);
+    const frames = points.map((p, i) => {
+      const tangent = (points[i + 1] ?? p).clone().sub(points[i - 1] ?? p).normalize();
+      if (Math.abs(tangent.dot(across)) > .999) across = new Vector3(0, 1, 0);
+      const up = tangent.clone().cross(across).normalize();
+      across = up.clone().cross(tangent);
+      return { p, across, up };
+    });
+    const start = positions.length / 3, sides = level ? 6 : 9;
+    // Turn the last segment into a slightly wider, closed ferrule. Share
+    // the centre of its lip with the braid so they cannot swing apart.
+    if (tip) frames.splice(-1, 0, frames.at(-2));
+    const row = v => Math.round(v * (frames.length - 1));
+    const metal = v => tip && row(v) >= frames.length - 2;
+    grid(sides - 1, frames.length - 1, (u, v) => {
+      const { p, across, up } = frames[row(v)], angle = 2 * Math.PI * u;
+      const r = metal(v) ? 1.16 * radius : radius;
+      return p.clone().addScaledVector(across, r * Math.cos(angle)).addScaledVector(up, r * Math.sin(angle));
+    }, tip ? (u, v) => metal(v) ? tip : dye : dye, tip ? { metalness: (u, v) => metal(v) ? .88 : 0 } : finish);
+    if (tip) {
+      const end = positions.length / 3 - sides;
+      for (let j = 2; j < sides - 1; j++) indices.push(end, end + j - 1, end + j);
+      cords.push({ start, sides, rings: frames.length });
+    }
+  }
+
+  function button(centre, radius, dye, metalness = 0) {
+    const rings = [[.01, -.23], [.91, -.22], [1, -.10], [1, .14], [.88, .26], [.65, .25], [.53, .10], [.01, .10]];
+    grid(level ? 10 : 18, rings.length - 1, (u, v) => {
+      const [r, z] = rings[Math.round(v * (rings.length - 1))], a = 2 * Math.PI * u;
+      return new Vector3(r * Math.cos(a), r * Math.sin(a), z).multiplyScalar(radius).add(centre);
+    }, dye, { metalness });
+  }
+
+  decorate({ ...ctx, front: point(1), back: point(-1), grid, band, button });
+  if (!indices.length) return;
+  const trim = own(new BufferGeometry());
+  trim.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  trim.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  trim.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  if (metals.some(Boolean)) trim.setAttribute('metalness', new Float32BufferAttribute(metals, 1));
+  trim.setIndex(indices);
+  trim.computeVertexNormals();
+  transferSkin(trim, mesh);
+  const sewn = bindGarment(figure, trim, mesh.material, { lod: level });
+  sewn.userData.coatInsert = mesh.uuid;
+  if (cords.length) motionPanel(figure, sewn, 'cords', cords);
+  return sewn;
+}

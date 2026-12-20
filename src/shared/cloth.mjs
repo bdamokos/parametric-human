@@ -37,8 +37,9 @@ function hingeKernel() {
   };
 }
 
-function stretch(edges, alpha) {
+function stretch(edges, fallback) {
   for (const edge of edges) {
+    const alpha = edge.alpha ?? fallback;
     const { a, b } = edge, p = a.p, q = b.p;
     const dx = p.x - q.x, dy = p.y - q.y, dz = p.z - q.z;
     const len = Math.sqrt(dx * dx + dy * dy + dz * dz), w = a.w + b.w;
@@ -52,7 +53,7 @@ function stretch(edges, alpha) {
   }
 }
 
-export function clothSystem(points, index, config, project, separate) {
+export function clothSystem(points, index, config, project, separate, compliance) {
   const { pins = [], density = .24, stretchCompliance = .00001, bendCompliance = 9000,
     creaseMemory = .4, drag = 6, gravity = [0, -9.81, 0], wind = [0, 0, 0],
     dt = .01, iterations = 8 } = config;
@@ -69,6 +70,8 @@ export function clothSystem(points, index, config, project, separate) {
     const a = particles[i], b = particles[j], e = map.get(id);
     if (!e) {
       const item = { a, b, c: particles[k], d: null, length: a.p.distanceTo(b.p), lambda: 0 };
+      // Woven panels know the grain of each edge in pattern space.
+      if (compliance) item.alpha = compliance(i, j) / (dt * dt);
       map.set(id, item); edges.push(item);
     } else {
       if (e.d || a === e.a || e.c === particles[k]) throw Error('Non-manifold or inconsistent cloth winding');
@@ -125,4 +128,39 @@ export function clothSystem(points, index, config, project, separate) {
     return Math.sqrt(displacement);
   }
   return { particles, edges, hinges, hinge, step, gravity: weight };
+}
+
+// Pattern-specific coordinates are available while the pieces are cut.
+// Retain them only for the lifetime of the fitted figure. Simulation
+// and per-frame buffers are allocated by the optional solver.
+export const motionStates = new WeakMap();
+
+export function registerMotion(figure) {
+  const state = { panels: [], controls: {}, owner: null };
+  motionStates.set(figure, state);
+  return {
+    restore() { state.owner?.restore(); },
+    // Keep only the applied controls the solver needs. The caller can
+    // reuse the same pose object, even before a controller is installed.
+    pose(applied) {
+      if (!state.panels.length) return;
+      const { joints, seat } = applied;
+      state.controls.seated = Boolean(seat);
+      state.controls.ankle_l = joints?.ankle_l?.flex ?? 0;
+      state.controls.ankle_r = joints?.ankle_r?.flex ?? 0;
+    },
+    dispose() {
+      state.owner?.dispose();
+      state.panels.length = 0;
+      motionStates.delete(figure);
+    },
+  };
+}
+
+export function motionPanel(figure, mesh, kind, data) {
+  motionStates.get(figure).panels.push({ mesh, kind, data });
+}
+
+export function motionPanels(figure) {
+  return motionStates.get(figure)?.panels ?? [];
 }

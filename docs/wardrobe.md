@@ -1,6 +1,49 @@
 # Dressing a figure
 
-Use one garment per slot. Each takes a Three.js `color`. Two-tone pieces accept `trim` for the contrast bands or the laces and midsole.
+Give `assembleHuman` a list of IDs or objects with an `id`. Set `color` and, on pieces with contrast details, `trim` using Three.js colours. Use `surfaceY` to ground the soles.
+
+```js
+import { assembleHuman } from 'parametric-human';
+
+const figure = assembleHuman(base, {
+  quality: 'studio',
+  wardrobe: [
+    { id: 'oxford_shirt', color: '#f1ebdd', buttoned: false },
+    { id: 'blazer', color: '#3e5367', trim: '#2c4052' },
+    'pleated_trousers',
+    'derby',
+  ],
+  pose: {
+    surfaceY: 0,
+    joints: { shoulder_l: { abduct: 13 }, shoulder_r: { abduct: 13 } },
+  },
+});
+```
+
+## Choosing pieces
+
+Each slot takes one item. A dress occupies both `top` and `bottom`. Try `['wrap_dress', 'evening_pump']` or `['rib_turtleneck', 'a_line_skirt', 'chelsea_boot']`.
+
+| Group | Slot | IDs |
+| --- | --- | --- |
+| Shirts and tops | `top` | `contrast_v_neck`, `henley`, `pique_polo`, `oxford_shirt`, `pintuck_blouse`, `camp_shirt`, `western_shirt`, `breton` |
+| Knitwear and sport | `top` | `cable_sweater`, `rib_turtleneck`, `cardigan`, `hoodie`, `varsity_sweatshirt`, `track_top`, `athletic_jersey` |
+| Outerwear | `outerwear` | `blazer`, `peacoat`, `denim_jacket`, `bomber_jacket`, `field_jacket`, `biker_jacket`, `puffer_jacket` |
+| Trousers and shorts | `bottom` | `jeans`, `pleated_trousers`, `chinos`, `wide_leg_trousers`, `joggers`, `cargo_pants`, `bermuda_shorts`, `track_shorts` |
+| Skirts | `bottom` | `pencil_skirt`, `pleated_skirt`, `a_line_skirt`, `maxi_skirt` |
+| Dresses | `top` + `bottom` | `wrap_dress`, `shirt_dress`, `shift_dress` |
+| Footwear | `feet` | `court_sneaker`, `runner`, `derby`, `penny_loafer`, `chelsea_boot`, `hiking_boot`, `high_top`, `block_heel` |
+| Evening wear | `outerwear` | `dinner_jacket` |
+| Evening wear | `bottom` | `dinner_trousers` |
+| Evening wear | `feet` | `oxford_shoes`, `evening_pump` |
+
+Outerwear replaces the covered upper garment in either recipe order. A skirt stays visible under a coat, including the skirt of a dress. The blazer has an Oxford insert. Pair it with `oxford_shirt` to control the colour of the visible shirt and cuffs. The peacoat uses a ribbed insert unless you specify an Oxford, which stays fastened under the storm collar. Other tops under these coats have no effect on the insert.
+
+The Oxford collar defaults to fastened on its own and open under a blazer. In either case, set `buttoned` to `true` or `false` on the Oxford to choose the collar position at assembly. The stand, folded points, placket and button change position together. The female blazer has a single waist button, a high-hip hem and one rear vent. The male cut has a longer skirt and paired vents.
+
+For black tie, combine `['dinner_jacket', 'dinner_trousers', 'oxford_shoes']`. The jacket includes its pleated shirt front, bow tie, silk shawl collar and cuff details. The trousers have side adjusters and a satin braid down each leg.
+
+### Foundation pieces
 
 | ID | Slot | Cut and options |
 | --- | --- | --- |
@@ -11,34 +54,81 @@ Use one garment per slot. Each takes a Three.js `color`. Two-tone pieces accept 
 | `jacket` | `outerwear` | Zipped front and raised collar. Accepts `trim` |
 | `shoes` | `feet` | Lace-up trainers. Accepts `trim` |
 
-`sleeve` and `leg` must be greater than 0.2 and at most 1. A closed jacket suppresses either built-in top regardless of recipe order.
+Both `sleeve` and `leg` must be greater than 0.2 and at most 1.
 
-```js
-const figure = assembleHuman(base, {
-  wardrobe: [
-    { id: 'jacket', color: '#1d5052', trim: '#0e2931' },
-    'trousers',
-    { id: 'shoes', color: '#283651', trim: '#fff5e0' },
-  ],
-  pose: {
-    surfaceY: 0,
-    joints: { shoulder_l: { abduct: 13 }, shoulder_r: { abduct: 13 } },
-  },
-});
+## Fit and movement
+
+The torso patterns use cross-sections of the fitted body. An internal support form lifts and smooths the female bust. Heavier fabrics bridge the chest and waist with more ease. The buttoned fronts overlap in opposite directions on the two bases. Tailored trousers and skirts hang from the waist. Long trousers shorten at the ankle for high-tops and boots.
+
+At `standard` and `studio` quality the patterns use seeded textile swatches with grain, relief and roughness. The `low` preset uses simple materials and the coarser LOD. Shoes share one fitted mesh across both LODs.
+
+### What the cloth model simulates
+
+The A-line and maxi skirts hang from a fixed waist seam. Their rolled hems carry the mass of an extra 22 mm of facing plus the cloth around the turn. Close-fitting jersey panels have a second fixed edge at the waist. Each panel settles under gravity once during assembly, before the detailed trim and skin weights are attached. A coarse mesh carries the displacement to the finer pattern, so the weave and stitches move with it.
+
+The solver uses [extended position-based dynamics](https://mmacklin.com/xpbd.pdf) with [short time steps](https://mmacklin.com/smallsteps.pdf) of 1/240 second. Edges resist stretching along the warp and weft. More compliant diagonals allow shear. Hinges resist changes in fold angle. A local support plane prevents inward travel at each free sample. Following the [position-based friction model](https://mmacklin.com/uppfrta_preprint.pdf#page=7), contact limits tangential slip in proportion to the correction along the normal.
+
+Fabric controls both the finish and the mechanics. For example, the linen hangs with less bending resistance than the canvas. The [material presets](../src/wardrobe/cloth-settle.mjs) are estimates. Predicting how a particular bolt of fabric will hang would require [measurements of bending and stretching](https://jamesobrien.com/papers/Wang-DDE-2011-08/index.html).
+
+The Oxford, camp and western shirts, cardigan, denim and field jackets, wide-leg trousers, cargo trousers and rear of the jeans have open pocket bags with sewn returns. Other welt and flap details can be decorative. Pocket openings follow the fabric during posing. The library does not automatically place hands inside or simulate loose objects in the bags.
+
+### Animation
+
+For continuous movement, [step a garment controller after posing](drape.md#animate-fitted-clothing). Ordinary `setPose` calls remain repeatable. Keep hands away from the hips and leave room for the sleeves. The example uses 13° of shoulder abduction. Straight-down wrists can intersect the hips even on the unclothed base. Compressed layers can overlap at the belt and behind a bent knee.
+
+### Fitting a custom mesh
+
+[`cutGarment`](../CONTRACT.md#garments) fits a cut to each body LOD. At the waist the cuts share edge weights. `ease` adds room between seams before smoothing, in metres (default 0). The result includes `depth` per body vertex and `inset` per garment vertex.
+
+Use `fittedPositions` to measure the wearer, `transferSkin` to interpolate weights and `bindGarment` to include the mesh in support measurements. `hideCovered` removes fully covered triangles from the figure’s index. At hems, pass `{ tuck: i => metres }` as its third argument to move covered vertices inward along their normals. Subsequent garments still fit to the original surface. Disposal restores the body geometry.
+
+## Checking the fit
+
+Set `HUMAN_BASES` to the directory containing the adult base GLBs. The full catalog test pairs pieces into outfits and checks both LODs at all builds and statures. It tests a standing pose, a seated pose (100° hip flexion, 8° hip abduction and 110° knee flexion) and an overhead reach (170° shoulder raise). Use `WARDROBE_FILTER` with an ID regular expression for a smaller selection.
+
+```sh
+HUMAN_BASES=build node --test tests/wardrobe.test.mjs
+HUMAN_BASES=build HUMAN_SWEEP=all node --test tests/wardrobe-catalog.test.mjs
+HUMAN_BASES=build WARDROBE_LOOKS=. node --test tests/wardrobe-studio.test.mjs
 ```
 
-## How the fit works
+## Rendering the catalog
 
-[`cutGarment`](../CONTRACT.md#garments) fits tops and bottoms to each body LOD. At the waist the cuts share edge weights. `ease` adds room between seams before smoothing, in metres (default 0). The result includes `depth` per body vertex and `inset` per garment vertex.
+Run from the repository root with the GLBs in `build` or `HUMAN_BASES`. Use Blender with Cycles, ImageMagick 7 and DejaVu Sans and Sans Mono. Set `PLATE_DEVICE` to a Cycles backend such as `OPTIX` for GPU rendering. The first pair of commands captures the clothing alone and the complete outfits. The last two produce matching numbered PNG and WebP sheets, `catalog.json` and the recipes in `worn-outfits.json`.
 
-Shoes share one mesh across LODs. `fittedPositions` supplies the LOD0 foot and ankle bounds and `transferSkin` copies interpolated foot weights. `bindGarment` includes each piece in support measurements. Set `surfaceY` to ground the soles.
+```sh
+node scripts/studio/wardrobe-capture.mjs build/items
+node scripts/studio/wardrobe-worn-capture.mjs build/outfits
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
+  -P scripts/studio/wardrobe-worn-light.py -P scripts/studio/wardrobe-render.py -- build/items
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
+  -P scripts/studio/wardrobe-worn-light.py -P scripts/studio/wardrobe-render.py -- build/outfits
+node scripts/studio/wardrobe-plates.mjs build/items build/lookbook
+node scripts/studio/wardrobe-worn-plates.mjs build/outfits build/lookbook
+```
 
-`hideCovered` removes fully covered triangles from the figure’s index. At hems, pass `{ tuck: i => metres }` as the third argument to move only the covered vertices inward along their normals. Subsequent garments still fit to the original surface. Disposal restores the body geometry.
+For a closer look at the blazer, hoodie, wrap dress and dinner jacket, capture both camera angles in one pass. Each close-up uses the same pose as its full-length view. The textile studies include the same collar open and fastened, plus four pocket constructions. Cycles adds individual loose fibres to close views of the cloth.
 
-## Clearance and limits
+```sh
+node scripts/studio/wardrobe-worn-capture.mjs build/details --hero
+node scripts/studio/wardrobe-worn-capture.mjs build/studies --study
+PLATE_SAMPLES=112 blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
+  -P scripts/studio/wardrobe-worn-light.py -P scripts/studio/wardrobe-render.py -- build/details
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
+  -P scripts/studio/wardrobe-worn-light.py -P scripts/studio/wardrobe-render.py -- build/studies
+node scripts/studio/wardrobe-details.mjs build/details build/lookbook build/studies
+```
 
-The example uses 13° of shoulder abduction for hip clearance. Compressed folds can overlap at the waistband, hip or back of the knee.
+### Rendering movement
 
-Woven cloth uses a seeded cotton texture, bump relief and seams. During forward arm lifts, `setPose` relaxes the underarm sleeve. [Studio drape](drape.md) then runs five XPBD steps on loose shirt and trouser panels, with up to 6 mm of displacement per pose. Seams and cut edges stay fixed.
+The film follows a wrap dress through a walk and turn, then shows the hoodie and jeans in a stride and on a chair. The capture steps the [garment controller](drape.md#animate-fitted-clothing) at 60 Hz and records the camera and visible mesh positions at 30 frames per second. Use a Cycles GPU backend, Python with Pillow and FFmpeg with libx264. The final step writes `wardrobe-physics-demo.mp4` and six labelled keyframes in PNG and WebP.
 
-`HUMAN_BASES=build node --test tests/wardrobe.test.mjs` checks shoe contact and visible skin against garments at both LODs, standing and seated. The seated pose uses 100° hip flexion, 8° hip abduction and 110° knee flexion.
+```sh
+node scripts/studio/wardrobe-motion-capture.mjs build/motion
+PLATE_DEVICE=OPTIX PLATE_SCALE=1 PLATE_SAMPLES=22 \
+  blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
+  -P scripts/studio/wardrobe-motion-render.py -- build/motion
+python3 scripts/studio/wardrobe-motion-finish.py build/motion build/lookbook
+```
+
+For a four-second study of how the A-line hem responds to a turn and a stop, append `K` to each of the three commands above. This writes `skirt-motion.mp4`.

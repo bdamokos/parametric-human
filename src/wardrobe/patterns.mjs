@@ -1,0 +1,100 @@
+import { MathUtils, Vector3 } from 'three';
+import { worldPoint } from '../math.mjs';
+
+// Recipes retain the caller's names and options. Only the installers
+// that actually cut these patterns can cover another garment or change
+// its fit. A custom registry may reuse an ID or rename a built-in piece.
+const names = new WeakMap(), selections = new WeakMap();
+export function selectPatterns(recipe, registry) {
+  const selection = new Map();
+  for (const part of recipe.wardrobe ?? []) {
+    const id = names.get(registry?.get(part.id ?? part).install);
+    if (id) selection.set(id, part);
+  }
+  selections.set(recipe, selection);
+}
+export const selected = (recipe, id) => selections.get(recipe)?.get(id);
+export const has = (recipe, ...ids) => ids.some(id => selected(recipe, id) !== undefined);
+export const waist = figure => worldPoint(figure.bones.spine_01).y + .012;
+
+// Tension across a shirt bridges the centre of the chest and lets the
+// fabric fall towards the waist. Fit a sloping envelope to this particular
+// torso, then relax the panel without moving its seams or sleeves.
+export function drapeFront(figure, geometry, inset, tension) {
+  const { position } = geometry.attributes, index = geometry.index.array;
+  const width = worldPoint(figure.bones.upperarm_l).x, { smoothstep } = MathUtils;
+  const points = inset.map((_, i) => new Vector3().fromBufferAttribute(position, i));
+  const strength = points.map(({ x, z }, i) => smoothstep(inset[i], .012, .075) * smoothstep(z, .024, .093)
+    * (1 - smoothstep(Math.abs(x) / width, .69, 1.07)));
+  const panel = points.flatMap((_, i) => strength[i] ? [i] : []);
+  // A shallow convex section across the front, falling away faster
+  // towards the sleeves. Round the transition over the chest.
+  const curve = x => 1.25 * x ** 2 + 44 * x ** 4;
+  const centre = panel.filter(j => Math.abs(points[j].x) <= .71 * width)
+    .map(j => ({ y: points[j].y, z: points[j].z + curve(points[j].x) }));
+  const heights = panel.map(i => {
+    const p = points[i];
+    let h = -Infinity;
+    for (const q of centre) {
+      const dy = (p.y - q.y) / .068;
+      const fall = .024 * (Math.sqrt(1 + dy * dy) - 1);
+      h = Math.max(h, q.z - fall);
+    }
+    return MathUtils.lerp(p.z, Math.max(h - curve(p.x), p.z), tension * strength[i]);
+  });
+  const neighbours = new Map(panel.map(i => [i, []]));
+  panel.forEach((i, k) => { points[i].z = heights[k]; });
+  for (let k = 0; k < index.length; k += 3) for (let j = 0; j < 3; j++) {
+    neighbours.get(index[k + j])?.push(points[index[k + (j + 1) % 3]]);
+  }
+  const average = new Vector3();
+  for (let pass = 0; pass < 12; pass++) {
+    for (const [i, ring] of neighbours) {
+      average.setScalar(0);
+      for (const p of ring) average.add(p);
+      points[i].lerp(average.divideScalar(ring.length), .4 * strength[i]);
+    }
+  }
+  for (const i of panel) position.setXYZ(i, ...points[i].toArray());
+  geometry.computeVertexNormals();
+}
+
+// Distinguish the arms from the torso by joint influence, regardless of bind angles.
+export function armTest(figure, { geometry: { attributes: { skinIndex, skinWeight } } }) {
+  const arm = figure.skeleton.bones.map(bone => /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(bone.name));
+  return i => [0, 1, 2, 3].reduce((sum, j) => sum + (arm[skinIndex.getComponent(i, j)] ? skinWeight.getComponent(i, j) : 0), 0) > .5;
+}
+
+// Metres left to the end of a sleeve or leg that reaches a share of the limb.
+export function limbLength({ bones }, from, to, share) {
+  const limbs = ['l', 'r'].map(s => {
+    const start = worldPoint(bones[from + s]), along = worldPoint(bones[to + s]).sub(start), length = along.length();
+    return { start, along: along.normalize(), length };
+  });
+  const p = new Vector3();
+  return point => {
+    const { start, along, length } = limbs[point.x > 0 ? 0 : 1];
+    return share * length - p.subVectors(point, start).dot(along);
+  };
+}
+
+// A belt seam or covered sleeve depends on what else is in the outfit,
+// including pieces installed later. Classify just the built-in patterns.
+const tops = [], coats = [];
+export function includePatterns(parts) {
+  for (const [id, { slots, install }] of Object.entries(parts)) {
+    names.set(install, id);
+    if (slots.includes('outerwear')) coats.push(id);
+    if (slots.includes('top')) tops.push(id);
+  }
+  return parts;
+}
+export const coversTop = recipe => has(recipe, ...coats);
+export const hasTop = recipe => coversTop(recipe) || has(recipe, ...tops);
+
+export function ankleShare(recipe) {
+  if (has(recipe, 'chelsea_boot')) return .72;
+  if (has(recipe, 'hiking_boot')) return .75;
+  if (has(recipe, 'high_top')) return .80;
+  return .895;
+}
