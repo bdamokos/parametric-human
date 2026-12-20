@@ -34,7 +34,7 @@ export function tailMotion(figure, mesh, data, moving) {
     const step = clamp(frame.stride - stride(frame, frame.stride), -.32, .32);
     if (frame.hidden) return;
     const walk = frame.controls.seated ? 0 : MathUtils.smoothstep(Math.abs(frame.stride), .035, .28);
-    if (walk && support) support.sample();
+    if (support && !frame.controls.seated) support.sample();
     const strength = softness * (frame.controls.seated ? .22 : 1);
     // Pattern-space normals and distance to the seam are shared by the
     // shell, turned edges, pockets and fasteners. Only the free end moves.
@@ -51,7 +51,9 @@ export function tailMotion(figure, mesh, data, moving) {
         const fold = walk * front * lead * t;
         positions[k + 1] += .019 * fold;
         positions[k + 2] += .028 * fold;
-        support?.lift(positions, k, walk * free[i + 1]);
+      }
+      if (support && !frame.controls.seated) {
+        support.lift(positions, k);
       }
     }
   };

@@ -232,7 +232,7 @@ function panel(ctx, style) {
     const dip = .0032 * smoothstep(cos(a), .32, .82);
     v.tuck = vertex(x - dx, max(belt + .0003, y) - dip, z - dz, edge, skin);
     v.fold = vertex(x - dx, belt + .070, z - dz, lining, skin);
-    const dart = fitted ? .54 * sin(a) ** 2 : pinch / .042 * sin(a) ** 4;
+    const dart = fitted || style === 'peacoat' ? .54 * sin(a) ** 2 : pinch / .042 * sin(a) ** 4;
     v.lining = vertex(x - dart * dx, belt + .084, z - dart * dz, lining);
   }
   for (let j = 1; j < outside.length; j++) {

@@ -3,9 +3,9 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Vector3 } from 'three';
-import { assembleHuman } from 'parametric-human';
+import { assembleHuman, createHelperDriver } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { createGarmentMotion } from 'parametric-human/solvers';
+import { createGarmentMotion, evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
 import { motionPanels } from '../src/shared/cloth.mjs';
 import { crossingTest, firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -126,6 +126,37 @@ for (const file of folder ? await readdir(folder) : []) {
       }
     });
   }
+
+  test(file + ' the skirt follows a translated walk under the lining', t => {
+    const figure = assembleHuman(base, { wardrobe: ['peacoat', 'maxi_skirt', 'derby'] });
+    t.after(() => figure.dispose());
+    const motion = createGarmentMotion(figure), helpers = createHelperDriver(figure);
+    const { skeleton } = figure;
+    figure.setLOD(1);
+    const { mesh } = panel(figure, 'skirt'), coat = panel(figure, 'tails').mesh;
+    const positions = mesh.geometry.attributes.position.array;
+    let reference;
+    for (const x of [0, 4]) {
+      const plan = planFootsteps({ skeleton, startPos: { x, z: 0 }, targetPos: { x, z: 5 }, speed: 1.35 });
+      const start = plan.steps[4].land, cycle = plan.steps[6].land - start;
+      for (let i = 0; i <= 5; i++) {
+        figure.setPose({ surfaceY: 0 });
+        evaluateLocomotionPose(skeleton, plan, start + cycle * i / 16);
+        helpers();
+        if (i) motion.step(cycle / 16);
+        else motion.settle();
+        if (!x) {
+          reference = positions.slice();
+          break;
+        }
+        // Translation is already in the skeleton. Applying any part
+        // of it again to the bind-space hem pulls the skirt sideways.
+        if (!i) assert.ok(positions.every((p, k) => Math.abs(p - reference[k]) < 1e-5));
+        assert.ok(positions.every(Number.isFinite));
+        separated([mesh], [coat], 'skirt through the lining at step ' + i);
+      }
+    }
+  });
 
   if (file === 'female_base.glb') test('the coat covers the widest hip of the soft build', t => {
     const figure = assembleHuman(base, { build: 'soft', wardrobe: ['peacoat', 'trousers'] });

@@ -136,10 +136,10 @@ function skin(mesh) {
       }
       return parts;
     },
-    update() {
+    update(toPattern) {
       for (let i = 0; i < joints.length; i++) {
         const { m, bone, inverse } = joints[i];
-        m.multiplyMatrices(mesh.bindMatrixInverse, bone.matrixWorld).multiply(inverse);
+        m.multiplyMatrices(toPattern, bone.matrixWorld).multiply(inverse);
       }
     },
     matrix(parts) {
@@ -160,7 +160,7 @@ function skin(mesh) {
   };
 }
 
-function leg(figure, mesh, side, fit) {
+function leg(figure, side, fit) {
   const hip = new Vector3(), knee = new Vector3(), ankle = new Vector3();
   const thigh = new Vector3(), shin = new Vector3(), normal = new Vector3();
   const upper = figure.bones['thigh_' + side], lower = figure.bones['calf_' + side], foot = figure.bones['foot_' + side];
@@ -197,10 +197,10 @@ function leg(figure, mesh, side, fit) {
   }
   return {
     ankle, thigh, hip, shin,
-    update() {
-      hip.setFromMatrixPosition(upper.matrixWorld).applyMatrix4(mesh.bindMatrixInverse);
-      knee.setFromMatrixPosition(lower.matrixWorld).applyMatrix4(mesh.bindMatrixInverse);
-      ankle.setFromMatrixPosition(foot.matrixWorld).applyMatrix4(mesh.bindMatrixInverse);
+    update(toPattern) {
+      hip.setFromMatrixPosition(upper.matrixWorld).applyMatrix4(toPattern);
+      knee.setFromMatrixPosition(lower.matrixWorld).applyMatrix4(toPattern);
+      ankle.setFromMatrixPosition(foot.matrixWorld).applyMatrix4(toPattern);
       thigh.subVectors(knee, hip);
       shin.subVectors(ankle, knee);
     },
@@ -215,7 +215,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
   const { length, hip, thigh, rise } = fit;
   const positions = mesh.geometry.attributes.position.array;
   const { nodes, offsets, apply, around } = lattice(cloth, length, moving, flared);
-  const map = skin(mesh), left = leg(figure, mesh, 'l', fit), right = leg(figure, mesh, 'r', fit);
+  const map = skin(mesh), left = leg(figure, 'l', fit), right = leg(figure, 'r', fit);
   const ties = tails.map(tail => beltTail(tail, positions, map));
   for (const { start, rows, cols } of tails) moving.fill(1, start, start + (rows + 1) * (cols + 1));
   const freedom = .32 + .68 * sqrt(flare / .152);
@@ -238,8 +238,8 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
   }
   return frame => {
     const { gravity, acceleration, turn } = frame;
-    left.update();
-    right.update();
+    left.update(frame.toPattern);
+    right.update(frame.toPattern);
     // Seated fabric rests on the lap. Keep motion below the knees and
     // fade out the release from separate legs as both thighs lift.
     const lap = smoothstep(min(left.thigh.z, right.thigh.z) / thigh, .45, .94);
@@ -256,7 +256,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
     const dy = lift(frame, clamp(-acceleration.y * .0016, -.009, .019));
     const angle = twist(frame, clamp(-turn * .067, -.26, .26));
     const out = spread(frame, min(.034, .0036 * turn * turn));
-    if (!frame.hidden) map.update();
+    if (!frame.hidden) map.update(frame.toPattern);
     const seat = lap * smoothstep(min(left.thigh.y, right.thigh.y) / thigh, -.43, .14);
     for (let i = 0; i < ties.length; i++) ties[i](frame, lag, seat);
     if (frame.hidden) return;

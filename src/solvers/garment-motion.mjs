@@ -1,6 +1,6 @@
 // A short-lived correction to a posed, skinned outfit. setPose always
 // starts with the original panels, even between two simulation steps.
-import { Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { motionStates } from '../shared/cloth.mjs';
 import { cordMotion } from './garment-cords.mjs';
 import { skirtMotion } from './garment-skirt.mjs';
@@ -13,19 +13,25 @@ const factories = { lapels: lapelMotion, cords: cordMotion, skirt: skirtMotion, 
 
 // Measure in world space first. Differentiating a local position instead
 // would miss braking and the centripetal acceleration in a turn.
-function motionFrame({ root, bones }, controls) {
+function motionFrame({ root, bones, skeleton }, controls) {
+  // A walk moves the pelvis inside the figure. Follow its full transform
+  // so a change of heading or path origin cannot pull on the garment.
+  const pelvis = new Matrix4(), toPattern = new Matrix4();
+  const bind = skeleton.boneInverses[skeleton.bones.indexOf(bones.pelvis)];
   const centre = new Vector3(), previous = new Vector3();
   const speed = new Vector3(), lastSpeed = new Vector3(), filtered = new Vector3();
   const inverse = new Quaternion(), lastRotation = new Quaternion(), delta = new Quaternion();
   const axis = new Vector3(), scale = new Vector3(), acceleration = new Vector3(), gravity = new Vector3();
-  const frame = { dt: 0, acceleration, gravity, turn: 0, stride: 0, settle: true, controls, hidden: false };
+  const frame = { dt: 0, toPattern, acceleration, gravity, turn: 0, stride: 0, settle: true, controls, hidden: false };
   let elapsed = 0;
   return (dt, settle) => {
     // A render may not have run since the root or its parent moved.
     // SkinnedMesh refreshes bindMatrixInverse in updateMatrixWorld.
     root.parent?.updateWorldMatrix(true, false);
     root.updateMatrixWorld(true);
-    root.matrixWorld.decompose(centre, inverse, scale);
+    pelvis.multiplyMatrices(bones.pelvis.matrixWorld, bind);
+    toPattern.copy(pelvis).invert();
+    pelvis.decompose(centre, inverse, scale);
     inverse.invert();
     centre.setFromMatrixPosition(bones.spine_01.matrixWorld);
     frame.dt = dt;
