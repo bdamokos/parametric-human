@@ -94,17 +94,17 @@ On export, multiply the card texture’s linear RGB by the linear vertex colour 
 
 ## Hairline and partings
 
-Where the hair meets the skin, every combed, tied and curled style thins out into fine transition hairs instead of ending at the edge of its cap: baby hairs along the brow and temples, a taper down the front of each sideburn, short hairs along the edge above the ears and wisps at the nape. They lie on the skin, under the edge of the cap where it bridges the hollow of the temples. Each grows the way hair grows there: down and back at the temples, forwards on a sideburn, back along the edge above the ear and in towards the middle at the nape. Most root just inside the hairline and get shorter and sparser across it.
+Where the hair meets the skin, every combed, tied and curled style thins out into fine transition hairs instead of ending at the edge of its cap: baby hairs along the brow and temples, a taper down the front of each sideburn, short hairs along the edge above the ears and wisps at the nape. They lie on the skin, under the edge of the cap where it bridges the hollow of the temples. Over the neck and jaw, which move under the head, they keep the room the cap keeps there. Each grows the way hair grows there: down and back at the temples, forwards on a sideburn, back along the edge above the ear and in towards the middle at the nape. Most root just inside the hairline and get shorter and sparser across it.
 
 - Tied styles pull them back towards the tie and let a few escape at the temples and nape.
 - Curls, coils and twist-outs get short coiled edge hairs.
 - Loose lengths that cover the ears or the nape leave those bands out, and a full fringe leaves out the brow.
-- Nothing grows over the ear. The hairline keeps hugging it.
-- The clipper cuts in [Short](#short) and the locs grow their own hairline from roots fitted to the skin.
+- Nothing grows over the ear itself.
+- The short cuts in [Short](#short) and the locs grow their own hairline from roots fitted to the skin.
 
 Six flyaways (14 at `studio`) rise off the crown, clear of the face and ears. They ride on the head with the crown. On the free lengths, wisps that leave the locks follow the same guide chains as the cards around them. Curls and coils have no flyaways.
 
-Partings wander a little on their way from the front hairline to the crown, each along its own course, and roots from both sides cross the line. Strand cards darken towards the root, so the hair grows out of the scalp and a parting reads as depth.
+Partings wander a little on their way from the front hairline to the crown, each along its own course. Strand cards darken towards the root, so the hair grows out of the scalp and a parting reads as depth.
 
 A seeded generator places every transition hair and flyaway, so the same recipe always gives the same hairline. They exist only at LOD0. The crown's card mesh lists their vertices in `userData.fine` as `{ start, strays, end }`: baby hairs from `start`, flyaways from `strays`. A parted style lists points along its parting in `userData.parting`, in the space of its crown mesh.
 
