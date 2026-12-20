@@ -71,7 +71,7 @@ export function section(fit, d) {
   const t = smoothstep(d, -.037, .182);
   const flare = fit.flare * smoothstep(d, fit.bellows ? .165 : .24, fit.bellows ? .27 : .33)
     + (fit.wide ? .009 * smoothstep(d, .14, .23) : 0);
-  const hip = fit.hipRoom * smoothstep(d, .016, .112) * (1 - smoothstep(d, .214, .308));
+  const hip = fit.hipRoom * smoothstep(d, .016, .112) * (1 - smoothstep(d, .135, .282));
   const width = lerp(waist.width, fit.width, t) + flare + hip;
   const front = lerp(waist.front, fit.front, smoothstep(d, -.074, .184)) + flare * .65;
   const back = lerp(waist.back, fit.back, smoothstep(d, -.018, .103)) - flare * .65;
@@ -315,8 +315,13 @@ export function followLegs({ figure, mesh: upper, level }, mesh, fit, stitches) 
           + .05 * smoothstep(abs(Z - .022), .035, .126) + .05 * smoothstep(low, .244, .304);
         const press = fit.ventEase * .55 * (1 - swing) * smoothstep(low, .166, .213)
           * (1 - smoothstep(low, thumb, thumb + .020)) * side ** 6;
-        const move = x + side * (spread + ease - press);
-        const X = lerp(move, clamp(move, -palm, palm), smoothstep(abs(a) + abs(open), 0, .20));
+        // Release the front of a full hip over the lap. Keep the
+        // narrow section beside the hand behind that fold.
+        const lapEase = .9 * fit.hipRoom * seat * smoothstep(low, .022, .081)
+          * smoothstep(Z - fit.hip.z, .005, .045);
+        const move = x + side * (spread + ease - press + lapEase);
+        const limit = palm + lapEase;
+        const X = lerp(move, clamp(move, -limit, limit), smoothstep(abs(a) + abs(open), 0, .20));
         position.setXYZ(i, X, y + wrap * hem * .91, Z);
       }
       position.needsUpdate = true;

@@ -165,7 +165,14 @@ for (const file of folder ? await readdir(folder) : []) {
       figure.setLOD(level);
       const trousers = meshes.filter(m => m.material.name === 'Garment_bottom');
       assert.ok(trousers.length);
-      separated(trousers, [panel(figure, 'tails').mesh], 'trousers through coat');
+      const skin = meshes.filter(m => m.material.name === 'Human_skin');
+      const arms = { shoulder_l: { abduct: 13 }, shoulder_r: { abduct: 13 } };
+      const hip = { raise: 100, abduct: 8 }, knee = { flex: 110 };
+      const seated = { ...arms, hip_l: hip, hip_r: hip, knee_l: knee, knee_r: knee };
+      for (const pose of [{}, { joints: arms }, { seat: true, surfaceY: .45, joints: seated }]) {
+        figure.setPose(pose);
+        separated([...trousers, ...skin], [panel(figure, 'tails').mesh], 'hand or trousers through coat');
+      }
     }
   });
 }
