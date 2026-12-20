@@ -1,0 +1,385 @@
+import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import contract from '../src/contract-data.mjs';
+import { sampleEyeLife } from '../src/solvers/portrait-attention.mjs';
+import {
+  anatomyOf, createOcularGaze, limits, mainSequence, planGazeShifts, planInspection, planReading, pupilDiameter,
+  pupilSizeFor, sampleOcularGaze, samplePupil,
+} from '../src/solvers/ocular-gaze.mjs';
+
+const { eyeAim } = contract.pose;
+const DEG = Math.PI / 180;
+// Eye midpoint of the default anatomy, standing at the origin.
+const EYE = [0, 1.6383, .0997];
+const ahead = (yaw, pitch, distance, from = EYE) => [
+  from[0] + distance * Math.cos(pitch * DEG) * Math.sin(yaw * DEG),
+  from[1] - distance * Math.sin(pitch * DEG),
+  from[2] + distance * Math.cos(pitch * DEG) * Math.cos(yaw * DEG)];
+const quiet = { spontaneousBlinks: false, microsaccades: false };
+
+function trace(plan, from, to, dt = .001, motion) {
+  const frames = [];
+  for (let t = from; t <= to + 1e-9; t += dt) frames.push({ t, ...sampleOcularGaze(plan, t, motion) });
+  for (let i = 1; i < frames.length; i++) {
+    const a = frames[i - 1], b = frames[i];
+    const g = Math.hypot(b.gaze.yaw - a.gaze.yaw, b.gaze.pitch - a.gaze.pitch) / dt;
+    const e = Math.hypot(b.eyes.yaw - a.eyes.yaw, b.eyes.pitch - a.eyes.pitch) / dt;
+    const h = Math.hypot(b.head.yaw - a.head.yaw, b.head.pitch - a.head.pitch) / dt;
+    Object.assign(b, { gazeSpeed: g, eyeSpeed: e, headSpeed: h });
+  }
+  frames[0].gazeSpeed = frames[0].eyeSpeed = frames[0].headSpeed = 0;
+  return frames;
+}
+
+// Catches a profile or duration law that leaves the published main sequence
+// (Carpenter 1988 durations; Bahill et al. 1975 / Baloh et al. 1975 peaks).
+test('saccades follow the main sequence with a fast rise and longer deceleration', () => {
+  const peaks = { 2: [70, 200], 5: [150, 320], 10: [250, 450], 20: [380, 620], 30: [430, 700] };
+  for (const [amplitude, [lo, hi]] of Object.entries(peaks)) {
+    const plan = planGazeShifts({ ...quiet, headRecruitment: 0, shifts: [{ t: 0, latency: .05, target: ahead(+amplitude, 0, 3) }] });
+    const frames = trace(plan, .04, .25, .0002);
+    const moving = frames.filter(f => f.gazeSpeed > 30 && f.t < plan.events[0].onset + plan.events[0].primary + .002);
+    const duration = moving.at(-1).t - moving[0].t;
+    const peak = Math.max(...moving.map(f => f.gazeSpeed));
+    const carpenter = .021 + .0022 * amplitude;
+    assert.ok(Math.abs(duration - carpenter) < .3 * carpenter, `${amplitude}°: ${duration} s`);
+    assert.ok(peak > lo && peak < hi, `${amplitude}°: peak ${peak} deg/s`);
+    if (amplitude >= 20) {
+      const at = moving.find(f => f.gazeSpeed === peak).t - moving[0].t;
+      assert.ok(at < .45 * duration, `${amplitude}°: peak at ${at / duration} of the movement`);
+    }
+  }
+  // Saturation: doubling a large amplitude adds little peak velocity.
+  assert.ok(mainSequence(60).peakVelocity < 1.15 * mainSequence(40).peakVelocity);
+  assert.ok(mainSequence(60).peakVelocity < 750);
+});
+
+// Catches a model that lands large saccades exactly or never corrects them.
+test('large saccades undershoot by about a tenth and a corrective saccade follows', () => {
+  for (const seed of [1, 2, 3, 4]) {
+    const plan = planGazeShifts({ ...quiet, seed, headRecruitment: 0, shifts: [{ t: 0, latency: .1, target: ahead(30, 0, 3) }] });
+    const e = plan.events[0];
+    const landed = sampleOcularGaze(plan, e.onset + e.primary + .01).gaze.yaw;
+    assert.ok(landed > 30 * .8 && landed < 30 * .97, 'primary landed at ' + landed);
+    const gap = e.correctAt - (e.onset + e.primary);
+    assert.ok(gap > .08 && gap < .25, 'intersaccadic interval ' + gap);
+    assert.ok(Math.abs(sampleOcularGaze(plan, e.end + .05).gaze.yaw - 30) < .2);
+  }
+  const small = planGazeShifts({ ...quiet, shifts: [{ t: 0, target: ahead(2, 0, 3) }] });
+  assert.equal(small.events[0].undershoot, 0);
+});
+
+// Catches the head leading, moving as fast as the eyes, or gaze being
+// dragged along by the head after landing (no VOR during catch-up).
+test('eyes lead, the head follows slowly and gaze holds the target while the eyes recentre', () => {
+  for (const [yaw, pitch] of [[40, 0], [-40, 0], [30, -25], [-35, 20]]) {
+    const target = ahead(yaw, pitch, 1.6);
+    const plan = planGazeShifts({ ...quiet, shifts: [{ t: .1, target }] });
+    const frames = trace(plan, 0, 1.4);
+    const eyeOnset = frames.find(f => f.eyeSpeed > 20).t, headOnset = frames.find(f => f.headSpeed > 5).t;
+    assert.ok(headOnset - eyeOnset > .015 && headOnset - eyeOnset < .12, `head starts ${headOnset - eyeOnset} s after the eyes`);
+    const eyePeak = Math.max(...frames.map(f => f.eyeSpeed)), headPeak = Math.max(...frames.map(f => f.headSpeed));
+    assert.ok(headPeak < .45 * eyePeak, `head ${headPeak} vs eye ${eyePeak} deg/s`);
+    assert.ok(headPeak > 40 && headPeak < 300, 'head peak ' + headPeak);
+    const end = plan.events[0].end;
+    const after = frames.filter(f => f.t > end + .01);
+    const turning = after.filter(f => f.headSpeed > 10);
+    assert.ok(turning.length > 30, 'head still turning after gaze lands');
+    for (const f of after) {
+      const [ty, tp] = [Math.atan2(target[0] - f.eyePosition[0], target[2] - f.eyePosition[2]) / DEG,
+        -Math.asin((target[1] - f.eyePosition[1]) / Math.hypot(...target.map((v, i) => v - f.eyePosition[i]))) / DEG];
+      assert.ok(Math.hypot(f.gaze.yaw - ty, f.gaze.pitch - tp) < .3, `gaze slips at ${f.t}`);
+    }
+    const peakEye = Math.max(...frames.map(f => Math.hypot(f.eyes.yaw, f.eyes.pitch)));
+    const final = Math.hypot(frames.at(-1).eyes.yaw, frames.at(-1).eyes.pitch);
+    assert.ok(final < peakEye - 8, `eyes recentre from ${peakEye} to ${final}`);
+  }
+  // Inside the eye-only range the head stays still.
+  const small = planGazeShifts({ ...quiet, shifts: [{ t: 0, target: ahead(10, 0, 2) }] });
+  assert.ok(trace(small, 0, 1, .005).every(f => Math.abs(f.head.yaw) < 1e-9));
+});
+
+// Catches eye angles the rig would clip, including degenerate targets.
+test('eye-in-head angles stay within the contract limits for any target', () => {
+  assert.deepEqual({ ...limits.eyeAim }, contract.pose.eyeAim);
+  assert.deepEqual({ ...limits.headAim }, contract.pose.headAim);
+  assert.equal(limits.neckShare, contract.pose.headShares.neck_01);
+  const targets = [ahead(90, 0, 1), ahead(-170, 0, 1), ahead(0, -80, 1), ahead(0, 85, 1), ahead(60, 40, .3), EYE, [0, 1.6, -2]];
+  const plan = planGazeShifts({ ...quiet, shifts: targets.map((target, i) => ({ t: i * .9, target })) });
+  for (let t = 0; t < 8; t += .004) {
+    const { eyes, pose, head } = sampleOcularGaze(plan, t);
+    assert.ok(Math.abs(eyes.yaw) <= eyeAim.yaw + 1e-9 && eyes.pitch >= -eyeAim.up - 1e-9 && eyes.pitch <= eyeAim.down + 1e-9);
+    assert.ok([eyes.yaw, eyes.pitch, head.yaw, head.pitch, ...pose.gaze, pose.morphs.blink].every(Number.isFinite), 'NaN at ' + t);
+  }
+  // A repeated target is a zero-amplitude shift.
+  const same = planGazeShifts({ ...quiet, start: ahead(0, 0, 2), shifts: [{ t: 0, target: ahead(0, 0, 2) }] });
+  assert.equal(same.events[0].amplitude, 0);
+  assert.ok(Number.isFinite(sampleOcularGaze(same, .3).eyes.yaw));
+});
+
+const walking = t => ({
+  head: { yaw: 2 * Math.sin(2 * Math.PI * 1 * t), pitch: 1.5 * Math.sin(2 * Math.PI * 2 * t + .4), tilt: 1 * Math.sin(2 * Math.PI * t) },
+  bob: [.012 * Math.sin(2 * Math.PI * t), .02 * Math.sin(2 * Math.PI * 2 * t), 0],
+});
+const vibration = t => ({ head: { yaw: .3 * Math.sin(2 * Math.PI * 6 * t), pitch: .5 * Math.sin(2 * Math.PI * 5 * t + 1), tilt: 0 } });
+
+function sightError(frame, target) {
+  const d = target.map((v, i) => v - frame.eyePosition[i]), n = Math.hypot(...d);
+  const s = frame.pose.gaze.map((v, i) => v - frame.eyePosition[i]), m = Math.hypot(...s);
+  return Math.acos(Math.min(1, (d[0] * s[0] + d[1] * s[1] + d[2] * s[2]) / (n * m))) / DEG;
+}
+
+// Catches a missing or sign-flipped VOR, a missing translational term
+// (near target) and unbounded high-frequency error.
+test('the VOR keeps gaze on far and near targets during walking and vibration', () => {
+  for (const [distance, motion, rms, max] of [[3, walking, .2, .45], [.4, walking, .3, .7], [2, vibration, .25, .5]]) {
+    const target = ahead(0, 10, distance);
+    const plan = planGazeShifts({ ...quiet, start: target });
+    const off = planGazeShifts({ ...quiet, start: target, vorGain: 0 });
+    let sum = 0, worst = 0, sumOff = 0, n = 0;
+    for (let t = .05; t < 4; t += .005) {
+      const e = sightError(sampleOcularGaze(plan, t, motion), target);
+      sum += e * e;
+      worst = Math.max(worst, e);
+      sumOff += sightError(sampleOcularGaze(off, t, motion), target) ** 2;
+      n++;
+    }
+    assert.ok(Math.sqrt(sum / n) < rms, `${distance} m: rms ${Math.sqrt(sum / n)}`);
+    assert.ok(worst < max, `${distance} m: max ${worst}`);
+    assert.ok(Math.sqrt(sumOff / n) > 2 * Math.sqrt(sum / n), `the reflex must matter: ${Math.sqrt(sumOff / n)} vs ${Math.sqrt(sum / n)}`);
+  }
+});
+
+const phone = { origin: [.04, 1.38, .36], right: [-1, 0, 0], down: [0, -.6, -.8], width: .07, height: .13 };
+const monitor = { origin: [.3, 1.75, .7], right: [-1, 0, 0], down: [0, -1, 0], width: .6, height: .34 };
+
+// Catches unrealistic reading statistics or a broken line order.
+test('reading produces Rayner-like fixations, saccades, regressions and return sweeps', () => {
+  const lines = 40;
+  const plan = planReading(monitor, { ...quiet, seed: 7, text: { lines, charsPerLine: 80 } });
+  const events = plan.events, dwell = [], forward = [];
+  for (let k = 1; k < events.length; k++) dwell.push(events[k].onset - events[k - 1].end);
+  for (const e of events.filter(e => e.kind === 'forward')) forward.push(e.char - events[events.indexOf(e) - 1].char);
+  const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+  assert.ok(mean(dwell) > .2 && mean(dwell) < .26, 'mean fixation ' + mean(dwell));
+  assert.ok(Math.min(...dwell) >= .08 && Math.max(...dwell) < .65);
+  // Forward saccades: 7–9 letter spaces on average, about 2° at this distance.
+  assert.ok(mean(forward) > 6.5 && mean(forward) < 9.5, 'forward ' + mean(forward));
+  const saccades = events.length - 1, regressions = events.filter(e => e.kind === 'regression').length;
+  assert.ok(regressions / saccades > .07 && regressions / saccades < .16, 'regressions ' + regressions / saccades);
+  const sweeps = events.filter(e => e.kind === 'return');
+  assert.equal(sweeps.length, lines - 1);
+  assert.ok(sweeps.every(e => e.undershoot > 0), 'return sweeps undershoot and correct');
+  for (let k = 1; k < events.length; k++) assert.ok(events[k].line >= events[k - 1].line);
+  // Wide surfaces bring the head along; a phone does not.
+  const headRange = p => {
+    const yaws = p.events.map(e => e.head.yaw);
+    return Math.max(...yaws) - Math.min(...yaws);
+  };
+  assert.ok(headRange(plan) > 4, 'monitor head range ' + headRange(plan));
+  assert.ok(headRange(planReading(phone, { ...quiet, text: { lines: 12 } })) < .5);
+});
+
+// Catches microsaccades that are too big, too frequent or missing.
+test('long fixations carry occasional microsaccades well under a degree', () => {
+  const plan = planInspection([ahead(5, 0, 2), ahead(-5, 3, 2)], { seed: 3, spontaneousBlinks: false, fixations: 6, dwell: 2.4 });
+  let count = 0, time = 0, biggest = 0;
+  const events = plan.events;
+  for (let k = 0; k < events.length - 1; k++) {
+    const from = events[k].end + .02, to = events[k + 1].onset - .02;
+    let previous = sampleOcularGaze(plan, from).gaze, moving = false, start;
+    for (let t = from; t < to; t += .002) {
+      const g = sampleOcularGaze(plan, t).gaze, speed = Math.hypot(g.yaw - previous.yaw, g.pitch - previous.pitch) / .002;
+      if (speed > 6 && !moving) [moving, start] = [true, previous];
+      if (speed < 3 && moving) {
+        moving = false;
+        count++;
+        biggest = Math.max(biggest, Math.hypot(g.yaw - start.yaw, g.pitch - start.pitch));
+      }
+      previous = g;
+    }
+    time += to - from;
+  }
+  assert.ok(count / time > .5 && count / time < 2.5, 'rate ' + count / time);
+  assert.ok(biggest < 1, 'largest ' + biggest);
+});
+
+// Catches blink coupling that ignores amplitude or doubles up with
+// spontaneous blinks.
+test('gaze-evoked blinks grow likelier with amplitude and never double a spontaneous blink', () => {
+  const rate = amplitude => {
+    let hits = 0;
+    for (let seed = 0; seed < 300; seed++) {
+      const plan = planGazeShifts({ seed, spontaneousBlinks: false, shifts: [{ t: 0, target: ahead(amplitude, 0, 2) }] });
+      hits += plan.events[0].blink;
+    }
+    return hits / 300;
+  };
+  const p = [10, 25, 40, 60].map(rate);
+  assert.ok(p[0] < .1 && p[3] > .85 && p[0] < p[1] && p[1] < p[2] && p[2] <= p[3], p.join());
+  const shifts = Array.from({ length: 60 }, (_, i) => ({ t: 1.1 * i, target: ahead(i % 2 ? 45 : -45, 0, 2) }));
+  const plan = planGazeShifts({ seed: 5, shifts });
+  const evoked = plan.events.filter(e => e.blink);
+  assert.ok(evoked.length > 10);
+  for (const e of evoked) {
+    for (let t = e.onset - .45; t < e.onset + .55; t += .01) assert.ok(sampleEyeLife(t, { seed: 5 }).blink < .02);
+    assert.ok(sampleOcularGaze(plan, e.onset + .07).blink > .9, 'blink starts with the saccade');
+  }
+  for (let i = 1; i < evoked.length; i++) assert.ok(evoked[i].onset - evoked[i - 1].onset > .8);
+});
+
+// Catches a pupil law out of range, inverted, mis-scaled to pupilSize or
+// with symmetric dynamics.
+test('the pupil follows luminance with a latency and constricts faster than it dilates', () => {
+  let previous = Infinity;
+  for (let log = -4; log <= 5; log += .25) {
+    const d = pupilDiameter(10 ** log);
+    assert.ok(d < previous && d >= 2 && d <= 8, `${10 ** log} cd/m²: ${d} mm`);
+    previous = d;
+  }
+  assert.ok(pupilDiameter(.1, { age: 70 }) < pupilDiameter(.1, { age: 25 }) - 1);
+  assert.ok(pupilDiameter(100, { eyes: 1 }) > pupilDiameter(100));
+  // 6 mm entrance pupil is a 5.3 mm stop, 0.45 of an 11.8 mm iris.
+  assert.ok(Math.abs(pupilSizeFor(6) - .45) < .005);
+  assert.equal(pupilSizeFor(.5), .15);
+
+  const g = createOcularGaze({ ...quiet, luminance: 300 });
+  const sizes = [];
+  g.step(1);
+  g.setLuminance(.3);
+  for (let i = 0; i < 1000; i++) sizes.push(g.step(.01).pupilDiameter);
+  g.setLuminance(300);
+  for (let i = 0; i < 1000; i++) sizes.push(g.step(.01).pupilDiameter);
+  const bright = pupilDiameter(300), dim = pupilDiameter(.3);
+  assert.ok(Math.abs(sizes[15] - bright) < 1e-9, 'no dilation before the latency');
+  const ninety = (from, to, offset) => sizes.slice(offset).findIndex(d => Math.abs(d - to) < .1 * Math.abs(from - to)) * .01;
+  const dilation = ninety(bright, dim, 0), constriction = ninety(sizes[999], bright, 1000);
+  assert.ok(constriction > .3 && constriction < 1.5, 'constriction ' + constriction);
+  assert.ok(dilation > 2 * constriction, `dilation ${dilation} vs constriction ${constriction}`);
+  assert.ok(sizes.every(d => d >= 2 && d <= 8));
+});
+
+// Catches frame-size dependence, hidden state in seeking and seed leaks.
+test('seeking, stepping at any frame size and seeds agree', () => {
+  const run = dt => {
+    const g = createOcularGaze({ seed: 9, luminance: 50 });
+    const out = new Map();
+    let next = 0;
+    for (let i = 0; g.time < 6 - 1e-9; i++) {
+      if (g.time >= .2 && !g.plan.events.length) g.look(ahead(40, 5, 1.5));
+      if (g.time >= 2 && g.plan.events.length === 1) g.read(phone, { lines: 3 });
+      const f = g.step(dt, walking(g.time + dt));
+      if (Math.abs(g.time - next) < 1e-6) {
+        out.set(Math.round(next * 10), f);
+        next += .1;
+      }
+    }
+    return out;
+  };
+  const a = run(1 / 30), b = run(1 / 240);
+  assert.equal(a.size, b.size);
+  for (const [key, f] of a) {
+    const g = b.get(key);
+    if (!g || Math.abs(key / 10 - .2) < .02 || Math.abs(key / 10 - 2) < .04) continue;
+    assert.ok(Math.abs(f.head.yaw - g.head.yaw) < .15 && Math.abs(f.eyes.yaw - g.eyes.yaw) < .25, `t=${key / 10}: ${f.eyes.yaw} vs ${g.eyes.yaw}`);
+    assert.ok(Math.abs(f.pose.pupilSize - g.pose.pupilSize) < .01);
+  }
+  const g = createOcularGaze({ seed: 1 });
+  assert.deepEqual(g.step(0), g.step(0));
+
+  const plan = planReading(monitor, { seed: 4, text: { lines: 4 } });
+  const times = Array.from({ length: 200 }, (_, i) => i * .037);
+  const forward = times.map(t => sampleOcularGaze(plan, t, walking));
+  const shuffled = [...times].reverse().map(t => sampleOcularGaze(plan, t, walking)).reverse();
+  assert.deepEqual(forward, shuffled);
+  assert.deepEqual(planReading(monitor, { seed: 4, text: { lines: 4 } }).events, plan.events);
+  assert.notDeepEqual(planReading(monitor, { seed: 5, text: { lines: 4 } }).events.map(e => e.onset), plan.events.map(e => e.onset));
+});
+
+// Catches silent NaNs from bad input and degenerate surfaces.
+test('inputs are validated and degenerate surfaces stay finite', () => {
+  assert.throws(() => planGazeShifts({ shifts: [{ t: 0, target: [0, NaN, 1] }] }), TypeError);
+  assert.throws(() => planGazeShifts({ shifts: [{ t: 0, target: [0, 1] }] }), TypeError);
+  assert.throws(() => planGazeShifts({ vorGain: 3 }), RangeError);
+  assert.throws(() => planGazeShifts({ headRecruitment: -1 }), RangeError);
+  assert.throws(() => planReading({ ...phone, right: [0, 0, 0] }), RangeError);
+  assert.throws(() => planReading({ ...phone, width: -1 }), RangeError);
+  assert.throws(() => planReading(phone, { text: { lines: 0 } }), RangeError);
+  assert.throws(() => sampleOcularGaze({}, 0), TypeError);
+  assert.throws(() => sampleOcularGaze(planGazeShifts(), Infinity), TypeError);
+  assert.throws(() => sampleOcularGaze(planGazeShifts(), 0, 'shake'), TypeError);
+  assert.throws(() => createOcularGaze().step(-1), RangeError);
+  assert.throws(() => createOcularGaze().setLuminance(-1), RangeError);
+  assert.throws(() => pupilDiameter(NaN), TypeError);
+  assert.throws(() => samplePupil(planGazeShifts(), 0), TypeError);
+  assert.throws(() => planInspection([]), TypeError);
+  const flat = planReading({ ...phone, width: 0, height: 0 }, { text: { lines: 3 } });
+  for (let t = 0; t < 3; t += .05) {
+    const f = sampleOcularGaze(flat, t);
+    assert.ok([...f.pose.gaze, f.eyes.yaw, f.eyes.pitch, f.head.yaw].every(Number.isFinite));
+  }
+});
+
+// --- Real bases -------------------------------------------------------------
+const close = (h, name) => h.lod[0].find(m => m.name === 'LOD0_' + name);
+function pupilRatio(h, side) {
+  const { position, color } = close(h, 'iris_' + side).geometry.attributes;
+  let radius = 0;
+  for (let i = 0; i < position.count; i++) {
+    if (color.getX(i) + color.getY(i) + color.getZ(i) === 0) radius = Math.max(radius, Math.hypot(position.getX(i), position.getY(i)));
+  }
+  return radius / (h.meta.eyes.radius * Math.sin(h.meta.eyes.irisAngle));
+}
+// Angle between each eye's line of sight and the direction to a point.
+function missed(h, target) {
+  return ['l', 'r'].map(side => {
+    const eye = h.bones['eye_' + side], from = eye.getWorldPosition(new Vector3());
+    const sight = new Vector3(0, 1, 0).transformDirection(eye.matrixWorld);
+    return sight.angleTo(new Vector3(...target).sub(from)) / DEG;
+  });
+}
+
+const folder = process.env.HUMAN_BASES;
+for (const file of folder ? await readdir(folder) : []) {
+  if (!file.endsWith('_base.glb')) continue;
+  // Catches a mismatch between the solver's head/eye conventions and the
+  // pose bridge: the rendered eyes would look past the target.
+  test(file + ' eyes land on a large gaze target and on every reading fixation', async () => {
+    const base = await loadHuman(join(folder, file));
+    const h = assembleHuman(base, { quality: 'standard' });
+    h.setPose({});
+    const anatomy = anatomyOf(h);
+    const target = [1.1, 1.75, 1.3];
+    const plan = planGazeShifts({ ...quiet, anatomy, luminance: 1000, shifts: [{ t: .1, target }] });
+    plan.pupil.schedule.push({ t: .6, luminance: .05 });
+    let landedHeadMoving = false;
+    for (let t = 0; t <= 1.6; t += 1 / 60) {
+      const f = sampleOcularGaze(plan, t);
+      h.setPose(f.pose);
+      if (t > plan.events[0].end + .02) {
+        for (const a of missed(h, target)) assert.ok(a < 1, `${t.toFixed(3)} s: ${a}°`);
+        if (f.head.yaw < plan.events[0].head.yaw - 3) landedHeadMoving = true;
+      }
+      if (Math.abs(t - .5) < .01 || Math.abs(t - 1.6) < .01) {
+        assert.ok(Math.abs(pupilRatio(h, 'l') - f.pose.pupilSize) < .01, `pupil ${pupilRatio(h, 'l')} vs ${f.pose.pupilSize}`);
+      }
+    }
+    assert.ok(landedHeadMoving, 'gaze held while the head was still turning');
+    assert.ok(pupilRatio(h, 'r') > pupilSizeFor(pupilDiameter(1000)) + .1, 'dim light dilates');
+
+    const book = { origin: [.09, 1.34, .38], right: [-1, 0, 0], down: [0, -.7, -.71], width: .18, height: .22 };
+    const reading = planReading(book, { ...quiet, anatomy, text: { lines: 4 } });
+    for (const e of reading.events.slice(0, 40)) {
+      const f = sampleOcularGaze(reading, e.end + .05);
+      h.setPose(f.pose);
+      const worst = Math.max(...missed(h, e.target));
+      assert.ok(worst < 1, `${e.kind} on line ${e.line}: ${worst}°`);
+    }
+    h.dispose();
+  });
+}
