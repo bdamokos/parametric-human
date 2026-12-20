@@ -25,7 +25,7 @@ The solve carries no velocity between poses, so seeking is repeatable. It ignore
 
 ## Animate fitted clothing
 
-Use [wardrobe patterns](wardrobe.md) with a garment controller when following a continuous motion. For a still image, call `cloth.settle()` once after posing to include the same contact corrections.
+Use a garment controller to animate [wardrobe patterns](wardrobe.md). The [foundation pieces](wardrobe.md#foundation-pieces) in the quickstart keep their own pose-based fit. For a still image, call `cloth.settle()` once after posing to include the same contact corrections.
 
 ```js
 import { assembleHuman } from 'parametric-human';
@@ -59,7 +59,7 @@ The controller follows the posed skeleton. When using `evaluateLocomotionPose`, 
 - `cloth.reset()` restores the unanimated garment and forgets the previous velocity. The first step and steps after a gap longer than 250 ms settle automatically.
 - `cloth.dispose()` restores the garment and detaches the controller. A figure accepts one controller at a time and disposes it when the figure is released.
 
-A plugin may create the controller during installation. Call `step` after `figure.setPose` returns so the fitting hooks have finished and the chosen LOD is restored. Each call to `figure.setPose` starts with the static fit. For jumping to a specific frame, set the pose and settle. To reproduce a moving sequence, replay its time steps from a known pose. The controller only acts on registered panels. It leaves the original six wardrobe pieces alone. It does not resolve arbitrary contacts between cloth, hands, props or other garments.
+A plugin may create the controller during installation. Call `step` after `figure.setPose` returns so the fitting hooks have finished and the chosen LOD is restored. Each call to `figure.setPose` starts with the static fit. For jumping to a specific frame, set the pose and settle. To reproduce a moving sequence, replay its time steps from a known pose. The controller only acts on registered panels. It does not resolve arbitrary contacts between cloth, hands, props or other garments.
 
 ## Settle a separate mesh
 
