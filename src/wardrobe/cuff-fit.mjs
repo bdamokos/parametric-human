@@ -44,7 +44,8 @@ export function fitCuffs(figure, sleeves) {
         // Release extra width over the thicker part of the forearm and
         // gather the displaced cloth just above the cuff band.
         const gather = Math.exp(-(((cuff - d - .068) / .017) ** 2));
-        p.addScaledVector(axis, -d).setLength(p.length() + pull * t * (.16 + .14 * gather));
+        p.addScaledVector(axis, -d);
+        p.setLength(p.length() + pull * t * (.16 + .14 * gather));
         p.addScaledVector(axis, d - pull * t).add(elbow);
         position.setXYZ(i, p.x, p.y, p.z);
       }

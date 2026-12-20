@@ -111,9 +111,11 @@ for (const family of ['male', 'female']) {
         const arm = sleeve(figure), atElbow = (_, ids) => ids.some(i => arm.patch.has(i));
         const skin = figure.lod[level].filter(m => m.material.name === contract.asset.materials.skin);
         const panels = motionPanels(figure).filter(p => p.kind === 'sleeve' && p.mesh.visible).map(p => p.mesh);
-        for (const frame of ['neutral', 'stand', 45, 46, 49, 'reach']) {
+        for (const frame of ['neutral', 'stand', 45, 46, 49, 'reach', 'deep']) {
           const label = 'LOD' + level + ' at ' + frame;
-          figure.setPose({ joints: frame === 'reach' ? reaching : frame === 'stand' ? standing : {} });
+          const deep = { ...reaching, elbow_r: { flex: 130 } };
+          const joints = { stand: standing, reach: reaching, deep }[frame] ?? {};
+          figure.setPose({ joints });
           if (typeof frame === 'number') evaluateSitToStandPose(skeleton, plan, plan.duration * frame / 56);
           if (frame === 46 || frame === 'reach') {
             const { tip, gain } = settleBend(figure, arm, cloth);

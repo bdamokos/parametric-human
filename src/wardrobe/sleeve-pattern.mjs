@@ -11,8 +11,9 @@ const fold = d => bell(d) - .56 * bell(d + 1.55);
 
 // Turn tightly over the point of the elbow but leave a longer run
 // inside. Concentrating the whole ring at the hinge inverts the crook.
-function elbowTurn(t, end, z) {
-  const span = min(lerp(.091, .125, smoothstep(z, -.82, .35)), end - .009);
+function elbowTurn(t, end, z, jacket) {
+  const inside = jacket ? .125 : .149;
+  const span = min(lerp(.091, inside, smoothstep(z, -.82, jacket ? .35 : .54)), end - .009);
   const x = MathUtils.clamp(t / span, -1, 1);
   return .5 + x * (.625 - .125 * x ** 4);
 }
@@ -197,7 +198,7 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
     const tuck = fitted && !long ? .0038 * smoothstep(d, .022, .051) : 0;
     const radius = lerp(crook, opening, .69 * fall + .31 * fall * fall) - tuck;
     return ({ x, z, j }) => {
-      const angle = long ? elbowTurn(t, end, z) : 0;
+      const angle = long ? elbowTurn(t, end, z, jacket) : 0;
       arm.frame(angle, along, across, front);
       // The deltoid rolls off earlier at the front of the upper arm.
       const shoulderRun = 1 + t / length + .034 * z + .018 * x;
