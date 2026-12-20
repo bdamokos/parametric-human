@@ -527,21 +527,19 @@ function motionAt(motion, t) {
 }
 
 // The gaze command and head plan at t, before any head perturbation.
-function command(plan, t, root) {
+function command(plan, t) {
   const events = plan.events, k = find(events, t);
   const e = events[k], prev = events[k - 1] ?? plan.first;
   const head = headAt(plan, k, t);
-  const nominal = { yaw: head.yaw - root.yaw / DEG, pitch: head.pitch, tilt: 0 };
-  const eye = eyesAt(plan, root, nominal);
   const next = events[k + 1]?.onset ?? Infinity;
   if (!e) {
-    return { k, head, eye, from: plan.first.target, to: plan.first.target, progress: 1, phase: 'fixation',
+    return { k, head, from: plan.first.target, to: plan.first.target, progress: 1, phase: 'fixation',
       since: -Infinity, next, blink: 0 };
   }
   const primary = (t - e.onset) / e.primary, correction = e.undershoot > 0 ? (t - e.correctAt) / e.correct : 0;
   const progress = (1 - e.undershoot) * profile(primary, e.skew) + e.undershoot * profile(correction, skewOf(e.amplitude * e.undershoot));
   const saccade = primary < 1 || e.undershoot > 0 && correction >= 0 && correction < 1;
-  return { k, head, eye, from: prev.target, to: e.target, progress, phase: saccade ? 'saccade' : 'fixation',
+  return { k, head, from: prev.target, to: e.target, progress, phase: saccade ? 'saccade' : 'fixation',
     since: e.end, next, blink: e.blink ? blinkShape(t - e.onset) : 0, event: e };
 }
 
@@ -560,7 +558,7 @@ function limit([yaw, pitch]) {
 // stepper) or computed from `motion` at t − latency (pure sampling).
 function evaluate(plan, t, m, delayed) {
   const root = m?.root ?? plan.root;
-  const c = command(plan, t, root);
+  const c = command(plan, t);
   const joint = { yaw: clamp(c.head.yaw - root.yaw / DEG, -headAim.yaw, headAim.yaw), pitch: clamp(c.head.pitch, -headAim.up, headAim.down), tilt: 0 };
   const shake = m ? m.head : { yaw: 0, pitch: 0, tilt: 0 }, bob = m ? m.bob : [0, 0, 0];
   const moved = { yaw: joint.yaw + shake.yaw, pitch: joint.pitch + shake.pitch, tilt: joint.tilt + shake.tilt };
@@ -578,7 +576,8 @@ function evaluate(plan, t, m, delayed) {
   };
   // Drift always; microsaccade offsets reset as the next saccade starts.
   const [dy, dp] = drift(plan, t);
-  let gaze = aim(eyeN), my = 0, mp = 0;
+  const planned = aim(eyeN);
+  let gaze = planned, my = 0, mp = 0;
   if (t >= c.since) [my, mp] = microsaccades(plan, t, c.since, c.next);
   else if (c.event) {
     const before = plan.events[c.k - 1]?.end ?? -Infinity, fade = 1 - clamp(c.progress, 0, 1);
@@ -587,7 +586,7 @@ function evaluate(plan, t, m, delayed) {
   gaze = [gaze[0] + dy + my, gaze[1] + dp + mp];
   const nominal = eyeFor(root, joint, gaze);
   // Ideal compensation for the perturbation: the gaze from the moved eye.
-  const moving = aim(eyeM), offset = [wrap(moving[0] - aim(eyeN)[0]), moving[1] - aim(eyeN)[1]];
+  const moving = aim(eyeM), offset = [wrap(moving[0] - planned[0]), moving[1] - planned[1]];
   const ideal = eyeFor(movedRoot, moved, [gaze[0] + offset[0], gaze[1] + offset[1]]);
   const compensation = [wrap(ideal[0] - nominal[0]), ideal[1] - nominal[1]];
   const used = delayed ?? compensation;

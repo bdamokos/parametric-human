@@ -2,7 +2,7 @@
 //   node scripts/studio/ocular-gaze-demo.mjs <out> [pattern]
 // Writes SVG traces of a 40° gaze shift, a reading scan, the VOR during
 // walking and the pupil light reflex, then freezes face frames for
-// render.py: gaze-shift-<ms>, reading-<n> and pupil-<bright|dim>.
+// render.py: gaze-shift-<ms>, clip-<frame>, reading-<n> and pupil-<bright|dim>.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -191,7 +191,7 @@ const both = (material, rgb, corner, right, down, width, height, normal, k) => [
   quad(material, rgb, corner.map((v, i) => v + k * normal[i]), right, down, width, height),
   quad(material, rgb, corner.map((v, i) => v - (k + .002) * normal[i]), right, down, width, height, true)];
 
-const frames = ['gaze-shift', 'reading', 'pupil'].some(k => select.test(k));
+const frames = ['gaze-shift', 'clip', 'reading', 'pupil'].some(k => select.test(k));
 if (frames) {
   const base = await loadHuman(join(process.env.HUMAN_BASES ?? 'build', 'female_base.glb'));
   const relaxed = { shoulder_l: { abduct: 12 }, shoulder_r: { abduct: 12 }, elbow_l: { flex: 7 }, elbow_r: { flex: 7 } };
@@ -215,6 +215,14 @@ if (frames) {
     h.setPose(pose(f));
     console.log(name, f.phase, 'eye', f.eyes.yaw.toFixed(1), 'head', f.head.yaw.toFixed(1), 'blink', f.blink.toFixed(2));
     freeze(name, h, face);
+  }
+
+  // The same shift at 30 frames a second, for a clip.
+  for (let i = 0; i < 27; i++) {
+    const name = 'clip-' + String(i).padStart(3, '0');
+    if (!select.test(name)) continue;
+    h.setPose(pose(sampleOcularGaze(shift, i / 30)));
+    freeze(name, h, { ...face, width: 480, pixels: 360 });
   }
 
   // Reading a book held below the chin: the start and end of three lines,
