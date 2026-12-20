@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Triangle, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { accessorySuite, poses } from './support/catalog.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const ids = ['chain', 'pendant', 'locket', 'pearl_strand', 'choker', 'layered_chains', 'bar_necklace'];
+accessorySuite(ids.map(id => ({ id })));
+
+const necklace = human => human.lod[0].filter(m => m.material.name.startsWith('Accessory_'));
+const place = (mesh, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld);
+
+test('a raised arm lifts only its own side, and lowering it restores the fit', () => {
+  const human = assembleHuman(syntheticHuman(), { accessories: ['chain'] }), [mesh] = necklace(human);
+  human.setPose(poses.neutral);
+  const rest = [...mesh.morphTargetInfluences];
+  human.setPose({ joints: { shoulder_l: { raise: 150 } } });
+  assert.ok(mesh.morphTargetInfluences[0] > rest[0] + 1 && mesh.morphTargetInfluences[1] < 1, mesh.morphTargetInfluences.join());
+  human.setPose(poses.neutral);
+  assert.deepEqual(mesh.morphTargetInfluences, rest);
+  human.dispose();
+});
+
+const folder = process.env.HUMAN_BASES;
+const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
+for (const file of bases) test(file + ' necklaces rest on the body instead of floating around it', async () => {
+  const base = await loadHuman(join(folder, file));
+  for (const wardrobe of [[], ['basic_top'], ['jacket']]) for (const id of ids) {
+    const human = assembleHuman(base, { wardrobe, accessories: [id], pose: poses.neutral });
+    human.root.updateMatrixWorld(true);
+    const meshes = necklace(human), faces = [], near = new Vector3();
+    assert.ok(meshes.reduce((sum, m) => sum + m.geometry.index.count / 3, 0) < 30000, id + ' triangle budget');
+    for (const body of human.lod[0].filter(m => /^(Human_skin|Garment_(top|outerwear))$/.test(m.material.name))) {
+      const points = Array.from({ length: body.geometry.attributes.position.count }, (_, i) => place(body, i)), index = body.geometry.index.array;
+      const neck = human.socket('neck').getWorldPosition(new Vector3());
+      for (let k = 0; k < index.length; k += 3) {
+        const face = new Triangle(points[index[k]], points[index[k + 1]], points[index[k + 2]]);
+        if (face.a.distanceTo(neck) < .26) faces.push(face);
+      }
+    }
+    // Split the chain itself, which is the longest draw, into 40 stretches and
+    // take the closest point of each.
+    const mesh = meshes.reduce((a, b) => a.geometry.index.count > b.geometry.index.count ? a : b);
+    const { count } = mesh.geometry.attributes.position;
+    const gaps = Array.from({ length: 40 }, (_, part) => {
+      let least = Infinity;
+      for (let i = 0; i < 12; i++) {
+        const p = place(mesh, Math.floor((part + i / 12) / 40 * count));
+        for (const face of faces) least = Math.min(least, face.closestPointToPoint(p, near).distanceToSquared(p));
+      }
+      return Math.sqrt(least) * 1000;
+    }).sort((a, b) => a - b);
+    // Only the band around a collar that reaches the jaw stands off further.
+    assert.ok(gaps[34] < 7 && gaps[39] < 10, [id, 'over', wardrobe[0] ?? 'skin', 'stands off by', gaps[34].toFixed(1), 'to', gaps[39].toFixed(1), 'mm'].join(' '));
+    human.dispose();
+  }
+});

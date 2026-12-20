@@ -77,8 +77,10 @@ For stills with subdivision enabled, call `human.refinePaused()` after the last 
 | Registry | Recipe IDs |
 | --- | --- |
 | [Wardrobe](docs/wardrobe.md) | `basic_top` · `basic_shorts` · `long_sleeve` · `trousers` · `jacket` · `shoes` |
-| [Hair](docs/hair.md) | `short` · `bob` · `ponytail` · `braid` · `bun` · `long` |
-| [Accessories](docs/accessories.md) | `glasses` · `collar` · `stud` · `watch` · `bracelet` · `ring` |
+| [Hair](docs/hair.md) | Crops, bobs, long cuts, curls, coils, locs, updos and braids, such as `short` · `pixie` · `lob` · `long_waves` · `afro` · `locs` · `chignon` · `twin_braids` |
+| [Accessories](docs/accessories.md) | Eyewear, hats, hair accessories, jewellery, watches that tell the time, headphones, scarves, belt, pins and bags, such as `glasses` · `fedora` · `pendant` · `gmt_watch` · `knit_scarf` · `backpack` |
+
+The hair and accessory guides list every ID. `library.hair.ids()` and `library.accessories.ids()` return them in code.
 
 ![Close-ups of the glasses and ear stud, pendant collar, watch face, bracelet and ring](docs/media/sockets.webp)
 

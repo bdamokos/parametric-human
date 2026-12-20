@@ -434,6 +434,27 @@ export default {
       "to": "pinky_02_r",
       "share": 0.55,
       "axis": "limb"
+    },
+    "chest": {
+      "bone": "spine_03",
+      "from": "spine_03",
+      "to": "neck_01",
+      "share": 0.5
+    },
+    "waist": {
+      "bone": "spine_01"
+    },
+    "shoulder_l": {
+      "bone": "clavicle_l",
+      "from": "clavicle_l",
+      "to": "upperarm_l",
+      "share": 0.7
+    },
+    "shoulder_r": {
+      "bone": "clavicle_r",
+      "from": "clavicle_r",
+      "to": "upperarm_r",
+      "share": 0.7
     }
   },
   "library": {
@@ -495,6 +516,7 @@ export default {
       "contract",
       "createLibrary",
       "library",
+      "setWatchTime",
       "cutGarment",
       "createStudioLights"
     ],
@@ -538,6 +560,10 @@ export default {
       "pressureForIndentation",
       "solveSoftTissue",
       "createTissueMotion",
+      "HAIR_STRUCTURES",
+      "createChainSolver",
+      "createHairPhysics",
+      "extractHairColliders",
       "createIdleLife",
       "createPortraitAttention",
       "sampleEyeLife",
@@ -555,7 +581,8 @@ export default {
       "tattoo"
     ],
     "./examples/facial-hair": [
-      "facialHair"
+      "facialHair",
+      "styles"
     ],
     "./solvers/scapulohumeral": [
       "BONE_PIN",
@@ -582,6 +609,12 @@ export default {
       "pressureForIndentation",
       "solveSoftTissue",
       "createTissueMotion"
+    ],
+    "./solvers/hair-physics": [
+      "HAIR_STRUCTURES",
+      "createChainSolver",
+      "createHairPhysics",
+      "extractHairColliders"
     ],
     "./solvers/idle-life": [
       "createIdleLife"

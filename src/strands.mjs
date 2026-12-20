@@ -6,7 +6,7 @@ import {
 
 const { sin, cos, PI, abs } = Math, { lerp, smoothstep } = MathUtils;
 const tau = PI * 2;
-function generator(seed) {
+export function generator(seed) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
 
@@ -58,14 +58,15 @@ export function strandMaterial(id, color, studio, own, sample) {
 
 // Points and widths in the fitted head frame, in millimetres. Use the same
 // conversion to socket space or skin weights as the solid underlayer.
-export function strandCards(studio, low) {
-  const positions = [], triangles = [], colors = [], uv = [];
-  const random = generator(151), across = low ? 1 : 2;
+export function strandCards(studio, low, random = generator(151)) {
+  const positions = [], triangles = [], colors = [], uv = [], bind = [];
+  const across = low ? 1 : 2;
   const density = low ? 4 : studio ? 14 : 8;
 
   // A card is a curved strip of quads. V runs from the roots to the tips.
   // Randomise grain direction across the strip, never along its length.
-  function ribbon(steps, lane, section) {
+  // `guide` and `along(t)` record the guide chain a card follows in motion.
+  function ribbon(steps, lane, section, guide = -1, along = () => 0) {
     const flip = random() < .5, warmth = .92 + .16 * random();
     const tone = .96 + 1.47 * random(), light = random() * tau;
     for (let i = 0; i <= steps; i++) {
@@ -75,6 +76,7 @@ export function strandCards(studio, low) {
       for (let j = 0; j <= across; j++) {
         const u = j / across;
         positions.push(...sample(2 * u - 1).toArray());
+        bind.push(guide, guide < 0 ? 0 : along(t));
         uv.push((lane + (flip ? 1 - u : u)) / 4, t);
         colors.push(value * warmth, value, value / warmth);
         if (!i || !j) continue;
@@ -124,7 +126,7 @@ export function strandCards(studio, low) {
 
   // Wrap ribbons around a moving elliptical frame, phasing the twist
   // separately for each strip. Wisps lift off and rejoin near the tips.
-  function lock(frames) {
+  function lock(frames, guide = -1) {
     const steps = frames.length - 1;
     const wisps = low ? 0 : studio ? 5 : 2;
     const phase = tau * random();
@@ -148,7 +150,7 @@ export function strandCards(studio, low) {
           return p.clone().addScaledVector(side, width * sin(theta) * r)
             .addScaledVector(out, thickness * cos(theta) * r + offset);
         };
-      });
+      }, guide, t => frames[first + Math.round((last - first) * t)].t ?? 0);
     }
 
     // Break the ridges with wider fans that drift across adjacent locks.
@@ -166,9 +168,9 @@ export function strandCards(studio, low) {
         const root = .14 + .86 * smoothstep(t, 0, .10);
         return u => p.clone().addScaledVector(side, width * root * (a + splay * u))
           .addScaledVector(out, root * thickness * (.96 - .19 * u * u) + wave);
-      });
+      }, guide, t => frames[Math.round(t * last)].t ?? 0);
     }
   }
 
-  return { positions, triangles, colors, uv, hairline, lock };
+  return { positions, triangles, colors, uv, bind, random, ribbon, hairline, lock };
 }

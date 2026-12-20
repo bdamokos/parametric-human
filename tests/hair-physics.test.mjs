@@ -1,0 +1,389 @@
+import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { assembleHuman, contract } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { HAIR_STRUCTURES, createChainSolver, createHairPhysics, extractHairColliders } from 'parametric-human/solvers';
+import { hairCatalog } from '../src/hair.mjs';
+import { firstCrossing } from './support/clearance.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const free = ['bob', 'ponytail', 'braid', 'long'];
+// A few more shapes for the real bases: sleek, curled, layered and plaited.
+const fitted = [...free, 'long_straight', 'long_curls', 'shag', 'french_bob', 'twin_braids'];
+const lengths = human => [...new Set(human.lod.flat())].filter(mesh => mesh.userData.hair);
+const world = mesh => Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) =>
+  mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
+const furthest = (a, b) => a.reduce((most, p, i) => Math.max(most, p.distanceTo(b[i])), 0);
+const head = (yaw, pitch = 0, more) => ({ joints: { head: { yaw, pitch }, ...more } });
+function toSegment(p, a, b) {
+  const ab = b.map((v, k) => v - a[k]), len = ab.reduce((sum, v) => sum + v * v, 0);
+  const t = len ? Math.min(1, Math.max(0, p.reduce((sum, v, k) => sum + (v - a[k]) * ab[k], 0) / len)) : 0;
+  return Math.hypot(...p.map((v, k) => v - a[k] - ab[k] * t));
+}
+const point = (array, i) => [array[3 * i], array[3 * i + 1], array[3 * i + 2]];
+// Quick turns, a nod, a twist and a shrug, with uneven frame times.
+function* motion(seconds = 3) {
+  const steps = [1 / 60, 1 / 60, 1 / 144, 1 / 30, 0, 1 / 60, 1 / 24, 1 / 90];
+  for (let t = 0, i = 0; t < seconds; t += steps[i++ % steps.length]) {
+    const yaw = 62 * Math.sin(5 * t) * (t < 2), pitch = 24 * Math.sin(3.1 * t);
+    const lift = { raise: 40 + 40 * Math.sin(2 * t), abduct: 20 };
+    yield [steps[i % steps.length], head(yaw, pitch, { spine: { twist: 18 * Math.sin(4 * t), lean: 8 * Math.sin(1.7 * t) }, shoulder_l: lift })];
+  }
+}
+
+test('a chain rests on its targets, swings behind a sudden move and settles again', () => {
+  const points = Array.from({ length: 9 }, (_, j) => [.01 * j, 1.7 - .03 * j, 0]);
+  const tip = solver => Math.hypot(...point(solver.positions, 8).map((v, k) => v - solver.targets[24 + k]));
+  for (const structure of Object.values(HAIR_STRUCTURES)) {
+    const solver = createChainSolver([{ points, ...structure }]);
+    assert.deepEqual([...solver.free], [0, 1, 1, 1, 1, 1, 1, 1, 1]);
+    for (let i = 0; i < 120; i++) solver.step(1 / 60);
+    assert.ok(tip(solver) < 1e-9, 'the rest shape is the equilibrium');
+    for (let i = 0; i < solver.count; i++) solver.targets[3 * i] += .06;
+    solver.step(1 / 60);
+    const lag = tip(solver);
+    let crossed = false, last = solver.positions[24] - solver.targets[24];
+    for (let i = 0; i < 240; i++) {
+      solver.step(1 / 60);
+      const offset = solver.positions[24] - solver.targets[24];
+      crossed ||= offset > 0 && last <= 0;
+      last = offset;
+      for (let j = 1; j < 9; j++) {
+        const length = Math.hypot(...point(solver.positions, j).map((v, k) => v - solver.positions[3 * j - 3 + k]));
+        assert.ok(Math.abs(length / Math.hypot(.01, .03) - 1) < .03, 'hair does not stretch');
+      }
+    }
+    assert.ok(lag > .03 && crossed, 'the tip lags, then swings past its rest');
+    assert.ok(tip(solver) < 5e-4, 'and comes to rest within four seconds');
+  }
+  assert.throws(() => createChainSolver([{ points: [[0, 0, 0]] }]), RangeError);
+  assert.throws(() => createChainSolver([{ points }]).step(-1), RangeError);
+  assert.throws(() => createChainSolver([{ points }]).step(NaN), TypeError);
+});
+
+test('a collider never pushes the styled shape and always stops a moving chain', () => {
+  const points = Array.from({ length: 9 }, (_, j) => [0, 1.7 - .03 * j, 0]);
+  // The first ball overlaps the rest shape. The second waits beside it.
+  const colliders = [{ a: [.02, 1.6, 0], b: [.02, 1.6, 0], radius: .05 }, { a: [.1, 1.52, 0], b: [.1, 1.5, 0], radius: .04 }];
+  const solver = createChainSolver([{ points, radius: .01 }], { colliders });
+  for (let i = 0; i < 60; i++) solver.step(1 / 60);
+  assert.ok(solver.positions.every((v, i) => Math.abs(v - solver.targets[i]) < 1e-9));
+  for (let step = 0; step < 240; step++) {
+    for (let i = 0; i < solver.count; i++) solver.targets[3 * i] = .1 * Math.min(1, step / 20);
+    solver.step(1 / 60);
+    for (let i = 1; i < solver.count; i++) {
+      const p = point(solver.positions, i), [first, second] = colliders;
+      assert.ok(toSegment(p, first.a, first.b) > Math.min(.06, toSegment(points[i], first.a, first.b)) - 2e-3);
+      assert.ok(toSegment(p, second.a, second.b) > .05 - 2e-3, 'the chain keeps its own thickness clear');
+    }
+  }
+  assert.ok(solver.positions[24] < .07, 'the chain rests against the ball under its root');
+});
+
+test('hair physics takes over the free lengths and hands them back', () => {
+  const base = syntheticHuman();
+  for (const id of free) {
+    const human = assembleHuman(base, { hair: id });
+    human.setPose({});
+    const meshes = lengths(human), still = meshes.map(world);
+    assert.ok(meshes.length === 4 && meshes.every(mesh => mesh.skeleton === human.skeleton), id);
+    const sources = meshes.map(mesh => mesh.geometry);
+    const physics = createHairPhysics(human);
+    assert.ok(physics.particles >= 9 && physics.particles <= 144 && physics.chains <= 16, id);
+    assert.ok(meshes.every((mesh, i) => mesh.skeleton !== human.skeleton && mesh.geometry !== sources[i]));
+    assert.equal(new Set(meshes.map(mesh => mesh.skeleton)).size, 1, 'backing and cards share the chain bones');
+    // Nothing moves until the figure does.
+    for (let i = 0; i < 90; i++) physics.step(1 / 60);
+    meshes.forEach((mesh, i) => assert.ok(furthest(world(mesh), still[i]) < 1e-6, id));
+
+    // A twin without physics shows where the static skin puts the hair.
+    const twin = assembleHuman(base, { hair: id, pose: head(50, 10) }), posed = lengths(twin).map(world);
+    human.setPose(head(50, 10));
+    for (let i = 0; i < 30; i++) physics.step(1 / 60);
+    const moved = meshes.map(world);
+    assert.ok(moved.every(points => points.every(p => Number.isFinite(p.x + p.y + p.z))));
+    // The backing and its cards ride on the same chains.
+    for (const level of [0, 1]) {
+      const [solid, cards] = meshes.filter(mesh => human.lod[level].includes(mesh));
+      const tip = (mesh, set) => set[meshes.indexOf(mesh)].reduce((low, p) => p.y < low.y ? p : low);
+      assert.ok(tip(solid, moved).distanceTo(tip(cards, moved)) < tip(solid, posed).distanceTo(tip(cards, posed)) + .03, id);
+    }
+
+    let released = 0, done = false;
+    const owned = meshes.map(mesh => mesh.geometry);
+    for (const geometry of owned) geometry.addEventListener('dispose', () => released++);
+    for (const geometry of sources) geometry.addEventListener('dispose', () => assert.ok(done, 'the style owns this geometry'));
+    physics.dispose();
+    physics.dispose();
+    physics.step(1 / 60);
+    assert.equal(released, owned.length);
+    assert.ok(meshes.every((mesh, i) => mesh.skeleton === human.skeleton && mesh.geometry === sources[i]));
+    meshes.forEach((mesh, i) => assert.ok(furthest(world(mesh), posed[i]) < 1e-9, id + ' returns to the static skin'));
+    done = true;
+    human.dispose();
+    twin.dispose();
+  }
+});
+
+test('styles without free lengths and low detail cost nothing or still move', () => {
+  const base = syntheticHuman();
+  for (const id of ['short', 'bun']) {
+    const human = assembleHuman(base, { hair: id });
+    const physics = createHairPhysics(human);
+    assert.equal(physics.particles, 0);
+    physics.step(1 / 60);
+    physics.settle();
+    physics.dispose();
+    human.dispose();
+  }
+  const human = assembleHuman(base, { hair: 'long', quality: 'low' });
+  const physics = createHairPhysics(human, { particles: 48 });
+  assert.ok(physics.chains <= 8 && physics.particles <= 48);
+  const before = lengths(human).map(world);
+  human.setPose(head(-40));
+  physics.settle();
+  assert.ok(lengths(human).every((mesh, i) => furthest(world(mesh), before[i]) > .01));
+  physics.dispose();
+  human.dispose();
+  assert.throws(() => createHairPhysics(assembleHuman(base, { hair: 'long' }), { structure: 'wire' }), RangeError);
+});
+
+// Vertices that touch at rest but belong to different locks stay together in
+// a turn, on both levels of detail.
+test('neighbouring locks move as one curtain', () => {
+  const human = assembleHuman(syntheticHuman(), { hair: 'bob' });
+  human.setPose({});
+  const sheets = lengths(human).map(mesh => {
+    const rest = world(mesh), { index } = mesh.geometry.userData.guide, cells = new Map(), pairs = [];
+    rest.forEach((p, i) => {
+      const key = p.toArray().map(v => Math.round(v / .004)).join();
+      for (const j of cells.get(key) ?? []) if (index[j] !== index[i] && rest[j].distanceTo(p) < .003) pairs.push([i, j, 0]);
+      cells.set(key, [...cells.get(key) ?? [], i]);
+    });
+    return { mesh, pairs };
+  });
+  assert.ok(sheets.every(({ pairs }) => pairs.length > 8));
+  const physics = createHairPhysics(human);
+  for (let i = 0; i < 90; i++) {
+    human.setPose(head(55 * Math.sin(i / 9), 15 * Math.sin(i / 14)));
+    physics.step(1 / 60);
+    for (const { mesh, pairs } of sheets) {
+      const now = world(mesh);
+      for (const pair of pairs) pair[2] = Math.max(pair[2], now[pair[0]].distanceTo(now[pair[1]]));
+    }
+  }
+  // Locks that cross at different heights may part. Nine in ten pairs stay within a centimetre.
+  for (const { mesh, pairs } of sheets) {
+    const gaps = pairs.map(pair => pair[2]).sort((a, b) => a - b);
+    assert.ok(gaps[Math.floor(.9 * gaps.length)] < .01, mesh.name + ' opens by ' + gaps[Math.floor(.9 * gaps.length)].toFixed(3) + ' m');
+  }
+  physics.dispose();
+  human.dispose();
+});
+
+test('anchor sets how much of the hold of the back on the hair remains', () => {
+  const base = syntheticHuman();
+  // How far a turn of the head carries the tips of the styled shape.
+  const carried = anchor => {
+    const human = assembleHuman(base, { hair: 'long' }), physics = createHairPhysics(human, { anchor }), { solver } = physics;
+    const links = solver.count / physics.chains, tips = Array.from({ length: physics.chains }, (_, c) => (c + 1) * links - 1);
+    const rest = tips.map(i => point(solver.targets, i));
+    human.setPose(head(50));
+    physics.reset();
+    const most = Math.max(...tips.map((i, c) => Math.hypot(...point(solver.targets, i).map((v, k) => v - rest[c][k]))));
+    physics.dispose();
+    human.dispose();
+    return most;
+  };
+  const [loose, preset, held] = [0, undefined, 1].map(carried);
+  assert.ok(held < preset && preset < loose && held < .7 * loose, [loose, preset, held].join(' '));
+});
+
+test('the same steps give the same hair, and settling forgets the past', () => {
+  const base = syntheticHuman();
+  const run = () => {
+    const human = assembleHuman(base, { hair: 'long' }), physics = createHairPhysics(human);
+    for (const [dt, pose] of motion(1.5)) {
+      human.setPose(pose);
+      physics.step(dt);
+    }
+    return { human, physics, state: [...physics.solver.positions, ...physics.solver.rotations] };
+  };
+  const a = run(), b = run();
+  assert.deepEqual(a.state, b.state);
+  for (let i = 0; i < 40; i++) b.physics.step(1 / 50);
+  for (const { human, physics } of [a, b]) {
+    human.setPose(head(35, -10));
+    physics.settle();
+  }
+  assert.deepEqual([...a.physics.solver.positions], [...b.physics.solver.positions]);
+  for (const { human, physics } of [a, b]) {
+    physics.dispose();
+    human.dispose();
+  }
+});
+
+// Each free point must stay as clear of the head, neck, shoulders and arms as
+// their capsules ask, or as it was styled when that is closer. The body lets
+// a lock pass that was styled more than 15 mm inside it.
+function clearance(human, physics, slack) {
+  const { solver, colliders } = physics, bind = clearance.rest.get(physics), links = solver.count / physics.chains;
+  const sunk = i => solver.free[i] && colliders.some(({ radius, bone }, k) => bone !== 'head' && bind[i][k] < radius - .015);
+  const through = Array.from({ length: physics.chains }, (_, c) => Array.from({ length: links }, (_, j) => c * links + j).some(sunk));
+  let worst = Infinity;
+  for (let i = 0; i < solver.count; i++) {
+    if (!solver.free[i]) continue;
+    colliders.forEach(({ radius, name, bone }, k) => {
+      if (bone !== 'head' && through[Math.floor(i / links)]) return;
+      const gap = toSegment(point(solver.positions, i), point(solver.capsules, 2 * k), point(solver.capsules, 2 * k + 1));
+      const margin = gap - Math.min(radius, bind[i][k]) * solver.scale;
+      worst = Math.min(worst, margin);
+      assert.ok(margin > -slack, name + ' is ' + (-margin * 1000).toFixed(1) + ' mm inside point ' + i);
+    });
+  }
+  return worst;
+}
+clearance.rest = new WeakMap();
+function withPhysics(base, recipe) {
+  const human = assembleHuman(base, recipe), physics = createHairPhysics(human), { solver } = physics;
+  clearance.rest.set(physics, Array.from({ length: solver.count }, (_, i) => physics.colliders.map((_, k) =>
+    toSegment(point(solver.positions, i), point(solver.capsules, 2 * k), point(solver.capsules, 2 * k + 1)) / solver.scale)));
+  return { human, physics, solver };
+}
+function stretch(solver, rest) {
+  let most = 0;
+  for (let i = 1; i < solver.count; i++) {
+    if (!solver.free[i]) continue;
+    most = Math.max(most, Math.hypot(...point(solver.positions, i).map((v, k) => v - solver.positions[3 * i - 3 + k])) / rest[i]);
+  }
+  return most;
+}
+const segments = solver => Array.from({ length: solver.count }, (_, i) =>
+  i ? Math.hypot(...point(solver.positions, i).map((v, k) => v - solver.positions[3 * i - 3 + k])) / solver.scale : 0);
+
+test('every catalog style with free lengths stays stable and clear of the body through turns, jumps and uneven frames', () => {
+  const base = syntheticHuman();
+  for (const { id } of hairCatalog) {
+    // A style either has no free lengths or records guides for them.
+    const plain = assembleHuman(base, { hair: id }), still = !lengths(plain).length;
+    assert.equal(createHairPhysics(plain).particles > 0, !still, id + ' records no guides');
+    plain.dispose();
+    if (still) continue;
+    const { human, physics, solver } = withPhysics(base, { hair: id, morphs: { height_delta: 1 } });
+    const names = physics.colliders.map(collider => collider.name);
+    for (const name of ['skull', 'jaw', 'back_1', 'shoulder_l', 'shoulder_r', 'upperarm_l', 'upperarm_r']) assert.ok(names.includes(name), name);
+    const rest = segments(solver);
+    let last;
+    for (const [dt, pose] of motion()) {
+      human.setPose(last = pose);
+      physics.step(dt);
+      assert.ok(solver.positions.every(Number.isFinite) && solver.rotations.every(Number.isFinite), id);
+      assert.ok(stretch(solver, rest.map(length => length * solver.scale)) < 1.03, id + ' stretches');
+      clearance(human, physics, .004);
+    }
+    // A cut to another place carries the hair along as it hangs.
+    const offsets = () => Array.from({ length: solver.count }, (_, i) =>
+      Math.hypot(...point(solver.positions, i).map((v, k) => v - solver.targets[3 * i + k])));
+    const hanging = offsets();
+    human.setPose({ ...last, root: { x: 4, yaw: 170 } });
+    physics.step(0);
+    assert.ok(offsets().every((d, i) => Math.abs(d - hanging[i]) < .002), id + ' is left behind');
+    // A long hitch does no harm. Left alone, the hair comes to rest.
+    physics.step(2.5);
+    for (let i = 0; i < 540; i++) physics.step(1 / 60);
+    clearance(human, physics, .004);
+    const before = [...solver.positions];
+    physics.step(1 / 60);
+    assert.ok(before.every((v, i) => Math.abs(v - solver.positions[i]) < 2e-5), id + ' keeps moving');
+    physics.dispose();
+    human.dispose();
+  }
+});
+
+test('colliders are measured on the body and follow its joints', () => {
+  const human = assembleHuman(syntheticHuman(), { hair: 'long' });
+  const colliders = extractHairColliders(human), named = Object.fromEntries(colliders.map(c => [c.name, c]));
+  // The synthetic head is a capsule of 85 mm and the upper arms are 45 mm.
+  assert.ok(Math.abs(named.skull.radius - .085) < .004 && Math.abs(named.upperarm_l.radius - .045) < .004);
+  assert.ok(colliders.every(c => human.bones[c.bone] && c.radius > .02 && c.radius < .2 && [...c.a, ...c.b].every(Number.isFinite)));
+  const physics = createHairPhysics(human, { colliders: [...colliders, { name: 'hand', bone: 'hand_l', a: [0, 0, 0], b: [0, 0, 0], radius: .05 }] });
+  const k = physics.colliders.findIndex(c => c.name === 'upperarm_l'), before = point(physics.solver.capsules, 2 * k + 1);
+  human.setPose({ joints: { shoulder_l: { raise: 80 } } });
+  physics.step(1 / 60);
+  assert.ok(Math.hypot(...point(physics.solver.capsules, 2 * k + 1).map((v, i) => v - before[i])) > .1);
+  physics.dispose();
+  assert.throws(() => createHairPhysics(human, { colliders: [{ bone: 'tail', a: [0, 0, 0], radius: .1 }] }), RangeError);
+  human.dispose();
+});
+
+// Every vertex of the free lengths has a guide, so nothing is left behind on
+// the head when a tail swings, and the classics keep to a few chains.
+test('the classic styles record guides for all their free hair', () => {
+  const base = syntheticHuman();
+  for (const [id, structure, most] of [['bob', 'straight', 16], ['ponytail', 'tail', 1], ['braid', 'braid', 1], ['long', 'straight', 16]]) {
+    const human = assembleHuman(base, { hair: id });
+    const head = human.skeleton.bones.indexOf(human.bones.head);
+    for (const mesh of lengths(human)) {
+      const { guides } = mesh.userData.hair, { index, along } = mesh.geometry.userData.guide;
+      assert.equal(mesh.userData.hair.structure, structure);
+      assert.ok(guides.length <= most && guides.every(chain => chain.length === 9 && chain.flat().every(Number.isFinite)), id);
+      assert.ok(index.every(g => g >= 0 && g < guides.length) && along.every(t => t >= 0 && t <= 1), id);
+      // A bob stays rigid on the head until physics takes it over.
+      const { skinIndex, skinWeight } = mesh.geometry.attributes;
+      if (id === 'bob') for (let i = 0; i < skinWeight.count; i++) assert.ok(skinIndex.getX(i) === head && skinWeight.getX(i) === 1);
+    }
+    human.dispose();
+  }
+});
+
+test('a step stays within the frame budget', () => {
+  const { human, physics } = withPhysics(syntheticHuman(), { hair: 'long' });
+  const poses = [...motion(2)];
+  const time = () => {
+    const start = performance.now();
+    for (const [, pose] of poses) human.setPose(pose);
+    const posing = performance.now() - start;
+    for (const [dt, pose] of poses) {
+      human.setPose(pose);
+      physics.step(dt || 1 / 60);
+    }
+    return (performance.now() - start - 2 * posing) / poses.length;
+  };
+  time();
+  const cost = Math.min(time(), time(), time());
+  assert.ok(cost < 1, cost.toFixed(3) + ' ms a step');
+  physics.dispose();
+  human.dispose();
+});
+
+const folder = process.env.HUMAN_BASES;
+for (const file of folder ? await readdir(folder) : []) {
+  if (!file.endsWith('_base.glb')) continue;
+  test(file + ' hair in motion clears the capsules and settles clear of the skin', async () => {
+    const base = await loadHuman(join(folder, file));
+    for (const id of fitted) {
+      const { human, physics, solver } = withPhysics(base, { hair: id, quality: 'standard', wardrobe: ['basic_top'] });
+      const rest = segments(solver);
+      for (const [dt, pose] of motion()) {
+        human.setPose(pose);
+        physics.step(dt);
+        assert.ok(stretch(solver, rest.map(length => length * solver.scale)) < 1.03, id + ' stretches');
+        clearance(human, physics, .004);
+      }
+      for (const pose of [{}, head(45), head(0, 25)]) {
+        human.setPose(pose);
+        physics.settle();
+        for (const meshes of human.lod) {
+          const skin = meshes.find(mesh => mesh.material.name === contract.asset.materials.skin);
+          const hit = firstCrossing([skin], meshes.filter(mesh => mesh.material.name.startsWith('Hair_')));
+          if (hit) assert.fail(id + ': ' + hit.meshB.name + ' crosses skin at ' + hit.point.toArray() + ' for ' + JSON.stringify(pose));
+        }
+      }
+      physics.dispose();
+      human.dispose();
+    }
+  });
+}

@@ -14,15 +14,16 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 
 | Subpath | Exports |
 | --- | --- |
-| `parametric-human` | `assembleHuman`, `createPoseBridge`, `groundPose`, `supportHeights`, `restingHeight`, `rebind`, `createHelperDriver`, `createGazeDriver`, `createStudioLights`, `definePlugin`, `fittedPositions`, `transferSkin`, `bindGarment`, `cutGarment`, `hideCovered`, `createLibrary`, `library`, `createFamilyRegistry`, `families`, `contract` |
+| `parametric-human` | `assembleHuman`, `createPoseBridge`, `groundPose`, `supportHeights`, `restingHeight`, `rebind`, `createHelperDriver`, `createGazeDriver`, `createStudioLights`, `definePlugin`, `fittedPositions`, `transferSkin`, `bindGarment`, `cutGarment`, `hideCovered`, `createLibrary`, `library`, `setWatchTime`, `createFamilyRegistry`, `families`, `contract` |
 | `parametric-human/solvers` | `solveGrip`, `gripTarget`, `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry`, `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets`, `solveHandChain`, `solveTwoHandTargets`, `solveFingerGrasp`, `solveWholeBodyReach`, `planFootsteps`, `measureLegLength`, `evaluateLocomotionPose`, `scapulohumeralRhythm`, `rhythmFromDirection`, `clavicleDelta`, `scapulaDelta`, `BONE_PIN`, `walkDuration`, `plateauSpeed` |
 | `parametric-human/solvers/facial-expression` | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine`, `FACIAL_EMOTIONS`, `FACIAL_EXPRESSION_KEYS` |
 | `parametric-human/solvers/cloth-drape` | `createClothSim`, `extractClothColliders`, `bakeCloth` |
 | `parametric-human/solvers/breathing` | `sampleBreathing`, `stepBreathing` |
 | `parametric-human/solvers/soft-tissue` | `SOFT_TISSUE_REGIONS`, `sampleSoftTissue`, `compressSoftTissue`, `pressureForIndentation`, `solveSoftTissue`, `createTissueMotion` |
+| `parametric-human/solvers/hair-physics` | `HAIR_STRUCTURES`, `createChainSolver`, `createHairPhysics`, `extractHairColliders` |
 | `parametric-human/solvers/idle-life` | `createIdleLife` |
 | `parametric-human/solvers/portrait-attention` | `createPortraitAttention`, `sampleEyeLife` |
-| `parametric-human/examples/tattoo`, `parametric-human/examples/facial-hair`, `parametric-human/examples/jewellery` | Optional `tattoo()`, `facialHair()` and `jewellery()` plugins |
+| `parametric-human/examples/tattoo`, `parametric-human/examples/facial-hair`, `parametric-human/examples/jewellery` | Optional `tattoo()`, `facialHair()` and `jewellery()` plugins. `facial-hair` also exports its `styles` |
 | `parametric-human/solvers/scapulohumeral` | Shoulder rhythm functions and `BONE_PIN`, with no imports |
 | `parametric-human/node` | `parseGLB(bytes)`, `loadHuman(path, options)`, `verifyAsset(bytes, options)`. Pass `{ extensions: true }` for bases with extra targets |
 | `parametric-human/contract.json` | Machine-readable schema and defaults |
@@ -241,13 +242,13 @@ Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs throw. Parts supp
 
 1. **Wardrobe.** Declare one or more `slots` from `underlayer`, `top`, `bottom`, `outerwear`, `feet`, `hands` and `headwear`. Duplicate slot assignments throw.
 2. **Hair.** Author against the unmorphed base. Rigid meshes follow `head` and its identity offset. Use `SkinnedMesh` for flexible styles.
-3. **Accessories.** Declare supported `sockets` and author each mesh in socket coordinates.
+3. **Accessories.** Declare supported `sockets` and author each mesh in socket coordinates. `setWatchTime(root, time, readings)` sets every [watch](docs/accessories.md#setting-a-watch) under `root`, including custom meshes with a [`userData.setTime`](docs/accessories.md#custom-accessories) function.
 
 | Registry | Built-in IDs |
 | --- | --- |
 | [Wardrobe](docs/wardrobe.md) | `basic_top`, `basic_shorts`, `long_sleeve`, `trousers`, `jacket`, `shoes` |
-| [Hair](docs/hair.md) | `short`, `bob`, `ponytail`, `braid`, `bun`, `long` |
-| [Accessories](docs/accessories.md) | `glasses`, `collar`, `stud`, `watch`, `bracelet`, `ring` |
+| [Hair](docs/hair.md#styles) | `short`, `bob`, `ponytail`, `braid`, `bun`, `long`, `buzz`, `textured_crop`, `fade`, `side_part`, `pixie`, `french_bob`, `wavy_bob`, `lob`, `shag`, `shoulder_layers`, `curtain_bangs`, `long_straight`, `long_waves`, `long_layers`, `half_up`, `long_fringe`, `afro`, `short_curls`, `twist_out`, `curly_bob`, `long_curls`, `locs`, `low_ponytail`, `chignon`, `pigtails`, `twin_braids`, `side_braid` |
+| [Accessories](docs/accessories.md#catalog) | `glasses`, `round_wire`, `rectangle_acetate`, `cat_eye`, `aviator`, `browline`, `wayfarer`, `rimless`, `glasses_chain`, `beanie`, `baseball_cap`, `fedora`, `sun_hat`, `bucket_hat`, `flat_cap`, `headband`, `barrette`, `snap_clips`, `hair_pins`, `bandana`, `stud`, `hoop_large`, `huggie`, `pearl_drop`, `ear_cuff`, `ear_climber`, `collar`, `chain`, `pendant`, `locket`, `pearl_strand`, `choker`, `layered_chains`, `bar_necklace`, `bracelet`, `tennis_bracelet`, `chain_bracelet`, `cuff_bracelet`, `beaded_bracelet`, `dress_watch`, `watch`, `gmt_watch`, `saxon_watch`, `snowflake_watch`, `mountain_dial_watch`, `digital_watch`, `steel_digital_watch`, `rugged_digital_watch`, `multisport_watch`, `running_watch`, `smart_watch`, `round_smart_watch`, `fitness_band`, `ring`, `signet_ring`, `solitaire_ring`, `eternity_band`, `cocktail_ring`, `dome_ring`, `knit_scarf`, `neckerchief`, `belt`, `brooch`, `lapel_pin`, `crossbody_bag`, `messenger_bag`, `document_bag`, `backpack`, `earbuds_stem`, `earbuds_pro`, `earbuds_pebble`, `headphones_aluminum`, `headphones_vintage`, `headphones_travel`, `headphones_everyday` |
 
 ### Sockets
 
@@ -261,6 +262,9 @@ Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs throw. Parts supp
 | `wrist_l/r` | 94% from `lowerarm` to `hand` | +Y towards the hand |
 | `finger_thumb_l/r` | 55% from `thumb_02` to `thumb_03` | +Y towards the tip |
 | `finger_index_l/r`, `finger_middle_l/r`, `finger_ring_l/r`, `finger_pinky_l/r` | 55% from joint `01` to `02` | +Y towards the tip |
+| `chest` | Halfway from `spine_03` to `neck_01` | Figure axes |
+| `waist` | `spine_01` joint | Figure axes |
+| `shoulder_l/r` | 70% from `clavicle` to `upperarm` | Figure axes |
 
 ## Plugins
 

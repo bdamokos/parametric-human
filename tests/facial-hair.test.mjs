@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Triangle, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { facialHair } from 'parametric-human/examples/facial-hair';
+import { facialHair, styles } from 'parametric-human/examples/facial-hair';
 import { eachFace } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -46,6 +46,26 @@ test('a reusable facial hair plugin keeps tint, geometry and disposal local to e
   other.setPose({ joints: { head: { yaw: -35 } } });
   other.dispose();
   plain.dispose();
+});
+
+test('every listed style builds, and the trim is the default', () => {
+  assert.throws(() => facialHair({ style: 'mullet' }), /style/);
+  assert.throws(() => facialHair({ style: 'toString' }), /style/);
+  assert.equal(new Set(styles.map(({ id }) => id)).size, styles.length);
+  const base = syntheticHuman();
+  const build = options => {
+    const human = assembleHuman(base, {}, { plugins: [facialHair(options)] });
+    const shape = human.lod.map(level => beard(level).geometry.attributes.position.array.slice());
+    human.dispose();
+    return shape;
+  };
+  const standard = build();
+  for (const { id, label, color } of styles) {
+    assert.ok(label && /^[a-z][a-z0-9_]*$/.test(id));
+    const shape = build({ style: id, color });
+    for (const positions of shape) assert.ok(positions.every(Number.isFinite), id);
+    if (id === 'trim') assert.deepEqual(shape, standard);
+  }
 });
 
 // Locate roots independently on the visible skin. A strip starts at one
@@ -117,5 +137,55 @@ for (const file of folder ? await readdir(folder) : []) {
     studio.setPose({ morphs: { expr_smile_duchenne: .8, jaw_open: .5 } });
     follow();
     studio.dispose();
+  });
+}
+
+// Skin points in millimetres from the midpoint of the eyes, on both sides of
+// the face, and the styles that grow hair there. The rest stay clean-shaven.
+const growth = {
+  lip: [[11, -55, 30], ['trim', 'stubble', 'moustache', 'goatee', 'full_beard']],
+  chin: [[5, -104, 24], ['trim', 'stubble', 'goatee', 'full_beard']],
+  corner: [[30, -84, 15], ['trim', 'stubble', 'goatee', 'full_beard']],
+  cheek: [[45, -76, -2], ['trim', 'stubble', 'full_beard']],
+  sideburn: [[65, -30, -42], ['trim', 'stubble', 'full_beard']],
+  cheekbone: [[45, -30, 11], []],
+  mouth: [[0, -72, 28], []],
+  neck: [[20, -152, -46], []],
+};
+
+for (const file of folder ? (await readdir(folder)).filter(name => name === 'male_base.glb') : []) {
+  test('each style grows in its own region, within budget and rooted in the posed skin', async () => {
+    const base = await loadHuman(join(folder, file));
+    for (const { id } of styles) {
+      const human = assembleHuman(base, {}, { plugins: [facialHair({ style: id })] });
+      const eyes = human.bones.eye_l.getWorldPosition(new Vector3()).lerp(human.bones.eye_r.getWorldPosition(new Vector3()), .5);
+      const triangles = human.lod.map(level => beard(level).geometry.index.count / 3);
+      assert.ok(triangles[0] < 60000 && triangles[1] < triangles[0] / 2, id + ' is too heavy: ' + triangles);
+      for (const lod of [0, 1]) {
+        const mesh = beard(human.lod[lod]), { index, attributes: { position } } = mesh.geometry;
+        // A strand of n vertices has n - 2 triangles. Spikes and cards have a
+        // broad root, centred between their first two vertices.
+        const strand = Math.round(2 + 2 / (3 * position.count / index.count - 1));
+        assert.ok(Number.isInteger(position.count / strand));
+        const broad = strand === 3 || mesh.material.map;
+        const root = i => broad ? world(mesh, i).lerp(world(mesh, i + 1), .5) : world(mesh, i);
+        const roots = Array.from({ length: position.count / strand }, (_, i) => root(i * strand));
+        for (const [place, [point, wearers]] of Object.entries(growth)) for (const side of [1, -1]) {
+          const target = new Vector3(point[0] * side, point[1], point[2]).multiplyScalar(.001).add(eyes);
+          const near = roots.some(p => p.distanceTo(target) < .006);
+          assert.equal(near, wearers.includes(id), id + ' LOD' + lod + ' ' + place);
+        }
+        human.setLOD(lod);
+        human.setPose({ joints: { head: { yaw: 30, pitch: 12 } }, morphs: { jaw_open: 1, expr_smile_social_l: .8 } });
+        const posed = Array.from({ length: 24 }, (_, i) => root(Math.floor((i + .5) / 24 * roots.length) * strand));
+        const gaps = posed.map(() => Infinity), triangle = new Triangle(), hit = new Vector3();
+        eachFace(skin(human.lod[lod]), (points, box) => posed.forEach((p, i) => {
+          if (box.distanceToPoint(p) < 1e-5) gaps[i] = Math.min(gaps[i], triangle.set(...points).closestPointToPoint(p, hit).distanceTo(p));
+        }));
+        assert.ok(Math.max(...gaps) < 2e-6, id + ' LOD' + lod + ' left the skin');
+        human.setPose({});
+      }
+      human.dispose();
+    }
   });
 }

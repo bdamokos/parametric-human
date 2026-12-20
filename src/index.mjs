@@ -9,4 +9,5 @@ export { rebind } from './rebind.mjs';
 export { definePlugin } from './plugins.mjs';
 export { fittedPositions, transferSkin, bindGarment, cutGarment, hideCovered } from './garment.mjs';
 export { createLibrary, library } from './library.mjs';
+export { setWatchTime } from './accessories.mjs';
 export { createStudioLights } from './studio.mjs';

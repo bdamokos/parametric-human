@@ -12,6 +12,7 @@ export { sampleBreathing, stepBreathing } from './breathing.mjs';
 export {
   SOFT_TISSUE_REGIONS, sampleSoftTissue, compressSoftTissue, pressureForIndentation, solveSoftTissue, createTissueMotion,
 } from './soft-tissue.mjs';
+export { HAIR_STRUCTURES, createChainSolver, createHairPhysics, extractHairColliders } from './hair-physics.mjs';
 export { createIdleLife } from './idle-life.mjs';
 export { createPortraitAttention, sampleEyeLife } from './portrait-attention.mjs';
 export { createClothSim, extractClothColliders, bakeCloth } from './cloth-drape.mjs';

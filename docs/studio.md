@@ -43,3 +43,35 @@ Cycles defaults to CPU and 72 samples. Set `PLATE_DEVICE` to a backend such as `
 - **Build.** Camera, clothing and pose stay fixed. Joint studies use the original triangles, neutral shading and raking light. Coincident skin vertices share normals across UV seams.
 - **Stature.** Projection scale stays fixed while stature, age and hair tint vary together. The age key changes facial shape.
 - **Quality.** Each portrait pairs its base build with the matching runtime preset. Other dressed scenes use studio quality.
+
+## Style sheets
+
+Four scripts render every hairstyle, facial hair style and accessory of the library as labelled contact sheets. They need the same tools as the gallery and a pair of studio bases.
+
+| Script | Role |
+| --- | --- |
+| [`style-capture.mjs`](../scripts/studio/style-capture.mjs) | Freezes three views of each hairstyle, two of each facial hair style, one or more close-ups of each accessory and the portraits as JSON frames |
+| [`style-render.py`](../scripts/studio/style-render.py) | Renders the frames with the gallery’s studio and lights. It adds finishes for lenses, gems, pearls, enamel, leather, metal and lit screens, and combs strand cards into individual fibres. |
+| [`style-plates.mjs`](../scripts/studio/style-plates.mjs) | Lays the pictures out as one sheet per group, in WebP and PNG, and writes `catalog.json` with the sheet, number, ID, label and sockets of every tile |
+| [`style-heroes.mjs`](../scripts/studio/style-heroes.mjs) | Defines the portraits that combine a hairstyle with several accessories. The capture and layout scripts import it. |
+
+```bash
+frames=$(mktemp -d)
+HUMAN_BASES=build node scripts/studio/style-capture.mjs "$frames"
+blender -b --factory-startup --python-exit-code 1 \
+  --python scripts/studio/style-render.py -- "$frames"
+node scripts/studio/style-plates.mjs "$frames" "$frames/sheets"
+```
+
+`HUMAN_BASES` names the folder with both bases and defaults to `build`. Write the sheets outside `docs/media/`, which holds only the images that the README embeds.
+
+Each script takes a regular expression as its last argument. `style-capture.mjs` and `style-render.py` match frame names: `hair-<id>-<front|side|back>`, `beard-<id>-<front|side>`, `acc-<id>` with `-2`, `-3` and so on for further close-ups, and `hero-<id>`. `style-plates.mjs` matches sheet names.
+
+```bash
+HUMAN_BASES=build node scripts/studio/style-capture.mjs "$frames" '^hair-.*-front$'
+node scripts/studio/style-plates.mjs "$frames" "$frames/sheets" '^(watches|eyewear)$'
+```
+
+The sheets are `portraits`, `hair-short`, `hair-medium`, `hair-long`, `hair-curly`, `hair-updos`, `facial-hair`, `eyewear`, `headwear`, `earrings`, `necklaces`, `watches`, `bracelets-rings`, `audio`, `scarves-belts-pins` and `bags`. An entry whose frames are not all rendered is reported and left out. `catalog.json` covers the sheets of the last run.
+
+`PLATE_DEVICE`, `PLATE_SAMPLES` and `PLATE_SCALE` work [as for the gallery](#from-recipe-to-pixels). `PLATE_FIBRES` caps the fibres of one hairstyle (default 140000) and 0 keeps the strand cards.

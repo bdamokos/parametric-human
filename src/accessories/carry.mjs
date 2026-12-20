@@ -1,0 +1,1261 @@
+// Bags. The straps cross joints that move against each other, so these parts
+// are skinned meshes that are fitted to the posed clothes again after each pose.
+// Bag shapes are in millimetres: x across the back panel, y up from its top
+// edge and z away from the wearer. Everything on the body is in metres.
+import {
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter,
+  Matrix4, MeshStandardMaterial, RepeatWrapping, Uint16BufferAttribute, Vector3,
+} from 'three';
+import { bindGarment, fittedPositions } from '../garment.mjs';
+import { DEG, Y, worldPoint } from '../math.mjs';
+import { generator } from '../strands.mjs';
+import { dressedSurfaces, gold, point, tau } from './kit.mjs';
+
+// ---- Materials --------------------------------------------------------------
+
+const texels = 256, swatches = {};
+// Grey swatches that tint with the colour of the part. The same heights drive
+// the bump map. `tile` is the width of one repeat in millimetres.
+const weaves = {
+  // Pebbled grain, and the finer, flatter one of box calf.
+  leather: { tile: 42, bump: .0006, roughness: .5, finish: 'leather', paint: random => grain(random, 27, .2) },
+  calf: { tile: 34, bump: .0004, roughness: .38, finish: 'leather', paint: random => grain(random, 44, .09) },
+  // Fine straight scratches from a brushing wheel.
+  brushed: { tile: 24, bump: .00008, roughness: .34, paint(random) {
+    const lines = Array.from({ length: texels }, random);
+    return (x, y) => .84 + .1 * lines[y] + .06 * lines[(y * 7 + (x >> 5)) % texels];
+  } },
+  // Plain weave of slightly uneven yarns.
+  canvas: { tile: 30, bump: .0009, roughness: .92, finish: 'fabric', paint(random) {
+    const yarns = 24, warp = Array.from({ length: yarns }, random), weft = Array.from({ length: yarns }, random);
+    return (x, y) => {
+      const u = x / texels * yarns, v = y / texels * yarns, i = Math.floor(u), j = Math.floor(v);
+      const over = (i + j) % 2, s = Math.sin(Math.PI * (u - i)), t = Math.sin(Math.PI * (v - j));
+      return .56 + .3 * (over ? s ** .6 * (.55 + .45 * t) : t ** .6 * (.55 + .45 * s)) + .12 * (over ? warp[i] : weft[j]) + .04 * random();
+    };
+  } },
+  // Herringbone ribs across a woven strap.
+  webbing: { tile: 24, bump: .0005, roughness: .8, finish: 'fabric', paint(random) {
+    return (x, y) => {
+      const fold = Math.abs((x / texels * 4) % 2 - 1), rib = Math.sin(tau * (y / texels * 12 + .9 * fold));
+      return .74 + .17 * rib + .07 * random();
+    };
+  } },
+};
+
+// Rounded cells between creases of a given depth.
+function grain(random, cells, deep) {
+  const seeds = Array.from({ length: cells * cells }, () => [random(), random(), random()]);
+  return (x, y) => {
+    const u = x / texels * cells, v = y / texels * cells, i = Math.floor(u), j = Math.floor(v);
+    let first = 9, second = 9, tone = 0;
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
+      const [s, t, shade] = seeds[(a + cells) % cells + (b + cells) % cells * cells];
+      const d = Math.hypot(a + .1 + .8 * s - u, b + .1 + .8 * t - v);
+      if (d < first) [first, second, tone] = [d, first, shade];
+      else if (d < second) second = d;
+    }
+    const crease = Math.min(1, (second - first) / .3);
+    return .94 - deep * (1 - crease) ** 2 + .05 * tone;
+  };
+}
+
+function swatch(name) {
+  if (!swatches[name]) {
+    const pixels = swatches[name] = new Uint8Array(texels * texels * 4), random = generator(name), shade = weaves[name].paint(random);
+    for (let y = 0; y < texels; y++) for (let x = 0; x < texels; x++) {
+      pixels.fill(Math.round(255 * Math.min(1, shade(x, y))), 4 * (x + y * texels), 4 * (x + y * texels) + 3);
+      pixels[4 * (x + y * texels) + 3] = 255;
+    }
+  }
+  const map = new DataTexture(swatches[name], texels, texels);
+  map.name = name[0].toUpperCase() + name.slice(1);
+  map.wrapS = map.wrapT = RepeatWrapping;
+  map.magFilter = LinearFilter;
+  map.minFilter = LinearMipmapLinearFilter;
+  map.anisotropy = 4;
+  map.generateMipmaps = map.needsUpdate = true;
+  return map;
+}
+
+const brass = { color: gold, metalness: .9, roughness: .27 }, nickel = { color: '#8f9193', metalness: .95, roughness: .32 };
+const paint = color => ({ color: dark(color, .4), roughness: .42, kind: 'leather' });
+const thread = color => ({ color, roughness: .8 });
+// Waxed thread a little lighter than the leather, and closer to it on dark hides.
+const matched = color => thread(new Color(color).lerp(new Color('#f0dcc0'), .1 + Math.min(.32, 1.2 * new Color(color).getHSL({}).l)));
+
+// ---- Shapes -----------------------------------------------------------------
+
+// A surface through rows of points. Repeat a row or a column for a crease. A
+// row may shrink to one point. `uv(p, row, column)` is in millimetres. An open
+// sheet says which way it is `facing`. A solid finds out by itself.
+function surface(rows, { closed = true, facing, uv = p => [p.x + p.z, p.y + .35 * p.z] } = {}) {
+  const geometry = new BufferGeometry(), columns = rows[0].length + closed, index = [];
+  const positions = new Float32Array(rows.length * columns * 3);
+  geometry.setAttribute('position', new BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(positions.length), 3));
+  geometry.setAttribute('uv', new BufferAttribute(Float32Array.from(rows.flatMap((row, i) =>
+    Array.from({ length: columns }, (_, j) => uv(row[j % row.length], i, j)).flat())), 2));
+  const corner = k => rows[Math.floor(k / columns)][k % columns % rows[0].length];
+  const [a, b, c] = [point(), point(), point()], heart = rows.flat().reduce((sum, p) => sum.add(p), point(0, 0, 0)).divideScalar(rows.flat().length);
+  let volume = 0;
+  function face(i, j, k) {
+    const [p, q, r] = [corner(i), corner(j), corner(k)];
+    // Creases and tips have no area.
+    if (p.equals(q) || q.equals(r) || r.equals(p)) return;
+    index.push(i, j, k);
+    volume += facing ? a.subVectors(q, p).cross(b.subVectors(r, p)).dot(facing)
+      : a.subVectors(p, heart).dot(b.subVectors(q, heart).cross(c.subVectors(r, heart)));
+  }
+  for (let i = 1; i < rows.length; i++) for (let j = 1; j < columns; j++) {
+    const d = i * columns + j;
+    face(d - columns - 1, d - columns, d - 1);
+    face(d - columns, d, d - 1);
+  }
+  const flip = geometry.userData.flip = volume < 0;
+  if (flip) for (let k = 0; k < index.length; k += 3) [index[k], index[k + 1]] = [index[k + 1], index[k]];
+  geometry.setIndex(index);
+  shade(geometry, rows, closed);
+  return geometry;
+}
+
+// Write the points and their normals, also when a strap has moved.
+function shade(geometry, rows, closed = true) {
+  const { position, normal } = geometry.attributes, m = rows[0].length, columns = m + closed;
+  const along = point(), across = point(), normals = rows.map((row, i) => row.map((p, j) => {
+    const before = closed ? (j + m - 1) % m : Math.max(0, j - 1), after = closed ? (j + 1) % m : Math.min(m - 1, j + 1);
+    across.subVectors(row[after], row[before]);
+    along.subVectors(rows[Math.min(rows.length - 1, i + 1)][j], rows[Math.max(0, i - 1)][j]);
+    return across.clone().cross(along).multiplyScalar(geometry.userData.flip ? -1 : 1);
+  }));
+  // The tip of a cap takes the mean direction of the ring around it.
+  for (const [i, j] of [[0, 1], [rows.length - 1, rows.length - 2]]) {
+    const mean = normals[j].reduce((sum, n) => sum.add(n), point(0, 0, 0));
+    for (const n of normals[i]) if (n.lengthSq() < 1e-24) n.copy(mean);
+  }
+  rows.forEach((row, i) => {
+    for (let j = 0; j < columns; j++) {
+      const p = row[j % m], n = normals[i][j % m].normalize();
+      position.setXYZ(i * columns + j, p.x, p.y, p.z);
+      normal.setXYZ(i * columns + j, n.x, n.y, n.z);
+    }
+  });
+}
+
+// A rectangle with rounded corners, w by h, hanging from y = 0. Radii are
+// for the top and bottom corners. `cut` moves the whole outline inwards. `tall`
+// and `wide` divide the straight edges, which bend with a soft bag.
+function outline(w, h, top, bottom = top, cut = 0, n = 6, tall = 5, wide = tall) {
+  const points = [], corners = [[1, -1, bottom, -90], [1, 1, top, 0], [-1, 1, top, 90], [-1, -1, bottom, 180]];
+  const at = ([x, y, r], angle) => point(x * (w / 2 - r) + (r - cut) * Math.cos(angle * DEG), -h / 2 + y * (h / 2 - r) + (r - cut) * Math.sin(angle * DEG), 0);
+  corners.forEach((corner, c) => {
+    const from = corner[3];
+    for (let i = 0; i <= n; i++) points.push(at(corner, from + 90 * i / n));
+    const last = points.at(-1), end = at(corners[(c + 1) % 4], from + 90), spans = c % 2 ? wide : tall;
+    for (let i = 1; i < spans; i++) points.push(last.clone().lerp(end, i / spans));
+  });
+  return points;
+}
+
+// One geometry from several.
+function join(shapes) {
+  const geometry = new BufferGeometry(), index = [];
+  let count = 0;
+  for (const { index: { array }, attributes } of shapes) {
+    for (const i of array) index.push(count + i);
+    count += attributes.position.count;
+  }
+  for (const [name, width] of [['position', 3], ['normal', 3], ['uv', 2]]) {
+    geometry.setAttribute(name, new BufferAttribute(Float32Array.from(shapes.flatMap(({ attributes }) => [...attributes[name].array])), width));
+  }
+  return geometry.setIndex(index);
+}
+
+// How far the front panel of a sewn box swells at a share across and up.
+const swell = (u, v, bulge) => bulge * (1 - Math.min(1, Math.abs(u)) ** 2.6) * (1 - Math.min(1, Math.abs(v)) ** 2.6);
+
+// A sewn box: back panel, rounded edges, gusset and front panel. The front swells
+// by `bulge` millimetres. The back stays flat against the wearer.
+function pouch([w, h, d], { top = 10, bottom = 20, edge = 5, bulge = 2, z = 0, tall = 5, wide = tall } = {}) {
+  const corner = 5, ring = (cut, depth) => outline(w, h, top, bottom, cut, corner, tall, wide).map(p => p.setZ(z + depth));
+  const arc = [0, 30, 60, 90].map(a => [edge * (1 - Math.sin(a * DEG)), edge * (1 - Math.cos(a * DEG))]);
+  const rows = [...arc.map(([cut, depth]) => ring(cut, depth)), ...[.25, .5, .75].map(k => ring(0, edge + (d - 2 * edge) * k)),
+    ...arc.toReversed().map(([cut, depth]) => ring(cut, d - depth))];
+  // A panel runs from side to side, between opposite points of the outline.
+  const panel = (depth, bulge, normal, spans) => {
+    const right = ring(edge, depth).slice(0, 2 * corner + tall + 1);
+    return surface(right.map(p => Array.from({ length: spans + 1 }, (_, j) => {
+      const u = 2 * j / spans - 1, v = (p.y + h / 2) / (h / 2 - edge);
+      return point(u * p.x, p.y, p.z + swell(u, v, bulge));
+    })), { closed: false, facing: point(0, 0, normal) });
+  };
+  return join([surface(rows), panel(0, 0, -1, 1), panel(d, bulge, 1, wide)]);
+}
+
+// A leather base, `thick` millimetres over the lowest `tall` of a pouch with the
+// same settings. Its cut edge turns in to the cloth.
+function boot([w, h, d], tall, { bottom, edge, bulge, z = 0, wide = 12, thick = 1.6 }) {
+  const steps = [0, 1, 2, 3, 4, 5, 6], inner = -.5;
+  const half = cut => [...steps.map(i => point(w / 2 - bottom + (bottom - cut) * Math.sin(i * 15 * DEG), bottom - h - (bottom - cut) * Math.cos(i * 15 * DEG), 0)),
+    ...[1, 2, 3, 4].map(i => point(w / 2 - cut, bottom - h + (tall - bottom) * i / 4, 0))];
+  const line = (angle, over, depth) => {
+    const right = half(edge - (edge + over) * Math.sin(angle * DEG)), left = right.map(p => point(-p.x, p.y, 0)).reverse();
+    const floor = Array.from({ length: wide - 1 }, (_, i) => left.at(-1).clone().lerp(right[0], (i + 1) / wide));
+    return [...left, ...floor, ...right].map(p => p.setZ(depth(edge - (edge + over) * Math.cos(angle * DEG))));
+  };
+  const row = (angle, depth) => {
+    const list = line(angle, thick, depth), under = line(angle, inner, depth);
+    return [under[0], list[0].clone(), ...list, list.at(-1).clone(), under.at(-1)];
+  };
+  const arc = [0, 30, 60, 90], back = e => z + e, front = e => z + d - e;
+  const panel = over => half(edge).map(p => Array.from({ length: wide + 1 }, (_, j) => {
+    const u = 2 * j / wide - 1;
+    return point(u * p.x, p.y, z + d + over + swell(u, (p.y + h / 2) / (h / 2 - edge), bulge));
+  }));
+  const face = panel(thick);
+  return join([surface([...arc.map(a => row(a, back)), ...[.25, .5, .75].map(k => row(90, () => z + edge + (d - 2 * edge) * k)), ...arc.toReversed().map(a => row(a, front))]),
+    surface([...face, face.at(-1).map(p => p.clone()), panel(inner).at(-1)], { closed: false, facing: point(0, 0, 1) })]);
+}
+// Points across the front of that base at the height y, for its stitches.
+const hem = ([w, h, d], y, { edge, bulge, z = 0, thick = 1.6 }, inset = 4) => Array.from({ length: 25 }, (_, i) => {
+  const u = (i / 12 - 1) * (1 - inset / (w / 2 - edge));
+  return point(u * (w / 2 - edge), y, z + d + thick + swell(u, (y + h / 2) / (h / 2 - edge), bulge) + .2);
+});
+
+// The profile of a flat ribbon with rounded edges, lying on z = 0.
+function profile(half, thick, spans = 2) {
+  const r = Math.min(thick * .48, half * .5), list = [], turns = spans > 1 ? [45, 0, -45] : [20, -35];
+  for (let i = 0; i <= spans; i++) list.push([(half - r) * (2 * i / spans - 1), thick]);
+  for (const a of turns) list.push([half - r + r * Math.cos(a * DEG), thick - r + r * Math.sin(a * DEG) * (a < 0 ? (thick - r) / r : 1)]);
+  list.push([half - r, 0], [r - half, 0]);
+  for (const a of turns.toReversed()) list.push([r - half - r * Math.cos(a * DEG), thick - r + r * Math.sin(a * DEG) * (a < 0 ? (thick - r) / r : 1)]);
+  return list;
+}
+
+// Sweep it along frames { p, across, out, half, thick }, with closed ends.
+function ribbonRows(frames, spans) {
+  const rows = frames.map(({ p, across, out, half, thick }) =>
+    profile(half, thick, spans).map(([x, z]) => p.clone().addScaledVector(across, x).addScaledVector(out, z)));
+  const cap = ({ p, out, thick }, row) => [row.map(() => p.clone().addScaledVector(out, thick / 2)), row.map(q => q.clone())];
+  return [...cap(frames[0], rows[0]), ...rows, ...cap(frames.at(-1), rows.at(-1)).toReversed()];
+}
+const ribbon = (frames, spans = 2) => {
+  const along = [0];
+  for (let i = 1; i < frames.length; i++) along.push(along[i - 1] + frames[i].p.distanceTo(frames[i - 1].p));
+  const line = [0, 0, ...along, along.at(-1), along.at(-1)], columns = profile(1, 1, spans).length;
+  // The top carries the swatch. The narrow edges and the back repeat it.
+  return surface(ribbonRows(frames, spans), { uv: (p, i, j) => {
+    const { half } = frames[Math.min(frames.length - 1, Math.max(0, i - 2))];
+    return [j <= spans ? half * (2 * j / spans - 1) : half * (1 - 2 * (j - spans) / (columns - spans)), line[i]];
+  } });
+};
+
+// A leather or canvas sheet that follows a line in the y-z plane, `half(s)` wide
+// at the share s of its length.
+function sheet(line, half, thick, { steps = 34, spans = 8, x = 0 } = {}) {
+  // Closer steps at the end draw the rounded corners.
+  const ease = s => 1 - (1 - s) ** 1.5, stops = resample(line.map(([y, z]) => point(x, y, z)), steps, [0, 0], ease);
+  const frames = stops.map((p, i) => {
+    const t = stops[Math.min(steps - 1, i + 1)].clone().sub(stops[Math.max(0, i - 1)]).normalize();
+    return { p, across: point(1, 0, 0), out: point(0, -t.z, t.y).multiplyScalar(-1), half: half(ease(i / (steps - 1))), thick };
+  });
+  return { geometry: ribbon(frames, spans), frames };
+}
+
+// Evenly spaced points on a polyline.
+function resample(points, count, trim = [0, 0], ease = x => x) {
+  const reach = [0];
+  for (let i = 1; i < points.length; i++) reach.push(reach[i - 1] + points[i].distanceTo(points[i - 1]));
+  const length = reach.at(-1) - trim[0] - trim[1];
+  let k = 1;
+  return Array.from({ length: count }, (_, i) => {
+    const s = trim[0] + length * ease(i / (count - 1));
+    while (k < points.length - 1 && reach[k] < s) k++;
+    return points[k - 1].clone().lerp(points[k], Math.min(1, (s - reach[k - 1]) / Math.max(1e-9, reach[k] - reach[k - 1])));
+  });
+}
+
+// Frames along a line that faces `out`, a vector or a function of the point.
+const track = (points, out, half, thick) => points.map((p, i) => {
+  const along = points[Math.min(points.length - 1, i + 1)].clone().sub(points[Math.max(0, i - 1)]).normalize();
+  const n = (out.isVector3 ? out : out(p)).clone();
+  n.addScaledVector(along, -n.dot(along)).normalize();
+  return { p, along, out: n, across: along.clone().cross(n), half, thick };
+});
+
+// Bend finished shapes. `warp` moves one point, so that trims stay on their panel.
+function bend(shapes, warp) {
+  const [p, n, a, b, q] = [point(), point(), point(), point(), point()];
+  for (const { attributes: { position, normal } } of shapes) for (let i = 0; i < position.count; i++) {
+    n.fromBufferAttribute(normal, i);
+    p.fromBufferAttribute(position, i);
+    a.crossVectors(n, Math.abs(n.y) < .8 ? Y : point(1, 0, 0)).normalize();
+    b.crossVectors(n, a).add(p);
+    a.add(p);
+    warp(q.copy(p));
+    normal.setXYZ(i, ...warp(a).sub(q).cross(warp(b).sub(q)).normalize().toArray());
+    position.setXYZ(i, q.x, q.y, q.z);
+  }
+}
+
+// The part of a closed outline that passes a test, in one piece.
+function stretch(points, keep) {
+  const from = points.findIndex((p, i) => keep(p) && !keep(points.at(i - 1)));
+  return [...points.slice(from), ...points.slice(0, from)].filter(keep);
+}
+
+const lengthOf = points => points.reduce((sum, p, i) => sum + (i ? p.distanceTo(points[i - 1]) : 0), 0);
+
+// A round cord: piping, rings, buckle frames.
+function cord(points, radius, { closed = false, sides = 7 } = {}) {
+  const n = points.length, side = point(), up = point();
+  const rows = points.map((p, i) => {
+    const t = points[closed ? (i + 1) % n : Math.min(n - 1, i + 1)].clone().sub(points[closed ? (i + n - 1) % n : Math.max(0, i - 1)]).normalize();
+    side.crossVectors(t, Math.abs(t.z) > .9 ? Y : point(0, 0, 1)).normalize();
+    up.crossVectors(side, t);
+    return Array.from({ length: sides }, (_, j) => p.clone()
+      .addScaledVector(side, radius * Math.cos(tau * j / sides)).addScaledVector(up, radius * Math.sin(tau * j / sides)));
+  });
+  if (closed) rows.push(rows[0].map(p => p.clone()));
+  else {
+    rows.unshift(rows[0].map(() => points[0].clone()), rows[0].map(p => p.clone()));
+    rows.push(rows.at(-1).map(p => p.clone()), rows.at(-1).map(() => points.at(-1).clone()));
+  }
+  return surface(rows);
+}
+
+// A box without its hidden underside.
+function bar(width, height, length) {
+  const shape = new BoxGeometry(width, height, length), index = [...shape.index.array];
+  index.splice(18, 6);
+  return shape.setIndex(index);
+}
+
+// Small solids laid along a line, such as stitches or zip teeth. `out` is the
+// outward direction, one vector or a function of the point.
+function beads(points, pitch, [length, width, height], { out = point(0, 0, 1), closed = false, zigzag = 0 } = {}) {
+  const line = closed ? [...points, points[0]] : points, count = Math.max(2, Math.round(lengthOf(line) / pitch));
+  const stops = resample(line, count + 1), matrix = new Matrix4();
+  return stops.slice(1).map((p, i) => {
+    const t = p.clone().sub(stops[i]).normalize(), n = (out.isVector3 ? out : out(p)).clone();
+    const side = n.clone().cross(t).normalize();
+    n.crossVectors(t, side);
+    return bar(width, height, length)
+      .applyMatrix4(matrix.makeBasis(side, n, t).setPosition(p.clone().lerp(stops[i], .5).addScaledVector(side, i % 2 ? zigzag : -zigzag)));
+  });
+}
+
+// Cut stock for hardware and tabs: flat faces that keep their own vertices, so
+// that the chamfers catch the light as crisp lines. Centred on x and y.
+const crease = rows => rows.flatMap((row, i) => (i && i < rows.length - 1 ? [row, row.map(p => p.clone())] : [row]));
+function plate(w, h, d, { radius = Math.min(w, h) * .18, chamfer = Math.min(.5, d * .3), x = 0, y = 0, z = 0, steps = 4 } = {}) {
+  const ring = (cut, depth) => outline(w, h, radius, radius, cut, steps, 1).map(p => p.set(p.x + x, p.y + y + h / 2, z + depth));
+  const tip = depth => ring(0, depth).map(() => point(x, y, z + depth));
+  return surface(crease([tip(0), ring(chamfer, 0), ring(0, chamfer), ring(0, d - chamfer), ring(chamfer, d), tip(d)]));
+}
+// A flat frame, `wide` across its bars and `d` deep, with an opening w by h.
+function frame(w, h, wide, d, { radius = 2, chamfer = .4, x = 0, y = 0, z = 0 } = {}) {
+  const ring = (out, depth) => outline(w + 2 * out, h + 2 * out, radius + out, radius + out, 0, 5, 1).map(p => p.set(p.x + x, p.y + y + h / 2 + out, z + depth));
+  const rows = [[0, chamfer], [chamfer, 0], [wide - chamfer, 0], [wide, chamfer], [wide, d - chamfer], [wide - chamfer, d], [chamfer, d], [0, d - chamfer], [0, chamfer]];
+  return surface(crease(rows.map(([out, depth]) => ring(out, depth))));
+}
+const loop = (w, h, r, wire, x = 0, y = 0, z = 0) => cord(outline(w, h, r, r, 0, 5, 1).map(p => p.add(point(x, y + h / 2, z))), wire, { closed: true, sides: 8 });
+
+// ---- The posed wearer -------------------------------------------------------
+
+const limbs = [/^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/, /^(thigh|calf)/, /^(head|eye|foot|ball)/];
+const [TRUNK, ARM, LEG, REST] = [0, 1, 2, 3];
+const step = .006, columns = 180, depth = 78, rise = 40, rows = depth + rise, dome = .17;
+
+// Every visible vertex of the skin and clothes, at both levels of detail, in
+// the space of the figure's root (metres). Call pose() after the clothes have
+// settled. The parts below are fitted to these points again for each pose.
+function wearer(figure) {
+  const { bones, skeleton, root } = figure;
+  const group = skeleton.bones.map(({ name }) => {
+    const i = limbs.findIndex(pattern => pattern.test(name));
+    return i < 0 ? TRUNK : [ARM, LEG, REST][i];
+  });
+  const layers = [...new Set(figure.lod.flat())].filter(mesh => mesh.isSkinnedMesh && dressedSurfaces('', mesh.material.name)).map(mesh => {
+    const { geometry } = mesh, { skinIndex, skinWeight } = geometry.attributes, used = new Map(), triangles = [];
+    const part = i => {
+      const share = [0, 0, 0, 0];
+      for (let j = 0; j < 4; j++) share[group[skinIndex.getComponent(i, j)]] += skinWeight.getComponent(i, j);
+      return share.indexOf(Math.max(...share));
+    };
+    const { index } = geometry;
+    for (let k = 0; k < index.count; k += 3) {
+      const ids = [0, 1, 2].map(j => index.getX(k + j)), parts = ids.map(part);
+      if (parts.includes(REST)) continue;
+      for (const i of ids) {
+        if (!used.has(i)) used.set(i, used.size);
+        triangles.push(used.get(i));
+      }
+    }
+    const ids = [...used.keys()];
+    // The identity of the skin is fixed. Clothes settle in place, so read
+    // their positions afresh.
+    const still = mesh.material.name.startsWith('Garment_') ? null : fittedPositions(mesh);
+    return {
+      ids, triangles, parts: Uint8Array.from(ids, part), points: new Float32Array(ids.length * 3), spots: new Float32Array(ids.length * 3),
+      joints: Uint16Array.from(ids.flatMap(i => [0, 1, 2, 3].map(j => skinIndex.getComponent(i, j)))),
+      weights: Float32Array.from(ids.flatMap(i => [0, 1, 2, 3].map(j => skinWeight.getComponent(i, j)))),
+      source: () => still ?? geometry.attributes.position.array,
+    };
+  });
+  const palette = skeleton.bones.map(() => new Matrix4()), inverse = new Matrix4();
+  const body = {
+    layers, palette,
+    joint: name => worldPoint(bones[name]).applyMatrix4(inverse),
+    pose() {
+      root.updateMatrixWorld(true);
+      inverse.copy(root.matrixWorld).invert();
+      skeleton.bones.forEach((bone, i) => palette[i].multiplyMatrices(inverse, bone.matrixWorld).multiply(skeleton.boneInverses[i]));
+      for (const { ids, joints, weights, points, source } of layers) {
+        const from = source();
+        for (let k = 0; k < ids.length; k++) {
+          const i = 3 * ids[k], x = from[i], y = from[i + 1], z = from[i + 2];
+          let a = 0, b = 0, c = 0;
+          for (let j = 4 * k; j < 4 * k + 4; j++) {
+            const w = weights[j];
+            if (!w) continue;
+            const m = palette[joints[j]].elements;
+            a += w * (m[0] * x + m[4] * y + m[8] * z + m[12]);
+            b += w * (m[1] * x + m[5] * y + m[9] * z + m[13]);
+            c += w * (m[2] * x + m[6] * y + m[10] * z + m[14]);
+          }
+          points[3 * k] = a;
+          points[3 * k + 1] = b;
+          points[3 * k + 2] = c;
+        }
+      }
+      const neck = body.joint('neck_01'), hips = body.joint('pelvis');
+      body.centre = body.joint('spine_03').lerp(neck, .25);
+      body.up = body.centre.clone().sub(hips).normalize();
+      body.front = new Vector3(0, 0, 1).transformDirection(palette[skeleton.bones.indexOf(bones.pelvis)]);
+      body.front.addScaledVector(body.up, -body.front.dot(body.up)).normalize();
+      body.left = body.up.clone().cross(body.front);
+      body.raised = Object.fromEntries(['l', 'r'].map(s => [s, body.joint('lowerarm_' + s).sub(body.joint('upperarm_' + s)).dot(body.up) > 0]));
+      return body;
+    },
+  };
+  return body;
+}
+
+// The distance to the surface of the trunk, around an axis from the pelvis to
+// the chest and from there over the shoulders. Arms and head are left out.
+function contour(body) {
+  const { centre, up, front, left } = body, d = new Vector3(), from = new Vector3();
+  const map = new Float32Array(columns * rows), roof = new Float32Array(columns * rows).fill(9);
+  // [column, row, distance] of a point.
+  function locate(p, out = [0, 0, 0]) {
+    d.subVectors(p, centre);
+    const x = d.dot(left), y = d.dot(up), z = d.dot(front), ring = Math.hypot(x, z);
+    out[0] = (Math.atan2(x, z) / tau + 1) % 1 * columns;
+    out[1] = depth + (y < 0 ? y : Math.atan2(y, ring) * dome) / step;
+    out[2] = y < 0 ? ring : Math.hypot(ring, y);
+    return out;
+  }
+  const spot = [0, 0, 0], half = columns / 2;
+  for (const { points, triangles, parts, spots } of body.layers) {
+    for (let i = 0; i < parts.length; i++) {
+      locate(from.fromArray(points, 3 * i), spot);
+      for (let n = 0; n < 3; n++) spots[3 * i + n] = spot[n];
+    }
+    for (let k = 0; k < triangles.length; k += 3) {
+      const i = triangles[k], j = triangles[k + 1], l = triangles[k + 2];
+      const av = spots[3 * i + 1], bv = spots[3 * j + 1], cv = spots[3 * l + 1], low = Math.min(av, bv, cv), high = Math.max(av, bv, cv);
+      const bottom = Math.max(0, Math.ceil(low)), top = Math.min(rows - 1, Math.floor(high));
+      if (bottom > top) continue;
+      const arm = parts[i] === ARM || parts[j] === ARM || parts[l] === ARM, leg = parts[i] === LEG || parts[j] === LEG || parts[l] === LEG;
+      const ar = spots[3 * i + 2], br = spots[3 * j + 2], cr = spots[3 * l + 2], reach = Math.max(ar, br, cr), au = spots[3 * i];
+      // The shoulder cap lies next to the straps, unless it is raised. The rest
+      // of the arm covers them from outside. Thighs of a seated figure reach
+      // beyond the hips.
+      const cover = arm && low < depth + 10;
+      if (!cover && arm && reach > (body.raised[au < half ? 'l' : 'r'] ? .262 : .31)) continue;
+      if (leg && reach > .27) continue;
+      let bu = spots[3 * j], cu = spots[3 * l];
+      bu -= columns * Math.round((bu - au) / columns);
+      cu -= columns * Math.round((cu - au) / columns);
+      const area = (bu - au) * (cv - av) - (bv - av) * (cu - au);
+      if (!area) continue;
+      const start = Math.ceil(Math.min(au, bu, cu)), end = Math.max(au, bu, cu);
+      for (let v = bottom; v <= top; v++) for (let u = start; u <= end; u++) {
+        const s = ((u - au) * (cv - av) - (v - av) * (cu - au)) / area;
+        const t = ((bu - au) * (v - av) - (bv - av) * (u - au)) / area;
+        if (s < -1e-6 || t < -1e-6 || s + t > 1.000001) continue;
+        const cell = v * columns + (u + columns) % columns, r = ar + s * (br - ar) + t * (cr - ar);
+        if (cover) roof[cell] = Math.min(roof[cell], r);
+        else if (r > map[cell]) map[cell] = r;
+      }
+    }
+  }
+  // Bridge the armholes.
+  for (let pass = 0; pass < 40; pass++) {
+    const gaps = [];
+    for (let v = 0; v < rows; v++) for (let u = 0; u < columns; u++) {
+      if (map[v * columns + u]) continue;
+      let sum = 0, n = 0;
+      for (const [i, j] of [[u + 1, v], [u + columns - 1, v], [u, v + 1], [u, v - 1]]) {
+        const r = j >= 0 && j < rows && map[j * columns + i % columns];
+        if (r) [sum, n] = [sum + r, n + 1];
+      }
+      if (n) gaps.push([v * columns + u, sum / n]);
+    }
+    if (!gaps.length) break;
+    for (const [cell, r] of gaps) map[cell] = r;
+  }
+  const read = (u, v) => {
+    const i = Math.floor(u), j = Math.min(rows - 2, Math.max(0, Math.floor(v))), s = u - i, t = Math.min(1, Math.max(0, v - j));
+    const a = j * columns + i % columns, b = j * columns + (i + 1) % columns;
+    return (map[a] * (1 - s) + map[b] * s) * (1 - t) + (map[a + columns] * (1 - s) + map[b + columns] * s) * t;
+  };
+  // The foot of the ray through a point, and its outward direction.
+  function ray(u, v, out) {
+    const s = (v - depth) * step, a = u / columns * tau, e = Math.max(0, s) / dome;
+    return out.set(0, 0, 0).addScaledVector(left, Math.sin(a) * Math.cos(e)).addScaledVector(front, Math.cos(a) * Math.cos(e)).addScaledVector(up, Math.sin(e));
+  }
+  return {
+    locate, read, ray,
+    point(u, v, r = read(u, v)) {
+      return ray(u, v, point()).multiplyScalar(r).add(centre).addScaledVector(up, Math.min(0, v - depth) * step);
+    },
+    // The inside of the arm above a point on the surface.
+    ceiling(u, v) {
+      const i = Math.floor(u), j = Math.min(rows - 2, Math.max(0, Math.floor(v))), a = j * columns + i % columns, b = j * columns + (i + 1) % columns;
+      return Math.min(roof[a], roof[b], roof[a + columns], roof[b + columns]);
+    },
+  };
+}
+
+// ---- Fitting ----------------------------------------------------------------
+
+const clear = .0026;
+
+// A tight path over the trunk through `stops`. Those listed in `guides` only
+// tell which way round to go. The others stay in place. `fence` moves a point
+// out of places where an arm would be in the way.
+// Shorten it like a pulled thread for `pull` rounds and keep it on the surface.
+function trace(map, stops, { count = 72, pull = 60, lift = clear, guides = [], fence } = {}) {
+  const spots = stops.map(p => map.locate(p)), legs = spots.slice(1).map((b, i) => {
+    const a = spots[i];
+    let turn = b[0] - a[0];
+    if (turn > columns / 2) turn -= columns;
+    if (turn < -columns / 2) turn += columns;
+    return { a, turn, climb: b[1] - a[1], grow: b[2] - a[2], length: stops[i].distanceTo(stops[i + 1]) };
+  });
+  const total = legs.reduce((sum, leg) => sum + leg.length, 0), path = [], pinned = [];
+  legs.forEach(({ a, turn, climb, grow, length }, k) => {
+    const n = Math.max(3, Math.round(count * length / total));
+    for (let i = k ? 1 : 0; i <= n; i++) {
+      const end = i === 0 || i === n;
+      const chord = Math.abs(turn) < columns * .28;
+      path.push(end ? stops[k + (i === n)].clone() : chord ? stops[k].clone().lerp(stops[k + 1], i / n)
+        : map.point((a[0] + turn * i / n + columns) % columns, a[1] + climb * i / n, a[2] + grow * i / n));
+      pinned.push(end && !guides.includes(k + (i === n)));
+    }
+  });
+  const d = point(), at = [0, 0, 0];
+  const rest = i => {
+    fence?.(path[i]);
+    map.locate(path[i], at);
+    const sink = map.read(at[0], at[1]) + lift - at[2];
+    if (sink > 0) path[i].addScaledVector(map.ray(at[0], at[1], d), sink);
+  };
+  for (let i = 1; i < path.length - 1; i++) rest(i);
+  for (let round = 0; round < pull; round++) for (let i = 1; i < path.length - 1; i++) {
+    if (pinned[i]) continue;
+    path[i].addScaledVector(d.addVectors(path[i - 1], path[i + 1]).multiplyScalar(.5).sub(path[i]), 1.5);
+    rest(i);
+  }
+  // Round off the corners at the stops.
+  for (let round = 0; round < 6; round++) {
+    const old = path.map(p => p.clone());
+    for (let i = 1; i < path.length - 1; i++) {
+      path[i].copy(old[i]).multiplyScalar(2).add(old[i - 1]).add(old[i + 1]).multiplyScalar(.25);
+      rest(i);
+    }
+  }
+  return path;
+}
+
+const blur = (list, passes, mix) => {
+  for (let pass = 0; pass < passes; pass++) {
+    const old = list.map(v => v.clone());
+    list.forEach((v, i) => v.lerp(old[Math.max(0, i - 1)].clone().add(old[Math.min(list.length - 1, i + 1)]).multiplyScalar(.5), mix));
+  }
+};
+
+// Lay a flat ribbon on that path. It turns with the surface and no part of its
+// width goes below it. Returns the frames for ribbonRows.
+function lay(map, path, { count, half, thick, trim = [0, 0], lift = clear, taper = () => 1, thin = () => 1, start, end }) {
+  const p = resample(path, count, trim), at = [0, 0, 0], ray = point(), q = [point(), point()];
+  const along = p.map((_, i) => p[Math.min(count - 1, i + 1)].clone().sub(p[Math.max(0, i - 1)]).normalize());
+  blur(along, 2, .5);
+  const out = p.map((centre, i) => {
+    map.locate(centre, at);
+    const across = along[i].clone().cross(map.ray(at[0], at[1], ray)).normalize();
+    q.forEach((side, k) => {
+      map.locate(side.copy(centre).addScaledVector(across, (k ? half : -half)), at);
+      side.addScaledVector(map.ray(at[0], at[1], ray), map.read(at[0], at[1]) - at[2]);
+    });
+    return q[1].clone().sub(q[0]).cross(along[i]).normalize();
+  });
+  blur(out, 6, .6);
+  // Turn the ends to suit the rings that hold them.
+  for (const [hold, from] of [[start, 0], [end, count - 1]]) if (hold) out.forEach((n, i) => {
+    n.lerp(hold, Math.max(0, 1 - Math.abs(i - from) / 7) ** 1.5);
+  });
+  const frames = p.map((centre, i) => {
+    out[i].addScaledVector(along[i], -out[i].dot(along[i])).normalize();
+    return { p: centre, out: out[i], across: along[i].clone().cross(out[i]), along: along[i], half: half * taper(i / (count - 1)), thick: thick * thin(i / (count - 1)) };
+  });
+  const raise = frames.map(({ p: centre, across, out: n, half: w }) => {
+    let most = 0;
+    for (const k of [-1, -.5, 0, .5, 1]) {
+      map.locate(q[0].copy(centre).addScaledVector(across, k * w), at);
+      const sink = map.read(at[0], at[1]) + lift - at[2];
+      if (sink > 0) most = Math.max(most, sink * Math.max(.3, map.ray(at[0], at[1], ray).dot(n)));
+    }
+    return Math.min(most, .02);
+  });
+  const high = raise.map((_, i) => Math.max(...raise.slice(Math.max(0, i - 2), i + 3)));
+  frames.forEach((f, i) => {
+    const near = high.slice(Math.max(0, i - 2), i + 3);
+    f.p.addScaledVector(f.out, Math.max(raise[i], near.reduce((a, b) => a + b, 0) / near.length));
+  });
+  // An arm at the side presses a strap that spans a hollow back onto the body.
+  const press = frames.map(({ p: centre, across, out: n, half: w, thick: t }) => {
+    let drop = 0, room = .05;
+    for (const k of [-1, -.5, 0, .5, 1]) {
+      map.locate(q[0].copy(centre).addScaledVector(across, k * w), at);
+      drop = Math.max(drop, at[2] + t + .003 - map.ceiling(at[0], at[1]));
+      room = Math.min(room, at[2] - map.read(at[0], at[1]) - .0024);
+    }
+    return [drop, Math.max(0, room)];
+  });
+  const firm = press.map((_, i) => Math.max(...press.slice(Math.max(0, i - 4), i + 5).map(([drop]) => drop)));
+  frames.forEach((f, i) => {
+    const near = firm.slice(Math.max(0, i - 4), i + 5), drop = near.reduce((a, b) => a + b, 0) / near.length;
+    f.p.addScaledVector(f.out, -Math.min(press[i][1], Math.max(drop, press[i][0])));
+  });
+  return frames;
+}
+
+// A loose end that hangs from a frame of a strap, close to the body.
+function dangle(map, from, length, { count = 14, half, thick }) {
+  const p = from.p.clone(), at = [0, 0, 0], ray = point(), fall = from.along.clone();
+  const points = Array.from({ length: count }, (_, i) => {
+    if (i) p.addScaledVector(fall.lerp(point(0, -1, 0), .35).normalize(), length / (count - 1));
+    map.locate(p, at);
+    const sink = map.read(at[0], at[1]) + .01 - at[2];
+    if (sink > 0) p.addScaledVector(map.ray(at[0], at[1], ray), sink);
+    return p.clone();
+  });
+  return track(points, from.out, half, thick);
+}
+
+// A second layer on top of part of a strap.
+const layer = (frames, from, to, count, shape = {}) => Array.from({ length: count }, (_, i) => {
+  const f = frameAt(frames, from + (to - from) * i / (count - 1));
+  return { ...f, ...shape, p: f.p.addScaledVector(f.out, f.thick - .0001) };
+});
+
+// Between two frames of a strap, at a share s of its length.
+function frameAt(frames, s) {
+  const x = Math.min(frames.length - 1.001, Math.max(0, s * (frames.length - 1))), i = Math.floor(x), [a, b] = [frames[i], frames[i + 1]];
+  const mix = key => a[key].clone().lerp(b[key], x - i);
+  return { ...a, p: mix('p'), out: mix('out').normalize(), across: mix('across').normalize(), along: mix('along').normalize() };
+}
+// A matrix for hardware in millimetres on a strap: x across, y along, z out.
+const seat = ({ p, across, along, out }) => new Matrix4().makeBasis(across.clone(), along.clone(), out.clone()).setPosition(p).scale(point(.001, .001, .001));
+
+// Rest a bag of `box` millimetres against the body with its back panel down.
+// It hangs from the height `rise` (metres) above a joint at an angle round the
+// trunk, and turns by up to `swing` degrees (negative to the front) to free the arm.
+// Of all the slopes that touch without sinking in, take the one that keeps the
+// bag closest to where it would hang, so it ends up on the lap of a seated figure.
+// `tuck` lets the lower end lean in, and `ends` is the room for the rings on
+// either side. A `roll` in degrees lowers one end.
+function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, swing = 0, tuck = 0, roll = 0 }) {
+  const flat = v => v.clone().setY(0).normalize(), front = flat(body.front), left = flat(body.left);
+  const axis = body.centre.clone().addScaledVector(body.up, body.joint(joint).sub(body.centre).dot(body.up) + rise);
+  const half = w / 2000 + .018, beside = (w / 2 + ends) / 1000, [tall, deep] = [h / 1000, d / 1000];
+  // The points around the height of the bag, relative to the axis.
+  const near = [];
+  for (const { points, parts } of body.layers) for (let i = 0; i < parts.length; i++) {
+    const y = points[3 * i + 1] - axis.y;
+    if (y > -tall - .05 && y < .2) near.push(points[3 * i] - axis.x, y, points[3 * i + 2] - axis.z, parts[i]);
+  }
+  let best, fewest = Infinity;
+  for (let turn = 0; turn <= Math.abs(swing) && fewest; turn += 5) {
+    const a = side * (angle + Math.sign(swing) * turn) * DEG;
+    const out = front.clone().multiplyScalar(Math.cos(a)).addScaledVector(left, Math.sin(a)), across = Y.clone().cross(out);
+    // It hangs from the trunk itself, not from a raised thigh.
+    let girth = 0;
+    const cells = new Map(), arms = [], sides = [];
+    for (let i = 0; i < near.length; i += 4) {
+      const x = near[i] * across.x + near[i + 2] * across.z, y = near[i + 1], z = near[i] * out.x + near[i + 2] * out.z, part = near[i + 3];
+      if (z < -.05 || Math.abs(x) > Math.max(half, beside)) continue;
+      if (part === TRUNK && Math.abs(y) < .03 && Math.abs(x) < .035) girth = Math.max(girth, z);
+      if (part === ARM) {
+        if (Math.abs(x) < beside) arms.push(0, y, z);
+      } else if (Math.abs(x) < half) sides.push(y, z);
+    }
+    for (let i = 0; i < arms.length; i += 3) arms[i + 2] -= girth;
+    // Seen from the side, only the outermost point of each 4 mm cell counts.
+    for (let i = 0; i < sides.length; i += 2) {
+      const y = sides[i], z = sides[i + 1] - girth, key = Math.round(y * 250) * 4096 + Math.round(z * 250), cell = cells.get(key);
+      if (!cell) cells.set(key, [0, y, z]);
+      else [cell[1], cell[2]] = [Math.max(cell[1], y), Math.max(cell[2], z)];
+    }
+    const solid = Float64Array.from([...cells.values()].flat()), hold = axis.clone().addScaledVector(out, girth);
+    const ideal = [deep / 2, -tall / 2];
+    let fit;
+    for (let tilt = -tuck; tilt <= 84; tilt += 3) for (const slip of tilt > 30 ? [0, .02, .04, .06, .08, .1] : [0]) {
+      const c = Math.cos(tilt * DEG), s = Math.sin(tilt * DEG);
+      let support = -.05;
+      for (let i = 0; i < solid.length; i += 3) {
+        const down = solid[i + 2] * s - solid[i + 1] * c - slip;
+        if (down > -.015 && down < tall + .022) support = Math.max(support, solid[i + 2] * c + solid[i + 1] * s);
+      }
+      support += clear;
+      // The centre of the bag, outwards and upwards.
+      const z = (support + deep / 2) * c + (slip + tall / 2) * s, y = (support + deep / 2) * s - (slip + tall / 2) * c;
+      const cost = Math.hypot(z - ideal[0], y - ideal[1]) + .0006 * Math.abs(tilt);
+      if (!fit || cost < fit.cost) fit = { cost, c, s, support, slip };
+    }
+    const { c, s, support, slip } = fit;
+    let blocked = 0;
+    for (let i = 0; i < arms.length; i += 3) {
+      const down = arms[i + 2] * s - arms[i + 1] * c - slip, high = arms[i + 2] * c + arms[i + 1] * s - support;
+      if (down > -.02 && down < tall + .008 && high > -.008 && high < deep + .008) blocked++;
+    }
+    if (blocked >= fewest) continue;
+    fewest = blocked;
+    const normal = out.clone().multiplyScalar(c).addScaledVector(Y, s), climb = out.clone().multiplyScalar(-s).addScaledVector(Y, c);
+    best = new Matrix4().makeBasis(across, climb, normal)
+      .setPosition(hold.clone().addScaledVector(normal, support).addScaledVector(climb, -slip)).scale(point(.001, .001, .001));
+  }
+  return best.multiply(new Matrix4().makeRotationZ(roll * DEG));
+}
+
+// ---- Parts ------------------------------------------------------------------
+
+const spine = ['pelvis', 'spine_01', 'spine_02', 'spine_03'];
+
+// A bag for the library. `design(kit)` adds solid groups and straps and returns
+// fit(body, map), which places them on the wearer in the current pose.
+function bag(id, sockets, design) {
+  return {
+    sockets,
+    install({ figure, socket, options, own }) {
+      const { skeleton } = figure, body = wearer(figure), finishes = new Map(), groups = [], straps = [];
+      const joints = Object.fromEntries([...spine, 'clavicle_l', 'clavicle_r'].map(name => [name, skeleton.bones.indexOf(figure.bones[name])]));
+      const add = (finish, item) => finishes.get(finish).items.push(item);
+      const kit = {
+        side: options.side ?? (socket.endsWith('_r') ? -1 : 1), color: options.color,
+        finish(name, { swatch: weave, kind, ...settings }) {
+          const look = weaves[weave], map = look && figure.detail.textures ? own(swatch(weave)) : null;
+          const material = own(new MeshStandardMaterial({
+            name: 'Accessory_' + id + '_' + name, metalness: .02, roughness: look?.roughness ?? .6, map, bumpMap: map, bumpScale: look?.bump ?? 1, ...settings,
+          }));
+          if (kind ?? look?.finish) material.userData.finish = kind ?? look.finish;
+          finishes.set(name, { material, items: [], tile: look?.tile ?? 40 });
+          return name;
+        },
+        // Solid pieces that move as one, bent by `warp`. Set `matrix` from fit().
+        solid(joint, shapes, warp) {
+          if (warp) bend(Object.values(shapes).flat(), warp);
+          const group = { matrix: new Matrix4(), joint: joints[joint] };
+          groups.push(group);
+          for (const [finish, list] of Object.entries(shapes)) for (const geometry of list) add(finish, { geometry, group });
+          return group;
+        },
+        // A strap. Set `frames` from fit(), always with the same count.
+        strap(finish, spans = 2) {
+          const strap = { frames: null, spans };
+          straps.push(strap);
+          add(finish, { strap });
+          return strap;
+        },
+      };
+      if (![1, -1].includes(kit.side = { l: 1, r: -1 }[kit.side] ?? kit.side)) throw new RangeError('Expected side l or r');
+      const fit = design(kit), normal = new Matrix4(), blend = new Matrix4(), v = point();
+      body.pose();
+      fit(body, contour(body));
+
+      const meshes = [...finishes.values()].map(({ material, items, tile }) => {
+        const positions = [], normals = [], uvs = [], index = [], skin = [], weights = [];
+        for (const item of items) {
+          const rows = item.strap && ribbonRows(item.strap.frames, item.strap.spans);
+          if (rows) item.geometry = ribbon(item.strap.frames, item.strap.spans);
+          const { geometry } = item, { attributes } = geometry, { count } = attributes.position;
+          item.start = positions.length / 3;
+          item.rest = { position: attributes.position.array.slice(), normal: attributes.normal.array.slice() };
+          for (const i of geometry.index.array) index.push(item.start + i);
+          positions.push(...attributes.position.array);
+          normals.push(...attributes.normal.array);
+          for (const x of attributes.uv.array) uvs.push(x / tile * (rows ? 1000 : 1));
+          if (rows) {
+            // Straps bend with the spine: each row follows the two joints
+            // around its height.
+            item.width = count / rows.length;
+            item.skin = rows.map(row => {
+              const heights = spine.map(name => body.joint(name).y), y = row[0].y;
+              const k = Math.max(1, heights.findIndex(h => h > y)), above = y >= heights.at(-1);
+              if (above) return [joints.spine_03, joints.spine_03, 0];
+              const t = Math.min(1, Math.max(0, (y - heights[k - 1]) / (heights[k] - heights[k - 1])));
+              return [joints[spine[k - 1]], joints[spine[k]], t];
+            });
+          }
+          for (let i = 0; i < count; i++) {
+            const [a, b, t] = rows ? item.skin[Math.floor(i / item.width)] : [item.group.joint, 0, 0];
+            skin.push(a, t ? b : 0, 0, 0);
+            weights.push(1 - t, t, 0, 0);
+          }
+        }
+        const geometry = own(new BufferGeometry());
+        geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+        geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3));
+        geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2));
+        geometry.setAttribute('skinIndex', new Uint16BufferAttribute(skin, 4));
+        geometry.setAttribute('skinWeight', new BufferAttribute(new Float32Array(weights), 4));
+        geometry.setIndex(index);
+        const mesh = bindGarment(figure, geometry, material);
+        mesh.name = material.name + '_' + socket;
+        mesh.userData.contact = false;
+        return { geometry, items };
+      });
+
+      // Take the fitted shapes back through the skinning of the current pose.
+      function write() {
+        for (const { geometry, items } of meshes) {
+          const { position, normal: normals } = geometry.attributes;
+          const put = (matrix, source, from, to, start) => {
+            normal.copy(matrix).setPosition(0, 0, 0);
+            for (let i = from; i < to; i++) {
+              v.fromArray(source.position, 3 * i).applyMatrix4(matrix);
+              position.setXYZ(start + i, v.x, v.y, v.z);
+              v.fromArray(source.normal, 3 * i).applyMatrix4(normal).normalize();
+              normals.setXYZ(start + i, v.x, v.y, v.z);
+            }
+          };
+          for (const { strap, group, geometry: shape, rest: still, start, width, skin } of items) {
+            if (!strap) {
+              put(blend.copy(body.palette[group.joint]).invert().multiply(group.matrix), still, 0, still.position.length / 3, start);
+              continue;
+            }
+            shade(shape, ribbonRows(strap.frames, strap.spans));
+            const now = { position: shape.attributes.position.array, normal: shape.attributes.normal.array };
+            skin.forEach(([a, b, t], row) => {
+              const [m, n] = [body.palette[a].elements, body.palette[b].elements];
+              for (let k = 0; k < 16; k++) blend.elements[k] = m[k] * (1 - t) + n[k] * t;
+              put(blend.invert(), now, row * width, (row + 1) * width, start);
+            });
+          }
+          position.needsUpdate = normals.needsUpdate = true;
+        }
+      }
+      write();
+      return { afterPose() { body.pose(); fit(body, contour(body)); write(); } };
+    },
+  };
+}
+
+// ---- Shared construction ----------------------------------------------------
+
+const dark = (color, share = .6) => new Color(color).multiplyScalar(share);
+
+// The rim of a flap, `inset` millimetres in from its cut edge. `from` leaves out
+// the part behind the bag.
+function rim(frames, inset, from = 0) {
+  const start = Math.round(from * (frames.length - 1)), list = frames.slice(start), last = list.at(-1);
+  const line = sign => list.map(({ p, across, out, half, thick }) => p.clone()
+    .addScaledVector(across, sign * (half - inset)).addScaledVector(out, thick));
+  const left = line(-1), right = line(1).reverse(), along = last.p.clone().sub(list.at(-2).p).normalize();
+  for (const p of [left.at(-1), right[0]]) p.addScaledVector(along, -inset);
+  // The inner line may not pass the end of the flap either.
+  const cut = q => q.clone().sub(last.p).dot(along) <= -inset + .01;
+  const down = left.filter(cut), up = right.filter(cut);
+  // The straight end bends with the flap, so it needs points of its own.
+  const across = Array.from({ length: 11 }, (_, i) => down.at(-1).clone().lerp(up[0], (i + 1) / 12));
+  return [...down, ...across, ...up];
+}
+const facing = frames => p => frames.reduce((a, b) => (a.p.distanceToSquared(p) < b.p.distanceToSquared(p) ? a : b)).out;
+
+// Soft bags do not hang as mirrored boxes. The load settles into one lower
+// corner, the top edge dips and the sides and the front buckle by about
+// `amount` millimetres. The back stays against the wearer.
+function slouch(id, [w, h, d], amount) {
+  const random = generator(id), [a, b, c] = [tau * random(), tau * random(), tau * random()], lean = random() < .5 ? -1 : 1;
+  const share = x => Math.min(1, Math.max(0, x));
+  return p => {
+    const x = 2 * p.x / w, low = share(-p.y / h), out = share(p.z / d), sag = amount * out, middle = 1 - Math.min(1, x * x);
+    p.y -= sag * (low * (1 + .9 * lean * x + .35 * Math.sin(2.2 * x + a)) + .45 * (1 - low) * middle);
+    p.x += sag * low * (.5 * lean + .5 * x * Math.sin(5 * low + b));
+    p.z += sag * .7 * Math.sin(2.6 * x + 3.4 * low + c) * Math.sin(Math.PI * low);
+    return p;
+  };
+}
+
+// The end of a strap folded round a bar that runs along x.
+const fold = (width, radius, y, z) => new CylinderGeometry(radius, radius, width, 14).rotateZ(tau / 4).translate(0, y, z);
+
+// Trim both edges of a strap: `half` the width of the trim and `over` how far
+// it stands above the strap.
+const bind = (edges, frames, half, over) => edges.forEach((edge, i) => {
+  edge.frames = frames.map(f => ({ ...f, p: f.p.clone().addScaledVector(f.across, (i ? 1 : -1) * (f.half - .3 * half)).addScaledVector(f.out, -.5 * over), half, thick: f.thick + over }));
+});
+
+const spanOf = frames => lengthOf(frames.map(f => f.p));
+const reachOf = line => lengthOf(line.map(([y, z]) => point(0, y, z)));
+// The width of a flap of length `length`, with rounded corners at its end.
+const rounded = (half, radius, length) => s => {
+  const left = length * (1 - s);
+  return left >= radius ? half : half - radius + Math.sqrt(Math.max(0, radius ** 2 - (radius - left) ** 2));
+};
+
+// A strap worn across the body, from the ring at the front end of the bag over
+// the opposite shoulder and down the back to the other ring.
+function sling(body, map, { side, matrix, ring: [x, y, z], strap, ...shape }) {
+  const other = side > 0 ? 'r' : 'l', top = body.joint('clavicle_' + other).lerp(body.joint('upperarm_' + other), .34);
+  const ends = [-side, side].map(k => point(k * x, y, z).applyMatrix4(matrix));
+  const shoulder = map.locate(top), crest = map.point(shoulder[0], shoulder[1]);
+  // Half-way round, in front and behind.
+  const guides = [0, columns / 2].map((angle, k) => {
+    const [turn, row] = map.locate(ends[k]), far = (a, b) => Math.abs((a - b + 1.5 * columns) % columns - columns / 2);
+    const share = far(turn, angle) / (far(turn, angle) + far(shoulder[0], angle));
+    return map.point(angle, row + (shoulder[1] - row) * share);
+  });
+  // Keep clear of the arms: inside the shoulder that carries the strap, and
+  // below the armpit on the side of the bag.
+  const p = point(), [over, under] = [other, side > 0 ? 'l' : 'r'].map(s => body.joint('upperarm_' + s).sub(body.centre));
+  const width = Math.abs(under.dot(body.left)), inner = Math.abs(over.dot(body.left)) - .06 - .5 * shape.half, fence = q => {
+    const out = side * p.subVectors(q, body.centre).dot(body.left), high = p.dot(body.up);
+    if (high > over.dot(body.up) - .2) q.addScaledVector(body.left, side * Math.max(0, -out - inner));
+    const limit = under.dot(body.up) - .2 + 1.6 * Math.max(0, width - .03 - out);
+    if (out > 0 && high > limit) q.addScaledVector(body.up, limit - high);
+  };
+  const path = trace(map, [ends[0], guides[0], crest, guides[1], ends[1]], { count: 96, guides: [1, 3], fence });
+  // The rings stand across the sides of the bag, so the strap turns to them.
+  const [sideways, outward] = [point(), point()];
+  matrix.extractBasis(sideways, point(), outward);
+  const hold = k => outward.clone().normalize().multiplyScalar(.75).addScaledVector(sideways.clone().normalize(), k * .65).normalize();
+  strap.frames = lay(map, path, { count: 92, start: hold(-side), end: hold(side), ...shape });
+  return strap.frames;
+}
+
+// Where a ring holds an end of a strap, with y into the strap.
+function ringSeat(frames, end) {
+  const frame = frameAt(frames, end);
+  return seat(end ? { ...frame, across: frame.across.negate(), along: frame.along.negate() } : frame);
+}
+
+// ---- Crossbody bag ----------------------------------------------------------
+
+function crossbody({ side, color = '#5c2f1a', finish, solid, strap }) {
+  const [w, h, d] = [212, 150, 56];
+  finish('leather', { swatch: 'leather', color });
+  finish('strap', { swatch: 'leather', color });
+  finish('edge', paint(color));
+  finish('edge_strap', paint(color));
+  finish('thread', matched(color));
+  finish('metal', brass);
+  // A soft fold where the flap turns over the top, and a little belly.
+  const line = [[-18, .4], [-6, .2], [.5, 1.6], [3.4, 6], [4.4, 14], [4.4, d - 12], [3.2, d - 3], [-1.5, d + 2.4], [-9, d + 4.2], [-45, d + 6.2], [-98, d + 4.6]];
+  // Supple leather: the flap dips a little between its corners.
+  const settle = slouch('crossbody_bag', [w, h, d], 3.2), supple = p => settle(p).setZ(p.z + Math.min(1, Math.max(0, p.z / d)) * (1.1 * Math.sin(p.x * .034 + 1) * Math.sin(p.y * .04) - .9 * (p.x / w * 2) ** 4));
+  const flap = sheet(line, rounded(w / 2 + 2, 36, reachOf(line)), 2.2, { steps: 44, spans: 14 });
+  const skin = facing(flap.frames), border = rim(flap.frames, 5.5, .3), hang = -76;
+  const bagShapes = solid('spine_01', {
+    leather: [pouch([w, h, d - 1], { top: 9, bottom: 24, edge: 3, bulge: 3, z: 1 }), flap.geometry,
+      ...[-1, 1].map(k => plate(5, 24, 18, { radius: 1, chamfer: .9, x: k * (w / 2 + 1), y: -14, z: d / 2 - 9 }))],
+    edge: [cord(outline(w, h, 9, 24, -.4).map(p => p.setZ(d - 1.5)), 1.7, { closed: true }),
+      cord(outline(w, h, 9, 24, -.4).map(p => p.setZ(2.6)), 1.7, { closed: true }),
+      cord(rim(flap.frames, -.3, .12).map(p => p.addScaledVector(skin(p), -1.1)), 1.25)],
+    thread: [...beads(border, 4.2, [2.9, .8, .7], { out: skin }),
+      ...beads(stretch(outline(w, h, 9, 24, 6.5), p => p.y < -84).map(p => p.setZ(d + .5)), 4.2, [2.9, .8, .7])],
+    metal: [
+      // A plain turn lock: a flat bar on a short post, over a bare plate.
+      plate(34, 19, 2.2, { radius: 2.2, chamfer: .7, y: hang, z: d + 7.2 }),
+      new CylinderGeometry(3.1, 3.4, 3.4, 20).rotateX(tau / 4).translate(0, hang, d + 10.8),
+      plate(23, 7, 3, { radius: 1.6, chamfer: .8, y: hang, z: d + 12 }),
+    ],
+  }, supple);
+  const belt = strap('strap'), edges = [strap('edge_strap', 1), strap('edge_strap', 1)], tip = strap('strap'), rings = [-1, 1].map(() => solid('spine_01', {
+    metal: [loop(21, 15, 6.5, 1.5, 0, -2.5, 1.2)],
+    leather: [fold(15, 2.7, 5, 1.2), plate(15.4, 25, 5.4, { radius: 1, chamfer: .7, y: 18, z: -1.4 })],
+    thread: [-5.6, 5.6].flatMap(x => beads([point(x, 8, 4.2), point(x, 29, 4.2)], 4, [2.7, .7, .6])),
+  }));
+  const buckle = solid('spine_03', {
+    metal: [frame(16.4, 15, 3, 2.6, { radius: 1.6, chamfer: .6, z: 1.4 }), cord([point(0, -9.6, 3.2), point(0, 0, 4.9), point(0, 10, 4.3)], 1.05)],
+    leather: [plate(18.6, 7, 6, { radius: .8, chamfer: .7, y: 22, z: -.3 })],
+  });
+  return (body, map) => {
+    const matrix = bagShapes.matrix = rest(body, { joint: 'spine_01', rise: .03, angle: 46, side, box: [w, h, d + 8], ends: 34, swing: -45, roll: 1.8 * side });
+    const frames = sling(body, map, { side, matrix, ring: [w / 2 + 9, -15, d / 2], strap: belt, half: .0072, thick: .0024, trim: [.007, .007] });
+    bind(edges, frames, .0007, .0002);
+    rings.forEach((ring, k) => { ring.matrix = ringSeat(frames, k); });
+    const at = .24, reach = .062 / spanOf(frames);
+    buckle.matrix = seat(frameAt(frames, at));
+    tip.frames = layer(frames, at - .002 / spanOf(frames), at + reach, 12);
+    tip.frames.at(-1).half *= .55;
+  };
+}
+
+// ---- Messenger bag ----------------------------------------------------------
+
+function messenger({ side, color = '#4f533e', finish, solid, strap }) {
+  const [w, h, d] = [345, 262, 84], hide = '#4a2b1b';
+  finish('canvas', { swatch: 'canvas', color });
+  finish('leather', { swatch: 'leather', color: hide });
+  finish('strap', { swatch: 'webbing', color: dark(color, .62) });
+  finish('thread', thread('#a08a68'));
+  finish('metal', brass);
+  // Filled canvas swells in front, slumps towards its base and buckles softly.
+  const settle = slouch('messenger_bag', [w, h, d], 6), soft = p => {
+    const out = Math.min(1, Math.max(0, p.z / d)), low = Math.min(1, Math.max(0, -p.y / h)), middle = Math.cos(Math.PI * Math.max(-.5, Math.min(.5, p.x / w)));
+    p.z += out * (7 * Math.sin(Math.PI * low ** 1.4) * middle + 2.2 * Math.sin(p.x * .052 + p.y * .031) * low);
+    return settle(p);
+  };
+  const flapLine = [[-22, .3], [-2, 0], [2.6, 5], [3.8, 16], [3, d * .6], [.5, d - 5], [-5, d + 3], [-18, d + 7], [-70, d + 7.5], [-130, d + 6.5], [-190, d + 5]];
+  const flap = sheet(flapLine, rounded(w / 2 + 3, 30, reachOf(flapLine)), 2, { steps: 46, spans: 22 });
+  const skin = facing(flap.frames), strapLine = [[5, d * .55], [2.6, d - 4], [-3.6, d + 5], [-17, d + 9.4], [-70, d + 10], [-130, d + 9], [-186, d + 7.6], [-200, d + 6.6], [-250, d + 5]];
+  const cloth = { top: 8, bottom: 26, edge: 7, bulge: 2, z: .6, tall: 14, wide: 14 };
+  const leather = [cord(rim(flap.frames, -.4, .1).map(p => p.addScaledVector(skin(p), -1)), 1.9),
+    boot([w, h, d - 1], 52, cloth)];
+  const stitches = [...beads(hem([w, h, d - 1], 47 - h, cloth), 5, [3.4, .9, .8])], metal = [];
+  for (const x of [-92, 92]) {
+    const tongue = sheet(strapLine, s => (s > .965 ? 12.5 - 260 * (s - .965) : 12.5), 2.2, { steps: 40, x });
+    leather.push(tongue.geometry, plate(31, 9, 6.6, { radius: 1, chamfer: .8, x, y: -221, z: d + 3.6 }));
+    for (const k of [-9.6, 9.6]) stitches.push(...beads(tongue.frames.slice(2, 30).map(f => f.p.clone().addScaledVector(f.across, k).addScaledVector(f.out, 2.2)), 5, [3.3, .8, .7], { out: facing(tongue.frames) }));
+    const z = d + 9.6;
+    // The strap covers the middle bar, so only the prong shows.
+    metal.push(loop(35, 27, 5, 1.7, x, -200, z), cord([point(x, -199, z - 1.6), point(x, -201.5, z + .9), point(x, -207, z + 2), point(x, -215.4, z + 2.1)], 1.25));
+  }
+  for (const k of [-1, 1]) leather.push(plate(6, 44, 46, { radius: 1.5, chamfer: 1, x: k * (w / 2 + 1.5), y: -24, z: d / 2 - 23 }));
+  const body = solid('pelvis', {
+    canvas: [pouch([w, h, d - 1], cloth), flap.geometry],
+    leather, thread: stitches, metal,
+  }, soft);
+  const belt = strap('strap'), double = strap('strap'), rings = [-1, 1].map(() => solid('spine_01', {
+    metal: [loop(51, 21, 4, 2.1, 0, -5, 1.3)],
+    leather: [fold(42, 3.3, 5.5, 1.3), plate(43, 44, 6.4, { radius: 1.5, chamfer: .9, y: 27, z: -1.6 })],
+    thread: [-18, 18].flatMap(x => beads([point(x, 9, 4.9), point(x, 46, 4.9)], 5, [3.4, .9, .8])),
+  }));
+  const slider = solid('spine_03', {
+    metal: [frame(42, 22, 4.2, 2.6, { radius: 1.5, chamfer: .7, z: 4.6 }), plate(44, 4.4, 2.2, { radius: 1, chamfer: .6, z: 5.2 })],
+  });
+  return (wearer, map) => {
+    const matrix = body.matrix = rest(wearer, { joint: 'spine_01', rise: .012, angle: 128, side, box: [w, h, d + 10], ends: 60, swing: 50, roll: -1.5 * side });
+    const frames = sling(wearer, map, { side, matrix, ring: [w / 2 + 12, -14, d / 2], strap: belt, half: .0205, thick: .0026, trim: [.012, .012] });
+    rings.forEach((ring, k) => { ring.matrix = ringSeat(frames, k); });
+    slider.matrix = seat(frameAt(frames, .3));
+    double.frames = layer(frames, .015, .3, 26);
+  };
+}
+
+// ---- Document bag -----------------------------------------------------------
+
+// Stiff box calf with painted edges. The strap clips off, and the handle folds
+// round two rings on top of the flap.
+function documents({ side, color = '#0e0e10', finish, solid, strap }) {
+  const [w, h, d] = [350, 256, 58], top = 6.3;
+  finish('leather', { swatch: 'calf', color });
+  finish('strap', { swatch: 'calf', color });
+  finish('edge', paint(color));
+  finish('edge_strap', paint(color));
+  finish('thread', matched(color));
+  finish('metal', { ...nickel, swatch: 'brushed' });
+  const line = [[-20, .4], [-5, .2], [1.5, 2], [3.4, 6], [4, 13], [4, d - 11], [2.8, d - 3], [-2, d + 2], [-9, d + 3.4], [-60, d + 3.8], [-120, d + 3.4]];
+  const flap = sheet(line, rounded(w / 2 + 1.5, 16, reachOf(line)), 2.4, { steps: 42, spans: 12 });
+  // The tongue is sewn to the flap and slides under a bar on the front.
+  const pull = [[-64, d + 6], [-68, d + 6.2], [-119, d + 5.8], [-130, d + 4], [-140, d + 2.4], [-164, d + 2]];
+  const tongue = sheet(pull, rounded(18, 9, reachOf(pull)), 2.2, { steps: 26, spans: 4 });
+  const [over, above] = [flap, tongue].map(({ frames }) => facing(frames)), shell = { top: 6, bottom: 14, edge: 2.2 };
+  // All the way round the tongue. Its upper end is cut straight.
+  const ring = inset => {
+    const line = rim(tongue.frames, inset), along = tongue.frames[1].p.clone().sub(tongue.frames[0].p).normalize(), start = line[0].clone().addScaledVector(along, inset);
+    const kept = line.filter(p => p.clone().sub(start).dot(along) > .5), ends = [line[0], line.at(-1)].map(p => p.clone().addScaledVector(along, inset));
+    return [ends[0], ...kept, ends[1], ...[.25, .5, .75].map(t => ends[1].clone().lerp(ends[0], t))];
+  };
+  const panel = cut => outline(w, h, shell.top, shell.bottom, cut);
+  // The handle: two layers over a padded core, flat where it wraps the rings.
+  const span = 62, middle = d / 2, stops = Array.from({ length: 31 }, (_, i) => Math.PI * i / 30);
+  const arch = stops.map(a => point(-span * Math.cos(a), top + 12 + 32 * Math.sin(a) ** .62, middle));
+  const grip = track(arch, p => point(p.x * .5, p.y - top + 8, 0), 9, 3.4).map((f, i) => {
+    const s = Math.min(1, Math.min(i, 30 - i) / 8), full = s * s * (3 - 2 * s), thick = 3.4 + 5.6 * full;
+    return { ...f, half: 9 - 1.4 * full, thick, p: f.p.addScaledVector(f.out, -thick / 2) };
+  });
+  const seam = grip.map(f => ({ ...f, p: f.p.clone().addScaledVector(f.out, f.thick / 2 - .8), half: f.half + .45, thick: 1.6 }));
+  const flat = (x, shapes) => shapes.map(shape => shape.rotateX(-tau / 4).translate(x, top, middle));
+  const leather = [pouch([w, h, d - 1], { ...shell, bulge: 1.2, z: 1, tall: 6, wide: 8 }), flap.geometry, tongue.geometry, ribbon(grip, 3)];
+  const edge = [...[d - 1.2, 2.2].map(z => cord(panel(-.3).map(p => p.setZ(z)), 1.5, { closed: true })),
+    cord(rim(flap.frames, -.2, .1).map(p => p.addScaledVector(over(p), -1.2)), 1.2),
+    cord(ring(-.1).map(p => p.addScaledVector(above(p), -1.1)), 1.05, { closed: true }), ribbon(seam, 1)];
+  const stitches = [...beads(rim(flap.frames, 4.5, .34), 3.9, [2.8, .65, .5], { out: over }),
+    ...beads(ring(3.4), 3.9, [2.8, .65, .5], { out: above, closed: true }),
+    ...beads(stretch(panel(5.5), p => p.y < -128).map(p => p.setZ(d + .25)), 3.9, [2.8, .65, .5]),
+    ...[-1, 1].flatMap(k => beads(grip.slice(3, -3).map(f => f.p.clone().addScaledVector(f.across, k * (f.half - 2.4)).addScaledVector(f.out, f.thick)), 3.9, [2.8, .65, .5], { out: facing(grip) }))];
+  // A slim bar on two posts holds the tongue.
+  const metal = [plate(50, 8.5, 2.6, { radius: 1.6, chamfer: .7, y: -143, z: d + 5.6 }),
+    ...[-21.8, 21.8].map(x => plate(5, 8.5, 5.4, { radius: 1.2, chamfer: .5, x, y: -143, z: d + .6 }))];
+  for (const k of [-1, 1]) {
+    // Handle mounts: a ring in a folded tab, sewn and riveted to the flap.
+    leather.push(...flat(k * span, [plate(38, 18, 2.2, { radius: 2.4, chamfer: .5 })]),
+      ...[[2.9, 1.2], [2.7, 12.2]].map(([radius, y]) => fold(17.4, radius, 0, 0).rotateY(tau / 4).translate(k * span, top + y, middle)));
+    stitches.push(...flat(k * span, [-1, 1].flatMap(j => beads([point(j * 5, 6.6, 2.4), point(j * 16.8, 6.6, 2.4), point(j * 16.8, -6.6, 2.4), point(j * 5, -6.6, 2.4)], 3.6, [2.6, .65, .5]))));
+    metal.push(loop(20.5, 11, 2.6, 1.4).rotateY(tau / 4).translate(k * span, top + 6.7, middle),
+      ...flat(k * span, [-11.4, 11.4].map(x => plate(5, 5, 1, { radius: 2.49, chamfer: .4, x, z: 2.1 }))),
+      // Side rings, held by riveted tabs, and feet under the base.
+      loop(19, 12, 5, 1.5).rotateY(tau / 4).translate(k * (w / 2 + 3.4), -6, middle),
+      plate(5.4, 5.4, 1, { radius: 2.69, chamfer: .4 }).rotateY(k * tau / 4).translate(k * (w / 2 + 3.4), -30, middle),
+      ...[13, d - 13].map(z => new CylinderGeometry(5, 4.2, 3, 18).translate(k * (w / 2 - 34), -h - 1.4, z)));
+    leather.push(plate(4, 28, 22, { radius: 1, chamfer: .8, x: k * (w / 2 + 1.4), y: -25, z: middle - 11 }),
+      fold(19 - 3.4, 2.7, 0, 0).rotateY(tau / 4).translate(k * (w / 2 + 3.4), -12, middle));
+  }
+  const body = solid('pelvis', { leather, edge, thread: stitches, metal }, slouch('document_bag', [w, h, d], 1.4));
+  const belt = strap('strap'), double = strap('strap'), edges = Array.from({ length: 2 }, () => strap('edge_strap', 1));
+  // Swivel clips on the folded ends of the strap.
+  const clips = [-1, 1].map(() => solid('spine_01', {
+    metal: [loop(28, 9, 2.4, 1.4, 0, 2, 1.3), new CylinderGeometry(2.9, 2.9, 6, 16).translate(0, -5.4, 1.3),
+      loop(9.5, 17, 4.6, 1.5, 0, -16.6, 1.3), plate(3, 8, 3, { radius: 1, chamfer: .5, x: 5, y: -14, z: -.2 })],
+    leather: [fold(23, 2.8, 6.5, 1.3), plate(24, 28, 5.8, { radius: 1, chamfer: .6, y: 21, z: -1.5 })],
+    thread: [-9, 9].flatMap(x => beads([point(x, 10, 4.5), point(x, 33, 4.5)], 3.9, [2.8, .65, .5])),
+  }));
+  const slider = solid('spine_03', {
+    metal: [frame(25, 16, 3.2, 2.4, { radius: 1.5, chamfer: .6, z: 4.4 }), plate(27, 3.6, 2, { radius: 1, chamfer: .5, z: 5 })],
+  });
+  return (wearer, map) => {
+    const matrix = body.matrix = rest(wearer, { joint: 'spine_01', rise: -.012, angle: 128, side, box: [w, h, d + 10], ends: 54, swing: 50, roll: -.9 * side });
+    const frames = sling(wearer, map, { side, matrix, ring: [w / 2 + 4, 0, d / 2], strap: belt, half: .0115, thick: .0026, trim: [.026, .026] });
+    bind(edges, frames, .0007, .0002);
+    clips.forEach((clip, k) => { clip.matrix = ringSeat(frames, k); });
+    slider.matrix = seat(frameAt(frames, .3));
+    double.frames = layer(frames, .02, .3, 26);
+  };
+}
+
+// ---- Backpack ---------------------------------------------------------------
+
+// A zip along a line: woven tape, a row of teeth, and a slider at the share
+// `open` of its length with a leather pull that hangs down.
+function zip(line, out, open, { half = 8.5, pull = 32 } = {}) {
+  const frames = track(resample(line, Math.round(lengthOf(line) / 9)), out, half, .9), at = frameAt(frames, open);
+  const seated = y => {
+    const z = at.out, down = y.clone().addScaledVector(z, -y.dot(z)).normalize();
+    return new Matrix4().makeBasis(down.clone().cross(z), down, z).setPosition(at.p);
+  };
+  const place = (matrix, shapes) => shapes.map(shape => shape.applyMatrix4(matrix)), slide = seated(at.along), hang = seated(point(0, -1, 0));
+  return {
+    tape: [ribbon(frames, 1)],
+    teeth: beads(frames.map(f => f.p.clone().addScaledVector(f.out, .8)), 2.8, [1.7, 3.4, 1.5], { out: facing(frames), zigzag: .7 }),
+    metal: [...place(slide, [plate(9.5, 14, 4.2, { radius: 3, chamfer: .9, z: .7 }), plate(3.6, 9, 2.2, { radius: 1, chamfer: .5, z: 4.8 })]),
+      ...place(hang, [loop(6.5, 13, 3, .75, 0, 6, 6)])],
+    leather: place(hang, [plate(9, pull, 2, { radius: 2.4, chamfer: .5, y: 10 + pull / 2, z: 5 })]),
+    thread: place(hang, [-3, 3].flatMap(x => beads([point(x, 15, 7), point(x, 7 + pull, 7)], 3.4, [2.3, .6, .5]))),
+  };
+}
+
+function backpack({ color = '#2c2d30', finish, solid, strap }) {
+  const [w, h, d] = [282, 420, 138], hide = '#4a2b1b', back = 14;
+  const shell = [w, h, d - back], cloth = { top: 98, bottom: 42, edge: 8, bulge: 4, z: back, tall: 24, wide: 12 };
+  finish('canvas', { swatch: 'canvas', color });
+  finish('trim', { swatch: 'canvas', color: dark(color, .42) });
+  finish('pad_strap', { swatch: 'canvas', color });
+  finish('edge_strap', { swatch: 'canvas', color: dark(color, .42) });
+  finish('strap', { swatch: 'webbing', color: dark(color, .5) });
+  finish('leather', { swatch: 'leather', color: hide });
+  finish('thread', thread('#9a8468'));
+  finish('teeth', { ...nickel, color: '#6e7072', roughness: .36 });
+  finish('metal', nickel);
+  // Packed contents: deepest low down, with slack cloth that folds above the pocket.
+  const settle = slouch('backpack', [w, h, d], 5), crumple = (x, width) => Math.exp(-((x / width) ** 2)) - .55 * Math.exp(-((x / width + 1.6) ** 2));
+  const soft = p => {
+    const low = Math.min(1, Math.max(0, -p.y / h)), deep = Math.min(d, Math.max(back, p.z)) - back, out = deep / (d - back);
+    const middle = Math.cos(Math.PI * Math.max(-.5, Math.min(.5, p.x / w)));
+    p.z += out * (middle * 9 * Math.sin(Math.PI * low ** .8) + 1.4 * Math.sin(p.x * .05 - p.y * .032) * Math.sin(Math.PI * low)
+      + middle * (2.6 * crumple(p.y + 186 + .22 * p.x, 11) - 2.2 * crumple(p.y + 92 - .34 * p.x, 13) + 1.8 * crumple(p.y + 58 + .12 * p.x, 9))) - deep * .34 * (1 - low) ** 1.6;
+    p.x *= 1 + .018 * Math.sin(Math.PI * low) * Math.sin(deep * .045);
+    return settle(p);
+  };
+  // Away from the middle of the arched top.
+  const radial = p => point(Math.sign(p.x) * Math.max(0, Math.abs(p.x) - w / 2 + 98), Math.max(0, p.y + 98), 0).normalize();
+  const main = zip(stretch(outline(w, h, 98, 42, -.3, 14), p => p.y > -262).map(p => p.setZ(back + 74)), radial, .13);
+  const [pw, ph, pd, top] = [w - 66, 184, 34, -214], face = (cut, z) => outline(pw, ph, 28, 34, cut, 8).map(p => p.set(p.x, p.y + top, d + z));
+  const pocket = zip(Array.from({ length: 15 }, (_, i) => point((i / 7 - 1) * (pw / 2 - 17), top - 30 - 7 * (i / 7 - 1) ** 2, d + pd + 1.2)), point(0, .05, 1), .2, { half: 7.5, pull: 26 });
+  // The haul loop, with a leather grip around its middle.
+  const arch = (from, to, n) => Array.from({ length: n }, (_, i) => Math.PI * (from + (to - from) * i / (n - 1)))
+    .map(a => point(-44 * Math.cos(a), -12 + 46 * Math.sin(a) ** .7, back + 13)), away = p => point(p.x * .6, p.y + 16, 0);
+  const pack = solid('spine_03', {
+    canvas: [pouch(shell, cloth),
+      pouch([pw, ph, pd + 3], { top: 28, bottom: 34, edge: 6, bulge: 3, tall: 8 }).translate(0, top, d - 3)],
+    trim: [...main.tape, ...pocket.tape, cord(face(1.6, pd - 1.4), 1.9, { closed: true, sides: 6 }), cord(face(-1, 3), 1.6, { closed: true, sides: 5 }),
+      ...[-1, 1].map(k => pouch([104, h - 70, back], { top: 30, bottom: 30, edge: 5, bulge: 0, tall: 1 }).translate(k * 62, -32, 0)),
+      ...[-11.5, 11.5].map(k => cord(stretch(outline(w, h, 98, 42, -.4, 14), p => p.y > -h + 66).map(p => p.setZ(back + 74 + k)), 1.5, { sides: 5 }))],
+    strap: [ribbon(track(arch(0, 1, 19), away, 11, 2.6), 1)],
+    leather: [...main.leather, ...pocket.leather, ribbon(track(arch(.24, .76, 13), away, 13, 6)),
+      boot(shell, 68, cloth),
+      pouch([58, 36, 2.6], { top: 5, bottom: 5, edge: .7, bulge: 0, z: d + 2.8, tall: 3, wide: 5 }).translate(0, -110, 0)],
+    thread: [...main.thread, ...pocket.thread,
+      ...beads(outline(50, 28, 2).map(p => p.set(p.x, p.y - 114, d + 5.6)), 3.8, [2.6, .7, .6], { closed: true }),
+      ...beads(stretch(face(8, pd + .5), p => p.y < top - 48), 4.6, [3.2, .8, .7]),
+      ...beads(hem(shell, 63 - h, cloth), 4.6, [3.2, .8, .7])],
+    teeth: [...main.teeth, ...pocket.teeth],
+    metal: [...main.metal, ...pocket.metal],
+  }, soft);
+  const harness = [1, -1].map(k => ({
+    k, pad: strap('pad_strap'), run: strap('strap', 1), tail: strap('strap', 1), loose: strap('strap', 1), hemmed: strap('strap', 1), edges: [strap('edge_strap', 1), strap('edge_strap', 1)],
+    buckle: solid('spine_03', { metal: [frame(25, 15, 4, 3, { radius: 1.4, chamfer: .7, z: 1.6 }), plate(27, 4, 2.6, { radius: 1, chamfer: .6, z: 3.4 })] }),
+  }));
+  return (body, map) => {
+    const matrix = pack.matrix = rest(body, { joint: 'neck_01', rise: -.06, angle: 180, box: [w - 60, h, d + 30], tuck: 15 });
+    for (const { k, pad, run, tail, loose, hemmed, edges, buckle } of harness) {
+      const name = k > 0 ? 'l' : 'r', arm = body.joint('upperarm_' + name), onto = p => { const [u, v] = map.locate(p); return map.point(u, v); };
+      const lean = (side, up, ahead) => onto(arm.clone().addScaledVector(body.left, k * side).addScaledVector(body.up, up).addScaledVector(body.front, ahead));
+      // Over the shoulder, in front of the armpit and back under the arm. Across
+      // the panel, x runs to the wearer's right.
+      const path = trace(map, [point(-k * 52, -14, 4).applyMatrix4(matrix), onto(body.joint('clavicle_' + name).lerp(arm, body.raised[name] ? .3 : .44)),
+        lean(-.078, -.11, .09), lean(-.02, -.235, .02), point(-k * (w / 2 - 18), -h + 64, back + 4).applyMatrix4(matrix)], { count: 100, pull: 24, guides: [3] });
+      const length = lengthOf(path), end = s => Math.max(0, (s - .62) / .38) ** 1.5;
+      // A raised shoulder squeezes the padding against the neck.
+      pad.frames = lay(map, path, { count: 36, lift: .0036, half: body.raised[name] ? .021 : .027, thick: .0105, trim: [0, length * .53], taper: s => 1 - .5 * end(s), thin: s => 1 - .6 * end(s) });
+      run.frames = layer(pad.frames, 0, 1, 36, { half: .0115, thick: .002 });
+      bind(edges, pad.frames, .0026, .0009);
+      tail.frames = lay(map, path, { count: 42, half: .0115, thick: .002, trim: [length * .472, 0] });
+      const last = frameAt(pad.frames, 1);
+      buckle.matrix = seat({ ...last, p: last.p.clone().addScaledVector(last.along, .008).addScaledVector(last.out, .0015) });
+      loose.frames = dangle(map, { ...last, p: last.p.clone().addScaledVector(last.along, .006).addScaledVector(last.out, .0062) }, k > 0 ? .085 : .1, { half: .0115, thick: .0019 });
+      // The loose end is folded back on itself and sewn.
+      hemmed.frames = layer(loose.frames, .82, 1, 4);
+    }
+  };
+}
+
+export const parts = {
+  crossbody_bag: bag('crossbody_bag', ['chest'], crossbody),
+  messenger_bag: bag('messenger_bag', ['chest'], messenger),
+  document_bag: bag('document_bag', ['chest'], documents),
+  backpack: bag('backpack', ['chest'], backpack),
+};
+const cropped = { id: 'short', color: '#2a1d18' }, entry = (id, label, family, ...shots) => ({ id, label, group: 'bags', family, shot: shots[0], shots });
+export const catalog = [
+  entry('crossbody_bag', 'Leather crossbody bag', 'female',
+    { at: 'chest', offset: [0, -.17, 0], az: 24, el: 4, height: .74, outfit: 'long' },
+    { at: 'chest', offset: [0, -.16, 0], az: 205, el: 6, height: .74, outfit: 'long' },
+    { at: 'waist', offset: [.08, -.02, .15], az: 34, el: 8, height: .3, outfit: 'long' },
+    { at: 'waist', offset: [.08, -.02, .15], az: 34, el: 8, height: .36, outfit: 'jacket', options: { color: '#0e0e10' } }),
+  entry('messenger_bag', 'Canvas messenger bag', 'male',
+    { at: 'chest', offset: [0, -.26, 0], az: 142, el: 6, height: .84, outfit: 'long', hair: cropped },
+    { at: 'chest', offset: [0, -.16, 0], az: 24, el: 4, height: .8, outfit: 'long', hair: cropped }),
+  entry('document_bag', 'Structured document bag', 'male',
+    { at: 'chest', offset: [0, -.26, 0], az: 142, el: 6, height: .84, outfit: 'jacket', hair: cropped },
+    { at: 'pelvis', offset: [.05, .02, -.1], az: 132, el: 12, height: .42, outfit: 'jacket', hair: cropped },
+    { at: 'chest', offset: [0, -.28, 0], az: 92, el: 5, height: .84, outfit: 'long', hair: cropped, options: { color: '#3a1f14' } }),
+  entry('backpack', 'Canvas day pack', 'male',
+    { at: 'chest', offset: [0, -.12, 0], az: 148, el: 8, height: .78, outfit: 'jacket', hair: cropped },
+    { at: 'chest', offset: [0, -.1, 0], az: 28, el: 4, height: .72, outfit: 'jacket', hair: cropped },
+    { at: 'chest', offset: [0, -.16, -.2], az: 160, el: 10, height: .42, outfit: 'jacket', hair: cropped }),
+];

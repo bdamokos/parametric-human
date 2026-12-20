@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { hairSuite, identities } from './support/catalog.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const ids = ['french_bob', 'wavy_bob', 'lob', 'shag', 'shoulder_layers', 'curtain_bangs'];
+hairSuite(ids);
+
+// A lock built outside the kit, or cards without a guide, would stay rigid
+// while the rest of the style swings.
+test('medium styles hang every free vertex from a few guide chains', () => {
+  const base = syntheticHuman();
+  for (const id of ids) {
+    const human = assembleHuman(base, { hair: id });
+    for (const level of [0, 1]) {
+      const lengths = human.lod[level].filter(m => m.userData.hair);
+      assert.equal(lengths.length, 2, id + ' needs a backing and cards in the lengths');
+      for (const mesh of lengths) {
+        const { guides, style } = mesh.userData.hair, { index, along } = mesh.geometry.userData.guide;
+        assert.equal(style, id);
+        assert.ok(guides.length > 3 && guides.length <= 16, id + ' has ' + guides.length + ' guides');
+        assert.ok(guides.flat(2).every(Number.isFinite));
+        assert.equal(index.length, mesh.geometry.attributes.position.count);
+        assert.ok(index.every(i => i >= 0 && i < guides.length), id + ' leaves free vertices without a guide');
+        assert.ok(along.every(t => t >= 0 && t <= 1));
+        // Chains run from the roots down to the tips.
+        for (const chain of guides) assert.ok(chain[0][1] > chain.at(-1)[1] + .03, id);
+      }
+    }
+    human.dispose();
+  }
+});
+
+// Lengths are cut to the chin and shoulders measured on each figure. A wrong
+// landmark would leave a bob on the shoulders or a lob at the jaw.
+const folder = process.env.HUMAN_BASES;
+for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
+  test(file + ' medium styles end between the jaw and the shoulders they were cut for', async () => {
+    const base = await loadHuman(join(folder, file));
+    for (const id of ids) for (const identity of identities) {
+      const human = assembleHuman(base, { hair: id, ...identity });
+      const height = name => human.bones[name].getWorldPosition(new Vector3()).y, p = new Vector3();
+      let hem = Infinity;
+      for (const mesh of human.lod[0].filter(m => m.material.name.startsWith('Hair_'))) {
+        for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+          hem = Math.min(hem, mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).y);
+        }
+      }
+      // The hem as a share of the way from the head joint down to the shoulder joints.
+      const share = (height('head') - hem) / (height('head') - height('upperarm_l'));
+      const [least, most] = ['french_bob', 'wavy_bob'].includes(id) ? [.25, .55] : [.5, .92];
+      assert.ok(share > least && share < most, [id, JSON.stringify(identity), 'hem at', share.toFixed(2)].join(' '));
+      human.dispose();
+    }
+  });
+}

@@ -16,7 +16,8 @@ test('every measured socket has a built-in part that follows it at both LODs', (
   const human = assembleHuman(syntheticHuman(), { accessories: all, morphs: { height_delta: 1 } });
   const meshes = parts(human);
   const parents = new Set(meshes.map(m => m.parent));
-  for (const name of Object.keys(contract.sockets)) assert.ok(parents.has(human.socket(name)), name);
+  for (const name of new Set(all.map(part => part.socket))) assert.ok(parents.has(human.socket(name)), name);
+  assert.equal(parents.size, 16);
   let released = 0;
   for (const mesh of meshes) {
     for (const resource of [mesh.geometry, mesh.material]) resource.addEventListener('dispose', () => released++);

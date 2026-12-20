@@ -21,6 +21,7 @@
     "./solvers/facial-expression": "./src/solvers/facial-expression.mjs",
     "./solvers/breathing": "./src/solvers/breathing.mjs",
     "./solvers/soft-tissue": "./src/solvers/soft-tissue.mjs",
+    "./solvers/hair-physics": "./src/solvers/hair-physics.mjs",
     "./solvers/idle-life": "./src/solvers/idle-life.mjs",
     "./solvers/portrait-attention": "./src/solvers/portrait-attention.mjs",
     "./solvers/cloth-drape": "./src/solvers/cloth-drape.mjs",

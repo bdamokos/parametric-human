@@ -1,0 +1,357 @@
+// Shared tools for procedural hairstyles: the scalp fit, the solid backing,
+// tapered locks and the mount that puts a style on both levels of detail.
+// Patterns use millimetres in the fitted head socket. Only the free ends that
+// reach the shoulders need a skin.
+import {
+  BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, MathUtils, Mesh,
+  MeshStandardMaterial, SkinnedMesh, Uint16BufferAttribute, Vector3,
+} from 'three';
+import { contract } from '../contract.mjs';
+import { fittedPositions } from '../garment.mjs';
+import { worldPoint } from '../math.mjs';
+import { strandCards, strandMaterial } from '../strands.mjs';
+import { compress, coverFor } from './cover.mjs';
+
+const { sin, cos, abs, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
+export const v = (x, y, z) => new Vector3(x, y, z);
+export const tau = PI * 2;
+
+// A convex envelope of the scalp. Work in a unit ball first, so that a
+// support plane at the temples doesn't widen the crown. Leave the ears and
+// brow out of the fit. Use the same envelope for both levels of detail.
+export function scalp(figure) {
+  const origin = worldPoint(figure.socket('head'));
+  const eye = worldPoint(figure.bones.eye_l).sub(origin).multiplyScalar(1000);
+  const centre = v(0, eye.y + 16, -2);
+  const body = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);
+  const points = fittedPositions(body), crown = [], sides = [], radii = v(0, 0, 0);
+  for (let k = 0; k < points.length; k += 3) {
+    const p = v().fromArray(points, k).sub(origin).multiplyScalar(1000).sub(centre);
+    // The temples and cheekbones only tell how far the envelope stands off.
+    if (k % 2 === 0 && p.y >= -30 && p.y < -5 && p.z > -22) sides.push(p);
+    if (p.y < -76 || (p.y < -5 && p.z > -22)) continue;
+    if (p.y > 0) radii.x = Math.max(radii.x, abs(p.x));
+    radii.y = Math.max(radii.y, p.y);
+    radii.z = Math.max(radii.z, -p.z);
+    crown.push(p);
+  }
+  for (const p of [...crown, ...sides]) p.divide(radii);
+  const reach = d => {
+    let support = 0;
+    for (const p of crown) support = Math.max(support, d.dot(p));
+    return support;
+  };
+  // A support plane stands off the skin wherever the head is flatter than
+  // the ball, by a centimetre above some foreheads. Measure that gap on a
+  // map of directions around the crown and keep the least of each
+  // neighbourhood, so that the envelope settles on the skin without ever
+  // dipping below it.
+  const size = 56, gaps = new Float32Array(size * size).fill(Infinity);
+  const cell = d => {
+    const r = Math.acos(MathUtils.clamp(d.y, -1, 1)) / tau / (Math.hypot(d.x, d.z) || 1);
+    return [(r * d.x + .5) * size - .5, (r * d.z + .5) * size - .5];
+  };
+  const at = (i, j) => gaps[MathUtils.clamp(i, 0, size - 1) + size * MathUtils.clamp(j, 0, size - 1)];
+  const around = (k, reach) => {
+    const values = [];
+    for (let a = -reach; a <= reach; a++) for (let b = -reach; b <= reach; b++) values.push(at(k % size + a, floor(k / size) + b));
+    return values;
+  };
+  for (const p of [...crown, ...sides]) {
+    const length = p.length(), d = p.clone().divideScalar(length), [i, j] = cell(d).map(Math.round);
+    const k = MathUtils.clamp(i, 0, size - 1) + size * MathUtils.clamp(j, 0, size - 1);
+    gaps[k] = Math.min(gaps[k], reach(d) - length);
+  }
+  // Close the holes between vertices. Directions without skin, such as the
+  // face and below the nape, keep the plane.
+  for (let pass = 0; pass < 2; pass++) gaps.set(Array.from(gaps, (gap, k) => {
+    const known = around(k, 1).filter(Number.isFinite);
+    return gap === Infinity && known.length > 4 ? Math.min(...known) : gap;
+  }));
+  for (let k = 0; k < gaps.length; k++) if (gaps[k] === Infinity) gaps[k] = 0;
+  gaps.set(Array.from(gaps, (_, k) => Math.min(...around(k, 2))));
+  gaps.set(Array.from(gaps, (_, k) => around(k, 1).reduce((sum, value) => sum + value) / 9));
+  function gap(d) {
+    const [x, y] = cell(d), i = floor(x), j = floor(y), u = x - i, w = y - j;
+    return lerp(lerp(at(i, j), at(i + 1, j), u), lerp(at(i, j + 1), at(i + 1, j + 1), u), w);
+  }
+  function offset(direction, distance) {
+    const d = direction.clone().normalize();
+    const support = reach(d) - gap(d);
+    const normal = d.clone().divide(radii).normalize();
+    return d.multiply(radii).multiplyScalar(support).add(centre).addScaledVector(normal, distance);
+  }
+  return { origin, centre, radii, offset };
+}
+
+// Rows form circular sections from root to tip. At either end a single
+// vertex closes the section without a ring of zero-area triangles.
+export const guideSamples = 9;
+export function surface(cards) {
+  const positions = [], triangles = [], colors = [], bind = [], guides = [], keys = new Map();
+  let previous, current = -1, along = 0;
+  function row(count, point, first = false, shade = () => .77) {
+    const start = positions.length / 3;
+    for (let i = 0; i < count; i++) {
+      const angle = tau * i / count, value = shade(angle);
+      point(angle).toArray(positions, positions.length);
+      colors.push(value, value, value);
+      bind.push(current, along);
+    }
+    if (!first) {
+      const n = start - previous;
+      for (let i = 0; i < Math.max(n, count); i++) {
+        const a = previous + i % n, b = previous + (i + 1) % n;
+        const c = start + i % count, d = start + (i + 1) % count;
+        if (n > 1) triangles.push(a, b, c);
+        if (count > 1) triangles.push(b, d, c);
+      }
+    }
+    previous = start;
+  }
+
+  // Guide chains for motion. Locks that share a key swing together on the
+  // average of their centrelines. Without a key a lock has its own guide.
+  function guide(key, path) {
+    if (key === undefined || !keys.has(key)) {
+      guides.push({ points: Array.from({ length: guideSamples }, () => v(0, 0, 0)), count: 0 });
+      if (key !== undefined) keys.set(key, guides.length - 1);
+    }
+    const index = key === undefined ? guides.length - 1 : keys.get(key), chain = guides[index];
+    chain.points.forEach((p, i) => p.add(path(i / (guideSamples - 1))));
+    chain.count++;
+    return index;
+  }
+  // Rows added from here on follow guide `index` at `t` along it. -1 releases.
+  function follow(index, t = 0) {
+    current = index;
+    along = t;
+  }
+  return { row, positions, triangles, colors, cards, bind, guides, guide, follow };
+}
+
+
+// The classic rule for free lengths. Side locks stay with the jaw. Behind
+// the neck, hand the weight over to the upper spine before the tips reach
+// the shoulders. Takes millimetres in the head frame, returns the share of
+// spine_03.
+export function backWeight(x, y, z) {
+  const backShare = smoothstep(-z, 0, 100);
+  return smoothstep(-y, 38 - backShare * 38, 169 - backShare * 18);
+}
+
+// Millimetres in the head frame become metres in the head socket, or, with a
+// weight rule, a skin shared between the head and the upper spine. Headwear
+// in the recipe presses the hair under it against the scalp first.
+export function geometry({ positions, triangles, colors, uv, bind }, figure, fit, weight, cover) {
+  const g = new BufferGeometry().setIndex(triangles);
+  const indices = [], weights = [];
+  const head = figure.skeleton.bones.indexOf(figure.bones.head);
+  const back = figure.skeleton.bones.indexOf(figure.bones.spine_03);
+  for (let i = 0; i < positions.length; i += 3) {
+    const p = v().fromArray(positions, i);
+    if (cover) compress(p, fit, cover);
+    if (weight) {
+      const w = weight(p.x, p.y, p.z);
+      indices.push(head, back, 0, 0);
+      weights.push(1 - w, w, 0, 0);
+    }
+    p.multiplyScalar(.001);
+    if (weight) p.add(fit.origin);
+    p.toArray(positions, i);
+  }
+  g.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  g.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  if (weight) {
+    g.setAttribute('skinIndex', new Uint16BufferAttribute(indices, 4));
+    g.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4));
+  }
+  if (uv) g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  // Not a vertex attribute. A motion solver reads which guide each vertex of
+  // the free lengths follows, and how far along it.
+  if (weight && bind) {
+    g.userData.guide = { index: Int16Array.from(bind.filter((_, i) => i % 2 === 0)), along: Float32Array.from(bind.filter((_, i) => i % 2)) };
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+// Elevations around the brow, temples, ear cut-outs and nape.
+export const outline = [
+  [0, .45], [.44, .51], [.68, .47], [.88, .30], [1.01, .21],
+  [1.10, -.21], [1.16, -.22], [1.25, .02], [1.47, .05],
+  [1.66, .05], [1.87, -.04], [2, -.24], [2.13, -.48],
+  [2.37, -.60], [2.71, -.54], [PI, -.44],
+];
+export function elevation(angle) {
+  const a = Math.min(angle, tau - angle);
+  const k = outline.findIndex(([end]) => a <= end);
+  if (!k) return outline[0][1];
+  const [start, y] = outline[k - 1], [end, next] = outline[k];
+  return lerp(y, next, smoothstep(a, start, end));
+}
+
+// Average neighbouring samples around the corners of the sideburns.
+// Adjacent cards can then fan out over the ear without folding back.
+export function hairlineHeight(angle) {
+  const at = delta => elevation(MathUtils.euclideanModulo(angle + delta, tau));
+  return .4 * at(0) + .2 * (at(-.05) + at(.05)) + .1 * (at(-.10) + at(.10));
+}
+
+// The close layer over the scalp, from the crown to the hairline, and the
+// comb of fine cards that breaks up its edge. `axis` is the height of the
+// point the flow lines converge on, `crest` lifts a swept front, `parted`
+// combs down from a parting and `tied` combs towards the axis.
+export function cap({ row, cards }, { centre, offset }, { axis = .62, crest = false, parted = false, tied = false } = {}, low) {
+  const short = crest;
+  const depth = Math.sqrt(1 - axis * axis);
+  const count = low ? 80 : cards ? 96 : 192, rows = low ? 20 : cards ? 25 : 54;
+  // Flow lines converge on the tie. Vary their spacing and phase along a
+  // lock so that the surface doesn't read as concentric lathe rings.
+  function point(angle, t, edge = 1) {
+    const end = cards ? hairlineHeight(angle) : elevation(angle) + .012 * sin(13 * angle) + .008 * sin(25 * angle);
+    const base = 1.48 - .47 * cos(angle);
+    const arc = t * base + smoothstep(t, .57, 1) * (Math.acos(end) - base);
+    const d = v(sin(arc) * sin(angle), cos(arc), sin(arc) * cos(angle));
+    const x = d.x + (short ? .38 * d.y : 0), y = d.y * depth + d.z * axis;
+    const a = Math.atan2(x, y) + .11 * d.z + .025 * sin(5 * d.y + 2 * d.x);
+    const wave = 27 * a + .8 * sin(7 * a) + .33 * sin(11 * a - d.z);
+    const ridges = smoothstep(x * x + y * y, .02, .30) * (1 - .7 * smoothstep(abs(d.x), .76, .93)) *
+      (.98 * cos(wave) + .58 * cos(15 * a + 1.5 * d.x) - (low ? 0 : .39 * cos(2 * wave)));
+    const lift = short ? 12 * smoothstep(d.y, .35, .9) * smoothstep(d.z, -.5, .4) : 0;
+    const volume = 6 + 4 * d.y + lift + (cards ? .34 : 1) * ridges;
+    const nape = smoothstep(-d.z, .63, .85) * smoothstep(-d.y, .16, .40);
+    return offset(d, 3.2 + 3 * nape + edge * (.36 + .64 * smoothstep(1 - t, 0, .12)) * volume);
+  }
+  // Recess the opaque backing behind the strands, especially at the
+  // forehead where the first few rows of the comb are still translucent.
+  const edge = cards ? .86 : 1, loft = cards ? .19 : 1;
+  row(1, () => point(0, 0, loft), true);
+  for (let k = 1; k <= rows; k++) row(count, angle => point(tau - angle, edge * k / rows, loft));
+  row(count, angle => point(tau - angle, edge, 0));
+  if (!cards) return;
+  // Continue the comb from the nape into the tie. Avoid laying a vertical
+  // strip across the locks sweeping back from the temples.
+  function comb(angle, t) {
+    if (parted) return point(angle, .91 * t, .7);
+    if (!tied) return point(angle, t);
+    const h = hairlineHeight(angle), r = Math.sqrt(1 - h * h);
+    const root = v(r * sin(angle), h, r * cos(angle));
+    const d = root.lerp(v(0, axis, -depth), 1 - t);
+    d.y += .29 * sin(PI * t) * smoothstep(cos(angle), -.55, .28);
+    d.x += .09 * sin(angle) * sin(PI * t);
+    d.normalize();
+    const temple = smoothstep(abs(d.x), .76, .9);
+    const distance = 4.8 + 4 * temple + smoothstep(1 - t, -.025, .13) * (6 + 4 * d.y);
+    return offset(d, distance);
+  }
+  cards.hairline(comb, centre);
+}
+
+// Sweep a fluted elliptical section along a centreline. The radial vector
+// points away from the head, keeping a broad ribbon flat against the scalp.
+export function lock(hair, low, path, steps, radial, size, sides = 18, feather = 0, key) {
+  const { row, cards } = hair, guide = hair.guide(key, path);
+  const count = cards ? (low ? 5 : 7) : low ? 8 : sides;
+  const n = low ? Math.ceil(steps / 2) : steps, frames = [];
+  // Subtle differences between neighbouring locks and darker fine grooves.
+  const tone = .96 + .09 * cos(.37 * path(.4).x);
+  let previous;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, p = path(t), [width, thickness] = size(t);
+    const tangent = path(Math.min(t + .001, 1)).sub(path(Math.max(t - .001, 0))).normalize();
+    const side = tangent.clone().cross(radial(p, t)).normalize();
+    if (previous && previous.dot(side) < 0) side.negate();
+    previous = side;
+    const out = side.clone().cross(tangent);
+    if (cards) {
+      // Carry the translucent ends beyond their backing, so a lock
+      // separates into strands at the bottom instead of a solid spike.
+      const centre = feather ? p.clone().addScaledVector(tangent, feather * smoothstep(t, .76, 1)) : p;
+      frames.push({ p: centre, side, out, width, thickness, t });
+      if (i % 2 && i !== n) continue;
+    }
+    hair.follow(guide, t);
+    row(i === 0 || i === n ? 1 : count, angle => {
+      if (i === 0 || i === n) return p;
+      const relief = cards ? .73 * (1 - smoothstep(t, .81, 1)) : low ? 1 : 1 + .064 * cos(11 * sin(angle) + t * 1.6);
+      return p.clone().addScaledVector(side, width * sin(angle) * (cards ? relief : 1)).addScaledVector(out, thickness * cos(angle) * relief);
+    }, i === 0, angle => tone + .13 * cos(11 * sin(angle) + t * 1.6) - .21 * (1 - smoothstep(t, 0, .23)));
+  }
+  hair.follow(-1);
+  cards?.lock(frames, guide);
+}
+
+// Separate ribbons comb the loose edges into the knot or tie.
+export function gather(hair, { centre, offset }, low, axis) {
+  const tie = v(0, axis, -Math.sqrt(1 - axis * axis));
+  const reach = hair.cards ? 14 : 10;
+  for (let i = -reach; i <= reach; i++) {
+    const angle = i * .225;
+    const h = hair.cards ? hairlineHeight(angle) + .045 : Math.max(.12, elevation(abs(angle)) + .025);
+    const root = v(sin(angle) * Math.sqrt(1 - h * h), h, cos(angle) * Math.sqrt(1 - h * h));
+    const curve = [];
+    for (let j = 0; j <= 10; j++) {
+      const t = j / 10;
+      const d = root.clone().lerp(tie, t);
+      d.y += (.38 - .012 * abs(i)) * sin(PI * t) * (hair.cards ? smoothstep(cos(angle), -.55, .28) : 1);
+      d.x += (.12 * sin(angle) + .04 * cos(angle)) * sin(PI * t);
+      d.normalize();
+      const clearance = hair.cards ? 5.3 + smoothstep(-d.y, .03, .42) * 4 : 4.3;
+      curve.push(offset(d, clearance + smoothstep(t, 0, .22) * (1.7 + 4 * d.y) + (4 + 1.5 * sin(i * 3.6)) * sin(PI * t)));
+    }
+    const path = new CatmullRomCurve3(curve);
+    lock(hair, low, t => path.getPoint(t), 28, p => p.clone().sub(centre),
+      t => [1 + (4 + 6 * smoothstep(t, 0, .15)) * (1 - t ** 3), 1.5 + 3.5 * sin(PI * t)], 12);
+  }
+}
+
+// A hairstyle for the library. `build` lays out one level of detail:
+//   build({ id, crown, lengths, fit, low, detailed, studio, options, figure })
+// `crown` rides on the head socket. Anything added to `lengths` is skinned
+// between the head and the upper spine by `weight`. Both are surfaces with
+// `row` for the solid backing and, at card detail, `cards` for the strands.
+// Build everything that hangs or lifts free with lock() into `lengths`, so
+// that it has guide chains for motion. `structure` tells a motion solver how
+// the free hair behaves: straight, wavy, curly, coily, tail or braid.
+export function defineStyle(id, build, {
+  families = ['female', 'male'], tint = '#4d3025', roughness = .86,
+  weight = backWeight, cards = strandCards, strands = strandMaterial, structure = 'straight',
+} = {}) {
+  return {
+    families,
+    install({ figure, options, addMesh, own }) {
+      const fit = scalp(figure);
+      const color = options.color ?? tint, studio = figure.quality === 'studio';
+      const detailed = (figure.detail?.hair ?? (figure.quality === 'low' ? 'solid' : 'cards')) === 'cards';
+      const material = own(new MeshStandardMaterial({ name: 'Hair_' + id, color, vertexColors: true, roughness }));
+      const fibres = detailed && strands(id, color, studio, own, figure.meta.appearance?.hairSample);
+      const cover = coverFor(figure.recipe);
+      for (const lod of [0, 1]) {
+        const low = lod === 1;
+        const create = () => surface(detailed ? cards(studio, low) : null);
+        const crown = create(), lengths = create();
+        build({ id, crown, lengths, fit, low, detailed, studio, options, figure });
+        // Guide chains in the space of the skinned lengths, in metres.
+        const guides = lengths.guides.map(({ points, count }) => points.map(p => {
+          p.divideScalar(count);
+          if (cover) compress(p, fit, cover);
+          return p.multiplyScalar(.001).add(fit.origin).toArray();
+        }));
+        function mount(part, skin, mat = material) {
+          const g = own(geometry(part, figure, fit, skin && weight, cover));
+          const mesh = skin ? new SkinnedMesh(g, mat) : new Mesh(g, mat);
+          mesh.name = 'LOD' + lod + '_hair_' + id + (skin ? '_lengths' : '') + (part.uv ? '_cards' : '');
+          mesh.castShadow = mesh.receiveShadow = true;
+          mesh.frustumCulled = false;
+          mesh.userData.contact = false;
+          if (skin) mesh.userData.hair = { style: id, structure, guides };
+          addMesh(mesh, skin ? { lod } : { socket: 'head', lod });
+          if (part.cards) mount(part.cards, skin, fibres);
+        }
+        mount(crown, false);
+        if (lengths.triangles.length) mount(lengths, true);
+      }
+    },
+  };
+}

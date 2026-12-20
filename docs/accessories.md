@@ -1,11 +1,12 @@
 # Accessories
 
-Each `accessories` entry takes a part ID or `{ id, socket, color }`. Omit `socket` to use the default. An unsupported [socket](../CONTRACT.md#sockets) throws.
+Each `accessories` entry takes a part ID or `{ id, socket, color, ...options }`. Omit `socket` to use the default. An unsupported [socket](../CONTRACT.md#sockets) throws.
 
 ```js
 import { assembleHuman } from 'parametric-human';
 
 const human = assembleHuman(base, {
+  hair: { id: 'low_ponytail', color: '#2e1d19' },
   wardrobe: ['basic_top', 'trousers'],
   pose: {
     surfaceY: 0,
@@ -15,36 +16,297 @@ const human = assembleHuman(base, {
     },
   },
   accessories: [
-    'glasses', 'collar', 'stud', { id: 'stud', socket: 'ear_r' },
-    { id: 'watch', color: '#563222' },
-    { id: 'bracelet', socket: 'wrist_r' },
-    { id: 'ring', socket: 'finger_index_r', color: '#cdd2d7' },
+    'round_wire', 'pendant', 'huggie', { id: 'huggie', socket: 'ear_r' },
+    { id: 'dress_watch', color: '#563222', time: '16:42' },
+    { id: 'chain_bracelet', socket: 'wrist_r' },
+    { id: 'signet_ring', socket: 'finger_index_r', color: '#cdd2d7' },
   ],
 });
 ```
 
-| Part | Default socket | Alternatives | `color` |
+`library.accessories.ids()` lists every ID and `library.accessories.get(id).sockets` the sockets of a part, default first. A part can appear once per socket. Earrings and earbuds are single pieces, so add one entry per ear.
+
+## Catalog
+
+The last column names what `color` tints. [Options](#options) lists the other settings.
+
+### Eyewear
+
+Socket `head`.
+
+| ID | Piece | `color` |
+| --- | --- | --- |
+| `glasses` | Panto frames | Frame and temples |
+| `round_wire` | Round wire frames | Metal frame |
+| `rectangle_acetate` | Tortoise rectangle frames | Frame and temples |
+| `cat_eye` | Cat-eye frames in clear acetate | Frame and temples |
+| `aviator` | Aviator sunglasses | Metal frame |
+| `browline` | Browline frames | Brow bar and temple tips |
+| `bold_acetate` | Bold acetate sunglasses | Frame and temples |
+| `rimless` | Rimless frames | Bridge and temples |
+| `glasses_chain` | Chain that hangs from the temples | Chain |
+
+List `glasses_chain` after the glasses it hangs from, so that its loops fit their temples.
+
+### Hats
+
+Socket `head`.
+
+| ID | Piece | `color` |
+| --- | --- | --- |
+| `beanie` | Ribbed beanie | Knit |
+| `baseball_cap` | Baseball cap | Panels, bill and strap |
+| `fedora` | Felt fedora | Felt |
+| `sun_hat` | Straw sun hat | Straw |
+| `bucket_hat` | Bucket hat | Cotton |
+| `flat_cap` | Tweed flat cap | Tweed |
+
+### Hair accessories
+
+Socket `head`.
+
+| ID | Piece | `color` |
+| --- | --- | --- |
+| `headband` | Headband | Band |
+| `barrette` | French barrette | Plate |
+| `snap_clips` | Pair of snap clips | Clips |
+| `hair_pins` | Three hair pins | Wire |
+| `bandana` | Tied bandana | Ground of the print |
+
+### Earrings
+
+Default socket `ear_l`, alternative `ear_r`.
+
+| ID | Piece | `color` |
+| --- | --- | --- |
+| `stud` | Gem stud | Stone |
+| `hoop_large` | Slim hoop | Metal |
+| `huggie` | Pavé huggie | Metal |
+| `pearl_drop` | Pearl drop | Pearl |
+| `ear_cuff` | Beaded ear cuff | Metal |
+| `ear_climber` | Stone climber | Stones |
+
+### Necklaces
+
+| ID | Piece | Socket | `color` |
 | --- | --- | --- | --- |
-| `glasses` | `head` | | Frame and arms |
-| `collar` | `neck` | | Ribbon behind the pendant |
-| `stud` | `ear_l` | `ear_r` | Stone |
-| `watch` | `wrist_l` | `wrist_r` | Strap |
-| `bracelet` | `wrist_l` | `wrist_r` | Cuff |
-| `ring` | `finger_ring_l` | `finger_<digit>_<side>` | Band |
+| `collar` | Ribbon collar with an oval stone | `neck` | Ribbon |
+| `choker` | Omega choker | `neck` | Metal |
+| `chain` | Curb chain | `chest` | Metal |
+| `pendant` | Bezel pendant | `chest` | Metal |
+| `locket` | Engraved locket | `chest` | Metal |
+| `pearl_strand` | Pearl strand | `chest` | Clasp |
+| `layered_chains` | Layered chains | `chest` | Metal |
+| `bar_necklace` | Bar necklace | `chest` | Metal |
 
-For `finger_<digit>_<side>`, use `thumb`, `index`, `middle`, `ring` or `pinky` with `l` or `r`.
+### Bracelets
 
-[Register custom accessories](../CONTRACT.md#library) in `library.accessories` and pass `addMesh` a mesh in socket coordinates.
+Default socket `wrist_l`, alternative `wrist_r`.
+
+| ID | Piece | `color` |
+| --- | --- | --- |
+| `bracelet` | Enamel cuff | Enamel |
+| `tennis_bracelet` | Tennis bracelet | Setting |
+| `chain_bracelet` | Cable chain bracelet | Links |
+| `cuff_bracelet` | Hammered cuff | Metal |
+| `beaded_bracelet` | Stone bead bracelet | Beads |
+
+### Watches
+
+Default socket `wrist_l`, alternative `wrist_r`. All of them [tell the time](#setting-a-watch).
+
+| ID | Piece | Shows besides hours, minutes and seconds | `color` |
+| --- | --- | --- | --- |
+| `watch` | Field watch | | Strap |
+| `dress_watch` | Dress watch | | Strap |
+| `gmt_watch` | GMT travel watch | Day of the month, 24-hour hand | Case and bracelet |
+| `saxon_watch` | Dress watch with a large date | Day of the month | Strap |
+| `snow_dial_watch` | Snow dial watch | Day of the month, power reserve | Case and bracelet |
+| `mountain_dial_watch` | Mountain dial watch | Day of the month | Strap |
+| `digital_watch` | Everyday digital watch | Weekday, day, mode marks | Case and strap |
+| `steel_digital_watch` | Retro steel digital watch | Weekday, day, mode marks | Case and bracelet |
+| `rugged_digital_watch` | Shock-resistant digital watch | Weekday, day, mode marks | Case and strap |
+| `multisport_watch` | Multisport GPS watch | Weekday, day, activity, sunrise, battery | Strap |
+| `running_watch` | Running GPS watch | Weekday, day, training | Strap |
+| `smart_watch` | Smartwatch | Weekday, day, activity, battery | Sport strap |
+| `round_smart_watch` | Round smartwatch | Weekday, day, activity, battery | Strap |
+| `fitness_band` | Fitness band | Weekday, day, activity, battery | Strap |
+
+The default face of `round_smart_watch` and the face of `fitness_band` leave out the seconds. The analog smartwatch face leaves out the weekday.
+
+### Rings
+
+Every ring fits `finger_<digit>_<side>`, with `thumb`, `index`, `middle`, `ring` or `pinky` and `l` or `r`.
+
+| ID | Piece | Default socket | `color` |
+| --- | --- | --- | --- |
+| `ring` | Plain band | `finger_ring_l` | Metal |
+| `signet_ring` | Oval signet | `finger_pinky_l` | Metal |
+| `solitaire_ring` | Solitaire | `finger_ring_l` | Metal |
+| `eternity_band` | Eternity band | `finger_ring_l` | Metal |
+| `cocktail_ring` | Halo cocktail ring | `finger_middle_l` | Metal |
+| `dome_ring` | Dome ring | `finger_index_l` | Metal |
+
+### Earbuds and headphones
+
+Earbuds default to `ear_l` and also fit `ear_r`. Headphones use `head`.
+
+| ID | Piece | `color` |
+| --- | --- | --- |
+| `earbuds_stem` | Open-fit stem earbud | Shell |
+| `earbuds_pro` | Silicone-tip stem earbud | Shell |
+| `earbuds_pebble` | Pebble earbud | Shell |
+| `headphones_aluminum` | Aluminium over-ear headphones | Cups |
+| `headphones_vintage` | Leather and brass headphones | Leather of the cups and band |
+| `headphones_travel` | Noise-cancelling travel headphones | Cups and band |
+| `headphones_everyday` | Everyday over-ear headphones | Cups and band |
+
+On most of these, a light `color` also brings light soft parts and a dark one dark ones. The stem earbuds and `headphones_vintage` keep theirs.
+
+### Scarves, belt and pins
+
+| ID | Piece | Socket | `color` |
+| --- | --- | --- | --- |
+| `knit_scarf` | Merino scarf | `neck` | Knit and fringe |
+| `neckerchief` | Silk neckerchief | `neck` | Silk |
+| `belt` | Leather belt | `waist` | Leather |
+| `brooch` | Oval brooch | `chest` | Stone |
+| `lapel_pin` | Enamel sprig pin | `chest` | Enamel |
+
+### Bags
+
+Socket `chest`.
+
+| ID | Piece | `color` |
+| --- | --- | --- |
+| `crossbody_bag` | Leather crossbody bag | Leather |
+| `messenger_bag` | Canvas messenger bag | Canvas and webbing |
+| `document_bag` | Structured document bag | Leather |
+| `backpack` | Canvas day pack | Canvas and webbing |
+
+## Options
+
+Every colour option takes a Three.js colour.
+
+| Option | Parts | Values, default first |
+| --- | --- | --- |
+| `lens` | All glasses and sunglasses | Lens tint. The sunglasses have one by default. |
+| `pattern` | `glasses`, `rectangle_acetate`, `cat_eye`, `browline`, `bold_acetate` | `solid`, `tortoise`, `crystal` or `matte`. The default is `tortoise` on `rectangle_acetate`, `crystal` on `cat_eye`, `matte` on `browline` and `solid` on the others. |
+| `stone` | `pendant`, `solitaire_ring`, `eternity_band`, `cocktail_ring` | Colour of the stones. The halo of `cocktail_ring` stays clear. |
+| `material` | `headband` | `satin` or `acetate` |
+| `material` | `barrette` | `tortoise` or `metal` |
+| `set` | `hair_pins` | `bobby` or `pearl` |
+| `knot` | `bandana` | `top` or `nape` |
+| `side` | `barrette`, `snap_clips`, `hair_pins` | `l` or `r`, the side of the head |
+| `side` | `neckerchief`, `brooch`, `lapel_pin` | `l` or `r`, the side of the knot or pin |
+| `side` | `crossbody_bag`, `messenger_bag`, `document_bag` | `l` or `r`, the hip the bag hangs on |
+| `strap` | `smart_watch` | `sport` or `milanese`. The woven steel loop takes no `color`. |
+| `face` | `smart_watch` | `digital` or `analog` |
+| `face` | `round_smart_watch` | `orbit` or `analog` |
+| `case` | `smart_watch`, `round_smart_watch`, `fitness_band` | `midnight`, `silver`, `graphite`, `starlight` or a colour. The defaults are `midnight`, `starlight` and `graphite` respectively. |
+| `metal` | `smart_watch`, `round_smart_watch`, `fitness_band` | `aluminium` (satin) or `steel` (polished) |
+| `size` | `smart_watch`, `round_smart_watch`, `fitness_band` | Case height in millimetres. `smart_watch` picks 41 or 45 to suit the wrist, the others default to 41.2 and 37.2. |
+| `metal`, `accent` | `multisport_watch`, `running_watch` | Colours of the hardware and of the highlights |
+| `time`, `readings` | All watches | [Setting a watch](#setting-a-watch) |
+
+```js
+const human = assembleHuman(base, {
+  hair: 'bob',
+  wardrobe: ['basic_top', 'trousers'],
+  accessories: [
+    { id: 'cat_eye', pattern: 'tortoise', color: '#9a6a3c', lens: '#57533c' },
+    { id: 'barrette', material: 'metal', side: 'r' },
+    { id: 'pendant', stone: '#0f5a5e' },
+    { id: 'brooch', color: '#6b1f2a', side: 'r' },
+    { id: 'smart_watch', case: 'graphite', metal: 'steel', strap: 'milanese', face: 'analog' },
+    { id: 'running_watch', socket: 'wrist_r', color: '#26334a', accent: '#e2722e' },
+    { id: 'solitaire_ring', stone: '#9fc4e8' },
+    { id: 'crossbody_bag', side: 'r' },
+  ],
+});
+```
+
+## Setting a watch
+
+Pass `time` and `readings` when you assemble the figure. `setWatchTime(root, time, readings)` sets every watch under `root` later.
+
+```js
+import { assembleHuman, setWatchTime } from 'parametric-human';
+
+const human = assembleHuman(base, {
+  accessories: [
+    { id: 'multisport_watch', time: '2027-03-09T08:15:00', readings: { heartRate: 71, steps: 2140 } },
+    { id: 'gmt_watch', socket: 'wrist_r', time: '2027-03-09T08:15:00', readings: { gmtOffset: 6 } },
+  ],
+});
+
+// Both watches, with the pulse on the one that shows it.
+setWatchTime(human.root, '2027-03-09T08:16:30', { heartRate: 84 });
+
+// The right wrist only.
+setWatchTime(human.socket('wrist_r'), new Date(), { gmtOffset: -5 });
+```
+
+For a running watch, call `setWatchTime(human.root, new Date())` once a second.
+
+| `time` | Result |
+| --- | --- |
+| `Date` | Local time and date |
+| `'HH:MM'` or `'HH:MM:SS'` | That time on the default date |
+| ISO date and time, such as `'2027-03-09T08:15'` | Read by `new Date`, so local unless it names an offset |
+| `{ hours, minutes, seconds, day, weekday, month, year }` | Any subset. `weekday` counts from 0 for Sunday, `month` from 1. |
+| Omitted | 10:09:36 on Monday 28 December 2026 |
+
+Fields left out of an object take their default, and `weekday` does not follow from the date. Set it together with `day`. No built-in watch shows the month or year. A time that cannot be read throws.
+
+Each `setWatchTime` call sets the time and date afresh: `'21:30'` puts the date back to 28 December. Readings you leave out keep their value.
+
+| Reading | Watches | Meaning | Default |
+| --- | --- | --- | --- |
+| `gmtOffset` | `gmt_watch` | Hours from the main time to the zone of the 24-hour hand | 0 |
+| `reserve` | `snow_dial_watch` | Power reserve from 0 (empty) to 1 (full) | 0.7 |
+| `hour24` | Three digital watches | `false` counts 12 hours and lights PM after noon | `true` |
+| `alarm` | Three digital watches | Lights the alarm mark | `false` |
+| `signal` | Three digital watches | Lights the hourly signal mark | `false` |
+| `heartRate` | `multisport_watch` | Beats per minute | 58 |
+| | `running_watch` | Beats per minute | 142 |
+| | Smartwatches and `fitness_band` | Beats per minute | 64 |
+| `steps` | `multisport_watch` | Steps today | 6482 |
+| | Smartwatches and `fitness_band` | Steps today | Grows with the time of day, up to 9600 at 21:00 |
+| `stepGoal` | `multisport_watch`, smartwatches and `fitness_band` | Steps that fill the gauge | 10000 |
+| `battery` | `multisport_watch` | Charge in percent | 86 |
+| | Smartwatches and `fitness_band` | Charge in percent | 78 |
+| `sunrise` | `multisport_watch` | `'HH:MM'` | `'07:42'` |
+| `distance` | `running_watch` | Kilometres this week | 42.6 |
+| `pace` | `running_watch` | Seconds per kilometre, or `'M:SS'` | 292 |
+
+The smartwatches are `smart_watch` and `round_smart_watch`. The `orbit` face shows steps as a ring and `fitness_band` as a bar, without the count.
+
+## With hair
+
+Hats and headphones press the [hair](hair.md) below them to within about 4 mm of the scalp, so a full style such as `afro` fits under a beanie. Hair below the rim keeps its shape. Only the first hat or pair of headphones in `accessories` does this, so wear one at a time.
+
+Headbands, clips, pins and the bandana are laid on the styled hair and press only the strands under and around them. The band of a pair of headphones also runs over the hair.
+
+Scarves, necklaces and bags are fitted to the body and clothes and leave the hair as it is. [Hair physics](hair-physics.md) does not collide with accessories.
 
 ## Fit and motion
 
-Assembly fits each rigid mesh once for both LODs. Studs use the base’s earlobe landmarks. The glasses have open frames and the watch hands are fixed.
+Assembly measures the skin of the finished figure, and where a part lies on clothes it measures those too. Each mesh serves both LODs. Earrings use the base’s earlobe landmarks and rings ignore the neighbouring fingers.
 
-To fit a band, the assembler samples three cross-sections at both LODs. Each of 64 rays per section stops at the first skin crossing to exclude adjacent fingers. The band follows the outer envelope of the samples. The collar also accounts for the neckline and tilts the pendant away from the shirt.
+| Motion | Parts |
+| --- | --- |
+| Rigid on the socket | Eyewear, hats, hair accessories, earrings, earbuds, headphones, `collar`, bracelets, watches and rings |
+| Skinned to the body and clothes | The other necklaces, scarves, `belt`, `brooch` and `lapel_pin`. The links of `glasses_chain` are skinned and its ends stay on the temples. |
+| Fitted again after every pose | Bags |
 
-Accessories follow their sockets without affecting floor or seat contact. The example uses 12° of shoulder abduction to clear the hips. Tight grips can bring neighbouring fingers into contact with a band. A watch and bracelet on the same socket overlap.
+Skinned necklaces also lift clear of the collarbone when an arm rises or the head turns. This and the fitting of the bags happen in `human.setPose()`. After direct bone edits, update the world matrices and call `human.plugins.get('accessories/<id>@<socket>').afterPose()`.
 
-`HUMAN_BASES=build node --test tests/accessories.test.mjs` checks attachment, disposal, fit and intersections on both bases and LODs with two necklines.
+Accessories never affect floor or seat contact. Parts do not make room for each other, so a watch and a bracelet on the same socket overlap. The example uses 12° of shoulder abduction to clear the hips. Tight grips can bring neighbouring fingers into contact with a band.
+
+The three digital watches sit over a long sleeve. Wear `gmt_watch`, `saxon_watch`, `snow_dial_watch`, `mountain_dial_watch`, `multisport_watch` and `running_watch` with a bare forearm.
+
+After [building both bases](building.md), run `HUMAN_BASES=build node --test tests/accessories*.test.mjs`. The suites check attachment, disposal, fit and intersections on both bases and LODs.
 
 ## Jewellery set
 
@@ -56,6 +318,14 @@ import { jewellery } from 'parametric-human/examples/jewellery';
 const set = jewellery({ side: 'r', metal: '#e0b478', stone: '#197e81' });
 const dressed = assembleHuman(base, {
   wardrobe: ['basic_top', 'trousers', 'shoes'],
-  accessories: [{ id: 'watch', socket: 'wrist_r' }],
+  accessories: [{ id: 'dress_watch', socket: 'wrist_r' }],
 }, { plugins: [set] });
 ```
+
+Name the `socket` of your own pieces, even the default one. The plugin knows the default sockets of `stud`, `ring`, `bracelet` and `watch` only.
+
+## Custom accessories
+
+[Register custom accessories](../CONTRACT.md#library) in `library.accessories` and pass `addMesh` a mesh in socket coordinates.
+
+To let `setWatchTime` drive a custom watch, give a mesh a `userData.setTime(clock, readings)` function. `clock` holds the fields of the time above and the clockwise angles `hour`, `minute`, `second` and `day24` in radians from twelve. `readings` is whatever the caller passed, or `undefined`.
