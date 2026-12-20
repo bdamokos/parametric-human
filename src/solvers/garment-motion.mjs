@@ -125,9 +125,11 @@ function prepare(figure, registered) {
     const apply = panels.map(({ kind, data }) => factories[kind](figure, mesh, data, moving));
     if (moving.includes(1)) pieces.push({ mesh, apply, surface: surface(mesh.geometry, moving) });
   }
-  // Inner cloth supplies the contact surface, in either recipe order.
-  const skirts = new Set(registered.filter(p => p.kind === 'skirt').map(p => p.mesh));
-  return pieces.sort((a, b) => skirts.has(b.mesh) - skirts.has(a.mesh));
+  // The animated skirt supports the coat and moving laces support the
+  // trouser cuffs. Resolve both inner surfaces first in either recipe order.
+  const inner = new Set(registered.filter(p => p.kind === 'skirt' || p.mesh.material.name === 'Garment_feet')
+    .map(p => p.mesh));
+  return pieces.sort((a, b) => inner.has(b.mesh) - inner.has(a.mesh));
 }
 
 export function createGarmentMotion(figure) {

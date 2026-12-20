@@ -8,18 +8,17 @@ const { clamp, lerp, smoothstep } = MathUtils;
 
 // Measure in the neutral stance. The base has splayed thighs and shins.
 // Leaving either angle in the draft makes the hem tilt when the leg stands.
-export function trouserBlock(figure, body, spec, share) {
+export function trouserBlock(figure, body, spec, share, cut) {
   const belt = waist(figure), boots = !spec.shorts && share < .89;
-  const dressShoe = spec.pressed && has(figure.recipe, 'oxford_shoes', 'derby');
-  // Open Derby quarters stand proud of the vamp at either side.
-  // Keep the side turn clear while the back rests against the heel.
-  const openLacing = dressShoe && has(figure.recipe, 'derby');
-  const laces = !spec.shorts && !boots && has(figure.recipe, 'court_sneaker', 'runner', 'shoes');
-  const vamp = spec.elastic || spec.shorts || boots ? 0
-    : dressShoe ? .025 : laces ? .016 : has(figure.recipe, 'derby', 'penny_loafer', 'block_heel', 'oxford_shoes') ? .011 : 0;
-  const jogger = spec.style === 'jogger';
-  const aboveAnkle = dressShoe ? .006 : jogger ? .046 : laces ? .013 : .012;
-  const tapered = !boots && (spec.pressed || spec.style === 'denim');
+  const jogger = spec.style === 'jogger', denim = spec.style === 'denim';
+  const shod = boots || has(figure.recipe, 'court_sneaker', 'runner', 'shoes',
+    'derby', 'penny_loafer', 'block_heel', 'oxford_shoes');
+  if (cut !== undefined && (spec.shorts || jogger || !['none', 'half', 'single'].includes(cut))) {
+    throw new RangeError("Expected break 'none', 'half' or 'single' on long, non-elastic trousers");
+  }
+  const stack = !spec.shorts && !jogger && shod && (cut ?? (denim ? 'single' : 'half'));
+  const aboveAnkle = jogger ? .046 : .012;
+  const tapered = spec.pressed || denim;
   function leg(side, sign) {
     const point = name => worldPoint(figure.bones[name + '_' + side]);
     const hip = point('thigh'), knee = point('calf'), ankle = point('foot');
@@ -71,16 +70,13 @@ export function trouserBlock(figure, body, spec, share) {
   const offset = tapered && outside > inside ? .5 * (outside + inside) : 0;
   const depth = tapered ? max(opening + .011, heel + .019) : opening + .009;
   const advance = tapered ? clamp(depth - heel - .019, 0, .009) : 0;
-  // A single sloping cut from the counter to the lacing. A local lift
-  // just over the tongue would leave two pointed corners at the sides.
-  const followsShoe = dressShoe || (laces && tapered);
-  const slope = openLacing ? .0168 : .016;
-  // The full-length cut seats on the vamp even in a static pose.
-  // Reserve the entire 55 mm tongue travel here so the optional
-  // motion solver only adds the slower pull from the bent knee.
-  const contact = followsShoe ? .055 : boots ? 0 : vamp + aboveAnkle - .012;
-  return { belt, rise, fork, cap, hem, width, kneeWidth, opening, boots, followsShoe, vamp, contact, shorts: spec.shorts,
-    tapered, offset, depth, advance, slope,
+  // Extra grain below the free hang. The shoe takes it up in a fold,
+  // then the knee draws it out again in a stride.
+  const slack = stack === 'single' ? .019 : stack === 'half' ? .007 : 0;
+  const slope = boots ? .003 : .014 + .32 * slack;
+  const drop = boots ? 0 : .0055;
+  return { belt, rise, fork, cap, hem, width, kneeWidth, opening, boots, stack, slack, slope, drop, shorts: spec.shorts,
+    tapered, offset, depth, advance, contact: aboveAnkle - .012,
     hike: spec.shorts ? .041 : 0,
     front: front + ease, back: back - ease, legs: [left, right] };
 }
@@ -123,7 +119,6 @@ export function rigBlock(figure, fit) {
   const joint = key => figure.skeleton.bones.indexOf(figure.bones[key]);
   const pelvis = joint('pelvis');
   const indices = legs.map(({ side }) => [joint('thigh_' + side), joint('calf_' + side), joint('calf_half_' + side)]);
-  const feet = fit.followsShoe && legs.map(({ side }) => joint('foot_' + side));
   const q = new Vector3();
   return (leg, x, d, z, anchor) => {
     const { hip, knee, lower, sign } = leg;
@@ -148,12 +143,8 @@ export function rigBlock(figure, fit) {
         if (!part) continue;
         const axis = legs[j], [thigh, calf, half] = indices[j];
         const support = half < 0 ? 0 : 2 * shin * (1 - shin) * (.96 - .95 * rear);
-        // The extra length at the back wraps the shoe counter.
-        // Let it tip with the heel, leaving the front break free.
-        const heel = feet ? smoothstep(d, fit.hem - .151, fit.hem - .028) * smoothstep(-delta, .015, .062) : 0;
         add(thigh, weight * part * (1 - shin - support / 2));
-        add(calf, weight * part * (shin - support / 2 - heel));
-        if (heel) add(feet[j], weight * part * heel);
+        add(calf, weight * part * (shin - support / 2));
         add(half, weight * part * support);
         q.copy(straight).sub(axis.hip).applyQuaternion(axis.upper).add(axis.hip).sub(straight);
         p.addScaledVector(q, part * (1 - shin));

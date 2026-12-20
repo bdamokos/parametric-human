@@ -261,15 +261,15 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     light *= 1 - .21 * join * bell((t + .5) / .013);
     let wash = 0;
     if (style === 'cargo') {
-      fullness += cargoFolds(left, t, d - fork, s, h - cuff)
+      fullness += cargoFolds(left, t, d - fork, s, h - cuff, fit.stack)
         * smoothstep(drop, .004, .058) * smoothstep(h, cuff, cuff + .023);
     } else {
-      if (linen) fullness += smoothstep(drop, .012, .194) * linenDrape(left, t, d - fork, s, h - cuff);
+      if (linen) fullness += smoothstep(drop, .012, .194) * linenDrape(left, t, d - fork, s, h - cuff, fit.stack);
       const hipLine = release * hipFold(left, t, d - fork + .010 * bias * (u + .3 * sign)
         + (1 - release) * (.050 * sign - .16 * u)) * smoothstep(drop, 0, .071);
       const knee = shorts ? 0 : release * kneeFold(left, t, s + bias * (.016 * sign + .022 * u));
       const stack = h - cuff + bias * (.012 * sign + .022 * u) * smoothstep(h, cuff, cuff + .043);
-      const breakLine = shorts || linen ? 0
+      const breakLine = shorts || linen || fit.stack ? 0
         : release * ankleFold(left, t, stack, denim, pressed) * smoothstep(h, cuff, cuff + .016);
       // A pressed crease braces the front of the leg, leaving just
       // one shallow break where the trouser rests on the vamp.
@@ -295,15 +295,14 @@ export function cutter(figure, fit, rim, spec, main, trim) {
       if (d <= fork) x = 0;
       else x = max(x, .007 * smoothstep(d, fork, fork + .049));
     }
-    let rise = tilt * v + fit.vamp * vamp + .0018 * u * sign;
+    let rise = tilt * v + .0018 * u * sign;
     if (shorts) rise = track ? .028 * bell((t - 1) / .31) : .035 * smoothstep(-v, .03, .87);
-    else if (fit.followsShoe) {
-      rise = fit.slope * (1 + v) - .011 + .0013 * u * sign;
-      if (pressed) {
-        // Drop the back and sides over the quarters. The lower counter
-        // is fuller, so let out the return while keeping the laces clear.
-        rise -= .007 * (1 - smoothstep(v, -.12, .78));
-        z -= .002 * smoothstep(-v, .32, .94) * (1 - smoothstep(h, 0, .082));
+    else if (fit.stack) {
+      rise = fit.slope * v - fit.drop * u * u;
+      // Let the turned edge lap the throat while keeping the pressed
+      // grain straight above it. Ease the back around the counter.
+      if (fit.tapered && !boots) {
+        z += (.002 + .005 * v) * (1 - smoothstep(h, .009, .067));
       }
     } else if (!boots && !spec.elastic) {
       // Let the two side seams settle independently where the hem
@@ -319,6 +318,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     if (!detail && wash > 0) color.addScalar(.012 * wash);
     const result = bind(leg, x, y, z, anchor);
     const stitchData = y > .029 && y < cap + .218 ? { x: sign * x, d: y, z: z - hip.z, relief, overlap: sign * overlap } : null;
-    return { ...result, stitchData, color, uv: [(1.5 - outseam) * .151 / .064, -d / .064] };
+    const hemData = fit.stack && h < .185 ? { leg, h, u, v } : null;
+    return { ...result, hemData, stitchData, color, uv: [(1.5 - outseam) * .151 / .064, -d / .064] };
   };
 }

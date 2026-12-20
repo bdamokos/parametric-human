@@ -23,12 +23,13 @@ export function pantsShell({ figure, body, fit, spec, level, simple, own, main, 
   const rim = waistEdge(figure, body, fit.belt);
   const coarse = simple || level, cut = cutter(figure, fit, rim, spec, main, trim);
   const positions = [], colors = [], uv = [], indices = [], weights = [], joints = [], metalness = [];
-  const stitches = [];
-  function vertex({ p, skin, stitchData, color, uv: coords }, metal = 0) {
+  const stitches = [], hem = [];
+  function vertex({ p, skin, hemData, stitchData, color, uv: coords }, metal = 0) {
     const id = positions.length / 3;
     positions.push(p.x, p.y, p.z);
     colors.push(color.r, color.g, color.b);
     metalness.push(metal);
+    if (hemData) hem.push({ id, ...hemData });
     if (stitchData) stitches.push({ id, ...stitchData });
     uv.push(...coords);
     for (let j = 0; j < 4; j++) {
@@ -100,8 +101,8 @@ export function pantsShell({ figure, body, fit, spec, level, simple, own, main, 
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const mesh = bindGarment(figure, geometry, material, { lod: level });
-  const { update, afterPose, rest } = bendFit(mesh, fit, spec.waist, rim, stitches);
-  if (!spec.shorts) motionPanel(figure, mesh, 'trousers', { legs: fit.legs, rest, boots: fit.boots, contact: fit.contact });
+  const { update, afterPose, rest, cuffs } = bendFit(mesh, fit, spec.waist, rim, stitches, hem);
+  if (!spec.shorts) motionPanel(figure, mesh, 'trousers', { legs: fit.legs, rest, cuffs, boots: fit.boots, contact: fit.contact });
   if (cords.length) motionPanel(figure, mesh, 'cords', cords.map(cord => ({ ...cord, rest })));
 
   // Retain a continuous strip of calf well inside the opening even at
