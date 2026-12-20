@@ -568,6 +568,7 @@ export default {
       "createChainSolver",
       "createHairPhysics",
       "extractHairColliders",
+      "extractWornColliders",
       "createIdleLife",
       "createPortraitAttention",
       "sampleEyeLife",
@@ -649,7 +650,8 @@ export default {
       "HAIR_STRUCTURES",
       "createChainSolver",
       "createHairPhysics",
-      "extractHairColliders"
+      "extractHairColliders",
+      "extractWornColliders"
     ],
     "./solvers/idle-life": [
       "createIdleLife"
