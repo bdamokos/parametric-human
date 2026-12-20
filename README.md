@@ -185,10 +185,9 @@ HUMAN_BASES=build HUMAN_SWEEP=1 npm test
 
 ## Limits
 
-- Waistbands and tight folds can overlap. Hair follows the head and spine without strand dynamics.
-- Arms can intersect the hips and torso at rest. The quickstart uses 13° of shoulder abduction for clearance. Strong axial twist can cause folds overhead.
-- Extreme expression blends can clip the eyelids. See [lid clearance measurements](docs/optics.md#lid-clearance).
-- The rig and solvers are designed for animation and have no clinical validation.
+- Waistbands and tight folds can overlap ([#52](https://github.com/bdamokos/parametric-human/issues/52)); garment and hair dynamics do not simulate full garment-on-garment or strand-level self-collision ([#51](https://github.com/bdamokos/parametric-human/issues/51), [#60](https://github.com/bdamokos/parametric-human/issues/60)).
+- Arms can intersect the hips and torso at rest ([#63](https://github.com/bdamokos/parametric-human/issues/63)). The quickstart uses 13° of shoulder abduction for clearance. Strong axial twist can cause folds overhead ([#64](https://github.com/bdamokos/parametric-human/issues/64)).
+- Extreme expression blends can clip the eyelids ([#65](https://github.com/bdamokos/parametric-human/issues/65)). See [lid clearance measurements](docs/optics.md#lid-clearance).
 
 ## Extending the library
 
