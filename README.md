@@ -76,11 +76,13 @@ For stills with subdivision enabled, call `human.refinePaused()` after the last 
 
 | Registry | Recipe IDs |
 | --- | --- |
-| [Wardrobe](docs/wardrobe.md) | `basic_top` · `basic_shorts` · `long_sleeve` · `trousers` · `jacket` · `shoes` |
+| [Wardrobe](docs/wardrobe.md) | Shirts, knits, outerwear, trousers, shorts, skirts, dresses, evening wear and footwear, such as `basic_top` · `oxford_shirt` · `hoodie` · `blazer` · `jeans` · `wrap_dress` · `dinner_jacket` · `derby` |
 | [Hair](docs/hair.md) | Crops, bobs, long cuts, curls, coils, locs, updos and braids, such as `short` · `pixie` · `lob` · `long_waves` · `afro` · `locs` · `chignon` · `twin_braids` |
-| [Accessories](docs/accessories.md) | Eyewear, hats, hair accessories, jewellery, watches that tell the time, headphones, scarves, belt, pins and bags, such as `glasses` · `fedora` · `pendant` · `gmt_watch` · `knit_scarf` · `backpack` |
+| [Accessories](docs/accessories.md) | Eyewear, hats, hair accessories, jewellery, watches that tell the time, headphones, scarves, belt, pins and bags, such as `glasses` · `fedora` · `pendant` · `gmt_watch` · `headphones_travel` · `knit_scarf` · `backpack` |
 
-The hair and accessory guides list every ID. `library.hair.ids()` and `library.accessories.ids()` return them in code.
+The wardrobe, hair and accessory guides list every ID. `library.wardrobe.ids()`, `library.hair.ids()` and `library.accessories.ids()` return them in code.
+
+For handheld devices, `parametric-human/props/phones` and `parametric-human/props/phone-screen` build four procedural phones with scriptable displays, paired with `createPhoneInteraction` in the [phones guide](docs/phones.md).
 
 ![Close-ups of the glasses and ear stud, pendant collar, watch face, bracelet and ring](docs/media/sockets.webp)
 
@@ -119,7 +121,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 
 For [moving objects](docs/solvers.md#grips-and-loads), `solveGrip` fits the thumb and fingers to a panel, lip, rail or prism corner. `gripTarget` converts that fit into a wrist and finger pose along the path. `assessLoad` estimates the required force or torque.
 
-For seated poses, use `{ seat: true, surfaceY: seatHeight }`. For walking, sample a `planFootsteps` path with `evaluateLocomotionPose`. If a solver rotates the arms or legs, [refresh the helper joints](CONTRACT.md#rig) with `createHelperDriver(human)()` after the last solve.
+For seated poses, use `{ seat: true, surfaceY: seatHeight }`. For walking, sample a `planFootsteps` path with `evaluateLocomotionPose`. For secondary motion on moving figures, step [hair physics](docs/hair-physics.md) with `createHairPhysics` and [garment motion](docs/drape.md) with `createGarmentMotion`. If a solver rotates the arms or legs, [refresh the helper joints](CONTRACT.md#rig) with `createHelperDriver(human)()` after the last solve.
 
 ## Body proportions
 
