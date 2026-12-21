@@ -85,6 +85,12 @@ export function upper(spec) {
         }));
       }
       let sleeves = motionPanels(figure).slice(firstPanel).filter(p => p.kind === 'sleeve');
+      let draped = false;
+      const release = () => {
+        for (const arm of arms) arm.release();
+        web.release();
+        for (const layer of layers.values()) layer.release();
+      };
       return {
         update() {
           if (sleeves) {
@@ -110,12 +116,14 @@ export function upper(spec) {
             }
             sleeves = null;
           }
-          for (const arm of arms) arm.release();
-          web.release();
-          for (const layer of layers.values()) layer.release();
+          release();
+          draped = false;
           for (const fit of fits) fit.update();
         },
         afterPose(state) {
+          // Run again in the same pose, the hook starts from the cloth as cut.
+          if (draped) release();
+          draped = true;
           for (const fit of fits) fit.afterPose(state);
           web.hang();
           for (const arm of arms) arm.press(true);

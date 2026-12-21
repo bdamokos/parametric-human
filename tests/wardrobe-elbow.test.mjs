@@ -196,6 +196,26 @@ test('the rolls of a sleeve travel evenly through every degree of the bend', () 
   }
 });
 
+test('refitting a sleeve without a new pose neither moves it nor marks the cut', t => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['oxford_shirt'] });
+  t.after(() => figure.dispose());
+  const meshes = motionPanels(figure).map(({ mesh }) => mesh);
+  const state = () => meshes.flatMap(({ geometry: { attributes: { position, normal } } }) => [position.array.slice(), normal.array.slice()]);
+  const same = (now, then, message) => assert.ok(now.every((values, k) => values.every((v, i) => v === then[k][i])), message);
+  figure.setPose({});
+  const rest = state(), fit = figure.plugins.get('wardrobe/oxford_shirt');
+  for (const joints of [{ shoulder_l: { abduct: 120 }, elbow_l: { flex: 120 } }, { shoulder_r: { raise: 150, abduct: 14 }, elbow_r: { flex: 90 } }]) {
+    figure.setPose({ joints });
+    const posed = state();
+    for (let again = 0; again < 2; again++) {
+      fit.afterPose(figure.state, {});
+      same(state(), posed, 'the sleeve moved when refitted');
+    }
+    figure.setPose({});
+    same(state(), rest, 'the cut did not come back');
+  }
+});
+
 for (const raise of [86, 175]) test('direct elbow motion releases without drift at shoulder raise ' + raise, t => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: ['oxford_shirt'] });
   t.after(() => figure.dispose());
