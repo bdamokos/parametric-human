@@ -1,11 +1,13 @@
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4 } from 'three';
 
 // Work on part of a skinned mesh in its posed shape, then store the result
 // in the pattern. Positions go back through each vertex's own blend.
 export function posedPatch(mesh) {
   const { geometry, skeleton } = mesh, { position, normal, skinIndex, skinWeight } = geometry.attributes;
   const bones = skeleton.bones.map(() => new Float64Array(12)), stamps = new Int32Array(bones.length).fill(-1);
-  const m = new Matrix4(), v = new Vector3(), e = new Float64Array(12), inverse = new Float64Array(9);
+  const m = new Matrix4(), inverse = new Float64Array(9);
+  // The blended matrix of each vertex, kept until the skeleton moves.
+  const e = new Float64Array(12 * position.count), seen = new Int32Array(position.count).fill(-1);
   const joints = skinIndex.array, weights = skinWeight.array;
   const posed = new Float64Array(3 * position.count), sums = new Float64Array(3 * position.count);
   let pass = 0;
@@ -19,32 +21,36 @@ export function posedPatch(mesh) {
     return out;
   }
   function blend(i) {
-    e.fill(0);
+    const o = 12 * i;
+    if (seen[i] === pass) return o;
+    seen[i] = pass;
+    e.fill(0, o, o + 12);
     for (let j = 4 * i; j < 4 * i + 4; j++) {
       const w = weights[j];
       if (!w) continue;
       const b = bone(joints[j]);
-      for (let k = 0; k < 12; k++) e[k] += w * b[k];
+      for (let k = 0; k < 12; k++) e[o + k] += w * b[k];
     }
+    return o;
   }
-  function invert() {
-    const [a, b, c, d, f, g, h, k, l] = e;
+  function invert(o) {
+    const a = e[o], b = e[o + 1], c = e[o + 2], d = e[o + 3], f = e[o + 4], g = e[o + 5], h = e[o + 6], k = e[o + 7], l = e[o + 8];
     const x = f * l - g * k, y = g * h - d * l, z = d * k - f * h, det = a * x + b * y + c * z;
     const s = 1 / (Math.abs(det) < .004 ? .004 * (Math.sign(det) || 1) : det);
     inverse[0] = x * s; inverse[1] = (c * k - b * l) * s; inverse[2] = (b * g - c * f) * s;
     inverse[3] = y * s; inverse[4] = (a * l - c * h) * s; inverse[5] = (c * d - a * g) * s;
     inverse[6] = z * s; inverse[7] = (b * h - a * k) * s; inverse[8] = (a * f - b * d) * s;
   }
-  function apply(M, x, y, z, out, k) {
-    out[k] = M[0] * x + M[3] * y + M[6] * z;
-    out[k + 1] = M[1] * x + M[4] * y + M[7] * z;
-    out[k + 2] = M[2] * x + M[5] * y + M[8] * z;
+  function apply(M, o, x, y, z, out, k) {
+    out[k] = M[o] * x + M[o + 3] * y + M[o + 6] * z;
+    out[k + 1] = M[o + 1] * x + M[o + 4] * y + M[o + 7] * z;
+    out[k + 2] = M[o + 2] * x + M[o + 5] * y + M[o + 8] * z;
   }
   // Carry any point of the pattern with the blend of vertex i.
   function carry(i, x, y, z, out, k) {
-    blend(i);
-    apply(e, x, y, z, out, k);
-    out[k] += e[9]; out[k + 1] += e[10]; out[k + 2] += e[11];
+    const o = blend(i);
+    apply(e, o, x, y, z, out, k);
+    out[k] += e[o + 9]; out[k + 1] += e[o + 10]; out[k + 2] += e[o + 11];
   }
   function read(i, out = posed, k = 3 * i) {
     const p = position.array, o = 3 * i;
@@ -57,15 +63,15 @@ export function posedPatch(mesh) {
     // Carry a point rigidly with one bone.
     follow(b, x, y, z, out) {
       const M = bone(b);
-      apply(M, x, y, z, out, 0);
+      apply(M, 0, x, y, z, out, 0);
       out[0] += M[9]; out[1] += M[10]; out[2] += M[11];
     },
-    // Turn the last vertex carried or read.
-    rotate(x, y, z, out, k) { apply(e, x, y, z, out, k); },
+    // Turn a direction with the blend of vertex i.
+    rotate(i, x, y, z, out, k) { apply(e, blend(i), x, y, z, out, k); },
     write(i, x, y, z) {
-      blend(i);
-      invert();
-      apply(inverse, x - e[9], y - e[10], z - e[11], position.array, 3 * i);
+      const o = blend(i);
+      invert(o);
+      apply(inverse, 0, x - e[o + 9], y - e[o + 10], z - e[o + 11], position.array, 3 * i);
     },
     // The faces round a set of vertices, for shading them.
     around(ids) {
@@ -96,11 +102,10 @@ export function posedPatch(mesh) {
       const n = normal.array;
       for (const i of ids) {
         const k = 3 * i;
-        blend(i);
-        invert();
-        v.set(S[k], S[k + 1], S[k + 2]).normalize();
-        apply(inverse, v.x, v.y, v.z, n, k);
-        const l = Math.hypot(n[k], n[k + 1], n[k + 2]) || 1;
+        invert(blend(i));
+        const s = 1 / (Math.sqrt(S[k] * S[k] + S[k + 1] * S[k + 1] + S[k + 2] * S[k + 2]) || 1);
+        apply(inverse, 0, s * S[k], s * S[k + 1], s * S[k + 2], n, k);
+        const l = Math.sqrt(n[k] * n[k] + n[k + 1] * n[k + 1] + n[k + 2] * n[k + 2]) || 1;
         n[k] /= l; n[k + 1] /= l; n[k + 2] /= l;
       }
       normal.needsUpdate = true;

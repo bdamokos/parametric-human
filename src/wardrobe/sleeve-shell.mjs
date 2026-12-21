@@ -15,6 +15,8 @@ const bell = d => exp(-d * d);
 const softMin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k / 4; };
 
 export const around = 40;
+// Tables along a limb are read at span / cells.
+const span = .30, cells = 60;
 const pitch = .0082, gap = .0016;
 
 // Radius of the cut round the arm, as a mean and two harmonics at
@@ -29,14 +31,18 @@ export function radius({ from, step, rows }, t, q) {
 // the joint along the limb, w from its axis towards the crook.
 function halfArm(profile, sign, half, reach) {
   const T = tan(half), alpha = PI / 2 - half, C = cos(half), S = sin(half);
-  const mean = t => radius(profile, sign * t, PI / 4);
+  const girth = Float64Array.from({ length: cells + 2 }, (_, i) => radius(profile, sign * i * span / cells, PI / 4));
+  const mean = t => {
+    const f = min(cells, max(0, t * cells / span)), i = floor(f);
+    return girth[i] + (f - i) * (girth[i + 1] - girth[i]);
+  };
   const r0 = mean(0);
   const closing = smoothstep(alpha, .55, 1.35);
   const crook = lerp(r0 / max(S, .6), .42 * r0, smoothstep(alpha, .35, 1.30));
   const point = .10 + .16 * closing;
   // The free inside line, up to where it meets the other half.
   const inner = (a, bias, tau) => softMin(mean(a), max(0, a * T + bias), .012 * smoothstep(tau, 0, .03) + 1e-6);
-  const bulge = a => .55 * max(0, mean(a) - max(0, a * T)) * smoothstep(a, 0, .07) * (1 - smoothstep(a, .115, reach - .03));
+  const bulge = a => .55 * max(0, mean(a) - max(0, a * T)) * smoothstep(a, 0, .07) * (1 - smoothstep(a, .11, .195));
   const cap = beta => r0 * (1 + point * (1 - cos(PI * min(1, beta / max(alpha, 1e-4)))) / 2);
   let arc = 0;
   const table = [[0, 0]];
@@ -59,21 +65,82 @@ function halfArm(profile, sign, half, reach) {
   return { sign, T, C, S, alpha, r0, crook, mean, inner, bulge, cap, outer };
 }
 
-const E = globalThis.process?.env ?? {};
-export function solveSleeve(profile, o) { return solve(profile, { ...o, ...(E.TUNE ? JSON.parse(E.TUNE) : {}) }); }
-function solve(profile, { half, cuff, length, roll = [0, 0], seed = 1, iterations = 60, stiff = .010, grip = .012, full = .36, seedsize = .0055 }) {
-  const from = -(length - .035), n = round((cuff - from) / pitch), M = around;
+// One garment's sleeve, ready to solve at any bend. The threads and their
+// lengths come from the cut and never change.
+export function sleeveShell(profile, { cuff, length, seed = 1 }) {
+  const { iterations, stiff, grip, full, relief } = { iterations: 24, stiff: .010, grip: .012, full: .36, relief: .0055,
+    ...(globalThis.process?.env.TUNE ? JSON.parse(process.env.TUNE) : {}) };
+  const M = around, O = 3 * M, from = -(length - .035), n = round((cuff - from) / pitch);
   const step = (cuff - from) / n, rows = n + 1, count = rows * M;
-  const P = new Float64Array(3 * count), N = new Float64Array(3 * count), W = new Float64Array(count).fill(1);
-  const limbs = [halfArm(profile, -1, half, length), halfArm(profile, 1, half, cuff)];
-  const { T, C, S } = limbs[1];
-  // The sewn cuff stays round. Let it sink into the softer upper sleeve.
-  let press = 0;
-  for (let t = cuff - .05; t <= cuff; t += .01) press = max(press, C * radius(profile, t, PI / 2) + .003 - t * S);
-  const wave = smoothstep(PI / 2 - half, .95, 1.32);
-  const divide = (u, s) => -press * smoothstep(u, .055, .165)
-    + .0042 * wave * sin(u / .0062 + 14 * s * seed) * smoothstep(u, .02, .05) * (1 - smoothstep(u, .11, .155));
+  const P = new Float64Array(3 * count), D = new Float64Array(3 * count);
+  // The rows sewn to the armhole and the cuff stay where the arm puts them.
+  const first = floor(.02 / step) + 1, last = rows - 1 - floor(.045 / step);
+  const pinned = j => j < first || j > last;
+  const cut = new Float64Array(count), ring = new Float64Array(count), inside = new Float64Array(M);
+  for (let i = 0; i < M; i++) inside[i] = smoothstep(sin(2 * PI * i / M), -.6, .4);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < M; i++) {
+    const t = from + j * step, a = 2 * PI * i / M, b = 2 * PI * (i + 1) / M;
+    const r = radius(profile, t, a), q = radius(profile, t, b);
+    cut[j * M + i] = r;
+    ring[j * M + i] = hypot(r * cos(a) - q * cos(b), r * sin(a) - q * sin(b));
+  }
+  // Independent batches, so the order of the points cannot twist the tube.
+  const links = [], id = (j, i) => j * M + (i + M) % M;
+  function batch(pick) {
+    for (const odd of [0, 1]) for (let j = 0; j < rows; j++) for (let i = 0; i < M; i++) {
+      const c = pick(j, i, odd);
+      if (c && c[1] < count && !(pinned(j) && pinned(floor(c[1] / M)))) links.push(c);
+    }
+  }
+  // Each thread is held at the length along and across the cloth.
+  batch((j, i, odd) => i % 2 === odd && [id(j, i), id(j, i + 1), i, 0, ring[id(j, i)], .9, .8]);
+  batch((j, i, odd) => j % 2 === odd && [id(j, i), id(j + 1, i), i, 1, 0, .9, .8]);
+  batch((j, i, odd) => j % 2 === odd && [id(j, i), id(j + 1, i + 1), i, 1, ring[id(j, i)], .2, .1]);
+  batch((j, i, odd) => j % 2 === odd && [id(j, i + 1), id(j + 1, i), i, 1, ring[id(j, i)], .2, .1]);
+  // Points four apart keep the section round.
+  batch((j, i, odd) => floor(i / 4) % 2 === odd && [id(j, i), id(j, i + 4), i, 0, 3.76 * ring[id(j, i)], .08, .12]);
+  const pick = (type, get) => type.from(links, get);
+  const A = pick(Int32Array, c => 3 * c[0]), B = pick(Int32Array, c => 3 * c[1]), strand = pick(Int32Array, c => c[2]);
+  const along = pick(Float64Array, c => c[3]), across = pick(Float64Array, c => c[4]);
+  const pull = pick(Float64Array, c => c[5]), push = pick(Float64Array, c => c[6]);
+  const gather = pick(Float64Array, c => bell((from + floor(c[0] / M) * step) / .13) * inside[c[2]]);
+  const share = pick(Float64Array, c => pinned(floor(c[0] / M)) ? 0 : pinned(floor(c[1] / M)) ? 1 : .5);
+  const rest = new Float64Array(links.length), warp = new Float64Array(M);
 
+  function stretch() {
+    for (let c = 0; c < rest.length; c++) {
+      const i = A[c], j = B[c], L = rest[c];
+      const x = P[i] - P[j], y = P[i + 1] - P[j + 1], z = P[i + 2] - P[j + 2];
+      const d = sqrt(x * x + y * y + z * z) + 1e-9;
+      const m = (d > L ? pull[c] : push[c]) * (L - d) / d, p = m * share[c], q = m - p;
+      P[i] += p * x; P[i + 1] += p * y; P[i + 2] += p * z;
+      P[j] -= q * x; P[j + 1] -= q * y; P[j + 2] -= q * z;
+    }
+  }
+  // Bending resists a change of curvature between neighbouring sections,
+  // so slack gathers into broad rolls and never creases at one row.
+  function bend(side) {
+    for (let e = (first - 1) * O; e < (last + 2) * O; e++) D[e] = P[e - O] - 2 * P[e] + P[e + O];
+    for (let e = first * O; e < (last + 1) * O; e++) P[e] -= stiff * (D[e - O] - 2 * D[e] + D[e + O]);
+    for (let o = first * O; o < (last + 1) * O; o += O) {
+      for (let i = 0; i < O; i++) D[o + i] = P[o + (i < 3 ? i + O - 3 : i - 3)] - 2 * P[o + i] + P[o + (i + 3 < O ? i + 3 : i + 3 - O)];
+      for (let i = 0; i < O; i++) {
+        P[o + i] -= side * (D[o + (i < 3 ? i + O - 3 : i - 3)] - 2 * D[o + i] + D[o + (i + 3 < O ? i + 3 : i + 3 - O)]);
+      }
+    }
+  }
+
+  // half is half the angle left between the limbs. roll turns the cut
+  // about each bone relative to the hinge.
+  return function solve(half, roll = [0, 0]) {
+    const limbs = [halfArm(profile, -1, half, length), halfArm(profile, 1, half, cuff)], { C, S, T } = limbs[1];
+    // The sewn cuff stays round. Let it sink into the softer upper sleeve.
+    let press = 0;
+    for (let t = cuff - .05; t <= cuff; t += .01) press = max(press, C * radius(profile, t, PI / 2) + .003 - t * S);
+    const wave = .0042 * smoothstep(PI / 2 - half, .95, 1.32);
+    // The two halves meet on a gently waved surface, so their rolls nest.
+    const divide = (u, s) => u <= .02 ? 0 : -press * smoothstep(u, .055, .165)
+      + (wave && u < .155 ? wave * sin(u / .0062 + 14 * s * seed) * smoothstep(u, .02, .05) * (1 - smoothstep(u, .11, .155)) : 0);
   // Start with each section lying between the outside line and the crook.
   // Pattern-space buckles, a little irregular, decide where the slack goes.
   const slack = smoothstep(PI / 2 - half, .5, 1.3);
@@ -87,116 +154,68 @@ function solve(profile, { half, cuff, length, roll = [0, 0], seed = 1, iteration
     const turn = lerp(roll[0], roll[1], smoothstep(t, -.06, .06));
     const free = smoothstep(t, from, from + .07) * smoothstep(cuff - t, .045, .08);
     for (let i = 0; i < M; i++) {
-      const q = 2 * PI * i / M + turn, r = radius(profile, t, 2 * PI * i / M);
+      const q = 2 * PI * i / M + turn, r = cut[j * M + i];
       let z = r * sin(q) / R;
-      const inside = smoothstep(z, -.65, .35), c = cos(q);
+      const facing = smoothstep(z, -.65, .35), c = cos(q);
       if (z > 0 && z < 1) z += 1.75 * (1 - squash) * z * z * (1 - z);
       const f = (1 + z) / 2, a = lerp(ao, ai, f), w = lerp(wo, wi, f), k = 3 * (j * M + i);
-      const lift = slack * free * inside * seedsize * (sin(t / .0051 + 2.2 * c * seed + .8 * sin(q)) + .5 * sin(t / .0083 - 1.7 * c + seed));
+      const lift = slack * free * facing * relief * (sin(t / .0051 + 2.2 * c * seed + .8 * sin(q)) + .5 * sin(t / .0083 - 1.7 * c + seed));
       const e = 1 + lift / r;
       P[k] = a * C + w * S;
       P[k + 1] = sg * (a * S - w * C);
       P[k + 2] = r * c * wide * e;
-      if (t < from + .02 || t > cuff - .045) W[j * M + i] = 0;
     }
   }
-  const start = P.slice();
-  directions(P, N, rows);
+  const start = P.slice(), N = directions(P, rows);
 
-  // Rest lengths come from the cut. The outside of the arm grows longer
-  // than the sleeve, so spread that strain evenly from armhole to cuff.
-  const ring = new Float64Array(count), warp = new Float64Array(M);
-  for (let j = 0; j < rows; j++) for (let i = 0; i < M; i++) {
-    const t = from + j * step, a = 2 * PI * i / M, b = 2 * PI * (i + 1) / M;
-    const r = radius(profile, t, a), q = radius(profile, t, b);
-    ring[j * M + i] = hypot(r * cos(a) - q * cos(b), r * sin(a) - q * sin(b));
-  }
+  // The outside of the arm grows longer than the sleeve, so spread that
+  // strain evenly from armhole to cuff. The inside has cloth to spare.
   for (let i = 0; i < M; i++) {
     let path = 0;
-    for (let j = 1; j < rows; j++) {
-      const a = 3 * (j * M + i), b = a - 3 * M;
-      path += hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2]);
-    }
+    for (let a = O + 3 * i; a < P.length; a += O) path += hypot(P[a] - P[a - O], P[a + 1] - P[a - O + 1], P[a + 2] - P[a - O + 2]);
     warp[i] = step * max(1, .985 * path / (cuff - from));
   }
-  // Independent batches, so the order of the points cannot twist the tube.
-  const links = [];
-  function batch(pick) {
-    for (const odd of [0, 1]) for (let j = 0; j < rows; j++) for (let i = 0; i < M; i++) {
-      const c = pick(j, i, odd);
-      if (c && c[1] < count && W[c[0]] + W[c[1]]) links.push(c);
-    }
+  for (let c = 0; c < rest.length; c++) {
+    const l = along[c] * warp[strand[c]] * (1 + full * slack * gather[c]);
+    rest[c] = sqrt(l * l + across[c] * across[c]);
   }
-  const id = (j, i) => j * M + (i + M) % M;
-  batch((j, i, odd) => i % 2 === odd && [id(j, i), id(j, i + 1), ring[id(j, i)], .9, .8]);
-  const inside = i => smoothstep(sin(2 * PI * i / M), -.6, .4);
-  const long = (j, i) => warp[i] * (1 + full * slack * inside(i) * bell((from + j * step) / .13));
-  batch((j, i, odd) => j % 2 === odd && [id(j, i), id(j + 1, i), long(j, i), .9, .8]);
-  batch((j, i, odd) => j % 2 === odd && [id(j, i), id(j + 1, i + 1), hypot(long(j, i), ring[id(j, i)]), .2, .1]);
-  batch((j, i, odd) => j % 2 === odd && [id(j, i + 1), id(j + 1, i), hypot(long(j, i), ring[id(j, i)]), .2, .1]);
-  // Opposite points four apart keep the section round.
-  batch((j, i, odd) => floor(i / 4) % 2 === odd && [id(j, i), id(j, i + 4), 3.76 * ring[id(j, i)], .08, .12]);
-  const A = Int32Array.from(links, c => 3 * c[0]), B = Int32Array.from(links, c => 3 * c[1]);
-  const rest = Float64Array.from(links, c => c[2]);
-  const pull = Float64Array.from(links, c => c[3]), push = Float64Array.from(links, c => c[4]);
-  const wa = Float64Array.from(links, c => W[c[0]] / (W[c[0]] + W[c[1]]));
-  function stretch() {
-    for (let c = 0; c < rest.length; c++) {
-      const i = A[c], j = B[c], L = rest[c];
-      const x = P[i] - P[j], y = P[i + 1] - P[j + 1], z = P[i + 2] - P[j + 2];
-      const d = sqrt(x * x + y * y + z * z) + 1e-9;
-      const m = (d > L ? pull[c] : push[c]) * (L - d) / d, p = m * wa[c], q = m - p;
-      P[i] += p * x; P[i + 1] += p * y; P[i + 2] += p * z;
-      P[j] -= q * x; P[j + 1] -= q * y; P[j + 2] -= q * z;
+  // The arm inside, as an ellipse at each station: its nearer and farther
+  // edge from the axis, and half its width. Pressed flat it spreads.
+  const sections = limbs.map(limb => {
+    const lo = new Float64Array(cells + 2), hi = new Float64Array(cells + 2), wide = new Float64Array(cells + 2);
+    for (let i = 0; i < cells + 2; i++) {
+      const a = i * span / cells, R = .88 * limb.mean(a);
+      lo[i] = -R - limb.bulge(a);
+      hi[i] = max(.25 * R, softMin(R, max(0, a * T) - .001, .01));
+      wide[i] = .97 * R * sqrt(max(1, 2 - ((hi[i] - lo[i]) / (2 * R)) ** 2));
     }
-  }
-  // Bending resists a change of curvature between neighbouring sections,
-  // so slack gathers into broad rolls and never creases at one row.
-  const D = new Float64Array(3 * count), O = 3 * M;
-  function bend(k, side) {
-    for (let e = O; e < D.length - O; e++) D[e] = P[e - O] - 2 * P[e] + P[e + O];
-    for (let e = 2 * O; e < D.length - 2 * O; e++) {
-      const m = W[floor(e / 3)];
-      if (m) P[e] -= k * (D[e - O] - 2 * D[e] + D[e + O]);
-    }
-    for (let j = 0; j < rows; j++) {
-      const o = j * O, wrap = v => (v + O) % O;
-      for (let i = 0; i < O; i++) D[o + i] = P[o + wrap(i - 3)] - 2 * P[o + i] + P[o + wrap(i + 3)];
-      if (W[j * M]) for (let i = 0; i < O; i++) P[o + i] -= side * (D[o + wrap(i - 3)] - 2 * D[o + i] + D[o + wrap(i + 3)]);
-    }
-  }
-  function flesh(k, limb) {
+    return { lo, hi, wide };
+  });
+  function flesh(k, limb, { lo, hi, wide }) {
     const sg = limb.sign, u = P[k], v = sg * P[k + 1], s = P[k + 2];
     const a = u * C + v * S, w = u * S - v * C;
-    const R = .88 * limb.mean(max(0, a));
-    let lo, hi, x = w, y = 0;
-    if (a >= 0) {
-      lo = -R - limb.bulge(a);
-      hi = max(.25 * R, softMin(R, max(0, a * T) - .001, .01));
-    } else {
+    const f = min(cells, max(0, a * cells / span)), i = floor(f), m = f - i;
+    let near = lo[i] + m * (lo[i + 1] - lo[i]), x = w;
+    const far = hi[i] + m * (hi[i + 1] - hi[i]), g = wide[i] + m * (wide[i + 1] - wide[i]);
+    if (a < 0) {
+      // Round the point of the elbow the section turns with the cloth.
       if (w > 0) return;
-      const beta = atan2(-a, -w);
-      lo = -.90 * limb.cap(min(beta, limb.alpha));
-      hi = .25 * R;
-      x = -hypot(a, w); y = 1;
+      near = -.90 * limb.cap(min(atan2(-a, -w), limb.alpha));
+      x = -sqrt(a * a + w * w);
     }
-    const c = (lo + hi) / 2, h = (hi - lo) / 2, g = .97 * R * sqrt(max(1, 2 - (h / R) ** 2));
-    const e = ((x - c) / h) ** 2 + (s / g) ** 2;
+    const c = (near + far) / 2, h = (far - near) / 2, e = ((x - c) / h) ** 2 + (s / g) ** 2;
     if (e >= 1) return;
-    const f = 1 / sqrt(max(e, .05)), out = c + (x - c) * f;
-    let na = a, nw = out;
-    if (y) { const m = out / x; na = a * m; nw = w * m; }
+    const out = 1 / sqrt(max(e, .05)), y = c + (x - c) * out;
+    const na = a < 0 ? a * y / x : a, nw = a < 0 ? w * y / x : y;
     P[k] = na * C + nw * S;
     P[k + 1] = sg * (na * S - nw * C);
-    P[k + 2] = s * f;
+    P[k + 2] = s * out;
   }
   function contact() {
-    for (let j = 0; j < rows; j++) {
-      const t = from + j * step, limb = limbs[t > 0 ? 1 : 0], tau = abs(t), clear = min(gap, .25 * tau);
-      for (let i = 0; i < M; i++) {
-        const k = 3 * (j * M + i);
-        if (!W[j * M + i]) continue;
-        flesh(k, limb);
+    for (let j = first; j <= last; j++) {
+      const t = from + j * step, limb = limbs[t > 0 ? 1 : 0], section = sections[t > 0 ? 1 : 0], clear = min(gap, .25 * abs(t));
+      for (let k = j * O; k < (j + 1) * O; k += 3) {
+        flesh(k, limb, section);
         if (P[k] <= 0) continue;
         const d = limb.sign * (P[k + 1] - divide(P[k], P[k + 2]));
         if (d < clear) P[k + 1] += limb.sign * (clear - d);
@@ -205,30 +224,31 @@ function solve(profile, { half, cuff, length, roll = [0, 0], seed = 1, iteration
   }
   for (let pass = 0; pass < iterations; pass++) {
     stretch();
-    bend(stiff, .03);
+    bend(.03);
     // Friction on the lining lets a roll swell but not travel.
-    for (let e = 0; e < P.length; e++) if (W[floor(e / 3)]) P[e] += grip * (start[e] - P[e]);
+    for (let e = first * O; e < (last + 1) * O; e++) P[e] += grip * (start[e] - P[e]);
     contact();
   }
-  sharpen(P, rows);
-  return { P, N, start, rows, step, from, limbs, divide };
+  return { P: sharpen(P, rows), N, rows, step, from, limbs, divide };
+  };
 }
 
 // The cubic surface rounds off its control points. Move them out so it
 // passes through the solved cloth and keeps the full height of a fold.
 function sharpen(P, rows) {
-  const O = 3 * around, D = new Float64Array(P.length);
+  const O = 3 * around, D = new Float64Array(P.length), out = P.slice();
   for (let e = 0; e < P.length; e++) {
     const j = floor(e / O), o = j * O, up = j + 1 < rows ? P[e + O] : 2 * P[e] - P[e - O], down = j ? P[e - O] : 2 * P[e] - P[e + O];
     D[e] = 4 * P[e] - up - down - P[o + (e - o + 3) % O] - P[o + (e - o + O - 3) % O];
   }
-  for (let e = 0; e < P.length; e++) P[e] += D[e] / 6;
+  for (let e = 0; e < P.length; e++) out[e] += D[e] / 6;
+  return out;
 }
 
 // Outward normals of the unfolded tube. Carry the thickness of the cloth
 // and its trims along these, so padding never crosses in a tight fold.
-function directions(P, N, rows) {
-  const M = around;
+function directions(P, rows) {
+  const M = around, N = new Float64Array(P.length);
   for (let j = 0; j < rows; j++) for (let i = 0; i < M; i++) {
     const at = (r, c) => 3 * (min(rows - 1, max(0, r)) * M + (c + M) % M);
     const a = at(j + 1, i), b = at(j - 1, i), c = at(j, i + 1), d = at(j, i - 1), k = at(j, i);
@@ -237,4 +257,5 @@ function directions(P, N, rows) {
     const nx = f * z - g * y, ny = g * x - e * z, nz = e * y - f * x, l = hypot(nx, ny, nz) || 1;
     N[k] = nx / l; N[k + 1] = ny / l; N[k + 2] = nz / l;
   }
+  return N;
 }

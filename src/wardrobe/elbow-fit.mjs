@@ -1,5 +1,5 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
-import { around, radius, solveSleeve } from './sleeve-shell.mjs';
+import { around, radius, sleeveShell } from './sleeve-shell.mjs';
 
 const { smoothstep, clamp } = MathUtils;
 const { sin, cos, abs, min, max, hypot, atan2, floor, PI } = Math;
@@ -78,6 +78,7 @@ export function elbowDrape({ bones }, arm, profile) {
   const upper = bones['upperarm_' + side], lower = bones['lowerarm_' + side], hand = bones['hand_' + side];
   const a = new Vector3(), b = new Vector3(), hinge = new Vector3(), into = new Vector3();
   const along = new Vector3(), across = new Vector3(), front = new Vector3();
+  const solve = sleeveShell(profile, { cuff, length: upperLength, seed: sign });
   let key, shell;
   return {
     radius: (t, q) => radius(profile, t, q),
@@ -97,10 +98,12 @@ export function elbowDrape({ bones }, arm, profile) {
         const limb = turn ? b : a, inner = into.clone().addScaledVector(limb, -into.dot(limb)).normalize();
         return atan2(across.dot(inner), across.dot(hinge));
       });
-      const next = [half, ...roll].map(x => x.toFixed(7)).join();
-      if (next !== key) {
+      // Round off the bend, so that a turned or translated figure folds
+      // its sleeve exactly like one at the origin.
+      const next = [half, ...roll].map(x => Math.round(x * 1e5) / 1e5);
+      if (next.some((x, i) => x !== key?.[i])) {
         key = next;
-        shell = solveSleeve(profile, { half, cuff, length: upperLength, roll, seed: sign });
+        shell = solve(key[0], key.slice(1));
       }
       return { shell, blend, joint, axes: [into.clone(), v, hinge.clone()], half };
     },
@@ -115,7 +118,7 @@ export function elbowFit({ mesh, data }, surface, drapes) {
   // the drape can already include a seated lap or a raised shoulder.
   const cut = position.array.slice(), to = new Matrix4();
   function fit(arm) {
-    const drape = drapes[arm.side], reach = arm.upperLength - .012;
+    const drape = drapes[arm.side], reach = arm.upperLength + .03;
     const stem = ['upperarm_', 'lowerarm_'].map(name => bones.findIndex(b => b.name === name + arm.side));
     const p = new Vector3(), q = new Vector3(), along = new Vector3(), across = new Vector3(), front = new Vector3();
     const wu = new Float64Array(4), wv = new Float64Array(4), base = new Float64Array(3), rigid = new Float64Array(3);
@@ -141,7 +144,7 @@ export function elbowFit({ mesh, data }, surface, drapes) {
       const { shell, blend, joint, axes } = state, a = position.array;
       const { P, N, from, step, rows, limbs, divide } = shell;
       for (let n = 0; n < points.length; n++) {
-        const { i, t: t0, turn } = points[n], k = 3 * i;
+        const { i, t: t0, q: q0, turn, influence } = points[n], k = 3 * i;
         if (save) for (let c = 0; c < 3; c++) saved[3 * n + c] = a[k + c];
         p.fromArray(a, k).sub(arm.elbow);
         arm.frame(turn, along, across, front);
@@ -175,7 +178,11 @@ export function elbowFit({ mesh, data }, surface, drapes) {
         // Above the biceps the cap follows the helper bones. Add only the
         // displacement from the straight tube there, and none at the seam.
         const near = 1 - smoothstep(t0, -.62 * arm.upperLength, -.40 * arm.upperLength);
-        const hold = blend * smoothstep(t0, -reach, -reach + .063) * (1 - smoothstep(proud, .012, .045));
+        // The front of the shoulder gives way to the cuff. The web under
+        // the arm and the sewn cuff itself are left as they hang.
+        const web = smoothstep(-cos(q0), -.2, .6) * smoothstep(-t0, .12, .20);
+        const hold = blend * smoothstep(t0, -reach, -reach + .095) * smoothstep(influence, .5, .85) * (1 - web)
+          * (1 - smoothstep(proud, .012, .045)) * (1 - smoothstep(t0, arm.cuff - .060, arm.cuff - .036));
         q.x += near * (base[0] - rigid[0]); q.y += near * (base[1] - rigid[1]); q.z += near * (base[2] - rigid[2]);
         surface.write(i, base[0] + hold * (q.x - base[0]), base[1] + hold * (q.y - base[1]), base[2] + hold * (q.z - base[2]));
       }

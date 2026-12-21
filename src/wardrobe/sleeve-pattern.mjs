@@ -25,7 +25,7 @@ function elbowRelief({ weave, slot }, cuff, amount) {
   const jacket = slot === 'outerwear';
   const width = soft ? .016 : jacket ? .014 : .011;
   return (t, x, z, radius) => {
-    const free = smoothstep(t, -.120, -.095) * (1 - smoothstep(t, .079, .123)) * smoothstep(cuff - t, .038, .064);
+    const free = smoothstep(t, -.110, -.088) * (1 - smoothstep(t, .079, .123)) * smoothstep(cuff - t, .038, .064);
     if (!free) return 0;
     const tip = .30 * radius * smoothstep(-z, -.04, 1) * bell(t / .025);
     const face = smoothstep(z, -.96, -.15) * (1 - .85 * smoothstep(z, .56, .99));
