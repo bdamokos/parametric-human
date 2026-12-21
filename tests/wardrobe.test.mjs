@@ -191,3 +191,16 @@ test('a plugin sees the hands where the settled clothes leave them', t => {
     for (const [name, p] of Object.entries(at)) assert.ok(p.distanceTo(seen[name]) < 1e-9, name + ' moved after the hook');
   }
 });
+
+test('free arms rest in the same place whichever level is on display', t => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['peacoat', 'trousers'] });
+  t.after(() => figure.dispose());
+  const arms = level => {
+    figure.setLOD(level);
+    figure.setPose({ joints: { hip_l: { raise: 50 }, knee_l: { flex: 50 } } });
+    figure.root.updateMatrixWorld(true);
+    return ['hand_l', 'hand_r', 'index_03_l'].map(name => figure.bones[name].getWorldPosition(new Vector3()));
+  };
+  const near = arms(0);
+  arms(1).forEach((p, i) => assert.ok(p.distanceTo(near[i]) < 1e-9, 'the arm moved ' + p.distanceTo(near[i])));
+});

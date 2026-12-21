@@ -209,8 +209,8 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
         motion.pose(figure.state.pose);
         for (const hook of clothes) hook.afterPose?.(figure.state, entry);
         // Free arms come to rest on the settled clothes. The skeleton is final then.
+        pose.settleArms(() => motion.settle(0));
         motion.settle(shown);
-        pose.settleArms();
         for (const hook of installed) if (!clothes.has(hook)) hook.afterPose?.(figure.state, entry);
       } finally {
         if (shown) show(shown);

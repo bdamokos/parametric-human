@@ -228,8 +228,10 @@ export function createPoseBridge(figure, options = {}) {
 
   // The clothes drape once the body is posed. Where that moves them, let the
   // arms down again on their final shape.
-  function settleArms() {
-    if (!hanging || sampleClothes(figure.skeleton) < 1e-6) return;
+  function settleArms(drapeClothes) {
+    if (!hanging) return;
+    drapeClothes();
+    if (sampleClothes(figure.skeleton) < 1e-6) return;
     armBones.forEach((b, i) => b.quaternion.copy(hanging.arms[i]));
     root.updateMatrixWorld(true);
     driveHelpers();
