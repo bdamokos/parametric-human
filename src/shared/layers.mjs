@@ -10,9 +10,10 @@ const pitch = .019, cell = .022;
 // Cloth thickness between the two faces, the room an allowance out of sight
 // needs, and the deepest crossing to resolve.
 const gap = .0045, hidden = .001, reach = .1;
-// On the lap a coat lies this much further off, with everything behind its
-// face pressed into the last measure.
-const loft = .0045, flat = .004;
+// On the lap a coat lies the loft further off. Up to the thin measure what is
+// behind its face keeps its spacing, and the rest is pressed flat. An upper
+// front clears the one beneath by the tight measure.
+const tight = .0008, loft = .0055, thin = .002, flat = .0015;
 // Stitches above this height over the waist belong to the chest.
 const blend = [.13, .24];
 
@@ -495,10 +496,9 @@ function contact(figure, level, panels, cut, closed) {
     a *= old; b *= old; c *= old;
     let height = x * a + y * b + z * c;
     x -= height * a; y -= height * b; z -= height * c;
-    // On the lap everything behind the face is pressed flat, in its order and
-    // with room between thin layers.
-    if (laid && height < 0) height = lerp(height, flat * (Math.exp(2 * height / flat) - 1), laid);
-    else if (laid) height += laid * Math.min(height, .003);
+    // Room between thin layers on the lap, in the order they were sewn.
+    if (laid) height = lerp(height, 1.5 * Math.max(height, -thin) - flat * (1 - Math.exp(Math.min(0, height + thin) / flat))
+      + clamp(3 * (height - .0006), 0, .004), laid);
     // An allowance folds away beneath them, under the face it belongs to.
     const spread = 1 - behind * laid;
     x *= spread; y *= spread; z *= spread;
@@ -696,7 +696,7 @@ function contact(figure, level, panels, cut, closed) {
       }
     }
     // Press out creases sharper than the net can carry.
-    for (let pass = 0; pass < 4; pass++) for (let j = 0; j < size; j++) if (slack[j]) for (let a = 0; a < 3; a++) {
+    for (let pass = 0; pass < 12; pass++) for (let j = 0; j < size; j++) if (slack[j]) for (let a = 0; a < 3; a++) {
       let sum = 0;
       for (let k = 4 * j; k < 4 * j + 4; k++) sum += now[3 * ring[k] + a];
       now[3 * j + a] = lerp(now[3 * j + a], .25 * sum, .45 * slack[j]);
@@ -781,9 +781,85 @@ function contact(figure, level, panels, cut, closed) {
   }
   const spineFrame = new Matrix4();
 
+  // Where one front laps the other, straight edges of the upper panel cut
+  // corners that the panel beneath follows. Sample those edges and lift their
+  // ends until the lap is in order again.
+  const lap = closed ? null : overlap();
+  const rise = new Float64Array(count), placed = lap && new Float64Array(3 * count);
+  function overlap() {
+    const upper = new Uint8Array(count), beneath = [], edges = [], used = new Set();
+    let low = Infinity;
+    panels.forEach(({ kind, mesh, data: { forepart } = {} }) => {
+      const m = parts.findIndex(part => part.mesh === mesh);
+      if (!forepart || m < 0 || !/^(lapels|tails)$/.test(kind)) return;
+      const { first, cols, rows } = forepart, y = cut.get(mesh);
+      parts[m].ids.forEach((i, v) => {
+        if (i < first || i >= first + (cols + 1) * (rows + 1) || y[3 * i + 1] > belt + .12) return;
+        upper[offsets[m] + v] = 1;
+        low = Math.min(low, y[3 * i + 1]);
+      });
+    });
+    if (low === Infinity) return null;
+    parts.forEach(({ mesh, ids }, m) => {
+      const { index } = mesh.geometry, y = cut.get(mesh), map = new Map(Array.from(ids, (i, v) => [i, offsets[m] + v]));
+      const whole = mesh.geometry.attributes.position.count;
+      const beneathIt = panels.some(p => p.mesh.userData.coatInsert === mesh.uuid) || panels.some(p => p.kind === 'tails' && p.mesh === mesh);
+      for (let k = 0; k < index.count; k += 3) {
+        const face = [0, 1, 2].map(j => map.get(index.array[k + j])), high = [0, 1, 2].map(j => y[3 * index.array[k + j] + 1]);
+        if (face.includes(undefined)) continue;
+        if (face.every(i => upper[i])) face.forEach((i, n) => {
+          const j = face[(n + 1) % 3], key = Math.min(i, j) * count + Math.max(i, j);
+          if (!used.has(key)) edges.push(i, j);
+          used.add(key);
+        });
+        else if (beneathIt && !face.some(i => upper[i]) && Math.min(...high) < belt + .14 && Math.max(...high) > low - .02) beneath.push(...face);
+      }
+    });
+    if (!beneath.length) return null;
+    const vertices = Uint32Array.from(new Set([...edges, ...beneath]));
+    return { edges: Uint32Array.from(edges), vertices, points: Uint32Array.from(new Set(edges)), field: triangleField.bind(null, Uint32Array.from(beneath)) };
+  }
+  if (lap) lap.field = lap.field(placed);
+  function order() {
+    const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (const i of lap.vertices) {
+      place(i);
+      placed.set(carried, 3 * i);
+    }
+    for (const i of lap.points) for (let a = 0; a < 3; a++) {
+      box[a] = Math.min(box[a], placed[3 * i + a] - .01);
+      box[a + 3] = Math.max(box[a + 3], placed[3 * i + a] + .01);
+    }
+    lap.field.build(box);
+    rise.fill(0);
+    for (let e = 0; e < lap.edges.length; e += 2) {
+      const i = 3 * lap.edges[e], j = 3 * lap.edges[e + 1], length = span(placed, i / 3, j / 3), steps = Math.ceil(length / .006);
+      let u = 0, v = 0, w = 0, push = 0;
+      for (const at of [slots * i / 3, slots * j / 3]) for (let k = at; k < at + slots; k++) {
+        const n = 3 * near[k];
+        u += share[k] * facing[n]; v += share[k] * facing[n + 1]; w += share[k] * facing[n + 2];
+      }
+      const scale = 1 / (Math.sqrt(u * u + v * v + w * w) || 1);
+      for (let n = 0; n <= steps; n++) {
+        const t = n / steps, x = lerp(placed[i], placed[j], t), y = lerp(placed[i + 1], placed[j + 1], t), z = lerp(placed[i + 2], placed[j + 2], t);
+        push = Math.max(push, tight + lap.field.ray(x, y, z, u * scale, v * scale, w * scale, tight, .008));
+      }
+      rise[i / 3] = Math.max(rise[i / 3], push);
+      rise[j / 3] = Math.max(rise[j / 3], push);
+    }
+  }
+  function place(i) {
+    const at = slots * i, q = 3 * i, behind = tucked[i];
+    carry(at, points[q], points[q + 1], points[q + 2], behind);
+    // With the front undone, an allowance stays on the body.
+    const stay = closed ? Math.max(behind, bodice[i]) : 0;
+    if (stay) for (let a = 0; a < 3; a++) carried[a] = lerp(carried[a], points[q + a], stay);
+  }
+
   // Take the settled cloth back through the skin blend into the pattern.
   const shifted = new Uint8Array(size);
   function apply() {
+    if (seated && lap) order();
     for (let j = 0; j < size; j++) {
       const k = 3 * j;
       shifted[j] = Math.abs(now[k] - start[k]) + Math.abs(now[k + 1] - start[k + 1]) + Math.abs(now[k + 2] - start[k + 2]) > 1e-6;
@@ -796,10 +872,14 @@ function contact(figure, level, panels, cut, closed) {
         let still = !(behind && seated);
         for (let k = at; still && k < at + slots; k++) still = !shifted[near[k]];
         if (still) continue;
-        carry(at, points[q], points[q + 1], points[q + 2], behind);
-        // With the front undone, an allowance stays on the body.
-        const stay = closed ? Math.max(behind, bodice[offsets[m] + v]) : 0;
-        if (stay) for (let a = 0; a < 3; a++) carried[a] = lerp(carried[a], points[q + a], stay);
+        place(offsets[m] + v);
+        const up = seated && rise[offsets[m] + v];
+        if (up) {
+          let x = 0, y = 0, z = 0;
+          for (let k = at; k < at + slots; k++) { x += share[k] * facing[3 * near[k]]; y += share[k] * facing[3 * near[k] + 1]; z += share[k] * facing[3 * near[k] + 2]; }
+          const scale = up / (Math.sqrt(x * x + y * y + z * z) || 1);
+          carried[0] += scale * x; carried[1] += scale * y; carried[2] += scale * z;
+        }
         const dx = carried[0] - points[q], dy = carried[1] - points[q + 1], dz = carried[2] - points[q + 2];
         if (dx * dx + dy * dy + dz * dz < 1e-12) continue;
         const i = ids[v];
