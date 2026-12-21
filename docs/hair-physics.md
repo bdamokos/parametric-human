@@ -166,3 +166,10 @@ Run `node --test tests/hair-physics.test.mjs tests/hair-physics-wrap.test.mjs`. 
 The second suite checks that the worn colliders sit on their parts and follow their joints, that a 3 mm strap sweeping through hanging hair at 3 m/s catches it, and that `long`, `shoulder_layers` and `braid` over `backpack`, `crossbody_bag`, `headphones_everyday` and `cochlear_implant`, and over the rims of `jacket`, `blazer`, `hoodie` and `knit_scarf`, keep their length and clear of each worn thing through turns, tilts, nods and a shrug, then come to rest. It also checks determinism, cuts and the 1 ms budget with all of them worn at once. With `HUMAN_BASES` set it adds `long_straight`, `lob` and `ponytail` on both bases with the default colliders, checks that sampled hair vertices stay out of headbands, coils and processors in a settled turn and tilt, and checks a settled `ponytail` against the collars of `blazer` and `field_jacket`. The surface checks use the actual triangles of the dressed figure, including the cards between guides. A rapid turn over the backpack also checks for sudden changes of velocity at the skinned vertices.
 
 `scripts/studio/hair-wrap-demo.mjs` captures a ponytail over a blazer collar, long hair over a hoodie and long hair over backpack straps through a turn, a tilt and a nod, for `style-render.py`. The capture stores each moving ribbon’s resting dimensions so the same fibres follow it from frame to frame. In Cycles these fibres replace the solid backing of each loose length. Interactive meshes keep the backing and collide against the same surface as the strand cards.
+
+To check the field jacket, scarf, crossbody strap, headband and implant on the male base at 15 fps, use the same camera and head motion with a comma-separated list of looks. The last argument can also be `female` (the default).
+
+```sh
+node scripts/studio/hair-wrap-demo.mjs frames '000$|012$|024$' field,scarf,crossbody,headphones,implant 15 male
+blender -b --factory-startup -P scripts/studio/style-render.py -- frames
+```
