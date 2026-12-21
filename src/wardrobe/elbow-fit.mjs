@@ -63,12 +63,12 @@ export function sleeveProfile(mesh, cut, arm) {
 
 // A cubic through the points of the shell, so that a fold keeps its full
 // height and cloth resting on cloth stays flat.
-function cubic(f, out) {
+function cubic(f, out, o) {
   const g = 1 - f;
-  out[0] = -.5 * f * g * g;
-  out[1] = 1 + f * f * (1.5 * f - 2.5);
-  out[2] = 1 + g * g * (1.5 * g - 2.5);
-  out[3] = -.5 * g * f * f;
+  out[o] = -.5 * f * g * g;
+  out[o + 1] = 1 + f * f * (1.5 * f - 2.5);
+  out[o + 2] = 1 + g * g * (1.5 * g - 2.5);
+  out[o + 3] = -.5 * g * f * f;
 }
 
 const at = (out, bone, to) => out.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(to);
@@ -122,7 +122,7 @@ export function elbowFit({ mesh, data }, surface, drapes) {
     const drape = drapes[arm.side], reach = arm.upperLength + .03;
     const stem = ['upperarm_', 'lowerarm_'].map(name => bones.findIndex(b => b.name === name + arm.side));
     const p = new Vector3(), q = new Vector3(), along = new Vector3(), across = new Vector3(), front = new Vector3();
-    const wu = new Float64Array(4), wv = new Float64Array(4), base = new Float64Array(3), rigid = new Float64Array(3);
+    const base = new Float64Array(3), rigid = new Float64Array(3);
     const matrix = i => new Matrix4().multiplyMatrices(bones[i].matrixWorld, mesh.skeleton.boneInverses[i])
       .premultiply(mesh.bindMatrixInverse).multiply(mesh.bindMatrix);
     let patch, pressed = false, held = false;
@@ -130,12 +130,35 @@ export function elbowFit({ mesh, data }, surface, drapes) {
     function hang() {
       const points = drape ? unroll(mesh, cut, arm).filter(({ t, r }) => r < .125 && t > -reach && t < arm.cuff + .03) : [];
       const area = surface.around(points.map(v => v.i));
-      return { points, ids: area.ids, saved: new Float32Array(3 * points.length), border: surface.around(area.points) };
+      return { points, ids: area.ids, saved: new Float32Array(3 * points.length), site: new Float64Array(16 * points.length),
+        last: new Float32Array(3 * points.length).fill(NaN), border: surface.around(area.points) };
+    }
+    // Where a vertex sits on the shell. Keep this until the cut moves.
+    function locate(n, { from, step, rows }) {
+      const { i, t: t0, q: q0, turn, influence } = patch.points[n], k = 3 * i, o = 16 * n, a = position.array;
+      const { site, last } = patch;
+      p.set(last[3 * n] = a[k], last[3 * n + 1] = a[k + 1], last[3 * n + 2] = a[k + 2]).sub(arm.elbow);
+      arm.frame(turn, along, across, front);
+      const t = p.dot(along), x = p.dot(across), z = p.dot(front), angle = atan2(z, x), proud = hypot(x, z) - drape.radius(t, angle);
+      const f = clamp((t - from) / step, 1, rows - 2), g = (angle / (2 * PI) + 1) * around, j0 = min(rows - 3, floor(f));
+      site[o] = t; site[o + 1] = j0; site[o + 2] = floor(g); site[o + 3] = t - from - f * step;
+      cubic(f - j0, site, o + 7);
+      cubic(g - floor(g), site, o + 11);
+      // Folds pressed into the cut flatten where the shell folds instead.
+      site[o + 4] = proud * (1 - .8 * smoothstep(sin(angle), -.4, .4) * (1 - smoothstep(abs(t), .06, .11)));
+      // The front of the shoulder gives way to the cuff. The web under
+      // the arm and the sewn cuff itself are left as they hang.
+      const web = smoothstep(-cos(q0), -.2, .6) * smoothstep(-t0, .12, .20);
+      site[o + 5] = smoothstep(t0, -reach, -reach + .095) * smoothstep(influence, .5, .85) * (1 - web)
+        * (1 - smoothstep(proud, .012, .045)) * (1 - smoothstep(t0, arm.cuff - .060, arm.cuff - .036));
+      // Above the biceps the cap follows the helper bones. Add only the
+      // displacement from the straight tube there, and none at the seam.
+      site[o + 6] = 1 - smoothstep(t0, -.62 * arm.upperLength, -.40 * arm.upperLength);
     }
     function press(save = false) {
       to.copy(mesh.matrixWorld).invert();
       const state = drape?.measure(to, name => matrix(bones.indexOf(name)));
-      const { points, saved } = region();
+      const { points, saved, site, last } = region();
       pressed = false;
       if (save) held = false;
       if (!state || !points.length) return;
@@ -143,34 +166,27 @@ export function elbowFit({ mesh, data }, surface, drapes) {
       held ||= save;
       surface.refresh();
       const { shell, blend, joint, axes } = state, a = position.array;
-      const { P, N, from, step, rows, limbs, divide } = shell;
+      const { P, N, limbs, divide } = shell;
       for (let n = 0; n < points.length; n++) {
-        const { i, t: t0, q: q0, turn, influence } = points[n], k = 3 * i;
+        const { i, t: t0 } = points[n], k = 3 * i, o = 16 * n;
         if (save) for (let c = 0; c < 3; c++) saved[3 * n + c] = a[k + c];
-        p.fromArray(a, k).sub(arm.elbow);
-        arm.frame(turn, along, across, front);
-        const t = p.dot(along), x = p.dot(across), z = p.dot(front), r = hypot(x, z), angle = atan2(z, x);
-        const f = clamp((t - from) / step, 1, rows - 2), beyond = t - from - f * step, g = (angle / (2 * PI) + 1) * around;
-        const j0 = min(rows - 3, floor(f)), i0 = floor(g);
-        cubic(f - j0, wu);
-        cubic(g - i0, wv);
+        if (a[k] !== last[3 * n] || a[k + 1] !== last[3 * n + 1] || a[k + 2] !== last[3 * n + 2]) locate(n, shell);
+        const t = site[o], tau = abs(t), j0 = site[o + 1] | 0, i0 = site[o + 2] | 0, beyond = site[o + 3];
+        const lift = site[o + 4], hold = blend * site[o + 5], near = site[o + 6];
         let u = 0, v = 0, s = 0, nx = 0, ny = 0, nz = 0;
         for (let j = 0; j < 4; j++) {
           const row = (j0 - 1 + j) * around;
           for (let c = 0; c < 4; c++) {
-            const w = wu[j] * wv[c], o = 3 * (row + (i0 - 1 + c) % around);
-            u += w * P[o]; v += w * P[o + 1]; s += w * P[o + 2];
-            nx += w * N[o]; ny += w * N[o + 1]; nz += w * N[o + 2];
+            const w = site[o + 7 + j] * site[o + 11 + c], e = 3 * (row + (i0 - 1 + c) % around);
+            u += w * P[e]; v += w * P[e + 1]; s += w * P[e + 2];
+            nx += w * N[e]; ny += w * N[e + 1]; nz += w * N[e + 2];
           }
         }
         // Beyond either sewn edge the tube runs on straight.
-        const limb = limbs[t > 0 ? 1 : 0], tau = abs(t), proud = r - drape.radius(t, angle);
-        // Folds pressed into the cut flatten where the shell folds instead.
-        const flat = 1 - .8 * smoothstep(sin(angle), -.4, .4) * (1 - smoothstep(tau, .06, .11));
-        const lift = flat * proud / (hypot(nx, ny, nz) || 1);
-        u += lift * nx + limb.sign * beyond * limb.C;
-        v += lift * ny + beyond * limb.S;
-        s += lift * nz;
+        const limb = limbs[t > 0 ? 1 : 0], out = lift / (hypot(nx, ny, nz) || 1);
+        u += out * nx + limb.sign * beyond * limb.C;
+        v += out * ny + beyond * limb.S;
+        s += out * nz;
         if (u > 0) {
           const gap = limb.sign * (v - divide(u, s)), clear = min(.0012, .2 * tau);
           if (gap < clear) v += limb.sign * (clear - gap);
@@ -178,14 +194,6 @@ export function elbowFit({ mesh, data }, surface, drapes) {
         q.copy(joint).addScaledVector(axes[0], u).addScaledVector(axes[1], v).addScaledVector(axes[2], s);
         surface.read(i, base, 0);
         surface.follow(stem[t > 0 ? 1 : 0], a[k], a[k + 1], a[k + 2], rigid);
-        // Above the biceps the cap follows the helper bones. Add only the
-        // displacement from the straight tube there, and none at the seam.
-        const near = 1 - smoothstep(t0, -.62 * arm.upperLength, -.40 * arm.upperLength);
-        // The front of the shoulder gives way to the cuff. The web under
-        // the arm and the sewn cuff itself are left as they hang.
-        const web = smoothstep(-cos(q0), -.2, .6) * smoothstep(-t0, .12, .20);
-        const hold = blend * smoothstep(t0, -reach, -reach + .095) * smoothstep(influence, .5, .85) * (1 - web)
-          * (1 - smoothstep(proud, .012, .045)) * (1 - smoothstep(t0, arm.cuff - .060, arm.cuff - .036));
         q.x += near * (base[0] - rigid[0]); q.y += near * (base[1] - rigid[1]); q.z += near * (base[2] - rigid[2]);
         surface.write(i, base[0] + hold * (q.x - base[0]), base[1] + hold * (q.y - base[1]), base[2] + hold * (q.z - base[2]));
       }

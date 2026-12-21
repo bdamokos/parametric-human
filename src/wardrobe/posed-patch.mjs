@@ -132,7 +132,6 @@ export function posedLayer(mesh, surface) {
       normals ??= new Float32Array(normal.array.length);
       normals.set(normal.array);
       active = true;
-      geometry.computeVertexNormals();
       for (const patch of patches) surface.shade(patch);
     },
   };
