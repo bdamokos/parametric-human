@@ -261,6 +261,41 @@ for (const file of folder ? await readdir(folder) : []) {
     }
   });
 
+  const build = file === 'female_base.glb' ? 'soft' : 'muscular';
+  test(file + ' trousers stay behind a walking coat', t => {
+    const figure = assembleHuman(base, { build, wardrobe: ['peacoat', 'chinos'], quality: 'standard' });
+    t.after(() => figure.dispose());
+    const motion = createGarmentMotion(figure), { skeleton } = figure;
+    for (const [level, meshes] of figure.lod.entries()) {
+      figure.setLOD(level);
+      figure.setPose({});
+      const trousers = meshes.filter(m => m.material.name === 'Garment_bottom');
+      const { mesh: coat } = panel(figure, 'tails'), cut = coat.geometry.attributes.position.array.slice();
+      // The turned hem folds round its own edge. The cloth starts above it.
+      const hem = cut.reduce((low, y, i) => i % 3 === 1 ? Math.min(low, y) : low, Infinity) + .03;
+      const plan = planFootsteps({ skeleton, targetPos: { x: .6, z: 3 } }), start = plan.steps[2].land;
+      const dt = (plan.steps[4].land - start) / 48;
+      for (let i = -6; i <= 48; i++) {
+        evaluateLocomotionPose(skeleton, plan, start + i * dt);
+        motion.step(dt);
+        if (i < 0 || i % 12) continue;
+        const hit = firstCrossing(trousers, [coat], { includeB: (_, ids) => ids.every(v => cut[3 * v + 1] > hem) });
+        assert.ok(!hit, 'trousers through LOD' + level + ' at step ' + i + ' ' + hit?.point.toArray());
+      }
+    }
+  });
+
+  test(file + ' a seated coat depends on the pose alone', t => {
+    const seated = { joints: { hip_l: { raise: 90 }, hip_r: { raise: 86 }, knee_l: { flex: 90 }, knee_r: { flex: 88 } } };
+    const [first, second] = [[seated], [{}, stride(30), seated]].map(poses => {
+      const figure = assembleHuman(base, { wardrobe: ['peacoat', 'oxford_shirt', 'jeans'], pose: poses[0] });
+      t.after(() => figure.dispose());
+      for (const pose of poses) figure.setPose(pose);
+      return panel(figure, 'tails').mesh.geometry.attributes.position.array;
+    });
+    assert.deepEqual(first, second);
+  });
+
   if (file === 'female_base.glb') test('the coat covers the widest hip of the soft build', t => {
     const figure = assembleHuman(base, { build: 'soft', wardrobe: ['peacoat', 'trousers'] });
     t.after(() => figure.dispose());

@@ -185,7 +185,8 @@ export function createGarmentMotion(figure) {
     // it analytically, and a long pause invalidates the history altogether.
     const settle = fresh || seconds > .25;
     const frame = sample(seconds, settle);
-    still.hold();
+    const level = +figure.lod[1].some(mesh => mesh.visible && !figure.lod[0].includes(mesh));
+    still.hold(level);
     moved = true;
     const fastening = progress ? button.apply(progress) : null;
     for (const piece of pieces) {
@@ -199,7 +200,7 @@ export function createGarmentMotion(figure) {
       if (!frame.hidden) piece.surface.update();
     }
     // Halfway through the action the fronts no longer overlap.
-    layers.settle(+figure.lod[1].some(mesh => mesh.visible && !figure.lod[0].includes(mesh)), fastening?.open > .5 ? button.part : null);
+    layers.settle(level, fastening?.open > .5 ? button.part : null);
     fresh = false;
     return fastening;
   }

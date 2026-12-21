@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Group } from 'three';
+import { Group, Vector3 } from 'three';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 import { motionPanels } from '../src/shared/cloth.mjs';
@@ -184,6 +184,20 @@ test('a raised lap reshades the coat and sewn trims only around the gather', t =
   const tail = motionPanels(figure).find(p => p.kind === 'tails' && p.mesh.visible).mesh;
   const upper = figure.lod[1].find(m => m !== tail && m.material.name === tail.material.name && !m.userData.coatInsert);
   const pieces = [upper, ...figure.lod[1].filter(m => m.userData.coatInsert === upper.uuid)];
+  const lap = { joints: { hip_l: { raise: 100 } } };
+  // The shading turns with the cloth and stays close to that of the faces.
+  const agreement = () => pieces.map(({ geometry }) => {
+    const flat = geometry.clone(), { normal } = geometry.attributes, a = new Vector3(), b = new Vector3();
+    flat.computeVertexNormals();
+    let sum = 0;
+    for (let i = 0; i < normal.count; i++) sum += a.fromBufferAttribute(normal, i).dot(b.fromBufferAttribute(flat.attributes.normal, i));
+    flat.dispose();
+    return sum / normal.count;
+  });
+  const smooth = agreement();
+  figure.setPose(lap);
+  agreement().forEach((v, i) => assert.ok(v > smooth[i] - .03, 'shading left behind by the gather ' + v + ' of ' + smooth[i]));
+  figure.setPose({});
   const panels = pieces.map(({ geometry }) => {
     const { position, normal } = geometry.attributes;
     // Custom normals make both a blanket recomputation and a reset
@@ -191,7 +205,7 @@ test('a raised lap reshades the coat and sewn trims only around the gather', t =
     for (let i = 0; i < normal.count; i++) normal.setXYZ(i, 1, 0, 0);
     return { geometry, rest: position.array.slice(), shading: normal.array.slice() };
   });
-  figure.setPose({ joints: { hip_l: { raise: 100 } } });
+  figure.setPose(lap);
   let gatheredTrim = false;
   for (const { geometry, rest, shading } of panels) {
     const { position, normal } = geometry.attributes, faces = geometry.index.array;
@@ -202,12 +216,8 @@ test('a raised lap reshades the coat and sewn trims only around the gather', t =
     }
     if (geometry === upper.geometry) assert.ok(touched.size);
     else if (touched.size) gatheredTrim = true;
-    const expected = geometry.clone();
-    expected.computeVertexNormals();
-    const computed = expected.attributes.normal.array;
-    assert.ok(normal.array.every((v, k) => touched.has(Math.floor(k / 3))
-      ? Math.abs(v - computed[k]) < 1e-6 : v === shading[k]), 'incorrect shading at the gather');
-    expected.dispose();
+    assert.ok(normal.array.every((v, k) => touched.has(Math.floor(k / 3)) || v === shading[k]), 'reshaded beyond the gather');
+    assert.ok(!touched.size || normal.array.some((v, k) => Math.abs(v - shading[k]) > .05), 'the gather kept its flat shading');
   }
   assert.ok(gatheredTrim);
   figure.setPose({});

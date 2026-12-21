@@ -18,6 +18,7 @@ const tight = .0008, loft = .0055, thin = .002, flat = .0015;
 const blend = [.13, .24];
 
 const isGarment = mesh => mesh.isSkinnedMesh && mesh.material.name?.startsWith('Garment_');
+const isSkin = mesh => mesh.isSkinnedMesh && mesh.material.name === 'Human_skin';
 const slotOf = mesh => mesh.material.name.slice(8);
 
 // One affine blend per joint, in the frame of the figure root.
@@ -352,7 +353,7 @@ function net(meshes, belt, isArm, cut, closed) {
 }
 
 // The clothes that can meet the hanging cloth, by their height in the pattern.
-function innerSurface(meshes, low, high, cut) {
+function innerSurface(meshes, low, high, cut, isArm) {
   const parts = [], faces = [];
   let count = 0;
   for (const mesh of meshes) {
@@ -360,7 +361,7 @@ function innerSurface(meshes, low, high, cut) {
     const map = new Int32Array(array.length / 3).fill(-1), ids = [];
     for (let k = 0; k < index.count; k += 3) {
       const face = [index.array[k], index.array[k + 1], index.array[k + 2]];
-      if (face.some(i => array[3 * i + 1] < low || array[3 * i + 1] > high)) continue;
+      if (face.some(i => array[3 * i + 1] < low || array[3 * i + 1] > high || isSkin(mesh) && isArm(mesh, i))) continue;
       for (const i of face) {
         if (map[i] < 0) { map[i] = count + ids.length; ids.push(i); }
         faces.push(map[i]);
@@ -382,6 +383,8 @@ function contact(figure, level, panels, cut, closed) {
   const outside = garments.some(m => slotOf(m) === 'outerwear') ? 'outerwear' : 'top';
   const top = garments.filter(m => slotOf(m) === outside && !shirts.has(m));
   const inner = garments.filter(m => slotOf(m) !== outside && /^(top|bottom)$/.test(slotOf(m)));
+  // With nothing worn below, the lap is bare.
+  if (!inner.some(m => slotOf(m) === 'bottom')) inner.push(...figure.lod[level].filter(isSkin));
   const belt = new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(bones.spine_01)].clone().invert()).y + .012;
   const limb = skeleton.bones.map(b => /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name));
   const isArm = ({ geometry: { attributes: { skinIndex, skinWeight } } }, i) => {
@@ -394,7 +397,7 @@ function contact(figure, level, panels, cut, closed) {
   const cloth = net(top, belt, isArm, cut, closed);
   if (!cloth) return null;
   const { parts, count, near, share, tucked, bodice, samples, faced, corners, mix, pattern, cols, straight, edges, hinges, ring, cells } = cloth;
-  const under = innerSurface(inner, cloth.bottom - .46, belt + blend[1], cut), size = pattern.length / 3;
+  const under = innerSurface(inner, cloth.bottom - .46, belt + blend[1], cut, isArm), size = pattern.length / 3;
   if (!under.parts.length) return null;
 
   const matrices = new Float64Array(12 * skeleton.bones.length), points = new Float64Array(3 * count);
@@ -937,23 +940,31 @@ function contact(figure, level, panels, cut, closed) {
 // Only the level on display is settled, once in each pose.
 export function layerContact(figure, panels, nets = {}, cut = new Map()) {
   const states = {}, settled = [];
+  let first;
   const each = visit => { for (const state of Object.values(states)) if (state) visit(state); };
   return {
     // Keep the pattern as it was cut, before the first pose folds a panel.
     prepare() {
-      if (!cut.size) for (const mesh of figure.lod.flat()) if (isGarment(mesh)) cut.set(mesh, mesh.geometry.attributes.position.array.slice());
+      if (!cut.size) for (const mesh of figure.lod.flat()) if (isGarment(mesh) || isSkin(mesh)) cut.set(mesh, mesh.geometry.attributes.position.array.slice());
     },
     // An open front hangs from two free edges, so it has a net of its own,
     // cut from the pattern with the fronts parted.
     settle(level, part = null) {
+      // A level shown for a moment in the same pose leaves nothing behind.
+      settled.forEach((shown, other) => {
+        if (!shown || other === level || other === first) return;
+        states[other]?.restore();
+        settled[other] = false;
+      });
       if (settled[level]) return;
+      if (!settled.includes(true)) first = level;
       settled[level] = true;
       const key = level + (part ? '-parted' : '');
       if (!(key in nets)) nets[key] = part ? contact(figure, level, panels, part(cut), cut) : contact(figure, level, panels, cut);
       states[key] ??= nets[key]?.();
       states[key]?.settle();
     },
-    hold() { each(state => state.hold()); },
+    hold(level) { states[level]?.hold(); },
     resume() { each(state => state.resume()); },
     restore() {
       settled.length = 0;
