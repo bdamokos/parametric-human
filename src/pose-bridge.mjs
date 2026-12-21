@@ -186,7 +186,7 @@ export function createPoseBridge(figure, options = {}) {
 
     // Reserve explicitly controlled limbs for the caller.
     const standing = contactSurfaces.has(figure.skeleton) && !entry.seat && entry.base !== 'kneel' && entry.base !== 'floor_sit';
-    const joints = entry.joints ?? {}, free = { up: Y.clone().applyQuaternion(world) };
+    const joints = entry.joints ?? {}, free = { up: Y.clone().applyQuaternion(world), posed: true };
     const { chest, head, ...frames } = bodyFrames(joints);
     sides.forEach(([s, sign], i) => {
       const auto = standing && !joints['shoulder_' + s] && !joints['elbow_' + s] && !joints['wrist_' + s];

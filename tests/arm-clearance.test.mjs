@@ -131,10 +131,47 @@ function checkMotion(h) {
   }
 }
 
+function checkPoses(name, base) {
+  test(name + ' turns its arms with the chest through a deep lean', t => {
+    const h = assembleHuman(base, { quality: 'low' });
+    t.after(() => h.dispose());
+    const reach = (lean, s) => {
+      h.setPose({ joints: { spine: { lean } } });
+      const d = at(h.bones['lowerarm_' + s]).sub(at(h.bones['upperarm_' + s]));
+      return s === 'l' ? d : d.setX(-d.x);
+    };
+    for (const sign of [1, -1]) for (let last, lean = 80; lean <= 100; lean += lean > 88 && lean < 92 ? .25 : 1) {
+      const left = reach(sign * lean, 'l'), right = reach(sign * lean, 'r');
+      assert.ok(left.distanceTo(right) < .02, 'arms differ by ' + left.distanceTo(right) + ' at ' + sign * lean);
+      assert.ok(!last || left.distanceTo(last) < .02, 'arm jumped ' + left.distanceTo(last ?? left) + ' at ' + sign * lean);
+      last = left;
+    }
+  });
+  test(name + ' walks and stands up the same after any pose', t => {
+    const h = assembleHuman(base, { wardrobe: ['peacoat', 'jeans'], quality: 'low' });
+    t.after(() => h.dispose());
+    const { skeleton, bones } = h, seated = { hip_l: { raise: 88 }, hip_r: { raise: 88 }, knee_l: { flex: 90 }, knee_r: { flex: 90 } };
+    const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 5 }, speed: 1.35 }), rise = planSitToStand({ skeleton });
+    for (const [action, evaluate] of [
+      ...[0, .25, .5, .75].map(t => ['walk', () => evaluateLocomotionPose(skeleton, route, route.steps[4].land + t)]),
+      ['stand', () => evaluateSitToStandPose(skeleton, rise, rise.duration)]]) {
+      const [a, b] = [{}, seated].map(joints => {
+        h.setPose({ joints });
+        evaluate();
+        return ['l', 'r'].map(s => at(bones['hand_' + s]));
+      });
+      a.forEach((p, i) => assert.ok(p.distanceTo(b[i]) < 1e-6, action + ' moved a hand by ' + p.distanceTo(b[i])));
+    }
+  });
+}
+
+checkPoses('synthetic', syntheticHuman());
+
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   const base = await loadHuman(join(folder, file));
+  checkPoses(file, base);
   for (const build of Object.keys(contract.presets.build)) {
     test(file + ' ' + build + ' clears the body and fitted peacoat throughout a stride', () => {
       const bare = assembleHuman(base, { build, quality: 'low' });

@@ -136,7 +136,7 @@ function calibrate(skeleton, surfaces) {
     const bone = name => skeleton.getBoneByName(name + '_' + s);
     const samples = [...trunks[s].values()], arm = table([...arms[s].values()]), trunk = table(samples);
     const cloth = samples.map(({ source }, k) => ({ ...source, k: 3 * k })).filter(c => c.mesh.material.name !== 'Human_skin');
-    profile[side] = { sign, arm, trunk, cloth, points: new Float64Array(3 * trunk.n), parts: new Float64Array(20 * arm.n), slopes: new Float64Array(4 * arm.n),
+    profile[side] = { sign, arm, trunk, posed: { ...trunk, rest: trunk.rest.slice() }, cloth, points: new Float64Array(3 * trunk.n), parts: new Float64Array(20 * arm.n), slopes: new Float64Array(4 * arm.n),
       upper: bone('upperarm'), half: bone('upperarm_half'), lower: bone('lowerarm'), hand: bone('hand') };
   }
   profiles.set(skeleton, profile);
@@ -145,10 +145,12 @@ function calibrate(skeleton, surfaces) {
 
 // Coat tails and lined hems take a new shape in each pose. Read the clothes
 // again where the arms may touch them and return the largest move in metres.
+// Only a solve with `posed` set uses them. Motion solvers keep to the fitted
+// shape, so a moment in a walk never depends on the pose set before it.
 export function sampleClothes(skeleton) {
   const profile = profiles.get(skeleton), p = new Vector3(), q = new Vector3();
   let moved = 0;
-  if (profile) for (const { cloth, trunk: { rest } } of [profile.left, profile.right]) {
+  if (profile) for (const { cloth, posed: { rest } } of [profile.left, profile.right]) {
     for (const { mesh, i, end, t, k } of cloth) {
       Mesh.prototype.getVertexPosition.call(mesh, i, p);
       if (t) p.lerp(Mesh.prototype.getVertexPosition.call(mesh, end, q), t);
@@ -179,7 +181,7 @@ function skinPoint({ rest, bone, weight }, i, matrices, out) {
 // exponential domain that is a sum of Gaussians, separable in both axes.
 const grid = { rows: 92, columns: 36, y: .01, z: .025, front: .44 };
 const field = new Float64Array(grid.rows * grid.columns), across = new Float64Array(grid.columns), top = new Float64Array(grid.rows + 14);
-function outline({ trunk, points }, matrices, depth) {
+function outline(trunk, points, matrices, depth) {
   const { rows, columns } = grid, p = [0, 0, 0], reach = 7;
   const width = depth * soft, wide = Math.ceil(7 * Math.sqrt(width) / grid.z), ratio = Math.exp(-grid.z * grid.z / width);
   const offset = .36; // keeps the far tails above the smallest double
@@ -260,7 +262,7 @@ function shares({ rest, bone, weight }, i, matrices, segment, part, o) {
 // a hinge, so where they differ the upper arm also rolls inwards and the elbow
 // bends. Work in metres of the fitted figure with x pointing outwards from the
 // shoulder, so both sides share the geometry.
-function settle(side, profile, turned, scale, swing, amount) {
+function settle(side, trunk, profile, turned, scale, swing, amount) {
   const { sign, arm, parts, slopes, upper, half, lower, hand } = side, { skeleton, segment, matrices, length } = profile;
   const origin = new Vector3().setFromMatrixPosition(upper.matrixWorld);
   const frame = new Matrix4().makeRotationFromQuaternion(turned)
@@ -269,7 +271,7 @@ function settle(side, profile, turned, scale, swing, amount) {
   const elbow = joint(lower), wrist = joint(hand), gain = amount * smoothstep(-elbow.y / length, .5, .8);
   if (!gain) return 0;
   skeleton.bones.forEach((b, i) => matrices[i].multiplyMatrices(b.matrixWorld, skeleton.boneInverses[i]).premultiply(frame));
-  outline(side, matrices, 1 / MathUtils.lerp(1 / round.still, 1 / round.swinging, swing));
+  outline(trunk, side.points, matrices, 1 / MathUtils.lerp(1 / round.still, 1 / round.swinging, swing));
   // Start on the outside. Clearing every sample by turning the whole arm
   // leaves the balance a short way to go from first contact.
   let near = 0, lift = 0;
@@ -381,13 +383,15 @@ export function solveArmClearance(skeleton, enabled = {}) {
   if (!surfaces || enabled === false || (enabled.left === false && enabled.right === false)) return result;
   const profile = profiles.get(skeleton) ?? calibrate(skeleton, surfaces);
   skeleton.getBoneByName('pelvis').updateWorldMatrix(true, true);
-  // Upright axes that turn with the chest.
+  // Upright axes that turn with the chest: its rotation less the shortest
+  // swing that brings it upright, which holds through any lean.
   const up = enabled.up ?? Y, chest = skeleton.getBoneByName('spine_03');
-  const forward = Z.clone().transformDirection(chest.matrixWorld.clone().multiply(profile.inverse)).projectOnPlane(up).normalize();
-  const turned = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(up.clone().cross(forward), up, forward));
+  const turned = new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(chest.matrixWorld.clone().multiply(profile.inverse)));
+  turned.premultiply(new Quaternion().setFromUnitVectors(Y.clone().applyQuaternion(turned), up));
   const scale = chest.matrixWorld.getMaxScaleOnAxis() / profile.inverse.clone().invert().getMaxScaleOnAxis();
   for (const side of ['left', 'right']) {
-    result[side] = settle(profile[side], profile, turned, scale, clamp(enabled.swing ?? 0, 0, 1), Number(enabled[side] ?? 1));
+    const trunk = enabled.posed ? profile[side].posed : profile[side].trunk;
+    result[side] = settle(profile[side], trunk, profile, turned, scale, clamp(enabled.swing ?? 0, 0, 1), Number(enabled[side] ?? 1));
   }
   return result;
 }
