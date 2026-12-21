@@ -9,7 +9,7 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
-import { worldRotation } from '../math.mjs';
+import { worldPoint, worldRotation } from '../math.mjs';
 import { motionPanels } from '../shared/cloth.mjs';
 import { footColliders } from './pants-contact.mjs';
 
@@ -30,11 +30,11 @@ const cloths = {
 const cols = 32, rows = 28, count = cols * rows;
 const fine = 2 * cols, layers = 2 * rows - 1;
 export const span = .28, fade = .08;
-const dt = 1 / 120, dressing = 110, walking = 14;
+const dt = 1 / 120, dressing = 110, walking = 11;
 const thick = .0066;
 
 // One leg's shell. The draft supplies its rest shape in metres.
-function legShell({ draft, lower, sign }, colliders, spec) {
+function legShell({ draft, lower, sign, ball }, colliders, spec) {
   const { density, bend, weft, bias, grip } = cloths[spec.weave];
   const rest = Float64Array.from(draft), x = rest.slice(), v = new Float64Array(rest.length);
   const id = (i, j) => (i + cols) % cols + cols * j;
@@ -89,8 +89,7 @@ function legShell({ draft, lower, sign }, colliders, spec) {
   // A fold keeps a radius. Plies cannot lie closer than their own bulk,
   // so knots two and three courses apart hold a minimum distance.
   const folds = [], room = [];
-  for (let j = 0; j < top - 2; j++) for (let i = 0; i < cols; i++) for (const [step, part] of [[2, .72], [3, .6]]) {
-    if (j + step > top) continue;
+  for (let j = 0; j < 15; j++) for (let i = 0; i < cols; i++) for (const [step, part] of [[2, .72], [3, .6]]) {
     const a = id(i, j), b = id(i, j + step), sum = inverse[a] + inverse[b];
     folds.push(3 * a, 3 * b);
     room.push(part * (tether[a] - tether[b]), inverse[a] / sum, inverse[b] / sum);
@@ -99,6 +98,9 @@ function legShell({ draft, lower, sign }, colliders, spec) {
   const A = Uint16Array.from(pairs), E = Float64Array.from(reach);
   const T = Uint16Array.from(triples), C = Float64Array.from(curve);
   const n = [0, 0, 0], q = new Vector3(), back = new Quaternion(), still = new Vector3();
+  const unbend = new Quaternion(), bent = new Quaternion(), flat = new Quaternion();
+  const front = new Vector3();
+  let flexed = false;
 
   function constrain() {
     for (let e = 0, c = 0; c < E.length; e += 2, c += 3) {
@@ -152,34 +154,59 @@ function legShell({ draft, lower, sign }, colliders, spec) {
     const hold = min(1, stick * push / slip);
     x[k] -= hold * dx; x[k + 1] -= hold * dy; x[k + 2] -= hold * dz;
   }
-  // Leather near the ankle turns with the foot only in part.
-  function toShoe(px, py, pz) {
+  // Distance to the shoe and its outward normal, both seen from the shin.
+  // Leather near the ankle turns with the foot only in part. At the ball
+  // the sole hinges and lifts the vamp, so look for that leather too
+  // where it lay before the bend.
+  function leather(px, py, pz, turn) {
+    const { contact, weight } = colliders.foot;
     q.set(px, py, pz).applyQuaternion(back);
-    const w = colliders.foot.weight(q.x, q.y, q.z);
-    if (w) q.lerp(still.set(px, py, pz).applyQuaternion(lower), w);
+    const w = weight(q.x, q.y, q.z), hinged = flexed && q.z > ball.z - .06;
+    if (hinged) front.copy(q).sub(ball).applyQuaternion(unbend).add(ball);
+    if (w > 0) q.lerp(still.set(px, py, pz).applyQuaternion(lower), w);
+    else if (w < 0 && hinged) q.lerp(front, -w);
+    let d = contact(q.x, q.y, q.z, n);
+    q.set(n[0], n[1], n[2]);
+    if (hinged && weight(front.x, front.y, front.z) < -.5) {
+      const near = contact(front.x, front.y, front.z, n);
+      if (near < d) {
+        d = near;
+        q.set(n[0], n[1], n[2]).applyQuaternion(bent);
+      }
+    }
+    q.applyQuaternion(turn);
+    return d;
   }
+  // A knot well clear of the leather is safe until it could have
+  // travelled there. Most of the leg never needs a second look.
+  const clearance = new Float32Array(top * cols), stride = .004;
   function collide(turn, old) {
     back.copy(turn).conjugate();
     for (let i = 0; i < top * cols; i++) {
+      if ((clearance[i] -= stride) > 0) continue;
       const k = 3 * i;
+      let near = Infinity;
       if (colliders.shin) {
-        const d = colliders.shin.contact(x[k], x[k + 1], x[k + 2], n);
-        if (d < thick) touch(k, d, old[k], old[k + 1], old[k + 2], ...n);
+        near = colliders.shin.contact(x[k], x[k + 1], x[k + 2], n);
+        if (near < thick) touch(k, near, old[k], old[k + 1], old[k + 2], n[0], n[1], n[2]);
       }
-      toShoe(x[k], x[k + 1], x[k + 2]);
-      const d = colliders.foot.contact(q.x, q.y, q.z, n);
+      const d = leather(x[k], x[k + 1], x[k + 2], turn);
+      clearance[i] = min(near, d) - thick;
       if (d >= thick) continue;
-      q.fromArray(n).applyQuaternion(turn);
       touch(k, d, old[k], old[k + 1], old[k + 2], q.x, q.y, q.z);
     }
   }
   let stick = grip;
   const old = x.slice(), foot = new Quaternion();
-  function run(steps, sweeps, from, to, down, lift, loose) {
+  function run(steps, sweeps, from, to, toe, down, lift, loose) {
     const keep = .90;
+    clearance.fill(0);
     for (let step = 1; step <= steps; step++) {
       const ramp = smoothstep(step / steps, 0, .5);
       foot.slerpQuaternions(from, to, ramp);
+      bent.slerpQuaternions(flat, toe, ramp);
+      unbend.copy(bent).conjugate();
+      flexed = bent.w < .9999;
       old.set(x);
       for (let i = 0; i < count; i++) {
         const k = 3 * i;
@@ -219,20 +246,19 @@ function legShell({ draft, lower, sign }, colliders, spec) {
         let out = 0;
         for (let t = 0; t < .16; t += .004) {
           const px = x[k] + t * u, py = x[k + 1] + t * rise, pz = x[k + 2] + t * v;
-          toShoe(px, py, pz);
-          if (colliders.foot.contact(q.x, q.y, q.z, n) < thick || colliders.shin?.contact(px, py, pz, n) < thick) out = t + .004;
+          if (leather(px, py, pz, turn) < thick || colliders.shin?.contact(px, py, pz, n) < thick) out = t + .004;
         }
         x[k] += out * u; x[k + 1] += out * rise; x[k + 2] += out * v;
       }
       neutral = turn.clone();
-      run(dressing, 2, turn, turn, down, 0, .7);
+      run(dressing, 2, turn, turn, flat, down, 0, .7);
       standing = x.slice();
     },
     // Displacement of each knot from the draft.
-    solve(turn, down, lift, out) {
+    solve(turn, toe, down, lift, out) {
       x.set(standing);
       v.fill(0);
-      run(walking, 1, neutral, turn, down, lift, 0);
+      run(walking, 1, neutral, turn, toe, down, lift, 0);
       for (let k = 0; k < x.length; k++) out[k] = x[k] - rest[k];
       return out;
     },
@@ -246,10 +272,8 @@ function legShell({ draft, lower, sign }, colliders, spec) {
           let px = base[k] + moving[k], py = base[k + 1] + moving[k + 1], pz = base[k + 2] + moving[k + 2];
           const shaft = colliders.shin ? margin - colliders.shin.contact(px, py, pz, n) : 0;
           if (shaft > 0) { px += n[0] * shaft; py += n[1] * shaft; pz += n[2] * shaft; }
-          toShoe(px, py, pz);
-          const push = margin - colliders.foot.contact(q.x, q.y, q.z, n);
+          const push = margin - leather(px, py, pz, turn);
           if (push > 0) {
-            q.fromArray(n).applyQuaternion(turn);
             px += q.x * push; py += q.y * push; pz += q.z * push;
           } else if (!(shaft > 0)) continue;
           moving[k] = px - base[k]; moving[k + 1] = py - base[k + 1]; moving[k + 2] = pz - base[k + 2];
@@ -283,14 +307,16 @@ function refine(coarse, out) {
 // Read both joints from the posed skeleton. Locomotion and IK can move
 // them after setPose, independently of the joint controls.
 function shinFrame({ bones }, { side, lower }) {
-  const shin = bones['calf_' + side], foot = bones['foot_' + side];
+  const shin = bones['calf_' + side], foot = bones['foot_' + side], ball = bones['ball_' + side];
   const bind = lower.clone().invert().multiply(worldRotation(shin));
-  const inverse = worldRotation(foot).invert(), q = new Quaternion(), r = new Quaternion();
+  const inverse = worldRotation(foot).invert(), hinge = worldRotation(ball).invert();
+  const q = new Quaternion(), r = new Quaternion();
   const down = new Vector3();
-  return turn => {
+  return (turn, toe) => {
     shin.getWorldQuaternion(q).invert().premultiply(bind);
     down.set(0, -1, 0).applyQuaternion(q);
     turn.copy(q).multiply(foot.getWorldQuaternion(r)).multiply(inverse).normalize();
+    toe.copy(r).multiply(inverse).invert().multiply(ball.getWorldQuaternion(r)).multiply(hinge).normalize();
     return down;
   };
 }
@@ -324,7 +350,8 @@ function flattenBow(bow, field, { ankle }) {
 export function trouserBreak(figure, fit, spec) {
   const surfaces = ['Garment_feet', contract.asset.materials.skin];
   for (const leg of fit.legs) {
-    const sample = shinFrame(figure, leg), turn = new Quaternion();
+    const sample = shinFrame(figure, leg), turn = new Quaternion(), toe = new Quaternion();
+    leg.ball = worldPoint(figure.bones['ball_' + leg.side]).sub(leg.ankle);
     const field = new Float32Array(3 * count);
     const base = new Float32Array(3 * fine * layers);
     const posed = base.slice(), moving = base.slice(), result = { posed, moving, lift: 0, held: 0 };
@@ -341,10 +368,10 @@ export function trouserBreak(figure, fit, spec) {
         refine(leg.draft, base);
         shell.dress(leg.lower.clone().invert(), [0, -1, 0]);
       }
-      const down = sample(turn);
-      const next = [...turn, ...down, lift].map(n => n.toFixed(6)).join();
+      const down = sample(turn, toe);
+      const next = [...turn, ...toe, ...down, lift].map(n => n.toFixed(6)).join();
       if (next !== key) {
-        refine(shell.solve(turn, down.toArray(), lift, field), moving);
+        refine(shell.solve(turn, toe, down.toArray(), lift, field), moving);
         shell.clear(base, moving, turn);
         key = next;
       }

@@ -122,18 +122,21 @@ export function distanceField(points, faces) {
     value[n] = solid[n] ? -sqrt(distance[n]) : min(.1, sqrt(distance[n]));
   }
   const [ox, oy, oz] = low;
-  // The calf's share in the nearest leather, for undoing a skin blend.
+  // The calf's share in the nearest leather, or the toe's as a negative
+  // number, for undoing the bend in a shoe.
   function weight(x, y, z) {
     const i = floor((x - ox) / cell + .5), j = floor((y - oy) / cell + .5), k = floor((z - oz) / cell + .5);
     return i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz ? 0 : blend[i + row * j + slab * k];
   }
-  // Trilinear distance and its gradient. Report nothing well
-  // clear of the leather.
+  // Trilinear distance and its gradient. Well clear of the leather, the
+  // nearest sample or the edge of the box is a safe lower bound.
   function contact(x, y, z, normal) {
     x = (x - ox) / cell; y = (y - oy) / cell; z = (z - oz) / cell;
-    if (!(x > 0 && y > 0 && z > 0 && x < nx - 1 && y < ny - 1 && z < nz - 1)) return Infinity;
+    if (!(x > 0 && y > 0 && z > 0 && x < nx - 1 && y < ny - 1 && z < nz - 1)) {
+      return cell * (gap - 1 + max(-x, -y, -z, x - nx + 1, y - ny + 1, z - nz + 1));
+    }
     const i = floor(x), j = floor(y), k = floor(z), n = i + row * j + slab * k;
-    if (value[n] > 4 * cell) return Infinity;
+    if (value[n] > 4 * cell) return value[n] - 1.8 * cell;
     x -= i; y -= j; z -= k;
     const a = value[n], b = value[n + 1], c = value[n + row], d = value[n + row + 1];
     const e = value[n + slab], f = value[n + slab + 1], g = value[n + slab + row], h = value[n + slab + row + 1];
@@ -154,6 +157,7 @@ export function distanceField(points, faces) {
 export function footColliders(figure, meshes, leg, reach, loose) {
   const foot = { points: [], faces: [] }, shin = { points: [], faces: [] };
   const inverse = leg.lower.clone().invert();
+  const toe = figure.skeleton.bones.indexOf(figure.bones['ball_' + leg.side]);
   const calves = new Set(['calf_', 'calf_half_'].map(k => figure.skeleton.bones.indexOf(figure.bones[k + leg.side])));
   for (const { mesh, position, skinIndex, skinWeight, index } of meshes) {
     const skip = new Uint8Array(position.length / 3);
@@ -165,10 +169,14 @@ export function footColliders(figure, meshes, leg, reach, loose) {
       own[i] = 0;
       if (p.x * leg.sign <= 0 || skip[i]) continue;
       p.x -= leg.ankle.x; p.y -= leg.ankle.y; p.z -= leg.ankle.z;
-      let w = 0;
-      for (let k = 0; k < 4; k++) if (calves.has(skinIndex.getComponent(i, k))) w += skinWeight.getComponent(i, k);
+      let w = 0, front = 0;
+      for (let k = 0; k < 4; k++) {
+        const joint = skinIndex.getComponent(i, k), share = skinWeight.getComponent(i, k);
+        if (calves.has(joint)) w += share;
+        else if (joint === toe) front += share;
+      }
       const q = new Vector3().copy(p).applyQuaternion(inverse);
-      p.w = w;
+      p.w = w - front;
       if (q.y > reach) continue;
       if (w < .97) { foot.points[a + i] = p.clone(); own[i] |= 1; }
       if (w > .6) { shin.points[a + i] = new Vector4(q.x, q.y, q.z, 1); own[i] |= 2; }
