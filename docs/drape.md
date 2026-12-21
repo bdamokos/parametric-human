@@ -19,13 +19,20 @@ figure.setPose({
 
 Each pose starts from the skinned cut and runs five steps of extended position-based dynamics (XPBD). Edge constraints resist stretch and hinge constraints preserve folds. Gravity moves loose fabric up to 6 mm in figure space. The solver smooths neighbouring corrections and transfers them back through the skin weights, preserving seams and UVs.
 
-Cuffs, belt and neckline stay fixed. Raised sleeves use a separate shoulder correction. Deep bends retain the original cut at the hip crease and behind the knee. A closed jacket skips the hidden shirt. Other garments, simple cloth and lower quality tiers keep their fitted shape.
+Cuffs, belt and neckline stay fixed. Deep bends retain the original cut at the hip crease and behind the knee. A closed jacket skips the hidden shirt. Other garments, simple cloth and lower quality tiers keep their fitted shape.
 
 The solve carries no velocity between poses, so seeking is repeatable. It ignores collisions with hands, props and other garments. Folds can overlap at the waist, hip and knee.
 
+## Fitted clothing in a pose
+
+`setPose` also drapes the [wardrobe patterns](wardrobe.md) at every quality tier. The result depends on the pose alone, so jumping to a frame gives the same folds as playing up to it.
+
+- Long sleeves fold over a closing elbow as a small shell of cloth. The crook closes first, and soft rolls fan out from it onto both sides of the sleeve. Quilted sleeves form fewer, fatter rolls. Under a raised arm the cloth hangs between the ribs and the sleeve.
+- Hanging tops and coats settle over the clothes beneath them. Over a raised thigh the front lies on the lap at its cut length. An undone blazer hangs from two free edges.
+
 ## Animate fitted clothing
 
-Use a garment controller to animate [wardrobe patterns](wardrobe.md). The [foundation pieces](wardrobe.md#foundation-pieces) in the quickstart keep their own pose-based fit. For a still image, call `cloth.settle()` once after posing to include the same contact corrections.
+Use a garment controller to animate [wardrobe patterns](wardrobe.md). The [foundation pieces](wardrobe.md#foundation-pieces) in the quickstart keep their own pose-based fit. For a still image, call `cloth.settle()` once after posing to drape skirts and trouser cuffs too.
 
 ```js
 import { assembleHuman } from 'parametric-human';
@@ -48,7 +55,7 @@ Pass elapsed seconds, for example `1 / 60`. Apply root motion and pose changes b
 
 The controller follows the posed skeleton. When using `evaluateLocomotionPose`, run the [helper driver](../CONTRACT.md#rig) after the walk solver and before stepping the cloth.
 
-- On tailored long sleeves, bending the arm pulls the cuff back and tightens the cloth over the elbow point. Diagonal folds gather inside the bend and a broader fold forms over the biceps. The static fit already shortens the cuff on a wrist wearing a watch.
+- On tailored long sleeves, bending the arm pulls the cuff back and tightens the cloth over the elbow point. The static fit already shortens the cuff on a wrist wearing a watch.
 - A rolled lapel follows the shirt front underneath it. Reaching lifts the roll near the armhole. A hand beside the hip pulls on the lower part of the lapel.
 - The [trouser break](wardrobe.md#fit-and-movement) follows the shoe upper and laces. Lifting a knee takes up slack. The fold returns as the foot lands.
 - The A-line and maxi skirts span the advancing and trailing legs, bending over the knee while the fabric between the legs hangs lower. A coat worn over a skirt follows the moving fabric underneath.
@@ -59,7 +66,7 @@ The controller follows the posed skeleton. When using `evaluateLocomotionPose`, 
 - `cloth.reset()` restores the unanimated garment and forgets the previous velocity. The first step and steps after a gap longer than 250 ms settle automatically.
 - `cloth.dispose()` restores the garment and detaches the controller. A figure accepts one controller at a time and disposes it when the figure is released.
 
-A plugin may create the controller during installation. Call `step` after `figure.setPose` returns so the fitting hooks have finished and the chosen LOD is restored. Each call to `figure.setPose` starts with the static fit. For jumping to a specific frame, set the pose and settle. To reproduce a moving sequence, replay its time steps from a known pose. The controller only acts on registered panels. It does not resolve arbitrary contacts between cloth, hands, props or other garments.
+A plugin may create the controller during installation. Call `step` after `figure.setPose` returns so the fitting hooks have finished and the chosen LOD is restored. Each call to `figure.setPose` starts with the static fit. For jumping to a specific frame, set the pose and settle. To reproduce a moving sequence, replay its time steps from a known pose. The controller only acts on registered panels. It does not resolve contacts with hands, chairs or other props.
 
 ## Settle a separate mesh
 

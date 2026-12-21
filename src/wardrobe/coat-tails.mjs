@@ -7,7 +7,7 @@ import { block, facing, followLegs, section, waistSeam } from './coat-tails-fit.
 import { finish } from './coat-tails-trim.mjs';
 import { band, blouse, hoodieHem } from './knit-hem.mjs';
 
-const { abs, sin, cos, PI, max } = Math;
+const { abs, sin, cos, PI, max, min } = Math;
 const { smoothstep } = MathUtils;
 const tau = 2 * PI;
 const bell = x => Math.exp(-x * x);
@@ -211,19 +211,8 @@ function panel(ctx, style) {
     const share = smoothstep(x, -hip, hip);
     const bridge = 1 - smoothstep(abs(x), 0, hip);
     const short = pattern.ribbed && !fit.skirt;
-    const travel = short ? .20 * d + .002 * sin(d * 56 + slack * .38)
-      + .005 * bell((gap - band - .023 + .015 * side) / .016) * smoothstep(t, 0, .28)
-      : .54 * d + .004 * sin(d * (66 + 5 * slack + 4 * side * pattern.bias));
-    // Let the closed coat slope down from the raised waist. Carry the
-    // thickness of the overlap, welt and studs around the bend together.
-    const turn = tailored ? smoothstep(face, .5, .9) : 0;
-    const loft = turn * lift * smoothstep(d, 0, .018);
-    // Keep a downward slope at both ends of the compressed knit band
-    // so consecutive rows of fleece cannot double back on themselves.
-    const drop = short ? (.044 + .016 * bell(x / .063)) * (t - .05 * sin(PI * t))
-      : turn * (fit.skirt ? .018 : .028) * (1 - Math.exp(-d / .055));
     const roll = short ? .026 * smoothstep(-face, .15, .81) * smoothstep(t, .07, .96) : 0;
-    stitches.push({ i, d, side, face, share, bridge, travel, drop, roll, loft });
+    stitches.push({ i, d, side, face, share, bridge, roll });
     if (t > .28) free.push(i * 3, ((t - .28) / .72) ** 2, side, cos(a));
     return i;
   }
@@ -234,6 +223,16 @@ function panel(ctx, style) {
   // The facing stays down at the original waist when the outer front
   // rides up over a bent thigh. Turn it back above the tucked skin edge.
   const lining = shade(main, .72), outside = fit.rim.filter(v => v.outside);
+  const waist = [];
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), z = position.getZ(i);
+    if (abs(position.getY(i) - belt - .084) < .014 && !fit.sleeve(i)) waist.push({ a: fit.angle(x, z), r: Math.hypot(x, z) });
+  }
+  // Keep the facing behind the narrowest part of the waist above it.
+  const beneath = (a, x, z) => {
+    const r = Math.hypot(x, z), room = waist.reduce((least, v) => abs(v.a - a) < .12 ? min(least, v.r) : least, Infinity);
+    return min(1, (room - .006) / r);
+  };
   for (const v of outside) {
     const { x, y, z, a, skin } = v;
     const dx = .042 * sin(a), dz = .042 * cos(a);
@@ -243,7 +242,8 @@ function panel(ctx, style) {
     v.tuck = vertex(x - dx, max(belt + .0003, y) - dip, z - dz, edge, skin);
     v.fold = vertex(x - dx, belt + .070, z - dz, lining, skin);
     const dart = fitted || style === 'peacoat' ? .54 * sin(a) ** 2 : pinch / .042 * sin(a) ** 4;
-    v.lining = vertex(x - dart * dx, belt + .084, z - dart * dz, lining);
+    const f = beneath(a, x - dart * dx, z - dart * dz);
+    v.lining = vertex(f * (x - dart * dx), belt + .084, f * (z - dart * dz), lining);
   }
   for (let j = 1; j < outside.length; j++) {
     const a = outside[j - 1], b = outside[j];

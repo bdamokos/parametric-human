@@ -1,6 +1,7 @@
 // Fixed-step XPBD in metres. Callers supply mutable points in one frame,
 // either a skinned panel in figure space or a whole mesh in world space.
 import { Triangle, Vector3 } from 'three';
+import { layerContact } from './layers.mjs';
 
 export function finite(v) {
   if (!Number.isFinite(v.lengthSq())) throw RangeError('Non-finite cloth or collider position');
@@ -139,14 +140,30 @@ export const motionStates = new WeakMap();
 export const contactSurfaces = new WeakMap();
 
 export function registerMotion(figure) {
-  const state = { panels: [], controls: {}, owner: null };
+  const panels = [];
+  const state = { panels, controls: {}, owner: null, layers: layerContact(figure, panels) };
   motionStates.set(figure, state);
   contactSurfaces.set(figure.skeleton, figure.lod[0]);
   return {
-    restore() { state.owner?.restore(); },
+    restore() {
+      state.owner?.restore();
+      state.layers.restore();
+    },
+    // Separate the layers once every garment has taken up the pose.
+    settle(level) {
+      state.owner?.restore();
+      state.layers.settle(level);
+    },
+    // Another level takes up the contact, and the motion if there is any.
+    show(level) {
+      const moving = state.owner?.restore();
+      state.layers.settle(level);
+      if (moving) state.owner.redraw();
+    },
     // Keep only the applied controls the solver needs. The caller can
     // reuse the same pose object, even before a controller is installed.
     pose(applied) {
+      state.layers.prepare();
       if (!state.panels.length) return;
       const { joints, seat } = applied;
       state.controls.seated = Boolean(seat);

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Color, Raycaster, Vector3 } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, Raycaster, Uint16BufferAttribute, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { motionPanels } from '../src/shared/cloth.mjs';
+import { easeCollar } from '../src/wardrobe/collar-skin.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 // Probe the visible surface. An Oxford under an unbroken coat front can
@@ -179,4 +180,32 @@ test('the stand and leaf bend smoothly when the head turns', t => {
       }
     }
   }
+});
+
+// The nearest coat stitch can swap from the chest to the throat within a few
+// millimetres on a real body. Copied as it is, that step crumples the collar in
+// any pose but the bind pose, and parts it from the shoulder underneath.
+test('a collar crosses an abrupt change of bones in the coat without a step', () => {
+  const cloth = lift => {
+    const position = [], joints = [], weights = [];
+    for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) {
+      position.push(.003 * i - .06, lift, .003 * j - .06);
+      joints.push(i < 20 ? 0 : 1, 0, 0, 0);
+      weights.push(1, 0, 0, 0);
+    }
+    return new BufferGeometry()
+      .setAttribute('position', new Float32BufferAttribute(position, 3))
+      .setAttribute('skinIndex', new Uint16BufferAttribute(joints, 4))
+      .setAttribute('skinWeight', new Float32BufferAttribute(weights, 4));
+  };
+  const geometry = cloth(0), fall = cloth(.006);
+  easeCollar({ geometry, neck: new Vector3(), shoulder: new Vector3(.18, 0, 0) }, { geometry: fall });
+  const share = ({ attributes: { skinIndex, skinWeight } }, i) => [0, 1, 2, 3].reduce((sum, k) =>
+    sum + (skinIndex.getComponent(i, k) === 1 ? skinWeight.getComponent(i, k) : 0), 0);
+  for (let row = 1; row < 40; row++) {
+    const i = 40 * row + 20;
+    assert.ok(Math.abs(share(fall, i) - share(fall, i - 40)) < .13, 'stitches 3 mm apart follow different bones');
+    assert.ok(Math.abs(share(fall, i) - share(geometry, i)) < .02, 'the collar parts from the coat beneath it');
+  }
+  assert.ok(share(fall, 20) < .01 && share(fall, 1580) > .99, 'the collar lost its anchors');
 });

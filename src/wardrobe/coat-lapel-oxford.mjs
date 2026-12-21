@@ -1,6 +1,7 @@
 import { MathUtils, Vector3 } from 'three';
 import { shade } from './coat-details.mjs';
 import { buttonhole, sewButton } from './coat-lapel-buttons.mjs';
+import { smoothSkin } from './collar-skin.mjs';
 import { neckline } from './shirt-collars.mjs';
 
 const { sin, cos, abs, min, max, PI, exp } = Math;
@@ -37,7 +38,8 @@ function bandPattern(ctx, { stand, hand }, s, closed) {
   // the band. Reuse its tab displacement even with the neck open.
   const start = abs(angle(closed ? .001 : -.005, .966));
   const join = a => at(a * radius - gap(.966), .966);
-  return { at, over, length, lip, start, join, closed, s };
+  const band = (a, v, h) => at(a * radius - gap(v), v, h);
+  return { at, over, length, lip, start, join, band, closed, s };
 }
 
 // Punch the band before turning its edges. The slot is open through
@@ -84,7 +86,7 @@ function band(ctx, pattern, dye, trim) {
 function collarLeaf(ctx, cut, pattern, dye, trim) {
   const { grid, level, simple } = ctx;
   const { face, at, sx } = cut;
-  const { s, over, closed, start, join } = pattern;
+  const { s, over, closed, start, join, band } = pattern;
   const fine = !level && !simple, cols = fine ? 52 : 28, rows = fine ? 25 : 15;
   const roll = cut.rolls?.get(s);
   const reach = MathUtils.clamp(sx, .94, 1.07);
@@ -143,6 +145,14 @@ function collarLeaf(ctx, cut, pattern, dye, trim) {
       const point = 1 - smoothstep(a, .50, .98);
       const tuck = smoothstep(w, .14, .88 - (closed ? 0 : .35 * point)) * (1 - smoothstep(a, 1.14, 1.68));
       p.z = lerp(z, p.z, tuck);
+    }
+    if (w > 0) {
+      // The fall lies on the band down to the roll line of the coat, then
+      // tucks in beneath the wool.
+      const foot = band(a, 0).y, v = min(.966, (p.y - foot) / (band(a, .966).y - foot));
+      const out = radial(angle), press = band(a, max(0, v), .0014 + depth + h).sub(p).dot(out);
+      const seat = cut.rolls ? smoothstep(v, lerp(.02, .34, smoothstep(a, 1.35, 1.95)), .56) : smoothstep(v, -.35, 0);
+      if (press > 0) p.addScaledVector(out, press * seat * smoothstep(a, .78, 1.12));
     }
     return p;
   }
@@ -274,17 +284,36 @@ export function sewOxford(ctx, cut, dye, trim, buttoned) {
 // weights can jump from one to the other halfway across a stitch. A
 // continuous gradient through both layers keeps the roll together when
 // the head turns, with the points anchored to the chest.
-function collarWeights({ figure, neck }, mesh) {
+// A coat holds the lower half of the collar. Up to its roll line the shirt
+// reads the weights of the wool, so a turning head moves both as one.
+function collarWeights({ figure, neck, geometry, shoulder }, cut, mesh) {
   const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
   const bones = figure.skeleton.bones;
   const chest = bones.indexOf(figure.bones.spine_03);
   const throat = bones.indexOf(figure.bones.neck_01);
+  const wool = cut.rolls && smoothSkin(geometry, mesh.geometry, neck, shoulder);
   for (let i = 0; i < position.count; i++) {
     const z = position.getZ(i) - neck.z;
     const rise = position.getY(i) - neck.y + .15 * z;
     const share = .055 + .68 * smoothstep(rise, -.029, .059);
     skinIndex.setXYZW(i, chest, throat, 0, 0);
     skinWeight.setXYZW(i, 1 - share, share, 0, 0);
+    if (!wool) continue;
+    const x = position.getX(i), roll = cut.stand(Math.atan2(x, z), .56).y;
+    const free = smoothstep(position.getY(i) - roll, .004, .026);
+    const skin = [[chest, free * (1 - share)], [throat, free * share]];
+    for (let k = 0; k < 4; k++) {
+      const joint = wool.joints[4 * i + k], w = (1 - free) * wool.weights[4 * i + k];
+      const same = skin.find(([j]) => j === joint);
+      if (same) same[1] += w;
+      else skin.push([joint, w]);
+    }
+    skin.sort((a, b) => b[1] - a[1]).length = 4;
+    const sum = skin.reduce((s, e) => s + (e?.[1] ?? 0), 0);
+    for (let k = 0; k < 4; k++) {
+      skinIndex.setComponent(i, k, skin[k]?.[0] ?? 0);
+      skinWeight.setComponent(i, k, (skin[k]?.[1] ?? 0) / sum);
+    }
   }
 }
 
@@ -297,7 +326,7 @@ export function turndown(ctx, cut, dye, trim, buttoned, bind) {
         else collarLeaf(panel, cut, pattern, dye, trim);
       }
     });
-    collarWeights(ctx, mesh);
+    collarWeights(ctx, cut, mesh);
     mesh.userData.shirtPart = piece === band ? 'stand' : 'fall';
   }
 }

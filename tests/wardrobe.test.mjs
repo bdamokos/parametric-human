@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Box3, Vector3 } from 'three';
-import { assembleHuman, contract, fittedPositions } from 'parametric-human';
+import { assembleHuman, contract, definePlugin, fittedPositions } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { eachFace, firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -176,3 +176,31 @@ for (const file of folder ? await readdir(folder) : []) {
     }
   });
 }
+
+test('a plugin sees the hands where the settled clothes leave them', t => {
+  const at = {}, seen = {}, place = (figure, out) => {
+    figure.root.updateMatrixWorld(true);
+    for (const name of ['hand_l', 'index_03_r']) out[name] = figure.bones[name].getWorldPosition(new Vector3());
+  };
+  const watch = definePlugin({ id: 'watch', install: ({ figure }) => ({ afterPose: () => place(figure, seen) }) });
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['peacoat', 'trousers'] }, { plugins: [watch] });
+  t.after(() => figure.dispose());
+  for (const joints of [{}, { hip_l: { raise: 50 }, knee_l: { flex: 50 } }]) {
+    figure.setPose({ joints });
+    place(figure, at);
+    for (const [name, p] of Object.entries(at)) assert.ok(p.distanceTo(seen[name]) < 1e-9, name + ' moved after the hook');
+  }
+});
+
+test('free arms rest in the same place whichever level is on display', t => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['peacoat', 'trousers'] });
+  t.after(() => figure.dispose());
+  const arms = level => {
+    figure.setLOD(level);
+    figure.setPose({ joints: { hip_l: { raise: 50 }, knee_l: { flex: 50 } } });
+    figure.root.updateMatrixWorld(true);
+    return ['hand_l', 'hand_r', 'index_03_l'].map(name => figure.bones[name].getWorldPosition(new Vector3()));
+  };
+  const near = arms(0);
+  arms(1).forEach((p, i) => assert.ok(p.distanceTo(near[i]) < 1e-9, 'the arm moved ' + p.distanceTo(near[i])));
+});

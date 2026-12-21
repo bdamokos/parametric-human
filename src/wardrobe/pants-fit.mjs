@@ -63,7 +63,7 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
   const regions = bendRegions(fit, waist, rim, stitches);
   const { geometry } = mesh, { position, normal } = geometry.attributes;
   const rest = position.array.slice(), normals = normal.array.slice();
-  const cuffs = fit.stack && fitCuffs(position, rest, fit, hem);
+  const cuffs = fit.stack && fitCuffs(position, fit, hem);
   const p = new Vector3();
   let active = false;
   function update() {
