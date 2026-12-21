@@ -30,17 +30,25 @@ function palette({ root, skeleton }, out) {
   });
 }
 
+// Written out per element, since every stitch passes here in every pose.
 function blendInto(m, bones, joints, weights, i) {
-  m.fill(0);
+  let a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, l = 0, x = 0, y = 0, z = 0;
   for (let j = 4 * i; j < 4 * i + 4; j++) {
-    const w = weights[j], b = 12 * joints[j];
-    if (w) for (let k = 0; k < 12; k++) m[k] += w * bones[b + k];
+    const w = weights[j], k = 12 * joints[j];
+    if (!w) continue;
+    a += w * bones[k]; b += w * bones[k + 1]; c += w * bones[k + 2];
+    d += w * bones[k + 3]; e += w * bones[k + 4]; f += w * bones[k + 5];
+    g += w * bones[k + 6]; h += w * bones[k + 7]; l += w * bones[k + 8];
+    x += w * bones[k + 9]; y += w * bones[k + 10]; z += w * bones[k + 11];
   }
+  m[0] = a; m[1] = b; m[2] = c; m[3] = d; m[4] = e; m[5] = f;
+  m[6] = g; m[7] = h; m[8] = l; m[9] = x; m[10] = y; m[11] = z;
 }
 
+const skinMatrix = new Float64Array(12);
 function posePoints(mesh, ids, bones, out, at) {
   const { position: { array: p }, skinIndex: { array: joints }, skinWeight: { array: weights } } = mesh.geometry.attributes;
-  const m = new Float64Array(12);
+  const m = skinMatrix;
   for (let n = 0; n < ids.length; n++, at += 3) {
     const i = ids[n], x = p[3 * i], y = p[3 * i + 1], z = p[3 * i + 2];
     blendInto(m, bones, joints, weights, i);
@@ -51,56 +59,83 @@ function posePoints(mesh, ids, bones, out, at) {
 }
 
 // Triangles in a dense block of cells, rebuilt from the posed inner surface.
+// Each has a ball around it, so that a ray can pass most of them by.
 function triangleField(faces, points) {
-  const low = new Float64Array(3), size = new Int32Array(3), seen = new Uint32Array(faces.length / 3);
-  let start = new Int32Array(0), items = new Int32Array(0), stamp = 0;
-  const range = new Int32Array(6), normal = new Float64Array(3);
-  function span(k) {
-    for (let a = 0; a < 3; a++) {
-      const u = points[3 * faces[k] + a], v = points[3 * faces[k + 1] + a], w = points[3 * faces[k + 2] + a];
-      const from = Math.floor((Math.min(u, v, w) - low[a]) / cell), to = Math.floor((Math.max(u, v, w) - low[a]) / cell);
-      if (to < 0 || from >= size[a]) return false;
-      range[a] = Math.max(0, from);
-      range[a + 3] = Math.min(size[a] - 1, to);
+  const total = faces.length / 3, low = new Float64Array(3), size = new Int32Array(3), seen = new Uint32Array(total);
+  const bins = new Int32Array(points.length), spans = new Int32Array(4 * total), balls = new Float32Array(4 * total);
+  const corners = Uint32Array.from(new Set(faces)), normal = new Float64Array(3);
+  let start = new Int32Array(0), fill = start, items = start, stamp = 0;
+  function enclose(t, a, b, c) {
+    const x = (points[a] + points[b] + points[c]) / 3, y = (points[a + 1] + points[b + 1] + points[c + 1]) / 3;
+    const z = (points[a + 2] + points[b + 2] + points[c + 2]) / 3;
+    let far = 0;
+    for (let n = 0, i = a; n < 3; n++, i = n === 1 ? b : c) {
+      const dx = points[i] - x, dy = points[i + 1] - y, dz = points[i + 2] - z, d = dx * dx + dy * dy + dz * dz;
+      if (d > far) far = d;
     }
-    return true;
-  }
-  function each(k, visit) {
-    if (span(k)) for (let x = range[0]; x <= range[3]; x++) for (let y = range[1]; y <= range[4]; y++) {
-      for (let z = range[2]; z <= range[5]; z++) visit((x * size[1] + y) * size[2] + z);
-    }
+    balls[t] = x; balls[t + 1] = y; balls[t + 2] = z;
+    // A margin for the rounding of the ball and of the edge test.
+    balls[t + 3] = 1.01 * Math.sqrt(far) + 1e-6;
   }
   function build(bounds) {
     for (let a = 0; a < 3; a++) {
       low[a] = bounds[a] - reach;
       size[a] = Math.ceil((bounds[a + 3] + reach - low[a]) / cell);
     }
-    const count = size[0] * size[1] * size[2];
-    if (start.length < count + 1) start = new Int32Array(count + 1);
-    else start.fill(0);
-    for (let k = 0; k < faces.length; k += 3) each(k, c => start[c + 1]++);
+    const sx = size[0], sy = size[1], sz = size[2], count = sx * sy * sz;
+    if (start.length < count + 1) {
+      start = new Int32Array(count + 1);
+      fill = new Int32Array(count + 1);
+    } else start.fill(0);
+    for (let n = 0; n < corners.length; n++) {
+      const i = 3 * corners[n];
+      bins[i] = Math.floor((points[i] - low[0]) / cell);
+      bins[i + 1] = Math.floor((points[i + 1] - low[1]) / cell);
+      bins[i + 2] = Math.floor((points[i + 2] - low[2]) / cell);
+    }
+    // The cells a triangle spans: the first, and how many more on each axis.
+    for (let t = 0; t < total; t++) {
+      const q = 4 * t, a = 3 * faces[3 * t], b = 3 * faces[3 * t + 1], c = 3 * faces[3 * t + 2];
+      const y0 = Math.max(0, Math.min(bins[a + 1], bins[b + 1], bins[c + 1])), y1 = Math.min(sy - 1, Math.max(bins[a + 1], bins[b + 1], bins[c + 1]));
+      spans[q + 1] = -1;
+      if (y1 < y0) continue;
+      const x0 = Math.max(0, Math.min(bins[a], bins[b], bins[c])), x1 = Math.min(sx - 1, Math.max(bins[a], bins[b], bins[c]));
+      const z0 = Math.max(0, Math.min(bins[a + 2], bins[b + 2], bins[c + 2])), z1 = Math.min(sz - 1, Math.max(bins[a + 2], bins[b + 2], bins[c + 2]));
+      if (x1 < x0 || z1 < z0) continue;
+      enclose(q, a, b, c);
+      const first = spans[q] = (x0 * sy + y0) * sz + z0, dx = spans[q + 1] = x1 - x0, dy = spans[q + 2] = y1 - y0, dz = spans[q + 3] = z1 - z0;
+      for (let x = 0; x <= dx; x++) for (let y = 0; y <= dy; y++) for (let z = 0, i = first + (x * sy + y) * sz; z <= dz; z++) start[i + z + 1]++;
+    }
     for (let c = 0; c < count; c++) start[c + 1] += start[c];
     if (items.length < start[count]) items = new Int32Array(Math.ceil(1.3 * start[count]));
-    const fill = start.slice(0, count);
-    for (let k = 0; k < faces.length; k += 3) each(k, c => { items[fill[c]++] = k; });
+    fill.set(start);
+    for (let t = 0; t < total; t++) {
+      const q = 4 * t, first = spans[q], dx = spans[q + 1], dy = spans[q + 2], dz = spans[q + 3];
+      for (let x = 0; x <= dx; x++) for (let y = 0; y <= dy; y++) for (let z = 0, i = first + (x * sy + y) * sz; z <= dz; z++) items[fill[i + z]++] = t;
+    }
   }
   // The outermost face within the window along a ray, or -Infinity. Seen from
   // outside, the ray first enters the clothes, and what lies past that is the
   // far side of a limb. A lining enters too, but the cloth ends right after it.
   const hits = new Float64Array(160);
   function ray(ox, oy, oz, nx, ny, nz, off, far) {
-    let count = 0, door = Infinity;
+    const sx = size[0], sy = size[1], sz = size[2], from = start, list = items, end = far + .5 * cell;
+    const gx = (ox - low[0]) / cell, gy = (oy - low[1]) / cell, gz = (oz - low[2]) / cell, hx = nx / cell, hy = ny / cell, hz = nz / cell;
+    let count = 0, door = Infinity, last = -1;
     if (++stamp === 0xffffffff) { seen.fill(0); stamp = 1; }
-    for (let s = -off; s < far + .5 * cell; s += .5 * cell) {
-      const x = Math.floor((ox + s * nx - low[0]) / cell), y = Math.floor((oy + s * ny - low[1]) / cell);
-      const z = Math.floor((oz + s * nz - low[2]) / cell);
-      if (x < 0 || y < 0 || z < 0 || x >= size[0] || y >= size[1] || z >= size[2]) continue;
-      const c = (x * size[1] + y) * size[2] + z;
-      for (let q = start[c]; q < start[c + 1]; q++) {
-        const k = items[q];
-        if (seen[k / 3] === stamp) continue;
-        seen[k / 3] = stamp;
-        const a = 3 * faces[k], b = 3 * faces[k + 1], d = 3 * faces[k + 2];
+    const now = stamp;
+    for (let s = -off; s < end; s += .5 * cell) {
+      const x = Math.floor(gx + s * hx), y = Math.floor(gy + s * hy), z = Math.floor(gz + s * hz);
+      if (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) continue;
+      const c = (x * sy + y) * sz + z;
+      if (c === last) continue;
+      last = c;
+      for (let q = from[c], stop = from[c + 1]; q < stop; q++) {
+        const t = list[q], cx = balls[4 * t] - ox, cy = balls[4 * t + 1] - oy, cz = balls[4 * t + 2] - oz, r = balls[4 * t + 3];
+        const ahead = cx * nx + cy * ny + cz * nz;
+        if (cx * cx + cy * cy + cz * cz - ahead * ahead > r * r || ahead + r < -off || ahead - r > far || seen[t] === now) continue;
+        seen[t] = now;
+        const a = 3 * faces[3 * t], b = 3 * faces[3 * t + 1], d = 3 * faces[3 * t + 2];
         const ax = points[a], ay = points[a + 1], az = points[a + 2];
         const ux = points[b] - ax, uy = points[b + 1] - ay, uz = points[b + 2] - az;
         const vx = points[d] - ax, vy = points[d + 1] - ay, vz = points[d + 2] - az;
@@ -348,7 +383,7 @@ function net(meshes, belt, isArm, cut, closed) {
     if (r < rows - 1) hinges.push(j, at(r + 2, c));
   }
   const trims = pieces.filter(p => p.extent < .06).map(({ list, low, high }) => ({ list, centre: low.map((v, a) => .5 * (v + high[a])) }));
-  return { parts, count, trims, near, share, tucked, bodice, samples: Float64Array.from([...face, ...backing]), faced: face.length, corners, mix, pattern, cols, rows, bottom,
+  return { parts, count, trims, near, share, tucked, bodice, samples: Float64Array.from([...face, ...backing]), outward: face.length, corners, mix, pattern, cols, rows, bottom,
     straight: edges.length / 2, edges: Int32Array.from([...edges, ...shears]), hinges: Int32Array.from(hinges),
     cells: Int32Array.from(cells), ring: Int32Array.from(ring) };
 }
@@ -397,33 +432,44 @@ function contact(figure, level, panels, cut, closed) {
   // A tucked top ends at the waistband and has nothing beneath it.
   const cloth = net(top, belt, isArm, cut, closed);
   if (!cloth) return null;
-  const { parts, count, trims, near, share, tucked, bodice, samples, faced, corners, mix, pattern, cols, straight, edges, hinges, ring, cells } = cloth;
+  const { parts, count, trims, near, share, tucked, bodice, samples, outward, corners, mix, pattern, cols, straight, edges, hinges, ring, cells } = cloth;
   const under = innerSurface(inner, cloth.bottom - .46, belt + blend[1], cut, isArm), size = pattern.length / 3;
   if (!under.parts.length) return null;
 
   const matrices = new Float64Array(12 * skeleton.bones.length), points = new Float64Array(3 * count);
   const need = new Float64Array(size), lift = new Float64Array(size), matrix = new Float64Array(12);
+  const placed = new Float64Array(3 * count), faced = new Float64Array(3 * count), turned = new Float64Array(9 * count);
   // The posed pattern and the settled net, with a normal at every node.
   const start = new Float64Array(3 * size), now = new Float64Array(3 * size), before = new Float64Array(3 * size);
-  const from = new Float64Array(3 * size), facing = new Float64Array(3 * size), turn = new Float64Array(9 * size);
+  const from = new Float64Array(3 * size), facing = new Float64Array(3 * size), knots = new Float64Array(21 * size);
   const free = Float64Array.from({ length: size }, (_, j) => 1 - smoothstep(pattern[3 * j + 1] - belt, ...blend));
   // The back of a coat is held between the wearer and the seat, so it neither
   // falls nor gives way there.
   const ahead = free.map((_, j) => smoothstep(pattern[3 * j + 2], -.085, -.02));
   const slack = free.map((f, j) => f * ahead[j] * smoothstep(belt - pattern[3 * j + 1], -.09, .02));
   const held = ahead.map((t, j) => (1 - t) * smoothstep(belt - pattern[3 * j + 1], .03, .10));
-  const lengths = Float64Array.from({ length: edges.length / 2 }, (_, e) => span(pattern, edges[2 * e], edges[2 * e + 1]));
-  const widths = Float64Array.from({ length: size }, (_, j) => span(pattern, j, (j + 1) % cols ? j + 1 : j + 1 - cols));
-  const drops = Float64Array.from({ length: size }, (_, j) => j < cols ? 0 : span(pattern, j - cols, j));
-  const spreads = Float64Array.from({ length: hinges.length / 2 }, (_, e) => span(pattern, hinges[2 * e], hinges[2 * e + 1]));
-  const posed = new Float64Array(lengths.length);
+  const loose = Int32Array.from(free.keys().filter(j => free[j]));
+  // A link pulls both its ends in proportion to their freedom. One between
+  // two held nodes never moves.
+  const links = (pairs, freedom) => {
+    const live = [...Array(pairs.length / 2).keys()].filter(e => freedom[pairs[2 * e]] + freedom[pairs[2 * e + 1]]);
+    return { live, ends: Int32Array.from(live.flatMap(e => [3 * pairs[2 * e], 3 * pairs[2 * e + 1]])),
+      give: Float64Array.from(live.flatMap(e => [freedom[pairs[2 * e]], freedom[pairs[2 * e + 1]]])), limit: new Float64Array(live.length) };
+  };
+  const cutLength = (pairs, e) => span(pattern, 3 * pairs[2 * e], 3 * pairs[2 * e + 1]), allowance = (e, most) => e < straight ? most : most + .05;
+  const posed = links(edges, free), draped = links(edges, slack), folds = links(hinges, slack);
+  draped.live.forEach((e, n) => { draped.limit[n] = allowance(e, 1.02) * cutLength(edges, e); });
+  folds.live.forEach((e, n) => { folds.limit[n] = .95 * cutLength(hinges, e); });
+  const stretch = Float64Array.from(posed.live, e => allowance(e, 1.03));
+  const widths = Float64Array.from({ length: size }, (_, j) => 1.02 * span(pattern, 3 * j, 3 * ((j + 1) % cols ? j + 1 : j + 1 - cols)));
+  const drops = Float64Array.from({ length: size }, (_, j) => j < cols ? 0 : 1.01 * span(pattern, 3 * (j - cols), 3 * j));
   const offsets = [];
   let total = 0;
   for (const { ids } of parts) { offsets.push(total); total += ids.length; }
   const buffer = () => parts.map(({ ids }) => ({ points: new Float32Array(3 * ids.length), normals: new Float32Array(3 * ids.length) }));
 
   function span(p, a, b) {
-    const x = p[3 * b] - p[3 * a], y = p[3 * b + 1] - p[3 * a + 1], z = p[3 * b + 2] - p[3 * a + 2];
+    const x = p[b] - p[a], y = p[b + 1] - p[a + 1], z = p[b + 2] - p[a + 2];
     return Math.sqrt(x * x + y * y + z * z);
   }
 
@@ -431,8 +477,15 @@ function contact(figure, level, panels, cut, closed) {
     parts.forEach(({ mesh, ids }, m) => {
       const { position, normal } = mesh.geometry.attributes, p = position.array, n = normal.array;
       const { points: a, normals: b } = store[m];
-      for (let k = 0; k < ids.length; k++) for (let j = 0, i = 3 * ids[k], q = 3 * k; j < 3; j++) {
-        if (write) { p[i + j] = a[q + j]; n[i + j] = b[q + j]; } else { a[q + j] = p[i + j]; b[q + j] = n[i + j]; }
+      for (let k = 0, q = 0; k < ids.length; k++, q += 3) {
+        const i = 3 * ids[k];
+        if (write) {
+          p[i] = a[q]; p[i + 1] = a[q + 1]; p[i + 2] = a[q + 2];
+          n[i] = b[q]; n[i + 1] = b[q + 1]; n[i + 2] = b[q + 2];
+        } else {
+          a[q] = p[i]; a[q + 1] = p[i + 1]; a[q + 2] = p[i + 2];
+          b[q] = n[i]; b[q + 1] = n[i + 1]; b[q + 2] = n[i + 2];
+        }
       }
       if (write) position.needsUpdate = normal.needsUpdate = true;
     });
@@ -464,37 +517,47 @@ function contact(figure, level, panels, cut, closed) {
     }
   }
 
-  // The shortest turn of each node's face, written as a matrix per node.
+  // What a stitch follows at each node: its place in the posed pattern and in
+  // the settled net, both faces, and the shortest turn between them.
   function rotate() {
-    for (let j = 0; j < size; j++) {
-      const k = 3 * j, t = 9 * j, x = from[k], y = from[k + 1], z = from[k + 2];
+    for (let j = 0, k = 0, t = 0; j < size; j++, k += 3, t += 21) {
+      const x = from[k], y = from[k + 1], z = from[k + 2];
       let u = lerp(x, facing[k], free[j]), v = lerp(y, facing[k + 1], free[j]), w = lerp(z, facing[k + 2], free[j]);
       const scale = 1 / (Math.sqrt(u * u + v * v + w * w) || 1);
       u *= scale; v *= scale; w *= scale;
       const cx = y * w - z * v, cy = z * u - x * w, cz = x * v - y * u, c = x * u + y * v + z * w, f = 1 / Math.max(.02, 1 + c);
-      turn[t] = c + f * cx * cx; turn[t + 1] = f * cx * cy + cz; turn[t + 2] = f * cx * cz - cy;
-      turn[t + 3] = f * cx * cy - cz; turn[t + 4] = c + f * cy * cy; turn[t + 5] = f * cy * cz + cx;
-      turn[t + 6] = f * cx * cz + cy; turn[t + 7] = f * cy * cz - cx; turn[t + 8] = c + f * cz * cz;
+      for (let a = 0; a < 3; a++) {
+        knots[t + a] = start[k + a]; knots[t + 3 + a] = now[k + a];
+        knots[t + 6 + a] = from[k + a]; knots[t + 9 + a] = facing[k + a];
+      }
+      knots[t + 12] = c + f * cx * cx; knots[t + 13] = f * cx * cy + cz; knots[t + 14] = f * cx * cz - cy;
+      knots[t + 15] = f * cx * cy - cz; knots[t + 16] = c + f * cy * cy; knots[t + 17] = f * cy * cz + cx;
+      knots[t + 18] = f * cx * cz + cy; knots[t + 19] = f * cy * cz - cx; knots[t + 20] = c + f * cz * cz;
     }
   }
 
   // Follow the net, and turn what stands off it (a lining, a pocket flap or a
   // button) with the faces around it. The height over the face is kept apart
   // from the rest, since the mean of several turns would thin the cloth.
-  const carried = new Float64Array(3), blended = new Float64Array(9);
+  const lapped = Float64Array.from({ length: count }, (_, i) => {
+    let sum = 0;
+    for (let k = slots * i; k < slots * (i + 1); k++) sum += share[k] * free[near[k]];
+    return sum;
+  });
   let seated = 0;
-  function carry(at, x, y, z, behind = 0) {
-    let X = 0, Y = 0, Z = 0, a = 0, b = 0, c = 0, u = 0, v = 0, w = 0, laid = 0;
-    blended.fill(0);
-    for (let k = at; k < at + slots; k++) {
-      const s = share[k], j = 3 * near[k], t = 3 * j;
-      if (!s) continue;
-      laid += s * seated * free[near[k]];
-      x -= s * start[j]; y -= s * start[j + 1]; z -= s * start[j + 2];
-      X += s * now[j]; Y += s * now[j + 1]; Z += s * now[j + 2];
-      a += s * from[j]; b += s * from[j + 1]; c += s * from[j + 2];
-      u += s * facing[j]; v += s * facing[j + 1]; w += s * facing[j + 2];
-      for (let q = 0; q < 9; q++) blended[q] += s * turn[t + q];
+  function carry(i, behind) {
+    const o = 3 * i, q = 9 * i, laid = seated * lapped[i];
+    let x = points[o], y = points[o + 1], z = points[o + 2], X = 0, Y = 0, Z = 0, a = 0, b = 0, c = 0, u = 0, v = 0, w = 0;
+    let m0 = 0, m1 = 0, m2 = 0, m3 = 0, m4 = 0, m5 = 0, m6 = 0, m7 = 0, m8 = 0;
+    for (let k = q; k < q + slots; k++) {
+      const s = share[k], t = 21 * near[k];
+      x -= s * knots[t]; y -= s * knots[t + 1]; z -= s * knots[t + 2];
+      X += s * knots[t + 3]; Y += s * knots[t + 4]; Z += s * knots[t + 5];
+      a += s * knots[t + 6]; b += s * knots[t + 7]; c += s * knots[t + 8];
+      u += s * knots[t + 9]; v += s * knots[t + 10]; w += s * knots[t + 11];
+      m0 += s * knots[t + 12]; m1 += s * knots[t + 13]; m2 += s * knots[t + 14];
+      m3 += s * knots[t + 15]; m4 += s * knots[t + 16]; m5 += s * knots[t + 17];
+      m6 += s * knots[t + 18]; m7 += s * knots[t + 19]; m8 += s * knots[t + 20];
     }
     const old = 1 / (Math.sqrt(a * a + b * b + c * c) || 1), scale = 1 / (Math.sqrt(u * u + v * v + w * w) || 1);
     a *= old; b *= old; c *= old;
@@ -506,53 +569,75 @@ function contact(figure, level, panels, cut, closed) {
     const spread = 1 - behind * laid;
     x *= spread; y *= spread; z *= spread;
     height -= .0035 * behind * laid;
-    carried[0] = X + blended[0] * x + blended[3] * y + blended[6] * z + height * scale * u;
-    carried[1] = Y + blended[1] * x + blended[4] * y + blended[7] * z + height * scale * v;
-    carried[2] = Z + blended[2] * x + blended[5] * y + blended[8] * z + height * scale * w;
+    placed[o] = X + m0 * x + m3 * y + m6 * z + height * scale * u;
+    placed[o + 1] = Y + m1 * x + m4 * y + m7 * z + height * scale * v;
+    placed[o + 2] = Z + m2 * x + m5 * y + m8 * z + height * scale * w;
+    faced[o] = u; faced[o + 1] = v; faced[o + 2] = w;
+    turned[q] = m0; turned[q + 1] = m1; turned[q + 2] = m2; turned[q + 3] = m3; turned[q + 4] = m4;
+    turned[q + 5] = m5; turned[q + 6] = m6; turned[q + 7] = m7; turned[q + 8] = m8;
   }
 
   // Find how far each sample of the outside face must move to come clear,
   // and collect the largest demand on the nodes that carry it.
-  const probe = new Float64Array(6);
-  function sample(i, moved, part) {
-    if (moved) carry(slots * i, points[3 * i], points[3 * i + 1], points[3 * i + 2]);
-    else for (let a = 0; a < 3; a++) carried[a] = points[3 * i + a];
-    for (let a = 0; a < 3; a++) probe[a] += part * carried[a];
-    for (let k = slots * i; k < slots * (i + 1); k++) for (let a = 0; a < 3; a++) probe[3 + a] += part * share[k] * facing[3 * near[k] + a];
-  }
+  const tested = Uint32Array.from(new Set(samples.filter((_, k) => k % 3 < 2)));
   function demand(i, push) {
-    for (let k = slots * i; k < slots * (i + 1); k++) if (share[k] > .1) need[near[k]] = Math.max(need[near[k]], push);
+    for (let k = slots * i; k < slots * (i + 1); k++) if (share[k] > .1 && push > need[near[k]]) need[near[k]] = push;
   }
   function measure(moved) {
     need.fill(-Infinity);
     let touching = false;
+    if (moved) for (const i of tested) carry(i, 0);
+    else for (const i of tested) {
+      const o = 3 * i;
+      let u = 0, v = 0, w = 0;
+      for (let k = slots * i; k < slots * (i + 1); k++) {
+        const s = share[k], j = 3 * near[k];
+        u += s * facing[j]; v += s * facing[j + 1]; w += s * facing[j + 2];
+      }
+      placed[o] = points[o]; placed[o + 1] = points[o + 1]; placed[o + 2] = points[o + 2];
+      faced[o] = u; faced[o + 1] = v; faced[o + 2] = w;
+    }
+    const far = lerp(reach, .052, seated);
     for (let s = 0; s < samples.length; s += 3) {
-      const i = samples[s], j = samples[s + 1], part = samples[s + 2], off = s < faced ? gap + loft * seated : hidden;
-      probe.fill(0);
-      sample(i, moved, 1 - part);
-      if (part) sample(j, moved, part);
-      const [x, y, z, u, v, w] = probe, scale = 1 / (Math.sqrt(u * u + v * v + w * w) || 1);
-      const push = off + under.field.ray(x, y, z, u * scale, v * scale, w * scale, off, lerp(reach, .052, seated));
+      const i = 3 * samples[s], j = 3 * samples[s + 1], t = samples[s + 2], r = 1 - t, off = s < outward ? gap + loft * seated : hidden;
+      const u = r * faced[i] + t * faced[j], v = r * faced[i + 1] + t * faced[j + 1], w = r * faced[i + 2] + t * faced[j + 2];
+      const scale = 1 / (Math.sqrt(u * u + v * v + w * w) || 1);
+      const push = off + under.field.ray(r * placed[i] + t * placed[j], r * placed[i + 1] + t * placed[j + 1], r * placed[i + 2] + t * placed[j + 2],
+        u * scale, v * scale, w * scale, off, far);
       if (push <= 0) continue;
       touching = true;
-      demand(i, push);
-      if (part) demand(j, push);
+      demand(samples[s], push);
+      if (t) demand(samples[s + 1], push);
     }
     return touching;
   }
 
-  // Limit the stretch along the net. Each end gives in proportion to its freedom.
-  function strain(p, target, freedom, most, stiffness) {
-    for (let e = 0; e < target.length; e++) {
-      const a = edges[2 * e], b = edges[2 * e + 1], length = span(p, a, b), excess = length - (e < straight ? most : most + .05) * target[e];
-      const wa = freedom[a], wb = freedom[b];
-      if (excess <= 0 || !(wa + wb)) continue;
-      const w = stiffness * excess / (length * (wa + wb));
-      for (let k = 0; k < 3; k++) {
-        const d = p[3 * b + k] - p[3 * a + k];
-        p[3 * a + k] += w * wa * d;
-        p[3 * b + k] -= w * wb * d;
-      }
+  // Limit the stretch along the net. Most links are slack, which their squared
+  // length tells, short of the rounding.
+  const slackly = 1 - 1e-12;
+  function strain(p, { ends, give, limit }, stiffness) {
+    for (let e = 0; e < limit.length; e++) {
+      const a = ends[2 * e], b = ends[2 * e + 1], most = limit[e];
+      const x = p[b] - p[a], y = p[b + 1] - p[a + 1], z = p[b + 2] - p[a + 2], square = x * x + y * y + z * z;
+      if (square < slackly * most * most) continue;
+      const length = Math.sqrt(square), excess = length - most;
+      if (excess <= 0) continue;
+      const wa = give[2 * e], wb = give[2 * e + 1], w = stiffness * excess / (length * (wa + wb)), s = w * wa, t = w * wb;
+      p[a] += s * x; p[a + 1] += s * y; p[a + 2] += s * z;
+      p[b] -= t * x; p[b + 1] -= t * y; p[b + 2] -= t * z;
+    }
+  }
+  // Resist a fold tighter than the cloth can take.
+  function unfold(p, { ends, give, limit }) {
+    for (let e = 0; e < limit.length; e++) {
+      const a = ends[2 * e], b = ends[2 * e + 1], least = limit[e];
+      const x = p[b] - p[a], y = p[b + 1] - p[a + 1], z = p[b + 2] - p[a + 2], square = x * x + y * y + z * z;
+      if (slackly * square > least * least) continue;
+      const length = Math.sqrt(square) || 1e-6, short = least - length;
+      if (short <= 0) continue;
+      const wa = give[2 * e], wb = give[2 * e + 1], w = .3 * short / (length * (wa + wb)), s = w * wa, t = w * wb;
+      p[a] -= s * x; p[a + 1] -= s * y; p[a + 2] -= s * z;
+      p[b] += t * x; p[b + 1] += t * y; p[b + 2] += t * z;
     }
   }
 
@@ -574,18 +659,32 @@ function contact(figure, level, panels, cut, closed) {
     return true;
   }
   function draw(a, b, most, wa, wb) {
-    const length = span(now, a, b), excess = length - most;
-    if (excess > 0 && wa + wb) for (let i = 0; i < 3; i++) {
-      const d = excess / (length * (wa + wb)) * (now[3 * b + i] - now[3 * a + i]);
-      now[3 * a + i] += wa * d;
-      now[3 * b + i] -= wb * d;
+    const x = now[b] - now[a], y = now[b + 1] - now[a + 1], z = now[b + 2] - now[a + 2], square = x * x + y * y + z * z;
+    if (square < slackly * most * most || !(wa + wb)) return;
+    const length = Math.sqrt(square), excess = length - most;
+    if (excess <= 0) return;
+    const w = excess / (length * (wa + wb)), dx = w * x, dy = w * y, dz = w * z;
+    now[a] += wa * dx; now[a + 1] += wa * dy; now[a + 2] += wa * dz;
+    now[b] -= wb * dx; now[b + 1] -= wb * dy; now[b + 2] -= wb * dz;
+  }
+  // The highest or the lowest of the fifteen places around each, from the
+  // extremes of two, of four and of eight in a row.
+  function widen(sign, stride) {
+    const length = heights.length, last = length - 14 * stride;
+    for (let i = 0; i < length; i++) spare[i] = sign * heights[i];
+    for (let step = stride; step < 8 * stride; step *= 2) for (let i = 0; i < length - step; i++) {
+      if (spare[i + step] > spare[i]) spare[i] = spare[i + step];
+    }
+    for (let i = 0; i < last; i++) {
+      const a = spare[i], b = spare[i + 7 * stride];
+      heights[i + 7 * stride] = sign * (a > b ? a : b);
     }
   }
   function lay() {
     const { points: p, faces } = under;
     heights.fill(-Infinity);
     for (let k = 0; k < faces.length; k += 3) {
-      const [a, b, c] = [3 * faces[k], 3 * faces[k + 1], 3 * faces[k + 2]];
+      const a = 3 * faces[k], b = 3 * faces[k + 1], c = 3 * faces[k + 2];
       const ax = (p[a] + middle) / tile, az = (p[a + 2] + middle) / tile;
       const ux = (p[b] - p[a]) / tile, uz = (p[b + 2] - p[a + 2]) / tile, vx = (p[c] - p[a]) / tile, vz = (p[c + 2] - p[a + 2]) / tile;
       const area = uz * vx - ux * vz;
@@ -595,18 +694,12 @@ function contact(figure, level, panels, cut, closed) {
       for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
         const v = ((z - az) * vx - (x - ax) * vz) / area, w = (uz * (x - ax) - ux * (z - az)) / area;
         if (v < 0 || w < 0 || v + w > 1) continue;
-        heights[x * wide + z] = Math.max(heights[x * wide + z], p[a + 1] + v * (p[b + 1] - p[a + 1]) + w * (p[c + 1] - p[a + 1]));
+        const y = p[a + 1] + v * (p[b + 1] - p[a + 1]) + w * (p[c + 1] - p[a + 1]);
+        if (y > heights[x * wide + z]) heights[x * wide + z] = y;
       }
     }
     // Cloth spans the crease of the groin and the gap between the thighs.
-    for (const sign of [1, -1]) for (const [stride, half] of [[1, 7], [wide, 7]]) {
-      spare.set(heights);
-      for (let i = half * stride; i < heights.length - half * stride; i++) {
-        let best = sign * spare[i];
-        for (let k = i - half * stride; k <= i + half * stride; k += stride) if (sign * spare[k] > best) best = sign * spare[k];
-        heights[i] = sign * best;
-      }
-    }
+    for (const sign of [1, -1]) for (const stride of [1, wide]) widen(sign, stride);
     // It does not dive into the crease at the waist either.
     for (let i = heights.length - 2; i >= 0; i--) if (i % wide < wide - 1) heights[i] = Math.max(heights[i], heights[i + 1] - .3 * tile);
     for (let j = cols; j < size; j += cols) {
@@ -615,23 +708,24 @@ function contact(figure, level, panels, cut, closed) {
       for (let pass = 0; pass < 10; pass++) {
         for (let i = j; i < j + cols; i++) {
           const next = i + 1 < j + cols ? i + 1 : j;
-          draw(i, next, 1.02 * widths[i], slack[i], slack[next]);
+          draw(3 * i, 3 * next, widths[i], slack[i], slack[next]);
         }
         for (let i = j; i < j + cols; i++) if (slack[i]) {
-          draw(i - cols, i, 1.01 * drops[i], 0, 1);
+          draw(3 * (i - cols), 3 * i, drops[i], 0, 1);
           surface(3 * i);
         }
       }
     }
   }
+  const fall = Float64Array.from({ length: size }, (_, j) => j < cols ? 0 : span(pattern, 3 * (j - cols), 3 * j) ** 2);
   function march(j) {
     const k = 3 * j, q = k - 3 * cols, angle = (j % cols + .5) / cols * 2 * Math.PI;
-    const [dx, dy, dz] = [0, 1, 2].map(a => start[k + a] - start[q + a]);
+    const dx = start[k] - start[q], dy = start[k + 1] - start[q + 1], dz = start[k + 2] - start[q + 2];
     // The front runs straight out along the thighs at the width it was cut,
     // or drawn apart. The sides fall outwards.
     const ahead = smoothstep(Math.cos(angle), .05, .55), turned = Math.atan2(Math.sin(angle) * (1 - ahead), Math.cos(angle));
     const sx = Math.sin(turned), sz = Math.cos(turned), aside = ahead * dx;
-    const length = Math.sqrt(Math.max(1e-8, [0, 1, 2].reduce((sum, a) => sum + (pattern[k + a] - pattern[q + a]) ** 2, 0) - aside * aside));
+    const length = Math.sqrt(Math.max(1e-8, fall[j] - aside * aside));
     // Leave the row above in the posed direction, easing to a plain drop.
     const lean = clamp(Math.atan2(dx * sx + dz * sz, -dy), 0, 1.2) * (1 - slack[j]);
     let x, y, z;
@@ -654,19 +748,8 @@ function contact(figure, level, panels, cut, closed) {
       for (let j = 0; j < size; j++) if (freedom[j]) for (let a = 0, k = 3 * j; a < 3; a++, k++) {
         now[k] += freedom[j] * clamp(.6 * speed[k] + .0011 * down[a], -.012, .012);
       }
-      for (let e = 0; e < spreads.length; e++) {
-        // Resist a fold tighter than the cloth can take.
-        const a = hinges[2 * e], b = hinges[2 * e + 1], length = span(now, a, b) || 1e-6, short = .95 * spreads[e] - length;
-        const wa = freedom[a], wb = freedom[b];
-        if (short <= 0 || !(wa + wb)) continue;
-        const w = .3 * short / (length * (wa + wb));
-        for (let k = 0; k < 3; k++) {
-          const d = now[3 * b + k] - now[3 * a + k];
-          now[3 * a + k] -= w * wa * d;
-          now[3 * b + k] += w * wb * d;
-        }
-      }
-      for (let pass = 0; pass < 3; pass++) strain(now, lengths, freedom, 1.02, .9);
+      unfold(now, folds);
+      for (let pass = 0; pass < 3; pass++) strain(now, draped, .9);
       if (step % 4 === 0) {
         normals(now, facing);
         for (let j = 0; j < size; j++) {
@@ -716,21 +799,23 @@ function contact(figure, level, panels, cut, closed) {
       need[j] = Math.max(0, need[j]) * free[j] * (1 - seated * held[j]);
       lift[j] = need[j];
     }
-    for (let pass = 0; pass < 28; pass++) for (let n = 0; n < size; n++) {
-      const j = pass % 2 ? size - 1 - n : n, k = 4 * j;
+    const count = loose.length;
+    for (let pass = 0; pass < 28; pass++) for (let n = 0; n < count; n++) {
+      const j = loose[pass % 2 ? count - 1 - n : n], k = 4 * j;
       const target = .241 * free[j] * (lift[ring[k]] + lift[ring[k + 1]] + lift[ring[k + 2]] + lift[ring[k + 3]]);
-      lift[j] = Math.max(need[j], lift[j] + 1.25 * (target - lift[j]));
+      const eased = lift[j] + 1.25 * (target - lift[j]);
+      lift[j] = eased > need[j] ? eased : need[j];
     }
-    for (let e = 0; e < posed.length; e++) posed[e] = span(now, edges[2 * e], edges[2 * e + 1]);
+    for (let e = 0; e < stretch.length; e++) posed.limit[e] = stretch[e] * span(now, posed.ends[2 * e], posed.ends[2 * e + 1]);
     for (let j = 0; j < size; j++) for (let a = 0; a < 3; a++) now[3 * j + a] += lift[j] * facing[3 * j + a];
     for (let pass = 0; pass < 14; pass++) {
-      strain(now, posed, free, 1.03, .6);
-      for (let j = 0; j < size; j++) {
-        const k = 3 * j;
+      strain(now, posed, .6);
+      for (let n = 0; n < count; n++) {
+        const j = loose[n], k = 3 * j;
         const out = (now[k] - before[k]) * facing[k] + (now[k + 1] - before[k + 1]) * facing[k + 1]
           + (now[k + 2] - before[k + 2]) * facing[k + 2];
         const push = Math.max(need[j], .55 * lift[j]) - out;
-        if (push > 0) for (let a = 0; a < 3; a++) now[k + a] += push * facing[k + a];
+        if (push > 0) { now[k] += push * facing[k]; now[k + 1] += push * facing[k + 1]; now[k + 2] += push * facing[k + 2]; }
       }
     }
   }
@@ -745,29 +830,35 @@ function contact(figure, level, panels, cut, closed) {
     }));
   }
 
+  // The space to look for contact in.
+  const box = new Float64Array(6);
+  function around(p, k, margin) {
+    for (let a = 0; a < 3; a++) {
+      const v = p[k + a];
+      if (v - margin < box[a]) box[a] = v - margin;
+      if (v + margin > box[a + 3]) box[a + 3] = v + margin;
+    }
+  }
+
   function settle() {
     palette(figure, matrices);
     for (const { mesh, ids, at } of under.parts) posePoints(mesh, ids, matrices, under.points, at);
     parts.forEach(({ mesh, ids }, m) => posePoints(mesh, ids, matrices, points, 3 * offsets[m]));
     const amount = seated = smoothstep(sitting(), -.80, -.25);
     start.fill(0);
-    for (let j = 0; j < start.length; j++) for (let a = 0, k = 3 * Math.floor(j / 3); a < 3; a++) start[k + a] += mix[j] * points[3 * corners[j] + a];
+    for (let j = 0; j < start.length; j++) {
+      const k = j - j % 3, i = 3 * corners[j], t = mix[j];
+      start[k] += t * points[i]; start[k + 1] += t * points[i + 1]; start[k + 2] += t * points[i + 2];
+    }
     now.set(start);
     normals(start, from);
     facing.set(from);
     if (amount) lay();
     // Look for contact around the cloth both as posed and as laid.
-    const bounds = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
-    const around = (p, k, margin) => {
-      for (let a = 0; a < 3; a++) {
-        bounds[a] = Math.min(bounds[a], p[k + a] - margin);
-        bounds[a + 3] = Math.max(bounds[a + 3], p[k + a] + margin);
-      }
-    };
-    for (let s = 0; s < faced; s += 3) if (!samples[s + 2]) around(points, 3 * samples[s], 0);
+    box.fill(Infinity, 0, 3).fill(-Infinity, 3);
+    for (let s = 0; s < outward; s += 3) if (!samples[s + 2]) around(points, 3 * samples[s], 0);
     if (amount) for (let k = 0; k < now.length; k += 3) around(now, k, .02);
-    under.field.build(bounds);
-    rotate();
+    under.field.build(box);
     if (amount) {
       drape(amount, up.set(0, -1, 0).transformDirection(spineFrame.copy(figure.root.matrixWorld).invert()).toArray());
       normals(now, facing);
@@ -787,7 +878,7 @@ function contact(figure, level, panels, cut, closed) {
   // Where one front laps the other, straight edges of the upper panel cut
   // corners that the panel beneath follows. Sample those edges and lift their
   // ends until the lap is in order again.
-  const rise = new Float64Array(count), placed = new Float64Array(3 * count), lap = closed ? null : overlap();
+  const rise = new Float64Array(count), lap = closed ? null : overlap();
   function overlap() {
     const upper = new Uint8Array(count), beneath = [], edges = [], used = new Set(), sewn = new Map();
     let low = Infinity;
@@ -828,27 +919,20 @@ function contact(figure, level, panels, cut, closed) {
       const close = Array.from(points, i => [Math.hypot(...centre.map((v, a) => v - sewn.get(i)[a])), i]).sort((a, b) => a[0] - b[0]).slice(0, 6);
       if (close[0][0] < .02) riders.push({ list, on: close.map(([, i]) => i) });
     }
-    return { edges: Uint32Array.from(edges), vertices, points, riders, field: triangleField(Uint32Array.from(beneath), placed) };
+    const settled = new Uint8Array(count);
+    for (const i of vertices) settled[i] = 1;
+    return { edges: Uint32Array.from(edges), vertices, settled, points, riders, field: triangleField(Uint32Array.from(beneath), placed) };
   }
   function order() {
-    const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
-    for (const i of lap.vertices) {
-      place(i);
-      placed.set(carried, 3 * i);
-    }
-    for (const i of lap.points) for (let a = 0; a < 3; a++) {
-      box[a] = Math.min(box[a], placed[3 * i + a] - .01);
-      box[a + 3] = Math.max(box[a + 3], placed[3 * i + a] + .01);
-    }
+    for (const i of lap.vertices) place(i);
+    box.fill(Infinity, 0, 3).fill(-Infinity, 3);
+    for (const i of lap.points) around(placed, 3 * i, .01);
     lap.field.build(box);
     rise.fill(0);
     for (let e = 0; e < lap.edges.length; e += 2) {
-      const i = 3 * lap.edges[e], j = 3 * lap.edges[e + 1], length = span(placed, i / 3, j / 3), steps = Math.ceil(length / .004);
-      let u = 0, v = 0, w = 0, push = 0;
-      for (const at of [slots * i / 3, slots * j / 3]) for (let k = at; k < at + slots; k++) {
-        const n = 3 * near[k];
-        u += share[k] * facing[n]; v += share[k] * facing[n + 1]; w += share[k] * facing[n + 2];
-      }
+      const i = 3 * lap.edges[e], j = 3 * lap.edges[e + 1], steps = Math.ceil(span(placed, i, j) / .004);
+      const u = faced[i] + faced[j], v = faced[i + 1] + faced[j + 1], w = faced[i + 2] + faced[j + 2];
+      let push = 0;
       const scale = 1 / (Math.sqrt(u * u + v * v + w * w) || 1);
       for (let n = 0; n <= steps; n++) {
         const t = n / steps, x = lerp(placed[i], placed[j], t), y = lerp(placed[i + 1], placed[j + 1], t), z = lerp(placed[i + 2], placed[j + 2], t);
@@ -863,17 +947,18 @@ function contact(figure, level, panels, cut, closed) {
     }
   }
   function place(i) {
-    const at = slots * i, q = 3 * i, behind = tucked[i];
-    carry(at, points[q], points[q + 1], points[q + 2], behind);
+    const q = 3 * i, behind = tucked[i];
+    carry(i, behind);
     // With the front undone, an allowance stays on the body.
     const stay = closed ? Math.max(behind, bodice[i]) : 0;
-    if (stay) for (let a = 0; a < 3; a++) carried[a] = lerp(carried[a], points[q + a], stay);
+    if (stay) for (let a = q; a < q + 3; a++) placed[a] = lerp(placed[a], points[a], stay);
   }
 
   // Take the settled cloth back through the skin blend into the pattern.
   const shifted = new Uint8Array(size);
   function apply() {
-    if (seated && lap) order();
+    const ordered = seated && lap;
+    if (ordered) order();
     for (let j = 0; j < size; j++) {
       const k = 3 * j;
       shifted[j] = Math.abs(now[k] - start[k]) + Math.abs(now[k + 1] - start[k + 1]) + Math.abs(now[k + 2] - start[k + 2]) > 1e-6;
@@ -881,24 +966,20 @@ function contact(figure, level, panels, cut, closed) {
     parts.forEach(({ mesh, ids }, m) => {
       const { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes, p = position.array, n = normal.array;
       for (let v = 0; v < ids.length; v++) {
-        const at = slots * (offsets[m] + v), q = 3 * (offsets[m] + v);
-        const behind = tucked[offsets[m] + v];
-        let still = !(behind && seated);
+        const o = offsets[m] + v, at = slots * o, q = 3 * o;
+        let still = !(tucked[o] && seated);
         for (let k = at; still && k < at + slots; k++) still = !shifted[near[k]];
         if (still) continue;
-        place(offsets[m] + v);
-        const up = seated && rise[offsets[m] + v];
-        if (up) {
-          let x = 0, y = 0, z = 0;
-          for (let k = at; k < at + slots; k++) { x += share[k] * facing[3 * near[k]]; y += share[k] * facing[3 * near[k] + 1]; z += share[k] * facing[3 * near[k] + 2]; }
-          const scale = up / (Math.sqrt(x * x + y * y + z * z) || 1);
-          carried[0] += scale * x; carried[1] += scale * y; carried[2] += scale * z;
+        if (!ordered || !lap.settled[o]) place(o);
+        let dx = placed[q] - points[q], dy = placed[q + 1] - points[q + 1], dz = placed[q + 2] - points[q + 2];
+        if (ordered && rise[o]) {
+          const x = faced[q], y = faced[q + 1], z = faced[q + 2], scale = rise[o] / (Math.sqrt(x * x + y * y + z * z) || 1);
+          dx += scale * x; dy += scale * y; dz += scale * z;
         }
-        const dx = carried[0] - points[q], dy = carried[1] - points[q + 1], dz = carried[2] - points[q + 2];
         if (dx * dx + dy * dy + dz * dz < 1e-12) continue;
         const i = ids[v];
         blendInto(matrix, matrices, skinIndex.array, skinWeight.array, i);
-        const [a, b, c, d, e, f, g, h, l] = matrix;
+        const a = matrix[0], b = matrix[1], c = matrix[2], d = matrix[3], e = matrix[4], f = matrix[5], g = matrix[6], h = matrix[7], l = matrix[8];
         const A = e * l - h * f, B = h * c - b * l, C = b * f - e * c, det = a * A + d * B + g * C;
         if (Math.abs(det) < .02) continue;
         const D = g * f - d * l, E = a * l - g * c, F = d * c - a * f, G = d * h - g * e, H = g * b - a * h, L = a * e - d * b;
@@ -907,8 +988,8 @@ function contact(figure, level, panels, cut, closed) {
         p[3 * i + 2] += (C * dx + F * dy + L * dz) / det;
         const nx = n[3 * i], ny = n[3 * i + 1], nz = n[3 * i + 2];
         const X = a * nx + d * ny + g * nz, Y = b * nx + e * ny + h * nz, Z = c * nx + f * ny + l * nz;
-        const x = blended[0] * X + blended[3] * Y + blended[6] * Z, y = blended[1] * X + blended[4] * Y + blended[7] * Z;
-        const z = blended[2] * X + blended[5] * Y + blended[8] * Z;
+        const t = 9 * o, x = turned[t] * X + turned[t + 3] * Y + turned[t + 6] * Z, y = turned[t + 1] * X + turned[t + 4] * Y + turned[t + 7] * Z;
+        const z = turned[t + 2] * X + turned[t + 5] * Y + turned[t + 8] * Z;
         const u = (A * x + D * y + G * z) / det, r = (B * x + E * y + H * z) / det, w = (C * x + F * y + L * z) / det;
         const scale = 1 / (Math.sqrt(u * u + r * r + w * w) || 1);
         n[3 * i] = u * scale; n[3 * i + 1] = r * scale; n[3 * i + 2] = w * scale;
