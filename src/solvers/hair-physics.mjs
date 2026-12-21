@@ -221,7 +221,7 @@ function drapeHull(colliders, frame) {
 // thickness against it, and it gives way where the body pinches the hair
 // against it or where the chain cannot keep its length.
 export function createChainSolver(chains, {
-  drapeFrame = new Matrix4(), gravity = [0, -9.81, 0], colliders = [], substep = 1 / 120, maxSubsteps = 8, friction = .1, grip: hold = .5, sheet = .004, maxSpeed = 12,
+  drapeFrame, gravity = [0, -9.81, 0], colliders = [], substep = 1 / 120, maxSubsteps = 8, friction = .1, grip: hold = .5, sheet = .004, maxSpeed = 12,
 } = {}) {
   if (!(finite(substep) > 0)) throw RangeError('Expected a positive substep in seconds');
   gravity.forEach(finite);
@@ -250,7 +250,7 @@ export function createChainSolver(chains, {
   const pack = colliders.filter(c => c.kind === 'pack');
   const top = Math.max(...pack.map(c => c.a[1] + c.radius));
   const back = Math.min(...pack.map(c => c.a[2] - c.radius));
-  const dressed = worn.includes(1), hull = drapeHull(colliders, drapeFrame);
+  const dressed = worn.includes(1), frame = drapeFrame ?? new Matrix4(), hull = drapeHull(colliders, frame);
 
   chains.forEach(({ points, mobility, stiffness = 1, shape = 0, bend = .3, damping = 3, radius = 0, through }, c) => {
     let moving = 0;
@@ -758,10 +758,34 @@ export function createChainSolver(chains, {
   function settle(seconds = 1.5) {
     if (finite(seconds) < 0) throw RangeError('Expected nonnegative seconds');
     reset();
+    const steps = Math.round(seconds / h);
+    if (hull && drapeFrame && steps) {
+      // Start the loose lengths in their draped shape. Turning all the
+      // rest targets with the head can put the ends through a shoulder
+      // before contact has any history to tell it where the hair hung.
+      const p = new Vector3(), shift = new Vector3(), target = new Vector3();
+      for (let c = 0; c < chains.length; c++) {
+        const { points } = chains[c];
+        let length = 0;
+        for (let j = 0; j < points.length; j++) {
+          const i = offsets[c] + j, a = 3 * i;
+          p.fromArray(points[j]).applyMatrix4(drapeFrame);
+          if (!free[i]) {
+            shift.fromArray(targets, a).sub(p);
+            continue;
+          }
+          length += rest[i];
+          // Blend away from the head as the lock leaves the pinned roots.
+          p.addScaledVector(shift, 1 - ramp(length, 0, .15));
+          p.lerp(target.fromArray(targets, a), 1 - ramp(length, .025, .14));
+          p.toArray(pos, a);
+        }
+      }
+    }
     // A cut can put the tips deep inside the pack. Start hanging locks
     // on its outer face, using the measured top seam and back panel.
     if (pack.length && seconds > 0) {
-      const out = new Vector3(0, 0, -1).transformDirection(drapeFrame);
+      const out = new Vector3(0, 0, -1).transformDirection(frame);
       for (let c = 0; c < chains.length; c++) {
         const { points } = chains[c];
         if (points.at(-1)[2] >= 0) continue;
@@ -772,14 +796,14 @@ export function createChainSolver(chains, {
           pos[3 * i] += d * out.x; pos[3 * i + 1] += d * out.y; pos[3 * i + 2] += d * out.z;
         }
       }
-      prev.set(pos);
     }
+    if (seconds > 0) prev.set(pos);
     weigh();
     tune(h);
     start.set(pos);
     reachAll = false;
-    for (let k = Math.round(seconds / h); k > 0; k--) {
-      if (k % 8 === 0 || k === Math.round(seconds / h)) nearby(h * 8);
+    for (let k = steps; k > 0; k--) {
+      if (k % 8 === 0 || k === steps) nearby(h * 8);
       advance(1, true);
     }
     prev.set(pos);
@@ -924,6 +948,47 @@ const dominant = list => {
   return [...votes].reduce((best, entry) => entry[1] > best[1] ? entry : best)[0];
 };
 
+// The canvas is rigid, but its fit is recomputed against the posed back,
+// then written through the inverse skinning into the position attribute.
+// Track that rigid change in bind space from a well-spaced triangle.
+const packRefits = new WeakMap();
+function rigidRefit(mesh, points) {
+  if (!points.length || points.length !== mesh.geometry.attributes.position.count) return;
+  const first = points[0][0];
+  const u = new Vector3(), v = new Vector3(), w = new Vector3();
+  const furthest = measure => points.reduce((best, [p], i) => {
+    const distance = measure(p);
+    return distance > best.distance ? { index: i, distance } : best;
+  }, { index: 0, distance: 0 });
+  const second = furthest(p => p.distanceToSquared(first));
+  if (!second.distance) return;
+  u.copy(points[second.index][0]).sub(first);
+  const third = furthest(p => v.copy(p).sub(first).cross(u).lengthSq());
+  if (!third.distance) return;
+  const basis = (out, a, b, c) => {
+    u.subVectors(b, a).normalize();
+    v.subVectors(c, a);
+    w.crossVectors(u, v).normalize();
+    v.crossVectors(w, u);
+    return out.makeBasis(u, v, w).setPosition(a);
+  };
+  const inverse = basis(new Matrix4(), first, points[second.index][0], points[third.index][0]).invert();
+  const a = new Vector3(), b = new Vector3(), c = new Vector3(), delta = new Matrix4();
+  let observed, version;
+  return () => {
+    const { position } = mesh.geometry.attributes;
+    if (position !== observed || position.version !== version) {
+      observed = position;
+      version = position.version;
+      a.fromBufferAttribute(position, 0).applyMatrix4(mesh.bindMatrix);
+      b.fromBufferAttribute(position, second.index).applyMatrix4(mesh.bindMatrix);
+      c.fromBufferAttribute(position, third.index).applyMatrix4(mesh.bindMatrix);
+      basis(delta, a, b, c).multiply(inverse);
+    }
+    return delta;
+  };
+}
+
 // Centrelines of strips such as straps and headbands: cells of `cell` metres,
 // grouped into connected strips and walked from one end in steps of `span`.
 function centrelines(list, cell, span) {
@@ -984,14 +1049,18 @@ export function extractWornColliders(figure, { necklines = true } = {}) {
     // A worn part with a mesh per level of detail counts once, from the finer level.
     if (figure.lod[1]?.includes(mesh) && !figure.lod[0]?.includes(mesh)) continue;
     const name = match[1] === 'neckline' ? 'neckline' : match[1] + ':' + mesh.material.name.replace(/^Accessory_/, '') + ':' + mesh.name.split('_').at(-1);
-    if (!groups.has(name)) groups.set(name, { kind: match[1], label: mesh.material.name.replace(/^(Accessory|Garment)_/, ''), points: [] });
+    if (!groups.has(name)) groups.set(name, { kind: match[1], label: mesh.material.name.replace(/^(Accessory|Garment)_/, ''), points: [], mesh });
     const samples = wornPoints(figure, mesh);
     groups.get(name).points.push(...samples);
     if (hoodie && mesh.userData.coatInsert && mesh.material.name === 'Garment_top') hood.push(...samples);
   }
   const colliders = [], at = name => new Vector3().setFromMatrixPosition(bindOf(figure.skeleton, figure.bones[name]));
   const add = (name, kind, bone, a, b, radius, thin) => {
-    if (radius > 0 && bone) colliders.push({ name, bone, a: a.toArray(), b: b.toArray(), radius, kind, ...(['neckline', 'strap', 'hood', 'pack'].includes(kind) && { wrap: true }), ...(thin && { thin: true }) });
+    if (!(radius > 0) || !bone) return;
+    const collider = { name, bone, a: a.toArray(), b: b.toArray(), radius, kind,
+      ...(['neckline', 'strap', 'hood', 'pack'].includes(kind) && { wrap: true }), ...(thin && { thin: true }) };
+    colliders.push(collider);
+    return collider;
   };
   const neck = at('neck_01'), head = at('head'), left = at('upperarm_l'), right = at('upperarm_r');
   const shoulders = (left.y + right.y) / 2, width = left.distanceTo(right);
@@ -1009,16 +1078,18 @@ export function extractWornColliders(figure, { necklines = true } = {}) {
     }
   }
   let count = 0;
-  for (const { kind, label, points } of groups.values()) {
+  for (const { kind, label, points, mesh } of groups.values()) {
     if (kind === 'pack') {
       // The canvas behind the straps supports hair over the haul loop.
       const top = Math.max(...points.map(([p]) => p.y)), r = .04;
+      const refit = rigidRefit(mesh, points);
       for (let y = top - r; y > shoulders - .45; y -= r * 2) {
         const row = points.filter(([p]) => Math.abs(p.y - y) <= r);
         if (!row.length) continue;
         const z = Math.min(...row.map(([p]) => p.z)) + r;
         const left = Math.min(...row.map(([p]) => p.x)) + r, right = Math.max(...row.map(([p]) => p.x)) - r;
-        add('pack_' + count++, kind, dominant(row), new Vector3(left, y, z), new Vector3(right, y, z), r, false);
+        const collider = add('pack_' + count++, kind, dominant(row), new Vector3(left, y, z), new Vector3(right, y, z), r, false);
+        if (refit && collider) packRefits.set(collider, refit);
       }
       continue;
     }
@@ -1381,9 +1452,11 @@ export function createHairPhysics(figure, {
     return { points, mobility, radius, through, stiffness: profile.stiffness * finite(stiffness), shape: profile.shape * stiffness,
       bend: profile.bend * finite(bend), damping: profile.damping * finite(damping) };
   });
-  const carriers = colliders.map(({ bone, a, b = a }) => {
+  const carriers = colliders.map(collider => {
+    const { bone, a, b = a } = collider;
     if (!figure.bones[bone]) throw RangeError('Unknown collider joint ' + bone);
-    return { bone: figure.bones[bone], inverse: skeleton.boneInverses[skeleton.bones.indexOf(figure.bones[bone])], a: new Vector3(...a), b: new Vector3(...b) };
+    return { bone: figure.bones[bone], inverse: skeleton.boneInverses[skeleton.bones.indexOf(figure.bones[bone])],
+      a: new Vector3(...a), b: new Vector3(...b), refit: packRefits.get(collider) };
   });
   const drapeFrame = new Matrix4(), spine = figure.bones.spine_03, inverseSpine = skeleton.boneInverses[skeleton.bones.indexOf(spine)];
   const solver = createChainSolver(chains, { drapeFrame, colliders, ...(gravity && { gravity }), ...(substep && { substep }), ...(maxSubsteps && { maxSubsteps }) });
@@ -1436,8 +1509,9 @@ export function createHairPhysics(figure, {
       solver.targets[3 * i] = x; solver.targets[3 * i + 1] = y; solver.targets[3 * i + 2] = z;
       q.normalize().toArray(solver.turns, 4 * i);
     });
-    carriers.forEach(({ bone, inverse, a, b }, k) => {
+    carriers.forEach(({ bone, inverse, a, b, refit }, k) => {
       matrix.multiplyMatrices(bone.matrixWorld, inverse);
+      if (refit) matrix.multiply(refit());
       p.copy(a).applyMatrix4(matrix).toArray(solver.capsules, 6 * k);
       p.copy(b).applyMatrix4(matrix).toArray(solver.capsules, 6 * k + 3);
     });
