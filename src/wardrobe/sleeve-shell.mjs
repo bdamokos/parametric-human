@@ -59,7 +59,9 @@ function halfArm(profile, sign, half, reach) {
   return { sign, T, C, S, alpha, r0, crook, mean, inner, bulge, cap, outer };
 }
 
-export function solveSleeve(profile, { half, cuff, length, roll = [0, 0], seed = 1, iterations = 60, stiff = .012, grip = .03, full = .12 }) {
+const E = globalThis.process?.env ?? {};
+export function solveSleeve(profile, o) { return solve(profile, { ...o, ...(E.TUNE ? JSON.parse(E.TUNE) : {}) }); }
+function solve(profile, { half, cuff, length, roll = [0, 0], seed = 1, iterations = 60, stiff = .010, grip = .012, full = .36, seedsize = .0055 }) {
   const from = -(length - .035), n = round((cuff - from) / pitch), M = around;
   const step = (cuff - from) / n, rows = n + 1, count = rows * M;
   const P = new Float64Array(3 * count), N = new Float64Array(3 * count), W = new Float64Array(count).fill(1);
@@ -90,7 +92,7 @@ export function solveSleeve(profile, { half, cuff, length, roll = [0, 0], seed =
       const inside = smoothstep(z, -.65, .35), c = cos(q);
       if (z > 0 && z < 1) z += 1.75 * (1 - squash) * z * z * (1 - z);
       const f = (1 + z) / 2, a = lerp(ao, ai, f), w = lerp(wo, wi, f), k = 3 * (j * M + i);
-      const lift = slack * free * inside * .0035 * (sin(t / .0051 + 2.2 * c * seed + .8 * sin(q)) + .5 * sin(t / .0083 - 1.7 * c + seed));
+      const lift = slack * free * inside * seedsize * (sin(t / .0051 + 2.2 * c * seed + .8 * sin(q)) + .5 * sin(t / .0083 - 1.7 * c + seed));
       const e = 1 + lift / r;
       P[k] = a * C + w * S;
       P[k + 1] = sg * (a * S - w * C);
@@ -208,7 +210,19 @@ export function solveSleeve(profile, { half, cuff, length, roll = [0, 0], seed =
     for (let e = 0; e < P.length; e++) if (W[floor(e / 3)]) P[e] += grip * (start[e] - P[e]);
     contact();
   }
+  sharpen(P, rows);
   return { P, N, start, rows, step, from, limbs, divide };
+}
+
+// The cubic surface rounds off its control points. Move them out so it
+// passes through the solved cloth and keeps the full height of a fold.
+function sharpen(P, rows) {
+  const O = 3 * around, D = new Float64Array(P.length);
+  for (let e = 0; e < P.length; e++) {
+    const j = floor(e / O), o = j * O, up = j + 1 < rows ? P[e + O] : 2 * P[e] - P[e - O], down = j ? P[e - O] : 2 * P[e] - P[e + O];
+    D[e] = 4 * P[e] - up - down - P[o + (e - o + 3) % O] - P[o + (e - o + O - 3) % O];
+  }
+  for (let e = 0; e < P.length; e++) P[e] += D[e] / 6;
 }
 
 // Outward normals of the unfolded tube. Carry the thickness of the cloth

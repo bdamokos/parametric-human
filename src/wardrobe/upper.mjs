@@ -1,7 +1,7 @@
 import { garmentGrain } from './grain.mjs';
 import { Color, MathUtils } from 'three';
 import { contract } from '../contract.mjs';
-import { bindGarment, hideCovered } from '../garment.mjs';
+import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { sleeveFit } from '../sleeves.mjs';
 import { tailor } from '../tailoring.mjs';
@@ -10,6 +10,8 @@ import { bodice } from './bodice.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
 import { elbowDrape, elbowFit, sleeveProfile } from './elbow-fit.mjs';
+import { posedLayer, posedPatch } from './posed-patch.mjs';
+import { shoulderFit } from './shoulder-fit.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
 import { sew } from './notions.mjs';
 import { textile } from './textiles.mjs';
@@ -38,7 +40,7 @@ export function upper(spec) {
       const length = long ? limbLength(figure, 'lowerarm_', 'hand_', sleeve)
         : limbLength(figure, 'upperarm_', 'lowerarm_', sleeve);
       const restore = [], fits = [], motion = sleeveData(figure, spec);
-      const firstPanel = motionPanels(figure).length, shoulders = [], elbows = [];
+      const firstPanel = motionPanels(figure).length, shoulders = [], levels = [], layers = new Map(), webs = [], arms = [];
       const watches = new Set((recipe.accessories ?? []).filter(a => /watch$|^fitness_band$/.test(a.id ?? a))
         .map(a => a.socket ?? 'wrist_l'));
       for (const level of [0, 1]) {
@@ -73,6 +75,7 @@ export function upper(spec) {
           motionPanel(figure, mesh, 'sleeve', motion);
           if (details) motionPanel(figure, details, 'sleeve', motion);
         }
+        levels.push({ mesh, body, details, skin: fittedPositions(body) });
         if (!simple) shoulders.push(() => sleeveFit(figure, mesh, interior, level ? 6 : 24));
         const reserve = i => watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
           ? .059 : .021;
@@ -87,23 +90,43 @@ export function upper(spec) {
         update() {
           if (sleeves) {
             if (sleeves.length && watches.size) fitCuffs(figure, sleeves);
+            const layer = mesh => {
+              if (!layers.has(mesh)) layers.set(mesh, { fits: [], ...posedLayer(mesh, posedPatch(mesh)) });
+              return layers.get(mesh);
+            };
+            for (const { mesh, body, details, skin } of levels) {
+              const { fits, surface } = layer(mesh), normals = body.geometry.attributes.normal.array;
+              const web = shoulderFit(figure, { mesh, surface, trims: details ? [{ mesh: details, surface: layer(details).surface }] : [],
+                skin: { points: skin, normals, surface: posedPatch(body), ids: skin.keys().filter(i => i % 3 === 0).map(i => i / 3) } });
+              webs.push(web);
+              fits.push(web);
+            }
             // The shell of the first level sets one drape for all layers.
             const drapes = {};
             for (const arm of motion) {
-              const { mesh } = sleeves[0], profile = sleeveProfile(mesh, mesh.geometry.attributes.position.array, arm);
+              const { mesh } = levels[0], profile = sleeveProfile(mesh, mesh.geometry.attributes.position.array, arm);
               if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile);
             }
-            for (const panel of sleeves) elbows.push(elbowFit(figure, panel, drapes));
+            for (const panel of sleeves) {
+              const { fits, surface } = layer(panel.mesh);
+              panel.data = elbowFit(panel, surface, drapes);
+              arms.push(...panel.data);
+              fits.push(...panel.data);
+            }
             sleeves = null;
             for (const prepare of shoulders) fits.push(prepare());
             shoulders.length = 0;
           }
-          for (const fit of elbows) fit.update();
+          for (const arm of arms) arm.release();
+          for (const web of webs) web.release();
+          for (const layer of layers.values()) layer.release();
           for (const fit of fits) fit.update();
         },
         afterPose(state) {
           for (const fit of fits) fit.afterPose(state);
-          for (const fit of elbows) fit.afterPose();
+          for (const web of webs) web.hang();
+          for (const arm of arms) arm.press(true);
+          for (const { fits, shade } of layers.values()) shade(fits.flatMap(fit => fit.moved ?? []));
         },
         dispose() { for (const undo of restore.reverse()) undo(); },
       };

@@ -2,7 +2,7 @@ import { MathUtils, Matrix4, Vector3 } from 'three';
 import { around, radius, solveSleeve } from './sleeve-shell.mjs';
 
 const { smoothstep, clamp } = MathUtils;
-const { sin, cos, abs, min, max, hypot, atan2, sqrt, floor, PI } = Math;
+const { sin, cos, abs, min, max, hypot, atan2, floor, PI } = Math;
 
 // Read the cut sleeve in its own coordinates: t from the elbow along the
 // limb, q around it, and the share of the turn each section has made.
@@ -62,12 +62,12 @@ export function sleeveProfile(mesh, cut, arm) {
 }
 
 // Cubic basis, so shading stays smooth between the points of the shell.
-function basis(f, out, k) {
+function basis(f, out) {
   const g = 1 - f;
-  out[k] = g * g * g / 6;
-  out[k + 1] = (3 * f * f * f - 6 * f * f + 4) / 6;
-  out[k + 2] = (3 * g * g * g - 6 * g * g + 4) / 6;
-  out[k + 3] = f * f * f / 6;
+  out[0] = g * g * g / 6;
+  out[1] = (3 * f * f * f - 6 * f * f + 4) / 6;
+  out[2] = (3 * g * g * g - 6 * g * g + 4) / 6;
+  out[3] = f * f * f / 6;
 }
 
 const at = (out, bone, to) => out.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(to);
@@ -107,88 +107,61 @@ export function elbowDrape({ bones }, arm, profile) {
   };
 }
 
-export function elbowFit(figure, panel, drapes) {
-  const { mesh } = panel, { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes;
-  const { boneInverses, bones } = mesh.skeleton;
+// Fix each vertex of a panel to the tube once, by its station, angle and
+// height above the averaged cloth, and move it along with every solve.
+export function elbowFit({ mesh, data }, surface, drapes) {
+  const { position } = mesh.geometry.attributes, { bones } = mesh.skeleton;
   // The cut belongs to the pattern. The state immediately before
   // the drape can already include a seated lap or a raised shoulder.
-  const cut = position.array.slice();
-  const to = new Matrix4(), blends = bones.map(() => new Matrix4()), used = new Set();
-  let normals, active = false;
+  const cut = position.array.slice(), to = new Matrix4();
   function fit(arm) {
-    const drape = drapes[arm.side];
-    let patch;
+    const drape = drapes[arm.side], reach = arm.upperLength - .012;
+    const stem = ['upperarm_', 'lowerarm_'].map(name => bones.findIndex(b => b.name === name + arm.side));
+    const p = new Vector3(), q = new Vector3(), along = new Vector3(), across = new Vector3(), front = new Vector3();
+    const wu = new Float64Array(4), wv = new Float64Array(4), base = new Float64Array(3), rigid = new Float64Array(3);
+    const matrix = i => new Matrix4().multiplyMatrices(bones[i].matrixWorld, mesh.skeleton.boneInverses[i])
+      .premultiply(mesh.bindMatrixInverse).multiply(mesh.bindMatrix);
+    let patch, pressed = false, held = false;
     const region = () => patch ??= hang();
-    // Fix each vertex to the tube once, by its station, angle and height
-    // above the averaged cloth.
     function hang() {
-      const points = drape ? unroll(mesh, cut, arm).filter(({ t, r }) =>
-        r < .125 && t > -arm.upperLength + .012 && t < arm.cuff + .03) : [];
-      const n = points.length, inner = new Map(points.map((p, j) => [p.i, j]));
-      const faces = [], index = mesh.geometry.index.array;
-      for (let k = 0; k < index.length; k += 3) {
-        if (inner.has(index[k]) || inner.has(index[k + 1]) || inner.has(index[k + 2])) faces.push(index[k], index[k + 1], index[k + 2]);
-      }
-      for (const { i } of points) for (let j = 0; j < 4; j++) if (skinWeight.getComponent(i, j)) used.add(skinIndex.getComponent(i, j));
-      for (const i of faces) for (let j = 0; j < 4; j++) if (skinWeight.getComponent(i, j)) used.add(skinIndex.getComponent(i, j));
-      return { points, ids: Uint32Array.from(points, p => p.i), faces: Uint32Array.from(faces),
-        border: Uint32Array.from(new Set(faces.filter(i => !inner.has(i)))),
-        saved: new Float32Array(3 * n), posed: new Float32Array(3 * position.count), shade: new Float32Array(3 * position.count) };
-    }
-    const m = new Matrix4(), e = m.elements, p = new Vector3(), base = new Vector3(), q = new Vector3(), d = new Vector3();
-    const wu = new Float64Array(4), wv = new Float64Array(4);
-    const along = new Vector3(), across = new Vector3(), front = new Vector3();
-    let pressed = false, held = false;
-    function skin(i) {
-      e.fill(0);
-      for (let j = 0; j < 4; j++) {
-        const w = skinWeight.getComponent(i, j);
-        if (!w) continue;
-        const b = blends[skinIndex.getComponent(i, j)].elements;
-        for (let k = 0; k < 16; k++) e[k] += w * b[k];
-      }
+      const points = drape ? unroll(mesh, cut, arm).filter(({ t, r }) => r < .125 && t > -reach && t < arm.cuff + .03) : [];
+      const area = surface.around(points.map(v => v.i));
+      return { points, ids: area.ids, saved: new Float32Array(3 * points.length), border: surface.around(area.points) };
     }
     function press(save = false) {
       to.copy(mesh.matrixWorld).invert();
-      const matrix = i => new Matrix4().multiplyMatrices(bones[i].matrixWorld, boneInverses[i])
-        .premultiply(mesh.bindMatrixInverse).multiply(mesh.bindMatrix);
-      const state = drape?.measure(to, bone => matrix(bones.indexOf(bone)));
-      const { points, ids, saved, posed, faces, border } = region();
+      const state = drape?.measure(to, name => matrix(bones.indexOf(name)));
+      const { points, saved } = region();
       pressed = false;
       if (save) held = false;
-      if (!state || !ids.length) return false;
-      if (save && !active) {
-        normals ??= new Float32Array(normal.array.length);
-        normals.set(normal.array);
-        active = true;
-      }
+      if (!state || !points.length) return;
       pressed = true;
       held ||= save;
-      for (const i of used) blends[i].copy(matrix(i));
+      surface.refresh();
       const { shell, blend, joint, axes } = state, a = position.array;
       const { P, N, from, step, rows, limbs, divide } = shell;
-      const stem = [blends[bones.findIndex(b => b.name === 'upperarm_' + arm.side)], blends[bones.findIndex(b => b.name === 'lowerarm_' + arm.side)]];
       for (let n = 0; n < points.length; n++) {
-        const { i, t: t0, q: q0, turn } = points[n], k = 3 * i;
+        const { i, t: t0, turn } = points[n], k = 3 * i;
         if (save) for (let c = 0; c < 3; c++) saved[3 * n + c] = a[k + c];
         p.fromArray(a, k).sub(arm.elbow);
         arm.frame(turn, along, across, front);
         const t = p.dot(along), x = p.dot(across), z = p.dot(front), r = hypot(x, z), angle = atan2(z, x);
         const f = clamp((t - from) / step, 1, rows - 2), beyond = t - from - f * step, g = (angle / (2 * PI) + 1) * around;
         const j0 = min(rows - 3, floor(f)), i0 = floor(g);
-        basis(f - j0, wu, 0); basis(g - i0, wv, 0);
+        basis(f - j0, wu);
+        basis(g - i0, wv);
         let u = 0, v = 0, s = 0, nx = 0, ny = 0, nz = 0;
         for (let j = 0; j < 4; j++) {
-          const row = min(rows - 1, max(0, j0 - 1 + j)) * around;
+          const row = (j0 - 1 + j) * around;
           for (let c = 0; c < 4; c++) {
             const w = wu[j] * wv[c], o = 3 * (row + (i0 - 1 + c) % around);
             u += w * P[o]; v += w * P[o + 1]; s += w * P[o + 2];
             nx += w * N[o]; ny += w * N[o + 1]; nz += w * N[o + 2];
           }
         }
-        const lift = (r - drape.radius(t, angle)) / (sqrt(nx * nx + ny * ny + nz * nz) || 1);
         // Beyond either sewn edge the tube runs on straight.
-        const limb = limbs[t > 0 ? 1 : 0], tau = abs(t);
+        const limb = limbs[t > 0 ? 1 : 0], tau = abs(t), proud = r - drape.radius(t, angle);
+        const lift = proud / (hypot(nx, ny, nz) || 1);
         u += lift * nx + limb.sign * beyond * limb.C;
         v += lift * ny + beyond * limb.S;
         s += lift * nz;
@@ -197,43 +170,16 @@ export function elbowFit(figure, panel, drapes) {
           if (gap < clear) v += limb.sign * (clear - gap);
         }
         q.copy(joint).addScaledVector(axes[0], u).addScaledVector(axes[1], v).addScaledVector(axes[2], s);
-        skin(i);
-        base.fromArray(a, k).applyMatrix4(m);
+        surface.read(i, base, 0);
+        surface.follow(stem[t > 0 ? 1 : 0], a[k], a[k + 1], a[k + 2], rigid);
         // Above the biceps the cap follows the helper bones. Add only the
         // displacement from the straight tube there, and none at the seam.
-        const near = smoothstep(t0, -.62 * arm.upperLength, -.40 * arm.upperLength);
-        const hold = blend * smoothstep(t0, -arm.upperLength + .012, -arm.upperLength + .075) * (1 - smoothstep(points[n].r, .085, .12));
-        d.fromArray(a, k).applyMatrix4(stem[t > 0 ? 1 : 0]);
-        q.addScaledVector(d.sub(base), near - 1);
-        base.lerp(q, hold);
-        base.toArray(posed, k);
-        p.copy(base).applyMatrix4(m.invert()).toArray(a, k);
+        const near = 1 - smoothstep(t0, -.62 * arm.upperLength, -.40 * arm.upperLength);
+        const hold = blend * smoothstep(t0, -reach, -reach + .063) * (1 - smoothstep(proud, .012, .045));
+        q.x += near * (base[0] - rigid[0]); q.y += near * (base[1] - rigid[1]); q.z += near * (base[2] - rigid[2]);
+        surface.write(i, base[0] + hold * (q.x - base[0]), base[1] + hold * (q.y - base[1]), base[2] + hold * (q.z - base[2]));
       }
-      for (const i of border) {
-        skin(i);
-        p.fromArray(a, 3 * i).applyMatrix4(m).toArray(posed, 3 * i);
-      }
-      return true;
-    }
-    // Light the draped surface. The renderer turns normals by the skinning
-    // blend, so store the direction that this blend carries to the true one.
-    function shade() {
-      if (!pressed) return;
-      const { ids, faces, posed: P, shade: S } = region();
-      for (const i of ids) S[3 * i] = S[3 * i + 1] = S[3 * i + 2] = 0;
-      for (let k = 0; k < faces.length; k += 3) {
-        const a = 3 * faces[k], b = 3 * faces[k + 1], c = 3 * faces[k + 2];
-        const ax = P[a] - P[b], ay = P[a + 1] - P[b + 1], az = P[a + 2] - P[b + 2];
-        const cx = P[c] - P[b], cy = P[c + 1] - P[b + 1], cz = P[c + 2] - P[b + 2];
-        const x = cy * az - cz * ay, y = cz * ax - cx * az, z = cx * ay - cy * ax;
-        for (const o of [a, b, c]) { S[o] += x; S[o + 1] += y; S[o + 2] += z; }
-      }
-      for (const i of ids) {
-        skin(i);
-        e[12] = e[13] = e[14] = 0;
-        p.fromArray(S, 3 * i).applyMatrix4(m.invert()).normalize().toArray(normal.array, 3 * i);
-      }
-      normal.needsUpdate = true;
+      position.needsUpdate = true;
     }
     // Motion adds folds and slides the cuff before draping again. Undo
     // only the drape, including when a skeleton driver changed the bend
@@ -242,23 +188,15 @@ export function elbowFit(figure, panel, drapes) {
       if (!held) return;
       const { ids, saved } = region(), a = position.array;
       for (let n = 0; n < ids.length; n++) for (let k = 0; k < 3; k++) a[3 * ids[n] + k] = saved[3 * n + k];
-    }
-    return { ...arm, cut, press, release, shade, get contact() { return region().ids; } };
-  }
-  panel.data = panel.data.map(fit);
-  return {
-    update() {
-      if (!active) return;
-      for (const arm of panel.data) arm.release();
-      normal.array.set(normals);
-      position.needsUpdate = normal.needsUpdate = true;
-      active = false;
-    },
-    afterPose() {
-      if (!panel.data.map(arm => arm.press(true)).includes(true)) return;
       position.needsUpdate = true;
-      mesh.geometry.computeVertexNormals();
-      for (const arm of panel.data) arm.shade();
-    },
-  };
+    }
+    return {
+      ...arm, cut, press, release,
+      get contact() { return region().ids; },
+      get moved() { return pressed ? region().border : null; },
+      shade() { if (pressed) surface.shade(region().border); },
+    };
+  }
+  data = data.map(fit);
+  return data;
 }
