@@ -14,20 +14,20 @@ const zero = new Vector3(), X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), 
 // the thumb in front and the palm at the thigh.
 export const hang = { abduct: .055, back: .065, roll: .30, flex: .27, supinate: .15, hand: .11, wrist: .08 };
 
-// Moments in N m per radian. The weight resists lifting the elbow or tilting
-// the forearm. The muscles add a little for the roll and the bend.
-const stiffness = { lift: 7, roll: .8, bend: 1.5, tilt: 6 };
+// Moments in N m per radian: the weight at the shoulder and at the elbow, and
+// the reluctance of the elbow to leave the line of the upper arm.
+const stiffness = { lift: 7, tilt: 4, joint: .6 };
 // Share of the forearm in giving back the roll. The wrist does the rest.
 const share = .5;
 // Newtons per metre for each sample. Onset and air in metres. The merged
 // outline already stands a few millimetres proud, which the air takes back.
-// Folded cloth fills the armpit.
-const contact = { stiffness: 800, onset: .016, gap: -.006, fold: .014 };
+// The armpit is full of folded cloth, pinched harder than the open sides.
+const contact = { stiffness: 800, onset: .016, gap: -.006, fold: .006, pinch: 7 };
 // Radii of the paraboloids over the worn surface, in height and in depth.
 // A swinging arm is too heavy to dip into every hollow it passes, so the
 // surface is drawn flatter along its path.
 const round = { y: .06, still: .20, swinging: .90 }, soft = .003;
-const rows = .012, passes = 6, steps = 14, relax = .72;
+const rows = .012, passes = 4, steps = 30, relax = .8;
 
 const segments = [['upperarm_'], ['upperarm_half_'], ['lowerarm_'], ['hand_', 'thumb_', 'index_', 'middle_', 'ring_', 'pinky_']];
 function segmentOf(name) {
@@ -98,7 +98,8 @@ function calibrate(skeleton, surfaces) {
         if (!y) continue;
         q.copy(p).sub(bind[main]);
         const a = q.dot(x), b = q.dot(z), row = Math.floor(q.dot(y) / rows);
-        const sector = Math.round(Math.atan2(b, a) * 10 / Math.PI), angle = sector * Math.PI / 10;
+        const fine = segment[main] < 3 ? 1 : 2; // a hand is slim
+        const sector = fine * Math.round(Math.atan2(b, a) * 10 / Math.PI / fine), angle = sector * Math.PI / 10;
         keep(arms[bones[main].name.at(-1)], (main * 512 + row + 128) * 32 + sector + 10, a * Math.cos(angle) + b * Math.sin(angle), joints);
       } else {
         q.copy(p).sub(shoulder);
@@ -113,7 +114,7 @@ function calibrate(skeleton, surfaces) {
   for (const [side, s, sign] of [['left', 'l', 1], ['right', 'r', -1]]) {
     const bone = name => skeleton.getBoneByName(name + '_' + s);
     const arm = table([...arms[s].values()]), trunk = table([...trunks[s].values()]);
-    profile[side] = { sign, arm, trunk, points: new Float64Array(3 * trunk.n), slopes: new Float64Array(4 * arm.n),
+    profile[side] = { sign, arm, trunk, points: new Float64Array(3 * trunk.n), parts: new Float64Array(20 * arm.n), slopes: new Float64Array(4 * arm.n),
       upper: bone('upperarm'), half: bone('upperarm_half'), lower: bone('lowerarm'), hand: bone('hand') };
   }
   profiles.set(skeleton, profile);
@@ -141,7 +142,7 @@ const grid = { rows: 92, columns: 36, y: .01, z: .025, front: .44 };
 const field = new Float64Array(grid.rows * grid.columns), across = new Float64Array(grid.columns), top = new Float64Array(grid.rows + 14);
 function outline({ trunk, points }, matrices, depth) {
   const { rows, columns } = grid, p = [0, 0, 0], reach = 7;
-  const width = depth * soft, ratio = Math.exp(-grid.z * grid.z / width);
+  const width = depth * soft, wide = Math.ceil(7 * Math.sqrt(width) / grid.z), ratio = Math.exp(-grid.z * grid.z / width);
   const offset = .36; // keeps the far tails above the smallest double
   field.fill(0);
   top.fill(-1);
@@ -155,17 +156,19 @@ function outline({ trunk, points }, matrices, depth) {
     const x = points[i], y = points[i + 1], z = points[i + 2], near = Math.round(-y / grid.y);
     // The front and back of the body never reach a hanging arm.
     if (near < -reach || near >= rows + reach || x < Math.max(-.1, top[row(y)] - .1)) continue;
-    // Step a Gaussian along the columns by its second ratio.
-    const d = grid.front - z;
+    // Step a Gaussian along the columns by its second ratio, seven deviations
+    // to either side.
+    const middle = Math.round((grid.front - z) / grid.z), first = Math.max(0, middle - wide), last = Math.min(columns - 1, middle + wide);
+    const d = grid.front - first * grid.z - z;
     let w = Math.exp((x + offset) / soft - .5 * d * d / width), step = Math.exp((d - grid.z / 2) * grid.z / width);
-    for (let c = 0; c < columns; c++) {
+    for (let c = first; c <= last; c++) {
       across[c] = w;
       w *= step;
       step *= ratio;
     }
     for (let r = Math.max(0, near - reach); r <= Math.min(rows - 1, near + reach); r++) {
       const d = r * grid.y + y, w = Math.exp(-.5 * d * d / (round.y * soft));
-      for (let c = 0, k = r * columns; c < columns; c++) field[k++] += w * across[c];
+      for (let c = first, k = r * columns; c <= last; c++) field[k + c] += w * across[c];
     }
   }
   for (let k = 0; k < field.length; k++) field[k] = field[k] > 0 ? soft * Math.log(field[k]) - offset : -1;
@@ -197,35 +200,29 @@ function boundary(y, z) {
 
 const rotation = (axis, angle) => new Quaternion().setFromAxisAngle(axis, angle);
 
-// Symmetric 3 x 3 system by elimination. The joint stiffness keeps it definite.
-function solve3([a, b, c, d, e, f], [u, v, w]) {
-  const m = b / a, n = c / a, d1 = d - m * b, e1 = e - m * c, f1 = f - n * c;
-  const v1 = v - m * u, k = e1 / d1, z = (w - n * u - k * v1) / (f1 - k * e1), y = (v1 - e1 * z) / d1;
-  return [(u - b * y - c * z) / a, y, z];
-}
-
 // Split a sample into the shares carried by the trunk, both upper arm
 // joints, the forearm and the hand. A trial pose then needs no skinning.
-function shares({ rest, bone, weight }, i, matrices, segment) {
-  const part = new Float64Array(20), x = rest[3 * i], y = rest[3 * i + 1], z = rest[3 * i + 2];
+function shares({ rest, bone, weight }, i, matrices, segment, part, o) {
+  part.fill(0, o, o + 20);
+  const x = rest[3 * i], y = rest[3 * i + 1], z = rest[3 * i + 2];
   for (let j = 4 * i; j < 4 * i + 4; j++) {
     const w = weight[j];
     if (!w) break;
-    const e = matrices[bone[j]].elements, s = 4 * (segment[bone[j]] + 1);
+    const e = matrices[bone[j]].elements, s = o + 4 * (segment[bone[j]] + 1);
     part[s] += w;
     part[s + 1] += w * (e[0] * x + e[4] * y + e[8] * z + e[12]);
     part[s + 2] += w * (e[1] * x + e[5] * y + e[9] * z + e[13]);
     part[s + 3] += w * (e[2] * x + e[6] * y + e[10] * z + e[14]);
   }
-  return part;
 }
 
-// Find the balance of one arm. Lift is the angle at the shoulder in the
-// plane of the chest, roll turns the upper arm inwards about its own axis
-// and bend adds to the elbow. Work in metres of the fitted figure with x
-// pointing outwards from the shoulder, so both sides share the geometry.
+// Find the balance of one arm, a pendulum of two links. Lift swings the upper
+// arm out from the shoulder and tilt the forearm out from plumb. The elbow is
+// a hinge, so where they differ the upper arm also rolls inwards and the elbow
+// bends. Work in metres of the fitted figure with x pointing outwards from the
+// shoulder, so both sides share the geometry.
 function settle(side, profile, turned, scale, swing, amount) {
-  const { sign, arm, slopes, upper, half, lower, hand } = side, { skeleton, segment, matrices, length } = profile;
+  const { sign, arm, parts, slopes, upper, half, lower, hand } = side, { skeleton, segment, matrices, length } = profile;
   const origin = new Vector3().setFromMatrixPosition(upper.matrixWorld);
   const frame = new Matrix4().makeRotationFromQuaternion(turned)
     .multiply(new Matrix4().makeScale(sign * scale, scale, scale)).setPosition(origin).invert();
@@ -234,96 +231,95 @@ function settle(side, profile, turned, scale, swing, amount) {
   if (!gain) return 0;
   skeleton.bones.forEach((b, i) => matrices[i].multiplyMatrices(b.matrixWorld, skeleton.boneInverses[i]).premultiply(frame));
   outline(side, matrices, 1 / MathUtils.lerp(1 / round.still, 1 / round.swinging, swing));
-  let near = [];
+  // Start on the outside. Clearing every sample by turning the whole arm
+  // leaves the balance a short way to go from first contact.
+  let near = 0, lift = 0;
   const p = [0, 0, 0];
   for (let i = 0; i < arm.n; i++) {
     skinPoint(arm, i, matrices, p);
-    if (p[0] < .2 && boundary(p[1], p[2]) && p[0] - edge[0] < .07) near.push(shares(arm, i, matrices, segment));
+    // The far side of the arm follows its near side.
+    const t = clamp(p[1] / elbow.y, 0, 1), u = p[1] < elbow.y ? (p[1] - elbow.y) / (wrist.y - elbow.y) : 0;
+    if (p[0] > elbow.x * t + (wrist.x - elbow.x) * u + .035) continue;
+    if (p[0] < .2 && boundary(p[1], p[2]) && p[0] - edge[0] < .07) shares(arm, i, matrices, segment, parts, 20 * near++);
   }
-  // Start on the outside. Clearing every sample with the shoulder alone
-  // leaves the balance a short way to go from first contact.
-  let lift = 0;
   for (let pass = 0; pass < 2; pass++) {
     const c = Math.cos(lift), s = Math.sin(lift), c2 = Math.cos(lift / 2), s2 = Math.sin(lift / 2);
     let sum = 1;
-    near = near.filter(part => {
-      const x = part[5] + part[13] + part[17], y = part[6] + part[14] + part[18];
-      const px = part[1] + c * x - s * y + c2 * part[9] - s2 * part[10], py = part[2] + s * x + c * y + s2 * part[9] + c2 * part[10];
-      if (!boundary(py, part[3] + part[7] + part[11] + part[15] + part[19])) return true;
-      const depth = contact.gap + edge[0] - px;
-      sum += Math.exp(clamp(depth / -py / .008, -40, 60));
-      return depth > -.11;
-    });
+    for (let o = 0; o < 20 * near; o += 20) {
+      const x = parts[o + 5] + parts[o + 13] + parts[o + 17], y = parts[o + 6] + parts[o + 14] + parts[o + 18];
+      const px = parts[o + 1] + c * x - s * y + c2 * parts[o + 9] - s2 * parts[o + 10];
+      const py = parts[o + 2] + s * x + c * y + s2 * parts[o + 9] + c2 * parts[o + 10];
+      if (boundary(py, parts[o + 3] + parts[o + 7] + parts[o + 11] + parts[o + 15] + parts[o + 19]))
+        sum += Math.exp(clamp((contact.gap + edge[0] - px) / -py / .008, -40, 60));
+    }
     lift += .008 * Math.log(sum);
   }
   const along = elbow.clone().normalize(), fore = wrist.clone().sub(elbow).normalize();
-  // The elbow's own hinge, or straight across the body for a straight arm.
-  const hinge = along.clone().cross(fore).addScaledVector(X, -.03).projectOnPlane(fore).normalize();
-
-  const q = [lift, 0, 0], shifts = new Float64Array(20), m = [0, 1, 2, 3, 4].map(() => new Matrix4()), v = new Vector3();
-  const { tilt } = stiffness, joints = [stiffness.lift, stiffness.roll, stiffness.bend], k = contact.stiffness * gain;
-  let turns;
+  const shifts = new Float64Array(20), m = [0, 1, 2, 3, 4].map(() => new Matrix4()), v = new Vector3();
+  const k = contact.stiffness * gain;
+  let tilt = lift, turns;
   for (let pass = 0; ; pass++) {
-    const shoulder = rotation(Z, q[0]).multiply(rotation(along, q[1]));
-    const forearm = shoulder.clone().multiply(rotation(hinge, q[2])).multiply(rotation(fore, -share * q[1]));
-    const palm = forearm.clone().multiply(rotation(fore, (share - 1) * q[1]));
-    turns = [shoulder, new Quaternion().slerp(shoulder, .5), forearm, palm];
+    const raised = rotation(Z, lift), palm = rotation(Z, tilt), axis = along.clone().applyQuaternion(raised);
+    // Roll until the plane of the elbow holds the new forearm. A straight
+    // elbow has no plane, so it keeps its roll.
+    const a = fore.clone().applyQuaternion(raised).projectOnPlane(axis), b = fore.clone().applyQuaternion(palm).projectOnPlane(axis);
+    const roll = .5 * Math.atan2(v.crossVectors(a, b).dot(axis), a.dot(b) + .004);
+    const shoulder = raised.multiply(rotation(along, roll));
+    turns = [shoulder, new Quaternion().slerp(shoulder, .5), palm.clone().multiply(rotation(fore, (1 - share) * roll)), palm];
     if (pass === passes) break;
     // Rigid motion of each share about its own joint.
-    const e = elbow.clone().applyQuaternion(shoulder), w = wrist.clone().sub(elbow).applyQuaternion(forearm).add(e);
+    const e = elbow.clone().applyQuaternion(shoulder), w = wrist.clone().sub(elbow).applyQuaternion(palm).add(e);
     [[zero, zero], [zero, zero], [elbow, e], [wrist, w]].forEach(([from, to], i) => {
       m[i + 1].makeRotationFromQuaternion(turns[i]);
       v.copy(from).applyQuaternion(turns[i]).sub(to).negate().toArray(shifts, 4 * i + 4);
     });
-    const axis = along.clone().applyQuaternion(shoulder), h = hinge.clone().applyQuaternion(shoulder), f = fore.clone().applyQuaternion(forearm);
-    const lean = f.clone().sub(fore), turn = [Z, axis, h].map(axis => axis.clone().cross(f));
     // Depth of every sample behind the outline, and its change with each angle.
+    // The first passes still move a long way.
+    const range = pass < 2 ? -.1 : -.08;
     let n = 0;
-    for (const part of near) {
-      let x = part[1], y = part[2], z = part[3];
+    for (let o = 0; o < 20 * near; o += 20) {
+      let x = parts[o + 1], y = parts[o + 2], z = parts[o + 3];
       for (let s = 4; s < 20; s += 4) {
-        const w = part[s];
+        const w = parts[o + s];
         if (!w) continue;
-        const e = m[s / 4].elements, px = part[s + 1], py = part[s + 2], pz = part[s + 3];
+        const e = m[s / 4].elements, px = parts[o + s + 1], py = parts[o + s + 2], pz = parts[o + s + 3];
         x += e[0] * px + e[4] * py + e[8] * pz + w * shifts[s];
         y += e[1] * px + e[5] * py + e[9] * pz + w * shifts[s + 1];
         z += e[2] * px + e[6] * py + e[10] * pz + w * shifts[s + 2];
       }
       if (!boundary(y, z)) continue;
-      const depth = contact.gap + contact.fold * (1 - smoothstep(-y / length, .45, .95)) + edge[0] - x, sy = edge[1], sz = edge[2];
-      if (depth < -.1) continue;
-      const about = (a, qx, qy, qz) => a.z * qy - a.y * qz + sy * (a.z * qx - a.x * qz) + sz * (a.x * qy - a.y * qx);
-      const low = part[12] + part[16], moving = part[4] + .5 * part[8] + low;
-      // A sleeve slides round the upper arm, so contact there doesn't roll it.
-      let roll = .35 * (moving - low) * about(axis, x, y, z), bend = 0;
-      if (low) {
-        roll += low * about(axis, x, y, z) - low * share * about(f, x - e.x, y - e.y, z - e.z) - part[16] * (1 - share) * about(f, x - w.x, y - w.y, z - w.z);
-        bend = low * about(h, x - e.x, y - e.y, z - e.z);
-      }
-      slopes[4 * n] = depth; slopes[4 * n + 1] = moving * (y + sy * x); slopes[4 * n + 2] = roll; slopes[4 * n++ + 3] = bend;
+      const pit = 1 - smoothstep(-y / length, .45, .95), depth = contact.gap + contact.fold * pit + edge[0] - x;
+      if (depth < range) continue;
+      const low = parts[o + 12] + parts[o + 16], high = parts[o + 4] + .5 * parts[o + 8], slope = edge[1];
+      slopes[n++] = depth;
+      slopes[n++] = high * (y + slope * x) + low * (e.y + slope * e.x);
+      slopes[n++] = low * (y - e.y + slope * (x - e.x));
+      slopes[n++] = k * MathUtils.lerp(1, contact.pinch, pit);
     }
     // Newton's method on the total energy. The onset of contact starts wide
     // and narrows, so no step runs past the surface before meeting it.
-    const d = [0, 0, 0], pull = joints.map((k, i) => k * q[i] + tilt * lean.dot(turn[i])), weight = [];
-    [Z, axis, h].forEach((axis, i) => {
-      for (let j = i; j < 3; j++) weight.push((i === j ? joints[i] : 0) + tilt * (turn[i].dot(turn[j]) + axis.clone().cross(turn[j]).dot(lean)));
-    });
+    let da = 0, db = 0;
     for (let step = 0; step < steps; step++) {
-      const smooth = contact.onset * (1 + 4 * Math.max(0, 1 - step / (steps - 4)) ** 2);
-      const H = weight.slice(), [a, b, c] = d;
-      const g = [pull[0] + H[0] * a + H[1] * b + H[2] * c, pull[1] + H[1] * a + H[3] * b + H[4] * c, pull[2] + H[2] * a + H[4] * b + H[5] * c];
-      for (let i = 0; i < 4 * n; i += 4) {
-        const a = slopes[i + 1], b = slopes[i + 2], c = slopes[i + 3], depth = slopes[i] + a * d[0] + b * d[1] + c * d[2];
+      const smooth = contact.onset * (1 + 3 * Math.max(0, 1 - step / 5) ** 2);
+      const fa = lift + da, fb = tilt + db;
+      let ga = stiffness.lift * fa + stiffness.joint * (fa - fb), gb = stiffness.tilt * fb - stiffness.joint * (fa - fb);
+      let aa = stiffness.lift + stiffness.joint, ab = -stiffness.joint, bb = stiffness.tilt + stiffness.joint;
+      for (let i = 0; i < n; i += 4) {
+        const a = slopes[i + 1], b = slopes[i + 2], k = slopes[i + 3], depth = slopes[i] + a * da + b * db;
         if (depth <= -smooth) continue;
         // The cloth takes up the load gradually over twice the onset.
         const u = Math.min(1, (depth + smooth) / (2 * smooth)), stiff = k * u * u * (3 - 2 * u);
         const force = k * (u < 1 ? smooth * u * u * u * (2 - u) : depth);
-        g[0] += force * a; g[1] += force * b; g[2] += force * c;
-        H[0] += stiff * a * a; H[1] += stiff * a * b; H[2] += stiff * a * c; H[3] += stiff * b * b; H[4] += stiff * b * c; H[5] += stiff * c * c;
+        ga += force * a; gb += force * b;
+        aa += stiff * a * a; ab += stiff * a * b; bb += stiff * b * b;
       }
-      solve3(H, g).forEach((v, i) => { d[i] -= v; });
+      const det = aa * bb - ab * ab, turnA = (ab * gb - bb * ga) / det, turnB = (ab * ga - aa * gb) / det;
+      da += turnA;
+      db += turnB;
+      if (step > 5 && Math.abs(turnA) + Math.abs(turnB) < 1e-6) break;
     }
-    d.forEach((v, i) => { q[i] += clamp(relax * v, -.4, .4); });
+    lift += clamp(relax * da, -.4, .4);
+    tilt += clamp(relax * db, -.4, .4);
   }
   // Mirror the turns back and apply them from the hand up, in world space.
   const inverse = turned.clone().invert();
@@ -334,7 +330,7 @@ function settle(side, profile, turned, scale, swing, amount) {
     b.quaternion.copy(b.parent.getWorldQuaternion(new Quaternion()).invert()).multiply(placed[i]).normalize();
     b.updateWorldMatrix(false, i > 0);
   });
-  return q[0];
+  return lift;
 }
 
 // Up is the direction the arms hang from. Pass the figure's own when it lies
