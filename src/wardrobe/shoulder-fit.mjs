@@ -59,7 +59,7 @@ export function shoulderFit(figure, { mesh, surface, skin, trim, fine }) {
       const down = q.subVectors(p, joint).dot(along);
       p.sub(pit);
       const s = MathUtils.clamp(p.dot(line) / line.lengthSq(), 0, 1);
-      const w = (1 - smoothstep(p.addScaledVector(line, -s).length(), .08, .18)) * (1 - smoothstep(down, .06, .10));
+      const w = (1 - smoothstep(p.addScaledVector(line, -s).length(), .08, .18)) * (1 - smoothstep(down, .09, .15));
       if (weight(attributes, i, 'lowerarm_')) turning.add(i);
       if (!w || turning.has(i)) continue;
       slot.set(i, ids.push(i) - 1);
@@ -79,7 +79,7 @@ export function shoulderFit(figure, { mesh, surface, skin, trim, fine }) {
       count: count.map(c => 1 / c), shaded: surface.around(ids.slice(0, inner), free.map(w => smoothstep(w, 0, .5))), saved: new Float32Array(3 * inner),
       rest: Float64Array.from(pairs, ([a, b]) => p.fromArray(cut, 3 * ids[a]).distanceTo(q.fromArray(cut, 3 * ids[b]))),
       A: Uint32Array.from(pairs, e => 3 * e[0]), B: Uint32Array.from(pairs, e => 3 * e[1]),
-      P: new Float64Array(3 * n), S: new Float64Array(3 * n), F: new Float64Array(3 * n), G: new Float64Array(3 * n) };
+      way: new Float64Array(3 * pairs.length), P: new Float64Array(3 * n), S: new Float64Array(3 * n), F: new Float64Array(3 * n), G: new Float64Array(3 * n) };
   }
 
   // Tie each vertex of another layer to the cloth it lies nearest to.
@@ -166,7 +166,12 @@ export function shoulderFit(figure, { mesh, surface, skin, trim, fine }) {
     }
   }
   function threads(cloth, passes, contact) {
-    const { A, B, rest, free, P, F, G } = cloth;
+    const { A, B, rest, free, way, P, F, G } = cloth;
+    // Scaled so that a thread as the film laid it measures 1.
+    for (let c = 0; c < A.length; c++) {
+      const i = A[c], j = B[c], x = P[j] - P[i], y = P[j + 1] - P[i + 1], z = P[j + 2] - P[i + 2], l = 1 / (x * x + y * y + z * z + 1e-12);
+      way[3 * c] = x * l; way[3 * c + 1] = y * l; way[3 * c + 2] = z * l;
+    }
     for (let pass = 0; pass < passes; pass++) {
       for (let c = 0; c < A.length; c++) {
         const i = A[c], j = B[c], u = free[i / 3], v = free[j / 3];
@@ -182,6 +187,15 @@ export function shoulderFit(figure, { mesh, surface, skin, trim, fine }) {
       curve(cloth, P, F);
       curve(cloth, F, G);
       add(cloth, G, -.3);
+      // Slack may ripple but not double over.
+      for (let c = 0; c < A.length; c++) {
+        const i = A[c], j = B[c], u = free[i / 3], v = free[j / 3], x = way[3 * c], y = way[3 * c + 1], z = way[3 * c + 2];
+        const d = (P[j] - P[i]) * x + (P[j + 1] - P[i + 1]) * y + (P[j + 2] - P[i + 2]) * z - .5;
+        if (d >= 0 || !(u + v)) continue;
+        const s = d / ((x * x + y * y + z * z) * (u + v)), p = s * u, q = s * v;
+        P[i] += p * x; P[i + 1] += p * y; P[i + 2] += p * z;
+        P[j] -= q * x; P[j + 1] -= q * y; P[j + 2] -= q * z;
+      }
     }
   }
   function drape({ cage, under, clear, trust, H }) {

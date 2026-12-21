@@ -182,7 +182,7 @@ export function sleeveShell(profile, { cuff, length, seed = 1 }) {
       // far round the sides, the later ones lie wider apart and die out.
       const roll = log(1 + max(-.03, tau - .020 - .006 * (1 - sg * seed) + .010 * abs(c)) / (.10 * broad)) / .26 + .16 * c * seed;
       const near = exp(-tau / .09), side = smoothstep(sin(q), lerp(-.35, -.95, near), lerp(.6, .1, near));
-      const lift = slack * free * side * (broad * .008 * near * cos(2 * PI * roll) + broad * .002 * sin(t / (.0083 * broad) - 1.7 * c + seed));
+      const lift = slack * free * side * (broad * .008 * near * (cos(2 * PI * roll) + .4) + broad * .002 * sin(t / (.0083 * broad) - 1.7 * c + seed));
       P[k] = a * C + w * S;
       P[k + 1] = sg * (a * S - w * C);
       P[k + 2] = r * c * wide;
