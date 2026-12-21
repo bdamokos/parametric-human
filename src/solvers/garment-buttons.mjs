@@ -1,13 +1,13 @@
-import { MathUtils, Matrix4, Vector3 } from 'three';
+import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { solveFingerGrasp, solveHandChain } from './hand-ik.mjs';
 
-const { smoothstep } = MathUtils;
+const { clamp, smoothstep, smootherstep } = MathUtils;
 const v = (x, y, z) => new Vector3(x, y, z);
 
 // Work in pattern coordinates until the last step. The hands need the
 // *skinned* button and eye, including torso lean, scale and root heading.
 function jacket(panel, tail, surface) {
-  const { mesh, data: { layers, closure: { buttons, hand, wool, cotton, lips, facing } } } = panel;
+  const { mesh, data: { layers, forepart, closure: { buttons, hand, wool, cotton, lips, facing } } } = panel;
   const { quarters, seam } = tail.data, button = buttons.at(-1);
   function patch(object, stride, list, hardware = []) {
     const { geometry } = object, { position } = geometry.attributes;
@@ -20,6 +20,31 @@ function jacket(panel, tail, surface) {
   const skirt = patch(tail.mesh, 2, quarters);
   const pieces = [front, shirt, skirt];
   const world = i => mesh.localToWorld(mesh.getVertexPosition(i, v()));
+  // One pad presses on the wool just inside its free edge, the other comes
+  // round the edge to the back.
+  const height = i => mesh.geometry.attributes.position.getY(i);
+  const row = Array.from({ length: forepart.rows + 1 }, (_, j) => forepart.first + j * (forepart.cols + 1))
+    .reduce((best, i) => Math.abs(height(i) - button.pivot.y - .060) < Math.abs(height(best) - button.pivot.y - .060) ? i : best);
+  function hold() {
+    const edge = world(row), inner = [1, 2, 3, 4].map(k => world(row + k)).find(p => p.distanceTo(edge) > .009) ?? world(row + 4);
+    const above = world(row + forepart.cols + 1), scale = mesh.matrixWorld.getMaxScaleOnAxis();
+    const across = inner.clone().sub(edge), normal = across.clone().cross(above.sub(edge)).normalize();
+    if (normal.dot(v(0, 0, 1).transformDirection(mesh.matrixWorld)) < 0) normal.negate();
+    const p = edge.addScaledVector(across.normalize(), .008 * scale);
+    return [p.clone().addScaledVector(normal, -.004 * scale), p.addScaledVector(normal, .0008 * scale)];
+  }
+  // The two sides of the horn that the thumb and the index close on.
+  function rim() {
+    const up = v(0, 1, -.25).transformDirection(mesh.matrixWorld), p = v();
+    let high, low, most = -Infinity, least = Infinity;
+    for (let i = button.disc; i < button.end; i++) {
+      const d = mesh.localToWorld(mesh.getVertexPosition(i, p)).dot(up);
+      if (d > most) { most = d; high = p.clone(); }
+      if (d < least) { least = d; low = p.clone(); }
+    }
+    const centre = high.clone().add(low).multiplyScalar(.5), half = .5 * (most - least);
+    return [centre.clone().addScaledVector(up, half), centre.addScaledVector(up, -half)];
+  }
   function apply(t) {
     for (const piece of pieces) piece.save();
     const open = smoothstep(t, .50, .76);
@@ -49,9 +74,13 @@ function jacket(panel, tail, surface) {
         - stretch * (.050 * stretch ** 2 - .038 * lift) * open);
       if (stretch) shirt.position.setY(id, shirt.position.getY(id) - stretch * (lift + .023) * open);
     }
+    // The quarters hang from the waist, so the hem trails the hands and
+    // swings a little past its place before it settles.
+    const rest = clamp((t - .74) / .26, 0, 1), sway = .16 * Math.sin(2 * Math.PI * rest) * (1 - rest) ** 2;
     for (let j = 0; j < quarters.length; j += 2) {
-      const id = quarters[j];
-      skirt.position.setX(id, skirt.position.getX(id) + quarters[j + 1] * open);
+      const id = quarters[j], low = smoothstep(panel.data.belt - skirt.position.getY(id), 0, .22);
+      const late = smoothstep(t, .50 + .07 * low, .76 + .07 * low) + low * sway;
+      skirt.position.setX(id, skirt.position.getX(id) + quarters[j + 1] * late);
     }
     // Ease the seam allowance behind the shirt where the two lower
     // quarters part, keeping thigh movement in the original lap frame.
@@ -83,41 +112,37 @@ function jacket(panel, tail, surface) {
     for (const piece of pieces) piece.update();
     const eye = world(button.eye).lerp(world(button.first - 1), .5);
     const horn = world(button.anchor);
-    return { eye, horn, hand, open };
+    return { eye, horn, hand, open, hold: hold(), rim: rim() };
   }
   return { apply, restore() { for (const piece of pieces) piece.restore(); } };
 }
 
-// Project the two fingertip pads against the swept wool and hardware.
-// Coordinates are metres in the chest frame, independent of root scale.
-function contactField(panel, toChest) {
-  const { mesh, data: { closure: { buttons, wool } } } = panel;
-  const cells = new Map(), p = v(), cell = x => Math.floor(x / .009);
-  const local = (object, id) => object.getVertexPosition(id, p).applyMatrix4(object.matrixWorld).applyMatrix4(toChest);
-  function add(i) {
-    local(mesh, i);
-    const key = 512 * cell(p.y) + cell(p.x);
-    if (!cells.has(key)) cells.set(key, []);
-    cells.get(key).push(p.x, p.y, p.z);
+// Work in the palm frame of solveFingerGrasp: a finger bent by an angle has
+// its phalanx at (fan, -sin, cos).
+const curl = angles => {
+  let sum = 0;
+  return angles.map(a => [0, -Math.sin(sum += a * MathUtils.DEG2RAD), Math.cos(sum)]);
+};
+
+// Thumb (placed by its contact), index, then the idle fingers, each curled a
+// little further than the last.
+const grasp = [[0, 0, 0], [55, 14, 7], [70, 88, 48], [79, 96, 53], [88, 104, 57]].flatMap(curl);
+
+// The soft point of a fingertip, fixed in the frame of the last phalanx.
+function fingerPad(skin, skeleton, bone, facing) {
+  const { position, skinIndex, skinWeight } = skin.geometry.attributes, id = skeleton.bones.indexOf(bone);
+  const inverse = skeleton.boneInverses[id], length = bone.position.length(), p = v(), best = v();
+  const side = facing.clone().transformDirection(inverse).setY(0).normalize();
+  let most = -Infinity;
+  for (let i = 0; i < position.count; i++) {
+    let w = 0;
+    for (let j = 0; j < 4; j++) if (skinIndex.getComponent(i, j) === id) w += skinWeight.getComponent(i, j);
+    if (w < .8) continue;
+    p.fromBufferAttribute(position, i).applyMatrix4(inverse);
+    const score = p.dot(side) - 1.4 * Math.abs(p.y - .62 * length);
+    if (score > most) { most = score; best.copy(p); }
   }
-  for (let j = 0; j < wool.length; j += 4) add(wool[j]);
-  for (const { first, end } of buttons) for (let i = first; i < end; i++) add(i);
-  return (skin, pads) => {
-    let push = -.023;
-    for (const id of pads) {
-      local(skin, id);
-      const key = 512 * cell(p.y) + cell(p.x);
-      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
-        const points = cells.get(key + 512 * a + b);
-        if (!points) continue;
-        for (let j = 0; j < points.length; j += 3) {
-          const d2 = (p.x - points[j]) ** 2 + (p.y - points[j + 1]) ** 2;
-          push = Math.max(push, points[j + 2] - p.z + .0021 - 52 * d2);
-        }
-      }
-    }
-    return push;
-  };
+  return best;
 }
 
 function hands(figure, helpers) {
@@ -125,64 +150,96 @@ function hands(figure, helpers) {
   const frame = new Matrix4(), spine = bones.spine_02;
   const inverse = skeleton.boneInverses[skeleton.bones.indexOf(spine)];
   const skin = figure.lod[0].find(m => m.material.name === 'Human_skin');
+  const bind = name => v().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(bones[name])].clone().invert());
   const arms = [1, -1].map(sign => {
     const side = sign > 0 ? 'l' : 'r', joints = [];
     bones['clavicle_' + side].traverse(b => { if (b.isBone) joints.push([b, b.quaternion.clone()]); });
-    const tips = ['thumb', 'index'].map(digit => bones[digit + '_03_' + side]);
-    if (!tips.every(Boolean)) throw new RangeError('Button action requires articulated thumbs and index fingers');
-    const pinch = () => {
-      const pad = b => b.localToWorld(v(0, .72 * b.position.length(), 0));
-      return pad(tips[0]).lerp(pad(tips[1]), .5);
-    };
-    const pads = [], ids = skin.geometry.attributes.skinIndex;
-    for (let i = 0; i < ids.count; i++) {
-      const name = skeleton.bones[ids.getX(i)].name;
-      if (name.endsWith('_' + side) && /^(thumb|index|middle|ring|pinky)_0[23]/.test(name)) pads.push(i);
-    }
-    return { sign, side, joints, pinch, pads };
+    const chain = digit => [1, 2, 3].map(i => bones[digit + '_0' + i + '_' + side]);
+    const index = chain('index'), thumb = chain('thumb');
+    if (![...index, ...thumb].every(Boolean)) throw new RangeError('Button action requires articulated thumbs and index fingers');
+    const away = (a, b) => bind(a + '_' + side).sub(bind(b + '_' + side)).normalize();
+    const palm = away('middle_01', 'hand').cross(away('index_01', 'pinky_01')).multiplyScalar(sign).normalize();
+    // The thumb faces the index across the palm.
+    const across = away('index_02', 'thumb_03').add(palm);
+    const digits = [index, thumb].map((links, i) => ({ links, pad: fingerPad(skin, skeleton, links[2], i ? across : palm) }));
+    return { sign, side, joints, digits };
   });
   let active = false;
-  function apply(t, { eye, horn, hand }, panel) {
-    const reach = smoothstep(t, 0, .29) * (1 - smoothstep(t, .73, 1));
-    if (!reach) return;
+  const world = ({ links, pad }) => links[2].localToWorld(pad.clone());
+
+  // Close one digit on its contact. The outer joints are hinges, the root
+  // also swings sideways.
+  function touch({ links, pad }, target) {
+    const at = v(), reach = v(), aim = v(), axis = v(), hinge = v(), q = new Quaternion(), parent = new Quaternion();
+    for (let pass = 0; pass < 24; pass++) for (let j = 2; j >= 0; j--) {
+      const joint = links[j];
+      links[2].localToWorld(at.copy(pad));
+      if (at.distanceTo(target) < .0002) return;
+      const pivot = v().setFromMatrixPosition(joint.matrixWorld);
+      reach.subVectors(at, pivot);
+      aim.subVectors(target, pivot);
+      axis.crossVectors(reach, aim);
+      if (j) {
+        hinge.setFromMatrixPosition(links[2].matrixWorld).sub(v().setFromMatrixPosition(links[1].matrixWorld));
+        hinge.cross(v().setFromMatrixPosition(links[1].matrixWorld).sub(v().setFromMatrixPosition(links[0].matrixWorld))).normalize();
+        const along = axis.dot(hinge);
+        axis.copy(hinge).multiplyScalar(along);
+      }
+      const angle = Math.min(.12, axis.length() / Math.max(1e-9, reach.length() * aim.length()));
+      if (angle < 1e-7) continue;
+      joint.parent.getWorldQuaternion(parent);
+      q.setFromAxisAngle(axis.normalize(), .8 * angle);
+      joint.quaternion.premultiply(parent.clone().invert().multiply(q).multiply(parent));
+      joint.updateWorldMatrix(false, true);
+    }
+  }
+
+  function apply(t, { hold, rim, hand }) {
+    // The steady hand leads and the working hand leaves the button last.
+    const phases = steady => steady
+      ? { reach: smootherstep(t, 0, .25), close: smoothstep(t, .17, .27), let: smoothstep(t, .72, .78), back: smootherstep(t, .74, .97) }
+      : { reach: smootherstep(t, .03, .28), close: smoothstep(t, .20, .29), let: smoothstep(t, .50, .58), back: smootherstep(t, .74, 1) };
+    if (!t || t === 1) return;
     active = true;
     frame.multiplyMatrices(spine.matrixWorld, inverse);
     const scale = v().setFromMatrixScale(frame).x;
     const axis = (x, y, z) => v(x, y, z).transformDirection(frame);
-    const across = axis(1, 0, 0), up = axis(0, 1, 0), out = axis(0, 0, 1);
-    const contact = reach > .94 && contactField(panel, frame.clone().invert());
-    for (const { sign, side, joints, pinch, pads } of arms) {
+    const out = axis(0, 0, 1);
+    for (const { sign, side, joints, digits } of arms) {
       for (const [b, base] of joints) base.copy(b.quaternion);
-      const steady = sign === hand;
-      const target = (steady ? eye : horn).clone()
-        .addScaledVector(across, sign * scale * (steady ? .078 - .051 * smoothstep(t, .49, .72) : .003))
-        .addScaledVector(up, scale * (steady ? .037 : -.002))
-        .addScaledVector(out, scale * (.013 + .12 * (1 - reach) + (steady ? -.003 : .005 * smoothstep(t, .31, .40) + .014 * smoothstep(t, .41, .50) * (1 - smoothstep(t, .53, .68)))));
-      const position = target.clone().addScaledVector(across, sign * .081 * scale)
-        .addScaledVector(out, .075 * scale).addScaledVector(up, -.019 * scale);
-      const goal = { position, fingerDir: axis(-sign, steady ? -.46 : .23, -.42), palmNormal: axis(0, -.05, -1),
-        grasp: { type: 'pinch', amount: .55 + .45 * reach } };
-      for (let i = 0; i < 4; i++) {
+      const steady = sign === hand, phase = phases(steady), grip = phase.close * (1 - phase.let);
+      const reach = phase.reach * (1 - phase.back);
+      const [index, thumb] = steady ? hold : rim;
+      // Fingers open on the way and shut on the contact.
+      const spread = index.clone().sub(thumb), width = spread.length();
+      spread.normalize().multiplyScalar(.5 * (width + .034 * scale * (1 - grip)));
+      const middle = index.clone().add(thumb).multiplyScalar(.5).addScaledVector(out, .024 * scale * (1 - grip));
+      const contact = [middle.clone().add(spread), middle.clone().sub(spread)];
+      const fingerDir = axis(-.90 * sign, -.41, -.13);
+      const palmNormal = axis(.12 * sign, steady ? -.11 : .18, -.98);
+      const shoulder = v().setFromMatrixPosition(bones['upperarm_' + side].matrixWorld);
+      const elbowPole = shoulder.addScaledVector(axis(.10 * sign, -1, -.10), .34 * scale);
+      const goal = { position: middle.clone().addScaledVector(fingerDir, -.10 * scale), fingerDir, palmNormal, elbowPole };
+      // An open pinch keeps the palm and the idle fingers clear of the cloth.
+      solveHandChain(skeleton, side, { ...goal, grasp: 'pinch' }, { spine: false });
+      const thumbs = digits[1].links.map(b => b.quaternion.clone());
+      solveFingerGrasp(skeleton, side, { type: 'opposed', directions: grasp });
+      digits[1].links.forEach((b, i) => b.quaternion.copy(thumbs[i]));
+      bones['hand_' + side].updateWorldMatrix(true, true);
+      for (let i = 0; i < 5; i++) {
+        goal.position.add(middle).sub(world(digits[0]).lerp(world(digits[1]), .5));
         solveHandChain(skeleton, side, goal, { spine: false });
-        position.add(target).sub(pinch());
       }
-      // Keep the other three fingers curled clear of the opposite
-      // hand while the thumb and index oppose one another on the rim.
-      const grip = joints.filter(([b]) => /^(thumb|index)/.test(b.name)).map(([b]) => [b, b.quaternion.clone()]);
-      solveFingerGrasp(skeleton, side, { type: 'cylinder', radius: .014 });
-      for (const [b, q] of grip) b.quaternion.copy(q);
-      if (contact) {
-        bones['hand_' + side].updateWorldMatrix(true, true);
-        const push = contact(skin, pads) * smoothstep(reach, .94, 1);
-        position.addScaledVector(out, push * scale);
-        solveHandChain(skeleton, side, { ...goal, grasp: null }, { spine: false });
-      }
+      digits.forEach((digit, i) => touch(digit, contact[i]));
+      goal.position.add(middle).sub(world(digits[0]).lerp(world(digits[1]), .5));
+      solveHandChain(skeleton, side, goal, { spine: false });
+      digits.forEach((digit, i) => touch(digit, contact[i]));
       for (const [b, base] of joints) b.quaternion.slerp(base, 1 - reach);
     }
     helpers();
     root.updateMatrixWorld(true);
   }
-  return { apply, restore() {
+  return { apply, arms, world, restore() {
     if (!active) return;
     active = false;
     for (const { joints } of arms) for (const [b, base] of joints) b.quaternion.copy(base);
@@ -206,9 +263,10 @@ export function buttonAction(figure, panels, surface) {
       }
       active = cache.get(panel);
       const pose = active.apply(t);
-      arms.apply(t, pose, panel);
+      arms.apply(t, pose);
       return pose;
     },
+    contacts: () => arms.arms.map(arm => arm.digits.map(arms.world)),
     restore() { active?.restore(); active = null; arms.restore(); },
   };
 }

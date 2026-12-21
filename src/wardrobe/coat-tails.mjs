@@ -211,19 +211,8 @@ function panel(ctx, style) {
     const share = smoothstep(x, -hip, hip);
     const bridge = 1 - smoothstep(abs(x), 0, hip);
     const short = pattern.ribbed && !fit.skirt;
-    const travel = short ? .20 * d + .002 * sin(d * 56 + slack * .38)
-      + .005 * bell((gap - band - .023 + .015 * side) / .016) * smoothstep(t, 0, .28)
-      : .54 * d + .004 * sin(d * (66 + 5 * slack + 4 * side * pattern.bias));
-    // Let the closed coat slope down from the raised waist. Carry the
-    // thickness of the overlap, welt and studs around the bend together.
-    const turn = tailored ? smoothstep(face, .5, .9) : 0;
-    const loft = turn * lift * smoothstep(d, 0, .018);
-    // Keep a downward slope at both ends of the compressed knit band
-    // so consecutive rows of fleece cannot double back on themselves.
-    const drop = short ? (.044 + .016 * bell(x / .063)) * (t - .05 * sin(PI * t))
-      : turn * (fit.skirt ? .018 : .028) * (1 - Math.exp(-d / .055));
     const roll = short ? .026 * smoothstep(-face, .15, .81) * smoothstep(t, .07, .96) : 0;
-    stitches.push({ i, d, side, face, share, bridge, travel, drop, roll, loft });
+    stitches.push({ i, d, side, face, share, bridge, roll });
     if (t > .28) free.push(i * 3, ((t - .28) / .72) ** 2, side, cos(a));
     return i;
   }

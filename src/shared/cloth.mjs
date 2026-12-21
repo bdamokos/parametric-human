@@ -154,6 +154,7 @@ export function registerMotion(figure) {
     // Keep only the applied controls the solver needs. The caller can
     // reuse the same pose object, even before a controller is installed.
     pose(applied) {
+      state.layers.prepare();
       if (!state.panels.length) return;
       const { joints, seat } = applied;
       state.controls.seated = Boolean(seat);
