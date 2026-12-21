@@ -17,26 +17,25 @@ const { clamp, smoothstep } = MathUtils;
 const { cos, floor, max, min, sin, sqrt, PI } = Math;
 
 // Areal density kg/m², bending rigidity N m, weft and diagonal compliance
-// m/N, friction against leather. Memory is the share of the moulded or
-// pressed tube that the cloth springs back to.
+// m/N, friction against leather, seams and laces.
 const cloths = {
-  denim: { density: .41, bend: 2.7e-4, weft: 2e-5, bias: 5e-4, grip: .34, memory: 1 },
-  wool: { density: .27, bend: 8e-5, weft: 6e-5, bias: 1.4e-3, grip: .22, memory: 1 },
-  hopsack: { density: .25, bend: 7e-5, weft: 6e-5, bias: 1.6e-3, grip: .20, memory: 1 },
-  twill: { density: .28, bend: 1.4e-4, weft: 3e-5, bias: 8e-4, grip: .28, memory: 1 },
-  linen: { density: .21, bend: 1e-4, weft: 3e-5, bias: 1.1e-3, grip: .26, memory: 1 },
-  canvas: { density: .33, bend: 2.2e-4, weft: 2e-5, bias: 5e-4, grip: .32, memory: 1 },
+  denim: { density: .41, bend: 2.7e-4, weft: 2e-5, bias: 5e-4, grip: .75 },
+  wool: { density: .27, bend: 8e-5, weft: 6e-5, bias: 1.4e-3, grip: .62 },
+  hopsack: { density: .25, bend: 7e-5, weft: 6e-5, bias: 1.6e-3, grip: .58 },
+  twill: { density: .28, bend: 1.4e-4, weft: 3e-5, bias: 8e-4, grip: .68 },
+  linen: { density: .21, bend: 1e-4, weft: 3e-5, bias: 1.1e-3, grip: .66 },
+  canvas: { density: .33, bend: 2.2e-4, weft: 2e-5, bias: 5e-4, grip: .75 },
 };
 
-const cols = 32, rows = 21, count = cols * rows;
+const cols = 32, rows = 28, count = cols * rows;
 const fine = 2 * cols, layers = 2 * rows - 1;
-export const span = .21, fade = .10;
+export const span = .28, fade = .08;
 const dt = 1 / 120, dressing = 110, walking = 14;
 const thick = .0084;
 
 // One leg's shell. The draft supplies its rest shape in metres.
 function legShell({ draft, lower, sign }, colliders, spec) {
-  const { density, bend, weft, bias, grip, memory } = cloths[spec.weave];
+  const { density, bend, weft, bias, grip } = cloths[spec.weave];
   const rest = Float64Array.from(draft), x = rest.slice(), v = new Float64Array(rest.length);
   const id = (i, j) => (i + cols) % cols + cols * j;
   const length = (a, b) => Math.hypot(rest[3 * a] - rest[3 * b], rest[3 * a + 1] - rest[3 * b + 1], rest[3 * a + 2] - rest[3 * b + 2]);
@@ -68,7 +67,7 @@ function legShell({ draft, lower, sign }, colliders, spec) {
   // Second differences along both yarns. A finite rest curvature keeps
   // the leg a tube instead of letting the seams collapse on the shin.
   const triples = [], curve = [];
-  function hinge(a, b, c, stiffness) {
+  function hinge(a, b, c, stiffness, memory) {
     const s = .5 * (length(a, b) + length(b, c)), area = s * s;
     triples.push(3 * a, 3 * b, 3 * c);
     for (let k = 0; k < 3; k++) curve.push(memory * (rest[3 * a + k] - 2 * rest[3 * b + k] + rest[3 * c + k]));
@@ -77,12 +76,26 @@ function legShell({ draft, lower, sign }, colliders, spec) {
     curve.push(u * give, 2 * v * give, w * give);
   }
   for (let j = 1; j < top; j++) for (let i = 0; i < cols; i++) {
-    hinge(id(i, j - 1), id(i, j), id(i, j + 1), j * span / top < hemmed ? 40 : 1);
+    // Pressed cloth is folded along the grain and set there. It takes
+    // several times the moment to buckle, and kinks when it does.
+    const edge = 5 * (spec.pressed && i % (cols / 2) === cols / 4 ? 2 : 1);
+    hinge(id(i, j - 1), id(i, j), id(i, j + 1), j * span / top < hemmed ? 40 : edge, 1);
   }
   const band = 3 * cols * floor(hemmed * top / span);
   for (let j = 0; j < top; j++) for (let i = 0; i < cols; i++) {
-    hinge(id(i - 1, j), id(i, j), id(i + 1, j), j * span / top < hemmed ? 40 : 1);
+    const sewn = j * span / top < hemmed;
+    hinge(id(i - 1, j), id(i, j), id(i + 1, j), sewn ? 6 : 1, sewn ? 1 : .5);
   }
+  // A fold keeps a radius. Plies cannot lie closer than their own bulk,
+  // so knots two and three courses apart hold a minimum distance.
+  const folds = [], room = [];
+  for (let j = 0; j < top - 2; j++) for (let i = 0; i < cols; i++) for (const [step, part] of [[2, .72], [3, .6]]) {
+    if (j + step > top) continue;
+    const a = id(i, j), b = id(i, j + step), sum = inverse[a] + inverse[b];
+    folds.push(3 * a, 3 * b);
+    room.push(part * (tether[a] - tether[b]), inverse[a] / sum, inverse[b] / sum);
+  }
+  const F = Uint16Array.from(folds), M = Float64Array.from(room);
   const A = Uint16Array.from(pairs), E = Float64Array.from(reach);
   const T = Uint16Array.from(triples), C = Float64Array.from(curve);
   const n = [0, 0, 0], q = new Vector3(), back = new Quaternion(), still = new Vector3();
@@ -96,6 +109,15 @@ function legShell({ draft, lower, sign }, colliders, spec) {
       x[b] -= w * dx; x[b + 1] -= w * dy; x[b + 2] -= w * dz;
     }
     flex(T.length);
+    for (let e = 0, c = 0; c < M.length; e += 2, c += 3) {
+      const a = F[e], b = F[e + 1];
+      const dx = x[a] - x[b], dy = x[a + 1] - x[b + 1], dz = x[a + 2] - x[b + 2];
+      const square = dx * dx + dy * dy + dz * dz;
+      if (square >= M[c] * M[c]) continue;
+      const s = M[c] / (sqrt(square) + 1e-9) - 1, u = s * M[c + 1], w = s * M[c + 2];
+      x[a] += u * dx; x[a + 1] += u * dy; x[a + 2] += u * dz;
+      x[b] -= w * dx; x[b + 1] -= w * dy; x[b + 2] -= w * dz;
+    }
   }
   function flex(end) {
     for (let e = 0, c = 0; e < end; e += 3, c += 6) {
@@ -189,7 +211,9 @@ function legShell({ draft, lower, sign }, colliders, spec) {
       for (let j = 0; j < top; j++) for (let i = 0; i < cols; i++) {
         const k = 3 * id(i, j), a = 2 * PI * i / cols, h = j / top, u = sign * -cos(a), v = sin(a);
         const crease = .0016 * sin(PI * h) * (sin(a + (sign > 0 ? 7.1 : 8.3) * h + sign) + .7 * sin(2 * a - 9.7 * h + 2.1 * sign));
+        const roll = .012 * max(0, v) * Math.exp(-(((h * span - .085) / .03) ** 2));
         x[k] += crease * u;
+        x[k + 2] += roll;
         x[k + 2] += crease * v;
         const rise = .6 * max(0, v);
         let out = 0;
@@ -217,7 +241,7 @@ function legShell({ draft, lower, sign }, colliders, spec) {
     clear(base, moving, turn) {
       back.copy(turn).conjugate();
       for (let j = 0; j < layers - 2; j++) {
-        const margin = j * span / (layers - 1) < hemmed ? .0084 : .0056;
+        const margin = .0084 - .0028 * smoothstep(j * span / (layers - 1), .014, .06);
         for (let k = 3 * j * fine; k < 3 * (j + 1) * fine; k += 3) {
           let px = base[k] + moving[k], py = base[k + 1] + moving[k + 1], pz = base[k + 2] + moving[k + 2];
           const shaft = colliders.shin ? margin - colliders.shin.contact(px, py, pz, n) : 0;

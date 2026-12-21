@@ -148,14 +148,16 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     const taper = min(1, .41 * thigh + .59 * smoothstep(thigh, 0, 1));
     // Keep room over the muscle, then follow the narrowing calf.
     const fall = fit.tapered ? shin * (.44 + .56 * shin) : shin;
-    const radius = lerp(lerp(.5 * width, kneeWidth, taper), opening, fall);
+    // A pressed leg lies flat along its creases, deeper than it is wide.
+    const oval = fit.oval * smoothstep(s, -.05, .12);
+    const radius = lerp(lerp(.5 * width, kneeWidth, taper), opening, fall) - .5 * oval * fall;
     const kneeCentre = max(abs(hip.x) - (linen ? .002 : .006), kneeWidth + .009);
     const centre = lerp(lerp(.5 * width, kneeCentre, taper), max(abs(hip.x) + fit.offset, opening + .015), shin);
     const grain = lerp(.5 * (front + back), hip.z - .001, smoothstep(thigh, 0, 1))
       - .023 * bell((s - .151) / .145) * smoothstep(s, -.092, .089)
-      + (fit.advance + (fit.tapered ? -.003 : .004)) * shin ** 3;
+      + oval + (fit.advance + (fit.tapered ? -.003 : .004)) * shin ** 3;
     const depth = lerp(lerp(.5 * (front - back), kneeWidth + .012, smoothstep(thigh, 0, 1)),
-      hemDepth, fall);
+      hemDepth, fall) + oval;
     // Keep an unbroken centre front until the end of the fly. Cut the
     // fork below the body and ease each inseam independently into its leg.
     const inset = min(1, -inside * Math.SQRT2);
