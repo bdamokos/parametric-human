@@ -242,7 +242,7 @@ for (const file of bases) {
 // the same guide as the lock behind them.
 test('loose cuts split the front locks into moving temple wisps', () => {
   const base = syntheticHuman();
-  for (const id of loose.filter(id => !['curly_bob', 'long_curls'].includes(id))) {
+  for (const id of [...loose, 'half_up'].filter(id => !['curly_bob', 'long_curls'].includes(id))) {
     const human = assembleHuman(base, { hair: id });
     const cards = human.lod[0].find(m => m.userData.temples);
     assert.ok(cards, id);

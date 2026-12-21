@@ -472,36 +472,40 @@ function locs(crown, lengths, fit, low, random, body) {
     for (let i = 0; i < count; i++) {
       const col = (i + .5 * (k % 2)) / count * tau - PI, wide = .97 * PI / count, deep = .067;
       const [turn, t] = warp(col, row);
-      const square = (angle, f, lift) => place(fit, ...warp(col + f * wide * Math.sign(sin(angle)) * abs(sin(angle)) ** .18,
-        row + f * deep * Math.sign(cos(angle)) * abs(cos(angle)) ** .18), lift);
-      crown.row(1, () => place(fit, turn, t, 5.4), true, () => .72);
-      if (!low) crown.row(8, angle => square(angle, .55, 4.6), false, () => .66);
-      const outer = crown.cards && !low && k === rings.length - 1;
-      crown.row(low ? 6 : 8, angle => square(angle, outer ? .67 : 1, 2.6), false, () => .5);
-      // Closed underneath: a pad has no open edge to thin out along.
-      crown.row(1, () => place(fit, turn, t, 2.2), false, () => .5);
-      if (crown.cards && !low) {
-        for (let side = 0; side < 4; side++) {
-          const a = side * PI / 2, mid = square(a, 1, 3.8), corner = square(a + PI / 4, 1, 3.8);
-          const across = corner.sub(mid).multiplyScalar(.7).clampLength(0, 6), root = place(fit, turn, t, 6.2);
-          strip(crown.cards, random, side % 2, [0, .5, 1].map(f => ({ centre: mid.clone().lerp(root, f), across: across.clone().multiplyScalar(1 - .75 * f) })));
-        }
-      }
-      // Comb the open edge of the last row into the base of each loc.
-      // Let the roots spread beyond the backing and turn around the pad
-      // before gathering into the rope.
-      if (outer) {
-        const n = crown.cards.studio ? 26 : 15;
-        for (let j = 0; j < n; j++) {
-          const start = col + wide * (2 * (j + edge()) / n - 1);
-          const depth = row + deep * (.7 + .46 * edge()), twist = .25 * (edge() - .5);
-          const width = .008 + .012 * edge(), lift = 1.8 + edge();
-          const point = (s, u) => place(fit, ...warp(lerp(start, col, s) + wide * twist * sin(PI * s) +
-            u * width * (1 - .72 * s), lerp(depth, row, s)), lerp(lift, 7, s) + 1.8 * sin(PI * s));
-          strip(crown.cards, edge, j % 3 === 0 ? 2 : 1, [0, .25, .5, .75, 1].map(s => {
-            const centre = point(s, 0);
-            return { centre, across: point(s, 1).sub(centre) };
-          }));
+      // Round the corners of each section. Parameterise by angle about
+      // the root so adjacent fans stay in order as they twist inwards.
+      const section = (angle, f, lift) => {
+        const x = sin(angle), y = cos(angle);
+        const scale = f / (abs(x) ** 5 + abs(y) ** 5) ** .2;
+        return place(fit, ...warp(col + scale * wide * x, row + scale * deep * y), lift);
+      };
+      const comb = crown.cards && !low, outer = k === rings.length - 1;
+      crown.row(1, () => place(fit, turn, t, comb ? 4 : 5.4), true, () => .72);
+      if (!low) crown.row(8, angle => section(angle, .53, comb ? 2.7 : 4.6), false, () => .66);
+      crown.row(low ? 6 : 8, angle => section(angle, comb ? .8 : 1, comb ? 1.65 : 2.6), false, () => .5);
+      crown.row(1, () => place(fit, turn, t, comb ? 1 : 2.2), false, () => .5);
+      if (comb) {
+        // Comb the whole perimeter into the stem. The outer row has
+        // extra, finer hairs along its exposed edge at the face and nape.
+        const n = crown.cards.studio ? 26 : 15, fringe = outer ? Math.ceil(n / 2) : 0;
+        const phase = edge() * tau, twist = .34 + .36 * edge();
+        // The skin of the nape follows part of the neck turn.
+        const nape = outer ? 1.65 * smoothstep(-cos(col), .35, .85) : 0;
+        for (let j = 0; j < n + fringe; j++) {
+          const fine = j >= n;
+          const a = fine ? 2.1 * ((j - n + edge()) / fringe - .5) : phase + tau * (j + .45 * edge()) / n;
+          const half = (fine ? .12 : tau / n) * (.79 + .4 * edge());
+          const reach = fine ? 1 + .16 * edge() : .91 + .1 * edge();
+          const base = nape + (fine ? .8 : 1.45) + .58 * edge(), bend = twist + .14 * edge();
+          const rows = [0, .25, .5, .75, 1].map(s => {
+            const angle = a + bend * s, f = lerp(reach, .095, s);
+            const lift = lerp(base, 6.8, s) + .75 * sin(PI * s);
+            const centre = section(angle, f, lift);
+            const across = section(angle + half, f, lift).sub(section(angle - half, f, lift)).multiplyScalar(.5);
+            return { centre, across };
+          });
+          // Separate the dressing from the hanging loc's random stream.
+          strip(crown.cards, j < 4 ? random : edge, fine ? 2 : j % 2, rows);
         }
       }
       const temple = .95 + .47 * random(), back = t < .6 && random() < .5;

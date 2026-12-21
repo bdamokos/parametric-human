@@ -277,7 +277,9 @@ export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = f
   }
   // Recess the opaque backing behind the strands, especially at the
   // forehead where the first few rows of the comb are still translucent.
-  const edge = cards ? .86 : 1, loft = cards ? .19 : 1;
+  // The comb that follows a loose part is flatter than the radial
+  // undercoat. Keep its backing below even the shortest root hairs.
+  const edge = cards ? .86 : 1, loft = cards ? (radial ? .19 : .025) : 1;
   row(1, () => point(0, 0, loft), true);
   for (let k = 1; k <= rows; k++) row(count, angle => point(tau - angle, edge * k / rows, loft));
   row(count, angle => point(tau - angle, edge, 0));
@@ -287,6 +289,10 @@ export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = f
   function comb(angle, t) {
     if (parted) return point(angle, .91 * t, .7);
     if (!tied) return point(angle, t);
+    // A gathered crown sweeps through a larger angle than the loose
+    // comb. Keep the fine ends near the measured forehead and let the
+    // longer locks cover this layer all the way to the tie.
+    t -= 1.65 * Math.max(0, t - .88) ** 2 * smoothstep(cos(angle), -.1, .6);
     const h = hairlineHeight(angle), r = Math.sqrt(1 - h * h);
     const root = v(r * sin(angle), h, r * cos(angle));
     const d = root.lerp(v(0, axis, -depth), 1 - t);
@@ -294,7 +300,7 @@ export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = f
     d.x += .09 * sin(angle) * sin(PI * t);
     d.normalize();
     const temple = smoothstep(abs(d.x), .76, .9);
-    const distance = 4.8 + 4 * temple + smoothstep(1 - t, -.025, .13) * (6 + 4 * d.y);
+    const distance = 4.8 + 4 * temple + smoothstep(1 - t, -.025, .13) * (5.5 - 4.5 * smoothstep(d.y, .35, .9));
     return offset(d, distance);
   }
   if (radial) cards.hairline(comb, centre);
@@ -470,6 +476,9 @@ export function temple(cards, fit, path, guide, side, width, seed) {
     return b;
   };
   const top = level(46), eye = level(-14), jaw = level(-94);
+  // A wisp emerging from under gathered hair has less distance to
+  // spread before the brow. Follow the shorter fall around the temple.
+  const room = .5 + .5 * smoothstep(top / eye, 0, .54);
   const start = cards.positions.length / 3;
   for (let i = 0; i < 8; i++) {
     const sweep = width * (.64 + .44 * random()) + 4 + 9 * random();
@@ -483,7 +492,7 @@ export function temple(cards, fit, path, guide, side, width, seed) {
         const radial = p.clone().sub(centre).setY(0).normalize();
         const forward = v(-side * radial.z, 0, side * radial.x);
         const bow = i % 3 === 0 ? 9 * sin(PI * t) : 0;
-        const reach = spread * (sweep + drift * sin(phase + 6 * t) + fan * t + bow);
+        const reach = room * spread * (sweep + drift * sin(phase + 6 * t) + fan * t + bow);
         const fall = 1 - .66 * smoothstep(f, eye, jaw);
         p.addScaledVector(radial, spread * (lift + 1.6 * sin(PI * t)));
         return u => p.clone().addScaledVector(forward, reach * fall + u * half * (1 - .7 * t ** 3));
@@ -495,14 +504,19 @@ export function temple(cards, fit, path, guide, side, width, seed) {
   // different levels and return to the guide below the cheek.
   for (let i = 0; i < (cards.studio ? 24 : 12); i++) {
     const a = top * random() * .55, b = lerp(eye, jaw, .6 + .4 * random());
+    // On the longer sweep, let a small group curl across the temple
+    // and peel back at the cheek. Spread individual ends within it.
+    const curl = smoothstep(room, .65, .95) * (i % 4 === 0 ? 1 : 0);
     const reach = width * (.64 + .68 * random()) + 6 * random(), lift = 2 + 6 * random();
     const phase = tau * random(), half = .65 + .6 * random(), run = t => lerp(a, b, t);
-    cards.ribbon(16, i % 3 ? 2 : 1, t => {
+    cards.ribbon(curl ? 24 : 16, i % 3 && !curl ? 2 : 1, t => {
       const f = run(t), p = path(f), radial = p.clone().sub(centre).setY(0).normalize();
       const direction = v(-side * radial.z, 0, side * radial.x);
       const fan = smoothstep(t, 0, .27) * (1 - smoothstep(t, .5, 1));
-      p.addScaledVector(radial, lift * fan);
-      return u => p.clone().addScaledVector(direction, (reach + 4 * sin(phase + 7 * t)) * fan + half * u);
+      const bend = curl * (6 + 3 * sin(phase + 9 * t)) * smoothstep(f, top, eye);
+      p.addScaledVector(radial, (lift + 2 * curl) * fan);
+      const spread = room * (reach + 4 * sin(phase + 7 * t)) + bend;
+      return u => p.clone().addScaledVector(direction, spread * fan + half * u);
     }, guide, run, random);
   }
   (cards.temples ??= []).push([start, cards.positions.length / 3]);

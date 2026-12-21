@@ -357,15 +357,7 @@ def fibre_material(name, rgb):
     m.use_nodes = True
     nodes, link = m.node_tree.nodes, m.node_tree.links.new
     nodes.clear()
-    hair = nodes.new('ShaderNodeBsdfHairPrincipled')
-    hair.model, hair.parametrization = 'CHIANG', 'COLOR'
-    hair.inputs['Roughness'].default_value = .26
-    hair.inputs['Radial Roughness'].default_value = .42
-    hair.inputs['Coat'].default_value = .12
-    hair.inputs['IOR'].default_value = 1.55
-    hair.inputs['Random Roughness'].default_value = .22
     info = nodes.new('ShaderNodeHairInfo')
-    link(info.outputs['Random'], hair.inputs['Random'])
     tint = nodes.new('ShaderNodeAttribute')
     tint.attribute_name = 'tint'
     # Roots are a little deeper in colour than the weathered tips.
@@ -388,8 +380,26 @@ def fibre_material(name, rgb):
     base = nodes.new('ShaderNodeVectorMath')
     base.operation = 'MULTIPLY'
     link(deep.outputs['Vector'], base.inputs[0])
-    base.inputs[1].default_value = [min(.9, .36*c) for c in rgb]
-    link(base.outputs['Vector'], hair.inputs['Color'])
+    if name == 'Human_brow_fibres':
+        # Closely spaced short fibres turn sharply over the brow ridge.
+        # A longitudinal glint there reads as a grey stripe across the
+        # whole arch. Use a rough cuticle over the same tinted keratin.
+        hair = nodes.new('ShaderNodeBsdfPrincipled')
+        hair.inputs['Roughness'].default_value = .72
+        hair.inputs['Specular IOR Level'].default_value = .12
+        base.inputs[1].default_value = [min(.9, .88*c) for c in rgb]
+        link(base.outputs['Vector'], hair.inputs['Base Color'])
+    else:
+        hair = nodes.new('ShaderNodeBsdfHairPrincipled')
+        hair.model, hair.parametrization = 'CHIANG', 'COLOR'
+        hair.inputs['Roughness'].default_value = .26
+        hair.inputs['Radial Roughness'].default_value = .42
+        hair.inputs['Coat'].default_value = .12
+        hair.inputs['IOR'].default_value = 1.55
+        hair.inputs['Random Roughness'].default_value = .22
+        link(info.outputs['Random'], hair.inputs['Random'])
+        base.inputs[1].default_value = [min(.9, .36*c) for c in rgb]
+        link(base.outputs['Vector'], hair.inputs['Color'])
     link(hair.outputs['BSDF'], nodes.new('ShaderNodeOutputMaterial').inputs['Surface'])
     return m
 

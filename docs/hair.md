@@ -41,24 +41,24 @@ Override `detail.hair` with `'solid'` or `'cards'`. On `low`, `'cards'` uses the
 
 | ID | Style | Motion | Standard LOD0 | Studio LOD0 | Cards LOD1 | Solid LOD0 | Solid LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `bob` | Chin bob | `straight` | 132,000 | 214,300 | 25,700 | 66,900 | 23,700 |
-| `french_bob` | French bob with fringe | `straight` | 103,000 | 167,700 | 19,600 | 54,600 | 17,200 |
-| `wavy_bob` | Wavy bob, side part | `wavy` | 109,100 | 174,700 | 17,500 | 56,500 | 14,400 |
-| `lob` | Sleek long bob | `straight` | 108,300 | 175,000 | 19,300 | 57,100 | 17,200 |
-| `shag` | Shag with curtain fringe | `wavy` | 121,400 | 197,700 | 22,500 | 60,700 | 19,300 |
-| `shoulder_layers` | Shoulder-length layers | `wavy` | 119,600 | 194,600 | 21,100 | 60,600 | 18,600 |
-| `curtain_bangs` | Mid-length with curtain bangs | `straight` | 119,200 | 191,700 | 24,000 | 60,700 | 21,600 |
+| `bob` | Chin bob | `straight` | 133,700 | 217,700 | 25,700 | 66,900 | 23,700 |
+| `french_bob` | French bob with fringe | `straight` | 104,800 | 171,100 | 19,600 | 54,600 | 17,200 |
+| `wavy_bob` | Wavy bob, side part | `wavy` | 110,800 | 178,100 | 17,500 | 56,500 | 14,400 |
+| `lob` | Sleek long bob | `straight` | 110,000 | 178,500 | 19,300 | 57,100 | 17,200 |
+| `shag` | Shag with curtain fringe | `wavy` | 124,800 | 204,600 | 22,500 | 60,700 | 19,300 |
+| `shoulder_layers` | Shoulder-length layers | `wavy` | 123,100 | 201,500 | 21,100 | 60,600 | 18,600 |
+| `curtain_bangs` | Mid-length with curtain bangs | `straight` | 120,100 | 193,400 | 24,000 | 60,700 | 21,600 |
 
 ### Long
 
 | ID | Style | Motion | Standard LOD0 | Studio LOD0 | Cards LOD1 | Solid LOD0 | Solid LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `long` | Long, swept back | `straight` | 95,300 | 153,900 | 14,300 | 69,000 | 16,600 |
-| `long_straight` | Long and sleek | `straight` | 94,500 | 154,400 | 14,300 | 69,000 | 16,600 |
-| `long_waves` | Long loose waves | `wavy` | 95,300 | 154,000 | 14,400 | 69,000 | 16,600 |
-| `long_layers` | Long layers, side part | `straight` | 95,100 | 154,800 | 14,300 | 69,000 | 16,600 |
-| `half_up` | Half up, half down | `straight` | 85,000 | 140,300 | 12,500 | 62,400 | 14,800 |
-| `long_fringe` | Long with a soft fringe | `straight` | 97,900 | 157,800 | 14,700 | 71,700 | 17,300 |
+| `long` | Long, swept back | `straight` | 97,300 | 153,100 | 14,000 | 69,000 | 16,600 |
+| `long_straight` | Long and sleek | `straight` | 96,500 | 153,500 | 14,000 | 69,000 | 16,600 |
+| `long_waves` | Long loose waves | `wavy` | 97,300 | 153,100 | 14,100 | 69,000 | 16,600 |
+| `long_layers` | Long layers, side part | `straight` | 97,100 | 153,900 | 14,000 | 69,000 | 16,600 |
+| `half_up` | Half up, half down | `straight` | 99,200 | 165,000 | 13,800 | 68,300 | 16,400 |
+| `long_fringe` | Long with a soft fringe | `straight` | 98,600 | 154,600 | 14,400 | 71,700 | 17,300 |
 
 ### Curls, coils and locs
 
@@ -69,7 +69,7 @@ Override `detail.hair` with `'solid'` or `'cards'`. On `low`, `'cards'` uses the
 | `twist_out` | Twist-out | – | 65,000 | 67,400 | 7,900 | 31,700 | 5,900 |
 | `curly_bob` | Curly bob | `curly` | 47,500 | 56,900 | 9,200 | 121,500 | 15,800 |
 | `long_curls` | Long ringlets | `curly` | 110,400 | 119,900 | 13,700 | 307,500 | 29,900 |
-| `locs` | Shoulder-length locs | `coily` | 95,800 | 100,400 | 13,700 | 61,500 | 11,200 |
+| `locs` | Shoulder-length locs | `coily` | 108,000 | 122,900 | 13,700 | 61,500 | 11,200 |
 
 ### Updos, tails and braids
 
