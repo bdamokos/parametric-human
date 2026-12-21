@@ -564,6 +564,7 @@ export function createChainSolver(chains, {
     if (quiet > .6) {
       const rate = ramp(quiet, .6, 2.4);
       for (let i = 0; i < n; i++) {
+        if (!dressed && !pinch[i]) continue;
         const a = 3 * i;
         const x = pos[a] - start[a], y = pos[a + 1] - start[a + 1], z = pos[a + 2] - start[a + 2];
         const move = Math.sqrt(x * x + y * y + z * z) / s;
@@ -707,17 +708,15 @@ export function createChainSolver(chains, {
       }
       from[a] = targets[a]; from[a + 1] = targets[a + 1]; from[a + 2] = targets[a + 2];
     }
-    if (dressed) {
-      let still = !cut;
-      for (let a = 0; still && a < targets.length; a++) still = Math.abs(targets[a] - from[a]) < 1e-10;
-      for (let a = 0; still && a < capsules.length; a++) still = Math.abs(capsules[a] - now[a]) < 1e-10;
-      if (settledScale) {
-        for (let a = 0; still && a < turns.length; a++) still = Math.abs(turns[a] - was[a]) < 1e-10;
-        if (still && solver.scale === settledScale) return false;
-        settledScale = 0;
-      }
-      quiet = still ? quiet + time : 0;
+    let still = !cut;
+    for (let a = 0; still && a < targets.length; a++) still = Math.abs(targets[a] - from[a]) < 1e-10;
+    for (let a = 0; still && a < capsules.length; a++) still = Math.abs(capsules[a] - now[a]) < 1e-10;
+    if (settledScale) {
+      for (let a = 0; still && a < turns.length; a++) still = Math.abs(turns[a] - was[a]) < 1e-10;
+      if (still && solver.scale === settledScale) return false;
+      settledScale = 0;
     }
+    quiet = still ? quiet + time : 0;
     if (hull) hull.cut = cut;
     if (cut) now.set(capsules);
     was.set(turns);

@@ -89,7 +89,7 @@ For handheld devices, `parametric-human/props/phones` and `parametric-human/prop
 
 ![A clean-shaven head, the same head with a short beard, and a geometric forearm tattoo](docs/media/plugins.webp)
 
-Pass [facial hair](docs/facial-hair.md), [tattoos](docs/tattoo.md) and [jewellery](docs/accessories.md#jewellery-set) as plugins to `assembleHuman`.
+Pass [facial hair](docs/facial-hair.md), [tattoos](docs/tattoo.md) and the [jewellery](docs/accessories.md#jewellery-set) preset plugin (which equips a coordinated set across multiple sockets) to `assembleHuman`.
 
 ```js
 import { facialHair } from 'parametric-human/examples/facial-hair';
@@ -118,9 +118,9 @@ human.setPose({
 solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 ```
 
-For [moving objects](docs/solvers.md#grips-and-loads), `solveGrip` fits the thumb and fingers to a panel, lip, rail or prism corner. `gripTarget` converts that fit into a wrist and finger pose along the path. `assessLoad` estimates the required force or torque.
+For [moving objects](docs/solvers.md#grips-and-loads), `solveGrip` fits opposing fingers to panels, rails and corners, while `assessLoad` checks required force and torque against adult grip strength. `planFootsteps` and `evaluateLocomotionPose` drive biomechanical walking; `planSitToStand` handles chair transfers; `solveWholeBodyReach` recruits the spine and legs when arms fall short.
 
-For seated poses, use `{ seat: true, surfaceY: seatHeight }`. For walking, sample a `planFootsteps` path with `evaluateLocomotionPose`. For secondary motion on moving figures, step [hair physics](docs/hair-physics.md) with `createHairPhysics` and [garment motion](docs/drape.md) with `createGarmentMotion`. If a solver rotates the arms or legs, [refresh the helper joints](CONTRACT.md#rig) with `createHelperDriver(human)()` after the last solve.
+When posing a dressed figure, free arms automatically clear the body and layered outerwear (explicit arm controls take precedence), trousers break over footwear, and bent sleeves crease at the elbow. For secondary motion each frame, step [hair physics](docs/hair-physics.md) (`createHairPhysics`, including body and worn-item collision) and [garment motion](docs/drape.md) (`createGarmentMotion`). After custom limb solvers, call `createHelperDriver(human)()`.
 
 ## Body proportions
 
@@ -147,9 +147,7 @@ Textured bases add 8,512 triangles at LOD0 for brows, lashes, teeth, tongue and 
 
 ![Neutral face, 28 isolated morphs, a gaze target and five samples from the expression engine](docs/media/expressions.webp)
 
-To aim the eyes while keeping the head fixed, supply `joints.head` alongside `gaze`. The [gaze driver](CONTRACT.md#head-aim-and-eye-gaze) reports when an eye reaches its rotation limit.
-
-The [expression engine](docs/facial-expression.md) blends 22 FACS-inspired channels. The last two panels in the [full-size sheet](docs/media/expressions.webp) sample this transition from worry to a polite smile at 0.50 and 1.52 seconds.
+The [expression engine](docs/facial-expression.md) blends 22 FACS-inspired channels with appraisal and social masking. The last two panels above show a transition from worry to a polite smile at 0.50 and 1.52 seconds; the snippet below reproduces the second.
 
 ```js
 import { createIdleLife, planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers';
@@ -168,7 +166,7 @@ const frame = idle.sample(seconds, { face, pose: {
 human.setPose({ ...frame.pose, pupilSize: .45 });
 ```
 
-[Idle motion and attention](docs/life.md) covers breathing, blinks, glances, weight shifts and soft-tissue motion. [Ocular gaze](docs/ocular-gaze.md) plans saccades with the head following the eyes, reading scans, gaze held steady while walking and pupils that follow the light.
+[Ocular gaze](docs/ocular-gaze.md) coordinates eye and head movement, tracks moving targets, holds gaze steady while walking or reclining, and adds reading scans, gaze-evoked blinks and light-reactive pupils. [Idle life](docs/life.md) layers breathing, spontaneous blinks, weight shifts and soft-tissue motion.
 
 ![The same eye with pupil radius at 22, 45 and 72 percent of iris radius](docs/media/optics.webp)
 
@@ -184,8 +182,9 @@ HUMAN_BASES=build HUMAN_SWEEP=1 npm test
 
 ## Limits
 
-- [Garment motion](docs/drape.md#animate-fitted-clothing) handles selected contacts at lapels, cuffs and hems. Waistbands and tight folds can still overlap ([#52](https://github.com/bdamokos/parametric-human/issues/52)). Hair physics rests on bag straps, headphone bands and implant coils; collar and scarf rims are opt-in and hoods are not solid ([#51](https://github.com/bdamokos/parametric-human/issues/51), [#60](https://github.com/bdamokos/parametric-human/issues/60)).
-- [Free arms](docs/solvers.md#free-arms) adjust to the body and clothing. Explicit shoulder, elbow or wrist controls take precedence and can place the arm inside the torso. Strong axial twist can cause folds overhead ([#64](https://github.com/bdamokos/parametric-human/issues/64)).
+- Seated jackets and skirts can still clip or bunch, and stepping multiple garment layers is slow ([#52](https://github.com/bdamokos/parametric-human/issues/52)).
+- Hair can crease on sharp turns or move as a stiff sheet over backpacks, and short-cut hairlines can look abrupt ([#50](https://github.com/bdamokos/parametric-human/issues/50), [#51](https://github.com/bdamokos/parametric-human/issues/51), [#60](https://github.com/bdamokos/parametric-human/issues/60)).
+- Hands can touch clothing during chair transfers, and deep armpit folds or strong overhead arm twists can deform poorly ([#63](https://github.com/bdamokos/parametric-human/issues/63), [#64](https://github.com/bdamokos/parametric-human/issues/64), [#68](https://github.com/bdamokos/parametric-human/issues/68)).
 - Extreme expression blends can clip the eyelids ([#65](https://github.com/bdamokos/parametric-human/issues/65)). See [lid clearance measurements](docs/optics.md#lid-clearance).
 
 ## Extending the library
