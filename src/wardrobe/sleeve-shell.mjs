@@ -21,7 +21,7 @@ const pitch = .0082, gap = .0016;
 const iterations = 24;
 // Bending stiffness and friction per pass. The crook is cut with full more
 // length than it needs, which is what gathers into rolls.
-const stiff = .010, grip = .012, full = .36, lean = .8;
+const stiff = .010, grip = .012, full = .36, lean = .9;
 
 // Radius of the cut round the arm, as a mean and two harmonics at
 // regular stations. This is all the solver has to know about a garment.
@@ -180,7 +180,7 @@ export function sleeveShell(profile, { cuff, length, seed = 1 }) {
       const f = (1 + z) / 2, a = lerp(ao, ai, f), w = lerp(wo, wi, f), k = 3 * (j * M + i);
       // Rolls leave the crook as a fan. The first are the deepest and run
       // far round the sides, the later ones lie wider apart and die out.
-      const roll = log(1 + max(-.03, tau - .020 - .006 * (1 - sg * seed) + .010 * abs(c)) / (.10 * broad)) / .26 + .16 * c * seed;
+      const roll = log(1 + max(-.03, tau - .020 - .006 * (1 - sg * seed) * smoothstep(tau, 0, .02) + .010 * abs(c)) / (.10 * broad)) / .26 + .16 * c * seed;
       const near = exp(-tau / .09), side = smoothstep(sin(q), lerp(-.35, -.95, near), lerp(.6, .1, near));
       const lift = slack * free * side * (broad * .008 * near * (cos(2 * PI * roll) + .4) + broad * .002 * sin(t / (.0083 * broad) - 1.7 * c + seed));
       P[k] = a * C + w * S;
@@ -254,7 +254,7 @@ export function sleeveShell(profile, { cuff, length, seed = 1 }) {
   }
   for (let pass = 0; pass < iterations; pass++) {
     stretch();
-    bend(.03);
+    bend(.08);
     // Friction on the lining lets a roll swell but not travel.
     for (let e = first * O; e < (last + 1) * O; e++) P[e] += grip * (start[e] - P[e]);
     unfold();
