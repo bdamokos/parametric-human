@@ -5,6 +5,7 @@ import { tailoredFront } from './coat-lapel.mjs';
 import { buttonhole, cuff, navalButton } from './coat-lapel-buttons.mjs';
 import { neckBand, strap, throat, turnDown } from './coat-lapel-casual.mjs';
 import { tails } from './coat-tails.mjs';
+import { easeCollar } from './collar-skin.mjs';
 import { armTest } from './patterns.mjs';
 import { sleevePadding } from './sleeve-pattern.mjs';
 import { upper } from './upper.mjs';
@@ -42,6 +43,7 @@ export function coat({ cut, decorate, padding = 0, ...spec }) {
       }
     },
     decorate(ctx) { decorate(details(ctx), ctx); },
+    finishDetails(mesh, ctx) { easeCollar(ctx, mesh); },
   });
 }
 

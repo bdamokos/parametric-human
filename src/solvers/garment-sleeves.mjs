@@ -57,7 +57,7 @@ export function sleeveMotion({ bones }, mesh, data, moving) {
     });
   }
   const at = (out, bone) => out.setFromMatrixPosition(bone.matrixWorld);
-  return frame => {
+  function apply(frame) {
     if (frame.hidden || !sleeves.length) return;
     at(up, bones.neck_01).sub(at(p, bones.spine_01)).normalize();
     for (const { shoulder, elbow, hand, axis, share, offsets, weights, shape, arm } of sleeves) {
@@ -66,7 +66,8 @@ export function sleeveMotion({ bones }, mesh, data, moving) {
       const reach = smoothstep(up.dot(upper), -.87, .92);
       const angle = -upper.dot(lower);
       arm.release();
-      const bend = smoothstep(angle, -.98, .55);
+      // The cut allows for the slight bend of a hanging arm.
+      const bend = smoothstep(angle, -.90, .55);
       const pull = share * (.008 * reach + .009 * bend);
 
       const a = position.array;
@@ -85,5 +86,7 @@ export function sleeveMotion({ bones }, mesh, data, moving) {
       }
       arm.press();
     }
-  };
+  }
+  apply.shade = () => { for (const { arm } of sleeves) arm.shade(); };
+  return apply;
 }

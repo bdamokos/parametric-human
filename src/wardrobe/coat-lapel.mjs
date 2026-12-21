@@ -1,5 +1,5 @@
 import { releasePattern } from './coat-release.mjs';
-import { facedPanel } from './notions.mjs';
+import { crown, facedPanel } from './notions.mjs';
 import { selected } from './patterns.mjs';
 import { Color, MathUtils, Vector3 } from 'three';
 import { motionPanels } from '../shared/cloth.mjs';
@@ -151,8 +151,9 @@ function collar(ctx, cut, s, leaf) {
     if (stand) {
       // Nest the wool roll against the measured shirt band, leaving the
       // linen fold proud all the way around the nape. Ease out to the
-      // shoulder over the width of the turned leaf.
-      const roll = stand(a, .56, .0066 + lift);
+      // shoulder over the width of the turned leaf. The chords of the
+      // coarse cut need a little more room round the corner of the neck.
+      const roll = stand(a, .56, (level ? .0108 : .0092) + lift);
       return p.lerp(roll, (1 - u) ** 2).addScaledVector(radial(a), .003 * sin(PI * u));
     }
     const height = lerp(.006, .016, smoothstep(t, 0, .34));
@@ -160,9 +161,20 @@ function collar(ctx, cut, s, leaf) {
     p.z += .002 * (1 - u);
     return p.addScaledVector(radial(a), .008 * (1 - u) + .0035 * sin(PI * u));
   }
-  grid(rows, 5, (t, v) => at(angle(0, t), .012, .006).lerp(back(0, t), v),
+  // Sew the stand to the neck seam itself. The fall rolls over it and
+  // covers the seam, so the stand stays under the cloth all the way round.
+  grid(rows, 5, (t, v) => at(angle(0, t), .004, .0008).lerp(back(0, t), v),
     (_, v) => shade(trim, .66 + .3 * v));
+  // The free edge spans the shoulder between coarse stations. Rest it on the
+  // cloth it actually crosses rather than on the pattern line beneath.
+  const top = crown(ctx.geometry);
   function upper(u, v, h = 0) {
+    const p = laid(u, v, h), over = smoothstep(v, .22, .36) * (1 - smoothstep(v, .72, .9)) * smoothstep(u, .15, .5);
+    const y = over && top(p.x, p.z);
+    if (y) p.y += over * MathUtils.clamp(y + .0042 - p.y, 0, .008);
+    return p;
+  }
+  function laid(u, v, h) {
     if (v >= .5) return back(u, 2 * v - 1, h);
     const t = 2 * v, notch = peak ? .34 : .40;
     const seam = leaf(min(u, notch), 1, peak ? .0009 : .00048);

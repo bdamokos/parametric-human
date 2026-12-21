@@ -57,7 +57,7 @@ Both `sleeve` and `leg` must be greater than 0.2 and at most 1.
 
 The torso patterns use cross-sections of the fitted body. An internal support form lifts and smooths the female bust. Heavier fabrics bridge the chest and waist with more ease. The buttoned fronts overlap in opposite directions on the two bases. Tailored trousers and skirts hang from the waist. Long trousers shorten at the ankle for high-tops and boots.
 
-The trouser **break** is the fold above the shoe. Choose `break: 'none'` for a clean fall, `'half'` for a shallow crease or `'single'` for a fuller fold. Jeans default to `'single'`. Chinos, cargo pants and pleated, wide-leg and dinner trousers default to `'half'`. The fold forms where the cuff rests on a fitted shoe or boot. Shorts and elastic jogger cuffs have no break option.
+The trouser **break** is the fold above the shoe. Choose `break: 'none'` for a clean fall, `'half'` for a shallow crease or `'single'` for a fuller fold. Jeans default to `'single'`. Chinos, cargo pants and pleated, wide-leg and dinner trousers default to `'half'`. The lower leg is simulated as a shell of cloth over the fitted shoe, so the fold forms where the leather stops it. Shorts and elastic jogger cuffs have no break option.
 
 At `standard` and `studio` quality the patterns use seeded textile swatches with grain, relief and roughness. The `low` preset uses simple materials and the coarser LOD. Shoes share one fitted mesh across both LODs.
 
@@ -73,7 +73,7 @@ The Oxford, camp and western shirts, cardigan, denim and field jackets, wide-leg
 
 ### Animation
 
-For continuous movement, [step a garment controller after posing](drape.md#animate-fitted-clothing). Ordinary `setPose` calls remain repeatable. When standing or walking, leave the shoulder, elbow and wrist controls unset on either side to let that arm [clear the clothes and hips](solvers.md#free-arms) automatically. Check the clearance yourself when posing an arm explicitly. Compressed layers can overlap at the belt and behind a bent knee.
+For continuous movement, [step a garment controller after posing](drape.md#animate-fitted-clothing). Ordinary `setPose` calls remain repeatable. When standing or walking, leave the shoulder, elbow and wrist controls unset on either side to let that arm [rest against the clothes and hips](solvers.md#free-arms) automatically. Check the clearance yourself when posing an arm explicitly. Compressed layers can overlap at the belt and behind a bent knee.
 
 ### Fitting a custom mesh
 

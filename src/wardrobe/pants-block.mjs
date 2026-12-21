@@ -6,21 +6,29 @@ import { armTest, has, waist } from './patterns.mjs';
 const { abs, max, min, atan2, PI } = Math;
 const { clamp, lerp, smoothstep } = MathUtils;
 
+// Hem to ankle joint. A clean fall just meets the instep. Anything
+// longer has to fold on it, while the back drops down the counter.
+const lengths = { none: -.012, half: -.032, single: -.051 };
+// A longer hem slants further from the counter to the vamp. Cut the
+// opening deeper towards the front so that it can reach.
+const slants = { none: 0, half: .001, single: .004 };
+
 // Measure in the neutral stance. The base has splayed thighs and shins.
 // Leaving either angle in the draft makes the hem tilt when the leg stands.
 export function trouserBlock(figure, body, spec, share, cut) {
-  // A slim shaft fits inside a plain hem. Elastic cuffs and bulky boots
-  // still stop above the collar.
-  const shaft = !spec.shorts && !spec.elastic && has(figure.recipe, 'chelsea_boot');
-  const belt = waist(figure), boots = !spec.shorts && !shaft && share < .89;
   const jogger = spec.style === 'jogger', denim = spec.style === 'denim';
-  const shod = boots || shaft || has(figure.recipe, 'court_sneaker', 'runner', 'shoes',
-    'derby', 'penny_loafer', 'block_heel', 'oxford_shoes');
-  if (cut !== undefined && (spec.shorts || jogger || !['none', 'half', 'single'].includes(cut))) {
+  const long = !spec.shorts && !jogger;
+  // A plain hem falls over a boot. An elastic one stops above the collar.
+  const belt = waist(figure), boots = jogger && share < .89;
+  if (cut !== undefined && !(long && cut in lengths)) {
     throw new RangeError("Expected break 'none', 'half' or 'single' on long, non-elastic trousers");
   }
-  const stack = !spec.shorts && !jogger && shod && (cut ?? (denim ? 'single' : 'half'));
-  const aboveAnkle = jogger ? .046 : .012;
+  const shaft = has(figure.recipe, 'hiking_boot') ? .080 : has(figure.recipe, 'chelsea_boot', 'high_top') ? .068 : 0;
+  const stack = long && (shaft || has(figure.recipe, 'court_sneaker', 'runner', 'shoes', 'derby',
+    'penny_loafer', 'block_heel', 'oxford_shoes', 'evening_pump')) && (cut ?? (denim ? 'single' : 'half'));
+  // A pump pitches the instep forward and down, away from the hem.
+  const raise = has(figure.recipe, 'evening_pump') ? .014 : 0;
+  const aboveAnkle = jogger ? .046 : stack ? lengths[stack] - raise : .012;
   const tapered = spec.pressed || denim;
   function leg(side, sign) {
     const point = name => worldPoint(figure.bones[name + '_' + side]);
@@ -68,18 +76,15 @@ export function trouserBlock(figure, body, spec, share, cut) {
   // remaining circumference at the pleats and along the back rise.
   width = min(width + ease, worldPoint(figure.bones.upperarm_l).x + .051);
   const kneeWidth = spec.shorts ? .5 * width : max(spec.knee, min(hip.x - .009, calf + .009 + .18 * (width - .20)));
-  const opening = spec.shorts ? .5 * width : tapered ? max(spec.opening, .5 * (outside - inside) + .022)
-    : max(spec.opening, boots ? .078 : jogger ? .058 : .069);
+  const opening = spec.shorts ? .5 * width : tapered ? max(spec.opening, shaft, .5 * (outside - inside) + .022)
+    : max(spec.opening, shaft, boots ? .078 : jogger ? .058 : .069);
   const offset = tapered && outside > inside ? .5 * (outside + inside) : 0;
-  const depth = tapered ? max(opening + .011, heel + .019) : opening + .009;
-  const advance = tapered ? clamp(depth - heel - .019, 0, .009) : 0;
-  // Extra grain below the free hang. The shoe takes it up in a fold,
-  // then the knee draws it out again in a stride.
-  const slack = stack === 'single' ? .019 : stack === 'half' ? .007 : 0;
-  const slope = boots ? .003 : .014 + .32 * slack;
-  const drop = boots ? 0 : .0055;
-  return { belt, rise, fork, cap, hem, width, kneeWidth, opening, boots, shaft, stack, slack, slope, drop, shorts: spec.shorts,
-    tapered, offset, depth, advance, contact: aboveAnkle - .012,
+  const slant = stack ? slants[stack] : 0;
+  const oval = stack ? .015 : 0;
+  const depth = slant + (tapered ? max(opening + .011, heel + .019) : opening + .009);
+  const advance = slant + (tapered ? clamp(max(opening + .011, heel + .019) - heel - .019, 0, .009) : 0);
+  return { belt, rise, fork, cap, hem, width, kneeWidth, opening, boots, stack, shorts: spec.shorts,
+    tapered, offset, depth, advance, oval, contact: aboveAnkle - .012,
     hike: spec.shorts ? .041 : 0,
     front: front + ease, back: back - ease, legs: [left, right] };
 }

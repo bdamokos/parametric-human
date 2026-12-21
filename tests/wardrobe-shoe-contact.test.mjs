@@ -17,8 +17,8 @@ test('a misspelled break cannot silently change the cut', () => {
 const vertex = (mesh, i, p) => mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
 
 // The deepest course in the UV draft is the fold under the facing.
-// Measure how far the *finished* front grain bows away from a straight
-// line above the facing when the shin is upright.
+// Measure the length gathered in the *finished* front grain above the
+// facing. A fold takes it up whether it turns out or in.
 function measure(mesh, shoe, sign) {
   const { position, uv } = mesh.geometry.attributes;
   let end = Infinity;
@@ -28,16 +28,15 @@ function measure(mesh, shoe, sign) {
     if (sign * position.getX(i) <= 0) continue;
     const h = (uv.getY(i) - end) * .064;
     if (!h) edge.push(vertex(mesh, i, new Vector3()));
-    if (h > .023 && h < .105 && Math.abs(uv.getX(i) - .5 * .151 / .064) < .0001) {
+    if (h > .02 && h < .11 && Math.abs(uv.getX(i) - .5 * .151 / .064) < .0001) {
       const p = vertex(mesh, i, new Vector3());
       if (position.getZ(i) > .02) grain.push({ h, p });
     }
   }
-  const at = h => grain.reduce((a, b) => Math.abs(a.h - h) < Math.abs(b.h - h) ? a : b).p;
-  const a = at(.028), b = at(.091), peak = at(.056);
-  const projection = peak.clone().sub(a).projectOnVector(b.clone().sub(a)).add(a);
-  const bow = peak.z - projection.z;
-  if (!shoe) return { bow };
+  grain.sort((a, b) => a.h - b.h);
+  const length = grain.slice(1).reduce((sum, { p }, i) => sum + p.distanceTo(grain[i].p), 0);
+  const slack = length - grain[0].p.distanceTo(grain.at(-1).p);
+  if (!shoe) return { slack };
   let gap = Infinity;
   const p = new Vector3();
   for (let i = 0; i < shoe.geometry.attributes.position.count; i++) {
@@ -45,7 +44,7 @@ function measure(mesh, shoe, sign) {
     vertex(shoe, i, p);
     for (const q of edge) gap = Math.min(gap, p.distanceToSquared(q));
   }
-  return { bow, gap: Math.sqrt(gap) };
+  return { slack, gap: Math.sqrt(gap) };
 }
 
 // The lowest UV course is the turned edge. Measure along the shin so
@@ -79,7 +78,7 @@ for (const family of ['male', 'female']) {
   test(family + ' cuffs rest on the fitted shoe, stack and clear it in a stride', async () => {
     const base = await loadHuman(path);
     for (const shoe of ['derby', 'penny_loafer', 'court_sneaker', 'chelsea_boot']) {
-      const bows = [];
+      const folds = [];
       for (const cut of ['none', 'half', 'single']) {
         const pants = { id: 'pleated_trousers', break: cut };
         const wardrobe = cut === 'half' ? [shoe, pants] : [pants, shoe];
@@ -95,26 +94,26 @@ for (const family of ['male', 'female']) {
           };
           clear(0);
           for (const sign of [-1, 1]) {
-            const { gap, bow } = measure(bottom(0), feet, sign);
+            const { gap, slack } = measure(bottom(0), feet, sign);
             assert.ok(gap < .008, where + ' hovering ' + gap + ' m');
-            if (sign > 0) bows.push(bow);
+            if (sign > 0) folds.push(slack);
           }
           motion.settle();
           if (shoe === 'derby' && cut === 'single') {
             // With a vertical shin, only the pull from the bent knee
             // takes up slack. It should release gradually on landing.
-            const bow = () => measure(bottom(0), null, 1).bow;
-            const standing = bow();
+            const slack = () => measure(bottom(0), null, 1).slack;
+            const standing = slack();
             figure.setPose({ joints: { hip_l: { raise: 45 }, knee_l: { flex: 45 } } });
             motion.settle();
-            const lifted = bow();
+            const lifted = slack();
             assert.ok(standing - lifted > .006, 'fold stayed rigid under tension');
             figure.setPose({});
             motion.step(1 / 60);
-            const landing = bow();
+            const landing = slack();
             assert.ok(lifted < landing && landing < standing, 'fold snapped back on landing');
             motion.settle();
-            assert.equal(bow(), standing, 'settled fold drifted');
+            assert.equal(slack(), standing, 'settled fold drifted');
           }
           figure.setLOD(1);
           figure.setPose({ root: { yaw: .65 }, joints: {
@@ -125,8 +124,8 @@ for (const family of ['male', 'female']) {
           clear(1);
         } finally { figure.dispose(); }
       }
-      const [straight, half, single] = bows;
-      assert.ok(half > straight + .003 && single > half + .005, shoe + ' front bows ' + bows);
+      const [straight, half, single] = folds;
+      assert.ok(half > straight + .0025 && single > half + .0045, shoe + ' front folds ' + folds);
     }
   });
 

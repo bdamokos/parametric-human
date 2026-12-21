@@ -52,6 +52,15 @@ function projection(geometry) {
   };
 }
 
+// Height of the shell under a point, looking straight down. A collar crosses
+// the top of the shoulder, where a view from the front is edge on.
+export function crown(geometry) {
+  const { position } = geometry.attributes, turned = new Float32Array(3 * position.count);
+  for (let i = 0; i < position.count; i++) turned.set([position.getX(i), position.getZ(i), position.getY(i)], 3 * i);
+  const point = projection({ attributes: { position: new Float32BufferAttribute(turned, 3) }, index: geometry.index })(1);
+  return (x, z) => point(x, z, 0, true)?.z;
+}
+
 // Sample the actual turned wool at the stitch rows. A rolled collar can
 // stand a centimetre off the coat front, and the exposed roll edge can
 // be much higher than the surface farther out on the shoulder.

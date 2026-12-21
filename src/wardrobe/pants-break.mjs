@@ -1,252 +1,442 @@
-// In the straight shin frame, split each point on the shoe upper into
-// a stationary calf component and a rotating foot component. This keeps
-// the roll, lacing and pull tab in the fit without skinning the shoe twice.
-import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
-import { worldRotation } from '../math.mjs';
+// The last hand's breadths of a trouser leg, simulated as a shell of
+// cloth. Its length is fixed by the cut. When the shoe stands in the way
+// the surplus buckles, and weight, stiffness and friction decide where.
+//
+// Everything is measured from the ankle in the frame of the straight
+// shin, so the panel skins as before and only inherits a displacement.
+// Each solve starts from the same standing shape and takes a set number
+// of steps. The result depends on the pose, never on the pose before it.
+import { MathUtils, Quaternion, Vector3 } from 'three';
+import { contract } from '../contract.mjs';
+import { fittedPositions } from '../garment.mjs';
+import { worldPoint, worldRotation } from '../math.mjs';
 import { motionPanels } from '../shared/cloth.mjs';
+import { footColliders } from './pants-contact.mjs';
 
-const { smoothstep } = MathUtils;
-const { abs, max, min, sqrt } = Math;
+const { clamp, smoothstep } = MathUtils;
+const { cos, floor, max, min, sin, sqrt, PI } = Math;
 
-// Take up just the missing ease around the shaft, including its elastic
-// gores and rear pull loop. Spread each tight point around a quadrant,
-// so a seam in the boot cannot print a ridge into the cloth.
-function shaftEase(position, leg, inverse, slack) {
-  const { ankle, sign, rim: { x, z, profile } } = leg;
-  const p = new Vector3(), bins = new Float32Array(64);
-  for (let i = 0; i < position.count; i++) {
-    if (sign * position.getX(i) <= 0 || position.getY(i) < ankle.y + .035) continue;
-    p.fromBufferAttribute(position, i).sub(ankle).applyQuaternion(inverse);
-    const dx = p.x - x, dz = p.z - z;
-    const k = Math.round(direction(dx, dz));
-    const j = Math.round(k / 16) % 64;
-    bins[j] = max(bins[j], Math.hypot(dx, dz) + .011 - profile[2 * k]);
+// Areal density kg/m², bending rigidity N m, weft and diagonal compliance
+// m/N, friction against leather, seams and laces. A felled denim hem is
+// thicker than a blind one.
+const cloths = {
+  denim: { density: .41, bend: 2.7e-4, weft: 2e-5, bias: 5e-4, grip: .75, hem: .0102 },
+  wool: { density: .27, bend: 8e-5, weft: 6e-5, bias: 1.4e-3, grip: .62 },
+  hopsack: { density: .25, bend: 7e-5, weft: 6e-5, bias: 1.6e-3, grip: .58 },
+  twill: { density: .28, bend: 1.4e-4, weft: 3e-5, bias: 8e-4, grip: .68 },
+  linen: { density: .21, bend: 1e-4, weft: 3e-5, bias: 1.1e-3, grip: .66 },
+  canvas: { density: .33, bend: 2.2e-4, weft: 2e-5, bias: 5e-4, grip: .75 },
+};
+
+const cols = 32, rows = 28, count = cols * rows;
+const fine = 2 * cols, layers = 2 * rows - 1;
+export const span = .28, fade = .08;
+const dt = 1 / 120, dressing = 110, walking = 11;
+const thick = .0066;
+
+// One leg's shell. The draft supplies its rest shape in metres.
+function legShell({ draft, lower, sign, ball }, colliders, spec) {
+  const { density, bend, weft, bias, grip, hem = .0076 } = cloths[spec.weave];
+  const rest = Float64Array.from(draft), x = rest.slice(), v = new Float64Array(rest.length);
+  const id = (i, j) => (i + cols) % cols + cols * j;
+  const length = (a, b) => Math.hypot(rest[3 * a] - rest[3 * b], rest[3 * a + 1] - rest[3 * b + 1], rest[3 * a + 2] - rest[3 * b + 2]);
+  const inverse = new Float32Array(count), tether = new Float32Array(count);
+  const top = rows - 1, hemmed = max(.032, spec.cuff + .004);
+  // Rows count up from the turned edge. Start each sweep at the seam.
+  for (let j = 0; j < top; j++) for (let i = 0; i < cols; i++) {
+    const w = .5 * (length(id(i, j), id(i + 1, j)) + length(id(i, j), id(i - 1, j)));
+    const h = length(id(i, j), id(i, j + 1)) * (j ? 1 : .5);
+    // The turned hem holds two or three plies.
+    inverse[id(i, j)] = 1 / (density * w * h * (j * span / top < hemmed ? 2 : 1));
   }
-  const pad = bins.map((_, j) => {
-    let extra = 0;
-    for (let d = -15; d <= 15; d++) {
-      extra = max(extra, bins[(j + d + 64) % 64] * Math.cos(d * Math.PI / 32) ** 2);
+  for (let j = top - 1; j >= 0; j--) for (let i = 0; i < cols; i++) {
+    tether[id(i, j)] = tether[id(i, j + 1)] + length(id(i, j), id(i, j + 1));
+  }
+  const pairs = [], reach = [];
+  function edge(a, b, compliance) {
+    const u = inverse[a], w = inverse[b], s = 1 / (u + w + compliance / (dt * dt));
+    pairs.push(3 * a, 3 * b);
+    reach.push(length(a, b), u * s, w * s);
+  }
+  for (let j = top - 1; j >= 0; j--) for (let i = 0; i < cols; i++) {
+    edge(id(i, j), id(i, j + 1), 0);
+    edge(id(i, j), id(i + 1, j), weft);
+    // Alternate the bias so that shear cannot wind the leg into a spiral.
+    const lean = (i + j) % 2 ? 1 : -1;
+    edge(id(i, j), id(i + lean, j + 1), .5 * bias);
+  }
+  // Second differences along both yarns. A finite rest curvature keeps
+  // the leg a tube instead of letting the seams collapse on the shin.
+  const triples = [], curve = [];
+  function hinge(a, b, c, stiffness, memory) {
+    const s = .5 * (length(a, b) + length(b, c)), area = s * s;
+    triples.push(3 * a, 3 * b, 3 * c);
+    for (let k = 0; k < 3; k++) curve.push(memory * (rest[3 * a + k] - 2 * rest[3 * b + k] + rest[3 * c + k]));
+    const u = inverse[a], v = inverse[b], w = inverse[c];
+    const give = 1 / (u + 4 * v + w + s ** 4 / (bend * stiffness * area * dt * dt));
+    curve.push(u * give, 2 * v * give, w * give);
+  }
+  for (let j = 1; j < top; j++) for (let i = 0; i < cols; i++) {
+    // Pressed cloth is folded along the grain and set there. It takes
+    // several times the moment to buckle, and kinks when it does.
+    const edge = 5 * (spec.pressed && i % (cols / 2) === cols / 4 ? 2 : 1);
+    hinge(id(i, j - 1), id(i, j), id(i, j + 1), j * span / top < hemmed ? 40 : edge, 1);
+  }
+  const band = 3 * cols * floor(hemmed * top / span);
+  for (let j = 0; j < top; j++) for (let i = 0; i < cols; i++) {
+    const sewn = j * span / top < hemmed;
+    hinge(id(i - 1, j), id(i, j), id(i + 1, j), sewn ? 6 : 1, sewn ? 1 : .5);
+  }
+  // A fold keeps a radius. Plies cannot lie closer than their own bulk,
+  // so knots two and three courses apart hold a minimum distance.
+  const folds = [], room = [];
+  for (let j = 0; j < 15; j++) for (let i = 0; i < cols; i++) for (const [step, part] of [[2, .72], [3, .6]]) {
+    const a = id(i, j), b = id(i, j + step), sum = inverse[a] + inverse[b];
+    folds.push(3 * a, 3 * b);
+    room.push(part * (tether[a] - tether[b]), inverse[a] / sum, inverse[b] / sum);
+  }
+  const F = Uint16Array.from(folds), M = Float64Array.from(room);
+  const A = Uint16Array.from(pairs), E = Float64Array.from(reach);
+  const T = Uint16Array.from(triples), C = Float64Array.from(curve);
+  const n = [0, 0, 0], q = new Vector3(), back = new Quaternion(), still = new Vector3();
+  const unbend = new Quaternion(), bent = new Quaternion(), flat = new Quaternion();
+  const front = new Vector3();
+  let flexed = false;
+
+  function constrain() {
+    for (let e = 0, c = 0; c < E.length; e += 2, c += 3) {
+      const a = A[e], b = A[e + 1];
+      const dx = x[a] - x[b], dy = x[a + 1] - x[b + 1], dz = x[a + 2] - x[b + 2];
+      const s = E[c] / (sqrt(dx * dx + dy * dy + dz * dz) + 1e-9) - 1, u = s * E[c + 1], w = s * E[c + 2];
+      x[a] += u * dx; x[a + 1] += u * dy; x[a + 2] += u * dz;
+      x[b] -= w * dx; x[b + 1] -= w * dy; x[b + 2] -= w * dz;
     }
-    return extra;
-  });
-  const ease = new Float32Array(1025);
-  for (let k = 0; k <= 1024; k++) {
-    const j = Math.floor(k / 16), v = profile[2 * k + 1];
-    // Longer hems ride farther down the instep and flare slightly
-    // around the counter as it widens towards the welt.
-    ease[k] = MathUtils.lerp(pad[j % 64], pad[(j + 1) % 64], k % 16 / 16)
-      + slack * (.48 * smoothstep(v, .2, 1) + .32 * smoothstep(-v, .35, 1));
-    profile[2 * k] += ease[k];
-  }
-  return ease;
-}
-
-function upper(figure, mesh, leg, fit, rotation) {
-  const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
-  const { sign, side, ankle, lower, rim } = leg;
-  const calf = figure.skeleton.bones.indexOf(figure.bones['calf_' + side]);
-  const inverse = lower.clone().invert(), p = new Vector3(), q = new Vector3(), list = [];
-  const { x, z, profile } = rim;
-  if (fit.shaft) rim.ease = shaftEase(position, leg, inverse, fit.slack);
-  function sample(i, target, j) {
-    p.fromBufferAttribute(position, i).sub(ankle);
-    let w = 0;
-    for (let k = 0; k < 4; k++) if (skinIndex.getComponent(i, k) === calf) w += skinWeight.getComponent(i, k);
-    q.copy(p).applyQuaternion(inverse).multiplyScalar(w);
-    p.multiplyScalar(1 - w);
-    target[j] = p.x;
-    target[j + 1] = p.y;
-    target[j + 2] = p.z;
-    target[j + 3] = q.x - x;
-    target[j + 4] = q.y;
-    target[j + 5] = q.z - z;
-  }
-  for (let i = 0; i < position.count; i++) {
-    if (sign * position.getX(i) <= 0 || position.getZ(i) > ankle.z + .165) continue;
-    // A wide leg can pass the counter and land on the projecting welt.
-    if (!fit.shaft && position.getY(i) < ankle.y - .055) continue;
-    sample(i, list, list.length);
-  }
-  const fixed = Float32Array.from(list);
-  const height = leg.shin - leg.length;
-  const matrix = new Matrix4(), m = matrix.elements;
-  const contact = { tip: 0, support: 0 };
-  function support(points) {
-    let centre = -Infinity;
-    for (let j = 0; j < points.length; j += 6) {
-      const x = points[j], y = points[j + 1], f = points[j + 2];
-      const dx = m[0] * x + m[4] * y + m[8] * f + points[j + 3];
-      const dz = m[2] * x + m[6] * y + m[10] * f + points[j + 5];
-      const radius = sqrt(dx * dx + dz * dz);
-      if (radius < .026 || radius > .148) continue;
-      const arc = direction(dx, dz), index = min(1023, Math.floor(arc)), t = arc - index;
-      const k = 2 * index;
-      // Include the turnback inside the visible edge. Fade support on
-      // either side so individual lace crossings don't cause jumps.
-      const distance = radius - MathUtils.lerp(profile[k], profile[k + 2], t);
-      const yShoe = m[1] * x + m[5] * y + m[9] * f + points[j + 4];
-      // The collar passes inside the hem. A high sample on its inner
-      // side cannot support the turnback the way the sloping vamp can.
-      const shaft = fit.shaft ? smoothstep(yShoe, .025, .055) : 0;
-      const counter = fit.shaft && dz < 0 ? .002 * (1 - shaft) : 0;
-      const inset = max(0, -distance - .0025 - counter);
-      const gap = inset * (4 + 320 * inset + 36 * shaft) + max(0, distance - .002) * (fit.boots ? .2 : .9);
-      const face = MathUtils.lerp(profile[k + 1], profile[k + 3], t);
-      const rise = (fit.slope + contact.tip) * face - fit.drop * (1 - face * face);
-      centre = max(centre, yShoe - rise - gap);
-    }
-    return centre + (fit.boots ? .0026 : .0021) - height;
-  }
-  const last = new Quaternion();
-  let fixedHeight = support(fixed);
-  leg.standing = Number.isFinite(fixedHeight) ? fixedHeight : 0;
-  // The bow also swings relative to the shoe. Only its free strands
-  // need resampling on a motion step, including when the foot is still.
-  const ids = [];
-  for (const panel of motionPanels(figure)) {
-    if (panel.mesh !== mesh || panel.kind !== 'cords') continue;
-    for (const { foot, start, sides, rings } of panel.data) {
-      if (foot === sign) for (let i = start; i < start + sides * rings; i++) ids.push(i);
+    flex(T.length);
+    for (let e = 0, c = 0; c < M.length; e += 2, c += 3) {
+      const a = F[e], b = F[e + 1];
+      const dx = x[a] - x[b], dy = x[a + 1] - x[b + 1], dz = x[a + 2] - x[b + 2];
+      const square = dx * dx + dy * dy + dz * dz;
+      if (square >= M[c] * M[c]) continue;
+      const s = M[c] / (sqrt(square) + 1e-9) - 1, u = s * M[c + 1], w = s * M[c + 2];
+      x[a] += u * dx; x[a + 1] += u * dy; x[a + 2] += u * dz;
+      x[b] -= w * dx; x[b + 1] -= w * dy; x[b + 2] -= w * dz;
     }
   }
-  const lace = new Float32Array(ids.length * 6);
-  leg.sampleShoe = animated => {
-    const turn = rotation();
-    if (1 - abs(last.dot(turn)) > 1e-13) {
-      last.copy(turn);
-      matrix.makeRotationFromQuaternion(turn);
-      // Let the front tip up with the vamp. A shaft bends much less.
-      contact.tip = (fit.boots ? .008 : .049) * m[9];
-      fixedHeight = support(fixed);
+  function flex(end) {
+    for (let e = 0, c = 0; e < end; e += 3, c += 6) {
+      const a = T[e], b = T[e + 1], d = T[e + 2], u = C[c + 3], v = C[c + 4], w = C[c + 5];
+      const fx = C[c] - x[a] + 2 * x[b] - x[d], fy = C[c + 1] - x[a + 1] + 2 * x[b + 1] - x[d + 1];
+      const fz = C[c + 2] - x[a + 2] + 2 * x[b + 2] - x[d + 2];
+      x[a] += u * fx; x[a + 1] += u * fy; x[a + 2] += u * fz;
+      x[b] -= v * fx; x[b + 1] -= v * fy; x[b + 2] -= v * fz;
+      x[d] += w * fx; x[d + 1] += w * fy; x[d + 2] += w * fz;
     }
-    contact.support = fixedHeight;
-    if (animated && ids.length) {
-      for (let i = 0; i < ids.length; i++) sample(ids[i], lace, 6 * i);
-      contact.support = max(fixedHeight, support(lace));
-    }
-    return contact;
-  };
-}
-
-// Read the foot relative to the straightened shin. Locomotion and IK
-// can move both after setPose, independently of the joint controls.
-function footRotation({ bones }, { side, lower }) {
-  const shin = bones['calf_' + side], foot = bones['foot_' + side];
-  const bind = lower.clone().invert().multiply(worldRotation(shin));
-  const inverse = worldRotation(foot).invert(), q = new Quaternion(), r = new Quaternion();
-  return () => shin.getWorldQuaternion(q).invert().premultiply(bind)
-    .multiply(foot.getWorldQuaternion(r)).multiply(inverse).normalize();
-}
-
-// Capture the bind frames at installation, but wait until both pieces
-// exist to measure the shoe. Share the result across LODs and trims.
-export function shoeSupport(figure, fit) {
-  const frames = fit.legs.map(leg => footRotation(figure, leg));
-  return () => {
-    const feet = figure.lod[0].find(m => m.material.name === 'Garment_feet');
-    for (const [i, leg] of fit.legs.entries()) {
-      if (!leg.sampleShoe) upper(figure, feet, leg, fit, frames[i]);
-      const { tip, support } = leg.sampleShoe(false);
-      leg.tip = tip;
-      leg.support = support;
-    }
-  };
-}
-
-// A diamond angle avoids a trigonometric lookup per shoe vertex.
-// Sample the actual turned edge, including the narrow pressed crease.
-function direction(x, z) {
-  const d = z / (abs(x) + abs(z));
-  return 256 * (x < 0 ? 1 + d : 3 - d);
-}
-
-function opening(points, rest, leg) {
-  const inverse = leg.lower.clone().invert();
-  const edge = points.filter(p => p.leg === leg && !p.h).map(({ id, v }) => {
-    const p = new Vector3().fromArray(rest, 3 * id).sub(leg.ankle).applyQuaternion(inverse);
-    return { x: p.x, z: p.z, v };
-  });
-  const front = edge.find(p => p.v === 1), back = edge.find(p => p.v === -1);
-  const x = front.x, z = .5 * (front.z + back.z);
-  for (const p of edge) {
-    p.angle = direction(p.x - x, p.z - z);
-    p.radius = Math.hypot(p.x - x, p.z - z);
   }
-  edge.sort((a, b) => a.angle - b.angle);
-  edge.unshift({ ...edge.at(-1), angle: edge.at(-1).angle - 1024 });
-  edge.push({ ...edge[1], angle: edge[1].angle + 1024 });
-  const profile = new Float32Array(2 * 1025);
-  for (let k = 0, i = 1; k <= 1024; k++) {
-    while (edge[i].angle < k) i++;
-    const a = edge[i - 1], b = edge[i], t = (k - a.angle) / (b.angle - a.angle);
-    profile[2 * k] = MathUtils.lerp(a.radius, b.radius, t);
-    profile[2 * k + 1] = MathUtils.lerp(a.v, b.v, t);
-  }
-  return { x, z, profile };
-}
-
-function easeCuff(position, rest, leg, points) {
-  const { x, z, ease } = leg.rim;
-  const inverse = leg.lower.clone().invert(), p = new Vector3();
-  for (const { id, leg: owner, h } of points) {
-    if (owner !== leg) continue;
-    p.fromArray(rest, 3 * id).sub(leg.ankle).applyQuaternion(inverse);
-    p.set(p.x - x, 0, p.z - z);
-    const extra = ease[Math.round(direction(p.x, p.z))];
-    p.setLength(extra * (1 - smoothstep(h, .056, .185))).applyQuaternion(leg.lower);
-    const k = 3 * id;
-    rest[k] += p.x;
-    rest[k + 1] += p.y;
-    rest[k + 2] += p.z;
-    position.setXYZ(id, rest[k], rest[k + 1], rest[k + 2]);
-  }
-}
-
-export function fitCuffs(position, rest, fit, points) {
-  return fit.legs.map(leg => {
-    leg.rim ??= opening(points, rest, leg);
-    const up = new Vector3(0, 1, 0).applyQuaternion(leg.lower);
-    const list = [], out = new Vector3();
-    for (const { id, leg: owner, h, u, v } of points) {
-      if (owner !== leg) continue;
-      // One oblique ridge, a compressed return and an unbroken back.
-      // Carry every layer, including the hem stitches, on the same grain.
-      const x = (h - leg.width - .031 - .026 * u * leg.sign + .006 * u * u) / .018;
-      const ridge = (Math.exp(-x * x) - .42 * Math.exp(-(((x - 1.26) / .81) ** 2)))
-        * smoothstep(v, .04, .95) * smoothstep(h, leg.width, leg.width + .014);
-      out.set(leg.sign * u, 0, v).applyQuaternion(leg.lower).multiplyScalar(ridge);
-      list.push(3 * id, v, 1 - smoothstep(h, leg.width, .185), out.x, out.y, out.z);
+  // Cloth hangs from the seam, however few sweeps there have been.
+  function hang() {
+    for (let i = 0; i < top * cols; i++) {
+      const k = 3 * i, a = 3 * (top * cols + i % cols);
+      const dx = x[k] - x[a], dy = x[k + 1] - x[a + 1], dz = x[k + 2] - x[a + 2];
+      const s = tether[i] / sqrt(dx * dx + dy * dy + dz * dz);
+      if (s < 1) { x[k] = x[a] + s * dx; x[k + 1] = x[a + 1] + s * dy; x[k + 2] = x[a + 2] + s * dz; }
     }
-    let pending = fit.shaft && points;
-    const weights = Float32Array.from(list);
-    const buckle = compression => min(.021, .92 * max(0, compression));
-    return {
-      mark(moving) {
-        for (let j = 0; j < weights.length; j += 6) moving[weights[j] / 3] = 1;
-      },
-      apply(lift, animated = false) {
-        const { standing, tip, support } = leg;
-        const current = animated ? leg.sampleShoe(true) : leg;
-        // The shoe may have been installed after the trousers. Cut the
-        // extra room into the standing pattern once, before the first bend.
-        if (pending) {
-          easeCuff(position, rest, leg, pending);
-          pending = null;
+  }
+  // Leather pushes the cloth out along the field's gradient. Cancel the
+  // tangential travel within the friction cone.
+  function touch(k, distance, px, py, pz, nx, ny, nz) {
+    const push = thick - distance;
+    if (!(push > 0)) return;
+    x[k] += nx * push; x[k + 1] += ny * push; x[k + 2] += nz * push;
+    let dx = x[k] - px, dy = x[k + 1] - py, dz = x[k + 2] - pz;
+    const along = dx * nx + dy * ny + dz * nz;
+    dx -= along * nx; dy -= along * ny; dz -= along * nz;
+    const slip = sqrt(dx * dx + dy * dy + dz * dz);
+    if (!slip) return;
+    const hold = min(1, stick * push / slip);
+    x[k] -= hold * dx; x[k + 1] -= hold * dy; x[k + 2] -= hold * dz;
+  }
+  // Distance to the shoe and its outward normal, both seen from the shin.
+  // Leather near the ankle turns with the foot only in part. At the ball
+  // the sole hinges and lifts the vamp, so look for that leather too
+  // where it lay before the bend.
+  function leather(px, py, pz, turn) {
+    const { contact, weight } = colliders.foot;
+    q.set(px, py, pz).applyQuaternion(back);
+    const w = weight(q.x, q.y, q.z), hinged = flexed && q.z > ball.z - .06;
+    if (hinged) front.copy(q).sub(ball).applyQuaternion(unbend).add(ball);
+    if (w > 0) q.lerp(still.set(px, py, pz).applyQuaternion(lower), w);
+    else if (w < 0 && hinged) q.lerp(front, -w);
+    let d = contact(q.x, q.y, q.z, n);
+    q.set(n[0], n[1], n[2]);
+    if (hinged && weight(front.x, front.y, front.z) < -.5) {
+      const near = contact(front.x, front.y, front.z, n);
+      if (near < d) {
+        d = near;
+        q.set(n[0], n[1], n[2]).applyQuaternion(bent);
+      }
+    }
+    q.applyQuaternion(turn);
+    return d;
+  }
+  // A knot well clear of the leather is safe until it could have
+  // travelled there. Most of the leg never needs a second look.
+  const clearance = new Float32Array(top * cols), stride = .004;
+  function collide(turn, old) {
+    back.copy(turn).conjugate();
+    for (let i = 0; i < top * cols; i++) {
+      if ((clearance[i] -= stride) > 0) continue;
+      const k = 3 * i;
+      let near = Infinity;
+      if (colliders.shin) {
+        near = colliders.shin.contact(x[k], x[k + 1], x[k + 2], n);
+        if (near < thick) touch(k, near, old[k], old[k + 1], old[k + 2], n[0], n[1], n[2]);
+      }
+      const d = leather(x[k], x[k + 1], x[k + 2], turn);
+      clearance[i] = min(near, d) - thick;
+      if (d >= thick) continue;
+      touch(k, d, old[k], old[k + 1], old[k + 2], q.x, q.y, q.z);
+    }
+  }
+  let stick = grip;
+  const old = x.slice(), foot = new Quaternion();
+  function run(steps, sweeps, from, to, toe, down, lift, loose) {
+    const keep = .90;
+    clearance.fill(0);
+    for (let step = 1; step <= steps; step++) {
+      const ramp = smoothstep(step / steps, 0, .5);
+      foot.slerpQuaternions(from, to, ramp);
+      bent.slerpQuaternions(flat, toe, ramp);
+      unbend.copy(bent).conjugate();
+      flexed = bent.w < .9999;
+      old.set(x);
+      for (let i = 0; i < count; i++) {
+        const k = 3 * i;
+        if (i >= top * cols) { x[k + 1] = rest[k + 1] + lift * ramp; continue; }
+        for (let m = 0; m < 3; m++) {
+          v[k + m] = clamp(keep * v[k + m] + 9.81 * dt * down[m], -.8, .8);
+          x[k + m] += v[k + m] * dt;
         }
-        const free = standing - fit.slack;
-        // A step starts with the posed fit. Only add the difference so
-        // we preserve any knee correction on the same panel.
-        const amplitude = buckle(current.support + current.tip - free - lift) - (animated ? buckle(support + tip - free) : 0);
-        const buffer = position.array;
-        for (let j = 0; j < weights.length; j += 6) {
-          const k = weights[j], face = weights[j + 1];
-          const base = animated ? max(free, support + tip * face) : 0;
-          const pull = (max(free + lift, current.support + current.tip * face) - base) * weights[j + 2];
-          buffer[k] += up.x * pull + amplitude * weights[j + 3];
-          buffer[k + 1] += up.y * pull + amplitude * weights[j + 4];
-          buffer[k + 2] += up.z * pull + amplitude * weights[j + 5];
+      }
+      stick = step < loose * steps ? 0 : grip;
+      for (let pass = 0; pass < 2; pass++) {
+        for (let k = 0; k < sweeps; k++) constrain();
+        hang();
+        // The turned hem tilts as one piece where the leather flares.
+        for (let k = 0; k < 2; k++) flex(band);
+        collide(foot, old);
+      }
+      for (let k = 0; k < x.length; k++) v[k] = (x[k] - old[k]) / dt;
+    }
+  }
+  let standing, neutral;
+  return {
+    // Lay every knot on the outside of the shoe, straight out from the
+    // shin and up the vamp in front, and let the yarns draw the leg snug.
+    // The cloth slips into place before it grips. Both sides carry small
+    // creases of their own from being worn.
+    dress(turn, down) {
+      back.copy(turn).conjugate();
+      for (let j = 0; j < top; j++) for (let i = 0; i < cols; i++) {
+        const k = 3 * id(i, j), a = 2 * PI * i / cols, h = j / top, u = sign * -cos(a), v = sin(a);
+        const crease = .0016 * sin(PI * h) * (sin(a + (sign > 0 ? 7.1 : 8.3) * h + sign) + .7 * sin(2 * a - 9.7 * h + 2.1 * sign));
+        const roll = .012 * max(0, v) * Math.exp(-(((h * span - .085) / .03) ** 2));
+        x[k] += crease * u;
+        x[k + 2] += roll;
+        x[k + 2] += crease * v;
+        const rise = .6 * max(0, v);
+        let out = 0;
+        for (let t = 0; t < .16; t += .004) {
+          const px = x[k] + t * u, py = x[k + 1] + t * rise, pz = x[k + 2] + t * v;
+          if (leather(px, py, pz, turn) < thick || colliders.shin?.contact(px, py, pz, n) < thick) out = t + .004;
+        }
+        x[k] += out * u; x[k + 1] += out * rise; x[k + 2] += out * v;
+      }
+      neutral = turn.clone();
+      run(dressing, 2, turn, turn, flat, down, 0, .7);
+      standing = x.slice();
+    },
+    // Displacement of each knot from the draft.
+    solve(turn, toe, down, lift, out) {
+      x.set(standing);
+      v.fill(0);
+      run(walking, 1, neutral, turn, toe, down, lift, 0);
+      for (let k = 0; k < x.length; k++) out[k] = x[k] - rest[k];
+      return out;
+    },
+    // A heel loop or a knot can fit between two knots of the lattice.
+    // Lift the refined cloth over it, allowing for the plies at the hem.
+    clear(base, moving, turn) {
+      back.copy(turn).conjugate();
+      for (let j = 0; j < layers - 2; j++) {
+        const margin = hem - .0020 * smoothstep(j * span / (layers - 1), .014, .06);
+        for (let k = 3 * j * fine; k < 3 * (j + 1) * fine; k += 3) {
+          let px = base[k] + moving[k], py = base[k + 1] + moving[k + 1], pz = base[k + 2] + moving[k + 2];
+          const shaft = colliders.shin ? margin - colliders.shin.contact(px, py, pz, n) : 0;
+          if (shaft > 0) { px += n[0] * shaft; py += n[1] * shaft; pz += n[2] * shaft; }
+          const push = margin - leather(px, py, pz, turn);
+          if (push > 0) {
+            px += q.x * push; py += q.y * push; pz += q.z * push;
+          } else if (!(shaft > 0)) continue;
+          moving[k] = px - base[k]; moving[k + 1] = py - base[k + 1]; moving[k + 2] = pz - base[k + 2];
+        }
+      }
+    },
+  };
+}
+
+// Double the lattice with a cubic through the knots. Cloth has no corner
+// where the knots of the simulation happen to be.
+function refine(coarse, out) {
+  const at = (i, j, m) => {
+    const c = 3 * ((i + cols) % cols);
+    if (j < 0) return 2 * coarse[c + m] - coarse[c + 3 * cols + m];
+    if (j >= rows) return coarse[c + 3 * cols * (rows - 1) + m];
+    return coarse[c + 3 * cols * j + m];
+  };
+  for (let j = 0; j < layers; j++) for (let i = 0; i < cols; i++) for (let m = 0; m < 3; m++) {
+    const r = j >> 1;
+    out[3 * (j * fine + 2 * i) + m] = j % 2
+      ? (9 * (at(i, r, m) + at(i, r + 1, m)) - at(i, r - 1, m) - at(i, r + 2, m)) / 16 : at(i, r, m);
+  }
+  for (let j = 0; j < layers; j++) for (let i = 1; i < fine; i += 2) for (let m = 0; m < 3; m++) {
+    const k = c => out[3 * (j * fine + (c + fine) % fine) + m];
+    out[3 * (j * fine + i) + m] = (9 * (k(i - 1) + k(i + 1)) - k(i - 3) - k(i + 3)) / 16;
+  }
+  return out;
+}
+
+// Read both joints from the posed skeleton. Locomotion and IK can move
+// them after setPose, independently of the joint controls.
+function shinFrame({ bones }, { side, lower }) {
+  const shin = bones['calf_' + side], foot = bones['foot_' + side], ball = bones['ball_' + side];
+  const bind = lower.clone().invert().multiply(worldRotation(shin));
+  const inverse = worldRotation(foot).invert(), hinge = worldRotation(ball).invert();
+  const q = new Quaternion(), r = new Quaternion();
+  const down = new Vector3();
+  return (turn, toe) => {
+    shin.getWorldQuaternion(q).invert().premultiply(bind);
+    down.set(0, -1, 0).applyQuaternion(q);
+    turn.copy(q).multiply(foot.getWorldQuaternion(r)).multiply(inverse).normalize();
+    toe.copy(r).multiply(inverse).invert().multiply(ball.getWorldQuaternion(r)).multiply(hinge).normalize();
+    return down;
+  };
+}
+
+// The weight of the hem presses a bow against the tongue. Lay every
+// strand down on the leather, keeping its own section round.
+function flattenBow(bow, field, { ankle }) {
+  const p = new Vector3(), n = [0, 0, 0];
+  for (const { mesh, cord } of bow) {
+    const { start, sides, rings } = cord;
+    cord.pressed = true;
+    const { position } = mesh.geometry.attributes;
+    for (let j = 0; j < rings; j++) {
+      const first = start + j * sides;
+      p.setScalar(0);
+      for (let i = 0; i < sides; i++) p.add(new Vector3().fromBufferAttribute(position, first + i));
+      p.divideScalar(sides).sub(ankle);
+      const d = field.contact(p.x, p.y, p.z, n);
+      if (!(d > .0015 && d < .05)) continue;
+      const drop = d - .0015;
+      for (let i = first; i < first + sides; i++) {
+        position.setXYZ(i, position.getX(i) - drop * n[0], position.getY(i) - drop * n[1], position.getZ(i) - drop * n[2]);
+      }
+    }
+    position.needsUpdate = true;
+  }
+}
+
+// The shoe may be installed after the trousers. Measure it at the first
+// pose, once, and share the solution between LODs, braid and stitching.
+export function trouserBreak(figure, fit, spec) {
+  const surfaces = ['Garment_feet', contract.asset.materials.skin];
+  for (const leg of fit.legs) {
+    const sample = shinFrame(figure, leg), turn = new Quaternion(), toe = new Quaternion();
+    leg.ball = worldPoint(figure.bones['ball_' + leg.side]).sub(leg.ankle);
+    const field = new Float32Array(3 * count);
+    const base = new Float32Array(3 * fine * layers);
+    const posed = base.slice(), moving = base.slice(), result = { posed, moving, lift: 0, held: 0 };
+    let shell, key = '';
+    leg.settle = (lift, animated) => {
+      if (!shell) {
+        const meshes = figure.lod[0].filter(m => surfaces.includes(m.material.name)).map(mesh => ({
+          mesh, ...mesh.geometry.attributes, position: fittedPositions(mesh), index: mesh.geometry.index.array }));
+        const bow = motionPanels(figure).flatMap(({ mesh, kind, data }) => kind === 'cords' && mesh.material.name === surfaces[0]
+          ? data.filter(cord => cord.foot === leg.sign).map(cord => ({ cord, mesh })) : []);
+        const colliders = footColliders(figure, meshes, leg, span, bow);
+        flattenBow(bow, colliders.foot, leg);
+        shell = legShell(leg, colliders, spec);
+        refine(leg.draft, base);
+        shell.dress(leg.lower.clone().invert(), [0, -1, 0]);
+      }
+      const down = sample(turn, toe);
+      const next = [...turn, ...toe, ...down, lift].map(n => n.toFixed(6)).join();
+      if (next !== key) {
+        refine(shell.solve(turn, toe, down.toArray(), lift, field), moving);
+        shell.clear(base, moving, turn);
+        key = next;
+      }
+      result.lift = lift;
+      if (!animated) { posed.set(moving); result.held = lift; }
+      return result;
+    };
+  }
+}
+
+// Bilinear weights on the refined lattice for every vertex of a panel.
+export function fitCuffs(position, fit, points) {
+  return fit.legs.map(leg => {
+    const list = [], ids = [], up = new Vector3(0, 1, 0).applyQuaternion(leg.lower);
+    for (const { id, leg: owner, h, t } of points) {
+      if (owner !== leg) continue;
+      const u = MathUtils.euclideanModulo((t + 1) / 4, 1) * fine, v = clamp(h / span, 0, 1) * (layers - 1);
+      const i = floor(u) % fine, j = min(floor(v), layers - 2);
+      ids.push(3 * id, 3 * (j * fine + i), 3 * (j * fine + (i + 1) % fine));
+      list.push(u - floor(u), v - j, h > span ? 1 - smoothstep(h, span, span + fade) : -1);
+    }
+    const at = Uint32Array.from(ids), weights = Float32Array.from(list), step = 3 * fine;
+    const e = leg.lower, m = new Vector3(), axes = [0, 1, 2].map(k => m.set(0, 0, 0).setComponent(k, 1).applyQuaternion(e).toArray());
+    const [X, Y, Z] = axes;
+    return {
+      mark(moving) { for (let k = 0; k < at.length; k += 3) moving[at[k] / 3] = 1; },
+      // setPose lays out the settled leg. A step only adds what changed.
+      apply(lift, animated = false) {
+        const { posed, moving, held } = leg.settle(lift, animated), buffer = position.array;
+        const raise = lift - (animated ? held : 0);
+        for (let k = 0; k < at.length; k += 3) {
+          const a = at[k], l = at[k + 1], r = at[k + 2], x = weights[k], y = weights[k + 1], hung = weights[k + 2];
+          if (hung >= 0) {
+            buffer[a] += up.x * raise * hung; buffer[a + 1] += up.y * raise * hung; buffer[a + 2] += up.z * raise * hung;
+            continue;
+          }
+          const w00 = (1 - x) * (1 - y), w10 = x * (1 - y), w01 = (1 - x) * y, w11 = x * y;
+          let dx = w00 * moving[l] + w10 * moving[r] + w01 * moving[l + step] + w11 * moving[r + step];
+          let dy = w00 * moving[l + 1] + w10 * moving[r + 1] + w01 * moving[l + step + 1] + w11 * moving[r + step + 1];
+          let dz = w00 * moving[l + 2] + w10 * moving[r + 2] + w01 * moving[l + step + 2] + w11 * moving[r + step + 2];
+          if (animated) {
+            dx -= w00 * posed[l] + w10 * posed[r] + w01 * posed[l + step] + w11 * posed[r + step];
+            dy -= w00 * posed[l + 1] + w10 * posed[r + 1] + w01 * posed[l + step + 1] + w11 * posed[r + step + 1];
+            dz -= w00 * posed[l + 2] + w10 * posed[r + 2] + w01 * posed[l + step + 2] + w11 * posed[r + step + 2];
+          }
+          buffer[a] += X[0] * dx + Y[0] * dy + Z[0] * dz;
+          buffer[a + 1] += X[1] * dx + Y[1] * dy + Z[1] * dz;
+          buffer[a + 2] += X[2] * dx + Y[2] * dy + Z[2] * dz;
         }
       },
     };
   });
+}
+
+// Knots of the simulation on the finished draft, in the shin's frame.
+export function draftLeg(fit, cut) {
+  const p = new Vector3();
+  for (const leg of fit.legs) {
+    if (leg.draft) return;
+    const inverse = leg.lower.clone().invert();
+    leg.draft = [];
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      p.copy(cut(leg, 4 * i / cols - 1, { d: fit.hem - span * j / (rows - 1) }).p);
+      leg.draft.push(...p.sub(leg.ankle).applyQuaternion(inverse));
+    }
+  }
 }

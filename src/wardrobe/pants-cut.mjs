@@ -1,6 +1,7 @@
 import { MathUtils } from 'three';
 import { abrasion, ankleFold, cargoFolds, hipFold, kneeFold, linenDrape } from './pants-folds.mjs';
 import { rigBlock } from './pants-block.mjs';
+import { fade, span } from './pants-break.mjs';
 
 const { abs, sin, cos, exp, max, min, PI } = Math;
 const { lerp, smoothstep } = MathUtils;
@@ -120,7 +121,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
   const width = fit.width - ease, front = fit.front - ease, back = fit.back + ease;
   const kneeWidth = linen ? MathUtils.clamp(.395 * width, .083, .090) : fit.kneeWidth;
   const opening = linen ? kneeWidth - .003 : fit.opening;
-  const hemDepth = linen ? opening + .009 : fit.depth;
+  const hemDepth = linen ? opening + .009 + fit.advance : fit.depth;
   const bind = rigBlock(figure, fit);
   const waistColour = spec.elastic ? main.clone().multiplyScalar(.69) : denim ? main : main.clone().lerp(trim, .20);
   const seam = main.clone().lerp(trim, denim ? .52 : .13);
@@ -147,14 +148,16 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     const taper = min(1, .41 * thigh + .59 * smoothstep(thigh, 0, 1));
     // Keep room over the muscle, then follow the narrowing calf.
     const fall = fit.tapered ? shin * (.44 + .56 * shin) : shin;
-    const radius = lerp(lerp(.5 * width, kneeWidth, taper), opening, fall);
+    // A pressed leg lies flat along its creases, deeper than it is wide.
+    const oval = fit.oval * smoothstep(s, -.05, .12);
+    const radius = lerp(lerp(.5 * width, kneeWidth, taper), opening, fall) - .6 * oval * fall;
     const kneeCentre = max(abs(hip.x) - (linen ? .002 : .006), kneeWidth + .009);
     const centre = lerp(lerp(.5 * width, kneeCentre, taper), max(abs(hip.x) + fit.offset, opening + .015), shin);
     const grain = lerp(.5 * (front + back), hip.z - .001, smoothstep(thigh, 0, 1))
       - .023 * bell((s - .151) / .145) * smoothstep(s, -.092, .089)
-      + (fit.tapered ? fit.advance - .003 : .004) * shin ** 3;
+      + oval + (fit.advance + (fit.tapered ? -.003 : .004)) * shin ** 3;
     const depth = lerp(lerp(.5 * (front - back), kneeWidth + .012, smoothstep(thigh, 0, 1)),
-      hemDepth, fall);
+      hemDepth, fall) + oval;
     // Keep an unbroken centre front until the end of the fly. Cut the
     // fork below the body and ease each inseam independently into its leg.
     const inset = min(1, -inside * Math.SQRT2);
@@ -191,8 +194,9 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     // On the bent lap the scoop opens sideways. Pushing its lip
     // forward a second time would fold the front through the lining.
     if (linen && drop > 0 && t >= .125 && t <= 1) relief = 0;
-    const outseam = abs(1 - t), seamWeight = dinner ? 0 : smoothstep(drop, 0, .007) * smoothstep(h, cuff, cuff + .005);
-    fullness += seamWeight * (.0011 * bell((outseam - .021) / .017) - .0014 * bell(outseam / .010));
+    const outseam = abs(1 - t), seamWeight = dinner ? 0 : smoothstep(drop, 0, .007);
+    // Pressing flattens the seam where it turns under at the hem.
+    fullness += seamWeight * smoothstep(h, cuff, cuff + .005) * (.0011 * bell((outseam - .021) / .017) - .0014 * bell(outseam / .010));
     light *= 1 + seamWeight * (.075 * bell((outseam - .023) / .015) - .33 * bell(outseam / .012));
     const inseam = bell((2 - outseam) / .017) * gap;
     fullness -= .0010 * inseam;
@@ -283,7 +287,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
         // edge into short diagonal ridges, worn lighter on their tops.
         const ripple = sin((left ? 17 : 19) * PI / 2 * t + 184 * h + .8 * cos(PI * (2 * t + sign * .25)));
         const rope = (1 - smoothstep(h, .002, cuff)) * ripple;
-        fullness += .0013 * rope;
+        fullness += .0009 * rope;
         light *= (1 + wash) * (1 + .21 * rope);
       }
     }
@@ -298,12 +302,8 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     let rise = tilt * v + .0018 * u * sign;
     if (shorts) rise = track ? .028 * bell((t - 1) / .31) : .035 * smoothstep(-v, .03, .87);
     else if (fit.stack) {
-      rise = fit.slope * v - fit.drop * u * u;
-      // Let the turned edge lap the throat while keeping the pressed
-      // grain straight above it. Ease the back around the counter.
-      if (fit.tapered && !boots) {
-        z += (.002 + .005 * v) * (1 - smoothstep(h, .009, .067));
-      }
+      // Tailors cut the back of the hem a little lower than the front.
+      rise = .006 * v;
     } else if (!boots && !spec.elastic) {
       // Let the two side seams settle independently where the hem
       // rests against the shoe, without lowering the front over laces.
@@ -318,7 +318,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     if (!detail && wash > 0) color.addScalar(.012 * wash);
     const result = bind(leg, x, y, z, anchor);
     const stitchData = y > .029 && y < cap + .218 ? { x: sign * x, d: y, z: z - hip.z, relief, overlap: sign * overlap } : null;
-    const hemData = fit.stack && h < .185 ? { leg, h, u, v } : null;
+    const hemData = fit.stack && h < span + fade ? { leg, h, t } : null;
     return { ...result, hemData, stitchData, color, uv: [(1.5 - outseam) * .151 / .064, -d / .064] };
   };
 }
