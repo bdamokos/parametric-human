@@ -213,6 +213,17 @@ for (const file of bases) {
       const human = assembleHuman(base, { hair: id, quality });
       const cards = cardsOf(human), { start, strays, end } = cards.userData.fine;
       const gap = skinProbe(human), where = frame(human);
+      // The moving neck needs clearance, but a short coil cannot span it.
+      // Test each root independently so a dense neighbouring lock cannot
+      // conceal a detached curl in a front view.
+      if (id === 'afro' || id === 'locs') {
+        const rear = ribbons(cards, start, strays).filter(({ root }) => Math.abs(where(root).angle) > 1.9);
+        assert.ok(rear.length);
+        for (const { root } of rear) {
+          const distance = gap(root).gap;
+          assert.ok(distance < 3.5, id + ' ' + quality + ' has a rear root ' + distance.toFixed(2) + ' mm off skin');
+        }
+      }
       const eyes = ['eye_l', 'eye_r'].map(name => human.bones[name].getWorldPosition(new Vector3()));
       let low = Infinity, high = 0, room = 0;
       for (let i = start; i < end; i++) {
@@ -264,6 +275,26 @@ test('loose cuts split the front locks into moving temple wisps', () => {
       assert.ok(Math.max(...angles) - Math.min(...angles) > .06, id + ' has parallel wisps');
     }
     assert.equal(sides.size, id === 'curtain_bangs' ? 1 : 2, id);
+    human.dispose();
+  }
+});
+
+// Gathering hair from the sideburn draws it diagonally through the loose
+// layer. The long ribbons that reach the tie must start above the temples.
+test('half-up hair gathers the crown and leaves the temples loose', () => {
+  for (const quality of ['standard', 'studio']) {
+    const human = assembleHuman(syntheticHuman(), { quality, hair: 'half_up' });
+    const crown = cardsOf(human), where = frame(human);
+    const locks = ribbons(crown, crown.userData.fine.end, crown.geometry.attributes.position.count);
+    const sides = new Set();
+    for (const { root, span } of locks) {
+      if (span < 80) continue;
+      const { angle, elevation } = where(root);
+      if (Math.abs(angle) < .9) continue;
+      sides.add(Math.sign(angle));
+      assert.ok(elevation > .15, quality + ' gathers a lock from below the temple at ' + angle);
+    }
+    assert.equal(sides.size, 2);
     human.dispose();
   }
 });

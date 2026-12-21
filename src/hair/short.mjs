@@ -340,12 +340,12 @@ const buzz = cut({
 // into the short sides, under a longer top brushed forward.
 // A clipper stroke follows the ear arch and rounds off at the cheek.
 // The last fine hairs use this same curve as the denser stubble.
-const fadeEdge = a => -.18 + .04 * sin(9 * abs(a) + 1.4) - .65 * smoothstep(abs(a), 1.5, 2.4);
+const fadeEdge = a => -.205 + .054 * sin(9 * abs(a) + 1.4) - .65 * smoothstep(abs(a), 1.5, 2.4);
 const fadeInset = (d, rim) => min(rim, d.y - fadeEdge(atan2(d.x, d.z)));
-const grade = (d, rim) => smoothstep(fadeInset(d, rim), .015, .42 + .24 * smoothstep(d.z, .16, .45));
+const grade = (d, rim) => smoothstep(fadeInset(d, rim), .015, .48 + .39 * smoothstep(d.z, .06, .38));
 const fadeBlend = d => smoothstep(d.y + .14 * max(0, d.z), .44, .78);
 const fadeSides = {
-  count: 10400, seed: 47, even: 1, stray: .075, layers: [.92, 1.04],
+  count: 15900, seed: 47, even: 1, stray: .075, layers: [.92, 1.04],
   // Stagger the short follicles in rows parallel to the hairline, where
   // a uniform distribution over the crown leaves gaps in the stubble.
   roots(i, total, field, height, angle) {
@@ -353,17 +353,17 @@ const fadeSides = {
     const a = tau * (i % around + .5 * (row % 2) + .64 * angle) / around;
     return [a, field.outline(a) + .65 * ((row + height) / ceil(total / around)) ** 1.32];
   },
-  length: (d, rim) => .58 + 7.1 * grade(d, rim),
+  length: (d, rim) => .86 + .58 * smoothstep(d.z, .08, .3) + 6.8 * grade(d, rim),
   volume: (d, rim) => .55 + 1.6 * grade(d, rim),
   lift: () => .21,
   flow: d => fall(d, .24, .08),
-  width: l => .68 + .34 * l,
+  width: l => .48 + .21 * l,
   minimum: .4,
   strands: () => 1,
   stepsAt: l => l > 5 ? 2 : 1,
   density(d, rim) {
     const inset = fadeInset(d, rim);
-    const coverage = .34 * smoothstep(inset, 0, .085) + .66 * smoothstep(inset, .04, .32 + .26 * smoothstep(d.z, .16, .45));
+    const coverage = .5 * smoothstep(inset, .005, .135) + .5 * smoothstep(inset, .12, .48 + .29 * smoothstep(d.z, .06, .38));
     return coverage * (1 - smoothstep(fadeBlend(d), .63, 1));
   },
   lane(d, rim, i) {

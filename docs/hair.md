@@ -33,7 +33,7 @@ Override `detail.hair` with `'solid'` or `'cards'`. On `low`, `'cards'` uses the
 | `short` | Side-part crop | – | 82,100 | 160,900 | 3,500 | 12,200 | 2,100 |
 | `buzz` | Buzz cut | – | 84,700 | 164,500 | 6,600 | 12,200 | 2,100 |
 | `textured_crop` | Textured crop | – | 72,900 | 141,900 | 3,400 | 12,200 | 2,100 |
-| `fade` | Taper fade | – | 90,900 | 177,600 | 6,200 | 12,200 | 2,100 |
+| `fade` | Taper fade | – | 100,200 | 192,200 | 6,900 | 12,200 | 2,100 |
 | `side_part` | Tapered side part | – | 109,000 | 212,400 | 4,100 | 12,200 | 2,100 |
 | `pixie` | Pixie crop | `straight` | 111,300 | 225,400 | 5,000 | 14,900 | 3,100 |
 
@@ -53,18 +53,18 @@ Override `detail.hair` with `'solid'` or `'cards'`. On `low`, `'cards'` uses the
 
 | ID | Style | Motion | Standard LOD0 | Studio LOD0 | Cards LOD1 | Solid LOD0 | Solid LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `long` | Long, swept back | `straight` | 97,300 | 153,100 | 14,000 | 69,000 | 16,600 |
-| `long_straight` | Long and sleek | `straight` | 96,500 | 153,500 | 14,000 | 69,000 | 16,600 |
-| `long_waves` | Long loose waves | `wavy` | 97,300 | 153,100 | 14,100 | 69,000 | 16,600 |
-| `long_layers` | Long layers, side part | `straight` | 97,100 | 153,900 | 14,000 | 69,000 | 16,600 |
-| `half_up` | Half up, half down | `straight` | 99,200 | 165,000 | 13,800 | 68,300 | 16,400 |
-| `long_fringe` | Long with a soft fringe | `straight` | 98,600 | 154,600 | 14,400 | 71,700 | 17,300 |
+| `long` | Long, swept back | `straight` | 115,600 | 172,100 | 15,900 | 69,000 | 16,600 |
+| `long_straight` | Long and sleek | `straight` | 114,700 | 172,600 | 15,900 | 69,000 | 16,600 |
+| `long_waves` | Long loose waves | `wavy` | 115,500 | 172,200 | 15,900 | 69,000 | 16,600 |
+| `long_layers` | Long layers, side part | `straight` | 115,400 | 173,000 | 15,900 | 69,000 | 16,600 |
+| `half_up` | Half up, half down | `straight` | 118,000 | 185,100 | 15,800 | 71,500 | 17,200 |
+| `long_fringe` | Long with a soft fringe | `straight` | 115,300 | 171,400 | 16,300 | 71,700 | 17,300 |
 
 ### Curls, coils and locs
 
 | ID | Style | Motion | Standard LOD0 | Studio LOD0 | Cards LOD1 | Solid LOD0 | Solid LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `afro` | Rounded afro | – | 79,300 | 90,200 | 13,200 | 31,700 | 5,900 |
+| `afro` | Rounded afro | – | 79,200 | 90,300 | 13,200 | 31,700 | 5,900 |
 | `short_curls` | Short tapered curls | – | 50,000 | 52,400 | 9,000 | 30,200 | 5,400 |
 | `twist_out` | Twist-out | – | 65,000 | 67,400 | 7,900 | 31,700 | 5,900 |
 | `curly_bob` | Curly bob | `curly` | 47,500 | 56,900 | 9,200 | 121,500 | 15,800 |

@@ -606,17 +606,20 @@ function earNap(hair, fit, low) {
     const top = max(...rim.map(p => p.y));
     const count = low ? 52 : cards.studio ? 520 : 320;
     for (let i = 0; i < count; i++) {
-      const z = lerp(-56, 39, (i + random()) / count);
+      const z = lerp(-65, 39, (i + random()) / count);
       // Round the front into the temple above the rail. At the back of
       // the helix, follow the plunging edge of the cap in a short taper.
-      const dip = smoothstep(-z, 14, 36), rear = smoothstep(-z, 35, 56);
-      const edge = top + 4.5 - 8 * dip - 23 * rear + 9 * smoothstep(z, 29, 39) + sin(.47 * z) + .6 * sin(1.3 * z);
+      const dip = smoothstep(-z, 14, 36), rear = smoothstep(-z, 35, 65);
+      const edge = top + 4.5 - 8 * dip - 36 * rear + 9 * smoothstep(z, 29, 39) + sin(.47 * z) + .6 * sin(1.3 * z);
       const depth = ((i % 5) + random()) / 5, y = lerp(edge, 19, depth);
       const x = max(...across(y, z).map(a => side * a));
       if (!Number.isFinite(x)) continue;
       const scale = (.5 + .5 * depth) * (.8 + .4 * random()) * (1 - .27 * rear);
       const length = (5 + 9 * random()) * scale, bend = random() - .5;
-      const root = v(side * (x + (low ? 3.8 : 1.4)), y, z).add(centre);
+      // Behind the helix, the neck slides under the head during a turn.
+      // Let the last curls rise onto the edge of the fuller crown there.
+      const stand = max(1.7, .2 * (top - y)) * smoothstep(-z, 28, 53);
+      const root = v(side * (x + (low ? 3.8 : 1.4) + stand), y, z).add(centre);
       // A tight turn at the rim unwinds into the larger crown coils.
       const path = t => root.clone().add(v(side * (.83 * t + .12 * sin(PI * t)), .54 * t, bend * t).multiplyScalar(length));
       ringlet(hair, low, random, path, { length, radius: 1.5 * scale, pitch: 5.4 * scale,

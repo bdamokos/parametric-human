@@ -273,7 +273,10 @@ export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = f
     const lift = short ? 12 * smoothstep(d.y, .35, .9) * smoothstep(d.z, -.5, .4) : 0;
     const volume = 6 + 4 * d.y + lift + (cards ? .34 : 1) * ridges;
     const nape = smoothstep(-d.z, .63, .85) * smoothstep(-d.y, .16, .40);
-    return offset(d, 3.2 + 3 * nape + edge * (.36 + .64 * smoothstep(1 - t, 0, .12)) * volume);
+    // The short underlayer fills the bend where the gathered section
+    // turns away from the crown and into the hanging tail.
+    const cushion = tied && undercoat ? 4.5 * smoothstep(axis * d.y - depth * d.z, .9, .995) : 0;
+    return offset(d, 3.2 + cushion + 3 * nape + edge * (.36 + .64 * smoothstep(1 - t, 0, .12)) * volume);
   }
   // Recess the opaque backing behind the strands, especially at the
   // forehead where the first few rows of the comb are still translucent.
@@ -300,7 +303,22 @@ export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = f
     d.x += .09 * sin(angle) * sin(PI * t);
     d.normalize();
     const temple = smoothstep(abs(d.x), .76, .9);
-    if (undercoat) return offset(d, 4.2 + 1.4 * temple + 2.8 * smoothstep(1 - t, 0, .18));
+    if (undercoat) {
+      // The shorter section above the ears grows down from the part.
+      // Keep that grain behind the hanging locks instead of combing the
+      // temple and nape back through them toward the tie.
+      // A coarse ribbon spans more of the part. Turn it gradually to
+      // keep the chord between its two edges outside the skull.
+      const loose = low ? smoothstep(1 - cos(angle), .12, .95) : smoothstep(1 - cos(angle), .34, .58);
+      const arc = Math.acos(h) * t;
+      const side = v(sin(arc) * sin(angle), cos(arc), sin(arc) * cos(angle));
+      d.lerp(side, loose).normalize();
+      const covered = smoothstep(1 - cos(angle), .22, .43) * smoothstep(d.y, .03, .31);
+      const rear = smoothstep(-d.z, .04, .68);
+      const nearTie = smoothstep(axis * d.y - depth * d.z, .88, .995);
+      const inset = lerp(3.8 + .7 * temple + 1.8 * smoothstep(1 - t, 0, .18), low ? 4 : 1.9, covered);
+      return offset(d, lerp(inset, 5 + 3.5 * nearTie, rear));
+    }
     const distance = 4.8 + 4 * temple + smoothstep(1 - t, -.025, .13) * (5.5 - 4.5 * smoothstep(d.y, .35, .9));
     return offset(d, distance);
   }
@@ -389,7 +407,7 @@ export function fringe(hair, fit, low, {
       let level = h;
       if (coiled && (band === 'ear' || band === 'nape')) {
         level += .04 + .085 * (1 - smoothstep(abs(a), 2.26, 2.58));
-        if (reach) while (level < h + .22 && (reach(unit(a, level))?.free ?? 1) > .015) level += .012;
+        if (reach) while (level < .35 && (reach(unit(a, level))?.free ?? 1) > .015) level += .012;
       }
       const root = unit(a, level);
       // Hair grows down and away from the crown. At the temples it sweeps
@@ -488,6 +506,18 @@ export function temple(cards, fit, path, guide, side, width, seed) {
   // A wisp emerging from under gathered hair has less distance to
   // spread before the brow. Follow the shorter fall around the temple.
   const room = .75 + .25 * smoothstep(top / eye, 0, .54);
+  // A wisp can sweep round the corner of the forehead beyond the fitted
+  // guide, especially on narrow faces. Check both edges against the skin
+  // in the actual direction of the strand, leaving room for its chords.
+  const skin = skinReach(fit);
+  function overBrow(p) {
+    if (!skin || p.y < centre.y - 15) return p;
+    const d = p.clone().sub(centre).divide(fit.radii), surface = skin(d);
+    if (!surface) return p;
+    const base = d.normalize().multiply(fit.radii);
+    const lift = 1.6 - (p.distanceTo(centre) - surface.reach * base.length());
+    return lift > 0 ? p.addScaledVector(base.normalize(), lift) : p;
+  }
   const start = cards.positions.length / 3;
   for (let i = 0; i < 8; i++) {
     const sweep = width * (.64 + .44 * random()) + 4 + 9 * random();
@@ -504,7 +534,7 @@ export function temple(cards, fit, path, guide, side, width, seed) {
         const reach = room * spread * (sweep + drift * sin(phase + 6 * t) + fan * t + bow);
         const fall = 1 - .66 * smoothstep(f, eye, jaw);
         p.addScaledVector(radial, spread * (lift + 1.6 * sin(PI * t)));
-        return u => p.clone().addScaledVector(forward, reach * fall + u * half * (1 - .7 * t ** 3));
+        return u => overBrow(p.clone().addScaledVector(forward, reach * fall + u * half * (1 - .7 * t ** 3)));
       }, guide, run, random);
     }
   }
@@ -525,7 +555,7 @@ export function temple(cards, fit, path, guide, side, width, seed) {
       const bend = curl * (6 + 3 * sin(phase + 9 * t)) * smoothstep(f, top, eye);
       p.addScaledVector(radial, (lift + 2 * curl) * fan);
       const spread = room * (reach + 4 * sin(phase + 7 * t)) + bend;
-      return u => p.clone().addScaledVector(direction, spread * fan + half * u);
+      return u => overBrow(p.clone().addScaledVector(direction, spread * fan + half * u));
     }, guide, run, random);
   }
   (cards.temples ??= []).push([start, cards.positions.length / 3]);
