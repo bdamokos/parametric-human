@@ -43,7 +43,7 @@ function attachment({ bones, skeleton }, { skinIndex, skinWeight, position }, { 
   };
 }
 
-function strand(position, { start, sides, rings, loop, normals, rest = position.array }) {
+function strand(position, { start, sides, rings, loop, normals, pressed, rest = position.array }) {
   // The sewn bands duplicate their UV seam. Count that point only once.
   const count = normals ? sides : sides - 1, p = new Vector3();
   const centres = Array.from({ length: rings }, (_, i) => {
@@ -63,7 +63,8 @@ function strand(position, { start, sides, rings, loop, normals, rest = position.
     return loop ? Math.sin(Math.PI * t) ** 2 : t * t * (1.6 - .6 * t);
   });
   const omega = Math.sqrt(9.81 / length) * (loop ? 2.4 : normals ? 1.8 : 1.25);
-  const limit = length * (loop ? .11 : .19);
+  // A trouser hem resting on a bow leaves it no room to swing.
+  const limit = length * (pressed ? .008 : loop ? .11 : .19);
   const offset = new Vector3(), speed = new Vector3(), target = new Vector3(), delta = new Vector3();
   return ({ dt, settle, hidden }, load) => {
     // The string resists stretch along its axis. Loops are stiffer than

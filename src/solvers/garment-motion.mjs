@@ -80,14 +80,14 @@ function surface({ index, attributes: { position, normal } }, moving) {
     const a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
     if (shaded[a] || shaded[b] || shaded[c]) offsets.push(3 * a, 3 * b, 3 * c);
   }
-  const faces = Uint32Array.from(offsets), p = position.array, n = normal.array;
+  const faces = Uint32Array.from(offsets), n = normal.array;
   const sums = new Float32Array(n.length), patches = [];
   for (let i = 0; i < shaded.length; i++) {
     if (!shaded[i]) continue;
     const start = 3 * i;
     while (shaded[i + 1]) i++;
     const end = 3 * (i + 1);
-    patches.push({ start, end, points: p.subarray(start, end), normals: n.subarray(start, end),
+    patches.push({ start, end, points: position.array.subarray(start, end), normals: n.subarray(start, end),
       base: new Float32Array(end - start), shading: new Float32Array(end - start) });
   }
   return {
@@ -104,7 +104,9 @@ function surface({ index, attributes: { position, normal } }, moving) {
       }
       position.needsUpdate = normal.needsUpdate = true;
     },
-    update() {
+    // skin poses the points where the panel bends far more than its bones.
+    update(skin) {
+      const p = skin ? skin.pose(position.array, faces) : position.array;
       sums.fill(0);
       for (let i = 0; i < faces.length; i += 3) {
         const a = faces[i], b = faces[i + 1], c = faces[i + 2];
@@ -119,6 +121,7 @@ function surface({ index, attributes: { position, normal } }, moving) {
         const x = sums[i], y = sums[i + 1], z = sums[i + 2];
         const scale = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
         n[i] = x * scale; n[i + 1] = y * scale; n[i + 2] = z * scale;
+        skin?.unturn(n, i);
       }
       position.needsUpdate = normal.needsUpdate = true;
     },
@@ -130,7 +133,7 @@ function prepare(figure, registered) {
   for (const [mesh, panels] of Map.groupBy(registered, panel => panel.mesh)) {
     const moving = new Uint8Array(mesh.geometry.attributes.position.count);
     const apply = panels.map(({ kind, data }) => factories[kind](figure, mesh, data, moving));
-    if (moving.includes(1)) pieces.push({ mesh, apply, surface: surface(mesh.geometry, moving) });
+    if (moving.includes(1)) pieces.push({ mesh, apply, skin: apply.find(f => f.skin)?.skin, surface: surface(mesh.geometry, moving) });
   }
   // The animated skirt supports the coat and moving laces support the
   // trouser cuffs. Resolve both inner surfaces first in either recipe order.
@@ -198,7 +201,7 @@ export function createGarmentMotion(figure) {
       }
       for (const apply of piece.apply) apply(frame);
       if (!frame.hidden) {
-        piece.surface.update();
+        piece.surface.update(piece.skin);
         for (const apply of piece.apply) apply.shade?.();
       }
     }

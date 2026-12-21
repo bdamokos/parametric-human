@@ -5,6 +5,7 @@ import { armTest } from './patterns.mjs';
 import { waistEdge } from './pants-block.mjs';
 import { beltAngle, columns, courses, cutter } from './pants-cut.mjs';
 import { finishBlock } from './pants-trim.mjs';
+import { draftLeg } from './pants-break.mjs';
 import { bendFit } from './pants-fit.mjs';
 
 // Match the irregular top edge to the regular waistband. Both rings are
@@ -22,6 +23,7 @@ function waistband(edge, band, indices) {
 export function pantsShell({ figure, body, fit, spec, level, simple, own, main, trim, material, paired }) {
   const rim = waistEdge(figure, body, fit.belt);
   const coarse = simple || level, cut = cutter(figure, fit, rim, spec, main, trim);
+  if (fit.stack) draftLeg(fit, cut);
   const positions = [], colors = [], uv = [], indices = [], weights = [], joints = [], metalness = [];
   const stitches = [], hem = [];
   function vertex({ p, skin, hemData, stitchData, color, uv: coords }, metal = 0) {
