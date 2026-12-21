@@ -232,7 +232,11 @@ function net(meshes, belt, isArm, cut, closed) {
     for (let step = 0; step < cols / 2; step++) for (const a of [-step, step]) if (holds((c + a + cols) % cols)) return (c + a + cols) % cols;
     return c;
   };
-  if (closed) hems.splice(0, cols, ...hems.map((_, c) => hems[beside(c, k => hems[k] * fine > blend[1])]));
+  // Its rows stay level with those of the fronts, however they curve away.
+  if (closed) for (const step of [1, -1]) for (let n = 0; n < 2 * cols; n++) {
+    const c = (step * n + 2 * cols) % cols;
+    hems[c] = Math.max(hems[c], hems[(c - step + cols) % cols] - 4);
+  }
   const hem = hems.map((h, c) => {
     const [a, b] = [hems.at(c - 1), hems[(c + 1) % cols]];
     return Math.min(h, (a + 2 * h + b) / 4);
