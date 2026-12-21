@@ -186,6 +186,9 @@ def comb_cards(part):
     walk = np.cumsum(random.normal(size=(n, p, 3)).astype(np.float32), axis=1)
     walk -= np.linspace(0, 1, p)[None, :, None]*walk[:, -1:]*.5
     frizz = (6e-5+2.2e-4*random.random(n)**3)[:, None, None]
+    # A millimetre of clipper stubble cannot accumulate the random
+    # displacement of a full lock. Scale the walk on two-row stubble.
+    frizz *= np.where(length[ribbon] == 2, np.minimum(1, reach/.005), 1)[:, None, None]
     point = point+walk*frizz*np.linspace(.15, 1, p)[None, :, None]
     taper = np.linspace(0, 1, p)[None]
     radius = thick/2*(.75+.5*random.random(n))[:, None]*np.sqrt(1-.92*taper**2.5)*np.clip(.35+8*taper, 0, 1)

@@ -304,8 +304,9 @@ function cut(spec) {
     const clipped = spec.stubble
       ? (d, rim, band) => band === 'brow' ? length(d, rim) : spec.stubble.length(d, rim)
       : length;
+    const clippedField = spec.stubble ? { ...field, outline: a => max(field.outline(a), fadeEdge(a)) } : field;
     fringe(crown, fit, low, {
-      seed: spec.seed + 3, clip: { field, length: clipped }, flyaways: false,
+      seed: spec.seed + 3, clip: { field: clippedField, length: clipped }, flyaways: false,
       bands: { brow: [0, front - .34], sideburn: [front - .34, front - .13],
         ear: [front, back + .05], nape: [back + .18, PI] },
     });
@@ -337,8 +338,11 @@ const buzz = cut({
 
 // Stubble that thins out to bare skin over the ears and nape and grades up
 // into the short sides, under a longer top brushed forward.
-const fadeInset = (d, rim) => lerp(rim, min(rim, d.y + .22), smoothstep(abs(d.x), .68, .94));
-const grade = (d, rim) => smoothstep(fadeInset(d, rim), .015, .42);
+// A clipper stroke follows the ear arch and rounds off at the cheek.
+// The last fine hairs use this same curve as the denser stubble.
+const fadeEdge = a => -.18 + .04 * sin(9 * abs(a) + 1.4) - .65 * smoothstep(abs(a), 1.5, 2.4);
+const fadeInset = (d, rim) => min(rim, d.y - fadeEdge(atan2(d.x, d.z)));
+const grade = (d, rim) => smoothstep(fadeInset(d, rim), .015, .42 + .24 * smoothstep(d.z, .16, .45));
 const fadeBlend = d => smoothstep(d.y + .14 * max(0, d.z), .44, .78);
 const fadeSides = {
   count: 10400, seed: 47, even: 1, stray: .075, layers: [.92, 1.04],
@@ -359,7 +363,7 @@ const fadeSides = {
   stepsAt: l => l > 5 ? 2 : 1,
   density(d, rim) {
     const inset = fadeInset(d, rim);
-    const coverage = .55 * smoothstep(inset, 0, .035) + .45 * smoothstep(inset, .025, .31);
+    const coverage = .34 * smoothstep(inset, 0, .085) + .66 * smoothstep(inset, .04, .32 + .26 * smoothstep(d.z, .16, .45));
     return coverage * (1 - smoothstep(fadeBlend(d), .63, 1));
   },
   lane(d, rim, i) {

@@ -606,13 +606,15 @@ function earNap(hair, fit, low) {
     const top = max(...rim.map(p => p.y));
     const count = low ? 52 : cards.studio ? 520 : 320;
     for (let i = 0; i < count; i++) {
-      const z = lerp(-33, 39, (i + random()) / count);
-      const dip = smoothstep(abs(z), 14, 36);
-      const edge = top + 4.5 - 8 * dip + sin(.47 * z) + .6 * sin(1.3 * z);
-      const depth = random(), y = lerp(edge, 19, depth);
+      const z = lerp(-56, 39, (i + random()) / count);
+      // Round the front into the temple above the rail. At the back of
+      // the helix, follow the plunging edge of the cap in a short taper.
+      const dip = smoothstep(-z, 14, 36), rear = smoothstep(-z, 35, 56);
+      const edge = top + 4.5 - 8 * dip - 23 * rear + 9 * smoothstep(z, 29, 39) + sin(.47 * z) + .6 * sin(1.3 * z);
+      const depth = ((i % 5) + random()) / 5, y = lerp(edge, 19, depth);
       const x = max(...across(y, z).map(a => side * a));
       if (!Number.isFinite(x)) continue;
-      const scale = (.5 + .5 * depth) * (.8 + .4 * random());
+      const scale = (.5 + .5 * depth) * (.8 + .4 * random()) * (1 - .27 * rear);
       const length = (5 + 9 * random()) * scale, bend = random() - .5;
       const root = v(side * (x + (low ? 3.8 : 1.4)), y, z).add(centre);
       // A tight turn at the rim unwinds into the larger crown coils.

@@ -253,7 +253,7 @@ export function hairlineHeight(angle) {
 // comb of fine cards that breaks up its edge. `axis` is the height of the
 // point the flow lines converge on, `crest` lifts a swept front, `parted`
 // combs down from a parting and `tied` combs towards the axis.
-export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = false, tied = false, radial = true, edge: transition = {} } = {}, low) {
+export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = false, tied = false, radial = true, edge: transition = {}, undercoat = false } = {}, low) {
   const { centre, offset } = fit;
   const short = crest;
   const depth = Math.sqrt(1 - axis * axis);
@@ -279,7 +279,7 @@ export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = f
   // forehead where the first few rows of the comb are still translucent.
   // The comb that follows a loose part is flatter than the radial
   // undercoat. Keep its backing below even the shortest root hairs.
-  const edge = cards ? .86 : 1, loft = cards ? (radial ? .19 : .025) : 1;
+  const edge = cards ? (undercoat && !tied ? .955 : .86) : 1, loft = cards ? (radial && !undercoat ? .19 : .025) : 1;
   row(1, () => point(0, 0, loft), true);
   for (let k = 1; k <= rows; k++) row(count, angle => point(tau - angle, edge * k / rows, loft));
   row(count, angle => point(tau - angle, edge, 0));
@@ -300,6 +300,7 @@ export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = f
     d.x += .09 * sin(angle) * sin(PI * t);
     d.normalize();
     const temple = smoothstep(abs(d.x), .76, .9);
+    if (undercoat) return offset(d, 4.2 + 1.4 * temple + 2.8 * smoothstep(1 - t, 0, .18));
     const distance = 4.8 + 4 * temple + smoothstep(1 - t, -.025, .13) * (5.5 - 4.5 * smoothstep(d.y, .35, .9));
     return offset(d, distance);
   }
@@ -382,7 +383,15 @@ export function fringe(hair, fit, low, {
       const h = clip ? clip.field.outline(a) + (band === 'ear' ? .016 + abs(inside) : inside) :
         band === 'sideburn' ? Math.min(.2, hairlineHeight(a) + Math.abs(inside)) :
         hairlineHeight(a) + (band === 'ear' ? .008 + Math.abs(inside) : inside);
-      const root = unit(a, h);
+      // Short coils cannot bridge the clearance left over a moving neck.
+      // Root them in the head-bound skin, rising around the rear of the
+      // helix before descending toward the middle of the nape.
+      let level = h;
+      if (coiled && (band === 'ear' || band === 'nape')) {
+        level += .04 + .085 * (1 - smoothstep(abs(a), 2.26, 2.58));
+        if (reach) while (level < h + .22 && (reach(unit(a, level))?.free ?? 1) > .015) level += .012;
+      }
+      const root = unit(a, level);
       // Hair grows down and away from the crown. At the temples it sweeps
       // back, at the nape it closes in on the middle, and on a sideburn it
       // leans forwards, never over the ear.
@@ -478,7 +487,7 @@ export function temple(cards, fit, path, guide, side, width, seed) {
   const top = level(46), eye = level(-14), jaw = level(-94);
   // A wisp emerging from under gathered hair has less distance to
   // spread before the brow. Follow the shorter fall around the temple.
-  const room = .5 + .5 * smoothstep(top / eye, 0, .54);
+  const room = .75 + .25 * smoothstep(top / eye, 0, .54);
   const start = cards.positions.length / 3;
   for (let i = 0; i < 8; i++) {
     const sweep = width * (.64 + .44 * random()) + 4 + 9 * random();
