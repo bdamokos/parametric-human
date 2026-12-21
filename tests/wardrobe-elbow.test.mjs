@@ -9,6 +9,7 @@ import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 import { evaluateSitToStandPose, planSitToStand } from 'parametric-human/solvers/sit-to-stand';
 import { worldPoint } from '../src/math.mjs';
 import { motionPanels } from '../src/shared/cloth.mjs';
+import { sleeveShell } from '../src/wardrobe/sleeve-shell.mjs';
 import { firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -120,6 +121,78 @@ test('the crook gathers and the upper sleeve buckles as the elbow bends', t => {
     assert.deepEqual(position.array, laid);
     bend(0);
     assert.deepEqual(position.array, rest);
+  }
+});
+
+// The right sleeve in the plane of its bend: u out of the crook, v from the
+// upper arm to the forearm and s across, with the elbow at the origin.
+function bentSleeve({ bones }, { mesh }) {
+  const elbow = worldPoint(bones.lowerarm_r), upper = worldPoint(bones.upperarm_r).sub(elbow).normalize();
+  const lower = worldPoint(bones.hand_r).sub(elbow).normalize(), hinge = upper.clone().cross(lower).normalize();
+  const into = upper.clone().add(lower).normalize(), over = lower.clone().sub(upper).normalize();
+  const { position, skinIndex, skinWeight } = mesh.geometry.attributes, forearm = [], arm = [];
+  const names = mesh.skeleton.bones.map(b => b.name), point = new Vector3();
+  for (let i = 0; i < position.count; i++) {
+    let turn = 0;
+    for (let j = 0; j < 4; j++) if (names[skinIndex.getComponent(i, j)] === 'lowerarm_r') turn += skinWeight.getComponent(i, j);
+    mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld).sub(elbow);
+    if (point.length() < .3) (turn > .5 ? forearm : arm).push({ u: point.dot(into), v: point.dot(over), s: point.dot(hinge) });
+  }
+  // How far the forearm stands off the upper arm on the way to the wrist.
+  return Array.from({ length: 9 }, (_, i) => {
+    const near = ({ u, s }) => Math.abs(u - .03 - .015 * i) < .008 && Math.abs(s) < .02;
+    return Math.min(...forearm.filter(near).map(p => p.v)) - Math.max(...arm.filter(near).map(p => p.v));
+  });
+}
+
+for (const top of ['oxford_shirt', 'puffer_jacket']) test(top + ' closes from the crook and hangs free under a raised arm', t => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: [top] });
+  t.after(() => figure.dispose());
+  const arm = sleeve(figure), { mesh } = arm;
+  const bend = (flex, shoulder_r = { raise: 86, abduct: 14 }) => figure.setPose({ joints: { shoulder_r, elbow_r: { flex } } });
+  for (const flex of [120, 140, 160]) {
+    bend(flex);
+    const gap = bentSleeve(figure, arm);
+    // An opening inside the crook is a slot. Limbs that never part are slabs.
+    assert.ok(gap.slice(0, 5).every(d => d < .007), 'slot in the crook at ' + flex);
+    assert.ok(gap[8] - gap[4] > .012, 'flat forearm at ' + flex);
+    for (let i = 5; i < 9; i++) assert.ok(gap[i] > gap[i - 1] - .006, 'lens between the limbs at ' + flex);
+  }
+  // Cloth below the axis of a raised arm, by distance from the shoulder.
+  bend(20, { abduct: 90 });
+  const names = mesh.skeleton.bones.map(b => b.name), { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+  const joint = worldPoint(figure.bones.upperarm_r), along = worldPoint(figure.bones.lowerarm_r).sub(joint).normalize();
+  const down = new Vector3(0, -1, 0).addScaledVector(along, along.y).normalize(), p = new Vector3();
+  const depth = [.05, .14].map(at => {
+    let low = 0;
+    for (let i = 0; i < position.count; i++) {
+      let share = 0;
+      for (let j = 0; j < 4; j++) if (/^upperarm.*_r$/.test(names[skinIndex.getComponent(i, j)])) share += skinWeight.getComponent(i, j);
+      mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).sub(joint);
+      if (share > .3 && Math.abs(p.dot(along) - at) < .01) low = Math.max(low, p.dot(down));
+    }
+    return low;
+  });
+  assert.ok(depth[0] - depth[1] < .048, 'pocket under the arm');
+});
+
+// A gathered crook has many ways to buckle. Between two degrees the slack
+// must travel, not jump from one to another.
+test('the rolls of a sleeve travel evenly through every degree of the bend', () => {
+  for (const r of [.045, .05, .06]) {
+    const rows = Array.from({ length: 40 }, () => [r, 0, 0, 0, 0]);
+    const solve = sleeveShell({ from: -.32, step: .014, rows }, { cuff: .2, length: .29 });
+    let a, b;
+    for (let flex = 60; flex <= 160; flex++) {
+      const c = solve((180 - flex) * Math.PI / 360).P;
+      let snap = 0;
+      if (a) for (let k = 0; k < c.length; k += 3) {
+        snap = Math.max(snap, Math.hypot(...[k, k + 1, k + 2].map(e => c[e] - 2 * b[e] + a[e])));
+      }
+      assert.ok(snap < .005, 'sleeve of ' + r + ' m snaps by ' + (1000 * snap).toFixed(1) + ' mm at ' + flex + ' degrees');
+      a = b;
+      b = c;
+    }
   }
 });
 

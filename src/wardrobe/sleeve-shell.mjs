@@ -51,7 +51,7 @@ function halfArm(profile, sign, half, reach) {
   // the soft upper arm. Filled quilting is swollen up to its very point,
   // which rounds it off.
   const swollen = sign < 0 ? .84 : .55, full = (.004 + .016 * fill) * closing;
-  const bulge = a => swollen * max(0, mean(a) - max(0, a * T)) * smoothstep(a, 0, .07) * (1 - smoothstep(a, .13, .24))
+  const bulge = a => swollen * max(0, mean(a) - max(0, a * T)) * smoothstep(a, 0, .07) * (1 - smoothstep(a, .12, .205))
     + full * (1 - smoothstep(a, 0, .07));
   const cap = beta => {
     const rise = (1 - cos(PI * min(1, beta / max(alpha, 1e-4)))) / 2;
