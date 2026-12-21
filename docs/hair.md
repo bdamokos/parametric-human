@@ -33,7 +33,7 @@ Override `detail.hair` with `'solid'` or `'cards'`. On `low`, `'cards'` uses the
 | `short` | Side-part crop | – | 82,100 | 160,900 | 3,500 | 12,200 | 2,100 |
 | `buzz` | Buzz cut | – | 84,700 | 164,500 | 6,600 | 12,200 | 2,100 |
 | `textured_crop` | Textured crop | – | 72,900 | 141,900 | 3,400 | 12,200 | 2,100 |
-| `fade` | Taper fade | – | 85,300 | 166,800 | 4,600 | 12,200 | 2,100 |
+| `fade` | Taper fade | – | 88,000 | 171,800 | 6,200 | 12,200 | 2,100 |
 | `side_part` | Tapered side part | – | 109,000 | 212,400 | 4,100 | 12,200 | 2,100 |
 | `pixie` | Pixie crop | `straight` | 111,300 | 225,400 | 5,000 | 14,900 | 3,100 |
 
@@ -64,7 +64,7 @@ Override `detail.hair` with `'solid'` or `'cards'`. On `low`, `'cards'` uses the
 
 | ID | Style | Motion | Standard LOD0 | Studio LOD0 | Cards LOD1 | Solid LOD0 | Solid LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `afro` | Rounded afro | – | 81,200 | 92,400 | 13,300 | 31,700 | 5,900 |
+| `afro` | Rounded afro | – | 79,300 | 90,200 | 13,200 | 31,700 | 5,900 |
 | `short_curls` | Short tapered curls | – | 50,000 | 52,400 | 9,000 | 30,200 | 5,400 |
 | `twist_out` | Twist-out | – | 65,000 | 67,400 | 7,900 | 31,700 | 5,900 |
 | `curly_bob` | Curly bob | `curly` | 47,500 | 56,900 | 9,200 | 121,500 | 15,800 |
@@ -99,7 +99,7 @@ With cards at LOD0, every style has short, fine hairs along its exposed hairline
 - Short cuts follow the fitted outline of the ears. Baby hairs stay within the local clipper length, including the stubble of a fade.
 - Medium and long cuts split the front locks into groups of wisps with different bends and lengths. They follow the same motion guides as their locks. A tucked side leaves the ear exposed.
 - Tied styles sweep the hair towards the tie and let a few fine hairs escape.
-- Curls, coils and locs have coiled edge hairs. On an afro, short coils fill the space above each ear and sweep up around glasses. On locs, the scalp shows through irregular partings between groups of roots that twist together into each loc.
+- Curls, coils and locs have coiled edge hairs. On an afro, short coils follow the top of each ear. Where the temple arms of glasses cross the hairline, only the affected curls lift over the frames. On locs, the scalp shows through irregular partings between groups of roots that twist together into each loc.
 
 Cards darken towards the roots. A seeded generator gives the same recipe the same hairline and partings. On combed and tied styles, six flyaways (14 at `studio`) rise above the crown. The short cuts vary their loose hairs with the length of the cut.
 
