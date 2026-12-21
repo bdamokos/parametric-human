@@ -52,8 +52,9 @@ function table(samples) {
 }
 
 // Keep the outermost landmark in each narrow strip along and around the
-// arm and the trunk. Selected once from the fitted detailed meshes, so the
-// LOD, the first pose and the rendering tier make no difference.
+// arm and the trunk. Long edges get extra points between their ends.
+// Selected once from the fitted detailed meshes, so the LOD, the first pose
+// and the rendering tier make no difference.
 function calibrate(skeleton, surfaces) {
   const { bones, boneInverses } = skeleton;
   const bind = bones.map((_, i) => new Vector3().setFromMatrixPosition(boneInverses[i].clone().invert()));
@@ -71,7 +72,7 @@ function calibrate(skeleton, surfaces) {
   });
   const arms = { l: new Map(), r: new Map() }, trunks = { l: new Map(), r: new Map() };
   const shoulder = at('upperarm_l').clone().lerp(at('upperarm_r'), .5), length = at('upperarm_l').distanceTo(at('lowerarm_l'));
-  const p = new Vector3(), q = new Vector3();
+  const p = new Vector3(), q = new Vector3(), from = new Vector3(), to = new Vector3();
   function keep(cells, key, reach, joints, source) {
     if (reach > (cells.get(key)?.reach ?? 0)) cells.set(key, { reach, joints, source, p: p.clone() });
   }
@@ -81,22 +82,25 @@ function calibrate(skeleton, surfaces) {
     const { index, userData, attributes: { position, skinIndex, skinWeight } } = mesh.geometry;
     const count = userData.sourceVertexCount ?? position.count, used = new Uint8Array(count);
     if (index) for (const i of index.array) if (i < count) used[i] = 1;
-    for (let i = 0; i < count; i++) {
-      if (index && !used[i]) continue;
+    const at = (i, out) => Mesh.prototype.getVertexPosition.call(mesh, i, out).applyMatrix4(mesh.bindMatrix);
+    const blend = new Map();
+    function landmark(i, end, t) {
+      blend.clear();
       let arm = 0, main = 0, most = 0;
-      const joints = [];
-      for (let j = 0; j < 4; j++) {
-        const b = skinIndex.getComponent(i, j), w = skinWeight.getComponent(i, j);
-        if (!w) continue;
-        joints.push([b, w]);
+      for (const [v, share] of t ? [[i, 1 - t], [end, t]] : [[i, 1]]) for (let j = 0; j < 4; j++) {
+        const b = skinIndex.getComponent(v, j), w = share * skinWeight.getComponent(v, j);
+        if (w) blend.set(b, (blend.get(b) ?? 0) + w);
+      }
+      const joints = [...blend].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = joints.reduce((total, [, w]) => total + w, 0);
+      for (const joint of joints) {
+        const [b] = joint, w = joint[1] /= sum;
         if (segment[b] >= 0) arm += w;
         if (w > most) [main, most] = [b, w];
       }
-      if (arm > .2 && arm < .8) continue; // continuous fabric or skin across the armhole
-      Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(mesh.bindMatrix);
+      if (arm > .2 && arm < .8) return; // continuous fabric or skin across the armhole
       if (arm > .5) {
         const { x, y, z } = axes[main] ?? {};
-        if (!y) continue;
+        if (!y) return;
         q.copy(p).sub(bind[main]);
         const a = q.dot(x), b = q.dot(z), row = Math.floor(q.dot(y) / strip);
         const fine = segment[main] < 3 ? 1 : 2; // a hand is slim
@@ -104,9 +108,22 @@ function calibrate(skeleton, surfaces) {
         keep(arms[bones[main].name.at(-1)], (main * 512 + row + 128) * 32 + sector + 10, a * Math.cos(angle) + b * Math.sin(angle), joints);
       } else {
         q.copy(p).sub(shoulder);
-        if (-q.y < .2 * length || -q.y > 4 * length) continue;
+        if (-q.y < .2 * length || -q.y > 4 * length) return;
         const sector = Math.round(Math.atan2(q.z, Math.abs(q.x)) * 18 / Math.PI);
-        keep(trunks[q.x > 0 ? 'l' : 'r'], Math.floor(q.y / strip) * 32 + sector, Math.hypot(q.x, q.z), joints, { mesh, i });
+        keep(trunks[q.x > 0 ? 'l' : 'r'], Math.floor(q.y / strip) * 32 + sector, Math.hypot(q.x, q.z), joints, { mesh, i, end, t });
+      }
+    }
+    for (let i = 0; i < count; i++) if (!index || used[i]) {
+      at(i, p);
+      landmark(i);
+    }
+    if (index) for (let k = 0; k < index.count; k++) {
+      const i = index.array[k], end = index.array[k % 3 === 2 ? k - 2 : k + 1];
+      if (i >= count || end >= count) continue;
+      const pieces = Math.ceil(at(i, from).distanceTo(at(end, to)) / strip);
+      for (let n = 1; n < pieces; n++) {
+        p.lerpVectors(from, to, n / pieces);
+        landmark(i, end, n / pieces);
       }
     }
   }
@@ -126,11 +143,13 @@ function calibrate(skeleton, surfaces) {
 // Coat tails and lined hems take a new shape in each pose. Read the clothes
 // again where the arms may touch them and return the largest move in metres.
 export function sampleClothes(skeleton) {
-  const profile = profiles.get(skeleton), p = new Vector3();
+  const profile = profiles.get(skeleton), p = new Vector3(), q = new Vector3();
   let moved = 0;
   if (profile) for (const { cloth, trunk: { rest } } of [profile.left, profile.right]) {
-    for (const { mesh, i, k } of cloth) {
-      Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(mesh.bindMatrix);
+    for (const { mesh, i, end, t, k } of cloth) {
+      Mesh.prototype.getVertexPosition.call(mesh, i, p);
+      if (t) p.lerp(Mesh.prototype.getVertexPosition.call(mesh, end, q), t);
+      p.applyMatrix4(mesh.bindMatrix);
       moved = Math.max(moved, Math.abs(p.x - rest[k]), Math.abs(p.y - rest[k + 1]), Math.abs(p.z - rest[k + 2]));
       rest[k] = p.x; rest[k + 1] = p.y; rest[k + 2] = p.z;
     }
