@@ -18,13 +18,13 @@ function draw(pose, dt) {
 }
 ```
 
-Call `step(dt)` once per frame, after the last change to the pose and to `human.root`. While physics is attached, the lengths only follow the head when you step, settle or reset.
+Call `step(dt)` once per frame, after the last change to the pose and to `human.root`. Attachment fits the visible hair around worn items immediately. The lengths then follow the head when you step, settle or reset.
 
 | Method | Effect |
 | --- | --- |
 | `step(dt)` | Advances the hair by `dt` seconds in equal substeps of at most 1/120 s. The same sequence of poses and steps always gives the same motion. |
 | `settle(seconds = 1.5)` | Puts the hair at rest in the current pose, whatever came before. Use it for stills and before the first frame of a shot. |
-| `reset()` | Snaps the hair to the styled shape for the current pose, with no motion. |
+| `reset()` | Restores the original styled shape for the current pose. This bypasses garment contact until the next step or settle. |
 | `dispose()` | Hands the lengths back to the figure's skeleton. Call it before `human.dispose()`. |
 
 `step(0)` and jumps faster than 12 m/s count as cuts. The hair arrives as it hung, with no whip. A long frame advances at most 1/15 s.

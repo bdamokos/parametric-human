@@ -427,6 +427,8 @@ for (const file of folder ? await readdir(folder) : []) {
         }
         const physics = createHairPhysics(human);
         try {
+          // A still renderer can draw the attached mesh before the first tick.
+          clear('attached');
           for (const [yaw, pitch, tilt] of [[0, 0, 0], [50, 4, 0], [-45, 0, 0], [0, 0, 16], [-35, 20, 15], [0, 20, 0]]) {
             human.setPose({ joints: { head: { yaw, pitch, tilt } } });
             physics.settle();

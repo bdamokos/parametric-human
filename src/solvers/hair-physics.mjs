@@ -1472,6 +1472,10 @@ export function createHairPhysics(figure, {
       hairSkeleton.dispose();
     },
   };
-  physics.reset();
+  // The wearer may already have a bag or a scarf on when the mesh is
+  // attached. Fit the surface immediately, without advancing the guides.
+  pose();
+  solver.reset();
+  write(true, 0);
   return physics;
 }
