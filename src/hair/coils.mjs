@@ -191,7 +191,7 @@ function mass(hair, fit, low, depth, shade, relief) {
 // A mass of short coils standing off the scalp, as deep as `depth(turn, t)`.
 // Each clump is a small ringlet rooted in the dark body. Flat tufts of coiled
 // fibres fill in between them and fray the outline.
-function coils(hair, fit, low, random, { depth, count, radius, pitch, band, splay = .5, droop = 0, core = .6, bands = 1, tufts = 0, overhang = 1 }) {
+function coils(hair, fit, low, random, { depth, count, radius, pitch, band, splay = .5, droop = 0, core = .6, bands = 1, tufts = 0, overhang = 1, tuck = false }) {
   if (!hair.cards) {
     // Without cards the body is the hair. Rounded clumps break its outline.
     mass(hair, fit, low, (turn, t) => .86 * depth(turn, t), .7, .1);
@@ -220,6 +220,14 @@ function coils(hair, fit, low, random, { depth, count, radius, pitch, band, spla
     const fine = MathUtils.clamp(reach / (4.5 * radius), .55, 1);
     const size = radius * scale * fine * (.8 + .4 * random()), lift = max(1.1 * size + 2, core * reach - 4);
     if (reach < 6) continue;
+    // Where the outline drops steeply behind an ear, a sparse coil can
+    // sit beyond the dense nap on its own. Comb its root back into the
+    // taper by one coil diameter, following the scalp around the ear.
+    if (tuck && reach < 4 * radius && d.z < 0) {
+      const into = (1 - smoothstep(reach, 2 * radius, 4 * radius)) * smoothstep(abs(d.x), .45, .8);
+      const turnBack = Math.sign(d.x) * into * 2 * radius / fit.radii.z;
+      d.applyAxisAngle(v(0, 1, 0), turnBack);
+    }
     const root = fit.offset(d, lift), normal = fit.offset(d, lift + 10).sub(root).normalize();
     const up = v(0, 1, 0).addScaledVector(normal, -normal.y);
     if (up.lengthSq() < .01) up.set(0, 0, -1).addScaledVector(normal, normal.z);
@@ -610,7 +618,7 @@ const afro = defineStyle('afro', ({ crown, fit, low }) => {
       const d = direction(turn, t);
       return (50 + 14 * abs(d.x) + 6 * max(0, -d.z)) * smoothstep(1 - t, 0, .17) ** .6;
     },
-    count: 800, radius: 4.4, pitch: 7.4, band: 5.2, splay: .6, core: .45, tufts: 900,
+    count: 800, radius: 4.4, pitch: 7.4, band: 5.2, splay: .6, core: .45, tufts: 900, tuck: true,
   });
   earNap(crown, fit, low);
 }, coily);
