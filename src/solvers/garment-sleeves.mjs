@@ -57,7 +57,7 @@ export function sleeveMotion({ bones }, mesh, data, moving) {
     });
   }
   const at = (out, bone) => out.setFromMatrixPosition(bone.matrixWorld);
-  return frame => {
+  function apply(frame) {
     if (frame.hidden || !sleeves.length) return;
     at(up, bones.neck_01).sub(at(p, bones.spine_01)).normalize();
     for (const { shoulder, elbow, hand, axis, share, offsets, weights, shape, arm } of sleeves) {
@@ -85,5 +85,7 @@ export function sleeveMotion({ bones }, mesh, data, moving) {
       }
       arm.press();
     }
-  };
+  }
+  apply.shade = () => { for (const { arm } of sleeves) arm.shade(); };
+  return apply;
 }
