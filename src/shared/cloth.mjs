@@ -150,7 +150,7 @@ export function registerMotion(figure) {
       state.layers.restore();
     },
     // Separate the layers once every garment has taken up the pose.
-    settle() { state.layers.settle(); },
+    settle(level) { state.layers.settle(level); },
     // Keep only the applied controls the solver needs. The caller can
     // reuse the same pose object, even before a controller is installed.
     pose(applied) {

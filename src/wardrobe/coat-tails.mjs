@@ -7,7 +7,7 @@ import { block, facing, followLegs, section, waistSeam } from './coat-tails-fit.
 import { finish } from './coat-tails-trim.mjs';
 import { band, blouse, hoodieHem } from './knit-hem.mjs';
 
-const { abs, sin, cos, PI, max } = Math;
+const { abs, sin, cos, PI, max, min } = Math;
 const { smoothstep } = MathUtils;
 const tau = 2 * PI;
 const bell = x => Math.exp(-x * x);
@@ -234,6 +234,16 @@ function panel(ctx, style) {
   // The facing stays down at the original waist when the outer front
   // rides up over a bent thigh. Turn it back above the tucked skin edge.
   const lining = shade(main, .72), outside = fit.rim.filter(v => v.outside);
+  const waist = [];
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), z = position.getZ(i);
+    if (abs(position.getY(i) - belt - .084) < .014 && !fit.sleeve(i)) waist.push({ a: fit.angle(x, z), r: Math.hypot(x, z) });
+  }
+  // Keep the facing behind the narrowest part of the waist above it.
+  const beneath = (a, x, z) => {
+    const r = Math.hypot(x, z), room = waist.reduce((least, v) => abs(v.a - a) < .12 ? min(least, v.r) : least, Infinity);
+    return min(1, (room - .006) / r);
+  };
   for (const v of outside) {
     const { x, y, z, a, skin } = v;
     const dx = .042 * sin(a), dz = .042 * cos(a);
@@ -243,7 +253,8 @@ function panel(ctx, style) {
     v.tuck = vertex(x - dx, max(belt + .0003, y) - dip, z - dz, edge, skin);
     v.fold = vertex(x - dx, belt + .070, z - dz, lining, skin);
     const dart = fitted || style === 'peacoat' ? .54 * sin(a) ** 2 : pinch / .042 * sin(a) ** 4;
-    v.lining = vertex(x - dart * dx, belt + .084, z - dart * dz, lining);
+    const f = beneath(a, x - dart * dx, z - dart * dz);
+    v.lining = vertex(f * (x - dart * dx), belt + .084, f * (z - dart * dz), lining);
   }
   for (let j = 1; j < outside.length; j++) {
     const a = outside[j - 1], b = outside[j];

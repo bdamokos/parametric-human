@@ -198,7 +198,7 @@ export function createGarmentMotion(figure) {
       for (const apply of piece.apply) apply(frame);
       if (!frame.hidden) piece.surface.update();
     }
-    layers.settle([figure.lod[1].some(mesh => mesh.visible && !figure.lod[0].includes(mesh)) ? 1 : 0], fastening?.open > 0);
+    layers.settle(+figure.lod[1].some(mesh => mesh.visible && !figure.lod[0].includes(mesh)), fastening?.open > 0);
     fresh = false;
     return fastening;
   }
