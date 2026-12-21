@@ -5,7 +5,8 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman, contract, createHelperDriver } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { createIdleLife, evaluateLocomotionPose, planFootsteps, solveArmClearance } from 'parametric-human/solvers';
+import { createGarmentMotion, createIdleLife, evaluateLocomotionPose, evaluateSitToStandPose, planFootsteps, planSitToStand,
+  solveArmClearance } from 'parametric-human/solvers';
 import { firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -83,6 +84,21 @@ test('free arms follow the figure through scaling, yaw, LOD changes and absolute
   assert.ok(bones.upperarm_l.quaternion.angleTo(rest) < 1e-6);
 });
 
+test('contact eases in with a fractional side', t => {
+  const h = assembleHuman(syntheticHuman(), { wardrobe: ['peacoat', 'trousers'] });
+  t.after(() => h.dispose());
+  const straight = { shoulder_l: { abduct: 0 }, shoulder_r: { abduct: 0 } };
+  let last;
+  for (let i = 0; i <= 200; i++) {
+    h.setPose({ joints: straight });
+    const { left, right } = solveArmClearance(h.skeleton, { left: i / 200, right: false });
+    assert.equal(right, 0);
+    if (i) assert.ok(left >= last - 1e-4 && left < last + .02, 'lift jumped at ' + i / 200);
+    last = left;
+  }
+  assert.ok(last > .05);
+});
+
 function checkMotion(h) {
   const check = surfaces(h);
   function separated(phase) {
@@ -141,6 +157,31 @@ for (const file of folder ? await readdir(folder) : []) {
     });
   }
   for (const [build, wardrobe] of [['muscular', ['puffer_jacket', 'jeans']], ['soft', ['hoodie', 'a_line_skirt']]]) {
+    test(file + ' ' + build + ' hangs naturally in ' + wardrobe.join(' and '), t => {
+      const h = assembleHuman(base, { build, wardrobe });
+      t.after(() => h.dispose());
+      const { bones, skeleton } = h, check = surfaces(h), helpers = createHelperDriver(h);
+      const lean = (s, from, to) => {
+        const d = at(bones[to + '_' + s]).sub(at(bones[from + '_' + s]));
+        return Math.atan2(s === 'l' ? d.x : -d.x, -d.y);
+      };
+      // Bulk under the arm carries the elbow out. The forearm still hangs.
+      const upper = lean('l', 'upperarm', 'lowerarm'), fore = lean('l', 'lowerarm', 'hand');
+      assert.ok(upper > .15 && fore > -.05 && fore < .6 * upper, 'forearm leans ' + fore + ' under ' + upper);
+      assert.ok(Math.abs(lean('r', 'upperarm', 'lowerarm') - upper) < .035);
+      const rest = at(bones.hand_l).sub(at(bones.pelvis));
+      for (const spine of [{ lean: 30 }, { lean: -20 }, { side: 25 }, { side: -25 }, { twist: 35 }]) {
+        h.setPose({ joints: { spine } });
+        assert.ok(!check(), JSON.stringify(spine) + ' puts an arm through the clothes');
+      }
+      // Chair transfers end in the same hang.
+      h.setPose({});
+      const plan = planSitToStand({ skeleton });
+      evaluateSitToStandPose(skeleton, plan, plan.duration);
+      helpers();
+      assert.ok(!check(), 'crossing after standing up');
+      assert.ok(at(bones.hand_l).sub(at(bones.pelvis)).distanceTo(rest) < .04, 'hand moved ' + at(bones.hand_l).sub(at(bones.pelvis)).distanceTo(rest));
+    });
     test(file + ' ' + build + ' clears ' + wardrobe.join(' and '), t => {
       const h = assembleHuman(base, { build, wardrobe, quality: 'standard' });
       t.after(() => h.dispose());
@@ -148,4 +189,13 @@ for (const file of folder ? await readdir(folder) : []) {
       checkMotion(h);
     });
   }
+  test(file + ' settles a pleated skirt against the hand beside it', t => {
+    const h = assembleHuman(base, { build: 'soft', wardrobe: ['oxford_shirt', 'pleated_skirt'] });
+    t.after(() => h.dispose());
+    const motion = createGarmentMotion(h);
+    h.setPose({ joints: { hip_l: { raise: 32 }, knee_l: { flex: 22 }, hip_r: { raise: -18 }, knee_r: { flex: 14 } } });
+    motion.settle();
+    const hit = surfaces(h)();
+    assert.ok(!hit, hit && hit.meshA.material.name + ' crosses ' + hit.meshB.material.name);
+  });
 }

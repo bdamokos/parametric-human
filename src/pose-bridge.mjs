@@ -6,7 +6,7 @@ import { contract } from './contract.mjs';
 import { aimAngles, createGazeDriver, gazeOf } from './gaze.mjs';
 import { createHelperDriver } from './helpers.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
-import { solveArmClearance } from './shared/arm-clearance.mjs';
+import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
 import { contactSurfaces } from './shared/cloth.mjs';
 import { rhythmFromDirection } from './shared/scapulohumeral.mjs';
 import { groundPose } from './support-fit.mjs';
@@ -49,6 +49,46 @@ function bodyFrames({ spine = {}, head = {}, neck = {}, ...joints }) {
   return frames;
 }
 
+// A free arm drops from a leaning chest. The shoulder carries it part of the
+// way and turns it with the trunk.
+function hangingArm(chest, s, sign) {
+  const plumb = new Quaternion(0, chest.y, 0, chest.w).normalize();
+  const upperarm = chain(blend(chest, plumb, .8), turn(Z, sign * hang.abduct), turn(X, hang.back), turn(Y, -sign * hang.roll));
+  const lowerarm = chain(upperarm, turn(X, -hang.flex), turn(Y, sign * hang.supinate));
+  const hand = chain(lowerarm, turn(X, hang.wrist), turn(Y, sign * hang.hand));
+  return { ['upperarm_' + s]: upperarm, ['lowerarm_' + s]: lowerarm, ['hand_' + s]: hand };
+}
+
+// The fingers of a hanging hand curl a little more towards the last one and
+// close their fan. The thumb drops beside the index finger. Constant local
+// rotations, measured from the straightened hand with its palm facing in.
+const curl = { index: [3, 11, 7], middle: [6, 15, 9], ring: [9, 18, 10], pinky: [10, 19, 10] };
+const thumb = [[.60, -.60, .53], [.42, -.79, .45], [.22, -.91, .35]];
+function hangingHand(bones, bind, s, sign) {
+  const straight = bind['hand_' + s].q.clone().multiply(worldRotation(bones['hand_' + s]).invert()), result = [];
+  for (const digit of ['thumb', ...Object.keys(curl)]) {
+    const joints = [1, 2, 3].map(k => bones[digit + '_0' + k + '_' + s]);
+    if (!joints.every(Boolean)) continue;
+    const at = joints.map(worldPoint), along = at.map((p, k) => (k < 2 ? at[k + 1].clone().sub(p) : p.clone().sub(at[1]))
+      .normalize().applyQuaternion(straight));
+    let parent = bind['hand_' + s].q, bend = 0;
+    joints.forEach((bone, k) => {
+      const frame = new Quaternion();
+      if (digit === 'thumb') {
+        const [inward, down, forward] = thumb[k];
+        frame.setFromUnitVectors(along[k], new Vector3(-sign * inward, down, forward).normalize());
+      } else {
+        bend += curl[digit][k];
+        frame.copy(rz(-sign * bend)).multiply(turn(X, .55 * Math.atan2(along[0].z, -along[0].y)));
+      }
+      const world = frame.multiply(straight).multiply(worldRotation(bone));
+      result.push([bone, parent.clone().invert().multiply(world).normalize()]);
+      parent = world;
+    });
+  }
+  return result;
+}
+
 // Shoulder-girdle rhythm. The lift fades for an arm swung behind the chest,
 // except when it is raised high.
 export function clavicleLift(chest, upperarm) {
@@ -79,10 +119,12 @@ export function createPoseBridge(figure, options = {}) {
     const axis = bind[to + '_' + s].p.clone().sub(start.p).normalize();
     start.q.premultiply(new Quaternion().setFromUnitVectors(axis, DOWN));
   }
+  const hands = sides.map(([s, sign]) => hangingHand(bones, bind, s, sign));
   const collars = sides.map(([s, sign]) => ({
     side: s, sign, axis: bind['upperarm_' + s].p.clone().sub(bind['clavicle_' + s].p).normalize(),
   }));
-  let world = new Quaternion();
+  const armBones = sides.flatMap(([s]) => ['upperarm_', 'upperarm_half_', 'lowerarm_', 'hand_'].map(n => bones[n + s])).filter(Boolean);
+  let world = new Quaternion(), hanging = null;
 
   function place(name, frame) {
     const bone = bones[name];
@@ -142,19 +184,17 @@ export function createPoseBridge(figure, options = {}) {
       .sub(hip.clone().multiplyScalar(root.scale.x).applyQuaternion(world));
     root.updateMatrixWorld(true);
 
-    // Reserve explicitly controlled limbs for the caller. A slight bend
-    // lets the free hand hang below the shoulder in the sagittal plane.
+    // Reserve explicitly controlled limbs for the caller.
     const standing = contactSurfaces.has(figure.skeleton) && !entry.seat && entry.base !== 'kneel' && entry.base !== 'floor_sit';
-    const joints = { ...entry.joints }, free = {};
-    for (const [s] of sides) {
+    const joints = entry.joints ?? {}, free = { up: Y.clone().applyQuaternion(world) };
+    const { chest, head, ...frames } = bodyFrames(joints);
+    sides.forEach(([s, sign], i) => {
       const auto = standing && !joints['shoulder_' + s] && !joints['elbow_' + s] && !joints['wrist_' + s];
       free[s === 'l' ? 'left' : 'right'] = auto;
-      if (auto) {
-        joints['shoulder_' + s] = { raise: -3 };
-        joints['elbow_' + s] = { flex: 8 };
-      }
-    }
-    const { chest, head, ...frames } = bodyFrames(joints);
+      if (!auto) return;
+      Object.assign(frames, hangingArm(chest, s, sign));
+      for (const [bone, q] of hands[i]) bone.quaternion.copy(q);
+    });
     for (const [name, share] of Object.entries(trunkShares)) place(name, blend(identity, chest, share));
     for (const { side, sign, axis } of collars) {
       const arm = frames['upperarm_' + side], lift = clavicleLift(chest, arm);
@@ -170,18 +210,37 @@ export function createPoseBridge(figure, options = {}) {
     for (const [name, frame] of Object.entries(frames)) place(name, frame);
     placeHead(chest, head);
     driveHelpers();
+    hanging = null;
     if (free.left || free.right) {
-      // Sample the skinned armhole, then follow the corrected swing.
-      solveArmClearance(figure.skeleton, free);
-      driveHelpers();
+      hanging = { free, arms: armBones.map(b => b.quaternion.clone()) };
+      sampleClothes(figure.skeleton);
+      restArms();
     }
     root.updateMatrixWorld(true);
     return { height };
   }
 
-  return function setPose(entry, level) {
+  // Sample the skinned armhole, then follow the corrected swing.
+  function restArms() {
+    solveArmClearance(figure.skeleton, hanging.free);
+    driveHelpers();
+  }
+
+  // The clothes drape once the body is posed. Where that moves them, let the
+  // arms down again on their final shape.
+  function settleArms() {
+    if (!hanging || sampleClothes(figure.skeleton) < 1e-6) return;
+    armBones.forEach((b, i) => b.quaternion.copy(hanging.arms[i]));
+    root.updateMatrixWorld(true);
+    driveHelpers();
+    restArms();
+    root.updateMatrixWorld(true);
+  }
+
+  function setPose(entry, level) {
     const controls = figure.updateControls?.(entry, level);
     const state = groundPose(figure, apply, entry, options);
     return { ...state, ...look(entry), ...controls };
-  };
+  }
+  return Object.assign(setPose, { settleArms });
 }
