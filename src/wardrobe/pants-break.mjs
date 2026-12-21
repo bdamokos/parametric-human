@@ -17,9 +17,10 @@ const { clamp, smoothstep } = MathUtils;
 const { cos, floor, max, min, sin, sqrt, PI } = Math;
 
 // Areal density kg/m², bending rigidity N m, weft and diagonal compliance
-// m/N, friction against leather, seams and laces.
+// m/N, friction against leather, seams and laces. A felled denim hem is
+// thicker than a blind one.
 const cloths = {
-  denim: { density: .41, bend: 2.7e-4, weft: 2e-5, bias: 5e-4, grip: .75 },
+  denim: { density: .41, bend: 2.7e-4, weft: 2e-5, bias: 5e-4, grip: .75, hem: .0102 },
   wool: { density: .27, bend: 8e-5, weft: 6e-5, bias: 1.4e-3, grip: .62 },
   hopsack: { density: .25, bend: 7e-5, weft: 6e-5, bias: 1.6e-3, grip: .58 },
   twill: { density: .28, bend: 1.4e-4, weft: 3e-5, bias: 8e-4, grip: .68 },
@@ -35,7 +36,7 @@ const thick = .0066;
 
 // One leg's shell. The draft supplies its rest shape in metres.
 function legShell({ draft, lower, sign, ball }, colliders, spec) {
-  const { density, bend, weft, bias, grip } = cloths[spec.weave];
+  const { density, bend, weft, bias, grip, hem = .0076 } = cloths[spec.weave];
   const rest = Float64Array.from(draft), x = rest.slice(), v = new Float64Array(rest.length);
   const id = (i, j) => (i + cols) % cols + cols * j;
   const length = (a, b) => Math.hypot(rest[3 * a] - rest[3 * b], rest[3 * a + 1] - rest[3 * b + 1], rest[3 * a + 2] - rest[3 * b + 2]);
@@ -267,7 +268,7 @@ function legShell({ draft, lower, sign, ball }, colliders, spec) {
     clear(base, moving, turn) {
       back.copy(turn).conjugate();
       for (let j = 0; j < layers - 2; j++) {
-        const margin = .0076 - .0020 * smoothstep(j * span / (layers - 1), .014, .06);
+        const margin = hem - .0020 * smoothstep(j * span / (layers - 1), .014, .06);
         for (let k = 3 * j * fine; k < 3 * (j + 1) * fine; k += 3) {
           let px = base[k] + moving[k], py = base[k + 1] + moving[k + 1], pz = base[k + 2] + moving[k + 2];
           const shaft = colliders.shin ? margin - colliders.shin.contact(px, py, pz, n) : 0;

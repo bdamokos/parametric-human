@@ -194,8 +194,9 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     // On the bent lap the scoop opens sideways. Pushing its lip
     // forward a second time would fold the front through the lining.
     if (linen && drop > 0 && t >= .125 && t <= 1) relief = 0;
-    const outseam = abs(1 - t), seamWeight = dinner ? 0 : smoothstep(drop, 0, .007) * smoothstep(h, cuff, cuff + .005);
-    fullness += seamWeight * (.0011 * bell((outseam - .021) / .017) - .0014 * bell(outseam / .010));
+    const outseam = abs(1 - t), seamWeight = dinner ? 0 : smoothstep(drop, 0, .007);
+    // Pressing flattens the seam where it turns under at the hem.
+    fullness += seamWeight * smoothstep(h, cuff, cuff + .005) * (.0011 * bell((outseam - .021) / .017) - .0014 * bell(outseam / .010));
     light *= 1 + seamWeight * (.075 * bell((outseam - .023) / .015) - .33 * bell(outseam / .012));
     const inseam = bell((2 - outseam) / .017) * gap;
     fullness -= .0010 * inseam;
