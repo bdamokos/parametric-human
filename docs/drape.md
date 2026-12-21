@@ -28,7 +28,7 @@ The solve carries no velocity between poses, so seeking is repeatable. It ignore
 `setPose` also drapes the [wardrobe patterns](wardrobe.md) at every quality tier. The result depends on the pose alone, so jumping to a frame gives the same folds as playing up to it.
 
 - Long sleeves fold over a closing elbow as a small shell of cloth. The crook closes first, and soft rolls fan out from it onto both sides of the sleeve. Quilted sleeves form fewer, fatter rolls. Under a raised arm the cloth hangs between the ribs and the sleeve.
-- Hanging tops and coats settle over the clothes beneath them. Over a raised thigh the front lies on the lap at its cut length. An undone blazer hangs from two free edges. Only the LOD on display is settled.
+- Hanging tops and coats settle over the clothes beneath them. Over a raised thigh the front lies on the lap at its cut length. An undone blazer hangs from two free edges.
 
 ## Animate fitted clothing
 
