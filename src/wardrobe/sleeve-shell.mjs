@@ -75,7 +75,9 @@ function halfArm(profile, sign, half, reach) {
     const beta = lerp(b0, b1, min(1, (-d - d0) / (d1 - d0))), r = cap(beta);
     return [-r * sin(beta), -r * cos(beta)];
   }
-  return { sign, T, C, S, alpha, r0, crook, mean, inner, bulge, cap, outer };
+  // Filling holds the cloth out where plain cloth pulls straight.
+  const core = .90 + .08 * fill;
+  return { sign, T, C, S, alpha, r0, crook, mean, inner, bulge, cap, core, outer };
 }
 
 // One garment's sleeve, ready to solve at any bend. The threads and their
@@ -223,7 +225,7 @@ export function sleeveShell(profile, { cuff, length, seed = 1 }) {
       const lo = new Float64Array(cells + 2), hi = new Float64Array(cells + 2), wide = new Float64Array(cells + 2);
       for (let i = 0; i < cells + 2; i++) {
         const a = i * span / cells, R = .88 * limb.mean(a);
-        lo[i] = -R - limb.bulge(a);
+        lo[i] = -(limb.core - .02) * limb.mean(a) - limb.bulge(a);
         hi[i] = max(.25 * R, softMin(R, max(0, a * T + limb.sign * press * smoothstep(a, .055, .165) / C) - .001, .01));
         wide[i] = .97 * R * sqrt(max(1, 2 - ((hi[i] - lo[i]) / (2 * R)) ** 2));
       }
@@ -238,7 +240,7 @@ export function sleeveShell(profile, { cuff, length, seed = 1 }) {
       if (a < 0) {
         // Round the point of the elbow the section turns with the cloth.
         if (w > 0) return;
-        near = -.90 * limb.cap(min(atan2(-a, -w), limb.alpha));
+        near = -limb.core * limb.cap(min(atan2(-a, -w), limb.alpha));
         x = -sqrt(a * a + w * w);
       }
       const c = (near + far) / 2, h = (far - near) / 2, e = ((x - c) / h) ** 2 + (s / g) ** 2;
