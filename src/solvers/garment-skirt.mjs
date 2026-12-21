@@ -232,11 +232,36 @@ function leg(figure, side, fit) {
   };
 }
 
+// A swinging panel gives way to a hand hanging beside it. The hand is a flat
+// paddle from the wrist to the bent fingers, with its palm at the fabric.
+function paddle(figure, side) {
+  const wrist = new Vector3(), axis = new Vector3(), gap = new Vector3();
+  const hand = figure.bones['hand_' + side], finger = figure.bones['middle_03_' + side];
+  return {
+    update(toPattern) {
+      wrist.setFromMatrixPosition(hand.matrixWorld).applyMatrix4(toPattern);
+      axis.setFromMatrixPosition(finger.matrixWorld).applyMatrix4(toPattern).sub(wrist);
+    },
+    collide(p, delta, side, front, margin) {
+      gap.copy(p).add(delta).sub(wrist);
+      gap.addScaledVector(axis, -clamp(gap.dot(axis) / axis.lengthSq(), 0, 1));
+      const out = gap.x * side + gap.z * front, depth = out + .035 + margin;
+      if (depth <= 0 || depth > .14) return;
+      const beside = sqrt(max(0, gap.lengthSq() - out * out));
+      // Release the fabric before the hand could reach through to its back.
+      const push = depth * (1 - smoothstep(beside, .08, .14)) * (1 - smoothstep(depth, .08, .14));
+      delta.x -= push * side;
+      delta.z -= push * front;
+    },
+  };
+}
+
 export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, moving) {
   const { length, hip, thigh, rise } = fit;
   const positions = mesh.geometry.attributes.position.array;
   const { nodes, offsets, apply, around } = lattice(cloth, length, moving, flared);
   const map = skin(mesh), left = leg(figure, 'l', fit), right = leg(figure, 'r', fit);
+  const hands = [paddle(figure, 'l'), paddle(figure, 'r')];
   const ties = tails.map(tail => beltTail(tail, positions, map));
   for (const { start, rows, cols } of tails) moving.fill(1, start, start + (rows + 1) * (cols + 1));
   const freedom = .32 + .68 * sqrt(flare / .152);
@@ -279,6 +304,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
     const angle = twist(frame, clamp(-turn * .067, -.26, .26));
     const out = spread(frame, min(.034, .0036 * turn * turn));
     if (!frame.hidden) map.update(frame.toPattern);
+    for (const hand of hands) hand.update(frame.toPattern);
     const seat = lap * smoothstep(min(left.thigh.y, right.thigh.y) / thigh, -.43, .14);
     for (let i = 0; i < ties.length; i++) ties[i](frame, lag, seat);
     if (frame.hidden) return;
@@ -336,6 +362,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
       }
       left.collide(p, delta, margin, give, guide);
       right.collide(p, delta, margin, give, guide);
+      if (!lap) for (const hand of hands) hand.collide(p, delta, side, front, depth);
       if (drape) {
         delta.add(p);
         p.fromArray(positions, id * 3).applyMatrix4(transform);
