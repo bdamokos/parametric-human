@@ -62,32 +62,42 @@ test('curl cards carry coiled fibres and stay within the standard budgets', () =
 
 // Measure over the protruding helix, independently of the scalp envelope.
 // A single stray strand in an otherwise bare strip does not count as cover.
+function checkEarNap(human, gap = .008) {
+  human.root.updateMatrixWorld(true);
+  const skin = human.lod[0].find(m => m.material.name === 'Human_skin');
+  const cards = meshes(human, 0).find(m => m.material.map);
+  const at = (mesh, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld);
+  const body = Array.from({ length: skin.geometry.attributes.position.count }, (_, i) => at(skin, i));
+  const hairs = Array.from(new Set(cards.geometry.index.array), i => at(cards, i));
+  for (const side of [-1, 1]) {
+    const ear = human.socket(side > 0 ? 'ear_l' : 'ear_r').getWorldPosition(new Vector3());
+    const rim = body.filter(p => side * (p.x - ear.x) > .002 && Math.abs(p.z - ear.z) < .025 &&
+      p.y > ear.y && p.y < ear.y + .065).sort((a, b) => b.y - a.y)[0];
+    assert.ok(rim);
+    for (const dz of [-.006, 0, .006]) {
+      const close = hairs.filter(p => Math.abs(p.z - rim.z - dz) < .003 && p.y > rim.y &&
+        p.y < rim.y + gap && Math.abs(p.x - ear.x) < .013);
+      assert.ok(close.length > 10, human.quality + ' leaves a bare strip above ear ' + side + ' at ' + dz);
+    }
+  }
+}
+
 for (const family of process.env.HUMAN_BASES ? ['female', 'male'] : []) {
   test(family + ' afro tapers to both ears and leaves room for frames and processors', async () => {
     const base = await loadHuman(join(process.env.HUMAN_BASES, family + '_base.glb'));
     for (const quality of ['standard', 'studio']) {
       const human = assembleHuman(base, { hair: 'afro', quality });
-      const skin = human.lod[0].find(m => m.material.name === 'Human_skin');
-      const cards = meshes(human, 0).find(m => m.material.map);
-      const positions = mesh => Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) =>
-        mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
-      const body = positions(skin), hairs = positions(cards);
-      for (const side of [-1, 1]) {
-        const ear = human.socket(side > 0 ? 'ear_l' : 'ear_r').getWorldPosition(new Vector3());
-        const rim = body.filter(p => side * (p.x - ear.x) > .002 && Math.abs(p.z - ear.z) < .025 &&
-          p.y > ear.y && p.y < ear.y + .065).sort((a, b) => b.y - a.y)[0];
-        assert.ok(rim);
-        for (const dz of [-.006, 0, .006]) {
-          const close = hairs.filter(p => Math.abs(p.z - rim.z - dz) < .003 && p.y > rim.y &&
-            p.y < rim.y + .008 && Math.abs(p.x - ear.x) < .013);
-          assert.ok(close.length > 10, quality + ' leaves a bare strip above ear ' + side + ' at ' + dz);
-        }
-      }
+      checkEarNap(human);
       human.dispose();
     }
-    for (const accessories of [['glasses', 'hearing_aid', { id: 'cochlear_implant', socket: 'ear_r' }],
-      ['cat_eye', 'hearing_aid_classic']]) {
+    const panto = [
+      ['glasses'],
+      ['glasses', { id: 'cochlear_implant', socket: 'ear_l' }],
+      ['glasses', 'hearing_aid', { id: 'cochlear_implant', socket: 'ear_r' }],
+    ];
+    for (const accessories of [...panto, ['cat_eye', 'hearing_aid_classic']]) {
       const human = assembleHuman(base, { quality: 'studio', hair: 'afro', accessories });
+      if (panto.includes(accessories)) checkEarNap(human, .009);
       for (const [level, lod] of human.lod.entries()) {
         human.setLOD(level);
         const gear = lod.filter(m => m.material.name.startsWith('Accessory_') || m.material.name === 'Human_skin');

@@ -4,13 +4,13 @@
 import {
   CatmullRomCurve3, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MathUtils, MeshStandardMaterial,
 } from 'three';
-import { columns } from '../accessories/kit.mjs';
 import { catalog as eyewear } from '../accessories/eyewear.mjs';
+import { columns } from '../accessories/kit.mjs';
 import { worldPoint } from '../math.mjs';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { generator, strandCards } from '../strands.mjs';
-import { cap, defineStyle, fringe, fringeBands, hairlineHeight, tau, v } from './kit.mjs';
+import { cap, defineStyle, fringe, fringeBands, generatedHair, hairlineHeight, tau, v } from './kit.mjs';
 
 // Ringlets that reach the neck hide the ears and the nape.
 const open = { brow: fringeBands.brow, sideburn: fringeBands.sideburn };
@@ -188,6 +188,9 @@ function mass(hair, fit, low, depth, shade, relief) {
   }
 }
 
+const templeTurn = a => smoothstep(a, .73, .97) * (1 - smoothstep(a, 1.1, 1.28));
+const behindEar = a => smoothstep(a, 1.59, 1.96) * (1 - smoothstep(a, 2.33, 2.53));
+
 // A mass of short coils standing off the scalp, as deep as `depth(turn, t)`.
 // Each clump is a small ringlet rooted in the dark body. Flat tufts of coiled
 // fibres fill in between them and fray the outline.
@@ -250,7 +253,9 @@ function coils(hair, fit, low, random, { depth, count, radius, pitch, band, spla
     // Most tufts lie low over the dark body and hide it. The rest stand up
     // through the coils.
     const rise = random() ** 2, tilt = .06 + (.3 + .65 * rise) * random(), spin = tau * random();
-    const size = scale * (13 + 12 * random()) * min(1, reach / 25);
+    // Shorten the tuft where the tucked rim turns sharply into the nape.
+    const tuckShare = tuck ? behindEar(min(turn, tau - turn)) * smoothstep(t, .73, .88) : 0;
+    const size = scale * (13 + 12 * random()) * min(1, reach / 25) * (1 - .63 * tuckShare);
     const height = max(4 + .15 * size, reach * (core + (1 - core) * (.04 + .86 * rise)));
     const lane = [0, 1, 1, 2, 2, 3][i % 6];
     if (reach < 7) continue;
@@ -531,21 +536,35 @@ function drape(x, y, z) {
 // Close-cropped coils in place of combed strands: short cards shingled over
 // the cap, shorter and sparser towards the hairline, where the cut fades
 // into the skin.
-function nap(studio, low) {
+function nap(studio, low, tapered = false) {
   const cards = strandCards(studio, low), random = generator(457);
   function hairline(point, centre) {
     const rings = low ? 6 : 13;
     for (let k = 0; k < rings; k++) {
       const inward = k / (rings - 1), count = Math.round((low ? 44 : 96) * (1 - .5 * inward));
       for (let i = 0; i < count; i++) {
-        const a = tau * (i + random()) / count, start = 1 - .8 * inward - .05 * random();
-        const reach = .06 + .09 * random(), drift = .12 * (random() - .5), wide = tau / count * (.6 + .5 * random());
+        const a = tau * (i + random()) / count, outline = 1 - .8 * inward - .05 * random();
+        // A wide card across a steep turn in the hairline trails onto
+        // bare skin. Keep the nap short around the temples and nape.
+        const turn = min(a, tau - a);
+        const rear = tapered ? behindEar(turn) : 0;
+        const temple = tapered ? templeTurn(turn) : 0;
+        const pinch = max(rear, .8 * temple);
+        const start = outline - (.11 * rear + .026 * temple) * (1 - inward);
+        let reach = .06 + .09 * random();
+        const drift = .12 * (random() - .5), wide = tau / count * (.6 + .5 * random());
+        if (pinch) {
+          const chord = point(a, start).distanceTo(point(a + drift, start - reach));
+          reach *= lerp(1, min(1, 10 / chord), pinch);
+        }
         const lane = inward < .1 ? 2 + i % 2 : inward < .26 ? 1 + i % 2 : i % 2;
         strip(cards, random, lane, [0, .5, 1].map(s => {
           const arc = start - reach * s, p = point(a + drift * s, arc);
+          const across = point(a + drift * s + wide, arc).sub(p);
+          if (pinch) across.clampLength(0, lerp(across.length(), 2.7, pinch));
           return {
             centre: p.clone().addScaledVector(p.clone().sub(centre).normalize(), (low ? 2.4 : .4) + (1.2 + 2.4 * inward) * sin(PI * (.2 + .8 * s))),
-            across: point(a + drift * s + wide, arc).sub(p),
+            across,
           };
         }));
       }
@@ -573,7 +592,6 @@ const coily = { cards: nap, strands: strands('coily'), structure: 'coily', rough
 function earNap(hair, fit, low) {
   const { figure, origin, centre } = fit, { cards } = hair;
   if (!cards) return;
-  const glasses = figure.recipe.accessories?.some(a => eyewear.some(frame => frame.id === (a.id ?? a)));
   const random = generator(613);
   const skin = figure.lod[0].find(m => m.material.name === contract.asset.materials.skin);
   const points = fittedPositions(skin), index = (skin.geometry.userData.fullIndex ?? skin.geometry.index).array;
@@ -590,7 +608,7 @@ function earNap(hair, fit, low) {
     for (let i = 0; i < count; i++) {
       const z = lerp(-33, 39, (i + random()) / count);
       const dip = smoothstep(abs(z), 14, 36);
-      const edge = max(glasses ? -3 : -25, top + 3.2 - 12 * dip) + sin(.47 * z) + .6 * sin(1.3 * z);
+      const edge = top + 4.5 - 8 * dip + sin(.47 * z) + .6 * sin(1.3 * z);
       const depth = random(), y = lerp(edge, 19, depth);
       const x = max(...across(y, z).map(a => side * a));
       if (!Number.isFinite(x)) continue;
@@ -603,29 +621,126 @@ function earNap(hair, fit, low) {
         band: (low ? 3.8 : 2.8) * scale, bands: 1, lane: depth < .14 ? 2 : depth < .5 ? 1 : 0 });
     }
   }
-  // With spectacles, comb the front of the sideburn up above the arms.
-  // Ease the whole lock upwards to keep the fine tips separated.
-  if (glasses) for (let k = 0; k < cards.positions.length; k += 3) {
-    const x = cards.positions[k], y = cards.positions[k + 1], z = cards.positions[k + 2];
-    const lift = smoothstep(abs(x), 42, 58) * smoothstep(z - centre.z, -38, -12);
-    const h = y - centre.y - 5 * smoothstep(z - centre.z, 18, 42);
-    if (h < 2) cards.positions[k + 1] += lift * (2 - h) ** 2 / (6 - h);
+}
+
+const frameMaterials = new Set(eyewear.flatMap(({ id }) =>
+  ['frame', 'hardware', 'rims', 'tips'].map(part => 'Accessory_' + id + '_' + part)));
+
+// The rail descends behind the helix, so follow its fitted section along z.
+// Use the actual frame and hinge in the shared head socket.
+function frameRail(figure) {
+  const head = figure.socket('head'), bins = new Map(), pitch = 2;
+  for (const mesh of figure.lod[0]) {
+    if (!frameMaterials.has(mesh.material.name) || mesh.parent !== head) continue;
+    const { attributes: { position }, index } = mesh.geometry;
+    const points = Array.from({ length: position.count }, (_, i) =>
+      v().fromBufferAttribute(position, i).applyMatrix4(mesh.matrix).multiplyScalar(1000));
+    for (let k = 0; k < index.count; k += 3) {
+      const corners = [points[index.getX(k)], points[index.getX(k + 1)], points[index.getX(k + 2)]];
+      const side = Math.sign(corners[0].x);
+      if (corners.some(p => side * p.x < 45 || p.z > 65)) continue;
+      const start = Math.floor(min(...corners.map(p => p.z)) / pitch), end = Math.floor(max(...corners.map(p => p.z)) / pitch);
+      for (let i = start; i <= end; i++) {
+        const a = i * pitch, b = a + pitch, key = i * 2 + (side > 0);
+        const box = bins.get(key) ?? { left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity };
+        function include(x, y) {
+          box.left = min(box.left, x);
+          box.right = max(box.right, x);
+          box.bottom = min(box.bottom, y);
+          box.top = max(box.top, y);
+        }
+        for (const [j, p] of corners.entries()) {
+          if (p.z >= a && p.z <= b) include(p.x, p.y);
+          const q = corners[(j + 1) % 3];
+          for (const z of [a, b]) if ((p.z < z && q.z > z) || (p.z > z && q.z < z)) {
+            const t = (z - p.z) / (q.z - p.z);
+            include(lerp(p.x, q.x, t), lerp(p.y, q.y, t));
+          }
+        }
+        bins.set(key, box);
+      }
+    }
+  }
+  return (low, high) => {
+    const gap = 1.15, side = high.x > -low.x;
+    const start = Math.floor((low.z - gap) / pitch), end = Math.floor((high.z + gap) / pitch);
+    let rise = 0;
+    for (let k = start; k <= end; k++) {
+      const box = bins.get(k * 2 + side);
+      if (!box || low.x > box.right + gap || high.x < box.left - gap || high.y < box.bottom - gap) continue;
+      rise = max(rise, box.top + gap - low.y);
+    }
+    return rise;
+  };
+}
+
+function combAroundFrames(figure) {
+  const rise = frameRail(figure), point = v();
+  for (const mesh of generatedHair(figure)) {
+    const { position, uv } = mesh.geometry.attributes;
+    if (!uv) continue;
+    let moved = false;
+    for (let start = 0, end = 1; end <= position.count; end++) {
+      if (end < position.count && uv.getY(end) >= uv.getY(end - 1)) continue;
+      const low = v(Infinity, Infinity, Infinity), high = v(-Infinity, -Infinity, -Infinity);
+      for (let i = start; i < end; i++) {
+        point.fromBufferAttribute(position, i).multiplyScalar(1000);
+        low.min(point);
+        high.max(point);
+      }
+      // Move the whole curl. Raising just the vertices inside the rail
+      // leaves its neighbours spanning the frame or folds the ribbon.
+      const lift = rise(low, high) * .001;
+      if (lift > 0) {
+        for (let i = start; i < end; i++) position.setY(i, position.getY(i) + lift);
+        moved = true;
+      }
+      start = end;
+    }
+    if (moved) {
+      position.needsUpdate = true;
+      mesh.geometry.computeVertexNormals();
+      if (mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      if (mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+    }
   }
 }
 
 // A rounded afro. The outline is fullest above the ears and at the back of
 // the crown, and rises steeply from the hairline.
-const afro = defineStyle('afro', ({ crown, fit, low }) => {
-  cap(crown, fit, { edge: { kind: 'coiled', seed: 67 } }, low);
+const roundedAfro = defineStyle('afro', ({ crown, fit, low }) => {
+  // The close temple nap supplies the sideburn transition.
+  const bands = { brow: fringeBands.brow, ear: [fringeBands.ear[0], 1.92], nape: [2.34, PI] };
+  cap(crown, fit, { edge: { kind: 'coiled', seed: 67, bands } }, low);
   coils(crown, fit, low, generator(211), {
     depth(turn, t) {
       const d = direction(turn, t);
-      return (50 + 14 * abs(d.x) + 6 * max(0, -d.z)) * smoothstep(1 - t, 0, .17) ** .6;
+      const angle = abs(MathUtils.euclideanModulo(turn + PI, tau) - PI);
+      const inset = .038 * behindEar(angle) * smoothstep(t, .76, .92) +
+        .043 * templeTurn(angle) * smoothstep(t, .87, .96);
+      return (50 + 14 * abs(d.x) + 6 * max(0, -d.z)) * smoothstep(1 - t - inset, 0, .17) ** .6;
     },
-    count: 800, radius: 4.4, pitch: 7.4, band: 5.2, splay: .6, core: .45, tufts: 900, tuck: true,
+    count: 800, radius: 4.4, pitch: 7.4, band: 5.2, splay: .6, core: .45, tufts: 900, overhang: 0, tuck: true,
   });
   earNap(crown, fit, low);
-}, coily);
+}, { ...coily, cards: (studio, low) => nap(studio, low, true) });
+
+const afro = {
+  ...roundedAfro,
+  install(context) {
+    roundedAfro.install(context);
+    const { figure } = context;
+    if (!figure.recipe.accessories?.some(a => eyewear.some(frame => frame.id === (a.id ?? a)))) return;
+    let fitted = false;
+    return {
+      afterPose() {
+        if (fitted) return;
+        fitted = true;
+        combAroundFrames(figure);
+      },
+    };
+  },
+};
 
 // Tight curls on top, fading into close-cut sides and back.
 const shortCurls = defineStyle('short_curls', ({ crown, fit, low }) => {

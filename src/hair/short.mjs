@@ -157,22 +157,25 @@ const combed = (d, off, x, z) => from(d, off).addScaledVector(v(x, 0, z), smooth
 function coat(hair, field, low, studio, {
   count, seed = 11, length, flow, lift = () => 1, volume, lane, density = () => 1, strands = l => l > 34 ? 4 : l > 12 ? 3 : 2,
   width = l => clamp(.16 * l, 2.4, 4.2), over = () => .025, stray = .25, layers = [.6, 1.05], flick = () => 0, margin = 0, even = .5,
+  roots, stepsAt = l => clamp(ceil(l / 9.5), 2, 8), minimum = .8,
 }) {
   const { cards } = hair;
   if (!cards) return;
   const random = generator(seed), base = studio ? 1.5 : .9, total = Math.round(count * (low ? .3 : studio ? 2 : 1));
   for (let i = 0; i < total; i++) {
-    const y = 1 - 1.86 * (i + random()) / total, r = sqrt(1 - y * y), a = i * 2.39996 + .4 * random();
-    const root = v(r * sin(a), y, r * cos(a)), rim = field.inside(root);
+    const [height, angle] = [random(), random()];
+    const [a, y] = roots ? roots(i, total, field, height, angle) : [i * 2.39996 + .4 * angle, 1 - 1.86 * (i + height) / total];
+    if (y >= 1) continue;
+    const r = sqrt(1 - y * y), root = v(r * sin(a), y, r * cos(a)), rim = field.inside(root);
     const pick = [random(), random(), random(), random(), random(), random(), random()];
     if (rim < -margin * field.open(root) || pick[0] >= density(root, rim)) continue;
     const l = length(root, rim) * (.78 + .44 * pick[1]);
-    if (l < .8) continue;
+    if (l < minimum) continue;
     const slope = lift(root, rim), layer = lerp(layers[0], layers[1], pick[2]);
     const level = max(.5, layer * volume(root, rim));
     const straight = l * slope / sqrt(1 + slope * slope) <= level;
     const reach = straight ? l / sqrt(1 + slope * slope) : l - .45 * level;
-    const steps = low ? clamp(ceil(l / 15), 1, 5) : clamp(ceil(l / 9.5), 2, 8);
+    const steps = low ? clamp(ceil(l / 15), 1, 5) : stepsAt(l);
     const sway = stray * (2 * pick[3] - 1), tip = flick(root, rim) * pick[4];
     const path = [{ d: root, h: base }], off = v(pick[5] - .5, 0, pick[6] - .5).multiplyScalar(.5);
     let d = root, run = 0;
@@ -284,6 +287,7 @@ function cut(spec) {
     });
     // Every root grows round the whorl, where the hair has the most to cover.
     const density = (d, rim) => lerp(1, spec.density?.(d, rim) ?? 1, smoothstep(d.distanceTo(whorl), .08, .3));
+    if (spec.stubble) coat(crown, field, low, studio, spec.stubble);
     coat(crown, field, low, studio, { lane: (d, rim, i) => lanes(rim, i, soft + taper * nape(d), length(d, rim) > 28), ...spec, volume, density });
     if (low) return spec.free?.(lengths, field, low);
     // Fine short hairs along the outline, sparser the further out they root.
@@ -299,8 +303,8 @@ function cut(spec) {
     const { front, back } = field.ear;
     fringe(crown, fit, low, {
       seed: spec.seed + 3, clip: { field, length }, flyaways: false,
-      bands: { brow: [0, front - .34], sideburn: [front - .34, front - .13],
-        ear: [front, back + .05], nape: [back + .18, PI] },
+      bands: { brow: [0, front - .34],
+        ...(!spec.stubble && { sideburn: [front - .34, front - .13], ear: [front, back + .05], nape: [back + .18, PI] }) },
     });
     // Loose hairs over the surface break the silhouette and the parting.
     coat(crown, field, low, studio, {
@@ -330,20 +334,51 @@ const buzz = cut({
 
 // Stubble that thins out to bare skin over the ears and nape and grades up
 // into the short sides, under a longer top brushed forward.
-const grade = rim => .33 * smoothstep(rim, .03, .5) + .67 * smoothstep(rim, .03, .5) ** 4;
+const fadeInset = (d, rim) => lerp(rim, min(rim, d.y + .22), smoothstep(abs(d.x), .68, .94));
+const grade = (d, rim) => smoothstep(fadeInset(d, rim), .015, .42);
+const fadeBlend = d => smoothstep(d.y + .14 * max(0, d.z), .44, .78);
+const fadeSides = {
+  count: 10400, seed: 47, even: 1, stray: .075, layers: [.92, 1.04],
+  // Stagger the short follicles in rows parallel to the hairline, where
+  // a uniform distribution over the crown leaves gaps in the stubble.
+  roots(i, total, field, height, angle) {
+    const around = ceil(sqrt(total * 10)), row = Math.floor(i / around);
+    const a = tau * (i % around + .5 * (row % 2) + .64 * angle) / around;
+    return [a, field.outline(a) + .65 * ((row + height) / ceil(total / around)) ** 1.32];
+  },
+  length: (d, rim) => .58 + 7.1 * grade(d, rim),
+  volume: (d, rim) => .55 + 1.6 * grade(d, rim),
+  lift: () => .21,
+  flow: d => fall(d, .24, .08),
+  width: l => .68 + .34 * l,
+  minimum: .4,
+  strands: () => 1,
+  stepsAt: l => l > 5 ? 2 : 1,
+  density(d, rim) {
+    const inset = fadeInset(d, rim);
+    const coverage = .55 * smoothstep(inset, 0, .035) + .45 * smoothstep(inset, .025, .31);
+    return coverage * (1 - smoothstep(fadeBlend(d), .63, 1));
+  },
+  lane(d, rim, i) {
+    const level = grade(d, rim) * 2.55;
+    return 3 - Math.floor(level + (i * .61803398875) % 1);
+  },
+};
 const fade = cut({
-  count: 9000, seed: 43, stray: .35, even: .75, wisps: 320, down: 0,
-  strands: l => l > 28 ? 4 : l > 10 ? 2 : 1, width: l => clamp(.16 * l, 3.2, 4.5),
-  edge: a => .34 + .05 * sin(3 * a + 1), solid: () => .2,
-  density: (d, rim) => (1 - .65 * top(d)) * max(top(d), smoothstep(rim, .02, .1)),
-  length: (d, rim) => lerp(3 + 6.5 * grade(rim), 34 + 8 * front(d), blend(d)),
-  volume: (d, rim) => lerp(.5 + 5 * grade(rim), 9 - 2 * front(d), blend(d)),
-  lift: d => lerp(.8, .6, top(d)),
-  flick: d => 3 * top(d),
-  flow: (d, off) => mix(fall(d), combed(d, off, .3 * sin(17 * d.x + 5 * d.z), .2 * sin(13 * d.z)), top(d)),
-  // As with the buzz, sparser cards make the more even stubble once combed into fibres.
-  lane: (d, rim, i, studio) => top(d) > .5 ? 1 + i % 2 : rim < .06 ? 3 : rim < .16 ? 2 + i % 2
-    : studio ? (i % 4 ? 2 : 1) : rim < .26 ? 2 - (i % 3 === 0) : rim < .36 ? 1 + i % 2 : i % 2,
+  count: 6400, seed: 43, stray: .11, even: .85, wisps: 0, down: 0, stubble: fadeSides,
+  strands: l => l > 26 ? 4 : l > 15 ? 2 : 1, width: l => clamp(.15 * l, 3.2, 4.5),
+  edge: a => .38 + .035 * sin(3 * a + 1), solid: () => .2,
+  density: (d, rim) => (.24 + .36 * fadeBlend(d)) * smoothstep(fadeBlend(d), .04, .5) * smoothstep(rim, .02, .2),
+  length: (d, rim) => lerp(4 + 8 * grade(d, rim), 34 + 8 * front(d), fadeBlend(d)),
+  volume: (d, rim) => lerp(.65 + 2.3 * grade(d, rim), 9 - 2 * front(d), fadeBlend(d)),
+  lift: d => lerp(.27, .62, fadeBlend(d)),
+  flick: d => 1.7 * fadeBlend(d),
+  flow(d, off) {
+    const around = smoothstep(abs(d.x), .52, .94);
+    const lay = mix(fall(d), v(0, -.85, -.48), around);
+    return mix(lay, combed(d, off, .3 * sin(17 * d.x + 5 * d.z), .2 * sin(13 * d.z)), fadeBlend(d) * (1 - .18 * around));
+  },
+  lane: (d, rim, i) => fadeBlend(d) > .6 ? i % 2 : 1 + i % 2,
 });
 
 // Scissor-tapered sides under a choppy top that is pushed forward into a
