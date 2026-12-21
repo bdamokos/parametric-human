@@ -22,7 +22,8 @@ const share = .5;
 // Newtons per metre for each sample. Onset and air in metres. The merged
 // outline already stands a few millimetres proud, which the air takes back.
 // The armpit is full of folded cloth, pinched harder than the open sides.
-const contact = { stiffness: 800, onset: .016, gap: -.006, fold: .006, pinch: 7 };
+// Bare hands touch lightly and keep more air than a sleeve.
+const contact = { stiffness: 800, onset: .016, gap: -.006, fold: .006, pinch: 7, palm: .006 };
 // Radii of the paraboloids over the worn surface, in height and in depth.
 // A swinging arm is too heavy to dip into every hollow it passes, so the
 // surface is drawn flatter along its path.
@@ -71,8 +72,8 @@ function calibrate(skeleton, surfaces) {
   const arms = { l: new Map(), r: new Map() }, trunks = { l: new Map(), r: new Map() };
   const shoulder = at('upperarm_l').clone().lerp(at('upperarm_r'), .5), length = at('upperarm_l').distanceTo(at('lowerarm_l'));
   const p = new Vector3(), q = new Vector3();
-  function keep(cells, key, reach, joints) {
-    if (reach > (cells.get(key)?.reach ?? 0)) cells.set(key, { reach, joints, p: p.clone() });
+  function keep(cells, key, reach, joints, source) {
+    if (reach > (cells.get(key)?.reach ?? 0)) cells.set(key, { reach, joints, source, p: p.clone() });
   }
   for (const mesh of surfaces) {
     // Coat tails count here even when excluded from seat and floor contact.
@@ -103,9 +104,9 @@ function calibrate(skeleton, surfaces) {
         keep(arms[bones[main].name.at(-1)], (main * 512 + row + 128) * 32 + sector + 10, a * Math.cos(angle) + b * Math.sin(angle), joints);
       } else {
         q.copy(p).sub(shoulder);
-        if (-q.y < .2 * length || -q.y > 3.2 * length) continue;
+        if (-q.y < .2 * length || -q.y > 4 * length) continue;
         const sector = Math.round(Math.atan2(q.z, Math.abs(q.x)) * 18 / Math.PI);
-        keep(trunks[q.x > 0 ? 'l' : 'r'], Math.floor(q.y / strip) * 32 + sector, Math.hypot(q.x, q.z), joints);
+        keep(trunks[q.x > 0 ? 'l' : 'r'], Math.floor(q.y / strip) * 32 + sector, Math.hypot(q.x, q.z), joints, { mesh, i });
       }
     }
   }
@@ -113,12 +114,28 @@ function calibrate(skeleton, surfaces) {
     inverse: boneInverses[bones.findIndex(b => b.name === 'spine_03')] };
   for (const [side, s, sign] of [['left', 'l', 1], ['right', 'r', -1]]) {
     const bone = name => skeleton.getBoneByName(name + '_' + s);
-    const arm = table([...arms[s].values()]), trunk = table([...trunks[s].values()]);
-    profile[side] = { sign, arm, trunk, points: new Float64Array(3 * trunk.n), parts: new Float64Array(20 * arm.n), slopes: new Float64Array(4 * arm.n),
+    const samples = [...trunks[s].values()], arm = table([...arms[s].values()]), trunk = table(samples);
+    const cloth = samples.map(({ source }, k) => ({ ...source, k: 3 * k })).filter(c => c.mesh.material.name !== 'Human_skin');
+    profile[side] = { sign, arm, trunk, cloth, points: new Float64Array(3 * trunk.n), parts: new Float64Array(20 * arm.n), slopes: new Float64Array(4 * arm.n),
       upper: bone('upperarm'), half: bone('upperarm_half'), lower: bone('lowerarm'), hand: bone('hand') };
   }
   profiles.set(skeleton, profile);
   return profile;
+}
+
+// Coat tails and lined hems take a new shape in each pose. Read the clothes
+// again where the arms may touch them and return the largest move in metres.
+export function sampleClothes(skeleton) {
+  const profile = profiles.get(skeleton), p = new Vector3();
+  let moved = 0;
+  if (profile) for (const { cloth, trunk: { rest } } of [profile.left, profile.right]) {
+    for (const { mesh, i, k } of cloth) {
+      Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(mesh.bindMatrix);
+      moved = Math.max(moved, Math.abs(p.x - rest[k]), Math.abs(p.y - rest[k + 1]), Math.abs(p.z - rest[k + 2]));
+      rest[k] = p.x; rest[k + 1] = p.y; rest[k + 2] = p.z;
+    }
+  }
+  return moved;
 }
 
 function skinPoint({ rest, bone, weight }, i, matrices, out) {
@@ -155,7 +172,7 @@ function outline({ trunk, points }, matrices, depth) {
   for (let i = 0; i < 3 * trunk.n; i += 3) {
     const x = points[i], y = points[i + 1], z = points[i + 2], near = Math.round(-y / grid.y);
     // The front and back of the body never reach a hanging arm.
-    if (near < -reach || near >= rows + reach || x < Math.max(-.1, top[row(y)] - .1)) continue;
+    if (near < -reach || near >= rows + reach || x < Math.max(-.3, top[row(y)] - .1)) continue;
     // Step a Gaussian along the columns by its second ratio, seven deviations
     // to either side.
     const middle = Math.round((grid.front - z) / grid.z), first = Math.max(0, middle - wide), last = Math.min(columns - 1, middle + wide);
@@ -260,16 +277,16 @@ function settle(side, profile, turned, scale, swing, amount) {
   const k = contact.stiffness * gain ** 4;
   let tilt = lift, turns;
   for (let pass = 0; ; pass++) {
-    const raised = rotation(Z, lift), palm = rotation(Z, tilt), axis = along.clone().applyQuaternion(raised);
+    const raised = rotation(Z, lift), hung = rotation(Z, tilt), axis = along.clone().applyQuaternion(raised);
     // Roll towards the plane through the new forearm. The slack of the elbow
     // takes up the other half. A straight elbow has no plane and keeps its roll.
-    const a = fore.clone().applyQuaternion(raised).projectOnPlane(axis), b = fore.clone().applyQuaternion(palm).projectOnPlane(axis);
+    const a = fore.clone().applyQuaternion(raised).projectOnPlane(axis), b = fore.clone().applyQuaternion(hung).projectOnPlane(axis);
     const roll = .5 * Math.atan2(v.crossVectors(a, b).dot(axis), a.dot(b) + .004);
     const shoulder = raised.multiply(rotation(along, roll));
-    turns = [shoulder, new Quaternion().slerp(shoulder, .5), palm.clone().multiply(rotation(fore, (1 - share) * roll)), palm];
+    turns = [shoulder, new Quaternion().slerp(shoulder, .5), hung.clone().multiply(rotation(fore, (1 - share) * roll)), hung];
     if (pass === passes) break;
     // Rigid motion of each share about its own joint.
-    const e = elbow.clone().applyQuaternion(shoulder), w = wrist.clone().sub(elbow).applyQuaternion(palm).add(e);
+    const e = elbow.clone().applyQuaternion(shoulder), w = wrist.clone().sub(elbow).applyQuaternion(hung).add(e);
     [[zero, zero], [zero, zero], [elbow, e], [wrist, w]].forEach(([from, to], i) => {
       m[i + 1].makeRotationFromQuaternion(turns[i]);
       v.copy(from).applyQuaternion(turns[i]).sub(to).negate().toArray(shifts, 4 * i + 4);
@@ -287,13 +304,14 @@ function settle(side, profile, turned, scale, swing, amount) {
         z += e[2] * px + e[6] * py + e[10] * pz + w * shifts[s + 2];
       }
       if (!boundary(y, z)) continue;
-      const pit = 1 - smoothstep(-y / length, .45, .95), depth = contact.gap + contact.fold * pit + edge[0] - x;
+      const pit = 1 - smoothstep(-y / length, .45, .95), palm = parts[o + 16];
+      const depth = contact.gap + contact.fold * pit + contact.palm * palm + edge[0] - x;
       if (depth < -.1) continue;
-      const low = parts[o + 12] + parts[o + 16], high = parts[o + 4] + .5 * parts[o + 8], slope = edge[1];
+      const low = parts[o + 12] + palm, high = parts[o + 4] + .5 * parts[o + 8], slope = edge[1];
       slopes[n++] = depth;
       slopes[n++] = high * (y + slope * x) + low * (e.y + slope * e.x);
       slopes[n++] = low * (y - e.y + slope * (x - e.x));
-      slopes[n++] = k * MathUtils.lerp(1, contact.pinch, pit);
+      slopes[n++] = k * (1 + (contact.pinch - 1) * pit + 2 * palm);
     }
     // Newton's method on the total energy. The onset of contact starts wide
     // and narrows, so no step runs past the surface before meeting it.

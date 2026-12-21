@@ -6,7 +6,7 @@ import { contract } from './contract.mjs';
 import { aimAngles, createGazeDriver, gazeOf } from './gaze.mjs';
 import { createHelperDriver } from './helpers.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
-import { hang, solveArmClearance } from './shared/arm-clearance.mjs';
+import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
 import { contactSurfaces } from './shared/cloth.mjs';
 import { rhythmFromDirection } from './shared/scapulohumeral.mjs';
 import { groundPose } from './support-fit.mjs';
@@ -123,7 +123,8 @@ export function createPoseBridge(figure, options = {}) {
   const collars = sides.map(([s, sign]) => ({
     side: s, sign, axis: bind['upperarm_' + s].p.clone().sub(bind['clavicle_' + s].p).normalize(),
   }));
-  let world = new Quaternion();
+  const armBones = sides.flatMap(([s]) => ['upperarm_', 'upperarm_half_', 'lowerarm_', 'hand_'].map(n => bones[n + s])).filter(Boolean);
+  let world = new Quaternion(), hanging = null;
 
   function place(name, frame) {
     const bone = bones[name];
@@ -209,18 +210,37 @@ export function createPoseBridge(figure, options = {}) {
     for (const [name, frame] of Object.entries(frames)) place(name, frame);
     placeHead(chest, head);
     driveHelpers();
+    hanging = null;
     if (free.left || free.right) {
-      // Sample the skinned armhole, then follow the corrected swing.
-      solveArmClearance(figure.skeleton, free);
-      driveHelpers();
+      hanging = { free, arms: armBones.map(b => b.quaternion.clone()) };
+      sampleClothes(figure.skeleton);
+      restArms();
     }
     root.updateMatrixWorld(true);
     return { height };
   }
 
-  return function setPose(entry, level) {
+  // Sample the skinned armhole, then follow the corrected swing.
+  function restArms() {
+    solveArmClearance(figure.skeleton, hanging.free);
+    driveHelpers();
+  }
+
+  // The clothes drape once the body is posed. Where that moves them, let the
+  // arms down again on their final shape.
+  function settleArms() {
+    if (!hanging || sampleClothes(figure.skeleton) < 1e-6) return;
+    armBones.forEach((b, i) => b.quaternion.copy(hanging.arms[i]));
+    root.updateMatrixWorld(true);
+    driveHelpers();
+    restArms();
+    root.updateMatrixWorld(true);
+  }
+
+  function setPose(entry, level) {
     const controls = figure.updateControls?.(entry, level);
     const state = groundPose(figure, apply, entry, options);
     return { ...state, ...look(entry), ...controls };
-  };
+  }
+  return Object.assign(setPose, { settleArms });
 }
