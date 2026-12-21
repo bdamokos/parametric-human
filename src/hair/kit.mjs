@@ -253,7 +253,7 @@ export function hairlineHeight(angle) {
 // comb of fine cards that breaks up its edge. `axis` is the height of the
 // point the flow lines converge on, `crest` lifts a swept front, `parted`
 // combs down from a parting and `tied` combs towards the axis.
-export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = false, tied = false, edge: transition = {} } = {}, low) {
+export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = false, tied = false, radial = true, edge: transition = {} } = {}, low) {
   const { centre, offset } = fit;
   const short = crest;
   const depth = Math.sqrt(1 - axis * axis);
@@ -297,7 +297,7 @@ export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = f
     const distance = 4.8 + 4 * temple + smoothstep(1 - t, -.025, .13) * (6 + 4 * d.y);
     return offset(d, distance);
   }
-  cards.hairline(comb, centre);
+  if (radial) cards.hairline(comb, centre);
   if (transition) fringe({ cards }, fit, low, { tied, ...transition });
 }
 
@@ -489,6 +489,21 @@ export function temple(cards, fit, path, guide, side, width, seed) {
         return u => p.clone().addScaledVector(forward, reach * fall + u * half * (1 - .7 * t ** 3));
       }, guide, run, random);
     }
+  }
+  // Split the front edge into small overlapping clumps between the
+  // sparse flyaways and the full-width lock. Their arcs peak at
+  // different levels and return to the guide below the cheek.
+  for (let i = 0; i < (cards.studio ? 24 : 12); i++) {
+    const a = top * random() * .55, b = lerp(eye, jaw, .6 + .4 * random());
+    const reach = width * (.64 + .68 * random()) + 6 * random(), lift = 2 + 6 * random();
+    const phase = tau * random(), half = .65 + .6 * random(), run = t => lerp(a, b, t);
+    cards.ribbon(16, i % 3 ? 2 : 1, t => {
+      const f = run(t), p = path(f), radial = p.clone().sub(centre).setY(0).normalize();
+      const direction = v(-side * radial.z, 0, side * radial.x);
+      const fan = smoothstep(t, 0, .27) * (1 - smoothstep(t, .5, 1));
+      p.addScaledVector(radial, lift * fan);
+      return u => p.clone().addScaledVector(direction, (reach + 4 * sin(phase + 7 * t)) * fan + half * u);
+    }, guide, run, random);
   }
   (cards.temples ??= []).push([start, cards.positions.length / 3]);
 }

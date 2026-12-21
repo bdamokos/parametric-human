@@ -286,7 +286,27 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
     const edge = fringe ? .6 : sqrt(max(.5, 1 - part * part - (hairlineHeight(part) + .04) ** 2));
     // It wanders a little on its way back over the crown.
     const drift = meander(look.seed + 101);
-    crown.parting = Array.from({ length: 25 }, (_, i) => fit.offset(direction(part + drift(i / 24), lerp(edge, -.3, i / 24)), 0));
+    const rootAt = u => direction(part + drift(u), lerp(edge, -.3, u));
+    crown.parting = Array.from({ length: 25 }, (_, i) => fit.offset(rootAt(i / 24), 0));
+    // Lay the short undercoat in the same fan as the lengths. A radial
+    // comb from the centre of the crown would cut across the parting.
+    if (crown.cards) {
+      const toss = generator(look.seed + 23), count = low ? 24 : studio ? 78 : 48;
+      for (const side of [-1, 1]) for (let i = 0; i < count; i++) {
+        const u = (i + toss()) / count, root = rootAt(u);
+        root.x += side * (.055 * toss() - .042);
+        const angle = lerp(.84, 2.3, u ** .92), end = v(side * sin(angle), .04, cos(angle));
+        const reach = .41 + .56 * toss(), lift = 5.2 + 1.8 * toss(), width = 3 + 3 * toss();
+        const arch = .1 + .05 * abs(part) + .04 * (toss() - .5);
+        const across = root.clone().cross(end).normalize(), base = 4.45 + .85 * toss();
+        crown.cards.ribbon(low ? 6 : 12, i % 3, t => {
+          const f = reach * t, d = root.clone().lerp(end, f);
+          d.y += arch * sin(PI * f);
+          const p = fit.offset(d, lerp(base, lift, smoothstep(t, 0, .26)));
+          return x => p.clone().addScaledVector(across, x * width * (.55 + .45 * sin(PI * t)));
+        });
+      }
+    }
     // The two sides meet flat at the parting, with roots that cross it, and
     // lie close over the skull down to the temples and the ears.
     for (const side of [-1, 1]) for (let k = 0; k < 11; k++) {
@@ -309,10 +329,10 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
     }
     // Short, fine hairs soften the hairline at the temples.
     if (!fringe) for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
-      const angle = part + side * (.42 + .15 * i + jitter(.06)), on = angle + side * (.45 + jitter(.1));
-      const high = hairlineHeight(angle) + .01 + .03 * random(), low = high + .06 - .2 * smoothstep(abs(angle), .3, .9);
+      const angle = part + side * (.42 + .15 * i + jitter(.06)), on = angle + side * (.32 + jitter(.08));
+      const high = hairlineHeight(angle) + .01 + .03 * random(), low = high + .03 - .30 * smoothstep(abs(angle), .3, .9);
       locks.push({ width: 8 + jitter(2), thickness: 2.2, key: 'hairline', scalp: true, wispy: true, core: false, steps: 10, spread: .5,
-        spec: { root: v(sin(angle), high, cos(angle)).normalize(), end: v(sin(on), low, cos(on)).normalize(), arch: .02, lean: 0, lifts: [3, 4.5, 4.5] } });
+        spec: { root: v(sin(angle), high, cos(angle)).normalize(), end: v(sin(on), low, cos(on)).normalize(), arch: .02, lean: 0, lifts: [3, 4, 3.6] } });
     }
   }
   // Under a tied top the upper of the two layers reaches round to the temples.
@@ -388,7 +408,8 @@ function style(id, look = looks[id]) {
     lobes = body.top - 175, shoulder = body.shoulder, chin = body.top - 240;
     // Loose lengths hide the nape and the ears.
     const { brow, sideburn } = fringeBands, open = { brow, sideburn };
-    cap(build.crown, build.fit, { axis: look.tied ? .6 : .62, parted: true, edge: { seed: look.seed + 7, bands: look.tied ? fringeBands : open } }, build.low);
+    cap(build.crown, build.fit, { axis: look.tied ? .6 : .62, parted: true, radial: !!look.tied,
+      edge: { seed: look.seed + 7, bands: look.tied ? fringeBands : open } }, build.low);
     mane(build, body, look);
   }, { weight, structure: look.wave ? 'wavy' : 'straight' });
 }
