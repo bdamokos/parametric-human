@@ -9,6 +9,7 @@ import { armTest, coversTop, limbLength, waist } from './patterns.mjs';
 import { bodice } from './bodice.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
+import { elbowFit } from './elbow-fit.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
 import { sew } from './notions.mjs';
 import { textile } from './textiles.mjs';
@@ -37,7 +38,7 @@ export function upper(spec) {
       const length = long ? limbLength(figure, 'lowerarm_', 'hand_', sleeve)
         : limbLength(figure, 'upperarm_', 'lowerarm_', sleeve);
       const restore = [], fits = [], motion = sleeveData(figure, spec);
-      const firstPanel = motionPanels(figure).length, shoulders = [];
+      const firstPanel = motionPanels(figure).length, shoulders = [], elbows = [];
       const watches = new Set((recipe.accessories ?? []).filter(a => /watch$|^fitness_band$/.test(a.id ?? a))
         .map(a => a.socket ?? 'wrist_l'));
       for (const level of [0, 1]) {
@@ -76,7 +77,9 @@ export function upper(spec) {
         const reserve = i => watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
           ? .059 : .021;
         restore.push(hideCovered(body, i => depth[i] > (long && arm(i) ? reserve(i) : 0) && !atNeck[i], {
-          tuck: i => Math.min(depth[i] * .5, .015),
+          // A coarse triangle at the wrist can reach all the way to
+          // the crook. Tuck its covered end deeper under a long sleeve.
+          tuck: i => Math.min(depth[i] * .5, level && long && arm(i) ? .028 : .015),
         }));
       }
       let sleeves = motionPanels(figure).slice(firstPanel).filter(p => p.kind === 'sleeve');
@@ -84,13 +87,18 @@ export function upper(spec) {
         update() {
           if (sleeves) {
             if (sleeves.length && watches.size) fitCuffs(figure, sleeves);
+            for (const panel of sleeves) elbows.push(elbowFit(figure, panel));
             sleeves = null;
             for (const prepare of shoulders) fits.push(prepare());
             shoulders.length = 0;
           }
+          for (const fit of elbows) fit.update();
           for (const fit of fits) fit.update();
         },
-        afterPose(state) { for (const fit of fits) fit.afterPose(state); },
+        afterPose(state) {
+          for (const fit of fits) fit.afterPose(state);
+          for (const fit of elbows) fit.afterPose();
+        },
         dispose() { for (const undo of restore.reverse()) undo(); },
       };
     },

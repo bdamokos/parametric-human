@@ -20,15 +20,42 @@ function sleeve(figure) {
   const p = new Vector3();
   for (const { kind, mesh, data } of motionPanels(figure)) {
     if (kind !== 'sleeve' || !mesh.visible) continue;
-    const { elbow } = data.find(d => d.side === 'r');
+    const { elbow, upper, axis } = data.find(d => d.side === 'r');
     const { position } = mesh.geometry.attributes;
     const patch = new Set();
     for (let i = 0; i < position.count; i++) {
       if (p.fromBufferAttribute(position, i).distanceTo(elbow) < .136) patch.add(i);
     }
-    if (patch.size) return { mesh, patch };
+    if (patch.size) {
+      // The contacting sections move away from the hinge as the
+      // forearm closes. Include both arms up to the cuff and sleeve cap.
+      const bend = new Set(), rings = [[], []];
+      for (let i = 0; i < position.count; i++) {
+        p.fromBufferAttribute(position, i);
+        if (data.some(arm => p.distanceTo(arm.elbow) < .238)) bend.add(i);
+        p.sub(elbow);
+        if (p.length() > .15) continue;
+        if (Math.abs(p.dot(upper) + .115) < .013) rings[0].push(i);
+        if (Math.abs(p.dot(axis) - .115) < .013) rings[1].push(i);
+      }
+      return { mesh, patch, bend, rings };
+    }
   }
   assert.fail('missing right sleeve');
+}
+
+// Measure the same two bands of fabric near peak contact. A sleeve
+// flattened to a ribbon could pass the intersection checks.
+function thickness({ bones }, { rings, mesh }) {
+  const centre = worldPoint(bones.lowerarm_r);
+  const upper = worldPoint(bones.upperarm_r).sub(centre).normalize();
+  const lower = worldPoint(bones.hand_r).sub(centre).normalize();
+  const side = upper.clone().cross(lower).normalize();
+  return [upper, lower].map((along, j) => {
+    const normal = along.cross(side);
+    const depth = rings[j].map(i => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld).dot(normal));
+    return Math.max(...depth) - Math.min(...depth);
+  });
 }
 
 // Measure in the posed bend plane, independent of bone roll or the
@@ -92,12 +119,74 @@ test('the crook gathers and the upper sleeve buckles as the elbow bends', t => {
   }
 });
 
+for (const raise of [86, 175]) test('direct elbow motion releases without drift at shoulder raise ' + raise, t => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['oxford_shirt'] });
+  t.after(() => figure.dispose());
+  const { mesh } = sleeve(figure);
+  const { position, normal } = mesh.geometry.attributes;
+  const pose = flex => figure.setPose({ root: { yaw: .65 }, joints: { shoulder_r: { raise, abduct: 14 }, elbow_r: { flex } } });
+  pose(0);
+  const rest = position.array.slice(), shading = normal.array.slice();
+  pose(150);
+  const folded = position.array.slice();
+  const elbow = figure.bones.lowerarm_r, rotation = elbow.quaternion.clone();
+  // Install motion after the fit is already compressed.
+  const cloth = createGarmentMotion(figure);
+  cloth.settle();
+  const settled = position.array.slice();
+  cloth.reset();
+  assert.deepEqual(position.array, folded);
+  pose(0);
+  assert.deepEqual(position.array, rest);
+  assert.deepEqual(normal.array, shading);
+  elbow.quaternion.copy(rotation);
+  cloth.step(1 / 60);
+  // An overhead shoulder relaxes against the posed upper arm during
+  // setPose. A skeleton-only update retains that small fit difference.
+  if (raise === 175) assert.ok(position.array.every((v, i) => Math.abs(v - settled[i]) < .003));
+  else assert.deepEqual(position.array, settled);
+  cloth.reset();
+  assert.deepEqual(position.array, rest);
+});
+
+test('first closing the elbow while seated does not leave a raised coat when standing', t => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['blazer', 'oxford_shirt'] });
+  t.after(() => figure.dispose());
+  figure.setPose({ joints: standing });
+  const { position, normal } = sleeve(figure).mesh.geometry.attributes;
+  const cut = position.array.slice(), shading = normal.array.slice();
+  figure.setPose({ joints: { hip_l: { raise: 93 }, hip_r: { raise: 93 }, elbow_r: { flex: 150 } } });
+  figure.setPose({ joints: standing });
+  assert.deepEqual(position.array, cut);
+  assert.deepEqual(normal.array, shading);
+});
+
 const folder = process.env.HUMAN_BASES;
 for (const family of ['male', 'female']) {
   const file = folder && join(folder, family + '_base.glb');
   if (!file || !existsSync(file)) continue;
   test(family + ' sleeve clearance during sitting, standing and reaching', async t => {
     const base = await loadHuman(file);
+    for (const top of ['peacoat', 'puffer_jacket']) await t.test(top + ' batting and inner folds', t => {
+      const figure = assembleHuman(base, { quality: 'standard', wardrobe: [top, 'trousers'] });
+      t.after(() => figure.dispose());
+      const cloth = createGarmentMotion(figure);
+      for (const level of [0, 1]) {
+        figure.setLOD(level);
+        figure.setPose({ joints: standing });
+        const { mesh, bend } = sleeve(figure);
+        const limb = figure.skeleton.bones.map(b => /^(upperarm|lowerarm)_/.test(b.name));
+        const inside = (_, ids) => ids.some(i => bend.has(i) && limb[mesh.geometry.attributes.skinIndex.getX(i)]);
+        for (const flex of [0, 100, 120, 140, 155, 160]) {
+          figure.setPose({ joints: { ...reaching, elbow_r: { flex } } });
+          for (const moving of [false, true]) {
+            if (moving) cloth.step(1 / 60);
+            assert.ok(!firstCrossing([mesh], [mesh], { includeA: inside, includeB: inside }),
+              'overlapping folds at ' + flex + ' degrees on LOD' + level);
+          }
+        }
+      }
+    });
     for (const top of ['oxford_shirt', 'blazer', 'cable_sweater']) await t.test(top, t => {
       const wardrobe = top === 'blazer' ? [top, 'oxford_shirt'] : [top];
       const figure = assembleHuman(base, { quality: 'standard', wardrobe: [...wardrobe, 'trousers'] });
@@ -108,9 +197,27 @@ for (const family of ['male', 'female']) {
       const onSleeve = (mesh, ids) => ids.some(i => sleeveBone[mesh.geometry.attributes.skinIndex.getX(i)]);
       for (const level of [0, 1]) {
         figure.setLOD(level);
+        figure.setPose({ joints: standing });
         const arm = sleeve(figure), atElbow = (_, ids) => ids.some(i => arm.patch.has(i));
         const skin = figure.lod[level].filter(m => m.material.name === contract.asset.materials.skin);
         const panels = motionPanels(figure).filter(p => p.kind === 'sleeve' && p.mesh.visible).map(p => p.mesh);
+        const bend = (mesh, ids) => onSleeve(mesh, ids) && ids.some(i => arm.bend.has(i));
+        let reference;
+        for (const flex of [-10, 0, 60, 90, 120, 130, 135, 140, 145, 150, 155, 160]) {
+          figure.setPose({ joints: { ...standing, ...reaching, elbow_r: { flex }, elbow_l: { flex } } });
+          for (const moving of [false, true]) {
+            if (moving) cloth.settle();
+            const label = 'LOD' + level + ' at ' + flex + ' degrees ' + (moving ? 'settled' : 'fitted');
+            assert.ok(!firstCrossing(skin, panels, { includeB: onSleeve }), 'skin through sleeve ' + label);
+            assert.ok(!firstCrossing([arm.mesh], [arm.mesh], { includeA: bend, includeB: bend }),
+              'sleeve folded through itself ' + label);
+          }
+          if (flex === 120) reference = thickness(figure, arm);
+          if (flex >= 140) {
+            thickness(figure, arm).forEach((depth, j) => assert.ok(depth > .8 * reference[j] && depth < 1.15 * reference[j],
+              'lost sleeve volume on segment ' + j + ' at ' + flex + ' degrees'));
+          }
+        }
         for (const frame of ['neutral', 'stand', 45, 46, 49, 'reach', 'deep']) {
           const label = 'LOD' + level + ' at ' + frame;
           const deep = { ...reaching, elbow_r: { flex: 130 } };

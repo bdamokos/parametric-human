@@ -6,6 +6,7 @@ import { buttonhole, cuff, navalButton } from './coat-lapel-buttons.mjs';
 import { neckBand, strap, throat, turnDown } from './coat-lapel-casual.mjs';
 import { tails } from './coat-tails.mjs';
 import { armTest } from './patterns.mjs';
+import { sleevePadding } from './sleeve-pattern.mjs';
 import { upper } from './upper.mjs';
 
 const { smoothstep, lerp } = MathUtils;
@@ -17,21 +18,26 @@ const brass = new Color(0xc29b62), nickel = new Color(0xc3c7c8);
 export function coat({ cut, decorate, padding = 0, ...spec }) {
   return upper({
     slot: 'outerwear', long: true, sleeve: .82, ...spec,
-    shape({ figure, geometry, inset, shoulder, neck, belt }) {
+    shape({ figure, geometry, inset, shoulder, neck, belt, spec }) {
       const { position, normal } = geometry.attributes, p = new Vector3(), n = new Vector3();
       const onArm = padding && armTest(figure, { geometry });
+      const fill = padding && sleevePadding(figure, geometry, spec);
       const axis = worldPoint(figure.bones.lowerarm_l).sub(shoulder).normalize();
       for (let i = 0; i < position.count; i++) {
         p.fromBufferAttribute(position, i);
         const x = .18 * Math.abs(p.x) / shoulder.x, y = .47 * (p.y - belt) / (neck.y - belt);
         let fullness = padding + cut(x, y, inset[i]);
-        if (onArm && onArm(i)) {
-          // Measure across the sleeve from the shoulder-to-elbow line.
-          // The underarm panel passes beside the head on an overhead reach.
-          const inside = (Math.abs(p.x) - shoulder.x) * axis.y - (p.y - shoulder.y) * axis.x;
-          fullness *= 1 - smoothstep(inside, -.012, .032);
+        n.fromBufferAttribute(normal, i);
+        if (padding) {
+          // Taper the batting across both sides of the armhole. A step
+          // at the seam can bury the upper sleeve in the padded shell.
+          const dx = Math.abs(p.x) - shoulder.x, dy = p.y - shoulder.y;
+          const inside = dx * axis.y - dy * axis.x;
+          const cap = 1 - smoothstep(dx * axis.x + dy * axis.y, .145, .22);
+          fullness *= 1 - cap * smoothstep(inside, -.018, .020) * smoothstep(dx, -.085, -.030);
+          if (onArm(i)) fullness *= (1 - smoothstep(inside, -.012, .032)) * fill(i, p, n);
         }
-        p.addScaledVector(n.fromBufferAttribute(normal, i), fullness * smoothstep(inset[i], .005, .042));
+        p.addScaledVector(n, fullness * smoothstep(inset[i], .005, .042));
         position.setXYZ(i, p.x, p.y, p.z);
       }
     },

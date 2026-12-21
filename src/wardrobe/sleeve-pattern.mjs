@@ -11,9 +11,8 @@ const fold = d => bell(d) - .56 * bell(d + 1.55);
 
 // Turn tightly over the point of the elbow but leave a longer run
 // inside. Concentrating the whole ring at the hinge inverts the crook.
-function elbowTurn(t, end, z, jacket) {
-  const inside = jacket ? .125 : .149;
-  const span = min(lerp(.091, inside, smoothstep(z, -.82, jacket ? .35 : .54)), end - .009);
+function elbowTurn(t, end, z, fitted, inside) {
+  const span = min(lerp(.091, inside, smoothstep(z, -.82, fitted ? .35 : .54)), end - .009);
   const x = MathUtils.clamp(t / span, -1, 1);
   return .5 + x * (.625 - .125 * x ** 4);
 }
@@ -64,6 +63,29 @@ function armLine({ bones }, side, spec, amount) {
 // same lines, even when the solver is attached with the arms raised.
 export function sleeveData(figure, spec) {
   return spec.long ? ['l', 'r'].map(side => armLine(figure, side, spec, 1 - pressed)) : [];
+}
+
+// Padding laid along the normals of two tight folds can cross itself
+// even on a straight arm. Lay the batting radially here, grading it
+// down on the facing panels where the two halves come into contact.
+export function sleevePadding(figure, geometry, spec) {
+  const arms = sleeveData(figure, spec);
+  const { skinIndex, skinWeight } = geometry.attributes;
+  const radial = new Vector3(), along = new Vector3(), across = new Vector3(), front = new Vector3();
+  return (i, p, normal) => {
+    const arm = arms[p.x > 0 ? 0 : 1], lower = figure.bones['lowerarm_' + arm.side];
+    let turn = 0;
+    for (let j = 0; j < 4; j++) {
+      if (figure.skeleton.bones[skinIndex.getComponent(i, j)] === lower) turn += skinWeight.getComponent(i, j);
+    }
+    arm.frame(turn, along, across, front);
+    radial.copy(p).sub(arm.elbow);
+    const t = radial.dot(along);
+    const free = smoothstep(t, -arm.upperLength - .04, -.80 * arm.upperLength) * (1 - smoothstep(t, .151, .219));
+    radial.addScaledVector(along, -t).normalize();
+    normal.lerp(radial, free).normalize();
+    return 1 - .81 * free * smoothstep(radial.dot(front), -.3, .72);
+  };
 }
 
 // Take three measurements from the fitted figure. Use broad sections
@@ -143,6 +165,9 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
   const half = joint('upperarm_half'), shoulder = joint('upperarm'), lower = joint('lowerarm');
   const { biceps, forearm, wrist } = measure(figure, body, upper, arm, end);
   const jacket = slot === 'outerwear', soft = weave === 'fleece' || weave === 'cashmere';
+  // Heavy wool and batting need the longer turn inside the elbow.
+  const thick = weave === 'melton' || weave === 'nylon';
+  const innerSpan = thick ? .158 : jacket ? .125 : .149;
   const suit = weave === 'hopsack', fineKnit = weave === 'cashmere';
   const stiff = jacket && ['hopsack', 'tweed', 'melton', 'wool', 'denim'].includes(weave);
   const slack = smoothstep(ease, .008, .020), split = side === (stiff || soft ? 'l' : 'r');
@@ -198,7 +223,7 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
     const tuck = fitted && !long ? .0038 * smoothstep(d, .022, .051) : 0;
     const radius = lerp(crook, opening, .69 * fall + .31 * fall * fall) - tuck;
     return ({ x, z, j }) => {
-      const angle = long ? elbowTurn(t, end, z, jacket) : 0;
+      const angle = long ? elbowTurn(t, end, z, jacket && !thick, innerSpan) : 0;
       arm.frame(angle, along, across, front);
       // The deltoid rolls off earlier at the front of the upper arm.
       const shoulderRun = 1 + t / length + .034 * z + .018 * x;
