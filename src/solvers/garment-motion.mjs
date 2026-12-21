@@ -56,8 +56,11 @@ function motionFrame({ root, bones, skeleton }, controls) {
       const turn = -2 * Math.atan2(delta.y * Math.sign(delta.w), Math.abs(delta.w)) / dt;
       frame.turn += alpha * (Math.max(-10, Math.min(10, turn)) - frame.turn);
     }
-    previous.copy(centre);
-    lastRotation.copy(inverse).invert();
+    // A redraw takes no time, so the next step still sees the whole move.
+    if (settle || dt) {
+      previous.copy(centre);
+      lastRotation.copy(inverse).invert();
+    }
     gravity.set(0, -9.81, 0).applyQuaternion(inverse);
     acceleration.copy(filtered).applyQuaternion(inverse);
     axis.setFromMatrixPosition(bones.calf_l.matrixWorld);
@@ -153,13 +156,14 @@ export function createGarmentMotion(figure) {
   let button, progress = 0, moved = false;
 
   function restore() {
-    if (!moved) return;
+    if (!moved) return false;
     moved = false;
     layers.restore();
     for (const patch of active) patch.restore();
     active.length = 0;
     button?.restore();
     still.resume();
+    return true;
   }
   function reset() {
     restore();
@@ -223,6 +227,6 @@ export function createGarmentMotion(figure) {
     fresh = true;
     return step(0);
   }
-  state.owner = { restore, dispose };
+  state.owner = { restore, redraw: () => step(0), dispose };
   return { step, settle, unbutton: t => dressing(t, false), fasten: t => dressing(t, true), reset, dispose };
 }
