@@ -59,13 +59,14 @@ function posePoints(mesh, ids, bones, out, at) {
 }
 
 // Triangles in a dense block of cells, rebuilt from the posed inner surface.
-// Each has a ball around it, so that a ray can pass most of them by.
+// Each gets a ball around it once a ray comes near, which passes most by.
 function triangleField(faces, points) {
   const total = faces.length / 3, low = new Float64Array(3), size = new Int32Array(3), seen = new Uint32Array(total);
   const bins = new Int32Array(points.length), spans = new Int32Array(4 * total), balls = new Float32Array(4 * total);
   const corners = Uint32Array.from(new Set(faces)), normal = new Float64Array(3);
   let start = new Int32Array(0), fill = start, items = start, stamp = 0;
-  function enclose(t, a, b, c) {
+  function enclose(t) {
+    const a = 3 * faces[3 * t], b = 3 * faces[3 * t + 1], c = 3 * faces[3 * t + 2], q = 4 * t;
     const x = (points[a] + points[b] + points[c]) / 3, y = (points[a + 1] + points[b + 1] + points[c + 1]) / 3;
     const z = (points[a + 2] + points[b + 2] + points[c + 2]) / 3;
     let far = 0;
@@ -73,9 +74,9 @@ function triangleField(faces, points) {
       const dx = points[i] - x, dy = points[i + 1] - y, dz = points[i + 2] - z, d = dx * dx + dy * dy + dz * dz;
       if (d > far) far = d;
     }
-    balls[t] = x; balls[t + 1] = y; balls[t + 2] = z;
+    balls[q] = x; balls[q + 1] = y; balls[q + 2] = z;
     // A margin for the rounding of the ball and of the edge test.
-    balls[t + 3] = 1.01 * Math.sqrt(far) + 1e-6;
+    balls[q + 3] = 1.01 * Math.sqrt(far) + 1e-6;
   }
   function build(bounds) {
     for (let a = 0; a < 3; a++) {
@@ -98,11 +99,11 @@ function triangleField(faces, points) {
       const q = 4 * t, a = 3 * faces[3 * t], b = 3 * faces[3 * t + 1], c = 3 * faces[3 * t + 2];
       const y0 = Math.max(0, Math.min(bins[a + 1], bins[b + 1], bins[c + 1])), y1 = Math.min(sy - 1, Math.max(bins[a + 1], bins[b + 1], bins[c + 1]));
       spans[q + 1] = -1;
+      balls[q + 3] = 0;
       if (y1 < y0) continue;
       const x0 = Math.max(0, Math.min(bins[a], bins[b], bins[c])), x1 = Math.min(sx - 1, Math.max(bins[a], bins[b], bins[c]));
       const z0 = Math.max(0, Math.min(bins[a + 2], bins[b + 2], bins[c + 2])), z1 = Math.min(sz - 1, Math.max(bins[a + 2], bins[b + 2], bins[c + 2]));
       if (x1 < x0 || z1 < z0) continue;
-      enclose(q, a, b, c);
       const first = spans[q] = (x0 * sy + y0) * sz + z0, dx = spans[q + 1] = x1 - x0, dy = spans[q + 2] = y1 - y0, dz = spans[q + 3] = z1 - z0;
       for (let x = 0; x <= dx; x++) for (let y = 0; y <= dy; y++) for (let z = 0, i = first + (x * sy + y) * sz; z <= dz; z++) start[i + z + 1]++;
     }
@@ -120,18 +121,22 @@ function triangleField(faces, points) {
   const hits = new Float64Array(160);
   function ray(ox, oy, oz, nx, ny, nz, off, far) {
     const sx = size[0], sy = size[1], sz = size[2], from = start, list = items, end = far + .5 * cell;
-    const gx = (ox - low[0]) / cell, gy = (oy - low[1]) / cell, gz = (oz - low[2]) / cell, hx = nx / cell, hy = ny / cell, hz = nz / cell;
+    // Counted from well outside the block, so that dropping the fraction rounds down.
+    const aside = 64, gx = (ox - low[0]) / cell + aside, gy = (oy - low[1]) / cell + aside, gz = (oz - low[2]) / cell + aside;
+    const hx = nx / cell, hy = ny / cell, hz = nz / cell;
     let count = 0, door = Infinity, last = -1;
     if (++stamp === 0xffffffff) { seen.fill(0); stamp = 1; }
     const now = stamp;
     for (let s = -off; s < end; s += .5 * cell) {
-      const x = Math.floor(gx + s * hx), y = Math.floor(gy + s * hy), z = Math.floor(gz + s * hz);
+      const x = (gx + s * hx | 0) - aside, y = (gy + s * hy | 0) - aside, z = (gz + s * hz | 0) - aside;
       if (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) continue;
       const c = (x * sy + y) * sz + z;
       if (c === last) continue;
       last = c;
       for (let q = from[c], stop = from[c + 1]; q < stop; q++) {
-        const t = list[q], cx = balls[4 * t] - ox, cy = balls[4 * t + 1] - oy, cz = balls[4 * t + 2] - oz, r = balls[4 * t + 3];
+        const t = list[q];
+        if (!balls[4 * t + 3]) enclose(t);
+        const cx = balls[4 * t] - ox, cy = balls[4 * t + 1] - oy, cz = balls[4 * t + 2] - oz, r = balls[4 * t + 3];
         const ahead = cx * nx + cy * ny + cz * nz;
         if (cx * cx + cy * cy + cz * cz - ahead * ahead > r * r || ahead + r < -off || ahead - r > far || seen[t] === now) continue;
         seen[t] = now;
