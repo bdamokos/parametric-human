@@ -285,7 +285,7 @@ export function evaluateSitToStandPose(skeleton, plan, seconds) {
   for (const side of sides) hands[side] = supportHand(skeleton, rig, side, plan, motion, body);
   // A released arm clears the clothes and ends at its rest pose. The hands
   // meet the lap from above, so contact at the sides eases in as they leave.
-  const free = side => ramp(hands[side].release ?? 0, 0, 1) ** 2;
+  const free = side => Math.sqrt(ramp(hands[side].release ?? 0, 0, 1));
   solveArmClearance(skeleton, { left: free('left'), right: free('right') });
   for (const side of sides) {
     if (hands[side].release) hands[side].position = at(rig[side].hand.b);

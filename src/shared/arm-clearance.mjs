@@ -27,7 +27,7 @@ const contact = { stiffness: 800, onset: .016, gap: -.006, fold: .006, pinch: 7 
 // A swinging arm is too heavy to dip into every hollow it passes, so the
 // surface is drawn flatter along its path.
 const round = { y: .06, still: .20, swinging: .90 }, soft = .003;
-const rows = .012, passes = 4, steps = 30, relax = .8;
+const strip = .012, passes = 4, steps = 30, relax = .8;
 
 const segments = [['upperarm_'], ['upperarm_half_'], ['lowerarm_'], ['hand_', 'thumb_', 'index_', 'middle_', 'ring_', 'pinky_']];
 function segmentOf(name) {
@@ -97,7 +97,7 @@ function calibrate(skeleton, surfaces) {
         const { x, y, z } = axes[main] ?? {};
         if (!y) continue;
         q.copy(p).sub(bind[main]);
-        const a = q.dot(x), b = q.dot(z), row = Math.floor(q.dot(y) / rows);
+        const a = q.dot(x), b = q.dot(z), row = Math.floor(q.dot(y) / strip);
         const fine = segment[main] < 3 ? 1 : 2; // a hand is slim
         const sector = fine * Math.round(Math.atan2(b, a) * 10 / Math.PI / fine), angle = sector * Math.PI / 10;
         keep(arms[bones[main].name.at(-1)], (main * 512 + row + 128) * 32 + sector + 10, a * Math.cos(angle) + b * Math.sin(angle), joints);
@@ -105,7 +105,7 @@ function calibrate(skeleton, surfaces) {
         q.copy(p).sub(shoulder);
         if (-q.y < .2 * length || -q.y > 3.2 * length) continue;
         const sector = Math.round(Math.atan2(q.z, Math.abs(q.x)) * 18 / Math.PI);
-        keep(trunks[q.x > 0 ? 'l' : 'r'], Math.floor(q.y / rows) * 32 + sector, Math.hypot(q.x, q.z), joints);
+        keep(trunks[q.x > 0 ? 'l' : 'r'], Math.floor(q.y / strip) * 32 + sector, Math.hypot(q.x, q.z), joints);
       }
     }
   }
@@ -238,7 +238,7 @@ function settle(side, profile, turned, scale, swing, amount) {
   for (let i = 0; i < arm.n; i++) {
     skinPoint(arm, i, matrices, p);
     // The far side of the arm follows its near side.
-    const t = clamp(p[1] / elbow.y, 0, 1), u = p[1] < elbow.y ? (p[1] - elbow.y) / (wrist.y - elbow.y) : 0;
+    const t = clamp(p[1] / elbow.y, 0, 1), u = clamp((p[1] - elbow.y) / Math.min(-.1, wrist.y - elbow.y), 0, 2);
     if (p[0] > elbow.x * t + (wrist.x - elbow.x) * u + .035) continue;
     if (p[0] < .2 && boundary(p[1], p[2]) && p[0] - edge[0] < .07) shares(arm, i, matrices, segment, parts, 20 * near++);
   }
@@ -256,12 +256,13 @@ function settle(side, profile, turned, scale, swing, amount) {
   }
   const along = elbow.clone().normalize(), fore = wrist.clone().sub(elbow).normalize();
   const shifts = new Float64Array(20), m = [0, 1, 2, 3, 4].map(() => new Matrix4()), v = new Vector3();
-  const k = contact.stiffness * gain;
+  // Stiff cloth answers to the order of magnitude, hence the steep power.
+  const k = contact.stiffness * gain ** 4;
   let tilt = lift, turns;
   for (let pass = 0; ; pass++) {
     const raised = rotation(Z, lift), palm = rotation(Z, tilt), axis = along.clone().applyQuaternion(raised);
-    // Roll until the plane of the elbow holds the new forearm. A straight
-    // elbow has no plane, so it keeps its roll.
+    // Roll towards the plane through the new forearm. The slack of the elbow
+    // takes up the other half. A straight elbow has no plane and keeps its roll.
     const a = fore.clone().applyQuaternion(raised).projectOnPlane(axis), b = fore.clone().applyQuaternion(palm).projectOnPlane(axis);
     const roll = .5 * Math.atan2(v.crossVectors(a, b).dot(axis), a.dot(b) + .004);
     const shoulder = raised.multiply(rotation(along, roll));
@@ -274,8 +275,6 @@ function settle(side, profile, turned, scale, swing, amount) {
       v.copy(from).applyQuaternion(turns[i]).sub(to).negate().toArray(shifts, 4 * i + 4);
     });
     // Depth of every sample behind the outline, and its change with each angle.
-    // The first passes still move a long way.
-    const range = pass < 2 ? -.1 : -.08;
     let n = 0;
     for (let o = 0; o < 20 * near; o += 20) {
       let x = parts[o + 1], y = parts[o + 2], z = parts[o + 3];
@@ -289,7 +288,7 @@ function settle(side, profile, turned, scale, swing, amount) {
       }
       if (!boundary(y, z)) continue;
       const pit = 1 - smoothstep(-y / length, .45, .95), depth = contact.gap + contact.fold * pit + edge[0] - x;
-      if (depth < range) continue;
+      if (depth < -.1) continue;
       const low = parts[o + 12] + parts[o + 16], high = parts[o + 4] + .5 * parts[o + 8], slope = edge[1];
       slopes[n++] = depth;
       slopes[n++] = high * (y + slope * x) + low * (e.y + slope * e.x);
@@ -318,8 +317,9 @@ function settle(side, profile, turned, scale, swing, amount) {
       db += turnB;
       if (step > 5 && Math.abs(turnA) + Math.abs(turnB) < 1e-6) break;
     }
-    lift += clamp(relax * da, -.4, .4);
-    tilt += clamp(relax * db, -.4, .4);
+    const ease = pass < passes - 1 ? relax : 1;
+    lift += clamp(ease * da, -.4, .4);
+    tilt += clamp(ease * db, -.4, .4);
   }
   // Mirror the turns back and apply them from the hand up, in world space.
   const inverse = turned.clone().invert();
@@ -334,7 +334,8 @@ function settle(side, profile, turned, scale, swing, amount) {
 }
 
 // Up is the direction the arms hang from. Pass the figure's own when it lies
-// or tilts as a whole. A side takes a number to ease contact in. Swing runs from 0 at rest to 1 for a full arm swing.
+// or tilts as a whole. A side takes a number from 0 to 1 to ease contact in,
+// or false to leave that arm alone. Swing is 1 for a full walking arm swing.
 export function solveArmClearance(skeleton, enabled = {}) {
   const surfaces = contactSurfaces.get(skeleton), result = { left: 0, right: 0 };
   if (!surfaces || enabled === false || (enabled.left === false && enabled.right === false)) return result;
