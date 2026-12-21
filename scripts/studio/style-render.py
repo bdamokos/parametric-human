@@ -259,7 +259,16 @@ def face_groom(frame):
         # Interleave finer, shorter hairs at the roots. Brow hairs cross
         # on their way towards the arch. Lashes fan either side of the
         # direction of each lid-bound guide, retaining the curl and blink.
-        count = np.full(len(guides), 4) if brow else 1 + (np.arange(len(guides)) % 5 == 0)
+        if brow:
+            # Outer guides are longer and converge along the narrower
+            # tail. Thin their follicles as the projected area shrinks.
+            half = len(guides)//2
+            u = (np.arange(len(guides)) % half) / (half-1)
+            arch = np.clip((u-.35)/.56, 0, 1)
+            density = 4 - 2.85*arch*arch*(3-2*arch)
+            count = np.floor(density + random.random(len(guides))).astype(int)
+        else:
+            count = 1 + (np.arange(len(guides)) % 5 == 0)
         index = np.repeat(np.arange(len(count)), count)
         fine = np.repeat(np.cumsum(count) - count, count) != np.arange(len(index))
         n = len(index)
@@ -270,7 +279,6 @@ def face_groom(frame):
             # Follow a local average of neighbouring guides. Roots come in
             # order from nose to temple on each side. Their spread across
             # the ridge sets the width, narrowing towards the tail.
-            half = len(guides)//2
             around = np.clip(index[:, None] % half + np.arange(-22, 23), 0, half-1) + (index//half*half)[:, None]
             arch = np.average(guides[around], axis=1, weights=np.hanning(around.shape[1]))
             tangent = arch[:, -1]-arch[:, 0]
