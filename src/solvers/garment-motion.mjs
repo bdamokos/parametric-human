@@ -218,5 +218,5 @@ export function createGarmentMotion(figure) {
     return step(0);
   }
   state.owner = { restore, dispose };
-  return { step, settle, contacts: () => button?.contacts(), unbutton: t => dressing(t, false), fasten: t => dressing(t, true), reset, dispose };
+  return { step, settle, unbutton: t => dressing(t, false), fasten: t => dressing(t, true), reset, dispose };
 }

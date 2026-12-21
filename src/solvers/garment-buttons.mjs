@@ -257,7 +257,7 @@ function hands(figure, helpers) {
     helpers();
     root.updateMatrixWorld(true);
   }
-  return { apply, arms, world, restore() {
+  return { apply, restore() {
     if (!active) return;
     active = false;
     for (const { joints } of arms) for (const [b, base] of joints) b.quaternion.copy(base);
@@ -285,7 +285,6 @@ export function buttonAction(figure, panels, surface) {
       return pose;
     },
     part: cut => active.part(cut),
-    contacts: () => arms.arms.map(arm => arm.digits.map(arms.world)),
     restore() { active?.restore(); active = null; arms.restore(); },
   };
 }

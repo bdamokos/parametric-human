@@ -13,7 +13,7 @@ const gap = .0045, hidden = .001, reach = .1;
 // On the lap a coat lies the loft further off. Up to the thin measure what is
 // behind its face keeps its spacing, and the rest is pressed flat. An upper
 // front clears the one beneath by the tight measure.
-const tight = .0008, loft = .0055, thin = .002, flat = .0015;
+const tight = .0012, loft = .006, thin = .002, flat = .0015;
 // Stitches above this height over the waist belong to the chest.
 const blend = [.13, .24];
 
@@ -317,14 +317,14 @@ function net(meshes, belt, isArm, cut, closed) {
       continue;
     }
     open[i] = d <= 0 || radius(i) >= d - .003;
-    const key = [open[i], ...[0, 1, 2].map(a => Math.round(rest[3 * i + a] / .012))].join();
+    const key = [open[i], ...[0, 1, 2].map(a => Math.round(rest[3 * i + a] / .007))].join();
     if (!taken.has(key)) (open[i] ? face : backing).push(i, i, 0);
     taken.add(key);
   }
   for (let k = 0; k < faces.length; k++) {
     const i = faces[k], j = faces[k % 3 === 2 ? k - 2 : k + 1];
     if (i > j || tucked[i] || tucked[j] || bodice[i] > .5 || bodice[j] > .5) continue;
-    const parts = Math.ceil(Math.hypot(...[0, 1, 2].map(a => rest[3 * i + a] - rest[3 * j + a])) / .025);
+    const parts = Math.ceil(Math.hypot(...[0, 1, 2].map(a => rest[3 * i + a] - rest[3 * j + a])) / .015);
     for (let n = 1; n < parts; n++) (open[i] || open[j] ? face : backing).push(i, j, n / parts);
   }
 
@@ -499,9 +499,8 @@ function contact(figure, level, panels, cut, closed) {
     a *= old; b *= old; c *= old;
     let height = x * a + y * b + z * c;
     x -= height * a; y -= height * b; z -= height * c;
-    // Room between thin layers on the lap, in the order they were sewn.
-    if (laid) height = lerp(height, 1.5 * Math.max(height, -thin) - flat * (1 - Math.exp(Math.min(0, height + thin) / flat))
-      + clamp(3 * (height - .0006), 0, .004), laid);
+    // Room behind the face on the lap, in the order the layers were sewn.
+    if (laid && height < 0) height = lerp(height, 1.5 * Math.max(height, -thin) - flat * (1 - Math.exp(Math.min(0, height + thin) / flat)), laid);
     // An allowance folds away beneath them, under the face it belongs to.
     const spread = 1 - behind * laid;
     x *= spread; y *= spread; z *= spread;
@@ -787,8 +786,7 @@ function contact(figure, level, panels, cut, closed) {
   // Where one front laps the other, straight edges of the upper panel cut
   // corners that the panel beneath follows. Sample those edges and lift their
   // ends until the lap is in order again.
-  const lap = closed ? null : overlap();
-  const rise = new Float64Array(count), placed = lap && new Float64Array(3 * count);
+  const rise = new Float64Array(count), placed = new Float64Array(3 * count), lap = closed ? null : overlap();
   function overlap() {
     const upper = new Uint8Array(count), beneath = [], edges = [], used = new Set();
     let low = Infinity;
@@ -805,8 +803,7 @@ function contact(figure, level, panels, cut, closed) {
     if (low === Infinity) return null;
     parts.forEach(({ mesh, ids }, m) => {
       const { index } = mesh.geometry, y = cut.get(mesh), map = new Map(Array.from(ids, (i, v) => [i, offsets[m] + v]));
-      const whole = mesh.geometry.attributes.position.count;
-      const beneathIt = panels.some(p => p.mesh.userData.coatInsert === mesh.uuid) || panels.some(p => p.kind === 'tails' && p.mesh === mesh);
+      const covered = panels.some(p => p.mesh.userData.coatInsert === mesh.uuid || p.kind === 'tails' && p.mesh === mesh);
       for (let k = 0; k < index.count; k += 3) {
         const face = [0, 1, 2].map(j => map.get(index.array[k + j])), high = [0, 1, 2].map(j => y[3 * index.array[k + j] + 1]);
         if (face.includes(undefined)) continue;
@@ -815,14 +812,13 @@ function contact(figure, level, panels, cut, closed) {
           if (!used.has(key)) edges.push(i, j);
           used.add(key);
         });
-        else if (beneathIt && !face.some(i => upper[i]) && Math.min(...high) < belt + .14 && Math.max(...high) > low - .02) beneath.push(...face);
+        else if (covered && !face.some(i => upper[i]) && Math.min(...high) < belt + .14 && Math.max(...high) > low - .02) beneath.push(...face);
       }
     });
     if (!beneath.length) return null;
     const vertices = Uint32Array.from(new Set([...edges, ...beneath]));
-    return { edges: Uint32Array.from(edges), vertices, points: Uint32Array.from(new Set(edges)), field: triangleField.bind(null, Uint32Array.from(beneath)) };
+    return { edges: Uint32Array.from(edges), vertices, points: Uint32Array.from(new Set(edges)), field: triangleField(Uint32Array.from(beneath), placed) };
   }
-  if (lap) lap.field = lap.field(placed);
   function order() {
     const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
     for (const i of lap.vertices) {
@@ -836,7 +832,7 @@ function contact(figure, level, panels, cut, closed) {
     lap.field.build(box);
     rise.fill(0);
     for (let e = 0; e < lap.edges.length; e += 2) {
-      const i = 3 * lap.edges[e], j = 3 * lap.edges[e + 1], length = span(placed, i / 3, j / 3), steps = Math.ceil(length / .006);
+      const i = 3 * lap.edges[e], j = 3 * lap.edges[e + 1], length = span(placed, i / 3, j / 3), steps = Math.ceil(length / .004);
       let u = 0, v = 0, w = 0, push = 0;
       for (const at of [slots * i / 3, slots * j / 3]) for (let k = at; k < at + slots; k++) {
         const n = 3 * near[k];
