@@ -98,6 +98,7 @@ test('the crook gathers and the upper sleeve buckles as the elbow bends', t => {
     cloth.settle();
     assert.deepEqual(position.array, rest);
     bend(115);
+    const laid = position.array.slice();
     const drape = settleBend(figure, arm, cloth);
     assert.ok(drape.gain > .004, 'flattened point');
     for (const zone of ['inner', 'biceps']) {
@@ -114,7 +115,10 @@ test('the crook gathers and the upper sleeve buckles as the elbow bends', t => {
     bend(115);
     cloth.step(1 / 60);
     assert.deepEqual(position.array, deep);
+    // The bend alone shapes the sleeve. Only motion is dropped by a reset.
     cloth.reset();
+    assert.deepEqual(position.array, laid);
+    bend(0);
     assert.deepEqual(position.array, rest);
   }
 });
