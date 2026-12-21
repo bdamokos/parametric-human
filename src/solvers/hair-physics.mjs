@@ -56,6 +56,151 @@ const segmentGap = (p0, p1, q0, q1) => {
   return Math.hypot(...[0, 1, 2].map(k => p0[k] + (p1[k] - p0[k]) * s - q0[k] - (q1[k] - q0[k]) * t));
 };
 
+const directions = (() => {
+  const directions = [0, 1, 0, 0, -1, 0];
+  for (const elevation of [-.85, 0, .6, 1.15]) for (let i = 0; i < 12; i++) {
+    const theta = i * Math.PI / 6, r = Math.cos(elevation);
+    directions.push(r * Math.cos(theta), Math.sin(elevation), r * Math.sin(theta));
+  }
+  return directions;
+})();
+
+function clothSupport(cloth) {
+  const support = [];
+  for (let i = 0; i < directions.length; i += 3) {
+    const x = directions[i], y = directions[i + 1], z = directions[i + 2];
+    let high = -Infinity;
+    for (const p of cloth) high = Math.max(high, p.x * x + p.y * y + p.z * z);
+    support.push(high);
+  }
+  return support;
+}
+
+// The straps, collar and folded hood sit against the torso. A lock slides
+// over their outer envelope, including across the opening of a folded hood.
+// Bound the union of the moving capsules with support planes. A plane
+// separating both ends of a link separates the whole link, even when a
+// strap is much narrower than the spacing between particles.
+function drapeHull(colliders, frame) {
+  const members = [], radii = [], drops = [];
+  colliders.forEach(({ wrap, radius, kind }, i) => {
+    if (wrap) { members.push(6 * i); radii.push(radius); drops.push(kind === 'neckline' ? .08 : 0); }
+  });
+  if (!members.length) return null;
+  // Sample the outer cloth under and between the fitted rims. These
+  // support distances are fixed in the torso frame, while the moving
+  // capsules above them follow the neck and shoulders.
+  const support = colliders.find(c => c.support)?.support ?? clothSupport([]);
+  const clothPlanes = new Float64Array(4 * directions.length / 3);
+  const arms = [];
+  colliders.forEach(({ name, radius }, i) => {
+    if (name?.startsWith('upperarm_')) arms.push({ index: 6 * i, radius });
+  });
+  const cached = new WeakMap();
+  const guidePlanes = new Float64Array(clothPlanes.length);
+  const n = new Vector3();
+  function update(axes, scale) {
+    for (let i = 0, k = 0; i < directions.length; i += 3, k += 4) {
+      n.fromArray(directions, i).transformDirection(frame);
+      const { x, y, z } = n;
+      const down = Math.max(0, -directions[i + 1]);
+      const e = frame.elements;
+      const outer = support[k / 4] * scale + x * e[12] + y * e[13] + z * e[14];
+      let height = -Infinity;
+      for (let j = 0; j < members.length; j++) {
+        const a = members[j];
+        height = Math.max(height, Math.max(x * axes[a] + y * axes[a + 1] + z * axes[a + 2],
+          x * axes[a + 3] + y * axes[a + 4] + z * axes[a + 5]) + scale * (radii[j] + down * drops[j]));
+      }
+      guidePlanes[k] = clothPlanes[k] = x;
+      guidePlanes[k + 1] = clothPlanes[k + 1] = y;
+      guidePlanes[k + 2] = clothPlanes[k + 2] = z;
+      guidePlanes[k + 3] = height;
+      clothPlanes[k + 3] = Math.max(height, outer);
+    }
+  }
+
+  function face(p) {
+    let high = -Infinity, index = 0;
+    for (let k = 0; k < clothPlanes.length; k += 4) {
+      const d = p.x * clothPlanes[k] + p.y * clothPlanes[k + 1] + p.z * clothPlanes[k + 2] - clothPlanes[k + 3];
+      if (d > high) { high = d; index = k; }
+    }
+    return index;
+  }
+
+  // Smooth the joins between adjacent faces. A sharp switch at an edge
+  // would alternate the contact normal each time the length solve runs.
+  function project(pos, free, scale, middle, skin, sides) {
+    const planes = skin ? clothPlanes : guidePlanes;
+    const margin = (skin ?? (middle ? .012 : .022)) * scale, blend = (skin ? .004 : .012) * scale;
+    let deepest = 0;
+    let nearest = cached.get(pos);
+    if (!nearest) {
+      nearest = new Uint16Array(free.length);
+      cached.set(pos, nearest);
+    }
+    for (let i = 1; i < free.length; i++) {
+      if (!free[i]) continue;
+      const a = 3 * i;
+      const px = middle ? .5 * (pos[a] + pos[a - 3]) : pos[a];
+      const py = middle ? .5 * (pos[a + 1] + pos[a - 2]) : pos[a + 1];
+      const pz = middle ? .5 * (pos[a + 2] + pos[a - 1]) : pos[a + 2];
+      const last = nearest[i];
+      if (planes[last] * px + planes[last + 1] * py + planes[last + 2] * pz - planes[last + 3] >= margin) continue;
+      let gap = -Infinity, nx = 0, ny = 0, nz = 0;
+      for (let k = 0; k < planes.length; k += 4) {
+        const x = planes[k], y = planes[k + 1], z = planes[k + 2];
+        const d = x * px + y * py + z * pz - planes[k + 3];
+        if (d >= margin) { nearest[i] = k; gap = d; break; }
+        if (d < gap - blend) continue;
+        if (d > gap + blend) {
+          nx = x; ny = y; nz = z; gap = d;
+        } else {
+          const t = .5 + .5 * (d - gap) / blend;
+          nx += (x - nx) * t; ny += (y - ny) * t; nz += (z - nz) * t;
+          gap += blend * t * t;
+        }
+      }
+      if (gap >= margin) continue;
+      // A posed lock can start deep in the torso after a cut. Resolve
+      // towards the side it was styled on before fitting neighbouring
+      // cells, or one corner can come out through the opposite lapel.
+      if (sides && gap < -margin) {
+        const k = sides[i];
+        nx = planes[k]; ny = planes[k + 1]; nz = planes[k + 2];
+        gap = nx * px + ny * py + nz * pz - planes[k + 3];
+      }
+      const push = (margin - gap) / Math.max(.25, nx * nx + ny * ny + nz * nz);
+      deepest = Math.max(deepest, push);
+      if (middle && free[i - 1]) {
+        pos[a - 3] += nx * push; pos[a - 2] += ny * push; pos[a - 1] += nz * push;
+      }
+      pos[a] += nx * push; pos[a + 1] += ny * push; pos[a + 2] += nz * push;
+    }
+    return deepest;
+  }
+  // A swinging lock can travel beyond the edge of the torso and reach
+  // the sleeve. The sleeve follows the arm independently of the torso.
+  function sleeves(points, axes, scale) {
+    for (const { index, radius } of arms) {
+      const x = axes[index], y = axes[index + 1], z = axes[index + 2];
+      const u = axes[index + 3] - x, v = axes[index + 4] - y, w = axes[index + 5] - z;
+      const inverse = 1 / (u * u + v * v + w * w || 1), r = (radius + .02) * scale;
+      for (let a = 3; a < points.length; a += 3) {
+        const dx = points[a] - x, dy = points[a + 1] - y, dz = points[a + 2] - z;
+        const t = clamp((dx * u + dy * v + dz * w) * inverse, 0, 1);
+        const nx = dx - u * t, ny = dy - v * t, nz = dz - w * t;
+        const d2 = nx * nx + ny * ny + nz * nz;
+        if (d2 >= r * r || !d2) continue;
+        const push = r / Math.sqrt(d2) - 1;
+        points[a] += nx * push; points[a + 1] += ny * push; points[a + 2] += nz * push;
+      }
+    }
+  }
+  return { frame, update, face, project, sleeves, cut: false };
+}
+
 // Chains of particles that follow moving rest targets. Each chain is
 //   { points, mobility, stiffness, shape, bend, damping, radius, through }
 // with rest `points` as [x, y, z] in metres. `mobility` (0 to 1 per point,
@@ -76,7 +221,7 @@ const segmentGap = (p0, p1, q0, q1) => {
 // thickness against it, and it gives way where the body pinches the hair
 // against it or where the chain cannot keep its length.
 export function createChainSolver(chains, {
-  gravity = [0, -9.81, 0], colliders = [], substep = 1 / 120, maxSubsteps = 8, friction = .1, grip: hold = .5, sheet = .004, maxSpeed = 12,
+  drapeFrame = new Matrix4(), gravity = [0, -9.81, 0], colliders = [], substep = 1 / 120, maxSubsteps = 8, friction = .1, grip: hold = .5, sheet = .004, maxSpeed = 12,
 } = {}) {
   if (!(finite(substep) > 0)) throw RangeError('Expected a positive substep in seconds');
   gravity.forEach(finite);
@@ -102,7 +247,10 @@ export function createChainSolver(chains, {
     thin[k] = collider.thin ? 1 : 0;
     worn[k] = collider.kind ? 1 : 0;
   });
-  const dressed = worn.includes(1);
+  const pack = colliders.filter(c => c.kind === 'pack');
+  const top = Math.max(...pack.map(c => c.a[1] + c.radius));
+  const back = Math.min(...pack.map(c => c.a[2] - c.radius));
+  const dressed = worn.includes(1), hull = drapeHull(colliders, drapeFrame);
 
   chains.forEach(({ points, mobility, stiffness = 1, shape = 0, bend = .3, damping = 3, radius = 0, through }, c) => {
     let moving = 0;
@@ -132,7 +280,7 @@ export function createChainSolver(chains, {
         // push the styled shape around.
         const size = finite(radius[j] ?? radius);
         colliders.forEach((collider, k) => {
-          if (through?.includes(collider)) return;
+          if (through?.includes(collider) || collider.wrap) return;
           // Worn things meet the hair a lock at a time, not the whole curtain.
           const near = collider.kind ? Math.min(size, sheet) : size;
           const b = collider.b ?? collider.a, limit = Math.min(finite(collider.radius) + near, toSegment(p, collider.a, b) - 5e-4);
@@ -170,7 +318,7 @@ export function createChainSolver(chains, {
       curl[i] = Math.min(.5, bending[i] * hh / (h * h));
     }
   }
-  const solver = { count: n, offsets, free, targets, turns, capsules, positions, rotations, scale: 1, step, reset, settle };
+  const solver = { hull, count: n, offsets, free, targets, turns, capsules, positions, rotations, scale: 1, step, reset, settle };
 
   // Keep each segment at its styled angle to the one above, so a lock holds
   // its curve while it swings.
@@ -179,7 +327,7 @@ export function createChainSolver(chains, {
       if (!curl[i]) continue;
       const a = 3 * i, b = a - 3, c = a - 6, ux = aim[b], uy = aim[b + 1], uz = aim[b + 2];
       const wx = pos[b] - pos[c], wy = pos[b + 1] - pos[c + 1], wz = pos[b + 2] - pos[c + 2];
-      const scale = Math.hypot(ux, uy, uz) * Math.hypot(wx, wy, wz);
+      const scale = Math.sqrt((ux * ux + uy * uy + uz * uz) * (wx * wx + wy * wy + wz * wz));
       if (scale < 1e-12) continue;
       // The shortest turn from the posed rest segment above to where it is now.
       const ax = (uy * wz - uz * wy) / scale, ay = (uz * wx - ux * wz) / scale, az = (ux * wy - uy * wx) / scale;
@@ -203,7 +351,7 @@ export function createChainSolver(chains, {
       const wa = strict ? 0 : free[i - 1], w = wa + free[i];
       if (!free[i]) continue;
       const a = 3 * i, x = pos[a] - pos[a - 3], y = pos[a + 1] - pos[a - 2], z = pos[a + 2] - pos[a - 1];
-      const d = Math.hypot(x, y, z);
+      const d = Math.sqrt(x * x + y * y + z * z);
       if (d < 1e-9) continue;
       const c = (d - rest[i] * s) / (d * w), ca = c * wa;
       pos[a - 3] += x * ca; pos[a - 2] += y * ca; pos[a - 1] += z * ca;
@@ -258,10 +406,12 @@ export function createChainSolver(chains, {
   // The side of collider k, at t along it, where the substep found point i
   // (or the point s along segment i - 1, i), as `normal`. False if on the axis.
   function side(i, s, k, t) {
-    let x = 0, y = 0, z = 0;
-    for (const [j, w] of [[i - 1, 1 - s], [i, s]]) {
-      if (!w) continue;
-      x += w * start[3 * j]; y += w * start[3 * j + 1]; z += w * start[3 * j + 2];
+    const a = 3 * i;
+    let x = start[a], y = start[a + 1], z = start[a + 2];
+    if (s !== 1) {
+      x = (1 - s) * start[a - 3] + s * x;
+      y = (1 - s) * start[a - 2] + s * y;
+      z = (1 - s) * start[a - 1] + s * z;
     }
     const ax = now[k] - moved[k] + (now[k + 3] - moved[k + 3] - now[k] + moved[k]) * t;
     const ay = now[k + 1] - moved[k + 1] + (now[k + 4] - moved[k + 4] - now[k + 1] + moved[k + 1]) * t;
@@ -274,7 +424,10 @@ export function createChainSolver(chains, {
     return true;
   }
   // How far point i has come this substep, plus the most a collider moved.
-  const travel = i => Math.hypot(pos[3 * i] - start[3 * i], pos[3 * i + 1] - start[3 * i + 1], pos[3 * i + 2] - start[3 * i + 2]) + sweep;
+  function travel(i) {
+    const a = 3 * i, x = pos[a] - start[a], y = pos[a + 1] - start[a + 1], z = pos[a + 2] - start[a + 2];
+    return Math.sqrt(x * x + y * y + z * z) + sweep;
+  }
   let sweep = 0;
   // Whether the body pushed point i against the direction x y z.
   const opposed = (i, x, y, z) => pressed[3 * i] * x + pressed[3 * i + 1] * y + pressed[3 * i + 2] * z < -.2 * Math.hypot(x, y, z);
@@ -328,7 +481,7 @@ export function createChainSolver(chains, {
         const k = 6 * c, r = edgeLimit[q] * s, a = 3 * i, b = a - 3;
         closest(pos[b], pos[b + 1], pos[b + 2], pos[a], pos[a + 1], pos[a + 2],
           now[k], now[k + 1], now[k + 2], now[k + 3], now[k + 4], now[k + 5], pair);
-        const [f, t] = pair;
+        const f = pair[0], t = pair[1];
         // The ends are the points' own business.
         if (f < .02 || f > .98) continue;
         const x = pos[b] + (pos[a] - pos[b]) * f - now[k] - (now[k + 3] - now[k]) * t;
@@ -364,6 +517,7 @@ export function createChainSolver(chains, {
       sweep = Math.max(sweep, Math.abs(moved[k]));
     }
     sweep *= Math.sqrt(3);
+    if (sweep || (!calm && !quiet)) hull?.update(now, s);
     start.set(pos);
     for (let i = 0; i < n; i++) {
       const still = !free[i], damp = calm ? .6 : keep[i], inner = calm ? .4 : ease[i];
@@ -389,7 +543,7 @@ export function createChainSolver(chains, {
     for (let i = 0; i < n; i++) {
       if (lower[i] === i) continue;
       const a = 3 * i, x = from[a] - from[a - 3], y = from[a + 1] - from[a - 2], z = from[a + 2] - from[a - 1];
-      const c = rest[i] * s / (Math.hypot(x, y, z) || 1);
+      const c = rest[i] * s / (Math.sqrt(x * x + y * y + z * z) || 1);
       aim[a] = x * c; aim[a + 1] = y * c; aim[a + 2] = z * c;
     }
     for (let i = 0; i < n; i++) {
@@ -404,24 +558,47 @@ export function createChainSolver(chains, {
     shape();
     lengths();
     fit();
+    // Static friction damps the last slip after the body stops. Relax
+    // short corrections and dissipate their Verlet velocity together.
+    // Motion of a joint or collider releases the contact immediately.
+    if (quiet > .6) {
+      const rate = ramp(quiet, .6, 2.4);
+      for (let i = 0; i < n; i++) {
+        const a = 3 * i;
+        const x = pos[a] - start[a], y = pos[a + 1] - start[a + 1], z = pos[a + 2] - start[a + 2];
+        const move = Math.sqrt(x * x + y * y + z * z) / s;
+        // Limit the correction to the static friction available in this
+        // substep. Larger movements such as a swinging tip keep sliding.
+        const drag = rate * Math.min(1, .042 * tuned / Math.max(1e-12, move));
+        for (let j = a; j < a + 3; j++) {
+          const velocity = pos[j] - prev[j];
+          pos[j] += (start[j] - pos[j]) * drag;
+          prev[j] = pos[j] - velocity * (1 - drag);
+        }
+      }
+    }
   }
   // Lengths and contacts disturb each other. Alternate until a contact moves
   // a point by less than a fifth of a millimetre.
-  // Where worn things and lengths still disagree, the cloth gives way: the
-  // lengths hold, and only the body pushes back.
-  function fit(rounds = 6) {
+  // The final length solve keeps a taut chain inextensible. Contact
+  // on the intervening cards is handled by the shared skinning grid.
+  function fit(rounds = 4) {
     const slack = 2e-4 * solver.scale;
     lengths();
     collide();
     for (let k = 0; k < rounds; k++) {
       lengths(true);
-      if (collide() < slack && k) break;
+      const push = collide();
+      const over = hull?.project(pos, free, solver.scale, false) ?? 0;
+      const between = hull && k % 2 ? hull.project(pos, free, solver.scale, true) : 0;
+      if (over < slack && push < slack && between < slack && k) break;
     }
     if (!dressed) return;
     // This last correction moves the hair without setting it in motion.
     aside.set(pos);
     lengths(true);
     collide(true);
+    if (hull) lengths(true);
     for (let a = 0; a < 3 * n; a++) prev[a] += pos[a] - aside[a];
   }
 
@@ -436,14 +613,14 @@ export function createChainSolver(chains, {
       const ux = tx + 2 * (qw * cx + qy * cz - qz * cy), uy = ty + 2 * (qw * cy + qz * cx - qx * cz);
       const uz = tz + 2 * (qw * cz + qx * cy - qy * cx);
       let dx = positions[hi] - positions[lo], dy = positions[hi + 1] - positions[lo + 1], dz = positions[hi + 2] - positions[lo + 2];
-      const d = Math.hypot(dx, dy, dz), w = d > 1e-9 ? 1 + (ux * dx + uy * dy + uz * dz) / d : 2;
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz), w = d > 1e-9 ? 1 + (ux * dx + uy * dy + uz * dz) / d : 2;
       if (w < 1e-6 || d <= 1e-9) {
         rotations.set([qx, qy, qz, qw], b);
         continue;
       }
       dx /= d; dy /= d; dz /= d;
       const sx = uy * dz - uz * dy, sy = uz * dx - ux * dz, sz = ux * dy - uy * dx;
-      const norm = 1 / Math.hypot(sx, sy, sz, w), ax = sx * norm, ay = sy * norm, az = sz * norm, aw = w * norm;
+      const norm = 1 / Math.sqrt(sx * sx + sy * sy + sz * sz + w * w), ax = sx * norm, ay = sy * norm, az = sz * norm, aw = w * norm;
       rotations[b] = aw * qx + ax * qw + ay * qz - az * qy;
       rotations[b + 1] = aw * qy - ax * qz + ay * qw + az * qx;
       rotations[b + 2] = aw * qz + ax * qy - ay * qx + az * qw;
@@ -500,6 +677,11 @@ export function createChainSolver(chains, {
     liveStart[n] = count;
   }
 
+  // Settling is an explicit request for a stationary configuration.
+  // Leave the contact manifold intact until a target, orientation,
+  // scale, or collider changes. In particular, do not reproject a
+  // resting card just because the renderer requested another frame.
+  let quiet = 0, settledScale = 0;
   function step(dt) {
     if (finite(dt) < 0) throw RangeError('Expected nonnegative seconds');
     const count = Math.min(maxSubsteps, Math.ceil(dt / h - 1e-6)), time = Math.min(dt, maxSubsteps * h);
@@ -525,6 +707,18 @@ export function createChainSolver(chains, {
       }
       from[a] = targets[a]; from[a + 1] = targets[a + 1]; from[a + 2] = targets[a + 2];
     }
+    if (dressed) {
+      let still = !cut;
+      for (let a = 0; still && a < targets.length; a++) still = Math.abs(targets[a] - from[a]) < 1e-10;
+      for (let a = 0; still && a < capsules.length; a++) still = Math.abs(capsules[a] - now[a]) < 1e-10;
+      if (settledScale) {
+        for (let a = 0; still && a < turns.length; a++) still = Math.abs(turns[a] - was[a]) < 1e-10;
+        if (still && solver.scale === settledScale) return false;
+        settledScale = 0;
+      }
+      quiet = still ? quiet + time : 0;
+    }
+    if (hull) hull.cut = cut;
     if (cut) now.set(capsules);
     was.set(turns);
     weigh();
@@ -539,6 +733,7 @@ export function createChainSolver(chains, {
       sweep = 0;
       positions.set(pos);
       start.set(pos);
+      hull?.update(now, solver.scale);
       fit(16);
       for (let a = 0; a < 3 * n; a++) prev[a] += pos[a] - positions[a];
     }
@@ -546,6 +741,7 @@ export function createChainSolver(chains, {
   }
 
   function reset() {
+    quiet = settledScale = 0;
     reachAll = true;
     nearby(0);
     pos.set(targets);
@@ -553,6 +749,7 @@ export function createChainSolver(chains, {
     from.set(targets);
     was.set(turns);
     now.set(capsules);
+    hull?.update(now, solver.scale);
     moved.fill(0);
     report();
   }
@@ -561,11 +758,32 @@ export function createChainSolver(chains, {
   function settle(seconds = 1.5) {
     if (finite(seconds) < 0) throw RangeError('Expected nonnegative seconds');
     reset();
+    // A cut can put the tips deep inside the pack. Start hanging locks
+    // on its outer face, using the measured top seam and back panel.
+    if (pack.length && seconds > 0) {
+      const out = new Vector3(0, 0, -1).transformDirection(drapeFrame);
+      for (let c = 0; c < chains.length; c++) {
+        const { points } = chains[c];
+        if (points.at(-1)[2] >= 0) continue;
+        for (let j = 0; j < points.length; j++) {
+          const i = offsets[c] + j;
+          if (!free[i]) continue;
+          const d = solver.scale * Math.max(0, points[j][2] - back + .025) * ramp(top - points[j][1], -.15, 0);
+          pos[3 * i] += d * out.x; pos[3 * i + 1] += d * out.y; pos[3 * i + 2] += d * out.z;
+        }
+      }
+      prev.set(pos);
+    }
     weigh();
     tune(h);
     start.set(pos);
-    for (let k = Math.round(seconds / h); k > 0; k--) advance(1, true);
+    reachAll = false;
+    for (let k = Math.round(seconds / h); k > 0; k--) {
+      if (k % 8 === 0 || k === Math.round(seconds / h)) nearby(h * 8);
+      advance(1, true);
+    }
     prev.set(pos);
+    if (seconds > 0 && hull) settledScale = solver.scale;
     report();
   }
 
@@ -669,6 +887,7 @@ const WORN = [
   [/^Accessory_cochlear_implant_(coil|magnet)$/, 'coil'],
   [/^Accessory_cochlear_implant_housing$/, 'processor'],
   [/^Accessory_hearing_aid\w*_housing$/, 'processor'],
+  [/^Accessory_backpack_canvas$/, 'pack'],
   [/^Accessory_(backpack|[a-z]+_bag)_strap$/, 'strap'],
   [/^Accessory_(knit_scarf|neckerchief)_/, 'neckline'],
   [/^Garment_/, 'neckline'],
@@ -753,10 +972,11 @@ function centrelines(list, cell, span) {
 // like the body: a ring along the top of every collar, hood or scarf where it
 // stands clear of the skin, capsules along straps and headbands, and a ball
 // for an implant coil. Each comes with `kind` and, if thin, `thin: true`.
-// Collar rims come only with `necklines`: hair resting on them can tremble.
-export function extractWornColliders(figure, { necklines = false } = {}) {
+// Set necklines to false to leave out collar, scarf and hood contact.
+export function extractWornColliders(figure, { necklines = true } = {}) {
   const level = [...new Set(figure.lod.flat())];
-  const groups = new Map();
+  const groups = new Map(), hood = [];
+  const hoodie = necklines && figure.recipe?.wardrobe?.some(item => (item.id ?? item) === 'hoodie');
   for (const mesh of level) {
     if (!mesh.isMesh || mesh.userData.hair) continue;
     const match = WORN.find(([pattern]) => pattern.test(mesh.material?.name ?? ''));
@@ -765,16 +985,43 @@ export function extractWornColliders(figure, { necklines = false } = {}) {
     if (figure.lod[1]?.includes(mesh) && !figure.lod[0]?.includes(mesh)) continue;
     const name = match[1] === 'neckline' ? 'neckline' : match[1] + ':' + mesh.material.name.replace(/^Accessory_/, '') + ':' + mesh.name.split('_').at(-1);
     if (!groups.has(name)) groups.set(name, { kind: match[1], label: mesh.material.name.replace(/^(Accessory|Garment)_/, ''), points: [] });
-    groups.get(name).points.push(...wornPoints(figure, mesh));
+    const samples = wornPoints(figure, mesh);
+    groups.get(name).points.push(...samples);
+    if (hoodie && mesh.userData.coatInsert && mesh.material.name === 'Garment_top') hood.push(...samples);
   }
   const colliders = [], at = name => new Vector3().setFromMatrixPosition(bindOf(figure.skeleton, figure.bones[name]));
   const add = (name, kind, bone, a, b, radius, thin) => {
-    if (radius > 0 && bone) colliders.push({ name, bone, a: a.toArray(), b: b.toArray(), radius, kind, ...(thin && { thin: true }) });
+    if (radius > 0 && bone) colliders.push({ name, bone, a: a.toArray(), b: b.toArray(), radius, kind, ...(['neckline', 'strap', 'hood', 'pack'].includes(kind) && { wrap: true }), ...(thin && { thin: true }) });
   };
   const neck = at('neck_01'), head = at('head'), left = at('upperarm_l'), right = at('upperarm_r');
   const shoulders = (left.y + right.y) / 2, width = left.distanceTo(right);
+  // Horizontal sections of the rear fold. Overlap the sections all the
+  // way from the shoulder wings to the lowest seam on the back.
+  const rear = hood.filter(([p]) => p.z < neck.z - .035);
+  if (rear.length) {
+    const bottom = Math.min(...rear.map(([p]) => p.y)), r = .031;
+    for (let y = bottom + r; y < neck.y; y += r) {
+      const row = rear.filter(([p]) => Math.abs(p.y - y) <= r);
+      if (!row.length) continue;
+      const z = Math.min(...row.map(([p]) => p.z)) + r;
+      const left = Math.min(...row.map(([p]) => p.x)) + r, right = Math.max(...row.map(([p]) => p.x)) - r;
+      add('hood_' + colliders.length, 'hood', dominant(row), new Vector3(left, y, z), new Vector3(right, y, z), r, false);
+    }
+  }
   let count = 0;
   for (const { kind, label, points } of groups.values()) {
+    if (kind === 'pack') {
+      // The canvas behind the straps supports hair over the haul loop.
+      const top = Math.max(...points.map(([p]) => p.y)), r = .04;
+      for (let y = top - r; y > shoulders - .45; y -= r * 2) {
+        const row = points.filter(([p]) => Math.abs(p.y - y) <= r);
+        if (!row.length) continue;
+        const z = Math.min(...row.map(([p]) => p.z)) + r;
+        const left = Math.min(...row.map(([p]) => p.x)) + r, right = Math.max(...row.map(([p]) => p.x)) - r;
+        add('pack_' + count++, kind, dominant(row), new Vector3(left, y, z), new Vector3(right, y, z), r, false);
+      }
+      continue;
+    }
     if (kind === 'coil') {
       // A flat coil on the scalp. Sink a ball under its outer face.
       const centre = points.reduce((sum, [p]) => sum.add(p), new Vector3()).divideScalar(points.length);
@@ -821,28 +1068,32 @@ export function extractWornColliders(figure, { necklines = false } = {}) {
     };
     const sectors = sort(points), skin = sort(level.filter(mesh => mesh.isSkinnedMesh && mesh.material?.name === SKIN)
       .flatMap(mesh => wornPoints(figure, mesh)));
-    const rim = .01, stand = .01, rings = [[]];
+    const rim = .01, stand = .01, ring = [];
     sectors.forEach((sector, s) => {
       if (sector.length < 6) return;
       const top = Math.max(...sector.map(([[p]]) => p.y));
       if (top < shoulders + .015) return;
       const angle = (s + .5) / 16 * 2 * Math.PI - Math.PI;
-      [top - rim].forEach((height, ring) => {
-        const near = ([[p]]) => Math.abs(p.y - height) < Math.max(rim, .2 * (top - shoulders));
-        const band = sector.filter(near), under = skin[s].filter(near);
-        if (band.length < 3) return;
-        // Cloth that lies on the skin adds nothing to the body's own capsules.
-        const outer = percentile(band.map(([, d]) => d), .9);
-        if (under.length && outer < percentile(under.map(([, d]) => d), .9) + stand) return;
-        const r = outer - rim, [cx, cz] = axis(height);
-        rings[ring][s] = { at: new Vector3(cx + r * Math.cos(angle), height, cz + r * Math.sin(angle)), members: band.map(([entry]) => entry) };
-      });
+      const height = top - rim;
+      const near = ([[p]]) => Math.abs(p.y - height) < Math.max(rim, .2 * (top - shoulders));
+      const band = sector.filter(near), under = skin[s].filter(near);
+      if (band.length < 3) return;
+      // Cloth that lies on the skin adds nothing to the body's own capsules.
+      const outer = percentile(band.map(([, d]) => d), .9);
+      if (under.length && outer < percentile(under.map(([, d]) => d), .9) + stand) return;
+      const r = outer - rim, [cx, cz] = axis(height);
+      ring[s] = { at: new Vector3(cx + r * Math.cos(angle), height, cz + r * Math.sin(angle)), members: band.map(([entry]) => entry) };
     });
-    rings.forEach((ring, k) => ring.forEach((here, s) => {
+    ring.forEach((here, s) => {
       const next = ring[(s + 1) % 16];
       if (!here || !next) return;
       add('neckline_' + s, 'neckline', dominant([...here.members, ...next.members]), here.at, next.at, rim, false);
-    }));
+    });
+  }
+  const rim = colliders.find(c => c.wrap);
+  if (rim && groups.has('neckline')) {
+    rim.support = clothSupport(groups.get('neckline').points.map(([p]) => p)
+      .filter(p => Math.abs(p.x - neck.x) < .68 * width && p.y >= shoulders - .34 && p.y <= head.y));
   }
   return colliders;
 }
@@ -864,6 +1115,144 @@ function spread(guides, count) {
     guides.forEach((guide, i) => { near[i] = Math.min(near[i], gap(guide, guides[next])); });
   }
   return picked.sort((a, b) => a - b);
+}
+
+// A coarse guide describes a bundle, but the ends of its cards can be
+// several centimetres away from it. Subdivide only the occupied part of
+// the curtain into tetrahedra. Each vertex needs four ordinary skin
+// weights, and cards and backing on both levels use the same deformation.
+// Project the corners once per frame instead of reading back skinned vertices.
+function contactSkin(bound, bones, inverses, skeleton, hull, height) {
+  // The longest links run down the back, where the surface bends
+  // more gently than at the shoulder.
+  const length = height - Math.min(...inverses.map(m => -m.elements[13]));
+  const pitch = clamp(length / 10, .027, .035), nodes = [], slots = new Map(), p = new Vector3();
+  const base = skeleton.bones.length;
+  for (const { mesh, geometry } of bound) {
+    const { position, skinIndex, skinWeight } = geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      if (geometry.userData.guide.index[i] < 0) continue;
+      p.fromBufferAttribute(position, i).applyMatrix4(mesh.bindMatrix);
+      if (p.y > height) continue;
+      const xyz = p.toArray().map(v => v / pitch);
+      const cell = xyz.map(Math.floor), f = xyz.map((v, k) => v - cell[k]);
+      const order = [0, 1, 2].sort((a, b) => f[b] - f[a]);
+      let last = 1;
+      const ids = [], shares = [];
+      for (let j = 0; j < 4; j++) {
+        const next = j < 3 ? f[order[j]] : 0, w = last - next;
+        // A vertex exactly on a cell face has at least one unused
+        // corner. Do not connect an unweighted node to its neighbours.
+        if (!w) {
+          ids.push(0);
+          shares.push(0);
+          if (j < 3) cell[order[j]]++;
+          continue;
+        }
+        const key = cell.join(',');
+        let node = slots.get(key);
+        if (!node) {
+          const id = base + nodes.length;
+          const bone = new Bone(), origin = new Vector3(...cell).multiplyScalar(pitch);
+          node = { id, origin, bone, weights: new Map() };
+          slots.set(key, node);
+          nodes.push(node);
+          skeleton.bones.push(bone);
+          skeleton.boneInverses.push(new Matrix4().makeTranslation(-origin.x, -origin.y, -origin.z));
+        }
+        ids.push(node.id);
+        shares.push(w);
+        for (let k = 0; k < 4; k++) {
+          const id = skinIndex.getComponent(i, k), weight = w * skinWeight.getComponent(i, k);
+          if (weight) node.weights.set(id, (node.weights.get(id) ?? 0) + weight);
+        }
+        last = next;
+        if (j < 3) cell[order[j]]++;
+      }
+      skinIndex.setXYZW(i, ...ids);
+      skinWeight.setXYZW(i, ...shares);
+    }
+  }
+  skeleton.init();
+  const points = new Float64Array(3 * (nodes.length + 1)), free = new Uint8Array(nodes.length + 1).fill(1);
+  const sides = Uint16Array.from([0, ...nodes.map(node => hull.face(node.origin))]);
+  const edges = [];
+  for (const [i, node] of nodes.entries()) {
+    const cell = node.origin.toArray().map(x => Math.round(x / pitch));
+    for (let k = 0; k < 3; k++) {
+      cell[k]++;
+      const next = slots.get(cell.join(','));
+      cell[k]--;
+      if (next) edges.push(3 * (i + 1), 3 * (next.id - base + 1));
+    }
+  }
+  const lines = Int32Array.from(edges), dirty = new Uint8Array(free.length);
+  // Preweight the homogeneous rest coordinates once. The live pass
+  // only has to apply the guide matrices to a packed list of points.
+  const source = [], bind = [], ends = [];
+  for (const node of nodes) {
+    const total = [...node.weights.values()].reduce((a, b) => a + b, 0);
+    for (const [i, weight] of node.weights) {
+      const w = weight / total;
+      source.push(bones[i].matrixWorld.elements);
+      p.copy(node.origin).applyMatrix4(inverses[i]).multiplyScalar(w);
+      bind.push(p.x, p.y, p.z, w);
+    }
+    ends.push(source.length);
+    node.weights.clear();
+  }
+  const local = Float64Array.from(bind);
+  // Carry contact along a curved fold instead of switching from one
+  // face to the other as soon as the nearest face changes. The offset
+  // is relative to the moving guide, so translations have no inertia.
+  const raw = points.slice(), offset = points.slice();
+  return (scale, resolve, axes, dt) => {
+    const memory = dt > 0 && !hull.cut ? Math.exp(-dt / .055) : 0;
+    for (let i = 0, j = 0; i < nodes.length; i++) {
+      let x = 0, y = 0, z = 0;
+      for (; j < ends[i]; j++) {
+        const e = source[j], b = 4 * j, u = local[b], v = local[b + 1], w = local[b + 2], t = local[b + 3];
+        x += e[0] * u + e[4] * v + e[8] * w + e[12] * t;
+        y += e[1] * u + e[5] * v + e[9] * w + e[13] * t;
+        z += e[2] * u + e[6] * v + e[10] * w + e[14] * t;
+      }
+      const a = 3 * (i + 1);
+      points[a] = x; points[a + 1] = y; points[a + 2] = z;
+    }
+    raw.set(points);
+    if (memory) for (let a = 3; a < points.length; a++) points[a] += memory * offset[a];
+    if (resolve) {
+      hull.sleeves(points, axes, scale);
+      hull.project(points, free, scale, false, .016, memory ? null : sides);
+      // A stretched cell can span opposite faces of a fold. Restore
+      // cohesion between the neighbouring corners and refit the surface.
+      const max = pitch * scale * 1.15;
+      for (let round = 0; round < 3; round++) {
+        let changed = false;
+        dirty.fill(0);
+        for (let j = 0; j < lines.length; j += 2) {
+          const a = lines[j], b = lines[j + 1];
+          const x = points[b] - points[a], y = points[b + 1] - points[a + 1], z = points[b + 2] - points[a + 2];
+          const d2 = x * x + y * y + z * z;
+          if (d2 < max * max) continue;
+          const amount = .5 * (1 - max / Math.sqrt(d2));
+          points[a] += amount * x; points[a + 1] += amount * y; points[a + 2] += amount * z;
+          points[b] -= amount * x; points[b + 1] -= amount * y; points[b + 2] -= amount * z;
+          dirty[a / 3] = dirty[b / 3] = 1;
+          changed = true;
+        }
+        if (!changed) break;
+        hull.project(points, dirty, scale, false, .016);
+      }
+    }
+    for (let a = 3; a < points.length; a++) offset[a] = points[a] - raw[a];
+    // Use one basis throughout a cell so the weighted offsets from its
+    // corners cancel exactly. Independently rotating the corners would
+    // bend even a planar patch back through the garment.
+    for (let i = 0; i < nodes.length; i++) {
+      nodes[i].bone.matrixWorld.copy(hull.frame).setPosition(p.fromArray(points, 3 * (i + 1)));
+    }
+  };
 }
 
 const idle = Object.freeze({ particles: 0, chains: 0, colliders: [], solver: null, step() {}, reset() {}, settle() {}, dispose() {} });
@@ -938,6 +1327,9 @@ export function createHairPhysics(figure, {
       const edge = Math.min(d3, near), share = d2 < edge ? Math.min(1, 2 - 2 * d2 / edge) * d1 / (d1 + d2) : 0;
       ids.set([c1 * links + j, c1 * links + j + 1, c2 * links + j, c2 * links + j + 1], 4 * i);
       weights.set([(1 - share) * (1 - f), (1 - share) * f, share * (1 - f), share * f], 4 * i);
+      // Fine temple wisps ride the lock but contribute negligible mass.
+      // Their higher sampling density must not change its radius or drag.
+      if (mesh.userData.temples?.some(([start, end]) => i >= start && i < end)) continue;
       const entry = tally[c][Math.round(x)];
       for (let k = 0; k < 4; k++) {
         const w = skinWeight.getComponent(i, k), id = skinIndex.getComponent(i, k);
@@ -993,11 +1385,14 @@ export function createHairPhysics(figure, {
     if (!figure.bones[bone]) throw RangeError('Unknown collider joint ' + bone);
     return { bone: figure.bones[bone], inverse: skeleton.boneInverses[skeleton.bones.indexOf(figure.bones[bone])], a: new Vector3(...a), b: new Vector3(...b) };
   });
-  const solver = createChainSolver(chains, { colliders, ...(gravity && { gravity }), ...(substep && { substep }), ...(maxSubsteps && { maxSubsteps }) });
+  const drapeFrame = new Matrix4(), spine = figure.bones.spine_03, inverseSpine = skeleton.boneInverses[skeleton.bones.indexOf(spine)];
+  const solver = createChainSolver(chains, { drapeFrame, colliders, ...(gravity && { gravity }), ...(substep && { substep }), ...(maxSubsteps && { maxSubsteps }) });
 
   const bones = rests.flat().map(() => new Bone());
   const inverses = rests.flat().map(([x, y, z]) => new Matrix4().makeTranslation(-x, -y, -z));
   const hairSkeleton = new Skeleton([...bones, ...[...frames.values()].map(f => f.bone)], [...inverses, ...[...frames.values()].map(f => f.inverse)]);
+  const contact = solver.hull && contactSkin(bound, bones, inverses, hairSkeleton, solver.hull,
+    new Vector3().setFromMatrixPosition(bindOf(skeleton, figure.bones.neck_01)).y + .095);
   // Binding resets the inverse that a skinned mesh keeps of its own place.
   const bind = (mesh, geometry, bones) => {
     mesh.geometry = geometry;
@@ -1007,9 +1402,20 @@ export function createHairPhysics(figure, {
   for (const { mesh, geometry } of bound) bind(mesh, geometry, hairSkeleton);
 
   const q = new Quaternion(), size = new Vector3(), matrix = new Matrix4(), flat = rests.flat();
+  // Only the joints carrying hair or colliders feed the solver. Visit
+  // each ancestor once, in parent-first order, even after a root move.
+  const joints = new Set();
+  function include(bone) {
+    if (!bone || bone === figure.root || joints.has(bone)) return;
+    include(bone.parent);
+    joints.add(bone);
+  }
+  include(spine);
+  for (const { bone } of frames.values()) include(bone);
+  for (const { bone } of carriers) include(bone);
   function pose() {
     figure.root.updateWorldMatrix(true, false);
-    figure.root.updateMatrixWorld(true);
+    for (const joint of joints) joint.updateWorldMatrix(false, false);
     let first;
     for (const f of frames.values()) {
       f.skin.multiplyMatrices(f.bone.matrixWorld, f.inverse).decompose(p, f.turn, size);
@@ -1017,6 +1423,7 @@ export function createHairPhysics(figure, {
       if (first && first.dot(f.turn) < 0) f.turn.set(-f.turn.x, -f.turn.y, -f.turn.z, -f.turn.w);
       first ??= f.turn;
     }
+    drapeFrame.multiplyMatrices(spine.matrixWorld, inverseSpine);
     solver.scale = size.x;
     flat.forEach((point, i) => {
       let x = 0, y = 0, z = 0;
@@ -1026,7 +1433,7 @@ export function createHairPhysics(figure, {
         x += w * p.x; y += w * p.y; z += w * p.z;
         q.set(q.x + w * f.turn.x, q.y + w * f.turn.y, q.z + w * f.turn.z, q.w + w * f.turn.w);
       }
-      solver.targets.set([x, y, z], 3 * i);
+      solver.targets[3 * i] = x; solver.targets[3 * i + 1] = y; solver.targets[3 * i + 2] = z;
       q.normalize().toArray(solver.turns, 4 * i);
     });
     carriers.forEach(({ bone, inverse, a, b }, k) => {
@@ -1035,16 +1442,18 @@ export function createHairPhysics(figure, {
       p.copy(b).applyMatrix4(matrix).toArray(solver.capsules, 6 * k + 3);
     });
   }
-  function write() {
+  function write(resolve, dt) {
     size.setScalar(solver.scale);
     bones.forEach((bone, i) => bone.matrixWorld.compose(p.fromArray(solver.positions, 3 * i), q.fromArray(solver.rotations, 4 * i), size));
+    contact?.(solver.scale, resolve, solver.capsules, dt);
   }
   let live = true;
   const run = action => (...args) => {
     if (!live) return;
     pose();
-    action(...args);
-    write();
+    if (action(...args) === false) return;
+    const resolve = action !== solver.reset && !(action === solver.settle && args[0] === 0);
+    write(resolve, action === solver.step ? args[0] : 0);
   };
   const physics = {
     particles: solver.count, chains: count, colliders, solver,

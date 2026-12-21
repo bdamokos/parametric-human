@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { MathUtils, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createChainSolver, createHairPhysics, extractHairColliders, extractWornColliders } from 'parametric-human/solvers/hair-physics';
@@ -23,23 +23,26 @@ const outfits = {
 };
 // What each outfit must yield, beyond the body.
 const expected = {
-  jacket: ['neckline'], blazer: ['neckline'], hoodie: ['neckline'], scarf: ['neckline'], backpack: ['strap'],
+  jacket: ['neckline'], blazer: ['neckline'], hoodie: ['neckline', 'hood'], scarf: ['neckline'], backpack: ['strap', 'pack'],
   crossbody: ['strap'], headphones: ['band'], implant: ['coil', 'processor'],
 };
 const styles = ['long', 'long_straight', 'lob', 'shoulder_layers', 'braid', 'ponytail'];
 
 const point = (array, i) => [array[3 * i], array[3 * i + 1], array[3 * i + 2]];
 function toSegment(p, a, b) {
-  const ab = b.map((v, k) => v - a[k]), len = ab.reduce((sum, v) => sum + v * v, 0);
-  const t = len ? Math.min(1, Math.max(0, p.reduce((sum, v, k) => sum + (v - a[k]) * ab[k], 0) / len)) : 0;
-  return Math.hypot(...p.map((v, k) => v - a[k] - ab[k] * t));
+  const x = p[0] - a[0], y = p[1] - a[1], z = p[2] - a[2];
+  const u = b[0] - a[0], v = b[1] - a[1], w = b[2] - a[2];
+  const t = Math.min(1, Math.max(0, (x * u + y * v + z * w) / (u * u + v * v + w * w) || 0));
+  return Math.sqrt((x - u * t) ** 2 + (y - v * t) ** 2 + (z - w * t) ** 2);
 }
 // The gap between two segments, sampled finely enough for centimetre parts.
 function segmentGap(p0, p1, q0, q1) {
   let best = Infinity;
+  const p = [];
   for (let k = 0; k <= 24; k++) {
     const f = k / 24;
-    best = Math.min(best, toSegment(p0.map((v, e) => v + (p1[e] - v) * f), q0, q1));
+    for (let e = 0; e < 3; e++) p[e] = p0[e] + (p1[e] - p0[e]) * f;
+    best = Math.min(best, toSegment(p, q0, q1));
   }
   return best;
 }
@@ -51,7 +54,7 @@ function* motion(seconds = 2.5) {
     const shrug = { raise: 18 + 18 * Math.sin(2.3 * t), abduct: 12 };
     yield [steps[i % steps.length], {
       joints: {
-        head: { yaw: 60 * Math.sin(3.4 * t), pitch: 22 * Math.sin(2.1 * t), roll: 12 * Math.sin(1.6 * t) },
+        head: { yaw: 60 * Math.sin(3.4 * t), pitch: 22 * Math.sin(2.1 * t), tilt: 12 * Math.sin(1.6 * t) },
         neck: { pitch: 5 * Math.sin(2.1 * t) },
         spine: { twist: 12 * Math.sin(2.7 * t) },
         shoulder_l: shrug, shoulder_r: shrug,
@@ -68,34 +71,29 @@ function rest(physics) {
     links,
     points: Array.from({ length: solver.count }, (_, i) => colliders.map((c, k) => !c.kind ? Infinity :
       toSegment(point(solver.positions, i), point(solver.capsules, 2 * k), point(solver.capsules, 2 * k + 1)) / solver.scale)),
-    edges: Array.from({ length: solver.count }, (_, i) => colliders.map((c, k) => !c.thin || i % links === 0 ? Infinity :
+    edges: Array.from({ length: solver.count }, (_, i) => colliders.map((c, k) => !(c.thin || c.wrap) || i % links === 0 ? Infinity :
       segmentGap(point(solver.positions, i - 1), point(solver.positions, i), point(solver.capsules, 2 * k), point(solver.capsules, 2 * k + 1)) / solver.scale)),
   };
 }
 function wornClearance(physics, before, slack, label) {
   const { solver, colliders } = physics;
-  // Hair caught between the body and a strap or collar lying on it is pressed
-  // flat under it, by design.
-  const body = colliders.map((c, k) => [c, k]).filter(([c]) => !c.kind && c.bone !== 'head');
-  const pressed = (p, radius) => body.some(([c, k]) =>
-    toSegment(p, point(solver.capsules, 2 * k), point(solver.capsules, 2 * k + 1)) < (c.radius + radius) * solver.scale);
+  const axes = colliders.map((c, k) => [point(solver.capsules, 2 * k), point(solver.capsules, 2 * k + 1)]);
   let worst = Infinity;
   for (let i = 0; i < solver.count; i++) {
     if (!solver.free[i]) continue;
-    colliders.forEach(({ kind, thin, radius, name }, k) => {
-      if (!kind || pressed(point(solver.positions, i), radius)) return;
-      const a = point(solver.capsules, 2 * k), b = point(solver.capsules, 2 * k + 1);
-      const gap = toSegment(point(solver.positions, i), a, b) / solver.scale - Math.min(radius, before.points[i][k]);
+    const p = point(solver.positions, i), above = point(solver.positions, i - 1);
+    colliders.forEach(({ kind, thin, wrap, radius, name }, k) => {
+      if (!kind) return;
+      const [a, b] = axes[k];
+      const gap = toSegment(p, a, b) / solver.scale - (wrap ? radius : Math.min(radius, before.points[i][k]));
       worst = Math.min(worst, gap);
-      // A soft collar gives where the body pinches a lock against it, but
-      // the lock stays on its own side of the rim. Straps, bands and coils
-      // hold firm.
-      const give = kind === 'neckline' ? radius + .004 : slack;
-      assert.ok(gap > -give, label + ': point ' + i + ' is ' + (-gap * 1000).toFixed(1) + ' mm inside ' + name);
-      if (!thin || i % before.links === 0 || !solver.free[i - 1] && !solver.free[i]) return;
-      const edge = segmentGap(point(solver.positions, i - 1), point(solver.positions, i), a, b) / solver.scale -
-        Math.min(radius, before.edges[i][k]);
-      assert.ok(edge > -slack, label + ': segment ' + i + ' passes ' + (-edge * 1000).toFixed(1) + ' mm into ' + name);
+      const give = wrap ? .002 : slack;
+      if (gap <= -give) assert.fail(label + ': point ' + i + ' is ' + (-gap * 1000).toFixed(1) + ' mm inside ' + name);
+      if (!(thin || wrap) || i % before.links === 0) return;
+      // The nearer end cannot approach by more than the length of the link.
+      if (gap > toSegment(p, above, above) / solver.scale + radius) return;
+      const edge = segmentGap(above, p, a, b) / solver.scale - (wrap ? radius : Math.min(radius, before.edges[i][k]));
+      if (edge <= -give) assert.fail(label + ': segment ' + i + ' passes ' + (-edge * 1000).toFixed(1) + ' mm into ' + name);
     });
   }
   return worst;
@@ -104,17 +102,11 @@ const lengthsOf = solver => Array.from({ length: solver.count }, (_, i) =>
   i ? Math.hypot(...point(solver.positions, i).map((v, k) => v - solver.positions[3 * i - 3 + k])) / solver.scale : 0);
 
 // Run a styled, dressed figure through the motion, then let it rest.
-// A strap capsule is as round as the strap is wide, about twice its
-// thickness. A lock pulled taut over a strap keeps its length and sinks into
-// the capsule, by as much as 13 mm on the real bases.
-function wrapRun(base, id, outfit, { slack = .013, quality, necklines } = {}) {
+function wrapRun(base, id, outfit, { slack = .013, quality } = {}) {
   const human = assembleHuman(base, { hair: id, ...outfits[outfit], ...(quality && { quality }) });
-  const colliders = extractHairColliders(human, undefined, { necklines });
-  const physics = createHairPhysics(human, { colliders }), { solver } = physics, label = id + ' in ' + outfit;
-  if (!physics.particles) {
-    human.dispose();
-    return null;
-  }
+  const physics = createHairPhysics(human), { solver } = physics, label = id + ' in ' + outfit;
+  assert.ok(physics.particles, label);
+  for (const kind of expected[outfit]) assert.ok(physics.colliders.some(c => c.kind === kind), label + ' needs ' + kind);
   const before = rest(physics), lengths = lengthsOf(solver);
   let worst = Infinity;
   for (const [dt, pose] of motion()) {
@@ -127,19 +119,16 @@ function wrapRun(base, id, outfit, { slack = .013, quality, necklines } = {}) {
     }
     worst = Math.min(worst, wornClearance(physics, before, slack, label));
   }
-  // Stand still. Hair lying on something worn neither creeps nor buzzes: no
-  // point within a centimetre of it moves more than 0.05 mm (3 mm/s) between
-  // two quiet frames.
+  // Check every particle, including those held off the fabric by the
+  // thickness of their lock. A frozen head must leave no visible buzz.
   let jump = 0;
-  const onWorn = i => physics.colliders.some(({ kind, radius }, k) => kind &&
-    toSegment(point(solver.positions, i), point(solver.capsules, 2 * k), point(solver.capsules, 2 * k + 1)) < (radius + .01) * solver.scale);
+  human.setPose({});
   for (let i = 0; i < 480; i++) {
-    human.setPose({});
     const last = [...solver.positions];
     physics.step(1 / 60);
     if (i <= 420) continue;
     for (let p = 0; p < solver.count; p++) {
-      if (onWorn(p)) jump = Math.max(jump, Math.hypot(...[0, 1, 2].map(e => last[3 * p + e] - solver.positions[3 * p + e])));
+      jump = Math.max(jump, Math.hypot(...[0, 1, 2].map(e => last[3 * p + e] - solver.positions[3 * p + e])));
     }
   }
   wornClearance(physics, before, slack, label + ' at rest');
@@ -150,7 +139,7 @@ test('the worn colliders follow what the figure wears, on the joints that carry 
   const base = syntheticHuman();
   for (const [outfit, kinds] of Object.entries(expected)) {
     const human = assembleHuman(base, { hair: 'long', ...outfits[outfit] });
-    const worn = extractWornColliders(human, { necklines: true }), all = extractHairColliders(human, undefined, { necklines: true });
+    const worn = extractWornColliders(human), all = extractHairColliders(human);
     // A renamed material or a lost socket transform would drop or misplace these.
     for (const kind of kinds) assert.ok(worn.some(c => c.kind === kind), outfit + ' gives a ' + kind);
     assert.deepEqual(all.filter(c => c.kind).map(c => c.name), worn.map(c => c.name), 'extractHairColliders includes them');
@@ -213,26 +202,18 @@ test('a thin strap sweeping through hanging hair catches it instead of passing t
   }
 });
 
-// Hair resting on collar, hood and scarf rims can still tremble by up to a
-// millimetre a frame, so those rims are opt-in. The layered cut also trembles
-// on a crossbody strap and a headphone band, by up to 0.45 mm a frame.
-async function rests(t, run, id, outfit, necklines) {
-  const todo = necklines ? 'collar rims can tremble at rest' :
-    id === 'shoulder_layers' && ['crossbody', 'headphones'].includes(outfit) && 'the layered cut trembles at rest on a strap or band';
-  await t.test(id + ' in ' + outfit + ' comes to rest', { todo }, () => {
+async function rests(t, run, id, outfit) {
+  await t.test(id + ' in ' + outfit + ' comes to rest', () => {
     assert.ok(run.jump < 5e-5, id + ' in ' + outfit + ' still moves ' + (run.jump * 1000).toFixed(3) + ' mm a frame at rest');
   });
 }
 
-test('hair over straps, headbands and coils, and over opt-in collar rims, stays clear, keeps its length and comes to rest', async t => {
+test('hair over straps, headbands and coils, and over collars, hoods and scarves, stays clear, keeps its length and comes to rest', async t => {
   const base = syntheticHuman();
   for (const outfit of Object.keys(outfits)) {
     for (const id of ['long', 'shoulder_layers', 'braid']) {
-      const necklines = ['jacket', 'blazer', 'hoodie', 'scarf'].includes(outfit);
-      const run = wrapRun(base, id, outfit, { necklines });
-      if (!run) continue;
-      run.synthetic = true;
-      await rests(t, run, id, outfit, necklines);
+      const run = wrapRun(base, id, outfit);
+      await rests(t, run, id, outfit);
       run.physics.dispose();
       run.human.dispose();
     }
@@ -279,19 +260,20 @@ test('a step with every worn collider stays within the frame budget', () => {
   const physics = createHairPhysics(human), poses = [...motion(2)];
   assert.ok(physics.colliders.filter(c => c.kind).length > 20);
   const time = () => {
-    const start = performance.now();
-    for (const [, pose] of poses) human.setPose(pose);
-    const posing = performance.now() - start;
+    let elapsed = 0;
     for (const [dt, pose] of poses) {
       human.setPose(pose);
+      const start = performance.now();
       physics.step(dt);
+      elapsed += performance.now() - start;
     }
-    return (performance.now() - start - 2 * posing) / poses.length;
+    return elapsed / poses.length;
   };
   time();
   // The quickest of a few runs, so that a busy machine does not fail the budget.
   let cost = Infinity;
   for (let run = 0; run < 8 && cost >= 1; run++) cost = Math.min(cost, time());
+  console.log('Dressed hair', cost.toFixed(3), 'ms/step');
   assert.ok(cost < 1, cost.toFixed(3) + ' ms a step');
   physics.dispose();
   human.dispose();
@@ -323,29 +305,23 @@ for (const file of folder ? await readdir(folder) : []) {
     const base = await loadHuman(join(folder, file));
     for (const outfit of Object.keys(outfits)) {
       for (const id of styles) {
-        // A chain has too few points to wrap a strap: a long lock pulled taut
-        // over the backpack sinks up to 16 mm into the strap or stretches by 5%.
-        const todo = ['long', 'long_straight'].includes(id) && outfit === 'backpack' && 'long hair pulled taut over a backpack strap sinks into it';
-        // Neighbouring chains share the cards between them. Where loose hair
-        // parts round a strap, those cards reach the middle of the strap.
-        const parted = ['backpack', 'crossbody'].includes(outfit) && 'cards between chains that part round a strap cross it';
-        await t.test(id + ' in ' + outfit, { todo }, async t => {
+        await t.test(id + ' in ' + outfit, async t => {
           const run = wrapRun(base, id, outfit, { quality: 'standard' });
-          if (!run) return;
           const { human, physics } = run;
-          await rests(t, run, id, outfit, false);
+          await rests(t, run, id, outfit);
           // The sampled cards stay out of each worn thing, as far as the styled
           // hair did, in a turn and a tilt.
-          await t.test(id + ' in ' + outfit + ' keeps its cards out', { todo: parted }, () => {
+          await t.test(id + ' in ' + outfit + ' keeps its cards out', () => {
             try {
               human.setPose({});
               physics.reset();
               const styled = vertexDepths(human, physics);
-              for (const pose of [head(50, 10), { joints: { head: { yaw: -35, pitch: 20, roll: 15 } } }]) {
+              for (const pose of [head(50, 10), { joints: { head: { yaw: -35, pitch: 20, tilt: 15 } } }]) {
                 human.setPose(pose);
                 physics.settle();
                 vertexDepths(human, physics).forEach((row, v) => row.forEach((d, k) => {
-                  assert.ok(d < Math.max(styled[v][k], 0) + .012, id + ' in ' + outfit + ': a hair vertex is ' +
+                  const limit = physics.colliders[k].wrap ? .002 : Math.max(styled[v][k], 0) + .012;
+                  assert.ok(d < limit, id + ' in ' + outfit + ': a hair vertex is ' +
                     (d * 1000).toFixed(0) + ' mm inside ' + physics.colliders[k].name + ' in ' + JSON.stringify(pose));
                 }));
               }
@@ -360,29 +336,122 @@ for (const file of folder ? await readdir(folder) : []) {
   });
 }
 
-// A tail hangs down the nape, where a standing collar is. Catches a tail that
-// runs through the collar of a jacket after settling. Physics never pushes
-// the styled shape, so where the styled tail already starts inside the
-// collar, settling leaves it there.
-const collared = { blazer: ['oxford_shirt', 'blazer'], field_jacket: ['field_jacket', 'cargo_pants', 'hiking_boot'] };
-const styledInside = ['female_base.glb blazer', 'female_base.glb field_jacket', 'male_base.glb field_jacket'];
+// Check actual skinned vertices. A guide may slide smoothly while a
+// corner of the card it carries switches sides of the backpack seam.
+function turnOverStrap(human, physics, lengths) {
+  function pose(i) {
+    const turn = MathUtils.smootherstep(i, 66, 96), arm = { abduct: 12 }, elbow = { flex: 7 };
+    return { surfaceY: 0, joints: { shoulder_l: arm, shoulder_r: arm, elbow_l: elbow, elbow_r: elbow,
+      head: { yaw: 50 * MathUtils.smootherstep(i, 12, 42) - 95 * turn, pitch: 4 * (1 - turn) } } };
+  }
+  human.setPose(pose(0));
+  physics.settle();
+  const p = new Vector3(), sample = lengths.filter(m => m.geometry.userData.guide).map(mesh => {
+    const size = mesh.geometry.attributes.position.count * 3;
+    return { mesh, last: new Float32Array(size), prior: new Float32Array(size) };
+  });
+  assert.ok(sample.length);
+  let peak = 0;
+  for (let i = 1; i <= 126; i++) {
+    human.setPose(pose(i));
+    physics.step(1 / 60);
+    if (i < 65) continue;
+    for (const { mesh, last, prior } of sample) {
+      for (let j = 0; j < last.length; j += 3) {
+        mesh.getVertexPosition(j / 3, p);
+        if (i > 66) {
+          const x = p.x - 2 * last[j] + prior[j];
+          const y = p.y - 2 * last[j + 1] + prior[j + 1];
+          const z = p.z - 2 * last[j + 2] + prior[j + 2];
+          peak = Math.max(peak, x * x + y * y + z * z);
+        }
+        prior[j] = last[j]; prior[j + 1] = last[j + 1]; prior[j + 2] = last[j + 2];
+        p.toArray(last, j);
+      }
+    }
+  }
+  // A contact may redirect a lock, but should never kick it halfway
+  // across a skin cell in a single 60 Hz frame.
+  assert.ok(Math.sqrt(peak) < .018, 'seam kick of ' + (Math.sqrt(peak) * 1000).toFixed(1) + ' mm/frame²');
+}
+
+// A capsule can miss a folded seam or the card between neighbouring
+// guides. Compare triangles of the moving mesh with the worn surface.
+const surfaces = [
+  ['ponytail', 'blazer', /^Garment_/],
+  ['long', 'blazer', /^Garment_/],
+  ['lob', 'field_jacket', /^Garment_/],
+  ['ponytail', 'field_jacket', /^Garment_/],
+  ['long', 'hoodie', /^Garment_/],
+  ['lob', 'hoodie', /^Garment_/],
+  ['shoulder_layers', 'hoodie', /^Garment_/],
+  ['shoulder_layers', 'scarf', /knit_scarf/],
+  ['shoulder_layers', 'crossbody', /strap/],
+  ['long', 'backpack', /strap|canvas/],
+  ['long_straight', 'backpack', /strap|canvas/],
+];
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
-  test(file + ' a settled ponytail hangs outside a jacket collar', async t => {
+  test(file + ' hair cards and backing clear the outer cloth', async t => {
     const base = await loadHuman(join(folder, file));
-    for (const [look, wardrobe] of Object.entries(collared)) {
-      const todo = styledInside.includes(file + ' ' + look) && 'the styled tail starts inside the collar at the nape';
-      await t.test('ponytail over ' + look, { todo }, () => {
-        const human = assembleHuman(base, { hair: 'ponytail', wardrobe, quality: 'standard' });
-        const physics = createHairPhysics(human);
+    for (const [hair, look, pattern] of surfaces) {
+      await t.test(hair + ' over ' + look, () => {
+        const outfit = outfits[look] ?? { wardrobe: ['field_jacket', 'cargo_pants', 'hiking_boot'] };
+        const human = assembleHuman(base, { hair, ...outfit, quality: 'standard' });
         human.setPose({});
-        physics.settle();
-        human.root.updateMatrixWorld(true);
         const meshes = [...new Set(human.lod[0])];
-        const hit = firstCrossing(meshes.filter(mesh => mesh.userData.hair), meshes.filter(mesh => /^Garment_/.test(mesh.material.name)));
-        physics.dispose();
-        human.dispose();
-        assert.ok(!hit, hit && 'the tail crosses ' + hit.meshB.material.name + ' at ' + hit.point.toArray().map(v => v.toFixed(3)));
+        const worn = meshes.filter(m => pattern.test(m.material.name));
+        const lengths = meshes.filter(m => m.userData.hair);
+        assert.ok(worn.length && lengths.some(m => m.material.name.endsWith('_cards')));
+        function clear(label) {
+          human.root.updateMatrixWorld(true);
+          const hit = firstCrossing(worn, lengths);
+          if (hit) assert.fail(label + ': ' + hit.meshB.name + ' crosses ' + hit.meshA.material.name +
+            ' at ' + hit.point.toArray().map(v => v.toFixed(3)));
+        }
+        // The tied tail should already hang behind the jacket before motion.
+        if (hair === 'ponytail') {
+          clear('styled');
+          // A reversed collar normal can spin a lock through its own
+          // centre. No ribbon edge in the middle of the tail should
+          // traverse even the radius of the bundle in one span.
+          const { index, attributes, userData } = lengths.find(m => m.geometry.userData.guide &&
+            m.material.name.endsWith('_cards')).geometry;
+          const { along } = userData.guide;
+          for (let i = 0; i < index.count; i++) {
+            const a = index.getX(i), b = index.getX(i % 3 === 2 ? i - 2 : i + 1);
+            if (along[a] < .25 || along[a] > .8 || Math.abs(along[a] - along[b]) < .001) continue;
+            const span = Math.abs(attributes.position.getX(a) - attributes.position.getX(b));
+            assert.ok(span < .015, 'tail twisted across ' + span * 1000 + ' mm at ' + along[a]);
+          }
+        }
+        const physics = createHairPhysics(human);
+        try {
+          for (const [yaw, pitch, tilt] of [[0, 0, 0], [50, 4, 0], [-45, 0, 0], [0, 0, 16], [-35, 20, 15], [0, 20, 0]]) {
+            human.setPose({ joints: { head: { yaw, pitch, tilt } } });
+            physics.settle();
+            clear('settled at ' + [yaw, pitch, tilt]);
+          }
+          // An idle frame immediately after settling must not introduce a
+          // second skin correction. Check the actual card tips as well as guides.
+          const cards = lengths.find(m => m.material.name.endsWith('_cards'));
+          const read = () => Array.from({ length: 32 }, (_, i) =>
+            cards.getVertexPosition(Math.floor(i * cards.geometry.attributes.position.count / 32), new Vector3()));
+          const settled = read();
+          physics.step(1 / 60);
+          assert.ok(read().every((p, i) => p.distanceTo(settled[i]) < .00015), 'hair moved after settling');
+          // Catch a lock passing through the garment between two clear poses.
+          for (let i = 1; i <= 30; i++) {
+            human.setPose(head(50 * i / 30, 20 * (1 - i / 30)));
+            physics.step(1 / 60);
+            if (i % 10 === 0) clear('turn frame ' + i);
+          }
+          assert.ok(read().some((p, i) => p.distanceTo(settled[i]) > .01), 'hair failed to wake on a turn');
+          if (look === 'backpack') turnOverStrap(human, physics, lengths);
+        } finally {
+          physics.dispose();
+          human.dispose();
+        }
       });
     }
   });

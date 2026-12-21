@@ -80,6 +80,16 @@ function body(figure, fit) {
     }
     return p;
   }
+  // A high tail drops behind the nape. Inner faces of a turned collar
+  // can point into the body, so take the rear envelope of the samples
+  // within the lock's radius, independent of their winding.
+  function behindNape(p, room) {
+    near(p, room + 25, ({ p: q }) => {
+      const r2 = room * room - (p.x - q.x) ** 2 - (p.y - q.y) ** 2;
+      if (r2 > 0) p.z = Math.min(p.z, q.z - Math.sqrt(r2));
+    });
+    return p;
+  }
   // The jaw swings over the side of the neck when the head turns. A tail
   // that hangs there has to stay outside the circle the jaw sweeps.
   let jaw = 0;
@@ -102,7 +112,7 @@ function body(figure, fit) {
     ear.top = Math.max(ear.top, p.y), ear.front = Math.max(ear.front, p.z), ear.back = Math.min(ear.back, p.z);
   }
   if (ear.top > -Infinity) for (const { p } of flank) if (p.y > ear.top + 8) ear.wide = Math.max(ear.wide, abs(p.x));
-  bodies.set(fit, { clear: (p, room, margin) => margin ? sweep(clear(p, room), margin) : clear(p, room), settle, normal: p => nearest(p, 90)?.n, foot, ear });
+  bodies.set(fit, { behindNape, clear: (p, room, margin) => margin ? sweep(clear(p, room), margin) : clear(p, room), settle, normal: p => nearest(p, 90)?.n, foot, ear });
   return bodies.get(fit);
 }
 
@@ -617,7 +627,10 @@ export const classics = {
     const tie = behind(.32), skin = body(figure, fit);
     groom(crown, fit, low, [tie], skin, { seed: 17, studio });
     // The tail springs back off the crown before it falls.
-    const frame = hang(skin, fit.offset(tie, 9),
+    // Keep the cross-section facing up and back as the tail falls.
+    // The nearest surface can switch to the inside of a raised collar,
+    // where its reversed normal would twist the lock through a half-turn.
+    const frame = hang({ ...skin, clear: skin.behindNape, normal: () => v(0, 1, -1) }, fit.offset(tie, 9),
       t => v(.03, lerp(.3, -1, smoothstep(t, 0, .18)), -lerp(1, .04, smoothstep(t, .03, .26))), 310,
       t => 5 + 21 * smoothstep(t, 0, .15));
     tail(lengths, low, frame, () => v(0, .3, -1), 'tail', { seed: 21 });

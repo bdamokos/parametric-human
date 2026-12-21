@@ -111,3 +111,38 @@ for (const family of folder ? ['female', 'male'] : []) {
     }
   });
 }
+
+// Deformation changes a card's apparent width. Redistributing the fibres
+// each frame would make even a stationary neighbouring lock flicker.
+test('a stretched ribbon keeps the same fibres as its resting shape', { skip: !blender && 'Set BLENDER to the Blender executable' }, () => {
+  const script = `
+import sys, runpy
+import numpy as np
+renderer = sys.argv[-1]
+sys.argv = ['blender', '--', '.', '^$']
+comb = runpy.run_path(renderer)['comb']
+xyz, uv, faces = [], [], []
+for x in (0, .05):
+    for i in range(10):
+        j = len(xyz)
+        xyz.extend([(x, 0, -.01*i), (x+.01, 0, -.01*i)])
+        uv.extend([(.01, i/9), (.24, i/9)])
+        if i:
+            faces.extend([(j-2, j-1, j), (j, j-1, j+1)])
+rest = np.array(xyz)
+posed = rest.copy()
+posed[1:20:2, 0] += .005
+def fibres(points):
+    return comb(dict(positions=points, rest=rest, indices=faces, maps={'uv': uv}, colors=[]))
+_, a, ra, ta = fibres(rest)
+_, b, rb, tb = fibres(posed)
+assert len(a) > 10 and len(a) == len(b)
+assert np.array_equal(ra, rb) and np.array_equal(ta, tb)
+assert not np.array_equal(a[0], b[0])
+assert np.array_equal(a[-1], b[-1])
+`;
+  const result = spawnSync(blender, ['--background', '--factory-startup', '--threads', '2',
+    '--python-exit-code', '1', '--python-expr', script, '--', renderer], { encoding: 'utf8' });
+  if (result.error) throw result.error;
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});

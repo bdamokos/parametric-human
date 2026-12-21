@@ -59,6 +59,8 @@ def comb(part):
         sub = dict(part, positions=xyz[keep].ravel().tolist(), indices=index[mine].ravel().tolist(),
                    colors=colours[keep].ravel().tolist() if colours is not None else None,
                    maps=dict(part['maps'], uv=uv[keep].ravel().tolist()))
+        if 'rest' in part:
+            sub['rest'] = np.asarray(part['rest'], dtype=np.float32).reshape(-1, 3)[keep]
         groom = comb_cards(sub)
         if groom:
             grooms.append(groom)
@@ -99,7 +101,14 @@ def comb_cards(part):
     grid = rows[low]*(1-mix)+rows[low+1]*mix
     left, right = grid[:, :, 0], grid[:, :, -1]
     middle = grid[:, :, 1] if across == 3 else (left+right)/2
-    width = (np.linalg.norm(middle-left, axis=2)+np.linalg.norm(right-middle, axis=2)).mean(axis=1)
+    # Allocate once in bind space for animation. Even a change of one
+    # fibre would otherwise shift the random draws of every later lock.
+    reference = grid
+    if 'rest' in part:
+        rest = np.asarray(part['rest'], dtype=np.float32).reshape(rows.shape)
+        reference = rest[low]*(1-mix)+rest[low+1]*mix
+    axis = reference[:, :, 1] if across == 3 else reference.mean(axis=2)
+    width = (np.linalg.norm(axis-reference[:, :, 0], axis=2)+np.linalg.norm(reference[:, :, -1]-axis, axis=2)).mean(axis=1)
     lane = np.clip((uv[:, 0].reshape(-1, across).mean(axis=1)[begin+1]*4).astype(int), 0, 3)
     colour = np.asarray(part['colors'], dtype=np.float32).reshape(-1, 4)[:, :3] if part['colors'] \
         else np.ones((len(xyz), 3), dtype=np.float32)
@@ -111,10 +120,10 @@ def comb_cards(part):
     cover = np.array([1.5, 1, .4, .1])[lane]
     # Baby hairs at the hairline and flyaways: narrow cards of the sparsest
     # lane. They carry a few fibres each, finer and lighter than the lengths.
-    span = np.linalg.norm(np.diff(middle, axis=1), axis=2).sum(axis=1)
+    span = np.linalg.norm(np.diff(axis, axis=1), axis=2).sum(axis=1)
     fine = (lane == 3) & (width < .0025)
     cover = np.where(fine, np.where(span < .02, .45, .15), cover)
-    if view:
+    if view and 'rest' not in part:
         cover = cover*(np.linalg.norm(middle-view[0], axis=2).min(axis=1) < view[1])
     thick = float(np.clip(.3*footprint, 6e-5, 2.2e-4))
     count = cover*width/thick
@@ -169,8 +178,7 @@ def comb_cards(part):
     out = np.cross(forward, right-left)
     out /= np.linalg.norm(out, axis=2, keepdims=True).clip(1e-9)
     # A ribbon that winds (a curl, a coil) carries a round bundle, a straight one a flat layer.
-    path = np.linalg.norm(np.diff(middle, axis=1), axis=2).sum(axis=1)
-    winding = np.clip((path/np.linalg.norm(middle[:, -1]-middle[:, 0], axis=1).clip(1e-5)-1.2)/.6, 0, 1)
+    winding = np.clip((span/np.linalg.norm(axis[:, -1]-axis[:, 0], axis=1).clip(1e-5)-1.2)/.6, 0, 1)
     shell = (np.clip(.11*width, 2e-4, 1.4e-3)*(1-winding)+.42*width*winding)[ribbon][:, None, None]
     lift = (np.sin(np.pi*np.linspace(0, 1, p))[None]*stray[:, None]*np.sin(3*t+phase[:, None]))[..., None]
     point = point+along(out)*shell*(depth[..., None]*(1-.5*pull[..., None])+lift)
@@ -433,6 +441,7 @@ def feather(obj, xyz, faces):
 def mesh(name, xyz, faces, mat):
     obj = shell(name, xyz, faces, mat)
     if name.startswith('Hair_') and name+'_cards' in parts and budget:
+        parts[name]['backing'] = obj
         feather(obj, xyz, faces)
     part = parts.get(name, {})
     # Clear glass casts no shadow on the eyes behind it.
@@ -454,6 +463,13 @@ def mesh(name, xyz, faces, mat):
             'color', np.c_[tint, np.ones(len(tint), dtype=np.float32)].ravel())
         curves.materials.append(fibre_material(name, part['rgb']))
         soften(studio['add'](curves))
+        # Under a dense moving groom the low-resolution solid can poke
+        # through a lock at a bend. Once the animated ribbons have actually
+        # produced fibres, let those fibres form the entire loose length.
+        if cards and 'rest' in cards and name.endswith('_cards'):
+            backing = parts.get(name[:-6], {}).get('backing')
+            if backing is not None:
+                backing.hide_render = True
         obj.hide_render = True
         print('Fibres', name, len(point), flush=True)
     return obj
