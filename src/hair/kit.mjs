@@ -395,7 +395,7 @@ export function fringe(hair, fit, low, {
       // The brow carries the longest and broadest; elsewhere they stay short
       // of the ear and the jaw.
       const brow = band === 'brow';
-      const base = clip ? Math.min(clip.length(root, inside) * .85, 3 + 7 * random() ** 1.4) :
+      const base = clip ? Math.min(clip.length(root, inside, band) * .85, 3 + 7 * random() ** 1.4) :
         coiled ? 2.5 + 3 * random() : tied && !escape ? 6 + 9 * random() : brow ? 4 + 8 * random() ** 1.3 : 3 + 7 * random() ** 1.4;
       const length = base * (band === 'sideburn' ? .7 : band === 'ear' ? .6 : 1) * (escape ? 1.9 : 1) * (1 - .45 * outer);
       const half = clip ? .42 + .36 * random() : coiled ? .9 : brow ? .7 + .4 * random() : .55 + .35 * random();

@@ -33,7 +33,7 @@ Override `detail.hair` with `'solid'` or `'cards'`. On `low`, `'cards'` uses the
 | `short` | Side-part crop | – | 82,100 | 160,900 | 3,500 | 12,200 | 2,100 |
 | `buzz` | Buzz cut | – | 84,700 | 164,500 | 6,600 | 12,200 | 2,100 |
 | `textured_crop` | Textured crop | – | 72,900 | 141,900 | 3,400 | 12,200 | 2,100 |
-| `fade` | Taper fade | – | 88,000 | 171,800 | 6,200 | 12,200 | 2,100 |
+| `fade` | Taper fade | – | 90,900 | 177,600 | 6,200 | 12,200 | 2,100 |
 | `side_part` | Tapered side part | – | 109,000 | 212,400 | 4,100 | 12,200 | 2,100 |
 | `pixie` | Pixie crop | `straight` | 111,300 | 225,400 | 5,000 | 14,900 | 3,100 |
 

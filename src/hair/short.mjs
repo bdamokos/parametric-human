@@ -301,10 +301,13 @@ function cut(spec) {
     // A final sparse layer following this cut's ear and nape fit. Keep
     // the clipped ends short even where the fade is down to stubble.
     const { front, back } = field.ear;
+    const clipped = spec.stubble
+      ? (d, rim, band) => band === 'brow' ? length(d, rim) : spec.stubble.length(d, rim)
+      : length;
     fringe(crown, fit, low, {
-      seed: spec.seed + 3, clip: { field, length }, flyaways: false,
-      bands: { brow: [0, front - .34],
-        ...(!spec.stubble && { sideburn: [front - .34, front - .13], ear: [front, back + .05], nape: [back + .18, PI] }) },
+      seed: spec.seed + 3, clip: { field, length: clipped }, flyaways: false,
+      bands: { brow: [0, front - .34], sideburn: [front - .34, front - .13],
+        ear: [front, back + .05], nape: [back + .18, PI] },
     });
     // Loose hairs over the surface break the silhouette and the parting.
     coat(crown, field, low, studio, {
