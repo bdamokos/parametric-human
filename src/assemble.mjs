@@ -143,6 +143,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     if (!lod[level]) throw new RangeError('Unknown LOD ' + level);
     shown = level;
     show(level);
+    motion.settle(level);
   };
   figure.refinePaused = () => {
     if (disposed || shown !== 0 || !refinement) return false;
@@ -204,6 +205,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
         figure.state = pose(entry);
         motion.pose(figure.state.pose);
         for (const hook of installed) hook.afterPose?.(figure.state, entry);
+        motion.settle(shown);
       } finally {
         if (shown) show(shown);
       }

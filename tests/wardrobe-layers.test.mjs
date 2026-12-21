@@ -140,12 +140,15 @@ for (const file of folder ? await readdir(folder) : []) {
           }
 
           // An overlap entirely buried under the shell also passes the
-          // crossing test. Probe the actual depth at both button rows.
+          // crossing test. Probe the actual depth at both button rows, square
+          // to the cloth, since the lower row may lie flat on the lap.
           const { first, cols, rows } = forepart;
+          const world = id => mesh.localToWorld(mesh.getVertexPosition(id, new Vector3()));
           for (const y of [.15, .38]) for (const x of [.25, .6, .9]) {
             const id = first + Math.round(y * rows) * (cols + 1) + Math.round(x * cols);
-            const p = mesh.localToWorld(mesh.getVertexPosition(id, new Vector3()));
-            const ray = new Raycaster(p, new Vector3(0, 0, -1));
+            const p = world(id), across = world(id + 1).sub(world(id - 1));
+            const inward = across.cross(world(id + cols + 1).sub(world(id - cols - 1))).normalize();
+            const ray = new Raycaster(p, inward.multiplyScalar(-Math.sign(inward.z + .5 * inward.y)));
             const [inner] = ray.intersectObject(shell, false);
             assert.ok(inner?.distance > .0003 && inner.distance < .012, 'unseated overlap at ' + p.toArray());
           }
@@ -256,6 +259,41 @@ for (const file of folder ? await readdir(folder) : []) {
         separated([mesh], [coat], 'skirt through the lining at step ' + i);
       }
     }
+  });
+
+  const build = file === 'female_base.glb' ? 'soft' : 'muscular';
+  test(file + ' trousers stay behind a walking coat', t => {
+    const figure = assembleHuman(base, { build, wardrobe: ['peacoat', 'chinos'], quality: 'standard' });
+    t.after(() => figure.dispose());
+    const motion = createGarmentMotion(figure), { skeleton } = figure;
+    for (const [level, meshes] of figure.lod.entries()) {
+      figure.setLOD(level);
+      figure.setPose({});
+      const trousers = meshes.filter(m => m.material.name === 'Garment_bottom');
+      const { mesh: coat } = panel(figure, 'tails'), cut = coat.geometry.attributes.position.array.slice();
+      // The turned hem folds round its own edge. The cloth starts above it.
+      const hem = cut.reduce((low, y, i) => i % 3 === 1 ? Math.min(low, y) : low, Infinity) + .03;
+      const plan = planFootsteps({ skeleton, targetPos: { x: .6, z: 3 } }), start = plan.steps[2].land;
+      const dt = (plan.steps[4].land - start) / 48;
+      for (let i = -6; i <= 48; i++) {
+        evaluateLocomotionPose(skeleton, plan, start + i * dt);
+        motion.step(dt);
+        if (i < 0 || i % 12) continue;
+        const hit = firstCrossing(trousers, [coat], { includeB: (_, ids) => ids.every(v => cut[3 * v + 1] > hem) });
+        assert.ok(!hit, 'trousers through LOD' + level + ' at step ' + i + ' ' + hit?.point.toArray());
+      }
+    }
+  });
+
+  test(file + ' a seated coat depends on the pose alone', t => {
+    const seated = { joints: { hip_l: { raise: 90 }, hip_r: { raise: 86 }, knee_l: { flex: 90 }, knee_r: { flex: 88 } } };
+    const [first, second] = [[seated], [{}, stride(30), seated]].map(poses => {
+      const figure = assembleHuman(base, { wardrobe: ['peacoat', 'oxford_shirt', 'jeans'], pose: poses[0] });
+      t.after(() => figure.dispose());
+      for (const pose of poses) figure.setPose(pose);
+      return panel(figure, 'tails').mesh.geometry.attributes.position.array;
+    });
+    assert.deepEqual(first, second);
   });
 
   if (file === 'female_base.glb') test('the coat covers the widest hip of the soft build', t => {

@@ -146,13 +146,17 @@ export function createGarmentMotion(figure) {
   if (state.owner) throw new Error('This figure already has garment motion');
   let sample = motionFrame(figure, state.controls), fresh = true;
   let pieces = [], panelCount = 0;
-  const active = [];
-  let button, progress = 0;
+  const active = [], still = state.layers, layers = still.again();
+  let button, progress = 0, moved = false;
 
   function restore() {
+    if (!moved) return;
+    moved = false;
+    layers.restore();
     for (const patch of active) patch.restore();
     active.length = 0;
     button?.restore();
+    still.resume();
   }
   function reset() {
     restore();
@@ -181,6 +185,9 @@ export function createGarmentMotion(figure) {
     // it analytically, and a long pause invalidates the history altogether.
     const settle = fresh || seconds > .25;
     const frame = sample(seconds, settle);
+    const level = +figure.lod[1].some(mesh => mesh.visible && !figure.lod[0].includes(mesh));
+    still.hold(level);
+    moved = true;
     const fastening = progress ? button.apply(progress) : null;
     for (const piece of pieces) {
       // Advance the springs at both levels, but only deform the visible mesh.
@@ -195,6 +202,8 @@ export function createGarmentMotion(figure) {
         for (const apply of piece.apply) apply.shade?.();
       }
     }
+    // Halfway through the action the fronts no longer overlap.
+    layers.settle(level, fastening?.open > .5 ? button.part : null);
     fresh = false;
     return fastening;
   }

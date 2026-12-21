@@ -56,7 +56,7 @@ test('the waist stays sewn when one leg lifts, the lap folds and the torso turns
 
 // A raised lap can leave an opening between the waist of the trousers
 // and the front panel even when their triangles never intersect.
-function checkLining(figure, mesh) {
+function checkLining(figure, mesh, beneath = []) {
   const centre = figure.bones.spine_01.getWorldPosition(new Vector3());
   const rays = new Set(), point = new Vector3();
   for (const height of [.012, .035, .063, .089]) {
@@ -64,7 +64,9 @@ function checkLining(figure, mesh) {
     origin.y += height * figure.root.scale.y;
     for (const a of [-.50, .025, .50]) rays.add(new Ray(origin, new Vector3(Math.sin(a), 0, Math.cos(a))));
   }
-  eachFace(mesh, face => {
+  // The skirt of a coat lies on the lap, above the lowest of these rays.
+  // Those leave through the clothes it lies on.
+  for (const cloth of [mesh, ...beneath]) eachFace(cloth, face => {
     for (const ray of rays) if (ray.intersectTriangle(...face, false, point)) rays.delete(ray);
     return !rays.size;
   });
@@ -181,7 +183,7 @@ for (const bottom of ['trousers', 'pleated_skirt']) {
         motion.step(1 / 30);
         const hit = firstCrossing(layer, [mesh]);
         if (hit) assert.fail('layer crossing at ' + hit.point.toArray());
-        if (joints === seated) checkLining(figure, mesh);
+        if (joints === seated) checkLining(figure, mesh, layer);
       }
       figure.setPose({ joints: standing });
       assert.deepEqual(mesh.geometry.attributes.position.array, base, 'seat deformation persisted');
