@@ -10,6 +10,9 @@ const pitch = .019, cell = .022;
 // Cloth thickness between the two faces, the room an allowance out of sight
 // needs, and the deepest crossing to resolve.
 const gap = .0045, hidden = .001, reach = .1;
+// The turned back of a hem meets the creases of the trousers before its face
+// does, and needs this much more room while the wearer is up.
+const swing = .005;
 // On the lap a coat lies the loft further off. Up to the thin measure what is
 // behind its face keeps its spacing, and the rest is pressed flat. An upper
 // front clears the one beneath by the tight measure.
@@ -602,6 +605,14 @@ function contact(figure, level, panels, cut, closed) {
     turned[q + 5] = m5; turned[q + 6] = m6; turned[q + 7] = m7; turned[q + 8] = m8;
   }
 
+  // How much of a sample hangs from the last row of the net.
+  const edge = i => {
+    let sum = 0;
+    for (let k = slots * i; k < slots * (i + 1); k++) if (near[k] >= size - cols) sum += share[k];
+    return sum;
+  };
+  const turnup = Float64Array.from({ length: samples.length / 3 }, (_, s) =>
+    3 * s < outward ? 0 : swing * lerp(edge(samples[3 * s]), edge(samples[3 * s + 1]), samples[3 * s + 2]));
   // Find how far each sample of the outside face must move to come clear,
   // and collect the largest demand on the nodes that carry it.
   const tested = Uint32Array.from(new Set(samples.filter((_, k) => k % 3 < 2)));
@@ -624,7 +635,8 @@ function contact(figure, level, panels, cut, closed) {
     }
     const far = lerp(reach, .052, seated);
     for (let s = 0; s < samples.length; s += 3) {
-      const i = 3 * samples[s], j = 3 * samples[s + 1], t = samples[s + 2], r = 1 - t, off = s < outward ? gap + loft * seated : hidden;
+      const i = 3 * samples[s], j = 3 * samples[s + 1], t = samples[s + 2], r = 1 - t;
+      const off = s < outward ? gap + loft * seated : hidden + (1 - seated) * turnup[s / 3];
       const u = r * faced[i] + t * faced[j], v = r * faced[i + 1] + t * faced[j + 1], w = r * faced[i + 2] + t * faced[j + 2];
       const scale = 1 / (Math.sqrt(u * u + v * v + w * w) || 1);
       const push = off + under.field.ray(r * placed[i] + t * placed[j], r * placed[i + 1] + t * placed[j + 1], r * placed[i + 2] + t * placed[j + 2],

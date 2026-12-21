@@ -319,6 +319,21 @@ for (const file of folder ? await readdir(folder) : []) {
     }
   });
 
+  test(file + ' the hem of a walking coat rides over the creases of wide trousers', t => {
+    const figure = assembleHuman(base, { build: 'broad', wardrobe: ['oxford_shirt', 'peacoat', 'wide_leg_trousers'], quality: 'standard' });
+    t.after(() => figure.dispose());
+    figure.setLOD(1);
+    const trousers = figure.lod[1].filter(m => m.material.name === 'Garment_bottom'), coat = panel(figure, 'tails').mesh;
+    const motion = createGarmentMotion(figure), { skeleton } = figure;
+    const plan = planFootsteps({ skeleton, targetPos: { x: .6, z: 3 } }), start = plan.steps[2].land, dt = (plan.steps[4].land - start) / 20;
+    for (let i = 0; i < 20; i++) {
+      evaluateLocomotionPose(skeleton, plan, start + i * dt);
+      motion.step(dt);
+      if (i % 4 > 1) continue;
+      const hit = firstCrossing(trousers, [coat]);
+      assert.ok(!hit, 'crease through the hem at step ' + i + ' ' + hit?.point.toArray());
+    }
+  });
   test(file + ' a seated coat depends on the pose alone', t => {
     const seated = { joints: { hip_l: { raise: 90 }, hip_r: { raise: 86 }, knee_l: { flex: 90 }, knee_r: { flex: 88 } } };
     const [first, second] = [[seated], [{}, stride(30), seated]].map(poses => {
