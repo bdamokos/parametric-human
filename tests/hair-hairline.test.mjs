@@ -13,10 +13,8 @@ import { syntheticHuman } from './support/synthetic.mjs';
 const folder = process.env.HUMAN_BASES;
 const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
 
-// Styles that grow their own hairline from skin-fitted roots: the clipper
-// cuts and the locs. Every other style carries the transition hairs.
-const ownHairline = ['short', 'buzz', 'textured_crop', 'fade', 'side_part', 'pixie', 'locs'];
-const fringed = library.hair.ids().filter(id => !ownHairline.includes(id));
+const fringed = library.hair.ids();
+const clipped = ['short', 'buzz', 'textured_crop', 'fade', 'side_part', 'pixie'];
 // Loose lengths that cover the ears and the nape, and the medium cuts that
 // also cover the forehead with a fringe, leave those bands out.
 const loose = ['bob', 'french_bob', 'wavy_bob', 'lob', 'shag', 'shoulder_layers', 'curtain_bangs',
@@ -107,7 +105,7 @@ function skinProbe(human) {
 }
 
 // Without them every style ends at the hard edge of its cap.
-test('every style with a combed hairline grows fine hairs along each visible band', () => {
+test('every style grows fine hairs along each visible band', () => {
   const base = syntheticHuman();
   for (const id of fringed) {
     const human = assembleHuman(base, { hair: id });
@@ -215,6 +213,17 @@ for (const file of bases) {
       const human = assembleHuman(base, { hair: id, quality });
       const cards = cardsOf(human), { start, strays, end } = cards.userData.fine;
       const gap = skinProbe(human), where = frame(human);
+      // The moving neck needs clearance, but a short coil cannot span it.
+      // Test each root independently so a dense neighbouring lock cannot
+      // conceal a detached curl in a front view.
+      if (id === 'afro' || id === 'locs') {
+        const rear = ribbons(cards, start, strays).filter(({ root }) => Math.abs(where(root).angle) > 1.9);
+        assert.ok(rear.length);
+        for (const { root } of rear) {
+          const distance = gap(root).gap;
+          assert.ok(distance < 3.5, id + ' ' + quality + ' has a rear root ' + distance.toFixed(2) + ' mm off skin');
+        }
+      }
       const eyes = ['eye_l', 'eye_r'].map(name => human.bones[name].getWorldPosition(new Vector3()));
       let low = Infinity, high = 0, room = 0;
       for (let i = start; i < end; i++) {
@@ -225,7 +234,11 @@ for (const file of bases) {
           if (i < strays) room = Math.max(room, d);
         }
         const { angle, elevation } = where(p), a = Math.abs(angle);
-        assert.ok(!(a > 1.22 && a < 1.9 && elevation < hairlineHeight(angle) - .03), id + ' grows a fine hair over the ear');
+        // The clipper cuts use the measured helix, checked against the
+        // actual ear mesh in hair-short rather than the common cut-out.
+        if (!clipped.includes(id) && a > 1.22 && a < 1.9) {
+          assert.ok(elevation >= hairlineHeight(angle) - .03, id + ' grows a fine hair over the ear');
+        }
         assert.ok(eyes.every(e => e.distanceTo(p) > .03), id + ' grows a fine hair near an eye');
       }
       assert.ok(low > -.05, id + ' ' + quality + ' puts a fine hair ' + (-low).toFixed(2) + ' mm under the skin');
@@ -234,3 +247,54 @@ for (const file of bases) {
     }
   });
 }
+
+// A narrow lock with a uniform edge still reads as a curtain. The fine
+// groups must spread at the face, end at different heights and move with
+// the same guide as the lock behind them.
+test('loose cuts split the front locks into moving temple wisps', () => {
+  const base = syntheticHuman();
+  for (const id of [...loose, 'half_up'].filter(id => !['curly_bob', 'long_curls'].includes(id))) {
+    const human = assembleHuman(base, { hair: id });
+    const cards = human.lod[0].find(m => m.userData.temples);
+    assert.ok(cards, id);
+    const { index, along } = cards.geometry.userData.guide;
+    const sides = new Set();
+    for (const [start, end] of cards.userData.temples) {
+      const locks = ribbons(cards, start, end), tips = [], angles = [];
+      const guide = index[start];
+      assert.ok(guide >= 0 && index.subarray(0, start).includes(guide), id + ' has an independent wisp guide');
+      for (const { ids, width } of locks) {
+        assert.ok(width < 2.6 && ids.every(i => index[i] === guide), id);
+        assert.ok(along[ids.at(-1)] > along[ids[0]], id);
+        const mid = human.socket('head').worldToLocal(world(cards, ids[Math.floor(ids.length / 2)]));
+        sides.add(Math.sign(mid.x));
+        angles.push(Math.atan2(mid.x, mid.z));
+        tips.push(world(cards, ids.at(-1)).y);
+      }
+      assert.ok(Math.max(...tips) - Math.min(...tips) > .015, id + ' wisps form a straight hem');
+      assert.ok(Math.max(...angles) - Math.min(...angles) > .06, id + ' has parallel wisps');
+    }
+    assert.equal(sides.size, id === 'curtain_bangs' ? 1 : 2, id);
+    human.dispose();
+  }
+});
+
+// Gathering hair from the sideburn draws it diagonally through the loose
+// layer. The long ribbons that reach the tie must start above the temples.
+test('half-up hair gathers the crown and leaves the temples loose', () => {
+  for (const quality of ['standard', 'studio']) {
+    const human = assembleHuman(syntheticHuman(), { quality, hair: 'half_up' });
+    const crown = cardsOf(human), where = frame(human);
+    const locks = ribbons(crown, crown.userData.fine.end, crown.geometry.attributes.position.count);
+    const sides = new Set();
+    for (const { root, span } of locks) {
+      if (span < 80) continue;
+      const { angle, elevation } = where(root);
+      if (Math.abs(angle) < .9) continue;
+      sides.add(Math.sign(angle));
+      assert.ok(elevation > .15, quality + ' gathers a lock from below the temple at ' + angle);
+    }
+    assert.equal(sides.size, 2);
+    human.dispose();
+  }
+});

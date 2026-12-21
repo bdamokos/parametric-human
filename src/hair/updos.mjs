@@ -80,6 +80,16 @@ function body(figure, fit) {
     }
     return p;
   }
+  // A high tail drops behind the nape. Inner faces of a turned collar
+  // can point into the body, so take the rear envelope of the samples
+  // within the lock's radius, independent of their winding.
+  function behindNape(p, room) {
+    near(p, room + 25, ({ p: q }) => {
+      const r2 = room * room - (p.x - q.x) ** 2 - (p.y - q.y) ** 2;
+      if (r2 > 0) p.z = Math.min(p.z, q.z - Math.sqrt(r2));
+    });
+    return p;
+  }
   // The jaw swings over the side of the neck when the head turns. A tail
   // that hangs there has to stay outside the circle the jaw sweeps.
   let jaw = 0;
@@ -102,7 +112,7 @@ function body(figure, fit) {
     ear.top = Math.max(ear.top, p.y), ear.front = Math.max(ear.front, p.z), ear.back = Math.min(ear.back, p.z);
   }
   if (ear.top > -Infinity) for (const { p } of flank) if (p.y > ear.top + 8) ear.wide = Math.max(ear.wide, abs(p.x));
-  bodies.set(fit, { clear: (p, room, margin) => margin ? sweep(clear(p, room), margin) : clear(p, room), settle, normal: p => nearest(p, 90)?.n, foot, ear });
+  bodies.set(fit, { behindNape, clear: (p, room, margin) => margin ? sweep(clear(p, room), margin) : clear(p, room), settle, normal: p => nearest(p, 90)?.n, foot, ear });
   return bodies.get(fit);
 }
 
@@ -441,8 +451,10 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
     const zone = random() < .22 ? 2 : i % 2, wispy = zone === 2, phase = tau * random();
     const start = [.03 + .05 * random(), .04 * random(), -.012 - .02 * random()][zone], end = .08 + random() * .37;
     const lift = wispy ? 3 : .5 + 1.8 * random(), half = 85 * tau / edge * (wispy ? .5 : 1.2) * (.7 + .6 * random());
+    // A broad root on the exposed nape would read as a square tuft.
+    const base = wispy ? .56 - .46 * smoothstep(-cos(angle), .45, .8) : .56;
     card(hair.cards, sweepTo(root, tie, t => lerp(start, 1 - end, t), 9), normal, low ? 7 : studio ? 16 : 12, zone,
-      t => half * (.56 + .44 * smoothstep(t, 0, .12)) * (1 - .5 * smoothstep(t, .5, 1)), t => .3 + lift * sin(PI * t), t => .9 * sin(phase + 5 * t));
+      t => half * lerp(base, 1, smoothstep(t, 0, .12)) * (1 - .5 * smoothstep(t, .5, 1)), t => .3 + lift * sin(PI * t), t => .9 * sin(phase + 5 * t));
     if (low || (cos(angle) < .24 && i % 3)) continue;
     card(hair.cards, sweepTo(root, tie, t => lerp(start - .012, .21, t), 6), normal, studio ? 9 : 6, wispy ? 3 : 2,
       t => half * (.36 + .42 * t), t => .6 + 2 * sin(PI * t), t => 4 * sin(phase + 2.4 * t) * t);
@@ -543,12 +555,12 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
   for (let i = 0; i < 80; i++) {
     const angle = PI + 1.7 * (random() - .5), kit = hairlineHeight(angle), drop = (.17 + .04 * sin(angle)) * random() ** 1.6;
     const from = aim(angle, kit - drop), above = aim(angle, kit + .05), tie = tieOf(from);
-    const far = .12 + .2 * random(), phase = tau * random(), half = 1.5 + 1.2 * random();
+    const far = .12 + .2 * random(), phase = tau * random(), half = (.8 + 1.1 * random()) * (1 - .5 * smoothstep(drop, 0, .13));
     const curve = new CatmullRomCurve3(Array.from({ length: 6 }, (_, j) => {
       const s = far * j / 5, d = from.clone().lerp(flow(above, tie, s), smoothstep(s, 0, .18)).normalize();
       return lie(d, lerp(5.5, loft(d, volume), smoothstep(s, 0, .18)));
     }));
-    card(hair.cards, curve, normal, 7, drop > .05 ? 2 + i % 2 : 1 + i % 2, t => half * (.5 + .5 * sin(PI * t)), t => .4 * sin(PI * t), t => 1.5 * sin(phase + 3 * t) * (1 - t));
+    card(hair.cards, curve, normal, 7, drop > .05 ? 3 : 1 + i % 2, t => half * (.22 + .78 * sin(.85 * PI * t)), t => .4 * sin(PI * t), t => 1.5 * sin(phase + 3 * t) * (1 - t));
   }
   // Short fine hairs pulled back along the whole hairline, a few escaped.
   fringe(hair, fit, low, { tied: true, seed: seed + 7, crown: 5 });
@@ -617,7 +629,10 @@ export const classics = {
     const tie = behind(.32), skin = body(figure, fit);
     groom(crown, fit, low, [tie], skin, { seed: 17, studio });
     // The tail springs back off the crown before it falls.
-    const frame = hang(skin, fit.offset(tie, 9),
+    // Keep the cross-section facing up and back as the tail falls.
+    // The nearest surface can switch to the inside of a raised collar,
+    // where its reversed normal would twist the lock through a half-turn.
+    const frame = hang({ ...skin, clear: skin.behindNape, normal: () => v(0, 1, -1) }, fit.offset(tie, 9),
       t => v(.03, lerp(.3, -1, smoothstep(t, 0, .18)), -lerp(1, .04, smoothstep(t, .03, .26))), 310,
       t => 5 + 21 * smoothstep(t, 0, .15));
     tail(lengths, low, frame, () => v(0, .3, -1), 'tail', { seed: 21 });

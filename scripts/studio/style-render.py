@@ -2,11 +2,10 @@
 
 blender -b --factory-startup --python scripts/studio/style-render.py -- <frames> [pattern]
 
-Adds the finishes that jewellery and eyewear need to render.py's materials:
-lens, vinyl, gem, pearl, enamel, leather, polished metal and lit screens. Strand cards (of the
-hairstyles and of the facial hair example) become
-individual hair fibres: every card is combed into as many curves as its
-atlas lane covers, shaded with the Principled Hair BSDF.
+Extends render.py with finishes for jewellery, eyewear and other accessories.
+The renderer combs hair and beard cards into curves according to the strand
+density in their atlas. Posed brow and lash meshes guide the fibres around
+the eyes. The Principled Hair BSDF shades all three grooms.
 
 PLATE_FIBRES caps the fibres of one hairstyle (default 140000, 0 keeps cards).
 """
@@ -19,6 +18,8 @@ from pathlib import Path
 
 import bpy
 import numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 args = sys.argv[sys.argv.index('--')+1:]
 folder = Path(args[0]).resolve()
@@ -58,6 +59,8 @@ def comb(part):
         sub = dict(part, positions=xyz[keep].ravel().tolist(), indices=index[mine].ravel().tolist(),
                    colors=colours[keep].ravel().tolist() if colours is not None else None,
                    maps=dict(part['maps'], uv=uv[keep].ravel().tolist()))
+        if 'rest' in part:
+            sub['rest'] = np.asarray(part['rest'], dtype=np.float32).reshape(-1, 3)[keep]
         groom = comb_cards(sub)
         if groom:
             grooms.append(groom)
@@ -98,7 +101,14 @@ def comb_cards(part):
     grid = rows[low]*(1-mix)+rows[low+1]*mix
     left, right = grid[:, :, 0], grid[:, :, -1]
     middle = grid[:, :, 1] if across == 3 else (left+right)/2
-    width = (np.linalg.norm(middle-left, axis=2)+np.linalg.norm(right-middle, axis=2)).mean(axis=1)
+    # Allocate once in bind space for animation. Even a change of one
+    # fibre would otherwise shift the random draws of every later lock.
+    reference = grid
+    if 'rest' in part:
+        rest = np.asarray(part['rest'], dtype=np.float32).reshape(rows.shape)
+        reference = rest[low]*(1-mix)+rest[low+1]*mix
+    axis = reference[:, :, 1] if across == 3 else reference.mean(axis=2)
+    width = (np.linalg.norm(axis-reference[:, :, 0], axis=2)+np.linalg.norm(reference[:, :, -1]-axis, axis=2)).mean(axis=1)
     lane = np.clip((uv[:, 0].reshape(-1, across).mean(axis=1)[begin+1]*4).astype(int), 0, 3)
     colour = np.asarray(part['colors'], dtype=np.float32).reshape(-1, 4)[:, :3] if part['colors'] \
         else np.ones((len(xyz), 3), dtype=np.float32)
@@ -110,10 +120,10 @@ def comb_cards(part):
     cover = np.array([1.5, 1, .4, .1])[lane]
     # Baby hairs at the hairline and flyaways: narrow cards of the sparsest
     # lane. They carry a few fibres each, finer and lighter than the lengths.
-    span = np.linalg.norm(np.diff(middle, axis=1), axis=2).sum(axis=1)
+    span = np.linalg.norm(np.diff(axis, axis=1), axis=2).sum(axis=1)
     fine = (lane == 3) & (width < .0025)
     cover = np.where(fine, np.where(span < .02, .45, .15), cover)
-    if view:
+    if view and 'rest' not in part:
         cover = cover*(np.linalg.norm(middle-view[0], axis=2).min(axis=1) < view[1])
     thick = float(np.clip(.3*footprint, 6e-5, 2.2e-4))
     count = cover*width/thick
@@ -168,8 +178,7 @@ def comb_cards(part):
     out = np.cross(forward, right-left)
     out /= np.linalg.norm(out, axis=2, keepdims=True).clip(1e-9)
     # A ribbon that winds (a curl, a coil) carries a round bundle, a straight one a flat layer.
-    path = np.linalg.norm(np.diff(middle, axis=1), axis=2).sum(axis=1)
-    winding = np.clip((path/np.linalg.norm(middle[:, -1]-middle[:, 0], axis=1).clip(1e-5)-1.2)/.6, 0, 1)
+    winding = np.clip((span/np.linalg.norm(axis[:, -1]-axis[:, 0], axis=1).clip(1e-5)-1.2)/.6, 0, 1)
     shell = (np.clip(.11*width, 2e-4, 1.4e-3)*(1-winding)+.42*width*winding)[ribbon][:, None, None]
     lift = (np.sin(np.pi*np.linspace(0, 1, p))[None]*stray[:, None]*np.sin(3*t+phase[:, None]))[..., None]
     point = point+along(out)*shell*(depth[..., None]*(1-.5*pull[..., None])+lift)
@@ -177,6 +186,9 @@ def comb_cards(part):
     walk = np.cumsum(random.normal(size=(n, p, 3)).astype(np.float32), axis=1)
     walk -= np.linspace(0, 1, p)[None, :, None]*walk[:, -1:]*.5
     frizz = (6e-5+2.2e-4*random.random(n)**3)[:, None, None]
+    # A millimetre of clipper stubble cannot accumulate the random
+    # displacement of a full lock. Scale the walk on short stubble.
+    frizz *= np.where(length[ribbon] <= 6, np.minimum(1, reach/.006), 1)[:, None, None]
     point = point+walk*frizz*np.linspace(.15, 1, p)[None, :, None]
     taper = np.linspace(0, 1, p)[None]
     radius = thick/2*(.75+.5*random.random(n))[:, None]*np.sqrt(1-.92*taper**2.5)*np.clip(.35+8*taper, 0, 1)
@@ -185,20 +197,170 @@ def comb_cards(part):
     return p, point.astype(np.float32), radius.astype(np.float32), tint.astype(np.float32)
 
 
+def clear_curves(tree, points, radii):
+    """Bound each Catmull-Rom span, including its radius, against the posed triangles."""
+    # The equivalent cubic Bezier lies inside its four control points'
+    # convex hull. Test a ball around the hull, bisecting only close calls.
+    a, d = points[:, :-1], points[:, 1:]
+    b = a + (d-np.concatenate([a[:, :1], a[:, :-1]], axis=1))/6
+    c = d - (np.concatenate([d[:, 1:], d[:, -1:]], axis=1)-a)/6
+    hull = np.stack([a, b, c, d], axis=2).reshape(-1, 4, 3)
+    radius = np.maximum(radii[:, :-1], radii[:, 1:]).ravel() + 2e-6
+    strand = np.repeat(np.arange(len(points)), a.shape[1])
+    keep = np.ones(len(points), dtype=bool)
+    for depth in range(7):
+        centre = hull.mean(axis=1)
+        extent = np.linalg.norm(hull-centre[:, None], axis=2).max(axis=1)
+        gap = np.array([tree.find_nearest(p)[3] for p in centre]) - radius
+        keep[strand[gap <= 0]] = False
+        uncertain = keep[strand] & (gap <= extent)
+        if not uncertain.any():
+            break
+        if depth == 6:
+            keep[strand[uncertain]] = False
+            break
+        a, b, c, d = hull[uncertain].transpose(1, 0, 2)
+        e, f, g = (a+b)/2, (b+c)/2, (c+d)/2
+        h, i = (e+f)/2, (f+g)/2
+        j = (h+i)/2
+        hull = np.concatenate([np.stack(group, axis=1) for group in ((a, e, h, j), (j, i, g, d))])
+        strand = np.tile(strand[uncertain], 2)
+        radius = np.tile(radius[uncertain], 2)
+    return keep
+
+
+def face_groom(frame):
+    """Comb the posed four-sided tubes from optics/fibres.mjs into Cycles curves."""
+    parts = {m['material']: m for m in frame['meshes']}
+    required = {'Human_skin', 'Human_eyes', 'Human_cornea', 'Human_lash_fibres', 'Human_brow_fibres'}
+    if not required.issubset(parts):
+        return {}
+    skin = parts['Human_skin']
+    vertices, faces = [], []
+    for m in frame['meshes']:
+        if m['material'] in ('Human_skin', 'Human_waterline', 'Human_eyes', 'Human_cornea') or m['material'].startswith('Accessory_'):
+            faces.extend((np.asarray(m['indices']).reshape(-1, 3)+len(vertices)).tolist())
+            vertices.extend(np.asarray(m['positions']).reshape(-1, 3).tolist())
+    obstacles = BVHTree.FromPolygons(vertices, faces, all_triangles=True)
+    surface = BVHTree.FromPolygons(np.asarray(skin['positions']).reshape(-1, 3).tolist(),
+                                   np.asarray(skin['indices']).reshape(-1, 3).tolist(), all_triangles=True)
+    # A head turn moves the face, so take the forward direction from the
+    # fitted eyes. At a blink the lid fold can have inward facing normals.
+    def centre(name):
+        return np.concatenate([np.asarray(m['positions']).reshape(-1, 3) for m in frame['meshes']
+                               if m['material'] == name]).mean(axis=0)
+
+    forward = Vector(centre('Human_cornea') - centre('Human_eyes')).normalized()
+    random = np.random.default_rng(8149)
+
+    def fan(part, rows, brow):
+        rings = np.asarray(part['positions']).reshape(-1, rows, 4, 3)
+        guides = rings.mean(axis=2)
+        radii = np.linalg.norm(rings[:, :, 0] - guides, axis=2)
+        colours = np.asarray(part['colors']).reshape(-1, rows, 4, 4)[:, :, :, :3].mean(axis=(1, 2))
+        colours /= colours.mean(axis=0).clip(1e-6)
+        # Interleave finer, shorter hairs at the roots. Brow hairs cross
+        # on their way towards the arch. Lashes fan either side of the
+        # direction of each lid-bound guide, retaining the curl and blink.
+        if brow:
+            # Outer guides are longer and converge along the narrower
+            # tail. Thin their follicles as the projected area shrinks.
+            half = len(guides)//2
+            u = (np.arange(len(guides)) % half) / (half-1)
+            arch = np.clip((u-.35)/.56, 0, 1)
+            density = 4 - 2.85*arch*arch*(3-2*arch)
+            count = np.floor(density + random.random(len(guides))).astype(int)
+        else:
+            count = 1 + (np.arange(len(guides)) % 5 == 0)
+        index = np.repeat(np.arange(len(count)), count)
+        fine = np.repeat(np.cumsum(count) - count, count) != np.arange(len(index))
+        n = len(index)
+        steps = 3 * (rows - 1) + 1
+        t = np.linspace(0, 1, steps)[None]
+        length = 1 - fine[:, None] * random.uniform(.03, .32, (n, 1))
+        if brow:
+            # Follow a local average of neighbouring guides. Roots come in
+            # order from nose to temple on each side. Their spread across
+            # the ridge sets the width, narrowing towards the tail.
+            around = np.clip(index[:, None] % half + np.arange(-22, 23), 0, half-1) + (index//half*half)[:, None]
+            arch = np.average(guides[around], axis=1, weights=np.hanning(around.shape[1]))
+            tangent = arch[:, -1]-arch[:, 0]
+            cross = np.cross(forward, tangent)
+            cross /= np.linalg.norm(cross, axis=1, keepdims=True).clip(1e-9)
+            span = np.sum((guides[around, 0]-arch[:, :1])*cross[:, None], axis=2)
+            width = np.clip(np.std(span, axis=1, keepdims=True)*1.95, .0011, .00285)
+            offset = width * random.uniform(-1, 1, (n, 1))
+            root = arch[:, 0] + tangent * random.uniform(-.24, .12, (n, 1))
+            swing = random.uniform(-.0009, .0009, (n, 1)) - .34*offset
+            bend = random.uniform(-.00028, .00028, (n, 1))
+            path = root[:, None] + tangent[:, None] * (length*t)[..., None]
+        else:
+            tangent = guides[:, -1] - guides[:, 0]
+            normal = np.array([surface.find_nearest(root)[1] for root in guides[:, 0]])
+            cross = np.cross(normal, tangent)[index]
+            cross /= np.linalg.norm(cross, axis=1, keepdims=True).clip(1e-9)
+            at = t * length * (rows - 1)
+            lo = np.minimum(at.astype(int), rows - 2)
+            path = guides[index[:, None], lo] * (1-(at-lo)[..., None]) + guides[index[:, None], lo+1] * (at-lo)[..., None]
+            offset = random.uniform(-.00012, .00012, (n, 1))
+            swing = random.uniform(-.00074, .00074, (n, 1))
+            bend = random.uniform(-.0002, .0002, (n, 1))
+        path += cross[:, None] * (offset + swing*t + bend*np.sin(np.pi*t))[..., None]
+        radius = radii[index, :1] * (1-.95*t**1.65) * np.where(fine[:, None], .91, 1.18)
+        # Seat every follicle on the skin. Trace from outside the face to
+        # find the visible side of the lid even when the eyelids overlap.
+        for points, widths in zip(path, radius):
+            if brow:
+                # The crest rises gently from the skin and settles back
+                # onto the tail. Fit its depth along the actual ridge.
+                lift = random.uniform(.00032, .00086)
+                for j, p in enumerate(points):
+                    hit, _, _, _ = surface.ray_cast(Vector(p) + forward * .008, -forward, .016)
+                    if hit is not None:
+                        points[j] = hit + forward * (lift * (1-(1-t[0, j])**3) + .00035*np.sin(np.pi*t[0, j]))
+            else:
+                # The closed upper lid can cover the lower row by several
+                # millimetres. Move its whole fan to the exposed margin.
+                root = Vector(points[0])
+                hit, _, _, _ = surface.ray_cast(root + forward * .006, -forward, .008)
+                if hit is None:
+                    hit = surface.find_nearest(root)[0]
+                points += np.array(hit-root)
+            for j, p in enumerate(points):
+                q, normal, _, _ = surface.find_nearest(p, .001)
+                if q is None:
+                    continue
+                gap = widths[j] + (.000052 if brow else .00009)
+                if normal.dot(forward) < 0:
+                    normal = forward
+                d = (Vector(p)-q).dot(normal)
+                if d < gap:
+                    points[j] += np.array(normal) * (gap-d)
+                    # At a crease the opposite wall may be closer now.
+                    for _ in range(3):
+                        dist = surface.find_nearest(points[j])[3]
+                        if dist >= gap - 1e-6:
+                            break
+                        points[j] += np.array(forward)*(gap-dist+.00002)
+        tone = colours[index] * np.where(fine[:, None], 1.24, 1)
+        # A lid fold or a very close frame can still obstruct a proposed
+        # hair between knots. Only plant complete, unobstructed strands.
+        path, radius = path.astype(np.float32), radius.astype(np.float32)
+        keep = clear_curves(obstacles, path, radius)
+        return steps, path[keep], radius[keep], tone[keep].astype(np.float32)
+
+    return {
+        'Human_brow_fibres': fan(parts['Human_brow_fibres'], 6, brow=True),
+        'Human_lash_fibres': fan(parts['Human_lash_fibres'], 8, brow=False),
+    }
+
+
 def fibre_material(name, rgb):
     m = bpy.data.materials.new(name+'_fibres')
     m.use_nodes = True
     nodes, link = m.node_tree.nodes, m.node_tree.links.new
     nodes.clear()
-    hair = nodes.new('ShaderNodeBsdfHairPrincipled')
-    hair.model, hair.parametrization = 'CHIANG', 'COLOR'
-    hair.inputs['Roughness'].default_value = .26
-    hair.inputs['Radial Roughness'].default_value = .42
-    hair.inputs['Coat'].default_value = .12
-    hair.inputs['IOR'].default_value = 1.55
-    hair.inputs['Random Roughness'].default_value = .22
     info = nodes.new('ShaderNodeHairInfo')
-    link(info.outputs['Random'], hair.inputs['Random'])
     tint = nodes.new('ShaderNodeAttribute')
     tint.attribute_name = 'tint'
     # Roots are a little deeper in colour than the weathered tips.
@@ -221,8 +383,26 @@ def fibre_material(name, rgb):
     base = nodes.new('ShaderNodeVectorMath')
     base.operation = 'MULTIPLY'
     link(deep.outputs['Vector'], base.inputs[0])
-    base.inputs[1].default_value = [min(.9, .36*c) for c in rgb]
-    link(base.outputs['Vector'], hair.inputs['Color'])
+    if name == 'Human_brow_fibres':
+        # Closely spaced short fibres turn sharply over the brow ridge.
+        # A longitudinal glint there reads as a grey stripe across the
+        # whole arch. Use a rough cuticle over the same tinted keratin.
+        hair = nodes.new('ShaderNodeBsdfPrincipled')
+        hair.inputs['Roughness'].default_value = .72
+        hair.inputs['Specular IOR Level'].default_value = .12
+        base.inputs[1].default_value = [min(.9, .88*c) for c in rgb]
+        link(base.outputs['Vector'], hair.inputs['Base Color'])
+    else:
+        hair = nodes.new('ShaderNodeBsdfHairPrincipled')
+        hair.model, hair.parametrization = 'CHIANG', 'COLOR'
+        hair.inputs['Roughness'].default_value = .26
+        hair.inputs['Radial Roughness'].default_value = .42
+        hair.inputs['Coat'].default_value = .12
+        hair.inputs['IOR'].default_value = 1.55
+        hair.inputs['Random Roughness'].default_value = .22
+        link(info.outputs['Random'], hair.inputs['Random'])
+        base.inputs[1].default_value = [min(.9, .36*c) for c in rgb]
+        link(base.outputs['Vector'], hair.inputs['Color'])
     link(hair.outputs['BSDF'], nodes.new('ShaderNodeOutputMaterial').inputs['Surface'])
     return m
 
@@ -288,7 +468,9 @@ def mesh(name, xyz, faces, mat):
     if part.get('finish') == 'lens' and part.get('opacity', 1) < .3:
         obj.visible_shadow = False
     cards = part['cards'].pop(0) if part.get('cards') and budget else None
-    groom = cards and comb(cards)
+    if face and name in ('Human_brows', 'Human_lashes'):
+        obj.hide_render = True
+    groom = face.get(name) or (cards and comb(cards))
     if groom:
         p, point, radius, tint = groom
         sizes = p if isinstance(p, list) else [p]*len(point)
@@ -299,7 +481,7 @@ def mesh(name, xyz, faces, mat):
             .data.foreach_set('value', radius.ravel())
         curves.attributes.new('tint', 'FLOAT_COLOR', 'CURVE').data.foreach_set(
             'color', np.c_[tint, np.ones(len(tint), dtype=np.float32)].ravel())
-        curves.materials.append(fibre_material(name, cards['rgb']))
+        curves.materials.append(fibre_material(name, part['rgb']))
         soften(studio['add'](curves))
         obj.hide_render = True
         print('Fibres', name, len(point), flush=True)
@@ -438,7 +620,8 @@ for path in sorted(folder.glob('*.json')):
     if not select.search(path.stem):
         continue
     frame = json.loads(path.read_text())
-    parts = {part['material']: {key: part.get(key) for key in ('finish', 'opacity') if part.get(key) is not None}
+    face = face_groom(frame) if budget else {}
+    parts = {part['material']: {key: part[key] for key in ('finish', 'opacity', 'rgb') if key in part}
              for part in frame['meshes']}
     for part in frame['meshes']:
         name = part['material']

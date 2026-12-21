@@ -5,6 +5,7 @@ import { Triangle, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { catalog } from '../src/hair/short.mjs';
+import { firstCrossing } from './support/clearance.mjs';
 import { hairSuite } from './support/catalog.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -44,6 +45,42 @@ for (const family of folder ? ['female', 'male'] : []) {
   });
 }
 
+// A fade needs close roots along the whole arch and a visible increase in
+// length above it. A few dark clumps can cover the same area in a side view.
+for (const family of folder ? ['female', 'male'] : []) {
+  test(family + ' fade graduates in length across both temples', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { hair: 'fade', quality: 'studio' });
+    human.root.updateMatrixWorld(true);
+    const skin = human.lod[0].find(m => m.material.name === contract.asset.materials.skin);
+    const cards = hair(human.lod[0]).find(m => m.material.map);
+    const points = vertices(cards), { uv } = cards.geometry.attributes, ribbons = [];
+    for (let start = 0, end = 1; end <= uv.count; end++) {
+      if (end < uv.count && uv.getY(end) >= uv.getY(end - 1)) continue;
+      // Studio clipper cards have three vertices across each row.
+      let length = 0;
+      for (let i = start + 4; i < end; i += 3) length += points[i - 3].distanceTo(points[i]);
+      ribbons.push({ root: points[start + 1], length });
+      start = end;
+    }
+    const body = vertices(skin);
+    for (const side of [-1, 1]) {
+      const ear = human.socket(side > 0 ? 'ear_l' : 'ear_r').getWorldPosition(new Vector3());
+      const rim = body.filter(p => side * (p.x - ear.x) > .002 && Math.abs(p.z - ear.z) < .025 &&
+        p.y > ear.y && p.y < ear.y + .065).sort((a, b) => b.y - a.y)[0];
+      assert.ok(rim, 'helix on side ' + side);
+      for (const dz of [-.008, 0, .008]) {
+        const temple = ribbons.filter(({ root }) => Math.abs(root.z - rim.z - dz) < .004 && Math.abs(root.x - ear.x) < .023);
+        const band = (low, high) => temple.filter(({ root }) => root.y > rim.y + low && root.y < rim.y + high);
+        const stubble = band(.014, .023), grown = band(.027, .036);
+        const mean = cards => cards.reduce((sum, { length }) => sum + length, 0) / cards.length;
+        assert.ok(stubble.length >= 12 && grown.length >= 12, 'continuous cover over ear ' + side + ' at ' + dz);
+        assert.ok(mean(stubble) < .004 && mean(grown) > 1.5 * mean(stubble), 'graduated length over ear ' + side + ' at ' + dz);
+      }
+    }
+    human.dispose();
+  });
+}
+
 test('only the pixie fringe hangs free, on a few guide chains', () => {
   const base = syntheticHuman();
   for (const id of ids) {
@@ -62,9 +99,22 @@ test('only the pixie fringe hangs free, on a few guide chains', () => {
 // The hairline is fitted to the ears it finds. Lying on an ear would not
 // cross it, so check the distance to the rim of each ear instead.
 for (const family of folder ? ['female', 'male'] : []) {
+  // The denser studio coat reaches between the standard samples. A missed
+  // sector at the pole or a short fit at the nape lets the scalp through.
+  test(family + ' studio clipper roots clear the whole fitted scalp', async () => {
+    const base = await loadHuman(join(folder, family + '_base.glb'));
+    for (const id of ['short', ...ids]) {
+      const human = assembleHuman(base, { hair: id, quality: 'studio' });
+      const skin = human.lod[0].filter(m => m.material.name === contract.asset.materials.skin);
+      const hit = firstCrossing(skin, hair(human.lod[0]));
+      if (hit) assert.fail(id + ' crosses the scalp at ' + hit.point.toArray());
+      human.dispose();
+    }
+  });
+
   test(family + ' short cuts go round the ears on every build', async () => {
     const base = await loadHuman(join(folder, family + '_base.glb'));
-    for (const identity of [{}, { build: 'soft', morphs: { face_soft: 1 } }, { build: 'muscular', morphs: { face_narrow: 1 } }]) for (const id of ids) {
+    for (const identity of [{}, { build: 'soft', morphs: { face_soft: 1 } }, { build: 'muscular', morphs: { face_narrow: 1 } }]) for (const id of ['short', ...ids]) {
       const human = assembleHuman(base, { hair: id, ...identity });
       human.root.updateMatrixWorld(true);
       const skin = human.lod[0].find(m => m.material.name === contract.asset.materials.skin);

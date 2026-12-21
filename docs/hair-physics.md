@@ -18,13 +18,13 @@ function draw(pose, dt) {
 }
 ```
 
-Call `step(dt)` once per frame, after the last change to the pose and to `human.root`. While physics is attached, the lengths only follow the head when you step, settle or reset.
+Call `step(dt)` once per frame, after the last change to the pose and to `human.root`. Attachment fits the visible hair around worn items immediately. The lengths then follow the head when you step, settle or reset.
 
 | Method | Effect |
 | --- | --- |
 | `step(dt)` | Advances the hair by `dt` seconds in equal substeps of at most 1/120 s. The same sequence of poses and steps always gives the same motion. |
 | `settle(seconds = 1.5)` | Puts the hair at rest in the current pose, whatever came before. Use it for stills and before the first frame of a shot. |
-| `reset()` | Snaps the hair to the styled shape for the current pose, with no motion. |
+| `reset()` | Restores the original styled shape for the current pose. This bypasses garment contact until the next step or settle. |
 | `dispose()` | Hands the lengths back to the figure's skeleton. Call it before `human.dispose()`. |
 
 `step(0)` and jumps faster than 12 m/s count as cuts. The hair arrives as it hung, with no whip. A long frame advances at most 1/15 s.
@@ -33,11 +33,11 @@ Call `step(dt)` once per frame, after the last change to the pose and to `human.
 
 ## What moves
 
-A style records guide chains for everything it builds into its free lengths: one for a ponytail or braid, one for every two locks of `bob` and `long`. Physics picks up to 24 of them, spread evenly over the hair, and limits the simulation to `particles` points (default 144). Every vertex of the backing and of the strand cards rides on the two chains that pass nearest to it, on both levels of detail, so loose hair turns as one curtain and `setLOD` shows the same motion. A tail or braid stays on its own chain.
+A style records guide chains for everything it builds into its free lengths: one for a ponytail or braid, one for every two locks of `bob` and `long`. Physics picks up to 24 of them, spread evenly over the hair, and limits the simulation to `particles` points (default 144). The backing and cards on both levels of detail share the motion of the nearest pair of chains, so loose hair turns as one curtain and `setLOD` preserves its motion. A tail or braid stays on its own chain.
 
-Hair that lies on the scalp stays with the head. A lock frees up where its styled line leaves the skull, and from there it behaves as a strand hanging from that point. The styled shape is the resting shape: with the head upright nothing sags or drifts, and tilting the head lets the lengths hang towards the ground. Loose lengths also drag a little over the back when the spine twists or leans, as far as the structure's `anchor` says.
+Hair that lies on the scalp stays with the head. A lock frees up where its styled line leaves the skull, and from there it behaves as a strand hanging from that point. A lock at rest follows its styled shape until it meets a surface. Tilting the head lets the lengths hang towards the ground. Loose lengths also drag a little over the back when the spine twists or leans, as far as the structure's `anchor` says.
 
-The meshes are rebound to a small skeleton of chain bones while physics is attached, so the GPU skins them as before and `mesh.getVertexPosition` returns the moving hair.
+The GPU skins the moving meshes, and `mesh.getVertexPosition` returns the same deformed hair. Near a collar or strap a second set of bones carries a sparse grid. Each vertex in the grid has four weights, one per corner of its tetrahedron. The top row follows the skull exactly. Below it the influence of the guides increases over three rows. The solver moves those corners with the guides, slides them over the outer clothing surface and limits the distance between neighbors. This lets a strand tip beyond the last guide bend over a shoulder. The two levels of detail share the grid.
 
 ## Tuning
 
@@ -54,7 +54,7 @@ const hair = createHairPhysics(human, { structure: 'wavy', stiffness: 1.2, dampi
 | `damping` | 1 | Scales how quickly a swing dies down |
 | `bend` | 1 | Scales how well a lock keeps its curve while it swings |
 | `reach` | From the structure | How far apart, in metres, two guide chains may pass and still share the hair between them. Every vertex rides on its two nearest chains, so neighbouring locks move as one curtain. 0 keeps every lock on its own chain. |
-| `anchor` | From the structure | How much of the static skin's hold on the back remains, 0 to 1. At 0 the lengths hang from the head alone. At 1 their resting place twists and leans with the spine as the static hair does. |
+| `anchor` | 0.8 for straight hair on a torso envelope, otherwise from the structure | How much of the static skin's hold on the back remains, 0 to 1. At 0 the lengths hang from the head alone. At 1 their resting place twists and leans with the spine as the static hair does. |
 | `particles` | 144 | Upper limit for simulated points, at least 8. Fewer points merge neighbouring guides. |
 | `gravity` | `[0, -9.81, 0]` | World gravity in m/s² |
 | `colliders` | `extractHairColliders(human)` | Capsules to slide over, body and worn |
@@ -77,24 +77,28 @@ const hair = createHairPhysics(human, { structure: 'wavy', stiffness: 1.2, dampi
 
 The body capsules are measured on the skin and clothes together: `skull`, `jaw`, `neck`, three `back_n` and `chest_n` pairs across the ribcage, and a `shoulder` and `upperarm` on each side. Each chain is as thick as the lock it carries. A body capsule never claims more room than the styled hair leaves it, so the resting shape is not pushed around.
 
-`extractWornColliders(human, { necklines })`, which `extractHairColliders(human, meshes, options)` includes with the same options, adds capsules for what the figure wears. Each also has a `kind`, and the thin ones have `thin: true`. Collar, hood and scarf rims come only with `necklines: true`, because hair resting on them can still tremble by up to a millimetre a frame.
+`extractWornColliders(human, { necklines })`, which `extractHairColliders(human, meshes, options)` includes with the same options, adds capsules for what the figure wears. Each also has a `kind`, and the thin ones have `thin: true`. Collars, scarves and hoods participate by default. To leave them out, pass `necklines: false` when extracting the colliders.
 
 ```js
-const colliders = extractHairColliders(human, undefined, { necklines: true });
+const colliders = extractHairColliders(human, undefined, { necklines: false });
 const hair = createHairPhysics(human, { colliders });
 ```
 
 | Kind | From | Shape | Joint |
 | --- | --- | --- | --- |
-| `neckline` | Garments, `knit_scarf` and `neckerchief`, with `necklines: true` | A ring of 10 mm capsules along the top of the collar, hood or scarf, in sixteen sectors round the neck. Sectors where the cloth lies within 10 mm of the skin, such as a crew neck, add nothing. | The joint that carries most of the rim, usually `spine_03` or `neck_01` |
+| `neckline` | Garments, `knit_scarf` and `neckerchief` | A ring of 10 mm capsules along the top of the collar, hood or scarf, in sixteen sectors round the neck. Sectors where the cloth lies within 10 mm of the skin, such as a crew neck, add nothing. | The joint that carries most of the rim, usually `spine_03` or `neck_01` |
+| `hood` | Folded hood of `hoodie` | Overlapping horizontal sections from the lower seam up to the shoulder line | The dominant joint in each section |
+| `pack` | Backpack canvas | Cross sections of the upper pack behind the straps | The dominant joint in each section, plus the rigid refit of the canvas as the spine turns |
 | `strap` | The straps of `backpack` and the bags | Capsules along the centre line of each strap, as thick as the strap, down to 45 cm below the shoulders | `spine_02` or `spine_03`, as the strap is skinned |
 | `band` | The band of any pair of headphones | Capsules along the band over the crown, for hair that swings up against it | `head` |
 | `coil` | The transmitter of `cochlear_implant` | A ball under the outer face of the coil | `head` |
 | `processor` | The housing of a hearing aid or sound processor | Short capsules along the housing behind the ear | `head` |
 
-Worn things meet one lock at a time, so a chain keeps only 4 mm of its thickness against them instead of the whole curtain. Hair resting on a collar, strap or coil lies on it, and where the styled shape already crosses one, the capsule gives way to the styled shape as body capsules do.
+Collars, hoods, scarves, straps and the pack form one convex envelope in the frame of the upper spine. Each moving capsule contributes its outermost point along each sampled direction. A solid surface spans the opening of a folded hood. The skinning grid also uses the outer extent of the upper garment between the sampled rims. A strap with hair on both sides supports the cards in between.
 
-Straps and processor housings are thin. A thin capsule stops the segments between the points of a chain as well as the points, and holds each on the side where the substep found it. A strap that sweeps through hanging hair faster than its own thickness in one substep catches the hair and drags it, and hair that hangs in front of a strap stays in front until it slides off an end. Where the body pinches a lock against something worn, such as the jaw against a collar in a tilt, the worn thing gives way, and where a chain cannot follow both its length and a collar, it keeps its length.
+The solver alternates link-length and contact corrections at the points and midpoints of each chain. When the targets and clothing stop moving, damping dissipates residual slip. A change in the pose or colliders restores full motion.
+
+Headbands and devices meet individual locks with up to 4 mm of strand thickness. A thin capsule outside the envelope, such as a hearing aid housing, checks the swept link and catches it on the side where it started. In a pinch between the head and a device, the body takes precedence.
 
 Add your own capsules to the list. This one keeps hair off the left hand.
 
@@ -144,17 +148,12 @@ function draw(carrier, dt) {
 
 Write `targets` (three numbers per point), `turns` (four) and `capsules` (six per collider: both ends of its axis) before each step. Read `positions` and `rotations` afterwards. `rotations` swing each point's rest frame onto the chain. Set `solver.scale` for a uniformly scaled rest shape. `free` flags the points that move.
 
-Every step first lists the contacts each point can reach before the step ends, from boxes round the point and round each collider, so a figure dressed in a hoodie, scarf, backpack, headphones and an implant stays within 1 ms a step.
+Each step first compares the bounds of the moving points and colliders. A point outside the clothing often stays outside the same face on the next step, so the solver tests that face first. As the grid relaxes, it revisits only edges whose endpoints have moved. The benchmark allows 1 ms per step for a hoodie, scarf, backpack, headphones and implant worn together.
 
 ## Limits
 
 - Chains do not collide with each other or with other hair. Hats, the cups of headphones and other rigid headwear are not colliders.
-- Without `necklines`, hair passes through collars, hoods and scarves that stand clear of the body capsules. With it, a collar, hood or scarf is a ring along its top edge, not its whole surface, so long hair still falls into a hood that lies on the back. Hair resting on the ring can tremble by up to a millimetre a frame, and where the body pinches a lock against it, it gives way by up to a centimetre.
-- Hair caught between the body and a strap lying on it stays under the strap and is pressed flat against the body.
-- A chain has nine points or fewer, too few to wrap a strap. A long lock pulled taut over a backpack strap sinks up to 16 mm into the strap's capsule or stretches by up to 5%.
-- `shoulder_layers` trembles by up to 0.45 mm a frame at rest on a crossbody strap or a headphone band.
-- A lock styled inside a standing collar stays inside it, because colliders give way to the styled shape. The styled `ponytail` crosses the `blazer` collar at the nape on `female_base` and the `field_jacket` collar on both bases, with or without physics.
-- Neighbouring chains share the cards between them. Where loose hair parts on either side of a backpack or crossbody strap in a turn, the cards between the chains reach the middle of the strap.
+- The torso envelope bridges gaps between adjacent surfaces. Hair drapes over the outside of a backpack or scarf and cannot be threaded under a strap or tucked inside a standing collar.
 - Capsules approximate the body. Thin cards can still graze the skin in extreme poses, and nothing keeps hair off the forearms and hands unless you add capsules there.
 - The static skin stretches hair between the head and the back in a turn. Physics keeps its length and follows the head more closely, so a settled turn does not match the static pose.
 - A style's crown, including a bun, stays rigid on the head.
@@ -164,6 +163,13 @@ Every step first lists the contacts each point can reach before the step ends, f
 
 Run `node --test tests/hair-physics.test.mjs tests/hair-physics-wrap.test.mjs`. The first suite checks that the styled shape is the equilibrium, determinism, the `anchor` option, that neighbouring locks stay together in a turn, the hand-back on `dispose` and a budget of 1 ms a step. It runs every catalog style with free lengths through uneven frame times, cuts and long frames and checks length and capsule clearance. With `HUMAN_BASES` set it also runs the four original styles and `long_straight`, `long_curls`, `shag`, `lob` and `twin_braids` through turns, nods and a raised arm on both bases, then checks that the settled hair does not cross the skin upright, in a 45° turn and in a 25° downward look.
 
-The second suite checks that the worn colliders sit on their parts and follow their joints, that a 3 mm strap sweeping through hanging hair at 3 m/s catches it, and that `long`, `shoulder_layers` and `braid` over `backpack`, `crossbody_bag`, `headphones_everyday` and `cochlear_implant`, and over the rims of `jacket`, `blazer`, `hoodie` and `knit_scarf`, keep their length and clear of each worn thing through turns, tilts, nods and a shrug, then come to rest. It also checks determinism, cuts and the 1 ms budget with all of them worn at once. With `HUMAN_BASES` set it adds `long_straight`, `lob` and `ponytail` on both bases with the default colliders, checks that sampled hair vertices stay out of headbands, coils and processors in a settled turn and tilt, and checks a settled `ponytail` against the collars of `blazer` and `field_jacket`. The cases listed under [Limits](#limits) run as to-do tests, so the suite reports them without failing.
+The second suite measures card stretch through reversals and checks the full triangle surfaces through head turns up to ±75°, seated and standing torso twists, and attachment with the backpack already posed. It checks that the worn colliders sit on their parts and follow their joints, that a 3 mm strap sweeping through hanging hair at 3 m/s catches it, and that `long`, `shoulder_layers` and `braid` over `backpack`, `crossbody_bag`, `headphones_everyday` and `cochlear_implant`, and over the rims of `jacket`, `blazer`, `hoodie` and `knit_scarf`, keep their length and clear of each worn thing through turns, tilts, nods and a shrug, then come to rest. It also checks determinism, cuts and the 1 ms budget with all of them worn at once. With `HUMAN_BASES` set it adds `long_straight`, `lob` and `ponytail` on both bases with the default colliders, checks that sampled hair vertices stay out of headbands, coils and processors in a settled turn and tilt, and checks a settled `ponytail` against the collars of `blazer` and `field_jacket`. The surface checks use the actual triangles of the dressed figure, including the cards between guides. The tests cover settled head turns through ±75°, standing and seated torso twists with a backpack, and the first frame after attaching to a posed figure. They measure edge stretch across bends and changes in vertex velocity during a rapid turn.
 
-`scripts/studio/hair-wrap-demo.mjs` captures a ponytail over a blazer collar, long hair over a hoodie and long hair over backpack straps through a turn, a tilt and a nod, for `style-render.py`.
+`scripts/studio/hair-wrap-demo.mjs` captures a ponytail over a blazer collar, long hair over a hoodie and long hair over backpack straps through a turn, a tilt and a nod, for `style-render.py`. The capture stores each moving ribbon’s resting dimensions so the same fibres follow it from frame to frame. Cycles replaces the strand cards with fibres and keeps the recessed backing. Set `PLATE_FIBRES=0` to inspect the cards and backing together. Both follow the same contact grid.
+
+To check the field jacket, scarf, crossbody strap, headband and implant on the male base at 15 fps, use the same camera and head motion with a comma-separated list of looks. The last argument can also be `female` (the default).
+
+```sh
+node scripts/studio/hair-wrap-demo.mjs frames '000$|012$|024$' field,scarf,crossbody,headphones,implant 15 male
+blender -b --factory-startup -P scripts/studio/style-render.py -- frames
+```
