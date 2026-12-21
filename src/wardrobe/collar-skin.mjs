@@ -1,0 +1,60 @@
+import { Float32BufferAttribute, MathUtils, Uint16BufferAttribute } from 'three';
+
+const { abs, max } = Math;
+const { smoothstep } = MathUtils;
+
+// Beside the neck the nearest stitch of the coat swaps between the throat,
+// the chest and the shoulder within a centimetre, which crumples a collar as
+// soon as the arms come down. Average the coat over a disc as wide as the fall
+// instead. The stand, the fall and the shoulder of the coat beneath them then
+// read one smooth field and keep their distance in every pose.
+export function easeCollar({ geometry: coat, neck, shoulder }, { geometry }) {
+  const field = [geometry, coat].map(g => smoothSkin(coat, g, neck, shoulder));
+  [geometry, coat].forEach((g, i) => {
+    g.setAttribute('skinIndex', new Uint16BufferAttribute(field[i].joints, 4));
+    g.setAttribute('skinWeight', new Float32BufferAttribute(field[i].weights, 4));
+  });
+}
+
+export function smoothSkin(coat, geometry, neck, shoulder) {
+  const radius = .034, low = neck.y - .085, high = neck.y - .045;
+  const { position, skinIndex, skinWeight } = geometry.attributes, from = coat.attributes;
+  const cells = new Map(), cell = (x, y, z) => Math.round(x / radius) + 512 * (Math.round(y / radius) + 512 * Math.round(z / radius));
+  for (let i = 0; i < from.position.count; i++) {
+    if (from.position.getY(i) < low - radius) continue;
+    const key = cell(from.position.getX(i), from.position.getY(i), from.position.getZ(i));
+    if (cells.has(key)) cells.get(key).push(i); else cells.set(key, [i]);
+  }
+  const joints = Uint16Array.from(skinIndex.array), weights = Float32Array.from(skinWeight.array);
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i), mix = smoothstep(y, low, high)
+      * (1 - smoothstep(abs(x) / shoulder.x, .66, .86));
+    if (!mix) continue;
+    const field = new Map();
+    let total = 0;
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) {
+      for (const j of cells.get(cell(x + a * radius, y + b * radius, z + c * radius)) ?? []) {
+        const d = (from.position.getX(j) - x) ** 2 + (from.position.getY(j) - y) ** 2 + (from.position.getZ(j) - z) ** 2;
+        const share = max(0, 1 - d / radius ** 2) ** 2;
+        if (!share) continue;
+        total += share;
+        for (let k = 0; k < 4; k++) {
+          const joint = from.skinIndex.getComponent(j, k);
+          field.set(joint, (field.get(joint) ?? 0) + share * from.skinWeight.getComponent(j, k));
+        }
+      }
+    }
+    if (!total) continue;
+    for (const [joint, w] of field) field.set(joint, mix * w / total);
+    for (let k = 0; k < 4; k++) {
+      const joint = joints[4 * i + k];
+      field.set(joint, (field.get(joint) ?? 0) + (1 - mix) * weights[4 * i + k]);
+    }
+    const skin = [...field].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = skin.reduce((s, [, w]) => s + w, 0);
+    for (let k = 0; k < 4; k++) {
+      joints[4 * i + k] = skin[k]?.[0] ?? 0;
+      weights[4 * i + k] = (skin[k]?.[1] ?? 0) / sum;
+    }
+  }
+  return { joints, weights };
+}
