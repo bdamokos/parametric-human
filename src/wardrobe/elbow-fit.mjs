@@ -31,12 +31,14 @@ function unroll(mesh, cut, { side, elbow, frame }, least = .5) {
 }
 
 // Average the folds out of the cut. Keep its taper, and the offset of a
-// padded sleeve from the bone, as harmonics round regular stations.
+// padded sleeve from the bone, as harmonics round regular stations. fill
+// tells quilting, which stands proud of that average, from plain cloth.
 export function sleeveProfile(mesh, cut, arm) {
   const from = -arm.upperLength - .02, step = .014, sectors = 12;
   const n = Math.ceil((arm.cuff - from) / step) + 1;
   const bins = Array.from({ length: n }, () => Array.from({ length: sectors }, () => [0, 0]));
-  for (const { t, r, q } of unroll(mesh, cut, arm)) {
+  const points = unroll(mesh, cut, arm);
+  for (const { t, r, q } of points) {
     if (t < -.60 * arm.upperLength || t > arm.cuff - .001 || r < .025 || r > .10) continue;
     const j = clamp(Math.round((t - from) / step), 0, n - 1), s = floor((q / (2 * PI) + 1) * sectors) % sectors;
     bins[j][s][0] += r;
@@ -58,7 +60,13 @@ export function sleeveProfile(mesh, cut, arm) {
   for (let pass = 0; pass < 3; pass++) {
     rows = rows.map((r, j) => r.map((v, k) => .5 * v + .25 * (rows[max(0, j - 1)][k] + rows[min(n - 1, j + 1)][k])));
   }
-  return { from, step, rows };
+  let proud = 0, count = 0;
+  for (const { t, r, q } of points) {
+    if (abs(t) > .06 || sin(q) > -.3) continue;
+    proud += (r - radius({ from, step, rows }, t, q)) ** 2;
+    count++;
+  }
+  return { from, step, rows, fill: count ? smoothstep(sqrt(proud / count), .0014, .0022) : 0 };
 }
 
 // A cubic through the points of the shell, so that a fold keeps its full
@@ -82,6 +90,7 @@ export function elbowDrape({ bones }, arm, profile) {
   const solve = sleeveShell(profile, { cuff, length: upperLength, seed: sign });
   let key, shell;
   return {
+    fill: profile.fill,
     radius: (t, q) => radius(profile, t, q),
     measure(to, bind) {
       const joint = at(new Vector3(), lower, to);
@@ -146,7 +155,7 @@ export function elbowFit({ mesh, data }, surface, drapes) {
       cubic(g - floor(g), site, o + 11);
       // Folds pressed into the cut flatten where the shell folds instead,
       // and the filling where the point of the elbow stretches it.
-      site[o + 4] = proud * (1 - lerp(.7, .8, smoothstep(sin(angle), -.4, .4)) * (1 - smoothstep(abs(t), .06, .11)));
+      site[o + 4] = proud * (1 - lerp(.45 + .25 * drape.fill, .8, smoothstep(sin(angle), -.4, .4)) * (1 - smoothstep(abs(t), .06, .11)));
       // The cap, the web under the arm and the sewn cuff are left as they
       // hang.
       site[o + 5] = smoothstep(t0, -reach, -reach + .095) * smoothstep(influence, .5, 1) * (1 - smoothstep(r0, .10, .125))

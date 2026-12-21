@@ -44,18 +44,18 @@ function halfArm(profile, sign, half, reach) {
   const r0 = mean(0);
   const closing = smoothstep(alpha, .55, 1.35);
   const crook = lerp(r0 / max(S, .6), .42 * r0, smoothstep(alpha, .35, 1.30));
-  const point = .10 + .16 * closing;
+  const { fill = 0 } = profile, point = (.10 + .16 * closing) * (1 - .14 * fill);
   // The free inside line, up to where it meets the other half.
   const inner = (a, bias, tau) => softMin(mean(a), max(0, a * T + bias), .012 * smoothstep(tau, 0, .03) + 1e-6);
   // What the crook presses away swells the back of the limb, more of it on
-  // the soft upper arm. A thick sleeve is swollen up to its very point,
+  // the soft upper arm. Filled quilting is swollen up to its very point,
   // which rounds it off.
-  const swollen = sign < 0 ? .84 : .55, full = 2.4 * max(0, r0 - .055) * closing;
+  const swollen = sign < 0 ? .84 : .55, full = (.004 + .016 * fill) * closing;
   const bulge = a => swollen * max(0, mean(a) - max(0, a * T)) * smoothstep(a, 0, .07) * (1 - smoothstep(a, .13, .24))
     + full * (1 - smoothstep(a, 0, .07));
   const cap = beta => {
     const rise = (1 - cos(PI * min(1, beta / max(alpha, 1e-4)))) / 2;
-    return r0 * (1 + rise * point * min(1, .055 / r0)) + full * (1 - .6 * rise);
+    return r0 * (1 + rise * point) + full * (1 - .6 * rise);
   };
   let arc = 0;
   const table = [[0, 0]];
