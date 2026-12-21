@@ -744,3 +744,78 @@ test('reading and inspection after a walk use the current viewing distance', () 
     assert.ok(sightError(f, second.target) < .3);
   }
 });
+
+// Measuring every step at two rates distinguishes a bounded movement
+// from a discontinuity whose apparent speed scales with the sample rate.
+function continuity(hz, seconds, sample) {
+  let last, head = 0, eyes = 0;
+  for (let i = 0; i <= hz * seconds; i++) {
+    const f = sample(i, i / hz);
+    if (last) {
+      const speed = key => hz * Math.hypot(f[key].yaw - last[key].yaw, f[key].pitch - last[key].pitch);
+      head = Math.max(head, speed('head'));
+      eyes = Math.max(eyes, speed('eyes'));
+    }
+    last = f;
+  }
+  return { head, eyes, last };
+}
+
+test('overlapping glances leave the moving head where it was at saccade onset', () => {
+  const eye = [0, EYE[1], EYE[2] + 3], target = yaw => ahead(yaw, 0, 2, eye);
+  for (const hz of [60, 480]) for (const interval of [.1, .2, .3, .4]) {
+    const g = createOcularGaze({ ...quiet, start: target(0) });
+    for (let i = 1; i <= 180; i++) g.step(1 / 60, { root: { z: i / 60 } });
+    const { head, eyes, last } = continuity(hz, 2, i => {
+      if (!i) g.look(target(60));
+      if (i === Math.round(interval * hz)) g.look(target(-40));
+      return g.step(1 / hz, { root: { z: 3 } });
+    });
+    assert.ok(head < 255 && eyes < 800, hz + ' Hz, ' + interval + ' s apart, head ' + head + ', eyes ' + eyes);
+    assert.ok(sightError(last, target(-40)) < .2);
+  }
+});
+
+test('passing a held target behind the trunk releases fixation without flipping either eye', () => {
+  for (const hz of [60, 480]) for (const pitch of [false, true]) {
+    const start = ahead(0, 0, 5);
+    const motion = t => {
+      const phase = Math.min(1, Math.max(0, t / 2));
+      return { root: pitch ? { pitch: -110 * phase } : { yaw: 190 * DEG * phase } };
+    };
+    const plan = planGazeShifts({ ...quiet, start }), live = createOcularGaze({ ...quiet, start });
+    for (const run of [(_, t) => sampleOcularGaze(plan, t, motion), i => live.step(i ? 1 / hz : 0, motion)]) {
+      const { head, eyes } = continuity(hz, 2.5, run);
+      assert.ok(head < 220 && eyes < 300, hz + ' Hz, head ' + head + ', eyes ' + eyes);
+    }
+  }
+});
+
+// Check a real turning walk, including glances between almost antipodal
+// targets while both the neck pivot and the direction of travel change.
+for (const file of folder ? await readdir(folder) : []) {
+  if (!file.endsWith('_base.glb')) continue;
+  test(file + ' walking through a turn preserves head and eye continuity during fixation, shifts and pursuit', async () => {
+    const base = await loadHuman(join(folder, file));
+    const h = assembleHuman(base, { quality: 'low' });
+    for (const hz of [60, 480]) for (const yaw of [90, 150, 180]) {
+      const forward = new Vector3(-Math.sin(yaw * DEG), 0, Math.cos(yaw * DEG));
+      const path = planFootsteps({ skeleton: h.skeleton, targetPos: forward.clone().multiplyScalar(3), targetYaw: yaw * DEG });
+      for (const mode of yaw === 180 ? ['look', 'held', 'pursue', 'reverse'] : ['look']) {
+        h.setPose({});
+        const g = createOcularGaze({ ...quiet, figure: h, eyeDriver: createGazeDriver(h) });
+        const { head, eyes } = continuity(hz, path.duration + .3, (i, t) => {
+          evaluateLocomotionPose(h.skeleton, path, t);
+          if (mode === 'look' && i % (hz / 2) === 0) g.look(ahead(i % hz ? -40 : 60, 0, 4));
+          if (mode === 'reverse' && i === Math.round(.7 * hz)) g.look(ahead(-yaw, 0, 6));
+          if (mode === 'pursue') g.pursue(ahead(20 * Math.sin(2 * t), 0, 5));
+          return g.stepRig(1 / hz);
+        });
+        const label = hz + ' Hz, ' + yaw + '°, ' + mode + ', head ' + head + ', eyes ' + eyes;
+        assert.ok(head < (mode === 'pursue' ? 165 : 265), label);
+        assert.ok(eyes < (mode === 'held' ? 350 : 850), label);
+      }
+    }
+    h.dispose();
+  });
+}

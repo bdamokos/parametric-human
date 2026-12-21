@@ -268,6 +268,19 @@ if (frames) {
     }
   }
 
+  // Follow a stationary point as the trunk pitches continuously to supine.
+  // The camera is off the shoulder to show both the spine and eye direction.
+  if (select.test('vor-recline')) {
+    const root = { pitch: -90 };
+    const overhead = planGazeShifts({ anatomy, root }).first.target;
+    overhead[0] += .35;
+    const recline = planGazeShifts({ anatomy, ...quiet, start: overhead });
+    const f = sampleOcularGaze(recline, 2.2, t => ({ root: { pitch: -90 * Math.min(1, t / 2) } }));
+    h.setPose(pose(f));
+    freeze('vor-recline', h, { centre: eyes().add(new Vector3(0, -.048, .11)).toArray(),
+      az: 76, el: 34, height: .42, width: 800, pixels: 560 });
+  }
+
   // The same shift at 30 frames a second, for a clip.
   for (let i = 0; i < 27; i++) {
     const name = 'clip-' + String(i).padStart(3, '0');
