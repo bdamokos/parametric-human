@@ -15,6 +15,20 @@ export const frontTurn = [
   [.054, .00195], [.064, .00117], [.074, .00025], [.084, -.00085],
 ];
 
+// Keep a full layer of wool across the fastening. The double breast
+// extends past both button rows. Grade its width with the button pitch
+// while keeping the rolled edge and the layer thickness in millimetres.
+export function forepart(peak, sx) {
+  const turn = [[0, .0012], ...frontTurn.slice(1, 7)];
+  const width = peak ? .158 * sx : .032 + .071 * sx;
+  const count = Math.ceil((width - .020) / .008);
+  for (let i = 1; i <= count; i++) {
+    const t = i / count;
+    turn.push([lerp(.020, width, t), lerp(.00285, .00125, MathUtils.smoothstep(t, .40, 1))]);
+  }
+  return turn;
+}
+
 // A pressed cap and rolled metal rim sit on a narrow post. The post
 // goes through the flap, so a side view never exposes a gap underneath.
 export function pressStud({ grid, level, simple }, at, radius, dye, metalness = .73) {

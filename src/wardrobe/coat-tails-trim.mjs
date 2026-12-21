@@ -1,5 +1,5 @@
 import { Color, MathUtils, Vector3 } from 'three';
-import { details, frontTurn, overlapSide, shade } from './coat-details.mjs';
+import { details, forepart, frontTurn, overlapSide, shade } from './coat-details.mjs';
 import { navalButton } from './coat-lapel-buttons.mjs';
 import { section } from './coat-tails-fit.mjs';
 import { patchPocket } from './pockets.mjs';
@@ -31,10 +31,11 @@ function brassButtons(ctx, grid, front, sx, sy) {
 
 // Work in the same paper pattern as the lapels and chest pockets. Convert
 // the horizontal measurements into grain lines on each changing section.
-export function finish(ctx, style, fit, grid, vent, edge) {
+export function finish(ctx, style, fit, grid, courses, vent, edge) {
   const { main, trim, level, simple, shoulder, neck, belt } = ctx;
   const over = overlapSide(ctx);
   const { length } = fit, fine = !simple && !level, rows = fine ? 24 : 14;
+  let facing;
   const sx = shoulder.x / .18, sy = (neck.y - belt) / .47;
   const dark = shade(main, .38), snap = new Color('#544e3e');
   function front(x, y, lift) {
@@ -62,15 +63,27 @@ export function finish(ctx, style, fit, grid, vent, edge) {
   // The cut edge is on the far side of the button line. Turn it
   // through a 1.5 mm radius and press the face flat into the forepart.
   function overlap(reach, offset) {
-    grid(frontTurn.length - 1, rows, (u, v) => {
-      const [x, h] = frontTurn[Math.round(u * (frontTurn.length - 1))], t = v * reach;
-      const atX = over * (offset(t) + x);
-      // Tuck the far side into the body of the coat as it flares away
-      // from the button line. Only the leading edge should cast a shadow.
-      const tuck = .003 * smoothstep(x, .047, .084) * smoothstep(v, 0, .74);
-      const rise = style === 'blazer' ? h * (1 - smoothstep(v, .80, 1)) - tuck : h;
+    const dinner = ctx.spec.dinner, peak = style === 'peacoat';
+    const turn = dinner ? frontTurn : forepart(peak, sx), cols = turn.length - 1;
+    // Both layers must fold at the same rows, especially at the hip
+    // and at the hem where the outer cloth turns back on itself.
+    const depths = dinner ? null : [0, ...courses
+      .filter(row => !row.turn && row.d < length * reach - 1e-6)
+      .map(row => row.d / length), reach];
+    const count = dinner ? rows : depths.length - 1;
+    facing = grid(cols, count, (u, row) => {
+      const t = dinner ? row * reach : depths[Math.round(row * count)], v = t / reach;
+      const [x, h] = turn[Math.round(u * cols)];
+      // The unfastened quarters open below the pockets. Narrow the
+      // facing with the cutaway so its far corner stays inside the dart.
+      const width = dinner || peak ? 1 : 1 - .92 * smoothstep(v, .41, 1);
+      const atX = over * (offset(t) + width * x);
+      const tuck = dinner ? .003 * smoothstep(x, .047, .084) * smoothstep(v, 0, .74) : 0;
+      // The peacoat has a doubled allowance where it meets the hem.
+      const hem = peak ? .0018 * smoothstep(length * (t - reach), -.040, 0) : 0;
+      const rise = dinner ? h * (1 - smoothstep(v, .80, 1)) - tuck : h + hem;
       return { ...front(atX, belt - length * t, rise), atX };
-    }, u => shade(main, !u ? .61 : u < .16 ? .87 : 1.015));
+    }, u => shade(main, !u ? .61 : u * cols < 2 ? .87 : dinner ? 1.015 : 1));
   }
 
   if (style === 'blazer' || style === 'cardigan') {
@@ -119,7 +132,7 @@ export function finish(ctx, style, fit, grid, vent, edge) {
   } else if (style === 'peacoat') {
     // The overlap rolls up out of the shadow of the fly. Its stitched
     // edge continues the offset closure above the waist.
-    overlap(1 - .003 / length, t => sx * lerp(-.068, -.064, t));
+    overlap(1 - .011 / length, t => sx * lerp(-.068, -.064, t));
     seam(PI, 0, length * .48);
     brassButtons(ctx, grid, front, sx, sy);
     for (const sign of sides) {
@@ -141,4 +154,5 @@ export function finish(ctx, style, fit, grid, vent, edge) {
       button(front(0, belt - d, .0056), .0058, new Color(camp ? '#543b2d' : '#f4ebd6'));
     }
   }
+  return facing;
 }

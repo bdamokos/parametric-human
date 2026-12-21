@@ -278,7 +278,7 @@ export function followLegs({ figure, mesh: upper, level }, mesh, fit, stitches) 
       }
       // The forward quarter folds onto the lap. The back hangs behind
       // the seat, rolling under the wearer instead of following the knee.
-      for (const { i, d, side, face, share, bridge, travel, drop, roll } of stitches) {
+      for (const { i, d, side, face, share, bridge, travel, drop, roll, loft } of stitches) {
         const k = 3 * i, x = base[k], z = base[k + 2];
         const leg = lerp(right, left, share);
         const angle = lerp(leg, face > 0 ? bend : min(left, right), bridge * .58);
@@ -291,9 +291,9 @@ export function followLegs({ figure, mesh: upper, level }, mesh, fit, stitches) 
         const follow = angle > 0 ? lap : 1 - lap;
         const clearance = sin(abs(a)) * .092 * smoothstep(d, .015, .18);
         const walk = s * (h + clearance) * follow;
-        const dz = lerp(walk, s * travel * lap, seat);
+        const dz = lerp(walk, (s * travel - (1 - c) * loft) * lap, seat);
         const climb = abs(s) * follow * .112 * smoothstep(d, .024, .226);
-        const dy = lerp((1 - c) * h + climb, (d - c * travel - drop) * lap, seat);
+        const dy = lerp((1 - c) * h + climb, (d - c * travel - drop + s * loft) * lap, seat);
         const wrap = seat * (1 - lap);
         const y = belt - d + dy + lerp(liftR, liftL, share) * front;
         const hem = max(0, belt - .199 - y);
