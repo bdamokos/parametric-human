@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Raycaster, Vector3 } from 'three';
-import { assembleHuman, createHelperDriver } from 'parametric-human';
+import { CylinderGeometry, MeshStandardMaterial, Raycaster, SkinnedMesh, Uint16BufferAttribute, Float32BufferAttribute, Vector3 } from 'three';
+import { assembleHuman, createHelperDriver, definePlugin } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion, evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
 import { motionPanels } from '../src/shared/cloth.mjs';
@@ -38,6 +38,40 @@ test('a raised shirt front lifts the rolled lapels without moving the fastening'
   assert.ok(lift > .003 && lift < .014, 'local support ' + lift);
   motion.reset();
   assert.deepEqual(wool.array, original);
+});
+
+// A smock from the thigh to the shoulder, cut by someone else. Every triangle
+// has corners of its own, and an index may join those in the same place.
+function smock(t, rows, joined, top = Infinity) {
+  const geometry = new CylinderGeometry(.2, .22, .8, 24, rows, true).translate(0, 1, 0).toNonIndexed(), { position } = geometry.attributes;
+  const places = Array.from({ length: position.count }, (_, i) => [0, 1, 2].map(a => position.getComponent(i, a).toFixed(5)).join());
+  const low = k => [0, 1, 2].every(n => position.getY(k - k % 3 + n) < top);
+  if (joined) geometry.setIndex(places.map(place => places.indexOf(place)).filter((_, k) => low(k)));
+  const original = position.array.slice();
+  const plugin = definePlugin({ id: 'smock', install({ figure, addMesh }) {
+    const pelvis = figure.skeleton.bones.indexOf(figure.bones.pelvis), each = value => Array.from({ length: 4 * position.count }, (_, k) => k % 4 ? 0 : value);
+    geometry.setAttribute('skinIndex', new Uint16BufferAttribute(each(pelvis), 4));
+    geometry.setAttribute('skinWeight', new Float32BufferAttribute(each(1), 4));
+    addMesh(new SkinnedMesh(geometry, new MeshStandardMaterial({ name: 'Garment_outerwear' })));
+  } });
+  const figure = assembleHuman(syntheticHuman(), {}, { plugins: [plugin] });
+  t.after(() => figure.dispose());
+  figure.setPose({ joints: { hip_l: { raise: 80 }, hip_r: { raise: 80 } } });
+  const moved = position.array.map((v, i) => v - original[i]);
+  assert.ok(moved.every(Number.isFinite));
+  return moved;
+}
+
+test('a custom coat without an index clears the lap like one with joined corners', t => {
+  const joined = smock(t, 16, true), loose = smock(t, 16, false);
+  assert.ok(joined.some(d => Math.abs(d) > .01), 'the lap lifts the smock');
+  assert.ok(loose.every((d, i) => Math.abs(d - joined[i]) < 1e-6));
+});
+
+test('a custom coat may have no rows between the hem and the shoulder', t => {
+  assert.ok(smock(t, 1, true).every(d => !d));
+  // Only a narrow band at the hem is left to hang a net from.
+  smock(t, 40, true, .63);
 });
 
 const stride = r => ({ joints: {

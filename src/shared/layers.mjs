@@ -21,6 +21,18 @@ const isGarment = mesh => mesh.isSkinnedMesh && mesh.material.name?.startsWith('
 const isSkin = mesh => mesh.isSkinnedMesh && mesh.material.name === 'Human_skin';
 const slotOf = mesh => mesh.material.name.slice(8);
 
+// The corners of the triangles. A garment without an index repeats them, so
+// use the first stitch in each place of the pattern.
+function cornersOf({ geometry: { index } }, array) {
+  if (index) return index.array;
+  const places = new Map();
+  return Uint32Array.from({ length: array.length / 3 }, (_, i) => {
+    const place = array.subarray(3 * i, 3 * i + 3).join();
+    if (!places.has(place)) places.set(place, i);
+    return places.get(place);
+  });
+}
+
 // One affine blend per joint, in the frame of the figure root.
 function palette({ root, skeleton }, out) {
   const inverse = new Matrix4().copy(root.matrixWorld).invert(), m = new Matrix4();
@@ -181,15 +193,15 @@ function net(meshes, belt, isArm, cut, closed) {
   const count = parts.reduce((sum, { ids }) => sum + ids.length, 0), rest = new Float64Array(3 * count), faces = [];
   let n = 0, bottom = Infinity, axis = 0;
   for (const { mesh, ids } of parts) {
-    const { index } = mesh.geometry, array = cut.get(mesh), map = new Int32Array(array.length / 3).fill(-1);
+    const array = cut.get(mesh), index = cornersOf(mesh, array), map = new Int32Array(array.length / 3).fill(-1);
     for (const i of ids) {
       for (let a = 0; a < 3; a++) rest[3 * n + a] = array[3 * i + a];
       bottom = Math.min(bottom, rest[3 * n + 1]);
       axis += rest[3 * n + 2] / count;
       map[i] = n++;
     }
-    for (let k = 0; k < index.count; k += 3) {
-      const face = [0, 1, 2].map(j => map[index.array[k + j]]);
+    for (let k = 0; k < index.length; k += 3) {
+      const face = [0, 1, 2].map(j => map[index[k + j]]);
       if (face.every(i => i >= 0)) faces.push(...face);
     }
   }
@@ -264,6 +276,9 @@ function net(meshes, belt, isArm, cut, closed) {
       }
     }
   }
+  // Triangles that all run on past the chest leave nothing to hang.
+  const filled = [...depth.keys()].filter(at => depth[at] > 0);
+  if (!filled.length) return null;
   // Even out the hem over a few columns to keep the grain of the net.
   const hems = Array.from({ length: cols }, (_, c) => {
     for (let y = levels - 1; y > 0; y--) if (depth[c * levels + y] > 0) return y;
@@ -284,6 +299,10 @@ function net(meshes, belt, isArm, cut, closed) {
     return Math.min(h, (a + 2 * h + b) / 4);
   });
   const rows = Math.ceil(levels * fine / pitch), size = cols * (rows + 1);
+  const nearby = (c, y) => {
+    const away = at => Math.hypot((Math.floor(at / levels) - c + 1.5 * cols) % cols - .5 * cols, (at % levels - y) * fine / pitch);
+    return filled.reduce((best, at) => away(at) < away(best) ? at : best);
+  };
   // Each node rides on the triangle it was cut from.
   const corners = new Int32Array(3 * size), mix = new Float64Array(3 * size), pattern = new Float64Array(3 * size);
   for (let r = 0; r <= rows; r++) for (let c = 0; c < cols; c++) {
@@ -292,12 +311,13 @@ function net(meshes, belt, isArm, cut, closed) {
       const at = beside(c, k => depth[k * levels + y] > 0) * levels + y;
       if (depth[at] > 0) found.push(at);
     }
-    // An armhole leaves a hole in the side; borrow the cloth beside it.
-    for (let step = 1; !found.length; step++) for (const a of [0, -step, step]) for (const b of [0, -3 * step, 3 * step]) {
+    // An armhole leaves a hole in the side; borrow the cloth beside it, or
+    // the nearest there is.
+    for (let step = 1; !found.length && step < cols; step++) for (const a of [0, -step, step]) for (const b of [0, -3 * step, 3 * step]) {
       const at = (c + a + cols) % cols * levels + clamp(y + b, 0, levels - 1);
       if (depth[at] > 0) found.push(at);
     }
-    const at = found[0], j = 3 * (r * cols + c), v = bary[2 * at], w = bary[2 * at + 1];
+    const at = found[0] ?? nearby(c, y), j = 3 * (r * cols + c), v = bary[2 * at], w = bary[2 * at + 1];
     [1 - v - w, v, w].forEach((share, k) => {
       const i = corners[j + k] = faces[hit[at] + k];
       mix[j + k] = share;
@@ -398,10 +418,10 @@ function innerSurface(meshes, low, high, cut, isArm) {
   const parts = [], faces = [];
   let count = 0;
   for (const mesh of meshes) {
-    const { index } = mesh.geometry, array = cut.get(mesh);
+    const array = cut.get(mesh), index = cornersOf(mesh, array);
     const map = new Int32Array(array.length / 3).fill(-1), ids = [];
-    for (let k = 0; k < index.count; k += 3) {
-      const face = [index.array[k], index.array[k + 1], index.array[k + 2]];
+    for (let k = 0; k < index.length; k += 3) {
+      const face = [index[k], index[k + 1], index[k + 2]];
       if (face.some(i => array[3 * i + 1] < low || array[3 * i + 1] > high || isSkin(mesh) && isArm(mesh, i))) continue;
       for (const i of face) {
         if (map[i] < 0) { map[i] = count + ids.length; ids.push(i); }
@@ -899,10 +919,10 @@ function contact(figure, level, panels, cut, closed) {
     });
     if (low === Infinity) return null;
     parts.forEach(({ mesh, ids }, m) => {
-      const { index } = mesh.geometry, y = cut.get(mesh), map = new Map(Array.from(ids, (i, v) => [i, offsets[m] + v]));
+      const y = cut.get(mesh), index = cornersOf(mesh, y), map = new Map(Array.from(ids, (i, v) => [i, offsets[m] + v]));
       const covered = panels.some(p => p.mesh.userData.coatInsert === mesh.uuid || p.kind === 'tails' && p.mesh === mesh);
-      for (let k = 0; k < index.count; k += 3) {
-        const face = [0, 1, 2].map(j => map.get(index.array[k + j])), high = [0, 1, 2].map(j => y[3 * index.array[k + j] + 1]);
+      for (let k = 0; k < index.length; k += 3) {
+        const face = [0, 1, 2].map(j => map.get(index[k + j])), high = [0, 1, 2].map(j => y[3 * index[k + j] + 1]);
         if (face.includes(undefined)) continue;
         if (face.every(i => upper[i])) face.forEach((i, n) => {
           const j = face[(n + 1) % 3], key = Math.min(i, j) * count + Math.max(i, j);
