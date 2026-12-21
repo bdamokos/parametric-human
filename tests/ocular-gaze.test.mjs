@@ -3,7 +3,8 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Vector3 } from 'three';
-import { assembleHuman } from 'parametric-human';
+import { assembleHuman, createGazeDriver } from 'parametric-human';
+import { planFootsteps, evaluateLocomotionPose } from 'parametric-human/solvers';
 import { loadHuman } from 'parametric-human/node';
 import contract from '../src/contract-data.mjs';
 import { sampleEyeLife } from '../src/solvers/portrait-attention.mjs';
@@ -414,6 +415,177 @@ for (const file of folder ? await readdir(folder) : []) {
       h.setPose(f.pose);
       const worst = Math.max(...missed(h, e.target));
       assert.ok(worst < 1, `${e.kind} on line ${e.line}: ${worst}°`);
+    }
+    h.dispose();
+  });
+}
+
+// Catch a tracker that reissues point saccades, or follows positions with
+// a fixed delay instead of matching velocity between observations.
+test('pursuit accelerates after visual latency, matches velocity and stops', () => {
+  for (const rate of [30, 60, 120]) {
+    const target = t => ahead(14 * Math.min(t, 1), -5 * Math.min(t, 1), 2);
+    const pursuit = Array.from({ length: 2 * rate + 1 }, (_, i) => ({ t: i / rate, target: target(i / rate) }));
+    const plan = planGazeShifts({ ...quiet, pursuit });
+    const still = sampleOcularGaze(plan, .085);
+    assert.ok(Math.abs(still.gaze.yaw) < .1);
+    const steady = trace(plan, .45, .99, .002);
+    for (const f of steady.slice(1)) {
+      assert.equal(f.phase, 'pursuit');
+      assert.ok(Math.abs(f.gazeSpeed - Math.hypot(14, 5)) < 1, 'speed ' + f.gazeSpeed);
+      assert.ok(sightError(f, target(f.t)) < .25);
+    }
+    const stopped = sampleOcularGaze(plan, 1.8);
+    assert.equal(stopped.phase, 'fixation');
+    assert.ok(sightError(stopped, target(1)) < .1);
+  }
+});
+
+// Check a moving target is actually acquired again when it outruns pursuit.
+// A hard-clamped lerp would lag indefinitely, or teleport on the step.
+test('pursuit catches up ballistically, reverses and replays live observations', () => {
+  const live = createOcularGaze(quiet), pursuit = [], frames = [];
+  const target = t => ahead(t < .5 ? 10 * t : 30 - 12 * (t - .5), 2 * t, 1.5);
+  for (let i = 0; i <= 240; i++) {
+    pursuit.push({ t: live.time, target: target(live.time) });
+    live.pursue(pursuit.at(-1).target);
+    frames.push(live.step(1 / 120));
+  }
+  const plan = planGazeShifts({ ...quiet, pursuit });
+  const sequence = trace(plan, .48, 1.7, .001);
+  const correction = sequence.filter(f => f.phase === 'saccade');
+  assert.ok(correction.length > 40 && correction.length < 95, correction.length + ' ms');
+  assert.ok(correction[0].t > .6 && correction[0].t < .74);
+  const peak = Math.max(...sequence.map(f => f.gazeSpeed));
+  assert.ok(peak > 400 && peak < 750, peak + ' deg/s');
+  assert.ok(sequence.find(f => f.headSpeed > 10).t > correction[0].t);
+  for (const f of sequence.filter(f => f.t > 1.1)) assert.ok(sightError(f, target(f.t)) < .3);
+  for (let i = 240; i >= 0; i -= 3) {
+    const t = pursuit[i + 1]?.t ?? live.time;
+    assert.deepEqual(sampleOcularGaze(plan, t), frames[i]);
+  }
+  live.look(ahead(-15, 0, 2));
+  assert.ok(sightError(live.step(1), ahead(-15, 0, 2)) < .2);
+  live.reset();
+  assert.equal(live.sample().kind, 'start');
+});
+
+test('pursuit speed saturates and repeatedly catches a sustained fast target', () => {
+  const pursuit = Array.from({ length: 121 }, (_, i) => ({ t: i / 120, target: ahead(65 * i / 120, 0, 2) }));
+  const frames = trace(planGazeShifts({ ...quiet, pursuit }), .2, 1, .001);
+  const starts = frames.filter((f, i) => i && f.phase === 'saccade' && frames[i - 1].phase !== 'saccade');
+  assert.ok(starts.length >= 3 && starts.length <= 6);
+  for (const f of frames) assert.ok(Math.abs(f.gaze.yaw - f.t * 65) < 10);
+  const smooth = frames.filter(f => f.phase === 'pursuit');
+  assert.ok(smooth.length > frames.length * .65);
+  assert.ok(smooth.filter(f => f.gazeSpeed > 34 && f.gazeSpeed < 45).length > .9 * smooth.length);
+});
+
+// Exercise a seam in world yaw and the singularity at the zenith. A world
+// yaw/pitch interpolator would spin or stall during these local 30° shifts.
+test('the same reading scan and saccade survive a rigid rotation of the whole subject', () => {
+  const home = planReading(monitor, { ...quiet, seed: 7 });
+  const hip = new Vector3(0, .9, 0);
+  for (const root of [{ pitch: -90 }, { yaw: Math.PI - .005, pitch: 27, roll: -17 }]) {
+    const rotate = v => new Vector3(...v).applyAxisAngle(new Vector3(0, 1, 0), (root.roll ?? 0) * DEG)
+      .applyAxisAngle(new Vector3(1, 0, 0), root.pitch * DEG).applyAxisAngle(new Vector3(0, 1, 0), root.yaw ?? 0);
+    const place = v => rotate(new Vector3(...v).sub(hip).toArray()).add(hip).toArray();
+    const surface = { ...monitor, origin: place(monitor.origin), right: rotate(monitor.right).toArray(), down: rotate(monitor.down).toArray() };
+    const plan = planReading(surface, { ...quiet, seed: 7, root });
+    assert.equal(plan.events.length, home.events.length);
+    for (let t = 0; t < home.events.at(-1).end; t += .013) {
+      const a = sampleOcularGaze(home, t), b = sampleOcularGaze(plan, t);
+      assert.ok(new Vector3(...place(a.pose.gaze)).distanceTo(new Vector3(...b.pose.gaze)) < 1e-8);
+      assert.ok(Math.abs(a.eyes.yaw - b.eyes.yaw) < 1e-7);
+    }
+  }
+});
+
+test('invalid motion, latency, anatomy and pursuit observations fail early', () => {
+  assert.throws(() => planGazeShifts({ shifts: [{ t: 0, latency: -1, target: EYE }] }), RangeError);
+  assert.throws(() => planGazeShifts({ neckShare: NaN }), TypeError);
+  assert.throws(() => planGazeShifts({ root: { pitch: Infinity } }), TypeError);
+  assert.throws(() => sampleOcularGaze(planGazeShifts(), 0, { spine: { side: NaN } }), TypeError);
+  assert.throws(() => planGazeShifts({ pursuit: [{ t: 1, target: EYE }, { t: .9, target: EYE }] }), RangeError);
+  assert.throws(() => createOcularGaze().pursue([0, NaN, 0]), TypeError);
+  assert.ok(Number.isFinite(pupilDiameter(Number.MAX_VALUE)));
+  assert.ok(Number.isFinite(sampleOcularGaze(planGazeShifts(), 1e16).eyes.yaw));
+});
+
+for (const file of folder ? await readdir(folder) : []) {
+  if (!file.endsWith('_base.glb')) continue;
+  // Compare predictions against independent forward kinematics in the rig.
+  // Just checking gaze would miss a wrong eye origin: setPose re-aims it.
+  test(file + ' inclined, side-bent and walking trunk tracks a moving world point with both eyes', async () => {
+    const h = assembleHuman(await loadHuman(join(folder, file)), { quality: 'standard' });
+    h.setPose({});
+    const anatomy = gazeAnatomyOf(h);
+    for (const pitch of [-79, -25, 16]) {
+      const root = { x: .3, y: .1, z: -.3, yaw: 2.98, pitch, roll: 14 };
+      const spine = { lean: 11, side: -21, twist: 17 };
+      const setup = { ...quiet, anatomy, root, spine, vorLatency: 0, vorGain: 1 };
+      const neutral = sampleOcularGaze(planGazeShifts(setup), 0);
+      h.setPose(neutral.pose);
+      const forward = new Vector3(...neutral.pose.gaze).sub(new Vector3(...neutral.eyePosition)).normalize();
+      const right = new Vector3(1, 0, 0).transformDirection(h.bones.eye_l.matrixWorld);
+      const target = t => new Vector3(...neutral.eyePosition).addScaledVector(forward, 1.6)
+        .addScaledVector(right, .44 * t).toArray();
+      const pursuit = Array.from({ length: 151 }, (_, i) => ({ t: i / 60, target: target(i / 60) }));
+      const plan = planGazeShifts({ ...setup, pursuit });
+      for (let i = 25; i <= 150; i += 3) {
+        const t = i / 60;
+        const motion = { ...walking(t), root: { ...root, yaw: root.yaw + .11 * t, x: root.x + .04 * t },
+          spine: { ...spine, side: spine.side + 5 * Math.sin(t * 3), twist: spine.twist + 4 * Math.sin(t * 5) } };
+        const f = sampleOcularGaze(plan, t, motion);
+        h.setPose(f.pose);
+        const eye = h.bones.eye_l.getWorldPosition(new Vector3()).lerp(h.bones.eye_r.getWorldPosition(new Vector3()), .5);
+        assert.ok(eye.distanceTo(new Vector3(...f.eyePosition)) < 1e-6, 'eye origin mismatch');
+        for (const a of missed(h, target(t))) assert.ok(a < .45, pitch + '° recline at ' + t + ' s missed by ' + a);
+      }
+    }
+    h.dispose();
+  });
+}
+
+// Walking across the line of sight can move a fixed target far outside the
+// eye-only range even when there was no new target event.
+test('a lateral walk recruits the head before a stationary target leaves eye range', () => {
+  const target = ahead(0, 0, 1.5);
+  const plan = planGazeShifts({ ...quiet, start: target });
+  const motion = t => ({ root: { x: t * .6 }, spine: { twist: 3 * Math.sin(4 * t), lean: 5, side: 3 } });
+  let last;
+  for (let t = 0; t < 4; t += 1 / 120) {
+    const f = sampleOcularGaze(plan, t, motion);
+    assert.ok(sightError(f, target) < .6, t + ' s missed by ' + sightError(f, target));
+    if (last) assert.ok(Math.abs(last.head.yaw - f.head.yaw) < .5);
+    last = f;
+  }
+  assert.ok(last.head.yaw < -35);
+});
+
+// A full pose call here would overwrite foot planting, pelvis tilt and arm
+// swing. Verify both the live eye rays and untouched locomotion matrices.
+for (const file of folder ? await readdir(folder) : []) {
+  if (!file.endsWith('_base.glb')) continue;
+  test(file + ' layers pursuit on a walking skeleton without resetting the stride', async () => {
+    const h = assembleHuman(await loadHuman(join(folder, file)), { quality: 'standard' });
+    h.setPose({});
+    const gaze = createOcularGaze({ ...quiet, figure: h, eyeDriver: createGazeDriver(h), luminance: 100 });
+    const path = planFootsteps({ skeleton: h.skeleton, targetPos: new Vector3(.35, 0, 2.5) });
+    const target = t => [.6 * Math.sin(1.2 * t), 1.7, 4];
+    const held = ['pelvis', 'spine_03', 'foot_l', 'foot_r', 'hand_l', 'hand_r'];
+    for (let i = 0; i < path.duration * 60; i++) {
+      gaze.pursue(target(gaze.time));
+      evaluateLocomotionPose(h.skeleton, path, (i + 1) / 60);
+      const before = held.map(name => h.bones[name].matrixWorld.clone());
+      const f = gaze.stepRig(1 / 60);
+      h.root.updateMatrixWorld(true);
+      held.forEach((name, j) => assert.ok(h.bones[name].matrixWorld.equals(before[j]), name));
+      const eye = h.bones.eye_l.getWorldPosition(new Vector3()).lerp(h.bones.eye_r.getWorldPosition(new Vector3()), .5);
+      assert.ok(eye.distanceTo(new Vector3(...f.eyePosition)) < 1e-6);
+      if (i < 25) continue;
+      for (const miss of missed(h, target(gaze.time))) assert.ok(miss < 1, gaze.time + ' s missed by ' + miss);
+      assert.ok(f.binocular.l.reached && f.binocular.r.reached);
     }
     h.dispose();
   });

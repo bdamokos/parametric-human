@@ -1,6 +1,6 @@
 # Eye–head coordination, reading and the pupil
 
-The ocular gaze solver moves the eyes, head, lids and pupils the way people do when they look around, read and walk. Saccades follow the oculomotor main sequence; large shifts bring the head along after the eyes; the vestibulo-ocular reflex (VOR) holds gaze on a target while the head moves; reading produces fixations, regressions and return sweeps; blinks accompany large shifts; and the pupil follows ambient luminance. Angles are in degrees, time in seconds and lengths in metres.
+Use a saccade to shift attention to a new point, smooth pursuit to follow a moving object, or a reading plan to scan text. The eyes lead the head on large turns. The vestibulo-ocular reflex (VOR) stabilises gaze through head and trunk motion. The solver also drives eyelid closure and pupil size. Use metres, seconds and degrees, except for root yaw in radians.
 
 ## Look at something
 
@@ -30,17 +30,18 @@ function draw(t) {
 | `gaze` | World point on the current line of sight, at the distance of the fixated target. The pose bridge aims each eye at it, so near targets get the right vergence |
 | `morphs.blink` | Lid closure, 0–1 |
 | `pupilSize` | Only when the plan has a luminance |
-| `root` | Only when motion supplies a root or a bob |
+| `root` | When the plan or motion supplies a root, or motion supplies a bob |
+| `joints.spine` | When the plan or motion supplies spine controls |
 
 Merge your own joints and morphs into it, for example `{ ...frame.pose, joints: { ...arms, ...frame.pose.joints } }`.
 
-The sample also reports `eyes` (eye-in-head yaw and pitch), `head`, `gaze` (`yaw`, `pitch`, `distance` of the line of sight in world space), `eyePosition`, `phase` (`'saccade'` or `'fixation'`), `fixation` (index of the current event), `kind`, `line`, `blink` and `pupilDiameter` in millimetres.
+The sample also reports `eyes` (eye-in-head yaw and pitch), `head`, `gaze` (`yaw`, `pitch`, `distance` of the line of sight in world space), `eyePosition`, `phase` (`'saccade'`, `'pursuit'` or `'fixation'`), `fixation` (index of the current event), `kind`, `line`, `blink` and `pupilDiameter` in millimetres.
 
 ## Plans
 
 | Function | Plan |
 | --- | --- |
-| `planGazeShifts(options)` | `options.shifts` is a list of `{ t, target, latency? }`. Each target appears at `t`; the saccade starts after a visual latency |
+| `planGazeShifts(options)` | `options.shifts` is a list of `{ t, target, latency? }`. Each target appears at `t` and the saccade starts after a visual latency. An optional `pursuit` track follows the shifts |
 | `planReading(surface, options)` | Reads the text on a rectangle, line by line. `options.text` holds the text metrics, `options.t` the start |
 | `planInspection(regions, options)` | Hops between regions of interest. `regions` are points or `{ centre, radius, weight }`; `options.fixations` and `options.dwell` (median seconds, default 0.33) set the length |
 | `appendReading(plan, surface, text, start)`, `appendInspection(plan, regions, settings)` | Continue an existing plan |
@@ -63,8 +64,9 @@ A surface is `{ origin, right, down, width, height }`: the top-left corner in wo
 | Option | Default | Effect |
 | --- | --- | --- |
 | `seed` | 0 | All random choices. The same seed gives the same plan |
-| `anatomy` | Female base at the origin | `{ neck, head, eyes }` rest positions; use `gazeAnatomyOf(figure)` after `setPose({})` |
-| `root` | Origin, facing +z | `{ x, y, z, yaw }` of the figure, as `setPose` reads it (yaw in radians) |
+| `anatomy` | Female base at the origin | `{ hip, spine, neck, head, eyes }` rest pivots. Use `gazeAnatomyOf(figure)` after `setPose({})` |
+| `root` | Origin, facing +z | `{ x, y, z, yaw, pitch, roll }` as `setPose` reads it |
+| `spine` | Straight | `{ lean, twist, side }` in degrees, as in `joints.spine` |
 | `start` | 2 m straight ahead | First fixation point |
 | `head` | Aimed at `start` | Initial head `{ yaw, pitch }` |
 | `latency` | 0.2 | Saccadic latency to a new target |
@@ -80,6 +82,23 @@ A surface is `{ origin, right, down, width, height }`: the top-left corner in wo
 
 Inputs are checked: non-finite numbers throw `TypeError`, out-of-range values `RangeError`. A target behind the head, a target at the eyes, a repeated target and a zero-size surface all give finite poses.
 
+## Follow a moving target
+
+Supply time-ordered observations in world coordinates. For example, an object passes from right to left over two seconds.
+
+```js
+const pursuit = Array.from({ length: 121 }, (_, i) => ({
+  t: i / 60,
+  target: [-0.5 + i / 120, 1.65, 1.8],
+}));
+const tracking = planGazeShifts({ anatomy: gazeAnatomyOf(human), start: pursuit[0].target, pursuit });
+const halfway = sampleOcularGaze(tracking, 1);
+```
+
+For live tracking, call `gaze.pursue(worldPoint)` at observation time, then advance with `gaze.step(dt, motion)`. Supply observations at 20 Hz or faster for continuous prediction. The solver stores one state per observation for replay. If observations stop, gaze settles on the last point. A duplicate timestamp replaces its observation. A new `look`, `read` or `inspect` takes over after the response delay.
+
+The controller estimates angular and radial velocity from consecutive samples. After a 90 ms visual delay it extrapolates for up to 55 ms between observations, combining velocity matching with position feedback. Smooth motion saturates at 40°/s across both axes. If the error exceeds 2° for 55 ms and predicted slip will keep it above 1.5°, a main-sequence saccade closes the remaining gap while smooth motion continues. The head follows the acquired direction. These timing and speed settings are animation parameters. A catch-up frame has `kind: 'pursuit'` and `phase: 'saccade'`.
+
 ## Live use
 
 ```js
@@ -90,15 +109,16 @@ gaze.look([0.4, 1.6, 1.2]);                 // a new target, now
 gaze.read(phoneSurface, { lines: 8 });     // replaces anything not yet started
 gaze.setLuminance(2);                       // walked indoors
 
-function frame(dt, walk) {
-  const f = gaze.step(dt, { root: walk.root, head: walk.headSway, bob: walk.bob });
-  human.setPose({ ...walk.pose, ...f.pose, joints: { ...walk.pose.joints, ...f.pose.joints } });
+function frame(dt, pose, headSway, bob) {
+  const f = gaze.step(dt, { root: pose.root, spine: pose.joints?.spine, head: headSway, bob });
+  human.setPose({ ...pose, ...f.pose, joints: { ...pose.joints, ...f.pose.joints }, morphs: { ...pose.morphs, ...f.pose.morphs } });
 }
 ```
 
 | Method | Effect |
 | --- | --- |
-| `look(target, { latency })` | Schedules a gaze shift to a world point. It may be called every frame: a target that moves before the eyes leave re-aims the saccade in preparation, and a moving target is followed in catch-up saccades |
+| `look(target, { latency })` | Schedules a shift to a world point. A new point before onset re-aims the pending saccade |
+| `pursue(target)` | Observe a moving point at the current time |
 | `read(surface, text)`, `inspect(regions, settings)` | Start a scan once the current saccade ends |
 | `setLuminance(cdm2)` | Changes the light; the pupil responds after its latency. It may be called every frame with a sensor reading |
 | `step(dt, motion)` | Advances time and returns a frame. `step(0)` repeats the current frame |
@@ -108,17 +128,42 @@ function frame(dt, walk) {
 
 Stepping uses the same plan as sampling, so any frame rate follows the same trajectory. Only the VOR delay is interpolated between the motion samples you pass.
 
+### Layer gaze on a walking skeleton
+
+When a solver has already posed the skeleton, use `stepRig` after that solver. Calibrate once at rest. The live chest rotation and neck position then drive the head and eyes while the pelvis, stride and arm swing stay in place.
+
+```js
+import { Vector3 } from 'three';
+import { createGazeDriver } from 'parametric-human';
+import { planFootsteps, evaluateLocomotionPose } from 'parametric-human/solvers';
+
+human.setPose({});
+const eyes = createOcularGaze({ figure: human, eyeDriver: createGazeDriver(human), luminance: 100 });
+const walk = planFootsteps({ skeleton: human.skeleton, targetPos: new Vector3(0, 0, 2.5) });
+
+function advance(dt, movingPoint, expressions) {
+  eyes.pursue(movingPoint);
+  evaluateLocomotionPose(human.skeleton, walk, eyes.time + dt);
+  return eyes.stepRig(dt, expressions);
+}
+```
+
+`stepRig(dt, morphs)` writes neck, head, eyes, blink and pupil controls directly. Pass any other expression weights in `morphs`. Its return value includes `binocular.l` and `binocular.r`, each with the actual eye angles and a `reached` flag. Render the resulting skeleton directly. Calling `setPose` again would replace the walking pose.
+
 ## Head motion and the VOR
 
 Pass motion as an object, or to `sampleOcularGaze` as a function of time:
 
 | Field | Meaning |
 | --- | --- |
-| `root` | `{ x, y, z, yaw }` of the figure. The path is tracked exactly, as smooth pursuit and visual feedback would |
+| `root` | `{ x, y, z, yaw, pitch, roll }` replaces the plan root. Translation along the path recruits the head as the bearing changes |
+| `spine` | `{ lean, twist, side }` replaces the plan spine for this frame |
 | `head` | `{ yaw, pitch, tilt }` added to the head joint: walking sway, a turn of the head, vibration |
 | `bob` | `[x, y, z]` translation added to the root: the vertical and lateral bob of walking |
 
-The eyes counter-rotate against `head` and `bob` with gain `vorGain` and delay `vorLatency`. The compensation includes translation, so a near target (a phone at 0.4 m) needs more eye rotation per centimetre of bob than a far one. With the walking solver, pass its pelvis bob as `bob` and its head angles as `head`.
+Set the plan root and spine to the reference posture, for example `root: { pitch: -75, roll: 12 }, spine: { lean: 8, side: 5 }` for a reclined figure. The solver rotates about the hip midpoint, then shares the chest rotation across three spine pivots and the head rotation across neck and skull. Root roll follows the pose bridge's local Y rotation after pitch. Use spine side bend for a lateral lean. The default fixation and all planned angular movements use the reference chest frame, so a page overhead works like a page in front of a standing reader.
+
+The eyes counter-rotate against changes in `spine`, `head` and `bob` with gain `vorGain` and delay `vorLatency`. The compensation includes translation, so a near target (a phone at 0.4 m) needs more eye rotation per centimetre of bob than a far one. Pass pelvis bob separately only if the root does not already include it. A motion callback supplies delayed samples for the VOR. A single motion object in a pure sample gives the instantaneous response.
 
 ## The model and its sources
 
@@ -140,15 +185,12 @@ The eyes counter-rotate against `head` and `bob` with gain `vorGain` and delay `
 
 ## Limits
 
-- The trunk is assumed upright: head angles are relative to a chest aligned with the root. A strong spine lean or twist shifts the line of sight by the same angle.
-- The root yaw is honoured; root pitch and roll are not.
 - The rig's eye range (35°) is narrower than the human one (about 50°), so very large fast shifts complete with the head a little later than in people.
-- Smooth pursuit is not modelled. A moving target is followed in saccades, about five a second.
 - Torsion of the eyes (Listing's law) and of the head about the line of sight is not modelled.
 - Text reading uses character metrics, not words: no skipping of short words or longer fixations on rare ones.
 
 ## Verification
 
-[`tests/ocular-gaze.test.mjs`](../tests/ocular-gaze.test.mjs) measures sampled trajectories against the published ranges: main-sequence duration and peak velocity from 2° to 30°, undershoot and correction, eye onset before head onset with the head at under half the eye's peak velocity, gaze held on target during head catch-up, eye limits for targets in every direction, VOR residual under walking and vibration, reading statistics over 40 lines, microsaccade rate and size, blink coupling, pupil range and dynamics, targets and light readings arriving every frame, seek/step agreement at 30 and 240 frames a second, determinism and input validation. With `HUMAN_BASES` set it drives both bases through a large shift and a reading scan and checks that each eye's line of sight passes within 1° of the target on every frame after landing, and that the rendered pupil matches `pupilSize`.
+[`tests/ocular-gaze.test.mjs`](../tests/ocular-gaze.test.mjs) measures sampled trajectories against the published ranges: main-sequence duration and peak velocity from 2° to 30°, undershoot and correction, eye onset before head onset with the head at under half the eye's peak velocity, gaze held on target during head catch-up, eye limits for targets in every direction, VOR residual under walking and vibration, reading statistics over 40 lines, microsaccade rate and size, blink coupling, pupil range and dynamics, targets and light readings arriving every frame, seek/step agreement at 30 and 240 frames a second, determinism and input validation. Pursuit checks cover velocity matching, stops, reversal, jumps, sustained fast targets and live replay. Rotating a reading scene through 90° tests that the scanpath survives the world pitch singularity. With `HUMAN_BASES` set it compares the predicted eye midpoint with both rigs during a walk and a reclined tracking task. It also drives both bases through a large shift and a reading scan and checks that each eye's line of sight passes within 1° of the target on every frame after landing, and that the rendered pupil matches `pupilSize`.
 
-`node scripts/studio/ocular-gaze-demo.mjs <out>` writes trace plots (SVG) of a 40° shift, a reading scan, the VOR and the pupil response, and freezes face frames that `scripts/studio/render.py` renders: `gaze-shift-*` stills, a 30 frame-per-second `clip-*` sequence of the same shift, `reading-*` at the start and end of three lines of a book, and `pupil-bright`/`pupil-dim`.
+`node scripts/studio/ocular-gaze-demo.mjs <out>` writes trace plots (SVG) of a 40° shift, a reading scan, pursuit, the VOR and the pupil response, and freezes face frames that `scripts/studio/render.py` renders: `gaze-shift-*` stills, a 30 frame-per-second `clip-*` sequence of the same shift, `pursuit-*` during tracking and reacquisition, `vor-*` during trunk sway, `walk-*` on a walking skeleton, `reading-*` at the start and end of three lines of a book, and `pupil-bright`/`pupil-dim`.
