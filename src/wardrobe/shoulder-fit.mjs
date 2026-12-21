@@ -25,12 +25,11 @@ function nearest(points, ids, reach) {
 
 // Hang the cloth between the ribs and a raised arm. Skinning alone leaves
 // the lowest point of the armhole on the ribs while the sleeve swings away,
-// which doubles the cloth into a pocket. Start there, let the slack run out
-// as a web, then hold the threads to the lengths they were cut to. Skin
-// under the web keeps it off the ribs and the arm.
+// which doubles the cloth into a pocket. Start there and let the slack run
+// out as a film between the two, resting on the skin below it.
 //
 // The coarse shell carries the solve. The fine shell follows it and then
-// relaxes over its own threads. Trims ride on the shell they are sewn to.
+// settles between its own neighbours. Trims ride on the shell they are sewn to.
 export function shoulderFit(figure, { mesh, surface, skin, trim, fine }) {
   const { bones, skeleton } = figure;
   // Patches are cut out when an arm is first raised. Measure the pattern
@@ -53,7 +52,7 @@ export function shoulderFit(figure, { mesh, surface, skin, trim, fine }) {
   // and before the first section that turns with the forearm.
   function patch(mesh, surface, { joint, pit, along }) {
     const { attributes, index: { array: index } } = mesh.geometry, cut = cuts.get(mesh.geometry);
-    const line = joint.clone().sub(pit), p = new Vector3(), q = new Vector3(), ids = [], free = [], slot = new Map(), turning = new Set();
+    const line = joint.clone().sub(pit), p = new Vector3(), q = new Vector3(), o = new Vector3(), ids = [], free = [], slot = new Map(), turning = new Set();
     for (let i = 0; i < cut.length / 3; i++) {
       p.fromArray(cut, 3 * i);
       const down = q.subVectors(p, joint).dot(along);
@@ -71,15 +70,21 @@ export function shoulderFit(figure, { mesh, surface, skin, trim, fine }) {
       // The far side of the elbow must not tug on this patch.
       if (!(slot.get(a) < inner || slot.get(b) < inner) || turning.has(a) || turning.has(b)) continue;
       for (const i of [a, b]) if (!slot.has(i)) { slot.set(i, ids.push(i) - 1); free.push(0); }
-      edges.set(min(a, b) * cut.length + max(a, b), [slot.get(a), slot.get(b)]);
+      const key = min(a, b) * cut.length + max(a, b), edge = edges.get(key) ?? [slot.get(a), slot.get(b), 0];
+      // Weigh each thread by the angles facing it in the cut, so that
+      // smoothing moves the cloth off its plane and not along it.
+      o.fromArray(cut, 3 * index[k + (j + 2) % 3]);
+      p.fromArray(cut, 3 * a).sub(o);
+      q.fromArray(cut, 3 * b).sub(o);
+      edge[2] += MathUtils.clamp(p.dot(q) / (o.crossVectors(p, q).length() + 1e-9), .05, 3);
+      edges.set(key, edge);
     }
     const n = ids.length, pairs = [...edges.values()], count = new Float64Array(n);
-    for (const [a, b] of pairs) { count[a]++; count[b]++; }
+    for (const [a, b, w] of pairs) { count[a] += w; count[b] += w; }
     return { mesh, surface, cut, ids: Uint32Array.from(ids), inner, free: Float64Array.from(free, w => smoothstep(w, 0, .6)), fade: free,
-      count: count.map(c => 1 / c), shaded: surface.around(ids.slice(0, inner), free.map(w => smoothstep(w, 0, .5))), saved: new Float32Array(3 * inner),
-      rest: Float64Array.from(pairs, ([a, b]) => p.fromArray(cut, 3 * ids[a]).distanceTo(q.fromArray(cut, 3 * ids[b]))),
+      count: count.map(c => 1 / c), hold: Float64Array.from(pairs, e => e[2]), shaded: surface.around(ids.slice(0, inner), free.map(w => smoothstep(w, 0, .5))), saved: new Float32Array(3 * inner),
       A: Uint32Array.from(pairs, e => 3 * e[0]), B: Uint32Array.from(pairs, e => 3 * e[1]),
-      way: new Float64Array(3 * pairs.length), P: new Float64Array(3 * n), S: new Float64Array(3 * n), F: new Float64Array(3 * n), G: new Float64Array(3 * n) };
+      C: new Float64Array(3 * n), P: new Float64Array(3 * n), S: new Float64Array(3 * n), F: new Float64Array(3 * n) };
   }
 
   // Tie each vertex of another layer to the cloth it lies nearest to.
@@ -140,12 +145,12 @@ export function shoulderFit(figure, { mesh, surface, skin, trim, fine }) {
   }
 
   // The mean of the neighbours less the point itself.
-  function curve({ A, B, count }, V, out) {
+  function curve({ A, B, hold, count }, V, out) {
     out.fill(0);
     for (let c = 0; c < A.length; c++) {
-      const a = A[c], b = B[c];
-      out[a] += V[b]; out[a + 1] += V[b + 1]; out[a + 2] += V[b + 2];
-      out[b] += V[a]; out[b + 1] += V[a + 1]; out[b + 2] += V[a + 2];
+      const a = A[c], b = B[c], w = hold[c];
+      out[a] += w * V[b]; out[a + 1] += w * V[b + 1]; out[a + 2] += w * V[b + 2];
+      out[b] += w * V[a]; out[b + 1] += w * V[a + 1]; out[b + 2] += w * V[a + 2];
     }
     for (let n = 0, k = 0; n < count.length; n++, k += 3) {
       const w = count[n];
@@ -165,41 +170,8 @@ export function shoulderFit(figure, { mesh, surface, skin, trim, fine }) {
       if (pass % 2) contact?.();
     }
   }
-  function threads(cloth, passes, contact) {
-    const { A, B, rest, free, way, P, F, G } = cloth;
-    // Scaled so that a thread as the film laid it measures 1.
-    for (let c = 0; c < A.length; c++) {
-      const i = A[c], j = B[c], x = P[j] - P[i], y = P[j + 1] - P[i + 1], z = P[j + 2] - P[i + 2], l = 1 / (x * x + y * y + z * z + 1e-12);
-      way[3 * c] = x * l; way[3 * c + 1] = y * l; way[3 * c + 2] = z * l;
-    }
-    for (let pass = 0; pass < passes; pass++) {
-      for (let c = 0; c < A.length; c++) {
-        const i = A[c], j = B[c], u = free[i / 3], v = free[j / 3];
-        if (!(u + v)) continue;
-        const x = P[i] - P[j], y = P[i + 1] - P[j + 1], z = P[i + 2] - P[j + 2], L = rest[c];
-        const d = sqrt(x * x + y * y + z * z) + 1e-9, m = (d > L ? .8 : .12) * max(u, v) * (L - d) / (d * (u + v));
-        const p = m * u, q = m * v;
-        P[i] += p * x; P[i + 1] += p * y; P[i + 2] += p * z;
-        P[j] -= q * x; P[j + 1] -= q * y; P[j + 2] -= q * z;
-      }
-      if (contact && pass < passes - 4) contact();
-      // Bending spreads the slack over folds wider than one thread.
-      curve(cloth, P, F);
-      curve(cloth, F, G);
-      add(cloth, G, -.3);
-      // Slack may ripple but not double over.
-      for (let c = 0; c < A.length; c++) {
-        const i = A[c], j = B[c], u = free[i / 3], v = free[j / 3], x = way[3 * c], y = way[3 * c + 1], z = way[3 * c + 2];
-        const d = (P[j] - P[i]) * x + (P[j + 1] - P[i + 1]) * y + (P[j + 2] - P[i + 2]) * z - .5;
-        if (d >= 0 || !(u + v)) continue;
-        const s = d / ((x * x + y * y + z * z) * (u + v)), p = s * u, q = s * v;
-        P[i] += p * x; P[i + 1] += p * y; P[i + 2] += p * z;
-        P[j] -= q * x; P[j + 1] -= q * y; P[j + 2] -= q * z;
-      }
-    }
-  }
   function drape({ cage, under, clear, trust, H }) {
-    const { P, S, F, G: C, ids, inner, fade } = cage;
+    const { P, S, F, C, ids, inner, fade } = cage;
     for (let n = 0; n < ids.length; n++) surface.read(ids[n], P, 3 * n);
     S.set(P);
     const { points, normals } = skin;
@@ -230,8 +202,7 @@ export function shoulderFit(figure, { mesh, surface, skin, trim, fine }) {
       }
       add(cage, C, .9);
     }
-    film(cage, 14, contact);
-    threads(cage, 16, contact);
+    film(cage, 8, contact);
     for (let k = 0; k < 3 * inner; k++) S[k] = (P[k] - S[k]) * fade[floor(k / 3)];
   }
   function store({ surface, mesh }, ids, saved, shift) {
@@ -286,7 +257,6 @@ export function shoulderFit(figure, { mesh, surface, skin, trim, fine }) {
             S.set(P);
             for (let k = 0; k < 3 * inner; k++) P[k] += shift[k];
             film(cloth, 6);
-            threads(cloth, 3);
             for (let k = 0; k < 3 * inner; k++) S[k] = shift[k] += lift * fade[floor(k / 3)] * (P[k] - S[k] - shift[k]);
           }
           store(rider, on, rider.saved, shift);
