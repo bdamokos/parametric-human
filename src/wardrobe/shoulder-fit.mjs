@@ -49,7 +49,7 @@ export function shoulderFit(figure, { mesh, surface, skin, trim, fine }) {
   };
 
   // A patch of cloth round one armhole. free fades to nothing at its edge,
-  // and before the first section that turns with the forearm.
+  // over the cap, and before the first section that turns with the forearm.
   function patch(mesh, surface, { joint, pit, along }) {
     const { attributes, index: { array: index } } = mesh.geometry, cut = cuts.get(mesh.geometry);
     const line = joint.clone().sub(pit), p = new Vector3(), q = new Vector3(), o = new Vector3(), ids = [], free = [], slot = new Map(), turning = new Set();
@@ -57,8 +57,8 @@ export function shoulderFit(figure, { mesh, surface, skin, trim, fine }) {
       p.fromArray(cut, 3 * i);
       const down = q.subVectors(p, joint).dot(along);
       p.sub(pit);
-      const s = MathUtils.clamp(p.dot(line) / line.lengthSq(), 0, 1);
-      const w = (1 - smoothstep(p.addScaledVector(line, -s).length(), .08, .18)) * (1 - smoothstep(down, .09, .15));
+      const up = p.dot(line) / line.lengthSq(), s = MathUtils.clamp(up, 0, 1);
+      const w = (1 - smoothstep(p.addScaledVector(line, -s).length(), .08, .18)) * (1 - smoothstep(down, .09, .15)) * (1 - smoothstep(up, .6, 1.2));
       if (weight(attributes, i, 'lowerarm_')) turning.add(i);
       if (!w || turning.has(i)) continue;
       slot.set(i, ids.push(i) - 1);
