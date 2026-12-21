@@ -302,7 +302,7 @@ if (frames) {
     h.setPose(pose(f));
     const dot = ev.target.map((v, i) => v - .004 * (book.right[i] + down[i]));
     console.log(name, ev.kind, 'line', ev.line, 'char', ev.char.toFixed(1), 'eye', f.eyes.yaw.toFixed(1), f.eyes.pitch.toFixed(1), 'head', f.head.yaw.toFixed(1), f.head.pitch.toFixed(1));
-    freeze(name, h, { centre: eyes().add(new Vector3(0, -.088, .155)).toArray(), height: .435, width: 690, pixels: 600, az: 28, el: -4 },
+    freeze(name, h, { centre: eyes().add(new Vector3(0, -.10, .155)).toArray(), height: .47, width: 690, pixels: 600, az: 28, el: -4 },
       [...page, ...both('Fixation_dot', [.85, .08, .05], dot, book.right, down, .008, .008, normal, .0009)]);
   }
 
