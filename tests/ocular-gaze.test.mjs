@@ -819,3 +819,58 @@ for (const file of folder ? await readdir(folder) : []) {
     h.dispose();
   });
 }
+
+test('a rear glance through the zenith keeps its arc until the corrective saccade', () => {
+  for (const hz of [60, 480]) for (const yaw of [180, 179, -179]) {
+    const g = createOcularGaze({ ...quiet, start: ahead(0, 0, 5) });
+    const { head, eyes } = continuity(hz, 3, (i, t) => {
+      if (i === hz) g.look(ahead(yaw, 0, 5));
+      return g.step(i ? 1 / hz : 0, { root: { pitch: -100 * Math.min(1, t / 2) } });
+    });
+    assert.ok(head < 265 && eyes < 900, hz + ' Hz, ' + yaw + '°, head ' + head + ', eyes ' + eyes);
+  }
+});
+
+test('the last pursuit observation stays fixed in the world after a body turn', () => {
+  const target = ahead(0, 0, 5);
+  const motion = t => ({ root: { yaw: 80 * DEG * Math.max(0, Math.min(1, t - 1)) } });
+  for (const hz of [60, 480]) {
+    const g = createOcularGaze(quiet);
+    const plan = planGazeShifts({ ...quiet, pursuit: [{ t: 0, target }, { t: .05, target }] });
+    for (const run of [(_, t) => sampleOcularGaze(plan, t, motion), i => {
+      if (!i || i === hz / 20) g.pursue(target);
+      return g.step(i ? 1 / hz : 0, motion);
+    }]) {
+      const { head, last } = continuity(hz, 3, run);
+      assert.ok(head < 165 && sightError(last, target) < .3, hz + ' Hz, head ' + head + ', error ' + sightError(last, target));
+    }
+  }
+});
+
+test('recorded glances through a half turn respect the neck rate even on a seek', () => {
+  const shifts = Array.from({ length: 5 }, (_, i) => ({ t: i / 2, target: ahead(i % 2 ? -40 : 60, 0, 4) }));
+  const motion = t => ({ root: { yaw: Math.PI * Math.max(0, Math.min(1, t / 2)) } });
+  for (const hz of [60, 480]) {
+    const plan = planGazeShifts({ ...quiet, shifts });
+    const seek = sampleOcularGaze(plan, 1.75, motion);
+    const { head, eyes } = continuity(hz, 3, (_, t) => sampleOcularGaze(plan, t, motion));
+    assert.deepEqual(sampleOcularGaze(plan, 1.75, motion), seek);
+    assert.ok(head < 265 && eyes < 900, hz + ' Hz, head ' + head + ', eyes ' + eyes);
+  }
+});
+
+test('walking into a reading or inspection scan uses the actual line of sight at onset', () => {
+  const page = { origin: [-.2, EYE[1] + .05, EYE[2] + 4.5], right: [1, 0, 0], down: [0, -1, 0], width: .4, height: .1 };
+  for (const hz of [60, 480]) for (const mode of ['read', 'inspect']) {
+    const g = createOcularGaze({ ...quiet, start: ahead(0, 0, 6) });
+    const { head, eyes } = continuity(hz, 2, (i, t) => {
+      if (!i) g.look(ahead(60, 0, 4));
+      if (i === Math.round(.35 * hz)) {
+        if (mode === 'read') g.read(page, { lines: 1, charsPerLine: 30 });
+        else g.inspect([[0, EYE[1], 4.5], [.15, EYE[1], 4.5]], { fixations: 2 });
+      }
+      return g.step(i ? 1 / hz : 0, { root: { z: t } });
+    });
+    assert.ok(head < 265 && eyes < 850, mode + ' at ' + hz + ' Hz, head ' + head + ', eyes ' + eyes);
+  }
+});
