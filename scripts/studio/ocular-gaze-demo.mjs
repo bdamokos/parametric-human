@@ -234,7 +234,7 @@ const frames = pattern !== 'traces';
 if (frames) {
   const base = await loadHuman(join(process.env.HUMAN_BASES ?? 'build', 'female_base.glb'));
   const relaxed = { shoulder_l: { abduct: 12 }, shoulder_r: { abduct: 12 }, elbow_l: { flex: 7 }, elbow_r: { flex: 7 } };
-  const h = assembleHuman(base, { quality: 'standard', irisHex: '#6f8f86', skinHex: '#c28e72', hair: { id: 'short', color: '#3a2a22' },
+  const h = assembleHuman(base, { quality: 'studio', irisHex: '#6f8f86', skinHex: '#c28e72', hair: { id: 'short', color: '#3a2a22' },
     wardrobe: [{ id: 'basic_top', color: '#4f6f8f' }, { id: 'basic_shorts', color: '#1d2636' }], pose: { joints: relaxed } });
   h.setPose({ joints: relaxed });
   const anatomy = gazeAnatomyOf(h);
