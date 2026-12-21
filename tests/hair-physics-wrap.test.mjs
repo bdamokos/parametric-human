@@ -466,8 +466,11 @@ function assertWornSurfaceClear(human, label) {
   assert.ok(worn.length && hair.some(mesh => mesh.material.name.endsWith('_cards')));
   human.root.updateMatrixWorld(true);
   const hit = firstCrossing(worn, hair);
-  if (hit) assert.fail(label + ': ' + hit.meshB.name + ' crosses ' + hit.meshA.name +
-    ' at ' + hit.point.toArray().map(v => v.toFixed(3)));
+  if (hit) {
+    const surface = hit.meshA.name || [hit.meshA.material].flat().map(({ name }) => name).join(', ');
+    assert.fail(label + ': ' + hit.meshB.name + ' crosses ' + surface +
+      ' at ' + hit.point.toArray().map(v => v.toFixed(3)));
+  }
 }
 
 for (const file of folder ? await readdir(folder) : []) {
