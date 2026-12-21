@@ -150,7 +150,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     const fall = fit.tapered ? shin * (.44 + .56 * shin) : shin;
     // A pressed leg lies flat along its creases, deeper than it is wide.
     const oval = fit.oval * smoothstep(s, -.05, .12);
-    const radius = lerp(lerp(.5 * width, kneeWidth, taper), opening, fall) - .5 * oval * fall;
+    const radius = lerp(lerp(.5 * width, kneeWidth, taper), opening, fall) - .6 * oval * fall;
     const kneeCentre = max(abs(hip.x) - (linen ? .002 : .006), kneeWidth + .009);
     const centre = lerp(lerp(.5 * width, kneeCentre, taper), max(abs(hip.x) + fit.offset, opening + .015), shin);
     const grain = lerp(.5 * (front + back), hip.z - .001, smoothstep(thigh, 0, 1))

@@ -8,7 +8,7 @@ const { clamp, lerp, smoothstep } = MathUtils;
 
 // Hem to ankle joint. A clean fall just meets the instep. Anything
 // longer has to fold on it, while the back drops down the counter.
-const lengths = { none: -.012, half: -.032, single: -.050 };
+const lengths = { none: -.012, half: -.032, single: -.051 };
 // A longer hem slants further from the counter to the vamp. Cut the
 // opening deeper towards the front so that it can reach.
 const slants = { none: 0, half: .001, single: .004 };
@@ -80,8 +80,8 @@ export function trouserBlock(figure, body, spec, share, cut) {
     : max(spec.opening, shaft, boots ? .078 : jogger ? .058 : .069);
   const offset = tapered && outside > inside ? .5 * (outside + inside) : 0;
   const slant = stack ? slants[stack] : 0;
-  const oval = stack ? .016 : 0;
-  const depth = slant + (stack ? .003 : 0) + (tapered ? max(opening + .011, heel + .019) : opening + .009);
+  const oval = stack ? .015 : 0;
+  const depth = slant + (tapered ? max(opening + .011, heel + .019) : opening + .009);
   const advance = slant + (tapered ? clamp(max(opening + .011, heel + .019) - heel - .019, 0, .009) : 0);
   return { belt, rise, fork, cap, hem, width, kneeWidth, opening, boots, stack, shorts: spec.shorts,
     tapered, offset, depth, advance, oval, contact: aboveAnkle - .012,

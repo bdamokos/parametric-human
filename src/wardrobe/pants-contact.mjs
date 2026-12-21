@@ -26,7 +26,41 @@ function sample(points, faces) {
   };
   for (const [a, b, c] of faces) split(points[a], points[b], points[c], 0);
   for (const p of points) if (p) { list.push(p.x, p.y, p.z); share.push(p.w); }
+  span(list, share);
   return { at: Float32Array.from(list), share };
+}
+
+// Taut cloth spans a heel loop or the waist of a sole. Close every
+// horizontal section to its convex outline.
+function span(list, share) {
+  const layers = new Map();
+  for (let i = 0; i < share.length; i++) {
+    const y = floor(list[3 * i + 1] / cell);
+    if (!layers.has(y)) layers.set(y, []);
+    layers.get(y).push(i);
+  }
+  const turn = (a, b, c) => (list[3 * b] - list[3 * a]) * (list[3 * c + 2] - list[3 * a + 2])
+    - (list[3 * b + 2] - list[3 * a + 2]) * (list[3 * c] - list[3 * a]);
+  for (const [y, ids] of layers) {
+    ids.sort((a, b) => list[3 * a] - list[3 * b] || list[3 * a + 2] - list[3 * b + 2]);
+    const outline = [];
+    for (const side of [ids, ids.toReversed()]) {
+      const start = outline.length;
+      for (const i of side) {
+        while (outline.length > start + 1 && turn(outline.at(-2), outline.at(-1), i) <= 0) outline.pop();
+        outline.push(i);
+      }
+    }
+    for (let k = 1; k < outline.length; k++) {
+      const a = outline[k - 1], b = outline[k];
+      const steps = ceil(hypot(list[3 * b] - list[3 * a], list[3 * b + 2] - list[3 * a + 2]) / (.6 * cell));
+      for (let j = 1; j < steps; j++) {
+        const t = j / steps, mix = n => list[n + 3 * a] * (1 - t) + list[n + 3 * b] * t;
+        list.push(mix(0), (y + .5) * cell, mix(2));
+        share.push(share[a] * (1 - t) + share[b] * t);
+      }
+    }
+  }
 }
 
 export function distanceField(points, faces) {

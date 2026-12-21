@@ -31,7 +31,7 @@ const cols = 32, rows = 28, count = cols * rows;
 const fine = 2 * cols, layers = 2 * rows - 1;
 export const span = .28, fade = .08;
 const dt = 1 / 120, dressing = 110, walking = 14;
-const thick = .0084;
+const thick = .0066;
 
 // One leg's shell. The draft supplies its rest shape in metres.
 function legShell({ draft, lower, sign }, colliders, spec) {
@@ -241,7 +241,7 @@ function legShell({ draft, lower, sign }, colliders, spec) {
     clear(base, moving, turn) {
       back.copy(turn).conjugate();
       for (let j = 0; j < layers - 2; j++) {
-        const margin = .0084 - .0028 * smoothstep(j * span / (layers - 1), .014, .06);
+        const margin = .0076 - .0020 * smoothstep(j * span / (layers - 1), .014, .06);
         for (let k = 3 * j * fine; k < 3 * (j + 1) * fine; k += 3) {
           let px = base[k] + moving[k], py = base[k + 1] + moving[k + 1], pz = base[k + 2] + moving[k + 2];
           const shaft = colliders.shin ? margin - colliders.shin.contact(px, py, pz, n) : 0;
