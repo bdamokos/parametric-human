@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Group } from 'three';
+import { Group, Vector3 } from 'three';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 import { motionPanels } from '../src/shared/cloth.mjs';
