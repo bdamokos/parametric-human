@@ -9,7 +9,7 @@ import { armTest, coversTop, limbLength, waist } from './patterns.mjs';
 import { bodice } from './bodice.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
-import { elbowFit } from './elbow-fit.mjs';
+import { elbowDrape, elbowFit, sleeveProfile } from './elbow-fit.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
 import { sew } from './notions.mjs';
 import { textile } from './textiles.mjs';
@@ -87,7 +87,13 @@ export function upper(spec) {
         update() {
           if (sleeves) {
             if (sleeves.length && watches.size) fitCuffs(figure, sleeves);
-            for (const panel of sleeves) elbows.push(elbowFit(figure, panel));
+            // The shell of the first level sets one drape for all layers.
+            const drapes = {};
+            for (const arm of motion) {
+              const { mesh } = sleeves[0], profile = sleeveProfile(mesh, mesh.geometry.attributes.position.array, arm);
+              if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile);
+            }
+            for (const panel of sleeves) elbows.push(elbowFit(figure, panel, drapes));
             sleeves = null;
             for (const prepare of shoulders) fits.push(prepare());
             shoulders.length = 0;

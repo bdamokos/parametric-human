@@ -190,7 +190,10 @@ export function createGarmentMotion(figure) {
         active.push(piece.surface);
       }
       for (const apply of piece.apply) apply(frame);
-      if (!frame.hidden) piece.surface.update();
+      if (!frame.hidden) {
+        piece.surface.update();
+        for (const apply of piece.apply) apply.shade?.();
+      }
     }
     fresh = false;
     return fastening;
