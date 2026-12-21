@@ -66,9 +66,11 @@ export function strandCards(studio, low, random = generator(151)) {
   // A card is a curved strip of quads. V runs from the roots to the tips.
   // Randomise grain direction across the strip, never along its length.
   // `guide` and `along(t)` record the guide chain a card follows in motion.
-  function ribbon(steps, lane, section, guide = -1, along = () => 0) {
-    const flip = random() < .5, warmth = .92 + .16 * random();
-    const tone = .96 + 1.47 * random(), light = random() * tau;
+  // Cards added on top of a style draw from their own `source` of random
+  // numbers, so that the cards after them stay as they were.
+  function ribbon(steps, lane, section, guide = -1, along = () => 0, source = random) {
+    const flip = source() < .5, warmth = .92 + .16 * source();
+    const tone = .96 + 1.47 * source(), light = source() * tau;
     for (let i = 0; i <= steps; i++) {
       const t = i / steps, start = positions.length / 3;
       const sample = section(t);
@@ -172,5 +174,5 @@ export function strandCards(studio, low, random = generator(151)) {
     }
   }
 
-  return { positions, triangles, colors, uv, bind, random, ribbon, hairline, lock };
+  return { positions, triangles, colors, uv, bind, random, ribbon, hairline, lock, studio, low };
 }

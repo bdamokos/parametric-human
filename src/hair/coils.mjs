@@ -7,7 +7,10 @@ import {
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { generator, strandCards } from '../strands.mjs';
-import { cap, defineStyle, hairlineHeight, tau, v } from './kit.mjs';
+import { cap, defineStyle, fringeBands, hairlineHeight, tau, v } from './kit.mjs';
+
+// Ringlets that reach the neck hide the ears and the nape.
+const open = { brow: fringeBands.brow, sideburn: fringeBands.sideburn };
 
 const { sin, cos, abs, sqrt, min, max, PI } = Math, { lerp, smoothstep } = MathUtils;
 
@@ -519,7 +522,7 @@ const coily = { cards: nap, strands: strands('coily'), structure: 'coily', rough
 // A rounded afro. The outline is fullest above the ears and at the back of
 // the crown, and rises steeply from the hairline.
 const afro = defineStyle('afro', ({ crown, fit, low }) => {
-  cap(crown, fit, {}, low);
+  cap(crown, fit, { edge: { kind: 'coiled', seed: 67 } }, low);
   coils(crown, fit, low, generator(211), {
     depth(turn, t) {
       const d = direction(turn, t);
@@ -531,7 +534,7 @@ const afro = defineStyle('afro', ({ crown, fit, low }) => {
 
 // Tight curls on top, fading into close-cut sides and back.
 const shortCurls = defineStyle('short_curls', ({ crown, fit, low }) => {
-  cap(crown, fit, {}, low);
+  cap(crown, fit, { edge: { kind: 'coiled', seed: 67 } }, low);
   coils(crown, fit, low, generator(223), {
     depth(turn, t) {
       const d = direction(turn, t);
@@ -544,7 +547,7 @@ const shortCurls = defineStyle('short_curls', ({ crown, fit, low }) => {
 // Larger, separate coils with their own weight: fuller at the sides, and
 // each one droops a little at the tip.
 const twistOut = defineStyle('twist_out', ({ crown, fit, low }) => {
-  cap(crown, fit, {}, low);
+  cap(crown, fit, { edge: { kind: 'coiled', seed: 67 } }, low);
   coils(crown, fit, low, generator(227), {
     depth(turn, t) {
       const d = direction(turn, t);
@@ -556,7 +559,7 @@ const twistOut = defineStyle('twist_out', ({ crown, fit, low }) => {
 
 const curlyBob = defineStyle('curly_bob', ({ crown, lengths, fit, low, figure }) => {
   const body = torso(figure, fit);
-  cap(crown, fit, {}, low);
+  cap(crown, fit, { edge: { kind: 'coiled', seed: 67, bands: open } }, low);
   underlay(crown, fit, low);
   ringlets(lengths, fit, low, generator(229), body, {
     rings: [[.12, 8], [.3, 14], [.5, 20], [.7, 24], [.88, 26], [.97, 20]],
@@ -566,7 +569,7 @@ const curlyBob = defineStyle('curly_bob', ({ crown, lengths, fit, low, figure })
 
 const longCurls = defineStyle('long_curls', ({ crown, lengths, fit, low, figure }) => {
   const body = torso(figure, fit);
-  cap(crown, fit, {}, low);
+  cap(crown, fit, { edge: { kind: 'coiled', seed: 67, bands: open } }, low);
   underlay(crown, fit, low);
   ringlets(lengths, fit, low, generator(233), body, {
     rings: [[.12, 10], [.3, 18], [.5, 26], [.7, 31], [.88, 34], [.97, 26]],

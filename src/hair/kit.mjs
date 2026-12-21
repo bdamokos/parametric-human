@@ -9,7 +9,7 @@ import {
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
-import { strandCards, strandMaterial } from '../strands.mjs';
+import { generator, strandCards, strandMaterial } from '../strands.mjs';
 import { compress, coverFor } from './cover.mjs';
 
 const { sin, cos, abs, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
@@ -81,7 +81,58 @@ export function scalp(figure) {
     const normal = d.clone().divide(radii).normalize();
     return d.multiply(radii).multiplyScalar(support).add(centre).addScaledVector(normal, distance);
   }
-  return { origin, centre, radii, offset };
+  return { origin, centre, radii, offset, figure };
+}
+
+// How far the skin reaches from the centre of the fit, by direction in the
+// unit space of the envelope. The envelope bridges the hollow of the temples
+// and the nape. Hair that lies on the skin itself measures from here.
+const reaches = new WeakMap(), bands = 90, sectors = 180;
+export function skinReach(fit) {
+  if (reaches.has(fit)) return reaches.get(fit);
+  const { figure, origin, centre, radii } = fit, table = new Float32Array(bands * sectors), slack = new Float32Array(bands * sectors);
+  const body = figure?.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);
+  if (!body) return null;
+  const points = fittedPositions(body), index = (body.geometry.userData.fullIndex ?? body.geometry.index).array;
+  // The share of a vertex that does not turn with the head: the neck, the
+  // jaw. There the skin moves under hair that rides on the head.
+  const head = figure.skeleton.bones.indexOf(figure.bones.head), { skinIndex, skinWeight } = body.geometry.attributes;
+  const loose = i => {
+    let held = 0;
+    for (let k = 0; k < 4; k++) if (skinIndex.getComponent(i, k) === head) held += skinWeight.getComponent(i, k);
+    return 1 - held;
+  };
+  const corner = i => v().fromArray(points, 3 * i).sub(origin).multiplyScalar(1000).sub(centre);
+  const cell = d => Math.min(bands - 1, floor(Math.acos(MathUtils.clamp(d.y, -1, 1)) / PI * bands)) * sectors +
+    floor(MathUtils.euclideanModulo(Math.atan2(d.x, d.z), tau) / tau * sectors) % sectors;
+  const q = v(0, 0, 0);
+  for (let k = 0; k < index.length; k += 3) {
+    const [a, b, c] = [index[k], index[k + 1], index[k + 2]].map(corner);
+    if ([a, b, c].some(p => p.y < -110 || abs(p.x) > 140 || abs(p.z) > 150)) continue;
+    const free = Math.max(loose(index[k]), loose(index[k + 1]), loose(index[k + 2]));
+    const n = Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 1.5);
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
+      q.copy(a).multiplyScalar(i / n).addScaledVector(b, j / n).addScaledVector(c, (n - i - j) / n).divide(radii);
+      const reach = q.length(), at = cell(q.divideScalar(reach));
+      table[at] = Math.max(table[at], reach);
+      slack[at] = Math.max(slack[at], free);
+    }
+  }
+  // The highest of the neighbouring cells, so that a point between samples
+  // never dips under the skin, and the most that skin there moves on its own.
+  function sample(d) {
+    const u = d.clone().normalize();
+    const i = Math.acos(MathUtils.clamp(u.y, -1, 1)) / PI * bands, j = MathUtils.euclideanModulo(Math.atan2(u.x, u.z), tau) / tau * sectors;
+    let most = 0, free = 0;
+    for (let di = -2; di <= 2; di++) for (let dj = -2; dj <= 2; dj++) {
+      const b = MathUtils.clamp(floor(i) + di, 0, bands - 1), s = MathUtils.euclideanModulo(floor(j) + dj, sectors);
+      if (abs(di) < 2 && abs(dj) < 2) most = Math.max(most, table[b * sectors + s]);
+      free = Math.max(free, slack[b * sectors + s]);
+    }
+    return most ? { reach: most, free } : null;
+  }
+  reaches.set(fit, sample);
+  return sample;
 }
 
 // Rows form circular sections from root to tip. At either end a single
@@ -202,7 +253,8 @@ export function hairlineHeight(angle) {
 // comb of fine cards that breaks up its edge. `axis` is the height of the
 // point the flow lines converge on, `crest` lifts a swept front, `parted`
 // combs down from a parting and `tied` combs towards the axis.
-export function cap({ row, cards }, { centre, offset }, { axis = .62, crest = false, parted = false, tied = false } = {}, low) {
+export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = false, tied = false, edge: transition = {} } = {}, low) {
+  const { centre, offset } = fit;
   const short = crest;
   const depth = Math.sqrt(1 - axis * axis);
   const count = low ? 80 : cards ? 96 : 192, rows = low ? 20 : cards ? 25 : 54;
@@ -246,6 +298,118 @@ export function cap({ row, cards }, { centre, offset }, { axis = .62, crest = fa
     return offset(d, distance);
   }
   cards.hairline(comb, centre);
+  if (transition) fringe({ cards }, fit, low, { tied, ...transition });
+}
+
+// A seeded meander for a parting: the sideways drift, in units of the head
+// radius, at `s` from 0 at the front to 1 at the crown. No two partings,
+// and no two halves of one, wander alike.
+export function meander(seed, amount = .032) {
+  const random = generator(seed), phases = [0, 0, 0, 0].map(() => tau * random());
+  return s => amount * (.52 * sin(4.1 * s + phases[0]) + .27 * sin(9.7 * s + phases[1]) +
+    .14 * sin(21.3 * s + phases[2]) + .07 * sin(43 * s + phases[3]));
+}
+
+// Where the hair meets the skin it thins out into fine, short baby hairs
+// instead of ending at the edge of the cap: along the brow and temples, down
+// the front of each sideburn, back along the edge above the ears and at the
+// nape. They lie on the skin and grow the way the hair grows there. A few
+// longer flyaways lift off the crown. `bands` picks the stretches of the
+// outline, as angles from the front. `kind` gives their character: `fine`
+// combed hair, `coiled` short coils. Tied hair pulls the baby hairs back
+// towards the tie and lets a few escape. `crown` is the height of the hair
+// over the envelope where flyaways start. The hairline hugs the ears:
+// nothing grows over the ear cut-outs. Only LOD0 gets any of this.
+export const fringeBands = { brow: [0, .98], sideburn: [.99, 1.13], ear: [1.16, 2.18], nape: [2.2, PI] };
+export function fringe(hair, fit, low, {
+  kind = 'fine', tied = false, seed = 61, flyaways = true, crown = tied ? 5 : 8, bands = fringeBands,
+} = {}) {
+  const { radii, offset } = fit, cards = hair.cards;
+  if (!cards?.ribbon || low) return;
+  const studio = !!cards.studio, random = generator(seed), coiled = kind === 'coiled';
+  // Baby hairs lie on the skin, under the edge of the cap where it bridges
+  // a hollow. Flyaways rise from the surface of the hair.
+  const reach = skinReach(fit), { centre } = fit;
+  // Over the neck and jaw, which move under the head, they keep the room
+  // that the cap keeps there.
+  const onSkin = (d, lift) => {
+    const skin = reach?.(d);
+    if (!skin) return offset(d, lift);
+    const u = d.clone().normalize(), p = u.clone().multiplyScalar(skin.reach).multiply(radii).add(centre);
+    return p.addScaledVector(u.clone().divide(radii).normalize(), lift + 7 * smoothstep(skin.free, 0, .12));
+  };
+  const radius = (radii.x + radii.y + radii.z) / 3;
+  const unit = (a, h) => {
+    const r = Math.sqrt(Math.max(0, 1 - h * h));
+    return v(sin(a) * r, h, cos(a) * r);
+  };
+  // The tangent of the envelope at `d` closest to `towards`.
+  const along = (d, towards) => towards.clone().addScaledVector(d, -towards.dot(d)).normalize();
+  const first = cards.positions.length / 3;
+  // A card `length` millimetres long that sets off from `root` along
+  // `heading`, `half` millimetres across, and curves by `bend` per step.
+  function strand(root, heading, { length, half, lift, rise = 0, bend = 0, lane = 3, steps: count, curl = 0, place = onSkin }) {
+    const steps = count ?? (studio ? 5 : 4);
+    const across = root.clone().cross(heading).normalize(), phase = tau * random();
+    cards.ribbon(steps, lane, t => {
+      const s = length * t, turn = bend * t * t;
+      const ahead = heading.clone().multiplyScalar(cos(turn)).addScaledVector(across, sin(turn));
+      const d = root.clone().addScaledVector(ahead, s / radius);
+      if (curl) d.addScaledVector(across, curl / radius * sin(phase + 1.3 * tau * t) * smoothstep(t, 0, .3))
+        .addScaledVector(ahead, curl / radius * (cos(phase + 1.3 * tau * t) - cos(phase)) * smoothstep(t, 0, .3));
+      d.normalize();
+      const side = d.clone().cross(ahead).normalize(), width = half * (.55 + .45 * sin(PI * Math.min(1, .2 + t)));
+      const height = lift + rise * sin(PI * Math.min(1, .15 + .85 * t)) * smoothstep(t, 0, .6);
+      return u => place(d.clone().addScaledVector(side, u * width / radius), height + .12 * u * u);
+    }, -1, () => 0, random);
+  }
+  const down = v(0, -1, 0), back = v(0, 0, -1);
+  for (const [band, [from, to]] of Object.entries(bands)) {
+    // Coils cover more skin each, so fewer of them make the edge.
+    const span = to - from, count = Math.round(span * (studio ? 150 : 96) * (band === 'sideburn' ? 1.6 : band === 'brow' ? 1.25 : 1) * (coiled ? .55 : 1));
+    for (let i = 0; i < count; i++) {
+      const side = i % 2 ? 1 : -1, a = side * (from + span * (i + random()) / count);
+      // Most roots sit just inside the hairline and thin out across it.
+      const inside = -.012 + .06 * random() ** 1.7, outer = smoothstep(-inside, -.03, .012);
+      // Over the ear every root stays inside the hairline.
+      const h = band === 'sideburn' ? Math.min(.2, hairlineHeight(a) + Math.abs(inside)) :
+        hairlineHeight(a) + (band === 'ear' ? .008 + Math.abs(inside) : inside);
+      const root = unit(a, h);
+      // Hair grows down and away from the crown. At the temples it sweeps
+      // back, at the nape it closes in on the middle, and on a sideburn it
+      // leans forwards, never over the ear.
+      const sweep = band === 'brow' ? .9 * smoothstep(Math.abs(a), .35, .95) - .15 : band === 'nape' ? -.35 : -.3;
+      const sideways = v(side * cos(a), 0, -side * sin(a));
+      // Above the ear the hair runs back along the edge of the cut-out.
+      let heading = along(root, band === 'ear' ? sideways.clone().addScaledVector(down, .15) : down.clone().addScaledVector(sideways, sweep));
+      const escape = tied && band !== 'ear' && random() < (band === 'sideburn' ? .05 : .16);
+      if (tied && !escape) heading = along(root, v(0, 1, 0).addScaledVector(back, .8)).lerp(heading, .1).normalize();
+      // The brow carries the longest and broadest; elsewhere they stay short
+      // of the ear and the jaw.
+      const brow = band === 'brow';
+      const base = coiled ? 2.5 + 3 * random() : tied && !escape ? 6 + 9 * random() : brow ? 4 + 8 * random() ** 1.3 : 3 + 7 * random() ** 1.4;
+      const length = base * (band === 'sideburn' ? .7 : band === 'ear' ? .6 : 1) * (escape ? 1.9 : 1) * (1 - .45 * outer);
+      strand(root, heading, {
+        length, half: (coiled ? .9 : brow ? .7 + .4 * random() : .55 + .35 * random()) * (1 - .3 * outer), lift: coiled ? 1.1 : .55 + .5 * random(),
+        rise: escape ? 1.4 + 1.6 * random() : coiled ? 1 : .35 * random(), bend: (random() - .5) * (escape ? 1.6 : .7),
+        lane: outer > .5 || escape || random() < .6 ? 3 : 2, curl: coiled ? .35 + .35 * random() : 0, steps: coiled ? 6 : undefined,
+      });
+    }
+  }
+  const firstStray = cards.positions.length / 3;
+  // Flyaways over the crown, clear of the face, the ears and their hardware.
+  const strays = !flyaways || coiled ? 0 : studio ? 14 : 6;
+  for (let i = 0; i < strays; i++) {
+    const a = tau * random() - PI, h = lerp(.58, .97, random());
+    const root = unit(a, h), heading = along(root, down.clone().addScaledVector(back, 1.2 + cos(a)));
+    strand(root, heading, {
+      length: 24 + 34 * random(), half: .32 + .18 * random(), lift: crown, rise: 3 + 6 * random(),
+      bend: (random() - .5) * 2.2, lane: 3, steps: studio ? 10 : 7, place: offset,
+    });
+  }
+  // Baby hairs and flyaways are finer and a little lighter than the lengths.
+  for (let k = 3 * first; k < cards.colors.length; k++) cards.colors[k] *= 1.08;
+  cards.fine = { start: first, strays: firstStray, end: cards.positions.length / 3 };
 }
 
 // Sweep a fluted elliptical section along a centreline. The radial vector
@@ -353,6 +517,10 @@ export function defineStyle(id, build, {
           if (skin) mesh.userData.hair = { style: id, structure, guides };
           meshes.push(mesh);
           addMesh(mesh, skin ? { lod } : { socket: 'head', lod });
+          // Vertex ranges of the fine transition hairs and the line of a
+          // parting, in the space of the mesh, for tools that inspect them.
+          if (part.fine) mesh.userData.fine = { ...part.fine };
+          if (part.parting) mesh.userData.parting = part.parting.map(p => p.clone().multiplyScalar(.001).toArray());
           if (part.cards) mount(part.cards, skin, fibres);
         }
         mount(crown, false);

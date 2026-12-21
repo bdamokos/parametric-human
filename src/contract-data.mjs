@@ -569,9 +569,24 @@ export default {
       "createChainSolver",
       "createHairPhysics",
       "extractHairColliders",
+      "extractWornColliders",
       "createIdleLife",
       "createPortraitAttention",
       "sampleEyeLife",
+      "createOcularGaze",
+      "planGazeShifts",
+      "planReading",
+      "planInspection",
+      "appendReading",
+      "appendInspection",
+      "sampleOcularGaze",
+      "samplePupil",
+      "pupilDiameter",
+      "pupilSizeFor",
+      "saccadeDuration",
+      "saccadeMainSequence",
+      "gazeAnatomyOf",
+      "ocularLimits",
       "createClothSim",
       "extractClothColliders",
       "bakeCloth",
@@ -636,7 +651,8 @@ export default {
       "HAIR_STRUCTURES",
       "createChainSolver",
       "createHairPhysics",
-      "extractHairColliders"
+      "extractHairColliders",
+      "extractWornColliders"
     ],
     "./solvers/idle-life": [
       "createIdleLife"
@@ -644,6 +660,22 @@ export default {
     "./solvers/portrait-attention": [
       "createPortraitAttention",
       "sampleEyeLife"
+    ],
+    "./solvers/ocular-gaze": [
+      "createOcularGaze",
+      "planGazeShifts",
+      "planReading",
+      "planInspection",
+      "appendReading",
+      "appendInspection",
+      "sampleOcularGaze",
+      "samplePupil",
+      "pupilDiameter",
+      "pupilSizeFor",
+      "saccadeDuration",
+      "saccadeMainSequence",
+      "gazeAnatomyOf",
+      "ocularLimits"
     ],
     "./solvers/cloth-drape": [
       "createClothSim",

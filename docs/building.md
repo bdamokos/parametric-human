@@ -44,8 +44,8 @@ Each GLB contains both body LODs and occupies about 20 MiB at `low`, 31 MiB at `
 | Forward and overhead reach | [Half-rotation shoulder joints](../CONTRACT.md#rig) | [Pose and area sweep](../tests/shoulder.test.mjs) |
 | Muscle and joint surfaces | [Joint-relative contours](../blender/human/relief.py) | [Blender verifier](../blender/verify_base.py) and [surface studies](media/builds.webp) |
 | Adult identities | [Build, age and stature presets](../CONTRACT.md#families) | [Fit and scaling tests](../tests/presets.test.mjs) |
-| Hair and clothing | [Six hairstyles](hair.md) and [six wardrobe pieces](wardrobe.md) | [Hair motion](../tests/hair.test.mjs) and [hem clearance](../tests/wardrobe.test.mjs) |
-| Measured attachments | [Six accessories](accessories.md) for all 16 sockets | [Attachment and clearance tests](../tests/accessories.test.mjs) |
+| Hair and clothing | [Hairstyles](hair.md) and [wardrobe pieces](wardrobe.md) | [Hair motion](../tests/hair.test.mjs) and [hem clearance](../tests/wardrobe.test.mjs) |
+| Measured attachments | [Accessories](accessories.md) across all 20 sockets | [Attachment and clearance tests](../tests/accessories.test.mjs) |
 
 `npm test` uses a procedural figure. Set `HUMAN_BASES` to include generated GLBs and `HUMAN_SWEEP=1` for the extended pose and fit tests.
 

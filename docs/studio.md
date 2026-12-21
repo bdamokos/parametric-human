@@ -51,7 +51,7 @@ Four scripts render every hairstyle, facial hair style and accessory of the libr
 | Script | Role |
 | --- | --- |
 | [`style-capture.mjs`](../scripts/studio/style-capture.mjs) | Freezes three views of each hairstyle, two of each facial hair style, one or more close-ups of each accessory and the portraits as JSON frames |
-| [`style-render.py`](../scripts/studio/style-render.py) | Renders the frames with the gallery’s studio and lights. It adds finishes for lenses, gems, pearls, enamel, leather, metal and lit screens, and combs strand cards into individual fibres. |
+| [`style-render.py`](../scripts/studio/style-render.py) | Renders the frames with the gallery’s studio and lights. It adds finishes for lenses, gems, pearls, enamel, leather, metal and lit screens, and combs strand cards into individual fibres. Baby hairs and flyaways become a few finer, lighter fibres each, and every fibre darkens towards its root. |
 | [`style-plates.mjs`](../scripts/studio/style-plates.mjs) | Lays the pictures out as one sheet per group, in WebP and PNG, and writes `catalog.json` with the sheet, number, ID, label and sockets of every tile |
 | [`style-heroes.mjs`](../scripts/studio/style-heroes.mjs) | Defines the portraits that combine a hairstyle with several accessories. The capture and layout scripts import it. |
 

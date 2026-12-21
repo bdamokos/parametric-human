@@ -34,7 +34,42 @@ view = None
 
 
 def comb(part):
-    """Fibres of a strand-card mesh: (points per fibre, xyz, radius, tint)."""
+    """Fibres of a strand-card mesh: (points per fibre, xyz, radius, tint).
+
+    A mesh can mix cards two and three vertices wide, such as coiled cards
+    with the fine hairs of their hairline. Comb each width on its own."""
+    uv = np.asarray(part['maps']['uv'], dtype=np.float32).reshape(-1, 2)
+    first = np.r_[0, np.flatnonzero(np.abs(np.diff(uv[:, 1])) > 1e-6)+1]
+    across = np.diff(np.r_[first, len(uv)])
+    if len(np.unique(across)) < 2:
+        return comb_cards(part)
+    width = np.repeat(across, across)
+    faces = np.asarray(part['indices'], dtype=np.int64).reshape(-1, 3)
+    colours = np.asarray(part['colors'], dtype=np.float32).reshape(-1, 4) if part['colors'] else None
+    xyz = np.asarray(part['positions'], dtype=np.float32).reshape(-1, 3)
+    grooms = []
+    for size in (2, 3):
+        keep = width == size
+        if not keep.any():
+            continue
+        index = np.full(len(uv), -1)
+        index[keep] = np.arange(keep.sum())
+        mine = faces[keep[faces].all(axis=1)]
+        sub = dict(part, positions=xyz[keep].ravel().tolist(), indices=index[mine].ravel().tolist(),
+                   colors=colours[keep].ravel().tolist() if colours is not None else None,
+                   maps=dict(part['maps'], uv=uv[keep].ravel().tolist()))
+        groom = comb_cards(sub)
+        if groom:
+            grooms.append(groom)
+    if not grooms:
+        return None
+    sizes = [g[0] for g in grooms for _ in range(len(g[1]))]
+    return (sizes, [q for g in grooms for q in g[1]], np.concatenate([g[2].reshape(len(g[1]), -1).ravel() for g in grooms]),
+            np.concatenate([g[3] for g in grooms]))
+
+
+def comb_cards(part):
+    """Fibres of strand cards of one width."""
     xyz = np.asarray(part['positions'], dtype=np.float32).reshape(-1, 3)
     uv = np.asarray(part['maps']['uv'], dtype=np.float32).reshape(-1, 2)
     # A ribbon is a run of rows from root (v = 0) to tip. Rows share one v.
@@ -73,6 +108,11 @@ def comb(part):
     # As many fibres as the lane of the atlas covers at this magnification.
     # Ribbons well outside the picture keep their cards.
     cover = np.array([1.5, 1, .4, .1])[lane]
+    # Baby hairs at the hairline and flyaways: narrow cards of the sparsest
+    # lane. They carry a few fibres each, finer and lighter than the lengths.
+    span = np.linalg.norm(np.diff(middle, axis=1), axis=2).sum(axis=1)
+    fine = (lane == 3) & (width < .0025)
+    cover = np.where(fine, np.where(span < .02, .45, .15), cover)
     if view:
         cover = cover*(np.linalg.norm(middle-view[0], axis=2).min(axis=1) < view[1])
     thick = float(np.clip(.3*footprint, 6e-5, 2.2e-4))
@@ -97,7 +137,7 @@ def comb(part):
     reach = np.linalg.norm(np.diff(middle, axis=1), axis=2).sum(axis=1)[ribbon]
     # Others root a few millimetres ahead of the ribbon, each ribbon by its own
     # measure, so that a hairline is a ragged fringe and not a row of teeth.
-    ahead = (.0015+.003*random.random(len(count)))[ribbon]*random.random(n)**2
+    ahead = (.0015+.003*random.random(len(count)))[ribbon]*random.random(n)**2*~fine[ribbon]
     start = np.where(start < .05, start-np.minimum(.12, ahead/reach.clip(1e-4)), start)
     end = end+np.where(random.random(n) < .6, random.random(n)*np.minimum(.3, .016/reach.clip(1e-4)), 0)
     # Stray fibres leave the lock for part of their length.
@@ -140,7 +180,8 @@ def comb(part):
     point = point+walk*frizz*np.linspace(.15, 1, p)[None, :, None]
     taper = np.linspace(0, 1, p)[None]
     radius = thick/2*(.75+.5*random.random(n))[:, None]*np.sqrt(1-.92*taper**2.5)*np.clip(.35+8*taper, 0, 1)
-    tint = tone[ribbon]*(.5+.62*random.random(n)**.8)[:, None]
+    radius *= np.where(fine[ribbon], .55, 1)[:, None]
+    tint = tone[ribbon]*(.5+.62*random.random(n)**.8)[:, None]*np.where(fine[ribbon], 1.15, 1)[:, None]
     return p, point.astype(np.float32), radius.astype(np.float32), tint.astype(np.float32)
 
 
@@ -168,9 +209,18 @@ def fibre_material(name, rgb):
     shade.operation = 'SCALE'
     link(tint.outputs['Color'], shade.inputs[0])
     link(age.outputs['Result'], shade.inputs['Scale'])
+    # Shade at the very root, where the fibre leaves the scalp.
+    root = nodes.new('ShaderNodeMapRange')
+    link(info.outputs['Intercept'], root.inputs['Value'])
+    root.inputs['From Max'].default_value = .1
+    root.inputs['To Min'].default_value = .55
+    deep = nodes.new('ShaderNodeVectorMath')
+    deep.operation = 'SCALE'
+    link(shade.outputs['Vector'], deep.inputs[0])
+    link(root.outputs['Result'], deep.inputs['Scale'])
     base = nodes.new('ShaderNodeVectorMath')
     base.operation = 'MULTIPLY'
-    link(shade.outputs['Vector'], base.inputs[0])
+    link(deep.outputs['Vector'], base.inputs[0])
     base.inputs[1].default_value = [min(.9, .36*c) for c in rgb]
     link(base.outputs['Vector'], hair.inputs['Color'])
     link(hair.outputs['BSDF'], nodes.new('ShaderNodeOutputMaterial').inputs['Surface'])
@@ -241,9 +291,10 @@ def mesh(name, xyz, faces, mat):
     groom = cards and comb(cards)
     if groom:
         p, point, radius, tint = groom
+        sizes = p if isinstance(p, list) else [p]*len(point)
         curves = bpy.data.hair_curves.new(name+'_fibres')
-        curves.add_curves([p]*(len(point)))
-        curves.attributes['position'].data.foreach_set('vector', point.ravel())
+        curves.add_curves(sizes)
+        curves.attributes['position'].data.foreach_set('vector', np.concatenate([np.asarray(q).ravel() for q in point]))
         (curves.attributes.get('radius') or curves.attributes.new('radius', 'FLOAT', 'POINT')) \
             .data.foreach_set('value', radius.ravel())
         curves.attributes.new('tint', 'FLOAT_COLOR', 'CURVE').data.foreach_set(

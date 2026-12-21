@@ -329,7 +329,7 @@ The implant coil sits against the scalp regardless of hairstyle. Set `hairCover`
 
 Custom hairstyles keep their own geometry. On a bare head the processor, coil and cable are visible in every mode.
 
-Scarves, necklaces and bags are fitted to the body and clothes and leave the hair as it is. [Hair physics](hair-physics.md) does not collide with accessories.
+Scarves, necklaces and bags are fitted to the body and clothes and leave the hair as it is. [Hair physics](hair-physics.md) rests the free lengths on bag straps, headphone bands and implant coils, and on scarf and collar rims when asked to.
 
 ## Fit and motion
 

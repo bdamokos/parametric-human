@@ -6,7 +6,7 @@ Build, dress and pose adult figures in Three.js. Generate the `female` and `male
 
 [Quickstart](#quickstart) · [API contract](CONTRACT.md) · [Solvers](docs/solvers.md) · [Rendering the gallery](docs/studio.md) · [Licences](#licences)
 
-Both bases share a 61-joint rig, 12 body and face controls, 28 expression targets and 16 attachment sockets. The assembler fits clothes and accessories to each body shape.
+Both bases share a 61-joint rig, 12 body and face controls, 28 expression targets and 20 attachment sockets. The assembler fits clothes and accessories to each body shape.
 
 ## Quickstart
 
@@ -168,7 +168,7 @@ const frame = idle.sample(seconds, { face, pose: {
 human.setPose({ ...frame.pose, pupilSize: .45 });
 ```
 
-[Idle motion and attention](docs/life.md) covers breathing, blinks, glances, weight shifts and soft-tissue motion.
+[Idle motion and attention](docs/life.md) covers breathing, blinks, glances, weight shifts and soft-tissue motion. [Ocular gaze](docs/ocular-gaze.md) plans saccades with the head following the eyes, reading scans, gaze held steady while walking and pupils that follow the light.
 
 ![The same eye with pupil radius at 22, 45 and 72 percent of iris radius](docs/media/optics.webp)
 
@@ -184,7 +184,7 @@ HUMAN_BASES=build HUMAN_SWEEP=1 npm test
 
 ## Limits
 
-- [Garment motion](docs/drape.md#animate-fitted-clothing) handles selected contacts at lapels, cuffs and hems. Waistbands and tight folds can still overlap ([#52](https://github.com/bdamokos/parametric-human/issues/52)). Hair dynamics do not simulate full strand-level self-collision ([#51](https://github.com/bdamokos/parametric-human/issues/51), [#60](https://github.com/bdamokos/parametric-human/issues/60)).
+- [Garment motion](docs/drape.md#animate-fitted-clothing) handles selected contacts at lapels, cuffs and hems. Waistbands and tight folds can still overlap ([#52](https://github.com/bdamokos/parametric-human/issues/52)). Hair physics rests on bag straps, headphone bands and implant coils; collar and scarf rims are opt-in and hoods are not solid ([#51](https://github.com/bdamokos/parametric-human/issues/51), [#60](https://github.com/bdamokos/parametric-human/issues/60)).
 - [Free arms](docs/solvers.md#free-arms) adjust to the body and clothing. Explicit shoulder, elbow or wrist controls take precedence and can place the arm inside the torso. Strong axial twist can cause folds overhead ([#64](https://github.com/bdamokos/parametric-human/issues/64)).
 - Extreme expression blends can clip the eyelids ([#65](https://github.com/bdamokos/parametric-human/issues/65)). See [lid clearance measurements](docs/optics.md#lid-clearance).
 
