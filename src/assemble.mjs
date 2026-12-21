@@ -142,9 +142,10 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
   }
   figure.setLOD = level => {
     if (!lod[level]) throw new RangeError('Unknown LOD ' + level);
+    if (level === shown) return;
     shown = level;
     show(level);
-    motion.settle(level);
+    motion.show(level);
   };
   figure.refinePaused = () => {
     if (disposed || shown !== 0 || !refinement) return false;

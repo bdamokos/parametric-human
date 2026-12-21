@@ -50,6 +50,29 @@ test('a maxi hem trails a turn, swings past rest and settles with the belt pinne
   assert.ok(Math.abs(travel()) < 1e-6);
 });
 
+// A render loop picks the level by distance after each step.
+test('choosing a level of detail keeps the simulated skirt on display', t => {
+  const { figure, motion } = outfit(t, 'a_line_skirt');
+  const levels = [0, 1].map(level => motionPanels(figure).find(p => p.kind === 'skirt' && figure.lod[level].includes(p.mesh)).mesh);
+  const [near, far] = levels.map(mesh => mesh.geometry.attributes.position.array);
+  figure.setPose({ joints: { hip_l: { raise: 50 }, knee_l: { flex: 70 } } });
+  const apart = (a, b) => a.reduce((most, v, i) => Math.max(most, Math.abs(v - b[i])), 0);
+  const posed = [near.slice(), far.slice()];
+  motion.step(1 / 60);
+  const drawn = near.slice();
+  assert.ok(apart(drawn, posed[0]) > .01, 'the simulation moves the skirt');
+  figure.setLOD(0);
+  assert.equal(apart(near, drawn), 0);
+  figure.setLOD(1);
+  const switched = far.slice();
+  assert.ok(apart(switched, posed[1]) > .01, 'the far skirt is simulated too');
+  motion.step(0);
+  assert.ok(apart(far, switched) < 1e-6);
+  motion.reset();
+  figure.setLOD(0);
+  assert.ok(apart(near, posed[0]) < 1e-6, 'no simulation is left behind');
+});
+
 test('wrap ties bob independently from a fixed knot as the wearer accelerates and brakes', t => {
   const { figure, motion, mesh, tails, cloth, fit } = outfit(t, 'wrap_dress', 1);
   const p = id => mesh.getVertexPosition(id, new Vector3());

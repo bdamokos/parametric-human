@@ -154,6 +154,12 @@ export function registerMotion(figure) {
       state.owner?.restore();
       state.layers.settle(level);
     },
+    // Another level takes up the contact, and the motion if there is any.
+    show(level) {
+      const moving = state.owner?.restore();
+      state.layers.settle(level);
+      if (moving) state.owner.redraw();
+    },
     // Keep only the applied controls the solver needs. The caller can
     // reuse the same pose object, even before a controller is installed.
     pose(applied) {
