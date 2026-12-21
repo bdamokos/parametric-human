@@ -1193,18 +1193,25 @@ function spread(guides, count) {
 // the curtain into tetrahedra. Each vertex needs four ordinary skin
 // weights, and cards and backing on both levels use the same deformation.
 // Project the corners once per frame instead of reading back skinned vertices.
-function contactSkin(bound, bones, inverses, skeleton, hull, height) {
+function contactSkin(bound, bones, inverses, skeleton, hull, height, head) {
   // The longest links run down the back, where the surface bends
   // more gently than at the shoulder.
   const length = height - Math.min(...inverses.map(m => -m.elements[13]));
   const pitch = clamp(length / 10, .027, .035), nodes = [], slots = new Map(), p = new Vector3();
+  // End exactly on a grid plane. At the top every corner follows the
+  // skull, so the last tetrahedra and the rigid crown meet continuously.
+  const ceiling = Math.ceil(height / pitch) * pitch + pitch;
   const base = skeleton.bones.length;
   for (const { mesh, geometry } of bound) {
     const { position, skinIndex, skinWeight } = geometry.attributes;
     for (let i = 0; i < position.count; i++) {
       if (geometry.userData.guide.index[i] < 0) continue;
       p.fromBufferAttribute(position, i).applyMatrix4(mesh.bindMatrix);
-      if (p.y > height) continue;
+      if (p.y >= ceiling) {
+        skinIndex.setXYZW(i, head.slot, 0, 0, 0);
+        skinWeight.setXYZW(i, 1, 0, 0, 0);
+        continue;
+      }
       const xyz = p.toArray().map(v => v / pitch);
       const cell = xyz.map(Math.floor), f = xyz.map((v, k) => v - cell[k]);
       const order = [0, 1, 2].sort((a, b) => f[b] - f[a]);
@@ -1247,9 +1254,15 @@ function contactSkin(bound, bones, inverses, skeleton, hull, height) {
   skeleton.init();
   const points = new Float64Array(3 * (nodes.length + 1)), free = new Uint8Array(nodes.length + 1).fill(1);
   const sides = Uint16Array.from([0, ...nodes.map(node => hull.face(node.origin))]);
-  const edges = [];
+  const edges = [], columns = [];
   for (const [i, node] of nodes.entries()) {
     const cell = node.origin.toArray().map(x => Math.round(x / pitch));
+    cell[1]--;
+    const below = slots.get(cell.join(','));
+    cell[1] += 2;
+    const above = slots.get(cell.join(','));
+    cell[1]--;
+    if (below && above) columns.push(3 * (below.id - base + 1), 3 * (i + 1), 3 * (above.id - base + 1));
     for (let k = 0; k < 3; k++) {
       cell[k]++;
       const next = slots.get(cell.join(','));
@@ -1257,14 +1270,25 @@ function contactSkin(bound, bones, inverses, skeleton, hull, height) {
       if (next) edges.push(3 * (i + 1), 3 * (next.id - base + 1));
     }
   }
-  const lines = Int32Array.from(edges), dirty = new Uint8Array(free.length);
+  const vertical = Int32Array.from(columns), lines = Int32Array.from(edges), dirty = new Uint8Array(free.length);
   // Preweight the homogeneous rest coordinates once. The live pass
   // only has to apply the guide matrices to a packed list of points.
-  const source = [], bind = [], ends = [];
+  const source = [], bind = [], ends = [], anchors = [];
   for (const node of nodes) {
     const total = [...node.weights.values()].reduce((a, b) => a + b, 0);
-    for (const [i, weight] of node.weights) {
-      const w = weight / total;
+    const hold = ramp(node.origin.y, ceiling - 3 * pitch, ceiling - 1e-8);
+    if (hold) {
+      source.push(head.bone.matrixWorld.elements);
+      p.copy(node.origin).applyMatrix4(head.inverse).multiplyScalar(hold);
+      bind.push(p.x, p.y, p.z, hold);
+    }
+    if (hold === 1) {
+      const i = node.id - base + 1;
+      free[i] = 0;
+      anchors.push(3 * i);
+    }
+    if (hold < 1) for (const [i, weight] of node.weights) {
+      const w = (1 - hold) * weight / total;
       source.push(bones[i].matrixWorld.elements);
       p.copy(node.origin).applyMatrix4(inverses[i]).multiplyScalar(w);
       bind.push(p.x, p.y, p.z, w);
@@ -1290,6 +1314,13 @@ function contactSkin(bound, bones, inverses, skeleton, hull, height) {
       const a = 3 * (i + 1);
       points[a] = x; points[a + 1] = y; points[a + 2] = z;
     }
+    // A single row can sit on the fold between two guides. Smooth
+    // curvature along each hanging column before projecting onto cloth.
+    // The second difference vanishes under any rigid transformation.
+    if (resolve) for (let k = 0; k < vertical.length; k += 3) {
+      const a = vertical[k], b = vertical[k + 1], c = vertical[k + 2];
+      for (let j = 0; j < 3; j++) points[b + j] += .32 * (points[a + j] + points[c + j] - 2 * points[b + j]);
+    }
     raw.set(points);
     if (memory) for (let a = 3; a < points.length; a++) points[a] += memory * offset[a];
     if (resolve) {
@@ -1297,8 +1328,8 @@ function contactSkin(bound, bones, inverses, skeleton, hull, height) {
       hull.project(points, free, scale, false, .016, memory || posedSide ? null : sides);
       // A stretched cell can span opposite faces of a fold. Restore
       // cohesion between the neighbouring corners and refit the surface.
-      const max = pitch * scale * 1.15;
-      for (let round = 0; round < 3; round++) {
+      const max = pitch * scale * 1.06;
+      for (let round = 0; round < 5; round++) {
         let changed = false;
         dirty.fill(0);
         for (let j = 0; j < lines.length; j += 2) {
@@ -1311,6 +1342,10 @@ function contactSkin(bound, bones, inverses, skeleton, hull, height) {
           points[b] -= amount * x; points[b + 1] -= amount * y; points[b + 2] -= amount * z;
           dirty[a / 3] = dirty[b / 3] = 1;
           changed = true;
+        }
+        for (const a of anchors) {
+          points[a] = raw[a]; points[a + 1] = raw[a + 1]; points[a + 2] = raw[a + 2];
+          dirty[a / 3] = 0;
         }
         if (!changed) break;
         hull.project(points, dirty, scale, false, .016);
@@ -1426,7 +1461,10 @@ export function createHairPhysics(figure, {
   // leaves the head.
   // Worn things, such as a headband, are not the scalp.
   const scalp = colliders.filter(collider => collider.bone === 'head' && collider.name !== 'jaw' && !collider.kind);
-  const head = skeleton.bones.indexOf(figure.bones.head), held = clamp(finite(anchor ?? profile.anchor), 0, 1);
+  // Loose lengths supported on clothing follow the shoulder as the head
+  // turns. A free swinging tail or braid still pivots around its tie.
+  const draped = profile === HAIR_STRUCTURES.straight && colliders.some(c => c.wrap);
+  const head = skeleton.bones.indexOf(figure.bones.head), held = clamp(finite(anchor ?? (draped ? .8 : profile.anchor)), 0, 1);
   const blends = [], chains = rests.map((points, c) => {
     let freedom = 0;
     const filled = j => tally[c].reduce((best, entry, k) =>
@@ -1465,7 +1503,7 @@ export function createHairPhysics(figure, {
   const inverses = rests.flat().map(([x, y, z]) => new Matrix4().makeTranslation(-x, -y, -z));
   const hairSkeleton = new Skeleton([...bones, ...[...frames.values()].map(f => f.bone)], [...inverses, ...[...frames.values()].map(f => f.inverse)]);
   const contact = solver.hull && contactSkin(bound, bones, inverses, hairSkeleton, solver.hull,
-    new Vector3().setFromMatrixPosition(bindOf(skeleton, figure.bones.neck_01)).y + .095);
+    new Vector3().setFromMatrixPosition(bindOf(skeleton, figure.bones.neck_01)).y + .095, frame(head));
   // Binding resets the inverse that a skinned mesh keeps of its own place.
   const bind = (mesh, geometry, bones) => {
     mesh.geometry = geometry;

@@ -548,3 +548,46 @@ for (const file of folder ? await readdir(folder) : []) {
     }
   });
 }
+
+// A clear garment can still tear a ribbon where the head hands motion to
+// the lengths. Inspect every edge, including those across the grain and
+// those shared by two triangles on opposite sides of the binding boundary.
+function checkStretch(mesh, label) {
+  const { index, attributes: { position } } = mesh.geometry;
+  const posed = Array.from({ length: position.count }, (_, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
+  const a = new Vector3(), b = new Vector3();
+  let largest = 0;
+  for (let k = 0; k < index.count; k++) {
+    const i = index.getX(k), j = index.getX(k % 3 === 2 ? k - 2 : k + 1);
+    const rest = a.fromBufferAttribute(position, i).applyMatrix4(mesh.bindMatrix)
+      .distanceTo(b.fromBufferAttribute(position, j).applyMatrix4(mesh.bindMatrix));
+    if (rest > 1e-6) largest = Math.max(largest, posed[i].distanceTo(posed[j]) / rest);
+  }
+  assert.ok(largest > 0 && largest < 2.5, label + ' stretched an edge by ' + largest.toFixed(2) + ' times');
+}
+
+for (const file of folder ? await readdir(folder) : []) {
+  if (!file.endsWith('_base.glb')) continue;
+  test(file + ' the crown and hanging cards stay joined through a reversal over cloth', async () => {
+    const base = await loadHuman(join(folder, file));
+    for (const [hair, outfit] of [['long', 'hoodie'], ['long_straight', 'backpack']]) {
+      const arm = { abduct: 12 }, elbow = { flex: 7 };
+      const pose = yaw => head(yaw, 0, { shoulder_l: arm, shoulder_r: arm, elbow_l: elbow, elbow_r: elbow });
+      const human = assembleHuman(base, { hair, ...outfits[outfit], pose: pose(0) });
+      const physics = createHairPhysics(human);
+      const cards = human.lod[0].find(m => m.geometry.userData.guide && m.material.name.endsWith('_cards'));
+      physics.settle();
+      let previous = 0;
+      for (const yaw of [50, -45, 0]) {
+        for (let i = 1; i <= 42; i++) {
+          human.setPose(pose(MathUtils.lerp(previous, yaw, MathUtils.smootherstep(i, 0, 30))));
+          physics.step(1 / 60);
+          if (i === 18 || i === 42) checkStretch(cards, outfit + ' turning to ' + yaw);
+        }
+        previous = yaw;
+      }
+      physics.dispose();
+      human.dispose();
+    }
+  });
+}

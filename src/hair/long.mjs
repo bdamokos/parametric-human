@@ -266,12 +266,33 @@ function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, 
     strip(3, 0, n * (.14 + .16 * random()), (at, t) => [width * fan(at) * middle, .45 * width * fan(at), thickness * lifted(at) + lift * t * t, 0]);
   }
   if (!core) return guide;
-  const sides = low ? 4 : 6, from = Math.round(.2 * n), to = Math.round(.86 * n);
-  for (let i = from; i <= to; i++) {
-    const { p, side, out } = frames[i], closed = i === from || i === to, swell = sin(PI * (i - from) / (to - from)) ** .8;
-    hair.follow(guide, i / n);
-    hair.row(closed ? 1 : sides, angle => closed ? p.clone() : p.clone().addScaledVector(side, .62 * width * swell * sin(angle))
-      .addScaledVector(out, .3 * thickness * swell * (1 + cos(angle))), i === from, () => .7);
+  // Tuck a slender core inside two grain-bearing layers. Sampling the
+  // inside and outside on the same cross sections keeps a bend from
+  // driving a long chord of solid hair through the curved ribbons.
+  const from = Math.round(.22 * n), to = Math.round(.8 * n);
+  const weave = generator(713 + guide);
+  for (const sign of [-1, 1]) {
+    const run = t => lerp(from - 1, to + 1, t) / n;
+    hair.cards.ribbon(to - from + 2, 0, t => {
+      const { p, side, out } = frame(run(t) * n);
+      const widthAt = width * (.32 + .3 * sin(PI * t));
+      return u => p.clone().addScaledVector(side, widthAt * u)
+        .addScaledVector(out, thickness * (.14 + sign * (.35 - .11 * u * u)));
+    }, guide, run, weave);
+  }
+  // Narrow, staggered inner bundles let light through along the grain.
+  // A single broad face would produce a flat highlight across the lock.
+  const bundles = low ? 1 : 3;
+  for (let j = 0; j < bundles; j++) {
+    const shift = (j - (bundles - 1) / 2) * .17;
+    const a = from + (j % 2), b = to - j;
+    for (let i = a; i <= b; i++) {
+      const { p, side, out } = frames[i], closed = i === a || i === b, swell = sin(PI * (i - a) / (b - a)) ** .8;
+      const centre = p.clone().addScaledVector(side, width * shift).addScaledVector(out, .09 * thickness);
+      hair.follow(guide, i / n);
+      hair.row(closed ? 1 : 4, angle => closed ? centre : centre.clone().addScaledVector(side, (low ? .24 : .055) * width * swell * sin(angle))
+        .addScaledVector(out, .07 * thickness * swell * cos(angle)), i === a, () => .6);
+    }
   }
   hair.follow(-1);
   return guide;

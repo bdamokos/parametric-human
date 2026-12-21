@@ -459,7 +459,6 @@ def feather(obj, xyz, faces):
 def mesh(name, xyz, faces, mat):
     obj = shell(name, xyz, faces, mat)
     if name.startswith('Hair_') and name+'_cards' in parts and budget:
-        parts[name]['backing'] = obj
         feather(obj, xyz, faces)
     part = parts.get(name, {})
     # Clear glass casts no shadow on the eyes behind it.
@@ -481,13 +480,6 @@ def mesh(name, xyz, faces, mat):
             'color', np.c_[tint, np.ones(len(tint), dtype=np.float32)].ravel())
         curves.materials.append(fibre_material(name, part['rgb']))
         soften(studio['add'](curves))
-        # Under a dense moving groom the low-resolution solid can poke
-        # through a lock at a bend. Once the animated ribbons have actually
-        # produced fibres, let those fibres form the entire loose length.
-        if cards and 'rest' in cards and name.endswith('_cards'):
-            backing = parts.get(name[:-6], {}).get('backing')
-            if backing is not None:
-                backing.hide_render = True
         obj.hide_render = True
         print('Fibres', name, len(point), flush=True)
     return obj
