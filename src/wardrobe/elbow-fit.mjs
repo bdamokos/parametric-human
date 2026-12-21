@@ -128,14 +128,14 @@ export function elbowFit({ mesh, data }, surface, drapes) {
     let patch, pressed = false, held = false;
     const region = () => patch ??= hang();
     function hang() {
-      const points = drape ? unroll(mesh, cut, arm, .01).filter(({ t, r }) => r < .125 && t > -reach && t < arm.cuff + .03) : [];
+      const points = drape ? unroll(mesh, cut, arm, .01).filter(({ t, r }) => r < .15 && t > -reach - .03 && t < arm.cuff + .03) : [];
       const area = surface.around(points.map(v => v.i));
       return { points, ids: area.ids, saved: new Float32Array(3 * points.length), site: new Float64Array(16 * points.length),
         last: new Float32Array(3 * points.length).fill(NaN), border: surface.around(area.points) };
     }
     // Where a vertex sits on the shell. Keep this until the cut moves.
     function locate(n, { from, step, rows }) {
-      const { i, t: t0, turn, influence } = patch.points[n], k = 3 * i, o = 16 * n, a = position.array;
+      const { i, t: t0, r: r0, turn, influence } = patch.points[n], k = 3 * i, o = 16 * n, a = position.array;
       const { site, last } = patch;
       p.set(last[3 * n] = a[k], last[3 * n + 1] = a[k + 1], last[3 * n + 2] = a[k + 2]).sub(arm.elbow);
       arm.frame(turn, along, across, front);
@@ -144,16 +144,17 @@ export function elbowFit({ mesh, data }, surface, drapes) {
       site[o] = t; site[o + 1] = j0; site[o + 2] = floor(g); site[o + 3] = t - from - f * step;
       cubic(f - j0, site, o + 7);
       cubic(g - floor(g), site, o + 11);
-      // Folds pressed into the cut flatten where the shell folds instead.
-      site[o + 4] = proud * (1 - .8 * smoothstep(sin(angle), -.4, .4) * (1 - smoothstep(abs(t), .06, .11)));
+      // Folds pressed into the cut flatten where the shell folds instead,
+      // and the filling where the point of the elbow stretches it.
+      site[o + 4] = proud * (1 - lerp(.7, .8, smoothstep(sin(angle), -.4, .4)) * (1 - smoothstep(abs(t), .06, .11)));
       // The cap, the web under the arm and the sewn cuff are left as they
       // hang.
-      site[o + 5] = smoothstep(t0, -reach, -reach + .095) * smoothstep(influence, .5, 1)
+      site[o + 5] = smoothstep(t0, -reach, -reach + .095) * smoothstep(influence, .5, 1) * (1 - smoothstep(r0, .10, .125))
         * (1 - smoothstep(proud, .012, .045)) * (1 - smoothstep(t0, arm.cuff - .060, arm.cuff - .036));
       // Above the biceps the cap follows the helper bones. Add only the
       // displacement from the straight tube there, and none at the seam.
-      site[o + 15] = smoothstep(influence, 0, .3);
-      site[o + 6] = 1 - smoothstep(t0, -.62 * arm.upperLength, -.40 * arm.upperLength);
+      site[o + 15] = smoothstep(influence, 0, .3) * (1 - smoothstep(r0, .10, .15)) * smoothstep(t0, -reach - .03, -reach + .03);
+      site[o + 6] = 1 - smoothstep(t0, -.70 * arm.upperLength, -.24 * arm.upperLength);
     }
     function press(save = false) {
       to.copy(mesh.matrixWorld).invert();
@@ -196,11 +197,13 @@ export function elbowFit({ mesh, data }, surface, drapes) {
         s = lerp(x * H.x + y * H.y + z * H.z, s + dx * H.x + dy * H.y + dz * H.z, hold);
         // Meet the other limb last. Where the drape is blended out the cloth
         // gives way over a depth, and keeps its order however far it is
-        // pushed. The sewn cuff keeps its shape.
+        // pushed. It clears the round of the forearm, and only the wrist
+        // past the end of the sleeve. The sewn cuff keeps its shape.
         if (u > 0) {
-          const gap = limb.sign * (v - divide(u, s)), clear = min(.0018, .2 * tau);
-          const soft = t > 0 ? 0 : (1 - site[o + 5]) * .020 * smoothstep(u, .05, .12);
-          const away = soft > 1e-6 ? (gap + sqrt((gap - clear)**2 + 4 * soft * soft) + clear) / 2 : max(gap, clear);
+          const give = t > 0 ? 0 : (1 - site[o + 5]) * smoothstep(u, .05, .12), soft = .025 * give;
+          const room = give * (6 * s * s + smoothstep(u, arm.cuff, arm.cuff + .05) * max(0, u * limb.T - .015));
+          const gap = limb.sign * (v - divide(u, s) - room), clear = min(.0018, .2 * tau);
+          const away = soft > 1e-6 ? (gap + sqrt((gap - clear) ** 2 + 4 * soft * soft) + clear) / 2 : max(gap, clear);
           v += limb.sign * (away - gap) * (t > 0 ? hold : blend * site[o + 15]);
         }
         surface.write(i, joint.x + u * A.x + v * B.x + s * H.x, joint.y + u * A.y + v * B.y + s * H.y, joint.z + u * A.z + v * B.z + s * H.z);
