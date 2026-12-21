@@ -1277,7 +1277,7 @@ function contactSkin(bound, bones, inverses, skeleton, hull, height) {
   // face to the other as soon as the nearest face changes. The offset
   // is relative to the moving guide, so translations have no inertia.
   const raw = points.slice(), offset = points.slice();
-  return (scale, resolve, axes, dt) => {
+  return (scale, resolve, axes, dt, posedSide) => {
     const memory = dt > 0 && !hull.cut ? Math.exp(-dt / .055) : 0;
     for (let i = 0, j = 0; i < nodes.length; i++) {
       let x = 0, y = 0, z = 0;
@@ -1294,7 +1294,7 @@ function contactSkin(bound, bones, inverses, skeleton, hull, height) {
     if (memory) for (let a = 3; a < points.length; a++) points[a] += memory * offset[a];
     if (resolve) {
       hull.sleeves(points, axes, scale);
-      hull.project(points, free, scale, false, .016, memory ? null : sides);
+      hull.project(points, free, scale, false, .016, memory || posedSide ? null : sides);
       // A stretched cell can span opposite faces of a fold. Restore
       // cohesion between the neighbouring corners and refit the surface.
       const max = pitch * scale * 1.15;
@@ -1516,10 +1516,10 @@ export function createHairPhysics(figure, {
       p.copy(b).applyMatrix4(matrix).toArray(solver.capsules, 6 * k + 3);
     });
   }
-  function write(resolve, dt) {
+  function write(resolve, dt, posedSide = false) {
     size.setScalar(solver.scale);
     bones.forEach((bone, i) => bone.matrixWorld.compose(p.fromArray(solver.positions, 3 * i), q.fromArray(solver.rotations, 4 * i), size));
-    contact?.(solver.scale, resolve, solver.capsules, dt);
+    contact?.(solver.scale, resolve, solver.capsules, dt, posedSide);
   }
   let live = true;
   const run = action => (...args) => {
@@ -1546,10 +1546,14 @@ export function createHairPhysics(figure, {
       hairSkeleton.dispose();
     },
   };
-  // The wearer may already have a bag or a scarf on when the mesh is
-  // attached. Fit the surface immediately, without advancing the guides.
+  // Fit the worn contact before the renderer draws a frame. The first
+  // timed step starts from the attached geometry.
   pose();
   solver.reset();
-  write(true, 0);
+  const pack = colliders.some(collider => collider.kind === 'pack');
+  // Fit the guides over the canvas before projecting the hair skin
+  // from their current side of the pack.
+  if (pack) solver.step(0);
+  write(true, 0, pack);
   return physics;
 }

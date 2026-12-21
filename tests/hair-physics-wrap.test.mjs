@@ -473,6 +473,12 @@ function assertWornSurfaceClear(human, label) {
   }
 }
 
+function backpackPose(seat, twist, lean) {
+  const hip = { raise: 90 }, knee = { flex: 90 };
+  const legs = seat ? { hip_l: hip, hip_r: hip, knee_l: knee, knee_r: knee } : {};
+  return { seat, surfaceY: seat ? .45 : 0, joints: { ...legs, spine: { twist, lean } } };
+}
+
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   test(file + ' long hair settles outside clothing at extreme head turns', async t => {
@@ -498,24 +504,35 @@ for (const file of folder ? await readdir(folder) : []) {
   test(file + ' long hair clears the refitted backpack while the spine moves', async t => {
     const base = await loadHuman(join(folder, file));
     for (const hair of ['long', 'long_straight']) {
+      const recipe = { hair, ...outfits.backpack, quality: 'standard' };
+      await t.test(hair + ' attaches clear of a backpack in a twisted seated pose', () => {
+        const human = assembleHuman(base, { ...recipe, pose: backpackPose(true, 20, -10) });
+        const physics = createHairPhysics(human);
+        try {
+          assertWornSurfaceClear(human, 'attached when seated with 20° twist and −10° lean');
+          physics.step(1 / 60);
+          assertWornSurfaceClear(human, 'first step when seated with 20° twist and −10° lean');
+        } finally {
+          physics.dispose();
+          human.dispose();
+        }
+      });
+
       await t.test(hair, () => {
-        const human = assembleHuman(base, { hair, ...outfits.backpack, quality: 'standard' });
+        const human = assembleHuman(base, recipe);
         const physics = createHairPhysics(human);
         try {
           for (const seat of [false, true]) {
-            const hip = { raise: 90 }, knee = { flex: 90 };
-            const legs = seat ? { hip_l: hip, hip_r: hip, knee_l: knee, knee_r: knee } : {};
-            const pose = (twist, lean) => ({ seat, surfaceY: seat ? .45 : 0, joints: { ...legs, spine: { twist, lean } } });
             const path = seat ? [[20, 10], [-20, 10], [-20, -10], [20, -10], [0, 0]] : [[20, 0], [-20, 0], [0, 0]];
             const label = seat ? 'seated' : 'standing';
-            human.setPose(pose(0, 0));
+            human.setPose(backpackPose(seat, 0, 0));
             physics.settle();
             assertWornSurfaceClear(human, label + ' at rest');
             let twist = 0, lean = 0;
             for (const [nextTwist, nextLean] of path) {
               for (let frame = 1; frame <= 18; frame++) {
                 const blend = MathUtils.smootherstep(frame, 0, 18);
-                human.setPose(pose(MathUtils.lerp(twist, nextTwist, blend), MathUtils.lerp(lean, nextLean, blend)));
+                human.setPose(backpackPose(seat, MathUtils.lerp(twist, nextTwist, blend), MathUtils.lerp(lean, nextLean, blend)));
                 physics.step(1 / 60);
                 assertWornSurfaceClear(human, label + ' moving from ' + [twist, lean] + ' to ' + [nextTwist, nextLean] + ' frame ' + frame);
               }
