@@ -204,6 +204,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
         figure.state = pose(entry);
         motion.pose(figure.state.pose);
         for (const hook of installed) hook.afterPose?.(figure.state, entry);
+        motion.settle();
       } finally {
         if (shown) show(shown);
       }

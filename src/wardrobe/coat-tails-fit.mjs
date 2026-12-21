@@ -263,7 +263,7 @@ export function followLegs({ figure, mesh: upper, level }, mesh, fit, stitches) 
       if (!(left || right || outL || outR || fit.ventEase)) return;
       active = true;
       const bend = max(left, right);
-      const height = skirt ? .137 : .098;
+      const height = 0;
       const liftL = height * smoothstep(left, 42, 105), liftR = height * smoothstep(right, 42, 105);
       if (liftL || liftR) {
         raised = true;
@@ -297,9 +297,9 @@ export function followLegs({ figure, mesh: upper, level }, mesh, fit, stitches) 
         const follow = angle > 0 ? lap : 1 - lap;
         const clearance = sin(abs(a)) * .092 * smoothstep(d, .015, .18);
         const walk = s * (h + clearance) * follow;
-        const dz = lerp(walk, (s * travel - (1 - c) * loft) * lap, seat);
+        const dz = lerp(walk, 0, seat);
         const climb = abs(s) * follow * .112 * smoothstep(d, .024, .226);
-        const dy = lerp((1 - c) * h + climb, (d - c * travel - drop + s * loft) * lap, seat);
+        const dy = lerp((1 - c) * h + climb, 0, seat);
         const wrap = seat * (1 - lap);
         const y = belt - d + dy + lerp(liftR, liftL, share) * front;
         const hem = max(0, belt - .199 - y);
