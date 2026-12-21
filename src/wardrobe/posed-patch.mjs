@@ -73,18 +73,19 @@ export function posedPatch(mesh) {
       invert(o);
       apply(inverse, 0, x - e[o + 9], y - e[o + 10], z - e[o + 11], position.array, 3 * i);
     },
-    // The faces round a set of vertices, for shading them.
-    around(ids) {
+    // The faces round a set of vertices, for shading them. share fades
+    // the new shading into the old one at the edge of the set.
+    around(ids, share) {
       const inner = new Uint8Array(position.count), index = geometry.index.array, faces = [];
       for (const i of ids) inner[i] = 1;
       for (let k = 0; k < index.length; k += 3) {
         if (inner[index[k]] || inner[index[k + 1]] || inner[index[k + 2]]) faces.push(index[k], index[k + 1], index[k + 2]);
       }
-      return { ids: Uint32Array.from(ids), faces: Uint32Array.from(faces), points: Uint32Array.from(new Set(faces)) };
+      return { ids: Uint32Array.from(ids), share, faces: Uint32Array.from(faces), points: Uint32Array.from(new Set(faces)) };
     },
     // Light the posed surface. The renderer turns normals by the skinning
     // blend, so store the direction that this blend carries to the true one.
-    shade({ ids, faces, points }) {
+    shade({ ids, share, faces, points }) {
       for (const i of points) {
         read(i);
         sums[3 * i] = sums[3 * i + 1] = sums[3 * i + 2] = 0;
@@ -99,14 +100,14 @@ export function posedPatch(mesh) {
         S[b] += x; S[b + 1] += y; S[b + 2] += z;
         S[c] += x; S[c + 1] += y; S[c + 2] += z;
       }
-      const n = normal.array;
-      for (const i of ids) {
-        const k = 3 * i;
+      const n = normal.array, to = new Float64Array(3);
+      for (let j = 0; j < ids.length; j++) {
+        const i = ids[j], k = 3 * i, w = share ? share[j] : 1;
         invert(blend(i));
         const s = 1 / (Math.sqrt(S[k] * S[k] + S[k + 1] * S[k + 1] + S[k + 2] * S[k + 2]) || 1);
-        apply(inverse, 0, s * S[k], s * S[k + 1], s * S[k + 2], n, k);
-        const l = Math.sqrt(n[k] * n[k] + n[k + 1] * n[k + 1] + n[k + 2] * n[k + 2]) || 1;
-        n[k] /= l; n[k + 1] /= l; n[k + 2] /= l;
+        apply(inverse, 0, s * S[k], s * S[k + 1], s * S[k + 2], to, 0);
+        const l = w / (Math.sqrt(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]) || 1);
+        for (let c = 0; c < 3; c++) n[k + c] = (1 - w) * n[k + c] + l * to[c];
       }
       normal.needsUpdate = true;
     },

@@ -10,7 +10,7 @@
 import { MathUtils } from 'three';
 
 const { smoothstep, lerp } = MathUtils;
-const { sin, cos, tan, sqrt, abs, min, max, hypot, atan2, exp, PI, round, floor } = Math;
+const { sin, cos, tan, sqrt, abs, min, max, hypot, atan2, exp, log, PI, round, floor } = Math;
 const bell = d => exp(-d * d);
 const softMin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k / 4; };
 
@@ -18,6 +18,10 @@ export const around = 40;
 // Tables along a limb are read at span / cells.
 const span = .30, cells = 60;
 const pitch = .0082, gap = .0016;
+const iterations = 24;
+// Bending stiffness and friction per pass. The crook is cut with full more
+// length than it needs, which is what gathers into rolls.
+const stiff = .010, grip = .012, full = .36, lean = .8;
 
 // Radius of the cut round the arm, as a mean and two harmonics at
 // regular stations. This is all the solver has to know about a garment.
@@ -68,15 +72,13 @@ function halfArm(profile, sign, half, reach) {
 // One garment's sleeve, ready to solve at any bend. The threads and their
 // lengths come from the cut and never change.
 export function sleeveShell(profile, { cuff, length, seed = 1 }) {
-  const { iterations, stiff, grip, full, relief } = { iterations: 24, stiff: .010, grip: .012, full: .36, relief: .0055,
-    ...(globalThis.process?.env.TUNE ? JSON.parse(process.env.TUNE) : {}) };
   const M = around, O = 3 * M, from = -(length - .035), n = round((cuff - from) / pitch);
   const step = (cuff - from) / n, rows = n + 1, count = rows * M;
   const P = new Float64Array(3 * count), D = new Float64Array(3 * count);
   // The rows sewn to the armhole and the cuff stay where the arm puts them.
   const first = floor(.02 / step) + 1, last = rows - 1 - floor(.045 / step);
   const pinned = j => j < first || j > last;
-  const cut = new Float64Array(count), ring = new Float64Array(count), inside = new Float64Array(M);
+  const relief = new Float64Array(count), cut = new Float64Array(count), ring = new Float64Array(count), inside = new Float64Array(M);
   for (let i = 0; i < M; i++) inside[i] = smoothstep(sin(2 * PI * i / M), -.6, .4);
   for (let j = 0; j < rows; j++) for (let i = 0; i < M; i++) {
     const t = from + j * step, a = 2 * PI * i / M, b = 2 * PI * (i + 1) / M;
@@ -105,6 +107,9 @@ export function sleeveShell(profile, { cuff, length, seed = 1 }) {
   const pull = pick(Float64Array, c => c[5]), push = pick(Float64Array, c => c[6]);
   const gather = pick(Float64Array, c => bell((from + floor(c[0] / M) * step) / .13) * inside[c[2]]);
   const share = pick(Float64Array, c => pinned(floor(c[0] / M)) ? 0 : pinned(floor(c[1] / M)) ? 1 : .5);
+  // Threads that must not turn back over themselves, as opposed to the
+  // struts across the section.
+  const threads = links.findIndex(c => c[5] === .08), way = new Float64Array(3 * threads);
   const rest = new Float64Array(links.length), warp = new Float64Array(M);
 
   function stretch() {
@@ -113,6 +118,18 @@ export function sleeveShell(profile, { cuff, length, seed = 1 }) {
       const x = P[i] - P[j], y = P[i + 1] - P[j + 1], z = P[i + 2] - P[j + 2];
       const d = sqrt(x * x + y * y + z * z) + 1e-9;
       const m = (d > L ? pull[c] : push[c]) * (L - d) / d, p = m * share[c], q = m - p;
+      P[i] += p * x; P[i + 1] += p * y; P[i + 2] += p * z;
+      P[j] -= q * x; P[j + 1] -= q * y; P[j + 2] -= q * z;
+    }
+  }
+  // A roll may lean but never overhang. Keep some of each thread running
+  // the way it was laid, so that the cloth cannot fold through itself.
+  function unfold() {
+    for (let c = 0, w = 0; c < threads; c++, w += 3) {
+      const i = A[c], j = B[c], x = way[w], y = way[w + 1], z = way[w + 2];
+      const d = (P[j] - P[i]) * x + (P[j + 1] - P[i + 1]) * y + (P[j + 2] - P[i + 2]) * z - lean;
+      if (d >= 0) continue;
+      const s = 1 / (x * x + y * y + z * z), p = d * s * share[c], q = d * s - p;
       P[i] += p * x; P[i + 1] += p * y; P[i + 2] += p * z;
       P[j] -= q * x; P[j + 1] -= q * y; P[j + 2] -= q * z;
     }
@@ -134,13 +151,15 @@ export function sleeveShell(profile, { cuff, length, seed = 1 }) {
   // about each bone relative to the hinge.
   return function solve(half, roll = [0, 0]) {
     const limbs = [halfArm(profile, -1, half, length), halfArm(profile, 1, half, cuff)], { C, S, T } = limbs[1];
+    // A wide, thick sleeve breaks into fewer and fatter rolls.
+    const broad = max(1, limbs[1].r0 / .050);
     // The sewn cuff stays round. Let it sink into the softer upper sleeve.
     let press = 0;
     for (let t = cuff - .05; t <= cuff; t += .01) press = max(press, C * radius(profile, t, PI / 2) + .003 - t * S);
     const wave = .0042 * smoothstep(PI / 2 - half, .95, 1.32);
     // The two halves meet on a gently waved surface, so their rolls nest.
     const divide = (u, s) => u <= .02 ? 0 : -press * smoothstep(u, .055, .165)
-      + (wave && u < .155 ? wave * sin(u / .0062 + 14 * s * seed) * smoothstep(u, .02, .05) * (1 - smoothstep(u, .11, .155)) : 0);
+      + (wave && u < .155 ? wave * sin(u / (.0062 * broad) + 14 * s * seed) * smoothstep(u, .02, .05) * (1 - smoothstep(u, .11, .155)) : 0);
   // Start with each section lying between the outside line and the crook.
   // Pattern-space buckles, a little irregular, decide where the slack goes.
   const slack = smoothstep(PI / 2 - half, .5, 1.3);
@@ -156,17 +175,28 @@ export function sleeveShell(profile, { cuff, length, seed = 1 }) {
     for (let i = 0; i < M; i++) {
       const q = 2 * PI * i / M + turn, r = cut[j * M + i];
       let z = r * sin(q) / R;
-      const facing = smoothstep(z, -.65, .35), c = cos(q);
+      const c = cos(q);
       if (z > 0 && z < 1) z += 1.75 * (1 - squash) * z * z * (1 - z);
       const f = (1 + z) / 2, a = lerp(ao, ai, f), w = lerp(wo, wi, f), k = 3 * (j * M + i);
-      const lift = slack * free * facing * relief * (sin(t / .0051 + 2.2 * c * seed + .8 * sin(q)) + .5 * sin(t / .0083 - 1.7 * c + seed));
-      const e = 1 + lift / r;
+      // Rolls leave the crook as a fan. The first are the deepest and run
+      // far round the sides, the later ones lie wider apart and die out.
+      const roll = log(1 + max(-.03, tau - .020 - .006 * (1 - sg * seed) + .010 * abs(c)) / (.10 * broad)) / .26 + .16 * c * seed;
+      const near = exp(-tau / .09), side = smoothstep(sin(q), lerp(-.35, -.95, near), lerp(.6, .1, near));
+      const lift = slack * free * side * (broad * .008 * near * cos(2 * PI * roll) + broad * .002 * sin(t / (.0083 * broad) - 1.7 * c + seed));
       P[k] = a * C + w * S;
       P[k + 1] = sg * (a * S - w * C);
-      P[k + 2] = r * c * wide * e;
+      P[k + 2] = r * c * wide;
+      relief[k / 3] = lift * c * wide;
     }
   }
-  const start = P.slice(), N = directions(P, rows);
+  const N = directions(P, rows);
+  // Scaled so that a thread as laid measures 1.
+  for (let c = 0; c < threads; c++) {
+    const i = A[c], j = B[c], x = P[j] - P[i], y = P[j + 1] - P[i + 1], z = P[j + 2] - P[i + 2], l = 1 / (x * x + y * y + z * z);
+    way[3 * c] = x * l; way[3 * c + 1] = y * l; way[3 * c + 2] = z * l;
+  }
+  for (let i = 0; i < count; i++) P[3 * i + 2] += relief[i];
+  const start = P.slice();
 
   // The outside of the arm grows longer than the sleeve, so spread that
   // strain evenly from armhole to cuff. The inside has cloth to spare.
@@ -186,7 +216,7 @@ export function sleeveShell(profile, { cuff, length, seed = 1 }) {
     for (let i = 0; i < cells + 2; i++) {
       const a = i * span / cells, R = .88 * limb.mean(a);
       lo[i] = -R - limb.bulge(a);
-      hi[i] = max(.25 * R, softMin(R, max(0, a * T) - .001, .01));
+      hi[i] = max(.25 * R, softMin(R, max(0, a * T + limb.sign * press * smoothstep(a, .055, .165) / C) - .001, .01));
       wide[i] = .97 * R * sqrt(max(1, 2 - ((hi[i] - lo[i]) / (2 * R)) ** 2));
     }
     return { lo, hi, wide };
@@ -227,22 +257,11 @@ export function sleeveShell(profile, { cuff, length, seed = 1 }) {
     bend(.03);
     // Friction on the lining lets a roll swell but not travel.
     for (let e = first * O; e < (last + 1) * O; e++) P[e] += grip * (start[e] - P[e]);
+    unfold();
     contact();
   }
-  return { P: sharpen(P, rows), N, rows, step, from, limbs, divide };
+  return { P: P.slice(), N, rows, step, from, limbs, divide };
   };
-}
-
-// The cubic surface rounds off its control points. Move them out so it
-// passes through the solved cloth and keeps the full height of a fold.
-function sharpen(P, rows) {
-  const O = 3 * around, D = new Float64Array(P.length), out = P.slice();
-  for (let e = 0; e < P.length; e++) {
-    const j = floor(e / O), o = j * O, up = j + 1 < rows ? P[e + O] : 2 * P[e] - P[e - O], down = j ? P[e - O] : 2 * P[e] - P[e + O];
-    D[e] = 4 * P[e] - up - down - P[o + (e - o + 3) % O] - P[o + (e - o + O - 3) % O];
-  }
-  for (let e = 0; e < P.length; e++) out[e] += D[e] / 6;
-  return out;
 }
 
 // Outward normals of the unfolded tube. Carry the thickness of the cloth

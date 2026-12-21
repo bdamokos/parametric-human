@@ -61,13 +61,14 @@ export function sleeveProfile(mesh, cut, arm) {
   return { from, step, rows };
 }
 
-// Cubic basis, so shading stays smooth between the points of the shell.
-function basis(f, out) {
+// A cubic through the points of the shell, so that a fold keeps its full
+// height and cloth resting on cloth stays flat.
+function cubic(f, out) {
   const g = 1 - f;
-  out[0] = g * g * g / 6;
-  out[1] = (3 * f * f * f - 6 * f * f + 4) / 6;
-  out[2] = (3 * g * g * g - 6 * g * g + 4) / 6;
-  out[3] = f * f * f / 6;
+  out[0] = -.5 * f * g * g;
+  out[1] = 1 + f * f * (1.5 * f - 2.5);
+  out[2] = 1 + g * g * (1.5 * g - 2.5);
+  out[3] = -.5 * g * f * f;
 }
 
 const at = (out, bone, to) => out.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(to);
@@ -151,8 +152,8 @@ export function elbowFit({ mesh, data }, surface, drapes) {
         const t = p.dot(along), x = p.dot(across), z = p.dot(front), r = hypot(x, z), angle = atan2(z, x);
         const f = clamp((t - from) / step, 1, rows - 2), beyond = t - from - f * step, g = (angle / (2 * PI) + 1) * around;
         const j0 = min(rows - 3, floor(f)), i0 = floor(g);
-        basis(f - j0, wu);
-        basis(g - i0, wv);
+        cubic(f - j0, wu);
+        cubic(g - i0, wv);
         let u = 0, v = 0, s = 0, nx = 0, ny = 0, nz = 0;
         for (let j = 0; j < 4; j++) {
           const row = (j0 - 1 + j) * around;
@@ -164,7 +165,9 @@ export function elbowFit({ mesh, data }, surface, drapes) {
         }
         // Beyond either sewn edge the tube runs on straight.
         const limb = limbs[t > 0 ? 1 : 0], tau = abs(t), proud = r - drape.radius(t, angle);
-        const lift = proud / (hypot(nx, ny, nz) || 1);
+        // Folds pressed into the cut flatten where the shell folds instead.
+        const flat = 1 - .8 * smoothstep(sin(angle), -.4, .4) * (1 - smoothstep(tau, .06, .11));
+        const lift = flat * proud / (hypot(nx, ny, nz) || 1);
         u += lift * nx + limb.sign * beyond * limb.C;
         v += lift * ny + beyond * limb.S;
         s += lift * nz;
