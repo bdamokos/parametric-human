@@ -22,7 +22,7 @@ const share = .5;
 // Newtons per metre for each sample. Onset and air in metres. The merged
 // outline already stands a few millimetres proud, which the air takes back.
 // Folded cloth fills the armpit.
-const contact = { stiffness: 5000, onset: .008, gap: -.004, fold: .007 };
+const contact = { stiffness: 5000, onset: .008, gap: -.004, fold: .0085 };
 // Radii of the paraboloids over the worn surface, in height and in depth.
 // A swinging arm is too heavy to dip into every hollow it passes, so the
 // surface is drawn flatter along its path.
@@ -224,13 +224,13 @@ function shares({ rest, bone, weight }, i, matrices, segment) {
 // plane of the chest, roll turns the upper arm inwards about its own axis
 // and bend adds to the elbow. Work in metres of the fitted figure with x
 // pointing outwards from the shoulder, so both sides share the geometry.
-function settle(side, profile, turned, scale, swing) {
+function settle(side, profile, turned, scale, swing, amount) {
   const { sign, arm, slopes, upper, half, lower, hand } = side, { skeleton, segment, matrices, length } = profile;
   const origin = new Vector3().setFromMatrixPosition(upper.matrixWorld);
   const frame = new Matrix4().makeRotationFromQuaternion(turned)
     .multiply(new Matrix4().makeScale(sign * scale, scale, scale)).setPosition(origin).invert();
   const joint = b => new Vector3().setFromMatrixPosition(b.matrixWorld).applyMatrix4(frame);
-  const elbow = joint(lower), wrist = joint(hand), gain = smoothstep(-elbow.y / length, .5, .8);
+  const elbow = joint(lower), wrist = joint(hand), gain = amount * smoothstep(-elbow.y / length, .5, .8);
   if (!gain) return 0;
   skeleton.bones.forEach((b, i) => matrices[i].multiplyMatrices(b.matrixWorld, skeleton.boneInverses[i]).premultiply(frame));
   outline(side, matrices, 1 / MathUtils.lerp(1 / round.still, 1 / round.swinging, swing));
@@ -338,7 +338,7 @@ function settle(side, profile, turned, scale, swing) {
 }
 
 // Up is the direction the arms hang from. Pass the figure's own when it lies
-// or tilts as a whole. Swing runs from 0 at rest to 1 for a full arm swing.
+// or tilts as a whole. A side takes a number to ease contact in. Swing runs from 0 at rest to 1 for a full arm swing.
 export function solveArmClearance(skeleton, enabled = {}) {
   const surfaces = contactSurfaces.get(skeleton), result = { left: 0, right: 0 };
   if (!surfaces || enabled === false || (enabled.left === false && enabled.right === false)) return result;
@@ -350,7 +350,7 @@ export function solveArmClearance(skeleton, enabled = {}) {
   const turned = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(up.clone().cross(forward), up, forward));
   const scale = chest.matrixWorld.getMaxScaleOnAxis() / profile.inverse.clone().invert().getMaxScaleOnAxis();
   for (const side of ['left', 'right']) {
-    if (enabled[side] !== false) result[side] = settle(profile[side], profile, turned, scale, clamp(enabled.swing ?? 0, 0, 1));
+    result[side] = settle(profile[side], profile, turned, scale, clamp(enabled.swing ?? 0, 0, 1), Number(enabled[side] ?? 1));
   }
   return result;
 }

@@ -1,6 +1,7 @@
 // Seekable chair transfers. Time in seconds, positions in world metres.
 // The foot midpoint and heading are shared by both ends of the motion.
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { hang, solveArmClearance } from '../shared/arm-clearance.mjs';
 import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
 import { X, Y, Z, sides, rotation, face, rigFor, setWorld, poseLeg } from './locomotion-rig.mjs';
 import { solveFingerGrasp } from './hand-ik.mjs';
@@ -189,18 +190,18 @@ function supportHand(skeleton, rig, side, plan, motion, body) {
   const excursion = settling ? .32 : assistance === 'unassisted' ? .67 : .24;
   const sweep = settling ? ramp(t, .18, .52) * (1 - ramp(t, .53, .88))
     : ramp(t, .06, .36) * (1 - ramp(t, .42, .88));
-  const free = facing.clone().multiply(rotation(Z, dir * (.16 + .1 * sweep)))
-    .multiply(rotation(X, .06 - excursion * sweep));
+  const free = facing.clone().multiply(rotation(Z, dir * (hang.abduct + .1 * sweep)))
+    .multiply(rotation(X, hang.back - excursion * sweep)).multiply(rotation(Y, -dir * hang.roll));
   const freeWrist = shoulder.clone().addScaledVector(down.clone().applyQuaternion(free), a);
-  const forearm = free.clone().multiply(rotation(X, -.30 - .21 * sweep));
+  const forearm = free.clone().multiply(rotation(X, -hang.flex - .21 * sweep)).multiply(rotation(Y, dir * hang.supinate));
   freeWrist.addScaledVector(down.clone().applyQuaternion(forearm), b);
-  const freeHand = forearm.clone().multiply(rotation(X, .13)).multiply(rotation(Y, dir * .16));
+  const freeHand = forearm.clone().multiply(rotation(X, hang.wrist)).multiply(rotation(Y, dir * hang.hand));
   if (release === 1) {
     setWorld(arm.arm, free);
     setWorld(arm.forearm, forearm);
     setWorld(arm.hand, freeHand);
     solveFingerGrasp(skeleton, side, 'relaxed');
-    return { position: at(arm.hand.b), contact: null, gap: null };
+    return { position: at(arm.hand.b), contact: null, gap: null, release };
   }
 
   const chain = { arm, shoulder, across, dir, a, b, free, forearm };
@@ -269,7 +270,7 @@ function supportHand(skeleton, rig, side, plan, motion, body) {
   const palm = start.palm.slerp(freeHand, handRelease);
   if (settling) palm.premultiply(rotation(across, -dir * .18 * Math.sin(Math.PI * release)));
   const position = reach(chain, target, palm, release);
-  return { position, contact: null, gap: null };
+  return { position, contact: null, gap: null, release };
 }
 
 export function evaluateSitToStandPose(skeleton, plan, seconds) {
@@ -282,6 +283,14 @@ export function evaluateSitToStandPose(skeleton, plan, seconds) {
   const body = lowerBody(skeleton, rig, plan, motion);
   const hands = {};
   for (const side of sides) hands[side] = supportHand(skeleton, rig, side, plan, motion, body);
+  // A released arm clears the clothes and ends at its rest pose. The hands
+  // meet the lap from above, so contact at the sides eases in as they leave.
+  const free = side => ramp(hands[side].release ?? 0, 0, 1) ** 2;
+  solveArmClearance(skeleton, { left: free('left'), right: free('right') });
+  for (const side of sides) {
+    if (hands[side].release) hands[side].position = at(rig[side].hand.b);
+    delete hands[side].release;
+  }
   rig.pelvis.b.updateWorldMatrix(true, true);
   return { time, phase: motion.phase, seated: motion.t <= seatOff, pelvis: body.center,
     feet: body.feet, hands, trunkLean: motion.lean, ankleDorsiflexion: motion.shin };
