@@ -8,20 +8,24 @@ const horn = new Color('#503529'), pearl = new Color('#eee8da');
 
 // Local offsets run across the fabric, up it and out of it.
 // Purl on both sides of the slit turns the corner around the keyhole.
-export function buttonhole({ grid, level, simple }, at, dye, length, width = .004) {
-  const rows = level || simple ? 10 : 24;
+export function buttonhole({ grid, level, simple }, at, dye, length, width = .004, worked = false) {
+  const rows = worked || (!level && !simple) ? 24 : 10;
   const roll = [0, .32, .42, .16, .08, .16, .42, .32, 0];
   const shadeAt = [.62, 1.21, 1.04, .32, .14, .32, 1.04, 1.21, .62];
   grid(rows, 8, (u, v) => {
     const eye = Math.exp(-(((u - .91) / .086) ** 2));
     const taper = .3 + .7 * Math.min(1, u * 18, (1 - u) * 12);
-    return at(length * (u - .5), width * (v - .5) * taper * (1 + .48 * eye), .00045 + width * roll[8 * v]);
-  }, (u, v) => shade(dye, !u || u === 1 ? .86 : shadeAt[8 * v] * (1 + .1 * cos(PI * rows * u))));
+    const x = length * (u - .5);
+    // Keep the bound edges clear of the wound thread on both cuts.
+    const shank = worked ? .0022 * Math.sign(v - .5) * (1 - MathUtils.smoothstep(Math.abs(x), .004, .010)) : 0;
+    return at(x, shank + width * (v - .5) * taper * (1 + .48 * eye), .00045 + width * roll[8 * v]);
+  }, (u, v) => shade(dye, !u || u === 1 ? .86 : shadeAt[8 * v] * (1 + .1 * cos(PI * rows * u))),
+  worked ? { skip: (i, j) => i > 1 && i < rows && (j === 4 || j === 5) } : undefined);
 }
 
 // A turned rim, recessed centre and thread through the four eyes. Use
 // the local tangent plane so even a steep placket carries a round button.
-export function sewButton({ grid, level, simple }, at, radius, kind = 'horn', phase = 0) {
+export function sewButton({ grid, level, simple, vertexCount }, at, radius, kind = 'horn', phase = 0) {
   const shell = kind === 'pearl', base = shell ? pearl : horn;
   const fine = !level && !simple;
   const right = at(radius, 0, 0).sub(at(-radius, 0, 0)).normalize();
@@ -40,6 +44,7 @@ export function sewButton({ grid, level, simple }, at, radius, kind = 'horn', ph
       return point(r * cos(a), r * sin(a), lerp(kind === 'cuff' ? -.36 : -.87, -.17, v));
     }, (_, v) => shade(horn, .56 + .18 * sin(PI * v)));
   }
+  const disc = vertexCount?.();
   const profile = [
     [.002, -.20, .42], [.75, -.20, .5], [.94, -.16, .83], [1, -.08, .88],
     [1, .105, 1], [.96, .18, 1.16], [.83, .20, 1.3], [.74, .17, .86],
@@ -55,7 +60,7 @@ export function sewButton({ grid, level, simple }, at, radius, kind = 'horn', ph
     const vein = sin(5 * r * cos(a) + 2.4 * r * sin(a * 2)) + .52 * sin(13 * r * cos(a + .13));
     return shade(base, light * (1 + (shell ? .036 : .28) * vein));
   }, { metalness: shell ? .15 : .09 });
-  if (!fine) return;
+  if (!fine) return disc;
   const thread = shell ? new Color('#c1b399') : new Color('#86634b');
   const turn = (x, y, z) => point(x * cos(phase) - y * sin(phase), y * cos(phase) + x * sin(phase), z);
   for (const x of [-.23, .23]) {
@@ -68,6 +73,7 @@ export function sewButton({ grid, level, simple }, at, radius, kind = 'horn', ph
     grid(4, 6, (u, v) => turn(x + .087 * (u - .5), .46 * (v - .5),
       .046 + (.049 + .056 * sin(PI * u)) * sin(PI * v) ** .42), u => shade(thread, .68 + .43 * sin(PI * u)));
   }
+  return disc;
 }
 
 // Stamped brass shank button. A raised cord around the rim protects the

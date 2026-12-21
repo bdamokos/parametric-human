@@ -8,12 +8,46 @@ import { motionPanels } from '../shared/cloth.mjs';
 const { smoothstep } = MathUtils;
 const { abs, max, min, sqrt } = Math;
 
+// Take up just the missing ease around the shaft, including its elastic
+// gores and rear pull loop. Spread each tight point around a quadrant,
+// so a seam in the boot cannot print a ridge into the cloth.
+function shaftEase(position, leg, inverse, slack) {
+  const { ankle, sign, rim: { x, z, profile } } = leg;
+  const p = new Vector3(), bins = new Float32Array(64);
+  for (let i = 0; i < position.count; i++) {
+    if (sign * position.getX(i) <= 0 || position.getY(i) < ankle.y + .035) continue;
+    p.fromBufferAttribute(position, i).sub(ankle).applyQuaternion(inverse);
+    const dx = p.x - x, dz = p.z - z;
+    const k = Math.round(direction(dx, dz));
+    const j = Math.round(k / 16) % 64;
+    bins[j] = max(bins[j], Math.hypot(dx, dz) + .011 - profile[2 * k]);
+  }
+  const pad = bins.map((_, j) => {
+    let extra = 0;
+    for (let d = -15; d <= 15; d++) {
+      extra = max(extra, bins[(j + d + 64) % 64] * Math.cos(d * Math.PI / 32) ** 2);
+    }
+    return extra;
+  });
+  const ease = new Float32Array(1025);
+  for (let k = 0; k <= 1024; k++) {
+    const j = Math.floor(k / 16), v = profile[2 * k + 1];
+    // Longer hems ride farther down the instep and flare slightly
+    // around the counter as it widens towards the welt.
+    ease[k] = MathUtils.lerp(pad[j % 64], pad[(j + 1) % 64], k % 16 / 16)
+      + slack * (.48 * smoothstep(v, .2, 1) + .32 * smoothstep(-v, .35, 1));
+    profile[2 * k] += ease[k];
+  }
+  return ease;
+}
+
 function upper(figure, mesh, leg, fit, rotation) {
   const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
   const { sign, side, ankle, lower, rim } = leg;
   const calf = figure.skeleton.bones.indexOf(figure.bones['calf_' + side]);
   const inverse = lower.clone().invert(), p = new Vector3(), q = new Vector3(), list = [];
   const { x, z, profile } = rim;
+  if (fit.shaft) rim.ease = shaftEase(position, leg, inverse, fit.slack);
   function sample(i, target, j) {
     p.fromBufferAttribute(position, i).sub(ankle);
     let w = 0;
@@ -28,7 +62,9 @@ function upper(figure, mesh, leg, fit, rotation) {
     target[j + 5] = q.z - z;
   }
   for (let i = 0; i < position.count; i++) {
-    if (sign * position.getX(i) <= 0 || position.getZ(i) > ankle.z + .165 || position.getY(i) < ankle.y - .055) continue;
+    if (sign * position.getX(i) <= 0 || position.getZ(i) > ankle.z + .165) continue;
+    // A wide leg can pass the counter and land on the projecting welt.
+    if (!fit.shaft && position.getY(i) < ankle.y - .055) continue;
     sample(i, list, list.length);
   }
   const fixed = Float32Array.from(list);
@@ -48,11 +84,16 @@ function upper(figure, mesh, leg, fit, rotation) {
       // Include the turnback inside the visible edge. Fade support on
       // either side so individual lace crossings don't cause jumps.
       const distance = radius - MathUtils.lerp(profile[k], profile[k + 2], t);
-      const inset = max(0, -distance - .0025);
-      const gap = inset * (4 + 320 * inset) + max(0, distance - .002) * (fit.boots ? .2 : .9);
+      const yShoe = m[1] * x + m[5] * y + m[9] * f + points[j + 4];
+      // The collar passes inside the hem. A high sample on its inner
+      // side cannot support the turnback the way the sloping vamp can.
+      const shaft = fit.shaft ? smoothstep(yShoe, .025, .055) : 0;
+      const counter = fit.shaft && dz < 0 ? .002 * (1 - shaft) : 0;
+      const inset = max(0, -distance - .0025 - counter);
+      const gap = inset * (4 + 320 * inset + 36 * shaft) + max(0, distance - .002) * (fit.boots ? .2 : .9);
       const face = MathUtils.lerp(profile[k + 1], profile[k + 3], t);
       const rise = (fit.slope + contact.tip) * face - fit.drop * (1 - face * face);
-      centre = max(centre, m[1] * x + m[5] * y + m[9] * f + points[j + 4] - rise - gap);
+      centre = max(centre, yShoe - rise - gap);
     }
     return centre + (fit.boots ? .0026 : .0021) - height;
   }
@@ -144,6 +185,23 @@ function opening(points, rest, leg) {
   return { x, z, profile };
 }
 
+function easeCuff(position, rest, leg, points) {
+  const { x, z, ease } = leg.rim;
+  const inverse = leg.lower.clone().invert(), p = new Vector3();
+  for (const { id, leg: owner, h } of points) {
+    if (owner !== leg) continue;
+    p.fromArray(rest, 3 * id).sub(leg.ankle).applyQuaternion(inverse);
+    p.set(p.x - x, 0, p.z - z);
+    const extra = ease[Math.round(direction(p.x, p.z))];
+    p.setLength(extra * (1 - smoothstep(h, .056, .185))).applyQuaternion(leg.lower);
+    const k = 3 * id;
+    rest[k] += p.x;
+    rest[k + 1] += p.y;
+    rest[k + 2] += p.z;
+    position.setXYZ(id, rest[k], rest[k + 1], rest[k + 2]);
+  }
+}
+
 export function fitCuffs(position, rest, fit, points) {
   return fit.legs.map(leg => {
     leg.rim ??= opening(points, rest, leg);
@@ -159,6 +217,7 @@ export function fitCuffs(position, rest, fit, points) {
       out.set(leg.sign * u, 0, v).applyQuaternion(leg.lower).multiplyScalar(ridge);
       list.push(3 * id, v, 1 - smoothstep(h, leg.width, .185), out.x, out.y, out.z);
     }
+    let pending = fit.shaft && points;
     const weights = Float32Array.from(list);
     const buckle = compression => min(.021, .92 * max(0, compression));
     return {
@@ -168,6 +227,12 @@ export function fitCuffs(position, rest, fit, points) {
       apply(lift, animated = false) {
         const { standing, tip, support } = leg;
         const current = animated ? leg.sampleShoe(true) : leg;
+        // The shoe may have been installed after the trousers. Cut the
+        // extra room into the standing pattern once, before the first bend.
+        if (pending) {
+          easeCuff(position, rest, leg, pending);
+          pending = null;
+        }
         const free = standing - fit.slack;
         // A step starts with the posed fit. Only add the difference so
         // we preserve any knee correction on the same panel.

@@ -129,19 +129,25 @@ function join(rim, first, indices) {
 function panel(ctx, style) {
   const { own, figure, geometry: upper, mesh, level, simple, main, trim, belt } = ctx;
   const fitted = style === 'blazer' && figure.meta.family === 'female';
+  const tailored = style === 'peacoat' || (style === 'blazer' && !ctx.spec.dinner);
   const pattern = fitted ? fittedJacket : patterns[style];
-  const fit = block(ctx, pattern), { length, pelvis } = fit;
+  const fit = block(ctx, pattern, tailored), { length, pelvis } = fit;
   fit.ventEase = style === 'field' && fit.bellows ? .014 : 0;
   const tensionAt = tension(pattern, length);
   // Where a full hip approaches the hanging forearm, take the slack
   // out of the side body. Release it above the pocket and below the ribcage.
   const pinch = style === 'hoodie' ? MathUtils.clamp(fit.waist.width - ctx.shoulder.x - .004, 0, .013) : 0;
-  const pull = pinch ? (a, d) => tensionAt(a, d) - pinch * sin(a) ** 4 * bell(d / .034) : tensionAt;
+  // The canvas behind a tailored front bridges short waist creases.
+  // Keep the draw at the side seams, pocket ends and vents.
+  const pull = tailored ? (a, d) => tensionAt(a, d) * (1 - .92 * smoothstep(cos(a), .46, .83)
+    * (1 - smoothstep(Math.abs(d), .032, .10)))
+    : pinch ? (a, d) => tensionAt(a, d) - pinch * sin(a) ** 4 * bell(d / .034) : tensionAt;
   waistSeam(ctx, fit, pull);
   const fine = !simple && !level, cols = columns(fine ? 88 : 56, pattern.vents);
   const rows = style === 'hoodie' ? [] : courses(style, pattern, length, fine);
   const points = [], indices = [], colors = [], uv = [], joints = [], weights = [], stitches = [], free = [];
-  const metals = [];
+  const metals = [], quarters = [], seam = [];
+  const opens = tailored && style === 'blazer';
   const edge = shade(main, .55), thread = shade(main, 1.14);
   const rib = main.clone().lerp(trim, .6);
   function vertex(x, y, z, dye, skin) {
@@ -208,12 +214,16 @@ function panel(ctx, style) {
     const travel = short ? .20 * d + .002 * sin(d * 56 + slack * .38)
       + .005 * bell((gap - band - .023 + .015 * side) / .016) * smoothstep(t, 0, .28)
       : .54 * d + .004 * sin(d * (66 + 5 * slack + 4 * side * pattern.bias));
-    // The stretchy band spreads the pull from the centre over the lap.
-    // Keep a downward slope at both ends of the compressed fold, or
-    // consecutive rows of fleece can double back into sharp ridges.
-    const drop = short ? (.044 + .016 * bell(x / .063)) * (t - .05 * sin(PI * t)) : 0;
+    // Let the closed coat slope down from the raised waist. Carry the
+    // thickness of the overlap, welt and studs around the bend together.
+    const turn = tailored ? smoothstep(face, .5, .9) : 0;
+    const loft = turn * lift * smoothstep(d, 0, .018);
+    // Keep a downward slope at both ends of the compressed knit band
+    // so consecutive rows of fleece cannot double back on themselves.
+    const drop = short ? (.044 + .016 * bell(x / .063)) * (t - .05 * sin(PI * t))
+      : turn * (fit.skirt ? .018 : .028) * (1 - Math.exp(-d / .055));
     const roll = short ? .026 * smoothstep(-face, .15, .81) * smoothstep(t, .07, .96) : 0;
-    stitches.push({ i, d, side, face, share, bridge, travel, drop, roll });
+    stitches.push({ i, d, side, face, share, bridge, travel, drop, roll, loft });
     if (t > .28) free.push(i * 3, ((t - .28) / .72) ** 2, side, cos(a));
     return i;
   }
@@ -248,7 +258,7 @@ function panel(ctx, style) {
     for (const col of cols) {
       const { vent, sign, lip } = col;
       const split = vent && row.d > vent.start * length;
-      if (vent && sign > 0 && !split) { current.push(current.at(-1)); continue; }
+      if (vent && sign > 0 && !split && !(opens && !vent.a)) { current.push(current.at(-1)); continue; }
       const { a, shorten } = cut(style, pattern.vents, col, t);
       let color = row.rib ? rib : main, lift = 0;
       if (lip?.a && t > lip.start) { lift = .0006; color = shade(main, 1.05); }
@@ -260,12 +270,20 @@ function panel(ctx, style) {
       const d = row.d - shorten;
       const id = stitch({ a, d, lift }, color);
       const v = { a, id };
+      if (opens && !a) v.flap = sign;
+      if (opens && abs(a) < 1.12) {
+        const shift = spreadFront(a, d, sign);
+        quarters.push(id, shift);
+        if (row === rows[0]) seam.push(id, .012 * (1 - smoothstep(abs(a), .02, .38)));
+        v.shift = shift;
+      }
       if (split && !row.turn) {
         // Turn the cut edge back into the lining. At a rear vent one
         // panel extends behind its neighbour to form the underlap.
         const underlap = sign === 1 && (style === 'peacoat' || style === 'blazer') && vent.a !== 0;
         v.inside = stitch({ a: a + sign * .004, d, lift: -.003 }, edge);
         v.facing = stitch({ a: a + (underlap ? -.13 : sign * .033), d, lift: -.006 }, shade(main, .74));
+        if (v.shift) quarters.push(v.inside, v.shift, v.facing, v.shift);
         const last = prev[current.length];
         const b = last.inside ?? last.id, c = last.facing ?? last.id;
         const lip = [last.id, id, v.inside, b, v.inside, v.facing];
@@ -274,7 +292,7 @@ function panel(ctx, style) {
       }
       current.push(v);
     }
-    if (!prev) join(fit.rim, current.filter((v, i) => v !== current[i - 1]), indices);
+    if (!prev) join(fit.rim, current.filter((v, i) => v !== current[i - 1] && v.flap !== 1), indices);
     else for (let i = 0; i < cols.length; i++) {
       if (cols[i].sign === 1) continue;
       const a = prev.at(i - 1).id, b = prev[i].id, c = current.at(i - 1).id, d = current[i].id;
@@ -282,17 +300,36 @@ function panel(ctx, style) {
     }
     prev = current;
   }
+  function spreadFront(a, d, sign = 0) {
+    return (sign || Math.sign(a)) * (.059 + .026 * d / length)
+      * (1 - smoothstep(abs(a), -.20, 1.12))
+      * (1 - .86 * smoothstep(abs(a), .02, .52) * (1 - smoothstep(d, .004, .076)));
+  }
   function grid(cols, rows, at, dye, { metalness = 0 } = {}) {
     const start = points.length / 3;
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
       const u = i / cols, v = j / rows;
-      const id = stitch(at(u, v), typeof dye === 'function' ? dye(u, v) : dye);
+      const point = at(u, v);
+      const id = stitch(point, typeof dye === 'function' ? dye(u, v) : dye);
+      if (opens && point.atX == null && abs(point.a) < 1.12) quarters.push(id, spreadFront(point.a, point.d));
       if (i && j) indices.push(id - cols - 2, id - 1, id, id - cols - 2, id, id - cols - 1);
     }
     if (metalness) metals.push([start, points.length / 3, metalness]);
+    return { first: start, cols, rows };
   }
-  finish(ctx, style, fit, grid, pattern.vents?.find(v => !v.a),
+  const forepart = finish(ctx, style, fit, grid, rows, pattern.vents?.find(v => !v.a),
     (s, t, arc) => cut(style, pattern.vents, { a: s * arc, sign: s }, t));
+  if (opens) {
+    const { first, cols, rows } = forepart, hand = figure.meta.family === 'female' ? -1 : 1;
+    for (let j = 0; j <= rows; j++) {
+      const row = first + j * (cols + 1), d = belt - points[3 * row + 1];
+      for (let k = 0; k <= cols; k++) {
+        const i = row + k, x = hand * points[3 * i];
+        const gap = .056 + .027 * d / length;
+        quarters.push(i, hand * (gap - points[3 * row] * hand - .58 * (x - points[3 * row] * hand)));
+      }
+    }
+  }
   const geometry = own(new BufferGeometry());
   geometry.setAttribute('position', new Float32BufferAttribute(points, 3));
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
@@ -311,7 +348,7 @@ function panel(ctx, style) {
   // Contact is measured before the fabric is arranged over the lap.
   cloth.userData.contact = false;
   motionPanel(figure, cloth, 'tails', { free: new Float32Array(free), softness: pattern.softness,
-    level, belt, length, pelvis, centre: fit.hip.z });
+    level, belt, length, pelvis, forepart, quarters: Float32Array.from(quarters), seam, centre: fit.hip.z });
   return followLegs(ctx, cloth, fit, stitches);
 }
 

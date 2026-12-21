@@ -1,8 +1,9 @@
+import { releasePattern } from './coat-release.mjs';
 import { facedPanel } from './notions.mjs';
 import { selected } from './patterns.mjs';
 import { Color, MathUtils, Vector3 } from 'three';
 import { motionPanels } from '../shared/cloth.mjs';
-import { frontTurn, overlapSide, shade } from './coat-details.mjs';
+import { forepart, overlapSide, shade } from './coat-details.mjs';
 import { buttonhole, cuff, sewButton, sleeveVent } from './coat-lapel-buttons.mjs';
 import { oxford, oxfordStand, ribInsert } from './coat-lapel-shirt.mjs';
 import { neckline, opening as neckOpening } from './shirt-collars.mjs';
@@ -76,18 +77,31 @@ function lapel(ctx, cut, s) {
   // straight run into the button line and a crisp corner at the notch.
   const spread = v => .0016 + width * v + (peak ? .006 : .0095 * smoothstep(v, 0, .34)) * sin(PI * v);
   function leaf(u, v, lift = 0) {
-    const x = opening(v) + spread(v) * u;
+    // Only the buttonhole side needs the full extension below the V.
+    // The short return on the other side stays behind the fastening.
+    const line = opening(v);
+    const x = (s !== hand && line < 0 ? .1 * line : line) + spread(v) * u;
     const y = lerp(start, lerp(top, tip, u), v);
     const turn = smoothstep(v, 0, .34);
     const roll = .0105 * sin(PI * u ** .54) * (1 - .63 * u);
     // The underlap stays pressed until it emerges from under the roll.
-    const free = s === hand ? 1 : smoothstep(v, cross - .14, cross + (peak ? .18 : .11));
+    const free = s === hand ? 1 : peak ? smoothstep(v, cross - .055, cross) : smoothstep(v, cross - .04, cross + .10);
     const profile = peak ? .0032 + (.0042 + roll) * (1 - u)
       + .0019 * sin(PI * u) - .0019 * smoothstep(u, .93, 1)
       : .0017 + (.0084 + 1.41 * roll) * max(0, 1 - u) ** 1.88 + .0013 * sin(PI * u)
         - .0011 * smoothstep(u, .94, 1);
-    const z = .00045 + free * (.00275 + turn * profile);
+    const thickness = s === hand ? .0012 * (1 - smoothstep(v, cross, cross + .08)) : 0;
+    const z = .00035 + free * (.00285 + turn * profile + thickness);
     return face(s * x, y, z + lift);
+  }
+  // Continue the fastening beneath the middle of the roll. Keeping
+  // horizontal courses, even on the chest, avoids shearing the darts.
+  if (s === hand) {
+    const fold = peak ? .69 : .5;
+    cut.join = v => ({
+      x: opening(v) + fold * (spread(v) - spread(0)),
+      y: lerp(start, lerp(top, tip, fold), v),
+    });
   }
   const first = ctx.vertexCount();
   grid(cols, rows, (u, v) => leaf(u, v), u =>
@@ -247,40 +261,61 @@ export function waistTurn({ figure, level, belt, mesh }) {
 
 function fastening(ctx, cut) {
   const { grid, main } = ctx;
-  const { face, hand, peak, sx, start, gorge, throat, opening } = cut;
+  const { face, hand, peak, sx, start } = cut;
   // A full forepart, with just the last 1.5 mm turned in. The leading
   // edge meets the facing below the waist at the same physical station.
-  const edge = y => y > start ? opening((y - start) / (gorge - start)) * sx
-    : peak ? -sx * lerp(.068, .079, y / start) : -.032;
-  const cols = frontTurn.length - 1, seam = waistTurn(ctx), lower = .021;
+  const edge = y => peak ? -sx * lerp(.068, .079, y / start) : -.032;
+  const turn = forepart(peak, sx), cols = turn.length - 1, seam = waistTurn(ctx), lower = .021;
   // The second horn stays on the underlap. A little ease over its rim
   // lifts the outer cloth, with the unoccupied eye just past centre.
   const loose = -.029 * hand;
   const ease = (x, y) => peak || cut.single ? 0
-    : .0053 * (1 - smoothstep(Math.hypot(x - loose, y - lower), .010, .021));
-  grid(cols, ctx.level ? 20 : 36, (u, v) => {
-    const [x, h] = frontTurn[Math.round(u * cols)];
-    const y = v < .5 ? 2 * v * start : lerp(start, throat, 2 * v - 1);
-    const sink = smoothstep(y, start + .018, throat);
-    const p = face(hand * (edge(y) + x) / sx, y, lerp(h, -.0004, sink));
+    : .0029 * (1 - smoothstep(Math.hypot(x - loose, y - lower), .010, .039));
+  // Keep the 5 mm stitch spacing over the waist folds on both LODs.
+  const rows = peak ? 64 : 49;
+  const width = turn.at(-1)[0], far = edge(0) + width;
+  const waistRows = peak ? 40 : 20;
+  // The upper horn passes through a worked horizontal slit. The two
+  // lips have independent stitches, joined again outside the keyhole.
+  const left = turn.findLastIndex(([x]) => x <= .020);
+  const right = turn.findIndex(([x]) => x >= .043);
+  cut.forepart = { first: ctx.vertexCount(), cols, rows, waistRows, left, right };
+  grid(cols, rows, (u, v) => {
+    const [x, h] = turn[Math.round(u * cols)];
+    const course = Math.round(v * rows);
+    const row = !peak && course > waistRows ? course - 1 : course;
+    const y = start * row / waistRows;
+    const line = row <= waistRows ? { x: edge(y) / sx, y }
+      : cut.join((peak ? .63 : .62) * (row - waistRows) / (rows - waistRows));
+    const offset = lerp(line.x, far / sx, x / width);
+    const p = face(hand * offset, line.y, h);
+    if (!peak && row === waistRows) {
+      const room = .0003 + .00195 * (1 - smoothstep(Math.abs(p.x), .006, .018));
+      p.y += course === waistRows ? -room : room;
+    }
     const stitch = seam.get(Math.fround(p.x)), d = p.y - ctx.belt;
     if (stitch && d < .023) p.z = lerp(stitch.z + d * stitch.slope, p.z, smoothstep(d, .004, .023));
-    p.z += ease(p.x, y);
+    p.z += ease(p.x, line.y);
     return p;
-  }, u => shade(main, !u ? .61 : u < .16 ? .87 : 1.015));
+  }, u => shade(main, !u ? .61 : u * cols < 2 ? .87 : 1),
+  peak ? undefined : { skip: (i, j) => j === waistRows + 1 && i > left && i <= right });
   if (peak) return;
+  cut.buttons = [];
   for (const y of cut.single ? [start] : [lower, start]) {
+    const eye = ctx.vertexCount();
     // The eye sits on the centre line under the shank. The worked slit
     // extends into the forepart, a few millimetres past the button rim.
     buttonhole(ctx, (x, dy, h) => {
-      const offset = hand * (.0085 - x);
+      const offset = hand * ((y === start ? 0 : .0085) - x);
       return face(offset / sx, y + dy, .0029 + ease(offset, y + dy) + h * .55);
-    }, shade(main, .91), .023, .0023);
+    }, shade(main, .91), .023, .0023, y === start);
     // The unfastened underlap has sprung out towards the cutaway.
     // Part of the horn rim peeks out beyond the unoccupied eye.
     const lift = y === lower ? .0001 : .0037;
     const centre = y === lower ? loose : 0;
-    sewButton(ctx, (x, dy, h) => face((x + centre) / sx, y + dy, lift + h), .0098, 'horn', .14 + y * 4);
+    const first = ctx.vertexCount();
+    const disc = sewButton(ctx, (x, dy, h) => face((x + centre) / sx, y + dy, lift + h), .0098, 'horn', .14 + y * 4);
+    cut.buttons.push({ eye, first, disc, end: ctx.vertexCount(), centre, y });
   }
 }
 
@@ -316,14 +351,16 @@ export function tailoredFront(details, ctx, peak = false) {
       const wrist = cuff(ctx, s, ctx.spec.sleeve);
       cuffs.push(wrist);
       sleeveVent(ctx, wrist);
-      dart(ctx, face, s, false);
+      // The outer forepart already ends at the dart.
+      if (s !== cut.hand) dart(ctx, face, s, false);
       dart(ctx, reverse, s, true);
     }
   }
   fastening(ctx, cut);
+  if (!peak) cut.closure = releasePattern(ctx, cut);
   if (!peak) cut.square = breastPocket(ctx, face, cut.single ? .067 : .075);
   const layers = !peak || selected(ctx.recipe, 'oxford_shirt') ? oxford(ctx, cut, cuffs) : ribInsert(ctx, cut);
-  ctx.panel('lapels', { layers, panels: cut.panels, belt: cut.belt, sy: cut.sy,
+  ctx.panel('lapels', { layers, panels: cut.panels, forepart: cut.forepart, closure: cut.closure, belt: cut.belt, sy: cut.sy,
     throat: cut.throat, gorge: cut.gorge, start: cut.start, peak });
   strip([0, .0005], [0, .439], .0022, shade(main, .62), .002, reverse);
 }

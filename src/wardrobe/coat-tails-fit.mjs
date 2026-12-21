@@ -8,7 +8,7 @@ const { lerp, clamp, smoothstep, DEG2RAD } = MathUtils;
 
 // Measure across the seat with the splay of the rest legs removed. A
 // hanging coat bridges the valley at centre back and both inside legs.
-export function block({ figure, recipe, geometry, body, belt, inset, shoulder }, pattern) {
+export function block({ figure, recipe, geometry, body, belt, inset, shoulder }, pattern, tailored) {
   const hip = worldPoint(figure.bones.thigh_l), knee = worldPoint(figure.bones.calf_l);
   const rise = belt - hip.y, thigh = hip.distanceTo(knee);
   const length = rise + pattern.drop * thigh;
@@ -50,6 +50,7 @@ export function block({ figure, recipe, geometry, body, belt, inset, shoulder },
   const middle = (high + low) / 2, depth = (high - low) / 2;
   const waist = { width: min(span + .016 + ease + (pattern.waistEase ?? 0), shoulder.x + .031),
     front: max(high + .022 + ease, lerp(chest, front, .32)), back: low - .025 - ease };
+  if (tailored) waist.front = max(waist.front, chest - .001);
   const angle = (x, z) => Math.atan2(x / span, (z - middle) / depth);
   for (const v of rim) {
     v.a = angle(v.x, v.z);
@@ -60,7 +61,7 @@ export function block({ figure, recipe, geometry, body, belt, inset, shoulder },
   rim.sort((a, b) => a.a - b.a);
   const pelvis = figure.skeleton.bones.indexOf(figure.bones.pelvis);
   const flare = pleats ? .033 : skirt ? .017 : bellows ? .015 : .004;
-  return { hip, rise, length, belt, pelvis, width, front, back, angle, waist, rim, sleeve,
+  return { tailored, hip, rise, length, belt, pelvis, width, front, back, angle, waist, rim, sleeve,
     skirt, flare, palm, hipRoom, joggers, wide, bellows };
 }
 
@@ -84,13 +85,18 @@ export function waistSeam({ geometry, inset, main, belt }, fit, tension) {
   const { position, uv, color, skinIndex, skinWeight } = geometry.attributes;
   for (let i = 0; i < position.count; i++) {
     const y = position.getY(i), h = y - belt;
-    if (h > .10 || fit.sleeve(i)) continue;
+    if (h > (fit.tailored ? .185 : .10) || fit.sleeve(i)) continue;
     const x = position.getX(i), z = position.getZ(i);
     const a = fit.angle(x, z), d = inset[i], t = 1 - smoothstep(d, .009, .098);
     const { width, middle, depth } = section(fit, -d);
     const relief = tension(a, -d);
     const X = lerp(x, (width + relief) * sin(a), t), Y = lerp(y, belt + d, t);
-    const Z = lerp(z, middle + (depth + relief) * facing(a), t);
+    // The canvas spans the two darts. At the blend into the chest,
+    // take depth at the finished width, otherwise a coarse diagonal
+    // running from the hip to the ribs cuts a crease into the front.
+    const canvas = fit.tailored ? smoothstep(cos(a), .33, .77) * (1 - smoothstep(d, .056, .182)) : 0;
+    const angle = canvas ? lerp(a, Math.asin(clamp(X / (width + relief), -1, 1)), canvas) : a;
+    const Z = lerp(z, middle + (depth + relief) * facing(angle), max(t, canvas));
     position.setXYZ(i, X, Y, Z);
     uv.setXY(i, (X + .68 * Z) / .064, (Y - .37 * Z) / .064);
     color.setXYZ(i, main.r, main.g, main.b);
@@ -278,7 +284,7 @@ export function followLegs({ figure, mesh: upper, level }, mesh, fit, stitches) 
       }
       // The forward quarter folds onto the lap. The back hangs behind
       // the seat, rolling under the wearer instead of following the knee.
-      for (const { i, d, side, face, share, bridge, travel, drop, roll } of stitches) {
+      for (const { i, d, side, face, share, bridge, travel, drop, roll, loft } of stitches) {
         const k = 3 * i, x = base[k], z = base[k + 2];
         const leg = lerp(right, left, share);
         const angle = lerp(leg, face > 0 ? bend : min(left, right), bridge * .58);
@@ -291,9 +297,9 @@ export function followLegs({ figure, mesh: upper, level }, mesh, fit, stitches) 
         const follow = angle > 0 ? lap : 1 - lap;
         const clearance = sin(abs(a)) * .092 * smoothstep(d, .015, .18);
         const walk = s * (h + clearance) * follow;
-        const dz = lerp(walk, s * travel * lap, seat);
+        const dz = lerp(walk, (s * travel - (1 - c) * loft) * lap, seat);
         const climb = abs(s) * follow * .112 * smoothstep(d, .024, .226);
-        const dy = lerp((1 - c) * h + climb, (d - c * travel - drop) * lap, seat);
+        const dy = lerp((1 - c) * h + climb, (d - c * travel - drop + s * loft) * lap, seat);
         const wrap = seat * (1 - lap);
         const y = belt - d + dy + lerp(liftR, liftL, share) * front;
         const hem = max(0, belt - .199 - y);

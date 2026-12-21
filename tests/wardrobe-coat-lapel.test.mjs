@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Color, Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { motionPanels } from '../src/shared/cloth.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 // Probe the visible surface. An Oxford under an unbroken coat front can
@@ -87,7 +88,10 @@ test('blazer foreparts cross in opposite directions and fasten only at the upper
       assert.ok(!overlap(edge * .039), 'lap extends past the intended edge');
       assert.ok(overlap(-edge * .039), 'overlap on the wrong side');
       const buttons = [];
-      for (const mesh of coat) {
+      // Only count jacket hardware. The Oxford underneath also has
+      // pearls at waist height when the fronts are released.
+      for (const { mesh, kind } of motionPanels(figure)) {
+        if (kind !== 'lapels' || !coat.includes(mesh)) continue;
         const { position, metalness } = mesh.geometry.attributes;
         if (!metalness) continue;
         for (let i = 0; i < position.count; i++) {

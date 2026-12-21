@@ -48,6 +48,30 @@ function measure(mesh, shoe, sign) {
   return { bow, gap: Math.sqrt(gap) };
 }
 
+// The lowest UV course is the turned edge. Measure along the shin so
+// that lifting or pitching the whole foot cannot masquerade as a break.
+function bootOverlap(figure, bottom, shoe, side) {
+  const ankle = figure.bones['foot_' + side].getWorldPosition(new Vector3());
+  const up = figure.bones['calf_' + side].getWorldPosition(new Vector3()).sub(ankle).normalize();
+  const sign = side === 'l' ? 1 : -1, p = new Vector3();
+  const height = (mesh, i) => vertex(mesh, i, p).sub(ankle).dot(up);
+  const { position, uv } = bottom.geometry.attributes;
+  const leather = shoe.geometry.attributes.position;
+  let top = -Infinity, end = Infinity;
+  for (let i = 0; i < leather.count; i++) {
+    if (sign * leather.getX(i) > 0) top = Math.max(top, height(shoe, i));
+  }
+  for (let i = 0; i < uv.count; i++) end = Math.min(end, uv.getY(i));
+  const hem = [];
+  for (let i = 0; i < uv.count; i++) {
+    if (uv.getY(i) === end && sign * position.getX(i) > 0) hem.push(height(bottom, i));
+  }
+  // Even the highest part of the hem should cover several centimetres
+  // of leather below the pull tab, including on the advancing foot.
+  assert.ok(hem.length && top - Math.max(...hem) > .035, 'exposed Chelsea collar on ' + side);
+  return hem.reduce((sum, h) => sum + h, 0) / hem.length;
+}
+
 const folder = process.env.HUMAN_BASES;
 for (const family of ['male', 'female']) {
   const path = folder && join(folder, family + '_base.glb');
@@ -103,6 +127,47 @@ for (const family of ['male', 'female']) {
       }
       const [straight, half, single] = bows;
       assert.ok(half > straight + .003 && single > half + .005, shoe + ' front bows ' + bows);
+    }
+  });
+
+  test(family + ' plain hems cover the Chelsea shaft and break progressively on the vamp', async () => {
+    const base = await loadHuman(path);
+    for (const id of ['pleated_trousers', 'chinos', 'jeans', 'dinner_trousers', 'wide_leg_trousers']) {
+      const previous = new Map();
+      for (const cut of ['none', 'half', 'single']) {
+        const figure = assembleHuman(base, { wardrobe: [{ id, break: cut }, 'chelsea_boot'] });
+        try {
+          const motion = createGarmentMotion(figure), helpers = createHelperDriver(figure);
+          const { skeleton } = figure;
+          const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 5 }, speed: 1.35 });
+          const start = plan.steps[4].land, cycle = plan.steps[6].land - start;
+          for (const [level, meshes] of figure.lod.entries()) {
+            figure.setLOD(level);
+            const shoe = meshes.find(m => m.material.name === 'Garment_feet');
+            const cuffs = meshes.filter(m => m.material.name === 'Garment_bottom');
+            for (const phase of [null, 0, .125]) {
+              figure.setPose({ surfaceY: 0 });
+              if (phase !== null) {
+                evaluateLocomotionPose(skeleton, plan, start + phase * cycle);
+                helpers();
+              }
+              if (phase) motion.step(phase * cycle);
+              else motion.settle();
+              const where = id + ' ' + cut + ' LOD' + level + ' at ' + (phase ?? 'rest');
+              const hit = firstCrossing(cuffs, [shoe]);
+              assert.ok(!hit, where + ' crossed the boot at ' + hit?.point.toArray());
+              for (const side of ['l', 'r']) {
+                const h = bootOverlap(figure, cuffs[0], shoe, side);
+                // A flexed foot can take up more of the extra length in a fold.
+                const key = level + side + phase;
+                const drop = phase === null ? .0015 : .0005;
+                assert.ok(h < (previous.get(key) ?? Infinity) - drop, where + ' failed to lengthen ' + side);
+                previous.set(key, h);
+              }
+            }
+          }
+        } finally { figure.dispose(); }
+      }
     }
   });
 

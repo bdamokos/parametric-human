@@ -1,3 +1,4 @@
+import { shirtExtension } from './coat-release.mjs';
 import { selected } from './patterns.mjs';
 import { Color, MathUtils, Ray, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
@@ -223,6 +224,7 @@ export function oxford(ctx, cut, cuffs) {
       collar(inset, cut, dye, trim);
     } else {
       sewOxford(inset, cut, dye, trim, shirt?.buttoned ?? false);
+      shirtExtension(inset, cut, dye, trim);
       cut.square(inset);
     }
     const hem = [[.006, -.003], [-.006, -.002], [-.007, -.0023], [-.008, -.002],

@@ -90,7 +90,7 @@ export function sew(ctx, decorate) {
   const cords = [], metals = [];
   // The dinner jacket's inserts and folded hood have their own cutting lines.
   const rolled = !ctx.simple && !ctx.dinnerInsert && ['hopsack', 'melton', 'oxford'].includes(ctx.spec.weave);
-  function grid(cols, rows, at, dye, { metalness = 0 } = {}) {
+  function grid(cols, rows, at, dye, { metalness = 0, skip } = {}) {
     const start = positions.length / 3;
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
       const u = i / cols, v = j / rows;
@@ -99,7 +99,7 @@ export function sew(ctx, decorate) {
       uv.push((p.x + .68 * p.z) / .064, (p.y - .37 * p.z) / .064);
       colors.push(color.r, color.g, color.b);
       metals.push(typeof metalness === 'function' ? metalness(u, v) : metalness);
-      if (i && j) {
+      if (i && j && !skip?.(i, j)) {
         const d = start + j * (cols + 1) + i, a = d - cols - 2;
         indices.push(a, a + 1, d, a, d, d - 1);
       }
@@ -148,6 +148,8 @@ export function sew(ctx, decorate) {
   const panels = [];
   decorate({ ...ctx, front: point(1), back: point(-1), grid, band, button,
     vertexCount: () => positions.length / 3,
+    vertexAt: i => new Vector3().fromArray(positions, 3 * i),
+    lower: (i, d) => { positions[3 * i + 2] -= d; },
     panel: (kind, data) => panels.push({ kind, data }),
   });
   if (!indices.length) return;

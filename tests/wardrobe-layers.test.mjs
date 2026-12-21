@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Raycaster, Vector3 } from 'three';
 import { assembleHuman, createHelperDriver } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion, evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
@@ -54,6 +54,106 @@ const folder = process.env.HUMAN_BASES;
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   const base = await loadHuman(join(folder, file));
+  test(file + ' both hands work the blazer button and the fronts stay open through a seat', t => {
+    const figure = assembleHuman(base, { wardrobe: ['blazer', 'oxford_shirt', 'chinos'], quality: 'standard' });
+    t.after(() => figure.dispose());
+    const motion = createGarmentMotion(figure);
+    for (const [level, meshes] of figure.lod.entries()) {
+      figure.setLOD(level);
+      figure.setPose({});
+      motion.settle();
+      const { mesh, data: { layers, forepart, closure } } = panel(figure, 'lapels');
+      const { first, rows, cols } = forepart, button = closure.buttons.at(-1);
+      const world = id => mesh.localToWorld(mesh.getVertexPosition(id, new Vector3()));
+      const closed = world(button.anchor);
+      const hands = ['l', 'r'].map(s => figure.bones['index_03_' + s]);
+      const resting = hands.map(at);
+      for (const time of [.29, .32, .40, .45, .46, .47, .51, .55, .63, .73]) {
+        const { eye, horn, hand } = motion.unbutton(time);
+        const hit = firstCrossing([mesh], [mesh], {
+          includeA: (_, ids) => ids.every(i => i >= first && i < first + (cols + 1) * (rows + 1))
+            || ids.every(i => i >= button.eye && i < button.first),
+          includeB: (_, ids) => ids.every(i => i >= button.first && i < button.end),
+        });
+        assert.ok(!hit, 'button caught in wool at ' + time);
+        if (time === .40) assert.ok(horn.z > eye.z + .005);
+        if (time === .51) assert.ok(horn.z < eye.z - .005);
+        for (const [i, tip] of hands.entries()) {
+          const steady = hand === (i ? -1 : 1);
+          assert.ok(at(tip).distanceTo(steady ? eye : horn) < (steady ? .08 : .05), 'hand lost its target');
+        }
+      }
+      motion.unbutton(1);
+      const seated = { hip_l: { raise: 90 }, hip_r: { raise: 90 }, knee_l: { flex: 90 }, knee_r: { flex: 90 } };
+      for (const joints of [seated, {}]) {
+        figure.setPose({ joints });
+        motion.settle();
+        motion.step(1 / 60);
+        const horn = world(button.anchor), eye = world(button.eye);
+        assert.ok(Math.abs(horn.x - eye.x) > .10, 'pose change fastened the blazer');
+        const ray = new Raycaster(new Vector3(0, horn.y, .5), new Vector3(0, 0, -1));
+        const [front] = ray.intersectObjects(meshes.filter(m => m.material.name.startsWith('Garment_')), false);
+        assert.ok(layers.includes(front?.object), 'Oxford hidden behind a closed front');
+      }
+      const { horn, eye } = motion.fasten(.5);
+      assert.ok(horn.z < eye.z);
+      motion.fasten(1);
+      assert.ok(world(button.anchor).distanceTo(closed) < .0001);
+      for (const [i, tip] of hands.entries()) assert.ok(at(tip).distanceTo(resting[i]) < .0001);
+    }
+  });
+
+  for (const coat of ['blazer', 'peacoat']) {
+    test(file + ' ' + coat + ' keeps the fastening above the underlap and below the roll', t => {
+      const figure = assembleHuman(base, { wardrobe: [coat, 'oxford_shirt', 'chinos'], quality: 'standard' });
+      t.after(() => figure.dispose());
+      const motion = createGarmentMotion(figure);
+      for (const [level, meshes] of figure.lod.entries()) {
+        figure.setLOD(level);
+        const { mesh, data: { forepart, panels } } = panel(figure, 'lapels');
+        const { mesh: tail, data: { forepart: lower } } = panel(figure, 'tails');
+        const shell = meshes.find(m => m.uuid === mesh.userData.coatInsert);
+        const onFace = (ids, { first, cols, rows }) =>
+          ids.every(i => i >= first && i < first + (cols + 1) * (rows + 1));
+        const seat = (raise, flex, lean) => ({
+          hip_l: { raise, abduct: 8 }, hip_r: { raise, abduct: 8 },
+          knee_l: { flex }, knee_r: { flex }, spine: { lean },
+        });
+        const reach = { shoulder_l: { raise: 60, abduct: 20 }, elbow_l: { flex: 61 } };
+        for (const joints of [{}, reach, seat(90, 90, 0), seat(100, 110, 13)]) {
+          figure.setPose({ joints });
+          motion.settle();
+          const hit = firstCrossing([mesh], [shell, mesh], {
+            includeA: (_, ids) => onFace(ids, forepart),
+            includeB: (m, ids) => m === shell || panels.some(leaf => onFace(ids, leaf)),
+          });
+          assert.ok(!hit, 'forepart crossing at LOD' + level + ' ' + hit?.point.toArray());
+          // On a horizontal lap, a depth offset along the standing
+          // front no longer separates the two layers below the waist.
+          const lap = firstCrossing([tail], [tail], {
+            includeA: (_, ids) => onFace(ids, lower),
+            includeB: (_, ids) => ids.every(i => i < lower.first),
+          });
+          assert.ok(!lap, 'lower overlap crossing at LOD' + level + ' ' + lap?.point.toArray());
+          if (joints.hip_l) {
+            separated([tail], meshes.filter(m => m.material.name === 'Garment_bottom'), 'coat against lap');
+          }
+
+          // An overlap entirely buried under the shell also passes the
+          // crossing test. Probe the actual depth at both button rows.
+          const { first, cols, rows } = forepart;
+          for (const y of [.15, .38]) for (const x of [.25, .6, .9]) {
+            const id = first + Math.round(y * rows) * (cols + 1) + Math.round(x * cols);
+            const p = mesh.localToWorld(mesh.getVertexPosition(id, new Vector3()));
+            const ray = new Raycaster(p, new Vector3(0, 0, -1));
+            const [inner] = ray.intersectObject(shell, false);
+            assert.ok(inner?.distance > .0003 && inner.distance < .012, 'unseated overlap at ' + p.toArray());
+          }
+        }
+      }
+    });
+  }
+
   for (const [top, side] of [['oxford_shirt', 'r'], ['blazer', 'l'], ['peacoat', 'r']]) {
     test(file + ' ' + top + ' clears a sports watch at rest and on a reach', t => {
       const socket = 'wrist_' + side;

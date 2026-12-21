@@ -9,9 +9,12 @@ const { clamp, lerp, smoothstep } = MathUtils;
 // Measure in the neutral stance. The base has splayed thighs and shins.
 // Leaving either angle in the draft makes the hem tilt when the leg stands.
 export function trouserBlock(figure, body, spec, share, cut) {
-  const belt = waist(figure), boots = !spec.shorts && share < .89;
+  // A slim shaft fits inside a plain hem. Elastic cuffs and bulky boots
+  // still stop above the collar.
+  const shaft = !spec.shorts && !spec.elastic && has(figure.recipe, 'chelsea_boot');
+  const belt = waist(figure), boots = !spec.shorts && !shaft && share < .89;
   const jogger = spec.style === 'jogger', denim = spec.style === 'denim';
-  const shod = boots || has(figure.recipe, 'court_sneaker', 'runner', 'shoes',
+  const shod = boots || shaft || has(figure.recipe, 'court_sneaker', 'runner', 'shoes',
     'derby', 'penny_loafer', 'block_heel', 'oxford_shoes');
   if (cut !== undefined && (spec.shorts || jogger || !['none', 'half', 'single'].includes(cut))) {
     throw new RangeError("Expected break 'none', 'half' or 'single' on long, non-elastic trousers");
@@ -75,7 +78,7 @@ export function trouserBlock(figure, body, spec, share, cut) {
   const slack = stack === 'single' ? .019 : stack === 'half' ? .007 : 0;
   const slope = boots ? .003 : .014 + .32 * slack;
   const drop = boots ? 0 : .0055;
-  return { belt, rise, fork, cap, hem, width, kneeWidth, opening, boots, stack, slack, slope, drop, shorts: spec.shorts,
+  return { belt, rise, fork, cap, hem, width, kneeWidth, opening, boots, shaft, stack, slack, slope, drop, shorts: spec.shorts,
     tapered, offset, depth, advance, contact: aboveAnkle - .012,
     hike: spec.shorts ? .041 : 0,
     front: front + ease, back: back - ease, legs: [left, right] };
