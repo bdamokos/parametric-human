@@ -23,7 +23,7 @@ const share = .5;
 // outline already stands a few millimetres proud, which the air takes back.
 // The armpit is full of folded cloth, pinched harder than the open sides.
 // Bare hands touch lightly and keep more air than a sleeve.
-const contact = { stiffness: 800, onset: .016, gap: -.006, fold: .006, pinch: 7, palm: .006 };
+const contact = { stiffness: 800, onset: .016, gap: -.008, fold: .006, pinch: 7, palm: .011 };
 // Radii of the paraboloids over the worn surface, in height and in depth.
 // A swinging arm is too heavy to dip into every hollow it passes, so the
 // surface is drawn flatter along its path.
@@ -51,8 +51,9 @@ function table(samples) {
   return t;
 }
 
-// Keep the outermost landmark in each narrow strip along and around the
-// arm and the trunk. Long edges get extra points between their ends.
+// Keep the outermost landmark in each narrow strip along and around the arm
+// and in each patch of the trunk's side, by height and depth. Long edges get
+// extra points between their ends.
 // Selected once from the fitted detailed meshes, so the LOD, the first pose
 // and the rendering tier make no difference.
 function calibrate(skeleton, surfaces) {
@@ -109,8 +110,8 @@ function calibrate(skeleton, surfaces) {
       } else {
         q.copy(p).sub(shoulder);
         if (-q.y < .2 * length || -q.y > 4 * length) return;
-        const sector = Math.round(Math.atan2(q.z, Math.abs(q.x)) * 18 / Math.PI);
-        keep(trunks[q.x > 0 ? 'l' : 'r'], Math.floor(q.y / strip) * 32 + sector, Math.hypot(q.x, q.z), joints, { mesh, i, end, t });
+        const column = Math.round(q.z / .02);
+        keep(trunks[q.x > 0 ? 'l' : 'r'], Math.floor(q.y / strip) * 64 + column, Math.abs(q.x), joints, { mesh, i, end, t });
       }
     }
     for (let i = 0; i < count; i++) if (!index || used[i]) {
