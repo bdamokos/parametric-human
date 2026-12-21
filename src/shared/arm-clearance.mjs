@@ -80,8 +80,8 @@ function calibrate(skeleton, surfaces) {
     // Coat tails count here even when excluded from seat and floor contact.
     if (mesh.skeleton !== skeleton || (mesh.userData.contact === false && !mesh.material.name?.startsWith('Garment_'))) continue;
     const { index, userData, attributes: { position, skinIndex, skinWeight } } = mesh.geometry;
-    const count = userData.sourceVertexCount ?? position.count, used = new Uint8Array(count);
-    if (index) for (const i of index.array) if (i < count) used[i] = 1;
+    const count = userData.sourceVertexCount ?? position.count, used = new Uint8Array(position.count);
+    if (index) for (const i of index.array) used[i] = 1;
     const at = (i, out) => Mesh.prototype.getVertexPosition.call(mesh, i, out).applyMatrix4(mesh.bindMatrix);
     const blend = new Map();
     function landmark(i, end, t) {
@@ -117,9 +117,11 @@ function calibrate(skeleton, surfaces) {
       at(i, p);
       landmark(i);
     }
-    if (index) for (let k = 0; k < index.count; k++) {
-      const i = index.array[k], end = index.array[k % 3 === 2 ? k - 2 : k + 1];
-      if (i >= count || end >= count) continue;
+    // A refined mesh lists the edges it split, each under its new midpoint.
+    const edges = userData.sourceEdges?.filter((_, k) => used[count + k])
+      ?? Array.from(index?.array ?? [], (i, k) => [i, index.array[k % 3 === 2 ? k - 2 : k + 1]]);
+    for (const [a, b] of edges) {
+      const i = Math.min(a, b), end = Math.max(a, b);
       const pieces = Math.ceil(at(i, from).distanceTo(at(end, to)) / strip);
       for (let n = 1; n < pieces; n++) {
         p.lerpVectors(from, to, n / pieces);
