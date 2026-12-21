@@ -148,7 +148,7 @@ function advance(dt, movingPoint, expressions) {
 }
 ```
 
-`stepRig(dt, morphs)` writes neck, head, eyes, blink and pupil controls directly. Pass any other expression weights in `morphs`. Its return value includes `binocular.l` and `binocular.r`, each with the actual eye angles and a `reached` flag. Render the resulting skeleton directly. Calling `setPose` again would replace the walking pose.
+`stepRig(dt, morphs)` writes neck, head, eyes, blink and pupil controls directly. Pass any other expression weights in `morphs`. Its return value includes `binocular.l` and `binocular.r`, each with the actual eye angles and a `reached` flag. The assembled figure's `updateOptics({ morphs, pupilSize }, binocular)` refreshes eyelids, waterlines and studio fibres from those angles. `stepRig` calls it automatically. Render the resulting skeleton directly. Calling `setPose` again would replace the walking pose.
 
 ## Head motion and the VOR
 

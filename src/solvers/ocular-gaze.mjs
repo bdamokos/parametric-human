@@ -883,7 +883,7 @@ function rigBinding(figure, driver) {
       place(neck, rest[1], qmul(trunk.q, qpow(turn, share)));
       place(head, rest[2], qmul(trunk.q, turn));
       const gaze = driver.lookAt(head.position.clone().fromArray(frame.pose.gaze));
-      figure.updateControls?.({ ...frame.pose, morphs: { ...morphs, ...frame.pose.morphs } });
+      figure.updateOptics?.({ ...frame.pose, morphs: { ...morphs, ...frame.pose.morphs } }, gaze);
       return { ...frame, binocular: gaze };
     },
   };

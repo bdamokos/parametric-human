@@ -590,3 +590,29 @@ for (const file of folder ? await readdir(folder) : []) {
     h.dispose();
   });
 }
+
+// Checking just the blink weight misses lashes and waterlines left floating
+// in space by an in-place driver that skips the optical surface update.
+for (const file of folder ? await readdir(folder) : []) {
+  if (!file.endsWith('_base.glb')) continue;
+  test(file + ' live blink carries studio lashes and waterlines with the lids', async () => {
+    const h = assembleHuman(await loadHuman(join(folder, file)), { quality: 'studio' });
+    h.setPose({});
+    const gaze = createOcularGaze({ ...quiet, figure: h, eyeDriver: createGazeDriver(h), blinkThreshold: -1000, luminance: 500 });
+    const read = () => ['waterline', 'lash_fibres'].map(name => close(h, name).geometry.attributes.position.array.slice());
+    const open = read();
+    gaze.look([1.2, 1.35, 1.8], { latency: 0 });
+    const frame = gaze.stepRig(.08), shut = read();
+    assert.equal(frame.blink, 1);
+    for (const [k, mesh] of shut.entries()) {
+      assert.ok(mesh.some((v, i) => Math.abs(v - open[k][i]) > .003), 'lid detail stayed open');
+    }
+    assert.ok(Math.abs(pupilRatio(h, 'l') - frame.pose.pupilSize) < .01);
+    gaze.stepRig(.7);
+    const down = read();
+    gaze.stepRig(0);
+    assert.deepEqual(read(), down);
+    for (const [k, mesh] of down.entries()) assert.ok(mesh.some((v, i) => Math.abs(v - shut[k][i]) > .003));
+    h.dispose();
+  });
+}

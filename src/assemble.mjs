@@ -150,7 +150,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     refinement.refine();
     return true;
   };
-  figure.updateControls = entry => {
+  function expressionFrame(entry) {
     const frame = { ...resting };
     for (const [name, value] of Object.entries(entry.morphs ?? {})) {
       if (!allowed.expression.has(name)) throw new RangeError('Not an expression target: ' + name);
@@ -158,6 +158,10 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     }
     // A wink on top of a blink must not push the lid past closed.
     for (const name of ['blink_l', 'blink_r']) if (frame[name]) frame[name] = Math.min(frame[name], 1 - (frame.blink ?? 0));
+    return frame;
+  }
+  figure.updateControls = entry => {
+    const frame = expressionFrame(entry);
     motion.restore();
     setWeights(meshes, frame);
     return Object.assign({}, ...installed.map(hook => hook.update?.(entry)));
@@ -177,7 +181,17 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
         cleanup.push(tintSkin(body, meta));
       }
     }
-    installed.push(installOptics(figure, r));
+    const optics = installOptics(figure, r);
+    installed.push(optics);
+    // Refresh a posed skeleton without resetting its limbs or cloth. Start
+    // from absolute expressions so repeated downward gaze cannot stack.
+    figure.updateOptics = (entry, gaze) => {
+      const frame = expressionFrame(entry);
+      const state = optics.update(entry);
+      setWeights(meshes, frame);
+      optics.afterPose({ gaze });
+      return state;
+    };
     for (const plugin of all) {
       const hook = plugin.install?.({
         figure, recipe: r, meta,
