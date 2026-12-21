@@ -175,7 +175,7 @@ export function shoulderFit(figure, { mesh, surface, skin, trim, fine }) {
       if (pass % 2) contact?.();
     }
   }
-  function drape({ cage, under, clear, trust, H }) {
+  function drape({ cage, under, clear, trust, H }, over) {
     const { P, S, F, C, ids, inner, fade } = cage;
     for (let n = 0; n < ids.length; n++) surface.read(ids[n], P, 3 * n);
     S.set(P);
@@ -208,7 +208,13 @@ export function shoulderFit(figure, { mesh, surface, skin, trim, fine }) {
       add(cage, C, .9);
     }
     film(cage, 8, contact);
-    for (let k = 0; k < 3 * inner; k++) S[k] = (P[k] - S[k]) * fade[floor(k / 3)];
+    // Above the shoulder the front of the armhole doubles over. Even out
+    // how far the cloth moves there, so that no sharp step folds it through.
+    for (let k = 0; k < S.length; k++) S[k] = k < 3 * inner ? (P[k] - S[k]) * fade[floor(k / 3)] : 0;
+    if (over) for (let pass = 0; pass < 12; pass++) {
+      curve(cage, S, F);
+      for (let k = 0; k < 3 * inner; k++) S[k] += .6 * over * F[k];
+    }
   }
   function store({ surface, mesh }, ids, saved, shift) {
     const { position } = mesh.geometry.attributes, p = new Float64Array(3);
@@ -245,10 +251,11 @@ export function shoulderFit(figure, { mesh, surface, skin, trim, fine }) {
       for (const part of [fine, fine.trim, trim]) part?.surface.refresh();
       at(up, 'neck_01').sub(at(origin, 'spine_01')).normalize();
       for (const [i, side] of ['l', 'r'].entries()) {
-        const lift = smoothstep(up.dot(at(axis, 'lowerarm_' + side).sub(at(origin, 'upperarm_' + side)).normalize()), -.86, -.42);
+        const rise = up.dot(at(axis, 'lowerarm_' + side).sub(at(origin, 'upperarm_' + side)).normalize());
+        const lift = smoothstep(rise, -.86, -.42);
         if (!lift) continue;
         const arm = arms[i] ??= prepare(frames[i]), { cage, riders } = arm;
-        drape(arm);
+        drape(arm, smoothstep(rise, .1, .5));
         for (let k = 0; k < cage.S.length; k++) cage.S[k] *= lift;
         for (const rider of riders) {
           const { cage: { S: moved }, cloth, on, starts, to, w, surface, shift } = rider;
