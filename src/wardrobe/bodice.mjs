@@ -53,12 +53,15 @@ function sample(ring, a) {
   return { p: c.p.clone().lerp(b.p, t), skin: mix(c.skin, b.skin, t) };
 }
 
+// Where two courses share their stations, lean the diagonals towards the
+// back on both sides. One direction all round would pucker the left flank.
 function join(bottom, top, indices) {
   let i = 0, j = 0;
   while (i < bottom.length || j < top.length) {
-    const next = (bottom[i]?.a ?? Infinity) <= (top[j]?.a ?? Infinity);
-    const a = bottom.at(i - 1).id, b = top.at(j - 1).id;
-    indices.push(a, next ? bottom[i++].id : top[j++].id, b);
+    const a = bottom[i]?.a ?? Infinity, b = top[j]?.a ?? Infinity;
+    const next = a < b || (a === b && a <= 0);
+    const low = bottom.at(i - 1).id, high = top.at(j - 1).id;
+    indices.push(low, next ? bottom[i++].id : top[j++].id, high);
   }
 }
 
@@ -114,7 +117,7 @@ function easeShoulder(geometry, inset, pit, level, wrap) {
 export function bodice(ctx, cover) {
   const { figure, simple, level, shoulder, belt, neck } = ctx;
   const { vertex, indices, finish, inset } = patternMesh();
-  const { waist, collar, depth } = seams(ctx, cover);
+  const { waist: hem, collar, depth } = seams(ctx, cover);
   const { panel, section, pit, heavy, span, mid } = foundation(ctx);
   const fine = !simple && !level, up = fine ? 24 : 12;
   const across = (ctx.spec.waistRise ? 3 : 2) * (fine ? 16 : 8);
@@ -127,9 +130,16 @@ export function bodice(ctx, cover) {
   function stitch(p, skin, d) {
     return { id: vertex(p, skin, d), p, skin };
   }
+  // Cloth that hangs below the waist has its own seam there. Space its
+  // stitches evenly; only a tucked top has to meet the trousers' corners.
+  const waist = ctx.spec.extend ? Array.from({ length: 2 * across }, (_, i) => {
+    const a = PI * (i / across - 1), v = sample(hem, a);
+    v.p.y = belt;
+    return { a, ...v };
+  }) : hem;
   for (const v of waist) v.id = vertex(v.p, v.skin, 0);
   let row = waist;
-  const lower = fine ? 24 : 12;
+  const lower = 24;
   const stretch = jersey(ctx.spec);
   const close = stretch && figure.meta.family === 'female';
   const rows = Array.from({ length: lower + 1 }, (_, j) => {

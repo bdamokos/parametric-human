@@ -290,10 +290,13 @@ export function tailor(figure, geometry, inset, level, slot, main, trim, full, f
       } else cloth(ring);
     }
   }
+  const waist = ({ p }) => p.y < belt + .09 && Math.abs(p.x) < shoulder.x * 1.4;
   function bands(ring) {
     if (ring.length < 3) return;
     const rib = zip ? .037 : full ? .030 : .016;
-    if (ring.every(v => v.depth > rib + .003)) return panel(ring);
+    // Cloth sewn on below the waist replaces the rib there. Keep its courses
+    // whole: a strip cut from a coarse chord would pucker as the seam is shaped.
+    if (ring.every(v => v.depth > rib + .003) || (finish?.sewn && ring.every(waist))) return panel(ring);
     const edges = [[.002, 6], [rib - .004, 1], [rib - .002, 6], [rib, 1]];
     // A close parallel row confines the transition from rib to body dye
     // to the actual stitch width, even on a large coarse triangle.
