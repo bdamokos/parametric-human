@@ -347,7 +347,8 @@ function net(meshes, belt, isArm, cut, closed) {
     }
     if (r < rows - 1) hinges.push(j, at(r + 2, c));
   }
-  return { parts, count, near, share, tucked, bodice, samples: Float64Array.from([...face, ...backing]), faced: face.length, corners, mix, pattern, cols, rows, bottom,
+  const trims = pieces.filter(p => p.extent < .06).map(({ list, low, high }) => ({ list, centre: low.map((v, a) => .5 * (v + high[a])) }));
+  return { parts, count, trims, near, share, tucked, bodice, samples: Float64Array.from([...face, ...backing]), faced: face.length, corners, mix, pattern, cols, rows, bottom,
     straight: edges.length / 2, edges: Int32Array.from([...edges, ...shears]), hinges: Int32Array.from(hinges),
     cells: Int32Array.from(cells), ring: Int32Array.from(ring) };
 }
@@ -396,7 +397,7 @@ function contact(figure, level, panels, cut, closed) {
   // A tucked top ends at the waistband and has nothing beneath it.
   const cloth = net(top, belt, isArm, cut, closed);
   if (!cloth) return null;
-  const { parts, count, near, share, tucked, bodice, samples, faced, corners, mix, pattern, cols, straight, edges, hinges, ring, cells } = cloth;
+  const { parts, count, trims, near, share, tucked, bodice, samples, faced, corners, mix, pattern, cols, straight, edges, hinges, ring, cells } = cloth;
   const under = innerSurface(inner, cloth.bottom - .46, belt + blend[1], cut, isArm), size = pattern.length / 3;
   if (!under.parts.length) return null;
 
@@ -788,7 +789,7 @@ function contact(figure, level, panels, cut, closed) {
   // ends until the lap is in order again.
   const rise = new Float64Array(count), placed = new Float64Array(3 * count), lap = closed ? null : overlap();
   function overlap() {
-    const upper = new Uint8Array(count), beneath = [], edges = [], used = new Set();
+    const upper = new Uint8Array(count), beneath = [], edges = [], used = new Set(), sewn = new Map();
     let low = Infinity;
     panels.forEach(({ kind, mesh, data: { forepart } = {} }) => {
       const m = parts.findIndex(part => part.mesh === mesh);
@@ -816,8 +817,18 @@ function contact(figure, level, panels, cut, closed) {
       }
     });
     if (!beneath.length) return null;
-    const vertices = Uint32Array.from(new Set([...edges, ...beneath]));
-    return { edges: Uint32Array.from(edges), vertices, points: Uint32Array.from(new Set(edges)), field: triangleField(Uint32Array.from(beneath), placed) };
+    const vertices = Uint32Array.from(new Set([...edges, ...beneath])), points = Uint32Array.from(new Set(edges));
+    // A button or a tab rides on the stitches around it.
+    const riders = [];
+    parts.forEach(({ mesh, ids }, m) => ids.forEach((i, v) => {
+      if (upper[offsets[m] + v]) sewn.set(offsets[m] + v, cut.get(mesh).subarray(3 * i, 3 * i + 3));
+    }));
+    for (const { list, centre } of trims) {
+      if (list.some(i => upper[i])) continue;
+      const close = Array.from(points, i => [Math.hypot(...centre.map((v, a) => v - sewn.get(i)[a])), i]).sort((a, b) => a[0] - b[0]).slice(0, 6);
+      if (close[0][0] < .02) riders.push({ list, on: close.map(([, i]) => i) });
+    }
+    return { edges: Uint32Array.from(edges), vertices, points, riders, field: triangleField(Uint32Array.from(beneath), placed) };
   }
   function order() {
     const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
@@ -845,6 +856,10 @@ function contact(figure, level, panels, cut, closed) {
       }
       rise[i / 3] = Math.max(rise[i / 3], push);
       rise[j / 3] = Math.max(rise[j / 3], push);
+    }
+    for (const { list, on } of lap.riders) {
+      const lift = Math.max(...on.map(i => rise[i]));
+      for (const i of list) rise[i] = lift;
     }
   }
   function place(i) {
