@@ -26,7 +26,9 @@ export function trouserBlock(figure, body, spec, share, cut) {
   const shaft = has(figure.recipe, 'hiking_boot') ? .080 : has(figure.recipe, 'chelsea_boot', 'high_top') ? .068 : 0;
   const stack = long && (shaft || has(figure.recipe, 'court_sneaker', 'runner', 'shoes', 'derby',
     'penny_loafer', 'block_heel', 'oxford_shoes', 'evening_pump')) && (cut ?? (denim ? 'single' : 'half'));
-  const aboveAnkle = jogger ? .046 : stack ? lengths[stack] : .012;
+  // A pump pitches the instep forward and down, away from the hem.
+  const raise = has(figure.recipe, 'evening_pump') ? .014 : 0;
+  const aboveAnkle = jogger ? .046 : stack ? lengths[stack] - raise : .012;
   const tapered = spec.pressed || denim;
   function leg(side, sign) {
     const point = name => worldPoint(figure.bones[name + '_' + side]);

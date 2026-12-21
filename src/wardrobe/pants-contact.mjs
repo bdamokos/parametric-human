@@ -1,20 +1,23 @@
 // Signed distance to the shoe, the foot and the lower leg. The part that
 // turns at the ankle and the part that stays with the shin have a field
 // each. Leather between the two belongs to both.
-import { Vector3 } from 'three';
+import { Vector3, Vector4 } from 'three';
 
 const { floor, ceil, max, min, sqrt, hypot } = Math;
 const cell = .0055, gap = 3;
 
+const apart = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2;
+
 // Sample every triangle more finely than the lattice. The closest sample
 // on the outside of the solid stands in for the surface.
 function sample(points, faces) {
-  const list = [];
+  const list = [], share = [];
   const split = (a, b, c, depth) => {
-    const ab = a.distanceToSquared(b), bc = b.distanceToSquared(c), ca = c.distanceToSquared(a);
+    const ab = apart(a, b), bc = apart(b, c), ca = apart(c, a);
     const longest = max(ab, bc, ca);
     if (longest < (.8 * cell) ** 2 || depth > 9) {
       list.push((a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, (a.z + b.z + c.z) / 3);
+      share.push((a.w + b.w + c.w) / 3);
       return;
     }
     if (longest === ab) { const m = a.clone().lerp(b, .5); split(a, m, c, depth + 1); split(m, b, c, depth + 1); }
@@ -22,12 +25,12 @@ function sample(points, faces) {
     else { const m = c.clone().lerp(a, .5); split(a, b, m, depth + 1); split(m, b, c, depth + 1); }
   };
   for (const [a, b, c] of faces) split(points[a], points[b], points[c], 0);
-  for (const p of points) if (p) list.push(p.x, p.y, p.z);
-  return Float32Array.from(list);
+  for (const p of points) if (p) { list.push(p.x, p.y, p.z); share.push(p.w); }
+  return { at: Float32Array.from(list), share };
 }
 
 export function distanceField(points, faces) {
-  const at = sample(points, faces), count = at.length / 3;
+  const { at, share } = sample(points, faces), count = at.length / 3;
   if (!count) return null;
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < at.length; i++) {
@@ -79,14 +82,24 @@ export function distanceField(points, faces) {
     }
   }
   sweep(1); sweep(-1); sweep(1);
-  const value = new Float32Array(size);
-  for (let n = 0; n < size; n++) value[n] = solid[n] ? -sqrt(distance[n]) : min(.1, sqrt(distance[n]));
+  const value = new Float32Array(size), blend = new Float32Array(size);
+  for (let n = 0; n < size; n++) {
+    blend[n] = nearest[n] < 0 ? 0 : share[nearest[n]];
+    value[n] = solid[n] ? -sqrt(distance[n]) : min(.1, sqrt(distance[n]));
+  }
   const [ox, oy, oz] = low;
-  // Trilinear distance and its gradient. Report nothing beyond the lattice.
-  return (x, y, z, normal) => {
+  // The calf's share in the nearest leather, for undoing a skin blend.
+  function weight(x, y, z) {
+    const i = floor((x - ox) / cell + .5), j = floor((y - oy) / cell + .5), k = floor((z - oz) / cell + .5);
+    return i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz ? 0 : blend[i + row * j + slab * k];
+  }
+  // Trilinear distance and its gradient. Report nothing well
+  // clear of the leather.
+  function contact(x, y, z, normal) {
     x = (x - ox) / cell; y = (y - oy) / cell; z = (z - oz) / cell;
     if (!(x > 0 && y > 0 && z > 0 && x < nx - 1 && y < ny - 1 && z < nz - 1)) return Infinity;
     const i = floor(x), j = floor(y), k = floor(z), n = i + row * j + slab * k;
+    if (value[n] > 4 * cell) return Infinity;
     x -= i; y -= j; z -= k;
     const a = value[n], b = value[n + 1], c = value[n + row], d = value[n + row + 1];
     const e = value[n + slab], f = value[n + slab + 1], g = value[n + slab + row], h = value[n + slab + row + 1];
@@ -97,7 +110,8 @@ export function distanceField(points, faces) {
     const scale = 1 / (hypot(gx, gy, gz) || 1);
     normal[0] = gx * scale; normal[1] = gy * scale; normal[2] = gz * scale;
     return lo + (hi - lo) * z;
-  };
+  }
+  return { contact, weight };
 }
 
 // Sort one leg's skin and leather by joint. A shaft bends around the
@@ -109,20 +123,21 @@ export function footColliders(figure, meshes, leg, reach, loose) {
   const calves = new Set(['calf_', 'calf_half_'].map(k => figure.skeleton.bones.indexOf(figure.bones[k + leg.side])));
   for (const { mesh, position, skinIndex, skinWeight, index } of meshes) {
     const skip = new Uint8Array(position.length / 3);
-    for (const { mesh: owner, start, sides, rings } of loose) if (owner === mesh) skip.fill(1, start, start + sides * rings);
+    for (const { mesh: owner, cord } of loose) if (owner === mesh) skip.fill(1, cord.start, cord.start + cord.sides * cord.rings);
     const a = foot.points.length, own = [];
-    const p = new Vector3();
+    const p = new Vector4();
     for (let i = 0; i < position.length / 3; i++) {
-      p.fromArray(position, 3 * i);
+      p.set(position[3 * i], position[3 * i + 1], position[3 * i + 2], 0);
       own[i] = 0;
       if (p.x * leg.sign <= 0 || skip[i]) continue;
-      p.sub(leg.ankle);
+      p.x -= leg.ankle.x; p.y -= leg.ankle.y; p.z -= leg.ankle.z;
       let w = 0;
       for (let k = 0; k < 4; k++) if (calves.has(skinIndex.getComponent(i, k))) w += skinWeight.getComponent(i, k);
-      const q = p.clone().applyQuaternion(inverse);
+      const q = new Vector3().copy(p).applyQuaternion(inverse);
+      p.w = w;
       if (q.y > reach) continue;
-      if (w < .85) { foot.points[a + i] = p.clone(); own[i] |= 1; }
-      if (w > .15) { shin.points[a + i] = q; own[i] |= 2; }
+      if (w < .97) { foot.points[a + i] = p.clone(); own[i] |= 1; }
+      if (w > .6) { shin.points[a + i] = new Vector4(q.x, q.y, q.z, 1); own[i] |= 2; }
     }
     foot.points.length = shin.points.length = a + own.length;
     for (let k = 0; k < index.length; k += 3) {
