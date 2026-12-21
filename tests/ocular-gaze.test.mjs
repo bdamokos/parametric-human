@@ -874,3 +874,14 @@ test('walking into a reading or inspection scan uses the actual line of sight at
     assert.ok(head < 265 && eyes < 850, mode + ' at ' + hz + ' Hz, head ' + head + ', eyes ' + eyes);
   }
 });
+
+test('recorded glances delayed by a correction acquire the view at the actual onset', () => {
+  const shifts = Array.from({ length: 7 }, (_, i) => ({ t: i / 2, target: ahead(i % 2 ? -40 : 60, 0, 4) }));
+  const motion = t => ({ root: { yaw: Math.PI * Math.max(0, Math.min(1, t / 3)), z: t } });
+  const plan = planGazeShifts({ ...quiet, shifts, seed: 0 });
+  for (const hz of [60, 480]) {
+    const { eyes, head, last } = continuity(hz, 4, (_, t) => sampleOcularGaze(plan, t, motion));
+    assert.equal(last.fixation, shifts.length - 1);
+    assert.ok(eyes < 900 && head < 265, hz + ' Hz, eyes ' + eyes + ', head ' + head);
+  }
+});

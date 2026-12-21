@@ -350,7 +350,7 @@ function append(plan, target, fields) {
     prev.head = state.head;
     prev.target = pursuitPoint(state);
   }
-  const view = fields.view ?? (plan.scan?.start === k ? plan.scan.view : undefined);
+  const view = fields.viewAt?.(onset) ?? fields.view ?? (plan.scan?.start === k ? plan.scan.view : undefined);
   const frame = view?.frame ?? plan.frame;
   const headFrom = view?.head ?? prev.head;
   const eye = view?.eye ?? eyesAt(plan, frame, headFrom);
@@ -939,7 +939,7 @@ function programFor(plan, motion) {
     if (e.samples) {
       for (const { observed, target } of e.samples) observe(moving, observed, target, at(observed));
     } else {
-      append(moving, e.target, { onset: e.onset, view: at(e.onset) });
+      append(moving, e.target, { onset: e.onset, viewAt: at });
     }
   }
   cache.set(motion, moving);
