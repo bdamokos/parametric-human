@@ -189,9 +189,11 @@ export function sleeveShell(profile, { cuff, length, seed = 1 }) {
         const f = (1 + z) / 2, a = lerp(ao, ai, f), w = lerp(wo, wi, f), k = 3 * (j * M + i);
         // Rolls leave the crook as a fan. The first are the deepest and run
         // far round the sides, the later ones lie wider apart and die out.
-        const roll = log(1 + max(-.03, tau - .020 - .0075 * broad * (1 - sg * seed) * smoothstep(tau, 0, .02) + .010 * abs(c)) / (.10 * broad)) / .26 + .16 * c * seed;
+        const onset = .020 + .0075 * broad * (1 - sg * seed) * smoothstep(tau, 0, .02) - .010 * abs(c);
+        const roll = log(1 + max(-.03, tau - onset) / (.10 * broad)) / .26 + .16 * c * seed;
         const near = exp(-tau / .09), side = smoothstep(sin(q), lerp(-.35, -.95, near), lerp(.6, .1, near));
-        const lift = slack * free * side * (.008 * near * (cos(2 * PI * roll) + .4 * broad) + broad * .002 * sin(t / (.0083 * broad) - 1.7 * c + seed));
+        const lift = slack * free * side * (.008 * near * (cos(2 * PI * roll) + .4 * broad)
+          + broad * .002 * sin(t / (.0083 * broad) - 1.7 * c + seed));
         P[k] = a * C + w * S;
         P[k + 1] = sg * (a * S - w * C);
         P[k + 2] = r * c * wide;

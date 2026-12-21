@@ -156,8 +156,7 @@ export function elbowFit({ mesh, data }, surface, drapes) {
       // Folds pressed into the cut flatten where the shell folds instead,
       // and the filling where the point of the elbow stretches it.
       site[o + 4] = proud * (1 - lerp(.45 + .5 * drape.fill, .8, smoothstep(sin(angle), -.4, .4)) * (1 - smoothstep(abs(t), .06, .11)));
-      // The cap, the web under the arm and the sewn cuff are left as they
-      // hang.
+      // The cap, the web under the arm and the sewn cuff stay as they hang.
       site[o + 5] = smoothstep(t0, -reach + .05, -reach + .175) * smoothstep(influence, .5, 1) * (1 - smoothstep(r0, .10, .125))
         * (1 - smoothstep(proud, .012, .045)) * (1 - smoothstep(t0, arm.cuff - .060, arm.cuff - .036));
       // Above the biceps the cap follows the helper bones. Add only the

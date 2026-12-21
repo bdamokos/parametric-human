@@ -3,6 +3,7 @@ import { worldPoint } from '../math.mjs';
 
 const { smoothstep } = MathUtils;
 const { sqrt, min, max, abs, floor, sign } = Math;
+
 // Nearest of a set of points, by a grid no finer than the search radius.
 function nearest(points, ids, reach) {
   const cells = new Map(), cell = v => floor(v / reach);
@@ -52,13 +53,15 @@ export function shoulderFit(figure, { mesh, surface, skin, trim, fine }) {
   // over the cap, and before the first section that turns with the forearm.
   function patch(mesh, surface, { joint, pit, along }) {
     const { attributes, index: { array: index } } = mesh.geometry, cut = cuts.get(mesh.geometry);
-    const line = joint.clone().sub(pit), p = new Vector3(), q = new Vector3(), o = new Vector3(), ids = [], free = [], slot = new Map(), turning = new Set();
+    const line = joint.clone().sub(pit), p = new Vector3(), q = new Vector3(), o = new Vector3();
+    const ids = [], free = [], slot = new Map(), turning = new Set();
     for (let i = 0; i < cut.length / 3; i++) {
       p.fromArray(cut, 3 * i);
       const down = q.subVectors(p, joint).dot(along);
       p.sub(pit);
-      const up = p.dot(line) / line.lengthSq(), s = MathUtils.clamp(up, 0, 1);
-      const w = (1 - smoothstep(p.addScaledVector(line, -s).length(), .08, .18)) * (1 - smoothstep(down, .09, .15)) * (1 - smoothstep(up, .6, 1.2));
+      const rise = p.dot(line) / line.lengthSq(), s = MathUtils.clamp(rise, 0, 1);
+      const w = (1 - smoothstep(p.addScaledVector(line, -s).length(), .08, .18))
+        * (1 - smoothstep(down, .09, .15)) * (1 - smoothstep(rise, .6, 1.2));
       if (weight(attributes, i, 'lowerarm_')) turning.add(i);
       if (!w || turning.has(i)) continue;
       slot.set(i, ids.push(i) - 1);
@@ -81,8 +84,10 @@ export function shoulderFit(figure, { mesh, surface, skin, trim, fine }) {
     }
     const n = ids.length, pairs = [...edges.values()], count = new Float64Array(n);
     for (const [a, b, w] of pairs) { count[a] += w; count[b] += w; }
-    return { mesh, surface, cut, ids: Uint32Array.from(ids), inner, free: Float64Array.from(free, w => smoothstep(w, 0, .6)), fade: free,
-      count: count.map(c => 1 / c), hold: Float64Array.from(pairs, e => e[2]), shaded: surface.around(ids.slice(0, inner), free.map(w => smoothstep(w, 0, .5))), saved: new Float32Array(3 * inner),
+    return { mesh, surface, cut, ids: Uint32Array.from(ids), inner, saved: new Float32Array(3 * inner),
+      free: Float64Array.from(free, w => smoothstep(w, 0, .6)), fade: free,
+      shaded: surface.around(ids.slice(0, inner), free.map(w => smoothstep(w, 0, .5))),
+      count: count.map(c => 1 / c), hold: Float64Array.from(pairs, e => e[2]),
       A: Uint32Array.from(pairs, e => 3 * e[0]), B: Uint32Array.from(pairs, e => 3 * e[1]),
       C: new Float64Array(3 * n), P: new Float64Array(3 * n), S: new Float64Array(3 * n), F: new Float64Array(3 * n) };
   }
