@@ -114,7 +114,25 @@ function jacket(panel, tail, surface) {
     const horn = world(button.anchor);
     return { eye, horn, hand, open, hold: hold(), rim: rim() };
   }
-  return { apply, restore() { for (const piece of pieces) piece.restore(); } };
+  const restore = () => { for (const piece of pieces) piece.restore(); };
+  // The pattern of the outfit with the fronts drawn fully apart. It is asked
+  // for while they are held open, so everything is put back as it was.
+  function part(cut) {
+    const cloth = [mesh, layers[0], tail.mesh], parted = new Map(cut), geometries = cloth.map(m => m.geometry.attributes);
+    const copy = () => geometries.map(({ position, normal }) => [position.array.slice(), normal.array.slice()]);
+    const write = kept => geometries.forEach(({ position, normal }, i) => { position.array.set(kept[i][0]); normal.array.set(kept[i][1]); });
+    const shown = copy();
+    restore();
+    const base = copy();
+    for (const m of cloth) m.geometry.attributes.position.array.set(cut.get(m));
+    apply(1);
+    for (const m of cloth) parted.set(m, m.geometry.attributes.position.array.slice());
+    write(base);
+    for (const piece of pieces) piece.save();
+    write(shown);
+    return parted;
+  }
+  return { apply, restore, part };
 }
 
 // Work in the palm frame of solveFingerGrasp: a finger bent by an angle has
@@ -266,6 +284,7 @@ export function buttonAction(figure, panels, surface) {
       arms.apply(t, pose);
       return pose;
     },
+    part: cut => active.part(cut),
     contacts: () => arms.arms.map(arm => arm.digits.map(arms.world)),
     restore() { active?.restore(); active = null; arms.restore(); },
   };

@@ -198,7 +198,8 @@ export function createGarmentMotion(figure) {
       for (const apply of piece.apply) apply(frame);
       if (!frame.hidden) piece.surface.update();
     }
-    layers.settle(+figure.lod[1].some(mesh => mesh.visible && !figure.lod[0].includes(mesh)), fastening?.open > 0);
+    // Halfway through the action the fronts no longer overlap.
+    layers.settle(+figure.lod[1].some(mesh => mesh.visible && !figure.lod[0].includes(mesh)), fastening?.open > .5 ? button.part : null);
     fresh = false;
     return fastening;
   }

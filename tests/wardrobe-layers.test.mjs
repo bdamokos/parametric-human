@@ -140,12 +140,15 @@ for (const file of folder ? await readdir(folder) : []) {
           }
 
           // An overlap entirely buried under the shell also passes the
-          // crossing test. Probe the actual depth at both button rows.
+          // crossing test. Probe the actual depth at both button rows, square
+          // to the cloth, since the lower row may lie flat on the lap.
           const { first, cols, rows } = forepart;
+          const world = id => mesh.localToWorld(mesh.getVertexPosition(id, new Vector3()));
           for (const y of [.15, .38]) for (const x of [.25, .6, .9]) {
             const id = first + Math.round(y * rows) * (cols + 1) + Math.round(x * cols);
-            const p = mesh.localToWorld(mesh.getVertexPosition(id, new Vector3()));
-            const ray = new Raycaster(p, new Vector3(0, 0, -1));
+            const p = world(id), across = world(id + 1).sub(world(id - 1));
+            const inward = across.cross(world(id + cols + 1).sub(world(id - cols - 1))).normalize();
+            const ray = new Raycaster(p, inward.multiplyScalar(-Math.sign(inward.z + .5 * inward.y)));
             const [inner] = ray.intersectObject(shell, false);
             assert.ok(inner?.distance > .0003 && inner.distance < .012, 'unseated overlap at ' + p.toArray());
           }
