@@ -960,21 +960,22 @@ function contact(figure, level, panels, cut, closed) {
   }
 
   // Take the settled cloth back through the skin blend into the pattern.
-  const shifted = new Uint8Array(size);
+  // A stitch moves with any of the nine nodes around its middle one.
+  const stirred = new Uint8Array(size);
   function apply() {
     const ordered = seated && lap;
     if (ordered) order();
-    for (let j = 0; j < size; j++) {
-      const k = 3 * j;
-      shifted[j] = Math.abs(now[k] - start[k]) + Math.abs(now[k + 1] - start[k + 1]) + Math.abs(now[k + 2] - start[k + 2]) > 1e-6;
+    stirred.fill(0);
+    for (let j = 0, k = 0; j < size; j++, k += 3) {
+      if (!(Math.abs(now[k] - start[k]) + Math.abs(now[k + 1] - start[k + 1]) + Math.abs(now[k + 2] - start[k + 2]) > 1e-6)) continue;
+      const c = j % cols, row = j - c, left = (c + cols - 1) % cols, right = (c + 1) % cols;
+      for (let r = Math.max(0, row - cols); r <= row + cols && r < size; r += cols) stirred[r + left] = stirred[r + c] = stirred[r + right] = 1;
     }
     parts.forEach(({ mesh, ids }, m) => {
       const { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes, p = position.array, n = normal.array;
       for (let v = 0; v < ids.length; v++) {
-        const o = offsets[m] + v, at = slots * o, q = 3 * o;
-        let still = !(tucked[o] && seated);
-        for (let k = at; still && k < at + slots; k++) still = !shifted[near[k]];
-        if (still) continue;
+        const o = offsets[m] + v, q = 3 * o;
+        if (!stirred[near[slots * o + 4]] && !(tucked[o] && seated)) continue;
         if (!ordered || !lap.settled[o]) place(o);
         let dx = placed[q] - points[q], dy = placed[q + 1] - points[q + 1], dz = placed[q + 2] - points[q + 2];
         if (ordered && rise[o]) {
