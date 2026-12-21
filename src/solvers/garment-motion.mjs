@@ -7,6 +7,7 @@ import { skirtMotion } from './garment-skirt.mjs';
 import { trouserMotion } from './garment-trousers.mjs';
 import { sleeveMotion } from './garment-sleeves.mjs';
 import { lapelMotion } from './garment-lapels.mjs';
+import { buttonAction } from './garment-buttons.mjs';
 import { tailMotion } from './garment-tails.mjs';
 
 const factories = { lapels: lapelMotion, cords: cordMotion, skirt: skirtMotion, tails: tailMotion, trousers: trouserMotion, sleeve: sleeveMotion };
@@ -146,13 +147,16 @@ export function createGarmentMotion(figure) {
   let sample = motionFrame(figure, state.controls), fresh = true;
   let pieces = [], panelCount = 0;
   const active = [];
+  let button, progress = 0;
 
   function restore() {
     for (const patch of active) patch.restore();
     active.length = 0;
+    button?.restore();
   }
   function reset() {
     restore();
+    progress = 0;
     fresh = true;
   }
   function dispose() {
@@ -160,7 +164,7 @@ export function createGarmentMotion(figure) {
     reset();
     pieces.length = 0;
     state.owner = null;
-    state = sample = figure = null;
+    state = sample = figure = button = null;
   }
   function step(seconds) {
     if (!state) throw new Error('Garment motion has been disposed');
@@ -177,6 +181,7 @@ export function createGarmentMotion(figure) {
     // it analytically, and a long pause invalidates the history altogether.
     const settle = fresh || seconds > .25;
     const frame = sample(seconds, settle);
+    const fastening = progress ? button.apply(progress) : null;
     for (const piece of pieces) {
       // Advance the springs at both levels, but only deform the visible mesh.
       frame.hidden = !piece.mesh.visible;
@@ -188,11 +193,21 @@ export function createGarmentMotion(figure) {
       if (!frame.hidden) piece.surface.update();
     }
     fresh = false;
+    return fastening;
+  }
+  // Sample an explicit, reversible dressing action. A pose change never
+  // operates the button. The released state survives sitting and rising.
+  function dressing(t, closing) {
+    if (!state) throw new Error('Garment motion has been disposed');
+    if (!Number.isFinite(t) || t < 0 || t > 1) throw new RangeError('Expected button progress in [0, 1]');
+    button ??= buttonAction(figure, state.panels, surface);
+    progress = closing ? 1 - t : t;
+    return step(0);
   }
   function settle() {
-    reset();
-    step(0);
+    fresh = true;
+    return step(0);
   }
   state.owner = { restore, dispose };
-  return { step, settle, reset, dispose };
+  return { step, settle, unbutton: t => dressing(t, false), fasten: t => dressing(t, true), reset, dispose };
 }

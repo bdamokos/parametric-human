@@ -1,3 +1,4 @@
+import { releasePattern } from './coat-release.mjs';
 import { facedPanel } from './notions.mjs';
 import { selected } from './patterns.mjs';
 import { Color, MathUtils, Vector3 } from 'three';
@@ -269,38 +270,52 @@ function fastening(ctx, cut) {
   // lifts the outer cloth, with the unoccupied eye just past centre.
   const loose = -.029 * hand;
   const ease = (x, y) => peak || cut.single ? 0
-    : .0053 * (1 - smoothstep(Math.hypot(x - loose, y - lower), .010, .021));
+    : .0029 * (1 - smoothstep(Math.hypot(x - loose, y - lower), .010, .039));
   // Keep the 5 mm stitch spacing over the waist folds on both LODs.
-  const rows = peak ? 64 : 48;
+  const rows = peak ? 64 : 49;
   const width = turn.at(-1)[0], far = edge(0) + width;
   const waistRows = peak ? 40 : 20;
-  cut.forepart = { first: ctx.vertexCount(), cols, rows };
+  // The upper horn passes through a worked horizontal slit. The two
+  // lips have independent stitches, joined again outside the keyhole.
+  const left = turn.findLastIndex(([x]) => x <= .020);
+  const right = turn.findIndex(([x]) => x >= .043);
+  cut.forepart = { first: ctx.vertexCount(), cols, rows, waistRows, left, right };
   grid(cols, rows, (u, v) => {
     const [x, h] = turn[Math.round(u * cols)];
-    const row = Math.round(v * rows);
+    const course = Math.round(v * rows);
+    const row = !peak && course > waistRows ? course - 1 : course;
     const y = start * row / waistRows;
     const line = row <= waistRows ? { x: edge(y) / sx, y }
       : cut.join((peak ? .63 : .62) * (row - waistRows) / (rows - waistRows));
     const offset = lerp(line.x, far / sx, x / width);
     const p = face(hand * offset, line.y, h);
+    if (!peak && row === waistRows) {
+      const room = .0003 + .00195 * (1 - smoothstep(Math.abs(p.x), .006, .018));
+      p.y += course === waistRows ? -room : room;
+    }
     const stitch = seam.get(Math.fround(p.x)), d = p.y - ctx.belt;
     if (stitch && d < .023) p.z = lerp(stitch.z + d * stitch.slope, p.z, smoothstep(d, .004, .023));
     p.z += ease(p.x, line.y);
     return p;
-  }, u => shade(main, !u ? .61 : u * cols < 2 ? .87 : 1));
+  }, u => shade(main, !u ? .61 : u * cols < 2 ? .87 : 1),
+  peak ? undefined : { skip: (i, j) => j === waistRows + 1 && i > left && i <= right });
   if (peak) return;
+  cut.buttons = [];
   for (const y of cut.single ? [start] : [lower, start]) {
+    const eye = ctx.vertexCount();
     // The eye sits on the centre line under the shank. The worked slit
     // extends into the forepart, a few millimetres past the button rim.
     buttonhole(ctx, (x, dy, h) => {
-      const offset = hand * (.0085 - x);
+      const offset = hand * ((y === start ? 0 : .0085) - x);
       return face(offset / sx, y + dy, .0029 + ease(offset, y + dy) + h * .55);
-    }, shade(main, .91), .023, .0023);
+    }, shade(main, .91), .023, .0023, y === start);
     // The unfastened underlap has sprung out towards the cutaway.
     // Part of the horn rim peeks out beyond the unoccupied eye.
     const lift = y === lower ? .0001 : .0037;
     const centre = y === lower ? loose : 0;
-    sewButton(ctx, (x, dy, h) => face((x + centre) / sx, y + dy, lift + h), .0098, 'horn', .14 + y * 4);
+    const first = ctx.vertexCount();
+    const disc = sewButton(ctx, (x, dy, h) => face((x + centre) / sx, y + dy, lift + h), .0098, 'horn', .14 + y * 4);
+    cut.buttons.push({ eye, first, disc, end: ctx.vertexCount(), centre, y });
   }
 }
 
@@ -342,9 +357,10 @@ export function tailoredFront(details, ctx, peak = false) {
     }
   }
   fastening(ctx, cut);
+  if (!peak) cut.closure = releasePattern(ctx, cut);
   if (!peak) cut.square = breastPocket(ctx, face, cut.single ? .067 : .075);
   const layers = !peak || selected(ctx.recipe, 'oxford_shirt') ? oxford(ctx, cut, cuffs) : ribInsert(ctx, cut);
-  ctx.panel('lapels', { layers, panels: cut.panels, forepart: cut.forepart, belt: cut.belt, sy: cut.sy,
+  ctx.panel('lapels', { layers, panels: cut.panels, forepart: cut.forepart, closure: cut.closure, belt: cut.belt, sy: cut.sy,
     throat: cut.throat, gorge: cut.gorge, start: cut.start, peak });
   strip([0, .0005], [0, .439], .0022, shade(main, .62), .002, reverse);
 }
