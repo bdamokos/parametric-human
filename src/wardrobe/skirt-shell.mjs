@@ -340,11 +340,10 @@ export function skirtShell(figure, body, level, material, own, paired, pattern, 
   // The sash turns back on itself. Unroll the knot and its ends along
   // their own cutting lines so the grain follows the folds.
   for (const grid of ties) panelGrain(positions, geometry.attributes.uv.array, ...grid);
-  motionPanel(figure, mesh, 'skirt', { fit, cloth, tails,
-    fabric: pattern.weave, flare: pattern.flare });
+  motionPanel(figure, mesh, 'skirt', { fit, cloth, tails, flare: pattern.flare, flared: Boolean(draft.panel) });
   const depth = i => belt - points[3 * i + 1];
   // Keep the legs a little way up inside the opening for low camera angles.
-  const opening = length - .13;
+  const opening = length - (wrap ? .19 : .085);
   const restore = hideCovered(body, i => !arm(i) && depth(i) > (paired ? -.08 : 0) && depth(i) < opening, {
     tuck: i => clamp(depth(i) * .5, 0, .012),
   });

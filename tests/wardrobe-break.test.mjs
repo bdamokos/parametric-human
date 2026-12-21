@@ -11,7 +11,7 @@ const vertex = (mesh, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix
 
 // The last course before the facing turns inside has the longest drop
 // in pattern space. Follow that edge around the finished, skinned leg.
-function checkHem(mesh, leather, sign) {
+function checkHem(mesh, leather, sign, widest) {
   const { uv, position } = mesh.geometry.attributes;
   let end = Infinity;
   for (let i = 0; i < uv.count; i++) end = Math.min(end, uv.getY(i));
@@ -23,7 +23,7 @@ function checkHem(mesh, leather, sign) {
   const flat = rim.reduce((length, p, i) => length + .5 * p.distanceTo(rim.at(i - 1)), 0);
   // The shoe alone measures up to 225 mm from the counter over the laces.
   // Leave room for the cloth and its turned edge, but not for a flare.
-  assert.ok(flat > .18 && flat < .27, 'formal hem laid flat measures ' + flat + ' m');
+  assert.ok(flat > .18 && flat < widest, 'formal hem laid flat measures ' + flat + ' m');
 
   // A cutout over the tongue can clear the shoe but leave two projecting
   // points. The hem drapes over the instep, so follow the leather itself:
@@ -53,7 +53,7 @@ for (const family of ['male', 'female']) {
             const { index } = mesh.geometry, at = i => vertex(mesh, index.getX(i));
             return Array.from({ length: index.count / 3 }, (_, i) => new Triangle(at(3 * i), at(3 * i + 1), at(3 * i + 2)));
           });
-          for (const sign of [-1, 1]) checkHem(pants[0], leather, sign);
+          for (const sign of [-1, 1]) checkHem(pants[0], leather, sign, family === 'male' ? .266 : .251);
           const hit = firstCrossing(feet, pants);
           assert.ok(!hit, wardrobe.join(' + ') + ' crossing at ' + hit?.point.toArray());
         }
