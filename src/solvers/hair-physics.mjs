@@ -155,7 +155,7 @@ function drapeHull(colliders, frame) {
         if (d >= margin) { nearest[i] = k; gap = d; break; }
         if (d < gap - blend) continue;
         if (d > gap + blend) {
-          nx = x; ny = y; nz = z; gap = d;
+          nearest[i] = k; nx = x; ny = y; nz = z; gap = d;
         } else {
           const t = .5 + .5 * (d - gap) / blend;
           nx += (x - nx) * t; ny += (y - ny) * t; nz += (z - nz) * t;
@@ -1271,6 +1271,7 @@ function contactSkin(bound, bones, inverses, skeleton, hull, height, head) {
     }
   }
   const vertical = Int32Array.from(columns), lines = Int32Array.from(edges), dirty = new Uint8Array(free.length);
+  const moved = new Uint8Array(points.length);
   // Preweight the homogeneous rest coordinates once. The live pass
   // only has to apply the guide matrices to a packed list of points.
   const source = [], bind = [], ends = [], anchors = [];
@@ -1329,22 +1330,28 @@ function contactSkin(bound, bones, inverses, skeleton, hull, height, head) {
       // A stretched cell can span opposite faces of a fold. Restore
       // cohesion between the neighbouring corners and refit the surface.
       const max = pitch * scale * 1.06;
+      moved.fill(0);
       for (let round = 0; round < 5; round++) {
         let changed = false;
         dirty.fill(0);
         for (let j = 0; j < lines.length; j += 2) {
           const a = lines[j], b = lines[j + 1];
+          // Revisit an edge only if a corner moved during this pass or
+          // the previous one, including corners refitted to the cloth.
+          if (moved[a] < round && moved[b] < round) continue;
           const x = points[b] - points[a], y = points[b + 1] - points[a + 1], z = points[b + 2] - points[a + 2];
           const d2 = x * x + y * y + z * z;
           if (d2 < max * max) continue;
           const amount = .5 * (1 - max / Math.sqrt(d2));
           points[a] += amount * x; points[a + 1] += amount * y; points[a + 2] += amount * z;
           points[b] -= amount * x; points[b + 1] -= amount * y; points[b + 2] -= amount * z;
+          moved[a] = moved[b] = round + 1;
           dirty[a / 3] = dirty[b / 3] = 1;
           changed = true;
         }
         for (const a of anchors) {
           points[a] = raw[a]; points[a + 1] = raw[a + 1]; points[a + 2] = raw[a + 2];
+          if (!round) moved[a] = 1;
           dirty[a / 3] = 0;
         }
         if (!changed) break;
