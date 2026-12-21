@@ -134,6 +134,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
   figure.socket = createSockets(figure, identity);
   // A hook that brings clothes takes up the pose before the others.
   const installed = [], clothes = new Set();
+  const garments = () => lod.flat().filter(mesh => mesh.material.name?.startsWith('Garment_')).length;
   let shown = detail.lod, disposed = false, refinement;
 
   function show(level) {
@@ -181,7 +182,6 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       }
     }
     installed.push(installOptics(figure, r));
-    const garments = () => lod.flat().filter(mesh => mesh.material.name?.startsWith('Garment_')).length;
     for (const plugin of all) {
       const worn = garments(), hook = plugin.install?.({
         figure, recipe: r, meta,
