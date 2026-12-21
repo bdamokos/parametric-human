@@ -872,9 +872,9 @@ function rigBinding(figure, driver) {
   };
   return {
     anatomy,
-    read() {
+    read(reference) {
       const hip = position(left).lerp(position(right), .5);
-      const root = rootOf({ x: hip.x - anatomy.hip[0], y: hip.y - anatomy.hip[1], z: hip.z - anatomy.hip[2] });
+      const root = rootOf({ ...reference, x: hip.x - anatomy.hip[0], y: hip.y - anatomy.hip[1], z: hip.z - anatomy.hip[2] });
       const trunk = { q: world(chest).multiply(rest[0].clone().invert()).toArray(), neck: position(neck).toArray() };
       return { ...motionAt({ root }, 0), trunk };
     },
@@ -969,7 +969,7 @@ export function createOcularGaze(options = {}) {
     stepRig(dt, morphs) {
       if (!rig) throw new TypeError('stepRig requires figure and eyeDriver at rest');
       time = finite(time + nonnegative(dt, 'step seconds'), 'time');
-      const m = rig.read();
+      const m = rig.read(plan.root);
       return rig.apply(frame(m), m.trunk, plan.neckShare, morphs);
     },
     sample(motion) {

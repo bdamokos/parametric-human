@@ -525,7 +525,15 @@ for (const file of folder ? await readdir(folder) : []) {
       const spine = { lean: 11, side: -21, twist: 17 };
       const setup = { ...quiet, anatomy, root, spine, vorLatency: 0, vorGain: 1 };
       const neutral = sampleOcularGaze(planGazeShifts(setup), 0);
+      // A posed skeleton already contains the reference root rotation.
+      // Reconstructing its nominal neck from an upright root would induce
+      // spurious head motion even when facing straight ahead at rest.
+      h.setPose({});
+      const live = createOcularGaze({ ...setup, figure: h, eyeDriver: createGazeDriver(h) });
       h.setPose(neutral.pose);
+      const seated = live.stepRig(0);
+      assert.ok(Math.hypot(seated.head.yaw, seated.head.pitch) < .001);
+      assert.ok(Math.abs(seated.eyes.pitch - neutral.eyes.pitch) < .001);
       const forward = new Vector3(...neutral.pose.gaze).sub(new Vector3(...neutral.eyePosition)).normalize();
       const right = new Vector3(1, 0, 0).transformDirection(h.bones.eye_l.matrixWorld);
       const target = t => new Vector3(...neutral.eyePosition).addScaledVector(forward, 1.6)
