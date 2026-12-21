@@ -1,7 +1,7 @@
 // Absolute (seekable) floor locomotion for Three.Skeletons that use the
 // contract's joint names. Axes and layering: docs/solvers.md.
 import { Matrix4, Vector3 } from 'three';
-import { solveArmClearance } from '../shared/arm-clearance.mjs';
+import { hang, solveArmClearance } from '../shared/arm-clearance.mjs';
 import { buildPlan, clamp, degree, left, sign, smooth } from './footstep-plan.mjs';
 import { walkingProfile } from './walking-profile.mjs';
 import { X, Y, Z, sides, rotation, face, rigFor, setWorld, poseLeg } from './locomotion-rig.mjs';
@@ -363,12 +363,13 @@ function poseUpper(rig, plan, p, orient) {
     if (plan.armSwing === false || plan.armSwing[side] === false) continue;
     const arm = rig[side], dir = sign(side);
     const angle = dir * p.swing * p.gait.shoulder * degree;
-    const carry = .13 + .03 * (1 - p.swing ** 2);
-    const frame = chest.clone().multiply(rotation(Z, dir * carry)).multiply(rotation(X, .06 - angle));
+    const frame = chest.clone().multiply(rotation(Z, dir * hang.abduct)).multiply(rotation(X, hang.back - angle))
+      .multiply(rotation(Y, -dir * hang.roll));
     setWorld(arm.arm, frame);
-    frame.multiply(rotation(X, -(17 + 3 * p.drive + 5 * dir * p.twist) * degree));
+    // The elbow gives a little more on the forward swing. The hand trails.
+    frame.multiply(rotation(X, -hang.flex - (3 * p.drive + 5 * dir * p.twist) * degree)).multiply(rotation(Y, dir * hang.supinate));
     setWorld(arm.forearm, frame);
-    frame.multiply(rotation(X, .13 + .045 * dir * p.swing)).multiply(rotation(Y, dir * .16));
+    frame.multiply(rotation(X, hang.wrist + .045 * dir * p.swing)).multiply(rotation(Y, dir * hang.hand));
     setWorld(arm.hand, frame);
   }
   return chestYaw;
@@ -386,7 +387,7 @@ export function evaluateLocomotionPose(skeleton, plan, t) {
   setWorld(rig.pelvis, orient);
   for (const side of sides) poseLeg(rig[side], feet[side], p.yaw);
   const chestYaw = poseUpper(rig, plan, p, orient);
-  solveArmClearance(skeleton, plan.armSwing);
+  if (plan.armSwing !== false) solveArmClearance(skeleton, { ...plan.armSwing, swing: smooth(p.drive) });
   pelvis.updateWorldMatrix(true, true);
   return { time, feet, pelvis: center, yaw: p.yaw, pelvisYaw, chestYaw,
     headYaw: plan.headLead === false ? chestYaw : p.facing.head, gazeYaw: p.facing.gaze,
