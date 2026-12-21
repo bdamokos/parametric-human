@@ -6,7 +6,7 @@ import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { generator } from '../strands.mjs';
 import { worldPoint } from '../math.mjs';
-import { cap, defineStyle, fringe, hairlineHeight, lock, meander, tau, v } from './kit.mjs';
+import { cap, defineStyle, fringe, hairlineHeight, lock, meander, tau, temple, v } from './kit.mjs';
 
 const { sin, cos, abs, sqrt, PI } = Math, { lerp, smoothstep, clamp } = MathUtils;
 
@@ -180,7 +180,7 @@ function cut(spec, levels) {
     };
     const wave = spec.wave ?? { length: 90, depth: 0 };
 
-    function strand({ root, lift, angle, w, w: full, hem, falls, width, thickness, taper, turn, key, phase, stretch, bend, onset, feather, steps, sweep, from, tilt, fine, stray, wander }) {
+    function strand({ root, lift, facing, angle, w, w: full, hem, falls, width, thickness, taper, turn, key, phase, stretch, bend, onset, feather, steps, sweep, from, tilt, fine, stray, wander }) {
       // Hair tucked behind an ear leaves the parting like the rest, combs
       // back over the temple above the ear and falls close behind it.
       const side = Math.sign(sin(angle)) || 1, tucked = side === spec.tuck && abs(angle) > .97 && abs(angle) < 1.95;
@@ -244,10 +244,12 @@ function cut(spec, levels) {
       // At the lower level lock() keeps a quarter of the rows for the backing.
       // Give it enough to follow the curve of the head.
       const rows4 = low ? Math.max(steps, Math.ceil(curve3.getLength() / (tucked || spec.rigid ? 5 : 9))) : steps;
-      lock(lengths, low, path, rows4, lean, t => {
+      if (facing && !tucked && cards && !low) width *= .72;
+      const guide = lock(lengths, low, path, rows4, lean, t => {
         const tipped = smoothstep(t, cards ? .6 : .7, 1), body = cards ? 1 : 1 - .75 * smoothstep(t, .82, 1.02);
         return [width * fan(t) * (1 - taper * tipped) * body, deep(t) * (1 - .6 * taper * tipped) * body];
       }, 14, feather * free(1), key);
+      if (facing && !tucked) temple(lengths.cards, fit, path, guide, side, width, spec.seed + side);
       const surface = s => deep(s) + .8;
       if (fine) fibres(lengths, low, path, lean, key, random, steps, { lanes: [0, 1, 2], half: 4.2, reach: 1.15 * width, room: fan, rise: surface, lift: 1.2, drift: 1.6, over: .4 * feather, calm: free, ...fine });
       if (stray) fibres(lengths, low, path, lean, key, random, steps, { lanes: [3, 2, 3], half: 4, reach: 1.4 * width, room: fan, rise: surface, lift: 6, drift: 5, from: .5, to: .45, over: feather, calm: free, ...stray });
@@ -273,7 +275,7 @@ function cut(spec, levels) {
           ? part(lerp(span[0], span[1], u)).add(v(side * (.012 + .03 * (i % 2)) + .02 * shift, 0, .03 * jitter))
           : dir(angle, from + .05 * shift);
         strand({
-          root, angle, key: side + ':' + Math.min(groups - 1, Math.floor(u * groups)),
+          root, angle, facing: i === 0 && from === 'part', key: side + ':' + Math.min(groups - 1, Math.floor(u * groups)),
           w: (layer.volume ?? spec.volume) + 2.5 * (i % 2 ? 1 : -1) + 1.5 * shift + 1.2 * side * fuller, lift: layer.lift ?? 0,
           hem: layer.hem(abs(angle), m) + (layer.ragged ?? 4) * length, falls: layer.falls,
           width: layer.width * (1 + .6 * jitter), thickness: layer.thickness ?? 3.6, taper: layer.taper ?? .5,

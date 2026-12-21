@@ -322,17 +322,18 @@ export function meander(seed, amount = .032) {
 // nothing grows over the ear cut-outs. Only LOD0 gets any of this.
 export const fringeBands = { brow: [0, .98], sideburn: [.99, 1.13], ear: [1.16, 2.18], nape: [2.2, PI] };
 export function fringe(hair, fit, low, {
-  kind = 'fine', tied = false, seed = 61, flyaways = true, crown = tied ? 5 : 8, bands = fringeBands,
+  clip, kind = 'fine', tied = false, seed = 61, flyaways = true, crown = tied ? 5 : 8, bands = fringeBands,
 } = {}) {
   const { radii, offset } = fit, cards = hair.cards;
   if (!cards?.ribbon || low) return;
   const studio = !!cards.studio, random = generator(seed), coiled = kind === 'coiled';
   // Baby hairs lie on the skin, under the edge of the cap where it bridges
   // a hollow. Flyaways rise from the surface of the hair.
-  const reach = skinReach(fit), { centre } = fit;
+  const reach = !clip && skinReach(fit), { centre } = fit;
   // Over the neck and jaw, which move under the head, they keep the room
   // that the cap keeps there.
   const onSkin = (d, lift) => {
+    if (clip) return clip.field.at(d.clone().normalize(), Math.max(.9, lift));
     const skin = reach?.(d);
     if (!skin) return offset(d, lift);
     const u = d.clone().normalize(), p = u.clone().multiplyScalar(skin.reach).multiply(radii).add(centre);
@@ -372,7 +373,8 @@ export function fringe(hair, fit, low, {
       // Most roots sit just inside the hairline and thin out across it.
       const inside = -.012 + .06 * random() ** 1.7, outer = smoothstep(-inside, -.03, .012);
       // Over the ear every root stays inside the hairline.
-      const h = band === 'sideburn' ? Math.min(.2, hairlineHeight(a) + Math.abs(inside)) :
+      const h = clip ? clip.field.outline(a) + (band === 'ear' ? .016 + abs(inside) : inside) :
+        band === 'sideburn' ? Math.min(.2, hairlineHeight(a) + Math.abs(inside)) :
         hairlineHeight(a) + (band === 'ear' ? .008 + Math.abs(inside) : inside);
       const root = unit(a, h);
       // Hair grows down and away from the crown. At the temples it sweeps
@@ -387,12 +389,14 @@ export function fringe(hair, fit, low, {
       // The brow carries the longest and broadest; elsewhere they stay short
       // of the ear and the jaw.
       const brow = band === 'brow';
-      const base = coiled ? 2.5 + 3 * random() : tied && !escape ? 6 + 9 * random() : brow ? 4 + 8 * random() ** 1.3 : 3 + 7 * random() ** 1.4;
+      const base = clip ? Math.min(clip.length(root, inside) * .85, 3 + 7 * random() ** 1.4) :
+        coiled ? 2.5 + 3 * random() : tied && !escape ? 6 + 9 * random() : brow ? 4 + 8 * random() ** 1.3 : 3 + 7 * random() ** 1.4;
       const length = base * (band === 'sideburn' ? .7 : band === 'ear' ? .6 : 1) * (escape ? 1.9 : 1) * (1 - .45 * outer);
+      const half = clip ? .42 + .36 * random() : coiled ? .9 : brow ? .7 + .4 * random() : .55 + .35 * random();
       strand(root, heading, {
-        length, half: (coiled ? .9 : brow ? .7 + .4 * random() : .55 + .35 * random()) * (1 - .3 * outer), lift: coiled ? 1.1 : .55 + .5 * random(),
+        length, half: half * (1 - .3 * outer), lift: coiled ? 1.1 : .55 + .5 * random(),
         rise: escape ? 1.4 + 1.6 * random() : coiled ? 1 : .35 * random(), bend: (random() - .5) * (escape ? 1.6 : .7),
-        lane: outer > .5 || escape || random() < .6 ? 3 : 2, curl: coiled ? .35 + .35 * random() : 0, steps: coiled ? 6 : undefined,
+        lane: clip || outer > .5 || escape || random() < .6 ? 3 : 2, curl: coiled ? .35 + .35 * random() : 0, steps: coiled ? 6 : undefined,
       });
     }
   }
@@ -444,6 +448,49 @@ export function lock(hair, low, path, steps, radial, size, sides = 18, feather =
   }
   hair.follow(-1);
   cards?.lock(frames, guide);
+  return guide;
+}
+
+// A face-framing lock breaks up into groups of fine hairs with different
+// bends and ends. Follow its actual fall, including waves and the swing of
+// the guide, but spread towards the face in the tangent plane. The longest
+// hairs settle back into the lock below the cheek.
+export function temple(cards, fit, path, guide, side, width, seed) {
+  if (!cards || cards.low) return;
+  const random = generator(seed), { centre } = fit;
+  // The paths use different parameterisations. Measure the fall to eye
+  // level and the jaw before clipping the wisps to their individual lengths.
+  const level = y => {
+    let a = 0, b = 1;
+    for (let i = 0; i < 12; i++) {
+      const t = (a + b) / 2;
+      if (path(t).y > centre.y + y) a = t;
+      else b = t;
+    }
+    return b;
+  };
+  const top = level(46), eye = level(-14), jaw = level(-94);
+  const start = cards.positions.length / 3;
+  for (let i = 0; i < 8; i++) {
+    const sweep = width * (.64 + .44 * random()) + 4 + 9 * random();
+    const phase = tau * random(), drift = 3 + 5 * random(), lift = 1 + 4 * random();
+    const end = lerp(eye, jaw, random());
+    for (let j = 0; j < (cards.studio ? 4 : 2); j++) {
+      const a = top * (.04 + .54 * random()), b = Math.min(1, lerp(top, end, .62 + .5 * random()));
+      const run = t => lerp(a, b, t), half = .58 + .63 * random(), fan = 4 * (random() - .5);
+      cards.ribbon(16, i % 3 === 0 && !j ? 2 : 3, t => {
+        const f = run(t), p = path(f), spread = smoothstep(t, 0, .28);
+        const radial = p.clone().sub(centre).setY(0).normalize();
+        const forward = v(-side * radial.z, 0, side * radial.x);
+        const bow = i % 3 === 0 ? 9 * sin(PI * t) : 0;
+        const reach = spread * (sweep + drift * sin(phase + 6 * t) + fan * t + bow);
+        const fall = 1 - .66 * smoothstep(f, eye, jaw);
+        p.addScaledVector(radial, spread * (lift + 1.6 * sin(PI * t)));
+        return u => p.clone().addScaledVector(forward, reach * fall + u * half * (1 - .7 * t ** 3));
+      }, guide, run, random);
+    }
+  }
+  (cards.temples ??= []).push([start, cards.positions.length / 3]);
 }
 
 // Separate ribbons comb the loose edges into the knot or tie.
@@ -519,6 +566,7 @@ export function defineStyle(id, build, {
           addMesh(mesh, skin ? { lod } : { socket: 'head', lod });
           // Vertex ranges of the fine transition hairs and the line of a
           // parting, in the space of the mesh, for tools that inspect them.
+          if (part.temples) mesh.userData.temples = part.temples;
           if (part.fine) mesh.userData.fine = { ...part.fine };
           if (part.parting) mesh.userData.parting = part.parting.map(p => p.clone().multiplyScalar(.001).toArray());
           if (part.cards) mount(part.cards, skin, fibres);

@@ -5,6 +5,7 @@ import { Triangle, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { catalog } from '../src/hair/short.mjs';
+import { firstCrossing } from './support/clearance.mjs';
 import { hairSuite } from './support/catalog.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -62,9 +63,22 @@ test('only the pixie fringe hangs free, on a few guide chains', () => {
 // The hairline is fitted to the ears it finds. Lying on an ear would not
 // cross it, so check the distance to the rim of each ear instead.
 for (const family of folder ? ['female', 'male'] : []) {
+  // The denser studio coat reaches between the standard samples. A missed
+  // sector at the pole or a short fit at the nape lets the scalp through.
+  test(family + ' studio clipper roots clear the whole fitted scalp', async () => {
+    const base = await loadHuman(join(folder, family + '_base.glb'));
+    for (const id of ['short', ...ids]) {
+      const human = assembleHuman(base, { hair: id, quality: 'studio' });
+      const skin = human.lod[0].filter(m => m.material.name === contract.asset.materials.skin);
+      const hit = firstCrossing(skin, hair(human.lod[0]));
+      if (hit) assert.fail(id + ' crosses the scalp at ' + hit.point.toArray());
+      human.dispose();
+    }
+  });
+
   test(family + ' short cuts go round the ears on every build', async () => {
     const base = await loadHuman(join(folder, family + '_base.glb'));
-    for (const identity of [{}, { build: 'soft', morphs: { face_soft: 1 } }, { build: 'muscular', morphs: { face_narrow: 1 } }]) for (const id of ids) {
+    for (const identity of [{}, { build: 'soft', morphs: { face_soft: 1 } }, { build: 'muscular', morphs: { face_narrow: 1 } }]) for (const id of ['short', ...ids]) {
       const human = assembleHuman(base, { hair: id, ...identity });
       human.root.updateMatrixWorld(true);
       const skin = human.lod[0].find(m => m.material.name === contract.asset.materials.skin);

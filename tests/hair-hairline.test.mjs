@@ -13,10 +13,8 @@ import { syntheticHuman } from './support/synthetic.mjs';
 const folder = process.env.HUMAN_BASES;
 const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
 
-// Styles that grow their own hairline from skin-fitted roots: the clipper
-// cuts and the locs. Every other style carries the transition hairs.
-const ownHairline = ['short', 'buzz', 'textured_crop', 'fade', 'side_part', 'pixie', 'locs'];
-const fringed = library.hair.ids().filter(id => !ownHairline.includes(id));
+const fringed = library.hair.ids();
+const clipped = ['short', 'buzz', 'textured_crop', 'fade', 'side_part', 'pixie'];
 // Loose lengths that cover the ears and the nape, and the medium cuts that
 // also cover the forehead with a fringe, leave those bands out.
 const loose = ['bob', 'french_bob', 'wavy_bob', 'lob', 'shag', 'shoulder_layers', 'curtain_bangs',
@@ -107,7 +105,7 @@ function skinProbe(human) {
 }
 
 // Without them every style ends at the hard edge of its cap.
-test('every style with a combed hairline grows fine hairs along each visible band', () => {
+test('every style grows fine hairs along each visible band', () => {
   const base = syntheticHuman();
   for (const id of fringed) {
     const human = assembleHuman(base, { hair: id });
@@ -225,7 +223,11 @@ for (const file of bases) {
           if (i < strays) room = Math.max(room, d);
         }
         const { angle, elevation } = where(p), a = Math.abs(angle);
-        assert.ok(!(a > 1.22 && a < 1.9 && elevation < hairlineHeight(angle) - .03), id + ' grows a fine hair over the ear');
+        // The clipper cuts use the measured helix, checked against the
+        // actual ear mesh in hair-short rather than the common cut-out.
+        if (!clipped.includes(id) && a > 1.22 && a < 1.9) {
+          assert.ok(elevation >= hairlineHeight(angle) - .03, id + ' grows a fine hair over the ear');
+        }
         assert.ok(eyes.every(e => e.distanceTo(p) > .03), id + ' grows a fine hair near an eye');
       }
       assert.ok(low > -.05, id + ' ' + quality + ' puts a fine hair ' + (-low).toFixed(2) + ' mm under the skin');
@@ -234,3 +236,34 @@ for (const file of bases) {
     }
   });
 }
+
+// A narrow lock with a uniform edge still reads as a curtain. The fine
+// groups must spread at the face, end at different heights and move with
+// the same guide as the lock behind them.
+test('loose cuts split the front locks into moving temple wisps', () => {
+  const base = syntheticHuman();
+  for (const id of loose.filter(id => !['curly_bob', 'long_curls'].includes(id))) {
+    const human = assembleHuman(base, { hair: id });
+    const cards = human.lod[0].find(m => m.userData.temples);
+    assert.ok(cards, id);
+    const { index, along } = cards.geometry.userData.guide;
+    const sides = new Set();
+    for (const [start, end] of cards.userData.temples) {
+      const locks = ribbons(cards, start, end), tips = [], angles = [];
+      const guide = index[start];
+      assert.ok(guide >= 0 && index.subarray(0, start).includes(guide), id + ' has an independent wisp guide');
+      for (const { ids, width } of locks) {
+        assert.ok(width < 2.6 && ids.every(i => index[i] === guide), id);
+        assert.ok(along[ids.at(-1)] > along[ids[0]], id);
+        const mid = human.socket('head').worldToLocal(world(cards, ids[Math.floor(ids.length / 2)]));
+        sides.add(Math.sign(mid.x));
+        angles.push(Math.atan2(mid.x, mid.z));
+        tips.push(world(cards, ids.at(-1)).y);
+      }
+      assert.ok(Math.max(...tips) - Math.min(...tips) > .015, id + ' wisps form a straight hem');
+      assert.ok(Math.max(...angles) - Math.min(...angles) > .06, id + ' has parallel wisps');
+    }
+    assert.equal(sides.size, id === 'curtain_bangs' ? 1 : 2, id);
+    human.dispose();
+  }
+});

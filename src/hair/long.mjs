@@ -5,7 +5,7 @@ import { CatmullRomCurve3, MathUtils } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { generator } from '../strands.mjs';
-import { cap, defineStyle, fringeBands, hairlineHeight, lock, meander, v } from './kit.mjs';
+import { cap, defineStyle, fringeBands, hairlineHeight, lock, meander, temple, v } from './kit.mjs';
 
 const { sin, cos, abs, sqrt, max, min, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
 const cell = 40, bodies = new WeakMap();
@@ -243,7 +243,7 @@ function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, 
     const lift = 1.5 + 3 * random(), middle = jitter(.8);
     strip(3, 0, n * (.14 + .16 * random()), (at, t) => [width * fan(at) * middle, .45 * width * fan(at), thickness * lifted(at) + lift * t * t, 0]);
   }
-  if (!core) return;
+  if (!core) return guide;
   const sides = low ? 4 : 6, from = Math.round(.2 * n), to = Math.round(.86 * n);
   for (let i = from; i <= to; i++) {
     const { p, side, out } = frames[i], closed = i === from || i === to, swell = sin(PI * (i - from) / (to - from)) ** .8;
@@ -252,6 +252,7 @@ function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, 
       .addScaledVector(out, .3 * thickness * swell * (1 + cos(angle))), i === from, () => .7);
   }
   hair.follow(-1);
+  return guide;
 }
 
 // The loose lengths. Locks combed down both sides from the parting, a fan
@@ -295,7 +296,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
       const reach = (side * part < 0 ? 1 : .8) * (1 + abs(part));
       const fall = angle < 1.74 ? ahead(side, (angle - .84) / .19, end)
         : { ...behind(side * lerp(124, 84, smoothstep(angle, 1.6, 2.3)) + jitter(6), layered * (.1 + .3 * random()), occiput), gap: 28 };
-      locks.push({ ...sized(top, side), spec: { root, end, arch: .1 + .05 * abs(part),
+      locks.push({ ...sized(top, side), facing: k === 0 ? side : 0, spec: { root, end, arch: .1 + .05 * abs(part),
         lifts: [3, (5 + 1.5 * reach) * full(side) + jitter(.8), lerp(8, 14, smoothstep(angle, 1.05, 1.4)) + jitter(1.5)], ...fall },
         key: (angle < 1.22 ? 'front' : angle < 1.74 ? 'ear' : 'side') + side, halo: k % 3 === 0, spread: .62 });
     }
@@ -362,8 +363,11 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
   }
   for (const { spec, scalp, steps = scalp ? 20 : 36, ...shape } of locks) {
     const hair = scalp ? crown : lengths, strandOf = scalp ? swept(fit, spec) : strand(body, fit, spec);
-    if (hair.cards) sheaf(hair, low, studio, random, strandOf, { ...shape, steps });
-    else solid(hair, low, strandOf, { ...shape, steps });
+    if (hair.cards) {
+      if (shape.facing && !low) shape.width *= .72;
+      const guide = sheaf(hair, low, studio, random, strandOf, { ...shape, steps });
+      if (shape.facing) temple(hair.cards, fit, strandOf.path, guide, shape.facing, shape.width, look.seed + shape.facing);
+    } else solid(hair, low, strandOf, { ...shape, steps });
   }
 }
 
