@@ -170,7 +170,7 @@ if (select.test('traces')) {
   };
   vor.push(chart({ title: 'Fixation during trunk lean, twist, side bend and head sway at 0.7 m', x: [0, 2], y: [0, 10],
     xLabel: 'seconds', yLabel: 'angular error (degrees)', series: [
-      { name: 'with VOR', points: errorTrace(1), color: '#1f9e6e' }, { name: 'without VOR', points: errorTrace(0), dash: '4 3' }] }));
+      { name: 'VOR gain 0.95', points: errorTrace(.95), color: '#1f9e6e' }, { name: 'without VOR', points: errorTrace(0), dash: '4 3' }] }));
   page('trace-vor', vor);
 
   // 4. Pupil: bright → dim → bright.
@@ -330,6 +330,25 @@ if (frames) {
       if (steps.includes(i) && select.test(walkName(i))) {
         freeze(walkName(i), h, { ...face, centre: eyes().add(new Vector3(0, -.19, 0)).toArray(), height: .67, width: 520, pixels: 640 });
       }
+    }
+  }
+  // Track a fixed point, then look down the next leg of a turning walk.
+  // The camera travels with the hips, keeping a fixed world azimuth.
+  const turnName = i => 'turn-' + String(i).padStart(3, '0');
+  if (Array.from({ length: 60 }, (_, i) => turnName(i)).some(name => select.test(name))) {
+    h.setPose({});
+    const gaze = createOcularGaze({ figure: h, eyeDriver: createGazeDriver(h), ...quiet, seed: 3, start: [0, 1.65, 5] });
+    const path = planFootsteps({ skeleton: h.skeleton, targetPos: new Vector3(1.6, 0, 1.25),
+      waypoints: [new Vector3(0, 0, .85), new Vector3(.35, 0, 1.25)], targetYaw: -Math.PI / 2 });
+    for (let i = 0; i < 180; i++) {
+      const t = i / 60, body = evaluateLocomotionPose(h.skeleton, path, t);
+      if (i === 40) gaze.look([5, 1.65, 1.25]);
+      const f = gaze.stepRig(i ? 1 / 60 : 0);
+      if (i % 3 || !select.test(turnName(i / 3))) continue;
+      const centre = [body.pelvis.x, anatomy.eyes[1] - .18, body.pelvis.z];
+      console.log(turnName(i / 3), 'heading', (-body.chestYaw * 180 / Math.PI).toFixed(1), 'eyes', f.eyes.yaw.toFixed(1),
+        'head', f.head.yaw.toFixed(1), 'blink', f.blink.toFixed(2));
+      freeze(turnName(i / 3), h, { centre, az: 45, el: 2, height: .66, width: 640, pixels: 640 });
     }
   }
   h.dispose();

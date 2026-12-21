@@ -263,9 +263,8 @@ function makePlan(options = {}) {
   if (plan.spontaneous) finite(plan.spontaneous.blinkRateScale, 'blinkRateScale');
   const eye = eyesAt(plan, plan.frame, { yaw: 0, pitch: 0 });
   const start = o.start === undefined ? add(eye, qrot(plan.frame.q, [0, 0, 2])) : point(o.start, 'start');
-  const [yaw, pitch] = bearing(plan, start, eye);
   const head = o.head ? { yaw: finite(o.head.yaw ?? 0, 'head yaw'), pitch: finite(o.head.pitch ?? 0, 'head pitch') }
-    : recruit(plan, { yaw: 0, pitch: 0 }, yaw, pitch, plan.headRecruitment);
+    : localRecruitment(plan, plan.frame, start);
   plan.first = { target: start, head, end: -Infinity, onset: -Infinity, kind: 'start' };
   return plan;
 }
@@ -300,7 +299,8 @@ function eyesAt(plan, frame, head) {
 }
 
 // Interpolate in the plan's chest frame, including when facing the zenith.
-const bearing = (plan, target, eye) => anglesOf(qrot(conj(plan.frame.q), sub(target, eye)));
+const relative = (frame, target, eye) => anglesOf(qrot(conj(frame.q), sub(target, eye)));
+const bearing = (plan, target, eye) => relative(plan.frame, target, eye);
 
 // Head contribution beyond the eye-only range (Stahl 1999), in head-in-space
 // yaw and pitch relative to the figure's facing. The head starts at the edge
@@ -337,18 +337,22 @@ function append(plan, target, fields) {
     prev.blinkAt = state.blinkAt;
     prev.lastMotion = state.lastMotion;
     prev.head = state.head;
-    prev.target = pursuitPoint(plan, prev, state);
+    prev.target = pursuitPoint(state);
   }
-  const eye = eyesAt(plan, plan.frame, prev.head);
-  const [y0, p0] = bearing(plan, prev.target, eye), [y1, p1] = bearing(plan, target, eye);
+  const view = fields.view ?? (plan.scan?.start === k ? plan.scan.view : undefined);
+  const frame = view?.frame ?? plan.frame;
+  const headFrom = view?.head ?? prev.head;
+  const eye = view?.eye ?? eyesAt(plan, frame, headFrom);
+  const from = view?.from ?? prev.target;
+  const [y0, p0] = relative(frame, from, eye), [y1, p1] = relative(frame, target, eye);
   const amplitude = Math.hypot(wrap(y1 - y0), p1 - p0);
   const undershoot = fields.undershoot ?? undershootOf(plan, amplitude, k);
   const primary = saccadeDuration(amplitude * (1 - undershoot));
   const gap = fields.correction ?? .1 + .05 * plan.draw(k, 13);
   const correctAt = onset + primary + gap, correct = saccadeDuration(amplitude * undershoot);
   const end = undershoot > 0 ? correctAt + correct : onset + primary;
-  const head = fields.head ?? recruit(plan, prev.head, y1, p1, plan.headRecruitment);
-  const turn = Math.hypot(wrap(head.yaw - prev.head.yaw), head.pitch - prev.head.pitch);
+  const head = fields.head ?? recruit(plan, headFrom, y1, p1, plan.headRecruitment);
+  const turn = Math.hypot(wrap(head.yaw - headFrom.yaw), head.pitch - headFrom.pitch);
   const headStart = onset + (fields.headLag ?? plan.headLag + .03 * plan.draw(k, 14));
   const headSpan = Math.max(fields.headMin ?? 0, headDuration(turn));
   const p = 1 / (1 + Math.exp(-(amplitude - plan.blinkThreshold) / plan.blinkSlope));
@@ -357,13 +361,14 @@ function append(plan, target, fields) {
   for (let j = k - 1; blink && j >= 0 && events[j].onset > onset - .8; j--) if (events[j].blink) blink = false;
   if (blink && (onset - prev.blinkAt < .8 || spontaneousNear(plan, onset))) blink = false;
   const event = { kind: fields.kind ?? 'shift', target, onset, amplitude, undershoot, primary, correctAt, correct, end,
-    skew: skewOf(amplitude), head, headFrom: prev.head, headStart, headSpan, blink, line: fields.line, char: fields.char };
+    skew: skewOf(amplitude), head, headFrom, ...((view || plan.scan) && { frame }), ...(view && { from }), headStart, headSpan, blink, line: fields.line, char: fields.char };
   events.push(event);
   return event;
 }
 
 export function planGazeShifts(options = {}) {
   const plan = makePlan(options);
+  motionPrograms.set(plan, new WeakMap());
   for (const shift of options.shifts ?? []) {
     const t = finite(shift.t, 'shift time');
     append(plan, point(shift.target, 'gaze target'), { onset: t + nonnegative(shift.latency ?? latencyOf(plan), 'latency') });
@@ -441,22 +446,45 @@ function pursuitState(plan, track, t) {
     const [hy, hp] = capped(wrap(goal.yaw - head.yaw) / .16, (goal.pitch - head.pitch) / .16, 160);
     head = { yaw: head.yaw + hy * dt, pitch: head.pitch + hp * dt };
   }
-  return { yaw, pitch, range, vy, vp, head, catchup, nextCatch, errorSince, blinkAt, lastMotion };
+  return { yaw, pitch, range, vy, vp, head, catchup, nextCatch, errorSince, blinkAt, lastMotion,
+    frame: obs.state.frame, eye: obs.state.eye };
 }
-function pursuitPoint(plan, track, state) {
-  const ray = qrot(plan.frame.q, along(state.yaw, state.pitch));
-  return add(track.eye, ray.map(x => x * state.range));
+function pursuitPoint(state) {
+  const ray = qrot(state.frame.q, along(state.yaw, state.pitch));
+  return add(state.eye, ray.map(x => x * state.range));
 }
 
-function observe(plan, t, target) {
+// Re-express a pursuit observation in the current retinal frame. A change
+// of viewpoint is not target velocity. Transport the sightline and its
+// tangent together, including the remaining ballistic displacement.
+function rebase(state, frame, eye) {
+  if (state.frame === frame && state.eye === eye) return state;
+  const project = (dy, dp) => {
+    const ray = qrot(state.frame.q, along(state.yaw + dy, state.pitch + dp));
+    return relative(frame, add(state.eye, ray.map(x => x * state.range)), eye);
+  };
+  const [yaw, pitch] = project(0, 0), [y, p] = project(.001 * state.vy, .001 * state.vp);
+  const [vy, vp] = capped(1000 * wrap(y - yaw), 1000 * (p - pitch), pursuitSpeed);
+  let { catchup } = state;
+  if (catchup) {
+    const [cy, cp] = project(catchup.dy, catchup.dp);
+    catchup = { ...catchup, dy: wrap(cy - yaw), dp: cp - pitch };
+  }
+  const range = Math.hypot(...sub(pursuitPoint(state), eye));
+  return { ...state, frame, eye, yaw, pitch, range, vy, vp, catchup };
+}
+
+function observe(plan, t, target, view) {
   let track = plan.events.at(-1);
   if (!track?.samples) {
     const prev = track ?? plan.first;
     const onset = Math.max(t, prev.end);
-    const eye = eyesAt(plan, plan.frame, { yaw: 0, pitch: 0 });
-    const [yaw, pitch] = bearing(plan, prev.target, eye);
-    const initial = { yaw, pitch, range: Math.hypot(...sub(prev.target, eye)), vy: 0, vp: 0,
-      head: headAt(plan, plan.events.length - 1, onset), catchup: null, nextCatch: onset,
+    const frame = view?.frame ?? plan.frame;
+    const eye = view?.eye ?? eyesAt(plan, frame, { yaw: 0, pitch: 0 });
+    const from = view?.from ?? prev.target;
+    const [yaw, pitch] = relative(frame, from, eye);
+    const initial = { frame, eye, yaw, pitch, range: Math.hypot(...sub(from, eye)), vy: 0, vp: 0,
+      head: view?.head ?? headAt(plan, plan.events.length - 1, onset), catchup: null, nextCatch: onset,
       errorSince: null, lastMotion: onset, blinkAt: prev.blink ? prev.onset : -Infinity };
     track = { kind: 'pursuit', onset, eye, samples: [], initial, head: initial.head, target: prev.target, end: onset };
     plan.events.push(track);
@@ -465,17 +493,19 @@ function observe(plan, t, target) {
   const samples = track.samples;
   if (onset < samples.at(-1)?.onset) throw new RangeError('Expected pursuit observations in time order');
   if (onset === samples.at(-1)?.onset) samples.pop();
-  const last = samples.at(-1), state = pursuitState(plan, track, onset);
-  const [yaw, pitch] = bearing(plan, target, track.eye), range = Math.hypot(...sub(target, track.eye));
+  const last = samples.at(-1), frame = view?.frame ?? plan.frame, eye = view?.eye ?? track.eye;
+  const state = rebase(pursuitState(plan, track, onset), frame, eye);
+  const [yaw, pitch] = relative(frame, target, eye), range = Math.hypot(...sub(target, eye));
   const dt = last ? onset - last.onset : Infinity;
   let vy = 0, vp = 0, vr = 0;
   if (dt <= .15 && dt > 1e-6) {
-    const sy = wrap(yaw - last.yaw) / dt, sp = (pitch - last.pitch) / dt;
+    const [py, pp] = relative(frame, last.target, eye);
+    const sy = wrap(yaw - py) / dt, sp = (pitch - pp) / dt;
     // Do not extrapolate discontinuities such as a new target appearing.
     if (norm2(sy, sp) <= 150) [vy, vp] = capped(sy, sp, pursuitSpeed);
-    vr = clamp((range - last.range) / dt, -5, 5);
+    vr = clamp((range - Math.hypot(...sub(last.target, eye))) / dt, -5, 5);
   }
-  samples.push({ onset, yaw, pitch, range, vy, vp, vr, state });
+  samples.push({ onset, observed: t, target, yaw, pitch, range, vy, vp, vr, state });
   track.end = onset;
   track.target = target;
   track.head = state.head;
@@ -514,7 +544,7 @@ function centreHead(plan, surface) {
   const prev = plan.events.at(-1) ?? plan.first;
   const eye = eyesAt(plan, plan.frame, { yaw: 0, pitch: 0 });
   const [yaw, pitch] = bearing(plan, surface.at(surface.width / 2, surface.height / 2), eye);
-  return recruit(plan, prev.head, yaw, pitch, plan.headRecruitment);
+  return recruit(plan, plan.scan?.view.head ?? prev.head, yaw, pitch, plan.headRecruitment);
 }
 
 // Rayner (1998): fixations 225–250 ms in silent reading, saccades 7–9
@@ -634,13 +664,14 @@ function headAt(plan, k, t) {
     if (e.samples) break;
     if (e.headStart + e.headSpan <= t) {
       // Older ramps may still run if a long one precedes short ones.
-      if (k - j > 40) break;
+      if (e.from || k - j > 40) break;
       continue;
     }
     const left = 1 - minimumJerk((t - e.headStart) / e.headSpan);
     yaw -= left * wrap(e.head.yaw - e.headFrom.yaw);
     pitch -= left * (e.head.pitch - e.headFrom.pitch);
     if (left < 1) moving = true;
+    if (e.from) break;
   }
   return { yaw, pitch, moving };
 }
@@ -702,9 +733,9 @@ function command(plan, t) {
   const e = events[k], prev = events[k - 1] ?? plan.first;
   const next = events[k + 1]?.onset ?? Infinity;
   if (e?.samples) {
-    const state = pursuitState(plan, e, t), to = pursuitPoint(plan, e, state);
+    const state = pursuitState(plan, e, t), to = pursuitPoint(state);
     const phase = state.catchup ? 'saccade' : norm2(state.vy, state.vp) > .05 ? 'pursuit' : 'fixation';
-    return { k, head: state.head, from: to, to, progress: 1, phase, since: state.lastMotion,
+    return { k, frame: state.frame, head: state.head, from: to, to, progress: 1, phase, since: state.lastMotion,
       next, blink: blinkShape(t - state.blinkAt), event: e };
   }
   const head = headAt(plan, k, t);
@@ -715,70 +746,73 @@ function command(plan, t) {
   const primary = (t - e.onset) / e.primary, correction = e.undershoot > 0 ? (t - e.correctAt) / e.correct : 0;
   const progress = (1 - e.undershoot) * profile(primary, e.skew) + e.undershoot * profile(correction, skewOf(e.amplitude * e.undershoot));
   const saccade = primary < 1 || e.undershoot > 0 && correction >= 0 && correction < 1;
-  return { k, head, from: prev.target, to: e.target, progress, phase: saccade ? 'saccade' : 'fixation',
+  return { k, head, frame: e.frame, from: e.from ?? prev.target, to: e.target, progress, phase: saccade ? 'saccade' : 'fixation',
     since: e.end, next, blink: e.blink ? blinkShape(t - e.onset) : 0, event: e };
 }
 
-// Eye-in-head angles that put the cyclopean line of sight along `gaze`
-// for a head pose and eye position.
-function eyeFor(plan, frame, head, gaze) {
-  const ray = qrot(plan.frame.q, along(...gaze));
-  return anglesOf(qrot(conj(qmul(frame.q, headTurn(head))), ray));
+const neutral = { yaw: 0, pitch: 0 };
+function trunkOf(plan, m) {
+  return m?.trunk ?? (m?.root || m?.spine ? trunkFrame(plan.anatomy, m.root ?? plan.root, m.spine ?? plan.spine) : plan.frame);
+}
+function blendFrame(a, b, u) {
+  if (a === b || u <= 0) return a;
+  if (u >= 1) return b;
+  return { q: qmul(a.q, qpow(qmul(conj(a.q), b.q), u)), neck: a.neck.map((x, i) => x + u * (b.neck[i] - x)) };
 }
 
-// A walking observer sees even a stationary target sweep across the visual
-// field. Reproject the head plan by the change in target bearing, sharing
-// only excursions outside the eye-only range. Bob belongs to the VOR.
+// Measure recruitment in the observer's current chest axes. At the pole
+// yaw is unconstrained. Fade its lever arm to zero as the target moves
+// directly above or behind the viewer instead of exchanging Euler branches.
+function localRecruitment(plan, frame, target) {
+  const d = qrot(conj(frame.q), sub(target, eyesAt(plan, frame, neutral)));
+  const [x, y, z] = d, range = Math.hypot(x, y, z);
+  const yaw = Math.atan2(x, Math.max(.1 * range, z)) / DEG;
+  const pitch = Math.atan2(-y, Math.max(.1 * range, Math.hypot(x, z))) / DEG;
+  return recruit(plan, neutral, yaw, pitch, plan.headRecruitment);
+}
+
 function walkingHead(plan, frame, c, t) {
-  const neutral = { yaw: 0, pitch: 0 };
-  const home = eyesAt(plan, plan.frame, neutral), here = eyesAt(plan, frame, neutral);
-  const correction = target => {
-    const [ay, ap] = bearing(plan, target, home), [by, bp] = bearing(plan, target, here);
-    return recruit(plan, neutral, wrap(by - ay), bp - ap, plan.headRecruitment);
+  const reference = c.frame ?? plan.frame;
+  if (frame === reference) return c.head;
+  const delta = target => {
+    const a = localRecruitment(plan, reference, target), b = localRecruitment(plan, frame, target);
+    return { yaw: b.yaw - a.yaw, pitch: b.pitch - a.pitch };
   };
-  const a = correction(c.from), b = correction(c.to);
+  const a = delta(c.from), b = c.from === c.to ? a : delta(c.to);
   const u = c.event?.headSpan ? minimumJerk((t - c.event.headStart) / c.event.headSpan) : 1;
-  return { yaw: c.head.yaw + a.yaw + u * wrap(b.yaw - a.yaw),
+  return { yaw: c.head.yaw + a.yaw + u * (b.yaw - a.yaw),
     pitch: c.head.pitch + a.pitch + u * (b.pitch - a.pitch) };
 }
 
-// Preserve the planned head direction through body turns. The bridge
-// uses Rx Ry for the head and Ry Rx for the eyes.
-function headInFrame(plan, frame, head) {
-  const intended = { yaw: clamp(head.yaw, -headAim.yaw, headAim.yaw), pitch: clamp(head.pitch, -headAim.up, headAim.down) };
-  const forward = qrot(plan.frame.q, qrot(headTurn(intended), Z));
-  const [x, y, z] = qrot(conj(frame.q), forward);
-  // If the desired direction passes behind a shoulder, stay on the
-  // corresponding yaw stop instead of flipping pitch through 180°.
-  const yaw = Math.atan2(x, (z < 0 ? -1 : 1) * Math.hypot(y, z)) / DEG;
-  const pitch = Math.atan2(-y, Math.max(Math.abs(z), 1e-12)) / DEG;
-  return { yaw: clamp(yaw, -headAim.yaw, headAim.yaw), pitch: clamp(pitch, -headAim.up, headAim.down), tilt: 0 };
+// Ease the last two degrees of travel into each mechanical stop.
+function stop(angle, maximum) {
+  const x = maximum - angle;
+  return x >= 2 ? angle : x <= -2 ? maximum : maximum - (x + 2) ** 2 / 8;
 }
-
 function limit([yaw, pitch]) {
-  return [clamp(yaw, -eyeAim.yaw, eyeAim.yaw), clamp(pitch, -eyeAim.up, eyeAim.down)];
+  return [Math.sign(yaw) * stop(Math.abs(yaw), eyeAim.yaw),
+    Math.sign(pitch) * stop(Math.abs(pitch), pitch < 0 ? eyeAim.up : eyeAim.down)];
 }
 
-// Everything at time t, with the VOR compensation passed in (for the
-// stepper) or computed from `motion` at t − latency (pure sampling).
-function evaluate(plan, t, m, delayed) {
+// Voluntary tracking follows a slower visual estimate of the trunk.
+// The VOR sees the residual rotation and translation, including the
+// displacement of both eyes about the hips during a root rotation.
+const visualWindow = .075;
+function evaluate(plan, t, m, delayed, frame = trunkOf(plan, m)) {
   const root = m?.root ?? plan.root;
   const c = command(plan, t);
   const spine = m?.spine ?? plan.spine;
-  const frame = m?.root ? trunkFrame(plan.anatomy, root, plan.spine) : plan.frame;
   const shake = m ? m.head : { yaw: 0, pitch: 0, tilt: 0 }, bob = m ? m.bob : [0, 0, 0];
   const movedRoot = { ...root, x: root.x + bob[0], y: root.y + bob[1], z: root.z + bob[2] };
-  const actual = m?.trunk ?? (m ? trunkFrame(plan.anatomy, movedRoot, spine) : frame);
-  const heading = m?.root ? walkingHead(plan, frame, c, t) : c.head;
-  const joint = headInFrame(plan, frame, heading);
-  const aligned = m?.spine || m?.trunk ? headInFrame(plan, actual, heading) : joint;
-  const moved = { yaw: clamp(aligned.yaw + shake.yaw, -headAim.yaw, headAim.yaw),
-    pitch: clamp(aligned.pitch + shake.pitch, -headAim.up, headAim.down), tilt: shake.tilt };
+  const trunk = trunkOf(plan, m);
+  const actual = { q: trunk.q, neck: add(trunk.neck, bob) };
+  const heading = walkingHead(plan, frame, c, t);
+  const joint = { yaw: clamp(heading.yaw, -headAim.yaw, headAim.yaw), pitch: clamp(heading.pitch, -headAim.up, headAim.down) };
+  const moved = { yaw: clamp(joint.yaw + shake.yaw, -headAim.yaw, headAim.yaw),
+    pitch: clamp(joint.pitch + shake.pitch, -headAim.up, headAim.down), tilt: shake.tilt };
   const eyeN = eyesAt(plan, frame, joint), eyeM = eyesAt(plan, actual, moved);
-  // Gaze command from the current eye: near targets need more counter-rotation
-  // as the eyes translate (Paige 1989's translational VOR).
   const aim = eyePos => {
-    const [y0, p0] = bearing(plan, c.from, eyePos), [y1, p1] = bearing(plan, c.to, eyePos);
+    const [y0, p0] = relative(frame, c.from, eyePos), [y1, p1] = relative(frame, c.to, eyePos);
     return [y0 + wrap(y1 - y0) * c.progress, p0 + (p1 - p0) * c.progress];
   };
   const dist = (eyePos) => {
@@ -796,10 +830,11 @@ function evaluate(plan, t, m, delayed) {
     [my, mp] = microsaccades(plan, c.event.onset, before, c.event.onset).map(v => v * fade);
   }
   gaze = [gaze[0] + dy + my, gaze[1] + dp + mp];
-  const nominal = eyeFor(plan, frame, joint, gaze);
+  const nominal = anglesOf(qrot(conj(headTurn(joint)), along(...gaze)));
   // Ideal compensation for the perturbation: the gaze from the moved eye.
   const moving = aim(eyeM), offset = [wrap(moving[0] - planned[0]), moving[1] - planned[1]];
-  const ideal = eyeFor(plan, actual, moved, [gaze[0] + offset[0], gaze[1] + offset[1]]);
+  const ray = qrot(frame.q, along(gaze[0] + offset[0], gaze[1] + offset[1]));
+  const ideal = anglesOf(qrot(conj(qmul(actual.q, headTurn(moved))), ray));
   const compensation = [wrap(ideal[0] - nominal[0]), ideal[1] - nominal[1]];
   const used = delayed ?? compensation;
   const eyes = limit([nominal[0] + plan.vorGain * used[0], nominal[1] + plan.vorGain * used[1]]);
@@ -835,6 +870,32 @@ function evaluate(plan, t, m, delayed) {
   };
 }
 
+// A recorded trajectory supplies the observer pose at each acquisition,
+// even when the first request seeks directly to the end of the sequence.
+// Cache only immutable shift programs paired with a trajectory function.
+const motionPrograms = new WeakMap();
+function programFor(plan, motion) {
+  const cache = motionPrograms.get(plan);
+  if (!cache || !plan.events.length || plan.events.some(e => !['shift', 'pursuit'].includes(e.kind))) return plan;
+  if (cache.has(motion)) return cache.get(motion);
+  const moving = { ...plan, events: [] };
+  const at = t => {
+    const m = motionAt(motion, t), frame = trunkOf(plan, m);
+    if (frame === plan.frame) return undefined;
+    const f = evaluate(moving, t, m);
+    return { frame, head: f.head, eye: f.eyePosition, from: f.pose.gaze };
+  };
+  for (const e of plan.events) {
+    if (e.samples) {
+      for (const { observed, target } of e.samples) observe(moving, observed, target, at(observed));
+    } else {
+      append(moving, e.target, { onset: e.onset, view: at(e.onset) });
+    }
+  }
+  cache.set(motion, moving);
+  return moving;
+}
+
 // Pure: the same plan, time and motion always give the same frame.
 // `motion` is an object or a function of time returning
 // { root: { x, y, z, yaw (radians), pitch, roll }, spine: { lean, twist, side },
@@ -842,12 +903,14 @@ function evaluate(plan, t, m, delayed) {
 export function sampleOcularGaze(plan, t, motion) {
   if (!plan?.events) throw new TypeError('Expected a plan from planGazeShifts, planReading or planInspection');
   finite(t, 'time');
-  const m = motionAt(motion, t);
-  let delayed;
-  if (typeof motion === 'function' && plan.vorLatency > 0) {
-    delayed = evaluate(plan, t - plan.vorLatency, motionAt(motion, t - plan.vorLatency)).compensation;
-  }
-  return evaluate(plan, t, m, delayed);
+  if (typeof motion !== 'function') return evaluate(plan, t, motionAt(motion, t));
+  plan = programFor(plan, motion);
+  const sample = (at, delayed) => {
+    const m = motionAt(motion, at), current = trunkOf(plan, m);
+    const visual = blendFrame(current, trunkOf(plan, motionAt(motion, at - visualWindow)), .5);
+    return evaluate(plan, at, m, delayed, visual);
+  };
+  return sample(t, plan.vorLatency > 0 ? sample(t - plan.vorLatency).compensation : undefined);
 }
 
 export function samplePupil(plan, t, distance) {
@@ -862,7 +925,7 @@ export function samplePupil(plan, t, distance) {
 function rigBinding(figure, driver) {
   const anatomy = gazeAnatomyOf(figure);
   if (typeof driver?.lookAt !== 'function') throw new TypeError('Expected an eyeDriver with lookAt');
-  const { spine_03: chest, neck_01: neck, head, thigh_l: left, thigh_r: right } = figure.bones;
+  const { spine_03: chest, neck_01: neck, head } = figure.bones;
   const world = bone => bone.getWorldQuaternion(bone.quaternion.clone());
   const rest = [chest, neck, head].map(world);
   const position = bone => bone.getWorldPosition(bone.position.clone());
@@ -872,11 +935,9 @@ function rigBinding(figure, driver) {
   };
   return {
     anatomy,
-    read(reference) {
-      const hip = position(left).lerp(position(right), .5);
-      const root = rootOf({ ...reference, x: hip.x - anatomy.hip[0], y: hip.y - anatomy.hip[1], z: hip.z - anatomy.hip[2] });
+    read() {
       const trunk = { q: world(chest).multiply(rest[0].clone().invert()).toArray(), neck: position(neck).toArray() };
-      return { ...motionAt({ root }, 0), trunk };
+      return { ...motionAt({}, 0), trunk };
     },
     apply(frame, trunk, share, morphs) {
       const turn = headTurn(frame.head);
@@ -894,17 +955,24 @@ function rigBinding(figure, driver) {
 // interpolated between the supplied motion samples.
 export function createOcularGaze(options = {}) {
   const rig = options.figure && rigBinding(options.figure, options.eyeDriver);
-  let plan, time, history;
+  let plan, time, history, view;
   function reset() {
     plan = makePlan(rig ? { ...options, anatomy: rig.anatomy } : options);
     time = finite(options.t ?? 0, 'start time');
     history = [];
+    view = undefined;
   }
   reset();
   // Drop scheduled fixations that have not started.
   function truncate() {
     const k = find(plan.events, time);
     plan.events.length = k + 1;
+  }
+  // Project the whole scan at the current viewing distance. The first
+  // shift starts at the actual line of sight. Later shifts use the previous
+  // fixation and can overlap its slower head movement.
+  function scanPlan() {
+    return view ? { ...plan, frame: view.frame, scan: { start: plan.events.length, view } } : plan;
   }
   function delayed(at) {
     if (!history.length) return undefined;
@@ -919,11 +987,21 @@ export function createOcularGaze(options = {}) {
     return history.at(-1).c;
   }
   function frame(m) {
-    const now = evaluate(plan, time, m, [0, 0]);
+    const current = trunkOf(plan, m);
     if (history.at(-1)?.t === time) history.pop();
-    history.push({ t: time, c: now.compensation });
-    while (history.length > 2 && history[1].t < time - plan.vorLatency - .05) history.shift();
-    return evaluate(plan, time, m, delayed(time - plan.vorLatency));
+    const entry = { t: time, frame: current };
+    history.push(entry);
+    const at = time - visualWindow;
+    let j = history.length - 1;
+    while (j > 0 && history[j].t > at) j--;
+    const a = history[j], b = history[j + 1];
+    const past = b ? blendFrame(a.frame, b.frame, (at - a.t) / (b.t - a.t)) : a.frame;
+    const visual = blendFrame(current, past, .5);
+    entry.c = evaluate(plan, time, m, [0, 0], visual).compensation;
+    while (history.length > 2 && history[1].t < time - Math.max(visualWindow, plan.vorLatency)) history.shift();
+    const result = evaluate(plan, time, m, delayed(time - plan.vorLatency), visual);
+    view = current === plan.frame ? undefined : { frame: current, head: result.head, eye: result.eyePosition, from: result.pose.gaze };
+    return result;
   }
   return {
     get time() {
@@ -935,7 +1013,7 @@ export function createOcularGaze(options = {}) {
     pursue(target) {
       const to = point(target, 'pursuit target');
       if (!plan.events.at(-1)?.samples) truncate();
-      observe(plan, time, to);
+      observe(plan, time, to, view);
     },
     look(target, { latency } = {}) {
       const to = point(target, 'gaze target');
@@ -947,15 +1025,15 @@ export function createOcularGaze(options = {}) {
       const last = (plan.events.at(-1) ?? plan.first).target;
       if (last[0] === to[0] && last[1] === to[1] && last[2] === to[2]) return;
       const onset = time + (latency ?? latencyOf(plan));
-      append(plan, to, { onset: pending?.kind === 'shift' ? Math.max(time, Math.min(pending.onset, onset)) : onset });
+      append(plan, to, { view, onset: pending?.kind === 'shift' ? Math.max(time, Math.min(pending.onset, onset)) : onset });
     },
     read(surface, text) {
       truncate();
-      appendReading(plan, surface, text, Math.max(time + latencyOf(plan), (plan.events.at(-1)?.end ?? -Infinity) + .02));
+      appendReading(scanPlan(), surface, text, Math.max(time + latencyOf(plan), (plan.events.at(-1)?.end ?? -Infinity) + .02));
     },
     inspect(regions, settings = {}) {
       truncate();
-      appendInspection(plan, regions, { ...settings, start: Math.max(time + latencyOf(plan), (plan.events.at(-1)?.end ?? -Infinity) + .02) });
+      appendInspection(scanPlan(), regions, { ...settings, start: Math.max(time + latencyOf(plan), (plan.events.at(-1)?.end ?? -Infinity) + .02) });
     },
     setLuminance(luminance) {
       nonnegative(luminance, 'luminance in cd/m²');
@@ -969,7 +1047,7 @@ export function createOcularGaze(options = {}) {
     stepRig(dt, morphs) {
       if (!rig) throw new TypeError('stepRig requires figure and eyeDriver at rest');
       time = finite(time + nonnegative(dt, 'step seconds'), 'time');
-      const m = rig.read(plan.root);
+      const m = rig.read();
       return rig.apply(frame(m), m.trunk, plan.neckShare, morphs);
     },
     sample(motion) {
