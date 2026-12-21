@@ -22,11 +22,11 @@ const share = .5;
 // Newtons per metre for each sample. Onset and air in metres. The merged
 // outline already stands a few millimetres proud, which the air takes back.
 // Folded cloth fills the armpit.
-const contact = { stiffness: 5000, onset: .008, gap: -.004, fold: .0085 };
+const contact = { stiffness: 800, onset: .016, gap: -.006, fold: .014 };
 // Radii of the paraboloids over the worn surface, in height and in depth.
 // A swinging arm is too heavy to dip into every hollow it passes, so the
 // surface is drawn flatter along its path.
-const round = { y: .06, still: .20, swinging: .60 }, soft = .003;
+const round = { y: .06, still: .20, swinging: .90 }, soft = .003;
 const rows = .012, passes = 6, steps = 14, relax = .72;
 
 const segments = [['upperarm_'], ['upperarm_half_'], ['lowerarm_'], ['hand_', 'thumb_', 'index_', 'middle_', 'ring_', 'pinky_']];
