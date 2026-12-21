@@ -132,7 +132,8 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
   figure.socket = createSockets(figure, identity);
-  const installed = [];
+  // A hook that brings clothes takes up the pose before the others.
+  const installed = [], clothes = new Set();
   let shown = detail.lod, disposed = false, refinement;
 
   function show(level) {
@@ -179,8 +180,9 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       }
     }
     installed.push(installOptics(figure, r));
+    const garments = () => lod.flat().filter(mesh => mesh.material.name?.startsWith('Garment_')).length;
     for (const plugin of all) {
-      const hook = plugin.install?.({
+      const worn = garments(), hook = plugin.install?.({
         figure, recipe: r, meta,
         addMesh: (mesh, options) => attachMesh(figure, mesh, options, jointShift),
         own(resource) {
@@ -189,6 +191,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
         },
       }) ?? {};
       installed.push(hook);
+      if (garments() > worn) clothes.add(hook);
       figure.plugins.set(plugin.id, hook);
     }
     if (detail.subdivision) {
@@ -204,9 +207,11 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       try {
         figure.state = pose(entry);
         motion.pose(figure.state.pose);
-        for (const hook of installed) hook.afterPose?.(figure.state, entry);
+        for (const hook of clothes) hook.afterPose?.(figure.state, entry);
+        // Free arms come to rest on the settled clothes. The skeleton is final then.
         motion.settle(shown);
         pose.settleArms();
+        for (const hook of installed) if (!clothes.has(hook)) hook.afterPose?.(figure.state, entry);
       } finally {
         if (shown) show(shown);
       }
