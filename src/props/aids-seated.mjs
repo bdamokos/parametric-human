@@ -68,6 +68,8 @@ function captain(b, thing, { height, head }) {
   slab(b, 'fabric', [0, y, z - .04], [w - .015, .04, height / 2], { tilt: -Math.PI / 2 + tilt, power: 5 });
   for (const k of both) slab(b, 'fabric', [k * (w - .06), y, z - .02], [.04, .035, height / 2 - .05], { tilt: -Math.PI / 2 + tilt, power: 3 });
   slab(b, 'plastic', [0, y - .01, z - .085], [w - .06, .015, height / 2 - .05], { tilt: -Math.PI / 2 + tilt });
+  const [, , low] = at(0);
+  for (const k of both) b.tube('plastic', [[k * .13, s - .085, 0], [k * .13, s - .085, low - .1], [k * .13, y, z - .1]], .016, { fillet: .05 });
   if (head) {
     const [, hy, hz] = at(height + .13);
     slab(b, 'fabric', [0, hy, hz - .05], [.14, .04, .065], { tilt: -Math.PI / 2, power: 3 });
