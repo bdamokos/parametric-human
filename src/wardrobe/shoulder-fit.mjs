@@ -11,6 +11,10 @@ const { min, max, abs, floor, sign, hypot } = Math;
 // the chart of shoulder-pose.mjs and its twist.
 const steps = (from, to, by) => Array.from({ length: Math.round((to - from) / by) + 1 }, (_, i) => from + i * by);
 const axes = [steps(-110, 110, 22), steps(-132, 110, 22), steps(0, 330, 30)];
+// An arm cannot cross the chest or the face any further than this, nor turn
+// out further when it is up there. A turn beyond it borrows the cloth of the
+// nearest one that can be reached.
+const reachable = ([x, y, twist]) => [min(x, 36 + .5 * (66 - y)), y, x > 40 && y > 30 && twist < 180 ? min(twist, 70) : twist];
 
 // Cloth shared by the chest and an arm turned right round vanishes in the
 // blend between the two. Let the helper that takes half of the turn carry
@@ -199,22 +203,22 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
   }
   // How far each stitch goes from its skinned place, and how its normal turns.
   function bake(part, solved, plain, joints, points) {
-    const { ids, starts, near, w, held, fade, band, shade } = part, size = 3 * ids.length, out = new Float32Array(2 * size);
+    const { ids, starts, near: ties, w, held, fade, band, shade } = part, size = 3 * ids.length, out = new Float32Array(2 * size);
     const now = lay(part, solved, new Float64Array(size)), then = lay(part, plain, new Float64Array(size));
     const own = part.carry(joints, part.points, new Float64Array(size)), light = part.carry(joints, part.light, new Float64Array(size), true);
     const { A, N } = solved, n = new Vector3();
     for (let v = 0, k = 0; v < ids.length; v++, k += 3) {
-      const h = held[v], m = abs(fade[v]), below = fade[v] < 0;
-      for (let c = 0; c < 3; c++) out[2 * k + c] = m * (now[k + c] - (below ? then[k + c] : h * then[k + c] + (1 - h) * own[k + c]));
+      const h = held[v], m = abs(fade[v]), below = fade[v] < 0, near = smoothstep(h, .75, 1);
+      for (let c = 0; c < 3; c++) out[2 * k + c] = m * (now[k + c] - (below ? then[k + c] : own[k + c] + near * (then[k + c] - own[k + c])));
       if (below) continue;
       if (band[v]) for (let c = 0; c < 3; c++) {
         let shift = part.points[k + c] - own[k + c];
-        for (let e = starts[v]; e < starts[v + 1]; e++) shift += w[e] * (solved.shape[near[e] + c] - points[near[e] + c]);
+        for (let e = starts[v]; e < starts[v + 1]; e++) shift += w[e] * (solved.shape[ties[e] + c] - points[ties[e] + c]);
         out[2 * k + c] += band[v] * shift;
       }
       n.set(0, 0, 0);
       for (let e = starts[v]; e < starts[v + 1]; e++) {
-        const j = near[e], s = w[e];
+        const j = ties[e], s = w[e];
         let ax = A[j], ay = A[j + 1], az = A[j + 2];
         const x = N[j], y = N[j + 1], z = N[j + 2], d = ax * x + ay * y + az * z, l = 1 / (hypot(ax - d * x, ay - d * y, az - d * z) || 1);
         ax = (ax - d * x) * l; ay = (ay - d * y) * l; az = (az - d * z) * l;
@@ -236,7 +240,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     const reach = level => ties[level] ??= levels[level].map(mesh => tie(mesh, work)).filter(t => t.ids.length);
     let wanted = 0;
     const grid = poseGrid(axes, function* (corner) {
-      const turn = source.turn(corner), shape = yield* work.solve(part => source.frames(still.clone().slerp(turn, part)));
+      const turn = source.turn(reachable(corner)), shape = yield* work.solve(part => source.frames(still.clone().slerp(turn, part)));
       const joints = source.frames(turn), solved = work.frame.of(shape), plain = work.frame.of(work.carry(joints, work.points, new Float64Array(shape.length))), moved = [];
       const read = level => moved[level] ??= reach(level).map(part => bake(part, solved, plain, joints, work.points));
       read(wanted);

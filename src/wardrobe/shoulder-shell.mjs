@@ -233,16 +233,17 @@ export function shoulderShell({ points, index, skin, hold, collar, body, fabric 
     // Where the pose leaves no room the sheet has gone through itself. Let the
     // slack there run out, a little further round each time, until it is clear.
     const loose = new Float64Array(size), mean = new Float64Array(count);
-    for (let round = 0; round < 12; round++) {
+    for (let round = 0; round < 24; round++) {
       const crossed = tangled(now, index);
       if (!crossed.size) break;
       for (const n of crossed) loose[n] = 1;
-      for (let ring = 0; ring < 2 + (round >> 2); ring++) for (let n = 0; n < size; n++) for (const m of beside[n]) if (.75 * loose[m] > loose[n]) loose[n] = .75 * loose[m];
+      const share = min(.95, .75 + .02 * round);
+      for (let ring = 0; ring < 2 + round; ring++) for (let n = 0; n < size; n++) for (const m of beside[n]) if (share * loose[m] > loose[n]) loose[n] = share * loose[m];
       for (let pass = 0; pass < 12; pass++) {
         mean.fill(0);
         for (let n = 0; n < size; n++) if (loose[n]) for (const m of beside[n]) for (let a = 0; a < 3; a++) mean[3 * n + a] += now[3 * m + a] / beside[n].length;
         for (let n = 0; n < size; n++) if (loose[n] && free[n]) for (let a = 0; a < 3; a++) now[3 * n + a] += .6 * loose[n] * (1 - .8 * hold[n]) * (mean[3 * n + a] - now[3 * n + a]);
-        if (pass % 3 === 2) clear(true, false);
+        if (pass % 3 === 2 && round < 12) clear(true, false);
       }
       yield;
     }
