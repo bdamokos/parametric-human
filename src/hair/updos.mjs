@@ -363,12 +363,12 @@ function loft(d, volume) {
 // One card lying on the head along a curve. `rest(p, slack)` seats a point
 // of the curve on the skin and returns the direction off the skin there, so
 // the card lies flat on it. Rows far apart need slack, since the card runs
-// straight between them over the ridges of the skin. They are evenly spaced,
-// so that no gap spans the root of the ear.
+// straight between them over the ridges of the skin. They stand close where
+// the roots fade in, and nowhere so far apart that a card cuts behind the ear.
 function card(cards, curve, rest, steps, lane, half, lift, drift) {
   const slack = Math.min(2, (curve.getLength() / steps / 12) ** 2);
   cards.ribbon(steps, lane, t => {
-    const p = curve.getPointAt(t), side = curve.getTangentAt(t).cross(rest(p, slack)).normalize(), w = half(t);
+    const s = t ** 1.4, p = curve.getPointAt(s), side = curve.getTangentAt(s).cross(rest(p, slack)).normalize(), w = half(t);
     p.addScaledVector(side, drift(t));
     const up = rest(p, slack);
     // In a hollow of the skin the edges of a broad card come closer to it
