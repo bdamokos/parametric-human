@@ -1,0 +1,102 @@
+// What a route asks of the person who walks it, step by step: measured margins
+// and the effort of the knee, each beside the reference it is held against.
+// Quasi-static with the acceleration of the whole body, no muscles, no reflexes.
+// It reports demand. It does not say that a stair is safe.
+import { Vector3 } from 'three';
+import { degree, other } from './footstep-plan.mjs';
+import { evaluateLocomotionPose } from './footstep-pose.mjs';
+import { legOf } from './walker.mjs';
+
+// Segment masses as shares of the body and where along each their centre lies
+// (Winter 2009, table 4.1). The trunk runs from the hips to the neck.
+const SEGMENTS = [['pelvis', 'neck_01', .497, .5], ['neck_01', 'head', .081, 1.5]];
+for (const s of ['l', 'r']) SEGMENTS.push(['upperarm_' + s, 'lowerarm_' + s, .028, .436], ['lowerarm_' + s, 'hand_' + s, .022, .68],
+  ['thigh_' + s, 'calf_' + s, .1, .433], ['calf_' + s, 'foot_' + s, .0465, .433], ['foot_' + s, 'ball_' + s, .0145, .5]);
+const G = 9.81;
+
+export const ROUTE_REFERENCES = Object.freeze({ clearance: .02, support: .8, effort: .8, friction: .1 });
+
+export function assessRoute(skeleton, plan, { load = 0, mass = 70, references } = {}) {
+  if (!(mass > 0 && load >= 0)) throw RangeError('Expected a positive mass and a load of 0 or more, in kg');
+  const limit = { ...ROUTE_REFERENCES, ...references }, bones = {};
+  for (const [a, b] of SEGMENTS) for (const name of [a, b]) bones[name] ??= skeleton.getBoneByName(name);
+  const saved = skeleton.bones.map(b => [b, b.position.clone(), b.quaternion.clone()]);
+  const root = skeleton.bones[0], v = new Vector3(), w = new Vector3(), dt = .02, n = Math.ceil(plan.duration / dt) + 1;
+  const frames = Array.from({ length: n }, (_, i) => {
+    const time = Math.min(plan.duration, i * dt), pose = evaluateLocomotionPose(skeleton, plan, time), centre = new Vector3();
+    for (const [a, b, share, along] of SEGMENTS) {
+      if (!bones[a] || !bones[b]) continue;
+      bones[a].getWorldPosition(v).lerp(bones[b].getWorldPosition(w), along);
+      centre.addScaledVector(v, share);
+    }
+    return { time, pose, centre };
+  });
+  for (const [b, p, q] of saved) { b.position.copy(p); b.quaternion.copy(q); }
+  root.updateWorldMatrix(true, true);
+
+  // Smooth twice before differentiating: skin and shoes damp what a rigid
+  // chain of bones would pass on.
+  let path = frames.map(f => f.centre);
+  for (let round = 0; round < 2; round++) path = path.map((_, i) => {
+    const sum = new Vector3();
+    for (let k = -2; k <= 2; k++) sum.add(path[Math.min(n - 1, Math.max(0, i + k))]);
+    return sum.divideScalar(5);
+  });
+  const { steps, ground, walker } = plan;
+  const report = steps.map((step, i) => {
+    const { side } = step, next = steps[i + 1], rest = step.to.rest, own = legOf(walker, side);
+    const upTo = next ? steps[i + 2]?.lift ?? plan.duration : plan.duration;
+    let moment = 0, bend = 0, lean = 0, slide = 0, clearance = null;
+    for (let k = 1; k < n - 1; k++) {
+      const { time, pose } = frames[k];
+      const foot = pose.feet[side];
+      if (time > step.lift && time < step.land) { if (foot.clearance !== undefined) clearance = foot.clearance; continue; }
+      if (time < step.land || time > upTo) continue;
+      const push = path[k + 1].clone().add(path[k - 1]).addScaledVector(path[k], -2).divideScalar(dt * dt);
+      push.y += G;
+      // Which foot carries: by how close the body stands to each.
+      const away = pose.feet[other(side)], share = !away.planted ? 1 : portion(path[k], foot.ankle, away.ankle);
+      const c = Math.cos(foot.yaw), s = Math.sin(foot.yaw), ahead = q => -q.x * s + q.z * c;
+      // The floor pushes from the point under the foot towards the centre of
+      // the body. That point lies where weight and speed call for it, as far
+      // as the sole reaches.
+      const { back, ball } = plan.soles?.[side] ?? { back: -.06 * plan.legLength / .82, ball: .125 * plan.legLength / .82 };
+      const body = frames[k].centre, floor = foot.ankle.y - .08 * plan.legLength, high = body.y - floor;
+      const from = body.clone().sub(foot.plant.position), wanted = ahead(from) - ahead(push) / push.y * high;
+      const contact = Math.min(foot.pitch > .02 ? 0 : ball, Math.max(foot.pitch < -.02 ? ball : back, wanted));
+      const slope = (ahead(from) - contact) / high, arm = foot.knee.clone().sub(body);
+      // The calf and foot below the knee push nothing onto it.
+      moment = Math.max(moment, share * (.94 + load / mass) * push.y * (ahead(arm) - slope * arm.y));
+      if (share > .3) {
+        bend = Math.max(bend, foot.kneeFlex / degree);
+        lean = Math.max(lean, Math.atan2(ahead(foot.knee) - ahead(foot.ankle), foot.knee.y - foot.ankle.y) / degree + (foot.pitch + Math.atan(rest?.along ?? 0)) / degree);
+        if (rest && !away.planted) {
+          const normal = push.dot(foot.normal);
+          slide = Math.max(slide, Math.sqrt(Math.max(0, push.lengthSq() - normal * normal)) / normal);
+        }
+      }
+    }
+    const entry = { side, kind: step.kind, time: step.land, duration: step.duration, length: step.advance,
+      rise: step.rise ?? 0, support: rest?.support ?? 1, clearance, kneeFlex: bend, shinLean: lean, kneeMoment: moment, effort: moment / own.strength,
+      frictionUsed: slide, frictionThere: rest?.friction ?? null };
+    entry.high = [];
+    const flag = (margin, value, reference, reason) => entry.high.push({ margin, value, reference, reason });
+    if (entry.effort > limit.effort) flag('effort', entry.effort, limit.effort, 'The ' + side + ' knee works close to its strength.');
+    if (clearance !== null && clearance < limit.clearance && Math.abs(step.to.rest.height - step.from.rest.height) > .03) flag('clearance', clearance, limit.clearance, 'The ' + side + ' foot passes close to an edge.');
+    if (entry.support < limit.support) flag('support', entry.support, limit.support, 'Part of the ' + side + ' sole has nothing under it.');
+    if (bend > own.knee) flag('kneeFlex', bend, own.knee, 'The ' + side + ' knee bends further than is comfortable under load.');
+    if (lean > own.ankle) flag('shinLean', lean, own.ankle, 'The ' + side + ' ankle bends further than its range.');
+    if (ground && rest.friction - slide < limit.friction) flag('friction', rest.friction - slide, limit.friction, 'The ' + side + ' shoe has little grip to spare.');
+    return entry;
+  });
+  const worst = (key, pick) => pick(...report.map(r => r[key]).filter(x => x !== null));
+  return { steps: report, duration: plan.duration, effort: worst('effort', Math.max), kneeMoment: worst('kneeMoment', Math.max), support: worst('support', Math.min),
+    clearance: worst('clearance', Math.min), high: report.flatMap((r, step) => r.high.map(h => ({ step, side: r.side, ...h }))) };
+}
+
+function portion(body, here, there) {
+  const x = there.x - here.x, z = there.z - here.z, d = x * x + z * z;
+  if (d < 1e-6) return .5;
+  const t = ((body.x - here.x) * x + (body.z - here.z) * z) / d;
+  return Math.min(1, Math.max(0, 1 - t));
+}

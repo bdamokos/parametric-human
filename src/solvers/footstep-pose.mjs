@@ -66,6 +66,15 @@ function facing(plan, time) {
   return result;
 }
 
+// Twist of the trunk against the legs, from one double support to the next.
+function turning({ knots }, time) {
+  if (time <= knots[0].time) return 0;
+  let i = 0;
+  while (i + 2 < knots.length && knots[i + 1].time < time) ++i;
+  const a = knots[i], b = knots[i + 1] ?? a;
+  return blend(a.twist, b.twist, b === a ? 1 : smooth((time - a.time) / (b.time - a.time)));
+}
+
 // Knots lie in the middle of double support. Use one cycle of lateral
 // motion per stride, but a loading and extension wave on *each* support.
 function phase(plan, time, rig) {
@@ -95,13 +104,18 @@ function phase(plan, time, rig) {
   // forearm to trail instead of rotating the entire limb as one pendulum.
   const from = a.twist * (a.swing ?? 1), to = b.twist * (b.swing ?? 1);
   p.swing = blend(from, to, u) + (to - from) * .17 * Math.sin(Math.PI * t);
-  p.chest = p.twist;
+  // Hips and shoulders do not turn back together. The hips follow the leg a
+  // little late, the shoulders are already on their way.
+  p.hips = turning(plan, time - .15 * step.duration);
+  p.chest = turning(plan, time + .10 * step.duration);
   const shift = stance * Math.sin(Math.PI * t);
   const breadth = clamp((rig.breadth - .57) / .06);
   const amplitude = (p.gait.obliquity + breadth) * degree;
   const list = t ** 2 * (1 - t) ** 5 / ((2 / 7) ** 2 * (5 / 7) ** 5);
   p.drop = stance * list * blend(.043, amplitude, drive);
-  p.sway = L * blend(.041, .032 + .006 * breadth - .01 * (p.gait.pace - 1), drive) * shift;
+  // The shoulders lead the hips over the leg that carries.
+  p.over = p.drive * stance * Math.sin(Math.PI * clamp(t * 1.12 + .02 * (1 - t))) ;
+  p.sway = L * blend(plan.arrival && time > plan.arrival.start ? .031 : .041, (.0215 + .003 * breadth) * p.gait.pace ** -.7, drive) * shift;
   if (!i) {
     const load = apa ? minimumJerk(time / apa.end) : 0;
     const hold = 1 - smooth((t - .38) / .62);
@@ -114,7 +128,8 @@ function phase(plan, time, rig) {
     if (time > arrival.start && a.twist) {
       const back = knots[i - 1];
       p.swing = settleArms(arrival, time, from, -.17 * Math.PI * (from - (back?.twist ?? 0) * (back?.swing ?? 1)) / (prev?.duration ?? step.duration));
-      p.chest = settleChest(arrival, time, a.twist);
+      const over = clamp((time - arrival.start) / (.2 * step.duration));
+      p.chest = blend(p.chest, settleChest(arrival, time, a.twist), smooth(over));
       p.free = smooth((time - arrival.start) / .3);
     }
     if (time > arrival.feet) {
@@ -122,7 +137,7 @@ function phase(plan, time, rig) {
       // arrived last, and come back.
       const along = arrival.velocity.length();
       if (along) center.copy(arrival.center).addScaledVector(arrival.velocity, settleHips(arrival, time, -.07 * along, along) / along);
-      p.sway = settleHips(arrival, time, 0, -stance * Math.PI * L * .041 / step.duration);
+      p.sway = settleHips(arrival, time, 0, -stance * Math.PI * L * .031 / step.duration, .85);
     }
   }
   return p;
@@ -274,7 +289,7 @@ function frameAt(rig, plan, time) {
   const p = phase(plan, time, rig);
   p.facing = facing(plan, time);
   const feet = { left: footAt(rig, plan, p, 'left'), right: footAt(rig, plan, p, 'right') };
-  const pelvisYaw = p.facing.pelvis - p.gait.pelvis * degree * p.twist;
+  const pelvisYaw = p.facing.pelvis - p.gait.pelvis * degree * (p.hips ?? p.twist);
   p.ground = plan.ground ? trend(plan, time) : null;
   const tilt = degree * (2.5 * p.drive + 1.4 * p.twist ** 2 + .4 * (p.ground?.lean ?? 0));
   const orient = face(pelvisYaw).multiply(rotation(Z, p.drop)).multiply(rotation(X, tilt));
@@ -377,7 +392,7 @@ function body(rig, plan, frame) {
 
 function poseUpper(rig, plan, p, orient) {
   // Counter-lean: the ribcage tips back over the midline as the pelvis leaves it.
-  const lean = -.30 * p.drop;
+  const lean = -.30 * p.drop - .015 * (p.over ?? 0);
   const chestYaw = p.facing.chest + p.gait.thorax * degree * (p.chest ?? p.twist);
   const carry = p.carry ?? 0;
   const chest = face(chestYaw).multiply(rotation(Z, lean))
@@ -385,7 +400,10 @@ function poseUpper(rig, plan, p, orient) {
   rig.spine.forEach((link, i) => setWorld(link, orient.clone().slerp(chest, (i + 1) / rig.spine.length)));
   if (plan.headLead !== false && rig.neck && rig.head) {
     // Hold the head level and steady in space. Only steering turns it.
-    const head = face(p.facing.head).multiply(rotation(X, .3 * carry + degree * (p.ground?.look ?? 0)));
+    // The eyes stay on the way ahead while the trunk works underneath: a
+    // small nod against the bounce, a trace of the turn and the lean.
+    const nod = p.drive * (.9 * (1 - 2 * p.twist ** 2) + .3) * degree;
+    const head = face(p.facing.head + 1.3 * degree * (p.chest ?? 0) * p.drive).multiply(rotation(Z, .22 * p.drop)).multiply(rotation(X, nod)).multiply(rotation(X, .3 * carry + degree * (p.ground?.look ?? 0)));
     setWorld(rig.neck, chest.clone().slerp(head, .45));
     setWorld(rig.head, head);
   }
@@ -398,7 +416,7 @@ function poseUpper(rig, plan, p, orient) {
       .multiply(rotation(Y, -dir * hang.roll));
     setWorld(arm.arm, frame);
     // The elbow gives a little more on the forward swing. The hand trails.
-    frame.multiply(rotation(X, -hang.flex - (3 * p.drive + 5 * dir * p.twist) * degree)).multiply(rotation(Y, dir * hang.supinate));
+    frame.multiply(rotation(X, -hang.flex - (7 * p.drive + 9 * dir * p.swing) * degree * p.gait.pace)).multiply(rotation(Y, dir * hang.supinate));
     setWorld(arm.forearm, frame);
     frame.multiply(rotation(X, hang.wrist + .045 * dir * p.swing)).multiply(rotation(Y, dir * hang.hand));
     setWorld(arm.hand, frame);

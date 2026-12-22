@@ -15,7 +15,7 @@ export function trend({ knots, apa }, time) {
   while (i + 2 < knots.length && knots[i + 1].time < time) ++i;
   const a = knots[i], b = knots[i + 1] ?? a, dt = b.time - a.time, t = dt ? clamp((time - a.time) / dt) : 0;
   const u = smooth(t), mix = key => (a[key] ?? 0) + ((b[key] ?? 0) - (a[key] ?? 0)) * u;
-  return { level: mix('level') + dt * t * (1 - t) * ((1 - t) * (a.climb ?? 0) - t * (b.climb ?? 0)), dip: mix('dip'), lean: mix('lean'), look: mix('look'), edge: mix('edge') };
+  return { level: mix('level') + dt * t * (1 - t) * ((1 - t) * (a.climb ?? 0) - t * (b.climb ?? 0)), dip: mix('dip'), lean: mix('lean'), look: mix('look'), edge: mix('edge'), ahead: mix('ahead') };
 }
 
 // From the frame of a level foot to the resting plane, at yaw.
@@ -155,6 +155,8 @@ function reachOver(leg, foot, center, bend) {
 function place(rig, plan, { p, feet, center }) {
   const { step, prev, time } = p;
   center.y += p.ground.level - p.ground.dip;
+  center.x -= Math.sin(p.yaw) * p.ground.ahead;
+  center.z += Math.cos(p.yaw) * p.ground.ahead;
   for (const side of sides) {
     const foot = feet[side], over = !foot.planted && rig.contacts.get(step).over;
     const placed = over ? carryFoot(foot, step, over.ends, sample(over.lifts, foot.swing * PARTS)) : plantFoot(rig[side], plan, foot, step, prev, time);

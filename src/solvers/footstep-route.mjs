@@ -50,7 +50,7 @@ export const slopeStep = slope => 1 / (1 + 3.4 * slope * slope);
 export function findFootholds({ ground, soles, survey, distance, foot, side, preferred, start, legLength, lift, caution = 0 }) {
   const from = start;
   const ds = Math.max(.0125 * legLength / .82, distance / 900), n = Math.max(1, Math.round(distance / ds)), step = distance / n;
-  const grow = .012 * legLength / .82, unit = .36 * legLength;
+  const grow = .012 * legLength / .82, unit = .33 * legLength;
   const wish = s => preferred * slopeStep(survey.slope(s)) * (1 - .34 * Math.max(caution, survey.slip(s))) * (1 - .9 * Math.min(.25, survey.soft(s) / legLength));
   const memo = new Map();
   const hold = (s, which, key = null) => {
@@ -60,7 +60,7 @@ export function findFootholds({ ground, soles, survey, distance, foot, side, pre
     for (const aside of [0, .022, -.022, .044, -.044]) {
       const p = foot(s, which, aside * legLength / .82), rest = restSole(soles[which], ground, p.x, p.z, p.yaw, { grow });
       const steep = Math.max(0, Math.abs(rest.along) - .3) + 1.5 * Math.max(0, Math.abs(rest.across) - .15);
-      const cost = 3 * (1 - rest.support) ** 2 + (rest.held ? 0 : 6) + 30 * steep * steep + 60 * aside * aside;
+      const cost = 10 * (1 - rest.support) ** 2 + (rest.held ? 0 : 6) + 30 * steep * steep + 60 * aside * aside;
       if (!best || cost < best.cost - 1e-9) best = { cost, rest, aside, s, side: which };
       if (best.cost < .02 + 60 * aside * aside) break;
     }
@@ -72,7 +72,7 @@ export function findFootholds({ ground, soles, survey, distance, foot, side, pre
   // behind lowers it.
   const climb = (rise, which) => {
     const strength = lift[rise > 0 ? which : opposite(which)];
-    return 1.2 * (Math.abs(rise) / (unit * strength)) ** 4;
+    return 2 * (Math.abs(rise) / (unit * strength)) ** 4;
   };
   const between = (a, height, s, h, which, last) => {
     const advance = s - a, best = wish((a + s) / 2) * (a <= 0 || last ? .79 : 1);

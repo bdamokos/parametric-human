@@ -34,8 +34,8 @@ export function planArrival({ steps, knots, legLength, goal }) {
 const fade = (a, t) => 1 - smooth((t - a.feet - .5 * (a.end - a.feet)) / (.5 * (a.end - a.feet)));
 
 // Offset of the hips from the mark after the last foot is down.
-export function settleHips(a, t, offset, speed) {
-  const [rate, damping] = HIPS;
+export function settleHips(a, t, offset, speed, damping = HIPS[1]) {
+  const [rate] = HIPS;
   return ring(t - a.feet, offset, speed, rate / a.time, damping) * fade(a, t);
 }
 // The arms hang from the shoulders: from the last full stroke they swing free.

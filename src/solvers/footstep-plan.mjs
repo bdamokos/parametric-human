@@ -235,6 +235,8 @@ function gaits({ steps, knots, gait, legLength, speed, caution, distance, prefer
     k.lean = S > 0 ? Math.min(9, 20 * S) : Math.max(-3, 5 * S);
     k.look = Math.min(18, 14 * edge + 10 * (step.slip ?? 0) + 60 * Math.abs(step.sink) + 25 * (1 - step.to.rest.support));
     k.edge = Math.max(edge, step.edge);
+    // Climbing brings the hips over the foot that lifts, which spares the knee.
+    k.ahead = legLength / .82 * (step.ledge > 0 ? -.03 : .02) * edge + .2 * Math.max(0, S) * (1 - edge) * legLength;
   });
   if (steps[0]?.rise !== undefined) knots[0].level = (steps[0].from.rest.height + steps[0].support.rest.height) / 2;
   knots.forEach((k, i) => {
@@ -266,7 +268,7 @@ export function buildPlan({
   // the length so the ankle spheres still overlap in double support.
   const gait = walkingProfile(legLength, speed, { caution });
   const { transfer } = gait, preferred = gait.stepLength * (1 - .18 * caution);
-  stepWidth ??= Math.min(stanceWidth, clamp(.145 * legLength, .105, .15) * (1 + .5 * caution));
+  stepWidth ??= Math.min(stanceWidth, clamp(.118 * legLength, .092, .13) * (1 + .5 * caution));
   if (!(stepWidth >= .09 && stepWidth <= .55 * legLength)) throw RangeError('Invalid step width');
   const passingWidth = Math.max(.135, .17 * legLength);
   const half = stanceWidth / 2;
@@ -300,7 +302,7 @@ export function buildPlan({
   const opening = Math.abs(turn) > 20 * degree && turn * steer >= 0 ? turn : steer;
   // Nobody is quite symmetric. One arm swings further, one leg steps longer.
   const habit = channel => variability * sampleMotorNoise(0, { seed, channel }).value;
-  const uneven = { swing: clamp(.09 * habit(70), -.2, .2), length: clamp(.011 * habit(71), -.03, .03), time: clamp(.009 * habit(72), -.025, .025) };
+  const uneven = { swing: variability && clamp(.04 + .11 * habit(70), -.25, .25), length: clamp(.011 * habit(71), -.03, .03), time: clamp(.009 * habit(72), -.025, .025) };
   let side = opening ? open(opening) : weightBias < 0 ? 'left' : 'right';
   let yaw = startYaw;
   const steps = [];
