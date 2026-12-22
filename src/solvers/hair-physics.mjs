@@ -297,23 +297,30 @@ export function createHairPhysics(figure, {
   // Each vertex gets its room off the surface and its share of the sway, which
   // grows with the height over the scalp and gives way to the chains.
   const motion = hairMotion(surface, kind, chains ? 1 : 1.7), detach = [];
-  const p = new Vector3(), q = new Quaternion(), size = new Vector3(), place = new Matrix4();
+  const p = new Vector3(), r = new Vector3(), q = new Quaternion(), size = new Vector3(), place = new Matrix4();
   figure.root.updateMatrixWorld(true);
   const bindHead = bindOf(skeleton, figure.bones.head).multiply(new Matrix4().copy(figure.bones.head.matrixWorld).invert());
   for (const mesh of all) {
-    const { centre, radii } = mesh.userData.groom, { geometry } = mesh, { position } = geometry.attributes, move = new Float32Array(2 * position.count);
+    const { centre, radii } = mesh.userData.groom, { geometry } = mesh, { position } = geometry.attributes, move = new Float32Array(3 * position.count), { hairCore } = geometry.attributes;
     if (mesh.isSkinnedMesh) place.copy(mesh.bindMatrix);
     else place.multiplyMatrices(bindHead, mesh.matrixWorld);
     const freedom = chains?.freedom.get(mesh), sag = surface.dressed && sagOf(geometry);
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i).applyMatrix4(place);
-      move[2 * i] = press(surface.clearance(p.x, p.y, p.z), surface);
-      if (sag && move[2 * i] >= 0) move[2 * i] += sag[i];
+      move[3 * i] = press(surface.clearance(p.x, p.y, p.z), surface);
+      if (sag && move[3 * i] >= 0) move[3 * i] += sag[i];
+      // The middle of a lock may lie as deep as it was cut, unless that was for
+      // a barer figure.
+      move[3 * i + 2] = .004;
+      if (hairCore && !surface.dressed) {
+        r.fromBufferAttribute(hairCore, i).applyMatrix4(place);
+        move[3 * i + 2] = Math.min(.004, surface.clearance(r.x, r.y, r.z));
+      }
       p.sub(centre);
       const length = p.length(), high = length - length / (Math.hypot(p.x / radii.x, p.y / radii.y, p.z / radii.z) || 1);
-      move[2 * i + 1] = clamp((high - .002) / .04, 0, 1) ** .8 * (1 - (freedom?.[i] ?? 0)) * (1 + .22 * Math.sin(61 * p.x + 3) * Math.sin(47 * p.z + 71 * p.y));
+      move[3 * i + 1] = clamp((high - .002) / .04, 0, 1) ** .8 * (1 - (freedom?.[i] ?? 0)) * (1 + .22 * Math.sin(61 * p.x + 3) * Math.sin(47 * p.z + 71 * p.y));
     }
-    geometry.setAttribute('hairMove', new Float32BufferAttribute(move, 2));
+    geometry.setAttribute('hairMove', new Float32BufferAttribute(move, 3));
     detach.push(motion.attach(mesh), () => geometry.deleteAttribute('hairMove'));
   }
   const headBone = figure.bones.head, pivot = all[0].userData.groom.centre.clone().applyMatrix4(bindOf(skeleton, headBone).invert());

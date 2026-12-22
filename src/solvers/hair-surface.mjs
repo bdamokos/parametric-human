@@ -417,11 +417,21 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
       figure.root.updateMatrixWorld(true);
     }
     worn.push(...sheets);
-    distance = bake(worn, grid, closing, neck);
+    // The loop to carry a pack by is as good as filled for hair.
+    distance = bake(worn, grid, pack ? .05 : closing, neck);
     spreadCarriers();
   }
-  // The way out, a little smoother than the distance itself.
+  // The way out, smoother than the distance itself. Over the rim of a hood or
+  // the handle of a bag it leads away from the body on both sides, so that a
+  // lock goes over the top instead of half to either side.
   const field = new Float32Array(4 * distance.length), shifts = [1, nx, layer];
+  let hill = distance;
+  if (hood || wraps) {
+    hill = distance.slice();
+    for (let pass = 0; pass < 6; pass++) for (const step of shifts) {
+      for (let i = step; i < hill.length - step; i++) hill[i] = .5 * hill[i] + .25 * (hill[i - step] + hill[i + step]);
+    }
+  }
   for (let i = 0; i < distance.length; i++) {
     const xyz = [i % nx, floor(i / nx) % ny, floor(i / layer)];
     let length = 0;
@@ -429,7 +439,7 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
       let d = 0;
       for (const [step, w] of [[1, .4], [2, .3], [3, .3]]) {
         const up = min(size[k] - 1 - xyz[k], step), down = min(xyz[k], step);
-        d += w * (distance[i + up * shifts[k]] - distance[i - down * shifts[k]]) / max(1, up + down);
+        d += w * (hill[i + up * shifts[k]] - hill[i - down * shifts[k]]) / max(1, up + down);
       }
       field[4 * i + k] = d;
       length += d * d;

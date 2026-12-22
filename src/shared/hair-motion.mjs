@@ -10,14 +10,14 @@ const ramp = (x, lo, hi) => {
 };
 
 // Each vertex carries `hairMove`: how far it stays off the surface in metres,
-// below 0 where it never comes near, and its share of the sway. `hairCore` is the
-// middle of the lock beside it.
+// below 0 where it never comes near, its share of the sway, and how high the
+// middle of its lock lies. `hairCore` is that middle.
 // Strands and their backing turn over each other as a head turns. The backing of
 // hair that hangs is drawn as if it lay this much deeper, in metres, so that it
 // stays behind them without sinking into the surface `room` below it.
 export const backingDepth = room => room < 0 ? .006 : min(.006, .7 * room);
 export const motionShader = `
-attribute vec2 hairMove;
+attribute vec3 hairMove;
 #ifdef USE_SKINNING
   attribute vec3 hairCore;
 #endif
@@ -60,13 +60,13 @@ vec3 hairMoved( vec3 at, vec3 alone, vec3 core, vec3 middle ) {
   if ( hairMove.x >= 0.0 ) {
     vec3 heart = ( modelMatrix * vec4( middle, 1.0 ) ).xyz, up;
     if ( middle != at ) {
-      float sunk = .004 - hairNear( heart, up ), split = smoothstep( .002, .006, distance( middle, core ) ) * smoothstep( .0, .012, sunk );
+      float sunk = hairMove.z - hairNear( heart, up ), split = smoothstep( .002, .006, distance( middle, core ) ) * smoothstep( .0, .012, sunk );
       if ( split > 0.0 ) {
         // Two chains that have gone either side of a shoulder would draw a lock
         // through it. The whole width of the lock goes with the nearer one.
         world = mix( world, ( modelMatrix * vec4( alone, 1.0 ) ).xyz, split );
         heart = mix( heart, ( modelMatrix * vec4( core, 1.0 ) ).xyz, split );
-        sunk = .004 - hairNear( heart, up );
+        sunk = hairMove.z - hairNear( heart, up );
       }
       if ( sunk > 0.0 ) {
         // Over a ridge the lock rests on its middle.
@@ -162,9 +162,10 @@ export function hairMotion(surface, structure = 'straight', stiff = 1) {
     surface.toRest(p.x, p.y, p.z, at);
     surface.sample(at[0], at[1], at[2], field);
     if (field[3] < 1) surface.turn(field[0], field[1], field[2], out);
+    else out.fill(0);
     return field[3];
   }
-  function displace(p, room, share, alone, core, middle) {
+  function displace(p, [room, share, level], alone, core, middle) {
     if (share > 0) {
       r.subVectors(p, head);
       u.copy(turn).cross(r).add(shift).multiplyScalar(share);
@@ -174,12 +175,12 @@ export function hairMotion(surface, structure = 'straight', stiff = 1) {
     if (room >= 0) {
       let deep = 0;
       if (core) {
-        let sunk = .004 - near(middle, up);
+        let sunk = level - near(middle, up);
         const split = ramp(middle.distanceTo(core), .002, .006) * ramp(sunk, 0, .012);
         if (split > 0) {
           p.lerp(alone, split);
           middle.lerp(core, split);
-          sunk = .004 - near(middle, up);
+          sunk = level - near(middle, up);
         }
         if (sunk > 0) for (const q of [p, middle]) {
           q.x += up[0] * sunk * uniforms.hairSize.value; q.y += up[1] * sunk * uniforms.hairSize.value; q.z += up[2] * sunk * uniforms.hairSize.value;
@@ -232,7 +233,7 @@ export function hairMotion(surface, structure = 'straight', stiff = 1) {
         mesh.applyBoneTransform(i, middle.copy(core)).applyMatrix4(mesh.matrixWorld);
         for (const p of [alone, core]) nearer(mesh, i, p);
       }
-      return displace(target.applyMatrix4(mesh.matrixWorld), hairMove.getX(i), hairMove.getY(i), alone, chained ? core : null, middle).applyMatrix4(toLocal.copy(mesh.matrixWorld).invert());
+      return displace(target.applyMatrix4(mesh.matrixWorld), [hairMove.getX(i), hairMove.getY(i), hairMove.getZ(i)], alone, chained ? core : null, middle).applyMatrix4(toLocal.copy(mesh.matrixWorld).invert());
     };
     if (material.userData.hair) {
       material.userData.hair.motion = uniforms;

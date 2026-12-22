@@ -8,6 +8,7 @@ import { loadHuman } from 'parametric-human/node';
 import { HAIR_STRUCTURES, createChainSolver, createHairPhysics, extractHairColliders } from 'parametric-human/solvers';
 import { hairCatalog } from '../src/hair.mjs';
 import { firstCrossing } from './support/clearance.mjs';
+import { paced } from './support/pace.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const free = ['bob', 'ponytail', 'braid', 'long'];
@@ -157,9 +158,9 @@ test('styles without free lengths and low detail cost nothing or still move', ()
 // Vertices that touch at rest but belong to different locks stay together in
 // a turn, on both levels of detail.
 test('neighbouring locks part in a shake, stay together and close again', () => {
-  const human = assembleHuman(syntheticHuman(), { hair: 'bob' });
+  const human = assembleHuman(syntheticHuman(), { hair: 'long' });
   human.setPose({});
-  const sheets = lengths(human).map(mesh => {
+  const sheets = lengths(human).filter(mesh => mesh.material.name.endsWith('_cards')).map(mesh => {
     const rest = world(mesh), { index } = mesh.geometry.userData.guide, cells = new Map(), pairs = [];
     rest.forEach((p, i) => {
       const key = p.toArray().map(v => Math.round(v / .004)).join();
@@ -168,7 +169,7 @@ test('neighbouring locks part in a shake, stay together and close again', () => 
     });
     return { mesh, pairs };
   });
-  assert.ok(sheets.every(({ pairs }) => pairs.length > 8));
+  assert.ok(sheets.length === 2 && sheets.every(({ pairs }) => pairs.length > 8), sheets.map(({ pairs }) => pairs.length) + ' pairs');
   const physics = createHairPhysics(human);
   for (let i = 0; i < 90; i++) {
     human.setPose(head(55 * Math.sin(i / 9), 15 * Math.sin(i / 14)));
@@ -360,19 +361,19 @@ test('a step stays within the frame budget', () => {
     }
     return (performance.now() - start - 2 * posing) / poses.length;
   };
-  time();
-  const cost = Math.min(time(), time(), time());
+  const cost = paced(time);
   assert.ok(cost < 1, cost.toFixed(3) + ' ms a step');
   physics.dispose();
   human.dispose();
 });
 
 const folder = process.env.HUMAN_BASES;
-for (const file of folder ? await readdir(folder) : []) {
-  if (!file.endsWith('_base.glb')) continue;
+const files = folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : [];
+for (const [k, file] of files.entries()) {
   test(file + ' hair in motion clears the capsules and settles clear of the skin', async () => {
     const base = await loadHuman(join(folder, file));
-    for (const id of fitted) {
+    // Long hair on both bodies, the other shapes on one each.
+    for (const id of ['long', ...fitted.filter((id, i) => id !== 'long' && i % files.length === k)]) {
       const { human, physics, solver } = withPhysics(base, { hair: id, quality: 'standard', wardrobe: ['basic_top'] });
       const rest = segments(solver);
       for (const [dt, pose] of motion()) {

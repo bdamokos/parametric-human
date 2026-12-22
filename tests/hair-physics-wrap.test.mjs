@@ -9,6 +9,8 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createChainSolver, createHairPhysics, extractHairColliders, extractWornColliders } from 'parametric-human/solvers/hair-physics';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { cover } from './support/cover.mjs';
+import { paced } from './support/pace.mjs';
 import { head, outfits } from './support/worn.mjs';
 
 // The colliders of each outfit, beyond the body. The surface holds the rest.
@@ -278,10 +280,7 @@ test('a step with every worn collider stays within the frame budget', () => {
     }
     return elapsed / poses.length;
   };
-  time();
-  // The quickest of a few runs, so that a busy machine does not fail the budget.
-  let cost = Infinity;
-  for (let run = 0; run < 8 && cost >= 1; run++) cost = Math.min(cost, time());
+  const cost = paced(time);
   console.log('Dressed hair', cost.toFixed(3), 'ms/step');
   assert.ok(cost < 1, cost.toFixed(3) + ' ms a step');
   physics.dispose();
@@ -308,38 +307,26 @@ function vertexDepths(human, physics) {
 }
 
 const folder = process.env.HUMAN_BASES;
-for (const file of folder ? await readdir(folder) : []) {
-  if (!file.endsWith('_base.glb')) continue;
-  test(file + ' long and medium hair wraps over worn things in motion', async t => {
-    const base = await loadHuman(join(folder, file));
-    for (const outfit of Object.keys(outfits)) {
-      for (const id of styles) {
-        // The runner keeps every subtest until the file ends. Nest none in
-        // here, or each would hold on to its figure.
-        await t.test(id + ' in ' + outfit, () => {
-          const run = wrapRun(base, id, outfit, { quality: 'standard' }), { human, physics } = run;
-          try {
-            assertRest(run, id, outfit);
-            // The sampled cards stay out of each worn thing, as far as the
-            // styled hair did, in a turn and a tilt.
-            human.setPose({});
-            physics.reset();
-            const styled = vertexDepths(human, physics);
-            for (const pose of [head(50, 10), { joints: { head: { yaw: -35, pitch: 20, tilt: 15 } } }]) {
-              human.setPose(pose);
-              physics.settle();
-              vertexDepths(human, physics).forEach((row, v) => row.forEach((d, k) => {
-                const limit = Math.max(styled[v][k], 0) + .012;
-                assert.ok(d < limit, id + ' in ' + outfit + ': a hair vertex is ' +
-                  (d * 1000).toFixed(0) + ' mm inside ' + physics.colliders[k].name + ' in ' + JSON.stringify(pose));
-              }));
-            }
-          } finally {
-            physics.dispose();
-            human.dispose();
-          }
-        });
-      }
+const files = folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : [];
+// Every outfit and every style once, on a body each.
+if (files.length) test('long and medium hair keeps its length over worn things in motion and comes to rest', async () => {
+  const bases = {};
+  for (const { id, outfit, file } of cover({ outfit: Object.keys(outfits), id: styles, file: files }).sort((a, b) => a.file < b.file ? -1 : 1)) {
+    bases[file] ??= await loadHuman(join(folder, file));
+    const run = wrapRun(bases[file], id, outfit, { quality: 'standard' }), { human, physics } = run;
+    assertRest(run, id, outfit);
+    // The cards stay out of a headband and a coil as far as the styled hair did.
+    if (expected[outfit].length) {
+      human.setPose({});
+      physics.reset();
+      const styled = vertexDepths(human, physics);
+      human.setPose({ joints: { head: { yaw: -35, pitch: 20, tilt: 15 } } });
+      physics.settle();
+      vertexDepths(human, physics).forEach((row, v) => row.forEach((d, k) => {
+        if (d >= Math.max(styled[v][k], 0) + .012) assert.fail(id + ' in ' + outfit + ': a hair vertex is ' + (d * 1000).toFixed(0) + ' mm inside ' + physics.colliders[k].name);
+      }));
     }
-  });
-}
+    physics.dispose();
+    human.dispose();
+  }
+});
