@@ -295,7 +295,7 @@ export function createTouch(figure) {
     };
     const press = Math.max(grip.press ?? .001, grip.give ?? 0), wish = { values: shape, ...carry(home ?? first) }, from = carry(start ?? first);
     // A loose cuff gives way when two hands meet.
-    const most = part => part.kind === 'hard' ? .0002 : part.kind === 'cloth' && /^hand_/.test(at.bone) ? .012 : press, allow = (_i, part) => most(part);
+    const most = part => part.kind === 'hard' ? .0002 : part.kind === 'cloth' && /^hand_/.test(at.bone) ? .008 : press, allow = (_i, part) => most(part);
     // Come down from above, from where everything is outside.
     const values = Float64Array.from(start?.values ?? shape), above = (height, way) => ({ p: from.p.clone().addScaledVector(way, height), q: from.q.clone() });
     poseSkin(skin, values);

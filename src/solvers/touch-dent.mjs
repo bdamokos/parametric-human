@@ -1,6 +1,6 @@
 // Skin and soft cloth give way under a hand. A dent is found once per contact,
 // as offsets of a few hundred points. Drawing it only adds them.
-import { Matrix3, Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { releaseShared, shareGeometry } from '../geometry.mjs';
 import { found, nearest } from '../shared/worn-surface.mjs';
 import { meet } from './touch-settle.mjs';
@@ -23,7 +23,7 @@ export function dentOf(meshes, skin, parts, at, most) {
   // The layers under the one that is touched give way as far as it reaches them.
   for (const [outer, own] of wanted) for (const part of parts) {
     if (!soft(part) || part !== outer && wanted.has(part)) continue;
-    const deepest = Math.max(...own.values()), wide = .008 + 1.5 * deepest, reach = 2.2 * wide;
+    const deepest = Math.max(...own.values()), wide = .008 + 1.5 * deepest, reach = 1.8 * wide;
     const { points: P, faces } = part, share = new Map(), marks = [...own].map(([i, depth]) => [outer.points[3 * i], outer.points[3 * i + 1], outer.points[3 * i + 2], depth]);
     for (const i of part.vertices) {
       const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
@@ -32,11 +32,11 @@ export function dentOf(meshes, skin, parts, at, most) {
         const d = (x - u) ** 2 + (y - v) ** 2 + (z - w) ** 2;
         if (d < reach * reach && depth > value) value = Math.max(value, depth * Math.exp(-d / (wide * wide)));
       }
-      if (value < 1e-4) continue;
+      if (value < 2e-4) continue;
       if (part !== outer) {
         if (!nearest(outer, x, y, z, value + .001)) continue;
         value -= Math.max(0, Math.abs(found.gap) - .0008);
-        if (value < 1e-4) continue;
+        if (value < 2e-4) continue;
       }
       share.set(i, value);
     }
@@ -58,8 +58,8 @@ export function dentOf(meshes, skin, parts, at, most) {
 
 // Draws dents on the meshes of a posed figure and takes them back.
 export function createDents(figure) {
-  const meshes = figure.lod[0], states = new Map(), owned = [];
-  const m = new Matrix4(), n = new Matrix4(), turn = new Matrix3(), frame = new Matrix3(), d = new Vector3(), a = new Vector3(), b = new Vector3(), c = new Vector3();
+  const meshes = figure.lod[0], states = new Map(), plans = new WeakMap(), owned = [];
+  const m = new Matrix4(), n = new Matrix4();
 
   // The skin shares its buffers with other figures until something is written.
   function stateOf(mesh) {
@@ -73,97 +73,112 @@ export function createDents(figure) {
         releaseShared(geometry, source);
       });
     }
-    const { geometry } = mesh, index = geometry.index.array, around = new Map();
-    for (let f = 0; f < index.length; f += 3) for (let k = 0; k < 3; k++) {
-      const list = around.get(index[f + k]);
-      if (list) list.push(f);
-      else around.set(index[f + k], [f]);
-    }
-    states.set(mesh, state = { mesh, geometry, index, around, skin: mesh.material.name === 'Human_skin', moved: new Map(), turned: new Map() });
+    const { geometry } = mesh, { count } = geometry.attributes.position;
+    states.set(mesh, state = { mesh, geometry, skin: mesh.material.name === 'Human_skin', known: new Uint8Array(count), ids: [], points: [], normals: [], rows: [] });
     return state;
   }
 
-  // Offsets in the space of a joint, for skin that is bent by its own joints.
-  function push(bone, { mesh: place, ids, offsets }, w, sums) {
-    const mesh = meshes[place];
-    if (!mesh) return;
-    const state = stateOf(mesh), { skinIndex, skinWeight } = state.geometry.attributes, { skeleton } = mesh;
-    if (!sums.has(state)) sums.set(state, new Map());
-    const own = sums.get(state), count = state.geometry.attributes.position.count;
-    frame.setFromMatrix4(figure.bones[bone].matrixWorld);
-    ids.forEach((i, k) => {
-      if (i >= count) return;
-      turn.set(0, 0, 0, 0, 0, 0, 0, 0, 0);
-      if (mesh.isSkinnedMesh) for (let j = 0; j < 4; j++) {
-        const share = skinWeight.getComponent(i, j);
-        if (!share) continue;
-        const e = state.rows[skinIndex.getComponent(i, j)] ??= new Matrix3().setFromMatrix4(m.multiplyMatrices(skeleton.bones[skinIndex.getComponent(i, j)].matrixWorld, n.multiplyMatrices(skeleton.boneInverses[skinIndex.getComponent(i, j)], mesh.bindMatrix))).elements;
-        for (let x = 0; x < 9; x++) turn.elements[x] += share * e[x];
-      } else turn.setFromMatrix4(mesh.matrixWorld);
-      d.fromArray(offsets, 3 * k).multiplyScalar(w).applyMatrix3(frame).applyMatrix3(turn.invert());
-      const sum = own.get(i);
-      if (sum) sum.add(d);
-      else own.set(i, d.clone());
-    });
+  // What a dent needs each time it is drawn: its points, the faces round them
+  // and the joints that carry them.
+  function planOf(part, state) {
+    let plan = plans.get(part);
+    if (plan?.geometry === state.geometry) return plan;
+    const { index, attributes: { position, skinIndex, skinWeight } } = state.geometry, ids = part.ids.filter(i => i < position.count), place = new Map(ids.map((i, k) => [i, k]));
+    const corners = [], faces = [];
+    for (let f = 0; f < index.count; f += 3) {
+      const own = [0, 1, 2].map(k => place.get(index.getX(f + k)) ?? -1);
+      if (own.every(k => k < 0)) continue;
+      corners.push(...own);
+      faces.push(index.getX(f), index.getX(f + 1), index.getX(f + 2));
+    }
+    const joints = new Uint16Array(4 * ids.length), weights = new Float32Array(4 * ids.length);
+    if (state.mesh.isSkinnedMesh) ids.forEach((i, k) => { for (let j = 0; j < 4; j++) {
+      joints[4 * k + j] = skinIndex.getComponent(i, j);
+      weights[4 * k + j] = skinWeight.getComponent(i, j);
+    } });
+    plan = { geometry: state.geometry, ids: Int32Array.from(ids), offsets: Float32Array.from(part.offsets), corners: Int32Array.from(corners), faces: Int32Array.from(faces), joints, weights, before: new Float64Array(3 * ids.length), after: new Float64Array(3 * ids.length) };
+    plans.set(part, plan);
+    return plan;
   }
 
-  function face(array, index, f) {
-    a.fromArray(array, 3 * index[f]);
-    return b.fromArray(array, 3 * index[f + 1]).sub(a).cross(c.fromArray(array, 3 * index[f + 2]).sub(a));
+  // Sum of the faces round each point, as long as twice their area.
+  function gather({ faces, corners }, P, out) {
+    out.fill(0);
+    for (let f = 0; f < faces.length; f += 3) {
+      const a = 3 * faces[f], b = 3 * faces[f + 1], c = 3 * faces[f + 2];
+      const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+      const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+      for (let k = 0; k < 3; k++) {
+        const o = 3 * corners[f + k];
+        if (o >= 0) { out[o] += x; out[o + 1] += y; out[o + 2] += z; }
+      }
+    }
+  }
+
+  // The offsets are in the space of a joint. The mesh is written before its
+  // skinning, so turn them back by the joints that carry each point. Their mean
+  // is a turn and a scale as far as a few millimetres can tell.
+  function apply(bone, part, share) {
+    const mesh = meshes[part.mesh];
+    if (!mesh) return;
+    const state = stateOf(mesh), plan = planOf(part, state), { position, normal } = state.geometry.attributes, P = position.array, N = normal.array;
+    const { ids, offsets, joints, weights, before, after } = plan, { rows } = state, frame = figure.bones[bone].matrixWorld.elements;
+    gather(plan, P, before);
+    for (let k = 0; k < ids.length; k++) {
+      const i = 3 * ids[k];
+      if (!state.known[ids[k]]) {
+        state.known[ids[k]] = 1;
+        state.ids.push(ids[k]);
+        state.points.push(P[i], P[i + 1], P[i + 2]);
+        state.normals.push(N[i], N[i + 1], N[i + 2]);
+      }
+      const x = share * offsets[3 * k], y = share * offsets[3 * k + 1], z = share * offsets[3 * k + 2];
+      const wx = frame[0] * x + frame[4] * y + frame[8] * z, wy = frame[1] * x + frame[5] * y + frame[9] * z, wz = frame[2] * x + frame[6] * y + frame[10] * z;
+      let dx = 0, dy = 0, dz = 0, size = 0;
+      for (let j = 4 * k; j < 4 * k + 4; j++) {
+        const w = mesh.isSkinnedMesh ? weights[j] : j === 4 * k ? 1 : 0;
+        if (!w) continue;
+        const b = joints[j], e = rows[b] ??= (mesh.isSkinnedMesh ? m.multiplyMatrices(mesh.skeleton.bones[b].matrixWorld, n.multiplyMatrices(mesh.skeleton.boneInverses[b], mesh.bindMatrix)) : m.copy(mesh.matrixWorld)).elements.slice();
+        dx += w * (e[0] * wx + e[1] * wy + e[2] * wz);
+        dy += w * (e[4] * wx + e[5] * wy + e[6] * wz);
+        dz += w * (e[8] * wx + e[9] * wy + e[10] * wz);
+        size += w * (e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
+      }
+      P[i] += dx / size;
+      P[i + 1] += dy / size;
+      P[i + 2] += dz / size;
+    }
+    // Turn the normals with the faces: add what the faces gain.
+    gather(plan, P, after);
+    for (let k = 0; k < ids.length; k++) {
+      const i = 3 * ids[k], o = 3 * k, area = Math.hypot(before[o], before[o + 1], before[o + 2]);
+      if (!area) continue;
+      const x = N[i] + (after[o] - before[o]) / area, y = N[i + 1] + (after[o + 1] - before[o + 1]) / area, z = N[i + 2] + (after[o + 2] - before[o + 2]) / area, l = Math.hypot(x, y, z) || 1;
+      N[i] = x / l;
+      N[i + 1] = y / l;
+      N[i + 2] = z / l;
+    }
+    position.needsUpdate = normal.needsUpdate = true;
   }
 
   function draw(hands = {}) {
-    const sums = new Map();
-    for (const state of states.values()) state.rows = [];
-    for (const { frame: bone, dent } of Object.values(hands)) for (const { parts, share } of dent ?? []) for (const part of parts) {
-      const mesh = meshes[part.mesh];
-      if (mesh) stateOf(mesh).rows ??= [];
-      push(bone, part, share, sums);
-    }
-    for (const [state, own] of sums) {
-      const { position, normal } = state.geometry.attributes, { index, around } = state, turned = new Map(), seen = new Set();
-      // Turn the normals with the faces: add what the faces gain.
-      const gather = sign => {
-        for (const f of seen) {
-          face(position.array, index, f);
-          for (let k = 0; k < 3; k++) turned.get(index[f + k])?.addScaledVector(b, sign);
-        }
-      };
-      for (const i of own.keys()) {
-        turned.set(i, new Vector3());
-        for (const f of around.get(i) ?? []) seen.add(f);
-      }
-      const before = new Map([...own.keys()].map(i => [i, new Vector3()]));
-      gather(1);
-      for (const [i, sum] of turned) { before.get(i).copy(sum); sum.set(0, 0, 0); }
-      for (const [i, offset] of own) {
-        state.moved.set(i, [position.getX(i), position.getY(i), position.getZ(i)]);
-        position.setXYZ(i, position.getX(i) + offset.x, position.getY(i) + offset.y, position.getZ(i) + offset.z);
-      }
-      gather(1);
-      for (const [i, after] of turned) {
-        const size = before.get(i).length();
-        if (!size) continue;
-        a.fromBufferAttribute(normal, i);
-        state.turned.set(i, a.toArray());
-        a.addScaledVector(after.sub(before.get(i)), 1 / size).normalize();
-        normal.setXYZ(i, a.x, a.y, a.z);
-      }
-      position.needsUpdate = normal.needsUpdate = true;
-    }
+    for (const state of states.values()) state.rows.length = 0;
+    for (const { frame: bone, dent } of Object.values(hands)) for (const { parts, share } of dent ?? []) for (const part of parts) apply(bone, part, share);
   }
 
   function clear(skin) {
     for (const state of states.values()) {
-      if (state.skin !== skin || !state.moved.size) continue;
-      const { position, normal } = state.geometry.attributes;
-      if (state.geometry === state.mesh.geometry) {
-        for (const [i, p] of state.moved) position.setXYZ(i, ...p);
-        for (const [i, p] of state.turned) normal.setXYZ(i, ...p);
-        position.needsUpdate = normal.needsUpdate = true;
-      }
-      state.moved.clear();
-      state.turned.clear();
+      if (state.skin !== skin || !state.ids.length) continue;
+      const { position, normal } = state.geometry.attributes, live = state.geometry === state.mesh.geometry;
+      state.ids.forEach((i, k) => {
+        state.known[i] = 0;
+        if (live) for (let c = 0; c < 3; c++) {
+          position.array[3 * i + c] = state.points[3 * k + c];
+          normal.array[3 * i + c] = state.normals[3 * k + c];
+        }
+      });
+      if (live) position.needsUpdate = normal.needsUpdate = true;
+      state.ids.length = state.points.length = state.normals.length = 0;
     }
   }
 
