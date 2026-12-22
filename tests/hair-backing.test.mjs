@@ -13,8 +13,8 @@ import { relaxed } from './support/worn.mjs';
 const folder = process.env.HUMAN_BASES, files = (folder ? await readdir(folder) : []).filter(file => file.endsWith('_base.glb'));
 
 // The hair seen from the direction `turn` round the figure, two millimetres
-// to a pixel: the share of its outline where the backing shows, and where it
-// is much darker than the strands.
+// to a pixel: the share of its outline where the backing shows and is much
+// darker than the strands.
 function look(human, turn) {
   const pixel = .002, seen = new Map(), p = new Vector3(), up = new Vector3(0, 1, 0);
   human.root.updateMatrixWorld(true);
@@ -46,7 +46,7 @@ function look(human, turn) {
     }
   }
   const all = [...seen.values()], strands = all.filter(x => !x.backing).map(x => x.tone).sort((a, b) => a - b), usual = strands[strands.length >> 1];
-  return { backing: 1 - strands.length / all.length, dark: all.filter(x => x.backing && x.tone < .5 * usual).length / all.length };
+  return { dark: all.filter(x => x.backing && x.tone < .5 * usual).length / all.length };
 }
 
 // Straight hair on the broad shoulders and tied hair over loose: the two that
@@ -58,9 +58,9 @@ for (const file of files) for (const hair of file.startsWith('male') ? ['long'] 
       human.setPose({ surfaceY: 0, joints: { ...relaxed, head } });
       physics.settle();
       for (let i = 0; i < 60; i++) physics.step(1 / 60);
-      const { backing, dark } = look(human, 200 * MathUtils.DEG2RAD), where = JSON.stringify(head);
-      if (process.env.SHOW) console.log(file, hair, where, backing.toFixed(4), dark.toFixed(4));
-      assert.ok(dark < .02, where + ' shows dark backing on ' + (100 * dark).toFixed(1) + '% of the hair');
+      const { dark } = look(human, 200 * MathUtils.DEG2RAD), where = JSON.stringify(head);
+      // Half a percent, scattered over the hair, already reads as tears.
+      assert.ok(dark < .002, where + ' shows dark backing on ' + (100 * dark).toFixed(2) + '% of the hair');
     }
     physics.dispose();
     human.dispose();
