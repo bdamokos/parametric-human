@@ -6,7 +6,7 @@ import { Box3, Vector3 } from 'three';
 import { assembleHuman, createLibrary } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { classics, parts } from '../src/accessories/eyewear.mjs';
-import { accessorySuite, identities, poses } from './support/catalog.mjs';
+import { accessorySuite, everybody, poses } from './support/catalog.mjs';
 import { crossingTest } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -61,7 +61,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
   // Clearing the face is easy for a frame that floats off it or sits askew.
   test(file + ' frames rest on the nose, centre on the eyes and reach behind the ears', async () => {
     const base = await loadHuman(join(folder, file));
-    for (const identity of identities) for (const id of frames) {
+    for (const identity of everybody) for (const id of frames) {
       const human = assembleHuman(base, { ...identity, accessories: [id] });
       human.root.updateMatrixWorld(true);
       const socket = human.socket('head'), label = id + ' ' + JSON.stringify(identity);
@@ -87,7 +87,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
 
   test(file + ' refined classic glasses clear the face in every pose', async () => {
     const base = await loadHuman(join(folder, file)), library = createLibrary({ accessories: classics });
-    for (const identity of identities) {
+    for (const identity of everybody) {
       const human = assembleHuman(base, { ...identity, accessories: [{ id: 'glasses', color: '#3366aa' }] }, { library });
       assert.equal(named(human, 'glasses', 'frame')[0].material.color.getHexString(), '3366aa');
       for (const name of ['neutral', 'turn', 'gaze']) {

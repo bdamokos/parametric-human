@@ -85,6 +85,8 @@ Both follow from age, sex, stature and build, and vary between people as they do
 
 Real flesh spreads on a seat and the skin of a figure does not, so one body cannot have both a person’s standing and seated hip width. `posture: 'sitting'` puts the seated widths first, `'standing'` the standing ones. The default, `'any'`, lands between them.
 
+Name the dimensions your design depends on in `first`, for example `fitPerson(base, person, { first: ['thumbTipReach', 'hipBreadthSitting'] })`. They come within a few millimetres also for people far from the average, and the other dimensions give way.
+
 `appearanceOf(person, { seed, tones, outfits })` picks hair, colouring, everyday clothes and accessories. These are plausible choices for the age and sex, and no survey stands behind them.
 
 `measureHuman(figure)` measures any assembled figure, with or without the sampler.
@@ -133,9 +135,10 @@ What stays out of reach:
 
 - **Hip width** is 22 mm too wide standing in the default posture. With `posture: 'sitting'` the seated width is within 3 mm for half of the people.
 - **Overhead reach** is about 4 cm short, because the shoulder girdle of the rig rises less than that of a person stretching as far as they can.
-- **Thumb-tip reach** runs 16 mm short, inside the survey’s 20 mm.
+- **Thumb-tip reach** runs 16 mm short, inside the survey’s 20 mm, and up to 30 mm short for the longest reaches. Put it in `first` when it matters.
 - **The head keeps its shape.** Its circumference fits, but it is 14 mm longer and 9 mm narrower than the average head.
 - **Very heavy people** (body mass index above 38) lose up to 6 cm of waist or hip circumference.
+- **Worn on top.** On stout people, backpack straps, neckerchiefs and scarves can cut into a jacket, and a belt into the belly when they sit.
 - **Posture.** Figures stand and sit erect. The stoop of old age changes heights in life and is not modelled.
 - **Seats.** The posed skin does not flatten. To place a figure on a hard seat as the survey did, sink it 32 mm into the seat.
 
