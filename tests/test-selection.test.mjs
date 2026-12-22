@@ -1,0 +1,94 @@
+// The runner reuses a pass while the code it entered is the same. A mistake
+// here would hide a fault anywhere, so every kind of edit is tried on a small project.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { Code } from '../scripts/test/parts.mjs';
+import { cover } from './support/cover.mjs';
+
+const files = {
+  'package.json': '{ "name": "sample", "type": "module", "exports": { ".": "./src/index.mjs" } }',
+  'src/index.mjs': "export * from './hair.mjs';\nexport { cut as trim } from './cut.mjs';\n",
+  'src/hair.mjs': `import { WIDTH as width } from './sizes.mjs';
+import * as styles from './styles.mjs';
+const LENGTH = 3, spare = 4;
+const table = { length: LENGTH };
+const list = [];
+list.push('bob');
+function helper(x) { return x * width; }
+function idle(x) { return x + spare; }
+export const grow = n => Math.abs(helper(n)) + table.length;
+export class Strand { constructor() { this.n = 1; } get tip() { return this.n; } bend() { return idle(this.n); } }
+export const pick = id => styles[id].map(style => style + 1);
+export const names = () => list.join();
+`,
+  'src/sizes.mjs': 'export const WIDTH = 2;\nexport const DEPTH = 9;\n',
+  'src/styles.mjs': 'export const short = [1];\nexport const long = [2];\n',
+  'src/cut.mjs': 'export function cut(x) { if (x) return x; return never(); }\nfunction never() { return 0; }\nexport default 5;\n',
+  'tests/a.test.mjs': `import { Strand, grow, names, pick, trim } from 'sample';
+import { near } from './support.mjs';
+near(grow(2) + new Strand().tip + pick('short')[0] + trim(1), 11);
+names();
+`,
+  'tests/support.mjs': "export const near = (a, b) => { if (Math.abs(a - b) > 1e-6) throw new Error(a + ' is not ' + b); };\n",
+};
+
+test('a pass is reused only while everything the run used is the same', () => {
+  const root = mkdtempSync(join(tmpdir(), 'selection-')) + '/', write = (path, text) => writeFileSync(root + path, text), entry = 'tests/a.test.mjs';
+  try {
+    for (const folder of ['src', 'tests']) mkdirSync(root + folder);
+    for (const [path, text] of Object.entries(files)) write(path, text);
+    const env = { ...process.env, HUMAN_ROOT: root, HUMAN_TRACE: root + 'trace', HUMAN_MARKED: root + 'marked', HUMAN_KNOWN: '' };
+    const run = more => spawnSync(process.execPath, ['--import', fileURLToPath(new URL('../scripts/test/trace.mjs', import.meta.url)), root + entry], { env: { ...env, ...more }, encoding: 'utf8' });
+    const { status, stderr } = run();
+    assert.equal(status, 0, stderr);
+    const used = new Code(root).used(entry, JSON.parse(readFileSync(root + 'trace', 'utf8')).entered);
+    assert.deepEqual(new Code(root).changes(entry, used), []);
+
+    // The audit lets the functions of the record run and no others.
+    const { helper, ...fewer } = used['src/hair.mjs'];
+    for (const [known, passes] of [[used, true], [{ ...used, 'src/hair.mjs': fewer }, false]]) {
+      write('known', JSON.stringify(known));
+      assert.equal(run({ HUMAN_KNOWN: root + 'known' }).status === 0, passes);
+    }
+
+    const edits = (list, reruns) => {
+      for (const [path, from, to] of list) {
+        assert.ok(files[path].includes(from), from);
+        write(path, files[path].replace(from, to));
+        assert.equal(new Code(root).changes(entry, used).length > 0, reruns, `${path}: ${from} → ${to}`);
+        write(path, files[path]);
+      }
+    };
+    edits([
+      ['src/hair.mjs', 'x * width', 'x + width'], ['src/hair.mjs', 'LENGTH = 3', 'LENGTH = 4'], ['src/hair.mjs', '{ length: LENGTH }', '{ length: spare }'],
+      ['src/hair.mjs', "push('bob')", "push('lob')"], ['src/hair.mjs', 'WIDTH as width', 'DEPTH as width'], ['src/hair.mjs', 'return this.n; }', 'return 0; }'],
+      ['src/hair.mjs', 'style + 1', 'style + 2'], ['src/hair.mjs', 'this.n = 1', 'this.n = 2'], ['src/hair.mjs', 'function helper', 'function Math() {}\nfunction helper'],
+      ['src/sizes.mjs', 'WIDTH = 2', 'WIDTH = 3'], ['src/styles.mjs', '[1]', '[7]'], ['src/cut.mjs', 'if (x)', 'if (!x)'],
+      ['src/index.mjs', 'cut as trim', 'default as trim'], ['src/index.mjs', "export * from './hair.mjs'", "export const grow = () => 0; export * from './hair.mjs'"],
+      ['tests/a.test.mjs', '11', '12'], ['tests/support.mjs', '1e-6', '1e-3'],
+    ], true);
+    edits([
+      ['src/hair.mjs', 'x + spare', 'x - spare'], ['src/hair.mjs', 'spare = 4', 'spare = 4 /* no unit */'], ['src/hair.mjs', 'const table', '// Lengths in metres.\nconst   table'],
+      ['src/hair.mjs', 'function idle', 'export const fresh = 1;\nfunction added() { return fresh; }\nfunction idle'], ['src/sizes.mjs', 'DEPTH = 9', 'DEPTH = 8'],
+      ['src/cut.mjs', 'return 0', 'return 1'], ['src/hair.mjs', 'return idle(this.n)', 'return 0'],
+    ], false);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('a covering list shows every item and declared pair, and grows with the items alone', () => {
+  const list = (word, n) => Array.from({ length: n }, (_, i) => word + i);
+  const figures = (hair, from) => cover({ hair: list('hair', hair), collar: list('collar', 3), body: list('body', 6), pose: list('pose', 5) }, { pairs: [['hair', 'collar'], ['body', 'pose']], fixed: [{ hair: 'hair1', body: 'body2' }], from });
+  for (const from of [1, 2, 3]) {
+    const rows = figures(12, from), seen = (...names) => new Set(rows.map(row => names.map(name => row[name]).join())).size;
+    assert.deepEqual([seen('hair', 'collar'), seen('body', 'pose')], [36, 30]);
+    assert.deepEqual(rows, figures(12, from));
+    assert.ok(rows.length <= 36, rows.length + ' figures');
+    assert.ok(figures(13, from).length - rows.length <= 3);
+  }
+  assert.notDeepEqual(figures(12, 1), figures(12, 2));
+});
