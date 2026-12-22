@@ -1,0 +1,157 @@
+// The individual hairs of one clump. Every strand card, coil band and loc wrap
+// carries one of these small bundles, and every level of detail reads the same
+// one: the card atlas is a picture of it, and individual strands follow it.
+//
+// A hair is { start, end, radius, tone, warm, at(t) }. `t` runs from the root
+// of the card to its tip, and at(t) returns [across, height]: -1 to 1 over the
+// width of the card and up to 1 off its surface, in half-widths.
+import {
+  DataTexture, LinearFilter, LinearMipmapLinearFilter, MathUtils, RGBAFormat,
+} from 'three';
+import { generator } from '../strands.mjs';
+
+const { sin, cos, abs, min, max, floor, ceil, sqrt, PI } = Math, { clamp, lerp, smoothstep } = MathUtils;
+const tau = PI * 2;
+
+// Hairs per lane, from the body of a lock to a few loose hairs, and the
+// number of small bundles they gather into. `coil` is the number of turns a
+// hair makes along a card and `swing` the radius of its helix. `phase` is how
+// far hairs of a bundle lock into step, from 0 for a frizzy mass to 1 for one
+// clean curl. `aspect` is the usual length of a card over its half-width.
+export const structures = {
+  straight: { hairs: [150, 96, 30, 6], bundles: [9, 7, 5, 6], coil: 0, swing: 0, phase: 1, bend: .05, aspect: 26 },
+  curly: { hairs: [110, 70, 24, 6], bundles: [6, 5, 4, 6], coil: 6, swing: .15, phase: .86, bend: .05, aspect: 9 },
+  coily: { hairs: [92, 62, 26, 9], bundles: [9, 7, 6, 9], coil: 9, swing: .15, phase: .45, bend: .07, aspect: 4 },
+  matted: { hairs: [170, 120, 34, 10], bundles: [12, 10, 8, 10], coil: 3, swing: .07, phase: .2, bend: .16, aspect: 16 },
+};
+
+const bundles = new Map();
+export function bundle(kind, lane) {
+  const key = kind + lane;
+  if (bundles.has(key)) return bundles.get(key);
+  const { hairs, bundles: groups, coil, swing, phase: lock, bend } = structures[kind];
+  const random = generator(307 + 31 * lane + 977 * Object.keys(structures).indexOf(kind)), list = [];
+  const count = groups[lane], loose = lane === 3;
+  // Overlapping bundles with their own depth, tone and end. Within a bundle
+  // hairs spread at the root and close in on a common tip.
+  const clumps = Array.from({ length: count }, (_, i) => ({
+    x: loose ? 1.5 * random() - .75 : -.86 + 1.72 * (i + .5 + .5 * (random() - .5)) / count,
+    wide: 1.72 / count * (.8 + .5 * random()), z: .5 * random(), tone: random(), phase: tau * random(),
+    rate: .85 + .3 * random(), hand: random() < .5 ? -1 : 1, end: lane === 0 ? .9 + .1 * random() : .78 + .22 * random(),
+    drift: bend * (random() - .5), wave: tau * random(),
+  }));
+  for (let i = 0; i < hairs[lane]; i++) {
+    const clump = clumps[i % count], stray = random() < (lane === 0 ? .05 : .1);
+    const x = (random() + random() - 1), z = random(), own = tau * random(), step = lerp(own, clump.phase, lock) ;
+    const reach = swing * (.65 + .7 * random()), lean = bend * (random() - .5) * (stray ? 2.4 : .6), kink = tau * random();
+    const start = .13 * random() ** 1.6, end = clamp(clump.end - (stray ? .26 : .16) * random() ** 1.5, .5, 1);
+    // Loose hairs are finer. Darker, lower hairs give the bundle its depth.
+    const radius = (loose ? .8 : 1) * (.0068 + .0052 * random());
+    const tone = .66 + .2 * clump.tone + .26 * random() - .2 * (1 - z), warm = .94 + .1 * random();
+    const turns = tau * coil * clump.rate * clump.hand;
+    list.push({
+      start, end, radius, tone, warm, clump: i % count,
+      at(t) {
+        const close = smoothstep(t, .25, 1);
+        const spread = clump.wide * (stray ? 1.35 : 1) * lerp(1, stray ? .8 : .22, close);
+        const a = turns * t + step, open = smoothstep(t, 0, .12);
+        const drift = clump.drift * sin(clump.wave + 5 * t) + lean * sin(kink + 7 * t) * (.3 + t);
+        return [
+          clamp(clump.x * (1 - .1 * close) + spread * x + drift + reach * open * sin(a), -.985, .985),
+          clump.z + .4 * z + reach * open * cos(a),
+        ];
+      },
+    });
+  }
+  bundles.set(key, list);
+  return list;
+}
+
+// Draw the four lanes side by side: colour with coverage in alpha, and a flow
+// map with the direction of the hair in the card (across, along, out) and its
+// height. Colour spreads into the gaps, and each smaller level averages it by
+// coverage, so that distant hair keeps the tone of its strands.
+const drawn = new Map();
+function draw(kind, size) {
+  const key = kind + size;
+  if (drawn.has(key)) return drawn.get(key);
+  const { aspect } = structures[kind], colour = new Float32Array(size * size * 4), flow = new Float32Array(size * size * 4);
+  const width = size / 4, near = new Float32Array(size * size).fill(-Infinity);
+  for (let lane = 0; lane < 4; lane++) for (const hair of bundle(kind, lane)) {
+    const { start, end, radius, tone, warm } = hair, r0 = radius * width;
+    const from = floor(start * size), to = min(size, ceil(end * size));
+    let [x, z] = hair.at(from / size);
+    for (let y = from; y < to; y++) {
+      const t = (y + .5) / size, [nextX, nextZ] = hair.at((y + 1) / size);
+      const taper = smoothstep(t, start, start + .05) * (1 - smoothstep(t, end - .16, end));
+      const r = r0 * sqrt(taper), a = width * (lane + .5 + .5 * x), b = width * (lane + .5 + .5 * nextX);
+      const left = min(a, b), right = max(a, b);
+      // The hair may cross several texels of one row where a coil runs flat.
+      const course = [(nextX - x) * size, aspect, (nextZ - z) * size], length = Math.hypot(...course);
+      const shade = tone * (.92 + .16 * clamp(z, -.2, 1)) * (1 + .05 * sin(13 * t + 40 * tone));
+      for (let j = max(lane * width, floor(left - r)); j <= min((lane + 1) * width - 1, ceil(right + r)); j++) {
+        const cover = clamp(r + .5 - max(left - j - .5, j + .5 - right, 0), 0, 1) * min(1, taper * 4);
+        if (cover <= 0) continue;
+        const k = y * size + j, o = 4 * k, over = z >= near[k] ? cover : cover * (1 - colour[o + 3]);
+        if (z >= near[k] && cover > .5) near[k] = z;
+        const keep = 1 - over;
+        [shade * warm, shade, shade / warm].forEach((value, c) => { colour[o + c] = colour[o + c] * keep + value * over; });
+        course.forEach((value, c) => { flow[o + c] = flow[o + c] * keep + value / length * over; });
+        flow[o + 3] = flow[o + 3] * keep + clamp(z, 0, 1) * over;
+        colour[o + 3] = colour[o + 3] * keep + over;
+      }
+      x = nextX;
+      z = nextZ;
+    }
+  }
+  // Colour is premultiplied by coverage up to here, and through the pyramid.
+  const levels = [{ size, colour, flow }];
+  while (levels.at(-1).size > 1) {
+    const last = levels.at(-1), n = last.size / 2, half = a => {
+      const next = new Float32Array(n * n * 4);
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (let c = 0; c < 4; c++) {
+        const o = 4 * (2 * y * last.size + 2 * x) + c, row = 4 * last.size;
+        next[4 * (y * n + x) + c] = (a[o] + a[o + 4] + a[o + row] + a[o + row + 4]) / 4;
+      }
+      return next;
+    };
+    levels.push({ size: n, colour: half(last.colour), flow: half(last.flow) });
+  }
+  // Fill what has no coverage from the next smaller level.
+  for (let k = levels.length - 1; k >= 0; k--) {
+    const { size: n, colour, flow } = levels[k], coarse = levels[k + 1];
+    for (let i = 0; i < n * n; i++) {
+      const o = 4 * i, cover = colour[o + 3], p = coarse && 4 * ((floor(i / n) >> 1) * coarse.size + (i % n >> 1));
+      const share = min(1, cover * 8);
+      for (let c = 0; c < 4; c++) {
+        if (c < 3) colour[o + c] = share * (cover ? colour[o + c] / cover : 0) + (1 - share) * (coarse ? coarse.colour[p + c] : .7);
+        flow[o + c] = share * (cover ? flow[o + c] / cover : 0) + (1 - share) * (coarse ? coarse.flow[p + c] : c === 1 ? 1 : 0);
+      }
+    }
+  }
+  const pack = (a, signed) => Uint8Array.from(a, (value, i) => 255 * clamp(signed && i % 4 < 3 ? .5 + .5 * value : value, 0, 1) + .5);
+  const mips = {
+    colour: levels.map(({ size: n, colour }) => ({ width: n, height: n, data: pack(colour) })),
+    flow: levels.slice(1).map(({ size: n, flow }) => ({ width: n, height: n, data: pack(flow, true) })),
+  };
+  drawn.set(key, mips);
+  return mips;
+}
+
+function texture(name, mips) {
+  const map = new DataTexture(mips[0].data, mips[0].width, mips[0].height, RGBAFormat);
+  map.name = name;
+  map.magFilter = LinearFilter;
+  map.minFilter = LinearMipmapLinearFilter;
+  map.mipmaps = mips;
+  map.generateMipmaps = false;
+  map.anisotropy = 8;
+  map.needsUpdate = true;
+  return map;
+}
+
+// The colour and flow textures of one hair structure for a figure.
+export function atlas(kind, size) {
+  const mips = draw(kind, size);
+  return { map: texture('Strands_' + kind, mips.colour), flow: texture('Strands_' + kind + '_flow', mips.flow) };
+}

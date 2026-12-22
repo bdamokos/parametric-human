@@ -4,13 +4,14 @@
 // reach the shoulders need a skin.
 import {
   BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, MathUtils, Mesh,
-  MeshStandardMaterial, SkinnedMesh, Uint16BufferAttribute, Vector3,
+  SkinnedMesh, Uint16BufferAttribute, Vector3,
 } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
-import { generator, strandCards, strandMaterial } from '../strands.mjs';
+import { generator, strandCards } from '../strands.mjs';
 import { compress, coverFor } from './cover.mjs';
+import { bodyMaterial, shade as depthShade, strandMaterial } from './shading.mjs';
 
 const { sin, cos, abs, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
 export const v = (x, y, z) => new Vector3(x, y, z);
@@ -140,6 +141,8 @@ export function skinReach(fit) {
 export const guideSamples = 9;
 export function surface(cards) {
   const positions = [], triangles = [], colors = [], bind = [], guides = [], keys = new Map();
+  // The neighbours of each vertex towards the root and the tip.
+  const grain = [];
   let previous, current = -1, along = 0;
   function row(count, point, first = false, shade = () => .77) {
     const start = positions.length / 3;
@@ -148,9 +151,12 @@ export function surface(cards) {
       point(angle).toArray(positions, positions.length);
       colors.push(value, value, value);
       bind.push(current, along);
+      grain.push(start + i, start + i);
     }
     if (!first) {
       const n = start - previous;
+      for (let i = 0; i < count; i++) grain[2 * (start + i)] = previous + Math.round(i * n / count) % n;
+      for (let i = 0; i < n; i++) grain[2 * (previous + i) + 1] = start + Math.round(i * count / n) % count;
       for (let i = 0; i < Math.max(n, count); i++) {
         const a = previous + i % n, b = previous + (i + 1) % n;
         const c = start + i % count, d = start + (i + 1) % count;
@@ -178,7 +184,7 @@ export function surface(cards) {
     current = index;
     along = t;
   }
-  return { row, positions, triangles, colors, cards, bind, guides, guide, follow };
+  return { row, positions, triangles, colors, cards, bind, grain, guides, guide, follow };
 }
 
 
@@ -192,16 +198,15 @@ export function backWeight(x, y, z) {
 }
 
 // Millimetres in the head frame become metres in the head socket, or, with a
-// weight rule, a skin shared between the head and the upper spine. Headwear
-// in the recipe presses the hair under it against the scalp first.
-export function geometry({ positions, triangles, colors, uv, bind }, figure, fit, weight, cover) {
+// weight rule, a skin shared between the head and the upper spine. `normals`
+// and `strand` come from the shading of the whole groom.
+export function geometry({ positions, triangles, colors, uv, bind, normals, strand }, figure, fit, weight) {
   const g = new BufferGeometry().setIndex(triangles);
   const indices = [], weights = [];
   const head = figure.skeleton.bones.indexOf(figure.bones.head);
   const back = figure.skeleton.bones.indexOf(figure.bones.spine_03);
   for (let i = 0; i < positions.length; i += 3) {
     const p = v().fromArray(positions, i);
-    if (cover) compress(p, fit, cover);
     if (weight) {
       const w = weight(p.x, p.y, p.z);
       indices.push(head, back, 0, 0);
@@ -212,6 +217,8 @@ export function geometry({ positions, triangles, colors, uv, bind }, figure, fit
     p.toArray(positions, i);
   }
   g.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  g.setAttribute('normal', new Float32BufferAttribute(normals, 3));
+  g.setAttribute('strand', new Float32BufferAttribute(strand, 4));
   g.setAttribute('color', new Float32BufferAttribute(colors, 3));
   if (weight) {
     g.setAttribute('skinIndex', new Uint16BufferAttribute(indices, 4));
@@ -223,7 +230,6 @@ export function geometry({ positions, triangles, colors, uv, bind }, figure, fit
   if (weight && bind) {
     g.userData.guide = { index: Int16Array.from(bind.filter((_, i) => i % 2 === 0)), along: Float32Array.from(bind.filter((_, i) => i % 2)) };
   }
-  g.computeVertexNormals();
   return g;
 }
 
@@ -608,14 +614,21 @@ export function defineStyle(id, build, {
       const fit = scalp(figure), meshes = [];
       const color = options.color ?? tint, studio = figure.quality === 'studio';
       const detailed = (figure.detail?.hair ?? (figure.quality === 'low' ? 'solid' : 'cards')) === 'cards';
-      const material = own(new MeshStandardMaterial({ name: 'Hair_' + id, color, vertexColors: true, roughness }));
-      const fibres = detailed && strands(id, color, studio, own, figure.meta.appearance?.hairSample);
+      const material = bodyMaterial(id, color, own, roughness);
+      const fibres = detailed && strands(id, color, studio, own);
       const cover = coverFor(figure.recipe);
       for (const lod of [0, 1]) {
         const low = lod === 1;
         const create = () => surface(detailed ? cards(studio, low) : null);
         const crown = create(), lengths = create();
         build({ id, crown, lengths, fit, low, detailed, studio, options, figure });
+        const parts = [crown, crown.cards, lengths, lengths.cards].filter(part => part?.triangles.length);
+        // Headwear in the recipe presses the hair under it to the scalp first.
+        const p = v();
+        if (cover) for (const { positions } of parts) for (let i = 0; i < positions.length; i += 3) {
+          compress(p.fromArray(positions, i), fit, cover).toArray(positions, i);
+        }
+        depthShade(parts, fit.centre);
         // Guide chains in the space of the skinned lengths, in metres.
         const guides = lengths.guides.map(({ points, count }) => points.map(p => {
           p.divideScalar(count);
@@ -623,7 +636,7 @@ export function defineStyle(id, build, {
           return p.multiplyScalar(.001).add(fit.origin).toArray();
         }));
         function mount(part, skin, mat = material) {
-          const g = own(geometry(part, figure, fit, skin && weight, cover));
+          const g = own(geometry(part, figure, fit, skin && weight));
           const mesh = skin ? new SkinnedMesh(g, mat) : new Mesh(g, mat);
           mesh.name = 'LOD' + lod + '_hair_' + id + (skin ? '_lengths' : '') + (part.uv ? '_cards' : '');
           mesh.castShadow = mesh.receiveShadow = true;
@@ -637,7 +650,7 @@ export function defineStyle(id, build, {
           if (part.temples) mesh.userData.temples = part.temples;
           if (part.fine) mesh.userData.fine = { ...part.fine };
           if (part.parting) mesh.userData.parting = part.parting.map(p => p.clone().multiplyScalar(.001).toArray());
-          if (part.cards) mount(part.cards, skin, fibres);
+          if (part.cards?.triangles.length) mount(part.cards, skin, fibres);
         }
         mount(crown, false);
         if (lengths.triangles.length) mount(lengths, true);

@@ -1,9 +1,7 @@
 // Curly and coily hair: an afro, short curls, a curly bob, long ringlets,
 // locs and a twist-out. The curl is in the geometry, as bands wound around
 // the centreline of each lock, and in the fibres of its own strand atlas.
-import {
-  CatmullRomCurve3, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MathUtils, MeshStandardMaterial,
-} from 'three';
+import { CatmullRomCurve3, MathUtils } from 'three';
 import { catalog as eyewear } from '../accessories/eyewear.mjs';
 import { columns } from '../accessories/kit.mjs';
 import { worldPoint } from '../math.mjs';
@@ -11,66 +9,14 @@ import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { generator, strandCards } from '../strands.mjs';
 import { cap, defineStyle, fringe, fringeBands, generatedHair, hairlineHeight, tau, v } from './kit.mjs';
+import { strandMaterial } from './shading.mjs';
 
 // Ringlets that reach the neck hide the ears and the nape.
 const open = { brow: fringeBands.brow, sideburn: fringeBands.sideburn };
 
 const { sin, cos, abs, sqrt, min, max, PI } = Math, { lerp, smoothstep } = MathUtils;
 
-// The fibres of a card are small coils seen from the side: a sine across the
-// lane, brighter on the near half of each turn. Fibres of one clump keep
-// roughly in step and `gather` draws them together. As in the straight
-// atlas, the four lanes thin out from the body of a lock to a few loose hairs.
-function atlas(size, { counts, turns, swing, scatter, gather }) {
-  const random = generator(419), pixels = new Uint8Array(size * size * 4);
-  const width = size / 4;
-  for (const [lane, count] of counts.entries()) {
-    const clumps = Array.from({ length: Math.ceil(count / 6) }, () => [tau * random(), .85 + .3 * random()]);
-    for (let i = 0; i < count; i++) {
-      // Leave a gap between the clumps, so a band parts into strands.
-      const clump = Math.floor(i / count * clumps.length), [step, rate] = clumps[clump];
-      const centre = .14 + .72 * lerp((i + random()) / count, (clump + .5) / clumps.length, gather);
-      const phase = step + scatter * (random() - .5), reach = swing * (.6 + .8 * random());
-      const tone = 68 + 186 * random(), warm = 1 - .08 * random();
-      const start = random() * (.03 + .08 * abs(centre - .5));
-      const end = 1 - (random() * .13 + .16 * abs(centre - .5)) * (lane === 0 ? .3 : 1);
-      const radius = (.0048 + .0045 * random()) * width;
-      const at = y => width * (lane + centre + reach * sin(tau * turns * rate * y / size + phase));
-      for (let y = Math.floor(start * size); y < end * size; y++) {
-        const t = y / size, x = at(y), next = at(y + 1);
-        const taper = smoothstep(t, start, start + .08) * (1 - smoothstep(t, end - .2, end));
-        const r = radius * sqrt(taper), near = cos(tau * turns * rate * t + phase);
-        // A steep stretch of the coil spans several pixels of one row.
-        const from = min(x, next), to = max(x, next);
-        for (let j = Math.floor(from - r); j <= Math.ceil(to + r); j++) {
-          const index = 4 * (y * size + j);
-          const distance = max(from - j - .5, j + .5 - to, 0);
-          const coverage = MathUtils.clamp(r + .5 - distance, 0, 1) * min(1, taper * 5);
-          if (pixels[index + 3] >= 255 * coverage) continue;
-          const value = min(255, tone * (.74 + .26 * near) * (.9 + .1 * cos(9 * t + phase)));
-          pixels.set([value, value * warm, value * warm * warm, 255 * coverage], index);
-        }
-      }
-    }
-  }
-  const map = new DataTexture(pixels, size, size);
-  map.name = 'Curls';
-  map.magFilter = LinearFilter;
-  map.minFilter = LinearMipmapLinearFilter;
-  map.generateMipmaps = true;
-  map.needsUpdate = true;
-  map.anisotropy = 4;
-  return map;
-}
-
-const fibres = {
-  curly: { counts: [48, 30, 14, 6], turns: 6, swing: .06, scatter: .9, gather: .45 },
-  coily: { counts: [54, 36, 17, 7], turns: 20, swing: .06, scatter: tau, gather: 0 },
-};
-const strands = kind => (id, color, studio, own) => own(new MeshStandardMaterial({
-  name: 'Hair_' + id + '_cards', color, vertexColors: true, roughness: .93,
-  map: own(atlas(studio ? 1024 : 512, fibres[kind])), side: DoubleSide, alphaTest: .35, alphaToCoverage: true,
-}));
+const strands = kind => (id, color, studio, own) => strandMaterial(id, color, studio, own, { kind });
 
 // A place on the scalp: `turn` around the head from the front, `t` from the
 // top of the crown to the hairline, `lift` millimetres above the skin.
@@ -97,11 +43,11 @@ function sweep(path, stops, facing) {
 // is how far along its guide chain the row sits.
 function strip(cards, random, lane, rows, guide = -1) {
   const { positions, triangles, colors, uv, bind } = cards;
-  const flip = random() < .5, warmth = .92 + .16 * random();
-  const tone = .96 + 1.47 * random(), light = tau * random();
+  const flip = random() < .5, warmth = .97 + .06 * random();
+  const tone = 1.15 + .55 * random(), light = tau * random();
   rows.forEach(({ centre, across, t }, i) => {
     const start = positions.length / 3, s = i / (rows.length - 1);
-    const value = tone * (.48 + .52 * smoothstep(s, 0, .24)) * (1 + .14 * sin(7 * s + light));
+    const value = tone * (.48 + .52 * smoothstep(s, 0, .24)) * (1 + .06 * sin(7 * s + light));
     for (const u of [0, 1]) {
       positions.push(...centre.clone().addScaledVector(across, 2 * u - 1).toArray());
       bind.push(guide, guide < 0 ? 0 : t);
@@ -704,7 +650,6 @@ function combAroundFrames(figure) {
     }
     if (moved) {
       position.needsUpdate = true;
-      mesh.geometry.computeVertexNormals();
       if (mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
       if (mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
     }
