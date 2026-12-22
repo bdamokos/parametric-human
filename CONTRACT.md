@@ -30,6 +30,12 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/ocular-gaze` | `createOcularGaze`, `planGazeShifts`, `planReading`, `planInspection`, `appendReading`, `appendInspection`, `sampleOcularGaze`, `samplePupil`, `pupilDiameter`, `pupilSizeFor`, `saccadeDuration`, `saccadeMainSequence`, `gazeAnatomyOf`, `ocularLimits` |
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose` |
 | `parametric-human/solvers/phone-interaction` | `createPhoneInteraction`, `samplePhoneGesture` |
+| `parametric-human/crowd` | `bakePerson`, `packPeople`, `unpackPeople`, `createCrowd`, `walkClip`, `standClip`, `crowdLevels`, `closeLevel`. See [Crowds](docs/crowd.md) |
+| `parametric-human/population` | `samplePeople`, `typicalPerson`, `percentile`, `percentileOf`, `populations`, `definePopulation`, `DIMENSIONS`, `AIDS`, `aidTables`, `aidShares`. Pure data, no Three.js |
+| `parametric-human/population/countries` | `countries`: 199 populations by ISO code |
+| `parametric-human/population/bodies` | `fitPerson`, `prepareFit`, `measureHuman`, `TOLERANCE`, `appearanceOf`, `sitOnChair` |
+| `parametric-human/export` | `describeFigure`. See [Offline rendering](docs/offline.md) |
+| `parametric-human/export/formats` | `rigFigure`, `bakeClip`, `rigFormat`; motions `walking`, `chairTransfer`, `phoneUse`, `gesture`, `gestureNames`, `idling`; writers `writeGLB`, `writeVRM`, `writeVRMA`, `writeUSDZ`, `writeBVH`. See [Exports](docs/exports.md) |
 | `parametric-human/props/phones` | `PHONE_MODELS`, `createPhone` |
 | `parametric-human/props/phone-screen` | `PHONE_APPS`, `createPhoneScreen`, `phoneKeyboard` |
 | `parametric-human/examples/tattoo`, `parametric-human/examples/facial-hair`, `parametric-human/examples/jewellery` | Optional `tattoo()`, `facialHair()` and `jewellery()` plugins. `facial-hair` also exports its `styles` |
@@ -80,7 +86,7 @@ The bridge aims after fitting the figure to its supports. Angles are in degrees.
 
 Automatic head aim stops at 75° sideways, 40° up and 50° down. Eye rotation stops at 35° sideways, 25° up and 30° down. Eye angles are those of the line of sight. The pupil’s axis stands `contract.pose.kappa` (4.5°) further out.
 
-[The lids slide on the turning eye](docs/optics.md#lids) at every quality and both LODs. The upper lid follows vertical gaze.
+[The lids slide on the turning eye](docs/optics.md#lids) at every level. The upper lid follows vertical gaze.
 
 ## Figures
 
@@ -128,13 +134,13 @@ All fields are optional. `setPose` takes a complete pose each frame.
 ```js
 const human = assembleHuman(gltf, recipe, { plugins, fitSupports, floorY, seatBox });
 human.setPose(entry);
-human.setLOD(1);
+human.setLevel({ ms: 3, pixels: 200 });
 human.dispose();
 ```
 
 Pass `library` or `registry` in the options to override the default parts or families.
 
-`gltf` accepts a `GLTFLoader` result or its scene. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `state`, `plugins`, `setPose`, `setLOD`, `socket` and `dispose` to the [bridge fields](#figures).
+`gltf` accepts a `GLTFLoader` result or its scene. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures).
 
 | Recipe field | Meaning |
 | --- | --- |
@@ -144,7 +150,10 @@ Pass `library` or `registry` in the options to override the default parts or fam
 | `morphs` | Identity and resting expression weights |
 | `skinHex`, `irisHex` | `#rrggbb`. Textured bases retain the underlying variation |
 | `pupilSize` | [Resting share of the iris that the pupil fills](#head-aim-and-eye-gaze) |
-| `quality`, `detail` | [Tier and optional overrides](#quality) |
+| `level` | A name or a budget, see [Levels](#levels). Default `live` |
+| `proportions` | Size of each [body segment](docs/anthropometry.md#segment-proportions) as a factor of the base, from 0.5 to 1.6: `{ thigh: { length: 1.06 }, hand: .95 }` |
+| `face` | [Traits of the face](docs/anthropometry.md#hair-skin-and-faces) from −1 to 1, such as `{ nose_length: .4, jaw_width: -.3 }` |
+| `asymmetry` | `{ seed, face, shoulders, head, smile, stance }`, how the left side differs from the right. Ranges in `contract.asymmetry`. Default: none |
 | `wardrobe`, `hair`, `accessories` | [Library parts](#library) |
 | `pose`, `name` | First pose entry and root name |
 
@@ -160,22 +169,34 @@ Read `targets` from the asset for family-specific names. Both core families supp
 | `face_narrow`, `face_soft`, `muscle_upper`, `muscle_lower`, `body_fat_soft`, `abdomen_tone`, `adult_age`, `shoulder_width` | 0 to 1 |
 | 28 per-frame controls in `targets.expression` | 0 to 1, default 0 |
 
-## Quality
+## Levels
 
-`quality` defaults to `meta.appearance.quality`. Read the selected tier in `figure.quality` and the resolved settings in `figure.detail`. Override individual fields with a recipe such as `{ quality: 'studio', detail: { subdivision: false, hair: 'solid' } }`.
+A level says how much work a figure may take. [The guide](docs/levels.md) shows what each step buys.
 
-| Field | `low` | `standard` | `studio` |
-| --- | --- | --- | --- |
-| `lod` on assembly | 1 | 0 | 0 |
-| `textures` for body, eyes and facial features | false | true | true |
-| `microSkin` for the physical skin material | false | false | true |
-| `subdivision` of the visible LOD0 body triangles | false | false | true |
-| `hair` | `solid` | `cards` | `cards` with extra strands |
-| `cloth` | `simple` | `woven` | `woven` |
+| `level` | Result |
+| --- | --- |
+| `'crowd'`, `'live'`, `'preview'`, `'still'`, `'film'` | The same steps for everybody |
+| `{ ms, pixels?, device? }` | The best steps that fit in `ms` milliseconds per frame, with the figure `pixels` tall on screen (default 1080) |
+| `{ seconds }` | `preview` under 1 minute, `still` under 30, then `film` |
+| Any of these with `body`, `skin`, `eyes`, `hair`, `cloth`, `trim` or `motion` | That part stays at the step you name |
 
-`setLOD` switches visibility while retaining materials and decoded textures. `textures: false` omits facial meshes and base maps. Hair, fabric and plugin textures have separate controls. `microSkin` requires a normal map.
+| Part | Steps, light to rich |
+| --- | --- |
+| `body` | `coarse`, `full`, `round`, `smooth`, `displaced` |
+| `skin` | `plain`, `mapped`, `layered` |
+| `eyes` | `painted`, `layered`, `fine` |
+| `hair` | `solid`, `cards`, `dense`, `strands` |
+| `cloth` | `plain`, `woven`, `draped` |
+| `trim` | `simple`, `fitted`, `fine` |
+| `motion` | `joints`, `settled` |
 
-Subdivision adds a curved midpoint to each visible LOD0 edge, interpolating UVs, morphs and up to four skin influences. Original vertices keep their indices.
+`contract.parts` holds the smallest feature of each step in millimetres and `contract.levels` the steps of each level. The same recipe and level give the same steps on every machine, unless you pass a `device` from `measureDevice(renderer)`.
+
+`figure.level` is `{ name, budget, parts, estimate, skipped }`. `figure.detail` holds the steps the figure was built with, and `figure.atLeast(part, step)` compares with them. `setLevel(level)` moves `body` and `motion` within what was built and `setLevel()` goes back. `setLOD(0 | 1)` switches between full and light meshes and nothing else. `cost()` counts draws, vertices and triangles per part and times `setPose`. `planLevel(level, { recipe })` plans without building. `definePart(name, { steps, levels })` adds a part.
+
+Base maps belong to `skin`. A base built with `--quality low` has none and stays `plain`. `layered` skin requires a normal map.
+
+Subdivision adds a curved midpoint to an edge, interpolating UVs, morphs and up to four skin influences: `round` divides the curved edges of the head and neck, `smooth` every edge of the body once and those of the head up to twice more. Original vertices keep their indices. Hair and accessories are fitted to the subdivided skin, clothes to the plain one.
 
 For stills, call `human.refinePaused()` after the last pose or solver update. On subdivided LOD0 it corrects midpoint drift, shades folds on physical skin and returns `true`. Otherwise it returns `false`. The operation is idempotent. Before further bone edits, clear the corrections with `setPose`.
 
@@ -267,7 +288,7 @@ assembleHuman(base, {
 Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs throw. Parts support [plugin hooks](#plugins), `families` and `targets`. Their `install` context includes `options`. Parts install after explicit plugins, in this order.
 
 1. **Wardrobe.** Declare one or more `slots` from `underlayer`, `top`, `bottom`, `outerwear`, `feet`, `hands` and `headwear`. Duplicate slot assignments throw.
-2. **Hair.** Author against the unmorphed base. Rigid meshes follow `head` and its identity offset. Use `SkinnedMesh` for flexible styles.
+2. **Hair.** `mirror: true` combs a built-in style to the other side. Author your own against the unmorphed base. Rigid meshes follow `head` and its identity offset. Use `SkinnedMesh` for flexible styles.
 3. **Accessories.** Declare supported `sockets` and author each mesh in socket coordinates. `setWatchTime(root, time, readings)` sets every [watch](docs/accessories.md#setting-a-watch) under `root`, including custom meshes with a [`userData.setTime`](docs/accessories.md#custom-accessories) function.
 
 | Registry | Built-in IDs |
