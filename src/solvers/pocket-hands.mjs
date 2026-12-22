@@ -87,7 +87,7 @@ function restThumb(model, values, gaps) {
 
 // Turn the elbow out until the forearm in its sleeve passes beside the clothes
 // below the waist. `points` are their stitches in the pattern.
-const thick = .046, usual = .45, widest = 1.3;
+const thick = .046, usual = .15, widest = 1.3;
 function clearElbow({ shoulder, dir, a, b }, wrist, points) {
   const axis = wrist.clone().sub(shoulder), d = Math.min(axis.length(), a + b - 1e-6);
   axis.normalize();

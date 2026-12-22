@@ -137,7 +137,7 @@ function cargo({ at, panel, stitch, main, trim, fit }) {
 // to the outer one, and how the cloth over a hand behaves there.
 export function frontPocket({ waist, style }) {
   if (style === 'denim') return {
-    name: 'front', heading: .30, cloth: { spread: .06, edge: 4 },
+    name: 'front', heading: .30, sink: .012, cloth: { spread: .06, edge: 4 },
     mouth: Array.from({ length: 13 }, (_, i) => {
       const a = 1.51 * i / 12;
       return [.047 + .81 * (1 - cos(a)) + .046 * cos(a), waist + .003 + .068 * sin(a)];
@@ -146,7 +146,7 @@ export function frontPocket({ waist, style }) {
   if (['track', 'linen', 'dinner'].includes(style)) return null;
   // Behind the welt of the slanted pocket, down to the side seam.
   return {
-    name: 'front', heading: .38, cloth: { spread: .08, edge: 3, round: .011 },
+    name: 'front', heading: .38, sink: .021, cloth: { spread: .08, edge: 3, round: .011 },
     mouth: Array.from({ length: 9 }, (_, i) => [.337 + .603 * i / 8 + .04, waist + .002 + .139 * i / 8]),
     // Between the two pleats.
     grain: style === 'pleated' ? Array.from({ length: 9 }, (_, i) => [.078, waist + .012 + .03 * i]) : undefined,
