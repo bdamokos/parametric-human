@@ -611,6 +611,7 @@ export default {
     "accessories",
     "build",
     "age",
+    "ageing",
     "stature",
     "proportions",
     "face"

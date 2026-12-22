@@ -39,6 +39,8 @@ function face(s, y, out) {
     heat: min(1.1, .5 + .5 * cheek + .3 * forehead + .3 * nose + .5 * ear + .1 * below) * (1 - .7 * upperLip * (1 - lips)) * (1 - .4 * lids),
     melanin: .055 * under + .05 * corner + .035 * lids + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) + .025 * bell(y, .6, .06) * bell(d, .08, .03) - .012 * cheek,
     blood: .2 * tip + .22 * wing + .22 * cheek + .13 * medial + .15 * lips + .24 * ear + .1 * chin + .08 * under + .12 * corner + .07 * lids - .04 * forehead - .05 * upperLip + .04 * below,
+    // Where the sun has fallen for years: temples, cheeks, the top of the forehead.
+    sun: open * smooth(.04, .12, y) * min(1, .2 + .9 * smooth(.12, .22, d) * smooth(.62, .5, y) + .5 * forehead) * (1 - .9 * below) * (1 - .6 * nose),
     palm: 0,
   });
 }
@@ -49,7 +51,7 @@ function face(s, y, out) {
  */
 export function regionFields({ mesh, skeleton, pigment: { melanin, filter } }) {
   const { position, normal, uv, skinIndex, skinWeight } = mesh.geometry.attributes, n = position.count;
-  const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(2 * n);
+  const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), back = new Float32Array(3 * n);
   const names = skeleton.bones.map(b => b.name);
   const at = new Map();
   skeleton.bones.forEach((bone, i) => at.set(bone.name, new Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert())));
@@ -59,6 +61,24 @@ export function regionFields({ mesh, skeleton, pigment: { melanin, filter } }) {
     const n = index.clone().sub(pinky).cross(middle.clone().sub(hand)).normalize();
     return [side, side === 'l' ? n.negate() : n];
   }));
+  // Places on the back of a hand: 0 to 3 across the knuckles from the index to
+  // the little finger, 0 to 1 from the wrist to the knuckles, and how much.
+  const rays = Object.fromEntries(['l', 'r'].map(side => {
+    const wrist = at.get('hand_' + side), knuckles = ['index', 'middle', 'ring', 'pinky'].map(name => at.get(name + '_01_' + side));
+    const along = knuckles[1].clone().add(knuckles[2]).multiplyScalar(.5).sub(wrist), length = along.length();
+    along.divideScalar(length);
+    const wide = knuckles[3].clone().sub(knuckles[0]);
+    wide.addScaledVector(along, -wide.dot(along)).normalize();
+    return [side, { wrist, along, wide, length, rows: knuckles.map(k => k.clone().sub(wrist)).map(k => [k.dot(along) / length, k.dot(wide)]) }];
+  }));
+  function onBack(p, side, share) {
+    const { wrist, along, wide, length, rows } = rays[side], d = q.copy(p).sub(wrist), v = d.dot(along) / length, w = d.dot(wide);
+    // The tendons fan out from the middle of the wrist.
+    const spread = max(.25, .34 + .66 * v), places = rows.map(row => row[1] * spread);
+    let k = 0;
+    while (k < 2 && w > places[k + 1]) k++;
+    return [k + (w - places[k]) / (places[k + 1] - places[k]), v, share];
+  }
   // On fair skin nothing hides the blood below.
   const fair = 1 + .7 * max(0, 1 - 2.5 * melanin);
   const p = new Vector3(), q = new Vector3(), m = new Vector3(), r = {};
@@ -67,7 +87,7 @@ export function regionFields({ mesh, skeleton, pigment: { melanin, filter } }) {
     p.fromBufferAttribute(position, i);
     m.fromBufferAttribute(normal, i);
     const u = uv ? uv.getX(i) : 0, v = uv ? uv.getY(i) : 0;
-    Object.assign(r, { pores: .12, lines: .4, oil: -.12, fuzz: .25, thin: .04, freckle: .12, mole: .8, blush: 0, heat: .15, melanin: 0, blood: 0, palm: 0 });
+    Object.assign(r, { pores: .12, lines: .4, oil: -.12, fuzz: .25, thin: .04, freckle: .12, mole: .8, blush: 0, heat: .15, melanin: 0, blood: 0, palm: 0, sun: .02 });
     let finger = 0, hand = 0, foot = 0, fore = 0, upper = 0, calf = 0, neck = 0, head = 0, chest = 0;
     for (let j = 0; j < skinWeight.itemSize; j++) {
       const w = skinWeight.getComponent(i, j), name = names[skinIndex.getComponent(i, j)];
@@ -97,13 +117,14 @@ export function regionFields({ mesh, skeleton, pigment: { melanin, filter } }) {
         const isHand = smooth(.25, .7, hand + finger);
         // The change from the back of the hand to the palm runs along its edge.
         r.palm = isHand * smooth(-.12, .42, inner);
-        const back = isHand * (1 - r.palm);
-        r.lines = lerp(lerp(r.lines, .85, back), .3, r.palm);
+        const outside = isHand * (1 - r.palm);
+        r.lines = lerp(lerp(r.lines, .85, outside), .3, r.palm);
         r.fuzz = lerp(r.fuzz, .25 * (1 - finger), isHand) * (1 - r.palm);
         r.pores = lerp(r.pores, .06, isHand);
         r.oil = lerp(-.15, -.4, isHand);
         r.freckle = lerp(r.freckle, .35 * (1 - .7 * finger), isHand) * (1 - r.palm);
         r.mole *= 1 - isHand;
+        r.sun = max(.45 * fore * (1 - isHand) * smooth(.3, -.4, inner), isHand * (1 - r.palm) * (1 - .75 * finger));
         let knuckle = 0, tip = 0;
         if (isHand) for (const name of joints) {
           const joint = at.get(name + '_' + side);
@@ -112,10 +133,11 @@ export function regionFields({ mesh, skeleton, pigment: { melanin, filter } }) {
           knuckle = max(knuckle, smooth(1.5, .5, q.copy(p).sub(joint).length() / reach) * (big ? .8 : 1));
           if (name.endsWith('_03')) tip = max(tip, smooth(.012, .022, q.copy(p).sub(joint).length()) * smooth(.045, .03, q.length()) * finger);
         }
-        knuckle *= back;
+        knuckle *= outside;
+        if (isHand) back.set(onBack(p, side, outside), 3 * i);
         r.lines = min(1, r.lines + .3 * knuckle);
         r.oil -= .25 * knuckle;
-        r.melanin += knuckle * (.03 + .13 * melanin) + .03 * back * melanin;
+        r.melanin += knuckle * (.03 + .13 * melanin) + .03 * outside * melanin;
         r.blood += .13 * knuckle + .12 * tip + (.06 - .07 * melanin) * r.palm;
         r.heat = max(r.heat, .3 * isHand);
         r.thin = .04 + .56 * finger;
@@ -144,8 +166,8 @@ export function regionFields({ mesh, skeleton, pigment: { melanin, filter } }) {
     r.melanin += (palmar(melanin) - melanin) * r.palm;
     zone.set([r.pores, r.lines * (1 - .3 * r.palm), r.oil, r.fuzz], 4 * i);
     flow.set([r.blush, r.heat, r.thin, r.freckle], 4 * i);
-    marks.set([r.mole, r.palm], 2 * i);
+    marks.set([r.mole, r.palm, r.sun], 3 * i);
     for (let c = 0; c < 3; c++) tone[3 * i + c] = shift(r.melanin, r.blood * (r.blood > 0 ? fair : 1), c, filter);
   }
-  return { zone, flow, tone, marks };
+  return { zone, flow, tone, marks, back };
 }

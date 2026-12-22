@@ -98,9 +98,15 @@ function fields(value, { tip, base, root, lower, parting, chin }, eye) {
 // Add the face to a figure that is still in its bind pose and hasn't been
 // rebound. Returns the metadata with one more identity target, whose weight is
 // one, or null for the face of the base.
-export function applyFace({ root, bones, meshes }, meta, identity, value, own) {
+export function applyFace(parts, meta, identity, value, own) {
   const wanted = value && readFace(value);
-  if (!wanted) return null;
+  return wanted ? applyShape(parts, meta, identity, FACE, (landmarks, eye) => fields(wanted, landmarks, eye), own) : null;
+}
+
+// Move a head by smooth fields as the identity target `name`. `build` gets the
+// landmarks of the face and the left eye and returns `{ move, globe, arch }`:
+// the displacement of the skin, of an eyeball and of the inside of the mouth.
+export function applyShape({ root, bones, meshes }, meta, identity, name, build, own) {
   root.updateMatrixWorld(true);
   const shift = (offsets, name) => Object.entries(offsets).reduce((sum, [target, list]) =>
     identity[target] && list[name] ? sum.addScaledVector(new Vector3().fromArray(list[name]), identity[target]) : sum, new Vector3());
@@ -123,7 +129,7 @@ export function applyFace({ root, bones, meshes }, meta, identity, value, own) {
     return { mesh, points, active, globe: mesh.material.name === globes, inner: interior.test(mesh.name) || interior.test(mesh.parent?.name ?? '') };
   });
   const skin = shaped.find(({ mesh }) => mesh.material.name === contract.asset.materials.skin);
-  const { globe, arch, move } = fields(wanted, landmarksOf(skin.points, eye), eye);
+  const { globe = () => 0, arch = () => 0, move } = build(landmarksOf(skin.points, eye), eye);
 
   const d = new Vector3(), n = new Vector3(), step = .0004, slope = [new Vector3(), new Vector3(), new Vector3()], b = new Vector3();
   for (const { mesh, points, active, globe: rigid, inner } of shaped) {
@@ -146,17 +152,17 @@ export function applyFace({ root, bones, meshes }, meta, identity, value, own) {
       const turned = new Vector3(...slope.map(s => s.dot(n))).multiplyScalar(-1).add(n).setLength(size).sub(n);
       turned.toArray(tilt, 3 * i);
     });
-    addIdentity(mesh, FACE, new Float32BufferAttribute(moved, 3), new Float32BufferAttribute(tilt, 3), own);
+    addIdentity(mesh, name, new Float32BufferAttribute(moved, 3), new Float32BufferAttribute(tilt, 3), own);
   }
 
-  const landmarks = Object.fromEntries(Object.entries(meta.landmarks ?? {}).map(([name, landmark]) => {
+  const landmarks = Object.fromEntries(Object.entries(meta.landmarks ?? {}).map(([id, landmark]) => {
     const at = Object.entries(landmark.offsets).reduce((p, [target, offset]) => identity[target] ? p.addScaledVector(new Vector3().fromArray(offset), identity[target]) : p, new Vector3().fromArray(landmark.position));
-    return [name, { ...landmark, offsets: { ...landmark.offsets, [FACE]: move(at.x, at.y, at.z, new Vector3()).toArray() } }];
+    return [id, { ...landmark, offsets: { ...landmark.offsets, [name]: move(at.x, at.y, at.z, new Vector3()).toArray() } }];
   }));
   return {
     ...meta, landmarks,
-    targets: { ...meta.targets, identity: [...meta.targets.identity, FACE] },
-    jointOffsets: { ...meta.jointOffsets, [FACE]: { eye_l: [globe(1), 0, 0], eye_r: [globe(-1), 0, 0] } },
-    statureOffsets: { ...meta.statureOffsets, [FACE]: 0 },
+    targets: { ...meta.targets, identity: [...meta.targets.identity, name] },
+    jointOffsets: { ...meta.jointOffsets, [name]: { eye_l: [globe(1), 0, 0], eye_r: [globe(-1), 0, 0] } },
+    statureOffsets: { ...meta.statureOffsets, [name]: 0 },
   };
 }

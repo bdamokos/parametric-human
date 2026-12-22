@@ -53,10 +53,11 @@ export function bloodFlow(given = {}) {
  * Prepare one skin mesh. `rich` meshes get the shader, others only the tone of
  * each region in their vertex colours.
  */
-export function installSkin(figure, { traits, identity }) {
+export function installSkin(figure, { traits, identity, years }) {
   const { meta, skeleton, lod, detail } = figure, cleanup = [];
   if (!detail.textures) return null;
-  const reference = meta.appearance?.albedoReference ?? 1, age = Math.max(0, Math.min(1, identity.adult_age ?? 0));
+  const reference = meta.appearance?.albedoReference ?? 1, named = Math.max(0, Math.min(1, identity.adult_age ?? 0)), lines = years?.lines ?? named;
+  const age = years ? (lines.front + lines.outer + lines.smile + lines.mouth) / 4 : named, dry = years?.dry ?? named;
   const bodies = [...new Set(lod.flat())].filter(mesh => mesh.material.name === asset.materials.skin && mesh.material.map && mesh.geometry.attributes.uv);
   if (!bodies.length) return null;
   const tone = pigments(bodies[0].material.color.clone().multiplyScalar(reference).toArray());
@@ -66,7 +67,9 @@ export function installSkin(figure, { traits, identity }) {
     skinGive: { value: new Vector4(.04 - .015 * age, .21 - .06 * age, (.78 + .22 * age) * traits.creases, 0) },
     skinBlood: { value: new Vector4(0, 0, 0, 1) },
     // Pigment of a freckle and of a mole, then how uneven pigment and blood lie.
-    skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .1 + .05 * tone.melanin, .12) },
+    skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .1 + .05 * tone.melanin + .05 * dry, .12) },
+    // Sun spots, then tendons and veins on the back of the hands.
+    skinAge: { value: new Vector2(years ? years.spots / (1 + 1.2 * tone.melanin) : 0, years?.hands ?? 0) },
     skinSeed: { value: new Vector3(next(), next(), next()) },
     skinShow: { value: new Vector2(traits.freckles ** .4, .55 * traits.moles) },
     skinWet: { value: new Vector2(traits.pores, 2 * traits.oil) },
@@ -88,14 +91,16 @@ export function installSkin(figure, { traits, identity }) {
     if (!lod[0].includes(mesh)) continue;
     const table = strainTable(mesh, targets.expression), fold = new Float32Array(4 * position.count);
     for (let i = 0; i < position.count; i++) {
-      const u = uv.getX(i), v = uv.getY(i), [a, b] = onHead(u, v) ? lasting(...chartAt(u, v), age) : [0, 0];
+      const u = uv.getX(i), v = uv.getY(i), [a, b] = onHead(u, v) ? lasting(...chartAt(u, v), lines) : [0, 0];
       fold.set([a * traits.creases, b * traits.creases, table.rows[i], table.rows[i]], 4 * i);
-      // Older skin divides into coarser cells.
-      fields.zone[4 * i + 1] *= 1 + .7 * age;
+      // Older skin divides into coarser cells and gives less oil.
+      fields.zone[4 * i + 1] *= 1 + .7 * dry;
+      fields.zone[4 * i + 2] -= .25 * dry;
     }
     geometry.setAttribute('skinZone', new BufferAttribute(fields.zone, 4));
     geometry.setAttribute('skinFlow', new BufferAttribute(fields.flow, 4));
-    geometry.setAttribute('skinMark', new BufferAttribute(fields.marks, 2));
+    geometry.setAttribute('skinMark', new BufferAttribute(fields.marks, 3));
+    geometry.setAttribute('skinBack', new BufferAttribute(fields.back, 3));
     geometry.setAttribute('skinFold', new BufferAttribute(fold, 4));
     // The lips and lids move in `position`. Pores stay where they were.
     geometry.setAttribute('skinPlace', new BufferAttribute(position.array.slice(), 3));

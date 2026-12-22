@@ -1,4 +1,5 @@
 import { Color, Vector3 } from 'three';
+import { AGED, STANCE, ageAmounts, applyAge, applyStance } from './ageing.mjs';
 import { attachMesh } from './attach.mjs';
 import { contract } from './contract.mjs';
 import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail.mjs';
@@ -58,7 +59,8 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
   for (const plugin of plugins) r = plugin.recipe?.(r, { meta }) ?? r;
   const { quality, detail } = detailSettings(r, meta);
   // Explicit weights override the named identity. Resolve stature after fitting.
-  r = { ...r, morphs: { ...preset('build', r.build), ...preset('age', r.age), ...r.morphs } };
+  r = { ...r, morphs: { ...preset('build', r.build), ...typeof r.age === 'number' ? {} : preset('age', r.age), ...r.morphs } };
+  const years = typeof r.age === 'number' ? ageAmounts({ age: r.age, sex: meta.family, ageing: r.ageing }) : null;
   const requestedHeight = preset('stature', r.stature);
   // Library parts are plugins too. They go on after the caller's own plugins.
   const all = [...plugins, ...library.resolve(r)], allowed = resolveTargets(meta, all);
@@ -114,6 +116,10 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
   for (const object of remove) object.removeFromParent();
   const faced = applyFace({ root, bones, meshes }, meta, identity, r.face, release => cleanup.push(release));
   if (faced) [meta, identity[FACE]] = [faced, 1];
+  const aged = applyAge({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
+  if (aged) [meta, identity[AGED]] = [aged, 1];
+  const stooped = applyStance({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
+  if (stooped) [meta, identity[STANCE]] = [stooped, 1];
   const shaped = applyProportions({ root, bones, meshes }, meta, identity, r.proportions, release => cleanup.push(release));
   if (shaped) [meta, identity[PROPORTIONS]] = [shaped, 1];
   const skeleton = rebind({ root, bones, meshes }, meta.jointOffsets, identity);
@@ -181,7 +187,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
   };
 
   try {
-    const surface = installSkin(figure, { traits, identity });
+    const surface = installSkin(figure, { traits, identity, years });
     if (surface) {
       figure.skin = surface;
       installed.push(surface);

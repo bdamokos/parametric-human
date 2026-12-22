@@ -75,6 +75,9 @@ function anatomy() {
         { both: false, ends: [.2, .2], wander: .8 });
     }
   }
+  // The throat: rings that cross it, and the edges of its flat muscle.
+  for (const [y, depth, reach] of [[.782, .45, .13], [.836, .5, .16]]) line(across, depth, 1.6, [[-reach, y - .012], [-.05, y + .002], [0, y + .006], [.05, y + .002], [reach, y - .012]], { both: false, ends: [.3, .3], wander: 1.4, broken: .2 });
+  line(down, .42, 2.6, [[.034, .735], [.04, .78], [.05, .85]], { ends: [.3, .2] });
   // Chin: the bow under the lower lip and the cobbles of a tensed chin.
   line(across, .5, 2.1, [[-.055, .634], [-.03, .6445], [0, .648], [.03, .6445], [.055, .634]], { both: false, ends: [.3, .3], wander: .5 });
   for (let i = 0; i < 26; i++) {
@@ -233,9 +236,12 @@ export function openingAt(u, v, out = [0, 1, 1, 0]) {
 }
 
 // How far lines stand open on a relaxed face. A young face keeps the pleats of
-// the lips and a trace of the smile folds. Age leaves the others behind.
+// the lips and a trace of the smile folds. Age leaves the others behind, each
+// group at its own pace: `age` is one share for all, or one for each group.
+const groups = ['front', 'outer', 'under', 'frown', 'smile', 'mouth', 'lips', 'neck'];
 export function lasting(s, y, age) {
-  const d = abs(s);
+  const d = abs(s), L = typeof age === 'number' ? Object.fromEntries(groups.map(name => [name, name === 'neck' ? .5 * age : age])) : age;
+  const all = groups.reduce((sum, name) => sum + L[name], 0) / groups.length;
   const lips = bell(y, .582, .03) * smooth(.075, .05, d);
   const smile = smooth(.045, .06, d) * smooth(.125, .1, d) * smooth(.43, .47, y) * smooth(.63, .58, y);
   const chin = bell(y, .646, .012) * smooth(.06, .04, d);
@@ -243,8 +249,10 @@ export function lasting(s, y, age) {
   const outer = smooth(.15, .17, d) * smooth(.25, .22, d) * bell(y, .35, .06);
   const front = smooth(.27, .24, y) * smooth(.09, .12, y);
   const frown = smooth(.06, .03, d) * smooth(.21, .24, y) * smooth(.34, .32, y);
+  const around = smooth(.09, .06, d) * max(bell(y, .522, .022), bell(y, .634, .015)), bracket = smooth(.06, .072, d) * smooth(.12, .1, d) * smooth(.592, .61, y) * smooth(.69, .66, y);
+  const throat = smooth(.725, .765, y) * smooth(.24, .18, d);
   return [
-    min(1, .3 * chin + .13 * socket + .01 * front + age * (.34 * socket + .4 * outer + .3 * front + .25 * chin + .08)),
-    min(1, .6 * lips + .13 * smile + .015 * frown + age * (.36 * smile + .26 * frown + .4 * lips + .1)),
+    min(1, .3 * chin + .13 * socket + .01 * front + .34 * L.under * socket + .4 * L.outer * outer + .3 * L.front * front + .25 * L.mouth * chin + .5 * L.neck * throat + .08 * all),
+    min(1, .6 * lips + .13 * smile + .015 * frown + .36 * L.smile * smile + .26 * L.frown * frown + .4 * L.lips * lips + .5 * L.lips * around + .45 * L.mouth * bracket + .4 * L.neck * throat + .1 * all),
   ];
 }
