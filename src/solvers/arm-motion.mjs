@@ -3,7 +3,7 @@
 // whole reach, and both arms give way to the body and to each other.
 // World metres, seconds and radians.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
-import { createBodyEnvelope, thickness } from './body-envelope.mjs';
+import { createBodyEnvelope, pressed, thickness } from './body-envelope.mjs';
 import { armChain } from './hand-ik.mjs';
 
 const { clamp, smoothstep } = MathUtils;
@@ -22,7 +22,10 @@ const knot = .1; // seconds between control points
 // A detour in metres costs its square. A contact costs this many times more.
 const firm = 400, air = .003;
 // The wrist would rather keep its place than the elbow, in metres a radian.
-const elbowPrice = .05;
+const elbowPrice = .05, turning = .7;
+// Shares of its depth to which a sleeve gives where something meets it: at
+// first, and when that leaves no way through.
+const sleeves = [.6, .3, 0];
 // Places along the arm that feel the body: how much of the elbow and of the
 // wrist they follow, and how far along the hand they lie. The tips are those of
 // the middle, index and little finger and a joint of the index finger, however
@@ -187,6 +190,7 @@ const girth = (radii, part, t) => part === 'hand' ? radii.hand * (1 - .35 * t) :
 function createCrew(skeleton, options) {
   const r = rig(skeleton), limbs = createLimbs(r), body = createBodyEnvelope(skeleton);
   const work = sides.map(() => ({ now: limbScratch(), next: limbScratch(), de: [v(), v(), v(), v()], dw: [v(), v(), v(), v()] }));
+  const squeezes = new Map(), squeezed = share => squeezes.get(share) ?? squeezes.set(share, { l: pressed(body.radii.l, share), r: pressed(body.radii.r, share) }).get(share);
   const near = { r: v(), gap: v() }, normal = v(), p = v(), n = v(), da = v(), db = v();
 
   // The outline of the body and what else is in the way, as it stands now.
@@ -279,7 +283,7 @@ function createCrew(skeleton, options) {
   // detours of both arms. `order` has for each group of parts the direction in
   // which the left arm passes the right one, if known. With `order.loose` only
   // parts that really cross are held to it.
-  function contacts({ axes, outline, arms, press = 1 }, detour, order, report) {
+  function contacts({ axes, outline, arms, press = sleeves[0] }, detour, order, report) {
     const h = 1e-4, change = [0, 0, 0, 0];
     arms.forEach((pose, i) => {
       const { now, next, de, dw } = work[i];
@@ -296,13 +300,13 @@ function createCrew(skeleton, options) {
     });
     arms.forEach((pose, i) => {
       if (!pose.free) return;
-      const { now, de, dw } = work[i], radii = body.radii[pose.side[0]];
+      const { now, de, dw } = work[i], radii = squeezed(press)[pose.side[0]];
       for (const [part, t] of feelers) {
         const e = part === 'upper' ? t : part === 'lower' ? 1 - t : 0, w = part === 'upper' ? 0 : part === 'lower' ? t : 1;
         p.copy(pose.shoulder).multiplyScalar(1 - e - w).addScaledVector(now.elbow, e).addScaledVector(now.wrist, w);
         if (part === 'hand') p.addScaledVector(pose.hand, t);
         if (part === 'tip') p.add(pose.tips[t]);
-        const radius = press * outline.scale * (part === 'tip' ? .65 * radii.hand : girth(radii, part, t));
+        const radius = outline.scale * (part === 'tip' ? .65 * radii.hand : girth(radii, part, t));
         const depth = radius + air - body.distance(outline, p, normal);
         // An arm at rest lies against the side of the chest by itself.
         const rest = part === 'upper' ? .012 : 0;
@@ -314,11 +318,12 @@ function createCrew(skeleton, options) {
     });
     const [l, rr] = arms;
     if (!l.free && !rr.free) return;
+    const radii = squeezed(press);
     for (const [x, y, group] of pairs) {
       const side = order[group];
       const [a, a1] = ends(work[0].now, l, x), [b, b1] = ends(work[1].now, rr, y);
       const c = closest(a, da.subVectors(a1, a), b, db.subVectors(b1, b), near), { s, t, inside, gap } = c;
-      const thick = press * outline.scale * (girth(body.radii.l, x, s) + girth(body.radii.r, y, t)) + air;
+      const thick = outline.scale * (girth(radii.l, x, s) + girth(radii.r, y, t)) + air;
       let distance = gap.length();
       if (inside && across(da, db, n) > .02) {
         // Two bones that cross can be pulled apart in two ways only.
@@ -391,7 +396,7 @@ function createCrew(skeleton, options) {
     return result;
   }
 
-  return { r, body, begin, reach, snapshot, contacts, crossing, detour, finish };
+  return { r, body, squeezed, begin, reach, snapshot, contacts, crossing, detour, finish };
 }
 
 function share(turn, weight) {
@@ -404,7 +409,7 @@ function share(turn, weight) {
 // What an elbow angle costs: effort, strained joints, and a forearm or elbow
 // in the body. Every part grows gradually, so there is always a way out.
 function appraise(crew, g, { axes, outline }) {
-  const at = bender(g, g.circle, axes), { circle: c } = g, radii = crew.body.radii[g.side[0]], { scale } = outline;
+  const at = bender(g, g.circle, axes), { circle: c } = g, radii = crew.squeezed(sleeves[0])[g.side[0]], { scale } = outline;
   const p = v(), n = v();
   let preferred;
   if (g.elbowPole) {
@@ -561,6 +566,16 @@ function makeWay(crew, moments, order, { dt, controls, w }) {
         }
         fit.add(i, row, goal, firm * free * dt);
       });
+      // A dodge that turns the elbow far from where it would go looks worse than
+      // sleeves that touch.
+      for (const j of [0, 4]) {
+        const far = c[j] - clamp(c[j], -turning, turning);
+        if (!far) continue;
+        clash += firm * elbowPrice ** 2 * dt * far * far;
+        row.fill(0);
+        for (let a = 0; a < 4; a++) row[8 * a + j] = w[a];
+        fit.add(i, row, c[j] - far, firm * elbowPrice ** 2 * dt);
+      }
     });
     return { x, fit, clash, cost: clash + still.energy(x) };
   }
@@ -613,7 +628,7 @@ export function planArmMotion(skeleton, targets, { from = 0, to, pose, step = 1 
   // Not every choice of sides leaves a way through. If the arms still press
   // into each other or dodge wildly, others may do better. If none does, the
   // sleeves are too thick for the pose and flatten.
-  search: for (const press of [1, .75, .55]) {
+  search: for (const press of sleeves) {
     way = null;
     for (const swap of [[], [1], [2], [0], [0, 1], [0, 2]]) {
       const sides = order.map(row => row.map((side, i) => side && swap.includes(i) ? side.clone().negate() : side));

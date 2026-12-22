@@ -65,14 +65,16 @@ function measure(skeleton, surfaces) {
   for (const s of ['l', 'r']) {
     const [upper, lower, hand, knuckle] = ['upperarm_', 'lowerarm_', 'hand_', 'middle_01_'].map(n => names.includes(n + s) ? bind(n + s) : null);
     limbs[s] = { length: upper.distanceTo(lower) + lower.distanceTo(hand), ends: { upper: [upper, lower], lower: [lower, hand] }, reach: knuckle ? knuckle.distanceTo(hand) : 0,
-      bins: { upper: [[], [], [], [], []], lower: [[], [], [], [], []] } };
+      bins: { upper: [[], [], [], [], []], lower: [[], [], [], [], []] }, skin: { upper: [[], [], [], [], []], lower: [[], [], [], [], []] } };
   }
   for (const mesh of surfaces ?? []) {
     if (mesh.skeleton !== skeleton || !/^(Human_skin|Garment_)/.test(mesh.material.name)) continue;
-    const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, used = new Uint8Array(position.count);
+    const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, body = mesh.material.name.startsWith('Human_skin'), used = new Uint8Array(position.count);
     if (index) for (const i of index.array) used[i] = 1;
     for (let i = 0; i < position.count; i++) {
-      if (index && !used[i]) continue;
+      // Clothes hide the skin below them, which still tells how much they give.
+      const hidden = index && !used[i];
+      if (hidden && !body) continue;
       let arm = 0, leg = 0, most = 0, main = null, side = null;
       for (let j = 0; j < 4; j++) {
         const b = skinIndex.getComponent(i, j), w = skinWeight.getComponent(i, j), k = part[b];
@@ -82,9 +84,13 @@ function measure(skeleton, surfaces) {
       Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(mesh.bindMatrix);
       if (arm > .6 && limbs[side]?.ends[main]) {
         const [a, b] = limbs[side].ends[main], d = b.clone().sub(a), t = p.clone().sub(a).dot(d) / d.lengthSq();
-        if (t >= 0 && t < 1) limbs[side].bins[main][Math.floor(5 * t)].push(p.distanceTo(d.multiplyScalar(t).add(a)));
+        if (t >= 0 && t < 1) {
+          const i = Math.floor(5 * t), r = p.distanceTo(d.multiplyScalar(t).add(a));
+          if (!hidden) limbs[side].bins[main][i].push(r);
+          if (body) limbs[side].skin[main][i].push(r);
+        }
       }
-      if (arm > .3 || leg > .5) continue;
+      if (hidden || arm > .3 || leg > .5) continue;
       const { row, angle, r } = locate(axis, p, found), k = Math.min(rows - 1, Math.round(row)) * sectors
         + ((Math.round(angle * sectors / (2 * Math.PI)) % sectors) + sectors) % sectors;
       table[k] = Math.max(table[k], r);
@@ -118,11 +124,17 @@ function measure(skeleton, surfaces) {
   }
   const radii = {};
   for (const s of ['l', 'r']) {
-    const { length, bins } = limbs[s];
-    radii[s] = Object.fromEntries(Object.entries(bins).map(([k, list]) => [k, list.map((r, i) => r.length > 4 ? r.sort((a, b) => a - b)[r.length >> 1] : bare[k][i] * length)]));
-    radii[s].hand = .026 * length;
+    const { length, bins, skin } = limbs[s];
+    const middle = all => Object.fromEntries(Object.entries(all).map(([k, list]) => [k, list.map((r, i) => r.length > 4 ? r.sort((a, b) => a - b)[r.length >> 1] : bare[k][i] * length)]));
+    radii[s] = { ...middle(bins), hand: .026 * length, skin: middle(skin) };
   }
   return { rest, owner, starts, rows, table: table.includes(0) ? null : table, radii, inverses: owner.map(i => boneInverses[i]), bones: owner.map(i => bones[i]), scale: 1 };
+}
+
+// Radii of an arm whose sleeve is pressed to a share of its depth. Flesh stays.
+export function pressed({ skin, hand, ...worn }, share) {
+  const squeeze = part => worn[part].map((r, i) => Math.min(r, skin[part][i] + share * Math.max(0, r - skin[part][i])));
+  return { upper: squeeze('upper'), lower: squeeze('lower'), hand };
 }
 
 // Share of the arm's thickness at t from 0 to 1 along one of its two bones.
