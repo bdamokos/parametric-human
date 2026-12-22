@@ -14,10 +14,10 @@ from .source import smooth
 
 MM = .001
 RISE = 8       # travel of the cheek just above the smile fold
-ROUND = 10     # how far the cheek comes forward beside the fold
+ROUND = 7      # how far the cheek comes forward beside the fold
 LID = 4.4      # lift of the middle of the lower lid
 ROLL = 2.4     # fullness of the strip of muscle under the lashes
-FOLD = ((17, -34), (35, -66))   # the smile fold, from the wing of the nose to beside the mouth
+FOLD = ((17, -34), (37, -66))   # the smile fold, from the wing of the nose to beside the mouth
 
 
 def bump(x):
@@ -38,7 +38,7 @@ def lift(rest, eyes, expression):
     # The cheek hangs over the fold: steep on that side, easing out everywhere else.
     (ax, az), (bx, bz) = FOLD
     off = ((d-ax)*(az-bz)+(z-az)*(bx-ax))/np.hypot(bx-ax, bz-az)
-    full = smooth(-1, 10, off)*smooth(50, 14, off)*smooth(-74, -54, z)*smooth(-6, -24, z)*smooth(eye+44, eye+8, d)
+    full = smooth(-4, 14, off)*smooth(50, 14, off)*smooth(-74, -54, z)*smooth(-6, -24, z)*smooth(eye+44, eye+8, d)
     full *= 1-.7*smooth(eye, eye-13, d)*smooth(-38, -18, z)   # flat beside the nose
     lid = bump((d-eye)/17)*smooth(-14, -6, z)*smooth(2, -3, z)
     roll = bump((d-eye)/18)*bump((z+8.5)/5.5)

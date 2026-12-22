@@ -72,7 +72,8 @@ export function installSkin(figure, { traits, identity, years }) {
     skinAge: { value: new Vector2(years ? years.spots / (1 + 1.2 * tone.melanin) : 0, years?.hands ?? 0) },
     skinSeed: { value: new Vector3(next(), next(), next()) },
     skinShow: { value: new Vector2(traits.freckles ** .4, .55 * traits.moles) },
-    skinWet: { value: new Vector2(traits.pores, 2 * traits.oil) },
+    // Relief shows by its shine on dark skin, so the same depth would look coarser there.
+    skinWet: { value: new Vector3(traits.pores / (1 + .12 * tone.melanin), 2 * traits.oil, 1 / (1 + .2 * tone.melanin)) },
     // Down is as dark as the hair of the head. Melanin also stops light that would spread.
     skinDown: { value: new Vector2(.2 * traits.fuzz / (1 + 1.6 * tone.melanin), 1.1 / (1 + .35 * tone.melanin)) },
     skinMarks: { value: null }, skinGrain: { value: null }, skinPits: { value: null }, skinSlopes: { value: null }, skinHeights: { value: null },
@@ -81,7 +82,7 @@ export function installSkin(figure, { traits, identity, years }) {
   const rich = [];
   for (const mesh of bodies) {
     const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source), { position, uv } = source.attributes;
-    const fields = regionFields({ mesh, skeleton, pigment: tone });
+    const fields = regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh) });
     geometry.setAttribute('color', new BufferAttribute(fields.tone, 3));
     mesh.material.vertexColors = true;
     cleanup.push(() => {
@@ -100,7 +101,7 @@ export function installSkin(figure, { traits, identity, years }) {
     geometry.setAttribute('skinZone', new BufferAttribute(fields.zone, 4));
     geometry.setAttribute('skinFlow', new BufferAttribute(fields.flow, 4));
     geometry.setAttribute('skinMark', new BufferAttribute(fields.marks, 3));
-    geometry.setAttribute('skinBack', new BufferAttribute(fields.back, 3));
+    geometry.setAttribute('skinBack', new BufferAttribute(fields.back, 4));
     geometry.setAttribute('skinFold', new BufferAttribute(fold, 4));
     // The lips and lids move in `position`. Pores stay where they were.
     geometry.setAttribute('skinPlace', new BufferAttribute(position.array.slice(), 3));
@@ -158,7 +159,7 @@ function richerSkin(mesh, table, uniforms, traits) {
         paint?.base_color.map.dispose();
         colour = blood.clone();
         paint = { base_color: { map: paintedSkin(mesh, uniforms), value: mesh.material.color.toArray() },
-          subsurface_radius: .0032 / (1 + .25 * traits.melanin), coat_weight: .06 + .2 * traits.oil, coat_roughness: .36 };
+          subsurface_radius: .0024 / (1 + .8 * traits.melanin), coat_weight: .06 + .2 * traits.oil, coat_roughness: .36 };
       }
       return paint;
     } },

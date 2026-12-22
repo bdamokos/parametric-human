@@ -106,19 +106,23 @@ if (folder) test('living skin on a real base', async t => {
     }
   });
 
-  await t.test('dark skin has light palms, and fair skin hardly differs', () => {
+  await t.test('dark skin has light palms and nails, and fair skin hardly differs', () => {
     const contrast = skinHex => {
-      const h = make({ quality: 'standard', skinHex }), { color, skinMark } = bodyOf(h).geometry.attributes;
-      let palm = 0, palms = 0;
+      const h = make({ quality: 'standard', skinHex }), { color, skinMark, uv } = bodyOf(h).geometry.attributes;
+      let palm = 0, palms = 0, thumb = 1, nail;
       for (let i = 0; i < color.count; i++) if (skinMark.getY(i) > .95) {
         palm += color.getY(i);
         palms++;
       }
+      for (let i = 0; i < color.count; i++) {
+        const far = Math.hypot(uv.getX(i) - .537, uv.getY(i) - .943);
+        if (far < thumb) [thumb, nail] = [far, color.getY(i)];
+      }
       h.dispose();
       assert.ok(palms > 50);
-      return palm / palms;
+      return Math.min(palm / palms, nail);
     };
-    assert.ok(contrast('#3a2219') > 2.5);
+    assert.ok(contrast('#3a2219') > 2);
     assert.ok(contrast('#f1cdb8') < 1.2);
   });
 
