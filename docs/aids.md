@@ -96,4 +96,4 @@ const { scene: chair } = await new GLTFLoader().loadAsync('/build/aids/wheelchai
 moveAid(chair, evaluatePropel(human, plan, seconds).thing);
 ```
 
-They have more parts to turn, each with its origin on its hinge or pivot: `armrest_left` and `armrest_right`, `footplate_left` and `footplate_right`, the `joystick` of the power chair, and the `seat`, the `tiller` and its `lever_left` and `lever_right` on the scooters.
+They have more parts to turn, each with its origin on its hinge or pivot: `armrest_left` and `armrest_right`, `footplate_left` and `footplate_right`, the `joystick` of the power chair, and the `seat`, the `tiller` and its thumb levers `lever_left` and `lever_right` on the scooters.
