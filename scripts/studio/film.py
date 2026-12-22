@@ -2,9 +2,11 @@
 
 blender -b --factory-startup --python scripts/studio/film.py -- <folder> [options]
 
-  --out still.png        where the picture goes (default: <folder>/<level>.png)
+  --out still.png        where the picture goes (default: <folder>/<level>.png), .exr for linear light
   --level NAME           preview, still or film: what is worth building and how long to sample
   --seconds N            fit the level and the samples to N seconds on this machine
+  --samples N, --seed N  parts of one long render. Average the .exr files with
+                         film.py -- part-0.exr part-1.exr --out film.png
   --view NAME            portrait, bust or full, seen from --az and --el degrees
   --size 1200x1500       pixels
   --frame N              frame of an animation
@@ -22,23 +24,27 @@ import json
 import math
 import os
 from pathlib import Path
+import re
+import resource
 import sys
 import time
 
 import bpy
 import numpy as np
 from mathutils import Vector
+from mathutils.kdtree import KDTree
 
 here = Path(__file__).resolve().parent
 
 # What each level builds. `sag` is how far, in pixels, a drawn edge may stray
 # from the curved surface it stands for. `hairs` caps the strands of one
 # hairstyle, 0 keeps the cards. `relief` says how fine skin and cloth are
-# made: from the normal map, as shading, or by moving the surface.
+# made: from the normal map, as shading, or by moving the surface. `grain` is
+# the share of the picture that stays as sampled, without the denoiser.
 levels = {
-    'preview': dict(seconds=4, samples=24, sag=.3, hairs=0, relief='map', bounces=5, caustics=False, denoise=1, clamp=4),
-    'still': dict(seconds=300, samples=640, sag=.12, hairs=70000, relief='shade', bounces=10, caustics=False, denoise=.7, clamp=12),
-    'film': dict(seconds=3600, samples=6000, sag=.06, hairs=140000, relief='move', bounces=24, caustics=True, denoise=0, clamp=40),
+    'preview': dict(seconds=4, samples=16, sag=.3, hairs=0, relief='map', bounces=5, caustics=False, grain=0, clamp=4),
+    'still': dict(seconds=300, samples=400, sag=.15, hairs=70000, relief='shade', bounces=10, caustics=False, grain=.3, clamp=12),
+    'film': dict(seconds=3600, samples=2400, sag=.08, hairs=140000, relief='move', bounces=24, caustics=True, grain=1, clamp=40),
 }
 
 
@@ -85,29 +91,168 @@ def welded(xyz):
     return np.unique(keys, return_inverse=True)[1].ravel()
 
 
-def refine(shape, tolerance, passes=4):
-    """Split edges that a curved surface would leave by more than `tolerance`.
+class Sight:
+    """Metres that a pixel covers at a point. Without a camera, the same
+    everywhere. With one, detail follows the picture: a point outside it or on
+    the far side only casts shadows, so a coarser pixel is enough there."""
+
+    def __init__(self, pixel, camera=None, scene=None, place=None):
+        self.pixel, self.camera = pixel, camera
+        if not camera:
+            return
+        scene = scene or bpy.context.scene
+        corners = np.array([tuple(v) for v in camera.data.view_frame(scene=scene)])
+        depth = -corners[0, 2]
+        self.flat = camera.data.type == 'ORTHO'
+        self.low, self.high = corners[:, :2].min(0)/depth, corners[:, :2].max(0)/depth
+        self.unit = (self.high[1]-self.low[1])/(scene.render.resolution_y*scene.render.resolution_percentage/100)
+        bpy.context.view_layer.update()
+        # Look from where the camera stands to a figure that never moved.
+        view = place.inverted() @ camera.matrix_world if place else camera.matrix_world
+        self.turn, self.at = np.array(view.to_3x3().normalized()), np.array(view.translation)
+        self.depth = depth
+
+    def view(self, xyz):
+        local = (xyz-self.at) @ self.turn
+        return local, np.full(len(local), self.depth) if self.flat else np.maximum(-local[:, 2], 1e-3)
+
+    def seen(self, xyz, margin=.06):
+        local, depth = self.view(xyz)
+        side, room = local[:, :2]/depth[:, None], margin*(self.high-self.low)
+        return ((side > self.low-room) & (side < self.high+room)).all(1)
+
+    def size(self, xyz, normal=None):
+        if not self.camera:
+            return np.full(len(xyz), self.pixel)
+        local, depth = self.view(xyz)
+        size = depth*self.unit
+        size = np.where(self.seen(xyz), size, np.maximum(16*size, .002))
+        if normal is not None:
+            ahead = self.turn[:, 2][None] if self.flat else (self.at-xyz)/np.linalg.norm(self.at-xyz, axis=1, keepdims=True)
+            size = np.where((normal*ahead).sum(1) < -.35, 5*size, size)
+        return size
+
+
+def patches(shape):
+    """One number for the vertices that lie in one place and face the same way.
+    A crease parts them, a seam between textures doesn't."""
+    place, normal = welded(shape['position']), shape['normal']
+    group, left = np.arange(len(place)), np.arange(len(place))
+    for _ in range(4):
+        _, first, back = np.unique(place[left], return_index=True, return_inverse=True)
+        lead = left[first][back.ravel()]
+        same = (normal[left]*normal[lead]).sum(1) > .7
+        group[left[same]] = lead[same]
+        left = left[~same]
+    return group
+
+
+def rounded(shape, steps):
+    """Loop subdivision of a mesh modelled in facets of some millimetres. The
+    vertices are first pushed out by what rounding takes off, so that lids and
+    lips still close, while the small dents between vertices even out. Edges
+    and creases become curves and their corners stay where they are."""
+    faces, layers = shape['faces'], shape['layers']
+    _, first, place = np.unique(patches(shape), return_index=True, return_inverse=True)
+    place = place.ravel()
+    xyz, normal, tops = shape['position'][first].astype(np.float64), shape['normal'][first], place[faces]
+
+    def ring(tops, count):
+        """Both ends of each edge, and per triangle side the corner across and its edge."""
+        a, b, c = (tops[:, turn].ravel() for turn in ([0, 1, 2], [1, 2, 0], [2, 0, 1]))
+        _, at, side, uses = np.unique(np.minimum(a, b)*count+np.maximum(a, b), return_index=True, return_inverse=True, return_counts=True)
+        return a[at], b[at], c, side.ravel(), uses
+
+    def total(index, values, count):
+        return np.stack([np.bincount(index, values[:, k], count) for k in range(3)], 1)
+
+    def around(xyz, low, high, uses):
+        """The way to the mean of the neighbours, as a move for one step and
+        for all steps to come. On an open edge only those along it count."""
+        count, edge = len(xyz), uses == 1
+        rim = np.bincount(np.r_[low[edge], high[edge]], minlength=count) > 0
+        a, b = np.r_[low, high], np.r_[high, low]
+        use = ~rim[a] | np.r_[edge, edge]
+        a, b = a[use], b[use]
+        near, n = total(a, xyz[b], count), np.bincount(a, minlength=count)
+        length, short = np.linalg.norm(xyz[b]-xyz[a], axis=1), np.full(count, np.inf)
+        np.minimum.at(short, a, length)
+        turn = ((near-n[:, None]*xyz)**2).sum(1)/np.bincount(a, length**2, count).clip(1e-18)
+        corner = rim & ((n != 2) | (turn > .4))
+        beta = np.where(n > 3, 3/(8*n.clip(1)), 3/16)
+        way = np.where(corner[:, None], 0, near-n[:, None]*xyz)
+        way = np.where(rim[:, None], way, inout(way, normal, 1.5*short))
+        # Both sides of a crease move alike.
+        spot = welded(xyz)
+        count = np.bincount(spot)
+        return [(total(spot, way*share[:, None], len(count))/count[:, None])[spot]
+                for share in (np.where(rim, 1/8, beta), np.where(rim, 1/6, 1/(3/(8*beta)+n)))]
+
+    def inout(way, normal, most):
+        """Only in and out, and never far. Facets of uneven size would slide
+        over the surface, and slivers would leave it."""
+        return np.clip((way*normal).sum(1), -most, most)[:, None]*normal
+
+    for step in range(steps):
+        low, high, opposite, side, uses = ring(tops, len(xyz))
+        if not step:
+            xyz = xyz-around(xyz, low, high, uses)[steps > 1]
+        across, ends, between = total(side, xyz[opposite], len(low)), xyz[low]+xyz[high], normal[low]+normal[high]
+        between /= np.linalg.norm(between, axis=1, keepdims=True).clip(1e-9)
+        most = np.linalg.norm(xyz[low]-xyz[high], axis=1)
+        middle = ends/2+np.where((uses == 2)[:, None], inout(across-ends, between, most)/8, 0)
+        old, xyz = len(xyz), np.concatenate([xyz+around(xyz, low, high, uses)[0], middle])
+        normal = np.concatenate([normal, between])
+        # The same split on the vertices that seams keep apart.
+        a, b = faces[:, [0, 1, 2]].ravel(), faces[:, [1, 2, 0]].ravel()
+        count = len(place)
+        pair, at, new = np.unique(np.minimum(a, b)*count+np.maximum(a, b), return_index=True, return_inverse=True)
+        i, j = pair//count, pair % count
+        for key, values in layers.items():
+            layers[key] = np.concatenate([values, (values[i]+values[j])/2])
+        shape['normal'] = np.concatenate([shape['normal'], shape['normal'][i]+shape['normal'][j]])
+        place = np.concatenate([place, old+side[at]])
+
+        def split(faces, m):
+            p, q, r = faces.T
+            pq, qr, rp = m.reshape(-1, 3).T
+            return np.concatenate([np.stack(t, 1) for t in ((p, pq, rp), (pq, q, qr), (rp, qr, r), (pq, qr, rp))])
+
+        faces, tops = split(faces, count+new.ravel()), split(tops, old+side)
+    shape['faces'], shape['position'] = faces, xyz[place].astype(np.float32)
+    shape['normal'] /= np.linalg.norm(shape['normal'], axis=1, keepdims=True).clip(1e-12)
+    shape['normal'] = shape['normal'].astype(np.float32)
+
+
+def refine(shape, sight, sag, edge=None, passes=6, most=1500000):
+    """Split edges that a curved surface leaves by more than `sag` pixels.
 
     The normals of an edge say how far its middle should rise (the edge of a
     PN triangle). Every edge is decided and lifted once per place, so seams
-    and creases stay closed, and flat cloth, hems and corners stay as cut."""
+    and creases stay closed, and flat cloth, hems and corners stay as cut.
+    With `edge`, also split what is longer than that many pixels, for a
+    surface that is about to be displaced."""
     for _ in range(passes):
         xyz, normal, faces = shape['position'], shape['normal'], shape['faces']
-        place = welded(xyz)
+        place, pixel = welded(xyz), sight.size(xyz, normal)
         half = faces[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2)
         a, b = half.T
         d = xyz[b]-xyz[a]
         na, nb = normal[a], normal[b]
         rise = ((d*nb).sum(1)[:, None]*nb-(d*na).sum(1)[:, None]*na)/8
         low, high = np.minimum(place[a], place[b]), np.maximum(place[a], place[b])
-        _, edge, uses = np.unique(low.astype(np.int64)*(place.max()+1)+high, return_inverse=True, return_counts=True)
-        edge = edge.ravel()
-        lift = np.stack([np.bincount(edge, rise[:, k])/uses for k in range(3)], axis=1)
-        size, length = np.linalg.norm(lift, axis=1), np.zeros(len(uses))
-        length[edge] = np.linalg.norm(d, axis=1)
+        _, side, uses = np.unique(low.astype(np.int64)*(place.max()+1)+high, return_inverse=True, return_counts=True)
+        side = side.ravel()
+        lift = np.stack([np.bincount(side, rise[:, k])/uses for k in range(3)], axis=1)
+        size, length, reach = np.linalg.norm(lift, axis=1), np.zeros(len(uses)), np.full(len(uses), np.inf)
+        length[side] = np.linalg.norm(d, axis=1)
+        np.minimum.at(reach, side, np.minimum(pixel[a], pixel[b]))
         lift *= np.minimum(1, .15*length/size.clip(1e-12))[:, None]
-        split = (size > tolerance)[edge]
-        if not split.any():
+        wanted = size > sag*reach
+        if edge:
+            wanted |= length > edge*reach
+        split = wanted[side]
+        if not split.any() or len(faces)+split.sum() > most:
             break
         # New corners belong to a pair of old ones, so both sides of a seam
         # keep their own coordinates and colours.
@@ -121,7 +266,7 @@ def refine(shape, tolerance, passes=4):
         d, both = xyz[j]-xyz[i], normal[i]+normal[j]
         both -= d*(2*(d*both).sum(1)/(d*d).sum(1).clip(1e-18))[:, None]
         both /= np.linalg.norm(both, axis=1, keepdims=True).clip(1e-12)
-        shape['position'] = np.concatenate([xyz, (xyz[i]+xyz[j])/2+lift[edge[split][first]]]).astype(np.float32)
+        shape['position'] = np.concatenate([xyz, (xyz[i]+xyz[j])/2+lift[side[split][first]]]).astype(np.float32)
         shape['normal'] = np.concatenate([normal, both]).astype(np.float32)
         middle, count = middle.reshape(-1, 3), split.reshape(-1, 3).sum(1)
         parts = [faces[count == 0]]
@@ -140,20 +285,68 @@ def refine(shape, tolerance, passes=4):
     return shape
 
 
-def smooth_normals(shape):
-    """Normals of the posed surface itself, shared across texture seams."""
-    place, (a, b, c) = welded(shape['position']), shape['position'][shape['faces']].transpose(1, 0, 2)
-    across = np.cross(b-a, c-a)
-    total = np.stack([np.bincount(place[shape['faces']].ravel(), np.repeat(across[:, k], 3), place.max()+1) for k in range(3)], 1)
-    total /= np.linalg.norm(total, axis=1, keepdims=True).clip(1e-18)
-    # A vertex without triangles keeps the normal it came with.
-    used = np.linalg.norm(total[place], axis=1) > .5
-    shape['normal'] = np.where(used[:, None], total[place], shape['normal']).astype(np.float32)
+def bent(shape):
+    """Whether posing changed the shape itself, and not only its place and size."""
+    a, b, _ = shape['faces'].T
+    long = [np.linalg.norm(xyz[a]-xyz[b], axis=1) for xyz in (shape['layers']['rest'], shape['position'])]
+    ratio = long[1]/long[0].clip(1e-9)
+    return np.percentile(ratio, 95) > 1.02*np.percentile(ratio, 5)
+
+
+def true_normals(shape, even=False):
+    """Normals of the surface as it is now. Those that came with a bent mesh
+    turned with its joints, which only roughly follows the folds. Clothes also
+    ripple from one vertex to the next, and `even` takes a mean that hides it."""
+    xyz, normal, faces, group = shape['position'], shape['normal'], shape['faces'], patches(shape)
+    corner = xyz[faces]
+    across = np.cross(corner[:, 1]-corner[:, 0], corner[:, 2]-corner[:, 0])
+    across /= np.linalg.norm(across, axis=1, keepdims=True).clip(1e-18)
+    total = np.zeros((len(xyz), 3))
+    for k in range(3):
+        u, v = corner[:, (k+1) % 3]-corner[:, k], corner[:, (k+2) % 3]-corner[:, k]
+        size = np.linalg.norm(u, axis=1)*np.linalg.norm(v, axis=1)
+        angle = np.arccos(np.clip((u*v).sum(1)/size.clip(1e-18), -1, 1))[:, None]
+        for i in range(3):
+            total[:, i] += np.bincount(group[faces[:, k]], (across*angle)[:, i], len(xyz))
+    a, b = group[faces[:, [0, 1, 2, 1, 2, 0]].ravel()], faces[:, [1, 2, 0, 0, 1, 2]].ravel()
+    share = 1/np.bincount(a, minlength=len(xyz)).clip(1)
+    for left in reversed(range(3 if even else 1)):
+        total = total[group]
+        length = np.linalg.norm(total, axis=1, keepdims=True)
+        # A vertex without triangles keeps the normal it came with.
+        normal = np.where(length > 1e-9, total/length.clip(1e-9), normal)
+        if left:
+            total = normal+np.stack([np.bincount(a, normal[b, i], len(xyz))*share for i in range(3)], 1)
+    shape['normal'] = normal.astype(np.float32)
+
+
+def sunk(shape, skin):
+    """The solid layer of a hairstyle, drawn in under its strands. It must not
+    cut through them, nor sink below the scalp."""
+    xyz, tree = shape['position'], KDTree(len(skin))
+    for i, at in enumerate(skin):
+        tree.insert(at, i)
+    tree.balance()
+    room = np.array([tree.find(at)[2] or 0 for at in xyz])
+    return (xyz-shape['normal']*np.minimum(.005, .4*np.maximum(room-.002, 0))[:, None]).astype(np.float32)
+
+
+def flesh(xyz, eyes):
+    """How freely light spreads under the skin, from 0 to 1. Lids are one sheet
+    in front of the eyeball, and without the cartilage that stiffens real ones
+    light would shine through and paint the white of the eye orange."""
+    out = np.ones((len(xyz), 1), np.float32)
+    if len(eyes):
+        near = np.flatnonzero(((xyz > eyes.min(0)-.01) & (xyz < eyes.max(0)+.01)).all(1))
+        for part in np.array_split(near, len(near)//2000+1):
+            gap = np.linalg.norm(xyz[part, None]-eyes[None], axis=2).min(1)
+            out[part, 0] = .35+.65*np.clip((gap-.002)/.007, 0, 1)
+    return out
 
 
 def build(name, shape, weld=False):
     """A Blender mesh from vertex arrays. `weld` joins the seams for subdivision."""
-    xyz, faces, corners = shape['position'], shape['faces'], shape['faces']
+    xyz, faces, corners, first = shape['position'], shape['faces'], shape['faces'], slice(None)
     if weld:
         _, first, place = np.unique(welded(xyz), return_index=True, return_inverse=True)
         faces, xyz = place.ravel()[faces], xyz[first]
@@ -173,11 +366,12 @@ def build(name, shape, weld=False):
             data.uv_layers.new(name=key).uv.foreach_set('vector', values[corners.ravel()].ravel())
             continue
         kind = {1: 'FLOAT', 2: 'FLOAT2', 3: 'FLOAT_VECTOR', 4: 'FLOAT_COLOR'}[values.shape[1]]
-        layer = data.attributes.new(key, kind, 'CORNER' if weld else 'POINT')
-        values = values[corners.ravel()] if weld else values
-        layer.data.foreach_set({1: 'value', 4: 'color'}.get(values.shape[1], 'vector'), values.astype(np.float32).ravel())
-    if not weld:
-        data.attributes.new('custom_normal', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', shape['normal'].astype(np.float32).ravel())
+        # Only texture coordinates differ across a seam.
+        data.attributes.new(key, kind, 'POINT').data.foreach_set(
+            {1: 'value', 4: 'color'}.get(values.shape[1], 'vector'), values[first].astype(np.float32).ravel())
+    # A crease has a normal for each side, so a welded mesh keeps them by corner.
+    normal = shape['normal'][corners.ravel()] if weld else shape['normal']
+    data.attributes.new('custom_normal', 'FLOAT_VECTOR', 'CORNER' if weld else 'POINT').data.foreach_set('vector', normal.astype(np.float32).ravel())
     return data
 
 
@@ -233,11 +427,20 @@ class Graph:
         return self.node('Attribute', attribute_name=name).outputs[output]
 
 
-def picture(folder, ref):
-    """A texture as a Blender image. The PNG already has v pointing up."""
+def picture(folder, ref, soft=False):
+    """A texture as a Blender image. The PNG already has v pointing up.
+
+    A map of the whole body says where skin shines, but its regions end in a
+    hard step that reads as a stain in a close-up. `soft` blurs that step."""
     key = str(folder.path/ref['path'])
-    image = bpy.data.images.get(key)
+    image = bpy.data.images.get(key+' soft' if soft else key)
     if image:
+        return image
+    if soft:
+        image = picture(folder, ref).copy()
+        image.name = key+' soft'
+        image.scale(128, 128)
+        image.pack()
         return image
     if ref['path'].endswith('.png'):
         image = bpy.data.images.load(key)
@@ -259,7 +462,7 @@ class Surface(Graph):
     def __init__(self, folder, spec, level, pixel, tint=None, displacement=None):
         super().__init__(spec['name'])
         self.folder, self.spec, self.level, self.pixel = folder, spec, level, pixel
-        self.surface, self.heights = spec['surface'], []
+        self.surface, self.heights, self.oil = spec['surface'], [], None
         self.shader = self.tree.nodes.get('Principled BSDF')
         self.wire(tint)
         bump = spec.get('bump')
@@ -283,8 +486,8 @@ class Surface(Graph):
     def moves(self):
         return bool(self.heights) and self.level['relief'] == 'move'
 
-    def sample(self, use):
-        key = use['texture'], use['uv'], tuple(use.get('transform', ()))
+    def sample(self, use, soft=False):
+        key = use['texture'], use['uv'], tuple(use.get('transform', ())), soft
         if key not in self.cache:
             ref = self.folder.data['textures'][use['texture']]
             at = self.node('UVMap', uv_map='uv'+str(use['uv'])).outputs[0]
@@ -302,22 +505,22 @@ class Surface(Graph):
                         for v, h, mode in ((x, half[0], s), (y, half[1], t)))
                 at = self.node('CombineXYZ', {'X': x, 'Y': y}).outputs[0]
                 s = 'repeat'
-            image = self.node('TexImage', {'Vector': at}, extension=extension[s], image=picture(self.folder, ref))
+            image = self.node('TexImage', {'Vector': at}, extension=extension[s], image=picture(self.folder, ref, soft))
             image.interpolation = 'Cubic' if ref['width'] > 1024 else 'Linear'
             self.cache[key] = image, self.node('SeparateColor', {0: image.outputs['Color']})
         return self.cache[key]
 
-    def channel(self, use, name):
-        image, parts = self.sample(use)
+    def channel(self, use, name, soft=False):
+        image, parts = self.sample(use, soft)
         return image.outputs['Alpha'] if name == 'a' else parts.outputs['rgb'.index(name)]
 
-    def value(self, name, default=0):
+    def value(self, name, default=0, soft=False):
         """The input as a number, a colour or a socket."""
         use = self.surface.get(name, default)
         if not isinstance(use, dict):
             return use
         if len(use['channels']) == 1:
-            out = self.channel(use, use['channels'])
+            out = self.channel(use, use['channels'], soft)
             return out if use['value'] == 1 else self.math('MULTIPLY', out, use['value'])
         return self.vector('MULTIPLY', self.sample(use)[0].outputs['Color'], use['value'])
 
@@ -340,10 +543,14 @@ class Surface(Graph):
         weight = surface.get('base_weight', 1)
         if weight != 1:
             base = self.vector('SCALE', base, weight)
-        rough = self.value('specular_roughness', .5)
+        skin = spec.get('role') == 'skin'
+        rough = self.value('specular_roughness', .5, soft=skin)
         normal = self.tangent_normal(surface['geometry_normal']) if 'geometry_normal' in surface else None
-        if spec.get('role') == 'skin' and level['relief'] != 'map':
-            base, rough = self.skin(base, rough)
+        if skin:
+            # Skin itself never gets glossy. Oil and water on it shine through the coat.
+            rough, self.oil = self.math('MAXIMUM', rough, .42), .5
+            if level['relief'] != 'map':
+                base, rough = self.skin(base, rough)
         put(pins['Base Color'], base)
         put(pins['Roughness'], rough)
         put(pins['Metallic'], self.value('base_metalness'))
@@ -360,7 +567,8 @@ class Surface(Graph):
             bsdf.subsurface_method = 'RANDOM_WALK_SKIN'
             put(pins['Subsurface Weight'], self.value('subsurface_weight'))
             put(pins['Subsurface Radius'], self.value('subsurface_radius_scale', (1, 1, 1)))
-            put(pins['Subsurface Scale'], self.value('subsurface_radius', .001))
+            reach = self.value('subsurface_radius', .001)
+            put(pins['Subsurface Scale'], self.math('MULTIPLY', reach, self.attribute('flesh')) if skin else reach)
             put(pins['Subsurface Anisotropy'], self.value('subsurface_scatter_anisotropy'))
             put(pins['Subsurface IOR'], self.value('specular_ior', 1.4))
             if 'subsurface_color' in surface:
@@ -368,7 +576,8 @@ class Surface(Graph):
         put(pins['Transmission Weight'], self.value('transmission_weight'))
         if surface.get('transmission_weight'):
             put(pins['Thin Wall'], bool(surface.get('geometry_thin_walled')))
-        put(pins['Coat Weight'], self.value('coat_weight'))
+        coat = self.value('coat_weight')
+        put(pins['Coat Weight'], self.math('MULTIPLY', coat, self.oil) if self.oil else coat)
         put(pins['Coat Roughness'], self.value('coat_roughness'))
         put(pins['Coat IOR'], self.value('coat_ior', 1.5))
         put(pins['Coat Tint'], self.value('coat_color', (1, 1, 1)))
@@ -402,18 +611,19 @@ class Surface(Graph):
         base = self.vector('MULTIPLY', base, self.node('CombineXYZ', {
             'X': self.math('MULTIPLY_ADD', red, .025, 1), 'Y': self.math('MULTIPLY_ADD', red, -.035, 1),
             'Z': self.math('MULTIPLY_ADD', red, -.03, 1)}).outputs[0])
-        base = self.vector('SCALE', base, self.ramp(spot, .25, .75, .9, 1.08, smooth=False))
+        base = self.vector('SCALE', base, self.ramp(spot, .25, .75, .93, 1.05, smooth=False))
         rough = self.math('ADD', rough, self.ramp(self.noise(at, 700, 2), .2, .8, -.07, .07, smooth=False))
+        self.oil = self.ramp(self.noise(at, 55, 3), .3, .7, .35, .7)
         pores = self.node('TexVoronoi', {'Vector': at, 'Scale': 950, 'Randomness': 1}).outputs['Distance']
         cells = self.node('TexVoronoi', {'Vector': at, 'Scale': 1500, 'Randomness': 1}, feature='DISTANCE_TO_EDGE').outputs['Distance']
         open_, height = self.ramp(self.noise(at, 60, 1), .35, .65, .35, 1), None
-        for value, size in ((self.ramp(pores, .05, .42, -1, 0), .000045), (self.ramp(cells, 0, .16, -1, 0), .000014),
-                            (self.noise(at, 420, 3, .6), .00005), (self.noise(at, 110, 2), .00016)):
+        pit = self.math('MULTIPLY', self.ramp(pores, .04, .36, -1, 0), open_)
+        for value, size in ((pit, .00011), (self.ramp(cells, 0, .16, -1, 0), .000022), (self.noise(at, 420, 3, .6), .00003)):
             part = self.math('MULTIPLY', value, size)
-            if size == .000045:
-                part = self.math('MULTIPLY', part, open_)
             height = part if height is None else self.math('ADD', height, part)
         self.heights.append(height)
+        # Little light finds its way out of a pore.
+        base = self.vector('SCALE', base, self.math('MULTIPLY_ADD', pit, .22, 1))
         return base, rough
 
     def relief(self, use):
@@ -473,7 +683,7 @@ def grown(folder, name, strands, limit):
     counts = folder.array(strands['counts']).astype(np.int64)
     points = upright(folder.array(strands['points'], 3))
     radius, tint = strands['radius'], strands.get('color')
-    along = np.concatenate([np.linspace(0, 1, n) for n in counts]) if len(counts) else np.zeros(0)
+    along = (np.arange(len(points))-np.repeat(np.cumsum(counts)-counts, counts))/np.repeat(np.maximum(counts-1, 1), counts)
     if isinstance(radius, dict):
         radius = folder.array(radius)
     else:
@@ -492,9 +702,16 @@ def grown(folder, name, strands, limit):
     return grow(name, counts, points, radius, tint, hair_material(name, strands))
 
 
-def combed(name, part, spec, tools, limit, width):
+def combed(name, part, spec, tools, limit, width, sight):
     """Strands from the cards of a hairstyle that brings none of its own."""
     tools['budget'], tools['footprint'], tools['view'] = limit, width/.3, None
+    if sight.camera:
+        # Only comb what the picture shows, within a ball round it.
+        near = part['positions'][sight.seen(part['positions'], .15)]
+        if not len(near):
+            return None
+        centre = (near.min(0)+near.max(0))/2
+        tools['view'] = centre, float(np.linalg.norm(near-centre, axis=1).max())
     groom = tools['comb'](part)
     if not groom:
         return None
@@ -508,23 +725,27 @@ def combed(name, part, spec, tools, limit, width):
 
 # --- A figure ----------------------------------------------------------------
 
-def load_figure(folder, frame=0, level='still', pixel=.0003, collection=None):
+def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collection=None, place=None):
     """Build one frame of a figure and return its objects.
 
-    Leaves the scene, camera and lights to the caller. `pixel` is the size of
-    a pixel at the figure in metres and decides how finely curves are cut. At
-    level film, skin is diced in front of the camera that renders it, and
-    lights with `light.cycles.is_caustics_light` focus through the cornea."""
+    Leaves the scene, camera and lights to the caller. Give the `camera` that
+    will render it, and curves are cut and strands grown for what it sees.
+    Without one, `pixel` is the size of a pixel at the figure in metres.
+    `place` is the matrix that moves the figure off the origin.
+    Lights with `light.cycles.is_caustics_light` focus through the cornea."""
     folder = folder if isinstance(folder, Folder) else Folder(folder)
     level = levels[level]
     if collection is None:
         collection = bpy.data.collections.new('Figure')
         bpy.context.scene.collection.children.link(collection)
+    sight = Sight(pixel, camera, place=place)
     specs, meshes = folder.data['materials'], folder.data['meshes']
     materials, objects, parts = {}, [], []
 
     def show(obj):
         collection.objects.link(obj)
+        if place:
+            obj.matrix_world = place
         objects.append(obj)
         return obj
 
@@ -544,6 +765,16 @@ def load_figure(folder, frame=0, level='still', pixel=.0003, collection=None):
         layers['rest'] = upright(folder.array(mesh['rest'], 3))
         parts.append((mesh, spec, shape, entry))
 
+    if camera:
+        # The finest pixel anywhere on the figure sets the width of its hairs.
+        xyz = np.concatenate([shape['position'][::7] for _, _, shape, _ in parts])
+        inside = sight.seen(xyz, 0)
+        pixel = float(sight.size(xyz)[inside].min()) if inside.any() else pixel
+
+    eyes = np.concatenate([np.zeros((0, 3))]+[shape['position'] for _, spec, shape, _ in parts if spec.get('role') == 'sclera'])
+
+    skin = np.concatenate([np.zeros((0, 3))]+[shape['position'] for _, spec, shape, _ in parts if spec.get('role') == 'skin'])
+
     # Hair first, because the cards and the solid layer under them give way.
     tools, replaced, under = None, set(), set()
     if level['hairs']:
@@ -559,7 +790,7 @@ def load_figure(folder, frame=0, level='still', pixel=.0003, collection=None):
             elif name.startswith('Hair_') and name.endswith('_cards') or name == 'Facial_hair' and 'uv0' in shape['layers']:
                 colors = shape['layers']['paint'].ravel().tolist() if 'paint' in shape['layers'] else None
                 cards = dict(flat[i], colors=colors, maps={'uv': shape['layers']['uv0']})
-                obj = combed(mesh['name']+' strands', cards, spec, tools, level['hairs'], max(7e-5, .28*pixel))
+                obj = combed(mesh['name']+' strands', cards, spec, tools, level['hairs'], max(7e-5, .28*pixel), sight)
                 if obj:
                     show(obj)
                     replaced.add(i)
@@ -568,7 +799,7 @@ def load_figure(folder, frame=0, level='still', pixel=.0003, collection=None):
         if not groomed & {'Human_brow_fibres', 'Human_lash_fibres'}:
             for name, (size, points, radius, tint) in tools['face_groom']({'meshes': flat}).items():
                 spec = next(s for s in specs if s['name'] == name)
-                tint = tint*np.minimum(.9, .5*np.asarray(spec['surface']['base_color']))
+                tint = tint*np.minimum(.9, .36*np.asarray(spec['surface']['base_color']))
                 show(grow(name, [size]*len(points), points, radius, tint, hair_material(name, {'color': True, 'roughness': .34})))
                 groomed.add(name)
         # Painted brow and lash cards stand in for the fibres.
@@ -585,18 +816,24 @@ def load_figure(folder, frame=0, level='still', pixel=.0003, collection=None):
         surface, role = materials[key], spec.get('role')
         if spec.get('overlay'):
             shape['position'] = shape['position']+.00012*shape['normal']
+        solid = not spec.get('flat') and spec['alpha']['mode'] == 'opaque'
+        folded = solid and bent(shape)
+        if folded:
+            true_normals(shape, even=role != 'skin')
+        if level['relief'] != 'map' and (role == 'skin' or folded and spec['name'] not in under):
+            # A body exported smooth needs less, and so does cloth.
+            rounded(shape, 2 if role == 'skin' and len(shape['faces']) < 40000 else 1)
+            if role == 'skin':
+                true_normals(shape)
         if role == 'skin':
-            smooth_normals(shape)
-        if not spec.get('flat') and spec['alpha']['mode'] == 'opaque':
-            refine(shape, level['sag']*pixel)
+            shape['layers']['flesh'] = flesh(shape['position'], eyes)
+        if solid and spec['name'] not in under:
+            refine(shape, sight, level['sag'], 2.2 if surface.moves else None)
+        if spec['name'] in under:
+            shape['position'] = sunk(shape, skin)
         data = build(mesh['name'] or spec['name'], shape, weld=surface.moves)
         data.materials.append(surface.material)
         obj = show(bpy.data.objects.new(data.name, data))
-        if surface.moves:
-            dice = obj.modifiers.new('Dice', 'SUBSURF')
-            dice.subdivision_type = 'CATMULL_CLARK' if role == 'skin' else 'SIMPLE'
-            dice.use_adaptive_subdivision = True
-            dice.adaptive_pixel_size = 1
         clear = spec['surface'].get('transmission_weight')
         if mesh.get('casts_shadow') is False:
             obj.visible_shadow = False
@@ -632,8 +869,8 @@ def camera(scene, folder, frame, view='portrait', az=20, el=2, size=(1200, 1500)
         centre = (np.asarray(joints['eye_l'])+joints['eye_r'])/2+offset
     else:
         centre, span = (low+high)/2, span or 1.12*max(high[1]-low[1], (high[0]-low[0])*size[1]/size[0])
-    centre, span = np.asarray(target if target is not None else centre), height or span
-    target = Vector(upright(centre[None])[0])
+    centre, span = np.asarray(target if target is not None else centre), float(height or span)
+    target = Vector(upright(centre[None])[0].tolist())
     az, el = math.radians(az), math.radians(el)
     front, right, up = Vector((math.sin(az), -math.cos(az), 0)), Vector((math.cos(az), math.sin(az), 0)), Vector((0, 0, 1))
     data = bpy.data.cameras.new('Camera')
@@ -648,14 +885,17 @@ def camera(scene, folder, frame, view='portrait', az=20, el=2, size=(1200, 1500)
     return target, (front, right, up), span/size[1]
 
 
-def studio(scene, target, axes, tall=False):
-    """A neutral sweep with a large key, a fill, a rim and a small eye light."""
+def studio(scene, target, axes, span=.46):
+    """A neutral sweep with a large key, a fill, a rim and a light on the backdrop."""
     tools, (front, right, up) = borrow('render.py'), axes
     lamp = tools['softbox']
-    lamp('Key', target, front*1.5-right*1.75+up*1.35, 150, 1.5, (1, .965, .92))
-    lamp('Fill', target, front*1.9+right*1.9+up*.35, 26, 2.4, (.92, .96, 1))
-    lamp('Rim', target, -front*1.5+right*1.15+up*1.2, 95, .8, (1, .99, .97))
-    lamp('Backdrop', target-front*2.6-up*.2, front*1.1-right*.8+up*1.1, 38, 1.8, (1, .98, .95))
+    # Step back for a tall picture, or the head would be brighter than the feet.
+    far = min(1.55, max(1, span))
+    for name, at, watts, size, tone in (('Key', front*1.5-right*1.6+up*1.3, 270, 1.3, (1, .975, .94)),
+                                        ('Fill', front*1.9+right*1.9+up*.35, 62, 2.4, (.94, .97, 1)),
+                                        ('Rim', -front*1.5+right*1.15+up*1.2, 120, .8, (1, .99, .97))):
+        lamp(name, target, at*far, watts*far*far, size*far, tone)
+    lamp('Backdrop', target-front*2.6-up*.2, front*1.1-right*.8+up*1.1, 70, 1.8, (1, .98, .95))
     for light in scene.objects:
         if light.type == 'LIGHT':
             light.data.cycles.is_caustics_light = light.name == 'Key'
@@ -663,7 +903,9 @@ def studio(scene, target, axes, tall=False):
     line = [(6, 0), *bend, (-2.5, 9)]
     points = np.array([d*front+a*right+b*up for d, b in line for a in (-9, 9)], np.float32)
     faces = np.array([t for i in range(0, 2*len(line)-2, 2) for t in ((i, i+2, i+3), (i, i+3, i+1))])
-    data = build('Sweep', dict(position=points, normal=np.tile(np.float32([0, 0, 1]), (len(points), 1)), faces=faces, layers={}), weld=True)
+    sweep = dict(position=points, normal=np.tile(np.float32([0, 0, 1]), (len(points), 1)), faces=faces, layers={})
+    true_normals(sweep)
+    data = build('Sweep', sweep)
     paper = Graph('Paper')
     pins = paper.tree.nodes['Principled BSDF'].inputs
     paper.set(pins['Base Color'], (.18, .175, .168))
@@ -675,9 +917,26 @@ def studio(scene, target, axes, tall=False):
     scene.world.color = (.055, .055, .057)
 
 
-def settings(scene, level, samples=None, device=None):
+def keep_grain(scene, amount):
+    """Mix the picture as sampled back in: the denoiser wipes out pores and single hairs."""
+    for layer in scene.view_layers:
+        layer.cycles.denoising_store_passes = True
+    tree = bpy.data.node_groups.new('Grain', 'CompositorNodeTree')
+    tree.interface.new_socket('Image', in_out='OUTPUT', socket_type='NodeSocketColor')
+    layers, mix, out = (tree.nodes.new(kind) for kind in ('CompositorNodeRLayers', 'ShaderNodeMix', 'NodeGroupOutput'))
+    layers.scene, mix.data_type = scene, 'RGBA'
+    pins = [pin for pin in mix.inputs if pin.type == 'RGBA']
+    mix.inputs[0].default_value = amount
+    tree.links.new(layers.outputs['Image'], pins[0])
+    tree.links.new(layers.outputs['Noisy Image'], pins[1])
+    tree.links.new(next(pin for pin in mix.outputs if pin.type == 'RGBA'), out.inputs[0])
+    scene.compositing_node_group = tree
+
+
+def settings(scene, level, samples=None, device=None, grain=None):
     """Cycles settings of a level. The same level gives the same picture everywhere."""
     preset, cycles = levels[level], scene.cycles
+    grain = preset['grain'] if grain is None else grain
     device = device or os.getenv('PLATE_DEVICE', 'CPU')
     scene.render.engine = 'CYCLES'
     if device != 'CPU':
@@ -702,21 +961,65 @@ def settings(scene, level, samples=None, device=None):
     cycles.caustics_reflective, cycles.caustics_refractive = False, True
     cycles.blur_glossy = .6
     cycles.use_light_tree = False
-    cycles.max_subdivisions, cycles.dicing_rate, cycles.offscreen_dicing_scale = 10, 1, 12
-    cycles.use_denoising = preset['denoise'] > 0
+    cycles.use_denoising = grain < .95
     cycles.denoiser = 'OPENIMAGEDENOISE'
     cycles.denoising_input_passes, cycles.denoising_prefilter = 'RGB_ALBEDO_NORMAL', 'ACCURATE'
     cycles.denoising_use_gpu = device != 'CPU'
-    scene.cycles_curves.shape = 'RIBBONS'
+    if 0 < grain < .95:
+        keep_grain(scene, grain)
+    # Two ways to draw the same hair. OptiX has round curves built in, the
+    # other backends are up to three times as fast with ribbons.
+    scene.cycles_curves.shape = 'THICK' if device == 'OPTIX' else 'RIBBONS'
     scene.cycles_curves.subdivisions = 2 if level == 'preview' else 3
-    scene.view_settings.view_transform, scene.view_settings.look = 'AgX', 'AgX - Medium High Contrast'
+    # The ACES film rendering keeps skin its own colour in the shadows.
+    scene.view_settings.view_transform = 'ACES 2.0'
     scene.render.image_settings.file_format, scene.render.image_settings.color_mode = 'PNG', 'RGB'
-    scene.render.use_persistent_data = True
+
+
+def fit(scene, seconds):
+    """Samples that fill `seconds` here, measured on the real picture.
+
+    Watches a short render of the scene: what it takes before the first sample
+    and after the last, and how fast samples go by in between. Returns the
+    samples and the time they should take."""
+    cycles, seen = scene.cycles, []
+
+    def watch(text, *_):
+        count = re.search(r'Sample (\d+)/', text if isinstance(text, str) else '')
+        if count:
+            seen.append((time.time(), int(count[1])))
+
+    cycles.samples, cycles.time_limit = 100000, min(30, max(.5, .05*seconds))
+    bpy.app.handlers.render_stats.append(watch)
+    begun = time.time()
+    bpy.ops.render.render()
+    ended = time.time()
+    bpy.app.handlers.render_stats.remove(watch)
+    # Cycles starts with small batches and finds its pace. Trust the later ones.
+    start, (last, high) = seen[0][0], max(seen, key=lambda mark: mark[1])
+    first, low = next(mark for mark in seen if mark[1] >= high/3)
+    each = (last-first)/(high-low) if high > low else (last-start)/high
+    around = ended-begun-(last-start)
+    cycles.time_limit = 0
+    cycles.samples = max(8, int((seconds-(ended-begun)-around)/each))
+    return cycles.samples, around+cycles.samples*each
+
+
+def average(parts, out):
+    """One picture from .exr parts that were rendered with different seeds."""
+    scene, total = bpy.context.scene, 0
+    for path in parts:
+        image = bpy.data.images.load(str(Path(path).resolve()))
+        pixels = np.empty(len(image.pixels), np.float32)
+        image.pixels.foreach_get(pixels)
+        total = total+pixels/len(parts)
+    image.pixels.foreach_set(total)
+    image.save_render(str(out), scene=scene)
 
 
 def main(argv):
     parser = argparse.ArgumentParser(prog='film.py', formatter_class=argparse.RawDescriptionHelpFormatter, description=__doc__)
-    parser.add_argument('folder')
+    parser.add_argument('folder', nargs='+', help='a figure folder, or .exr parts to average')
     parser.add_argument('--out')
     parser.add_argument('--level', choices=levels)
     parser.add_argument('--seconds', type=float)
@@ -730,20 +1033,40 @@ def main(argv):
     parser.add_argument('--size', type=lambda v: tuple(int(x) for x in v.split('x')), default=(1200, 1500))
     parser.add_argument('--frame', type=int, default=0)
     options = parser.parse_args(argv)
-    level = options.level or 'still'
     started = time.time()
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    scene, folder = bpy.context.scene, Folder(options.folder)
-    settings(scene, level, options.samples)
+    scene = bpy.context.scene
+    if options.folder[0].endswith('.exr'):
+        settings(scene, 'film', device='CPU')
+        return average(options.folder, Path(options.out or 'film.png').resolve())
+    folder = Folder(options.folder[0])
+    level, seconds, grain = options.level, options.seconds, None
+    if seconds:
+        level = level or min(levels, key=lambda name: abs(math.log(seconds/levels[name]['seconds'])))
+        # Less time leaves more noise, so lean on the denoiser in proportion.
+        full = levels[level]
+        grain = full['grain']*min(1, seconds/full['seconds'])**.5
+    level = level or 'still'
+    settings(scene, level, options.samples, grain=grain)
+    # The clock can only be planned when every pixel takes the same samples.
+    scene.cycles.use_adaptive_sampling &= not seconds
     scene.cycles.seed = options.seed
     target, axes, pixel = camera(scene, folder, options.frame, options.view, options.az, options.el, options.size, options.height, options.target)
-    studio(scene, target, axes)
-    objects = load_figure(folder, options.frame, level, pixel)
-    print('Built', len(objects), 'objects in', round(time.time()-started, 1), 's', flush=True)
-    scene.render.filepath = str(Path(options.out or folder.path/(level+'.png')).resolve())
-    started = time.time()
+    studio(scene, target, axes, pixel*options.size[1])
+    objects = load_figure(folder, options.frame, level, scene.camera)
+    print('Built', len(objects), 'objects for', level, 'in', round(time.time()-started, 1), 's', flush=True)
+    if seconds and not options.samples:
+        samples, expected = fit(scene, seconds-(time.time()-started))
+        print('Planned', samples, 'samples in', round(expected, 1), 's', flush=True)
+    out = Path(options.out or folder.path/(level+'.png')).resolve()
+    if out.suffix == '.exr':
+        scene.render.image_settings.file_format, scene.render.image_settings.color_depth = 'OPEN_EXR', '16'
+    scene.render.filepath = str(out)
+    begun = time.time()
     bpy.ops.render.render(write_still=True)
-    print('Rendered in', round(time.time()-started, 1), 's', flush=True)
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/2**20
+    print('Rendered', scene.cycles.samples, 'samples in', round(time.time()-begun, 1), 's, total', round(time.time()-started, 1),
+          's, peak memory', round(peak, 2), 'GB', flush=True)
 
 
 if __name__ == '__main__':
