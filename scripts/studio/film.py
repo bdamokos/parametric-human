@@ -480,6 +480,11 @@ class Surface(Graph):
             out = self.node('Displacement', {'Height': height, 'Midlevel': 0, 'Scale': 1}).outputs[0]
             self.set(self.output.inputs['Displacement'], out)
             self.material.displacement_method = 'BOTH' if self.moves else 'BUMP'
+            # A normal map starts from the smooth surface and would hide the relief.
+            for pin in ('Normal', 'Coat Normal'):
+                for link in list(self.shader.inputs[pin].links):
+                    self.set(self.shader.inputs[pin], self.node('Bump', {
+                        'Height': height, 'Distance': 1, 'Strength': 1, 'Normal': link.from_socket}).outputs[0])
 
     @property
     def moves(self):
