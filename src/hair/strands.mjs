@@ -7,7 +7,7 @@ import { Color, MathUtils, Vector3 } from 'three';
 import { generator } from '../strands.mjs';
 import { bundle, structures } from './fibres.mjs';
 
-const { abs, ceil, floor, max, min, sqrt } = Math, { clamp, smoothstep } = MathUtils;
+const { ceil, floor, max, min, sqrt } = Math, { clamp, smoothstep } = MathUtils;
 
 // Human scalp hair is 0.05 to 0.1 mm across.
 const thinnest = .000024, thickest = .00005;
@@ -40,9 +40,32 @@ const world = mesh => {
   return points;
 };
 
+// The number of hairs in a loc, one for every stretch of 12 mm that a hair of
+// its bundle covers. Like every choice below it comes from the styled shape,
+// so that a strand keeps its place and its points from frame to frame.
+const v = new Vector3(), w = new Vector3();
+function matted({ start, across, rows }, { attributes: { position } }) {
+  let length = 0;
+  for (let r = 1; r < rows; r++) {
+    length += v.fromBufferAttribute(position, start + r * across).distanceTo(w.fromBufferAttribute(position, start + (r - 1) * across));
+  }
+  return floor(bundle('matted', 0).length * length / .012);
+}
+
+// All the hairs the cards of a mesh stand for.
+const totals = new WeakMap();
+function total({ geometry, material }) {
+  const { position } = geometry.attributes;
+  if (!totals.has(position)) {
+    const { kind } = material.userData.hair;
+    totals.set(position, cardsOf(geometry).reduce((sum, card) => sum + (card.across > 3 ? matted(card, geometry) : bundle(kind, card.lane).length), 0));
+  }
+  return totals.get(position);
+}
+
 // The matted hairs of a loc: short lengths of the same bundles, wound along
 // and round its sleeve, some of them working loose.
-function sleeve({ start, across, rows }, points, random, hairs, density, add, thick) {
+function sleeve({ start, across, rows }, count, points, random, hairs, add, thick) {
   const at = (r, j, target) => target.fromArray(points, 3 * (start + r * across + j)), n = across - 1;
   const centres = Array.from({ length: rows }, (_, r) => {
     const sum = new Vector3(), p = new Vector3();
@@ -51,7 +74,7 @@ function sleeve({ start, across, rows }, points, random, hairs, density, add, th
   });
   const runs = [0], p = new Vector3(), q = new Vector3(), c = new Vector3();
   for (let r = 1; r < rows; r++) runs.push(runs[r - 1] + centres[r].distanceTo(centres[r - 1]));
-  const length = runs[rows - 1], count = hairs.length * length / .012 * density;
+  const length = runs[rows - 1];
   // The point at `run` along the loc and `turn` round it, `out` times as far
   // from its middle as the sleeve.
   function place(run, turn, out, target) {
@@ -76,11 +99,9 @@ function sleeve({ start, across, rows }, points, random, hairs, density, add, th
   }
 }
 
-// Every hair of the strand cards of one mesh. `spacing` is the most a strand
-// may run straight, in metres, and `density` the share of the hairs to keep,
-// which grow thicker to cover as much.
-export function meshStrands(mesh, { spacing = .007, density = 1, seed = 1 } = {}) {
-  const { hair } = mesh.material.userData, { uv, color } = mesh.geometry.attributes, points = world(mesh);
+// Every hair of the strand cards of one mesh.
+function cardStrands(mesh, { spacing, density, seed }) {
+  const { hair } = mesh.material.userData, { uv, color, position } = mesh.geometry.attributes, points = world(mesh);
   const random = generator(seed), base = mesh.material.color, tint = new Color(), widen = 1 / sqrt(density);
   const out = { points: [], counts: [], radius: [], color: [] };
   const { coil } = structures[hair.kind], turned = coil ? 10 : 0;
@@ -99,7 +120,7 @@ export function meshStrands(mesh, { spacing = .007, density = 1, seed = 1 } = {}
   }
   for (const card of cardsOf(mesh.geometry)) {
     if (card.across > 3) {
-      sleeve(card, points, random, bundle(hair.kind, 0), density, (strand, ...rest) => add(strand, ...rest), clamp(.00004 * widen, thinnest, thickest));
+      sleeve(card, matted(card, mesh.geometry) * density, points, random, bundle(hair.kind, 0), add, clamp(.00004 * widen, thinnest, thickest));
       continue;
     }
     const { start, across, rows, lane } = card, left = [], half = [], outward = [], mid = [], last = across - 1;
@@ -113,8 +134,11 @@ export function meshStrands(mesh, { spacing = .007, density = 1, seed = 1 } = {}
       half.push(b.clone().sub(a).multiplyScalar(.5 * flip));
       // How far the middle of the card stands over the line between its edges.
       left.push(a.clone().lerp(b, .5).sub(centre));
-      if (r) length += centre.distanceTo(mid[r - 1]);
-      if (r > 1) bend += axis.subVectors(centre, mid[r - 1]).angleTo(normal.subVectors(mid[r - 1], mid[r - 2]));
+      if (r) length += v.fromBufferAttribute(position, i).distanceTo(w.fromBufferAttribute(position, i - across));
+      if (r > 1) {
+        const u = axis.fromBufferAttribute(position, i - 2 * across);
+        bend += v.sub(w).angleTo(w.sub(u));
+      }
     }
     for (let r = 0; r < rows; r++) {
       axis.subVectors(mid[min(r + 1, rows - 1)], mid[max(r - 1, 0)]);
@@ -143,7 +167,7 @@ export function meshStrands(mesh, { spacing = .007, density = 1, seed = 1 } = {}
     for (const strand of bundle(hair.kind, lane)) {
       if (density < 1 && random() > density) continue;
       const span = strand.end - strand.start, steps = clamp(ceil(max(span * length / spacing, span * bend / .3, turned * coil * span)), 3, 160);
-      const thick = widen * clamp(.62 * strand.radius * wide, thinnest, thickest);
+      const thick = min(.00007, widen * clamp(.62 * strand.radius * wide, thinnest, thickest));
       const row = start + min(rows - 1, floor((strand.start + .5 * span) * rows)) * across;
       add(strand, steps, thick, row, (f, p) => {
         const t = strand.start + span * f, [x, z] = strand.at(t);
@@ -153,14 +177,72 @@ export function meshStrands(mesh, { spacing = .007, density = 1, seed = 1 } = {}
       });
     }
   }
-  return {
-    space: 'world', points: Float32Array.from(out.points), counts: Uint32Array.from(out.counts),
-    radius: Float32Array.from(out.radius), color: Float32Array.from(out.color), roughness: hair.width,
-  };
+  return pack(out, hair.width);
 }
 
-// Whether a mesh carries strand cards of hair, on the scalp or the face.
-export const hasStrands = mesh => !!(mesh.material?.userData.hair?.kind && mesh.geometry.attributes.uv);
+const pack = ({ points, counts, radius, color }, roughness) => ({
+  space: 'world', points: Float32Array.from(points), counts: Uint32Array.from(counts), radius: Float32Array.from(radius), color: Float32Array.from(color), roughness,
+});
+
+// The stubble and the first hairs of a hairline, which the live layer paints
+// on the skin: about 200 follicles to a square centimetre where it is covered.
+const packed = 2.1e6;
+function follicleStrands(mesh, { seed, density }) {
+  const { cover } = mesh.material.userData.follicles, { data, width } = cover.image, { position, chart } = mesh.geometry.attributes;
+  const random = generator(seed + 7), points = world(mesh), { array } = mesh.geometry.index, base = mesh.material.color, rim = .94;
+  const out = { points: [], counts: [], radius: [], color: [] }, whorl = new Vector3();
+  const a = new Vector3(), b = new Vector3(), c = new Vector3(), p = new Vector3(), normal = new Vector3(), lean = new Vector3(), side = new Vector3();
+  // Hair grows out of the whorl behind the crown, over the skull.
+  const heads = [];
+  for (let i = 0; i < chart.count; i++) if (chart.getZ(i) > 0 && Math.hypot(chart.getX(i), chart.getY(i)) < .12) heads.push(i);
+  for (const i of heads) whorl.add(p.fromArray(points, 3 * i));
+  if (heads.length) whorl.divideScalar(heads.length);
+  for (let k = 0; k < array.length; k += 3) {
+    const [i, j, l] = [array[k], array[k + 1], array[k + 2]];
+    v.fromBufferAttribute(position, j).sub(w.fromBufferAttribute(position, i));
+    const area = .5 * p.fromBufferAttribute(position, l).sub(w).cross(v).length();
+    let count = floor(area * packed + random());
+    a.fromArray(points, 3 * i); b.fromArray(points, 3 * j); c.fromArray(points, 3 * l);
+    normal.crossVectors(p.subVectors(b, a), side.subVectors(c, a)).normalize();
+    for (; count > 0; count--) {
+      let f = random(), g = random();
+      const pick = random(), grow = random(), bow = random() - .5, tone = random();
+      if (f + g > 1) { f = 1 - f; g = 1 - g; }
+      const at = get => clamp(floor((((1 - f - g) * get(i) + f * get(j) + g * get(l)) / rim + 1) / 2 * width), 0, width - 1);
+      const share = data[at(i => chart.getY(i)) * width + at(i => chart.getX(i))] / 255 * ((1 - f - g) * chart.getZ(i) + f * chart.getZ(j) + g * chart.getZ(l));
+      if (pick > share * density) continue;
+      p.copy(a).multiplyScalar(1 - f - g).addScaledVector(b, f).addScaledVector(c, g);
+      lean.subVectors(p, whorl);
+      lean.addScaledVector(normal, -lean.dot(normal)).normalize();
+      side.crossVectors(normal, lean).multiplyScalar(bow);
+      const long = .0009 + .0022 * share * (.5 + grow);
+      for (let q = 0; q <= 3; q++) {
+        const t = q / 3;
+        out.points.push(...['x', 'y', 'z'].map(e => p[e] + long * (normal[e] * (.62 * t - .24 * t * t - .06) + (lean[e] + side[e]) * (.45 * t + .4 * t * t))));
+        out.radius.push((.000022 + .000014 * tone) * (1 - .6 * t));
+      }
+      out.counts.push(4);
+      // The painted layer is darker than the hair to stand for its shadows.
+      const shade = (.75 + .5 * tone) / .7;
+      out.color.push(base.r * shade, base.g * shade, base.b * shade);
+    }
+  }
+  return pack(out, .5);
+}
+
+// Whether a mesh carries hair that has strands: cards on the scalp or the
+// face, or the layer of follicles in the skin.
+export const hasStrands = mesh => !!(mesh.material?.userData.follicles || mesh.material?.userData.hair?.kind && mesh.geometry.attributes.uv);
+const shown = human => human.lod[0].filter(hasStrands);
+
+// The strands of one mesh of a figure. Those of one figure together stay
+// near `limit`: a style with more hairs keeps a share of them, each a little
+// thicker. `spacing` is the most a strand may run straight, in metres.
+export function meshStrands(mesh, { human, limit = 160000, spacing = .007, seed = 1 } = {}) {
+  const all = (human ? shown(human) : [mesh]).filter(mesh => !mesh.material.userData.follicles).reduce((sum, mesh) => sum + total(mesh), 0);
+  const options = { spacing, seed, density: min(1, limit / (all || 1)) };
+  return mesh.material.userData.follicles ? follicleStrands(mesh, { ...options, density: min(1, limit / 160000) }) : cardStrands(mesh, options);
+}
 
 // All the hair of a figure in its present pose, cloth and motion included:
 // { space: 'world', points, counts, radius, color, roughness }. `points` holds
@@ -168,7 +250,7 @@ export const hasStrands = mesh => !!(mesh.material?.userData.hair?.kind && mesh.
 // `color` linear RGB per strand.
 export function hairStrands(human, options) {
   human.root.updateMatrixWorld(true);
-  const parts = human.lod[0].filter(hasStrands).map(mesh => meshStrands(mesh, options));
+  const parts = shown(human).map(mesh => meshStrands(mesh, { ...options, human }));
   const join = (key, Type) => {
     const all = new Type(parts.reduce((sum, part) => sum + part[key].length, 0));
     let at = 0;

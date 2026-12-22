@@ -9,6 +9,7 @@ import {
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { generator } from '../strands.mjs';
+import { meshStrands } from './strands.mjs';
 
 const { sin, cos, sqrt, max, min, floor, ceil, abs, atan2, PI } = Math, { clamp, smoothstep } = MathUtils;
 
@@ -104,6 +105,7 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     mesh.userData.contact = false;
+    mesh.userData.film = { strands: human => meshStrands(mesh, { human }) };
     body.parent.add(mesh);
     mesh.bind(body.skeleton, body.bindMatrix);
     level.push(mesh);

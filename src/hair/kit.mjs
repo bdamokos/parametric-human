@@ -12,6 +12,7 @@ import { worldPoint } from '../math.mjs';
 import { generator, strandCards } from '../strands.mjs';
 import { compress, coverFor } from './cover.mjs';
 import { follicleLayer, hairlineCover } from './scalp.mjs';
+import { meshStrands } from './strands.mjs';
 import { bodyMaterial, shade as depthShade, strandMaterial } from './shading.mjs';
 
 const { sin, cos, abs, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
@@ -670,6 +671,7 @@ export function defineStyle(id, build, {
           addMesh(mesh, skin ? { lod } : { socket: 'head', lod });
           // Vertex ranges of the fine transition hairs and the line of a
           // parting, in the space of the mesh, for tools that inspect them.
+          if (part.uv) mesh.userData.film = { strands: human => meshStrands(mesh, { human }) };
           if (part.temples) mesh.userData.temples = part.temples;
           if (part.fine) mesh.userData.fine = { ...part.fine };
           if (part.parting) mesh.userData.parting = part.parting.map(p => p.clone().multiplyScalar(.001).toArray());
