@@ -1,8 +1,8 @@
 // Device-space gestures. +X is the reader's right, +Z comes out of the glass.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { solveHandChain, solveFingerGrasp } from './hand-ik.mjs';
+import { PHONE_HOLDS, planPhoneHold } from './phone-hold.mjs';
 import { reachThumb } from './thumb-reach.mjs';
-import { handModel } from '../shared/hand-model.mjs';
 import { createIdleLife } from './idle-life.mjs';
 
 const V = (...xyz) => new Vector3(...xyz);
@@ -192,96 +192,46 @@ function fitBack(ctx, side, links, names, clearance) {
 const palmLength = ({ bones, root }, suffix) =>
   0.754 * (bones['middle_01' + suffix].position.length() + bones['middle_02' + suffix].position.length()) * root.scale.x;
 
-// Two hands around a phone. Directions are [outward, up, towards the reader].
-// `knuckles` places the root of the middle finger, in palm lengths from the
-// near edge of the back. `follow` is how far the hand moves along with the
-// thumb. `links` give the depth of the three phalanges and `thumb` its easiest
-// angles: abduct, flex, roll, mcp, ip.
-// The first hand carries the phone on its fingers, with the edge against the
-// root of the index finger. The second closes over the fingers of the first.
-const CRADLES = {
-  carrying: {
-    dir: [-0.254, 0.832, -0.493],
-    palm: [-0.984, 0.083, 0.157],
-    knuckles: [0.269, 0.019, -0.278],
-    follow: 0.34,
-    rise: 0.538,
-    links: [-0.689, -0.319, 0.659],
-    clearance: 0.0007,
-    thumb: [10.0, 13.4, 20.4, 20.3, 19.9],
-  },
-  over: {
-    dir: [0.048, 0.816, -0.577],
-    palm: [-0.958, 0.247, 0.148],
-    knuckles: [0.169, -0.506, -0.344],
-    follow: 0.4,
-    rise: 0.989,
-    links: [-0.866, -0.477, 1.44],
-    clearance: 0.022,
-    thumb: [9.6, 35.6, 19.5, 20.1, 18.3],
-  },
-};
-
-// The reach of a comfortably bent thumb, from its root to the pad, against the
-// length of its first two bones.
-const EASY = [1.19, 1.3];
+// Which hold suits the phone, and the angles a thumb likes over the glass. The
+// hold is solved once for each hand and phone, and the thumb moves on its own.
+function phoneHold(ctx, side) {
+  const { figure, holds, half, high, depth, both } = ctx;
+  const scale = figure.root.scale.x, size = palmLength(figure, '_' + side[0]);
+  const name = both ? 'pair' : 2 * half > 0.95 * size ? 'along' : 'wrap';
+  const key = [side, name, scale, half, high, depth].join();
+  if (!holds.has(key)) {
+    const thumb = PHONE_HOLDS[name].thumb.map(MathUtils.degToRad);
+    holds.set(key, { ...planPhoneHold(figure.skeleton, side, { half: [half, high, depth], scale, hold: PHONE_HOLDS[name] }), thumb });
+  }
+  return holds.get(key);
+}
 
 function cradle(ctx, side, goal) {
-  const { figure, axis, centre, half, depth, support, both } = ctx;
-  const { skeleton, bones } = figure,
+  const { figure, axis, centre, half, depth, support } = ctx;
+  const { skeleton } = figure,
     s = signOf(side),
     suffix = '_' + side[0];
-  const size = palmLength(figure, suffix);
-  const hold = both && side !== ctx.active ? CRADLES.over : CRADLES.carrying;
+  const hold = phoneHold(ctx, side);
   const out = ([x, y, z]) => axis(s * x, y, z);
-  const dir = out(hold.dir),
-    palm = out(hold.palm),
-    [aside, along, behind] = hold.knuckles;
-  const folded = ctx.guard;
-  const up = goal ? goal.point.clone().sub(centre).dot(axis(0, 1, 0)) : -0.03;
-  const position = centre
-    .clone()
-    .addScaledVector(axis(s, 0, 0), half + aside * size + folded * 0.005)
-    .addScaledVector(axis(0, 1, 0), hold.follow * up + along * size - (both && side === ctx.active ? 0.014 : 0))
-    .addScaledVector(axis(0, 0, 1), -depth + behind * size)
-    .addScaledVector(dir, -size);
-  const target =
-    goal?.point ??
+  const place = (x, y, z) =>
     centre
       .clone()
-      .addScaledVector(axis(s, 0, 0), half - 0.018 + folded * 0.036)
-      .addScaledVector(axis(0, 1, 0), -0.008)
-      .addScaledVector(axis(0, 0, 1), depth + 0.001 + folded * 0.01);
-  const reach = () => solveHandChain(skeleton, side, { position, fingerDir: dir, palmNormal: palm }, { spine: false });
-  let arm = reach();
-  // Shift the grip across the back when the point lies outside the thumb's
-  // easy range, as people do for the far corner of a large phone.
-  const joint = name => at(bones[name + suffix]);
-  const span =
-    joint('thumb_01').distanceTo(joint('thumb_02')) + joint('thumb_02').distanceTo(joint('thumb_03'));
-  const away = target.clone().sub(joint('thumb_01')),
-    height = away.dot(axis(0, 0, 1));
-  const across = away.clone().addScaledVector(axis(0, 0, 1), -height),
-    distance = across.length();
-  const easy = clamp(away.length(), EASY[0] * span, EASY[1] * span);
-  const shift = distance - Math.sqrt(easy * easy - height * height);
-  if (Math.abs(shift) > 1e-9) {
-    position.addScaledVector(across, shift / distance);
-    // Further in, the palm drops back to stay behind the phone.
-    const inward = Math.max(0, (-shift / distance) * across.dot(axis(s, 0, 0)));
-    position.addScaledVector(axis(0, 0, 1), -0.45 * inward);
-    arm = reach();
-  }
-  const links = [];
-  for (let k = 0; k < 4; k++) for (const z of hold.links) links.push(axis(-s, hold.rise - k * 0.046, z));
-  for (let i = 0; i < 5; i++) {
-    solveFingerGrasp(skeleton, side, shape(arm, [dir, dir, dir, ...links]));
-    fitBack(ctx, side, links, fingers, hold.clearance + (ctx.landscape ? 0.004 : 0));
-  }
-  const pad = reachThumb(handModel(skeleton, side), {
+      .addScaledVector(axis(s, 0, 0), x)
+      .addScaledVector(axis(0, 1, 0), y)
+      .addScaledVector(axis(0, 0, 1), z);
+  const folded = ctx.guard;
+  const target = goal?.point ?? place(half - 0.018 + folded * 0.036, -0.008, depth + 0.001 + folded * 0.01);
+  const arm = solveHandChain(
+    skeleton,
+    side,
+    { position: place(...hold.wrist), fingerDir: out(hold.dir), palmNormal: out(hold.palm) },
+    { spine: false }
+  );
+  hold.model.apply(hold.values);
+  const pad = reachThumb(hold.model, {
     target,
     normal: axis(0, 0, 1),
-    home: hold.thumb.map(MathUtils.degToRad),
+    home: hold.thumb,
     support: normal => support('thumb_03' + suffix, normal),
   });
   return { arm, pad };
@@ -480,6 +430,7 @@ function keyboardTargets(plan, keys, text) {
 export function createPhoneInteraction(figure, phone, defaults = {}) {
   const life = createIdleLife({ seed: defaults.seed });
   const support = pads(figure);
+  const holds = new Map();
   let time = 0;
   function sample(t, overrides = {}) {
     const options = { ...defaults, ...overrides };
@@ -565,7 +516,9 @@ export function createPhoneInteraction(figure, phone, defaults = {}) {
       axis,
       figure,
       support,
+      holds,
       half: (landscape ? phone.height : phone.width) / 2,
+      high: (landscape ? phone.width : phone.height) / 2,
       depth: phone.depth / 2,
     };
     const hands = {},
