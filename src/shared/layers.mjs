@@ -486,7 +486,7 @@ function fullness(cloth, cols) {
   return Math.max(1.02, ratios[ratios.length >> 1] ?? 1);
 }
 
-function contact(figure, level, panels, cut, closed, skirt) {
+function contact(figure, level, panels, cut, closed, skirt, above) {
   const { skeleton, bones } = figure;
   const garments = figure.lod[level].filter(isGarment);
   // The shirt in the opening of a coat stays tucked in on the body.
@@ -522,11 +522,12 @@ function contact(figure, level, panels, cut, closed, skirt) {
   // A skirt beneath a coat gives way to the legs, so those carry both.
   const worn = inner.filter(m => !panels.some(p => p.kind === 'skirt' && p.mesh === m)), skins = figure.lod[level].filter(isSkin);
   const beneath = innerSurface([...new Set([...worn, ...skins])], cloth.bottom - .46, belt + blend[1], cut, isArm, true);
+  const beneathSkirt = !skirt && inner.length > worn.length;
   // A narrow skirt gives a little over two thighs side by side, and a wrap
-  // opens.
-  const lap = seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, give: skirt ? (skirt.data.tails.length ? 1.14 : 1.05) * fullness(skirt.data.cloth, cols) : 1.02, stiff: outside === 'outerwear' && !skirt ? .8 : .3,
+  // opens. A coat leaves room for the skirt beneath it.
+  const lap = seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, give: skirt ? (skirt.data.tails.length ? 1.14 : 1.05) * fullness(skirt.data.cloth, cols) : 1.04, pad: beneathSkirt ? outside === 'outerwear' ? .014 : .004 : 0, stiff: outside === 'outerwear' && !skirt ? .8 : .3,
     parted: j => closed && Math.hypot(...[0, 1, 2].map(a => pattern[3 * (j % cols === cols - 1 ? j + 1 - cols : j + 1) + a] - pattern[3 * j + a])) > .045 },
-  limbsOf(beneath, cut, skeleton));
+  limbsOf(beneath, cut, skeleton), above?.over);
   const loose = Int32Array.from(free.keys().filter(j => free[j]));
   // A link pulls both its ends in proportion to their freedom. One between
   // two held nodes never moves.
@@ -680,7 +681,7 @@ function contact(figure, level, panels, cut, closed, skirt) {
       placed[o] = points[o]; placed[o + 1] = points[o + 1]; placed[o + 2] = points[o + 2];
       faced[o] = u; faced[o + 1] = v; faced[o + 2] = w;
     }
-    const far = lerp(reach, .052, bent);
+    const far = lerp(reach, beneathSkirt ? .018 : .052, bent);
     for (let s = 0; s < samples.length; s += 3) {
       const i = 3 * samples[s], j = 3 * samples[s + 1], t = samples[s + 2], r = 1 - t;
       const off = s < outward ? gap : hidden + (1 - bent) * turnup[s / 3];
@@ -976,7 +977,17 @@ function contact(figure, level, panels, cut, closed, skirt) {
   // A state remembers the cloth it displaced: first where it lies over a lap,
   // and then where the layers met. The still pose keeps one and a motion
   // solver, which moves the cloth again on top, keeps another.
-  return () => {
+  // Where this lies at a corner of the grid, for a skirt beneath it.
+  function over(angles, joints) {
+    const moved = baked.at(angles), out = new Float64Array(3 * count);
+    parts.forEach(({ mesh, ids }, m) => {
+      const shape = cut.get(mesh).slice();
+      if (moved) ids.forEach((i, v) => { for (let a = 0; a < 3; a++) shape[3 * i + a] += moved[m].points[3 * v + a]; });
+      posePoints(mesh, ids, joints, out, 3 * offsets[m], shape);
+    });
+    return out;
+  }
+  return Object.assign(() => {
     let active = false, held = false, laid = false, saved, settled, hung;
     return {
       lay() {
@@ -1024,7 +1035,7 @@ function contact(figure, level, panels, cut, closed, skirt) {
         active = laid = false;
       },
     };
-  };
+  }, { over });
 }
 
 // Only the level on display is settled, once in each pose.
@@ -1051,14 +1062,15 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), moving 
       if (!settled.includes(true)) first = level;
       settled[level] = true;
       const key = level + (part ? '-parted' : '');
+      if (!(level in nets)) nets[level] = contact(figure, level, panels, cut);
       const skirt = panels.find(p => p.kind === 'skirt' && figure.lod[level].includes(p.mesh));
       if (skirt && !moving) {
         const lap = level + '-lap';
-        if (!(lap in nets)) nets[lap] = contact(figure, level, panels, cut, undefined, skirt);
+        if (!(lap in nets)) nets[lap] = contact(figure, level, panels, cut, undefined, skirt, nets[level]);
         states[lap] ??= nets[lap]?.();
         states[lap]?.lay();
       }
-      if (!(key in nets)) nets[key] = part ? contact(figure, level, panels, part(cut), cut) : contact(figure, level, panels, cut);
+      if (!(key in nets)) nets[key] = contact(figure, level, panels, part(cut), cut);
       states[key] ??= nets[key]?.();
       if (!moving) states[key]?.lay();
       states[key]?.settle();

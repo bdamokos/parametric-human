@@ -57,7 +57,7 @@ function quarter(u, v) {
   const q = u / (Math.abs(u) + Math.abs(v) + 1e-12);
   return v < 0 ? 2 - q : q < 0 ? 4 + q : q;
 }
-function tubesOf(rest, points, weights, set, plain) {
+function tubesOf(rest, points, weights, set, plain, { pad = 0, over } = {}) {
   const tubes = [], p = new Vector3();
   function tube(name, a, b, before, after, caps) {
     const axis = b.clone().sub(a), length = axis.length(), knee = name.startsWith('calf_half');
@@ -118,7 +118,30 @@ function tubesOf(rest, points, weights, set, plain) {
       const k = t * turns + c, kneecap = Math.cos(2 * Math.PI * c / turns) > .3 && (name.startsWith('calf') || t > rows / 2);
       if (!kneecap) reach[k] = Math.min(reach[k], straight[k] + .012);
     }
-    tubes.push({ name, origin: a.clone().addScaledVector(axis, -before), axis, side, front, rows, reach, caps, long: (rows - 1) * step, most: Math.max(...reach) });
+    if (pad) for (let k = 0; k < reach.length; k++) reach[k] += pad;
+    // A coat keeps what is under it close to the legs.
+    let lid;
+    if (over && name.startsWith('thigh')) {
+      const seen = new Float64Array(rows * turns).fill(Infinity);
+      for (let i = 0; i < over.length / 3; i++) {
+        if (over[3 * i] * a.x < 0) continue;
+        p.fromArray(over, 3 * i).sub(o);
+        const t = Math.round((p.dot(y) + before) / step), u = p.dot(x), v = p.dot(z);
+        if (t < 0 || t >= rows) continue;
+        const at = t * turns + Math.round(quarter(u, v) * turns / 4) % turns;
+        seen[at] = Math.min(seen[at], Math.hypot(u, v));
+      }
+      lid = seen.map((_, k) => {
+        let least = Infinity;
+        // It has to come clear of the hem before it can spread.
+        for (let r = -5; r <= 1; r++) for (let c = -1; c <= 1; c++) {
+          const t = Math.floor(k / turns) + r;
+          if (t >= 0 && t < rows) least = Math.min(least, seen[t * turns + (k + c + turns) % turns]);
+        }
+        return least;
+      });
+    }
+    tubes.push({ name, lid, origin: a.clone().addScaledVector(axis, -before), axis, side, front, rows, reach, caps, long: (rows - 1) * step, most: Math.max(...reach) });
   }
   const middle = rest.thigh_l.clone().lerp(rest.thigh_r, .5);
   tube('pelvis', middle.clone().setY(rest.spine_01.y + .3), middle, 0, .05, [.055, .055]);
@@ -199,15 +222,25 @@ function drape({ ring, pattern, free, skin, slide, lead, wefts, apartness, links
   function clear(X, Y, Z, falling) {
     const x0 = X, y0 = Y, z0 = Z;
     for (let n = 0; n < colliders.length; n++) {
-      const { q, rows, reach, most, long, caps } = colliders[n];
+      const { q, rows, reach, most, long, caps, lid } = colliders[n];
       const x = X - q[0], y = Y - q[1], z = Z - q[2], t = x * q[3] + y * q[4] + z * q[5];
       const past = t < 0 ? t : t > long ? t - long : 0, cap = caps[past > 0 ? 1 : 0];
       if (past >= cap || past <= -cap) continue;
       const u = x * q[6] + y * q[7] + z * q[8], v = x * q[9] + y * q[10] + z * q[11], square = u * u + v * v;
-      if (square > (most + gap) * (most + gap)) continue;
+      if (square > (most + gap) * (most + gap) && !lid) continue;
       const row = clamp(t / step, 0, rows - 1.001), turn = quarter(u, v) * turns / 4, c = turn | 0, f = turn - c, h = row | 0, m = row - h;
       const a = h * turns + c % turns, b = h * turns + (c + 1) % turns;
       const wall = gap + (1 - m) * ((1 - f) * reach[a] + f * reach[b]) + m * ((1 - f) * reach[a + turns] + f * reach[b + turns]);
+      if (lid && !past && X * q[0] > 0) {
+        const top = lid[(m < .5 ? h : h + 1) * turns + (f < .5 ? c : c + 1) % turns], far = Math.sqrt(square);
+        if (far > top - .004 && far < top + .08) {
+          const pull = Math.max(wall, top - .004) / far - 1;
+          X += pull * (u * q[6] + v * q[9]);
+          Y += pull * (u * q[7] + v * q[10]);
+          Z += pull * (u * q[8] + v * q[11]);
+          continue;
+        }
+      }
       // Straight out of a tube, and away from the middle of its end.
       const share = past * past / (cap * cap) + square / (wall * wall);
       if (share >= 1) continue;
@@ -333,7 +366,7 @@ function drape({ ring, pattern, free, skin, slide, lead, wefts, apartness, links
   return now;
 }
 
-export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => false, give = 1, stiff = .3 }, beneath) {
+export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => false, give = 1, stiff = .3, pad = 0 }, beneath, over) {
   const { rest, frames, joints } = legsOf(figure), tubes = tubesOf(rest, beneath.points, beneath.weights);
   const hip = rest.thigh_l, knee = rest.calf_l;
   function clothOf({ cols, rows, pattern, free, parted }) {
@@ -398,7 +431,7 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
   function solve(at) {
     const [raise, flex, lean] = at;
     if (raise === knots.raise[0]) return {};
-    const set = frames(raise, flex), tilt = degToRad(lean), pose = joints(set), bent = tubesOf(rest, beneath.pose(pose), beneath.weights, set, tubes);
+    const set = frames(raise, flex), tilt = degToRad(lean), pose = joints(set), bent = tubesOf(rest, beneath.pose(pose), beneath.weights, set, tubes, { pad, over: over?.(at, pose) });
     if (globalThis.BENT) BENT.push({ tubes: bent, set, pose, points: beneath.pose(pose), beneath, kneeRest: rest.calf_l });
     const scene = { gravity: [0, -Math.cos(tilt), Math.sin(tilt)], ahead: [0, Math.cos(degToRad(raise)) * -1, Math.sin(degToRad(raise))], seat: seatFor(bent, set, raise, flex, lean) };
     const shape = drape(cloth, tubes, bent, frames, at, scene, refine(drape(coarse, tubes, bent, frames, at, scene)));
@@ -427,7 +460,7 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
     // for the right leg. Nothing while the wearer stands.
     shapes(bake) {
       const grid = poseGrid([knots.raise, knots.flex, knots.lean], at => ({ moved: bake(solve(at)), shares: [0, 0] }));
-      return () => {
+      const live = () => {
         const used = new Set();
         angles().forEach((at, i) => grid.around(at, (corner, weight) => {
           if (!corner.moved) return;
@@ -437,6 +470,8 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
         }));
         return used.size ? [...used] : null;
       };
+      live.at = angles => { let found; grid.around(angles, corner => { found = corner.moved; }); return found; };
+      return live;
     },
   };
 }
