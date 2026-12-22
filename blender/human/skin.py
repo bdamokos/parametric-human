@@ -74,9 +74,10 @@ def _regions(source):
     front = _smooth((.05-y)/.05)
     cheek = front*np.exp(-((x-.044)/.025)**2-((z+.025)/.023)**2)
     nose = front*np.exp(-(x/.019)**2-((z+.006)/.055)**2)
+    lids = _smooth((.025-np.sqrt((x-abs(eye[0]))**2+y*y+z*z))/.006)
     scalp = _smooth((z+.03)/.084)*_smooth((y+.015)/.06)
     mask *= 1-.86*scalp*(1-ears)
-    return np.column_stack((mask, lips, ears, _smooth(hand), cheek, nose, _ear_shadow(source))).astype(np.float32)
+    return np.column_stack((mask, lips, ears, _smooth(hand), cheek, nose, _ear_shadow(source), lids)).astype(np.float32)
 
 
 def _raster(mesh, uv, values, size):
@@ -129,7 +130,7 @@ def _detail(assets, asset, regions):
     """Normalise the sampled pigment to a common tint, preserving local colour."""
     inside = regions[:, :, 0] > 0
     colour = _sample(assets, asset, inside)
-    fade, lips, ears, hand, cheek, nose, shadow = regions[inside].T
+    fade, lips, ears, hand, cheek, nose, shadow, lids = regions[inside].T
     # Match the hand and face to the same neutral reference independently.
     reference = np.median(colour[cheek > .55], axis=0)
     hands = np.median(colour[hand > .95], axis=0)
@@ -139,6 +140,9 @@ def _detail(assets, asset, regions):
     pigment[:, 1] *= 1-.036*cheek-.05*ears-.095*lips
     pigment[:, 2] *= 1-.013*cheek-.025*ears
     pigment *= 1-.68*shadow[:, None]
+    # The source paints the slit of a closed eye where the lids meet. Keep it
+    # to the pink of a lid margin, since the skin there shows at the corners.
+    pigment = np.clip(pigment, lids[:, None]*[.82, .67, .64], 2-.98*lids[:, None])
     # Channels 0..2 are linear RGB. Channel 3 adjusts the roughness.
     detail = np.zeros((*inside.shape, 4), np.float32)
     detail[inside, :3] = (pigment-1)*fade[:, None]

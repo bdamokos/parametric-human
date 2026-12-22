@@ -44,8 +44,9 @@ function spot(at, s, t) {
 // The corners stay put when the lower lid follows the gaze.
 const taper = c => sin(Math.PI * c / (COLUMNS - 1)) ** .6;
 const TAPER = Float64Array.from({ length: COLUMNS }, (_, c) => taper(c));
-// A closing lid stays draped over the cornea: the middle comes down last.
-const DRAPE = Float64Array.from({ length: COLUMNS }, (_, c) => 1.7 * sin(Math.PI * c / (COLUMNS - 1)));
+// A closing lid stays draped over the cornea: the middle comes down last. The
+// outer end must not run ahead of its corner, or the margin hooks up into it.
+const drape = u => 1.7 * sin(Math.PI * (u > .5 ? .25 + .5 * u : u));
 // The lower lid rises most below the outer corner, which keeps it a sharp V.
 const wing = u => 3 * smoothstep(u, .4, .85) * (1 - smoothstep(u, .95, 1));
 const raise = (u, e) => min(1, 1.15 * sin(Math.PI * u) ** 1.5) * (1 - .45 * smoothstep(e ? 1 - u : u, .6, .9));
@@ -396,10 +397,10 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
     if (weight) {
       for (let k = 3 * from[e]; k < 3 * from[e + 1]; k++) posed[k] = p[k] + shut[k] / weight;
       profile(part, posed, e, 0, full);
-      for (let c = 0; c < COLUMNS; c++) share[c] = eye.closed * (1 - DRAPE[c] * eye.closed * (1 - eye.closed)) / weight * clamp((open[c] - line[c]) / max(1e-4, open[c] - full[c]), 0, 1.5);
+      for (let c = 0; c < COLUMNS; c++) share[c] = eye.closed * (1 - drape((e ? COLUMNS - 1 - c : c) / (COLUMNS - 1)) * eye.closed * (1 - eye.closed)) / weight * clamp((open[c] - line[c]) / max(1e-4, open[c] - full[c]), 0, 1.5);
       // The corners belong to both lids and give way by half. The outer one goes
       // along further at first, so that no notch opens above it.
-      const outer = lerp(.85, .5, smoothstep(eye.closed, .5, 1));
+      const outer = lerp(1, .5, smoothstep(eye.closed, .7, 1));
       share[0] = max(share[0], (e ? outer : .5) * share[1]);
       share[COLUMNS - 1] = max(share[COLUMNS - 1], (e ? .5 : outer) * share[COLUMNS - 2]);
     }
@@ -444,7 +445,7 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
       if (side[k] && z > 0) {
         // It also stays with the margin that it belongs to.
         let seam = lerpAt(seams, u) - lap;
-        if (above[k] && back[k] < lining[k]) seam = max(seam, lerpAt(bare, u) + lerpAt(shift, u) + back[k]);
+        if (above[k] && back[k] < lining[k]) seam = max(seam, lerpAt(bare, u) + lerpAt(shift, u) + back[k] * (rear[k] ? 1 : 1 - closed));
         else if (!above[k] && -back[k] < lining[k]) seam = min(seam, lerpAt(line, u) - EDGE + back[k]);
         const past = y - z * (seam + seam * seam * seam / 3);
         if (above[k] ? past < 0 : past > 0) {
