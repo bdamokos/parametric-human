@@ -5,44 +5,21 @@
 // it captures those instead of the catalogs.
 // Frames are named hair-<id>-<front|side|back>, acc-<id>[-<n>],
 // beard-<id>-<front|side> and hero-<id>.
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PNG } from 'pngjs';
-import { Color, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { accessoryCatalog } from '../../src/accessories.mjs';
 import { hairCatalog } from '../../src/hair.mjs';
+import { freeze } from './freeze.mjs';
 import { heroes } from './style-heroes.mjs';
-import { eachSurface } from './surfaces.mjs';
 
 const [, , out, pattern = '.', list] = process.argv;
 if (!out) throw new Error('Usage: style-capture.mjs <out> [pattern]');
-mkdirSync(join(out, 'maps'), { recursive: true });
+mkdirSync(out, { recursive: true });
 const select = new RegExp(pattern), bases = {};
 const base = async family => bases[family] ??= await loadHuman(join(process.env.HUMAN_BASES ?? 'build', family + '_base.glb'));
-
-const stored = new WeakMap();
-function save(texture) {
-  if (!texture) return;
-  if (stored.has(texture)) return stored.get(texture);
-  const { data, width, height } = texture.image;
-  const id = createHash('sha256').update(data).digest('hex') + '.png';
-  const path = join(out, 'maps', id);
-  if (!existsSync(path)) writeFileSync(path, PNG.sync.write({ width, height, data: Buffer.from(data) }));
-  stored.set(texture, id);
-  return id;
-}
-
-// The strands of a groom as one file: float32 xyz per point, radius per point
-// and RGB per strand, then uint32 points per strand.
-export function saveStrands(folder, name, { points, radius, color, counts, roughness }) {
-  mkdirSync(join(folder, 'strands'), { recursive: true });
-  const file = join('strands', name + '.bin');
-  writeFileSync(join(folder, file), Buffer.concat([points, radius, color, counts].map(a => Buffer.from(a.buffer, a.byteOffset, a.byteLength))));
-  return { file, points: radius.length, strands: counts.length, roughness };
-}
 
 const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value });
 const relaxed = { ...both('shoulder', { abduct: 12 }), ...both('elbow', { flex: 7 }) };
@@ -70,35 +47,8 @@ function capture(name, family, recipe, { pose = 'standing', at = 'eyes', offset 
   const world = bone => h.bones[bone].getWorldPosition(new Vector3());
   const anchor = at === 'eyes' ? world('eye_l').lerp(world('eye_r'), .5)
     : h.bones[at] ? world(at) : h.socket(at).getWorldPosition(new Vector3());
-  const meshes = [];
-  eachSurface(h, mesh => {
-    const { geometry: g, material: m } = mesh;
-    const v = new Vector3(), positions = [], colors = [], color = new Color();
-    for (let i = 0; i < g.attributes.position.count; i++) {
-      mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
-      positions.push(v.x, -v.z, v.y);
-      if (m.vertexColors && g.attributes.color) {
-        color.fromBufferAttribute(g.attributes.color, i).multiply(m.color);
-        colors.push(color.r, color.g, color.b, m.transparent && g.attributes.color.itemSize > 3 ? g.attributes.color.getW(i) : 1);
-      }
-    }
-    const indices = g.index ? Array.from(g.index.array) : Array.from({ length: positions.length / 3 }, (_, i) => i);
-    const surface = { positions, indices, colors, material: m.name, rgb: m.color.toArray(), rough: m.roughness, metal: m.metalness,
-      finish: m.userData.finish, opacity: m.transparent ? m.opacity : 1 };
-    const strands = mesh.userData.film?.strands?.(h);
-    if (strands) surface.strands = saveStrands(out, name + '-' + meshes.length, strands);
-    if (m.map) {
-      surface.maps = { color: save(m.map), normal: save(m.normalMap), rough: save(m.roughnessMap),
-        srgb: m.map.colorSpace === 'srgb', alpha: m.transparent && !m.userData.finish, cutoff: m.alphaTest, bump: m.bumpScale,
-        fabric: m.map.name === 'Cotton' || ['knit', 'felt', 'fabric', 'leather'].includes(m.userData.finish), uv: [...g.attributes.uv.array] };
-    }
-    meshes.push(surface);
-  });
-  const frame = { centre: anchor.add(new Vector3(...offset)).toArray(), meshes, quality: h.quality, az: 0, el: 3,
-    height: .5, width: 640, pixels: 720, ...camera };
-  writeFileSync(join(out, name + '.json'), JSON.stringify(frame));
+  freeze(out, name, h, { centre: anchor.add(new Vector3(...offset)).toArray(), az: 0, el: 3, height: .5, width: 640, pixels: 720, ...camera });
   h.dispose();
-  console.log(name);
 }
 
 if (list) {

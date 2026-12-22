@@ -1,89 +1,49 @@
-// Step hair physics on dressed figures through a head turn and tilt, and
-// freeze every frame for style-render.py: a ponytail over a blazer collar,
-// long hair over a hoodie and over the straps of a backpack.
-//   node scripts/studio/hair-wrap-demo.mjs <out> [pattern] [looks] [rate] [family]
-// Frames are named wrap-<look>-<nnn> at `rate` frames a second (default 24).
-// `looks` lists look ids separated by commas.
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+// Step hair physics on dressed figures through head turns, tilts, a nod and a
+// twist of the shoulders, and freeze every frame for style-render.py.
+//   node scripts/studio/hair-motion-demo.mjs <out> [pattern] [looks] [rate] [family]
+// Frames are named motion-<look>-<nnn> at `rate` frames a second (default 24).
+// `looks` lists look ids separated by commas. The motion is deterministic, so a
+// pattern can render the clip in batches.
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { PNG } from 'pngjs';
-import { Color, MathUtils, Vector3 } from 'three';
+import { MathUtils, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createHairPhysics } from 'parametric-human/solvers';
-import { eachSurface } from './surfaces.mjs';
+import { freeze } from './freeze.mjs';
 
-const [, , out, pattern = '.', list = 'blazer,hoodie,backpack', fps = '24', family = 'female'] = process.argv;
-if (!out) throw new Error('Usage: hair-wrap-demo.mjs <out> [pattern] [looks] [rate] [family]');
-mkdirSync(join(out, 'maps'), { recursive: true });
+const [, , out, pattern = '.', list = 'long,hoodie,backpack', fps = '24', family = 'female'] = process.argv;
+if (!out) throw new Error('Usage: hair-motion-demo.mjs <out> [pattern] [looks] [rate] [family]');
+mkdirSync(out, { recursive: true });
 const select = new RegExp(pattern), rate = Number(fps);
 if (!['female', 'male'].includes(family)) throw new Error('Expected female or male');
 const base = await loadHuman(join(process.env.HUMAN_BASES ?? 'build', family + '_base.glb'));
 
-const stored = new WeakMap();
-function save(texture) {
-  if (!texture) return;
-  if (stored.has(texture)) return stored.get(texture);
-  const { data, width, height } = texture.image;
-  const id = createHash('sha256').update(data).digest('hex') + '.png';
-  const path = join(out, 'maps', id);
-  if (!existsSync(path)) writeFileSync(path, PNG.sync.write({ width, height, data: Buffer.from(data) }));
-  stored.set(texture, id);
-  return id;
-}
-
-function freeze(name, h, camera) {
-  const meshes = [];
-  eachSurface(h, mesh => {
-    const { geometry: g, material: m } = mesh;
-    const v = new Vector3(), positions = [], colors = [], color = new Color();
-    for (let i = 0; i < g.attributes.position.count; i++) {
-      mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
-      positions.push(v.x, -v.z, v.y);
-      if (m.vertexColors && g.attributes.color) {
-        color.fromBufferAttribute(g.attributes.color, i).multiply(m.color);
-        colors.push(color.r, color.g, color.b, 1);
-      }
-    }
-    const surface = { positions, indices: Array.from(g.index.array), colors, material: m.name, rgb: m.color.toArray(),
-      rough: m.roughness, metal: m.metalness, finish: m.userData.finish, opacity: m.transparent ? m.opacity : 1 };
-    if (m.map) {
-      surface.maps = { color: save(m.map), normal: save(m.normalMap), rough: save(m.roughnessMap),
-        srgb: m.map.colorSpace === 'srgb', alpha: m.transparent && !m.userData.finish, cutoff: m.alphaTest, bump: m.bumpScale,
-        fabric: m.map.name === 'Cotton', uv: [...g.attributes.uv.array] };
-    }
-    // Give each moving ribbon a stable population of fibres. Measuring
-    // its width after skinning would reshuffle the groom on every frame.
-    if (g.userData.guide && m.name.endsWith('_cards')) {
-      surface.rest = Array.from(g.attributes.position.array, x => Math.round(x * 1e6) / 1e6);
-    }
-    meshes.push(surface);
-  });
-  writeFileSync(join(out, name + '.json'), JSON.stringify({ meshes, quality: h.quality, el: 8, height: .75, width: 640, pixels: 720, ...camera }));
-  console.log(name);
-}
-
-// Keys are [seconds, head yaw, head tilt, head pitch] in degrees, eased from
-// one to the next: a turn each way, a tilt to each shoulder, then a nod.
+// Keys are [seconds, head yaw, head tilt, head pitch, spine twist] in degrees,
+// eased from one to the next: a turn each way, a tilt to each shoulder, a nod
+// and a twist, then time to settle.
 const keys = [
-  [0, 0, 0, 0], [.2, 0, 0, 0], [.7, 50, 0, 4], [1.1, 50, 0, 4], [1.6, -45, 0, 0], [2, -45, 0, 0], [2.4, 0, 16, 0],
-  [2.8, 0, -16, 0], [3.2, 0, 0, 20], [3.6, 0, 0, 0], [4.4, 0, 0, 0],
+  [0, 0, 0, 0, 0], [.2, 0, 0, 0, 0], [.7, 50, 0, 4, 0], [1.1, 50, 0, 4, 0], [1.6, -45, 0, 0, 0], [2, -45, 0, 0, 0], [2.4, 0, 16, 0, 0],
+  [2.8, 0, -16, 0, 0], [3.2, 0, 0, 20, 0], [3.6, 0, 0, 0, 0], [4, 0, 0, 0, 24], [4.4, 0, 0, 0, -18], [4.8, 0, 0, 0, 0], [5.8, 0, 0, 0, 0],
 ];
 function pose(t) {
   const k = Math.max(1, keys.findIndex(key => key[0] >= t)), [start, ...a] = keys[k - 1], [end, ...b] = keys.at(k < 0 ? -1 : k);
-  const [yaw, tilt, pitch] = a.map((value, i) => MathUtils.lerp(value, b[i], MathUtils.smootherstep(t, start, end)));
+  const [yaw, tilt, pitch, twist] = a.map((value, i) => MathUtils.lerp(value, b[i], MathUtils.smootherstep(t, start, end)));
   const arm = { abduct: 12 }, elbow = { flex: 7 };
-  return { surfaceY: 0, joints: { shoulder_l: arm, shoulder_r: arm, elbow_l: elbow, elbow_r: elbow, head: { yaw, tilt, pitch } } };
+  return { surfaceY: 0, joints: { shoulder_l: arm, shoulder_r: arm, elbow_l: elbow, elbow_r: elbow, head: { yaw, tilt, pitch }, spine: { twist } } };
 }
 
 // Hairstyle, outfit and the side the camera stands on, in degrees from the front.
+const tee = [{ id: 'basic_top', color: '#e4dfd3' }, 'jeans'];
 const looks = {
+  long: { hair: { id: 'long', color: '#4a3023' }, az: 146, wardrobe: tee },
+  ponytail: { hair: { id: 'ponytail', color: '#33261f' }, az: 118, wardrobe: tee },
+  braid: { hair: { id: 'braid', color: '#8b6a45' }, az: 152, wardrobe: tee },
+  afro: { hair: { id: 'afro', color: '#2a1f1a' }, az: 40, wardrobe: tee },
   blazer: { hair: { id: 'ponytail', color: '#33261f' }, az: 150,
     wardrobe: [{ id: 'oxford_shirt', color: '#f1ebdd' }, { id: 'blazer', color: '#3e5367', trim: '#2c4052' }, 'pleated_trousers'] },
   hoodie: { hair: { id: 'long', color: '#6b4a30' }, az: 160, wardrobe: [{ id: 'hoodie', color: '#7d8c6a' }, 'jeans'] },
-  backpack: { hair: { id: 'long_straight', color: '#2a211d' }, az: 125, wardrobe: [{ id: 'basic_top', color: '#e4dfd3' }, 'jeans'],
-    accessories: ['backpack'] },
+  backpack: { hair: { id: 'long_straight', color: '#2a211d' }, az: 125, wardrobe: tee, accessories: ['backpack'] },
   field: { hair: { id: 'ponytail', color: '#663f2c' }, az: 150,
     wardrobe: ['field_jacket', 'cargo_pants', 'hiking_boot'] },
   scarf: { hair: { id: 'shoulder_layers', color: '#34241c' }, az: 40,
@@ -98,7 +58,7 @@ const looks = {
 for (const id of list.split(',')) {
   const { az, ...recipe } = looks[id];
   const frames = Math.round(keys.at(-1)[0] * rate);
-  const names = Array.from({ length: frames }, (_, i) => 'wrap-' + id + '-' + String(i).padStart(3, '0'));
+  const names = Array.from({ length: frames }, (_, i) => 'motion-' + id + '-' + String(i).padStart(3, '0'));
   const last = names.findLastIndex(name => select.test(name));
   if (last < 0) continue;
   const h = assembleHuman(base, { quality: 'standard', irisHex: '#70958a', skinHex: '#c28e72', pose: pose(0), ...recipe });
@@ -113,7 +73,7 @@ for (const id of list.split(',')) {
       h.setPose(pose((i - 1 + k / per) / rate));
       physics.step(1 / (rate * per));
     }
-    if (select.test(name)) freeze(name, h, { centre, az });
+    if (select.test(name)) freeze(out, name, h, { el: 8, height: .75, width: 640, pixels: 720, centre, az });
   }
   physics.dispose();
   h.dispose();

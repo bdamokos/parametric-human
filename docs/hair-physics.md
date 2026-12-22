@@ -164,9 +164,9 @@ A step takes about @@ ms.
 | [`hair-physics-wrap.test.mjs`](../tests/hair-physics-wrap.test.mjs) | Hair over bags, headphones, an implant, coats, a hood and a scarf through turns, tilts, nods and a shrug, and that it comes to rest |
 | [`hair-physics-cloth.test.mjs`](../tests/hair-physics-cloth.test.mjs) | The triangles of the hair against those of the clothes, in settled head turns up to 75° and in standing and seated twists with a backpack |
 
-`scripts/studio/hair-wrap-demo.mjs` captures long hair over collars, hoods and straps through a turn, a tilt and a nod, for `style-render.py`. The last two arguments are the frame rate and the base.
+[`hair-motion-demo.mjs`](../scripts/studio/hair-motion-demo.mjs) captures hair in motion, bare and over collars, hoods and straps, for [`style-render.py`](studio.md). The last two arguments are the frame rate and the base.
 
 ```sh
-node scripts/studio/hair-wrap-demo.mjs frames '000$|012$|024$' field,scarf,crossbody,headphones,implant 15 male
+node scripts/studio/hair-motion-demo.mjs frames '000$|012$|024$' field,scarf,crossbody,headphones,implant 15 male
 blender -b --factory-startup -P scripts/studio/style-render.py -- frames
 ```
