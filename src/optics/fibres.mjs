@@ -1,10 +1,40 @@
-import { Box3, BufferGeometry, Float32BufferAttribute, MathUtils, Triangle, Vector3 } from 'three';
+import { Box3, BufferGeometry, Float32BufferAttribute, MathUtils, MeshPhysicalMaterial, Triangle, Vector2, Vector3 } from 'three';
 
 const { lerp, smoothstep, clamp } = MathUtils;
 const { PI, sin, cos } = Math;
 
 export function randomSource(seed) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+}
+
+// A lash is a twentieth of a millimetre thick. Once that is less than a pixel,
+// draw it a pixel wide and let the skin show through in proportion, so that
+// the row keeps its weight at a distance instead of breaking up.
+const drawing = new Vector2();
+export function hairMaterial(name, color) {
+  const material = new MeshPhysicalMaterial({ name, color, roughness: .5, vertexColors: true, specularIntensity: .25, transparent: true });
+  const height = material.userData.viewport = { value: 1080 };
+  material.onBeforeCompile = shader => {
+    shader.uniforms.viewportHeight = height;
+    shader.vertexShader = 'attribute float strand; uniform float viewportHeight; varying float vCover;\n' + shader.vertexShader
+      .replace('#include <project_vertex>', `
+        vec4 strandView = modelViewMatrix * vec4( transformed, 1.0 );
+        float pixel = ( isPerspectiveMatrix( projectionMatrix ) ? - strandView.z : 1.0 ) / ( projectionMatrix[ 1 ][ 1 ] * viewportHeight );
+        float wide = max( strand, 1.1 * pixel / length( modelViewMatrix[ 0 ].xyz ) );
+        vCover = strand / wide;
+        transformed += objectNormal * ( wide - strand );
+        #include <project_vertex>`);
+    shader.fragmentShader = 'varying float vCover;\n' + shader.fragmentShader
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.a *= vCover;');
+  };
+  material.customProgramCacheKey = () => 'human-strand';
+  return material;
+}
+export function matchViewport(mesh) {
+  mesh.onBeforeRender = renderer => {
+    const target = renderer.getRenderTarget();
+    mesh.material.userData.viewport.value = target ? target.height : renderer.getDrawingBufferSize(drawing).y;
+  };
 }
 
 // Sweep short sections along each path. Transport the previous frame to
@@ -31,7 +61,12 @@ export function sweep(add, material, paths, steps, sides) {
   geometry.setAttribute('position', position);
   geometry.setAttribute('normal', normal);
   geometry.setAttribute('color', color);
-  add(geometry, material, 'head');
+  const strand = new Float32BufferAttribute(new Float32Array(count), 1);
+  paths.forEach((path, i) => {
+    for (let k = 0; k <= steps; k++) for (let j = 0; j < sides; j++) strand.setX((i * (steps + 1) + k) * sides + j, path.radius(k / steps));
+  });
+  geometry.setAttribute('strand', strand);
+  matchViewport(add(geometry, material, 'head'));
   const points = Array.from({ length: steps + 1 }, () => new Vector3());
   const tangent = new Vector3(), x = new Vector3(), y = new Vector3(), n = new Vector3();
   return () => {
@@ -61,30 +96,92 @@ function tapered(root, tone) {
   return { tone, radius: t => root * (1 - .93 * t ** 1.65) };
 }
 
-// Short, sparse lower lashes. The upper row fans laterally, growing in
-// small irregular groups. The fan rolls down as the upper lid closes.
-export function lashes(lid, random) {
-  const { upper, sign, curve } = lid, count = upper ? 108 : 54;
-  return Array.from({ length: count }, (_, i) => {
-    const u = .035 + .955 * (i + random()) / count, group = sin(133 * u);
-    const length = (.68 + .37 * random()) * (.42 + .58 * sin(PI * u * .84)) * (upper ? .0073 : .0046);
-    const sweep = sign * (.86 * u - .24 + .11 * group + .14 * (random() - .5));
-    const bend = .25 + .33 * random(), inclination = .22 * random() - .11;
-    const spread = random() * .00029, root = new Vector3();
-    return {
-      ...tapered((upper ? .000055 : .000036) * (.7 + .55 * random()), .55 + .87 * random()),
-      prepare() {
-        curve.getPoint(u, root);
-        root.y += (upper ? 1 : -1) * spread;
-        root.z -= .00009;
-      },
-      point(t, p) {
-        const rise = upper ? -.06 + bend * t - .95 * lid.closed : -.48 - .46 * t;
-        const d = length * t;
-        p.set(root.x + d * sweep * (1 + .21 * t), root.y + d * (rise + inclination), root.z + d * (1 - .24 * t));
-      },
-    };
+// One row of lashes on a lid. They grow in clumps whose tips lean together,
+// longest over the outer third, and fan out towards the temple. Each lash is
+// kept in the frame of its root, so a pose only turns it with the lid.
+export function lashes(upper, random, density) {
+  const strands = [], clumps = Math.round((upper ? 34 : 21) * density);
+  for (let i = 0; i < clumps; i++) {
+    const at = lerp(upper ? .13 : .17, .975, (i + .15 + .7 * random()) / clumps), members = upper ? 2 + Math.floor(3.4 * random()) : 1 + Math.floor(2.6 * random());
+    const envelope = (.45 + .55 * smoothstep(at, .05, .55)) * (1 - .22 * smoothstep(at, .78, 1));
+    const reach = (upper ? .0088 : .0049) * envelope * (.80 + .26 * random());
+    const fan = lerp(-.34, .82, smoothstep(at, 0, 1.05)) + .22 * (random() - .5), lift = .16 * (random() - .5);
+    const curl = upper ? 1.02 + .3 * random() : -.62 - .3 * random();
+    for (let k = 0; k < members; k++) {
+      const off = members === 1 ? 0 : (k / (members - 1) - .5) + .3 * (random() - .5);
+      const spread = off * (upper ? .00105 : .0008), length = reach * (1 - .34 * random() ** 1.5 - .2 * Math.abs(off) * random());
+      const pull = (.7 + .6 * random()) * spread / length, tilt = lift + .16 * (random() - .5);
+      const lean = fan + .30 * (random() - .5), bend = curl * (.75 + .5 * random());
+      strands.push({
+        // Share of the way along the lid, set by the caller from `spread` metres.
+        at, spread, depth: (random() - .5) * .00035,
+        tone: .6 + .75 * random(), root: (upper ? .000047 : .000033) * (.75 + .45 * random()),
+        path(t, p) {
+          // Closed form of a curve whose rise turns steadily from root to tip.
+          const start = (upper ? -.30 : .06) + tilt, a = start + bend * t;
+          const forwards = (sin(a) - sin(start)) / bend, rise = (cos(start) - cos(a)) / bend;
+          const side = lean * (t * (.62 + .38 * t)) - pull * t * (1.6 - .6 * t);
+          return p.set(length * side, length * rise, length * forwards * (1 - .18 * lean * lean));
+        },
+      });
+    }
+  }
+  return strands;
+}
+
+// All lashes in one draw. `frames` returns the place and the axes of a root:
+// along the lid towards the temple, up, and out of the eye.
+export function plant(add, material, strands, steps, sides, frame) {
+  const stride = (steps + 1) * sides, count = strands.length * stride, index = [];
+  const geometry = new BufferGeometry(), make = size => new Float32BufferAttribute(new Float32Array(count * size), size);
+  const position = make(3), normal = make(3), color = make(3), strand = make(1);
+  const restPosition = new Float32Array(3 * count), restNormal = new Float32Array(3 * count);
+  const points = Array.from({ length: steps + 1 }, () => new Vector3()), tangent = new Vector3(), x = new Vector3(), y = new Vector3();
+  strands.forEach((lash, i) => {
+    const { sign } = lash, first = i * stride;
+    for (let k = 0; k <= steps; k++) lash.path(k / steps, points[k]);
+    for (let k = 0; k <= steps; k++) {
+      tangent.subVectors(points[Math.min(k + 1, steps)], points[Math.max(0, k - 1)]).normalize();
+      x.set(1, 0, 0).addScaledVector(tangent, -tangent.x).normalize();
+      y.crossVectors(tangent, x);
+      const t = k / steps, r = lash.root * (1 - .9 * t ** 1.7), tone = lash.tone * (.8 + .5 * t);
+      for (let j = 0; j < sides; j++) {
+        const b = 2 * PI * j / sides, id = first + k * sides + j, next = first + k * sides + (j + 1) % sides;
+        for (const [m, axis] of ['x', 'y', 'z'].entries()) {
+          const n = x[axis] * cos(b) + y[axis] * sin(b);
+          restNormal[3 * id + m] = n;
+          restPosition[3 * id + m] = points[k][axis] + r * n;
+        }
+        color.setXYZ(id, tone, tone, tone);
+        strand.setX(id, r);
+        if (!k) continue;
+        if (sign > 0) index.push(id - sides, id, next - sides, next - sides, id, next);
+        else index.push(id - sides, next - sides, id, next - sides, next, id);
+      }
+    }
   });
+  geometry.setIndex(index);
+  for (const [name, attribute] of Object.entries({ position, normal, color, strand })) geometry.setAttribute(name, attribute);
+  const mesh = add(geometry, material, 'head');
+  matchViewport(mesh);
+  const at = new Vector3(), a = new Vector3(), u = new Vector3(), n = new Vector3();
+  return { mesh, trace() {
+    const p = position.array, q = normal.array;
+    strands.forEach((lash, i) => {
+      frame(lash, at, a, u, n);
+      for (let k = 3 * i * stride, end = k + 3 * stride; k < end; k += 3) {
+        const [px, py, pz] = [restPosition[k], restPosition[k + 1], restPosition[k + 2]], [nx, ny, nz] = [restNormal[k], restNormal[k + 1], restNormal[k + 2]];
+        p[k] = at.x + px * a.x + py * u.x + pz * n.x;
+        p[k + 1] = at.y + px * a.y + py * u.y + pz * n.y;
+        p[k + 2] = at.z + px * a.z + py * u.z + pz * n.z;
+        q[k] = nx * a.x + ny * u.x + nz * n.x;
+        q[k + 1] = nx * a.y + ny * u.y + nz * n.y;
+        q[k + 2] = nx * a.z + ny * u.z + nz * n.z;
+      }
+    });
+    position.needsUpdate = normal.needsUpdate = true;
+    geometry.boundingBox = geometry.boundingSphere = null;
+  } };
 }
 
 // The brow card stands off the skin to avoid z-fighting. Project just the

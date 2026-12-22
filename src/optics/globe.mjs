@@ -1,173 +1,139 @@
-import {
-  BufferGeometry, Color, Float32BufferAttribute, MeshPhysicalMaterial, Vector3,
-} from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, MeshPhysicalMaterial, Vector3 } from 'three';
 import { releaseShared, shareGeometry } from '../geometry.mjs';
-import { irisTexture } from './pigment.mjs';
+import { causticMap } from './caustic.mjs';
+import { eyeMaterial } from './material.mjs';
+import { holdTexture, irisMap, irisTone, scleraMap } from './pigment.mjs';
 
-const { cos, sin, sqrt, hypot, PI } = Math;
+const { acos, cos, sin, sqrt, min, max, abs, hypot, PI } = Math;
 
-// The imported pupil is bracketed by two close latitude rings. Stretch
-// the two radial intervals independently, keeping the limbus fixed. This
-// also moves the intermediate ring clear of the largest pupil.
-function paintedPupil(geometry, eyes, points) {
-  const { position, normal } = geometry.attributes;
-  const centre = new Vector3(), r = eyes.radius, boundary = sin(eyes.irisAngle);
-  const rest = sin(.45 * eyes.irisAngle) / boundary;
-  const moving = [];
-  for (const [i, v] of points.entries()) {
-    if (v.z <= cos(.98 * eyes.irisAngle)) continue;
-    const d = hypot(v.x, v.y);
-    if (d < .001) continue;
-    moving.push({ i, x: v.x / d, y: v.y / d, t: d / boundary, origin: position.getX(i) > 0 ? eyes.l : eyes.r });
+// Rings by angle from the pupil. They crowd at the limbus, where the dome
+// meets the white, and thin out at the back.
+const RINGS = [.07, .15, .23, .31, .38, .43, .465, .485, .5, .515, .535, .57, .64, .75, .9, 1.1, 1.35, 1.65, 2, 2.4, 2.8];
+
+// Both eyes as one draw that follows the imported joints and identity
+// targets. It depends on the base alone, so figures share it.
+const built = new WeakMap();
+function eyeballs(source, eyes, shape, turns) {
+  const rows = built.get(source) ?? built.set(source, new Map()).get(source);
+  if (rows.has(turns)) return rows.get(turns);
+  const from = source.attributes, position = [], normal = [], space = [], index = [], seeds = [];
+  for (const [side, key] of ['l', 'r'].entries()) {
+    let seed = 0;
+    while (from.position.getX(seed) > 0 === (key === 'r')) seed++;
+    const first = position.length / 3, centre = eyes[key];
+    const put = (x, y, z, r, slope, bx, by) => {
+      position.push(centre[0] + r * x, centre[1] + r * y, centre[2] + r * z);
+      const s = hypot(x, y), n = new Vector3(r * x - slope * z * bx, r * y - slope * z * by, r * z + slope * s).normalize();
+      normal.push(n.x, n.y, n.z);
+      space.push(r * x, r * y, r * z, side);
+      seeds.push(seed);
+    };
+    put(0, 0, 1, shape.reach(1), 0, 0, 0);
+    for (const ring of RINGS) {
+      const a = ring < .7 ? 2 * ring * shape.irisAngle : ring, r = shape.reach(cos(a));
+      const slope = (shape.reach(cos(a + 1e-4)) - shape.reach(cos(a - 1e-4))) / 2e-4;
+      for (let k = 0; k < turns; k++) {
+        const b = 2 * PI * k / turns;
+        put(sin(a) * cos(b), sin(a) * sin(b), cos(a), r, slope, cos(b), sin(b));
+      }
+    }
+    put(0, 0, -1, shape.radius, 0, 0, 0);
+    const at = (i, k) => first + 1 + i * turns + k % turns, last = position.length / 3 - 1;
+    for (let k = 0; k < turns; k++) {
+      index.push(first, at(0, k), at(0, k + 1));
+      for (let i = 0; i < RINGS.length - 1; i++) index.push(at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k), at(i + 1, k + 1), at(i, k + 1));
+      index.push(at(RINGS.length - 1, k), last, at(RINGS.length - 1, k + 1));
+    }
   }
-  if (!moving.length) return;
-  const p = position.clone(), n = normal?.clone();
+  const geometry = new BufferGeometry(), copy = attribute => {
+    const { itemSize, array } = attribute, out = attribute.clone();
+    out.array = new array.constructor(seeds.length * itemSize);
+    out.count = seeds.length;
+    seeds.forEach((seed, i) => {
+      for (let j = 0; j < itemSize; j++) out.array[i * itemSize + j] = array[seed * itemSize + j];
+    });
+    return out;
+  };
+  geometry.name = source.name;
+  geometry.setIndex(index);
+  geometry.setAttribute('position', new Float32BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new Float32BufferAttribute(normal, 3));
+  geometry.setAttribute('eyeSpace', new Float32BufferAttribute(space, 4));
+  for (const name of ['skinIndex', 'skinWeight']) geometry.setAttribute(name, copy(from[name]));
+  // The identity moves each eye as a whole.
+  if (source.morphAttributes.position) geometry.morphAttributes.position = source.morphAttributes.position.map(copy);
+  geometry.morphTargetsRelative = source.morphTargetsRelative;
+  rows.set(turns, geometry);
+  source.addEventListener('dispose', () => geometry.dispose());
+  return geometry;
+}
+
+// Without the traced cornea, paint the same eye on the imported rings: the
+// pupil at the size the cornea magnifies it to, and flat mean colours.
+const MAGNIFIED = 1.12;
+function paint(geometry, shape, eyes, tone) {
+  const { position, normal } = geometry.attributes, p = position.clone(), n = normal?.clone();
+  const rest = .45 * shape.irisAngle, limit = shape.irisAngle, points = [];
+  const color = new Float32BufferAttribute(new Float32Array(3 * position.count), 3);
+  const iris = tone.clone().multiplyScalar(.92), white = new Color(.56, .53, .495), rim = iris.clone().multiplyScalar(.55);
+  const v = new Vector3(), at = new Vector3();
+  for (let i = 0; i < position.count; i++) {
+    const centre = position.getX(i) > 0 ? eyes.l : eyes.r;
+    v.fromBufferAttribute(position, i).sub(at.fromArray(centre)).normalize();
+    const angle = acos(min(1, v.z)), shade = angle < .92 * rest * 1.08 ? [.004, .004, .004] : angle < .94 * limit ? iris.toArray() : angle < limit ? rim.toArray() : white.toArray();
+    color.setXYZ(i, ...shade);
+    if (angle > .01 && angle < .97 * limit) points.push({ i, angle, centre, x: v.x / sin(angle), y: v.y / sin(angle) });
+  }
   geometry.setAttribute('position', p);
+  geometry.setAttribute('color', color);
   if (n) geometry.setAttribute('normal', n);
   return size => {
-    for (const { i, x, y, t, origin } of moving) {
-      // Translate the narrow transition as a pair so its midpoint stays
-      // at the requested radius even at the ends of the control range.
-      const ratio = Math.abs(t - rest) < .01 ? size + t - rest
-        : t < rest ? t * size / rest : size + (t - rest) * (1 - size) / (1 - rest);
-      const d = boundary * ratio, z = sqrt(1 - d * d);
-      centre.fromArray(origin);
-      p.setXYZ(i, centre.x + r * x * d, centre.y + r * y * d, centre.z + r * z);
-      n?.setXYZ(i, x * d, y * d, z);
+    const wanted = min(.9, MAGNIFIED * size) * limit;
+    for (const { i, angle, centre, x, y } of points) {
+      // The narrow step between pupil and iris moves as a pair.
+      const a = abs(angle - rest) < .03 * limit ? wanted + angle - rest : angle < rest ? angle * wanted / rest
+        : wanted + (angle - rest) * (limit - wanted) / (limit - rest);
+      const r = shape.reach(cos(a)), slope = (shape.reach(cos(a + 1e-3)) - shape.reach(cos(a - 1e-3))) / 2e-3;
+      p.setXYZ(i, centre[0] + r * sin(a) * x, centre[1] + r * sin(a) * y, centre[2] + r * cos(a));
+      if (!n) continue;
+      const nr = r * sin(a) - slope * cos(a), nz = r * cos(a) + slope * sin(a), d = sqrt(nr * nr + nz * nz);
+      n.setXYZ(i, nr / d * x, nr / d * y, nz / d);
     }
     p.needsUpdate = true;
     if (n) n.needsUpdate = true;
   };
 }
 
-// Extract the actual polygon at the inner edge of the sclera. The aperture
-// is an index change only. All skin weights and identity deltas stay intact.
-function aperture(geometry, points, eyes) {
-  const cut = cos(.98 * eyes.irisAngle), indices = [], rim = new Set();
-  const ids = geometry.index.array;
-  for (let i = 0; i < ids.length; i += 3) {
-    const a = ids[i], b = ids[i + 1], c = ids[i + 2];
-    if (Math.max(points[a].z, points[b].z, points[c].z) <= cut) {
-      indices.push(a, b, c);
-    } else {
-      for (const id of [a, b, c]) if (points[id].z <= cut && geometry.attributes.position.getX(id) > 0) rim.add(id);
-    }
-  }
-  // A UV seam may split a coincident point into two vertices.
-  const sorted = [...rim].map(i => points[i]).sort((a, b) => Math.atan2(a.y, a.x) - Math.atan2(b.y, b.x));
-  const polygon = sorted.filter((p, i) => p.distanceTo(sorted[(i + 1) % sorted.length]) > .001);
-  if (polygon.length < 8) return;
-  geometry.setIndex(indices);
-  return polygon;
-}
-
-// Revolve profiles in eye-local metres. Only the final ring follows the
-// polygonal outline of the opening. The pigment behind it stays circular.
-function disc(rim, radius, subdivisions, rows) {
-  const geometry = new BufferGeometry(), index = [], uv = [], samples = [];
-  const count = rim.length * subdivisions, stride = count + 1;
-  const first = Math.atan2(rim[0].y, rim[0].x);
-  for (let j = 0; j <= count; j++) {
-    const u = j / count, angle = first + 2 * PI * u;
-    const k = Math.floor(j / subdivisions);
-    const edge = rim[k % rim.length].clone().lerp(rim[(k + 1) % rim.length], j / subdivisions - k).multiplyScalar(radius);
-    samples.push({ x: cos(angle), y: sin(angle), edge });
-  }
-  uv.push(.5, 0);
-  for (let i = 0; i < rows.length; i++) for (let j = 0; j <= count; j++) {
-    uv.push(j / count, rows[i]);
-    if (j === count) continue;
-    const b = 1 + i * stride + j, a = b - stride;
-    if (i) index.push(a, b, a + 1, a + 1, b, b + 1);
-    else index.push(0, b, b + 1);
-  }
-  const position = new Float32BufferAttribute(new Float32Array(uv.length / 2 * 3), 3);
-  geometry.setIndex(index);
-  geometry.setAttribute('position', position);
-  geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  function shape(centre, profile) {
-    position.setXYZ(0, 0, 0, centre);
-    let id = 1;
-    for (let i = 0; i < rows.length; i++) {
-      const [r, z] = profile(rows[i], i);
-      for (const { x, y, edge } of samples) {
-        if (i === rows.length - 1) position.setXYZ(id++, edge.x, edge.y, edge.z);
-        else position.setXYZ(id++, x * r, y * r, z);
-      }
-    }
-    position.needsUpdate = true;
-    geometry.computeVertexNormals();
-    // Average normals at the duplicated angular texture seam.
-    const n = geometry.attributes.normal, v = new Vector3(), w = new Vector3();
-    for (let a = 1; a < position.count; a += stride) {
-      v.fromBufferAttribute(n, a).add(w.fromBufferAttribute(n, a + count)).normalize();
-      for (const k of [a, a + count]) n.setXYZ(k, v.x, v.y, v.z);
-    }
-    geometry.boundingBox = geometry.boundingSphere = null;
-  }
-  return { geometry, shape, stride };
-}
-
-function chamber(rim, eyes, studio, tint) {
-  const { radius: r, irisAngle } = eyes, iris = r * sin(irisAngle);
-  const subdivisions = studio ? 4 : 2, steps = studio ? 20 : 12;
-  const front = disc(rim, r, subdivisions, Array.from({ length: steps }, (_, i) => (i + 1) / steps));
-  // Steepen the optical axis, then blend back into the globe at the
-  // limbus. All corrections go inwards from the swept sphere.
-  front.shape(r, t => {
-    const d = iris * t;
-    return [d, sqrt(r * r - d * d) - .00094 * t * t * (1 - t * t) ** 2];
-  });
-
-  const base = r * cos(irisAngle) - .00034;
-  const rows = [0, .005, .08, .19, .29, .36, .51, .68, .84, .93, 1, 1];
-  const back = disc(rim, r, subdivisions, rows);
-  const color = [0, 0, 0];
-  for (const [i, t] of rows.entries()) {
-    const scale = i === 0 ? 0 : t === 1 ? .75 : 1.98;
-    for (let j = 0; j < back.stride; j++) color.push(scale * tint.r, scale * tint.g, scale * tint.b);
-  }
-  back.geometry.setAttribute('color', new Float32BufferAttribute(color, 3));
-  function dilate(size) {
-    back.shape(base - .00063, t => {
-      const d = iris * (size + (1 - size) * t);
-      // A recessed pupil, raised collarette and a dark return to the shell.
-      const z = base - .00016 * (1 - t) ** 2 + .00008 * Math.exp(-100 * (t - .29) ** 2);
-      return [d, z];
-    });
-  }
-  return { cornea: front.geometry, iris: back.geometry, dilate };
-}
-
-export function fitGlobe(figure, recipe, mesh, detailed, { add, own, release, environment }) {
-  const { eyes } = figure.meta, source = mesh.geometry;
-  const geometry = mesh.geometry = shareGeometry(source);
+// `traced` picks the refracting eye. Returns the pupil control and, for a
+// traced eye, the uniforms that follow the lids.
+export function fitGlobe(figure, recipe, mesh, shape, traced, { own, release }) {
+  const { eyes } = figure.meta, source = mesh.geometry, material = mesh.material, tone = irisTone(recipe.irisHex);
   release(() => {
     mesh.geometry = source;
-    releaseShared(geometry, source);
+    mesh.material = material;
   });
-  const { position } = source.attributes;
-  const left = new Vector3(...eyes.l), right = new Vector3(...eyes.r);
-  const points = Array.from({ length: position.count }, (_, i) =>
-    new Vector3().fromBufferAttribute(position, i).sub(position.getX(i) > 0 ? left : right).normalize());
-  const rim = detailed && aperture(geometry, points, eyes);
-  if (!rim) return paintedPupil(geometry, eyes, points);
-
-  const tint = recipe.irisHex ? new Color(recipe.irisHex) : new Color(.13, .07, .035);
-  const layer = chamber(rim, eyes, figure.quality === 'studio', tint);
-  const iris = own(new MeshPhysicalMaterial({
-    name: 'Human_iris', map: own(irisTexture()), vertexColors: true, roughness: .76, specularIntensity: .06,
-  }));
-  const clear = own(new MeshPhysicalMaterial({
-    name: 'Human_cornea', transmission: 1, thickness: .002, ior: 1.376, roughness: .055, envMap: environment(),
-  }));
-  for (const side of ['l', 'r']) {
-    const bone = 'eye_' + side;
-    const pigment = add(layer.iris, iris, bone);
-    // Offset the pigment by a whole number of polygon edges, keeping
-    // the seal while breaking up the symmetry of the two eyes.
-    if (side === 'r') pigment.rotateZ(2 * PI * Math.round(rim.length * .37) / rim.length);
-    add(layer.cornea, clear, bone);
+  if (!traced) {
+    const geometry = mesh.geometry = shareGeometry(source);
+    release(() => releaseShared(geometry, source));
+    mesh.material = own(new MeshPhysicalMaterial({ name: material.name, vertexColors: true, roughness: .16, ior: 1.336, clearcoat: .5, clearcoatRoughness: .05 }));
+    return { dilate: paint(geometry, shape, eyes, tone) };
   }
-  return layer.dilate;
+  const maps = { iris: own(holdTexture(irisMap)).texture, white: own(holdTexture(scleraMap)).texture };
+  maps.caustic = own(causticFor(shape)).texture;
+  const live = mesh.material = own(eyeMaterial(shape, tone, maps));
+  mesh.geometry = eyeballs(source, eyes, shape, figure.quality === 'studio' ? 96 : 56);
+  // Skin shadows blend in at the lids, so the ball itself casts none.
+  mesh.castShadow = false;
+  return {
+    material: live,
+    dilate: size => live.userData.pupil.value = max(.02, size * shape.limbus / shape.iris.radius),
+  };
+}
+
+// Bases differ in eye size only by scale, so one table serves equal shapes.
+const tables = new Map();
+function causticFor(shape) {
+  const key = [shape.radius, shape.irisAngle, shape.cornea].map(v => v.toFixed(5)).join();
+  if (!tables.has(key)) tables.set(key, () => causticMap(shape));
+  return holdTexture(tables.get(key));
 }

@@ -14,6 +14,7 @@ from .source import smooth
 
 RADIUS = .012            # scleral radius: axial length about 24 mm with the cornea
 CORNEA = .65             # corneal radius over scleral radius (7.8 mm)
+SULCUS = .0002           # softness of the furrow between cornea and sclera
 IRIS = .5                # angle from the optical axis to the limbus (11.5 mm across)
 MARGIN = .002            # thickness of the lid margin in front of the globe
 CONTACT = .00012         # tear film and conjunctiva between margin and globe
@@ -32,7 +33,9 @@ def reach(cosine):
     d = RADIUS*np.cos(IRIS)-np.sqrt(k*k-limbus**2)
     c = np.clip(cosine, 0, 1)
     dome = d*c+np.sqrt(np.maximum(0, k*k-d*d*(1-c*c)))
-    return np.where(cosine > np.cos(IRIS), dome, RADIUS)
+    # Round the furrow at the limbus. src/optics/anatomy.mjs evaluates the same surface.
+    ease = np.clip(.5+.5*(dome-RADIUS)/SULCUS, 0, 1)
+    return np.where(cosine > 0, RADIUS+ease*(dome-RADIUS)+.5*SULCUS*ease*(1-ease), RADIUS)
 
 
 def front(source, xyz, centre):
@@ -92,6 +95,47 @@ def edge(p, body, x, z, sign):
     return q[near, 1].min()
 
 
+def hug(source, p, centre, gap):
+    """How far each lid stands from its place in front of the globe, by x.
+
+    Returns {lid: (x, forward shift, height of the rim)}. The rim follows the
+    curve of the globe one lid thickness in front of it. Past the edge of the
+    globe it runs straight to the corner of the eye.
+    """
+    axis, seen = gap
+    xs = axis[seen.any(axis=1)]
+    columns, turn = np.linspace(xs[0], xs[-1], 21), .0094
+    q = (p-centre)[source.body]
+    shifts = {}
+    for sign in (1, -1):
+        rims, depths = [], []
+        for x in columns:
+            rows = axis[seen[np.argmin(abs(axis-x))]]
+            rim = rows.max() if sign > 0 else rows.min()
+            rise = sign*(q[:, 2]-rim)
+            for reach_x in (.0016, .0026, .004):
+                near = (abs(q[:, 0]-x) < reach_x) & (rise > -.0008) & (rise < .0024) & (q[:, 1] < 0)
+                if near.any():
+                    break
+            rims.append(rim)
+            depths.append(q[near, 1].min())
+        rims, depths = np.array(rims), np.array(depths)
+        rho = np.hypot(columns, rims)
+        side = np.minimum(rho, turn)
+        d = np.full(len(rho), RADIUS)
+        for _ in range(12):
+            d = np.sqrt(reach(d/np.hypot(d, side))**2-side**2)
+        d += MARGIN*(1-.3*smooth(.004, .010, rho))
+        # Straight on to the corner once the globe falls away.
+        for corner, depth in ((0, .0072), (-1, .0040)):
+            out = (columns < 0) if corner == 0 else (columns > 0)
+            share = np.clip((rho-turn)/(abs(columns[corner])-turn), 0, 1)
+            d = np.where(out & (rho > turn), d+(depth-d)*share**.8, d)
+        shift = np.convolve(np.pad(-d-depths, 2, 'edge'), [.1, .2, .4, .2, .1], 'valid')
+        shifts[sign] = columns, shift, rims
+    return shifts
+
+
 def seat(source, rest, targets, family):
     """Return the new rest shape, the new target offsets and {side: (centre, radius)}.
 
@@ -131,10 +175,27 @@ def seat(source, rest, targets, family):
         c = np.sqrt(1-((rim-z)/(RADIUS*1.05))**2)
         depths.append(edge(first*side-middle, source.body, gap.x, rim, sign)+MARGIN+reach(c)*c)
     centre = middle+[x, np.mean(depths), z]
-    # Bring both lids to the same distance from the globe.
-    for depth, rim in zip(depths, (gap.high, gap.low)):
-        pulls.append(((gap.x, rim), (0, centre[1]-middle[1]-depth, 0), .021, .0125))
-    seated = warp(base)
+    # Curve both lids round the globe, from corner to corner.
+    level = opening(source, first*side, centre)
+    lids = hug(source, first*side, centre, level)
+    ends = lids[1][0][[0, -1]]
+
+    def fit(p):
+        q = p-centre
+        beyond = np.maximum(ends[0]-q[:, 0], q[:, 0]-ends[1]).clip(0)
+        ahead = smooth(.030, .016, q[:, 1])
+        columns, up, high = lids[1]
+        down, low = lids[-1][1:]
+        x = q[:, 0]
+        high, low, up, down = (np.interp(x, columns, v) for v in (high, low, up, down))
+        middle = .5*(high+low)
+        upper = smooth(-.0015, .0015, q[:, 2]-middle)
+        away = np.where(q[:, 2] > high, q[:, 2]-high, np.where(q[:, 2] < low, low-q[:, 2], 0))
+        out = p.copy()
+        out[:, 1] += (down+upper*(up-down))*bump(np.hypot(beyond/.013, away/.0125))*ahead
+        return out
+
+    seated = fit(warp(base))
 
     def wrap(p):
         """Lift skin that lies inside the globe onto it. The margin goes straight
@@ -154,19 +215,22 @@ def seat(source, rest, targets, family):
         radial = q*(limit/r.clip(1e-9))[:, None]
         share = smooth(.0105, .0085, rho)[:, None]
         q[inside] = (radial+share*(ahead-radial))[inside]
+        # The way between two points of the globe passes under its surface.
+        r = np.linalg.norm(q, axis=1).clip(1e-9)
+        q[inside] *= np.maximum(1, (reach(-q[:, 1]/r)+CONTACT)/r)[inside, None]
         return q+centre
 
     shaped = wrap(seated)
     moved = {}
     for name, delta in targets.items():
         d = delta*side
-        change = warp(base+d)-seated
+        change = fit(warp(base+d))-seated
         if name.startswith('blink'):
             # Closed lids end where the source closes them, on the globe.
             shut = np.ones(len(rest), bool)
             if name.endswith(('_l', '_r')):
                 shut = (rest[:, 0] >= 0) == name.endswith('_l')
-            closed = wrap(warp(base+d))-shaped
+            closed = wrap(fit(warp(base+d)))-shaped
             change[shut] = closed[shut]
         change[abs(change).max(axis=1) < 1e-9] = 0
         moved[name] = change*side

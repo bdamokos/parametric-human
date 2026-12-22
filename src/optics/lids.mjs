@@ -1,53 +1,72 @@
-import { CatmullRomCurve3, Color, MathUtils, Mesh, MeshPhysicalMaterial, Vector3 } from 'three';
-import { brows, lashes, randomSource, rootOnSkin, sweep } from './fibres.mjs';
+import { Color, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { releaseShared, shareGeometry } from '../geometry.mjs';
+import { worldPoint, worldRotation } from '../math.mjs';
+import { createLidContact } from './contact.mjs';
+import { brows, hairMaterial, lashes, plant, randomSource, rootOnSkin, sweep } from './fibres.mjs';
+import { lidLine } from './lidline.mjs';
+import { fitTissue } from './tissue.mjs';
 
-const { lerp } = MathUtils;
+const { min, max, asin, PI } = Math;
+const sides = ['l', 'r'];
 
-// Trace the roll from the inner lid to the forward-facing skin. Intersect
-// triangles with a contour of normal.z, then take equally spaced sections
-// along the eye. Retain barycentric weights so subdivision, posing and
-// expressions never require a new search or a list of vertex numbers.
-function lidCurve(body, eyes, side, upper) {
-  const { index, attributes: { position, normal }, morphAttributes } = body.geometry;
-  const centre = new Vector3(...eyes[side]), sign = side === 'l' ? 1 : -1;
-  const blink = morphAttributes.position[body.morphTargetDictionary.blink];
-  const r = eyes.radius, segments = [];
-  const point = i => new Vector3().fromBufferAttribute(position, i).sub(centre).multiplyScalar(1 / r);
-  for (let k = 0; k < index.count; k += 3) {
-    const a = index.getX(k);
-    if (Math.abs(position.getX(a) - centre.x) > 1.6 * r || Math.abs(position.getY(a) - centre.y) > r
-      || position.getZ(a) < centre.z) continue;
-    const ids = [a, index.getX(k + 1), index.getX(k + 2)], ends = [];
-    for (let j = 0; j < 3; j++) {
-      const i = ids[j], b = ids[(j + 1) % 3], z = normal.getZ(i), w = normal.getZ(b);
-      if ((z < .5) === (w < .5)) continue;
-      const t = (.5 - z) / (w - z), p = point(i).lerp(point(b), t);
-      const ny = lerp(normal.getY(i), normal.getY(b), t);
-      const closure = -lerp(blink.getY(i), blink.getY(b), t);
-      if (p.z < .4 || (upper ? ny > -.52 || closure < .0006 || p.y > .43 : ny < .52 || p.y > 0 || p.y < -.58)) continue;
-      ends.push({ i, b, t, x: sign * p.x, z: p.z });
-    }
-    if (ends.length === 2) segments.push(ends.sort((a, b) => a.x - b.x));
-  }
-  const samples = [];
-  for (let k = -14; k <= 20; k++) {
-    const x = k / 20;
-    let depth = -Infinity, sample;
-    for (const [a, b] of segments) {
-      if (a.x > x || b.x < x || a.x === b.x) continue;
-      const t = (x - a.x) / (b.x - a.x), z = lerp(a.z, b.z, t);
-      if (z <= depth) continue;
-      depth = z;
-      sample = [[a.i, (1 - t) * (1 - a.t)], [a.b, (1 - t) * a.t], [b.i, t * (1 - b.t)], [b.b, t * b.t]];
-    }
-    if (sample) samples.push(sample);
-  }
-  return samples;
+const value = (mesh, name) => mesh.morphTargetInfluences[mesh.morphTargetDictionary[name]] ?? 0;
+const closure = (mesh, side) => min(1, value(mesh, 'blink') + value(mesh, 'blink_' + side));
+
+// The upper lid travels with the cornea. Pose inputs are absolute: the bridge
+// restores the expression frame first, so repeated calls cannot add up.
+function follow(mesh, pitch) {
+  const set = (name, amount) => {
+    const index = mesh.morphTargetDictionary[name];
+    if (index !== undefined) mesh.morphTargetInfluences[index] = amount;
+  };
+  const raised = value(mesh, 'expr_upper_lid_raise');
+  const open = 1 - max(...sides.map(side => closure(mesh, side)));
+  const upward = max(0, -.5 * (pitch[0] + pitch[1]) / 25);
+  set('expr_upper_lid_raise', raised + .8 * min(1, upward) * open * (1 - raised));
+  sides.forEach((side, e) => {
+    const down = max(0, pitch[e] / 30), key = 'blink_' + side;
+    set(key, value(mesh, key) + .46 * down * (1 - closure(mesh, side)) * (1 - .6 * raised));
+  });
 }
 
-// These meshes are rigidly attached to the head. Sample the morphed
-// vertices before skinning, so a head turn only acts once and needs no
-// geometry update. Each distinct source vertex is evaluated once per pose.
+// Seat the lids of every body level on the turning eyes. Call `pose` after the
+// gaze and the expression are set. It returns true if anything moved.
+// The lashes stand on the solved rim. `at` runs from the inner to the outer
+// corner and the frame leans with the lid, so they point down once it closes.
+function fitLashes({ eyes, contact, rims }, material, dense, { add }) {
+  const random = randomSource(8149), strands = [], rows = rims.flatMap((rim, e) => [[e, rim.upper], [e, rim.lower]]);
+  const points = rows.map(([, samples]) => samples.map(() => new Vector3()));
+  for (const [row, [e]] of rows.entries()) for (const lash of lashes(row % 2 === 0, random, dense ? 1 : .8)) {
+    strands.push({ ...lash, row, e, sign: e ? -1 : 1 });
+  }
+  const count = rows[0][1].length, next = new Vector3();
+  function frame({ row, e, at, spread, depth, sign }, root, along, up, out) {
+    const line = points[row], { centre } = eyes[e], length = line.length_;
+    const u = Math.max(0, Math.min(count - 1.001, (at + spread / length) * (count - 1))), i = Math.floor(u);
+    root.copy(line[i]).lerp(line[i + 1], u - i);
+    along.subVectors(line[Math.min(count - 1, i + 3)], line[Math.max(0, i - 2)]).normalize();
+    out.subVectors(root, centre).normalize();
+    // Lashes leave the margin forwards, not square to the ball at the corners.
+    out.lerp(next.set(0, out.y, 1).normalize(), .45).normalize();
+    up.crossVectors(out, along).multiplyScalar(sign).normalize();
+    along.crossVectors(up, out).multiplyScalar(sign);
+    root.addScaledVector(out, -.00012).addScaledVector(up, depth);
+  }
+  const { mesh, trace } = plant(add, material, strands, dense ? 7 : 5, dense ? 4 : 3, frame);
+  return { mesh, trace() {
+    for (const [row, [, samples]] of rows.entries()) {
+      const line = points[row];
+      line.length_ = 0;
+      samples.forEach((sample, i) => {
+        contact.sample(sample, line[i]);
+        if (i) line.length_ += line[i].distanceTo(line[i - 1]);
+      });
+    }
+    trace();
+  } };
+}
+
+// Morphed points of a card, weighted at build time.
 function surface(mesh) {
   const sources = new Map(), bindings = [];
   function anchor(weights, offset = new Vector3()) {
@@ -59,11 +78,13 @@ function surface(mesh) {
     bindings.push({ point, terms, offset });
     return point;
   }
-  let previous;
+  let previous, watched;
   function refresh() {
-    const frame = mesh.morphTargetInfluences;
+    const targets = mesh.geometry.morphAttributes.position, moves = i => [...sources.keys()].some(k => targets[i].getX(k) || targets[i].getY(k) || targets[i].getZ(k));
+    watched ??= targets.map((_, i) => i).filter(moves);
+    const frame = watched.map(i => mesh.morphTargetInfluences[i]);
     if (previous && frame.every((value, i) => value === previous[i])) return false;
-    previous = frame.slice();
+    previous = frame;
     for (const [i, p] of sources) Mesh.prototype.getVertexPosition.call(mesh, i, p);
     for (const { point, terms, offset } of bindings) {
       point.copy(offset);
@@ -74,83 +95,87 @@ function surface(mesh) {
   return { anchor, refresh };
 }
 
-const value = (mesh, name) => mesh.morphTargetInfluences[mesh.morphTargetDictionary[name]] ?? 0;
-const closed = (mesh, side) => Math.min(1, value(mesh, 'blink') + value(mesh, 'blink_' + side));
-
-// Pose inputs are absolute. The bridge restores the expression frame before
-// each call, so looking down and returning to level cannot stack blinks.
-function follow(mesh, gaze) {
-  const set = (name, amount) => {
-    const index = mesh.morphTargetDictionary[name];
-    if (index !== undefined) mesh.morphTargetInfluences[index] = amount;
-  };
-  const raised = value(mesh, 'expr_upper_lid_raise');
-  const open = 1 - Math.max(closed(mesh, 'l'), closed(mesh, 'r'));
-  const upward = Math.max(0, -.5 * (gaze.l.pitch + gaze.r.pitch) / 25);
-  set('expr_upper_lid_raise', raised + .54 * upward * open * (1 - raised));
-  for (const side of ['l', 'r']) {
-    const down = Math.max(0, gaze[side].pitch / 30), key = 'blink_' + side;
-    set(key, value(mesh, key) + .32 * down * (1 - closed(mesh, side)) * (1 - raised));
-  }
-}
-
-function waterline(lid) {
-  const { curve, upper } = lid, sign = upper ? 1 : -1;
-  return {
-    point(t, p) {
-      curve.getPoint(t, p);
-      p.y -= sign * (.000025 - .00024 * lid.closed);
-      p.z -= .00006 + .00022 * lid.closed;
-    },
-    radius(t) {
-      return (upper ? .000093 : .000154) * (.16 + .84 * Math.sin(t * Math.PI) ** .42) * (1 - .9 * lid.closed);
-    },
+function fitBrows(card, body, tint, { add }) {
+  const skin = surface(body), brow = surface(card), random = randomSource(3301);
+  const root = rootOnSkin(card, body, skin.anchor);
+  const trace = sweep(add, hairMaterial('Human_brow_fibres', tint), [1, -1].flatMap(sign => brows(card, sign, brow.anchor, root, random)), 5, 4);
+  return () => {
+    const moved = skin.refresh();
+    if (brow.refresh() || moved) trace();
   };
 }
 
-function hairMaterial(name, color) {
-  return new MeshPhysicalMaterial({ name, color, roughness: .68, vertexColors: true, specularIntensity: .34 });
-}
+export function fitLids(figure, shape, uniforms, tools) {
+  const { release } = tools;
+  const matrix = new Matrix4();
+  const { bones, lod, meta } = figure, bodies = lod.map(level => level.find(mesh => /^LOD[01]_body$/.test(mesh.name)));
+  const [body] = bodies;
+  if (!body?.geometry.attributes.normal || body.morphTargetDictionary?.blink === undefined) return;
+  const eyes = sides.map(side => ({ side, template: new Vector3(...meta.eyes[side]), centre: worldPoint(bones['eye_' + side]) }));
+  const trace = level => eyes.map(({ side, template }) => lidLine(body, template, shape.radius, side === 'l' ? 1 : -1, 41, level));
+  const rims = trace(.42);
+  if (!rims.every(Boolean)) return;
+  for (const mesh of bodies) {
+    const source = mesh.geometry, own = mesh.geometry = shareGeometry(source);
+    release(() => {
+      if (mesh.geometry !== own) return;
+      mesh.geometry = source;
+      releaseShared(own, source);
+    });
+  }
+  const contact = createLidContact(() => bodies, eyes, shape, rims, new Set(meta.targets.expression));
+  release(() => contact.release());
 
-export function fitLids(figure, { add, environment }) {
-  const { lod, meta, quality, recipe } = figure;
-  const feature = id => lod[0].find(m => m.name === 'LOD0_' + id);
-  const body = feature('body'), card = feature('brows');
-  if (!meta.eyes || !body?.geometry.attributes.normal || !feature('lashes') || !card) return;
-  const skin = surface(body), lids = [], random = randomSource(8149);
-  for (const side of ['l', 'r']) for (const upper of [true, false]) {
-    const weights = lidCurve(body, meta.eyes, side, upper);
-    if (weights.length < 4) continue;
-    const points = weights.map(row => skin.anchor(row));
-    lids.push({ side, upper, sign: side === 'l' ? 1 : -1, curve: new CatmullRomCurve3(points), closed: 0 });
-  }
-  if (!lids.length) return;
-  const targets = lod.flat().filter(mesh => /^LOD[01]_(body|lashes|brows)$/.test(mesh.name));
-  const color = body.material.color.clone().multiplyScalar(meta.appearance?.albedoReference ?? 1);
-  const water = new MeshPhysicalMaterial({
-    name: 'Human_waterline', color: color.lerp(new Color(0xb46760), .42), vertexColors: true,
-    roughness: .14, ior: 1.336, clearcoat: 1, clearcoatRoughness: .06, envMap: environment(),
-  });
-  const trace = sweep(add, water, lids.map(waterline), 64, 6);
-  let comb, arch, brow;
-  if (quality === 'studio') {
-    const strands = lids.flatMap(lid => lashes(lid, random));
-    comb = sweep(add, hairMaterial('Human_lash_fibres', 0x281a16), strands, 7, 4);
-    brow = surface(card);
-    const root = rootOnSkin(card, body, skin.anchor);
-    const hairs = [1, -1].flatMap(sign => brows(card, sign, brow.anchor, root, random));
-    const tint = new Color(0x39251d);
-    if (/^#[0-9a-f]{6}$/i.test(recipe.hair?.color)) tint.lerp(new Color(recipe.hair.color), .36);
-    arch = sweep(add, hairMaterial('Human_brow_fibres', tint), hairs, 5, 4);
-  }
-  return gaze => {
-    if (gaze) for (const mesh of targets) follow(mesh, gaze);
-    const changed = skin.refresh();
-    if (changed) {
-      for (const lid of lids) lid.closed = closed(body, lid.side);
-      trace();
-      comb?.();
+  // Turn of each eye in the fitted frame, from the joints themselves, so any
+  // gaze driver works.
+  const head = worldRotation(bones.head), back = head.clone().invert();
+  const rest = sides.map(side => bones['eye_' + side].quaternion.clone().invert());
+  const turn = sides.map(() => new Quaternion()), forward = sides.map(() => new Vector3(0, 0, 1));
+  const posed = lod.flat().filter(mesh => /^LOD[01]_(body|lashes|brows)$/.test(mesh.name));
+  const lids = { contact, trace, rims, eyes, forward }, parts = [];
+  let arch;
+  if (figure.detail.textures) {
+    const tone = body.material.color.clone().multiplyScalar(meta.appearance?.albedoReference ?? 1), { recipe } = figure;
+    const hair = /^#[0-9a-f]{6}$/i.test(recipe.hair?.color) && new Color(recipe.hair.color), dense = figure.quality === 'studio';
+    const shade = (hex, share) => hair ? new Color(hex).lerp(hair, share) : new Color(hex);
+    const tissue = fitTissue(lids, shape, tone, tools);
+    if (tissue) parts.push(tissue);
+    parts.push(fitLashes(lids, hairMaterial('Human_lash_fibres', shade(0x1d1310, .3)), dense, tools).trace);
+    const card = name => lod[0].find(mesh => mesh.name === 'LOD0_' + name), strip = card('lashes');
+    if (strip) {
+      // The fibres take the place of the imported strip.
+      const parent = strip.parent;
+      lod[0].splice(lod[0].indexOf(strip), 1);
+      strip.removeFromParent();
+      release(() => {
+        parent.add(strip);
+        lod[0].push(strip);
+      });
     }
-    if (brow && (brow.refresh() || changed)) arch();
+    if (dense && card('brows')) arch = fitBrows(card('brows'), body, shade(0x39251d, .36), tools);
+  }
+  return {
+    ...lids, body, turn,
+    closed: e => closure(body, sides[e]),
+    pose() {
+      const pitch = sides.map((side, e) => {
+        turn[e].copy(head).multiply(bones['eye_' + side].quaternion).multiply(rest[e]).multiply(back).normalize();
+        return -asin(max(-1, min(1, forward[e].set(0, 0, 1).applyQuaternion(turn[e]).y))) * 180 / PI;
+      });
+      for (const mesh of posed) follow(mesh, pitch);
+      const closed = sides.map(side => closure(body, side));
+      // The globe carries the lower lid down with it and lifts it a little.
+      const dip = pitch.map((p, e) => (1 - closed[e]) * (p > 0 ? -.42 : -.12) * p * PI / 180);
+      const moved = contact.apply(forward, closed, dip);
+      if (moved && uniforms) sides.forEach((side, e) => {
+        const { left, width, upper, lower } = contact.line(e);
+        uniforms.eyeTurn[e].setFromMatrix4(matrix.makeRotationFromQuaternion(turn[e]));
+        uniforms.eyeSpan[e].set(left, width);
+        uniforms.eyeLids.forEach((row, i) => e ? (row.z = upper[i], row.w = lower[i]) : (row.x = upper[i], row.y = lower[i]));
+      });
+      if (moved) for (const part of parts) part();
+      arch?.();
+      return moved;
+    },
   };
 }
