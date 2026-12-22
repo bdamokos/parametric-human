@@ -61,7 +61,7 @@ function trailAt(track, i, { trail, hitch }, index, time) {
       list.push({ x: h.x + trail * Math.sin(yaw), z: h.z - trail * Math.cos(yaw), yaw });
     }
   }
-  const list = kept[index], x = Math.min(Math.max(time / STEP, 0), list.length - 1.001), k = Math.floor(x), a = list[k], b = list[k + 1] ?? a, u = x - k;
+  const list = kept[index], x = Math.max(0, Math.min(time / STEP, list.length - 1.001)), k = Math.floor(x), a = list[k], b = list[k + 1] ?? a, u = x - k;
   return { x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, yaw: a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * u };
 }
 
