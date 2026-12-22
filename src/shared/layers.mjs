@@ -735,7 +735,7 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
   function measure() {
     need.fill(-clear);
     let touching = false;
-    const far = lerp(reach, beneathSkirt ? .018 : .052, bent);
+    const far = skirt ? .025 : lerp(reach, beneathSkirt ? .018 : .052, bent);
     for (const patch of patches) {
       const off = 3 * patch[0] < outward ? gap : hidden;
       if (crossing(patch[0], off + clear, far) === -Infinity) continue;
@@ -853,7 +853,10 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
   const stands = moving => reachOf(moving).beneath <= last.height && held.every(k => Math.abs(last.bones[k] - matrices[k]) < 1e-9);
   function look(moving) {
     // A thigh brings up clothes from further down the pattern as it rises.
-    const lifted = sitting(), height = cloth.bottom - lerp(.10, .46, smoothstep(lifted, -.96, -.6));
+    const lifted = sitting();
+    // A skirt that hangs is cut clear of the legs.
+    if (skirt && lifted < -.8) return false;
+    const height = cloth.bottom - lerp(.10, .46, smoothstep(lifted, -.96, -.6));
     bent = smoothstep(lifted, -.80, -.25);
     for (const { mesh, ids, at, heights } of under.parts) {
       posePoints(mesh, ids, matrices, under.points, at, isSkin(mesh) ? cut.get(mesh) : undefined, countAbove(heights, height));
@@ -1105,7 +1108,7 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
         });
       },
       settle(moving) {
-        if (skirt || !settle(moving)) return;
+        if (!settle(moving)) return;
         active = true;
         copy(saved ??= buffer());
         apply();
@@ -1133,7 +1136,7 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
         active = laid = false;
       },
     };
-  }, { over });
+  }, { over, ahead: baked.ahead });
 }
 
 // Only the level on display is settled, once in each pose.
@@ -1171,6 +1174,7 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
         if (!(lap in nets)) nets[lap] = contact(figure, level, panels, cut, undefined, skirt, nets[level]);
         states[lap] ??= nets[lap]?.();
         states[lap]?.lay();
+        states[lap]?.settle();
       }
       if (!(key in nets)) nets[key] = contact(figure, level, panels, part(cut), cut);
       states[key] ??= nets[key]?.();
@@ -1183,6 +1187,10 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
     restore() {
       settled.length = 0;
       each(state => state.restore());
+    },
+    // Solve every lap the clothes on display can make, in short steps.
+    * ahead(level) {
+      for (const key of [level, level + '-lap']) if (nets[key]) yield* nets[key].ahead();
     },
     again: () => layerContact(figure, panels, nets, cut, true),
   };
