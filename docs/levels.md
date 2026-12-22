@@ -13,15 +13,17 @@ assembleHuman(base, { ...recipe, level: { name: 'live', hair: 'solid' } }); // o
 
 | Level | Meant for | Drawn with |
 | --- | --- | --- |
-| `crowd` | [Dozens to hundreds of people](crowd.md) | WebGL, or one draw call for everybody once baked |
+| `crowd` | [Dozens to hundreds of people](crowd.md) | WebGL, or a few draw calls for everybody once baked |
 | `live` | People you talk to | WebGL, every frame |
 | `preview` | Portraits and checks | WebGL stills, or Cycles in seconds |
 | `still` | Pictures | [Cycles](offline.md) in minutes |
 | `film` | Close-ups at cinema size | [Cycles](offline.md) in an hour or more |
 
-IMAGE
+![One person at every level, close up and full length: crowd, live and preview in WebGL, then preview, still and film in Cycles](media/levels.webp)
 
-A named level always takes the same steps, so everybody looks alike whatever they wear:
+The upper row is far closer than a baked double is made for. In a crowd, a [full figure takes over](crowd.md) before anybody gets that large.
+
+A named level always takes the same steps, so everybody gets the same detail whatever they wear:
 
 | Part | Steps, light to rich | `crowd` | `live` | `preview` | `still` | `film` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -39,7 +41,18 @@ A base built without skin maps keeps `plain` skin.
 
 `{ ms: 8 }` starts everybody at the lightest steps and buys the ones that add most to the look per millisecond until the time is used up. The time covers drawing the figure, its shadow and `setPose`. `pixels` is the height of the whole figure on screen, or what it would be in a close-up that crops it. Detail smaller than half a pixel is left out, however much time there is.
 
-BUDGETS
+A bob, a T-shirt, jeans, sneakers and a watch get this:
+
+| Budget | On screen | `body` | `skin` | `eyes` | `hair` | `cloth` | `trim` | `motion` | Estimate |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 ms | 100 px | coarse | plain | painted | solid | plain | simple | joints | 1.6 ms |
+| 2 ms | 300 px | coarse | mapped | painted | cards | plain | simple | joints | 2.0 ms |
+| 4 ms | 600 px | full | layered | layered | solid | plain | fitted | joints | 3.9 ms |
+| 8 ms | 1080 px | full | layered | layered | solid | plain | fitted | joints | 7.6 ms |
+| 16 ms | 1080 px | round | layered | layered | dense | draped | fitted | joints | 14.9 ms |
+| 33 ms | 1080 px | round | layered | layered | dense | woven | fitted | settled | 25.6 ms |
+
+The estimate of the first row is the least a full figure takes with these clothes. For less, [bake people into a crowd](crowd.md).
 
 Read the result back:
 
