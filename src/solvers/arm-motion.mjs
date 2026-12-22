@@ -292,6 +292,17 @@ function createCrew(skeleton, options) {
     }) };
   }
 
+  // The arms `x` of the way from one snapshot to the next, on the body of the
+  // nearer one.
+  function between(from, to, x) {
+    const mix = (a, b) => a.isVector3 ? a.clone().lerp(b, x) : MathUtils.lerp(a, b, x);
+    return { ...x < .5 ? from : to, trust: mix(from.trust, to.trust), arms: from.arms.map((a, i) => {
+      const b = to.arms[i], arm = { ...a, tips: a.tips.map((tip, k) => mix(tip, b.tips[k])) };
+      for (const key of ['weight', 'shoulder', 'elbow', 'wrist', 'hinge', 'hand', 'palm']) arm[key] = mix(a[key], b[key]);
+      return Object.assign(arm, { free: smoothstep(arm.weight, 0, .3), a: arm.shoulder.distanceTo(arm.elbow), b: arm.elbow.distanceTo(arm.wrist) });
+    }) };
+  }
+
   // Rows [depth, eight slopes] for everything that is too close, given the
   // detours of both arms. `order` has for each group of parts the direction in
   // which the left arm passes the right one, if known. With `order.loose` only
@@ -445,7 +456,7 @@ function createCrew(skeleton, options) {
     return result;
   }
 
-  return { r, body, squeezed, begin, reach, snapshot, contacts, crossing, bent, passing, remain, detour, finish };
+  return { r, body, squeezed, begin, reach, snapshot, between, contacts, crossing, bent, passing, remain, detour, finish };
 }
 
 function share(turn, weight) {
@@ -678,16 +689,20 @@ export function planArmMotion(skeleton, targets, { from = 0, to, pose, step = 1 
   for (const side of sides) angles[side] = followElbow(tracks[side], { count, dt, controls, w });
 
   // Then the poses along the elbow's path, and the detours they need.
-  const moments = [], turns = [];
+  // An arm in a hurry could pass through the other one from one pose to the
+  // next, so contacts are also felt in between.
+  const moments = [], turns = [], beat = dt / 2;
   let last = null;
   for (let k = 0; k < count; k++) {
     pose?.(time(k));
     const scene = crew.begin(targets(time(k)));
     last = { ...last, ...crew.reach(scene, at(angles, time(k) - from), last) };
     turns.push(last);
-    moments.push(crew.snapshot(scene));
+    const now = crew.snapshot(scene);
+    if (k) moments.push(crew.between(moments.at(-1), now, .5));
+    moments.push(now);
   }
-  const order = passes(crew, moments, dt);
+  const order = passes(crew, moments, beat);
   let way;
   // Not every choice of sides leaves a way through. If the arms still press
   // into each other or dodge wildly, feel the way instead, forwards and
@@ -696,8 +711,8 @@ export function planArmMotion(skeleton, targets, { from = 0, to, pose, step = 1 
   const swapped = swap => ({ order: order.map(row => row.map((side, i) => side && swap.includes(i) ? side.clone().negate() : side)) });
   const felt = back => list => {
     const guard = createGuard(crew), start = [], order = [];
-    for (let n = 0; n < count; n++) {
-      const k = back ? count - 1 - n : n, now = guard.step(list[k], n ? dt : 0);
+    for (let n = 0; n < list.length; n++) {
+      const k = back ? list.length - 1 - n : n, now = guard.step(list[k], n ? beat : 0);
       start[k] = guard.detour.slice();
       order[k] = crew.passing(now, guard.detour);
     }
@@ -708,13 +723,13 @@ export function planArmMotion(skeleton, targets, { from = 0, to, pose, step = 1 
     const list = moments.map(m => ({ ...m, press, outline: { ...m.outline, table: crew.body.dressed(press) } }));
     way = null;
     for (const attempt of tries) {
-      const path = attempt(list), other = makeWay(crew, list, path, { dt, controls, w });
+      const path = attempt(list), other = makeWay(crew, list, path, { dt: beat, controls, w });
       if (!way || other.cost < way.cost) way = Object.assign(other, { list, order: path.order });
       if (way.clash < .004 * (to - from) && way.cost < .085 * (to - from)) break search;
     }
   }
   // Then squeeze out what overlap is left.
-  if (way.clash > 1e-5) way = makeWay(crew, way.list, { order: way.order, from: way.x }, { dt, controls, w }, 10 * firm);
+  if (way.clash > 1e-5) way = makeWay(crew, way.list, { order: way.order, from: way.x }, { dt: beat, controls, w }, 10 * firm);
   const change = way.x;
   for (const [b, turn, place] of saved) {
     b.quaternion.copy(turn);
