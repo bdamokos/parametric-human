@@ -65,8 +65,13 @@ for (const file of folder ? await readdir(folder) : []) {
         assert.ok(p.distanceTo(plain.getVertexPosition(i, q)) < 1e-6);
       }
     }
-    fine.dispose();
-    light.dispose();
+    // A rounded head changes no pose, not even where the free arm comes to rest.
+    const round = assembleHuman(source, { level: 'live', pose }), rounded = skin(round);
+    assert.ok(rounded.geometry.index.count > plain.geometry.index.count && rounded.geometry.index.count < detailed.geometry.index.count);
+    for (let i = 0; i < plain.geometry.attributes.position.count; i++) {
+      assert.ok(rounded.getVertexPosition(i, p).distanceTo(plain.getVertexPosition(i, q)) < 1e-6);
+    }
+    for (const human of [round, fine, light]) human.dispose();
     assert.ok(plain.visible && plain.geometry.index.count);
     h.dispose();
   });
