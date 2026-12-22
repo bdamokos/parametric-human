@@ -380,6 +380,8 @@ function balance(rig, plan, frame) {
   const L = rig.legLength;
   wantedHeight(rig, plan, frame);
   center.y = smoothHeight(rig, plan, p.time);
+  // On real ground the reach of both legs is settled once for the whole route.
+  if (plan.ground) return frame;
   for (const side of sides) {
     const leg = rig[side], foot = feet[side];
     // A swinging foot follows the hips and does not pull them down, except in

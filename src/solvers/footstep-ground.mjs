@@ -182,14 +182,14 @@ const excess = (rig, { feet, center }, bend) => center.y - Math.min(...sides.map
 
 // Look over the whole route once: how each foot swings, then how far the hips
 // must come down for both legs to reach, as one calm curve.
-const TICK = .03;
+const TICK = .02;
 function prepare(rig, plan, frame) {
   plan.steps.forEach((step, i) => planSwing(rig, plan, step, plan.steps[i - 1], frame));
   const need = [];
   for (let i = 0; i <= Math.ceil(plan.duration / TICK); i++) {
     const f = frame(Math.min(plan.duration, i * TICK));
     place(rig, plan, f);
-    need.push(excess(rig, f, 3 + 9 * f.p.ground.edge));
+    need.push(excess(rig, f, 4 + 8 * f.p.ground.edge));
   }
   rig.ready = { drop: above(need, 3e-4) };
 }

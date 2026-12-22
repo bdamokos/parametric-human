@@ -91,7 +91,7 @@ export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
   return Object.assign(profile, solePoints(vertices, ball.z));
 }
 
-// The lowest vertex in each cell of a 14 mm grid. `r` is its height above a
+// The lowest vertex in each cell of a 1 cm grid. `r` is its height above a
 // level floor. Enough to lay the sole on uneven ground.
 export function solePoints(vertices, ball) {
   let floor = Infinity, back = Infinity, front = -Infinity;
@@ -100,7 +100,7 @@ export function solePoints(vertices, ball) {
   for (const v of vertices) {
     const r = v.y + v.toeY - floor, z = v.z + v.toeZ;
     if (r > .035) continue;
-    const key = Math.round(v.x / .014) + ',' + Math.round(z / .014), old = cells.get(key);
+    const key = Math.round(v.x / .010) + ',' + Math.round(z / .010), old = cells.get(key);
     if (!old || r < old.r) cells.set(key, { x: v.x, z, r, y: v.y, along: v.z, toeY: v.toeY, toeZ: v.toeZ });
   }
   const points = [...cells.values()];
