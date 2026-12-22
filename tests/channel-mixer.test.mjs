@@ -38,6 +38,21 @@ test('ambient life leaves every owned channel of the contract alone and drives e
   }
 });
 
+test('a held arm wanders only as far as its owner lets it', () => {
+  const idle = createIdleLife({ seed: 5 }), point = { joints: { shoulder_r: { raise: 80 }, elbow_r: { flex: 10 } } };
+  const raise = (wander, state = {}) => [2, 2.5, 3, 3.5].map(t => {
+    const mixer = createChannelMixer({ layers: { task: { wander } } });
+    mixer.claim('task', { channels: ['arm_r'], at: 0 });
+    return idle.sample(t, { mixer, layers: { task: point }, ...state }).pose.joints.shoulder_r.raise;
+  });
+  assert.deepEqual(raise(0), [80, 80, 80, 80]);
+  const free = raise(1), half = raise(.5);
+  assert.ok(new Set(free).size === 4 && free.every(x => Math.abs(x - 80) < 2));
+  free.forEach((x, i) => assert.ok(Math.abs(half[i] - 80 - (x - 80) / 2) < 1e-9));
+  assert.equal(idle.sample(2, { pose: point }).pose.joints.shoulder_r.raise, free[0]);
+  assert.equal(idle.sample(2, { pose: point, owned: ['arm_r'] }).pose.joints.shoulder_r.raise, 80);
+});
+
 test('ownership covers head, gaze, shoulders and legs, and ambient hips wait for the legs', () => {
   const idle = createIdleLife({ seed: 5 });
   idle.setViewer(0, { yaw: 30, pitch: 5, distance: 2 });
