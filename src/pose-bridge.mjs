@@ -8,7 +8,7 @@ import { aimAngles, createGazeDriver, gazeOf, steadyEyes } from './gaze.mjs';
 import { createHelperDriver } from './helpers.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
-import { contactSurfaces } from './shared/cloth.mjs';
+import { contactSurfaces, motionStates } from './shared/cloth.mjs';
 import { restHands } from './shared/lap-hands.mjs';
 import { rhythmFromDirection } from './shared/scapulohumeral.mjs';
 import { groundPose } from './support-fit.mjs';
@@ -284,7 +284,14 @@ export function createPoseBridge(figure, options = {}) {
   const shared = shareArms(bones, apply, settleArms);
   function setPose(entry, level) {
     const controls = figure.updateControls?.(entry, level);
-    const state = groundPose(figure, shared.apply, entry, options);
+    // The seat bears trousers as it presses them.
+    const worn = entry.seat && motionStates.get(figure);
+    const state = groundPose(figure, worn ? pose => {
+      const applied = shared.apply(pose);
+      worn.sit();
+      return applied;
+    } : shared.apply, entry, options);
+    if (worn) worn.sit(false);
     return { ...state, ...look(entry), ...controls };
   }
   return Object.assign(setPose, { settleArms: shared.settleArms });

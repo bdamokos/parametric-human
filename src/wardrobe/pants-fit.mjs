@@ -112,10 +112,10 @@ function jointBends({ bones, boneInverses }, legs) {
   };
 }
 
-// Pack the four bend regions once. Most points on the cloth never
+// Pack the five bend regions once. Most points on the cloth never
 // need a posed correction and the weights depend only on the draft.
 function bendRegions(fit, waist, rim, stitches) {
-  const { legs, cap, rise, shorts } = fit, hip = legs[0].hip;
+  const { legs, cap, rise, fork, shorts, under } = fit, hip = legs[0].hip;
   const regions = [];
   for (const { id, x, d, z, relief, overlap } of stitches) {
     const s = d - cap, side = x < 0 ? 1 : 0;
@@ -124,7 +124,10 @@ function bendRegions(fit, waist, rim, stitches) {
     const hike = fit.hike * smoothstep(-z, -.004, .064) * smoothstep(d - rise, .135, .245);
     const separate = shorts ? 0 : smoothstep(d, .244, .367) * (1 - smoothstep(s, 0, .130))
       * (1 - smoothstep(abs(x), .022, .095)) * clamp(x / .004, -1, 1) * .013;
-    if (!(lap || inner || separate || hike)) continue;
+    // Loose cloth under the thigh, down to where the seat ends.
+    const slack = smoothstep(d, fork - .03, fork + .05) * (1 - smoothstep(s, -.17, -.05));
+    const press = slack && .88 * slack * max(0, under(side, d) - .006 - z);
+    if (!(lap || inner || separate || hike || press)) continue;
     const drop = d - waist, turn = smoothstep(drop, 0, shorts ? .169 : .238);
     const start = rim.front + .014 - .026 * (x / hip.x) ** 2, u = drop / (.445 - waist);
     // Let the inside of the saddle turn down before the thigh. Holding
@@ -134,7 +137,7 @@ function bendRegions(fit, waist, rim, stitches) {
     const forward = lerp(start, hip.z + .318, .48 * u + .52 * u * u) + relief * (1 - turn)
       - (shorts ? .016 * Math.sin(Math.PI * u) : .016 * inset);
     regions.push({ id, side, across: smoothstep(x, -.078, .078), z, d, turn, forward, overlap,
-      lap, inner, hike, separate });
+      lap, inner, hike, separate, press });
   }
   return regions;
 }
@@ -192,11 +195,13 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
   });
   function fold(angles, flex, lift, bend, lean) {
     const bisect = angles.map((angle, i) => angle - .5 * flex[i] * MathUtils.DEG2RAD);
+    const seated = lift[0] * lift[1];
     for (let i = 0; i < regions.length; i++) {
       const point = regions[i], { side, across } = point, raise = lerp(lift[1], lift[0], across);
       const lap = raise * point.lap, separate = raise * point.separate;
       const inner = bend[side] * point.inner, hike = bend[side] * point.hike;
-      if (!(lap || inner || separate || hike)) continue;
+      const press = seated * point.press;
+      if (!(lap || inner || separate || hike || press)) continue;
       skin.read(i, p);
       start.copy(p);
       if (lap) {
@@ -220,6 +225,11 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
         // of a short leg up along the thigh. The front hangs free.
         p.y += hike * Math.cos(angles[side]);
         p.z -= hike * Math.sin(angles[side]);
+      }
+      if (press) {
+        // The weight of a sitter flattens it between the thigh and the seat.
+        p.y += press * Math.sin(angles[side]);
+        p.z += press * Math.cos(angles[side]);
       }
       p.x += separate;
       skin.write(i, p.x - start.x, p.y - start.y, p.z - start.z, .26);
