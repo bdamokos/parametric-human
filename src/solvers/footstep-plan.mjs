@@ -1,6 +1,7 @@
 // Floor geometry and timing, independent of animation state. Lengths in metres,
 // times in seconds. Facing +Z, anatomical right is -X. Positive yaw turns right.
 import { CatmullRomCurve3, Vector3 } from 'three';
+import { sampleGait } from './motor-variability.mjs';
 import { naturalSpeed, walkingProfile } from './walking-profile.mjs';
 
 export const degree = Math.PI / 180;
@@ -142,7 +143,7 @@ function pace(walk, { transfer, distance, legLength, preferred, speed, slow, adv
   const ramp = smooth((distance * REFERENCE_LEG / legLength - 2) / 5);
   const items = walk.map((step, i) => {
     const before = landed;
-    landed += step.advance;
+    landed += step.even ?? step.advance;
     const next = (before + landed) / 2, span = [centre, i === last ? distance : next];
     centre = span[1];
     const swing = step.from.position.distanceTo(step.to.position) / preferred;
@@ -179,10 +180,12 @@ export function buildPlan({
   leftFoot, rightFoot, weightBias = 0, waypoints = [], armSwing = true,
   stanceWidth = clamp(.25 * legLength, .18, .24), enableApa = true, apaDuration,
   headLead = true, speed = naturalSpeed(legLength), stepWidth, profile = 'adult',
+  variability = 0, seed = 0,
 }) {
   if (!(legLength > 0 && Number.isFinite(legLength)) || !Number.isFinite(startYaw)
     || !(Math.abs(weightBias) <= 1) || !(stanceWidth >= .15 && stanceWidth <= legLength * .55))
     throw RangeError('Invalid leg length, yaw, weight bias or stance width');
+  if (!(variability >= 0 && variability <= 3)) throw RangeError('Expected variability from 0 to 3');
   if (apaDuration !== undefined && !Number.isFinite(apaDuration)) throw RangeError('Invalid APA duration');
   if (!(Number.isFinite(speed) && speed > 0)) throw RangeError('Expected positive walking speed');
   // Step length and cadence both increase with dimensionless speed. Bound
@@ -225,15 +228,15 @@ export function buildPlan({
   let yaw = startYaw;
   const steps = [];
   // Geometry first. Timing needs the whole route.
-  const place = (to, kind, advance = 0, roll = 0) => {
+  const place = (to, kind, advance = 0, roll = 0, vary = null) => {
     const from = feet[side], support = feet[other(side)];
     const arc = swingPath(from, to, support, side, passingWidth);
     const duration = .36 + .14 * Math.min(1, from.position.distanceTo(to.position) / preferred)
       + .08 * Math.abs(to.yaw - from.yaw);
     feet[side] = to;
     yaw = (feet.left.yaw + feet.right.yaw) / 2;
-    steps.push({ side, from, to, support, arc, kind, advance, roll, slow: 1, duration,
-      knot: { center: midpoint(to.position, support.position), yaw, twist: -sign(side) * roll } });
+    steps.push({ side, from, to, support, arc, kind, advance, roll, vary, slow: 1, duration,
+      knot: { center: midpoint(to.position, support.position), yaw, twist: -sign(side) * roll, swing: 1 + (vary?.swing ?? 0) } });
     side = other(side);
   };
   const pivot = (center, facing) => {
@@ -256,6 +259,13 @@ export function buildPlan({
     // lateral adjustment as a single opening move and a gather.
     if (!micro && Math.abs(heading - yaw) > 65 * degree) pivot(origin, heading);
     const lengths = micro ? [distance] : strides(distance, preferred);
+    // No two steps alike. What one step gains the others give back, so the
+    // walk still ends on its mark.
+    const vary = lengths.map((_, i) => variability && i && i < lengths.length - 1 ? sampleGait(i, { seed, amount: variability }) : null);
+    const extra = lengths.map((length, i) => vary[i] ? length * vary[i].length : 0);
+    const spare = extra.reduce((a, b) => a + b, 0) / Math.max(1, lengths.length - 2);
+    const even = [...lengths];
+    vary.forEach((v, i) => { if (v) lengths[i] += extra[i] - spare; });
     let s = 0;
     for (let i = 0; i < lengths.length; ++i) {
       s += lengths[i];
@@ -267,7 +277,7 @@ export function buildPlan({
       angle = yaw + delta(angle - yaw);
       const center = last ? goal : path.at(u);
       // Gather to the standing width at either end of the route.
-      const radius = last ? half : stepWidth / 2;
+      const radius = last ? half : Math.max(.045, stepWidth / 2 * (1 + (vary[i]?.width ?? 0)));
       const foot = plant(center, angle, side, radius);
       const support = feet[other(side)];
       // A sharp bend or a combined side-step and contrary turn can put the
@@ -278,7 +288,10 @@ export function buildPlan({
       }
       const amplitude = micro ? 0 : clamp(lengths[i] / preferred)
         * clamp(Math.cos(delta(angle - tangent)));
-      place(plant(center, angle, side, radius), micro ? 'adjust' : 'walk', lengths[i], amplitude);
+      place(plant(center, angle, side, radius), micro ? 'adjust' : 'walk', lengths[i], amplitude, vary[i]);
+      // The rhythm comes from the even walk, so a longer step is a faster one
+      // and the timing keeps its own measured variation.
+      if (vary[i]) steps.at(-1).even = even[i];
       if (last) {
         place(plant(goal, angle, side), 'close');
         pivot(goal, finish);
@@ -302,6 +315,10 @@ export function buildPlan({
     const last = steps.findLastIndex(step => step.kind === 'walk');
     cruise = pace(steps.slice(first, last + 2), { transfer, distance, legLength, preferred, speed,
       slow: bend(path, legLength), advance: first ? 0 : lean });
+  }
+  for (const step of steps) if (step.vary) {
+    step.duration *= 1 + step.vary.duration;
+    delete step.even;
   }
   // `settle` is where the first step takes over. Its own double support is
   // the tail of the initiation, so that toe-off falls exactly on apa.end.
@@ -339,7 +356,7 @@ export function buildPlan({
   // gathering use the route tangents, independently of toe orientation.
   for (const [i, step] of steps.entries()) {
     if (step.kind === 'walk' && steps[i + 1]?.kind === 'walk')
-      step.to.yaw -= sign(step.side) * 4 * degree * step.roll;
+      step.to.yaw -= (sign(step.side) * 4 + (step.vary?.yaw ?? 0)) * degree * step.roll;
   }
   return { kind, apa, cruise, headLead, profile, gait,
     startFoot: steps[0]?.side ?? null, legLength, preferred, speed, stanceWidth, stepWidth, weightBias,
