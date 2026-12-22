@@ -134,11 +134,13 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     const deep = Float64Array.from(sheet.ids, i => inset[i] > .12 ? inset[i] : rim.reduce((least, j) => min(least, hypot(P[3 * i] - P[3 * j], P[3 * i + 1] - P[3 * j + 1], P[3 * i + 2] - P[3 * j + 2])), inset[i]));
     const tight = Float64Array.from(sheet.ids, (i, n) => smoothstep(inset[i] - deep[n], .01, .03));
     const collar = Float64Array.from(sheet.ids, (i, n) => P[3 * i + 1] > joint.y - .2 && side * P[3 * i] < abs(joint.x) ? 1 - smoothstep(deep[n], .008, .055) : 0);
+    // The hem of a short sleeve stays round the arm.
+    const end = min(.24, sheet.ids.reduce((far, i) => sleeved(i) > .5 ? max(far, down(i)) : far, 0) - .02);
     const hold = Float64Array.from(sheet.ids, (i, n) => {
       const x = side * P[3 * i], y = P[3 * i + 1];
       let h = max(1 - smoothstep(x, 0, .06), .99 * collar[n]);
       if (y < belt + .1 && x < 1.4 * abs(joint.x)) h = max(h, grips ? 1 - smoothstep(y - belt, .02, .06) : .15);
-      if (x > .9 * abs(joint.x)) h = max(h, sleeved(i) * smoothstep(down(i), .16, .24));
+      if (x > .9 * abs(joint.x)) h = max(h, sleeved(i) * smoothstep(down(i), end - .08, end));
       return h;
     });
     // The cloth of the side panel from the waist up to the armpit.
