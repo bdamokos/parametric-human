@@ -40,10 +40,10 @@ class Front:
         skin, start = tree(source, rest), rest[source.body, 1].min()-.05
         depth = np.array([[(skin.ray_cast(Vector((x*MM, start, level+z*MM)), Vector((0, 1, 0)))[0] or (0, .1, 0))[1]
                            for z in self.z] for x in self.x])
-        kernel = np.exp(-.5*(np.arange(-3, 4)*GRID/2.5)**2)
+        kernel = np.exp(-.5*(np.arange(-6, 7)*GRID/5)**2)
         kernel /= kernel.sum()
         for axis in (0, 1):
-            depth = np.apply_along_axis(lambda row: np.convolve(np.pad(row, 3, 'edge'), kernel, 'valid'), axis, depth)
+            depth = np.apply_along_axis(lambda row: np.convolve(np.pad(row, 6, 'edge'), kernel, 'valid'), axis, depth)
         self.depth = depth
 
     def __call__(self, x, z):
@@ -73,7 +73,7 @@ def raised(front, x, z, share, fold):
     out = np.zeros((len(x), 3))
     out[:, 2] = up*MM
     # The brow takes part of its own thickness along.
-    out[:, 1] = .75*(front(x, z+up)-front(x, z))-1.1*MM*fold*folds(z)
+    out[:, 1] = .7*(front(x, z+up)-front(x, z))-1.1*MM*fold*folds(z)
     return out
 
 
