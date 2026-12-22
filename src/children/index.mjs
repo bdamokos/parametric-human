@@ -7,13 +7,12 @@ import { contract } from '../contract.mjs';
 import { library as people } from '../library.mjs';
 import { finite } from '../math.mjs';
 import { textile } from '../wardrobe/textiles.mjs';
-import { statures } from './stature-data.mjs';
+import { childStature } from './sample.mjs';
 import survey from './survey-data.mjs';
 
 export { measureChild, pressButton } from './reach.mjs';
+export { childAges, childBase, childRecipe, childRegion, childStature, drawChild, statureRegions } from './sample.mjs';
 export { survey };
-export const statureRegions = Object.freeze(Object.keys(statures));
-export const childAges = Object.freeze([4, 7, 10, 13]);
 
 const key = contract.asset.userDataKey;
 
@@ -34,19 +33,6 @@ export const childHair = Object.freeze(['textured_crop', 'side_part', 'short', '
   'ponytail', 'low_ponytail', 'twin_braids', 'side_braid', 'half_up', 'long_straight', 'short_curls', 'curly_bob', 'afro', 'twist_out']);
 
 const own = (table, name) => Object.hasOwn(table, name);
-
-// Mean stature in metres today. Leave out the sex for the mean of both. The
-// source starts at five years. Younger children keep their survey share of a
-// five-year-old's stature.
-export function childStature(age, { sex, region = 'western' } = {}) {
-  if (!childAges.includes(age)) throw new RangeError('Expected an age of ' + childAges.join(', '));
-  if (!own(statures, region)) throw new RangeError('Unknown region ' + region + '. Expected ' + statureRegions.join(', '));
-  if (sex !== undefined && !['boys', 'girls'].includes(sex)) throw new RangeError("Expected sex as 'boys' or 'girls'");
-  const mean = at => (sex ? [sex] : ['boys', 'girls']).reduce((sum, key, _, { length }) => sum + statures[region][key][at] / length, 0);
-  if (age >= 5) return mean(age);
-  const [four, seven] = [4, 7].map(at => survey.dimensions[at].stature[0]);
-  return mean(5) * four / (four + (seven - four) / 3);
-}
 
 // Options of planFootsteps for the walk of a child of this age. Strides vary
 // more from one to the next than an adult's, most in the youngest.
@@ -78,7 +64,7 @@ export function assembleChild(base, { outfit, colors = {}, hair = 'textured_crop
   const style = typeof hair === 'string' ? hair : hair?.id;
   if (!childHair.includes(style)) throw new RangeError('Unknown hairstyle ' + style + ' for a child');
   const mean = meta.nativeHeight, height = finite(stature ?? childStature(meta.age), 'stature');
-  if (Math.abs(height / mean - 1) > .2) throw new RangeError('Expected a stature within 20% of ' + mean + ' m for this age');
+  if (Math.abs(height / mean - 1) > .25) throw new RangeError('Expected a stature within 25% of ' + mean + ' m for this age');
 
   // Only the chosen outfit goes on.
   const dressed = scene.clone();

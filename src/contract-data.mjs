@@ -770,12 +770,29 @@ export default {
       "childGait",
       "assembleChild",
       "measureChild",
-      "pressButton"
+      "pressButton",
+      "childBase",
+      "childRecipe",
+      "childRegion",
+      "drawChild"
+    ],
+    "./children/sample": [
+      "childAges",
+      "childBase",
+      "childRecipe",
+      "childRegion",
+      "childStature",
+      "drawChild",
+      "statureRegions"
     ],
     "./solvers/hand-holding": [
       "claspHands",
       "planHandInHand",
       "evaluateHandInHand"
+    ],
+    "./solvers/queue": [
+      "planQueue",
+      "evaluateQueue"
     ],
     "./solvers/sit-to-stand": [
       "planSitToStand",

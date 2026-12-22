@@ -1,0 +1,106 @@
+// Children as plain data: age, stature and what they wear. No Three.js, so this
+// also runs in a worker. Metres and years.
+import { statures } from './stature-data.mjs';
+import survey from './survey-data.mjs';
+
+export const statureRegions = Object.freeze(Object.keys(statures));
+export const childAges = Object.freeze([4, 7, 10, 13]);
+const [youngest, oldest] = [3.5, 13.5];
+
+const own = (table, name) => Object.hasOwn(table, name);
+const between = (x, knots, value) => {
+  let i = 1;
+  while (i < knots.length - 1 && x > knots[i]) i++;
+  const [a, b] = [knots[i - 1], knots[i]], t = (x - a) / (b - a);
+  return value(a) * (1 - t) + value(b) * t;
+};
+const surveyed = (age, k) => between(age, childAges, at => survey.dimensions[at].stature[k]);
+
+function checkAge(age) {
+  if (!(age >= youngest && age <= oldest)) throw new RangeError('Expected an age from ' + youngest + ' to ' + oldest);
+}
+
+// The base that a child of this age is made from.
+export function childBase(age) {
+  checkAge(age);
+  return childAges.reduce((best, at) => Math.abs(at - age) < Math.abs(best - age) ? at : best);
+}
+
+// Mean stature in metres today. Leave out the sex for the mean of both. The
+// source starts at five years. Younger children keep their survey share of a
+// five-year-old's stature.
+export function childStature(age, { sex, region = 'western' } = {}) {
+  checkAge(age);
+  if (!own(statures, region)) throw new RangeError('Unknown region ' + region + '. Expected ' + statureRegions.join(', '));
+  if (sex !== undefined && !['boys', 'girls'].includes(sex)) throw new RangeError("Expected sex as 'boys' or 'girls'");
+  const mean = at => (sex ? [sex] : ['boys', 'girls']).reduce((sum, key, _, { length }) => sum + statures[region][key][at] / length, 0);
+  return age < 5 ? mean(5) * surveyed(age, 0) / surveyed(5, 0) : between(age, [5, 7, 10, 13], mean);
+}
+
+// Countries by the regions of the stature data. Whole continents and anything
+// else fall back to the names below.
+const countries = Object.fromEntries(Object.entries({
+  western: 'AND AUT BEL CHE CYP DEU DNK ESP FIN FRA GBR GRC GRL IRL ISL ISR ITA LUX MLT NLD NOR PRT SWE AUS CAN NZL USA',
+  eastern_europe: 'ALB BIH BGR BLR CZE EST HRV HUN LTU LVA MDA MKD MNE POL ROU RUS SRB SVK SVN UKR',
+  middle_east_north_africa: 'ARE ARM AZE BHR DZA EGY GEO IRN IRQ JOR KAZ KGZ KWT LBN LBY MAR MNG OMN PSE QAT SAU SYR TJK TKM TUN TUR UZB YEM',
+  east_asia: 'CHN IDN KHM LAO LKA MDV MMR MYS PHL PRK THA TLS TWN VNM',
+  asia_pacific: 'BRN JPN KOR SGP',
+  latin_america: 'ARG ATG BHS BLZ BMU BOL BRA BRB CHL COL CRI CUB DMA DOM ECU GRD GTM GUY HND HTI JAM KNA LCA MEX NIC PAN PER PRI PRY SLV SUR TTO URY VCT VEN',
+  oceania: 'ASM COK FJI FSM KIR MHL NIU NRU PLW PNG PYF SLB TKL TON TUV VUT WSM',
+  south_asia: 'AFG BGD BTN IND NPL PAK',
+  sub_saharan_africa: 'AGO BDI BEN BFA BWA CAF CIV CMR COD COG COM CPV DJI ERI ETH GAB GHA GIN GMB GNB GNQ KEN LBR LSO MDG MLI MOZ MRT MUS MWI NAM NER NGA RWA SDN SEN SLE SOM STP SWZ SYC TCD TGO TZA UGA ZAF ZMB ZWE',
+}).flatMap(([region, codes]) => codes.split(' ').map(code => [code, region])));
+export const childRegion = population => own(statures, population) ? population
+  : countries[population] ?? ({ europe: 'western', eu: 'western' }[population] ?? 'world');
+
+// Colouring for skin tones 1 (light) to 5 (dark), and clothes. Our own choices.
+const COLOURING = [
+  { skin: ['#e8b99c', '#e6b597', '#dfae90'], hair: ['#4a3425', '#3a2a1e', '#5a3f2b'], eyes: ['#6b5138', '#4c3826', '#5f6a55'] },
+  { skin: ['#d9a27d', '#cf9670', '#d4a17c'], hair: ['#33251b', '#241a15', '#3f2d20'], eyes: ['#5a4330', '#4c3826'] },
+  { skin: ['#c08a62', '#b8835e', '#a9754f'], hair: ['#241a15', '#1c1613'], eyes: ['#4c3826', '#3a2a1e'] },
+  { skin: ['#96643f', '#8d5f42', '#7a4e33'], hair: ['#1b1512', '#231a15'], eyes: ['#35261b', '#2c2019'] },
+  { skin: ['#66412b', '#5d3b29', '#4a2e20'], hair: ['#171210', '#1b1512'], eyes: ['#2c2019', '#261b15'] },
+];
+const FAIR = { hair: ['#c39a63', '#b98d55', '#8a5f3a', '#6d4a2f', '#a35a32'], eyes: ['#5d7f95', '#6b8a9c', '#6d8272'] };
+const STYLES = {
+  female: { straight: ['bob', 'french_bob', 'lob', 'ponytail', 'low_ponytail', 'twin_braids', 'side_braid', 'half_up', 'long_straight'], coiled: ['afro', 'twist_out', 'short_curls', 'twin_braids'] },
+  male: { straight: ['textured_crop', 'textured_crop', 'side_part', 'short'], coiled: ['short_curls', 'afro', 'textured_crop'] },
+};
+const TOPS = ['#4f7f8f', '#c7843f', '#a8485a', '#6f8f5a', '#8c9299', '#3f5f8a', '#d2b24c', '#7a6a9a', '#b9563a', '#e2ddd0'];
+const JACKETS = ['#c2512f', '#2f5d8a', '#3f6b4f', '#7a3550', '#d0a23a', '#2e3542'];
+const BOTTOMS = { sweatshirt: ['#3a4152', '#5b6470', '#2b2f36', '#6d6252'], hoodie: ['#3f5a7a', '#2f4661', '#54708c'],
+  dress: ['#2c3040', '#5a5f66', '#3b2f3f'], jacket: ['#56503f', '#3a4152', '#2f4661'] };
+
+// One child, drawn with `random`, a function that gives numbers from 0 to 1.
+// `ages` is [from, to], `region` a stature region, a country code or a
+// population of the sampler, and `look` { tone, fair, coiled } if you have one.
+// It always takes the same numbers from `random`.
+export function drawChild(random, { ages = [youngest, oldest], sex, region = 'western', look } = {}) {
+  const [from, to = from] = [ages].flat();
+  checkAge(from);
+  checkAge(to);
+  if (from > to) throw new RangeError('Expected ages as [from, to]');
+  if (sex !== undefined && !['female', 'male'].includes(sex)) throw new RangeError('Expected sex female or male');
+  const u = Array.from({ length: 14 }, () => random()), pick = (list, x) => list[Math.floor(x * list.length)];
+  const age = from + (to - from) * u[0], gender = sex ?? (u[1] < .5 ? 'female' : 'male');
+  // Statures vary as much around the mean as in the survey.
+  const z = Math.max(-2.2, Math.min(2.2, Math.sqrt(-2 * Math.log(Math.max(u[2], 1e-9))) * Math.cos(2 * Math.PI * u[3])));
+  const mean = childStature(age, { sex: gender === 'female' ? 'girls' : 'boys', region: childRegion(region) });
+  const stature = mean * (1 + z * surveyed(age, 1) / surveyed(age, 0));
+  const { tone, fair, coiled } = look ?? { tone: 1 + Math.floor(5 * u[4]), fair: u[5] < .4 && u[4] < .3, coiled: u[4] > .6 };
+  const colours = { ...COLOURING[tone - 1], ...fair && FAIR };
+  const outfit = pick(gender === 'female' ? ['sweatshirt', 'hoodie', 'dress', 'dress', 'jacket'] : ['sweatshirt', 'hoodie', 'hoodie', 'jacket'], u[6]);
+  const top = pick(outfit === 'jacket' ? JACKETS : TOPS, u[7]), colors = { top, bottom: pick(BOTTOMS[outfit], u[8]) };
+  if (outfit !== 'jacket') colors.trim = top;
+  return { sex: gender, age, dimensions: { stature }, child: { base: childBase(age), outfit, colors,
+    hair: { id: pick(STYLES[gender][coiled ? 'coiled' : 'straight'], u[9]), color: pick(colours.hair, u[10]) },
+    skinHex: pick(colours.skin, u[11]), irisHex: pick(colours.eyes, u[12]) } };
+}
+
+// Options of assembleChild for a child that was drawn. Load the base of the age
+// in `person.child.base`.
+export function childRecipe({ child, dimensions }) {
+  if (!child) throw new TypeError('This person is not a child');
+  const { base, ...recipe } = child;
+  return { ...recipe, stature: dimensions.stature };
+}
