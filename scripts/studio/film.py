@@ -792,7 +792,9 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
             if entry.get('strands'):
                 for k, strands in enumerate(entry['strands']):
                     show(grown(folder, mesh['name']+' strands '+str(k), strands, level['hairs']))
-                replaced.add(i)
+                # Hair stands in for its cards, down grows on the skin.
+                if spec.get('role') != 'skin':
+                    replaced.add(i)
             elif name.startswith('Hair_') and name.endswith('_cards') or name == 'Facial_hair' and 'uv0' in shape['layers']:
                 colors = shape['layers']['paint'].ravel().tolist() if 'paint' in shape['layers'] else None
                 cards = dict(flat[i], colors=colors, maps={'uv': shape['layers']['uv0']})

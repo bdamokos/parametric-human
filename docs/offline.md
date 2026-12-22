@@ -119,7 +119,7 @@ mesh.userData.film = {
   surface: { subsurface_weight: .4, subsurface_radius: .003, coat_weight: 1 },
   // Relief in metres along the normal, or a list of them to add up.
   displacement: { map: texture, scale: .0004, mid: .5 },
-  // Curves drawn instead of the mesh, in metres.
+  // Curves in metres, drawn instead of the mesh, or on it where it is skin.
   strands: human => ({ space: 'world', points, counts, radius: [.00004, .00001], melanin: .8, roughness: .28 }),
   // Meshes that the live figure doesn't have, placed in the world.
   meshes: human => [finerCornea, finerIris],
