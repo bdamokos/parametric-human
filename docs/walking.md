@@ -30,7 +30,7 @@ On an assembled figure the solver reads the sole of the shoe or bare foot the fi
 | --- | --- | --- | --- |
 | `height(x, z)` | m | required | Height of the surface. It may return all four fields in one object. |
 | `normal` | direction | from the heights | Upward normal, `[x, y, z]` or `{ x, y, z }`. The feet are placed on the heights. `normal` only sets the slope that grip must hold, for heights too coarse to show it. |
-| `sink` | m | 0 | How far a loaded sole presses in, at most 0.4 m |
+| `sink` | m | 0 | How far a loaded sole presses in, at most 0.2 m |
 | `friction` | – | 0.8 | Dry floor 0.8, wet tiles about 0.3, wet ice about 0.1 |
 
 Four functions return a height callback. They face +Z, and a walk from the origin meets them after `start` metres.
@@ -68,7 +68,7 @@ The figure looks for footholds along the whole route before the first step. It s
 | `knee` | degrees | 110 | Furthest the knee bends under load in comfort |
 | `balance` | 0 to 1 | 1 | 1 is steady. Less gives shorter, flatter steps with more time on both feet. |
 | `weaker` | – | none | `{ side, strength, ankle, knee }`. Here `strength` is a share of the other leg, from 0 to 1. The figure limps, and takes stairs with both feet on each tread when one leg needs it. |
-| `spread`, `seed` | – | 0 | `spread: 1` draws a person from the range found at that age. The same seed gives the same person. |
+| `spread`, `seed` | – | 0, the seed of the walk | `spread: 1` draws a person from the range found at that age. The same seed gives the same person. |
 
 `typicalWalker(options)` returns the completed record, which is also on `route.walker`. A sporty 80-year-old is `{ age: 80, speed: 1.35, strength: 1.6 }`.
 

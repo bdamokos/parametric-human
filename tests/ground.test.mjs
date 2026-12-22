@@ -71,6 +71,41 @@ test('footholds fall whole on the treads and the stride adapts before them', () 
   }
 });
 
+test('odd routes and grounds hold up', () => {
+  const human = assembleHuman(syntheticHuman()), { skeleton } = human;
+  // Nowhere to go, on a raised floor: stand still on it.
+  for (const height of [0, 1]) {
+    const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 0 }, ground: () => height });
+    const { pelvis, feet } = evaluateLocomotionPose(skeleton, plan, 0);
+    assert.ok(pelvis.y > height + .5 && feet.left.planted);
+    assert.equal(assessRoute(skeleton, plan).clearance, null);
+  }
+  // A frame does not depend on the frames asked for before it.
+  const stairs = () => planFootsteps({ skeleton, targetPos: { x: 0, z: 4 }, ground: groundStairs() });
+  for (const step of stairs().steps.slice(1, 7)) {
+    const plan = stairs(), time = (step.lift + step.land) / 2, ankle = () => evaluateLocomotionPose(skeleton, plan, time).feet[step.side].ankle.clone();
+    assert.ok(ankle().distanceTo(ankle()) < 1e-9);
+  }
+  // Sharp turns at a waypoint: the feet take turns and land clear of each other.
+  for (const route of [
+    { targetPos: { x: 1.7, z: 2.6 }, waypoints: [{ x: -.5, z: 1.3 }, { x: .2, z: 0 }] },
+    { targetPos: { x: 2.4, z: .8 }, waypoints: [{ x: -1.8, z: -.8 }], startYaw: 1.4 },
+    { targetPos: { x: -1, z: 1.6 }, waypoints: [{ x: 1.5, z: -1.5 }] },
+  ]) for (const ground of [undefined, () => 0]) {
+    const walk = planFootsteps({ legLength, variability: 0, ground, ...route }).steps.filter(s => s.kind === 'walk');
+    walk.forEach((s, i) => assert.ok((!i || s.side !== walk[i - 1].side) && s.to.position.distanceTo(s.support.position) > .09));
+  }
+  // The walk ends on its mark, whatever the stones there.
+  for (let seed = 0; seed < 6; seed++) {
+    const { feet, targetPos } = planFootsteps({ legLength, targetPos: { x: 0, z: 3 }, ground: groundCobbles({ seed, start: .5 }) });
+    assert.ok(Math.abs(targetPos.x) < 1e-9 && Math.abs(feet.left.position.x + feet.right.position.x) < 1e-9);
+  }
+  class Wet { grip = .1; height() { return 0; } friction() { return this.grip; } sink() { return .05; } }
+  const { steps } = planFootsteps({ legLength, targetPos: { x: 0, z: 3 }, ground: new Wet() });
+  assert.ok(steps[1].slip > .5 && steps[1].sink === .05);
+  assert.throws(() => typicalWalker({ weaker: { side: 'left', knee: NaN } }), RangeError);
+});
+
 test('ice asks for shorter steps, a flatter foot and longer on both, only where it lies', () => {
   const targetPos = { x: 0, z: 9 }, options = { legLength, targetPos, variability: 0 };
   const icy = planFootsteps({ ...options, ground: { height: () => 0, friction: (x, z) => z > 4.5 ? .1 : .8 } });

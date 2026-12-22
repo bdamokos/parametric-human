@@ -62,14 +62,16 @@ export function planHandrail({ skeleton, route, points, radius = .02, side } = {
   const reach = (i, s) => grip(plan, s, middle(i)).wrist.distanceTo(path[last(i)]) / length;
   // Furthest hold ahead that leaves the elbow a little bent.
   const ahead = i => {
-    const s = beside(i);
-    let d = .36;
-    while (d > -.1 && !(reach(i, s + forward * d) < .955)) d -= .02;
+    const s = beside(i), body = middle(i);
+    let d = .67 * length;
+    while (d > -.2 * length && !(reach(i, s + forward * d) < .955)) d -= .04 * length;
     const to = clamp(s + forward * d, .05, rail.length - .05);
+    // Not across the body.
+    if (pointAt(rail, to).sub(body).dot(path[last(i)].clone().sub(body).setY(0)) < 0) return null;
     return reach(i, to) < .965 ? to : null;
   };
   // Let go beside the hip, at arm's length, or with the arm folded up.
-  const tired = (i, s) => forward * (beside(i) - s) > .08 || reach(i, s) > .975 || reach(i, s) < .43;
+  const tired = (i, s) => forward * (beside(i) - s) > .15 * length || reach(i, s) > .975 || reach(i, s) < .43;
   // How the hand lies on the rail: the slant and roll a wrist can keep longest.
   const settle = (from, s) => {
     let end = from;
@@ -79,8 +81,8 @@ export function planHandrail({ skeleton, route, points, radius = .02, side } = {
       pose(i);
       for (const o of options) {
         if (o.end < i) continue;
-        const error = hold(skeleton, plan, grip(plan, s, middle(i), o)).orientationError;
-        if (error > .05) o.end = Math.max(from, i - 3);
+        const held = hold(skeleton, plan, grip(plan, s, middle(i), o)), error = held.orientationError;
+        if (error > .05 || held.positionError > .001) o.end = Math.max(from, i - 3);
         else o.worst = Math.max(o.worst, error);
       }
     }
@@ -91,13 +93,17 @@ export function planHandrail({ skeleton, route, points, radius = .02, side } = {
   let i = MOVE, s = null;
   // Take hold as soon as the body has come close enough.
   for (; i < n; i++) if ((s = ahead(i)) !== null && forward * (s - beside(i)) > .04) break;
-  while (s !== null && i < n) {
+  let free = 0;
+  while (i < n) {
+    if (plan.holds.length && i - free > 2 * MOVE) break;
+    if (s === null) { s = ahead(++i); continue; }
     const { slant, roll, end } = settle(i, s);
-    if (end - i < 6 && plan.holds.length === 0) { s = ahead(++i); continue; }
+    // A hold too short to be one: reach again a little later.
+    if (end < n - 1 && end - i < 5) { s = ahead(i += 2); continue; }
     const next = end < n - 1 ? ahead(end + MOVE) : null;
-    plan.holds.push({ s, slant, roll, from: i * STEP, move: MOVE * STEP, until: end < n - 1 ? end * STEP : Infinity });
+    plan.holds.push({ s, slant, roll, from: i * STEP, move: (plan.holds.length ? i - free : MOVE) * STEP, until: end < n - 1 ? end * STEP : Infinity });
     if (next === null || forward * (next - s) < .12) break;
-    i = end + MOVE; s = next;
+    free = end; i = end + MOVE; s = next;
   }
   // No last touch that would end as soon as it began.
   if (plan.holds.length > 1 && Math.min(plan.holds.at(-1).until, route.duration) - plan.holds.at(-1).from < .3) plan.holds.pop();
@@ -215,6 +221,7 @@ function frame(finger, palm) {
 
 // Call after evaluateLocomotionPose for the same second.
 export function evaluateHandrail(skeleton, plan, seconds) {
+  if (!Number.isFinite(seconds)) throw new TypeError('Expected time in seconds');
   const { holds, key } = plan, time = Math.max(0, seconds);
   let i = holds.findLastIndex(h => time >= h.from - h.move);
   if (i < 0) return { side: plan.side, hold: null, weight: 0, position: null };

@@ -59,6 +59,8 @@ for (const base of ['female', 'male']) {
       assert.ok(speed < 3.5, 'the hand moves at ' + speed + ' m/s');
       const far = line.map(p => p.clone().setX(3 * p.x));
       assert.equal(planHandrail({ skeleton, route, points: far }).holds.length, 0);
+      // The far hand does not reach across the body.
+      assert.equal(planHandrail({ skeleton, route, points: line, side: x > 0 ? 'right' : 'left' }).holds.length, 0);
     }
   });
 }

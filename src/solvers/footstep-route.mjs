@@ -63,7 +63,7 @@ const FIRST = .79;
 
 export function findFootholds({ ground, soles: full, survey, distance, foot, side, preferred, start, legLength, legs, pace = 1, caution = 0, maxStep = null }) {
   const from = { height: start, along: survey.slope(0) }, soles = { left: draftSole(full.left), right: draftSole(full.right) };
-  const ds = Math.max(.0125 * legLength / .82, distance / 900), n = Math.max(1, Math.round(distance / ds)), step = distance / n;
+  const ds = clamp(distance / 900, .0125 * legLength / .82, .05 * legLength / .82), n = Math.max(1, Math.round(distance / ds)), step = distance / n;
   const grow = .012 * legLength / .82, unit = .33 * legLength, final = lastStep(pace);
   const wish = s => (maxStep ? Math.min(preferred, maxStep(s)) : preferred) * slopeStep(survey.slope(s)) * (1 - .34 * Math.max(caution, survey.slip(s))) * (1 - .9 * Math.min(.25, survey.soft(s) / legLength));
   // Leave the toes some way to rise in front of a riser.
@@ -80,7 +80,8 @@ export function findFootholds({ ground, soles: full, survey, distance, foot, sid
     if (key !== null && memo.has(key)) return memo.get(key);
     let best;
     // Step aside a little when the ground straight ahead is poor.
-    for (const aside of [0, .022, -.022, .044, -.044]) {
+    // The walk ends on its mark.
+    for (const aside of s >= distance - 1e-9 ? [0] : [0, .022, -.022, .044, -.044]) {
       const p = foot(s, which, aside * legLength / .82), rest = restSole(soles[which], ground, p.x, p.z, p.yaw, { grow });
       const steep = Math.max(0, Math.abs(rest.along) - .3) + 1.5 * Math.max(0, Math.abs(rest.across) - .15);
       // A heel over the edge is common going up and costs less than toes in the air.

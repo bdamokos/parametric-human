@@ -82,6 +82,7 @@ const PARTS = 24;
 function above(need, pull, { still = false } = {}) {
   const e = need.map(v => Math.max(0, v)), n = e.length - 1;
   if (Math.max(...e) < 1e-5) return null;
+  if (n < 2) return e;
   // `still`: starts and ends at zero without speed.
   if (still) e[0] = e[n] = 0;
   const at = i => i < 0 ? e[-i] : i > n ? e[2 * n - i] : e[i], bound = i => still ? need[i] : Math.max(0, need[i]);
@@ -99,6 +100,7 @@ function above(need, pull, { still = false } = {}) {
 }
 function sample(e, x) {
   if (!e) return 0;
+  if (e.length < 3) return Math.max(...e);
   const n = e.length - 1, i = Math.min(n - 1, Math.floor(x = Math.min(n, Math.max(0, x)))), u = x - i;
   const at = k => k < 0 ? e[-k] : k > n ? e[2 * n - k] : e[k];
   const a = (at(i + 1) - at(i - 1)) / 2, b = (at(i + 2) - at(i)) / 2;
@@ -198,8 +200,10 @@ function prepare(rig, plan, frame) {
   rig.ready = { drop: above(need, 3e-4) };
 }
 
-export function groundFeet(rig, plan, frame, at) {
-  if (!rig.ready) prepare(rig, plan, at);
+export function readyGround(rig, plan, frame) {
+  if (!rig.ready) prepare(rig, plan, frame);
+}
+export function groundFeet(rig, plan, frame) {
   place(rig, plan, frame);
   frame.center.y -= sample(rig.ready.drop, frame.p.time / TICK);
   // Between two samples a leg may still come up short by a hair.

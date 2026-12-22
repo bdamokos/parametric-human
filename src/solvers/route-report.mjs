@@ -49,7 +49,7 @@ export function assessRoute(skeleton, plan, { load = 0, mass = 70, references } 
   const { steps, ground, walker } = plan;
   const report = steps.map((step, i) => {
     const { side } = step, next = steps[i + 1], rest = step.to.rest, own = legOf(walker, side);
-    const upTo = next ? steps[i + 2]?.lift ?? plan.duration : plan.duration;
+    const upTo = steps.slice(i + 1).find(s => s.side === side)?.lift ?? plan.duration;
     const recent = [];
     let moment = 0, bend = 0, lean = 0, slide = 0, clearance = null;
     for (let k = 1; k < n - 1; k++) {
@@ -103,7 +103,10 @@ export function assessRoute(skeleton, plan, { load = 0, mass = 70, references } 
     if (ground && rest.friction - slide < limit.friction) flag('friction', rest.friction - slide, limit.friction, 'The ' + side + ' shoe has little grip to spare.');
     return entry;
   });
-  const worst = (key, pick) => pick(...report.map(r => r[key]).filter(x => x !== null));
+  const worst = (key, pick) => {
+    const values = report.map(r => r[key]).filter(x => x !== null);
+    return values.length ? pick(...values) : null;
+  };
   return { steps: report, duration: plan.duration, effort: worst('effort', Math.max), kneeMoment: worst('kneeMoment', Math.max), support: worst('support', Math.min),
     clearance: worst('clearance', Math.min), high: report.flatMap((r, step) => r.high.map(h => ({ step, side: r.side, ...h }))) };
 }

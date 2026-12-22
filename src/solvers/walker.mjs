@@ -44,6 +44,8 @@ export function typicalWalker({ age = 30, sex, legLength = .82, spread = 0, seed
   if (!(walker.balance >= 0 && walker.balance <= 1)) throw RangeError('Expected balance from 0 to 1');
   if (weaker && (!['left', 'right'].includes(weaker.side) || !(walker.weaker.strength > 0 && walker.weaker.strength <= 1)))
     throw RangeError('Expected weaker { side, strength } with a share from 0 to 1');
+  for (const key of ['ankle', 'knee']) if (weaker?.[key] !== undefined && !(Number.isFinite(weaker[key]) && weaker[key] > 0))
+    throw RangeError('Expected a positive weaker ' + key + ', in degrees');
   return walker;
 }
 

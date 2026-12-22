@@ -442,7 +442,6 @@ export function buildPlan({
         const wish = hold.s + (extra[i] ? lengths[i] - hold.advance : 0);
         s = Math.abs(wish - hold.s) < 1e-9 || worth(wish, hold) ? wish : hold.s;
         lengths[i] = s - (i ? track : 0);
-        side = hold.side;
       } else s += lengths[i];
       track = s;
       const last = i === lengths.length - 1;
@@ -451,17 +450,18 @@ export function buildPlan({
       let angle = last && (micro || Math.abs(delta(finish - tangent)) <= 40 * degree) ? finish : tangent + (load?.(s).face ?? 0);
       if (micro && (Math.abs(turn) > 65 * degree || turn * steer < 0)) angle = startYaw;
       angle = yaw + delta(angle - yaw);
-      const center = last ? goal : path.at(u);
+      const center = last ? goal.clone() : path.at(u);
       // Gather to the standing width at either end of the route.
-      const radius = last ? half : Math.max(.045, stepWidth / 2 * (1 + (vary[i]?.width ?? 0)));
+      let radius = last ? half : Math.max(.045, stepWidth / 2 * (1 + (vary[i]?.width ?? 0)));
       if (hold) center.addScaledVector(left(tangent), hold.aside);
-      const foot = plant(center, angle, side, radius);
-      const support = feet[other(side)];
+      const clear = (which, r) => plant(center, angle, which, r).position.distanceTo(feet[other(which)].position) >= .14;
       // A sharp bend or a combined side-step and contrary turn can put the
       // requested landing on the support. Defer that rotation until gathered.
-      if (foot.position.distanceTo(support.position) < .14) {
+      if (!clear(side, radius)) {
         angle = yaw;
-        side = center.clone().sub(support.position).dot(left(yaw)) > 0 ? 'left' : 'right';
+        if (!steps.length) side = center.clone().sub(feet[other(side)].position).dot(left(yaw)) > 0 ? 'left' : 'right';
+        // The feet keep taking turns. Land wider, beside the support.
+        while (!clear(side, radius) && radius < .6 * legLength) radius += .01;
       }
       const amplitude = micro ? 0 : clamp(lengths[i] / preferred)
         * clamp(Math.cos(delta(angle - tangent)));
@@ -540,6 +540,7 @@ export function buildPlan({
   }
   const forward = new Vector3(-Math.sin(startYaw), 0, Math.cos(startYaw));
   const knots = [apa ? { ...rest, time, center: origin.clone().addScaledVector(forward, lean) } : rest];
+  if (ground && !steps.length) knots[0].level = (feet.left.rest.height + feet.right.rest.height) / 2;
   let walked = 0;
   for (const step of steps) {
     const { duration, knot } = step;

@@ -5,7 +5,7 @@ import { hang, solveArmClearance } from '../shared/arm-clearance.mjs';
 import { buildPlan, clamp, degree, left, sign, smooth } from './footstep-plan.mjs';
 import { mixGait } from './walking-profile.mjs';
 import { toesUnder } from './sole-profile.mjs';
-import { groundFeet, trend } from './footstep-ground.mjs';
+import { groundFeet, readyGround, trend } from './footstep-ground.mjs';
 import { settleArms, settleChest, settleHips, trunkBrace, trunkCarry } from './walk-arrival.mjs';
 import { X, Y, Z, sides, rotation, face, rigFor, setWorld, poseLeg } from './locomotion-rig.mjs';
 
@@ -81,7 +81,7 @@ function turning({ knots }, time) {
 function phase(plan, time, rig) {
   const { steps, knots, weightBias, apa, legLength: L } = plan;
   const { gait } = knots[0];
-  const rest = { center: knots[0].center.clone(), yaw: knots[0].yaw, gait,
+  const rest = { time, center: knots[0].center.clone(), yaw: knots[0].yaw, gait,
     sway: weightBias * .039 * L, drop: weightBias * .043, twist: 0, drive: 0, swing: 0 };
   if (!steps.length) return rest;
   let i = 0;
@@ -482,14 +482,16 @@ export function evaluateLocomotionPose(skeleton, plan, t) {
   if (!Number.isFinite(t)) throw TypeError('Expected time in seconds');
   const rig = walkingRig(skeleton, plan);
   const time = clamp(t, 0, plan.duration);
-  const frame = frameAt(rig, plan, time);
-  const { p, center, orient, pelvisYaw, feet } = frame;
-  body(rig, plan, frame);
-  if (plan.ground) groundFeet(rig, plan, frame, at => {
+  const settled = at => {
     const f = frameAt(rig, plan, at);
     body(rig, plan, f);
     return f;
-  });
+  };
+  // The swings of the whole route come first: they shape every frame.
+  if (plan.ground) readyGround(rig, plan, settled);
+  const frame = settled(time);
+  const { p, center, orient, pelvisYaw, feet } = frame;
+  if (plan.ground) groundFeet(rig, plan, frame);
   for (const side of sides) feet[side].hip.add(center);
   const pelvis = rig.pelvis.b;
   pelvis.position.copy(center).applyMatrix4(new Matrix4().copy(pelvis.parent.matrixWorld).invert());
