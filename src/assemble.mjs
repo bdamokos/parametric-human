@@ -7,6 +7,8 @@ import { releaseShared, shareGeometry } from './geometry.mjs';
 import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
 import { installOptics } from './optics.mjs';
+import { installNails } from './hands/nails.mjs';
+import { installHandRelief } from './hands/relief.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
 import { resolveTargets } from './plugins.mjs';
 import { createPoseBridge } from './pose-bridge.mjs';
@@ -186,7 +188,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       }
     }
     const optics = installOptics(figure, r);
-    installed.push(optics);
+    installed.push(optics, installNails(figure, r.nails), installHandRelief(figure));
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
     // from absolute expressions so repeated downward gaze cannot stack.
     figure.updateOptics = (entry, gaze) => {
