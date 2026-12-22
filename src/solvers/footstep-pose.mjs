@@ -462,10 +462,21 @@ function poseUpper(rig, plan, p, orient) {
   return chestYaw;
 }
 
-// Where the hips travel, without posing anything.
-export function sampleHips(skeleton, plan, t) {
-  const rig = walkingRig(skeleton, plan), time = clamp(t, 0, plan.duration), frame = frameAt(rig, plan, time);
+// The body over its feet, on the ground that the plan walks on.
+function settle(rig, plan, frame) {
   body(rig, plan, frame);
+  if (plan.ground) groundFeet(rig, plan, frame, at => {
+    const f = frameAt(rig, plan, at);
+    body(rig, plan, f);
+    return f;
+  });
+}
+
+// Where the hips travel, without posing anything. `settled` also takes them to
+// the height that uneven or sloping ground asks for.
+export function sampleHips(skeleton, plan, t, settled = false) {
+  const rig = walkingRig(skeleton, plan), time = clamp(t, 0, plan.duration), frame = frameAt(rig, plan, time);
+  (settled ? settle : body)(rig, plan, frame);
   return { position: frame.center, yaw: frame.p.yaw };
 }
 
@@ -475,12 +486,7 @@ export function evaluateLocomotionPose(skeleton, plan, t) {
   const time = clamp(t, 0, plan.duration);
   const frame = frameAt(rig, plan, time);
   const { p, center, orient, pelvisYaw, feet } = frame;
-  body(rig, plan, frame);
-  if (plan.ground) groundFeet(rig, plan, frame, at => {
-    const f = frameAt(rig, plan, at);
-    body(rig, plan, f);
-    return f;
-  });
+  settle(rig, plan, frame);
   for (const side of sides) feet[side].hip.add(center);
   const pelvis = rig.pelvis.b;
   pelvis.position.copy(center).applyMatrix4(new Matrix4().copy(pelvis.parent.matrixWorld).invert());

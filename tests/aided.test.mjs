@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
-import { evaluateAided, fitAid, planAided } from 'parametric-human/solvers';
+import { evaluateAided, fitAid, groundSlope, planAided } from 'parametric-human/solvers';
 import { createAid, walkingAids } from 'parametric-human/props/aids';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -128,6 +128,26 @@ test('a cuff holds the forearm, a grip that is wrong shows in the trunk and the 
   assert.ok(low.lean > fit.lean + 3 * degree, 'a short stick stoops: ' + low.lean / degree);
   assert.ok(low.higher < fit.higher - .008, 'and pulls the trunk to its side');
   assert.ok(high.higher > fit.higher + .008 && high.bend > fit.bend + 15 * degree, 'a long one lifts the shoulder');
+  human.dispose();
+});
+
+test('on a slope tips and soles lie on the floor and the trunk stays above them', () => {
+  const human = person();
+  for (const pitch of [5, -5]) for (const [type, pattern] of [['stick'], ['walker'], ['forearm-crutch', 'four-point'], ['axillary-crutch', 'swing-through']]) {
+    const ground = groundSlope({ pitch, start: .8 }), name = [type, pattern, pitch].join(' '), plan = planAided({ human, aid: type, pattern, route, ground });
+    walk(human, plan, o => {
+      for (const [side, hand] of Object.entries(o.hands)) assert.ok(hand.positionError < .002, name + ' misses the grip on the ' + side);
+      for (const { position: p, planted, quaternion } of Object.values(o.aids)) {
+        if (planted) assert.ok(Math.abs(p.y - ground(p.x, p.z)) < .012, name + ' stands ' + (p.y - ground(p.x, p.z)) + ' above the floor');
+        assert.ok(up(quaternion).y > Math.cos(27 * degree), name + ' tilts ' + Math.acos(up(quaternion).y) / degree);
+      }
+      for (const side of ['left', 'right']) {
+        const toe = at(human.bones['ball_' + side[0]]);
+        assert.ok(toe.y > ground(toe.x, toe.z) + .004, name + ' puts the toes ' + (toe.y - ground(toe.x, toe.z)) + ' above the floor');
+      }
+      assert.ok(o.lean > -.02 && o.lean < 27 * degree, name + ' leans ' + o.lean / degree);
+    }, 20);
+  }
   human.dispose();
 });
 

@@ -49,7 +49,7 @@ export function planAided({ human, aid: given = 'stick', pattern, weaker = {}, b
     const upright = (holding.length === 2 ? 4.5 : 1.5) * degree, lean = stoopAlong(skeleton, { walk, tips, aid, arms, holding }, upright);
     return { ...base, walk, tips, holding, upright, lean, help: help * (1 - weak.strength), duration: walk.duration, legLength: rig.legLength };
   }
-  const supports = planSupports({ rig, arms, aid, pattern, weaker: weak, bearing: bearing ?? (aid.hands === 1 && pattern === 'three-point' ? .3 : weak.strength), route, pace: pace * (speed ? clamp(speed / .5, .6, 1.5) : 1), height });
+  const supports = planSupports({ rig, arms, aid, pattern, weaker: weak, bearing: bearing ?? (aid.hands === 1 && pattern === 'three-point' ? .3 : weak.strength), route, pace: pace * (speed ? clamp(speed / .5, .6, 1.5) : 1), height, sloping: !!ground });
   return { ...base, supports, holding: sides, duration: supports.duration, legLength: rig.legLength };
 }
 
@@ -58,7 +58,10 @@ export function planAided({ human, aid: given = 'stick', pattern, weaker = {}, b
 function tipsAlong(walk, side, aid, arms, height) {
   const partner = other(side), k = sign(side), out = arms.half + aid.beside.out;
   const beside = (foot, half, ahead) => {
-    const c = Math.cos(foot.yaw), n = Math.sin(foot.yaw), x = k * (out + half), p = new Vector3(foot.position.x + x * c - ahead * n, 0, foot.position.z + x * n + ahead * c);
+    const c = Math.cos(foot.yaw), n = Math.sin(foot.yaw), x = k * (out + half);
+    // Downhill the tip lands closer, within reach of an upright trunk.
+    ahead -= 1.4 * Math.max(0, height(foot.position.x, foot.position.z) - height(foot.position.x - .2 * n, foot.position.z + .2 * c)) / .2;
+    const p = new Vector3(foot.position.x + x * c - ahead * n, 0, foot.position.z + x * n + ahead * c);
     return p.setY(height(p.x, p.z));
   };
   const half = walk.stanceWidth / 2, list = [], first = walk.steps.find(s => s.side === partner)?.from ?? walk.feet[partner];
@@ -113,7 +116,7 @@ function poseSupports(rig, body, gaze) {
 function stoopAlong(skeleton, { walk, tips, aid, arms, holding }, base) {
   const n = Math.ceil(walk.duration * HZ) + 1, usual = { y: 0, z: 0 };
   const list = Array.from({ length: n }, (_, i) => {
-    const t = i / HZ, { position, yaw } = sampleHips(skeleton, walk, t), turn = face(yaw), on = new Vector3(0, 0, 1).applyQuaternion(turn), marks = holding.map(side => tips[side](t).tip);
+    const t = i / HZ, { position, yaw } = sampleHips(skeleton, walk, t, true), turn = face(yaw), on = new Vector3(0, 0, 1).applyQuaternion(turn), marks = holding.map(side => tips[side](t).tip);
     const spare = marks.map(tip => .12 * (1 - smooth(tip.clone().sub(position).dot(on) / .15)));
     const short = lean => {
       Object.assign(usual, shouldersAt(arms, lean, 0));

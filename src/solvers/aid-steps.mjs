@@ -5,7 +5,7 @@
 // radians. Method and sources: docs/walking-aids.md.
 import { Vector3 } from 'three';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
-import { X, face, rotation, sides } from './locomotion-rig.mjs';
+import { X, Z, face, rotation, sides } from './locomotion-rig.mjs';
 import { blur, shouldersAt, tuck } from './push-plan.mjs';
 import { shortOf } from './aid-fit.mjs';
 import { table } from './rolling.mjs';
@@ -45,11 +45,14 @@ function lay(moves, who) {
   };
 }
 
-export function planSupports({ rig, arms, aid, pattern, weaker, bearing, route, pace, height }) {
+export function planSupports({ rig, arms, aid, pattern, weaker, bearing, route, pace, height, sloping }) {
   const type = PATTERNS[pattern], L = rig.legLength, tempo = Math.sqrt(L / .82) / pace, D = route.length;
   const weak = weaker.side, strong = other(weak), names = { W: weak + 'Foot', S: strong + 'Foot', w: weak + 'Tip', s: strong + 'Tip', F: 'frame' };
   const held = type.held || bearing === 0, frame = aid.hands === 2, ahead = aid.beside.ahead;
-  const count = Math.max(1, Math.round(D / (type.stride * L * Math.sqrt(pace)))), stride = D / count;
+  // Shorter steps on a slope: a fifth less on one of 1 in 12.
+  const heights = sloping ? Array.from({ length: Math.ceil(D / .25) + 1 }, (_, i) => { const p = route.at(Math.min(i * .25, D)); return height(p.x, p.z); }) : [0];
+  const steep = Math.max(...heights.slice(1).map((y, i) => Math.abs(y - heights[i]) / .25), 0), short = 1 - Math.min(2.4 * steep, .35);
+  const count = Math.max(1, Math.round(D / (type.stride * short * L * Math.sqrt(pace)))), stride = D / count;
   if (stride > 1.25 * type.stride * L) throw RangeError('Expected a longer route or a faster pace');
   const rest = { frame: ahead, leftTip: ahead, rightTip: ahead, leftFoot: 0, rightFoot: 0 }, at = { ...rest }, moves = [];
   let time = .5;
@@ -73,7 +76,7 @@ export function planSupports({ rig, arms, aid, pattern, weaker, bearing, route, 
   for (const who of ['leftTip', 'rightTip', 'frame', names.W, names.S]) if (Math.abs(rest[who] + D - at[who]) > .012) go(who, time, /Tip/.test(who) ? .45 : .5, D + rest[who]);
   const duration = Math.max(...moves.map(m => m.end)) + .9;
   const movers = Object.fromEntries((frame ? ['frame', 'leftFoot', 'rightFoot'] : ['leftTip', 'rightTip', 'leftFoot', 'rightFoot']).map(who => [who, lay(moves, who)]));
-  const plan = { pattern, moves, movers, duration, count, stride, rest, held, weak, strong, frame, route, height, aid, arms, tempo, beat: type.beat * tempo };
+  const plan = { pattern, moves, movers, duration, count, stride, rest, held, weak, strong, frame, route, height, sloping, aid, arms, tempo, beat: type.beat * tempo };
   plan.out = held ? { [strong]: .45, [weak]: 1 } : { left: 1, right: 1 };
   plan.half = clamp(.105 * L, .075, .1);
   bodyOf(plan, rig, type, bearing);
@@ -84,6 +87,14 @@ export function planSupports({ rig, arms, aid, pattern, weaker, bearing, route, 
 export function placeAt(plan, s, lateral) {
   const p = plan.route.at(s), x = p.x + Math.cos(p.yaw) * lateral, z = p.z + Math.sin(p.yaw) * lateral;
   return { x, z, yaw: p.yaw, floor: plan.height(x, z) };
+}
+
+// How the floor tilts below a foot, as a turn of a sole that points along +Z.
+function layOf({ sloping, height }, { x, z, yaw }) {
+  if (!sloping) return null;
+  const e = .07, along = [-Math.sin(yaw), Math.cos(yaw)], across = [Math.cos(yaw), Math.sin(yaw)];
+  const rise = ([a, b]) => Math.atan2(height(x + e * a, z + e * b) - height(x - e * a, z - e * b), 2 * e);
+  return rotation(X, -rise(along)).multiply(rotation(Z, rise(across)));
 }
 
 // A foot without a mesh turns round its heel or its ball.
@@ -108,8 +119,22 @@ export function footOf(plan, rig, side, t) {
   }
   const toeBend = pitch < 0 ? toesUnder(-pitch) * (swing === null ? 1 : 1 - smooth(swing / .5)) : 0;
   const { height, forward } = leg.sole?.(pitch, toeBend) ?? rocker(leg, pitch);
-  const ankle = new Vector3(0, height + lift, forward).applyQuaternion(face(p.yaw)).add(new Vector3(p.x, p.floor, p.z));
-  return { side, s, yaw: p.yaw - sign(side) * 5 * degree, pitch, toeBend, ankle, planted: swing === null, swing };
+  let lay = null, floor = p.floor;
+  if (plan.sloping) {
+    // In the air the sole turns from the floor it left to the floor it meets,
+    // and stays clear of what lies between.
+    const lateral = sign(side) * plan.half * plan.out[side], on = x => placeAt(plan, x, lateral);
+    lay = layOf(plan, swing === null ? p : on(last.from));
+    if (swing !== null) {
+      const u = smooth(swing), a = on(last.from), b = on(last.to);
+      lay.slerp(layOf(plan, b), u);
+      floor = Math.max(mix(a.floor, b.floor, u), p.floor);
+    }
+  }
+  const ankle = new Vector3(0, height + lift, forward);
+  if (lay) ankle.applyQuaternion(lay);
+  ankle.applyQuaternion(face(p.yaw)).add(new Vector3(p.x, floor, p.z));
+  return { side, lay, s, yaw: p.yaw - sign(side) * 5 * degree, pitch, toeBend, ankle, planted: swing === null, swing };
 }
 
 // The tip of an aid. It swings a little outwards, past the foot.
@@ -122,7 +147,14 @@ export function tipOf(plan, side, t) {
 // The frame is lifted clear, tilts back a little and comes down on all four.
 export function frameOf(plan, t) {
   const { s, swing } = plan.movers.frame(t), up = swing === null ? 0 : Math.sin(Math.PI * swing) ** 1.5, p = placeAt(plan, s, 0);
-  return { s, yaw: p.yaw, planted: swing === null, swing, position: new Vector3(p.x, p.floor + .045 * up, p.z), quaternion: face(p.yaw).multiply(rotation(X, -.05 * up)) };
+  // It stands on the floor below its legs.
+  let tilt = 0, floor = p.floor;
+  if (plan.sloping) {
+    const { front, rear } = plan.aid.legs, a = placeAt(plan, s + rear, 0).floor, b = placeAt(plan, s + front, 0).floor;
+    tilt = Math.atan2(b - a, front - rear);
+    floor = a - rear * Math.tan(tilt);
+  }
+  return { s, yaw: p.yaw, planted: swing === null, swing, position: new Vector3(p.x, floor + .045 * up, p.z), quaternion: face(p.yaw).multiply(rotation(X, -.05 * up - tilt)) };
 }
 
 // How much of its load a support carries at time t, from 0 to 1. It is taken off
@@ -133,7 +165,7 @@ function loadOf({ last, next }, t, ramp, early = 0) {
 }
 
 function bodyOf(plan, rig, type, bearing) {
-  const { movers, duration, aid, arms, weak, frame, held } = plan, n = Math.ceil(duration * HZ) + 1, at = i => i / HZ, L = rig.legLength, ramp = .17 * plan.tempo;
+  const { movers, duration, sloping, aid, arms, weak, frame, held } = plan, n = Math.ceil(duration * HZ) + 1, at = i => i / HZ, L = rig.legLength, ramp = .17 * plan.tempo;
   const list = f => Array.from({ length: n }, (_, i) => f(at(i), i)), width = Math.round(.26 * HZ * plan.tempo);
   const own = { [weak + 'Foot']: held ? 0 : bearing, leftTip: type.carry * (aid.hands === 1 ? 1 : 0), rightTip: type.carry, frame: type.carry * 2 };
   const weigh = early => {
@@ -147,7 +179,12 @@ function bodyOf(plan, rig, type, bearing) {
   const x = blur(list((_, i) => .62 * Object.keys(share).reduce((sum, who) => sum + share[who][i] * lateral(who), 0) / total[i]), Math.round(.8 * width));
   const facing = list((t, i) => { const d = held ? 0 : movers.leftFoot(t).s - movers.rightFoot(t).s; return 9 * degree * Math.tanh(d / .5); });
   const hipsAt = (t, i) => { const p = placeAt(plan, s[i], x[i]); return { p, turn: face(p.yaw + facing[i]) }; };
-  const hold = who => t => who === 'frame' ? frameOf(plan, t).position : tipOf(plan, who.slice(0, -3), t).tip;
+  const hold = who => t => {
+    if (who !== 'frame') return tipOf(plan, who.slice(0, -3), t).tip;
+    // Below the grips, also where the frame tilts with the floor.
+    const { position, quaternion } = frameOf(plan, t), up = new Vector3(0, aid.length, 0);
+    return up.clone().applyQuaternion(quaternion).sub(up).add(position);
+  };
   const middle = rig.left.offset.clone().lerp(rig.right.offset, .5);
   const grips = Object.keys(movers).filter(w => /Tip|frame/.test(w)), shoulders = (p, y, lean, side) => {
     const up = shouldersAt(arms, lean, 0);
@@ -167,7 +204,9 @@ function bodyOf(plan, rig, type, bearing) {
     }
     return y;
   });
-  const wish = list((t, i) => type.lean * degree + clamp(.3 * (grips.reduce((sum, who) => sum + movers[who](t).s, 0) / grips.length - s[i] - aid.beside.ahead * .6), -9 * degree, 12 * degree));
+  // Uphill the trunk leans into the slope, downhill it stays back.
+  const slope = blur(list((t, i) => { const { p } = hipsAt(t, i); return sloping ? Math.atan2(plan.height(p.x - .2 * Math.sin(p.yaw), p.z + .2 * Math.cos(p.yaw)) - plan.height(p.x + .2 * Math.sin(p.yaw), p.z - .2 * Math.cos(p.yaw)), .4) : 0; }), 12);
+  const wish = list((t, i) => type.lean * degree + .6 * slope[i] + clamp(.3 * (grips.reduce((sum, who) => sum + movers[who](t).s, 0) / grips.length - s[i] - aid.beside.ahead * .6), -9 * degree, 12 * degree));
   const ease = values => blur(values, 9);
   let lean = ease(wish), y = ease(tall);
   // Where the arms do not reach, the trunk goes down to the hands, and the hips
