@@ -11,6 +11,7 @@ import { tattoo } from 'parametric-human/examples/tattoo';
 import { facialHair } from 'parametric-human/examples/facial-hair';
 import { jewellery } from 'parametric-human/examples/jewellery';
 import { solveFingerGrasp, planFootsteps, evaluateLocomotionPose, planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers';
+import { eachSurface } from './surfaces.mjs';
 
 const [, , out, pattern = '.'] = process.argv;
 mkdirSync(out, { recursive: true });
@@ -57,9 +58,9 @@ function capture(name, family, recipe, settings = {}) {
     for (const side of ['l', 'r']) {
       const bone = h.bones['eye_' + side];
       const axis = new Vector3(0, 1, 0).transformDirection(bone.matrixWorld);
-      const error = axis.angleTo(new Vector3(...pose.gaze).sub(at(h, bone.name))) * 180 / Math.PI;
+      const error = axis.angleTo(new Vector3(...pose.gaze).sub(at(h, bone.name))) * 180 / Math.PI - contract.pose.kappa;
       console.log(name, side, 'aim error (degrees)', error);
-      if (error >= .005) throw new Error('Missed gaze target');
+      if (Math.abs(error) >= .005) throw new Error('Missed gaze target');
     }
   }
   // Plan contact uses the bare skeleton. Translate the whole subject to
@@ -76,8 +77,7 @@ function capture(name, family, recipe, settings = {}) {
     if (camera.seat) camera.seat -= floor;
   }
   const meshes = [];
-  h.root.traverseVisible(mesh => {
-    if (!mesh.isMesh) return;
+  eachSurface(h, mesh => {
     const { geometry: g, material: m } = mesh;
     if (eyesOnly && m.name !== 'Human_eyes') return;
     const v = new Vector3(), positions = [], colors = [], color = new Color();
@@ -86,11 +86,12 @@ function capture(name, family, recipe, settings = {}) {
       positions.push(v.x, -v.z, v.y);
       if (m.vertexColors && g.attributes.color) {
         color.fromBufferAttribute(g.attributes.color, i).multiply(m.color);
-        colors.push(color.r, color.g, color.b, 1);
+        colors.push(color.r, color.g, color.b, m.transparent && g.attributes.color.itemSize > 3 ? g.attributes.color.getW(i) : 1);
       }
     }
     const indices = g.index ? Array.from(g.index.array) : Array.from({ length: positions.length / 3 }, (_, i) => i);
-    const surface = { positions, indices, colors, material: m.name, rgb: m.color.toArray(), rough: m.roughness, metal: m.metalness };
+    const surface = { positions, indices, colors, material: m.name, rgb: m.color.toArray(), rough: m.roughness, metal: m.metalness,
+      film: mesh.userData.film?.surface };
     if (m.map) {
       surface.maps = { color: save(m.map), normal: save(m.normalMap), rough: save(m.roughnessMap),
         srgb: m.map.colorSpace === 'srgb', alpha: m.transparent, cutoff: m.alphaTest,

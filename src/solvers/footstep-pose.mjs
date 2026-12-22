@@ -16,6 +16,13 @@ export function measureLegLength(skeleton) {
   return rigFor(skeleton).legLength;
 }
 
+// Plain lengths for standing motion, in metres at the current scale.
+export function measureLegs(skeleton) {
+  const { left, right, legLength } = rigFor(skeleton);
+  return { length: legLength, thigh: (left.a + right.a) / 2, shank: (left.b + right.b) / 2,
+    hips: { l: left.offset.toArray(), r: right.offset.toArray() } };
+}
+
 export function planFootsteps(options) {
   return buildPlan({ ...options, stepWidth: options.stepWidth ?? options.stanceWidth,
     legLength: options.skeleton ? measureLegLength(options.skeleton) : options.legLength });
@@ -83,7 +90,8 @@ function phase(plan, time, rig) {
     twist: blend(a.twist, b.twist, u) };
   // The arm reverses just before contralateral heel strike. Allow the
   // forearm to trail instead of rotating the entire limb as one pendulum.
-  p.swing = p.twist + (b.twist - a.twist) * .17 * Math.sin(Math.PI * t);
+  const from = a.twist * (a.swing ?? 1), to = b.twist * (b.swing ?? 1);
+  p.swing = blend(from, to, u) + (to - from) * .17 * Math.sin(Math.PI * t);
   const shift = stance * Math.sin(Math.PI * t);
   const breadth = clamp((rig.breadth - .57) / .06);
   const amplitude = (gait.obliquity + breadth) * degree;

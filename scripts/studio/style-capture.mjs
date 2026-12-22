@@ -13,6 +13,7 @@ import { loadHuman } from 'parametric-human/node';
 import { accessoryCatalog } from '../../src/accessories.mjs';
 import { hairCatalog } from '../../src/hair.mjs';
 import { heroes } from './style-heroes.mjs';
+import { eachSurface } from './surfaces.mjs';
 
 const [, , out, pattern = '.'] = process.argv;
 if (!out) throw new Error('Usage: style-capture.mjs <out> [pattern]');
@@ -59,8 +60,7 @@ function capture(name, family, recipe, { pose = 'standing', at = 'eyes', offset 
   const anchor = at === 'eyes' ? world('eye_l').lerp(world('eye_r'), .5)
     : h.bones[at] ? world(at) : h.socket(at).getWorldPosition(new Vector3());
   const meshes = [];
-  h.root.traverseVisible(mesh => {
-    if (!mesh.isMesh) return;
+  eachSurface(h, mesh => {
     const { geometry: g, material: m } = mesh;
     const v = new Vector3(), positions = [], colors = [], color = new Color();
     for (let i = 0; i < g.attributes.position.count; i++) {

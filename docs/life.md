@@ -5,10 +5,10 @@
 ## Start with a standing figure
 
 ```js
-import { createIdleLife, measureLegLength } from 'parametric-human/solvers';
+import { createIdleLife, measureLegs } from 'parametric-human/solvers';
 
-const idle = createIdleLife({ seed: 12, legLength: measureLegLength(human.skeleton) });
-const pose = { joints: { shoulder_l: { abduct: 12 }, shoulder_r: { abduct: 12 } } };
+const idle = createIdleLife({ seed: 12, legs: measureLegs(human.skeleton) });
+const pose = { root: { yaw: .3 } };
 idle.setViewer(0, { yaw: 34, pitch: -6, distance: 2 });
 
 function draw(seconds) {
@@ -20,9 +20,147 @@ function draw(seconds) {
 
 Pass the original `pose` on every frame to avoid accumulating offsets. `sample` leaves it unchanged and returns `{ pose, breath, shift, sway, attention }`. Hip `shift` is in metres and `sway` in degrees. `seed` accepts a string or number.
 
-Measure leg length at playback scale (default 0.82 m). The weight shift assumes straight legs and keeps the ankles planted, allowing some sole roll. Use `stance: false` for walking or fixed soles. Hip, knee or ankle controls, root pitch or roll, `seat`, `kneel` and `floor_sit` disable the shift automatically.
+Measure the legs at playback scale, once. The weight then moves from leg to leg at irregular moments: the hips lead out over one leg, the hip over the other one drops and its knee gives. The spine curves back a moment later, so the head stays between the feet and the shoulders slope against the hips. Both soles stay flat on the spot. In between, the body sways as people do on a force plate, each breath lifts the shoulders, and arms that hang freely wander and swing a little. With `legLength` alone the shift is smaller and the knees stay straight. Every `seed` stands in its own way, so give each figure its own.
 
-`idle.noteInteraction(seconds)` fades out posture changes and glances during manipulation. Breathing and spontaneous blinks continue. Send a new viewer event to prompt another look.
+- `restlessness` sets how often the stance changes. 1 is once every 20 s, the default 1.8 once every 11 s, 8 the most, and 0 keeps one stance. The rate is an animation choice for short shots: people left standing shift sideways only every few minutes.
+- `fastest: 0.4` leaves out sway and noise above that many hertz for figures in a crowd.
+- Raising an arm moves the hips the other way and turns the chest with it, starting just before the arm, as real bodies do. With a [mixer](#share-the-figure-between-layers), idle motion reads its layers up to 0.14 s ahead for this.
+- Give an arm shoulder, elbow or wrist controls to hold it still. Seated and kneeling arms stay where they rest.
+- Use `stance: false` when something else places the feet, or let a mixer [hand over from a walk](#arrive-and-stand). Hip, knee, ankle or pelvis controls, root pitch or roll, `seat`, `kneel` and `floor_sit` disable the shift automatically.
+
+`idle.noteInteraction(seconds)` fades out glances within half a second and posture changes within two during manipulation. Breathing and spontaneous blinks continue. Send a new viewer event to prompt another look.
+
+## Share the figure between layers
+
+Speech, gestures, sign language and tasks each need some of the body while idle motion keeps the rest alive. `createChannelMixer` records who owns which channel and when. Idle motion and [emotions](facial-expression.md) fill whatever nobody owns.
+
+```js
+import { createChannelMixer, createEmotionTimeline } from 'parametric-human/solvers';
+
+const mixer = createChannelMixer({ layers: {
+  task: { priority: 1 },
+  speech: { priority: 2, undertone: .6 },
+  nods: { priority: 3, mode: 'add' },
+} });
+const moods = createEmotionTimeline({ seed: 12, initial: 'contentment' });
+moods.feel(4, 'curious_quirk');
+mixer.claim('speech', { channels: ['mouth'], at: 1.2, until: 3.4 });
+mixer.claim('nods', { channels: ['head'], at: 1.2, until: 3.2 });
+const pointing = mixer.claim('task', { channels: ['arm_r', 'gaze', 'head'], at: 2 });
+pointing.release(5);
+
+function draw(seconds) {
+  const frame = idle.sample(seconds, { face: moods.sample(seconds), mixer, layers: {
+    speech: t => ({ morphs: { jaw_open: .2 + .15 * Math.sin(12 * t) } }),
+    nods: t => ({ joints: { head: { pitch: 3 * Math.sin(5 * t) } } }),
+    task: { joints: { shoulder_r: { raise: 75 }, elbow_r: { flex: 10 } }, gaze: { target: [-.6, 1.4, 2], headShare: .6 } },
+  } });
+  human.setPose(frame.pose);
+}
+```
+
+- **Layers** return part of a [pose entry](../CONTRACT.md#pose-entries), as an object or as a function of time that runs only while the layer owns something. Placement on the support (`surfaceY`, `seat`, `base`, `scale`) belongs to the base pose, and a layer that sets it gets an error. `replace` layers take a channel over. `add` layers offset whatever is there: a nod also shows on a head that follows a target, and a beat on an arm that hangs freely. The higher `priority` wins, and of two equal claims the later one. A claim can set its own `priority`.
+- **Claims** name regions, single joints or expression targets. Fades start at `at` and `until`. Omit `until` and call `release(seconds)` when the end is not known yet. `weight: 0.8` lets a fifth of the mood show through. `fadeIn` and `fadeOut` override the defaults: `CHANNEL_REGIONS` lists the seconds for taking a region over, and letting go takes twice as long. An expression returns over 0.5 to 0.9 s.
+- **An owner speaks for its whole region.** Channels it leaves out go to rest, so pressed lips cannot leak into a spoken vowel. `root`, `pupilSize` and `controls` keep their values unless the owner sets them.
+- **A smile survives speech.** `undertone` is the share of the mood’s smile that stays in the corners of the mouth and the cheeks while the layer owns the mouth. Set it on a layer or a claim (default 0). Lips, jaw and tongue remain the owner’s alone.
+- **Several gestures** can share a layer. List them in `layers: { task: { frames: ['point', 'wave'] } }`, pass both to `sample` and choose one with `claim('task', { frame: 'wave', … })`. Overlapping claims cross over.
+- **Hand-over** keeps position, speed and acceleration continuous, also when a claim is released during its own fade-in. Release a claim before it starts to cancel it. A free arm leaves its hang and returns to it without a jump. When a layer moves the head but not the gaze, the eyes stay on their target, up to a comfortable 20°.
+
+| Selector | Channels |
+| --- | --- |
+| `mouth`, `brows`, `eyelids`, `nose`, `throat`, or `face` for all five | Expression targets, sorted by the body part in their name, such as `expr_brow_raise` or `browInnerUp`. `mouth` also covers the [`tongue`](mouth.md#tongue). |
+| `gaze` | `gaze`, `eyes` and `pupilSize` |
+| `head`, `spine`, `pelvis`, `torso`, `legs`, `root` | Joint controls and placement. `torso` is spine and pelvis. |
+| `arm_l`, `arm_r`, `arms`, `shoulders` | Shoulder, elbow and wrist controls |
+| `hand_l`, `hand_r`, `hands` | Wrist targets `{ position, quaternion, … }` in `pose.hands`, each with a `weight` for the arm solver, and finger joints |
+| `controls` | Plugin inputs. Numbers fade, switches flip halfway. |
+| `other` | Targets whose name says nothing about the face, such as `height_delta` |
+| `expr_brow_raise`, `elbow_l`, … | One target, joint or control |
+
+Place targets of your own with `createChannelMixer({ regions: { glow: 'brows' } })`. `mixer.layer(name, options)` declares a layer later on.
+
+`mixer.owned(channel, seconds)` returns the share of a channel that is taken, from 0 to 1, and `mixer.owners(channel, seconds)` the share of each layer. Use them to quieten a solver of your own. `mixer.mix(seconds, pose, layers)` does the mixing without idle motion. If no hand-over is needed, `idle.sample(seconds, { pose, face, owned: ['mouth', 'brows'] })` protects those channels of `pose`.
+
+### Record, seek and replay
+
+Claims and moods are kept as events in time. A frame depends on the events up to that moment and on nothing that was drawn before. Pass `seekable: true` to `createIdleLife` or `createPortraitAttention` to keep viewer events and interactions as well. Frames can then be drawn in any order, at any rate and on another machine.
+
+In a live session, pass `live: true` to the mixer. A claim or release that arrives late then starts from the last frame drawn instead of jumping, and the log keeps the time it really started.
+
+`mixer.log` and `moods.log` are plain JSON. Restore a session with `createChannelMixer({ layers, log })` and `createEmotionTimeline({ seed, initial, entries: log })`. Add moods and viewer events in order of time. Claims can be added in any order. After a restore, `mixer.open()` returns the handles of claims that nobody has released yet. Finished claims cost no frame time.
+
+### Arrive and stand
+
+A walk writes the skeleton after the pose bridge. Let it own everything from the feet to the head until its last step. Idle motion then takes over by itself: breath, sway and weight fade in over 1.2 s from the pose the walk ends in, upright on soft knees.
+
+```js
+import { createChannelMixer, evaluateLocomotionPose, measureLegs, planFootsteps } from 'parametric-human/solvers';
+
+const { hips } = measureLegs(human.skeleton);
+const route = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 4 },
+  stanceWidth: hips.l[0] - hips.r[0], stepWidth: .12 }); // arrive with the feet where idle motion wants them
+const mark = { root: { x: 0, z: 4 }, surfaceY: 0 };
+const knees = {
+  hip_l: { raise: 5.7 }, hip_r: { raise: 5.7 },
+  knee_l: { flex: 11.5 }, knee_r: { flex: 11.5 },
+  ankle_l: { flex: -5.7 }, ankle_r: { flex: -5.7 },
+};
+const mixer = createChannelMixer({ layers: { walk: { priority: 1 } } });
+mixer.claim('walk', { channels: ['root', 'torso', 'head'], at: 0, fadeIn: 0, until: route.duration });
+mixer.claim('walk', { channels: ['legs'], at: 0, fadeIn: 0, until: route.duration, fadeOut: .4 });
+
+function draw(seconds) {
+  human.setPose(idle.sample(seconds, { pose: mark, mixer, layers: { walk: { root: mark.root, joints: knees } } }).pose);
+  if (seconds < route.duration) evaluateLocomotionPose(human.skeleton, route, seconds);
+  driveHelpers(); // createHelperDriver(human)
+}
+```
+
+For a route with a `targetYaw`, set `mark.root.yaw = -targetYaw`: a walk counts right turns as positive, a pose left ones. Claim the same channels again for the next walk, so the weight is back on both feet when it starts.
+
+## Natural variability
+
+People never hold quite still and never repeat a movement exactly. These samplers give the same value for the same seed and time, in any order and in every browser.
+
+| Sampler | Result |
+| --- | --- |
+| `samplePosturalSway(seconds, { seed, amount })` | Sway of the centre of mass, `x` to the left and `z` forward, and of the `pressure` point under the feet, in metres |
+| `sampleStance(seconds, { seed, restlessness })` | `load` from −1 (right leg) to 1 (left leg), and `moving` from 0 to 1 while it changes |
+| `sampleHandTremor(seconds, { seed, side, load, support })` | Offsets of a hand held in the air: `position` in metres and `rotation` in radians, three axes each. `load` is what it holds in kilograms. `support` from 0 to 1 steadies it. |
+| `sampleGait(step, { seed })` | Fractions by which one step differs in `duration`, `length`, `width` and arm `swing`, and `yaw` of the foot in degrees |
+| `sampleMotorNoise(seconds, { seed, channel, slowest, fastest, fall })` | 1/f noise of unit variance with its `velocity` and `acceleration`, for anything else |
+
+Add a hand offset to the target of an arm that holds a phone, a cup or a pointer:
+
+```js
+import { sampleHandTremor } from 'parametric-human/solvers';
+
+function steadyTarget(seconds, [x, y, z]) {
+  const { position } = sampleHandTremor(seconds, { seed: 12, side: 'r', load: .3 });
+  return [x + position[0], y + position[1], z + position[2]];
+}
+```
+
+`planFootsteps({ skeleton, targetPos, variability: 1, seed: 12 })` varies a walk from step to step. The route, the last footprints and the feet on the ground stay exact.
+
+### Measurements behind the motion
+
+| Motion | Measured in people | Here, median of seeds |
+| --- | --- | --- |
+| Pressure point, forward and back | 3.6 mm (2.8–4.7) | 3.5 mm |
+| Pressure point, side to side | 2.2 mm (1.5–2.9) | 2.1 mm |
+| Speed of the pressure point | 8.3 mm/s (7.0–11.1) | 8.5 mm/s |
+| Rise of the upper chest with a quiet breath | 1.9 mm (±1.1) | 2.9 mm |
+| Abdomen forward with a quiet breath | 4.8 mm (±2.6) | 5.3 mm |
+| Variation of stride time over an hour | 1.4–1.9 % | 1.6 % |
+| Memory of the stride (DFA exponent, 0.5 is none) | 0.86–0.97 | 0.95 |
+
+- **Standing.** Standard deviations and quartiles from 47 healthy adults under 40 with eyes open, one minute each, in the [Human Balance Evaluation Database](https://physionet.org/content/hbedb/1.0.0/) ([Santos and Duarte 2016](https://doi.org/10.7287/peerj.preprints.2162v1)). The octaves of the noise are fitted to their mean spectrum. That people shift, fidget and drift follows [Duarte and Zatsiorsky (1999)](https://pubmed.ncbi.nlm.nih.gov/9924098/). How often is an animation choice.
+- **Breathing.** Means and standard deviations of 15 seated men ([PMC5300799](https://pmc.ncbi.nlm.nih.gov/articles/PMC5300799), Table 3). The chest moves within one standard deviation above the mean, so that a breath shows through a shirt.
+- **Walking.** `planFootsteps` over 4.3 km against ten one-hour walks in the [Long-term Recordings of Gait Dynamics](https://physionet.org/content/umwdb/1.0.0/) ([Hausdorff et al. 1996](https://pubmed.ncbi.nlm.nih.gov/8727526/)). Step length varies by about 2 % and step width by about 15 % ([Collins and Kuo 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3756042/)).
+- **Hands.** Physiological tremor lies between 7 and 11 Hz ([Lakie et al. 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4594250/)). Its size of about 0.07 mm and the slower drift of about 1 mm are animation choices.
+
+Both databases are published on PhysioNet under the [Open Data Commons Attribution License](https://opendatacommons.org/licenses/by/). The package contains statistics derived from them, no recordings.
 
 ## Follow a camera
 
@@ -47,8 +185,8 @@ function cameraChanged(seconds, camera) {
 A glance starts after 0.8–1.25 seconds of stillness, within 0.35–3.5 m, ±58° yaw and −31° to +34° pitch. The eyes lead the turn, followed by a nod and a look away. Motion releases the glance. Call `idle.setViewer(seconds, null)` when the viewer leaves.
 
 - `createPortraitAttention({ seed })` exposes `setViewer`, `sample(seconds)` and `reset()` for custom rigs. Samples include `phase` (`rest`, `turn`, `hold`, `away`, `release`), `weight`, `head`, `eyes`, `blink` and `smile`. Angles already include the fade. `createIdleLife` also compensates for spine, neck and head rotation.
-- `sampleEyeLife(seconds, { seed, blinkRateScale })` returns `{ eyes, blink }` with saccades, drift and occasional double blinks. `blinkRateScale` controls spontaneous blink frequency independently of fixation timing (default 1, off at 0). A facial score overrides the idle sampler’s rate.
-- Both controllers allow seeking after the latest event. To seek earlier, call `reset()` and replay events in order up to the desired time.
+- `sampleEyeLife(seconds, { seed, blinkRateScale })` returns `{ eyes, blink }` with saccades, slow drift and occasional double blinks. `blinkRateScale` controls spontaneous blink frequency independently of fixation timing (default 1, off at 0). A facial score overrides the idle sampler’s rate.
+- Both controllers allow seeking after the latest event. To seek earlier, pass `seekable: true` or call `reset()` and replay events in order.
 
 For convergence on a world point, set `pose.gaze` to preserve the bridge’s head aim. Explicit `pose.eyes` also overrides generated eye angles. [Rotation limits](../CONTRACT.md#head-aim-and-eye-gaze) still apply.
 
@@ -84,7 +222,7 @@ The [facial score](facial-expression.md) supplies morphs, blink rate, head motio
 
 ### Timing and units
 
-`sampleBreathing(seconds, state)` samples a fixed tempo. `exertion` and `arousal` clamp to 0–1. Optional `breathPhase` and `pulsePhase` override the clocks in turns.
+`sampleBreathing(seconds, state)` samples a fixed tempo. `exertion` and `arousal` clamp to 0–1. Optional `breathPhase` and `pulsePhase` override the clocks in turns, and `breathDepth` scales the excursions. Idle motion varies the rate and depth of its own breaths.
 
 | Output | Units |
 | --- | --- |

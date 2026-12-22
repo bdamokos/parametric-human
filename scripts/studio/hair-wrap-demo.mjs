@@ -12,6 +12,7 @@ import { Color, MathUtils, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createHairPhysics } from 'parametric-human/solvers';
+import { eachSurface } from './surfaces.mjs';
 
 const [, , out, pattern = '.', list = 'blazer,hoodie,backpack', fps = '24', family = 'female'] = process.argv;
 if (!out) throw new Error('Usage: hair-wrap-demo.mjs <out> [pattern] [looks] [rate] [family]');
@@ -34,8 +35,7 @@ function save(texture) {
 
 function freeze(name, h, camera) {
   const meshes = [];
-  h.root.traverseVisible(mesh => {
-    if (!mesh.isMesh) return;
+  eachSurface(h, mesh => {
     const { geometry: g, material: m } = mesh;
     const v = new Vector3(), positions = [], colors = [], color = new Color();
     for (let i = 0; i < g.attributes.position.count; i++) {

@@ -6,6 +6,7 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { createIdleLife, measureLegs } from 'parametric-human/solvers';
 import { accessorySuite, identities, poses } from './support/catalog.mjs';
 import { crossingTest } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -51,6 +52,33 @@ test('a bag depends on the pose alone, not on the poses before it', () => {
   }
 });
 
+// Largest step of the bag from one pose to the next, as a mean over all of its
+// points in the world, in metres.
+function largestStep(human, frames) {
+  const v = new Vector3();
+  let before, most = 0;
+  for (const pose of frames) {
+    human.setPose(pose);
+    human.root.updateMatrixWorld(true);
+    const now = bagMeshes(human).flatMap(mesh => Array.from({ length: mesh.geometry.attributes.position.count },
+      (_, i) => mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld).toArray()));
+    if (before) most = Math.max(most, now.reduce((sum, p, i) => sum + Math.hypot(...p.map((x, k) => x - before[i][k])), 0) / now.length);
+    before = now;
+  }
+  return most;
+}
+
+test('a bag makes room for an arm little by little', () => {
+  for (const id of ['crossbody_bag', 'messenger_bag', 'document_bag']) {
+    const human = assembleHuman(syntheticHuman(), { wardrobe: ['basic_top', 'trousers'], accessories: [id] });
+    // The hand moves by about 1 mm from pose to pose.
+    const swing = Array.from({ length: 360 }, (_, i) => ({ joints: { shoulder_l: { raise: -15 + .1 * i, abduct: 8 }, elbow_l: { flex: 12 } } }));
+    const most = largestStep(human, swing);
+    assert.ok(most < .008, id + ' jumps ' + most);
+    human.dispose();
+  }
+});
+
 const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
 for (const file of files) test(file + ' bag straps stay outside the trunk', async () => {
@@ -72,6 +100,19 @@ for (const file of files) test(file + ' bag straps stay outside the trunk', asyn
           if (hit) assert.fail([mesh.name, 'crosses', hit.meshA.material.name, 'at', hit.point.toArray().map(v => v.toFixed(3)), 'LOD' + level, name, wardrobe, JSON.stringify(identity)].join(' '));
         }
       }
+    }
+    human.dispose();
+  }
+});
+
+for (const file of files) test(file + ' bags stay calm on an idle figure', async () => {
+  const base = await loadHuman(join(folder, file)), sweep = process.env.HUMAN_SWEEP;
+  for (const [top, bag] of [['basic_top', 'messenger_bag'], ['basic_top', 'crossbody_bag'], ['blazer', 'document_bag'], ['jacket', 'crossbody_bag']]) {
+    const human = assembleHuman(base, { wardrobe: [top, 'trousers'], accessories: [bag] });
+    for (const seed of sweep ? [3, 12] : [3]) {
+      const idle = createIdleLife({ seed, legs: measureLegs(human.skeleton) });
+      const most = largestStep(human, Array.from({ length: 30 * (sweep ? 30 : 5) }, (_, i) => idle.sample(20 + i / 30).pose));
+      assert.ok(most < .005, [bag, 'over', top, 'jumps', most, 'seed', seed].join(' '));
     }
     human.dispose();
   }

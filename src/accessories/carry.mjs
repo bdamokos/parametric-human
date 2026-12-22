@@ -695,6 +695,14 @@ const seat = ({ p, across, along, out }) => new Matrix4().makeBasis(across.clone
 // bag closest to where it would hang, so it ends up on the lap of a seated figure.
 // `tuck` lets the lower end lean in, and `ends` is the room for the rings on
 // either side. A `roll` in degrees lowers one end.
+//
+// Everything here changes gradually with the pose. A point that comes near
+// counts little by little, and choices are weighed, never switched. A sway or a
+// loose arm would otherwise make the bag jump.
+const softness = .0015; // slopes that cost up to about this much more (m) share the decision
+const yielding = .011; // the bag turns in full for an arm this deep in its way (m)
+const away = .02; // an arm farther off than this (m) no longer matters
+const outside = (x, low, high) => (x < low ? low - x : x > high ? x - high : 0);
 function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, swing = 0, tuck = 0, roll = 0 }) {
   const flat = v => v.clone().setY(0).normalize(), front = flat(body.front), left = flat(body.left);
   const axis = body.centre.clone().addScaledVector(body.up, body.joint(joint).sub(body.centre).dot(body.up) + rise);
@@ -705,60 +713,108 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
     const y = points[3 * i + 1] - axis.y;
     if (y > -tall - .05 && y < .2) near.push(points[3 * i] - axis.x, y, points[3 * i + 2] - axis.z, parts[i]);
   }
-  let best, fewest = Infinity;
-  for (let turn = 0; turn <= Math.abs(swing) && fewest; turn += 5) {
+  // The body seen from the side, `turn` degrees round from the first angle.
+  function view(turn) {
     const a = side * (angle + Math.sign(swing) * turn) * DEG;
     const out = front.clone().multiplyScalar(Math.cos(a)).addScaledVector(left, Math.sin(a)), across = Y.clone().cross(out);
+    const { x: ax, z: az } = across, { x: ox, z: oz } = out, wide = Math.max(half, beside) + away;
     // It hangs from the trunk itself, not from a raised thigh.
     let girth = 0;
-    const cells = new Map(), arms = [], sides = [];
+    const arms = [], high = new Float64Array(256).fill(-9), level = new Float64Array(256), far = new Float64Array(256).fill(-9), depth = new Float64Array(256);
     for (let i = 0; i < near.length; i += 4) {
-      const x = near[i] * across.x + near[i + 2] * across.z, y = near[i + 1], z = near[i] * out.x + near[i + 2] * out.z, part = near[i + 3];
-      if (z < -.05 || Math.abs(x) > Math.max(half, beside)) continue;
-      if (part === TRUNK && Math.abs(y) < .03 && Math.abs(x) < .035) girth = Math.max(girth, z);
+      const x = near[i] * ax + near[i + 2] * az;
+      if (x > wide || x < -wide) continue;
+      const y = near[i + 1], part = near[i + 3];
+      let z = near[i] * ox + near[i + 2] * oz;
+      if (z < -.05) continue;
+      if (part === TRUNK && z > girth) girth = Math.max(girth, z - 2 * outside(y, -.03, .03) - 2 * outside(x, -.035, .035));
       if (part === ARM) {
-        if (Math.abs(x) < beside) arms.push(0, y, z);
-      } else if (Math.abs(x) < half) sides.push(y, z);
+        arms.push(beside + .003 - Math.abs(x), y, z);
+        continue;
+      }
+      z -= 3 * outside(x, -half, half);
+      // Only the outermost point at each height and the highest at each
+      // distance can hold the bag off.
+      const row = Math.min(255, Math.floor((y + tall + .05) * 400)), column = Math.floor((z + .15) * 400);
+      if (z > far[row]) [far[row], level[row]] = [z, y];
+      if (column >= 0 && column < 256 && y > high[column]) [high[column], depth[column]] = [y, z];
     }
-    for (let i = 0; i < arms.length; i += 3) arms[i + 2] -= girth;
-    // Seen from the side, only the outermost point of each 4 mm cell counts.
-    for (let i = 0; i < sides.length; i += 2) {
-      const y = sides[i], z = sides[i + 1] - girth, key = Math.round(y * 250) * 4096 + Math.round(z * 250), cell = cells.get(key);
-      if (!cell) cells.set(key, [0, y, z]);
-      else [cell[1], cell[2]] = [Math.max(cell[1], y), Math.max(cell[2], z)];
+    const solid = [];
+    for (let i = 0; i < 256; i++) {
+      if (far[i] > -9) solid.push(level[i], far[i] - girth);
+      if (high[i] > -9) solid.push(high[i], depth[i] - girth);
     }
-    const solid = Float64Array.from([...cells.values()].flat()), hold = axis.clone().addScaledVector(out, girth);
-    const ideal = [deep / 2, -tall / 2];
-    let fit;
-    for (let tilt = -tuck; tilt <= 84; tilt += 3) for (const slip of tilt > 30 ? [0, .02, .04, .06, .08, .1] : [0]) {
-      const c = Math.cos(tilt * DEG), s = Math.sin(tilt * DEG);
+    return { out, across, girth, arms, solid };
+  }
+  // How far the body holds off a bag that leans by an angle.
+  function prop(solid, c, s, slip) {
+    let support = -.05;
+    for (let i = 0; i < solid.length; i += 2) {
+      const y = solid[i], z = solid[i + 1], reach = z * c + y * s;
+      if (reach > support) support = Math.max(support, reach - 3 * outside(z * s - y * c - slip, -.015, tall + .022));
+    }
+    return support + clear;
+  }
+  const leans = [];
+  function lean({ solid }) {
+    let least = Infinity;
+    leans.length = 0;
+    for (let tilt = -tuck; tilt <= 84; tilt += 3) for (let slip = 0; slip < (tilt > 30 ? .11 : .01); slip += .02) {
+      const c = Math.cos(tilt * DEG), s = Math.sin(tilt * DEG), effort = .0006 * Math.abs(tilt);
       // However far the body holds it off, the bag stays on one line, which may
       // pass too far from where it would hang.
-      if (fit && Math.abs(deep / 2 * s + tall / 2 * c - slip - tall / 2) + .0006 * Math.abs(tilt) > fit.cost + 1e-9) continue;
-      let support = -.05;
-      for (let i = 0; i < solid.length; i += 3) {
-        const down = solid[i + 2] * s - solid[i + 1] * c - slip;
-        if (down > -.015 && down < tall + .022) support = Math.max(support, solid[i + 2] * c + solid[i + 1] * s);
-      }
-      support += clear;
+      if (Math.abs(deep / 2 * s + tall / 2 * c - slip - tall / 2) + effort > least + 6 * softness) continue;
+      const support = prop(solid, c, s, slip);
       // The centre of the bag, outwards and upwards.
       const z = (support + deep / 2) * c + (slip + tall / 2) * s, y = (support + deep / 2) * s - (slip + tall / 2) * c;
-      const cost = Math.hypot(z - ideal[0], y - ideal[1]) + .0006 * Math.abs(tilt);
-      if (!fit || cost < fit.cost) fit = { cost, c, s, support, slip };
+      const cost = Math.hypot(z - deep / 2, y + tall / 2) + effort;
+      least = Math.min(least, cost);
+      leans.push(cost, tilt, slip);
     }
-    const { c, s, support, slip } = fit;
-    let blocked = 0;
-    for (let i = 0; i < arms.length; i += 3) {
-      const down = arms[i + 2] * s - arms[i + 1] * c - slip, high = arms[i + 2] * c + arms[i + 1] * s - support;
-      if (down > -.02 && down < tall + .008 && high > -.008 && high < deep + .008) blocked++;
+    let sum = 0, tilt = 0, slip = 0;
+    for (let i = 0; i < leans.length; i += 3) {
+      const share = Math.exp((least - leans[i]) / softness);
+      sum += share;
+      tilt += share * leans[i + 1];
+      slip += share * leans[i + 2];
     }
-    if (blocked >= fewest) continue;
-    fewest = blocked;
-    const normal = out.clone().multiplyScalar(c).addScaledVector(Y, s), climb = out.clone().multiplyScalar(-s).addScaledVector(Y, c);
-    best = new Matrix4().makeBasis(across, climb, normal)
-      .setPosition(hold.clone().addScaledVector(normal, support).addScaledVector(climb, -slip)).scale(point(.001, .001, .001));
+    slip /= sum;
+    const c = Math.cos(tilt / sum * DEG), s = Math.sin(tilt / sum * DEG);
+    return { c, s, slip, support: prop(solid, c, s, slip) };
   }
-  return best.multiply(new Matrix4().makeRotationZ(roll * DEG));
+  // How deep an arm reaches into the space of the bag. Negative when it stays
+  // clear.
+  function blocked({ arms, girth }, { c, s, support, slip }) {
+    let most = -away;
+    for (let i = 0; i < arms.length; i += 3) {
+      if (arms[i] <= most) continue;
+      const y = arms[i + 1], z = arms[i + 2] - girth, down = z * s - y * c - slip, high = z * c + y * s - support;
+      most = Math.max(most, Math.min(arms[i], down + .02, tall + .013 - down, high + .013, deep + .013 - high));
+    }
+    return most;
+  }
+  // Turn until the arm is free, or until turning further stops helping.
+  let seen = view(0), fit = lean(seen);
+  const room = [blocked(seen, fit)];
+  for (let turn = 5; turn <= Math.abs(swing) && room.at(-1) > 0; turn += 5) {
+    const next = view(turn);
+    room.push(Math.min(room.at(-1), blocked(next, lean(next))));
+  }
+  const least = Math.max(0, room.at(-1));
+  let turn = 0;
+  for (let k = 0; k < 5 * (room.length - 1); k++) {
+    const i = Math.floor(k / 5), t = (k + .5) / 5 - i;
+    turn += Math.min(1, Math.max(0, room[i] + (room[i + 1] - room[i]) * t - least) / yielding);
+  }
+  if (turn) {
+    seen = view(turn);
+    fit = lean(seen);
+  }
+  const { out, across, girth } = seen, { c, s, support, slip } = fit;
+  const normal = out.clone().multiplyScalar(c).addScaledVector(Y, s), climb = out.clone().multiplyScalar(-s).addScaledVector(Y, c);
+  return new Matrix4().makeBasis(across, climb, normal)
+    .setPosition(axis.clone().addScaledVector(out, girth).addScaledVector(normal, support).addScaledVector(climb, -slip)).scale(point(.001, .001, .001))
+    .multiply(new Matrix4().makeRotationZ(roll * DEG));
 }
 
 // ---- Parts ------------------------------------------------------------------
@@ -879,7 +935,7 @@ function bag(id, sockets, design) {
         }
       }
       write();
-      return { contact: true, afterPose() { body.pose(); fit(body, contour(body)); write(); } };
+      return { afterPose() { body.pose(); fit(body, contour(body)); write(); } };
     },
   };
 }

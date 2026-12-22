@@ -6,6 +6,7 @@ import {
   fittedPositions, hideCovered, restingHeight, transferSkin,
 } from 'parametric-human';
 import { solveHandChain, solveWholeBodyReach, planFootsteps, evaluateLocomotionPose } from 'parametric-human/solvers';
+import { sight } from './support/sight.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const at = bone => bone.getWorldPosition(new Vector3());
@@ -14,7 +15,7 @@ const close = (a, b, tolerance = 1e-6, label) => assert.ok(Math.abs(a - b) <= to
 const degrees = 180 / Math.PI;
 const base = syntheticHuman();
 const pupil = (human, s) => new Vector3(0, 1, 0).applyQuaternion(turnOf(human.bones['eye_' + s]));
-const misses = (human, s, target) => pupil(human, s).angleTo(target.clone().sub(at(human.bones['eye_' + s]))) * degrees;
+const misses = (human, s, target) => sight(human, s).angleTo(target.clone().sub(at(human.bones['eye_' + s]))) * degrees;
 
 function lowest(human) {
   const p = new Vector3();
@@ -104,6 +105,29 @@ test('a near gaze target is met by head and eyes together', () => {
     const target = new Vector3(...point);
     human.setPose({ root: { yaw: .3 }, gaze: point });
     for (const s of ['l', 'r']) close(misses(human, s, target), 0, .01, point + ' ' + s);
+  }
+});
+
+// Pupils that point at the viewer themselves look slightly cross-eyed.
+test('the pupils stand a little further apart than the lines of sight', () => {
+  const human = assembleHuman(base), { kappa } = contract.pose, yaw = s => Math.atan2(pupil(human, s).x, pupil(human, s).z) * degrees;
+  // Resting eyes look straight ahead, like explicit zeros.
+  for (const pose of [{}, { eyes: { yaw: 0, pitch: 0 } }]) {
+    human.setPose(pose);
+    close(yaw('l'), kappa, 1e-3);
+    close(yaw('r'), -kappa, 1e-3);
+  }
+  human.setPose({ eyes: { yaw: 10, pitch: 0 } });
+  close(yaw('l'), 10 + kappa, 1e-3);
+  close(yaw('r'), 10 - kappa, 1e-3);
+  close(human.state.gaze.r.yaw, 10);
+  const eyes = at(human.bones.eye_l).lerp(at(human.bones.eye_r), .5);
+  for (const distance of [.4, 1.2, 6]) {
+    human.setPose({ gaze: [0, eyes.y, eyes.z + distance] });
+    const converged = human.state.gaze.r.yaw;
+    assert.ok(converged > 0);
+    close(yaw('r'), converged - kappa, .01);
+    close(yaw('l'), kappa - converged, .01);
   }
 });
 
@@ -284,4 +308,23 @@ test('the solvers drive an assembled figure', () => {
   const plan = planFootsteps({ skeleton: human.skeleton, targetPos: new Vector3(0, 0, 2) });
   evaluateLocomotionPose(human.skeleton, plan, plan.duration / 2);
   for (const bone of human.skeleton.bones) assert.ok(Number.isFinite(bone.quaternion.lengthSq()), bone.name);
+});
+
+test('the pelvis tilts between legs and chest that keep their directions, and the soles stay flat', t => {
+  const human = assembleHuman(syntheticHuman());
+  t.after(() => human.dispose());
+  const turn = name => human.bones[name].getWorldQuaternion(new Quaternion());
+  const still = ['thigh_l', 'foot_r', 'spine_03', 'head'];
+  human.setPose({});
+  const rest = Object.fromEntries([...still, 'pelvis', 'spine_01'].map(name => [name, turn(name)]));
+  human.setPose({ joints: { pelvis: { side: 6 } } });
+  for (const name of still) assert.ok(turn(name).angleTo(rest[name]) < 1e-6, name);
+  assert.ok(Math.abs(turn('pelvis').angleTo(rest.pelvis) - 6 * Math.PI / 180) < 1e-6);
+  assert.ok(Math.abs(turn('spine_01').angleTo(rest.spine_01) - 4 * Math.PI / 180) < 1e-6);
+  const y = name => human.bones[name].getWorldPosition(new Vector3()).y;
+  assert.ok(y('thigh_l') < y('thigh_r') - .01); // towards the figure's left, like spine.side
+  human.setPose({ joints: { hip_l: { abduct: 9 }, ankle_l: { invert: 9 } } });
+  const flat = turn('foot_l');
+  human.setPose({});
+  assert.ok(turn('foot_l').angleTo(flat) < 1e-6);
 });

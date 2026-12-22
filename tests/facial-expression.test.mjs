@@ -19,10 +19,10 @@ function check(f) {
 
 test('all engine channels are present on the bases, active and neutral at rest', () => {
   for (const name of keys) assert.ok(contract.targets.expression.includes(name), name);
-  assert.equal(new Set(keys).size, 22);
+  assert.equal(new Set(keys).size, 26);
   assert.ok(Object.values(frame({}).expressions).every(x => x === 0));
   const vectors = names.map(name => frame(name, name === 'startled_shock' ? .15 : 2.45).expressions);
-  const reachable = [...vectors, ...names.map(name => frame(name, 2.45, 12).expressions)];
+  const reachable = [...vectors, ...names.flatMap(name => [frame(name, 2.45, 12), frame(name, 1.1)].map(f => f.expressions))];
   for (const key of keys) assert.ok(reachable.some(v => v[key] > .08), key);
   assert.ok(names.length >= 22);
   vectors.forEach((v, i) => {
@@ -47,6 +47,13 @@ test('performances stay within everyday acting at every instant', () => {
       assert.ok(e('jaw_drop') + .25 * e('lip_part') < (name === 'sleepy_yawn' ? .95 : .62), label + ' jaw');
       assert.ok(Math.abs(f.headTiltDeg) < 8 && Math.abs(f.headNodDeg) < 8, label + ' head');
     }
+  }
+});
+
+test('raised brows lift their inner ends too, unless the face means to frown', () => {
+  for (const name of names) {
+    const e = frame(name, name === 'startled_shock' ? .15 : 2.45).expressions;
+    if (e.expr_brow_raise > .15 && !e.expr_brow_furrow) assert.ok(e.expr_inner_brow_raise > .7 * e.expr_brow_raise, name);
   }
 });
 
@@ -213,7 +220,7 @@ test('display rules leak asymmetrically, cover the reaction and return to the or
   assert.deepEqual(sample(p, 4), sample(plan('neutral'), 4));
 });
 
-test('projected height fades all 22 channels and preserves interruption and cue timing', () => {
+test('projected height fades every channel and preserves interruption and cue timing', () => {
   for (const emotion of names) {
     const p = plan({ emotion, masking: .25, discomfort: .5 });
     const close = sample(p, .85, 480), far = sample(p, .85, 24), mid = sample(p, .85, 75);

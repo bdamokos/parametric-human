@@ -1,12 +1,12 @@
-import { BufferAttribute, Color, Vector3 } from 'three';
+import { Color, Vector3 } from 'three';
 import { attachMesh } from './attach.mjs';
 import { contract } from './contract.mjs';
 import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail.mjs';
 import { families } from './families.mjs';
-import { releaseShared, shareGeometry } from './geometry.mjs';
 import { costOf, reaches, replan } from './ladder.mjs';
 import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
+import { createMouth } from './mouth.mjs';
 import { installOptics } from './optics.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
 import { resolveTargets } from './plugins.mjs';
@@ -49,22 +49,6 @@ function setWeights(meshes, weights) {
   }
 }
 
-// Recolour the vertices inside the iris and leave the pupil and the white.
-function paintIris(mesh, { eyes }, iris) {
-  const source = mesh.geometry, { position, color: base } = source.attributes;
-  const geometry = mesh.geometry = shareGeometry(source), p = new Vector3();
-  const values = new Float32Array(position.count * 3);
-  for (let i = 0; i < position.count; i++) {
-    p.fromBufferAttribute(position, i);
-    p.sub(new Vector3().fromArray(p.x > 0 ? eyes.l : eyes.r)).normalize();
-    const angle = Math.acos(Math.min(1, p.z));
-    const inside = angle < eyes.irisAngle && angle > eyes.irisAngle * .45;
-    values.set(inside ? iris.toArray() : [base.getX(i), base.getY(i), base.getZ(i)], 3 * i);
-  }
-  geometry.setAttribute('color', new BufferAttribute(values, 3));
-  return () => releaseShared(geometry, source);
-}
-
 export function assembleHuman(source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
   const { scene, meta } = readAsset(source);
   resolveTargets(meta, plugins);
@@ -89,14 +73,16 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     else if (allowed.expression.has(name)) resting[name] = weight(name, value);
     else throw new RangeError('Unknown morph ' + name + ' for ' + meta.family);
   }
-  const skin = r.skinHex && color(r.skinHex, 'skinHex'), iris = r.irisHex && color(r.irisHex, 'irisHex');
+  const skin = r.skinHex && color(r.skinHex, 'skinHex');
+  if (r.irisHex) color(r.irisHex, 'irisHex');
 
   const root = scene.clone(), bones = {}, meshes = [], lod = [[], []], cleanup = [], remove = [];
   root.name = r.name ?? meta.family;
   root.traverse(object => {
     if (object.isBone) bones[object.name] = object;
     if (!object.isSkinnedMesh) return;
-    if (!mapped && asset.features.includes(object.name.slice(5))) {
+    const mouth = object.material.name === asset.materials.mouth;
+    if (!mapped && !mouth && asset.features.includes(object.name.slice(5))) {
       remove.push(object);
       return;
     }
@@ -104,6 +90,8 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     if (!level) throw new Error('Mesh ' + object.name + ' has no LOD');
     meshes.push(object);
     lod[level[1]].push(object);
+    // The light mouth also stands in for the detailed features.
+    if (mouth && !mapped) lod[0].push(object);
     const body = object.material.name === asset.materials.skin;
     const material = object.material = body ? skinMaterial(object.material, detail) : faceMaterial(object.material, detail);
     cleanup.push(() => material.dispose());
@@ -119,7 +107,6 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       if (skin) material.color.copy(skin).multiplyScalar(material.map ? 1 / reference : 1);
       else if (!material.map) material.color.multiplyScalar(reference);
     }
-    if (iris && material.name === asset.materials.eyes) cleanup.push(paintIris(object, meta, iris));
   });
   for (const object of remove) object.removeFromParent();
   const skeleton = rebind({ root, bones, meshes }, meta.jointOffsets, identity);
@@ -136,11 +123,11 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
   // A hook that brings clothes takes up the pose before the others.
   const installed = [], clothes = new Set();
   const garments = () => lod.flat().filter(mesh => mesh.material.name?.startsWith('Garment_')).length;
-  let shown = detail.body === 'coarse' ? 1 : 0, disposed = false, refinement;
+  let shown = detail.body === 'coarse' ? 1 : 0, disposed = false, refinement, mouth;
 
   function show(level) {
     for (const mesh of new Set(lod.flat())) mesh.visible = lod[level].includes(mesh);
-    for (const hook of installed) hook.setLOD?.(level);
+    for (const hook of installed) hook.setLOD?.(level, shown);
   }
   figure.setLOD = level => {
     if (!lod[level]) throw new RangeError('Unknown LOD ' + level);
@@ -184,8 +171,14 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     for (const name of ['blink_l', 'blink_r']) if (frame[name]) frame[name] = Math.min(frame[name], 1 - (frame.blink ?? 0));
     return frame;
   }
-  figure.updateControls = entry => {
+  const shapeMouth = entry => {
     const frame = expressionFrame(entry);
+    return mouth ? mouth.pose(frame, entry.tongue) : frame;
+  };
+  figure.updateControls = entry => {
+    // Take back the still's own corrections before the lips move.
+    refinement?.update();
+    const frame = shapeMouth(entry);
     motion.restore();
     setWeights(meshes, frame);
     return Object.assign({}, ...installed.map(hook => hook.update?.(entry)));
@@ -210,7 +203,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
     // from absolute expressions so repeated downward gaze cannot stack.
     figure.updateOptics = (entry, gaze) => {
-      const frame = expressionFrame(entry);
+      const frame = shapeMouth(entry);
       const state = optics.update(entry);
       setWeights(meshes, frame);
       optics.afterPose({ gaze });
@@ -220,6 +213,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     const finish = () => {
       if (refinement || !reaches(detail, 'body', 'round')) return;
       const body = lod[0].find(object => object.material.name === asset.materials.skin);
+      optics.restore();
       installed.push(refinement = refineSkin(body, meta.eyes, { all: reaches(detail, 'body', 'smooth') }));
     };
     for (const plugin of all) {
@@ -237,6 +231,12 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       figure.plugins.set(plugin.id, hook);
     }
     finish();
+    // Last, because it moves the lips of the meshes as they will be drawn.
+    mouth = createMouth(figure);
+    if (mouth) {
+      figure.mouth = mouth.state;
+      installed.push({ dispose: mouth.dispose });
+    }
     show(0);
     const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale });
     figure.setPose = entry => {
