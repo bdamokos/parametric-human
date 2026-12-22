@@ -394,7 +394,7 @@ function widestGlance(human, frame, from, to) {
   let worst = 0, before = null;
   for (let i = Math.round(from * 60); i <= to * 60; i++) {
     human.setPose(frame(i / 60));
-    const now = direction(human.bones.eye_l);
+    const now = sight(human, 'l');
     if (before) worst = Math.max(worst, now.angleTo(before) * 180 / Math.PI);
     before = now;
   }
