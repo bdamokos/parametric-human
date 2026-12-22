@@ -148,7 +148,7 @@ const relief = `
 
 const gloss = `
 {
-  float oil = clamp(vSkinZone.z * skinOil.y + skinOil.y * 0.25 - 0.25 + 1.1 * skinPatch, -1.0, 1.6);
+  float oil = clamp(vSkinZone.z * skinOil.y + skinOil.y * 0.25 - 0.25 + 0.7 * skinPatch, -1.0, 1.6);
   roughnessFactor = clamp(roughnessFactor - 0.17 * oil + 0.1 * skinCavityNow, 0.2, 1.0);
 }
 `;
