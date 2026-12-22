@@ -15,28 +15,33 @@ const figures = people.map(person => {
 });
 ```
 
-A person is plain data: `{ id, sex, age, dimensions, walker, aid }`, in metres, kilograms and years. The sampler needs no base and no Three.js, so it also runs in a worker or a spreadsheet export.
+These 40 people have the statures and builds of Europeans of that age. Their reach is a model: nobody over 58 was measured for it. It loses 3 to 4% between 58 and 90, as sitting height and shoulders do in the surveys that include old people. If your design depends on the reach of old people, leave room for that or check it with a survey of them.
+
+A person is plain data: `{ id, sex, age, dimensions, walker, look, aid }`, in metres, kilograms and years. The sampler needs no base and no Three.js, so it also runs in a worker or a spreadsheet export.
 
 > **Read this before you design with the numbers.** Stature and body mass index are measured in the population you name. The way the other dimensions follow from them is measured in the United States: in Army personnel (ANSUR II) and in civilians (NHANES). A European or Vietnamese group therefore has its own height and weight, with American proportions for that height and weight. People over 58 are a model that joins several surveys. For a safety limit, or for wheelchair users, children, pregnancy and disability, use a survey of those people.
 
 ## Choosing people
 
-`samplePeople(options)` returns an array. The same options and seed give the same people everywhere.
+`samplePeople(options)` returns an array. The same options and seed give the same people everywhere. A person depends only on the options, the seed and the place in the group, so a larger `count` adds people and changes nobody.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `population` | `'europe'` | `'europe'`, `'eu'`, `'world'`, a country, or [your own table](#adding-a-population) |
 | `count`, `seed` | 1, 1 | How many people, and which ones |
-| `women` | 0.5 | Share of women, or give `sex: 'female'` or `'male'` |
+| `women` | as they come | Share of women, or give `sex: 'female'` or `'male'` |
 | `age` | `[18, 95]` | A band or one age. Inside a band the ages follow the population |
 | `percentiles` | | `{ thumbTipReach: [5, 95] }`, counted within the group you ask for |
 | `percentilesOf` | the group | Another reference, for example `{ age: [18, 90] }` |
 | `limits` | | `{ stature: [1.5, 1.9] }` |
 | `given` | | `{ stature: 1.7, bmi: 24 }`, the same for everybody |
+| `look` | the population’s | [Shares of skin tones and hair](#hair-skin-and-faces) |
 | `aids` | the population’s | [Who has a stick, a wheelchair or a pram](#aids-and-prams). `false` for nobody |
 | `accept` | | `person => boolean`, for any other rule |
 
-Limits enter the draw itself, so a narrow group costs no more than a wide one. People spread evenly over every dimension: 40 of them cover a range better than 40 independent draws. A limit that nobody meets throws a `RangeError`.
+Limits choose people as filtering a large crowd would. That crowd has as many women as men, and ages as the population has them. So the tallest 5% are men and rather young, and there are more women than men above 80. Set `women`, `sex` or `age` when your group is different: 20 women and 20 men with `women: .5`.
+
+A narrow group costs no more than a wide one. People spread evenly over sex, age and the limited dimensions: 40 of them cover a range better than 40 independent draws. A limit that nobody meets throws a `RangeError`.
 
 ```js
 import { countries } from 'parametric-human/population/countries';
@@ -77,7 +82,9 @@ Both follow from age, sex, stature and build, and vary between people as they do
 
 Some people walk with a stick or a rollator, use a wheelchair or push a pram. They carry `person.aid`, for example `{ type: 'stick' }` or `{ type: 'wheelchair', pushed: true }` when somebody else pushes the chair. Everyone else has no `aid`.
 
-The types are `stick`, `crutches`, `rollator`, `wheelchair`, `power_chair`, `scooter`, `pram` and `trolley`, listed in `AIDS`. Slow walkers are the likelier ones to have an aid, as they are in life. People in a wheelchair have no walking speed or strength, because the survey of walkers did not test them. The people and their bodies stay the same whichever aids you choose.
+**The bodies of people in wheelchairs are those of people without one.** No open survey of wheelchair users went into the model. Reach, seated height and seat width differ between the two groups, so use a survey of wheelchair users to size a space for them.
+
+The types are `stick`, `crutches`, `rollator`, `wheelchair`, `power_chair`, `scooter`, `pram` and `trolley`, listed in `AIDS`. Slow walkers are the likelier ones to have an aid, as they are in life. People in a wheelchair have no walking speed or strength either. The people and their bodies stay the same whichever aids you choose.
 
 ```js
 samplePeople({ count: 200, aids: false });                                  // nobody
@@ -116,9 +123,17 @@ Real flesh spreads on a seat and the skin of a figure does not, so one body cann
 
 Name the dimensions your design depends on in `first`, for example `fitPerson(base, person, { first: ['thumbTipReach', 'hipBreadthSitting'] })`. They come within a few millimetres also for people far from the average, and the other dimensions give way.
 
-`appearanceOf(person, { seed, tones, outfits })` picks hair, colouring, everyday clothes and accessories. These are plausible choices for the age and sex, and no survey stands behind them.
-
 `measureHuman(figure)` measures any assembled figure, with or without the sampler.
+
+### On a chair
+
+The seated dimensions start from the seat, and `poplitealHeight` from the floor without shoes. Eyes are `chair + eyeHeightSitting` above the floor, with or without shoes. A chair fits somebody when its height is their `poplitealHeight` plus the thickness of their soles.
+
+```js
+const { pose, eyeHeight, gap } = sitOnChair(figure, .45); // height of the hard seat above the floor
+```
+
+It seats the figure the way the survey did: erect, flesh pressed flat, shins upright and soles on the floor. `eyeHeight` is above the floor. `gap` is how far the feet hang when the chair is too high. Eyes come out within 2 mm of the measurements. The skin and clothes of a figure keep their shape, so they enter the seat by a few centimetres.
 
 ### How close they come
 
@@ -169,7 +184,42 @@ What stays out of reach:
 - **Very heavy people** (body mass index above 38) lose up to 6 cm of waist or hip circumference.
 - **Worn on top.** On short, stout people, backpack straps can cut into a jacket and a belt into the belly when they sit. A scarf or neckerchief can dip into a jacket when they turn the head or raise an arm.
 - **Posture.** Figures stand and sit erect. The stoop of old age changes heights in life and is not modelled.
-- **Seats.** The posed skin does not flatten. To place a figure on a hard seat as the survey did, sink it 32 mm into the seat.
+- **Seats.** The posed skin does not flatten. [`sitOnChair`](#on-a-chair) sinks the figure 32 mm into a hard seat, as far as flesh gives way.
+
+## Hair, skin and faces
+
+`appearanceOf(person, { seed, outfits })` returns the recipe fields for a face, hair, colouring, everyday clothes and accessories. They suit the age and sex. No survey stands behind them.
+
+Colouring starts from `person.look`, for example `{ tone: 2, fair: true }`. The sampler draws it from the shares of the population:
+
+| Field | Meaning |
+| --- | --- |
+| `tones` | Shares of five skin tones from light to dark, such as `[5.4, 4.9, 1.7, .6, .6]` for Europe. Only their ratio counts |
+| `fair` | Share of light-skinned people with hair lighter than dark brown, often with light eyes |
+| `coiled` | Share of dark-skinned people with tightly curled hair |
+
+```js
+samplePeople({ count: 40, look: { tones: [1, 1, 1, 1, 1] } });
+definePopulation({ ...countries.BEL, look: { tones: [4, 4, 2, 1, 1], fair: .5 } });
+```
+
+The shares are our own rough estimates for thirteen parts of the world, so that a group looks at home where it is set. Every population is mixed. They say nothing about any person and are no basis for research. Set your own when you know the group.
+
+Faces differ from person to person and do not depend on colouring or population. `face` in a recipe holds up to 21 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends:
+
+| Part | Traits |
+| --- | --- |
+| Nose | `nose_width`, `nose_length`, `nose_bridge`, `nose_projection`, `nose_tilt`, `nose_side` |
+| Jaw and chin | `jaw_width`, `chin_width`, `chin_height`, `chin_projection`, `chin_side` |
+| Cheeks | `cheekbones`, `cheeks` |
+| Mouth | `lips`, `mouth_width`, `mouth_tilt` |
+| Brow and eyes | `brow_ridge`, `brow_height`, `brow_tilt`, `eye_distance`, `eye_tilt` |
+
+```js
+assembleHuman(base, { face: { nose_length: .6, jaw_width: -.4, lips: .3 } });
+```
+
+Both halves of the face are alike unless a trait ending in `_side` or `_tilt` differs between them: `nose_side`, `chin_side`, `mouth_tilt` and `brow_tilt`. Brows, lashes, lids and eyewear follow the face. The range is set by eye, up to 7 mm at the jaw and 2 to 6 mm elsewhere.
 
 ## Where the numbers come from
 
@@ -177,11 +227,11 @@ What stays out of reach:
 | --- | --- | --- | --- |
 | Stature by birth cohort, country and sex | NCD Risk Factor Collaboration, [eLife 5:e13410](https://doi.org/10.7554/eLife.13410) (2016) | 1,472 measured studies | CC BY 4.0 |
 | Body mass index by age, country and sex, 2024 | NCD Risk Factor Collaboration, Nature 653:510–518 (2026) | Measured studies worldwide | CC BY 4.0 |
-| Ages within a population | UN World Population Prospects 2024 | | CC BY 3.0 IGO |
+| Ages within a population | [UN World Population Prospects 2024](https://population.un.org/wpp/) | | CC BY 3.0 IGO, stated in the data files |
 | Sitting height, shoulder breadth and upper arm, and how they change with age | [NHANES III](https://wwwn.cdc.gov/nchs/nhanes/nhanes3/), 1988–1994 | US civilians, 20 to 90 | Public use, statistics only |
 | Waist and hips, and how they change with age | [NHANES](https://wwwn.cdc.gov/nchs/nhanes/) 2017–March 2020 and 2021–2023 | US civilians, 20 to 80 and over | Public use, statistics only |
 | Walking speed over 20 feet and knee extension strength | [NHANES](https://wwwn.cdc.gov/nchs/nhanes/) 1999–2002 | US civilians, 50 to 85 and over | Public use, statistics only |
-| Mobility aids in Europe | DREES, [Enquête Autonomie 2022](https://data.drees.solidarites-sante.gouv.fr/explore/dataset/enquete-autonomie-2022-en-logement-ordinaire-donnees-detaillees/), mobility aids, tables 1 and 2 | France, living at home | Open data |
+| Mobility aids in Europe | DREES, [Enquête Autonomie 2022](https://data.drees.solidarites-sante.gouv.fr/explore/dataset/enquete-autonomie-2022-en-logement-ordinaire-donnees-detaillees/), mobility aids, tables 1 and 2 | France, living at home | [Free reuse as public information](https://drees.solidarites-sante.gouv.fr/article/mentions-legales), source and date to be named. Version of 12 November 2025 |
 | Mobility aids in the United States, and how they change with age | [NHIS](https://www.cdc.gov/nchs/nhis/) 2022–2024, and [Gell et al. 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4439269/) for the share of walkers among canes | US civilians, 18 to 85 and over | Public use, statistics only; published table |
 | Children under three | UN World Population Prospects 2024, births by age of the mother | | CC BY 3.0 IGO |
 | Prams on the street | New York City Planning, [Pedestrian Level of Service Study](https://www.nyc.gov/assets/planning/download/pdf/plans/transportation/td_pedloschapterfive.pdf) (2006), and [a study of transit stops in Utah](https://arxiv.org/abs/2408.08890) (2024) | 8,978 and 2,582 pedestrians | Published shares |
@@ -223,6 +273,7 @@ const drivers = definePopulation({
     bmiSpread: populations.europe.male.bmiSpread,
     dimensions: { sittingHeight: { mean: .94, sd: .04 } },        // optional: anything else you measured
   },
+  look: { tones: [5, 5, 2, 1, 1], fair: .5, coiled: .8 },          // optional, see Hair, skin and faces
 });
 samplePeople({ population: drivers, sex: 'male', count: 20 });
 ```

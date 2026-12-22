@@ -739,6 +739,7 @@ export default {
     ],
     "./population/bodies": [
       "measureHuman",
+      "sitOnChair",
       "TOLERANCE",
       "fitPerson",
       "prepareFit",

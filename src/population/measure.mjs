@@ -28,7 +28,7 @@ const DENSITY = 1000;
 // Flesh gives way on the flat, hard seat of the survey. The posed skin keeps
 // its shape, so the seat comes up into it by this much: the soft-tissue
 // solver's hip and thigh under 10 kPa.
-const SEAT = { hip: .032, thigh: .022 };
+export const SEAT = { hip: .032, thigh: .022 };
 
 const GROUPS = [['head', /^head$/], ['neck', /^neck/], ['trunk', /^(pelvis|spine|clavicle)/], ['upperarm', /^upperarm/], ['forearm', /^lowerarm/],
   ['hand', /^(hand|index|middle|ring|pinky)/], ['thumb', /^thumb/], ['thigh', /^thigh/], ['shin', /^calf/], ['foot', /^(foot|ball)/]];
@@ -73,6 +73,18 @@ function posedSkin(mesh, rest) {
     }
   }
   return out;
+}
+
+// Lowest skin of the seat on a figure that sits, whatever it wears.
+export function seatLevel(figure, points) {
+  const mesh = figure.lod[0].find(m => m.material.name === skin), { part } = layoutOf(mesh);
+  const p = points ?? posedSkin(mesh, fittedPositions(mesh)), { x, y, z } = figure.bones.pelvis.getWorldPosition(new Vector3());
+  let low = Infinity;
+  for (let i = 0; i < part.length; i++) {
+    if (p[3 * i + 1] >= low || part[i] !== PART.trunk && part[i] !== PART.thigh) continue;
+    if (Math.hypot(p[3 * i] - x, p[3 * i + 1] - y, p[3 * i + 2] - z) < .24 * figure.root.scale.x) low = p[3 * i + 1];
+  }
+  return low;
 }
 
 // Length of a tape around the cut of a plane through chosen triangles. A tape
@@ -226,8 +238,10 @@ export function measureHuman(figure) {
   out.handLength = far(p, 2, 1, limb('hand', 1)) - joint('hand_l').z + STYLION * scale;
   out.handBreadth = handBreadth(p, joint, limb('hand', 1), scale);
   out.overheadReachSitting = far(p, 1, 1, limb('hand', 0));
-  // Heights above the seat: the flesh of the buttocks is pressed flat.
-  for (const name of ['sittingHeight', 'eyeHeightSitting', 'elbowRestHeight', 'overheadReachSitting']) out[name] -= SEAT.hip;
+  // Heights above the seat: the flesh of the buttocks is pressed flat, and
+  // clothes don't count.
+  const seat = seatLevel(figure, p);
+  for (const name of ['sittingHeight', 'eyeHeightSitting', 'elbowRestHeight', 'overheadReachSitting']) out[name] -= SEAT.hip + seat;
   return out;
 }
 
