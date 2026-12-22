@@ -151,7 +151,7 @@ const trunkBone = /^(pelvis|spine|thigh|calf|foot)/, armBone = /^(clavicle|upper
 
 export function registerMotion(figure, clothes) {
   const panels = [], { skeleton } = figure, layers = layerContact(figure, panels);
-  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow };
+  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, ahead };
   motionStates.set(figure, state);
   contactSurfaces.set(skeleton, figure.lod[0]);
   wornLevels.set(skeleton, { lod: figure.lod, cut: layers.cut });
@@ -175,6 +175,11 @@ export function registerMotion(figure, clothes) {
     for (const hook of clothes) hook.sleeves?.hang(level);
     trunk.note();
     arms.note();
+  }
+  // What the clothes can solve before a pose needs it, in short steps.
+  function* ahead(level) {
+    for (const { sleeves } of clothes) if (sleeves?.ahead) yield* sleeves.ahead(level);
+    yield* layers.ahead(level);
   }
   function release() {
     for (const level of sleeved) for (const hook of clothes) hook.sleeves?.release(level);
