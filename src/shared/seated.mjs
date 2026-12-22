@@ -339,6 +339,8 @@ function* drape({ ring, pattern, free, skin, slide, lead, wefts, apartness, link
   const first = begin ? bends + smooths : 0;
   bend(begin ? 1 : 0, begin ? bent : tubes);
   now.set(begin ?? home);
+  // On knees that are higher than the hips, cloth stays where it was laid.
+  const slope = Math.max(0, -(gravity[1] * ahead[1] + gravity[2] * ahead[2]));
   const g = 9.8 / rate ** 2, drag = Math.exp(-5 / rate), most = 1.8 / rate, steps = begin ? first + finish : bends + falls;
   for (let k = first; k < steps; k++) {
     const falling = k >= bends, passes = falling ? 1 : 4;
@@ -348,7 +350,7 @@ function* drape({ ring, pattern, free, skin, slide, lead, wefts, apartness, link
     }
     old.set(now);
     // A hand smooths the lap towards the knees before the cloth comes to rest.
-    const sweep = falling ? 1.2 * (1 - smoothstep(k - bends, .6 * smooths, smooths)) : 0, grip = sweep ? .05 : .5;
+    const smoothing = falling ? 1.2 * (1 - smoothstep(k - bends, .6 * smooths, smooths)) : 0, grip = smoothing ? .05 : .5, sweep = smoothing + slope;
     for (let j = 0, i = 0; j < size; j++, i += 3) {
       const f = free[j], hold = f ? .1 * (1 - f) : 1;
       for (let a = 0; a < 3; a++) {
@@ -473,16 +475,30 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
     around(/calf/, p => { if (dot(p, up) < height) edge = Math.min(edge, dot(p, ahead) - .025); });
     edge = Math.max(edge, dot(calf, ahead) - .2);
     return { up, ahead, hips: tuck ? hips + gap + .004 : Infinity, height: height - .003, edge, wide: Math.max(.225, wide + .015), round: .04,
-      // The feet stand on the floor.
-      floor: Math.min(...sides.map(s => dot(rest['foot_' + s].clone().applyMatrix4(set['calf_' + s]), up) - rest['foot_' + s].y)) + .012 };
+      // The feet stand on the floor, unless they are up in the air.
+      floor: Math.min(height - .15, ...sides.map(s => dot(rest['foot_' + s].clone().applyMatrix4(set['calf_' + s]), up) - rest['foot_' + s].y)) + .012 };
+  }
+  // Cloth carried along as the legs go from one place to another.
+  function moved(shape, from, to) {
+    const turns = limbs.map(name => to[name].clone().multiply(from[name].clone().invert())), out = new Float64Array(shape.length), p = new Vector3();
+    for (let j = 0; j < shape.length / 3; j++) turns.forEach((turn, n) => {
+      const w = cloth.skin[limbs.length * j + n];
+      if (!w) return;
+      p.fromArray(shape, 3 * j).applyMatrix4(turn);
+      out[3 * j] += w * p.x; out[3 * j + 1] += w * p.y; out[3 * j + 2] += w * p.z;
+    });
+    return out;
   }
   function* solve(at) {
     const [raise, flex, lean] = at;
     if (raise === knots.raise[0]) return {};
     const set = frames(raise, flex), tilt = degToRad(lean), pose = joints(set), bent = tubesOf(rest, { ...beneath, points: beneath.pose(pose, raise, flex) }, set, tubes, { pad, over: over?.(at, pose) });
     const scene = { gravity: [0, -Math.cos(tilt), Math.sin(tilt)], ahead: [0, Math.cos(degToRad(raise)) * -1, Math.sin(degToRad(raise))], seat: seatFor(bent, set, raise, flex, lean) };
-    const travelled = yield* drape(coarse, tubes, bent, frames, at, scene);
-    const shape = yield* drape(cloth, tubes, bent, frames, at, scene, refine(travelled));
+    // Knees up at the chest press the cloth into a narrow crease. Take the legs
+    // there from the last pose before it, with the cloth as it lay.
+    const near = knots.raise.at(-2), eased = raise > near && (yield* settled([near, flex, lean]));
+    const start = eased ? moved(eased.shape, frames(near, flex), set) : refine(yield* drape(coarse, tubes, bent, frames, at, scene));
+    const shape = yield* drape(cloth, tubes, bent, frames, at, scene, start);
     return { shape, joints: pose, at };
   }
 
