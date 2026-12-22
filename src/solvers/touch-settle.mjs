@@ -161,8 +161,10 @@ export function sink(skin, parts, at) {
 // goals: { patch, point, normal, gap, weight, slide, face } bring a patch of
 //   the hand to a point. `slide` near 0 lets it wander along the surface.
 // lie: patches that settle on whatever is under them, with a weight each.
+// within: planes { normal, least } that the wrist stays on the far side of,
+//   because the arm bends no further.
 // allow(vertex, part): how far a point of the hand may sink in, in metres.
-export function settle(skin, parts, state, wish, goals, { lie = [], allow = () => .0003, steps = 14, loose = 1, wrist = { shift: .012, turn: 9 }, stride = .06, reach = .006 } = {}) {
+export function settle(skin, parts, state, wish, goals, { lie = [], within = [], allow = () => .0003, steps = 14, loose = 1, wrist = { shift: .012, turn: 9 }, stride = .06, reach = .006 } = {}) {
   const { model } = skin, { angles, hinges } = model, chains = chainsOf(skin), m = lead + angles.length;
   const values = Float64Array.from(state.values), at = { p: state.p.clone(), q: state.q.clone() };
   const A = new Float64Array(m * m), B = new Float64Array(m), row = new Float64Array(m), J = new Float64Array(3 * angles.length);
@@ -266,6 +268,11 @@ export function settle(skin, parts, state, wish, goals, { lie = [], allow = () =
       });
     };
     gather(reach);
+    for (const { normal, least } of within) {
+      const line = new Float64Array(m);
+      line[0] = SHIFT * normal.x; line[1] = SHIFT * normal.y; line[2] = SHIFT * normal.z;
+      near.push({ line, need: least - at.p.dot(normal) });
+    }
     contacts(skin, .004, (i, face, u, v, w, nx, ny, nz, gap) => {
       J.fill(0);
       motion(skin, chains, i, 1, J);

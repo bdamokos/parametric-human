@@ -327,11 +327,15 @@ export function createTouch(figure) {
         { lie: height ? [] : grip.lie ?? [], allow, loose: grip.loose ?? 1, steps: height ? 5 : 16 });
     }
     // Where the wrist cannot follow, settle again around what it can do.
-    for (let pass = 0; pass < 2; pass++) {
+    const within = [];
+    for (let pass = 0; pass < 3; pass++) {
       const got = attainable(side, at.bone, state, wish.q, first.arm.swivel, [...crossing(side, over), ...inWorld(bars)]);
       if (!got) break;
+      // An elbow that bends no further keeps the wrist away. The hand has to make up for it.
+      const short = got.p.clone().sub(state.p);
+      if (short.length() > 5e-4) within.push({ least: got.p.dot(short.normalize()), normal: short });
       state = settle(skin, at.parts, { ...state, p: state.p.clone().addScaledVector(way, .004) }, { ...wish, ...got }, at.kind === 'air' ? [] : [{ patch: grip.patch, point: at.point, normal: at.normal, gap: at.lift - press, slide: .5 * (grip.slide ?? .5), face: 0 }],
-        { lie: grip.lie ?? [], allow, loose: 1.5 * (grip.loose ?? 1), steps: 16, wrist: { shift: .02, turn: 1 } });
+        { lie: grip.lie ?? [], within, allow, loose: 1.5 * (grip.loose ?? 1), steps: 16, wrist: { shift: .02, turn: 1 } });
     }
     return { ...state, side, at, first, way, grip, shape, dent: at.kind === 'air' ? [] : dentOf(figure.lod[0], skin, at.parts, state, most) };
   }
