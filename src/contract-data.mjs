@@ -718,6 +718,22 @@ export default {
       "describeFigure",
       "figureFormat"
     ],
+    "./export/formats": [
+      "bakeClip",
+      "chairTransfer",
+      "gesture",
+      "gestureNames",
+      "idling",
+      "phoneUse",
+      "rigFigure",
+      "rigFormat",
+      "walking",
+      "writeBVH",
+      "writeGLB",
+      "writeUSDZ",
+      "writeVRM",
+      "writeVRMA"
+    ],
     "./crowd": [
       "bakePerson",
       "closeLevel",

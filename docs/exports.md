@@ -1,0 +1,99 @@
+# Exporting people to other programs
+
+Take a dressed, groomed and posed figure, with its motion, into Blender, Unity, Unreal, Godot, a web viewer, a USD pipeline or an avatar app.
+
+```js
+import { writeFile } from 'node:fs/promises';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { bakeClip, chairTransfer, rigFigure, walking, writeGLB } from 'parametric-human/export/formats';
+
+const human = assembleHuman(await loadHuman('build/female_base.glb'), { hair: 'chignon', wardrobe: ['oxford_shirt', 'pleated_trousers', 'penny_loafer'] });
+const rig = rigFigure(human);
+const clips = [walking(human), chairTransfer(human)].map(motion => bakeClip(human, rig, motion));
+await writeFile('ada.glb', await writeGLB(rig, { clips }));
+```
+
+The same code runs in a browser. It needs only Three.js.
+
+| Format | Function | Holds | Use it for |
+| --- | --- | --- | --- |
+| glTF 2.0 (`.glb`) | `writeGLB` | Figure, expressions, all clips | Game engines, the web, Blender |
+| VRM 1.0 (`.vrm`) | `writeVRM` | Figure as an avatar in T-pose, with named expressions, eye movement and licence | Avatar apps, streaming, social worlds |
+| VRM animation (`.vrma`) | `writeVRMA` | One clip | Playing a clip on any VRM avatar |
+| OpenUSD (`.usdz`) | `writeUSDZ` | Figure, expressions, all clips. One of them plays | Film and visualization pipelines, AR viewers |
+| BVH (`.bvh`) | `writeBVH` | One clip on a plain skeleton | Motion tools and retargeting |
+
+All of them start from the same rig, so they agree on joints, surfaces and timing. For a still image in a renderer, or for your own file format, use [`describeFigure`](studio.md) instead.
+
+## The rig
+
+`rigFigure(human, options)` copies the figure as it stands: its body, clothes, hair, shoes and accessories, bound to every joint of its skeleton. The copy looks exactly like the figure in the pose it had, so pose the figure and let its clothes settle first if you want a particular default pose.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `include` | visible meshes | `mesh => boolean` |
+| `expressions` | all | Names of the expressions to keep, or `false` for none |
+| `film` | `false` | Keep the extra detail of the [film level](levels.md) |
+
+The result is plain data: `joints`, `pose`, `parts`, `materials`, `textures` and the names of the expressions in `morphs`. Units are metres, Y is up and the figure faces +Z. Every joint is rigid and has scale 1, because the stature is already in the geometry.
+
+The detail comes from the [level](levels.md) of the figure. Choose it with `quality` when you assemble. For distant people, set `human.setLOD(1)` before you copy, or use the [crowd](crowd.md) format.
+
+## Motion
+
+`bakeClip(human, rig, motion, { fps, cloth })` plays a motion on the figure and stores the joints, the expressions, and whatever moves on its joint, such as a phone in the hand. Solvers, helper joints and foot contact are all in the keys, so the program that opens the file needs none of them.
+
+| Motion | Options |
+| --- | --- |
+| `walking(human, …)` | `speed`, `profile`, `travel`. One stride that loops. In place unless `travel` is true; `extras.speed` then tells how fast the floor passes |
+| `chairTransfer(human, …)` | `direction: 'rise'` or `'sit'`, `hold`, and the options of [`planSitToStand`](solvers.md) |
+| `phoneUse(human, interaction, …)` | `mode`, `duration`. Attach the phone before you make the rig, see [phones](phones.md) |
+| `gesture(human, kind, …)` | `'wave'`, `'point'`, `'explain'` or `'nod'`, with `side: 'left'` or `'right'` |
+| `idling(human, …)` | `duration`, `seed`. Breath, blinks and small shifts of weight |
+
+Your own motion is an object. `pose` puts the figure where it should be at a moment:
+
+```js
+const turn = { name: 'turn', duration: 2, pose: seconds => human.setPose({ joints: { head: { yaw: 40 * Math.sin(Math.PI * seconds) } } }) };
+bakeClip(human, rig, turn, { fps: 24 });
+```
+
+Clothes follow the joints. When a pose also makes them settle, as a jacket does under a raised arm, the clip stores their exact shape at up to ten moments as morph targets and blends between them. The moments go where they help most. `cloth` sets their number, and 0 leaves the clothes to the joints. Bake every clip before you write the file, because these shapes belong to the rig.
+
+## GLB
+
+```js
+import { MeshoptEncoder } from 'meshoptimizer';
+
+const bytes = await writeGLB(rig, { clips, meshopt: MeshoptEncoder, encodeImage: toKTX2, copyright: 'CC0' });
+```
+
+- `meshopt` compresses geometry and clips to about two thirds of the size. The viewer needs a meshopt decoder.
+- `encodeImage({ name, width, height, channels, data, use })` returns `{ mimeType, bytes }` in PNG, JPEG, WebP or KTX2, or nothing for the built-in PNG. `use` is `'color'`, `'normal'` or `'data'` (roughness and metalness). Only `'color'` is in sRGB.
+- `extend(gltf)` lets you add to the JSON before it is written.
+
+Glass, sheen, clearcoat, anisotropy and other surface properties use the ratified `KHR_materials` extensions. A viewer without them shows the plain material.
+
+## VRM
+
+```js
+await writeFile('ada.vrm', await writeVRM(rig, { meta: { name: 'Ada', authors: ['Your studio'] }, expressions: { smirk: { expr_dimpler_smirk_l: .8 } } }));
+await writeFile('walk.vrma', await writeVRMA(rig, clips[0]));
+```
+
+The avatar has all VRM presets for emotions, vowels and blinks, and each expression of the figure under its own name. `meta` defaults to free use by everybody, with violent, sexual, political and hateful use off. Set your own terms there. Shoulders, elbows and knees keep their shape through VRM node constraints.
+
+## USDZ
+
+```js
+await writeFile('ada.usdz', await writeUSDZ(rig, { clips, play: 'walk' }));
+```
+
+The file is a `SkelRoot` with a skeleton, one `SkelAnimation` per clip and blend shapes. `play` names the clip that viewers start. The others are next to it under `Skeleton`, ready to be bound. Materials are `UsdPreviewSurface`, which has no sheen, transmission or vertex colour. Hair and other parts with vertex colours are therefore split into `shades` tones, six by default, and keep the exact colours in `displayColor`.
+
+Many garments are single layers that need both sides drawn. The file says so with `doubleSided`, which Blender and Hydra follow. The USD loader of Three.js does not, so there set `material.side = DoubleSide`.
+
+## BVH
+
+`writeBVH(rig, clip, { unit, helpers })` writes centimetres by default. `unit: 1` gives metres. The eyes and the helper joints that keep shoulders, elbows and knees in shape stay out unless `helpers` is true.

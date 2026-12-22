@@ -1,0 +1,192 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import test from 'node:test';
+import { AnimationMixer, Quaternion, Vector3 } from 'three';
+import { BVHLoader } from 'three/addons/loaders/BVHLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { USDCParser } from 'three/addons/loaders/usd/USDCParser.js';
+import { assembleHuman } from 'parametric-human';
+import { describeFigure } from 'parametric-human/export';
+import { bakeClip, chairTransfer, gesture, gestureNames, idling, rigFigure, walking, writeBVH, writeGLB, writeUSDZ, writeVRM, writeVRMA } from 'parametric-human/export/formats';
+import { loadHuman } from 'parametric-human/node';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const bases = process.env.HUMAN_BASES, needsBases = { skip: bases ? false : 'set HUMAN_BASES' };
+const people = [
+  ['female', { build: 'broad', hair: 'chignon', wardrobe: ['pintuck_blouse', 'pencil_skirt', 'blazer', 'block_heel'], accessories: ['glasses', 'crossbody_bag'] }],
+  ['male', { stature: 'tall', hair: 'short', wardrobe: ['oxford_shirt', 'jeans', 'court_sneaker'], accessories: ['watch'] }],
+];
+globalThis.self ??= globalThis; // three's loader looks for the browser's global
+
+// three.js reads the file back. Node cannot decode the images, so they go.
+async function readGLB(rig, options) {
+  let kept;
+  const bytes = await writeGLB(rig, { ...options, extend(gltf) {
+    kept = structuredClone({ materials: gltf.materials, textures: gltf.textures, images: gltf.images, meshes: gltf.meshes });
+    gltf.materials = gltf.materials.map(({ name, doubleSided }) => ({ name, doubleSided }));
+    delete gltf.textures;
+    delete gltf.images;
+    delete gltf.samplers;
+  } });
+  const { scene, animations } = await new GLTFLoader().parseAsync(bytes.buffer, '');
+  return { bytes, kept, scene, animations };
+}
+
+function skeletonOf(scene) {
+  const bones = new Map();
+  scene.traverse(node => bones.set(node.name, node));
+  return bones;
+}
+
+// The largest distance in mm between the joints and the skin of the figure and
+// those of the file, and the share of normals that point the other way.
+function compare(human, rig, scene) {
+  scene.updateMatrixWorld(true);
+  const bones = skeletonOf(scene), a = new Vector3(), b = new Vector3(), described = describeFigure(human, { film: false, include: mesh => mesh.visible });
+  let joints = 0, surface = 0;
+  for (const { name } of rig.joints) {
+    const node = bones.get(name);
+    assert.ok(node, 'missing joint ' + name);
+    joints = Math.max(joints, node.getWorldPosition(a).distanceTo(human.skeleton.bones.find(bone => bone.name === name).getWorldPosition(b)));
+  }
+  const skin = described.meshes.findIndex(m => /body/.test(m.name)), part = rig.parts[skin], found = [];
+  scene.traverse(node => { if (node.isMesh && node.name.startsWith(part.name)) found.push(node); });
+  assert.ok(found.length, 'missing ' + part.name);
+  // The file leaves out vertices without triangles, so look for the nearest.
+  const wanted = described.meshes[skin].position, corners = described.meshes[skin].index;
+  const drawn = [];
+  for (const mesh of found) for (let i = 0; i < mesh.geometry.attributes.position.count; i += 97) drawn.push(mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
+  for (const p of drawn) {
+    let near = Infinity;
+    for (const i of corners) near = Math.min(near, (wanted[3 * i] - p.x) ** 2 + (wanted[3 * i + 1] - p.y) ** 2 + (wanted[3 * i + 2] - p.z) ** 2);
+    surface = Math.max(surface, Math.sqrt(near));
+  }
+  return { joints: 1000 * joints, surface: 1000 * surface };
+}
+
+// Triangles must face the way their normals do.
+function facing(position, normal, index) {
+  let against = 0;
+  const p = i => new Vector3().fromArray(position, 3 * i), n = i => new Vector3().fromArray(normal, 3 * i);
+  for (let t = 0; t < index.length; t += 3) {
+    const [a, b, c] = [index[t], index[t + 1], index[t + 2]], face = p(b).sub(p(a)).cross(p(c).sub(p(a)));
+    if (face.dot(n(a).add(n(b)).add(n(c))) < 0) against++;
+  }
+  return against / (index.length / 3);
+}
+
+function checkReferences({ materials, textures = [], images = [], meshes }) {
+  const look = value => {
+    if (!value || typeof value !== 'object') return;
+    for (const [key, child] of Object.entries(value)) {
+      if (/Texture$/.test(key)) assert.ok(images[textures[child.index].source ?? Object.values(textures[child.index].extensions)[0].source], key);
+      look(child);
+    }
+  };
+  materials.forEach(look);
+  for (const { primitives } of meshes) for (const { material } of primitives) assert.ok(materials[material]);
+}
+
+test('a rig holds every joint, the pose and the expressions, without a base file', () => {
+  const human = assembleHuman(syntheticHuman());
+  human.setPose({ joints: { elbow_l: { flex: 70 } } });
+  const rig = rigFigure(human);
+  assert.deepEqual(rig.joints.map(j => j.name).sort(), human.skeleton.bones.map(b => b.name).sort());
+  rig.joints.forEach(({ parent }, i) => assert.ok(parent < i, 'parents come first'));
+  assert.equal(rig.pose.length, rig.joints.length);
+  const seconds = [0, .5, 1], turns = { name: 'turn', duration: 1, pose: t => human.setPose({ joints: { head: { yaw: 40 * t } } }) };
+  const clip = bakeClip(human, rig, turns, { fps: 10 }), head = rig.joints.findIndex(j => j.name === 'head');
+  assert.equal(clip.times.length, 11);
+  const at = t => new Quaternion().fromArray(clip.rotations, 4 * (Math.round(10 * t) * rig.joints.length + head));
+  assert.ok(at(seconds[0]).angleTo(at(seconds[2])) > at(seconds[0]).angleTo(at(seconds[1])));
+  assert.throws(() => bakeClip(human, rig, turns), /already/);
+  assert.throws(() => gesture(human, 'salute'), /salute/);
+  human.dispose();
+});
+
+for (const [sex, recipe] of people) test('a dressed ' + sex + ' walks and stands up the same after a round trip', needsBases, async () => {
+  const human = assembleHuman(await loadHuman(join(bases, sex + '_base.glb')), recipe), rig = rigFigure(human);
+  const motions = [walking(human), chairTransfer(human)], clips = motions.map(motion => bakeClip(human, rig, motion));
+  human.setPose({});
+
+  for (const part of rig.parts) {
+    assert.ok(part.position.every(Number.isFinite) && part.normal.every(Number.isFinite), part.name);
+    if (!rig.materials[part.material].double_sided) assert.ok(facing(part.position, part.normal, part.index) < .02, part.name + ' faces outward');
+  }
+
+  const { kept, scene, animations } = await readGLB(rig, { clips });
+  checkReferences(kept);
+  assert.deepEqual(animations.map(a => a.name), ['walk', 'stand_up']);
+  const mixer = new AnimationMixer(scene);
+  for (const [i, motion] of motions.entries()) {
+    mixer.stopAllAction();
+    mixer.clipAction(animations[i]).play();
+    motion.begin();
+    for (const share of [.2, .6]) {
+      const frame = Math.round(share * (clips[i].times.length - 1)), t = clips[i].times[frame];
+      motion.pose(t);
+      mixer.setTime(t);
+      const { joints, surface } = compare(human, rig, scene);
+      assert.ok(joints < 1 && surface < 1, motion.name + ' joints ' + joints.toFixed(2) + ' mm, skin ' + surface.toFixed(2) + ' mm');
+    }
+  }
+
+  // BVH: the same joints at the same places, in centimetres.
+  const bvh = new BVHLoader().parse(writeBVH(rig, clips[0])), player = new AnimationMixer(bvh.skeleton.bones[0]);
+  player.clipAction(bvh.clip).play();
+  const frame = 8, a = new Vector3(), b = new Vector3();
+  motions[0].begin();
+  motions[0].pose(clips[0].times[frame]);
+  player.setTime(clips[0].times[frame]);
+  bvh.skeleton.bones[0].updateMatrixWorld(true);
+  for (const bone of bvh.skeleton.bones) {
+    const own = human.skeleton.bones.find(o => o.name === bone.name);
+    if (own) assert.ok(bone.getWorldPosition(a).multiplyScalar(.01).distanceTo(own.getWorldPosition(b)) < 1e-3, 'BVH ' + bone.name);
+  }
+
+  // USD: the crate parses, names every joint and holds both clips.
+  human.setPose({});
+  const usdz = await writeUSDZ(rig, { clips }), view = new DataView(usdz.buffer, usdz.byteOffset);
+  const start = 30 + view.getUint16(26, true) + view.getUint16(28, true), size = view.getUint32(18, true);
+  assert.equal(start % 64, 0);
+  const { specsByPath: specs } = new USDCParser().parseData(usdz.slice(start, start + size).buffer), paths = Object.keys(specs);
+  const joints = specs[paths.find(p => p.endsWith('/Skeleton.joints'))].fields.default;
+  assert.deepEqual(rig.joints.map(j => j.name).filter(name => !joints.some(path => path.split('/').at(-1) === name)), []);
+  for (const { name } of clips) assert.ok(paths.some(p => p.endsWith('/Skeleton/' + name + '.rotations')), name);
+  for (const part of rig.parts) assert.ok(paths.some(p => p.includes('/Geometry/') && p.endsWith('.points')), part.name);
+  human.dispose();
+});
+
+test('an avatar follows VRM 1.0', needsBases, async () => {
+  const human = assembleHuman(await loadHuman(join(bases, 'female_base.glb')), people[0][1]), rig = rigFigure(human), json = bytes => {
+    const length = new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true);
+    return JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + length)));
+  };
+  const file = json(await writeVRM(rig, { meta: { name: 'Ada' } })), { humanoid, expressions, meta, specVersion } = file.extensions.VRMC_vrm;
+  assert.equal(specVersion, '1.0');
+  assert.equal(meta.name, 'Ada');
+  assert.ok(meta.licenseUrl && meta.authors.length);
+  const sides = name => ['left' + name, 'right' + name];
+  for (const bone of ['hips', 'spine', 'head', ...['UpperLeg', 'LowerLeg', 'Foot', 'UpperArm', 'LowerArm', 'Hand'].flatMap(sides)]) assert.ok(file.nodes[humanoid.humanBones[bone]?.node], bone);
+  // A T-pose: the hands level with the shoulders.
+  const parent = [];
+  file.nodes.forEach(({ children = [] }, i) => children.forEach(child => { parent[child] = i; }));
+  const place = i => {
+    const { translation = [0, 0, 0], rotation = [0, 0, 0, 1] } = file.nodes[i], here = { p: new Vector3(...translation), q: new Quaternion(...rotation) };
+    if (parent[i] === undefined) return here;
+    const up = place(parent[i]);
+    return { p: here.p.applyQuaternion(up.q).add(up.p), q: up.q.multiply(here.q) };
+  };
+  for (const side of ['left', 'right']) {
+    const [arm, hand] = ['UpperArm', 'Hand'].map(name => place(humanoid.humanBones[side + name].node).p);
+    assert.ok(Math.abs(arm.y - hand.y) < .01 && Math.abs(arm.x - hand.x) > .4, side + ' arm is level');
+  }
+  for (const name of ['happy', 'angry', 'sad', 'relaxed', 'surprised', 'aa', 'ih', 'ou', 'ee', 'oh', 'blink', 'blinkLeft', 'blinkRight']) assert.ok(expressions.preset[name]?.morphTargetBinds?.length, name);
+
+  assert.deepEqual([...gestureNames].sort(), ['explain', 'nod', 'point', 'wave']);
+  const clip = bakeClip(human, rig, gesture(human, 'nod')), animation = json(await writeVRMA(rig, clip));
+  assert.ok(animation.extensions.VRMC_vrm_animation.humanoid.humanBones.hips);
+  assert.equal(animation.animations.length, 1);
+  assert.ok(bakeClip(human, rig, idling(human, { duration: 1 })).times.length > 20);
+  human.dispose();
+});

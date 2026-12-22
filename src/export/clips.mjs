@@ -9,12 +9,13 @@ import { placed, readExpressions, readPose, rigSources, worldPose } from './walk
  * made from that figure. A motion is { name, duration, pose(seconds), begin,
  * loop, extras }; `begin` puts the figure where the first `pose` expects it.
  *
- * `fps` defaults to 30. `cloth` is the number of moments at which the clothes
- * take the exact shape of the figure, blended in between. They become morph
- * targets of the rig, so bake every clip before writing the file. 0 leaves the
- * clothes to the joints.
+ * `fps` defaults to 30. Clothes that settle, such as a jacket under a raised
+ * arm, take the exact shape of the figure at up to `cloth` moments, blended in
+ * between. The moments go where they help most, until everything is within a
+ * millimetre. These shapes are morph targets of the rig, so bake every clip
+ * before writing the file. 0 leaves the clothes to the joints.
  */
-export function bakeClip(human, rig, motion, { fps = 30, cloth = 0 } = {}) {
+export function bakeClip(human, rig, motion, { fps = 30, cloth = 10 } = {}) {
   const { name, duration, loop = false } = motion, { joints } = rig, origin = rigSources(rig);
   if (!origin) throw new TypeError('Expected a rig made by rigFigure in this session');
   if (!(duration > 0) || !(fps > 0)) throw new RangeError('Expected a positive duration and frame rate for ' + name);
@@ -23,7 +24,7 @@ export function bakeClip(human, rig, motion, { fps = 30, cloth = 0 } = {}) {
   const rotations = new Float32Array(count * joints.length * 4), translations = new Float32Array(count * joints.length * 3), weights = {};
   const loose = rig.parts.map((part, i) => ({ part, mesh: origin.meshes[i] })).filter(({ part }) => part.joint !== undefined), offsets = loose.map(() => []);
   const rest = worldPose(joints, rig.pose), seats = loose.map(({ part, mesh }) => rest[part.joint].clone().invert().multiply(origin.places.get(mesh)));
-  const every = cloth && (count - 1) / (loop ? cloth : Math.max(1, cloth - 1)), keys = cloth ? Array.from({ length: cloth }, (_, i) => Math.round(i * every)) : [], shapes = [];
+  const settled = [];
 
   motion.begin?.();
   for (const [f, t] of times.entries()) {
@@ -41,7 +42,7 @@ export function bakeClip(human, rig, motion, { fps = 30, cloth = 0 } = {}) {
     for (const [i, { part, mesh }] of loose.entries()) {
       offsets[i].push(world[part.joint].clone().invert().multiply(mesh.matrixWorld).multiply(seats[i].clone().invert()));
     }
-    if (keys.includes(f)) shapes.push(settle(rig, origin));
+    if (cloth) settled.push(settle(rig, origin));
   }
 
   const clip = { name, duration, fps, loop, extras: motion.extras, times, rotations, translations, weights, movers: [] };
@@ -54,21 +55,19 @@ export function bakeClip(human, rig, motion, { fps = 30, cloth = 0 } = {}) {
     if (values.every(({ p, q }) => p.length() < 1e-4 && Math.abs(q.w) > 1 - 1e-7)) continue;
     clip.movers.push({ part: part.name, rotations: Float32Array.from(values.flatMap(({ q }) => q.toArray())), translations: Float32Array.from(values.flatMap(({ p }) => p.toArray())) });
   }
-  shapes.forEach((parts, i) => {
-    const target = 'cloth_' + name + '_' + (i + 1), curve = new Float32Array(count), before = i ? keys[i - 1] : loop ? keys.at(-1) - (count - 1) : -Infinity, at = keys[i], after = keys[i + 1] ?? (loop ? keys[0] + count - 1 : Infinity);
-    for (let f = 0; f < count; f++) for (const shift of loop ? [-(count - 1), 0, count - 1] : [0]) {
-      const x = f + shift;
-      if (x >= at && x < after) curve[f] = Math.max(curve[f], after === Infinity ? 1 : 1 - (x - at) / (after - at));
-      else if (x < at && x > before) curve[f] = Math.max(curve[f], before === -Infinity ? 1 : 1 - (at - x) / (at - before));
+  const keys = cloth ? keyShapes(settled, { most: cloth, loop }) : [], span = count - 1;
+  let shapes = 0;
+  keys.forEach((at, i) => {
+    if (!settled[at].size) return;
+    const target = 'cloth_' + name + '_' + ++shapes, curve = weights[target] = new Float32Array(count);
+    const before = i ? keys[i - 1] : loop ? keys.at(-1) - span : at, after = keys[i + 1] ?? (loop ? keys[0] + span : at);
+    for (let f = 0; f < count; f++) for (const x of loop ? [f - span, f, f + span] : [f]) {
+      if (x === at) curve[f] = 1;
+      else if (x > at && x < after) curve[f] = Math.max(curve[f], (after - x) / (after - at));
+      else if (x < at && x > before) curve[f] = Math.max(curve[f], (x - before) / (at - before));
     }
-    let moved = false;
-    for (const [part, position] of parts) {
-      part.morphs.push({ name: target, position, normal: null, corrective: true });
-      moved = true;
-    }
-    if (!moved) return;
+    for (const [part, delta] of settled[at]) part.morphs.push({ name: target, position: Float32Array.from(delta, v => v * step), normal: null, corrective: true });
     rig.weights[target] = 0;
-    weights[target] = curve;
   });
   for (const [target, values] of Object.entries(weights)) if (values.every(v => v === values[0]) && values[0] === (rig.weights[target] ?? 0)) delete weights[target];
   (rig.clips ??= []).push(name);
@@ -76,18 +75,50 @@ export function bakeClip(human, rig, motion, { fps = 30, cloth = 0 } = {}) {
 }
 
 // Clothes settle by moving their vertices in the bind pose. The difference to
-// the rig is what the joints alone leave out.
+// the rig is what the joints alone leave out, in steps small enough to forget.
+const step = 2e-5;
 function settle(rig, { meshes, toBind }) {
-  const out = [];
+  const out = new Map();
   for (const [i, part] of rig.parts.entries()) {
     if (part.morphs.some(m => !m.corrective)) continue;
-    const delta = placed(meshes[i], 'position', toBind[i]);
-    if (delta.length !== part.position.length) continue;
+    const now = placed(meshes[i], 'position', toBind[i]);
+    if (now.length !== part.position.length) continue;
     let most = 0;
-    for (let k = 0; k < delta.length; k++) most = Math.max(most, Math.abs(delta[k] -= part.position[k]));
-    if (most > 5e-4) out.push([part, delta]);
+    for (let k = 0; k < now.length; k++) most = Math.max(most, Math.abs(now[k] -= part.position[k]));
+    if (most > 5e-4) out.set(part, Int16Array.from(now, v => Math.round(Math.max(-.65, Math.min(.65, v)) / step)));
   }
   return out;
+}
+
+// Frames whose shapes, blended in between, come closest to all the others.
+function keyShapes(settled, { most, loop }) {
+  const span = settled.length - 1, keys = loop ? [0] : [0, span], error = new Map();
+  const miss = (f, a, b) => {
+    const id = f + ' ' + a + ' ' + b, u = b === a ? 0 : (f - a) / (b - a), [now, from, to] = [f, a % span, b === span ? span : b % span].map(k => settled[k]);
+    if (!error.has(id)) {
+      let far = 0;
+      for (const part of new Set([...now.keys(), ...from.keys(), ...to.keys()])) {
+        const [x, p, q] = [now, from, to].map(shape => shape.get(part));
+        for (let k = 0; k < part.position.length; k++) far = Math.max(far, Math.abs((x ? x[k] : 0) - (1 - u) * (p ? p[k] : 0) - u * (q ? q[k] : 0)));
+      }
+      error.set(id, far * step);
+    }
+    return error.get(id);
+  };
+  while (keys.filter(k => settled[k].size).length < most) {
+    let worst = 1e-3, where = -1;
+    for (const [i, a] of keys.entries()) {
+      const b = keys[i + 1] ?? (loop ? span : a);
+      for (let f = a + 1; f < b; f++) {
+        const far = miss(f, a, b);
+        if (far > worst) [worst, where] = [far, f];
+      }
+    }
+    if (where < 0) break;
+    keys.push(where);
+    keys.sort((a, b) => a - b);
+  }
+  return keys;
 }
 
 const angle = (a, i, q) => {

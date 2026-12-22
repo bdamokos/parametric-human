@@ -35,7 +35,7 @@ test('the README embeds every gallery sheet and the WebP files are complete', as
 
 // A browser has no Node built-ins and needs an import map entry per package.
 test('browser modules import only each other and three', async () => {
-  for (const folder of ['src/', 'src/solvers/', 'src/shared/', 'src/optics/', 'src/wardrobe/', 'src/footwear/', 'src/hair/', 'src/accessories/', 'src/props/', 'src/population/']) {
+  for (const folder of ['src/', 'src/solvers/', 'src/shared/', 'src/optics/', 'src/wardrobe/', 'src/footwear/', 'src/hair/', 'src/accessories/', 'src/props/', 'src/population/', 'src/export/']) {
     for (const name of await readdir(new URL(folder, root))) {
       if (!name.endsWith('.mjs')) continue;
       const text = await read(folder + name);
