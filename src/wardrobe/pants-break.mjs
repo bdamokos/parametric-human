@@ -7,7 +7,6 @@ import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { worldPoint, worldRotation } from '../math.mjs';
 import { motionPanels } from '../shared/cloth.mjs';
-import { poseGrid } from '../shared/pose-grid.mjs';
 import { footColliders } from './pants-contact.mjs';
 import { cols, count, fine, layers, legShell, refine, rows, span } from './pants-sim.mjs';
 
@@ -38,6 +37,8 @@ function ease(v, knots) {
 // move the cloth a little and in proportion. In degrees, one shape each way.
 // The toes bend as the heel leaves the ground.
 const slight = { sway: level, yaw: 20, tilt: 15, toes: 50 };
+// Steps of a shape on its way to solve in one frame.
+const slice = 8;
 const pushing = [0, 0, -15, .012];
 
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
@@ -63,43 +64,67 @@ function legShapes(shell, turn) {
     const last = at.findLastIndex((i, a) => i !== home[a]);
     return last < 0 ? null : at.with(last, at[last] - sign(at[last] - home[last]));
   }
+  // Work under way, by the same key. Asked for in full, it is finished at once.
+  const jobs = new Map(), index = values => values.map((v, a) => axes[a].indexOf(v));
   function shape(at) {
     const key = at.join();
-    let found = shapes.get(key);
-    if (found) return found;
-    const values = at.map((i, a) => axes[a][i]), from = parent(at);
-    found = from ? shell.move(shape(from), pose(values)) : shell.dress(made, pose(values));
-    shapes.set(key, found);
-    return found;
+    if (!shapes.has(key)) {
+      const from = parent(at);
+      if (!from) shapes.set(key, shell.dress(made, pose(at.map((i, a) => axes[a][i]))));
+      else work(at, key, Infinity);
+    }
+    return shapes.get(key);
   }
-  const grid = poseGrid(axes, values => shape(values.map((v, a) => axes[a].indexOf(v))));
+  function work(at, key, steps) {
+    if (!jobs.has(key)) jobs.set(key, shell.move(shape(parent(at)), pose(at.map((i, a) => axes[a][i]))));
+    const found = jobs.get(key)(steps);
+    if (!found) return;
+    shapes.set(key, found);
+    jobs.delete(key);
+  }
+  // Between knots, blend the corners of the tetrahedron around the pose. They
+  // are fewer than those of the whole cell, so fewer shapes need solving.
+  const cell = axes.map(() => 0), part = cell.slice(), order = axes.map((_, a) => a);
+  function around(values, visit) {
+    axes.forEach((knots, a) => {
+      let i = 0;
+      while (i < knots.length - 2 && values[a] >= knots[i + 1]) i++;
+      cell[a] = i;
+      part[a] = clamp((values[a] - knots[i]) / (knots[i + 1] - knots[i]), 0, 1);
+    });
+    order.sort((a, b) => part[b] - part[a]);
+    const at = cell.slice();
+    let before = 1;
+    for (const a of order) {
+      if (before > part[a]) visit(at.slice(), before - part[a]);
+      before = part[a];
+      at[a]++;
+    }
+    if (before) visit(at, before);
+  }
   // What a slight angle adds, on the side it leans to.
   const slights = new Map();
   function extra(name, way) {
     const key = name + way;
     if (!slights.has(key)) {
-      const values = name === 'toes' ? pushing : home.map(() => 0);
-      const from = shape(values.map((v, a) => axes[a].indexOf(v)));
-      const { x } = shell.move(from, pose(values, { [name]: way * slight[name] }));
+      const values = name === 'toes' ? pushing : axes.map(() => 0), from = shape(index(values));
+      const { x } = shell.move(from, pose(values, { [name]: way * slight[name] }))(Infinity);
       slights.set(key, x.map((v, k) => v - from.x[k]));
     }
     return slights.get(key);
   }
-  // Solve one of the shapes around a pose that is on its way, if any is new.
-  function prepare(values) {
-    for (let c = 0; c < 1 << axes.length; c++) {
-      const at = axes.map((knots, a) => {
-        const i = knots.findLastIndex(knot => knot <= values[a]);
-        return clamp(i + (c >> a & 1 && values[a] !== knots[i]), 0, knots.length - 1);
-      });
-      if (shapes.has(at.join())) continue;
-      for (let next = parent(at); !shapes.has(next.join()); next = parent(at)) at.splice(0, at.length, ...next);
-      shape(at);
-      return;
-    }
+  // Do a little of the work for a pose that is on its way.
+  function prepare(values, steps) {
+    let next;
+    around(values, at => { if (!next && !shapes.has(at.join())) next = at; });
+    if (!next) return false;
+    for (let from = parent(next); !shapes.has(from.join()); from = parent(next)) next = from;
+    work(next, next.join(), steps);
+    return true;
   }
   shape(home);
-  return { grid, extra, prepare, count: () => shapes.size + slights.size };
+  return { blend: (values, visit) => around(values, (at, weight) => visit(shape(at), weight)),
+    extra, prepare, count: () => shapes.size + slights.size };
 }
 
 // Read both joints from the posed skeleton. Locomotion and IK can move
@@ -151,7 +176,7 @@ export function trouserBreak(figure, fit, spec) {
     const sample = shinFrame(figure, leg), turn = new Quaternion(), toe = new Quaternion();
     leg.ball = worldPoint(figure.bones['ball_' + leg.side]).sub(leg.ankle);
     const field = new Float64Array(3 * count), near = new Float64Array(2 * count);
-    const base = new Float32Array(3 * fine * layers), at = axes.map(() => 0), last = at.slice(), coming = at.slice();
+    const base = new Float32Array(3 * fine * layers), at = axes.map(() => 0), last = at.slice(), rate = at.slice();
     const posed = base.slice(), moving = base.slice(), result = { posed, moving, lift: 0, held: 0 };
     const foot = new Vector3(), tip = new Vector3();
     let shell, shapes, key = '';
@@ -173,12 +198,12 @@ export function trouserBreak(figure, fit, spec) {
       const before = shapes.count();
       [lean, over, foot.x, lift].forEach((v, a) => {
         at[a] = ease(v, axes[a]);
-        coming[a] = at[a] + 5 * (at[a] - last[a]);
+        rate[a] = at[a] - last[a];
         last[a] = at[a];
       });
       field.fill(0);
       near.fill(0);
-      shapes.grid.around(at, gather);
+      shapes.blend(at, gather);
       const yaw = clamp(foot.y / slight.yaw, -1.5, 1.5), tilt = clamp(foot.z / slight.tilt, -1.5, 1.5);
       const toes = clamp(-vector(toe, tip).x / slight.toes, 0, 1.2);
       add('sway', clamp(side / slight.sway, -1, 1) * (1 - min(1, abs(over) / 90)));
@@ -188,10 +213,12 @@ export function trouserBreak(figure, fit, spec) {
       for (let k = 0; k < field.length; k++) field[k] -= leg.draft[k];
       refine(field, moving);
       // The solved clearances do not know about the turned foot and the toes.
-      shell.clear(base, moving, near, .006 + .025 * toes + .02 * (abs(yaw) + abs(tilt)), turn, toe);
+      shell.clear(base, moving, near, .025 * toes + .02 * (abs(yaw) + abs(tilt)), turn, toe);
       // Spread the work of a new movement over its first frames. What is shown
       // does not depend on it.
-      if (ahead && shapes.count() === before) shapes.prepare(coming);
+      if (ahead && shapes.count() === before) {
+        for (const frames of [1, 2, 3, 5]) if (shapes.prepare(at.map((v, a) => v + frames * rate[a]), slice)) break;
+      }
     }
     leg.settle = (lift, animated) => {
       if (!shell) {

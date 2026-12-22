@@ -24,8 +24,8 @@ const cloths = {
 export const cols = 32, rows = 28, count = cols * rows;
 export const fine = 2 * cols, layers = 2 * rows - 1;
 export const span = .28;
-const dt = 1 / 120, dressing = 110, standing = 11, turning = 30;
-const thick = .0066;
+const dt = 1 / 120, dressing = 110, standing = 11, turning = 16;
+const thick = .0066, close = .006;
 
 // Rows of the rotation, to turn points back and normals forth.
 function basis({ x, y, z, w }, out) {
@@ -38,7 +38,8 @@ function basis({ x, y, z, w }, out) {
 // One leg's shell. The draft supplies its rest shape in metres.
 export function legShell({ draft, lower, sign, ball }, colliders, spec) {
   const { density, bend, weft, bias, grip, hem = .0076 } = cloths[spec.weave];
-  const rest = Float64Array.from(draft), x = rest.slice(), v = new Float64Array(rest.length);
+  const rest = Float64Array.from(draft);
+  let x = rest.slice(), v = new Float64Array(rest.length);
   const id = (i, j) => (i + cols) % cols + cols * j;
   const length = (a, b) => hypot(rest[3 * a] - rest[3 * b], rest[3 * a + 1] - rest[3 * b + 1], rest[3 * a + 2] - rest[3 * b + 2]);
   const inverse = new Float32Array(count), tether = new Float32Array(count);
@@ -196,7 +197,8 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
   }
   // A knot well clear of the leather is safe until it could have
   // travelled there. Most of the leg never needs a second look.
-  const clearance = new Float32Array(top * cols), stride = .004;
+  let clearance = new Float32Array(top * cols);
+  const stride = .004;
   function collide(old) {
     for (let i = 0; i < top * cols; i++) {
       if ((clearance[i] -= stride) > 0) continue;
@@ -213,11 +215,10 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
   }
   let stick = grip;
   const old = x.slice(), turned = new Quaternion();
-  function run(steps, sweeps, from, to, loose) {
+  function run(steps, sweeps, from, to, loose, first = 1, last = steps) {
     const { down } = to;
     const keep = .90;
-    clearance.fill(0);
-    for (let step = 1; step <= steps; step++) {
+    for (let step = first; step <= last; step++) {
       const ramp = smoothstep(step / steps, 0, .5);
       aim(turned.slerpQuaternions(from.turn, to.turn, ramp), bent.slerpQuaternions(from.toe, to.toe, ramp));
       old.set(x);
@@ -240,19 +241,12 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
       for (let k = 0; k < x.length; k++) v[k] = (x[k] - old[k]) / dt;
     }
   }
-  // Normal of the refined cloth at a knot, away from the leg.
-  const side = [0, 0, 0];
-  function outward(base, moving, j, i) {
-    const row = 3 * fine, k = row * j, a = k + 3 * ((i + fine - 1) % fine), b = k + 3 * ((i + 1) % fine);
-    const c = 3 * i + row * max(0, j - 1), d = 3 * i + row * (j + 1), at = m => base[m] + moving[m];
-    const ux = at(b) - at(a), uy = at(b + 1) - at(a + 1), uz = at(b + 2) - at(a + 2);
-    const vx = at(d) - at(c), vy = at(d + 1) - at(c + 1), vz = at(d + 2) - at(c + 2);
-    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, s = sign / (hypot(x, y, z) || 1);
-    side[0] = s * x; side[1] = s * y; side[2] = s * z;
-    // Where the cloth folds under, straight out from the shin will do.
-    const px = at(k), pz = at(k + 2), far = hypot(px, pz) || 1;
-    if (side[0] * px + side[2] * pz < 0) { side[0] = px / far; side[1] = 0; side[2] = pz / far; }
-  }
+  // Straight out from the shin at each angle around it, and up the vamp in
+  // front. Cloth goes on over the outside of the shoe this way.
+  const way = Array.from({ length: fine }, (_, i) => {
+    const a = 2 * PI * i / fine, v = sin(a), rise = .6 * max(0, v), s = 1 / hypot(1, rise);
+    return [s * sign * -cos(a), s * rise, s * v];
+  });
   // How far each knot ends up from the shoe, then from the lower leg.
   function clearances() {
     const out = new Float32Array(2 * count).fill(1);
@@ -288,29 +282,42 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
       }
       run(dressing, 2, made, made, .7);
       v.fill(0);
+      clearance.fill(0);
       run(standing, 1, made, pose, 0);
       return finish(pose);
     },
     // Move the leg from a shape already solved to a new pose. The folds stay
-    // where they formed, so neighbouring shapes blend without a jump.
+    // where they formed, so neighbouring shapes blend without a jump. The
+    // work can be done a few steps at a time and comes out the same.
     move(from, pose) {
-      x.set(from.x);
-      v.fill(0);
-      run(turning, 1, from.pose, pose, 0);
-      return finish(pose);
+      const own = [Float64Array.from(from.x), new Float64Array(v.length), new Float32Array(clearance.length)];
+      let done = 0;
+      return steps => {
+        const last = min(turning, done + steps);
+        [x, v, clearance] = own;
+        run(turning, 1, from.pose, pose, 0, done + 1, last);
+        done = last;
+        return done === turning && finish(pose);
+      };
     },
     // A heel loop or a knot can fit between two knots of the lattice.
     // Lift the refined cloth over it, allowing for the plies at the hem.
-    // Only cloth whose surrounding knots are within `spare` of the shoe, or
-    // about to touch the leg, needs a look.
+    // Only cloth whose surrounding knots come close to the shoe or the leg
+    // needs a look. The blended distances may be out by `spare`, so measure
+    // again at any knot that could be close.
     clear(base, moving, near, spare, turn, toe) {
       aim(turn, toe);
+      for (let i = 0; spare && i < top * cols; i++) {
+        if (near[i] > hem + close + spare) continue;
+        const k = 6 * (i % cols) + 6 * fine * floor(i / cols);
+        near[i] = leather(base[k] + moving[k], base[k + 1] + moving[k + 1], base[k + 2] + moving[k + 2], 0);
+      }
       for (let j = 0; j < layers - 2; j++) {
         const margin = hem - .0020 * smoothstep(j * span / (layers - 1), .014, .06);
         const low = cols * (j >> 1), high = cols * (j + 1 >> 1);
         for (let i = 0, k = 3 * j * fine; i < fine; i++, k += 3) {
           const a = low + (i >> 1), b = low + (i + 1 >> 1) % cols, c = a - low + high, d = b - low + high;
-          const shoe = min(near[a], near[b], near[c], near[d]) < margin + spare;
+          const shoe = min(near[a], near[b], near[c], near[d]) < margin + close;
           const leg = min(near[count + a], near[count + b], near[count + c], near[count + d]) < margin + .003;
           if (!shoe && !leg) continue;
           let px = base[k] + moving[k], py = base[k + 1] + moving[k + 1], pz = base[k + 2] + moving[k + 2];
@@ -318,15 +325,14 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
           if (shaft > 0) { px += n[0] * shaft; py += n[1] * shaft; pz += n[2] * shaft; }
           let push = shoe || shaft > 0 ? margin - leather(px, py, pz, margin) : 0;
           if (!(push > 0 || shaft > 0)) continue;
-          // Inside a tongue or a lace the field may point either way. Follow
-          // the outside of the cloth there for the first step.
-          for (let step = 0; push > .0005 && step < 5; step++) {
-            const inside = step ? 0 : smoothstep(push - margin, -.0035, 0);
-            if (inside) {
-              outward(base, moving, j, i);
-              for (let m = 0; m < 3; m++) n[m] += inside * (side[m] - n[m]);
-            }
-            px += n[0] * push; py += n[1] * push; pz += n[2] * push;
+          // Inside a tongue or a heel the field may point either way. There,
+          // go the way the cloth went on.
+          for (let step = 0; push > .0005 && step < 6; step++) {
+            const inside = smoothstep(push - margin, -.0035, 0), out = way[i];
+            let sum = 0;
+            for (let m = 0; m < 3; m++) sum += (n[m] += inside * (out[m] - n[m])) ** 2;
+            const s = push / sqrt(sum || 1);
+            px += n[0] * s; py += n[1] * s; pz += n[2] * s;
             push = margin - leather(px, py, pz, margin);
           }
           moving[k] = px - base[k]; moving[k + 1] = py - base[k + 1]; moving[k + 2] = pz - base[k + 2];
