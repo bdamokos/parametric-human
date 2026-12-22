@@ -63,6 +63,7 @@ export function assembleChild(base, { outfit, colors = {}, hair = 'textured_crop
   }
   const style = typeof hair === 'string' ? hair : hair?.id;
   if (!childHair.includes(style)) throw new RangeError('Unknown hairstyle ' + style + ' for a child');
+  // The toddler's base stands for two and a half years.
   const mean = meta.nativeHeight, height = finite(stature ?? childStature(Math.max(meta.age, 2.5)), 'stature');
   if (Math.abs(height / mean - 1) > .25) throw new RangeError('Expected a stature within 25% of ' + mean + ' m for this age');
 

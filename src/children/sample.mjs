@@ -29,8 +29,6 @@ export function childBase(age) {
   return age < 3.4 ? 2 : childAges.slice(1).reduce((best, at) => Math.abs(at - age) < Math.abs(best - age) ? at : best);
 }
 
-// The age that a base stands for. The toddler's covers 2 to 3.5 years.
-
 // Mean stature in metres today. Leave out the sex for the mean of both. The
 // source starts at five years. Younger children keep their survey share of a
 // five-year-old's stature.
