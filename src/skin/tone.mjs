@@ -29,11 +29,17 @@ export function pigments(rgb) {
     melanin = (ym - blood * mb) / mm;
   }
   if (melanin < .02) [melanin, blood] = [.02, max(.05, (yb - .02 * mb) / bb)];
-  return { melanin, blood, filter: MELANIN.map((_, i) => max(.3, (y[i] - blood * BLOOD[i]) / melanin)) };
+  return { rgb, melanin, blood, filter: MELANIN.map((_, i) => max(.3, (y[i] - blood * BLOOD[i]) / melanin)) };
 }
 
 /** Factor on the skin colour for more or less of either pigment. */
 export const shift = (melanin, blood, channel, filter = MELANIN) => exp(-melanin * filter[channel] - blood * BLOOD[channel]);
+
+// Mucosa has a colour of its own, with only a little of the skin's pigment. The
+// texture tints the skin by TINT where the mouth is lined.
+const MUCOSA = [.44, .13, .125], TINT = [.98, .43, .42];
+/** Factor on the skin colour inside the mouth. */
+export const lining = ({ rgb, melanin }, channel) => MUCOSA[channel] * exp(-.2 * melanin) / (max(rgb[channel], .002) * TINT[channel]);
 
 /** Melanin left on palms and soles, which hold little on any skin. */
 export const palmar = melanin => min(melanin, .28 + .24 * melanin);
