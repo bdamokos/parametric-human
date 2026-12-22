@@ -35,7 +35,7 @@ test('the README embeds every gallery sheet and the WebP files are complete', as
 
 // A browser has no Node built-ins and needs an import map entry per package.
 test('browser modules import only each other and three', async () => {
-  for (const folder of ['src/', 'src/solvers/', 'src/shared/', 'src/optics/', 'src/wardrobe/', 'src/footwear/', 'src/hair/', 'src/accessories/', 'src/props/', 'src/crowd/']) {
+  for (const folder of ['src/', 'src/solvers/', 'src/shared/', 'src/optics/', 'src/wardrobe/', 'src/footwear/', 'src/hair/', 'src/accessories/', 'src/props/', 'src/population/', 'src/export/', 'src/crowd/']) {
     for (const name of await readdir(new URL(folder, root))) {
       if (!name.endsWith('.mjs')) continue;
       const text = await read(folder + name);
@@ -52,7 +52,7 @@ test('the two layers stay separate', async () => {
   for (const name of await readdir(new URL('src/solvers/', root))) {
     assert.doesNotMatch(await read('src/solvers/' + name), /from '\.\.\/(?!shared\/(?:scapulohumeral|cloth|arm-clearance|hand-model|hand-library|handshape-angles|upload)\.mjs')/, name);
   }
-  for (const folder of ['src/', 'src/wardrobe/', 'src/footwear/', 'src/hair/', 'src/accessories/', 'src/props/']) {
+  for (const folder of ['src/', 'src/wardrobe/', 'src/footwear/', 'src/hair/', 'src/accessories/', 'src/props/', 'src/population/']) {
     for (const name of await readdir(new URL(folder, root))) {
       if (name.endsWith('.mjs')) assert.doesNotMatch(await read(folder + name), /from '\.\.?\/solvers/, name);
     }

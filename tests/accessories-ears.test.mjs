@@ -6,7 +6,7 @@ import { Vector3 } from 'three';
 import { assembleHuman, contract, createLibrary } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { classics } from '../src/accessories/ears.mjs';
-import { accessorySuite, identities, poses } from './support/catalog.mjs';
+import { accessorySuite, everybody, poses } from './support/catalog.mjs';
 import { firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -50,7 +50,7 @@ const folder = process.env.HUMAN_BASES;
 const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
 for (const file of bases) test(file + ' earrings pass through the lobe', async () => {
   const base = await loadHuman(join(folder, file));
-  for (const identity of identities) {
+  for (const identity of everybody) {
     const human = assembleHuman(base, { accessories: pairs, ...identity });
     human.root.updateMatrixWorld(true);
     const skin = human.lod[0].find(m => m.material.name === contract.asset.materials.skin);
@@ -64,7 +64,7 @@ for (const file of bases) test(file + ' earrings pass through the lobe', async (
 
 for (const file of bases) test(file + ' studs sit on the lobe with only the post in the skin', async () => {
   const base = await loadHuman(join(folder, file)), library = createLibrary({ accessories: classics });
-  for (const identity of identities) {
+  for (const identity of everybody) {
     const human = assembleHuman(base, { accessories: ['stud', { id: 'stud', socket: 'ear_r' }], ...identity }, { library });
     for (const pose of [poses.neutral, poses.turn]) {
       human.setPose(pose);
