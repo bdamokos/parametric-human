@@ -128,12 +128,12 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
   const stature = Object.entries(identity).reduce((sum, [name, w]) => sum + w * (meta.statureOffsets[name] ?? 0), meta.nativeHeight);
   const scale = requestedHeight ? requestedHeight / stature : 1;
   const figure = { root, bones, skeleton, lod, meta, quality, detail, recipe: r, nativeHeight: stature, plugins: new Map(), state: null };
-  const motion = registerMotion(figure);
+  const clothes = new Set(), motion = registerMotion(figure, clothes);
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
   figure.socket = createSockets(figure, identity);
   // A hook that brings clothes takes up the pose before the others.
-  const installed = [], clothes = new Set(), draped = new Set();
+  const installed = [];
   const garments = () => lod.flat().filter(mesh => mesh.material.name?.startsWith('Garment_')).length;
   let shown = detail.lod, disposed = false, refinement;
 
@@ -141,20 +141,11 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     for (const mesh of new Set(lod.flat())) mesh.visible = lod[level].includes(mesh);
     for (const hook of installed) hook.setLOD?.(level);
   }
-  // The built-in clothes fold on the level that is read or displayed. The other
-  // stays as it was cut until it is shown.
-  function drape(level) {
-    if (draped.has(level)) return level;
-    draped.add(level);
-    for (const hook of clothes) hook.drape?.(figure.state, level);
-    return level;
-  }
   figure.setLOD = level => {
     if (!lod[level]) throw new RangeError('Unknown LOD ' + level);
     if (level === shown) return;
     shown = level;
     show(level);
-    drape(level);
     motion.show(level);
   };
   figure.refinePaused = () => {
@@ -176,7 +167,6 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
   figure.updateControls = entry => {
     const frame = expressionFrame(entry);
     motion.restore();
-    draped.clear();
     setWeights(meshes, frame);
     return Object.assign({}, ...installed.map(hook => hook.update?.(entry)));
   };
@@ -236,10 +226,12 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
         for (const hook of clothes) hook.afterPose?.(figure.state, entry);
         // What is worn over the clothes measures the detailed level.
         const read = others.some(hook => hook.afterPose) ? 0 : shown;
-        drape(read);
         // Free arms come to rest on the settled clothes. The skeleton is final then.
-        pose.settleArms(() => motion.settle(read));
-        motion.settle(drape(shown));
+        pose.settleArms(() => motion.drape(read));
+        for (const level of new Set([read, shown])) {
+          motion.drape(level);
+          motion.sleeves(level);
+        }
         for (const hook of [optics, ...others]) hook.afterPose?.(figure.state, entry);
       } finally {
         if (shown) show(shown);

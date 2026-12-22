@@ -84,15 +84,23 @@ export function upper(spec) {
           tuck: i => Math.min(depth[i] * .5, level && long && arm(i) ? .028 : .015),
         }));
       }
-      let sleeves = motionPanels(figure).slice(firstPanel).filter(p => p.kind === 'sleeve');
-      const release = level => {
-        for (const arm of arms[level]) arm.release();
-        web.release(level);
+      let panels = motionPanels(figure).slice(firstPanel).filter(p => p.kind === 'sleeve');
+      const sleeves = {
+        hang(level) {
+          // Again in the same pose, they start from the cloth as cut.
+          sleeves.release(level);
+          web.hang(level);
+          for (const arm of arms[level]) arm.hang();
+        },
+        release(level) {
+          for (const arm of arms[level]) arm.release();
+          web.release(level);
+        },
       };
       return {
         update() {
-          if (sleeves) {
-            if (sleeves.length && watches.size) fitCuffs(figure, sleeves);
+          if (panels) {
+            if (panels.length && watches.size) fitCuffs(figure, panels);
             const [fine, coarse] = levels, { attributes } = coarse.body.geometry;
             web = shoulderFit(figure, { mesh: coarse.mesh, trim: coarse.details, fine: { mesh: fine.mesh, trim: fine.details },
               skin: { points: coarse.skin, normals: attributes.normal.array, attributes } });
@@ -102,22 +110,16 @@ export function upper(spec) {
               const { mesh } = levels[0], profile = sleeveProfile(mesh, mesh.geometry.attributes.position.array, arm);
               if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile, sleeveFabric(spec));
             }
-            for (const panel of sleeves) {
+            for (const panel of panels) {
               panel.data = elbowFit(panel, drapes);
               arms[Number(!figure.lod[0].includes(panel.mesh))].push(...panel.data);
             }
-            sleeves = null;
+            panels = null;
           }
-          for (const level of [0, 1]) release(level);
           for (const fit of fits.flat()) fit.update();
         },
-        drape(state, level) {
-          // Run again in the same pose, the hook starts from the cloth as cut.
-          release(level);
-          for (const fit of fits[level]) fit.afterPose(state);
-          web.hang(level);
-          for (const arm of arms[level]) arm.hang();
-        },
+        drape(state, level) { for (const fit of fits[level]) fit.afterPose(state); },
+        sleeves,
         dispose() { for (const undo of restore.reverse()) undo(); },
       };
     },

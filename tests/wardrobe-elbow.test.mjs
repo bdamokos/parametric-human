@@ -215,7 +215,7 @@ test('refitting a sleeve without a new pose neither moves it nor marks the cut',
     figure.setPose({ joints });
     const posed = state();
     for (let again = 0; again < 2; again++) {
-      fit.drape(figure.state, 0);
+      fit.sleeves.hang(0);
       // The free arm has come to rest on the clothes since the first fit.
       same(state(), posed, 'the sleeve moved when refitted', 1e-6);
     }
@@ -224,10 +224,13 @@ test('refitting a sleeve without a new pose neither moves it nor marks the cut',
   }
 });
 
+// A diff of two whole garments does not fit in memory.
+const alike = (now, then) => assert.ok(now.every((v, i) => v === then[i]), 'the cloth took another shape');
+
 for (const raise of [86, 175]) test('direct elbow motion releases without drift at shoulder raise ' + raise, t => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: ['oxford_shirt'] });
   t.after(() => figure.dispose());
-  const { mesh, elbow: point, cut } = sleeve(figure);
+  const { mesh } = sleeve(figure);
   const { position, normal } = mesh.geometry.attributes;
   const pose = flex => figure.setPose({ root: { yaw: .65 }, joints: { shoulder_r: { raise, abduct: 14 }, elbow_r: { flex } } });
   pose(0);
@@ -240,20 +243,18 @@ for (const raise of [86, 175]) test('direct elbow motion releases without drift 
   cloth.settle();
   const settled = position.array.slice();
   cloth.reset();
-  assert.deepEqual(position.array, folded);
+  alike(position.array, folded);
   pose(0);
-  assert.deepEqual(position.array, rest);
-  assert.deepEqual(normal.array, shading);
+  alike(position.array, rest);
+  alike(normal.array, shading);
   elbow.quaternion.copy(rotation);
   cloth.step(1 / 60);
-  // A pose also lets the cloth at the armhole give way to the closed forearm.
-  // A skeleton that moves by itself folds the sleeve at the elbow alone.
-  for (let k = 0; k < cut.length; k += 3) {
-    if (Math.hypot(cut[k] - point.x, cut[k + 1] - point.y, cut[k + 2] - point.z) > .1) continue;
-    for (let c = k; c < k + 3; c++) assert.equal(position.array[c], settled[c]);
-  }
+  // A skeleton that moves by itself folds the whole sleeve as a pose does.
+  alike(position.array, settled);
   cloth.reset();
-  assert.deepEqual(position.array, rest);
+  alike(position.array, folded);
+  pose(0);
+  alike(position.array, rest);
 });
 
 test('first closing the elbow while seated does not leave a raised coat when standing', t => {

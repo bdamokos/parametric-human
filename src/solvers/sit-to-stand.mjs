@@ -1,11 +1,12 @@
 // Seekable chair transfers. Time in seconds, positions in world metres.
 // The foot midpoint and heading are shared by both ends of the motion.
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { hang, solveArmClearance } from '../shared/arm-clearance.mjs';
+import { drapes } from '../shared/cloth.mjs';
+import { armChain, clearArm, reach, relaxFingers, restHand } from '../shared/lap-hands.mjs';
+import { clothedBody, seatBottom } from '../shared/seat-contact.mjs';
 import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
 import { X, Y, Z, sides, rotation, face, rigFor, setWorld, poseLeg } from './locomotion-rig.mjs';
-import { solveFingerGrasp } from './hand-ik.mjs';
-import { seatBottom, thighSurface, patchGap } from './seat-contact.mjs';
 
 const at = b => b.getWorldPosition(new Vector3());
 const down = new Vector3(0, -1, 0);
@@ -101,86 +102,13 @@ function lowerBody(skeleton, rig, plan, motion) {
   return { center, feet, forward, facing };
 }
 
-function palmFrame(link, direction, normal) {
-  const basis = (a, b) => new Quaternion().setFromRotationMatrix(
-    new Matrix4().makeBasis(a, b, a.clone().cross(b)));
-  return basis(direction, normal).multiply(basis(down, link.normal).invert());
-}
-
-// Aim each segment from its free-swing rotation. The forearm shares
-// pronation with the hand instead of putting the full twist at the wrist.
-function reach({ arm, shoulder, across, dir, a, b, free, forearm }, target, palm, release) {
-  const axis = target.clone().sub(shoulder);
-  const d = clamp(axis.length(), Math.abs(a - b) + 1e-6, a + b - 1e-6);
-  axis.normalize();
-  const along = (a * a + d * d - b * b) / (2 * d);
-  // Interpolate the elbow hinge, not the projected elbow. The latter
-  // vanishes when the hand passes directly under the shoulder.
-  const hinge = across.clone().multiplyScalar(dir).lerp(X.clone().applyQuaternion(free), release);
-  const back = hinge.cross(axis).normalize();
-  const outward = back.clone().addScaledVector(axis.clone().cross(back), .55 * dir * (1 - release)).normalize();
-  const elbow = shoulder.clone().addScaledVector(axis, along)
-    .addScaledVector(outward, Math.sqrt(Math.max(0, a * a - along * along)));
-  const wrist = shoulder.clone().addScaledVector(axis, d);
-  const aim = (frame, from, to) => new Quaternion().setFromUnitVectors(
-    down.clone().applyQuaternion(frame), to.clone().sub(from).normalize()).multiply(frame);
-  setWorld(arm.arm, aim(free, shoulder, elbow));
-  const lower = aim(forearm, elbow, wrist);
-  setWorld(arm.forearm, lower.slerp(aim(palm, elbow, wrist), .72 * (1 - release)));
-  setWorld(arm.hand, palm);
-  arm.hand.b.updateWorldMatrix(true, true);
-  return wrist;
-}
-
-const digits = ['thumb', 'index', 'middle', 'ring', 'pinky'];
-
-// The palm and distal pads do not lie in a plane. Start with a relaxed
-// arch, then close each ray independently until the first skin contact.
-// The proximal and middle segments act as stops on a convex thigh.
-function drapeFingers(skeleton, side, surface, rail, correct, length) {
-  const angles = (rail ? [17, 3, 1, 3, 6] : [37, 18, 8, 11, 16]).map(v => v * degree);
-  const limits = digits.map((_, i) => [-.18, i ? 1.05 : 1.26]);
-  const keys = digits.map(d => [1, 2, 3].map(j => d + '_0' + j + '_' + side[0]));
-  const dir = sign(side);
-  let palmGap;
-  for (let k = 0; k < 12; k++) {
-    const directions = angles.flatMap((angle, i) => [0, 1, 2].map(j => {
-      const flex = angle + (i ? [0, 9, 14][j] : [-4, 6, 14][j]) * degree;
-      const spread = dir * (i ? (i - 2) * .045 : -[.95, .49, .21][j]);
-      return [Math.sin(spread) * Math.cos(flex), -Math.sin(flex), Math.cos(spread) * Math.cos(flex)];
-    }));
-    solveFingerGrasp(skeleton, side, { type: 'opposed', directions });
-    // Closing a finger also moves the skin around its knuckle. Re-seat
-    // the palm before narrowing the final angular bounds.
-    palmGap = correct();
-    let done = true;
-    for (let i = 0; i < digits.length; i++) {
-      const gap = Math.min(...keys[i].map(key => patchGap(skeleton, key, surface)));
-      if (Math.abs(gap) < .00004 || !Number.isFinite(gap)) continue;
-      limits[i][gap > 0 ? 0 : 1] = angles[i];
-      const [lo, hi] = limits[i];
-      // The gap divided by finger length estimates a small correction
-      // in radians. Fall back to bisection when it would overshoot.
-      const estimate = angles[i] + gap / (.095 * length);
-      angles[i] = lo < estimate && estimate < hi ? estimate : (lo + hi) / 2;
-      done = false;
-    }
-    if (done) break;
-  }
-  return palmGap;
-}
-
 // Solve the two support poses before blending them. Rays cast from a
 // travelling wrist can miss the edge of a thigh and snap to the other leg.
-function supportHand(skeleton, rig, side, plan, motion, body) {
+function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
   const { t } = motion;
   const { assistance, legLength: L } = plan;
-  const { feet, facing, forward } = body;
-  const arm = rig[side], { hip, knee } = feet[side], dir = sign(side);
+  const arm = rig[side], dir = sign(side);
   if (!arm.hand.normal) throw new Error('Palm contact requires index, middle and pinky joints');
-  const shoulder = at(arm.arm.b);
-  const a = rig.scale * arm.forearm.b.position.length(), b = rig.scale * arm.hand.b.position.length();
-  const across = X.clone().applyQuaternion(facing).multiplyScalar(dir);
   const rest = assistance === 'armrest_push' ? ramp(t, .045, .235) : 0;
   // A descending trunk needs less counterbalance. Bring the hands in
   // before the hips touch down, then let the elbows fold as the lap rises.
@@ -190,52 +118,23 @@ function supportHand(skeleton, rig, side, plan, motion, body) {
   const excursion = settling ? .32 : assistance === 'unassisted' ? .67 : .24;
   const sweep = settling ? ramp(t, .18, .52) * (1 - ramp(t, .53, .88))
     : ramp(t, .06, .36) * (1 - ramp(t, .42, .88));
-  const free = facing.clone().multiply(rotation(Z, dir * (hang.abduct + .1 * sweep)))
-    .multiply(rotation(X, hang.back - excursion * sweep)).multiply(rotation(Y, -dir * hang.roll));
-  const freeWrist = shoulder.clone().addScaledVector(down.clone().applyQuaternion(free), a);
-  const forearm = free.clone().multiply(rotation(X, -hang.flex - .21 * sweep)).multiply(rotation(Y, dir * hang.supinate));
-  freeWrist.addScaledVector(down.clone().applyQuaternion(forearm), b);
+  const chain = armChain(rig, side, body, sweep, excursion), { shoulder, across, free, forearm } = chain;
+  const freeWrist = shoulder.clone().addScaledVector(down.clone().applyQuaternion(free), chain.a)
+    .addScaledVector(down.clone().applyQuaternion(forearm), chain.b);
   const freeHand = forearm.clone().multiply(rotation(X, hang.wrist)).multiply(rotation(Y, dir * hang.hand));
   if (release === 1) {
     setWorld(arm.arm, free);
     setWorld(arm.forearm, forearm);
     setWorld(arm.hand, freeHand);
-    solveFingerGrasp(skeleton, side, 'relaxed');
+    relaxFingers(skeleton, side);
     return { position: at(arm.hand.b), contact: null, gap: null, release };
   }
 
-  const chain = { arm, shoulder, across, dir, a, b, free, forearm };
-  function support(rail) {
-    const tangent = rail ? forward : knee.clone().sub(hip).normalize();
-    const normal = Y.clone().projectOnPlane(tangent).normalize();
-    const target = rail ? plan.armrests[side].clone().addScaledVector(forward, -.055 * L)
-      : hip.clone().lerp(knee, .46).addScaledVector(across, .003 * L);
-    // Keep the intended support on the rail as the rising shoulder
-    // moves beyond it. The arm is clamped only in the final reach.
-    let position;
-    const surface = rail ? p => p.y - plan.armrests[side].y - (position ? position.y - target.y : 0)
-      : thighSurface(skeleton, target, normal, L);
-    const depth = surface(target);
-    target.addScaledVector(normal, .027 * L - (Number.isFinite(depth) ? depth : -.105 * L));
-    const palm = palmFrame(arm.hand, tangent, normal.clone().negate());
-    if (!rail) palm.premultiply(rotation(across, dir * .177)).premultiply(rotation(tangent, -dir * .212));
-    position = reach(chain, target, palm, 0);
-    const correct = () => {
-      let gap = patchGap(skeleton, side[0], surface);
-      for (let i = 0; i < 4 && Number.isFinite(gap) && Math.abs(gap) > .00001; i++) {
-        target.addScaledVector(normal, -gap);
-        position = reach(chain, target, palm, 0);
-        gap = patchGap(skeleton, side[0], surface);
-      }
-      return gap;
-    };
-    const gap = drapeFingers(skeleton, side, surface, rail, correct, L);
-    const supported = Math.abs(gap) < .001 && position.distanceTo(target) < .001;
-    const contact = supported ? (rail ? 'armrest' : 'thigh') : null;
-    const measured = rail ? gap + position.y - target.y : gap;
-    return { position: rail && release ? target : position, palm, contact, gap: Number.isFinite(measured) ? measured : null };
-  }
-
+  const support = rail => {
+    const hand = restHand(skeleton, side, chain, clothes, { feet: body.feet, length: L, rail: rail && plan.armrests[side] });
+    if (rail && release) hand.position = hand.target;
+    return hand;
+  };
   const start = support(rest === 1);
   if (!release && (rest === 0 || rest === 1))
     return { position: start.position, contact: start.contact, gap: start.gap };
@@ -248,13 +147,14 @@ function supportHand(skeleton, rig, side, plan, motion, body) {
     const held = capture(), end = support(true);
     start.position.lerp(end.position, rest);
     start.palm.slerp(end.palm, rest);
+    start.swing = mix(start.swing, end.swing, rest);
     blend(held, rest);
   }
   // Turn the palm and drape the fingers ahead of wrist contact.
   const handRelease = settling ? release ** 3 : release;
   if (release > 0) {
     const held = capture();
-    solveFingerGrasp(skeleton, side, 'relaxed');
+    relaxFingers(skeleton, side);
     blend(held, handRelease);
   }
   if (settling) {
@@ -264,12 +164,18 @@ function supportHand(skeleton, rig, side, plan, motion, body) {
     freeWrist.y += ramp(1 - release, 0, .14) * .5 * (Math.hypot(delta, .045 * L) - delta);
   }
   const target = start.position.lerp(freeWrist, release);
-  const lift = settling ? .029 : assistance === 'thigh_push' ? .065 : .16;
+  const lift = settling ? .029 : assistance === 'thigh_push' ? .10 : .16;
   const clearance = settling ? 1 - (2 * release - 1) ** 4 : Math.sin(Math.PI * release);
-  target.y += L * (.08 * Math.sin(Math.PI * rest) + lift * clearance);
+  target.y += L * .08 * Math.sin(Math.PI * rest);
+  // Leaving the thigh, the hand goes round it to hang at the side.
+  const away = assistance === 'thigh_push' ? start.normal.clone().addScaledVector(across, .8).normalize() : Y.clone().addScaledVector(across, .4).normalize();
+  target.addScaledVector(assistance === 'thigh_push' ? away : Y, L * lift * clearance);
   const palm = start.palm.slerp(freeHand, handRelease);
   if (settling) palm.premultiply(rotation(across, -dir * .18 * Math.sin(Math.PI * release)));
-  const position = reach(chain, target, palm, release);
+  // The rest of the way the free arm clears the clothes by itself.
+  chain.swing = start.swing * (1 - release);
+  const position = clearArm(skeleton, chain, clothes, side, away,
+    raise => reach(chain, target.clone().addScaledVector(away, raise), palm, release), true, 1 - ramp(release, .85, 1));
   return { position, contact: null, gap: null, release };
 }
 
@@ -281,17 +187,19 @@ export function evaluateSitToStandPose(skeleton, plan, seconds) {
   const u = time / plan.duration;
   const motion = timing(plan.direction === 'rise' ? u : 1 - u);
   const body = lowerBody(skeleton, rig, plan, motion);
-  const hands = {};
-  for (const side of sides) hands[side] = supportHand(skeleton, rig, side, plan, motion, body);
+  // The hands meet the clothes as they lie at this moment.
+  const worn = drapes.get(skeleton), clothes = clothedBody(skeleton, worn?.lay()), hands = {};
+  for (const side of sides) hands[side] = supportHand(skeleton, rig, side, plan, motion, body, clothes);
   // A released arm clears the clothes and ends at its rest pose. The hands
-  // meet the lap from above, so contact at the sides eases in as they leave.
-  const free = side => Math.sqrt(ramp(hands[side].release ?? 0, 0, 1));
+  // leave the lap upwards, so contact at the sides eases in once they are past.
+  const free = side => ramp(hands[side].release ?? 0, .55, 1);
   solveArmClearance(skeleton, { left: free('left'), right: free('right') });
   for (const side of sides) {
     if (hands[side].release) hands[side].position = at(rig[side].hand.b);
     delete hands[side].release;
   }
   rig.pelvis.b.updateWorldMatrix(true, true);
+  worn?.sleeves();
   return { time, phase: motion.phase, seated: motion.t <= seatOff, pelvis: body.center,
     feet: body.feet, hands, trunkLean: motion.lean, ankleDorsiflexion: motion.shin };
 }

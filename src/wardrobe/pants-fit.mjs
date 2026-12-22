@@ -40,8 +40,9 @@ export function shader({ attributes: { position, normal }, index }, ids) {
   };
 }
 
-// Skin the listed vertices and turn a new posed place back into the bind
-// position that lands there. Only the bones they hang from are read.
+// Skin the listed vertices as seen from the pelvis and turn a new posed place
+// back into the bind position that lands there. Only the bones they hang from
+// are read.
 function poser(mesh, ids) {
   const { skeleton, geometry: { attributes: { position, skinIndex, skinWeight } } } = mesh, buffer = position.array;
   const bones = [], joints = new Uint16Array(4 * ids.length), weights = new Float64Array(4 * ids.length), blend = new Matrix4();
@@ -55,12 +56,13 @@ function poser(mesh, ids) {
   });
   const m = new Float64Array(12 * bones.length), s = new Float64Array(12);
   return {
-    // From the live skeleton, or from a blend of every joint in the layout of m.
-    pose(blends) {
+    // From the live skeleton as the pelvis sees it, or from a blend of every
+    // joint in the layout of m.
+    pose(toPelvis, blends) {
       if (blends) bones.forEach((bone, k) => m.set(blends.subarray(12 * bone, 12 * bone + 12), 12 * k));
       else bones.forEach((bone, k) => {
         const { elements: e } = blend.multiplyMatrices(skeleton.bones[bone].matrixWorld, skeleton.boneInverses[bone])
-          .premultiply(mesh.bindMatrixInverse).multiply(mesh.bindMatrix);
+          .premultiply(toPelvis).multiply(mesh.bindMatrix);
         for (let c = 0; c < 4; c++) for (let r = 0; r < 3; r++) m[12 * k + 3 * c + r] = e[4 * c + r];
       });
     },
@@ -85,6 +87,28 @@ function poser(mesh, ids) {
       const k = 3 * ids[i];
       buffer[k] += cut * u; buffer[k + 1] += cut * v; buffer[k + 2] += cut * w;
     },
+  };
+}
+
+// The bends of the hips, the knees and the trunk, read from the bones as they
+// stand, so a pose and a solver that moves the skeleton fold the cloth alike.
+function jointBends({ bones, boneInverses }, legs) {
+  const id = name => bones.findIndex(b => b.name === name), pelvis = id('pelvis'), chest = id('spine_03');
+  const limbs = legs.map(({ side }) => ['thigh_', 'calf_', 'foot_'].map(name => bones[id(name + side)]));
+  const toPelvis = new Matrix4(), turned = new Matrix4(), hip = new Vector3(), knee = new Vector3(), ankle = new Vector3();
+  const at = (bone, p) => p.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(toPelvis);
+  return () => {
+    toPelvis.multiplyMatrices(bones[pelvis].matrixWorld, boneInverses[pelvis]).invert();
+    const angles = [], flex = [];
+    for (const [upper, lower, foot] of limbs) {
+      at(foot, ankle).sub(at(lower, knee)).normalize();
+      knee.sub(at(upper, hip)).normalize();
+      const across = Math.sqrt(knee.x ** 2 + knee.y ** 2);
+      angles.push(Math.atan2(knee.z, knee.y < 0 ? across : -across));
+      flex.push(Math.acos(clamp(knee.dot(ankle), -1, 1)) * MathUtils.RAD2DEG);
+    }
+    const { elements: e } = turned.multiplyMatrices(bones[chest].matrixWorld, boneInverses[chest]).premultiply(toPelvis);
+    return { toPelvis, angles, flex, lean: Math.atan2(e[6], e[5]) * MathUtils.RAD2DEG };
   };
 }
 
@@ -126,7 +150,7 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
   const cuffs = fit.stack && fitCuffs(position, fit, hem);
   const cuffIds = cuffs ? cuffs.flatMap(cuff => cuff.vertices) : [], bends = regions.map(({ id }) => id);
   const shadeCuffs = cuffs ? shader(geometry, cuffIds) : null, shadeAll = shader(geometry, [...cuffIds, ...bends]);
-  const skin = poser(mesh, bends), p = new Vector3(), start = new Vector3();
+  const skin = poser(mesh, bends), bendsOf = jointBends(mesh.skeleton, legs), p = new Vector3(), start = new Vector3();
   let active = false;
   function update() {
     if (!active) return;
@@ -135,12 +159,11 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
     position.needsUpdate = normal.needsUpdate = true;
     active = false;
   }
-  function afterPose({ pose }) {
-    const { joints = {} } = pose;
-    const angles = legs.map(({ side }) => (joints['hip_' + side]?.raise ?? 0) * MathUtils.DEG2RAD);
+  function afterPose() {
+    update();
+    const { toPelvis, angles, flex, lean: chest } = bendsOf();
     const lift = angles.map(a => smoothstep(a, 35 * MathUtils.DEG2RAD, 83 * MathUtils.DEG2RAD));
-    const lean = smoothstep(joints.spine?.lean ?? 0, 10, 34);
-    const flex = legs.map(({ side }) => joints['knee_' + side]?.flex ?? 0);
+    const lean = smoothstep(chest, 10, 34);
     const bend = flex.map(a => smoothstep(a, 46, 103));
     if (cuffs) {
       for (const cuff of cuffs) cuff.apply(0);
@@ -151,7 +174,7 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
       return;
     }
     active = true;
-    skin.pose();
+    skin.pose(toPelvis);
     fold(angles, flex, lift, bend, lean);
     position.needsUpdate = true;
     shadeAll();
@@ -161,7 +184,7 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
   lapShapes.set(mesh, (raise, knee, blends) => {
     const live = position.array.slice(), a = raise * MathUtils.DEG2RAD;
     position.array.set(rest);
-    skin.pose(blends);
+    skin.pose(null, blends);
     fold([a, a], [knee, knee], Array(2).fill(smoothstep(raise, 35, 83)), Array(2).fill(smoothstep(knee, 46, 103)), 0);
     const shape = position.array.slice();
     position.array.set(live);

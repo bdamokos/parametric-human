@@ -1,4 +1,4 @@
-import { MathUtils } from 'three';
+import { MathUtils, Matrix4, Vector3 } from 'three';
 import { fittedPositions, skinBlender } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { lapOnset } from '../shared/seated.mjs';
@@ -147,6 +147,22 @@ function matchGrain(upper, lower, rim, stitches) {
   uv.needsUpdate = true;
 }
 
+// How far each thigh swings forward and out from the pelvis, in degrees, as
+// the bones stand. Rounded, so that a standing figure keeps its cut.
+function hipSwings({ bones, boneInverses }) {
+  const id = name => bones.findIndex(b => b.name === name), pelvis = id('pelvis');
+  const limbs = ['l', 'r'].map(side => [bones[id('thigh_' + side)], bones[id('calf_' + side)]]);
+  const toPelvis = new Matrix4(), hip = new Vector3(), knee = new Vector3(), degrees = v => Math.round(v / DEG2RAD * 1e4) / 1e4;
+  return () => {
+    toPelvis.multiplyMatrices(bones[pelvis].matrixWorld, boneInverses[pelvis]).invert();
+    return limbs.map(([upper, lower], i) => {
+      hip.setFromMatrixPosition(upper.matrixWorld).applyMatrix4(toPelvis);
+      const { x, y, z } = knee.setFromMatrixPosition(lower.matrixWorld).applyMatrix4(toPelvis).sub(hip).normalize();
+      return { raise: degrees(Math.atan2(z, -y)), abduct: degrees(Math.asin(clamp(i ? -x : x, -1, 1))) };
+    });
+  };
+}
+
 export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
   const { geometry } = mesh, { position, normal } = geometry.attributes;
   // Both pieces are cut from the same cloth. Preserve a continuous
@@ -167,7 +183,7 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
     pull: bridge * .58, lap: smoothstep(face, -.82, .78), h: max(0, d - rise), reach: .092 * smoothstep(d, .015, .18),
     climb: .112 * smoothstep(d, .024, .226), flare: max(0, d - .048), corner: side ** 6,
     open: smoothstep(d, .083, .161), below: smoothstep(d, thumb + .005, thumb + .033) }));
-  const shade = shader(geometry, stitches.map(({ i }) => i));
+  const shade = shader(geometry, stitches.map(({ i }) => i)), swings = hipSwings(mesh.skeleton);
   return {
     update() {
       // The bodice grain is assigned after the extension is installed.
@@ -182,10 +198,8 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
       }
       active = false;
     },
-    afterPose({ pose }) {
-      const { hip_l: l = {}, hip_r: r = {} } = pose.joints ?? {};
-      const left = l.raise ?? 0, right = r.raise ?? 0;
-      const outL = l.abduct ?? 0, outR = r.abduct ?? 0;
+    afterPose() {
+      const [{ raise: left, abduct: outL }, { raise: right, abduct: outR }] = swings();
       if (!(left || right || outL || outR || fit.ventEase)) return;
       active = true;
       const bend = max(left, right), least = min(left, right), p = position.array;

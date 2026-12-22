@@ -9,6 +9,7 @@ import { createHelperDriver } from './helpers.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
 import { contactSurfaces } from './shared/cloth.mjs';
+import { restHands } from './shared/lap-hands.mjs';
 import { rhythmFromDirection } from './shared/scapulohumeral.mjs';
 import { groundPose } from './support-fit.mjs';
 
@@ -208,11 +209,11 @@ export function createPoseBridge(figure, options = {}) {
     if (entry.joints?.pelvis) place('pelvis', hips);
 
     // Reserve explicitly controlled limbs for the caller.
-    const standing = contactSurfaces.has(figure.skeleton) && !entry.seat && entry.base !== 'kneel' && entry.base !== 'floor_sit';
+    const upright = contactSurfaces.has(figure.skeleton) && entry.base !== 'kneel' && entry.base !== 'floor_sit';
     const joints = entry.joints ?? {}, free = { up: Y.clone().applyQuaternion(world), posed: true };
     const { chest, head, ...frames } = bodyFrames(joints);
     sides.forEach(([s, sign], i) => {
-      const auto = standing && !joints['shoulder_' + s] && !joints['elbow_' + s] && !joints['wrist_' + s];
+      const auto = upright && !joints['shoulder_' + s] && !joints['elbow_' + s] && !joints['wrist_' + s];
       free[s === 'l' ? 'left' : 'right'] = auto;
       if (!auto) return;
       Object.assign(frames, hangingArm(chest, s, sign, entry.armOffset?.[s === 'l' ? 'left' : 'right']));
@@ -227,7 +228,7 @@ export function createPoseBridge(figure, options = {}) {
     driveHelpers();
     hanging = null;
     if (free.left || free.right) {
-      hanging = { free, arms: armBones.map(b => b.quaternion.clone()) };
+      hanging = { free, seated: Boolean(entry.seat), arms: armBones.map(b => b.quaternion.clone()) };
       sampleClothes(figure.skeleton);
       restArms();
     }
@@ -242,13 +243,17 @@ export function createPoseBridge(figure, options = {}) {
   }
 
   // The clothes drape once the body is posed, on the level that drapeClothes
-  // returns. Where that moves them, let the arms down again on their final shape.
+  // returns. Where that moves them, let the arms down again on their final
+  // shape. Seated, the hands come to rest on the lap where there is one.
   function settleArms(drapeClothes) {
     if (!hanging) return;
-    if (sampleClothes(figure.skeleton, drapeClothes()) < 1e-6) return;
+    const level = drapeClothes();
+    if (sampleClothes(figure.skeleton, level) < 1e-6 && !hanging.seated) return;
     armBones.forEach((b, i) => b.quaternion.copy(hanging.arms[i]));
     root.updateMatrixWorld(true);
     driveHelpers();
+    const { free, seated } = hanging;
+    if (seated) for (const side of restHands(figure.skeleton, ['left', 'right'].filter(side => free[side]), level)) free[side] = false;
     restArms();
     root.updateMatrixWorld(true);
   }

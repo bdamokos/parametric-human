@@ -190,7 +190,8 @@ export function createGarmentMotion(figure) {
     // it analytically, and a long pause invalidates the history altogether.
     const settle = fresh || seconds > .25;
     const frame = sample(seconds, settle);
-    const level = +figure.lod[1].some(mesh => mesh.visible && !figure.lod[0].includes(mesh));
+    const level = state.level();
+    state.follow(level);
     // Where nothing swings near the layers, those of the still pose stand.
     const stands = !progress && still.stands(level, stitches);
     if (!stands) still.hold(level);

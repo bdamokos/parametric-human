@@ -204,9 +204,10 @@ for (const file of folder ? await readdir(folder) : []) {
         const d = at(bones[to + '_' + s]).sub(at(bones[from + '_' + s]));
         return Math.atan2(s === 'l' ? d.x : -d.x, -d.y);
       };
-      // Bulk under the arm carries the elbow out. The forearm still hangs.
+      // Bulk under the arm carries the elbow out. The forearm still hangs, or
+      // rests on the hip where that is wider.
       const upper = lean('l', 'upperarm', 'lowerarm'), fore = lean('l', 'lowerarm', 'hand');
-      assert.ok(upper > .15 && fore > -.05 && fore < .6 * upper, 'forearm leans ' + fore + ' under ' + upper);
+      assert.ok(upper > .15 && fore > -.05 && fore < .75 * upper, 'forearm leans ' + fore + ' under ' + upper);
       assert.ok(Math.abs(lean('r', 'upperarm', 'lowerarm') - upper) < .035);
       const rest = at(bones.hand_l).sub(at(bones.pelvis));
       for (const spine of [{ lean: 30 }, { lean: -20 }, { side: 25 }, { side: -25 }, { twist: 35 }]) {

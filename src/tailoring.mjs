@@ -108,9 +108,11 @@ function drape(figure, geometry, inset, slot, full) {
       const calf = 1 - ramp(knee.y - .06, knee.y + .12, y);
       const fall = (1 - ramp(.075, .28, y - ankle.y)) * calf;
       const along = y - knee.y;
-      const kneeFolds = .007 * pleat(along - .069 + .3 * (x - knee.x) + .13 * z, .026)
-        + .006 * pleat(along + .041 - .35 * (x - knee.x) + .18 * z, .023);
-      const kneeRoom = .014 * bell(along / .085);
+      // Drawn smooth over the front of the knee, with the slack behind it.
+      const hollow = 1 - ramp(-.035, .035, z - knee.z);
+      const kneeFolds = hollow * (.007 * pleat(along - .069 + .3 * (x - knee.x) + .13 * z, .026)
+        + .006 * pleat(along + .041 - .35 * (x - knee.x) + .18 * z, .023));
+      const kneeRoom = .012 * bell(along / .16);
       const gather = .007 * pleat(d - .064 + .23 * z + .11 * (x - ankle.x), .017)
         + .005 * pleat(d - .117 - .35 * z, .019);
       const opening = full ? .008 + .013 * fall + kneeRoom + kneeFolds + gather * fall

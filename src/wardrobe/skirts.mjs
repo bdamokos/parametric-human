@@ -50,6 +50,7 @@ function skirt(pattern) {
       return {
         update() { top?.update(); },
         drape(state, level) { top?.drape(state, level); },
+        sleeves: top?.sleeves,
         dispose() { for (const piece of pieces.reverse()) piece.dispose(); },
       };
     },
