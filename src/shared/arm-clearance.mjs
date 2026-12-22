@@ -21,9 +21,10 @@ const stiffness = { lift: 7, tilt: 4, joint: .6 };
 const share = .5;
 // Newtons per metre for each sample. Onset and air in metres. The merged
 // outline already stands a few millimetres proud, which the air takes back.
-// The armpit is full of folded cloth, pinched harder than the open sides.
+// Cloth packs flat in the armpit, out of sight, so it gives way a centimetre
+// before it carries the arm.
 // Bare hands touch lightly and keep more air than a sleeve.
-const contact = { stiffness: 1100, onset: .016, gap: -.007, fold: -.010, pinch: 1, palm: .010, ...JSON.parse(globalThis.process?.env.ARM ?? '{}') }; // DBG
+const contact = { stiffness: 1100, onset: .016, gap: -.007, fold: -.010, pinch: 1, palm: .010 };
 // Radii of the paraboloids over the worn surface, in height and in depth.
 // A swinging arm is too heavy to dip into every hollow it passes, so the
 // surface is drawn flatter along its path.

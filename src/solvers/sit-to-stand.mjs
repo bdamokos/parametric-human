@@ -140,8 +140,7 @@ function reach({ arm, shoulder, across, dir, a, b, free, forearm, swing }, targe
 // Turn the elbow out about the line from shoulder to wrist until the forearm
 // and its sleeve clear the trunk and the lap. What lies too near the wrist for
 // that raises it instead, as does the hand itself where it is on its way.
-// Cloth gives a little under a sleeve.
-const press = .0015, widest = 1.35;
+const widest = 1.35;
 function clearArm(skeleton, chain, clothes, side, away, place, moving, share, most = Infinity) {
   let position = place(0);
   if (!share) return position;
@@ -151,23 +150,26 @@ function clearArm(skeleton, chain, clothes, side, away, place, moving, share, mo
   ways.push(away);
   const inside = clothes.inside(ways, away);
   let raise = 0, searched = 0;
-  for (let pass = 0; pass < 12; pass++) {
+  for (let pass = 0; pass < 14; pass++) {
     const marks = outline.marks();
     if (!marks.length) break;
     line.subVectors(position, shoulder).normalize();
-    let turn = 0, lift = 0;
+    const turns = [0, 0], lifts = [0, 0], spent = smooth((raise / most - .6) / .4);
     for (const { p, hand } of marks) {
       if (hand && !moving) continue;
-      const depth = inside(p) - press;
+      const depth = inside(p);
       if (depth <= 0) continue;
       // How far a turn takes this point the way it has to go.
       const lever = hand ? 0 : dir * inside.way.dot(q.subVectors(p, shoulder).cross(line).negate());
-      const near = 1 - smooth((lever - .03) / .05);
-      if (near) lift = Math.max(lift, near * Math.min(inside.along(p) - press, depth / Math.max(.35, inside.way.dot(away))));
-      if (near < 1) turn = Math.max(turn, (1 - near) * depth / lever);
+      // Once the wrist is as high as it goes, the elbow does what it can.
+      const near = (1 - smooth((lever - .05) / .05)) * (moving ? 1 : 1 - spent * smooth((lever - .01) / .02));
+      if (near) lifts.push(near * Math.min(inside.along(p), depth / Math.max(.35, inside.way.dot(away))));
+      if (near < 1) turns.push((1 - near) * depth / Math.max(.08, lever));
     }
+    // A single point can catch on the edge of a fold, so follow the second.
+    const [turn, lift] = [turns, lifts].map(list => list.sort((a, b) => b - a)[1]);
     if (turn < .002 && (lift < .0002 || raise === most)) {
-      if (searched++ > 2 || !outline.search(inside, 2 * press)) break;
+      if (searched++ > 1 || !outline.search(inside, .002)) break;
       continue;
     }
     chain.swing = Math.min(widest, chain.swing + share * turn);
