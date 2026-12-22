@@ -28,7 +28,9 @@ export function planArrival({ steps, knots, legLength, goal }) {
   const velocity = travel.lengthSq() > 1e-8 ? travel.normalize().multiplyScalar(Math.min(.8 * speed, .27 * pace, .33)) : new Vector3();
   last.center = rest.clone().addScaledVector(velocity, -BEHIND);
   last.velocity = velocity.clone();
-  const arrival = { start, feet, end, time, velocity, center: rest, behind: BEHIND };
+  // Radians the trunk leans back to brake, more from a fast walk.
+  const brace = Math.min(.13, Math.max(0, .11 * (pace - .56)));
+  const arrival = { start, feet, end, time, velocity, center: rest, behind: BEHIND, brace };
   arrival.table = braking(knots, arrival);
   return arrival;
 }
@@ -54,7 +56,7 @@ function braking(knots, a) {
     const speed = speedAt(knots, i, t, a);
     const slowing = prior === null ? 0 : Math.min(0, (speed - prior) / STEP);
     prior = speed;
-    rate += STEP * (-w * w * angle - 2 * z * w * rate - 1.25 * slowing);
+    rate += STEP * (-w * w * angle - 2 * z * w * rate - .8 * slowing);
     angle += STEP * rate;
     table.push(angle);
   }
@@ -71,3 +73,6 @@ export function trunkCarry(a, t) {
   const x = Math.min(a.table.length - 1.001, Math.max(0, t / STEP)), i = Math.floor(x), u = x - i;
   return (a.table[i] * (1 - u) + a.table[i + 1] * u) * fade(a, t);
 }
+// People lean back as the braking foot lands and are upright again when the
+// other one joins it.
+export const trunkBrace = (a, t) => -a.brace * smooth((t - a.start) / (.55 * a.time) + 1) * (1 - smooth((t - a.start) / (.48 * a.time)));
