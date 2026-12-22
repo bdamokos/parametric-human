@@ -633,6 +633,7 @@ export default {
       "assembleHuman",
       "createPoseBridge",
       "groundPose",
+      "hairStrands",
       "supportHeights",
       "restingHeight",
       "rebind",
