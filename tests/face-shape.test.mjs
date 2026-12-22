@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Box3, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { appearanceOf } from 'parametric-human/population/bodies';
 import { samplePeople } from 'parametric-human/population';
 import { articulate } from 'parametric-human/solvers';
+import { crossingTest } from './support/clearance.mjs';
 import { frontView } from './support/front.mjs';
 import { band, body, depth, named, seen, surface, through } from './support/mouth.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -80,6 +81,28 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
           assert.ok(backs <= 3, backs.toFixed(1) + ' mm2 of lid backs at ' + label);
         }
       }
+      human.dispose();
+    }
+  });
+
+  test(file + ' carries glasses on every face', () => {
+    for (const recipe of faces) for (const id of ['aviator', 'cat_eye', 'bold_acetate', 'round_wire']) {
+      const human = assembleHuman(base, { ...recipe, accessories: [id] }), label = id + ' ' + JSON.stringify(recipe.face);
+      human.root.updateMatrixWorld(true);
+      const worn = (finish = '') => human.lod[0].filter(m => m.material.name.startsWith('Accessory_' + id + '_' + finish)), skin = human.lod[0].filter(m => m.material.name === 'Human_skin');
+      const hit = crossingTest(skin)(worn());
+      if (hit) assert.fail(hit.meshB.name + ' cuts the face, ' + label);
+      const lens = new Box3(), p = new Vector3(), socket = human.socket('head'), { position } = worn('lenses')[0].geometry.attributes, eye = socket.worldToLocal(human.bones.eye_l.getWorldPosition(new Vector3()));
+      for (let i = 0; i < position.count; i++) if (position.getX(i) > 0) lens.expandByPoint(p.fromBufferAttribute(position, i));
+      assert.ok(lens.containsPoint(p.copy(eye).setZ((lens.min.z + lens.max.z) / 2)), 'the pupil is behind its lens, ' + label);
+      assert.ok(lens.min.z - eye.z > .012 && lens.min.z - eye.z < .034, 'lens at ' + (lens.min.z - eye.z) + ', ' + label);
+      // Moved 1.5 mm towards the face, they touch the nose.
+      const pads = worn('pads').length ? worn('pads') : worn('frame');
+      for (const m of pads) {
+        m.position.z -= .0015;
+        m.updateMatrixWorld(true);
+      }
+      assert.ok(crossingTest(skin)(pads), 'floats, ' + label);
       human.dispose();
     }
   });
