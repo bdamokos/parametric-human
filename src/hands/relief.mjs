@@ -428,10 +428,14 @@ export function installHandRelief(figure) {
   };
   material.customProgramCacheKey = () => key + ':hands';
   material.userData.hands = { bend, height };
+  // Other parts of the skin may bring a height map of their own.
+  const film = body.userData.film ??= {}, had = Object.getOwnPropertyDescriptor(film, 'displacement');
   let made;
-  Object.defineProperty(body.userData.film ??= {}, 'displacement', { configurable: true, enumerable: true, get() {
+  Object.defineProperty(film, 'displacement', { configurable: true, enumerable: true, get() {
     made?.dispose();
-    return { map: made = heights(picture(), surfaces, frames, attribute, bend), scale: height, mid: .5 };
+    const own = { map: made = heights(picture(), surfaces, frames, attribute, bend), scale: height, mid: .5 };
+    const other = had?.get ? had.get.call(film) : had?.value;
+    return other ? [other, own].flat() : own;
   } });
   return {
     afterPose() {
@@ -440,7 +444,8 @@ export function installHandRelief(figure) {
     },
     dispose() {
       made?.dispose();
-      delete body.userData.film.displacement;
+      delete film.displacement;
+      if (had) Object.defineProperty(film, 'displacement', had);
       body.geometry = source;
       releaseShared(geometry, source);
     },
