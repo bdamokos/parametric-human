@@ -67,9 +67,9 @@ function draw(seconds) {
 
 The trunk and the head are two damped pendulums on the seat. When the chair starts, the backrest holds the trunk and the head tips back. At the stop both go on, and the neck brings the head level a moment later. The gaze turns into a corner about a second early.
 
-- `fitRider(human, thing, { slouch, back, hands })` seats the figure. `slouch` runs from 0, upright, to 1. `hands` start on the `'lap'`, on the `'armrests'`, `'folded'`, or as `{ left, right }`.
+- `fitRider(human, thing, { slouch, back, hands })` seats the figure. `slouch` runs from 0, upright, to 1. `hands` start on the `'lap'`, on the `'armrests'`, `'folded'`, or as `{ left, right }`, where `'free'` is a hand that you place.
 - `rideAlong(plan, { restless, seed, brace })` plans the ride. In quiet moments people glance about, shift their weight and find another place for their hands. `restless` scales that from 0 to 1. `brace: [3.2]` announces a jolt at 3.2 s: from 1.3 s before it, both hands take hold of the armrests, the trunk comes off the backrest and the chin goes in. `planKerb` announces its own.
-- `ridePose` and `rideHands` return the pose entry and the hand targets, for a passenger who does something else as well. `carryRider` puts them on the seat.
+- `ridePose` and `rideHands` return the pose entry and the hand targets, for a passenger who does something else as well. `carryRider` puts them on the seat. It takes targets for one hand or both, so a hand can hold a joystick or a cup.
 
 For a car or a tram, call `planRide` with your own `motion(t)`, which returns `{ along, across }` in m/s².
 

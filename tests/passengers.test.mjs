@@ -1,0 +1,108 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { evaluatePassenger, planPassenger, standHold, vehicleMotion, vehicles } from 'parametric-human/solvers';
+import { createHold, moveHold } from 'parametric-human/props/holds';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const at = b => b.getWorldPosition(new Vector3()), smooth = x => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
+// The floor speeds up at `size` m/s² from 1 s to 4 s, ahead or to the left.
+const push = (size, way = 'z', duration = 8) => ({ duration, at: t => ({ x: 0, y: 0, z: 0, [way]: size * (smooth((t - 1) / .6) - smooth((t - 4) / .6)) }) });
+const human = assembleHuman(syntheticHuman()), holds = ['pole', 'rail', 'strap'];
+
+test('a ride gets to its speeds and comes to a stop', () => {
+  for (const kind of Object.keys(vehicles)) {
+    const ride = vehicleMotion(kind, { shake: null, waves: null });
+    let speed = 0, top = 0, dt = .01;
+    for (let t = 0; t < ride.duration; t += dt) {
+      speed += ride.at(t).z * dt; top = Math.max(top, speed);
+      assert.ok(Math.abs(speed - ride.speed(t)) < .1, `${kind} at ${t} s`);
+    }
+    assert.ok(Math.abs(top - vehicles[kind].speed) < .2, kind + ' reaches ' + top);
+    assert.ok(Math.abs(speed) < .1, kind + ' ends at ' + speed);
+  }
+  const bend = vehicleMotion('tram', { shake: null, legs: [{ speed: 10, seconds: 8, radius: 100 }] });
+  assert.ok(Math.abs(bend.at(7).x - 1) < .02, 'a bend to the left pushes the floor to the left');
+  assert.throws(() => vehicleMotion('sledge'), /bus, tram, metro, train, ferry/);
+});
+
+test('the body leans into a push, takes a hold for more, and steps before it falls', () => {
+  const plan = (size, hold, way) => planPassenger({ human, motion: push(size, way), hold });
+  for (const way of ['x', 'z']) {
+    const calm = plan(.5, null, way), s = calm.balance.sample(2.6);
+    assert.equal(calm.steps.length, 0);
+    assert.ok(s[way] > .01, 'leans ' + s[way]);
+    assert.ok(plan(1.8, null, way).steps.length > 0);
+    // The hand pulls the way that the floor goes, and saves a step.
+    const held = plan(1.2, 'pole', way);
+    assert.ok(held.balance.sample(2.6).forces[0][way] > 25, 'pulls ' + held.balance.sample(2.6).forces[0][way]);
+    assert.equal(held.steps.length, 0);
+  }
+  assert.throws(() => plan(5, null), /throws a person over without a hold/);
+  assert.throws(() => planPassenger({ human, motion: push(1), hold: standHold(human, 'strap', { height: 2.6 }) }), /within reach/);
+});
+
+test('the hand stays on its hold, the soles on the floor, and nothing jumps', () => {
+  for (const type of holds) for (const motion of [push(1, 'z', 6), push(-2.4, 'z', 6), vehicleMotion('bus', { legs: [{ speed: 9, seconds: 3 }, { speed: 9, seconds: 4, radius: 90 }] })]) {
+    const plan = planPassenger({ human, motion, hold: type }), before = [];
+    assert.equal(plan.steps.length > 0, motion.at(2).z < -2, 'steps only for a hard brake');
+    let miss = 0, slide = 0, sharpest = 0, last;
+    for (let i = 0; i <= motion.duration * 60; i++) {
+      const o = evaluatePassenger(human, plan, i / 60);
+      const d = at(human.bones.hand_r).distanceTo(o.hold.point);
+      miss = Math.max(miss, o.hands.right.positionError);
+      assert.ok(d > .05 && d < .13, `${type}: the palm is ${d} m from the hold`);
+      const feet = ['l', 'r'].map(s => at(human.bones['foot_' + s]));
+      for (const [k, side] of ['left', 'right'].entries()) if (o.feet[side].planted && last?.[k].planted) slide = Math.max(slide, feet[k].distanceTo(last[k].at));
+      last = feet.map((p, k) => ({ at: p, planted: o.feet[['left', 'right'][k]].planted }));
+      const points = ['head', 'pelvis', 'lowerarm_r', 'calf_l', 'calf_r'].map(b => at(human.bones[b]));
+      if (before.length === 2) points.forEach((p, k) => { sharpest = Math.max(sharpest, p.clone().add(before[0][k]).addScaledVector(before[1][k], -2).length() * 3600); });
+      before.splice(0, before.length - 1); before.push(points);
+    }
+    assert.ok(miss < .002, `${type} is missed by ${miss}`);
+    assert.ok(slide < .001, `${type}: a foot slides by ${slide}`);
+    assert.ok(sharpest < 75, `${type}: a joint jerks at ${sharpest} m/s²`);
+  }
+});
+
+test('with a pram, a rollator or a seat on wheels the hands stay on, and nothing jumps', () => {
+  const motion = vehicleMotion('bus', { legs: [{ speed: 7, seconds: 7 }, { speed: 7, seconds: 3, radius: 60 }, { speed: 0, seconds: 6 }] }), back = { board: true, place: { yaw: Math.PI } };
+  for (const [who, options] of Object.entries({ pram: { thing: 'pram', hold: 'pole' }, rollator: { thing: 'rollator' }, wheelchair: { seat: 'wheelchair', hold: 'rail', hand: 'left', ...back }, scooter: { seat: 'scooter', hold: 'pole' } })) {
+    const plan = planPassenger({ human, motion, ...options }), before = [], seated = !!options.seat, held = options.hold ? [plan.hold.hand] : [];
+    let miss = 0, sharpest = 0;
+    for (let i = 0; i <= motion.duration * 60; i++) {
+      const o = evaluatePassenger(human, plan, i / 60);
+      for (const side of seated ? held : ['left', 'right']) miss = Math.max(miss, o.hands[side].positionError);
+      const points = ['head', 'pelvis', 'lowerarm_l', 'lowerarm_r', 'calf_l'].map(b => at(human.bones[b]));
+      if (before.length === 2) points.forEach((p, k) => { sharpest = Math.max(sharpest, p.clone().add(before[0][k]).addScaledVector(before[1][k], -2).length() * 3600); });
+      before.splice(0, before.length - 1); before.push(points);
+    }
+    assert.ok(miss < .002, `${who}: a hand is off by ${miss}`);
+    assert.ok(sharpest < 75, `${who}: a joint jerks at ${sharpest} m/s²`);
+  }
+});
+
+test('what stands with its brakes on slides and tips where its weight says', () => {
+  const ride = (size, yaw, board) => planPassenger({ human, motion: push(size), seat: 'wheelchair', board, person: { mass: 70 }, place: { yaw } });
+  // 87 kg, 0.64 m above the floor and 0.14 m ahead of the axle: 2.1 m/s².
+  assert.ok(Math.abs(ride(1, 0).margins.tip - (1 - 1 / 2.1)) < .02, 'margin ' + ride(1, 0).margins.tip);
+  assert.throws(() => ride(2.3, 0), /tips over/);
+  // Facing the rear the board behind holds it when the vehicle brakes.
+  assert.ok(ride(-2.3, Math.PI, true).margins.tip > .3);
+  assert.throws(() => planPassenger({ human, motion: push(1), seat: 'wheelchair', hold: 'strap' }), /does not reach a strap/);
+});
+
+test('any moment looks the same in any order, in a vehicle that stands anywhere', () => {
+  const plan = planPassenger({ human, motion: push(-2.4), hold: 'strap', hand: 'left', place: { x: 1, z: -2, yaw: .7 } }), names = ['head', 'hand_l', 'foot_r'];
+  const look = t => { evaluatePassenger(human, plan, t); return names.map(n => at(human.bones[n])); };
+  const first = [1.4, 2, 3.1].map(look), again = [3.1, 1.4, 2].map(look);
+  [[0, 1], [1, 2], [2, 0]].forEach(([a, b]) => first[a].forEach((p, k) => assert.ok(p.distanceTo(again[b][k]) < 1e-9)));
+  const strap = createHold(plan.hold), o = evaluatePassenger(human, plan, 2);
+  moveHold(strap, o.hold);
+  strap.updateMatrixWorld(true);
+  // The bar of the strap is in the hand.
+  const bar = strap.getObjectByName('strap').localToWorld(new Vector3(0, -plan.hold.length, 0));
+  assert.ok(bar.distanceTo(o.hold.point) < 1e-6);
+  strap.userData.dispose();
+});

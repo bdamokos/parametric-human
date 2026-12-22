@@ -143,7 +143,7 @@ export function planPropel({ rider: human, chair: given = 'wheelchair', route, s
   const points = (route ?? []).map(p => Array.isArray(p) ? { x: p[0], z: p.at(-1) } : p);
   if (points.length < 2 || !points.every(p => Number.isFinite(p.x) && Number.isFinite(p.z))) throw TypeError('Expected at least two finite route points');
   const rig = rigFor(human.skeleton), arms = measureArms(human.skeleton, rig), pusher = readPusher(rig.legLength, person), mass = chair.mass + pusher.mass + load;
-  const fit = fitRider(human, chair, { hands: 'rims', slouch: 1.2, ...back !== undefined && { back } }), reach = rimReach(human, fit, chair, arms);
+  const fit = fitRider(human, chair, { hands: 'free', slouch: 1.2, ...back !== undefined && { back } }), reach = rimReach(human, fit, chair, arms);
   const ground = surface && readGround(surface), height = (x, z) => ground ? ground.height(x, z) : 0;
   const pieces = [];
   let time = 0, yaw = startYaw, spin = { left: 0, right: 0 }, casters = { left: { angle: 0, rolled: 0 }, right: { angle: 0, rolled: 0 } };

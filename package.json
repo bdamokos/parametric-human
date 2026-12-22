@@ -16,6 +16,7 @@
     "./props/phone-screen": "./src/props/phone-screen.mjs",
     "./props/phones": "./src/props/phones.mjs",
     "./props/aids": "./src/props/aids.mjs",
+    "./props/holds": "./src/props/holds.mjs",
     "./solvers/sit-to-stand": "./src/solvers/sit-to-stand.mjs",
     "./solvers/phone-interaction": "./src/solvers/phone-interaction.mjs",
     "./solvers/scapulohumeral": "./src/shared/scapulohumeral.mjs",

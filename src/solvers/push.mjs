@@ -154,8 +154,8 @@ export function relaxCollars(skeleton) {
   for (const { b, rest } of collars.get(skeleton)) { b.quaternion.copy(rest); b.updateWorldMatrix(false, true); }
 }
 
-function holdHandles(skeleton, rig, { thing, holding, arms }, object, squeeze) {
-  relaxCollars(skeleton);
+// Targets for the hands on the handles, for shoulders as they are.
+export function handleTargets(rig, { thing, holding, arms }, object, squeeze = 0) {
   const back = object.quaternion.clone().invert(), targets = {};
   const world = p => p.clone().applyQuaternion(object.quaternion);
   // The fingers open to take in the brake lever, then close it on the grip.
@@ -168,7 +168,12 @@ function holdHandles(skeleton, rig, { thing, holding, arms }, object, squeeze) {
     targets[side] = { position: world(hand.wrist).add(object.position), palmNormal: world(hand.normal), fingerDir: world(hand.dir),
       grasp: { type: 'cylinder', radius }, elbowPole: joint.add(world(new Vector3(.22 * k, -.35, -.3))) };
   }
-  const options = { spine: false };
+  return targets;
+}
+
+function holdHandles(skeleton, rig, part, object, squeeze) {
+  relaxCollars(skeleton);
+  const { holding } = part, targets = handleTargets(rig, part, object, squeeze), options = { spine: false };
   if (holding.length === 2) return solveTwoHandTargets(skeleton, targets.left, targets.right, options);
   return { [holding[0]]: solveHandChain(skeleton, holding[0], targets[holding[0]], options) };
 }
