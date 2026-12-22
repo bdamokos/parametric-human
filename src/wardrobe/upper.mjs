@@ -4,7 +4,7 @@ import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { tailor } from '../tailoring.mjs';
-import { armTest, headTest, coversTop, limbLength, waist } from './patterns.mjs';
+import { armTest, coversTop, limbLength, waist } from './patterns.mjs';
 import { bodice } from './bodice.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
@@ -36,8 +36,6 @@ export function upper(spec) {
       // Cut away the throat only when its two foreparts are open.
       const opening = spec.weave === 'oxford' && (options.buttoned ?? true) ? 0 : vee;
       const height = neck.y + .012 * figure.nativeHeight + (spec.neck ?? 0);
-      // On a neck that leans further forward the opening tilts with it.
-      const crown = worldPoint(figure.bones.head).sub(neck), tilt = .35 + Math.max(0, crown.z / crown.y - .4);
       const length = long ? limbLength(figure, 'lowerarm_', 'hand_', sleeve)
         : limbLength(figure, 'upperarm_', 'lowerarm_', sleeve);
       const restore = [], fits = [], motion = sleeveData(figure, spec);
@@ -47,13 +45,12 @@ export function upper(spec) {
         .map(a => a.socket ?? 'wrist_l'));
       for (const level of [0, 1]) {
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
-        const arm = armTest(figure, body), chin = headTest(figure, body), atNeck = new Uint8Array(body.geometry.attributes.position.count);
+        const arm = armTest(figure, body), atNeck = new Uint8Array(body.geometry.attributes.position.count);
         function cover(p, i) {
           if (arm(i)) return length(p);
           const z = p.z - neck.z;
           const plunge = opening * Math.max(0, 1 - Math.abs(p.x) / (spec.veeWidth ?? .075)) * MathUtils.smoothstep(z, .01, .048);
-          let collar = height - p.y - tilt * z + .58 * Math.max(0, Math.hypot(p.x, z) - .065) - plunge;
-          if (collar > 0 && chin(i)) collar = -collar;
+          const collar = height - p.y - .35 * z + .58 * Math.max(0, Math.hypot(p.x, z) - .065) - plunge;
           atNeck[i] = collar <= .006;
           return Math.min(p.y - belt, collar);
         }

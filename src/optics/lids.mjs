@@ -208,7 +208,7 @@ export function fitLids(figure, shape, uniforms, tools) {
     const tone = body.material.color.clone().multiplyScalar(meta.appearance?.albedoReference ?? 1), { recipe } = figure;
     const hair = /^#[0-9a-f]{6}$/i.test(recipe.hair?.color) && new Color(recipe.hair.color), dense = figure.quality === 'studio';
     // Brows turn grey some years after the hair of the head, and lashes last.
-    const grey = (figure.years?.grey ?? 0) ** 1.5 * .85;
+    const grey = (figure.years?.grey ?? 0) ** 1.2 * .92;
     const shade = (hex, share) => hair ? new Color(hex).lerp(hair, share) : new Color(hex);
     const tissue = fitTissue(lids, shape, tone, tools);
     if (tissue) parts.push(tissue);

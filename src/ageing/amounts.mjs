@@ -54,14 +54,14 @@ export function ageAmounts({ age, sex = 'female', ageing } = {}) {
     earLength: .2 * max(0, age - 27),
     // Van den Bosch et al. 1999, 320 people: a tenth of the opening from 45 on.
     eyeShorter: .1 * ramp(age, 42, 85), lowerLid: (male ? .9 : .6) * ramp(age, 40, 85) * more('sag'), upperLid: .8 * ramp(age, 45, 88) * more('sag'),
-    hood: 1.2 * ramp(age, 35, 88) ** 1.2 * more('sag'), bags: ramp(age, 32, 72) * more('sag', .8),
+    hood: 1.4 * ramp(age, 32, 86) ** 1.15 * more('sag'), bags: 1.25 * ramp(age, 30, 75) * more('sag', .8),
     hollow: loss, sag,
     // Onset and pace of each group of lines. Women: beside the eyes first. Men: across the forehead.
     lines: {
-      front: from25(lines, male ? 50 : 56, 9), outer: from25(lines, male ? 52 : 49, 9), frown: .6 * from25(lines, 60, 8),
-      smile: from25(lines, 57, 10), mouth: from25(lines, 62, 8), lips: from25(lines, male ? 74 : 62, 7), under: from25(lines, 54, 9), neck: from25(lines, 57, 9), hands: from25(lines, 60, 9),
+      front: from25(lines, male ? 43 : 50, 10), outer: from25(lines, male ? 46 : 42, 10), frown: .45 * from25(lines, 54, 9),
+      smile: from25(lines, 46, 11), mouth: from25(lines, 55, 9), lips: from25(lines, male ? 70 : 56, 8), under: from25(lines, 46, 10), neck: from25(lines, 50, 10), hands: from25(lines, 56, 10),
     },
-    dry: from25(age, 62, 9), spots: from25(sun, 64, 8),
+    dry: from25(age, 56, 11), spots: from25(sun, 60, 9),
     hands: from25(age + 10 * own.hands, 52, 9),
     // Zappala et al. 2021: 26 degrees before 40, 33 after 60. Head: 1.6 degrees a decade.
     stoop: (1.5 * ramp(age, 25, 45) + 5.5 * ramp(age, 45, 72) + 3 * ramp(age, 72, 90)) * (1 + (own.stoop > 0 ? 1.4 : 1) * own.stoop), headForward: .16 * max(0, age - 25) * (1 + own.stoop),

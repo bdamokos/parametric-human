@@ -27,19 +27,19 @@ function fields(a, { tip, base, lower, parting, chin }, eye) {
 
     // Temples, the hollow below the eye and the cheek below the bone empty.
     k = near(66, 20, -38, 14, 17, 20) * hollow;
-    dx -= 3.4 * k;
-    dz -= .8 * k;
+    dx -= 4.4 * k;
+    dz -= 1 * k;
     k = near(ex + 2, -23, -4, 15, 7, 24) * hollow;
-    dz -= 1.7 * k;
+    dz -= 2.2 * k;
     k = near(54, mouthY + 14, -34, 14, 16, 24) * hollow;
-    dx -= 2.2 * k;
-    dz -= 1.6 * k;
+    dx -= 3.4 * k;
+    dz -= 2.4 * k;
 
     // The cheek slides down until the smile fold holds it.
     const u = ((w - fold.x) * fold.dx + (y - fold.y) * fold.dy) / size, off = ((w - fold.x) * -fold.dy + (y - fold.y) * fold.dx) / size;
     const along = smoothstep(u, -8, 8) * (1 - smoothstep(u, size - 6, size + 10)) * front;
     k = along * across(off, 7) * bell(off, 16) * sag;
-    dz += (off > 0 ? 2 : 1.1) * k;
+    dz += (off > 0 ? 2.5 : 1.4) * k;
     k = near(ex + 12, -38, -14, 17, 15, 26) * sag;
     dy -= 2.6 * k;
 
@@ -48,8 +48,8 @@ function fields(a, { tip, base, lower, parting, chin }, eye) {
     dz -= 2 * k;
     dx -= 1.2 * k;
     k = near(43, chinY + 14, mouthZ - 38, 13, 11, 22) * sag;
-    dy -= 4.6 * k;
-    dx += 2.3 * k;
+    dy -= 5.2 * k;
+    dx += 2.6 * k;
     // The skin below the chin fills the angle of the throat.
     k = bell(w, 24) * bell(y - chinY + 9, 11) * bell(z - lipZ + 48, 20) * sag;
     dy -= 5 * k;
@@ -61,7 +61,6 @@ function fields(a, { tip, base, lower, parting, chin }, eye) {
     k = wide * smoothstep(z, mouthZ - 24, mouthZ - 8);
     dy += red * share * inside * k;
     dz += 3.4 * share * bell(t - .75, .7) * k;
-    dy -= .3 * sag * near(26, mouthY, mouthZ - 8, 8, 8, 16);
     dy -= .35 * a.lipSkin * wide * bell(y - mouthY, 10) * smoothstep(z, mouthZ - 24, mouthZ - 8);
 
     // The tip of the nose sinks and its wings spread a little.
