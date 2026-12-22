@@ -181,8 +181,8 @@ export function plant(add, material, strands, steps, sides, frame) {
         color.setXYZ(id, tone, tone, tone);
         strand.setX(id, r);
         if (!k) continue;
-        if (sign > 0) index.push(id - sides, id, next - sides, next - sides, id, next);
-        else index.push(id - sides, next - sides, id, next - sides, next, id);
+        if (sign > 0) index.push(id - sides, next - sides, id, next - sides, next, id);
+        else index.push(id - sides, id, next - sides, next - sides, id, next);
       }
     }
   });

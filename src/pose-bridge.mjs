@@ -18,6 +18,8 @@ const { referenceHeight, referenceHipHeight, trunkShares, headShares, headAim, c
 const { articulators } = contract.skeleton;
 const required = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head',
   ...['clavicle', 'upperarm', 'lowerarm', 'hand', 'middle_01', 'thigh', 'calf', 'foot'].flatMap(n => [n + '_l', n + '_r'])];
+// The rest angle of a head at the end of the range of `asymmetry.head`, in degrees.
+const HEAD_TILT = 3;
 const limbs = [['upperarm', 'lowerarm'], ['lowerarm', 'hand'], ['hand', 'middle_01'], ['thigh', 'calf'], ['calf', 'foot']];
 const sides = [['l', 1], ['r', -1]];
 
@@ -87,11 +89,11 @@ export function clavicleLift(chest, upperarm) {
 export function createPoseBridge(figure, options = {}) {
   const { root, bones } = figure;
   const nativeHeight = positive(figure.nativeHeight, 'nativeHeight');
-  const heightScale = positive(options.heightScale ?? 1, 'heightScale');
+  const heightScale = positive(options.heightScale ?? 1, 'heightScale'), { hipHeight } = options;
   for (const name of required) if (!bones[name]) throw new Error('Missing joint ' + name);
 
   root.updateMatrixWorld(true);
-  const pelvisPosition = bones.pelvis.position.clone();
+  const pelvisPosition = bones.pelvis.position.clone(), carrier = bones.pelvis.parent, carrierPosition = carrier.position.clone();
   const bind = {};
   for (const [name, bone] of Object.entries(bones)) {
     bind[name] = { p: worldPoint(bone), q: worldRotation(bone), local: bone.quaternion.clone() };
@@ -119,7 +121,10 @@ export function createPoseBridge(figure, options = {}) {
     bone.updateWorldMatrix(false, false);
   }
 
-  function placeHead(chest, head) {
+  // Hardly anyone holds the head quite upright.
+  const resting = rz(-HEAD_TILT * (options.headTilt ?? 0));
+  function placeHead(chest, upright) {
+    const head = upright.clone().multiply(resting);
     place('neck_01', blend(chest, head, headShares.neck_01));
     place('head', blend(chest, head, headShares.head));
   }
@@ -171,15 +176,16 @@ export function createPoseBridge(figure, options = {}) {
     for (const value of [x, y, z, yaw, pitch, roll]) finite(value, 'root value');
     const scale = positive(entry.scale ?? nativeHeight / referenceHeight, 'pose scale') * heightScale;
     const height = referenceHeight * scale;
-    // A previous absolute solver may have translated the pelvis. Restore
-    // the bind origin before fitting the new pose and its garments.
+    // A previous absolute solver may have translated the pelvis or its root
+    // joint. Restore the bind origin before fitting the new pose and its garments.
     bones.pelvis.position.copy(pelvisPosition);
+    if (carrier !== root) carrier.position.copy(carrierPosition);
     // The jaw and tongue were set together with the face.
     for (const [name, bone] of Object.entries(bones)) if (!articulators[name]) bone.quaternion.copy(bind[name].local);
     world = chain(turn(Y, yaw), rx(pitch), ry(roll));
     root.quaternion.copy(world);
     root.scale.setScalar(height / nativeHeight);
-    root.position.set(x, y + referenceHipHeight * scale, z)
+    root.position.set(x, y + (hipHeight ? hipHeight * root.scale.x : referenceHipHeight * scale), z)
       .sub(hip.clone().multiplyScalar(root.scale.x).applyQuaternion(world));
     root.updateMatrixWorld(true);
     const hips = trunk(entry.joints?.pelvis);

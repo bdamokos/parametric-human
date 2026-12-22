@@ -18,6 +18,21 @@
 - Bags at the hip follow a loose arm smoothly
 - The same seed gives different idle motion and different varied walks than in 0.1.0
 - Posing dressed figures is up to five times faster
+- **Levels.** `level` replaces `quality` and `detail`: a name, or a budget in milliseconds that buys the best steps for every part of a figure. `figure.level` says what it bought, what it takes and what it left out.
+- **Crowds.** `parametric-human/crowd` bakes any dressed figure, plugins included, into a light double with its own atlas and motion, and draws hundreds in a few draw calls. A closer level holds up to 900 pixels, and full figures take over without a jump beyond that. `things` keeps a stick, pram or trolley moving with the person who uses it.
+- **Offline rendering.** `parametric-human/export` and `scripts/studio/film.py` render any figure in Cycles, with strands, pores, woven yarns and refracting eyes.
+- Heads have a smooth outline at the default level.
+- Fitting supports and bags takes a third to a half of the time per pose.
+- Groups of people with measured, correlated body dimensions, for 199 countries, by age and percentile, and bodies that have them
+- `proportions` sizes each body segment, with clothes, shoes, hair and solvers following
+- `face` shapes the face with 21 traits, and sampled people get faces, skin and hair of their own
+- `asymmetry` makes the two sides of a figure differ, and sampled people have a little of it
+- Sampled people can come with a stick, a rollator, a wheelchair or a pram, as often as surveys count them
+- `sitOnChair` seats a figure on a chair of any height with its feet on the floor
+- Dressed, posed figures and their motion clips export as GLB, VRM 1.0, VRM animation, USDZ and BVH
+- Exported clips carry the lids along with the gaze and through a blink
+- Hairstyles take `mirror: true`, and `createIdleLife` takes `habit` for a favourite leg
+- Knit scarves and neckerchiefs lie over a full chest and climb a short neck. On existing figures knit scarves move by up to 50 mm and neckerchiefs by up to 12 mm
 - Skin no longer shadows itself in rings under shadow-casting lights
 
 Breaking:
@@ -25,6 +40,11 @@ Breaking:
 - The rig has 86 joints: metacarpals and half-rotation helpers in the hands, a jaw and four tongue joints
 - `gaze` and `eyes` aim the line of sight instead of the pupil’s axis, which stands 4.5° further towards the temple. Figures no longer seem slightly cross-eyed when they look into the camera
 - `pupilSize` is the pupil’s share of the iris as seen through the cornea. For the earlier look multiply by 1.12
+- `quality: 'low' | 'standard' | 'studio'` → `level: 'crowd' | 'live' | 'preview'`.
+- `detail: { … }` → steps in `level`: `lod: 1` → `body: 'coarse'`, `lod: 0` → `body: 'full'`, `subdivision` → `body: 'smooth'`, `textures: false` → `skin: 'plain', eyes: 'painted'`, `microSkin` → `skin: 'layered'`, `cloth: 'simple'` → `cloth: 'plain'`.
+- `figure.quality` → `figure.level.name`. `figure.detail` now holds steps: `figure.detail.lod` → `figure.detail.body`.
+- The builder's `--quality` no longer picks the runtime level. Pass `level`.
+- `contract.quality` → `contract.levels` and `contract.parts`. Build qualities are in `contract.asset.qualities`.
 
 ## 0.1.0
 
