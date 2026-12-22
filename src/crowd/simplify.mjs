@@ -1,11 +1,16 @@
-// Quadric edge collapse (Garland and Heckbert 1997) on a closed mesh. The
+// Quadric edge collapse (Garland and Heckbert 1997). The
 // error of each vertex is scaled by `importance`, and collapses across a
 // change of skinning cost extra, so joints keep the rows they bend along.
-// Lines between different `label`s, such as a hem, keep their place.
+// Open edges and lines between different `label`s, such as a hem, keep their
+// place.
 export function simplify({ position, index }, target, { importance, apart, label } = {}) {
   const n = position.length / 3, p = Float64Array.from(position), tri = Uint32Array.from(index), faces = tri.length / 3;
   const Q = new Float64Array(10 * n), alive = new Uint8Array(faces).fill(1), gone = new Uint8Array(n), into = Int32Array.from({ length: n }, (_, v) => v), version = new Uint32Array(n);
-  const around = Array.from({ length: n }, () => []);
+  const around = Array.from({ length: n }, () => []), edges = new Map(), rim = new Uint8Array(n), key = (a, b) => (a < b ? a * n + b : b * n + a);
+  for (let k = 0; k < tri.length; k++) {
+    const id = key(tri[k], tri[k % 3 === 2 ? k - 2 : k + 1]);
+    edges.set(id, (edges.get(id) ?? 0) + 1);
+  }
   for (let t = 0; t < faces; t++) {
     const [a, b, c] = [tri[3 * t], tri[3 * t + 1], tri[3 * t + 2]];
     if (a === b || b === c || a === c) { alive[t] = 0; continue; }
@@ -19,14 +24,16 @@ export function simplify({ position, index }, target, { importance, apart, label
     const d = -(x * p[3 * a] + y * p[3 * a + 1] + z * p[3 * a + 2]), w = l * (importance ? importance(a, b, c) : 1);
     const k = [x * x, x * y, x * z, x * d, y * y, y * z, y * d, z * z, z * d, d * d];
     for (const v of [a, b, c]) for (let i = 0; i < 10; i++) Q[10 * v + i] += w * k[i];
-    if (!label || label[a] === label[b] && label[b] === label[c]) continue;
+    const mixed = label && (label[a] !== label[b] || label[b] !== label[c]);
     for (const [v, u] of [[a, b], [b, c], [c, a]]) {
-      if (label[v] !== label[u]) continue;
+      const open = edges.get(key(v, u)) === 1;
+      if (open) rim[v] = rim[u] = 1;
+      else if (!mixed || label[v] !== label[u]) continue;
       // A plane along this edge, square to the surface.
       const ex = p[3 * u] - p[3 * v], ey = p[3 * u + 1] - p[3 * v + 1], ez = p[3 * u + 2] - p[3 * v + 2], le = Math.hypot(ex, ey, ez) || 1;
       const nx = (ey * z - ez * y) / le, ny = (ez * x - ex * z) / le, nz = (ex * y - ey * x) / le, nd = -(nx * p[3 * v] + ny * p[3 * v + 1] + nz * p[3 * v + 2]);
       const m = [nx * nx, nx * ny, nx * nz, nx * nd, ny * ny, ny * nz, ny * nd, nz * nz, nz * nd, nd * nd];
-      for (const o of [v, u]) for (let i = 0; i < 10; i++) Q[10 * o + i] += w * m[i];
+      for (const o of [v, u]) for (let i = 0; i < 10; i++) Q[10 * o + i] += (open ? 4 : 1) * w * m[i];
     }
   }
   const q = new Float64Array(10), best = [0, 0, 0];
@@ -105,13 +112,15 @@ export function simplify({ position, index }, target, { importance, apart, label
     const [, a, b, va, vb] = pop();
     if (gone[a] || gone[b] || version[a] !== va || version[b] !== vb) continue;
     const na = neighbours(a), shared = [...neighbours(b)].filter(v => na.has(v));
-    if (shared.length !== 2) continue;
+    const faces = around[a].reduce((sum, t) => sum + (alive[t] && (tri[3 * t] === b || tri[3 * t + 1] === b || tri[3 * t + 2] === b) ? 1 : 0), 0);
+    if (shared.length !== faces || faces === 2 && rim[a] && rim[b]) continue;
     place(a, b);
     const [x, y, z] = best;
     if (flips(a, b, best) || flips(b, a, best)) continue;
     p[3 * a] = x; p[3 * a + 1] = y; p[3 * a + 2] = z;
     for (let i = 0; i < 10; i++) Q[10 * a + i] += Q[10 * b + i];
     gone[b] = 1;
+    rim[a] |= rim[b];
     into[b] = a;
     for (const t of around[b]) {
       if (!alive[t]) continue;

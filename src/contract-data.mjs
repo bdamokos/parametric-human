@@ -624,7 +624,10 @@ export default {
       "library",
       "setWatchTime",
       "cutGarment",
-      "createStudioLights"
+      "createStudioLights",
+      "definePart",
+      "measureDevice",
+      "planLevel"
     ],
     "./solvers": [
       "solveArmClearance",
@@ -707,6 +710,15 @@ export default {
     "./export": [
       "describeFigure",
       "figureFormat"
+    ],
+    "./crowd": [
+      "bakePerson",
+      "crowdLevels",
+      "createCrowd",
+      "packPeople",
+      "standClip",
+      "unpackPeople",
+      "walkClip"
     ],
     "./examples/tattoo": [
       "tattoo"

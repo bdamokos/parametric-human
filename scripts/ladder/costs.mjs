@@ -1,131 +1,75 @@
-// Measure the work behind each step of the ladder on dressed figures, in a
-// browser. costs.html shows the result as src/ladder-costs.mjs.
-import { assembleHuman } from '../../src/index.mjs';
-import { gpuClock, loopTime, measureDevice } from '../../src/device.mjs';
-import { countOf, count } from '../../src/ladder.mjs';
+// Write src/ladder-costs.mjs: what drawing takes, from gpu.mjs, and the
+// meshes and posing time of every garment, hairstyle and accessory.
+// HUMAN_BASES=build node scripts/ladder/costs.mjs gpu.json
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { contract } from '../../src/contract.mjs';
+import { assembleHuman, library } from '../../src/index.mjs';
+import { loopTime } from '../../src/device.mjs';
+import { count, piecesOf } from '../../src/ladder.mjs';
+import { loadHuman } from '../../src/node/index.mjs';
 
-const outfits = [
-  ['female', { hair: 'bob', wardrobe: ['pintuck_blouse', 'pleated_skirt', 'penny_loafer'], accessories: ['watch'] }],
-  ['male', { hair: 'side_part', wardrobe: ['oxford_shirt', 'blazer', 'pleated_trousers', 'derby'], accessories: ['glasses', 'dress_watch'] }],
-  ['female', { hair: 'long_waves', wardrobe: ['hoodie', 'jeans', 'court_sneaker'], accessories: ['backpack', 'stud'] }],
-  ['male', { hair: 'short', wardrobe: ['basic_top', 'basic_shorts', 'shoes'] }],
-  ['female', { hair: 'bun', wardrobe: ['oxford_shirt', 'joggers', 'chelsea_boot'], accessories: ['browline', 'fedora', 'crossbody_bag', 'smart_watch'] }],
-  ['male', { hair: 'short_curls', wardrobe: ['breton', 'wide_leg_trousers', 'penny_loafer'], accessories: ['rectangle_acetate', 'baseball_cap', 'watch'] }],
-];
+const folder = process.env.HUMAN_BASES ?? 'build', base = await loadHuman(join(folder, 'female_base.glb')), other = await loadHuman(join(folder, 'male_base.glb'));
+const { device, loop, light, work } = JSON.parse(readFileSync(process.argv[2], 'utf8')), speed = loopTime();
+const kinds = { cloth: ['wardrobe', ['plain', 'woven', 'draped']], hair: ['hair', ['solid', 'cards', 'dense']], trim: ['accessories', ['simple', 'fitted', 'fine']] };
+const cheapest = { ms: 1e6, pixels: 1e5, ...Object.fromEntries(Object.entries(contract.parts).map(([part, steps]) => [part, Object.keys(steps)[0]])), body: 'full' };
 const stride = i => {
-  const s = Math.sin(i / 4), c = Math.cos(i / 4);
-  return { surfaceY: 0, joints: {
-    shoulder_l: { abduct: 9, raise: 22 * s }, shoulder_r: { abduct: 9, raise: -22 * s }, elbow_l: { flex: 22 + 8 * s }, elbow_r: { flex: 22 - 8 * s },
-    hip_l: { raise: 3 - 24 * s }, hip_r: { raise: 3 + 24 * s }, knee_l: { flex: 10 + 22 * Math.max(0, c) }, knee_r: { flex: 10 + 22 * Math.max(0, -c) },
-  } };
+  const s = Math.sin(i / 3), c = Math.cos(i / 3);
+  return { surfaceY: 0, joints: { shoulder_l: { raise: 22 * s }, shoulder_r: { raise: -22 * s }, hip_l: { raise: 3 - 24 * s }, hip_r: { raise: 3 + 24 * s }, knee_l: { flex: 10 + 22 * Math.max(0, c) }, knee_r: { flex: 10 + 22 * Math.max(0, -c) } } };
 };
-const groups = { eyes: /^Human_(eyes|iris|cornea|pupil|sclera|waterline|tear)/, hair: /^Hair_/, cloth: /^Garment_/, trim: /^(?!Human_|Hair_|Garment_)/ };
-const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
-
-// `view(px)` places the camera so that a person is `px` tall in the picture.
-export async function measureCosts({ renderer, scene, camera, view, bases, log = () => {} }) {
-  const clock = gpuClock(renderer.getContext()), device = await measureDevice(renderer), all = [];
-  const draw = () => renderer.render(scene, camera);
-  const gpu = async () => { draw(); draw(); return clock(draw, 15); };
-  view(1000);
-  const empty = await gpu();
-  for (const [base, recipe] of outfits) {
-    const cheapest = { ms: 1e6, pixels: 1e5, ...Object.fromEntries(Object.entries(contract.parts).map(([part, steps]) => [part, Object.keys(steps)[0]])), body: 'full' };
-    const build = async pins => {
-      const human = assembleHuman(bases[base], { ...recipe, level: { ...cheapest, ...pins } });
-      scene.add(human.root);
-      human.setPose(stride(0));
-      return human;
-    };
-    const drop = human => { human.root.removeFromParent(); human.dispose(); };
-    const sum = rows => Object.values(rows).reduce((a, row) => ({ draws: a.draws + row.draws, vertices: a.vertices + row.vertices }), { draws: 0, vertices: 0 });
-    const row = { items: countOf(recipe), parts: {} }, plain = await build({}), work = count(plain, 0);
-    const whole = await gpu(), total = sum(work);
-    const cost = (ms, { draws, vertices }) => ({ draws, vertices, fill: Math.max(0, ms - vertices * device.vertex) / device.pixel });
-    let rest = whole - empty;
-    for (const [part, names] of Object.entries(groups)) {
-      const hidden = [];
-      plain.root.traverse(mesh => { if (mesh.isMesh && mesh.visible && names.test(mesh.material.name)) hidden.push(mesh); });
-      for (const mesh of hidden) mesh.visible = false;
-      const ms = whole - await gpu();
-      for (const mesh of hidden) mesh.visible = true;
-      row.parts[part] = [cost(ms, work[part] ?? { draws: 0, vertices: 0 })];
-      rest -= ms;
-    }
-    row.parts.body = [null, cost(rest, work.body)];
-    row.parts.skin = [{}];
-    plain.setLOD(1);
-    const light = sum(count(plain, 1));
-    row.light = { ...cost(await gpu() - empty, light) };
-    row.whole = cost(whole - empty, total);
-    plain.setLOD(0);
-    // Posing: the quickest of a few strides, so other work on the machine
-    // leaves it alone.
-    const time = human => {
-      const times = Array.from({ length: 30 }, (_, i) => {
-        const start = performance.now();
-        human.setPose(stride(i));
-        return performance.now() - start;
-      }).sort((a, b) => a - b);
-      return mean(times.slice(0, 15));
-    };
-    row.joints = time(plain);
-    drop(plain);
-    for (const [part, steps] of Object.entries(contract.parts)) for (const step of Object.keys(steps).slice(part === 'body' ? 2 : 1)) {
-      if (part === 'hair' && step === 'strands' || step === 'displaced') continue;
-      const human = await build({ [part]: step });
-      if (part === 'motion') row.settled = time(human);
-      else {
-        const now = sum(count(human, 0));
-        row.parts[part].push(cost(await gpu() - whole, { draws: now.draws - total.draws, vertices: now.vertices - total.vertices }));
-      }
-      drop(human);
-    }
-    log(JSON.stringify(row));
-    all.push(row);
-  }
-  view(1000);
-  return { device, loop: loopTime(), rows: all };
+// The quicker half of a few strides, which other work on the machine disturbs
+// least, in milliseconds of the machine that measured the drawing.
+function pose(human) {
+  const times = Array.from({ length: 24 }, (_, i) => {
+    const start = performance.now();
+    human.setPose(stride(i));
+    return performance.now() - start;
+  }).sort((a, b) => a - b).slice(0, 12);
+  return times.reduce((a, b) => a + b, 0) / times.length * loop / speed;
 }
-
-// Least squares without negative shares, enough for four unknowns.
-function share(rows, value) {
-  const n = rows[0].length, x = new Array(n).fill(0);
-  for (let turn = 0; turn < 4000; turn++) for (let k = 0; k < n; k++) {
-    let up = 0, down = 0;
-    rows.forEach((row, i) => {
-      up += row[k] * (value[i] - row.reduce((sum, v, j) => sum + (j === k ? 0 : v * x[j]), 0));
-      down += row[k] ** 2;
-    });
-    x[k] = down ? Math.max(0, up / down) : 0;
-  }
-  return x;
+function measure(recipe, pins, look) {
+  const make = human => assembleHuman(human, { ...recipe, level: { ...cheapest, ...pins } });
+  let human;
+  try { human = make(base); } catch { human = make(other); }
+  try { return look(human); } finally { human.dispose(); }
 }
+const tally = (human, level) => Object.values(count(human, level)).reduce(([d, v], row) => [d + row.draws, v + row.vertices], [0, 0]);
 
-const tidy = work => Object.fromEntries(Object.entries(work).map(([key, v]) => [key, +v.toFixed(3)]).filter(([, v]) => v));
-
-export function tableOf({ device, loop, rows }) {
-  const work = {}, keys = ['draws', 'vertices', 'fill'], per = { cloth: 'cloth', trim: 'trim', hair: 'hair' };
-  for (const [part, steps] of Object.entries(contract.parts)) {
-    const names = Object.keys(steps);
-    if (part === 'motion') continue;
-    work[part] = {};
-    const first = part === 'body' ? 1 : 0;
-    names.forEach((name, at) => {
-      if (at < first) return;
-      // Offline steps draw what the best live step draws.
-      const last = Math.min(at, rows[0].parts[part].length - 1), row = {}, worn = rows.filter(each => !per[part] || each.items[part]);
-      const value = (each, key) => (each.parts[part][first][key] ?? 0) + (last > first ? each.parts[part][last][key] : 0);
-      for (const key of keys) row[key] = worn.reduce((sum, each) => sum + value(each, key), 0) / worn.reduce((sum, each) => sum + (per[part] ? each.items[part] : 1), 0);
-      work[part][name] = per[part] ? { per: { [part]: tidy(row) } } : tidy(row);
-    });
-  }
-  const light = mean(rows.map(row => row.light.fill / row.whole.fill)), one = key => mean(rows.map(row => row.light[key]));
-  work.body = { coarse: tidy({ draws: one('draws'), vertices: one('vertices'), fill: work.body.full.fill * light }), ...work.body };
-  const items = rows.map(({ items }) => [1, items.cloth, items.trim, items.hair]), fit = values => share(items, values);
-  const motion = values => { const [hook, cloth, trim, hair] = fit(values); return { hook: +hook.toFixed(2), per: { cloth: tidy({ hook: cloth }), trim: tidy({ hook: trim }), hair: tidy({ hook: hair }) } }; };
-  work.motion = { joints: motion(rows.map(row => row.joints)), settled: motion(rows.map(row => row.settled)) };
-  const { name, ...speeds } = device;
-  return { device: { name, ...Object.fromEntries(Object.entries({ ...speeds, hook: 1 }).map(([key, v]) => [key, +v.toPrecision(3)])) }, loop: +loop.toPrecision(3), light: +light.toFixed(2), work };
+const items = {};
+// Bags, jackets and shoes take their time from the cloth they touch, so each
+// of them is measured with a shirt and trousers.
+const settled = { cloth: 'woven', motion: 'settled' }, shirt = { wardrobe: ['oxford_shirt', 'jeans'] }, before = new Map();
+function without(recipe) {
+  const key = JSON.stringify(recipe);
+  if (!before.has(key)) before.set(key, { near: measure(recipe, {}, human => tally(human, 0)), far: measure(recipe, {}, human => tally(human, 1)), idle: measure(recipe, settled, pose) });
+  return before.get(key);
 }
+work.motion = { joints: { hook: +measure({}, {}, pose).toFixed(2) }, settled: { hook: +without({}).idle.toFixed(2) } };
+for (const part of Object.keys(kinds)) {
+  const [field, steps] = kinds[part];
+  for (const id of library[field].ids()) {
+    if (field === 'hair' && id === 'none') continue;
+    const worn = part === 'trim' || ['outerwear', 'feet'].includes(library[field].get(id).slots?.join()), bare = worn ? shirt : {}, { near, far, idle } = without(bare);
+    const recipe = { ...bare, [field]: field === 'hair' ? id : [...bare[field] ?? [], id] }, less = (now, before) => now.map((v, i) => +(v - before[i]).toFixed(1));
+    try {
+      const rows = steps.map((step, i) => measure(recipe, { [part]: step }, human => [less(tally(human, 0), near), i ? null : less(tally(human, 1), far)]));
+      const hook = Math.max(0, measure(recipe, settled, pose) - idle);
+      items[id] = { part, light: rows[0][1], steps: rows.map(([row]) => row), hook: +hook.toFixed(1) };
+      console.log(id, JSON.stringify(items[id]));
+    } catch (error) { console.error(id, error.message); }
+  }
+}
+const lines = Object.entries(items).map(([id, item]) => `    ${id}: ${JSON.stringify(item)},\n`).join('');
+const rows = Object.entries(work).map(([part, steps]) => `    ${part}: ${JSON.stringify(steps)},\n`).join('');
+writeFileSync(new URL('../../src/ladder-costs.mjs', import.meta.url), `// Written by scripts/ladder/costs.mjs. Draws, thousands of vertices, shaded
+// megapixels for a figure 1000 px tall, and milliseconds per pose.
+export default {
+  device: ${JSON.stringify(device)}, loop: ${loop}, light: ${light},
+  work: {
+${rows}  },
+  items: {
+${lines}  },
+};
+`);
+const outfits = [{ hair: 'bob', wardrobe: ['pintuck_blouse', 'pleated_skirt', 'penny_loafer'], accessories: ['watch'] }, { hair: 'long_waves', wardrobe: ['hoodie', 'jeans', 'court_sneaker'], accessories: ['backpack', 'stud'] }, { hair: 'side_part', wardrobe: ['oxford_shirt', 'blazer', 'pleated_trousers', 'derby'], accessories: ['glasses', 'dress_watch'] }];
+for (const recipe of outfits) console.log('posing', JSON.stringify(recipe.wardrobe), measure(recipe, settled, pose).toFixed(1), 'table', (work.motion.settled.hook + Object.values(piecesOf(recipe)).flat().reduce((sum, id) => sum + (items[id]?.hook ?? 0), 0)).toFixed(1));

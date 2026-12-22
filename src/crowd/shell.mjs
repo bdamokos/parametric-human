@@ -1,4 +1,4 @@
-// The closed outer surface of a triangle soup. Space that no straight line of
+// The outer surface of a triangle soup. Space that no straight line of
 // sight reaches counts as solid, so layers under clothes, gaps behind collars
 // and the inside of a skirt disappear without any rule about garments.
 import { sample } from './soup.mjs';
@@ -81,20 +81,20 @@ function expose({ solid, dims }, count) {
 }
 
 // Openings that face down, such as a hem, are closed by a lid. Set it back by
-// `depth` cells, so cloth that swings never uncovers it. The cloth around it
-// grows a cell longer, and trim() cuts it off at the true hem.
+// `depth` cells, so cloth that swings never uncovers it. Returns the cells
+// under the lids.
 function hollow(inside, solid, [nx, ny, nz], depth) {
-  const hem = [];
-  for (let z = 1; z < nz - 1; z++) for (let y = 4; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
-    const at = (z * ny + y) * nx + x;
-    if (solid[at] && !inside[at - nx] && [1, -1, nx * ny, -nx * ny].some(s => inside[at + s] && !solid[at + s] && !inside[at + s - nx])) hem.push(at - nx);
-  }
+  const cave = new Uint8Array(inside.length);
   for (let z = 1; z < nz - 1; z++) for (let x = 1; x < nx - 1; x++) for (let y = 4; y < ny - 1; y++) {
     let at = (z * ny + y) * nx + x;
     if (!inside[at] || solid[at] || inside[at - nx]) continue;
-    for (let k = 0; k < depth && inside[at] && !solid[at] && y < ny - 1; k++, y++, at += nx) inside[at] = 0;
+    cave[at - nx] = cave[at - 2 * nx] = 1;
+    for (let k = 0; k < depth && inside[at] && !solid[at] && y < ny - 1; k++, y++, at += nx) {
+      inside[at] = 0;
+      cave[at] = 1;
+    }
   }
-  for (const at of hem) inside[at] = 1;
+  return cave;
 }
 
 function largest(inside, dims) {
@@ -150,10 +150,21 @@ function tidy(inside, [nx, ny, nz]) {
   }
 }
 
+// Around an opening, cloth is a thin wall with a cave on one side. Tells the
+// outer face of such a wall (1) from its inner face and lower edge (2).
+function wallOf(inside, cave, sy) {
+  const far = (at, d) => { for (let k = 1; k < 4; k++) if (!inside[at + k * d]) return at + k * d; return -1; };
+  return (cell, empty, sides) => {
+    if (cell - empty === sy) return sides.some(d => { const [a, b] = [far(cell, d), far(cell, -d)]; return a >= 0 && b >= 0 && cave[a] !== cave[b]; }) ? 2 : 0;
+    const back = far(cell, cell - empty);
+    return back < 0 || cave[back] === cave[empty] ? 0 : cave[empty] ? 2 : 1;
+  };
+}
+
 // Naive surface nets over the solid cells: a vertex per mixed corner block and
 // a quad per exposed face, wound outwards.
-function net({ inside, lo, dims: [nx, ny, nz], size }) {
-  const id = new Int32Array(inside.length).fill(-1), points = [], faces = [], sy = nx, sz = nx * ny;
+function net({ inside, cave, lo, dims: [nx, ny, nz], size }) {
+  const id = new Int32Array(inside.length).fill(-1), points = [], faces = [], kinds = [], sy = nx, sz = nx * ny, wall = wallOf(inside, cave, sy);
   const vertex = at => {
     if (id[at] >= 0) return id[at];
     let x = 0, y = 0, z = 0, n = 0;
@@ -170,14 +181,48 @@ function net({ inside, lo, dims: [nx, ny, nz], size }) {
     points.push(lo[0] + (cx + .5 + x / n) * size, lo[1] + (cy + .5 + y / n) * size, lo[2] + (cz + .5 + z / n) * size);
     return id[at] = points.length / 3 - 1;
   };
-  const quad = (a, b, c, d, flip) => (flip ? faces.push(a, c, b, a, d, c) : faces.push(a, b, c, a, c, d));
+  const quad = (a, b, c, d, at, next) => {
+    const flip = !inside[at], kind = flip ? wall(next, at, [1, sz]) : wall(at, next, [1, sz]);
+    if (flip) faces.push(a, c, b, a, d, c);
+    else faces.push(a, b, c, a, c, d);
+    kinds.push(kind, kind);
+  };
   for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
     const at = (z * ny + y) * nx + x, here = inside[at];
-    if (here !== inside[at + 1]) quad(vertex(at - sy - sz), vertex(at - sz), vertex(at), vertex(at - sy), !here);
-    if (here !== inside[at + sy]) quad(vertex(at - 1 - sz), vertex(at - 1), vertex(at), vertex(at - sz), !here);
-    if (here !== inside[at + sz]) quad(vertex(at - 1 - sy), vertex(at - sy), vertex(at), vertex(at - 1), !here);
+    if (here !== inside[at + 1]) quad(vertex(at - sy - sz), vertex(at - sz), vertex(at), vertex(at - sy), at, at + 1);
+    if (here !== inside[at + sy]) quad(vertex(at - 1 - sz), vertex(at - 1), vertex(at), vertex(at - sz), at, at + sy);
+    if (here !== inside[at + sz]) quad(vertex(at - 1 - sy), vertex(at - sy), vertex(at), vertex(at - 1), at, at + sz);
   }
-  return { position: Float32Array.from(points), index: Uint32Array.from(faces) };
+  return { position: Float32Array.from(points), index: Uint32Array.from(faces), kinds };
+}
+
+// The number of faces in the piece that each of the listed faces hangs on.
+function pieces(faces, index, n) {
+  const up = Int32Array.from({ length: n }, (_, v) => v), find = v => { while (up[v] !== v) v = up[v] = up[up[v]]; return v; }, sizes = new Uint32Array(n);
+  for (const t of faces) for (const k of [1, 2]) up[find(index[3 * t + k])] = find(index[3 * t]);
+  for (const t of faces) sizes[find(index[3 * t])]++;
+  return faces.map(t => sizes[find(index[3 * t])]);
+}
+
+// Leave the inner faces of walls out, unless they are a patch too small for an
+// opening, with the crumbs that come off them. `wall` marks the vertices of
+// the outer faces, which are seen from both sides.
+function openUp({ position, index, kinds }) {
+  const n = position.length / 3, inner = kinds.flatMap((kind, t) => (kind === 2 ? t : [])), sizes = pieces(inner, index, n);
+  inner.forEach((t, i) => { if (sizes[i] < 100) kinds[t] = 0; });
+  const kept = kinds.flatMap((kind, t) => (kind === 2 ? [] : t)), whole = pieces(kept, index, n), map = new Int32Array(n).fill(-1), points = [], faces = [], wall = [];
+  kept.forEach((t, i) => {
+    if (whole[i] < .004 * kept.length) return;
+    for (const v of index.subarray(3 * t, 3 * t + 3)) {
+      if (map[v] < 0) {
+        map[v] = wall.push(0) - 1;
+        points.push(position[3 * v], position[3 * v + 1], position[3 * v + 2]);
+      }
+      if (kinds[t]) wall[map[v]] = 1;
+      faces.push(map[v]);
+    }
+  });
+  return { position: Float32Array.from(points), index: Uint32Array.from(faces), wall: Uint8Array.from(wall) };
 }
 
 export function vertexNormals({ position, index }) {
@@ -210,7 +255,7 @@ function smooth({ position, index }, passes, share) {
   }
 }
 
-// A dense closed mesh lying on the outermost surface of the soup.
+// A dense mesh lying on the outermost surface of the soup, open at the hems.
 export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3 } = {}) {
   const grid = voxelise(soup, size), exposure = expose(grid, lines), inside = new Uint8Array(grid.solid.length);
   const [nx, ny, nz] = grid.dims;
@@ -218,10 +263,10 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3 } 
     const at = (z * ny + y) * nx + x;
     inside[at] = grid.solid[at] || y > 2 && exposure[at] < seen ? 1 : 0;
   }
-  hollow(inside, grid.solid, grid.dims, Math.round(.07 / size));
+  const cave = hollow(inside, grid.solid, grid.dims, Math.round(.07 / size));
   largest(inside, grid.dims);
   tidy(inside, grid.dims);
-  const mesh = net({ ...grid, inside });
+  const mesh = net({ ...grid, inside, cave });
   smooth(mesh, 2, .5);
   const normal = vertexNormals(mesh), { position } = mesh;
   // The grid stands about half a cell proud. Pull it back onto the surface.
@@ -232,5 +277,5 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3 } 
     position[i] += move * x; position[i + 1] += move * y; position[i + 2] += move * z;
   }
   smooth(mesh, 1, .35);
-  return mesh;
+  return openUp(mesh);
 }

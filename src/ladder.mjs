@@ -35,29 +35,50 @@ const step = (part, name) => {
   return at;
 };
 
-// How many pieces of clothing and accessories a recipe asks for.
-export function countOf({ wardrobe = [], accessories = [], hair } = {}) {
-  const list = value => (Array.isArray(value) ? value.length : value ? 1 : 0);
-  return { cloth: list(wardrobe), trim: list(accessories), hair: hair && hair !== 'none' ? 1 : 0 };
+// The ids of the clothes, accessories and hair that a recipe asks for.
+export function piecesOf({ wardrobe, accessories, hair } = {}) {
+  const ids = value => (Array.isArray(value) ? value : value ? [value] : []).map(item => item.id ?? item).filter(id => id !== 'none');
+  return { cloth: ids(wardrobe), trim: ids(accessories), hair: ids(hair) };
 }
 
 // Work in milliseconds on a device. `work` holds draws, thousands of vertices,
-// fill (what covering the pixels takes when the figure is 1000 px tall) and
-// hook (JavaScript per pose).
+// fill (shaded megapixels when the figure is 1000 px tall) and hook
+// (JavaScript per pose).
 export function timeOf({ draws = 0, vertices = 0, fill = 0, hook = 0 }, device, pixels) {
   return draws * device.draw + vertices * device.vertex + fill * device.pixel * (pixels / 1000) ** 2 + hook * device.hook;
 }
 
-// `per` is what every garment or accessory adds to a part.
-function total({ per = {}, ...work } = {}, count) {
-  for (const [thing, more] of Object.entries(per)) for (const [key, value] of Object.entries(more)) work[key] = (work[key] ?? 0) + value * (count[thing] ?? 0);
-  return work;
+// Something that isn't in the tables, such as a garment of your own, counts as
+// the average of its kind.
+const average = part => {
+  const all = Object.values(costs.items).filter(item => item.part === part), mean = pick => all.reduce((sum, item) => sum + pick(item), 0) / all.length;
+  const row = pick => [0, 1].map(k => mean(item => pick(item)[k]));
+  return { light: row(item => item.light), steps: all[0].steps.map((_, i) => row(item => item.steps[i])), hook: mean(item => item.hook) };
+};
+const averages = {}, known = (id, part) => costs.items[id] ?? (averages[part] ??= average(part));
+
+// The work that one step of a part is likely to take. With a coarse body, the
+// whole figure is drawn with its light meshes.
+function expected(recipe) {
+  const pieces = piecesOf(recipe);
+  return (part, at, coarse) => {
+    const { steps, work = {} } = parts.get(part), row = work[steps[at]] ?? {}, list = pieces[part], shine = coarse && part !== 'body' ? costs.light : 1;
+    if (part === 'motion') return { hook: row.hook + (at ? Object.entries(pieces).reduce((sum, [kind, ids]) => sum + ids.reduce((more, id) => more + known(id, kind).hook, 0), 0) : 0) };
+    if (!list) return coarse && part !== 'body' ? { fill: (row.fill ?? 0) * shine } : row;
+    const out = { draws: 0, vertices: 0, fill: (row.fill ?? 0) * shine * list.length };
+    for (const id of list) {
+      const { light, steps: each } = known(id, part), [draws, vertices] = coarse ? light : each[Math.min(at, each.length - 1)];
+      out.draws += draws;
+      out.vertices += vertices;
+    }
+    return out;
+  };
 }
 
 // Settle a level into a step for every part. The result follows from its
 // arguments alone. Only a `device` measured by the caller brings in the speed
 // of a machine. `ceiling` limits parts to steps that exist, with the reason.
-export function plan(level = 'live', { recipe, device = costs.device, ceiling = {}, work = {} } = {}) {
+export function plan(level = 'live', { recipe, device = costs.device, ceiling = {}, work = expected(recipe) } = {}) {
   const asked = typeof level === 'string' ? { name: level } : { ...level }, { levels } = contract;
   const { name = asked.seconds === undefined ? 'live' : asked.seconds < 60 ? 'preview' : asked.seconds < 1800 ? 'still' : 'film', ms, seconds, pixels, device: own, ...pins } = asked;
   if (!Object.hasOwn(levels, name)) throw new RangeError(`Unknown level ${name}. Expected ${Object.keys(levels).join(', ')}`);
@@ -67,10 +88,6 @@ export function plan(level = 'live', { recipe, device = costs.device, ceiling = 
   else budget.ms = positive(ms ?? named.ms, 'ms');
   for (const part of Object.keys(pins)) step(part, pins[part]);
 
-  const count = countOf(recipe), price = (part, at) => {
-    const { steps, work: typical } = parts.get(part);
-    return timeOf(work[part]?.[steps[at]] ?? total(typical?.[steps[at]], count), clock, budget.pixels);
-  };
   const chosen = {}, skipped = [], top = {}, visible = 872.5 / budget.pixels;
   for (const [part, { steps, sizes, levels: reach }] of parts) {
     let high = named.parts[part] ? step(part, named.parts[part]) : reach?.[name] ? step(part, reach[name]) : steps.length - 1;
@@ -91,29 +108,29 @@ export function plan(level = 'live', { recipe, device = costs.device, ceiling = 
       if (steps[chosen[part]] !== pins[part]) skipped.push({ part, step: pins[part], reason: ceiling[part].reason });
     }
   }
+  const price = (part, steps = chosen) => timeOf(work(part, steps[part], !steps.body), clock, budget.pixels);
+  const spend = steps => Object.keys(steps).reduce((sum, part) => sum + price(part, steps), 0);
   if (budget.seconds) for (const part in top) chosen[part] = top[part];
-  else {
-    let spent = Object.keys(chosen).reduce((sum, part) => sum + price(part, chosen[part]), 0);
-    for (;;) {
-      let best;
-      for (const part in top) if (chosen[part] < top[part]) {
-        const extra = price(part, chosen[part] + 1) - price(part, chosen[part]), worth = parts.get(part).gains[chosen[part] + 1] / Math.max(.01, extra);
-        if (!best || worth > best.worth) best = { part, extra, worth };
-      }
-      if (!best) break;
-      if (spent + best.extra > budget.ms) {
-        const { steps } = parts.get(best.part);
-        for (let at = chosen[best.part] + 1; at <= top[best.part]; at++) skipped.push({ part: best.part, step: steps[at], reason: `about ${(price(best.part, at) - price(best.part, chosen[best.part])).toFixed(1)} ms more than the budget allows` });
-        top[best.part] = chosen[best.part];
-        continue;
-      }
-      spent += best.extra;
-      chosen[best.part]++;
+  else for (;;) {
+    const spent = spend(chosen);
+    let best;
+    // Light or full meshes comes first, because it changes the price of the rest.
+    for (const part of chosen.body < Math.min(1, top.body) ? ['body'] : Object.keys(top)) if (chosen[part] < top[part]) {
+      const total = spend({ ...chosen, [part]: chosen[part] + 1 }), worth = parts.get(part).gains[chosen[part] + 1] / Math.max(.01, total - spent);
+      if (!best || worth > best.worth) best = { part, total, worth };
     }
+    if (!best) break;
+    if (best.total <= budget.ms) {
+      chosen[best.part]++;
+      continue;
+    }
+    const { steps } = parts.get(best.part);
+    for (let at = chosen[best.part] + 1; at <= top[best.part]; at++) skipped.push({ part: best.part, step: steps[at], reason: `takes ${(spend({ ...chosen, [best.part]: at }) - spent).toFixed(1)} ms more, over the budget` });
+    top[best.part] = chosen[best.part];
   }
   const settled = Object.fromEntries(Object.entries(chosen).map(([part, at]) => [part, parts.get(part).steps[at]]));
-  const estimate = Object.fromEntries(Object.entries(chosen).map(([part, at]) => [part, +price(part, at).toFixed(2)]));
-  estimate.total = +Object.values(estimate).reduce((a, b) => a + b, 0).toFixed(2);
+  const estimate = Object.fromEntries(Object.keys(chosen).map(part => [part, +price(part).toFixed(2)]));
+  estimate.total = +spend(chosen).toFixed(2);
   return { name, budget, parts: settled, estimate, skipped };
 }
 
@@ -136,26 +153,18 @@ export function count(figure, level) {
   return out;
 }
 
-// The work of a figure as it was built, for each step it can still move to.
-function workOf(figure, built) {
-  const items = countOf(figure.recipe), [full, light] = [count(figure, 0), count(figure, 1)], out = {};
-  for (const [name, { steps, work }] of parts) out[name] = Object.fromEntries(steps.map(each => [each, total(work?.[each], items)]));
-  // Everything on the light level changes with the body.
-  const sum = (rows, key) => Object.values(rows).reduce((all, row) => all + row[key], 0);
-  for (const each of parts.get('body').steps) {
-    const rows = each === 'coarse' ? light : full, fill = Object.entries(built).reduce((all, [part, at]) => all + (part === 'body' || part === 'motion' ? 0 : out[part][at]?.fill ?? 0), out.body[each].fill ?? 0);
-    out.body[each] = { draws: sum(rows, 'draws'), vertices: sum(rows, 'vertices'), fill: each === 'coarse' ? fill * costs.light : fill };
-  }
-  for (const name of parts.keys()) if (!['body', 'motion'].includes(name)) for (const each in out[name]) out[name][each] = {};
-  return out;
-}
-
 // A level for a figure that is already assembled. Its body and motion can move
 // to cheaper steps. The other parts stay as they were built, and clothes and
-// hair follow the body to its light level.
+// hair follow the body to its light level. Its own meshes replace the tables.
 export function replan(level, figure, { parts: built }) {
   const ceiling = Object.fromEntries(Object.entries(built).map(([part, step]) => [part, { step, reason: 'the figure was assembled without it' }]));
-  const next = plan(level, { recipe: figure.recipe, ceiling, work: workOf(figure, built) }), moves = ['body', 'motion'];
+  const typical = expected(figure.recipe), counted = [count(figure, 0), count(figure, 1)], moves = ['body', 'motion'];
+  const work = (part, at, coarse) => {
+    const each = moves.includes(part) ? at : step(part, built[part]), { hook, fill } = typical(part, each, coarse), rows = counted[coarse ? 1 : 0];
+    const { draws, vertices } = rows[part] ?? { draws: 0, vertices: 0 };
+    return { hook, fill, draws, vertices };
+  };
+  const next = plan(level, { recipe: figure.recipe, ceiling, work });
   for (const part in built) if (!moves.includes(part)) next.parts[part] = built[part];
   next.skipped = next.skipped.filter(({ part }) => moves.includes(part));
   return next;

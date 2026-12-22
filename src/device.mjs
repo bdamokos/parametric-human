@@ -1,7 +1,7 @@
 // How fast a machine draws and poses figures, from a short synthetic scene.
 // Pass the result to a level: { ms: 8, pixels: 1080, device }.
 import {
-  BufferAttribute, BufferGeometry, DataTexture, DirectionalLight, Mesh, MeshPhysicalMaterial, OrthographicCamera, PlaneGeometry, Scene, WebGLRenderTarget,
+  Bone, BufferAttribute, DataTexture, DirectionalLight, Matrix4, Mesh, MeshPhysicalMaterial, OrthographicCamera, PlaneGeometry, Scene, Skeleton, SkinnedMesh, WebGLRenderTarget,
 } from 'three';
 import costs from './ladder-costs.mjs';
 
@@ -78,12 +78,13 @@ export async function measureDevice(renderer) {
     renderer.setRenderTarget(target);
     renderer.shadowMap.enabled = false;
     const surface = material(), empty = await time([]);
-    // Many vertices on a few pixels, then many pixels on a few vertices.
-    const count = 240000, dense = keep(new BufferGeometry()), position = new Float32Array(3 * count).map((_, i) => .004 * Math.sin(i * 12.9898));
-    dense.setAttribute('position', new BufferAttribute(position, 3));
-    dense.setAttribute('normal', new BufferAttribute(position.map(v => 250 * v), 3));
-    dense.setAttribute('uv', new BufferAttribute(new Float32Array(2 * count), 2));
-    const vertex = Math.max(1e-6, await time([new Mesh(dense, surface)]) - empty) / (count / 1000);
+    // A dense skinned sheet on a few pixels, then many pixels on a few vertices.
+    const across = 400, count = across * across, dense = keep(new PlaneGeometry(.01, .01, across - 1, across - 1)), bone = new Bone(), skeleton = keep(new Skeleton([bone], [new Matrix4()]));
+    dense.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(4 * count), 4));
+    dense.setAttribute('skinWeight', new BufferAttribute(new Float32Array(4 * count).fill(.25), 4));
+    const skinned = new SkinnedMesh(dense, surface);
+    skinned.bind(skeleton, new Matrix4());
+    const vertex = Math.max(1e-6, await time([skinned]) - empty) / (count / 1000);
     const sheet = keep(new PlaneGeometry(2, 2)), layers = 8;
     const pixel = Math.max(1e-6, await time(Array.from({ length: layers }, () => new Mesh(sheet, surface))) - empty) / (layers * size * size / 1e6);
     // What handing over one draw call takes on the CPU.

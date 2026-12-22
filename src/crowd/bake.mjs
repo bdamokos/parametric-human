@@ -9,7 +9,6 @@ import { createRays } from './rays.mjs';
 import { shell, vertexNormals } from './shell.mjs';
 import { simplify } from './simplify.mjs';
 import { gather } from './soup.mjs';
-import { pastHem, trim } from './trim.mjs';
 
 const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value });
 // Limbs apart, so that arms and legs come out as separate tubes.
@@ -53,13 +52,32 @@ function carry(mesh, soup, rays, stand, joints) {
       for (let k = 0; k < 4; k++) out[i * joints + stand[soup.joint[4 * v + k]]] += share * soup.weight[4 * v + k];
     });
   }
-  spread(out, joints, mesh.index, missed);
+  spread(out, joints, mesh, missed);
   return { weights: out, label };
 }
 
 // A lid over an opening has no surface beneath it. Its weights run evenly
-// between those around it, so it stays inside when they move apart.
-function spread(weights, joints, index, missed, passes = 40) {
+// between those around it, so it stays inside when they move apart. Its open
+// edge goes with the nearest cloth.
+function spread(weights, joints, { position, index }, lid, passes = 40) {
+  const edges = new Map(), known = new Uint8Array(position.length / 3).fill(1), held = new Set();
+  for (let k = 0; k < index.length; k++) {
+    const a = index[k], b = index[k % 3 === 2 ? k - 2 : k + 1], id = Math.min(a, b) * known.length + Math.max(a, b);
+    edges.set(id, edges.has(id) ? null : [a, b]);
+  }
+  for (const v of lid) known[v] = 0;
+  for (const edge of edges.values()) for (const v of edge ?? []) {
+    if (known[v]) continue;
+    let near = -1, least = .06 ** 2;
+    for (let u = 0; u < known.length; u++) if (known[u]) {
+      const d = (position[3 * u] - position[3 * v]) ** 2 + (position[3 * u + 1] - position[3 * v + 1]) ** 2 + (position[3 * u + 2] - position[3 * v + 2]) ** 2;
+      if (d < least) [near, least] = [u, d];
+    }
+    if (near < 0) continue;
+    weights.copyWithin(v * joints, near * joints, (near + 1) * joints);
+    held.add(v);
+  }
+  const missed = lid.filter(v => !held.has(v));
   const near = new Map(missed.map(v => [v, new Set()])), row = new Float32Array(joints);
   for (let k = 0; k < index.length; k += 3) for (let j = 0; j < 3; j++) near.get(index[k + j])?.add(index[k + (j + 1) % 3]).add(index[k + (j + 2) % 3]);
   for (const v of missed) weights.fill(0, v * joints, (v + 1) * joints);
@@ -105,7 +123,7 @@ function pinch(weights, source, joints) {
 export function bakePerson(human, { reference = openPose, levels = crowdLevels, clips = {}, size = .008, extra = 8, meshes, name = human.root.name } = {}) {
   const before = human.state?.pose, point = new Vector3();
   human.setPose(reference);
-  const soup = gather(human, meshes), rays = createRays(soup), accept = stopper(soup), past = pastHem(rays, accept), { bones } = human.skeleton;
+  const soup = gather(human, meshes), rays = createRays(soup), accept = stopper(soup), { bones } = human.skeleton;
   const { kept, stand } = reduceJoints(human.skeleton, soup, .012), own = kept.length, limit = own + extra;
   const dense = shell(soup, rays, accept, { size });
   let height = 0, radius = 0;
@@ -123,16 +141,20 @@ export function bakePerson(human, { reference = openPose, levels = crowdLevels, 
   };
 
   // Each level is cut down from the one before.
-  let source = dense, { weights, label } = carry(dense, soup, rays, stand, limit);
+  let source = dense, { wall } = dense, { weights, label } = carry(dense, soup, rays, stand, limit);
   function reduce(triangles) {
     const { position: P } = source, leads = strongest(weights, limit), light = simplify(source, triangles, {
       importance: a => matters(P[3 * a], P[3 * a + 1], P[3 * a + 2]) ** 2,
       apart: (a, b) => (leads[a] === leads[b] ? 0 : 2), label,
     });
-    const labels = new Uint8Array(light.position.length / 3);
-    light.into.forEach((to, v) => { if (to >= 0) labels[to] = label[v]; });
+    const labels = new Uint8Array(light.position.length / 3), walls = new Uint8Array(labels.length);
+    light.into.forEach((to, v) => {
+      if (to < 0) return;
+      labels[to] = label[v];
+      walls[to] |= wall[v];
+    });
     weights = collect(weights, light.into, limit, labels.length);
-    label = labels;
+    [label, wall] = [labels, walls];
     return source = light;
   }
   const lights = [reduce(levels[0].triangles)];
@@ -147,7 +169,7 @@ export function bakePerson(human, { reference = openPose, levels = crowdLevels, 
   };
   const surface = { index: source.index, position: source.position.map((v, i) => (Number.isNaN(rest[i]) ? v : rest[i])) };
   const count = own + freeJoints(surface, frames.map(f => f.target), weights, limit, own, solve, leads);
-  spread(weights, limit, source.index, Array.from(all).filter(v => Number.isNaN(rest[3 * v])));
+  spread(weights, limit, source, Array.from(all).filter(v => Number.isNaN(rest[3 * v])));
   const solved = frames.length ? solve(count) : [], recorded = {};
   for (const [name, { frames: list, ...clip }] of watched) {
     const data = new Float32Array(12 * count * list.length);
@@ -157,15 +179,7 @@ export function bakePerson(human, { reference = openPose, levels = crowdLevels, 
   const skin = pinch(weights, all, limit), fit = fitter(rest, skin, count);
 
   const baked = levels.map(({ triangles, texels, reach, samples }, l) => {
-    const whole = lights[l] ?? reduce(triangles), light = trim(whole, past);
-    // Points on a new edge take after both its ends.
-    const blend = (list, size) => {
-      const out = new Float32Array(size * light.position.length / 3);
-      out.set(list);
-      light.parents.forEach(([a, b, s], i) => { for (let k = 0; k < size; k++) out[list.length + size * i + k] = list[size * a + k] * (1 - s) + list[size * b + k] * s; });
-      return out;
-    };
-    const around = blend(vertexNormals(whole), 3), skins = blend(weights, limit);
+    const light = lights[l] ?? reduce(triangles), around = vertexNormals(light);
     const mesh = unwrap(light, texels, t => {
       const [a, b, c] = [0, 1, 2].map(k => 3 * light.index[3 * t + k]), at = k => (light.position[a + k] + light.position[b + k] + light.position[c + k]) / 3;
       return Math.min(2.4, matters(at(0), at(1), at(2)));
@@ -173,9 +187,17 @@ export function bakePerson(human, { reference = openPose, levels = crowdLevels, 
     const normal = new Float32Array(mesh.position.length);
     mesh.source.forEach((v, i) => normal.set(around.subarray(3 * v, 3 * v + 3), 3 * i));
     const atlas = bakeAtlas(mesh, normal, soup, rays, accept, texels, { reach, samples });
+    // Cloth around an opening shows its inside as well: the same triangles once
+    // more, facing the other way.
+    const twins = new Map(), index = Array.from(mesh.index), n = mesh.source.length;
+    for (let k = 0; k < mesh.index.length; k += 3) {
+      const corners = [mesh.index[k + 2], mesh.index[k + 1], mesh.index[k]];
+      if (corners.some(v => wall[mesh.source[v]])) for (const v of corners) index.push(twins.get(v) ?? twins.set(v, n + twins.size).get(v));
+    }
+    const from = Uint32Array.from([...mesh.source.keys(), ...twins.keys()]), pick = (list, size) => Float32Array.from({ length: size * from.length }, (_, i) => list[size * from[Math.floor(i / size)] + i % size]);
     return {
-      texels, position: mesh.position, normal: Int8Array.from(normal, v => Math.round(127 * v)), uv: Uint16Array.from(mesh.uv, v => Math.round(65535 * v)),
-      index: Uint16Array.from(tipsify(mesh.index, mesh.position.length / 3)), ...pinch(skins, mesh.source, limit), surface: Uint8Array.from({ length: 4 * normal.length / 3 }, (_, i) => Math.round(255 * (atlas.surface[i & 3]?.[i >> 2] ?? 0))),
+      texels, position: pick(mesh.position, 3), normal: Int8Array.from(pick(normal, 3), (v, i) => Math.round((i < 3 * n ? 127 : -127) * v)), uv: Uint16Array.from(pick(mesh.uv, 2), v => Math.round(65535 * v)),
+      index: Uint16Array.from(tipsify(index, from.length)), ...pinch(weights, from.map(v => mesh.source[v]), limit), surface: Uint8Array.from({ length: 4 * from.length }, (_, i) => Math.round(255 * (atlas.surface[i & 3]?.[from[i >> 2]] ?? 0))),
       ...compress(atlas, texels), charts: mesh.charts, metres: mesh.metres,
     };
   });
