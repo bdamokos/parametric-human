@@ -13,8 +13,8 @@ const pram = createAid('pram');
 |---|---|---|
 | `stick`, `crutches`, `axillary_crutches`, `walker` | [walk with it](walking-aids.md) | yes, once it is [fitted](walking-aids.md#set-the-height) |
 | `rollator`, `pram`, `pushchair` | [push it](pushing.md) | yes |
-| `wheelchair` | [push it](pushing.md), [drive it by the rims](wheelchair.md) | no |
-| `power_chair`, `scooter`, `scooter_3w` | [drive it with a joystick or a tiller](driving.md) | no |
+| `wheelchair` | [push it](pushing.md), [drive it by the rims](wheelchair.md) | yes |
+| `power_chair`, `scooter`, `scooter_3w` | [drive it with a joystick or a tiller](driving.md) | yes |
 
 ## The record
 
@@ -42,7 +42,7 @@ The power chair and the three-wheel scooter reach 1.79 m/s and the four-wheel sc
 
 [aid.schema.json](../aid.schema.json) describes every field and ships with the package as `parametric-human/aid.schema.json`. The number in `schema` stays the same when a field is added and goes up when one changes its meaning.
 
-`readAid(record)` checks a record and fills in what is optional. It says what is wrong, for example `Trolley: wheels.fixed.r should be above 0, the radius; it is 0`. Solvers ask for the ability that they need: a pram in `planPropel` gives ``Pram has no `rims` ``.
+`readAid(record)` checks a record and fills in what is optional. It says what is wrong, for example `Trolley: wheels.fixed.r should be above 0, the radius in metres; it is 0`, and it refuses lengths over 3 m, which are usually centimetres. Solvers ask for the ability that they need: a pram in `planPropel` gives ``Pram has no `rims` ``.
 
 ## Describe your own
 
@@ -75,9 +75,25 @@ planAided({ human, aid: folding, route });
 | `fixed_left`, `fixed_right` | the hub | about its X axis |
 | `caster_left`, `caster_right` | the hub | about its X axis |
 | `caster_left_fork`, `caster_right_fork` | on the kingpin, with the caster inside | about its Y axis |
-| `rear_left`, `rear_right` and `rear_left_fork`, `rear_right_fork` | as for the casters | as for the casters |
-| `steered_left`, `steered_right`, or `steered` for one wheel, and `steered_left_fork` and so on | hub and kingpin, as for the casters | about X and Y |
+| `rear_left`, `steered_left` and so on, each with its `_fork` | as for the casters. A single wheel is `steered` | |
 | `brake_left`, `brake_right` | the hinge of the lever | about its X axis |
-| `joystick`, `tiller`, `throttle_left`, `throttle_right` | the pivot | as the solver says, about the axes of the aid. The throttles are inside the tiller |
+| `joystick`, `tiller`, `lever_left`, `lever_right` | the pivot | as the solver says, about its own axes. The Y axis of the tiller is the one it steers about, and the thumb levers are inside it |
 
 A model has its origin where the record has it. Parts that are missing stay still.
+
+### Built models
+
+For close-ups and offline renders, `npm run build:aids` [draws](building.md#models-of-aids) the wheelchair, the power chair and both scooters with Blender, from the same sizes as their records. Each comes as a GLB at three levels:
+
+| File in `build/aids/` | Triangles | For |
+|---|---|---|
+| `wheelchair_detailed.glb` | 230,000 to 400,000 | close-ups and renders |
+| `wheelchair_near.glb` | 8,000 | people walking by |
+| `wheelchair_far.glb` | 600, in one mesh without moving parts | the back of a crowd |
+
+```js
+const { scene: chair } = await new GLTFLoader().loadAsync('/build/aids/wheelchair_detailed.glb');
+moveAid(chair, evaluatePropel(human, plan, seconds).thing);
+```
+
+They have more parts to turn, each with its origin on its hinge or pivot: `armrest_left` and `armrest_right`, `footplate_left` and `footplate_right`, the `joystick` of the power chair, and the `seat`, the `tiller` and its `lever_left` and `lever_right` on the scooters.

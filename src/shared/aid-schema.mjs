@@ -35,7 +35,7 @@ export default {
       "type": "string"
     },
     "mass": {
-      "$ref": "#/$defs/length",
+      "$ref": "#/$defs/positive",
       "description": "the empty mass in kg"
     },
     "com": {
@@ -43,7 +43,12 @@ export default {
       "description": "the centre of mass, [x, y, z]"
     },
     "size": {
-      "$ref": "#/$defs/point",
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "$ref": "#/$defs/length"
+      },
       "description": "[width, height, depth]"
     },
     "payload": {
@@ -72,10 +77,10 @@ export default {
         },
         "steered": {
           "$ref": "#/$defs/wheel",
-          "description": "the wheels that a tiller turns"
+          "description": "the wheels that a tiller turns, with z at the hub when they point ahead"
         },
         "rolling": {
-          "$ref": "#/$defs/length",
+          "$ref": "#/$defs/positive",
           "description": "the resistance on a smooth hard floor, as a share of the weight"
         }
       }
@@ -197,7 +202,7 @@ export default {
           "$ref": "#/$defs/length"
         },
         "z": {
-          "type": "number"
+          "$ref": "#/$defs/place"
         },
         "radius": {
           "$ref": "#/$defs/length"
@@ -228,7 +233,7 @@ export default {
           "description": "the comfortable bend of the elbow when it rolls along"
         },
         "pace": {
-          "$ref": "#/$defs/length",
+          "$ref": "#/$defs/positive",
           "description": "the usual speed behind it, as a share of a free walk"
         },
         "lean": {
@@ -274,7 +279,7 @@ export default {
           "description": "of the knob, .012 if it is missing"
         },
         "tilt": {
-          "$ref": "#/$defs/length",
+          "$ref": "#/$defs/positive",
           "description": "how far it tilts, in degrees"
         }
       }
@@ -298,7 +303,7 @@ export default {
           "description": "how far the axis leans back, in degrees"
         },
         "turn": {
-          "$ref": "#/$defs/length",
+          "$ref": "#/$defs/positive",
           "description": "how far it turns to each side, in degrees"
         },
         "grips": {
@@ -317,7 +322,7 @@ export default {
               "$ref": "#/$defs/length"
             },
             "z": {
-              "type": "number"
+              "$ref": "#/$defs/place"
             },
             "radius": {
               "$ref": "#/$defs/length"
@@ -342,7 +347,7 @@ export default {
               "description": "from the pivot to the middle of the pad"
             },
             "turn": {
-              "$ref": "#/$defs/length",
+              "$ref": "#/$defs/positive",
               "description": "how far it turns to each side, in degrees"
             }
           }
@@ -359,19 +364,19 @@ export default {
       ],
       "properties": {
         "speed": {
-          "$ref": "#/$defs/length",
+          "$ref": "#/$defs/positive",
           "description": "the top speed in m/s"
         },
         "acceleration": {
-          "$ref": "#/$defs/length",
+          "$ref": "#/$defs/positive",
           "description": "in m/s²"
         },
         "braking": {
-          "$ref": "#/$defs/length",
+          "$ref": "#/$defs/positive",
           "description": "in m/s²"
         },
         "turning": {
-          "$ref": "#/$defs/length",
+          "$ref": "#/$defs/positive",
           "description": "how fast it can turn on the spot, in degrees per second"
         }
       }
@@ -417,7 +422,7 @@ export default {
           "description": "the radius of the tube"
         },
         "elbow": {
-          "$ref": "#/$defs/length",
+          "$ref": "#/$defs/positive",
           "description": "the bend of the elbow that its height is set to"
         },
         "beside": {
@@ -542,16 +547,28 @@ export default {
     }
   },
   "$defs": {
-    "length": {
+    "positive": {
       "type": "number",
       "exclusiveMinimum": 0
+    },
+    "length": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 3,
+      "description": "in metres"
+    },
+    "place": {
+      "type": "number",
+      "minimum": -3,
+      "maximum": 3,
+      "description": "in metres"
     },
     "point": {
       "type": "array",
       "minItems": 3,
       "maxItems": 3,
       "items": {
-        "type": "number"
+        "$ref": "#/$defs/place"
       }
     },
     "spot": {
@@ -563,13 +580,13 @@ export default {
       ],
       "properties": {
         "x": {
-          "type": "number"
+          "$ref": "#/$defs/place"
         },
         "y": {
-          "type": "number"
+          "$ref": "#/$defs/place"
         },
         "z": {
-          "type": "number"
+          "$ref": "#/$defs/place"
         }
       }
     },
@@ -599,15 +616,16 @@ export default {
         "x": {
           "type": "number",
           "minimum": 0,
-          "description": "from the middle"
+          "maximum": 3,
+          "description": "from the middle, in metres"
         },
         "z": {
-          "type": "number",
-          "description": "ahead of the origin"
+          "$ref": "#/$defs/place",
+          "description": "ahead of the origin, in metres"
         },
         "r": {
           "$ref": "#/$defs/length",
-          "description": "the radius"
+          "description": "the radius in metres"
         }
       }
     },
@@ -623,15 +641,16 @@ export default {
         "x": {
           "type": "number",
           "minimum": 0,
-          "description": "from the middle"
+          "maximum": 3,
+          "description": "from the middle, in metres"
         },
         "z": {
-          "type": "number",
-          "description": "ahead of the origin"
+          "$ref": "#/$defs/place",
+          "description": "ahead of the origin, in metres"
         },
         "r": {
           "$ref": "#/$defs/length",
-          "description": "the radius"
+          "description": "the radius in metres"
         },
         "trail": {
           "$ref": "#/$defs/length",

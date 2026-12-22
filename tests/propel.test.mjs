@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
 import { createIdleLife, evaluatePropel, groundSlope, handPoint, MANUAL_RIM, planPropel, pushCycle, PUSH_DEFAULTS, RECOVERY, samplePropelled } from 'parametric-human/solvers';
 import { readAid } from 'parametric-human/props/aids';
-import { syntheticHuman } from './support/synthetic.mjs';
+import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 
 const degree = Math.PI / 180, N = 6000, chair = readAid('wheelchair');
 const straight = length => ({ kind: 'straight', signedLength: length, dyaw: 0 }), pivot = dyaw => ({ kind: 'pivot', signedLength: 0, dyaw });
@@ -94,7 +96,7 @@ test('steady strokes have the cadence, contact and timing that were measured', (
 
 const human = assembleHuman(syntheticHuman()), at = bone => bone.getWorldPosition(new Vector3());
 human.setPose({});
-const plan = options => planPropel({ rider: human, route: [[0, 0], [0, 5]], ...options });
+const plan = options => planPropel({ rider: human, chair: lowChair, route: [[0, 0], [0, 5]], ...options });
 
 test('both hands stay on the rims, straight on, round a corner, up and down', () => {
   for (const options of [{}, { route: [[0, 0], [0, 2], [2, 2]] }, { route: [[0, 0], [0, 2], [-2, 2]] }, { ground: groundSlope({ pitch: 4, start: -3 }) }, { ground: groundSlope({ pitch: -4, start: -3 }) },
@@ -124,6 +126,17 @@ test('a ramp takes more force, more lean, a slower pace and quicker strokes, and
   assert.ok(mid.phase === 'slide' && mid.force.left < -20);
 });
 
+test('on a slope one hand always holds a rim, and the force in every hand is a number', () => {
+  for (const pitch of [0, 4, -4]) {
+    const p = plan(pitch ? { ground: groundSlope({ pitch, start: -3 }) } : {}), [{ cycle }] = p.pieces;
+    for (let t = 0; t <= p.duration; t += 1 / 60) {
+      const { L, R, speed } = cycle.sample(Math.min(1, t / cycle.duration)), { left, right } = evaluatePropel(human, p, t).force;
+      assert.ok(Number.isFinite(left + right));
+      if (pitch && speed < .01) assert.ok([L, R].some(h => h.contact || h.sliding), 'the chair is let go at ' + t.toFixed(2) + ' on ' + pitch + '°');
+    }
+  }
+});
+
 test('casters swing round to trail, and any time can be read in any order', () => {
   const p = plan({ route: [[0, 0], [0, 2.5], [2.5, 2.5]] }), end = samplePropelled(p, p.duration);
   assert.ok(Math.abs(end.wheels.caster_left.steer) < .05 && Math.abs(Math.abs(end.yaw) - Math.PI / 2) < 1e-9);
@@ -137,4 +150,41 @@ test('mistakes are named', () => {
   assert.throws(() => plan({ chair: 'pram' }), /has no `rims`/);
   assert.throws(() => plan({ speed: 9 }), /speed from/);
   assert.throws(() => pushCycle(chair), /segment/);
+  const { wheels, rims, contacts } = chair, high = { ...contacts, seat: contacts.seat.map((v, i) => i === 1 ? v + .25 : v) };
+  assert.throws(() => plan({ chair: { ...chair, contacts: high } }), /rims within reach.* \d+ cm short/);
+  assert.throws(() => plan({ chair: { ...chair, wheels: { ...wheels, fixed: { ...wheels.fixed, r: .2 } }, rims: { ...rims, r: .17 } } }), /rims within reach/);
+});
+
+const folder = process.env.HUMAN_BASES;
+
+// Catches an elbow that snaps to the other side of the arm, which the hands on
+// the rims do not show, and a trunk that stays upright on a ramp.
+test('real figures move without a snap and lean as far as it was measured', { skip: !folder }, async () => {
+  const names = ['lowerarm', 'upperarm', 'hand', 'calf'].flatMap(n => [n + '_l', n + '_r']);
+  // Gagnon 2015, table 4: least and most trunk flexion over a stroke.
+  const measured = [[0, 13, 19], [4.8, 28, 46], [7.1, 39, 61]];
+  for (const [family, heightScale, wardrobe] of [['female', 1, []], ['male', 1, ['oxford_shirt', 'pleated_trousers', 'derby']], ['male', .905, []]]) {
+    const rider = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { heightScale, wardrobe, quality: 'low' });
+    for (const [pitch, least, most] of measured) {
+      const p = planPropel({ rider, route: [[0, 0], [0, 3]], ...pitch && { ground: groundSlope({ pitch, start: -3 }) } }), push = p.pieces[0].cycle.phases.filter(x => x.kind === 'push'), lean = [];
+      let before = null, earlier = null;
+      // A push with the ways back around it, and on one ramp also the end, where
+      // the hands go back while the trunk comes upright.
+      const times = [];
+      for (let t = push[1].start; t <= push[3].start; t += 1 / 60) times.push(t);
+      for (let t = push.at(-1).start; pitch === 4.8 && t <= p.duration; t += 1 / 60) times.push(t);
+      for (const [i, t] of times.entries()) {
+        if (t - times[i - 1] > .02) before = earlier = null;
+        const { hands, thing, lean: now } = evaluatePropel(rider, p, t), back = thing.quaternion.clone().invert(), where = [family, heightScale, pitch + '°', t.toFixed(2)].join(' ');
+        if (t >= push[2].start && t <= push[3].start) lean.push(now / degree);
+        assert.ok(hands.left.positionError < .001 && hands.right.positionError < .001, where + ' lost the rim');
+        const joints = names.map(n => at(rider.bones[n]).sub(thing.position).applyQuaternion(back));
+        if (earlier) joints.forEach((v, j) => assert.ok(v.distanceTo(before[j]) < .045 && v.clone().add(earlier[j]).addScaledVector(before[j], -2).length() < .02, where + ' ' + names[j] + ' jumps'));
+        earlier = before; before = joints;
+      }
+      const [low, high] = [Math.min(...lean), Math.max(...lean)], spare = (most - least) / 3 + 1;
+      assert.ok(Math.abs(low - least) < spare && Math.abs(high - most) < spare, `${family} ${heightScale} leans ${low.toFixed(0)} to ${high.toFixed(0)}° on ${pitch}°`);
+    }
+    rider.dispose();
+  }
 });

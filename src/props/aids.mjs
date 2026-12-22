@@ -9,7 +9,7 @@ import { DETAIL } from './parts.mjs';
 export { aids, readAid } from '../shared/aids.mjs';
 
 const builders = { stick: createWalkingAid, crutches: createWalkingAid, axillary_crutches: createWalkingAid, walker: createWalkingAid,
-  rollator: createWheeledAid, pram: createWheeledAid, pushchair: createWheeledAid };
+  rollator: createWheeledAid, pram: createWheeledAid, pushchair: createWheeledAid, wheelchair: createWheeledAid, power_chair: createWheeledAid, scooter: createWheeledAid };
 
 // `aid` is a name or a record: `plan.aid` or `plan.thing` has the size that a
 // plan found for its person. `side` is the hand that holds a stick or a crutch.

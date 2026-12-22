@@ -63,7 +63,8 @@
     "test:changed": "node scripts/test.mjs changed",
     "test:all": "node scripts/test.mjs all",
     "build:bases": "blender --background --disable-autoexec --python-exit-code 1 --python blender/build_base.py -- --out build",
-    "verify:bases": "blender --background --disable-autoexec --python-exit-code 1 --python blender/verify_base.py -- build"
+    "verify:bases": "blender --background --disable-autoexec --python-exit-code 1 --python blender/verify_base.py -- build",
+    "build:aids": "blender --background --factory-startup --python-exit-code 1 --python blender/build_aids.py -- --out build/aids"
   },
   "peerDependencies": {
     "three": "^0.187.0"

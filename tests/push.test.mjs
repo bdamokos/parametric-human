@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
+import { join } from 'node:path';
 import { assembleHuman } from 'parametric-human';
-import { aids, createAid, moveAid, readAid } from 'parametric-human/props/aids';
+import { loadHuman } from 'parametric-human/node';
+import { aids, readAid } from 'parametric-human/props/aids';
 import {
   assessCorner, assessKerb, assessPush, carryRider, chestTarget, evaluatePush, evaluateRide, fitRider, groundSlope, planKerb, planPush, rideAlong, rideHands, ridePose,
   samplePushedThing, solveHandChain,
@@ -60,6 +62,16 @@ test('the hands supply exactly what the motion of the thing takes', () => {
     for (let t = from; t < to; t += dt) impulse += (p.read.force(t) - p.resist(p.read.position(t))) * dt;
     const gained = p.mass * (p.read.speed(to) - p.read.speed(from));
     assert.ok(Math.abs(impulse - gained) < 2.5, impulse + ' Ns for ' + gained);
+  }
+});
+
+test('standing on a slope the hands hold what the wheels do not', () => {
+  for (const pitch of [4.8, -4.8]) {
+    const p = plan('wheelchair', { ground: groundSlope({ pitch, start: -3 }) }), least = p.mass * 9.81 * (Math.sin(Math.abs(pitch) / deg) - p.thing.wheels.rolling);
+    for (const t of [0, p.duration + 1.4]) {
+      const { push } = evaluatePush(skeleton, p, t).force;
+      assert.ok(push * Math.sign(pitch) > .97 * least && Math.abs(push) < 1.4 * least, `${push} N for ${least} N on ${pitch}°`);
+    }
   }
 });
 
@@ -190,39 +202,6 @@ test('margins report how close a slope, a kerb or a corner is to the limit', () 
   assert.ok(clear[0] < 0 && clear[1] > 0 && clear[2] > clear[1]);
 });
 
-test('the light models match their records and stand on the floor', () => {
-  for (const id of things) {
-    const record = aids[id];
-    if (!record.model) { assert.throws(() => createAid(id), RangeError); continue; }
-    const counts = ['high', 'low'].map(quality => {
-      const object = createAid({ ...record, handles: { ...record.handles, y: record.handles.range[1] } }, { quality });
-      object.updateMatrixWorld(true);
-      let low = Infinity, high = -Infinity, wide = 0, triangles = 0;
-      const p = new Vector3();
-      object.traverse(o => {
-        if (!o.isMesh) return;
-        const { position, normal } = o.geometry.attributes;
-        triangles += position.count / 3;
-        for (let i = 0; i < position.count; i++) {
-          p.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld);
-          assert.ok(Number.isFinite(p.x + p.y + p.z + normal.getX(i) + normal.getY(i) + normal.getZ(i)));
-          low = Math.min(low, p.y); high = Math.max(high, p.y); wide = Math.max(wide, Math.abs(p.x));
-        }
-      });
-      assert.ok(Math.abs(low) < .002, id + ' floats or sinks by ' + low);
-      assert.ok(high > record.handles.range[1] && wide <= record.size[0] / 2 + .015, id + ' is ' + 2 * wide + ' wide');
-      // Turning the parts twice is the same as once, and a caster swings about its kingpin.
-      const hub = object.getObjectByName('caster_left'), before = at(hub), state = { position: new Vector3(), quaternion: new Quaternion(), wheels: { caster_left: { spin: 1, steer: .5 } } };
-      for (const _ of [0, 1]) moveAid(object, state);
-      object.updateMatrixWorld(true);
-      assert.ok(Math.abs(at(hub).distanceTo(before) - 2 * record.wheels.casters.trail * Math.sin(.25)) < 1e-9, id);
-      object.userData.dispose();
-      return triangles;
-    });
-    assert.ok(counts[1] < .55 * counts[0]);
-  }
-});
-
 test('a record of your own needs only sizes, masses, wheels and handles', () => {
   const trolley = { schema: 1, id: 'trolley', label: 'Trolley', mass: 20, size: [.6, 1.05, .95], wheels: { fixed: { x: .24, z: -.3, r: .06 }, casters: { x: .2, z: .3, r: .06, trail: .03 }, rolling: .02 },
     handles: { type: 'bar', x: .18, y: 1.02, z: -.5, radius: .015 }, extensions: { shop: { bags: 4 } }, solid: [[[-.25, .1, -.3], [.25, .3, .4]]] };
@@ -235,7 +214,10 @@ test('a record of your own needs only sizes, masses, wheels and handles', () => 
 test('mistakes are named', () => {
   assert.throws(() => readAid('sledge'), /Unknown aid sledge/);
   const { wheelchair } = aids, wheels = { ...wheelchair.wheels, fixed: { x: .27, z: -.17, r: 0 } };
-  assert.throws(() => readAid({ ...wheelchair, wheels }), /Manual wheelchair: wheels\.fixed\.r should be above 0, the radius; it is 0/);
+  assert.throws(() => readAid({ ...wheelchair, wheels }), /Manual wheelchair: wheels\.fixed\.r should be above 0, the radius in metres; it is 0/);
+  const centimetres = JSON.parse(JSON.stringify(wheelchair, (key, v) => typeof v === 'number' && key !== 'schema' ? v * 100 : v));
+  assert.throws(() => readAid(centimetres), /at most 3, in metres/);
+  assert.throws(() => plan('wheelchair', { handleHeight: .55 }), /handles within reach: at 0\.55 m they are \d+ cm too low/);
   assert.throws(() => readAid({ ...wheelchair, wheels: undefined }), /wheels/);
   assert.throws(() => readAid({ ...wheelchair, schema: 2 }), /schema should be 1/);
   assert.throws(() => readAid({ ...wheelchair, contacts: {} }), /contacts\.seat is missing, and `seat` needs it/);
@@ -246,4 +228,24 @@ test('mistakes are named', () => {
   assert.throws(() => planKerb({ skeleton, thing: 'rollator', kerb: { height: .1 } }), RangeError);
   assert.throws(() => planKerb({ skeleton, thing: 'pram', kerb: { height: .1, distance: .8 } }), RangeError);
   assert.throws(() => evaluatePush(skeleton, plan('pram'), NaN), TypeError);
+});
+
+const folder = process.env.HUMAN_BASES;
+
+// Short arms and legs are the hard case: grips too high, a lever too far away,
+// and arms that lock on the way down.
+test('a short person fits a rollator, a ramp and the tipping lever', { skip: !folder }, async () => {
+  const person = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { heightScale: .905, quality: 'low' }), { skeleton, bones } = person;
+  person.setPose({});
+  const middle = list => list.sort((a, b) => a - b)[list.length >> 1], walk = planPush({ skeleton, thing: 'rollator', route: [[0, 0], [0, 3]] }), bend = [], lean = [];
+  for (let t = 0; t < walk.duration; t += .1) { const r = evaluatePush(skeleton, walk, t); bend.push(r.hands.left.elbowFlex * deg); lean.push(r.lean * deg); }
+  assert.ok(middle(bend) > 20 && middle(bend) < 34 && middle(lean) < 10, `elbows ${middle(bend)}°, lean ${middle(lean)}°`);
+  const down = planPush({ skeleton, thing: 'wheelchair', load: 72, route: [[0, 0], [0, 2]], ground: groundSlope({ pitch: -4.8, start: -3 }) });
+  for (let t = 0; t < down.duration + 1; t += .1) { const { left, right } = evaluatePush(skeleton, down, t).hands; assert.ok(left.positionError < .001 && right.positionError < .001 && left.elbowFlex * deg > 4, 'downhill at ' + t); }
+  const kerb = planKerb({ skeleton, thing: 'wheelchair', load: 72 }), { lever } = kerb.thing;
+  for (let t = kerb.begin + 1; t < kerb.begin + 1.7; t += .05) {
+    const { thing } = evaluatePush(skeleton, kerb, t), gap = at(bones.ball_r).distanceTo(new Vector3(-lever.x, lever.y, lever.z).applyQuaternion(thing.quaternion).add(thing.position));
+    assert.ok(gap < .045, `foot ${gap} m from the lever`);
+  }
+  person.dispose();
 });

@@ -4,7 +4,7 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { evaluateAided, evaluatePropel, evaluatePush, fitAid, groundSlope, planAided, planPropel, planPush, steadyCycle } from 'parametric-human/solvers';
 import { aids, createAid } from 'parametric-human/props/aids';
-import { syntheticHuman } from './support/synthetic.mjs';
+import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 
 const degree = Math.PI / 180, route = [[0, 0], [0, 3.2]];
 const person = (options = {}) => assembleHuman(syntheticHuman(), options);
@@ -168,7 +168,7 @@ test('a steady cycle ends in the pose that it starts from', () => {
   const human = person(), long = [[0, 0], [0, 8]], { skeleton } = human, joints = ['head', 'hand_l', 'hand_r', 'foot_l', 'foot_r'].map(name => human.bones[name]);
   const plans = [...each.map(([aid, pattern]) => [aid + ' ' + pattern, planAided({ human, aid, pattern, route: long, variability: 0 }), evaluateAided]),
     ['pram', planPush({ skeleton, thing: 'pram', route: long, variability: 0 }), (h, plan, t) => evaluatePush(skeleton, plan, t)],
-    ['chair', planPropel({ rider: human, route: long }), evaluatePropel]];
+    ['chair', planPropel({ rider: human, chair: lowChair, route: long }), evaluatePropel]];
   for (const [name, plan, evaluate] of plans) {
     const { start, duration } = steadyCycle(plan), pose = t => { human.setPose({}); evaluate(human, plan, t); const hips = at(human.bones.pelvis); return joints.map(b => at(b).sub(hips)); };
     assert.ok(start > 1 && duration > .5 && start + duration < plan.duration - 1, name);

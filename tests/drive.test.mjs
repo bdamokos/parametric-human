@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Line3, Quaternion, Vector3 } from 'three';
+import { Line3, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { bodyCapsules, checkDriver, evaluateDrive, findWay, fitDriver, planDrive, poseDriver, readVehicle, sampleDrive, samplePath } from 'parametric-human/solvers';
-import { readAid } from 'parametric-human/props/aids';
+import { createAid, moveAid, readAid } from 'parametric-human/props/aids';
 import { handSkin, patch, patchPoint, poseSkin } from '../src/solvers/hand-contact.mjs';
 
 const { PI } = Math, degree = PI / 180, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -160,24 +160,29 @@ const folder = process.env.HUMAN_BASES, bases = folder ? (await readdir(folder))
 const [chair, turn, ramp, three] = Object.keys(plans), tall = { build: 'soft', stature: 'tall', morphs: { height_delta: 1 } }, short = { build: 'lean', stature: 'short', morphs: { height_delta: -1 } };
 const pairs = { female_base: [[{}, [chair, three]], [tall, [turn, ramp]], [short, [turn, three]]], male_base: [[{}, [ramp]], [tall, [chair]], [short, [turn]]] };
 
-// The skin of the posed figure against the control as the vehicle holds it.
+// The skin of the posed figure against the control of the light model.
+const models = {}, model = (aid, name) => { const root = createAid(aid); root.updateMatrixWorld(true); return { root, rest: root.getObjectByName(name).matrixWorld.clone().invert() }; };
 function gaps(human, plan, state) {
-  const { joystick, tiller } = plan.aid, turn = new Quaternion().copy(state.quaternion), out = {}, place = p => new Vector3(...p).applyQuaternion(turn).add(new Vector3().copy(state.position));
+  const { joystick, tiller } = plan.aid, out = {}, name = joystick ? 'joystick' : 'tiller', { root, rest } = models[plan.aid.id + plan.aid.joystick?.at[0]] ??= model(plan.aid, name);
+  moveAid(root, state);
+  root.updateMatrixWorld(true);
+  // Where a point of the control is now, given where it is on a vehicle at rest.
+  const place = p => p.applyMatrix4(rest).applyMatrix4(root.getObjectByName(name).matrixWorld);
   for (const side of ['left', 'right']) {
     if (state.hands[side].held < 1) continue;
-    const skin = handSkin(human.skeleton, side), { model } = skin;
-    poseSkin(skin, model.measure());
-    const spot = name => patchPoint(skin, patch(skin, name)).applyMatrix4(model.hand.matrixWorld), about = ({ axis, angle }, p) => p.applyAxisAngle(new Vector3(...axis), angle);
+    const skin = handSkin(human.skeleton, side), { hand } = skin.model;
+    poseSkin(skin, skin.model.measure());
+    const spot = name => patchPoint(skin, patch(skin, name)).applyMatrix4(hand.matrixWorld), about = ({ axis, angle }, p) => p.applyAxisAngle(new Vector3(...axis), angle);
     if (joystick) {
-      const knob = place(about(state.parts.joystick, new Vector3(0, joystick.height - joystick.radius, 0)).add(new Vector3(...joystick.at)).toArray());
+      const knob = place(new Vector3(0, joystick.height - joystick.radius, 0).add(new Vector3(...joystick.at)));
       out[side] = Math.max(...({ pinch: ['thumb.pad', 'index.pad'], finger: ['index.pad'], palm: ['palm'] })[plan.roles[side].grip].map(name => Math.abs(spot(name).distanceTo(knob) - joystick.radius)));
     } else {
-      const k = side === 'left' ? 1 : -1, { grips, lever } = tiller, axle = new Vector3(...tiller.at), bar = p => place(about(state.parts.tiller, p.sub(axle)).add(axle).toArray());
-      const [a, b] = [-.06, .06].map(d => bar(new Vector3(k * grips.x, grips.y, grips.z + d))), along = b.clone().sub(a), size = along.lengthSq(), p = new Vector3();
+      const k = side === 'left' ? 1 : -1, { grips, lever } = tiller;
+      const [a, b] = [-.06, .06].map(d => place(new Vector3(k * grips.x, grips.y, grips.z + d))), along = b.clone().sub(a), size = along.lengthSq(), p = new Vector3();
       let least = Infinity;
-      for (let i = 0; i < skin.count; i++) { p.fromArray(skin.posed, 3 * i).applyMatrix4(model.hand.matrixWorld).sub(a); least = Math.min(least, p.addScaledVector(along, -Math.min(1, Math.max(0, p.dot(along) / size))).length() - grips.radius); }
-      const pivot = new Vector3(k * lever.at[0], lever.at[1], lever.at[2]), pad = about(state.parts.throttle_left, new Vector3(k * lever.pad[0], lever.pad[1], lever.pad[2])).add(pivot), aside = about(state.parts.throttle_left, new Vector3(.008, 0, 0));
-      const [c, d] = [-1, 1].map(end => bar(pad.clone().addScaledVector(aside, end))), line = d.clone().sub(c), tip = spot('thumb.pad').sub(c);
+      for (let i = 0; i < skin.count; i++) { p.fromArray(skin.posed, 3 * i).applyMatrix4(hand.matrixWorld).sub(a); least = Math.min(least, p.addScaledVector(along, -Math.min(1, Math.max(0, p.dot(along) / size))).length() - grips.radius); }
+      const pivot = new Vector3(k * lever.at[0], lever.at[1], lever.at[2]), pad = about(state.parts.lever_left, new Vector3(k * lever.pad[0], lever.pad[1], lever.pad[2])).add(pivot), aside = about(state.parts.lever_left, new Vector3(.008, 0, 0));
+      const [c, d] = [-1, 1].map(end => place(pad.clone().addScaledVector(aside, end))), line = d.clone().sub(c), tip = spot('thumb.pad').sub(c);
       out[side] = Math.max(Math.abs(least), Math.abs(tip.addScaledVector(line, -Math.min(1, Math.max(0, tip.dot(line) / line.lengthSq()))).length() - .007));
     }
   }

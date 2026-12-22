@@ -8,7 +8,7 @@ import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { measureLegLength } from './footstep-pose.mjs';
 import { poseLeg, rigFor, sides } from './locomotion-rig.mjs';
 import { centreOfMass, gravity, readPusher } from './push-force.mjs';
-import { planPush } from './push-plan.mjs';
+import { planPush, takeHold } from './push-plan.mjs';
 
 const FOOT = { lift: .15, on: .8, press: .85, tipped: 1.75, off: 1.95, down: 2.55, end: 2.7 };
 // The 23 kg that the NIOSH lifting equation allows in the best posture.
@@ -32,6 +32,15 @@ export function assessKerb({ thing: given, load, height = .1, legLength = .82, p
     margins: { pull: 1 - pull / (.35 * pusher.weight * pusher.strength), lift: 1 - lift / (LIFT * pusher.strength) } };
 }
 
+// How much closer than usual someone has to stand for the foot to reach the
+// lever and stay on it while the weight goes back, as far as the toes allow.
+function tooFar(common, apart) {
+  const { thing, stand, L } = takeHold(common), { lever, wheels: { fixed }, solid } = thing, { left: leg } = rigFor(common.skeleton);
+  const rise = L + leg.height - lever.y - leg.height - .014, far = Math.sqrt(Math.max(.01, (.94 * (leg.a + leg.b)) ** 2 - rise * rise)) + leg.ball.z - .09;
+  const toes = Math.max(0, ...solid.filter(([a]) => a[1] < .25).map(([a]) => fixed.z - a[2])) + .2 * L / .82;
+  return Math.max(0, Math.min(stand.behind + apart - (fixed.z - lever.z) - far, stand.behind + apart - toes));
+}
+
 const at = (list, d) => ({ x: list[0][0] + d * list.dir[0], z: list[0][1] + d * list.dir[1] });
 
 // `kerb` is { height, distance }: how high, and how far from the start of the
@@ -51,12 +60,12 @@ export function planKerb({ skeleton, thing: given, load, start = [0, 0], yaw = 0
   const over = distance - (casters.z - casters.trail - fixed.z) + .05 - stop;
   const tip = s => hold * (1 - smooth((s - over) / .16)), common = { skeleton, thing, load, pusher, ground, ...rest };
   const point = d => { const p = at(route, d); return [p.x, p.z]; };
-  const up = distance - stop, room = seat && load > 0 ? 1 : 0,
-    approach = planPush({ ...common, route: [point(0), point(stop)], apart: s => .07 * room * smooth((s - stop + .7) / .6) });
+  const up = distance - stop, room = seat && load > 0 ? 1 : 0, gap = .07 * room - (need.foot ? tooFar(common, .07 * room) : 0),
+    approach = planPush({ ...common, route: [point(0), point(stop)], apart: s => gap * smooth((s - stop + .7) / .6) });
   // It rolls on from where it really came to rest.
   const begin = approach.duration + .3, again = begin + FOOT.end, halt = approach.read.position(begin);
   const climb = planPush({ ...common, route: [point(halt), point(distance + beyond)], tip, carry: .1,
-    slow: s => s < up + .05 ? .34 : Infinity, apart: s => .07 * room + (halt - stop) * (1 - smooth(s / .4)) + (.13 + .05 * room) * smooth(s / .3) - (.13 + .12 * room) * smooth((s - up - .5) / .5) });
+    slow: s => s < up + .05 ? .34 : Infinity, apart: s => .07 * room + (gap - .07 * room + halt - stop) * (1 - smooth(s / .4)) + (.13 + .05 * room) * smooth(s / .3) - (.13 + .12 * room) * smooth((s - up - .5) / .5) });
   const crossing = s => { let t = 0; while (t < climb.duration && climb.read.position(t) < s) t += .02; return again + t; };
   return { ...climb, parts: [approach, climb], begin, again, foot, hold, need, ground, length: halt, duration: again + climb.duration,
     // What the passenger sees coming, for `rideAlong`.
@@ -73,7 +82,7 @@ export function kerbMoment(plan, t) {
 }
 
 // Pull of the hands while the foot is on the lever.
-export const tippingPull = (plan, u) => -plan.need.pull * smooth((u - FOOT.press + .15) / .3) * (1 - smooth((u - FOOT.tipped + .35) / .5));
+export const tippingPull = (plan, u) => -plan.need.pull * smooth((u - FOOT.press + .55) / .75) * (1 - smooth((u - FOOT.tipped + .35) / .5));
 
 // Puts one foot on the lever, over the weight of the other leg, if it takes one.
 export function pressLever(skeleton, plan, body, object, u) {

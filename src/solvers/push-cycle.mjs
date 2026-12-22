@@ -43,10 +43,12 @@ export const PUSH_DEFAULTS = Object.freeze({
   settle: 0.12,           // s, holding the stopped rim before letting go
   restGrip: 0.35,         // grip while resting on the anchor
   style: 'semicircular',  // the way back of the hands, see RECOVERY
-  drop: 0.07,             // m, radial depth of the recovery path, or height of an 'arc'
+  drop: 0.07,             // m, depth below the rim of 'semicircular' and 'double-loop'
+  skim: 0.02,             // m, height of an 'arc' over the rim
   rise: 0.12,             // m, height of a loop over the rim
   outboard: 0.045,        // m, lateral clearance of the recovery path
   hop: 0.015,             // m, clearance when re-placing a hand on a stopped wheel
+  hold: false,            // re-place one hand at a time, as on a slope
 });
 
 // The four ways back described by Boninger et al. 2002, as metres from the rim
@@ -55,7 +57,7 @@ export const RECOVERY = Object.freeze({
   // Below the rim.
   semicircular: (t, o) => -o.drop * bump(t),
   // Back along the rim, just over it.
-  arc: (t, o) => o.drop * bump(t),
+  arc: (t, o) => o.skim * bump(t),
   // High over the rim.
   'single-loop': (t, o) => o.rise * bump(t),
   // Up over the rim first, then down below it to the next catch.
@@ -274,7 +276,6 @@ export function pushCycle(chair, segment, options = {}) {
   // backward pulls run front -> back. Pivots use what both directions allow.
   const back = Math.max(o.back, options.limits?.back ?? -Infinity);
   const front = Math.min(o.front, options.limits?.front ?? Infinity);
-  if (!(back < 0 && front > 0)) throw new RangeError('limits must straddle the top of the rim');
   let p = Infinity, q = Infinity;
   for (const s of SIDES) {
     if (gain[s] < EPS) continue;
@@ -282,6 +283,8 @@ export function pushCycle(chair, segment, options = {}) {
     else { p = Math.min(p, front / gain[s]); q = Math.min(q, -back / gain[s]); }
   }
   if (!Number.isFinite(p)) { p = -back; q = front; }
+  // Every stretch begins on top of the rim. Later strokes may begin ahead of it.
+  if (!(q > 0 && p + q > 5 * DEG)) throw new RangeError('limits leave no way to push from the top of the rim');
   const pivot = Math.abs(L) < EPS;
   const c = {
     p, q, A: p + q,
@@ -302,7 +305,7 @@ export function pushCycle(chair, segment, options = {}) {
   const tl = [];
   let t = 0, psi = 0, m = 0, grip = o.restGrip;
   const push = ph => { ph.t0 = t; ph.psi0 = psi; tl.push(ph); t += ph.T; psi += ph.dpsi || 0; };
-  const still = (kind, T, extra) => push({ kind, T, omega0: 0, omega1: 0, dpsi: 0, ...extra });
+  const still = (kind, T, extra) => push({ kind, T: extra.hop && o.hold ? 2 * T : T, omega0: 0, omega1: 0, dpsi: 0, ...extra });
 
   if (plan.mode !== 'still') {
     const first = plan.phases[0];
@@ -360,8 +363,9 @@ export function pushCycle(chair, segment, options = {}) {
   }
 
   // Hand law in the magnitude frame: {m, dm (rad/s), lift (signed radial), out, grip, contact}.
-  function handAt(ph, tau, w) {
-    const T = ph.T;
+  function handAt(ph, share, w, side) {
+    const T = ph.T, turns = ph.hop && o.hold;
+    const tau = turns ? clamp(2 * share - (side === 'L' ? 0 : 1), 0, 1) : share;
     if (ph.kind === 'push' || ph.kind === 'brake') {
       const mm = ph.mA + (w.psi - ph.psi0);
       let gr = 1;
@@ -389,11 +393,11 @@ export function pushCycle(chair, segment, options = {}) {
     // Stopped wheel: grasp, settle, rest (hand on rim) or reach/return (hand hops over the rim).
     const s5 = S5(tau);
     const mm = lerp(ph.mA, ph.mB, s5);
-    const dm = ((ph.mB - ph.mA) * dS5(tau)) / T;
-    const hop = ph.hop ? bump(tau) : 0;
+    const dm = ((ph.mB - ph.mA) * dS5(tau)) / T * (turns ? 2 : 1);
+    const hop = ph.hop ? bump(tau) : 0, other = turns ? bump(clamp(2 * share - (side === 'L' ? 1 : 0), 0, 1)) : 0;
     return { m: mm, dm, lift: ph.hop ? o.hop * hop : 0, out: ph.hop ? o.hop * hop : 0,
       // A hopping hand is on the rim only at the instants it leaves and lands.
-      grip: lerp(ph.gA, ph.gB, s5), contact: ph.hop ? tau <= 0 || tau >= 1 : !!ph.contact, phase: ph.kind };
+      grip: lerp(lerp(ph.gA, ph.gB, s5), 1, other), contact: ph.hop ? tau <= 0 || tau >= 1 : !!ph.contact, phase: ph.kind };
   }
 
   function sample(u) {
@@ -407,7 +411,6 @@ export function pushCycle(chair, segment, options = {}) {
     const ph = locate(time);
     const tau = ph.T > 0 ? clamp((time - ph.t0) / ph.T, 0, 1) : 1;
     const w = ph.dpsi ? wheelAt(ph, tau) : { psi: ph.psi0, omega: 0, alpha: 0 };
-    const h = handAt(ph, tau, w);
     const frac = Theta > EPS ? w.psi / Theta : 0;
     const out = {
       u: uu, time,
@@ -418,7 +421,7 @@ export function pushCycle(chair, segment, options = {}) {
       phase: time <= 0 ? 'rest' : ph.kind,
     };
     for (const s of SIDES) {
-      const k = dir[s] * gain[s];
+      const k = dir[s] * gain[s], h = handAt(ph, tau, w, s);
       const angle = k * h.m;
       const active = gain[s] > EPS;
       const lift = active ? h.lift : 0, side = active ? h.out : 0;
