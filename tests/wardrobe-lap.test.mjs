@@ -146,7 +146,7 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
   });
 
   // What the wearer sits on is pressed flat out of sight. All the rest of a
-  // skirt lies beneath the coat, short of a few stitches in a pleat.
+  // skirt lies beneath the coat.
   test(file + ' a coat lies over a skirt on the lap', () => {
     for (const [coat, skirt] of [['blazer', 'a_line_skirt'], ['peacoat', 'pencil_skirt'], ['peacoat', 'pleated_skirt']]) {
       const figure = wear('athletic', coat, skirt);

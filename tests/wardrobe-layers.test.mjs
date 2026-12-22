@@ -118,7 +118,15 @@ for (const file of folder ? await readdir(folder) : []) {
           assert.ok(at(tip).distanceTo(steady ? eye : horn) < (steady ? .08 : .05), 'hand lost its target');
         }
       }
-      motion.unbutton(1);
+      // Half open and open, the fronts stay sewn to the quarters below them.
+      const tail = panel(figure, 'tails');
+      for (const time of [.62, 1]) {
+        motion.unbutton(time);
+        for (let k = 0; k <= cols; k++) {
+          const quarter = tail.mesh.localToWorld(tail.mesh.getVertexPosition(tail.data.forepart.first + k, new Vector3()));
+          assert.ok(quarter.distanceTo(world(first + k)) < .001, 'the front tore from its quarter at ' + time);
+        }
+      }
       const seated = { hip_l: { raise: 90 }, hip_r: { raise: 90 }, knee_l: { flex: 90 }, knee_r: { flex: 90 } };
       for (const joints of [seated, {}]) {
         figure.setPose({ joints });

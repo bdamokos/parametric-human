@@ -202,8 +202,7 @@ for (const bottom of ['trousers', 'pleated_skirt']) {
       for (const joints of [standing, step, bending, seated]) {
         figure.setPose({ joints });
         motion.step(1 / 30);
-        // What the seat presses together under the thighs stays out of sight. A
-        // few pleats still poke at the coat beside a raised knee.
+        // What the seat presses together under the thighs stays out of sight.
         const raised = joints === bending || joints === seated;
         const lowest = raised ? figure.bones.thigh_l.getWorldPosition(new Vector3()).y - .07 : -Infinity;
         const hits = crossings(layer, [mesh]).filter(({ point }) => point.y > lowest);
