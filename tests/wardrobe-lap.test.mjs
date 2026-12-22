@@ -67,6 +67,25 @@ test('sitting straight down and sitting by way of other poses leave the same lap
   assert.deepEqual(copy(direct), copy(wandering));
 });
 
+// A crowd bake or a hand that feels for the clothes may read the level that is
+// not on display. It found the cloth of the standing figure there.
+test('a level that is not on display reads as it would lie on display', () => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['breton', 'a_line_skirt', 'derby'], level: 'live' });
+  const read = level => figure.lod[level].filter(m => m.material.name.startsWith('Garment_')).map(m => m.geometry.attributes.position.array.slice());
+  for (const shown of [0, 1]) {
+    figure.setLOD(1 - shown);
+    figure.setPose(sit());
+    const wanted = read(1 - shown);
+    figure.setPose({});
+    figure.setLOD(shown);
+    figure.setPose(sit());
+    const before = read(shown), hidden = read(1 - shown);
+    assert.ok(hidden.every((array, i) => array.every((v, j) => Math.abs(v - wanted[i][j]) < .002)), 'LOD' + (1 - shown) + ' lies elsewhere while hidden');
+    assert.ok(read(shown).every((array, i) => array.every((v, j) => v === before[i][j])), 'reading LOD' + (1 - shown) + ' moved LOD' + shown);
+  }
+  figure.dispose();
+});
+
 test('clothes prepared between frames fall as they do when the pose asks for them', async () => {
   const [prepared, plain] = [0, 1].map(() => {
     const figure = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] });
@@ -87,6 +106,16 @@ test('clothes prepared between frames fall as they do when the pose asks for the
   const solving = performance.now() - start - ready;
   assert.deepEqual(copy(prepared), copy(plain));
   assert.ok(ready < .5 * solving, 'still ' + ready + ' ms of ' + solving);
+  // Named poses are ready after a small part of that work.
+  const [all, named] = [frames, assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] })];
+  release(named);
+  frames = 100;
+  await prepareClothes(named, { budget: 20, wait, poses: [sit(77, 101)] });
+  assert.ok(frames - 100 < .5 * all, 'one pose takes ' + (frames - 100) + ' of ' + all + ' slices');
+  const asked = performance.now();
+  named.setPose(sit(77, 101));
+  assert.ok(performance.now() - asked < .5 * solving, 'a named pose still has folds to solve');
+  assert.deepEqual(copy(named), copy(plain));
   const stopped = new AbortController();
   stopped.abort();
   assert.equal(await prepareClothes(plain, { signal: stopped.signal, wait }), false);

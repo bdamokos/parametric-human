@@ -68,6 +68,18 @@ function largestStep(human, frames) {
   return most;
 }
 
+test('a bag stays where it is when the level changes', () => {
+  for (const id of ['crossbody_bag', 'messenger_bag']) {
+    const human = assembleHuman(syntheticHuman(), { wardrobe: ['breton', 'maxi_skirt'], accessories: [id], pose: poses.seated });
+    const near = positions(human);
+    human.setLOD(1);
+    human.setPose(poses.seated);
+    const most = Math.max(...positions(human).map((array, i) => array.reduce((far, v, k) => Math.max(far, Math.abs(v - near[i][k])), 0)));
+    assert.ok(most < .005, id + ' moves ' + most);
+    human.dispose();
+  }
+});
+
 test('a bag makes room for an arm little by little', () => {
   for (const id of ['crossbody_bag', 'messenger_bag', 'document_bag']) {
     const human = assembleHuman(syntheticHuman(), { wardrobe: ['basic_top', 'trousers'], accessories: [id] });
