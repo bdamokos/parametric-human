@@ -75,9 +75,14 @@ def weights(source, w, names):
     for side, ids in (('l', left), ('r', right)):
         below = [i for name, i in column.items() if name.endswith('_'+side) and name.startswith(('lowerarm', 'hand'))]
         rows = np.zeros((len(ids), len(names)))
+        # A vertex has room for four joints. The spine and neck share what the shoulder leaves.
+        among, places = spine[ids], 4-(share[:, 1:] > 0).sum(axis=1).clip(max=3)
+        ordered = -np.sort(-among, axis=1)
+        among = np.maximum(among-ordered[np.arange(len(ids)), places][:, None], 0)
+        among /= among.sum(axis=1, keepdims=True)
         for part, amount in zip(table['parts'], share.T):
             if part == 'trunk':
-                rows[:, trunk] += amount[:, None]*spine[ids]
+                rows[:, trunk] += amount[:, None]*among
             elif part == 'arm':
                 far = w[ids][:, below]
                 near = np.maximum(w[ids, column['upperarm_'+side]], 1e-6)
