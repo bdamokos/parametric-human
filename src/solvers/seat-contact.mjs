@@ -122,7 +122,7 @@ export function seatBottom(skeleton, seat, forward, length) {
 // Every face also fills the cells just beside it, which short steps may pass.
 const cell = .03, stride = .012, far = .5, sheet = .015;
 function triangleGrid(faces) {
-  const cells = new Map(), key = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + z + 512;
+  const cells = new Map(), empty = new Map(), key = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + z + 512;
   const at = v => Math.floor(v / cell);
   faces.forEach((f, t) => {
     const lo = [0, 1, 2].map(a => at(Math.min(f[a], f[a + 3], f[a + 6]) - .5 * stride)), hi = [0, 1, 2].map(a => at(Math.max(f[a], f[a + 3], f[a + 6]) + .5 * stride));
@@ -135,7 +135,7 @@ function triangleGrid(faces) {
   // How far the point lies under the outermost sheet of cloth along a ray. A
   // face that turns away is a way out. The next sheet belongs to the same
   // clothes while it follows closely, past that comes another limb.
-  return (o, d) => {
+  const ray = (o, d) => {
     const hits = [], seen = new Set();
     let last;
     for (let s = 0; s <= far; s += stride) {
@@ -165,6 +165,13 @@ function triangleGrid(faces) {
     }
     return depth;
   };
+  // A cell without a face lies on one side of the cloth as a whole.
+  return { ray, open(p, clear) {
+    const k = key(at(p.x), at(p.y), at(p.z));
+    if (cells.has(k)) return false;
+    if (!empty.has(k)) empty.set(k, clear(p));
+    return empty.get(k);
+  } };
 }
 
 // The clothed trunk and legs as they are posed now.
@@ -234,9 +241,10 @@ export function clothedBody(skeleton) {
           || Math.min(p[a + 2], p[b + 2], p[c + 2]) > max.z || Math.max(p[a + 2], p[b + 2], p[c + 2]) < min.z) continue;
         near.push([p[a], p[a + 1], p[a + 2], p[b], p[b + 1], p[b + 2], p[c], p[c + 1], p[c + 2]]);
       }
-      const ray = triangleGrid(near);
+      const { ray, open } = triangleGrid(near), clear = p => ways.some(way => !ray(p, way));
       const inside = Object.assign(point => {
         let least = far;
+        if (open(point, clear)) return 0;
         for (const way of ways) {
           const depth = ray(point, way);
           if (depth < least) [least, inside.way] = [depth, way];
@@ -249,10 +257,10 @@ export function clothedBody(skeleton) {
   };
 }
 
-// The points of the lower arm and the hand that stand out furthest to any side,
-// ring by ring, sleeves included, as they are posed now. The choice holds while
-// the arm turns.
-const around = Array.from({ length: 16 }, (_, i) => [Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)]), ring = .008;
+// The points of the lower arm and the hand that stand out furthest, sleeves
+// included, as they are posed now: ring by ring to each side, and within each
+// sector for the hollows of a fold. The choice holds while the arm turns.
+const around = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]), ring = .008, sectors = 20;
 export function armOutline(skeleton, side) {
   const at = name => new Vector3().setFromMatrixPosition(skeleton.getBoneByName(name + '_' + side).matrixWorld);
   const [shoulder, elbow, wrist, finger] = ['upperarm', 'lowerarm', 'hand', 'middle_01'].map(at);
@@ -268,16 +276,17 @@ export function armOutline(skeleton, side) {
       const { from, x, y, z, rings } = links[q.copy(p).sub(wrist).dot(fore) > 0 ? 2 : q.copy(p).sub(elbow).dot(fore) > 0 ? 1 : 0];
       const row = Math.floor(q.copy(p).sub(from).dot(y) / ring), a = q.dot(x), b = q.dot(z);
       let best = rings.get(row);
-      if (!best) rings.set(row, best = around.map(() => ({ out: -Infinity, part: null, i: 0 })));
-      for (let k = 0; k < 16; k++) {
-        const out = a * around[k][0] + b * around[k][1];
-        if (out > best[k].out) { best[k].out = out; best[k].part = part; best[k].i = i; }
+      if (!best) rings.set(row, best = Array.from({ length: 8 + sectors }, () => ({ out: -Infinity, part: null, i: 0 })));
+      const sector = 8 + Math.floor((Math.atan2(b, a) / (2 * Math.PI) + .5) * sectors * .9999);
+      for (let k = 0; k < 9; k++) {
+        const n = k < 8 ? k : sector, out = k < 8 ? a * around[k][0] + b * around[k][1] : Math.hypot(a, b);
+        if (out > best[n].out) { best[n].out = out; best[n].part = part; best[n].i = i; }
       }
     }
   }
   const marks = [];
   for (const [k, { rings }] of links.entries()) for (const best of rings.values()) for (const [n, { part, i }] of best.entries()) {
-    if (!best.some((other, m) => m < n && other.part === part && other.i === i)) marks.push({ part, i, hand: k === 2, p: new Vector3() });
+    if (part && !best.some((other, m) => m < n && other.part === part && other.i === i)) marks.push({ part, i, hand: k === 2, p: new Vector3() });
   }
   let fresh = true;
   return () => {

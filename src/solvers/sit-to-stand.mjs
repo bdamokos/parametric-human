@@ -280,8 +280,10 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
     const palm = palmFrame(arm.hand, tangent, normal.clone().negate());
     if (!rail) palm.premultiply(rotation(across, dir * .177)).premultiply(rotation(tangent, -dir * .212));
     position = reach(chain, target, palm, 0);
+    let lifted = false;
     const correct = () => {
       let gap = patchGap(skeleton, side[0], surface);
+      if (lifted) return gap;
       for (let i = 0; i < 4 && Number.isFinite(gap) && Math.abs(gap) > .00001; i++) {
         target.addScaledVector(normal, -gap);
         position = reach(chain, target, palm, 0);
@@ -298,8 +300,9 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
       palm.copy(flat).premultiply(rotation(across, dir * raise / span));
       return reach(chain, target.copy(landed).addScaledVector(normal, raise), palm, 0);
     }, false, 1, .02 * L);
-    if (chain.swing || !target.equals(landed)) gap = drapeFingers(skeleton, side, surface, rail, correct, L);
-    const supported = Math.abs(gap) < .001 && position.distanceTo(target) < .001;
+    lifted = !target.equals(landed);
+    if (chain.swing || lifted) gap = drapeFingers(skeleton, side, surface, rail, correct, L);
+    const supported = Math.abs(gap) < (lifted ? .01 : .001) && position.distanceTo(target) < .001;
     const contact = supported ? (rail ? 'armrest' : 'thigh') : null;
     const measured = rail ? gap + position.y - target.y : gap;
     return { position: rail && release ? target : position, palm, contact, normal, swing: chain.swing, gap: Number.isFinite(measured) ? measured : null };
@@ -362,8 +365,8 @@ export function evaluateSitToStandPose(skeleton, plan, seconds) {
   const clothes = clothedBody(skeleton), hands = {};
   for (const side of sides) hands[side] = supportHand(skeleton, rig, side, plan, motion, body, clothes);
   // A released arm clears the clothes and ends at its rest pose. The hands
-  // meet the lap from above, so contact at the sides eases in as they leave.
-  const free = side => Math.sqrt(ramp(hands[side].release ?? 0, 0, 1));
+  // leave the lap upwards, so contact at the sides eases in once they are past.
+  const free = side => ramp(hands[side].release ?? 0, .55, 1);
   solveArmClearance(skeleton, { left: free('left'), right: free('right') });
   for (const side of sides) {
     if (hands[side].release) hands[side].position = at(rig[side].hand.b);
