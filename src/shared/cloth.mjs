@@ -176,11 +176,6 @@ export function registerMotion(figure, clothes) {
     trunk.note();
     arms.note();
   }
-  // What the clothes can solve before a pose needs it, in short steps.
-  function* ahead(level) {
-    for (const { sleeves } of clothes) if (sleeves?.ahead) yield* sleeves.ahead(level);
-    yield* layers.ahead(level);
-  }
   function release() {
     for (const level of sleeved) for (const hook of clothes) hook.sleeves?.release(level);
     sleeved.clear();
@@ -216,6 +211,7 @@ export function registerMotion(figure, clothes) {
   }
   // Every fold solved at fixed poses, in short steps.
   function* ahead(level) {
+    for (const { sleeves } of clothes) yield* sleeves?.ahead?.(level) ?? [];
     for (const hook of clothes) yield* hook.ahead?.(level) ?? [];
     yield* layers.ahead(level);
   }
