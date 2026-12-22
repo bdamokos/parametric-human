@@ -372,6 +372,76 @@ for (const file of files) for (const wardrobe of [['basic_top', 'basic_shorts'],
   });
 }
 
+// Largest step of the sight line in degrees at 60 frames a second.
+function widestGlance(human, frame, from, to) {
+  let worst = 0, before = null;
+  for (let i = Math.round(from * 60); i <= to * 60; i++) {
+    human.setPose(frame(i / 60));
+    const now = direction(human.bones.eye_l);
+    if (before) worst = Math.max(worst, now.angleTo(before) * 180 / Math.PI);
+    before = now;
+  }
+  return worst;
+}
+
+test('the eyes never snap when a head turn is let go, whether or not the pose below sets them', t => {
+  const human = assembleHuman(syntheticHuman());
+  t.after(() => human.dispose());
+  const turned = createChannelMixer({ layers });
+  turned.claim('task', { channels: ['gaze', 'head'], at: 1, until: 3 });
+  for (const base of [{}, { eyes: { yaw: 4 } }]) {
+    const step = widestGlance(human, t => turned.mix(t, base, { task: { joints: { head: { yaw: 35 } } } }), .9, 4.5);
+    assert.ok(step < 3.5, 'step ' + step);
+  }
+  // A head pose over a head that follows a target. Nobody claims the gaze.
+  const over = createChannelMixer({ layers });
+  over.claim('task', { channels: ['head'], at: 1, until: 6 });
+  over.claim('grammar', { channels: ['head'], at: 3, until: 4 });
+  const frames = { task: { gaze: [-1, 1.5, 2] }, grammar: { joints: { head: { yaw: 20 } } } };
+  for (const base of [{}, { eyes: { yaw: 4 } }]) {
+    const step = widestGlance(human, t => over.mix(t, base, frames), .9, 7.5);
+    assert.ok(step < 3.5, 'step ' + step);
+  }
+});
+
+test('a beat moves the arms of a seated, kneeling or floor-sitting figure too', t => {
+  const human = assembleHuman(syntheticHuman());
+  t.after(() => human.dispose());
+  const mixer = createChannelMixer({ layers });
+  mixer.claim('beat', { channels: ['arms'], at: 0 });
+  const hand = pose => { human.setPose(pose); return human.bones.hand_l.getWorldPosition(new Vector3()); };
+  for (const base of [{ seat: true, surfaceY: .45 }, { base: 'kneel' }, { base: 'floor_sit' }]) {
+    const beat = { joints: { elbow_l: { flex: 25 } } };
+    assert.ok(hand(mixer.mix(2, base, { beat })).distanceTo(hand(base)) > .06, JSON.stringify(base));
+  }
+});
+
+test('sentences in a row keep the same share of a smile', () => {
+  const mixer = createChannelMixer({ layers: { speech: { undertone: .6 }, task: {} } });
+  for (let i = 0; i < 5; i++) mixer.claim('speech', { channels: ['mouth'], at: 2 * i, until: 2 * i + 2 });
+  const smile = t => mixer.mix(t, { morphs: { expr_smile_duchenne: .5 } }).morphs.expr_smile_duchenne;
+  for (let t = 1; t < 10; t += .05) assert.ok(Math.abs(smile(t) - .3) < .005, String(smile(t)));
+});
+
+test('a layer that changes its mode replays as it played', () => {
+  const mixer = createChannelMixer({ layers: { a: {} } }), frames = { a: { joints: { head: { yaw: 10 } } } };
+  mixer.claim('a', { channels: ['head'], at: 0, until: 2 });
+  mixer.layer('a', { mode: 'add' });
+  mixer.claim('a', { channels: ['head'], at: 4, until: 6 });
+  const replay = createChannelMixer({ layers: { a: {} }, log: JSON.parse(JSON.stringify(mixer.log)) });
+  const yaw = (m, t) => m.mix(t, { joints: { head: { yaw: 7 } } }, frames).joints.head.yaw;
+  assert.deepEqual([yaw(mixer, 1), yaw(mixer, 5)], [10, 17]);
+  assert.deepEqual([yaw(replay, 1), yaw(replay, 5)], [10, 17]);
+});
+
+test('after seeking back, a live claim starts from the frame on screen', () => {
+  const mixer = createChannelMixer({ live: true, layers: { task: {} } });
+  mixer.mix(20);
+  mixer.mix(5);
+  mixer.claim('task', { channels: ['head'], at: 4 });
+  assert.equal(mixer.log[0].at, 5);
+});
+
 test('every region has a fade', () => {
   for (const name of [...expression, 'gaze', 'root', 'head', 'neck', 'spine', 'pelvis', 'hip_l', 'wrist_r', 'hand_l']) {
     assert.ok(CHANNEL_REGIONS[channelRegion(name)] > 0, name);

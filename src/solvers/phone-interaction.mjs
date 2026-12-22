@@ -2,6 +2,7 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { solveHandChain, solveFingerGrasp } from './hand-ik.mjs';
 import { createIdleLife } from './idle-life.mjs';
+import { sampleHandTremor, sampleMotorNoise } from './motor-variability.mjs';
 
 const V = (...xyz) => new Vector3(...xyz);
 const at = joint => joint.getWorldPosition(V());
@@ -100,7 +101,7 @@ export function samplePhoneGesture(
   const stroke = frac(t * 0.81),
     swipe = smoothstep(stroke, 0.08, 0.51) - smoothstep(stroke, 0.6, 0.98);
   const taps = {};
-  let roll = 0.015 * Math.sin(t * 1.53);
+  let roll = 0.009 * sampleMotorNoise(t, { seed: 'phone', slowest: 0.1, fastest: 1.6 }).value;
   if (mode === 'scroll') {
     taps[hand] = {
       u: 0.5 + signOf(hand) * (0.09 + 0.085 * Math.sin(Math.PI * swipe)),
@@ -504,11 +505,14 @@ export function createPhoneInteraction(figure, phone, defaults = {}) {
     const centre = at(bones.neck_01).addScaledVector(
       V(
         both || pointing ? 0 : -signOf(holder) * 0.115,
-        plan.filming ? -0.02 : camera ? 0.155 : -0.28 + 0.005 * Math.sin(t * 1.72),
+        plan.filming ? -0.02 : camera ? 0.155 : -0.28,
         camera ? 0.815 : 0.755
       ).applyQuaternion(root.getWorldQuaternion(new Quaternion())),
       reach
     );
+    // The hand that holds it is alive. A second hand steadies it.
+    const hold = sampleHandTremor(t, { seed: defaults.seed, side: holder[0], load: 0.2, support: both || pointing ? 0.4 : 0 });
+    centre.add(V(...hold.position).applyQuaternion(root.getWorldQuaternion(new Quaternion())));
     const q = rotation.clone().multiply(turn(Z, landscape ? (signOf(active) * Math.PI) / 2 : 0));
     const world = p => p.clone().applyQuaternion(q).add(centre);
     const goals = {};

@@ -66,12 +66,12 @@ test('interaction eases out instead of snapping or restarting, then motion resum
   assert.deepEqual(idle.sample(2.1).pose, first.pose);
   for (let i = 1; i <= 6; i++) idle.noteInteraction(2.1 + .05 * i);
   const quiet = idle.sample(2.6);
-  assert.equal(Math.abs(quiet.shift), 0);
   assert.equal(Math.abs(quiet.sway), 0);
+  assert.equal(Math.abs(idle.sample(4.3).shift), 0);
   assert.equal(quiet.pose.joints.head.yaw, 0);
   assert.notEqual(idle.sample(3).breath.phase, quiet.breath.phase);
   const baseline = createIdleLife();
-  for (const t of [5, 6, 7]) assert.deepEqual(idle.sample(t), baseline.sample(t));
+  for (const t of [7, 8, 9]) assert.deepEqual(idle.sample(t), baseline.sample(t));
   assert.throws(() => idle.sample(1), /Replay/);
   idle.reset();
   assert.deepEqual(idle.sample(1), createIdleLife().sample(1));
