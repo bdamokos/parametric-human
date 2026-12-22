@@ -198,6 +198,7 @@ export function createGarmentMotion(figure) {
       frame.hidden = !piece.mesh.visible;
       if (!frame.hidden) {
         piece.surface.save();
+        for (const apply of piece.apply) if (apply.fit?.()) active.push(apply);
         active.push(piece.surface);
       }
       for (const apply of piece.apply) apply(frame);

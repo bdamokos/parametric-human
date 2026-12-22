@@ -402,7 +402,7 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
   // What one arm moves: vertices of each mesh, and for every solved turn how
   // far each goes from its skinned place against the chest.
   function hold(side) {
-    const source = poses[side], work = prepare(source), at = [0, 0, 0];
+    const source = poses[side], work = prepare(source);
     const cloths = [work.cage, work.shell];
     const parts = [...cloths.map(({ mesh, all }) => part(mesh, all, true, source)), ...work.trims.map(([mesh, rider]) => part(mesh, rider.on, false, source))];
     const solve = turn => {
@@ -412,12 +412,12 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
       return [...cloths.map(cloth => shade(cloth, joints)), ...work.trims.map(([, rider]) => Float32Array.from(shifted(rider)))];
     }, grid = poseGrid(axes, solve, { period: [0, 0, 360], simplex: true });
     return {
-      hang(lift, closed) {
+      hang([x, y, twist, lift, closed], mesh) {
         const near = [];
-        grid.around(source.read(at), (shape, weight) => near.push([shape, lift * weight]));
-        parts.forEach((part, i) => part.hang(near.map(([shape, weight]) => [shape[i], weight]), closed));
+        grid.around([x, y, twist], (shape, weight) => near.push([shape, lift * weight]));
+        parts.forEach((part, i) => { if (!mesh || part.mesh === mesh) part.hang(near.map(([shape, weight]) => [shape[i], weight]), closed); });
       },
-      release() { for (const part of parts) part.release(); },
+      release(mesh) { for (const part of parts) if (!mesh || part.mesh === mesh) part.release(); },
     };
   }
 
@@ -437,7 +437,8 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
   // vertex how far it goes and, on a shaded part, how its normal changes.
   // On an arm closed at the elbow the forearm presses the side of the upper
   // sleeve that it lies on, and the cloth there gives way to it by half.
-  function part({ geometry }, ids, shaded, { joint, along }) {
+  function part(mesh, ids, shaded, { joint, along }) {
+    const { geometry } = mesh;
     const { position, normal, skinIndex: { array: joints }, skinWeight: { array: weights } } = geometry.attributes;
     const saved = new Float32Array(3 * ids.length), light = shaded && new Float32Array(saved.length), row = shaded ? 6 : 3;
     // Four joints at most, and most of the cloth by the chest needs fewer.
@@ -459,9 +460,12 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
         else { to[k] = from[i]; to[k + 1] = from[i + 1]; to[k + 2] = from[i + 2]; }
       }
     }
+    let hung = false;
     return {
+      mesh,
       hang(near, closed) {
         const a = position.array, b = normal.array;
+        hung = true;
         copy(a, saved);
         if (shaded) copy(b, light);
         D.fill(0);
@@ -494,6 +498,8 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
         if (shaded) normal.needsUpdate = true;
       },
       release() {
+        if (!hung) return;
+        hung = false;
         copy(saved, position.array, true);
         position.needsUpdate = true;
         if (!shaded) return;
@@ -505,25 +511,35 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
 
   const arms = [], up = new Vector3(), along = new Vector3(), fore = new Vector3(), origin = new Vector3();
   const point = (out, name) => out.setFromMatrixPosition(bones[name].matrixWorld);
-  let active = [];
+  // How both arms are raised and turned, and how far each lies closed.
+  function read() {
+    point(up, 'neck_01').sub(point(origin, 'spine_01')).normalize();
+    return ['l', 'r'].map((side, i) => {
+      const rise = up.dot(point(along, 'lowerarm_' + side).sub(point(origin, 'upperarm_' + side)).normalize());
+      const lift = smoothstep(rise, -.86, -.42);
+      if (!lift) return [0, 0, 0, 0, 0];
+      point(fore, 'hand_' + side).sub(point(origin, 'lowerarm_' + side)).normalize();
+      return [...poses[i].read([]), lift, .5 * smoothstep(-fore.dot(along), .5, .85)];
+    });
+  }
+  function hang(turns, mesh) {
+    still.multiplyMatrices(skeleton.bones[chest].matrixWorld, skeleton.boneInverses[chest]).invert();
+    fresh.fill(0);
+    turns.forEach((turn, i) => { if (turn[3]) (arms[i] ??= hold(i)).hang(turn, mesh); });
+  }
+  function release(mesh) {
+    for (const i of [1, 0]) arms[i]?.release(mesh);
+  }
+  let posed;
   return {
-    release() {
-      for (const arm of active.reverse()) arm.release();
-      active = [];
-    },
-    hang() {
-      still.multiplyMatrices(skeleton.bones[chest].matrixWorld, skeleton.boneInverses[chest]).invert();
-      fresh.fill(0);
-      point(up, 'neck_01').sub(point(origin, 'spine_01')).normalize();
-      for (const [i, side] of ['l', 'r'].entries()) {
-        const rise = up.dot(point(along, 'lowerarm_' + side).sub(point(origin, 'upperarm_' + side)).normalize());
-        const lift = smoothstep(rise, -.86, -.42);
-        if (!lift) continue;
-        const arm = arms[i] ??= hold(i);
-        point(fore, 'hand_' + side).sub(point(origin, 'lowerarm_' + side)).normalize();
-        arm.hang(lift, .5 * smoothstep(-fore.dot(along), .5, .85));
-        active.push(arm);
-      }
+    release,
+    hang() { hang(posed = read()); },
+    // A driver of the skeleton can raise an arm without calling setPose.
+    get turned() { return read().some((turn, i) => turn.some((v, k) => Math.abs(v - posed[i][k]) > (k < 3 ? .02 : 1e-4))); },
+    // Lay one mesh anew for the present skeleton.
+    press(mesh) {
+      release(mesh);
+      hang(read(), mesh);
     },
   };
 }

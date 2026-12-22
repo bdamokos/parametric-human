@@ -40,7 +40,7 @@ export function upper(spec) {
         : limbLength(figure, 'upperarm_', 'lowerarm_', sleeve);
       const restore = [], fits = [], motion = sleeveData(figure, spec);
       const firstPanel = motionPanels(figure).length, levels = [], arms = [];
-      let web;
+      let web, panels;
       const watches = new Set((recipe.accessories ?? []).filter(a => /watch$|^fitness_band$/.test(a.id ?? a))
         .map(a => a.socket ?? 'wrist_l'));
       for (const level of [0, 1]) {
@@ -104,9 +104,24 @@ export function upper(spec) {
               if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile, sleeveFabric(spec));
             }
             for (const panel of sleeves) {
-              panel.data = elbowFit(panel, drapes);
-              arms.push(...panel.data);
+              const { mesh } = panel, data = elbowFit(panel, drapes);
+              arms.push(...data);
+              let dirty = false;
+              // Bring the armhole up to date with a skeleton that moved
+              // since the last pose. Keep is called before any cloth moves.
+              data.refit = keep => {
+                if (!dirty && !web.turned) return false;
+                keep();
+                dirty = true;
+                for (const arm of data) arm.release();
+                web.press(mesh);
+                for (const arm of data) arm.hang();
+                return true;
+              };
+              data.settled = () => { dirty = false; };
+              panel.data = data;
             }
+            panels = sleeves;
             sleeves = null;
           }
           release();
@@ -120,6 +135,7 @@ export function upper(spec) {
           for (const fit of fits) fit.afterPose(state);
           web.hang();
           for (const arm of arms) arm.hang();
+          for (const { data } of panels) data.settled();
         },
         dispose() { for (const undo of restore.reverse()) undo(); },
       };

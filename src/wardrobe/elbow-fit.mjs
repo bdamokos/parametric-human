@@ -4,7 +4,7 @@ import { poseGrid } from '../shared/pose-grid.mjs';
 import { radius, sleeveShell } from './sleeve-shell.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
-const { sin, cos, abs, min, max, hypot, atan2, floor, PI, sqrt } = Math;
+const { sin, cos, acos, abs, min, max, hypot, atan2, floor, PI, sqrt } = Math;
 const DEG = PI / 180;
 
 // Read the cut sleeve in its own coordinates: t from the elbow along the
@@ -133,6 +133,14 @@ export function elbowDrape({ bones }, arm, profile, fabric) {
       const twist = 2 * atan2(rest.x * axis.x + rest.y * axis.y + rest.z * axis.z, rest.w);
       const roll = (twist - 2 * PI * Math.round(twist / (2 * PI))) * smoothstep(degrees, 20, 60);
       return abs(roll) < .05 ? 0 : roll;
+    },
+    // Where a driver swings the forearm out of the plane of the hinge, the
+    // limbs meet on one side of the crook first. Fold the cloth for a closer
+    // bend, so that it leaves them room there.
+    closer(degrees, turn) {
+      rest.copy(hangs[0]).multiply(bend.setFromAxisAngle(X, -degrees * DEG)).multiply(straight).invert().multiply(turn);
+      const swing = 2 * acos(min(1, hypot(rest.x * axis.x + rest.y * axis.y + rest.z * axis.z, rest.w))) / DEG;
+      return .5 * max(0, swing - 1) * smoothstep(degrees, 50, 85);
     },
   };
 }
@@ -344,12 +352,12 @@ export function elbowFit({ mesh, data }, drapes) {
       const { grid, blend, ids } = region(), degrees = ids.length ? max(drape.bend(), bends[0]) : bends[0];
       if (degrees === pressed) return pressed;
       if (degrees > bends[0]) {
-        grid.blend([degrees], blend);
         m.multiplyMatrices(bones[stem[0]].matrixWorld, boneInverses[stem[0]]).invert();
         low.multiplyMatrices(bones[stem[1]].matrixWorld, boneInverses[stem[1]]).premultiply(m);
         spin.setFromRotationMatrix(m.extractRotation(low));
         for (const k of ['x', 'y', 'z', 'w']) spin[k] = Math.round(spin[k] * 1e5) / 1e5;
         const roll = drape.roll(degrees, spin);
+        grid.blend([degrees + drape.closer(degrees, spin)], blend);
         if (roll) unwind(blend, roll);
         carry(blend);
       } else restore();
@@ -380,7 +388,7 @@ export function elbowFit({ mesh, data }, drapes) {
         pressed = press();
       },
       release() {
-        if (pressed > bends[0]) restore();
+        if (pressed !== null) restore();
         pressed = null;
       },
       get contact() { return region().ids; },

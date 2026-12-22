@@ -61,6 +61,24 @@ export function sleeveMotion({ bones }, mesh, data, moving) {
       }
     }
   }
+  // Where the skeleton has moved since the last pose, lay the armhole for it
+  // before anything else moves, and give the posed cloth back afterwards.
+  let kept, moved = false;
+  apply.fit = () => {
+    moved = data.refit(() => {
+      kept ??= [position, normal].map(({ array }) => new Float32Array(array.length));
+      kept[0].set(position.array);
+      kept[1].set(normal.array);
+    });
+    return moved;
+  };
+  apply.restore = () => {
+    if (!moved) return;
+    moved = false;
+    position.array.set(kept[0]);
+    normal.array.set(kept[1]);
+    position.needsUpdate = normal.needsUpdate = true;
+  };
   apply.shade = () => {
     const n = normal.array;
     for (const { shading, light } of sleeves) for (let j = 0, e = 0; j < shading.length; j++, e += 3) {
