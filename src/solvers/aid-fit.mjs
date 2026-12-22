@@ -138,7 +138,9 @@ export function fitAid({ skeleton }, type = 'stick', { elbow, length, offset = 0
   // and pad go.
   if (base.cuff) {
     const { elbow, hand } = lever(aid, 'left', arms), along = hand.wrist.clone().sub(elbow).normalize(), centre = elbow.clone().addScaledVector(along, base.cuff.below + .025);
-    aid.cuff = { ...base.cuff, centre: centre.toArray(), radius: .046 * arms.scale };
+    // The flesh of a forearm lies a little outside and behind its bones.
+    centre.add(new Vector3(.017, 0, -.006).multiplyScalar(arms.scale));
+    aid.cuff = { ...base.cuff, centre: centre.toArray(), radius: .048 * arms.scale };
   }
   if (base.pad) aid.pad = { ...base.pad, height: armpit(shoulder, 'left', arms, new Quaternion()).distanceTo(new Vector3(arms.half + out, 0, ahead)) - base.pad.below + .035 };
   return aid;
