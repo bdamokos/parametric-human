@@ -1,7 +1,7 @@
 // Skin and soft cloth give way under a hand. A dent is found once per contact,
 // as offsets of a few hundred points. Drawing it only adds them.
 import { Matrix4, Vector3 } from 'three';
-import { releaseShared, shareGeometry } from '../geometry.mjs';
+import { releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
 import { found, nearest } from '../shared/worn-surface.mjs';
 import { meet } from './touch-settle.mjs';
 
