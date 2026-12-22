@@ -149,8 +149,9 @@ export function elbowDrape({ bones }, arm, profile, fabric) {
 // Fix each vertex of a panel to the tube once, by its station, angle and
 // height above the averaged cloth. At every solved bend, store how far the
 // drape carries it from the skinned cut, in the frame of the limb it lies on.
+// The chords of the coarse level need more room between the limbs.
 // A pose then only blends those displacements.
-export function elbowFit({ mesh, data }, drapes) {
+export function elbowFit({ mesh, data }, drapes, level) {
   const { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes, { bones, boneInverses } = mesh.skeleton;
   // The cut belongs to the pattern. The state immediately before
   // the drape can already include a seated lap or a raised shoulder.
@@ -252,7 +253,7 @@ export function elbowFit({ mesh, data }, drapes) {
         if (u > 0) {
           const soften = t > 0 ? 0 : (1 - hold) * smoothstep(u, .05, .12), soft = .025 * soften;
           const room = soften * (6 * s * s + smoothstep(u, arm.cuff, arm.cuff + .05) * max(0, u * T - .015));
-          const gap = sg * (v - divide(u) - room), clear = min(.0018, .2 * abs(t));
+          const gap = sg * (v - divide(u) - room), clear = min(level ? .0035 : .0018, .2 * abs(t));
           const away = soft > 1e-6 ? (gap + sqrt((gap - clear) ** 2 + 4 * soft * soft) + clear) / 2 : max(gap, clear);
           v += sg * (away - gap) * engaged * (t > 0 ? hold : give);
         }

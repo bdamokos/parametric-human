@@ -212,6 +212,7 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
   const jacket = slot === 'outerwear', soft = weave === 'fleece' || weave === 'cashmere';
   // Heavy wool and batting need the longer turn inside the elbow.
   const thick = weave === 'melton' || weave === 'nylon';
+  const quilted = jacket && weave === 'nylon';
   const innerSpan = thick ? .158 : jacket ? .125 : .149;
   const suit = weave === 'hopsack', fineKnit = weave === 'cashmere';
   const stiff = jacket && ['hopsack', 'tweed', 'melton', 'wool', 'denim'].includes(weave);
@@ -219,7 +220,7 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
   const crease = breaks(long, split, slack);
   const relief = suit ? 1.10 : stiff ? 1.15 : fineKnit ? 1.22 : soft ? 1.48 : weave === 'crepe' ? .79 : 1.34;
   const fitted = jersey(spec) && figure.meta.family === 'female';
-  const room = .0045 + .38 * ease + (jacket ? .003 : 0) + (level ? .004 : 0)
+  const room = (quilted ? .0075 + .38 * ease : jacket ? .0085 + .25 * ease : .0045 + .38 * ease) + (level ? .004 : 0)
     - (fitted && long ? .002 : 0);
   // A two-piece sleeve and a fine knit are cut closer round the arm.
   const taper = long ? (suit ? .002 : fineKnit ? .003 : weave === 'crepe' ? .003 : 0) : 0;
@@ -285,7 +286,10 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
       const rib = fineKnit && fine && d < band
         ? .00064 * cos(j * PI / 2) * smoothstep(d, .0005, .003) : 0;
       const tension = long ? press(t, -sign * x, z, radius) : 0;
-      const r = radius + turn + rib + tension + loose * relief * (crease(t, d, x, z) + pinch * bankEase + crookFold);
+      // Between the arm and the ribs the layers lie pressed together.
+      // Any room there would hold the arm away from the body. Batting stays full.
+      const nest = (quilted ? 0 : .006) * smoothstep(-x, -.3, .6) * (1 - smoothstep(t, -.09, -.02)) * (long ? 1 : smoothstep(d, band, band + .03));
+      const r = radius - nest + turn + rib + tension + (1 - .6 * smoothstep(-x, 0, .8)) * loose * relief * (crease(t, d, x, z) + pinch * bankEase + crookFold);
       // The arm lies on the inside of its sleeve, so the ease falls outside.
       const lean = lerp(level ? .8 : 1.1, .5, smoothstep(t, -.12, -.05)) * room * smoothstep(-x, 0, 1) * smoothstep(d, .04, .14);
       const p = elbow.clone().addScaledVector(along, t).addScaledVector(across, middle.x + x * (r - lean) * middle.w)
@@ -299,7 +303,7 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
   const cap = around.map(section(start));
   const rows = fine ? 13 : 7, round = shoulderRound(body, arm);
   // Cloth rests on the shoulder and only comes away further down the arm.
-  const settle = .003 + .2 * ease + (jacket ? .003 : 0);
+  const settle = quilted ? .0092 : jacket ? .0065 + .07 * ease : .003 + .2 * ease;
   for (let i = 1; i < rows; i++) {
     const v = i / rows, u = 1 - v, w = smoothstep(v, 0, 1);
     ring(({ x, z }, j) => {

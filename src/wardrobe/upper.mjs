@@ -112,8 +112,9 @@ export function upper(spec) {
               if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile, sleeveFabric(spec));
             }
             for (const panel of panels) {
-              panel.data = elbowFit(panel, drapes);
-              arms[Number(!figure.lod[0].includes(panel.mesh))].push(...panel.data);
+              const level = Number(!figure.lod[0].includes(panel.mesh));
+              panel.data = elbowFit(panel, drapes, level);
+              arms[level].push(...panel.data);
             }
             panels = null;
             // The trunk bends below the seam of a dress, in its skirt.
