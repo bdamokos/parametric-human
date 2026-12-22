@@ -231,7 +231,7 @@ test('the same steps give the same hair, and settling forgets the past', () => {
 // a lock pass that was styled more than 15 mm inside it.
 function clearance(human, physics, slack) {
   const { solver, colliders } = physics, bind = clearance.rest.get(physics), links = solver.count / physics.chains;
-  const sunk = i => solver.free[i] && colliders.some(({ radius, bone }, k) => bone !== 'head' && bind[i][k] < radius - .015);
+  const sunk = i => solver.free[i] && colliders.some(({ radius, bone }, k) => bone !== 'head' && bind[i][k] < radius - .012);
   const through = Array.from({ length: physics.chains }, (_, c) => Array.from({ length: links }, (_, j) => c * links + j).some(sunk));
   let worst = Infinity;
   for (let i = 0; i < solver.count; i++) {

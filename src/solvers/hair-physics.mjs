@@ -347,15 +347,16 @@ export function createChainSolver(chains, {
 
   // Hair does not stretch. Share the correction between both ends, or with
   // `strict` move only the far end, which settles a chain from root to tip.
-  function lengths(strict) {
+  // Leave a stretch of up to `give` alone.
+  function lengths(strict, give = 0) {
     const s = solver.scale;
     for (let i = 0; i < n; i++) {
       const wa = strict ? 0 : free[i - 1], w = wa + free[i];
       if (!free[i]) continue;
       const a = 3 * i, x = pos[a] - pos[a - 3], y = pos[a + 1] - pos[a - 2], z = pos[a + 2] - pos[a - 1];
       const d = Math.sqrt(x * x + y * y + z * z);
-      if (d < 1e-9) continue;
-      const c = (d - rest[i] * s) / (d * w), ca = c * wa;
+      if (d < 1e-9 || give && d < rest[i] * s * (1 + give)) continue;
+      const c = (d - rest[i] * s * (1 + give)) / (d * w), ca = c * wa;
       pos[a - 3] += x * ca; pos[a - 2] += y * ca; pos[a - 1] += z * ca;
       pos[a] -= x * c; pos[a + 1] -= y * c; pos[a + 2] -= z * c;
     }
@@ -596,12 +597,17 @@ export function createChainSolver(chains, {
       const between = hull && k % 2 ? hull.project(pos, free, solver.scale, true) : 0;
       if (over < slack && push < slack && between < slack && k) break;
     }
-    if (!dressed) return;
     // This last correction moves the hair without setting it in motion.
     aside.set(pos);
-    lengths(true);
-    collide(true);
-    if (hull) lengths(true);
+    if (dressed) {
+      lengths(true);
+      collide(true);
+      if (hull) lengths(true);
+    } else {
+      // A lock caught between two rough capsules sinks in a little sooner
+      // than it stretches.
+      lengths(true, .015);
+    }
     for (let a = 0; a < 3 * n; a++) prev[a] += pos[a] - aside[a];
   }
 
