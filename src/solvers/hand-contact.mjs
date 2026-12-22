@@ -10,7 +10,7 @@ const cache = new WeakMap();
 // Digits that can touch, and the palm for the outer links.
 const pairs = [[0, 1], [0, 2], [0, 3], [0, 4], [1, 2], [2, 3], [3, 4], [1, 3], [2, 4]];
 
-function fitted({ geometry, morphTargetInfluences = [] }) {
+export function fittedPoints({ geometry, morphTargetInfluences = [] }) {
   const position = geometry.userData.fullPosition ?? geometry.attributes.position, out = new Float64Array(position.count * 3);
   for (let i = 0; i < out.length; i++) out[i] = position.getComponent(Math.floor(i / 3), i % 3);
   (geometry.morphAttributes.position ?? []).forEach((target, m) => {
@@ -57,7 +57,7 @@ function kindred(count, faces, rest) {
 }
 
 function build(model, mesh) {
-  const { geometry } = mesh, { skinIndex, skinWeight } = geometry.attributes, points = fitted(mesh);
+  const { geometry } = mesh, { skinIndex, skinWeight } = geometry.attributes, points = fittedPoints(mesh);
   // Slots: the hand itself, then every joint, then every half-rotation helper.
   const slots = new Map([[model.skeleton.bones.indexOf(model.hand), 0]]), n = model.hinges.length;
   model.hinges.forEach((h, i) => {
@@ -69,7 +69,9 @@ function build(model, mesh) {
   const toHand = model.toHand.clone().multiply(mesh.bindMatrix), p = new Vector3();
   const weld = new Map(), ids = new Int32Array(points.length / 3).fill(-1);
   const position = [], slot = [], weight = [], region = [], link = [], sources = [];
-  for (let i = 0; i < ids.length; i++) {
+  // Refined skin adds points in between. The hand itself is enough.
+  const { fullIndex, sourceIndex, sourceVertexCount = ids.length } = geometry.userData;
+  for (let i = 0; i < sourceVertexCount; i++) {
     let own = 0;
     for (let k = 0; k < 4; k++) if (slots.get(skinIndex.getComponent(i, k)) > 0 || skinIndex.getComponent(i, k) === model.skeleton.bones.indexOf(model.hand)) own += skinWeight.getComponent(i, k);
     if (own < .5) continue;
@@ -101,7 +103,7 @@ function build(model, mesh) {
     region.push(share[digit] > .5 ? digit : PALM);
     link.push(share[digit] > .5 ? links.indexOf(Math.max(...links)) : -1);
   }
-  const { array } = geometry.userData.fullIndex ?? geometry.index, faces = [], seen = new Set();
+  const { array } = fullIndex ?? sourceIndex ?? geometry.index, faces = [], seen = new Set();
   for (let k = 0; k < array.length; k += 3) {
     const f = [ids[array[k]], ids[array[k + 1]], ids[array[k + 2]]];
     if (f.some(i => i < 0) || new Set(f).size < 3) continue;
@@ -164,7 +166,7 @@ function cores({ model, members, link, rest }) {
 }
 
 const segment = { a: new Vector3(), b: new Vector3(), u: new Vector3(), v: new Vector3(), w: new Vector3(), n: new Vector3() };
-function crossCores({ cores, model }, reach, visit) {
+export function crossCores({ cores, model }, reach, visit) {
   const { a, b, u, v, w, n } = segment, { hinges } = model;
   for (let i = 0; i < cores.length; i++) for (let j = i + 1; j < cores.length; j++) {
     const p = cores[i], q = cores[j];
@@ -479,7 +481,7 @@ function cholesky(A, b, n) {
 // springs that only push. Projected Newton with a line search, so a joint that
 // touches a limit or a spring on the way is free to leave it again.
 const stiffness = 1 / .00008 ** 2;
-function press(A, b, near, low, high, x) {
+export function press(A, b, near, low, high, x) {
   const n = x.length, B = new Float64Array(n * n), slope = new Float64Array(n), step = new Float64Array(n), next = new Float64Array(n);
   const held = new Uint8Array(n);
   const cost = x => {

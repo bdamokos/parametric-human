@@ -244,21 +244,35 @@ export function createPoseBridge(figure, options = {}) {
   // The clothes drape once the body is posed. Where that moves them, let the
   // arms down again on their final shape.
   function settleArms(drapeClothes) {
-    if (!hanging) return;
+    if (!hanging) return false;
     drapeClothes();
-    if (sampleClothes(figure.skeleton) < 1e-6) return;
+    if (sampleClothes(figure.skeleton) < 1e-6) return false;
     armBones.forEach((b, i) => b.quaternion.copy(hanging.arms[i]));
     root.updateMatrixWorld(true);
     driveHelpers();
     restArms();
     root.updateMatrixWorld(true);
+    return true;
   }
 
   const shared = shareArms(bones, apply, settleArms);
   function setPose(entry, level) {
     const controls = figure.updateControls?.(entry, level);
-    const state = groundPose(figure, shared.apply, entry, options);
-    return { ...state, ...look(entry), ...controls };
+    const state = groundPose(figure, shared.apply, entry, options), seen = look(entry);
+    reaching = entry.hands;
+    reach(true);
+    return { ...state, ...seen, ...controls };
   }
-  return Object.assign(setPose, { settleArms: shared.settleArms });
+  // Hands with a target of their own come last, because the target may sit on
+  // the head. createTouch supplies the solver.
+  let reaching;
+  function reach(fresh) {
+    if (!reaching || !figure.reach?.(reaching, fresh)) return;
+    driveHelpers();
+    root.updateMatrixWorld(true);
+  }
+  function settle(drapeClothes) {
+    if (shared.settleArms(drapeClothes)) reach(false);
+  }
+  return Object.assign(setPose, { settleArms: settle });
 }

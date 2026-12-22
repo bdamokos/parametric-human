@@ -1,0 +1,157 @@
+// Hands on faces, clothes and each other, measured on the meshes as drawn.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { Ray, Triangle, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { createChannelMixer, createTouch, TOUCH_PLACES } from 'parametric-human/solvers';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+test('places that a figure does not have are refused', () => {
+  const human = assembleHuman(syntheticHuman());
+  let touch;
+  try { touch = createTouch(human); } catch { return; } // a figure without modelled hands
+  assert.throws(() => touch.plan({ place: 'elbows' }), RangeError);
+});
+
+// A cut from one touch to another cannot blend two wrist targets in one frame:
+// the hand would pass through the head between a chin and a crown.
+test('the mixer hands a touch over joint by joint, and strokes in place', () => {
+  const layers = { low: { priority: 1 }, high: { priority: 2 } }, spec = (position, frame = 'head') => ({ hands: { hand_r: { frame, position, quaternion: [0, 0, 0, 1], digits: [0, 1], weight: 1 } } });
+  const mix = (low, high) => {
+    const mixer = createChannelMixer({ layers });
+    mixer.claim('low', { channels: ['hand_r'], at: 0 });
+    mixer.claim('high', { channels: ['hand_r'], at: 1, fadeIn: .4 });
+    return mixer.mix(1.2, {}, { low, high }).hands.hand_r;
+  };
+  const apart = mix(spec([0, 0, 0]), spec([0, .2, 0]));
+  assert.deepEqual(apart.position, [0, .2, 0]);
+  assert.deepEqual(apart.under.position, [0, 0, 0]);
+  const close = mix(spec([0, 0, 0]), spec([0, .02, 0]));
+  assert.equal(close.under, undefined);
+  assert.ok(close.position[1] > .001 && close.position[1] < .019);
+});
+
+// The surface that one hand meets, as drawn: how deep it sinks in and how far
+// its nearest point stays away, in metres. A point is only inside when the
+// surface also lies over it towards `out`: beside a lapel there is air behind
+// the lining.
+function drawn(human, side, out) {
+  const own = new RegExp(`^(?!clavicle|scapula).*_${side}$`), hands = [], faces = [], a = new Vector3(), b = new Vector3(), c = new Vector3();
+  human.root.updateMatrixWorld(true);
+  const wrist = human.bones['hand_' + side].getWorldPosition(new Vector3());
+  for (const mesh of human.lod[0]) {
+    const { geometry: { attributes, index }, material: { name } } = mesh;
+    if (!mesh.visible || /hair|eyes|lash|brow|tear|mouth|teeth/i.test(name)) continue;
+    const main = i => {
+      let best = 0;
+      for (let k = 1; k < 4; k++) if (attributes.skinWeight.getComponent(i, k) > attributes.skinWeight.getComponent(i, best)) best = k;
+      return mesh.skeleton.bones[attributes.skinIndex.getComponent(i, best)].name;
+    };
+    const points = new Map(), at = i => {
+      if (!points.has(i)) points.set(i, mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
+      return points.get(i);
+    };
+    // Beyond the open edge of a sheet there is no inside.
+    const near = [], edges = new Map(), key = (p, q) => [p, q].map(p => p.toArray().map(x => Math.round(x * 1e6)).join()).sort().join(' ');
+    for (let k = 0; k < index.count; k += 3) {
+      const ids = [0, 1, 2].map(j => index.getX(k + j));
+      if (at(ids[0]).distanceTo(wrist) > .3) continue;
+      near.push(ids);
+      ids.forEach((i, j) => { const edge = key(at(i), at(ids[(j + 1) % 3])); edges.set(edge, (edges.get(edge) ?? 0) + 1); });
+    }
+    for (const ids of near) {
+      const mine = mesh.isSkinnedMesh && ids.some(i => own.test(main(i)));
+      if (!mine) faces.push([...ids.map(at), ids.map((i, j) => edges.get(key(at(i), at(ids[(j + 1) % 3]))) === 1), name]);
+      else if (name === 'Human_skin') hands.push(...ids.filter(i => /thumb|index|middle|ring|pinky|hand/.test(main(i))).map(at));
+    }
+  }
+  const triangle = new Triangle(), q = new Vector3(), n = new Vector3(), worst = { sink: 0, gap: Infinity };
+  for (const p of new Set(hands)) {
+    let least = .012, sign = 0, into;
+    for (const [i, j, k, open, name] of faces) {
+      if (Math.abs(i.x - p.x) > .05 || Math.abs(i.y - p.y) > .05 || Math.abs(i.z - p.z) > .05) continue;
+      const d = triangle.set(i, j, k).closestPointToPoint(p, q).distanceTo(p);
+      if (d > least + 1e-7) continue;
+      if (d < least - 1e-7) sign = 0;
+      least = Math.min(d, least);
+      into = name;
+      const { x, y, z } = triangle.getBarycoord(q, n) ?? { x: 1, y: 1, z: 1 };
+      if (open[0] && z < 1e-3 || open[1] && x < 1e-3 || open[2] && y < 1e-3) sign += 1;
+      else sign += a.copy(p).sub(q).dot(n.copy(b.copy(j).sub(i)).cross(c.copy(k).sub(i)).normalize());
+    }
+    const ray = new Ray(p, new Vector3(...out).normalize()), over = ([i, j, k]) => ray.intersectTriangle(k, j, i, true, q)?.distanceTo(p) < .02;
+    if (sign < 0 && least > worst.sink && faces.some(over)) Object.assign(worst, { sink: least, into });
+    worst.gap = Math.min(worst.gap, least);
+  }
+  return worst;
+}
+
+const folder = process.env.HUMAN_BASES;
+const layered = { build: 'lean', hair: 'short', wardrobe: ['oxford_shirt', 'peacoat', 'chinos'], accessories: ['glasses', 'hearing_aid'] };
+const front = { before: 'sternum', distance: .11, at: [0, .06], facing: [1, 0, 0] };
+// The hard pairs: a place under two coats, a place beside glasses, a head that
+// moves with the hand, two hands on each other.
+for (const [family, recipe, touches] of folder ? [
+  ['female', layered, { heart: { out: [0, 0, 1], place: 'heart', using: 'palm' }, temple: { out: [-1, 0, 0], place: 'temple', using: 'index', path: [[0, -.006], [0, .008]] } }],
+  ['male', { build: 'broad', wardrobe: ['basic_top', 'jeans'] }, { chin: { out: [0, -1, 1], place: 'under_chin', using: 'knuckles' }, prayer: [{ out: [1, 0, 0], hand: 'left', place: front, using: 'flat' }, { out: [-1, 0, 0], place: 'palm', using: 'flat' }] }],
+] : []) test(`hands rest on ${family} skin and clothes and leave no trace`, async t => {
+  const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), recipe), touch = createTouch(human);
+  t.after(() => human.dispose());
+  const skin = human.lod[0].find(mesh => mesh.material.name === 'Human_skin'), pose = { joints: { head: { yaw: 8 } } };
+  const state = () => [human.bones.hand_r, human.bones.index_03_r, human.bones.head].flatMap(bone => bone.matrixWorld.elements).concat(...[skin, ...human.lod[0].filter(m => /^Garment/.test(m.material.name))].map(m => Array.from(m.geometry.attributes.position.array)));
+  const same = (now, then, what) => assert.ok(now.length === then.length && now.every((x, i) => Math.abs(x - then[i]) < 1e-6), what);
+  human.setPose(pose);
+  const before = state();
+  for (const [name, asked] of Object.entries(touches)) {
+    const plan = touch.plan(asked, { pose }), track = plan.tracks.at(-1), hold = track.contact + .1;
+    assert.ok(plan.tracks.every(one => one.reached), name + ' is out of reach');
+    same(state(), before, name + ': planning moves the figure');
+    human.setPose(plan.pose(hold));
+    const there = state();
+    for (const { name: hand, touch: { out } } of plan.tracks) {
+      const { sink, gap, into } = drawn(human, hand.at(-1), out);
+      t.diagnostic(`${name} ${hand}: sinks ${(sink * 1e3).toFixed(1)} mm into ${into}, nearest ${(gap * 1e3).toFixed(1)} mm`);
+      assert.ok(sink < .002, `${name}: ${hand} sinks in by ${sink} m`);
+      assert.ok(gap < .002, `${name}: ${hand} hovers ${gap} m away`);
+    }
+    // On the way in and out nothing is cut, and no frame jumps.
+    const at = time => { human.setPose(plan.pose(time)); return human.bones.hand_r.getWorldPosition(new Vector3()); };
+    const course = Array.from({ length: Math.ceil(12 * plan.duration) + 2 }, (_, i) => ({ time: i / 12, p: at(i / 12) }));
+    let [from, to] = course.slice(1).map((next, i) => [course[i], next]).reduce((a, b) => b[0].p.distanceTo(b[1].p) > a[0].p.distanceTo(a[1].p) ? b : a);
+    // Close in on the fastest moment: a jump would not shrink with the step.
+    for (let i = 0; i < 6; i++) {
+      const time = (from.time + to.time) / 2, middle = { time, p: at(time) };
+      if (from.p.distanceTo(middle.p) > middle.p.distanceTo(to.p)) to = middle; else from = middle;
+    }
+    assert.ok(from.p.distanceTo(to.p) < .008, `${name}: the hand jumps ${from.p.distanceTo(to.p)} m at ${from.time} s`);
+    for (const time of [track.contact - .15, track.release + .15]) {
+      human.setPose(plan.pose(time));
+      const { sink } = drawn(human, 'r', track.touch.out);
+      assert.ok(sink < .008, `${name}: cuts in by ${sink} m at ${time} s`);
+    }
+    human.setPose(plan.pose(hold, { ...pose, morphs: { jaw_open: .6 } }));
+    human.setPose(plan.pose(hold));
+    same(state(), there, name + ' depends on what was shown before');
+    human.setPose(plan.pose(plan.duration + 1));
+    same(state(), before, name + ' leaves a trace');
+  }
+});
+
+test('every place finds skin on a real body', { skip: !folder }, async t => {
+  const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { build: 'soft' }), touch = createTouch(human);
+  t.after(() => human.dispose());
+  const seen = new Map();
+  for (const place of TOUCH_PLACES) {
+    const { point, normal, bone } = touch.resolve(touch.anchor(place, 'r'), 'r'), at = point.clone().applyMatrix4(human.bones[bone].matrixWorld);
+    assert.ok(Math.abs(normal.length() - 1) < 1e-6, place);
+    for (const [other, p] of seen) assert.ok(at.distanceTo(p) > .012, `${place} is the same spot as ${other}`);
+    seen.set(place, at);
+  }
+  // The next touch of a hand takes over on the way back from the one before.
+  const plan = touch.plan([{ place: 'cheek', hold: .8 }, { place: 'sternum', using: 'palm', start: 1.9 }]), at = t => { human.setPose(plan.pose(t)); return human.bones.hand_r.getWorldPosition(new Vector3()); };
+  assert.ok(at(1.899).distanceTo(at(1.901)) < .004, 'the hand jumps where one touch takes over from another');
+  assert.equal(createTouch(human), touch);
+  assert.ok(seen.get('nose').z > seen.get('cheek').z && seen.get('crown').y > seen.get('forehead').y && seen.get('chin').y < seen.get('lips').y);
+});

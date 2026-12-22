@@ -819,6 +819,9 @@
       "extractClothColliders",
       "bakeCloth",
       "createGarmentMotion",
+      "createTouch",
+      "TOUCH_GRIPS",
+      "TOUCH_PLACES",
       "CHANNEL_REGIONS",
       "channelRegion",
       "createChannelMixer",
@@ -947,6 +950,9 @@
       "createClothSim",
       "extractClothColliders",
       "bakeCloth"
+    ],
+    "./solvers/touch": [
+      "createTouch"
     ],
     "./solvers/garment-motion": [
       "createGarmentMotion"

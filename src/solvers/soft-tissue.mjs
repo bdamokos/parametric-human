@@ -1,4 +1,5 @@
 import { BufferGeometry, DynamicDrawUsage, Matrix3, Mesh, Quaternion, Vector3 } from 'three';
+import { dents } from '../shared/own-geometry.mjs';
 import { upload } from '../shared/upload.mjs';
 
 // Approximate animation profiles. First two columns are layer depths in mm,
@@ -119,6 +120,7 @@ export function solveSoftTissue(skeleton, {
 // Precompute a sparse displacement field. Only positions need a separate
 // buffer. Original indices, skin weights and morph attributes stay shared.
 function surface(mesh) {
+  dents.get(mesh)?.lift();
   const { skeleton, geometry: source, bindMatrix } = mesh;
   if (!mesh.isSkinnedMesh) throw TypeError('Expected skinned meshes');
   if (source.morphAttributes.position?.length && !source.morphTargetsRelative) {
@@ -160,6 +162,9 @@ function surface(mesh) {
   return {
     install() { mesh.geometry = geometry; },
     apply(breath, offset) {
+      dents.get(mesh)?.lift();
+      // A touch may have given the mesh a buffer of its own.
+      const { position: moved } = mesh.geometry.attributes;
       for (const { i, abdomen, chest, front, lateral } of points) {
         const outward = chest * breath.chest;
         p.set(abdomen * offset.x + .64 * outward * lateral,
@@ -168,6 +173,7 @@ function surface(mesh) {
         moved.setXYZ(i, position.getX(i) + p.x, position.getY(i) + p.y, position.getZ(i) + p.z);
       }
       upload(moved);
+      dents.get(mesh)?.press();
     },
     dispose() {
       if (mesh.geometry === geometry) mesh.geometry = source;

@@ -28,6 +28,9 @@ export {
 export { createClothSim, extractClothColliders, bakeCloth } from './cloth-drape.mjs';
 export { createGarmentMotion } from './garment-motion.mjs';
 export { solveGrip } from './grip.mjs';
+export { createTouch } from './touch.mjs';
+export { GRIPS as TOUCH_GRIPS } from './touch-grips.mjs';
+export { PLACE_NAMES as TOUCH_PLACES } from '../shared/touch-places.mjs';
 export { createPhoneInteraction, samplePhoneGesture } from './phone-interaction.mjs';
 export { gripTarget } from './hand-ik.mjs';
 export { motionPath, pointAt, directionAt, partVertices, movingGeometry } from './rigid-motion.mjs';
