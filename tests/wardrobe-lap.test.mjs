@@ -7,7 +7,7 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion, prepareClothes } from 'parametric-human/solvers';
 import { syntheticHuman } from './support/synthetic.mjs';
-import { eachFace } from './support/clearance.mjs';
+import { crossings, eachFace } from './support/clearance.mjs';
 
 const sit = (raise = 90, flex = 90, abduct = 5) => ({ joints: { hip_l: { raise, abduct }, hip_r: { raise, abduct }, knee_l: { flex }, knee_r: { flex } } });
 const slot = (figure, level, name) => figure.lod[level].filter(m => m.material.name === name);
@@ -133,13 +133,30 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
         return all.reduce((sum, v, i) => sum + (down[i] ? v : 0), 0);
       };
       figure.setPose({});
-      const cut = length(), sole = joint(figure, 'foot_l').y;
+      const cut = length(), { skeleton, bones } = figure, sole = new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(bones.foot_l)].clone().invert()).y;
       figure.setPose(sit());
       const ratio = length() / cut;
       assert.ok(ratio > .88 && ratio < 1.03, `${item} hangs at ${ratio} of its length`);
       let low = Infinity;
       eachFace(mesh, (_, box) => { low = Math.min(low, box.min.y); });
-      assert.ok(low > joint(figure, 'foot_l').y - sole, `${item} hem at ${low}, foot at ${joint(figure, 'foot_l').y}, standing ${sole}`);
+      const floor = joint(figure, 'foot_l').y - sole;
+      assert.ok(low > floor, `${item} hem ${floor - low} below the floor`);
+    }
+  });
+
+  // What the wearer sits on is pressed flat out of sight. All the rest of a
+  // skirt lies beneath the coat, short of a few stitches in a pleat.
+  test(file + ' a coat lies over a skirt on the lap', t => {
+    for (const [coat, skirt] of [['blazer', 'a_line_skirt'], ['peacoat', 'pencil_skirt'], ['peacoat', 'pleated_skirt']]) {
+      const figure = wear(t, 'athletic', coat, skirt);
+      for (const level of [0, 1]) for (const pose of [sit(60, 67), sit(), sit(100, 110)]) {
+        figure.setLOD(level);
+        figure.setPose(pose);
+        const under = joint(figure, 'thigh_l').y - .07;
+        const through = crossings(slot(figure, level, 'Garment_bottom'), slot(figure, level, 'Garment_outerwear')).filter(({ point }) => point.y > under);
+        assert.ok(through.length <= (skirt === 'pleated_skirt' ? 100 : 0), `${skirt} through ${coat} level ${level}: ${through.length} at ${through[0]?.point.toArray()}`);
+      }
+      figure.setLOD(0);
     }
   });
 

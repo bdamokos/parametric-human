@@ -144,6 +144,7 @@ for (const file of folder ? await readdir(folder) : []) {
       const motion = createGarmentMotion(figure);
       for (const [level, meshes] of figure.lod.entries()) {
         figure.setLOD(level);
+        let facing;
         const { mesh, data: { forepart, panels } } = panel(figure, 'lapels');
         const { mesh: tail, data: { forepart: lower } } = panel(figure, 'tails');
         const shell = meshes.find(m => m.uuid === mesh.userData.coatInsert);
@@ -175,14 +176,17 @@ for (const file of folder ? await readdir(folder) : []) {
 
           // An overlap entirely buried under the shell also passes the
           // crossing test. Probe the actual depth at both button rows, square
-          // to the cloth, since the lower row may lie flat on the lap.
+          // to the cloth, since the lower row may lie flat on the lap or fold
+          // over the crease of the hip. The first pose stands, which tells the
+          // face of the cloth from its back.
           const { first, cols, rows } = forepart;
           const world = id => mesh.localToWorld(mesh.getVertexPosition(id, new Vector3()));
           for (const y of [.15, .38]) for (const x of [.25, .6, .9]) {
             const id = first + Math.round(y * rows) * (cols + 1) + Math.round(x * cols);
             const p = world(id), across = world(id + 1).sub(world(id - 1));
             const inward = across.cross(world(id + cols + 1).sub(world(id - cols - 1))).normalize();
-            const ray = new Raycaster(p, inward.multiplyScalar(-Math.sign(inward.z + .5 * inward.y)));
+            facing ??= Math.sign(inward.z);
+            const ray = new Raycaster(p, inward.multiplyScalar(-facing));
             const [inner] = ray.intersectObject(shell, false);
             assert.ok(inner?.distance > .0003 && inner.distance < .012, 'unseated overlap at ' + p.toArray());
           }

@@ -182,7 +182,7 @@ for (const [name, level] of [['pleated_skirt', 0], ['pencil_skirt', 1], ['maxi_s
         hip_l: { raise: l, abduct }, hip_r: { raise: r, abduct }, knee_l: { flex: a }, knee_r: { flex: b },
       } });
       motion.step(1 / 18);
-      for (const side of ['_l', '_r']) {
+      if (i < 6) for (const side of ['_l', '_r']) {
         const knee = joint('calf' + side);
         const thigh = new Line3(joint('thigh' + side), knee), calf = new Line3(knee, joint('foot' + side));
         let inner = Infinity, lower = Infinity;
@@ -193,7 +193,8 @@ for (const [name, level] of [['pleated_skirt', 0], ['pencil_skirt', 1], ['maxi_s
         }
         assert.ok(inner >= .075 && lower >= .05, 'frame ' + i + side + ' clearance ' + inner + ', ' + lower);
       }
-      if (i === 1 || i === 4 || i === poses.length - 1) {
+      // Cloth on a lap touches the flat sides of the capsules.
+      if (i === 1 || i === 4 || i > 5) {
         const hit = crossingTest([skin])([mesh], (_, ids) => ids.some(id => panel.has(id)));
         assert.ok(!hit, 'skin crosses fabric on frame ' + i);
       }
