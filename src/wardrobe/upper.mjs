@@ -135,6 +135,7 @@ export function upper(spec) {
           trunk?.hang(level);
         },
         sleeves,
+        ahead: level => trunk?.ahead(level) ?? [],
         dispose() { for (const undo of restore.reverse()) undo(); },
       };
     },

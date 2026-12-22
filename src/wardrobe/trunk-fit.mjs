@@ -302,7 +302,7 @@ export function trunkFit(figure, levels, { belt, top, grips, stiff, shares, bene
   }
   function* solve(angles) {
     if (!angles.some(Boolean)) return null;
-    const shape = yield* settle(net, angles), set = net.rig(angles), now = new Float64Array(9 * size), turned = new Float64Array(9 * size);
+    const shape = yield* settle(net, angles), set = net.rig(angles), now = new Float64Array(9 * size), turned = new Float32Array(9 * size);
     normals(shape, rows, new Float64Array(3 * size), now);
     // The turn of each node from the cut to the solved net, column by column.
     for (let j = 0; j < 9 * size; j += 9) for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
@@ -310,16 +310,23 @@ export function trunkFit(figure, levels, { belt, top, grips, stiff, shares, bene
       for (let k = 0; k < 3; k++) sum += now[j + 3 * k + r] * flat[j + 3 * k + c];
       turned[j + 3 * c + r] = sum;
     }
-    const moved = [];
-    return level => moved[level] ??= parts[level].map(part => bake(part, shape, turned, set));
+    const moved = [], at = level => moved[level] ??= parts[level].map(part => bake(part, shape, turned, set));
+    yield;
+    at(wanted);
+    return at;
   }
+  let wanted = 0;
   const grid = poseGrid(turns, solve, { simplex: true, snap: .06 });
 
   const chest = skeleton.bones.indexOf(bones.spine_03), pelvis = skeleton.bones.indexOf(bones.pelvis);
   const m = new Matrix4(), n = new Matrix4(), turn = new Euler(), knee = new Vector3(), hip = new Vector3();
   const held = [null, null];
   return {
-    grid,
+    // Solve every bend and turn in short steps, the slightest first.
+    ahead(level) {
+      wanted = level;
+      return grid.ahead([0, 0, 0]);
+    },
     release(level) {
       for (const { position, normal, ids, saved } of held[level] ?? []) {
         for (let v = 0, k = 0; v < ids.length; v++) for (const { array } of [position, normal]) for (let a = 0; a < 3; a++) array[3 * ids[v] + a] = saved[k++];
@@ -328,6 +335,7 @@ export function trunkFit(figure, levels, { belt, top, grips, stiff, shares, bene
       held[level] = null;
     },
     hang(level) {
+      wanted = level;
       m.multiplyMatrices(bones.pelvis.matrixWorld, skeleton.boneInverses[pelvis]).invert();
       n.multiplyMatrices(bones.spine_03.matrixWorld, skeleton.boneInverses[chest]).premultiply(m);
       turn.setFromRotationMatrix(n.extractRotation(n), 'XYZ');

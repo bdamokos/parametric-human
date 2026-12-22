@@ -151,7 +151,7 @@ const trunkBone = /^(pelvis|spine|thigh|calf|foot)/, armBone = /^(clavicle|upper
 
 export function registerMotion(figure, clothes) {
   const panels = [], { skeleton } = figure, layers = layerContact(figure, panels);
-  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow };
+  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, ahead };
   motionStates.set(figure, state);
   contactSurfaces.set(skeleton, figure.lod[0]);
   wornLevels.set(skeleton, { lod: figure.lod, cut: layers.cut });
@@ -208,6 +208,11 @@ export function registerMotion(figure, clothes) {
     if (!sleeved.has(level) || trunk.turned()) lay(level);
     else if (arms.turned()) release();
     sleeves(level);
+  }
+  // Every fold solved at fixed poses, in short steps.
+  function* ahead(level) {
+    for (const hook of clothes) yield* hook.ahead?.(level) ?? [];
+    yield* layers.ahead(level);
   }
   drapes.set(skeleton, { lay, sleeves() {
     driveHelpers();
