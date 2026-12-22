@@ -47,7 +47,7 @@ Each GLB contains both body LODs and occupies about 20 MiB at `low`, 31 MiB at `
 | Hair and clothing | [Hairstyles](hair.md) and [wardrobe pieces](wardrobe.md) | [Hair motion](../tests/hair.test.mjs) and [hem clearance](../tests/wardrobe.test.mjs) |
 | Measured attachments | [Accessories](accessories.md) across all 20 sockets | [Attachment and clearance tests](../tests/accessories.test.mjs) |
 
-`npm test` uses a procedural figure. Set `HUMAN_BASES` to include generated GLBs and `HUMAN_SWEEP=1` for the extended pose and fit tests.
+`npm test` uses a procedural figure. Set `HUMAN_BASES` to include generated GLBs and `HUMAN_SWEEP=1` for the extended pose and fit tests. `VRM_SCHEMAS` can name a folder with the JSON schemas of the [VRM specification](https://github.com/vrm-c/vrm-specification/tree/master/specification) to check exported avatars against them.
 
 ```bash
 HUMAN_BASES=build HUMAN_SWEEP=1 npm test
