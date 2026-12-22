@@ -19,14 +19,6 @@ const chainsOf = skin => skin.chains ??= skin.model.hinges.map((_, i) => {
   return chain;
 });
 
-// Which vertices of the hand can meet a surface, thinned to a few millimetres.
-function samples(skin) {
-  return skin.touching ??= Array.from({ length: skin.count }, (_, i) => i).filter(i => {
-    const back = skin.region[i] === DIGITS.length && skin.rest[3 * i] * skin.model.palm.along.x + skin.rest[3 * i + 1] * skin.model.palm.along.y + skin.rest[3 * i + 2] * skin.model.palm.along.z < -.03;
-    return !back;
-  });
-}
-
 const p = new Vector3(), n = new Vector3(), a = new Vector3(), b = new Vector3(), c = new Vector3();
 
 // Every place where hand and surface are closer than `reach`, both ways round.
@@ -42,7 +34,6 @@ export function meet(skin, parts, at, reach, visit, { hidden = false } = {}) {
       box[3 + k] = Math.max(box[3 + k], W[3 * i + k]);
     }
   }
-  const list = samples(skin);
   for (const part of parts) {
     if (part.kind === 'hair') continue;
     const B = part.box ??= bounds(part), far = reach + .012;
@@ -50,7 +41,7 @@ export function meet(skin, parts, at, reach, visit, { hidden = false } = {}) {
     // A point that was far from the surface and has moved little is still far.
     let free = part.free?.get(skin);
     if (!free) (part.free ??= new Map()).set(skin, free = { at: new Float64Array(3 * skin.count), far: new Float64Array(skin.count) });
-    for (const i of list) {
+    for (let i = 0; i < skin.count; i++) {
       const x = W[3 * i], y = W[3 * i + 1], z = W[3 * i + 2], u = x - free.at[3 * i], v = y - free.at[3 * i + 1], w = z - free.at[3 * i + 2];
       const rest = free.far[i] - reach;
       if (rest > 0 && u * u + v * v + w * w < rest * rest) continue;
@@ -130,6 +121,23 @@ function surfaceInHand(skin, W, part, box, reach, visit) {
     // Seen from the surface, the hand moves against its own normal.
     visit(part, gap, n.negate(), p.copy(c), [[i, s], [j, t], [k, r]]);
   }
+}
+
+// The part of the hand that is asked to meet the surface. The hollow of the
+// palm says little about the way it faces, so the whole palm does.
+export function contactPatch(skin, name) {
+  const own = patch(skin, name);
+  if (name !== 'palm' || own.broad) return own;
+  const { model: { palm }, faces, region } = skin, ring = own.ring;
+  own.ring = faces.map((_, f) => f).filter(f => faces[f].every(i => region[i] === DIGITS.length));
+  const straight = own.ring.filter(f => {
+    const [i, j, k] = faces[f];
+    a.fromArray(skin.rest, 3 * i);
+    return b.fromArray(skin.rest, 3 * j).sub(a).cross(c.fromArray(skin.rest, 3 * k).sub(a)).normalize().dot(palm.normal) > .35;
+  });
+  own.ring = straight.length ? straight : ring;
+  own.broad = true;
+  return own;
 }
 
 // Deepest sink per kind of surface, and where on the hand.
@@ -229,7 +237,7 @@ export function settle(skin, parts, state, wish, goals, { lie = [], allow = () =
       if (link >= 0) for (const h of chains[link]) for (const { index, line } of hinges[h].controls) row[lead + index] += line.dot(inHand);
       add(Math.min(wide, .5), face / (10 * DEG) ** 2);
     };
-    for (const goal of goals) target(goal.own ??= patch(skin, goal.patch), goal.point, goal.normal, goal.gap ?? 0, (goal.weight ?? 1) / .0008 ** 2, goal.slide ?? .5, goal.face ?? .3);
+    for (const goal of goals) target(goal.own ??= contactPatch(skin, goal.patch), goal.point, goal.normal, goal.gap ?? 0, (goal.weight ?? 1) / .0008 ** 2, goal.slide ?? .5, goal.face ?? .3);
     for (const item of lie) {
       const own = item.own ??= patch(skin, item.patch);
       patchPoint(skin, own, pa).applyQuaternion(at.q).add(at.p);

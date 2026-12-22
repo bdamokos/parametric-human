@@ -16,13 +16,17 @@ export const GRIPS = {
   fingers: { patch: 'middle.tip', axis: link('middle'), along: [0, .6, -.8], room: .009, press: .0012, lie: [{ patch: 'index.tip', weight: 1.5 }, { patch: 'ring.tip', weight: .4 }],
     angles: { index: finger(34, 30, 14, 1), middle: finger(38, 32, 15, 0), ring: finger(42, 38, 20, -2), pinky: finger(42, 42, 24, -8), thumb: { abduct: 6, flex: 4, roll: 6, mcp: 8, ip: 14 } } },
   // The whole hand laid flat.
-  palm: { patch: 'palm', axis: palm, along: [-1, .35, 0], room: .012, press: .0015, slide: .3, face: 1, loose: 1.6,
+  palm: { patch: 'palm', axis: palm, along: [-1, .35, 0], wide: .035, room: .012, press: .0015, slide: .3, face: 1, loose: 1.6,
     lie: [...pads(1, 'index', 'middle', 'ring', 'pinky'), { patch: 'thumb.distal.pad', weight: .4 }],
     angles: { index: finger(8, 8, 4, 4), middle: finger(9, 9, 4, 0), ring: finger(10, 10, 5, -6), pinky: finger(11, 11, 5, -12), thumb: { abduct: -12, flex: -8, roll: 2, mcp: 2, ip: 8 } } },
   // A straight, closed hand, for another hand to meet.
-  flat: { patch: 'palm', axis: palm, along: [0, 1, .15], room: .012, press: .0015, slide: .4, face: .8, loose: 1.2,
+  flat: { patch: 'palm', axis: palm, along: [0, 1, .15], match: true, firm: 12, wide: .03, room: .012, press: .0015, slide: .4, face: .8, loose: 1.2,
     lie: pads(1, 'index', 'middle', 'ring', 'pinky'),
     angles: { index: finger(2, 4, 2, -3), middle: finger(2, 4, 2, 0), ring: finger(2, 5, 2, 2), pinky: finger(3, 6, 3, 4), thumb: { abduct: -16, flex: -4, roll: 2, mcp: 2, ip: 6 } } },
+  // Fingers laid round an arm.
+  clasp: { patch: 'middle.proximal.pad', axis: palm, along: [-1, .15, 0], wide: .02, room: .012, press: .002, slide: .3, face: .8, loose: 2,
+    lie: [...pads(1, 'index', 'middle', 'ring', 'pinky'), { patch: 'thumb.distal.pad', weight: .5 }],
+    angles: { index: finger(24, 26, 12, 2), middle: finger(26, 28, 12, 0), ring: finger(28, 30, 14, -3), pinky: finger(30, 30, 14, -8), thumb: { abduct: 0, flex: 0, roll: 6, mcp: 6, ip: 12 } } },
   // A loose fist, its first finger links on top like a shelf to rest the chin on.
   knuckles: { patch: 'middle.proximal.back', axis: link('middle', 0), along: [-.75, 0, -.65], room: .01, press: .0015, slide: .25, face: .6,
     lie: [{ patch: 'index.proximal.back', weight: 1 }, { patch: 'ring.proximal.back', weight: .5 }],
