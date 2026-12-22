@@ -7,6 +7,7 @@
 // is a cross-section from the lining to the skin around the lip.
 import { BufferAttribute, Vector3 } from 'three';
 import { markMoved } from '../shared/lowest.mjs';
+import { upload } from '../shared/upload.mjs';
 
 const { abs, cos, max, min, PI } = Math;
 const COLUMNS = 17, ROWS = [-14, -11, -8.5, -6.5, -5, -3.5, -2.2, -1, 0, 1, 2.2, 3.5, 5, 6.5, 8.5, 11, 14], SEAM = ROWS.indexOf(0);
@@ -311,14 +312,7 @@ export function writeLips(level, linear) {
     }
   }
   if (last < 0) return;
-  // Join what an earlier frame changed and no renderer has fetched yet.
-  for (const range of position.updateRanges) {
-    first = min(first, range.start);
-    last = max(last, range.start + range.count);
-  }
-  position.clearUpdateRanges();
-  position.addUpdateRange(first, last - first);
   const { version } = position;
-  position.needsUpdate = true;
+  upload(position, [[first, last - first]]);
   markMoved(position, ids, version);
 }

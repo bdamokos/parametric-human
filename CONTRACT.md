@@ -43,13 +43,14 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 
 ## Rig
 
-All families share the same 81-joint hierarchy.
+All families share the same 86-joint hierarchy.
 
 - **57 body joints.** `Root`, `pelvis`, `spine_01` to `spine_03`, `neck_01`, `head`, and on each side `clavicle`, `upperarm`, `lowerarm`, `hand`, `thigh`, `calf`, `foot`, `ball`, plus three phalanges for `thumb`, `index`, `middle`, `ring` and `pinky`. `ring_metacarpal` and `pinky_metacarpal` sit between the hand and the last two fingers.
 - **2 shoulder helpers.** `upperarm_half_l/r` share the upper arm’s origin, rest orientation and clavicle parent. They apply half its rotation from rest, including twist (`includeTwist: true`). Weights peak at the shoulder cap and fade down the arm. The quaternion hemisphere is centred on 90° of forward rotation about the clavicle axis. Crossing its boundary can switch rotation arcs. See [tested twist and reach ranges](docs/building.md#verification).
 - **4 leg helpers.** `thigh_half_l/r` and `calf_half_l/r` carry the hip crease and knee through half the limb swing, excluding twist.
 - **16 finger helpers.** `<finger>_01_half_l/r` and `<finger>_02_half_l/r` take half the rotation of their joint, including twist (`includeTwist: true`). They follow on every scene update. See [hands](docs/hands.md).
-- **2 gaze pivots.** `eye_l` and `eye_r` are children of `head`, centred in each eye. Local +Y points through the pupil at rest.
+- **5 mouth joints.** `jaw` and the chain `tongue_01` to `tongue_04`. The runtime sets them from expression targets and the `tongue` pose field. See [mouth](docs/mouth.md).
+- **2 gaze pivots.** `eye_l` and `eye_r` are children of `head`, centred in each eye. Local +Y points through the pupil. In the bind pose it points straight ahead.
 
 Bone roll and A-pose angles vary by family. Capture the bind pose and apply rotations relative to it, as `createPoseBridge` does.
 
@@ -74,12 +75,12 @@ The bridge aims after fitting the figure to its supports. Angles are in degrees.
 | `gaze: { target, steady }` | `steady` (0–1) keeps the eyes on their line while the head turns. |
 | `gaze: { line: { yaw, pitch }, steady }` | `line` names the sight line to keep, in the body’s frame. |
 | `joints.head` or `joints.neck` | Preserves the specified pose. Only the eyes track `gaze`. |
-| `eyes: { yaw, pitch }` | Sets angles relative to the head, overriding eye tracking while leaving head aim intact. |
-| `pupilSize` | Pupil radius divided by iris radius (0.15–0.85, default 0.45). Overrides the recipe for one frame. Read `human.state.pupilSize`. |
+| `eyes: { yaw, pitch }` | Sets the [line of sight](docs/optics.md#what-an-eye-looks-at) relative to the head, overriding eye tracking while leaving head aim intact. |
+| `pupilSize` | Share of the visible iris that the pupil fills, as seen from the front (0.15–0.85, default 0.45). Overrides the recipe for one frame. Read `human.state.pupilSize`. |
 
-Automatic head aim stops at 75° sideways, 40° up and 50° down. Eye rotation stops at 35° sideways, 25° up and 30° down.
+Automatic head aim stops at 75° sideways, 40° up and 50° down. Eye rotation stops at 35° sideways, 25° up and 30° down. Eye angles are those of the line of sight. The pupil’s axis stands `contract.pose.kappa` (4.5°) further out.
 
-At `standard` or `studio` quality on textured bases, [upper lids follow vertical gaze](docs/optics.md) at both LODs. For `low`, untextured bases or `detail.textures: false`, use `blink` to lower the lids manually.
+[The lids slide on the turning eye](docs/optics.md#lids) at every quality and both LODs. The upper lid follows vertical gaze.
 
 ## Figures
 
@@ -92,7 +93,7 @@ Call `createPoseBridge(figure, options)` in the bind pose, before moving `root`.
 | `lod` | `lod[0]` lists the skinned meshes measured for contact |
 | `nativeHeight` | Unscaled stature in metres |
 | `updateControls(entry, level)` | Optional hook before contact measurement. Its return value extends the pose state. |
-| `updateOptics(entry, binocular)` | Updates eyelids, lashes, waterlines and pupils in place from `{ morphs, pupilSize }` and a `createGazeDriver(figure).lookAt()` result without re-running `setPose`. |
+| `updateOptics(entry, binocular)` | Updates lids, lashes, the tear film and pupils in place from `{ morphs, pupilSize }` and a `createGazeDriver(figure).lookAt()` result without re-running `setPose`. |
 
 Options include `heightScale`, `fitSupports`, `floorY` and `seatBox`. For seated figures, `fitSupports` adjusts hip flexion by up to 24° to bring the heels to `floorY`.
 
@@ -119,6 +120,7 @@ All fields are optional. `setPose` takes a complete pose each frame.
 | `surfaceY`, `seat` | Align the lowest measured LOD0 surface with `surfaceY`. With `seat: true`, measure the pelvis and thighs within the support footprint. `seatBox` sets a custom footprint. |
 | `base` | With `fitSupports` enabled, `'kneel'` adjusts knee contact and `'floor_sit'` adjusts heel contact. |
 | `gaze`, `eyes`, `pupilSize` | [Head aim and eye gaze](#head-aim-and-eye-gaze) |
+| `tongue` | [Named places](docs/mouth.md#tongue) with weights from 0 to 1, such as `{ alveolar: 1 }` |
 | `morphs`, `controls` | Per-frame expression weights and plugin inputs, respectively |
 
 ## Assembling a human
@@ -141,7 +143,7 @@ Pass `library` or `registry` in the options to override the default parts or fam
 | `heightScale` | Positive uniform multiplier applied after the stature preset. Without a preset, use `metres / nativeHeight` for a nominal height in metres. |
 | `morphs` | Identity and resting expression weights |
 | `skinHex`, `irisHex` | `#rrggbb`. Textured bases retain the underlying variation |
-| `pupilSize` | [Resting pupil to iris radius ratio](#head-aim-and-eye-gaze) |
+| `pupilSize` | [Resting share of the iris that the pupil fills](#head-aim-and-eye-gaze) |
 | `quality`, `detail` | [Tier and optional overrides](#quality) |
 | `wardrobe`, `hair`, `accessories` | [Library parts](#library) |
 | `pose`, `name` | First pose entry and root name |
@@ -181,20 +183,23 @@ For stills, call `human.refinePaused()` after the last pose or solver update. On
 
 ## Base assets
 
-Each GLB has one skin and four meshes named `LOD0_body`, `LOD0_eyes`, `LOD1_body` and `LOD1_eyes`, with `Human_skin` and `Human_eyes` materials. LOD1 has at most 15,000 triangles including the eyes. Textured builds add embedded PNGs, UVs and five meshes with matching `Human_` materials (`LOD0_brows`, `LOD0_lashes`, `LOD0_teeth`, `LOD0_tongue`, `LOD0_throat`).
+Each GLB has one skin and four meshes named `LOD0_body`, `LOD0_eyes`, `LOD1_body` and `LOD1_eyes`, with `Human_skin` and `Human_eyes` materials. LOD1 has at most 15,000 triangles including the eyes. Textured builds add embedded PNGs, UVs and seven meshes with matching `Human_` materials (`LOD0_brows`, `LOD0_lashes`, `LOD0_teeth`, `LOD0_gums`, `LOD0_tongue`, `LOD0_throat` and `LOD1_mouth`). The second UV set of the body is a chart around the mouth.
+
+For renderers that trace light, `mesh.userData.film` holds a surface’s own meshes. See [rendering offline](docs/optics.md#rendering-offline).
 
 Read asset metadata from `scene.userData.parametricHuman`.
 
 | Key | Value |
 | --- | --- |
 | `appearance` | `{ quality, resolution, assetIds, albedoReference, hairSample? }`. Textured bases carry a 96 × 64 array of strand brightness samples in row order. Resolution is the skin map width in pixels, zero for the map-free build |
-| `schema`, `kind` | `1`, `"body"` |
+| `schema`, `kind` | `2`, `"body"`. The assembler asks you to rebuild bases with another number |
 | `family`, `variant`, `stage` | Registry identity |
 | `nativeHeight` | Metres |
 | `targets` | `{ identity, signed, expression }` for this asset |
 | `jointOffsets` | Per identity target, the bind-space shift of each joint in metres |
 | `statureOffsets` | Per identity target, the change in stature in metres |
-| `eyes` | `{ radius, irisAngle, l, r }`, with the centres in bind space |
+| `eyes` | `{ radius, irisAngle, cornea, l, r }`, with the centres in bind space |
+| `mouth` | Hinge, teeth, lip and tongue landmarks in bind space, with their `offsets` per identity target |
 | `landmarks` | `{ ear_l, ear_r }`, each with a bind-space `position` and its `offsets` per identity target |
 | `sockets` | `{ head }`, a fingerprint of the head bind matrix for rigid attachments |
 | `dataHash` | SHA-256 of the GLB binary chunk |
