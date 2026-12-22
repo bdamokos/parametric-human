@@ -9,6 +9,7 @@ import { createGarmentMotion, createIdleLife, evaluateLocomotionPose, evaluateSi
   solveArmClearance } from 'parametric-human/solvers';
 import { firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
 
 const at = b => b.getWorldPosition(new Vector3());
 const down = new Vector3(0, -1, 0);
@@ -43,9 +44,9 @@ function surfaces(human, level = 0) {
   });
 }
 
-test('clearance preserves an authored arm, including explicit zero controls', t => {
+test('clearance preserves an authored arm, including explicit zero controls', () => {
   const h = assembleHuman(syntheticHuman(), { wardrobe: ['peacoat', 'trousers'] });
-  t.after(() => h.dispose());
+  release(h);
   const { bones, skeleton } = h;
   const joints = { shoulder_l: { abduct: 0 }, shoulder_r: { raise: 52 }, elbow_r: { flex: 70 } };
   h.setPose({ joints });
@@ -65,9 +66,9 @@ test('clearance preserves an authored arm, including explicit zero controls', t 
   authored.forEach((b, i) => assert.ok(b.quaternion.angleTo(saved[i]) < 1e-6));
 });
 
-test('free arms follow the figure through scaling, yaw, LOD changes and absolute seeks', t => {
+test('free arms follow the figure through scaling, yaw, LOD changes and absolute seeks', () => {
   const h = assembleHuman(syntheticHuman(), { wardrobe: ['hoodie', 'a_line_skirt'] });
-  t.after(() => h.dispose());
+  release(h);
   const { bones, skeleton } = h;
   const rest = bones.upperarm_l.quaternion.clone();
   h.setLOD(1);
@@ -86,9 +87,9 @@ test('free arms follow the figure through scaling, yaw, LOD changes and absolute
   assert.ok(bones.upperarm_l.quaternion.angleTo(rest) < 1e-6);
 });
 
-test('contact eases in with a fractional side', t => {
+test('contact eases in with a fractional side', () => {
   const h = assembleHuman(syntheticHuman(), { wardrobe: ['peacoat', 'trousers'] });
-  t.after(() => h.dispose());
+  release(h);
   const straight = { shoulder_l: { abduct: 0 }, shoulder_r: { abduct: 0 } };
   let last;
   for (let i = 0; i <= 200; i++) {
@@ -134,9 +135,9 @@ function checkMotion(h) {
 }
 
 function checkPoses(name, base) {
-  test(name + ' turns its arms with the chest through a deep lean', t => {
+  test(name + ' turns its arms with the chest through a deep lean', () => {
     const h = assembleHuman(base, { quality: 'low' });
-    t.after(() => h.dispose());
+    release(h);
     const reach = (lean, s) => {
       h.setPose({ joints: { spine: { lean } } });
       const d = at(h.bones['lowerarm_' + s]).sub(at(h.bones['upperarm_' + s]));
@@ -149,9 +150,9 @@ function checkPoses(name, base) {
       last = left;
     }
   });
-  test(name + ' walks and stands up the same after any pose', t => {
+  test(name + ' walks and stands up the same after any pose', () => {
     const h = assembleHuman(base, { wardrobe: ['peacoat', 'jeans'], quality: 'low' });
-    t.after(() => h.dispose());
+    release(h);
     const { skeleton, bones } = h, seated = { hip_l: { raise: 88 }, hip_r: { raise: 88 }, knee_l: { flex: 90 }, knee_r: { flex: 90 } };
     const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 5 }, speed: 1.35 }), rise = planSitToStand({ skeleton });
     for (const [action, evaluate] of [
@@ -196,9 +197,9 @@ for (const file of folder ? await readdir(folder) : []) {
     });
   }
   for (const [build, wardrobe] of [['muscular', ['puffer_jacket', 'jeans']], ['soft', ['hoodie', 'a_line_skirt']]]) {
-    test(file + ' ' + build + ' hangs naturally in ' + wardrobe.join(' and '), t => {
+    test(file + ' ' + build + ' hangs naturally in ' + wardrobe.join(' and '), () => {
       const h = assembleHuman(base, { build, wardrobe });
-      t.after(() => h.dispose());
+      release(h);
       const { bones, skeleton } = h, check = surfaces(h), helpers = createHelperDriver(h);
       const lean = (s, from, to) => {
         const d = at(bones[to + '_' + s]).sub(at(bones[from + '_' + s]));
@@ -230,16 +231,16 @@ for (const file of folder ? await readdir(folder) : []) {
       assert.ok(!check(), 'crossing after standing up');
       assert.ok(at(bones.hand_l).sub(at(bones.pelvis)).distanceTo(rest) < .04, 'hand moved ' + at(bones.hand_l).sub(at(bones.pelvis)).distanceTo(rest));
     });
-    test(file + ' ' + build + ' clears ' + wardrobe.join(' and '), t => {
+    test(file + ' ' + build + ' clears ' + wardrobe.join(' and '), () => {
       const h = assembleHuman(base, { build, wardrobe, quality: 'standard' });
-      t.after(() => h.dispose());
+      release(h);
       assert.ok(!surfaces(h, 1)(), 'coarse mesh crossing');
       checkMotion(h);
     });
   }
-  test(file + ' settles a pleated skirt against the hand beside it', t => {
+  test(file + ' settles a pleated skirt against the hand beside it', () => {
     const h = assembleHuman(base, { build: 'soft', wardrobe: ['oxford_shirt', 'pleated_skirt'] });
-    t.after(() => h.dispose());
+    release(h);
     const motion = createGarmentMotion(h);
     h.setPose({ joints: { hip_l: { raise: 32 }, knee_l: { flex: 22 }, hip_r: { raise: -18 }, knee_r: { flex: 14 } } });
     motion.settle();

@@ -6,6 +6,7 @@ import { createGarmentMotion } from 'parametric-human/solvers';
 import { motionPanels } from '../src/shared/cloth.mjs';
 import { eachFace, crossings } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
 
 const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value });
 const standing = both('shoulder', { abduct: 13 });
@@ -14,16 +15,16 @@ const step = { ...standing, hip_l: { raise: 32 }, hip_r: { raise: -17 }, knee_r:
 const tail = (figure, level) => motionPanels(figure)
   .find(p => p.kind === 'tails' && figure.lod[level].includes(p.mesh)).mesh;
 
-function outfit(t, ...wardrobe) {
+function outfit(...wardrobe) {
   const figure = assembleHuman(syntheticHuman(), { wardrobe, quality: 'standard' });
-  t.after(() => figure.dispose());
+  release(figure);
   return figure;
 }
 
 // Follow paired stitches, including the little corners of the irregular
 // upper cut. An opening here can expose a void where skin was removed.
-test('the waist stays sewn when one leg lifts, the lap folds and the torso turns', t => {
-  const figure = outfit(t, 'peacoat');
+test('the waist stays sewn when one leg lifts, the lap folds and the torso turns', () => {
+  const figure = outfit('peacoat');
   for (const level of [0, 1]) {
     const mesh = tail(figure, level);
     const upper = figure.lod[level].find(m => m !== mesh && m.material.name === mesh.material.name && !m.userData.coatInsert);
@@ -73,8 +74,8 @@ function checkLining(figure, mesh, beneath = []) {
   assert.equal(rays.size, 0, 'uncovered waist inside the seated lap');
 }
 
-test('the cardigan opens below its button band and covers the sides of the hips', t => {
-  const figure = outfit(t, 'cardigan');
+test('the cardigan opens below its button band and covers the sides of the hips', () => {
+  const figure = outfit('cardigan');
   const hip = figure.bones.thigh_l.getWorldPosition(new Vector3());
   for (const level of [0, 1]) {
     const mesh = tail(figure, level);
@@ -90,10 +91,10 @@ test('the cardigan opens below its button band and covers the sides of the hips'
 
 // Probe just inside and outside each possible leading edge. A central
 // strip or a reversed facing would put the step on the wrong side.
-test('the blazer crosses the button line on opposite sides for the two cuts', t => {
+test('the blazer crosses the button line on opposite sides for the two cuts', () => {
   for (const family of ['male', 'female']) {
     const figure = assembleHuman(syntheticHuman({ family }), { wardrobe: ['blazer'], quality: 'low' });
-    t.after(() => figure.dispose());
+    release(figure);
     const origin = figure.bones.spine_01.getWorldPosition(new Vector3());
     origin.y += .005;
     for (const level of [0, 1]) {
@@ -114,8 +115,8 @@ test('the blazer crosses the button line on opposite sides for the two cuts', t 
   }
 });
 
-test('the hoodie rib gathers unevenly over the hips and returns to the same folds', t => {
-  const figure = outfit(t, 'hoodie');
+test('the hoodie rib gathers unevenly over the hips and returns to the same folds', () => {
+  const figure = outfit('hoodie');
   for (const level of [0, 1]) {
     const { position } = tail(figure, level).geometry.attributes;
     const initial = position.array.slice();
@@ -135,8 +136,8 @@ test('the hoodie rib gathers unevenly over the hips and returns to the same fold
   }
 });
 
-test('the coat lags a turn at the hem, leaves the waist fixed and sheds all motion on reset', t => {
-  const figure = outfit(t, 'field_jacket'), motion = createGarmentMotion(figure);
+test('the coat lags a turn at the hem, leaves the waist fixed and sheds all motion on reset', () => {
+  const figure = outfit('field_jacket'), motion = createGarmentMotion(figure);
   figure.setLOD(0);
   const position = tail(figure, 0).geometry.attributes.position;
   const coarse = tail(figure, 1).geometry.attributes.position;
@@ -170,8 +171,8 @@ test('the coat lags a turn at the hem, leaves the waist fixed and sheds all moti
 // The full triangles catch an intrusion between vertices, including
 // the moving pleats and the inside face of the turned hem.
 for (const bottom of ['trousers', 'pleated_skirt']) {
-  test('the peacoat clears ' + bottom + ' through a stride and a seat', t => {
-    const figure = outfit(t, bottom, 'peacoat'), motion = createGarmentMotion(figure);
+  test('the peacoat clears ' + bottom + ' through a stride and a seat', () => {
+    const figure = outfit(bottom, 'peacoat'), motion = createGarmentMotion(figure);
     const bending = { ...standing, ...both('hip', { raise: 60, abduct: 6 }), ...both('knee', { flex: 67 }) };
     for (const level of [0, 1]) {
       figure.setLOD(level);

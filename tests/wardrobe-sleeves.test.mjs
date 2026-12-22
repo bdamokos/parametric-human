@@ -7,6 +7,7 @@ import { worldPoint } from '../src/math.mjs';
 import { motionPanels } from '../src/shared/cloth.mjs';
 import { sleevePattern } from '../src/wardrobe/sleeve-pattern.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
 
 function cutSleeve(scene, level, side, long, weave) {
   const body = scene.getObjectByName('LOD' + level + '_body'), { skeleton } = body;
@@ -85,9 +86,9 @@ test('folds break differently on each arm but leave the cut symmetric and repeat
   }
 });
 
-test('a cuff draws back along its own posed forearm and releases without drift', t => {
+test('a cuff draws back along its own posed forearm and releases without drift', () => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: ['breton'] });
-  t.after(() => figure.dispose());
+  release(figure);
   const motion = createGarmentMotion(figure);
   const bend = { elbow_l: { flex: 105 } }, reach = { shoulder_l: { raise: 150 } };
   for (const level of [0, 1]) {
@@ -127,9 +128,9 @@ test('a cuff draws back along its own posed forearm and releases without drift',
   }
 });
 
-test('the shirt edge and blazer fastenings travel with the jacket cuff', t => {
+test('the shirt edge and blazer fastenings travel with the jacket cuff', () => {
   const figure = assembleHuman(syntheticHuman(), { quality: 'low', wardrobe: ['blazer', 'oxford_shirt'] });
-  t.after(() => figure.dispose());
+  release(figure);
   const motion = createGarmentMotion(figure);
   figure.setPose({ joints: { shoulder_r: { raise: 140 }, elbow_r: { flex: 100 } } });
   const { data } = motionPanels(figure).find(p => p.kind === 'sleeve');

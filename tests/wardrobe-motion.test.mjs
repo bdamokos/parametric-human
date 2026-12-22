@@ -5,10 +5,11 @@ import { assembleHuman, definePlugin } from 'parametric-human';
 import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 import { motionPanels } from '../src/shared/cloth.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
 
-function outfit(t, wardrobe = ['hoodie', 'jeans', 'court_sneaker'], quality = 'standard') {
+function outfit(wardrobe = ['hoodie', 'jeans', 'court_sneaker'], quality = 'standard') {
   const figure = assembleHuman(syntheticHuman(), { quality, wardrobe });
-  t.after(() => figure.dispose());
+  release(figure);
   return figure;
 }
 
@@ -27,8 +28,8 @@ function unchanged(arrays, reference) {
 
 // A frame of motion must not be baked into the next static pose or
 // into the next controller when a figure is reused by an editor.
-test('garment motion is reversible, including reselection, pausing and disposal', t => {
-  const figure = outfit(t), motion = createGarmentMotion(figure);
+test('garment motion is reversible, including reselection, pausing and disposal', () => {
+  const figure = outfit(), motion = createGarmentMotion(figure);
   const reach = { joints: { shoulder_l: { raise: 136 }, elbow_l: { flex: 82 }, knee_r: { flex: 95 } } };
   figure.setPose(reach);
   const points = buffers(figure, 0), arrays = [...points, ...buffers(figure, 0, 'normal')], still = snapshot(arrays);
@@ -59,14 +60,14 @@ test('garment motion is reversible, including reselection, pausing and disposal'
 
 const stride = { joints: { hip_l: { raise: 30 }, hip_r: { raise: -16 }, knee_r: { flex: 40 } } };
 
-test('a controller started by a plugin picks up panels installed later', t => {
+test('a controller started by a plugin picks up panels installed later', () => {
   let motion;
   const plugin = definePlugin({ id: 'motion', install({ figure }) {
     motion = createGarmentMotion(figure);
     motion.step(0);
   } });
   const figure = assembleHuman(syntheticHuman(), { wardrobe: ['maxi_skirt'], quality: 'low' }, { plugins: [plugin] });
-  t.after(() => figure.dispose());
+  release(figure);
   const points = motionPanels(figure).find(p => p.mesh.visible).mesh.geometry.attributes.position.array;
   motion.settle();
   const rest = points.slice();
@@ -79,8 +80,8 @@ test('a controller started by a plugin picks up panels installed later', t => {
   unchanged([points], [rest]);
 });
 
-test('a slow frame at constant speed adds no impulse to a skirt or shoelace', t => {
-  const figure = outfit(t, ['maxi_skirt', 'runner'], 'low'), motion = createGarmentMotion(figure);
+test('a slow frame at constant speed adds no impulse to a skirt or shoelace', () => {
+  const figure = outfit(['maxi_skirt', 'runner'], 'low'), motion = createGarmentMotion(figure);
   const fast = 1 / 60;
   for (const [kind, source] of [['skirt', figure.root], ['cords', figure.bones.foot_l]]) {
     const { mesh } = motionPanels(figure).find(p => p.kind === kind && p.mesh.visible);
@@ -95,8 +96,8 @@ test('a slow frame at constant speed adds no impulse to a skirt or shoelace', t 
   }
 });
 
-test('settling before a render sees the latest parent and root transforms', t => {
-  const figure = outfit(t, ['maxi_skirt']), motion = createGarmentMotion(figure);
+test('settling before a render sees the latest parent and root transforms', () => {
+  const figure = outfit(['maxi_skirt']), motion = createGarmentMotion(figure);
   const group = new Group().add(figure.root);
   figure.setPose(stride);
   motion.settle();
@@ -116,9 +117,9 @@ function accelerate(figure, motion, switchLOD = false) {
   }
 }
 
-test('one frame at the other LOD preserves the full motion history', t => {
+test('one frame at the other LOD preserves the full motion history', () => {
   for (const wardrobe of [['maxi_skirt'], ['wrap_dress'], ['hoodie', 'joggers']]) {
-    const figure = outfit(t, wardrobe), motion = createGarmentMotion(figure);
+    const figure = outfit(wardrobe), motion = createGarmentMotion(figure);
     function run(switchLOD) {
       figure.setPose({});
       motion.settle();
@@ -131,8 +132,8 @@ test('one frame at the other LOD preserves the full motion history', t => {
   }
 });
 
-test('reusing the input pose for another frame cannot move a cuff or coat tail', t => {
-  const figure = outfit(t, ['hoodie', 'joggers']), motion = createGarmentMotion(figure);
+test('reusing the input pose for another frame cannot move a cuff or coat tail', () => {
+  const figure = outfit(['hoodie', 'joggers']), motion = createGarmentMotion(figure);
   const pose = { seat: false, joints: { ankle_l: { flex: 0 } } };
   figure.setPose(pose);
   motion.settle();
@@ -146,8 +147,8 @@ test('reusing the input pose for another frame cannot move a cuff or coat tail',
   unchanged(arrays, reference);
 });
 
-test('jogger cords have the same rest lengths when motion starts seated', t => {
-  const figure = outfit(t, ['joggers']);
+test('jogger cords have the same rest lengths when motion starts seated', () => {
+  const figure = outfit(['joggers']);
   const hip = { raise: 95 }, knee = { flex: 100 };
   const seated = { seat: true, joints: { hip_l: hip, hip_r: hip, knee_l: knee, knee_r: knee } };
   function run(motion) {
@@ -162,8 +163,8 @@ test('jogger cords have the same rest lengths when motion starts seated', t => {
   unchanged(run(createGarmentMotion(figure)), standing);
 });
 
-test('skirt normals follow a stride and restore the exact fitted shading', t => {
-  const figure = outfit(t, ['maxi_skirt']), motion = createGarmentMotion(figure);
+test('skirt normals follow a stride and restore the exact fitted shading', () => {
+  const figure = outfit(['maxi_skirt']), motion = createGarmentMotion(figure);
   const { geometry } = motionPanels(figure).find(p => p.mesh.visible).mesh;
   const { normal } = geometry.attributes;
   figure.setPose(stride);
@@ -184,8 +185,8 @@ test('skirt normals follow a stride and restore the exact fitted shading', t => 
   unchanged([normal.array], [still]);
 });
 
-test('a raised lap reshades the coat and sewn trims only around the gather', t => {
-  const figure = outfit(t, ['peacoat'], 'low');
+test('a raised lap reshades the coat and sewn trims only around the gather', () => {
+  const figure = outfit(['peacoat'], 'low');
   figure.setLOD(1);
   const tail = motionPanels(figure).find(p => p.kind === 'tails' && p.mesh.visible).mesh;
   const upper = figure.lod[1].find(m => m !== tail && m.material.name === tail.material.name && !m.userData.coatInsert);
@@ -236,8 +237,8 @@ test('a raised lap reshades the coat and sewn trims only around the gather', t =
   }
 });
 
-test('changing LOD leaves no displacement on the hidden clothing', t => {
-  const figure = outfit(t), motion = createGarmentMotion(figure);
+test('changing LOD leaves no displacement on the hidden clothing', () => {
+  const figure = outfit(), motion = createGarmentMotion(figure);
   figure.setPose({ joints: { knee_r: { flex: 105 } } });
   // Exclude the shoes, which share a mesh between both levels.
   const tiers = [0, 1].map(level => buffers(figure, level).filter(a => !buffers(figure, 1 - level).includes(a)));

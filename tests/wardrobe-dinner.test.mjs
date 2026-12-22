@@ -3,13 +3,14 @@ import test from 'node:test';
 import { Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
 
 // Probe the finished outfit. A shirt, stud or bow buried in another
 // layer can have perfectly valid skin weights and material assignments.
 for (const family of ['male', 'female']) {
-  test(family + ' dinner jacket keeps a rolled shawl, tied bow and one fastening at both LODs', t => {
+  test(family + ' dinner jacket keeps a rolled shawl, tied bow and one fastening at both LODs', () => {
     const figure = assembleHuman(syntheticHuman({ family }), { quality: 'low', wardrobe: ['dinner_jacket'] });
-    t.after(() => figure.dispose());
+    release(figure);
     const waist = figure.bones.spine_01.getWorldPosition(new Vector3());
     const neck = figure.bones.neck_01.getWorldPosition(new Vector3());
     const height = neck.y - waist.y;

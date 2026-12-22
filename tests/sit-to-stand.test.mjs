@@ -7,6 +7,7 @@ import { loadHuman } from 'parametric-human/node';
 import { evaluateSitToStandPose, planSitToStand } from 'parametric-human/solvers/sit-to-stand';
 import { sinking } from './support/sinking.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
 
 const base = syntheticHuman();
 const at = b => b.getWorldPosition(new Vector3());
@@ -146,17 +147,17 @@ test('armrest support stays on the rail and the elbows unfold continuously after
 
 const folder = process.env.HUMAN_BASES;
 for (const family of folder ? ['male', 'female'] : []) {
-  const figure = (t, build, wardrobe) => {
+  const figure = (build, wardrobe) => {
     const human = assembleHuman(real, { family, build, wardrobe });
-    t.after(() => human.dispose());
+    release(human);
     return human;
   };
   const real = await loadHuman(join(folder, family + '_base.glb'));
   const seat = (raise, flex, lean) => ({ seat: true, surfaceY: .45, joints: { spine: { lean },
     hip_l: { raise, abduct: 6 }, hip_r: { raise, abduct: 6 }, knee_l: { flex }, knee_r: { flex } } });
   for (const [build, wardrobe] of [['athletic', ['jeans', 'oxford_shirt']], ['broad', ['a_line_skirt', 'oxford_shirt', 'peacoat']]]) {
-    test(family + ' ' + build + ' rests on ' + wardrobe.join(', '), t => {
-      const human = figure(t, build, wardrobe), { skeleton } = human;
+    test(family + ' ' + build + ' rests on ' + wardrobe.join(', '), () => {
+      const human = figure(build, wardrobe), { skeleton } = human;
       for (const pose of [seat(88, 88, 0), seat(80, 80, 18)]) {
         human.setPose(pose);
         const { hands, sleeves } = sinking(human);

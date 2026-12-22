@@ -6,6 +6,7 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { crossings } from './support/clearance.mjs';
+import { release } from './support/release.mjs';
 
 const folder = process.env.HUMAN_BASES, arms = { shoulder_l: { abduct: 45 }, shoulder_r: { abduct: 45 } };
 // Which side of the trunk each bend shortens, in degrees from the front.
@@ -32,9 +33,9 @@ for (const file of folder ? await readdir(folder) : []) {
   // Skinned cloth shrinks to half its length in the lap of a bend, and is
   // drawn out by a third behind it. Real cloth folds and slides instead.
   for (const top of ['oxford_shirt', 'hoodie', 'cable_sweater', 'field_jacket', 'blazer']) {
-    test(file + ' ' + top + ' keeps its length as the trunk bends', t => {
+    test(file + ' ' + top + ' keeps its length as the trunk bends', () => {
       const figure = assembleHuman(base, { build, wardrobe: [top, 'jeans'] });
-      t.after(() => figure.dispose());
+      release(figure);
       const layer = /jacket|blazer/.test(top) ? 'outerwear' : 'top';
       for (const level of [0, 1]) {
         figure.setLOD(level);
@@ -58,11 +59,11 @@ for (const file of folder ? await readdir(folder) : []) {
     });
   }
 
-  test(file + ' the folds of a shirt depend on the pose alone', t => {
+  test(file + ' the folds of a shirt depend on the pose alone', () => {
     const pose = { joints: { ...arms, spine: { lean: 12, twist: 14, side: -9 } } };
     const [first, second] = [[pose], [{ joints: { spine: { lean: 40 } } }, {}, pose]].map(poses => {
       const figure = assembleHuman(base, { build, wardrobe: ['oxford_shirt', 'jeans'] });
-      t.after(() => figure.dispose());
+      release(figure);
       for (const p of poses) figure.setPose(p);
       return slot(figure, 0, 'top').map(mesh => mesh.geometry.attributes.position.array);
     });
