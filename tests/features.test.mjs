@@ -103,15 +103,20 @@ for (const file of folder ? await readdir(folder) : []) {
     assert.ok(open.some((v, i) => v.distanceTo(wall[i]) < 1e-6), 'the roof should stay put');
 
     // Remove the rigid head turn to compare expression shifts in the rest frame.
-    h.setPose({ joints: { head: { yaw: 35, pitch: 12 } }, morphs: { jaw_open: 1, blink_l: 1, expr_brow_raise: 1 } });
-    const [brow, lash, bite, tip] = snapshot().map((points, j) => points.map((p, i) => p.sub(rest[j][i])));
-    assert.ok(Math.max(...brow.map(p => p.y)) > .002, 'brow did not rise');
+    h.setPose({ joints: { head: { yaw: 35, pitch: 12 } }, morphs: { jaw_open: 1, blink_l: 1 } });
+    const moved = () => snapshot().map((points, j) => points.map((p, i) => p.sub(rest[j][i])));
+    const [, lash, bite, tip] = moved();
     assert.ok(Math.min(...lash.filter((p, i) => rest[1][i].x > 0).map(p => p.y)) < -.006, 'left lashes stayed open');
     assert.ok(lash.every((p, i) => rest[1][i].x > 0 || p.length() < .001), 'wink moved the opposite lashes');
     const front = points => points.reduce((best, p, i) => p.z > points[best].z ? i : best, 0);
     assert.ok(bite[front(rest[2])].length() < 1e-6, 'upper teeth moved with the lower jaw');
     assert.ok(Math.min(...bite.map(p => p.y)) < -.018 && tip[front(rest[3])].y < -.015,
       'lower teeth and tongue tip should descend together');
+    // Raised brows take the upper lashes up with them, less far.
+    h.setPose({ joints: { head: { yaw: 35, pitch: 12 } }, morphs: { expr_brow_raise: 1 } });
+    const [up, lifted] = moved().map(points => Math.max(...points.map(p => p.y)));
+    assert.ok(up > .002, 'brow did not rise');
+    assert.ok(lifted > .0003 && lifted < up / 2, `lashes rose ${(lifted * 1000).toFixed(1)} mm`);
 
     // A raised brow whose inner end stays low is a glare. The skin goes along.
     const eye = h.meta.eyes.l, side = p => p.x > 0, inner = (p, i) => side(rest[0][i]) && rest[0][i].x < .02;
