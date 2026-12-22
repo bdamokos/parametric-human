@@ -198,9 +198,11 @@ export function settle(skin, parts, state, wish, goals, { lie = [], allow = () =
     contacts(skin, 0, (i, face, u, v, w, nx, ny, nz, gap) => { self = Math.max(self, -gap - .0006); }, { palm: false });
     return { into, self };
   };
-  const fine = (now, before) => now.into <= Math.max(before.into, .0002) && now.self <= Math.max(before.self, .0002);
   poseSkin(skin, values);
+  // The full fingers of a fist press on each other from the start.
   let depth = past(), pull = 0;
+  const packed = depth.self > .0002 ? depth.self + .001 : 0;
+  const fine = (now, before) => now.into <= Math.max(before.into, .0002) && now.self <= Math.max(before.self, packed, .0002);
   for (let step = 0; step < steps; step++) {
     A.fill(0);
     B.fill(0);

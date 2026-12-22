@@ -25,7 +25,7 @@ const face = {
   nose_bridge: { find: ({ eyes, tall }) => [[0, eyes.y + .08 * tall, eyes.z - .03], forward] },
   forehead: { find: ({ eyes, tall }) => [[0, eyes.y + .72 * tall, eyes.z - .04], forward] },
   lips: { find: ({ mouth }) => [[0, mouth.y, mouth.z - .02], forward] },
-  under_chin: { find: ({ mouth, tall, eyes }) => [[0, mouth.y - .3 * tall, eyes.z - .25 * tall], [0, -1, .12]] },
+  under_chin: { far: ({ tall }) => 1.1 * tall, find: ({ mouth, tall, eyes }) => [[0, mouth.y - .3 * tall, eyes.z - .25 * tall], [0, -1, .12]] },
   crown: { find: ({ eyes, ears }) => [[0, eyes.y, ears.z], [0, 1, 0]] },
   eye: { sided: true, find: ({ eyes, wide, tall }, s) => [[s * 1.36 * wide, eyes.y - .1 * tall, eyes.z - .02], [s * .35, 0, 1]] },
   brow: { sided: true, find: ({ eyes, wide, tall }, s) => [[s * 1.1 * wide, eyes.y + .3 * tall, eyes.z - .03], forward] },
@@ -110,7 +110,9 @@ export function locate(place, { points, index, joint, meta }) {
     direction = v(...to);
   }
   direction.normalize();
-  // The last skin the ray leaves, so a fold on the way does not stop it.
+  // The last skin the ray leaves, so a fold on the way does not stop it. Under
+  // the chin the chest comes next, so `far` ends the ray.
+  const far = place.far?.(m) ?? Infinity;
   const a = v(), b = v(), c = v(), e = v(), g = v(), h = v(), q = v(), w = v();
   let hit = null, reach = 0;
   const limit = place.bone === 'head' ? .14 : .32;
@@ -126,7 +128,7 @@ export function locate(place, { points, index, joint, meta }) {
     const u = w.dot(h) / det;
     if (u < 0 || u > 1) continue;
     const r = direction.dot(q.crossVectors(w, e)) / det, t = g.dot(q) / det;
-    if (r < 0 || u + r > 1 || t <= 0) continue;
+    if (r < 0 || u + r > 1 || t <= 0 || t > far) continue;
     if (!hit || t > reach) {
       reach = t;
       hit = { ids: [index[k], index[k + 1], index[k + 2]], weight: [1 - u - r, u, r] };
