@@ -20,7 +20,9 @@ function elbowTurn(t, end, z, fitted, inside) {
 // Tension pulls the outside smooth over the point. The compressed
 // cloth fans out from the crook into diagonal ridges on the sides,
 // with a broader buckle further up the biceps. Leave the band free.
-function elbowRelief({ weave, slot }, cuff, amount) {
+// Only a shallow fold is pressed into the cut; the posed sleeve folds
+// the rest of its ease as the arm bends.
+function elbowRelief({ weave, slot }, cuff) {
   const soft = ['knit', 'cashmere', 'fleece', 'rib'].includes(weave);
   const jacket = slot === 'outerwear';
   const width = soft ? .016 : jacket ? .014 : .011;
@@ -32,14 +34,11 @@ function elbowRelief({ weave, slot }, cuff, amount) {
     const high = fold((t + .076 + .026 * z + .004 * x) / .015);
     const pinch = fold((t + .029 - .024 * z + .005 * x) / width);
     const low = fold((t - .033 - .023 * z + .005 * x) / width);
-    return amount * free * (tip + face * (jacket ? .008 : .010) * (.77 * high + pinch + .95 * low));
+    return .25 * free * (tip + face * (jacket ? .008 : .010) * (.77 * high + pinch + .95 * low));
   };
 }
 
-// A shallow fold is pressed into the cut. The controller takes up
-// the remaining ease as the arm bends.
-const pressed = .25;
-function armLine({ bones }, side, spec, amount) {
+function armLine({ bones }, side, spec) {
   const elbow = worldPoint(bones['lowerarm_' + side]);
   const axis = worldPoint(bones['hand_' + side]).sub(elbow);
   const length = axis.length();
@@ -56,13 +55,13 @@ function armLine({ bones }, side, spec, amount) {
     front.crossVectors(along, across).normalize().multiplyScalar(sign);
     across.crossVectors(front, along).multiplyScalar(sign);
   }
-  return { side, sign, elbow, axis, length, cuff, upper, upperLength, frame, relief: elbowRelief(spec, cuff, amount) };
+  return { side, sign, elbow, axis, length, cuff, upper, upperLength, frame };
 }
 
 // Save the cutting lines before the first pose. Sewn details use the
 // same lines, even when the solver is attached with the arms raised.
 export function sleeveData(figure, spec) {
-  return spec.long ? ['l', 'r'].map(side => armLine(figure, side, spec, 1 - pressed)) : [];
+  return spec.long ? ['l', 'r'].map(side => armLine(figure, side, spec)) : [];
 }
 
 // Padding laid along the normals of two tight folds can cross itself
@@ -203,7 +202,7 @@ function blendSkin(from, to, t) {
 export function sleevePattern({ figure, body, side, spec, level, simple, rim, vertex, indices }) {
   const { long, sleeve = .74, ease = .010, slot, weave } = spec;
   const fine = !simple && !level;
-  const arm = armLine(figure, side, spec, pressed);
+  const arm = armLine(figure, side, spec), press = long && elbowRelief(spec, arm.cuff);
   const { elbow, sign, upper, upperLength: length } = arm;
   const end = long ? arm.cuff : (sleeve - 1) * length;
   const band = long ? .030 : .016, start = min(-.55 * length, end - band - .019);
@@ -220,7 +219,7 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
   const crease = breaks(long, split, slack);
   const relief = suit ? 1.10 : stiff ? 1.15 : fineKnit ? 1.22 : soft ? 1.48 : weave === 'crepe' ? .79 : 1.34;
   const fitted = jersey(spec) && figure.meta.family === 'female';
-  const room = .006 + .38 * ease + (jacket ? .003 : 0) + (level ? .004 : 0)
+  const room = .0045 + .38 * ease + (jacket ? .003 : 0) + (level ? .004 : 0)
     - (fitted && long ? .002 : 0);
   // A two-piece sleeve and a fine knit are cut closer round the arm.
   const taper = long ? (suit ? .002 : fineKnit ? .003 : weave === 'crepe' ? .003 : 0) : 0;
@@ -285,10 +284,10 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
         * fold((t + (split ? .034 - .026 * x : -.052 + .020 * x)) / .012) : 0;
       const rib = fineKnit && fine && d < band
         ? .00064 * cos(j * PI / 2) * smoothstep(d, .0005, .003) : 0;
-      const press = long ? arm.relief(t, -sign * x, z, radius) : 0;
-      const r = radius + turn + rib + press + loose * relief * (crease(t, d, x, z) + pinch * bankEase + crookFold);
+      const tension = long ? press(t, -sign * x, z, radius) : 0;
+      const r = radius + turn + rib + tension + loose * relief * (crease(t, d, x, z) + pinch * bankEase + crookFold);
       // The arm lies on the inside of its sleeve, so the ease falls outside.
-      const lean = .5 * room * smoothstep(-x, 0, 1) * smoothstep(d, .04, .14);
+      const lean = lerp(level ? .8 : 1.1, .5, smoothstep(t, -.12, -.05)) * room * smoothstep(-x, 0, 1) * smoothstep(d, .04, .14);
       const p = elbow.clone().addScaledVector(along, t).addScaledVector(across, middle.x + x * (r - lean) * middle.w)
         .addScaledVector(front, middle.z + z * r * middle.d);
       return { p, skin };

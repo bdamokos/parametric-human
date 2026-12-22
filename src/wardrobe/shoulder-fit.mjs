@@ -4,7 +4,7 @@ import { poseGrid } from '../shared/pose-grid.mjs';
 import { shoulderPose } from './shoulder-pose.mjs';
 
 const { smoothstep, clamp } = MathUtils;
-const { sqrt, min, max, abs, floor, sign, hypot } = Math;
+const { min, max, abs, floor, sign, hypot } = Math;
 
 // Nearest of a set of points, by a grid no finer than the search radius.
 function nearest(points, ids, reach) {
