@@ -165,7 +165,7 @@ def _detail(assets, asset, regions):
     furrow = sum(a*np.abs(np.sin(n*angle+phase+.10*reach*np.sin(3*angle+phase)))**.6
                  for a, n, phase in ((.5, 23, .4), (.3, 37, 1.9), (.2, 61, 4.1)))
     band = lips*_smooth((reach+1)/4)*_smooth((15-reach)/6)
-    detail[inside, 4] = .055*band*furrow
+    detail[inside, 4] = .13*band*furrow
     detail[inside, 5] = near
 
     # Extend only already-masked colours a few texels past the UV islands

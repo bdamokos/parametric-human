@@ -28,6 +28,23 @@ class HeightMap {
     }
   }
 
+  // The same surface with its ridges widened, for meshes that are too coarse to
+  // follow a row of teeth. `tip` is how far from the bite plane a ridge reaches.
+  widened(radius, tip) {
+    const { w, h, sign, values } = this, out = Object.assign(Object.create(HeightMap.prototype), this, { values: values.slice() });
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const value = values[j * w + i];
+      if (!(Math.abs(value) < tip)) continue;
+      for (let v = Math.max(0, j - radius); v <= Math.min(h - 1, j + radius); v++) {
+        for (let u = Math.max(0, i - radius); u <= Math.min(w - 1, i + radius); u++) {
+          const k = v * w + u;
+          if ((u - i) ** 2 + (v - j) ** 2 <= radius ** 2 + .5 && !(sign * out.values[k] >= sign * value)) out.values[k] = value;
+        }
+      }
+    }
+    return out;
+  }
+
   // Bilinear where all four corners are known, otherwise the nearest known one.
   // Off the surface the result is NaN.
   at(x, y) {
@@ -62,7 +79,9 @@ export function heightMap(parts, toMouth, headIndex) {
     const pick = (i, axes) => axes.map(a => points[3 * i + a]);
     for (let f = 0; f < index.count; f += 3) {
       const ids = [index.getX(f), index.getX(f + 1), index.getX(f + 2)], own = maps[upper[ids[0]] ? 'upper' : 'lower'];
-      // The tongue and throat of the light mesh sit behind the arch.
+      // Of the soft parts only the veil counts, as the end of the palate.
+      const soft = mesh.material.name === 'Human_throat';
+      if (soft && ids.some(i => points[3 * i + 2] < 3 || points[3 * i + 1] > 64)) continue;
       for (const kind of ['front', 'edge']) own[kind].add(...ids.map(i => pick(i, AXES[kind])));
     }
   }

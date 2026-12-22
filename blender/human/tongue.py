@@ -61,7 +61,9 @@ def build(along, around):
     q = np.append(np.tile(q, n), 0)
     shade = (1-.42*smooth(.1, -.7, q))*(1-.35*smooth(.25, -.05, share))
     # Each joint carries the stretch in front of it and hands over around the next.
-    weights, left = {}, np.ones(len(xyz))
+    # The underside grows out of the floor of the mouth, as far as the free tip.
+    floor = smooth(.2, -.7, q)*smooth(.80, .55, share)
+    weights, left = {'jaw': floor}, 1-floor
     for k in range(3, -1, -1):
         blend = .11 if k else 1
         w = left*(smooth(STATIONS[k]-blend, STATIONS[k]+blend, share) if k else 1)

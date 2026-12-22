@@ -6,6 +6,7 @@ import { BufferAttribute, Matrix4, Vector3 } from 'three';
 import { releaseShared, shareGeometry } from '../geometry.mjs';
 
 const { abs, max, min, hypot } = Math;
+const YIELD = 2.6; // mm
 const CHAIN = ['tongue_01', 'tongue_02', 'tongue_03', 'tongue_04'];
 
 // Joints from the root to the tip as [backwards from the upper incisors, up from
@@ -28,7 +29,7 @@ export const postures = {
 
 // Joints and mesh stay together through a rigid move: turn the rest direction
 // of a segment to its new one and carry its start.
-function carry(target, from, to, p, q) {
+function carry(target, from, p, q) {
   const angle = Math.atan2(q[1], q[0]) - Math.atan2(from.dir[1], from.dir[0]);
   const c = Math.cos(angle), s = Math.sin(angle), [y, z] = from.at;
   return target.set(1, 0, 0, 0, 0, c, -s, p[0] - c * y + s * z, 0, s, c, p[1] - s * y - c * z, 0, 0, 0, 1);
@@ -39,6 +40,7 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
   const joint = CHAIN.map(name => new Vector3().setFromMatrixPosition(rests[name]).applyMatrix4(toMouth));
   const line = [...joint, info.tip.clone().applyMatrix4(toMouth)].map(p => [p.y, p.z]);
   const segments = CHAIN.map((_, k) => ({ at: line[k], dir: [line[k + 1][0] - line[k][0], line[k + 1][1] - line[k][1]] }));
+  const full = segments.reduce((sum, { dir }) => sum + hypot(...dir), 0);
   const roof = a => maps.upper.edge.at(0, a);
   const shapes = Object.fromEntries(Object.entries(postures).map(([name, { path, touch, free }]) => {
     const own = path.map(p => p.slice());
@@ -54,15 +56,16 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
   for (const [level, list] of lod.entries()) for (const mesh of list) {
     const { skinIndex, skinWeight } = mesh.geometry.attributes, ids = [];
     if (!mesh.isSkinnedMesh || !['Human_tongue', 'Human_mouth'].includes(mesh.material.name)) continue;
-    const slots = CHAIN.map(name => skeleton.bones.findIndex(b => b.name === name));
+    // The jaw carries the underside.
+    const slots = [...CHAIN, 'jaw'].map(name => skeleton.bones.findIndex(b => b.name === name));
     const weights = [];
     for (let i = 0; i < skinIndex.count; i++) {
-      const own = [0, 0, 0, 0];
+      const own = [0, 0, 0, 0, 0];
       for (let j = 0; j < 4; j++) {
         const k = slots.indexOf(skinIndex.getComponent(i, j));
         if (k >= 0) own[k] += skinWeight.getComponent(i, j);
       }
-      if (own.reduce((a, b) => a + b) > .5) {
+      if (own[0] + own[1] + own[2] + own[3] > .02) {
         ids.push(i);
         weights.push(...own);
       }
@@ -88,10 +91,13 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
       let x = 0;
       // The wall starts where the roof or floor has come most of the way.
       while (x < 32 && !(abs(maps[jaw].edge.at(x, a)) < min(3, .3 * abs(middle)))) x += .5;
-      list.push(x);
+      // The crowns bulge inwards below their edges.
+      list.push(max(0, x - (jaw === 'lower' ? 2 : 1.2)));
     }
     return [jaw, list];
   }));
+
+  const ridges = { upper: maps.upper.edge.widened(2, 3.5), lower: maps.lower.edge.widened(2, 3.5) };
 
   function solve(posture, jaw) {
     const e = jaw.elements, c = e[5], s = e[6], ty = e[13], tz = e[14];
@@ -123,9 +129,15 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
       const limit = min(1.75 * rest, max(.7 * rest, length));
       if (k > 1 && limit !== length) points[k] = [a[0] + dy * limit / length, a[1] + dz * limit / length];
     }
+    // The free tip does not stretch. Bring its joint along, so that it arrives.
+    const [q3, q4] = points.slice(3), reach = hypot(...segments[3].dir) / (hypot(q4[0] - q3[0], q4[1] - q3[1]) || 1);
+    points[3] = q3.map((v, i) => q4[i] + (v - q4[i]) * reach);
+    // A longer tongue is a narrower one.
+    const long = points.slice(1).reduce((sum, p, k) => sum + hypot(p[0] - points[k][0], p[1] - points[k][1]), 0);
+    const narrow = min(1.06, max(.8, (full / long) ** .7));
     for (let k = 0; k < CHAIN.length; k++) {
       const p = points[k], q = points[k + 1];
-      carry(moves[k], segments[k], null, p, [q[0] - p[0], q[1] - p[1]]);
+      carry(moves[k], segments[k], p, [q[0] - p[0], q[1] - p[1]]);
       // From the frame of the mouth to bind space.
       posed[CHAIN[k]].multiplyMatrices(frame, moves[k]).multiply(toMouth);
     }
@@ -135,35 +147,37 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
       let changed = false;
       for (let v = 0; v < ids.length; v++) {
         let ay = 0, az = 0, by = 0, bz = 0, y = 0, z = 0, sum = 0;
-        const x = rest[3 * v], ry = rest[3 * v + 1], rz = rest[3 * v + 2];
-        for (let k = 0; k < 4; k++) {
-          const w = weights[4 * v + k];
+        const wide = rest[3 * v], x = wide * narrow, ry = rest[3 * v + 1], rz = rest[3 * v + 2];
+        for (let k = 0; k < 5; k++) {
+          const w = weights[5 * v + k];
           if (!w) continue;
-          const m = moves[k].elements;
+          const m = (moves[k] ?? jaw).elements;
           ay += w * m[5]; az += w * m[9]; by += w * m[6]; bz += w * m[10];
           y += w * (m[5] * ry + m[9] * rz + m[13]);
           z += w * (m[6] * ry + m[10] * rz + m[14]);
           sum += w;
         }
         y /= sum; z /= sum;
+        // Up to the side it gives way to a row of teeth, or it is squeezed flat
+        // where only the tips of the teeth reach it.
         let nx = x, ny = y, nz = z;
-        // Sideways room between the rows, on the side of the tongue.
-        const side = nx < 0 ? -1 : 1;
-        if (z > 1 && y > 3) nx = side * min(abs(nx), wall(walls.upper, y));
-        const [oy, oz] = own(y, z);
-        if (oz < -1 && oy > 3 && oy < 52) nx = side * min(abs(nx), wall(walls.lower, oy));
-        const top = maps.upper.edge.at(nx, y);
-        if (top === top && nz > top - .05) nz = top - .05;
-        const floor = maps.lower.edge.at(nx, oy);
-        if (floor === floor && oy < 14) {
-          const lift = floor + .05 - own(ny, nz)[1];
-          if (lift > 0) {
-            ny -= s * lift;
-            nz += c * lift;
-          }
+        const side = x < 0 ? -1 : 1, room = wall(walls.upper, y);
+        const roof = ridges.upper.at(x, y);
+        if (y > 3 && abs(x) > room && z > roof + YIELD) nx = side * room;
+        const top = nx === x ? roof : maps.upper.edge.at(nx, y);
+        if (nz > top - .05) nz = top - .05;
+        const [oy, oz] = own(y, nz), low = wall(walls.lower, oy);
+        let bed = oy < 52 ? ridges.lower.at(nx, oy) : NaN;
+        if (oy > 3 && abs(nx) > low && oz < bed - YIELD) {
+          nx = side * low;
+          bed = maps.lower.edge.at(nx, oy);
+        }
+        if (bed > -7 && oz < bed + .05) {
+          ny -= s * (bed + .05 - oz);
+          nz += c * (bed + .05 - oz);
         }
         const i = 3 * ids[v];
-        let dx = nx - x, dy = 0, dz = 0;
+        let dx = nx - wide, dy = 0, dz = 0;
         if (ny !== y || nz !== z) {
           // Undo the skinning of the correction.
           const det = ay * bz - az * by, ey = ny - y, ez = nz - z;

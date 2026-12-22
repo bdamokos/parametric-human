@@ -133,7 +133,7 @@ def row(jaw, scale, *, width, around=16, rows=10, caps=3):
             rings = len(local)
             grid = count+np.arange(rings*around).reshape(rings, around)
             quads = np.stack([grid[:-1], np.roll(grid[:-1], -1, 1), np.roll(grid[1:], -1, 1), grid[1:]], axis=-1).reshape(-1, 4)
-            if side*jaw < 0:
+            if side*jaw > 0:
                 quads = quads[:, ::-1]
             faces.append(quads)
             points.append(xyz)

@@ -55,7 +55,7 @@ export function createMouth(figure) {
 
   // Teeth and gums of both jaws as height maps. The upper row is fixed to the
   // head, the lower one is measured at rest and moves with the jaw.
-  const hard = lod[0].filter(m => ['Human_teeth', 'Human_gums'].includes(m.material.name));
+  const hard = lod[0].filter(m => ['Human_teeth', 'Human_gums', 'Human_throat'].includes(m.material.name));
   if (!hard.length) hard.push(...lod[1].filter(m => m.material.name === asset.materials.mouth));
   const headIndex = skeleton.bones.indexOf(bones.head);
   const maps = heightMap(hard.map(mesh => ({ mesh, positions: fitted(mesh, identity) })), toMouth, headIndex);

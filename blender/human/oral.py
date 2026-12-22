@@ -198,7 +198,7 @@ def gum(jaw, arch, teeth_of, columns):
     index = np.arange(n*m).reshape(n, m)
     index[-1] = np.concatenate((index[-1, :m//2:-1], index[-1, m//2:]))  # Both halves share the spine.
     quads = np.stack([index[:-1, :-1], index[:-1, 1:], index[1:, 1:], index[1:, :-1]], axis=-1).reshape(-1, 4)
-    if jaw < 0:
+    if jaw > 0:
         quads = quads[:, ::-1]
     quads = [list(dict.fromkeys(q)) for q in quads.tolist()]
     quads = [q for q in quads if len(q) > 2]
@@ -417,7 +417,7 @@ def light(ctx):
                 quads = [[i[r, c], i[r, c+1], i[r+1, c+1], i[r+1, c]] for r in range(n-1) for c in range(m-1)]
             else:
                 quads = [[i[0, c], i[0, (c+1) % m], i[1, (c+1) % m], i[1, c]] for c in range(m)]+[[i[1, 0], i[1, 1], i[1, 2], i[1, 3]]]
-            if tooth['side']*jaw < 0:
+            if tooth['side']*jaw > 0:
                 quads = [q[::-1] for q in quads]
             tone = np.tile(np.array([.60, .53, .43]), (n*m, 1))
             tone[:m] *= .72
@@ -430,7 +430,7 @@ def light(ctx):
         sheet[..., 2] += 0 if jaw > 0 else OVERBITE-.6*smooth(6, 24, sheet[..., 1])
         i = np.arange(len(keep)*m).reshape(len(keep), m)
         quads = [[i[r, c], i[r, c+1], i[r+1, c+1], i[r+1, c]] for r in range(len(keep)-1) for c in range(m-1) if r != 3]
-        if jaw < 0:
+        if jaw > 0:
             quads = [q[::-1] for q in quads]
         tone = np.outer(np.repeat(shade.reshape(rows, m)[keep, 0], m), (.42, .135, .115))
         add(sheet.reshape(-1, 3), quads, tone, float(jaw < 0))
