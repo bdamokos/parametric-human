@@ -23,12 +23,12 @@ const share = .5;
 // outline already stands a few millimetres proud, which the air takes back.
 // The armpit is full of folded cloth, pinched harder than the open sides.
 // Bare hands touch lightly and keep more air than a sleeve.
-const contact = { stiffness: 800, onset: .016, gap: -.007, fold: .006, pinch: 7, palm: .010 };
+const contact = { stiffness: 1100, onset: .016, gap: -.007, fold: .006, pinch: 7, palm: .010 };
 // Radii of the paraboloids over the worn surface, in height and in depth.
 // A swinging arm is too heavy to dip into every hollow it passes, so the
 // surface is drawn flatter along its path.
 const round = { y: .06, still: .20, swinging: .90 }, soft = .003;
-const strip = .012, passes = 4, steps = 30, relax = .8;
+const strip = .012, ring = .02, passes = 4, steps = 30, relax = .8;
 
 const segments = [['upperarm_'], ['upperarm_half_'], ['lowerarm_'], ['hand_', 'thumb_', 'index_', 'middle_', 'ring_', 'pinky_']];
 function segmentOf(name) {
@@ -103,7 +103,7 @@ function calibrate(skeleton, surfaces) {
         const { x, y, z } = axes[main] ?? {};
         if (!y) return;
         q.copy(p).sub(bind[main]);
-        const a = q.dot(x), b = q.dot(z), row = Math.floor(q.dot(y) / strip);
+        const a = q.dot(x), b = q.dot(z), row = Math.floor(q.dot(y) / ring);
         const fine = segment[main] < 3 ? 1 : 2; // a hand is slim
         const sector = fine * Math.round(Math.atan2(b, a) * 10 / Math.PI / fine), angle = sector * Math.PI / 10;
         keep(arms[bones[main].name.at(-1)], (main * 512 + row + 128) * 32 + sector + 10, a * Math.cos(angle) + b * Math.sin(angle), joints);
@@ -136,7 +136,7 @@ function calibrate(skeleton, surfaces) {
     const bone = name => skeleton.getBoneByName(name + '_' + s);
     const samples = [...trunks[s].values()], arm = table([...arms[s].values()]), trunk = table(samples);
     const cloth = samples.map(({ source }, k) => ({ ...source, k: 3 * k })).filter(c => c.mesh.material.name !== 'Human_skin');
-    profile[side] = { sign, arm, trunk, posed: { ...trunk, rest: trunk.rest.slice() }, cloth, points: new Float64Array(3 * trunk.n), parts: new Float64Array(20 * arm.n), slopes: new Float64Array(4 * arm.n),
+    profile[side] = { sign, arm, trunk, posed: { ...trunk, rest: trunk.rest.slice() }, cloth, points: new Float64Array(3 * trunk.n), parts: new Float64Array(20 * arm.n + 20), slopes: new Float64Array(4 * arm.n), live: new Uint32Array(arm.n),
       upper: bone('upperarm'), half: bone('upperarm_half'), lower: bone('lowerarm'), hand: bone('hand') };
   }
   profiles.set(skeleton, profile);
@@ -178,64 +178,83 @@ function skinPoint({ rest, bone, weight }, i, matrices, out) {
 
 // Outer edge of the posed trunk over height and depth, each landmark
 // rounded to a paraboloid and the highest ones merged smoothly. In the
-// exponential domain that is a sum of Gaussians, separable in both axes.
-const grid = { rows: 92, columns: 36, y: .01, z: .025, front: .44 };
-const field = new Float64Array(grid.rows * grid.columns), across = new Float64Array(grid.columns), top = new Float64Array(grid.rows + 14);
-function outline(trunk, points, matrices, depth) {
-  const { rows, columns } = grid, p = [0, 0, 0], reach = 7;
-  const width = depth * soft, wide = Math.ceil(7 * Math.sqrt(width) / grid.z), ratio = Math.exp(-grid.z * grid.z / width);
+// exponential domain that is a sum of Gaussians, separable in both axes:
+// share every landmark between the four nodes around it, then blur the
+// columns and the rows. Only the part the arm can reach is needed,
+// between `front` and `back` and down to `low`.
+const grid = { rows: 92, columns: 36, y: .01, z: .025, front: .44 }, reach = 7, rim = grid.rows + 2 * reach;
+const field = new Float64Array(grid.rows * grid.columns), bins = new Float64Array(rim * (grid.columns + 1)), across = new Float64Array(rim * grid.columns);
+const top = new Float64Array(rim), kernelY = blur(round.y * soft, grid.y, reach), kernels = new Map();
+// Half a Gaussian on the grid, and the height a landmark loses by standing
+// between two nodes, for 32 places on the way.
+function blur(width, step, wide) {
+  const at = d => Math.exp(-.5 * (d * step) ** 2 / width);
+  return { wide, weight: Float64Array.from({ length: wide + 1 }, (_, i) => at(i)),
+    lost: Float64Array.from({ length: 33 }, (_, i) => 1 / ((1 - i / 32) * at(i / 32) + i / 32 * at(1 - i / 32))) };
+}
+function outline(trunk, points, matrices, depth, front, back, low) {
+  const { rows, columns } = grid, p = [0, 0, 0], width = depth * soft;
+  let kernelZ = kernels.get(depth);
+  if (!kernelZ) {
+    if (kernels.size > 40) kernels.clear();
+    kernels.set(depth, kernelZ = blur(width, grid.z, Math.ceil(4.5 * Math.sqrt(width) / grid.z)));
+  }
   const offset = .36; // keeps the far tails above the smallest double
-  field.fill(0);
+  field.fill(-1);
+  bins.fill(0);
   top.fill(-1);
-  const row = y => clamp(Math.round(-y / grid.y) + reach, 0, top.length - 1);
+  const first = Math.max(0, Math.floor((grid.front - front) / grid.z)), last = Math.min(columns - 1, Math.ceil((grid.front - back) / grid.z));
+  const row = y => clamp(Math.round(-y / grid.y) + reach, 0, rim - 1);
   for (let i = 0; i < trunk.n; i++) {
     skinPoint(trunk, i, matrices, p);
-    points.set(p, 3 * i);
+    points[3 * i] = p[0]; points[3 * i + 1] = p[1]; points[3 * i + 2] = p[2];
     top[row(p[1])] = Math.max(top[row(p[1])], p[0]);
   }
   for (let i = 0; i < 3 * trunk.n; i += 3) {
-    const x = points[i], y = points[i + 1], z = points[i + 2], near = Math.round(-y / grid.y);
+    const x = points[i], y = points[i + 1], v = -y / grid.y + reach, u = (grid.front - points[i + 2]) / grid.z;
+    const r = Math.floor(v), c = Math.floor(u), f = v - r, g = u - c;
     // The front and back of the body never reach a hanging arm.
-    if (near < -reach || near >= rows + reach || x < Math.max(-.3, top[row(y)] - .1)) continue;
-    // Step a Gaussian along the columns by its second ratio, seven deviations
-    // to either side.
-    const middle = Math.round((grid.front - z) / grid.z), first = Math.max(0, middle - wide), last = Math.min(columns - 1, middle + wide);
-    const d = grid.front - first * grid.z - z;
-    let w = Math.exp((x + offset) / soft - .5 * d * d / width), step = Math.exp((d - grid.z / 2) * grid.z / width);
+    if (r < 0 || r >= rim - 1 || c < 0 || c >= columns || x < Math.max(-.3, top[row(y)] - .1)) continue;
+    const w = Math.exp((x + offset) / soft) * kernelY.lost[Math.round(32 * f)] * kernelZ.lost[Math.round(32 * g)];
+    const k = r * (columns + 1) + c;
+    bins[k] += w * (1 - f) * (1 - g); bins[k + 1] += w * (1 - f) * g;
+    bins[k + columns + 1] += w * f * (1 - g); bins[k + columns + 2] += w * f * g;
+  }
+  const deep = clamp(Math.ceil(-low / grid.y), 1, rows);
+  for (let r = 0; r < deep + 2 * reach; r++) {
+    const from = r * (columns + 1), to = r * columns, { wide, weight } = kernelZ;
     for (let c = first; c <= last; c++) {
-      across[c] = w;
-      w *= step;
-      step *= ratio;
-    }
-    for (let r = Math.max(0, near - reach); r <= Math.min(rows - 1, near + reach); r++) {
-      const d = r * grid.y + y, w = Math.exp(-.5 * d * d / (round.y * soft));
-      for (let c = first, k = r * columns; c <= last; c++) field[k + c] += w * across[c];
+      const start = Math.max(0, c - wide), end = Math.min(columns, c + wide);
+      let sum = 0;
+      for (let k = start; k <= end; k++) sum += bins[from + k] * weight[k < c ? c - k : k - c];
+      across[to + c] = sum;
     }
   }
-  for (let k = 0; k < field.length; k++) field[k] = field[k] > 0 ? soft * Math.log(field[k]) - offset : -1;
+  const { weight } = kernelY;
+  for (let r = 0; r < deep; r++) for (let c = first; c <= last; c++) {
+    const k = (r + reach) * columns + c;
+    let sum = across[k] * weight[0];
+    for (let d = 1, step = columns; d <= reach; d++, step += columns) sum += weight[d] * (across[k - step] + across[k + step]);
+    if (sum > 0) field[r * columns + c] = soft * Math.log(sum) - offset;
+  }
 }
 
-// Cubic B-spline over the outline: x and its slopes by height and depth.
-const edge = [0, 0, 0], wy = new Float64Array(8), wz = new Float64Array(8);
-function spline(t, w) {
-  const u = 1 - t;
-  w[0] = u * u * u / 6; w[1] = (4 - 6 * t * t + 3 * t * t * t) / 6; w[2] = (4 - 6 * u * u + 3 * u * u * u) / 6; w[3] = t * t * t / 6;
-  w[4] = -u * u / 2; w[5] = (3 * t * t - 4 * t) / 2; w[6] = (4 * u - 3 * u * u) / 2; w[7] = t * t / 2;
-}
+// Cubic B-spline over the outline: x and its slope by height.
+const edge = [0, 0];
 function boundary(y, z) {
   const { rows, columns } = grid, v = -y / grid.y, u = (grid.front - z) / grid.z, r = Math.floor(v), c = Math.floor(u);
   if (!(r >= 1 && r < rows - 2 && c >= 1 && c < columns - 2)) return false;
-  spline(v - r, wy); spline(u - c, wz);
-  let x = 0, dy = 0, dz = 0;
-  for (let i = 0; i < 4; i++) {
-    let row = 0, slope = 0;
-    for (let j = 0, k = (r + i - 1) * columns + c - 1; j < 4; j++, k++) {
-      if (field[k] === -1) return false;
-      row += wz[j] * field[k]; slope += wz[4 + j] * field[k];
-    }
-    x += wy[i] * row; dy += wy[4 + i] * row; dz += wy[i] * slope;
+  const t = u - c, s = 1 - t, a = s * s * s / 6, b = (4 - 6 * t * t + 3 * t * t * t) / 6, d = (4 - 6 * s * s + 3 * s * s * s) / 6, e = t * t * t / 6;
+  const g = v - r, h = 1 - g;
+  let x = 0, dy = 0;
+  for (let i = 0, k = (r - 1) * columns + c - 1; i < 4; i++, k += columns) {
+    const f0 = field[k], f1 = field[k + 1], f2 = field[k + 2], f3 = field[k + 3];
+    if (f0 === -1 || f1 === -1 || f2 === -1 || f3 === -1) return false;
+    const row = a * f0 + b * f1 + d * f2 + e * f3;
+    x += row * (i === 0 ? h * h * h : i === 1 ? 4 - 6 * g * g + 3 * g * g * g : i === 2 ? 4 - 6 * h * h + 3 * h * h * h : g * g * g);
+    dy += row * (i === 0 ? -h * h : i === 1 ? 3 * g * g - 4 * g : i === 2 ? 4 * h - 3 * h * h : g * g);
   }
-  edge[0] = x; edge[1] = -dy / grid.y; edge[2] = -dz / grid.z;
+  edge[0] = x / 6; edge[1] = -dy / (2 * grid.y);
   return true;
 }
 
@@ -263,7 +282,7 @@ function shares({ rest, bone, weight }, i, matrices, segment, part, o) {
 // bends. Work in metres of the fitted figure with x pointing outwards from the
 // shoulder, so both sides share the geometry.
 function settle(side, trunk, profile, turned, scale, swing, amount) {
-  const { sign, arm, parts, slopes, upper, half, lower, hand } = side, { skeleton, segment, matrices, length } = profile;
+  const { sign, arm, parts, slopes, live, upper, half, lower, hand } = side, { skeleton, segment, matrices, length } = profile;
   const origin = new Vector3().setFromMatrixPosition(upper.matrixWorld);
   const frame = new Matrix4().makeRotationFromQuaternion(turned)
     .multiply(new Matrix4().makeScale(sign * scale, scale, scale)).setPosition(origin).invert();
@@ -271,27 +290,35 @@ function settle(side, trunk, profile, turned, scale, swing, amount) {
   const elbow = joint(lower), wrist = joint(hand), gain = amount * smoothstep(-elbow.y / length, .5, .8);
   if (!gain) return 0;
   skeleton.bones.forEach((b, i) => matrices[i].multiplyMatrices(b.matrixWorld, skeleton.boneInverses[i]).premultiply(frame));
-  outline(trunk, side.points, matrices, 1 / MathUtils.lerp(1 / round.still, 1 / round.swinging, swing));
-  // Start on the outside. Clearing every sample by turning the whole arm
-  // leaves the balance a short way to go from first contact.
-  let near = 0, lift = 0;
-  const p = [0, 0, 0];
+  // Keep the samples on the near side of the arm. The far side follows them.
+  let near = 0, lift = 0, front = -Infinity, back = Infinity, low = Infinity;
   for (let i = 0; i < arm.n; i++) {
-    skinPoint(arm, i, matrices, p);
-    // The far side of the arm follows its near side.
-    const t = clamp(p[1] / elbow.y, 0, 1), u = clamp((p[1] - elbow.y) / Math.min(-.1, wrist.y - elbow.y), 0, 2);
-    if (p[0] > elbow.x * t + (wrist.x - elbow.x) * u + .035) continue;
-    if (p[0] < .2 && boundary(p[1], p[2]) && p[0] - edge[0] < .07) shares(arm, i, matrices, segment, parts, 20 * near++);
+    const o = 20 * near;
+    shares(arm, i, matrices, segment, parts, o);
+    const x = parts[o + 1] + parts[o + 5] + parts[o + 9] + parts[o + 13] + parts[o + 17];
+    const y = parts[o + 2] + parts[o + 6] + parts[o + 10] + parts[o + 14] + parts[o + 18];
+    const z = parts[o + 3] + parts[o + 7] + parts[o + 11] + parts[o + 15] + parts[o + 19];
+    const t = clamp(y / elbow.y, 0, 1), u = clamp((y - elbow.y) / Math.min(-.1, wrist.y - elbow.y), 0, 2);
+    if (x >= .2 || x > elbow.x * t + (wrist.x - elbow.x) * u + .035) continue;
+    front = Math.max(front, z);
+    back = Math.min(back, z);
+    low = Math.min(low, y);
+    near++;
   }
+  outline(trunk, side.points, matrices, 1 / MathUtils.lerp(1 / round.still, 1 / round.swinging, swing), front + .08, back - .08, low - .05);
+  // Start on the outside. Clearing every sample by turning the whole arm
+  // leaves the balance a short way to go from first contact. A few of the
+  // samples will do for that.
+  const sparse = 3;
   for (let pass = 0; pass < 2; pass++) {
     const c = Math.cos(lift), s = Math.sin(lift), c2 = Math.cos(lift / 2), s2 = Math.sin(lift / 2);
     let sum = 1;
-    for (let o = 0; o < 20 * near; o += 20) {
+    for (let o = 0; o < 20 * near; o += 20 * sparse) {
       const x = parts[o + 5] + parts[o + 13] + parts[o + 17], y = parts[o + 6] + parts[o + 14] + parts[o + 18];
       const px = parts[o + 1] + c * x - s * y + c2 * parts[o + 9] - s2 * parts[o + 10];
       const py = parts[o + 2] + s * x + c * y + s2 * parts[o + 9] + c2 * parts[o + 10];
       if (boundary(py, parts[o + 3] + parts[o + 7] + parts[o + 11] + parts[o + 15] + parts[o + 19]))
-        sum += Math.exp(clamp((contact.gap + edge[0] - px) / -py / .008, -40, 60));
+        sum += sparse * Math.exp(clamp((contact.gap + edge[0] - px) / -py / .008, -40, 60));
     }
     lift += .008 * Math.log(sum);
   }
@@ -300,6 +327,7 @@ function settle(side, trunk, profile, turned, scale, swing, amount) {
   // Stiff cloth answers to the order of magnitude, hence the steep power.
   const k = contact.stiffness * gain ** 4;
   let tilt = lift, turns;
+  for (let i = 0; i < near; i++) live[i] = 20 * i;
   for (let pass = 0; ; pass++) {
     const raised = rotation(Z, lift), hung = rotation(Z, tilt), axis = along.clone().applyQuaternion(raised);
     // Roll towards the plane through the new forearm. The slack of the elbow
@@ -316,8 +344,10 @@ function settle(side, trunk, profile, turned, scale, swing, amount) {
       v.copy(from).applyQuaternion(turns[i]).sub(to).negate().toArray(shifts, 4 * i + 4);
     });
     // Depth of every sample behind the outline, and its change with each angle.
-    let n = 0;
-    for (let o = 0; o < 20 * near; o += 20) {
+    // One well clear of it at the first balance stays clear.
+    let n = 0, kept = 0;
+    for (let i = 0; i < near; i++) {
+      const o = live[i];
       let x = parts[o + 1], y = parts[o + 2], z = parts[o + 3];
       for (let s = 4; s < 20; s += 4) {
         const w = parts[o + s];
@@ -330,13 +360,15 @@ function settle(side, trunk, profile, turned, scale, swing, amount) {
       if (!boundary(y, z)) continue;
       const pit = 1 - smoothstep(-y / length, .45, .95), palm = parts[o + 16];
       const depth = contact.gap + contact.fold * pit + contact.palm * palm + edge[0] - x;
-      if (depth < -.1) continue;
+      if (depth < (pass ? -.07 : -.1)) continue;
+      live[kept++] = o;
       const low = parts[o + 12] + palm, high = parts[o + 4] + .5 * parts[o + 8], slope = edge[1];
       slopes[n++] = depth;
       slopes[n++] = high * (y + slope * x) + low * (e.y + slope * e.x);
       slopes[n++] = low * (y - e.y + slope * (x - e.x));
       slopes[n++] = k * (1 + (contact.pinch - 1) * pit + 2 * palm);
     }
+    near = kept;
     // Newton's method on the total energy. The onset of contact starts wide
     // and narrows, so no step runs past the surface before meeting it.
     let da = 0, db = 0;
@@ -357,7 +389,7 @@ function settle(side, trunk, profile, turned, scale, swing, amount) {
       const det = aa * bb - ab * ab, turnA = (ab * gb - bb * ga) / det, turnB = (ab * ga - aa * gb) / det;
       da += turnA;
       db += turnB;
-      if (step > 5 && Math.abs(turnA) + Math.abs(turnB) < 1e-6) break;
+      if (step > 5 && Math.abs(turnA) + Math.abs(turnB) < 1e-5) break;
     }
     const ease = pass < passes - 1 ? relax : 1;
     lift += clamp(ease * da, -.4, .4);
