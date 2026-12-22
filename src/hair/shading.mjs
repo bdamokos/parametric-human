@@ -120,7 +120,7 @@ export function strandMaterial(id, color, studio, own, { kind = 'straight', widt
     // Coverage picks the samples a strand fills. Those are opaque: keep the
     // alpha of the canvas, or the page shines through every edge.
     blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor,
-  }), { flow, width }));
+  }), { flow, width, kind }));
 }
 
 // The body of the hair below the strands, and the whole of a solid level.
