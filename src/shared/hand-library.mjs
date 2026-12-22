@@ -14,7 +14,7 @@ const across = { thumb: { abduct: 24, flex: 26, roll: 20, mcp: 30, ip: 46 } };
 
 // lead: the digits that take their place first. Later ones close over them.
 export const HANDSHAPES = {
-  relaxed: { angles: merge(four(finger(15, 24, 12, 3), finger(20, 29, 15, 1), finger(23, 33, 16, -8), finger(26, 33, 16, -16)),
+  relaxed: { angles: merge(four(finger(15, 24, 12, 5), finger(20, 29, 15, 1), finger(23, 33, 16, -7), finger(26, 33, 16, -14)),
     cupped(2, 6), { thumb: { abduct: -2, flex: 14, roll: 6, mcp: 8, ip: 14 } }) },
   flat: { angles: merge(four(finger(0, 2, 1, -1), finger(0, 2, 1, 0), finger(0, 2, 1, 0), finger(0, 2, 1, 1)), { thumb: { abduct: -4, flex: 10, roll: 0, mcp: 4, ip: 2 } }) },
   open: { angles: merge(four(finger(9, 12, 6, 5), finger(10, 13, 7, 0), finger(11, 14, 7, -6), finger(12, 14, 7, -13)), cupped(2, 5), { thumb: { abduct: 8, flex: -8, roll: 4, mcp: 4, ip: 4 } }) },

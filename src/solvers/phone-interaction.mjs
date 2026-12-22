@@ -245,7 +245,7 @@ function cradle(ctx, side, goal) {
     // opposite hand can curl around the lower corner without crossing them.
     if (bearing) {
       const rise = [0.54, 0.38, 0.28, 0.02][k];
-      links.push(axis(-s, rise, -0.72), axis(-s, rise, 0.24), axis(-s, rise, 0.38));
+      links.push(axis(-s, rise, -0.77), axis(-s, rise, 0.24), axis(-s, rise, 0.38));
       continue;
     }
     const spread = both ? 0.1 - k * 0.031 : 0.15 - k * 0.046;
@@ -336,7 +336,7 @@ function cameraGrip(ctx, side, goal) {
       .addScaledVector(axis(0, 0, 1), z);
   const knuckle = filming
     ? local(half + 0.0226, phone.width / 2 - 0.002, -0.0118)
-    : local(half + 0.0202, phone.width / 2 + 0.0005, s < 0 ? -0.0009 : -0.0024);
+    : local(half + 0.0207, phone.width / 2 + 0.0005, s < 0 ? -0.0009 : -0.0024);
   const position = knuckle.clone().addScaledVector(dir, -size);
   let arm;
   for (let i = 0; i < 3; i++) {
@@ -348,7 +348,7 @@ function cameraGrip(ctx, side, goal) {
   const top = goal?.point ?? local(half - (filming ? 0.035 : 0.0375), phone.width / 2 + 0.0004, 0);
   const thumbTarget = filming
     ? local(half - 0.017, -0.015, ctx.depth + 0.001)
-    : local(half - (brace ? 0.023 : 0.02), -phone.width / 2 - 0.0003, -0.0015);
+    : local(half - (brace ? 0.023 : 0.016), -phone.width / 2 - 0.0003, -0.0015);
   const index = joint('index_01'),
     thumb = joint('thumb_01');
   const ia = index.distanceTo(joint('index_02')),
