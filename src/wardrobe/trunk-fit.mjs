@@ -343,7 +343,7 @@ export function trunkFit(figure, levels, { belt, top, grips, stiff, shares, bene
       held[level] = parts[level].map(({ mesh, ids, points }, part) => {
         const { position, normal } = mesh.geometry.attributes, p = position.array, l = normal.array, saved = new Float32Array(6 * ids.length);
         for (let v = 0, k = 0; v < ids.length; v++, k += 6) {
-          const i = 3 * ids[v], keep = lap ? 1 - lap * smoothstep(belt - points[i + 1], -.03, .04) : 1;
+          const i = 3 * ids[v], keep = lap ? 1 - lap * smoothstep(belt - points[i + 1], -.16, -.02) : 1;
           for (let a = 0; a < 3; a++) { saved[k + a] = p[i + a]; saved[k + 3 + a] = l[i + a]; }
           for (const [moved, weight] of shapes) {
             const w = keep * weight, d = moved[part];
