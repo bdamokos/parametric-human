@@ -49,6 +49,51 @@ def _ear_shadow(source):
     return shadow
 
 
+def _match_hands(hands, xyz, mesh, uv, vertices, colour):
+    """Photographs of the back and the palm meet along the side of the hand in
+    different colours. Bring both sides to their mean at the seam and let the
+    correction fade over a centimetre. Returns one gain per texel."""
+    size = len(colour)
+    hand = hands > 0
+    gain = np.ones((len(uv), 3), np.float32)
+    starts = np.empty(len(mesh.polygons), np.int32)
+    mesh.polygons.foreach_get('loop_start', starts)
+    count = np.diff(starts, append=len(mesh.loops))
+    centre = np.add.reduceat(uv, starts)/count[:, None]
+    face = np.repeat(np.arange(len(starts)), count)
+    # Sample inside each face, away from the edge of the island.
+    inner = uv+.4*(centre[face]-uv)
+    pick = np.clip((inner*size).astype(int), 0, size-1)
+    sample = colour[pick[:, 1], pick[:, 0]]
+    for sign in (-1, 1):
+        loops = np.flatnonzero(hand & (xyz[:, 0]*sign > 0) & (sample.min(axis=1) > 0))
+        # A vertex with two places on the sheet lies on the seam.
+        ids = vertices[loops]
+        order = np.lexsort((ids,))
+        loops, ids = loops[order], ids[order]
+        first = np.flatnonzero(np.r_[True, ids[1:] != ids[:-1]])
+        spread = np.maximum.reduceat(uv[loops], first)-np.minimum.reduceat(uv[loops], first)
+        seams = [loops[a:b] for a, b, d in zip(first, np.r_[first[1:], len(loops)], spread.max(axis=1)) if d > .004]
+        if not seams:
+            continue
+        place = np.array([xyz[group[0]] for group in seams])
+        mean = np.array([sample[group].mean(axis=0) for group in seams])
+        # Both sides of the seam lie apart on the sheet, so a loop belongs to
+        # the side whose seam loops are closest to it there.
+        for chunk in np.array_split(loops, max(1, len(loops)//400)):
+            near = np.exp(-((np.linalg.norm(xyz[chunk][:, None]-place[None], axis=2)/.009)**2))
+            own = np.empty((len(chunk), len(seams), 3), np.float32)
+            for k, group in enumerate(seams):
+                nearest = np.linalg.norm(uv[chunk][:, None]-uv[group][None], axis=2).argmin(axis=1)
+                own[:, k] = sample[group][nearest]
+            ratio = np.log(np.maximum(mean, .02))[None]-np.log(np.maximum(own, .02))
+            weight = near/(near.sum(axis=1, keepdims=True)+1e-9)
+            gain[chunk] = np.exp((ratio*weight[:, :, None]).sum(axis=1)*near.max(axis=1, keepdims=True))
+    values = np.column_stack((np.where(hand, 1, 0), gain)).astype(np.float32)
+    drawn = _raster(mesh, uv, values, size)
+    return np.where(drawn[:, :, :1] > 0, drawn[:, :, 1:], 1)
+
+
 def _lips(source, chart):
     """Distance from the line between the lips in mm, and the angle around it."""
     out = np.tile([30., 0, 0], (len(source.rest), 1))
@@ -136,10 +181,12 @@ def _sample(assets, asset, mask):
         bpy.data.images.remove(image)
 
 
-def _detail(assets, asset, regions):
+def _detail(assets, asset, regions, gain=None):
     """Normalise the sampled pigment to a common tint, preserving local colour."""
     inside = regions[:, :, 0] > 0
     colour = _sample(assets, asset, inside)
+    if gain is not None:
+        colour *= gain[inside]
     fade, lips, ears, hand, cheek, nose, shadow, lids, reach, cos, sin = regions[inside].T
     # Match the hand and face to the same neutral reference independently.
     reference = np.median(colour[cheek > .55], axis=0)
@@ -172,9 +219,14 @@ def _detail(assets, asset, regions):
     detail[inside, 4] = .13*band*furrow
     detail[inside, 5] = near
 
-    # Extend only already-masked colours a few texels past the UV islands
-    # so mipmaps and bilinear filtering cannot expose the edge.
-    for _ in range(5):
+    # The source sheet turns dark in the last texels of some islands. Drop
+    # those, then extend the colours a few texels past the edge so mipmaps and
+    # bilinear filtering cannot expose it.
+    trim = 3
+    for _ in range(trim):
+        inside = inside & np.logical_and.reduce([np.roll(inside, step, axis) for axis in (0, 1) for step in (1, -1)])
+    detail[~inside] = 0
+    for _ in range(trim+5):
         edge = np.zeros_like(inside)
         for axis in (0, 1):
             for step in (1, -1):
@@ -275,7 +327,10 @@ def apply(source, body, material, assets, quality, chart):
     family = 'female' if source.macro['gender'] < .5 else 'male'
     asset = 'middleage_caucasian_'+family
     uv, vertices = _copy_uv(source, body.data)
-    regions = _raster(body.data, uv, _regions(source, chart)[vertices], 2048)
-    detail = _detail(assets, asset, regions)
+    values = _regions(source, chart)[vertices]
+    regions = _raster(body.data, uv, values, 2048)
+    sheet = np.zeros((*regions.shape[:2], 3), np.float32)
+    sheet[regions[:, :, 0] > 0] = _sample(assets, asset, regions[:, :, 0] > 0)
+    detail = _detail(assets, asset, regions, _match_hands(values[:, 3], source.rest[vertices], body.data, uv, vertices, sheet))
     _material(material, _maps(detail, size))
     return dict(quality=quality, resolution=size, assetIds=[asset], albedoReference=.8)

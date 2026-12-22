@@ -17,6 +17,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `solveHandChain(skeleton, side, target, options)` | Wrist target `{ position, quaternion }` or `{ position, palmNormal, fingerDir }` with optional `elbowPole`, `swivelBias` or `grasp`. The forearm avoids trunk, head and thigh capsules. |
 | `solveTwoHandTargets(skeleton, left, right, options)` | Both wrists with one shared spine correction |
 | `solveFingerGrasp(skeleton, side, grasp)` | Shapes the fingers in the hand's own space |
+| `solveHandshape(skeleton, side, shape)`, `planHandshape`, `planHandTransition(skeleton, side, from, to)` | [Handshapes](hands.md#handshapes) whose digits meet on the figure's skin, and the clear way from one to another |
 | `solveGrip`, `gripTarget` | [Fit the fingers and thumb to opposing surfaces](#grips-and-loads) and pose the hand |
 | `motionPath`, `assessLoad`, `gripStrength` | Move a rigid body and compare force or torque with the contact capacity |
 | `solveWholeBodyReach(skeleton, { left, right }, { plantedFeet })` | Bends the spine, hips and knees only when the arms fall short. Throws if the centre of mass would leave the support polygon. |
@@ -147,7 +148,7 @@ Rails and prisms run along Y, or X with `horizontal: true`. `partVertices(part)`
 | `limits` | `maxApertureM: 0.115`, `minExtensionBendDeg: 0`, `maxFingerBendDeg: 105` | Joint reach can restrict the opening further. For the default hand, a 54 mm diameter rail fits and a 60 mm rail exceeds reach. |
 | `trim` | `[]` | Additional parts that obstruct individual fingers |
 
-An infeasible fit returns `null`. A fit includes the wrist, palm frame, joint angles in radians, 15 links and contact pads with points and outward normals. `gripTarget` converts it to a Three.js wrist target and grasp. It transfers link directions while retaining the rig’s bone lengths, so different hand proportions can shift the pads.
+An infeasible fit returns `null`. A fit includes the wrist, palm frame, joint angles in radians, 15 links and contact pads with points and outward normals. `gripTarget` converts it to a Three.js wrist target and grasp. On a built base, `solveHandChain` then rests the skin of every digit on the parts, whatever the proportions of the hand. A figure without hand skin takes the link directions as they are.
 
 ### Paths and effort
 

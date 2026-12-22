@@ -12,7 +12,8 @@ from . import hands
 from .source import smooth
 
 HELPERS = {'thigh_half': 'thigh', 'calf_half': 'calf', 'upperarm_half': 'upperarm',
-           **{f'{digit}_0{k}_half': f'{digit}_0{k}' for digit in hands.FINGERS for k in (1, 2)}}
+           **{f'{digit}_0{k}_half': f'{digit}_0{k}' for digit in hands.FINGERS for k in (1, 2)},
+           **{f'{digit}_01_pad': f'{digit}_02' for digit in hands.FINGERS}}
 
 
 def joints(source, rest, eyes):

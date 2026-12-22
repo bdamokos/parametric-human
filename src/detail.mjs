@@ -68,15 +68,16 @@ function bentHead({ skeleton }, eyes, least) {
   };
 }
 
-// Curved edge subdivision: once over the whole body or not at all, then
-// wherever the head still bends within an edge. Keep the original vertices
+// Curved edge subdivision: once over the whole body or the vertices that
+// `hands(i)` picks, then wherever the head still bends within an edge. Keep the original vertices
 // (including the attachment samples) and the existing pose basis. Project new
 // midpoints using the two tangent planes, avoiding changes to the eyelid
 // clearance.
-export function refineSkin(mesh, eyes, { all = true, least = 5e-5, passes = 2 } = {}) {
+export function refineSkin(mesh, eyes, { all = true, hands, least = 5e-5, passes = 2 } = {}) {
   const source = mesh.geometry, n = source.attributes.position.count, edges = [], bent = bentHead(mesh, eyes, least);
   let geometry = source;
   if (all) geometry = divide(geometry, eyes, edges);
+  else if (hands) geometry = divide(geometry, eyes, edges, (a, b) => hands(a) && hands(b));
   // The head comes out the same whatever is worn.
   for (let pass = 0; pass < passes; pass++) geometry = divide(geometry, eyes, edges, bent({ ...geometry.attributes, position: geometry.userData.fullPosition ?? geometry.attributes.position }));
   geometry.userData.sourceVertexCount = n;

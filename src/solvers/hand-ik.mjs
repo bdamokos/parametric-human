@@ -2,9 +2,11 @@
 // all angles in radians. Only local bone rotations are written. See docs/solvers.md.
 import { Matrix4, Quaternion, Vector3, MathUtils } from 'three';
 
-import { HANDSHAPES } from '../shared/hand-library.mjs';
-import { anglesOf, handModel, syncHelpers } from '../shared/hand-model.mjs';
-import { preparedHandshape } from './handshapes.mjs';
+import { HANDSHAPES, known, makeRoom, preparedHandshape, restingAngles } from '../shared/hand-library.mjs';
+import { DIGITS, anglesOf, handModel, syncHelpers } from '../shared/hand-model.mjs';
+import { handSkin, relax } from './hand-contact.mjs';
+import { preparedWrap } from './handshapes.mjs';
+import { partDistance } from './part-distance.mjs';
 import { directionAt, pointAt } from './rigid-motion.mjs';
 
 const { clamp, smoothstep } = MathUtils;
@@ -479,7 +481,7 @@ export function gripTarget(grip, transform = { position: [0, 0, 0], rotation: [0
     position: v(...pointAt(transform, wrist)),
     palmNormal: v(...directionAt(transform, frame.palmAxisY)).negate(),
     fingerDir: v(...directionAt(transform, frame.palmAxisZ)),
-    grasp: { type: 'opposed', directions: links.map(link => link.direction.slice()) },
+    grasp: { type: 'opposed', directions: links.map(link => link.direction.slice()), grip },
   };
 }
 
@@ -489,11 +491,11 @@ function shape(grasp) {
   const strength = clamp(amount, 0, 1);
   switch (type) {
     case 'opposed': {
-      const { directions } = grasp;
+      const { directions, grip } = grasp;
       if (!Array.isArray(directions) || directions.length !== 15 ||
           ![...directions].every(d => Array.isArray(d) && d.length === 3 && [...d].every(Number.isFinite) && Math.hypot(...d) > 0))
         throw new RangeError('Expected 15 phalanx directions');
-      return { type, strength, directions };
+      return { type, strength, directions, grip };
     }
     case 'flat_palm': case 'open_support': case 'relaxed': case 'pinch': return { type, strength };
     case 'cylinder': return { type, strength, radius };
@@ -501,26 +503,28 @@ function shape(grasp) {
   }
 }
 
-const presets = { flat_palm: HANDSHAPES.flat, open_support: HANDSHAPES.open, relaxed: HANDSHAPES.relaxed };
+const presets = { flat_palm: HANDSHAPES.flat, open_support: HANDSHAPES.open };
 
 function poseDigits(arm, grasp) {
   const { model } = arm, { type, strength } = grasp;
-  if (type === 'opposed') return followDirections(arm, grasp);
+  if (type === 'opposed') return hold(arm, grasp) ?? followDirections(arm, grasp);
   let values;
   if (type === 'pinch') values = pinch(model);
-  else if (type === 'cylinder') values = wrapped(model, grasp.radius / v().setFromMatrixScale(arm.hand.matrixWorld).x);
+  else if (type === 'cylinder') {
+    const radius = grasp.radius / v().setFromMatrixScale(arm.hand.matrixWorld).x;
+    values = makeRoom(model, preparedWrap(model, radius) ?? wrapped(model, radius));
+  }
+  else if (type === 'relaxed') values = restingAngles(model);
   else values = anglesOf(model, known(model, presets[type].angles));
   model.apply(values.map((value, i) => MathUtils.lerp(model.rest[i], value, strength)));
   return driven(model);
 }
 
-// A partial hand keeps the angles of the joints it has.
-const known = (model, angles) => Object.fromEntries(Object.entries(angles).map(([digit, controls]) =>
-  [digit, Object.fromEntries(Object.entries(controls).filter(([control]) => model.find[digit + '.' + control]))]));
 const driven = model => model.hinges.filter(h => /_0[123]$/.test(h.name)).length;
 
+// The index finger stays on the thumb and the others make room for rings.
 function pinch(model) {
-  return preparedHandshape(model, 'pad_pinch')?.values ?? anglesOf(model, known(model, HANDSHAPES.pad_pinch.angles));
+  return makeRoom(model, preparedHandshape(model, 'pad_pinch')?.values ?? anglesOf(model, known(model, HANDSHAPES.pad_pinch.angles)), 0);
 }
 
 // Chord lengths set the turning angle around the object plus a pad.
@@ -535,6 +539,36 @@ function wrapped(model, radius) {
     shape[digit] = { mcp: clamp(2 * a - 6, 20, 68), pip: Math.min(93, a + b), dip: Math.min(63, b + c), spread: fan[digit] };
   }
   return anglesOf(model, known(model, shape), anglesOf(model, known(model, HANDSHAPES.flat.angles)));
+}
+
+// The grip solver works with a plain hand of round links. Settle the skin of
+// this hand on the same solids. The answer belongs to the grip, so a moving
+// object keeps it.
+const settled = new WeakMap();
+function hold(arm, grasp) {
+  const { model, dir, normal } = arm, { grip, strength } = grasp;
+  if (!grip?.solids || !model.complete) return null;
+  const skin = handSkin(model.skeleton, model.side);
+  if (!skin?.members.every(list => list.length)) return null;
+  const scale = v().setFromMatrixScale(arm.hand.matrixWorld).x;
+  let fits = settled.get(grip);
+  if (!fits) settled.set(grip, fits = new Map());
+  let fit = fits.get(model);
+  if (fit?.scale !== scale) {
+    followDirections(arm, { ...grasp, strength: 1 });
+    const across = cross(dir, normal), { palmAxisX, palmAxisY, palmAxisZ } = grip.frame, outside = partDistance(grip.solids);
+    const axes = [0, 1, 2].map(i => across.clone().multiplyScalar(palmAxisX[i]).addScaledVector(normal, -palmAxisY[i]).addScaledVector(dir, palmAxisZ[i]));
+    const distance = (P, at) => {
+      const near = outside(axes.map((a, i) => grip.wrist[i] + scale * (a.x * P[at] + a.y * P[at + 1] + a.z * P[at + 2])));
+      return { gap: near.gap / scale, normal: [0, 1, 2].map(k => axes.reduce((sum, a, i) => sum + near.normal[i] * a.getComponent(k), 0)) };
+    };
+    const held = grip.pads.map(({ digit }) => DIGITS.indexOf(digit));
+    const values = model.measure().map((value, i) => clamp(value, model.angles[i].low, model.angles[i].high));
+    relax(skin, values, values.slice(), [], { steps: 40, stride: .08, loose: 1.5, object: { distance, held } });
+    fits.set(model, fit = { scale, values });
+  }
+  model.apply(fit.values.map((value, i) => MathUtils.lerp(model.rest[i], value, strength)));
+  return driven(model);
 }
 
 // Point every phalanx along a direction in palm coordinates. Each segment

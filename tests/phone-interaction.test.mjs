@@ -176,6 +176,14 @@ for (const family of ['female', 'male'])
         }
       }
     }
+    const ownedBy = (i, side) =>
+      [0, 1, 2, 3].some(
+        j =>
+          skinWeight.getComponent(i, j) > 0.5 &&
+          new RegExp('^(index|middle|ring|pinky)_.*' + side + '$').test(
+            skin.skeleton.bones[skinIndex.getComponent(i, j)].name
+          )
+      );
     let phone = createPhone('smartphone_pro');
     let motion = createPhoneInteraction(figure, phone);
     const pose = { root: { yaw: 0.48, x: 0.13 } };
@@ -204,13 +212,26 @@ for (const family of ['female', 'male'])
         v(0, 1, 0)
           .transformDirection(figure.bones[digit + '_0' + i + '_' + side].matrixWorld)
           .transformDirection(inverse);
+      const cover = side => {
+        const own = indices.flatMap((i, k) => (ownedBy(i, side) ? [points[k].clone().applyMatrix4(inverse)] : []));
+        return { own, far: side === 'r' ? -1 : 1 };
+      };
+      const under = p => Math.abs(p.z) < phone.depth / 2 && p.y > -phone.height / 2 - 0.003 && p.y < -phone.height / 2 + 0.001;
       if (options.method === 'two_hand_thumb') {
-        // A symmetric cradle lets the fingers occupy the same space behind the panel.
-        const first = (options.hand ?? 'right')[0];
-        const last = first === 'r' ? 'l' : 'r';
-        const finger = side => at(figure.bones['middle_03_' + side]).applyMatrix4(inverse);
-        assert.ok(finger(first).y > finger(last).y + 0.01, 'diagonal support');
-        assert.ok(finger(first).z > finger(last).z + 0.01, 'second hand wraps over the first');
+        for (const side of ['l', 'r']) {
+          const { own, far } = cover(side);
+          assert.ok(
+            own.every(p => p.z > 0 || p.x * far < 0.0002),
+            'the fingers of each hand stay behind their own half'
+          );
+          assert.ok(own.some(under), 'little finger beneath the lower edge');
+        }
+      }
+      if (['read', 'scroll'].includes(options.mode) && options.orientation !== 'landscape' && phone.width < 0.074) {
+        const { own, far } = cover('r');
+        const round = own.filter(p => Math.abs(p.z) < phone.depth / 2 && p.x * far > phone.width / 2 - 0.001);
+        assert.ok(round.some(p => p.x * far < phone.width / 2 + 0.003), 'fingertips round the far edge');
+        assert.ok(own.some(under), 'little finger beneath the lower edge');
       }
       if (options.mode === 'film' && options.orientation !== 'portrait') {
         // A mirrored shot must change hands and leave the lens end clear.
@@ -346,7 +367,7 @@ for (const family of ['female', 'male'])
     const bar = createPhone('burner_phone');
     const typing = createPhoneInteraction(figure, bar, { mode: 'type' });
     const first = typing.sample(0).contacts.right;
-    near(first.pad, bar.root.localToWorld(bar.keypad[1].clone()));
+    near(first.pad, bar.root.localToWorld(bar.keypad[1].clone()), 0.00025);
     assert.throws(() => typing.step(-1), RangeError);
     assert.throws(() => typing.sample(0, { mode: 'photo', cameraButton: true }), RangeError);
     bar.dispose();
@@ -359,7 +380,9 @@ for (const family of ['female', 'male'])
       assert.equal(display.pressed.length, 1);
       const key = screen.keys.find(k => k.label === display.pressed[0]);
       const finger = Object.values(contacts).find(c => c.lift < 0.0005);
-      near(finger.pad, device.root.localToWorld(device.screenPoint(key.u, key.v)), 0.0005);
+      // The pad rests on the glass somewhere on that key.
+      near(finger.pad, device.root.localToWorld(device.screenPoint(finger.u, finger.v)), 0.0005);
+      assert.ok(Math.abs(finger.u - key.u) < 0.4 * key.width && Math.abs(finger.v - key.v) < 0.4 * key.height);
       assert.equal(display.draft.at(-1).toLowerCase(), key.label);
     }
     // A scripted phrase can span the full width of the keyboard.

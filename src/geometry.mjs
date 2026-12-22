@@ -35,3 +35,11 @@ export function addIdentity(mesh, name, move, tilt, own) {
   mesh.morphTargetInfluences = [...mesh.morphTargetInfluences ?? [], 0];
   own(() => releaseShared(geometry, source));
 }
+
+// Give one figure's mesh points of its own to move, and leave the template's.
+export function ownPoints(mesh, own) {
+  const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source), { position, normal } = source.attributes, { fullPosition } = source.userData;
+  Object.assign(geometry.attributes, { position: position.clone(), normal: normal.clone() });
+  if (fullPosition) geometry.userData.fullPosition = fullPosition === position ? geometry.attributes.position : fullPosition.clone();
+  own(() => releaseShared(geometry, source));
+}

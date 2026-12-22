@@ -118,10 +118,10 @@ function calibrate(skeleton, surfaces) {
       at(i, p);
       landmark(i);
     }
-    // A refined mesh keeps the triangles it was made from.
-    const { array = [] } = userData.sourceIndex ?? index ?? {}, edges = Array.from(array, (i, k) => [i, array[k % 3 === 2 ? k - 2 : k + 1]]);
-    for (const [a, b] of edges) {
-      const i = Math.min(a, b), end = Math.max(a, b);
+    // A refined mesh remembers the triangles it divided.
+    const faces = (userData.sourceIndex ?? index)?.array ?? [];
+    for (let k = 0; k < faces.length; k++) {
+      const a = faces[k], b = faces[k % 3 === 2 ? k - 2 : k + 1], i = Math.min(a, b), end = Math.max(a, b);
       const pieces = Math.ceil(at(i, from).distanceTo(at(end, to)) / strip);
       for (let n = 1; n < pieces; n++) {
         p.lerpVectors(from, to, n / pieces);

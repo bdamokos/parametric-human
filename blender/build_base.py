@@ -75,6 +75,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     ctx.expression = {k: ctx.neutral(v) for k, v in shapes.expression_targets(
         source, [name for name in CONTRACT['targets']['expression'] if name not in lips.TARGETS]).items()}
     relief.apply(source, ctx.rest, ctx.identity)
+    hands.sculpt(source, ctx.rest)
     oral.prepare(ctx)
     ctx.signed = list(CONTRACT['targets']['signed'])
     hook('shape')
