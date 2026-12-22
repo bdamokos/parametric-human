@@ -2,8 +2,8 @@
 
   python scripts/anthropometry/fit.py <folder with the survey files> [--check]
 
-Needs numpy. Writes src/population/structure-data.mjs, region-data.mjs and
-country-data.mjs. --check prints the comparisons quoted in docs/anthropometry.md
+Needs numpy. Writes structure-data.mjs, walker-data.mjs, region-data.mjs and
+country-data.mjs in src/population. --check prints the comparisons quoted in docs/anthropometry.md
 and writes nothing. No record of a survey participant ends up in the tables.
 """
 import json, os, sys
@@ -259,6 +259,24 @@ def NHANES3_KNEE(survey):
     return survey.nhanes3(extra={'knee': 'BMPKNEE'})['knee']
 
 
+def walkers(raw, sex, white):
+    """Walking speed and knee strength from age, stature and body mass index, and how the rest goes together."""
+    k = (raw['sex'] == sex) & (raw['w'] > 0) & np.isfinite(raw['stature'] + raw['bmi']) & (raw['white'] if white else True)
+    # The survey records everybody over 85 as 85.
+    a = (raw['age'] - 65) / 10
+    X = np.c_[np.ones(len(a)), a, a * a, raw['stature'] - 1.65, np.log(raw['bmi'] / 27)]
+    rows, rest = [], []
+    for name in ('speed', 'strength'):
+        on = k & np.isfinite(raw[name])
+        b = solve(X[on], raw[name][on][:, None], raw['w'][on])[0][:, 0]
+        rows.append(b)
+        rest.append(raw[name] - X @ b)
+    on = k & np.isfinite(rest[0] + rest[1])
+    r, w = np.column_stack(rest)[on], raw['w'][on] / raw['w'][on].sum()
+    c = (r * w[:, None]).T @ r
+    return rows, [np.sqrt(c[0, 0]), np.sqrt(c[1, 1]), c[0, 1] / np.sqrt(c[0, 0] * c[1, 1])]
+
+
 def main():
     folder, check = sys.argv[1], '--check' in sys.argv
     survey = Surveys(folder)
@@ -287,6 +305,11 @@ def main():
             data[name][sex] = {'link': sig(LINK[sex], 3), 'constant': [sig(v, 6) for v in const[2:]], 'slope': [[sig(v, 5) for v in r] for r in slope[2:]],
                                'trend': [[sig(v, 4) for v in r] for r in trend[2:]],
                                'covariance': [sig(rest[i, j], 4) for i in range(len(rest)) for j in range(i + 1)]}
+    steps = survey.walkers()
+    write('walker-data.mjs', 'Usual walking speed and knee strength at 50 and over: NHANES 1999-2002.',
+          {'ages': [50, 85], **{name: {sex: (lambda rows, rest: {'speed': [sig(v) for v in rows[0]], 'strength': [sig(v) for v in rows[1]],
+                                                                 'spread': [sig(v, 3) for v in rest]})(*walkers(steps, sex, white))
+                                       for sex in SEXES} for name, white in (('european', True), ('pooled', False))}})
     write('structure-data.mjs', 'How body dimensions go together: ANSUR II, NHANES III and NHANES 2017-2023.', data)
     source = {'stature': 'NCD-RisC, eLife 5:e13410 (2016), CC BY 4.0', 'bmi': 'NCD-RisC, Nature 653:510-518 (2026), CC BY 4.0',
               'people': 'UN World Population Prospects 2024, CC BY 3.0 IGO'}

@@ -15,7 +15,7 @@ const figures = people.map(person => {
 });
 ```
 
-A person is plain data: `{ id, sex, age, dimensions }`, in metres, kilograms and years. The sampler needs no base and no Three.js, so it also runs in a worker or a spreadsheet export.
+A person is plain data: `{ id, sex, age, dimensions, walker }`, in metres, kilograms and years. The sampler needs no base and no Three.js, so it also runs in a worker or a spreadsheet export.
 
 > **Read this before you design with the numbers.** Stature and body mass index are measured in the population you name. The way the other dimensions follow from them is measured in the United States: in Army personnel (ANSUR II) and in civilians (NHANES). A European or Vietnamese group therefore has its own height and weight, with American proportions for that height and weight. People over 58 are a model that joins several surveys. For a safety limit, or for wheelchair users, children, pregnancy and disability, use a survey of those people.
 
@@ -62,6 +62,15 @@ The definitions are those of ANSUR II ([Natick TR-11/017](https://apps.dtic.mil/
 | Heights | `acromialHeight`, `trochanterionHeight`, `crotchHeight` |
 | Around the body | `neckCircumference`, `chestCircumference`, `waistCircumference`, `hipCircumference`, `upperArmCircumference`, `thighCircumference`, `calfCircumference`, `headCircumference` |
 | Head and feet | `headLength`, `headBreadth`, `footLength`, `footBreadth` |
+
+## How they walk
+
+`person.walker` holds what a walking solver needs to know about somebody. From 50 years up it is `{ age, speed, strength }`:
+
+- `speed`: the usual walking speed on the flat, in m/s,
+- `strength`: the greatest torque of the knee extensors, in N·m per kilogram of body weight, at 60° per second.
+
+Both follow from age, sex, stature and build, and vary between people as they do in life: strong people tend to walk faster. The survey tested people from 50 up, so younger people carry only their age. The values are those of US adults who could take the tests, measured from 1999 to 2002. People who cannot walk alone or were recovering from surgery are not among them, so a real group is a little slower and weaker. Set your own values on the record when you know them.
 
 ## Bodies with these dimensions
 
@@ -139,6 +148,7 @@ What stays out of reach:
 | Ages within a population | UN World Population Prospects 2024 | | CC BY 3.0 IGO |
 | Sitting height, shoulder breadth and upper arm, and how they change with age | [NHANES III](https://wwwn.cdc.gov/nchs/nhanes/nhanes3/), 1988–1994 | US civilians, 20 to 90 | Public use, statistics only |
 | Waist and hips, and how they change with age | [NHANES](https://wwwn.cdc.gov/nchs/nhanes/) 2017–March 2020 and 2021–2023 | US civilians, 20 to 80 and over | Public use, statistics only |
+| Walking speed over 20 feet and knee extension strength | [NHANES](https://wwwn.cdc.gov/nchs/nhanes/) 1999–2002 | US civilians, 50 to 85 and over | Public use, statistics only |
 | All other dimensions, and how everything varies together | [ANSUR II](https://www.openlab.psu.edu/ansur2/), 2012 | 1,986 women and 4,082 men in the US Army, 17 to 58 | Public release, unlimited distribution |
 
 The package ships fitted coefficients only: means, slopes and covariances. It holds no record of any participant.
