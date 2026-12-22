@@ -23,6 +23,8 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/soft-tissue` | `SOFT_TISSUE_REGIONS`, `sampleSoftTissue`, `compressSoftTissue`, `pressureForIndentation`, `solveSoftTissue`, `createTissueMotion` |
 | `parametric-human/solvers/hair-physics` | `HAIR_STRUCTURES`, `createChainSolver`, `createHairPhysics`, `extractHairColliders`, `extractWornColliders` |
 | `parametric-human/solvers/idle-life` | `createIdleLife` |
+| `parametric-human/solvers/channel-mixer` | `createChannelMixer`, `composeChannels`, `channelMask`, `channelRegion`, `CHANNEL_REGIONS` |
+| `parametric-human/solvers/emotion-timeline` | `createEmotionTimeline` |
 | `parametric-human/solvers/portrait-attention` | `createPortraitAttention`, `sampleEyeLife` |
 | `parametric-human/solvers/ocular-gaze` | `createOcularGaze`, `planGazeShifts`, `planReading`, `planInspection`, `appendReading`, `appendInspection`, `sampleOcularGaze`, `samplePupil`, `pupilDiameter`, `pupilSizeFor`, `saccadeDuration`, `saccadeMainSequence`, `gazeAnatomyOf`, `ocularLimits` |
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose` |
@@ -64,6 +66,10 @@ The bridge aims after fitting the figure to its supports. Angles are in degrees.
 | --- | --- |
 | `gaze: [x, y, z]` | Turns the head towards a world point, then aims each eye independently. Rigs without eye pivots use head aim alone. |
 | `gaze: { target, headShare }` | Scales the automatic head turn by `headShare` (0–1, default 1). |
+| `gaze: { target, weight }` | `weight` (0–1) stops the eyes part way from `eyes` to the target. |
+| `gaze: { target, headTarget, headWeight }` | `headWeight` (0–1) stops the head part way from `joints.head` to `headTarget`, by default the same target. |
+| `gaze: { target, headOffset }` | Adds `pitch`, `yaw` and `tilt` on top of the aimed head, such as a nod. |
+| `gaze: { target, steady }` | `steady` (0–1) keeps the eyes on their line while the head turns. |
 | `joints.head` or `joints.neck` | Preserves the specified pose. Only the eyes track `gaze`. |
 | `eyes: { yaw, pitch }` | Sets angles relative to the head, overriding eye tracking while leaving head aim intact. |
 | `pupilSize` | Pupil radius divided by iris radius (0.15–0.85, default 0.45). Overrides the recipe for one frame. Read `human.state.pupilSize`. |
@@ -100,7 +106,11 @@ All fields are optional. `setPose` takes a complete pose each frame.
 | `joints.spine` | `lean`, `twist`, `side` |
 | `joints.head`, `joints.neck` | `pitch`, `yaw`, `tilt` |
 | `joints.shoulder_l/r`, `joints.hip_l/r` | `raise`, `abduct`, `twist` |
-| `joints.elbow_l/r`, `joints.knee_l/r`, `joints.ankle_l/r` | `flex` |
+| `joints.elbow_l/r`, `joints.knee_l/r` | `flex` |
+| `joints.ankle_l/r` | `flex`, `invert` |
+| `joints.pelvis` | `lean`, `twist`, `side`. The legs and chest keep their own directions. |
+| `armShare: { left, right }` | Share (0–1) of the arm controls over a free hang |
+| `armOffset: { left, right }` | Shoulder, elbow and wrist controls on top of the free hang |
 | `joints.wrist_l/r` | `flex`, `abduct`, `twist` |
 | `surfaceY`, `seat` | Align the lowest measured LOD0 surface with `surfaceY`. With `seat: true`, measure the pelvis and thighs within the support footprint. `seatBox` sets a custom footprint. |
 | `base` | With `fitSupports` enabled, `'kneel'` adjusts knee contact and `'floor_sit'` adjusts heel contact. |
