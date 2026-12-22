@@ -7,7 +7,7 @@ import { Vector3 } from 'three';
 
 // Follow the points of the full figure that lie under these vertices.
 export function follow(soup, { position }, normals, rays) {
-  const n = position.length / 3, corner = new Int32Array(3 * n).fill(-1), share = new Float32Array(3 * n), solid = t => !soup.parts[soup.part[t]].cutoff || soup.parts[soup.part[t]].cards;
+  const n = position.length / 3, corner = new Int32Array(3 * n).fill(-1), share = new Float32Array(3 * n), solid = t => !soup.parts[soup.part[t]].soft;
   for (let i = 0; i < n; i++) {
     const [x, y, z] = position.subarray(3 * i), [dx, dy, dz] = normals.subarray(3 * i);
     const hit = rays.cast(x + .012 * dx, y + .012 * dy, z + .012 * dz, -dx, -dy, -dz, .035, solid) ?? rays.cast(x, y, z, dx, dy, dz, .02, solid);

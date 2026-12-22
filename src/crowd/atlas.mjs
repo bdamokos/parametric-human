@@ -4,20 +4,28 @@ import { sample } from './soup.mjs';
 
 const jitter = Array.from({ length: 16 }, (_, i) => (i ? [(i * .7548776662 + .5) % 1, (i * .5698402910 + .5) % 1] : [.5, .5]));
 
-// Can a ray stop here? Cut-outs let it through, and soft edges such as brows
-// let it through as often as they are clear.
+// Can a ray stop here? Cut-outs let it through where they are clear. Soft
+// edges such as brows, and clear frames, let it through as often as they show
+// what lies behind. A page blends them in display values, where dark ones cover
+// more than light ones. `met` tells that a ray came past one of them.
 export function stopper(soup) {
   const rgba = [0, 0, 0, 0];
   let seed = 1;
-  return (t, u, v) => {
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  function stop(t, u, v) {
     const look = soup.parts[soup.part[t]];
-    if (!look.cutoff || !look.map) return true;
-    const a = soup.index[3 * t], b = soup.index[3 * t + 1], c = soup.index[3 * t + 2], w = 1 - u - v, { uv } = soup;
-    sample(look.map, w * uv[2 * a] + u * uv[2 * b] + v * uv[2 * c], w * uv[2 * a + 1] + u * uv[2 * b + 1] + v * uv[2 * c + 1], 0, rgba);
-    if (look.cards) return rgba[3] >= look.cutoff;
-    seed = seed * 16807 % 2147483647;
-    return rgba[3] * look.opacity > seed / 2147483647;
-  };
+    if (!look.cutoff && !look.soft) return true;
+    stop.met = true;
+    rgba.fill(1);
+    if (look.map) {
+      const a = soup.index[3 * t], b = soup.index[3 * t + 1], c = soup.index[3 * t + 2], w = 1 - u - v, { uv } = soup;
+      sample(look.map, w * uv[2 * a] + u * uv[2 * b] + v * uv[2 * c], w * uv[2 * a + 1] + u * uv[2 * b + 1] + v * uv[2 * c + 1], 0, rgba);
+    }
+    if (!look.soft) return rgba[3] >= look.cutoff;
+    const light = Math.max(...look.color.map((v, k) => v * rgba[k])) ** (1 / 2.2);
+    return 1 - (1 - rgba[3] * look.opacity) ** (2.2 - 1.2 * Math.min(1, light)) > random();
+  }
+  return stop;
 }
 
 // Colour, tangent-space normal and coverage for each texel, from `samples`
@@ -54,12 +62,13 @@ export function bakeAtlas(mesh, normals, soup, rays, accept, texels, { reach = .
       for (let i = 0; i < wanted; i++) {
         const [w, u, v] = bary(x + jitter[i][0], y + jitter[i][1]), N = [0, 1, 2].map(j => w * normals[3 * a + j] + u * normals[3 * b + j] + v * normals[3 * c + j]), l = Math.hypot(...N) || 1;
         const [dx, dy, dz] = N.map(q => q / l), [ox, oy, oz] = [0, 1, 2].map(j => w * pa[j] + u * pb[j] + v * pc[j]);
+        accept.met = false;
         // Look in from a little outside, but not from beyond another surface.
         const free = rays.cast(ox + .002 * dx, oy + .002 * dy, oz + .002 * dz, dx, dy, dz, reach, accept), out = free ? Math.min(reach, free.t + .0025) : reach;
         const found = rays.cast(ox + out * dx, oy + out * dy, oz + out * dz, -dx, -dy, -dz, out + reach, accept) ?? inside(ox, oy, oz);
+        if (accept.met) wanted = Math.max(wanted, fine);
         if (!found) continue;
         const t = found.triangle, A = soup.index[3 * t], C = soup.index[3 * t + 1], D = soup.index[3 * t + 2], look = soup.parts[soup.part[t]], fu = found.u, fv = found.v, fw = 1 - fu - fv;
-        if (look.cards || look.cutoff) wanted = Math.max(wanted, fine);
         let [cr, cg, cb] = look.color;
         cr *= fw * soup.color[3 * A] + fu * soup.color[3 * C] + fv * soup.color[3 * D];
         cg *= fw * soup.color[3 * A + 1] + fu * soup.color[3 * C + 1] + fv * soup.color[3 * D + 1];
@@ -140,10 +149,33 @@ function bleed(data, cover, size, channels) {
 const encode = v => (v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055) * 255;
 
 // BC1: two 5:6:5 colours along the block's main axis and a 2-bit step each.
+// The ends then move by single steps to where the blends between them come
+// closest, or dark and flat colours would drift by up to 4 of 255.
+const depths = [31, 63, 31], blend = [1, 0, 2 / 3, 1 / 3];
 function bc1(rgb, size) {
-  const n = Math.max(1, size >> 2), out = new Uint8Array(8 * n * n), view = new DataView(out.buffer), px = new Float32Array(48);
-  const pack = c => Math.round(Math.min(255, Math.max(0, c[0])) / 255 * 31) << 11 | Math.round(Math.min(255, Math.max(0, c[1])) / 255 * 63) << 5 | Math.round(Math.min(255, Math.max(0, c[2])) / 255 * 31);
-  const open = v => [(v >> 11) * 255 / 31, (v >> 5 & 63) * 255 / 63, (v & 31) * 255 / 31];
+  const n = Math.max(1, size >> 2), out = new Uint8Array(8 * n * n), view = new DataView(out.buffer), px = new Float32Array(48), steps = new Uint8Array(16);
+  const snap = c => c.map((v, k) => Math.round(Math.min(255, Math.max(0, v)) / 255 * depths[k])), pack = c => c[0] << 11 | c[1] << 5 | c[2];
+  const choose = (p, q) => {
+    for (let i = 0; i < 16; i++) {
+      let least = Infinity;
+      for (let j = 0; j < 4; j++) {
+        let e = 0;
+        for (let k = 0; k < 3; k++) e += (px[3 * i + k] - (blend[j] * p[k] + (1 - blend[j]) * q[k]) * 255 / depths[k]) ** 2;
+        if (e < least) { least = e; steps[i] = j; }
+      }
+    }
+  };
+  const tune = (p, q) => {
+    for (let k = 0; k < 3; k++) {
+      let least = Infinity, ends = null;
+      for (let a = Math.max(0, p[k] - 1); a <= Math.min(depths[k], p[k] + 1); a++) for (let b = Math.max(0, q[k] - 1); b <= Math.min(depths[k], q[k] + 1); b++) {
+        let e = 0;
+        for (let i = 0; i < 16; i++) e += (px[3 * i + k] - (blend[steps[i]] * a + (1 - blend[steps[i]]) * b) * 255 / depths[k]) ** 2;
+        if (e < least) [least, ends] = [e, [a, b]];
+      }
+      [p[k], q[k]] = ends;
+    }
+  };
   for (let by = 0; by < n; by++) for (let bx = 0; bx < n; bx++) {
     const mean = [0, 0, 0];
     for (let i = 0; i < 16; i++) {
@@ -167,22 +199,19 @@ function bc1(rgb, size) {
       low = Math.min(low, d); high = Math.max(high, d);
     }
     const inset = (high - low) / 16;
-    let c0 = pack(mean.map((v, k) => v + (high - inset) * axis[k])), c1 = pack(mean.map((v, k) => v + (low + inset) * axis[k]));
-    if (c0 < c1) [c0, c1] = [c1, c0];
+    let p = snap(mean.map((v, k) => v + (high - inset) * axis[k])), q = snap(mean.map((v, k) => v + (low + inset) * axis[k]));
+    if (pack(p) === pack(q)) steps.fill(2);
+    else choose(p, q);
+    tune(p, q);
+    // Blends need the larger number first.
+    if (pack(p) < pack(q)) [p, q] = [q, p];
     const at = 8 * (by * n + bx);
-    view.setUint16(at, c0, true);
-    view.setUint16(at + 2, c1, true);
-    if (c0 === c1) continue;
-    const p = open(c0), q = open(c1), table = [p, q, p.map((v, k) => (2 * v + q[k]) / 3), p.map((v, k) => (v + 2 * q[k]) / 3)];
+    view.setUint16(at, pack(p), true);
+    view.setUint16(at + 2, pack(q), true);
+    if (pack(p) === pack(q)) continue;
+    choose(p, q);
     let bits = 0;
-    for (let i = 15; i >= 0; i--) {
-      let best = 0, least = Infinity;
-      for (let j = 0; j < 4; j++) {
-        const e = (px[3 * i] - table[j][0]) ** 2 + (px[3 * i + 1] - table[j][1]) ** 2 + (px[3 * i + 2] - table[j][2]) ** 2;
-        if (e < least) [least, best] = [e, j];
-      }
-      bits = bits << 2 | best;
-    }
+    for (let i = 15; i >= 0; i--) bits = bits << 2 | steps[i];
     view.setUint32(at + 4, bits >>> 0, true);
   }
   return out;

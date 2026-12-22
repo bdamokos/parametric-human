@@ -2,7 +2,8 @@
 // error of each vertex is scaled by `importance`, and collapses across a
 // change of skinning cost extra, so joints keep the rows they bend along.
 // Open edges and lines between different `label`s, such as a hem, keep their
-// place.
+// place. Holes and handles stay as well, unless they are what keeps the mesh
+// from getting down to `target`.
 export function simplify({ position, index }, target, { importance, apart, label } = {}) {
   const n = position.length / 3, p = Float64Array.from(position), tri = Uint32Array.from(index), faces = tri.length / 3;
   const Q = new Float64Array(10 * n), alive = new Uint8Array(faces).fill(1), gone = new Uint8Array(n), into = Int32Array.from({ length: n }, (_, v) => v), version = new Uint32Array(n);
@@ -93,7 +94,8 @@ export function simplify({ position, index }, target, { importance, apart, label
     for (const t of around[v]) if (alive[t]) for (let j = 0; j < 3; j++) if (tri[3 * t + j] !== v) set.add(tri[3 * t + j]);
     return set;
   };
-  for (let v = 0; v < n; v++) for (const w of neighbours(v)) if (v < w) push(v, w);
+  const fill = () => { for (let v = 0; v < n; v++) for (const w of neighbours(v)) if (v < w) push(v, w); };
+  fill();
 
   // Moving `v` to the new point must not turn any of its faces over.
   const flips = (v, other, [x, y, z]) => around[v].some(t => {
@@ -107,13 +109,21 @@ export function simplify({ position, index }, target, { importance, apart, label
     return lk < 1e-12 || m[0] * k[0] + m[1] * k[1] + m[2] * k[2] < .25 * lm * lk;
   });
 
-  let left = alive.reduce((sum, v) => sum + v, 0);
-  while (left > target && heap.length) {
+  let left = alive.reduce((sum, v) => sum + v, 0), strict = true;
+  while (left > target) {
+    if (!heap.length) {
+      if (!strict) break;
+      strict = false;
+      fill();
+      continue;
+    }
     const [, a, b, va, vb] = pop();
     if (gone[a] || gone[b] || version[a] !== va || version[b] !== vb) continue;
-    const na = neighbours(a), shared = [...neighbours(b)].filter(v => na.has(v));
-    const faces = around[a].reduce((sum, t) => sum + (alive[t] && (tri[3 * t] === b || tri[3 * t + 1] === b || tri[3 * t + 2] === b) ? 1 : 0), 0);
-    if (shared.length !== faces || faces === 2 && rim[a] && rim[b]) continue;
+    if (strict) {
+      const na = neighbours(a), shared = [...neighbours(b)].filter(v => na.has(v));
+      const faces = around[a].reduce((sum, t) => sum + (alive[t] && (tri[3 * t] === b || tri[3 * t + 1] === b || tri[3 * t + 2] === b) ? 1 : 0), 0);
+      if (shared.length !== faces || faces === 2 && rim[a] && rim[b]) continue;
+    }
     place(a, b);
     const [x, y, z] = best;
     if (flips(a, b, best) || flips(b, a, best)) continue;
@@ -128,6 +138,18 @@ export function simplify({ position, index }, target, { importance, apart, label
       if (ids.includes(a)) { alive[t] = 0; left--; continue; }
       tri[3 * t + ids.indexOf(b)] = a;
       around[a].push(t);
+    }
+    // Where a hole or a handle closed, two faces lie back to back. Both go.
+    if (!strict) {
+      const lying = new Map();
+      for (const t of around[a]) {
+        if (!alive[t]) continue;
+        const id = [tri[3 * t], tri[3 * t + 1], tri[3 * t + 2]].sort((u, v) => u - v).join(), other = lying.get(id);
+        if (other === undefined) { lying.set(id, t); continue; }
+        lying.delete(id);
+        alive[t] = alive[other] = 0;
+        left -= 2;
+      }
     }
     around[a] = around[a].filter(t => alive[t]);
     around[b] = [];

@@ -22,8 +22,8 @@ function bounds(soup, size) {
   return { lo: lo.map(v => v - 3 * size), dims: lo.map((v, k) => Math.ceil((hi[k] - v) / size) + 6) };
 }
 
-// Mark every cell the surfaces pass through. Strand cards fill a cell only
-// where enough of their opaque area lies in it, so stray hairs stay out.
+// Mark every cell the surfaces pass through. Strand cards and lashes fill a
+// cell only where enough of their area lies in it, so stray hairs stay out.
 function voxelise(soup, size) {
   const { lo, dims: [nx, ny, nz] } = bounds(soup, size), solid = new Uint8Array(nx * ny * nz), density = new Float32Array(nx * ny * nz);
   const { position, index, part, parts, uv } = soup, texel = [0, 0, 0, 0], step = size * .34;
@@ -43,7 +43,7 @@ function voxelise(soup, size) {
       }
       const x = Math.floor((ax + u * ux + v * vx - lo[0]) / size), y = Math.floor((ay + u * uy + v * vy - lo[1]) / size), z = Math.floor((az + u * uz + v * vz - lo[2]) / size);
       const id = (z * ny + y) * nx + x;
-      if (look.cards) density[id] += area;
+      if (look.cards || look.soft && look.map) density[id] += area;
       else solid[id] = 1;
     }
   }
@@ -78,6 +78,22 @@ function expose({ solid, dims }, count) {
     }
   }
   return seen;
+}
+
+// Even out between empty cells that touch. Deep under a hem, whether enough
+// lines reach a cell changes from one to the next, and its ceiling would be foam.
+function even(seen, solid, [nx, ny, nz], passes = 8) {
+  const sy = nx, sz = nx * ny, near = [1, -1, sy, -sy, sz, -sz], out = Float32Array.from(seen), dim = [];
+  for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
+    const at = (z * ny + y) * nx + x;
+    if (!solid[at] && seen[at] < 9) dim.push(at);
+  }
+  for (let pass = 0; pass < passes; pass++) for (const at of pass & 1 ? dim.toReversed() : dim) {
+    let sum = out[at], n = 1;
+    for (const s of near) if (!solid[at + s]) { sum += out[at + s]; n++; }
+    out[at] = sum / n;
+  }
+  return out;
 }
 
 // Openings that face down, such as a hem, are closed by a lid. Set it back by
@@ -150,10 +166,10 @@ function tidy(inside, [nx, ny, nz]) {
   }
 }
 
-// Around an opening, cloth is a thin wall with a cave on one side. Tells the
+// Around an opening, cloth is a wall up to `thick` cells with a cave on one side. Tells the
 // outer face of such a wall (1) from its inner face and lower edge (2).
-function wallOf(inside, cave, sy) {
-  const far = (at, d) => { for (let k = 1; k < 4; k++) if (!inside[at + k * d]) return at + k * d; return -1; };
+function wallOf(inside, cave, sy, thick) {
+  const far = (at, d) => { for (let k = 1; k <= thick; k++) if (!inside[at + k * d]) return at + k * d; return -1; };
   return (cell, empty, sides) => {
     if (cell - empty === sy) return sides.some(d => { const [a, b] = [far(cell, d), far(cell, -d)]; return a >= 0 && b >= 0 && cave[a] !== cave[b]; }) ? 2 : 0;
     const back = far(cell, cell - empty);
@@ -164,7 +180,7 @@ function wallOf(inside, cave, sy) {
 // Naive surface nets over the solid cells: a vertex per mixed corner block and
 // a quad per exposed face, wound outwards.
 function net({ inside, cave, lo, dims: [nx, ny, nz], size }) {
-  const id = new Int32Array(inside.length).fill(-1), points = [], faces = [], kinds = [], sy = nx, sz = nx * ny, wall = wallOf(inside, cave, sy);
+  const id = new Int32Array(inside.length).fill(-1), points = [], faces = [], kinds = [], sy = nx, sz = nx * ny, wall = wallOf(inside, cave, sy, Math.round(.024 / size));
   const vertex = at => {
     if (id[at] >= 0) return id[at];
     let x = 0, y = 0, z = 0, n = 0;
@@ -207,9 +223,9 @@ function pieces(faces, index, n) {
 // Leave the inner faces of walls out, unless they are a patch too small for an
 // opening, with the crumbs that come off them. `wall` marks the vertices of
 // the outer faces, which are seen from both sides.
-function openUp({ position, index, kinds }) {
+function openUp({ position, index, kinds }, size) {
   const n = position.length / 3, inner = kinds.flatMap((kind, t) => (kind === 2 ? t : [])), sizes = pieces(inner, index, n);
-  inner.forEach((t, i) => { if (sizes[i] < 100) kinds[t] = 0; });
+  inner.forEach((t, i) => { if (sizes[i] * size * size / 2 < .0032) kinds[t] = 0; });
   const kept = kinds.flatMap((kind, t) => (kind === 2 ? [] : t)), whole = pieces(kept, index, n), map = new Int32Array(n).fill(-1), points = [], faces = [], wall = [];
   kept.forEach((t, i) => {
     if (whole[i] < .004 * kept.length) return;
@@ -257,7 +273,7 @@ function smooth({ position, index }, passes, share) {
 
 // A dense mesh lying on the outermost surface of the soup, open at the hems.
 export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3 } = {}) {
-  const grid = voxelise(soup, size), exposure = expose(grid, lines), inside = new Uint8Array(grid.solid.length);
+  const grid = voxelise(soup, size), exposure = even(expose(grid, lines), grid.solid, grid.dims), inside = new Uint8Array(grid.solid.length);
   const [nx, ny, nz] = grid.dims;
   for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
     const at = (z * ny + y) * nx + x;
@@ -277,5 +293,5 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3 } 
     position[i] += move * x; position[i + 1] += move * y; position[i + 2] += move * z;
   }
   smooth(mesh, 1, .35);
-  return openUp(mesh);
+  return openUp(mesh, size);
 }

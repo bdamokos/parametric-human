@@ -138,9 +138,13 @@ const compact = (level, person) => {
 
 // `people` come from bakePerson. `switches` are the heights on screen, in
 // pixels, at which a person moves to the next lighter level, and `overlap`
-// the share of that height over which both are blended.
-export function createCrowd(people, { members: limit = Math.max(people.length, 64), slots = [64, 192], switches = [200, 60], overlap = .16, blocks = true, loads = 4, shadows = true } = {}) {
-  const root = new Group(), depth = people[0].levels.length, joints = Math.max(...people.map(p => p.joints.length)), span = 3 * joints;
+// the share of that height over which both are blended. The defaults suit
+// crowdLevels, with or without closeLevel.
+export function createCrowd(people, { members: limit = Math.max(people.length, 64), slots, switches, overlap = .16, blocks = true, loads = 4, shadows = true } = {}) {
+  const root = new Group(), depth = people[0].levels.length;
+  switches ??= [420, 200, 60].slice(-depth + 1 || 3);
+  slots ??= [16, 64, 192].slice(-depth + 1 || 3);
+  const joints = Math.max(...people.map(p => p.joints.length)), span = 3 * joints;
   root.name = 'Crowd';
   const jointMap = floats(jointTexels, Math.ceil(limit * span / jointTexels)), data = jointMap.image.data;
   const members = [], matrix = new Matrix4(), at = new Vector3(), view = new Vector3(), frustum = new Frustum(), ball = new Sphere();
@@ -181,13 +185,14 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     return { mesh, fading, table, textures: [table, colors.texture, relief.texture], load, has, bytes: colors.bytes + relief.bytes + places * (vertices * 32 + indices * 4), triangles: person => person.levels[l].index.length / 3 };
   });
 
-  // Shadows come from one batch of their own with a lighter mesh than the one
-  // on screen: the lightest, or the middle one for those shown at the finest.
+  // Shadows come from one batch of their own, with the mesh a level lighter
+  // than the one on screen.
   const shade = shadows && caster();
   function caster() {
-    const last = depth - 1, close = Math.min(1, last), places = last > close ? Math.min(people.length, slots[0] ?? people.length) : 0, most = (l, key, n) => Math.max(...people.map(p => p.levels[l][key].length / n));
-    const [v0, i0, v1, i1] = [most(last, 'position', 3), most(last, 'index', 1), most(close, 'position', 3), most(close, 'index', 1)];
-    const table = floats(limit, 1), mesh = new BatchedMesh(limit, people.length * v0 + places * v1, people.length * i0 + places * i1, new MeshBasicMaterial({ name: 'Crowd_shadow' }));
+    const last = depth - 1, most = l => ['position', 'index'].map((key, i) => Math.max(...people.map(p => p.levels[l][key].length / (i ? 1 : 3))));
+    const rooms = Array.from({ length: Math.max(0, last - 1) }, (_, l) => ({ places: Math.min(people.length, slots[l] ?? people.length), size: most(l + 1), ids: [] })), [v0, i0] = most(last);
+    const sum = k => people.length * [v0, i0][k] + rooms.reduce((all, { places, size }) => all + places * size[k], 0);
+    const table = floats(limit, 1), mesh = new BatchedMesh(limit, sum(0), sum(1), new MeshBasicMaterial({ name: 'Crowd_shadow' }));
     mesh.customDepthMaterial = patch(new MeshDepthMaterial({ depthPacking: RGBADepthPacking }), { crowdJoints: { value: jointMap }, crowdMembers: { value: table } }, { shadow: true });
     mesh.name = 'Crowd_shadow';
     mesh.frustumCulled = false;
@@ -201,16 +206,16 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     mesh.onBeforeRender = (renderer, scene, camera, geometry, material) => draw(renderer, scene, nowhere, geometry, material);
     root.add(mesh);
     const far = new Map(people.map(person => [person, mesh.addGeometry(compact(person.levels[last], person), v0, i0)]));
-    const near = places && shelf(places, (person, slot, fresh) => {
-      const geometry = compact(person.levels[close], person);
-      if (fresh) mesh.addGeometry(geometry, v1, i1);
-      else mesh.setGeometryAt(people.length + slot, geometry);
+    for (const [l, room] of rooms.entries()) room.shelf = shelf(room.places, (person, slot, fresh) => {
+      const geometry = compact(person.levels[l + 1], person);
+      if (fresh) room.ids[slot] = mesh.addGeometry(geometry, ...room.size);
+      else mesh.setGeometryAt(room.ids[slot], geometry);
     });
     return {
-      mesh, table, bytes: people.length * (v0 * 32 + i0 * 4) + places * (v1 * 32 + i1 * 4),
-      show(id, person, fine) {
-        const slot = fine && near ? near.load(person, tick) : -1;
-        mesh.setGeometryIdAt(id, slot < 0 ? far.get(person) : people.length + slot);
+      mesh, table, bytes: sum(0) * 32 + sum(1) * 4,
+      show(id, person, level) {
+        const room = rooms[Math.round(level)], slot = room ? room.shelf.load(person, tick) : -1;
+        mesh.setGeometryIdAt(id, slot < 0 ? far.get(person) : room.ids[slot]);
         table.image.data[4 * id] = start(id);
         mesh.setVisibleAt(id, true);
       },
@@ -235,7 +240,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
   // `at` pixels. `clip` is what the member's clip was baked from, or a function
   // that makes it for a figure. Without one, pose the figure yourself: `read`
   // from bakePerson then keeps the member in the same pose.
-  function promote(member, human, { clip, read, at: height = 420, overlap: band = overlap } = {}) {
+  function promote(member, human, { clip, read, at: height = depth > 3 ? 900 : 420, overlap: band = overlap } = {}) {
     const seat = new Group(), motion = typeof clip === 'function' ? clip(human) : clip, inner = new Matrix4();
     seat.name = 'Crowd_figure';
     seat.matrixAutoUpdate = false;
@@ -359,7 +364,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
       if (!drawn) for (const [level, cover, near] of wanted) show(level, cover, near);
       // Not loaded yet: show whatever level is there.
       if (!drawn && !taken) for (let k = l + 1; k < depth && !drawn; k++) show(k, 1, 0);
-      if (shade && taken < .5) shade.show(id, person, member.level < .5);
+      if (shade && taken < .5) shade.show(id, person, member.level);
       pose(member, seconds, data, 4 * start(id));
       matrix.makeRotationY(member.heading).setPosition(member.position);
       for (const mesh of meshes) mesh.setMatrixAt(id, matrix);

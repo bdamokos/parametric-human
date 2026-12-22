@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { BoxGeometry, Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';
+import { BoxGeometry, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, packPeople, standClip, unpackPeople, walkClip } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
-import { decodeBlocks } from '../src/crowd/atlas.mjs';
+import { compress, decodeBlocks } from '../src/crowd/atlas.mjs';
+import { simplify } from '../src/crowd/simplify.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const small = [{ triangles: 1200, texels: 256, reach: .03, samples: 1 }, { triangles: 300, texels: 64, reach: .06, samples: 1 }];
@@ -44,6 +45,42 @@ test('a bake takes whatever the figure wears and survives packing', () => {
   assert.throws(() => unpackPeople(new Uint8Array(40)), /packPeople/);
   plain.dispose();
   hatted.dispose();
+});
+
+test('dark colours keep their tone in the atlas', () => {
+  const size = 16, count = size * size, linear = v => (v / 255 <= .04045 ? v / 255 / 12.92 : ((v / 255 + .055) / 1.055) ** 2.4);
+  for (const tone of [[35, 39, 46], [22, 26, 24], [58, 40, 36], [124, 138, 74]]) {
+    const color = Float32Array.from({ length: 3 * count }, (_, i) => linear(tone[i % 3])), rgba = decodeBlocks(compress({ color, bump: new Float32Array(2 * count), hit: new Uint8Array(count).fill(2) }, size).color[0], size, 3);
+    tone.forEach((v, k) => assert.ok(Math.abs(rgba[k] - v) <= 2, `${tone} became ${rgba.slice(0, 3)}`));
+  }
+});
+
+test('what lies behind shows through soft things as much as they are clear', () => {
+  const pane = opacity => definePlugin({
+    id: 'pane_' + 100 * opacity,
+    install({ addMesh, own }) {
+      const box = own(new BoxGeometry(.4, .4, .4));
+      addMesh(new Mesh(box, own(new MeshStandardMaterial({ name: 'Crate', color: '#ff2000' }))), { bone: 'head', space: 'template' });
+      addMesh(new Mesh(own(new BoxGeometry(.404, .404, .404)), own(new MeshStandardMaterial({ name: 'Pane', color: '#000000', opacity, transparent: true }))), { bone: 'head', space: 'template' });
+    },
+  });
+  const mean = opacity => {
+    const human = assembleHuman(syntheticHuman(), {}, { plugins: [pane(opacity)] }), { levels: [level] } = bakePerson(human, { levels: small });
+    human.dispose();
+    const rgba = texels(level), reds = [];
+    for (let i = 0; i < rgba.length; i += 4) if (rgba[i] > 60 && rgba[i + 1] < .5 * rgba[i]) reds.push((rgba[i] / 255) ** 2.2);
+    return reds.reduce((sum, v) => sum + v, 0) / reds.length;
+  };
+  // As on a page, which mixes display values.
+  for (const opacity of [.5, .25]) assert.ok(Math.abs(mean(opacity) - (1 - opacity) ** 2.2) < .1, `${opacity}: ${mean(opacity)}`);
+});
+
+test('meshes full of holes still come down to size', () => {
+  const plane = new PlaneGeometry(1, 1, 60, 60), index = [];
+  for (let k = 0; k < plane.index.count; k += 6) if (Math.floor(k / 6) % 2 || Math.floor(k / 360) % 2) index.push(...plane.index.array.slice(k, k + 6));
+  const light = simplify({ position: plane.attributes.position.array, index: Uint32Array.from(index) }, 120);
+  assert.ok(light.index.length / 3 <= 120 && light.index.length / 3 > 60, light.index.length / 3 + ' triangles');
+  assert.ok(light.into.every(v => v < light.position.length / 3));
 });
 
 const people = (() => {

@@ -15,6 +15,8 @@ const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value });
 export const openPose = { surfaceY: 0, joints: { ...both('shoulder', { abduct: 32 }), ...both('elbow', { flex: 8 }), ...both('hip', { abduct: 7 }) } };
 
 export const crowdLevels = [{ triangles: 3500, texels: 512, reach: .03, samples: 4 }, { triangles: 900, texels: 256, reach: .04, samples: 6 }, { triangles: 300, texels: 128, reach: .07, samples: 12 }];
+// Goes in front of those for people who fill the picture: about 1.4 MB more.
+export const closeLevel = { triangles: 14000, texels: 1024, reach: .015, samples: 2, size: .005 };
 
 // Fold joints that carry little visible surface into their parents. Returns
 // the kept joints and, for every joint, the kept one that stands in for it.
@@ -40,7 +42,7 @@ function reduceJoints({ bones }, soup, least) {
 
 // Joint weights for every vertex of the shell, from the surface beneath it.
 function carry(mesh, soup, rays, stand, joints) {
-  const normals = vertexNormals(mesh), n = mesh.position.length / 3, label = new Uint8Array(n).fill(255), out = new Float32Array(n * joints), solid = t => !soup.parts[soup.part[t]].cutoff || soup.parts[soup.part[t]].cards;
+  const normals = vertexNormals(mesh), n = mesh.position.length / 3, label = new Uint8Array(n).fill(255), out = new Float32Array(n * joints), solid = t => !soup.parts[soup.part[t]].soft;
   const missed = [];
   for (let i = 0; i < n; i++) {
     const [x, y, z] = [mesh.position[3 * i], mesh.position[3 * i + 1], mesh.position[3 * i + 2]], [dx, dy, dz] = [normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]];
@@ -119,8 +121,9 @@ function pinch(weights, source, joints) {
 // Bake any assembled figure. `clips` maps names to { duration, frames, pose },
 // where pose(human, seconds) puts the figure into the pose of that moment,
 // with setPose or any solver, or to functions that make one for a figure.
-// Travel over the floor is taken out and kept as a speed.
-export function bakePerson(human, { reference = openPose, levels = crowdLevels, clips = {}, size = .008, extra = 8, meshes, name = human.root.name } = {}) {
+// Travel over the floor is taken out and kept as a speed. `size` is the cell in
+// metres that the surface is found with.
+export function bakePerson(human, { reference = openPose, levels = crowdLevels, clips = {}, size = levels[0].size ?? .008, extra = 8, meshes, name = human.root.name } = {}) {
   const before = human.state?.pose, point = new Vector3();
   human.setPose(reference);
   const soup = gather(human, meshes), rays = createRays(soup), accept = stopper(soup), { bones } = human.skeleton;

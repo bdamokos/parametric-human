@@ -46,7 +46,8 @@ function without(recipe) {
 }
 // The first figures are slow while the engine warms up.
 measure({}, settled, pose);
-work.motion = { joints: { hook: +measure({}, {}, pose).toFixed(2) }, settled: { hook: +without({}).idle.toFixed(2) } };
+const joints = measure({}, {}, pose), idle = Math.max(joints, without({}).idle);
+work.motion = { joints: { hook: +joints.toFixed(2) }, settled: { hook: +idle.toFixed(2) } };
 for (const part of Object.keys(kinds)) {
   const [field, steps] = kinds[part];
   for (const id of library[field].ids()) {
