@@ -71,6 +71,18 @@ function patch(material, uniforms, { shadow, fades } = {}) {
   return material;
 }
 
+// Whether this device reads both block formats. Phones mostly don't.
+let readable;
+function readsBlocks() {
+  if (typeof document === 'undefined') return true;
+  if (readable === undefined) {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    readable = !!(gl?.getExtension('WEBGL_compressed_texture_s3tc_srgb') && gl.getExtension('EXT_texture_compression_rgtc'));
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+  return readable;
+}
+
 // Texture layers for `slots` people, in the block format where the device
 // reads it and unpacked where it doesn't.
 function layers(levels, slots, format, colorSpace, blocks) {
@@ -140,7 +152,7 @@ const compact = (level, person) => {
 // pixels, at which a person moves to the next lighter level, and `overlap`
 // the share of that height over which both are blended. The defaults suit
 // crowdLevels, with or without closeLevel.
-export function createCrowd(people, { members: limit = Math.max(people.length, 64), slots, switches, overlap = .16, blocks = true, loads = 4, shadows = true } = {}) {
+export function createCrowd(people, { members: limit = Math.max(people.length, 64), slots, switches, overlap = .16, blocks = readsBlocks(), loads = 4, shadows = true } = {}) {
   const root = new Group(), depth = people[0].levels.length;
   switches ??= [420, 200, 60].slice(-depth + 1 || 3);
   slots ??= [16, 64, 192].slice(-depth + 1 || 3);

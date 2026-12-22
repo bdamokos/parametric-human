@@ -79,7 +79,7 @@ renderer.setAnimationLoop(ms => {
 | `slots` | `[64, 192]`, or `[16, 64, 192]` | Different people held at each level but the last. The smallest on screen wait when there are more |
 | `loads` | `4` | People uploaded per frame. `crowd.preload()` uploads everybody |
 | `shadows` | `true` | Cast and receive shadows |
-| `blocks` | `true` | Compressed textures (S3TC and RGTC). Set `false` on devices without them |
+| `blocks` | what the device reads | Compressed textures (S3TC and RGTC). Most phones lack them: there the textures are unpacked and take nearly seven times the memory |
 
 What a member shows depends on the camera and the time only, so any frame can be drawn alone.
 
