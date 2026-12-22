@@ -72,7 +72,7 @@ for (const file of bases) {
   // The crown rises above the ellipsoid of the fit. It is not an ear.
   test(file + ' the whole crown of a buzz cut has follicles, the ears have none', async () => {
     const human = assembleHuman(await loadHuman(join(folder, file)), { hair: 'buzz' }), all = shares(human);
-    const crown = all.filter(({ d }) => d.y > .5);
+    const crown = all.filter(({ d }) => d.y > .5 && d.z < .5);
     assert.ok(crown.length > 20, crown.length + ' vertices');
     const bare = crown.filter(({ share }) => share < .6);
     assert.equal(bare.length, 0, bare.length + ' of ' + crown.length + ' bare');

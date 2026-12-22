@@ -93,7 +93,8 @@ function measure(figure, fit) {
 // between figures, so each build records them before its geometry is skinned.
 let lobes = -28, shoulder = -128, chin = -93;
 function weight(x, y, z) {
-  const ahead = smoothstep(z, -30, 35);
+  // Those that lie over the front of a shoulder stay on it.
+  const ahead = smoothstep(z, -30, 35) * (1 - .8 * smoothstep(abs(x), 78, 100));
   return smoothstep(-y, -lerp(lobes, chin - 5, ahead), -lerp(shoulder + 4, chin - 100, ahead));
 }
 
