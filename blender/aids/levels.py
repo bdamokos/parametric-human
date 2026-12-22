@@ -18,7 +18,7 @@ FINE = {'seam', 'thread', 'piping', 'reflective_band'}
 # What rolls and what people touch keeps its shape longer.
 SHAPED = {'tyre', 'handrim', 'seat_mesh', 'vinyl', 'trim', 'airknit', 'tread', 'weave'}
 # Small, but a hand holds them.
-HELD = {'joystick', 'throttle_left', 'throttle_right'}
+HELD = {'joystick', 'lever_left', 'lever_right'}
 # Assemblies of thin parts. The others become one solid each in the far level.
 OPEN = {'frame', 'axle', 'headrest_links', 'swivel_lever', 'basket_handle', 'parking_brake', 'column', 'legrest'}
 # One look for several finishes, so that a part takes fewer draws.

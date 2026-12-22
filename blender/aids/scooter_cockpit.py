@@ -266,7 +266,7 @@ def _delta_bars(g, p, spec, tour):
             (7.5, 0), (7.5, 9.5), (8.5, 11.6), (19., 11.6), (21.5, 9.), (21.5, 0))], 28)
         p.rod('steel', bearing(0, 0, -9), bearing(0, 0, 15), 4.65*k, 24)
         p.bolt(bearing(0, 0, -8.7), (0, 0, -1), 6.6*k, 'dark_metal')
-        lever = g.part('throttle_'+label, pin, 'tiller')
+        lever = g.part('lever_'+label, pin, 'tiller')
         lever.lathe('dark_metal', pin, Z, [(h*k, r*k) for h, r in (
             (-6.6, 4.55), (-6.6, 9.), (-5.1, 10.1), (5.1, 10.1), (6.6, 9.), (6.6, 4.55))], 24)
         lever.bend('alloy', [bearing(6, 1, 0), local(85, -14, -27),
