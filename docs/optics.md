@@ -40,9 +40,18 @@ In WebGL the eye is a single opaque mesh. Its shader bends the view ray at the c
 
 ## Lids
 
-The lids slide on the turning eye at every quality and both LODs. The upper lid follows vertical gaze, the lower lid follows less, and the bulge of the cornea lifts the lid that covers it. Blinks meet at one line, whatever else the face does. The result depends on the pose alone, so the same pose always gives the same lids.
+The lids slide on the turning eye at every quality and both LODs. The upper lid follows vertical gaze, the lower lid follows less, and the bulge of the cornea lifts the lid that covers it. Blinks meet at one line, whatever else the face does: as a lid closes, the pull of a raised lid lets go. On the way down the upper margin stays arched over the cornea. At rest it stands 3.5 mm above the middle of the pupil and covers the top 2 mm of the iris. The result depends on the pose alone, so the same pose always gives the same lids.
 
-[The lid tests](../tests/lid-contact.test.mjs) combine four blink phases with seven stacks of expressions and nine gaze directions at the limits of the eye. They cover both LODs, `standard` and `studio` skin, and three builds. No face of a lid enters the eye and the lids never cross.
+Only the level on display is solved. The first pose after `setLOD(0)` brings the lashes, the lining and the tears up to date.
+
+[The lid tests](../tests/lid-contact.test.mjs) combine four blink phases with seven stacks of expressions and nine gaze directions at the limits of the eye. They cover both LODs, `standard` and `studio` skin, and three builds. A second test looks at the face from the front while expressions pull at the lids, on the default face, on two narrow ones and on the tallest figure. These are the limits, per eye:
+
+| | LOD0 | LOD1 and `low` |
+| --- | --- | --- |
+| Lid inside the eye | None | None while open. The hidden back of a closing lid may sink in |
+| Overlap of the two margins | 0.25 mm, 0.7 mm near a corner | 1.5 mm |
+| Eyeball in view at a full blink | 0.5 mm² | 1 mm² |
+| Back of a lid in view, from half a blink | 3 mm² | 3 mm² |
 
 `figure.updateOptics(entry, binocular)` moves lids, lashes and pupils for a face that is driven outside `setPose`.
 

@@ -3,7 +3,7 @@ import { releaseShared, shareGeometry } from '../geometry.mjs';
 import { worldPoint, worldRotation } from '../math.mjs';
 import { createLidContact } from './contact.mjs';
 import { brows, hairMaterial, lashes, plant, randomSource, rootOnSkin, sweep } from './fibres.mjs';
-import { lidLine } from './lidline.mjs';
+import { lidLine, rimLines } from './lidline.mjs';
 import { fitTissue } from './tissue.mjs';
 
 const { min, max, asin, sqrt, round, PI } = Math;
@@ -12,6 +12,9 @@ const sides = ['l', 'r'], blinks = { l: 'blink_l', r: 'blink_r' };
 const value = (mesh, name) => mesh.morphTargetInfluences[mesh.morphTargetDictionary[name]] ?? 0;
 const closing = (mesh, side) => value(mesh, 'blink') + value(mesh, blinks[side]);
 const closure = (mesh, side) => min(1, closing(mesh, side));
+
+// Awake and at ease, the upper lid covers a little of the iris.
+const RELAXED = .035;
 
 // The upper lid travels with the cornea. Pose inputs are absolute: the bridge
 // restores the expression frame first, so repeated calls cannot add up.
@@ -26,7 +29,7 @@ function follow(mesh, pitch) {
   set('expr_upper_lid_raise', raised + .8 * min(1, upward) * open * (1 - raised));
   sides.forEach((side, e) => {
     const down = max(0, pitch[e] / 30), key = blinks[side];
-    set(key, value(mesh, key) + .46 * down * (1 - closure(mesh, side)) * (1 - .6 * raised));
+    set(key, value(mesh, key) + (RELAXED * (1 - upward) + .46 * down * (1 - .6 * raised)) * (1 - raised) * (1 - closure(mesh, side)));
   });
 }
 
@@ -179,8 +182,8 @@ export function fitLids(figure, shape, uniforms, tools) {
   if (!body?.geometry.attributes.normal || body.morphTargetDictionary?.blink === undefined) return;
   const eyes = sides.map(side => ({ side, template: new Vector3(...meta.eyes[side]), centre: worldPoint(bones['eye_' + side]) }));
   const trace = level => eyes.map(({ side, template }) => lidLine(body, template, shape.radius, side === 'l' ? 1 : -1, 41, level));
-  const rims = trace(.42);
-  if (!rims.every(Boolean)) return;
+  const lines = rimLines(bodies, eyes.map(eye => eye.template), shape.radius), [rims] = lines;
+  if (!lines.flat().every(Boolean)) return;
   for (const mesh of bodies) {
     const source = mesh.geometry, own = mesh.geometry = shareGeometry(source);
     release(() => {
@@ -189,7 +192,7 @@ export function fitLids(figure, shape, uniforms, tools) {
       releaseShared(own, source);
     });
   }
-  const contact = createLidContact(() => bodies, eyes, shape, rims, new Set(meta.targets.expression));
+  const contact = createLidContact(() => bodies, eyes, shape, lines, new Set(meta.targets.expression));
 
   // Turn of each eye in the fitted frame, from the joints themselves, so any
   // gaze driver works.
@@ -198,7 +201,7 @@ export function fitLids(figure, shape, uniforms, tools) {
   const turn = sides.map(() => new Quaternion()), forward = sides.map(() => new Vector3(0, 0, 1));
   const posed = lod.flat().filter(mesh => /^LOD[01]_(body|lashes|brows)$/.test(mesh.name));
   const lids = { contact, trace, rims, eyes, forward }, parts = [];
-  let arch, show = () => {};
+  let arch, shown = 0, card = () => {};
   if (figure.detail.textures) {
     const tone = body.material.color.clone().multiplyScalar(meta.appearance?.albedoReference ?? 1), { recipe } = figure;
     const hair = /^#[0-9a-f]{6}$/i.test(recipe.hair?.color) && new Color(recipe.hair.color), dense = figure.quality === 'studio';
@@ -206,7 +209,7 @@ export function fitLids(figure, shape, uniforms, tools) {
     const tissue = fitTissue(lids, shape, tone, tools);
     if (tissue) parts.push(tissue);
     parts.push(fitLashes(lids, hairMaterial('Human_lash_fibres', shade(0x1d1310, .3)), dense, tools).trace);
-    const card = name => lod[0].find(mesh => mesh.name === 'LOD0_' + name), strip = card('lashes');
+    const find = name => lod[0].find(mesh => mesh.name === 'LOD0_' + name), strip = find('lashes');
     if (strip) {
       // The fibres take the place of the imported strip.
       const parent = strip.parent;
@@ -217,18 +220,18 @@ export function fitLids(figure, shape, uniforms, tools) {
         lod[0].push(strip);
       });
     }
-    if (card('brows')) {
-      arch = fitBrows(card('brows'), body, shade(0x39251d, .36), dense, tools);
+    if (find('brows')) {
+      arch = fitBrows(find('brows'), body, shade(0x39251d, .36), dense, tools);
       // Far away the card is the brow. The coarser skin may rise through it.
-      lod[1].push(card('brows'));
-      Object.assign(card('brows').material, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 });
+      lod[1].push(find('brows'));
+      Object.assign(find('brows').material, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 });
     }
     // Close up the hairs carry the brow and the card is the down between them.
     // Smaller copies of the card's map thin out the tail, so lift it far away.
-    const down = card('brows')?.material, curve = { value: 1 };
-    show = level => {
+    const down = find('brows')?.material, curve = { value: 1 };
+    card = level => {
       if (!down) return;
-      down.opacity = level ? .6 : .5;
+      down.opacity = level ? .6 : .36;
       curve.value = level ? .55 : 1;
     };
     if (down) {
@@ -239,10 +242,33 @@ export function fitLids(figure, shape, uniforms, tools) {
       };
       down.customProgramCacheKey = () => 'human-brow';
     }
-    show(0);
+    card(0);
   }
+  // Bring everything that only the finest level shows up to its lids.
+  function dress() {
+    const { moved } = contact, any = moved[0] || moved[1];
+    if (any) {
+      if (uniforms) sides.forEach((side, e) => {
+        const { left, width, upper, lower } = contact.line(e);
+        uniforms.eyeTurn[e].setFromMatrix4(matrix.makeRotationFromQuaternion(turn[e]));
+        uniforms.eyeSpan[e].set(left, width);
+        uniforms.eyeLids.forEach((row, i) => e ? (row.z = upper[i], row.w = lower[i]) : (row.x = upper[i], row.y = lower[i]));
+      });
+      for (const part of parts) part();
+    }
+    arch?.(any);
+    moved.fill(false);
+  }
+
   return {
-    ...lids, body, turn, show,
+    ...lids, body, turn,
+    show(level) {
+      if (level === shown) return;
+      shown = level;
+      card(level);
+      contact.show(level);
+      if (!level) dress();
+    },
     closed: e => closure(body, sides[e]),
     pose() {
       const pitch = sides.map((side, e) => {
@@ -252,16 +278,9 @@ export function fitLids(figure, shape, uniforms, tools) {
       for (const mesh of posed) follow(mesh, pitch);
       const closed = sides.map(side => closure(body, side));
       // The globe carries the lower lid down with it and lifts it a little.
-      const dip = pitch.map((p, e) => (1 - closed[e]) * (p > 0 ? -.42 : -.12) * p * PI / 180);
+      const dip = pitch.map((p, e) => (1 - closed[e]) * (p > 0 ? -.42 : -.3) * p * PI / 180);
       const moved = contact.apply(forward, sides.map(side => closing(body, side)), dip);
-      if (moved && uniforms) sides.forEach((side, e) => {
-        const { left, width, upper, lower } = contact.line(e);
-        uniforms.eyeTurn[e].setFromMatrix4(matrix.makeRotationFromQuaternion(turn[e]));
-        uniforms.eyeSpan[e].set(left, width);
-        uniforms.eyeLids.forEach((row, i) => e ? (row.z = upper[i], row.w = lower[i]) : (row.x = upper[i], row.y = lower[i]));
-      });
-      if (moved) for (const part of parts) part();
-      arch?.(moved);
+      if (!shown) dress();
       return moved;
     },
   };

@@ -122,7 +122,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
 
   function show(level) {
     for (const mesh of new Set(lod.flat())) mesh.visible = lod[level].includes(mesh);
-    for (const hook of installed) hook.setLOD?.(level);
+    for (const hook of installed) hook.setLOD?.(level, shown);
   }
   figure.setLOD = level => {
     if (!lod[level]) throw new RangeError('Unknown LOD ' + level);

@@ -277,14 +277,14 @@ export function brows(mesh, sign, anchor, root, random, count) {
   return Array.from({ length: count }, (_, i) => {
     const u = .04 + .87 * (i + random()) / count, arch = smoothstep(u, .12, .53);
     const width = .56 - .24 * smoothstep(u, .5, .96);
-    const v = .54 + width * (random() - .5);
+    const v = .40 + width * (random() - .5);
     const end = Math.min(.98, u + (.035 + .098 * arch) * (.65 + .52 * random()));
-    const height = clamp(v + .24 * (1 - arch) + .21 * (random() - .5) + (.5 - v) * .52 * arch, .12, .94);
+    const height = clamp(v + .13 * (1 - arch) + .21 * (random() - .5) + (.5 - v) * .52 * arch, .08, .82);
     const a = sample(u, v, 0);
-    const b = sample((u + end) / 2, (v + height) / 2 + .052, .0009 + .00082 * random());
+    const b = sample((u + end) / 2, (v + height) / 2 + .045, .0009 + .00082 * random());
     const c = sample(end, height, .00028 + .00033 * random());
     return {
-      ...tapered(thick * (.000028 + .000028 * random()) * (1 - .55 * smoothstep(u, .5, .92)), .48 + random()), knots: [a, b, c],
+      ...tapered(thick * (.000028 + .000028 * random()) * (.62 + .38 * smoothstep(u, .04, .24)) * (1 - .55 * smoothstep(u, .5, .92)), .48 + random()), knots: [a, b, c],
     };
   });
 }

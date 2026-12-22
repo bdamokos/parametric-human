@@ -85,9 +85,9 @@ export function installOptics(figure, recipe) {
     afterPose() {
       lids?.pose();
     },
-    setLOD(level) {
-      lids?.contact.show(level);
-      lids?.show(level);
+    // A pose switches to LOD0 to measure. Lids only care about what is drawn.
+    setLOD(level, display = level) {
+      lids?.show(display);
     },
     dispose,
   };

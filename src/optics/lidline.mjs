@@ -90,3 +90,24 @@ export function lidLine(body, centre, radius, sign, count = 41, level = .42) {
   const [a, b] = [half(1), half(-1)];
   return a.height > b.height ? { upper: a.samples, lower: b.samples } : { upper: b.samples, lower: a.samples };
 }
+
+// The rims of both eyes on each level of detail, the left eye first. On a coarser
+// skin, take the level set that comes closest to the rim of the first one.
+export function rimLines(bodies, centres, radius) {
+  const next = new Vector3(), a = new Vector3(), b = new Vector3();
+  const place = (body, row, out) => row.reduce((sum, [i, w]) => sum.addScaledVector(next.fromBufferAttribute(body.geometry.attributes.position, i), w), out.set(0, 0, 0));
+  const trace = (body, level) => centres.map((centre, e) => lidLine(body, centre, radius, e ? -1 : 1, 41, level));
+  const rims = trace(bodies[0]);
+  if (!rims.every(Boolean)) return bodies.map(() => rims);
+  return [rims, ...bodies.slice(1).map(body => {
+    const tries = [.2, .3, .42, .5, .55, .6].map(level => trace(body, level));
+    return rims.map((rim, e) => {
+      let best, least = Infinity;
+      for (const { [e]: line } of tries) if (line) {
+        const off = ['upper', 'lower'].reduce((sum, key) => sum + line[key].reduce((sum, row, i) => sum + place(body, row, a).distanceTo(place(bodies[0], rim[key][i], b)), 0), 0);
+        if (off < least) [best, least] = [line, off];
+      }
+      return best;
+    });
+  })];
+}

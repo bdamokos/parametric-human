@@ -45,7 +45,7 @@ ${eyeGLSL}
 int eyeSide;
 vec3 eyeUp, eyeOut, eyeIrisColor, eyeWhiteColor, eyeRelief, eyeWhiteNormal;
 vec2 eyeHit;
-float eyeInside, eyeSky, eyeElevation;
+float eyeInside, eyeSky, eyeShade, eyeElevation;
 
 vec2 lidsAt( float x ) {
   float u = clamp( ( x - eyeSpan[ eyeSide ].x ) / eyeSpan[ eyeSide ].y, 0.0, 1.0 ) * ${COLUMNS - 1}.0;
@@ -118,6 +118,9 @@ void eyeSurface( inout vec3 normal, vec3 viewDir ) {
   vec2 open = 0.5 + 0.5 * s / sqrt( s * s + wall * wall );
   // The brow and the lashes take some of the sky everywhere.
   eyeSky = max( 0.04, open.x + open.y - 1.0 ) * 0.88;
+  // The upper lid and its lashes shade the band right below them.
+  eyeShade = 1.0 - 0.42 * exp( - s.x / 0.0014 );
+  eyeSky *= eyeShade;
 
   // Bend the view ray at the cornea and walk it to the iris.
   vec3 ray = refract( - view, n, eyeB.w );
@@ -152,7 +155,7 @@ void eyeSurface( inout vec3 normal, vec3 viewDir ) {
   vec4 white = texture2D( eyeWhite, 0.5 + 0.5 * flat2 );
   float limbus = smoothstep( eyeRim.z + 0.16, eyeRim.z, angle );
   vec3 blood = exp( - white.r * vec3( 0.10, 0.85, 0.75 ) - white.g * vec3( 0.05, 0.30, 0.30 ) );
-  eyeWhiteColor = mix( vec3( 0.62, 0.575, 0.535 ), vec3( 0.48, 0.475, 0.47 ), 0.55 * limbus ) * blood;
+  eyeWhiteColor = mix( vec3( 0.62, 0.562, 0.505 ), vec3( 0.48, 0.468, 0.452 ), 0.55 * limbus ) * blood;
   vec2 swell = ( white.ba * 2.0 - 1.0 ) * 0.07 * ( 1.0 - limbus );
   eyeWhiteNormal = normalize( vEyeFrame * normalize( n + vec3( swell, 0.0 ) ) );
   eyeInside = smoothstep( eyeRim.z + eyeRim.w, eyeRim.z - eyeRim.w, angle );
@@ -173,7 +176,7 @@ float eyeFresnel( float c ) {
 
 void RE_Direct_Eye( const in IncidentLight lamp, const in vec3 position, const in vec3 n, const in vec3 viewDir, const in vec3 coat, const in PhysicalMaterial material, inout ReflectedLight light ) {
   vec3 local = normalize( lamp.direction * vEyeFrame ), head = eyeTurn[ eyeSide ] * local;
-  float pass = lidPass( head, 0.35 ), facing = dot( n, lamp.direction );
+  float pass = lidPass( head, 0.35 ) * eyeShade, facing = dot( n, lamp.direction );
   // Light scatters under the white of the eye, red furthest.
   const vec3 wrap = vec3( 0.32, 0.20, 0.16 );
   vec3 soft = max( vec3( 0.0 ), ( facing + wrap ) / ( ( 1.0 + wrap ) * ( 1.0 + wrap ) ) );

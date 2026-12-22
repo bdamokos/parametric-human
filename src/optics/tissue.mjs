@@ -162,7 +162,7 @@ export function fitTissue(lids, shape, tone, { add, own }) {
       lx /= rl; ly /= rl; lz /= rl;
       const fu = ux * fx + uy * fy + uz * fz, fl = lx * fx + ly * fy + lz * fz, hu = ru - reach(fu), hl = rl - reach(fl);
       const u = i / (columns - 1), first = e * columns * rows + i * rows;
-      const inner = 1 - smoothstep(u, .05, .21), outer = smoothstep(u, .90, .99), roll = lerp(.00034, .0021, max(inner, .4 * outer));
+      const inner = 1 - smoothstep(u, .05, .21), outer = smoothstep(u, .90, .99), roll = lerp(.00034, .0021, max(inner, .25 * outer));
       const total = acos(clamp(ux * lx + uy * ly + uz * lz, -1, 1)), s = sin(total), flat = s < 1e-5, wide = smoothstep(gap, .0008, .0032), lit = .62 + .38 * smoothstep(gap, 0, .006);
       const corner = max(inner, outer), least = .8 * min(hl, hu), under = lerp(-UNDER, min(-UNDER, least), sunk);
       for (let j = 0; j < ROWS.length; j++) arc[j] = flat ? ROWS[j] : sine(ROWS[j] * total) / s;
@@ -202,7 +202,8 @@ export function fitTissue(lids, shape, tone, { add, own }) {
           c += sunk * (crease3[q] - c);
           tint[4 * k + q] = c * dim;
         }
-        tint[4 * k + 3] = 1;
+        // Where it meets the eye, the tissue thins out over the white.
+        tint[4 * k + 3] = max(sunk, smoothstep(height, -.00005, .0005));
       }
       for (let side = 0; side < 2; side++) {
         const rim = side ? rimUpper : rimLower, k = side ? first + rows - 1 : first, next = side ? k - 1 : k + 1;

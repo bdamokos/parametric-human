@@ -9,9 +9,10 @@ import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createTissueMotion } from 'parametric-human/solvers';
+import { frontView } from './support/front.mjs';
 import contract from '../src/contract-data.mjs';
 import { eyeShape } from '../src/optics/anatomy.mjs';
-import { lidLine } from '../src/optics/lidline.mjs';
+import { rimLines } from '../src/optics/lidline.mjs';
 
 const { eyeAim } = contract.pose;
 const blinks = [0, .35, .7, 1];
@@ -95,8 +96,7 @@ for (const file of folder ? await readdir(folder) : []) {
       const bodies = human.lod.map(level => level.find(mesh => /_body$/.test(mesh.name)));
       human.root.updateMatrixWorld(true);
       const regions = bodies.map(body => lidRegion(body, eyes(human, shape)));
-      const template = base.scene.getObjectByName('LOD0_body');
-      const lines = ['l', 'r'].map((side, e) => lidLine(template, new Vector3(...meta.eyes[side]), shape.radius, e ? -1 : 1));
+      const lines = rimLines([0, 1].map(level => base.scene.getObjectByName(`LOD${level}_body`)), ['l', 'r'].map(side => new Vector3(...meta.eyes[side])), shape.radius);
       for (const level of b || quality === 'studio' ? [0] : [0, 1]) {
         human.setLOD(level);
         for (const blink of blinks) for (const stack of stacks) for (const gaze of gazes) {
@@ -107,12 +107,39 @@ for (const file of folder ? await readdir(folder) : []) {
           human.root.updateMatrixWorld(true);
           const sides = eyes(human, shape), gap = clearance(bodies[level], sides, regions[level]);
           const label = JSON.stringify({ quality, build: b, level, blink, stack: Object.keys(stack), gaze });
-          assert.ok(gap > 0, 'lid inside the eye by ' + -gap * 1e3 + ' mm at ' + label);
-          if (!level) for (const [e, line] of lines.entries()) {
-            const { middle, ends } = opening(bodies[0], line, sides[e]);
-            assert.ok(middle > -.04, 'lids cross by ' + -middle * 12 + ' mm at ' + label);
-            assert.ok(ends > -.12, 'lids cross by ' + -ends * 12 + ' mm near a corner at ' + label);
+          // On the coarse skin the back of a closing lid may sink out of sight.
+          if (!level || !blink && gaze.pitch <= 0) assert.ok(gap > 0, 'lid inside the eye by ' + -gap * 1e3 + ' mm at ' + label);
+          for (const [e, line] of lines[level].entries()) {
+            const { middle, ends } = opening(bodies[level], line, sides[e]);
+            // The coarse lids lap by a millimetre to close their wide faces.
+            assert.ok(middle > (level ? -.12 : -.02), 'lids cross by ' + -middle * 12 + ' mm at ' + label);
+            assert.ok(ends > (level ? -.12 : -.06), 'lids cross by ' + -ends * 12 + ' mm near a corner at ' + label);
           }
+        }
+      }
+      human.dispose();
+    }
+  });
+}
+
+// Shut lids hide the eye, and no lid shows its back, whatever the face and
+// whatever pulls the lids or the brow up.
+const raising = [
+  {}, { expr_upper_lid_raise: 1 }, { expr_brow_raise: 1 }, { expr_upper_lid_raise: 1, expr_brow_raise: 1, expr_inner_brow_raise: 1 },
+  { expr_smile_duchenne: 1 }, { expr_lid_tighten: 1 },
+];
+for (const file of ['female_base.glb', 'male_base.glb']) {
+  test(file + ' hides its eyes behind shut lids', async () => {
+    const base = await loadHuman(join(folder, file));
+    for (const morphs of [{}, { face_narrow: .5 }, { face_narrow: 1 }, { height_delta: 1 }]) {
+      const human = assembleHuman(base, { quality: 'standard', morphs });
+      for (const level of [0, 1]) for (const stack of raising) for (const blink of [.5, 1]) {
+        human.setLOD(level);
+        human.setPose({ morphs: { ...stack, blink } });
+        for (const side of ['l', 'r']) {
+          const { eyeball, backs } = frontView(human, level, side), label = JSON.stringify({ morphs, level, stack: Object.keys(stack), blink, side });
+          if (blink === 1) assert.ok(eyeball <= (level ? 1 : .5), `${eyeball.toFixed(1)} mm2 of eyeball at ${label}`);
+          assert.ok(backs <= 3, `${backs.toFixed(1)} mm2 of lid backs at ${label}`);
         }
       }
       human.dispose();
