@@ -33,6 +33,8 @@ const sleeves = [.6, .3, 0];
 // they are bent.
 const feelers = [['upper', .55], ['upper', .8], ['lower', 0], ['lower', .3], ['lower', .6], ['lower', .85], ['lower', 1], ['hand', .55], ['tip', 0], ['tip', 1], ['tip', 2], ['tip', 3]];
 
+const ease = x => smoothstep(x, 0, 1);
+
 function targetsOf(value) {
   const goals = {};
   for (const side of sides) {
@@ -138,7 +140,7 @@ function limb(pose, change, axes, out) {
   pole.addScaledVector(line, -pole.dot(line)).addScaledVector(out.side.crossVectors(line, hinge), .02 * (a + b));
   out.wrist.copy(wrist).addScaledVector(axes.x, x).addScaledVector(axes.y, y).addScaledVector(axes.z, z);
   axis.subVectors(out.wrist, shoulder);
-  const length = a + b, zone = .002 * length, far = Math.max(1.05 * Math.abs(a - b), axis.length());
+  const length = a + b, zone = .03 * length, far = Math.max(1.05 * Math.abs(a - b), axis.length());
   const d = far < length - zone ? far : length - Math.max(0, length + zone - far) ** 2 / (4 * zone);
   axis.normalize();
   pole.applyQuaternion(turn.setFromUnitVectors(line, axis)).applyAxisAngle(axis, angle);
@@ -192,7 +194,7 @@ function createCrew(skeleton, options) {
   const r = rig(skeleton), limbs = createLimbs(r), body = createBodyEnvelope(skeleton);
   const work = sides.map(() => ({ now: limbScratch(), next: limbScratch(), de: [v(), v(), v(), v()], dw: [v(), v(), v(), v()] }));
   const squeezes = new Map(), squeezed = share => squeezes.get(share) ?? squeezes.set(share, { l: pressed(body.radii.l, share), r: pressed(body.radii.r, share) }).get(share);
-  const near = { r: v(), gap: v() }, normal = v(), p = v(), n = v(), da = v(), db = v();
+  const near = { r: v(), gap: v() }, given = { r: v(), gap: v() }, normal = v(), p = v(), n = v(), da = v(), db = v();
 
   // The outline of the body and what else is in the way, as it stands now.
   function feel() {
@@ -262,9 +264,17 @@ function createCrew(skeleton, options) {
     return Object.fromEntries(goals.map(g => [g.side, g.turns]));
   }
 
+  // From 0 to 1, whether the targets bring the hands together, to clap, to hold
+  // a mug or to lie in each other. Then they may touch as the targets say.
+  function trust(goals, palm) {
+    if (goals.length < 2) return 0;
+    const [a, b] = goals.map(g => g.dir ? g.position.clone().addScaledVector(g.dir, palm) : g.position);
+    return 1 - smoothstep(Math.min(a.distanceTo(b), a.distanceTo(goals[1].position), b.distanceTo(goals[0].position)), .14, .2);
+  }
+
   // Joints, lengths and thickness of an arm as it stands.
   function snapshot({ axes, outline, goals }) {
-    return { axes, outline, arms: limbs.map(({ side, arm, joints }) => {
+    return { axes, outline, trust: trust(goals, .08 * outline.scale), arms: limbs.map(({ side, arm, joints }) => {
       const g = goals.find(g => g.side === side);
       const shoulder = point(arm.upper), elbow = point(arm.lower), wrist = point(arm.hand);
       const reach = arm.dir.clone().applyQuaternion(rotation(arm.hand));
@@ -284,7 +294,7 @@ function createCrew(skeleton, options) {
   // detours of both arms. `order` has for each group of parts the direction in
   // which the left arm passes the right one, if known. With `order.loose` only
   // parts that really cross are held to it. Everything closer than `margin` counts.
-  function contacts({ axes, outline, arms, press = sleeves[0] }, detour, order, report, margin = .02) {
+  function contacts({ axes, outline, arms, trust, press = sleeves[0] }, detour, order, report, margin = .02) {
     const h = 1e-4, change = [0, 0, 0, 0];
     arms.forEach((pose, i) => {
       const { now, next, de, dw } = work[i];
@@ -323,7 +333,7 @@ function createCrew(skeleton, options) {
     for (const [x, y, group] of pairs) {
       const side = order[group];
       const [a, a1] = ends(work[0].now, l, x), [b, b1] = ends(work[1].now, rr, y);
-      const c = closest(a, da.subVectors(a1, a), b, db.subVectors(b1, b), near), { s, t, inside, gap } = c;
+      const c = closest(a, da.subVectors(a1, a), b, db.subVectors(b1, b), near), { s, t, gap } = c, meant = x === 'hand' || y === 'hand' ? trust : 0, inside = c.inside && !(meant && x === y);
       const thick = outline.scale * (girth(radii.l, x, s) + girth(radii.r, y, t)) + air;
       let distance = gap.length();
       if (inside && across(da, db, n) > .02) {
@@ -336,7 +346,11 @@ function createCrew(skeleton, options) {
         // Past the end of a bone, but on the wrong side of the other arm.
         if (side && n.dot(side) < -.6) { n.negate(); distance = -distance; }
       }
-      const need = thick + spread(l, x, n) + spread(rr, y, n);
+      let need = thick + spread(l, x, n) + spread(rr, y, n);
+      if (meant && need > distance) {
+        const [a, a1] = ends(l, l, x), [b, b1] = ends(rr, rr, y);
+        need -= meant * (.01 + Math.max(0, need - closest(a, v().subVectors(a1, a), b, v().subVectors(b1, b), given).gap.length()));
+      }
       if (need - distance <= -margin) continue;
       const slopes = new Float64Array(8);
       for (const [i, part, u, sign] of [[0, x, s, -1], [1, y, t, 1]]) {
@@ -684,9 +698,27 @@ export function planArmMotion(skeleton, targets, { from = 0, to, pose, step = 1 
 // The other arm is a wall: a hand that finds it in its way slides along it or
 // waits, and catches up when the way is free.
 export function createArmMotion(skeleton, options = {}) {
-  const crew = createCrew(skeleton, options), state = { left: null, right: null };
+  const crew = createCrew(skeleton, options), state = { left: null, right: null }, lost = { left: null, right: null };
   let turns = null, seen = null, held = null;
   const detour = new Float64Array(8), speed = new Float64Array(8), aim = new Float64Array(8);
+
+  // A tracker can lose a hand for a moment. The last target then stays for a
+  // fifth of a second before the arm sinks back, and takes hold again gently.
+  function remember(targets, dt) {
+    const found = {};
+    for (const side of sides) {
+      const target = targets?.[side] ?? targets?.['hand_' + side[0]], last = lost[side];
+      if (target) lost[side] = { target: { ...target }, away: 0, grip: Math.min(1, last ? last.grip + dt / .3 : 1) };
+      else if (last) {
+        last.away += dt;
+        if (last.away > .2) last.grip -= Math.min(dt, last.away - .2) / .5;
+        if (!(last.grip > 0) || !last.target.weight && last.target.weight !== undefined) lost[side] = null;
+      }
+      const now = lost[side];
+      if (now) found[side] = { ...now.target, weight: (now.target.weight ?? 1) * ease(now.grip) };
+    }
+    return found;
+  }
 
   // A critically damped spring over dt, exact for a target that stands still.
   function chase(x, vel, goal, rate, dt) {
@@ -827,8 +859,8 @@ export function createArmMotion(skeleton, options = {}) {
     else {
       const old = detour.slice(), chest = crew.r.chest.matrixWorld;
       for (let i = 0; i < 8; i++) {
-        const far = i % 4 ? .06 : .6;
-        [detour[i], speed[i]] = chase(old[i], speed[i], old[i] + clamp(goal[i] - old[i], -far, far), 40, dt);
+        const far = i % 4 ? .06 : .3;
+        [detour[i], speed[i]] = chase(old[i], speed[i], old[i] + clamp(goal[i] - old[i], -far, far), 25, dt);
       }
       const from = moment.arms.flatMap(({ free }, i) => free ? crew.remain(moment, i, ...held[i].map(p => p.clone().applyMatrix4(chest)), old[4 * i]) : [0, 0, 0, 0]);
       advance(moment, from, detour.slice(), goal, dt).forEach((x, i) => {
@@ -843,7 +875,7 @@ export function createArmMotion(skeleton, options = {}) {
     // Set the arms, `dt` seconds after the call before.
     solve(targets, dt) {
       if (!(dt >= 0) || !Number.isFinite(dt)) throw new RangeError('Expected dt in seconds');
-      const scene = crew.begin(targets), bends = {};
+      const scene = crew.begin(remember(targets, dt)), bends = {};
       for (const side of sides) if (!scene.goals.some(g => g.side === side)) state[side] = null;
       for (const g of scene.goals) bends[g.side] = elbow(g, scene, dt).angle;
       turns = { ...turns, ...crew.reach(scene, bends, turns) };
@@ -861,7 +893,7 @@ export function createArmMotion(skeleton, options = {}) {
     },
     // Forget the motion so far, as after a cut.
     reset() {
-      state.left = state.right = null;
+      state.left = state.right = lost.left = lost.right = null;
       letGo();
     },
   };
