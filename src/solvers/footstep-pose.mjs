@@ -97,7 +97,9 @@ function phase(plan, time, rig) {
   // vaults over the standing leg: quickest just after heel contact while it
   // is low, slowest a little after the middle of the step.
   const reach = step => step ? step.advance * step.roll : 0;
-  const advance = initiating ? 0 : blend(reach(prev), reach(step), u);
+  // Before the feet come together the hips hang back, to brake.
+  const lead = (step, next) => reach(step) * (next?.kind === 'close' ? .5 : 1);
+  const advance = initiating ? 0 : blend(lead(prev, step), lead(step, steps[i + 1]), u);
   // Nobody vaults out of or into standing still.
   const vault = initiating ? 0 : blend(Math.min(reach(prev), reach(step)), Math.min(reach(step), reach(steps[i + 1])), u);
   center.addScaledVector(Z.clone().applyQuaternion(face(yaw)), .108 * advance + .021 * Math.min(1, gait.pace ** -1.5) * Math.sin(2 * Math.PI * (t + .05)) * vault);
@@ -138,11 +140,10 @@ function phase(plan, time, rig) {
       p.free = smooth((time - arrival.start) / .3);
     }
     if (time > arrival.feet) {
-      // The hips roll on over the feet, forwards and towards the leg that
-      // arrived last, and come back.
+      // The hips close in on the mark and come over the leg that arrived last.
       const along = arrival.velocity.length();
-      if (along) center.copy(arrival.center).addScaledVector(arrival.velocity, settleHips(arrival, time, -.07 * along, along) / along);
-      p.sway = settleHips(arrival, time, 0, -stance * Math.PI * L * .031 / step.duration, .85);
+      if (along) center.copy(arrival.center).addScaledVector(arrival.velocity, settleHips(arrival, time, -arrival.behind * along, along) / along);
+      p.sway = settleHips(arrival, time, 0, -stance * Math.PI * L * .031 / step.duration, [4.6, .85]);
     }
   }
   return p;
@@ -287,9 +288,9 @@ function heightAt(leg, foot, center, degrees) {
 
 function supportFlex(t, gait) {
   const peak = gait.loading;
-  const low = 4.5 + gait.soft;
+  const low = 3.5 + gait.soft;
   if (t < .17) return hermite(clamp((t + gait.transfer) / (.17 + gait.transfer)), low + 3.5, peak, 13, 0);
-  if (t < .67) return blend(peak, low, smooth((t - .17) / .5));
+  if (t < .67) return blend(peak, low, smooth((t - .17) / .42));
   // The heel rises first. Most pre-swing flexion occurs after the
   // opposite heel touches down (t=.89).
   return low + (gait.preSwing - low) * clamp((t - .67) / (.33 + gait.transfer)) ** 2.2;
@@ -388,7 +389,7 @@ function balance(rig, plan, frame) {
     // short adjustments. The trailing leg lets go gradually.
     const free = foot.planted ? 0 : smooth(Math.min(foot.swing / .14, (1 - foot.swing) / .03));
     const width = L * blend(.008, .0005, smooth(p.drive / .6));
-    center.y = blend(cap(center.y, heightAt(leg, foot, center, 2), width), center.y, free * smooth(p.drive / .6));
+    center.y = blend(cap(center.y, heightAt(leg, foot, center, 1.5), width), center.y, free * smooth(p.drive / .6));
   }
   return frame;
 }
@@ -419,7 +420,7 @@ function body(rig, plan, frame) {
       const extra = center.y - heightAt(leg, foot, center, angle);
       const width = .011 * smooth(t / .2) * smooth((1 - t) / .19);
       foot.ankle.y -= cap(0, -extra, width) * smooth(p.drive / .6);
-      foot.ankle.y += Math.max(0, center.y - heightAt(leg, foot, center, 2));
+      foot.ankle.y += Math.max(0, center.y - heightAt(leg, foot, center, 1.5));
     }
   }
 }

@@ -14,19 +14,21 @@ export function ring(t, x, v, rate, damping) {
   return Math.exp(-damping * rate * t) * (x * Math.cos(d * t) + (v + damping * rate * x) / d * Math.sin(d * t));
 }
 
-const HIPS = [4.6, .62], ARMS = [4.7, .24], CHEST = [6.4, .3], TRUNK = [5.4, .42];
+const HIPS = [3.9, .75], ARMS = [4.7, .24], CHEST = [6.4, .3], TRUNK = [5.4, .42];
 
-// The hips reach the mark with a little speed left and roll past it.
+// People put the last foot down with the hips still a hand's breadth behind
+// the mark and a quarter of their speed left, and spend a second closing in.
+const BEHIND = .27;
 export function planArrival({ steps, knots, legLength, goal }) {
   const close = steps.at(-1), before = knots.at(-2), last = knots.at(-1), time = Math.sqrt(legLength / .82);
-  const start = close.start, feet = last.time, end = feet + 1.05 * time;
+  const start = close.start, feet = last.time, end = feet + 1.4 * time;
   const travel = last.center.clone().sub(before.center), rest = goal ?? last.center;
-  const speed = travel.length() / Math.max(.2, last.time - before.time);
-  const velocity = travel.lengthSq() > 1e-8 ? travel.normalize().multiplyScalar(Math.min(.62 * speed, .3)) : new Vector3();
-  // Behind the mark by what the hips still travel in a tenth of a second.
-  last.center = rest.clone().addScaledVector(velocity, -.07);
+  const speed = travel.length() / Math.max(.2, last.time - before.time), earlier = knots.at(-3);
+  const pace = earlier ? before.center.distanceTo(earlier.center) / (before.time - earlier.time) : speed;
+  const velocity = travel.lengthSq() > 1e-8 ? travel.normalize().multiplyScalar(Math.min(.8 * speed, .27 * pace, .33)) : new Vector3();
+  last.center = rest.clone().addScaledVector(velocity, -BEHIND);
   last.velocity = velocity.clone();
-  const arrival = { start, feet, end, time, velocity, center: rest };
+  const arrival = { start, feet, end, time, velocity, center: rest, behind: BEHIND };
   arrival.table = braking(knots, arrival);
   return arrival;
 }
@@ -34,8 +36,7 @@ export function planArrival({ steps, knots, legLength, goal }) {
 const fade = (a, t) => 1 - smooth((t - a.feet - .5 * (a.end - a.feet)) / (.5 * (a.end - a.feet)));
 
 // Offset of the hips from the mark after the last foot is down.
-export function settleHips(a, t, offset, speed, damping = HIPS[1]) {
-  const [rate] = HIPS;
+export function settleHips(a, t, offset, speed, [rate, damping] = HIPS) {
   return ring(t - a.feet, offset, speed, rate / a.time, damping) * fade(a, t);
 }
 // The arms hang from the shoulders: from the last full stroke they swing free.

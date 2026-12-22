@@ -5,7 +5,7 @@ import { sampleGait, sampleMotorNoise } from './motor-variability.mjs';
 import { planArrival } from './walk-arrival.mjs';
 import { walkingProfile } from './walking-profile.mjs';
 import { plainSole, readGround, restSole } from './ground.mjs';
-import { findFootholds, surveyRoute } from './footstep-route.mjs';
+import { findFootholds, lastStep, surveyRoute } from './footstep-route.mjs';
 import { legOf, typicalWalker } from './walker.mjs';
 
 export const degree = Math.PI / 180;
@@ -31,7 +31,7 @@ function point(value) {
 // Solve the bounded least-squares projection onto sum(lengths) = distance.
 // KKT: every free variable has the same additive correction. Enumerate counts
 // rather than rounding and leaving an awkward partial step at the destination.
-function strides(distance, preferred) {
+function strides(distance, preferred, pace) {
   const units = distance / preferred;
   if (units <= 1.10) return [distance];
   let best, cost = Infinity;
@@ -49,7 +49,8 @@ function strides(distance, preferred) {
       + 4 * (edge - clamp(edge, .72, .85)) ** 2;
     if (penalty < cost) {
       cost = penalty;
-      best = Array.from({ length: n }, (_, i) => preferred * (i && i < n - 1 ? middle : edge));
+      const spare = cruise > 1 ? lastStep(pace) - edge : 0;
+      best = Array.from({ length: n }, (_, i) => preferred * (i === n - 1 ? edge + spare : i ? middle - spare / cruise : edge));
     }
   }
   return best;
@@ -153,7 +154,7 @@ function pace(walk, { transfer, distance, legLength, preferred, speed, slow, adv
     const swing = step.from.position.distanceTo(step.to.position) / preferred;
     const edge = Math.min(1 - .12 / Math.max(1, i) ** 2, 1 - .10 / Math.max(1, last - i) ** 2);
     return { step, length: Math.max(0, span[1] - span[0]), slow: slow(Math.max(0, i ? span[0] : 0), span[1]),
-      least: preferred / speed * ((i ? .62 : .74) + .16 * Math.min(2, swing)), ease: 1 + (edge - 1) * ramp };
+      least: preferred / speed * ((i && i < last ? .62 : .74) + .16 * Math.min(2, swing)), ease: 1 + (edge - 1) * ramp };
   });
   const seconds = (item, v) => Math.max(item.least, item.length / (v * item.ease));
   const budget = walkDuration(distance, legLength, speed) - DEFAULT_APA.walk;
@@ -346,7 +347,7 @@ export function buildPlan({
   };
   const choose = () => {
     survey = surveyRoute(ground, { distance, legLength, at: s => path.at(clamp(s / distance)) });
-    return findFootholds({ ground, soles, survey, distance, side, preferred, legLength, caution, foot: footAt,
+    return findFootholds({ ground, soles, survey, distance, side, preferred, legLength, caution, pace: gait.pace, foot: footAt,
       start: ground.height(origin.x, origin.z),
       legs: { left: able('left'), right: able('right') } });
   };
@@ -376,7 +377,7 @@ export function buildPlan({
     if (!micro && Math.abs(heading - yaw) > 65 * degree) pivot(origin, heading);
     const holds = ground && !micro ? choose() : null;
     if (holds) side = holds[0].side;
-    const lengths = micro ? [distance] : holds ? holds.map(h => h.advance) : strides(distance, preferred);
+    const lengths = micro ? [distance] : holds ? holds.map(h => h.advance) : strides(distance, preferred, gait.pace);
     // No two steps alike. What one step gains the others give back, so the
     // walk still ends on its mark.
     const vary = lengths.map((_, i) => variability && i && i < lengths.length - 1 ? sampleGait(i, { seed, amount: variability }) : null);

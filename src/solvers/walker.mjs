@@ -29,11 +29,11 @@ export function typicalWalker({ age = 30, sex, legLength = .82, spread = 0, seed
   const fit = draw(80), own = channel => .6 * fit + .8 * draw(channel);
   const late = Math.max(0, age - 45);
   const typical = {
-    speed: naturalSpeed(legLength) * (1 - .0002 * late * late) * (1 + .13 * own(81)),
+    speed: naturalSpeed(legLength) * (1 - .00016 * late * late) * (1 + .13 * own(81)),
     strength: strengthAt(age, sex) * (1 + .22 * own(82)),
     ankle: clamp(33 - .12 * Math.max(0, age - 30) + 5 * draw(83), 8, 50),
     knee: clamp(110 - .25 * Math.max(0, age - 40) + 7 * draw(84), 50, 140),
-    balance: clamp(1 - .00028 * late * late + .08 * own(85) * Math.min(1, late / 20), .25, 1),
+    balance: clamp(1 - .0002 * late * late + .08 * own(85) * Math.min(1, late / 20), .25, 1),
   };
   const walker = { age };
   for (const key of ['speed', 'strength', 'ankle', 'knee', 'balance']) walker[key] = given[key] ?? Math.max(.1, typical[key]);

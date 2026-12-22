@@ -13,7 +13,7 @@ export function walkingProfile(length, speed, { caution = 0 } = {}) {
   const pushScale = Math.min(1, stepScale);
   return {
     // Share of a step on each side of the double-support midpoint.
-    transfer: .11 + .05 * caution,
+    transfer: .11 + .04 * caution,
     stepLength: .78 * length * stepScale,
     stepScale,
     // Short steps delay heel rise and need less push at toe-off.
@@ -26,11 +26,11 @@ export function walkingProfile(length, speed, { caution = 0 } = {}) {
     loading: 16.5 + 11 * (pace - 1) + 4 * caution,
     preSwing: 32.5 + 9 * (pace - 1) - 4 * caution,
     swing: 60 + 9 * (pace - 1) + 3 * caution,
-    obliquity: (3.4 + 1.8 * (pace - 1)) * (1 - .3 * caution),
-    pelvis: (2 + 3 * pace) * (1 - .35 * caution),
-    thorax: 2 + 2 * pace,
+    obliquity: (3.4 + 1.8 * (pace - 1)) * (1 - .7 * caution),
+    pelvis: (2 + 3 * pace) * (1 - .7 * caution),
+    thorax: (2 + 2 * pace) * (1 - .5 * caution),
     shoulder: (5 + 10 * pace) * (1 - .4 * caution),
-    lean: 4 * caution,
+    lean: 7 * caution,
     // Knees kept a little bent and arms held out, ready for a slip.
     soft: 9 * caution,
     guard: caution,

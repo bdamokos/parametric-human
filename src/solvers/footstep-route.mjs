@@ -48,10 +48,15 @@ export function slipperiness(friction, slope = 0) {
 // keep 0.89 of it uphill and 0.80 downhill.
 export const slopeStep = slope => 1 / (1 + (slope > 0 ? 1.2 : 2.4) * slope * slope);
 
-export function findFootholds({ ground, soles, survey, distance, foot, side, preferred, start, legLength, legs, caution = 0 }) {
+// The last step before the feet come together hardly shortens in a slow walk
+// and gives up a sixth of its length in a fast one.
+export const lastStep = pace => clamp(.89 - .24 * (pace - 1), .8, .97);
+const FIRST = .79;
+
+export function findFootholds({ ground, soles, survey, distance, foot, side, preferred, start, legLength, legs, pace = 1, caution = 0 }) {
   const from = { height: start, along: survey.slope(0) };
   const ds = Math.max(.0125 * legLength / .82, distance / 900), n = Math.max(1, Math.round(distance / ds)), step = distance / n;
-  const grow = .012 * legLength / .82, unit = .33 * legLength;
+  const grow = .012 * legLength / .82, unit = .33 * legLength, final = lastStep(pace);
   const wish = s => preferred * slopeStep(survey.slope(s)) * (1 - .34 * Math.max(caution, survey.slip(s))) * (1 - .9 * Math.min(.25, survey.soft(s) / legLength));
   // Leave the toes some way to rise in front of a riser.
   const room = .05 * legLength / .82;
@@ -93,7 +98,7 @@ export function findFootholds({ ground, soles, survey, distance, foot, side, pre
   // A slope is no climb for the knee: only what stands out from the lie of
   // both feet counts.
   const between = (a, was, s, now, which, last) => {
-    const advance = s - a, best = wish((a + s) / 2) * (a <= 0 || last ? .79 : 1);
+    const advance = s - a, best = wish((a + s) / 2) * (a <= 0 ? FIRST : last ? final : 1);
     const rise = climb(now.height - was.height - (was.along + now.along) / 2 * advance, which);
     return advance < 1e-9 ? .5 + rise : (advance / best - 1) ** 2 + rise;
   };
@@ -142,7 +147,7 @@ export function findFootholds({ ground, soles, survey, distance, foot, side, pre
   for (let sweep = 0; sweep < 24; sweep++) for (let m = 0; m < holds.length - 1; m++) {
     const now = holds[m], before = holds[m - 1]?.s ?? 0, after = holds[m + 1].s;
     if (now.s === before || now.s === after) continue;
-    const a = wish((before + now.s) / 2) * (m ? 1 : .79), b = wish((now.s + after) / 2) * (m + 2 === holds.length ? .79 : 1);
+    const a = wish((before + now.s) / 2) * (m ? 1 : FIRST), b = wish((now.s + after) / 2) * (m + 2 === holds.length ? final : 1);
     const ideal = (before * b * b + after * a * a + a * b * (b - a)) / (a * a + b * b);
     if (Math.abs(ideal - now.s) < 2e-4) continue;
     const next = hold(ideal, now.side);
