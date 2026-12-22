@@ -39,7 +39,7 @@ const torso = {
   sternum: { find: ({ chest, neck }) => [[0, between(chest.y, neck.y, .52), chest.z], forward] },
   heart: { find: ({ chest, neck, half }) => [[.26 * half, between(chest.y, neck.y, .47), chest.z], forward] },
   chest: { sided: true, find: ({ chest, neck, half }, s) => [[s * .5 * half, between(chest.y, neck.y, .5), chest.z], forward] },
-  ribs: { sided: true, find: ({ chest, neck, half }, s) => [[s * .34 * half, between(chest.y, neck.y, .2), chest.z], [s * .4, 0, 1]] },
+  ribs: { sided: true, find: ({ chest, neck, half }, s) => [[s * .34 * half, between(chest.y, neck.y, .05), chest.z], [s * .4, 0, 1]] },
   collar: { sided: true, find: ({ chest, neck, half }, s) => [[s * .3 * half, between(chest.y, neck.y, .86), chest.z], [s * .15, .2, 1]] },
   collarbone: { sided: true, find: ({ neck, arm, half }, s) => [[s * .48 * half, between(arm.y, neck.y, .2), arm.z], [0, .45, 1]] },
 };

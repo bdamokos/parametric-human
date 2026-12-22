@@ -303,7 +303,7 @@ export function createTouch(figure) {
     }
     // Where the wrist cannot follow, settle again around what it can do.
     for (let pass = 0; pass < 2; pass++) {
-      const got = attainable(side, at.bone, state, [...crossing(side, over), ...inWorld(bars)]);
+      const got = attainable(side, at.bone, state, wish.q, first.arm.swivel, [...crossing(side, over), ...inWorld(bars)]);
       if (!got) break;
       state = settle(skin, at.parts, { ...state, p: state.p.clone().addScaledVector(way, .004) }, { ...wish, ...got }, at.kind === 'air' ? [] : [{ patch: grip.patch, point: at.point, normal: at.normal, gap: at.lift - press, slide: .5 * (grip.slide ?? .5), face: 0 }],
         { lie: grip.lie ?? [], allow, loose: 1.5 * (grip.loose ?? 1), steps: 16, wrist: { shift: .02, turn: 1 } });
@@ -312,23 +312,31 @@ export function createTouch(figure) {
   }
 
   // The nearest the arm gets to a hand pose, when that is not the pose itself.
-  function attainable(side, bone, { p, q }, bars) {
-    const saved = limb(side).map(joint => joint.quaternion.clone()), arm = bend(side, toWorld(bone, p, q), bars);
+  // At the end of the wrist's range the elbow would fly up to make room. Turn
+  // the hand back towards the comfortable pose instead.
+  function attainable(side, bone, { p, q }, easy, swivel, bars) {
+    const saved = limb(side).map(joint => joint.quaternion.clone());
+    let arm, share = 0;
+    for (; share <= 1; share += .25) {
+      arm = bend(side, toWorld(bone, p, q.clone().slerp(easy, share)), bars);
+      if (Math.cos(arm.swivel - swivel) > .8) break;
+    }
     limb(side).forEach((joint, i) => joint.quaternion.copy(saved[i]));
     bones['clavicle_' + side].updateMatrixWorld(true);
-    if (arm.orientationError < .012 && arm.positionError < .001) return null;
+    if (!share && arm.orientationError < .012 && arm.positionError < .001) return null;
     const turn = bones[bone].getWorldQuaternion(new Quaternion()).invert().multiply(arm.quaternion);
     return { p: arm.position.clone().applyMatrix4(reader.space(bone)), q: turn };
   }
 
   // Follow the skin under the place: a cheek lifts in a smile, a chest in a
-  // breath. Clothes are still moving when the arms are set.
-  const followed = ({ ids, weight }, bone) => reader.pointAt(body, ids, weight, reader.space(bone), v());
+  // breath. Clothes and arms are still moving at that time, so they don't count.
+  const followed = ({ ids, weight }, bone) => reader.pointAt(body, ids, weight, reader.space(bone), v(), /_[lr]$/);
 
   // Pose data of a solved hand.
   function data({ p, q, values, at }) {
     const spec = { frame: at.bone, position: p.toArray(), quaternion: q.toArray(), digits: Array.from(values), weight: 1 };
-    if (at.follow) spec.follow = { ids: at.follow.ids, weight: at.follow.weight, point: followed(at.follow, at.bone).toArray() };
+    const skin = at.follow && followed(at.follow, at.bone);
+    if (skin) spec.follow = { ids: at.follow.ids, weight: at.follow.weight, point: skin.toArray() };
     return spec;
   }
 

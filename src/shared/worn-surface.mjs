@@ -76,8 +76,9 @@ export function readPoints(r, into) {
 }
 
 // One point of a mesh, as weights over three of its vertices.
-export function pointAt(r, ids, weight, into, target) {
+export function pointAt(r, ids, weight, into, target, still) {
   const { mesh, geometry, joints, weights, bones } = r, { position } = geometry.attributes, { skeleton } = mesh, p = new Vector3(), q = new Vector3();
+  let whole = 0;
   target.set(0, 0, 0);
   ids.forEach((i, corner) => {
     p.fromBufferAttribute(position, i);
@@ -85,14 +86,19 @@ export function pointAt(r, ids, weight, into, target) {
       const w = mesh.morphTargetInfluences?.[t];
       if (w) p.addScaledVector(q.fromBufferAttribute(morph, i), w);
     });
-    if (!bones) return target.addScaledVector(p.applyMatrix4(mesh.matrixWorld), weight[corner]);
+    if (!bones) {
+      whole += weight[corner];
+      return target.addScaledVector(p.applyMatrix4(mesh.matrixWorld), weight[corner]);
+    }
     for (let k = 4 * i; k < 4 * i + 4; k++) if (weights[k]) {
       const b = joints[k];
+      if (still?.test(bones[b].name)) continue;
+      whole += weight[corner] * weights[k];
       m.multiplyMatrices(bones[b].matrixWorld, n.multiplyMatrices(skeleton.boneInverses[b], mesh.bindMatrix));
       target.addScaledVector(q.copy(p).applyMatrix4(m), weight[corner] * weights[k]);
     }
   });
-  return target.applyMatrix4(into);
+  return whole > 0 ? target.divideScalar(whole).applyMatrix4(into) : null;
 }
 
 const child = /^(?:spine_0[123]|neck_01|(?:upperarm|lowerarm|thigh|calf|clavicle)_[lr])$/;
@@ -318,7 +324,7 @@ export function createSurfaceReader(figure) {
   return {
     space: bone => inverse.copy(figure.bones[bone].matrixWorld).invert().clone(),
     points: (mesh, into) => readPoints(read(mesh), into),
-    pointAt: (mesh, ids, weight, into, target) => pointAt(read(mesh), ids, weight, into, target),
+    pointAt: (mesh, ids, weight, into, target, still) => pointAt(read(mesh), ids, weight, into, target, still),
     around(bone, centre, radius, skip = new Set()) {
       figure.root.updateMatrixWorld(true);
       const into = this.space(bone), at = name => figure.bones[name] && new Vector3().setFromMatrixPosition(figure.bones[name].matrixWorld).applyMatrix4(into);
