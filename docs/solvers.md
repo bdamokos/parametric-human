@@ -14,7 +14,9 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `createClothSim`, `extractClothColliders`, `bakeCloth` | [XPBD cloth](drape.md), contact snapshots and mesh export |
 | `createHairPhysics`, `extractHairColliders`, `extractWornColliders`, `createChainSolver`, `HAIR_STRUCTURES` | [Real-time hair motion](hair-physics.md) on guide chains with colliders for the body and worn collars, hoods, scarves, bag straps, headbands and implant coils, plus the chain solver for other dangling parts |
 | `solveArmClearance(skeleton, { left, right, swing, up })` | [Rest free arms against the body and clothes](#free-arms) after custom arm animation |
-| `solveHandChain(skeleton, side, target, options)` | Wrist target `{ position, quaternion }` or `{ position, palmNormal, fingerDir }` with optional `elbowPole`, `swivelBias` or `grasp`. The forearm avoids trunk, head and thigh capsules. |
+| `solveHandChain(skeleton, side, target, options)` | Wrist target `{ position, quaternion }` or `{ position, palmNormal, fingerDir }` with optional `elbowPole`, `swivelBias` or `grasp`. The forearm avoids trunk, head and thigh capsules. Answers one instant: use the next two for motion. |
+| `planArmMotion(skeleton, targets, { from, to, pose })` | [Arms that move through time](#arms-in-motion) towards known targets, clear of the body and of each other. Seekable. |
+| `createArmMotion(skeleton, options)` | The same for targets that arrive live |
 | `solveTwoHandTargets(skeleton, left, right, options)` | Both wrists with one shared spine correction |
 | `solveFingerGrasp(skeleton, side, grasp)` | Shapes the fingers in the hand's own space |
 | `solveGrip`, `gripTarget` | [Fit the fingers and thumb to opposing surfaces](#grips-and-loads) and pose the hand |
@@ -33,6 +35,36 @@ On an assembled figure, `human.setPose({})` lets the arms hang under their own w
 To pose an arm yourself, supply a shoulder, elbow or wrist control on that side. Even `shoulder_l: { abduct: 0 }` keeps the left arm straight down. Seated, floor-sitting and kneeling poses keep their own arm positions. Walking adjusts the free arms through the swing. Set `armSwing: { right: false }` in the plan to reserve the right arm for a gesture or grip. In a chair transfer, a released hand returns to this hang; sleeves and hands can still touch clothing while resting on or leaving the lap or armrests.
 
 For custom animation, call `solveArmClearance(human.skeleton, { right: false })` once after sampling the arm rotations and before hand IK and the helper driver. Both sides default to enabled. Pass a number from 0 to 1 for a side to ease contact in, `swing: 1` for a full walking swing, and `up` when the whole figure is tilted. The result gives the added shoulder angles in radians as `{ left, right }`. The solver uses the fitted skin and garment shapes, before secondary cloth motion. It fades out for raised arms and returns zero on standalone skeletons without fitted surfaces.
+
+## Arms in motion
+
+Many elbow positions fit one wrist. `solveHandChain` picks the best one for a single instant, and the best one can switch sides from one frame to the next. For a moving hand, plan the whole reach. The elbow then follows one smooth path, and both arms make room for the body and for each other.
+
+```js
+import { Vector3 } from 'three';
+import { planArmMotion } from 'parametric-human/solvers';
+
+const ease = x => { const u = Math.min(1, Math.max(0, x)); return u * u * u * (10 + u * (6 * u - 15)); };
+const chest = { position: new Vector3(.06, 1.25, .2), palmNormal: new Vector3(0, 0, -1), fingerDir: new Vector3(-1, .15, 0) };
+const targets = t => ({ left: { ...chest, weight: ease(t / .8) * (1 - ease((t - 1.6) / .8)) } });
+const pose = t => human.setPose({});
+const reach = planArmMotion(human.skeleton, targets, { to: 2.4, pose });
+
+function draw(seconds) {
+  pose(seconds);
+  reach.solve(seconds);
+  driveHelpers();
+}
+```
+
+- **Targets** are functions of seconds. Return `left` and `right`, or a mixer’s `hand_l` and `hand_r`, each with the fields of `solveHandChain`. `weight` from 0 to 1 blends from the pose to the target, so a hand leaves and returns without a path of your own. Leave a side out when its arm is free.
+- **`pose(seconds)`** sets the figure before the arms are solved. Planning calls it for every thirtieth of a second between `from` (default 0) and `to`. Set `step` to change that. Playback does not call it: pose the figure yourself, then call `solve`.
+- **Contact.** On an assembled figure the arms keep clear of the skin and the clothes as measured on that figure, and of each other. Where the arms cross, each keeps to one side of the other from the first touch until they part. Sleeves give where they touch, a padded jacket by a few centimetres, and flatten further before an elbow swings out wildly. Where a target puts the hand or its fingers into the body or the other arm, the wrist gives way and `positionError` says how far.
+- **Results** hold `position`, `quaternion`, `elbow`, `shoulder`, `weight`, `positionError`, `orientationError` and `swivel` for each side, and the smallest `bodyClearance` and `armClearance` in metres, `Infinity` beyond about 2 cm.
+- **Whole-body reach.** Call `solveWholeBodyReach` inside `pose` and pass `spine: false`, so the trunk bends once.
+- **Cost.** Planning takes roughly a quarter of a second for each second of motion, playback 0.05 to 0.2 ms a frame. Plan again when the targets change.
+
+`createArmMotion(skeleton)` returns `{ solve(targets, dt), reset() }` for a hand that follows a pointer or a tracker. The elbow and the detours chase the best answer with limited speed. It sees only the present, so arms that fold quickly or cross deeply can touch for a moment where a plan would have made room. Call `reset()` after a cut.
 
 ## Walking
 

@@ -1,0 +1,230 @@
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Quaternion, Vector3 } from 'three';
+import { assembleHuman } from '../src/assemble.mjs';
+import { parseGLB } from '../src/node/index.mjs';
+import { createArmMotion, planArmMotion } from '../src/solvers/arm-motion.mjs';
+import { createChannelMixer } from '../src/solvers/channel-mixer.mjs';
+import { solveHandChain } from '../src/solvers/hand-ik.mjs';
+import { createIdleLife } from '../src/solvers/idle-life.mjs';
+import { solveWholeBodyReach } from '../src/solvers/whole-body-ik.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const at = bone => bone.getWorldPosition(new Vector3());
+const v = (...p) => new Vector3(...p);
+const ease = x => { const u = Math.min(1, Math.max(0, x)); return u * u * u * (10 + u * (6 * u - 15)); };
+const mirror = g => ({ position: g.position.clone().multiply(v(-1, 1, 1)), palmNormal: g.palmNormal.clone().multiply(v(-1, 1, 1)),
+  fingerDir: g.fingerDir.clone().multiply(v(-1, 1, 1)) });
+
+// Goals of the left hand, measured on the figure.
+function goalsOf(human) {
+  human.setPose({});
+  const { bones } = human, chest = at(bones.spine_03), eye = at(bones.eye_l);
+  const goals = {
+    chin: { position: v(.05, eye.y - .17, eye.z + .075), palmNormal: v(-.3, .2, -1), fingerDir: v(-.55, .83, 0) },
+    cheek: { position: v(.13, eye.y - .13, eye.z + .02), palmNormal: v(-.9, 0, -.4), fingerDir: v(-.1, 1, .1) },
+    chest: { position: v(.06, chest.y + .02, chest.z + .2), palmNormal: v(0, 0, -1), fingerDir: v(-1, .15, 0) },
+    cross: { position: v(-.2, chest.y + .08, chest.z + .24), palmNormal: v(-.5, 0, -1), fingerDir: v(-.8, .5, -.3) },
+  };
+  for (const goal of Object.values(goals)) goal.quaternion = solveHandChain(human.skeleton, 'left', goal).quaternion.clone();
+  human.setPose({});
+  const rest = { position: at(bones.hand_l), quaternion: bones.hand_l.getWorldQuaternion(new Quaternion()) };
+  const fold = { position: v(-.13, chest.y - .1, chest.z + .23), palmNormal: v(-.2, -.1, -1), fingerDir: v(-1, .25, -.25) };
+  return { goals, rest, fold };
+}
+
+const paths = (goal, rest) => ({
+  // From the hang to the goal and back by weight.
+  fade: t => ({ left: { position: goal.position, quaternion: goal.quaternion, weight: ease(t / .6) * (1 - ease((t - 1) / .6)) } }),
+  // Along a line, the hand held or turned on the way.
+  held: t => ({ left: { position: rest.position.clone().lerp(goal.position, ease(t)), quaternion: goal.quaternion } }),
+  turned: t => ({ left: { position: rest.position.clone().lerp(goal.position, ease(t)), quaternion: rest.quaternion.clone().slerp(goal.quaternion, ease(t)) } }),
+});
+
+// Largest move of an elbow from frame to frame.
+function strides(human, fps, seconds, solve) {
+  const elbows = [human.bones.lowerarm_l, human.bones.lowerarm_r];
+  let before = null, most = 0, body = Infinity, arms = Infinity, last;
+  for (let i = 0; i <= seconds * fps; i++) {
+    human.setPose({});
+    last = solve(i / fps, i ? 1 / fps : 0);
+    const now = elbows.map(at);
+    if (before) most = Math.max(most, ...now.map((p, k) => p.distanceTo(before[k])));
+    before = now;
+    body = Math.min(body, last.bodyClearance);
+    arms = Math.min(arms, last.armClearance);
+  }
+  return { most, body, arms, last };
+}
+
+function reaches(human, { live = true, ways } = {}) {
+  const { goals, rest, fold } = goalsOf(human), { skeleton } = human, pose = () => human.setPose({});
+  for (const [name, way] of ways) {
+    const targets = paths(goals[name], rest)[way];
+    const label = name + ', ' + way, plan = planArmMotion(skeleton, targets, { to: 1.6, pose });
+    const coarse = strides(human, 30, 1.6, t => plan.solve(t)), fine = strides(human, 120, 1.6, t => plan.solve(t));
+    // A jump keeps its size at any rate. Motion shrinks with the step.
+    assert.ok(coarse.most < .11, label + ' moves the elbow ' + coarse.most);
+    assert.ok(fine.most < (way === 'fade' ? .3 : .45) * coarse.most + 1e-4, label + ' jumps ' + fine.most + ' of ' + coarse.most);
+    // Held in the pose of its goal, a hand starts with its fingers in the hip.
+    if (way === 'held') continue;
+    assert.ok(fine.body > -.016, label + ' enters the body by ' + -fine.body);
+    human.setPose({});
+    const { left } = plan.solve(way === 'fade' ? .8 : 1.6);
+    assert.ok(left.positionError < .03, label + ' misses by ' + left.positionError);
+    if (!live) continue;
+    const slow = createArmMotion(skeleton), quick = createArmMotion(skeleton);
+    const a = strides(human, 30, 1.6, (t, dt) => slow.solve(targets(t), dt)), b = strides(human, 120, 1.6, (t, dt) => quick.solve(targets(t), dt));
+    assert.ok(a.most < .13 && b.most < .4 * a.most + 1e-4, label + ' live ' + b.most + ' of ' + a.most);
+  }
+  // Both arms at once, one a moment behind the other.
+  const other = mirror(fold), weight = t => ease(t / .6) * (1 - ease((t - 1.1) / .6));
+  const folded = t => ({ left: { ...fold, weight: weight(t) }, right: { ...other, weight: weight(t - .1) } });
+  const plan = planArmMotion(skeleton, folded, { to: 1.8, pose });
+  const coarse = strides(human, 30, 1.8, t => plan.solve(t)), fine = strides(human, 120, 1.8, t => plan.solve(t));
+  assert.ok(Number.isFinite(fine.arms) && fine.arms > -.012 && fine.body > -.015, 'folded arms keep clear: ' + [fine.arms, fine.body]);
+  assert.ok(fine.most < .4 * coarse.most, 'folding jumps ' + fine.most + ' of ' + coarse.most);
+  return { goals, folded, plan };
+}
+
+// Each hand to the opposite shoulder and past the opposite side. The forearms
+// turn from hanging to pointing up while they cross, and the crossing wanders
+// from forearm to upper arm. On both ways the arms must pass round each other.
+function crosses(human, runs, { live = false, give = .02 } = {}) {
+  const { goals: { cross } } = goalsOf(human), chest = at(human.bones.spine_03), pose = () => human.setPose({});
+  const shoulder = { position: v(-.15, chest.y + .2, chest.z + .2), palmNormal: v(0, 0, -1), fingerDir: v(-.4, .9, 0) };
+  const { position, palmNormal, fingerDir } = cross;
+  // How far the right arm lags on the way in and on the way out.
+  for (const [name, late, back] of runs) {
+    const left = name === 'shoulder' ? shoulder : { position, palmNormal, fingerDir };
+    const right = mirror(left), weight = (t, on, off) => ease((t - on) / .7) * (1 - ease((t - 1.3 - off) / .7));
+    const targets = t => ({ left: { ...left, weight: weight(t, 0, 0) }, right: { ...right, weight: weight(t, late, back) } });
+    const label = name + ', right arm ' + late + ' and ' + back + ' s behind';
+    const plan = planArmMotion(human.skeleton, targets, { to: 2.2, pose }), { arms } = strides(human, 60, 2.2, t => plan.solve(t));
+    // The last to come and the last to go is in front on one way and behind on the other.
+    assert.ok(arms > (back ? -.02 - 2 * give : -give), label + ': one arm enters the other by ' + -arms);
+    human.setPose({});
+    plan.solve(1.1);
+    human.root.updateMatrixWorld(true);
+    const face = at(human.bones.eye_l).y - Math.max(...'lr'.split('').map(s => at(human.bones['lowerarm_' + s]).y));
+    assert.ok(face > .12, label + ': an elbow hides the face, ' + face + ' below the eyes');
+    if (!live || !late || back) continue;
+    const arm = createArmMotion(human.skeleton), now = strides(human, 60, 2.2, (t, dt) => arm.solve(targets(t), dt));
+    assert.ok(now.arms > -.03, label + ', live: one arm enters the other by ' + -now.arms);
+  }
+}
+
+const pose = human => human.skeleton.bones.map(b => [...b.quaternion.toArray(), ...b.position.toArray()]);
+
+test('elbows and detours are functions of time, in any order and at any rate', t => {
+  const human = assembleHuman(syntheticHuman());
+  t.after(() => human.dispose());
+  const { folded, plan } = reaches(human, { live: false, ways: [['chest', 'fade']] });
+  const frame = s => { human.setPose({}); plan.solve(s); return pose(human); };
+  const first = frame(.7);
+  frame(1.5); frame(.2);
+  assert.deepEqual(frame(.7), first);
+  // A bias lifts the elbow, as it does for a single instant.
+  const { chest } = goalsOf(human).goals, high = [0, .3].map(swivelBias => {
+    const lift = planArmMotion(human.skeleton, () => ({ left: { ...chest, swivelBias } }), { to: .5, pose: () => human.setPose({}) });
+    human.setPose({});
+    return lift.solve(.3).left.elbow.y;
+  });
+  assert.ok(high[1] > high[0] + .01, 'a bias lifts the elbow by ' + (high[1] - high[0]));
+  frame(.7);
+  // Solving again on top of the result changes nothing.
+  plan.solve(.7);
+  pose(human).forEach((bone, i) => bone.forEach((x, k) => assert.ok(Math.abs(x - first[i][k]) < 1e-9)));
+  // Planning leaves the figure as it found it, and no weight leaves the pose alone.
+  human.setPose({ joints: { shoulder_l: { raise: 20 } } });
+  const before = pose(human);
+  const idle = planArmMotion(human.skeleton, s => ({ left: { ...folded(s).left, weight: 0 } }), { to: 1, pose: () => human.setPose({}) });
+  assert.deepEqual(pose(human), before);
+  idle.solve(.5);
+  assert.deepEqual(pose(human), before);
+});
+
+test('a live arm forgets its past on reset and lets go of an absent target', t => {
+  const human = assembleHuman(syntheticHuman());
+  t.after(() => human.dispose());
+  const { goals } = goalsOf(human), arm = createArmMotion(human.skeleton);
+  const run = () => { human.setPose({}); arm.solve({ left: goals.chest }, 0); return pose(human); };
+  const first = run();
+  for (let i = 0; i < 10; i++) { human.setPose({}); arm.solve({ left: goals.chin }, 1 / 60); }
+  assert.notDeepEqual(run(), first);
+  arm.reset();
+  assert.deepEqual(run(), first);
+  human.setPose({});
+  const rest = pose(human);
+  arm.solve({}, 1 / 60);
+  assert.deepEqual(pose(human), rest);
+});
+
+test('hand targets come straight from a mixer, on top of idle motion', t => {
+  const human = assembleHuman(syntheticHuman());
+  t.after(() => human.dispose());
+  const { goals: { chest } } = goalsOf(human);
+  const mixer = createChannelMixer({ layers: { task: {} } }), idle = createIdleLife({ seed: 3 });
+  mixer.claim('task', { channels: ['hand_l'], at: .3, until: 1.4 });
+  const layers = { task: { hands: { hand_l: { position: chest.position.toArray(), quaternion: chest.quaternion.toArray() } } } };
+  const frame = s => idle.sample(s, { mixer, layers }).pose;
+  const plan = planArmMotion(human.skeleton, s => frame(s).hands, { to: 3, pose: s => human.setPose(frame(s)) });
+  const show = s => { human.setPose(frame(s)); return plan.solve(s); };
+  assert.equal(show(.2).left, undefined);
+  assert.ok(show(1.2).left.positionError < .02);
+  assert.ok(show(1.8).left.weight < 1);
+  // Hips and chest answer the hand before it moves off.
+  const still = createIdleLife({ seed: 3 });
+  assert.ok(frame(1.2).root.z < still.sample(1.2).pose.root.z - .003);
+});
+
+test('the arms can follow a whole-body reach', t => {
+  const human = assembleHuman(syntheticHuman());
+  t.after(() => human.dispose());
+  human.setPose({});
+  const start = at(human.bones.hand_r), goal = v(-.25, .45, .45);
+  const targets = s => ({ right: { position: start.clone().lerp(goal, ease(s)) } });
+  const bend = s => { human.setPose({}); solveWholeBodyReach(human.skeleton, targets(s)); };
+  const plan = planArmMotion(human.skeleton, targets, { to: 1.2, spine: false, pose: bend });
+  const walk = fps => {
+    let before = null, most = 0;
+    for (let i = 0; i <= 1.2 * fps; i++) {
+      bend(i / fps);
+      const { right } = plan.solve(i / fps), now = at(human.bones.lowerarm_r);
+      assert.ok(right.positionError < .02);
+      if (before) most = Math.max(most, now.distanceTo(before));
+      before = now;
+    }
+    return most;
+  };
+  assert.ok(walk(120) < .3 * walk(30) + 1e-4);
+});
+
+test('nonsense is refused', t => {
+  const human = assembleHuman(syntheticHuman());
+  t.after(() => human.dispose());
+  const { skeleton } = human, position = v(.2, 1.1, .3);
+  assert.throws(() => planArmMotion(skeleton, { left: { position } }, { to: 1 }), /function/);
+  assert.throws(() => planArmMotion(skeleton, () => ({}), { to: 0 }), /seconds/);
+  assert.throws(() => createArmMotion(skeleton).solve({ left: { position, weight: 2 } }, 0), /weight/);
+  assert.throws(() => createArmMotion(skeleton).solve({ left: { position } }, -1), /dt/);
+});
+
+const folder = process.env.HUMAN_BASES;
+const files = folder ? (await readdir(folder)).filter(f => /^(female|male)_base\.glb$/.test(f)) : [];
+for (const file of files) test(file + ' reaches the face and across without jumps or contact', async t => {
+  const human = assembleHuman(await parseGLB(await readFile(join(folder, file))));
+  t.after(() => human.dispose());
+  const female = file.startsWith('female');
+  reaches(human, { live: female, ways: female ? [['chin', 'fade'], ['cross', 'turned']] : [['cheek', 'fade'], ['cross', 'fade'], ['chin', 'held']] });
+  if (female) crosses(human, [['shoulder', .1, 0]], { live: true });
+});
+
+// The male base has the shorter way from sleeve to face.
+for (const file of files.filter(f => f.startsWith('male'))) test(file + ' crosses the padded sleeves of a jacket', async t => {
+  const human = assembleHuman(await parseGLB(await readFile(join(folder, file))), { wardrobe: ['jacket', 'trousers'] });
+  t.after(() => human.dispose());
+  crosses(human, [['shoulder', 0, 0], ['across', .1, .1]], { give: .035 });
+});

@@ -87,13 +87,14 @@ function rig(skeleton) {
 }
 
 function request(arm, target) {
-  const { position, quaternion, palmNormal, fingerDir, grasp, elbowPole, swivelBias = 0 } = target;
+  const { position, quaternion, palmNormal, fingerDir, grasp, elbowPole, swivelBias = 0, swivel, weight = 1 } = target;
   if (!position?.isVector3 || !Number.isFinite(position.lengthSq()))
     throw new TypeError('Expected finite Vector3 target.position');
   if (elbowPole != null && (!elbowPole.isVector3 || !Number.isFinite(elbowPole.lengthSq())))
     throw new TypeError('Expected finite world-space Vector3 elbowPole');
   if (!Number.isFinite(swivelBias) || (elbowPole && swivelBias !== 0))
     throw new TypeError('Use either elbowPole or a finite swivelBias in radians');
+  if (swivel != null && !Number.isFinite(swivel)) throw new TypeError('Expected a finite swivel in radians');
   let dir, normal, desired;
   if (quaternion) {
     if (!quaternion.isQuaternion || !(quaternion.lengthSq() > 0) || !Number.isFinite(quaternion.lengthSq()))
@@ -108,7 +109,7 @@ function request(arm, target) {
       throw new TypeError('Expected nonparallel palmNormal and fingerDir');
     desired = frame(dir, normal).multiply(arm.palmOffset);
   }
-  return { arm, position: position.clone(), desired, dir, normal, elbowPole, swivelBias,
+  return { arm, position: position.clone(), desired, dir, normal, elbowPole, swivelBias, swivel, weight,
     grasp: grasp == null ? null : shape(grasp) };
 }
 
@@ -146,14 +147,17 @@ function setup(r, goals, spine, spineWeight = 1) {
   const weights = [.22, .34, .44];
   r.spine.forEach((b, i) => pivot.addScaledVector(point(b), weights[i]));
   const bias = v();
+  // A goal that is only partly taken up moves the spine by that share.
+  const share = goals.length > 1 ? 1 / (1 + goals[0].weight * goals[1].weight) : 1;
   for (const g of goals) {
+    const part = g.weight * share;
     const d = sub(g.position, g.origin).divideScalar(g.length);
     const across = smoothstep(-g.arm.sign * d.dot(x), .28, .96);
     const far = smoothstep(d.length(), .73, 1.15);
     const front = clamp(d.dot(z) * 2.4, -1, 1);
-    bias.addScaledVector(y, -g.arm.sign * front * (.26 * across + .12 * far) / goals.length);
-    bias.addScaledVector(x, .12 * far * front / goals.length);
-    bias.addScaledVector(z, -.10 * far * clamp(d.dot(x), -1, 1) / goals.length);
+    bias.addScaledVector(y, -g.arm.sign * front * (.26 * across + .12 * far) * part);
+    bias.addScaledVector(x, .12 * far * front * part);
+    bias.addScaledVector(z, -.10 * far * clamp(d.dot(x), -1, 1) * part);
   }
   // Weighted pivot linearises all three spine joints together. For each
   // arm the reach Jacobian is (shoulder-pivot) × unit(shoulder→goal).
@@ -162,8 +166,8 @@ function setup(r, goals, spine, spineWeight = 1) {
     // Count the collar's travel before asking the torso for more reach.
     collar(g, axes);
     const d = sub(g.position, g.shoulder);
-    g.row = cross(sub(g.shoulder, pivot), d.clone().normalize()).divideScalar(g.length);
-    g.error = Math.max(0, Math.min(.38, d.length() / g.length - .96) - g.row.dot(bias));
+    g.row = cross(sub(g.shoulder, pivot), d.clone().normalize()).multiplyScalar(g.weight / g.length);
+    g.error = Math.max(0, g.weight * Math.min(.38, d.length() / g.length - .96) - g.row.dot(bias));
   }
   const [a, b] = goals;
   const aa = a.row.lengthSq() + .085, ab = b ? a.row.dot(b.row) : 0;
@@ -271,7 +275,10 @@ function wristAngles(g, fore, hinge, n, tangent, swing) {
   const deviation = -sign * bend * tangent.cross(fore).dot(n);
   const cone = Math.hypot(flex / ((flex < 0 ? 72 : 80) * rad), deviation / ((deviation < 0 ? 38 : 24) * rad));
   const scale = 1 / Math.max(1, cone), limit = 100 * rad;
-  return { roll: clamp(roll, -limit, limit), flex: flex * scale, deviation: deviation * scale,
+  // Past the limit the forearm gives back, so half a turn too far is no turn
+  // at all and the hand never flips from one stop to the other.
+  const past = Math.max(0, Math.abs(roll) - limit) / (Math.PI - limit);
+  return { roll: Math.sign(roll) * Math.min(Math.abs(roll), limit) * (1 - smoothstep(past, 0, 1)), flex: flex * scale, deviation: deviation * scale,
     excess: Math.max(0, Math.abs(roll) - limit) + bend * (1 - scale) };
 }
 
@@ -296,14 +303,37 @@ function circle(g, target, axes) {
     elbowFlex: Math.acos(clamp((d*d - a*a - b*b) / (2*a*b), Math.cos(flexMax), 1)) };
 }
 
-function swivel(g, c, axes, body, estimate = false) {
+// Everything about the arm at one swivel angle. The result is reused from call to call.
+function bender(g, c, axes) {
   const { x, y, z } = axes, { wrist, axis, centre, radius, p, tangent } = c;
   const ref = sub(z, y).normalize(), minusX = x.clone().negate();
+  const reference = v(), swing = q(), n = v(), temp = v();
+  const s = { pole: v(), elbow: v(), u: v(), f: v(), h: v() };
+  return function at(angle) {
+    const { pole, elbow, u, f, h } = s;
+    pole.copy(p).multiplyScalar(Math.cos(angle)).addScaledVector(tangent, Math.sin(angle));
+    elbow.copy(centre).addScaledVector(pole, radius);
+    u.subVectors(elbow, g.shoulder).normalize();
+    f.subVectors(wrist, elbow).normalize();
+    h.crossVectors(pole, axis);
+    const front = u.dot(z), out = g.arm.sign * u.dot(x), up = u.dot(y);
+    reference.copy(minusX).applyQuaternion(swing.setFromUnitVectors(ref, u));
+    s.axial = Math.acos(clamp(h.dot(reference), -1, 1));
+    // Oblique shoulder envelope. Adduction is freer in front of the chest.
+    s.strain = Math.max(0, -.89 - front, -.41 - .62 * Math.max(0, front) - out,
+      up - .999, s.axial - 118 * rad);
+    const w = s.w = wristAngles(g, f, h, n, temp, swing);
+    s.effort = 1 - Math.cos(angle) + .28 * s.axial**2 + .12 * w.roll**2
+      + .36 * w.flex**2 + 1.9 * w.deviation**2;
+    return s;
+  };
+}
+
+function swivel(g, c, axes, body, estimate = false) {
+  const { wrist, centre, p, tangent } = c, at = bender(g, c, axes), temp = v();
   // Search only the one redundant DOF. All samples preserve both link lengths
   // and the elbow hinge, including at the extension singularity.
   // Scratch belongs to this search. Only the winning frame escapes.
-  const pole = v(), elbow = v(), u = v(), f = v(), h = v(), reference = v();
-  const swing = q(), n = v(), temp = v();
   const best = { cost: Infinity, u: v(), f: v(), h: v() };
   // A point on the axis gives no preference. The tangent reverses across
   // mirrored arms, so choose the uphill sense for positive scalar offsets.
@@ -314,23 +344,10 @@ function swivel(g, c, axes, body, estimate = false) {
     if (a*a + b*b > 1e-14) preferred = Math.atan2(b, a);
   }
   function sample(angle) {
-    pole.copy(p).multiplyScalar(Math.cos(angle)).addScaledVector(tangent, Math.sin(angle));
-    elbow.copy(centre).addScaledVector(pole, radius);
-    u.subVectors(elbow, g.shoulder).normalize();
-    f.subVectors(wrist, elbow).normalize();
-    h.crossVectors(pole, axis);
-    const front = u.dot(z), out = g.arm.sign * u.dot(x), up = u.dot(y);
-    reference.copy(minusX).applyQuaternion(swing.setFromUnitVectors(ref, u));
-    const axial = Math.acos(clamp(h.dot(reference), -1, 1));
-    // Oblique shoulder envelope. Adduction is freer in front of the chest.
-    const shoulder = Math.max(0, -.89 - front, -.41 - .62 * Math.max(0, front) - out,
-      up - .999, axial - 118 * rad);
+    const { elbow, u, f, h, axial, strain, w, effort: ease } = at(angle);
     const gap = clearance(elbow, wrist, body, g.radius, temp);
-    const blocked = Math.max(0, (contactMargin - gap) / g.length) + shoulder;
-    const w = wristAngles(g, f, h, n, temp, swing);
-    const effort = 1 - Math.cos(angle) + .28 * axial**2 + .12 * w.roll**2
-      + .36 * w.flex**2 + 1.9 * w.deviation**2
-      + 220 * Math.max(0, .046 - gap / g.length)**2;
+    const blocked = Math.max(0, (contactMargin - gap) / g.length) + strain;
+    const effort = ease + 220 * Math.max(0, .046 - gap / g.length)**2;
     // Rank clear, feasible orientations ahead of any clamped ones. Never
     // trade penetration against a large angular residual.
     const preference = preferred == null ? effort : .02 * effort + 1 - Math.cos(angle - preferred);
@@ -347,6 +364,10 @@ function swivel(g, c, axes, body, estimate = false) {
       best.blocked = blocked;
     }
     return w.excess;
+  }
+  if (g.swivel != null) {
+    sample(g.swivel);
+    return Object.assign(best, { elbowFlex: c.elbowFlex, wrist });
   }
   const count = estimate ? 12 : 24, step = 2 * Math.PI / count;
   function search() {
@@ -392,7 +413,7 @@ function choose(g, axes, body) {
     if (!moved) break;
   }
   const intent = tryPoint(goal);
-  if (intent.blocked === 0) return intent;
+  if (intent.blocked === 0 || g.swivel != null) return intent;
   // A point inside the body or outside the shoulder envelope cannot be
   // repaired by elbow swivel alone. Retreat towards an outward safe pose
   // and bisect the first contact, preserving the original error for callers.
@@ -412,12 +433,15 @@ function choose(g, axes, body) {
 
 function applyArm(g, axes, body) {
   collar(g, axes);
-  const { arm, desired } = g;
   // Correct the estimate with actual humeral elevation. A cup near the
   // mouth leaves the upper arm much lower than a high shelf reach.
   const estimate = swivel(g, circle(g, g.position, axes), axes, body, true);
   collar(g, axes, estimate.u);
-  const { u, f, h, w, angle, elbowFlex, axial } = choose(g, axes, body);
+  return place(g, choose(g, axes, body), body);
+}
+
+function place(g, { u, f, h, w, angle, elbowFlex, axial }, body) {
+  const { arm, desired } = g;
   orient(arm.upper, frame(u, h).multiply(arm.upperOffset));
   // MPFB and core have one forearm segment. Put most of the twist in
   // that segment and reserve a small residual for the carpal joint.
@@ -459,6 +483,9 @@ function solve(r, goals, options) {
     return applyArm(g, axes, body);
   });
 }
+
+// For arm-motion.mjs, which follows the same arm through time.
+export const armChain = { rig, request, setup, bodyAxes, collar, circle, bender, place, obstacles, poseDigits, orient };
 
 export function solveHandChain(skeleton, side, target, opts = {}) {
   const r = rig(skeleton);

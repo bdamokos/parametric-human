@@ -742,6 +742,8 @@
     ],
     "./solvers": [
       "solveArmClearance",
+      "planArmMotion",
+      "createArmMotion",
       "solveHandChain",
       "solveTwoHandTargets",
       "solveFingerGrasp",
@@ -967,6 +969,10 @@
       "sampleStance",
       "sampleHandTremor",
       "sampleGait"
+    ],
+    "./solvers/arm-motion": [
+      "planArmMotion",
+      "createArmMotion"
     ],
     "./solvers/emotion-timeline": [
       "createEmotionTimeline"
