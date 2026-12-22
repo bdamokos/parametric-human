@@ -9,6 +9,8 @@
 const { cos, sin, sqrt, max, min } = Math;
 
 export const IOR = 1.3375;
+// The cornea magnifies the pupil by an eighth, seen from the front.
+export const MAGNIFIED = 1.12;
 
 export function eyeShape({ radius, irisAngle, cornea = .65 * radius }) {
   const limbus = radius * sin(irisAngle), rise = radius * cos(irisAngle);

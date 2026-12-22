@@ -116,6 +116,8 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
     part.above = new Uint8Array(n);
     part.side = new Float32Array(n);
     part.soft = new Float32Array(n);
+    part.back = new Float32Array(n);
+    part.lining = new Float32Array(n);
     part.cling = new Float32Array(n);
     part.under = new Float32Array(n);
     part.column = new Float32Array(n);
@@ -132,6 +134,9 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
       const side = part.side[k] = across.inside(x);
       const above = part.above[k] = elevation(y, z) > middle ? 1 : 0;
       part.follow[k] = above ? side * (1 - smoothstep(up, .12, .85)) : 0;
+      part.back[k] = above ? up : elevation(y, z) - lerpAt(lower, u);
+      // Skin that faces the eye is the back of the lid.
+      part.lining[k] = (x * n0[3 * k] + y * n0[3 * k + 1] + z * n0[3 * k + 2]) / r < .2 ? 9 : .03;
       const off = above ? up : lerpAt(lower, u) - elevation(y, z);
       part.cling[k] = side * (1 - smoothstep(off, .10, .55));
       part.under[k] = above ? 0 : side * taper(u) * (1 - smoothstep(lerpAt(lower, u) - elevation(y, z), .1, .6));
@@ -224,7 +229,7 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
   }
 
   function solve(part, forward, meet) {
-    const { n, rest, active, influences, owner, height, floor, hold, follow, above, side, cling, under: below, soft, column, movers } = part;
+    const { n, rest, active, influences, owner, height, floor, hold, follow, above, side, cling, under: below, soft, back, lining, column, movers } = part;
     const p = part.blend ??= new Float32Array(3 * n), h = part.lift ??= new Float32Array(n);
     const shut = part.shut ??= new Float32Array(3 * n), shutLift = part.shutLift ??= new Float32Array(n);
     p.set(rest);
@@ -279,6 +284,7 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
         const gap = u - item.line[c];
         return gap < 0 ? -gap : -gap * smoothstep(item.eye.closed, .86, 1);
       });
+      item.bare = upper;
       item.seam = upper.map((u, c) => .5 * (u + item.shift[c] + item.line[c]));
     }
     const out = posed;
@@ -297,7 +303,11 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
         }
         // The two margins meet at the seam. Neither lid's inner edge passes it.
         if (side[k] && z > 0) {
-          const seam = lerpAt(item.seam, u), past = y - z * (seam + seam * seam * seam / 3);
+          // It also stays with the margin that it belongs to.
+          let seam = lerpAt(item.seam, u);
+          if (above[k] && back[k] < lining[k]) seam = max(seam, lerpAt(item.bare, u) + lerpAt(item.shift, u) + back[k]);
+          else if (!above[k] && -back[k] < lining[k]) seam = min(seam, lerpAt(item.line, u) - EDGE + back[k]);
+          const past = y - z * (seam + seam * seam * seam / 3);
           if (above[k] ? past < 0 : past > 0) {
             const short = side[k] * (seam - atan2(y, z)), c = cos(short), d = sin(short), before = y;
             y = y * c + z * d;

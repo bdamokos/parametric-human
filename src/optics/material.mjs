@@ -59,17 +59,25 @@ float lidWall( float s, float overhang ) {
   return max( 0.0, overhang - s * s / ( 2.0 * eyeA.x ) );
 }
 
-// Share of light from a head-frame direction that passes both lids.
+// Share of light from a head-frame direction that passes both lids. Walk
+// along the eye towards the light. The surface falls away below the ray, and a
+// lid blocks it where the ray is still under the height of the margin.
 float lidPass( vec3 dir, float blur ) {
-  float rise = dot( dir, eyeOut ), up = dot( dir, eyeUp ), pass = 1.0;
-  float x = eyeOut.x * eyeA.x, side = up > 0.0 ? 1.0 : - 1.0, slope = max( abs( up ), 1e-3 );
-  vec2 here = lidsAt( x );
-  float s = max( 5e-5, side * ( ( up > 0.0 ? here.x : here.y ) - eyeElevation ) * eyeA.x );
-  here = lidsAt( x + clamp( dir.x / slope, - 0.7, 0.7 ) * s );
-  s = max( 5e-5, side * ( ( up > 0.0 ? here.x : here.y ) - eyeElevation ) * eyeA.x );
-  float wall = lidWall( s, up > 0.0 ? eyeRim.x : eyeRim.y );
-  float height = s * rise / slope;
-  return wall > 0.0 ? smoothstep( wall * ( 1.0 - blur ) - blur * 2e-4, wall * ( 1.0 + blur ) + blur * 2e-4, height ) : smoothstep( - blur, blur, rise );
+  float rise = dot( dir, eyeOut ), up = dot( dir, eyeUp ), flat1 = max( length( vec2( dir.x, up ) ), 1e-3 );
+  vec2 heading = vec2( dir.x, up ) / flat1;
+  float slope = rise / flat1, pass = smoothstep( - blur, blur, rise );
+  float s = 0.0005;
+  for ( int i = 0; i < 6; i ++ ) {
+    vec2 here = lidsAt( eyeOut.x * eyeA.x + heading.x * s );
+    float at = eyeElevation + heading.y * s / eyeA.x, soft = ( 0.0003 + 0.45 * s ) / eyeA.x;
+    vec2 under = smoothstep( vec2( - 0.4 * soft ), vec2( soft ), vec2( at - here.x, here.y - at ) );
+    float height = s * slope + s * s / ( 2.0 * eyeA.x );
+    vec2 clear1 = smoothstep( eyeRim.xy * ( 1.0 - blur ) - blur * 2e-4, eyeRim.xy * ( 1.0 + blur ) + blur * 2e-4, vec2( height ) );
+    vec2 lit = 1.0 - under * ( 1.0 - clear1 );
+    pass = min( pass, lit.x * lit.y );
+    s *= 1.75;
+  }
+  return pass;
 }
 
 vec4 causticTile( vec2 p, float tile ) {
@@ -210,11 +218,25 @@ function patch(shader) {
   shader.uniforms.eyePupil = this.userData.pupil;
   shader.vertexShader = vertexHead + shader.vertexShader
     .replace('#include <skinning_vertex>', vertexBody)
-    // Lids cast through their lines. The map adds what stands further out.
-    .replace('#include <shadowmap_vertex>', `#if defined( USE_SHADOWMAP )
-      worldPosition.xyz += eyeFrame[ 2 ] * 0.0100;
-    #endif
-    #include <shadowmap_vertex>`);
+    // Lids cast through their lines. The map adds what stands further out, so
+    // look it up from a point nearer the lamp, past the lids and their corners.
+    .replace('#include <shadowmap_vertex>', `
+      #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 0
+        worldPosition.xyz += eyeFrame[ 2 ] * 0.0100;
+      #endif
+      #include <shadowmap_vertex>
+      #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+        #ifdef USE_REVERSED_DEPTH_BUFFER
+          const float nearer = 0.0100;
+        #else
+          const float nearer = - 0.0100;
+        #endif
+        #pragma unroll_loop_start
+        for ( int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i ++ ) {
+          vDirectionalShadowCoord[ i ].z += nearer * length( vec3( directionalShadowMatrix[ i ][ 0 ].z, directionalShadowMatrix[ i ][ 1 ].z, directionalShadowMatrix[ i ][ 2 ].z ) );
+        }
+        #pragma unroll_loop_end
+      #endif`);
   shader.fragmentShader = shader.fragmentShader
     .replace('void main() {', fragmentHead + 'void main() {')
     .replace('#include <lights_physical_pars_fragment>', '/* eye lighting */')

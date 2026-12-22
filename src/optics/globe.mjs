@@ -1,5 +1,6 @@
 import { BufferGeometry, Color, Float32BufferAttribute, MeshPhysicalMaterial, Vector3 } from 'three';
 import { releaseShared, shareGeometry } from '../geometry.mjs';
+import { MAGNIFIED } from './anatomy.mjs';
 import { causticMap } from './caustic.mjs';
 import { eyeMaterial } from './material.mjs';
 import { holdTexture, irisMap, irisTone, scleraMap } from './pigment.mjs';
@@ -69,8 +70,7 @@ function eyeballs(source, eyes, shape, turns) {
 }
 
 // Without the traced cornea, paint the same eye on the imported rings: the
-// pupil at the size the cornea magnifies it to, and flat mean colours.
-const MAGNIFIED = 1.12;
+// pupil as it looks through the cornea, and flat mean colours.
 function paint(geometry, shape, eyes, tone) {
   const { position, normal } = geometry.attributes, p = position.clone(), n = normal?.clone();
   const rest = .45 * shape.irisAngle, limit = shape.irisAngle, points = [];
@@ -88,7 +88,7 @@ function paint(geometry, shape, eyes, tone) {
   geometry.setAttribute('color', color);
   if (n) geometry.setAttribute('normal', n);
   return size => {
-    const wanted = min(.9, MAGNIFIED * size) * limit;
+    const wanted = size * limit;
     for (const { i, angle, centre, x, y } of points) {
       // The narrow step between pupil and iris moves as a pair.
       const a = abs(angle - rest) < .03 * limit ? wanted + angle - rest : angle < rest ? angle * wanted / rest
@@ -126,7 +126,7 @@ export function fitGlobe(figure, recipe, mesh, shape, traced, { own, release }) 
   mesh.castShadow = false;
   return {
     material: live,
-    dilate: size => live.userData.pupil.value = max(.02, size * shape.limbus / shape.iris.radius),
+    dilate: size => live.userData.pupil.value = max(.02, size / MAGNIFIED * shape.limbus / shape.iris.radius),
   };
 }
 
