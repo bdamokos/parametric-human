@@ -12,8 +12,8 @@ HUMAN_BASES=build node scripts/ladder/bake-crowd.mjs people.json people.bin
 
 ```json
 [
-  { "base": "female", "name": "ada", "recipe": { "skinHex": "#8e6650", "hair": "bob", "wardrobe": ["blouse", "pencil_skirt", "court_shoe"] } },
-  { "base": "male", "name": "tom", "recipe": { "build": "stocky", "hair": "short", "wardrobe": ["hoodie", "jeans"], "accessories": ["backpack"] } }
+  { "base": "female", "name": "ada", "recipe": { "skinHex": "#8e6650", "hair": "bob", "wardrobe": ["pintuck_blouse", "pencil_skirt", "block_heel"] } },
+  { "base": "male", "name": "tom", "recipe": { "build": "broad", "hair": "short", "wardrobe": ["hoodie", "jeans"], "accessories": ["backpack"] } }
 ]
 ```
 
