@@ -74,7 +74,9 @@ SkinSides skinSides(float repeat, vec3 offset) {
 }
 vec4 skinTile(sampler2D map, SkinSides s) {
   #ifdef SKIN_FINE
-    return textureGrad(map, s.a, s.ax, s.ay) * s.share.x + textureGrad(map, s.b, s.bx, s.by) * s.share.y;
+    vec4 seen = textureGrad(map, s.a, s.ax, s.ay) * s.share.x;
+    if (s.share.y > 0.0) seen += textureGrad(map, s.b, s.bx, s.by) * s.share.y;
+    return seen;
   #else
     // Where the side changes this reads the average of the tile, which has no marks.
     return texture(map, s.a);
@@ -123,11 +125,16 @@ const relief = `
     vec2 amount = vec2(vSkinZone.x * skinOil.x, vSkinZone.y * clamp(1.0 - 2.6 * vSkinCrease.z, 0.25, 1.8));
     if (lost < 1.0) {
       vec4 a = (textureGrad(skinGrain, sides.a, sides.ax, sides.ay) * 2.0 - 1.004) * sides.share.x;
-      vec4 b = (textureGrad(skinGrain, sides.b, sides.bx, sides.by) * 2.0 - 1.004) * sides.share.y;
-      vec2 ga = (a.xy * amount.x + a.zw * amount.y) * ${f(RELIEF)}, gb = (b.xy * amount.x + b.zw * amount.y) * ${f(RELIEF)};
-      rise += ${f(GRAIN)} * vec2(dot(ga, sides.ax) + dot(gb, sides.bx), dot(ga, sides.ay) + dot(gb, sides.by));
+      vec2 slope = (a.xy * amount.x + a.zw * amount.y) * ${f(GRAIN * RELIEF)}, pit = textureGrad(skinPits, sides.a, sides.ax, sides.ay).xy * sides.share.x;
+      rise += vec2(dot(slope, sides.ax), dot(slope, sides.ay));
+      // Most of the skin faces one side enough to need no other.
+      if (sides.share.y > 0.0) {
+        vec4 b = (textureGrad(skinGrain, sides.b, sides.bx, sides.by) * 2.0 - 1.004) * sides.share.y;
+        slope = (b.xy * amount.x + b.zw * amount.y) * ${f(GRAIN * RELIEF)};
+        rise += vec2(dot(slope, sides.bx), dot(slope, sides.by));
+        pit += textureGrad(skinPits, sides.b, sides.bx, sides.by).xy * sides.share.y;
+      }
       // Pits and furrows hold back light, the gloss first.
-      vec2 pit = textureGrad(skinPits, sides.a, sides.ax, sides.ay).xy * sides.share.x + textureGrad(skinPits, sides.b, sides.bx, sides.by).xy * sides.share.y;
       skinPit = min(1.0, dot(pit, amount * vec2(1.0, 0.45)));
     }
     // Relief too small for a pixel spreads the highlight instead.

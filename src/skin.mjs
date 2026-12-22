@@ -71,7 +71,7 @@ export function installSkin(figure, { traits, identity }) {
     skinShow: { value: new Vector2(traits.freckles ** .4, .55 * traits.moles) },
     skinWet: { value: new Vector2(traits.pores, 2 * traits.oil) },
     // Down is as dark as the hair of the head. Melanin also stops light that would spread.
-    skinDown: { value: new Vector2(.2 * traits.fuzz / (1 + .8 * tone.melanin), 1.1 / (1 + .35 * tone.melanin)) },
+    skinDown: { value: new Vector2(.2 * traits.fuzz / (1 + 1.6 * tone.melanin), 1.1 / (1 + .35 * tone.melanin)) },
     skinMarks: { value: null }, skinGrain: { value: null }, skinPits: { value: null }, skinSlopes: { value: null }, skinHeights: { value: null },
     skinStrain: { value: null }, skinTargets: { value: new Vector2() }, skinGradient: { value: 1 },
   };
