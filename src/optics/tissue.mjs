@@ -55,7 +55,7 @@ export function fitTissue(lids, shape, tone, { add, own }) {
   const sheet = mesh(columns, rows, [false, true], 4), film = mesh(columns, TEAR, [false, true, true, false]);
   const lining = new MeshPhysicalMaterial({
     name: 'Human_waterline', vertexColors: true, transparent: true, roughness: .5, ior: 1.38,
-    clearcoat: .8, clearcoatRoughness: .14,
+    clearcoat: .5, clearcoatRoughness: .2,
   });
   const tears = new MeshPhysicalMaterial({
     name: 'Human_tear', color: 0x000000, transparent: true, blending: AdditiveBlending, depthWrite: false, roughness: .09, ior: 1.336,
@@ -77,26 +77,47 @@ export function fitTissue(lids, shape, tone, { add, own }) {
   function filmPart(part) {
     const { geometry } = part, lined = geometry === sheet;
     if (!stills.has(part)) {
-      const still = new Mesh(own(new BufferGeometry()), lined ? solid : water);
+      const still = new Mesh(lined ? own(new BufferGeometry()) : geometry, lined ? solid : water);
       still.name = part.name;
       still.castShadow = lined;
       still.receiveShadow = true;
       still.matrixAutoUpdate = still.matrixWorldAutoUpdate = false;
-      for (const name of ['position', 'normal']) still.geometry.setAttribute(name, geometry.attributes[name]);
-      if (lined) still.geometry.setAttribute('color', new Float32BufferAttribute(new Float32Array(color.array), 4));
       stills.set(part, still);
     }
-    const still = stills.get(part), index = geometry.index.array, kept = [];
-    if (lined) for (let i = 0; i < color.count; i++) still.geometry.attributes.color.setXYZW(i, color.getX(i), color.getY(i), color.getZ(i), color.getW(i));
-    const deep = Array.from({ length: position.count }, (_, i) => {
-      const e = Math.floor(i / (columns * rows));
-      return lined && above(e, p.fromBufferAttribute(position, i).sub(eyes[e].centre)) < -.6 * UNDER;
-    });
-    for (let k = 0; k < index.length; k += 3) if (!(deep[index[k]] && deep[index[k + 1]] && deep[index[k + 2]])) kept.push(index[k], index[k + 1], index[k + 2]);
-    still.geometry.setIndex(kept);
+    const still = stills.get(part);
+    if (lined) emerge(still.geometry);
     still.matrix.copy(part.matrixWorld);
     still.matrixWorld.copy(part.matrixWorld);
     return still;
+  }
+  // Cut the sheet along the line where it meets the eye.
+  function emerge(out) {
+    const { index: { array: index }, attributes } = sheet, kept = [], cuts = new Map();
+    const data = ['position', 'normal', 'color'].map(name => [name, attributes[name].itemSize, Array.from(attributes[name].array)]);
+    const height = Array.from({ length: position.count }, (_, i) => {
+      const e = Math.floor(i / (columns * rows));
+      return above(e, p.fromBufferAttribute(position, i).sub(eyes[e].centre));
+    });
+    const cut = (a, b) => {
+      const key = min(a, b) + '_' + max(a, b);
+      if (!cuts.has(key)) {
+        const t = height[a] / (height[a] - height[b]);
+        for (const [, size, values] of data) for (let k = 0; k < size; k++) values.push(lerp(values[size * a + k], values[size * b + k], t));
+        cuts.set(key, data[0][2].length / 3 - 1);
+      }
+      return cuts.get(key);
+    };
+    for (let k = 0; k < index.length; k += 3) {
+      const face = [];
+      for (let j = 0; j < 3; j++) {
+        const a = index[k + j], b = index[k + (j + 1) % 3];
+        if (height[a] >= 0) face.push(a);
+        if (height[a] >= 0 !== height[b] >= 0) face.push(cut(a, b));
+      }
+      for (let j = 2; j < face.length; j++) kept.push(face[0], face[j - 1], face[j]);
+    }
+    out.setIndex(kept);
+    for (const [name, size, values] of data) out.setAttribute(name, new Float32BufferAttribute(values, size));
   }
   const skin = tone.clone(), crease = skin.clone().multiplyScalar(.7), flesh = new Color(.44, .135, .11).lerp(skin, .18), pale = new Color(.54, .37, .33), plump = new Color(.52, .15, .115);
   const upper = new Vector3(), lower = new Vector3(), p = new Vector3(), rim = new Vector3(), c = new Color();
@@ -161,7 +182,7 @@ export function fitTissue(lids, shape, tone, { add, own }) {
         // The film climbs both the lining and the eye, and pools at the nose.
         for (const [which, h, start] of [[0, hl, 0], [1, hu, 1]]) {
           const lake = 1 + .9 * inner, wet = min(max(h, 0), (which ? .00013 : .00024) * lake), width = (which ? .00016 : .00034) * lake;
-          const taper = smoothstep(gap, .0012, .004) * (1 - eye.closed);
+          const taper = smoothstep(gap, .0012, .008) * (1 - eye.closed);
           const from = roll * sqrt(max(0, log((max(h, 1e-6) + UNDER) / (wet + UNDER)))), base = 2 * columns * TEAR * which + e * columns * TEAR + i * TEAR;
           for (let j = 0; j < TEAR; j++) {
             const q = j / (TEAR - 1), d = min(.45 * gap, from + (q - .12) * width * taper), v = clamp(d / max(gap, 1e-6), 0, .5);

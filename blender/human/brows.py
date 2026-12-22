@@ -73,7 +73,7 @@ def raised(front, x, z, share, fold):
     out = np.zeros((len(x), 3))
     out[:, 2] = up*MM
     # The brow takes part of its own thickness along.
-    out[:, 1] = .7*(front(x, z+up)-front(x, z))-1.1*MM*fold*folds(z)
+    out[:, 1] = .7*(front(x, z+up)-front(x, z))-1.7*MM*fold*folds(z)
     return out
 
 
@@ -90,7 +90,7 @@ def expressions(source, rest, eyes, expression):
     outer = (.42+.6*smooth(10, 38, d))*smooth(72, 50, d)
     for name, share, fold in (('expr_inner_brow_raise', inner, smooth(36, 14, d)),
                               ('expr_brow_raise', outer, .3+.7*smooth(8, 30, d)*smooth(66, 46, d))):
-        expression[name] = raised(front, x, z, share, fold)*near[:, None]
+        expression[name] = expression[name]+raised(front, x, z, share, fold)*near[:, None]
 
     # The cheek rises and rounds. A band of it runs up to the lower lid.
     eye = centre[0]/MM
@@ -99,8 +99,8 @@ def expressions(source, rest, eyes, expression):
     lid = np.clip(1-((d-1.05*eye)/19)**2, 0, 1)**2*smooth(-16, -6, z)*smooth(1, -3, z)
     corner = np.clip(1-np.hypot((d-eye-18)/12, (z+3)/15)**2, 0, 1)**2
     cheek = np.zeros_like(rest)
-    cheek[:, 2] = (5.5*apple+2*lid+.8*corner)*MM
-    cheek[:, 1] = -(4.6*apple+.9*lid)*MM
+    cheek[:, 2] = (6*apple+3*lid+.8*corner)*MM
+    cheek[:, 1] = -(5.6*apple+1.2*lid)*MM
     cheek[:, 0] = side*(1.2*apple-1.2*corner)*MM
     expression['expr_smile_duchenne'] = expression['expr_smile_duchenne']+cheek*near[:, None]
 
