@@ -59,14 +59,15 @@ function strides(distance, preferred, pace) {
 // What the hands push, pull or carry changes the walk along the route. `load`
 // takes the distance walked and returns any of: `pace` (share of the free
 // speed), `maxStep` (m), `both` (more double support, share of a step), `ahead`
-// (hips over the feet, m) and `turn` (share of the pelvis and thorax rotation).
+// (hips over the feet, m), `turn` (share of the pelvis and thorax rotation) and
+// `face` (how far the body turns away from its line of travel, radians).
 function readLoad(load) {
   if (!load) return null;
   return s => {
-    const { pace = 1, maxStep = Infinity, both = 0, ahead = 0, turn = 1 } = load(s) ?? {};
-    if (!(pace > 0 && pace <= 1.5 && maxStep >= .2 && both >= 0 && both <= .1 && Math.abs(ahead) <= .3 && turn >= 0 && turn <= 1))
+    const { pace = 1, maxStep = Infinity, both = 0, ahead = 0, turn = 1, face = 0 } = load(s) ?? {};
+    if (!(pace > 0 && pace <= 1.5 && maxStep >= .2 && both >= 0 && both <= .1 && Math.abs(ahead) <= .3 && turn >= 0 && turn <= 1 && Math.abs(face) <= 1))
       throw RangeError('Invalid walking load at ' + s + ' m');
-    return { pace, maxStep, both, ahead, turn };
+    return { pace, maxStep, both, ahead, turn, face };
   };
 }
 
@@ -447,7 +448,7 @@ export function buildPlan({
       const last = i === lengths.length - 1;
       const u = last ? 1 : s / distance;
       const tangent = path.heading(u);
-      let angle = last && (micro || Math.abs(delta(finish - tangent)) <= 40 * degree) ? finish : tangent;
+      let angle = last && (micro || Math.abs(delta(finish - tangent)) <= 40 * degree) ? finish : tangent + (load?.(s).face ?? 0);
       if (micro && (Math.abs(turn) > 65 * degree || turn * steer < 0)) angle = startYaw;
       angle = yaw + delta(angle - yaw);
       const center = last ? goal : path.at(u);
