@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Vector3 } from 'three';
+import { BufferAttribute, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -32,6 +32,14 @@ test('clothes and their order leave the rounded head alone', () => {
   // Compared by hand: assert needs gigabytes to print how long arrays differ.
   for (const human of dressed) assert.ok(whole(human).length === whole(bare).length && whole(human).every((v, i) => v === whole(bare)[i]));
   for (const human of [bare, ...dressed]) human.dispose();
+});
+
+test('what a body says about its skin reaches the vertices added to round it', () => {
+  const base = syntheticHuman();
+  base.scene.traverse(({ geometry }) => geometry?.setAttribute('skinTone', new BufferAttribute(new Float32Array(geometry.attributes.position.count).fill(1), 1)));
+  const human = assembleHuman(base, { level: 'live' }), { attributes: { skinTone, position }, userData } = skin(human).geometry;
+  assert.ok(position.count > userData.sourceVertexCount && skinTone.count === position.count && skinTone.array.every(v => v === 1));
+  human.dispose();
 });
 
 const folder = process.env.HUMAN_BASES;

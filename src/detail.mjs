@@ -164,7 +164,7 @@ function divide(source, eyes, split, keep) {
     }
     return new BufferAttribute(values, itemSize, attribute.normalized);
   }
-  for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, expand(attr, name.startsWith('skin')));
+  for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, expand(attr, /^skin(Index|Weight|Fold)$/.test(name)));
   const body = fullPosition ?? position, whole = fullPosition && fullPosition !== position ? geometry.userData.fullPosition = expand(fullPosition) : null;
   geometry.morphTargetsRelative = source.morphTargetsRelative;
   for (const [name, attrs] of Object.entries(source.morphAttributes)) geometry.morphAttributes[name] = attrs.map(a => expand(a));
