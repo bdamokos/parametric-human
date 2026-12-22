@@ -93,6 +93,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
   let sent = false;
   // Cloth and hair move where the figure moves: across the scene.
   const flow = settles ? createFlow(human, put) : null, ahead = sendAhead([human.root, ...things], known);
+  flow?.prepare();
 
   return {
     human, seat,

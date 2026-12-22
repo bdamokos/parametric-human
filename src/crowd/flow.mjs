@@ -20,6 +20,12 @@ export function createFlow(human, move) {
     last = t;
   }
   return {
+    // The first step finds every loose edge, which takes far longer than a
+    // step does. Get it over with while the figure loads.
+    prepare() {
+      cloth.step(cut + .05);
+      hair.step(cut + .05);
+    },
     step,
     follows: t => t >= last && t - last <= cut,
     // To a moment in even steps, `rate` a second, from `before` seconds
