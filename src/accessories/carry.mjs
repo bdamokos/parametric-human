@@ -372,35 +372,35 @@ const step = .006, columns = 180, depth = 78, rise = 40, rows = depth + rise, do
 // settled. The parts below are fitted to these points again for each pose.
 function wearer(figure) {
   const { bones, skeleton, root } = figure;
-  const group = skeleton.bones.map(({ name }) => {
+  const names = skeleton.bones.map(({ name }) => name), group = names.map(name => {
     const i = limbs.findIndex(pattern => pattern.test(name));
     return i < 0 ? TRUNK : [ARM, LEG, REST][i];
   });
+  const shin = names.map(name => /^calf/.test(name)), knees = ['calf_l', 'calf_r'].map(name => bones[name]);
   const layers = [...new Set(figure.lod.flat())].filter(mesh => mesh.isSkinnedMesh && dressedSurfaces('', mesh.material.name)).map(mesh => {
-    const { geometry } = mesh, { skinIndex, skinWeight } = geometry.attributes, used = new Map(), triangles = [];
+    const { geometry } = mesh, { index, attributes: { skinIndex, skinWeight } } = geometry, used = new Map(), upper = [], lower = [];
     const part = i => {
       const share = [0, 0, 0, 0];
       for (let j = 0; j < 4; j++) share[group[skinIndex.getComponent(i, j)]] += skinWeight.getComponent(i, j);
       return share.indexOf(Math.max(...share));
     };
-    const { index } = geometry;
+    const low = i => [0, 1, 2, 3].every(j => !skinWeight.getComponent(i, j) || shin[skinIndex.getComponent(i, j)]);
     for (let k = 0; k < index.count; k += 3) {
       const ids = [0, 1, 2].map(j => index.getX(k + j)), parts = ids.map(part);
       if (parts.includes(REST)) continue;
-      for (const i of ids) {
-        if (!used.has(i)) used.set(i, used.size);
-        triangles.push(used.get(i));
-      }
+      (ids.every(low) ? lower : upper).push(...ids);
     }
-    const ids = [...used.keys()];
+    // The shins come last, so that they can be left out.
+    const number = i => used.get(i) ?? used.set(i, used.size).get(i);
+    const triangles = Uint32Array.from(upper, number), high = used.size, all = Uint32Array.from([...triangles, ...lower.map(number)]), ids = Uint32Array.from(used.keys());
     // The identity of the skin is fixed. Clothes settle in place, so read
     // their positions afresh.
     const still = mesh.material.name.startsWith('Garment_') ? null : fittedPositions(mesh);
     return {
-      ids, triangles, parts: Uint8Array.from(ids, part), points: new Float32Array(ids.length * 3), spots: new Float32Array(ids.length * 3),
-      joints: Uint16Array.from(ids.flatMap(i => [0, 1, 2, 3].map(j => skinIndex.getComponent(i, j)))),
-      weights: Float32Array.from(ids.flatMap(i => [0, 1, 2, 3].map(j => skinWeight.getComponent(i, j)))),
-      source: () => still ?? geometry.attributes.position.array,
+      ids, source: () => still ?? geometry.attributes.position.array, counts: { points: [high, ids.length], corners: [triangles.length, all.length] }, triangles: all, parts: Uint8Array.from(ids, part),
+      points: new Float32Array(ids.length * 3), spots: new Float32Array(ids.length * 3),
+      joints: Uint16Array.from([...ids].flatMap(i => [0, 1, 2, 3].map(j => skinIndex.getComponent(i, j)))),
+      weights: Float32Array.from([...ids].flatMap(i => [0, 1, 2, 3].map(j => skinWeight.getComponent(i, j)))),
     };
   });
   const palette = skeleton.bones.map(() => new Matrix4()), inverse = new Matrix4();
@@ -411,9 +411,20 @@ function wearer(figure) {
       root.updateMatrixWorld(true);
       inverse.copy(root.matrixWorld).invert();
       skeleton.bones.forEach((bone, i) => palette[i].multiplyMatrices(inverse, bone.matrixWorld).multiply(skeleton.boneInverses[i]));
-      for (const { ids, joints, weights, points, source } of layers) {
-        const from = source();
-        for (let k = 0; k < ids.length; k++) {
+      const neck = body.joint('neck_01'), hips = body.joint('pelvis');
+      body.centre = body.joint('spine_03').lerp(neck, .25);
+      body.up = body.centre.clone().sub(hips).normalize();
+      body.front = new Vector3(0, 0, 1).transformDirection(palette[skeleton.bones.indexOf(bones.pelvis)]);
+      body.front.addScaledVector(body.up, -body.front.dot(body.up)).normalize();
+      body.left = body.up.clone().cross(body.front);
+      body.raised = Object.fromEntries(['l', 'r'].map(s => [s, body.joint('lowerarm_' + s).sub(body.joint('upperarm_' + s)).dot(body.up) > 0]));
+      // Shins only matter when a knee is drawn up near the bag.
+      const deep = +knees.some(knee => worldPoint(knee).applyMatrix4(inverse).sub(body.centre).dot(body.up) > -.7);
+      for (const layer of layers) {
+        const { ids, joints, weights, points, source, counts } = layer, from = source();
+        layer.count = counts.points[deep];
+        layer.corners = counts.corners[deep];
+        for (let k = 0; k < layer.count; k++) {
           const i = 3 * ids[k], x = from[i], y = from[i + 1], z = from[i + 2];
           let a = 0, b = 0, c = 0;
           for (let j = 4 * k; j < 4 * k + 4; j++) {
@@ -429,23 +440,26 @@ function wearer(figure) {
           points[3 * k + 2] = c;
         }
       }
-      const neck = body.joint('neck_01'), hips = body.joint('pelvis');
-      body.centre = body.joint('spine_03').lerp(neck, .25);
-      body.up = body.centre.clone().sub(hips).normalize();
-      body.front = new Vector3(0, 0, 1).transformDirection(palette[skeleton.bones.indexOf(bones.pelvis)]);
-      body.front.addScaledVector(body.up, -body.front.dot(body.up)).normalize();
-      body.left = body.up.clone().cross(body.front);
-      body.raised = Object.fromEntries(['l', 'r'].map(s => [s, body.joint('lowerarm_' + s).sub(body.joint('upperarm_' + s)).dot(body.up) > 0]));
       return body;
     },
   };
   return body;
 }
 
+// Math.atan2 as a turn from 0 to tau, to half a millionth of a radian and
+// several times as fast.
+function bearing(y, x) {
+  const a = Math.abs(x), b = Math.abs(y), swap = b > a, t = swap ? a / b : b / a || 0, s = t * t;
+  let r = t * (.9999993278 + s * (-.3332637452 + s * (.1987987216 + s * (-.1348040561 + s * (.08374155656 + s * (-.03689862926 + s * .00782548295))))));
+  if (swap) r = tau / 4 - r;
+  if (x < 0) r = tau / 2 - r;
+  return y < 0 ? tau - r : r;
+}
+
 // The distance to the surface of the trunk, around an axis from the pelvis to
 // the chest and from there over the shoulders. Arms and head are left out.
 function contour(body) {
-  const { centre, up, front, left } = body, d = new Vector3(), from = new Vector3();
+  const { centre, up, front, left } = body, d = new Vector3();
   const map = new Float32Array(columns * rows), roof = new Float32Array(columns * rows).fill(9);
   // [column, row, distance] of a point.
   function locate(p, out = [0, 0, 0]) {
@@ -456,16 +470,19 @@ function contour(body) {
     out[2] = y < 0 ? ring : Math.hypot(ring, y);
     return out;
   }
-  const spot = [0, 0, 0], half = columns / 2;
-  for (const { points, triangles, parts, spots } of body.layers) {
-    for (let i = 0; i < parts.length; i++) {
-      locate(from.fromArray(points, 3 * i), spot);
-      for (let n = 0; n < 3; n++) spots[3 * i + n] = spot[n];
+  const half = columns / 2, [cx, cy, cz] = centre, [lx, ly, lz] = left, [ux, uy, uz] = up, [fx, fy, fz] = front;
+  for (const { points, triangles, parts, spots, count, corners } of body.layers) {
+    for (let k = 0; k < 3 * count; k += 3) {
+      const dx = points[k] - cx, dy = points[k + 1] - cy, dz = points[k + 2] - cz;
+      const x = dx * lx + dy * ly + dz * lz, y = dx * ux + dy * uy + dz * uz, z = dx * fx + dy * fy + dz * fz, ring = Math.sqrt(x * x + z * z);
+      spots[k] = bearing(x, z) / tau * columns;
+      spots[k + 1] = depth + (y < 0 ? y : bearing(y, ring) * dome) / step;
+      spots[k + 2] = y < 0 ? ring : Math.sqrt(ring * ring + y * y);
     }
-    for (let k = 0; k < triangles.length; k += 3) {
+    for (let k = 0; k < corners; k += 3) {
       const i = triangles[k], j = triangles[k + 1], l = triangles[k + 2];
       const av = spots[3 * i + 1], bv = spots[3 * j + 1], cv = spots[3 * l + 1], low = Math.min(av, bv, cv), high = Math.max(av, bv, cv);
-      const bottom = Math.max(0, Math.ceil(low)), top = Math.min(rows - 1, Math.floor(high));
+      const bottom = low > 0 ? Math.ceil(low) | 0 : 0, top = high < rows - 1 ? Math.floor(high) | 0 : rows - 1;
       if (bottom > top) continue;
       const arm = parts[i] === ARM || parts[j] === ARM || parts[l] === ARM, leg = parts[i] === LEG || parts[j] === LEG || parts[l] === LEG;
       const ar = spots[3 * i + 2], br = spots[3 * j + 2], cr = spots[3 * l + 2], reach = Math.max(ar, br, cr), au = spots[3 * i];
@@ -480,31 +497,31 @@ function contour(body) {
       cu -= columns * Math.round((cu - au) / columns);
       const area = (bu - au) * (cv - av) - (bv - av) * (cu - au);
       if (!area) continue;
-      const start = Math.ceil(Math.min(au, bu, cu)), end = Math.max(au, bu, cu);
+      const start = Math.ceil(Math.min(au, bu, cu)) | 0, end = Math.floor(Math.max(au, bu, cu)) | 0;
       for (let v = bottom; v <= top; v++) for (let u = start; u <= end; u++) {
         const s = ((u - au) * (cv - av) - (v - av) * (cu - au)) / area;
         const t = ((bu - au) * (v - av) - (bv - av) * (u - au)) / area;
         if (s < -1e-6 || t < -1e-6 || s + t > 1.000001) continue;
-        const cell = v * columns + (u + columns) % columns, r = ar + s * (br - ar) + t * (cr - ar);
+        const cell = v * columns + (u < 0 ? u + columns : u < columns ? u : u - columns), r = ar + s * (br - ar) + t * (cr - ar);
         if (cover) roof[cell] = Math.min(roof[cell], r);
         else if (r > map[cell]) map[cell] = r;
       }
     }
   }
   // Bridge the armholes.
+  let empty = [];
+  map.forEach((r, cell) => { if (!r) empty.push(cell); });
   for (let pass = 0; pass < 40; pass++) {
-    const gaps = [];
-    for (let v = 0; v < rows; v++) for (let u = 0; u < columns; u++) {
-      if (map[v * columns + u]) continue;
-      let sum = 0, n = 0;
-      for (const [i, j] of [[u + 1, v], [u + columns - 1, v], [u, v + 1], [u, v - 1]]) {
-        const r = j >= 0 && j < rows && map[j * columns + i % columns];
-        if (r) [sum, n] = [sum + r, n + 1];
-      }
-      if (n) gaps.push([v * columns + u, sum / n]);
+    const fills = [], rest = [];
+    for (const cell of empty) {
+      const u = cell % columns, row = cell - u, near = [map[row + (u + 1) % columns], map[row + (u + columns - 1) % columns], map[cell + columns], map[cell - columns]];
+      const n = near.reduce((n, r) => n + !!r, 0);
+      if (n) fills.push([cell, near.reduce((sum, r) => sum + (r || 0), 0) / n]);
+      else rest.push(cell);
     }
-    if (!gaps.length) break;
-    for (const [cell, r] of gaps) map[cell] = r;
+    if (!fills.length) break;
+    for (const [cell, r] of fills) map[cell] = r;
+    empty = rest;
   }
   const read = (u, v) => {
     const i = Math.floor(u), j = Math.min(rows - 2, Math.max(0, Math.floor(v))), s = u - i, t = Math.min(1, Math.max(0, v - j));
@@ -684,7 +701,7 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
   const half = w / 2000 + .018, beside = (w / 2 + ends) / 1000, [tall, deep] = [h / 1000, d / 1000];
   // The points around the height of the bag, relative to the axis.
   const near = [];
-  for (const { points, parts } of body.layers) for (let i = 0; i < parts.length; i++) {
+  for (const { points, parts, count } of body.layers) for (let i = 0; i < count; i++) {
     const y = points[3 * i + 1] - axis.y;
     if (y > -tall - .05 && y < .2) near.push(points[3 * i] - axis.x, y, points[3 * i + 2] - axis.z, parts[i]);
   }
@@ -715,6 +732,9 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
     let fit;
     for (let tilt = -tuck; tilt <= 84; tilt += 3) for (const slip of tilt > 30 ? [0, .02, .04, .06, .08, .1] : [0]) {
       const c = Math.cos(tilt * DEG), s = Math.sin(tilt * DEG);
+      // However far the body holds it off, the bag stays on one line, which may
+      // pass too far from where it would hang.
+      if (fit && Math.abs(deep / 2 * s + tall / 2 * c - slip - tall / 2) + .0006 * Math.abs(tilt) > fit.cost + 1e-9) continue;
       let support = -.05;
       for (let i = 0; i < solid.length; i += 3) {
         const down = solid[i + 2] * s - solid[i + 1] * c - slip;
