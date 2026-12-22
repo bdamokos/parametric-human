@@ -5,7 +5,7 @@ import { releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
 import { found, nearest } from '../shared/worn-surface.mjs';
 import { meet } from './touch-settle.mjs';
 
-const soft = part => part.kind === 'skin' || part.kind === 'cloth';
+const soft = part => part.kind === 'skin' || part.kind === 'cloth' || part.kind === 'strap';
 
 // How far each point near a settled hand has to go. `at` is the hand in the
 // space of the parts, `most(part)` the deepest a hand may press there. A dent names its
@@ -14,7 +14,7 @@ export function dentOf(meshes, skin, parts, at, most) {
   const wanted = new Map(), a = new Vector3(), b = new Vector3(), c = new Vector3();
   meet(skin, parts, at, 0, (part, gap, _n, _p, _hand, vertex) => {
     const depth = -gap;
-    if (!soft(part) || depth < 1e-4 || depth > most(part) + .002) return;
+    if (!soft(part) || depth < 1e-4 || depth > (part.kind === 'strap' ? .03 : most(part) + .002)) return;
     if (!wanted.has(part)) wanted.set(part, new Map());
     const own = wanted.get(part), ids = vertex >= 0 ? [vertex] : [0, 1, 2].map(k => part.faces[3 * found.face + k]);
     for (const i of ids) own.set(i, Math.max(own.get(i) ?? 0, depth));
@@ -28,7 +28,12 @@ export function dentOf(meshes, skin, parts, at, most) {
     for (const i of part.vertices) {
       const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
       let value = part === outer ? own.get(i) ?? 0 : 0;
-      for (const [u, v, w, depth] of marks) {
+      // A strap goes down as one piece under the whole hand, until it lies on something.
+      if (part.kind === 'strap') {
+        const far = Math.sqrt(Math.min(...marks.map(([u, v, w]) => (x - u) ** 2 + (y - v) ** 2 + (z - w) ** 2)));
+        value = (deepest + .002) * Math.max(0, Math.min(1, (.09 - far) / .06));
+        if (value) for (const below of parts) if ((below.kind === 'cloth' || below.kind === 'skin') && nearest(below, x, y, z, value)) value = Math.max(0, Math.min(value, found.gap - .001));
+      } else for (const [u, v, w, depth] of marks) {
         const d = (x - u) ** 2 + (y - v) ** 2 + (z - w) ** 2;
         if (d < reach * reach && depth > value) value = Math.max(value, depth * Math.exp(-d / (wide * wide)));
       }
@@ -51,6 +56,7 @@ export function dentOf(meshes, skin, parts, at, most) {
       for (const i of ids) way.get(i)?.add(b);
     }
     const ids = [...share.keys()];
+    if (part.kind === 'strap') for (const n of way.values()) n.copy(parts.out);
     out.push({ mesh: meshes.indexOf(part.mesh), ids, offsets: ids.flatMap(i => way.get(i).normalize().multiplyScalar(-share.get(i)).toArray().map(x => Math.round(x * 1e6) / 1e6)) });
   }
   return out;

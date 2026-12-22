@@ -5,13 +5,15 @@
 import { Matrix4, Vector3 } from 'three';
 
 const soft = /^Accessory_(?:knit_scarf|neckerchief|beanie|baseball_cap|bucket_hat|flat_cap|fedora|sun_hat|headband|bandana|backpack|crossbody_bag|messenger_bag|document_bag)_/;
+const strap = /^Accessory_(?:backpack|crossbody_bag|messenger_bag|document_bag)_.*strap/;
 
 // What a hand meets there. Cloth and skin give, hard things do not, and hair
-// only gets in the way of the eye.
+// only gets in the way of the eye. A bag strap gives way until it lies flat.
 export function kindOf({ material: { name = '' } }) {
   if (name === 'Human_skin') return 'skin';
   if (name === 'Human_eyes') return 'hard';
   if (name.startsWith('Human_')) return null;
+  if (strap.test(name)) return 'strap';
   if (name.startsWith('Garment_') || soft.test(name)) return 'cloth';
   if (/hair|beard/i.test(name) && !name.startsWith('Accessory_')) return 'hair';
   return 'hard';
@@ -138,13 +140,13 @@ const key = (x, y, z) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512;
 
 // Faces of one mesh near the place, sorted into a grid.
 function region(r, kind, { centre, radius, skip, axes }) {
-  const { points, index, joints, weights, bones, mesh } = r, near = new Uint8Array(r.count), r2 = radius * radius;
+  const { points, index, joints, weights, bones, mesh } = r, near = new Uint8Array(r.count), r2 = radius * radius, skipped = bones?.map(bone => skip.has(bone.name));
   for (let i = 0; i < r.count; i++) {
     const d = (points[3 * i] - centre.x) ** 2 + (points[3 * i + 1] - centre.y) ** 2 + (points[3 * i + 2] - centre.z) ** 2;
     if (!(d < r2)) continue;
     if (bones) {
       let own = 0;
-      for (let k = 4 * i; k < 4 * i + 4; k++) if (skip.has(bones[joints[k]].name)) own += weights[k];
+      for (let k = 4 * i; k < 4 * i + 4; k++) if (skipped[joints[k]]) own += weights[k];
       if (own > .5) continue;
     }
     near[i] = 1;
