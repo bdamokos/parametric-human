@@ -238,7 +238,9 @@ def throat(scale):
         a = 45+17*v+3*np.abs(u)**2*v
         uvula = np.exp(-(u/.12)**4)*smooth(.70, 1, v)
         z, a = z-8.5*uvula, a+1.5*uvula
-        rows.append(np.column_stack((u*half, a, z)))
+        # Reach the cheeks, so that no gap is left behind the last molars.
+        side = 9*np.sign(u)*smooth(.72, 1, np.abs(u))*smooth(.15, .6, v)
+        rows.append(np.column_stack((u*half+side, a, z)))
         tint.append(np.outer(1-.42*v+.10*uvula, (.50, .155, .130)))
         drop.append(smooth(.62, 1, np.abs(u))*v)
     # Turn the free edge back, so that the veil has a thickness.
