@@ -166,10 +166,11 @@ function hands(figure, helpers) {
   });
   let active = false;
   function apply(t, { hold, rim, hand }) {
-    // The steady hand leads and the working hand leaves the button last.
+    // The steady hand leads. The working hand lets the button through the eye
+    // and takes it again to draw its side open.
     const phases = steady => steady
       ? { reach: smootherstep(t, 0, .25), close: smoothstep(t, .17, .27), let: smoothstep(t, .72, .78), back: smootherstep(t, .74, .97) }
-      : { reach: smootherstep(t, .03, .28), close: smoothstep(t, .20, .29), let: smoothstep(t, .50, .58), back: smootherstep(t, .74, 1) };
+      : { reach: smootherstep(t, .03, .28), close: smoothstep(t, .20, .29), let: smoothstep(t, .50, .56), again: smoothstep(t, .59, .65) * (1 - smoothstep(t, .73, .79)), back: smootherstep(t, .74, 1) };
     if (!t || t === 1) return;
     active = true;
     frame.multiplyMatrices(spine.matrixWorld, inverse);
@@ -180,7 +181,7 @@ function hands(figure, helpers) {
       const { sign, side, joints, hand: palm, model, pads } = arm, idle = arm.idle = model.measure();
       for (const [b, base] of joints) base.copy(b.quaternion);
       const steady = sign === hand, { shapes: [shut, open], gap } = arm[steady ? 'hook' : 'edge'] ??= arm.pinch(steady ? ['hook_pinch', 'hook_open'] : ['edge_pinch', 'edge_open']);
-      const phase = phases(steady), grip = phase.close * (1 - phase.let);
+      const phase = phases(steady), grip = phase.close * (1 - phase.let) + (phase.again ?? 0);
       const reach = phase.reach * (1 - phase.back);
       const [index, thumb] = steady ? hold : rim;
       // Fingers open on the way and shut on the contact.
@@ -193,19 +194,27 @@ function hands(figure, helpers) {
       const palmNormal = steady ? axis(.50 * sign, -.20, -.80) : axis(.12 * sign, .18, -.98);
       palmNormal.addScaledVector(fingerDir, -palmNormal.dot(fingerDir)).normalize();
       const shoulder = v().setFromMatrixPosition(bones['upperarm_' + side].matrixWorld);
-      const elbowPole = shoulder.addScaledVector(axis(.10 * sign, -1, -.10), .34 * scale);
+      const elbowPole = shoulder.addScaledVector(axis(sign, -1, -.10), .34 * scale);
       const goal = { position: middle.clone().addScaledVector(fingerDir, -.10 * scale), fingerDir, palmNormal, elbowPole };
       const shape = mix(shut, open, clamp((wide / scale - gap[0]) / (gap[1] - gap[0]), 0, 1)), tips = pads(shape);
+      // Both pads face each other across what they hold. The steady hand
+      // turns about that line until it comes from its own side and leaves both
+      // grips in view.
+      const line = tips[0].clone().sub(tips[1]).normalize(), x = v().crossVectors(fingerDir, palmNormal), own = v().crossVectors(model.palm.along, model.palm.normal);
+      const facing = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, fingerDir, palmNormal))
+        .multiply(new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(own, model.palm.along, model.palm.normal)).invert());
+      facing.premultiply(new Quaternion().setFromUnitVectors(line.applyQuaternion(facing), spread))
+        .premultiply(new Quaternion().setFromAxisAngle(spread, (steady ? -1.75 : .2) * sign));
+      fingerDir.copy(model.palm.along).applyQuaternion(facing);
+      palmNormal.copy(model.palm.normal).applyQuaternion(facing);
       const at = tips.map(() => v());
       const place = () => {
         solveHandChain(skeleton, side, goal, { spine: false });
         palm.updateWorldMatrix(true, false);
         return at.map((p, i) => palm.localToWorld(p.copy(tips[i])));
       };
-      // The working hand turns until its pads face each other across the button.
       for (let i = 0; i < 4; i++) {
-        const [one, two] = place(), line = one.clone().sub(two).normalize();
-        if (!steady) for (const d of [fingerDir, palmNormal]) d.applyQuaternion(new Quaternion().setFromUnitVectors(line, spread));
+        const [one, two] = place();
         goal.position.add(middle).sub(one.lerp(two, .5));
       }
       place();
