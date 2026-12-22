@@ -54,7 +54,7 @@ function calibrate(skeleton, scale) {
     }
     rig[side] = { a, b, height, heel, ball, sole, offset,
       hip: link(hip, knee), knee: link(knee, foot), foot: link(foot), toe: link(toe),
-      arm: link(upper, lower), forearm: link(lower, hand), hand: handLink };
+      arm: link(upper, lower), forearm: link(lower, hand), hand: handLink, knuckle: middle };
     rig.legLength += (a + b) / 2;
   }
   // Relative breadth is independent of uniform scaling and identity.

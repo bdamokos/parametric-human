@@ -179,16 +179,18 @@ const digits = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 
 // The palm and distal pads do not lie in a plane. Start with a relaxed
 // arch, then close each ray independently until the first skin contact.
-// The proximal and middle segments act as stops on a convex thigh.
+// The middle segment acts as a stop on a convex thigh. Where the root of a
+// digit lands first, it stays there and the outer two joints close on.
 function drapeFingers(skeleton, side, surface, rail, correct, length) {
   const angles = (rail ? [17, 3, 1, 3, 6] : [37, 18, 8, 11, 16]).map(v => v * degree);
   const limits = digits.map((_, i) => [-.18, i ? 1.05 : 1.26]);
+  const top = limits.map(([, high]) => high), rests = digits.map(() => Infinity), tips = digits.map(() => 0);
   const keys = digits.map(d => [1, 2, 3].map(j => d + '_0' + j + '_' + side[0]));
   const dir = sign(side);
   let palmGap;
   for (let k = 0; k < 12; k++) {
     const directions = angles.flatMap((angle, i) => [0, 1, 2].map(j => {
-      const flex = angle + (i ? [0, 9, 14][j] : [-4, 6, 14][j]) * degree;
+      const flex = (j ? angle : Math.min(angle, rests[i])) + (i ? [0, 9, 14][j] : [-4, 6, 14][j]) * degree + (j === 2 ? tips[i] : 0);
       const spread = dir * (i ? (i - 2) * .045 : -[.95, .49, .21][j]);
       return [Math.sin(spread) * Math.cos(flex), -Math.sin(flex), Math.cos(spread) * Math.cos(flex)];
     }));
@@ -198,8 +200,23 @@ function drapeFingers(skeleton, side, surface, rail, correct, length) {
     palmGap = correct();
     let done = true;
     for (let i = 0; i < digits.length; i++) {
-      const gap = Math.min(...keys[i].map(key => patchGap(skeleton, key, surface)));
-      if (Math.abs(gap) < .00004 || !Number.isFinite(gap)) continue;
+      const [root, ...outer] = keys[i].map(key => patchGap(skeleton, key, surface));
+      let gap = Math.min(...outer);
+      if (rests[i] === Infinity) {
+        if (root < .001 && gap > .0003) {
+          rests[i] = angles[i] + Math.min(0, root) / (.05 * length);
+          limits[i][1] = top[i];
+        } else gap = Math.min(root, gap);
+      }
+      if (!Number.isFinite(gap)) continue;
+      if (Math.abs(gap) < .00004) {
+        // Past the round of the thigh the last joint curls on to it.
+        if (outer[1] > .0003 && outer[1] < .02 && tips[i] < .5) {
+          tips[i] = Math.min(.5, tips[i] + outer[1] / (.03 * length));
+          done = false;
+        }
+        continue;
+      }
       limits[i][gap > 0 ? 0 : 1] = angles[i];
       const [lo, hi] = limits[i];
       // The gap divided by finger length estimates a small correction
@@ -263,10 +280,8 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
     const palm = palmFrame(arm.hand, tangent, normal.clone().negate());
     if (!rail) palm.premultiply(rotation(across, dir * .177)).premultiply(rotation(tangent, -dir * .212));
     position = reach(chain, target, palm, 0);
-    let hover = 0, held = false;
     const correct = () => {
       let gap = patchGap(skeleton, side[0], surface);
-      if (held) return gap;
       for (let i = 0; i < 4 && Number.isFinite(gap) && Math.abs(gap) > .00001; i++) {
         target.addScaledVector(normal, -gap);
         position = reach(chain, target, palm, 0);
@@ -276,16 +291,15 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
     };
     chain.swing = 0;
     let gap = drapeFingers(skeleton, side, surface, rail, correct, L);
-    // A thick cuff holds the heel of the hand off the lap. The fingers still
-    // come down to it.
-    const landed = target.clone();
-    clearArm(skeleton, chain, clothes, side, normal, raise => {
-      hover = raise;
-      return position = reach(chain, target.copy(landed).addScaledVector(normal, hover), palm, 0);
+    // A thick cuff holds the wrist off the lap. The hand tips forward on to
+    // its knuckles there.
+    const landed = target.clone(), flat = palm.clone(), span = at(arm.hand.b).distanceTo(at(arm.knuckle));
+    position = clearArm(skeleton, chain, clothes, side, normal, raise => {
+      palm.copy(flat).premultiply(rotation(across, dir * raise / span));
+      return reach(chain, target.copy(landed).addScaledVector(normal, raise), palm, 0);
     }, false, 1, .02 * L);
-    held = true;
-    if (hover || chain.swing) gap = drapeFingers(skeleton, side, surface, rail, correct, L);
-    const supported = Math.abs(gap - hover) < .001 + .3 * hover && position.distanceTo(target) < .001;
+    if (chain.swing || !target.equals(landed)) gap = drapeFingers(skeleton, side, surface, rail, correct, L);
+    const supported = Math.abs(gap) < .001 && position.distanceTo(target) < .001;
     const contact = supported ? (rail ? 'armrest' : 'thigh') : null;
     const measured = rail ? gap + position.y - target.y : gap;
     return { position: rail && release ? target : position, palm, contact, normal, swing: chain.swing, gap: Number.isFinite(measured) ? measured : null };
