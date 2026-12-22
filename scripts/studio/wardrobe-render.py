@@ -26,10 +26,10 @@ attributes = {}
 garments = None
 
 
-def material(name, rgb, rough=.55, metal=0, painted=False, wire=0, reduce_glare=False, maps=None):
+def material(name, rgb, rough=.55, metal=0, painted=False, *rest, maps=None, **more):
     if name == 'Limestone':
         rgb = (.345, .321, .292)
-    mat = base_material(name, rgb, rough, metal, painted, wire, reduce_glare, maps)
+    mat = base_material(name, rgb, rough, metal, painted, *rest, maps=maps, **more)
     if not maps or 'textile' not in maps:
         return mat
     data = maps['textile']

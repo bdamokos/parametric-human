@@ -26,13 +26,12 @@ def write(path, objects, key, metadata):
     size = int.from_bytes(raw[12:16], 'little')
     document, binary = json.loads(raw[20:20+size]), raw[20+size:]
     # A multiply node may insert a constant white channel ahead of the
-    # painted eye colours. Three.js reads COLOR_0 as the material tint.
+    # painted colours of the eyes and mouth. Three.js reads COLOR_0 as the material tint.
     for entry in document['meshes']:
-        if entry['name'].endswith('_eyes'):
-            for primitive in entry['primitives']:
-                attrs = primitive['attributes']
-                if 'COLOR_1' in attrs:
-                    attrs['COLOR_0'] = attrs.pop('COLOR_1')
+        for primitive in entry['primitives']:
+            attrs = primitive['attributes']
+            if 'COLOR_1' in attrs:
+                attrs['COLOR_0'] = attrs.pop('COLOR_1')
     metadata = {**metadata, 'dataHash': hashlib.sha256(binary).hexdigest()}
     document['scenes'][document.get('scene', 0)]['extras'] = {key: metadata}
     text = json.dumps(document, separators=(',', ':'), allow_nan=False).encode()

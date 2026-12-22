@@ -19,10 +19,10 @@ function check(f) {
 
 test('all engine channels are present on the bases, active and neutral at rest', () => {
   for (const name of keys) assert.ok(contract.targets.expression.includes(name), name);
-  assert.equal(new Set(keys).size, 22);
+  assert.equal(new Set(keys).size, 26);
   assert.ok(Object.values(frame({}).expressions).every(x => x === 0));
   const vectors = names.map(name => frame(name, name === 'startled_shock' ? .15 : 2.45).expressions);
-  const reachable = [...vectors, ...names.map(name => frame(name, 2.45, 12).expressions)];
+  const reachable = [...vectors, ...names.flatMap(name => [frame(name, 2.45, 12), frame(name, 1.1)].map(f => f.expressions))];
   for (const key of keys) assert.ok(reachable.some(v => v[key] > .08), key);
   assert.ok(names.length >= 22);
   vectors.forEach((v, i) => {
@@ -220,7 +220,7 @@ test('display rules leak asymmetrically, cover the reaction and return to the or
   assert.deepEqual(sample(p, 4), sample(plan('neutral'), 4));
 });
 
-test('projected height fades all 22 channels and preserves interruption and cue timing', () => {
+test('projected height fades every channel and preserves interruption and cue timing', () => {
   for (const emotion of names) {
     const p = plan({ emotion, masking: .25, discomfort: .5 });
     const close = sample(p, .85, 480), far = sample(p, .85, 24), mid = sample(p, .85, 75);

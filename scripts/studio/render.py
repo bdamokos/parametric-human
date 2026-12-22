@@ -46,7 +46,13 @@ def softbox(name, target, offset, power, size, tint, *, reflect=True):
     aim(light, target)
 
 
-def material(name, rgb, rough=.55, metal=0, painted=False, wire=0, reduce_glare=False, maps=None):
+# OpenPBR surface parameters that a mesh carries for offline rendering.
+FILM = dict(specular_ior='IOR', specular_roughness='Roughness', coat_weight='Coat Weight', coat_ior='Coat IOR',
+            coat_roughness='Coat Roughness', subsurface_weight='Subsurface Weight', subsurface_radius='Subsurface Scale',
+            subsurface_radius_scale='Subsurface Radius')
+
+
+def material(name, rgb, rough=.55, metal=0, painted=False, wire=0, reduce_glare=False, maps=None, film=None, faded=False):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nodes, link = m.node_tree.nodes, m.node_tree.links.new
@@ -56,20 +62,27 @@ def material(name, rgb, rough=.55, metal=0, painted=False, wire=0, reduce_glare=
     bs.inputs['Roughness'].default_value = rough
     if name == 'Human_cornea':
         bs.inputs['Transmission Weight'].default_value = 1
-        bs.inputs['IOR'].default_value = 1.376
-        bs.inputs['Roughness'].default_value = .055
-    elif name == 'Human_iris':
+        # One surface stands in for the front and the back of the cornea.
+        bs.inputs['IOR'].default_value = 1.3375
+        bs.inputs['Roughness'].default_value = .015
+    elif name in ('Human_iris', 'Human_pupil'):
         bs.inputs['Specular IOR Level'].default_value = .06
+    elif name == 'Human_sclera':
+        # The tear film above it carries the shine.
+        bs.inputs['Specular IOR Level'].default_value = 0
+        bs.inputs['Subsurface Weight'].default_value = .6
+        bs.inputs['Subsurface Radius'].default_value = (1, .62, .5)
+        bs.inputs['Subsurface Scale'].default_value = .0012
+    elif name == 'Human_tear':
+        bs.inputs['Transmission Weight'].default_value = 1
+        bs.inputs['IOR'].default_value = 1.3375
+        bs.inputs['Roughness'].default_value = .015
     elif name == 'Human_waterline':
         bs.inputs['Coat Weight'].default_value = 1
         bs.inputs['Coat Roughness'].default_value = .06
         bs.inputs['IOR'].default_value = 1.336
     elif name in ('Human_lash_fibres', 'Human_brow_fibres'):
         bs.inputs['Specular IOR Level'].default_value = .18
-    elif name in ('Human_teeth', 'Human_tongue'):
-        bs.inputs['Coat Weight'].default_value = .58 if name == 'Human_teeth' else .38
-        bs.inputs['Coat Roughness'].default_value = .12
-        bs.inputs['IOR'].default_value = 1.52 if name == 'Human_teeth' else 1.34
     elif name == 'Human_eyes':
         # Keep the pupils legible when the key reflects along the viewing axis.
         bs.inputs['Coat Weight'].default_value = .11 if reduce_glare else .38
@@ -80,7 +93,10 @@ def material(name, rgb, rough=.55, metal=0, painted=False, wire=0, reduce_glare=
         bs.inputs['Specular IOR Level'].default_value = .1
     base = None
     if painted:
-        base = nodes.new('ShaderNodeVertexColor').outputs['Color']
+        paint = nodes.new('ShaderNodeVertexColor')
+        base = paint.outputs['Color']
+        if faded:
+            link(paint.outputs['Alpha'], bs.inputs['Alpha'])
     if maps:
         def sampler(key, colour=False):
             tex = nodes.new('ShaderNodeTexImage')
@@ -129,6 +145,8 @@ def material(name, rgb, rough=.55, metal=0, painted=False, wire=0, reduce_glare=
             link(bump.outputs['Normal'], bs.inputs['Normal'])
             bs.inputs['Sheen Weight'].default_value = .045
             bs.inputs['Sheen Roughness'].default_value = .85
+    for key, value in (film or {}).items():
+        bs.inputs[FILM[key]].default_value = value
     if wire:
         edges = nodes.new('ShaderNodeWireframe')
         edges.use_pixel_size = True
@@ -180,9 +198,9 @@ def render(path):
     s.render.engine = 'CYCLES'
     s.cycles.device = 'CPU' if device == 'CPU' else 'GPU'
     s.cycles.samples = int(os.getenv('PLATE_SAMPLES', '72'))
-    s.cycles.max_bounces = 5
+    s.cycles.max_bounces = 8
     s.cycles.transparent_max_bounces = 24
-    s.cycles.diffuse_bounces = 2
+    s.cycles.diffuse_bounces = 4
     s.cycles.use_denoising = True
     s.cycles.denoiser = 'OPENIMAGEDENOISE'
     s.cycles.use_adaptive_sampling = True
@@ -247,12 +265,13 @@ def render(path):
     for part in frame['meshes']:
         name = part['material']
         mat = material(name, part['rgb'], part['rough'], part['metal'], bool(part['colors']),
-                       frame.get('wire', 0), frame.get('reduceGlare', False), part.get('maps'))
+                       frame.get('wire', 0), frame.get('reduceGlare', False), maps=part.get('maps'), film=part.get('film'),
+                       faded=min(part['colors'][3::4], default=1) < 1)
         obj = mesh(name, np.array(part['positions']).reshape(-1, 3).tolist(),
                    np.array(part['indices']).reshape(-1, 3).tolist(), mat)
         if name == 'Human_skin' and frame.get('rake'):
             smooth_seams(obj.data, part)
-        if name == 'Human_cornea':
+        if name in ('Human_cornea', 'Human_tear'):
             obj.visible_shadow = False
         if part['colors']:
             paint = obj.data.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT')

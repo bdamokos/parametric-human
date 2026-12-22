@@ -7,6 +7,8 @@ import { BufferGeometry, Float32BufferAttribute, MeshBasicMaterial, Ray, Vector3
 import { assembleHuman, bindGarment, createHelperDriver, fittedPositions, transferSkin } from 'parametric-human';
 import { parseGLB, verifyAsset } from 'parametric-human/node';
 import { evaluateLocomotionPose, evaluateSitToStandPose, planFootsteps, planSitToStand, solveHandChain } from 'parametric-human/solvers';
+import { eyeShape } from '../src/optics/anatomy.mjs';
+import { sight } from './support/sight.mjs';
 
 const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : [];
@@ -60,11 +62,14 @@ function openings({ geometry: { index: { array } } }) {
 // Shares of the stature in the ANSUR II survey, as mean and standard deviation.
 // docs/anthropometry.md explains the sample and the conversion to joint centres.
 const survey = {
-  female: { shoulderHeight: [.7992, .0086], upperarm: [.1604, .0064], lowerarm: [.1555, .0051], hand: [.1081, .0038],
+  female: { eyeHeight: [.9332, .0045], shoulderHeight: [.7992, .0086], upperarm: [.1604, .0064], lowerarm: [.1555, .0051], hand: [.1081, .0038],
     thigh: [.2329, .0101], calf: [.2437, .0095], fingertipHeight: [.3752, .0117], span: [1.0066, .0232] },
-  male: { shoulderHeight: [.8007, .0096], upperarm: [.1622, .0061], lowerarm: [.1609, .0051], hand: [.1081, .0038],
+  male: { eyeHeight: [.9350, .0049], shoulderHeight: [.8007, .0096], upperarm: [.1622, .0061], lowerarm: [.1609, .0051], hand: [.1081, .0038],
     thigh: [.2334, .0115], calf: [.2372, .0076], fingertipHeight: [.3695, .0122], span: [1.0262, .0235] },
 };
+
+// Distance between the pupils in the same survey, in metres.
+const pupils = { female: [.0602, .0032], male: [.0633, .0031] };
 
 // The same shares, measured on a figure. The hand ends at the skin of the fingertip.
 function proportions(human) {
@@ -80,7 +85,7 @@ function proportions(human) {
   const upperarm = gap('upperarm_l', 'lowerarm_l'), lowerarm = gap('lowerarm_l', 'hand_l'), span = tip.x - right;
   human.setPose({ surfaceY: 0 });
   const shoulderHeight = at(bones.upperarm_l).y;
-  const metres = { shoulderHeight, upperarm, lowerarm, hand, thigh: gap('thigh_l', 'calf_l'), calf: gap('calf_l', 'foot_l'),
+  const metres = { eyeHeight: at(bones.eye_l).y, shoulderHeight, upperarm, lowerarm, hand, thigh: gap('thigh_l', 'calf_l'), calf: gap('calf_l', 'foot_l'),
     fingertipHeight: shoulderHeight - upperarm - lowerarm - hand, span };
   return Object.fromEntries(Object.entries(metres).map(([name, value]) => [name, value / human.meta.nativeHeight]));
 }
@@ -122,6 +127,8 @@ for (const file of files) {
       // 95% of adults lie within two standard deviations.
       assert.ok(Math.abs(z) < 2, `${name} is ${share.toFixed(4)} of the stature, ${z.toFixed(1)} standard deviations from the survey`);
     }
+    const { l, r } = meta.eyes, [mean, deviation] = pupils[meta.family], apart = Math.abs(l[0] - r[0]);
+    assert.ok(Math.abs(apart - mean) < deviation, `the pupils are ${1e3 * apart} mm apart`);
   });
 
   test(file + ' rejects tampering', () => {
@@ -135,8 +142,8 @@ for (const file of files) {
     for (const point of [[.4, meta.nativeHeight, .9], [-1, .4, 1.5]]) {
       human.setPose({ surfaceY: 0, gaze: point });
       for (const s of ['l', 'r']) {
-        const bone = human.bones['eye_' + s], axis = new Vector3(0, 1, 0).transformDirection(bone.matrixWorld);
-        assert.ok(axis.angleTo(new Vector3(...point).sub(at(bone))) < 2e-3, s + ' misses ' + point);
+        const bone = human.bones['eye_' + s];
+        assert.ok(sight(human, s).angleTo(new Vector3(...point).sub(at(bone))) < 2e-3, s + ' misses ' + point);
       }
     }
   });
@@ -148,15 +155,25 @@ for (const file of files) {
       const fitted = fittedPositions(eyes), { skeleton } = human;
       for (const s of ['l', 'r']) {
         const pivot = new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(human.bones['eye_' + s])].clone().invert());
+        const shape = eyeShape(meta.eyes);
         let checked = 0;
         for (let i = 0; i < fitted.length; i += 3) {
           if ((fitted[i] > 0) !== (s === 'l')) continue;
           const d = Math.hypot(fitted[i] - pivot.x, fitted[i + 1] - pivot.y, fitted[i + 2] - pivot.z);
-          assert.ok(Math.abs(d - meta.eyes.radius) < 5e-5, name + ' ' + s + ' ' + d);
+          assert.ok(Math.abs(d - shape.reach((fitted[i + 2] - pivot.z) / d)) < 5e-5, name + ' ' + s + ' ' + d);
           checked++;
         }
         assert.ok(checked > 100);
       }
+    }
+  });
+
+  test(file + ' carries the same face on a taller body', () => {
+    const [low, high] = [0, 1].map(height_delta => fittedPositions(bodies(figure({ morphs: { height_delta } }))[0]));
+    const top = low.reduce((best, v, i) => i % 3 === 1 && v > low[best] ? i : best, 1), rise = high[top] - low[top];
+    for (let i = 0; i < low.length; i += 3) if (low[i + 1] > low[top] - .2) {
+      const moved = Math.hypot(high[i] - low[i], high[i + 1] - low[i + 1] - rise, high[i + 2] - low[i + 2]);
+      assert.ok(moved < 2e-4, 'vertex ' + i / 3 + ' moves ' + moved);
     }
   });
 

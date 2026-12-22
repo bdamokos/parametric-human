@@ -175,15 +175,15 @@ export function pupilDiameter(luminance, { age = 28.58, fieldDegrees = 60, eyes 
   return sd + (clamp(age, 20, 83) - 28.58) * (.02132 - .009562 * sd);
 }
 
-// The package's pupilSize is the pupil radius over the iris radius before
-// refraction. The cornea magnifies the pupil by about 1.13.
-export function pupilSizeFor(diameter, { irisDiameter = 11.8 } = {}) {
+// `pupilSize` is the share of the visible iris that the pupil fills, both as
+// seen through the cornea. So is the entrance pupil that is measured.
+export function pupilSizeFor(diameter, { irisDiameter = 11.5 } = {}) {
   positive(diameter, 'pupil diameter');
   positive(irisDiameter, 'iris diameter');
-  return clamp(diameter / 1.13 / irisDiameter, .15, .85);
+  return clamp(diameter / irisDiameter, .15, .85);
 }
 
-const pupilDefaults = { age: 28.58, fieldDegrees: 60, eyes: 2, irisDiameter: 11.8,
+const pupilDefaults = { age: 28.58, fieldDegrees: 60, eyes: 2, irisDiameter: 11.5,
   latency: .25, constrict: .3, dilate: 1.5 };
 function pupilModel(options) {
   const o = { ...pupilDefaults, ...options };

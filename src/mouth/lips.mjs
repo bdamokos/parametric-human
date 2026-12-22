@@ -1,0 +1,324 @@
+// Lips that meet, seal and rest on the teeth. Works in millimetres in the frame
+// of the mouth: x to the left, a backwards, h up.
+//
+// The second UV set of the body is a polar chart of the mouth. Its angle runs
+// round the opening. Its radius is the distance along the skin from the line
+// where the lips meet. The chart cuts both lips into columns, and each column
+// is a cross-section from the lining to the skin around the lip.
+import { BufferAttribute, Vector3 } from 'three';
+import { markMoved } from '../shared/lowest.mjs';
+
+const { abs, cos, max, min, PI } = Math;
+const COLUMNS = 17, ROWS = [-14, -11, -8.5, -6.5, -5, -3.5, -2.2, -1, 0, 1, 2.2, 3.5, 5, 6.5, 8.5, 11, 14], SEAM = ROWS.indexOf(0);
+const K = ROWS.length, REACH = 60, SPAN = 60;
+export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
+const SKIN = .25;   // Clearance to the teeth.
+const PRESS = [.25, 1.2]; // Closed lips overlap by this much at each level of detail.
+const FIRM = .7;   // A sealing lip presses this much harder.
+const CLING = 1.1;  // Moist lips part only beyond this gap.
+const STRETCH = 15; // The longest gap that lips can close.
+const UPPER_SHARE = .3;
+
+export const smooth = (a, b, x) => {
+  const t = min(1, max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+// Chart coordinates of a vertex: distance in mm, angle as cosine and sine.
+function chartAt(uv, i) {
+  const u = (uv.getX(i) - .5) * 4, v = (.5 - uv.getY(i)) * 4, r = Math.hypot(u, v);
+  return r > 2.5 ? null : [(r - 1) * SPAN, u / r, v / r, u, v];
+}
+
+const charts = new WeakMap();
+
+// The columns as barycentric samples of the mesh, and the vertices around them.
+function readChart(geometry) {
+  const { uv1, position } = geometry.attributes;
+  if (charts.has(uv1)) return charts.get(uv1);
+  const ids = [], at = [], lookup = new Int32Array(position.count).fill(-1);
+  for (let i = 0; i < position.count; i++) {
+    const c = chartAt(uv1, i);
+    if (!c || c[0] > REACH || c[0] < -45) continue;
+    lookup[i] = ids.length;
+    ids.push(i);
+    at.push(c);
+  }
+  const samples = new Int32Array(2 * COLUMNS * K * 3).fill(-1), shares = new Float64Array(samples.length);
+  const goals = [];
+  for (let side = 0; side < 2; side++) for (let j = 0; j < COLUMNS; j++) for (let k = 0; k < K; k++) {
+    const angle = PI * (j + .5) / COLUMNS, r = 1 + ROWS[k] / SPAN;
+    goals.push([r * cos(angle), (side ? -1 : 1) * r * Math.sin(angle)]);
+  }
+  // A subdivided body closes its lips exactly like the plain one.
+  const { array } = geometry.userData.sourceIndex ?? geometry.index;
+  for (let f = 0; f < array.length; f += 3) {
+    const a = lookup[array[f]], b = lookup[array[f + 1]], c = lookup[array[f + 2]];
+    if (a < 0 || b < 0 || c < 0) continue;
+    const [, , , ax, ay] = at[a], [, , , bx, by] = at[b], [, , , cx, cy] = at[c];
+    const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    if (abs(area) < 1e-12) continue;
+    const x0 = min(ax, bx, cx), x1 = max(ax, bx, cx), y0 = min(ay, by, cy), y1 = max(ay, by, cy);
+    if (x0 > 1.25 || x1 < -1.25 || y0 > 1.25 || y1 < -1.25) continue;
+    for (let g = 0; g < goals.length; g++) {
+      const [x, y] = goals[g];
+      if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+      const v = ((x - ax) * (cy - ay) - (y - ay) * (cx - ax)) / area, w = ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / area;
+      if (v < -1e-4 || w < -1e-4 || v + w > 1.0001) continue;
+      samples.set([a, b, c], 3 * g);
+      shares.set([1 - v - w, v, w], 3 * g);
+    }
+  }
+  if (samples.includes(-1)) throw new Error('The lip chart has holes');
+  const chart = { ids, d: at.map(c => c[0]), across: at.map(c => c[1]), up: at.map(c => c[2]), samples, shares };
+  charts.set(uv1, chart);
+  return chart;
+}
+
+export function prepareLips(mesh, positions, names, toMouth, lod) {
+  const press = PRESS[lod];
+  const chart = readChart(mesh.geometry), { ids } = chart, n = ids.length;
+  const rest = new Float64Array(3 * n), p = new Vector3(), m = toMouth.elements;
+  ids.forEach((i, v) => p.fromArray(positions, 3 * i).applyMatrix4(toMouth).toArray(rest, 3 * v));
+  // Morph targets that reach the mouth, turned into the same frame.
+  const deltas = new Map();
+  for (const name of names) {
+    const index = mesh.morphTargetDictionary[name], source = mesh.geometry.morphAttributes.position[index]?.array;
+    if (!source) continue;
+    const delta = new Float32Array(3 * n);
+    let size = 0;
+    for (let v = 0; v < n; v++) {
+      const i = 3 * ids[v], x = source[i], y = source[i + 1], z = source[i + 2];
+      if (!x && !y && !z) continue;
+      for (let c = 0; c < 3; c++) size = max(size, abs(delta[3 * v + c] = m[c] * x + m[4 + c] * y + m[8 + c] * z));
+    }
+    if (size > .02) deltas.set(name, delta);
+  }
+  // Where each vertex sits between two columns, and how far a lip carries it.
+  const place = new Float32Array(n), top = new Float32Array(n);
+  for (let v = 0; v < n; v++) {
+    place[v] = min(COLUMNS - 1.001, max(0, Math.acos(min(1, max(-1, chart.across[v]))) / PI * COLUMNS - .5));
+    // The lips part along a line, and share the skin around the corners.
+    const blend = .02 + .16 * smooth(0, 7, abs(chart.d[v]));
+    top[v] = smooth(-blend, blend, chart.up[v]);
+  }
+  const position = mesh.geometry.attributes.position;
+  const { uv1 } = mesh.geometry.attributes, distance = new Float32Array(uv1.count);
+  for (let i = 0; i < distance.length; i++) distance[i] = chartAt(uv1, i)?.[0] ?? 99;
+  mesh.geometry.setAttribute('lipDistance', new BufferAttribute(distance, 1));
+  const level = {
+    mesh, chart, rest, deltas, place, top, n, base: position.array.slice(),
+    points: new Float64Array(3 * n), shift: new Float64Array(3 * n), profile: new Float64Array(3 * 2 * COLUMNS * K),
+    fit: null, open: new Float64Array(COLUMNS), x: new Float64Array(COLUMNS), height: new Float64Array(COLUMNS),
+  };
+  // The fitted face at rest decides how far its lips are from meeting.
+  pointsOf(level, {});
+  sections(level);
+  level.fit = Float64Array.from({ length: COLUMNS }, (_, j) => -gapAt(level, j) - press);
+  return level;
+}
+
+function pointsOf(level, weights) {
+  const { points, rest, deltas } = level;
+  points.set(rest);
+  for (const name in weights) {
+    const w = weights[name], delta = w && deltas.get(name);
+    if (delta) for (let i = 0; i < points.length; i++) points[i] += w * delta[i];
+  }
+}
+
+function sections({ chart: { samples, shares }, points, profile }) {
+  for (let s = 0; s < samples.length; s += 3) {
+    const a = 3 * samples[s], b = 3 * samples[s + 1], c = 3 * samples[s + 2], u = shares[s], v = shares[s + 1], w = shares[s + 2];
+    for (let i = 0; i < 3; i++) profile[s + i] = u * points[a + i] + v * points[b + i] + w * points[c + i];
+  }
+}
+
+const slot = (side, j, k) => 3 * ((side * COLUMNS + j) * K + k);
+
+// Smallest vertical distance between the two lips in one column. Around the
+// corners the skin itself closes the ring, so only the red counts there.
+function gapAt({ profile }, j) {
+  const first = j < 2 || j > COLUMNS - 3 ? SEAM - 2 : 2, last = K - first;
+  let gap = Infinity;
+  for (const side of [0, 1]) for (let k = first; k < last; k++) {
+    const p = slot(side, j, k), a = profile[p + 1], h = profile[p + 2];
+    for (let q = first; q < last - 1; q++) {
+      const s = slot(1 - side, j, q), a0 = profile[s + 1], a1 = profile[s + 4];
+      if ((a0 - a) * (a1 - a) > 0) continue;
+      const t = abs(a1 - a0) < 1e-6 ? .5 : (a - a0) / (a1 - a0), other = profile[s + 2] + t * (profile[s + 5] - profile[s + 2]);
+      gap = min(gap, side ? other - h : h - other);
+    }
+  }
+  if (gap < Infinity) return gap;
+  // One lip lies wholly in front of the other.
+  return profile[slot(0, j, SEAM) + 2] - profile[slot(1, j, SEAM) + 2];
+}
+
+// Spread a list of pushes over the neighbours without losing contact.
+function even(values) {
+  const wide = values.map((v, j) => max(v, .8 * (values[j - 1] ?? v), .8 * (values[j + 1] ?? v)));
+  return wide.map((v, j) => max(values[j], .25 * (wide[j - 1] ?? v) + .5 * v + .25 * (wide[j + 1] ?? v)));
+}
+
+// How far a point must come forward to leave a row of teeth, and how far down
+// or up. Zero outside the crowns and gums.
+function inside(map, sign, x, a, h) {
+  const front = map.front.at(x, h);
+  if (!(a > front - SKIN)) return null;
+  const edge = map.edge.at(x, a);
+  return { forward: a - front + SKIN, away: edge === edge ? max(0, sign * (h - edge) + SKIN) : Infinity };
+}
+
+export function solveLips(level, weights, jaw, maps) {
+  const { profile, chart, points, shift, place, top, n } = level, { d } = chart;
+  const e = jaw.elements, { open, x: across, height } = level;
+  const seal = weights[SEAL] ?? 0, tuck = weights[TUCK] ?? 0;
+  pointsOf(level, { ...weights, [SEAL]: 0 });
+  sections(level);
+  let raised = 0;
+  if (seal) {
+    // One unit of the target closes the widest jaw. Scale it to this opening.
+    const unit = level.deltas.get(SEAL), s = chart.samples, w = chart.shares, mid = (COLUMNS - 1) / 2;
+    let wide = 0, reach = 0;
+    for (let j = mid - 2; j <= mid + 2; j++) {
+      wide += max(0, gapAt(level, j) + level.fit[j]);
+      for (const side of [0, 1]) for (let c = 0; c < 3; c++) {
+        const q = slot(side, j, SEAM) + c;
+        reach += (side ? 1 : -1) * w[q] * unit[3 * s[q] + 2];
+      }
+    }
+    raised = min(1, seal * min(1, 5 * STRETCH / max(1, wide)) * wide / reach);
+    for (let i = 0; i < points.length; i++) points[i] += raised * unit[i];
+    sections(level);
+  }
+  // Pushes per column: [upper, lower] by [forward, up].
+  const forward = [new Array(COLUMNS).fill(0), new Array(COLUMNS).fill(0)], up = [new Array(COLUMNS).fill(0), new Array(COLUMNS).fill(0)];
+  // Undo the hinge of the jaw. It only turns about x.
+  const c = e[5], s = e[6], ty = e[13], tz = e[14];
+  const own = (a, h) => [c * (a - ty) + s * (h - tz), -s * (a - ty) + c * (h - tz)];
+  // The crest of the lower lip slides back under the edges of the upper teeth.
+  const back = new Array(COLUMNS).fill(0), held = new Array(COLUMNS).fill(0);
+  let bite = Infinity;
+  if (tuck) for (let j = 0; j < COLUMNS; j++) {
+    let crest = slot(1, j, SEAM - 3);
+    for (let k = SEAM - 2; k < SEAM + 6; k++) if (profile[slot(1, j, k) + 2] > profile[crest + 2]) crest = slot(1, j, k);
+    const [a, h] = maps.upper.rim.at(profile[crest]);
+    if (!(h < 9)) continue;
+    held[j] = smooth(.05, .6, tuck) * smooth(1, .72, abs(cos(PI * (j + .5) / COLUMNS)));
+    // Only the front teeth bite. Towards the corners the lip stays outside.
+    back[j] = held[j] * smooth(15, 5, abs(profile[crest])) * min(5, max(-2, a + .3 - profile[crest + 1]));
+    up[1][j] = held[j] * min(9, h + .1 - profile[crest + 2]);
+  }
+  for (let j = 0; j < COLUMNS; j++) for (const side of [0, 1]) {
+    // The flesh behind a tucked lip gives way by itself.
+    for (let k = side && held[j] ? SEAM - 2 : 0; k < SEAM + 3; k++) {
+      const q = slot(side, j, k), x = profile[q], a = profile[q + 1] + side * back[j], h = profile[q + 2] + up[side][j];
+      const upper = inside(maps.upper, -1, x, a, h);
+      if (upper && !(side && upper.away < upper.forward)) forward[side][j] = max(forward[side][j], min(6, upper.forward));
+      const [a1, h1] = own(a, h), lower = side && inside(maps.lower, 1, x, a1, h1);
+      if (lower && lower.forward < 6) forward[side][j] = max(forward[side][j], lower.forward);
+    }
+  }
+  for (const side of [0, 1]) {
+    forward[side] = even(forward[side]);
+    if (side && tuck) forward[1] = forward[1].map((v, j) => v - back[j]);
+    for (let j = 0; j < COLUMNS; j++) for (let k = 0; k < K; k++) {
+      const q = slot(side, j, k);
+      profile[q + 1] -= forward[side][j];
+      profile[q + 2] += up[side][j];
+    }
+  }
+  // How far the tucked lip lies from the biting edge.
+  for (let j = 0; j < COLUMNS; j++) if (held[j] > .5) {
+    const [a, h] = maps.upper.rim.at(profile[slot(1, j, SEAM)]);
+    for (let k = SEAM - 4; k < SEAM + 6; k++) {
+      const q = slot(1, j, k), t = (a - profile[q + 1]) / (profile[q + 4] - profile[q + 1]);
+      if (t >= 0 && t <= 1) bite = min(bite, abs(h - profile[q + 2] - t * (profile[q + 5] - profile[q + 2])));
+    }
+  }
+  const close = new Array(COLUMNS);
+  for (let j = 0; j < COLUMNS; j++) {
+    const gap = gapAt(level, j) + level.fit[j] + FIRM * seal;
+    let left = gap < 0 ? 0 : gap * smooth(.25 * CLING, CLING, gap);
+    if (seal) left = max(left - seal * STRETCH, left * (1 - seal));
+    close[j] = gap - left;
+    open[j] = left;
+  }
+  const calm = close.map((v, j) => max(v, .25 * (close[j - 1] ?? v) + .5 * v + .25 * (close[j + 1] ?? v)));
+  for (let j = 0; j < COLUMNS; j++) {
+    const v = calm[j] - level.fit[j];
+    // A lip that is held under the teeth stays there.
+    const share = UPPER_SHARE + (.9 - UPPER_SHARE) * tuck;
+    up[0][j] -= share * v;
+    up[1][j] += (1 - share) * v;
+  }
+  const spread = 1 + .07 * max(...calm.map(abs));
+  for (let v = 0; v < n; v++) {
+    const near = smooth(26 * spread, 8, d[v]) * smooth(-24, -11, d[v]), q = 3 * v;
+    shift[q] = shift[q + 1] = shift[q + 2] = 0;
+    if (near) {
+      const j = place[v] | 0, t = place[v] - j, w = top[v];
+      const mix = list => (1 - w) * (list[1][j] * (1 - t) + list[1][j + 1] * t) + w * (list[0][j] * (1 - t) + list[0][j + 1] * t);
+      shift[q + 1] = -near * mix(forward);
+      shift[q + 2] = near * mix(up);
+    }
+    // What still touches a tooth is moved on its own.
+    if (d[v] < 3 && d[v] > -26) {
+      const x = points[q], a = points[q + 1] + shift[q + 1], h = points[q + 2] + shift[q + 2];
+      const upper = inside(maps.upper, -1, x, a, h);
+      let ahead = 0;
+      if (upper) {
+        // Under the edge or in front of it, whichever is closer.
+        const under = w0(top[v]) ? smooth(-.8, .8, upper.forward - upper.away) : 0;
+        if (under) shift[q + 2] -= under * min(3, upper.away);
+        ahead = (1 - under) * smooth(0, .7, upper.away) * min(4, upper.forward);
+      }
+      const [a1, h1] = own(a, h), lower = inside(maps.lower, 1, x, a1, h1);
+      if (lower && lower.forward < 6 && !w0(1 - top[v])) ahead = max(ahead, lower.forward);
+      shift[q + 1] -= ahead;
+    }
+  }
+  for (let j = 0; j < COLUMNS; j++) {
+    const p = slot(0, j, SEAM), q = slot(1, j, SEAM);
+    across[j] = .5 * (profile[p] + profile[q]);
+    height[j] = .5 * (profile[p + 2] + up[0][j] + profile[q + 2] + up[1][j]);
+  }
+  const depth = [0, 1].map(side => {
+    const q = slot(side, (COLUMNS - 1) / 2, SEAM) + 1;
+    return profile[q];
+  });
+  return { seal: raised, bite, open, x: across, height, depth };
+}
+
+// Belongs to the lower lip.
+const w0 = top => top < .5;
+
+// Add the solved shift to the rest shape. The morph targets go on top.
+export function writeLips(level, linear) {
+  // Another layer may have given the mesh its own copy of the positions.
+  const { position } = level.mesh.geometry.attributes;
+  const { chart: { ids }, base, shift } = level, { array } = position, m = linear.elements;
+  let first = Infinity, last = -1;
+  for (let v = 0; v < ids.length; v++) {
+    const x = shift[3 * v], y = shift[3 * v + 1], z = shift[3 * v + 2], i = 3 * ids[v];
+    for (let c = 0; c < 3; c++) {
+      const value = Math.fround(base[i + c] + m[c] * x + m[4 + c] * y + m[8 + c] * z);
+      if (array[i + c] === value) continue;
+      array[i + c] = value;
+      first = min(first, i);
+      last = max(last, i + 3);
+    }
+  }
+  if (last < 0) return;
+  // Join what an earlier frame changed and no renderer has fetched yet.
+  for (const range of position.updateRanges) {
+    first = min(first, range.start);
+    last = max(last, range.start + range.count);
+  }
+  position.clearUpdateRanges();
+  position.addUpdateRange(first, last - first);
+  const { version } = position;
+  position.needsUpdate = true;
+  markMoved(position, ids, version);
+}
