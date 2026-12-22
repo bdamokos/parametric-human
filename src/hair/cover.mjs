@@ -69,6 +69,7 @@ export function compress(point, fit, cover, slack = 0) {
   const room = depth + slack, floor = cover.rim ? Math.min(3.2 + slack, .8 * room) : .5 * room;
   if (excess <= floor) return point;
   const span = room - floor;
-  const pressed = floor + span * Math.tanh((excess - floor) / span);
+  // Levels off slowly, so that the outer layers stay apart enough to draw.
+  const over = (excess - floor) / span, pressed = floor + span * over / (1 + over ** 1.5) ** (2 / 3);
   return point.addScaledVector(u, (pressed - excess) * inside);
 }

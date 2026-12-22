@@ -83,17 +83,14 @@ function compile(shader) {
     shader.uniforms.hairShade = { value: shadeOf(lightness(this.color)) };
     shader.vertexShader = 'uniform float hairShade;\n' + motionShader + shader.vertexShader
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>
-        vec3 hairAlone = transformed, hairOwn = transformed, hairMiddle = transformed;
+        vec3 hairMiddle = transformed;
         #ifdef USE_SKINNING
           if ( hairCore != position ) {
-            mat4 nearer = bindMatrixInverse * ( boneMatX * skinWeight.x + boneMatY * skinWeight.y ) / ( skinWeight.x + skinWeight.y ) * bindMatrix;
-            hairAlone = ( nearer * vec4( position, 1.0 ) ).xyz;
-            hairOwn = ( nearer * vec4( hairCore, 1.0 ) ).xyz;
             vec4 middle = bindMatrix * vec4( hairCore, 1.0 );
             hairMiddle = ( bindMatrixInverse * ( boneMatX * middle * skinWeight.x + boneMatY * middle * skinWeight.y + boneMatZ * middle * skinWeight.z + boneMatW * middle * skinWeight.w ) ).xyz;
           }
         #endif
-        transformed = hairMoved( transformed, hairAlone, hairOwn, hairMiddle );
+        transformed = hairMoved( transformed, hairMiddle );
         #ifdef USE_SKINNING
           // The shade was measured on the hair as it was cut. It fades from
           // inner hair that has since come away from its place on the head.

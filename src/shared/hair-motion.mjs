@@ -51,7 +51,7 @@ float hairNear( vec3 world, out vec3 away ) {
   return here.w;
 }
 float hairSink() { return hairSize * ( hairMove.x < 0.0 ? .006 : min( .006, .7 * hairMove.x ) ); }
-vec3 hairMoved( vec3 at, vec3 alone, vec3 core, vec3 middle ) {
+vec3 hairMoved( vec3 at, vec3 middle ) {
   vec3 world = ( modelMatrix * vec4( at, 1.0 ) ).xyz, begin = world, away;
   if ( hairMove.y > 0.0 ) {
     vec3 r = world - hairHead, u = hairMove.y * ( hairShift + cross( hairTurn, r ) ), out_ = normalize( r );
@@ -60,16 +60,9 @@ vec3 hairMoved( vec3 at, vec3 alone, vec3 core, vec3 middle ) {
   if ( hairMove.x >= 0.0 ) {
     vec3 heart = ( modelMatrix * vec4( middle, 1.0 ) ).xyz, up;
     if ( middle != at ) {
-      float sunk = hairMove.z - hairNear( heart, up ), split = smoothstep( .002, .006, distance( middle, core ) ) * smoothstep( .0, .012, sunk );
-      if ( split > 0.0 ) {
-        // Two chains that have gone either side of a shoulder would draw a lock
-        // through it. The whole width of the lock goes with the nearer one.
-        world = mix( world, ( modelMatrix * vec4( alone, 1.0 ) ).xyz, split );
-        heart = mix( heart, ( modelMatrix * vec4( core, 1.0 ) ).xyz, split );
-        sunk = hairMove.z - hairNear( heart, up );
-      }
+      // Over a ridge the lock rests on its middle.
+      float sunk = hairMove.z - hairNear( heart, up );
       if ( sunk > 0.0 ) {
-        // Over a ridge the lock rests on its middle.
         world += up * sunk * hairSize;
         heart += up * sunk * hairSize;
       }
@@ -165,7 +158,7 @@ export function hairMotion(surface, structure = 'straight', stiff = 1) {
     else out.fill(0);
     return field[3];
   }
-  function displace(p, [room, share, level], alone, core, middle) {
+  function displace(p, [room, share, level], middle) {
     if (share > 0) {
       r.subVectors(p, head);
       u.copy(turn).cross(r).add(shift).multiplyScalar(share);
@@ -174,21 +167,15 @@ export function hairMotion(surface, structure = 'straight', stiff = 1) {
     }
     if (room >= 0) {
       let deep = 0;
-      if (core) {
-        let sunk = level - near(middle, up);
-        const split = ramp(middle.distanceTo(core), .002, .006) * ramp(sunk, 0, .012);
-        if (split > 0) {
-          p.lerp(alone, split);
-          middle.lerp(core, split);
-          sunk = level - near(middle, up);
-        }
+      if (middle) {
+        const sunk = level - near(middle, up);
         if (sunk > 0) for (const q of [p, middle]) {
           q.x += up[0] * sunk * uniforms.hairSize.value; q.y += up[1] * sunk * uniforms.hairSize.value; q.z += up[2] * sunk * uniforms.hairSize.value;
         }
       }
       let push = room - near(p, away);
       const over = .4 * min(.012, max(0, push - .003));
-      if (push > .008 && core) {
+      if (push > .008 && middle) {
         deep = ramp(push, .008, .024);
         if (near(middle, up) < 1) {
           const inside = min(0, (p.x - middle.x) * up[0] + (p.y - middle.y) * up[1] + (p.z - middle.z) * up[2]);
@@ -208,32 +195,18 @@ export function hairMotion(surface, structure = 'straight', stiff = 1) {
     return p;
   }
 
-  // A point of the bind pose where the nearer of its two chains takes it.
-  const bone = new Matrix4(), from = new Vector3();
-  function nearer(mesh, i, p) {
-    const { skinIndex, skinWeight } = mesh.geometry.attributes, { bones, boneInverses } = mesh.skeleton;
-    const a = skinWeight.getX(i), b = skinWeight.getY(i);
-    from.copy(p).applyMatrix4(mesh.bindMatrix);
-    p.set(0, 0, 0);
-    for (const [k, w] of [[skinIndex.getX(i), a], [skinIndex.getY(i), b]]) {
-      if (w) p.addScaledVector(r.copy(from).applyMatrix4(bone.multiplyMatrices(bones[k].matrixWorld, boneInverses[k])), w / (a + b));
-    }
-  }
-
   // Puts a mesh on the springs and the surface, with `move` as its
   // `hairMove` attribute, until the returned function is called.
   function attach(mesh) {
-    const { material } = mesh, base = mesh.isSkinnedMesh ? SkinnedMesh.prototype : Mesh.prototype, toLocal = new Matrix4(), alone = new Vector3(), core = new Vector3(), middle = new Vector3();
+    const { material } = mesh, base = mesh.isSkinnedMesh ? SkinnedMesh.prototype : Mesh.prototype, toLocal = new Matrix4(), styled = new Vector3(), middle = new Vector3();
     mesh.getVertexPosition = (i, target) => {
       const { hairMove, hairCore } = mesh.geometry.attributes;
       base.getVertexPosition.call(mesh, i, target);
       if (!hairMove) return target;
-      const chained = hairCore && !core.fromBufferAttribute(hairCore, i).equals(alone.fromBufferAttribute(mesh.geometry.attributes.position, i));
-      if (chained) {
-        mesh.applyBoneTransform(i, middle.copy(core)).applyMatrix4(mesh.matrixWorld);
-        for (const p of [alone, core]) nearer(mesh, i, p);
-      }
-      return displace(target.applyMatrix4(mesh.matrixWorld), [hairMove.getX(i), hairMove.getY(i), hairMove.getZ(i)], alone, chained ? core : null, middle).applyMatrix4(toLocal.copy(mesh.matrixWorld).invert());
+      // The middle of a lock that a chain carries as a whole.
+      const chained = hairCore && !middle.fromBufferAttribute(hairCore, i).equals(styled.fromBufferAttribute(mesh.geometry.attributes.position, i));
+      if (chained) mesh.applyBoneTransform(i, middle).applyMatrix4(mesh.matrixWorld);
+      return displace(target.applyMatrix4(mesh.matrixWorld), [hairMove.getX(i), hairMove.getY(i), hairMove.getZ(i)], chained ? middle : null).applyMatrix4(toLocal.copy(mesh.matrixWorld).invert());
     };
     if (material.userData.hair) {
       material.userData.hair.motion = uniforms;
