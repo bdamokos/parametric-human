@@ -4,6 +4,7 @@
 // it, and passes the result to the shell, its lining and its trims together.
 // The solve starts from the posed pattern, so it depends on the pose alone.
 import { MathUtils, Matrix4, Vector3 } from 'three';
+import { seatedCloth } from './seated.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
 const pitch = .019, cell = .022;
@@ -187,10 +188,10 @@ function triangleField(faces, points) {
 // around its place on the tube. Height over the face plays no part, so the
 // shell, its lining, a placket and a pocket all move as one thickness.
 const slots = 9;
-function net(meshes, belt, isArm, cut, closed) {
+function net(meshes, belt, isArm, cut, closed, top = belt + blend[1]) {
   const parts = meshes.map(mesh => {
     const array = cut.get(mesh), ids = [];
-    for (let i = 0; i < array.length / 3; i++) if (array[3 * i + 1] < belt + blend[1] && !isArm(mesh, i)) ids.push(i);
+    for (let i = 0; i < array.length / 3; i++) if (array[3 * i + 1] < top && !isArm(mesh, i)) ids.push(i);
     return { mesh, ids: Uint32Array.from(ids) };
   }).filter(part => part.ids.length);
   const count = parts.reduce((sum, { ids }) => sum + ids.length, 0), rest = new Float64Array(3 * count), faces = [];
@@ -210,7 +211,7 @@ function net(meshes, belt, isArm, cut, closed) {
   }
   if (bottom > belt - .03) return null;
 
-  const cols = 64, fine = .003, top = belt + blend[1], levels = Math.ceil((top - bottom) / fine) + 1;
+  const cols = 64, fine = .003, levels = Math.ceil((top - bottom) / fine) + 1;
   const turnOf = i => {
     const a = Math.atan2(rest[3 * i], rest[3 * i + 2] - axis) / (2 * Math.PI) * cols - .5;
     return a < 0 ? a + cols : a;
@@ -417,11 +418,11 @@ function net(meshes, belt, isArm, cut, closed) {
 }
 
 // The clothes that can meet the hanging cloth, by their height in the pattern.
-function innerSurface(meshes, low, high, cut, isArm) {
+function innerSurface(meshes, low, high, cut, isArm, whole = false) {
   const parts = [], faces = [];
   let count = 0;
   for (const mesh of meshes) {
-    const array = cut.get(mesh), index = cornersOf(mesh, array);
+    const array = cut.get(mesh), index = whole && mesh.geometry.userData.fullIndex?.array || cornersOf(mesh, array);
     const map = new Int32Array(array.length / 3).fill(-1), ids = [];
     for (let k = 0; k < index.length; k += 3) {
       const face = [index[k], index[k + 1], index[k + 2]];
@@ -439,17 +440,33 @@ function innerSurface(meshes, low, high, cut, isArm) {
   return { parts, points, faces, field: triangleField(Uint32Array.from(faces), points) };
 }
 
-function contact(figure, level, panels, cut, closed) {
+// Where the clothes beneath reach on each limb, in the pattern.
+function reachOf({ parts, points }, cut, { bones }) {
+  const group = bones.map(({ name }) => /^thigh_half/.test(name) ? [['pelvis', .5], [name.replace('_half', ''), .5]]
+    : /^calf_half/.test(name) ? [[name.replace('calf_half', 'thigh'), .5], [name.replace('_half', ''), .5]]
+      : /^(thigh|calf)_/.test(name) ? [[name, 1]] : /^(foot|toe|ball)/.test(name) ? [] : [['pelvis', 1]]);
+  const rest = new Float64Array(points.length), owner = [];
+  for (const { mesh, ids, at } of parts) ids.forEach((i, v) => {
+    for (let a = 0; a < 3; a++) rest[at + 3 * v + a] = cut.get(mesh)[3 * i + a];
+    const { skinIndex, skinWeight } = mesh.geometry.attributes, sum = {};
+    for (let j = 0; j < 4; j++) for (const [name, w] of group[skinIndex.getComponent(i, j)]) sum[name] = (sum[name] ?? 0) + w * skinWeight.getComponent(i, j);
+    owner[at / 3 + v] = sum;
+  });
+  return { points: rest, weightsOf: (i, name) => owner[i][name] ?? 0 };
+}
+
+function contact(figure, level, panels, cut, closed, skirt) {
   const { skeleton, bones } = figure;
   const garments = figure.lod[level].filter(isGarment);
   // The shirt in the opening of a coat stays tucked in on the body.
   const shirts = new Set(panels.flatMap(({ kind, data }) => kind === 'lapels' ? data.layers : []));
   const outside = garments.some(m => slotOf(m) === 'outerwear') ? 'outerwear' : 'top';
-  const top = garments.filter(m => slotOf(m) === outside && !shirts.has(m));
-  const inner = garments.filter(m => slotOf(m) !== outside && /^(top|bottom)$/.test(slotOf(m)));
+  const top = skirt ? [skirt.mesh] : garments.filter(m => slotOf(m) === outside && !shirts.has(m));
+  const inner = skirt ? [] : garments.filter(m => slotOf(m) !== outside && /^(top|bottom)$/.test(slotOf(m)));
   // With nothing worn below, the lap is bare.
   if (!inner.some(m => slotOf(m) === 'bottom')) inner.push(...figure.lod[level].filter(isSkin));
-  const belt = new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(bones.spine_01)].clone().invert()).y + .012;
+  const belt = skirt ? skirt.data.fit.belt : new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(bones.spine_01)].clone().invert()).y + .012;
+  const fade = skirt ? [-.13, -.03] : blend;
   const limb = skeleton.bones.map(b => /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name));
   const isArm = ({ geometry: { attributes: { skinIndex, skinWeight } } }, i) => {
     let sum = 0;
@@ -458,7 +475,7 @@ function contact(figure, level, panels, cut, closed) {
   };
   if (!inner.length || !top.length) return null;
   // A tucked top ends at the waistband and has nothing beneath it.
-  const cloth = net(top, belt, isArm, cut, closed);
+  const cloth = net(top, belt, isArm, cut, closed, skirt ? belt - .02 : undefined);
   if (!cloth) return null;
   const { parts, count, trims, near, share, tucked, bodice, samples, outward, corners, mix, pattern, cols, straight, edges, hinges, ring, cells } = cloth;
   const under = innerSurface(inner, cloth.bottom - .46, belt + blend[1], cut, isArm), size = pattern.length / 3;
@@ -470,12 +487,15 @@ function contact(figure, level, panels, cut, closed) {
   // The posed pattern and the settled net, with a normal at every node.
   const start = new Float64Array(3 * size), now = new Float64Array(3 * size), before = new Float64Array(3 * size);
   const from = new Float64Array(3 * size), facing = new Float64Array(3 * size), knots = new Float64Array(21 * size);
-  const free = Float64Array.from({ length: size }, (_, j) => 1 - smoothstep(pattern[3 * j + 1] - belt, ...blend));
+  const free = Float64Array.from({ length: size }, (_, j) => 1 - smoothstep(pattern[3 * j + 1] - belt, ...fade));
   // The back of a coat is held between the wearer and the seat, so it neither
   // falls nor gives way there.
   const ahead = free.map((_, j) => smoothstep(pattern[3 * j + 2], -.085, -.02));
   const slack = free.map((f, j) => f * ahead[j] * smoothstep(belt - pattern[3 * j + 1], -.09, .02));
   const held = ahead.map((t, j) => (1 - t) * smoothstep(belt - pattern[3 * j + 1], .03, .10));
+  const seat = globalThis.OLD_LAP ? null : seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, give: skirt?.data.flared ? 1.25 : 1.02, stiff: .3,
+    parted: j => closed && Math.hypot(...[0, 1, 2].map(a => pattern[3 * (j % cols === cols - 1 ? j + 1 - cols : j + 1) + a] - pattern[3 * j + a])) > .045 }, reachOf(innerSurface([...inner, ...figure.lod[level].filter(isSkin)], cloth.bottom - .46, belt + blend[1], cut, isArm, true), cut, skeleton));
+  if (seat) held.fill(0);
   const loose = Int32Array.from(free.keys().filter(j => free[j]));
   // A link pulls both its ends in proportion to their freedom. One between
   // two held nodes never moves.
@@ -890,19 +910,23 @@ function contact(figure, level, panels, cut, closed) {
     now.set(start);
     normals(start, from);
     facing.set(from);
-    if (amount) lay();
+    const posed = seat?.pose(now);
+    if (amount && !seat) lay();
     // Look for contact around the cloth both as posed and as laid.
     box.fill(Infinity, 0, 3).fill(-Infinity, 3);
     for (let s = 0; s < outward; s += 3) if (!samples[s + 2]) around(points, 3 * samples[s], 0);
-    if (amount) for (let k = 0; k < now.length; k += 3) around(now, k, .02);
+    if (amount || posed) for (let k = 0; k < now.length; k += 3) around(now, k, .02);
     under.field.build(box);
-    if (amount) {
+    if (posed) {
+      normals(now, facing);
+      rotate();
+    } else if (amount && !seat) {
       drape(amount, up.set(0, -1, 0).transformDirection(spineFrame.copy(figure.root.matrixWorld).invert()).toArray());
       normals(now, facing);
       rotate();
     }
-    const touching = measure(amount > 0);
-    if (!touching && !amount) return false;
+    const touching = measure(amount > 0 || posed);
+    if (!touching && !amount && !posed) return false;
     if (touching) {
       separate();
       normals(now, facing);
@@ -1084,17 +1108,25 @@ export function layerContact(figure, panels, nets = {}, cut = new Map()) {
       settled.forEach((shown, other) => {
         if (!shown || other === level || other === first) return;
         states[other]?.restore();
+        states[other + '-lap']?.restore();
         settled[other] = false;
       });
       if (settled[level]) return;
       if (!settled.includes(true)) first = level;
       settled[level] = true;
       const key = level + (part ? '-parted' : '');
+      const skirt = globalThis.OLD_LAP ? null : panels.find(p => p.kind === 'skirt' && figure.lod[level].includes(p.mesh));
+      if (skirt) {
+        const lap = level + '-lap';
+        if (!(lap in nets)) nets[lap] = contact(figure, level, panels, cut, undefined, skirt);
+        states[lap] ??= nets[lap]?.();
+        states[lap]?.settle();
+      }
       if (!(key in nets)) nets[key] = part ? contact(figure, level, panels, part(cut), cut) : contact(figure, level, panels, cut);
       states[key] ??= nets[key]?.();
       states[key]?.settle();
     },
-    hold(level) { states[level]?.hold(); },
+    hold(level) { states[level]?.hold(); states[level + '-lap']?.hold(); },
     resume() { each(state => state.resume()); },
     restore() {
       settled.length = 0;

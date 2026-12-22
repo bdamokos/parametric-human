@@ -133,6 +133,7 @@ function lapFit(figure, mesh, fit, cloth, wrap) {
       active = false;
     },
     afterPose({ pose }) {
+      if (!globalThis.OLD_LAP) return;
       const { joints = {} } = pose;
       const lift = min(joints.hip_l?.raise ?? 0, joints.hip_r?.raise ?? 0);
       const flex = min(joints.knee_l?.flex ?? 0, joints.knee_r?.flex ?? 0);

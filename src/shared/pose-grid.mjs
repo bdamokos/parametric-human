@@ -20,7 +20,7 @@ export function poseGrid(axes, solve) {
       let i = 0;
       while (i < knots.length - 2 && v > knots[i + 1]) i++;
       cell[a] = i;
-      part[a] = knots.length > 1 ? Math.min(1, Math.max(0, (v - knots[i]) / (knots[i + 1] - knots[i]))) : 0;
+      part[a] = knots.length > 1 ? Math.min(1, Math.max(0, (v - knots[i]) / (knots[i + 1] - knots[i]) * 1.08 - .04)) : 0;
     }
     const at = new Int32Array(axes.length);
     for (let c = 0; c < 1 << axes.length; c++) {

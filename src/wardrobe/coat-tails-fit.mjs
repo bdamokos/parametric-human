@@ -175,6 +175,7 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
       active = false;
     },
     afterPose({ pose }) {
+      if (!globalThis.OLD_LAP) return;
       const { hip_l: l = {}, hip_r: r = {} } = pose.joints ?? {};
       const left = l.raise ?? 0, right = r.raise ?? 0;
       const outL = l.abduct ?? 0, outR = r.abduct ?? 0;
