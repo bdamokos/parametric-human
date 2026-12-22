@@ -41,7 +41,7 @@ If there is no way, `planDrive` throws a `RangeError` with a `reason`: `'start'`
 `sampleDrive(plan, seconds)` gives the vehicle without a figure:
 
 - `position`, `quaternion`, `yaw`, `pitch`, `roll`, `speed`, `turning`, `distance`, and `axle`, the point on the route
-- `wheels` with the `spin` and `steer` of each, and `parts` with the joystick, tiller and levers
+- `wheels` with the `spin` and `steer` of each, and `parts` with the joystick, tiller and levers, which turn about their own axes
 - `control`: `{ forward, right }` as shares of the stick's travel, or `{ tiller, lever }`
 - `held`: how far each hand is on its control, from 0 to 1, and `phase`: `resting`, `taking`, `driving`, `waiting` or `releasing`
 - `look`: the `point` that the eyes are on
@@ -83,7 +83,7 @@ planPropel({ rider: human, route: points, startYaw: start.yaw });
 
 1. **The way.** Points are joined by straights and bends. With a goal, a search over straights, bends, reversing and turns on the spot tries [Reeds–Shepp](https://doi.org/10.2140/pjm.1990.145.367) curves to the end.
 2. **The hand.** Each piece needs a few movements of the hand, each one quick and smooth. The motor follows 0.12 s after the joystick and takes 0.45 s or more for a change of speed. A tiller turns the front wheels directly. The lengths of the pieces are then solved again, so that the vehicle comes back to every line and stops on the goal in spite of the delay.
-3. **Small corrections.** Every few seconds on a straight the hand drifts about a centimetre off the line and steers back.
+3. **Small corrections.** Every few seconds on a straight the hand drifts about a centimetre off the line and steers back, and less than that where `free` leaves no room for it.
 4. **Wheels.** They roll as far as the floor passes under them. Casters swing round when the direction changes. Steered wheels turn round one common centre.
 5. **Grip.** The fingers close until this figure's own skin touches the knob, the bar and the thumb lever. While a stick tilts, the skin stays on the same spots of the knob. While a bar turns, the palms swivel on the grips to keep the wrists in range. Where the inner wrist cannot follow, that hand lets go and comes back later.
 6. **Trunk and arms.** The trunk leans and turns only as far as the arms need, and gives with starts, stops, bends and ramps like that of a [passenger](pushing.md#seat-a-passenger).
