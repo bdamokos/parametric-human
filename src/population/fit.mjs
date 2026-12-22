@@ -106,8 +106,9 @@ function solve(a, b) {
 // of a person's dimensions: the others stay as the base has them. `recipe` adds
 // hair, clothes and face, for example from appearanceOf. Returns the finished
 // recipe, the figure's own dimensions, their difference from the person, and
-// the names of those further off than twice the survey's tolerance.
-export function fitPerson(base, { age, dimensions }, { posture = 'any', recipe: look = {}, steps = 4 } = {}) {
+// the names of those further off than twice the survey's tolerance. `first`
+// names the dimensions a design depends on: the others give way to them.
+export function fitPerson(base, { age, dimensions }, { posture = 'any', first = [], recipe: look = {}, steps = 4 } = {}) {
   if (!Object.hasOwn(POSTURES, posture)) throw new RangeError('Unknown posture ' + posture + ', only ' + Object.keys(POSTURES).join(', '));
   const aside = new Set(POSTURES[posture]);
   const { names, slope, mass } = prepareFit(base);
@@ -115,6 +116,8 @@ export function fitPerson(base, { age, dimensions }, { posture = 'any', recipe: 
     if (!(name in TOLERANCE) && name !== 'bmi' && name !== 'weight') throw new RangeError('Unknown dimension ' + name);
     if (!(value > 0)) throw new TypeError('Expected a positive ' + name);
   }
+  const strange = first.find(name => !names.includes(name));
+  if (strange) throw new RangeError('Unknown dimension ' + strange + ' in first');
   const want = { ...dimensions };
   if (!want.bmi && want.weight && want.stature) want.bmi = want.weight / want.stature ** 2;
   const rows = names.map((name, i) => ({ name, i })).filter(({ name }) => want[name]);
@@ -128,7 +131,7 @@ export function fitPerson(base, { age, dimensions }, { posture = 'any', recipe: 
     .filter(([, v]) => v).map(([name, v]) => [name, +v.toFixed(3)]));
 
   const n = COUNT, local = slope.map(row => Float64Array.from(row));
-  const tolerance = name => (name === 'bmi' ? MASS : Math.max(TOLERANCE[name], FINEST)) / (FIRST[name] ?? 1) * (aside.has(name) ? 5 : 1);
+  const tolerance = name => (name === 'bmi' ? MASS : Math.max(TOLERANCE[name], FINEST)) / (first.includes(name) ? 6.5 : FIRST[name] ?? 1) * (aside.has(name) && !first.includes(name) ? 5 : 1);
   let theta = new Float64Array(n), last, best;
   for (let round = 0; round <= steps; round++) {
     const recipe = recipeOf(theta, morphs), measured = measure(base, recipe);

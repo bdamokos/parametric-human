@@ -36,16 +36,19 @@ export const tallSlim = { heightScale: 1.03, morphs: { curvy: .2, face_narrow: 1
   upperarm: { length: 1.09, girth: .97 }, forearm: { length: .95 }, hand: { width: .99, depth: .99 }, thigh: { length: 1.13 }, shin: { length: .985, girth: .96 }, foot: { length: 1.1 },
 } };
 export const identities = [
-  {}, shortHeavy, tallSlim,
-  { build: 'soft', morphs: { height_delta: 1, face_soft: 1 } }, { build: 'muscular', age: 'older_adult', stature: 'tall', morphs: { face_narrow: 1 } },
+  {},
+  { build: 'soft', morphs: { height_delta: 1, face_soft: 1 } },
+  { build: 'muscular', age: 'older_adult', stature: 'tall', morphs: { face_narrow: 1 } },
   { build: 'lean', stature: 'short' }, { build: 'broad' }, { build: 'athletic', morphs: { height_delta: -1 } },
 ];
+export const everybody = [...identities, shortHeavy, tallSlim];
+// The first three stand for all, unless HUMAN_SWEEP is set.
+export const tried = process.env.HUMAN_SWEEP ? everybody : identities.slice(0, 3);
 const hairMeshes = meshes => meshes.filter(m => m.material.name.startsWith('Hair_'));
 const skinOf = meshes => meshes.find(m => m.material.name === contract.asset.materials.skin);
 
 // `ids` are library hairstyles. On the bases each one must clear the skin in
-// every pose of `inPoses` for the first three identities, or all eight when
-// HUMAN_SWEEP is set. `hats` repeats the check under those accessories.
+// every pose of `inPoses` on each figure of `tried`. `hats` repeats the check under those accessories.
 export function hairSuite(ids, { inPoses = ['neutral', 'turn', 'gaze'], hats = [] } = {}) {
   test('hairstyles ' + ids.join(', ') + ' attach, switch detail and dispose', () => {
     const base = syntheticHuman();
@@ -81,7 +84,7 @@ export function hairSuite(ids, { inPoses = ['neutral', 'turn', 'gaze'], hats = [
   });
   for (const file of bases) test(file + ' hair ' + ids.join(', ') + ' clears the posed skin at both LODs', async () => {
     const base = await loadHuman(join(folder, file));
-    for (const id of ids) for (const identity of identities.slice(0, process.env.HUMAN_SWEEP ? 8 : 3)) {
+    for (const id of ids) for (const identity of tried) {
       for (const accessories of [[], ...hats.map(hat => [hat])]) {
         const human = assembleHuman(base, { hair: id, quality: 'standard', accessories, ...identity });
         for (const name of inPoses) {
@@ -139,7 +142,7 @@ export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised'
   });
   for (const file of bases) test(file + ' accessories ' + label + ' clear skin and clothes in every pose', async () => {
     const base = await loadHuman(join(folder, file));
-    for (const identity of identities.slice(0, process.env.HUMAN_SWEEP ? 8 : 3)) {
+    for (const identity of tried) {
       const outfits = new Set(entries.flatMap(entry => (entry.wardrobes ?? dressed).map(JSON.stringify)));
       for (const outfit of outfits) {
         const worn = entries.filter(entry => (entry.wardrobes ?? dressed).some(w => JSON.stringify(w) === outfit));

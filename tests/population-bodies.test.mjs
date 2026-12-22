@@ -45,6 +45,14 @@ test('a body for sitting has the width that a seat needs', options, async () => 
   assert.ok(Math.abs(residuals.sittingHeight) < .012, 'sitting height ' + residuals.sittingHeight);
 });
 
+test('dimensions named first are met, also far from the average', options, async () => {
+  const base = await load('male'), reach = percentile('thumbTipReach', 95, { sex: 'male' }), person = typicalPerson({ sex: 'male', age: 45, given: { thumbTipReach: reach } });
+  const { residuals } = fitPerson(base, person, { first: ['thumbTipReach', 'hipBreadthSitting'] });
+  assert.ok(Math.abs(residuals.thumbTipReach) < .01, 'reach ' + residuals.thumbTipReach);
+  assert.ok(Math.abs(residuals.hipBreadthSitting) < .004, 'hips ' + residuals.hipBreadthSitting);
+  assert.throws(() => fitPerson(base, person, { first: ['tail'] }), /tail/);
+});
+
 test('dressed people assemble, repeat for a seed and differ from each other', options, async () => {
   const bases = { female: await load('female'), male: await load('male') }, seen = new Set();
   for (const person of samplePeople({ count: 6, age: [65, 90], seed: 4 })) {

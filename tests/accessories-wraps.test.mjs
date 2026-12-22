@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { accessorySuite, identities, poses } from './support/catalog.mjs';
+import { accessorySuite, poses, tried } from './support/catalog.mjs';
 import { crossingTest } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -35,7 +35,7 @@ for (const file of bases) {
   // Hanging forearms rest against the belt on wide hips, so they do not count.
   test(file + ' belt clears the waist and hips', async () => {
     const base = await loadHuman(join(folder, file));
-    for (const identity of identities.slice(0, process.env.HUMAN_SWEEP ? 8 : 3)) for (const wardrobe of [...indoors, jacket]) {
+    for (const identity of tried) for (const wardrobe of [...indoors, jacket]) {
       const human = assembleHuman(base, { wardrobe, accessories: ['belt'], ...identity });
       const joints = human.skeleton.bones.map(bone => bone.name);
       const trunk = (mesh, ids) => {
