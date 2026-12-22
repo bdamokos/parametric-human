@@ -100,6 +100,14 @@ test('a standard turn takes about as long, and as few stick movements, as expert
   assert.ok(time(back) > 8 && time(back) < 14 && moves(back) <= 2, `back ${time(back)}`);
 });
 
+test('a bend next to a short straight is not crept through, and keeps its radius while the speed changes', () => {
+  for (const vehicle of ['power_chair', 'scooter']) for (const route of [[[0, 0], [0, .6], [-2, .6]], [[0, 0], [0, 2], [-.6, 2]]]) {
+    const plan = planDrive({ vehicle, route, turnRadius: .59 }), k = plan.motion.marks.findIndex(m => m.kind === 'arc'), bend = plan.motion.marks[k], piece = plan.motion.pieces[k], radius = Math.abs(piece.length / piece.turn);
+    assert.ok(plan.duration < 10, `${vehicle} takes ${plan.duration.toFixed(1)} s`);
+    for (let t = bend.from + 1; t < bend.to - 1; t += .05) { const { speed, turning } = sampleDrive(plan, t), as = speed / Math.abs(turning) / radius; assert.ok(Math.abs(as - 1) < .02, `${vehicle} bends at ${as.toFixed(2)} of its radius at ${t.toFixed(2)}`); }
+  }
+});
+
 test('the way can be read by distance', () => {
   const plan = plans['a scooter that turns round in three goes'], { length } = samplePath(plan, 0), radius = plan.vehicle.base / Math.tan(plan.aid.tiller.turn * degree);
   let turned = 0, before = samplePath(plan, 0), changes = 0;

@@ -20,8 +20,9 @@ export const DRIVER = { across: .65, reverse: .55, pivot: 42 * degree, tiller: 7
 
 const rampTime = (change, limit) => Math.max(MACHINE.shortest, 1.5 * Math.abs(change) / limit);
 
-// Speeds for pieces that follow each other without a stop. Braking ends where a
-// bend begins, speeding up begins where it ends.
+// Speeds for pieces that follow each other without a stop. The speed changes
+// inside the faster of two pieces: braking ends where a bend begins, speeding up
+// begins where it ends.
 function paces(lengths, wanted, up, down) {
   const v = wanted.slice(), n = v.length, time = (a, b) => rampTime(b - a, b > a ? up : down), way = (a, b) => (a + b) / 2 * time(a, b);
   const left = i => lengths[i] - [v[i - 1] ?? 0, v[i + 1] ?? 0].reduce((sum, u, k) => sum + (u < v[i] ? k ? way(v[i], u) : way(u, v[i]) : 0), 0);
@@ -32,8 +33,12 @@ function paces(lengths, wanted, up, down) {
     const [a, b] = [v[i - 1] ?? 0, v[i + 1] ?? 0], base = Math.max(a, b), low = Math.min(a, b), top = v[i];
     v[i] = base;
     if (top > base && left(i) >= 0) v[i] = highest(base, top, u => { v[i] = u; return left(i) >= 0; });
-    // Too short even at the speed of its neighbours: the faster one gives way.
-    else v[i] = v[a > b ? i - 1 : i + 1] = highest(low, base, u => (a > b ? way(u, low) : way(low, u)) <= lengths[i]);
+    // Too short even at the speed of its neighbours: the faster one gives way
+    // where that costs little, or else changes its own speed.
+    else {
+      v[i] = highest(low, base, u => (a > b ? way(u, low) : way(low, u)) <= lengths[i]);
+      if (v[i] > .7 * base) v[a > b ? i - 1 : i + 1] = v[i];
+    }
   }
   return { v, left };
 }
@@ -82,26 +87,28 @@ function schedule(pieces, { machine, cruise, start, stopLook }) {
     }
     let now = 0;
     v.forEach((to, i) => {
-      const from = t, before = now;
-      if (to > now) { const s = seconds(now, to); speed.push({ t, seconds: s, by: way * (to - now) }); t += s; now = to; }
-      if (!base && bends[i] !== (bends[i - 1] ?? 0)) {
-        // A chair turns by the difference of its wheels: in step with the
-        // speed when it starts, and across the seam between two pieces.
-        const rate = way * to * bends[i], change = rate - (i ? way * before * bends[i - 1] : 0);
-        const s = i ? rampTime(change, MACHINE.turning) : seconds(0, to);
-        if (Math.abs(change) > 1e-9) steer.push({ t: i ? from - s / 2 : from, seconds: s, by: change });
-      }
+      const from = t, before = now, after = v[i + 1] ?? 0;
+      // A bend that is faster than what lies next to it: the bar turns first,
+      // then the scooter speeds up, and it brakes before the bar goes back.
+      const slow = (u, k) => base && bends[i] && u > 0 && u < to ? Math.min(tillerTime(k - angles[i]) / 2, .5 * left(i) / u) : 0;
+      const lead = slow(before, angles[i - 1]), trail = slow(after, angles[i + 1]);
+      t += lead;
+      // A chair turns by the difference of its wheels: across the seam between
+      // two pieces, and in step with every change of speed inside a bend.
+      const change = way * before * (bends[i] - (bends[i - 1] ?? 0)), inStep = (at, seconds, by) => { if (!base && bends[i]) steer.push({ t: at, seconds, by: by * bends[i] }); };
+      if (!base && Math.abs(change) > 1e-9) { const s = rampTime(change, MACHINE.turning); steer.push({ t: from - s / 2, seconds: s, by: change }); }
+      if (to > now) { const s = seconds(now, to), by = way * (to - now); speed.push({ t, seconds: s, by }); inStep(t, s, by); t += s; now = to; }
       if (base && i) { const s = tillerTime(angles[i] - angles[i - 1]); turnTo(from - s / 2, angles[i], s); }
       marks.push({ kind: bends[i] ? 'arc' : 'straight', from, way, turn: leg.pieces[i].turn, speed: way * to });
-      t += Math.max(0, left(i)) / to;
-      const after = v[i + 1] ?? 0;
+      t += Math.max(0, left(i) - before * lead - after * trail) / to;
       if (after < now) {
-        const s = seconds(now, after);
-        speed.push({ t, seconds: s, by: way * (after - now) });
-        if (!base && !v[i + 1] && bends[i]) steer.push({ t, seconds: s, by: -way * now * bends[i] });
+        const s = seconds(now, after), by = way * (after - now);
+        speed.push({ t, seconds: s, by });
+        inStep(t, s, by);
         t += s;
         now = after;
       }
+      t += trail;
       marks.at(-1).to = t;
     });
     angle = base ? angles.at(-1) : 0;

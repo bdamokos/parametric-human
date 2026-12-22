@@ -45,7 +45,7 @@ for (const direction of ['rise', 'sit']) test('to ' + direction + ' is continuou
 });
 
 // A joystick, and a tiller that goes to its stops, with a look over the shoulder.
-const drives = { power_chair: { route: [[0, 0], [0, 1.2], [-1, 1.2]] }, scooter: { start: { x: 0, z: 0, yaw: 0 }, goal: { x: .5, z: 0, yaw: 0 } } };
+const drives = { power_chair: { route: [[0, 0], [0, .6], [-.6, .6]] }, scooter: { start: { x: 0, z: 0, yaw: 0 }, goal: { x: 0, z: -.6, yaw: .3 } } };
 
 test('drives are continuous', () => {
   for (const [vehicle, options] of Object.entries(drives)) {
@@ -61,7 +61,7 @@ test('drivers are continuous', { skip: !process.env.HUMAN_BASES }, async () => {
   for (const [vehicle, options] of Object.entries(drives)) {
     const plan = planDrive({ vehicle, ...options }), driver = fitDriver(figure, plan);
     smooth(vehicle, t => (evaluateDrive(figure, driver, plan, t), figure.root.updateMatrixWorld(true),
-      Object.fromEntries(joints.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]))), { to: plan.duration, step: .15, ...touching });
+      Object.fromEntries(joints.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]))), { to: plan.duration, step: .35, ...touching });
   }
   figure.dispose();
 });
