@@ -99,7 +99,7 @@ export function sew(ctx, decorate) {
   const cords = [], metals = [];
   // The dinner jacket's inserts and folded hood have their own cutting lines.
   const rolled = !ctx.simple && !ctx.dinnerInsert && ['hopsack', 'melton', 'oxford'].includes(ctx.spec.weave);
-  function grid(cols, rows, at, dye, { metalness = 0, skip } = {}) {
+  function grid(cols, rows, at, dye, { metalness = 0, skip, mirrored = false } = {}) {
     const start = positions.length / 3;
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
       const u = i / cols, v = j / rows;
@@ -110,7 +110,7 @@ export function sew(ctx, decorate) {
       metals.push(typeof metalness === 'function' ? metalness(u, v) : metalness);
       if (i && j && !skip?.(i, j)) {
         const d = start + j * (cols + 1) + i, a = d - cols - 2;
-        indices.push(a, a + 1, d, a, d, d - 1);
+        indices.push(...mirrored ? [a, d, a + 1, a, d - 1, d] : [a, a + 1, d, a, d, d - 1]);
       }
     }
     if (rolled && !metalness) panelGrain(positions, uv, start, cols, rows);

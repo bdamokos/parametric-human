@@ -105,11 +105,11 @@ function lapel(ctx, cut, s) {
   }
   const first = ctx.vertexCount();
   grid(cols, rows, (u, v) => leaf(u, v), u =>
-    shade(cloth, 1.035 + .115 * sin(PI * u ** .64) - .10 * smoothstep(u, .94, 1)));
+    shade(cloth, 1.035 + .115 * sin(PI * u ** .64) - .10 * smoothstep(u, .94, 1)), { mirrored: s < 0 });
   if (!peak) {
     // The full facing follows the face around the break line. The
     // pressed double layer is visible beneath the lifted free edge.
-    grid(cols, rows, (u, v) => leaf(u, v, -.0028), u => shade(cloth, .67 + .13 * u));
+    grid(cols, rows, (u, v) => leaf(u, v, -.0028), u => shade(cloth, .67 + .13 * u), { mirrored: s > 0 });
   }
   grid(peak ? 4 : 7, rows, (u, v) => {
     const p = leaf(0, v);
@@ -164,7 +164,7 @@ function collar(ctx, cut, s, leaf) {
   // Sew the stand to the neck seam itself. The fall rolls over it and
   // covers the seam, so the stand stays under the cloth all the way round.
   grid(rows, 5, (t, v) => at(angle(0, t), .004, .0008).lerp(back(0, t), v),
-    (_, v) => shade(trim, .66 + .3 * v));
+    (_, v) => shade(trim, .66 + .3 * v), { mirrored: s < 0 });
   // The free edge spans the shoulder between coarse stations. Rest it on the
   // cloth it actually crosses rather than on the pattern line beneath.
   const top = crown(ctx.geometry);
@@ -196,7 +196,7 @@ function collar(ctx, cut, s, leaf) {
   }
   const facing = !peak && facedPanel(cut, s, cols, rows / 2, (u, t) => upper(u, t / 2));
   grid(cols, rows, (u, v) => facing && v <= .5 ? facing(u, v * 2) : upper(u, v), (u, v) =>
-    shade(cloth, !v ? .77 : 1 + .095 * sin(PI * u) - .08 * smoothstep(u, .94, 1)));
+    shade(cloth, !v ? .77 : 1 + .095 * sin(PI * u) - .08 * smoothstep(u, .94, 1)), { mirrored: s < 0 });
   if (!peak) {
     // Continue the turned inner edge of the lapel to the shoulder.
     // The shirt below follows this same line, including on coarse cuts.
@@ -310,7 +310,7 @@ function fastening(ctx, cut) {
     p.z += ease(p.x, line.y);
     return p;
   }, u => shade(main, !u ? .61 : u * cols < 2 ? .87 : 1),
-  peak ? undefined : { skip: (i, j) => j === waistRows + 1 && i > left && i <= right });
+  { mirrored: hand < 0, skip: peak ? undefined : (i, j) => j === waistRows + 1 && i > left && i <= right });
   if (peak) return;
   cut.buttons = [];
   for (const y of cut.single ? [start] : [lower, start]) {
@@ -372,7 +372,7 @@ export function tailoredFront(details, ctx, peak = false) {
   if (!peak) cut.closure = releasePattern(ctx, cut);
   if (!peak) cut.square = breastPocket(ctx, face, cut.single ? .067 : .075);
   const layers = !peak || selected(ctx.recipe, 'oxford_shirt') ? oxford(ctx, cut, cuffs) : ribInsert(ctx, cut);
-  ctx.panel('lapels', { layers, panels: cut.panels, forepart: cut.forepart, closure: cut.closure, belt: cut.belt, sy: cut.sy,
+  ctx.panel('lapels', { layers, panels: cut.panels, forepart: cut.forepart, hand: cut.hand, closure: cut.closure, belt: cut.belt, sy: cut.sy,
     throat: cut.throat, gorge: cut.gorge, start: cut.start, peak });
   strip([0, .0005], [0, .439], .0022, shade(main, .62), .002, reverse);
 }

@@ -305,14 +305,15 @@ function panel(ctx, style) {
       * (1 - smoothstep(abs(a), -.20, 1.12))
       * (1 - .86 * smoothstep(abs(a), .02, .52) * (1 - smoothstep(d, .004, .076)));
   }
-  function grid(cols, rows, at, dye, { metalness = 0 } = {}) {
+  function grid(cols, rows, at, dye, { metalness = 0, mirrored = false } = {}) {
     const start = points.length / 3;
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
       const u = i / cols, v = j / rows;
       const point = at(u, v);
       const id = stitch(point, typeof dye === 'function' ? dye(u, v) : dye);
       if (opens && point.atX == null && abs(point.a) < 1.12) quarters.push(id, spreadFront(point.a, point.d));
-      if (i && j) indices.push(id - cols - 2, id - 1, id, id - cols - 2, id, id - cols - 1);
+      const a = id - cols - 2;
+      if (i && j) indices.push(...mirrored ? [a, id, id - 1, a, a + 1, id] : [a, id - 1, id, a, id, a + 1]);
     }
     if (metalness) metals.push([start, points.length / 3, metalness]);
     return { first: start, cols, rows };

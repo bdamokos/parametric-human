@@ -83,7 +83,7 @@ export function finish(ctx, style, fit, grid, courses, vent, edge) {
       const hem = peak ? .0018 * smoothstep(length * (t - reach), -.040, 0) : 0;
       const rise = dinner ? h * (1 - smoothstep(v, .80, 1)) - tuck : h + hem;
       return { ...front(atX, belt - length * t, rise), atX };
-    }, u => shade(main, !u ? .61 : u * cols < 2 ? .87 : dinner ? 1.015 : 1));
+    }, u => shade(main, !u ? .61 : u * cols < 2 ? .87 : dinner ? 1.015 : 1), { mirrored: over < 0 });
   }
 
   if (style === 'blazer' || style === 'cardigan') {
@@ -104,7 +104,7 @@ export function finish(ctx, style, fit, grid, courses, vent, edge) {
           const { a, shorten } = edge(sign, t, span / width);
           const lift = .003 + .0015 * sin(PI * u) - (top ? 0 : .0022 * closed);
           return { a: a - (top ? sign * .0185 * closed / width : 0), d: d - shorten, lift };
-        }, u => u ? trim : shade(trim, .67));
+        }, u => u ? trim : shade(trim, .67), { mirrored: sign < 0 });
         patchPocket({ grid, face, main, trim, fine }, {
           x: sign * .100, top: -.036, width: .096, height: .124, style: 'knit', thread: shade(main, .86),
         });
@@ -117,14 +117,14 @@ export function finish(ctx, style, fit, grid, courses, vent, edge) {
         const welt = (u, d, h) => front(sign * sx * (fitted ? .064 + .092 * u : .061 + .107 * u),
           belt - sy * ((fitted ? .009 + .019 * u : .017 + .010 * u) + d), h);
         grid(20, 3, (u, v) => welt(u, .0027 * v, .0009 + .00065 * sin(PI * v)),
-          (_, v) => shade(main, v > .66 ? .46 : 1.035));
+          (_, v) => shade(main, v > .66 ? .46 : 1.035), { mirrored: sign < 0 });
         const flap = (u, v, h = 0) => {
           const inset = .024 * v ** 12, x = lerp(inset, 1 - inset, u);
           const round = .0027 * abs(2 * u - 1) ** 18 * v ** 5;
           const lift = .00135 + .00046 * sin(PI * u) + .00082 * v;
           return welt(x, .0027 + (fitted ? .029 : .036) * v - round, lift + h);
         };
-        grid(20, 7, (u, v) => flap(u, v), (u, v) => shade(main, !v ? .82 : 1.04));
+        grid(20, 7, (u, v) => flap(u, v), (u, v) => shade(main, !v ? .82 : 1.04), { mirrored: sign < 0 });
         grid(20, 2, (u, v) => flap(u, 1, -.0021 * v), (_, v) => shade(main, .87 - .41 * v));
         for (const end of [0, 1]) grid(2, 7, (u, v) => flap(end, v, -.0017 * u), shade(main, .71));
       }
