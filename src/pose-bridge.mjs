@@ -67,6 +67,9 @@ function hangingArm(chest, s, sign, offset = {}) {
 function hangingHand(skeleton, side) {
   const model = skeleton && handModel(skeleton, side);
   if (!model?.complete) return [];
+  if (!model.find['ring.cup'] || !model.find['pinky.cup']) {
+    throw new Error('This base has no palm joints (ring_metacarpal, pinky_metacarpal). Build the bases again with this version.');
+  }
   model.solve(anglesOf(model, HANDSHAPES.relaxed.angles));
   return model.hinges.map(({ bone, local }) => [bone, local.clone()]);
 }
