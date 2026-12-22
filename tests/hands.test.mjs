@@ -133,10 +133,12 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
   test(file + ' finds its handshapes prepared', async t => {
     const h = assembleHuman(await loadHuman(join(folder, file)));
     t.after(() => h.dispose());
+    // The stored angles are those of the left hand.
     for (const side of ['left', 'right']) {
       const model = handModel(h.skeleton, side);
       for (const [name, { contacts, settle }] of Object.entries({ ...HANDSHAPES, ...LETTERS })) if (contacts || settle)
         assert.ok(preparedHandshape(model, name)?.difference < .001, `Run npm run handshapes: ${side} ${name}`);
+      if (side === 'right') continue;
       const { values } = planHandshape(h.skeleton, side, { ...HANDSHAPES.pad_pinch }, { tries: 12 }), stored = preparedHandshape(model, 'pad_pinch').values;
       values.forEach((value, i) => near(value, stored[i], .01, `Run npm run handshapes: ${side} ${model.angles[i].digit} ${model.angles[i].control}`));
     }

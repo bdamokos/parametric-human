@@ -109,7 +109,7 @@ export function samplePhoneGesture(
     taps[hand] = {
       // The pad swings about the root of the thumb.
       u: 0.5 + signOf(hand) * (0.06 + 0.13 * (direction === 'up' ? swipe : 1 - swipe)),
-      v: 0.61 + (direction === 'up' ? 1 : -1) * (0.115 - 0.23 * swipe),
+      v: 0.61 + (direction === 'up' ? 1 : -1) * (0.115 - 0.21 * swipe),
       lift: 0.009 * Math.sin(Math.PI * smoothstep(stroke, 0.52, 1)) ** 2,
     };
     roll += 0.034 * signOf(hand) * (swipe - 0.5);
@@ -524,8 +524,9 @@ export function createPhoneInteraction(figure, phone, defaults = {}) {
       const normal = (cameraButton ? X : Z).clone().applyQuaternion(q);
       let local = cameraButton ? phone.cameraButton : phone.screenPoint(tap.u, tap.v);
       if (phone.keypad.length && plan.typing) {
-        const rows = both ? 3 : 4;
-        const key = k => 3 * (((k % rows) + rows) % rows) + 1 + (both || k % 2 ? signOf(side) : 0);
+        // One thumb crosses between the middle and the far column of the upper
+        // three rows, two thumbs each keep to their own column.
+        const key = k => 3 * (((k % 3) + 3) % 3) + 1 + (both ? signOf(side) : k % 2 ? -signOf(side) : 0);
         const k = Math.floor(tap.beat);
         local = phone.keypad[key(k)].clone().lerp(phone.keypad[key(k + 1)], tap.slide);
       } else if (phone.keypad.length && (camera || options.mode === 'scroll')) {

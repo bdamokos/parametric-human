@@ -320,8 +320,12 @@ if (vHandSkin.z > 0.0) {
 }
 #endif
 `;
+// The skin is drawn from both sides, but a hand is closed. Along the outline of
+// a finger its far side lies as deep as its near side and would show through
+// as a row of dark points.
 const fragmentColour = /* glsl */`
 if (vHandSkin.z > 0.0) {
+  if (!gl_FrontFacing) discard;
   vec2 stain = texture2D(handRelief, vHandSkin.xy).ba * vHandSkin.z;
   stain.x *= clamp(vHandSkin.w, 0.0, 1.3);
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.5, 0.45), stain.x) * mix(vec3(1.0), vec3(1.05, 0.84, 0.82), stain.y);

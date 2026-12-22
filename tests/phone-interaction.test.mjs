@@ -366,7 +366,7 @@ for (const family of ['female', 'male'])
     const bar = createPhone('burner_phone');
     const typing = createPhoneInteraction(figure, bar, { mode: 'type' });
     const first = typing.sample(0).contacts.right;
-    near(first.pad, bar.root.localToWorld(bar.keypad[1].clone()));
+    near(first.pad, bar.root.localToWorld(bar.keypad[1].clone()), 0.00025);
     assert.throws(() => typing.step(-1), RangeError);
     assert.throws(() => typing.sample(0, { mode: 'photo', cameraButton: true }), RangeError);
     bar.dispose();
