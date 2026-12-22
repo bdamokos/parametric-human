@@ -193,7 +193,7 @@ const STICK = {
     touches: [['thumb.pad', [-.75, -.1, -.6]], ['index.pad', [.45, .35, .8]]] },
   finger: { fingers: [-.12, .12, 1], palm: [-.15, -1, 0], wrist: [.022, .032, -.142], shape: { index: { mcp: 26, pip: 34, dip: 12 }, middle: { mcp: 40, pip: 48, dip: 22 }, ring: { mcp: 46, pip: 56, dip: 26, spread: -4 }, pinky: { mcp: 46, pip: 54, dip: 24, spread: -9 }, thumb: { abduct: 0, flex: 2, roll: 6, mcp: 8, ip: 16 } },
     touches: [['index.pad', [0, .92, -.4]]] },
-  palm: { fingers: [-.12, -.04, 1], palm: [-.06, -1, -.04], wrist: [.012, .03, -.058], shape: { index: { mcp: 24, pip: 26, dip: 10, spread: 6 }, middle: { mcp: 24, pip: 28, dip: 12 }, ring: { mcp: 26, pip: 30, dip: 12, spread: -5 }, pinky: { mcp: 26, pip: 30, dip: 12, spread: -11 }, thumb: { abduct: -8, flex: 0, roll: 6, mcp: 8, ip: 14 } },
+  palm: { fingers: [-.12, -.04, 1], palm: [-.06, -1, -.04], wrist: [.012, .03, -.058], shape: { index: { mcp: 40, pip: 50, dip: 22, spread: 3 }, middle: { mcp: 42, pip: 52, dip: 24 }, ring: { mcp: 42, pip: 50, dip: 22, spread: -4 }, pinky: { mcp: 40, pip: 46, dip: 20, spread: -9 }, thumb: { abduct: -8, flex: 0, roll: 6, mcp: 8, ip: 14 } },
     touches: [['palm', [0, 1, 0]]], loose: true },
 };
 const mirrored = ([x, y, z], k) => new Vector3(k * x, y, z);
