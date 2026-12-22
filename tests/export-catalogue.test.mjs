@@ -1,6 +1,8 @@
 // Every hairstyle, garment and accessory of the library goes through the real
-// writers, with all expressions and with film detail. HUMAN_BASES with
-// HUMAN_SWEEP repeats it on the built bases.
+// writers, with all expressions and with film detail. One figure per hairstyle
+// shares out the garments and accessories, and each figure is a test of its
+// own, so an edit to one item exports only the figures that wear it.
+// HUMAN_BASES with HUMAN_SWEEP repeats it on the built bases.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -10,7 +12,13 @@ import { rigFigure, writeGLB, writeUSDZ } from 'parametric-human/export/formats'
 import { loadHuman } from 'parametric-human/node';
 import { syntheticHuman } from './support/synthetic.mjs';
 
-const recipes = [...library.hair.ids().map(id => ({ hair: id })), ...library.wardrobe.ids().map(id => ({ wardrobe: [id] })), ...library.accessories.ids().map(id => ({ accessories: [id] }))];
+const { hair, wardrobe, accessories } = library;
+const figures = hair.ids().map(id => ({ hair: id, wardrobe: [], accessories: [] }));
+accessories.ids().forEach((id, i) => figures[i % figures.length].accessories.push(id));
+for (const id of wardrobe.ids()) {
+  const { slots } = wardrobe.get(id), free = figure => !figure.wardrobe.some(other => wardrobe.get(other).slots.some(slot => slots.includes(slot)));
+  figures.filter(free).reduce((a, b) => b.wardrobe.length < a.wardrobe.length ? b : a).wardrobe.push(id);
+}
 // The pixels don't matter here, only who points at them.
 const encodeImage = () => ({ mimeType: 'image/png', bytes: new Uint8Array(4) });
 
@@ -31,13 +39,9 @@ async function writeAll(base, recipe) {
   } finally { human.dispose(); }
 }
 
-async function sweep(base) {
-  const failed = [];
-  for (const recipe of recipes) await writeAll(base, recipe).catch(error => failed.push(JSON.stringify(recipe) + ' ' + error.message));
-  assert.equal(failed.length, 0, failed.length + ' of ' + recipes.length + ':\n' + failed.join('\n'));
+for (const figure of figures) test('exports ' + Object.values(figure).flat().join(', '), () => writeAll(syntheticHuman(), figure));
+
+const bases = process.env.HUMAN_SWEEP && process.env.HUMAN_BASES;
+for (const sex of bases ? ['female', 'male'] : []) for (const figure of figures) {
+  test('exports ' + Object.values(figure).flat().join(', ') + ' on the ' + sex + ' base', async () => writeAll(await loadHuman(join(bases, sex + '_base.glb')), figure));
 }
-
-test('all ' + recipes.length + ' items of the library export with expressions and film detail', () => sweep(syntheticHuman()));
-
-const bases = process.env.HUMAN_BASES;
-for (const sex of ['female', 'male']) test('all items export on the ' + sex + ' base', { skip: !(bases && process.env.HUMAN_SWEEP) && 'set HUMAN_BASES and HUMAN_SWEEP' }, async () => sweep(await loadHuman(join(bases, sex + '_base.glb'))));

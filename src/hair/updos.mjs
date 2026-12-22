@@ -20,8 +20,8 @@ const behind = axis => aim(PI, axis);
 const bodies = new WeakMap(), cell = 30;
 function body(figure, fit) {
   if (bodies.has(fit)) return bodies.get(fit);
-  const cells = new Map(), flank = [];
-  const slot = (x, y, z) => ((Math.floor(x / cell) + 64) * 128 + Math.floor(y / cell) + 64) * 128 + Math.floor(z / cell) + 64;
+  const cells = new Map(), flank = [], faces = new Map(), patch = 10;
+  const slot = (x, y, z) => ((Math.floor(x / cell) + 128) * 256 + Math.floor(y / cell) + 128) * 256 + Math.floor(z / cell) + 128;
   for (const mesh of figure.lod[0]) {
     const bare = mesh.material.name === contract.asset.materials.skin;
     if (!bare && !(mesh.isSkinnedMesh && mesh.material.name.startsWith('Garment_'))) continue;
@@ -41,6 +41,18 @@ function body(figure, fit) {
       if (!cells.has(key)) cells.set(key, []);
       cells.get(key).push(found);
     });
+    // The bare triangles by the patches they reach into, for foot().
+    if (bare) for (let k = 0; k < index.array.length; k += 3) {
+      const [a, b, c] = [at(index.array[k]), at(index.array[k + 1]), at(index.array[k + 2])];
+      if (a.y < -480 || abs(a.x) > 250) continue;
+      const entry = { face: new Triangle(a, b, c), n: b.clone().sub(a).cross(c.clone().sub(a)).normalize(), query: 0 };
+      const [low, high] = ['min', 'max'].map(end => ['x', 'y', 'z'].map(axis => Math.floor(Math[end](a[axis], b[axis], c[axis]) / patch)));
+      for (let x = low[0]; x <= high[0]; x++) for (let y = low[1]; y <= high[1]; y++) for (let z = low[2]; z <= high[2]; z++) {
+        const key = slot(x * cell, y * cell, z * cell);
+        if (!faces.has(key)) faces.set(key, []);
+        faces.get(key).push(entry);
+      }
+    }
     // The ears are looked for on the faces of the base, so the hairline stays where it is when the head is subdivided.
     if (bare) sample(sourceIndex ?? fullIndex ?? index, found => {
       if (abs(found.p.y - fit.centre.y + 22) < 52 && abs(found.p.z - fit.centre.z) < 55) flank.push(found);
@@ -62,19 +74,28 @@ function body(figure, fit) {
   }
   // The point of the bare skin closest to p and the direction off the skin
   // there. The scalp is coarse, so measure to its triangles, not to samples.
+  // Cards ask for many of these, so look outwards from p patch by patch.
+  const q = v(), found = v();
+  let query = 0;
   function foot(p) {
-    const first = nearest(p, 30, true);
-    if (!first) return null;
-    const limit = (first.p.distanceTo(p) + 14) ** 2, seen = new Set(), q = v();
-    let best = first.p, n = first.n, least = Infinity;
-    near(p, 30, sample => {
-      if (!sample.bare || seen.has(sample.face) || sample.p.distanceToSquared(p) > limit) return;
-      seen.add(sample.face);
-      const distance = sample.face.closestPointToPoint(p, q).distanceToSquared(p);
-      if (distance < least) [best, n, least] = [q.clone(), sample.n, distance];
-    });
-    const away = p.clone().sub(best);
-    return { q: best, n: away.dot(n) > .05 ? away.normalize() : n };
+    const [x, y, z] = [p.x, p.y, p.z].map(value => Math.floor(value / patch));
+    let near = null, least = 30 * 30;
+    query++;
+    for (let ring = 0; ring <= 30 / patch; ring++) {
+      for (let i = -ring; i <= ring; i++) for (let j = -ring; j <= ring; j++) {
+        const step = Math.max(abs(i), abs(j)) === ring ? 1 : 2 * ring;
+        for (let k = -ring; k <= ring; k += step) for (const entry of faces.get(slot((x + i) * cell, (y + j) * cell, (z + k) * cell)) ?? []) {
+          if (entry.query === query) continue;
+          entry.query = query;
+          const distance = entry.face.closestPointToPoint(p, q).distanceToSquared(p);
+          if (distance < least) [near, least] = [entry, distance], found.copy(q);
+        }
+      }
+      if (least <= (ring * patch) ** 2) break;
+    }
+    if (!near) return null;
+    const away = p.clone().sub(found);
+    return { q: found.clone(), n: away.dot(near.n) > .05 ? away.normalize() : near.n };
   }
   // Move a point out to `room` millimetres over the skin or cloth nearest to it.
   function clear(p, room) {
