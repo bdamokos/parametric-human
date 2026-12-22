@@ -22,7 +22,8 @@ export function createStudioLights({ shadows = true } = {}) {
   Object.assign(key.shadow.camera, { left: -1.6, right: 1.6, bottom: -1.6, top: 1.6, near: .1, far: 7 });
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.mapSize.set(2048, 2048);
-  key.shadow.normalBias = .001;
+  // Two texels of the 3.2 m frustum. Cloth is a double-sided sheet and needs it.
+  key.shadow.normalBias = .0032;
   light('Fill', 0xd4eafa, 1.1, 2, .6, 1.6);
   light('Rim', 0xe7f5ff, 2.15, 1.1, 1.35, -1.4);
   rig.add(new HemisphereLight(0xfff9f4, 0x726459, .83));

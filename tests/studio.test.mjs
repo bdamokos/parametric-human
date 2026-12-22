@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Scene, ShaderLib } from 'three';
+import { BackSide, Scene, ShaderLib } from 'three';
 import { assembleHuman, createStudioLights, fittedPositions } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { jewellery } from 'parametric-human/examples/jewellery';
@@ -28,7 +28,18 @@ test('studio lighting owns its shadow maps and leaves scene lighting intact on r
   assert.ok(!scene.children.length && released === 1);
 });
 
+// Double-sided skin that casts from its lit side draws contour rings on the
+// face under any shadow-casting light.
 const folder = process.env.HUMAN_BASES;
+if (folder) test('skin casts shadows from the side away from the light', async () => {
+  const base = await loadHuman(join(folder, 'female_base.glb'));
+  for (const quality of ['low', 'standard', 'studio']) {
+    const h = assembleHuman(base, { quality });
+    for (const level of h.lod) assert.equal(level.find(m => m.material.name === 'Human_skin').material.shadowSide, BackSide);
+    h.dispose();
+  }
+});
+
 if (folder) test('a held pose refines only new skin samples and unwinds on resume', async () => {
   const base = await loadHuman(join(folder, 'female_base.glb'));
   const pose = { joints: { elbow_l: { flex: 85 }, shoulder_l: { raise: 130 } }, morphs: { smile: .5 } };

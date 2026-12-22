@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, MeshPhysicalMaterial, Vector3 } from 'three';
+import { BackSide, BufferAttribute, BufferGeometry, MeshPhysicalMaterial, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { skinBlender } from './garment.mjs';
 import { polishPose } from './studio.mjs';
@@ -18,9 +18,15 @@ export function detailSettings(recipe, meta) {
 
 // Retain the imported maps but give the close-up skin its own response at
 // grazing angles. The normal and roughness maps contain the fine pore field.
+// glTF skin is double-sided. Cast shadows from the far side only, otherwise
+// every lit cheek shadows itself in rings at the texel size of the shadow map.
 export function skinMaterial(source, detail) {
-  if (!detail.microSkin || !source.normalMap || !detail.textures) return source.clone();
-  const material = new MeshPhysicalMaterial();
+  if (!detail.microSkin || !source.normalMap || !detail.textures) {
+    const plain = source.clone();
+    plain.shadowSide = BackSide;
+    return plain;
+  }
+  const material = new MeshPhysicalMaterial({ shadowSide: BackSide });
   for (const name of ['name', 'map', 'roughnessMap', 'normalMap', 'roughness', 'metalness', 'side']) {
     material[name] = source[name];
   }
