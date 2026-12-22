@@ -49,6 +49,37 @@ function spline(t, w) {
   w[4] = -u * u / 2; w[5] = (3 * t * t - 4 * t) / 2; w[6] = (4 * u - 3 * u * u) / 2; w[7] = t * t / 2;
 }
 
+// Fill and round a table of radii, or null if it holds nothing.
+function smooth(table, rows) {
+  // Close the gaps between vertices from their neighbours.
+  for (let pass = 0; pass < 60 && table.includes(0); pass++) {
+    const old = table.slice();
+    for (let i = 0; i < rows; i++) for (let j = 0; j < sectors; j++) {
+      if (old[i * sectors + j]) continue;
+      let sum = 0, n = 0;
+      for (const [a, b] of [[i, j + 1], [i, j + sectors - 1], [i - 1, j], [i + 1, j]]) {
+        const v = a >= 0 && a < rows ? old[a * sectors + b % sectors] : 0;
+        if (v) { sum += v; n++; }
+      }
+      if (n) table[i * sectors + j] = sum / n;
+    }
+  }
+  // The smooth surface through the table would cut the tops off the chest and
+  // the nose. Raise what lies below them.
+  const measured = table.slice(), near = [1 / 6, 2 / 3, 1 / 6];
+  for (let pass = 0; pass < 3; pass++) {
+    const old = table.slice();
+    for (let i = 0; i < rows; i++) for (let j = 0; j < sectors; j++) {
+      let level = 0;
+      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
+        level += near[a] * near[b] * old[Math.min(rows - 1, Math.max(0, i + a - 1)) * sectors + (j + b + sectors - 1) % sectors];
+      }
+      table[i * sectors + j] += Math.max(0, measured[i * sectors + j] - level);
+    }
+  }
+  return table.includes(0) ? null : table;
+}
+
 function measure(skeleton, surfaces) {
   const { bones, boneInverses } = skeleton, names = bones.map(b => b.name);
   const bind = name => new Vector3().setFromMatrixPosition(boneInverses[names.indexOf(name)].clone().invert());
@@ -60,7 +91,7 @@ function measure(skeleton, surfaces) {
   for (let i = 1; i < rest.length; i++) starts.push(starts[i - 1] + rest[i].distanceTo(rest[i - 1]));
   const axis = { points: rest, frames: rest.map(() => new Quaternion()), starts };
   const rows = Math.ceil(starts.at(-1) / spacing) + 1;
-  const table = new Float64Array(rows * sectors), limbs = {}, p = new Vector3(), found = scratch();
+  const worn = new Float64Array(rows * sectors), bareTrunk = new Float64Array(rows * sectors), limbs = {}, p = new Vector3(), found = scratch();
   const part = names.map(n => /_[lr]$/.test(n) ? /^(thigh|calf|foot|ball)/.test(n) ? 'leg' : Object.keys(segments).find(k => segments[k].some(s => n.startsWith(s))) ?? null : null);
   for (const s of ['l', 'r']) {
     const [upper, lower, hand, knuckle] = ['upperarm_', 'lowerarm_', 'hand_', 'middle_01_'].map(n => names.includes(n + s) ? bind(n + s) : null);
@@ -93,35 +124,11 @@ function measure(skeleton, surfaces) {
       if (arm > .3 || leg > .5) continue;
       const { row, angle, r } = locate(axis, p, found), k = Math.min(rows - 1, Math.round(row)) * sectors
         + ((Math.round(angle * sectors / (2 * Math.PI)) % sectors) + sectors) % sectors;
-      table[k] = Math.max(table[k], r);
+      worn[k] = Math.max(worn[k], r);
+      if (body) bareTrunk[k] = Math.max(bareTrunk[k], r);
     }
   }
-  // Close the gaps between vertices from their neighbours.
-  for (let pass = 0; pass < 60 && table.includes(0); pass++) {
-    const old = table.slice();
-    for (let i = 0; i < rows; i++) for (let j = 0; j < sectors; j++) {
-      if (old[i * sectors + j]) continue;
-      let sum = 0, n = 0;
-      for (const [a, b] of [[i, j + 1], [i, j + sectors - 1], [i - 1, j], [i + 1, j]]) {
-        const v = a >= 0 && a < rows ? old[a * sectors + b % sectors] : 0;
-        if (v) { sum += v; n++; }
-      }
-      if (n) table[i * sectors + j] = sum / n;
-    }
-  }
-  // The smooth surface through the table would cut the tops off the chest and
-  // the nose. Raise what lies below them.
-  const measured = table.slice(), near = [1 / 6, 2 / 3, 1 / 6];
-  for (let pass = 0; pass < 3; pass++) {
-    const old = table.slice();
-    for (let i = 0; i < rows; i++) for (let j = 0; j < sectors; j++) {
-      let smooth = 0;
-      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
-        smooth += near[a] * near[b] * old[Math.min(rows - 1, Math.max(0, i + a - 1)) * sectors + (j + b + sectors - 1) % sectors];
-      }
-      table[i * sectors + j] += Math.max(0, measured[i * sectors + j] - smooth);
-    }
-  }
+  const table = smooth(worn, rows), flesh = table && (smooth(bareTrunk, rows)?.map((r, i) => Math.min(r, table[i])) ?? table);
   const radii = {};
   for (const s of ['l', 'r']) {
     const { length, sleeve, skin } = limbs[s];
@@ -129,7 +136,7 @@ function measure(skeleton, surfaces) {
     const flesh = each(skin, (r, k, i) => r || bare[k][i] * length);
     radii[s] = { ...each(sleeve, (r, k, i) => Math.max(r, flesh[k][i])), hand: .026 * length, skin: flesh };
   }
-  return { rest, owner, starts, rows, table: table.includes(0) ? null : table, radii, inverses: owner.map(i => boneInverses[i]), bones: owner.map(i => bones[i]), scale: 1 };
+  return { rest, owner, starts, rows, table, flesh, radii, inverses: owner.map(i => boneInverses[i]), bones: owner.map(i => bones[i]), scale: 1 };
 }
 
 // Radii of an arm whose sleeve is pressed to a share of its depth. Flesh stays.
@@ -149,22 +156,28 @@ export function createBodyEnvelope(skeleton) {
   const surfaces = contactSurfaces.get(skeleton);
   let profile = profiles.get(skeleton);
   if (profile?.surfaces !== surfaces) profiles.set(skeleton, profile = Object.assign(measure(skeleton, surfaces), { surfaces }));
-  const { rest, starts, rows, table, inverses, bones } = profile;
+  const { rest, starts, rows, table, flesh, inverses, bones } = profile, tables = new Map();
   const found = scratch(), wy = new Float64Array(8), wx = new Float64Array(8), around = new Vector3(), offset = new Vector3();
   const m = bones[0].matrixWorld.clone(), size = new Vector3(), shift = new Vector3();
 
+  // The trunk with its clothes pressed to a share of their depth.
+  function dressed(share) {
+    if (!table || share === 1) return table;
+    return tables.get(share) ?? tables.set(share, table.map((r, i) => flesh[i] + share * (r - flesh[i]))).get(share);
+  }
+
   // The outline as the skeleton stands now, with any solid capsules added.
-  function read(solids = []) {
+  function read(solids = [], share = 1) {
     const axis = { points: rest.map(() => new Vector3()), frames: rest.map(() => new Quaternion()), starts };
     for (let i = 0; i < rest.length; i++) {
       m.multiplyMatrices(bones[i].matrixWorld, inverses[i]).decompose(shift, axis.frames[i], size);
       axis.points[i].copy(rest[i]).applyMatrix4(m);
     }
-    return { axis, solids, scale: size.x };
+    return { axis, solids, scale: size.x, table: dressed(share) };
   }
 
   // Signed distance of p from an outline. Writes the unit direction outwards.
-  function distance({ axis, solids, scale }, p, normal) {
+  function distance({ axis, solids, scale, table: own }, p, normal, table = own) {
     let gap = Infinity;
     if (table) {
       const { row, angle, r, d, along } = locate(axis, p, found);
@@ -203,5 +216,5 @@ export function createBodyEnvelope(skeleton) {
     return gap;
   }
 
-  return { measured: Boolean(table), radii: profile.radii, read, distance };
+  return { measured: Boolean(table), radii: profile.radii, read, dressed, distance };
 }

@@ -26,7 +26,9 @@ const firm = 400, air = .003;
 const elbowPrice = .05, turning = .7;
 // Shares of its depth to which a sleeve gives where something meets it: at
 // first, and when that leaves no way through.
-const sleeves = [.6, .3, 0];
+const sleeves = [.3, 0];
+// The same for the clothes under a hand: of the trunk, and of the other arm.
+const onHand = 1, underHand = .6;
 // Places along the arm that feel the body: how much of the elbow and of the
 // wrist they follow, and how far along the hand they lie. The tips are those of
 // the middle, index and little finger and a joint of the index finger, however
@@ -208,7 +210,7 @@ function createCrew(skeleton, options) {
     }
     // Without a surface to feel, fall back on capsules around the bones.
     if (!body.measured) list.push(...armChain.obstacles(r, bodyAxes(r), {}));
-    return body.read(list.concat(options.capsules ?? []));
+    return body.read(list.concat(options.capsules ?? []), sleeves[0]);
   }
 
   // The caller's pose with our last correction taken off.
@@ -318,7 +320,8 @@ function createCrew(skeleton, options) {
         if (part === 'hand') p.addScaledVector(pose.hand, t);
         if (part === 'tip') p.add(pose.tips[t]);
         const radius = outline.scale * (part === 'tip' ? .65 * radii.hand : girth(radii, part, t));
-        const depth = radius + air - body.distance(outline, p, normal);
+        // A hand rests on the cloth. An arm presses it down.
+        const depth = radius + air - body.distance(outline, p, normal, part === 'hand' || part === 'tip' ? body.dressed(onHand) : outline.table);
         // An arm at rest lies against the side of the chest by itself.
         const rest = part === 'upper' ? .012 : 0;
         if (depth - rest <= -margin) continue;
@@ -329,12 +332,12 @@ function createCrew(skeleton, options) {
     });
     const [l, rr] = arms;
     if (!l.free && !rr.free) return;
-    const radii = squeezed(press);
+    const pressedTo = { arm: squeezed(press), hand: squeezed(Math.max(press, underHand)) };
     for (const [x, y, group] of pairs) {
       const side = order[group];
       const [a, a1] = ends(work[0].now, l, x), [b, b1] = ends(work[1].now, rr, y);
       const c = closest(a, da.subVectors(a1, a), b, db.subVectors(b1, b), near), { s, t, gap } = c, meant = x === 'hand' || y === 'hand' ? trust : 0, inside = c.inside && !(meant && x === y);
-      const thick = outline.scale * (girth(radii.l, x, s) + girth(radii.r, y, t)) + air;
+      const radii = x === 'hand' || y === 'hand' ? pressedTo.hand : pressedTo.arm, thick = outline.scale * (girth(radii.l, x, s) + girth(radii.r, y, t)) + air;
       let distance = gap.length();
       if (inside && across(da, db, n) > .02) {
         // Two bones that cross can be pulled apart in two ways only.
@@ -657,7 +660,7 @@ export function planArmMotion(skeleton, targets, { from = 0, to, pose, step = 1 
     way = null;
     for (const swap of [[], [1], [2], [0], [0, 1], [0, 2]]) {
       const sides = order.map(row => row.map((side, i) => side && swap.includes(i) ? side.clone().negate() : side));
-      const other = makeWay(crew, moments.map(m => ({ ...m, press })), sides, { dt, controls, w });
+      const other = makeWay(crew, moments.map(m => ({ ...m, press, outline: { ...m.outline, table: crew.body.dressed(press) } })), sides, { dt, controls, w });
       if (!way || other.cost < way.cost) way = other;
       if (way.clash < .004 * (to - from) && way.cost < .085 * (to - from)) break search;
     }

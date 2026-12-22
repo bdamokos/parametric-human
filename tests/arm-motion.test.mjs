@@ -146,7 +146,7 @@ test('elbows and detours are functions of time, in any order and at any rate', t
   assert.deepEqual(pose(human), before);
 });
 
-test('a live arm forgets its past on reset and lets go of an absent target', t => {
+test('a live arm forgets its past on reset and holds a lost target before it lets go', t => {
   const human = assembleHuman(syntheticHuman());
   t.after(() => human.dispose());
   const { goals } = goalsOf(human), arm = createArmMotion(human.skeleton);
@@ -158,7 +158,18 @@ test('a live arm forgets its past on reset and lets go of an absent target', t =
   assert.deepEqual(run(), first);
   human.setPose({});
   const rest = pose(human);
-  arm.solve({}, 1 / 60);
+  // A target lost for a moment leaves the hand where it is. After a second the
+  // arm is back.
+  run();
+  let last = at(human.bones.hand_l), step = 0;
+  for (let i = 0; i < 60; i++) {
+    human.setPose({});
+    arm.solve(i === 3 ? { left: goals.chest } : {}, 1 / 60);
+    const now = at(human.bones.hand_l);
+    step = Math.max(step, now.distanceTo(last));
+    last = now;
+  }
+  assert.ok(step < .06, 'a lost target moves the hand ' + step + ' in a frame');
   assert.deepEqual(pose(human), rest);
 });
 
