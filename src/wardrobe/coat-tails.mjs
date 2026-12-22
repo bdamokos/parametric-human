@@ -31,8 +31,8 @@ const patterns = {
   hoodie: { drop: .011, ease: .003, softness: .18, bias: .44, ribbed: true },
   oxford: { drop: .18, ease: .002, softness: .70, bias: -.91 },
   camp: { drop: .11, ease: .008, softness: .69, bias: .67, vents: pair(PI / 2, .67, .045) },
-  jersey: { drop: -.02, ease: .002, softness: .36, bias: .62 },
-  sweater: { drop: -.05, ease: .003, softness: .2, bias: -.5, ribbed: true },
+  jersey: { short: true, drop: -.02, ease: .002, softness: .36, bias: .62 },
+  sweater: { short: true, drop: -.05, ease: .003, softness: .2, bias: -.5, ribbed: true },
 };
 
 // A short ridge with a shaded trough on its slack side. Carry the
