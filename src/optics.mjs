@@ -87,6 +87,7 @@ export function installOptics(figure, recipe) {
     },
     setLOD(level) {
       lids?.contact.show(level);
+      lids?.show(level);
     },
     dispose,
   };

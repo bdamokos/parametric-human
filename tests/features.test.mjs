@@ -142,7 +142,8 @@ for (const file of folder ? await readdir(folder) : []) {
     h.setPose({ morphs: { expr_brow_raise: 1, expr_inner_brow_raise: 1 } });
     assert.ok(patch.length > 4 && patch.every(([i, y]) => body.getVertexPosition(i, p).y - y > .002), 'the forehead stayed put');
     h.setLOD(1);
-    assert.ok(parts.every(mesh => !mesh.visible));
+    // A face without brows looks startled, so the coarse level keeps them.
+    assert.deepEqual(parts.filter(mesh => mesh.visible), [brows]);
     h.dispose();
   });
 }

@@ -28,9 +28,9 @@ In WebGL the eye is a single opaque mesh. Its shader bends the view ray at the c
 
 | Setting | What you see |
 | --- | --- |
-| Low, LOD1, or `detail.textures: false` | Painted iris and pupil on the bulging globe, behind the same lids |
-| Standard, LOD0 | Refracting cornea, iris fibres, limbus and vessels, the lining of the lids with the caruncle and the tear film, individual lashes |
-| Studio, LOD0 | A quarter more lashes, individual brow hairs and lids on the subdivided skin |
+| Low, LOD1, or `detail.textures: false` | Painted iris and pupil on the bulging globe, behind the same lids. Textured figures keep a brow card at LOD1 |
+| Standard, LOD0 | Refracting cornea, iris fibres, limbus and vessels, the lining of the lids with the caruncle and the tear film, individual lashes and 150 hairs in each brow |
+| Studio, LOD0 | A quarter more lashes, 360 hairs in each brow and lids on the subdivided skin |
 
 ## Lids
 

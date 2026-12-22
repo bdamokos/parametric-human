@@ -147,9 +147,9 @@ function checkRoots(h, mesh, limit) {
   assert.ok(worst < limit, mesh.name + ' roots stand ' + worst * 1e3 + ' mm off the skin');
 }
 
-function checkFeatures(h, quality) {
-  const parts = ['waterline', 'lash_fibres', 'brow_fibres'].map(name => find(h, name)).filter(Boolean), [margin, lash, brow] = parts;
-  assert.equal(parts.length, quality === 'studio' ? 3 : 2);
+function checkFeatures(h) {
+  const parts = ['waterline', 'lash_fibres', 'brow_fibres'].map(name => find(h, name)), [margin, lash, brow] = parts;
+  assert.ok(parts.every(Boolean));
   assert.ok(!find(h, 'lashes'), 'the lash strip shows behind the lashes');
   const snapshot = mesh => mesh.geometry.attributes.position.array.slice();
   // Largest rise (or fall, sign -1) on the left, any movement on the right.
@@ -164,17 +164,15 @@ function checkFeatures(h, quality) {
     return { left, right };
   };
   h.setPose({});
-  const wet = snapshot(margin), fringe = snapshot(lash), hair = brow && snapshot(brow);
+  const wet = snapshot(margin), fringe = snapshot(lash), hair = snapshot(brow);
   for (const mesh of parts.slice(1)) checkRoots(h, mesh, mesh === lash ? .0004 : .00015);
   h.setPose({ joints: { head: { yaw: 28, pitch: 12 } }, morphs: { blink_l: 1 } });
   const { left, right } = higher(lash, fringe, -1);
   assert.ok(left > .006 && right < 1e-6 && higher(margin, wet, -1).right < 1e-6, 'wink did not stay on one side: ' + [left, right, higher(margin, wet, -1).right]);
   checkRoots(h, lash, .0004);
-  if (brow) {
-    h.setPose({ morphs: { expr_brow_raise: 1 } });
-    assert.ok(higher(brow, hair).left > .002, 'brow fibres detached from the expression');
-    checkRoots(h, brow, .00015);
-  }
+  h.setPose({ morphs: { expr_brow_raise: 1 } });
+  assert.ok(higher(brow, hair).left > .002, 'brow fibres detached from the expression');
+  checkRoots(h, brow, .00015);
   const down = { eyes: { pitch: 30 } };
   h.setPose(down);
   assert.ok(higher(lash, fringe, -1).left > .001);
@@ -184,7 +182,7 @@ function checkFeatures(h, quality) {
   h.setPose(down);
   assert.deepEqual(parts.map(snapshot), lookedDown);
   h.setPose({});
-  assert.deepEqual([wet, fringe, hair].filter(Boolean), parts.map(snapshot));
+  assert.deepEqual([wet, fringe, hair], parts.map(snapshot));
   h.setLOD(1);
   assert.ok(parts.every(m => !m.visible));
 }
@@ -215,7 +213,7 @@ for (const file of folder ? await readdir(folder) : []) {
         const at = bone.getWorldPosition(new Vector3()).addScaledVector(forward, shape.apex * h.root.scale.x);
         close(world(eyes, apex[k]).distanceTo(at), 0, 2e-5);
       }
-      if (h.meta.appearance.quality !== 'low') checkFeatures(h, quality);
+      if (h.meta.appearance.quality !== 'low') checkFeatures(h);
       h.dispose();
     }
   });

@@ -248,10 +248,11 @@ function browChart(mesh, sign, anchor, root) {
   };
 }
 
-export function brows(mesh, sign, anchor, root, random) {
-  const sample = browChart(mesh, sign, anchor, root);
-  return Array.from({ length: 360 }, (_, i) => {
-    const u = .04 + .87 * (i + random()) / 360, arch = smoothstep(u, .12, .53);
+export function brows(mesh, sign, anchor, root, random, count) {
+  // Fewer hairs are thicker, so that the brow keeps its weight.
+  const sample = browChart(mesh, sign, anchor, root), thick = Math.sqrt(360 / count);
+  return Array.from({ length: count }, (_, i) => {
+    const u = .04 + .87 * (i + random()) / count, arch = smoothstep(u, .12, .53);
     const width = .56 - .24 * smoothstep(u, .5, .96);
     const v = .54 + width * (random() - .5);
     const end = Math.min(.98, u + (.035 + .098 * arch) * (.65 + .52 * random()));
@@ -260,7 +261,7 @@ export function brows(mesh, sign, anchor, root, random) {
     const b = sample((u + end) / 2, (v + height) / 2 + .052, .0009 + .00082 * random());
     const c = sample(end, height, .00028 + .00033 * random());
     return {
-      ...tapered((.000028 + .000028 * random()) * (1 - .55 * smoothstep(u, .5, .92)), .48 + random()), knots: [a, b, c],
+      ...tapered(thick * (.000028 + .000028 * random()) * (1 - .55 * smoothstep(u, .5, .92)), .48 + random()), knots: [a, b, c],
       point(t, p) {
         p.copy(a).multiplyScalar((1 - t) ** 2).addScaledVector(b, 2 * t * (1 - t)).addScaledVector(c, t * t);
       },
