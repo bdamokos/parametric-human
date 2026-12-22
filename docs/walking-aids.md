@@ -26,7 +26,7 @@ Lengths are in metres, forces in newtons, times in seconds and angles in radians
 | `aid` | `pattern`, the usual one first |
 |---|---|
 | `'stick'` | `'with-weaker-leg'` |
-| `'forearm-crutch'` | `'two-point'`, `'four-point'`, `'three-point'`, `'swing-to'`, `'swing-through'` |
+| `'forearm-crutch'`, or `'crutches'` | `'two-point'`, `'four-point'`, `'three-point'`, `'swing-to'`, `'swing-through'` |
 | `'axillary-crutch'` | `'three-point'`, `'swing-to'`, `'swing-through'`, `'two-point'`, `'four-point'` |
 | `'walker'` | `'step-to'` |
 

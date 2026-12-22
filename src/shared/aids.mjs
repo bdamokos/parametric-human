@@ -29,7 +29,11 @@ export const walkingAids = freeze({
     legs: { x: .285, front: .33, rear: -.10 }, patterns: ['step-to'] },
 });
 
-export function readAid(aid) {
+// The word for the usual kind.
+const usual = { crutches: 'forearm-crutch' };
+
+export function readAid(name) {
+  const aid = usual[name] ?? name;
   const base = typeof aid === 'string' ? walkingAids[aid] && { type: aid, ...walkingAids[aid] } : aid;
   if (!base) throw RangeError('Unknown walking aid ' + aid);
   if (!(base.grip?.radius > 0) || !base.beside || ![1, 2].includes(base.hands)) throw TypeError('Expected a walking aid with grip, beside and hands');

@@ -23,6 +23,7 @@ test('an aid is set for its user', () => {
     assert.ok(Math.abs(fitAid(small, type, { offset: .05 }).length - a.length - .05) < 1e-9);
     assert.ok(fitAid(small, type, { offset: .05 }).bend > a.bend + 8);
   }
+  assert.equal(fitAid(small, 'crutches').type, 'forearm-crutch');
   assert.throws(() => fitAid(small, 'broom'), /Unknown walking aid/);
   assert.throws(() => planAided({ human: small, aid: 'walker', pattern: 'four-point', route }), /patterns/);
   small.dispose(); tall.dispose();
