@@ -13,11 +13,13 @@ export function aimAngles(direction) {
 export function gazeOf(entry) {
   const { gaze } = entry;
   if (gaze == null) return null;
-  const { target, headShare = 1 } = Array.isArray(gaze) || gaze.isVector3 ? { target: gaze } : gaze;
-  const point = target?.isVector3 ? target.clone() : new Vector3().fromArray(target ?? []);
-  [point.x, point.y, point.z].forEach(v => finite(v, 'gaze target'));
-  if (!(headShare >= 0 && headShare <= 1)) throw new RangeError('Expected headShare from 0 to 1');
-  return { target: point, headShare };
+  const { target, headShare = 1, headTarget = target, weight, headWeight } = Array.isArray(gaze) || gaze.isVector3 ? { target: gaze } : gaze;
+  const [point, headPoint] = [target, headTarget].map(p => p?.isVector3 ? p.clone() : new Vector3().fromArray(p ?? []));
+  for (const p of [point, headPoint]) [p.x, p.y, p.z].forEach(v => finite(v, 'gaze target'));
+  for (const [name, share] of Object.entries({ headShare, weight: weight ?? 1, headWeight: headWeight ?? 1 })) {
+    if (!(share >= 0 && share <= 1)) throw new RangeError('Expected ' + name + ' from 0 to 1');
+  }
+  return { target: point, headTarget: headPoint, headShare, weight, headWeight };
 }
 
 // Eyeball aiming about the two gaze pivots. Create it in the bind pose, with
@@ -50,11 +52,12 @@ export function createGazeDriver({ bones }) {
       finite(pitch, 'eye pitch');
       return each(pivot => set(pivot, yaw * DEG, pitch * DEG));
     },
-    lookAt(target) {
+    // With angles, the eyes stop part way from there to the target.
+    lookAt(target, { angles: { yaw: fromYaw = 0, pitch: fromPitch = 0 } = {}, weight = 1 } = {}) {
       const toBody = worldRotation(head).multiply(toHead).invert();
       return each(pivot => {
         const { yaw, pitch } = aimAngles(target.clone().sub(worldPoint(pivot.bone)).applyQuaternion(toBody));
-        return set(pivot, yaw, pitch);
+        return set(pivot, fromYaw * DEG + weight * (yaw - fromYaw * DEG), fromPitch * DEG + weight * (pitch - fromPitch * DEG));
       });
     },
   };

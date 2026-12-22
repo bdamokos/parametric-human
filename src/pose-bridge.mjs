@@ -3,6 +3,7 @@
 // bind pose, which is captured once. Create the bridge before moving the root.
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { contract } from './contract.mjs';
+import { shareArms } from './arm-share.mjs';
 import { aimAngles, createGazeDriver, gazeOf } from './gaze.mjs';
 import { createHelperDriver } from './helpers.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
@@ -22,12 +23,12 @@ const ry = (degrees = 0) => turn(Y, degrees * DEG);
 const rz = (degrees = 0) => turn(Z, degrees * DEG);
 const chain = (...rotations) => rotations.reduce((a, b) => a.multiply(b), new Quaternion());
 const blend = (a, b, t) => a.clone().slerp(b, t);
-const identity = new Quaternion();
 
 // Joint controls to rotations in the figure's own frame.
-function bodyFrames({ spine = {}, head = {}, neck = {}, ...joints }) {
+const trunk = ({ lean, twist, side = 0 } = {}) => chain(rx(lean), ry(twist), rz(-side));
+function bodyFrames({ spine, head = {}, neck = {}, ...joints }) {
   const both = key => (head[key] ?? 0) + (neck[key] ?? 0);
-  const chest = chain(rx(spine.lean), ry(spine.twist), rz(-(spine.side ?? 0)));
+  const chest = trunk(spine);
   const frames = { chest, head: chain(chest, rx(both('pitch')), ry(both('yaw')), rz(-both('tilt'))) };
   for (const [s, sign] of sides) {
     const ball = ({ raise = 0, abduct = 0, twist = 0 } = {}) => chain(rz(abduct * sign), rx(-raise), ry(twist * sign));
@@ -43,7 +44,7 @@ function bodyFrames({ spine = {}, head = {}, neck = {}, ...joints }) {
       ['hand_' + s]: chain(lowerarm, rz(abduct * sign), rx(-bend), ry(twist * sign)),
       ['thigh_' + s]: thigh,
       ['calf_' + s]: calf,
-      ['foot_' + s]: chain(calf, rx(flex('ankle'))),
+      ['foot_' + s]: chain(calf, rx(flex('ankle')), rz(-(joints['ankle_' + s]?.invert ?? 0) * sign)),
     });
   }
   return frames;
@@ -140,7 +141,7 @@ export function createPoseBridge(figure, options = {}) {
 
   // Turn the head until the eyes face the target. The eyes sit above and in
   // front of the neck, so a near target needs a few passes to settle.
-  function aimHead(chest, { target, headShare }) {
+  function aimHead(chest, { headTarget: target, headShare }) {
     const toChest = chain(world, chest).invert();
     let head = chest;
     for (let pass = 0; pass < (eyeLevel ? 6 : 1); pass++) {
@@ -155,17 +156,21 @@ export function createPoseBridge(figure, options = {}) {
         ry(headShare * MathUtils.clamp(yaw / DEG, -headAim.yaw, headAim.yaw)),
         rx(headShare * MathUtils.clamp(pitch / DEG, -headAim.up, headAim.down)));
     }
-    placeHead(chest, head);
+    return head;
   }
 
   // Aim last, because a contact fit can still move the whole figure.
   function look(entry) {
     const { joints = {}, eyes } = entry, aim = gazeOf(entry);
-    if (aim && !joints.head && !joints.neck) aimHead(bodyFrames(joints).chest, aim);
+    const share = aim?.headWeight ?? (aim && !joints.head && !joints.neck ? 1 : 0);
+    if (share > 0) {
+      const { chest, head } = bodyFrames(joints);
+      placeHead(chest, blend(head, aimHead(chest, aim), share));
+    }
     root.updateMatrixWorld(true);
-    if (!gaze) return {};
-    if (eyes) return { gaze: gaze.setAngles(eyes) };
-    return aim ? { gaze: gaze.lookAt(aim.target) } : {};
+    if (!gaze || !(aim || eyes)) return {};
+    const weight = aim ? aim.weight ?? (eyes ? 0 : 1) : 0;
+    return { gaze: weight ? gaze.lookAt(aim.target, { angles: eyes, weight }) : gaze.setAngles(eyes ?? {}) };
   }
 
   function apply(entry) {
@@ -183,6 +188,14 @@ export function createPoseBridge(figure, options = {}) {
     root.position.set(x, y + referenceHipHeight * scale, z)
       .sub(hip.clone().multiplyScalar(root.scale.x).applyQuaternion(world));
     root.updateMatrixWorld(true);
+    const hips = trunk(entry.joints?.pelvis);
+    if (entry.joints?.pelvis) {
+      // Turn the pelvis about the middle of the hip joints.
+      const { pelvis } = bones, shift = bind.pelvis.p.clone().sub(hip);
+      shift.sub(shift.clone().applyQuaternion(hips)).multiplyScalar(-root.scale.x).applyQuaternion(world);
+      pelvis.position.copy(pelvis.parent.worldToLocal(worldPoint(pelvis).add(shift)));
+      place('pelvis', hips);
+    }
 
     // Reserve explicitly controlled limbs for the caller.
     const standing = contactSurfaces.has(figure.skeleton) && !entry.seat && entry.base !== 'kneel' && entry.base !== 'floor_sit';
@@ -195,7 +208,7 @@ export function createPoseBridge(figure, options = {}) {
       Object.assign(frames, hangingArm(chest, s, sign));
       for (const [bone, q] of hands[i]) bone.quaternion.copy(q);
     });
-    for (const [name, share] of Object.entries(trunkShares)) place(name, blend(identity, chest, share));
+    for (const [name, share] of Object.entries(trunkShares)) place(name, blend(hips, chest, share));
     for (const { side, sign, axis } of collars) {
       const arm = frames['upperarm_' + side], lift = clavicleLift(chest, arm);
       const direction = DOWN.clone().applyQuaternion(arm).applyQuaternion(chest.clone().invert());
@@ -239,10 +252,11 @@ export function createPoseBridge(figure, options = {}) {
     root.updateMatrixWorld(true);
   }
 
+  const shared = shareArms(bones, apply, settleArms);
   function setPose(entry, level) {
     const controls = figure.updateControls?.(entry, level);
-    const state = groundPose(figure, apply, entry, options);
+    const state = groundPose(figure, shared.apply, entry, options);
     return { ...state, ...look(entry), ...controls };
   }
-  return Object.assign(setPose, { settleArms });
+  return Object.assign(setPose, { settleArms: shared.settleArms });
 }
