@@ -175,8 +175,8 @@ function person(figure, side) {
   const upper = at(shoulder).distanceTo(at(elbow)), length = upper + at(elbow).distanceTo(at(hand));
   const reach = length + .7 * at(hand).distanceTo(at(bone('middle_01')));
   const wide = .5 * at(skeleton.getBoneByName('upperarm_l')).distanceTo(at(skeleton.getBoneByName('upperarm_r')));
-  const collar = bone('clavicle');
-  return { figure, side, shoulder, hand, collar, relaxed: collar.quaternion.clone(), upper, length, reach, wide, height: at(shoulder).y, leg: measureLegLength(skeleton) };
+  const collar = [bone('clavicle'), bone('scapula')].map(joint => [joint, joint.quaternion.clone()]);
+  return { figure, side, shoulder, hand, collar, upper, length, reach, wide, height: at(shoulder).y, leg: measureLegLength(skeleton) };
 }
 
 // Plan a walk for two along the middle of the pair. `left` and `right` are
@@ -274,7 +274,7 @@ export function evaluateHandInHand(plan, t) {
   const { pair, plans, clasp, lateral, weight, low, swing } = plan, when = times(plan, t), state = {}, shoulder = {}, ahead = {};
   for (const side of ['left', 'right']) {
     const who = pair[side];
-    who.collar.quaternion.copy(who.relaxed);          // a walk leaves the collarbones alone
+    for (const [joint, relaxed] of who.collar) joint.quaternion.copy(relaxed);          // a walk leaves the girdle alone
     state[side] = evaluateLocomotionPose(who.figure.skeleton, plans[side], when[side]);
     who.figure.root.updateMatrixWorld(true);
     shoulder[side] = at(who.shoulder);

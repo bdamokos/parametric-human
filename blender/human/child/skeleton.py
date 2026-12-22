@@ -5,9 +5,11 @@ solvers move both. Lengths come from the survey. Where a survey landmark is not
 the joint itself, the step between them is that of the adult bases, scaled.
 Blender axes: x to the figure's left, y backwards, z up. Metres.
 """
+from types import SimpleNamespace
+
 import numpy as np
 
-from .. import rig
+from .. import rig, shoulder as girdle
 
 # Rest directions of the adult limbs.
 UPPER_ARM = np.array([.6534, -.0144, -.7569])
@@ -78,6 +80,7 @@ def body(d):
         add('calf_'+side, knee*flip, ankle*flip, -.0921*s, 'thigh_'+side)
         add('foot_'+side, ankle*flip, ball*flip, -.0871*s, 'calf_'+side)
         add('ball_'+side, ball*flip, (ball+[-.02*foot, -.25*foot, 0])*flip, -1.8022*s, 'foot_'+side)
+    girdle.joints(SimpleNamespace(height=stature), joints)
     return joints, h
 
 

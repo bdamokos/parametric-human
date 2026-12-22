@@ -564,11 +564,20 @@ class Tailor:
             for name in cloth:
                 total += out[name]
                 out[name] = out[name]*np.maximum(0, 1-2*share)
-            out['clavicle_'+side] = collar*np.maximum(0, 1-2*share)
+            # Its outer half and the back ride on the shoulder blade.
+            outer = np.maximum(smooth(.45, .90, p[:, 0]/a[0]), smooth(-.01*k, .03*k, p[:, 1]-a[1])*smooth(.25, .6, p[:, 0]/a[0]))
+            held = collar*np.maximum(0, 1-2*share)
+            out['clavicle_'+side], out['scapula_'+side] = held*(1-outer), held*outer
             out['upperarm_half_'+side] = total*(1-abs(2*share-1))
             arm = total*np.maximum(0, 2*share-1)
             elbow = smooth(-.030*k, .030*k, (p-b) @ unit(unit(b-a)+unit(c-b)))*on
-            out['upperarm_'+side], out['lowerarm_'+side] = arm*(1-elbow), arm*elbow
+            out['lowerarm_'+side] = arm*elbow
+            # A roll of the arm winds up between the shoulder and the elbow.
+            down = (p-a) @ (b-a)/((b-a) @ (b-a))
+            first, last = smooth(.30, .55, down), smooth(.58, .88, down)
+            upper = arm*(1-elbow)
+            out['upperarm_twist_01_'+side], out['upperarm_twist_02_'+side] = upper*(1-first), upper*first*(1-last)
+            out['upperarm_'+side] = upper*first*last
         return out
 
     def leg_weights(self, p):
