@@ -138,9 +138,11 @@ function mass(hair, fit, low, depth, shade, relief) {
   hair.row(1, () => place(fit, 0, 0, depth(0, 0)), true, () => shade);
   // At the temples and behind the ears only the nap and the follicles show.
   const end = angle => { const a = min(angle, tau - angle); return .93 - (hair.cards ? .13 * max(templeTurn(a), behindEar(a)) + (low ? .07 * smoothstep(a, 2.4, 2.9) : 0) : 0); };
+  // The neck slides under the lower edge at the back.
+  const least = (angle, k) => 2.5 + (low ? 4 * smoothstep(min(angle, tau - angle), 2.2, 2.7) * smoothstep(k / rows, .5, .8) : 0);
   for (let k = 1; k <= rows; k++) {
     const at = angle => end(angle) * k / rows;
-    hair.row(count, angle => place(fit, tau - angle, at(angle), k === rows ? 2.5 : max(2.5, depth(tau - angle, at(angle)) * (1 + relief * lumps(tau - angle, at(angle))))),
+    hair.row(count, angle => place(fit, tau - angle, at(angle), k === rows ? least(angle, k) : max(least(angle, k), depth(tau - angle, at(angle)) * (1 + relief * lumps(tau - angle, at(angle))))),
       false, angle => shade * (1 + .22 * lumps(tau - angle, at(angle))));
   }
 }

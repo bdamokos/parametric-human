@@ -556,7 +556,10 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
       const s = far * j / 7;
       const d = sideburn ? from.clone().lerp(flow(above, tie, s), smoothstep(s, 0, .3)).normalize()
         : from.clone().multiplyScalar((1 - s) ** 2).addScaledVector(via, 2 * s * (1 - s)).addScaledVector(tie, s * s).normalize();
-      return lie(d, lerp(gap, loft(d, volume) - .2, smoothstep(d.y - hairlineHeight(Math.atan2(d.x, d.z)), -.03, .08)));
+      const lift = lerp(gap, loft(d, volume) - .2, smoothstep(d.y - hairlineHeight(Math.atan2(d.x, d.z)), -.03, .08)), p = lie(d, lift);
+      // It passes over the ear, never through it.
+      const over = p.z < front + 8 && p.z > back - 12 ? shore(p.z, 0) + .5 : -Infinity;
+      return p.y < over ? skin.settle(p.setY(over).setX(mirror * (wide + lift + 3)), lift) : p;
     }));
     card(hair.cards, curve, normal, low ? 6 : 12, y < top - 6 ? 2 + i % 2 : rise < 1 ? 2 : i % 2, t => half * (.45 + .55 * smoothstep(t, 0, .15)) * (1 - .6 * smoothstep(t, .6, 1)),
       t => .3 + bow * sin(PI * t), t => 1.2 * sin(phase + 4 * t) * t);

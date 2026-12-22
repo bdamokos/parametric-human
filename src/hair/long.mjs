@@ -410,7 +410,7 @@ function style(id, look = looks[id]) {
       edge: { seed: look.seed + 7, bands: look.tied ? fringeBands : open } }, build.low);
     mane(build, body, look);
     // The sides of a wide lock may dip where the body swells beside it.
-    lift(body, build.lengths, 4.5, build.detailed ? chin : body.top - 100);
+    lift(body, build.lengths, build.detailed ? 4.5 : 7, build.detailed ? chin : body.top - 100);
     if (!build.detailed) for (const part of [build.crown, build.lengths]) seat(part, build.fit, build.low ? 5 : 3.5);
   }, { weight, structure: look.wave ? 'wavy' : 'straight' });
 }
