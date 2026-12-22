@@ -649,11 +649,21 @@ export function defineStyle(id, build, {
         build({ id, crown, lengths, fit, low, detailed, studio, options, figure });
         const parts = [crown, crown.cards, lengths, lengths.cards].filter(part => part?.triangles.length);
         // Headwear in the recipe presses the hair under it to the scalp first.
-        const p = v();
-        if (cover) for (const { positions } of parts) for (let i = 0; i < positions.length; i += 3) {
-          compress(p.fromArray(positions, i), fit, cover, low ? 1.2 : 0).toArray(positions, i);
-        }
+        // Where all of it lies flat, the backing keeps below the strands.
+        const p = v(), pressed = cover && parts.map(({ positions, uv }) => {
+          const slack = (low ? 1.2 : 0) - (detailed && !uv && !cover.rim ? 2.2 : 0), moved = new Float32Array(positions.length / 3), from = v();
+          for (let i = 0; i < moved.length; i++) {
+            moved[i] = from.copy(compress(p.fromArray(positions, 3 * i), fit, cover, slack)).distanceTo(p.fromArray(positions, 3 * i));
+            from.toArray(positions, 3 * i);
+          }
+          return moved;
+        });
         depthShade(parts, fit);
+        // Flattened hair has all its layers at the surface, in the light.
+        pressed?.forEach((moved, k) => moved.forEach((d, i) => {
+          const at = 4 * i + 3, { strand } = parts[k];
+          strand[at] = Math.max(strand[at], .6 * smoothstep(d, 1, 7));
+        }));
         // Guide chains in the space of the skinned lengths, in metres.
         const guides = lengths.guides.map(({ points, count }) => points.map(p => {
           p.divideScalar(count);
