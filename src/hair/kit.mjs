@@ -319,7 +319,7 @@ export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = f
       const inset = lerp(3.8 + .7 * temple + 1.8 * smoothstep(1 - t, 0, .18), low ? 4 : 1.9, covered);
       return offset(d, lerp(inset, 5 + 3.5 * nearTie, rear));
     }
-    const distance = 4.8 + 4.6 * temple + smoothstep(1 - t, -.025, .13) * (5.5 - 4.5 * smoothstep(d.y, .35, .9));
+    const distance = 4.8 + 4 * temple + smoothstep(1 - t, -.025, .13) * (5.5 - 4.5 * smoothstep(d.y, .35, .9));
     return offset(d, distance);
   }
   if (radial) cards.hairline(comb, centre);
