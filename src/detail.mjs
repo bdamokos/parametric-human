@@ -98,6 +98,7 @@ export function refineSkin(mesh, eyes, { all = true, least = 5e-5, passes = 2 } 
   for (let pass = 0; pass < passes; pass++) geometry = divide(geometry, eyes, edges, bent(geometry.attributes));
   geometry.userData.sourceVertexCount = n;
   geometry.userData.sourceEdges = edges;
+  geometry.userData.sourceIndex = source.index;
   mesh.geometry = geometry;
   let restore;
   return {
