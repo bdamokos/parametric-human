@@ -7,7 +7,7 @@ import { assembleHuman, createGazeDriver } from 'parametric-human';
 import { planFootsteps, evaluateLocomotionPose } from 'parametric-human/solvers';
 import { loadHuman } from 'parametric-human/node';
 import contract from '../src/contract-data.mjs';
-import { eyeShape, MAGNIFIED } from '../src/optics/anatomy.mjs';
+import { eyeShape, IOR } from '../src/optics/anatomy.mjs';
 import { sampleEyeLife } from '../src/solvers/portrait-attention.mjs';
 import {
   gazeAnatomyOf, createOcularGaze, ocularLimits, saccadeMainSequence, planGazeShifts, planInspection, planReading, pupilDiameter,
@@ -365,10 +365,23 @@ test('inputs are validated and degenerate surfaces stay finite', () => {
 
 // --- Real bases -------------------------------------------------------------
 const close = (h, name) => h.lod[0].find(m => m.name === 'LOD0_' + name);
-// The pupil as it looks through the cornea, as a share of the iris.
+// The pupil as it looks through the cornea, as a share of the iris. Follow rays
+// from the front, bent at the surface, to the one that meets the pupil's edge.
 function pupilRatio(h) {
-  const { limbus, iris } = eyeShape(h.meta.eyes);
-  return close(h, 'eyes').material.userData.pupil.value * MAGNIFIED * iris.radius / limbus;
+  const shape = eyeShape(h.meta.eyes), { limbus, iris, offset, cornea } = shape, edge = close(h, 'eyes').material.userData.pupil.value;
+  const meets = y => {
+    const tilt = Math.asin(y / cornea), down = tilt - Math.asin(Math.sin(tilt) / IOR), z = offset + cornea * Math.cos(tilt);
+    let rho = y / iris.radius;
+    for (let i = 0; i < 20; i++) rho = (y - Math.tan(down) * (z - iris.depth + iris.fall * rho * rho)) / iris.radius;
+    return rho;
+  };
+  let low = 0, high = limbus;
+  for (let i = 0; i < 40; i++) {
+    const y = (low + high) / 2;
+    if (meets(y) < edge) low = y;
+    else high = y;
+  }
+  return low / limbus;
 }
 // Angle between each eye's line of sight and the direction to a point.
 function missed(h, target) {
