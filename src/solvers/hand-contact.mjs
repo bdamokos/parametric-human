@@ -393,12 +393,13 @@ export function contacts(skin, reach, visit, { palm = true } = {}) {
   if (palm) for (let d = 0; d < PALM; d++) if (!apart(d, PALM)) probe(skin, outer[d], surfaces[PALM], reach, visit);
 }
 
-// Deepest overlap between two digits, and between a digit and the palm.
+// Deepest overlap between two digits, and between a digit and the palm. The
+// ball of the thumb belongs to the palm up to its last row of triangles.
 export function overlap(skin, values) {
   if (values) poseSkin(skin, values);
   const result = { digits: 0, palm: 0, pair: null }, { region, faces } = skin;
   contacts(skin, 0, (i, face, u, v, w, nx, ny, nz, gap) => {
-    const other = Math.min(...faces[face].map(f => region[f])), key = region[i] === PALM || other === PALM || faces[face].every(f => region[f] === PALM) ? 'palm' : 'digits';
+    const other = Math.min(...faces[face].map(f => region[f])), key = region[i] === PALM || faces[face].some(f => region[f] === PALM) ? 'palm' : 'digits';
     if (-gap > result[key]) {
       result[key] = -gap;
       if (key === 'digits') result.pair = DIGITS[region[i]] + '-' + DIGITS[other];
