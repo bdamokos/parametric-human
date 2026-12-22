@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { Box3 } from 'three';
 import { assembleHuman, contract, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { accessoryCatalog } from '../../src/accessories.mjs';
@@ -132,6 +133,11 @@ export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised'
     const meshes = [...new Set(accessoryMeshes(human))];
     for (const { id, socket } of picks) {
       assert.ok(meshes.some(m => m.material.name.startsWith('Accessory_' + id + '_') && m.name.endsWith('_' + socket)), id + '@' + socket);
+    }
+    for (const { id, socket, side = /_([lr])$/.exec(socket)?.[1] } of picks) if (['l', 'r'].includes(side)) {
+      const box = new Box3(), own = meshes.filter(m => m.material.name.startsWith('Accessory_' + id + '_') && m.name.endsWith('_' + socket));
+      for (const mesh of own) box.expandByObject(mesh, true);
+      assert.ok((box.min.x + box.max.x) * (side === 'l' ? 1 : -1) > 0, id + '@' + socket + ' belongs on side ' + side);
     }
     const owned = new Set(meshes.flatMap(m => [m.geometry, m.material, m.material.map].filter(Boolean)));
     let released = 0;
