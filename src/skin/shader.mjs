@@ -50,9 +50,9 @@ vec2 skinOpen(vec2 press, vec2 lasting) {
 
 const fragmentHead = `
 varying vec4 vSkinZone, vSkinFlow, vSkinCrease; varying vec3 vSkinPlace, vSkinSide; varying vec2 vSkinMark;
-uniform sampler2D skinSlopes, skinHeights, skinMarks, skinGrain;
+uniform sampler2D skinSlopes, skinHeights, skinMarks, skinGrain, skinPits;
 uniform vec4 skinBlood, skinLook; uniform vec3 skinSeed; uniform vec2 skinShow; uniform float skinGradient;
-vec3 skinSmooth; vec2 skinOil; float skinCavity;
+vec3 skinSmooth; vec2 skinOil; float skinCavity, skinPit;
 // Two of the three projections along the axes, those that face the surface most.
 struct SkinSides { vec2 a, b, ax, ay, bx, by; ivec2 axis; vec2 share; };
 SkinSides skinSides(float repeat, vec3 offset) {
@@ -96,7 +96,7 @@ const relief = `
 {
   skinSmooth = normal;
   vec2 rise = vec2(0.0);
-  skinCavity = 0.0;
+  skinCavity = skinPit = 0.0;
   vec2 face = (vMapUv - vec2(${f(WINDOW.u)}, ${f(WINDOW.v)})) / ${f(WINDOW.size)};
   vec2 gx = dFdx(vMapUv), gy = dFdy(vMapUv);
   if (face.x > 0.0 && face.x < 1.0 && face.y > 0.0 && face.y < 1.0) {
@@ -115,6 +115,9 @@ const relief = `
     vec4 b = (textureGrad(skinGrain, sides.b, sides.bx, sides.by) * 2.0 - 1.004) * sides.share.y;
     vec2 ga = (a.xy * amount.x + a.zw * amount.y) * ${f(RELIEF)}, gb = (b.xy * amount.x + b.zw * amount.y) * ${f(RELIEF)};
     rise += ${f(GRAIN)} * vec2(dot(ga, sides.ax) + dot(gb, sides.bx), dot(ga, sides.ay) + dot(gb, sides.by));
+    // Pits and furrows hold back light, the gloss first.
+    vec2 pit = textureGrad(skinPits, sides.a, sides.ax, sides.ay).xy * sides.share.x + textureGrad(skinPits, sides.b, sides.bx, sides.by).xy * sides.share.y;
+    skinPit = min(1.0, dot(pit, amount * vec2(1.0, 0.45)));
     // Relief too small for a pixel spreads the highlight instead.
     float pixel = 1000.0 * max(length(px), length(py)), lost = smoothstep(0.04, 0.45, pixel);
     float spread = lost * dot(amount * amount, vec2(0.0062, 0.0202));
@@ -134,7 +137,7 @@ const gloss = `
 // Direct light. Three.js calls this once for every lamp.
 const lit = `
     vec3 bent = normalize(mix(geometryNormal, skinSmooth, 0.8));
-    vec3 spread = vec3(0.16, 0.055, 0.035) * (0.55 + vSkinFlow.z);
+    vec3 spread = vec3(0.16, 0.055, 0.035) * (0.55 + vSkinFlow.z) * skinDown.y;
     vec3 turn = vec3(dot(bent, directLight.direction), dot(normalize(geometryNormal + bent), directLight.direction), dot(geometryNormal, directLight.direction));
     vec3 inside = max(vec3(0.0), (turn + spread) / (1.0 + spread));
     float across = max(0.0, -dot(geometryNormal, directLight.direction)), against = max(0.0, -dot(geometryViewDir, directLight.direction));
@@ -143,10 +146,10 @@ const lit = `
     // A thin film of oil adds a second, tighter highlight.
     PhysicalMaterial film = material;
     film.roughness = max(0.16, material.roughness * 0.5);
-    reflectedLight.directSpecular += irradiance * 0.22 * clamp(0.35 + vSkinZone.z, 0.0, 1.3) * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, film);
+    reflectedLight.directSpecular += irradiance * 0.15 * clamp(0.35 + vSkinZone.z, 0.0, 1.3) * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, film);
     // Down stands off the skin and lights up where the eye looks along it.
     float graze = 1.0 - clamp(dot(skinSmooth, geometryViewDir), 0.0, 1.0);
-    reflectedLight.directSpecular += directLight.color * vSkinZone.w * skinDown * graze * graze * graze * graze
+    reflectedLight.directSpecular += directLight.color * vSkinZone.w * skinDown.x * graze * graze * graze * graze
       * clamp(dot(skinSmooth, directLight.direction) + 0.35, 0.0, 1.0) * vec3(1.0, 0.94, 0.87);
 `;
 
@@ -161,7 +164,7 @@ export function skinShader(shader, uniforms, fine) {
   let vertex = shader.vertexShader, fragment = shader.fragmentShader;
   vertex = swap(vertex, '#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + opening + vertexHead);
   vertex = swap(vertex, '#include <begin_vertex>', '#include <begin_vertex>\n' + vertexBody);
-  fragment = swap(fragment, '#include <common>', '#include <common>\n' + fragmentHead + (fine ? '#define SKIN_FINE\nuniform float skinDown;\n' : '') + 'uniform vec2 skinWet; float skinCavityNow = 0.0;\n');
+  fragment = swap(fragment, '#include <common>', '#include <common>\n' + fragmentHead + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + 'uniform vec2 skinWet; float skinCavityNow = 0.0;\n');
   fragment = swap(fragment, '#include <color_fragment>', '#include <color_fragment>\n' + pigment);
   // Height comes before gloss, because creases and lost relief change it.
   fragment = swap(fragment, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nskinOil = skinWet;\n' + relief + 'skinCavityNow = skinCavity;\n' + gloss);
@@ -169,8 +172,10 @@ export function skinShader(shader, uniforms, fine) {
 {
   // Little light finds its way into a fold, and what does comes back red.
   vec3 hidden = pow(vec3(1.0 - 0.62 * skinCavity), vec3(0.74, 1.0, 1.08));
+  hidden *= 1.0 - 0.26 * skinPit;
+  float gleam = (1.0 - 0.7 * skinCavity) * (1.0 - 0.75 * skinPit);
   reflectedLight.directDiffuse *= hidden; reflectedLight.indirectDiffuse *= hidden;
-  reflectedLight.directSpecular *= 1.0 - 0.7 * skinCavity; reflectedLight.indirectSpecular *= 1.0 - 0.7 * skinCavity;
+  reflectedLight.directSpecular *= gleam; reflectedLight.indirectSpecular *= gleam;
 }`);
   if (fine) {
     const diffuse = 'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );';

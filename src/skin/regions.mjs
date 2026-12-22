@@ -29,7 +29,7 @@ function face(s, y, out) {
   const open = (1 - lids) * (1 - lips) * (1 - ear);
   Object.assign(out, {
     pores: open * min(1, .16 + .84 * nose + .72 * medial + .5 * cheek + .34 * middle + .5 * chin - .1 * scalp),
-    lines: max(.62 * lids, open * (.2 + .16 * forehead + .4 * below + .1 * side)),
+    lines: max(.62 * lids, open * (.34 + .1 * forehead + .3 * below + .06 * side)),
     oil: open * (.95 * nose + .62 * middle + .4 * chin + .22 * medial - .2 * side - .2 * below) + .22 * lids,
     fuzz: open * (1 - .9 * nose) * min(1, .34 + .5 * jaw + .4 * side + .3 * upperLip + .12 * forehead) + .5 * ear,
     thin: .04 + .94 * ear + .5 * wing + .28 * tip + .3 * lids + .22 * lips,
@@ -38,7 +38,7 @@ function face(s, y, out) {
     blush: min(1.2, .16 + 1.05 * cheek + .5 * medial + .75 * ear + .35 * tip + .2 * forehead + .25 * chin + .15 * below),
     heat: min(1.1, .5 + .5 * cheek + .3 * forehead + .3 * nose + .5 * ear + .1 * below) * (1 - .7 * upperLip * (1 - lips)) * (1 - .4 * lids),
     melanin: .055 * under + .05 * corner + .035 * lids + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) + .025 * bell(y, .6, .06) * bell(d, .08, .03) - .012 * cheek,
-    blood: .09 * tip + .15 * wing + .075 * cheek + .05 * medial + .13 * ear + .05 * chin + .055 * under + .07 * corner + .05 * lids - .03 * forehead - .04 * upperLip,
+    blood: .2 * tip + .22 * wing + .17 * cheek + .1 * medial + .24 * ear + .1 * chin + .08 * under + .12 * corner + .07 * lids - .04 * forehead - .05 * upperLip + .04 * below,
     palm: 0,
   });
 }

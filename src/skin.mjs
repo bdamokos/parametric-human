@@ -17,11 +17,16 @@ import { chartAt, onHead } from './skin/chart.mjs';
 const { asset, targets } = contract;
 
 /** Traits of the skin and what a recipe leaves unsaid. */
-export const skinDefaults = Object.freeze({ freckles: 0, moles: .3, pores: 1, oil: .4, fuzz: .5, creases: 1, seed: 1 });
+export const skinDefaults = Object.freeze({ freckles: 0, moles: .3, pores: 1, oil: .4, fuzz: .5, creases: 1 });
 
-export function skinTraits(given = {}) {
+/**
+ * Complete the traits of a recipe. Without a `seed`, freckles and moles follow
+ * from `person`, so each figure has its own and keeps them.
+ */
+export function skinTraits(given = {}, person = '') {
   if (given === null || typeof given !== 'object' || Array.isArray(given)) throw new TypeError('Expected skin as an object');
-  const traits = { ...skinDefaults };
+  const traits = { ...skinDefaults, seed: 0 };
+  for (const letter of JSON.stringify(person)) traits.seed = Math.imul(traits.seed ^ letter.charCodeAt(0), 16777619) >>> 0;
   for (const [name, value] of Object.entries(given)) {
     if (!Object.hasOwn(traits, name)) throw new RangeError('Unknown skin trait ' + name);
     const top = name === 'seed' ? 2 ** 32 : ['pores', 'creases'].includes(name) ? 2 : 1;
@@ -64,8 +69,9 @@ export function installSkin(figure, { traits, identity }) {
     skinSeed: { value: new Vector3(next(), next(), next()) },
     skinShow: { value: new Vector2(traits.freckles, .55 * traits.moles) },
     skinWet: { value: new Vector2(traits.pores, 2 * traits.oil) },
-    skinDown: { value: .5 * traits.fuzz * (1 + .25 * tone.melanin) },
-    skinMarks: { value: null }, skinGrain: { value: null }, skinSlopes: { value: null }, skinHeights: { value: null },
+    // Down is as dark as the hair of the head. Melanin also stops light that would spread.
+    skinDown: { value: new Vector2(.2 * traits.fuzz / (1 + .8 * tone.melanin), 1.1 / (1 + .35 * tone.melanin)) },
+    skinMarks: { value: null }, skinGrain: { value: null }, skinPits: { value: null }, skinSlopes: { value: null }, skinHeights: { value: null },
     skinStrain: { value: null }, skinTargets: { value: new Vector2() }, skinGradient: { value: 1 },
   };
   const rich = [];
@@ -93,7 +99,7 @@ export function installSkin(figure, { traits, identity }) {
     const maps = creaseMaps(detail.microSkin ? 2048 : 1024);
     const own = { ...uniforms, skinStrain: { value: strainTexture(table) }, skinTargets: { value: [table.first, table.width] },
       skinSlopes: { value: maps.slopes }, skinHeights: { value: maps.heights }, skinMarks: { value: marksTile() },
-      skinGrain: { value: detail.microSkin ? grainTile() : null }, skinGradient: { value: maps.gradient } };
+      skinGrain: { value: detail.microSkin ? grainTile().slopes : null }, skinPits: { value: detail.microSkin ? grainTile().pits : null }, skinGradient: { value: maps.gradient } };
     const { material } = mesh, fine = detail.microSkin;
     material.onBeforeCompile = shader => skinShader(shader, own, fine);
     material.customProgramCacheKey = () => fine ? 'skin-fine' : 'skin';

@@ -72,7 +72,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     else if (allowed.expression.has(name)) resting[name] = weight(name, value);
     else throw new RangeError('Unknown morph ' + name + ' for ' + meta.family);
   }
-  const traits = skinTraits(r.skin);
+  const traits = skinTraits(r.skin, [r.family, r.variant, r.skinHex, identity]);
   const skin = r.skinHex && color(r.skinHex, 'skinHex');
   if (r.irisHex) color(r.irisHex, 'irisHex');
 

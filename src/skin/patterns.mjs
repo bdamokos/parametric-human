@@ -4,10 +4,11 @@
 //
 // `grain`: slopes of the pores (red, green) and of the fine furrows that divide
 // skin into cells (blue, alpha).
+// `pits`: how deep a point lies in a pore (red) or a furrow (green).
 // `marks`: freckles (red) and moles (green), each stored with its rank so that
 // a threshold shows as many as wanted, then uneven pigment (blue) and uneven
 // blood (alpha) around one half.
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat } from 'three';
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, RGFormat } from 'three';
 import { random, smooth } from './chart.mjs';
 
 const { abs, exp, floor, hypot, max, min, PI, sin, cos, sqrt } = Math;
@@ -103,8 +104,8 @@ export function markFields(size = 512) {
   return [freckles, moles, pigment, blood];
 }
 
-function tile(data, size) {
-  const texture = new DataTexture(data, size, size, RGBAFormat);
+function tile(data, size, format = RGBAFormat) {
+  const texture = new DataTexture(data, size, size, format);
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.magFilter = LinearFilter;
   texture.minFilter = LinearMipmapLinearFilter;
@@ -116,18 +117,20 @@ function tile(data, size) {
 }
 
 let grain, marks;
+/** Slopes and pits of the fine relief. */
 export function grainTile(size = 512) {
   if (grain) return grain;
-  const data = new Uint8Array(4 * size * size), step = 2 * GRAIN / size;
+  const data = new Uint8Array(4 * size * size), pits = new Uint8Array(2 * size * size), step = 2 * GRAIN / size;
   grainHeights(size).forEach((h, k) => {
     for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
       const o = j * size + i, at = (x, y) => h[(y + size) % size * size + (x + size) % size];
       const code = d => Math.round(127.5 + 127.5 * max(-1, min(1, d / step / RELIEF)));
+      pits[2 * o + k] = Math.round(255 * max(0, min(1, -h[o] / 4.5e-5)));
       data[4 * o + 2 * k] = code(at(i + 1, j) - at(i - 1, j));
       data[4 * o + 2 * k + 1] = code(at(i, j + 1) - at(i, j - 1));
     }
   });
-  return grain = tile(data, size);
+  return grain = { slopes: tile(data, size), pits: tile(pits, size, RGFormat) };
 }
 export function marksTile(size = 512) {
   if (marks) return marks;
