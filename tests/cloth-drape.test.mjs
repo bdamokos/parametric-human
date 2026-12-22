@@ -123,9 +123,13 @@ const clothes = meshes => ['Garment_top', 'Garment_bottom'].map(name => find(mes
 test('studio panel positions and normals are independent of pose history and LOD', () => {
   const base = syntheticHuman(), wardrobe = ['basic_top', 'trousers'];
   const studio = assembleHuman(base, { quality: 'studio', wardrobe });
-  const snapshot = () => studio.lod.flatMap(clothes).map(m => {
-    const { position, normal } = m.geometry.attributes;
-    return [position.array.slice(), normal.array.slice()];
+  // Each level folds when it is shown.
+  const snapshot = () => studio.lod.flatMap((meshes, level) => {
+    studio.setLOD(level);
+    return clothes(meshes).map(m => {
+      const { position, normal } = m.geometry.attributes;
+      return [position.array.slice(), normal.array.slice()];
+    });
   });
   const rest = snapshot();
   studio.setPose(seated);
@@ -203,6 +207,7 @@ for (const file of folder ? await readdir(folder) : []) {
       standard.setPose(pose);
       for (const [level, meshes] of studio.lod.entries()) {
         studio.setLOD(level);
+        standard.setLOD(level);
         const [top, legs] = clothes(meshes), skin = find(meshes, 'Human_skin'), shoes = find(meshes, 'Garment_feet');
         assert.ok(!firstCrossing([skin], [top, legs]));
         // Exclude the deliberately shared waistband edge from the layer test.
