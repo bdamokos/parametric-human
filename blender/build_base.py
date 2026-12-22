@@ -17,7 +17,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from human import export, eyes, mesh, proportions, relief, rig, shapes
+from human import export, eyes, hands, mesh, proportions, relief, rig, shapes
 from human.source import Source, to_gltf
 
 CONTRACT = json.loads((HERE.parent/'contract.json').read_text())
@@ -82,7 +82,8 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     ctx.eyes = eyes.fit(source, ctx.rest)
     joints = rig.joints(source, ctx.rest, ctx.eyes)
     eye_shift = {name: {s: delta[source.groups[f'helper-{s}-eye']].mean(axis=0) for s in 'lr'} for name, delta in ctx.identity.items()}
-    joint_shift = {name: rig.offsets(source, delta, eye_shift[name]) for name, delta in ctx.identity.items()}
+    anchors = hands.anchors(source, ctx.rest, joints)
+    joint_shift = {name: rig.offsets(source, delta, eye_shift[name], anchors) for name, delta in ctx.identity.items()}
     ctx.armature = rig.armature(joints)
 
     # 3. Meshes at both levels of detail.

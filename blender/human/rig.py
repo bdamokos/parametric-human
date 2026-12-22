@@ -1,14 +1,18 @@
 """The skeleton and the skin weights.
 
-MPFB's game rig supplies 53 joints and their weights. Three half-angle helpers per
-side and the collarbone patch spread deep bends over more skin.
+MPFB's game rig supplies the joints and weights of the trunk and limbs, hands.py
+those of the hands. Half-angle helpers and the collarbone patch spread deep bends
+over more skin.
 """
 import bpy
 import numpy as np
+from mathutils import Vector
 
+from . import hands
 from .source import smooth
 
-HELPERS = {'thigh_half': 'thigh', 'calf_half': 'calf', 'upperarm_half': 'upperarm'}
+HELPERS = {'thigh_half': 'thigh', 'calf_half': 'calf', 'upperarm_half': 'upperarm',
+           **{f'{digit}_0{k}_half': f'{digit}_0{k}' for digit in hands.DIGITS for k in (1, 2, 3)}}
 
 
 def joints(source, rest, eyes):
@@ -17,6 +21,7 @@ def joints(source, rest, eyes):
     for name, info in source.rig.items():
         result[name] = dict(head=source.joint(rest, info['head']), tail=source.joint(rest, info['tail']),
                             roll=info['roll'], parent=info['parent'] or None)
+    hands.joints(source, rest, result)
     for helper, bone in HELPERS.items():
         for side in 'lr':
             result[f'{helper}_{side}'] = dict(result[f'{bone}_{side}'])
@@ -26,9 +31,10 @@ def joints(source, rest, eyes):
     return result
 
 
-def offsets(source, delta, eye_centres):
+def offsets(source, delta, eye_centres, anchors):
     """How far one target moves each joint."""
     moved = {name: source.end(delta, info['head']) for name, info in source.rig.items()}
+    moved.update({name: weight @ delta[ids] for name, (ids, weight) in anchors.items()})
     for helper, bone in HELPERS.items():
         for side in 'lr':
             moved[f'{helper}_{side}'] = moved[f'{bone}_{side}']
@@ -44,6 +50,9 @@ def armature(joints):
     for name, joint in joints.items():
         bone = data.edit_bones.new(name)
         bone.head, bone.tail, bone.roll = joint['head'], joint['tail'], joint['roll']
+        if 'pad' in joint:
+            # +Y runs along the digit and +X is its flexion axis.
+            bone.align_roll(Vector(joint['pad']))
     for name, joint in joints.items():
         if joint['parent']:
             data.edit_bones[name].parent = data.edit_bones[joint['parent']]
@@ -62,6 +71,7 @@ def weights(source, rest, joints):
             full[ids.astype(int), column[name]] = values
     w, p = full[source.body], rest[source.body]
     w /= w.sum(axis=1, keepdims=True).clip(1e-9)
+    hands.weights(source, rest, w, column)
     size, edges = source.height/1.745, source.edges
     degree = np.bincount(edges.ravel(), minlength=len(w)).clip(1)[:, None]
 

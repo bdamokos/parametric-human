@@ -1,0 +1,243 @@
+"""Hand joints, flexion axes and skin weights.
+
+All lengths scale with the hand: H runs from the wrist joint to the tip of the
+straight middle finger, W is the breadth across the knuckles. docs/hands.md
+lists the sources of the proportions.
+"""
+import numpy as np
+
+from .source import smooth
+
+FINGERS = ('index', 'middle', 'ring', 'pinky')
+DIGITS = ('thumb', *FINGERS)
+CUPPED = ('ring', 'pinky')
+# Wrist to knuckle, over H.
+KNUCKLE = dict(index=.468, middle=.455, ring=.433, pinky=.414)
+# Knuckle below the skin on the back of the hand, over H.
+DEPTH = dict(index=.057, middle=.060, ring=.055, pinky=.049)
+# Metacarpal length over H, for the two that move.
+METACARPAL = dict(ring=.305, pinky=.283)
+# Base of each finger ray in the palm, for the weights. (radial W, palmar H, distal H)
+RAY = dict(index=(.13, -.02, .11), middle=(0, -.02, .11), ring=(-.13, -.02, .11), pinky=(-.21, 0, .11))
+THUMB_BASE = (.350, -.016, .110)
+
+
+def cube(digit, end):
+    return f'finger-{DIGITS.index(digit)+1}-{end}'
+
+
+class Hand:
+    """One hand in its own frame: x radial, y palmar, z distal."""
+
+    def __init__(self, source, rest, side):
+        self.side, self.source, self.rest = side, source, rest
+        self.wrist = source.marker(rest, f'joint-{side}-hand')
+        self.marks = {d: np.array([source.marker(rest, f'joint-{side}-{cube(d, k)}') for k in (1, 2, 3, 4)]) for d in DIGITS}
+        chain = np.vstack([self.wrist, self.marks['middle']])
+        self.H = np.linalg.norm(np.diff(chain, axis=0), axis=1).sum()
+        z = self.marks['middle'][0]-self.wrist
+        z /= np.linalg.norm(z)
+        x = self.marks['index'][0]-self.marks['pinky'][0]
+        x -= (x @ z)*z
+        x /= np.linalg.norm(x)
+        self.axes = np.stack([x, np.cross(z, x)*(1 if side == 'l' else -1), z], axis=1)
+        skin = self.local(rest[source.body])
+        self.near = np.flatnonzero((np.linalg.norm(skin, axis=1) < 1.35*self.H) & (skin[:, 2] > -.3*self.H))
+        self.skin = skin[self.near]
+        self.joints = self._joints()
+
+    def local(self, points):
+        return (points-self.wrist) @ self.axes
+
+    def world(self, points):
+        return points @ self.axes.T+self.wrist
+
+    def back(self, x, z):
+        """Height of the skin on the back of the hand."""
+        close = np.hypot(self.skin[:, 0]-x, self.skin[:, 2]-z) < .045*self.H
+        return self.skin[close, 1].min()
+
+    def _joints(self):
+        H, marks = self.H, {d: self.local(m) for d, m in self.marks.items()}
+        across = self.skin[(abs(self.skin[:, 2]-.43*H) < .03*H) & (self.skin[:, 0] < .2*H), 0]
+        self.W = np.ptp(across)
+        joints = {}
+        for digit in FINGERS:
+            first, second = marks[digit][:2]
+            away = (first-second)/np.linalg.norm(first-second)
+            point = first.copy()
+            for _ in range(8):
+                # Walk back along the finger to the measured distance, then
+                # set the depth from the skin over the knuckle.
+                reach = np.sqrt((KNUCKLE[digit]*H)**2-point[0]**2-point[1]**2)
+                point = np.array([first[0]+away[0]*(reach-first[2])/away[2], point[1], reach])
+                point[1] = self.back(point[0], point[2])+DEPTH[digit]*H
+            if digit == 'middle':
+                # The hand axis runs through this joint.
+                point = np.array([0, 0, KNUCKLE[digit]*H])
+            joints[digit+'_01'] = point
+        for digit in CUPPED:
+            ray = np.array(RAY[digit])*[self.W, H, H]
+            head = joints[digit+'_01']
+            joints[digit+'_metacarpal'] = head+(ray-head)/np.linalg.norm(ray-head)*METACARPAL[digit]*H
+        joints['thumb_01'] = np.array(THUMB_BASE)*[self.W, H, H]
+        joints['thumb_02'] = marks['thumb'][1]
+        for digit in DIGITS:
+            joints[digit+'_03'] = marks[digit][2]
+            joints[digit+'_tip'] = marks[digit][3]
+            if digit != 'thumb':
+                joints[digit+'_02'] = marks[digit][1]
+        return joints
+
+    def nail(self, digit):
+        """Outward normal of the nail."""
+        source = self.source
+        nails = source.groups['fingernails']
+        tip, base = self.marks[digit][3], self.marks[digit][2]
+        points = self.rest[nails]
+        points = points[np.linalg.norm(points-.5*(tip+base), axis=1) < .11*self.H]
+        centre = points.mean(axis=0)
+        normal = np.linalg.svd(points-centre, full_matrices=False)[2][2]
+        return self.axes.T @ (normal*np.sign(normal @ (centre-.5*(tip+base))))
+
+    def flexion(self):
+        """For each digit, the direction its pad faces. Fingers bend in the plane
+        of the ray and the palm normal, so the curled tips converge on the wrist."""
+        result = {}
+        for digit in DIGITS:
+            along = self.joints[digit+'_tip']-self.joints[digit+('_02' if digit == 'thumb' else '_01')]
+            along /= np.linalg.norm(along)
+            pad = -self.nail(digit) if digit == 'thumb' else np.array([0., 1, 0])
+            pad -= (pad @ along)*along
+            result[digit] = pad/np.linalg.norm(pad)
+        return result
+
+
+def joints(source, rest, result):
+    """Replace the hand joints of the rig and add the two moving metacarpals."""
+    for side in 'lr':
+        hand = Hand(source, rest, side)
+        place = {name: hand.world(point) for name, point in hand.joints.items()}
+        pads = hand.flexion()
+        for digit in DIGITS:
+            pad = hand.axes @ pads[digit]
+            names = [digit+'_0'+k for k in '123']
+            if digit in CUPPED:
+                names.insert(0, digit+'_metacarpal')
+            parent = 'hand_'+side
+            for name, end in zip(names, [*names[1:], digit+'_tip']):
+                result[name+'_'+side] = dict(head=place[name], tail=place[end], roll=0, pad=pad, parent=parent)
+                parent = name+'_'+side
+    return result
+
+
+def anchors(source, rest, joints):
+    """Every hand joint moves with the skin and joint markers around it."""
+    points = np.concatenate([source.body, *(source.groups[g] for g in source.groups if g.startswith('joint-') and ('finger' in g or 'hand' in g))])
+    result = {}
+    for name, joint in joints.items():
+        if 'pad' in joint:
+            distance = np.linalg.norm(rest[points]-joint['head'], axis=1)
+            weight = np.exp(-(distance/(.012*source.height/1.745))**2)
+            keep = weight > weight.max()*1e-3
+            result[name] = points[keep], weight[keep]/weight[keep].sum()
+    return result
+
+
+def weights(source, rest, w, column):
+    """Rebuild the share of every hand vertex that does not belong to the forearm."""
+    for side in 'lr':
+        hand = Hand(source, rest, side)
+        J, size, ids = hand.joints, hand.H/187.6, hand.near
+        p = hand.skin/size
+        J = {name: point/size for name, point in J.items()}
+        old = {d: w[ids][:, [column[f'{d}_0{k}_{side}'] for k in (1, 2, 3)]].sum(axis=1) for d in DIGITS}
+        total = w[ids, column['hand_'+side]]+sum(old.values())
+        chosen = total > 1e-6
+        out = np.zeros((len(ids), w.shape[1]))
+        pads = hand.flexion()
+        W, H = hand.W/size, 187.6
+
+        def along(a, b, tail=False):
+            """Distance along a segment from a, and distance from it."""
+            axis = b-a
+            length = np.linalg.norm(axis)
+            t = (p-a) @ axis/length
+            nearest = np.clip(t, None if tail else 0, length)
+            return t, np.linalg.norm(p-a-np.outer(nearest, axis/length), axis=1)
+
+        def bend(joint, before, after, pad, dorsal, palmar):
+            """0 to 1 across a joint. Each side of the digit has its own span,
+            measured along the bisector so that both phalanges share it."""
+            a = (joint-before)/np.linalg.norm(joint-before)
+            b = (after-joint)/np.linalg.norm(after-joint)
+            axis = (a+b)/np.linalg.norm(a+b)
+            s = (p-joint) @ axis
+            across = (p-joint)-np.outer(s, axis)
+            side_ = across @ pad/np.linalg.norm(across, axis=1).clip(1e-6)
+            t = .5+.5*side_
+            t = t*t*(3-2*t)
+            lo, hi = (dorsal[i]+(palmar[i]-dorsal[i])*t for i in (0, 1))
+            return smooth(0, 1, (s-lo)/(hi-lo))
+
+        def hinge(value, amount, upper, helper, lower):
+            """Share out an amount between two joints and the half rotation."""
+            out[:, column[helper+'_'+side]] += amount*(1-abs(2*value-1))
+            return amount*np.maximum(0, 1-2*value), amount*np.maximum(0, 2*value-1)
+
+        # Which digit each vertex belongs to.
+        rays = {d: np.array(RAY[d])*[W, H, H] for d in FINGERS}
+        distance = {}
+        for d in FINGERS:
+            chain = [rays[d], J[d+'_01'], J[d+'_02'], J[d+'_03'], J[d+'_tip']]
+            distance[d] = np.min([along(a, b)[1] for a, b in zip(chain, chain[1:])], axis=0)
+        square = np.stack([distance[d]**2 for d in FINGERS])
+        belongs = np.exp(-(square-square.min(axis=0))/90)
+        belongs /= belongs.sum(axis=0)
+        free = np.stack([old[d] for d in FINGERS])
+        loose = free.sum(axis=0)
+        fraction = smooth(.35, .95, loose/total.clip(1e-9))
+        belongs = belongs*(1-fraction)+free/loose.clip(1e-9)*fraction
+        belongs /= belongs.sum(axis=0).clip(1e-9)
+
+        # The thumb takes the ball of the palm with it. The web to the index
+        # finger stretches between both.
+        chain = [J['thumb_01'], J['thumb_02'], J['thumb_03'], J['thumb_tip']]
+        thumb = np.min([along(a, b)[1] for a, b in zip(chain, chain[1:])], axis=0)
+        palm = np.min([along(rays[d], J[d+'_01'], True)[1] for d in ('index', 'middle')], axis=0)
+        ball = smooth(-13, 11, palm-thumb-4)
+        ball = np.maximum(ball, smooth(.5, .98, old['thumb']/total.clip(1e-9)))
+        ball *= 1-fraction*(loose > old['thumb'])
+
+        rest_share = 1-ball
+        value = bend(J['thumb_01'], 2*J['thumb_01']-J['thumb_02'], J['thumb_02'], pads['thumb'], (-7, 9), (-12, 16))
+        base, metacarpal = hinge(value, ball, 'hand', 'thumb_01_half', 'thumb_01')
+        out[:, column['hand_'+side]] += base
+        value = bend(J['thumb_02'], J['thumb_01'], J['thumb_03'], pads['thumb'], (-9, 8), (-11, 12))
+        metacarpal, proximal = hinge(value, metacarpal, 'thumb_01', 'thumb_02_half', 'thumb_02')
+        value = bend(J['thumb_03'], J['thumb_02'], J['thumb_tip'], pads['thumb'], (-8, 7), (-10, 9))
+        proximal, distal = hinge(value, proximal, 'thumb_02', 'thumb_03_half', 'thumb_03')
+        for name, part in (('thumb_01', metacarpal), ('thumb_02', proximal), ('thumb_03', distal)):
+            out[:, column[name+'_'+side]] += part
+
+        for d, share in zip(FINGERS, belongs):
+            amount = share*rest_share
+            value = bend(J[d+'_01'], rays[d], J[d+'_02'], pads[d], (-9, 8), (-9, 27))
+            base, proximal = hinge(value, amount, 'hand', d+'_01_half', d+'_01')
+            if d in CUPPED:
+                t, _ = along(J[d+'_metacarpal'], J[d+'_01'])
+                carried = smooth(-2, 30, t)
+                out[:, column[f'{d}_metacarpal_{side}']] += base*carried
+                base = base*(1-carried)
+            out[:, column['hand_'+side]] += base
+            value = bend(J[d+'_02'], J[d+'_01'], J[d+'_03'], pads[d], (-9, 8), (-11, 11))
+            proximal, middle = hinge(value, proximal, d+'_01', d+'_02_half', d+'_02')
+            value = bend(J[d+'_03'], J[d+'_02'], J[d+'_tip'], pads[d], (-7, 6), (-9, 8))
+            middle, distal = hinge(value, middle, d+'_02', d+'_03_half', d+'_03')
+            for name, part in (('_01', proximal), ('_02', middle), ('_03', distal)):
+                out[:, column[d+name+'_'+side]] += part
+
+        whole = [column['hand_'+side], *(column[name] for name in column if name.endswith('_'+side) and name.startswith(DIGITS))]
+        ids, out = ids[chosen], out[chosen]*total[chosen, None]
+        w[np.ix_(ids, whole)] = 0
+        w[ids] += out
