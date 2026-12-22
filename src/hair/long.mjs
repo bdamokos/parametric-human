@@ -7,7 +7,7 @@ import { fittedPositions } from '../garment.mjs';
 import { generator } from '../strands.mjs';
 import { cap, defineStyle, fringeBands, hairlineHeight, lock, meander, temple, v } from './kit.mjs';
 
-const { sin, cos, abs, sqrt, max, min, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
+const { sin, cos, abs, sqrt, exp, max, min, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
 const cell = 40, bodies = new WeakMap();
 
 // The skin and the clothes already on it, from the temples down to the
@@ -98,7 +98,7 @@ function weight(x, y, z) {
 }
 
 const direction = (x, z) => v(x, sqrt(max(0, 1 - x * x - z * z)), z);
-const backward = v(0, 0, -1), forward = v(0, 0, 1);
+const backward = v(0, 0, -1), forward = v(0, 0, 1), upward = v(0, 1, 0);
 
 // The centreline of one lock. On the scalp it runs from `root` to `end`, both
 // directions from the centre of the fit, lifted by `lifts` at the root, over
@@ -133,9 +133,11 @@ function strand(body, fit, { root, end, arch = .1, lifts, tip, push, gap, wave, 
     // Below the shoulders hair spans a hollow such as the spine between the
     // shoulder blades, as cloth does, so look to both sides as well.
     const beside = p.y < body.shoulder ? [-40, 0, 40] : [0];
-    least.push(p.y < body.top - 150 ? max(...beside.map(shift => body.clear(v(p.x + shift, p.y, p.z), push, gap))) : 0);
+    // The shoulders turn and rise under the hair. Leave them room.
+    const room = gap + 18 * exp(-(((p.y - body.shoulder + 25) / 65) ** 2));
+    least.push(p.y < body.top - 150 ? max(...beside.map(shift => body.clear(v(p.x + shift, p.y, p.z), push, room))) : 0);
     // No top covers the neck, so there a lock may hang close beside it.
-    close.push(p.y < body.top - 150 && p.y > body.shoulder ? body.clear(p, push, min(gap, 14)) : least[j - 1]);
+    close.push(p.y < body.top - 150 && p.y > body.shoulder ? body.clear(p, push, min(gap, 14) + room - gap) : least[j - 1]);
   }
   // Loose tops stand well off the chest, so in front the lock hangs over the
   // ear and then stays taut from the lobe to the fullest point. Behind, it
@@ -156,6 +158,13 @@ function strand(body, fit, { root, end, arch = .1, lifts, tip, push, gap, wave, 
   }
   hang.length = count;
   hang.forEach((p, j) => p.addScaledVector(push, moved[j]));
+  // Hair bends in long curves. Ease every corner by moving points outward
+  // along the push, never back towards the skin.
+  for (let pass = 0; pass < 3; pass++) for (let j = 0; j < count - 1; j++) {
+    const before = hang[j - 1] ?? from, after = hang[j + 1], p = hang[j];
+    const shift = (before.x + after.x - 2 * p.x) * push.x + (before.z + after.z - 2 * p.z) * push.z;
+    if (shift > 0) p.addScaledVector(push, .4 * shift);
+  }
   const curve = new CatmullRomCurve3([...points, ...hang]);
   // Waves start below the jaw in front and at the ears behind.
   const across = v(push.z, 0, -push.x), start = taut ? body.top - 215 : fit.centre.y - 50;
@@ -324,7 +333,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
   const drop = (x, cut = 0) => -(hem - 34 * (x / 110) ** 2) * (1 - cut) + jitter(11);
   // Lengths that fall in front of the shoulder. The innermost frame the face.
   const ahead = (side, rank, end) => {
-    const x = side * (body.ear - 32 + 10 * rank + jitter(4));
+    const x = side * (body.ear - 24 + 10.5 * rank + jitter(4));
     return { tip: v(x, -front * (1 - layered * (.8 - .16 * rank + jitter(.05))) + jitter(12), max(24, fit.offset(end, 12).z - 6)),
       push: forward, taut: true, gap: 15, wave: waved(x) };
   };
@@ -423,13 +432,16 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
         spec: { root, end, arch: .08 * sweep, lifts: [4.5 - .5 * tier, 6 - tier - 8 * sweep, (rank < 4.7 ? 12 : tier ? 8 : tied ? 12 : 10) + jitter(1)], ...fall } });
     }
   }
-  // A few locks end on the shoulder, where the lengths part to the front and
-  // the back, and cover the side of the neck.
-  for (const side of [-1, 1]) for (let j = 0; j < (low ? 2 : 5); j++) {
-    const turn = 1.36 + .17 * (low ? 2 * j : j) + jitter(.05), end = v(side * sin(turn), -.1, cos(turn));
-    const root = v(side * sin(turn), .32 + jitter(.04), cos(turn)).normalize();
-    locks.push({ ...sized(lower, side), spread: .4, key: 'neck' + side,
-      spec: { root, end, arch: 0, lifts: [4, 5, 7 + jitter(1)], tip: from => v(side * (body.ear - 16 + jitter(4)), body.shoulder + 6 + 26 * random(), .8 * from.z - 4), push: v(side, 0, 0), gap: 9 } });
+  // The hair that grows behind the ears ends on the shoulders, where the
+  // lengths over it part to the front and the back. It covers the neck there.
+  for (const side of [-1, 1]) for (let j = 0; j < (low ? 3 : 8); j++) {
+    const turn = 2.03 + (low ? .2 : .07) * j + jitter(.03), out = side * sin(turn);
+    locks.push({ ...sized({ width: 15, thickness: 3 }, side), spread: .5, key: 'neck' + side, steps: 24,
+      spec: { root: v(out, .02 + jitter(.05), cos(turn)).normalize(), end: v(out, -.34, cos(turn)).normalize(), arch: 0, lifts: [3.5, 6.5, 10],
+        tip: from => {
+          const p = v(from.x + side * (10 + jitter(8)), body.shoulder - 34 + 26 * random(), from.z + (j < 4 ? 10 : -6) + jitter(8));
+          return p.setY(min(from.y - 20, p.y + body.clear(p, upward, 32)));
+        }, push: v(side, 0, -.4).normalize(), gap: 11 } });
   }
   if (tied) {
     // Comb the top section from the hairline to a tie, and let it fall as a

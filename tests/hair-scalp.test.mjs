@@ -1,0 +1,104 @@
+// The follicle layer on the scalp, and the cuts that rely on it.
+import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { AddEquation, CustomBlending, OneFactor, OneMinusSrcAlphaFactor, Vector3, ZeroFactor } from 'three';
+import { assembleHuman, contract } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { scalp } from '../src/hair/kit.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const folder = process.env.HUMAN_BASES;
+const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
+const layerOf = (human, level = 0) => human.lod[level].find(m => m.material.name === 'Human_scalp');
+const skinOf = (human, level = 0) => human.lod[level].find(m => m.material.name === contract.asset.materials.skin);
+
+// The share of the skin that the layer hides at each of its vertices, with
+// the direction of the vertex from the centre of the scalp fit.
+function shares(human) {
+  const layer = layerOf(human), { chart, position } = layer.geometry.attributes, fit = scalp(human), head = human.socket('head');
+  const { image: { data, width } } = layer.material.userData.follicles.cover, p = new Vector3();
+  human.root.updateMatrixWorld(true);
+  return Array.from(new Set(layer.geometry.index.array), i => {
+    const at = [chart.getX(i), chart.getY(i)].map(x => Math.min(width - 1, Math.max(0, Math.floor((x / .94 + 1) / 2 * width))));
+    layer.getVertexPosition(i, p).applyMatrix4(layer.matrixWorld);
+    const d = head.worldToLocal(p).multiplyScalar(1000).sub(fit.centre);
+    const height = d.y, unit = d.clone().divide(fit.radii);
+    return { share: data[at[1] * width + at[0]] / 255 * chart.getZ(i), height, reach: unit.length(), d: unit.normalize() };
+  });
+}
+
+// A missing alpha factor makes every strand edge show the page behind the
+// canvas instead of the scene.
+test('strand coverage never thins out the alpha of the canvas', () => {
+  const human = assembleHuman(syntheticHuman(), { hair: 'bob' });
+  const { material } = human.lod[0].find(m => m.material.name === 'Hair_bob_cards');
+  assert.ok(material.alphaToCoverage && !material.transparent);
+  assert.deepEqual([material.blending, material.blendEquation, material.blendSrc, material.blendDst, material.blendSrcAlpha, material.blendDstAlpha],
+    [CustomBlending, AddEquation, OneFactor, ZeroFactor, OneFactor, OneMinusSrcAlphaFactor]);
+  human.dispose();
+});
+
+test('the follicles share the vertices of the body and leave with the hair', () => {
+  const human = assembleHuman(syntheticHuman(), { hair: 'buzz' });
+  for (const level of [0, 1]) {
+    const layer = layerOf(human, level), body = skinOf(human, level);
+    assert.ok(layer, 'LOD' + level);
+    assert.equal(layer.geometry.attributes.position, body.geometry.attributes.position);
+    assert.equal(layer.skeleton, body.skeleton);
+    assert.ok(layer.geometry.index.count < body.geometry.index.count);
+  }
+  human.dispose();
+  const low = assembleHuman(syntheticHuman(), { hair: 'buzz', quality: 'low' });
+  assert.ok(!layerOf(low), 'low quality has no textures to draw follicles with');
+  low.dispose();
+});
+
+for (const file of bases) {
+  test(file + ' a fade grades evenly from bare skin to full tone', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)), { hair: 'fade' }), all = shares(human);
+    // Beside the ear and at the back, in columns two centimetres wide.
+    for (const angle of [1.57, -1.57, 2.7, -2.7]) {
+      const column = all.filter(({ d }) => Math.abs(Math.atan2(d.x, d.z) - angle) < .12).sort((a, b) => a.height - b.height);
+      const level = share => column.find(x => x.share > share)?.height ?? Infinity;
+      const run = level(.8) - level(.08);
+      assert.ok(run > 9 && run < 60, angle + ' grades over ' + run.toFixed(1) + ' mm');
+      assert.ok(column.at(-1).share > .9, angle + ' ends at ' + column.at(-1).share);
+    }
+    human.dispose();
+  });
+
+  // The crown rises above the ellipsoid of the fit. It is not an ear.
+  test(file + ' the whole crown of a buzz cut has follicles, the ears have none', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)), { hair: 'buzz' }), all = shares(human);
+    const crown = all.filter(({ d }) => d.y > .5);
+    assert.ok(crown.length > 20, crown.length + ' vertices');
+    const bare = crown.filter(({ share }) => share < .6);
+    assert.equal(bare.length, 0, bare.length + ' of ' + crown.length + ' bare');
+    const ears = all.filter(({ d, reach }) => reach > 1.12 && Math.abs(d.x) > .8 && d.y < .2);
+    assert.ok(ears.every(({ share }) => share < .05));
+    human.dispose();
+  });
+
+  // Flat pads or ribbons cannot pass for hair wound into a cord.
+  test(file + ' locs are round cords', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)), { hair: 'locs' });
+    const { uv, position } = human.lod[0].find(m => m.material.name === 'Hair_locs_cards').geometry.attributes, ratios = [];
+    const p = i => new Vector3().fromBufferAttribute(position, i);
+    for (let start = 0, end = 1; end <= uv.count; end++) {
+      if (end < uv.count && uv.getY(end) === uv.getY(start)) continue;
+      if (end - start === 10) {
+        const ring = Array.from({ length: 9 }, (_, k) => p(start + k)), centre = ring.reduce((a, b) => a.clone().add(b)).divideScalar(9);
+        const reach = ring.map(q => q.distanceTo(centre));
+        // Not the closed tips.
+        if (Math.max(...reach) > .002) ratios.push(Math.min(...reach) / Math.max(...reach));
+      }
+      start = end;
+    }
+    ratios.sort((a, b) => a - b);
+    assert.ok(ratios.length > 1500, ratios.length + ' rings');
+    assert.ok(ratios[Math.floor(.15 * ratios.length)] > .7, 'a cross-section as flat as ' + ratios[Math.floor(.15 * ratios.length)].toFixed(2));
+    human.dispose();
+  });
+}

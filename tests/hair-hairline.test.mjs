@@ -13,8 +13,10 @@ import { syntheticHuman } from './support/synthetic.mjs';
 const folder = process.env.HUMAN_BASES;
 const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
 
-const fringed = library.hair.ids();
-const clipped = ['short', 'buzz', 'textured_crop', 'fade', 'side_part', 'pixie'];
+// The follicles in the skin alone draw the edge of these.
+const drawn = ['buzz', 'fade', 'locs'];
+const fringed = library.hair.ids().filter(id => !drawn.includes(id));
+const clipped = ['short', 'textured_crop', 'side_part', 'pixie'];
 // Loose lengths that cover the ears and the nape, and the medium cuts that
 // also cover the forehead with a fringe, leave those bands out.
 const loose = ['bob', 'french_bob', 'wavy_bob', 'lob', 'shag', 'shoulder_layers', 'curtain_bangs',
