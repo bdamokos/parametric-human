@@ -2,7 +2,7 @@
 // lighter in coverage, from the body of a lock to just a few loose hairs.
 import { MathUtils } from 'three';
 
-const { sin, cos, PI } = Math, { lerp, smoothstep } = MathUtils;
+const { sin, cos, max, PI } = Math, { lerp, smoothstep } = MathUtils;
 const tau = PI * 2;
 export function generator(seed) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -26,7 +26,9 @@ export function strandCards(studio, low, random = generator(151)) {
     for (let i = 0; i <= steps; i++) {
       const t = i / steps, start = positions.length / 3;
       const sample = section(t);
-      const value = tone * (.52 + .48 * smoothstep(t, 0, .18)) * (1 + .06 * sin(7 * t + light));
+      // Light barely reaches the roots. A card that starts further along its
+      // guide has none.
+      const value = tone * (.52 + .48 * smoothstep(guide < 0 ? t : max(t, 2 * along(0)), 0, .18)) * (1 + .06 * sin(7 * t + light));
       for (let j = 0; j <= across; j++) {
         const u = j / across;
         positions.push(...sample(2 * u - 1).toArray());

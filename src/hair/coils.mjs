@@ -9,12 +9,15 @@ import { worldPoint } from '../math.mjs';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { generator, strandCards } from '../strands.mjs';
+import { clipperLine } from './short.mjs';
 import { cap, defineStyle, fringe, fringeBands, generatedHair, hairlineHeight, tau, v } from './kit.mjs';
 import { hairlineCover } from './scalp.mjs';
 import { strandMaterial } from './shading.mjs';
 
 // Ringlets that reach the neck hide the ears and the nape.
 const open = { brow: fringeBands.brow, sideburn: fringeBands.sideburn };
+// The nap around the ears brings its own sideburns.
+const cropped = { brow: fringeBands.brow, ear: [1.3, fringeBands.ear[1]], nape: fringeBands.nape };
 
 const { sin, cos, abs, sqrt, min, max, PI } = Math, { lerp, smoothstep } = MathUtils;
 
@@ -176,7 +179,7 @@ function coils(hair, fit, low, random, { depth, count, radius, pitch, band, spla
     // Where the mass is shallow the coils are finer, down to a tight nap.
     const fine = MathUtils.clamp(reach / (4.5 * radius), .55, 1);
     const size = radius * scale * fine * (.8 + .4 * random()), lift = max(1.1 * size + 2, core * reach - 4);
-    if (reach < 6) continue;
+    if (reach < 3.5) continue;
     // Where the outline drops steeply behind an ear, a sparse coil can
     // sit beyond the dense nap on its own. Comb its root back into the
     // taper by one coil diameter, following the scalp around the ear.
@@ -194,7 +197,7 @@ function coils(hair, fit, low, random, { depth, count, radius, pitch, band, spla
     // the edge instead.
     const rim = smoothstep(t, .8, 1), around = abs(MathUtils.euclideanModulo(turn + PI, tau) - PI);
     // The nap alone covers the thin edge at the temple.
-    if (rim > .2 && templeTurn(around) > .15) continue;
+    if (rim > .2 && templeTurn(around) > .6) continue;
     const over = overhang * (smoothstep(around, .35, .7) * (1 - smoothstep(around, .95, 1.1)) + .5 * smoothstep(around, 2.2, 2.7));
     const axis = normal.clone().addScaledVector(up, lean * cos(spin) * (1 - rim) + (.3 - .65 * over) * rim)
       .addScaledVector(normal.clone().cross(up), lean * sin(spin) * (1 - .6 * rim)).normalize();
@@ -548,34 +551,28 @@ function waves(studio, low) {
 }
 
 const curly = { cards: waves, strands: strands('curly'), structure: 'curly', roughness: .95 };
-// A coily hairline is dense to its edge.
-const coily = { cards: nap, strands: strands('coily'), structure: 'coily', roughness: 1, follicles: () => hairlineCover(hairlineHeight, { depth: .97, soft: .045 }) };
+// A coily hairline is dense to its edge. The hair is cut close where it meets
+// the ears and the neck.
+const coily = { cards: nap, strands: strands('coily'), structure: 'coily', roughness: 1,
+  follicles: ({ figure, fit }) => hairlineCover(clipperLine(figure, fit), { depth: .96, soft: .07 }) };
 
-// A short, close nap under the overhanging afro. The helix can be a
-// centimetre or more below the cut-out of the convex cap. Measure its
-// height from each lobe and lay the roots on the actual temple instead.
+// A short, close nap from the crown coils down to the hairline measured
+// around the ears, a centimetre or more below the cut-out of the convex cap.
+// Its roots lie on the actual skin.
 function earNap(hair, fit, low) {
-  const { figure, origin, centre } = fit, { cards } = hair;
+  const { figure, origin, centre, radii } = fit, { cards } = hair;
   if (!cards) return;
-  const random = generator(613);
+  const random = generator(613), line = clipperLine(figure, fit);
   const skin = figure.lod[0].find(m => m.material.name === contract.asset.materials.skin);
   const points = fittedPositions(skin), index = (skin.geometry.userData.fullIndex ?? skin.geometry.index).array;
   const local = p => p.sub(origin).multiplyScalar(1000).sub(centre);
   const vertices = Array.from({ length: points.length / 3 }, (_, i) => local(v().fromArray(points, 3 * i)));
   const across = columns([{ vertices, index }], ['y', 'z', 'x'], p => abs(p.x) > 30 && abs(p.y) < 70 && abs(p.z) < 80);
   for (const side of [-1, 1]) {
-    const ear = local(worldPoint(figure.socket(side > 0 ? 'ear_l' : 'ear_r')));
-    const rim = vertices.filter(p => side * (p.x - ear.x) > 2 && p.y > ear.y + 10 && p.y < ear.y + 65 &&
-      p.z > ear.z - 40 && p.z < ear.z + 10);
-    if (!rim.length) continue;
-    const top = max(...rim.map(p => p.y));
-    const count = low ? 52 : cards.studio ? 520 : 320;
+    const count = low ? 60 : cards.studio ? 640 : 400;
     for (let i = 0; i < count; i++) {
-      const z = lerp(-65, 39, (i + random()) / count);
-      // Round the front into the temple above the rail. At the back of
-      // the helix, follow the plunging edge of the cap in a short taper.
-      const dip = smoothstep(-z, 14, 36), rear = smoothstep(-z, 35, 65);
-      const edge = top + 4.5 - 8 * dip - 36 * rear + 9 * smoothstep(z, 29, 39) + sin(.47 * z) + .6 * sin(1.3 * z);
+      const z = lerp(-65, 44, (i + random()) / count), angle = Math.atan2(1, z / radii.z);
+      const edge = line(side * angle) * radii.y + 1.5 + .6 * sin(1.3 * z), rear = smoothstep(-z, 35, 65);
       const depth = ((i % 5) + random()) / 5, y = lerp(edge, 19, depth);
       const x = max(...across(y, z).map(a => side * a));
       if (!Number.isFinite(x)) continue;
@@ -583,7 +580,7 @@ function earNap(hair, fit, low) {
       const length = (5 + 9 * random()) * scale, bend = random() - .5;
       // Behind the helix, the neck slides under the head during a turn.
       // Let the last curls rise onto the edge of the fuller crown there.
-      const stand = max(1.7, .2 * (top - y)) * smoothstep(-z, 28, 53);
+      const stand = max(1.7, .2 * (line(PI / 2) * radii.y - y)) * smoothstep(-z, 28, 53);
       const root = v(side * (x + (low ? 3.8 : 1.4) + stand), y, z).add(centre);
       // A tight turn at the rim unwinds into the larger crown coils.
       const path = t => root.clone().add(v(side * (.83 * t + .12 * sin(PI * t)), .54 * t, bend * t).multiplyScalar(length));
@@ -679,8 +676,7 @@ function combAroundFrames(figure) {
 // the crown, and rises steeply from the hairline.
 const roundedAfro = defineStyle('afro', ({ crown, fit, low }) => {
   // The close temple nap supplies the sideburn transition.
-  const bands = { brow: fringeBands.brow, ear: [fringeBands.ear[0], 1.92], nape: [2.34, PI] };
-  cap(crown, fit, { edge: { kind: 'coiled', seed: 67, bands } }, low);
+  cap(crown, fit, { sideburns: false, edge: { kind: 'coiled', seed: 67, bands: { ...cropped, ear: [1.3, 1.92], nape: [2.34, PI] } } }, low);
   coils(crown, fit, low, generator(211), {
     depth(turn, t) {
       const d = direction(turn, t);
@@ -692,14 +688,7 @@ const roundedAfro = defineStyle('afro', ({ crown, fit, low }) => {
     count: 800, radius: 4.4, pitch: 7.4, band: 5.2, splay: .6, core: .45, tufts: 900, overhang: 0, tuck: true,
   });
   earNap(crown, fit, low);
-}, {
-  ...coily, cards: (studio, low) => nap(studio, low, true),
-  // Close-cut hair tapers from the coils down to the ear and the neck.
-  follicles: () => {
-    const lower = a => hairlineHeight(a) - .06 * Math.exp(-(((abs(a) - 1.5) / .25) ** 2)) - .08 * Math.exp(-(((abs(a) - 2) / .25) ** 2));
-    return hairlineCover(a => max(lower(a), -.05 - .6 * smoothstep(abs(a), 1.6, 2.2)), { depth: .95, soft: .1 });
-  },
-});
+}, { ...coily, cards: (studio, low) => nap(studio, low, true) });
 
 const afro = {
   ...roundedAfro,
@@ -721,7 +710,7 @@ const afro = {
 
 // Tight curls on top, fading into close-cut sides and back.
 const shortCurls = defineStyle('short_curls', ({ crown, fit, low }) => {
-  cap(crown, fit, { edge: { kind: 'coiled', seed: 67 } }, low);
+  cap(crown, fit, { sideburns: false, edge: { kind: 'coiled', seed: 67, bands: cropped } }, low);
   coils(crown, fit, low, generator(223), {
     depth(turn, t) {
       const d = direction(turn, t);
@@ -729,12 +718,13 @@ const shortCurls = defineStyle('short_curls', ({ crown, fit, low }) => {
     },
     count: 1500, radius: 4.2, pitch: 7.2, band: 5, splay: .5, core: .4, tufts: 700, overhang: 0,
   });
+  earNap(crown, fit, low);
 }, coily);
 
 // Larger, separate coils with their own weight: fuller at the sides, and
 // each one droops a little at the tip.
 const twistOut = defineStyle('twist_out', ({ crown, fit, low }) => {
-  cap(crown, fit, { edge: { kind: 'coiled', seed: 67 } }, low);
+  cap(crown, fit, { sideburns: false, edge: { kind: 'coiled', seed: 67, bands: cropped } }, low);
   coils(crown, fit, low, generator(227), {
     depth(turn, t) {
       const d = direction(turn, t);
@@ -742,6 +732,7 @@ const twistOut = defineStyle('twist_out', ({ crown, fit, low }) => {
     },
     count: 330, radius: 6.4, pitch: 11, band: 4.6, splay: .45, droop: .3, core: .36, bands: 3, tufts: 700,
   });
+  earNap(crown, fit, low);
 }, coily);
 
 const curlyBob = defineStyle('curly_bob', ({ crown, lengths, fit, low, figure }) => {

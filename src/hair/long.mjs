@@ -316,7 +316,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
       // Under a tied top the loose hair comes out from under the edge of the
       // gathered section, which climbs from the temples to the tie.
       const bearing = PI - abs(turn);
-      const height = tied && !tier ? max(hairlineHeight(bearing) + .085, .47 + .13 * smoothstep(bearing, .9, 2.2)) + jitter(.02) : high - .2 * abs(cos(turn));
+      const height = tied && !tier ? max(hairlineHeight(bearing) + .085, .5 + .2 * smoothstep(bearing, 1, 2.2)) + jitter(.02) : high - .2 * abs(cos(turn));
       // Pick up the same rearward flow as the gathered top before the
       // lower section turns down. Stagger the meeting line of the locks.
       const sweep = tied && !tier ? (.035 + .04 * sin(7 * j)) * (1 - smoothstep(bearing, 1.4, 2.45)) : 0;
@@ -327,7 +327,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
       fall.gap = gap + (wave ? 3 : 0);
       if (tier) fall.hem -= 8;
       locks.push({ ...sized(lower, side), tucked: tied && !tier && j > 0 && j < count - 1, facing: tied && !tier && (j === 0 || j === count - 1) ? side : 0,
-        spread: tied && !tier ? .49 : .25, key: (tier ? 'under' : rank < 4.7 ? 'front' : 'mid') + Math.round(1.4 * s),
+        spread: tied && !tier ? .8 : .25, key: (tier ? 'under' : rank < 4.7 ? 'front' : 'mid') + Math.round(1.4 * s),
         // Each layer lies clear of the one above it on the back of the head.
         spec: { root, end, arch: .08 * sweep, lifts: [4.5 - .5 * tier, 6 - tier - 8 * sweep, (rank < 4.7 ? 12 : tier ? 8 : tied ? 12 : 10) + jitter(1)], ...fall } });
     }
@@ -370,7 +370,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
   for (const { spec, scalp, steps = scalp ? 20 : spec.wave ? 52 : 36, ...shape } of locks) {
     const hair = scalp ? crown : lengths, strandOf = scalp ? swept(fit, spec) : strand(body, fit, spec);
     if (hair.cards) {
-      if (shape.facing && !low) shape.width *= tied ? .62 : .72;
+      if (shape.facing && !low) shape.width *= tied ? .8 : .72;
       const guide = sheaf(hair, low, studio, random, strandOf, { ...shape, steps });
       if (shape.facing) temple(hair.cards, fit, strandOf.path, guide, shape.facing, shape.width * (tied ? 1.1 : 1), look.seed + shape.facing);
     } else solid(hair, low, strandOf, { ...shape, steps });

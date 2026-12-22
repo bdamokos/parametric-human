@@ -299,8 +299,9 @@ export function hairlineHeight(angle) {
 // The close layer over the scalp, from the crown to the hairline, and the
 // comb of fine cards that breaks up its edge. `axis` is the height of the
 // point the flow lines converge on, `crest` lifts a swept front, `parted`
-// combs down from a parting and `tied` combs towards the axis.
-export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = false, tied = false, radial = true, edge: transition = {}, undercoat = false } = {}, low) {
+// combs down from a parting and `tied` combs towards the axis. Without
+// `sideburns` the layer ends level at the temples.
+export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = false, tied = false, radial = true, edge: transition = {}, undercoat = false, sideburns = true } = {}, low) {
   const { centre, offset } = fit;
   const short = crest;
   const depth = Math.sqrt(1 - axis * axis);
@@ -308,7 +309,7 @@ export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = f
   // Flow lines converge on the tie. Vary their spacing and phase along a
   // lock so that the surface doesn't read as concentric lathe rings.
   function point(angle, t, edge = 1) {
-    const end = cards ? hairlineHeight(angle) : elevation(angle) + .012 * sin(13 * angle) + .008 * sin(25 * angle);
+    const end = cards ? sideburns ? hairlineHeight(angle) : Math.max(hairlineHeight(angle), .06 - smoothstep(Math.min(angle, tau - angle), 1.4, 1.8)) : elevation(angle) + .012 * sin(13 * angle) + .008 * sin(25 * angle);
     const base = 1.48 - .47 * cos(angle);
     const arc = t * base + smoothstep(t, .57, 1) * (Math.acos(end) - base);
     const d = v(sin(arc) * sin(angle), cos(arc), sin(arc) * cos(angle));

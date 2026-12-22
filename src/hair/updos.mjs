@@ -7,11 +7,23 @@ import { CatmullRomCurve3, MathUtils, Triangle } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { generator } from '../strands.mjs';
-import { cap, defineStyle, fringe, hairlineHeight, lock, meander, tau, v } from './kit.mjs';
+import { cap, defineStyle as define, fringe, hairlineHeight, lock, meander, tau, v } from './kit.mjs';
+import { hairlineCover } from './scalp.mjs';
+import { clipperLine } from './short.mjs';
 
 const { sin, cos, abs, PI } = Math, { lerp, smoothstep } = MathUtils;
 const aim = (angle, h) => v(Math.sqrt(1 - h * h) * sin(angle), h, Math.sqrt(1 - h * h) * cos(angle));
 const behind = axis => aim(PI, axis);
+
+// Hair pulled back still grows from around the ears: the skin there carries
+// roots down to the measured edge, and to the kit's hairline elsewhere.
+const defineStyle = (id, build, options) => define(id, build, { ...options, follicles({ figure, fit }) {
+  const near = clipperLine(figure, fit);
+  return hairlineCover(angle => {
+    const a = abs(MathUtils.euclideanModulo(angle + PI, tau) - PI), kit = hairlineHeight(angle);
+    return lerp(kit, near(angle), smoothstep(a, 1.05, 1.2) * (1 - smoothstep(a, 1.85, 2.1)));
+  });
+} });
 
 // Samples of the skin of the head and trunk and of the clothes already worn
 // over it, with their outward normals, in the head frame and hashed into
@@ -436,7 +448,7 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
   // it. Hair grows down to the top of the ear, into a sideburn in front of
   // it and to a steep edge behind it. `shore(z)` is the height of that edge.
   const shore = (z, kit) => !wide ? kit : z > front + 8 ? lerp(top - 20, kit, smoothstep(z, front + 10, front + 20))
-    : z > back - 6 ? top + 6 : Math.max(top + 6 - 2.2 * (back - 6 - z), top - 30);
+    : z > back - 4 ? top + 4.5 : Math.max(top + 4.5 - 3 * (back - 4 - z), top - 42);
   // Height of the hairline at an angle: the kit's, receding at the temples,
   // more on one side than on the other, never quite even, and lowered
   // around the ears.
@@ -449,12 +461,19 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
     return y < level - 1 ? kit - (level - y) / radii.y : high;
   };
 
-  // A dark layer close over the skin, short of the hairline, is the depth
-  // between the cards.
+  // A dark layer close over the skin is the depth between the cards. It keeps
+  // well inside the hairline, and rounds off the corner of the temple, so that
+  // its edge never shows through the thin hair there.
+  const inner = Float32Array.from({ length: 96 }, (_, i) => line(i / 96 * tau));
+  const shy = angle => {
+    let high = -1;
+    for (let k = -6; k <= 6; k++) high = Math.max(high, inner[(Math.round(angle / tau * 96) + k + 192) % 96] - .0022 * k * k);
+    return high + .2;
+  };
   const rows = low ? 13 : 26, ring = low ? 48 : 96;
   hair.row(1, () => lie(v(0, 1, 0), 3.4), true);
   for (let k = 1; k <= rows; k++) hair.row(ring, angle => {
-    const d = aim(tau - angle, cos(k / rows * Math.acos(Math.min(.95, line(tau - angle) + .2))));
+    const d = aim(tau - angle, cos(k / rows * Math.acos(Math.min(.95, shy(tau - angle)))));
     return lie(d, 3.4 + nape(d));
   });
 
@@ -520,11 +539,11 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
     }
   }
   // Hair rooted between the kit's hairline and the ear.
-  const cover = low ? 18 : 84;
+  const cover = low ? 22 : 120;
   if (wide) for (const mirror of [1, -1]) for (let i = 0; i < cover; i++) {
     const z = lerp(front + 22, back - 34, (i + random()) / cover), angle = mirror * Math.atan2(wide, z - centre.z);
     const kit = offset(aim(angle, hairlineHeight(angle)), 0).y, sideburn = z > front + 8, behind = z < back - 6;
-    const rise = (behind ? 14 : 8) * random() ** 2, y = shore(z, kit) + rise + 1 - mirror + (low ? 2 : 0), gap = (low ? 4.4 : 3.6) + .8 * random();
+    const rise = (behind ? 26 : 8) * random() ** 1.6, y = shore(z, kit) + rise + 1 - mirror + (low ? 2 : 0), gap = (low ? 4.4 : 3.6) + .8 * random();
     const far = .45 + .5 * random(), phase = tau * random(), half = low ? 3.6 : 1.7 + 1.1 * random(), bow = .5 + 1.5 * random();
     if (y > kit - 2) continue;
     const from = skin.settle(v(mirror * (wide + 1.5), y, z), gap).sub(centre).divide(radii).normalize(), tie = tieOf(from);
