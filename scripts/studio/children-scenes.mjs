@@ -3,6 +3,7 @@ import { BoxGeometry, CylinderGeometry, Mesh, MeshStandardMaterial, Vector3 } fr
 import { createHelperDriver } from '../../src/index.mjs';
 import { pressButton } from '../../src/children/reach.mjs';
 import { evaluateHandInHand, planHandInHand } from '../../src/solvers/hand-holding.mjs';
+import { evaluateQueue, planQueue } from '../../src/solvers/queue.mjs';
 
 const eyes = f => f.bones.eye_l.getWorldPosition(new Vector3()).lerp(f.bones.eye_r.getWorldPosition(new Vector3()), .5);
 const stand = (x, extra = {}) => ({ surfaceY: 0, morphs: { smile: .22 }, root: { x, ...extra.root }, ...extra.pose });
@@ -16,7 +17,7 @@ const portrait = (person, more = {}) => ({ people: [{ ...person, pose: stand(0) 
   height: .36, width: 700, pixels: 800, el: 0, az: 18, ...more });
 
 const lineup = base => ({ people: ['sweatshirt', 'hoodie', 'dress', 'jacket'].map((outfit, i) => ({ base, outfit,
-  skinHex: ['#cf9d7e', '#6f4733', '#e2b899', '#b07c58'][i], hair: [{ id: 'textured_crop', color: '#6b4a32' }, { id: 'afro', color: '#1f1613' },
+  skinHex: ['#cf9d7e', '#6f4733', '#dba888', '#b07c58'][i], hair: [{ id: 'textured_crop', color: '#6b4a32' }, { id: 'afro', color: '#1f1613' },
     { id: 'bob', color: '#b98b55' }, { id: 'side_part', color: '#241a16' }][i], pose: stand((i - 1.5) * .62) })),
 centre: [0, .7, 0], height: 1.6, width: 2000, pixels: 1200 });
 
@@ -30,7 +31,7 @@ export const scenes = {
   'face-adult': portrait(adult),
 };
 
-const looks = [['#e2b899', 'french_bob', '#8a6038', 'dress'], ['#cf9d7e', 'textured_crop', '#6b4a32', 'sweatshirt'],
+const looks = [['#dba888', 'french_bob', '#8a6038', 'dress'], ['#cf9d7e', 'textured_crop', '#6b4a32', 'sweatshirt'],
   ['#8d5b41', 'twin_braids', '#241815', 'hoodie'], ['#b98560', 'side_part', '#2a1d18', 'jacket']];
 scenes.ages = { people: [...['4', '7', '10', '13'].map((base, i) => ({ base, skinHex: looks[i][0], hair: { id: looks[i][1], color: looks[i][2] }, outfit: looks[i][3],
   pose: stand([-1.12, -.62, -.06, .52][i]) })), { ...adult, pose: stand(1.16) }], centre: [0, .88, 0], height: 2, width: 2000, pixels: 1300 };
@@ -45,7 +46,7 @@ const part = (geometry, hex, at, roughness = .6, metalness = 0) => {
 const child = i => ({ base: ['4', '7', '10', '13'][i], skinHex: looks[i][0], hair: { id: looks[i][1], color: looks[i][2] }, outfit: looks[i][3] });
 
 // A lift panel with its lowest button at 0.90 m and its highest at 1.20 m.
-scenes.button = { people: [child(1), child(2)], az: 62, centre: [0, .78, .1], height: 1.75, width: 1500, pixels: 1200,
+scenes.button = { people: [child(1), child(2)], az: 128, centre: [0, .78, .1], height: 1.75, width: 1500, pixels: 1200,
   prepare([seven, ten], props) {
     const face = .42;
     props.push(part(new BoxGeometry(1.9, 1.7, .04), '#c9c4ba', [0, .85, face + .034], .8));
@@ -63,7 +64,8 @@ scenes.button = { people: [child(1), child(2)], az: 62, centre: [0, .78, .1], he
   } };
 
 const sit = (x, height, more = {}) => ({ seat: true, surfaceY: height, root: { x }, morphs: { smile: .25 },
-  joints: { hip_l: { raise: 88, abduct: 3 }, hip_r: { raise: 88, abduct: 3 }, knee_l: { flex: 84 }, knee_r: { flex: 88 } }, ...more });
+  joints: { hip_l: { raise: 88, abduct: 3 }, hip_r: { raise: 88, abduct: 3 }, knee_l: { flex: 84 }, knee_r: { flex: 88 },
+    shoulder_l: { raise: 13, twist: -12 }, shoulder_r: { raise: 13, twist: -12 }, elbow_l: { flex: 56 }, elbow_r: { flex: 56 }, wrist_l: { flex: -8 }, wrist_r: { flex: -8 } }, ...more });
 scenes.bench = { people: [0, 1, 2, 3].map(i => ({ ...child(i), pose: sit([-.78, -.28, .25, .82][i], .45) })), az: 24, centre: [0, .62, .1], height: 1.5, width: 1700, pixels: 1200,
   prepare(_, props) {
     for (const z of [-.10, .02, .14]) props.push(part(new BoxGeometry(2.3, .035, .105), '#b98a5a', [0, .4325, z]));
@@ -82,3 +84,13 @@ scenes['walk-7'] = together(child(1), .47, { az: 32, centre: () => new Vector3(h
 scenes['walk-4'] = together(child(0), .52, { az: 32, centre: () => new Vector3(held().x, .86, held().z), height: 1.95, width: 1100, pixels: 1200 });
 scenes['clasp-7'] = together(child(1), .47, { az: 10, el: 4, centre: held, height: .30, width: 900, pixels: 900 });
 scenes['clasp-7-back'] = together(child(1), .47, { az: 190, el: 4, centre: held, height: .30, width: 900, pixels: 900 });
+
+// A line at a stop that is just moving up.
+const second = { base: 'female', skinHex: '#8a5a40', hair: { id: 'short_curls', color: '#1d1512' },
+  wardrobe: [{ id: 'cable_sweater', color: '#7c8a6a' }, { id: 'chinos', color: '#3c3f45' }, { id: 'court_sneaker' }] };
+scenes.queue = { people: [second, child(3), child(2), adult, child(1), child(0)], az: 62, el: 5, centre: [0, .86, -1.75], height: 2.15, width: 2000, pixels: 1300,
+  prepare(figures) {
+    const plan = planQueue({ figures, moves: [4], gap: [0, .8, .7, .8, .62, .58], seed: 5 });
+    evaluateQueue(plan, 5.6, { poses: [{}, { joints: { head: { yaw: 24 } } }, {}, { joints: { head: { yaw: -14, pitch: 12 } } }, { joints: { head: { yaw: 30, pitch: -6 } } }, {}] });
+    for (const figure of figures) createHelperDriver(figure)();
+  } };
