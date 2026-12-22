@@ -12,7 +12,7 @@ Both bases carry the same joint layout in each hand. Every finger has a knuckle 
 | Middle and end joint | `<digit>_02`, `<digit>_03` | `pip`, `dip` |
 | Outer metacarpals | `ring_metacarpal`, `pinky_metacarpal` | `cup` |
 
-In every digit bone, +Y runs along the bone, a positive turn about +X is flexion and +Z faces the pad side. `<digit>_01_half` and `<digit>_02_half` take half of the rotation of their joint. They keep 3 to 4 mm of flesh that a plain blend loses at a clenched knuckle. As a finger folds, its knuckle also rises 2.4 mm out of the back of the hand. The half joints follow whenever the scene updates, also when you write a finger bone yourself.
+In every digit bone, +Y runs along the bone, a positive turn about +X is flexion and +Z faces the pad side. `<digit>_01_half` and `<digit>_02_half` take half of the rotation of their joint. They keep 3 to 4 mm of flesh that a plain blend loses at a clenched knuckle. As a finger folds, its knuckle also rises 3.6 mm out of the back of the hand. `<digit>_01_pad` carries the flesh on the palm side of the first link, which bulges by up to 7.5 mm as the middle link folds onto it. These joints follow whenever the scene updates, also when you write a finger bone yourself.
 
 ## Range of motion
 
@@ -101,14 +101,16 @@ The folds follow the pose. The creases of the palm and the insides of the joints
 | Level | Adds | Smallest feature |
 | --- | --- | --- |
 | `low` | Skin colour only | 5 mm |
-| `standard` | Folds, creases, tendons, nail plates, round fingertips | 0.4 mm |
+| `standard` | Folds, creases, tendons, nail plates, a finer mesh, shade between digits | 0.4 mm |
 | `studio` | Ridges of the finger pads, finer plates | 0.25 mm |
+
+No two folds of a hand have the same reach, slant or depth, and the lines of the palm branch, swell and fade out. The fingers and the palm also shade each other. Every link counts as a capsule on its bone, so the inside of a fist is dark at any pose and under any light, without a bake.
 
 One texture of 1024² or 2048² texels over the hand's part of the skin serves both hands and every figure of a base.
 
 ## Nails
 
-Ten curved plates lie on the nail beds and move with the end joints. Each is tucked under the cuticle and the side folds, with a pale moon, fine ridges along its length and a free edge 0.4 mm thick. They take their colour from `skinHex`.
+Ten curved plates lie on the nail beds and move with the end joints. Each is tucked under the cuticle, and the skin is folded up round its sides. The moon is large on the thumb and mostly hidden on the little finger. The free edge follows the round of the fingertip and is 0.4 mm thick. Plates take their colour from `skinHex`.
 
 ```js
 assembleHuman(base, { nails: { length: 4, color: '#7d1f2d' } });
@@ -116,7 +118,7 @@ assembleHuman(base, { nails: { length: 4, color: '#7d1f2d' } });
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `length` | `0.3` | Free edge past the fingertip in millimetres, 0 to 12 |
+| `length` | `0` | Free edge past the fingertip in millimetres, 0 to 12 |
 | `gloss` | `0.4`, or `1` with a colour | 0 is matt, 0.4 a bare nail, 1 polish |
 | `color` | none | Polish as `#rrggbb` |
 
@@ -124,6 +126,7 @@ The mesh is `LOD0_nails` with the material `Human_nails`.
 
 ## Sources
 
+- J. Jimenez et al. (2016), *Practical Real-Time Strategies for Accurate Indirect Occlusion*, SIGGRAPH course. Coloured light between shaded skin.
 - L. Cao et al. (2021), *Applied Sciences* 11(13), 5857, [doi:10.3390/app11135857](https://doi.org/10.3390/app11135857). Joint centres from computed tomography of 15 men.
 - W. P. Cooney et al. (1981), *J. Bone and Joint Surgery* 63-A(9), 1371–1381. Motion of the thumb base: 53° of flexion, 42° of abduction and 17° of rotation.
 - J. Hamann et al. (2014), *J. Hand Surgery Am.* 39(11), 2161–2167, [doi:10.1016/j.jhsa.2014.08.012](https://doi.org/10.1016/j.jhsa.2014.08.012). Turning of the thumb knuckle about its own axis.

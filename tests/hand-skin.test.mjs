@@ -14,7 +14,7 @@ const skinOf = human => human.lod[0].find(mesh => mesh.material.name === 'Human_
 const nailsOf = human => human.lod[0].find(mesh => mesh.name === 'LOD0_nails');
 
 test('nail settings are checked', () => {
-  assert.deepEqual(nailOptions(), { length: .3, gloss: .4, color: undefined });
+  assert.deepEqual(nailOptions(), { length: 0, gloss: .4, color: undefined });
   assert.equal(nailOptions({ color: '#aa2233' }).gloss, 1);
   for (const bad of [{ length: -1 }, { length: 13 }, { gloss: 2 }, { gloss: 'matt' }, { color: 'red' }]) assert.throws(() => nailOptions(bad));
 });
@@ -49,7 +49,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       }
     }
     // A longer nail grows from the tip and keeps its root.
-    const reach = h => { const a = nailsOf(h).geometry.attributes.position; return new Vector3().fromBufferAttribute(a, 0).distanceTo(new Vector3().fromBufferAttribute(a, 4 + 9 * 10)); };
+    const reach = h => { const a = nailsOf(h).geometry.attributes.position; return new Vector3().fromBufferAttribute(a, 6).distanceTo(new Vector3().fromBufferAttribute(a, 6 + 13 * 14)); };
     assert.ok(reach(long) - reach(human) > .004 && reach(long) - reach(human) < .007);
   });
 
@@ -81,7 +81,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     };
     const flat = depth();
     assert.ok(Math.abs(flat[0] / flat[1] - 1) < .2, 'both hands carry the same relief');
-    skinOf(a).material.userData.hands.bend.fill(1.4, 1, 17);
+    solveHandshape(a.skeleton, 'left', 'fist');
     const bent = depth();
     assert.ok(Math.abs(bent[0] / flat[0] - 1) > .02 && bent[1] === flat[1], 'only the bent hand changes');
   });
@@ -96,6 +96,8 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     root.updateMatrixWorld(true);
     const back = new Vector3(0, 0, -1).applyQuaternion(half.quaternion);
     assert.ok(off() > .002 && half.position.clone().sub(limb.position).dot(back) > .002);
+    // Without it the closed finger leaves a tunnel behind its first link.
+    assert.ok(bones.middle_01_pad_l.position.z - bones.middle_02_l.position.z > .005, 'flesh of the first link bulges');
   });
 
   test(file + ' drops the plates where hands are far away', async t => {
