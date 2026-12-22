@@ -406,10 +406,10 @@ def light(ctx):
                 continue
             grid = arch['points'][tooth['start']:tooth['start']+tooth['count']].reshape(-1, 8, 3)
             # The labial half of a front tooth, a box for one further back.
-            pick = (grid[[2, 4, 6]][:, [0, 1, 3, 4]] if tooth['index'] < 3 else grid[[2, 6]][:, [1, 3, 5, 7]]).copy()
+            pick = (grid[[2, 3, 5]][:, [0, 1, 3, 4]] if tooth['index'] < 3 else grid[[2, 5]][:, [1, 3, 5, 7]]).copy()
             if tooth['index'] < 3:
-                # So few points turn rounded corners into fangs. Square them.
-                share = .8 if tooth['index'] < 2 else .45
+                # With so few points, rounded corners would read as fangs.
+                share = .6 if tooth['index'] < 2 else .3
                 pick[-1, [0, 3], 2] += share*(pick[-1, [1, 2], 2]-pick[-1, [0, 3], 2])
             pick[..., 1] += lift
             pick[..., 2] += 0 if jaw > 0 else OVERBITE-.6*smooth(6, 24, pick[..., 1])
