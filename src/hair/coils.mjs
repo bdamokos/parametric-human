@@ -574,7 +574,7 @@ function earNap(hair, fit, low) {
     const count = low ? 60 : cards.studio ? 640 : 400;
     for (let i = 0; i < count; i++) {
       const z = lerp(-65, 44, (i + random()) / count), angle = Math.atan2(1, z / radii.z);
-      const edge = line(side * angle) * radii.y + 1.5 + .6 * sin(1.3 * z), rear = smoothstep(-z, 35, 65);
+      const edge = line(side * angle) * radii.y - 1.6 + .6 * sin(1.3 * z), rear = smoothstep(-z, 35, 65);
       const depth = ((i % 5) + random()) / 5, y = lerp(edge, 19, depth);
       const x = max(...across(y, z).map(a => side * a));
       if (!Number.isFinite(x)) continue;

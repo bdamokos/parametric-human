@@ -171,7 +171,7 @@ function coat(hair, field, low, studio, {
 }) {
   const { cards } = hair;
   if (!cards) return;
-  const random = generator(seed), base = studio ? 1.5 : .9, total = Math.round(count * (low ? .3 : studio ? 2 : 1));
+  const random = generator(seed), base = studio ? 1.5 : .9, total = Math.round(count * (low ? .36 : studio ? 2 : 1));
   for (let i = 0; i < total; i++) {
     const [height, angle] = [random(), random()];
     const [a, y] = roots ? roots(i, total, field, height, angle) : [i * 2.39996 + .4 * angle, 1 - 1.86 * (i + height) / total];

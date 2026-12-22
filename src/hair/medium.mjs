@@ -309,6 +309,13 @@ function cut(spec, levels) {
     }
     spec.fringe?.({ lengths, fit, low, m, random, cards, radial, hang });
     if (!cards) return;
+    // The locks are fitted along their centres. Bring the edges of their ends
+    // out as well.
+    const p = v(), { positions, uv } = lengths.cards;
+    for (let i = 0, k = 1; i < positions.length; i += 3, k += 2) {
+      if (uv[k] < .7 || positions[i + 1] > chin) continue;
+      m.clear(p.fromArray(positions, i), 8).toArray(positions, i);
+    }
     crown.parting = Array.from({ length: 25 }, (_, i) => offset(part(i / 24), 0));
     // Baby hairs at the open brow and down the front of the sideburns.
     // The lengths hide the nape.
