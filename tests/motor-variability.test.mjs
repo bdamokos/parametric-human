@@ -99,7 +99,7 @@ test('a varied walk still ends on its mark, on feet that stay put', () => {
   assert.equal(varied.steps.length, even.steps.length);
   for (const side of ['left', 'right']) {
     assert.ok(varied.feet[side].position.distanceTo(even.feet[side].position) < 1e-9);
-    assert.equal(varied.feet[side].yaw, even.feet[side].yaw);
+    assert.ok(Math.abs(varied.feet[side].yaw - even.feet[side].yaw) < 1e-9);
   }
   assert.ok(Math.abs(varied.duration / even.duration - 1) < .03);
   const change = key => varied.steps.slice(1, -2).map((s, i) => key(s) - key(even.steps[i + 1]));

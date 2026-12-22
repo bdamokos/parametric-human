@@ -110,8 +110,8 @@ export function createIdleLife({ seed = 0, legLength = .82, legs = legLength, re
       const free = gain * (1 - Math.max(...['root', 'pelvis', 'hip_l', 'hip_r'].map(name => owned(name))));
       const { load, moving } = sampleStance(t, { seed, restlessness }), drift = samplePosturalSway(t, { seed, fastest });
       const weight = free * load;
-      lean.x = stride * weight + free * (drift.x - 1.3 * hips.x);
-      lean.z = free * (drift.z - 1.3 * hips.z - .006 * moving);
+      lean.x = stride * weight + free * (drift.x - .9 * hips.x);
+      lean.z = free * (drift.z - .9 * hips.z - .006 * moving);
       if (free && typeof legs === 'object') {
         // The hip over the free leg drops and comes forward. The chest and
         // shoulders turn back against it.
