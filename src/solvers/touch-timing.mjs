@@ -38,7 +38,7 @@ export function timing({ path, start = 0, reach = .8, hold, leave = .7, cycles =
   return {
     start, reach, contact, release, end: release + leave,
     sample({ keys, up, open, lift, detour }, t) {
-      if (t <= start || t >= release + leave) return null;
+      if (t < start || t === start && reach || t >= release + leave) return null;
       const out = t < contact ? (t - start) / reach : t > release ? 1 - (t - release) / leave : 1;
       const x = path ? along(t) * (keys.length - 1) : 0, i = Math.min(keys.length - 1, Math.floor(x)), next = keys[Math.min(keys.length - 1, i + 1)], u = x - i;
       const key = keys[i];
@@ -52,7 +52,7 @@ export function timing({ path, start = 0, reach = .8, hold, leave = .7, cycles =
       if (way) spec.swing = detourAt(way, out);
       if (key.still && x > i) spec.still = { position: mix(key.still.position, next.still.position, u), quaternion: turn(key.still.quaternion, next.still.quaternion, u) };
       // Skin and cloth spring back as the hand lifts off. Hair stands higher.
-      const pressed = weight < 1 ? 0 : Math.max(0, 1 - height * lift / .004), combed = Math.max(0, Math.min(1, 10 * weight - 9) * (1 - height * lift / .03));
+      const pressed = Math.max(0, 1 - height * lift / .004), combed = Math.max(0, 1 - height * lift / .03);
       const dent = [[key.dent, 1 - u], [next.dent, u]].flatMap(([parts = [], share]) => [[parts.filter(part => !part.push), share * pressed], [parts.filter(part => part.push), share * combed]])
         .filter(([parts, share]) => parts.length && share).map(([parts, share]) => ({ parts, share }));
       if (dent.length) spec.dent = dent;

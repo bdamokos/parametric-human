@@ -1,5 +1,10 @@
 import { BufferGeometry } from 'three';
 
+// Marks that something leaves on a figure's meshes on top of everything else,
+// such as a hand pressing in, by figure and by mesh: { lift, press }. Whoever
+// writes to these meshes lifts them first and presses them back afterwards.
+export const dents = new WeakMap();
+
 // A per-figure geometry that shares its buffers with a template.
 export function shareGeometry(source) {
   const geometry = new BufferGeometry();

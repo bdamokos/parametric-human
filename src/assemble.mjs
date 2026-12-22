@@ -12,6 +12,7 @@ import { resolveTargets } from './plugins.mjs';
 import { createPoseBridge } from './pose-bridge.mjs';
 import { rebind } from './rebind.mjs';
 import { registerMotion } from './shared/cloth.mjs';
+import { dents } from './shared/own-geometry.mjs';
 import { createSockets } from './sockets.mjs';
 import { tintSkin } from './studio.mjs';
 
@@ -158,6 +159,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
   figure.updateControls = entry => {
     // Take back the still's own corrections before the lips move.
     refinement?.update();
+    dents.get(figure)?.lift();
     const frame = shapeMouth(entry);
     motion.restore();
     setWeights(meshes, frame);
@@ -183,10 +185,12 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
     // from absolute expressions so repeated downward gaze cannot stack.
     figure.updateOptics = (entry, gaze) => {
+      dents.get(figure)?.lift();
       const frame = shapeMouth(entry);
       const state = optics.update(entry);
       setWeights(meshes, frame);
       optics.afterPose({ gaze });
+      dents.get(figure)?.press();
       return state;
     };
     for (const plugin of all) {

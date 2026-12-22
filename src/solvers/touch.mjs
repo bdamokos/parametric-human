@@ -48,7 +48,11 @@ function meetHand(entry, nod, side, w = 1) {
   return { ...entry, gaze: { ...aim, headOffset: add(aim.headOffset) } };
 }
 
+const made = new WeakMap();
 export function createTouch(figure) {
+  // One solver per figure, however many parts of a scene ask for it.
+  const known = made.get(figure);
+  if (known) return known;
   const { skeleton, bones } = figure, reader = createSurfaceReader(figure), dents = createDents(figure);
   const body = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
   const skins = { l: handSkin(skeleton, 'left'), r: handSkin(skeleton, 'right') };
@@ -432,7 +436,7 @@ export function createTouch(figure) {
     const side = sideOf(hand), { along, give } = PLACES[typeof place === 'string' && place.replace(/_[lr]$/, '')] ?? {};
     const grip = { ...(typeof using === 'string' ? GRIPS[using] : using), ...(along && { along }), ...(give && { give }), ...options };
     if (!grip.patch) throw new RangeError('Unknown way to touch ' + using);
-    return { side, grip, target: anchor(place, side), offset, nod: options.nod === undefined ? nods[place] : options.nod };
+    return { side, grip, target: anchor(place, side), offset, nod: options.nod === undefined ? nods[typeof place === 'string' && place.replace(/_[lr]$/, '')] : options.nod };
   }
 
   function still({ frame, position, quaternion }) {
@@ -489,7 +493,7 @@ export function createTouch(figure) {
       const { path, start, reach, hold, leave: away, cycles, period, loop, ...what } = touch;
       return { ...read(what), touch, path, loop, time: timing({ path, start, reach, hold, leave: away, cycles, period, loop }) };
     });
-    const other = { l: 'r', r: 'l' }, meets = ({ side, time }, one) => side !== one.side && time.start < one.time.contact && time.end > one.time.contact;
+    const other = { l: 'r', r: 'l' }, meets = ({ side, time }, one) => side !== one.side && time.start <= one.time.contact && time.end > one.time.contact;
     const onHand = ({ side, target }) => ['hand_', 'lowerarm_'].some(name => target.bone === name + other[side]);
     // Arms fold when both hands go to the far side. The first one lies below.
     const far = ({ side, target }) => /_[lr]$/.test(target.name) && target.name.at(-1) !== side;
@@ -509,7 +513,8 @@ export function createTouch(figure) {
     // other. A few sweeps settle both.
     const pairs = asked.flatMap(one => asked.filter(two => one !== two && meets(one, two)).map(two => [one, two]));
     const sweeps = pairs.some(([one, two]) => folds(one, two) || two.target.bone === 'lowerarm_' + one.side) ? 3 : pairs.some(([, two]) => !onHand(two)) && !pairs.some(([, two]) => onHand(two)) ? 2 : 1;
-    const others = i => t => tracks.reduce((entry, track, k) => k === i ? entry : track.pose(t, entry), under(t));
+    const played = () => tracks.filter(Boolean).sort((a, b) => a.start - b.start);
+    const others = i => t => played().reduce((entry, track) => track === tracks[i] ? entry : track.pose(t, entry), under(t));
     for (let sweep = 0; sweep < sweeps; sweep++) asked.forEach((one, i) => {
       const { side, grip, target, time, path, loop } = one, partner = asked.findIndex(two => meets(two, one));
       if (target.bone === 'upperarm_' + other[side] && asked[partner]?.target.bone === 'upperarm_' + side) throw new RangeError('Two hands cannot lie on each other\'s arms. Put the first one on the ribs');
@@ -528,11 +533,15 @@ export function createTouch(figure) {
           const key = { ...middle.spec, position: from.p.toArray(), quaternion: from.q.toArray(), digits: Array.from(from.values), dent: from.dent };
           return key.still ? { ...key, still: still(key) } : key;
         });
+        // Round again without a step.
+        if (loop) keys[keys.length - 1] = keys[0];
       }
       const track = { ...time, name: 'hand_' + side, keys, up: middle.way.toArray(), open: Array.from(middle.shape), lift: grip.approach ?? .045, solved, reached: solved.every(key => key.reached ?? reaches(key, middle.arm)), touch: one.touch };
       track.at = t => time.sample(track, t);
       track.pose = (t, entry) => {
-        const spec = track.at(t);
+        const spec = track.at(t), before = entry.hands?.[track.name];
+        // The next touch of this hand sets out from the one before.
+        if (spec?.weight < 1 && before) spec.under = before;
         return spec ? { ...meetHand(entry, one.nod, side, spec.weight), hands: { ...entry.hands, [track.name]: spec } } : entry;
       };
       tracks[i] = track;
@@ -548,7 +557,8 @@ export function createTouch(figure) {
       if (JSON.stringify(tracks[i].detour) !== (before ?? '[null,null]')) for (const k of order) if (k !== i) due.add(k);
     }
     const duration = Math.max(...tracks.map(track => track.end));
-    return { duration, tracks, pose: (t, entry = under(t)) => tracks.reduce((entry, track) => track.pose(t, entry), entry) };
+    const playing = played();
+    return { duration, tracks, pose: (t, entry = under(t)) => playing.reduce((entry, track) => track.pose(t, entry), entry) };
   }
 
   // Find the way round the body, the clothes and the other hand, out and back.
@@ -596,7 +606,7 @@ export function createTouch(figure) {
           // Fingers of two hands face every way. The hands themselves pass side by side.
           if (!rider && depth > .003) {
             const [mine, theirs] = [side, other].map(s => bones['middle_01_' + s].getWorldPosition(v()).applyMatrix4(reader.space('spine_03')));
-            if (mine.distanceTo(theirs) < .16) n.normalize().add(mine.sub(theirs).normalize());
+            if (mine.distanceTo(theirs) < .22) n.normalize().add(mine.sub(theirs).normalize());
           }
           // Give up where a push does not help, such as inside a sleeve's hem.
           if (depth < .003 || !n.lengthSq() || depth > .8 * (seen.get(j) ?? Infinity)) continue;
@@ -626,5 +636,7 @@ export function createTouch(figure) {
     return { sink: sink(skin, now.parts, { p, q }), clearance: name => clearanceOf(skin, now.parts, { p, q }, name), at: { p, q }, arm: last[side]?.arm, now, skin };
   }
 
-  return { hold, plan, resolve, anchor, measure, figure };
+  const touch = { hold, plan, resolve, anchor, measure, figure };
+  made.set(figure, touch);
+  return touch;
 }

@@ -1,9 +1,9 @@
 // Skin and soft cloth give way under a hand, and hair lies flat. A dent is found
 // once per contact, as offsets of the points around it. Drawing it only adds them.
 import { Matrix4, Vector3 } from 'three';
-import { releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
+import { dents, releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
 import { upload } from '../shared/upload.mjs';
-import { found, nearest } from '../shared/worn-surface.mjs';
+import { found, kindOf, nearest } from '../shared/worn-surface.mjs';
 import { meet } from './touch-settle.mjs';
 
 const soft = part => part.kind === 'skin' || part.kind === 'cloth' || part.kind === 'strap';
@@ -130,13 +130,16 @@ function flatten({ posed, faces, count }, { points, vertices }, { p, q }, out, b
 // Draws dents on the meshes of a posed figure and takes them back.
 export function createDents(figure) {
   const meshes = figure.lod[0], states = new Map(), plans = new WeakMap(), owned = [];
-  const m = new Matrix4(), n = new Matrix4();
+  const m = new Matrix4(), n = new Matrix4(), rings = new WeakMap();
+  let quiet = false, shown = null;
 
-  // The skin shares its buffers with other figures until something is written.
+  // The skin and hair from a plugin may share their buffers with other figures
+  // until something is written.
+  const lent = ({ name, material }) => material.name === 'Human_skin' || kindOf({ material }) === 'hair' && !/^LOD\d_(?:facial_)?hair/.test(name);
   function stateOf(mesh) {
     let state = states.get(mesh);
     if (state?.geometry === mesh.geometry) return state;
-    if (mesh.material.name === 'Human_skin') {
+    if (lent(mesh)) {
       const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source);
       for (const name of ['position', 'normal']) geometry.setAttribute(name, source.attributes[name].clone());
       owned.push(() => {
@@ -145,8 +148,18 @@ export function createDents(figure) {
       });
     }
     const { geometry } = mesh, { count } = geometry.attributes.position;
-    states.set(mesh, state = { mesh, geometry, skin: mesh.material.name === 'Human_skin', known: new Uint8Array(count), ids: [], points: [], normals: [], rows: [], ranges: [], whole: !/^(?:Human_skin|Hair_)/.test(mesh.material.name) });
+    states.set(mesh, state = { mesh, geometry, known: new Uint8Array(count), ids: [], points: [], normals: [], rows: [], ranges: [], whole: !/^(?:Human_skin|Hair_)/.test(mesh.material.name) });
     return state;
+  }
+
+  // The faces round each point, one list after the other.
+  function ringsOf({ index, attributes: { position: { count } } }) {
+    const corners = index?.array ?? Uint32Array.from({ length: count }, (_, i) => i), first = new Uint32Array(count + 1), faces = new Uint32Array(corners.length);
+    for (const i of corners) first[i + 1]++;
+    for (let i = 0; i < count; i++) first[i + 1] += first[i];
+    const next = first.slice();
+    corners.forEach((i, k) => { faces[next[i]++] = Math.floor(k / 3); });
+    return { corners, first, faces };
   }
 
   // What a dent needs each time it is drawn: its points, the faces round them
@@ -154,14 +167,18 @@ export function createDents(figure) {
   function planOf(part, state) {
     let plan = plans.get(part);
     if (plan?.geometry === state.geometry) return plan;
-    const { index, attributes: { position, skinIndex, skinWeight } } = state.geometry, ids = part.ids.filter(i => i < position.count), place = new Map(ids.map((i, k) => [i, k]));
+    const { position, skinIndex, skinWeight } = state.geometry.attributes, ids = part.ids.filter(i => i < position.count), place = new Map(ids.map((i, k) => [i, k]));
     const corners = [], faces = [], offsets = part.offsets ?? part.push.flatMap(tenths => part.out.map(x => -1e-4 * tenths * x));
     // Flat hair keeps its shading.
-    if (!part.push) for (let f = 0; f < index.count; f += 3) {
-      const own = [0, 1, 2].map(k => place.get(index.getX(f + k)) ?? -1);
-      if (own.every(k => k < 0)) continue;
-      corners.push(...own);
-      faces.push(index.getX(f), index.getX(f + 1), index.getX(f + 2));
+    if (!part.push) {
+      let ring = rings.get(state.geometry);
+      if (!ring) rings.set(state.geometry, ring = ringsOf(state.geometry));
+      const near = new Set();
+      for (const i of ids) for (let k = ring.first[i]; k < ring.first[i + 1]; k++) near.add(ring.faces[k]);
+      for (const f of near) for (let k = 3 * f; k < 3 * f + 3; k++) {
+        corners.push(place.get(ring.corners[k]) ?? -1);
+        faces.push(ring.corners[k]);
+      }
     }
     // Runs of numbers to send to the graphics card, over small gaps. Clothes
     // write all of theirs.
@@ -244,14 +261,22 @@ export function createDents(figure) {
     upload(normal, state.whole ? undefined : plan.ranges);
   }
 
-  function draw(hands = {}) {
-    for (const state of states.values()) state.rows.length = 0;
-    for (const { frame: bone, dent } of Object.values(hands)) for (const { parts, share } of dent ?? []) for (const part of parts) apply(bone, part, share);
+  // While the arm is still on its way, or gives way to something else, the
+  // hand is not where the dent is. Then the touch before may still be.
+  function mark({ frame: bone, dent, weight = 1, under }, share) {
+    const there = share * Math.max(0, 10 * Math.min(1, weight) - 9), left = share * Math.max(0, 1 - 10 * weight);
+    if (there) for (const { parts, share } of dent ?? []) for (const part of parts) apply(bone, part, there * share);
+    if (left && under) mark(under, left);
   }
 
-  function clear(skin) {
+  function press() {
+    for (const state of states.values()) state.rows.length = 0;
+    if (!quiet) for (const hand of Object.values(shown?.hands ?? {})) mark(hand, 1);
+  }
+
+  function lift() {
     for (const state of states.values()) {
-      if (state.skin !== skin || !state.ids.length) continue;
+      if (!state.ids.length) continue;
       const { position, normal } = state.geometry.attributes, live = state.geometry === state.mesh.geometry;
       state.ids.forEach((i, k) => {
         state.known[i] = 0;
@@ -265,25 +290,28 @@ export function createDents(figure) {
     }
   }
 
-  // Clothes settle from their own shape, so their dents go first. A paused
-  // still corrects the skin on top of a dent and takes that back itself.
-  const { updateControls, setPose, dispose } = figure;
-  let quiet = false;
-  figure.updateControls = (...args) => {
-    clear(false);
-    const state = updateControls(...args);
-    clear(true);
-    return state;
-  };
+  // Everything that writes to the same meshes lifts the dents first.
+  for (const key of [figure, ...meshes]) dents.set(key, { lift, press });
+  const { setPose, dispose } = figure;
   figure.setPose = entry => {
     const state = setPose(entry);
-    if (!quiet) draw(entry.hands);
+    if (!quiet) {
+      shown = entry;
+      press();
+    }
     return state;
   };
   figure.dispose = () => {
     for (const free of owned.splice(0)) free();
     dispose();
   };
-  // Measure and plan on the surfaces as they are before a hand presses in.
-  return { without(run) { quiet = true; try { return run(); } finally { quiet = false; } } };
+  // Measure and plan on the surfaces as they are before a hand presses in, and
+  // leave the figure as it was.
+  return { without(run) {
+    quiet = true;
+    try { return run(); } finally {
+      quiet = false;
+      figure.setPose(shown ?? figure.recipe?.pose ?? {});
+    }
+  } };
 }

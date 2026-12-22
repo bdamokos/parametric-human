@@ -1,6 +1,6 @@
 # Touch
 
-`createTouch` brings a hand to a named place on the body and lays it on whatever is worn there: bare skin, a shirt, a coat over a shirt, the other hand. Fingers settle one by one on the surface. Glasses and hearing devices are obstacles. Skin and cloth give a little, and the head comes to meet the hand.
+`createTouch` brings a hand to a named place on the body and lays it on whatever is worn there: bare skin, a shirt, a coat over a shirt, the other hand. Fingers settle one by one on the surface. Glasses and hearing devices are obstacles. Skin and cloth give a little, hair lies flat, and the head comes to meet the hand.
 
 ```js
 import { assembleHuman } from 'parametric-human';
@@ -22,13 +22,13 @@ human.setPose(scratch.pose(t)); // any second, in any order
 | `hand` | `'right'` (default) or `'left'` |
 | `place` | [A name](#places), a point `[x, y, z]` in metres on the skin of the figure in its bind pose, or a spot in the air, `{ before, distance, at, facing }` |
 | `using` | [What touches](#ways-to-touch), default `'fingers'` |
-| `offset` | `[across, up]` in metres along the surface, away from the hand’s own side and up. On a level surface up means forward. |
+| `offset` | `[across, up]` in metres along the surface, towards the hand’s own side and up. On a level surface up means forward. |
 | `path` | A list of such offsets to stroke along |
-| `cycles`, `period`, `loop` | How often the stroke runs, seconds for one, and `loop: true` to go round instead of back and forth |
+| `cycles`, `period`, `loop` | How often the stroke runs (2), seconds for one (0.5), and `loop: true` to go round instead of back and forth |
 | `start`, `reach`, `hold`, `leave` | Seconds before setting out, to get there (0.8), at rest there (1, or 0 after a stroke) and to leave (0.7) |
-| `along` | Direction of the fingers, `[to the hand’s own side, up, forward]` seen from the chest |
+| `along` | Direction of the fingers, `[to the hand’s own side, up, forward]` as the touched part of the body faces. For arms and hands that is the way the chest faces. |
 | `palm` | Way the palm faces, in the same directions. The hand then keeps `along` and `palm`. Without it, the hand turns to suit wrist and arm. |
-| `turn` | Degrees that the hand may turn away from `along` and `palm` to suit the arm. Default 8 with `palm`. `0` keeps the direction exactly. |
+| `turn` | Degrees that the hand may turn away from `along` and `palm` to suit the arm. Default 8 with `palm`. With `0` the hand only tilts a degree or two to lie on the surface. |
 | `press` | Metres that the contact presses in |
 | `nod` | Degrees `{ pitch, tilt }` that the head comes towards the hand, or `false` |
 
@@ -51,7 +51,7 @@ Add `_l` or `_r` for a side. Without one, a paired place is on the side of the h
 
 Each place is a ray through the figure’s own joints and eyes, so it lands on the same anatomy on every build and face. The hand follows the skin there: it rises with a smile and moves with a breath.
 
-`{ before: 'sternum', distance: .11, at: [0, .06], facing: [1, 0, 0] }` is a spot 11 cm in front of the clothes on the chest and 6 cm higher, where the palm faces along `facing`, in the figure’s own directions (x left, y up, z forward).
+`{ before: 'sternum', distance: .11, at: [0, .06], facing: [1, 0, 0] }` is a spot 11 cm in front of the clothes on the chest and 6 cm higher, where the palm faces along `facing`, in the figure’s own directions (x left, y up, z forward). The first number of `at` counts to the hand’s own side.
 
 ### Ways to touch
 
@@ -91,6 +91,8 @@ When both hands go to the far side, the arms fold: the first in the list lies be
 
 `pose(t, entry)` adds the touch to an entry of your own. The [channel mixer](life.md) takes the frames as a layer on `hand_l`, `hand_r`. Between touches on different places the arm travels joint by joint.
 
+Touches of one hand may overlap: the next one sets out from the one before, without going back first.
+
 Hands apply after the head, gaze, clothes and supports of the same `setPose`, so a target on the head stays on the head.
 
 ## Accuracy
@@ -116,11 +118,11 @@ Planning one hand takes about a second and two arms in a coat a few seconds, so 
 4. The figure is posed again with the raised arm, because sleeves and lapels move with it, and the contact settles again.
 5. The way there and back is checked against body, clothes and the other arm, and bent outwards where the hand would cut through.
 
-Dents push the skin or cloth, and the layers under it, just out of the hand. They spread over one to two centimetres and leave when the hand does. A bag strap goes down as one piece until it lies on the clothes.
+Dents push the skin or cloth, and the layers under it, just out of the hand. They spread over one to two centimetres and leave when the hand does. A bag strap goes down as one piece until it lies on the clothes. Hair and beards lie flat under the hand and rise again around it.
 
 ## Limits
 
 - Cloth gives way but does not wrinkle, stick or slide with the hand.
-- Hair is not an obstacle. A hand on the crown rests a few millimetres into the hair.
+- Hair gives way to the hand but not to the arm, and hair tied up in a bun does not press flat.
 - The trunk does not lean to extend the reach. Add a lean to the pose for a knee or a foot.
 - Two hands cannot lie on each other’s arms at once. Put the first on the ribs.

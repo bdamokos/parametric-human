@@ -2,6 +2,7 @@
 // starts with the original panels, even between two simulation steps.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { motionStates } from '../shared/cloth.mjs';
+import { dents } from '../shared/own-geometry.mjs';
 import { cordMotion } from './garment-cords.mjs';
 import { skirtMotion } from './garment-skirt.mjs';
 import { trouserMotion } from './garment-trousers.mjs';
@@ -153,6 +154,7 @@ export function createGarmentMotion(figure) {
   let button, progress = 0, moved = false;
 
   function restore() {
+    dents.get(figure)?.lift();
     if (!moved) return false;
     moved = false;
     layers.restore();
@@ -209,6 +211,7 @@ export function createGarmentMotion(figure) {
     // Halfway through the action the fronts no longer overlap.
     layers.settle(level, fastening?.open > .5 ? button.part : null);
     fresh = false;
+    dents.get(figure)?.press();
     return fastening;
   }
   // Sample an explicit, reversible dressing action. A pose change never

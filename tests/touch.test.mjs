@@ -107,6 +107,7 @@ for (const [family, recipe, touches] of folder ? [
   for (const [name, asked] of Object.entries(touches)) {
     const plan = touch.plan(asked, { pose }), track = plan.tracks.at(-1), hold = track.contact + .1;
     assert.ok(plan.tracks.every(one => one.reached), name + ' is out of reach');
+    same(state(), before, name + ': planning moves the figure');
     human.setPose(plan.pose(hold));
     const there = state();
     for (const { name: hand, touch: { out } } of plan.tracks) {
@@ -130,6 +131,7 @@ for (const [family, recipe, touches] of folder ? [
       const { sink } = drawn(human, 'r', track.touch.out);
       assert.ok(sink < .008, `${name}: cuts in by ${sink} m at ${time} s`);
     }
+    human.setPose(plan.pose(hold, { ...pose, morphs: { jaw_open: .6 } }));
     human.setPose(plan.pose(hold));
     same(state(), there, name + ' depends on what was shown before');
     human.setPose(plan.pose(plan.duration + 1));
@@ -147,5 +149,9 @@ test('every place finds skin on a real body', { skip: !folder }, async t => {
     for (const [other, p] of seen) assert.ok(at.distanceTo(p) > .012, `${place} is the same spot as ${other}`);
     seen.set(place, at);
   }
+  // The next touch of a hand takes over on the way back from the one before.
+  const plan = touch.plan([{ place: 'cheek', hold: .8 }, { place: 'sternum', using: 'palm', start: 1.9 }]), at = t => { human.setPose(plan.pose(t)); return human.bones.hand_r.getWorldPosition(new Vector3()); };
+  assert.ok(at(1.899).distanceTo(at(1.901)) < .004, 'the hand jumps where one touch takes over from another');
+  assert.equal(createTouch(human), touch);
   assert.ok(seen.get('nose').z > seen.get('cheek').z && seen.get('crown').y > seen.get('forehead').y && seen.get('chin').y < seen.get('lips').y);
 });
