@@ -10,9 +10,11 @@ const steps = 48;
 // vertical part of a unit direction from the centre of the scalp fit. The
 // angle is 0 at the front and π/2 over the left ear. Hair above the rim keeps
 // at most `room` millimetres over the scalp envelope. `blend` is the width of
-// the transition at the rim, in the same units as the elevation.
+// the transition at the rim, in the same units as the elevation. Headwear
+// that only touches part of the head gives `room(direction)` instead: the
+// millimetres it leaves in that direction, more the further it is away.
 export function registerCover(id, { rim, room = 5, blend = .07 }) {
-  if (typeof rim !== 'function') throw new TypeError('Headwear ' + id + ' needs a rim');
+  if (typeof rim !== 'function' && typeof room !== 'function') throw new TypeError('Headwear ' + id + ' needs a rim');
   covers.set(id, Object.freeze({ id, rim, room, blend }));
 }
 
@@ -59,11 +61,12 @@ export function direction(point, fit, target = new Vector3()) {
 const u = new Vector3(), d = new Vector3();
 export function compress(point, fit, cover, slack = 0) {
   direction(point, fit, d);
-  const inside = MathUtils.smoothstep(d.y - cover.rim(Math.atan2(d.x, d.z)), -cover.blend, cover.blend);
-  if (!inside) return point;
+  const inside = cover.rim ? MathUtils.smoothstep(d.y - cover.rim(Math.atan2(d.x, d.z)), -cover.blend, cover.blend) : 1;
+  const depth = typeof cover.room === 'function' ? cover.room(d) : cover.room;
+  if (!inside || depth > 120) return point;
   const length = u.copy(point).sub(fit.centre).length();
   const excess = length - radius(fit)(u.divideScalar(length));
-  const room = cover.room + slack, floor = Math.min(3.2 + slack, .8 * room);
+  const room = depth + slack, floor = cover.rim ? Math.min(3.2 + slack, .8 * room) : .5 * room;
   if (excess <= floor) return point;
   const span = room - floor;
   const pressed = floor + span * Math.tanh((excess - floor) / span);
