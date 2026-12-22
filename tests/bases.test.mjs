@@ -168,6 +168,15 @@ for (const file of files) {
     }
   });
 
+  test(file + ' carries the same face on a taller body', () => {
+    const [low, high] = [0, 1].map(height_delta => fittedPositions(bodies(figure({ morphs: { height_delta } }))[0]));
+    const top = low.reduce((best, v, i) => i % 3 === 1 && v > low[best] ? i : best, 1), rise = high[top] - low[top];
+    for (let i = 0; i < low.length; i += 3) if (low[i + 1] > low[top] - .2) {
+      const moved = Math.hypot(high[i] - low[i], high[i + 1] - low[i + 1] - rise, high[i + 2] - low[i + 2]);
+      assert.ok(moved < 2e-4, 'vertex ' + i / 3 + ' moves ' + moved);
+    }
+  });
+
   test(file + ' closes its lids over the pupils', () => {
     const human = figure();
     human.setPose({});

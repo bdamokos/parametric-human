@@ -221,9 +221,14 @@ def seat(source, rest, targets, family):
         return q+centre
 
     shaped = wrap(seated)
+    crown = source.body[rest[source.body, 2].argmax()]
     moved = {}
     for name, delta in targets.items():
         d = delta*side
+        # The fields above stay where the head is at rest, so take them along
+        # when a taller body lifts it.
+        along = d[crown]
+        d = d-along
         change = fit(warp(base+d))-seated
         if name.startswith('blink'):
             # Closed lids end where the source closes them, on the globe.
@@ -232,6 +237,7 @@ def seat(source, rest, targets, family):
                 shut = (rest[:, 0] >= 0) == name.endswith('_l')
             closed = wrap(fit(warp(base+d)))-shaped
             change[shut] = closed[shut]
+        change += along
         change[abs(change).max(axis=1) < 1e-9] = 0
         moved[name] = change*side
     eyes = {'l': (centre, RADIUS), 'r': (centre*mirror, RADIUS)}
