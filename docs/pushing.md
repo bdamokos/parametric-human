@@ -4,18 +4,16 @@ One solver moves a person and a thing on wheels together, through the force in t
 
 ```js
 import { evaluatePush, planPush } from 'parametric-human/solvers';
-import { createWheeledThing } from 'parametric-human/props/wheeled';
+import { createAid, moveAid } from 'parametric-human/props/aids';
 
 const plan = planPush({ skeleton: human.skeleton, thing: 'pram', route: [[0, 0], [0, 4], [3, 4]] });
-const pram = createWheeledThing(plan.thing);
+const pram = createAid(plan.thing);
 scene.add(human.root, pram);
 
 function draw(seconds) {
   human.setPose({});
   const { thing } = evaluatePush(human.skeleton, plan, seconds);
-  pram.position.copy(thing.position);
-  pram.quaternion.copy(thing.quaternion);
-  pram.userData.roll(thing.wheels);
+  moveAid(pram, thing);
 }
 ```
 
@@ -25,7 +23,7 @@ Lengths are in metres, masses in kilograms, forces in newtons and times in secon
 
 `planPush` options:
 
-- `thing`: `'wheelchair'`, `'pram'`, `'pushchair'`, `'rollator'` or [your own record](#describe-another-thing).
+- `thing`: `'wheelchair'`, `'pram'`, `'pushchair'`, `'rollator'` or [your own record](aids.md#describe-your-own).
 - `load`: mass of the passenger or the shopping. A pram carries 8 kg unless you say otherwise.
 - `route` and `turnRadius` (0.9 m). A corner is a bend as sharp as that in the middle. The plan throws when two points are too close for it.
 - `ground`: the same height function as for [walking](solvers.md), such as `groundSlope({ pitch: 4 })`. The thing lies on it with all its wheels.
@@ -33,13 +31,13 @@ Lengths are in metres, masses in kilograms, forces in newtons and times in secon
 - `pusher`: `{ mass, strength }`. The mass follows from the height by default. `strength: 0.7` is a person who can push 70% as hard as an average adult.
 - `hands`: `'both'`, `'left'` or `'right'`.
 - `walker`, `seed` and `variability`, as in `planFootsteps`.
-- `handleHeight`: sets an adjustable handle. By default a rollator’s grips stand at the wrist of a hanging arm and a pram’s bar near the elbow, within the range of the model. Pass `plan.thing` to `createWheeledThing` so that the model matches.
+- `handleHeight`: sets an adjustable handle. By default a rollator’s grips stand at the wrist of a hanging arm and a pram’s bar near the elbow, within the range of the model. Pass `plan.thing` to `createAid` so that the model matches.
 
 `evaluatePush(skeleton, plan, seconds, { look })` poses the figure and returns the pose with:
 
 - `thing`: `position`, `quaternion`, `pitch`, `speed`, `distance`, and `wheels` with the `spin` of every wheel and the `steer` of the casters.
 - `force`: `push` along the handles (negative while holding back), `left` and `right`, `up` and the `resistance` of the wheels and the slope.
-- `lean` of the trunk in radians, `hands` with elbow and wrist angles, and `squeeze` from 0 to 1 for a hand brake. Pass that to `userData.squeeze` of the rollator.
+- `lean` of the trunk in radians, `hands` with elbow and wrist angles, and `squeeze` from 0 to 1 for a hand brake. `moveAid(rollator, { ...thing, squeeze })` moves the brake levers with it.
 
 `samplePushedThing(plan, seconds)` gives the thing alone, without a figure.
 
@@ -96,24 +94,13 @@ The answers are forces, distances and margins. A margin is the share of the limi
 - `assessKerb` gives the force on the lever, the pull at the handles and the lift for the big wheels. `margins.lift` compares that lift with the 23 kg of the NIOSH lifting equation. The figures are for a slow climb, and a run-up makes it easier.
 - `assessCorner` sweeps the outline of the thing and the pusher round a right angle. `clear` is the smallest gap to a wall. A person who stops and shuffles the thing round needs less room.
 
-## Describe another thing
-
-```js
-const trolley = { mass: 20, com: [0, .5, 0], size: [.6, 1.05, .95],
-  fixed: { x: .24, z: -.3, r: .06 }, casters: { x: .2, z: .3, r: .06, trail: .03 },
-  handles: { type: 'bar', x: .18, y: 1.02, z: -.5, radius: .015 }, rolling: .02, pace: .85,
-  solid: [[[-.25, .1, -.3], [.25, .3, .4]]] };
-planPush({ skeleton, thing: trolley, load: 25, route });
-```
-
-The origin is on the floor, +Z is the way it rolls and `x` values are half distances from the middle plane. `solid` lists the boxes that shoes keep out of. With `inside: true` people walk between the wheels, as with a rollator. `pace` is the share of the free walking speed that people keep behind an empty one. A seat with `arms: { x, y, z }` has armrests to hold, and `rims: { x, r, tube }` lets a rider [drive the chair](wheelchair.md). `readThing(name)` returns a complete record. The wheelchair record describes a manual chair with 610 mm wheels. To push your own model of a chair, put its origin on the floor between the wheels and give its axles, handles and lever in the record.
-
 ## Fill a street
 
 Bake the person and the thing into one light double and draw it many times ([crowds](crowd.md)). `steadyCycle(plan)` finds one loop in the middle of the way:
 
 ```js
 import { bakePerson } from 'parametric-human/crowd';
+import { moveAid } from 'parametric-human/props/aids';
 import { evaluatePush, planPush, steadyCycle } from 'parametric-human/solvers';
 
 const plan = planPush({ skeleton: human.skeleton, thing: 'pram', route: [[0, 0], [0, 9]], variability: 0 });
@@ -123,8 +110,7 @@ const walk = {
   frames: 24,
   pose(human, seconds) {
     const { thing } = evaluatePush(human.skeleton, plan, start + seconds);
-    pram.position.copy(thing.position);
-    pram.quaternion.copy(thing.quaternion);
+    moveAid(pram, thing);
   },
 };
 const double = bakePerson(human, { things: [pram], clips: { walk } });

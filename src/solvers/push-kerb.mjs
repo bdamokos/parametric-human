@@ -3,7 +3,7 @@
 // the lever to tip it, a light one only the hands.
 // Metres, newtons, seconds, radians. Method and sources: docs/pushing.md.
 import { Vector3 } from 'three';
-import { readThing } from '../shared/wheeled.mjs';
+import { readAid } from '../shared/aids.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { measureLegLength } from './footstep-pose.mjs';
 import { poseLeg, rigFor, sides } from './locomotion-rig.mjs';
@@ -18,8 +18,8 @@ const LIFT = 23 * gravity;
 // wheels up with the casters already on the kerb. Quasi-static, so a run-up
 // makes it easier. Margins as in `assessPush`.
 export function assessKerb({ thing: given, load, height = .1, legLength = .82, pusher: person }) {
-  const thing = readThing(given), pusher = readPusher(legLength, person), { fixed, casters, handles, lever } = thing;
-  if (!casters || !lever) throw RangeError('This thing has no casters or no lever to tip it with');
+  const thing = readAid(given, 'handles', 'lever'), pusher = readPusher(legLength, person), { handles, lever, wheels: { fixed, casters } } = thing;
+  if (!casters) throw RangeError(thing.label + ' has no casters to lift over a kerb');
   if (!(height > 0 && height < .9 * fixed.r)) throw RangeError('Expected a kerb lower than the axle');
   load ??= thing.payload;
   const weight = (thing.mass + load) * gravity, com = centreOfMass(thing, load), base = casters.z - fixed.z;
@@ -38,13 +38,13 @@ const at = (list, d) => ({ x: list[0][0] + d * list.dir[0], z: list[0][1] + d * 
 // fixed axle along a straight route. Reads like any other push plan.
 export function planKerb({ skeleton, thing: given, load, start = [0, 0], yaw = 0, kerb: { height = .1, distance = 2.5 } = {}, beyond = 2.5,
   foot = 'right', pusher, hands, ...rest }) {
-  const thing = readThing(given), { fixed, casters, seat } = thing, need = assessKerb({ thing, load, height, legLength: measureLegLength(skeleton), pusher });
+  const thing = readAid(given, 'handles', 'lever'), { seat, contacts, wheels: { fixed, casters } } = thing, need = assessKerb({ thing, load, height, legLength: measureLegLength(skeleton), pusher });
   if (hands && hands !== 'both') throw RangeError('Tipping up a kerb takes both hands');
   if (!sides.includes(foot)) throw RangeError('Expected foot left or right');
   const route = Object.assign([start], { dir: [-Math.sin(yaw), Math.cos(yaw)] });
   const ground = (x, z) => (x - start[0]) * route.dir[0] + (z - start[1]) * route.dir[1] >= distance ? height : 0;
   // Stop with the casters, or the feet of the passenger, just short of it.
-  const nose = Math.max(casters.z - casters.trail + casters.r, seat && !seat.facing && load > 0 && seat.feet[1] < height + .03 ? seat.feet[2] + .17 : 0);
+  const nose = Math.max(casters.z - casters.trail + casters.r, seat && !seat.facing && load > 0 && contacts.feet?.left[1] < height + .03 ? contacts.feet.left[2] + .17 : 0);
   const stop = distance - (nose - fixed.z) - .05, hold = need.tip * degree;
   if (!(stop > .6)) throw RangeError('Start further from the kerb: the thing needs ' + (distance - stop + .6).toFixed(2) + ' m');
   // Casters come down once they are over the top.

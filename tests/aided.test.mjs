@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { evaluateAided, evaluatePropel, evaluatePush, fitAid, groundSlope, planAided, planPropel, planPush, steadyCycle } from 'parametric-human/solvers';
-import { createAid, walkingAids } from 'parametric-human/props/aids';
+import { aids, createAid } from 'parametric-human/props/aids';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const degree = Math.PI / 180, route = [[0, 0], [0, 3.2]];
 const person = (options = {}) => assembleHuman(syntheticHuman(), options);
-const each = Object.entries(walkingAids).flatMap(([aid, { support: { patterns } }]) => patterns.map(pattern => [aid, pattern]));
+const walkers = Object.keys(aids).filter(id => aids[id].support), each = walkers.flatMap(aid => aids[aid].support.patterns.map(pattern => [aid, pattern]));
 const at = b => b.getWorldPosition(new Vector3()), up = q => new Vector3(0, 1, 0).applyQuaternion(q);
 // The point of an aid that a hand holds.
 const gripOf = (aid, { position, quaternion }, side) => new Vector3(aid.support.hands === 2 ? aid.support.grip.x * (side === 'left' ? 1 : -1) : 0, aid.support.length, 0).applyQuaternion(quaternion).add(position);
@@ -16,20 +16,19 @@ const walk = (human, plan, each, hz = 60) => { for (let i = 0; i <= plan.duratio
 
 test('an aid is set for its user', () => {
   const small = person(), tall = person({ heightScale: 1.12 });
-  for (const type of Object.keys(walkingAids)) {
+  for (const type of walkers) {
     const a = fitAid(small, type), b = fitAid(tall, type);
-    assert.ok(Math.abs(a.support.bend - walkingAids[type].support.elbow) < .5 && a.support.bend >= 20 && a.support.bend <= 30, type + ' bends the elbow by ' + a.support.bend);
+    assert.ok(Math.abs(a.support.bend - aids[type].support.elbow) < .5 && a.support.bend >= 20 && a.support.bend <= 30, type + ' bends the elbow by ' + a.support.bend);
     assert.ok(b.support.length > 1.08 * a.support.length, type);
     assert.ok(Math.abs(fitAid(small, type, { offset: .05 }).support.length - a.support.length - .05) < 1e-9);
     assert.ok(fitAid(small, type, { offset: .05 }).support.bend > a.support.bend + 8);
   }
-  assert.equal(fitAid(small, 'crutches').id, 'forearm-crutch');
-  assert.throws(() => fitAid(small, 'broom'), /Unknown walking aid/);
+  assert.throws(() => fitAid(small, 'broom'), /Unknown aid/);
   assert.throws(() => planAided({ human: small, aid: 'walker', pattern: 'four-point', route }), /patterns/);
   // A record of your own keeps what it carries for others.
-  const own = { ...walkingAids.stick, id: 'folding-stick', model: 'stick', extensions: { shop: { price: 12 } } };
+  const own = { ...aids.stick, id: 'folding-stick', model: 'stick', extensions: { shop: { price: 12 } } };
   assert.deepEqual(planAided({ human: small, aid: own, route }).aid.extensions, own.extensions);
-  assert.throws(() => fitAid(small, { schema: 1, label: 'Handcart', mass: 9 }), /Handcart has no `support`/);
+  assert.throws(() => fitAid(small, 'pram'), /Pram has no `support`/);
   small.dispose(); tall.dispose();
 });
 
@@ -94,11 +93,11 @@ test('each gait puts its supports down in its own order', () => {
     const own = moves.slice().sort((a, b) => a.start - b.start), begin = own.findIndex((m, i) => i > 1 && m.who === own[0].who), count = own.slice(begin + 1).findIndex(m => m.who === own[0].who) + 1;
     return { plan, list: own.slice(begin, begin + count).map(m => m.who) };
   };
-  assert.deepEqual(order('forearm-crutch', 'four-point').list, ['rightTip', 'leftFoot', 'leftTip', 'rightFoot']);
+  assert.deepEqual(order('crutches', 'four-point').list, ['rightTip', 'leftFoot', 'leftTip', 'rightFoot']);
   assert.deepEqual(order('walker', 'step-to').list, ['frame', 'leftFoot', 'rightFoot']);
-  assert.deepEqual(new Set(order('forearm-crutch', 'three-point').list), new Set(['rightTip', 'leftTip', 'leftFoot', 'rightFoot']));
+  assert.deepEqual(new Set(order('crutches', 'three-point').list), new Set(['rightTip', 'leftTip', 'leftFoot', 'rightFoot']));
   for (const [pattern, past] of [['swing-to', false], ['swing-through', true]]) {
-    const { plan, list } = order('axillary-crutch', pattern);
+    const { plan, list } = order('axillary_crutches', pattern);
     assert.deepEqual(list, ['rightTip', 'leftTip', 'rightFoot'], 'the left foot stays off the floor');
     const { moves } = plan.supports, foot = moves.filter(m => m.who === 'rightFoot')[1], tip = moves.filter(m => m.who === 'rightTip' && m.end < foot.start).at(-1);
     assert.equal(foot.to > tip.to, past, pattern);
@@ -114,7 +113,7 @@ test('each gait puts its supports down in its own order', () => {
 });
 
 test('a cuff holds the forearm, a grip that is wrong shows in the trunk and the shoulders', () => {
-  const human = person(), crutch = planAided({ human, aid: 'forearm-crutch', route }), { support: { cuff } } = crutch.aid;
+  const human = person(), crutch = planAided({ human, aid: 'crutches', route }), { support: { cuff } } = crutch.aid;
   walk(human, crutch, o => {
     for (const [side, { position, quaternion }] of Object.entries(o.aids)) {
       const c = new Vector3(...cuff.centre);
@@ -138,7 +137,7 @@ test('a cuff holds the forearm, a grip that is wrong shows in the trunk and the 
 
 test('on a slope tips and soles lie on the floor and the trunk stays above them', () => {
   const human = person();
-  for (const pitch of [5, -5]) for (const [type, pattern] of [['stick'], ['walker'], ['forearm-crutch', 'four-point'], ['axillary-crutch', 'swing-through']]) {
+  for (const pitch of [5, -5]) for (const [type, pattern] of [['stick'], ['walker'], ['crutches', 'four-point'], ['axillary_crutches', 'swing-through']]) {
     const ground = groundSlope({ pitch, start: .8 }), name = [type, pattern, pitch].join(' '), plan = planAided({ human, aid: type, pattern, route, ground });
     walk(human, plan, o => {
       for (const [side, hand] of Object.entries(o.hands)) assert.ok(hand.positionError < .002, name + ' misses the grip on the ' + side);
@@ -157,7 +156,7 @@ test('on a slope tips and soles lie on the floor and the trunk stays above them'
 });
 
 test('any moment can be read on its own, at any scale', () => {
-  const human = person({ heightScale: .92 }), plan = planAided({ human, aid: 'forearm-crutch', pattern: 'swing-through', route: [[0, 0], [0, 2], [2, 2]] }), read = t => { evaluateAided(human, plan, t); return ['hand_l', 'foot_r', 'head'].map(b => at(human.bones[b])); };
+  const human = person({ heightScale: .92 }), plan = planAided({ human, aid: 'crutches', pattern: 'swing-through', route: [[0, 0], [0, 2], [2, 2]] }), read = t => { evaluateAided(human, plan, t); return ['hand_l', 'foot_r', 'head'].map(b => at(human.bones[b])); };
   const once = read(4.2);
   read(9); read(.3);
   read(4.2).forEach((p, i) => assert.ok(p.distanceTo(once[i]) < 1e-9));
@@ -176,13 +175,13 @@ test('a steady cycle ends in the pose that it starts from', () => {
     const a = pose(start), b = pose(start + duration);
     a.forEach((p, i) => assert.ok(p.distanceTo(b[i]) < .02, name + ' ends ' + p.distanceTo(b[i]) + ' away'));
   }
-  assert.throws(() => steadyCycle(planAided({ human, aid: 'forearm-crutch', pattern: 'swing-through', route: [[0, 0], [0, 1.2]] })), /longer route/);
+  assert.throws(() => steadyCycle(planAided({ human, aid: 'crutches', pattern: 'swing-through', route: [[0, 0], [0, 1.2]] })), /longer route/);
   human.dispose();
 });
 
 test('the models stand on the floor and carry their grip where the solver holds it', () => {
   const human = person();
-  for (const type of Object.keys(walkingAids)) for (const quality of ['high', 'low']) {
+  for (const type of walkers) for (const quality of ['high', 'low']) {
     const aid = fitAid(human, type), group = createAid(aid, { quality });
     let low = Infinity, near = Infinity, triangles = 0;
     const p = new Vector3(), grip = gripOf(aid, { position: new Vector3(), quaternion: group.quaternion }, 'left');

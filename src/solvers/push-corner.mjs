@@ -1,6 +1,6 @@
 // Will a thing and the person behind it fit round a corner? Tries lines and
 // turning radii and keeps the one with the most room. No Three.js. Metres.
-import { readThing } from '../shared/wheeled.mjs';
+import { readAid } from '../shared/aids.mjs';
 import { rollingRoute } from './rolling.mjs';
 
 const clampTo = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -8,11 +8,11 @@ const clampTo = (x, a, b) => Math.min(b, Math.max(a, x));
 // Two passages that meet at a right angle: `before` and `after` are their
 // widths. `clear` is the least gap to a wall, negative when it does not fit.
 export function assessCorner({ thing: given, before = 1.2, after = before, pusher: { reach = .43, radius: girth = .27 } = {} }) {
-  const thing = readThing(given), [width, , length] = thing.size, back = thing.handles.z - .06, front = back + length;
+  const thing = readAid(given, 'handles'), [width, , length] = thing.size, back = thing.handles.z - .06, front = back + length;
   if (!(before > 0 && after > 0)) throw RangeError('Expected positive widths');
   // Outline of the thing and of the pusher in the frame of the thing.
   const corners = [[-width / 2, back], [width / 2, back], [width / 2, front], [-width / 2, front]], body = thing.handles.z - reach;
-  const leg = Math.max(3, length + 2), origin = thing.fixed.z;
+  const leg = Math.max(3, length + 2), origin = thing.wheels.fixed.z;
   const gap = (route, inner) => {
     let least = Infinity;
     for (let s = 0; s <= route.length; s += .04) {

@@ -1,12 +1,7 @@
 // MIT code · CC0 1.0 procedural geometry. Light models for the records in
 // shared/wheeled.mjs, in metres, with wheels and forks that turn.
 import { LatheGeometry, Vector2 } from 'three';
-import { readThing } from '../shared/wheeled.mjs';
-import { DETAIL, builder, dress, outline, v } from './parts.mjs';
-
-export { readThing, wheeledThings } from '../shared/wheeled.mjs';
-
-const X = v(1, 0, 0), Y = v(0, 1, 0);
+import { builder, dress, outline, v } from './parts.mjs';
 
 function wheel(detail, r, width, materials, name) {
   const b = builder(detail), w = width / 2, hub = Math.min(.028, .2 * r);
@@ -27,7 +22,7 @@ function wheel(detail, r, width, materials, name) {
 
 // The carrycot or seat sits on the same folding chassis.
 function chassis(b, thing) {
-  const { fixed, casters, handles } = thing, h = handles.half, bar = [handles.y, handles.z];
+  const { handles, wheels: { fixed, casters } } = thing, h = handles.half, bar = [handles.y, handles.z];
   const up = .16, pivot = [.60, -.06];
   for (const k of [-1, 1]) {
     const x = k * (casters.x - .005), rear = k * (fixed.x - .045);
@@ -79,7 +74,7 @@ function carrycot(b) {
 }
 
 function childSeat(b, thing) {
-  const [, y, z] = thing.seat.position, w = thing.seat.width / 2;
+  const [, y, z] = thing.contacts.seat, w = thing.seat.width / 2;
   // A padded shell: backrest, seat and leg rest in one sweep.
   const line = [[.47, -.27], [.36, -.235], [.22, -.19], [.08, -.145], [.015, -.115], [-.005, -.04], [0, .06], [-.005, .13], [-.04, .16], [-.13, .185], [-.22, .20]];
   for (const [material, off, narrow] of [['fabric', -.024, 1], ['lining', 0, .86]]) {
@@ -108,7 +103,7 @@ function childSeat(b, thing) {
 }
 
 function rollatorFrame(b, thing) {
-  const { fixed, casters, handles, seat } = thing, y = seat.position[1], post = [.0, handles.z + .075];
+  const { handles, contacts, wheels: { fixed, casters } } = thing, y = contacts.seat[1], post = [.0, handles.z + .075];
   for (const k of [-1, 1]) {
     const x = k * (handles.x + .0), rear = k * (fixed.x - .03), front = k * (casters.x);
     // Side frame: the post runs down to the front fork, a rear leg to the axle.
@@ -147,53 +142,29 @@ function brakeLever(detail, materials, name) {
 
 // `id` is a name or a record. Pass the record of a plan, so that the handles
 // stand at the height set for its user.
-// Returns a group whose origin matches the record. `userData.roll(wheels)`
-// takes the wheels of a sampled push and turns them, `userData.squeeze(amount)`
-// moves the brake levers.
-export function createWheeledThing(id, { quality = 'high', colors = {} } = {}) {
-  const thing = readThing(id), detail = DETAIL[quality], name = thing.model;
-  if (!detail) throw RangeError('Unknown quality ' + quality);
-  if (!name) throw RangeError('This thing has no light model');
-  const materials = dress(colors), b = builder(detail);
+export function createWheeledAid(thing, { detail, colors }) {
+  const name = thing.model, materials = dress(colors), b = builder(detail), slim = name === 'rollator';
   if (name === 'rollator') rollatorFrame(b, thing);
   else { chassis(b, thing); if (name === 'pram') carrycot(b); else childSeat(b, thing); }
-  const root = b.group(materials, name), turning = {}, { fixed, casters } = thing;
+  const root = b.group(materials, name), { fixed, casters } = thing.wheels;
   for (const [side, k] of [['left', 1], ['right', -1]]) {
-    const w = wheel(detail, fixed.r, name === 'rollator' ? .026 : .042, materials, 'fixed_' + side);
+    const w = wheel(detail, fixed.r, slim ? .026 : .042, materials, 'fixed_' + side);
     w.position.set(k * fixed.x, fixed.r, fixed.z);
     root.add(w);
-    turning['fixed_' + side] = { wheel: w };
     const fork = builder(detail), r = casters.r, top = 2 * r + .03;
     for (const s of [-1, 1]) fork.tube('plastic', [[s * .012, top, 0], [s * .024, top - .02, -.006], [s * .024, r, -casters.trail]], .008, { fillet: .02 });
     fork.rod('plastic', [0, top - .012, 0], [0, top + .05, 0], .017);
-    const swivel = fork.group(materials, 'fork_' + side), c = wheel(detail, r, name === 'rollator' ? .026 : .032, materials, 'caster_' + side);
+    const swivel = fork.group(materials, `caster_${side}_fork`), c = wheel(detail, r, slim ? .026 : .032, materials, 'caster_' + side);
     c.position.set(0, r, -casters.trail);
     swivel.add(c);
     swivel.position.set(k * casters.x, 0, casters.z);
     root.add(swivel);
-    turning['caster_' + side] = { wheel: c, fork: swivel };
-  }
-  const levers = [];
-  if (thing.brake === 'hand') for (const k of [1, -1]) {
-    const lever = brakeLever(detail, materials, 'brake_' + (k > 0 ? 'left' : 'right'));
-    lever.position.set(k * thing.handles.x, thing.handles.y - .02, thing.handles.z + .085);
-    root.add(lever);
-    levers.push(lever);
-  }
-  // From 0, let go, to 1, squeezed.
-  root.userData.squeeze = amount => levers.forEach(l => { l.rotation.x = .13 * amount; });
-  root.userData.materials = materials;
-  root.userData.roll = wheels => {
-    for (const [key, { spin, steer }] of Object.entries(wheels)) {
-      const part = turning[key];
-      if (!part) continue;
-      part.wheel.quaternion.setFromAxisAngle(X, spin);
-      part.fork?.quaternion.setFromAxisAngle(Y, -steer);
+    if (thing.brake) {
+      const lever = brakeLever(detail, materials, 'brake_' + side);
+      lever.position.set(k * thing.handles.x, thing.handles.y - .02, thing.handles.z + .085);
+      root.add(lever);
     }
-  };
-  root.userData.dispose = () => {
-    root.traverse(o => o.geometry?.dispose());
-    Object.values(materials).forEach(m => m.dispose());
-  };
+  }
+  root.userData.materials = materials;
   return root;
 }

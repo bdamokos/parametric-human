@@ -1,6 +1,6 @@
 // Forces between a person and a thing on wheels. No Three.js. Metres,
 // kilograms, newtons, seconds, radians. Sources: docs/pushing.md.
-import { readThing } from '../shared/wheeled.mjs';
+import { readAid } from '../shared/aids.mjs';
 
 export const gravity = 9.81;
 const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
@@ -24,8 +24,8 @@ const HAT = { mass: .678, height: .38 };
 
 // Centre of mass in the frame of the thing. A passenger's is a little above
 // and behind the middle of the seat.
-export function centreOfMass({ mass, com, seat }, load) {
-  const p = load && seat ? [seat.position[0], seat.position[1] + .2, seat.position[2] - .04] : com;
+export function centreOfMass({ mass, com, contacts }, load) {
+  const seat = contacts?.seat, p = load && seat ? [seat[0], seat[1] + .2, seat[2] - .04] : com;
   return com.map((v, i) => (mass * v + load * p[i]) / (mass + load));
 }
 
@@ -38,7 +38,7 @@ export function readPusher(legLength, { mass = 23.5 * (legLength / .488) ** 2, s
 // Weight on the handles: the hands and forearms rest there. That fades as the
 // push grows, and strong pushes lift a little.
 export function restingWeight(push, thing, pusher) {
-  return pusher.weight * (thing.lean + .06 * clamp(1 - Math.max(0, push) / (.16 * pusher.weight)));
+  return pusher.weight * (thing.handles.lean + .06 * clamp(1 - Math.max(0, push) / (.16 * pusher.weight)));
 }
 
 // Quasi-static balance in the direction of travel. The hand force at height h
@@ -54,14 +54,14 @@ export function pushPosture(push, height, reach, thing, pusher) {
 // curvature, where the casters scrub.
 export function rollingForce(thing, load, slope = 0, curvature = 0) {
   const weight = (thing.mass + load) * gravity;
-  return weight * (thing.rolling * Math.cos(slope) * (1 + .5 * Math.min(1.5, Math.abs(curvature))) + Math.sin(slope));
+  return weight * (thing.wheels.rolling * Math.cos(slope) * (1 + .5 * Math.min(1.5, Math.abs(curvature))) + Math.sin(slope));
 }
 
 // Can this person push this thing up this slope? Forces are modelled, and the
 // strength they are compared with was measured. Margins are shares: 0 is the
 // limit and negative is beyond it.
 export function assessPush({ thing: given, load, slope = 0, legLength = .82, pusher: person, hands = 'both' }) {
-  const thing = readThing(given), pusher = readPusher(legLength, person), angle = slope * Math.PI / 180;
+  const thing = readAid(given, 'handles'), pusher = readPusher(legLength, person), angle = slope * Math.PI / 180;
   if (!(Math.abs(slope) <= 20)) throw RangeError('Expected a slope from -20 to 20 degrees');
   load ??= thing.payload;
   const force = rollingForce(thing, load, angle), need = Math.abs(force), scale = pusher.strength * (hands === 'both' ? 1 : .6);

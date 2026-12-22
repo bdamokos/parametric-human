@@ -25,7 +25,7 @@ export function samplePushedThing(plan, t) {
 }
 
 function placeThing({ thing, route, read, lie, trails, tip }, t, from = 0, tipped = 0) {
-  const { fixed, casters } = thing, s = read.position(t), p = route.at(s), roll = lie.roll(s);
+  const { fixed, casters } = thing.wheels, s = read.position(t), p = route.at(s), roll = lie.roll(s);
   const pitch = Math.max(lie.pitch(s), tip?.(s) || -Infinity, tipped || -Infinity);
   // Positive pitch lifts the front, positive roll lifts the left side.
   const quaternion = face(p.yaw).multiply(rotation(X, -pitch)).multiply(rotation(Z, roll));
@@ -180,7 +180,7 @@ export function evaluatePush(skeleton, plan, t, { look } = {}) {
   if (sit) lower(rig.pelvis.b, body, .036 * rig.legLength * sit);
   const crouch = tipped + .45 * sit;
   const lean = reachingLean(part, body, object, (1 - .7 * tipped) * pushPosture(effort, thing.handles.y, part.reach, thing, pusher).lean, crouch);
-  const chestYaw = poseTrunk(rig, body, object, lean, look, crouch), squeeze = thing.brake === 'hand' ? clamp(-effort / 10, 0, 1) : 0, hands = holdHandles(skeleton, rig, part, object, squeeze);
+  const chestYaw = poseTrunk(rig, body, object, lean, look, crouch), squeeze = thing.brake ? clamp(-effort / 10, 0, 1) : 0, hands = holdHandles(skeleton, rig, part, object, squeeze);
   rig.pelvis.b.updateWorldMatrix(true, true);
   const couple = holding.length === 2 ? read.couple(time) : 0, share = push / holding.length, along = object.distance - (moment.from ?? 0);
   return { ...body, time: clock, thing: object, chestYaw, lean, hands, squeeze,

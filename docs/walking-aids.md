@@ -4,18 +4,15 @@ A person walks with something in the hands that takes part of the weight: a walk
 
 ```js
 import { fitAid, planAided, evaluateAided } from 'parametric-human/solvers';
-import { createAid } from 'parametric-human/props/aids';
+import { createAid, moveAid } from 'parametric-human/props/aids';
 
-const plan = planAided({ human, aid: 'forearm-crutch', pattern: 'three-point', weaker: { side: 'left' }, route: [[0, 0], [0, 5]] });
+const plan = planAided({ human, aid: 'crutches', pattern: 'three-point', weaker: { side: 'left' }, route: [[0, 0], [0, 5]] });
 const crutches = { left: createAid(plan.aid, { side: 'left' }), right: createAid(plan.aid, { side: 'right' }) };
 scene.add(crutches.left, crutches.right);
 
 function draw(seconds) {
   const { aids } = evaluateAided(human, plan, seconds);
-  for (const side in aids) {
-    crutches[side].position.copy(aids[side].position);
-    crutches[side].quaternion.copy(aids[side].quaternion);
-  }
+  for (const side in aids) moveAid(crutches[side], aids[side]);
 }
 ```
 
@@ -26,8 +23,8 @@ Lengths are in metres, forces in newtons, times in seconds and angles in radians
 | `aid` | `pattern`, the usual one first |
 |---|---|
 | `'stick'` | `'with-weaker-leg'` |
-| `'forearm-crutch'`, or `'crutches'` | `'two-point'`, `'four-point'`, `'three-point'`, `'swing-to'`, `'swing-through'` |
-| `'axillary-crutch'` | `'three-point'`, `'swing-to'`, `'swing-through'`, `'two-point'`, `'four-point'` |
+| `'crutches'`, on the forearm | `'two-point'`, `'four-point'`, `'three-point'`, `'swing-to'`, `'swing-through'` |
+| `'axillary_crutches'` | `'three-point'`, `'swing-to'`, `'swing-through'`, `'two-point'`, `'four-point'` |
 | `'walker'` | `'step-to'` |
 
 | `pattern` | What moves together | For whom |
@@ -47,7 +44,7 @@ For a rollator, which rolls along, use [`planPush`](pushing.md).
 `planAided` options:
 
 - `human`: the assembled figure.
-- `aid`: a name, the result of `fitAid`, or [your own record](#describe-another-aid).
+- `aid`: a name, the result of `fitAid`, or [your own record](aids.md#describe-your-own).
 - `pattern`: one from the table above.
 - `weaker`: `{ side, strength }`, with `strength` as a share of the other leg. The default is the left leg at 0.6.
 - `bearing`: the share of its normal load that the weaker leg takes in a three-point gait, 0.3 by default. 0 keeps the foot off the floor.
@@ -76,33 +73,9 @@ For a rollator, which rolls along, use [`planPush`](pushing.md).
 
 ## Models
 
-`createAid(aid, { side, quality, colors })` builds a light model at the fitted size: a wooden stick, a forearm crutch with an open cuff, an axillary crutch with its pad, or an aluminium walker. `quality` is `'film'`, `'high'` or `'low'`, with up to 7,300, 4,000 and 1,700 triangles. The geometry is CC0. The materials are named `Thing_wood`, `Thing_grip`, `Thing_metal` and so on.
+[`createAid`](aids.md#models) builds a light model at the fitted size: a wooden stick, a forearm crutch with an open cuff, an axillary crutch with its pad, or an aluminium walker. `quality` is `'film'`, `'high'` or `'low'`, with up to 7,300, 4,000 and 1,700 triangles.
 
 A model of your own works too. Put its origin at the tip on the floor, +Y up through the middle of the grip and +Z forwards. A walker has its origin on the floor below the middle of its grips.
-
-## Describe another aid
-
-An aid is a plain object that fits in a JSON file, in metres and kilograms. Start from one of `walkingAids`:
-
-```js
-import { walkingAids } from 'parametric-human/props/aids';
-
-const folding = { ...walkingAids.stick, id: 'folding-stick', label: 'Folding stick', mass: .28, model: 'stick',
-  support: { ...walkingAids.stick.support, elbow: 22 } };
-const plan = planAided({ human, aid: folding, route: [[0, 0], [0, 5]] });
-```
-
-- `schema` is the number of the format: 1.
-- `id`, `label`, `mass`, `com` (centre of mass) and `size` (width, height, depth) describe the thing itself.
-- `feet`: the radius `r` of the rubber tips, and `at`, where they stand.
-- `support`: what it takes to lean on it.
-  - `hands`: 1 for an aid per hand, 2 for a frame between both. `grip` has the `radius` and `length` of the handle, and `x` of the left one of a frame.
-  - `elbow`: the bend that `fitAid` aims for, in degrees.
-  - `beside`: where the tip rests, `out` from below the shoulder and `ahead` of the ankles.
-  - `cuff` and `pad`: what a crutch holds the forearm or the armpit with.
-  - `patterns`: the gaits it is used for.
-- `model`: the light model to build, when it differs from `id`.
-- `extensions`: anything of your own, by owner. It stays on the fitted aid and on the plan.
 
 For many people with aids at once, see [Fill a street](pushing.md#fill-a-street).
 

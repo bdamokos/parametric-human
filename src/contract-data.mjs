@@ -666,15 +666,11 @@ export default {
       "PHONE_MODELS",
       "createPhone"
     ],
-    "./props/wheeled": [
-      "readThing",
-      "wheeledThings",
-      "createWheeledThing"
-    ],
     "./props/aids": [
+      "aids",
       "readAid",
-      "walkingAids",
-      "createAid"
+      "createAid",
+      "moveAid"
     ],
     "./solvers/sit-to-stand": [
       "planSitToStand",

@@ -93,8 +93,8 @@ function positiveRadius(r) {
 // Trailing angle of both casters along the route, from the motion of the
 // kingpin: the wheel swings until it rolls the way the kingpin moves.
 export function trailCasters(route, thing) {
-  if (!thing.casters) return null;
-  const { x, z, trail } = thing.casters, arm = z - thing.fixed.z, n = Math.ceil(route.length / .005), ds = route.length / n;
+  if (!thing.wheels.casters) return null;
+  const { x, z, trail } = thing.wheels.casters, arm = z - thing.wheels.fixed.z, n = Math.ceil(route.length / .005), ds = route.length / n;
   const side = sign => {
     const list = [];
     let angle = 0;

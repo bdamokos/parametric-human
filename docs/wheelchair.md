@@ -4,19 +4,18 @@ A seated figure drives a manual chair by its handrims. Both hands take hold of t
 
 ```js
 import { createIdleLife, evaluatePropel, planPropel } from 'parametric-human/solvers';
+import { moveAid } from 'parametric-human/props/aids';
 
 const plan = planPropel({ rider: human, route: [[0, 0], [0, 4], [3, 4]] });
 const life = createIdleLife({ seed: 4, seekable: true });
 
 function draw(seconds) {
   const { thing } = evaluatePropel(human, plan, seconds, { life });
-  chair.position.copy(thing.position);
-  chair.quaternion.copy(thing.quaternion);
-  // thing.wheels.fixed_left.spin, thing.wheels.caster_left.steer and so on
+  moveAid(chair, thing);
 }
 ```
 
-Lengths are in metres, forces in newtons, times in seconds and angles in radians. The package has the measurements of a manual chair with 610 mm wheels, `readThing('wheelchair')`, and no model of it. Bring your own, with its origin on the floor below the seat, +Z forwards. For a chair of another size, pass a [record of your own](pushing.md#describe-another-thing) with `seat`, `fixed`, `casters` and `rims: { x, r, tube }`.
+Lengths are in metres, forces in newtons, times in seconds and angles in radians. The package has the measurements of a manual chair with 610 mm wheels, `aids.wheelchair`, and no model of it. Bring your own, with its origin on the floor below the seat, +Z forwards and [names for its wheels](aids.md#models). For a chair of another size, pass a [record of your own](aids.md#describe-your-own) with `seat` and `rims`.
 
 ## Plan a drive
 

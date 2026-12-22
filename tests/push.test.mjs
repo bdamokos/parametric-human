@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
-import { createWheeledThing, readThing, wheeledThings } from 'parametric-human/props/wheeled';
+import { aids, createAid, moveAid, readAid } from 'parametric-human/props/aids';
 import {
   assessCorner, assessKerb, assessPush, carryRider, chestTarget, evaluatePush, evaluateRide, fitRider, groundSlope, planKerb, planPush, rideAlong, rideHands, ridePose,
   samplePushedThing, solveHandChain,
@@ -12,7 +12,7 @@ import { syntheticHuman } from './support/synthetic.mjs';
 const base = syntheticHuman(), human = assembleHuman(base), { skeleton, bones } = human;
 human.setPose({});
 const at = bone => bone.getWorldPosition(new Vector3()), deg = 180 / Math.PI;
-const straight = [[0, 0], [0, 6]], things = Object.keys(wheeledThings);
+const straight = [[0, 0], [0, 6]], things = Object.keys(aids).filter(id => aids[id].handles);
 const plan = (thing, options = {}) => planPush({ skeleton, thing, load: thing === 'wheelchair' ? 70 : undefined, route: straight, seed: 2, ...options });
 
 function* frames(p, step = 1 / 12) {
@@ -80,7 +80,7 @@ test('a heavier load or a ramp takes more push, more lean and a slower walk with
 });
 
 test('the fixed wheels never slip sideways and the casters swing round to trail', () => {
-  const p = plan('wheelchair', { route: [[0, 0], [0, 3], [-3, 3]] }), { fixed } = p.thing;
+  const p = plan('wheelchair', { route: [[0, 0], [0, 3], [-3, 3]] }), { fixed } = p.thing.wheels;
   const axle = o => new Vector3(0, fixed.r, fixed.z).applyQuaternion(o.quaternion).add(o.position);
   let widest = 0;
   for (let t = .5; t < p.duration; t += .1) {
@@ -112,7 +112,7 @@ test('nothing about the body jumps from one frame to the next', () => {
 
 test('up a kerb: a foot on the lever, casters clear of the edge, no wheel in the ground', () => {
   for (const [thing, height] of [['wheelchair', .06], ['wheelchair', .12], ['pram', .12]]) {
-    const p = planKerb({ skeleton, thing, load: thing === 'wheelchair' ? 70 : undefined, kerb: { height, distance: 2.5 }, seed: 2 }), { fixed, casters, lever } = p.thing;
+    const p = planKerb({ skeleton, thing, load: thing === 'wheelchair' ? 70 : undefined, kerb: { height, distance: 2.5 }, seed: 2 }), { lever, wheels: { fixed, casters } } = p.thing;
     let tipped = 0, press = Infinity;
     for (const { t, r } of frames(p, 1 / 15)) {
       for (const side of ['left', 'right']) assert.ok(r.hands[side].positionError < .003, thing + ' lost at ' + t.toFixed(2) + ' by ' + r.hands[side].positionError);
@@ -191,10 +191,11 @@ test('margins report how close a slope, a kerb or a corner is to the limit', () 
 });
 
 test('the light models match their records and stand on the floor', () => {
-  for (const [id, record] of Object.entries(wheeledThings)) {
-    if (!record.model) { assert.throws(() => createWheeledThing(id), RangeError); continue; }
+  for (const id of things) {
+    const record = aids[id];
+    if (!record.model) { assert.throws(() => createAid(id), RangeError); continue; }
     const counts = ['high', 'low'].map(quality => {
-      const object = createWheeledThing({ ...record, handles: { ...record.handles, y: record.handles.range[1] } }, { quality });
+      const object = createAid({ ...record, handles: { ...record.handles, y: record.handles.range[1] } }, { quality });
       object.updateMatrixWorld(true);
       let low = Infinity, high = -Infinity, wide = 0, triangles = 0;
       const p = new Vector3();
@@ -210,6 +211,11 @@ test('the light models match their records and stand on the floor', () => {
       });
       assert.ok(Math.abs(low) < .002, id + ' floats or sinks by ' + low);
       assert.ok(high > record.handles.range[1] && wide <= record.size[0] / 2 + .015, id + ' is ' + 2 * wide + ' wide');
+      // Turning the parts twice is the same as once, and a caster swings about its kingpin.
+      const hub = object.getObjectByName('caster_left'), before = at(hub), state = { position: new Vector3(), quaternion: new Quaternion(), wheels: { caster_left: { spin: 1, steer: .5 } } };
+      for (const _ of [0, 1]) moveAid(object, state);
+      object.updateMatrixWorld(true);
+      assert.ok(Math.abs(at(hub).distanceTo(before) - 2 * record.wheels.casters.trail * Math.sin(.25)) < 1e-9, id);
       object.userData.dispose();
       return triangles;
     });
@@ -218,16 +224,22 @@ test('the light models match their records and stand on the floor', () => {
 });
 
 test('a record of your own needs only sizes, masses, wheels and handles', () => {
-  const trolley = { mass: 20, com: [0, .5, 0], size: [.6, 1.05, .95], fixed: { x: .24, z: -.3, r: .06 }, casters: { x: .2, z: .3, r: .06, trail: .03 },
-    handles: { type: 'bar', x: .18, y: 1.02, z: -.5, radius: .015 }, rolling: .02, solid: [[[-.25, .1, -.3], [.25, .3, .4]]] };
+  const trolley = { schema: 1, id: 'trolley', label: 'Trolley', mass: 20, size: [.6, 1.05, .95], wheels: { fixed: { x: .24, z: -.3, r: .06 }, casters: { x: .2, z: .3, r: .06, trail: .03 }, rolling: .02 },
+    handles: { type: 'bar', x: .18, y: 1.02, z: -.5, radius: .015 }, extensions: { shop: { bags: 4 } }, solid: [[[-.25, .1, -.3], [.25, .3, .4]]] };
+  assert.equal(plan(trolley, { handleHeight: .98 }).thing.extensions, trolley.extensions);
   const p = plan(trolley, { load: 25, route: [[0, 0], [0, 3], [3, 3]] });
   for (const { t, r } of frames(p, 1 / 4)) for (const side of p.holding) assert.ok(r.hands[side].positionError < .002, 'lost at ' + t);
   assert.ok(samplePushedThing(p, p.duration).distance > 5);
 });
 
 test('mistakes are named', () => {
-  assert.throws(() => readThing('sledge'), RangeError);
-  assert.throws(() => readThing({ mass: 5 }), TypeError);
+  assert.throws(() => readAid('sledge'), /Unknown aid sledge/);
+  const { wheelchair } = aids, wheels = { ...wheelchair.wheels, fixed: { x: .27, z: -.17, r: 0 } };
+  assert.throws(() => readAid({ ...wheelchair, wheels }), /Manual wheelchair: wheels\.fixed\.r should be above 0, the radius; it is 0/);
+  assert.throws(() => readAid({ ...wheelchair, wheels: undefined }), /wheels/);
+  assert.throws(() => readAid({ ...wheelchair, schema: 2 }), /schema should be 1/);
+  assert.throws(() => readAid({ ...wheelchair, contacts: {} }), /contacts\.seat is missing, and `seat` needs it/);
+  assert.throws(() => plan('stick'), /Walking stick has no `handles`/);
   assert.throws(() => plan('pram', { load: -1 }), RangeError);
   assert.throws(() => plan('pram', { hands: 'none' }), RangeError);
   assert.throws(() => plan('pram', { route: [[0, 0], [0, 1], [1, 1]], turnRadius: 3 }), RangeError);

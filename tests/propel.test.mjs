@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { createIdleLife, evaluatePropel, groundSlope, handPoint, MANUAL_RIM, planPropel, pushCycle, PUSH_DEFAULTS, RECOVERY, samplePropelled } from 'parametric-human/solvers';
-import { readThing } from 'parametric-human/props/wheeled';
+import { readAid } from 'parametric-human/props/aids';
 import { syntheticHuman } from './support/synthetic.mjs';
 
-const degree = Math.PI / 180, N = 6000, chair = readThing('wheelchair');
+const degree = Math.PI / 180, N = 6000, chair = readAid('wheelchair');
 const straight = length => ({ kind: 'straight', signedLength: length, dyaw: 0 }), pivot = dyaw => ({ kind: 'pivot', signedLength: 0, dyaw });
 const stretches = [.05, .3, .7, 2, 6, -.12, -1.5].map(straight).concat([.3, Math.PI / 2, -Math.PI].map(pivot));
 // Rotation of a wheel over the stretch, forwards positive, worked out here from the way.
@@ -19,9 +19,9 @@ const run = (stretch, options) => {
 test('the rims of the chair are the ones the strokes are made for', () => {
   const { geometry } = pushCycle(chair, straight(1)), standard = pushCycle(null, straight(1)).geometry;
   assert.deepEqual(geometry, standard);
-  assert.deepEqual(handPoint(geometry, 'R', 0), [-geometry.rimX, geometry.hubY + geometry.rimRadius, chair.fixed.z]);
-  assert.ok(handPoint(geometry, 'L', Math.PI / 2)[2] > chair.fixed.z + .2, 'a positive angle is ahead of the hub');
-  assert.throws(() => pushCycle(readThing('pram'), straight(1)), /no handrims/);
+  assert.deepEqual(handPoint(geometry, 'R', 0), [-geometry.rimX, geometry.hubY + geometry.rimRadius, chair.wheels.fixed.z]);
+  assert.ok(handPoint(geometry, 'L', Math.PI / 2)[2] > chair.wheels.fixed.z + .2, 'a positive angle is ahead of the hub');
+  assert.throws(() => pushCycle(readAid('pram'), straight(1)), /has no `rims`/);
 });
 
 test('every stretch starts and ends with both hands on top of a stopped rim', () => {
@@ -108,7 +108,7 @@ test('both hands stay on the rims, straight on, round a corner, up and down', ()
       earlier = before; before = hand;
     }
     const end = samplePropelled(p, p.duration), [x, z] = (options.route ?? [[0, 5]]).at(-1);
-    const axle = new Vector3(0, chair.fixed.r, chair.fixed.z).applyQuaternion(end.quaternion).add(end.position);
+    const axle = new Vector3(0, chair.wheels.fixed.r, chair.wheels.fixed.z).applyQuaternion(end.quaternion).add(end.position);
     assert.ok(Math.hypot(axle.x - x, axle.z - z) < 1e-6, 'arrives');
   }
 });
@@ -134,7 +134,7 @@ test('casters swing round to trail, and any time can be read in any order', () =
 
 test('mistakes are named', () => {
   assert.throws(() => planPropel({ rider: human, route: [[0, 0]] }), /two finite route points/);
-  assert.throws(() => plan({ chair: 'pram' }), /handrims/);
+  assert.throws(() => plan({ chair: 'pram' }), /has no `rims`/);
   assert.throws(() => plan({ speed: 9 }), /speed from/);
   assert.throws(() => pushCycle(chair), /segment/);
 });

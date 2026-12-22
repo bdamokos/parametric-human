@@ -11,10 +11,12 @@
 // turns by (signedLength - x*dyaw)/R over the segment. A hand angle is measured
 // at the hub from the top of the handrim towards +Z, so the angle of a gripping
 // hand advances by exactly the rotation of the wheel.
+import { readAid } from '../shared/aids.mjs';
+
 const DEG = Math.PI / 180;
 const EPS = 1e-9;
 
-// Wheels and rims of the manual chair in wheeledThings.
+// Wheels and rims of the manual wheelchair in shared/aids.mjs.
 export const MANUAL_RIM = Object.freeze({
   wheelRadius: 0.305,  // tyre rolling radius
   wheelX: 0.269,       // hub |x|, which sets how far each wheel rolls in a turn
@@ -100,17 +102,14 @@ function waitingPath(from, v0, to, v1, T, t) {
   return { m: start * (1 - w) + end * w, dm: v0 * held(a) * (1 - w) + v1 * held(b) * w + (end - start) * dw };
 }
 
-// `chair` may be a record with `fixed` wheels and `rims`, or nothing for the
-// standard chair. `axleZ` moves the hubs alone.
+// `chair` is a record with `rims`, or nothing for the standard chair.
 function rimOf(chair, options) {
-  const { id, model, fixed, rims, axleZ } = chair ?? {};
-  if ((id && id !== 'manual') || (fixed && !rims)) {
-    throw new RangeError(`"${id ?? model ?? chair.label}" has no handrims to push`);
-  }
   const g = { ...MANUAL_RIM, hubZ: -0.175 };
-  if (rims) Object.assign(g, { wheelRadius: fixed.r, wheelX: fixed.x, hubY: fixed.r, hubZ: fixed.z, rimRadius: rims.r, rimX: rims.x, tube: rims.tube });
+  if (chair) {
+    const { rims, wheels: { fixed } } = readAid(chair, 'rims');
+    Object.assign(g, { wheelRadius: fixed.r, wheelX: fixed.x, hubY: fixed.r, hubZ: fixed.z, rimRadius: rims.r, rimX: rims.x, tube: rims.tube });
+  }
   Object.assign(g, options.rim);
-  if (Number.isFinite(axleZ)) g.hubZ = axleZ;
   for (const k of ['wheelRadius', 'wheelX', 'rimRadius', 'rimX', 'hubY', 'hubZ']) finite(g[k], `rim.${k}`);
   return g;
 }
@@ -244,7 +243,7 @@ function reposition(from, to) {
 
 /**
  * Plan the strokes for one stretch of road.
- * chair: `readThing('wheelchair')`, a record of your own with `rims`, or null.
+ * chair: `readAid('wheelchair')`, a record of your own with `rims`, or null.
  * segment: { signedLength (m, along the way), dyaw (rad, left positive) }.
  * options: see PUSH_DEFAULTS, plus reverse (roll the stretch backwards, pulling
  * the rims back), rim (other sizes) and limits ({ back, front } in radians: how

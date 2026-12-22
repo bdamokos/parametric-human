@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
-import { render } from '../scripts/make-contract.mjs';
+import { modules, render } from '../scripts/make-contract.mjs';
 
 const root = new URL('../', import.meta.url);
 const read = path => readFile(new URL(path, root), 'utf8');
@@ -14,8 +14,8 @@ test('the published exports match the contract', async () => {
   }
 });
 
-test('the generated contract module is current', async () => {
-  assert.equal(await read('src/contract-data.mjs'), render(await read('contract.json')));
+test('the generated modules are current', async () => {
+  for (const [source, target] of Object.entries(modules)) assert.equal(await read(target), render(await read(source), source));
 });
 
 // A gallery change can leave either a broken image or an old plate in the package.
@@ -50,7 +50,7 @@ test('browser modules import only each other and three', async () => {
 
 test('the two layers stay separate', async () => {
   for (const name of await readdir(new URL('src/solvers/', root))) {
-    assert.doesNotMatch(await read('src/solvers/' + name), /from '\.\.\/(?!shared\/(?:scapulohumeral|cloth|arm-clearance|wheeled|aids)\.mjs')/, name);
+    assert.doesNotMatch(await read('src/solvers/' + name), /from '\.\.\/(?!shared\/(?:scapulohumeral|cloth|arm-clearance|aids)\.mjs')/, name);
   }
   for (const folder of ['src/', 'src/wardrobe/', 'src/footwear/', 'src/hair/', 'src/accessories/', 'src/props/']) {
     for (const name of await readdir(new URL(folder, root))) {

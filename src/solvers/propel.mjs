@@ -3,7 +3,7 @@
 // both hands are solved onto the rims. Metres, newtons, seconds, radians.
 // Method and sources: docs/wheelchair.md.
 import { Quaternion, Vector3 } from 'three';
-import { readThing } from '../shared/wheeled.mjs';
+import { readAid } from '../shared/aids.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { readGround } from './ground.mjs';
 import { X, Z, face, rigFor, rotation } from './locomotion-rig.mjs';
@@ -32,7 +32,7 @@ const at = b => b.getWorldPosition(new Vector3());
 // What these arms reach on the rims. The way back passes below the rim as far
 // as nearly straight arms allow.
 function rimReach(human, fit, chair, arms) {
-  const { rims, fixed } = chair;
+  const { rims, wheels: { fixed } } = chair;
   human.setPose(fit.pose);
   const { bones } = human, hip = at(bones.thigh_l).lerp(at(bones.thigh_r), .5), shoulder = at(bones.upperarm_l), arm = arms.upper + arms.fore;
   const span = Math.hypot(shoulder.y - hip.y, shoulder.z - hip.z), rest = Math.atan2(shoulder.z - hip.z, shoulder.y - hip.y);
@@ -65,7 +65,7 @@ const upright = slope => READY + 2.8 * Math.max(0, slope);
 // What the strokes have to be on this leg: a ramp takes a slower pace, a short
 // way back of the hands along the rim, and no coasting.
 function strokes({ chair, slope, mass, speed, pusher, recovery, reach, turn, options }) {
-  const drag = gravity * (chair.rolling * Math.cos(slope) + Math.sin(slope)), up = slope > 2 * degree;
+  const drag = gravity * (chair.wheels.rolling * Math.cos(slope) + Math.sin(slope)), up = slope > 2 * degree;
   const pace = Math.min(speed, POWER * pusher.strength / Math.max(1, mass * drag)), lean = upright(slope);
   return { limits: turn ? reach.limits(lean, lean, REACH - .03) : reach.limits(lean, lean + against(mass * (drag * 1.6 + .5), pusher)), drop: reach.drop, speed: pace, coastDecel: Math.max(.08, drag), style: recovery ?? (up ? 'arc' : 'semicircular'),
     ...up && { recovery: clamp(.4 * pace / drag, .26, .5), maxGlide: .3, drop: Math.min(.035, reach.drop) }, ...options };
@@ -92,7 +92,7 @@ function descend(chair, segment, slope, speed, limits) {
 
 // The kingpins of the casters run along with the frame, and the wheels swing
 // until they roll the way the kingpins move.
-function swingCasters({ casters, fixed }, forward, right, begin) {
+function swingCasters({ wheels: { casters, fixed } }, forward, right, begin) {
   if (!casters) return null;
   const { x, z, trail } = casters, arm = z - fixed.z, path = Math.abs(forward) + Math.abs(right) * Math.hypot(arm, x), n = Math.max(2, Math.ceil(path / .003)), out = {};
   const [v, w] = [forward / n, right / n];
@@ -112,8 +112,7 @@ function swingCasters({ casters, fixed }, forward, right, begin) {
 }
 
 export function planPropel({ rider: human, chair: given = 'wheelchair', route, startYaw, ground: surface, speed = .9, recovery, person, load = 0, stroke = {}, back }) {
-  const chair = readThing(given);
-  if (!chair.rims) throw RangeError('Expected a chair with handrims');
+  const chair = readAid(given, 'rims', 'seat');
   if (!(speed >= .2 && speed <= 2.5)) throw RangeError('Expected a speed from 0.2 to 2.5 m/s');
   const points = (route ?? []).map(p => Array.isArray(p) ? { x: p[0], z: p.at(-1) } : p);
   if (points.length < 2 || !points.every(p => Number.isFinite(p.x) && Number.isFinite(p.z))) throw TypeError('Expected at least two finite route points');
@@ -124,7 +123,7 @@ export function planPropel({ rider: human, chair: given = 'wheelchair', route, s
   let time = 0, yaw = startYaw, spin = { left: 0, right: 0 }, casters = { left: { angle: 0, rolled: 0 }, right: { angle: 0, rolled: 0 } };
   const add = (kind, from, forward, right, slope) => {
     const segment = { kind, signedLength: forward, dyaw: -right }, level = Math.abs(slope) < .02 ? 0 : slope;
-    const cycle = level < -chair.rolling ? descend(chair, segment, level, Math.min(speed, 1), reach.limits(READY, READY))
+    const cycle = level < -chair.wheels.rolling ? descend(chair, segment, level, Math.min(speed, 1), reach.limits(READY, READY))
       : pushCycle(chair, segment, strokes({ chair, slope: level, mass, speed, pusher, recovery, reach, turn: kind === 'pivot', options: stroke }));
     const swing = swingCasters(chair, forward, right, casters);
     pieces.push({ kind, start: time, end: time += cycle.duration, cycle, from: { ...from, yaw }, forward, right, slope: level, spin, swing });
@@ -148,7 +147,7 @@ export function planPropel({ rider: human, chair: given = 'wheelchair', route, s
   for (let i = 0; i < n; i++) {
     const t = i / HZ, { piece } = moment(plan, t), e = .5 / HZ, [a, b] = [-e, e].map(d => moment(plan, clamp(t + d, piece.start, piece.end)).state.speed);
     const { state } = moment(plan, t), held = state.L.contact || state.L.sliding, way = piece.kind === 'pivot' ? 1 : Math.sign(piece.forward);
-    const drag = state.speed > 1e-3 ? piece.kind === 'pivot' ? .4 : way * gravity * chair.rolling : 0;
+    const drag = state.speed > 1e-3 ? piece.kind === 'pivot' ? .4 : way * gravity * chair.wheels.rolling : 0;
     force.push(held ? mass * ((b - a) * HZ * way + drag + (piece.kind === 'pivot' ? 0 : gravity * Math.sin(piece.slope))) : 0);
   }
   const active = blur(force.map((_, i) => i > .3 * HZ && i < n - .9 * HZ ? 1 : 0), 14), level = blur(force.map((_, i) => moment(plan, i / HZ).piece.slope), 20);
@@ -173,7 +172,7 @@ function moment({ pieces }, t) {
 
 // The chair alone at time t, in the form of `samplePushedThing`.
 export function samplePropelled(plan, t) {
-  const { chair, height } = plan, { piece, state } = moment(plan, t), { from, forward, right, spin, swing } = piece, { fixed, casters } = chair;
+  const { chair, height } = plan, { piece, state } = moment(plan, t), { from, forward, right, spin, swing } = piece, { fixed, casters } = chair.wheels;
   const share = state.progress, yaw = from.yaw + share * right, axle = { x: from.x - Math.sin(from.yaw) * forward * share, z: from.z + Math.cos(from.yaw) * forward * share };
   const under = (x, z) => height(axle.x + x * Math.cos(yaw) - z * Math.sin(yaw), axle.z + x * Math.sin(yaw) + z * Math.cos(yaw));
   const [l, r] = [under(fixed.x, 0), under(-fixed.x, 0)], arm = casters ? casters.z - fixed.z : 1, front = casters ? (under(casters.x, arm) + under(-casters.x, arm)) / 2 : (l + r) / 2;
@@ -233,7 +232,7 @@ export function evaluatePropel(human, plan, t, { life } = {}) {
   const { bones } = human, up = at(bones.upperarm_l).add(at(bones.upperarm_r)).sub(at(bones.thigh_l)).sub(at(bones.thigh_r));
   const lean = Math.atan2(up.z * Math.cos(thing.yaw) - up.x * Math.sin(thing.yaw), up.y);
   // Newtons round the rim in each hand, forwards positive.
-  const rim = plan.force(clock) * chair.fixed.r / chair.rims.r / 2, held = plan.force(clock);
+  const rim = plan.force(clock) * chair.wheels.fixed.r / chair.rims.r / 2, held = plan.force(clock);
   return { time: clock, thing, hands, phase: state.L.phase, lean,
     force: { push: held, left: piece.kind === 'pivot' ? Math.sign(piece.right) * rim : rim, right: piece.kind === 'pivot' ? -Math.sign(piece.right) * rim : rim } };
 }

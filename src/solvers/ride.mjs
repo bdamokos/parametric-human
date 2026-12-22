@@ -2,6 +2,7 @@
 // sways the trunk, the head steadies against it and looks where the ride goes.
 // Metres, seconds, degrees in pose entries. Method: docs/pushing.md.
 import { Quaternion, Vector3 } from 'three';
+import { readAid } from '../shared/aids.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { solveTwoHandTargets } from './hand-ik.mjs';
 import { rigFor } from './locomotion-rig.mjs';
@@ -93,9 +94,7 @@ function settle(duration, brace, tilt, restless, seed) {
 // `hands` rest on the 'lap', the 'armrests' or 'folded', or one of the first
 // two for each side: { left, right }.
 export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
-  const { seat } = thing;
-  if (!seat) throw RangeError('This thing has no seat');
-  const [, seatY, seatZ] = seat.position, turned = seat.facing ?? 0;
+  const { seat, contacts } = readAid(thing, 'seat'), [, seatY, seatZ] = contacts.seat, turned = (seat.facing ?? 0) * degree;
   const pose = { seat: true, surfaceY: seatY, root: { x: 0, y: 0, z: 0 }, joints: {
     spine: { lean: 5 * slouch - back }, pelvis: { lean: -back - 4 - 14 * slouch },
     ...Object.fromEntries(sides.flatMap(([s]) => [['hip_' + s, { raise: 84, abduct: 3 }], ['knee_' + s, { flex: 78 }], ['ankle_' + s, { flex: 0 }],
@@ -105,8 +104,8 @@ export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
   // The back of the pelvis and its clothes against the backrest.
   const slope = Math.tan(5 * degree), depth = (.118 + .03 * slouch) * scale;
   const hip = at(bones.thigh_l).lerp(at(bones.thigh_r), .5);
-  pose.root.z = seat.back[2] + slope * (seat.back[1] - hip.y) + depth - hip.z;
-  const rest = seat.feet;
+  pose.root.z = contacts.back[2] + slope * (contacts.back[1] - hip.y) + depth - hip.z;
+  const rest = contacts.feet?.left;
   for (let pass = 0; pass < 3; pass++) {
     human.setPose(pose);
     const rig = rigFor(human.skeleton);

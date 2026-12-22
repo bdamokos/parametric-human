@@ -2,7 +2,7 @@
 // hands. Solved once, then read at any time. Metres, kilograms, newtons,
 // seconds, radians. Method and sources: docs/pushing.md.
 import { Quaternion, Vector3 } from 'three';
-import { readThing } from '../shared/wheeled.mjs';
+import { readAid } from '../shared/aids.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { planFootsteps, sampleHips } from './footstep-pose.mjs';
 import { readGround } from './ground.mjs';
@@ -77,7 +77,7 @@ const tabulate = (length, step, f) => {
 // How the thing stands on the ground at each distance: height of the fixed
 // axle's contact, pitch and roll.
 function layOnGround(route, thing, ground) {
-  const { fixed, casters } = thing, front = casters ?? { x: fixed.x, z: fixed.z + .5, r: fixed.r }, base = front.z - fixed.z;
+  const { fixed, casters } = thing.wheels, front = casters ?? { x: fixed.x, z: fixed.z + .5, r: fixed.r }, base = front.z - fixed.z;
   const under = (s, x, z, r) => {
     const p = route.at(s), c = Math.cos(p.yaw), n = Math.sin(p.yaw);
     // The rim meets an edge before the axle is above it.
@@ -99,7 +99,7 @@ function layOnGround(route, thing, ground) {
 // Rise of the centre of mass per metre rolled: the sine of a steady slope, and
 // more where a wheel meets an edge.
 function rising(route, lie, thing, load) {
-  const [, y, z] = centreOfMass(thing, load), up = y - thing.fixed.r, ahead = z - thing.fixed.z;
+  const [, y, z] = centreOfMass(thing, load), up = y - thing.wheels.fixed.r, ahead = z - thing.wheels.fixed.z;
   const height = s => lie.height(s) + up * Math.cos(lie.pitch(s)) + ahead * Math.sin(lie.pitch(s)), e = .06;
   const { d, list } = tabulate(route.length, .02, s => (height(Math.min(route.length, s + e)) - height(Math.max(0, s - e))) / (Math.min(route.length, s + e) - Math.max(0, s - e)));
   return table(list, d);
@@ -108,7 +108,7 @@ function rising(route, lie, thing, load) {
 // Where the body stands behind the thing, and the longest step that keeps the
 // toes off its axle.
 function standBehind({ thing, load, arms, pusher, shoulder, legLength: L }) {
-  const { handles, elbow, solid } = thing;
+  const { handles, solid } = thing, { elbow, inside } = handles;
   // From the handle to the wrist that holds it.
   const grip = handles.type === 'bar' ? { back: .85 * arms.palm, up: handles.radius + .017 } : { back: .72 * arms.palm, up: .57 * arms.palm + .012 };
   const span = Math.sqrt(arms.upper ** 2 + arms.fore ** 2 + 2 * arms.upper * arms.fore * Math.cos(elbow * degree)), drop = shoulder - handles.y - grip.up;
@@ -126,16 +126,16 @@ function standBehind({ thing, load, arms, pusher, shoulder, legLength: L }) {
   // Toes keep behind everything near the ground. Inside a rollator people walk
   // between the wheels.
   let stop = Infinity;
-  for (const [a, b] of solid) if (a[1] < .25 && (!thing.inside || a[0] < .11 && b[0] > -.11)) stop = Math.min(stop, a[2]);
+  for (const [a, b] of solid) if (a[1] < .25 && (!inside || a[0] < .11 && b[0] > -.11)) stop = Math.min(stop, a[2]);
   // The leading foot lands this share of a step ahead of the hips.
-  const ahead = .39, room = d => (stop - (thing.inside ? .07 : 0) - handles.z + d - .185 * L / .82) / ahead, want = .6 * L;
+  const ahead = .39, room = d => (stop - (inside ? .07 : 0) - handles.z + d - .185 * L / .82) / ahead, want = .6 * L;
   // Stretch the arms before shortening the steps.
   const longest = far(lean, .945);
   if (room(reach) < want) reach = Math.min(longest, reach + ahead * (want - room(reach)));
-  const behind = thing.fixed.z - handles.z + reach;
+  const behind = thing.wheels.fixed.z - handles.z + reach;
   // On a slope the handles tip towards the body or away from it, and the body
   // stands lower or higher than they do.
-  const sunk = pitch => clamp(level(drop - reach * Math.tan(pitch)) - level(drop), -.12, .12), back = pitch => behind + (handles.y - thing.fixed.r) * Math.sin(pitch) + sunk(pitch);
+  const sunk = pitch => clamp(level(drop - reach * Math.tan(pitch)) - level(drop), -.12, .12), back = pitch => behind + (handles.y - thing.wheels.fixed.r) * Math.sin(pitch) + sunk(pitch);
   // What nearly straight arms and an upright trunk can still give when the
   // thing pulls, soft at the end.
   const reserve = pitch => clamp(far(-degree, .965, .45, -.036 * L - reach * Math.tan(pitch)) - reach - sunk(pitch), .004, .16);
@@ -232,7 +232,7 @@ function rollThing({ walk, hips, resist, mass, breakaway, poised, give }) {
 // The person, the thing with its handles set for them, and where they stand.
 function takeHold({ skeleton, thing: given, load, pusher: person, handleHeight }) {
   const rig = rigFor(skeleton), L = rig.legLength, arms = measureArms(skeleton, rig), shoulder = L + arms.trunk + (rig.left.height + rig.right.height) / 2;
-  const thing = fitHandles(readThing(given), shoulder, arms, handleHeight), pusher = readPusher(L, person);
+  const thing = fitHandles(readAid(given, 'handles'), shoulder, arms, handleHeight), pusher = readPusher(L, person);
   load ??= thing.payload;
   if (!(load >= 0 && load <= 400)) throw RangeError('Expected a load from 0 to 400 kg');
   return { L, arms, thing, pusher, load, stand: standBehind({ thing, load, arms, pusher, shoulder, legLength: L }) };
@@ -252,7 +252,7 @@ export function planPush({
   const climb = rising(route, lie, thing, load), weight = mass * gravity;
   const resist = s => rollingForce(thing, load, 0, route.at(s).curvature) + weight * clamp(climb(s), -carry, carry);
 
-  const one = hands === 'both' ? 1 : .7, own = naturalSpeed(L), free = speed ?? Math.min(own, 1.25) * thing.pace;
+  const one = hands === 'both' ? 1 : .7, own = naturalSpeed(L), free = speed ?? Math.min(own, 1.25) * thing.handles.pace;
   const limits = { start: .14 * pusher.weight * pusher.strength * one, pull: .10 * pusher.weight * pusher.strength };
   const walkWith = calm => {
     const pace = speedProfile({ route, resist, mass, free, own, slow, strong: 145 * pusher.strength * one, ...limits }, calm);
@@ -270,7 +270,7 @@ export function planPush({
           both: Math.min(.05, .012 + .22 * share), ahead: press, turn: .45, face: .85 * path.crab(q) };
       } });
     const hips = followHips(skeleton, walk, route, path, Math.ceil((walk.duration + 1.6) * HZ) + 1);
-    return { walk, hips, ...rollThing({ walk, hips, resist, mass, poised: !!tip, give: (F, s) => stand.give(F, path.slope(s)), breakaway: .4 * weight * thing.rolling }) };
+    return { walk, hips, ...rollThing({ walk, hips, resist, mass, poised: !!tip, give: (F, s) => stand.give(F, path.slope(s)), breakaway: .4 * weight * thing.wheels.rolling }) };
   };
   // Start and stop more gently until the solved forces are comfortable too.
   const calm = { start: .8, stop: .8 }, steepest = Math.max(...tabulate(route.length, route.length / 40, resist).list);
@@ -285,7 +285,7 @@ export function planPush({
   const last = trip.force.length - 1, effort = blur(trip.force, Math.round(.2 * HZ));
   const early = effort.map((_, i) => effort[Math.min(last, i + Math.round(.13 * HZ * smooth(i / HZ / .5)))] * (tip ? smooth(i / HZ / .8) : 1));
   // Swinging the thing round takes a couple of forces, one in each hand.
-  const spin = mass * ((thing.size?.[0] ?? .6) ** 2 + (.8 * (thing.size?.[2] ?? 1)) ** 2) / 12 + mass * (thing.com[2] - thing.fixed.z) ** 2;
+  const spin = mass * (thing.size[0] ** 2 + (.8 * thing.size[2]) ** 2) / 12 + mass * (thing.com[2] - thing.wheels.fixed.z) ** 2;
   const turning = blur(trip.position.map((s, i) => trip.speed[i] * route.at(s).curvature), 4);
   const couple = turning.map((w, i) => (spin * (turning[Math.min(last, i + 1)] - turning[Math.max(0, i - 1)]) * HZ / 2) / (2 * thing.handles.x));
   const read = Object.fromEntries(Object.entries({ position: trip.position, speed: trip.speed, force: trip.force, effort: early, couple }).map(([k, list]) => [k, table(list, 1 / HZ)]));
