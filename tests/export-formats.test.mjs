@@ -24,9 +24,9 @@ async function readGLB(rig, options) {
   const bytes = await writeGLB(rig, { ...options, extend(gltf) {
     kept = structuredClone({ materials: gltf.materials, textures: gltf.textures, images: gltf.images, meshes: gltf.meshes });
     gltf.materials = gltf.materials.map(({ name, doubleSided }) => ({ name, doubleSided }));
-    delete gltf.textures;
-    delete gltf.images;
-    delete gltf.samplers;
+    gltf.textures = [];
+    gltf.images = [];
+    gltf.samplers = [];
   } });
   const { scene, animations } = await new GLTFLoader().parseAsync(bytes.buffer, '');
   return { bytes, kept, scene, animations };
