@@ -170,11 +170,15 @@ export function writeCrate(layer) {
 
   // USD orders the root first, then any order.
   pathOf('/');
+  const declare = path => {
+    if (paths.has(path)) throw new RangeError('Written twice: ' + path);
+    pathOf(path);
+  };
   const number = (prims, above) => {
     for (const prim of prims) {
       const path = above + '/' + prim.name;
-      pathOf(path);
-      for (const { name } of prim.props ?? []) pathOf(path + '.' + name);
+      declare(path);
+      for (const { name } of prim.props ?? []) declare(path + '.' + name);
       number(prim.prims ?? [], path);
     }
   };

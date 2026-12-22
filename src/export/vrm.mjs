@@ -3,6 +3,7 @@
 // https://github.com/vrm-c/vrm-specification/tree/master/specification
 import { Quaternion, Vector3 } from 'three';
 import { planFacialExpression, sampleFacialExpression } from '../solvers/facial-expression.mjs';
+import { checkClips } from './clips.mjs';
 import { writeGLB } from './glb.mjs';
 import { tPose, worldPose } from './walk.mjs';
 
@@ -29,15 +30,38 @@ function peak(emotion) {
   return Object.fromEntries(Object.entries(best).filter(([, w]) => w > .02).map(([name, w]) => [name, Math.round(100 * w) / 100]));
 }
 
+// What the VRM licence form asks for. Whatever stays empty takes its most
+// restrictive answer: use by the author alone, unpaid, credited and unchanged.
+const words = v => typeof v === 'string' && v.length > 0, list = v => Array.isArray(v) && v.length > 0 && v.every(words), flag = v => typeof v === 'boolean', one = (...options) => Object.assign(v => options.includes(v), { options });
+const terms = { name: words, authors: list, version: words, copyrightInformation: words, contactInformation: words, references: list, thirdPartyLicenses: words, otherLicenseUrl: words,
+  avatarPermission: one('onlyAuthor', 'onlySeparatelyLicensedPerson', 'everyone'), commercialUsage: one('personalNonProfit', 'personalProfit', 'corporation'),
+  creditNotation: one('required', 'unnecessary'), modification: one('prohibited', 'allowModification', 'allowModificationRedistribution'),
+  allowRedistribution: flag, allowExcessivelyViolentUsage: flag, allowExcessivelySexualUsage: flag, allowPoliticalOrReligiousUsage: flag, allowAntisocialOrHateUsage: flag };
+
+function checkTerms(meta) {
+  for (const key of ['name', 'authors']) if (meta?.[key] === undefined) throw new TypeError('A VRM needs meta.' + key + ', for its licence');
+  for (const [key, value] of Object.entries(meta)) {
+    if (!Object.hasOwn(terms, key)) throw new RangeError('Unknown VRM meta field ' + key + '. Known: ' + Object.keys(terms).join(', '));
+    const check = terms[key];
+    if (!check(value)) throw new RangeError('VRM meta.' + key + ' takes ' + (check.options?.join(', ') ?? (check === flag ? 'true or false' : check === list ? 'a list of texts' : 'a text')));
+  }
+}
+
 const rounded = values => values.map(v => Math.round(1e5 * v) / 1e5);
 
 /**
- * Write a rig as a VRM 1.0 avatar. Takes the options of writeGLB. `meta` fills
- * in the VRM metadata: name, authors, who may use it and how. `expressions` adds
- * or replaces expressions as { name: { target: weight } }.
+ * Write a rig as a VRM 1.0 avatar. Takes the options of writeGLB. `meta` needs
+ * a `name` and `authors`. Its other fields say who may use the avatar and how,
+ * and what they leave out is not allowed. `expressions` adds or replaces
+ * expressions as { name: { target: weight } }.
  */
-export function writeVRM(rig, { meta = {}, expressions = {}, extend, clips, ...options } = {}) {
+export function writeVRM(rig, { meta, expressions = {}, extend, clips, ...options } = {}) {
   if (clips?.length) throw new TypeError('A VRM holds no clips. Write them with writeVRMA.');
+  checkTerms(meta);
+  for (const [name, weights] of Object.entries(expressions)) for (const [target, weight] of Object.entries(weights)) {
+    if (!rig.morphs.includes(target)) throw new RangeError('This rig has no expression ' + target + ', which ' + name + ' uses');
+    if (!(weight >= 0 && weight <= 1)) throw new RangeError('Expected a weight from 0 to 1 for ' + target + ' in ' + name);
+  }
   const index = new Map(rig.joints.map(({ name }, i) => [name, i])), pose = tPose(rig);
   const missing = ['pelvis', 'spine_01', 'head'].filter(name => !index.has(name));
   if (missing.length) throw new Error('Missing joint ' + missing.join(', '));
@@ -50,7 +74,7 @@ export function writeVRM(rig, { meta = {}, expressions = {}, extend, clips, ...o
     }
     const express = (weights, extra) => {
       const morphTargetBinds = where.morphNodes.flatMap(({ node, names }) => names.flatMap((name, k) => (weights[name] ? [{ node, index: k, weight: weights[name] }] : [])));
-      return { morphTargetBinds, isBinary: false, overrideBlink: 'none', overrideLookAt: 'none', overrideMouth: 'none', ...extra };
+      return { ...(morphTargetBinds.length && { morphTargetBinds }), isBinary: false, overrideBlink: 'none', overrideLookAt: 'none', overrideMouth: 'none', ...extra };
     };
     const preset = { ...Object.fromEntries(Object.entries(emotions).map(([name, emotion]) => [name, express(peak(emotion))])), ...Object.fromEntries(Object.entries(shapes).map(([name, weights]) => [name, express(weights)])),
       neutral: express({}) };
@@ -58,11 +82,8 @@ export function writeVRM(rig, { meta = {}, expressions = {}, extend, clips, ...o
     for (const [name, weights] of Object.entries(expressions)) (name in preset ? preset : custom)[name] = express(weights);
     const range = degrees => ({ inputMaxValue: degrees, outputScale: degrees });
     const eyes = index.has('eye_l') && index.has('eye_r'), head = at('head');
-    const { name = rig.name, version = '1', authors = ['parametric-human'], ...rest } = meta;
-    (gltf.extensions ??= {}).VRMC_vrm = { specVersion: '1.0', meta: { name, version, authors, licenseUrl: 'https://vrm.dev/licenses/1.0/', avatarPermission: 'everyone', allowExcessivelyViolentUsage: false,
-      allowExcessivelySexualUsage: false, commercialUsage: 'corporation', allowPoliticalOrReligiousUsage: false, allowAntisocialOrHateUsage: false, creditNotation: 'unnecessary', allowRedistribution: true,
-      modification: 'allowModificationRedistribution', ...rest },
-    humanoid: { humanBones }, expressions: { preset, custom }, firstPerson: { meshAnnotations: [] },
+    (gltf.extensions ??= {}).VRMC_vrm = { specVersion: '1.0', meta: { ...meta, licenseUrl: 'https://vrm.dev/licenses/1.0/' },
+    humanoid: { humanBones }, expressions: { preset, ...(Object.keys(custom).length && { custom }) },
     ...(eyes && { lookAt: { type: 'bone', offsetFromHeadBone: rounded(at('eye_l').add(at('eye_r')).multiplyScalar(.5).sub(head).toArray()), rangeMapHorizontalInner: range(35), rangeMapHorizontalOuter: range(35), rangeMapVerticalDown: range(30), rangeMapVerticalUp: range(25) } }) };
     extend?.(gltf, where);
   } });
@@ -72,7 +93,8 @@ export function writeVRM(rig, { meta = {}, expressions = {}, extend, clips, ...o
  * Write one clip as a VRM animation (.vrma), which plays on any VRM avatar.
  */
 export function writeVRMA(rig, clip, options = {}) {
-  const pose = tPose(rig), index = new Map(rig.joints.map(({ name }, i) => [name, i])), used = rig.joints.map(({ name }) => name in vrmBones);
+  checkClips(rig, [clip]);
+  const pose = tPose(rig), used = rig.joints.map(({ name }) => name in vrmBones);
   // Only the mapped joints, each under its nearest mapped parent.
   const above = i => { let p = rig.joints[i].parent; while (p >= 0 && !used[p]) p = rig.joints[p].parent; return p; };
   const order = rig.joints.flatMap((_, i) => (used[i] ? [i] : [])), slot = new Map(order.map((i, k) => [i, k]));
@@ -106,7 +128,7 @@ export function writeVRMA(rig, clip, options = {}) {
       if (known[name]) preset[known[name]] = { node };
       else custom[name] = { node };
     }
-    (gltf.extensions ??= {}).VRMC_vrm_animation = { specVersion: '1.0', humanoid: { humanBones }, ...(faces.length && { expressions: { preset, custom } }) };
+    (gltf.extensions ??= {}).VRMC_vrm_animation = { specVersion: '1.0', humanoid: { humanBones }, ...(faces.length && { expressions: { ...(Object.keys(preset).length && { preset }), ...(Object.keys(custom).length && { custom }) } }) };
     options.extend?.(gltf, where);
   } });
 }

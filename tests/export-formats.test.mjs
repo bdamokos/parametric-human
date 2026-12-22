@@ -9,13 +9,16 @@ import { assembleHuman } from 'parametric-human';
 import { describeFigure } from 'parametric-human/export';
 import { bakeClip, chairTransfer, gesture, gestureNames, idling, phoneUse, rigFigure, walking, writeBVH, writeGLB, writeUSDZ, writeVRM, writeVRMA } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
+import { writeCrate } from '../src/export/crate.mjs';
+import { fillClear } from '../src/export/surfaces.mjs';
 import { createPhone } from 'parametric-human/props/phones';
 import { createPhoneInteraction } from 'parametric-human/solvers/phone-interaction';
+import { schemaFaults } from './support/schema.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const bases = process.env.HUMAN_BASES, needsBases = { skip: bases ? false : 'set HUMAN_BASES' };
 const people = [
-  ['female', { build: 'broad', hair: 'chignon', wardrobe: ['pintuck_blouse', 'pencil_skirt', 'blazer', 'block_heel'], accessories: ['glasses', 'crossbody_bag'] }],
+  ['female', { build: 'broad', hair: 'chignon', wardrobe: ['pintuck_blouse', 'pencil_skirt', 'blazer', 'block_heel'], accessories: ['aviator', 'pendant', 'crossbody_bag'] }],
   ['male', { stature: 'tall', hair: 'short', wardrobe: ['oxford_shirt', 'jeans', 'court_sneaker'], accessories: ['watch'] }],
 ];
 globalThis.self ??= globalThis; // three's loader looks for the browser's global
@@ -106,6 +109,65 @@ test('a rig holds every joint, the pose and the expressions, without a base file
   assert.ok(at(seconds[0]).angleTo(at(seconds[2])) > at(seconds[0]).angleTo(at(seconds[1])));
   assert.throws(() => bakeClip(human, rig, turns), /already/);
   assert.throws(() => gesture(human, 'salute'), /salute/);
+  assert.throws(() => rigFigure(human, { expressions: ['blink', 'smiel'] }), /smiel/);
+  assert.deepEqual(rigFigure(human, { expressions: ['blink'] }).morphs, ['blink']);
+
+  const other = assembleHuman(syntheticHuman()), its = rigFigure(other);
+  assert.throws(() => bakeClip(human, its, turns), /another figure/);
+  other.dispose();
+  assert.throws(() => rigFigure(other), /disposed/);
+  assert.throws(() => bakeClip(other, its, turns), /disposed/);
+  human.dispose();
+});
+
+test('a USDZ takes clips of one frame rate and never writes a property twice', async () => {
+  const human = assembleHuman(syntheticHuman()), rig = rigFigure(human);
+  const clips = [24, 30].map(fps => bakeClip(human, rig, { name: 'still_' + fps, duration: 1, pose: () => human.setPose({}) }, { fps }));
+  await assert.rejects(writeUSDZ(rig, { clips }), /24 and 30/);
+  human.dispose();
+  const prop = { name: 'inputs:opacity', type: 'float', value: 1 };
+  assert.throws(() => writeCrate({ fields: {}, prims: [{ name: 'glass', type: 'Shader', props: [prop, prop] }] }), /glass.inputs:opacity/);
+});
+
+test('clear pixels take the colour of what shows next to them', () => {
+  const size = 8, data = new Uint8Array(4 * size * size);
+  for (let y = 0; y < size; y++) data.set([200, 150, 90, 255], 4 * (y * size + 2));
+  fillClear(data, size, size);
+  for (let i = 0; i < size * size; i++) assert.deepEqual([...data.subarray(4 * i, 4 * i + 4)], [200, 150, 90, i % size === 2 ? 255 : 0]);
+});
+
+test('a necklace gives way to a raised arm in the file too', async () => {
+  const human = assembleHuman(syntheticHuman(), { accessories: ['pendant'] }), rig = rigFigure(human);
+  const motion = { name: 'reach', duration: 1, pose: t => human.setPose({ joints: { shoulder_r: { raise: 160 * t } } }) }, clip = bakeClip(human, rig, motion, { fps: 10 });
+  const { scene, animations } = await readGLB(rig, { clips: [clip] }), mixer = new AnimationMixer(scene);
+  mixer.clipAction(animations[0]).play();
+  for (const t of [.4, .9]) {
+    motion.pose(t);
+    mixer.setTime(t);
+    const { surface } = compare(human, rig, scene);
+    assert.ok(surface < 1.5, 'surface ' + surface.toFixed(2) + ' mm');
+  }
+  human.dispose();
+});
+
+test('a walk stays at the origin, or starts there and travels', needsBases, async () => {
+  const human = assembleHuman(await loadHuman(join(bases, 'female_base.glb'))), rig = rigFigure(human), n = rig.joints.length, hips = rig.joints.findIndex(j => j.name === 'pelvis');
+  for (const travel of [false, true]) {
+    const motion = walking(human, { name: 'walk_' + travel, travel }), clip = bakeClip(human, rig, motion), { stride } = clip.extras, last = clip.times.length - 1;
+    assert.equal(rig.joints[0].parent, -1);
+    for (const [f, t] of clip.times.entries()) {
+      const [x, , z] = clip.translations.subarray(3 * f * n), pelvis = new Vector3(...clip.translations.subarray(3 * (f * n + hips), 3 * (f * n + hips) + 3)).applyQuaternion(new Quaternion(...clip.rotations.subarray(4 * f * n, 4 * f * n + 4)));
+      assert.ok(Math.abs(x) < 1e-4 && Math.abs(z - (travel ? stride * t / clip.duration : 0)) < 1e-4, 'root at ' + z);
+      assert.ok(Math.hypot(pelvis.x, pelvis.z) < .1, 'the hips stay over the root');
+    }
+    // Both ends of the loop show the same body.
+    for (let k = 4; k < 4 * n; k++) assert.ok(Math.abs(clip.rotations[k] - clip.rotations[4 * last * n + k]) < .02, rig.joints[k >> 2].name);
+    human.setPose({});
+    assert.ok(human.bones.pelvis.getWorldPosition(new Vector3()).setY(0).length() < .1, 'the figure is back');
+    const usdz = await writeUSDZ(rig, { clips: [clip] }), view = new DataView(usdz.buffer, usdz.byteOffset), start = 30 + view.getUint16(26, true) + view.getUint16(28, true);
+    const { specsByPath: specs } = new USDCParser().parseData(usdz.slice(start, start + view.getUint32(18, true)).buffer), extent = specs[Object.keys(specs).find(p => /^\/[^/]+\.extent$/.test(p))].fields.default;
+    assert.ok(extent[5] - extent[2] < 1.6 + (travel ? stride : 0) && extent[2] < 0 && extent[5] > 0, 'depth ' + (extent[5] - extent[2]));
+  }
   human.dispose();
 });
 
@@ -194,10 +256,16 @@ test('an avatar follows VRM 1.0', needsBases, async () => {
     const length = new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true);
     return JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + length)));
   };
-  const file = json(await writeVRM(rig, { meta: { name: 'Ada' } })), { humanoid, expressions, meta, specVersion } = file.extensions.VRMC_vrm;
+  // The licence says what the caller says, and nothing for the rest.
+  const terms = { name: 'Ada', authors: ['Studio'] };
+  await assert.rejects(async () => writeVRM(rig), /meta.name/);
+  await assert.rejects(async () => writeVRM(rig, { meta: { name: 'Ada' } }), /meta.authors/);
+  await assert.rejects(async () => writeVRM(rig, { meta: { ...terms, comercialUsage: 'corporation' } }), /comercialUsage/);
+  await assert.rejects(async () => writeVRM(rig, { meta: { ...terms, commercialUsage: 'anything' } }), /personalNonProfit/);
+  await assert.rejects(async () => writeVRM(rig, { meta: terms, expressions: { smirk: { smrik: 1 } } }), /smrik/);
+  const file = json(await writeVRM(rig, { meta: terms })), { humanoid, expressions, meta, specVersion } = file.extensions.VRMC_vrm;
+  assert.deepEqual(meta, { ...terms, licenseUrl: 'https://vrm.dev/licenses/1.0/' });
   assert.equal(specVersion, '1.0');
-  assert.equal(meta.name, 'Ada');
-  assert.ok(meta.licenseUrl && meta.authors.length);
   const sides = name => ['left' + name, 'right' + name];
   for (const bone of ['hips', 'spine', 'head', ...['UpperLeg', 'LowerLeg', 'Foot', 'UpperArm', 'LowerArm', 'Hand'].flatMap(sides)]) assert.ok(file.nodes[humanoid.humanBones[bone]?.node], bone);
   // A T-pose: the hands level with the shoulders.
@@ -218,6 +286,16 @@ test('an avatar follows VRM 1.0', needsBases, async () => {
   assert.deepEqual([...gestureNames].sort(), ['explain', 'nod', 'point', 'wave']);
   const clip = bakeClip(human, rig, gesture(human, 'nod')), animation = json(await writeVRMA(rig, clip));
   assert.ok(animation.extensions.VRMC_vrm_animation.humanoid.humanBones.hips);
+  // The specification allows no empty lists. VRM_SCHEMAS is a folder with its
+  // JSON schemas, for the full check.
+  for (const { extensions, nodes } of [file, animation]) {
+    const found = [...Object.entries(extensions), ...nodes.flatMap(node => Object.entries(node.extensions ?? {}))];
+    for (const [name, content] of found.filter(([name]) => name.startsWith('VRMC_'))) {
+      const empty = (value, path) => typeof value !== 'object' || value === null ? [] : Object.keys(value).length ? Object.entries(value).flatMap(([key, v]) => empty(v, path + '.' + key)) : [path];
+      assert.deepEqual(empty(content, name), []);
+      if (process.env.VRM_SCHEMAS) assert.deepEqual(schemaFaults(process.env.VRM_SCHEMAS, name + '.schema.json', content), []);
+    }
+  }
   assert.equal(animation.animations.length, 1);
   assert.ok(bakeClip(human, rig, idling(human, { duration: 1 })).times.length > 20);
   human.dispose();

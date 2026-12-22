@@ -20,6 +20,36 @@ function texel(texture, u, v, channel) {
   return color_space === 'srgb' && channel !== 'a' ? toLinear(value) : value;
 }
 
+// Renderers blend neighbouring pixels before they look at the opacity, so give
+// clear pixels the colour of the nearest ones that show. Works in place on
+// RGBA, over ever coarser copies of the image.
+export function fillClear(data, width, height) {
+  const levels = [{ width, height, sum: new Float32Array(4 * width * height) }], { sum } = levels[0];
+  let clear = false;
+  for (let i = 0; i < sum.length; i += 4) {
+    const a = data[i + 3] / 255;
+    clear ||= a < .5;
+    for (let c = 0; c < 3; c++) sum[i + c] = a * data[i + c];
+    sum[i + 3] = a;
+  }
+  if (!clear) return data;
+  while (levels.at(-1).width > 1 || levels.at(-1).height > 1) {
+    const { width: w, height: h, sum: fine } = levels.at(-1), W = Math.ceil(w / 2), H = Math.ceil(h / 2), coarse = new Float32Array(4 * W * H);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 4; c++) coarse[4 * ((y >> 1) * W + (x >> 1)) + c] += fine[4 * (y * w + x) + c];
+    levels.push({ width: W, height: H, sum: coarse });
+  }
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const at = 4 * (y * width + x);
+    if (data[at + 3] >= 128) continue;
+    // The first level with a good share of visible pixels.
+    let k = 0, from = at;
+    while (k < levels.length - 1 && levels[k].sum[from + 3] < .5) from = 4 * ((y >> ++k) * levels[k].width + (x >> k));
+    const { sum: s } = levels[k];
+    if (s[from + 3] > 0) for (let c = 0; c < 3; c++) data[at + c] = Math.round(s[from + c] / s[from + 3]);
+  }
+  return data;
+}
+
 const textured = input => input !== null && typeof input === 'object' && !Array.isArray(input);
 const factorOf = input => (textured(input) ? input.value : input);
 
@@ -121,7 +151,7 @@ export function standardSurfaces({ parts, materials, textures }) {
             pixels[i * channels + 3] = from.data instanceof Float32Array ? byte(255 * v) : v;
           }
         }
-        return { name: source.name || material.name, width, height, channels, data: pixels, use: 'color' };
+        return { name: source.name || material.name, width, height, channels, data: see ? fillClear(pixels, width, height) : pixels, use: 'color' };
       }));
     }
     // Roughness in green, metalness in blue.

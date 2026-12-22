@@ -8,22 +8,29 @@ import { evaluateSitToStandPose, planSitToStand } from '../solvers/sit-to-stand.
 
 /**
  * One stride at a steady pace, as a loop. `speed` in m/s defaults to the
- * figure's own. With `travel` the figure covers ground, otherwise it walks in
- * place and `extras.speed` says how fast the floor passes.
+ * figure's own. The figure walks in place, over a root joint that stays at the
+ * origin, and `extras.speed` says how fast the floor passes. With `travel` the
+ * root joint carries it forward from the origin.
  */
 export function walking(human, { name = 'walk', speed, profile, travel = false } = {}) {
   human.setPose({ surfaceY: 0 });
-  const { skeleton, root } = human, helpers = createHelperDriver(human), home = root.position.clone();
+  const at = new Vector3(), { skeleton, root } = human, helpers = createHelperDriver(human), carrier = skeleton.bones.find(bone => !bone.parent?.isBone);
   const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 14 }, ...speed && { speed }, ...profile && { profile } });
   const sample = t => { evaluateLocomotionPose(skeleton, plan, t); helpers(); root.updateMatrixWorld(true); };
+  const put = (joint, place) => {
+    joint.position.copy(joint.parent.worldToLocal(place));
+    joint.updateMatrixWorld(true);
+  };
   // Two steps of the same foot from the middle of the route.
   const lands = plan.steps.filter(step => step.side === plan.steps[0].side).map(step => step.land), middle = Math.floor(lands.length / 2), start = lands[middle], duration = lands[middle + 1] - start;
-  const { pelvis } = human.bones, at = new Vector3(), from = (sample(start), pelvis.getWorldPosition(at).z), stride = (sample(start + duration), pelvis.getWorldPosition(at).z) - from, pace = stride / duration;
+  const { pelvis } = human.bones, from = (sample(start), pelvis.getWorldPosition(at).z), stride = (sample(start + duration), pelvis.getWorldPosition(at).z) - from, pace = stride / duration;
   return { name, duration, loop: true, extras: { speed: pace, stride }, begin: () => human.setPose({ surfaceY: 0 }), pose(t) {
-    root.position.copy(home);
+    put(carrier, at.set(0, 0, 0));
     sample(start + t);
-    root.position.z -= from + (travel ? 0 : pace * t);
-    root.updateMatrixWorld(true);
+    // The stride is far down the route, so bring the body back to its root.
+    pelvis.getWorldPosition(at).z -= from + pace * t;
+    put(pelvis, at);
+    if (travel) put(carrier, at.set(0, 0, pace * t));
   } };
 }
 

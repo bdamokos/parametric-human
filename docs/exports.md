@@ -1,6 +1,6 @@
 # Exporting people to other programs
 
-Take a dressed, groomed and posed figure, with its motion, into Blender, Unity, Unreal, Godot, a web viewer, a USD pipeline or an avatar app.
+Take a dressed, groomed and posed figure, with its motion, into Blender, a Three.js scene, a USD pipeline or an avatar app.
 
 ```js
 import { writeFile } from 'node:fs/promises';
@@ -18,13 +18,19 @@ The same code runs in a browser. It needs only Three.js.
 
 | Format | Function | Holds | Use it for |
 | --- | --- | --- | --- |
-| glTF 2.0 (`.glb`) | `writeGLB` | Figure, expressions, all clips | Game engines, the web, Blender |
-| VRM 1.0 (`.vrm`) | `writeVRM` | Figure as an avatar in T-pose, with named expressions, eye movement and licence | Avatar apps, streaming, social worlds |
+| glTF 2.0 (`.glb`) | `writeGLB` | Figure, expressions, all clips | Blender, Three.js and whatever else reads glTF |
+| VRM 1.0 (`.vrm`) | `writeVRM` | Figure as an avatar in T-pose, with named expressions, eye movement and your licence | Avatar apps, streaming, social worlds |
 | VRM animation (`.vrma`) | `writeVRMA` | One clip | Playing a clip on any VRM avatar |
 | OpenUSD (`.usdz`) | `writeUSDZ` | Figure, expressions, all clips. One of them plays | Film and visualization pipelines, AR viewers |
 | BVH (`.bvh`) | `writeBVH` | One clip on a plain skeleton | Motion tools and retargeting |
 
 All of them start from the same rig, so they agree on joints, surfaces and timing. For a still image in a renderer, or for your own file format, use [`describeFigure`](studio.md) instead.
+
+What the files leave out:
+
+- Hair, skirts and coats don't swing. They follow the joints, and clothes take the shapes they settle into. VRM avatars have no spring bones.
+- Hair looks slightly darker than in the live figure, because its fine sheen has no counterpart in the formats.
+- In a VRM the upper lids don't rise with the gaze, so they cover more of the iris when the avatar looks far up.
 
 ## The rig
 
@@ -33,12 +39,12 @@ All of them start from the same rig, so they agree on joints, surfaces and timin
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `include` | visible meshes | `mesh => boolean` |
-| `expressions` | all | Names of the expressions to keep, or `false` for none |
+| `expressions` | all | Names of the expressions to keep. `true` for all, `false` for none |
 | `film` | `false` | Keep the extra detail of the [film level](levels.md) |
 
 The result is plain data: `joints`, `pose`, `parts`, `materials`, `textures` and the names of the expressions in `morphs`. Units are metres, Y is up and the figure faces +Z. Every joint is rigid and has scale 1, because the stature is already in the geometry.
 
-The detail comes from the [level](levels.md) of the figure. Choose it with `quality` when you assemble. For distant people, set `human.setLOD(1)` before you copy, or use the [crowd](crowd.md) format.
+The detail comes from the [level](levels.md) of the figure. Choose it with `level` when you assemble. For distant people, set `human.setLOD(1)` before you copy, or use the [crowd](crowd.md) format.
 
 ## Motion
 
@@ -46,7 +52,7 @@ The detail comes from the [level](levels.md) of the figure. Choose it with `qual
 
 | Motion | Options |
 | --- | --- |
-| `walking(human, …)` | `speed`, `profile`, `travel`. One stride that loops. In place unless `travel` is true; `extras.speed` then tells how fast the floor passes |
+| `walking(human, …)` | `speed`, `profile`, `travel`. One stride that loops. The figure walks in place with its root joint at the origin, and `extras.speed` in m/s tells how fast the floor passes. With `travel: true` the root joint carries it forward from the origin by `extras.stride` metres |
 | `chairTransfer(human, …)` | `direction: 'rise'` or `'sit'`, `hold`, and the options of [`planSitToStand`](solvers.md) |
 | `phoneUse(human, interaction, …)` | `mode`, `duration`. Attach the phone before you make the rig, see [phones](phones.md) |
 | `gesture(human, kind, …)` | `'wave'`, `'point'`, `'explain'` or `'nod'`, with `side: 'left'` or `'right'` |
@@ -75,14 +81,56 @@ const bytes = await writeGLB(rig, { clips, meshopt: MeshoptEncoder, encodeImage:
 
 Glass, sheen, clearcoat, anisotropy and other surface properties use the ratified `KHR_materials` extensions. A viewer without them shows the plain material.
 
+### Open it in Blender
+
+Tested with Blender 5.2.
+
+1. Set the scene to 30 frames per second, or to the `fps` of your clips, before you import.
+2. Choose *File > Import > glTF 2.0* and pick the file. The figure stands at the origin and faces −Y, Blender's front view.
+3. Each clip is a track of the same name in the *Nonlinear Animation* editor, on the armature and on the face. Click the star of a track to play it alone.
+
+Expressions are shape keys of the body mesh, under *Object Data*.
+
+### Open it in Three.js
+
+```js
+import { AnimationMixer } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // only for files written with `meshopt`
+const { scene: ada, animations } = await loader.loadAsync('ada.glb');
+scene.add(ada);
+const mixer = new AnimationMixer(ada), walk = animations.find(clip => clip.name === 'walk');
+mixer.clipAction(walk).play();
+// In the render loop, with the seconds since the last frame:
+mixer.update(delta);
+```
+
+`walk.userData.speed` is the pace. Move `ada` forward by `speed * delta` to walk through the scene. KTX2 images need a `KTX2Loader` on the loader as well.
+
 ## VRM
 
 ```js
-await writeFile('ada.vrm', await writeVRM(rig, { meta: { name: 'Ada', authors: ['Your studio'] }, expressions: { smirk: { expr_dimpler_smirk_l: .8 } } }));
+await writeFile('ada.vrm', await writeVRM(rig, { meta: { name: 'Ada', authors: ['Your studio'], commercialUsage: 'personalProfit' }, expressions: { smirk: { expr_dimpler_smirk_l: .8 } } }));
 await writeFile('walk.vrma', await writeVRMA(rig, clips[0]));
 ```
 
-The avatar has all VRM presets for emotions, vowels and blinks, and each expression of the figure under its own name. `meta` defaults to free use by everybody, with violent, sexual, political and hateful use off. Set your own terms there. Shoulders, elbows and knees keep their shape through VRM node constraints.
+The avatar has all VRM presets for emotions, vowels and blinks, and each expression of the figure under its own name. Shoulders, elbows and knees keep their shape through VRM node constraints.
+
+`meta` is the licence that avatar apps show and enforce. `name` and `authors` are required. The file says what you say, and VRM forbids what you leave out:
+
+| Field | Values, the default first |
+| --- | --- |
+| `avatarPermission` | Who may perform as the avatar: `'onlyAuthor'`, `'onlySeparatelyLicensedPerson'`, `'everyone'` |
+| `commercialUsage` | `'personalNonProfit'`, `'personalProfit'`, `'corporation'` |
+| `modification` | `'prohibited'`, `'allowModification'`, `'allowModificationRedistribution'` |
+| `allowRedistribution` | `false`, `true` |
+| `creditNotation` | `'required'`, `'unnecessary'` |
+| `allowExcessivelyViolentUsage`, `allowExcessivelySexualUsage`, `allowPoliticalOrReligiousUsage`, `allowAntisocialOrHateUsage` | `false`, `true` |
+| `version`, `copyrightInformation`, `contactInformation`, `references`, `thirdPartyLicenses`, `otherLicenseUrl` | Texts, `references` a list of them |
+
+Unknown fields and values are errors. The bases, clothes and hair of this library are free to use ([licences](../LICENSE-ASSETS.md)), so the terms are yours to choose.
 
 ## USDZ
 
@@ -90,7 +138,9 @@ The avatar has all VRM presets for emotions, vowels and blinks, and each express
 await writeFile('ada.usdz', await writeUSDZ(rig, { clips, play: 'walk' }));
 ```
 
-The file is a `SkelRoot` with a skeleton, one `SkelAnimation` per clip and blend shapes. `play` names the clip that viewers start. The others are next to it under `Skeleton`, ready to be bound. Materials are `UsdPreviewSurface`, which has no sheen, transmission or vertex colour. Hair and other parts with vertex colours are therefore split into `shades` tones, six by default, and keep the exact colours in `displayColor`.
+The file is a `SkelRoot` with a skeleton, one `SkelAnimation` per clip and blend shapes. All clips need the same `fps`. `play` names the clip that viewers start. The others are next to it under `Skeleton`, ready to be bound. Materials are `UsdPreviewSurface`, which has no sheen, transmission or vertex colour. Hair and other parts with vertex colours are therefore split into `shades` tones, six by default, and keep the exact colours in `displayColor`.
+
+In Blender 5.2, choose *File > Import > Universal Scene Description*. The clip named by `play` arrives as the animation of the armature.
 
 Many garments are single layers that need both sides drawn. The file says so with `doubleSided`, which Blender and Hydra follow. The USD loader of Three.js does not, so there set `material.side = DoubleSide`. It also doubles the relief of cloth: halve `material.normalScale`.
 

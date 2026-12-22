@@ -2,6 +2,7 @@
 // and preview materials, in one .usdz package.
 // https://openusd.org/release/api/_usd_skel__schemas.html
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { checkClips } from './clips.mjs';
 import { writeCrate } from './crate.mjs';
 import { crc32, encodePNG, join } from './png.mjs';
 import { standardSurfaces } from './surfaces.mjs';
@@ -112,17 +113,16 @@ function previewMaterial(name, m, tint, file, root) {
   };
   const color = m.color.map((v, i) => v * tint[i]), glass = m.transmission, inputs = [];
   const plain = (n, type, v) => inputs.push({ name: 'inputs:' + n, type, value: v }), linked = (n, type, connect, v) => inputs.push({ name: 'inputs:' + n, type, connect, ...(v !== undefined && { value: v }) });
-  const see = m.alpha.mode !== 'opaque';
+  // Clear parts keep their reflections and let the rest through.
+  const see = m.alpha.mode !== 'opaque', clear = glass ? Math.max(.02, 1 - glass) : 1;
   if (m.colorImage) {
-    const out = image('color', m.colorImage, { srgb: true, scale: [...color, m.opacity], outputs: see ? ['rgb', 'a'] : ['rgb'] });
+    const out = image('color', m.colorImage, { srgb: true, scale: [...color, m.opacity * clear], outputs: see ? ['rgb', 'a'] : ['rgb'] });
     linked('diffuseColor', 'color3f', out('rgb'));
     if (see) linked('opacity', 'float', out('a'));
   } else {
     plain('diffuseColor', 'color3f', color);
-    if (see) plain('opacity', 'float', m.opacity);
   }
-  // Clear parts keep their reflections and let the rest through.
-  if (glass) plain('opacity', 'float', Math.max(.02, 1 - glass));
+  if ((see || glass) && !(see && m.colorImage)) plain('opacity', 'float', m.opacity * clear);
   if (m.alpha.mode === 'mask') plain('opacityThreshold', 'float', m.alpha.cutoff);
   if (m.surfaceImage) {
     const out = image('surface_map', m.surfaceImage, { scale: [1, m.roughness, m.metalness, 1], outputs: ['g', 'b'] });
@@ -166,7 +166,10 @@ function bounds(points) {
  */
 export async function writeUSDZ(rig, { clips = [], play = clips[0]?.name, shades = 6, encodeImage } = {}) {
   const { pieces, materials, images } = standardSurfaces(rig), top = valid(rig.name), root = '/' + top, files = [], fps = clips.find(c => c.name === play)?.fps ?? 30;
+  checkClips(rig, clips);
   if (clips.length && !clips.some(c => c.name === play)) throw new RangeError('No clip named ' + play);
+  // A stage has one clock.
+  if (clips.some(c => c.fps !== fps)) throw new RangeError('Clips in one USDZ need one frame rate, not ' + [...new Set(clips.map(c => c.fps))].join(' and '));
   const encoded = await Promise.all(images.map(async image => await encodeImage?.(image) ?? { mimeType: 'image/png', bytes: await encodePNG(image) })), label = naming();
   const paths = encoded.map(({ mimeType, bytes }, i) => {
     const kind = { 'image/png': '.png', 'image/jpeg': '.jpg' }[mimeType];

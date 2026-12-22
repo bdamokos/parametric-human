@@ -2,6 +2,7 @@
 // is the bind pose of the rig with every joint aligned to the world.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
+import { checkClips } from './clips.mjs';
 import { worldPose } from './walk.mjs';
 
 const degrees = 180 / Math.PI, clean = v => (Math.abs(v) < 5e-7 ? 0 : v).toFixed(6);
@@ -24,6 +25,7 @@ function zxy(q, before) {
  * `helpers` is true, because motion tools expect a plain body.
  */
 export function writeBVH(rig, clip, { unit = 100, helpers = false } = {}) {
+  checkClips(rig, [clip]);
   const skip = name => !helpers && (Object.hasOwn(contract.skeleton.helpers, name) || Object.hasOwn(contract.skeleton.gazePivots, name));
   const bind = rig.joints.map(j => new Matrix4().fromArray(j.bind)), place = bind.map(m => new Vector3().setFromMatrixPosition(m)), still = bind.map(m => new Quaternion().setFromRotationMatrix(m).invert());
   // Motion tools start at the hips, so a joint that only carries the pelvis goes.

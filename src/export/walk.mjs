@@ -4,7 +4,6 @@
 import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { describeFigure } from '../export.mjs';
-import { PROPORTIONS } from '../proportions.mjs';
 import { floats } from '../shared/read.mjs';
 
 export const rigFormat = Object.freeze({ name: 'parametric-human/rig', version: 1 });
@@ -100,16 +99,17 @@ function skeletonOf(human, scale) {
   return { joints, slot: bones.map(bone => index.get(bone)), index };
 }
 
-const identities = new Set([PROPORTIONS, ...Object.values(contract.families).flatMap(family => family.identity)]);
-const isIdentity = name => identities.has(name);
+// Every other target is part of the shape: identities, and worn things that give
+// way to the pose, such as a necklace under a raised arm.
+const expressive = new Set(contract.targets.expression), isShape = name => !expressive.has(name);
 
-// Vertices with their identity but without any expression.
+// Vertices with their shape but without any expression.
 function neutral(mesh, values, deltas) {
   if (!deltas?.length) return values;
   const { morphTargetDictionary: names = {}, morphTargetInfluences: weights = [], geometry } = mesh, base = geometry.morphTargetsRelative ? null : values.slice();
   for (const [name, k] of Object.entries(names)) {
     const w = weights[k];
-    if (!w || !deltas[k] || !isIdentity(name)) continue;
+    if (!w || !deltas[k] || !isShape(name)) continue;
     const d = floats(deltas[k]);
     for (let i = 0; i < values.length; i++) values[i] += w * (d[i] - (base ? base[i] : 0));
   }
@@ -180,9 +180,10 @@ const largest = values => values.reduce((most, v) => Math.max(most, Math.abs(v))
  *   morphs     names of the expressions, `weights` what they are now
  *   materials, textures   as describeFigure gives them
  *
- * `expressions` is a list of names, or false for none.
+ * `expressions` is a list of names, true for all or false for none.
  */
 export function rigFigure(human, { include = mesh => mesh.visible, expressions = true, film = false } = {}) {
+  if (human.disposed) throw new Error('This figure was disposed');
   const { root } = human, scale = root.getWorldScale(new Vector3()).x;
   const sources = [], parts = [], binds = [], weights = expressions ? readExpressions(human) : {}, relax = Object.fromEntries(Object.keys(weights).map(name => [name, 0]));
   // Tears and lids take the shape of the relaxed face while it is copied.
@@ -193,7 +194,10 @@ export function rigFigure(human, { include = mesh => mesh.visible, expressions =
   });
   const { joints, slot, index } = skeletonOf(human, scale), pose = readPose(human, joints), posed = worldPose(joints, pose);
   const grow = new Matrix4().makeScale(scale, scale, scale);
-  const wanted = Array.isArray(expressions) ? new Set(expressions) : null, used = new Set(), names = new Map();
+  if (typeof expressions !== 'boolean' && !Array.isArray(expressions)) throw new TypeError('Expected expressions to be a list of names, true or false');
+  const wanted = Array.isArray(expressions) ? new Set(expressions) : null, unknown = [...wanted ?? []].filter(name => !(name in weights));
+  if (unknown.length) throw new RangeError('This figure has no expression ' + unknown.join(', '));
+  const used = new Set(), names = new Map();
 
   for (const [{ name: label, material, index: triangles, position: at, normal: facing, uv, color, tint }, mesh] of sources) {
     const n = (names.get(label) ?? 0) + 1;
@@ -230,7 +234,7 @@ export function rigFigure(human, { include = mesh => mesh.visible, expressions =
     mendNormals(part);
     binds.push(toBind);
     if (expressions) for (const [target, k] of Object.entries(mesh.morphTargetDictionary ?? {})) {
-      if (isIdentity(target) || wanted && !wanted.has(target)) continue;
+      if (isShape(target) || wanted && !wanted.has(target)) continue;
       const d = shift(mesh, k, 'position');
       if (!d) continue;
       transform(d, linear(toBind), null);
@@ -247,7 +251,7 @@ export function rigFigure(human, { include = mesh => mesh.visible, expressions =
   }
   const rig = { format: rigFormat.name, version: rigFormat.version, name, unit: 'metre', up: 'y', front: 'z', scale,
     joints, pose, parts, morphs: [...used], weights: Object.fromEntries([...used].map(name => [name, weights[name] ?? 0])), materials, textures, skipped };
-  origins.set(rig, { toBind: binds, meshes: sources.map(([, mesh]) => mesh), places: new Map(sources.map(([, mesh]) => [mesh, mesh.matrixWorld.clone()])) });
+  origins.set(rig, { human, toBind: binds, meshes: sources.map(([, mesh]) => mesh), places: new Map(sources.map(([, mesh]) => [mesh, mesh.matrixWorld.clone()])) });
   return rig;
 }
 
@@ -259,7 +263,7 @@ export const rigSources = rig => origins.get(rig);
 export function readExpressions(human) {
   const weights = {};
   for (const mesh of new Set(human.lod.flat())) for (const [name, k] of Object.entries(mesh.morphTargetDictionary ?? {})) {
-    if (!isIdentity(name)) weights[name] ??= mesh.morphTargetInfluences[k] ?? 0;
+    if (!isShape(name)) weights[name] ??= mesh.morphTargetInfluences[k] ?? 0;
   }
   return weights;
 }

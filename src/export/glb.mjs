@@ -3,7 +3,7 @@
 // https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
 import { Matrix4 } from 'three';
 import { encodePNG, join } from './png.mjs';
-import { fileTracks } from './clips.mjs';
+import { checkClips, fileTracks } from './clips.mjs';
 import { standardSurfaces } from './surfaces.mjs';
 
 const kinds = new Map([[Float32Array, 5126], [Uint32Array, 5125], [Uint16Array, 5123], [Int16Array, 5122], [Uint8Array, 5121], [Int8Array, 5120]]);
@@ -132,6 +132,7 @@ const encodings = { 'image/png': null, 'image/jpeg': null, 'image/webp': 'EXT_te
  * clips. `extend(gltf, where)` can add to the JSON before it is written.
  */
 export async function writeGLB(rig, { clips = [], encodeImage, meshopt, extend, copyright } = {}) {
+  checkClips(rig, clips);
   await meshopt?.ready;
   const { pieces, materials, images } = standardSurfaces(rig), data = store(meshopt), required = new Set();
   const gltf = { asset: { version: '2.0', generator: 'parametric-human', ...(copyright && { copyright }) }, scene: 0, scenes: [{ name: rig.name, nodes: [] }], nodes: [], meshes: [], materials: [], ...data.json };

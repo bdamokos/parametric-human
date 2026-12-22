@@ -18,6 +18,8 @@ import { placed, readExpressions, readPose, rigSources, worldPose } from './walk
 export function bakeClip(human, rig, motion, { fps = 30, cloth = 10 } = {}) {
   const { name, duration, loop = false } = motion, { joints } = rig, origin = rigSources(rig);
   if (!origin) throw new TypeError('Expected a rig made by rigFigure in this session');
+  if (origin.human !== human) throw new Error('This rig belongs to another figure');
+  if (human.disposed) throw new Error('This figure was disposed');
   if (!(duration > 0) || !(fps > 0)) throw new RangeError('Expected a positive duration and frame rate for ' + name);
   if (rig.clips?.includes(name)) throw new RangeError('The rig already has a clip named ' + name);
   const count = Math.max(1, Math.round(duration * fps)) + 1, times = Float32Array.from({ length: count }, (_, i) => i * duration / (count - 1));
@@ -119,6 +121,13 @@ function keyShapes(settled, { most, loop }) {
     keys.sort((a, b) => a - b);
   }
   return keys;
+}
+
+// Clips go into a file with the rig they were baked on.
+export function checkClips(rig, clips) {
+  for (const { name, times, rotations } of clips) {
+    if (rotations?.length !== 4 * times?.length * rig.joints.length) throw new RangeError('The clip ' + name + ' was baked on another rig');
+  }
 }
 
 const angle = (a, i, q) => {
