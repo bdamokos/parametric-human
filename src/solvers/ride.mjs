@@ -18,6 +18,8 @@ const TRUNK = { rate: 2 * Math.PI * .6, damping: .42, length: .42, rest: 3.5 }, 
 const BRACE = { before: 1.3, ready: .55, after: .7, ease: 1.2 };
 // Where hands go when nothing happens. Two of a kind are less usual.
 const RESTS = [['armrests', 'lap'], ['lap', 'lap'], ['folded', 'folded'], ['lap', 'armrests'], ['armrests', 'armrests'], ['armrests', 'lap']];
+// Clothes that a seated person has pressed flat, in metres.
+const PRESSED = .008;
 const at = (b, p = new Vector3()) => b.getWorldPosition(p);
 const noise = (i, seed) => { const x = Math.sin((i + 1) * 127.1 + seed * 311.7) * 43758.5453; return x - Math.floor(x); };
 
@@ -89,6 +91,18 @@ function settle(duration, brace, tilt, restless, seed) {
   return { moves, weight: t => weight.reduce((now, next) => { const w = smooth((t - next.t) / 1.8); return { side: now.side + (next.side - now.side) * w, twist: now.twist + (next.twist - now.twist) * w, lean: now.lean + (next.lean - now.lean) * w }; }, weight[0]) };
 }
 
+// Lowest skin under the hips. Loose trousers would hold the body up off the
+// seat, and give way under it instead.
+function lowestSkin({ root, bones }, scale) {
+  const hips = at(bones.pelvis), p = new Vector3();
+  let low = Infinity;
+  root.traverse(o => {
+    if (o.isSkinnedMesh && o.material.name === 'Human_skin') for (let i = 0; i < o.geometry.attributes.position.count; i++)
+      if (o.getVertexPosition(i, p).applyMatrix4(o.matrixWorld).distanceTo(hips) < .24 * scale) low = Math.min(low, p.y);
+  });
+  return low;
+}
+
 // Fit a figure to the seat once. The result turns any later pose entry into a
 // seated one in the frame of the thing. `slouch` runs from 0, upright, to 1.
 // `hands` rest on the 'lap', the 'armrests' or 'folded', or one of the first
@@ -108,6 +122,8 @@ export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
   const rest = contacts.feet?.left;
   for (let pass = 0; pass < 3; pass++) {
     human.setPose(pose);
+    const above = lowestSkin(human, scale) - seatY - PRESSED;
+    if (above > 0 && above < .1) { pose.surfaceY -= above; human.setPose(pose); }
     const rig = rigFor(human.skeleton);
     for (const [s, name] of sides) {
       const h = at(bones['thigh_' + s]), leg = rig[name], sole = leg.height;

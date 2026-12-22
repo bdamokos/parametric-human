@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
+import { join } from 'node:path';
 import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
 import { aids, readAid } from 'parametric-human/props/aids';
 import {
   assessCorner, assessKerb, assessPush, carryRider, chestTarget, evaluatePush, evaluateRide, fitRider, groundSlope, planKerb, planPush, rideAlong, rideHands, ridePose,
@@ -60,6 +62,16 @@ test('the hands supply exactly what the motion of the thing takes', () => {
     for (let t = from; t < to; t += dt) impulse += (p.read.force(t) - p.resist(p.read.position(t))) * dt;
     const gained = p.mass * (p.read.speed(to) - p.read.speed(from));
     assert.ok(Math.abs(impulse - gained) < 2.5, impulse + ' Ns for ' + gained);
+  }
+});
+
+test('standing on a slope the hands hold what the wheels do not', () => {
+  for (const pitch of [4.8, -4.8]) {
+    const p = plan('wheelchair', { ground: groundSlope({ pitch, start: -3 }) }), least = p.mass * 9.81 * (Math.sin(Math.abs(pitch) / deg) - p.thing.wheels.rolling);
+    for (const t of [0, p.duration + 1.4]) {
+      const { push } = evaluatePush(skeleton, p, t).force;
+      assert.ok(push * Math.sign(pitch) > .97 * least && Math.abs(push) < 1.4 * least, `${push} N for ${least} N on ${pitch}°`);
+    }
   }
 });
 
@@ -202,7 +214,10 @@ test('a record of your own needs only sizes, masses, wheels and handles', () => 
 test('mistakes are named', () => {
   assert.throws(() => readAid('sledge'), /Unknown aid sledge/);
   const { wheelchair } = aids, wheels = { ...wheelchair.wheels, fixed: { x: .27, z: -.17, r: 0 } };
-  assert.throws(() => readAid({ ...wheelchair, wheels }), /Manual wheelchair: wheels\.fixed\.r should be above 0, the radius; it is 0/);
+  assert.throws(() => readAid({ ...wheelchair, wheels }), /Manual wheelchair: wheels\.fixed\.r should be above 0, the radius in metres; it is 0/);
+  const centimetres = JSON.parse(JSON.stringify(wheelchair, (key, v) => typeof v === 'number' && key !== 'schema' ? v * 100 : v));
+  assert.throws(() => readAid(centimetres), /at most 3, in metres/);
+  assert.throws(() => plan('wheelchair', { handleHeight: .55 }), /handles within reach: at 0\.55 m they are \d+ cm too low/);
   assert.throws(() => readAid({ ...wheelchair, wheels: undefined }), /wheels/);
   assert.throws(() => readAid({ ...wheelchair, schema: 2 }), /schema should be 1/);
   assert.throws(() => readAid({ ...wheelchair, contacts: {} }), /contacts\.seat is missing, and `seat` needs it/);
@@ -213,4 +228,27 @@ test('mistakes are named', () => {
   assert.throws(() => planKerb({ skeleton, thing: 'rollator', kerb: { height: .1 } }), RangeError);
   assert.throws(() => planKerb({ skeleton, thing: 'pram', kerb: { height: .1, distance: .8 } }), RangeError);
   assert.throws(() => evaluatePush(skeleton, plan('pram'), NaN), TypeError);
+});
+
+const folder = process.env.HUMAN_BASES;
+
+test('small and tall people of both bases fit a rollator, a ramp and the tipping lever', { skip: !folder }, async () => {
+  for (const family of ['female', 'male']) {
+    const real = await loadHuman(join(folder, family + '_base.glb'));
+    for (const heightScale of [.905, 1, 1.09]) {
+      const person = assembleHuman(real, { heightScale }), { skeleton, bones } = person, who = family + ' ' + heightScale;
+      person.setPose({});
+      const middle = list => list.sort((a, b) => a - b)[list.length >> 1], walk = planPush({ skeleton, thing: 'rollator', route: [[0, 0], [0, 4]] }), bend = [], lean = [];
+      for (let t = 0; t < walk.duration; t += .1) { const r = evaluatePush(skeleton, walk, t); bend.push(r.hands.left.elbowFlex * deg); lean.push(r.lean * deg); }
+      assert.ok(middle(bend) > 20 && middle(bend) < 34 && middle(lean) < 10, `${who}: elbows ${middle(bend)}°, lean ${middle(lean)}°`);
+      const down = planPush({ skeleton, thing: 'wheelchair', load: 72, route: [[0, 0], [0, 4]], ground: groundSlope({ pitch: -4.8, start: -3 }) });
+      for (let t = 0; t < down.duration + 1; t += .1) { const { left, right } = evaluatePush(skeleton, down, t).hands; assert.ok(left.positionError < .001 && right.positionError < .001 && left.elbowFlex * deg > 4, who + ' at ' + t); }
+      const kerb = planKerb({ skeleton, thing: 'wheelchair', load: 72 }), { lever } = kerb.thing;
+      for (let t = kerb.begin + 1; t < kerb.begin + 1.7; t += .05) {
+        const { thing } = evaluatePush(skeleton, kerb, t), tip = new Vector3(-lever.x, lever.y, lever.z).applyQuaternion(thing.quaternion).add(thing.position);
+        assert.ok(at(bones.ball_r).distanceTo(tip) < .045, `${who}: foot ${at(bones.ball_r).distanceTo(tip)} m from the lever`);
+      }
+      person.dispose();
+    }
+  }
 });

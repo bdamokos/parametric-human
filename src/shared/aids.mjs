@@ -50,7 +50,7 @@ export const aids = freeze({
     wheels: { fixed: { x: .26, z: -.27, r: .1 }, casters: { x: .25, z: .24, r: .1, trail: .04 }, rolling: .014 },
     contacts: { seat: [0, .55, .1], back: [0, .8, .3] },
     solid: [...both([.22, 0, -.37], [.3, .5, .3]), [[-.2, .5, -.02], [.2, .62, .26]], [[-.24, .1, .16], [.24, .5, .3]]],
-    handles: { type: 'grips', x: .235, y: .88, z: -.2, radius: .0165, range: [.76, 1.0], fit: 'wrist', elbow: 27, pace: .72, lean: .15, inside: true },
+    handles: { type: 'grips', x: .235, y: .88, z: -.2, radius: .0165, range: [.72, 1.0], fit: 'wrist', elbow: 24, pace: .72, lean: .15, inside: true },
     seat: { width: .4, facing: 180 }, brake: 'levers', model: 'rollator',
   },
   pram: { schema: 1, id: 'pram', label: 'Pram', mass: 13, payload: 8, com: [0, .62, .02], size: [.6, 1.1, 1.0], ...pram, model: 'pram' },
@@ -110,6 +110,7 @@ function fault(value, rule, path) {
   if (rule.type === 'number') {
     if (!Number.isFinite(value)) return say('a finite number');
     if (value <= rule.exclusiveMinimum) return say('above ' + rule.exclusiveMinimum);
+    if (value > rule.maximum) return say('at most ' + rule.maximum);
     return value < rule.minimum ? say('at least ' + rule.minimum) : null;
   }
   if (rule.type === 'array') {

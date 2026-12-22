@@ -16,8 +16,8 @@ const SET_OFF = .5;
 const GRIP = { dry: .6, wet: .35 };
 
 // Share of the balance that the trunk supplies by leaning. The hips moving
-// ahead of the feet give the rest.
-const TRUNK = .62;
+// ahead of the feet give the rest. `UPRIGHT` is the share between two handles.
+const TRUNK = .62, UPRIGHT = .2;
 // Head, arms and trunk: share of the body mass (Winter 2009), and the height
 // of its centre above the hips as a share of the leg length.
 const HAT = { mass: .678, height: .38 };
@@ -44,10 +44,12 @@ export function restingWeight(push, thing, pusher) {
 // Quasi-static balance in the direction of travel. The hand force at height h
 // turns the body back about its feet, so its weight has to move ahead of them.
 export function pushPosture(push, height, reach, thing, pusher) {
-  const ahead = (push * height + restingWeight(push, thing, pusher) * reach) / pusher.weight;
+  const pushed = push * height / pusher.weight, rested = restingWeight(push, thing, pusher) * reach / pusher.weight;
+  // Between the wheels people step in under the weight and stay upright.
+  const trunk = TRUNK * pushed + (thing.handles.inside ? UPRIGHT : TRUNK) * rested, ahead = pushed + rested;
   // Holding back, people sit into it: straight arms, the feet well ahead.
-  return { lean: Math.asin(clamp(TRUNK * ahead / (HAT.mass * HAT.height * pusher.legLength), -.17, .56)),
-    press: clamp((1 - TRUNK) * ahead * (ahead < 0 ? 1.6 : 1), -.025, .1) };
+  return { lean: Math.asin(clamp(trunk / (HAT.mass * HAT.height * pusher.legLength), -.17, .56)),
+    press: clamp((ahead - trunk) * (ahead < 0 ? 1.6 : 1), -.025, .1) };
 }
 
 // Push that keeps the thing rolling on a slope, and in a bend of the given

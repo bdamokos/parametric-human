@@ -9,9 +9,9 @@
     "schema": { "const": 1, "description": "the number of this format" },
     "id": { "type": "string" },
     "label": { "type": "string" },
-    "mass": { "$ref": "#/$defs/length", "description": "the empty mass in kg" },
+    "mass": { "$ref": "#/$defs/positive", "description": "the empty mass in kg" },
     "com": { "$ref": "#/$defs/point", "description": "the centre of mass, [x, y, z]" },
-    "size": { "$ref": "#/$defs/point", "description": "[width, height, depth]" },
+    "size": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/length" }, "description": "[width, height, depth]" },
     "payload": { "type": "number", "minimum": 0, "description": "the load that it usually carries, in kg" },
     "wheels": {
       "type": "object",
@@ -22,7 +22,7 @@
         "casters": { "$ref": "#/$defs/caster", "description": "the swivelling wheels ahead of them, with z at the kingpin" },
         "rear": { "$ref": "#/$defs/caster", "description": "swivelling wheels behind them" },
         "steered": { "$ref": "#/$defs/wheel", "description": "the wheels that a tiller turns, with z at the hub when they point ahead" },
-        "rolling": { "$ref": "#/$defs/length", "description": "the resistance on a smooth hard floor, as a share of the weight" }
+        "rolling": { "$ref": "#/$defs/positive", "description": "the resistance on a smooth hard floor, as a share of the weight" }
       }
     },
     "feet": {
@@ -76,13 +76,13 @@
         "type": { "enum": ["grips", "bar"], "description": "grips along z, or a bar across" },
         "x": { "$ref": "#/$defs/length", "description": "where a hand holds it, from the middle" },
         "y": { "$ref": "#/$defs/length" },
-        "z": { "type": "number" },
+        "z": { "$ref": "#/$defs/place" },
         "radius": { "$ref": "#/$defs/length" },
         "half": { "$ref": "#/$defs/length", "description": "half the length of a bar" },
         "range": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/length" }, "description": "the lowest and highest y of an adjustable handle" },
         "fit": { "enum": ["wrist", "elbow"], "description": "what an adjustable handle is set to: the wrist of a hanging arm, or the elbow" },
         "elbow": { "type": "number", "minimum": 0, "description": "the comfortable bend of the elbow when it rolls along" },
-        "pace": { "$ref": "#/$defs/length", "description": "the usual speed behind it, as a share of a free walk" },
+        "pace": { "$ref": "#/$defs/positive", "description": "the usual speed behind it, as a share of a free walk" },
         "lean": { "type": "number", "minimum": 0, "description": "the share of the body weight that rests on the handles" },
         "inside": { "type": "boolean", "description": "true where people walk between the wheels" }
       }
@@ -96,7 +96,7 @@
       "properties": {
         "at": { "$ref": "#/$defs/point", "description": "its pivot, [x, y, z]" },
         "height": { "$ref": "#/$defs/length", "description": "from the pivot to the top of the knob" },
-        "tilt": { "$ref": "#/$defs/length", "description": "how far it tilts, in degrees" }
+        "tilt": { "$ref": "#/$defs/positive", "description": "how far it tilts, in degrees" }
       }
     },
     "tiller": {
@@ -106,11 +106,11 @@
       "properties": {
         "at": { "$ref": "#/$defs/point", "description": "a point on the axis that it turns about" },
         "rake": { "type": "number", "description": "how far the axis leans back, in degrees" },
-        "turn": { "$ref": "#/$defs/length", "description": "how far it turns to each side, in degrees" },
+        "turn": { "$ref": "#/$defs/positive", "description": "how far it turns to each side, in degrees" },
         "grips": {
           "type": "object",
           "required": ["x", "y", "z", "radius"],
-          "properties": { "x": { "$ref": "#/$defs/length" }, "y": { "$ref": "#/$defs/length" }, "z": { "type": "number" }, "radius": { "$ref": "#/$defs/length" } }
+          "properties": { "x": { "$ref": "#/$defs/length" }, "y": { "$ref": "#/$defs/length" }, "z": { "$ref": "#/$defs/place" }, "radius": { "$ref": "#/$defs/length" } }
         }
       }
     },
@@ -119,9 +119,9 @@
       "description": "a motor on the fixed wheels",
       "required": ["speed", "acceleration", "braking"],
       "properties": {
-        "speed": { "$ref": "#/$defs/length", "description": "the top speed in m/s" },
-        "acceleration": { "$ref": "#/$defs/length", "description": "in m/s²" },
-        "braking": { "$ref": "#/$defs/length", "description": "in m/s²" }
+        "speed": { "$ref": "#/$defs/positive", "description": "the top speed in m/s" },
+        "acceleration": { "$ref": "#/$defs/positive", "description": "in m/s²" },
+        "braking": { "$ref": "#/$defs/positive", "description": "in m/s²" }
       }
     },
     "support": {
@@ -140,7 +140,7 @@
           }
         },
         "shaft": { "$ref": "#/$defs/length", "description": "the radius of the tube" },
-        "elbow": { "$ref": "#/$defs/length", "description": "the bend of the elbow that its height is set to" },
+        "elbow": { "$ref": "#/$defs/positive", "description": "the bend of the elbow that its height is set to" },
         "beside": {
           "type": "object",
           "description": "where the tip rests",
@@ -183,12 +183,14 @@
     "support": { "required": ["feet"] }
   },
   "$defs": {
-    "length": { "type": "number", "exclusiveMinimum": 0 },
-    "point": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+    "positive": { "type": "number", "exclusiveMinimum": 0 },
+    "length": { "type": "number", "exclusiveMinimum": 0, "maximum": 3, "description": "in metres" },
+    "place": { "type": "number", "minimum": -3, "maximum": 3, "description": "in metres" },
+    "point": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/place" } },
     "spot": {
       "type": "object",
       "required": ["x", "y", "z"],
-      "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "z": { "type": "number" } }
+      "properties": { "x": { "$ref": "#/$defs/place" }, "y": { "$ref": "#/$defs/place" }, "z": { "$ref": "#/$defs/place" } }
     },
     "sides": {
       "type": "object",
@@ -199,18 +201,18 @@
       "type": "object",
       "required": ["x", "z", "r"],
       "properties": {
-        "x": { "type": "number", "minimum": 0, "description": "from the middle" },
-        "z": { "type": "number", "description": "ahead of the origin" },
-        "r": { "$ref": "#/$defs/length", "description": "the radius" }
+        "x": { "type": "number", "minimum": 0, "maximum": 3, "description": "from the middle, in metres" },
+        "z": { "$ref": "#/$defs/place", "description": "ahead of the origin, in metres" },
+        "r": { "$ref": "#/$defs/length", "description": "the radius in metres" }
       }
     },
     "caster": {
       "type": "object",
       "required": ["x", "z", "r", "trail"],
       "properties": {
-        "x": { "type": "number", "minimum": 0, "description": "from the middle" },
-        "z": { "type": "number", "description": "ahead of the origin" },
-        "r": { "$ref": "#/$defs/length", "description": "the radius" },
+        "x": { "type": "number", "minimum": 0, "maximum": 3, "description": "from the middle, in metres" },
+        "z": { "$ref": "#/$defs/place", "description": "ahead of the origin, in metres" },
+        "r": { "$ref": "#/$defs/length", "description": "the radius in metres" },
         "trail": { "$ref": "#/$defs/length", "description": "how far the wheel runs behind the kingpin" }
       }
     }

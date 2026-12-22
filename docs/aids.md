@@ -42,7 +42,7 @@ The power chair and the three-wheel scooter reach 1.79 m/s and the four-wheel sc
 
 [aid.schema.json](../aid.schema.json) describes every field and ships with the package as `parametric-human/aid.schema.json`. The number in `schema` stays the same when a field is added and goes up when one changes its meaning.
 
-`readAid(record)` checks a record and fills in what is optional. It says what is wrong, for example `Trolley: wheels.fixed.r should be above 0, the radius; it is 0`. Solvers ask for the ability that they need: a pram in `planPropel` gives ``Pram has no `rims` ``.
+`readAid(record)` checks a record and fills in what is optional. It says what is wrong, for example `Trolley: wheels.fixed.r should be above 0, the radius in metres; it is 0`, and it refuses lengths over 3 m, which are usually centimetres. Solvers ask for the ability that they need: a pram in `planPropel` gives ``Pram has no `rims` ``.
 
 ## Describe your own
 
