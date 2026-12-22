@@ -14,6 +14,7 @@ export { typicalWalker } from './walker.mjs';
 export {
   createFacialExpressionEngine, planFacialExpression, sampleFacialExpression, FACIAL_EMOTIONS, FACIAL_EXPRESSION_KEYS,
 } from './facial-expression.mjs';
+export { articulate, VISEMES } from './articulation.mjs';
 export { sampleBreathing, stepBreathing } from './breathing.mjs';
 export {
   SOFT_TISSUE_REGIONS, sampleSoftTissue, compressSoftTissue, pressureForIndentation, solveSoftTissue, createTissueMotion,

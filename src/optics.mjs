@@ -2,9 +2,9 @@ import { Mesh } from 'three';
 import { attachMesh } from './attach.mjs';
 import { contract } from './contract.mjs';
 import { finite, worldPoint } from './math.mjs';
+import { eyeShape } from './optics/anatomy.mjs';
 import { fitGlobe } from './optics/globe.mjs';
 import { fitLids } from './optics/lids.mjs';
-import { studioLight } from './optics/pigment.mjs';
 
 function pupilSize(value) {
   finite(value, 'pupilSize');
@@ -17,7 +17,7 @@ function pupilSize(value) {
 export function installOptics(figure, recipe) {
   const rest = pupilSize(recipe.pupilSize === undefined ? .45 : recipe.pupilSize);
   const cleanup = [], resources = new Set(), movers = [];
-  let previous, light, trace;
+  let previous, lids;
   function own(resource) {
     resources.add(resource);
     return resource;
@@ -50,30 +50,44 @@ export function installOptics(figure, recipe) {
     previous = size;
     return { pupilSize: size };
   }
+  function restore() {
+    lids?.contact.restore();
+  }
 
   try {
-    const pivots = figure.bones.eye_l && figure.bones.eye_r;
-    const detailed = figure.detail.textures && figure.quality !== 'low' && Boolean(pivots);
-    const tools = { add, own, release, environment: () => light ??= own(studioLight()) };
+    figure.root.updateMatrixWorld(true);
+    const tools = { add, own, release };
+    const shape = figure.meta.eyes && eyeShape(figure.meta.eyes);
+    let live;
     for (const [level, meshes] of figure.lod.entries()) {
       const globe = meshes.find(mesh => mesh.material.name === contract.asset.materials.eyes);
-      if (!globe || !figure.meta.eyes) continue;
-      const move = fitGlobe(figure, recipe, globe, detailed && !level, tools);
-      if (move) movers.push(move);
+      if (!globe || !shape) continue;
+      const eye = fitGlobe(figure, recipe, globe, shape, figure.detail.textures && !level, tools);
+      movers.push(eye.dilate);
+      live ??= eye.material;
     }
-    if (detailed) trace = fitLids(figure, tools);
+    if (shape) lids = fitLids(figure, shape, live?.userData.eye, tools);
     // Plugins can inspect the fitted surfaces before the first pose.
     update({});
-    trace?.();
+    lids?.pose();
   } catch (error) {
     dispose();
     throw error;
   }
 
   return {
-    update,
-    afterPose(state) {
-      trace?.(state.gaze);
+    // Put the lids back to the skin's own shape, as before the first pose.
+    restore,
+    update(entry) {
+      restore();
+      return update(entry);
+    },
+    afterPose() {
+      lids?.pose();
+    },
+    // A pose switches to LOD0 to measure. Lids only care about what is drawn.
+    setLOD(level, display = level) {
+      lids?.show(display);
     },
     dispose,
   };

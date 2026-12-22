@@ -58,6 +58,21 @@ def reduce(source, name, offsets, target):
     return obj, result
 
 
+def relax(obj, offsets, share):
+    """Even out the offsets where `share` is 1, in place, so that triangles
+    move together instead of folding."""
+    ends = np.empty(2*len(obj.data.edges), int)
+    obj.data.edges.foreach_get('vertices', ends)
+    a, b = ends.reshape(-1, 2).T
+    count = np.bincount(ends, minlength=len(obj.data.vertices))[:, None].clip(1)
+    for offset in offsets.values():
+        for _ in range(12):
+            total = np.zeros_like(offset)
+            np.add.at(total, a, offset[b])
+            np.add.at(total, b, offset[a])
+            offset += share[:, None]*(total/count-offset)
+
+
 def add_keys(obj, offsets):
     base = coordinates(obj.data.vertices).astype(float)
     obj.shape_key_add(name='Basis', from_mix=False)

@@ -7,12 +7,13 @@ import {
 import { contract } from '../../src/contract.mjs';
 import { aids } from '../../src/shared/aids.mjs';
 
-const { bones: parents, helpers, gazePivots } = contract.skeleton;
+const { bones: parents, helpers, gazePivots, articulators } = contract.skeleton;
 const up = new Vector3(0, 1, 0);
 
 function jointPositions() {
   const at = { Root: [0, 0, 0], pelvis: [0, .93, 0], spine_01: [0, 1.0, 0], spine_02: [0, 1.12, 0], spine_03: [0, 1.25, -.01],
-    neck_01: [0, 1.46, -.02], head: [0, 1.56, 0] };
+    neck_01: [0, 1.46, -.02], head: [0, 1.56, 0], jaw: [0, 1.6, .03],
+    tongue_01: [0, 1.55, .05], tongue_02: [0, 1.56, .06], tongue_03: [0, 1.56, .08], tongue_04: [0, 1.56, .09] };
   const fingers = { thumb: [.02, .04], index: [0, .03], middle: [0, .01], ring: [0, -.01], pinky: [0, -.03] };
   for (const [s, k] of [['l', 1], ['r', -1]]) {
     Object.assign(at, {
@@ -23,6 +24,7 @@ function jointPositions() {
     for (const [name, [lift, z]] of Object.entries(fingers)) for (let i = 1; i <= 3; i++) {
       at[name + '_0' + i + '_' + s] = [(.56 + .025 * i) * k, 1.04 - .022 * i + lift, .05 + z];
     }
+    for (const name of ['ring', 'pinky']) at[name + '_metacarpal_' + s] = [.55 * k, 1.045, .05 + .6 * fingers[name][1]];
   }
   for (const [name, { follows }] of Object.entries(helpers)) at[name] = at[follows];
   return Object.fromEntries(Object.entries(at).map(([name, p]) => [name, new Vector3(...p)]));
@@ -41,7 +43,7 @@ function jointRotation(name, at) {
 export function syntheticHuman({ family = 'female', variant = 'standard', extraIdentity = [], extraExpression = [] } = {}) {
   const at = jointPositions(), bones = {}, scene = new Group();
   const tree = { ...parents };
-  for (const [name, { parent }] of Object.entries({ ...helpers, ...gazePivots })) tree[name] = parent;
+  for (const [name, { parent }] of Object.entries({ ...helpers, ...gazePivots, ...articulators })) tree[name] = parent;
   for (const [name, parent] of Object.entries(tree)) {
     const bone = bones[name] = new Bone(), host = bones[parent] ?? scene;
     bone.name = name;
