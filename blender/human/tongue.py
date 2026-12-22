@@ -1,7 +1,6 @@
 """The tongue: one closed surface around a chain of four joints.
 
-In the frame of `oral.py`, in millimetres. Lengths and widths follow the MRI
-averages in docs/mouth.md. The rest shape lies behind the lower incisors and
+In the frame of `oral.py`, in millimetres. The rest shape lies behind the lower incisors and
 fills the arch of the lower teeth.
 """
 import numpy as np

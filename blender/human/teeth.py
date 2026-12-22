@@ -15,7 +15,7 @@ UPPER = ((8.5, 10.5, 7), (6.5, 9, 6), (7.5, 10, 8), (7, 8.5, 9), (7, 8.5, 9), (1
 LOWER = ((5, 9, 6), (5.5, 9.5, 6.5), (7, 11, 7.5), (7, 8.5, 7.5), (7, 8, 8), (11, 7.5, 10.5), (10.5, 7, 10))
 # Buccal tilt of the crown and how far each tip stands above the bite plane.
 TILT = {1: (17, 15, 8, 2, 0, -4, -8), -1: (13, 10, 4, -4, -9, -14, -18)}
-STEP = {1: (0, .7, -.2, .3, .3, .3, .4), -1: (0, 0, -.5, .2, .3, .3, .3)}
+STEP = {1: (0, .55, .1, .3, .3, .3, .4), -1: (0, 0, -.5, .2, .3, .3, .3)}
 # Cusps as (mesial, buccal, height) in shares of the crown.
 CUSPS = {
     'premolar1': ((0, .30, 0), (0, -.30, -1.0)), 'premolar2': ((0, .29, 0), (0, -.29, -.5)),
@@ -68,7 +68,7 @@ def crown(kind, jaw, size, around, rows, caps):
     def relief(m, b):
         """Height of the biting surface over the plane through the tip."""
         if kind == 'canine':
-            return -(.34*np.abs(m-.02*width)+.06*m*m/width)
+            return -(.26*np.abs(m-.02*width)+.06*m*m/width)
         if front:
             # The distal corner is rounder than the mesial one.
             corner = np.where(m > 0, .55, 1.0)*np.abs(2*m/width)**4.5

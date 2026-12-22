@@ -143,13 +143,23 @@ class Chart:
         top = rest[self.ring, 2][np.sin(angle) > .8].mean() > rest[self.ring, 2][np.sin(angle) < -.8].mean()
         return angle if top else -angle
 
-    def uv(self, count):
-        """Chart coordinates for every source vertex. Far skin sits at (9, 9)."""
-        out = np.full((count, 2), 9.)
-        ok = self.known & (self.d < 58)
+    def plane(self, count):
+        """Chart coordinates about the middle of the mouth, for every source vertex."""
+        out = np.tile([0., 0, 9], (count, 1))
+        ok = self.known
         radius = 1+np.maximum(self.d[ok], -.9*SPAN)/SPAN
-        out[self.ids[ok]] = .5+.25*self.wave[ok]*radius[:, None]
+        out[self.ids[ok]] = np.column_stack((.25*self.wave[ok]*radius[:, None], np.zeros(ok.sum())))
         return out
+
+
+def write(obj, plane):
+    """Store the chart as a second UV set. Skin beyond its reach sits at (9, 9)."""
+    near = (np.hypot(*plane[:, :2].T) < .25*(1+58/SPAN)) & (plane[:, 2] < 1e-6)
+    uv = np.where(near[:, None], .5+plane[:, :2], 9)
+    corners = np.empty(len(obj.data.loops), int)
+    obj.data.loops.foreach_get('vertex_index', corners)
+    layer = obj.data.uv_layers.get('Lips') or obj.data.uv_layers.new(name='Lips', do_init=False)
+    layer.uv.foreach_set('vector', uv[corners].astype(np.float32).ravel())
 
 
 def normals(source, xyz):
@@ -238,9 +248,15 @@ def targets(ctx):
     lip = Lips(ctx)
     c, k, p = lip.chart, lip.k, lip.p
     jaw = ctx.expression['jaw_open']
-    drop = jaw[c.ids]
     zero = np.zeros_like(p)
     middle, soft = lip.body(4), lip.body(2)
+    # A wide jaw stretches the lower lip down over the teeth it has to clear.
+    lower = ctx.source.groups['helper-lower-teeth']
+    wide = np.linalg.norm(jaw[lower], axis=1).max()
+    stretch = lip.full(lip.push(lip.near(15, 24)*lip.low, up=-2.4*lip.body(5)))
+    for name in ('jaw_open', 'expr_jaw_drop'):
+        ctx.expression[name] += stretch*(np.linalg.norm(ctx.expression[name][lower], axis=1).max()/wide)
+    drop = jaw[c.ids]
     out = {}
 
     # Undo what the jaw does to the lips. The runtime scales it to the opening.
@@ -249,7 +265,7 @@ def targets(ctx):
     out['expr_lip_seal'] = lip.full(near*(.74*lip.low-.26*lip.top)[:, None]*gap)
 
     # The lower lip slides back under the upper teeth. The jaw makes room.
-    part = .17
+    part = .21
     lower, upper = lip.near(16, 30), lip.near(12, 24)
     move = lip.roll(zero, 38, -1, lower*middle)
     move += lip.push(lower*lip.low*middle, forward=-5.6, up=1.2)

@@ -39,13 +39,21 @@ export function skinMaterial(source, detail) {
   return material;
 }
 
+// Surfaces under a film of saliva. The roughness is that of the tissue, the
+// clear coat is the liquid on it.
+const wet = {
+  Human_teeth: { roughness: .3, ior: 1.6, clearcoat: .7, clearcoatRoughness: .08 },
+  Human_gums: { roughness: .42, ior: 1.4, clearcoat: .8, clearcoatRoughness: .14 },
+  Human_tongue: { roughness: .5, ior: 1.4, clearcoat: .55, clearcoatRoughness: .24 },
+  Human_throat: { roughness: .45, ior: 1.4, clearcoat: .7, clearcoatRoughness: .2 },
+};
+
 export function faceMaterial(source, detail) {
-  if (!detail.textures || !['Human_teeth', 'Human_tongue'].includes(source.name)) return source.clone();
-  const enamel = source.name === 'Human_teeth';
-  const material = new MeshPhysicalMaterial({
-    name: source.name, map: source.map, color: source.color, side: source.side,
-    roughness: enamel ? .27 : .39, clearcoat: enamel ? .58 : .38, clearcoatRoughness: .12, ior: enamel ? 1.52 : 1.34,
-  });
+  if (!detail.textures || !Object.hasOwn(wet, source.name)) return source.clone();
+  const material = new MeshPhysicalMaterial(wet[source.name]);
+  for (const name of ['name', 'map', 'normalMap', 'vertexColors', 'side']) material[name] = source[name];
+  material.color.copy(source.color);
+  material.normalScale.copy(source.normalScale);
   return material;
 }
 

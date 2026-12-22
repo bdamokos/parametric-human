@@ -8,6 +8,7 @@ const channels = [
   'smile_social_l', 'smile_social_r', 'upper_lip_raise_l', 'upper_lip_raise_r',
   'lip_press', 'upper_lid_raise', 'inner_brow_raise', 'chin_frown',
   'nose_wrinkle', 'jaw_drop', 'lip_stretch', 'dimpler_smirk_l', 'dimpler_smirk_r', 'lid_tighten',
+  'lip_roll', 'lower_lip_depress', 'cheek_puff_l', 'cheek_puff_r',
 ];
 export const FACIAL_EXPRESSION_KEYS = Object.freeze(channels.map(name => 'expr_' + name));
 const unit = x => Math.max(0, Math.min(1, x));
@@ -35,11 +36,11 @@ function randomStream(seed) {
 
 // A cause biases the mixture. It cannot be inferred from the visible face.
 const leaks = {
-  mixed:     { lip: .76, brow: .66, press: .70, lid: .28, chin: .38, knit: .20 },
-  revulsion: { lip: .97, brow: .23, press: .32, lid: .16, chin: .47, knit: .26 },
-  worry:     { lip: .23, brow: .94, press: .46, lid: .58, chin: .25, knit: .33 },
-  bite_back: { lip: .19, brow: .34, press: .97, lid: .10, chin: .52, knit: .20 },
-  disagree:  { lip: .34, brow: .27, press: .65, lid: .15, chin: .84, knit: .66 },
+  mixed:     { lip: .76, brow: .66, press: .70, lid: .28, chin: .38, knit: .20, roll: .12 },
+  revulsion: { lip: .97, brow: .23, press: .32, lid: .16, chin: .47, knit: .26, roll: .00 },
+  worry:     { lip: .23, brow: .94, press: .46, lid: .58, chin: .25, knit: .33, roll: .10 },
+  bite_back: { lip: .19, brow: .34, press: .97, lid: .10, chin: .52, knit: .20, roll: .62 },
+  disagree:  { lip: .34, brow: .27, press: .65, lid: .15, chin: .84, knit: .66, roll: .10 },
 };
 
 function displayPlan(state, seed) {
@@ -107,6 +108,7 @@ function displayAt(p, t) {
   expressions.expr_inner_brow_raise = unit(weights.brow * (brow + .18 * cover) * intensity);
   expressions.expr_brow_furrow = unit(weights.knit * brow * intensity);
   expressions.expr_lip_press = unit(weights.press * (press + .4 * cover) * intensity + .29 * gaze * d);
+  expressions.expr_lip_roll = unit(weights.roll * (press + .3 * cover) * intensity);
   expressions.expr_chin_frown = unit(weights.chin * (press + .28 * cover) * intensity);
   expressions.expr_nostril_flare = .26 * weights.lip * intensity * leak(0);
   expressions.expr_jaw_clench = .22 * p.stiffness * d * strain;
@@ -168,30 +170,30 @@ const scores = {
   tender_empathy: pose(1.65, { inner_brow_raise: .52, brow_furrow: .14, lid_tighten: .26,
     smile_duchenne: .24, lip_part: .1 }, -2, 1, -7, 3, 1.24),
   holding_back_tears: pose(1.15, { inner_brow_raise: .72, brow_furrow: .28, lid_tighten: .6,
-    chin_frown: .5, lip_press: .74, nostril_flare: .22 }, 5, -3, 2, -2, 1.85),
+    chin_frown: .5, lip_press: .6, lip_roll: .42, nostril_flare: .22 }, 5, -3, 2, -2, 1.85),
   sleepy_yawn: pose(.68, { jaw_drop: .82, lip_part: .12, lid_tighten: .94, nose_wrinkle: .16,
     brow_furrow: .2, neck_strain: .14, nostril_flare: .16 }, -6, 1, -4, -7, .55),
   steely_focus: pose(.75, { brow_furrow: .6, lid_tighten: .56, lip_press: .36,
-    jaw_clench: .38, neck_strain: .05 }, 1, 0, 0, 4, .48),
+    jaw_clench: .38, neck_strain: .05, lip_roll: .12 }, 1, 0, 0, 4, .48),
   simmering_irritation: pose(.92, { brow_furrow: .52, lid_tighten: .36, lip_press: .46,
-    jaw_clench: .34, nostril_flare: .34, upper_lip_raise_l: .12 }, -2, -7, 2, 2, .78),
+    jaw_clench: .34, nostril_flare: .34, upper_lip_raise_l: .12, lip_roll: .22 }, -2, -7, 2, 2, .78),
   flared_anger: pose(.26, { brow_furrow: .86, upper_lid_raise: .34, lid_tighten: .4,
     upper_lip_raise_l: .42, upper_lip_raise_r: .36, nostril_flare: .62, jaw_clench: .5,
-    neck_strain: .26, lip_part: .24 }, 3, 0, 0, 6, .47),
+    neck_strain: .26, lip_part: .24, lower_lip_depress: .5 }, 3, 0, 0, 6, .47),
   dry_contempt: pose(.63, { dimpler_smirk_l: .82, upper_lip_raise_l: .28,
     lid_tighten: .36, brow_furrow: .12, lip_press: .12 }, -3, 6, 3, -4, .86),
   apprehensive_fear: pose(.28, { inner_brow_raise: .66, brow_raise: .4, brow_furrow: .24,
-    upper_lid_raise: .82, lip_stretch: .46, jaw_drop: .08, lip_part: .16, neck_strain: .18 },
+    upper_lid_raise: .82, lip_stretch: .46, jaw_drop: .08, lip_part: .16, neck_strain: .18, lower_lip_depress: .3 },
     3, -7, 2, 2, 1.46),
   disgust_cringe: pose(.38, { nose_wrinkle: .84, upper_lip_raise_l: .6, upper_lip_raise_r: .5,
-    brow_furrow: .44, lid_tighten: .58, chin_frown: .22 }, -4, 5, -4, -5, 1.32),
+    brow_furrow: .44, lid_tighten: .58, chin_frown: .22, lower_lip_depress: .26 }, -4, 5, -4, -5, 1.32),
   bittersweet: pose(1.55, { smile_duchenne: .5, smile_social_l: .1, smile_social_r: .06,
     inner_brow_raise: .64, brow_furrow: .16, lip_press: .16, lid_tighten: .26 }, -6, 3, 4, 3, 1.22),
   nervous_laughter: pose(.43, { smile_duchenne: .26, smile_social_l: .36, smile_social_r: .28,
     inner_brow_raise: .46, upper_lid_raise: .36, lip_stretch: .24, jaw_drop: .14, lip_part: .3,
     upper_lip_raise_l: .3, upper_lip_raise_r: .26 }, -4, 6, -3, 2, 1.75),
   fond_exasperation: pose(.94, { smile_duchenne: .38, smile_social_l: .2, dimpler_smirk_l: .3,
-    brow_furrow: .22, brow_raise: .42, inner_brow_raise: .4, lid_tighten: .22, lip_press: .14 }, 10, -5, 6, -3, 1.1, .65),
+    brow_furrow: .22, brow_raise: .42, inner_brow_raise: .4, lid_tighten: .22, lip_press: .14, cheek_puff_l: .55, cheek_puff_r: .4 }, 10, -5, 6, -3, 1.1, .65),
 };
 export const FACIAL_EMOTIONS = Object.freeze(Object.keys(scores));
 
@@ -267,7 +269,7 @@ function evaluate(plan, elapsed, from) {
     const rise = ramp(0, score.rise, t);
     const late = ramp(0, score.rise, t - plan.stagger);
     release += weight * rise;
-    let envelope = 1, jaw = 1, nod = 0;
+    let envelope = 1, jaw = 1, cheeks = 1, nod = 0;
     const gain = weight * intensity * rise;
     if (name === 'belly_laugh' || name === 'nervous_laughter') {
       // Short expiratory bursts with a slower intake between groups.
@@ -289,11 +291,13 @@ function evaluate(plan, elapsed, from) {
       if (shock) jaw = envelope = 1 - .76 * ramp(.34, 1.32, t);
     } else if (name === 'quiet_melancholy' || name === 'fond_exasperation') {
       breathCue.sigh += gain * ramp(.8, 1.6, t) * (1 - ramp(1.6, 3.2, t));
+      // Air fills the cheeks, then the sigh empties them.
+      cheeks = 1 - .9 * ramp(1.25, 2.1, t);
     }
     for (const { index, mirror, trailing, value } of score.weights) {
       const target = side < 0 ? mirror : index;
       const onset = trailing ? late : rise;
-      const motion = channels[index] === 'jaw_drop' ? jaw : envelope;
+      const motion = channels[index] === 'jaw_drop' ? jaw : channels[index].startsWith('cheek_puff') ? cheeks : envelope;
       expressions[FACIAL_EXPRESSION_KEYS[target]] += weight * intensity * onset * value * motion;
     }
     const w = gain * envelope;
@@ -334,7 +338,7 @@ function evaluate(plan, elapsed, from) {
 // during transitions, so a change of camera cannot alter future motion.
 const subtle = new Set(['lip_pout_bite', 'jaw_clench', 'nostril_flare', 'neck_strain', 'lip_press',
   'chin_frown', 'upper_lip_raise_l', 'upper_lip_raise_r', 'nose_wrinkle', 'dimpler_smirk_l',
-  'dimpler_smirk_r', 'lid_tighten'].map(key => 'expr_' + key));
+  'dimpler_smirk_r', 'lid_tighten', 'lip_roll', 'lower_lip_depress', 'cheek_puff_l', 'cheek_puff_r'].map(key => 'expr_' + key));
 
 function visibility(frame, pixelHeight) {
   const height = finite(pixelHeight);

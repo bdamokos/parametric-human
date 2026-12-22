@@ -2,7 +2,7 @@
 // takes the place of a search through several thousand triangles.
 import { Vector3 } from 'three';
 
-const STEP = 1, AXES = { front: [0, 2, 1], edge: [0, 1, 2] };
+const STEP = 1, RIM = 20, AXES = { front: [0, 2, 1], edge: [0, 1, 2] };
 
 // `front`: how far forward the surface reaches over (x, up).
 // `edge`: how far the surface reaches towards the bite over (x, back).
@@ -57,6 +57,36 @@ class HeightMap {
   }
 }
 
+// The biting edge of the front teeth: the lowest point of the row at each
+// millimetre across. The edge itself is thinner than the grid of the maps.
+class Rim {
+  constructor() {
+    this.back = new Float32Array(2 * RIM + 1);
+    this.height = new Float32Array(2 * RIM + 1).fill(Infinity);
+  }
+
+  add(p, q) {
+    if (p[0] > q[0]) [p, q] = [q, p];
+    for (let i = Math.max(-RIM, Math.ceil(p[0])); i <= Math.min(RIM, Math.floor(q[0])); i++) {
+      const t = q[0] > p[0] ? (i - p[0]) / (q[0] - p[0]) : 0, a = p[1] + t * (q[1] - p[1]), h = p[2] + t * (q[2] - p[2]);
+      if (a < 18 && h < this.height[i + RIM]) [this.back[i + RIM], this.height[i + RIM]] = [a, h];
+    }
+  }
+
+  // A lip spans the notches between the teeth.
+  smooth() {
+    const { back, height } = this, over = (list, i, reach) => list.slice(Math.max(0, i - reach), i + reach + 1);
+    const low = height.map((_, i) => Math.min(...over(height, i, 3)));
+    const mean = list => list.map((_, i) => over(list, i, 2).reduce((sum, v, k, all) => sum + v / all.length, 0));
+    Object.assign(this, { height: mean(low), back: mean(back) });
+  }
+
+  at(x) {
+    const u = Math.min(2 * RIM - 1e-3, Math.max(0, x + RIM)), i = u | 0, t = u - i, { back, height } = this;
+    return [back[i] + t * (back[i + 1] - back[i]), height[i] + t * (height[i + 1] - height[i])];
+  }
+}
+
 export function heightMap(parts, toMouth, headIndex) {
   const maps = {};
   for (const [jaw, sign] of [['upper', -1], ['lower', 1]]) {
@@ -66,7 +96,7 @@ export function heightMap(parts, toMouth, headIndex) {
       edge: new HeightMap([-34, -8], [34, 56], sign),
     };
   }
-  const p = new Vector3();
+  const p = new Vector3(), rim = maps.upper.rim = new Rim();
   for (const { mesh, positions } of parts) {
     const { index, attributes: { skinIndex, skinWeight } } = mesh.geometry, count = positions.length / 3;
     const points = new Float32Array(positions.length), upper = new Uint8Array(count);
@@ -82,8 +112,13 @@ export function heightMap(parts, toMouth, headIndex) {
       // Of the soft parts only the veil counts, as the end of the palate.
       const soft = mesh.material.name === 'Human_throat';
       if (soft && ids.some(i => points[3 * i + 2] < 3 || points[3 * i + 1] > 64)) continue;
+      if (own === maps.upper && ids.some(i => points[3 * i + 2] < 3)) {
+        const face = ids.map(i => points.subarray(3 * i, 3 * i + 3));
+        face.forEach((a, k) => rim.add(a, face[(k + 1) % 3]));
+      }
       for (const kind of ['front', 'edge']) own[kind].add(...ids.map(i => pick(i, AXES[kind])));
     }
   }
+  rim.smooth();
   return maps;
 }

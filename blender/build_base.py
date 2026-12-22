@@ -103,16 +103,16 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
         appearance = skin.apply(source, body, surface, assets, quality, ctx.lips)
         appearance['assetIds'].extend(['bluegreen', *features.asset_ids(ctx), 'long01'])
         appearance['hairSample'] = features.hair_sample(assets)
-    chart = ctx.lips.uv(len(ctx.rest))[source.body]
-    corners = np.concatenate([np.asarray(f) for f in source.faces])
-    body.data.uv_layers.new(name='Lips', do_init=False).uv.foreach_set('vector', chart[corners].astype(np.float32).ravel())
+    chart = ctx.lips.plane(len(ctx.rest))[source.body]
+    lips.write(body, chart)
     if quality != 'low':
         body.data.uv_layers.active = body.data.uv_layers['UVMap']
     rig.skin(body, *rig.weights(source, ctx.rest, joints))
     balls = [eyes.build(ctx.eyes, 'LOD0_eyes', 32), eyes.build(ctx.eyes, 'LOD1_eyes', 16)]
     if quality != 'low':
         eyes.texture(balls, ctx.eyes, white, assets)
-    low, low_offsets = mesh.reduce(body, 'LOD1_body', offsets, ASSET['lod1MaxTriangles']-mesh.triangles(balls[1])-40)
+    low, low_offsets = mesh.reduce(body, 'LOD1_body', {**offsets, 'chart': chart}, ASSET['lod1MaxTriangles']-mesh.triangles(balls[1])-40)
+    lips.write(low, low_offsets.pop('chart'))
     mesh.add_keys(body, offsets)
     mesh.add_keys(low, low_offsets)
     for ball in balls:

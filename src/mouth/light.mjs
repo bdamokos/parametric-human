@@ -14,7 +14,7 @@ float mouthLight() {
   if (back <= 0.0) return 1.0;
   vec2 low = mouthOpening.xy - mouthOpening.zw - vMouth.xz, high = mouthOpening.xy + mouthOpening.zw - vMouth.xz;
   vec2 seen = 0.5 * (high / sqrt(high * high + back * back) - low / sqrt(low * low + back * back));
-  return pow(max(0.0, seen.x * seen.y), 0.7);
+  return pow(max(0.0, seen.x * seen.y), 0.9);
 }`;
 
 export function lightMouth(figure, toMouth, levels) {
@@ -46,7 +46,7 @@ export function lightMouth(figure, toMouth, levels) {
           {
             float seen = mouthLight();
             ${lining ? 'seen = mix(1.0, seen, smoothstep(-1.0, -5.0, vMouth.w));' : ''}
-            float direct = sqrt(seen);
+            float direct = pow(seen, 0.7);
             // What the walls throw back is red.
             vec3 around = vec3(seen) + (1.0 - seen) * seen * vec3(0.55, 0.12, 0.09);
             reflectedLight.directDiffuse *= direct;
@@ -79,7 +79,7 @@ export function lightMouth(figure, toMouth, levels) {
     }
     if (!area) return void opening.value.set(0, 0, 1e-3, 1e-3);
     const slope = Math.max(-3, Math.min(0, (front - lower) / Math.max(4, top - low)));
-    plane.value.set((front + lower) / 2 + 2.5, slope);
+    plane.value.set((front + lower) / 2 + 4.5, slope);
     // Keep the area: an ellipse fills less than its box.
     const fill = Math.sqrt(Math.min(1, area / ((right - left) * (top - low))));
     opening.value.set((left + right) / 2, (top + low) / 2, fill * (right - left) / 2, fill * (top - low) / 2);

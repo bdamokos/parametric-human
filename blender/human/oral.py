@@ -363,7 +363,7 @@ def build(ctx, quality):
         points, faces, colour, drop = throat(1)
         mat = mesh.material('Human_throat', (.42, .115, .095), .38, vertex_color=True)
         flat = np.column_stack((.5+points[:, 0]/60, .5+points[:, 2]/80))
-        objects.append(surface(ctx, 'LOD0_throat', points, faces, mat, flat, colour, {'head': 1-.8*drop, 'jaw': .8*drop}))
+        objects.append(surface(ctx, 'LOD0_throat', points, faces, mat, flat, colour, {'head': 1-drop, 'jaw': drop}))
     objects.append(light(ctx))
     return objects
 
@@ -432,6 +432,9 @@ def light(ctx):
         quads = [[i[r, c], i[r, c+1], i[r+1, c+1], i[r+1, c]] for r in range(len(keep)-1) for c in range(m-1) if r != 3]
         if jaw > 0:
             quads = [q[::-1] for q in quads]
+        # The simplified skin cuts corners, so the bone keeps well behind it.
+        limit = lips.cover(ctx, sheet[:3, :, 0].ravel(), sheet[:3, :, 2].ravel()).reshape(3, m)+6
+        sheet[:3, :, 1] = np.where(abs(sheet[:3, :, 0]) < 28, np.maximum(sheet[:3, :, 1], limit), sheet[:3, :, 1])
         tone = np.outer(np.repeat(shade.reshape(rows, m)[keep, 0], m), (.42, .135, .115))
         add(sheet.reshape(-1, 3), quads, tone, float(jaw < 0))
     xyz, quads, _, shade, chain = tongue.build(9, 8)

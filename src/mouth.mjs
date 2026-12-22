@@ -6,6 +6,7 @@ import { BufferAttribute, Matrix4, Quaternion, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { releaseShared, shareGeometry } from './geometry.mjs';
 import { prepareLips, SEAL, solveLips, writeLips } from './mouth/lips.mjs';
+import { filmMouth } from './mouth/film.mjs';
 import { heightMap } from './mouth/maps.mjs';
 import { lightMouth } from './mouth/light.mjs';
 import { createTongue } from './mouth/tongue.mjs';
@@ -71,6 +72,7 @@ export function createMouth(figure) {
     });
     levels.push(prepareLips(mesh, fitted(mesh, identity), targets.expression, toMouth, level));
   }
+  filmMouth(lod[0]);
   const light = lightMouth(figure, toMouth, levels);
   const tongue = createTongue({
     figure, rests, posed, toMouth, frame, maps, fitted: mesh => fitted(mesh, identity),

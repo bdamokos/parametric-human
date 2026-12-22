@@ -4,6 +4,7 @@
 // flattens against them.
 import { BufferAttribute, Matrix4, Vector3 } from 'three';
 import { releaseShared, shareGeometry } from '../geometry.mjs';
+import { smooth } from './lips.mjs';
 
 const { abs, max, min, hypot } = Math;
 const YIELD = 2.6; // mm
@@ -99,17 +100,21 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
 
   const ridges = { upper: maps.upper.edge.widened(2, 3.5), lower: maps.lower.edge.widened(2, 3.5) };
 
-  function solve(posture, jaw) {
+  function solve(asked, jaw) {
     const e = jaw.elements, c = e[5], s = e[6], ty = e[13], tz = e[14];
     const onJaw = ([a, h]) => [c * a - s * h + ty, s * a + c * h + tz];
     const own = (a, h) => [c * (a - ty) + s * (h - tz), -s * (a - ty) + c * (h - tz)];
     let total = 0;
-    for (const name in posture) {
+    for (const name in asked) {
       if (!shapes[name]) throw new RangeError('Unknown tongue posture ' + name);
-      const w = posture[name];
+      const w = asked[name];
       if (!(w >= 0 && w <= 1)) throw new RangeError('Expected tongue.' + name + ' from 0 to 1');
       total += w;
     }
+    // A tongue with nothing to do sinks behind the lower teeth of a wide mouth.
+    const sunk = smooth(.1, .3, Math.atan2(abs(s), c)) * max(0, 1 - total);
+    const posture = sunk ? { ...asked, low: (asked.low ?? 0) + sunk } : asked;
+    total += sunk;
     const share = total > 1 ? 1 / total : 1, points = line.map(p => onJaw(p).map(v => v * max(0, 1 - total)));
     for (const name in posture) {
       const w = posture[name] * share, { path, free } = shapes[name];

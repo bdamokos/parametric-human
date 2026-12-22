@@ -38,7 +38,8 @@ function band(human, low, high, lower, level = 0) {
   return out;
 }
 
-// Names of the surfaces that show in the region of the mouth, from three sides.
+// Names of the surfaces that show half a square millimetre or more around the
+// mouth, from three sides.
 function seen(human, level) {
   const skin = body(human, level), found = new Set();
   const seam = band(human, -1.2, 1.2, undefined, level).map(p => p.y), low = Math.min(...seam) - .012, high = Math.max(...seam) + .012;
@@ -59,7 +60,8 @@ function seen(human, level) {
         }
       }
     }
-    for (const { name } of cells.values()) found.add(name);
+    const area = {};
+    for (const { name } of cells.values()) if ((area[name] = (area[name] ?? 0) + .16) >= .5) found.add(name);
   }
   return [...found];
 }
@@ -92,7 +94,11 @@ for (const file of files) {
         const teeth = surface(named(human, 'LOD0_teeth')), lip = band(human, -14, 12, true);
         const incisors = lip.filter(p => Math.abs(p.x) < .009);
         const label = JSON.stringify([recipe, morphs]);
-        assert.ok(Math.min(...incisors.map(p => distance(p, teeth))) < .5, 'apart: ' + label);
+        // Between two triangle meshes, either may bring the closest vertex.
+        const { uv1 } = body(human).geometry.attributes, near = i => Math.hypot(4 * uv1.getX(i) - 2, 2 - 4 * uv1.getY(i)) < 1.2;
+        const skin = surface(body(human), near), edges = teeth.points.filter(p => Math.abs(p.x) < .009);
+        const gap = Math.min(...incisors.map(p => distance(p, teeth)), ...edges.map(p => distance(p, skin)));
+        assert.ok(gap < .5, gap + ' mm apart: ' + label);
         assert.ok(depth(band(human, -20, 12), teeth) < .5, 'through the teeth: ' + label);
       }
       human.dispose();

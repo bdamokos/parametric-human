@@ -1,0 +1,128 @@
+# Mouth, tongue and speech
+
+One mouth serves speech, emotion and the mouthing that goes with signs. Lips, jaw and cheeks are morph targets. The tongue is a chain of joints that you place by name. The runtime then measures the lips, teeth and palate of the fitted face and closes the contacts the shape stands for.
+
+```js
+import { assembleHuman } from 'parametric-human';
+import { articulate } from 'parametric-human/solvers';
+
+const figure = assembleHuman(base);
+figure.setPose(articulate({ FF: 1 }));                                // lower lip under the upper teeth
+figure.setPose({ morphs: { jaw_open: .3 }, tongue: { alveolar: 1 } }); // the tongue of an L
+figure.setPose(articulate({ aa: .6, SS: .4 }, { expr_smile_duchenne: .5 })); // speaking with a smile
+```
+
+`setPose` is absolute, so each call states the whole mouth. Equal input gives an equal mouth, whatever came before.
+
+## Shapes of the lips and cheeks
+
+| Target | Shape |
+| --- | --- |
+| `jaw_open`, `expr_jaw_drop` | Opens the jaw about its hinge, with the lower teeth and the tongue |
+| `expr_lip_seal` | Closes the lips over any opening of the jaw up to 15 mm. A partial weight closes part of the gap |
+| `expr_lip_press`, `expr_lip_roll` | Presses closed lips together, or turns both inwards until little red shows |
+| `expr_lip_tuck` | Draws the lower lip under the upper teeth |
+| `expr_lip_funnel`, `expr_lip_pucker` | Pushes the lips forward, open and flared or small and round |
+| `expr_lower_lip_depress` | Lowers the lower lip and leaves the jaw where it is |
+| `expr_upper_lip_raise_l`, `_r` | Raises one side of the upper lip |
+| `expr_lip_stretch`, `expr_lip_part` | Draws the corners apart, or parts the lips slightly |
+| `expr_cheek_puff_l`, `_r` | Fills one cheek with air behind closed lips |
+| `expr_cheek_suck` | Draws both cheeks in between the rows of teeth |
+
+Weights run from 0 to 1 and add up. [Facial expression](facial-expression.md) drives the same targets with timed emotions.
+
+## Tongue
+
+`tongue` maps postures to weights from 0 to 1. A posture is a place of contact, not an angle, so the tongue still arrives when the jaw opens or the face changes. Weights above a sum of 1 are normalized. What is left of 1 stays at rest on the jaw. A tongue without a posture sinks behind the lower teeth as the mouth opens wide.
+
+| Posture | Place |
+| --- | --- |
+| `dental` | Tip between the rows of teeth, as in *thin* |
+| `alveolar` | Tip on the ridge behind the upper teeth, as in *t*, *d*, *n* and *l* |
+| `sibilant` | Blade just short of that ridge with the tip low, as in *s* |
+| `postalveolar` | Blade raised behind the ridge, as in *sh* |
+| `palatal` | Middle close to the hard palate, as in *ee* |
+| `velar` | Back on the soft palate, as in *k* and *g*, and to start a swallow |
+| `retroflex` | Tip curled up and back towards the palate, as in some kinds of *r* |
+| `low` | Flat behind the lower teeth, as in *ah* and a yawn |
+| `back` | Drawn back and bunched, as in *oo* |
+| `out` | Resting over the lower lip, beyond the teeth |
+
+Where the tongue meets a tooth, the palate or the floor, it flattens against it. The sides of a raised tongue press against the upper teeth.
+
+## Speech
+
+`articulate(weights, expression)` blends the 15 mouth shapes that speech tools commonly name and returns `{ morphs, tongue }` for `setPose`. It accepts an optional set of expression weights, whose opening of the mouth yields to speech.
+
+| Viseme | Sounds | Lips and jaw | Tongue |
+| --- | --- | --- | --- |
+| `sil` | silence | At rest | At rest |
+| `PP` | p, b, m | `expr_lip_seal`, light `expr_lip_press` | At rest |
+| `FF` | f, v | `expr_lip_tuck` | At rest |
+| `TH` | th | Slightly open, lower lip down | `dental` |
+| `DD` | t, d | Slightly open | `alveolar` |
+| `kk` | k, g | Slightly open | `velar` |
+| `CH` | ch, j, sh | `expr_lip_funnel` | `postalveolar` |
+| `SS` | s, z | Teeth together, both lips drawn back from them | `sibilant` |
+| `nn` | n, l | Slightly open | `alveolar` |
+| `RR` | r | Lightly rounded | `retroflex` |
+| `aa` | a | Wide open | `low` |
+| `E` | e | Half open and spread | Partly `palatal` |
+| `I` | ee | Nearly closed and spread | `palatal` |
+| `O` | o | Half open and rounded | `back` |
+| `U` | oo | Small and pushed forward | `back` |
+
+The weights are in [`articulation.mjs`](../src/solvers/articulation.mjs). For tools that send face-capture weights instead, these names correspond.
+
+| Face capture | Here |
+| --- | --- |
+| `jawOpen` | `jaw_open` |
+| `mouthClose` | `expr_lip_seal` |
+| `mouthFunnel`, `mouthPucker` | `expr_lip_funnel`, `expr_lip_pucker` |
+| `mouthRollLower`, `mouthRollUpper` | Their mean as `expr_lip_roll` |
+| `mouthPressLeft`, `mouthPressRight` | Their mean as `expr_lip_press` |
+| `mouthLowerDownLeft`, `mouthLowerDownRight` | Their mean as `expr_lower_lip_depress` |
+| `mouthUpperUpLeft`, `mouthUpperUpRight` | `expr_upper_lip_raise_l`, `expr_upper_lip_raise_r` |
+| `mouthSmileLeft`, `mouthSmileRight` | `expr_smile_social_l`, `expr_smile_social_r` |
+| `mouthStretchLeft`, `mouthStretchRight` | Their mean as `expr_lip_stretch` |
+| `cheekPuff` | `expr_cheek_puff_l` and `expr_cheek_puff_r` |
+| `tongueOut` | `tongue: { out }` |
+
+Mouth gestures of signed languages combine the same parts. Try puffed cheeks for something large, `expr_cheek_suck` for something thin, `expr_lip_seal` that opens into `aa`, or `tongue: { out: .6 }` with parted lips.
+
+## Contact
+
+After the weights are set, the runtime looks at the drawn lips in 17 columns from corner to corner. It moves them by the smallest amount that keeps these rules.
+
+- Lips lie in front of the teeth of both jaws.
+- Closed lips overlap by a tenth of a millimetre, so nothing shows between them. Moist lips part once the gap passes about one millimetre.
+- A tucked lower lip rises or sinks until it touches the edges of the upper teeth.
+- The tongue stays between the palate, the teeth and the floor.
+
+`figure.mouth` reports the result of the last pose: `jaw` in radians, `opening` and `bite` in millimetres and `contact`, the number of tongue vertices that press against something.
+
+## Anatomy
+
+| Part | Size | Source |
+| --- | --- | --- |
+| 28 teeth | Crowns 5–11 mm wide and 7–11 mm tall, each tooth at its own size | Nelson, *Wheeler's Dental Anatomy, Physiology and Occlusion* |
+| Dental arches | 53 mm upper and 47.5 mm lower between the second molars, along a beta curve | Braun et al., 1998, *Angle Orthodontist* 68:29–36 |
+| Bite | Upper incisors 3.1 mm in front of the lower ones and overlapping by 0.8 mm at rest | Chosen for a slightly relaxed jaw |
+| Palate | 20 mm deep at the first molars, with a midline seam and folds behind the incisors | Chosen to fit the arch |
+| Tongue | 41 mm wide and 23 mm thick at the body, 55 mm from the first joint to the tip | Chosen to fill the lower arch |
+| Joints | `jaw` under `head`, then `tongue_01` to `tongue_04` from root to tip | |
+
+The male teeth are 5% larger. Every part follows the identity targets of the head by one shared transform, so the bite stays aligned on narrow, wide, young and old faces.
+
+Lips change from matte skin at the outer border to a wet inner edge, with fine vertical furrows between. Light inside the mouth falls off with the opening between the lips. The colour of the inner cheeks does not depend on the skin tone.
+
+## Detail
+
+| Version | Used for | Smallest feature |
+| --- | --- | --- |
+| Merged mouth, 978 triangles, one draw, colour per vertex | LOD1, `low` quality and `detail.textures: false` | Single teeth, 5 mm |
+| Separate teeth, gums, tongue and throat with 512 px maps, 15,900 triangles | `standard`, LOD0 | Gum margins and papillae, 0.3 mm |
+| Same parts with finer meshes and 1024 px maps | `studio` bases, LOD0 | Enamel lines and stippled gums, 0.15 mm |
+| Light scattering in enamel and mucosa under a film of saliva, in `mesh.userData.film` | Offline rendering | |
+
+The lips meet and the jaw, tongue and teeth move at every level.
