@@ -1048,7 +1048,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     seated = 0;
     mount(joints);
     const lying = solved.at[3] === undefined ? null : { shape: now.slice(), shares: lap.lying(shape, solved.at),
-      back: limbs.map((_, n) => new Matrix4().fromArray(e4(n)).invert()), stands: solved.at[3] ? 1 : -1 };
+      back: limbs.map((_, n) => new Matrix4().fromArray(e4(n)).invert()), stands: solved.at[3] ? 1 : -1, raise: solved.at[0] };
     return Object.assign(parts.map(({ mesh, ids }, m) => {
       const { skinIndex, skinWeight } = mesh.geometry.attributes, face = dressed.get(mesh), pattern = cut.get(mesh);
       const moved = { points: new Float32Array(3 * ids.length), normals: new Float32Array(3 * ids.length) };
@@ -1088,8 +1088,8 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   const blended = new Float64Array(3 * size), turn = new Matrix4(), spread = new Float64Array(12 * limbs.length);
   function follow(shapes) {
     const ones = shapes.filter(({ moved }) => moved.lying), all = ones.reduce((sum, { shares }) => sum + shares[0], 0);
-    // Its hem comes up on the leg that stands.
-    show(all > .3 ? ones[0].moved.lying.stands : 0);
+    // Past a long stride its hem comes up on the leg that stands.
+    show(ones.reduce((sum, { moved, shares }) => sum + shares[0] * moved.lying.raise, 0) > 50 ? ones[0].moved.lying.stands : 0);
     if (!all) return;
     pose();
     // Where the net is, as far as it comes from these shapes.
