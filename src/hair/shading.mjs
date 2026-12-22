@@ -2,7 +2,9 @@
 // reflects a clear highlight off its cuticle, a second, tinted one that has
 // passed through it, and glows at the edges when lit from behind. A groom adds
 // depth: less light reaches the strands below its surface.
-import { DoubleSide, MathUtils, MeshStandardMaterial, ShaderChunk, Vector3 } from 'three';
+import {
+  CustomBlending, DoubleSide, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, Vector3, ZeroFactor,
+} from 'three';
 import { atlas } from './fibres.mjs';
 
 const { abs, floor, max, min, exp, hypot } = Math;
@@ -36,7 +38,7 @@ void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryP
   float facing = dot( geometryNormal, L );
   // Strands on the far side of the groom see no light of their own.
   float lit = smoothstep( - .35, .25, facing );
-  reflectedLight.directSpecular += directLight.color * hairOpen * ( ( vec3( R * .45 ) + TRT * 1.8 ) * lit + TT * hairOpen * hairOpen );
+  reflectedLight.directSpecular += directLight.color * hairOpen * ( ( vec3( R * .85 ) + TRT * 2.6 ) * lit + TT * hairOpen * hairOpen );
   float wrap = saturate( ( facing + .35 ) / 1.35 );
   float along = sqrt( max( 0.0, 1.0 - sinL * sinL ) );
   reflectedLight.directDiffuse += directLight.color * wrap * mix( 1.0, along, .5 ) * BRDF_Lambert( material.diffuseContribution );
@@ -79,8 +81,8 @@ function compile(shader) {
     .replace('#include <alphatest_fragment>', `
       #ifdef USE_ALPHATEST
         #ifdef ALPHA_TO_COVERAGE
-          diffuseColor.a = saturate( ( diffuseColor.a - .08 ) * 1.7 );
-          if ( diffuseColor.a < .1 ) discard;
+          diffuseColor.a = saturate( diffuseColor.a * 1.45 - .02 );
+          if ( diffuseColor.a < .03 ) discard;
         #else
           if ( diffuseColor.a < alphaTest ) discard;
         #endif
@@ -115,6 +117,9 @@ export function strandMaterial(id, color, studio, own, { kind = 'straight', widt
   own(flow);
   return own(shaded(new MeshStandardMaterial({
     name: 'Hair_' + id + '_cards', color, vertexColors: true, roughness: .8, map: own(map), side: DoubleSide, alphaTest: .35, alphaToCoverage: true,
+    // Coverage picks the samples a strand fills. Those are opaque: keep the
+    // alpha of the canvas, or the page shines through every edge.
+    blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor,
   }), { flow, width }));
 }
 
@@ -146,7 +151,7 @@ function courses(positions, triangles, uv, grain) {
 // Works in millimetres. Writes `normals`, `strand` and depth-shaded colours
 // into each part.
 const cell = 7, directions = [[0, 1, 0], [.8, .6, 0], [-.8, .6, 0], [0, .6, .8], [0, .6, -.8], [.9, -.2, .4], [-.9, -.2, .4], [.9, -.2, -.4], [-.9, -.2, -.4]];
-export function shade(parts, centre) {
+export function shade(parts, { centre, radii }) {
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
   for (const { positions } of parts) for (let i = 0; i < positions.length; i++) {
     low[i % 3] = min(low[i % 3], positions[i]);
@@ -170,6 +175,11 @@ export function shade(parts, centre) {
       const x = floor((p[a] + s * ux + t * wx - origin[0]) / cell), y = floor((p[a + 1] + s * uy + t * wy - origin[1]) / cell), z = floor((p[a + 2] + s * uz + t * wz - origin[2]) / cell);
       field[x + nx * y + layer * z] += amount;
     }
+  }
+  // The skull behind the hair takes as much light away as the hair does.
+  for (let z = 0, o = 0; z < size[2]; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++, o++) {
+    const u = (origin[0] + (x + .5) * cell - centre.x) / radii.x, v = (origin[1] + (y + .5) * cell - centre.y) / radii.y, w = (origin[2] + (z + .5) * cell - centre.z) / radii.z;
+    if (v > -.75 && u * u + v * v + w * w < .86) field[o] += 1.6;
   }
   // Two passes of a small tent make the density smooth enough to follow.
   const blur = source => {

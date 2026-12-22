@@ -437,7 +437,7 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
   const rows = low ? 13 : 26, ring = low ? 48 : 96;
   hair.row(1, () => lie(v(0, 1, 0), 3.4), true);
   for (let k = 1; k <= rows; k++) hair.row(ring, angle => {
-    const d = aim(tau - angle, cos(k / rows * Math.acos(line(tau - angle) + .1)));
+    const d = aim(tau - angle, cos(k / rows * Math.acos(Math.min(.95, line(tau - angle) + .2))));
     return lie(d, 3.4 + nape(d));
   });
 

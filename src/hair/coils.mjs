@@ -678,12 +678,13 @@ const roundedAfro = defineStyle('afro', ({ crown, fit, low }) => {
 const afro = {
   ...roundedAfro,
   install(context) {
-    roundedAfro.install(context);
-    const { figure } = context;
-    if (!figure.recipe.accessories?.some(a => eyewear.some(frame => frame.id === (a.id ?? a)))) return;
+    const hook = roundedAfro.install(context), { figure } = context;
+    if (!figure.recipe.accessories?.some(a => eyewear.some(frame => frame.id === (a.id ?? a)))) return hook;
     let fitted = false;
     return {
+      ...hook,
       afterPose() {
+        hook?.afterPose();
         if (fitted) return;
         fitted = true;
         combAroundFrames(figure);

@@ -6,6 +6,8 @@ import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { generator } from '../strands.mjs';
 import { defineStyle, fringe, lock, meander, tau, v } from './kit.mjs';
+import { hairlineCover } from './scalp.mjs';
+import { strandMaterial } from './shading.mjs';
 
 const { sin, cos, abs, PI, exp, sqrt, atan2, max, min, ceil } = Math;
 const { clamp, lerp, smoothstep, euclideanModulo } = MathUtils;
@@ -277,16 +279,17 @@ function tufts(hair, field, low, count, course, size, key, feather = 5) {
 // scalp and the softness of the hairline. Fine hairs cross the outline,
 // `wisps` loose ones lift off the surface, and `free` adds loose locks.
 function cut(spec) {
-  return ({ crown, lengths, fit, low, studio, figure }) => {
+  const build = ({ crown, lengths, fit, low, studio, figure }) => {
     const field = skinField(figure, fit, spec.seed), volume = (d, rim) => spec.volume(d, rim) * crowned(d);
-    const { length, edge = a => .15 + .1 * smoothstep(-cos(a), .3, .8), soft = .05, taper = .04, wisps = 700, down = 900 } = spec;
+    const { length, edge = a => .15 + .1 * smoothstep(-cos(a), .3, .8), soft = .09, taper = .04, wisps = 700, down = 900 } = spec;
     if (!crown.cards || !spec.bare) shell(crown, field, low, crown.cards ? { edge, height: (d, rim) => .3 * volume(d, rim) * sunk(d) * (spec.bed?.(d) ?? 1) } : {
       edge: spec.solid ?? (() => .05),
       height: (d, rim) => (.85 + .05 * sin(29 * d.x + 3 * d.y) * sin(23 * d.z)) * volume(d, rim) * smoothstep(rim, -.02, .12) + 1,
       shade: a => .72 + .06 * sin(23 * a),
     });
     // Every root grows round the whorl, where the hair has the most to cover.
-    const density = (d, rim) => lerp(1, spec.density?.(d, rim) ?? 1, smoothstep(d.distanceTo(whorl), .08, .3));
+    // At the hairline the follicles in the skin take over from the cards.
+    const density = (d, rim) => (.25 + .75 * smoothstep(rim, -.01, .11)) * lerp(1, spec.density?.(d, rim) ?? 1, smoothstep(d.distanceTo(whorl), .08, .3));
     if (spec.stubble) coat(crown, field, low, studio, spec.stubble);
     coat(crown, field, low, studio, { lane: (d, rim, i) => lanes(rim, i, soft + taper * nape(d), length(d, rim) > 28), ...spec, volume, density });
     if (low) return spec.free?.(lengths, field, low);
@@ -319,13 +322,22 @@ function cut(spec) {
     });
     spec.free?.(lengths, field, low);
   };
+  const follicles = ({ fit, figure }) => {
+    const field = skinField(figure, fit, spec.seed);
+    return spec.cover ? spec.cover(field) : hairlineCover(field.outline);
+  };
+  return { build, follicles };
 }
+// Short ends point every way, which spreads their highlights.
+const strands = (id, color, studio, own) => strandMaterial(id, color, studio, own, { width: .5 });
+const style = (id, { build, follicles }, options) => defineStyle(id, build, { strands, ...options, follicles });
 
 const tapered = (rim, short, long, band = .42) => short + (long - short) * smoothstep(rim, 0, band);
 
 // An even clipper length straight on the skin, which shows through it. The
 // hairline thins out over a centimetre.
 const buzz = cut({
+  cover: field => hairlineCover(field.outline, { depth: .9, soft: .12 }), bare: true,
   count: 13500, seed: 23, margin: .03, stray: .5, even: .85, wisps: 0, down: 1500,
   edge: a => .07 + .02 * sin(5 * a),
   strands: () => 1, width: () => 3.4,
@@ -351,20 +363,21 @@ const fadeSides = {
   roots(i, total, field, height, angle) {
     const around = ceil(sqrt(total * 10)), row = Math.floor(i / around);
     const a = tau * (i % around + .5 * (row % 2) + .64 * angle) / around;
-    return [a, field.outline(a) + .65 * ((row + height) / ceil(total / around)) ** 1.32];
+    return [a, field.outline(a) + (1.3 - .75 * smoothstep(cos(a), -.2, .5)) * ((row + height) / ceil(total / around)) ** 1.1];
   },
-  length: (d, rim) => .86 + .58 * smoothstep(d.z, .08, .3) + 6.8 * grade(d, rim),
+  // Shorter stubble is part of the follicle layer.
+  length: (d, rim) => .86 + 8.6 * grade(d, rim),
   volume: (d, rim) => .55 + 1.6 * grade(d, rim),
   lift: () => .21,
   flow: d => fall(d, .24, .08),
-  width: l => .48 + .21 * l,
-  minimum: .4,
+  width: l => 1.2 + .3 * l,
+  minimum: 1.9,
   strands: () => 1,
   stepsAt: l => l > 5 ? 2 : 1,
   density(d, rim) {
     const inset = fadeInset(d, rim);
-    const coverage = .5 * smoothstep(inset, .005, .135) + .5 * smoothstep(inset, .12, .48 + .29 * smoothstep(d.z, .06, .38));
-    return coverage * (1 - smoothstep(fadeBlend(d), .63, 1));
+    const coverage = smoothstep(inset, .14, .55) ** 1.6;
+    return coverage * (1 - .7 * smoothstep(fadeBlend(d), .5, 1));
   },
   lane(d, rim, i) {
     const level = grade(d, rim) * 2.55;
@@ -374,6 +387,12 @@ const fadeSides = {
 const fade = cut({
   count: 6400, seed: 43, stray: .11, even: .85, wisps: 0, down: 0, stubble: fadeSides,
   strands: l => l > 26 ? 4 : l > 15 ? 2 : 1, width: l => clamp(.15 * l, 3.2, 4.5),
+  // From bare skin over the ears and nape to the full tone of the short sides.
+  cover: field => d => {
+    const rim = field.inside(d), inset = d.z > .3 ? lerp(fadeInset(d, rim), rim, smoothstep(d.z, .5, .75)) : fadeInset(d, rim);
+    return .97 * smoothstep(inset, -.03, lerp(.36, .1, smoothstep(d.z, .5, .8)));
+  },
+  bare: true,
   edge: a => .38 + .035 * sin(3 * a + 1), solid: () => .2,
   density: (d, rim) => (.24 + .36 * fadeBlend(d)) * smoothstep(fadeBlend(d), .04, .5) * smoothstep(rim, .02, .2),
   length: (d, rim) => lerp(4 + 8 * grade(d, rim), 34 + 8 * front(d), fadeBlend(d)),
@@ -410,7 +429,7 @@ const parted = d => smoothstep(d.z, -.45, .05);
 // At the brow the shorter side turns back across the parting and closes it.
 const closing = (d, away, across) => mix(away, across, smoothstep(d.z, .68, .82));
 const sidePart = cut({
-  count: 3200, seed: 67, stray: .1, even: .4, soft: .08, wisps: 300, down: 1700, layers: [.72, 1.04],
+  count: 3200, seed: 67, stray: .1, even: .4, soft: .11, wisps: 300, down: 1700, layers: [.72, 1.04],
   bed: d => 1 - parted(d) * (1 - smoothstep(abs(parting(d)), .01, .1)),
   density: d => 1 - .42 * top(d) * smoothstep(abs(parting(d)), .03, .12),
   length: (d, rim) => lerp(tapered(rim, 4, 26, .5), parting(d) < 0 ? 70 : lerp(46, 32, parted(d)), top(d)),
@@ -425,7 +444,7 @@ const sidePart = cut({
 // sides, its top brushed across with a low crest over the brow.
 const cropParting = d => -d.x - .3 - .1 * smoothstep(-d.z, -.4, .5) + cropDrift(.6 - .7 * d.z);
 const crop = cut({
-  count: 3600, seed: 131, stray: .14, even: .45, soft: .08, wisps: 260, down: 1700, layers: [.7, 1.04],
+  count: 3600, seed: 131, stray: .14, even: .45, soft: .11, wisps: 260, down: 1700, layers: [.7, 1.04],
   bed: d => 1 - parted(d) * (1 - smoothstep(abs(cropParting(d)), .01, .1)),
   density: d => 1 - .4 * top(d) * smoothstep(abs(cropParting(d)), .03, .12),
   length: (d, rim) => lerp(tapered(rim, 3, 15, .45), cropParting(d) < 0 ? 40 : lerp(30, 24, parted(d)), top(d)),
@@ -450,7 +469,7 @@ const sweptFringe = (hair, field, low) => tufts(hair, field, low, 9, i => {
 // A soft crop combed forward from the whorl, fuller at the crown, with
 // wisps in front of the ears and over the nape.
 const pixie = cut({
-  count: 2720, seed: 97, stray: .22, even: .4, soft: .07, wisps: 460, down: 1000, margin: .02, layers: [.55, 1.08],
+  count: 2720, seed: 97, stray: .22, even: .4, soft: .1, wisps: 460, down: 1000, margin: .02, layers: [.55, 1.08],
   density: d => 1 - .5 * top(d),
   length: (d, rim) => lerp(tapered(rim, 14, 36, .3), 68 + 9 * sin(7 * d.x + 5 * d.z), top(d)),
   volume: (d, rim) => lerp(1.2 + .1 * tapered(rim, 14, 36, .3), 8 - 3 * front(d), top(d)),
@@ -462,14 +481,14 @@ const pixie = cut({
 });
 
 export const styles = {
-  buzz: defineStyle('buzz', buzz, { tint: '#4f3d30' }),
-  textured_crop: defineStyle('textured_crop', texturedCrop, { tint: '#3a2a20' }),
-  fade: defineStyle('fade', fade, { tint: '#1f1a18' }),
-  side_part: defineStyle('side_part', sidePart, { tint: '#5a3d28' }),
-  pixie: defineStyle('pixie', pixie, { tint: '#6b4630' }),
+  buzz: style('buzz', buzz, { tint: '#4f3d30' }),
+  textured_crop: style('textured_crop', texturedCrop, { tint: '#3a2a20' }),
+  fade: style('fade', fade, { tint: '#1f1a18' }),
+  side_part: style('side_part', sidePart, { tint: '#5a3d28' }),
+  pixie: style('pixie', pixie, { tint: '#6b4630' }),
 };
 // Takes the place of the first release's `short`.
-export const classics = { short: defineStyle('short', crop, { tint: '#382321' }) };
+export const classics = { short: style('short', crop, { tint: '#382321' }) };
 export const catalog = [
   { id: 'buzz', label: 'Buzz cut', group: 'short', family: 'male', color: '#5a4636' },
   { id: 'textured_crop', label: 'Textured crop', group: 'short', family: 'male', color: '#3b2a20' },

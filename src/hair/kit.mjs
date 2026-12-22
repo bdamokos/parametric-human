@@ -3,7 +3,7 @@
 // Patterns use millimetres in the fitted head socket. Only the free ends that
 // reach the shoulders need a skin.
 import {
-  BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, MathUtils, Mesh,
+  BufferGeometry, Float32BufferAttribute, MathUtils, Mesh,
   SkinnedMesh, Uint16BufferAttribute, Vector3,
 } from 'three';
 import { contract } from '../contract.mjs';
@@ -11,6 +11,7 @@ import { fittedPositions } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { generator, strandCards } from '../strands.mjs';
 import { compress, coverFor } from './cover.mjs';
+import { follicleLayer, hairlineCover } from './scalp.mjs';
 import { bodyMaterial, shade as depthShade, strandMaterial } from './shading.mjs';
 
 const { sin, cos, abs, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
@@ -288,7 +289,7 @@ export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = f
   // forehead where the first few rows of the comb are still translucent.
   // The comb that follows a loose part is flatter than the radial
   // undercoat. Keep its backing below even the shortest root hairs.
-  const edge = cards ? (undercoat && !tied ? .955 : .86) : 1, loft = cards ? (radial && !undercoat ? .19 : .025) : 1;
+  const edge = cards ? (undercoat && !tied ? .9 : .74) : 1, loft = cards ? (radial && !undercoat ? .19 : .025) : 1;
   row(1, () => point(0, 0, loft), true);
   for (let k = 1; k <= rows; k++) row(count, angle => point(tau - angle, edge * k / rows, loft));
   row(count, angle => point(tau - angle, edge, 0));
@@ -431,11 +432,11 @@ export function fringe(hair, fit, low, {
       const base = clip ? Math.min(clip.length(root, inside, band) * .85, 3 + 7 * random() ** 1.4) :
         coiled ? 2.5 + 3 * random() : tied && !escape ? 6 + 9 * random() : brow ? 4 + 8 * random() ** 1.3 : 3 + 7 * random() ** 1.4;
       const length = base * (band === 'sideburn' ? .7 : band === 'ear' ? .6 : 1) * (escape ? 1.9 : 1) * (1 - .45 * outer);
-      const half = clip ? .42 + .36 * random() : coiled ? .9 : brow ? .7 + .4 * random() : .55 + .35 * random();
+      const half = clip ? .8 + .5 * random() : coiled ? 1.1 : brow ? 1.2 + .7 * random() : 1 + .5 * random();
       strand(root, heading, {
         length, half: half * (1 - .3 * outer), lift: coiled ? 1.1 : .55 + .5 * random(),
         rise: escape ? 1.4 + 1.6 * random() : coiled ? 1 : .35 * random(), bend: (random() - .5) * (escape ? 1.6 : .7),
-        lane: clip || outer > .5 || escape || random() < .6 ? 3 : 2, curl: coiled ? .35 + .35 * random() : 0, steps: coiled ? 6 : undefined,
+        lane: 3, curl: coiled ? .35 + .35 * random() : 0, steps: coiled ? 6 : undefined,
       });
     }
   }
@@ -461,6 +462,8 @@ export function lock(hair, low, path, steps, radial, size, sides = 18, feather =
   const { row, cards } = hair, guide = hair.guide(key, path);
   const count = cards ? (low ? 5 : 7) : low ? 8 : sides;
   const n = low ? Math.ceil(steps / 2) : steps, frames = [];
+  // Under cards the body stops short, so that the lock ends in strands.
+  const last = cards ? Math.round(.82 * n) : n;
   // Subtle differences between neighbouring locks and darker fine grooves.
   const tone = .96 + .09 * cos(.37 * path(.4).x);
   let previous;
@@ -476,12 +479,12 @@ export function lock(hair, low, path, steps, radial, size, sides = 18, feather =
       // separates into strands at the bottom instead of a solid spike.
       const centre = feather ? p.clone().addScaledVector(tangent, feather * smoothstep(t, .76, 1)) : p;
       frames.push({ p: centre, side, out, width, thickness, t });
-      if (i % 2 && i !== n) continue;
+      if (i > last || (i % 2 && i !== last)) continue;
     }
     hair.follow(guide, t);
-    row(i === 0 || i === n ? 1 : count, angle => {
-      if (i === 0 || i === n) return p;
-      const relief = cards ? .73 * (1 - smoothstep(t, .81, 1)) : low ? 1 : 1 + .064 * cos(11 * sin(angle) + t * 1.6);
+    row(i === 0 || i === last ? 1 : count, angle => {
+      if (i === 0 || i === last) return p;
+      const relief = cards ? .73 * (1 - .6 * smoothstep(t, .5, .82)) : low ? 1 : 1 + .064 * cos(11 * sin(angle) + t * 1.6);
       return p.clone().addScaledVector(side, width * sin(angle) * (cards ? relief : 1)).addScaledVector(out, thickness * cos(angle) * relief);
     }, i === 0, angle => tone + .13 * cos(11 * sin(angle) + t * 1.6) - .21 * (1 - smoothstep(t, 0, .23)));
   }
@@ -567,30 +570,6 @@ export function temple(cards, fit, path, guide, side, width, seed) {
   (cards.temples ??= []).push([start, cards.positions.length / 3]);
 }
 
-// Separate ribbons comb the loose edges into the knot or tie.
-export function gather(hair, { centre, offset }, low, axis) {
-  const tie = v(0, axis, -Math.sqrt(1 - axis * axis));
-  const reach = hair.cards ? 14 : 10;
-  for (let i = -reach; i <= reach; i++) {
-    const angle = i * .225;
-    const h = hair.cards ? hairlineHeight(angle) + .045 : Math.max(.12, elevation(abs(angle)) + .025);
-    const root = v(sin(angle) * Math.sqrt(1 - h * h), h, cos(angle) * Math.sqrt(1 - h * h));
-    const curve = [];
-    for (let j = 0; j <= 10; j++) {
-      const t = j / 10;
-      const d = root.clone().lerp(tie, t);
-      d.y += (.38 - .012 * abs(i)) * sin(PI * t) * (hair.cards ? smoothstep(cos(angle), -.55, .28) : 1);
-      d.x += (.12 * sin(angle) + .04 * cos(angle)) * sin(PI * t);
-      d.normalize();
-      const clearance = hair.cards ? 5.3 + smoothstep(-d.y, .03, .42) * 4 : 4.3;
-      curve.push(offset(d, clearance + smoothstep(t, 0, .22) * (1.7 + 4 * d.y) + (4 + 1.5 * sin(i * 3.6)) * sin(PI * t)));
-    }
-    const path = new CatmullRomCurve3(curve);
-    lock(hair, low, t => path.getPoint(t), 28, p => p.clone().sub(centre),
-      t => [1 + (4 + 6 * smoothstep(t, 0, .15)) * (1 - t ** 3), 1.5 + 3.5 * sin(PI * t)], 12);
-  }
-}
-
 // Only these meshes belong to a single figure and may be reshaped by
 // fitted accessories. Custom hairstyles can share geometry across figures.
 const generated = new WeakMap();
@@ -604,9 +583,12 @@ export const generatedHair = figure => generated.get(figure) ?? [];
 // Build everything that hangs or lifts free with lock() into `lengths`, so
 // that it has guide chains for motion. `structure` tells a motion solver how
 // the free hair behaves: straight, wavy, curly, coily, tail or braid.
+// `follicles` returns the share of the scalp that roots and stubble cover in a
+// direction, which draws the hairline, the partings and a fade on the skin.
 export function defineStyle(id, build, {
   families = ['female', 'male'], tint = '#4d3025', roughness = .86,
   weight = backWeight, cards = strandCards, strands = strandMaterial, structure = 'straight',
+  follicles = () => hairlineCover(hairlineHeight),
 } = {}) {
   return {
     families,
@@ -628,7 +610,7 @@ export function defineStyle(id, build, {
         if (cover) for (const { positions } of parts) for (let i = 0; i < positions.length; i += 3) {
           compress(p.fromArray(positions, i), fit, cover).toArray(positions, i);
         }
-        depthShade(parts, fit.centre);
+        depthShade(parts, fit);
         // Guide chains in the space of the skinned lengths, in metres.
         const guides = lengths.guides.map(({ points, count }) => points.map(p => {
           p.divideScalar(count);
@@ -656,6 +638,8 @@ export function defineStyle(id, build, {
         if (lengths.triangles.length) mount(lengths, true);
       }
       generated.set(figure, meshes);
+      if (figure.detail?.textures === false) return;
+      return follicleLayer({ figure, own }, fit, { color, cover: follicles({ fit, figure, options }) });
     },
   };
 }

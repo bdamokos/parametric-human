@@ -96,7 +96,7 @@ export function strandCards(studio, low, random = generator(151)) {
       ribbon(last - first, lane, t => {
         const { p, side, out, width, thickness } = frames[first + Math.round((last - first) * t)];
         const a = angle + twist * t + .13 * sin(wave + 7 * t);
-        const tip = 1 - .97 * smoothstep(t, .79, 1);
+        const tip = 1 - .3 * smoothstep(t, .7, 1);
         const offset = wisp ? 2.8 * sin(PI * t) : .66 * sin(11 * t + wave);
         return u => {
           const theta = a + span * u * tip;
@@ -117,7 +117,7 @@ export function strandCards(studio, low, random = generator(151)) {
       ribbon(last, i % 3 === 0 ? 3 : 2, t => {
         const { p, side, out, width, thickness } = frames[Math.round(t * last)];
         const a = sideBias + drift * sin(wind + t * 5);
-        const splay = (.16 + .53 * sin(t * PI)) * (1 - .9 * smoothstep(t, .88, 1));
+        const splay = (.16 + .53 * sin(t * PI)) * (1 - .3 * smoothstep(t, .8, 1));
         const wave = sin(t * PI) * (lift + 1.5 * sin(wind + 8 * t));
         const root = .14 + .86 * smoothstep(t, 0, .10);
         return u => p.clone().addScaledVector(side, width * root * (a + splay * u))
