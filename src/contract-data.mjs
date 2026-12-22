@@ -613,7 +613,8 @@ export default {
     "age",
     "stature",
     "proportions",
-    "face"
+    "face",
+    "asymmetry"
   ],
   "poseEntry": [
     "root",
@@ -1106,5 +1107,29 @@ export default {
       "eye_distance",
       "eye_tilt"
     ]
+  },
+  "asymmetry": {
+    "ranges": {
+      "face": [
+        0,
+        2
+      ],
+      "shoulders": [
+        -1,
+        1
+      ],
+      "head": [
+        -1,
+        1
+      ],
+      "smile": [
+        -1,
+        1
+      ],
+      "stance": [
+        -1,
+        1
+      ]
+    }
   }
 };

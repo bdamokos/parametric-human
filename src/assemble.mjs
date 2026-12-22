@@ -1,4 +1,5 @@
 import { Color, Vector3 } from 'three';
+import { pullSmile, readAsymmetry } from './asymmetry.mjs';
 import { attachMesh } from './attach.mjs';
 import { contract } from './contract.mjs';
 import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail.mjs';
@@ -111,9 +112,10 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     }
   });
   for (const object of remove) object.removeFromParent();
-  const faced = applyFace({ root, bones, meshes }, meta, identity, r.face, release => cleanup.push(release));
+  const asymmetry = r.asymmetry ? readAsymmetry(r.asymmetry) : null;
+  const faced = applyFace({ root, bones, meshes }, meta, identity, r.face, asymmetry, release => cleanup.push(release));
   if (faced) [meta, identity[FACE]] = [faced, 1];
-  const shaped = applyProportions({ root, bones, meshes }, meta, identity, r.proportions, release => cleanup.push(release));
+  const shaped = applyProportions({ root, bones, meshes }, meta, identity, r.proportions, asymmetry, release => cleanup.push(release));
   if (shaped) [meta, identity[PROPORTIONS]] = [shaped, 1];
   const skeleton = rebind({ root, bones, meshes }, meta.jointOffsets, identity);
   cleanup.push(() => skeleton.dispose());
@@ -156,7 +158,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     }
     // A wink on top of a blink must not push the lid past closed.
     for (const name of ['blink_l', 'blink_r']) if (frame[name]) frame[name] = Math.min(frame[name], 1 - (frame.blink ?? 0));
-    return frame;
+    return pullSmile(frame, asymmetry?.smile ?? 0);
   }
   const shapeMouth = entry => {
     const frame = expressionFrame(entry);
@@ -225,7 +227,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     // Longer legs lift the hips of an ungrounded figure instead of sinking its feet.
     const hipHeight = shaped && contract.pose.referenceHipHeight * (stature - meta.statureOffsets[PROPORTIONS]) / contract.pose.referenceHeight
       + meta.jointOffsets[PROPORTIONS].thigh_l[1];
-    const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale, hipHeight });
+    const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale, hipHeight, headTilt: asymmetry?.head });
     figure.setPose = entry => {
       // Contact is always measured on LOD0, whichever level is on display.
       if (shown) show(0);

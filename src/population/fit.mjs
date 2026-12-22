@@ -57,7 +57,7 @@ const bounds = [[.8, 1.25], ...FREE.map(([segment, axes]) => segment === 'neck' 
 
 // Fat and lean change the shape and not only the size. These are the identity
 // targets along the way from thin to heavy, by step.
-const flesh = step => ({ weight: Math.min(Math.max(step, -1), 1), body_fat_soft: Math.min(Math.max(step - 1, 0), 1), face_soft: .6 * Math.min(Math.max(step - 1, 0), 1) });
+const flesh = step => ({ weight: Math.min(Math.max(step, -1), 1), body_fat_soft: Math.min(Math.max(step - 1, 0), 1), face_soft: .3 * Math.min(Math.max(step - 1, 0), 1) });
 const STEPS = [-1, 0, 1, 2];
 
 // One more change: how much the hips stand out from the waist.

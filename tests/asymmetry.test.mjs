@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { appearanceOf } from 'parametric-human/population/bodies';
+import { samplePeople } from 'parametric-human/population';
+import { sampleStance } from 'parametric-human/solvers';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const at = (human, name) => human.bones[name].getWorldPosition(new Vector3());
+
+test('asymmetry refuses unknown parts and sizes, and zero changes nothing', () => {
+  const make = asymmetry => () => assembleHuman(syntheticHuman(), { asymmetry }).dispose();
+  assert.throws(make({ ears: 1 }), /Unknown asymmetry ears/);
+  assert.throws(make({ shoulders: 1.5 }), /from -1 to 1/);
+  assert.throws(make({ seed: 'a' }), /seed/);
+  const human = assembleHuman(syntheticHuman(), { asymmetry: { seed: 4, face: 0, shoulders: 0 } });
+  assert.deepEqual(human.meta.targets.identity.filter(name => /face$|proportions/.test(name)), syntheticHuman().meta?.targets?.identity.filter(name => /face$/.test(name)) ?? []);
+  human.dispose();
+});
+
+test('people prefer the leg they are said to prefer, and use both without a habit', () => {
+  const mean = habit => {
+    let sum = 0;
+    for (let seed = 0; seed < 40; seed++) for (let t = 0; t < 120; t += 3) sum += sampleStance(t, { seed, habit }).load;
+    return sum / 1600;
+  };
+  assert.ok(Math.abs(mean(0)) < .06, 'without a habit ' + mean(0));
+  assert.ok(mean(.6) > .1 && mean(-.6) < -.1, [mean(.6), mean(-.6)].join());
+  assert.throws(() => sampleStance(0, { habit: 2 }), /habit/);
+});
+
+test('everyone sampled is a little uneven, no two alike', () => {
+  const all = samplePeople({ count: 200, seed: 6 }).map(person => ({ ...appearanceOf(person).asymmetry, sex: person.sex }));
+  assert.ok(new Set(all.map(a => a.seed)).size > 198);
+  assert.ok(all.every(a => a.face > .3 && a.face <= 2 && Math.abs(a.shoulders) <= .9));
+  const share = all.filter(a => Math.abs(a.shoulders) * 25 > 20).length / all.length;
+  assert.ok(share < .15, 'shoulders more than 2 cm apart: ' + share);
+});
+
+test('one shoulder hangs lower with its arm, the head tilts and hair parts on the other side', { skip: !process.env.HUMAN_BASES }, async () => {
+  const base = await loadHuman(process.env.HUMAN_BASES + '/male_base.glb');
+  const even = assembleHuman(base, { hair: 'side_part' });
+  const human = assembleHuman(base, { hair: { id: 'side_part', mirror: true }, asymmetry: { seed: 3, face: 1, shoulders: .8, head: -1, smile: 1 } });
+  for (const h of [even, human]) {
+    h.setPose({});
+    h.root.updateMatrixWorld(true);
+  }
+  const drop = (h, joint) => at(h, joint + '_l').y - at(h, joint + '_r').y;
+  for (const joint of ['upperarm', 'hand']) assert.ok(Math.abs(drop(human, joint) - drop(even, joint) - .02) < .002, joint + ' ' + drop(human, joint));
+  for (const joint of ['foot', 'ball', 'thigh']) assert.ok(at(human, joint + '_l').distanceTo(at(even, joint + '_l')) < 1e-3, joint);
+  // Read from the joint, as the eyes of this face aren't level either.
+  const across = h => new Vector3(1, 0, 0).transformDirection(h.bones.head.matrixWorld), angle = across(human).angleTo(across(even)) * 180 / Math.PI;
+  assert.ok(Math.abs(angle - 3) < .3 && across(human).y > across(even).y, 'head at ' + angle);
+
+  // The mirrored cards face out of the head like the others.
+  const outward = h => {
+    const { position, normal } = h.lod[0].find(m => m.name === 'LOD0_hair_side_part').geometry.attributes, p = new Vector3(), n = new Vector3();
+    let sum = 0, side = 0;
+    for (let i = 0; i < position.count; i++) {
+      sum += Math.sign(p.fromBufferAttribute(position, i).sub(new Vector3(0, .08, 0)).dot(n.fromBufferAttribute(normal, i)));
+      side += p.x;
+    }
+    return [sum / position.count, side / position.count];
+  };
+  const [a, b] = [outward(even), outward(human)];
+  assert.ok(Math.abs(a[0] - b[0]) < .02 && Math.abs(a[1] + b[1]) < 1e-5, JSON.stringify([a, b]));
+
+  // The smile pulls to the left and never on a closed or speaking mouth.
+  const weight = name => human.lod[0][0].morphTargetInfluences[human.lod[0][0].morphTargetDictionary[name]];
+  human.setPose({ morphs: { smile: 1 } });
+  assert.ok(weight('expr_smile_social_l') > .2 && !weight('expr_smile_social_r'));
+  human.setPose({ morphs: { jaw_open: .3 } });
+  assert.equal(weight('expr_smile_social_l'), 0);
+  [even, human].forEach(h => h.dispose());
+});

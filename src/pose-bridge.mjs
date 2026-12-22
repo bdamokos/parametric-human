@@ -18,6 +18,8 @@ const { referenceHeight, referenceHipHeight, trunkShares, headShares, headAim, c
 const { articulators } = contract.skeleton;
 const required = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head',
   ...['clavicle', 'upperarm', 'lowerarm', 'hand', 'middle_01', 'thigh', 'calf', 'foot'].flatMap(n => [n + '_l', n + '_r'])];
+// The rest angle of a head at the end of the range of `asymmetry.head`, in degrees.
+const HEAD_TILT = 3;
 const limbs = [['upperarm', 'lowerarm'], ['lowerarm', 'hand'], ['hand', 'middle_01'], ['thigh', 'calf'], ['calf', 'foot']];
 const sides = [['l', 1], ['r', -1]];
 
@@ -119,7 +121,10 @@ export function createPoseBridge(figure, options = {}) {
     bone.updateWorldMatrix(false, false);
   }
 
-  function placeHead(chest, head) {
+  // Hardly anyone holds the head quite upright.
+  const resting = rz(-HEAD_TILT * (options.headTilt ?? 0));
+  function placeHead(chest, upright) {
+    const head = upright.clone().multiply(resting);
     place('neck_01', blend(chest, head, headShares.neck_01));
     place('head', blend(chest, head, headShares.head));
   }
