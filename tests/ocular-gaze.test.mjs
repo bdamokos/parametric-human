@@ -246,8 +246,8 @@ test('the pupil follows luminance with a latency and constricts faster than it d
   }
   assert.ok(pupilDiameter(.1, { age: 70 }) < pupilDiameter(.1, { age: 25 }) - 1);
   assert.ok(pupilDiameter(100, { eyes: 1 }) > pupilDiameter(100));
-  // 6 mm entrance pupil is a 5.3 mm stop, 0.45 of an 11.8 mm iris.
-  assert.ok(Math.abs(pupilSizeFor(6) - .45) < .005);
+  // Both diameters are as seen through the cornea.
+  assert.ok(Math.abs(pupilSizeFor(5.75) - .5) < 1e-9);
   assert.equal(pupilSizeFor(.5), .15);
 
   const g = createOcularGaze({ ...quiet, luminance: 300 });
