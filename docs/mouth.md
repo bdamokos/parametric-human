@@ -113,16 +113,16 @@ After the weights are set, the runtime measures the lips of the posed figure at 
 - A tucked lower lip rises or sinks until it touches the edges of the upper front teeth.
 - The tongue stays between the palate, the teeth and the floor.
 
-`node scripts/mouth-contact.mjs <bases>` measures this on faces that mix every identity target at random, each wearing a random emotion while it speaks with a random jaw opening. On 100 faces from both bases:
+`node scripts/mouth-contact.mjs <bases>` measures this on faces that mix every identity target at random, each wearing a random emotion while it speaks with a random jaw opening. On 80 faces from both bases:
 
 | Contact | Median gap | Worst gap |
 | --- | --- | --- |
 | Lips in *p*, *b*, *m*, from three sides and at both levels of detail | Closed | Closed |
-| Lower lip to upper teeth in *f*, *v* | 0.04 mm | 0.30 mm |
+| Lower lip to upper teeth in *f*, *v* | 0.02 mm | 0.29 mm |
 | Tongue to teeth, ridge or palate in *th*, *t*, *s*, *sh*, *ee* | 0.01 mm | 0.03 mm |
 | Tongue to palate in *k* and curled *r* | 0.12 mm | 0.12 mm |
 
-The lips enter the teeth by at most 0.26 mm and the tongue by at most 0.11 mm.
+The lips enter the teeth by at most 0.19 mm and the tongue by at most 0.02 mm.
 
 `figure.mouth` reports the result of the last pose: `jaw` in radians, `opening` and `bite` in millimetres and `contact`, the number of tongue vertices that press against something.
 
