@@ -208,8 +208,10 @@ function solid(hair, low, { path, radial }, { width, thickness, steps, key }) {
 // core that closes the gaps between them. Everything is bound to the guide
 // chain of `key`. `spread` is the share of the width at the root, `wispy`
 // thins the sheaf to a veil and `blunt` keeps it whole up to a tie.
-function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, steps, key, halo, facing = 0, tucked = false, spread = .25, wispy = false, core = true, blunt = false }) {
-  const guide = hair.guide(key, path), n = low ? steps / 2 : steps, frames = [];
+function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, steps, key, halo, facing = 0, tucked = false, spread = .25, wispy = false, core = true, blunt = false, pace = 0 }) {
+  // With a `pace` the lock hangs on the chain of longer locks around it and
+  // reaches down only that share of it.
+  const guide = hair.guide(key, pace ? null : path), share = pace || 1, n = low ? steps / 2 : steps, frames = [];
   let previous;
   for (let i = 0; i <= n; i++) {
     const t = i / n, p = path(t);
@@ -236,7 +238,7 @@ function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, 
       const f = lerp(first, last, t), { p, side, out } = frame(f);
       const [centre, half, height, tilt] = shape(f / n, t);
       return u => p.clone().addScaledVector(side, centre + half * u).addScaledVector(out, height + .2 * half * (1 - u * u) + tilt * half * u);
-    }, guide, t => min(1, lerp(first, last, t) / n));
+    }, guide, t => share * min(1, lerp(first, last, t) / n));
   }
   // Under the gathered section, a lock stays close to the skin until it
   // has passed below the tie's sweep. Strays emerge with their parent lock.
@@ -298,7 +300,7 @@ function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, 
       const widthAt = width * (.32 + .3 * sin(PI * t));
       return u => p.clone().addScaledVector(side, widthAt * u)
         .addScaledVector(out, thickness * (.14 + sign * (.35 - .11 * u * u)));
-    }, guide, run, weave);
+    }, guide, t => share * run(t), weave);
   }
   // Narrow, staggered inner bundles let light through along the grain.
   // A single broad face would produce a flat highlight across the lock.
@@ -309,7 +311,7 @@ function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, 
     for (let i = a; i <= b; i++) {
       const { p, side, out } = frames[i], closed = i === a || i === b, swell = sin(PI * (i - a) / (b - a)) ** .8;
       const centre = p.clone().addScaledVector(side, width * shift).addScaledVector(out, .09 * thickness);
-      hair.follow(guide, i / n);
+      hair.follow(guide, share * i / n);
       hair.row(closed ? 1 : 4, angle => closed ? centre : centre.clone().addScaledVector(side, (low ? .24 : .055) * width * swell * sin(angle))
         .addScaledVector(out, .07 * thickness * swell * cos(angle)), i === a, () => .6);
     }
@@ -435,9 +437,9 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
   }
   // The hair that grows behind the ears ends on the shoulders, where the
   // lengths over it part to the front and the back. It covers the neck there.
-  for (const side of [-1, 1]) for (let j = 0; j < (low ? 3 : 8); j++) {
+  if (lengths.cards) for (const side of [-1, 1]) for (let j = 0; j < (low ? 3 : 8); j++) {
     const turn = 2.03 + (low ? .2 : .07) * j + jitter(.03), out = side * sin(turn);
-    locks.push({ ...sized({ width: 15, thickness: 3 }, side), spread: .5, key: 'neck' + side, steps: 24,
+    locks.push({ ...sized({ width: 15, thickness: 3 }, side), spread: .5, key: 'under' + side, pace: .32, steps: 24,
       spec: { root: v(out, .02 + jitter(.05), cos(turn)).normalize(), end: v(out, -.34, cos(turn)).normalize(), arch: 0, lifts: [3.5, 6.5, 10],
         tip: from => {
           const p = v(from.x + side * (10 + jitter(8)), body.shoulder - 34 + 26 * random(), from.z + (j < 4 ? 10 : -6) + jitter(8));

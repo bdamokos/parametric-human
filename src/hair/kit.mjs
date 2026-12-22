@@ -176,6 +176,7 @@ export function surface(cards) {
       if (key !== undefined) keys.set(key, guides.length - 1);
     }
     const index = key === undefined ? guides.length - 1 : keys.get(key), chain = guides[index];
+    if (!path) return index;
     chain.points.forEach((p, i) => p.add(path(i / (guideSamples - 1))));
     chain.count++;
     return index;
