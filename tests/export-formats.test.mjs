@@ -136,6 +136,16 @@ for (const [sex, recipe] of people) test('a dressed ' + sex + ' walks and stands
     }
   }
 
+  // Images from an encoder of the caller's go in as they are, the others as PNG.
+  const texel = new Uint8Array([1, 2, 3, 4]), encodeImage = ({ use }) => use === 'normal' ? { mimeType: 'image/ktx2', bytes: texel } : null;
+  const bytes = await writeGLB(rig, { encodeImage }), length = new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true);
+  const packed = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + length)));
+  checkReferences(packed);
+  assert.deepEqual([...new Set(packed.images.map(i => i.mimeType))].sort(), ['image/ktx2', 'image/png']);
+  assert.ok(packed.extensionsRequired.includes('KHR_texture_basisu') && packed.extensionsUsed.includes('KHR_texture_basisu'));
+  packed.textures.forEach(({ source, extensions }) => assert.equal(packed.images[source ?? extensions.KHR_texture_basisu.source].mimeType, extensions ? 'image/ktx2' : 'image/png'));
+  await assert.rejects(writeGLB(rig, { encodeImage: () => ({ mimeType: 'image/bmp', bytes: texel }) }), /bmp/);
+
   // BVH: the same joints at the same places, in centimetres.
   const bvh = new BVHLoader().parse(writeBVH(rig, clips[0])), player = new AnimationMixer(bvh.skeleton.bones[0]);
   player.clipAction(bvh.clip).play();
