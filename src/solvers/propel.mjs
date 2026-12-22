@@ -118,7 +118,7 @@ export function planPropel({ rider: human, chair: given = 'wheelchair', route, s
   const points = (route ?? []).map(p => Array.isArray(p) ? { x: p[0], z: p.at(-1) } : p);
   if (points.length < 2 || !points.every(p => Number.isFinite(p.x) && Number.isFinite(p.z))) throw TypeError('Expected at least two finite route points');
   const rig = rigFor(human.skeleton), arms = measureArms(human.skeleton, rig), pusher = readPusher(rig.legLength, person), mass = chair.mass + pusher.mass + load;
-  const fit = fitRider(human, chair, { hands: 'rims', ...back !== undefined && { back } }), reach = rimReach(human, fit, chair, arms);
+  const fit = fitRider(human, chair, { hands: 'rims', slouch: 1.2, ...back !== undefined && { back } }), reach = rimReach(human, fit, chair, arms);
   const ground = surface && readGround(surface), height = (x, z) => ground ? ground.height(x, z) : 0;
   const pieces = [];
   let time = 0, yaw = startYaw, spin = { left: 0, right: 0 }, casters = { left: { angle: 0, rolled: 0 }, right: { angle: 0, rolled: 0 } };
@@ -212,7 +212,7 @@ export function propelPose(plan, t) {
   const { fit, duration } = plan, lean = plan.lean(clamp(t, 0, duration)) / degree, j = fit.pose.joints;
   const turn = u => moment(plan, clamp(u, 0, duration)), heading = u => { const { piece, state } = turn(u); return piece.from.yaw + state.progress * piece.right; };
   const yaw = clamp((heading(t + .55) - heading(t)) / degree, -55, 55), more = (a = {}, b) => ({ ...a, ...Object.fromEntries(Object.entries(b).map(([k, v]) => [k, (a[k] ?? 0) + v])) });
-  return { ...fit.pose, joints: { ...j, spine: more(j.spine, { lean, twist: -.12 * yaw }), pelvis: more(j.pelvis, { lean: .25 * lean }),
+  return { ...fit.pose, joints: { ...j, spine: more(j.spine, { lean, twist: -.12 * yaw }), pelvis: more(j.pelvis, { lean: .12 * lean }),
     head: more(j.head, { pitch: -(j.spine.lean + lean) * .85, yaw: -.75 * yaw }) } };
 }
 

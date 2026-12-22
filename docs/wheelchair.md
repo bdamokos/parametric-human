@@ -75,13 +75,13 @@ The two base bodies, against people who use a wheelchair every day:
 
 | | Model | Measured |
 |---|---|---|
-| Strokes per second, level | 0.95–1.07 | about 1 (Boninger 2002) |
-| Contact ends ahead of the top, level | 32° and 45° | 46 ± 9° (Gagnon 2014) |
-| Contact ends ahead of the top, 4.8° ramp | 36° and 50° | 58 ± 12° (Gagnon 2014) |
+| Strokes per second, level | 0.95–1.04 | about 1 (Boninger 2002) |
+| Contact ends ahead of the top, level | 35° and 48° | 46 ± 9° (Gagnon 2014) |
+| Contact ends ahead of the top, 4.8° ramp | 39° and 53° | 58 ± 12° (Gagnon 2014) |
 | Hands off the rim, 4.8° ramp | 0.26–0.3 s | 0.22 ± 0.08 s (Gagnon 2014) |
 | Peak force in each hand, 4.8° ramp | 107–115 N | 138 N on 5° (Nagy 2012) |
 | Trunk lean, level and 4.8° ramp | 7° and 30° | grows with the slope, to 61° on 7.1° ([Gagnon et al. 2015](https://doi.org/10.1155/2015/636319)) |
 
-The first of two values belongs to the female base, whose arms are short for this chair: her elbows bend 53° on top of the rim. Gagnon 2014 and Nagy 2012 are quoted from the [SCIRE review](https://scireproject.com/wp-content/uploads/2024/01/Table-3.-Kinetics-and-Kinematics-of-Wheelchair-Propulsion-on-Non-Level-Surfaces.pdf).
+The first of two values belongs to the female base, whose arms are short for this chair: her elbows bend 56° on top of the rim. Gagnon 2014 and Nagy 2012 are quoted from the [SCIRE review](https://scireproject.com/wp-content/uploads/2024/01/Table-3.-Kinetics-and-Kinematics-of-Wheelchair-Propulsion-on-Non-Level-Surfaces.pdf).
 
 Other sources: hands touch the rim a little before and after the push itself ([Kwarciak et al. 2009](https://doi.org/10.1016/j.apmr.2008.07.013)); the first strokes from rest differ from the steady ones ([Koontz et al. 2009](https://doi.org/10.1016/j.apmr.2009.05.022)); the position of the axle sets the contact ([Boninger et al. 2000](https://doi.org/10.1016/s0003-9993(00)90043-1)); training brings longer and slower strokes ([Rice et al. 2014](https://doi.org/10.1016/j.apmr.2013.06.028)). The height of the loops, the braking contact and the rhythm of the trunk are modelled.
