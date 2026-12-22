@@ -31,6 +31,8 @@ const thumbs = {
 // How far the wrist lies past the mouth when the hand is all the way in, and
 // how far the hand travels, as shares of its length.
 const seat = { in: .02, out: -.34 }, travel = 1.02;
+// How far the hand presses into what is under it.
+const usualSink = .009;
 const on = (pocket, side) => pocket.side === side[0] || pocket.side === 'both';
 const outward = ['outerwear', 'top', 'bottom'];
 // Below this depth the arm is still on its way and the pocket is empty.
@@ -140,9 +142,23 @@ export function createPocketHands(figure, options = {}) {
     return cloths.get(own);
   }
 
-  // Lay the hand on the wearer at one depth, in the pattern of the garment.
+  // The hand on its way in comes along the line it will lie on, clear of the
+  // cloth above the mouth.
   function place(side, { pocket, thumb, depth }) {
-    const key = [side, pocket.name, thumb, depth.toFixed(3)].join();
+    const plan = settled(side, pocket, thumb);
+    if (depth === 1) return plan;
+    const key = [plan.key, depth.toFixed(3)].join();
+    if (!plans.has(key)) {
+      const shift = plan.direction.clone().multiplyScalar(plan.travel * (depth - 1)).addScaledVector(plan.normal, (1 - depth) * ((pocket.sink ?? usualSink) + .012));
+      const moved = list => list.map((v, i) => v + shift.getComponent(i % 3));
+      plans.set(key, { ...plan, key, origin: plan.origin.clone().add(shift), points: moved(plan.points), arm: moved(plan.arm) });
+    }
+    return plans.get(key);
+  }
+
+  // Lay the hand on the wearer all the way in, in the pattern of the garment.
+  function settled(side, pocket, thumb) {
+    const key = [side, pocket.name, thumb].join();
     if (plans.has(key)) return plans.get(key);
     const { chart, line, find, blendOf, front = -Infinity } = clothFor(pocket, 0), skin = handSkin(skeleton, side), model = handModel(skeleton, side), link = rig[side].hand;
     const values = anglesOf(model, { ...shapes[pocket.hand ?? 'flat'], thumb: thumbs[thumb] }, anglesOf(model, HANDSHAPES.relaxed.angles));
@@ -162,7 +178,7 @@ export function createPocketHands(figure, options = {}) {
       tip.x += chart.sign * bag * ds * ahead.z; tip.z -= chart.sign * bag * ds * ahead.x;
       if (chart.to(tip.x, tip.y, tip.z, spot)[0] > front + .006) break;
     }
-    const into = bag - long + size * travel * (depth - 1);
+    const into = bag - long;
     const knuckle = into + .45 * size, out = chart.out(at(knuckle)[0], new Vector3());
     const [near, far] = [radius(knuckle - .05), radius(knuckle + .06)], slope = near && far ? (far - near) / .11 : 0;
     const across = new Vector3(chart.sign * out.z, 0, -chart.sign * out.x);
@@ -173,7 +189,7 @@ export function createPocketHands(figure, options = {}) {
       direction.copy(place(.8)).sub(place(.05)).normalize();
     }
     const origin = chart.from(...at(into), radius(into) ?? radius(knuckle), new Vector3()), points = new Float64Array(posed.length);
-    const p = new Vector3(), place = [0, 0, 0], sink = pocket.sink ?? .009, reach = pocket.arched ? .05 : 0;
+    const p = new Vector3(), place = [0, 0, 0], sink = pocket.sink ?? usualSink, reach = pocket.arched ? .05 : 0;
     // Lay the hand down in one direction, a share of its skin pressed in.
     function rest(direction) {
       const normal = out.clone().projectOnPlane(direction).normalize(), palm = palmFrame(link, direction, normal.clone().negate());
@@ -208,7 +224,7 @@ export function createPocketHands(figure, options = {}) {
     for (let k = 1; k < 7; k++) for (const f of low) for (const i of f) for (let c = 0; c < 3; c++) arm.push(points[3 * i + c] - .012 * k * direction.getComponent(c));
     const anchor = d => blendOf(find(...at(d)) ?? find(...at(knuckle)));
     const outside = i => thumb === 'out' && thumbShare(skin, model, i) > .3;
-    const plan = { key, points, arm, faces: thumb === 'out' ? skin.faces.filter(f => !f.some(outside)) : skin.faces, origin, palm, values, model, carried: anchor(knuckle), tips: anchor(knuckle + .45 * size) };
+    const plan = { key, direction, normal, travel: size * travel, points, arm, faces: thumb === 'out' ? skin.faces.filter(f => !f.some(outside)) : skin.faces, origin, palm, values, model, carried: anchor(knuckle), tips: anchor(knuckle + .45 * size) };
     if (thumb === 'out') {
       const cloth = clothFor(pocket, 0), own = [...skin.region.keys()].filter(outside), last = model.hinges.findIndex(h => h.name === 'thumb_03');
       cloth.shape([{ ...plan, live: null }]);
@@ -290,10 +306,10 @@ export function createPocketHands(figure, options = {}) {
     return stray.applyMatrix4(m.multiplyMatrices(figure.bones.pelvis.matrixWorld, skeleton.boneInverses[pelvis]).invert()).sub(origin);
   }
 
-  // The clothes that hang over a pocket, out of the way of the arm. They wait
-  // until the hand is most of the way in.
+  // The clothes that hang over a pocket, out of the way of the arm. The hand
+  // brushes them aside before it reaches the pocket.
   function asideFor(side, spec, level) {
-    const plan = place(side, { ...spec, depth: 1 }), key = plan.key + level;
+    const plan = settled(side, spec.pocket, spec.thumb), key = plan.key + level;
     if (!asides.has(key)) asides.set(key, coversOf(figure, { ...spec.pocket, level }).map(cover => asideCloth(cover, side === 'left' ? 1 : -1, plan, cut)));
     return asides.get(key);
   }
@@ -304,7 +320,7 @@ export function createPocketHands(figure, options = {}) {
     lay(level) {
       const within = new Map();
       for (const { side, spec } of active) {
-        for (const cloth of asideFor(side, spec, level)) cloth.lay(strayed(place(side, spec)));
+        for (const cloth of asideFor(side, spec, level)) cloth.lay(strayed(place(side, spec)), smoothstep(spec.depth, 0, .15));
         const cloth = clothFor(spec.pocket, level);
         within.set(cloth, [...within.get(cloth) ?? [], place(side, spec)]);
       }

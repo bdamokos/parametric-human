@@ -122,8 +122,9 @@ export function asideCloth({ mesh, faces, belt, length, centre, open, quarters }
   let laid = false;
   return {
     mesh, at, by,
-    // `wrist` is how far the wrist has gone from its place in the pattern.
-    lay(wrist) {
+    // `wrist` is how far the wrist has gone from its place in the pattern, and
+    // `much` how far the cloth has made way.
+    lay(wrist, much = 1) {
       if (laid) return;
       laid = true;
       const p = position.array, l = normal.array;
@@ -131,11 +132,11 @@ export function asideCloth({ mesh, faces, belt, length, centre, open, quarters }
         const i = at[n];
         saved[k] = p[i]; saved[k + 1] = p[i + 1]; saved[k + 2] = p[i + 2];
         shaded[k] = l[i]; shaded[k + 1] = l[i + 1]; shaded[k + 2] = l[i + 2];
-        const h = hold[n], own = 1 - h;
-        p[i] = base[i] + own * (p[i] - base[i]) + by[k] + h * wrist.x;
-        p[i + 1] = base[i + 1] + own * (p[i + 1] - base[i + 1]) + by[k + 1] + h * wrist.y;
-        p[i + 2] = base[i + 2] + own * (p[i + 2] - base[i + 2]) + by[k + 2] + h * wrist.z;
-        const x = l[i] + turn[k], y = l[i + 1] + turn[k + 1], z = l[i + 2] + turn[k + 2], s = 1 / (sqrt(x * x + y * y + z * z) || 1);
+        const h = much * hold[n], own = 1 - h;
+        p[i] = base[i] + own * (p[i] - base[i]) + much * by[k] + h * wrist.x;
+        p[i + 1] = base[i + 1] + own * (p[i + 1] - base[i + 1]) + much * by[k + 1] + h * wrist.y;
+        p[i + 2] = base[i + 2] + own * (p[i + 2] - base[i + 2]) + much * by[k + 2] + h * wrist.z;
+        const x = l[i] + much * turn[k], y = l[i + 1] + much * turn[k + 1], z = l[i + 2] + much * turn[k + 2], s = 1 / (sqrt(x * x + y * y + z * z) || 1);
         l[i] = s * x; l[i + 1] = s * y; l[i + 2] = s * z;
       }
       position.needsUpdate = normal.needsUpdate = true;
