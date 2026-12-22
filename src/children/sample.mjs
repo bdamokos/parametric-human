@@ -4,8 +4,8 @@ import { statures } from './stature-data.mjs';
 import survey from './survey-data.mjs';
 
 export const statureRegions = Object.freeze(Object.keys(statures));
-export const childAges = Object.freeze([4, 7, 10, 13]);
-const [youngest, oldest] = [3.5, 13.5];
+export const childAges = Object.freeze([2, 4, 7, 10, 13]);
+const [youngest, oldest] = [2.5, 13.5];
 
 const own = (table, name) => Object.hasOwn(table, name);
 const between = (x, knots, value) => {
@@ -14,7 +14,10 @@ const between = (x, knots, value) => {
   const [a, b] = [knots[i - 1], knots[i]], t = (x - a) / (b - a);
   return value(a) * (1 - t) + value(b) * t;
 };
-const surveyed = (age, k) => between(age, childAges, at => survey.dimensions[at].stature[k]);
+// The survey's youngest group runs from 2 to 3.5 years, the others half a year
+// either side.
+const middle = { 2.75: 2, 4: 4, 7: 7, 10: 10, 13: 13 }, groups = [2.75, 4, 7, 10, 13];
+const surveyed = (age, k) => between(age, groups, at => survey.dimensions[middle[at]].stature[k]);
 
 function checkAge(age) {
   if (!(age >= youngest && age <= oldest)) throw new RangeError('Expected an age from ' + youngest + ' to ' + oldest);
@@ -23,8 +26,11 @@ function checkAge(age) {
 // The base that a child of this age is made from.
 export function childBase(age) {
   checkAge(age);
-  return childAges.reduce((best, at) => Math.abs(at - age) < Math.abs(best - age) ? at : best);
+  return age < 3.4 ? 2 : childAges.slice(1).reduce((best, at) => Math.abs(at - age) < Math.abs(best - age) ? at : best);
 }
+
+// The age that a base stands for. The toddler's covers 2 to 3.5 years.
+export const typicalAge = base => Math.max(base, youngest);
 
 // Mean stature in metres today. Leave out the sex for the mean of both. The
 // source starts at five years. Younger children keep their survey share of a
@@ -72,10 +78,10 @@ const BOTTOMS = { sweatshirt: ['#3a4152', '#5b6470', '#2b2f36', '#6d6252'], hood
   dress: ['#2c3040', '#5a5f66', '#3b2f3f'], jacket: ['#56503f', '#3a4152', '#2f4661'] };
 
 // One child, drawn with `random`, a function that gives numbers from 0 to 1.
-// `ages` is [from, to], `region` a stature region, a country code or a
+// `ages` is [from, to], by default those who walk by themselves, `region` a stature region, a country code or a
 // population of the sampler, and `look` { tone, fair, coiled } if you have one.
 // It always takes the same numbers from `random`.
-export function drawChild(random, { ages = [youngest, oldest], sex, region = 'western', look } = {}) {
+export function drawChild(random, { ages = [3.5, oldest], sex, region = 'western', look } = {}) {
   const [from, to = from] = [ages].flat();
   checkAge(from);
   checkAge(to);

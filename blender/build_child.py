@@ -25,7 +25,7 @@ from human.source import smooth, to_gltf
 CONTRACT = json.loads((HERE.parent/'contract.json').read_text())
 SURVEY = HERE.parent/'src/children/survey-data.mjs'
 SKIN = (.55, .34, .25)
-AGES = ('4', '7', '10', '13')
+AGES = ('2', '4', '7', '10', '13')
 LOOK = {'gender': .5, 'origin': {'caucasian': .34, 'asian': .33, 'african': .33}}
 CLOTH = {'top': (.24, .36, .46), 'bottom': (.11, .13, .17), 'feet': (.62, .60, .56), 'sole': (.75, .74, .70), 'trim': (.20, .31, .40)}
 
