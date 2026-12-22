@@ -122,6 +122,8 @@ function tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over } 
       if (!kneecap) reach[k] = Math.min(reach[k], straight[k] + .012);
     }
     if (pad) for (let k = 0; k < reach.length; k++) reach[k] += pad;
+    // Folds gather behind the calves, and poses in between move them about.
+    if (name.startsWith('calf_') && !knee) for (let k = 0; k < reach.length; k++) reach[k] += .012 * smoothstep(-Math.cos(2 * Math.PI * (k % turns) / turns), -.2, .4);
     // A coat keeps what is under it close to the legs.
     let lid;
     if (over && name.startsWith('thigh')) {
@@ -254,7 +256,7 @@ function* drape({ ring, pattern, free, skin, slide, lead, wefts, apartness, link
       Z += push * (u * q[8] + v * q[11]) + end * q[5];
     }
     if (seat && falling) {
-      const { up, height, edge, ahead, wide, round, floor } = seat;
+      const { up, height, edge, ahead, wide, round, floor, hips } = seat;
       const under = floor - X * up[0] - Y * up[1] - Z * up[2];
       if (under > 0) { X += under * up[0]; Y += under * up[1]; Z += under * up[2]; }
       // A block with a rounded rim, open to the back and below. The way out
@@ -271,6 +273,9 @@ function* drape({ ring, pattern, free, skin, slide, lead, wefts, apartness, link
           X += a; Y += b * ahead[1] + c * up[1]; Z += b * ahead[2] + c * up[2];
         }
       }
+      // Beside the hips a sitter tucks the cloth in, where the hands come down.
+      const beyond = r > 0 ? Math.abs(X) - hips - Math.max(0, q + edge - round - .08) : 0;
+      if (beyond > 0) X -= Math.sign(X) * Math.min(.004, beyond);
     }
     out[0] = X - x0; out[1] = Y - y0; out[2] = Z - z0;
     return out[0] !== 0 || out[1] !== 0 || out[2] !== 0;
@@ -421,7 +426,7 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
     if (Math.abs(raise - lean - 90) > 32 || flex < 40) return null;
     const tilt = degToRad(lean), up = [0, Math.cos(tilt), -Math.sin(tilt)], ahead = [0, Math.sin(tilt), Math.cos(tilt)], p = new Vector3();
     const dot = (a, b) => a.x * b[0] + a.y * b[1] + a.z * b[2], calf = rest.calf_l.clone().applyMatrix4(set.thigh_l);
-    let height = Infinity, wide = 0, edge = dot(calf, ahead) - .09;
+    let height = Infinity, wide = 0, hips = 0, edge = dot(calf, ahead) - .09;
     const around = (limb, visit) => {
       for (const { name, origin, axis, side, front, rows: long, reach } of tubes) if (limb.test(name)) for (let t = 0; t < long; t++) for (let c = 0; c < turns; c++) {
         const a = 4 * c / turns, u = a < 1 ? a : a < 3 ? 2 - a : a - 4, v = a < 2 ? 1 - a : a - 3, r = reach[t * turns + c] / Math.hypot(u, v);
@@ -432,11 +437,12 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
       if (dot(p, ahead) > dot(calf, ahead) - .05) return;
       height = Math.min(height, dot(p, up));
       wide = Math.max(wide, Math.abs(p.x));
+      if (dot(p, ahead) < .06) hips = Math.max(hips, Math.abs(p.x));
     });
     // Calves that lean back need the room under the thighs.
     around(/calf/, p => { if (dot(p, up) < height) edge = Math.min(edge, dot(p, ahead) - .025); });
     edge = Math.max(edge, dot(calf, ahead) - .2);
-    return { up, ahead, height: height - .003, edge, wide: Math.max(.225, wide + .015), round: .04,
+    return { up, ahead, hips: hips + gap + .004, height: height - .003, edge, wide: Math.max(.225, wide + .015), round: .04,
       // The feet stand on the floor.
       floor: Math.min(...sides.map(s => dot(rest['foot_' + s].clone().applyMatrix4(set['calf_' + s]), up) - rest['foot_' + s].y)) + .012 };
   }

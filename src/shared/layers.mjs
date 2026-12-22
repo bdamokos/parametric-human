@@ -756,6 +756,13 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     const X = r * points[i] + t * points[j], Y = r * points[i + 1] + t * points[j + 1], Z = r * points[i + 2] + t * points[j + 2];
     const x = u * scale, y = v * scale, z = w * scale, along = under.field.ray(X, Y, Z, x, y, z, room, far);
     exit[0] = exit[1] = exit[2] = 0;
+    if (skirt && bent && along === -Infinity) {
+      // Folded back on itself, the cloth has its face to the leg it is in.
+      const back = under.field.ray(X, Y, Z, -x, -y, -z, room, far);
+      if (back === -Infinity) return along;
+      exit[0] = -x; exit[1] = -y; exit[2] = -z;
+      return back;
+    }
     if (!bent || along < .006) return along;
     let best = .8 * along, dx = x, dy = y, dz = z;
     for (let n = 0; n < 4; n++) {
@@ -966,7 +973,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     now.set(shape);
     normals(now, facing);
     // The long stitches of the coarse level cut across the round of a knee.
-    if (level) for (let k = 0; k < now.length; k++) now[k] += chord * free[k / 3 | 0] * facing[k];
+    if (level && skirt) for (let k = 0; k < now.length; k++) now[k] += chord * free[k / 3 | 0] * facing[k];
     rotate();
     const turnedTo = frames(now, facing);
     for (let j = 0; j < size; j++) for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
