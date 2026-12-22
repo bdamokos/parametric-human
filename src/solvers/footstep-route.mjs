@@ -2,7 +2,7 @@
 // few steps ahead and shorten or stretch their stride well before a kerb, so
 // that the foot lands on it whole. A shortest-path search over the distance
 // walked does the same. Lengths in metres.
-import { restSole } from './ground.mjs';
+import { draftSole, restSole } from './ground.mjs';
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 export const opposite = side => side === 'left' ? 'right' : 'left';
@@ -53,8 +53,8 @@ export const slopeStep = slope => 1 / (1 + (slope > 0 ? 1.2 : 2.4) * slope * slo
 export const lastStep = pace => clamp(.89 - .24 * (pace - 1), .8, .97);
 const FIRST = .79;
 
-export function findFootholds({ ground, soles, survey, distance, foot, side, preferred, start, legLength, legs, pace = 1, caution = 0 }) {
-  const from = { height: start, along: survey.slope(0) };
+export function findFootholds({ ground, soles: full, survey, distance, foot, side, preferred, start, legLength, legs, pace = 1, caution = 0 }) {
+  const from = { height: start, along: survey.slope(0) }, soles = { left: draftSole(full.left), right: draftSole(full.right) };
   const ds = Math.max(.0125 * legLength / .82, distance / 900), n = Math.max(1, Math.round(distance / ds)), step = distance / n;
   const grow = .012 * legLength / .82, unit = .33 * legLength, final = lastStep(pace);
   const wish = s => preferred * slopeStep(survey.slope(s)) * (1 - .34 * Math.max(caution, survey.slip(s))) * (1 - .9 * Math.min(.25, survey.soft(s) / legLength));

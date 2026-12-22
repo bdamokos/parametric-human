@@ -93,6 +93,22 @@ export function plainSole(legLength, { height = .085 * legLength, ball = .15 * l
   return { points, back: -.06 * k, front: .185 * k, ball };
 }
 
+// The same sole with a point every two centimetres, for searches that lay it
+// down thousands of times.
+const drafts = new WeakMap();
+export function draftSole(sole) {
+  if (!drafts.has(sole)) {
+    const cells = new Map();
+    for (const p of sole.points) {
+      const key = Math.round(p.x / .022) + ',' + Math.round(p.z / .022), old = cells.get(key);
+      if (!old || p.r < old.r) cells.set(key, p);
+    }
+    const { back, front, ball } = sole;
+    drafts.set(sole, { points: [...cells.values()], back, front, ball });
+  }
+  return drafts.get(sole);
+}
+
 // Smallest rotation from level to the plane y = a x + b z.
 export function tilt(a, b, [x, y, z]) {
   const n = Math.sqrt(1 + a * a + b * b), nx = -a / n, ny = 1 / n, nz = -b / n;

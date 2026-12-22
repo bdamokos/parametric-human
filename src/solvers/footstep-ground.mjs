@@ -4,7 +4,7 @@
 // and lets the hips follow. On a level floor it changes nothing.
 import { Quaternion, Vector3 } from 'three';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
-import { tilt } from './ground.mjs';
+import { draftSole, tilt } from './ground.mjs';
 import { rollPoint } from './sole-profile.mjs';
 
 // How the hips depart from an even climb or descent, from walks on stairs and
@@ -63,13 +63,13 @@ function touch(points, rest, foot, ground, height, ankle) {
   return gap === Infinity ? 0 : clamp(-gap, -.05, .05);
 }
 
-function plantFoot(leg, plan, foot, step, prev, time) {
+function plantFoot(leg, plan, foot, step, prev, time, { points } = leg.under) {
   const { rest, position } = foot.plant;
   const level = foot.ankle.clone().sub(position);
   // Undo the yaw: a level ankle only moves up and forwards over its plant.
   const local = [0, level.y, -level.x * Math.sin(foot.yaw) + level.z * Math.cos(foot.yaw)];
   const ankle = lay(rest, foot.yaw, local, position, rest.height, new Vector3());
-  const adjust = touch(leg.under.points, rest, foot, plan.ground, rest.height, ankle), sunk = depth(foot, step, prev, time);
+  const adjust = touch(points, rest, foot, plan.ground, rest.height, ankle), sunk = depth(foot, step, prev, time);
   ankle.y += adjust - sunk;
   return { ankle, rest, offset: adjust - sunk, sunk };
 }
@@ -121,7 +121,7 @@ function carryFoot(foot, step, ends, extra) {
 function planSwing(rig, plan, step, prev, frame) {
   // The first edge gets a generous lift. After two of them the feet know.
   const fresh = step.edge * (1 - Math.min(prev?.edge ?? 0, plan.steps[plan.steps.indexOf(step) - 2]?.edge ?? 0));
-  const { side } = step, leg = rig[side], { ground } = plan, scale = rig.legLength / .82, cache = rig.contacts.get(step) ?? {};
+  const { side } = step, leg = rig[side], { ground } = plan, scale = rig.legLength / .82, cache = rig.contacts.get(step) ?? {}, { points } = draftSole(leg.under);
   rig.contacts.set(step, cache);
   const settle = time => plantFoot(leg, plan, frame(time).feet[side], step, prev, time).offset;
   const ends = [settle(step.lift), settle(step.land)], clear = (.013 + .02 * step.edge + .03 * fresh) * scale, wide = .018 * scale;
@@ -140,7 +140,7 @@ function planSwing(rig, plan, step, prev, frame) {
       const open = smooth(Math.min(t, 1 - t) / .22), margin = mix(-deep - .004, clear, open);
       const dx = -Math.sin(yaw) * wide * open, dz = Math.cos(yaw) * wide * open;
       let lift = -Infinity;
-      for (const q of leg.under.points) {
+      for (const q of points) {
         lay(rest, yaw, rollPoint(q, foot.pitch, foot.toeBend), ankle, ankle.y, p);
         const h = Math.max(ground.height(p.x, p.z), ground.height(p.x + dx, p.z + dz), ground.height(p.x - dx, p.z - dz));
         lift = Math.max(lift, h + margin - p.y);
@@ -164,14 +164,14 @@ function reachOver(leg, foot, center, bend) {
   return foot.ankle.y + Math.sqrt(Math.max(1e-6, reach - dx * dx - dz * dz)) - foot.hip.y;
 }
 
-function place(rig, plan, { p, feet, center }) {
+function place(rig, plan, { p, feet, center }, soleOf = leg => leg.under) {
   const { step, prev, time } = p;
   center.y += p.ground.level - p.ground.dip;
   center.x -= Math.sin(p.yaw) * p.ground.ahead;
   center.z += Math.cos(p.yaw) * p.ground.ahead;
   for (const side of sides) {
     const foot = feet[side], over = !foot.planted && rig.contacts.get(step).over;
-    const placed = over ? carryFoot(foot, step, over.ends, sample(over.lifts, foot.swing * PARTS)) : plantFoot(rig[side], plan, foot, step, prev, time);
+    const placed = over ? carryFoot(foot, step, over.ends, sample(over.lifts, foot.swing * PARTS)) : plantFoot(rig[side], plan, foot, step, prev, time, soleOf(rig[side]));
     const { rest } = placed;
     foot.ankle.copy(placed.ankle);
     foot.sunk = placed.sunk ?? 0;
@@ -190,7 +190,7 @@ function prepare(rig, plan, frame) {
   const need = [];
   for (let i = 0; i <= Math.ceil(plan.duration / TICK); i++) {
     const f = frame(Math.min(plan.duration, i * TICK));
-    place(rig, plan, f);
+    place(rig, plan, f, leg => draftSole(leg.under));
     need.push(excess(rig, f, 4 + 8 * f.p.ground.edge));
   }
   rig.ready = { drop: above(need, 3e-4) };
