@@ -146,7 +146,7 @@ def sculpt(source, rest):
         for one, two in zip(FINGERS, FINGERS[1:]):
             # The skin bulges between the heads of the metacarpals.
             between = .5*(J[one+'_01']+J[two+'_01'])
-            height += 1.1*mound(between[0], between[2]+5, 5, 7)
+            height += .8*mound(between[0], between[2]+5, 5, 7)
         for digit in FINGERS:
             for start, end, rise in (('_01', '_02', .5), ('_02', '_03', .6)):
                 axis = J[digit+end]-J[digit+start]
@@ -267,7 +267,7 @@ def weights(source, rest, w, column):
         # finger stretches between both.
         chain = [J['thumb_01'], J['thumb_02'], J['thumb_03'], J['thumb_tip']]
         thumb = np.min([along(a, b)[1] for a, b in zip(chain, chain[1:])], axis=0)
-        palm = np.min([along(rays[d], J[d+'_01'], True)[1] for d in FINGERS], axis=0)
+        palm = np.min([np.minimum(distance[d], along(rays[d], J[d+'_01'], True)[1]) for d in FINGERS], axis=0)
         ball = np.clip((palm/(palm+thumb).clip(1e-6)-.26)/.44, 0, 1)
         beyond = smooth(-4, 14, along(J['thumb_02'], J['thumb_03'], True)[0])
         ball = np.maximum(ball, smooth(.5, .98, old['thumb']/total.clip(1e-9))*beyond)

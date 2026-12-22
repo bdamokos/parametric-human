@@ -112,9 +112,10 @@ function build(model, mesh) {
       links[(at - 1) % n] += helper ? .5 * w : w;
       if (helper && !root) links[hinge.parent] += .5 * w;
     }
-    const digit = share.indexOf(Math.max(...share));
-    region.push(share[digit] > .5 ? digit : PALM);
-    link.push(share[digit] > .5 ? links.indexOf(Math.max(...links)) : -1);
+    // Skin that turns half way with a knuckle is the fold between palm and finger.
+    const digit = share.indexOf(Math.max(...share)), free = share[digit] > .55;
+    region.push(free ? digit : PALM);
+    link.push(free ? links.indexOf(Math.max(...links)) : -1);
   }
   const faces = [], seen = new Set();
   for (const corners of shown) {

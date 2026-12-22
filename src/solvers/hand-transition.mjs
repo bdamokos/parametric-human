@@ -91,10 +91,13 @@ export function planHandTransition(skeleton, side, from, to) {
     return mix(way[i - 1], way[i], Math.min(1, (distance - length[i - 1]) / (length[i] - length[i - 1])));
   };
   let path = Array.from({ length: samples + 1 }, (_, i) => along(length.at(-1) * i / samples));
-  for (let pass = 0; pass < 8; pass++) {
-    const round = path.map((p, i) => i && i < samples ? p.map((v, j) => .25 * path[i - 1][j] + .5 * v + .25 * path[i + 1][j]) : p);
-    if (skin && !round.every(p => clear(skin, p))) break;
+  // Try the roundest first: it is nearly always free.
+  for (const passes of [8, 4, 2, 1]) {
+    let round = path;
+    for (let pass = 0; pass < passes; pass++) round = round.map((p, i) => i && i < samples ? p.map((v, j) => .25 * round[i - 1][j] + .5 * v + .25 * round[i + 1][j]) : p);
+    if (skin && !round.every(p => clear(skin, p))) continue;
     path = round;
+    break;
   }
   const sampleAt = i => path[max(0, min(samples, i))];
   // A smooth curve through the samples, `f` of the way from one to the next.
