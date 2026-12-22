@@ -10,13 +10,13 @@ const { abs, atan2, ceil, cos, floor, hypot, max, min, round, sin } = Math;
 const registered = new WeakMap();
 
 // A pocket is described in the bind pose of the cut garment, in metres:
-// name, side ('l' or 'r'), slot, level; shells, the pieces of cloth it is cut
+// name, side ('l', 'r', or 'both' for a pouch open on both sides), slot, level; shells, the pieces of cloth it is cut
 // into as { mesh, faces }, where faces is how many entries of the index belong
 // to the outer shell and `apart` tells the stitches of a sleeve; axis { x, z },
 // an upright line inside the body that the pocket is seen from; mouth, points along the opening of a left
 // pocket with the hand coming in from the left; heading, how far the hand
 // points towards the front from straight down, in radians; cloth, see below;
-// bag, how deep a hand can go;
+// bag, how deep a hand can go; low, a height the finer piece stays above;
 // and tucked, the first and last stitch of a flap on the first piece that goes
 // in with the hand.
 export function declarePocket(figure, pocket) {
@@ -40,7 +40,7 @@ const plainCloth = { thickness: .0028, spread: .075, edge: 3, round: .009 };
 // the cloth. Lengths across the pocket are true at that radius.
 const girth = .12;
 function chartOf({ axis, side }) {
-  const sign = side === 'l' ? 1 : -1;
+  const sign = side === 'r' ? -1 : 1;
   return {
     sign,
     to(x, y, z, out) {
@@ -108,7 +108,8 @@ function shellMap(shells, chart, box) {
 
 // The signed distance to the mouth, positive on the side the hand comes from,
 // and how far along it a place lies. Past its ends the line runs straight on.
-function mouthLine(points) {
+// The two mouths of a pouch mirror each other.
+function mouthLine(points, pouch) {
   const legs = [], lengths = [0];
   for (let i = 1; i < points.length; i++) {
     const [s, y] = points[i - 1], ds = points[i][0] - s, dy = points[i][1] - y, l = hypot(ds, dy);
@@ -120,6 +121,7 @@ function mouthLine(points) {
     const d = t * length, i = clamp(lengths.findLastIndex(v => v <= d), 0, legs.length - 1), { s, y, ds, dy } = legs[i], u = d - lengths[i];
     return [s + u * ds, y + u * dy];
   }, near(s, y) {
+    if (pouch) s = abs(s);
     let best = Infinity, sign = 1, along = 0;
     legs.forEach((leg, i) => {
       const a = (s - leg.s) * leg.ds + (y - leg.y) * leg.dy;
@@ -360,12 +362,15 @@ export function pocketCloth(figure, pocket) {
     return attributes[name].getComponent(id - base, c);
   };
   const cloth = { ...plainCloth, ...pocket.cloth }, step = level ? .0095 : .0046, turn = [0, 0, 0];
-  const mouth = pocket.mouth.map(p => [...chart.to(...p, turn)].slice(0, 2)), line = mouthLine(mouth);
+  const mouth = pocket.mouth.map(p => [...chart.to(...p, turn)].slice(0, 2)), both = pocket.side === 'both', line = mouthLine(mouth, both);
   const middle = line.at(.5), { heading } = pocket, reach = pocket.reach ?? .24, wide = pocket.wide ?? .09;
   const tip = [middle[0] - reach * sin(heading), middle[1] - reach * cos(heading)];
+  // A pouch is sewn down along its top.
+  const sewn = both ? max(...mouth.map(m => m[1])) : Infinity;
+  const right = max(tip[0], ...mouth.map(m => m[0])) + wide;
   const box = {
-    left: min(tip[0], ...mouth.map(m => m[0])) - wide, right: max(tip[0], ...mouth.map(m => m[0])) + wide,
-    low: tip[1] - .05, top: min(max(...mouth.map(m => m[1])) + .05, pocket.top ?? Infinity),
+    left: both ? -right : min(tip[0], ...mouth.map(m => m[0])) - wide, right,
+    low: max(tip[1] - .05, pocket.low ?? -Infinity), top: min(max(...mouth.map(m => m[1])) + (both ? .032 : .05), pocket.top ?? Infinity),
   };
   const shell = shellMap(shells, chart, box), [behind, front] = cutNet(box, step, line);
 
@@ -394,7 +399,7 @@ export function pocketCloth(figure, pocket) {
     part.inward = fromBorder(part);
     // Sewn all round, and beside the two ends of the mouth. The cut edge of a
     // coat stays free.
-    part.held = Uint8Array.from(part.points, (p, i) => +(p.edge || !part.hits[i] || !p.d && (p.along < .003 || p.along > line.length - .003)));
+    part.held = Uint8Array.from(part.points, (p, i) => +(p.edge || !part.hits[i] || p.y > sewn || !p.d && (p.along < .003 || p.along > line.length - .003)));
     const { start, ends } = part.net, weights = part.weights = new Float32Array(ends.length), pull = part.pull = new Float32Array(part.points.length);
     part.points.forEach((p, i) => {
       for (let k = start[i]; k < start[i + 1]; k++) {
@@ -437,12 +442,12 @@ export function pocketCloth(figure, pocket) {
     const quad = [outer.get(b), outer.get(a), turned.get(b), turned.get(a)];
     index.push(...(flip ? [quad[0], quad[2], quad[1], quad[1], quad[2], quad[3]] : [quad[0], quad[1], quad[2], quad[1], quad[3], quad[2]]));
   }
-  add(behind, behind.faces, () => ({ tone: 1, inset: 0 }), flip);
+  const hind = add(behind, behind.faces, () => ({ tone: 1, inset: 0 }), flip);
   // The bag behind the hand, in the dark.
   const bag = [];
-  const near = front.points.map(p => p.d > -.04 && p.along > -2.5 * step && p.along < line.length + 2.5 * step);
+  const near = front.points.map(p => p.d > (both ? -.12 : -.04) && p.along > -2.5 * step && p.along < line.length + 2.5 * step);
   for (let k = 0; k < front.faces.length; k += 3) if ([0, 1, 2].every(n => near[front.faces[k + n]])) bag.push(...front.faces.slice(k, k + 3));
-  add(front, bag, p => ({ tone: lerp(.5, .16, smoothstep(-p.d, 0, .02)), inset: .0004 + .0028 * smoothstep(-p.d, 0, .006) + .011 * smoothstep(-p.d, .010, .034), lined: true }), flip);
+  add(front, bag, p => ({ tone: lerp(.5, .16, smoothstep(-p.d, 0, .02)), inset: .0004 + .0028 * smoothstep(-p.d, 0, .006) + (both ? 0 : .011) * smoothstep(-p.d, .010, .034), lined: true }), flip);
 
   const count = vertices.length, points = new Float32Array(3 * count), lit = new Float32Array(3 * count);
   const offset = new Float32Array(3 * count), tilt = new Float32Array(3 * count), corners = new Uint32Array(3 * count), shares = new Float32Array(3 * count);
@@ -545,8 +550,8 @@ export function pocketCloth(figure, pocket) {
   // hand and take the cloth between them and the seams along.
   const grips = [], gripsAt = .012;
   const cover = new Float32Array(front.points.length), drift = new Float32Array(3 * front.points.length);
-  let live = null, led = new Uint32Array(0), leads = new Uint8Array(0), leadShares = new Float32Array(0);
-  function grip(skin, placed, floors, height) {
+  let led = new Uint32Array(0), leads = new Uint8Array(0), leadShares = new Float32Array(0);
+  function grip(hands, floors, height) {
     grips.length = 0;
     const touch = [];
     front.points.forEach((q, i) => { if (front.hits[i] && floors[i] > 0 && height[i] < floors[i] + 5e-4) touch.push(i); });
@@ -562,13 +567,15 @@ export function pocketCloth(figure, pocket) {
       if (gap[far] < gripsAt) break;
       next = far;
     }
+    if (!hands.length) grips.length = 0;
     for (const g of grips) {
       const r = radii[1][g.i] + height[g.i], { ids, shares: w } = front.hits[g.i], { base, attributes } = shellOf(ids[0]);
       let best = Infinity;
-      for (let k = 0; k < placed.length; k += 3) {
+      for (const { placed, skin, live } of hands) for (let k = 0; k < placed.length; k += 3) {
         const d = hypot(placed[k] - g.s, placed[k + 1] - g.y, placed[k + 2] - r);
-        if (d < best) { best = d; g.skin = k / 3; }
+        if (d < best) { best = d; Object.assign(g, { live, on: skin, skin: k / 3 }); }
       }
+      const skin = g.on;
       chart.from(g.s, g.y, r, v);
       g.off = [v.x - skin[3 * g.skin], v.y - skin[3 * g.skin + 1], v.z - skin[3 * g.skin + 2]];
       Object.assign(g, { ids: ids.map(id => 3 * (id - base)), w, position: attributes.position, blend: blendOf(front.hits[g.i]), move: [0, 0, 0] });
@@ -593,14 +600,13 @@ export function pocketCloth(figure, pocket) {
   function follow() {
     const { bones, boneInverses } = figure.skeleton;
     drift.fill(0);
-    if (!live) return;
     for (const g of grips) {
       const e = blended.elements.fill(0), { ids, w, position: { array: p } } = g;
       for (const [bone, share] of g.blend) {
         const m = each.multiplyMatrices(bones[bone].matrixWorld, boneInverses[bone]).elements;
         for (let k = 0; k < 16; k++) e[k] += share * m[k];
       }
-      live(g.skin, v).applyMatrix4(blended.invert());
+      g.live(g.skin, v).applyMatrix4(blended.invert());
       chart.out(g.s, out);
       const h = heights[1][g.i];
       for (let c = 0; c < 3; c++) {
@@ -629,34 +635,35 @@ export function pocketCloth(figure, pocket) {
     riders.forEach(({ i, m }, n) => at[m].set(3 * i, 3 * n));
     corners.forEach((id, k) => { pushed[k] = at[from[floor(k / 3)]].get(id) ?? -1; });
   }
-  const rise = new Float32Array(3 * riders.length), moves = new Float32Array(3 * riders.length);
+  const rise = new Float32Array(3 * riders.length), moves = new Float32Array(3 * riders.length), lean = new Float32Array(3 * riders.length);
 
-  // Shape the cloth over a hand: the points and faces of its skin in the bind
-  // pose of the garment, and the corners of the triangles of the arm above it.
-  // `live` gives the place of one point of that skin in the present pose.
-  function shape({ points: skin, faces, arm, live: where }) {
+  // Shape the cloth over the hands in it: the points and faces of their skin in
+  // the bind pose of the garment, and the corners of the triangles of the arm
+  // above. `live` gives the place of one point of that skin in the present pose.
+  function shape(hands) {
     const place = list => {
       const placed = new Float64Array(list.length);
       for (let i = 0; i < list.length; i += 3) placed.set(chart.to(list[i], list[i + 1], list[i + 2], turn), i);
       return placed;
     };
-    const placed = place(skin);
+    const inside = hands.map(({ points: skin, live }) => ({ skin, live, placed: place(skin) }));
     field.clear();
-    field.draw(placed, faces);
-    field.draw(place(arm), Array.from({ length: arm.length / 9 }, (_, i) => [3 * i, 3 * i + 1, 3 * i + 2]));
+    hands.forEach(({ faces, arm }, n) => {
+      field.draw(inside[n].placed, faces);
+      field.draw(place(arm), Array.from({ length: arm.length / 9 }, (_, i) => [3 * i, 3 * i + 1, 3 * i + 2]));
+    });
     field.round();
-    live = where;
     [behind, front].forEach((part, n) => {
       const floors = new Float32Array(part.points.length), radius = radii[n], height = heights[n];
       part.points.forEach(({ s, y }, i) => {
         // What lies behind the hand gives way inwards instead.
         const r = n ? field.far(s, y) : field.near(s, y);
-        floors[i] = n ? max(0, r + cloth.thickness - radius[i]) : max(0, radius[i] - r + .0015);
+        floors[i] = n ? max(0, r + cloth.thickness - radius[i]) : clamp(radius[i] - r + .0015, 0, both ? .005 : Infinity);
         if (!Number.isFinite(floors[i])) floors[i] = 0;
       });
       drawTaut(part.net, part.weights, part.pull, floors, part.held, height, level ? 60 : 110);
       iron(part, floors, height, level ? 2 : 9, .5 * cloth.thickness);
-      if (n) grip(skin, placed, floors, height);
+      if (n) grip(inside.filter(hand => hand.live), floors, height);
       else for (let i = 0; i < height.length; i++) height[i] = -height[i];
     });
     // The piece in the pattern, against the shell it is tied to.
@@ -679,12 +686,22 @@ export function pocketCloth(figure, pocket) {
         for (let j = 0; j < 3; j++) at += shares[3 * k + j] * rest[corners[3 * k + j] + c];
         base[3 * k + c] = at;
         offset[3 * k + c] = (h - inset) * v.getComponent(c);
-        bent[3 * k + c] = at + offset[3 * k + c];
+        // The turn under the border is too small to shade.
+        bent[3 * k + c] = at + (h - tuck(part, i) - inset) * v.getComponent(c);
       }
     });
     const before = faceNormals(base, index, count), after = faceNormals(bent, index, count);
     // The turned edge faces the hand.
     vertices.forEach(({ back }, k) => { for (let c = 0; c < 3; c++) tilt[3 * k + c] = after[3 * k + c] - (back ? 0 : before[3 * k + c]); });
+    // Trims turn with the cloth below them.
+    lean.fill(0);
+    riders.forEach(({ own, part }, n) => {
+      if (own) return;
+      const ids = part === front ? outer : hind;
+      for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) lean[3 * n + c] += mix[3 * n + k] * (tilt[3 * ids.get(span[3 * n + k]) + c] ?? 0);
+      const far = .55 / max(.55, hypot(lean[3 * n], lean[3 * n + 1], lean[3 * n + 2]));
+      for (let c = 0; c < 3; c++) lean[3 * n + c] *= far;
+    });
   }
 
   // How far out the front lies at a place of the map, over the hand.
@@ -704,7 +721,7 @@ export function pocketCloth(figure, pocket) {
   const arrays = (name = 'position') => shells.map(({ attributes }) => attributes[name].array);
   const touch = name => { for (const { attributes } of shells) attributes[name].needsUpdate = true; };
   let laid = false, shownNow = false;
-  const saved = new Float32Array(3 * riders.length), at = Uint32Array.from(riders, r => 3 * r.i), on = Uint8Array.from(riders, r => r.m), leading = Uint8Array.from(riders, r => +(r.part === front));
+  const saved = new Float32Array(3 * riders.length), shaded = new Float32Array(3 * riders.length), at = Uint32Array.from(riders, r => 3 * r.i), on = Uint8Array.from(riders, r => r.m), leading = Uint8Array.from(riders, r => +(r.part === front));
   const back = Uint8Array.from(vertices, v => +!v.back), lined = Uint8Array.from(vertices, v => +!v.lined);
   function attach() {
     if (patch.parent) return;
@@ -726,7 +743,15 @@ export function pocketCloth(figure, pocket) {
         saved[k + c] = p[at[n] + c];
         p[at[n] + c] += move;
       }
+      const lights = arrays('normal');
+      for (let n = 0; n < at.length; n++) {
+        const l = lights[on[n]], i = at[n], k = 3 * n;
+        shaded[k] = l[i]; shaded[k + 1] = l[i + 1]; shaded[k + 2] = l[i + 2];
+        const x = l[i] + lean[k], y = l[i + 1] + lean[k + 1], z = l[i + 2] + lean[k + 2], d = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+        l[i] = d * x; l[i + 1] = d * y; l[i + 2] = d * z;
+      }
       touch('position');
+      touch('normal');
     },
     // Draw the finer piece over the shell as it lies now.
     show() {
@@ -764,7 +789,10 @@ export function pocketCloth(figure, pocket) {
       laid = false;
       const all = arrays();
       for (let n = at.length - 1; n >= 0; n--) for (let c = 0; c < 3; c++) all[on[n]][at[n] + c] = saved[3 * n + c];
+      const lights = arrays('normal');
+      for (let n = at.length - 1; n >= 0; n--) for (let c = 0; c < 3; c++) lights[on[n]][at[n] + c] = shaded[3 * n + c];
       touch('position');
+      touch('normal');
     },
     dispose() {
       this.hide();

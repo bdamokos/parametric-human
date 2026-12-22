@@ -2,7 +2,8 @@ import { Color, MathUtils, Vector3 } from 'three';
 import { details, forepart, frontTurn, overlapSide, shade } from './coat-details.mjs';
 import { navalButton } from './coat-lapel-buttons.mjs';
 import { section } from './coat-tails-fit.mjs';
-import { patchPocket } from './pockets.mjs';
+import { band as hemBand } from './knit-hem.mjs';
+import { patchPocket, pouchMouth } from './pockets.mjs';
 
 const { abs, sin, cos, PI } = Math;
 const { lerp, clamp, smoothstep } = MathUtils;
@@ -41,6 +42,12 @@ export function coatPocket(style, { shoulder, neck, belt, spec, figure }) {
   if (style === 'blazer' && !spec.dinner) return {
     name: 'side', mouth: along(...fitted ? [[.066, .0118], [.154, .0302]] : [[.063, .0198], [.166, .0296]]), heading: .16, sink: .020, hand: fitted ? 'loose' : 'flat',
     cloth: { thickness: .0035, spread: .09, edge: 4, round: .012 },
+  };
+  // The fingers of both hands meet in the middle of the pouch.
+  if (style === 'hoodie') return {
+    name: 'pouch', pouch: hemBand + .004, mouth: Array.from({ length: 11 }, (_, i) => pouchMouth(.04 + .96 * i / 10)).map(([x, y]) => [sx * x, -y]),
+    heading: 1.2, entry: .5, hand: 'loose', bag: sx * .130 / sin(1.2), wide: .10, sink: .020,
+    cloth: { thickness: .004, spread: .10, edge: 2, round: .012 },
   };
   return null;
 }

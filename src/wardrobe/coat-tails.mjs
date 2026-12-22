@@ -356,9 +356,9 @@ function panel(ctx, style, extras) {
   const cloth = bindGarment(figure, geometry, mesh.material, { lod: level });
   garmentGrain(figure, cloth, 'tails');
   const pocket = coatPocket(style, ctx), sleeved = fit.sleeve;
-  if (pocket) for (const sign of [1, -1]) declarePocket(figure, {
-    ...pocket, side: sign > 0 ? 'l' : 'r', slot: ctx.spec.slot, level, shells: [{ mesh: cloth, faces: shellFaces }, { mesh, faces: upper.index.count, apart: sleeved }], tucked: fit.flaps[sign],
-    lining: shade(main, .5), bag: (length - pocket.mouth[4][1]) / cos(pocket.heading) - .022, axis: { x: sign * .03, z: fit.hip.z },
+  if (pocket) for (const sign of pocket.pouch ? [1] : [1, -1]) declarePocket(figure, {
+    ...pocket, side: pocket.pouch ? 'both' : sign > 0 ? 'l' : 'r', slot: ctx.spec.slot ?? 'top', level, shells: [{ mesh: cloth, faces: shellFaces }, { mesh, faces: upper.index.count, apart: sleeved }], tucked: fit.flaps[sign],
+    lining: shade(main, .5), bag: pocket.bag ?? (length - pocket.mouth[4][1]) / cos(pocket.heading) - .022, axis: { x: pocket.pouch ? 0 : sign * .03, z: fit.hip.z }, low: pocket.pouch && belt - length + pocket.pouch,
     mouth: pocket.mouth.map(([x, d]) => {
       const { width, middle, depth } = section(fit, d), a = Math.asin(min(.995, x / width));
       return [sign * x, belt - d, middle + depth * facing(a)];

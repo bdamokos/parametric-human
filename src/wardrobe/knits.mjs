@@ -5,6 +5,7 @@ import { upper } from './upper.mjs';
 import { foldedNeck } from './roll-neck.mjs';
 import { fitHood, hoodie } from './knit-hood.mjs';
 import { band as hemBand } from './knit-hem.mjs';
+import { pouchPocket } from './pockets.mjs';
 
 const { PI, sin, cos } = Math;
 const { lerp, smoothstep } = MathUtils;
@@ -86,6 +87,8 @@ function cables(ctx) {
       belt + v * (length ? low : top - belt), .001 + .0027 * sin(PI * u)), main);
   }
 }
+
+const pouch = ctx => pouchPocket(ctx, hemBand);
 
 function cardigan(ctx) {
   buttonBand(ctx, { dye: ctx.trim, width: .037, top: opening(ctx), bottom: ctx.belt + .0005,
@@ -209,7 +212,7 @@ export const knits = {
   }),
   hoodie: upper({
     color: '#c5b194', trim: '#bba78b', weave: 'cashmere', long: true, sleeve: .82, neck: -.022,
-    ease: .013, extend: tails('hoodie'), decorate: hoodie, finishDetails: fitHood,
+    ease: .013, extend: tails('hoodie', { trim: pouch }), decorate(ctx) { hoodie(ctx); pouch(ctx); }, finishDetails: fitHood,
   }),
   varsity_sweatshirt: upper({
     raglan: true,
