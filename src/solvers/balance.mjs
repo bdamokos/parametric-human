@@ -26,13 +26,16 @@ const ROPE = { stiffness: 5000, damping: 300 }, GRIP = 300;
 const KNEES = { rate: 2 * Math.PI * 2.2, damping: .45 };
 // The pressure under a shoe stays this far inside its edge, and people lean into
 // a push by so much at most.
-// Who has a hold leans less.
-const EDGE = .035, LEAN = .07, HELD = .4;
+// Who has a hold leans less. Who has none leans further into a push that lasts,
+// by the share FULL of what it takes, in about SETTLE seconds, and stops at once
+// when it ends.
+const EDGE = .035, LEAN = .07, HELD = .4, FULL = .7, SETTLE = 1.5;
 // The most of a push that the hands take together.
 const MOST = .7;
-// A step: seconds from the decision to lift-off, and in the air, with so much
-// more for each metre.
-const STEP = { ready: .28, air: .2, long: .08, rest: 1.6, late: .02, most: .6, wide: .36 };
+// A step comes when the body would come to rest `late` metres beyond the shoes,
+// or without a hold as soon as the trunk is `bent`. Seconds from the decision to
+// lift-off, and in the air, with so much more for each metre.
+const STEP = { ready: .28, air: .2, long: .08, rest: 1.6, late: .02, bent: .15, most: .6, wide: .36 };
 
 // An arm that is nearly straight pulls like a rope, and one that is folded up
 // pushes back. False when the hand would be torn off.
@@ -90,7 +93,7 @@ export function planBalance({ motion, duration, feet, shoe, height, mass, holds 
   const inertia = TRUNK.mass * TRUNK.height ** 2 * height * TRUNK.spread;
   const inside = { heel: shoe.heel + EDGE, toe: shoe.toe - EDGE, half: shoe.half - EDGE / 2 }, middle = f => [(f.left.x + f.right.x) / 2, (f.left.z + f.right.z) / 2 + (shoe.heel + shoe.toe) / 2];
   let now = { left: { ...feet.left }, right: { ...feet.right } }, stand = hull([...corners(now.left, inside), ...corners(now.right, inside)]), home = middle(now), move = null, calm = Infinity;
-  const c = [...home], v = [0, 0], turn = [0, 0], spin = [0, 0], felt = [0, 0], dip = [0, 0], start = [...home];
+  const c = [...home], v = [0, 0], turn = [0, 0], spin = [0, 0], felt = [0, 0], settled = [0, 0], dip = [0, 0], start = [...home];
   for (let i = 0; i < n * SUB; i++) {
     const t = i * dt, floor = motion(t), a = [floor.x ?? 0, floor.z ?? 0];
     past.push(a);
@@ -99,6 +102,8 @@ export function planBalance({ motion, duration, feet, shoe, height, mass, holds 
       felt[k] += (known[k] - felt[k]) * dt / FELT;
       // Lean into what the hands leave to do, and pull towards that place.
       lean[k] = clamp((holds.length ? HELD * (1 - taken) : 1) * felt[k] / w2, -LEAN, LEAN);
+      const more = FULL * felt[k] / w2 - lean[k] - settled[k];
+      if (!holds.length) lean[k] += settled[k] += more * dt / (more * settled[k] < 0 ? FELT : SETTLE);
     }
     let holding = true;
     const forces = holds.map((h, j) => {
@@ -151,7 +156,7 @@ export function planBalance({ motion, duration, feet, shoe, height, mass, holds 
       } else if (move.back && t >= move.lift) stand = hull(corners(now[move.side === 'left' ? 'right' : 'left'], inside));
     } else if (stepping && t < duration - STEP.ready - STEP.air) {
       const away = !['left', 'right'].every(s => Math.hypot(now[s].x - feet[s].x, now[s].z - feet[s].z) < .02);
-      if (out.gap > STEP.late) move = { side: catcher(now, aim, out), lift: t + STEP.ready, land: t + STEP.ready + STEP.air };
+      if (out.gap > (!holds.length && Math.hypot(...turn) > STEP.bent ? 0 : STEP.late)) move = { side: catcher(now, aim, out), lift: t + STEP.ready, land: t + STEP.ready + STEP.air };
       else if (away && t - calm > STEP.rest && out.gap < -.03 && Math.hypot(...v) < .05 && Math.hypot(...felt) < .5) {
         move = giveBack(now, feet, t);
         const other = now[move.side === 'left' ? 'right' : 'left'];

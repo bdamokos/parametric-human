@@ -43,6 +43,16 @@ test('the body leans into a push, takes a hold for more, and steps before it fal
   assert.throws(() => planPassenger({ human, motion: push(1), hold: standHold(human, 'strap', { height: 2.6 }) }), /within reach/);
 });
 
+// Catches a person without a hold who sways on the edge of the shoes and steps
+// again and again in a push that lasts, or falls over in an ordinary ride.
+test('one step is enough for a push that lasts, and people without a hold stand through ordinary rides', () => {
+  for (const size of [-1.8, -1.4, 1.4, 1.8]) {
+    const { steps } = planPassenger({ human, motion: { duration: 7, at: t => ({ z: size * Math.min(1, Math.max(0, 2 * t - 2)) }) }, hold: null });
+    assert.equal(steps.length, 1, steps.length + ' steps at ' + size);
+  }
+  for (const kind of ['bus', 'tram', 'metro']) for (let seed = 0; seed < 8; seed++) planPassenger({ human, motion: vehicleMotion(kind, { seed }), hold: null });
+});
+
 test('the hand stays on its hold, the soles on the floor, and nothing jumps', () => {
   for (const type of holds) for (const motion of [push(1, 'z', 6), push(-2.4, 'z', 6), vehicleMotion('bus', { legs: [{ speed: 9, seconds: 3 }, { speed: 9, seconds: 4, radius: 90 }] })]) {
     const plan = planPassenger({ human, motion, hold: type }), before = [];
