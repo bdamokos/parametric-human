@@ -148,7 +148,8 @@ function panel(ctx, style, extras) {
   const fine = !simple && !level, cols = columns(fine ? 88 : 56, pattern.vents);
   const rows = pattern.ribbed ? [] : courses(style, pattern, length, fine);
   const points = [], indices = [], colors = [], uv = [], joints = [], weights = [], stitches = [], free = [];
-  // Where the open quarters go: a stitch, and how far across and forward.
+  // Where the open quarters go: a stitch, how far across and forward, and how
+  // much of the lift of the fingers it follows.
   const metals = [], quarters = [], seam = [], laid = [];
   const opens = tailored && style === 'blazer';
   const edge = shade(main, .55), thread = shade(main, 1.14);
@@ -281,7 +282,7 @@ function panel(ctx, style, extras) {
       if (opens && !a) v.flap = sign;
       if (opens && abs(a) < 1.12) {
         const shift = spreadFront(a, d, sign);
-        quarters.push(id, shift, 0);
+        quarters.push(id, shift, 0, 0);
         if (row === rows[0]) seam.push(id, .012 * (1 - smoothstep(abs(a), .02, .38)));
         v.shift = shift;
       }
@@ -291,7 +292,7 @@ function panel(ctx, style, extras) {
         const underlap = sign === 1 && (style === 'peacoat' || style === 'blazer') && vent.a !== 0;
         v.inside = stitch({ a: a + sign * .004, d, lift: -.003 }, edge);
         v.facing = stitch({ a: a + (underlap ? -.13 : sign * .033), d, lift: -.006 }, shade(main, .74));
-        if (v.shift) quarters.push(v.inside, v.shift, 0, v.facing, v.shift, 0);
+        if (v.shift) quarters.push(v.inside, v.shift, 0, 0, v.facing, v.shift, 0, 0);
         const last = prev[current.length];
         const b = last.inside ?? last.id, c = last.facing ?? last.id;
         const lip = [last.id, id, v.inside, b, v.inside, v.facing];
@@ -320,7 +321,7 @@ function panel(ctx, style, extras) {
       const point = at(u, v);
       const id = stitch(point, typeof dye === 'function' ? dye(u, v) : dye);
       if (opens && point.atX != null) laid.push(id);
-      else if (opens && abs(point.a) < 1.12) quarters.push(id, spreadFront(point.a, point.d), 0);
+      else if (opens && abs(point.a) < 1.12) quarters.push(id, spreadFront(point.a, point.d), 0, 0);
       const a = id - cols - 2;
       if (i && j) indices.push(...mirrored ? [a, id, id - 1, a, a + 1, id] : [a, id - 1, id, a, id, a + 1]);
     }
@@ -336,13 +337,13 @@ function panel(ctx, style, extras) {
       for (let k = 0; k <= cols; k++) {
         const i = row + k, x = hand * points[3 * i];
         const gap = .056 + .027 * d / length;
-        quarters.push(i, hand * (gap - points[3 * row] * hand - .58 * (x - points[3 * row] * hand)), 0);
+        quarters.push(i, hand * (gap - points[3 * row] * hand - .58 * (x - points[3 * row] * hand)), 0, 0);
       }
     }
     // The forepart slides beneath the flap of its pocket.
     for (const i of laid) if (i < first || i >= first + (cols + 1) * (rows + 1)) {
       const x = hand * points[3 * i];
-      if (x > 0) quarters.push(i, 0, .0045 * (1 - smoothstep(x, .095, .125)));
+      if (x > 0) quarters.push(i, 0, .0045 * (1 - smoothstep(x, .095, .125)), 0);
     }
   }
   const geometry = own(new BufferGeometry());

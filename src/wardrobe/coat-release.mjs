@@ -99,14 +99,15 @@ export function releasePattern(ctx, cut) {
 function hang(ctx, { forepart: { first, cols }, belt }, wool) {
   const { mesh, data: { forepart, quarters } } = tailOf(ctx), { position } = mesh.geometry.attributes;
   const above = new Map(), own = new Map(), width = cols + 1;
-  for (let j = 0; j < wool.length; j += 4) if (wool[j] >= first && wool[j] <= first + cols) above.set(wool[j] - first, wool.slice(j + 1, j + 3));
-  for (let j = 0; j < quarters.length; j += 3) if (quarters[j] >= forepart.first && quarters[j] <= forepart.first + cols) own.set(quarters[j] - forepart.first, quarters[j + 1]);
-  for (let j = 0; j < quarters.length; j += 3) {
+  for (let j = 0; j < wool.length; j += 4) if (wool[j] >= first && wool[j] <= first + cols) above.set(wool[j] - first, wool.slice(j + 1, j + 4));
+  for (let j = 0; j < quarters.length; j += 4) if (quarters[j] >= forepart.first && quarters[j] <= forepart.first + cols) own.set(quarters[j] - forepart.first, quarters[j + 1]);
+  for (let j = 0; j < quarters.length; j += 4) {
     const i = quarters[j] - forepart.first, k = i % width;
     if (i < 0 || i >= width * (forepart.rows + 1)) continue;
     const down = belt - position.getY(quarters[j]);
     quarters[j + 1] += (above.get(k)[0] - own.get(k)) * (1 - smoothstep(down, 0, .07));
     quarters[j + 2] += above.get(k)[1] * (1 - .6 * smoothstep(down, .02, .16));
+    quarters[j + 3] += above.get(k)[2] * (1 - smoothstep(down, 0, .06));
   }
 }
 

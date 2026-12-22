@@ -101,6 +101,11 @@ for (const file of folder ? await readdir(folder) : []) {
       const { first, rows, cols } = forepart, button = closure.buttons.at(-1);
       const world = id => mesh.localToWorld(mesh.getVertexPosition(id, new Vector3()));
       const closed = world(button.anchor);
+      // The fronts are sewn to the quarters below them, a lap of wool apart.
+      const tail = panel(figure, 'tails');
+      const sewn = () => Array.from({ length: cols + 1 }, (_, k) =>
+        tail.mesh.localToWorld(tail.mesh.getVertexPosition(tail.data.forepart.first + k, new Vector3())).distanceTo(world(first + k)));
+      const lapped = sewn();
       const hands = ['l', 'r'].map(s => figure.bones['index_03_' + s]);
       const resting = hands.map(at);
       for (const time of [.29, .32, .40, .45, .46, .47, .51, .55, .63, .73]) {
@@ -118,14 +123,10 @@ for (const file of folder ? await readdir(folder) : []) {
           assert.ok(at(tip).distanceTo(steady ? eye : horn) < (steady ? .08 : .05), 'hand lost its target');
         }
       }
-      // Half open and open, the fronts stay sewn to the quarters below them.
-      const tail = panel(figure, 'tails');
-      for (const time of [.62, 1]) {
+      // Half open and open, they come no further apart.
+      for (const time of [.45, .62, 1]) {
         motion.unbutton(time);
-        for (let k = 0; k <= cols; k++) {
-          const quarter = tail.mesh.localToWorld(tail.mesh.getVertexPosition(tail.data.forepart.first + k, new Vector3()));
-          assert.ok(quarter.distanceTo(world(first + k)) < .001, 'the front tore from its quarter at ' + time);
-        }
+        assert.ok(sewn().every((d, k) => d < lapped[k] + .001), 'the front tore from its quarter at ' + time);
       }
       const seated = { hip_l: { raise: 90 }, hip_r: { raise: 90 }, knee_l: { flex: 90 }, knee_r: { flex: 90 } };
       for (const joints of [seated, {}]) {

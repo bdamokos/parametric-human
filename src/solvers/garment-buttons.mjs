@@ -17,7 +17,7 @@ function jacket(panel, tail, surface) {
     return { position, ...surface(geometry, mask) };
   }
   const front = patch(mesh, 4, wool, buttons), shirt = patch(layers[0], 4, cotton);
-  const skirt = patch(tail.mesh, 3, quarters);
+  const skirt = patch(tail.mesh, 4, quarters);
   const pieces = [front, shirt, skirt];
   const world = i => mesh.localToWorld(mesh.getVertexPosition(i, v()));
   // One pad presses on the wool just inside its free edge, the other comes
@@ -77,11 +77,11 @@ function jacket(panel, tail, surface) {
     // The quarters hang from the waist, so the hem trails the hands and
     // swings a little past its place before it settles.
     const rest = clamp((t - .74) / .26, 0, 1), sway = .16 * Math.sin(2 * Math.PI * rest) * (1 - rest) ** 2;
-    for (let j = 0; j < quarters.length; j += 3) {
+    for (let j = 0; j < quarters.length; j += 4) {
       const id = quarters[j], low = smoothstep(panel.data.belt - skirt.position.getY(id), 0, .22);
       const late = smoothstep(t, .50 + .07 * low, .76 + .07 * low) + low * sway;
       skirt.position.setX(id, skirt.position.getX(id) + quarters[j + 1] * late);
-      skirt.position.setZ(id, skirt.position.getZ(id) + quarters[j + 2] * late);
+      skirt.position.setZ(id, skirt.position.getZ(id) + quarters[j + 2] * late + .024 * grip * quarters[j + 3]);
     }
     // Ease the seam allowance behind the shirt where the two lower
     // quarters part, keeping thigh movement in the original lap frame.
