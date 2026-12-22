@@ -79,7 +79,7 @@ export function grainHeights(size = 512) {
   const soft = clouds(size, 60, 5), rough = clouds(size, 150, 6);
   // Few pores are deep. They crowd in places, and most are hardly there.
   const crowd = clouds(size, 6, 7);
-  for (const p of scatter(25, 3, next => ({ r: (.12 + .3 * next() ** 2) * mm, deep: .18 + .82 * next() ** 1.7, turn: PI * next() }))) {
+  for (const p of scatter(30, 3, next => ({ r: (.1 + .3 * next() ** 2) * mm, deep: .18 + .82 * next() ** 1.7, turn: PI * next() }))) {
     const c = cos(p.turn), s = sin(p.turn), near = (floor(p.y * size) + size) % size * size + (floor(p.x * size) + size) % size;
     const deep = p.deep * (1 + .35 * crowd[near]);
     // A pit with a slightly raised rim, a little longer than wide.

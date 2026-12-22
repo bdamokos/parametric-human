@@ -120,10 +120,10 @@ const relief = `
   #ifdef SKIN_FINE
     skinSmooth = skinTurn(-vViewPosition, normal, 0.55 * rise, faceDirection);
     vec3 px = dFdx(vSkinPlace), py = dFdy(vSkinPlace);
-    float pixel = 1000.0 * max(length(px), length(py)), lost = smoothstep(0.04, 0.45, pixel);
+    float pixel = 1000.0 * max(length(px), length(py)), lost = smoothstep(0.06, 0.85, pixel);
     SkinSides sides = skinSides(${f(GRAIN)}, skinSeed.yzx);
     // Pressed skin deepens its furrows, stretched skin loses them.
-    vec2 amount = vec2(vSkinZone.x * skinOil.x, vSkinZone.y * skinWet.z * clamp(1.0 - 2.6 * vSkinCrease.z, 0.25, 1.3));
+    vec2 amount = vec2(vSkinZone.x * skinOil.x, vSkinZone.y * skinWet.z * (1.0 - 0.85 * skinCavity) * clamp(1.0 - 2.6 * vSkinCrease.z, 0.25, 1.3));
     if (lost < 1.0) {
       vec4 a = (textureGrad(skinGrain, sides.a, sides.ax, sides.ay) * 2.0 - 1.004) * sides.share.x;
       vec2 slope = (a.xy * amount.x + a.zw * amount.y) * ${f(GRAIN * RELIEF)}, pit = textureGrad(skinPits, sides.a, sides.ax, sides.ay).xy * sides.share.x;
@@ -148,7 +148,7 @@ const relief = `
 
 const gloss = `
 {
-  float oil = clamp(vSkinZone.z * skinOil.y + skinOil.y * 0.25 - 0.25 + 1.1 * skinPatch, -1.0, 1.6);
+  float oil = clamp(vSkinZone.z * skinOil.y + skinOil.y * 0.25 - 0.25 + 0.7 * skinPatch, -1.0, 1.6);
   roughnessFactor = clamp(roughnessFactor - 0.17 * oil + 0.1 * skinCavityNow, 0.2, 1.0);
 }
 `;
@@ -191,7 +191,7 @@ export function skinShader(shader, uniforms, fine) {
 {
   // Little light finds its way into a fold, and what does comes back red.
   vec3 hidden = pow(vec3(1.0 - 0.62 * skinCavity), vec3(0.74, 1.0, 1.08));
-  hidden *= pow(vec3(1.0 - 0.35 * vSkinMark.z), vec3(0.7, 1.0, 1.1)) * (1.0 - 0.2 * skinPit);
+  hidden *= pow(vec3(1.0 - 0.35 * vSkinMark.z), vec3(0.7, 1.0, 1.1)) * (1.0 - 0.15 * skinPit);
   float gleam = (1.0 - 0.7 * skinCavity) * (1.0 - 0.6 * skinPit) * (1.0 - 0.9 * vSkinMark.z);
   reflectedLight.directDiffuse *= hidden; reflectedLight.indirectDiffuse *= hidden;
   reflectedLight.directSpecular *= gleam; reflectedLight.indirectSpecular *= gleam;

@@ -142,7 +142,7 @@ function richerSkin(mesh, table, uniforms, traits) {
       const links = mesh.geometry.attributes.skinFold, rows = new Int32Array(2 * links.count);
       for (let i = 0; i < links.count; i++) rows.set([links.getZ(i), links.getW(i)], 2 * i);
       folds?.dispose();
-      const relief = foldRelief(mesh, openings(sumStrain(table, mesh.morphTargetInfluences, rows), links, uniforms.skinGive.value));
+      const relief = foldRelief(mesh, openings(sumStrain(table, mesh.morphTargetInfluences, rows), links, uniforms.skinGive.value), traits.melanin);
       folds = relief.map;
       const other = had.displacement?.get ? had.displacement.get.call(film) : had.displacement?.value;
       return other ? [other, relief].flat() : relief;
@@ -154,7 +154,7 @@ function richerSkin(mesh, table, uniforms, traits) {
         paint?.base_color.map.dispose();
         colour = blood.clone();
         paint = { base_color: { map: paintedSkin(mesh, uniforms), value: mesh.material.color.toArray() },
-          subsurface_radius: .0024 / (1 + .8 * traits.melanin), coat_weight: .06 + .2 * traits.oil, coat_roughness: .36 };
+          subsurface_radius: .0015 / (1 + .38 * traits.melanin), coat_weight: .06 + .2 * traits.oil, coat_roughness: .36 };
       }
       return paint;
     } },

@@ -7,7 +7,7 @@
 // vellus hairs. Values run from 0 to 1.
 import { Vector3 } from 'three';
 import { bell, chartAt, onHead, smooth } from './chart.mjs';
-import { palmar, shift } from './tone.mjs';
+import { lining, palmar, shift } from './tone.mjs';
 
 const { abs, hypot, max, min } = Math;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -90,7 +90,8 @@ function hollows({ attributes: { position, normal }, index }) {
  * factor for the tone at rest. `pigment` holds the pigments of the figure's skin.
  * Only `rich` meshes shade their hollows.
  */
-export function regionFields({ mesh, skeleton, pigment: { melanin, filter }, rich }) {
+export function regionFields({ mesh, skeleton, pigment, rich }) {
+  const { melanin, filter } = pigment;
   const { position, normal, uv, skinIndex, skinWeight } = mesh.geometry.attributes, n = position.count;
   const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), hollow = rich ? hollows(mesh.geometry) : () => 0;
   const names = skeleton.bones.map(b => b.name);
@@ -103,14 +104,20 @@ export function regionFields({ mesh, skeleton, pigment: { melanin, filter }, ric
     return [side, side === 'l' ? n.negate() : n];
   }));
   // On fair skin nothing hides the blood below.
-  const fair = 1 + 1.1 * max(0, 1 - 2.5 * melanin);
+  const pale = max(0, 1 - 2.5 * melanin), fair = 1 + 1.1 * pale;
   const p = new Vector3(), q = new Vector3(), m = new Vector3(), r = {};
+  // The lining of the mouth is an island of its own that begins between the lips.
+  const parting = [];
+  if (uv) for (let i = 0; i < n; i++) if (onHead(uv.getX(i), uv.getY(i))) {
+    const [s, y] = chartAt(uv.getX(i), uv.getY(i));
+    if (abs(s) < .09 && y > .565 && y < .6) parting.push(new Vector3().fromBufferAttribute(position, i));
+  }
   const joints = ['index', 'middle', 'ring', 'pinky'].flatMap(f => [f + '_01', f + '_02', f + '_03']).concat('thumb_02', 'thumb_03');
   for (let i = 0; i < n; i++) {
     p.fromBufferAttribute(position, i);
     m.fromBufferAttribute(normal, i);
     const u = uv ? uv.getX(i) : 0, v = uv ? uv.getY(i) : 0;
-    Object.assign(r, { pores: .12, lines: .4, oil: -.12, fuzz: .25, thin: .04, freckle: .12, mole: .8, blush: 0, heat: .15, melanin: 0, blood: 0, palm: 0 });
+    Object.assign(r, { pores: .12, lines: .4, oil: -.12, fuzz: .25, thin: .04, freckle: .12, mole: .8, blush: 0, heat: .15, melanin: 0, blood: 0, palm: 0, inside: 0 });
     let finger = 0, hand = 0, foot = 0, fore = 0, upper = 0, calf = 0, neck = 0, head = 0, chest = 0;
     for (let j = 0; j < skinWeight.itemSize; j++) {
       const w = skinWeight.getComponent(i, j), name = names[skinIndex.getComponent(i, j)];
@@ -125,9 +132,16 @@ export function regionFields({ mesh, skeleton, pigment: { melanin, filter }, ric
       else if (/^spine_03/.test(name)) chest += w;
     }
     const side = p.x > 0 ? 'l' : 'r';
-    if (head + neck > .5 && uv && onHead(u, v)) face(...chartAt(u, v), r);
-    else if (head > .5 && uv && head > neck) {
-      // The lining of the mouth has its own island. Leave it bare.
+    if (head + neck > .5 && uv && onHead(u, v)) {
+      const [s, y] = chartAt(u, v);
+      face(s, y, r);
+      r.blood += .05 * pale;
+      // Where the lips meet, the brightest skin already has the colour of the lining.
+      r.inside = .7 * max(0, 1 - melanin) * bell(y, .582, .011) * smooth(.066, .056, abs(s));
+    } else if (head > .5 && uv && head > neck) {
+      let far = Infinity;
+      if (u > .75 && v > .86) for (const at of parting) far = min(far, at.distanceTo(p));
+      r.inside = far < Infinity ? smooth(0, .004, far) : 0;
       Object.assign(r, { pores: 0, lines: 0, oil: 0, fuzz: 0, freckle: 0, mole: 0 });
     } else {
       r.lines = .4 + .25 * neck;
@@ -193,7 +207,7 @@ export function regionFields({ mesh, skeleton, pigment: { melanin, filter }, ric
     zone.set([r.pores, r.lines * (1 - .3 * r.palm), r.oil, r.fuzz], 4 * i);
     flow.set([r.blush, r.heat, r.thin, r.freckle], 4 * i);
     marks.set([r.mole, r.palm, hollow(i)], 3 * i);
-    for (let c = 0; c < 3; c++) tone[3 * i + c] = shift(r.melanin, r.blood * (r.blood > 0 ? fair : 1), c, filter);
+    for (let c = 0; c < 3; c++) tone[3 * i + c] = lerp(shift(r.melanin, r.blood * (r.blood > 0 ? fair : 1), c, filter), lining(pigment, c), r.inside);
   }
   return { zone, flow, tone, marks };
 }
