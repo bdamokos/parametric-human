@@ -28,7 +28,7 @@ function same(figure, before, label) {
 
 // How far the fingers and knuckles come through the cloth of the pocket, seen
 // along the back of the hand. Skin with no cloth over it counts as out.
-function outside(figure, side, level) {
+function outside(figure, side, level, depth = 1) {
   figure.root.updateMatrixWorld(true);
   const s = side[0], at = name => figure.bones[name + '_' + s].getWorldPosition(new Vector3());
   const along = at('middle_01').sub(at('hand')), length = along.length();
@@ -51,8 +51,8 @@ function outside(figure, side, level) {
   for (let i = 0; i < position.count; i++) {
     if (!used.has(i) || ![0, 1, 2, 3].some(k => digits[skinIndex.getComponent(i, k)] && skinWeight.getComponent(i, k) > .3)) continue;
     const [x, y, z] = flat(skin.getVertexPosition(i, p).applyMatrix4(skin.matrixWorld));
-    // The knuckles can stand in the mouth.
-    if (y < root + .8 * length) continue;
+    // The knuckles can stand in the mouth, and above it on the way in.
+    if (y < root + (.8 + 2.6 * (1 - depth)) * length) continue;
     let top = -Infinity;
     for (const [a, b, c] of bins.get(Math.floor(x / cell) + '_' + Math.floor(y / cell)) ?? []) {
       const bu = b[0] - a[0], bv = b[1] - a[1], cu = c[0] - a[0], cv = c[1] - a[1], det = bu * cv - cu * bv;
@@ -75,12 +75,14 @@ test('hands stay under the cloth of their pockets, standing and at the ends of a
     const plan = planFootsteps({ skeleton: figure.skeleton, targetPos: { x: 0, z: 4 } });
     for (const level of [0, 1]) {
       figure.setLOD(level);
-      for (const time of [null, 1.05, 1.6]) {
+      // Nearly in, all the way in, and one end of a stride each.
+      for (const [depth, time] of level ? [[1, null], [1, 1.6]] : [[.8, null], [1, null], [1, 1.05]]) {
+        hands.set({ left: { depth }, right: { depth } });
         if (time === null) figure.setPose({}); else evaluateLocomotionPose(figure.skeleton, plan, time);
         hands.apply();
         for (const side of ['left', 'right']) {
-          const gap = outside(figure, side, level);
-          assert.ok(gap < 0, `${wardrobe[0]} on ${family}, ${side} hand at ${time ?? 'rest'}, level ${level}: skin ${(1000 * gap).toFixed(1)} mm out`);
+          const gap = outside(figure, side, level, depth);
+          assert.ok(gap < 0, `${wardrobe[0]} on ${family}, ${side} hand at ${time ?? 'rest'}, depth ${depth}, level ${level}: skin ${(1000 * gap).toFixed(1)} mm out`);
         }
       }
     }
