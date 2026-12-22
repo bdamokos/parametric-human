@@ -1,0 +1,230 @@
+// The cloth from the neck to the middle of the upper arm and down the side of
+// the body, solved as one sheet while the arm is raised. It keeps its length:
+// the side panel is drawn up, the armpit stretches into a web, and what is
+// spare above the shoulder stands up in rolls beside the neck.
+import { MathUtils } from 'three';
+
+const { smoothstep, clamp } = MathUtils;
+const { sqrt, hypot, floor, min, max, abs, exp } = Math;
+
+// How a cloth takes a raised arm. Lengths are in metres.
+//
+// give    how much longer it gets under tension
+// squash  how firmly it keeps its length when pushed together
+// fold    how near two stitches either side of a third may come, as a share
+//         of their distance in the cut, and firm how strongly it insists
+// thick   what is sewn behind its outer face
+// gap     how near two folds may lie
+// puff    how much the filling pushes it out while the arm goes up
+const cloth = values => ({ give: .02, squash: .5, fold: .9, firm: .2, thick: .006, gap: .014, puff: 1, ...values });
+const shirting = cloth({ give: .015, squash: .5, fold: .8, firm: .08, thick: .003, gap: .011 });
+const knit = cloth({ give: .16, squash: .22, fold: .93, firm: .3, thick: .005, gap: .013 });
+const suiting = cloth({ fold: .9, firm: .2, thick: .008 });
+const melton = cloth({ give: .015, fold: .95, firm: .45, thick: .011, gap: .018 });
+const quilt = cloth({ give: .015, squash: .4, fold: .92, firm: .3, thick: .014, gap: .020, puff: 3 });
+const denim = cloth({ give: .01, fold: .88, firm: .2, thick: .005 });
+const cloths = { oxford: shirting, crepe: shirting, satin: shirting, linen: shirting, cotton: knit, pique: knit, knit, rib: knit, wool: knit,
+  cashmere: knit, fleece: knit, hopsack: suiting, tweed: suiting, twill: suiting, canvas: denim, melton, denim, leather: denim, nylon: shirting };
+export const shoulderCloth = ({ weave, slot }) => slot === 'outerwear' && weave === 'nylon' ? quilt : cloths[weave] ?? cloth();
+
+const raise = 40, falls = 50, rate = 300;
+
+// Skin a list of points or directions with a set of joint transforms. Joints
+// without one stay with the chest.
+export function skinned({ skinIndex, skinWeight }, ids) {
+  const starts = new Uint32Array(ids.length + 1), joints = [], shares = [];
+  ids.forEach((i, n) => {
+    for (let j = 4 * i; j < 4 * i + 4; j++) if (skinWeight.array[j]) { joints.push(skinIndex.array[j]); shares.push(skinWeight.array[j]); }
+    starts[n + 1] = joints.length;
+  });
+  const link = Uint16Array.from(joints), share = Float64Array.from(shares);
+  return (frames, from, out, turn = false) => {
+    for (let n = 0, k = 0; n < ids.length; n++, k += 3) {
+      const x = from[k], y = from[k + 1], z = from[k + 2];
+      let a = 0, b = 0, c = 0;
+      for (let j = starts[n]; j < starts[n + 1]; j++) {
+        const e = frames.get(link[j]), w = share[j];
+        if (!e) { a += w * x; b += w * y; c += w * z; continue; }
+        a += w * (e[0] * x + e[3] * y + e[6] * z); b += w * (e[1] * x + e[4] * y + e[7] * z); c += w * (e[2] * x + e[5] * y + e[8] * z);
+        if (!turn) { a += w * e[9]; b += w * e[10]; c += w * e[11]; }
+      }
+      out[k] = a; out[k + 1] = b; out[k + 2] = c;
+    }
+    return out;
+  };
+}
+
+export const pick = (from, ids) => Float64Array.from({ length: 3 * ids.length }, (_, k) => from[3 * ids[floor(k / 3)] + k % 3]);
+
+// Neighbours of each vertex, by the edges of the faces.
+export function around(index, count) {
+  const near = Array.from({ length: count }, () => new Set());
+  for (let k = 0; k < index.length; k += 3) for (let j = 0; j < 3; j++) {
+    const a = index[k + j], b = index[k + (j + 1) % 3];
+    if (a !== b) { near[a].add(b); near[b].add(a); }
+  }
+  return near.map(set => [...set]);
+}
+
+// Threads along the edges, and spans over them that resist a sharp fold.
+function weave(points, index, free, { give, squash, fold, firm }) {
+  const count = free.length, edges = new Map(), ends = [], limits = [];
+  const span = (a, b) => hypot(points[3 * a] - points[3 * b], points[3 * a + 1] - points[3 * b + 1], points[3 * a + 2] - points[3 * b + 2]);
+  for (let k = 0; k < index.length; k += 3) for (let j = 0; j < 3; j++) {
+    const a = index[k + j], b = index[k + (j + 1) % 3], c = index[k + (j + 2) % 3], key = min(a, b) * count + max(a, b);
+    if (!edges.has(key)) edges.set(key, [a, b]);
+    edges.get(key).push(c);
+  }
+  const link = (a, b, least, most, press, pull) => {
+    const w = free[a] + free[b], length = span(a, b);
+    if (!w || !length) return;
+    ends.push(3 * a, 3 * b);
+    limits.push(length * least, length * most, press, pull, free[a] / w, free[b] / w);
+  };
+  const seen = new Set();
+  for (const [a, b, c, d] of edges.values()) {
+    // The longest side of both faces runs across the grain.
+    const length = span(a, b), bias = d !== undefined && length > max(span(a, c), span(b, c), span(a, d), span(b, d)) - 1e-6;
+    if (bias) link(a, b, .97, 1.04 + give, .5 * squash, .35);
+    else link(a, b, 1, 1 + give, squash, .9);
+    if (d !== undefined) link(c, d, fold, 9, firm, 0);
+  }
+  const near = around(index, count);
+  for (let v = 0; v < count; v++) for (const a of near[v]) for (const b of near[v]) {
+    if (a >= b || seen.has(a * count + b)) continue;
+    const across = span(a, b);
+    if (across < .985 * (span(a, v) + span(v, b))) continue;
+    seen.add(a * count + b);
+    link(a, b, fold, 9, firm, 0);
+  }
+  return { ends: Uint32Array.from(ends), limits: Float64Array.from(limits) };
+}
+
+// points are the cut in the chest's axes, hold how firmly each stitch stays
+// where skinning alone would put it, and body the skin it was cut over.
+export function shoulderShell({ points, index, skin, hold, body, fabric }) {
+  const count = points.length, size = count / 3, free = Float64Array.from(hold, h => h > .999 ? 0 : 1);
+  const { ends, limits } = weave(points, index, free, fabric), near = around(body.index, body.points.length / 3);
+  // Pair each stitch with the skin under it, and keep the room it was cut
+  // with up to the thickness of its layers.
+  const under = new Int32Array(size), room = new Float64Array(size);
+  for (let n = 0; n < size; n++) {
+    let best = Infinity;
+    for (let b = 0; b < body.points.length; b += 3) {
+      const d = (points[3 * n] - body.points[b]) ** 2 + (points[3 * n + 1] - body.points[b + 1]) ** 2 + (points[3 * n + 2] - body.points[b + 2]) ** 2;
+      if (d < best) { best = d; under[n] = b / 3; }
+    }
+    const b = 3 * under[n];
+    let d = 0;
+    for (let c = 0; c < 3; c++) d += (points[3 * n + c] - body.points[b + c]) * body.normals[b + c];
+    room[n] = clamp(.9 * d, .002, fabric.thick);
+  }
+  const { gap } = fabric, apart = (1.5 * gap) ** 2;
+
+  return function* solve(path) {
+    const now = points.slice(), home = points.slice(), last = points.slice(), old = points.slice(), speed = new Float64Array(count), normal = new Float64Array(count);
+    const wall = new Float64Array(body.points.length), out = new Float64Array(body.points.length), at = under.slice();
+    const g = 4 / rate ** 2, drag = exp(-8 / rate), most = 1.2 / rate;
+    let pairs = [];
+    const away = (n, b) => (now[n] - wall[3 * b]) ** 2 + (now[n + 1] - wall[3 * b + 1]) ** 2 + (now[n + 2] - wall[3 * b + 2]) ** 2;
+    function clear(seek, rubs) {
+      for (let n = 0, i = 0; n < size; n++, i += 3) if (free[n]) {
+        if (seek) for (let tries = 4, d = away(i, at[n]); tries--;) {
+          let best = at[n];
+          for (const b of near[at[n]]) { const e = away(i, b); if (e < d) { d = e; best = b; } }
+          if (best === at[n]) break;
+          at[n] = best;
+        }
+        const q = 3 * at[n], depth = room[n] - (now[i] - wall[q]) * out[q] - (now[i + 1] - wall[q + 1]) * out[q + 1] - (now[i + 2] - wall[q + 2]) * out[q + 2];
+        if (depth <= 0 || depth > .07) continue;
+        now[i] += depth * out[q]; now[i + 1] += depth * out[q + 1]; now[i + 2] += depth * out[q + 2];
+        if (!rubs) continue;
+        const u = now[i] - old[i], v = now[i + 1] - old[i + 1], w = now[i + 2] - old[i + 2], along = u * out[q] + v * out[q + 1] + w * out[q + 2];
+        const x = u - along * out[q], y = v - along * out[q + 1], z = w - along * out[q + 2], grip = min(1, .4 * depth / (hypot(x, y, z) + 1e-9));
+        now[i] -= grip * x; now[i + 1] -= grip * y; now[i + 2] -= grip * z;
+      }
+    }
+    // Stitches that lay apart in the cut and have come near each other.
+    function meet() {
+      const cells = new Map(), reach = 1.6 * gap, cell = v => floor(v / reach) + 512;
+      pairs = [];
+      for (let n = 0; n < size; n++) {
+        const x = cell(now[3 * n]), y = cell(now[3 * n + 1]), z = cell(now[3 * n + 2]);
+        for (let a = x - 1; a <= x + 1; a++) for (let b = y - 1; b <= y + 1; b++) for (let c = z - 1; c <= z + 1; c++) {
+          for (const m of cells.get((a * 1024 + b) * 1024 + c) ?? []) {
+            if (!(free[n] + free[m])) continue;
+            const d = (points[3 * n] - points[3 * m]) ** 2 + (points[3 * n + 1] - points[3 * m + 1]) ** 2 + (points[3 * n + 2] - points[3 * m + 2]) ** 2;
+            if (d > apart) pairs.push(3 * n, 3 * m);
+          }
+        }
+        const key = (x * 1024 + y) * 1024 + z;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(n);
+      }
+    }
+    function part() {
+      for (let e = 0; e < pairs.length; e += 2) {
+        const a = pairs[e], b = pairs[e + 1], x = now[b] - now[a], y = now[b + 1] - now[a + 1], z = now[b + 2] - now[a + 2], d = sqrt(x * x + y * y + z * z);
+        if (d >= gap || !d) continue;
+        const wa = free[a / 3], wb = free[b / 3], w = .8 * (d - gap) / d / (wa + wb);
+        now[a] += wa * w * x; now[a + 1] += wa * w * y; now[a + 2] += wa * w * z;
+        now[b] -= wb * w * x; now[b + 1] -= wb * w * y; now[b + 2] -= wb * w * z;
+      }
+    }
+    for (let k = 0; k < raise + falls; k++) {
+      const falling = k >= raise, passes = falling ? 3 : 5;
+      if (!falling) {
+        const frames = path((k + 1) / raise);
+        last.set(home);
+        skin(frames, points, home);
+        body.skin(frames, body.points, wall);
+        body.skin(frames, body.normals, out, true);
+        for (let q = 0; q < out.length; q += 3) { const l = 1 / (hypot(out[q], out[q + 1], out[q + 2]) || 1); out[q] *= l; out[q + 1] *= l; out[q + 2] *= l; }
+        for (let i = 0; i < count; i++) now[i] += home[i] - last[i];
+        face(now, index, normal);
+      }
+      old.set(now);
+      const puff = falling ? 0 : 2e-4 * fabric.puff;
+      for (let n = 0, i = 0; n < size; n++, i += 3) {
+        const pull = free[n] ? .3 * hold[n] ** 2 : 1;
+        for (let a = 0; a < 3; a++) {
+          if (free[n] && falling) now[i + a] += clamp(drag * speed[i + a], -most, most) - (a === 1 ? g : 0);
+          if (free[n]) now[i + a] += puff * normal[i + a];
+          now[i + a] += pull * (home[i + a] - now[i + a]);
+        }
+      }
+      if (k % 3 === 0) meet();
+      for (let pass = 0; pass < passes; pass++) {
+        // Work through the cloth both ways in turn, or it creeps to one side.
+        const total = ends.length / 2, back = k + pass & 1;
+        for (let n = 0; n < total; n++) {
+          const e = back ? total - 1 - n : n, l = 6 * e, a = ends[2 * e], b = ends[2 * e + 1];
+          const x = now[b] - now[a], y = now[b + 1] - now[a + 1], z = now[b + 2] - now[a + 2], length = sqrt(x * x + y * y + z * z);
+          const over = length > limits[l + 1] ? limits[l + 3] * (length - limits[l + 1]) : length < limits[l] ? limits[l + 2] * (length - limits[l]) : 0;
+          if (!over) continue;
+          const w = over / length, wa = w * limits[l + 4], wb = w * limits[l + 5];
+          now[a] += wa * x; now[a + 1] += wa * y; now[a + 2] += wa * z;
+          now[b] -= wb * x; now[b + 1] -= wb * y; now[b + 2] -= wb * z;
+        }
+        part();
+        clear(!pass, falling);
+      }
+      for (let i = 0; i < count; i++) speed[i] = now[i] - old[i];
+      if (k % 6 === 5) yield;
+    }
+    return now;
+  };
+}
+
+// Unit normals of a sheet.
+export function face(points, index, out) {
+  out.fill(0);
+  for (let k = 0; k < index.length; k += 3) {
+    const a = 3 * index[k], b = 3 * index[k + 1], c = 3 * index[k + 2];
+    const ax = points[a] - points[b], ay = points[a + 1] - points[b + 1], az = points[a + 2] - points[b + 2], cx = points[c] - points[b], cy = points[c + 1] - points[b + 1], cz = points[c + 2] - points[b + 2];
+    const x = cy * az - cz * ay, y = cz * ax - cx * az, z = cx * ay - cy * ax;
+    for (const v of [a, b, c]) { out[v] += x; out[v + 1] += y; out[v + 2] += z; }
+  }
+  for (let k = 0; k < out.length; k += 3) { const l = 1 / (hypot(out[k], out[k + 1], out[k + 2]) || 1); out[k] *= l; out[k + 1] *= l; out[k + 2] *= l; }
+  return out;
+}

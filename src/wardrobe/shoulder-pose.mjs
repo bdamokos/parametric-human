@@ -42,12 +42,14 @@ export function shoulderPose({ bones, skeleton }, side) {
       for (let k = 0; k < 3; k++) out[k] = round(1e3 * out[k]) / 1e3;
       return out;
     },
-    // Rotation and translation of every joint that moves against the chest.
-    frames([x, y, twist]) {
+    // The turn of the arm out of the pattern for such coordinates.
+    turn([x, y, twist]) {
       const away = min(178, hypot(x, y)) * DEG, l = hypot(x, y) || 1;
       const direction = centre.clone().multiplyScalar(cos(away)).addScaledVector(right, sin(away) * x / l).addScaledVector(over, sin(away) * y / l);
-      const turn = new Quaternion().setFromUnitVectors(centre, direction).multiply(base)
-        .multiply(new Quaternion().setFromAxisAngle(along, twist * DEG));
+      return new Quaternion().setFromUnitVectors(centre, direction).multiply(base).multiply(new Quaternion().setFromAxisAngle(along, twist * DEG));
+    },
+    // Rotation and translation of every joint that moves against the chest.
+    frames(turn) {
       const collared = collarTurn(new Quaternion(), turn.clone().multiply(hang.clone().invert()), side, sign, axis);
       const out = new Map(), at = joint.clone().sub(collar).applyQuaternion(collared).add(collar);
       const set = (name, q, pivot, to) => {
