@@ -318,13 +318,12 @@ export function findLap(skeleton, wanted = sides) {
     const { hip, knee } = feet[side], { arm, forearm, hand } = rig[side], thigh = knee.clone().sub(hip);
     if (!wanted.includes(side) || !hand.normal) continue;
     const length = rig.scale * (forearm.b.position.length() + hand.b.position.length()), shoulder = at(arm.b), slope = thigh.y / thigh.length();
-    // The wrist lies on top of the thigh. Nearer the hip than this, the belly
-    // is in the way and the arm hangs.
-    let place = lapReach + .6 * Math.max(0, slope);
-    const far = place => hip.clone().addScaledVector(thigh, place).setY(hip.y + place * thigh.y + .11 * L).distanceTo(shoulder) > .97 * length;
-    if (far(place)) for (let step = .1; step > 1e-4; step /= 2) if (far(place)) place -= step; else place += step;
+    // The wrist lies on top of the thigh, as far along as the arm is long. Nearer
+    // the hip the belly is in the way and the arm hangs.
+    const from = hip.clone().sub(shoulder).setY(hip.y + .11 * L - shoulder.y), a = thigh.lengthSq(), b = from.dot(thigh) / a;
+    const place = Math.min(lapReach + .6 * Math.max(0, slope), Math.sqrt(Math.max(0, b * b - (from.lengthSq() - (.97 * length) ** 2) / a)) - b);
     along[side] = place;
-    share[side] = smooth((place - .36) / .08) * (1 - smooth((Math.abs(slope) - .5) / .47));
+    share[side] = smooth((place - .16) / .26) * (1 - smooth((Math.abs(slope) - .5) / .47));
   }
   return { share, along, feet };
 }

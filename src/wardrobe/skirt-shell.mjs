@@ -279,7 +279,7 @@ export function skirtShell(figure, body, level, material, own, paired, pattern, 
   const depth = i => belt - points[3 * i + 1];
   // Keep the legs a little way up inside the opening for low camera angles, and
   // up to the knee for a hem that rises with the other leg.
-  const opening = Math.min(length - (wrap ? .19 : .085), fit.rise + fit.thigh - .05);
+  const opening = Math.min(length - (wrap ? .19 : .085), fit.rise + fit.thigh - .12);
   const restore = hideCovered(body, i => !arm(i) && depth(i) > (paired ? -.08 : 0) && depth(i) < opening, {
     tuck: i => clamp(depth(i) * .5, 0, .012),
   });
