@@ -276,7 +276,7 @@ function createCrew(skeleton, options) {
 
   // Joints, lengths and thickness of an arm as it stands.
   function snapshot({ axes, outline, goals }) {
-    return { axes, outline, trust: trust(goals, .08 * outline.scale), arms: limbs.map(({ side, arm, joints }) => {
+    return { axes, outline, chest: r.chest.matrixWorld.clone(), trust: trust(goals, .08 * outline.scale), arms: limbs.map(({ side, arm, joints }) => {
       const g = goals.find(g => g.side === side);
       const shoulder = point(arm.upper), elbow = point(arm.lower), wrist = point(arm.hand);
       const reach = arm.dir.clone().applyQuaternion(rotation(arm.hand));
@@ -401,6 +401,27 @@ function createCrew(skeleton, options) {
     });
   }
 
+  // Elbow and wrist of both arms after a detour.
+  const bent = ({ axes, arms }, change) => arms.map((pose, i) => {
+    const { elbow, wrist } = limb(pose, [0, 1, 2, 3].map(k => pose.free * change[4 * i + k]), axes, work[i].next);
+    return [elbow.clone(), wrist.clone()];
+  });
+
+  // Which way the left arm passes the right one after a detour, for each group
+  // of parts that cross.
+  function passing(moment, change) {
+    const order = undecided(), at = moment.arms.map((pose, i) => {
+      const out = limb(pose, [0, 1, 2, 3].map(k => pose.free * change[4 * i + k]), moment.axes, work[i].next);
+      return part => ends(out, pose, part);
+    });
+    for (const [x, y, group] of pairs) {
+      if (order[group]) continue;
+      const [a, a1] = at[0](x), [b, b1] = at[1](y), { inside, gap } = closest(a, da.subVectors(a1, a), b, db.subVectors(b1, b), near);
+      if (inside && gap.lengthSq() < .04 && across(da, db, n) > .1) order[group] = n.clone().multiplyScalar(n.dot(gap) < 0 ? -1 : 1);
+    }
+    return order;
+  }
+
   // The detour that would leave the elbow and the wrist at these points, close
   // to the angle `near`.
   function remain({ axes, arms }, i, elbow, wrist, near) {
@@ -424,7 +445,7 @@ function createCrew(skeleton, options) {
     return result;
   }
 
-  return { r, body, squeezed, begin, reach, snapshot, contacts, crossing, remain, detour, finish };
+  return { r, body, squeezed, begin, reach, snapshot, contacts, crossing, bent, passing, remain, detour, finish };
 }
 
 function share(turn, weight) {
@@ -562,7 +583,7 @@ function passes(crew, moments, dt) {
 // Smooth detours of both arms that keep them out of the body and of each
 // other. Gauss-Newton over the whole reach at once, with steps that grow
 // while they help and shrink when they do not.
-function makeWay(crew, moments, order, { dt, controls, w }) {
+function makeWay(crew, moments, { order, start = [], from }, { dt, controls, w }, firmness = firm) {
   const size = 8 * controls, still = createFit(controls, 8), near = createFit(controls, 8), row = new Float64Array(32), c = new Float64Array(8);
   const at = k => basis(Math.min(k * dt, (controls - 3) * knot - 1e-9), w);
   const prices = [0, 1, 2, 3, 4, 5, 6, 7].map(j => (j % 4 ? 1 : elbowPrice ** 2) * dt);
@@ -586,13 +607,13 @@ function makeWay(crew, moments, order, { dt, controls, w }) {
       for (let j = 0; j < 8; j++) c[j] = w[0] * x[8 * i + j] + w[1] * x[8 * i + 8 + j] + w[2] * x[8 * i + 16 + j] + w[3] * x[8 * i + 24 + j];
       crew.contacts(moment, c, order[k], (depth, slopes, free) => {
         if (depth <= 0) return;
-        clash += firm * free * dt * depth * depth;
+        clash += firmness * free * dt * depth * depth;
         let goal = -depth;
         for (let j = 0; j < 8; j++) {
           goal += slopes[j] * c[j];
           for (let a = 0; a < 4; a++) row[8 * a + j] = w[a] * slopes[j];
         }
-        fit.add(i, row, goal, firm * free * dt);
+        fit.add(i, row, goal, firmness * free * dt);
       });
       // A dodge that turns the elbow far from where it would go looks worse than
       // sleeves that touch.
@@ -607,7 +628,22 @@ function makeWay(crew, moments, order, { dt, controls, w }) {
     });
     return { x, fit, clash, cost: clash + still.energy(x) };
   }
-  let best = look(new Float64Array(size)), damping = 20;
+  // A path to start from, given moment by moment.
+  function follow() {
+    const fit = still.copy();
+    start.forEach((c, k) => {
+      const i = at(k);
+      for (let j = 0; j < 8; j++) {
+        const { free } = moments[k].arms[j >> 2];
+        if (free < .1) continue;
+        row.fill(0);
+        for (let a = 0; a < 4; a++) row[8 * a + j] = w[a];
+        fit.add(i, row, c[j] / free, 100 * prices[j]);
+      }
+    });
+    return fit.solve(new Float64Array(size));
+  }
+  let best = look(from ?? (start.length ? follow() : new Float64Array(size))), damping = 20;
   for (let turn = 0; turn < 40 && best.cost > 1e-12 && damping < 1e5; turn++) {
     const next = look(best.fit.copy().lean(near, damping, best.x).solve(new Float64Array(size)));
     const gain = best.cost - next.cost;
@@ -654,17 +690,31 @@ export function planArmMotion(skeleton, targets, { from = 0, to, pose, step = 1 
   const order = passes(crew, moments, dt);
   let way;
   // Not every choice of sides leaves a way through. If the arms still press
-  // into each other or dodge wildly, others may do better. If none does, the
-  // sleeves are too thick for the pose and flatten.
+  // into each other or dodge wildly, feel the way instead, forwards and
+  // backwards in time, or try the other sides. If nothing helps, the sleeves are
+  // too thick for the pose and flatten.
+  const swapped = swap => ({ order: order.map(row => row.map((side, i) => side && swap.includes(i) ? side.clone().negate() : side)) });
+  const felt = back => list => {
+    const guard = createGuard(crew), start = [], order = [];
+    for (let n = 0; n < count; n++) {
+      const k = back ? count - 1 - n : n, now = guard.step(list[k], n ? dt : 0);
+      start[k] = guard.detour.slice();
+      order[k] = crew.passing(now, guard.detour);
+    }
+    return { start, order };
+  };
+  const tries = [() => ({ order }), felt(false), felt(true), ...[[1], [2], [0], [0, 1], [0, 2]].map(swap => () => swapped(swap))];
   search: for (const press of sleeves) {
+    const list = moments.map(m => ({ ...m, press, outline: { ...m.outline, table: crew.body.dressed(press) } }));
     way = null;
-    for (const swap of [[], [1], [2], [0], [0, 1], [0, 2]]) {
-      const sides = order.map(row => row.map((side, i) => side && swap.includes(i) ? side.clone().negate() : side));
-      const other = makeWay(crew, moments.map(m => ({ ...m, press, outline: { ...m.outline, table: crew.body.dressed(press) } })), sides, { dt, controls, w });
-      if (!way || other.cost < way.cost) way = other;
+    for (const attempt of tries) {
+      const path = attempt(list), other = makeWay(crew, list, path, { dt, controls, w });
+      if (!way || other.cost < way.cost) way = Object.assign(other, { list, order: path.order });
       if (way.clash < .004 * (to - from) && way.cost < .085 * (to - from)) break search;
     }
   }
+  // Then squeeze out what overlap is left.
+  if (way.clash > 1e-5) way = makeWay(crew, way.list, { order: way.order, from: way.x }, { dt, controls, w }, 10 * firm);
   const change = way.x;
   for (const [b, turn, place] of saved) {
     b.quaternion.copy(turn);
@@ -695,67 +745,17 @@ export function planArmMotion(skeleton, targets, { from = 0, to, pose, step = 1 
   };
 }
 
-// The same for targets that are not known ahead: a hand that follows a
-// pointer or a tracker. The elbow and the detours chase the best answer for
-// this moment with limited speed, so a step half as long moves half as far.
-// The other arm is a wall: a hand that finds it in its way slides along it or
-// waits, and catches up when the way is free.
-export function createArmMotion(skeleton, options = {}) {
-  const crew = createCrew(skeleton, options), state = { left: null, right: null }, lost = { left: null, right: null };
-  let turns = null, seen = null, held = null;
+// A critically damped spring over dt, exact for a target that stands still.
+function chase(x, vel, goal, rate, dt) {
+  const e = Math.exp(-rate * dt), d = x - goal, k = vel + rate * d;
+  return [goal + (d + k * dt) * e, (vel - rate * k * dt) * e];
+}
+
+// Two arms that find their way from moment to moment, not knowing the next. The
+// other arm is a wall: a hand that runs into it slides along it or waits.
+function createGuard(crew) {
   const detour = new Float64Array(8), speed = new Float64Array(8), aim = new Float64Array(8);
-
-  // A tracker can lose a hand for a moment. The last target then stays for a
-  // fifth of a second before the arm sinks back, and takes hold again gently.
-  function remember(targets, dt) {
-    const found = {};
-    for (const side of sides) {
-      const target = targets?.[side] ?? targets?.['hand_' + side[0]], last = lost[side];
-      if (target) lost[side] = { target: { ...target }, away: 0, grip: Math.min(1, last ? last.grip + dt / .3 : 1) };
-      else if (last) {
-        last.away += dt;
-        if (last.away > .2) last.grip -= Math.min(dt, last.away - .2) / .5;
-        if (!(last.grip > 0) || !last.target.weight && last.target.weight !== undefined) lost[side] = null;
-      }
-      const now = lost[side];
-      if (now) found[side] = { ...now.target, weight: (now.target.weight ?? 1) * ease(now.grip) };
-    }
-    return found;
-  }
-
-  // A critically damped spring over dt, exact for a target that stands still.
-  function chase(x, vel, goal, rate, dt) {
-    const e = Math.exp(-rate * dt), d = x - goal, k = vel + rate * d;
-    return [goal + (d + k * dt) * e, (vel - rate * k * dt) * e];
-  }
-
-  function elbow(g, scene, dt) {
-    const cost = appraise(crew, g, scene), n = 24, grid = 2 * Math.PI / n, old = state[g.side], c = g.circle;
-    const costs = Array.from({ length: n }, (_, i) => cost(i * grid)), here = old ? old.angle + drift(old.circle, c) : 0;
-    let best = Infinity, goal = 0;
-    for (let i = 0; i < n; i++) {
-      const a = costs[(i + n - 1) % n], b = costs[i], d = costs[(i + 1) % n];
-      if (b > a || b > d) continue;
-      const angle = (i + clamp(.5 * (a - d) / Math.max(1e-9, a - 2 * b + d), -.5, .5)) * grid;
-      if (!old) {
-        if (b < best) [best, goal] = [b, angle];
-        continue;
-      }
-      // Another way to hold the elbow must be worth the trip, and the trip may
-      // go either way round. What stands in the way counts by its height.
-      const near = wrap(angle - here);
-      for (const way of [near, near - Math.sign(near || 1) * 2 * Math.PI]) {
-        let hill = 0;
-        for (let x = grid; x < Math.abs(way); x += grid) hill += grid * Math.max(0, costs[(Math.round((here + Math.sign(way) * x) / grid) % n + n) % n] - b);
-        const value = b + .4 * way * way + hill;
-        if (value < best) [best, goal] = [value, here + way];
-      }
-    }
-    if (g.swivelBias) goal += g.swivelBias * (Math.sign(uphill(c, goal)) || g.arm.sign);
-    if (!old) return state[g.side] = { angle: wrap(goal), speed: 0, circle: c };
-    const [angle, speed] = chase(here, old.speed, here + clamp(goal - here, -.6, .6), 10, dt);
-    return state[g.side] = { angle, speed, circle: c };
-  }
+  let seen = null, held = null;
 
   // One detour round the body that does for all these moments, starting from the
   // last one.
@@ -800,11 +800,6 @@ export function createArmMotion(skeleton, options = {}) {
       for (const key of ['shoulder', 'elbow', 'wrist']) next[key] = v().subVectors(pose[key], before.arms[i][key]).multiplyScalar(lead).add(pose[key]);
       return next;
     }) };
-  }
-
-  function letGo() {
-    turns = seen = held = null;
-    for (const list of [detour, speed, aim]) list.fill(0);
   }
 
   // The detours that suit this moment, if the other arm were not there.
@@ -853,25 +848,95 @@ export function createArmMotion(skeleton, options = {}) {
     return x;
   }
 
-  function yieldTo(present, dt) {
+  // The detour for the moment `dt` seconds after the last one. The arms take
+  // it from the moment that comes back.
+  function step(present, dt) {
     const goal = wanted(present, dt), arms = present.arms;
     if (!held) detour.set(goal);
     const moment = { ...present, arms: arms.map((pose, i) => ({ ...pose, free: pose.weight || detour.subarray(4 * i, 4 * i + 4).some(x => Math.abs(x) > 1e-5) ? 1 : 0 })) };
     // After a cut there is no way there to mind, so the arms start out apart.
     if (!held) detour.set(advance(moment, goal, goal, goal, Infinity));
     else {
-      const old = detour.slice(), chest = crew.r.chest.matrixWorld;
+      const old = detour.slice();
       for (let i = 0; i < 8; i++) {
         const far = i % 4 ? .06 : .3;
         [detour[i], speed[i]] = chase(old[i], speed[i], old[i] + clamp(goal[i] - old[i], -far, far), 25, dt);
       }
-      const from = moment.arms.flatMap(({ free }, i) => free ? crew.remain(moment, i, ...held[i].map(p => p.clone().applyMatrix4(chest)), old[4 * i]) : [0, 0, 0, 0]);
+      const from = moment.arms.flatMap(({ free }, i) => free ? crew.remain(moment, i, ...held[i].map(p => p.clone().applyMatrix4(present.chest)), old[4 * i]) : [0, 0, 0, 0]);
       advance(moment, from, detour.slice(), goal, dt).forEach((x, i) => {
         if (dt) speed[i] += (x - detour[i]) / dt;
         detour[i] = x;
       });
     }
+    const back = present.chest.clone().invert();
+    held = crew.bent(moment, detour).map(list => list.map(p => p.applyMatrix4(back)));
     return moment;
+  }
+
+  return {
+    detour, step,
+    idle: () => !detour.some(x => Math.abs(x) > 1e-5),
+    forget() {
+      seen = held = null;
+      for (const list of [detour, speed, aim]) list.fill(0);
+    },
+  };
+}
+
+// The same for targets that are not known ahead: a hand that follows a
+// pointer or a tracker. The elbow and the detours chase the best answer for
+// this moment with limited speed, so a step half as long moves half as far.
+// The other arm is a wall: a hand that finds it in its way slides along it or
+// waits, and catches up when the way is free.
+export function createArmMotion(skeleton, options = {}) {
+  const crew = createCrew(skeleton, options), state = { left: null, right: null }, lost = { left: null, right: null };
+  const guard = createGuard(crew);
+  let turns = null;
+
+  // A tracker can lose a hand for a moment. The last target then stays for a
+  // fifth of a second before the arm sinks back, and takes hold again gently.
+  function remember(targets, dt) {
+    const found = {};
+    for (const side of sides) {
+      const target = targets?.[side] ?? targets?.['hand_' + side[0]], last = lost[side];
+      if (target) lost[side] = { target: { ...target }, away: 0, grip: Math.min(1, last ? last.grip + dt / .3 : 1) };
+      else if (last) {
+        last.away += dt;
+        if (last.away > .2) last.grip -= Math.min(dt, last.away - .2) / .5;
+        if (!(last.grip > 0) || !last.target.weight && last.target.weight !== undefined) lost[side] = null;
+      }
+      const now = lost[side];
+      if (now) found[side] = { ...now.target, weight: (now.target.weight ?? 1) * ease(now.grip) };
+    }
+    return found;
+  }
+
+  function elbow(g, scene, dt) {
+    const cost = appraise(crew, g, scene), n = 24, grid = 2 * Math.PI / n, old = state[g.side], c = g.circle;
+    const costs = Array.from({ length: n }, (_, i) => cost(i * grid)), here = old ? old.angle + drift(old.circle, c) : 0;
+    let best = Infinity, goal = 0;
+    for (let i = 0; i < n; i++) {
+      const a = costs[(i + n - 1) % n], b = costs[i], d = costs[(i + 1) % n];
+      if (b > a || b > d) continue;
+      const angle = (i + clamp(.5 * (a - d) / Math.max(1e-9, a - 2 * b + d), -.5, .5)) * grid;
+      if (!old) {
+        if (b < best) [best, goal] = [b, angle];
+        continue;
+      }
+      // Another way to hold the elbow must be worth the trip, and the trip may
+      // go either way round. What stands in the way counts by its height.
+      const near = wrap(angle - here);
+      for (const way of [near, near - Math.sign(near || 1) * 2 * Math.PI]) {
+        let hill = 0;
+        for (let x = grid; x < Math.abs(way); x += grid) hill += grid * Math.max(0, costs[(Math.round((here + Math.sign(way) * x) / grid) % n + n) % n] - b);
+        const value = b + .4 * way * way + hill;
+        if (value < best) [best, goal] = [value, here + way];
+      }
+    }
+    if (g.swivelBias) goal += g.swivelBias * (Math.sign(uphill(c, goal)) || g.arm.sign);
+    if (!old) return state[g.side] = { angle: wrap(goal), speed: 0, circle: c };
+    const [angle, speed] = chase(here, old.speed, here + clamp(goal - here, -.6, .6), 10, dt);
+    return state[g.side] = { angle, speed, circle: c };
   }
 
   return {
@@ -884,20 +949,19 @@ export function createArmMotion(skeleton, options = {}) {
       turns = { ...turns, ...crew.reach(scene, bends, turns) };
       const moment = crew.snapshot(scene);
       // Without targets the arms are the caller's, once they are back.
-      if (!scene.goals.length && !detour.some(x => Math.abs(x) > 1e-5)) {
-        letGo();
-        return crew.finish(scene, moment, detour);
+      if (!scene.goals.length && guard.idle()) {
+        turns = null;
+        guard.forget();
+        return crew.finish(scene, moment, guard.detour);
       }
-      const now = yieldTo(moment, dt);
-      crew.detour(now, detour);
-      const stand = crew.snapshot(scene), chest = crew.r.chest.matrixWorld.clone().invert();
-      held = stand.arms.map(({ elbow, wrist }) => [elbow, wrist].map(p => p.applyMatrix4(chest)));
-      return crew.finish(scene, now, detour);
+      const now = guard.step(moment, dt);
+      crew.detour(now, guard.detour);
+      return crew.finish(scene, now, guard.detour);
     },
     // Forget the motion so far, as after a cut.
     reset() {
-      state.left = state.right = lost.left = lost.right = null;
-      letGo();
+      state.left = state.right = lost.left = lost.right = turns = null;
+      guard.forget();
     },
   };
 }
