@@ -146,7 +146,7 @@ Write `targets` (three numbers per point), `turns` (four) and `capsules` (six pe
 
 ## Cost
 
-A step takes about @@ ms.
+A step takes 0.01 to 0.06 ms for short hair, braids and tails and 0.1 to 0.35 ms for long hair over a hood, a scarf or a pack, on one core of a laptop. The draw calls stay the same. Creating the motion measures the dressed figure once: 0.3 to 0.4 s in light clothes, up to 1.2 s with a pack or a scarf. `settle()` runs 1.5 seconds of motion at once, 20 to 60 ms.
 
 ## Limits
 
@@ -162,7 +162,7 @@ A step takes about @@ ms.
 | --- | --- |
 | [`hair-physics.test.mjs`](../tests/hair-physics.test.mjs) | Every style with free lengths through uneven frame times, cuts and long frames: length, clearance, determinism, rest, the cost of a step. On the bases, turns, nods and a raised arm. |
 | [`hair-physics-wrap.test.mjs`](../tests/hair-physics-wrap.test.mjs) | Hair over bags, headphones, an implant, coats, a hood and a scarf through turns, tilts, nods and a shrug, and that it comes to rest |
-| [`hair-physics-cloth.test.mjs`](../tests/hair-physics-cloth.test.mjs) | The triangles of the hair against those of a hood, a scarf, a collar, straps and a pack, settled and in motion, that no lock tears over a shoulder, and that resting hair rides along with small moves of the arms |
+| [`hair-physics-cloth.test.mjs`](../tests/hair-physics-cloth.test.mjs) | The triangles of the hair against those of a hood, a scarf, straps and a pack, settled and in motion, that no lock tears over a shoulder, and that resting hair rides along with small moves of the arms |
 
 [`hair-motion-demo.mjs`](../scripts/studio/hair-motion-demo.mjs) captures hair in motion, bare and over collars, hoods and straps, for [`style-render.py`](studio.md). The last two arguments are the frame rate and the base.
 

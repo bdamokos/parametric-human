@@ -212,8 +212,9 @@ export function createChainSolver(chains, {
     slip(i, wi, push, moved[k] + (moved[k + 3] - moved[k]) * t, moved[k + 1] + (moved[k + 4] - moved[k + 1]) * t,
       moved[k + 2] + (moved[k + 5] - moved[k + 2]) * t, worn[k / 6]);
   }
+  let loose = false;
   function slip(i, wi, push, cx, cy, cz, holds) {
-    const a = 3 * i, [x, y, z] = normal, grip = 1 - friction;
+    const a = 3 * i, [x, y, z] = normal, grip = loose ? 1 : 1 - friction;
     pos[a] += x * push * wi; pos[a + 1] += y * push * wi; pos[a + 2] += z * push * wi;
     const vx = pos[a] - prev[a] - cx, vy = pos[a + 1] - prev[a + 1] - cy, vz = pos[a + 2] - prev[a + 2] - cz;
     const away = vx * x + vy * y + vz * z, out = Math.max(away, 0) - away * grip;
@@ -224,7 +225,7 @@ export function createChainSolver(chains, {
     // `grip` times the push is undone, so hair resting on worn things does not
     // creep. Hair
     // pulled hard over an edge slides.
-    if (!hold || !holds || push > 1e-3 * solver.scale) return;
+    if (loose || !hold || !holds || push > 1e-3 * solver.scale) return;
     const sx = pos[a] - start[a] - cx, sy = pos[a + 1] - start[a + 1] - cy, sz = pos[a + 2] - start[a + 2] - cz;
     const into = sx * x + sy * y + sz * z, tx = sx - into * x, ty = sy - into * y, tz = sz - into * z;
     if (tx * tx + ty * ty + tz * tz > (hold * push * wi + 5e-5 * solver.scale) ** 2) return;
@@ -399,7 +400,7 @@ export function createChainSolver(chains, {
     sweep *= Math.sqrt(3);
     start.set(pos);
     for (let i = 0; i < n; i++) {
-      const still = !free[i], damp = calm ? .6 : keep[i], inner = calm ? .4 : ease[i];
+      const still = !free[i], damp = calm ? loose ? .95 : .6 : keep[i], inner = calm ? loose ? .1 : .4 : ease[i];
       for (let k = 0; k < 3; k++) {
         const a = 3 * i + k, carry = (targets[a] - from[a]) * f;
         from[a] += carry;
@@ -695,7 +696,10 @@ export function createChainSolver(chains, {
     tune(h);
     start.set(pos);
     reachAll = false;
+    // First without friction, down to where it lies safely. A lock left on the
+    // edge of a pack would slip off at the next shrug.
     for (let k = steps; k > 0; k--) {
+      loose = k > .3 * steps;
       if (k % 8 === 0 || k === steps) nearby(h * 8);
       leeway.fill(0);
       advance(1, true);
