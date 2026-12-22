@@ -85,18 +85,37 @@ export function planPhoneHold(skeleton, side, { half, raised = [], scale, hold }
     return { place: name, normal: toHand(normal), slide: 3, point: toHand(point.sub(wrist)).divideScalar(scale) };
   };
   const values = anglesOf(model, { thumb: Object.fromEntries(['abduct', 'flex', 'roll', 'mcp', 'ip'].map((k, i) => [k, thumb[i]])), ...angles });
-  const wish = values.slice();
+  const wish = values.slice(), open = values.slice();
+  // The fingers come from behind the phone, so none starts inside it.
+  for (const { digit, control, index, low } of model.angles) {
+    if (digit === 'thumb') continue;
+    if (control === 'mcp') open[index] = Math.max(low, wish[index] - .6);
+    if (control === 'pip' || control === 'dip') open[index] = .5 * wish[index];
+  }
+  values.set(open);
   // The palm and the fingers in turn, as each moves the skin of the other.
   const seat = new Vector3(1, 0, -.5).normalize();
   for (let round = 0; round < 4; round++) {
     poseSkin(skin, values);
+    const from = wrist.clone();
     for (let k = 0; k < 6; k++) {
       let near = Infinity;
       for (let i = 0; i < skin.count; i++) if (skin.region[i] === PALM) near = Math.min(near, outside(place(skin.posed, 3 * i)).gap);
       if (Math.abs(near - seated) < 1e-5) break;
       wrist.addScaledVector(seat, clamp(seated - near, -.01, .01));
     }
-    relax(skin, values, wish, [], { steps: round ? 16 : 40, stride: .08, loose: 1.5, object: { distance, spots: spots.map(goal) } });
+    const object = { distance, spots: spots.map(goal) };
+    if (!round) for (let k = 0; k < 6; k++) {
+      relax(skin, values, open.map((value, i) => value + (wish[i] - value) * k / 6), [], { steps: 6, stride: .08, loose: .6, object: { distance } });
+    }
+    // Carry the fingers along as the palm settles, or the phone would pass through them.
+    const to = wrist.clone(), carry = round ? Math.ceil(from.distanceTo(to) / .002) : 0;
+    for (let k = 1; k < carry; k++) {
+      wrist.lerpVectors(from, to, k / carry);
+      relax(skin, values, wish, [], { steps: 3, stride: .08, loose: 1.5, object: { distance, spots: spots.map(goal) } });
+    }
+    wrist.copy(to);
+    relax(skin, values, wish, [], { steps: round ? 16 : 40, stride: .08, loose: 1.5, object });
   }
   return { model, values, wrist: wrist.toArray(), dir: dir.toArray(), palm: palm.toArray() };
 }
