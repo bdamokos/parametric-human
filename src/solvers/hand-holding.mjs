@@ -94,32 +94,47 @@ function segments(a, b) {
 }
 
 const press = .0012;        // how far skin gives where two hands touch
-const start = { ...HANDSHAPES.open.angles, thumb: { abduct: 26, flex: -10, roll: 6, mcp: 0, ip: 4 } };
-const closed = { ...HANDSHAPES.fist.angles, thumb: { abduct: 24, flex: 34, roll: 18, mcp: 34, ip: 40 } };
+const thumbs = [{ abduct: 30, flex: -14, roll: 6, mcp: 0, ip: 4 }, { abduct: 4, flex: -16, roll: 0, mcp: 0, ip: 4 }, { abduct: -28, flex: -18, roll: 0, mcp: 0, ip: 4 }];
+const together = angles => Object.fromEntries(Object.entries(angles).map(([digit, a]) => [digit, 'spread' in a ? { ...a, spread: .3 * a.spread } : a]));
+const start = { ...together(HANDSHAPES.open.angles), thumb: thumbs[0] };
+const closed = { ...together(HANDSHAPES.fist.angles), thumb: { abduct: 24, flex: 18, roll: 12, mcp: 22, ip: 26 } };
 
-// Close one hand around the other, joint by joint from the knuckles out.
+// Close one hand around the other. All joints of a digit bend together until
+// it touches, then the ones past the contact go on.
 function close(hand, values, others, end) {
-  const free = digit => {
-    const own = hand.shape(values).filter(link => link.digit === digit);
-    return own.every(link => others.every(other => segments(link, other) > -press));
+  const gap = (digit, first = 0) => {
+    let least = Infinity;
+    for (const link of hand.shape(values)) if (link.digit === digit && link.index >= first) {
+      for (const other of others) least = Math.min(least, segments(link, other));
+    }
+    return least;
   };
+  // The thumb starts on whichever side of the other hand has room for it.
+  let room = -Infinity, best;
+  for (const thumb of thumbs) {
+    values.set(anglesOf(hand.model, { thumb }, values));
+    const free = Math.min(gap('thumb'), .004);
+    if (free > room + .0005) [room, best] = [free, thumb];
+  }
+  values.set(anglesOf(hand.model, { thumb: best }, values));
   for (const digit of [...FINGERS, 'thumb']) {
-    for (const controls of digit === 'thumb' ? [['flex', 'roll'], ['mcp'], ['ip']] : [['mcp'], ['pip'], ['dip']]) {
+    for (const [first, controls] of (digit === 'thumb' ? [['flex', 'roll', 'mcp', 'ip'], ['mcp', 'ip'], ['ip']] : [['mcp', 'pip', 'dip'], ['pip', 'dip'], ['dip']]).entries()) {
       const list = controls.map(c => hand.model.find[digit + '.' + c].index), from = list.map(i => values[i]);
       const set = t => list.forEach((i, k) => { values[i] = lerp(from[k], end[i], t); });
-      let lo = 0, hi = 1;
-      set(1);
-      if (free(digit)) continue;
+      // Only the bones past this joint move. Never press deeper than they lie now.
+      const least = Math.min(-press, gap(digit, first) - .0003), free = () => gap(digit, first) >= least;
+      let lo = 0, hi = 0;
       // Find the first contact on the way, not a free pose behind the other hand.
-      for (let t = .1; t <= 1; t += .1) {
-        set(t);
-        if (!free(digit)) { hi = t; break; }
-        lo = t;
+      while (hi < 1) {
+        hi = Math.min(1, hi + .05);
+        set(hi);
+        if (!free()) break;
+        lo = hi;
       }
-      for (let k = 0; k < 7; k++) {
+      for (let k = 0; k < 6 && lo < hi; k++) {
         const mid = (lo + hi) / 2;
         set(mid);
-        if (free(digit)) lo = mid; else hi = mid;
+        if (free()) lo = mid; else hi = mid;
       }
       set(lo);
     }
@@ -160,7 +175,8 @@ function person(figure, side) {
   const upper = at(shoulder).distanceTo(at(elbow)), length = upper + at(elbow).distanceTo(at(hand));
   const reach = length + .7 * at(hand).distanceTo(at(bone('middle_01')));
   const wide = .5 * at(skeleton.getBoneByName('upperarm_l')).distanceTo(at(skeleton.getBoneByName('upperarm_r')));
-  return { figure, side, shoulder, hand, upper, length, reach, wide, height: at(shoulder).y, leg: measureLegLength(skeleton) };
+  const collar = bone('clavicle');
+  return { figure, side, shoulder, hand, collar, relaxed: collar.quaternion.clone(), upper, length, reach, wide, height: at(shoulder).y, leg: measureLegLength(skeleton) };
 }
 
 // Plan a walk for two along the middle of the pair. `left` and `right` are
@@ -258,6 +274,7 @@ export function evaluateHandInHand(plan, t) {
   const { pair, plans, clasp, lateral, weight, low, swing } = plan, when = times(plan, t), state = {}, shoulder = {}, ahead = {};
   for (const side of ['left', 'right']) {
     const who = pair[side];
+    who.collar.quaternion.copy(who.relaxed);          // a walk leaves the collarbones alone
     state[side] = evaluateLocomotionPose(who.figure.skeleton, plans[side], when[side]);
     who.figure.root.updateMatrixWorld(true);
     shoulder[side] = at(who.shoulder);

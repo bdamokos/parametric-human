@@ -141,7 +141,9 @@ export const contactSurfaces = new WeakMap();
 
 export function registerMotion(figure) {
   const panels = [];
-  const state = { panels, controls: {}, owner: null, layers: layerContact(figure, panels) };
+  // The outfits of a child come in one piece and are already fitted to each other.
+  const layers = figure.meta.kind === 'child' ? { prepare() {}, restore() {}, settle() {} } : layerContact(figure, panels);
+  const state = { panels, controls: {}, owner: null, layers };
   motionStates.set(figure, state);
   contactSurfaces.set(figure.skeleton, figure.lod[0]);
   return {

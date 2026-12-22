@@ -121,17 +121,18 @@ class Tailor:
 
     # --- Garments -------------------------------------------------------------
 
-    def add(self, surface, slot, weights):
-        """Keep a finished surface: positions, quads, slot, weights by joint name."""
+    def add(self, surface, slot, weights, seated=None):
+        """Keep a finished surface: positions, quads, slot, weights by joint name,
+        and the weights it would need to lie on the thighs of someone seated."""
         p, quads = np.array(surface.p), np.array(surface.quads)
         self.parts.append(dict(p=p, quads=quads, slot=np.array([s or slot for s in surface.slots], object),
-                               uv=surface.chart(), weights=weights))
+                               uv=surface.chart(), weights=weights, seated=seated))
 
     def sweatshirt(self):
         self.upper()
 
     def hoodie(self):
-        s, weights = self.upper(ease=(.022, .022, (.014, .030), (.006, .023), (.004, .019), .006), sleeve=(.007, .011, .011), seed=61, collar=.006)
+        s, weights = self.upper(ease=(.030, .028, (.014, .030), (.005, .023), (.003, .019), .005), sleeve=(.005, .010, .011), seed=61, collar=.006)
         self.hood(s)
         k = self.size
         for x in (1, -1):
@@ -154,12 +155,12 @@ class Tailor:
 
     def jacket(self):
         k = self.size
-        s, weights = self.upper(ease=(.028, .028, (.018, .038), (.009, .032), (.007, .028), .008), sleeve=(.009, .014, .012), hem=self.h['hip']-.030*k,
+        s, weights = self.upper(ease=(.033, .032, (.018, .036), (.008, .030), (.006, .026), .007), sleeve=(.008, .013, .012), hem=self.h['hip']-.030*k,
                                 quilt=.0060, collar=.034, cuffs='band', seed=101, gap=.013)
         z = np.linspace(self.h['hip']-.045*k, self.collar_height()+.004*k, 34)
         self.cord(s, weights, np.column_stack((0*z, 0*z, z)), .0055*k, .0020*k, 'trim')
 
-    def upper(self, *, ease=(.019, .020, (.011, .027), (.004, .020), (.003, .017), .004), sleeve=(.005, .009, .009), hem=None, flare=None,
+    def upper(self, *, ease=(.027, .025, (.012, .027), (.003, .020), (.002, .017), .004), sleeve=(.003, .008, .009), hem=None, flare=None,
               quilt=0., collar=.015, cuffs='rib', gap=.010, seed=3, rows=(22, 11, 9)):
         """A closed top with set-in sleeves. Lengths of the cut are metres at 1.2 m stature."""
         k = self.size
@@ -207,8 +208,9 @@ class Tailor:
             self.rib(s, 'cuff_'+x, (.012 if cuffs == 'plain' else .032 if cuffs == 'rib' else .020)*k,
                      inwards=(.0015 if cuffs == 'plain' else .0070)*k, slot='top' if cuffs == 'plain' else 'trim')
         self.rib(s, 'neck', collar*k, inwards=.003*k, slot='top' if quilt else 'trim')
-        weights = self.top_weights(s, skirt=bool(flare))
-        self.add(s, 'top', weights)
+        weights = self.top_weights(s, skirt=.36 if flare else 0)
+        self.add(s, 'top', weights, self.top_weights(s, skirt=.92) if flare else None)
+        self.parts[-1]['over'] = None if flare else hem
         return s, weights
 
     def hood(self, s, around=56, section=12):
@@ -449,12 +451,13 @@ class Tailor:
 
     # --- Sitting --------------------------------------------------------------
 
-    def seated(self, points, names, weights):
+    def seated(self, points, names, weights, follow):
         """Offsets that flatten the clothes on a seat with the hips and knees at 90 degrees.
 
         Standing thighs are round. On a seat they spread until the head is at the
         surveyed sitting height, so whatever would hang below that level is
-        lifted onto it. The offsets are those of the rest pose.
+        lifted onto it. `follow` has the weights of cloth that lies on the thighs,
+        such as a skirt. The offsets are those of the rest pose.
         """
         def bend(angle, pivot, to=None):
             c, s = np.cos(angle), np.sin(angle)
@@ -468,9 +471,19 @@ class Tailor:
             there = moves['thigh_'+side] @ [*knee, 1]
             moves['calf_half_'+side], moves['calf_'+side] = bend(np.pi/4, knee, there), bend(0, knee, there)
         still = np.eye(3, 4)
-        matrix = np.einsum('ij,jkl->ikl', weights, np.array([moves.get(name, still) for name in names]))
-        posed = np.einsum('ikl,il->ik', matrix, np.column_stack((points, np.ones(len(points)))))
+        still = np.array([moves.get(name, still) for name in names])
+        matrix, lying = (np.einsum('ij,jkl->ikl', w, still) for w in (weights, follow))
+        whole = np.column_stack((points, np.ones(len(points))))
+        posed, there = (np.einsum('ikl,il->ik', m, whole) for m in (matrix, lying))
         level = self.d['stature']-self.d['sittingHeight']
+        # Cloth that lies on the lap comes down onto the thighs and past them.
+        lap = np.clip(1.8*abs(follow-weights).sum(axis=1)/2, 0, 1)
+        half = .5*self.d['hipBreadthSitting']+.012*self.size
+        there[:, 0] = lerp(there[:, 0], half*np.tanh(there[:, 0]/half), lap)
+        side = np.clip((abs(there[:, 0])-.55*half)/(.45*half), 0, 1)
+        roof = level+(self.d['thighClearance']+.006*self.size)*np.sqrt(1-.96*side**2)
+        there[:, 2] = np.where(there[:, 2] > roof, lerp(there[:, 2], roof, lap), there[:, 2])
+        move, posed = there-posed, there
         on = np.ones(len(points))
         for i, name in enumerate(names):
             if name.startswith(('calf', 'foot', 'ball')):
@@ -478,10 +491,10 @@ class Tailor:
         soft = .012*self.size
         under = (level-posed[:, 2])/soft
         lift = soft*np.where(under > 30, under, np.log1p(np.exp(np.minimum(under, 30))))*on
-        lift[lift < .0004*self.size] = 0
+        move[:, 2] += lift
         offsets = np.zeros_like(points)
-        some = np.flatnonzero(lift)
-        offsets[some] = np.linalg.solve(matrix[some, :, :3], np.outer(lift[some], [0, 0, 1.])[:, :, None])[:, :, 0]
+        some = np.flatnonzero(np.linalg.norm(move, axis=1) > .0004*self.size)
+        offsets[some] = np.linalg.solve(matrix[some, :, :3], move[some][:, :, None])[:, :, 0]
         return offsets
 
     # --- Weights --------------------------------------------------------------
@@ -501,13 +514,13 @@ class Tailor:
             above = above*up
         return dict(zip(names, w.T))
 
-    def top_weights(self, s, skirt=False):
+    def top_weights(self, s, skirt=0.):
         p = np.array(s.p)
         k = self.size
         out = self.torso(p)
         if skirt:
-            # Each half of a skirt goes with its thigh, more so towards the hem.
-            down = .9*smooth(self.h['hip']+.02*k, self.h['hip']-.17*k, p[:, 2])
+            # Each half of a skirt goes part of the way with its thigh.
+            down = skirt*smooth(self.h['hip']+.02*k, self.h['hip']-.17*k, p[:, 2])
             left = smooth(-.075*k, .075*k, p[:, 0])
             legs = {'thigh_l': down*left, 'thigh_r': down*(1-left)}
         else:
@@ -586,27 +599,54 @@ class Tailor:
         self.parts = []
         for garment in OUTFITS[outfit].values():
             getattr(self, garment)()
+        self.tuck()
         return self.merged()
+
+    def tuck(self):
+        """What a top covers of the trousers stays under it and moves with it."""
+        k = self.size
+        top = next((part for part in self.parts if part.get('over') is not None), None)
+        bottom = next(part for part in self.parts if (part['slot'] == 'bottom').any())
+        if top is None:
+            return
+        hem, near = top['over'], np.flatnonzero((top['p'][:, 2] < top['over']+.14*k) & (abs(top['p'][:, 0]) < .8*self.j['upperarm_l'][0]+.02*k))
+        q, n = top['p'][near], normals(top['p'], top['quads'])[near]
+        p, w = bottom['p'], bottom['weights']
+        some = np.flatnonzero(p[:, 2] > hem-.035*k)
+        nearest = np.array([np.argmin(((q-point)**2).sum(axis=1)) for point in p[some]])
+        inside = ((p[some]-q[nearest])*n[nearest]).sum(axis=1)+.0075*k
+        ramp = smooth(hem-.035*k, hem-.002*k, p[some, 2])
+        flat = unit(n[nearest]*[1, 1, 0])
+        p[some] -= flat*(np.maximum(0, inside)*ramp)[:, None]
+        ramp = smooth(hem-.010*k, hem+.020*k, p[some, 2])
+        for name in {*w, *top['weights']}:
+            value = np.array(np.broadcast_to(w.get(name, 0.), len(p)), float)
+            above = np.broadcast_to(top['weights'].get(name, 0.), len(top['p']))[near[nearest]]
+            value[some] = lerp(value[some], above, ramp)
+            w[name] = value
 
     def merged(self):
         """All parts as one mesh: points, quads, slots, charts and weights."""
         points, quads, slots, uv, start = [], [], [], [], 0
-        names = {}
+        names, rows = {}, []
         for part in self.parts:
             w = part['weights'](part['p']) if callable(part['weights']) else part['weights']
-            for name, value in w.items():
-                names.setdefault(name, []).append((start, np.broadcast_to(value, (len(part['p']),))))
+            for table in (w, part['seated'] or {}):
+                for name in table:
+                    names.setdefault(name, len(names))
+            rows.append((start, len(part['p']), w, part['seated'] or w))
             points.append(part['p'])
             quads.append(part['quads']+start)
             slots.append(part['slot'])
             uv.append(part['uv'])
             start += len(part['p'])
-        matrix = np.zeros((start, len(names)))
-        for k, rows in enumerate(names.values()):
-            for first, value in rows:
-                matrix[first:first+len(value), k] = value
-        matrix = np.maximum(matrix-np.partition(matrix, -5, axis=1)[:, [-5]], 0) if matrix.shape[1] > 4 else matrix
-        matrix /= matrix.sum(axis=1, keepdims=True).clip(1e-9)
+        matrix, follow = np.zeros((2, start, len(names)))
+        for first, count, *tables in rows:
+            for full, table in zip((matrix, follow), tables):
+                for name, value in table.items():
+                    full[first:first+count, names[name]] = value
+        matrix, follow = (np.maximum(m-np.partition(m, -5, axis=1)[:, [-5]], 0) if m.shape[1] > 4 else m for m in (matrix, follow))
+        matrix, follow = (m/m.sum(axis=1, keepdims=True).clip(1e-9) for m in (matrix, follow))
         points = np.concatenate(points)
-        return dict(points=points, seated=self.seated(points, list(names), matrix), quads=np.concatenate(quads),
+        return dict(points=points, seated=self.seated(points, list(names), matrix, follow), quads=np.concatenate(quads),
                     slots=np.concatenate(slots), uv=np.concatenate(uv), names=list(names), weights=matrix)
