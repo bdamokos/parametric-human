@@ -191,23 +191,27 @@ function triangleField(faces, points) {
 // The hanging cloth is a tube, sampled in even columns around the body and in
 // rows from the chest to its own hem. Every stitch follows the nine nodes
 // around its place on the tube. Height over the face plays no part, so the
-// shell, its lining, a placket and a pocket all move as one thickness.
+// shell, its lining, a placket and a pocket all move as one thickness. A shirt
+// front sewn into a coat rides along behind it, but gives it no shape.
 const slots = 9;
-function net(meshes, belt, isArm, cut, closed, top = belt + blend[1]) {
-  const parts = meshes.map(mesh => {
+function net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1]) {
+  const parts = [...meshes, ...riders].map(mesh => {
     const array = cut.get(mesh), ids = [];
     for (let i = 0; i < array.length / 3; i++) if (array[3 * i + 1] < top && !isArm(mesh, i)) ids.push(i);
     return { mesh, ids: Uint32Array.from(ids) };
   }).filter(part => part.ids.length);
   const count = parts.reduce((sum, { ids }) => sum + ids.length, 0), rest = new Float64Array(3 * count), faces = [];
-  let n = 0, bottom = Infinity, axis = 0;
+  let n = 0, faced = 0, bottom = Infinity, axis = 0;
   for (const { mesh, ids } of parts) {
     const array = cut.get(mesh), index = cornersOf(mesh, array), map = new Int32Array(array.length / 3).fill(-1);
     for (const i of ids) {
       for (let a = 0; a < 3; a++) rest[3 * n + a] = array[3 * i + a];
-      bottom = Math.min(bottom, rest[3 * n + 1]);
-      axis += rest[3 * n + 2] / count;
       map[i] = n++;
+    }
+    if (riders.includes(mesh)) continue;
+    for (; faced < n; faced++) {
+      bottom = Math.min(bottom, rest[3 * faced + 1]);
+      axis += rest[3 * faced + 2];
     }
     for (let k = 0; k < index.length; k += 3) {
       const face = [0, 1, 2].map(j => map[index[k + j]]);
@@ -215,6 +219,7 @@ function net(meshes, belt, isArm, cut, closed, top = belt + blend[1]) {
     }
   }
   if (bottom > belt - .03) return null;
+  axis /= faced;
 
   const cols = 64, fine = .003, levels = Math.ceil((top - bottom) / fine) + 1;
   const turnOf = i => {
@@ -245,7 +250,7 @@ function net(meshes, belt, isArm, cut, closed, top = belt + blend[1]) {
     root[find(faces[k + 1])] = a;
     root[find(faces[k + 2])] = a;
   }
-  const pieces = [...Map.groupBy(root.keys(), find).values()].map(list => {
+  const pieces = [...Map.groupBy(root.subarray(0, faced).keys(), find).values()].map(list => {
     const low = [Infinity, Infinity, Infinity], high = low.map(v => -v);
     for (const i of list) for (let a = 0; a < 3; a++) {
       low[a] = Math.min(low[a], rest[3 * i + a]);
@@ -372,7 +377,7 @@ function net(meshes, belt, isArm, cut, closed, top = belt + blend[1]) {
   // a long edge, where it would cut the corner over a thigh. A sample is a
   // place on the edge between two stitches.
   const face = [], backing = [], taken = new Set(), tucked = new Float32Array(count), open = new Uint8Array(count);
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < faced; i++) {
     if (bodice[i] > .5) continue;
     const y = Math.max(0, Math.round((top - rest[3 * i + 1]) / fine)), c = Math.floor(angle[i]);
     const [a, b] = [c, c + 1].map(k => (k + cols) % cols).map(k => depth[k * levels + Math.min(y, hems[k])]), d = a > 0 && b > 0 ? lerp(a, b, angle[i] - c) : Math.max(a, b);
@@ -417,7 +422,7 @@ function net(meshes, belt, isArm, cut, closed, top = belt + blend[1]) {
     if (r < rows - 1) hinges.push(j, at(r + 2, c));
   }
   const trims = pieces.filter(p => p.extent < .06).map(({ list, low, high }) => ({ list, centre: low.map((v, a) => .5 * (v + high[a])) }));
-  return { parts, count, rest, trims, near, share, tucked, bodice, samples: Float64Array.from([...face, ...backing]), outward: face.length, corners, mix, pattern, cols, rows, bottom,
+  return { parts, count, faced, rest, trims, near, share, tucked, bodice, samples: Float64Array.from([...face, ...backing]), outward: face.length, corners, mix, pattern, cols, rows, bottom,
     straight: edges.length / 2, edges: Int32Array.from([...edges, ...shears]), hinges: Int32Array.from(hinges),
     cells: Int32Array.from(cells), ring: Int32Array.from(ring) };
 }
@@ -507,7 +512,8 @@ function fullness(cloth, cols) {
 function contact(figure, level, panels, cut, closed, skirt, above) {
   const { skeleton, bones } = figure;
   const garments = figure.lod[level].filter(isGarment);
-  // The shirt in the opening of a coat stays tucked in on the body.
+  // The shirt in the opening of a coat stays tucked in on the body, and only
+  // gives way with the coat over a lap.
   const shirts = new Set(panels.flatMap(({ kind, data }) => kind === 'lapels' ? data.layers : []));
   const outside = garments.some(m => slotOf(m) === 'outerwear') ? 'outerwear' : 'top';
   const top = skirt ? [skirt.mesh] : garments.filter(m => slotOf(m) === outside && !shirts.has(m));
@@ -524,9 +530,9 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
   };
   if (!inner.length || !top.length) return null;
   // A tucked top ends at the waistband and has nothing beneath it.
-  const cloth = net(top, belt, isArm, cut, closed, skirt ? belt - .02 : undefined);
+  const cloth = net(top, skirt || closed ? [] : garments.filter(m => shirts.has(m)), belt, isArm, cut, closed, skirt ? belt - .02 : undefined);
   if (!cloth) return null;
-  const { parts, count, rest, trims, near, share, tucked, bodice, samples, outward, corners, mix, pattern, cols, straight, edges, ring, cells } = cloth;
+  const { parts, count, faced: sewn, rest, trims, near, share, tucked, bodice, samples, outward, corners, mix, pattern, cols, straight, edges, ring, cells } = cloth;
   const under = innerSurface(inner, cloth.bottom - .46, belt + blend[1], cut, isArm), size = pattern.length / 3;
   if (!under.parts.length) return null;
 
@@ -947,7 +953,7 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
   // ends until the lap is in order again.
   const rise = new Float64Array(count), fronts = closed ? null : overlap();
   function overlap() {
-    const upper = new Uint8Array(count), beneath = [], edges = [], used = new Set(), sewn = new Map();
+    const upper = new Uint8Array(count), beneath = [], edges = [], used = new Set(), stitched = new Map();
     let low = Infinity;
     panels.forEach(({ kind, mesh, data: { forepart } = {} }) => {
       const m = parts.findIndex(part => part.mesh === mesh);
@@ -979,11 +985,11 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
     // A button or a tab rides on the stitches around it.
     const riders = [];
     parts.forEach(({ mesh, ids }, m) => ids.forEach((i, v) => {
-      if (upper[offsets[m] + v]) sewn.set(offsets[m] + v, cut.get(mesh).subarray(3 * i, 3 * i + 3));
+      if (upper[offsets[m] + v]) stitched.set(offsets[m] + v, cut.get(mesh).subarray(3 * i, 3 * i + 3));
     }));
     for (const { list, centre } of trims) {
       if (list.some(i => upper[i])) continue;
-      const close = Array.from(points, i => [Math.hypot(...centre.map((v, a) => v - sewn.get(i)[a])), i]).sort((a, b) => a[0] - b[0]).slice(0, 6);
+      const close = Array.from(points, i => [Math.hypot(...centre.map((v, a) => v - stitched.get(i)[a])), i]).sort((a, b) => a[0] - b[0]).slice(0, 6);
       if (close[0][0] < .02) riders.push({ list, on: close.map(([, i]) => i) });
     }
     const settled = new Uint8Array(count);
@@ -1017,7 +1023,7 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
     const q = 3 * i, behind = tucked[i];
     carry(i, behind);
     // With the front undone, an allowance stays on the body.
-    const stay = closed ? Math.max(behind, bodice[i]) : 0;
+    const stay = closed ? Math.max(behind, bodice[i]) : i < sewn ? 0 : 1 - seated;
     if (stay) for (let a = q; a < q + 3; a++) placed[a] = lerp(placed[a], points[a], stay);
   }
 
@@ -1035,7 +1041,7 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
       const { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes, p = position.array, n = normal.array;
       for (let v = 0; v < ids.length; v++) {
         const o = offsets[m] + v, q = 3 * o;
-        if (!stirred[near[slots * o + 4]]) continue;
+        if (o >= sewn || !stirred[near[slots * o + 4]]) continue;
         reveal(o);
         place(o);
         const dx = placed[q] - points[q], dy = placed[q + 1] - points[q + 1], dz = placed[q + 2] - points[q + 2];
