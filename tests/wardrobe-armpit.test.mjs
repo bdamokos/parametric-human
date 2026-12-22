@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { createGarmentMotion } from 'parametric-human/solvers';
+import { firstCrossing } from './support/clearance.mjs';
+import { release } from './support/release.mjs';
+
+const folder = process.env.HUMAN_BASES, bases = {};
+const front = raise => ({ joints: { shoulder_r: { raise, abduct: 14 } } }), side = abduct => ({ joints: { shoulder_r: { abduct } } });
+const file = family => join(folder ?? '', family + '_base.glb');
+const options = { skip: !(folder && existsSync(file('female')) && existsSync(file('male'))) && 'needs the human bases' };
+
+// A figure in one top at one level, the shell of that top, and its stitches
+// as cut, with the shoulder in the same place.
+async function dress(family, level, ...wardrobe) {
+  const figure = assembleHuman(await (bases[family] ??= loadHuman(file(family))), { family, quality: 'standard', wardrobe });
+  release(figure);
+  figure.setLOD(level);
+  figure.setPose({});
+  const meshes = figure.lod[level].filter(mesh => /^Garment_(top|outerwear)$/.test(mesh.material.name)), [shell] = meshes;
+  const cut = shell.geometry.attributes.position.array.slice(), shoulder = new Vector3().setFromMatrixPosition(figure.bones.upperarm_r.matrixWorld);
+  const place = mesh => {
+    figure.root.updateMatrixWorld(true);
+    return Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => mesh.getVertexPosition(i, new Vector3()));
+  };
+  return { figure, meshes, shell, cut, shoulder, place };
+}
+
+test('the cloth of an armpit does not go through itself', options, async () => {
+  // The plain shirt has no crossing with the arms down, so any is new.
+  for (const family of ['female', 'male']) {
+    const { figure, shell } = await dress(family, 0, 'breton', 'trousers');
+    for (const pose of [front(90), front(120), side(150)]) {
+      figure.setPose(pose);
+      const hit = firstCrossing([shell], [shell]);
+      assert.ok(!hit, family + ' folded through itself ' + JSON.stringify(pose.joints) + ' at ' + hit?.point.toArray());
+    }
+  }
+});
+
+test('a raised arm lifts the side of a shirt, also while the clothes move', options, async () => {
+  const { figure, shell, cut, shoulder, place } = await dress('female', 0, 'oxford_shirt', 'trousers');
+  const motion = createGarmentMotion(figure), down = place(shell);
+  const ids = down.keys().filter(i => cut[3 * i] < -.1 && cut[3 * i] > shoulder.x - .02 && Math.abs(cut[3 * i + 1] - shoulder.y + .25) < .02).toArray();
+  assert.ok(ids.length > 20);
+  figure.setPose(side(150));
+  for (const moving of [false, true]) {
+    if (moving) motion.settle();
+    const now = place(shell), rise = ids.reduce((sum, i) => sum + now[i].y - down[i].y, 0) / ids.length;
+    assert.ok(rise > .02 && rise < .09, 'the side rose ' + rise + (moving ? ' in motion' : ''));
+  }
+});
+
+test('nothing sewn to a shirt is left behind by a raised arm', options, async () => {
+  const { figure, meshes, place } = await dress('female', 0, 'western_shirt', 'trousers');
+  const sheets = meshes.filter(mesh => mesh.geometry.index), before = sheets.map(place);
+  figure.setPose(side(150));
+  sheets.forEach((mesh, m) => {
+    const now = place(mesh), { array } = mesh.geometry.index;
+    for (let k = 0; k < array.length; k++) {
+      const a = array[k], b = array[k - k % 3 + (k + 1) % 3], grown = now[a].distanceTo(now[b]) - before[m][a].distanceTo(before[m][b]);
+      assert.ok(grown < .04, 'mesh ' + m + ' torn by ' + grown + ' at ' + before[m][a].toArray());
+    }
+  });
+});
+
+test('the hem of a short sleeve stays round a raised arm', options, async () => {
+  const { figure, shell, cut, shoulder, place } = await dress('male', 0, 'athletic_jersey', 'trousers');
+  const arm = figure.bones.upperarm_r, held = () => {
+    const points = place(shell);
+    return points.map(p => arm.worldToLocal(p.applyMatrix4(shell.matrixWorld)));
+  };
+  const before = held(), sleeve = before.keys().filter(i => cut[3 * i] < shoulder.x - .05).toArray(), reach = Math.max(...sleeve.map(i => before[i].y));
+  figure.setPose(front(120));
+  const now = held(), hem = sleeve.filter(i => before[i].y > reach - .01);
+  assert.ok(hem.length > 20);
+  for (const i of hem) assert.ok(now[i].distanceTo(before[i]) < .04, 'hem moved ' + now[i].distanceTo(before[i]) + ' off the arm');
+});
+
+test('an armpit moves in small steps and does not depend on the way there', options, async () => {
+  const { figure, shell, cut, shoulder, place } = await dress('female', 1, 'peacoat', 'trousers');
+  const body = [...cut.keys()].filter(k => k % 3 === 0 && Math.abs(cut[k]) < Math.abs(shoulder.x)).map(k => k / 3);
+  let last, first;
+  for (let raise = 100; raise <= 130; raise++) {
+    figure.setPose(front(raise));
+    const now = place(shell);
+    if (last) for (const i of body) assert.ok(now[i].distanceTo(last[i]) < .008, 'jump of ' + now[i].distanceTo(last[i]) + ' at ' + raise + ' degrees');
+    last = now;
+    first ??= now;
+  }
+  figure.setPose(front(100));
+  place(shell).forEach((p, i) => assert.ok(p.equals(first[i]), 'another shape on the way back'));
+});
