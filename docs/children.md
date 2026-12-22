@@ -75,13 +75,13 @@ The eyes are at `child.bones.eye_l` and `eye_r`, for a camera or a ray.
 | --- | --- | --- | --- | --- | --- | --- |
 | Stature | 0.97 | 1.07 | 1.26 | 1.43 | 1.61 | 0 mm |
 | Eye level, standing | 0.86 | 0.96 | 1.15 | 1.32 | 1.49 | +3 mm |
-| Reach upwards | 1.14 | 1.26 | 1.52 | 1.74 | 1.96 | −17 to +29 mm |
-| Reach forwards | 0.42 | 0.46 | 0.55 | 0.62 | 0.70 | +5 to +28 mm |
-| Reach sideways | 0.58 | 0.63 | 0.74 | 0.84 | 0.94 | +27 to +44 mm |
+| Reach upwards | 1.15 | 1.26 | 1.52 | 1.75 | 1.97 | −7 to +35 mm |
+| Reach forwards | 0.42 | 0.45 | 0.54 | 0.61 | 0.69 | −2 to +16 mm |
+| Reach sideways | 0.56 | 0.61 | 0.72 | 0.81 | 0.91 | +11 to +21 mm |
 | Sitting height | 0.57 | 0.62 | 0.69 | 0.76 | 0.84 | +5 to +10 mm |
 | Eye level above the seat | 0.46 | 0.50 | 0.58 | 0.64 | 0.72 | +9 to +13 mm |
 
-The survey is [Snyder et al. (1977)](https://math.nist.gov/~SRessler/anthrokids/), 3,900 children in the United States, with girls and boys together. The figures are built to its mean widths, lengths and girths, and its values are scaled to the stature of the figure for the comparison. Reach is to the far side of a handle 25 mm across. For the frontal reach the shoulders touch a wall behind. For the lateral reach the other shoulder touched a wall beside the child. The figure stands free, which accounts for most of the 3 to 4 cm that it reaches further.
+The survey is [Snyder et al. (1977)](https://math.nist.gov/~SRessler/anthrokids/), 3,900 children in the United States, with girls and boys together. The figures are built to its mean widths, lengths and girths, and its values are scaled to the stature of the figure for the comparison. Reach is to the far side of a handle 25 mm across. For the frontal reach the shoulders touch a wall behind. For the lateral reach the other shoulder touched a wall beside the child. The figure stands free and reaches 1 to 2 cm further.
 
 ## Movement
 
