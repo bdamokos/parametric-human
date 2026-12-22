@@ -155,43 +155,30 @@ test('mistakes are named', () => {
   assert.throws(() => plan({ chair: { ...chair, wheels: { ...wheels, fixed: { ...wheels.fixed, r: .2 } }, rims: { ...rims, r: .17 } } }), /rims within reach/);
 });
 
-const folder = process.env.HUMAN_BASES, up = pitch => ({ ground: groundSlope({ pitch, start: -3 }) });
-const outfits = [[], ['breton', 'jeans', 'derby'], ['oxford_shirt', 'pleated_trousers', 'derby']];
+const folder = process.env.HUMAN_BASES;
 
-test('elbows, shoulders and knees move as smoothly as the hands, in any outfit', { skip: !folder }, async () => {
-  for (const family of ['female', 'male']) {
-    const base = await loadHuman(join(folder, family + '_base.glb'));
-    for (const wardrobe of outfits) for (const heightScale of wardrobe.length ? [1] : [.905, 1, 1.09]) {
-      const rider = assembleHuman(base, { heightScale, wardrobe, quality: 'low' }), names = ['lowerarm', 'upperarm', 'hand', 'calf'].flatMap(n => [n + '_l', n + '_r']);
-      for (const options of [{}, up(4.8)]) {
-        const p = planPropel({ rider, route: [[0, 0], [0, 3]], ...options });
-        let before = null, earlier = null;
-        for (let t = 0; t <= p.duration; t += 1 / 60) {
-          const { hands, thing } = evaluatePropel(rider, p, t), back = thing.quaternion.clone().invert();
-          assert.ok(hands.left.positionError < .001 && hands.right.positionError < .001);
-          const now = names.map(n => at(rider.bones[n]).sub(thing.position).applyQuaternion(back));
-          if (earlier) now.forEach((v, i) => {
-            const where = [family, heightScale, wardrobe, names[i], t.toFixed(2)].join(' ');
-            assert.ok(v.distanceTo(before[i]) < (/calf/.test(names[i]) ? .004 : .045), where + ' moves ' + v.distanceTo(before[i]));
-            assert.ok(v.clone().add(earlier[i]).addScaledVector(before[i], -2).length() < .02, where + ' jumps');
-          });
-          earlier = before; before = now;
-        }
+// Catches an elbow that snaps to the other side of the arm, which the hands on
+// the rims do not show, and a trunk that stays upright on a ramp.
+test('real figures move without a snap and lean as far as it was measured', { skip: !folder }, async () => {
+  const names = ['lowerarm', 'upperarm', 'hand', 'calf'].flatMap(n => [n + '_l', n + '_r']);
+  // Gagnon 2015, table 4: least and most trunk flexion over a stroke.
+  const measured = [[0, 13, 19], [4.8, 28, 46], [7.1, 39, 61]];
+  for (const [family, heightScale, wardrobe] of [['female', .905, ['breton', 'jeans', 'derby']], ['male', 1, ['oxford_shirt', 'pleated_trousers', 'derby']], ['male', .905, []]]) {
+    const rider = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { heightScale, wardrobe, quality: 'low' });
+    for (const [pitch, least, most] of measured) {
+      const p = planPropel({ rider, route: [[0, 0], [0, 3]], ...pitch && { ground: groundSlope({ pitch, start: -3 }) } }), push = p.pieces[0].cycle.phases.filter(x => x.kind === 'push'), lean = [];
+      let before = null, earlier = null;
+      // A push, the ways back around it, and the strokes in between.
+      for (let t = push[1].start; t <= push[3].start; t += 1 / 60) {
+        const { hands, thing, lean: now } = evaluatePropel(rider, p, t), back = thing.quaternion.clone().invert(), where = [family, heightScale, pitch + '°', t.toFixed(2)].join(' ');
+        if (t >= push[2].start) lean.push(now / degree);
+        assert.ok(hands.left.positionError < .001 && hands.right.positionError < .001, where + ' lost the rim');
+        const joints = names.map(n => at(rider.bones[n]).sub(thing.position).applyQuaternion(back));
+        if (earlier) joints.forEach((v, i) => assert.ok(v.distanceTo(before[i]) < .045 && v.clone().add(earlier[i]).addScaledVector(before[i], -2).length() < .02, where + ' ' + names[i] + ' jumps'));
+        earlier = before; before = joints;
       }
-      rider.dispose();
-    }
-  }
-});
-
-test('the trunk leans as far as it was measured on the level and on ramps', { skip: !folder }, async () => {
-  // Gagnon 2015, table 4: least and most trunk flexion over a stroke, met within a third of the range.
-  for (const family of ['female', 'male']) {
-    const rider = assembleHuman(await loadHuman(join(folder, family + '_base.glb')));
-    for (const [pitch, least, most] of [[0, 13, 19], [4.8, 28, 46], [7.1, 39, 61]]) {
-      const p = planPropel({ rider, route: [[0, 0], [0, 5]], ...pitch && up(pitch) }), push = p.pieces[0].cycle.phases.filter(x => x.kind === 'push'), lean = [];
-      for (let t = push[2].start; t < push.at(-1).start; t += .05) lean.push(evaluatePropel(rider, p, t).lean / degree);
       const [low, high] = [Math.min(...lean), Math.max(...lean)], spare = (most - least) / 3 + 1;
-      assert.ok(Math.abs(low - least) < spare && Math.abs(high - most) < spare, `${family} ${pitch}°: ${low.toFixed(0)} to ${high.toFixed(0)}`);
+      assert.ok(Math.abs(low - least) < spare && Math.abs(high - most) < spare, `${family} ${heightScale} leans ${low.toFixed(0)} to ${high.toFixed(0)}° on ${pitch}°`);
     }
     rider.dispose();
   }

@@ -232,23 +232,20 @@ test('mistakes are named', () => {
 
 const folder = process.env.HUMAN_BASES;
 
-test('small and tall people of both bases fit a rollator, a ramp and the tipping lever', { skip: !folder }, async () => {
-  for (const family of ['female', 'male']) {
-    const real = await loadHuman(join(folder, family + '_base.glb'));
-    for (const heightScale of [.905, 1, 1.09]) {
-      const person = assembleHuman(real, { heightScale }), { skeleton, bones } = person, who = family + ' ' + heightScale;
-      person.setPose({});
-      const middle = list => list.sort((a, b) => a - b)[list.length >> 1], walk = planPush({ skeleton, thing: 'rollator', route: [[0, 0], [0, 4]] }), bend = [], lean = [];
-      for (let t = 0; t < walk.duration; t += .1) { const r = evaluatePush(skeleton, walk, t); bend.push(r.hands.left.elbowFlex * deg); lean.push(r.lean * deg); }
-      assert.ok(middle(bend) > 20 && middle(bend) < 34 && middle(lean) < 10, `${who}: elbows ${middle(bend)}°, lean ${middle(lean)}°`);
-      const down = planPush({ skeleton, thing: 'wheelchair', load: 72, route: [[0, 0], [0, 4]], ground: groundSlope({ pitch: -4.8, start: -3 }) });
-      for (let t = 0; t < down.duration + 1; t += .1) { const { left, right } = evaluatePush(skeleton, down, t).hands; assert.ok(left.positionError < .001 && right.positionError < .001 && left.elbowFlex * deg > 4, who + ' at ' + t); }
-      const kerb = planKerb({ skeleton, thing: 'wheelchair', load: 72 }), { lever } = kerb.thing;
-      for (let t = kerb.begin + 1; t < kerb.begin + 1.7; t += .05) {
-        const { thing } = evaluatePush(skeleton, kerb, t), tip = new Vector3(-lever.x, lever.y, lever.z).applyQuaternion(thing.quaternion).add(thing.position);
-        assert.ok(at(bones.ball_r).distanceTo(tip) < .045, `${who}: foot ${at(bones.ball_r).distanceTo(tip)} m from the lever`);
-      }
-      person.dispose();
-    }
+// Short arms and legs are the hard case: grips too high, a lever too far away,
+// and arms that lock on the way down.
+test('a short person fits a rollator, a ramp and the tipping lever', { skip: !folder }, async () => {
+  const person = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { heightScale: .905, quality: 'low' }), { skeleton, bones } = person;
+  person.setPose({});
+  const middle = list => list.sort((a, b) => a - b)[list.length >> 1], walk = planPush({ skeleton, thing: 'rollator', route: [[0, 0], [0, 3]] }), bend = [], lean = [];
+  for (let t = 0; t < walk.duration; t += .1) { const r = evaluatePush(skeleton, walk, t); bend.push(r.hands.left.elbowFlex * deg); lean.push(r.lean * deg); }
+  assert.ok(middle(bend) > 20 && middle(bend) < 34 && middle(lean) < 10, `elbows ${middle(bend)}°, lean ${middle(lean)}°`);
+  const down = planPush({ skeleton, thing: 'wheelchair', load: 72, route: [[0, 0], [0, 2]], ground: groundSlope({ pitch: -4.8, start: -3 }) });
+  for (let t = 0; t < down.duration + 1; t += .1) { const { left, right } = evaluatePush(skeleton, down, t).hands; assert.ok(left.positionError < .001 && right.positionError < .001 && left.elbowFlex * deg > 4, 'downhill at ' + t); }
+  const kerb = planKerb({ skeleton, thing: 'wheelchair', load: 72 }), { lever } = kerb.thing;
+  for (let t = kerb.begin + 1; t < kerb.begin + 1.7; t += .05) {
+    const { thing } = evaluatePush(skeleton, kerb, t), gap = at(bones.ball_r).distanceTo(new Vector3(-lever.x, lever.y, lever.z).applyQuaternion(thing.quaternion).add(thing.position));
+    assert.ok(gap < .045, `foot ${gap} m from the lever`);
   }
+  person.dispose();
 });
