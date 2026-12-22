@@ -165,7 +165,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       if (!cells.has(key)) cells.set(key, []);
       cells.get(key).push(v);
     }
-    const ids = [], starts = [0], near = [], w = [], place = [], held = [], fade = [], drop = [], band = [], shade = [];
+    const ids = [], starts = [0], near = [], w = [], place = [], held = [], fade = [], drop = [], band = [], shade = [], inner = [];
     for (let i = 0; i < P.length / 3; i++) {
       const x = P[3 * i], y = max(low, P[3 * i + 1]), z = P[3 * i + 2];
       if (side * x <= 0) continue;
@@ -216,10 +216,10 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       // neckline goes with the neck.
       const worn = y > low + .2 ? smoothstep(inside, -.01, .04) * (1 - smoothstep(abs(off), .02, .045)) * (1 - smoothstep(loose, 0, .3)) : 1;
       ids.push(i); starts.push(w.length); held.push(h / total); fade.push(P[3 * i + 1] < low ? -keep : keep * worn); drop.push(smoothstep(low - P[3 * i + 1], 0, .03));
-      band.push((1 - worn) * smoothstep(inside, -.09, -.03) * smoothstep(side * x, 0, .04)); shade.push(lay.x, lay.y, lay.z);
+      band.push((1 - worn) * smoothstep(inside, -.09, -.03) * smoothstep(side * x, 0, .04)); shade.push(lay.x, lay.y, lay.z); inner.push(lay.z < 0 && inside < .09);
     }
     return { ids: Uint32Array.from(ids), starts: Uint32Array.from(starts), near: Uint32Array.from(near), w: Float64Array.from(w), place: Float64Array.from(place),
-      held: Float64Array.from(held), fade: Float64Array.from(fade), drop: Float64Array.from(drop), band: Float64Array.from(band), shade: Float64Array.from(shade), points: pick(P, ids), light: pick(lit, ids) };
+      held: Float64Array.from(held), fade: Float64Array.from(fade), drop: Float64Array.from(drop), band: Float64Array.from(band), shade: Float64Array.from(shade), inner: Uint8Array.from(inner), points: pick(P, ids), light: pick(lit, ids) };
   }
   // All meshes of a level tied to the net. The faces of the shell cut across
   // its curves, so what is sewn to the shell follows those faces.
@@ -229,12 +229,11 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       return { mesh, ...part, carry: skinned(mesh.geometry.attributes, part.ids) };
     });
     // An edge that is turned in is sewn to the outside of the shell.
-    const inner = Uint8Array.from(shell.ids, (_, n) => shell.shade[3 * n + 2] < 0);
-    if (shell.ids.length) for (const part of [shell, ...rest]) part.foot = feet(part, shell, work, inner);
+    if (shell.ids.length) for (const part of [shell, ...rest]) part.foot = feet(part, shell, work);
     return [shell, ...rest].filter(part => part.ids.length);
   }
-  function feet(part, shell, work, inner) {
-    const { index } = shell.mesh.geometry, { cut: P } = cuts.get(shell.mesh.geometry), slot = new Int32Array(P.length / 3).fill(-1);
+  function feet(part, shell, work) {
+    const { inner, mesh: { geometry: { index } } } = shell, { cut: P } = cuts.get(shell.mesh.geometry), slot = new Int32Array(P.length / 3).fill(-1);
     shell.ids.forEach((i, n) => { slot[i] = n; });
     // A face over the middle has corners that stay where they are.
     const still = [], corner = i => slot[i] < 0 ? slot[i] = shell.ids.length + still.push(i) - 1 : slot[i];
@@ -409,7 +408,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     const D = new Float64Array(row * ids.length), at = new Vector3();
     const pressed = Float64Array.from(ids, i => {
       const down = at.fromArray(cuts.get(geometry).cut, 3 * i).sub(joint).dot(along);
-      return smoothstep(down, 0, .05) * smoothstep(at.addScaledVector(along, -down).z, -.05, -.02);
+      return smoothstep(down, .04, .12) * smoothstep(at.addScaledVector(along, -down).z, -.05, -.02);
     });
     function copy(from, to, back) {
       for (let n = 0, k = 0; n < ids.length; n++, k += 3) {
