@@ -274,6 +274,10 @@ export default {
           "$ref": "#/$defs/length",
           "description": "from the pivot to the top of the knob"
         },
+        "radius": {
+          "$ref": "#/$defs/length",
+          "description": "of the knob, .012 if it is missing"
+        },
         "tilt": {
           "$ref": "#/$defs/positive",
           "description": "how far it tilts, in degrees"
@@ -324,6 +328,29 @@ export default {
               "$ref": "#/$defs/length"
             }
           }
+        },
+        "lever": {
+          "type": "object",
+          "description": "the lever under the left thumb, mirrored on the right. Both are one piece: the right thumb pushes it ahead to go, the left one to reverse",
+          "required": [
+            "at",
+            "pad",
+            "turn"
+          ],
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/point",
+              "description": "its pivot, with an upright axis"
+            },
+            "pad": {
+              "$ref": "#/$defs/point",
+              "description": "from the pivot to the middle of the pad"
+            },
+            "turn": {
+              "$ref": "#/$defs/positive",
+              "description": "how far it turns to each side, in degrees"
+            }
+          }
         }
       }
     },
@@ -347,6 +374,10 @@ export default {
         "braking": {
           "$ref": "#/$defs/positive",
           "description": "in m/s²"
+        },
+        "turning": {
+          "$ref": "#/$defs/positive",
+          "description": "how fast it can turn on the spot, in degrees per second"
         }
       }
     },

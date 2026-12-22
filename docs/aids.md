@@ -14,7 +14,7 @@ const pram = createAid('pram');
 | `stick`, `crutches`, `axillary_crutches`, `walker` | [walk with it](walking-aids.md) | yes, once it is [fitted](walking-aids.md#set-the-height) |
 | `rollator`, `pram`, `pushchair` | [push it](pushing.md) | yes |
 | `wheelchair` | [push it](pushing.md), [drive it by the rims](wheelchair.md) | yes |
-| `power_chair`, `scooter`, `scooter_3w` | sit in it | yes |
+| `power_chair`, `scooter`, `scooter_3w` | [drive it with a joystick or a tiller](driving.md) | yes |
 
 ## The record
 
@@ -36,7 +36,7 @@ The rest are abilities. An aid can have several:
 | `lever` | tip it back with a foot to climb a kerb |
 | `seat` | sit on it |
 | `rims` | drive it by the handrims |
-| `joystick`, `tiller` and `drive` | steer it, and the motor's speed and acceleration |
+| `drive` with a `joystick` or a `tiller` | [drive it](driving.md): `drive` has the limits of the motor, and `tiller.lever` the thumb levers |
 
 The power chair and the three-wheel scooter reach 1.79 m/s and the four-wheel scooter 3.58 m/s, the 4 and 8 mph of [class 2 and class 3](https://www.gov.uk/mobility-scooters-and-powered-wheelchairs-rules/classes) in the United Kingdom. Masses, acceleration and braking of the powered aids are assumptions.
 
@@ -77,6 +77,7 @@ planAided({ human, aid: folding, route });
 | `caster_left_fork`, `caster_right_fork` | on the kingpin, with the caster inside | about its Y axis |
 | `rear_left`, `steered_left` and so on, each with its `_fork` | as for the casters. A single wheel is `steered` | |
 | `brake_left`, `brake_right` | the hinge of the lever | about its X axis |
+| `joystick`, `tiller`, `lever_left`, `lever_right` | the pivot | as the solver says, about its own axes. The Y axis of the tiller is the one it steers about, and the thumb levers are inside it |
 
 A model has its origin where the record has it. Parts that are missing stay still.
 

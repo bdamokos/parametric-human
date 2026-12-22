@@ -25,7 +25,7 @@ export function createAid(aid, { side = 'left', level = 'live', colors = {} } = 
   return root;
 }
 
-const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), turn = new Quaternion(), resting = new WeakMap();
+const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), turn = new Quaternion(), line = new Vector3(), resting = new WeakMap();
 // Turns a named part about its own axis, from the way it rests in the model.
 function turnPart(root, name, axis, angle) {
   const part = root.getObjectByName(name);
@@ -35,14 +35,16 @@ function turnPart(root, name, axis, angle) {
 }
 
 // Puts a model where a solver says, `aids.left` or `thing`, and turns its parts:
-// the wheels, and the brake levers by `squeeze` from 0 to 1. Works for any
+// the wheels, the brake levers by `squeeze` from 0 to 1, and in `parts` any
+// other by an { axis, angle }. Works for any
 // object whose parts have the names in docs/aids.md.
-export function moveAid(root, { position, quaternion, wheels = {}, squeeze }) {
+export function moveAid(root, { position, quaternion, wheels = {}, parts = {}, squeeze }) {
   root.position.copy(position);
   root.quaternion.copy(quaternion);
   for (const [name, { spin, steer }] of Object.entries(wheels)) {
     turnPart(root, name, X, spin);
     if (steer !== undefined) turnPart(root, name + '_fork', Y, -steer);
   }
+  for (const [name, { axis, angle }] of Object.entries(parts)) turnPart(root, name, line.fromArray(axis), angle);
   if (squeeze !== undefined) for (const side of ['left', 'right']) turnPart(root, 'brake_' + side, X, .13 * squeeze);
 }
