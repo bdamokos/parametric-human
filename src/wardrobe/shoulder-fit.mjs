@@ -364,9 +364,10 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
       N[k] *= l; N[k + 1] *= l; N[k + 2] *= l;
     }
   }
-  // Turn the shading with the cloth, as far as the film has taken over.
+  // The displacements of a cloth, with its shading turned as far as the film
+  // has taken over.
   function shade(cloth, joints) {
-    const { ids, inner, all, at, cut, lit, blend, P, S, N, fade } = cloth, to = [0, 0, 0], out = new Float32Array(3 * all.length);
+    const { ids, inner, all, at, cut, lit, blend, P, S, N, fade } = cloth, to = [0, 0, 0], out = new Float32Array(6 * all.length);
     for (let n = 0; n < ids.length; n++) {
       blend.blend(joints, ids[n]);
       blend.point(cut, ids[n], P, 3 * n);
@@ -377,7 +378,7 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
       blend.blend(joints, all[n]);
       blend.turn(lit, all[n], to, 0);
       const k = at[n], w = smoothstep(max(fade[k / 3], moved(S, k)), 0, .5);
-      for (let c = 0; c < 3; c++) out[3 * n + c] = w * (N[k + c] - to[c]);
+      for (let c = 0; c < 3; c++) { out[6 * n + c] = S[k + c]; out[6 * n + 3 + c] = w * (N[k + c] - to[c]); }
     }
     return out;
   }
@@ -394,14 +395,13 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
       const joints = source.frames(turn);
       drape(work, joints);
       settle(work, joints);
-      return [...cloths.map(cloth => [Float32Array.from({ length: 3 * cloth.all.length }, (_, k) => cloth.S[cloth.at[floor(k / 3)] + k % 3]), shade(cloth, joints)]),
-        ...work.trims.map(([, rider]) => [Float32Array.from(shifted(rider)), null])];
+      return [...cloths.map(cloth => shade(cloth, joints)), ...work.trims.map(([, rider]) => Float32Array.from(shifted(rider)))];
     }, grid = poseGrid(axes, solve, { period: [0, 0, 360], simplex: true });
     return {
       hang(lift) {
         const near = [];
         grid.around(source.read(at), (shape, weight) => near.push([shape, lift * weight]));
-        parts.forEach((part, i) => part.hang(near.map(([shape, weight]) => [...shape[i], weight])));
+        parts.forEach((part, i) => part.hang(near.map(([shape, weight]) => [shape[i], weight])));
       },
       release() { for (const part of parts) part.release(); },
     };
@@ -419,12 +419,19 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
     return 9 * b;
   }
   // Hold a set of vertices, and store displacements against the chest in the
-  // pattern by undoing the blend that will skin them.
+  // pattern by undoing the blend that will skin them. A shape lists for each
+  // vertex how far it goes and, on a shaded part, how its normal changes.
   function part({ geometry }, ids, shaded) {
     const { position, normal, skinIndex: { array: joints }, skinWeight: { array: weights } } = geometry.attributes;
-    const size = 3 * ids.length, D = new Float64Array(size), L = shaded && new Float64Array(size);
-    const saved = new Float32Array(size), light = shaded && new Float32Array(size), e = new Float64Array(9);
-    const used = Uint8Array.from(new Set(Array.from(ids, i => [0, 1, 2, 3].filter(j => weights[4 * i + j]).map(j => joints[4 * i + j])).flat()));
+    const saved = new Float32Array(3 * ids.length), light = shaded && new Float32Array(saved.length), row = shaded ? 6 : 3;
+    // Four joints at most, and most of the cloth by the chest needs fewer.
+    const starts = new Uint32Array(ids.length + 1), links = [], shares = [];
+    ids.forEach((i, n) => {
+      for (let j = 4 * i; j < 4 * i + 4; j++) if (weights[j]) { links.push(9 * joints[j]); shares.push(weights[j]); }
+      starts[n + 1] = links.length;
+    });
+    const link = Uint16Array.from(links), share = Float64Array.from(shares), used = [...new Set(links)].map(b => b / 9);
+    const D = new Float64Array(row * ids.length);
     function copy(from, to, back) {
       for (let n = 0, k = 0; n < ids.length; n++, k += 3) {
         const i = 3 * ids[n];
@@ -436,29 +443,29 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
       hang(near) {
         const a = position.array, b = normal.array;
         copy(a, saved);
+        if (shaded) copy(b, light);
         D.fill(0);
-        if (shaded) { copy(b, light); L.fill(0); }
-        for (const [S, N, w] of near) {
-          for (let k = 0; k < size; k++) D[k] += w * S[k];
-          if (shaded) for (let k = 0; k < size; k++) L[k] += w * N[k];
-        }
+        for (const [S, w] of near) for (let k = 0; k < D.length; k++) D[k] += w * S[k];
         for (const b of used) spin(b);
-        for (let n = 0, k = 0; n < ids.length; n++, k += 3) {
-          const i = ids[n], o = 3 * i, x = D[k], y = D[k + 1], z = D[k + 2];
-          e.fill(0);
-          for (let j = 4 * i; j < 4 * i + 4; j++) {
-            const w = weights[j], s = 9 * joints[j];
-            if (w) for (let c = 0; c < 9; c++) e[c] += w * spins[s + c];
+        for (let n = 0, k = 0; n < ids.length; n++, k += row) {
+          const x = D[k], y = D[k + 1], z = D[k + 2];
+          if (!x && !y && !z) continue;
+          let c0 = 0, c1 = 0, c2 = 0, c3 = 0, c4 = 0, c5 = 0, c6 = 0, c7 = 0, c8 = 0;
+          for (let j = starts[n]; j < starts[n + 1]; j++) {
+            const w = share[j], s = link[j];
+            c0 += w * spins[s]; c1 += w * spins[s + 1]; c2 += w * spins[s + 2];
+            c3 += w * spins[s + 3]; c4 += w * spins[s + 4]; c5 += w * spins[s + 5];
+            c6 += w * spins[s + 6]; c7 += w * spins[s + 7]; c8 += w * spins[s + 8];
           }
-          const A = e[4] * e[8] - e[5] * e[7], B = e[5] * e[6] - e[3] * e[8], C = e[3] * e[7] - e[4] * e[6];
-          const det = e[0] * A + e[1] * B + e[2] * C, s = 1 / (abs(det) < .004 ? .004 * (sign(det) || 1) : det);
-          const E = e[2] * e[7] - e[1] * e[8], F = e[0] * e[8] - e[2] * e[6], G = e[1] * e[6] - e[0] * e[7];
-          const H = e[1] * e[5] - e[2] * e[4], I = e[2] * e[3] - e[0] * e[5], J = e[0] * e[4] - e[1] * e[3];
+          const A = c4 * c8 - c5 * c7, B = c5 * c6 - c3 * c8, C = c3 * c7 - c4 * c6;
+          const det = c0 * A + c1 * B + c2 * C, s = 1 / (abs(det) < .004 ? .004 * (sign(det) || 1) : det);
+          const E = c2 * c7 - c1 * c8, F = c0 * c8 - c2 * c6, G = c1 * c6 - c0 * c7;
+          const H = c1 * c5 - c2 * c4, I = c2 * c3 - c0 * c5, J = c0 * c4 - c1 * c3, o = 3 * ids[n];
           a[o] += s * (A * x + B * y + C * z);
           a[o + 1] += s * (E * x + F * y + G * z);
           a[o + 2] += s * (H * x + I * y + J * z);
           if (!shaded) continue;
-          const u = L[k], v = L[k + 1], t = L[k + 2];
+          const u = D[k + 3], v = D[k + 4], t = D[k + 5];
           b[o] += s * (A * u + B * v + C * t);
           b[o + 1] += s * (E * u + F * v + G * t);
           b[o + 2] += s * (H * u + I * v + J * t);
