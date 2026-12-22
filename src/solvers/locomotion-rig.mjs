@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { clamp } from './footstep-plan.mjs';
+import { plainSole } from './ground.mjs';
 import { soleProfile } from './sole-profile.mjs';
 
 export const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
@@ -52,7 +53,8 @@ function calibrate(skeleton, scale) {
       const across = direction(pinky, index).applyQuaternion(bind.get(hand).q.clone().invert()).applyQuaternion(handLink.q);
       handLink.normal = down.clone().cross(across).normalize().multiplyScalar(side === 'left' ? 1 : -1);
     }
-    rig[side] = { a, b, height, heel, ball, sole, offset,
+    const under = sole ?? plainSole(a + b, { height, ball: ball.z });
+    rig[side] = { a, b, height, heel, ball, sole, under, offset,
       hip: link(hip, knee), knee: link(knee, foot), foot: link(foot), toe: link(toe),
       arm: link(upper, lower), forearm: link(lower, hand), hand: handLink };
     rig.legLength += (a + b) / 2;
@@ -100,8 +102,10 @@ export function poseLeg(leg, foot, yaw) {
   }
   aim(leg.hip, hip, knee);
   aim(leg.knee, knee, ankle);
-  setWorld(leg.foot, face(foot.yaw).multiply(rotation(X, -pitch)));
-  setWorld(leg.toe, face(foot.yaw).multiply(rotation(X, -pitch - toeBend)));
+  const flat = face(foot.yaw);
+  if (foot.lay) flat.multiply(foot.lay);
+  setWorld(leg.foot, flat.clone().multiply(rotation(X, -pitch)));
+  setWorld(leg.toe, flat.multiply(rotation(X, -pitch - toeBend)));
   foot.knee = knee;
   foot.kneeFlex = Math.acos(clamp((d * d - leg.a ** 2 - leg.b ** 2) / (2 * leg.a * leg.b), -1, 1));
 }

@@ -1,0 +1,91 @@
+// Every model of an aid on wheels has the sizes, the pivots and the surfaces of
+// its record: the light ones, and with HUMAN_BASES the built ones in its aids/.
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Quaternion, Triangle, Vector3 } from 'three';
+import { parseGLB } from 'parametric-human/node';
+import { aids, createAid, moveAid } from 'parametric-human/props/aids';
+
+const V = a => new Vector3(...a), at = o => o.getWorldPosition(new Vector3());
+const close = (a, b, tolerance, what) => assert.ok(a.distanceTo(b) < tolerance, `${what} is at ${a.toArray().map(x => x.toFixed(4))} and not at ${b.toArray()}`);
+
+function* faces(root) {
+  const corners = [new Vector3(), new Vector3(), new Vector3()];
+  for (const mesh of meshes(root)) {
+    const { index, attributes: { position } } = mesh.geometry;
+    for (let i = 0; i < (index ?? position).count; i += 3) yield corners.map((p, k) => p.fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld));
+  }
+}
+function meshes(root) {
+  const list = [];
+  root.updateMatrixWorld(true);
+  root.traverse(o => o.isMesh && list.push(o));
+  return list;
+}
+
+function check(root, record, tolerance, moving = true) {
+  const { size, wheels, contacts, tiller, joystick, rims, handles } = record, touched = new Map(), triangle = new Triangle(), p = new Vector3();
+  const put = (name, point) => point && touched.set(name, { point: V(point), gap: Infinity });
+  put('seat', contacts?.seat); put('back', contacts?.back);
+  for (const side of ['left', 'right']) { put(side + ' foot', contacts?.feet?.[side]); if (rims || tiller || joystick) put(side + ' hand', contacts.hands[side]); }
+  let low = Infinity, high = -Infinity, wide = 0, front = -Infinity, back = Infinity, triangles = 0;
+  for (const corners of faces(root)) {
+    triangles++;
+    for (const { x, y, z } of corners) {
+      assert.ok(Number.isFinite(x + y + z));
+      low = Math.min(low, y); high = Math.max(high, y); wide = Math.max(wide, Math.abs(x)); front = Math.max(front, z); back = Math.min(back, z);
+    }
+    triangle.set(...corners);
+    for (const spot of touched.values()) spot.gap = Math.min(spot.gap, triangle.closestPointToPoint(spot.point, p).distanceTo(spot.point));
+  }
+  assert.ok(Math.abs(low) < Math.min(tolerance, .003), 'it floats or sinks by ' + low);
+  for (const [i, value] of [2 * wide, Math.max(high, handles?.y ?? 0), front - back].entries()) assert.ok(Math.abs(value - size[i]) < 2 * tolerance, `size[${i}] is ${value} and not ${size[i]}`);
+  for (const [name, { gap }] of touched) assert.ok(gap < tolerance, `the surface is ${(gap * 1000).toFixed(1)} mm from the ${name}`);
+  if (!moving) return triangles;
+
+  const state = {};
+  for (const [part, wheel] of Object.entries({ fixed: wheels.fixed, caster: wheels.casters, rear: wheels.rear, steered: wheels.steered })) if (wheel) {
+    for (const [side, k] of wheel.x ? [['_left', 1], ['_right', -1]] : [['', 0]]) {
+      close(at(root.getObjectByName(part + side)), new Vector3(k * wheel.x, wheel.r, wheel.z - (wheel.trail ?? 0)), .0005, part + side);
+      if (wheel.trail) close(at(root.getObjectByName(part + side + '_fork')), new Vector3(k * wheel.x, 0, wheel.z), .0005, part + side + '_fork');
+      state[part + side] = part === 'fixed' ? { spin: 1 } : { spin: 1, steer: .5 };
+    }
+  }
+  if (joystick) close(at(root.getObjectByName('joystick')), V(joystick.at), .0005, 'joystick');
+  if (tiller) {
+    const part = root.getObjectByName('tiller'), rake = tiller.rake * Math.PI / 180, axis = new Vector3(0, Math.cos(rake), -Math.sin(rake));
+    assert.ok(new Vector3(0, 1, 0).applyQuaternion(part.getWorldQuaternion(new Quaternion())).angleTo(axis) < .001, 'the tiller turns about another axis');
+    assert.ok(at(part).sub(V(tiller.at)).cross(axis).length() < .001, 'the tiller turns beside its axis');
+  }
+  // Turning the parts twice is the same as once, and a caster swings about its kingpin.
+  if (wheels.casters) {
+    const hub = root.getObjectByName('caster_left'), before = at(hub);
+    for (const _ of [0, 1]) moveAid(root, { position: new Vector3(), quaternion: new Quaternion(), wheels: state });
+    root.updateMatrixWorld(true);
+    assert.ok(Math.abs(at(hub).distanceTo(before) - 2 * wheels.casters.trail * Math.sin(.25)) < 1e-6);
+  }
+  return triangles;
+}
+
+for (const [id, record] of Object.entries(aids)) if (record.wheels) test(`the light ${id} matches its record`, () => {
+  const [high, low] = ['live', 'crowd'].map(level => {
+    const model = createAid(id, { level }), triangles = check(model, record, .03);
+    model.userData.dispose();
+    return triangles;
+  });
+  assert.ok(low < .6 * high);
+});
+
+const folder = join(process.env.HUMAN_BASES ?? '', 'aids');
+for (const id of process.env.HUMAN_BASES ? ['wheelchair', 'power_chair', 'scooter', 'scooter_3w'] : []) {
+  for (const [level, tolerance, most] of [['detailed', .004, 4e5], ['near', .012, 9000], ['far', .045, 700]]) {
+    const file = join(folder, `${id}_${level}.glb`);
+    test(`the ${level} ${id} matches its record`, { skip: !existsSync(file) }, async () => {
+      const { scene } = await parseGLB(await readFile(file));
+      assert.ok(check(scene, aids[id], tolerance, level !== 'far') < most);
+    });
+  }
+}

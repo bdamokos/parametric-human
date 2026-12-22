@@ -1,0 +1,295 @@
+// A person drives their own wheelchair by the handrims, at any time of a plan.
+// The strokes come from push-cycle.mjs. The force they take sets the trunk, and
+// both hands are solved onto the rims. Metres, newtons, seconds, radians.
+// Method and sources: docs/wheelchair.md.
+import { Quaternion, Vector3 } from 'three';
+import { readAid } from '../shared/aids.mjs';
+import { clamp, degree, smooth } from './footstep-plan.mjs';
+import { readGround } from './ground.mjs';
+import { X, Z, face, rigFor, rotation } from './locomotion-rig.mjs';
+import { PUSH_DEFAULTS, pushCycle } from './push-cycle.mjs';
+import { gravity, readPusher } from './push-force.mjs';
+import { blur, forearmTo, measureArms } from './push-plan.mjs';
+import { carryRider, fitRider } from './ride.mjs';
+import { table } from './rolling.mjs';
+
+const HZ = 60;
+const sides = [['left', 'L', 1], ['right', 'R', -1]];
+// Elbows of a driver point back and out, and turn with the trunk.
+const ELBOW = [.6, -.55, -.9];
+// Half the width of an armrest, and the forearm with its sleeve at the elbow and
+// at the wrist.
+const ARMREST = .029, FOREARM = [.062, .046];
+// Head, arms and trunk of a seated person: share of the body mass, and height
+// of its centre and of the shoulders above the hips.
+const HAT = { mass: .678, height: .31, shoulder: .5 };
+// Trunk between two pushes on the level, in radians from upright, and how much
+// further it goes for each radian of a slope.
+const READY = 13.5 * degree, STEEPER = 4.1;
+// Power that a rider can keep up on a ramp, in watts.
+const POWER = 50;
+// Share of the arm that a hand on the rim may use.
+const REACH = .985;
+// Degrees that the neck gives back of the lean at most.
+const NECK = 38;
+// Bend of the joints of an open finger, in degrees, and the thumb on the rim.
+const OPEN = [14, 24, 14], THUMB = [[.75, -.25, .6], [.85, -.1, .52], [.9, 0, .43]];
+// Most that the wrist bends sideways on the rim.
+const WRIST = 28 * degree;
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const at = b => b.getWorldPosition(new Vector3());
+// Lean of the trunk from upright, along the way that `yaw` faces.
+function leanOf(bones, yaw = 0) {
+  const up = at(bones.upperarm_l).add(at(bones.upperarm_r)).sub(at(bones.thigh_l)).sub(at(bones.thigh_r));
+  return Math.atan2(up.z * Math.cos(yaw) - up.x * Math.sin(yaw), up.y);
+}
+
+// What these arms reach on the rims. The way back passes below the rim as far
+// as nearly straight arms allow.
+function rimReach(human, fit, chair, arms) {
+  const { rims, wheels: { fixed } } = chair;
+  human.setPose(fit.pose);
+  const { bones } = human, hip = at(bones.thigh_l).lerp(at(bones.thigh_r), .5), shoulder = at(bones.upperarm_l), arm = arms.upper + arms.fore;
+  const span = Math.hypot(shoulder.y - hip.y, shoulder.z - hip.z), rest = Math.atan2(shoulder.z - hip.z, shoulder.y - hip.y);
+  // Share of the arm that a hand takes, for a trunk at `lean` from upright.
+  const share = (angle, lean, lift = 0, out = 0) => {
+    const from = new Vector3(shoulder.x, hip.y + span * Math.cos(lean), hip.z + span * Math.sin(lean)), r = rims.r + lift;
+    const point = [rims.x + out, fixed.r + r * Math.cos(angle), fixed.z + r * Math.sin(angle)];
+    return rimHand(chair, { point, angle, contact: !lift, grip: lift ? 0 : 1 }, 'left', from, lean, arms).wrist.distanceTo(from) / arm;
+  };
+  // Arms that fall short of the shortest useful stroke would push against the air.
+  const missing = (Math.max(...[4, 12, 31].map(a => share(a * degree, READY))) - REACH) * arm;
+  if (missing > 0) throw RangeError(`Expected rims within reach: from this seat the hands stay ${Math.ceil(missing * 100)} cm short of them`);
+  // Contact from the furthest back to the furthest ahead that these arms allow,
+  // with the trunk as it is at the catch and at the release. A few degrees are
+  // left for the rim that carries the hand along as it lets go.
+  const limits = (begin, end, most = REACH) => {
+    let front = 20, back = 10;
+    while (front < 55 && share((front + 11) * degree, end) < most) front++;
+    while (back > -25 && share((back - 6) * degree, begin) < most) back--;
+    return { back: back * degree, front: front * degree };
+  };
+  // Halfway back the hand is lowest, near the middle of its way along the rim,
+  // and the trunk still leans from the push.
+  const { back, front } = limits(READY, READY), shares = [.2, .35, .5, .65, .8], deepest = drop => Math.max(...shares.map(t => {
+    const w = (4 * t * (1 - t)) ** 3, u = smooth(t);
+    return share(front + (back - front) * u, READY + 7 * degree, -drop * w, .045 * w);
+  }));
+  let drop = PUSH_DEFAULTS.drop;
+  while (drop > .02 && deepest(drop) > .996) drop -= .002;
+  return { rest, drop, limits,
+    // Elbow bend with the hand on top of the rim. A chair that fits has 60 to 80°.
+    elbow: Math.PI - Math.acos(clamp((arms.upper ** 2 + arms.fore ** 2 - (share(0, rest) * arm) ** 2) / (2 * arms.upper * arms.fore), -1, 1)) };
+}
+
+// The hands push the body back, so the trunk goes forward against them.
+const against = (force, pusher) => Math.asin(clamp(.58 * force * HAT.shoulder / (pusher.weight * HAT.mass * HAT.height), 0, .5));
+const ready = slope => slope > 0 ? READY + STEEPER * slope : READY * (1 - smooth(-slope / (4 * degree)));
+
+// What the strokes have to be on this leg: a ramp takes a slower pace, a short
+// way back of the hands along the rim, and no coasting. In a turn on the spot
+// one hand pushes and the other pulls, from an upright trunk.
+function strokes({ chair, slope, mass, speed, pusher, recovery, reach, turn, options }) {
+  const drag = gravity * (chair.wheels.rolling * Math.cos(slope) + Math.sin(slope)), up = slope > 2 * degree;
+  const pace = Math.min(speed, POWER * pusher.strength / Math.max(1, mass * drag)), lean = ready(slope), push = against(mass * (drag * 1.6 + .5), pusher);
+  const both = turn && reach.limits(0, 0, REACH - .03);
+  return { limits: turn ? { ...both, back: Math.min(both.back, -2 * degree) } : reach.limits(lean + .25 * push, lean + .5 * push), drop: reach.drop, speed: pace, coastDecel: Math.max(.08, drag), style: recovery ?? (up ? 'arc' : 'semicircular'),
+    ...up && { recovery: clamp(.4 * pace / drag, .26, .5), maxGlide: .3 }, hold: slope !== 0, ...options };
+}
+
+// Down a ramp nobody strokes: the rims run through the hands, which brake.
+function descend(chair, segment, slope, speed, limits) {
+  const length = segment.signedLength, a = .5, pace = Math.min(speed, Math.sqrt(a * length * .9)), ramp = pace / a, roll = (length - pace * ramp) / pace;
+  const settle = .5, duration = roll + 2 * ramp + 2 * settle, hold = Math.min(18 * degree, limits.front);
+  const { geometry } = pushCycle(chair, { signedLength: 1, dyaw: 0 });
+  // Distance under a trapezoid of speed with soft corners.
+  const travel = t => { const e = x => ramp * (x ** 3 - x ** 4 / 2), u = clamp(t / ramp, 0, 1), w = clamp((t - ramp - roll) / ramp, 0, 1);
+    return pace * (e(u) + clamp(t - ramp, 0, roll) + ramp * w - e(w)); };
+  const rate = t => pace * (smooth(t / ramp) - smooth((t - ramp - roll) / ramp));
+  return { duration, geometry, phases: [{ kind: 'slide', start: 0, duration }], pushes: 0, cadence: null, peakSpeed: pace,
+    sample(u) {
+      const time = clamp(u, 0, 1) * duration, t = clamp(time - settle, 0, duration - 2 * settle), away = smooth(time / settle) * smooth((duration - time) / settle);
+      const angle = hold * away, s = travel(t), r = geometry.rimRadius;
+      const hand = side => ({ angle, lift: 0, out: 0, contact: !away, sliding: away > 0, grip: .35 + .3 * away, phase: away ? 'slide' : 'rest', angularVelocity: 0, wheelAngle: s / geometry.wheelRadius, direction: 1,
+        point: [(side === 'L' ? 1 : -1) * geometry.rimX, geometry.hubY + r * Math.cos(angle), geometry.hubZ + r * Math.sin(angle)] });
+      return { u, time, progress: s / length, speed: rate(t), phase: 'slide', L: hand('L'), R: hand('R') };
+    } };
+}
+
+// The kingpins of the casters run along with the frame, and the wheels swing
+// until they roll the way the kingpins move.
+function swingCasters({ wheels: { casters, fixed } }, forward, right, begin) {
+  if (!casters) return null;
+  const { x, z, trail } = casters, arm = z - fixed.z, path = Math.abs(forward) + Math.abs(right) * Math.hypot(arm, x), n = Math.max(2, Math.ceil(path / .003)), out = {};
+  const [v, w] = [forward / n, right / n];
+  for (const [side, , k] of sides) {
+    let { angle, rolled } = begin[side];
+    const steer = [], roll = [];
+    for (let i = 0; i <= n; i++) {
+      steer.push(angle); roll.push(rolled);
+      const vx = -w * arm, vz = v + w * k * x, f = a => (-vz * Math.sin(a) - vx * Math.cos(a)) / trail - w;
+      const half = angle + f(angle) / 2;
+      rolled += vz * Math.cos(half) - vx * Math.sin(half);
+      angle = clamp(angle + f(half), -Math.PI, Math.PI);
+    }
+    out[side] = { steer: table(steer, 1 / n), roll: table(roll, 1 / n), end: { angle: steer[n], rolled: roll[n] } };
+  }
+  return out;
+}
+
+export function planPropel({ rider: human, chair: given = 'wheelchair', route, startYaw, ground: surface, speed = .9, recovery, person, load = 0, stroke = {}, back }) {
+  const chair = readAid(given, 'rims', 'seat');
+  if (!(speed >= .2 && speed <= 2.5)) throw RangeError('Expected a speed from 0.2 to 2.5 m/s');
+  const points = (route ?? []).map(p => Array.isArray(p) ? { x: p[0], z: p.at(-1) } : p);
+  if (points.length < 2 || !points.every(p => Number.isFinite(p.x) && Number.isFinite(p.z))) throw TypeError('Expected at least two finite route points');
+  const rig = rigFor(human.skeleton), arms = measureArms(human.skeleton, rig), pusher = readPusher(rig.legLength, person), mass = chair.mass + pusher.mass + load;
+  const fit = fitRider(human, chair, { hands: 'free', slouch: 1.2, ...back !== undefined && { back } }), reach = rimReach(human, fit, chair, arms);
+  const ground = surface && readGround(surface), height = (x, z) => ground ? ground.height(x, z) : 0;
+  const pieces = [];
+  let time = 0, yaw = startYaw, spin = { left: 0, right: 0 }, casters = { left: { angle: 0, rolled: 0 }, right: { angle: 0, rolled: 0 } };
+  const add = (kind, from, forward, right, slope) => {
+    const segment = { kind, signedLength: forward, dyaw: -right }, level = Math.abs(slope) < .02 ? 0 : slope;
+    const cycle = level < -chair.wheels.rolling ? descend(chair, segment, level, Math.min(speed, 1), reach.limits(ready(level), ready(level)))
+      : pushCycle(chair, segment, strokes({ chair, slope: level, mass, speed, pusher, recovery, reach, turn: kind === 'pivot', options: stroke }));
+    const swing = swingCasters(chair, forward, right, casters);
+    pieces.push({ kind, start: time, end: time += cycle.duration, cycle, from: { ...from, yaw }, forward, right, slope: level, spin, swing });
+    const last = cycle.sample(1);
+    spin = { left: spin.left + last.L.wheelAngle, right: spin.right + last.R.wheelAngle };
+    if (swing) casters = { left: swing.left.end, right: swing.right.end };
+    yaw += right;
+  };
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1], points[i]], length = Math.hypot(b.x - a.x, b.z - a.z);
+    if (!(length > .03)) throw RangeError('Expected route points at least 3 cm apart');
+    const heading = Math.atan2(a.x - b.x, b.z - a.z), turn = yaw === undefined ? 0 : wrap(heading - yaw);
+    yaw ??= heading;
+    if (Math.abs(turn) > .5 * degree) add('pivot', a, 0, turn, 0);
+    yaw = heading;
+    add('straight', a, length, 0, Math.atan2(height(b.x, b.z) - height(a.x, a.z), length));
+  }
+  // On a slope the hands go back one after the other, and the trunk with the
+  // second. It takes a moment longer to come upright.
+  const last = pieces.at(-1), end = last.cycle.phases.findLast(p => p.kind === 'return'), upright = end ? last.start + end.start + (last.slope ? .75 : 0) * end.duration : time - .9;
+  if (end && last.slope) time += .3;
+  const plan = { human, chair, thing: chair, pieces, duration: time, fit, arms, reach, mass, pusher, ground, height };
+  // Force at the tyres that the hands supply, and the lean that goes with it.
+  const n = Math.ceil(time * HZ) + 1, force = [], lean = [];
+  for (let i = 0; i < n; i++) {
+    const t = i / HZ, { piece } = moment(plan, t), e = .5 / HZ, [a, b] = [-e, e].map(d => moment(plan, clamp(t + d, piece.start, piece.end)).state.speed);
+    const { state } = moment(plan, t), held = [state.L, state.R].some(h => h.contact || h.sliding), way = piece.kind === 'pivot' ? 1 : Math.sign(piece.forward);
+    const drag = state.speed > 1e-3 ? piece.kind === 'pivot' ? .4 : way * gravity * chair.wheels.rolling : 0;
+    force.push(held ? mass * ((b - a) * HZ * way + drag + (piece.kind === 'pivot' ? 0 : gravity * Math.sin(piece.slope))) : 0);
+  }
+  const active = blur(force.map((_, i) => i > .42 * HZ && i < upright * HZ ? 1 : 0), 20), posture = blur(force.map((_, i) => { const { piece } = moment(plan, i / HZ); return piece.kind === 'pivot' ? 0 : ready(piece.slope); }), 20);
+  // The trunk goes along with the hands against the force, and is back when they
+  // take hold again.
+  const sway = blur(force.map((_, i) => {
+    const { piece, state } = moment(plan, i / HZ);
+    return piece.kind === 'pivot' ? 0 : against(force[Math.max(0, i - 4)], pusher) + .02 * clamp(state.L.angle, -.4, 1);
+  }), 8);
+  for (let i = 0; i < n; i++) lean.push(active[i] * (posture[i] - reach.rest + sway[i]));
+  plan.lean = table(lean, 1 / HZ);
+  plan.force = table(force, 1 / HZ, { smooth: false });
+  return plan;
+}
+
+function moment({ pieces }, t) {
+  let i = 0;
+  while (i < pieces.length - 1 && t >= pieces[i].end) i++;
+  const piece = pieces[i], { cycle } = piece;
+  return { piece, state: cycle.sample(clamp((t - piece.start) / cycle.duration, 0, 1)) };
+}
+
+// The chair alone at time t, in the form of `samplePushedThing`.
+export function samplePropelled(plan, t) {
+  const { chair, height } = plan, { piece, state } = moment(plan, t), { from, forward, right, spin, swing } = piece, { fixed, casters } = chair.wheels;
+  const share = state.progress, yaw = from.yaw + share * right, axle = { x: from.x - Math.sin(from.yaw) * forward * share, z: from.z + Math.cos(from.yaw) * forward * share };
+  const under = (x, z) => height(axle.x + x * Math.cos(yaw) - z * Math.sin(yaw), axle.z + x * Math.sin(yaw) + z * Math.cos(yaw));
+  const [l, r] = [under(fixed.x, 0), under(-fixed.x, 0)], arm = casters ? casters.z - fixed.z : 1, front = casters ? (under(casters.x, arm) + under(-casters.x, arm)) / 2 : (l + r) / 2;
+  const pitch = Math.atan2(front - (l + r) / 2, arm), roll = Math.atan2(l - r, 2 * fixed.x);
+  const quaternion = face(yaw).multiply(rotation(X, -pitch)).multiply(rotation(Z, roll)), wheels = {};
+  const position = new Vector3(axle.x, (l + r) / 2 + fixed.r, axle.z).sub(new Vector3(0, fixed.r, fixed.z).applyQuaternion(quaternion));
+  for (const [side, S] of sides) {
+    wheels['fixed_' + side] = { spin: spin[side] + state[S].wheelAngle, steer: 0 };
+    if (casters) wheels['caster_' + side] = { spin: swing[side].roll(share) / casters.r, steer: swing[side].steer(share) };
+  }
+  return { position, quaternion, yaw, pitch, roll, speed: piece.kind === 'pivot' ? 0 : state.speed * Math.sign(forward), wheels };
+}
+
+// Way that the elbow points for a hand at `wrist`: further out where the forearm
+// would lie in the armrest.
+function elbowOut({ seat: { arms: rest } }, shoulder, lean, wrist, arms, k) {
+  const [x, y, z] = ELBOW, c = Math.cos(lean - READY), n = Math.sin(lean - READY), way = [x, y * c - z * n, y * n + z * c];
+  if (rest) for (let i = 0; i < 6; i++) {
+    const arm = forearmTo(shoulder, wrist, arms, k, way), up = clamp((rest.y - wrist.y) / Math.max(.05, -arm.y * arms.fore)), beside = k * (wrist.x - up * arms.fore * arm.x);
+    const short = rest.x + ARMREST + FOREARM[1] + (FOREARM[0] - FOREARM[1]) * up - beside, along = smooth((rest.z + .05 - wrist.z + up * arms.fore * arm.z) / .05);
+    way[0] += 10 * along * .01 * Math.log1p(Math.exp(clamp(short / .01, -30, 30)));
+  }
+  return way;
+}
+
+// Hand on a rim, in the frame of the chair. The rim lies across the palm: the
+// fingers fall outside it and the thumb runs along its top.
+function rimHand(chair, { point, angle, contact, sliding, grip }, side, shoulder, lean, arms) {
+  const { rims } = chair, k = side === 'left' ? 1 : -1, out = new Vector3(0, Math.cos(angle), Math.sin(angle)), along = new Vector3(0, -out.z, out.y), beside = new Vector3(k, 0, 0);
+  const held = new Vector3(...point), free = contact || sliding ? 0 : smooth((.5 - grip) / .5);
+  let wrist = held.clone().addScaledVector(out, .06), dir, normal, turned, elbow;
+  for (let i = 0; i < 3; i++) {
+    elbow = elbowOut(chair, shoulder, lean, wrist, arms, k);
+    const arm = forearmTo(shoulder, wrist, arms, k, elbow), dip = clamp(Math.atan2(arm.dot(beside), -arm.dot(out)), 12 * degree, 55 * degree);
+    dir = out.clone().multiplyScalar(-Math.cos(dip)).addScaledVector(beside, Math.sin(dip));
+    // The wrist takes part of the angle to the forearm by bending sideways, and
+    // the hand turns along the rim for the rest.
+    const askew = Math.atan2(arm.dot(along), arm.dot(dir));
+    turned = askew - WRIST * Math.tanh(.45 * askew / WRIST);
+    dir.multiplyScalar(Math.cos(turned)).addScaledVector(along, Math.sin(turned));
+    // Off the rim it hangs from the forearm.
+    dir.lerp(arm, free).normalize();
+    normal = out.clone().multiplyScalar(-Math.sin(dip)).addScaledVector(beside, -Math.cos(dip));
+    normal.addScaledVector(dir, -normal.dot(dir)).normalize();
+    wrist = held.clone().addScaledVector(dir, -.86 * arms.palm).addScaledVector(normal, -(rims.tube + .021));
+  }
+  return { wrist, dir, normal, turned, elbow };
+}
+
+// Fingers that hook round the rim and a thumb that lies along its top, clear of
+// the tyre, as directions in the palm. Letting go, they open. Where the rim
+// crosses the palm aslant, a finger that it meets further out bends later.
+function rimGrasp(side, grip, turned) {
+  const inward = side === 'left' ? -1 : 1, closed = smooth(grip), directions = THUMB.map(([x, y, z]) => [inward * x, y, z]), slant = Math.tan(clamp(turned, -.9, .9));
+  // Knuckles, beside that of the middle finger and short of it.
+  for (const [beside, short] of [[.022, .002], [0, 0], [-.02, .006], [-.038, .018]]) {
+    const out = beside * slant + short, later = smooth(out / .02), last = smooth((out - .013) / .02), shut = [42 - 36 * later, 58 + 22 * later - 55 * last, 28 + 30 * last];
+    let bend = 0;
+    shut.forEach((most, i) => { bend += (OPEN[i] + (most - OPEN[i]) * closed) * degree; directions.push([0, -Math.sin(bend), Math.cos(bend)]); });
+  }
+  return { type: 'opposed', directions };
+}
+
+// The seated pose entry at time t, before the chair carries it along.
+export function propelPose(plan, t) {
+  const { fit, duration } = plan, lean = plan.lean(clamp(t, 0, duration)) / degree, j = fit.pose.joints;
+  const turn = u => moment(plan, clamp(u, 0, duration)), heading = u => { const { piece, state } = turn(u); return piece.from.yaw + state.progress * piece.right; };
+  const yaw = clamp((heading(t + .55) - heading(t)) / degree, -55, 55), more = (a = {}, b) => ({ ...a, ...Object.fromEntries(Object.entries(b).map(([k, v]) => [k, (a[k] ?? 0) + v])) });
+  // The trunk goes forward from the hips, with a rounder back on top. The neck
+  // keeps the gaze up only so far: at full lean the head comes down with it.
+  const hips = .8 * lean, back = 1.05 * lean, up = NECK * Math.tanh(.75 * lean / NECK);
+  return { ...fit.pose, joints: { ...j, spine: more(j.spine, { lean: back, twist: -.12 * yaw }), pelvis: more(j.pelvis, { lean: hips }),
+    head: more(j.head, { pitch: -.85 * j.spine.lean - up, yaw: -.75 * yaw }) } };
+}
+
+// Poses the rider on the chair. `life` is an idle life to breathe and blink with.
+export function evaluatePropel(human, plan, t, { life } = {}) {
+  if (!Number.isFinite(t)) throw TypeError('Expected time in seconds');
+  const clock = clamp(t, 0, plan.duration), { chair, arms } = plan, { piece, state } = moment(plan, clock), thing = samplePropelled(plan, clock);
+  const targets = ({ bones }) => Object.fromEntries(sides.map(([side, S, k]) => {
+    const shoulder = at(bones['upperarm_' + side[0]]), hand = rimHand(chair, state[S], side, shoulder, leanOf(bones), arms);
+    return [side, { position: hand.wrist, palmNormal: hand.normal, fingerDir: hand.dir, grasp: rimGrasp(side, state[S].grip, hand.turned),
+      elbowPole: shoulder.clone().add(new Vector3(hand.elbow[0] * k, hand.elbow[1], hand.elbow[2]).multiplyScalar(.5)) }];
+  }));
+  const entry = propelPose(plan, clock), hands = carryRider(human, plan.fit, life ? life.sample(clock, { pose: entry, stance: false }).pose : entry, thing, targets);
+  // Newtons round the rim in each hand, forwards positive.
+  const held = plan.force(clock), rim = held * chair.wheels.fixed.r / chair.rims.r, on = [state.L, state.R].map(h => h.contact || h.sliding ? 1 : 0), way = piece.kind === 'pivot' ? Math.sign(piece.right) : 0;
+  const [left, right] = on.map((hand, i) => rim * hand / Math.max(1, on[0] + on[1]) * (way ? i ? -way : way : 1));
+  return { time: clock, thing, hands, phase: state.L.phase, lean: leanOf(human.bones, thing.yaw), force: { push: held, left, right } };
+}

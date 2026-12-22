@@ -71,6 +71,17 @@ blender -b --python-exit-code 1 --python blender/verify_skin.py -- "$MPFB_ASSETS
 
 See [the studio guide](studio.md) to render the generated bases.
 
+## Models of aids
+
+```bash
+npm run build:aids                    # four models at three levels into build/aids/, in about three minutes
+HUMAN_BASES=build npm test            # also compares them with their records
+```
+
+This needs Blender alone, without MPFB or its assets. To build a single one, add `-- --aid wheelchair`.
+
+[`blender/aids/`](../blender/aids/__init__.py) draws the [wheelchair, the power chair and two scooters](aids.md#built-models). The drawing files work in millimetres with Z up and the front along −Y. [`workshop.py`](../blender/aids/workshop.py) has the tubes, plates, bolts and cushions that they share, [`finishes.py`](../blender/aids/finishes.py) the materials, and [`levels.py`](../blender/aids/levels.py) the two lighter levels. The code is MIT and the models are CC0.
+
 ## Extensions
 
 `--extension file.py` loads any of these hooks in order. Each may edit `ctx` in place.

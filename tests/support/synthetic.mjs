@@ -5,6 +5,7 @@ import {
   Quaternion, Skeleton, SkinnedMesh, SphereGeometry, Uint16BufferAttribute, Vector3,
 } from 'three';
 import { contract } from '../../src/contract.mjs';
+import { aids } from '../../src/shared/aids.mjs';
 
 const { bones: parents, helpers, gazePivots, articulators } = contract.skeleton;
 const up = new Vector3(0, 1, 0);
@@ -138,3 +139,7 @@ export function syntheticHuman({ family = 'female', variant = 'standard', extraI
   };
   return { scene };
 }
+
+// A wheelchair with a lower seat, for the short arms of the stand-in.
+const { wheelchair } = aids, { seat: [x, y, z] } = wheelchair.contacts;
+export const lowChair = { ...wheelchair, id: 'low-wheelchair', contacts: { ...wheelchair.contacts, seat: [x, y - .05, z] } };
