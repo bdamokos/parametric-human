@@ -1,6 +1,6 @@
 // Seekable chair transfers. Time in seconds, positions in world metres.
 // The foot midpoint and heading are shared by both ends of the motion.
-import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { hang, solveArmClearance } from '../shared/arm-clearance.mjs';
 import { drapes } from '../shared/cloth.mjs';
 import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
@@ -145,18 +145,15 @@ const press = .0015, widest = 1.35;
 function clearArm(skeleton, chain, clothes, side, away, place, moving, share, most = Infinity) {
   let position = place(0);
   if (!share) return position;
-  const outline = armOutline(skeleton, side[0]), box = new Box3(), line = new Vector3(), q = new Vector3(), { across, shoulder, dir } = chain;
+  const outline = armOutline(skeleton, side[0]), line = new Vector3(), q = new Vector3(), { across, shoulder, dir } = chain;
   const ways = [[1, 0, 0], [.7, .7, 0], [0, 1, 0], [.7, 0, .7], [.7, 0, -.7], [0, .8, .6], [0, .2, 1], [-.5, .85, 0]].map(([x, y, z]) =>
     across.clone().multiplyScalar(x).addScaledVector(Y, y).addScaledVector(chain.forward, z).normalize());
   ways.push(away);
-  let inside, raise = 0, searched = 0;
+  const inside = clothes.inside(ways, away);
+  let raise = 0, searched = 0;
   for (let pass = 0; pass < 12; pass++) {
     const marks = outline.marks();
     if (!marks.length) break;
-    if (!inside) {
-      for (const { p } of marks) box.expandByPoint(p);
-      inside = clothes.inside(box.expandByScalar(.5), ways, away);
-    }
     line.subVectors(position, shoulder).normalize();
     let turn = 0, lift = 0;
     for (const { p, hand } of marks) {
@@ -296,17 +293,17 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
       }
       return gap;
     };
-    chain.swing = 0;
-    let gap = drapeFingers(skeleton, side, surface, rail, correct, L);
-    // A thick cuff holds the wrist off the lap. The hand tips forward on to
-    // its knuckles there.
+    // The palm lands first. A thick cuff then holds the wrist off the lap, and
+    // the hand tips forward on to its knuckles there.
+    solveFingerGrasp(skeleton, side, 'relaxed');
+    correct();
     const landed = target.clone(), flat = palm.clone(), span = at(arm.hand.b).distanceTo(at(arm.knuckle));
     position = clearArm(skeleton, chain, clothes, side, normal, raise => {
       palm.copy(flat).premultiply(rotation(across, dir * raise / span));
       return reach(chain, target.copy(landed).addScaledVector(normal, raise), palm, 0);
     }, false, 1, .03 * L);
     lifted = !target.equals(landed);
-    if (chain.swing || lifted) gap = drapeFingers(skeleton, side, surface, rail, correct, L);
+    const gap = drapeFingers(skeleton, side, surface, rail, correct, L);
     const supported = Math.abs(gap) < (lifted ? .01 : .001) && position.distanceTo(target) < .001;
     const contact = supported ? (rail ? 'armrest' : 'thigh') : null;
     const measured = rail ? gap + position.y - target.y : gap;
