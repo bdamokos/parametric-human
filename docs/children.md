@@ -2,7 +2,7 @@
 
 Dressed child figures of about 4, 7, 10 and 13 years and a toddler of two and a half for street scenes, crowds, and studies of reach and sightlines: can a seven-year-old press this button, see over this counter, keep up at this crossing?
 
-They are off by default. Nothing in the package makes a child unless you load a child base and call `assembleChild`, or ask the people sampler for children.
+They are off by default. Nothing in the package makes a child unless you load a child base and call `assembleChild`.
 
 ```js
 import { assembleChild } from 'parametric-human/children';

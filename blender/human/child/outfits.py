@@ -156,7 +156,7 @@ class Tailor:
         k = self.size
         s, weights = self.upper(ease=(.033, .032, (.018, .036), (.008, .030), (.006, .026), .007), sleeve=(.008, .013, .012), hem=self.h['hip']-.030*k,
                                 quilt=.0060, collar=.034, cuffs='band', seed=101, gap=.013)
-        z = np.linspace(self.h['hip']-.045*k, self.collar_height()+.004*k, 60)
+        z = np.linspace(self.h['hip']-.045*k, self.collar_height()+.026*k, 64)
         self.cord(s, weights, np.column_stack((0*z, 0*z, z)), .0055*k, .0020*k, 'trim')
 
     def upper(self, *, ease=(.027, .025, (.012, .027), (.003, .020), (.002, .017), .004), sleeve=(.003, .008, .009), hem=None, flare=None,
@@ -244,16 +244,26 @@ class Tailor:
         """A flat or round cord that lies on the front of a garment along a path in x and z."""
         p = np.array(s.p)
         n = normals(p, s.quads)
-        front = np.flatnonzero(n[:, 1] < -.25)
+        quads = np.array([q for q in s.quads if len(q) == 4])
+        faces = np.concatenate((quads[:, :3], quads[:, [0, 2, 3]]))
+        a, b, c = (p[faces[:, i]][:, [0, 2]] for i in range(3))
+        cross = lambda u, v: u[:, 0]*v[:, 1]-u[:, 1]*v[:, 0]
+        area = cross(b-a, c-a)
+        solid = abs(area) > 1e-12
+        faces, a, b, c, area = faces[solid], a[solid], b[solid], c[solid], area[solid]
         line, up, nearest = [], [], []
         for x, _, z in path:
-            apart = np.hypot(p[front, 0]-x, p[front, 2]-z)
-            close = front[np.argsort(apart)[:5]]
-            share = 1/(np.hypot(p[close, 0]-x, p[close, 2]-z)+.002)
-            share /= share.sum()
-            line.append([x, share @ p[close, 1], z])
-            up.append(unit(share @ n[close]))
-            nearest.append(close[0])
+            # The foremost face at this place.
+            at = np.array([[x, z]])
+            shares = np.column_stack((cross(b-at, c-at), cross(c-at, a-at), cross(a-at, b-at)))/area[:, None]
+            hit = np.flatnonzero(shares.min(axis=1) > -1e-6)
+            if not len(hit):
+                continue        # past the edge of the cloth
+            depth = (shares[hit]*p[faces[hit], 1]).sum(axis=1)
+            face, share = faces[hit[depth.argmin()]], shares[hit[depth.argmin()]]
+            line.append([x, depth.min(), z])
+            up.append(unit(share @ n[face]))
+            nearest.append(face[share.argmax()])
         line, up = np.array(line)+np.array(up)*(high*.6+.0014*self.size), np.array(up)
         rope, rings, w = Surface(), [], 2*np.pi*np.arange(8)/8
         for i, point in enumerate(line):
@@ -302,7 +312,7 @@ class Tailor:
         away = even/np.linalg.norm(even, axis=1, keepdims=True)
         fields = {name: s.field(name)[ids] for name in ('s', 'side', 'v')}
         previous, flip = ids, self.outward(s, ring)
-        for t, inn in ((.04, .5), (.12, .9), (.45, 1.), (.88, 1.), (1., 1.25), (1., 1.7), (.8, 2.), (0., 2.), (-.9, 2.)):
+        for t, inn in ((.04, .5), (.12, .9), (.45, 1.), (.88, 1.), (1., 1.25), (1., 1.7), (.8, 2.), (0., 2.), (-.2 if ring == 'hem' else -.9, 2.)):
             mix = min(1, 3*t) if inn < 1 else 1
             base = centre+lerp(radial, even, mix)+np.outer(level, way)
             new = s.add(base+t*length*way-inn*inwards*away, **fields)
