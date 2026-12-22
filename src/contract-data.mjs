@@ -654,6 +654,7 @@ export default {
       "planSitToStand",
       "evaluateSitToStandPose",
       "measureLegLength",
+      "measureLegs",
       "evaluateLocomotionPose",
       "scapulohumeralRhythm",
       "rhythmFromDirection",
@@ -680,6 +681,11 @@ export default {
       "createHairPhysics",
       "extractHairColliders",
       "extractWornColliders",
+      "sampleMotorNoise",
+      "samplePosturalSway",
+      "sampleStance",
+      "sampleHandTremor",
+      "sampleGait",
       "createIdleLife",
       "createPortraitAttention",
       "sampleEyeLife",
@@ -783,6 +789,7 @@ export default {
       "FACIAL_EXPRESSION_KEYS"
     ],
     "./solvers/breathing": [
+      "breathingRate",
       "sampleBreathing",
       "stepBreathing"
     ],
@@ -841,6 +848,13 @@ export default {
       "createChannelMixer",
       "channelMask",
       "composeChannels"
+    ],
+    "./solvers/motor-variability": [
+      "sampleMotorNoise",
+      "samplePosturalSway",
+      "sampleStance",
+      "sampleHandTremor",
+      "sampleGait"
     ],
     "./solvers/emotion-timeline": [
       "createEmotionTimeline"

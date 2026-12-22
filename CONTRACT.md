@@ -15,11 +15,12 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | Subpath | Exports |
 | --- | --- |
 | `parametric-human` | `assembleHuman`, `createPoseBridge`, `groundPose`, `supportHeights`, `restingHeight`, `rebind`, `createHelperDriver`, `createGazeDriver`, `createStudioLights`, `definePlugin`, `fittedPositions`, `transferSkin`, `bindGarment`, `cutGarment`, `hideCovered`, `createLibrary`, `library`, `setWatchTime`, `createFamilyRegistry`, `families`, `contract` |
-| `parametric-human/solvers` | `solveArmClearance`, `solveGrip`, `gripTarget`, `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry`, `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets`, `solveHandChain`, `solveTwoHandTargets`, `solveFingerGrasp`, `solveWholeBodyReach`, `planFootsteps`, `measureLegLength`, `evaluateLocomotionPose`, `planSitToStand`, `evaluateSitToStandPose`, `scapulohumeralRhythm`, `rhythmFromDirection`, `clavicleDelta`, `scapulaDelta`, `BONE_PIN`, `walkDuration`, `plateauSpeed` |
+| `parametric-human/solvers` | `solveArmClearance`, `solveGrip`, `gripTarget`, `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry`, `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets`, `solveHandChain`, `solveTwoHandTargets`, `solveFingerGrasp`, `solveWholeBodyReach`, `planFootsteps`, `measureLegLength`, `measureLegs`, `evaluateLocomotionPose`, `planSitToStand`, `evaluateSitToStandPose`, `scapulohumeralRhythm`, `rhythmFromDirection`, `clavicleDelta`, `scapulaDelta`, `BONE_PIN`, `walkDuration`, `plateauSpeed` |
 | `parametric-human/solvers/facial-expression` | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine`, `FACIAL_EMOTIONS`, `FACIAL_EXPRESSION_KEYS` |
 | `parametric-human/solvers/cloth-drape` | `createClothSim`, `extractClothColliders`, `bakeCloth` |
 | `parametric-human/solvers/garment-motion` | `createGarmentMotion` |
-| `parametric-human/solvers/breathing` | `sampleBreathing`, `stepBreathing` |
+| `parametric-human/solvers/breathing` | `sampleBreathing`, `stepBreathing`, `breathingRate` |
+| `parametric-human/solvers/motor-variability` | `sampleMotorNoise`, `samplePosturalSway`, `sampleStance`, `sampleHandTremor`, `sampleGait` |
 | `parametric-human/solvers/soft-tissue` | `SOFT_TISSUE_REGIONS`, `sampleSoftTissue`, `compressSoftTissue`, `pressureForIndentation`, `solveSoftTissue`, `createTissueMotion` |
 | `parametric-human/solvers/hair-physics` | `HAIR_STRUCTURES`, `createChainSolver`, `createHairPhysics`, `extractHairColliders`, `extractWornColliders` |
 | `parametric-human/solvers/idle-life` | `createIdleLife` |
@@ -70,6 +71,7 @@ The bridge aims after fitting the figure to its supports. Angles are in degrees.
 | `gaze: { target, headTarget, headWeight }` | `headWeight` (0–1) stops the head part way from `joints.head` to `headTarget`, by default the same target. |
 | `gaze: { target, headOffset }` | Adds `pitch`, `yaw` and `tilt` on top of the aimed head, such as a nod. |
 | `gaze: { target, steady }` | `steady` (0–1) keeps the eyes on their line while the head turns. |
+| `gaze: { line: { yaw, pitch }, steady }` | `line` names the sight line to keep, in the body’s frame. |
 | `joints.head` or `joints.neck` | Preserves the specified pose. Only the eyes track `gaze`. |
 | `eyes: { yaw, pitch }` | Sets angles relative to the head, overriding eye tracking while leaving head aim intact. |
 | `pupilSize` | Pupil radius divided by iris radius (0.15–0.85, default 0.45). Overrides the recipe for one frame. Read `human.state.pupilSize`. |
@@ -103,14 +105,15 @@ All fields are optional. `setPose` takes a complete pose each frame.
 | --- | --- |
 | `root` | `x`, `y`, `z`, `yaw`, `pitch`, `roll` in the [units above](#conventions) |
 | `scale` | Defaults to `nativeHeight / 1.745`. Before support fitting, the hip centre is `0.9 * scale * heightScale` above `root.y`. The bridge’s `heightScale` includes any stature preset. |
-| `joints.spine` | `lean`, `twist`, `side` |
+| `joints.spine` | `lean`, `twist`, `side`, and `bend`: the lower spine leans to one side while the chest stays level, positive to the left |
+| `joints.clavicle_l/r` | `lift`, in degrees on top of the shoulder rhythm |
 | `joints.head`, `joints.neck` | `pitch`, `yaw`, `tilt` |
 | `joints.shoulder_l/r`, `joints.hip_l/r` | `raise`, `abduct`, `twist` |
 | `joints.elbow_l/r`, `joints.knee_l/r` | `flex` |
 | `joints.ankle_l/r` | `flex`, `invert` |
 | `joints.pelvis` | `lean`, `twist`, `side`. The legs and chest keep their own directions. |
 | `armShare: { left, right }` | Share (0–1) of the arm controls over a free hang |
-| `armOffset: { left, right }` | Shoulder, elbow and wrist controls on top of the free hang |
+| `armOffset: { left, right }` | Shoulder, elbow and wrist controls on top of the free hang, or on top of the arms’ rest when seated, kneeling or on the floor |
 | `joints.wrist_l/r` | `flex`, `abduct`, `twist` |
 | `surfaceY`, `seat` | Align the lowest measured LOD0 surface with `surfaceY`. With `seat: true`, measure the pelvis and thighs within the support footprint. `seatBox` sets a custom footprint. |
 | `base` | With `fitSupports` enabled, `'kneel'` adjusts knee contact and `'floor_sit'` adjusts heel contact. |

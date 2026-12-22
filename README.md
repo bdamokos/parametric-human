@@ -150,13 +150,13 @@ Textured bases add 8,512 triangles at LOD0 for brows, lashes, teeth, tongue and 
 The [expression engine](docs/facial-expression.md) blends 22 FACS-inspired channels with appraisal and social masking. The last two panels above show a transition from worry to a polite smile at 0.50 and 1.52 seconds; the snippet below reproduces the second.
 
 ```js
-import { createIdleLife, planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers';
+import { createIdleLife, measureLegs, planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers';
 
 const performancePlan = planFacialExpression({
   emotion: 'quiet_melancholy', masking: 1, discomfort: .79,
   politeness: .94, cause: 'worry', stiffness: .8,
 }, 18);
-const idle = createIdleLife({ seed: 12 });
+const idle = createIdleLife({ seed: 12, legs: measureLegs(human.skeleton) });
 idle.setViewer(0, { yaw: 16, pitch: -6, distance: 2 });
 const seconds = 1.52;
 const face = sampleFacialExpression(performancePlan, seconds);

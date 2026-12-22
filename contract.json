@@ -653,6 +653,7 @@
       "planSitToStand",
       "evaluateSitToStandPose",
       "measureLegLength",
+      "measureLegs",
       "evaluateLocomotionPose",
       "scapulohumeralRhythm",
       "rhythmFromDirection",
@@ -679,6 +680,11 @@
       "createHairPhysics",
       "extractHairColliders",
       "extractWornColliders",
+      "sampleMotorNoise",
+      "samplePosturalSway",
+      "sampleStance",
+      "sampleHandTremor",
+      "sampleGait",
       "createIdleLife",
       "createPortraitAttention",
       "sampleEyeLife",
@@ -782,6 +788,7 @@
       "FACIAL_EXPRESSION_KEYS"
     ],
     "./solvers/breathing": [
+      "breathingRate",
       "sampleBreathing",
       "stepBreathing"
     ],
@@ -840,6 +847,13 @@
       "createChannelMixer",
       "channelMask",
       "composeChannels"
+    ],
+    "./solvers/motor-variability": [
+      "sampleMotorNoise",
+      "samplePosturalSway",
+      "sampleStance",
+      "sampleHandTremor",
+      "sampleGait"
     ],
     "./solvers/emotion-timeline": [
       "createEmotionTimeline"

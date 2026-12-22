@@ -30,6 +30,7 @@
     "./solvers/soft-tissue": "./src/solvers/soft-tissue.mjs",
     "./solvers/hair-physics": "./src/solvers/hair-physics.mjs",
     "./solvers/channel-mixer": "./src/solvers/channel-mixer.mjs",
+    "./solvers/motor-variability": "./src/solvers/motor-variability.mjs",
     "./solvers/emotion-timeline": "./src/solvers/emotion-timeline.mjs",
     "./solvers/idle-life": "./src/solvers/idle-life.mjs",
     "./solvers/portrait-attention": "./src/solvers/portrait-attention.mjs",
