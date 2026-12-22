@@ -33,8 +33,8 @@ const slotOf = mesh => mesh.material.name.slice(8);
 
 // The corners of the triangles. A garment without an index repeats them, so
 // use the first stitch in each place of the pattern.
-function cornersOf({ geometry: { index } }, array) {
-  if (index) return index.array;
+function cornersOf({ geometry: { index, userData } }, array) {
+  if (index) return (userData.sewnIndex ?? index).array;
   const places = new Map();
   return Uint32Array.from({ length: array.length / 3 }, (_, i) => {
     const place = array.subarray(3 * i, 3 * i + 3).join();

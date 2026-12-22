@@ -4,7 +4,8 @@ import { bindGarment } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
 import { shade } from './coat-details.mjs';
 import { block, facing, followLegs, section, waistSeam } from './coat-tails-fit.mjs';
-import { finish } from './coat-tails-trim.mjs';
+import { coatPocket, finish } from './coat-tails-trim.mjs';
+import { declarePocket } from '../shared/pocket-cloth.mjs';
 import { band, blouse, hoodieHem } from './knit-hem.mjs';
 
 const { abs, sin, cos, PI, max, min } = Math;
@@ -325,6 +326,7 @@ function panel(ctx, style, extras) {
     if (metalness) metals.push([start, points.length / 3, metalness]);
     return { first: start, cols, rows };
   }
+  const shellFaces = indices.length;
   const forepart = finish(ctx, style, fit, grid, rows, pattern.vents?.find(v => !v.a),
     (s, t, arc) => cut(style, pattern.vents, { a: s * arc, sign: s }, t), extras?.trim);
   if (opens) {
@@ -353,6 +355,15 @@ function panel(ctx, style, extras) {
   geometry.computeVertexNormals();
   const cloth = bindGarment(figure, geometry, mesh.material, { lod: level });
   garmentGrain(figure, cloth, 'tails');
+  const pocket = coatPocket(style, ctx), sleeved = fit.sleeve;
+  if (pocket) for (const sign of [1, -1]) declarePocket(figure, {
+    ...pocket, side: sign > 0 ? 'l' : 'r', slot: ctx.spec.slot, level, shells: [{ mesh: cloth, faces: shellFaces }, { mesh, faces: upper.index.count, apart: sleeved }], tucked: fit.flaps[sign],
+    lining: shade(main, .5), bag: (length - pocket.mouth[4][1]) / cos(pocket.heading) - .022, axis: { x: sign * .03, z: fit.hip.z },
+    mouth: pocket.mouth.map(([x, d]) => {
+      const { width, middle, depth } = section(fit, d), a = Math.asin(min(.995, x / width));
+      return [sign * x, belt - d, middle + depth * facing(a)];
+    }),
+  });
   // Contact is measured before the fabric is arranged over the lap.
   cloth.userData.contact = false;
   motionPanel(figure, cloth, 'tails', { free: new Float32Array(free), softness: pattern.softness,

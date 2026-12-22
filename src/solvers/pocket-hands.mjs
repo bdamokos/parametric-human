@@ -17,6 +17,12 @@ const flat = {
   index: { mcp: 16, pip: 32, dip: 14, spread: 3 }, middle: { mcp: 20, pip: 36, dip: 15, spread: 0 },
   ring: { mcp: 22, pip: 38, dip: 15, spread: -3, cup: 3 }, pinky: { mcp: 22, pip: 38, dip: 16, spread: -7, cup: 6 },
 };
+// A loose half fist, for the wide bag of a coat.
+const loose = {
+  index: { mcp: 28, pip: 44, dip: 20, spread: 2 }, middle: { mcp: 32, pip: 48, dip: 22, spread: 0 },
+  ring: { mcp: 34, pip: 50, dip: 22, spread: -3, cup: 3 }, pinky: { mcp: 34, pip: 48, dip: 22, spread: -6, cup: 6 },
+};
+const shapes = { flat, loose };
 const thumbs = {
   in: { abduct: -8, flex: 0, roll: 6, mcp: 6, ip: 14 },
   out: { abduct: -26, flex: -14, roll: 4, mcp: 4, ip: 8 },
@@ -24,6 +30,7 @@ const thumbs = {
 // How far the wrist lies past the mouth when the hand is all the way in, and
 // how far the hand travels, as shares of its length.
 const seat = { in: .02, out: -.34 }, travel = 1.02;
+const outward = ['outerwear', 'top', 'bottom'];
 // Below this depth the arm is still on its way and the pocket is empty.
 const entry = .2;
 
@@ -76,18 +83,6 @@ function restThumb(model, values, gaps) {
   }
 }
 
-// The blend of joints that carries a place on the shell.
-function anchorOf({ mesh }, { ids, shares }) {
-  const { skinIndex, skinWeight } = mesh.geometry.attributes, mix = new Map();
-  ids.forEach((id, k) => {
-    for (let j = 0; j < 4; j++) {
-      const w = shares[k] * skinWeight.getComponent(id, j), bone = skinIndex.getComponent(id, j);
-      if (w) mix.set(bone, (mix.get(bone) ?? 0) + w);
-    }
-  });
-  return [...mix];
-}
-
 export function createPocketHands(figure, options = {}) {
   const state = motionStates.get(figure), { skeleton } = figure;
   if (!state) throw new TypeError('Expected an assembled figure');
@@ -96,8 +91,8 @@ export function createPocketHands(figure, options = {}) {
 
   // The pockets of one side that a hand can go in, the outermost clothes first.
   function choose(side, name) {
-    const own = pocketsOf(figure).filter(p => p.side === side[0] && !p.level);
-    const found = name === 'auto' || name === true ? own.at(-1) : own.find(p => p.name === name);
+    const own = pocketsOf(figure).filter(p => p.side === side[0] && !p.level).sort((a, b) => outward.indexOf(a.slot) - outward.indexOf(b.slot));
+    const found = name === 'auto' || name === true ? own[0] : own.find(p => p.name === name);
     if (!found) {
       const names = own.map(p => p.name).join(', ');
       throw new RangeError(names ? `No pocket ${name} on the ${side}. This outfit has: ${names}` : `These clothes have no pocket for the ${side} hand`);
@@ -115,11 +110,14 @@ export function createPocketHands(figure, options = {}) {
   function place(side, { pocket, thumb, depth }) {
     const key = [side, pocket.name, thumb, depth.toFixed(3)].join();
     if (plans.has(key)) return plans.get(key);
-    const { chart, line, find } = clothFor(pocket, 0), skin = handSkin(skeleton, side), model = handModel(skeleton, side), link = rig[side].hand;
-    const values = anglesOf(model, { ...flat, ...pocket.hand, thumb: thumbs[thumb] }, anglesOf(model, HANDSHAPES.relaxed.angles));
+    const { chart, line, find, blendOf } = clothFor(pocket, 0), skin = handSkin(skeleton, side), model = handModel(skeleton, side), link = rig[side].hand;
+    const values = anglesOf(model, { ...shapes[pocket.hand ?? 'flat'], thumb: thumbs[thumb] }, anglesOf(model, HANDSHAPES.relaxed.angles));
     const posed = poseSkin(skin, values), size = 2.2 * skin.size, heading = pocket.heading;
     const ds = -Math.sin(heading), dy = -Math.cos(heading), mouth = line.at(pocket.entry ?? .56);
-    const into = size * (seat[thumb] + travel * (depth - 1));
+    // No finger goes past the bottom of the bag.
+    let long = 0;
+    for (let i = 1; i < posed.length; i += 3) long = Math.max(long, posed[i]);
+    const into = Math.min(size * seat[thumb], (pocket.bag ?? Infinity) - long) + size * travel * (depth - 1);
     const at = d => [mouth[0] + d * ds, mouth[1] + d * dy];
     const radius = d => find(...at(d))?.r;
     const knuckle = into + .45 * size, out = chart.out(at(knuckle)[0], new Vector3());
@@ -142,7 +140,7 @@ export function createPocketHands(figure, options = {}) {
     // The skin of the hand ends at the wrist. The arm goes on from there.
     const low = skin.faces.filter(f => f.every(i => skin.rest[3 * i + 1] < .03)), arm = [];
     for (let k = 1; k < 7; k++) for (const f of low) for (const i of f) for (let c = 0; c < 3; c++) arm.push(points[3 * i + c] - .012 * k * direction.getComponent(c));
-    const anchor = d => anchorOf(pocket, find(...at(d)) ?? find(...at(knuckle)));
+    const anchor = d => blendOf(find(...at(d)) ?? find(...at(knuckle)));
     const outside = i => thumb === 'out' && thumbShare(skin, model, i) > .3;
     const plan = { points, arm, faces: thumb === 'out' ? skin.faces.filter(f => !f.some(outside)) : skin.faces, origin, palm, values, model, carried: anchor(knuckle), tips: anchor(knuckle + .45 * size) };
     if (thumb === 'out') {

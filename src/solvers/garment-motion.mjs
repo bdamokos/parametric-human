@@ -73,8 +73,8 @@ function motionFrame({ root, bones, skeleton }, controls) {
 // Save the moving patches (e.g. just the laces on a shoe) and their
 // immediate neighbours. Each neighbour's normal also needs the stationary
 // faces on the far side of the boundary.
-function surface({ index, attributes: { position, normal } }, moving) {
-  const shaded = moving.slice(), triangles = index.array, offsets = [];
+function surface({ index, userData: { sewnIndex }, attributes: { position, normal } }, moving) {
+  const shaded = moving.slice(), triangles = (sewnIndex ?? index).array, offsets = [];
   for (let i = 0; i < triangles.length; i += 3) {
     const a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
     if (moving[a] || moving[b] || moving[c]) shaded[a] = shaded[b] = shaded[c] = 1;

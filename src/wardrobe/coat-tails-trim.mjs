@@ -29,12 +29,28 @@ function brassButtons(ctx, grid, front, sx, sy) {
   for (const sign of sides) navalButton({ ...ctx, grid: stamp, band }, face, sign * .048, -.061, brass);
 }
 
+// The pockets a hand can go in, as points across the front and down from the
+// waist: a welt that opens to the side, or a mouth under a flap.
+export function coatPocket(style, { shoulder, neck, belt, spec, figure }) {
+  const sx = shoulder.x / .18, sy = (neck.y - belt) / .47, fitted = figure.meta.family === 'female';
+  const along = (a, b) => Array.from({ length: 9 }, (_, i) => [sx * lerp(a[0], b[0], i / 8), sy * lerp(a[1], b[1], i / 8)]);
+  if (style === 'peacoat') return {
+    name: 'side', mouth: along([.1312, .028], [.100, .139]), heading: 1, entry: .55, hand: 'loose', wide: .11, sink: .046,
+    cloth: { thickness: .005, spread: .12, edge: 3, round: .018 },
+  };
+  if (style === 'blazer' && !spec.dinner) return {
+    name: 'side', mouth: along(...fitted ? [[.066, .0118], [.154, .0302]] : [[.063, .0198], [.166, .0296]]), heading: .16, sink: .020, hand: fitted ? 'loose' : 'flat',
+    cloth: { thickness: .0035, spread: .09, edge: 4, round: .012 },
+  };
+  return null;
+}
+
 // Work in the same paper pattern as the lapels and chest pockets. Convert
 // the horizontal measurements into grain lines on each changing section.
 export function finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
   const { main, trim, level, simple, shoulder, neck, belt } = ctx;
   const over = overlapSide(ctx);
-  const { length } = fit, fine = !simple && !level, rows = fine ? 24 : 14;
+  const { length } = fit, flaps = fit.flaps = {}, fine = !simple && !level, rows = fine ? 24 : 14;
   let facing;
   const sx = shoulder.x / .18, sy = (neck.y - belt) / .47;
   const dark = shade(main, .38), snap = new Color('#544e3e');
@@ -124,9 +140,10 @@ export function finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
           const lift = .00135 + .00046 * sin(PI * u) + .00082 * v;
           return welt(x, .0027 + (fitted ? .029 : .036) * v - round, lift + h);
         };
-        grid(20, 7, (u, v) => flap(u, v), (u, v) => shade(main, !v ? .82 : 1.04), { mirrored: sign < 0 });
+        const { first } = grid(20, 7, (u, v) => flap(u, v), (u, v) => shade(main, !v ? .82 : 1.04), { mirrored: sign < 0 });
         grid(20, 2, (u, v) => flap(u, 1, -.0021 * v), (_, v) => shade(main, .87 - .41 * v));
         for (const end of [0, 1]) grid(2, 7, (u, v) => flap(end, v, -.0017 * u), shade(main, .71));
+        flaps[sign] = [first, first + 21 * 8 + 21 * 3 + 2 * 3 * 8];
       }
     }
   } else if (style === 'peacoat') {
