@@ -54,7 +54,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
   resolveTargets(meta, plugins);
   let r = { family: meta.family, variant: meta.variant, heightScale: 1, morphs: {}, ...recipe };
   for (const plugin of plugins) r = plugin.recipe?.(r, { meta }) ?? r;
-  const { quality, detail, level } = detailSettings(r, meta), mapped = reaches(detail, 'skin', 'mapped');
+  const { detail, level } = detailSettings(r, meta), mapped = reaches(detail, 'skin', 'mapped');
   // Explicit weights override the named identity. Resolve stature after fitting.
   r = { ...r, morphs: { ...preset('build', r.build), ...preset('age', r.age), ...r.morphs } };
   const requestedHeight = preset('stature', r.stature);
@@ -115,7 +115,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
 
   const stature = Object.entries(identity).reduce((sum, [name, w]) => sum + w * (meta.statureOffsets[name] ?? 0), meta.nativeHeight);
   const scale = requestedHeight ? requestedHeight / stature : 1;
-  const figure = { root, bones, skeleton, lod, meta, quality, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, nativeHeight: stature, plugins: new Map(), state: null };
+  const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, nativeHeight: stature, plugins: new Map(), state: null };
   const motion = registerMotion(figure);
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());

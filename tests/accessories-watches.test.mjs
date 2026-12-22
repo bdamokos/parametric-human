@@ -128,12 +128,12 @@ test('each dial is in view through its crystal', () => {
 test('lower qualities shed detail and studio stays within its budget', () => {
   for (const id of ids) {
     const count = quality => {
-      const human = assembleHuman(syntheticHuman(), { quality, accessories: [{ id }] });
+      const human = assembleHuman(syntheticHuman(), { level: quality, accessories: [{ id }] });
       const triangles = human.lod[0].filter(m => m.name.startsWith('Accessory_')).reduce((sum, m) => sum + m.geometry.index.count / 3, 0);
       human.dispose();
       return triangles;
     };
-    const [low, standard, studio] = ['low', 'standard', 'studio'].map(count);
+    const [low, standard, studio] = ['crowd', 'live', 'preview'].map(count);
     assert.ok(low < 12000 && low < standard && standard < 26000 && standard < studio && studio < 200000, [id, low, standard, studio].join(' '));
   }
 });

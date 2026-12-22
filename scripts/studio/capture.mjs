@@ -43,9 +43,8 @@ function capture(name, family, recipe, settings = {}) {
   if (!select.test(name)) return;
   const { lod, pose = standing, target, action, eyesOnly, plugins, ...camera } = settings;
   const study = camera.wire || eyesOnly;
-  const quality = study ? 'standard' : 'studio';
-  const h = assembleHuman(bases[family], { quality, skinHex: clay, irisHex: study ? '#395644' : '#70958a',
-    ...(study ? { detail: { textures: false } } : {}), ...recipe, pose }, { plugins });
+  const h = assembleHuman(bases[family], { level: study ? { name: 'live', skin: 'plain', eyes: 'painted' } : 'preview', skinHex: clay, irisHex: study ? '#395644' : '#70958a',
+    ...recipe, pose }, { plugins });
   const level = lod ?? (h.detail.body === 'coarse' ? 1 : 0);
   h.setLOD(level);
   if (action) {
@@ -217,7 +216,7 @@ capture('grasp', 'male', { skinHex: warm, wardrobe: track }, { az: -34, el: 11,
   action: h => solveFingerGrasp(h.skeleton, 'left', { type: 'cylinder', radius: .026 }) });
 
 // Surface detail on exposed limbs in the athletic outfit.
-const study = { ...athlete, quality: 'standard', detail: { textures: false }, skinHex: clay, build: 'muscular',
+const study = { ...athlete, level: { name: 'live', skin: 'plain', eyes: 'painted' }, skinHex: clay, build: 'muscular',
   wardrobe: [{ id: 'basic_top', sleeve: .54, color: teal }, 'basic_shorts', sneakers] };
 capture('elbow', 'male', study, { ...inset, rake: true, height: .355, az: 66, el: 12, target: joint('lowerarm_l', [0, .015, .062]),
   pose: { joints: { ...relaxed, shoulder_l: { abduct: 27, raise: 8 }, elbow_l: { flex: 77 } } } });
@@ -237,8 +236,3 @@ capture('ink', 'male', { ...example, accessories: ['watch'] }, { plugins: [tatto
   az: 57, el: 23, height: .258, width: 824, pixels: 1060,
   target: h => at(h, 'lowerarm_l').lerp(at(h, 'hand_l'), .52) });
 
-for (const quality of Object.keys(contract.quality)) {
-  capture('tier-' + quality, 'female', { ...academy, accessories: pair, quality },
-    { pose: attitude, target: h => eyes(h).add(new Vector3(0, -.052, -.033)),
-      width: 998, pixels: 1090, height: .453, az: -32, el: 4 });
-}

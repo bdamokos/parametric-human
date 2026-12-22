@@ -3,32 +3,6 @@ export default {
   "name": "parametric-human",
   "version": "0.1.0",
   "schema": 2,
-  "quality": {
-    "low": {
-      "lod": 1,
-      "textures": false,
-      "microSkin": false,
-      "subdivision": false,
-      "hair": "solid",
-      "cloth": "simple"
-    },
-    "standard": {
-      "lod": 0,
-      "textures": true,
-      "microSkin": false,
-      "subdivision": false,
-      "hair": "cards",
-      "cloth": "woven"
-    },
-    "studio": {
-      "lod": 0,
-      "textures": true,
-      "microSkin": true,
-      "subdivision": true,
-      "hair": "cards",
-      "cloth": "woven"
-    }
-  },
   "parts": {
     "body": {
       "coarse": 20,
@@ -536,6 +510,11 @@ export default {
   },
   "asset": {
     "userDataKey": "parametricHuman",
+    "qualities": [
+      "low",
+      "standard",
+      "studio"
+    ],
     "lods": [
       0,
       1

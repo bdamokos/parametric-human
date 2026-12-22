@@ -13,7 +13,7 @@ import { syntheticHuman } from './support/synthetic.mjs';
 // A darker stripe alone can pass a colour check. Follow the changing
 // slope across the front of the rib, then sit and check the same wales.
 test('the hoodie waistband keeps its relief when gathered over a seated lap', t => {
-  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['hoodie'], quality: 'standard' });
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['hoodie'], level: 'live' });
   t.after(() => figure.dispose());
   figure.setLOD(0);
   const { mesh } = motionPanels(figure).find(p => p.kind === 'tails' && p.mesh.visible);
@@ -47,7 +47,7 @@ for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   test(file + ' drawcords clear the hood and chest through a lateral swing', async t => {
     const base = await loadHuman(join(folder, file));
-    const figure = assembleHuman(base, { wardrobe: ['hoodie'], build: 'athletic', quality: 'standard' });
+    const figure = assembleHuman(base, { wardrobe: ['hoodie'], build: 'athletic', level: 'live' });
     t.after(() => figure.dispose());
     for (const level of [0, 1]) {
       figure.setLOD(level);

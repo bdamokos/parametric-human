@@ -31,7 +31,7 @@ test('the inner front stays behind the free edge from the knot down to the knee'
 const base = process.env.HUMAN_BASES && join(process.env.HUMAN_BASES, 'female_base.glb');
 if (base && existsSync(base)) {
   test('the wrap fronts meet at a V without an upturned fold hiding its point', async t => {
-    const recipe = { wardrobe: ['wrap_dress'], build: 'lean', quality: 'standard' };
+    const recipe = { wardrobe: ['wrap_dress'], build: 'lean', level: 'live' };
     const figure = assembleHuman(await loadHuman(base), recipe);
     t.after(() => figure.dispose());
     for (const lod of figure.lod) {

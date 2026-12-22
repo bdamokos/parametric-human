@@ -8,7 +8,7 @@ Use a saccade to shift attention to a new point, smooth pursuit to follow a movi
 import { assembleHuman } from 'parametric-human';
 import { gazeAnatomyOf, planGazeShifts, sampleOcularGaze } from 'parametric-human/solvers/ocular-gaze';
 
-const human = assembleHuman(base, { quality: 'studio' });
+const human = assembleHuman(base, { level: 'preview' });
 human.setPose({});
 const plan = planGazeShifts({
   anatomy: gazeAnatomyOf(human),       // pivots of this figure, read in the rest pose

@@ -52,7 +52,7 @@ const skins = ['#d7aa83', '#c28e72', '#8a5a3f', '#e3c0a0', '#a9744f', '#5e3d2c']
 let sitter = 0;
 
 function capture(name, family, recipe, { pose = 'standing', at = 'eyes', offset = [0, 0, 0], plugins, ...camera }) {
-  const h = assembleHuman(family, { quality: 'studio', irisHex: '#70958a', ...recipe, pose: poses[pose] ?? pose }, { plugins });
+  const h = assembleHuman(family, { level: 'preview', irisHex: '#70958a', ...recipe, pose: poses[pose] ?? pose }, { plugins });
   if (camera.lod !== undefined) h.setLOD(camera.lod);
   h.refinePaused();
   h.root.updateMatrixWorld(true);

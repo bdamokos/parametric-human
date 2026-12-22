@@ -86,7 +86,7 @@ for (const family of ['female', 'male']) {
     const pose = { surfaceY: 0, joints: Object.fromEntries(['l', 'r'].flatMap(s => [
       ['shoulder_' + s, { abduct: 14 }], ['elbow_' + s, { flex: 7 }],
     ])) };
-    const h = assembleHuman(base, { quality: 'studio', wardrobe: outfit, pose });
+    const h = assembleHuman(base, { level: 'preview', wardrobe: outfit, pose });
     h.setLOD(0);
     h.root.updateMatrixWorld(true);
     const meshes = h.lod[0].filter(m => m.visible && slots.some(s => m.material.name === 'Garment_' + s)).map(freeze);

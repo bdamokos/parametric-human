@@ -6,7 +6,7 @@
 import { assembleHuman } from 'parametric-human';
 
 const figure = assembleHuman(base, {
-  quality: 'studio',
+  level: 'preview',
   irisHex: '#395644',
   pupilSize: 0.38,
   pose: { pupilSize: 0.52 },
@@ -34,19 +34,19 @@ In WebGL the eye is a single opaque mesh. Its shader bends the view ray at the c
 
 | Setting | What you see |
 | --- | --- |
-| Low, LOD1, or `detail.textures: false` | Painted iris and pupil on the bulging globe, behind the same lids. Textured figures keep a brow card at LOD1 |
-| Standard, LOD0 | Refracting cornea, iris fibres, limbus and vessels, the lining of the lids with the caruncle and the tear film, individual lashes and 150 hairs in each brow |
-| Studio, LOD0 | A quarter more lashes, 360 hairs in each brow and lids on the subdivided skin |
+| `painted` eyes, or LOD1 | Painted iris and pupil on the bulging globe, behind the same lids. Textured figures keep a brow card at LOD1 |
+| `layered` | Refracting cornea, iris fibres, limbus and vessels, the lining of the lids with the caruncle and the tear film, individual lashes and 150 hairs in each brow |
+| `fine` | A quarter more lashes and 360 hairs in each brow |
 
 ## Lids
 
-The lids slide on the turning eye at every quality and both LODs. The upper lid follows vertical gaze, the lower lid follows less, and the bulge of the cornea lifts the lid that covers it. Blinks meet at one line, whatever else the face does: as a lid closes, the pull of a raised lid lets go. On the way down the upper margin stays arched over the cornea. At rest it stands 3.5 mm above the middle of the pupil and covers the top 2 mm of the iris. The result depends on the pose alone, so the same pose always gives the same lids.
+The lids slide on the turning eye at every [level](levels.md). The upper lid follows vertical gaze, the lower lid follows less, and the bulge of the cornea lifts the lid that covers it. Blinks meet at one line, whatever else the face does: as a lid closes, the pull of a raised lid lets go. On the way down the upper margin stays arched over the cornea. At rest it stands 3.5 mm above the middle of the pupil and covers the top 2 mm of the iris. The result depends on the pose alone, so the same pose always gives the same lids.
 
 Only the level on display is solved. The first pose after `setLOD(0)` brings the lashes, the lining and the tears up to date.
 
-[The lid tests](../tests/lid-contact.test.mjs) combine four blink phases with seven stacks of expressions and nine gaze directions at the limits of the eye. They cover both LODs, `standard` and `studio` skin, and three builds. A second test looks at the face from the front while expressions pull at the lids, on the default face, on two narrow ones and on the tallest figure. These are the limits, per eye:
+[The lid tests](../tests/lid-contact.test.mjs) combine four blink phases with seven stacks of expressions and nine gaze directions at the limits of the eye. They cover both LODs, the `live` and `preview` levels, and three builds. A second test looks at the face from the front while expressions pull at the lids, on the default face, on two narrow ones and on the tallest figure. These are the limits, per eye:
 
-| | LOD0 | LOD1 and `low` |
+| | LOD0 | LOD1 |
 | --- | --- | --- |
 | Lid inside the eye | None | None while open. The hidden back of a closing lid may sink in |
 | Overlap of the two margins | 0.25 mm, 0.7 mm near a corner | 1.5 mm |

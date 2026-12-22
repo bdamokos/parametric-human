@@ -1,38 +1,12 @@
 import { BackSide, BufferAttribute, BufferGeometry, MeshPhysicalMaterial, Uint32BufferAttribute, Vector3 } from 'three';
-import { contract } from './contract.mjs';
 import { skinBlender } from './garment.mjs';
 import { plan, reaches } from './ladder.mjs';
 import { polishPose } from './studio.mjs';
 
-// The steps that the older `quality` and `detail` settings stand for.
-const tiers = {
-  low: { body: 'coarse', skin: 'plain', eyes: 'painted', hair: 'solid', cloth: 'plain', trim: 'simple', motion: 'settled' },
-  standard: { body: 'full', skin: 'mapped', eyes: 'layered', hair: 'cards', cloth: 'woven', trim: 'fitted', motion: 'settled' },
-  studio: { body: 'smooth', skin: 'layered', eyes: 'fine', hair: 'dense', cloth: 'draped', trim: 'fine', motion: 'settled' },
-};
-function tierSettings(recipe, meta) {
-  const quality = recipe.quality ?? meta.appearance?.quality ?? 'standard';
-  if (!Object.hasOwn(contract.quality, quality)) throw new RangeError('Unknown quality ' + quality);
-  const preset = contract.quality[quality], detail = { ...preset }, steps = { ...tiers[quality] };
-  for (const [key, value] of Object.entries(recipe.detail ?? {})) {
-    if (!Object.hasOwn(preset, key) || !Object.values(contract.quality).some(row => row[key] === value)) {
-      throw new RangeError('Unsupported detail setting ' + key + '=' + value);
-    }
-    detail[key] = value;
-  }
-  if (detail.lod !== preset.lod || detail.subdivision !== preset.subdivision) steps.body = detail.lod ? 'coarse' : detail.subdivision ? 'smooth' : 'full';
-  if (detail.textures !== preset.textures || detail.microSkin !== preset.microSkin) steps.skin = !detail.textures ? 'plain' : detail.microSkin ? 'layered' : 'mapped';
-  if (!detail.textures) steps.eyes = 'painted';
-  if (detail.hair !== preset.hair) steps.hair = detail.hair;
-  if (detail.cloth !== preset.cloth) steps.cloth = detail.cloth === 'simple' ? 'plain' : 'woven';
-  return { quality, level: plan({ ...quality === 'studio' ? { seconds: 4 } : { ms: 1e6 }, pixels: 1e5, ...steps }, { recipe }) };
-}
-
 export function detailSettings(recipe, meta) {
-  const ceiling = {}, bare = !meta.appearance || meta.appearance.quality === 'low';
-  if (bare) ceiling.skin = { step: 'plain', reason: 'the base has no skin maps' };
-  const { quality, level } = recipe.level === undefined ? tierSettings(recipe, meta) : { quality: null, level: plan(recipe.level, { recipe, ceiling }) };
-  return { quality, level, detail: Object.freeze({ ...level.parts }) };
+  const bare = !meta.appearance || meta.appearance.quality === 'low';
+  const level = plan(recipe.level, { recipe, ceiling: bare ? { skin: { step: 'plain', reason: 'the base has no skin maps' } } : {} });
+  return { level, detail: Object.freeze({ ...level.parts }) };
 }
 
 // Retain the imported maps but give the close-up skin its own response at

@@ -58,10 +58,10 @@ test('card quality selects a cutout atlas with more strands for portraits', () =
   const base = syntheticHuman();
   let standard;
   for (const [quality, override, cards] of [
-    ['standard', undefined, true], ['studio', undefined, true], ['low', undefined, false],
-    ['low', 'cards', true], ['studio', 'solid', false],
+    ['live', undefined, true], ['preview', undefined, true], ['crowd', undefined, false],
+    ['crowd', 'cards', true], ['preview', 'solid', false],
   ]) {
-    const human = assembleHuman(base, { hair: 'ponytail', quality, detail: override && { hair: override } });
+    const human = assembleHuman(base, { hair: 'ponytail', level: { name: quality, ...override && { hair: override } } });
     const layers = hair(human.lod.flat()).filter(m => m.material.map);
     assert.equal(layers.length > 0, cards);
     if (cards) {
@@ -84,8 +84,8 @@ test('card quality selects a cutout atlas with more strands for portraits', () =
         assert.ok(uv.array.includes(0) && uv.array.includes(1));
       }
       const count = triangles(human.lod[0].filter(m => m.material.map));
-      if (quality === 'standard') standard = count;
-      if (quality === 'studio') assert.ok(count > standard);
+      if (quality === 'live') standard = count;
+      if (quality === 'preview') assert.ok(count > standard);
     }
     human.dispose();
   }
@@ -139,9 +139,9 @@ for (const file of folder ? await readdir(folder) : []) {
     const portraits = { bun: turn, braid: down, long: down };
     for (const id of styles) for (const options of [
       {}, turn, down,
-      ...(portraits[id] ? [{ ...portraits[id], quality: 'studio' }] : []),
+      ...(portraits[id] ? [{ ...portraits[id], level: 'preview' }] : []),
     ]) {
-      const human = assembleHuman(base, { hair: id, quality: 'standard', ...options });
+      const human = assembleHuman(base, { hair: id, level: 'live', ...options });
       for (const meshes of human.lod) {
         const skin = meshes.find(m => m.material.name === contract.asset.materials.skin);
         const hit = firstCrossing([skin], hair(meshes));

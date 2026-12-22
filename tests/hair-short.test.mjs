@@ -49,7 +49,7 @@ for (const family of folder ? ['female', 'male'] : []) {
 // length above it. A few dark clumps can cover the same area in a side view.
 for (const family of folder ? ['female', 'male'] : []) {
   test(family + ' fade graduates in length across both temples', async () => {
-    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { hair: 'fade', quality: 'studio' });
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { hair: 'fade', level: 'preview' });
     human.root.updateMatrixWorld(true);
     const skin = human.lod[0].find(m => m.material.name === contract.asset.materials.skin);
     const cards = hair(human.lod[0]).find(m => m.material.map);
@@ -104,7 +104,7 @@ for (const family of folder ? ['female', 'male'] : []) {
   test(family + ' studio clipper roots clear the whole fitted scalp', async () => {
     const base = await loadHuman(join(folder, family + '_base.glb'));
     for (const id of ['short', ...ids]) {
-      const human = assembleHuman(base, { hair: id, quality: 'studio' });
+      const human = assembleHuman(base, { hair: id, level: 'preview' });
       const skin = human.lod[0].filter(m => m.material.name === contract.asset.materials.skin);
       const hit = firstCrossing(skin, hair(human.lod[0]));
       if (hit) assert.fail(id + ' crosses the scalp at ' + hit.point.toArray());

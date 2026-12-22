@@ -69,7 +69,7 @@ export function verifyAsset(bytes, { extensions = false } = {}) {
   }
   const meshes = json.nodes.filter(node => node.mesh != null);
   const { quality = 'low' } = meta.appearance ?? {};
-  check(Object.hasOwn(contract.quality, quality), 'Unknown build quality');
+  check(contract.asset.qualities.includes(quality), 'Unknown build quality');
   const features = quality === 'low' ? [] : contract.asset.features;
   check(matches(meshes.map(node => node.name), [...contract.asset.meshes, ...features.map(id => 'LOD0_' + id)]), 'Unexpected meshes');
   const family = contract.families[meta.family];

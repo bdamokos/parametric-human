@@ -128,7 +128,7 @@ test('a cuff draws back along its own posed forearm and releases without drift',
 });
 
 test('the shirt edge and blazer fastenings travel with the jacket cuff', t => {
-  const figure = assembleHuman(syntheticHuman(), { quality: 'low', wardrobe: ['blazer', 'oxford_shirt'] });
+  const figure = assembleHuman(syntheticHuman(), { level: 'crowd', wardrobe: ['blazer', 'oxford_shirt'] });
   t.after(() => figure.dispose());
   const motion = createGarmentMotion(figure);
   figure.setPose({ joints: { shoulder_r: { raise: 140 }, elbow_r: { flex: 100 } } });

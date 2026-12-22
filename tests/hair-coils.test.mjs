@@ -77,7 +77,7 @@ function checkEarNap(human, gap = .008) {
     for (const dz of [-.006, 0, .006]) {
       const close = hairs.filter(p => Math.abs(p.z - rim.z - dz) < .003 && p.y > rim.y &&
         p.y < rim.y + gap && Math.abs(p.x - ear.x) < .013);
-      assert.ok(close.length > 10, human.quality + ' leaves a bare strip above ear ' + side + ' at ' + dz);
+      assert.ok(close.length > 10, human.level.name + ' leaves a bare strip above ear ' + side + ' at ' + dz);
     }
   }
 }
@@ -85,8 +85,8 @@ function checkEarNap(human, gap = .008) {
 for (const family of process.env.HUMAN_BASES ? ['female', 'male'] : []) {
   test(family + ' afro tapers to both ears and leaves room for frames and processors', async () => {
     const base = await loadHuman(join(process.env.HUMAN_BASES, family + '_base.glb'));
-    for (const quality of ['standard', 'studio']) {
-      const human = assembleHuman(base, { hair: 'afro', quality });
+    for (const quality of ['live', 'preview']) {
+      const human = assembleHuman(base, { hair: 'afro', level: quality });
       checkEarNap(human);
       human.dispose();
     }
@@ -96,7 +96,7 @@ for (const family of process.env.HUMAN_BASES ? ['female', 'male'] : []) {
       ['glasses', 'hearing_aid', { id: 'cochlear_implant', socket: 'ear_r' }],
     ];
     for (const accessories of [...panto, ['cat_eye', 'hearing_aid_classic']]) {
-      const human = assembleHuman(base, { quality: 'studio', hair: 'afro', accessories });
+      const human = assembleHuman(base, { level: 'preview', hair: 'afro', accessories });
       if (panto.includes(accessories)) checkEarNap(human, .009);
       for (const [level, lod] of human.lod.entries()) {
         human.setLOD(level);
