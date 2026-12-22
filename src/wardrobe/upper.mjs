@@ -9,7 +9,7 @@ import { bodice } from './bodice.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
 import { elbowDrape, elbowFit, sleeveProfile } from './elbow-fit.mjs';
-import { posedLayer, posedPatch } from './posed-patch.mjs';
+import { sleeveFabric } from './sleeve-fabric.mjs';
 import { shoulderFit } from './shoulder-fit.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
 import { sew } from './notions.mjs';
@@ -39,7 +39,7 @@ export function upper(spec) {
       const length = long ? limbLength(figure, 'lowerarm_', 'hand_', sleeve)
         : limbLength(figure, 'upperarm_', 'lowerarm_', sleeve);
       const restore = [], fits = [], motion = sleeveData(figure, spec);
-      const firstPanel = motionPanels(figure).length, levels = [], layers = new Map(), arms = [];
+      const firstPanel = motionPanels(figure).length, levels = [], arms = [];
       let web;
       const watches = new Set((recipe.accessories ?? []).filter(a => /watch$|^fitness_band$/.test(a.id ?? a))
         .map(a => a.socket ?? 'wrist_l'));
@@ -89,30 +89,23 @@ export function upper(spec) {
       const release = () => {
         for (const arm of arms) arm.release();
         web.release();
-        for (const layer of layers.values()) layer.release();
       };
       return {
         update() {
           if (sleeves) {
             if (sleeves.length && watches.size) fitCuffs(figure, sleeves);
-            const layer = mesh => {
-              if (!layers.has(mesh)) layers.set(mesh, { fits: [], ...posedLayer(mesh, posedPatch(mesh)) });
-              return layers.get(mesh);
-            };
-            const [fine, coarse] = levels, { geometry } = coarse.body, on = mesh => mesh && { mesh, surface: layer(mesh).surface };
-            web = shoulderFit(figure, { ...on(coarse.mesh), trim: on(coarse.details), fine: { ...on(fine.mesh), trim: on(fine.details) },
-              skin: { points: coarse.skin, normals: geometry.attributes.normal.array, attributes: geometry.attributes, surface: posedPatch(coarse.body) } });
+            const [fine, coarse] = levels, { attributes } = coarse.body.geometry;
+            web = shoulderFit(figure, { mesh: coarse.mesh, trim: coarse.details, fine: { mesh: fine.mesh, trim: fine.details },
+              skin: { points: coarse.skin, normals: attributes.normal.array, attributes } });
             // The shell of the first level sets one drape for all layers.
             const drapes = {};
             for (const arm of motion) {
               const { mesh } = levels[0], profile = sleeveProfile(mesh, mesh.geometry.attributes.position.array, arm);
-              if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile);
+              if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile, sleeveFabric(spec));
             }
             for (const panel of sleeves) {
-              const { fits, surface } = layer(panel.mesh);
-              panel.data = elbowFit(panel, surface, drapes);
+              panel.data = elbowFit(panel, drapes);
               arms.push(...panel.data);
-              fits.push(...panel.data);
             }
             sleeves = null;
           }
@@ -126,8 +119,7 @@ export function upper(spec) {
           draped = true;
           for (const fit of fits) fit.afterPose(state);
           web.hang();
-          for (const arm of arms) arm.press(true);
-          for (const [mesh, { fits, shade }] of layers) shade([...web.moved(mesh), ...fits.flatMap(arm => arm.moved ?? [])]);
+          for (const arm of arms) arm.hang();
         },
         dispose() { for (const undo of restore.reverse()) undo(); },
       };
