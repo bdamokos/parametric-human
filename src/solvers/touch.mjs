@@ -446,13 +446,13 @@ export function createTouch(figure) {
   }
 
   // Whether the arm gets there and the hand rests on the place.
-  function reaches({ grip, at, side, p, q, values }, arm) {
+  function reaches({ grip, at, side, p, q, values, depth }, arm) {
     if (arm.positionError > .003 || at.blocked) return false;
     if (at.kind === 'air') return true;
     poseSkin(skins[side], values);
     // The hollow of a palm stays clear of a round shoulder while its rim rests.
     const gaps = [grip, ...grip.lie ?? []].map(({ patch }) => (clearanceOf(skins[side], at.parts, { p, q }, patch)?.gap ?? 1) - at.lift);
-    return gaps[0] < (grip.patch === 'palm' ? .02 : .012) && Math.min(...gaps) < .003;
+    return gaps[0] < (grip.patch === 'palm' ? .02 : .012) && (depth > 1e-5 || Math.min(...gaps) < .003);
   }
 
   // Pose the figure, solve, pose it again with the raised arm, because clothes
