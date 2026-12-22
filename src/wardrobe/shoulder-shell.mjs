@@ -104,7 +104,7 @@ function weave(points, index, free, { give, squash, fold, firm }) {
 // where skinning alone would put it, and body the skin it was cut over.
 export function shoulderShell({ points, index, skin, hold, body, fabric }) {
   const count = points.length, size = count / 3, free = Float64Array.from(hold, h => h > .999 ? 0 : 1);
-  const { ends, limits } = weave(points, index, free, fabric), near = around(body.index, body.points.length / 3);
+  const { ends, limits } = weave(points, index, free, fabric), near = around(body.index, body.points.length / 3), beside = around(index, size);
   // Pair each stitch with the skin under it, and keep the room it was cut
   // with up to the thickness of its layers.
   const under = new Int32Array(size), room = new Float64Array(size);
@@ -186,7 +186,7 @@ export function shoulderShell({ points, index, skin, hold, body, fabric }) {
       old.set(now);
       const puff = falling ? 0 : 2e-4 * fabric.puff;
       for (let n = 0, i = 0; n < size; n++, i += 3) {
-        const pull = free[n] ? .3 * hold[n] ** 2 : 1;
+        const pull = free[n] ? .3 * hold[n] ** 2 + .65 * smoothstep(hold[n], .8, .99) : 1;
         for (let a = 0; a < 3; a++) {
           if (free[n] && falling) now[i + a] += clamp(drag * speed[i + a], -most, most) - (a === 1 ? g : 0);
           if (free[n]) now[i + a] += puff * normal[i + a];
@@ -212,6 +212,22 @@ export function shoulderShell({ points, index, skin, hold, body, fabric }) {
       for (let i = 0; i < count; i++) speed[i] = now[i] - old[i];
       if (k % 6 === 5) yield;
     }
+    // Where the pose leaves no room the sheet has gone through itself. Let the
+    // slack there run out, a little further round each time, until it is clear.
+    const loose = new Float64Array(size), mean = new Float64Array(count);
+    for (let round = 0; round < 12; round++) {
+      const crossed = tangled(now, index);
+      if (!crossed.size) break;
+      for (const n of crossed) loose[n] = 1;
+      for (let ring = 0; ring < 2 + (round >> 2); ring++) for (let n = 0; n < size; n++) for (const m of beside[n]) if (.75 * loose[m] > loose[n]) loose[n] = .75 * loose[m];
+      for (let pass = 0; pass < 12; pass++) {
+        mean.fill(0);
+        for (let n = 0; n < size; n++) if (loose[n]) for (const m of beside[n]) for (let a = 0; a < 3; a++) mean[3 * n + a] += now[3 * m + a] / beside[n].length;
+        for (let n = 0; n < size; n++) if (loose[n] && free[n]) for (let a = 0; a < 3; a++) now[3 * n + a] += .6 * loose[n] * (1 - .8 * hold[n]) * (mean[3 * n + a] - now[3 * n + a]);
+        if (pass % 3 === 2) clear(true, false);
+      }
+      yield;
+    }
     return now;
   };
 }
@@ -226,5 +242,47 @@ export function face(points, index, out) {
     for (const v of [a, b, c]) { out[v] += x; out[v + 1] += y; out[v + 2] += z; }
   }
   for (let k = 0; k < out.length; k += 3) { const l = 1 / (hypot(out[k], out[k + 1], out[k + 2]) || 1); out[k] *= l; out[k + 1] *= l; out[k + 2] *= l; }
+  return out;
+}
+
+// The stitches of all faces that pass through another.
+export function tangled(P, index) {
+  const faces = index.length / 3, low = new Float64Array(3 * faces), high = new Float64Array(3 * faces), cells = new Map(), cell = v => floor(v / .02) + 512, out = new Set();
+  for (let f = 0; f < faces; f++) for (let c = 0; c < 3; c++) {
+    const [x, y, z] = [P[3 * index[3 * f] + c], P[3 * index[3 * f + 1] + c], P[3 * index[3 * f + 2] + c]];
+    low[3 * f + c] = min(x, y, z); high[3 * f + c] = max(x, y, z);
+  }
+  // Whether the line from p to q goes through face f.
+  function pierces(p, q, f) {
+    const a = 3 * index[3 * f], b = 3 * index[3 * f + 1], c = 3 * index[3 * f + 2];
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+    const dx = P[q] - P[p], dy = P[q + 1] - P[p + 1], dz = P[q + 2] - P[p + 2], hx = dy * vz - dz * vy, hy = dz * vx - dx * vz, hz = dx * vy - dy * vx, det = ux * hx + uy * hy + uz * hz;
+    if (abs(det) < 1e-16) return false;
+    const sx = P[p] - P[a], sy = P[p + 1] - P[a + 1], sz = P[p + 2] - P[a + 2], u = (sx * hx + sy * hy + sz * hz) / det;
+    if (u < 0 || u > 1) return false;
+    const qx = sy * uz - sz * uy, qy = sz * ux - sx * uz, qz = sx * uy - sy * ux, v = (dx * qx + dy * qy + dz * qz) / det, w = (vx * qx + vy * qy + vz * qz) / det;
+    return v >= 0 && u + v <= 1 && w >= 0 && w <= 1;
+  }
+  for (let f = 0; f < faces; f++) {
+    const seen = new Set();
+    for (let x = cell(low[3 * f]); x <= cell(high[3 * f]); x++) for (let y = cell(low[3 * f + 1]); y <= cell(high[3 * f + 1]); y++) for (let z = cell(low[3 * f + 2]); z <= cell(high[3 * f + 2]); z++) {
+      const key = (x * 1024 + y) * 1024 + z;
+      let ring = cells.get(key);
+      if (!ring) cells.set(key, ring = []);
+      for (const g of ring) {
+        if (seen.has(g)) continue;
+        seen.add(g);
+        let apart = false;
+        for (let c = 0; c < 3; c++) if (low[3 * f + c] > high[3 * g + c] || low[3 * g + c] > high[3 * f + c]) apart = true;
+        for (let i = 0; i < 9 && !apart; i++) if (index[3 * f + i % 3] === index[3 * g + floor(i / 3)]) apart = true;
+        if (apart) continue;
+        for (let e = 0; e < 3; e++) if (pierces(3 * index[3 * f + e], 3 * index[3 * f + (e + 1) % 3], g) || pierces(3 * index[3 * g + e], 3 * index[3 * g + (e + 1) % 3], f)) {
+          for (let j = 0; j < 3; j++) { out.add(index[3 * f + j]); out.add(index[3 * g + j]); }
+          break;
+        }
+      }
+      ring.push(f);
+    }
+  }
   return out;
 }
