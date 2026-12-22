@@ -55,25 +55,42 @@ function content(path) {
 }
 const short = path => bases && !relative(bases, path).startsWith('..') ? 'bases:' + relative(bases, path) : path.startsWith(root) ? path.slice(root.length) || '.' : path;
 
-// Earlier passes of a unit, newest first.
-const shelf = unit => join(store, 'passes', digest(idOf(unit)) + '.gz');
-const passes = unit => { try { return JSON.parse(gunzipSync(readFileSync(shelf(unit)))); } catch { return []; } };
-function keep(unit, pass) {
-  mkdirSync(join(store, 'passes'), { recursive: true });
-  const rest = passes(unit).filter(old => old.setting !== pass.setting || JSON.stringify([old.used, old.reads]) !== JSON.stringify([pass.used, pass.reads]));
-  writeFileSync(shelf(unit) + process.pid, gzipSync(JSON.stringify([pass, ...rest].slice(0, 12))));
-  renameSync(shelf(unit) + process.pid, shelf(unit));
-}
-// The closest earlier pass, with what has changed since.
-function lookUp(unit) {
-  let best = null;
-  for (const pass of passes(unit)) {
-    if (pass.setting !== setting) continue;
-    const changes = [...Object.entries(pass.reads).filter(([path, hash]) => content(path) !== hash).map(([path]) => path), ...code.changes(unit.file, pass.used)];
-    if (!best || changes.length < best.changes.length) best = { ...pass, changes };
-    if (!changes.length) break;
+// Earlier passes of a file, newest first, each with what has changed since.
+const shelf = file => join(store, 'passes', file.replace(/^tests\/|\.test\.mjs$/g, '')), shelves = new Map();
+function passes(file) {
+  if (!shelves.has(file)) {
+    const folder = shelf(file), names = existsSync(folder) ? readdirSync(folder).filter(name => name.endsWith('.gz')).sort().reverse() : [];
+    for (const name of names.slice(80)) rmSync(join(folder, name), { force: true });
+    shelves.set(file, names.slice(0, 80).map(name => { try { return JSON.parse(gunzipSync(readFileSync(join(folder, name)))); } catch { return {}; } }).filter(pass => pass.setting === setting));
   }
-  return best;
+  return shelves.get(file);
+}
+function keep({ file, only, skip }, pass) {
+  mkdirSync(shelf(file), { recursive: true });
+  const path = join(shelf(file), Date.now() + '-' + digest(JSON.stringify([only, skip, pass.used]))), text = gzipSync(JSON.stringify({ only, skip, ...pass }));
+  writeFileSync(path, text);
+  renameSync(path, path + '.gz');
+}
+const changesOf = pass => pass.changes ??= [...Object.entries(pass.reads).filter(([path, hash]) => content(path) !== hash).map(([path]) => path), ...code.changes(pass.file, pass.used)];
+// The pass that answers for a unit now, whatever the split was when it ran, or the closest one.
+function lookUp({ file, only, skip }) {
+  const all = passes(file), good = name => all.find(pass => (pass.only === name || !pass.only && pass.tests.some(test => test.name === name)) && !changesOf(pass).length);
+  if (only) {
+    const pass = good(only), ran = pass?.tests.filter(test => test.name === only);
+    if (pass) return { ...pass, whole: true, seconds: ran[0]?.seconds ?? 0, tests: ran };
+  } else for (const pass of all) {
+    if (pass.only || changesOf(pass).length) continue;
+    const more = pass.skip.filter(name => !skip.includes(name)), others = more.map(good);
+    if (!others.every(Boolean)) continue;
+    const used = structuredClone(pass.used), tests = pass.tests.filter(test => !skip.includes(test.name));
+    for (const [i, other] of others.entries()) {
+      for (const path in other.used) Object.assign(used[path] ??= {}, other.used[path]);
+      tests.push(...other.tests.filter(test => test.name === more[i]));
+    }
+    return { ...pass, whole: true, used, tests };
+  }
+  const near = all.filter(pass => only ? pass.only === only || !pass.only : !pass.only);
+  return near.length ? near.reduce((a, b) => changesOf(b).length < changesOf(a).length ? b : a) : null;
 }
 
 let work;
@@ -105,7 +122,7 @@ function traced(unit, trace, { tests, seconds }) {
   for (const path of trace.reads.map(short)) if (!path.includes('node_modules/')) reads[path] = content(path);
   // Code that changed under our feet, or that asks for modules by a computed name, says nothing for later.
   const steady = Object.keys(used).every(path => new Code(root).module(path).whole === code.module(path).whole);
-  const pass = { setting, used, reads, seconds, memory: Math.round(trace.memory), clock: trace.clock, tests: tests.map(({ name, seconds, skipped }) => ({ name, seconds, skipped })) };
+  const pass = { file: unit.file, setting, used, reads, seconds, memory: Math.round(trace.memory), clock: trace.clock, tests: tests.map(({ name, seconds, skipped }) => ({ name, seconds, skipped })) };
   return { pass, each: trace.each, lasting: steady && !trace.opaque && !code.blind(used) };
 }
 
@@ -216,7 +233,7 @@ if (mode === 'run') {
   writeFileSync(join(folder, 'results.gz'), gzipSync(JSON.stringify(results)));
 } else if (mode === 'audit') {
   const files = readdirSync(here('tests')).filter(name => name.endsWith('.test.mjs') && (!words.length || words.some(word => name.includes(word))));
-  const units = files.flatMap(name => unitsOf('tests/' + name)).flatMap(unit => { const pass = lookUp(unit); return pass && !pass.changes.length ? [{ ...unit, known: pass.used }] : []; });
+  const units = files.flatMap(name => unitsOf('tests/' + name)).flatMap(unit => { const pass = lookUp(unit); return pass?.whole ? [{ ...unit, known: pass.used }] : []; });
   const { results } = await runAll(units, { tell: ({ unit, failed }) => { for (const { name, message } of failed) console.log(`✖ ${idOf(unit)} › ${name}: ${message}`); } });
   console.log(`${plural(results.filter(result => !result.failed.length).length, 'part')} of ${results.length} passed with every other function throwing.`);
   process.exitCode = results.some(result => result.failed.length) ? 1 : 0;
@@ -224,7 +241,7 @@ if (mode === 'run') {
   loads();
   const files = readdirSync(here('tests')).filter(name => name.endsWith('.test.mjs') && (!words.length || words.some(word => ('tests/' + name).includes(word)))).map(name => 'tests/' + name);
   const units = files.flatMap(unitsOf), found = new Map(units.map(unit => [unit, flags.fresh ? null : lookUp(unit)]));
-  const same = units.filter(unit => found.get(unit)?.changes.length === 0), todo = byRisk(units.filter(unit => !same.includes(unit)), found);
+  const same = units.filter(unit => found.get(unit)?.whole), todo = byRisk(units.filter(unit => !same.includes(unit)), found);
   if (mode !== 'fast' && !bases) console.log('No bases given (--bases or HUMAN_BASES): tests on the built figures are left out.');
   console.log(`${plural(units.length, 'part')} of ${plural(files.length, 'test file')}: ${same.length} passed before on the same code, ${todo.length} to run, about ${minutes(todo.reduce((sum, unit) => sum + expected(unit), 0))} of work.`);
 
