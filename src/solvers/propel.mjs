@@ -55,7 +55,7 @@ function rimReach(human, fit, chair, arms) {
   const share = (angle, lean, lift = 0, out = 0) => {
     const from = new Vector3(shoulder.x, hip.y + span * Math.cos(lean), hip.z + span * Math.sin(lean)), r = rims.r + lift;
     const point = [rims.x + out, fixed.r + r * Math.cos(angle), fixed.z + r * Math.sin(angle)];
-    return rimHand(chair, { point, angle, contact: !lift, grip: lift ? 0 : 1 }, 'left', from, lean, arms).wrist.distanceTo(from) / arm;
+    return rimHand(chair, { point, angle, lift, out, grip: lift ? 0 : 1 }, 'left', from, lean, arms).wrist.distanceTo(from) / arm;
   };
   // Arms that fall short of the shortest useful stroke would push against the air.
   const missing = (Math.max(...[4, 12, 31].map(a => share(a * degree, READY))) - REACH) * arm;
@@ -230,9 +230,9 @@ function elbowOut({ seat: { arms: rest } }, shoulder, lean, wrist, arms, k) {
 
 // Hand on a rim, in the frame of the chair. The rim lies across the palm: the
 // fingers fall outside it and the thumb runs along its top.
-function rimHand(chair, { point, angle, contact, sliding, grip }, side, shoulder, lean, arms) {
+function rimHand(chair, { point, angle, lift, out: aside, grip }, side, shoulder, lean, arms) {
   const { rims } = chair, k = side === 'left' ? 1 : -1, out = new Vector3(0, Math.cos(angle), Math.sin(angle)), along = new Vector3(0, -out.z, out.y), beside = new Vector3(k, 0, 0);
-  const held = new Vector3(...point), free = contact || sliding ? 0 : smooth((.5 - grip) / .5);
+  const held = new Vector3(...point), free = smooth((.5 - grip) / .5) * smooth(Math.hypot(lift, aside) / .02);
   let wrist = held.clone().addScaledVector(out, .06), dir, normal, turned, elbow;
   for (let i = 0; i < 3; i++) {
     elbow = elbowOut(chair, shoulder, lean, wrist, arms, k);

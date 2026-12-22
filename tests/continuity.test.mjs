@@ -62,7 +62,7 @@ test('a push round a corner and the ride in front of it are continuous', () => {
 });
 
 test('people who drive their own wheelchair move without jumps', () => {
-  const plan = planPropel({ rider: human, chair: lowChair, route: [[0, 0], [0, 2]] });
+  const plan = planPropel({ rider: human, chair: lowChair, route: [[0, 0], [0, 1], [1, 1]] });
   smooth('propel', posed(t => evaluatePropel(human, plan, t)), { to: plan.duration, ...holding });
   smooth('chair', t => moved(samplePropelled(plan, t)), { to: plan.duration, fastest: 3 });
 });
