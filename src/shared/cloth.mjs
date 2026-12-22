@@ -176,12 +176,10 @@ export function registerMotion(figure, clothes) {
     if (sleeved.has(level)) return;
     sleeved.add(level);
     for (const hook of clothes) hook.sleeves?.hang(level);
-    state.pockets?.hold(level);
     trunk.note();
     arms.note();
   }
   function release() {
-    if (sleeved.size) state.pockets?.release();
     for (const level of sleeved) for (const hook of clothes) hook.sleeves?.release(level);
     sleeved.clear();
   }

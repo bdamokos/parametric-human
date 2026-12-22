@@ -17,6 +17,7 @@ const registered = new WeakMap();
 // pocket with the hand coming in from the left; heading, how far the hand
 // points towards the front from straight down, in radians; cloth, see below;
 // bag, how deep a hand can go; low, a height the finer piece stays above;
+// inner, the first and last stitch of what is sewn on the piece behind the hand;
 // and tucked, the first and last stitch of a flap on the first piece that goes
 // in with the hand.
 export function declarePocket(figure, pocket) {
@@ -350,7 +351,7 @@ export function faceNormals(points, faces, count) {
 // One pocket at one level of detail: its finer piece of cloth and the shape a
 // hand gives it.
 export function pocketCloth(figure, pocket, cut) {
-  const { level, lining, tucked } = pocket, chart = chartOf(pocket);
+  const { level, lining, tucked, inner } = pocket, chart = chartOf(pocket);
   let total = 0;
   const shells = pocket.shells.map(({ mesh, faces, apart }) => {
     const { attributes } = mesh.geometry, base = total, pattern = cut.get(mesh) ?? attributes.position.array.slice();
@@ -496,7 +497,7 @@ export function pocketCloth(figure, pocket, cut) {
       // A thing on the far side of the body has the same place on the map.
       const hit = shell.find(s, y);
       if (!hit || abs(places[3 * id + 2] - hit.r) > .03) continue;
-      riders.push({ i, m, own, flap: !m && tucked && i >= tucked[0] && i < tucked[1], hidden: false, part: line.near(s, y).d > (own ? 0 : .0045) ? behind : front, s, y });
+      riders.push({ i, m, own, flap: !m && tucked && i >= tucked[0] && i < tucked[1], hidden: false, part: line.near(s, y).d > (own ? 0 : .0045) ? behind : front, sunk: !m && inner && i >= inner[0] && i < inner[1] && line.near(s, y).d < .0045, s, y });
     }
   });
   // Where each rider sits on the net.
@@ -669,13 +670,14 @@ export function pocketCloth(figure, pocket, cut) {
       else for (let i = 0; i < height.length; i++) height[i] = -height[i];
     });
     // The piece in the pattern, against the shell it is tied to.
-    riders.forEach(({ own, hidden, flap, part, s }, n) => {
+    riders.forEach(({ own, hidden, flap, sunk, part, s }, n) => {
       const height = heights[part === front ? 1 : 0];
       let h = 0;
       for (let k = 0; k < 3; k++) h += mix[3 * n + k] * height[span[3 * n + k]];
       // Coarser trims cut the corner of a bulge.
       h += own ? hidden ? -.0012 : 0 : h > 0 ? .06 * h : -.005 * min(1, -h / .003);
       if (flap) h -= .016;
+      if (sunk) h = -.02;
       chart.out(s, v).multiplyScalar(h).toArray(rise, 3 * n);
     });
     const bent = new Float32Array(3 * count), base = new Float32Array(3 * count);
@@ -723,7 +725,7 @@ export function pocketCloth(figure, pocket, cut) {
   const arrays = (name = 'position') => shells.map(({ attributes }) => attributes[name].array);
   const touch = name => { for (const { attributes } of shells) attributes[name].needsUpdate = true; };
   let laid = false, shownNow = false;
-  const saved = new Float32Array(3 * riders.length), shaded = new Float32Array(3 * riders.length), at = Uint32Array.from(riders, r => 3 * r.i), on = Uint8Array.from(riders, r => r.m), leading = Uint8Array.from(riders, r => +(r.part === front));
+  const saved = new Float32Array(3 * riders.length), shaded = new Float32Array(3 * riders.length), at = Uint32Array.from(riders, r => 3 * r.i), on = Uint8Array.from(riders, r => r.m), leading = Uint8Array.from(riders, r => +(r.part === front && !r.sunk));
   const back = Uint8Array.from(vertices, v => +!v.back), lined = Uint8Array.from(vertices, v => +!v.lined);
   function attach() {
     if (patch.parent) return;

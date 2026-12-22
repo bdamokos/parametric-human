@@ -197,7 +197,7 @@ function triangleField(faces, points) {
 // shell, its lining, a placket and a pocket all move as one thickness. A shirt
 // front sewn into a coat rides along behind it, but gives it no shape.
 const slots = 9;
-function net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1]) {
+function net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], undone = closed && !closed.fastened) {
   const parts = [...meshes, ...riders].map(mesh => {
     const array = cut.get(mesh), ids = [];
     for (let i = 0; i < array.length / 3; i++) if (array[3 * i + 1] < top && !isArm(mesh, i)) ids.push(i);
@@ -233,7 +233,7 @@ function net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1]) {
   const radius = i => Math.hypot(rest[3 * i], rest[3 * i + 2] - axis);
   // The bodice that parted fronts leave behind stays on the body.
   const bodice = new Float32Array(count);
-  if (closed) for (let m = 0, i = 0; m < parts.length; m++) for (const id of parts[m].ids) {
+  if (undone) for (let m = 0, i = 0; m < parts.length; m++) for (const id of parts[m].ids) {
     const x = rest[3 * i], moved = Math.abs(x - closed.get(parts[m].mesh)[3 * id]);
     if (rest[3 * i + 2] > axis) bodice[i] = smoothstep(rest[3 * i + 1] - belt, -.05, -.02)
       * (1 - smoothstep(Math.abs(x), .05, .09)) * (1 - smoothstep(moved, .001, .01));
@@ -516,6 +516,7 @@ function fullness(cloth, cols) {
 }
 
 function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}) {
+  const undone = closed && !closed.fastened;
   const { skeleton, bones } = figure;
   const garments = figure.lod[level].filter(isGarment);
   // The shirt in the opening of a coat stays tucked in on the body, and only
@@ -536,7 +537,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   };
   if (!inner.length || !top.length) return null;
   // A tucked top ends at the waistband and has nothing beneath it.
-  const cloth = net(top, skirt || closed ? [] : garments.filter(m => shirts.has(m)), belt, isArm, cut, closed, skirt ? belt - .02 : undefined);
+  const cloth = net(top, skirt || undone ? [] : garments.filter(m => shirts.has(m)), belt, isArm, cut, closed, skirt ? belt - .02 : undefined);
   if (!cloth) return null;
   const { parts, count, faced: sewn, rest, trims, near, share, tucked, bodice, samples, outward, corners, mix, pattern, cols, straight, edges, ring, cells } = cloth;
   const under = innerSurface(inner, cloth.bottom - .46, belt + blend[1], cut, isArm), size = pattern.length / 3;
@@ -1100,14 +1101,14 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     const q = 3 * i, behind = tucked[i];
     carry(i, behind);
     // With the front undone, an allowance stays on the body.
-    const stay = closed ? Math.max(behind, bodice[i]) : i < sewn ? 0 : 1 - seated;
+    const stay = undone ? Math.max(behind, bodice[i]) : i < sewn ? 0 : 1 - seated;
     if (stay) for (let a = q; a < q + 3; a++) placed[a] = lerp(placed[a], points[a], stay);
   }
 
   // In a pose the cloth only moves a little further. Each stitch takes the shift
   // of the nodes around it and the small turn of their face.
   const shift = new Float64Array(3 * size), twist = new Float64Array(3 * size), stirred = new Uint8Array(size), uneven = new Uint8Array(size);
-  const follows = Float32Array.from({ length: count }, (_, i) => closed ? 1 - Math.max(tucked[i], bodice[i]) : +(i < sewn));
+  const follows = Float32Array.from({ length: count }, (_, i) => undone ? 1 - Math.max(tucked[i], bodice[i]) : +(i < sewn));
   function shifted() {
     stirred.fill(0);
     for (let j = 0, k = 0; j < size; j++, k += 3) {
@@ -1311,7 +1312,7 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
         states[lap]?.lay();
         states[lap]?.settle();
       }
-      if (!(key in nets)) nets[key] = contact(figure, level, panels, part(cut), cut);
+      if (!(key in nets)) nets[key] = contact(figure, level, panels, part(cut), part.closed ?? cut);
       states[key] ??= nets[key]?.();
       if (!swinging) states[key]?.lay();
       states[key]?.settle(moving);

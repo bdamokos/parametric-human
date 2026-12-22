@@ -168,7 +168,7 @@ export function finishBlock({ fit, spec, coarse, main, trim, grid, family, waist
   }
   function stitch(length, path, flip = false) {
     const count = Math.ceil(length / (coarse ? .012 : .0037)) * 2;
-    grid(1, count, (u, v) => {
+    return grid(1, count, (u, v) => {
       const crown = coarse || round(v * count) % 2;
       return path(u, v, crown ? thread : edge, crown ? .00064 : .00008);
     }, flip);
@@ -219,8 +219,10 @@ export function finishBlock({ fit, spec, coarse, main, trim, grid, family, waist
       }
       if (leg.sign < 0) {
         const watch = (u, v, lift, color) => at(.224 + .275 * u, waist + .018 + .005 * u + .027 * v, lift, color);
-        panel(7, 5, (u, v) => watch(u, v, .0014 + .0018 * (1 - v), v ? light : dark));
-        stitch(.049, (u, v, color, lift) => watch(v, .12 + .035 * u, .0034 + lift, color));
+        const [first] = panel(7, 5, (u, v) => watch(u, v, .0014 + .0018 * (1 - v), v ? light : dark));
+        const [, end] = stitch(.049, (u, v, color, lift) => watch(v, .12 + .035 * u, .0034 + lift, color));
+        // It is sewn on the piece behind the hand.
+        leg.watch = [first, end];
       }
       // A shaped back yoke runs all the way to the centre seam.
       const yoke = (u, v, lift, color) => at(1 + 1.5 * v, waist + .026 + .031 * v + .006 * u, lift, color);

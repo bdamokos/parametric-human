@@ -283,7 +283,7 @@ export function createPocketHands(figure, options = {}) {
           parted.set(mesh, shape);
         }
         return parted;
-      }, { key });
+      }, { key, closed: Object.assign(new Map(cut), { fastened: true }) });
     },
     show(level) { for (const { spec } of active) clothFor(spec.pocket, level).show(); },
     hide() { for (const cloth of cloths.values()) cloth.hide(); },
@@ -291,8 +291,6 @@ export function createPocketHands(figure, options = {}) {
       for (const cloth of [...cloths.values()].reverse()) cloth.lift();
       for (const cloth of [...asides.values()].flat().reverse()) cloth.lift();
     },
-    hold() {},
-    release() {},
   };
 
   function restoreBones() {

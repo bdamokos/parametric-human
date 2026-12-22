@@ -93,6 +93,7 @@ export function pantsShell({ figure, body, fit, spec, level, simple, own, main, 
       for (let i = 2; i < cols; i++) indices.push(end, end + i - 1, end + i);
       cords.push({ start, sides: cols + 1, rings: count + 1 });
     }
+    return [start, positions.length / 3];
   }
   finishBlock({ fit, spec, coarse, main, trim, grid, family: figure.meta.family, waistWidth: rim.width });
   const geometry = own(new BufferGeometry());
@@ -107,7 +108,7 @@ export function pantsShell({ figure, body, fit, spec, level, simple, own, main, 
   const mesh = bindGarment(figure, geometry, material, { lod: level });
   const front = frontPocket(spec);
   if (front) for (const leg of fit.legs) declarePocket(figure, {
-    ...front, side: leg.side, slot: 'bottom', level, shells: [{ mesh, faces: shellFaces }], lining: main.clone().lerp(new Color('#8d8778'), .4),
+    ...front, side: leg.side, slot: 'bottom', level, shells: [{ mesh, faces: shellFaces }], inner: leg.watch, lining: main.clone().lerp(new Color('#8d8778'), .4),
     axis: { x: .55 * leg.hip.x, z: leg.hip.z - .005 }, top: fit.belt - .004,
     mouth: front.mouth.map(([t, d]) => cut(leg, t, { d }).p.toArray()),
   });
