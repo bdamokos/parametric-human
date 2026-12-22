@@ -17,7 +17,7 @@ const blinks = [0, .35, .7, 1];
 const stacks = [
   {}, { expr_lid_tighten: 1 }, { expr_smile_duchenne: 1 }, { expr_lid_tighten: 1, expr_smile_duchenne: 1 },
   { expr_lid_tighten: 1, expr_smile_duchenne: 1, expr_nose_wrinkle: 1, expr_brow_furrow: 1 },
-  { expr_upper_lid_raise: 1, expr_brow_raise: 1 }, { smile: 1, expr_upper_lip_raise_l: 1, expr_upper_lip_raise_r: 1 },
+  { expr_upper_lid_raise: 1, expr_brow_raise: 1, expr_inner_brow_raise: 1 }, { smile: 1, expr_upper_lip_raise_l: 1, expr_upper_lip_raise_r: 1 },
 ];
 const gazes = [-eyeAim.yaw, 0, eyeAim.yaw].flatMap(yaw => [-eyeAim.up, 0, eyeAim.down].map(pitch => ({ yaw, pitch })));
 const builds = [{}, { face_narrow: 1, adult_age: 1 }, { face_soft: 1, body_fat_soft: 1 }];

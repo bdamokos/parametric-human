@@ -112,6 +112,30 @@ for (const file of folder ? await readdir(folder) : []) {
     assert.ok(bite[front(rest[2])].length() < 1e-6, 'upper teeth moved with the lower jaw');
     assert.ok(Math.min(...bite.map(p => p.y)) < -.018 && tip[front(rest[3])].y < -.015,
       'lower teeth and tongue tip should descend together');
+
+    // A raised brow whose inner end stays low is a glare. The skin goes along.
+    const eye = h.meta.eyes.l, side = p => p.x > 0, inner = (p, i) => side(rest[0][i]) && rest[0][i].x < .02;
+    const shift = morphs => {
+      h.setPose({ morphs });
+      return snapshot()[0].map((p, i) => p.sub(rest[0][i]).y);
+    };
+    const at = (values, pick) => values.filter((_, i) => pick(rest[0][i], i)).reduce((sum, v, _, { length }) => sum + v / length, 0);
+    const arch = (p, i) => side(p) && p.x > .035 && p.x < .05;
+    const outerUnit = shift({ expr_brow_raise: 1 }), innerUnit = shift({ expr_inner_brow_raise: 1 });
+    assert.ok(at(outerUnit, arch) > .004 && at(outerUnit, inner) > .001, 'outer raise');
+    assert.ok(at(innerUnit, inner) > .003 && at(innerUnit, arch) < .5 * at(innerUnit, inner), 'inner raise');
+    assert.ok(Math.abs(at(outerUnit, arch) + at(innerUnit, arch) - at(outerUnit, inner) - at(innerUnit, inner)) < .002, 'both raises tilt the brows');
+    const card = rest[0].filter(side), level = pick => Math.min(...card.filter(pick).map(p => p.y));
+    assert.ok(level(p => p.x < .015) > level(p => p.x > .05) - .003, 'the brows frown at rest');
+    const body = feature('body'), { position } = body.geometry.attributes, p = new Vector3();
+    h.setPose({});
+    const patch = [];
+    for (let i = 0; i < position.count; i++) {
+      p.fromBufferAttribute(position, i);
+      if (Math.abs(p.x) < .02 && p.z > eye[2] && Math.abs(p.y - eye[1] - .035) < .006) patch.push([i, body.getVertexPosition(i, new Vector3()).y]);
+    }
+    h.setPose({ morphs: { expr_brow_raise: 1, expr_inner_brow_raise: 1 } });
+    assert.ok(patch.length > 4 && patch.every(([i, y]) => body.getVertexPosition(i, p).y - y > .002), 'the forehead stayed put');
     h.setLOD(1);
     assert.ok(parts.every(mesh => !mesh.visible));
     h.dispose();

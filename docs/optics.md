@@ -1,6 +1,6 @@
 # Eyes, lids and brows
 
-`pupilSize` sets the pupil radius as a fraction of the iris radius before refraction. Both the recipe and pose accept 0.15–0.85 inclusive. A pose overrides the recipe (default 0.45) for one frame. Read `figure.state.pupilSize` for the current ratio.
+`pupilSize` is the share of the visible iris that the pupil fills, as seen from the front. Both the recipe and pose accept 0.15–0.85 inclusive. A pose overrides the recipe (default 0.45) for one frame. Read `figure.state.pupilSize` for the current ratio.
 
 ```js
 import { assembleHuman } from 'parametric-human';
@@ -18,43 +18,58 @@ figure.setPose({ eyes: { pitch: 16 } }); // returns to 0.38
 
 Both eyes share `pupilSize` but aim independently. Dilation compresses the pigment inside a fixed iris boundary. For a light response, supply the ratio each frame.
 
-## Detail levels
+`irisHex` sets the hue. Its lightness and purity are brought into the range of living irises, so a vivid swatch still gives a believable eye. Dark irises keep their fibres, and light ones get a brown ring round the pupil.
 
-| Setting | Visible eye surfaces |
+## One eye for every renderer
+
+[`anatomy.mjs`](../src/optics/anatomy.mjs) describes the eye in closed form: a scleral sphere of 12 mm radius, a corneal dome of 7.8 mm on a limbus 11.5 mm across, and a shallow iris 3.2 mm below the corneal apex. The live shader, the lid solver, the tear film and the layers for offline renderers all evaluate that surface.
+
+In WebGL the eye is a single opaque mesh. Its shader bends the view ray at the cornea, follows it to the iris and lights what it finds there, including the light that the cornea gathers on the far side of the iris. The pupil shifts and narrows as it does behind a real cornea when the eye turns away. The eye needs no transmission pass, so nothing else in the scene is drawn twice.
+
+| Setting | What you see |
 | --- | --- |
-| Low, LOD1, or `detail.textures: false` | Moving painted rings on the original spherical meshes, without additional eye draws |
-| Standard, LOD0 with textures | Sclera, recessed iris and pupil, clear corneal dome, curved wet margins on textured bases |
-| Studio, LOD0 with textures | Finer optical surfaces plus individually curved and tapered lash and brow fibres on textured bases |
+| Low, LOD1, or `detail.textures: false` | Painted iris and pupil on the bulging globe, behind the same lids |
+| Standard, LOD0 | Refracting cornea, iris fibres, limbus and vessels, the lining of the lids with the caruncle and the tear film, individual lashes |
+| Studio, LOD0 | A quarter more lashes, individual brow hairs and lids on the subdivided skin |
 
-The aspheric cornea and recessed iris stay within the eye sphere through every gaze rotation. The corneal apex touches the sphere. The opening in the sclera changes only the assembled figure’s index, leaving the decoded base reusable.
+## Lids
 
-Polar UVs follow the moving iris. Both eyes sample the same pigment map at different angles. A small environment map supplies corneal and lid highlights.
+The lids slide on the turning eye at every quality and both LODs. The upper lid follows vertical gaze, the lower lid follows less, and the bulge of the cornea lifts the lid that covers it. Blinks meet at one line, whatever else the face does. The result depends on the pose alone, so the same pose always gives the same lids.
 
-At `standard` or `studio` quality on textured bases, the upper lids follow vertical gaze at both LODs. Looking down uses each eye’s remaining blink range. Looking up raises both lids, fading as either eye closes.
+[The lid tests](../tests/lid-contact.test.mjs) combine four blink phases with seven stacks of expressions and nine gaze directions at the limits of the eye. They cover both LODs, `standard` and `studio` skin, and three builds. No face of a lid enters the eye and the lids never cross.
 
-At LOD0 the lid curves follow the skin through expressions and subdivision. Wet margins narrow during blinks. Studio lashes roll with the lids and brow roots follow the skin.
+`figure.updateOptics(entry, binocular)` moves lids, lashes and pupils for a face that is driven outside `setPose`.
 
-## Lid clearance
+## Brows and cheeks
 
-| Minimum sampled lid clearance | Female | Male |
-| --- | ---: | ---: |
-| LOD0 | 0.22 mm | 0.19 mm |
-| LOD1 | 0.08 mm | 0.01 mm |
+| Target | Muscles (FACS) | What moves |
+| --- | --- | --- |
+| `expr_inner_brow_raise` | Inner frontalis (AU1) | Inner ends of the brows and the middle of the forehead |
+| `expr_brow_raise` | Outer frontalis (AU2) | Arch and tail of the brows. The inner ends follow by less than half |
+| `expr_brow_furrow` | Corrugator (AU4) | Brows down and together |
+| `expr_smile_duchenne` | Zygomaticus and orbicularis (AU12 + AU6) | Corners of the mouth, cheeks and lower lids |
 
-Blender measures the gap to the eye sphere on standard builds at rest and at four weights on each of six lid targets.
+Use both raises together for surprise or interest. The inner raise alone looks sad or worried, and the outer raise alone sceptical. Skin slides over the forehead as the brows rise.
 
-## Capture and rendering
+## Rendering offline
 
-For offline capture, call `setPose`, update world matrices and traverse visible meshes, including rigid meshes parented to bones. Use `getVertexPosition` followed by `matrixWorld` for both rigid and skinned surfaces. Geometry, vertex colours, UVs and image pixels are available before drawing.
+Parts of the eye bring their own meshes for renderers that trace light. `mesh.userData.film.meshes()` returns them for the current pose, and `mesh.userData.film.hidden` tells that they replace the live mesh. [`surfaces.mjs`](../scripts/studio/surfaces.mjs) visits every surface of a figure in this way:
+
+```js
+eachSurface(figure, mesh => write(mesh.geometry, mesh.matrixWorld, mesh.material));
+```
 
 | Material | Renderer treatment |
 | --- | --- |
-| `Human_eyes` | Imported sclera or complete painted globe at low detail |
-| `Human_iris` | Multiply the linear colour map by the vertex colours. Keep specular reflection weak |
-| `Human_cornea` | White, transmission 1, IOR 1.376, roughness 0.055. Let direct light reach the iris through the cap |
-| `Human_waterline` | Tinted wet margin, IOR 1.336, clear coat with roughness 0.06 |
-| `Human_lash_fibres`, `Human_brow_fibres` | Opaque tapered geometry with per-strand vertex colours |
+| `Human_cornea` | Clear glass, IOR 1.3375, which stands in for the front and back of the cornea. Let lamps through it |
+| `Human_sclera` | Colour map with an alpha edge at the limbus. Slight subsurface scattering, no shine of its own |
+| `Human_iris` | Colour map times vertex colours, with a normal map and 0.12 mm of displacement |
+| `Human_pupil` | Black |
+| `Human_waterline` | Moist lining. Vertex colours with alpha |
+| `Human_tear` | Water, IOR 1.3375, no shadow |
+| `Human_lash_fibres`, `Human_brow_fibres` | Opaque tapered hairs with vertex colours |
+| `Human_eyes` | The painted globe of `low` and LOD1 |
 
-Three.js approximates transmission in screen space with a 2 mm thickness. Offline renderers can refract through the gap between surfaces. A small, low frontal light puts a catchlight under the upper lid. `figure.dispose()` releases the generated geometry, materials and maps.
+At other levels traverse the visible meshes as usual. Use `getVertexPosition` followed by `matrixWorld` for both rigid and skinned surfaces.
 
-The [optics tests](../tests/optics.test.mjs) check control bounds, frame reset and resource ownership. Set `HUMAN_BASES=build` to include ray tracing, swept radius, gaze, blink, brow motion and LOD1 pupil rings.
+A small, low frontal light puts a catchlight under the upper lid. `figure.dispose()` releases the generated geometry, materials and maps.

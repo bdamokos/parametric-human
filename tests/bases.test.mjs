@@ -61,11 +61,14 @@ function openings({ geometry: { index: { array } } }) {
 // Shares of the stature in the ANSUR II survey, as mean and standard deviation.
 // docs/anthropometry.md explains the sample and the conversion to joint centres.
 const survey = {
-  female: { shoulderHeight: [.7992, .0086], upperarm: [.1604, .0064], lowerarm: [.1555, .0051], hand: [.1081, .0038],
+  female: { eyeHeight: [.9332, .0045], shoulderHeight: [.7992, .0086], upperarm: [.1604, .0064], lowerarm: [.1555, .0051], hand: [.1081, .0038],
     thigh: [.2329, .0101], calf: [.2437, .0095], fingertipHeight: [.3752, .0117], span: [1.0066, .0232] },
-  male: { shoulderHeight: [.8007, .0096], upperarm: [.1622, .0061], lowerarm: [.1609, .0051], hand: [.1081, .0038],
+  male: { eyeHeight: [.9350, .0049], shoulderHeight: [.8007, .0096], upperarm: [.1622, .0061], lowerarm: [.1609, .0051], hand: [.1081, .0038],
     thigh: [.2334, .0115], calf: [.2372, .0076], fingertipHeight: [.3695, .0122], span: [1.0262, .0235] },
 };
+
+// Distance between the pupils in the same survey, in metres.
+const pupils = { female: [.0602, .0032], male: [.0633, .0031] };
 
 // The same shares, measured on a figure. The hand ends at the skin of the fingertip.
 function proportions(human) {
@@ -81,7 +84,7 @@ function proportions(human) {
   const upperarm = gap('upperarm_l', 'lowerarm_l'), lowerarm = gap('lowerarm_l', 'hand_l'), span = tip.x - right;
   human.setPose({ surfaceY: 0 });
   const shoulderHeight = at(bones.upperarm_l).y;
-  const metres = { shoulderHeight, upperarm, lowerarm, hand, thigh: gap('thigh_l', 'calf_l'), calf: gap('calf_l', 'foot_l'),
+  const metres = { eyeHeight: at(bones.eye_l).y, shoulderHeight, upperarm, lowerarm, hand, thigh: gap('thigh_l', 'calf_l'), calf: gap('calf_l', 'foot_l'),
     fingertipHeight: shoulderHeight - upperarm - lowerarm - hand, span };
   return Object.fromEntries(Object.entries(metres).map(([name, value]) => [name, value / human.meta.nativeHeight]));
 }
@@ -123,6 +126,8 @@ for (const file of files) {
       // 95% of adults lie within two standard deviations.
       assert.ok(Math.abs(z) < 2, `${name} is ${share.toFixed(4)} of the stature, ${z.toFixed(1)} standard deviations from the survey`);
     }
+    const { l, r } = meta.eyes, [mean, deviation] = pupils[meta.family], apart = Math.abs(l[0] - r[0]);
+    assert.ok(Math.abs(apart - mean) < deviation, `the pupils are ${1e3 * apart} mm apart`);
   });
 
   test(file + ' rejects tampering', () => {

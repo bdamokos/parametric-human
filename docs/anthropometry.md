@@ -7,7 +7,7 @@ The builder sets arm lengths and shoulder placement from adult measurements. The
 | Source | Sample | Used for |
 | --- | --- | --- |
 | P. de Leva (1996), *Adjustments to Zatsiorsky-Seluyanov's segment inertia parameters*, J. Biomechanics 29(9), 1223–1230, Tables 2 and 4 | 15 women (mean 1.735 m) and 100 men (mean 1.741 m) | Upper arm, forearm, depth of the shoulder joint |
-| [ANSUR II](https://www.openlab.psu.edu/ansur2/) (2012), public data | 975 women and 2,817 men in the US Army who reported their race as White only | Hand length, shoulder breadth and eight comparisons with the assembled bases |
+| [ANSUR II](https://www.openlab.psu.edu/ansur2/) (2012), public data | 975 women and 2,817 men in the US Army who reported their race as White only | Hand length, shoulder breadth, the place of the eyes and nine comparisons with the assembled bases |
 
 The ANSUR II subset follows the population sampled by de Leva. Limb proportions vary across populations. Use [variants](building.md#adding-a-family) for other proportions.
 
@@ -42,6 +42,7 @@ Survey columns give the mean ± one standard deviation as a fraction of stature.
 
 | Share of stature | Female survey | Female base | Male survey | Male base |
 | --- | ---: | ---: | ---: | ---: |
+| Height of the eyes | 0.933 ± 0.005 | 0.935 | 0.935 ± 0.005 | 0.937 |
 | Height of the shoulder joint | 0.799 ± 0.009 | 0.804 | 0.801 ± 0.010 | 0.807 |
 | Upper arm | 0.160 ± 0.006 | 0.159 | 0.162 ± 0.006 | 0.162 |
 | Forearm | 0.155 ± 0.005 | 0.152 | 0.161 ± 0.005 | 0.154 |
@@ -50,6 +51,8 @@ Survey columns give the mean ± one standard deviation as a fraction of stature.
 | Lower leg | 0.244 ± 0.009 | 0.238 | 0.237 ± 0.008 | 0.252 |
 | Height of the fingertips, arms straight down | 0.375 ± 0.012 | 0.386 | 0.369 ± 0.012 | 0.383 |
 | Arm span | 1.007 ± 0.023 | 1.018 | 1.026 ± 0.024 | 1.055 |
+
+The pupils stand 61.7 mm apart on the female base and 63.6 mm on the male. The survey gives 60.2 ± 3.2 mm and 63.3 ± 3.1 mm.
 
 [The base tests](../tests/bases.test.mjs) allow two survey standard deviations per measure on each standard base. Arm span uses outstretched arms.
 
