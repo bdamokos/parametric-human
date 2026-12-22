@@ -69,7 +69,9 @@ function build(model, mesh) {
   const toHand = model.toHand.clone().multiply(mesh.bindMatrix), p = new Vector3();
   const weld = new Map(), ids = new Int32Array(points.length / 3).fill(-1);
   const position = [], slot = [], weight = [], region = [], link = [], sources = [];
-  for (let i = 0; i < ids.length; i++) {
+  // Refined skin adds points in between. The hand itself is enough.
+  const { fullIndex, sourceIndex, sourceVertexCount = ids.length } = geometry.userData;
+  for (let i = 0; i < sourceVertexCount; i++) {
     let own = 0;
     for (let k = 0; k < 4; k++) if (slots.get(skinIndex.getComponent(i, k)) > 0 || skinIndex.getComponent(i, k) === model.skeleton.bones.indexOf(model.hand)) own += skinWeight.getComponent(i, k);
     if (own < .5) continue;
@@ -101,7 +103,7 @@ function build(model, mesh) {
     region.push(share[digit] > .5 ? digit : PALM);
     link.push(share[digit] > .5 ? links.indexOf(Math.max(...links)) : -1);
   }
-  const { array } = geometry.userData.fullIndex ?? geometry.index, faces = [], seen = new Set();
+  const { array } = fullIndex ?? sourceIndex ?? geometry.index, faces = [], seen = new Set();
   for (let k = 0; k < array.length; k += 3) {
     const f = [ids[array[k]], ids[array[k + 1]], ids[array[k + 2]]];
     if (f.some(i => i < 0) || new Set(f).size < 3) continue;
