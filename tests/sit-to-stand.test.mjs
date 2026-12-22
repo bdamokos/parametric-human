@@ -187,4 +187,18 @@ for (const family of folder ? ['male', 'female'] : []) {
       }
     });
   }
+  // Slack cloth under the thighs once carried a sitter in jeans 4 cm above the seat.
+  test(family + ' sits as low in jeans or chinos as in a skirt', () => {
+    const height = bottom => {
+      const human = figure('athletic', [bottom]), plan = planSitToStand({ skeleton: human.skeleton, direction: 'sit' });
+      const read = () => evaluateSitToStandPose(human.skeleton, plan, plan.duration) && human.bones.pelvis.getWorldPosition(new Vector3()).y;
+      const y = read();
+      // The seat does not depend on the pose before.
+      evaluateSitToStandPose(human.skeleton, plan, .4 * plan.duration);
+      assert.ok(Math.abs(read() - y) < 1e-5);
+      return y;
+    };
+    const skirt = height('a_line_skirt');
+    for (const bottom of ['jeans', 'chinos']) assert.ok(height(bottom) - skirt < .026, bottom + ' sits ' + (height(bottom) - skirt) + ' higher');
+  });
 }

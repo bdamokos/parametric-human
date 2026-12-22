@@ -18,27 +18,37 @@ function sleeveGrain(figure, side) {
 
 // A second set of UVs keeps the stripe edges sharp across large triangles
 // while the knitted relief keeps its own scale. Leave a plain upper yoke.
-export function breton({ geometry, mesh, own, level, simple, main, trim, figure, shoulder, inset }) {
-  const { position, color } = geometry.attributes;
+export function breton({ geometry, mesh, tail, own, level, simple, main, trim, figure, shoulder, inset, belt }) {
   const sleeves = ['l', 'r'].map(side => sleeveGrain(figure, side));
-  const uv = [], p = new Vector3();
+  const p = new Vector3();
   const dye = (d, edge) => edge < .014 || (d > .052 && (d - .052) % .034 < .012) ? trim : main;
-  for (let i = 0; i < position.count; i++) {
-    p.fromBufferAttribute(position, i);
-    const arm = MathUtils.smoothstep(Math.abs(p.x) - shoulder.x, -.008, .06);
-    const d = MathUtils.lerp(shoulder.y - p.y, sleeves[Number(p.x < 0)](p), arm);
-    if (simple) {
-      // Wider repeats survive the lower vertex density of untextured cloth.
-      const c = dye(d * .5, inset[i]);
-      color.setXYZ(i, c.r, c.g, c.b);
-    } else {
-      uv.push(inset[i] / .032, d / .512);
-      const shade = inset[i] < .003 ? .58 : 1;
-      color.setXYZ(i, shade, shade, shade);
+  function stripes({ geometry }, edge, sleeve = () => 0) {
+    const { position, color } = geometry.attributes, uv = [];
+    for (let i = 0; i < position.count; i++) {
+      p.fromBufferAttribute(position, i);
+      const arm = sleeve(p), from = edge(i);
+      const d = MathUtils.lerp(shoulder.y - p.y, arm && sleeves[Number(p.x < 0)](p), arm);
+      if (simple) {
+        // Wider repeats survive the lower vertex density of untextured cloth.
+        const c = dye(d * .5, from);
+        color.setXYZ(i, c.r, c.g, c.b);
+      } else {
+        uv.push(from / .032, d / .512);
+        const shade = from < .003 ? .58 : 1;
+        color.setXYZ(i, shade, shade, shade);
+      }
     }
+    if (!simple) geometry.setAttribute('uv1', new Float32BufferAttribute(uv, 2));
   }
+  // The stripes run on across the waist down to the hem.
+  const { position } = geometry.attributes, hip = (x, y) => Math.abs(x) < 1.4 * shoulder.x && y < belt + .13;
+  stripes(mesh, i => hip(position.getX(i), position.getY(i)) ? .03 : inset[i],
+    ({ x, y }) => hip(x, y) ? 0 : MathUtils.smoothstep(Math.abs(x) - shoulder.x, -.008, .06));
+  const { array } = tail.geometry.attributes.position;
+  let low = Infinity;
+  for (let i = 1; i < array.length; i += 3) low = Math.min(low, array[i]);
+  stripes(tail, i => Math.min(.03, array[3 * i + 1] - low));
   if (simple) return;
-  geometry.setAttribute('uv1', new Float32BufferAttribute(uv, 2));
   if (level) return; // Both levels share the material.
   const pixels = new Uint8Array(16 * 1024 * 4);
   for (let j = 0; j < 1024; j++) for (let i = 0; i < 16; i++) {

@@ -15,10 +15,12 @@ export function block({ figure, recipe, geometry, body, belt, inset, shoulder },
   const rise = belt - hip.y, thigh = hip.distanceTo(knee);
   const length = rise + pattern.drop * thigh;
   const points = fittedPositions(body), arm = armTest(figure, body);
+  // A short hem ends above the fullest part of the seat.
+  const reach = pattern.short ? length + .025 : .32;
   let breadth = 0, lap = 0, seat = 0;
   for (let i = 0; i < points.length / 3; i++) {
     const d = belt - points[3 * i + 1];
-    if (d < .071 || d > .32 || arm(i)) continue;
+    if (d < .071 || d > reach || arm(i)) continue;
     const t = max(0, d - rise) / thigh;
     const x = abs(points[3 * i]) - t * (knee.x - hip.x);
     const z = points[3 * i + 2] - lerp(hip.z, knee.z, t);
@@ -185,6 +187,7 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
     open: smoothstep(d, .083, .161), below: smoothstep(d, thumb + .005, thumb + .033) }));
   const shade = shader(geometry, stitches.map(({ i }) => i)), swings = hipSwings(mesh.skeleton);
   return {
+    mesh,
     update() {
       // The bodice grain is assigned after the extension is installed.
       if (!grainMatched) {

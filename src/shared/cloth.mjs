@@ -142,7 +142,8 @@ export const contactSurfaces = new WeakMap();
 // All levels with the clothes as they were cut, by skeleton.
 export const wornLevels = new WeakMap();
 // A solver that moves the bones can lay the clothes over them as they stand, by
-// skeleton: lay() before it places the arms, sleeves() when they are in place.
+// skeleton: sit() before it measures the seat, lay() before it places the arms
+// and sleeves() when they are in place.
 export const drapes = new WeakMap();
 
 // The level of detail on display.
@@ -151,7 +152,7 @@ const trunkBone = /^(pelvis|spine|thigh|calf|foot)/, armBone = /^(clavicle|upper
 
 export function registerMotion(figure, clothes) {
   const panels = [], { skeleton } = figure, layers = layerContact(figure, panels);
-  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, ahead };
+  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead };
   motionStates.set(figure, state);
   contactSurfaces.set(skeleton, figure.lod[0]);
   wornLevels.set(skeleton, { lod: figure.lod, cut: layers.cut });
@@ -209,6 +210,10 @@ export function registerMotion(figure, clothes) {
     else if (arms.turned()) release();
     sleeves(level);
   }
+  // Trousers as the seat presses them in this pose, or as they were cut.
+  function sit(pressed = true) {
+    for (const hook of clothes) if (hook.sit) (pressed ? hook.sit : hook.update)();
+  }
   // Every fold solved at fixed poses, in short steps.
   function* ahead(level) {
     for (const { sleeves } of clothes) yield* sleeves?.ahead?.(level) ?? [];
@@ -218,6 +223,11 @@ export function registerMotion(figure, clothes) {
   drapes.set(skeleton, { lay, sleeves() {
     driveHelpers();
     sleeves(shownLevel(figure));
+  }, sit() {
+    state.owner?.restore();
+    driveHelpers();
+    restore();
+    sit();
   } });
   return {
     drape,

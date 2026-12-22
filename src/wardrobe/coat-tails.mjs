@@ -31,6 +31,8 @@ const patterns = {
   hoodie: { drop: .011, ease: .003, softness: .18, bias: .44, ribbed: true },
   oxford: { drop: .18, ease: .002, softness: .70, bias: -.91 },
   camp: { drop: .11, ease: .008, softness: .69, bias: .67, vents: pair(PI / 2, .67, .045) },
+  jersey: { short: true, drop: -.02, ease: .002, softness: .36, bias: .62 },
+  sweater: { short: true, drop: -.05, ease: .003, softness: .2, bias: -.5, ribbed: true },
 };
 
 // A short ridge with a shaded trough on its slack side. Carry the
@@ -92,7 +94,7 @@ function courses(style, pattern, length, fine) {
   for (const vent of pattern.vents ?? []) rows.add(vent.start * length);
   const rib = style === 'cardigan' ? .026 : 0;
   if (rib) for (const n of [-.006, -.002, 0, .003]) rows.add(length - rib + n);
-  const thickness = style === 'oxford' || style === 'camp' ? .002 : .0035;
+  const thickness = /^(oxford|camp|jersey)$/.test(style) ? .002 : .0035;
   return [...rows].sort((a, b) => a - b).map(d => ({ d, rib: d >= length - rib && rib > 0 }))
     .concat({ d: length - .0003, turn: thickness * .47 }, { d: length - .002, turn: thickness },
       { d: length - .011, turn: thickness + .0007 });
@@ -126,7 +128,7 @@ function join(rim, first, indices) {
   }
 }
 
-function panel(ctx, style) {
+function panel(ctx, style, extras) {
   const { own, figure, geometry: upper, mesh, level, simple, main, trim, belt } = ctx;
   const fitted = style === 'blazer' && figure.meta.family === 'female';
   const tailored = style === 'peacoat' || (style === 'blazer' && !ctx.spec.dinner);
@@ -136,7 +138,7 @@ function panel(ctx, style) {
   const tensionAt = tension(pattern, length);
   // Where a full hip approaches the hanging forearm, take the slack
   // out of the side body. Release it above the pocket and below the ribcage.
-  const pinch = style === 'hoodie' ? MathUtils.clamp(fit.waist.width - ctx.shoulder.x - .004, 0, .013) : 0;
+  const pinch = pattern.ribbed ? MathUtils.clamp(fit.waist.width - ctx.shoulder.x - .004, 0, .013) : 0;
   // The canvas behind a tailored front bridges short waist creases.
   // Keep the draw at the side seams, pocket ends and vents.
   const pull = tailored ? (a, d) => tensionAt(a, d) * (1 - .92 * smoothstep(cos(a), .46, .83)
@@ -144,7 +146,7 @@ function panel(ctx, style) {
     : pinch ? (a, d) => tensionAt(a, d) - pinch * sin(a) ** 4 * bell(d / .034) : tensionAt;
   waistSeam(ctx, fit, pull);
   const fine = !simple && !level, cols = columns(fine ? 88 : 56, pattern.vents);
-  const rows = style === 'hoodie' ? [] : courses(style, pattern, length, fine);
+  const rows = pattern.ribbed ? [] : courses(style, pattern, length, fine);
   const points = [], indices = [], colors = [], uv = [], joints = [], weights = [], stitches = [], free = [];
   const metals = [], quarters = [], seam = [];
   const opens = tailored && style === 'blazer';
@@ -171,7 +173,7 @@ function panel(ctx, style) {
     const side = sin(a), face = facing(a), t = d / length, gap = length - d;
     // Let the knit catch above one hip and dip in front. The pressed
     // wool hem has a much quieter fall away from the closed placket.
-    if (style === 'hoodie') {
+    if (pattern.ribbed) {
       const hike = .006 * sin(a + .45) - .004 * cos(2 * a) + .0022 * sin(3 * a - .7);
       d -= (hike + .004 * side ** 4) * smoothstep(t, .08, .58);
     } else if (style === 'blazer') {
@@ -184,7 +186,7 @@ function panel(ctx, style) {
     const fall = smoothstep(t, .06 + .034 * slack, .91 + .089 * slack);
     const folds = sin(8 * a + .83 * slack + 1.4 * t) + .36 * cos(13 * a - 2 * t);
     const relief = pull(a, d) + pattern.softness * .007 * folds * fall * (1 - .63 * side ** 6);
-    if (style === 'hoodie') {
+    if (pattern.ribbed) {
       const draw = 1 - smoothstep(gap, band - .002, band + .019);
       width -= .009 * draw + .004 * smoothstep(t, .1, .7);
       width += (fit.joggers ? .007 : .0035) * side ** 8 * draw;
@@ -250,7 +252,7 @@ function panel(ctx, style) {
     indices.push(a.tuck, b.tuck, a.fold, b.tuck, b.fold, a.fold,
       a.fold, b.fold, a.lining, b.fold, b.lining, a.lining);
   }
-  if (style === 'hoodie') hoodieHem(ctx, fit, stitch, (top, bottom) => join(top, bottom, indices));
+  if (pattern.ribbed) hoodieHem({ ...ctx, ...extras?.dyes?.(ctx) }, fit, stitch, (top, bottom) => join(top, bottom, indices));
   let prev;
   for (const row of rows) {
     const t = row.d / length, gap = length - row.d;
@@ -319,7 +321,7 @@ function panel(ctx, style) {
     return { first: start, cols, rows };
   }
   const forepart = finish(ctx, style, fit, grid, rows, pattern.vents?.find(v => !v.a),
-    (s, t, arc) => cut(style, pattern.vents, { a: s * arc, sign: s }, t));
+    (s, t, arc) => cut(style, pattern.vents, { a: s * arc, sign: s }, t), extras?.trim);
   if (opens) {
     const { first, cols, rows } = forepart, hand = figure.meta.family === 'female' ? -1 : 1;
     for (let j = 0; j <= rows; j++) {
@@ -353,4 +355,4 @@ function panel(ctx, style) {
   return followLegs(ctx, cloth, fit, stitches);
 }
 
-export const tails = style => ctx => panel(ctx, style);
+export const tails = (style, extras) => ctx => panel(ctx, style, extras);

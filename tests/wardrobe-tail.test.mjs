@@ -55,6 +55,26 @@ test('the waist stays sewn when one leg lifts, the lap folds and the torso turns
   }
 });
 
+// A top that stops at the belt looks cut off, and shows skin as an arm goes up.
+test('loose tops cover the waistband, and tucked ones stay inside it', () => {
+  for (const [top, hem] of Object.entries({ contrast_v_neck: 1, henley: 1, pique_polo: 1, breton: 1, cable_sweater: 1,
+    rib_turtleneck: 1, varsity_sweatshirt: 1, track_top: 1, athletic_jersey: 1, pintuck_blouse: 0, western_shirt: 0 })) {
+    const figure = outfit(top, 'jeans'), belt = figure.bones.spine_01.getWorldPosition(new Vector3()).y + .012, p = new Vector3();
+    for (const level of [0, 1]) {
+      figure.setLOD(level);
+      let low = Infinity;
+      for (const mesh of figure.lod[level].filter(m => m.material.name === 'Garment_top')) {
+        // The front, clear of the hanging sleeves.
+        for (const i of mesh.geometry.index.array) {
+          mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+          if (Math.abs(p.x) < .06) low = Math.min(low, p.y);
+        }
+      }
+      assert.ok(hem ? low < belt - .05 : low > belt - .012, top + ' ends ' + (1000 * (belt - low)).toFixed() + ' mm below the belt');
+    }
+  }
+});
+
 // A raised lap can leave an opening between the waist of the trousers
 // and the front panel even when their triangles never intersect.
 function checkLining(figure, mesh, beneath = []) {

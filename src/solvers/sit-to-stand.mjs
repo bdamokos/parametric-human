@@ -89,6 +89,8 @@ function lowerBody(skeleton, rig, plan, motion) {
     const { place } = frame(motion.rise ? timing(seatOff) : motion);
     for (let i = 0; i < 10; i++) {
       place(height);
+      // The first two steps come close enough for the trousers to fold.
+      if (i < 2) drapes.get(skeleton)?.sit();
       const low = seatBottom(skeleton, seat, forward, L);
       if (!Number.isFinite(low) || Math.abs(low - seat.y) < .00001) break;
       height += seat.y - low;
