@@ -589,10 +589,10 @@ export function temple(cards, fit, path, guide, side, width, seed) {
 const generated = new WeakMap();
 export const generatedHair = figure => generated.get(figure) ?? [];
 
-// Comb a finished style to the other side.
+// Comb a finished and shaded style to the other side.
 function mirror(part) {
-  for (const { positions, triangles, parting } of [part, part.cards].filter(Boolean)) {
-    for (let i = 0; i < positions.length; i += 3) positions[i] *= -1;
+  for (const { positions, normals = [], strand = [], triangles, parting } of [part, part.cards].filter(Boolean)) {
+    for (const [values, step] of [[positions, 3], [normals, 3], [strand, 4]]) for (let i = 0; i < values.length; i += step) values[i] *= -1;
     for (let i = 0; i < triangles.length; i += 3) [triangles[i], triangles[i + 1]] = [triangles[i + 1], triangles[i]];
     for (const p of parting ?? []) p.x *= -1;
   }
@@ -632,7 +632,6 @@ export function defineStyle(id, build, {
         const create = () => surface(detailed ? cards(studio, low) : null);
         const crown = create(), lengths = create();
         build({ id, crown, lengths, fit, low, detailed, studio, options, figure });
-        if (options.mirror) for (const part of [crown, lengths]) mirror(part);
         const parts = [crown, crown.cards, lengths, lengths.cards].filter(part => part?.triangles.length);
         // Headwear in the recipe presses the hair under it to the scalp first.
         // Where all of it lies flat, the backing keeps below the strands.
@@ -651,6 +650,7 @@ export function defineStyle(id, build, {
           const at = 4 * i + 3, { strand } = parts[k];
           strand[at] = Math.max(strand[at], .6 * smoothstep(d, 1, 7));
         }));
+        if (options.mirror) for (const part of [crown, lengths]) mirror(part);
         // Guide chains in the space of the skinned lengths, in metres.
         const guides = lengths.guides.map(({ points, count }) => points.map(p => {
           p.divideScalar(count);
