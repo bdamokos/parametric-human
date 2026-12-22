@@ -561,12 +561,27 @@ export function createTouch(figure) {
     return { duration, tracks, pose: (t, entry = under(t)) => playing.reduce((entry, track) => track.pose(t, entry), entry) };
   }
 
+  // Halfway between hanging and raised, a bent arm sweeps across the chest. Keep
+  // the hand no further in than where it comes from and where it goes.
+  function ownSide(track, side, under) {
+    if (track.contact === track.start) return null;
+    const across = Array.from({ length: STEPS + 2 }, (_, k) => {
+      const t = track.start + (track.contact - track.start) * k / (STEPS + 1);
+      figure.setPose(track.pose(t, under(t)));
+      const chest = bones.spine_03.getWorldQuaternion(new Quaternion()).multiply(upright('spine_03')).invert();
+      return (side === 'l' ? 1 : -1) * bones['middle_01_' + side].getWorldPosition(v()).sub(bones.spine_03.getWorldPosition(v())).applyQuaternion(chest).x / figure.root.scale.x;
+    });
+    const least = Math.min(across[0], across.at(-1)) - .01, out = across.slice(1, -1).map(x => Math.max(0, least - x));
+    return Math.max(...out) > .01 ? out.map(x => [side === 'l' ? x : -x, 0, 0]) : null;
+  }
+
   // Find the way round the body, the clothes and the other hand, out and back.
   // Wherever the hand would sink in, push that part of its way outwards.
   function steer(track, side, under, skip, rider) {
     const n = v(), p = v(), q = new Quaternion(), other = side === 'l' ? 'r' : 'l';
     const rest = rider && { has: joint => !own[side].has(joint) };
-    const way = track.detour ??= [null, null];
+    if (!track.detour) track.detour = [ownSide(track, side, under), null];
+    const way = track.detour;
     [[track.start, track.contact], [track.end, track.release]].forEach(([away, there], phase) => {
       if (there === away) return;
       // The way back is much like the way there.
