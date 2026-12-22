@@ -1,7 +1,7 @@
 import { BufferAttribute, Color, Vector3 } from 'three';
 import { attachMesh } from './attach.mjs';
 import { contract } from './contract.mjs';
-import { detailSettings, faceMaterial, headOf, refineSkin, skinMaterial } from './detail.mjs';
+import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail.mjs';
 import { families } from './families.mjs';
 import { releaseShared, shareGeometry } from './geometry.mjs';
 import { costOf, reaches, replan } from './ladder.mjs';
@@ -231,7 +231,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     }
     if (reaches(detail, 'body', 'round')) {
       const body = lod[0].find(object => object.material.name === asset.materials.skin);
-      refinement = refineSkin(body, meta.eyes, reaches(detail, 'body', 'smooth') ? undefined : headOf(body));
+      refinement = refineSkin(body, meta.eyes, { all: reaches(detail, 'body', 'smooth') });
       installed.push(refinement);
     }
     show(0);

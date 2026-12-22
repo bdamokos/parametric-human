@@ -1,0 +1,100 @@
+# Levels
+
+A level says how much work a figure may take, from a face in a crowd to a film frame.
+
+```js
+import { assembleHuman } from 'parametric-human';
+
+assembleHuman(base, { ...recipe, level: 'live' });                          // the default
+assembleHuman(base, { ...recipe, level: { ms: 8 } });                       // what fits in 8 ms per frame
+assembleHuman(base, { ...recipe, level: { ms: 3, pixels: 400 } });          // the figure stands 400 px tall
+assembleHuman(base, { ...recipe, level: { name: 'live', hair: 'solid' } }); // one part your way
+```
+
+| Level | Meant for | Drawn with |
+| --- | --- | --- |
+| `crowd` | [Dozens to hundreds of people](crowd.md) | WebGL, or one draw call for everybody once baked |
+| `live` | People you talk to | WebGL, every frame |
+| `preview` | Portraits and checks | WebGL stills, or Cycles in seconds |
+| `still` | Pictures | [Cycles](offline.md) in minutes |
+| `film` | Close-ups at cinema size | [Cycles](offline.md) in an hour or more |
+
+IMAGE
+
+A named level always takes the same steps, so everybody looks alike whatever they wear:
+
+| Part | Steps, light to rich | `crowd` | `live` | `preview` | `still` | `film` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `body` | `coarse`, `full`, `round` (head and neck subdivided), `smooth` (all of it), `displaced` | `coarse` | `round` | `smooth` | `smooth` | `displaced` |
+| `skin` | `plain`, `mapped`, `layered` | `plain` | `mapped` | `layered` | `layered` | `layered` |
+| `eyes` | `painted`, `layered`, `fine` | `painted` | `layered` | `fine` | `fine` | `fine` |
+| `hair` | `solid`, `cards`, `dense`, `strands` | `solid` | `cards` | `dense` | `strands` | `strands` |
+| `cloth` | `plain`, `woven`, `draped` | `plain` | `woven` | `draped` | `draped` | `draped` |
+| `trim`: accessories | `simple`, `fitted`, `fine` | `simple` | `fitted` | `fine` | `fine` | `fine` |
+| `motion` of clothes | `joints` (settle once, then follow the joints), `settled` (in every pose) | `joints` | `settled` | `settled` | `settled` | `settled` |
+
+A base built without skin maps keeps `plain` skin.
+
+## Give it a budget
+
+`{ ms: 8 }` starts everybody at the lightest steps and buys the ones that add most to the look per millisecond until the time is used up. The time covers drawing the figure, its shadow and `setPose`. `pixels` is the height of the whole figure on screen, or what it would be in a close-up that crops it. Detail smaller than half a pixel is left out, however much time there is.
+
+BUDGETS
+
+Read the result back:
+
+```js
+const { budget, parts, estimate, skipped } = human.level;
+// parts    { body: 'round', skin: 'mapped', …, motion: 'joints' }
+// estimate { body: 1.2, …, total: 7.4 }
+// skipped  [{ part: 'motion', step: 'settled', reason: 'takes 9.6 ms more, over the budget' }, …]
+```
+
+`planLevel(level, { recipe })` answers the same question without building anything.
+
+## Measure your device
+
+The times come from tables of counted draws, vertices and pixels and of timed hooks, valued at the speed of one laptop with integrated graphics. The same recipe and budget therefore give the same figure everywhere. To fit a budget to the machine in front of you, measure it:
+
+```js
+import { measureDevice } from 'parametric-human';
+
+const device = await measureDevice(renderer); // takes under a second
+assembleHuman(base, { ...recipe, level: { ms: 8, device } });
+```
+
+`human.cost()` counts what a figure draws and times its poses.
+
+## Change level while running
+
+`human.setLevel({ ms: 3, pixels: 200 })` moves a figure to its light meshes or to `motion: 'joints'` and `human.setLevel()` brings it back. It keeps everything it was built with and can't go beyond that.
+
+`human.setLOD(1)` shows the light meshes and nothing else.
+
+## In a plugin
+
+Read the step of a part instead of the name of the level:
+
+```js
+install({ figure }) {
+  const segments = figure.atLeast('trim', 'fine') ? 48 : 16;
+}
+```
+
+`figure.detail` holds the step of every part, for example `figure.detail.hair === 'solid'`. Meshes that a plugin adds are counted, timed, [baked into crowds](crowd.md) and [exported](offline.md) without registration.
+
+Add a part of your own with steps from light to rich:
+
+```js
+import { definePart } from 'parametric-human';
+
+definePart('nails', {
+  steps: [
+    { name: 'painted' },
+    { name: 'modelled', size: 2, gain: 1, work: { draws: 2, vertices: 3 } },
+  ],
+  levels: { crowd: 'painted' },
+});
+```
+
+`size` is the smallest feature the step adds in millimetres, `gain` its weight against the built-in parts (most are 1 to 6) and `work` what it takes: `draws`, thousands of `vertices`, `fill` in shaded megapixels for a figure 1000 px tall and `hook` in milliseconds per pose.

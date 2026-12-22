@@ -68,57 +68,84 @@ export function faceMaterial(source, detail) {
   return material;
 }
 
-// The triangles of the head and neck, whose outline shows in every portrait.
-export function headOf({ geometry, skeleton }) {
-  const { skinIndex, skinWeight } = geometry.attributes, above = skeleton.bones.map(bone => {
+// Edges of the head and neck that still bend by more than `least` metres. Their
+// corners show in the outline of every portrait.
+function bentHead({ skeleton }, eyes, least) {
+  const above = skeleton.bones.map(bone => {
     for (let up = bone; up; up = up.parent) if (/^(neck|head)/.test(up.name)) return 1;
     return 0;
   });
-  const share = i => [0, 1, 2, 3].reduce((sum, j) => sum + above[skinIndex.getComponent(i, j)] * skinWeight.getComponent(i, j), 0);
-  return (...corners) => corners.some(i => share(i) > .3);
+  const p = new Vector3(), q = new Vector3(), a = new Vector3(), b = new Vector3();
+  return ({ position, normal, skinIndex, skinWeight }) => (i, j) => {
+    const share = v => [0, 1, 2, 3].reduce((sum, k) => sum + above[skinIndex.getComponent(v, k)] * skinWeight.getComponent(v, k), 0);
+    p.fromBufferAttribute(position, i);
+    q.fromBufferAttribute(position, j);
+    if (eyes && a.set(...(p.x > 0 ? eyes.l : eyes.r)).distanceTo(b.lerpVectors(p, q, .5)) < .043) return false;
+    const sag = q.sub(p).dot(b.fromBufferAttribute(normal, j).sub(a.fromBufferAttribute(normal, i))) / 8;
+    return Math.abs(sag) > least && Math.max(share(i), share(j)) > .3;
+  };
 }
 
-// One pass of curved edge subdivision. Keep the original vertices (including
-// the attachment samples) and the existing pose basis. Project new midpoints
-// using the two tangent planes, avoiding changes to the eyelid clearance.
-// `keep(a, b, c)` limits it to some triangles, and their neighbours are divided
-// to match.
-export function refineSkin(mesh, eyes, keep) {
-  const source = mesh.geometry, { position, normal, skinIndex } = source.attributes;
-  const geometry = new BufferGeometry(), n = position.count, edges = [], midpoints = new Map(), index = [];
-  function midpoint(a, b) {
-    const key = Math.min(a, b) * n + Math.max(a, b);
-    if (!midpoints.has(key)) {
-      midpoints.set(key, n + edges.length);
-      edges.push([a, b]);
-    }
-    return midpoints.get(key);
-  }
-  const ids = source.index.array, known = (a, b) => midpoints.get(Math.min(a, b) * n + Math.max(a, b));
-  if (keep) for (let k = 0; k < ids.length; k += 3) {
-    const [a, b, c] = [ids[k], ids[k + 1], ids[k + 2]];
-    if (keep(a, b, c)) for (const [i, j] of [[a, b], [b, c], [c, a]]) midpoint(i, j);
-  }
-  for (let k = 0; k < ids.length; k += 3) {
-    let [a, b, c] = [ids[k], ids[k + 1], ids[k + 2]];
-    const split = keep ? [known(a, b), known(b, c), known(c, a)] : [midpoint(a, b), midpoint(b, c), midpoint(c, a)], count = split.filter(m => m !== undefined).length;
-    if (!count) { index.push(a, b, c); continue; }
-    // Turn the triangle so that its divided sides come first.
-    while (split[0] === undefined || count === 2 && split[1] === undefined) {
-      split.push(split.shift());
-      [a, b, c] = [b, c, a];
-    }
-    const [ab, bc, ca] = split;
-    if (count === 1) index.push(a, ab, c, ab, b, c);
-    else if (count === 2) index.push(a, ab, c, ab, bc, c, ab, b, bc);
-    else index.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
-  }
-  geometry.setIndex(index);
+// Curved edge subdivision: once over the whole body or not at all, then
+// wherever the head still bends within an edge. Keep the original vertices
+// (including the attachment samples) and the existing pose basis. Project new
+// midpoints using the two tangent planes, avoiding changes to the eyelid
+// clearance.
+export function refineSkin(mesh, eyes, { all = true, least = 5e-5, passes = 2 } = {}) {
+  const source = mesh.geometry, n = source.attributes.position.count, edges = [], bent = bentHead(mesh, eyes, least);
+  let geometry = source;
+  if (all) geometry = divide(geometry, eyes, edges);
+  for (let pass = 0; pass < passes; pass++) geometry = divide(geometry, eyes, edges, bent(geometry.attributes));
   geometry.userData.sourceVertexCount = n;
   geometry.userData.sourceEdges = edges;
   // Later attachments can still query the original, untucked body and
   // interpolate weights from original triangles under the garments.
   if (source.userData.fullIndex) geometry.userData.fullIndex = source.userData.fullIndex;
+  mesh.geometry = geometry;
+  let restore;
+  return {
+    refine() {
+      if (!restore && eyes) restore = polishPose(mesh, edges, n, eyes);
+    },
+    update() {
+      restore?.();
+      restore = undefined;
+    },
+    dispose() {
+      mesh.geometry = source;
+      geometry.dispose();
+    },
+  };
+}
+
+// Split all edges, or those that `keep(a, b)` picks. Their neighbours are
+// divided to match. Adds the new edges to `split`, one per new vertex.
+function divide(source, eyes, split, keep = () => true) {
+  const { position, normal, skinIndex } = source.attributes;
+  const geometry = new BufferGeometry(), n = position.count, edges = [], midpoints = new Map(), index = [];
+  const ids = source.index.array, key = (a, b) => Math.min(a, b) * n + Math.max(a, b);
+  for (let k = 0; k < ids.length; k++) {
+    const a = ids[k], b = ids[k % 3 === 2 ? k - 2 : k + 1], id = key(a, b);
+    if (midpoints.has(id)) continue;
+    const wanted = keep(a, b);
+    midpoints.set(id, wanted ? n + edges.length : undefined);
+    if (wanted) edges.push([a, b]);
+  }
+  for (let k = 0; k < ids.length; k += 3) {
+    let [a, b, c] = [ids[k], ids[k + 1], ids[k + 2]];
+    const middle = [[a, b], [b, c], [c, a]].map(([i, j]) => midpoints.get(key(i, j))), count = middle.filter(m => m !== undefined).length;
+    if (!count) { index.push(a, b, c); continue; }
+    // Turn the triangle so that its divided sides come first.
+    while (middle[0] === undefined || count === 2 && middle[1] === undefined) {
+      middle.push(middle.shift());
+      [a, b, c] = [b, c, a];
+    }
+    const [ab, bc, ca] = middle;
+    if (count === 1) index.push(a, ab, c, ab, b, c);
+    else if (count === 2) index.push(a, ab, c, ab, bc, c, ab, b, bc);
+    else index.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+  }
+  geometry.setIndex(index);
   function expand(attribute, joint = false) {
     const { array, itemSize } = attribute;
     const values = new array.constructor((n + edges.length) * itemSize);
@@ -155,19 +182,6 @@ export function refineSkin(mesh, eyes, keep) {
     centre.addScaledVector(p.fromBufferAttribute(result.normal, id).normalize(), sag);
     result.position.setXYZ(id, centre.x, centre.y, centre.z);
   }
-  mesh.geometry = geometry;
-  let restore;
-  return {
-    refine() {
-      if (!restore && eyes) restore = polishPose(mesh, edges, n, eyes);
-    },
-    update() {
-      restore?.();
-      restore = undefined;
-    },
-    dispose() {
-      mesh.geometry = source;
-      geometry.dispose();
-    },
-  };
+  for (const edge of edges) split.push(edge);
+  return geometry;
 }

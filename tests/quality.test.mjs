@@ -37,7 +37,7 @@ for (const file of folder ? await readdir(folder) : []) {
     const { resolution, quality } = h.meta.appearance;
     const plain = skin(h), detailed = skin(fine);
     const { position, skinWeight, uv } = detailed.geometry.attributes;
-    assert.equal(detailed.geometry.index.count, 4 * plain.geometry.index.count);
+    assert.ok(detailed.geometry.index.count >= 4 * plain.geometry.index.count);
     assert.ok(position.count > plain.geometry.attributes.position.count);
     assert.ok(shown(light).every(m => !m.material.map));
     assert.equal(shown(light).length, 2);

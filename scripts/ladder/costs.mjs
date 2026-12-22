@@ -44,6 +44,8 @@ function without(recipe) {
   if (!before.has(key)) before.set(key, { near: measure(recipe, {}, human => tally(human, 0)), far: measure(recipe, {}, human => tally(human, 1)), idle: measure(recipe, settled, pose) });
   return before.get(key);
 }
+// The first figures are slow while the engine warms up.
+measure({}, settled, pose);
 work.motion = { joints: { hook: +measure({}, {}, pose).toFixed(2) }, settled: { hook: +without({}).idle.toFixed(2) } };
 for (const part of Object.keys(kinds)) {
   const [field, steps] = kinds[part];
