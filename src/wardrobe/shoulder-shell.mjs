@@ -101,9 +101,11 @@ function weave(points, index, free, { give, squash, fold, firm }) {
 }
 
 // points are the cut in the chest's axes, hold how firmly each stitch stays
-// where skinning alone would put it, and body the skin it was cut over.
-export function shoulderShell({ points, index, skin, hold, body, fabric }) {
-  const count = points.length, size = count / 3, free = Float64Array.from(hold, h => h > .999 ? 0 : 1);
+// where skinning alone would put it, collar how near it is to the neckline,
+// and body the skin it was cut over.
+export function shoulderShell({ points, index, skin, hold, collar, body, fabric }) {
+  // A stitch that is held yields less to its neighbours.
+  const count = points.length, size = count / 3, free = Float64Array.from(hold, h => h > .999 ? 0 : 1 - .96 * h);
   const { ends, limits } = weave(points, index, free, fabric), near = around(body.index, body.points.length / 3), beside = around(index, size);
   // Pair each stitch with the skin under it, and keep the room it was cut
   // with up to the thickness of its layers.
@@ -118,6 +120,21 @@ export function shoulderShell({ points, index, skin, hold, body, fabric }) {
     let d = 0;
     for (let c = 0; c < 3; c++) d += (points[3 * n + c] - body.points[b + c]) * body.normals[b + c];
     room[n] = clamp(.9 * d, .002, fabric.thick);
+  }
+  // Skinning bunches the neckline where a collarbone rises. A collar is one
+  // band, so let its stitches share their moves with those beside them.
+  const ring = [...hold.keys()].filter(n => collar[n] > 0), share = new Float64Array(3 * ring.length);
+  function settle(home) {
+    for (let pass = 0; pass < 24; pass++) {
+      ring.forEach((n, r) => {
+        for (let a = 0; a < 3; a++) {
+          let sum = 0;
+          for (const m of beside[n]) sum += home[3 * m + a] - points[3 * m + a];
+          share[3 * r + a] = sum / beside[n].length + points[3 * n + a] - home[3 * n + a];
+        }
+      });
+      ring.forEach((n, r) => { for (let a = 0; a < 3; a++) home[3 * n + a] += collar[n] * share[3 * r + a]; });
+    }
   }
   const { gap } = fabric, apart = (1.5 * gap) ** 2;
 
@@ -177,6 +194,7 @@ export function shoulderShell({ points, index, skin, hold, body, fabric }) {
         const frames = path((k + 1) / raise);
         last.set(home);
         skin(frames, points, home);
+        settle(home);
         body.skin(frames, body.points, wall);
         body.skin(frames, body.normals, out, true);
         for (let q = 0; q < out.length; q += 3) { const l = 1 / (hypot(out[q], out[q + 1], out[q + 2]) || 1); out[q] *= l; out[q + 1] *= l; out[q + 2] *= l; }
