@@ -30,8 +30,10 @@ function anatomy() {
       { both: false, ends: [.16, .16], broken: .3 });
   }
   for (const y of [.222, .183, .145]) line(across, .17, .7, [[.015, y], [.06, y - .006], [.12, y]], { broken: .8, wander: 1.6 });
-  // Frown: two upright lines at the heads of the brows, finer ones beside them.
-  line(down, 1.15, 1.6, [[.0225, .325], [.0215, .295], [.0225, .262], [.028, .232]], { ends: [.25, .45], swell: .28 });
+  // Frown: two upright lines at the heads of the brows, never quite alike, and
+  // finer ones beside them.
+  line(down, 1.1, 1.6, [[.0225, .325], [.021, .295], [.0235, .262], [.031, .226]], { both: false, ends: [.25, .5], swell: .28, wander: 1.3 });
+  line(down, .85, 1.7, [[-.0245, .322], [-.022, .297], [-.021, .27], [-.0235, .248]], { both: false, ends: [.3, .5], swell: .32, wander: 1.4 });
   line(down, .32, .8, [[.036, .3], [.039, .275], [.046, .25]]);
   line(down, .22, .7, [[.006, .31], [.007, .28], [.005, .25]], { both: false });
   // Root of the nose, and the slanting lines on its sides.
@@ -39,9 +41,10 @@ function anatomy() {
   line(across, .34, .8, [[.022, .347], [.038, .36], [.052, .381]]);
   line(across, .3, .8, [[.02, .368], [.036, .383], [.048, .405]]);
   line(across, .2, .7, [[.024, .392], [.035, .402], [.044, .42]]);
-  // Crow's feet fan out from the outer corner of the eye.
-  for (const [angle, from, to, depth, bend] of [[-52, .021, .056, .24, -.35], [-32, .018, .076, .46, -.3], [-13, .016, .092, .6, -.14],
-    [5, .016, .096, .62, .1], [23, .018, .088, .55, .26], [41, .022, .07, .36, .35]]) {
+  // Crow's feet fan out from beside the outer corner of the eye. Each starts at
+  // its own distance, with finer lines between.
+  for (const [angle, from, to, depth, bend] of [[-50, .03, .058, .2, -.35], [-31, .023, .08, .48, -.3], [-21, .044, .083, .18, -.2], [-11, .017, .092, .6, -.14],
+    [-1, .042, .086, .17, .02], [9, .025, .098, .62, .1], [18, .05, .09, .16, .15], [28, .019, .086, .54, .26], [46, .029, .07, .34, .35]]) {
     const points = [];
     for (let i = 0; i <= 4; i++) {
       const r = from + (to - from) * i / 4, a = angle * PI / 180 + bend * (i / 4) ** 2;
@@ -50,8 +53,8 @@ function anatomy() {
     line(across, depth, .85, points, { ends: [.12, .5], wander: .8 });
   }
   // Under the eye: folds along the lid, then the long one that ends the socket.
-  line(across, .3, .85, [[.08, .366], [.095, .377], [.115, .382], [.138, .375]], { ends: [.2, .3] });
-  line(across, .26, .85, [[.075, .377], [.092, .391], [.115, .397], [.146, .389]], { ends: [.25, .3], broken: .4 });
+  line(across, .4, .85, [[.08, .366], [.095, .377], [.115, .382], [.138, .375]], { ends: [.2, .3] });
+  line(across, .34, .85, [[.075, .377], [.092, .391], [.115, .397], [.146, .389]], { ends: [.25, .3], broken: .4 });
   line(across, .2, .9, [[.072, .392], [.09, .409], [.115, .415]], { ends: [.25, .4], broken: .4 });
   line(across, .12, .5, [[.125, .387], [.142, .383], [.157, .372]], { wander: 1.5 });
   // Smile: the fold from the wing of the nose past the corner of the mouth. The

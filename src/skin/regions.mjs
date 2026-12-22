@@ -104,7 +104,7 @@ export function regionFields({ mesh, skeleton, pigment, rich }) {
     return [side, side === 'l' ? n.negate() : n];
   }));
   // On fair skin nothing hides the blood below.
-  const fair = 1 + 1.1 * max(0, 1 - 2.5 * melanin);
+  const pale = max(0, 1 - 2.5 * melanin), fair = 1 + 1.1 * pale;
   const p = new Vector3(), q = new Vector3(), m = new Vector3(), r = {};
   // The lining of the mouth is an island of its own that begins between the lips.
   const parting = [];
@@ -132,8 +132,13 @@ export function regionFields({ mesh, skeleton, pigment, rich }) {
       else if (/^spine_03/.test(name)) chest += w;
     }
     const side = p.x > 0 ? 'l' : 'r';
-    if (head + neck > .5 && uv && onHead(u, v)) face(...chartAt(u, v), r);
-    else if (head > .5 && uv && head > neck) {
+    if (head + neck > .5 && uv && onHead(u, v)) {
+      const [s, y] = chartAt(u, v);
+      face(s, y, r);
+      r.blood += .05 * pale;
+      // Where the lips meet, the brightest skin already has the colour of the lining.
+      r.inside = .7 * max(0, 1 - melanin) * bell(y, .582, .011) * smooth(.066, .056, abs(s));
+    } else if (head > .5 && uv && head > neck) {
       let far = Infinity;
       if (u > .75 && v > .86) for (const at of parting) far = min(far, at.distanceTo(p));
       r.inside = far < Infinity ? smooth(0, .004, far) : 0;
