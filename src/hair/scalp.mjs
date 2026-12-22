@@ -66,9 +66,9 @@ function compile(shader) {
     .replace('#include <map_fragment>', `
       float share = texture2D( cover, vChart.xy * ${(.5 / rim).toFixed(5)} + .5 ).r * saturate( vChart.z );
       vec2 place = vChart.xy * chartSpan / 14.0;
-      float rank = texture2D( follicles, place ).r, step = 14.0 * max( length( dFdx( place ) ), length( dFdy( place ) ) );
+      float rank = texture2D( follicles, place, -1.0 ).r, step = 14.0 * max( length( dFdx( place ) ), length( dFdy( place ) ) );
       float hairs = smoothstep( rank - .12, rank + .02, share );
-      diffuseColor.a = mix( hairs * .94, share * .94, smoothstep( .08, .32, step ) );
+      diffuseColor.a = mix( hairs * .94, share * .94, smoothstep( .14, .55, step ) );
       if ( diffuseColor.a < .004 ) discard;`);
 }
 
