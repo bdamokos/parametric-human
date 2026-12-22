@@ -1,0 +1,174 @@
+"""Seat measured eyes behind the lids and wrap the lids around them.
+
+The source mesh is drawn round an eyeball 31 mm across, with narrow openings
+set wide apart. A real globe is about 24 mm across. Move the corners of the
+eye to surveyed positions, place the globe two millimetres behind the edge of
+the lids and bring the back of the lid margin onto it. Everything happens in
+space, not by vertex number, so it holds for any source shape.
+"""
+from types import SimpleNamespace
+
+import numpy as np
+
+from .source import smooth
+
+RADIUS = .012            # scleral radius: axial length about 24 mm with the cornea
+CORNEA = .65             # corneal radius over scleral radius (7.8 mm)
+IRIS = .5                # angle from the optical axis to the limbus (11.5 mm across)
+MARGIN = .002            # thickness of the lid margin in front of the globe
+CONTACT = .00012         # tear film and conjunctiva between margin and globe
+# Half the distance between the inner corners, between the outer corners and
+# between the pupils, and the height of the opening. Metres, relaxed adults.
+FACE = {
+    'female': dict(inner=.0161, outer=.0447, pupil=.03085, height=.0088),
+    'male': dict(inner=.0170, outer=.0454, pupil=.0318, height=.0090),
+}
+
+
+def reach(cosine):
+    """Distance from the centre to the outer eye, by angle from the optical axis."""
+    k = CORNEA*RADIUS
+    limbus = RADIUS*np.sin(IRIS)
+    d = RADIUS*np.cos(IRIS)-np.sqrt(k*k-limbus**2)
+    c = np.clip(cosine, 0, 1)
+    dome = d*c+np.sqrt(np.maximum(0, k*k-d*d*(1-c*c)))
+    return np.where(cosine > np.cos(IRIS), dome, RADIUS)
+
+
+def front(source, xyz, centre):
+    """Skin triangles before the eye, relative to its centre."""
+    faces = np.array([f if len(f) == 4 else [*f, f[0]] for f in source.faces])
+    corners = source.body[np.concatenate([faces[:, [0, 1, 2]], faces[:, [0, 2, 3]]])]
+    p = xyz-centre
+    near = (np.linalg.norm(p, axis=1) < .034) & (p[:, 1] < .002)
+    return p, corners[near[corners].all(axis=1)]
+
+
+def opening(source, xyz, centre, step=.0002):
+    """Raster of the gap between the lids seen from the front: axis, mask."""
+    p, faces = front(source, xyz, centre)
+    axis = np.arange(-.022, .022, step)
+    x, z = np.meshgrid(axis, axis, indexing='ij')
+    covered = np.zeros(x.shape, bool)
+    for a, b, c in p[faces][:, :, [0, 2]]:
+        lo, hi = np.minimum(np.minimum(a, b), c), np.maximum(np.maximum(a, b), c)
+        i, j = (slice(*np.searchsorted(axis, [lo[k]-step, hi[k]+step])) for k in (0, 1))
+        u, v = x[i, j], z[i, j]
+        s = np.stack([(q[0]-o[0])*(v-o[1])-(q[1]-o[1])*(u-o[0]) for o, q in ((a, b), (b, c), (c, a))])
+        covered[i, j] |= (s >= 0).all(axis=0) | (s <= 0).all(axis=0)
+    # Keep the region connected to the open cell nearest the middle.
+    free = np.argwhere(~covered)
+    start = free[np.argmin(((free-len(axis)/2)**2).sum(axis=1))]
+    seen, queue = np.zeros_like(covered), [tuple(start)]
+    while queue:
+        i, j = queue.pop()
+        if min(i, j) < 0 or max(i, j) >= len(axis) or covered[i, j] or seen[i, j]:
+            continue
+        seen[i, j] = True
+        queue += [(i+1, j), (i-1, j), (i, j+1), (i, j-1)]
+    return axis, seen
+
+
+def measure(source, xyz, centre):
+    axis, gap = opening(source, xyz, centre)
+    columns = np.flatnonzero(gap.any(axis=1))
+    at = lambda i: axis[gap[i]].mean()
+    middle = (columns[0]+columns[-1])//2
+    rows = axis[gap[middle]]
+    return SimpleNamespace(
+        inner=np.array([axis[columns[0]], at(columns[0])]), outer=np.array([axis[columns[-1]], at(columns[-1])]),
+        x=axis[middle], low=rows.min(), high=rows.max())
+
+
+def bump(d):
+    return np.clip(1-d*d, 0, 1)**2
+
+
+def edge(p, body, x, z, sign):
+    """Depth of the skin at the front edge of one lid in the middle of the opening."""
+    q = p[body]
+    rise = sign*(q[:, 2]-z)
+    near = (abs(q[:, 0]-x) < .004) & (rise > -.0006) & (rise < .0026) & (q[:, 1] < 0)
+    return q[near, 1].min()
+
+
+def seat(source, rest, targets, family):
+    """Return the new rest shape, the new target offsets and {side: (centre, radius)}.
+
+    Everything is worked out for the left eye and mirrored, because the source
+    is symmetric. Blinks keep their closed shape. Other targets keep their offsets.
+    """
+    aim = FACE[family]
+    mirror = np.array([-1, 1, 1])
+    side = np.where(rest[:, [0]] < 0, mirror, 1)          # maps every vertex to the left half
+    base = rest*side
+    helper = source.groups['helper-l-eye']
+    middle = rest[helper].mean(axis=0)
+
+    gap = measure(source, rest, middle)
+    raise_by = max(0, aim['height']-(gap.high-gap.low))
+
+    # Slide the corners. The outer one also moves back, round the globe.
+    # Raise a low upper lid to the surveyed opening.
+    pulls = [(gap.inner, (aim['inner']-middle[0]-gap.inner[0], .0004, 0), .0175, .0175),
+             (gap.outer, (aim['outer']-middle[0]-gap.outer[0], .0024, 0), .021, .021),
+             ((gap.x, gap.high), (0, 0, raise_by), .0185, .0105)]
+
+    def warp(p):
+        out = p.copy()
+        q = p-middle
+        ahead = smooth(.033, .018, q[:, 1])      # leave the ears and the back of the head
+        for (x, z), move, wide, tall in pulls:
+            out += (bump(np.hypot((q[:, 0]-x)/wide, (q[:, 2]-z)/tall))*ahead)[:, None]*move
+        return out
+
+    first = warp(base)
+    gap = measure(source, first*side, middle)
+    # The pupil rests above the middle of the opening (3.5 of 8.7 mm from the upper lid).
+    x, z = aim['pupil']-middle[0], gap.high-.40*(gap.high-gap.low)
+    depths = []
+    for sign, rim in ((1, gap.high), (-1, gap.low)):
+        c = np.sqrt(1-((rim-z)/(RADIUS*1.05))**2)
+        depths.append(edge(first*side-middle, source.body, gap.x, rim, sign)+MARGIN+reach(c)*c)
+    centre = middle+[x, np.mean(depths), z]
+    # Bring both lids to the same distance from the globe.
+    for depth, rim in zip(depths, (gap.high, gap.low)):
+        pulls.append(((gap.x, rim), (0, centre[1]-middle[1]-depth, 0), .021, .0125))
+    seated = warp(base)
+
+    def wrap(p):
+        """Lift skin that lies inside the globe onto it. The margin goes straight
+        forward to stay square to the opening, the rest outwards."""
+        q = p-centre
+        r = np.linalg.norm(q, axis=1)
+        limit = reach(-q[:, 1]/r.clip(1e-9))+CONTACT
+        inside = np.zeros(len(p), bool)
+        inside[source.body] = True
+        inside &= (r < limit) & (q[:, 1] < .002)
+        rho = np.hypot(q[:, 0], q[:, 2])
+        ahead = q.copy()
+        for _ in range(12):
+            size = np.linalg.norm(ahead, axis=1).clip(1e-9)
+            bound = reach(-ahead[:, 1]/size)+CONTACT
+            ahead[:, 1] = -np.sqrt(np.maximum(bound**2-rho**2, 0))
+        radial = q*(limit/r.clip(1e-9))[:, None]
+        share = smooth(.0105, .0085, rho)[:, None]
+        q[inside] = (radial+share*(ahead-radial))[inside]
+        return q+centre
+
+    shaped = wrap(seated)
+    moved = {}
+    for name, delta in targets.items():
+        d = delta*side
+        change = warp(base+d)-seated
+        if name.startswith('blink'):
+            # Closed lids end where the source closes them, on the globe.
+            shut = np.ones(len(rest), bool)
+            if name.endswith(('_l', '_r')):
+                shut = (rest[:, 0] >= 0) == name.endswith('_l')
+            closed = wrap(warp(base+d))-shaped
+            change[shut] = closed[shut]
+        change[abs(change).max(axis=1) < 1e-9] = 0
+        moved[name] = change*side
+    eyes = {'l': (centre, RADIUS), 'r': (centre*mirror, RADIUS)}
+    return shaped*side, moved, eyes

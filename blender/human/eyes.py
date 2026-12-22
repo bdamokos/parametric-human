@@ -1,55 +1,16 @@
-"""Spherical eyeballs that turn about their own centres.
+"""Eyeballs with a corneal dome that turn about their own centres.
 
-Each eyeball is the largest sphere inside the socket over all lid positions.
-A sphere that turns about its centre keeps its surface in place, so no gaze can
-push it through a lid.
+`lids.py` places them. The runtime keeps the lids clear of the dome as it turns.
 """
 import json
 
 import bpy
 import numpy as np
 
-from .shapes import FACE
+from .lids import IRIS, reach
 
-IRIS = .5        # half-angle of the iris in radians
 PUPIL = .45      # pupil size as a fraction of the iris
-CLEARANCE = .985
 SCLERA, IRIS_COLOR, PUPIL_COLOR = (.80, .78, .75), (.13, .07, .035), (.005, .005, .005)
-
-
-def surface_samples(source, xyz):
-    """Corners, edge midpoints and face centres of the skin."""
-    skin = xyz[source.body]
-    faces = np.array([f if len(f) == 4 else [*f, f[0]] for f in source.faces])
-    return np.concatenate([skin, skin[source.edges].mean(axis=1), skin[faces].mean(axis=1)])
-
-
-def fit(source, rest):
-    """Return {side: (centre, radius)} in metres."""
-    result = {}
-    for side, word in (('l', 'left'), ('r', 'right')):
-        helper = rest[source.groups[f'helper-{side}-eye']]
-        system = np.linalg.lstsq(np.c_[2*helper, np.ones(len(helper))], (helper**2).sum(1), rcond=None)[0]
-        start = system[:3]
-        closure, slit, opened = (source.target(FACE+f'eye-{word}-{name}') for name in ('closure', 'slit', 'opened-up'))
-        states = [0, closure, .5*closure, .75*closure, slit, opened]
-        cloud = np.concatenate([surface_samples(source, rest+offset) for offset in states])
-        cloud = cloud[np.linalg.norm(cloud-start, axis=1) < .03]
-        clearance = lambda c: np.linalg.norm(cloud-c, axis=1).min()
-        centre, step = start.copy(), .002
-        while step > 1e-5:
-            moves = [centre+step*np.array(d) for d in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))]
-            best = max(moves, key=clearance)
-            if clearance(best) > clearance(centre):
-                centre = best
-            else:
-                step /= 2
-        result[side] = centre, CLEARANCE*clearance(centre)
-    # One radius and mirrored centres keep the two eyes alike.
-    (a, ra), (b, rb) = result['l'], result['r']
-    shared = .5*(a+b*[-1, 1, 1])
-    radius = min(ra, rb)-np.linalg.norm(a-shared)
-    return {'l': (shared, radius), 'r': (shared*[-1, 1, 1], radius)}
 
 
 def build(eyes, name, segments):
@@ -62,12 +23,13 @@ def build(eyes, name, segments):
         centre, radius = eyes[side]
         first = len(verts)
         around = np.linspace(0, 2*np.pi, segments, endpoint=False)
-        verts.append(centre+[0, -radius, 0])
+        verts.append(centre+[0, -float(reach(1.)), 0])
         colors.append(PUPIL_COLOR)
         for ring in rings:
+            r = float(reach(np.cos(ring)))
             color = PUPIL_COLOR if ring < PUPIL*IRIS else IRIS_COLOR if ring < IRIS else SCLERA
             for angle in around:
-                verts.append(centre+radius*np.array([np.sin(ring)*np.cos(angle), -np.cos(ring), np.sin(ring)*np.sin(angle)]))
+                verts.append(centre+r*np.array([np.sin(ring)*np.cos(angle), -np.cos(ring), np.sin(ring)*np.sin(angle)]))
                 colors.append(color)
         verts.append(centre+[0, radius, 0])
         colors.append(SCLERA)

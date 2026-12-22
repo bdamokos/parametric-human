@@ -17,7 +17,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from human import export, eyes, mesh, proportions, relief, rig, shapes
+from human import export, eyes, lids, mesh, proportions, relief, rig, shapes
 from human.source import Source, to_gltf
 
 CONTRACT = json.loads((HERE.parent/'contract.json').read_text())
@@ -78,8 +78,10 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     hook('shape')
     hook('targets')
 
-    # 2. Skeleton. An eyeball moves rigidly with the middle of its socket.
-    ctx.eyes = eyes.fit(source, ctx.rest)
+    # 2. Eyes and skeleton. An eyeball moves rigidly with the middle of its socket.
+    ctx.rest, shifted, ctx.eyes = lids.seat(source, ctx.rest, {**ctx.identity, **ctx.expression}, family_id)
+    ctx.identity = {name: shifted[name] for name in ctx.identity}
+    ctx.expression = {name: shifted[name] for name in ctx.expression}
     joints = rig.joints(source, ctx.rest, ctx.eyes)
     eye_shift = {name: {s: delta[source.groups[f'helper-{s}-eye']].mean(axis=0) for s in 'lr'} for name, delta in ctx.identity.items()}
     joint_shift = {name: rig.offsets(source, delta, eye_shift[name]) for name, delta in ctx.identity.items()}
@@ -125,7 +127,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
         targets=dict(identity=list(ctx.identity), signed=[n for n in ctx.signed if n in ctx.identity], expression=list(ctx.expression)),
         jointOffsets={name: {bone: to_gltf(d) for bone, d in shift.items() if abs(d).max() > 1e-6} for name, shift in joint_shift.items()},
         statureOffsets={name: round(float(top(ctx.rest+d)-top(ctx.rest)), 6) for name, d in ctx.identity.items()},
-        eyes=dict(radius=round(float(ctx.eyes['l'][1]), 7), irisAngle=eyes.IRIS, **{s: to_gltf(ctx.eyes[s][0]) for s in 'lr'}),
+        eyes=dict(radius=round(float(ctx.eyes['l'][1]), 7), irisAngle=lids.IRIS, cornea=round(lids.CORNEA*lids.RADIUS, 7), **{s: to_gltf(ctx.eyes[s][0]) for s in 'lr'}),
         landmarks=landmarks(ctx),
         sockets=dict(head=export.socket(ctx.armature, 'head')))
     hook('metadata', meta)
