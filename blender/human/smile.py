@@ -80,7 +80,7 @@ def lift(source, rest, eyes, chart, expression):
     middle = (d < 3) & (away > 7) & (away < 26) & (z > cz)
     base = z[middle][np.argmax(skin[middle, 1])]
     nose = smooth(24, 17, d)*smooth(base-5, base+1, z)
-    share = smooth(3, 10, away)*(1-nose)*np.maximum(smooth(cz-4, cz+4, z), smooth(cx-9, cx-2, d))
+    share = smooth(2, 8, away)*(1-nose)*np.maximum(smooth(cz-4, cz+4, z), smooth(cx-9, cx-2, d))
     share *= smooth(-3, -9, z)*smooth(cz-42, cz-22, z)*face
     free = share > 0
     mass = np.hypot((d-eye-6)/26, (z+32+.2*(d-eye))/20)
@@ -96,7 +96,7 @@ def lift(source, rest, eyes, chart, expression):
         old = expression[name][source.body]/MM
         guide = np.zeros_like(old)
         guide[:, 2] = cheek*half*RISE*slide
-        guide[:, 1] = -cheek*half*ROUND*full+4*half*flat
+        guide[:, 1] = -cheek*half*ROUND*full+3*half*flat
         new = settle(source, free, old, guide, firm)
         new[:, 1] += cheek*half*CREASE*crease
         new = old+share[:, None]*(new-old)

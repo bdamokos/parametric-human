@@ -275,17 +275,17 @@ def targets(ctx):
     near = lip.near(14, 30)
     # Beside the front teeth the arch curves back, and tight lips follow it.
     side = smooth(.2, .75, abs(c.across))
-    lean = lip.near(30, 30)*(-2.4*lip.top-1.6*lip.low-(3.6*lip.top+4.6*lip.low)*side)
+    lean = lip.near(30, 30)*(-.6*lip.top-.6*lip.low-(5.4*lip.top+5.6*lip.low)*side)
     # At full strength they also slide a good four millimetres out along the arch.
     # The cheek beside them gives way far out, the nose and the chin hold still.
     seam = p[lip.ring[-1]].mean(axis=0)
     beyond = (abs(p[:, 0])-abs(p[lip.ring[1], 0]).max()).clip(0)
     slide = lip.near(16, 90)*smooth(1, .2, np.hypot(beyond/(42*k), (p[:, 2]-seam[2])/(26*k)))
     # The whole line of the mouth bends up, not its ends alone.
-    along = smooth(.1, .6, abs(c.across))*(1-.65*smooth(.7, 1, abs(c.across)))
+    along = (.3+.7*smooth(.1, .6, abs(c.across)))*(1-.65*smooth(.7, 1, abs(c.across)))
     # Skin gathers softly in the corner instead of folding over itself.
     pinch = smooth(.8, .97, abs(c.across))*smooth(-14, -6, c.d)*smooth(26, 10, c.d)
-    for name, share, wide in (('smile', 1, .23), ('expr_smile_duchenne', 1, .25), ('expr_smile_social_l', smooth(-.3, .5, c.across), .17),
+    for name, share, wide in (('smile', 1, .23), ('expr_smile_duchenne', 1, .31), ('expr_smile_social_l', smooth(-.3, .5, c.across), .17),
                               ('expr_smile_social_r', smooth(.3, -.5, c.across), .17)):
         move = lip.roll(zero, 14, 1, lip.near(14, 15)*soft*share)
         move = lip.roll(move, 8, -1, lip.near(14, 18)*soft*share)
