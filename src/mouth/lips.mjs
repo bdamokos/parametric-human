@@ -162,13 +162,14 @@ function even(values) {
   return wide.map((v, j) => max(values[j], .25 * (wide[j - 1] ?? v) + .5 * v + .25 * (wide[j + 1] ?? v)));
 }
 
-// How far a point must come forward to leave a row of teeth, and how far down
-// or up. Zero outside the crowns and gums.
+// How far a point must come forward to leave a row of teeth, and how far past
+// its biting edge: down for the upper row (sign -1), up for the lower one. Null
+// outside the crowns and gums.
 function inside(map, sign, x, a, h) {
   const front = map.front.at(x, h);
   if (!(a > front - SKIN)) return null;
   const edge = map.edge.at(x, a);
-  return { forward: a - front + SKIN, away: edge === edge ? max(0, sign * (h - edge) + SKIN) : Infinity };
+  return { forward: a - front + SKIN, away: edge === edge ? max(0, sign * (edge - h) + SKIN) : Infinity };
 }
 
 export function solveLips(level, weights, jaw, maps) {
