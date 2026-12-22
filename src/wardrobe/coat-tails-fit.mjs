@@ -1,6 +1,7 @@
 import { MathUtils } from 'three';
 import { fittedPositions, skinBlender } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
+import { lapOnset } from '../shared/seated.mjs';
 import { armTest, has } from './patterns.mjs';
 
 const { abs, sin, cos, min, max } = Math;
@@ -175,7 +176,6 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
       active = false;
     },
     afterPose({ pose }) {
-      if (!globalThis.OLD_LAP) return;
       const { hip_l: l = {}, hip_r: r = {} } = pose.joints ?? {};
       const left = l.raise ?? 0, right = r.raise ?? 0;
       const outL = l.abduct ?? 0, outR = r.abduct ?? 0;
@@ -227,7 +227,9 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
         const move = x + side * (spread + ease - press + lapEase);
         const limit = palm + lapEase;
         const X = lerp(move, clamp(move, -limit, limit), smoothstep(abs(a) + abs(open), 0, .20));
-        position.setXYZ(i, X, y + wrap * hem * .91, Z);
+        // Over a lap the cloth lies as it was solved. Hand over to that.
+        const given = lerp(smoothstep(right, ...lapOnset), smoothstep(left, ...lapOnset), share);
+        position.setXYZ(i, lerp(X, x, given), lerp(y + wrap * hem * .91, base[k + 1], given), lerp(Z, z, given));
       }
       position.needsUpdate = true;
       geometry.computeVertexNormals();
