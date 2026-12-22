@@ -69,7 +69,7 @@ function fitLashes({ eyes, contact, rims }, material, dense, { add }) {
 
 // Morphed points of a card, weighted at build time.
 function surface(mesh) {
-  const sources = new Map(), bindings = [];
+  const sources = new Map(), bindings = [], { position } = mesh.geometry.attributes;
   function anchor(weights, offset = new Vector3()) {
     const point = new Vector3();
     const terms = weights.map(([i, weight]) => {
@@ -79,17 +79,36 @@ function surface(mesh) {
     bindings.push({ point, terms, offset });
     return point;
   }
-  let previous, watched;
+  // Only the targets that reach these points, as flat offsets.
+  let rest, targets, now, drawn;
+  function gather() {
+    const ids = [...sources.keys()], read = attribute => Float32Array.from(ids.flatMap(i => [attribute.getX(i), attribute.getY(i), attribute.getZ(i)]));
+    rest = read(position);
+    now = new Float32Array(rest.length);
+    targets = mesh.geometry.morphAttributes.position.map((attribute, index) => ({ index, delta: read(attribute), weight: NaN })).filter(({ delta }) => delta.some(Boolean));
+  }
+  // On a grid of 20 microns, so that a move too small to see changes nothing.
   function refresh() {
-    const targets = mesh.geometry.morphAttributes.position, moves = i => [...sources.keys()].some(k => targets[i].getX(k) || targets[i].getY(k) || targets[i].getZ(k));
-    watched ??= targets.map((_, i) => i).filter(moves);
-    const frame = watched.map(i => mesh.morphTargetInfluences[i]);
-    if (previous && frame.every((value, i) => value === previous[i])) return false;
-    previous = frame;
-    for (const [i, p] of sources) Mesh.prototype.getVertexPosition.call(mesh, i, p);
+    if (!targets) gather();
+    if (targets.every(target => target.weight === mesh.morphTargetInfluences[target.index])) return false;
+    now.set(rest);
+    for (const target of targets) {
+      const w = target.weight = mesh.morphTargetInfluences[target.index], { delta } = target;
+      if (w) for (let k = 0; k < now.length; k++) now[k] += w * delta[k];
+    }
+    for (let k = 0; k < now.length; k++) now[k] = Math.round(now[k] * 5e4) / 5e4;
+    if (drawn && now.every((v, k) => v === drawn[k])) return false;
+    drawn = now.slice();
+    let k = 0;
+    for (const p of sources.values()) p.fromArray(now, 3 * k++);
     for (const { point, terms, offset } of bindings) {
-      point.copy(offset);
-      for (const [v, weight] of terms) point.addScaledVector(v, weight);
+      let { x, y, z } = offset;
+      for (const [v, w] of terms) {
+        x += w * v.x;
+        y += w * v.y;
+        z += w * v.z;
+      }
+      point.set(x, y, z);
     }
     return true;
   }

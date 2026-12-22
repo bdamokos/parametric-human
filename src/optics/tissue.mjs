@@ -24,11 +24,27 @@ function mesh(columns, rows, mirrored, size) {
   return geometry;
 }
 
+// Smooth normals, without the garbage and the calls of the general routine.
+function shade({ index: { array: index }, attributes: { position: { array: p }, normal: { array: n } } }) {
+  n.fill(0);
+  for (let k = 0; k < index.length; k += 3) {
+    const a = 3 * index[k], b = 3 * index[k + 1], c = 3 * index[k + 2];
+    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    n[a] += x; n[a + 1] += y; n[a + 2] += z;
+    n[b] += x; n[b + 1] += y; n[b + 2] += z;
+    n[c] += x; n[c + 1] += y; n[c + 2] += z;
+  }
+  for (let k = 0; k < n.length; k += 3) {
+    const d = 1 / (sqrt(n[k] ** 2 + n[k + 1] ** 2 + n[k + 2] ** 2) || 1);
+    n[k] *= d; n[k + 1] *= d; n[k + 2] *= d;
+  }
+}
+
 // The wet lining between the lids. One sheet spans the opening from margin to
 // margin. In the middle it tucks under the eye and only the rolled edge shows.
 // Where the lids converge it stays up and fills the corner, with the caruncle
-// at the nose. A concave strip of tears runs where the
-// lining meets the eye.
+// at the nose. A concave strip of tears runs where the lining meets the eye.
 export function fitTissue(lids, shape, tone, { add }) {
   const { eyes, contact, forward } = lids, rims = lids.trace(.42);
   // The inner edge of the margin: the last closed contour before the skin
@@ -93,8 +109,8 @@ export function fitTissue(lids, shape, tone, { add }) {
           const near = 1 - smoothstep(d, 0, .0011), low = 1 - smoothstep(height, -.0001, .0011);
           c.copy(flesh).lerp(pale, .75 * low * (1 - mound)).lerp(plump, .8 * mound).lerp(skin, .45 * near).lerp(crease, sunk);
           // Light reaches the bottom of the corner less well.
-          const shade = lerp(1, .62 + .38 * smoothstep(gap, 0, .006), max(inner, outer) * (1 - mound));
-          color.setXYZW(k, c.r * shade, c.g * shade, c.b * shade, 1);
+          const dim = lerp(1, .62 + .38 * smoothstep(gap, 0, .006), max(inner, outer) * (1 - mound));
+          color.setXYZW(k, c.r * dim, c.g * dim, c.b * dim, 1);
         }
         for (const [k, rows1, next] of [[first, rims[e].lower[i], first + 1], [first + rows - 1, rims[e].upper[i], first + rows - 2]]) {
           contact.sample(rows1, rim).sub(centre);
@@ -117,7 +133,7 @@ export function fitTissue(lids, shape, tone, { add }) {
       }
     }
     for (const geometry of [sheet, film]) {
-      geometry.computeVertexNormals();
+      shade(geometry);
       geometry.attributes.position.needsUpdate = geometry.attributes.normal.needsUpdate = true;
       geometry.boundingBox = geometry.boundingSphere = null;
     }
