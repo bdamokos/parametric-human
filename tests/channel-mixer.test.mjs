@@ -10,6 +10,7 @@ import { createFacialExpressionEngine, planFacialExpression, sampleFacialExpress
 import { createEmotionTimeline } from '../src/solvers/emotion-timeline.mjs';
 import { createIdleLife } from '../src/solvers/idle-life.mjs';
 import * as solvers from '../src/solvers/index.mjs';
+import { sight } from './support/sight.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const { expression } = contract.targets;
@@ -289,7 +290,6 @@ test('two wrist targets cross over, and one alone fades in by weight', () => {
   assert.equal(reach(1).hand_r, undefined);
 });
 
-const direction = bone => new Vector3(0, 1, 0).applyQuaternion(bone.getWorldQuaternion(new Quaternion()));
 function ridesAlong(human, label) {
   const { bones } = human, turn = bone => bone.getWorldQuaternion(new Quaternion()), degree = Math.PI / 180;
   const mixer = createChannelMixer({ layers });
@@ -302,14 +302,14 @@ function ridesAlong(human, label) {
   human.setPose(mixer.mix(2, { gaze: target }, { beat }));
   assert.ok(Math.abs(turn(bones.head).angleTo(head) - 8 * degree) < .3 * degree, label + ' loses the nod');
   const aim = new Vector3(...target).sub(bones.eye_l.getWorldPosition(new Vector3())).normalize();
-  assert.ok(direction(bones.eye_l).angleTo(aim) < 1e-4, label + ' nods its eyes off the target');
+  assert.ok(sight(human, 'l').angleTo(aim) < 1e-4, label + ' nods its eyes off the target');
   assert.ok(bones.hand_l.getWorldPosition(new Vector3()).distanceTo(hand) > .06, label + ' loses the beat of a hanging arm');
   // A head turned by a target does not drag the eyes along unasked.
   const swing = frames => {
     human.setPose({ eyes: { yaw: 3 } });
-    const before = direction(bones.eye_l), from = turn(bones.head);
+    const before = sight(human, 'l'), from = turn(bones.head);
     human.setPose(mixer.mix(9, { eyes: { yaw: 3 } }, frames));
-    return [turn(bones.head).angleTo(from) / degree, direction(bones.eye_l).angleTo(before) / degree];
+    return [turn(bones.head).angleTo(from) / degree, sight(human, 'l').angleTo(before) / degree];
   };
   const [turned, looked] = swing({ task: { gaze: { target: [.6, 1.65, 2] } } });
   assert.ok(turned > 12 && looked < .35 * turned, label + ' ' + turned + ' drags ' + looked);
@@ -326,13 +326,13 @@ function followsTheFigure(human, label) {
   const show = t => human.setPose(mixer.mix(t, base, frames));
   const spots = () => ['hand_r', 'middle_01_r', 'lowerarm_r', 'upperarm_r', 'head'].map(name => bones[name].getWorldPosition(new Vector3()));
   human.setPose(base);
-  const ahead = direction(bones.eye_l), rest = spots(), face = bones.head.getWorldQuaternion(new Quaternion());
+  const ahead = sight(human, 'l'), rest = spots(), face = bones.head.getWorldQuaternion(new Quaternion());
   show(.7);
   assert.ok(bones.head.getWorldQuaternion(new Quaternion()).angleTo(face) > .12);
-  assert.ok(direction(bones.eye_l).angleTo(ahead) < .012, label + ' sight line drifts with a nod');
+  assert.ok(sight(human, 'l').angleTo(ahead) < .012, label + ' sight line drifts with a nod');
   show(2.8);
   const aim = new Vector3(...target).sub(bones.eye_l.getWorldPosition(new Vector3())).normalize();
-  assert.ok(direction(bones.eye_l).angleTo(aim) < 1e-4, label + ' misses the target');
+  assert.ok(sight(human, 'l').angleTo(aim) < 1e-4, label + ' misses the target');
   const held = spots();
   human.setPose({ ...base, eyes: undefined, joints: { ...base.joints, ...frames.speech.joints }, gaze: frames.task.gaze });
   spots().forEach((p, i) => assert.ok(p.distanceTo(held[i]) < 1e-5, label + ' differs from a plain pose'));
@@ -341,7 +341,7 @@ function followsTheFigure(human, label) {
     let before = null, look = null, worst = 0, glance = 0;
     for (let t = 1.95; t < 4.5; t += step) {
       show(t);
-      const now = spots(), next = direction(bones.eye_l);
+      const now = spots(), next = sight(human, 'l');
       if (before) now.forEach((p, i) => { worst = Math.max(worst, p.distanceTo(before[i])); });
       if (look) glance = Math.max(glance, next.angleTo(look));
       before = now;

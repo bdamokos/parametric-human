@@ -261,8 +261,8 @@ def render(path):
     for part in frame['meshes']:
         name = part['material']
         mat = material(name, part['rgb'], part['rough'], part['metal'], bool(part['colors']),
-                       frame.get('wire', 0), frame.get('reduceGlare', False), part.get('maps'),
-                       min(part['colors'][3::4], default=1) < 1)
+                       frame.get('wire', 0), frame.get('reduceGlare', False), maps=part.get('maps'),
+                       faded=min(part['colors'][3::4], default=1) < 1)
         obj = mesh(name, np.array(part['positions']).reshape(-1, 3).tolist(),
                    np.array(part['indices']).reshape(-1, 3).tolist(), mat)
         if name == 'Human_skin' and frame.get('rake'):
