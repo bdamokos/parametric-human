@@ -20,7 +20,7 @@ export const VISEMES = Object.freeze({
   aa: shape({ jaw_open: .42, lip_part: .2 }, { low: 1 }),
   E: shape({ jaw_open: .22, lip_stretch: .25, lip_part: .2, lower_lip_depress: .15 }, { palatal: .45 }),
   I: shape({ jaw_open: .08, lip_stretch: .5, lip_part: .3, lower_lip_depress: .3 }, { palatal: 1 }),
-  O: shape({ jaw_open: .26, lip_funnel: .28, lip_pucker: .6 }, { back: .8 }),
+  O: shape({ jaw_open: .26, lip_funnel: .5, lip_pucker: .35 }, { back: .8 }),
   U: shape({ jaw_open: .06, lip_pucker: .9, lip_funnel: .12 }, { back: 1 }),
 });
 
