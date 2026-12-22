@@ -19,7 +19,7 @@ export function walking(human, { name = 'walk', speed, profile, travel = false }
   // Two steps of the same foot from the middle of the route.
   const lands = plan.steps.filter(step => step.side === plan.steps[0].side).map(step => step.land), middle = Math.floor(lands.length / 2), start = lands[middle], duration = lands[middle + 1] - start;
   const { pelvis } = human.bones, at = new Vector3(), from = (sample(start), pelvis.getWorldPosition(at).z), stride = (sample(start + duration), pelvis.getWorldPosition(at).z) - from, pace = stride / duration;
-  return { name, duration, loop: true, extras: { speed: pace, stride }, pose(t) {
+  return { name, duration, loop: true, extras: { speed: pace, stride }, begin: () => human.setPose({ surfaceY: 0 }), pose(t) {
     root.position.copy(home);
     sample(start + t);
     root.position.z -= from + (travel ? 0 : pace * t);
@@ -34,7 +34,7 @@ export function walking(human, { name = 'walk', speed, profile, travel = false }
 export function chairTransfer(human, { name, direction = 'rise', hold = .3, ...options } = {}) {
   human.setPose({ surfaceY: 0 });
   const { skeleton } = human, helpers = createHelperDriver(human), plan = planSitToStand({ skeleton, direction, ...options });
-  return { name: name ?? (direction === 'rise' ? 'stand_up' : 'sit_down'), duration: plan.duration + 2 * hold, extras: { seat: plan.seat }, pose(t) {
+  return { name: name ?? (direction === 'rise' ? 'stand_up' : 'sit_down'), duration: plan.duration + 2 * hold, extras: { seat: plan.seat }, begin: () => human.setPose({ surfaceY: 0 }), pose(t) {
     evaluateSitToStandPose(skeleton, plan, Math.max(0, Math.min(plan.duration, t - hold)));
     helpers();
   } };

@@ -55,7 +55,14 @@ function spread({ index, position, uv }, set) {
 }
 
 // Skin under clothes is left out of the triangles. Leave out its vertices too.
-export function trimPart(part) {
+// Triangles that use a corner twice go as well.
+export function trimPart(source) {
+  const flat = [];
+  for (let k = 0; k < source.index.length; k += 3) {
+    const [a, b, c] = source.index.subarray(k, k + 3);
+    if (a === b || b === c || c === a) flat.push(k);
+  }
+  const drop = new Set(flat), part = flat.length ? { ...source, index: source.index.filter((_, k) => !drop.has(k - k % 3)) } : source;
   const count = part.position.length / 3, seen = new Uint8Array(count);
   for (const i of part.index) seen[i] = 1;
   const kept = [], at = new Uint32Array(count);
@@ -185,10 +192,15 @@ export function standardSurfaces({ parts, materials, textures }) {
     return result;
   }
 
-  for (const part of parts.map(trimPart)) {
+  for (const part of parts.map(part => ({ ...trimPart(part) }))) {
     let source = materials[part.material];
-    if (part.tint) {
-      const color = source.surface.base_color, own = factorOf(color).map((v, i) => v * part.tint[i]);
+    // Vertex colours above one, as on bright strands, move into the factor.
+    const { color: vertex } = part, bright = [1, 1, 1];
+    if (vertex) for (let i = 0; i < vertex.data.length; i++) if (i % vertex.size < 3) bright[i % vertex.size] = Math.max(bright[i % vertex.size], vertex.data[i]);
+    const lifted = bright.some(v => v > 1), tint = lifted ? bright.map((v, i) => v * (part.tint?.[i] ?? 1)) : part.tint;
+    if (lifted) part.color = { ...vertex, data: vertex.data.map((v, i) => (i % vertex.size < 3 ? v / bright[i % vertex.size] : v)) };
+    if (tint) {
+      const color = source.surface.base_color, own = factorOf(color).map((v, i) => v * tint[i]);
       source = { ...source, surface: { ...source.surface, base_color: textured(color) ? { ...color, value: own } : own } };
     }
     const primitives = resolveLookups(part, source, textures).map(([index, material]) => {

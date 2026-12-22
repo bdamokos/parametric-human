@@ -3,8 +3,9 @@
 // describeFigure. The stature is part of the rig, so no joint is scaled.
 import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
-import { describeFigure, floats } from '../export.mjs';
+import { describeFigure } from '../export.mjs';
 import { PROPORTIONS } from '../proportions.mjs';
+import { floats } from '../shared/read.mjs';
 
 export const rigFormat = Object.freeze({ name: 'parametric-human/rig', version: 1 });
 

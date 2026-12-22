@@ -6,7 +6,8 @@ import { placed, readExpressions, readPose, rigSources, worldPose } from './walk
 
 /**
  * Sample `motion` on a figure and add what it does to `rig`, which rigFigure
- * made from that figure. A motion is { name, duration, pose(seconds), loop }.
+ * made from that figure. A motion is { name, duration, pose(seconds), begin,
+ * loop, extras }; `begin` puts the figure where the first `pose` expects it.
  *
  * `fps` defaults to 30. `cloth` is the number of moments at which the clothes
  * take the exact shape of the figure, blended in between. They become morph
@@ -24,6 +25,7 @@ export function bakeClip(human, rig, motion, { fps = 30, cloth = 0 } = {}) {
   const rest = worldPose(joints, rig.pose), seats = loose.map(({ part, mesh }) => rest[part.joint].clone().invert().multiply(origin.places.get(mesh)));
   const every = cloth && (count - 1) / (loop ? cloth : Math.max(1, cloth - 1)), keys = cloth ? Array.from({ length: cloth }, (_, i) => Math.round(i * every)) : [], shapes = [];
 
+  motion.begin?.();
   for (const [f, t] of times.entries()) {
     motion.pose(t);
     const pose = readPose(human, joints), last = f ? (f - 1) * joints.length * 4 : -1;
@@ -42,7 +44,7 @@ export function bakeClip(human, rig, motion, { fps = 30, cloth = 0 } = {}) {
     if (keys.includes(f)) shapes.push(settle(rig, origin));
   }
 
-  const clip = { name, duration, fps, loop, times, rotations, translations, weights, movers: [] };
+  const clip = { name, duration, fps, loop, extras: motion.extras, times, rotations, translations, weights, movers: [] };
   for (const [i, { part }] of loose.entries()) {
     const values = offsets[i].map(m => {
       const p = new Vector3(), q = new Quaternion();
