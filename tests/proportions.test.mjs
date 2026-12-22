@@ -56,14 +56,15 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       near(span(human, 'head', 'eye_' + side), span(plain, 'head', 'eye_' + side), 1e-6, 'eye');
     }
     near(span(human, 'thigh_l', 'thigh_r') / span(plain, 'thigh_l', 'thigh_r'), 1.1, 1e-4, 'hips');
-    // The head keeps its shape: its skin moves with its joint.
+    // The head keeps its shape: its skin moves with its joint. The lips find
+    // their rest on the teeth once more, to a twentieth of a millimetre.
     const [a, b] = [plain, human].map(h => fittedPositions(h.lod[0][0])), { skinIndex, skinWeight } = base.scene.getObjectByName('LOD0_body').geometry.attributes;
     const head = human.skeleton.bones.findIndex(bone => bone.name === 'head'), shift = human.meta.jointOffsets.proportions.head;
     let count = 0;
     for (let i = 0; i < skinIndex.count; i++) {
       if (skinIndex.getX(i) !== head || skinWeight.getX(i) < .9999) continue;
       count++;
-      for (let k = 0; k < 3; k++) near(b[3 * i + k] - a[3 * i + k], shift[k], 1e-5, 'head skin');
+      for (let k = 0; k < 3; k++) near(b[3 * i + k] - a[3 * i + k], shift[k], 5e-5, 'head skin');
     }
     assert.ok(count > 1000);
     // Stature is the bind height, and the soles stay on the floor in both.
