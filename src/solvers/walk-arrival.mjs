@@ -16,7 +16,7 @@ export function ring(t, x, v, rate, damping) {
   return Math.exp(-damping * rate * t) * (x * Math.cos(d * t) + (v + damping * rate * x) / d * Math.sin(d * t));
 }
 
-const HIPS = [4.2, .8], ARMS = [4.7, .24], CHEST = [6.4, .3], TRUNK = [5.4, .42];
+const HIPS = [4.2, .8], ARMS = [4.9, .42], CHEST = [6.4, .3], TRUNK = [5.4, .42];
 
 // People put the last foot down with the hips still a hand's breadth behind
 // the mark and a quarter of their speed left, and spend a second closing in.

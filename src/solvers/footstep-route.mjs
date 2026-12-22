@@ -58,7 +58,7 @@ export const slopeStep = slope => 1 / (1 + (slope > 0 ? 1.2 : 2.4) * slope * slo
 
 // The last step before the feet come together hardly shortens in a slow walk
 // and gives up a sixth of its length in a fast one.
-export const lastStep = pace => clamp(.89 - .24 * (pace - 1), .8, .97);
+export const lastStep = pace => clamp(.86 - .22 * (pace - 1), .78, .95);
 const FIRST = .79;
 
 export function findFootholds({ ground, soles: full, survey, distance, foot, side, preferred, start, legLength, legs, pace = 1, caution = 0, maxStep = null }) {
