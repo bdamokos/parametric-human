@@ -32,7 +32,7 @@ const leather = fold({ wave: .050, grow: .2, depth: .0165, sharp: 1, cross: .7, 
 const denim = fold({ wave: .040, grow: .1, depth: .0125, sharp: .75, cross: 1, wander: .3, reach: .12, round: .70, fan: .0, skew: .024,
   stiff: .0020, swell: 1, point: .24, taut: .9, slack: .05 });
 
-const fabrics = {
+export const fabrics = {
   oxford: shirting, crepe: shirting, satin: shirting, linen: shirting, cotton: { ...knit, wave: .085 }, pique: knit,
   knit, rib: { ...knit, wave: .075, depth: .009 }, wool: knit, cashmere: { ...knit, wave: .090, depth: .014 }, fleece: knit,
   hopsack: suiting, tweed: suiting, twill: suiting, canvas: { ...denim, wave: .055, depth: .016 }, melton, denim, leather,

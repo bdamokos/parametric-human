@@ -52,6 +52,29 @@ function skinning({ skinIndex, skinWeight }) {
   return { blend, point: (V, i, out, k) => carry(V, i, out, k, 1), turn: (V, i, out, k) => carry(V, i, out, k, 0) };
 }
 
+// Cloth shared by the chest and an arm turned right round vanishes in the
+// blend between the two. Let the helper that takes half of the turn carry
+// what they share. For a small turn it is the same as their average.
+function ease({ skinIndex, skinWeight }, joints) {
+  const near = joints.map(b => /^(spine|clavicle)_/.test(b.name)), sides = ['l', 'r'].map(side =>
+    ['upperarm_', 'upperarm_half_'].map(name => joints.findIndex(b => b.name === name + side)));
+  for (let i = 0; i < skinIndex.count; i++) for (const [arm, half] of sides) {
+    const id = [0, 1, 2, 3].map(j => skinIndex.getComponent(i, j)), w = [0, 1, 2, 3].map(j => skinWeight.getComponent(i, j));
+    const a = id.findIndex((b, j) => b === arm && w[j]);
+    let h = id.findIndex((b, j) => b === half && w[j]);
+    if (h < 0) h = w.indexOf(0);
+    if (half < 0 || a < 0 || h < 0) continue;
+    const held = w.reduce((sum, v, j) => sum + (near[id[j]] ? v : 0), 0), share = min(held, w[a]), given = share - share / (1 + share / .2);
+    if (!given) continue;
+    for (let j = 0; j < 4; j++) if (near[id[j]]) w[j] *= 1 - given / held;
+    w[a] -= given;
+    w[h] += 2 * given;
+    skinIndex.setComponent(i, h, half);
+    skinWeight.setXYZW(i, ...w);
+  }
+  skinIndex.needsUpdate = skinWeight.needsUpdate = true;
+}
+
 // Hang the cloth between the ribs and a raised arm. Skinning alone leaves
 // the lowest point of the armhole on the ribs while the sleeve swings away,
 // which doubles the cloth into a pocket. Start there and let the slack run
@@ -62,6 +85,7 @@ function skinning({ skinIndex, skinWeight }) {
 // settles between its own neighbours. Trims ride on the shell they are sewn to.
 export function shoulderFit(figure, { mesh, skin, trim, fine }) {
   const { bones, skeleton } = figure;
+  for (const part of new Set([mesh, fine.mesh, fine.trim, trim])) if (part) ease(part.geometry.attributes, skeleton.bones);
   // Patches are cut out when an arm is first raised. Measure the pattern
   // now, before any pose has moved it.
   const cuts = new Map([mesh, fine.mesh, fine.trim, trim].filter(Boolean).map(({ geometry: g }) =>
@@ -73,15 +97,29 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
     return sum;
   };
 
+  // Where a change of colour splits the mesh, both sides are one cloth. Give
+  // the first vertex of each place where the shading agrees.
+  function weld({ cut, lit }) {
+    const seen = new Map();
+    return Uint32Array.from({ length: cut.length / 3 }, (_, i) => {
+      const k = 3 * i, key = [0, 1, 2].map(c => Math.round(cut[k + c] * 1e5)).join();
+      if (!seen.has(key)) seen.set(key, []);
+      const same = seen.get(key), j = same.find(j => lit[k] * lit[3 * j] + lit[k + 1] * lit[3 * j + 1] + lit[k + 2] * lit[3 * j + 2] > .3);
+      if (j === undefined) same.push(i);
+      return j ?? i;
+    });
+  }
+
   // A patch of cloth round one armhole. fade tells how far the film takes
   // over: not at its edge, over the cap, or near the first section that turns
   // with the forearm. Within reach of the joint, cloth that the pose crushes
   // is let go as well.
   function patch(mesh, { joint, pit, along }) {
-    const { attributes, index: { array: index } } = mesh.geometry, { cut, lit, blend } = cuts.get(mesh.geometry);
-    const line = joint.clone().sub(pit), p = new Vector3(), q = new Vector3(), o = new Vector3();
+    const { attributes, index: { array: index } } = mesh.geometry, source = cuts.get(mesh.geometry), { cut, lit, blend } = source;
+    const first = source.first ??= weld(source), line = joint.clone().sub(pit), p = new Vector3(), q = new Vector3(), o = new Vector3();
     const ids = [], fade = [], reach = [], slot = new Map(), turning = new Set();
     for (let i = 0; i < cut.length / 3; i++) {
+      if (first[i] !== i) continue;
       p.fromArray(cut, 3 * i);
       const near = 1 - smoothstep(p.distanceTo(joint), .17, .24), down = q.subVectors(p, joint).dot(along);
       p.sub(pit);
@@ -95,7 +133,7 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
     }
     const inner = ids.length, edges = new Map(), faces = [];
     for (let k = 0; k < index.length; k += 3) {
-      const ring = [index[k], index[k + 1], index[k + 2]];
+      const ring = [first[index[k]], first[index[k + 1]], first[index[k + 2]]];
       if (!ring.some(i => slot.get(i) < inner)) continue;
       for (const i of ring) if (!slot.has(i)) { slot.set(i, ids.push(i) - 1); fade.push(0); reach.push(0); }
       faces.push(...ring.map(i => 3 * slot.get(i)));
@@ -113,20 +151,35 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
         edges.set(key, edge);
       }
     }
+    const all = Array.from(first, (_, i) => i).filter(i => slot.get(first[i]) < inner);
     const n = ids.length, pairs = [...edges.values()], count = new Float64Array(n);
     for (const [a, b, w] of pairs) { count[a] += w; count[b] += w; }
-    const cloth = { mesh, cut, lit, blend, ids: Uint32Array.from(ids), inner, faces: Uint32Array.from(faces), reach: Float64Array.from(reach),
+    const cloth = { mesh, cut, lit, blend, ids: Uint32Array.from(ids), inner, faces: Uint32Array.from(faces), all: Uint32Array.from(all), at: Uint32Array.from(all, i => 3 * slot.get(first[i])), reach: Float64Array.from(reach),
       pit: Float64Array.from(fade), fade: new Float64Array(n), free: new Float64Array(n), crushed: new Float64Array(n),
       count: count.map(c => c && 1 / c), hold: Float64Array.from(pairs, e => e[2]),
       A: Uint32Array.from(pairs, e => 3 * e[0]), B: Uint32Array.from(pairs, e => 3 * e[1]),
-      C: new Float64Array(3 * n), P: new Float64Array(3 * n), S: new Float64Array(3 * n), F: new Float64Array(3 * n), N: new Float64Array(3 * n) };
-    cloth.flat = Float64Array.from({ length: faces.length / 3 }, (_, f) => area(cloth, f, cut, v => 3 * ids[v / 3]));
+      C: new Float64Array(3 * n), P: new Float64Array(3 * n), S: new Float64Array(3 * n), F: new Float64Array(3 * n), Q: new Float64Array(3 * n), N: new Float64Array(3 * n) };
+    for (let k = 0; k < 3 * n; k++) { cloth.P[k] = cut[3 * ids[floor(k / 3)] + k % 3]; cloth.N[k] = lit[3 * ids[floor(k / 3)] + k % 3]; }
+    cloth.flat = spread(cloth, new Float64Array(n));
     return cloth;
   }
-  function area({ faces }, f, V, at = v => v) {
-    const a = at(faces[3 * f]), b = at(faces[3 * f + 1]), c = at(faces[3 * f + 2]);
-    const ux = V[b] - V[a], uy = V[b + 1] - V[a + 1], uz = V[b + 2] - V[a + 2], vx = V[c] - V[a], vy = V[c + 1] - V[a + 1], vz = V[c + 2] - V[a + 2];
-    return hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+  // Twice the area of a face, as far as it still lies along its shading.
+  function area({ faces, P, N }, f) {
+    const a = faces[3 * f], b = faces[3 * f + 1], c = faces[3 * f + 2];
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+    const x = N[a] + N[b] + N[c], y = N[a + 1] + N[b + 1] + N[c + 1], z = N[a + 2] + N[b + 2] + N[c + 2];
+    return ((uy * vz - uz * vy) * x + (uz * vx - ux * vz) * y + (ux * vy - uy * vx) * z) / (hypot(x, y, z) || 1);
+  }
+
+  // The cloth round each vertex.
+  function spread(cloth, out) {
+    const { faces } = cloth;
+    out.fill(0);
+    for (let f = 0; f < faces.length / 3; f++) {
+      const size = area(cloth, f);
+      for (let j = 0; j < 3; j++) out[faces[3 * f + j] / 3] += size;
+    }
+    return out;
   }
 
   // Tie each vertex of another layer to the cloth it lies nearest to.
@@ -219,15 +272,12 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
     }
   }
   function pose(cloth, joints) {
-    const { ids, inner, cut, blend, P, S, faces, flat, reach, pit, fade, free, crushed, A, B } = cloth;
-    for (let n = 0; n < ids.length; n++) { blend.blend(joints, ids[n]); blend.point(cut, ids[n], P, 3 * n); }
+    const { ids, inner, cut, lit, blend, P, S, N, flat, reach, pit, fade, free, crushed, A, B } = cloth;
+    for (let n = 0; n < ids.length; n++) { blend.blend(joints, ids[n]); blend.point(cut, ids[n], P, 3 * n); blend.turn(lit, ids[n], N, 3 * n); }
     S.set(P);
-    // Find where the pose crushes the cloth, and let its surroundings go too.
-    crushed.fill(0);
-    for (let f = 0; f < flat.length; f++) {
-      const c = 1 - smoothstep(area(cloth, f, P) / (flat[f] + 1e-9), .4, .9);
-      for (let j = 0; j < 3; j++) { const v = faces[3 * f + j] / 3; crushed[v] = max(crushed[v], c); }
-    }
+    // Find where the pose crushes the cloth or turns it over, and let its surroundings go too.
+    spread(cloth, crushed);
+    for (let n = 0; n < ids.length; n++) crushed[n] = 1 - smoothstep(crushed[n] / flat[n], .4, .85);
     for (let pass = 0; pass < 3; pass++) for (let c = 0; c < A.length; c++) {
       const a = A[c] / 3, b = B[c] / 3;
       crushed[a] = max(crushed[a], .8 * crushed[b]);
@@ -246,7 +296,7 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
     film(cloth, passes, contact);
   }
   function drape({ cage, under, clear, trust, H }, joints) {
-    const { P, S, F, C, inner, fade, crushed } = cage;
+    const { P, F, C, inner, crushed } = cage;
     pose(cage, joints);
     const { points, normals } = skin;
     for (let n = 0; n < inner; n++) {
@@ -279,27 +329,29 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
     }
     film(cage, 8, contact);
     release(cage, 40, contact);
-    for (let k = 0; k < S.length; k++) S[k] = k < 3 * inner ? (P[k] - S[k]) * fade[floor(k / 3)] : 0;
+    take(cage, null);
+  }
+  // Turn a settled shape into displacements from the skinned one in S.
+  function take({ P, S, inner, fade }, shift) {
+    S.fill(0, 3 * inner);
+    for (let k = 0; k < 3 * inner; k++) {
+      const rest = S[k], by = shift ? shift[k] : 0;
+      S[k] = by + fade[floor(k / 3)] * (P[k] - rest - by);
+      P[k] = rest + S[k];
+    }
   }
   // Settle the fine shell between its own neighbours, on top of the coarse one.
   function settle({ shell, lead }, joints) {
-    const { P, S, inner, fade } = shell;
+    const { P, inner } = shell;
     pose(shell, joints);
     const shift = shifted(lead);
     for (let k = 0; k < 3 * inner; k++) P[k] += shift[k];
     film(shell, 6);
     release(shell, 40);
-    S.fill(0, 3 * inner);
-    for (let k = 0; k < 3 * inner; k++) S[k] = shift[k] + fade[floor(k / 3)] * (P[k] - S[k] - shift[k]);
+    take(shell, shift);
   }
-  // Turn the shading with the cloth, as far as the film has taken over.
-  function shade(cloth, joints) {
-    const { ids, inner, faces, cut, lit, blend, P, S, N, fade } = cloth, to = [0, 0, 0], out = new Float32Array(3 * inner);
-    for (let n = 0; n < ids.length; n++) {
-      blend.blend(joints, ids[n]);
-      blend.point(cut, ids[n], P, 3 * n);
-      if (n < inner) for (let c = 3 * n; c < 3 * n + 3; c++) P[c] += S[c];
-    }
+  // The direction in which the posed cloth faces at each vertex.
+  function face({ faces, P, N }) {
     N.fill(0);
     for (let k = 0; k < faces.length; k += 3) {
       const a = faces[k], b = faces[k + 1], c = faces[k + 2];
@@ -307,29 +359,44 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
       const x = cy * az - cz * ay, y = cz * ax - cx * az, z = cx * ay - cy * ax;
       for (let j = k; j < k + 3; j++) { const v = faces[j]; N[v] += x; N[v + 1] += y; N[v + 2] += z; }
     }
-    for (let n = 0, k = 0; n < inner; n++, k += 3) {
+    for (let k = 0; k < N.length; k += 3) {
+      const l = 1 / (hypot(N[k], N[k + 1], N[k + 2]) || 1);
+      N[k] *= l; N[k + 1] *= l; N[k + 2] *= l;
+    }
+  }
+  // Turn the shading with the cloth, as far as the film has taken over.
+  function shade(cloth, joints) {
+    const { ids, inner, all, at, cut, lit, blend, P, S, N, fade } = cloth, to = [0, 0, 0], out = new Float32Array(3 * all.length);
+    for (let n = 0; n < ids.length; n++) {
       blend.blend(joints, ids[n]);
-      blend.turn(lit, ids[n], to, 0);
-      const w = smoothstep(fade[n], 0, .5), l = 1 / (hypot(N[k], N[k + 1], N[k + 2]) || 1);
-      for (let c = 0; c < 3; c++) out[k + c] = w * (l * N[k + c] - to[c]);
+      blend.point(cut, ids[n], P, 3 * n);
+      if (n < inner) for (let c = 3 * n; c < 3 * n + 3; c++) P[c] += S[c];
+    }
+    face(cloth);
+    for (let n = 0; n < all.length; n++) {
+      blend.blend(joints, all[n]);
+      blend.turn(lit, all[n], to, 0);
+      const k = at[n], w = smoothstep(max(fade[k / 3], moved(S, k)), 0, .5);
+      for (let c = 0; c < 3; c++) out[3 * n + c] = w * (N[k + c] - to[c]);
     }
     return out;
   }
+
+  const moved = (S, k) => hypot(S[k], S[k + 1], S[k + 2]) / .004;
 
   // What one arm moves: vertices of each mesh, and for every solved turn how
   // far each goes from its skinned place against the chest.
   function hold(side) {
     const source = poses[side], work = prepare(source), at = [0, 0, 0];
-    const parts = [[mesh, work.cage.ids.slice(0, work.cage.inner)], [fine.mesh, work.shell.ids.slice(0, work.shell.inner)]]
-      .map(([mesh, ids]) => part(mesh, ids, true)).concat(work.trims.map(([mesh, rider]) => part(mesh, rider.on, false)));
-    const grid = poseGrid(axes, turn => {
+    const cloths = [work.cage, work.shell];
+    const parts = [...cloths.map(({ mesh, all }) => part(mesh, all, true)), ...work.trims.map(([mesh, rider]) => part(mesh, rider.on, false))];
+    const solve = turn => {
       const joints = source.frames(turn);
       drape(work, joints);
       settle(work, joints);
-      const { cage, shell, trims } = work;
-      return [cage.S.slice(0, 3 * cage.inner), shell.S.slice(0, 3 * shell.inner), ...trims.map(([, rider]) => shifted(rider))]
-        .map(S => Float32Array.from(S)).map((S, i) => [S, i < 2 ? shade(i ? shell : cage, joints) : null]);
-    }, { period: [0, 0, 360], simplex: true });
+      return [...cloths.map(cloth => [Float32Array.from({ length: 3 * cloth.all.length }, (_, k) => cloth.S[cloth.at[floor(k / 3)] + k % 3]), shade(cloth, joints)]),
+        ...work.trims.map(([, rider]) => [Float32Array.from(shifted(rider)), null])];
+    }, grid = poseGrid(axes, solve, { period: [0, 0, 360], simplex: true });
     return {
       hang(lift) {
         const near = [];
