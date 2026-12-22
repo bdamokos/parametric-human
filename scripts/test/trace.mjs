@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 import workers from 'node:worker_threads';
 import { digest, marked } from './parts.mjs';
 
-const { HUMAN_TRACE, HUMAN_ROOT, HUMAN_MARKED } = process.env, { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = fs;
-const reads = new Set(), seen = { opaque: false, clock: false }, entered = globalThis[Symbol.for('human.entered')] = {};
+const { HUMAN_TRACE, HUMAN_ROOT, HUMAN_MARKED, HUMAN_KNOWN } = process.env, { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = fs;
+const reads = new Set(), seen = { opaque: false, clock: false }, known = HUMAN_KNOWN && JSON.parse(fs.readFileSync(HUMAN_KNOWN, 'utf8')), entered = globalThis[Symbol.for('human.entered')] = {};
 
 // Every module of this repository goes through `marked`, once per version.
 mkdirSync(HUMAN_MARKED, { recursive: true });
@@ -24,7 +24,9 @@ registerHooks({
     }
     const path = own(url) && fileURLToPath(url);
     if (!path || !path.startsWith(HUMAN_ROOT)) return next(url, context);
-    const source = readFileSync(path, 'utf8'), name = path.slice(HUMAN_ROOT.length), copy = join(HUMAN_MARKED, digest(name + '\0' + source));
+    const source = readFileSync(path, 'utf8'), name = path.slice(HUMAN_ROOT.length);
+    if (known) return { format: 'module', source: marked(source, name, new Set(Object.keys(known[name] ?? {}))), shortCircuit: true };
+    const copy = join(HUMAN_MARKED, digest(name + '\0' + source));
     if (!existsSync(copy)) { writeFileSync(copy + process.pid, marked(source, name)); renameSync(copy + process.pid, copy); }
     return { format: 'module', source: readFileSync(copy, 'utf8'), shortCircuit: true };
   },

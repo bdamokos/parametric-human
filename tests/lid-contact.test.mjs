@@ -128,7 +128,7 @@ const raising = [
   {}, { expr_upper_lid_raise: 1 }, { expr_brow_raise: 1 }, { expr_upper_lid_raise: 1, expr_brow_raise: 1, expr_inner_brow_raise: 1 },
   { expr_smile_duchenne: 1 }, { expr_lid_tighten: 1 },
 ];
-for (const file of ['female_base.glb', 'male_base.glb']) {
+for (const file of folder ? ['female_base.glb', 'male_base.glb'] : []) {
   test(file + ' hides its eyes behind shut lids', async () => {
     const base = await loadHuman(join(folder, file));
     for (const morphs of [{}, { face_narrow: .5 }, { face_narrow: 1 }, { height_delta: 1 }]) {
@@ -191,7 +191,7 @@ for (const file of folder ? await readdir(folder) : []) {
 
 // Each eye is solved only when something that shapes its own lids changes. A
 // missed change would leave a lid, its lining or its lashes in an old pose.
-for (const file of ['female_base.glb', 'male_base.glb']) {
+for (const file of folder ? ['female_base.glb', 'male_base.glb'] : []) {
   test(file + ' forgets the poses before', async t => {
     const base = await loadHuman(join(folder, file)), poses = [
       { morphs: { blink_l: .7 } }, { eyes: { yaw: 25, pitch: 10 }, morphs: { blink_l: .7 } }, { morphs: { expr_smile_duchenne: 1 } },

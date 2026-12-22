@@ -76,10 +76,14 @@ export function cut(source) {
 }
 
 // The same module, marking each function it enters in an array it imports from
-// `entered:<functions>:<path>`. Lines keep their numbers.
-export function marked(source, path) {
+// `entered:<functions>:<path>`. Lines keep their numbers. With `known`, a set of
+// part ids, any other function throws.
+export function marked(source, path, known) {
   const { functions } = cut(source);
-  const edits = functions.flatMap(({ body: { type, start, end } }, i) => type === 'BlockStatement' ? [[start + 1, `ƒ[${i}]=1;`]] : [[start, `(ƒ[${i}]=1,`], [end, ')']]);
+  const edits = functions.flatMap(({ id, body: { type, start, end } }, i) => {
+    const mark = `ƒ[${i}]=1` + (known && !known.has(id) ? type === 'BlockStatement' ? ';ƒ.unknown()' : ',ƒ.unknown()' : '');
+    return type === 'BlockStatement' ? [[start + 1, mark + ';']] : [[start, `(${mark},`], [end, ')']];
+  });
   let text = `import ƒ from 'entered:${functions.length}:${path}';`, from = 0;
   for (const [at, mark] of edits.sort((a, b) => a[0] - b[0])) { text += source.slice(from, at) + mark; from = at; }
   return text + source.slice(from);
@@ -181,11 +185,22 @@ export class Code {
     return found;
   }
 
-  // The used parts that differ in this checkout, and new modules that do something when loaded.
+  // The used parts that differ in this checkout, declarations that now stand in
+  // for a global name, and new test modules that do something when loaded.
   changes(entry, used) {
-    const extra = [...this.graph(entry)].filter(path => !(path in used) && path.startsWith('tests/') && this.module(path).parts.has('effects'));
-    return extra.map(path => path + ' effects').concat(Object.entries(used).flatMap(([path, parts]) =>
-      Object.entries(parts).filter(([id, hash]) => (this.hash(path, id) ?? null) !== hash).map(([id]) => path + ' ' + id)));
+    const found = [];
+    for (const [path, parts] of Object.entries(used)) {
+      const m = this.module(path);
+      for (const id in parts) {
+        if ((this.hash(path, id) ?? null) !== parts[id]) { found.push(path + ' ' + id); continue; }
+        for (const name of m.parts.get(id)?.names ?? []) {
+          const { part, from } = m.bindings.get(name) ?? {};
+          if (from ? !('>' + name in parts) : part && !(part in parts) && (!m.parts.get(part).callable || name in globalThis)) found.push(path + ' ' + (part ?? '>' + name));
+        }
+      }
+    }
+    for (const path of this.graph(entry)) if (!(path in used) && path.startsWith('tests/') && this.module(path).parts.has('effects')) found.push(path + ' effects');
+    return [...new Set(found)];
   }
 
   // Whether a used part imports a module whose name the source does not spell out.

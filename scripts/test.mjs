@@ -8,6 +8,8 @@
 //                        which must call `node scripts/test.mjs run <folder>` on the same commit
 //     --jobs <n>         processes at a time; memory may allow fewer
 //     --record           all: update tests/timings.json
+//     audit              rerun what would be skipped, with every function throwing that
+//                        the earlier pass did not enter: proof that nothing was missed
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism, homedir, tmpdir } from 'node:os';
@@ -78,7 +80,8 @@ function run(unit) {
   const out = join(work, digest(idOf(unit))), { file, only, skip } = unit;
   const args = ['--import', here('scripts/test/trace.mjs'), '--test-reporter=' + here('scripts/test/report.mjs'), '--test-reporter-destination=' + out + '.lines'];
   if (only) args.push('--test-name-pattern=' + quoted([only])); else if (skip.length) args.push('--test-skip-pattern=' + quoted(skip));
-  const env = { ...process.env, HUMAN_TRACE: out + '.trace', HUMAN_ROOT: root, HUMAN_MARKED: join(store, 'marked'), HUMAN_BASES: bases };
+  if (unit.known) writeFileSync(out + '.known', JSON.stringify(unit.known));
+  const env = { ...process.env, ...unit.known && { HUMAN_KNOWN: out + '.known' }, HUMAN_TRACE: out + '.trace', HUMAN_ROOT: root, HUMAN_MARKED: join(store, 'marked'), HUMAN_BASES: bases };
   if (!bases) delete env.HUMAN_BASES;
   const from = Date.now();
   return new Promise(done => {
@@ -90,8 +93,7 @@ function run(unit) {
       const failed = lines.filter(line => line.failed), result = { unit, seconds: (Date.now() - from) / 1000, tests: lines.filter(line => !line.nesting).map(({ name, seconds, skipped, failed }) => ({ name, seconds, skipped, failed })), failed };
       if (status && !failed.length) failed.push({ name: file, message: `stopped with ${signal ?? 'status ' + status}\n` + errors });
       if (!status && !signal) Object.assign(result, traced(unit, JSON.parse(readFileSync(out + '.trace', 'utf8')), result));
-      rmSync(out + '.lines', { force: true });
-      rmSync(out + '.trace', { force: true });
+      for (const kind of ['.lines', '.trace', '.known']) rmSync(out + kind, { force: true });
       done(result);
     });
   });
@@ -107,14 +109,14 @@ function traced(unit, trace, { tests, seconds }) {
 
 // Runs units side by side as memory allows, then those that watch the clock one by one.
 async function runAll(units, { until = Infinity, tell = () => {} } = {}) {
-  const jobs = Number(flags.jobs) || Math.max(2, Math.floor(availableParallelism() / 4)), room = Math.min(process.availableMemory(), process.constrainedMemory() || Infinity) / 2 ** 20 * .85;
+  const jobs = Number(flags.jobs) || Math.max(2, Math.floor(availableParallelism() / 3)), room = Math.min(process.availableMemory(), process.constrainedMemory() || Infinity) / 2 ** 20 * .85;
   const waiting = units.filter(unit => !alone(unit)), last = units.filter(alone), results = [], left = [], running = new Map();
   let slowness = 1, spent = 0, hoped = 0;
   const need = unit => timings[unit.file]?.memory ?? 700, fits = unit => Date.now() + expected(unit) * slowness * 1000 <= until;
   const start = unit => running.set(unit, run(unit).then(async result => {
     if (result.failed.length && alone(unit)) { const again = await run(unit); if (!again.failed.length) result = { ...again, second: true }; }
     running.delete(unit);
-    if (!result.failed.length && result.lasting) keep(unit, result.pass);
+    if (!result.failed.length && result.lasting && !unit.known) keep(unit, result.pass);
     spent += result.seconds; hoped += expected(unit);
     if (hoped > 20) slowness = Math.max(.3, spent / hoped);
     results.push(result);
@@ -184,6 +186,12 @@ if (mode === 'run') {
   // One shard: run the units of <folder>/plan.json and leave <folder>/results.gz.
   const folder = resolve(words[0]), { results } = await runAll(JSON.parse(readFileSync(join(folder, 'plan.json'), 'utf8')), { tell: ({ unit, seconds, failed }) => console.log(failed.length ? '✖' : '✔', idOf(unit), minutes(seconds)) });
   writeFileSync(join(folder, 'results.gz'), gzipSync(JSON.stringify(results)));
+} else if (mode === 'audit') {
+  const files = readdirSync(here('tests')).filter(name => name.endsWith('.test.mjs') && (!words.length || words.some(word => name.includes(word))));
+  const units = files.flatMap(name => unitsOf('tests/' + name)).flatMap(unit => { const pass = lookUp(unit); return pass && !pass.changes.length ? [{ ...unit, known: pass.used }] : []; });
+  const { results } = await runAll(units, { tell: ({ unit, failed }) => { for (const { name, message } of failed) console.log(`✖ ${idOf(unit)} › ${name}: ${message}`); } });
+  console.log(`${plural(results.filter(result => !result.failed.length).length, 'part')} of ${results.length} passed with every other function throwing.`);
+  process.exitCode = results.some(result => result.failed.length) ? 1 : 0;
 } else if (['fast', 'changed', 'all'].includes(mode)) {
   loads();
   const files = readdirSync(here('tests')).filter(name => name.endsWith('.test.mjs') && (!words.length || words.some(word => ('tests/' + name).includes(word)))).map(name => 'tests/' + name);
@@ -193,9 +201,9 @@ if (mode === 'run') {
   console.log(`${plural(units.length, 'part')} of ${plural(files.length, 'test file')}: ${same.length} passed before on the same code, ${todo.length} to run, about ${minutes(todo.reduce((sum, unit) => sum + expected(unit), 0))} of work.`);
 
   const print = ({ unit, seconds, failed, second }, count) => {
-    for (const { name, message } of failed) console.log(`\n✖ ${unit.file} › ${name}\n  ${message.replaceAll('\n', '\n  ')}`);
+    for (const { name, message } of failed) console.log(`\n✖ ${unit.file} › ${name}\n  ${message.replaceAll('\n', '\n  ')}\n  Again: ${process.env.HUMAN_SEED ? `HUMAN_SEED=${process.env.HUMAN_SEED} ` : ''}${bases ? `HUMAN_BASES=${bases} ` : ''}node --test ${name === unit.file ? '' : `--test-name-pattern='${quoted([name]).replaceAll("'", '.')}' `}${unit.file}`);
     if (second) console.log(`! ${idOf(unit)} passed only at the second try`);
-    if (seconds > 60 || count % 20 === 0) console.log(`  ${count} of ${todo.length}, ${minutes((Date.now() - began) / 1000)}`);
+    if (count && (seconds > 60 || count % 20 === 0)) console.log(`  ${count} of ${todo.length}, ${minutes((Date.now() - began) / 1000)}`);
   };
   let results, left = [];
   if (mode === 'all' && flags.via) {
@@ -205,7 +213,7 @@ if (mode === 'run') {
       const folder = join(work, 'shard-' + i);
       mkdirSync(folder);
       writeFileSync(join(folder, 'plan.json'), JSON.stringify(units));
-      spawn(flags.via, [folder], { cwd: root, shell: true, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, HUMAN_BASES: bases } }).on('close', () => {
+      spawn(flags.via, [folder], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, HUMAN_BASES: bases } }).on('close', () => {
         const file = join(folder, 'results.gz'), list = existsSync(file) ? JSON.parse(gunzipSync(readFileSync(file))) : [], back = new Set(list.map(item => idOf(item.unit)));
         for (const unit of units) if (!back.has(idOf(unit))) list.push({ unit, seconds: 0, tests: [], failed: [{ name: 'shard ' + i, message: 'brought no result back' }] });
         for (const item of list) { if (item.lasting && !item.failed.length) keep(item.unit, item.pass); print(item, 0); }
@@ -222,10 +230,24 @@ if (mode === 'run') {
     if (unseen.length) console.log(`\nChanged code that no test here entered:\n  ${unseen.slice(0, 20).join('\n  ')}${unseen.length > 20 ? `\n  and ${unseen.length - 20} more` : ''}`);
     if (left.length) console.log(`\nAffected but not run within ${flags.minutes} minutes (${minutes(left.reduce((sum, unit) => sum + expected(unit), 0))} of work):\n  ${left.slice(0, 12).map(idOf).join('\n  ')}${left.length > 12 ? `\n  and ${left.length - 12} more` : ''}`);
   }
+  // Growth is watched here: what costs clearly more than tests/timings.json says, and what slows `npm test`.
+  const took = results.flatMap(({ unit, tests }) => tests.map(({ name, seconds }) => ({ unit, name, seconds })));
+  if (mode === 'fast' && !words.length) {
+    const heavy = took.filter(({ seconds }) => seconds > 2 * SLOW).sort((a, b) => b.seconds - a.seconds).slice(0, 5);
+    if (heavy.length) console.log(`\nSlow for npm test:\n  ${heavy.map(({ unit, name, seconds }) => `${minutes(seconds)}  ${unit.file} › ${name}`).join('\n  ')}`);
+  }
+  if (mode === 'all' && Object.keys(timings).length) {
+    const now = {};
+    for (const { unit, seconds } of took) now[unit.file] = (now[unit.file] ?? 0) + seconds;
+    const whole = new Set(files.filter(file => units.every(unit => unit.file !== file || todo.includes(unit))));
+    const pace = Object.keys(now).reduce((sum, file) => sum + now[file], 0) / Math.max(1, Object.keys(now).reduce((sum, file) => sum + (timings[file]?.seconds ?? 0), 0));
+    const grown = [...whole].map(file => [file, (now[file] ?? 0) - (timings[file]?.seconds ?? 0) * Math.max(1, pace)]).filter(([, more]) => more > 30).sort((a, b) => b[1] - a[1]);
+    console.log(`\n${minutes(took.reduce((sum, { seconds }) => sum + seconds, 0))} of tests${grown.length ? '. Grown since tests/timings.json:\n  ' + grown.map(([file, more]) => `+${minutes(more)}  ${file}`).join('\n  ') : '.'}`);
+  }
   if (flags.record) record([...results, ...same.map(unit => ({ unit, pass: found.get(unit) }))]);
   console.log(`\n${failures.length ? '✖ ' + plural(failures.length, 'failure') : '✔ no failures'}: ${plural(count(results), 'test')} passed now, ${count(same.map(unit => found.get(unit)))} earlier on the same code, in ${minutes((Date.now() - began) / 1000)}.`);
   process.exitCode = failures.length ? 1 : 0;
 } else {
-  console.error('usage: node scripts/test.mjs fast|changed|all');
+  console.error('usage: node scripts/test.mjs fast|changed|all|audit');
   process.exitCode = 2;
 }
