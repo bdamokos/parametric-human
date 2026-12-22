@@ -30,7 +30,7 @@ export function readVehicle(given) {
   const base = tiller ? steered.z - fixed.z : 0;
   const corners = [...aid.solid.flat().map(([x, , z]) => [x, z]), [aid.size[0] / 2, fixed.z], ...aid.contacts.feet ? [[aid.contacts.feet.left[0] + .06, aid.contacts.feet.left[2] + .14]] : []];
   return { aid, base, tightest: tiller ? base / Math.tan(tiller.turn * degree) : 0, sweep: Math.max(...corners.map(([x, z]) => Math.hypot(x, z - fixed.z))),
-    machine: { up: drive.acceleration, down: drive.braking, base, omega: (drive.turning ?? 90) * degree, top: drive.speed } };
+    machine: { up: Math.min(drive.acceleration, DRIVER.ease), down: Math.min(drive.braking, DRIVER.ease), base, omega: (drive.turning ?? 90) * degree, top: drive.speed } };
 }
 
 // Straights and bends through the points of a route. A corner is rounded to
@@ -221,7 +221,7 @@ function pressAt(presses, t) {
 // the control before the hand goes there, and over a shoulder to reverse. The
 // eyes jump, and `yaw` and `pitch` are where head and trunk follow them to.
 function planLook({ motion, holds, presses, duration, aid }, seed) {
-  const { marks, at } = motion, points = [], reversing = marks.filter(m => m.way < 0).map(m => { const halt = motion.stops.findLast(s => s.to <= m.from + .01); return { from: Math.max(halt ? halt.from - .15 : 0, m.from - DRIVER.look - (aid.tiller ? .7 : -.1)), to: m.to - .3, right: m.turn >= 0 }; }), place = (p, ahead, y) => ({ x: p.x - ahead * Math.sin(p.yaw), y, z: p.z + ahead * Math.cos(p.yaw) });
+  const { marks, at } = motion, points = [], reversing = marks.filter(m => m.way < 0).map(m => { const halt = motion.stops.findLast(s => s.to <= m.from + .01); return { from: Math.max(halt ? halt.from - .15 : 0, m.from - DRIVER.look - (aid.tiller ? .7 : -.1)), to: m.to - .3, right: m.turn <= 0 }; }), place = (p, ahead, y) => ({ x: p.x - ahead * Math.sin(p.yaw), y, z: p.z + ahead * Math.cos(p.yaw) });
   // Pieces that are driven backwards after each other are one look round.
   for (let i = reversing.length - 1; i > 0; i--) if (reversing[i].from < reversing[i - 1].to + .5) { const { to } = reversing.splice(i, 1)[0]; reversing[i - 1].to = to; }
   const back = t => reversing.find(r => t >= r.from && t < r.to), [cx, cy, cz] = aid.joystick ? aid.joystick.at : [0, aid.tiller.grips.y, aid.tiller.grips.z];
@@ -230,7 +230,7 @@ function planLook({ motion, holds, presses, duration, aid }, seed) {
     const press = presses.find(q => t >= q.from - .3 && t < q.from + PRESS.go + PRESS.hold - .1), next = [presses.find(q => q.from - .3 > t)?.from - .3, press && press.from + PRESS.go + PRESS.hold - .1, reversing.find(r => r.from > t)?.from, round?.to, first > 0 && t < first - REACH.take - .25 ? first - REACH.take - .25 : undefined].filter(v => v > t), length = glance ? .5 : .5 + .6 * noise(i, seed);
     const c = Math.cos(now.yaw), s = Math.sin(now.yaw), side = press || glance ? 0 : .5 * (noise(i + 40, seed) - .5);
     const spot = press ? { x: press.point[0], y: press.point[1], z: press.point[2] } : glance ? { x: now.x + cx * c - (cz - aid.wheels.fixed.z) * s, y: cy, z: now.z + cx * s + (cz - aid.wheels.fixed.z) * c }
-      : round ? place(at(Math.min(t + 1.5, round.to)), -2.4, .5) : place(at(t + 1.5), 1.6, .45 + .3 * noise(i + 80, seed));
+      : round ? place(at(Math.min(t + 1.5, round.to)), -2.4, .5) : place(at(t + 1.5), 2.6, .6 + .4 * noise(i + 80, seed));
     points.push({ t, side: round ? round.right ? 1 : -1 : 0, x: spot.x + side * c, y: spot.y, z: spot.z + side * s });
     t = Math.min(t + length, ...next);
   }

@@ -14,8 +14,9 @@ const covered = u => u <= 0 ? 0 : u >= 1 ? u - .5 : u * u * u * (1 - u / 2);
 // Seconds between the control and the motor, and the shortest answer. Radians
 // per second squared of a chair that starts to turn.
 export const MACHINE = { delay: .12, shortest: .45, turning: 2.6 };
-// What a practised driver does. Speeds in m/s and rad/s, m/s² across a bend.
-export const DRIVER = { across: .65, reverse: .55, pivot: 52 * degree, tiller: 105 * degree, look: .95, change: .45 };
+// What a practised driver does. Speeds in m/s and rad/s, m/s² across a bend and
+// to start and stop.
+export const DRIVER = { across: .65, reverse: .55, pivot: 52 * degree, tiller: 75 * degree, bend: 50 * degree, ease: .8, look: .95, change: .45 };
 
 const rampTime = (change, limit) => Math.max(MACHINE.shortest, 1.5 * Math.abs(change) / limit);
 
@@ -71,7 +72,7 @@ function schedule(pieces, { machine, cruise, start, stopLook }) {
     const lengths = leg.pieces.map(p => Math.abs(p.length)), bends = leg.pieces.map(p => p.turn / p.length);
     const top = way < 0 ? Math.min(cruise, DRIVER.reverse) : cruise;
     // A bend sets the speed. Small differences are not worth a movement.
-    const wanted = bends.map((k, i) => { const v = Math.min(leg.pieces[i].speed ?? top, top, k ? Math.sqrt(DRIVER.across / Math.abs(k)) : top, k ? .8 * omega / Math.abs(k) : top); return v > .88 * top ? top : v; });
+    const wanted = bends.map((k, i) => { const v = Math.min(leg.pieces[i].speed ?? top, top, k ? Math.sqrt(DRIVER.across / Math.abs(k)) : top, k && !base ? Math.min(.8 * omega, DRIVER.bend) / Math.abs(k) : top); return v > .88 * top ? top : v; });
     const { v, left } = paces(lengths, wanted, up, down), seconds = (a, b) => rampTime(b - a, b > a ? up : down);
     const angles = bends.map(k => base ? Math.atan(k * base) : k);
     // A tiller turns while the scooter stands, most of the way.
@@ -110,7 +111,7 @@ function schedule(pieces, { machine, cruise, start, stopLook }) {
   if (base && Math.abs(angle) > 1e-9) { const s = tillerTime(angle); turnTo(t + .15, 0, s); end += .15 + s; }
   return { speed, steer, stops, marks, end };
 }
-const tillerTime = by => Math.abs(by) < 1e-9 ? 0 : Math.max(.5, 1.6 * Math.abs(by) / DRIVER.tiller);
+const tillerTime = by => Math.abs(by) < 1e-9 ? 0 : Math.max(.6, 1.6 * Math.abs(by) / DRIVER.tiller);
 
 const sum = (list, t, shape = ramp) => { let v = 0; for (const e of list) v += e.by * shape((t - e.t) / e.seconds); return v; };
 const way = (list, t) => { let v = 0; for (const e of list) v += e.by * e.seconds * covered((t - e.t) / e.seconds); return v; };

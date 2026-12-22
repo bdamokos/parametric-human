@@ -28,7 +28,7 @@ const TURN = { trunk: 30, head: 66 };
 
 // A seated driver for one figure. `seat` is a drive plan, or { aid, roles } of
 // one. `limits` are the furthest that this person leans forward and twists.
-export function fitDriver(human, { aid, roles }, { slouch = .35, back = 8, forward = aid.tiller ? .06 : 0, limits: { lean = 24, twist = 32 } = {} } = {}) {
+export function fitDriver(human, { aid, roles }, { slouch = aid.joystick ? .6 : .35, back = 8, forward = aid.tiller ? .06 : 0, limits: { lean = 24, twist = 32 } = {} } = {}) {
   const vehicle = readVehicle(aid), { joystick, tiller, seat, contacts } = aid, rest = seat.arms ? 'armrests' : 'lap';
   const fit = fitRider(human, forward ? { ...aid, contacts: { ...contacts, back: [contacts.back[0], contacts.back[1], contacts.back[2] + forward] } } : aid, { slouch, back, hands: { left: rest, right: rest } }), { bones, skeleton } = human;
   const scale = bones.hand_l.getWorldScale(new Vector3()).x, hands = {};
@@ -59,6 +59,7 @@ export function fitDriver(human, { aid, roles }, { slouch = .35, back = 8, forwa
   const driver = { human, aid, roles, vehicle, fit, hands, scale, limits: { lean, twist } };
   driver.trunk = reachWith(driver);
   easeWrists(driver);
+  if (joystick && seat.arms) layForearm(driver);
   human.setPose(fit.pose);
   return driver;
 }
@@ -99,6 +100,21 @@ function easeWrists(driver) {
   }
 }
 
+// People lean on the armrest they drive from, until the forearm lies on it.
+function layForearm(driver) {
+  const { human, aid, roles, hands, trunk } = driver, [side, k] = sides.find(([name]) => roles[name].role === 'drives'), { bones, skeleton } = human, plain = trunk.side;
+  let lean = 0;
+  for (let round = 0; round < 4; round++) {
+    human.setPose(driverPose(driver, { control: {}, held: { left: 1, right: 1 } }));
+    const goal = hands[side].hold({ forward: 0, right: 0 });
+    solveHandChain(skeleton, side, { position: goal.position, quaternion: goal.turn, elbowPole: poleFor(driver, side, at(bones['upperarm_' + side[0]])) }, { spine: false });
+    lean = clamp(lean + 220 * (at(bones['lowerarm_' + side[0]]).y - aid.seat.arms.y - FOREARM * driver.scale), 0, 7);
+    trunk.side = angle => plain(angle) + k * lean;
+  }
+}
+// From the armrest up to the middle of the elbow.
+const FOREARM = .045;
+
 // How far the trunk leans and twists for every angle of the control, so that
 // both arms reach, and where one of them has to let go.
 function reachWith({ human, aid, fit, hands, limits }) {
@@ -115,7 +131,7 @@ function reachWith({ human, aid, fit, hands, limits }) {
   const steer = angle => find(active.map(side => ({ side, wrist: hands[side].hold({ tiller: angle, lever: 0, forward: 0, right: 0 }).position })), [0, 0, 0]);
   const find = (goals, wish) => {
     const x = wish.slice(), give = [9, 9, 4];
-    const gap = ({ side, wrist }) => { const p = zero[side].clone(); names.forEach((_, i) => p.addScaledVector(slopes[i][side], x[i])); const d = wrist.clone().sub(p); return { d, over: d.length() - REACH.easy * hands[side].arm }; };
+    const gap = ({ side, wrist }, twist = 0) => { const p = zero[side].clone().addScaledVector(slopes[1][side], twist); names.forEach((_, i) => p.addScaledVector(slopes[i][side], x[i])); const d = wrist.clone().sub(p); return { d, over: d.length() - REACH.easy * hands[side].arm }; };
     for (let round = 0; round < 60; round++) {
       const g = names.map((_, i) => (x[i] - wish[i]) / give[i] ** 2), h = names.map((_, i) => 1 / give[i] ** 2);
       for (const goal of goals) {
@@ -126,12 +142,14 @@ function reachWith({ human, aid, fit, hands, limits }) {
       }
       names.forEach((_, i) => { x[i] = clamp(x[i] - .7 * g[i] / h[i], ...[[0, limits.lean], [-limits.twist, limits.twist], [-9, 9]][i]); });
     }
-    return { x, short: Object.fromEntries(goals.map(goal => [goal.side, gap(goal).d.length() / hands[goal.side].arm - REACH.most])) };
+    // How far the trunk can still turn each way with both hands where they are.
+    const room = [-1, 1].map(way => { let turn = 0; while (turn < TURN.trunk && goals.every(goal => gap(goal, way * (turn + 2)).d.length() < REACH.most * hands[goal.side].arm - .01)) turn += 2; return turn; });
+    return { x, room, short: Object.fromEntries(goals.map(goal => [goal.side, gap(goal).d.length() / hands[goal.side].arm - REACH.most])) };
   };
   const n = tiller ? 24 : 0, most = tiller ? tiller.turn * degree : 1, list = Array.from({ length: n + 1 }, (_, i) => steer(n ? most * (2 * i / n - 1) : 0)), middle = list[n / 2];
   for (const side of active) if (middle.short[side] > 0) throw Object.assign(RangeError(`The ${side} arm does not reach the ${tiller ? 'bar' : 'joystick'}: it is ${Math.ceil(middle.short[side] * hands[side].arm * 100)} cm short`), { reason: 'reach', side });
   const read = f => angle => { const u = clamp((angle / most + 1) / 2, 0, 1) * n, i = Math.min(n - 1, Math.floor(u)); return n ? f(list[i]) + (f(list[i + 1]) - f(list[i])) * smooth(u - i) : f(middle); };
-  return { find, lean: read(s => s.x[0]), twist: read(s => s.x[1]), side: read(s => s.x[2]),
+  return { find, lean: read(s => s.x[0]), twist: read(s => s.x[1]), side: read(s => s.x[2]), room: [0, 1].map(i => read(s => s.room[i])),
     // Whether the hand reaches its grip at this angle.
     keeps: Object.fromEntries(active.map(side => { const short = read(s => s.short[side]); return [side, angle => short(angle) < 0]; })) };
 }
@@ -140,17 +158,18 @@ const nothing = { lean: 0, side: 0, nod: 0, loll: 0 };
 const more = (a = {}, b) => { const out = { ...a }; for (const k in b) out[k] = (out[k] ?? 0) + b[k]; return out; };
 
 // The seated pose entry for a state, before the vehicle carries it along.
-export function driverPose({ fit, trunk, aid }, { control, held, sway = nothing, look, bend = [0, 0, 0] }) {
+export function driverPose({ fit, trunk, aid }, { control, held, sway = nothing, look, climb = 0, bend = [0, 0, 0] }) {
   const j = fit.pose.joints, hold = Math.max(held.left, held.right), angle = control.tiller ?? 0, s = Object.fromEntries(Object.entries(sway).map(([k, v]) => [k, v / degree]));
   // Right positive. Beyond an easy turn of the head the trunk takes a share.
   const yaw = (look?.yaw ?? 0) / degree, over = Math.sign(yaw) * Math.min(TURN.trunk, .1 * Math.abs(yaw) + .42 * Math.max(0, Math.abs(yaw) - 45));
   const steer = { lean: hold * trunk.lean(angle), twist: hold * trunk.twist(angle), side: hold * trunk.side(angle) }, round = smooth((Math.abs(yaw) - 50) / 60);
-  // Two hands on a bar leave the trunk little room to look round.
-  const twist = steer.twist + bend[1] - over * (1 - (aid.tiller ? .75 * hold : 0)), lean = steer.lean + bend[0] + s.lean;
+  // Two hands on a bar leave the trunk less room to look round.
+  const free = aid.tiller ? TURN.trunk + (Math.min(.6 * TURN.trunk, trunk.room[over > 0 ? 0 : 1](angle)) - TURN.trunk) * hold : TURN.trunk;
+  const twist = steer.twist + bend[1] - clamp(over, -free, free), lean = steer.lean + bend[0] + s.lean + .5 * climb / degree;
   const down = clamp((look?.pitch ?? 0) / degree, -10, 45);
   return { ...fit.pose, joints: { ...j,
     spine: more(j.spine, { lean, side: steer.side + bend[2] - s.side, twist }),
-    head: { pitch: -(j.spine.lean + lean) * .9 + s.nod + .55 * down * (1 - .6 * round), yaw: clamp(-.8 * yaw - twist, -TURN.head, TURN.head), tilt: .8 * s.side - s.loll } } };
+    head: { pitch: -(j.spine.lean + lean) * .9 + .8 * climb / degree + s.nod + .55 * down * (1 - .6 * round), yaw: clamp(-.8 * yaw - twist, -TURN.head, TURN.head), tilt: .8 * s.side - .7 * steer.side - s.loll } } };
 }
 
 // A hand between its rest and its control. It lifts off, opens on the way and
@@ -191,8 +210,8 @@ function towards(press, from) {
 // `sway`, `look` and `press`. Without a drive this is a still picture: a bar at 30°, a
 // lever pushed forward. `thing` is where the vehicle stands. Returns for both
 // hands how far they are on their control and how well the arm reaches.
-export function poseDriver(human, driver, { control = {}, held = {}, thing, sway, look, press, life, time = 0 }) {
-  const { fit, hands, trunk, aid } = driver, state = { control: { forward: 0, right: 0, tiller: 0, lever: 0, ...control }, held: Object.fromEntries(sides.map(([side]) => [side, hands[side].hold ? held[side] ?? (aid.tiller && !trunk.keeps[side](control.tiller ?? 0) ? 0 : 1) : 0])), sway, look };
+export function poseDriver(human, driver, { control = {}, held = {}, thing, sway, look, climb, press, life, time = 0 }) {
+  const { fit, hands, trunk, aid } = driver, state = { control: { forward: 0, right: 0, tiller: 0, lever: 0, ...control }, held: Object.fromEntries(sides.map(([side]) => [side, hands[side].hold ? held[side] ?? (aid.tiller && !trunk.keeps[side](control.tiller ?? 0) ? 0 : 1) : 0])), sway, look, climb };
   const place = thing ? { position: new Vector3().copy(thing.position), quaternion: new Quaternion().copy(thing.quaternion) } : { position: new Vector3(), quaternion: new Quaternion() };
   const shares = Object.fromEntries(sides.map(([side]) => [side, state.held[side]]));
   let busy = null;
@@ -251,7 +270,7 @@ function heldAt(driver, plan, { held, time }) {
 export function evaluateDrive(human, driver, plan, time, { life } = {}) {
   const thing = sampleDrive(plan, time), ride = swayOf(plan), sway = Object.fromEntries(['lean', 'side', 'nod', 'loll'].map(k => [k, ride[k](thing.time)]));
   const held = heldAt(driver, plan, thing);
-  return { ...thing, held, ...poseDriver(human, driver, { control: thing.control, held, thing, sway, look: thing.look, press: thing.press, life, time: thing.time }) };
+  return { ...thing, held, ...poseDriver(human, driver, { control: thing.control, held, thing, sway, look: thing.look, climb: thing.pitch, press: thing.press, life, time: thing.time }) };
 }
 
 // Goes through a drive and lists every moment at which a hand is not where the
