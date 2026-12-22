@@ -1,5 +1,8 @@
 // The scenes that children-capture.mjs freezes. Metres, y up, z towards the viewer.
-import { Vector3 } from 'three';
+import { BoxGeometry, CylinderGeometry, Mesh, MeshStandardMaterial, Vector3 } from 'three';
+import { createHelperDriver } from '../../src/index.mjs';
+import { pressButton } from '../../src/children/reach.mjs';
+import { evaluateHandInHand, planHandInHand } from '../../src/solvers/hand-holding.mjs';
 
 const eyes = f => f.bones.eye_l.getWorldPosition(new Vector3()).lerp(f.bones.eye_r.getWorldPosition(new Vector3()), .5);
 const stand = (x, extra = {}) => ({ surfaceY: 0, morphs: { smile: .22 }, root: { x, ...extra.root }, ...extra.pose });
@@ -33,3 +36,49 @@ scenes.ages = { people: [...['4', '7', '10', '13'].map((base, i) => ({ base, ski
   pose: stand([-1.12, -.62, -.06, .52][i]) })), { ...adult, pose: stand(1.16) }], centre: [0, .88, 0], height: 2, width: 2000, pixels: 1300 };
 for (const [i, base] of ['4', '7', '10', '13'].entries()) scenes['portrait-' + base] = portrait({ base, skinHex: looks[i][0],
   hair: { id: looks[i][1], color: looks[i][2] }, outfit: looks[i][3] }, { height: .30 });
+
+const part = (geometry, hex, at, roughness = .6, metalness = 0) => {
+  const mesh = new Mesh(geometry, new MeshStandardMaterial({ color: hex, roughness, metalness, name: 'Prop' }));
+  mesh.position.set(...at);
+  return mesh;
+};
+const child = i => ({ base: ['4', '7', '10', '13'][i], skinHex: looks[i][0], hair: { id: looks[i][1], color: looks[i][2] }, outfit: looks[i][3] });
+
+// A lift panel with its lowest button at 0.90 m and its highest at 1.20 m.
+scenes.button = { people: [child(1), child(2)], az: 62, centre: [0, .78, .1], height: 1.75, width: 1500, pixels: 1200,
+  prepare([seven, ten], props) {
+    const face = .42;
+    props.push(part(new BoxGeometry(1.9, 1.7, .04), '#c9c4ba', [0, .85, face + .034], .8));
+    for (const [x, figure, height] of [[-.42, seven, 1.2], [.42, ten, 1.1]]) {
+      props.push(part(new BoxGeometry(.11, .46, .012), '#8d9296', [x, 1.05, face + .010], .35, .9));
+      for (const y of [.9, 1.0, 1.1, 1.2]) {
+        const button = part(new CylinderGeometry(.017, .017, .012, 40), y === height ? '#e8a13a' : '#e9e7e1', [x, y, face], .4);
+        button.rotation.x = Math.PI / 2;
+        props.push(button);
+      }
+      const target = new Vector3(x, height, face - .006);
+      const result = pressButton(figure, { target, normal: new Vector3(0, 0, -1), side: 'right', pose: { root: { x: x + .12 } } });
+      console.log('  button at', height, result.reached, result.gap.toFixed(4));
+    }
+  } };
+
+const sit = (x, height, more = {}) => ({ seat: true, surfaceY: height, root: { x }, morphs: { smile: .25 },
+  joints: { hip_l: { raise: 88, abduct: 3 }, hip_r: { raise: 88, abduct: 3 }, knee_l: { flex: 84 }, knee_r: { flex: 88 } }, ...more });
+scenes.bench = { people: [0, 1, 2, 3].map(i => ({ ...child(i), pose: sit([-.78, -.28, .25, .82][i], .45) })), az: 24, centre: [0, .62, .1], height: 1.5, width: 1700, pixels: 1200,
+  prepare(_, props) {
+    for (const z of [-.10, .02, .14]) props.push(part(new BoxGeometry(2.3, .035, .105), '#b98a5a', [0, .4325, z]));
+    for (const x of [-.95, .95]) props.push(part(new BoxGeometry(.05, .415, .34), '#3b4146', [x, .2075, .02], .5, .6));
+  } };
+
+// A parent and a child on the pavement, and the clasp from close by.
+const together = (small, at, view) => ({ people: [{ ...adult, pose: { surfaceY: 0 } }, { ...small, pose: { surfaceY: 0 } }], ...view,
+  prepare([left, right]) {
+    const plan = planHandInHand({ left, right, points: [{ x: 0, z: -3 }, { x: 0, z: 3 }] });
+    scenes.hold = evaluateHandInHand(plan, at * plan.duration).hold;
+    for (const figure of [left, right]) createHelperDriver(figure)();
+  } });
+const held = () => scenes.hold;
+scenes['walk-7'] = together(child(1), .47, { az: 32, centre: () => new Vector3(held().x, .86, held().z), height: 1.95, width: 1100, pixels: 1200 });
+scenes['walk-4'] = together(child(0), .52, { az: 32, centre: () => new Vector3(held().x, .86, held().z), height: 1.95, width: 1100, pixels: 1200 });
+scenes['clasp-7'] = together(child(1), .47, { az: 10, el: 4, centre: held, height: .30, width: 900, pixels: 900 });
+scenes['clasp-7-back'] = together(child(1), .47, { az: 190, el: 4, centre: held, height: .30, width: 900, pixels: 900 });

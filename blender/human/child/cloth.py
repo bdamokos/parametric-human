@@ -15,13 +15,18 @@ def lerp(a, b, t):
     return a+(b-a)*t
 
 
-def ellipse_depth(half_width, girth):
-    """Half depth of the ellipse with this half width and girth."""
+SQUARE = 2.35       # roundness of a section of the trunk: 2 is an ellipse
+
+
+def section_depth(half_width, girth):
+    """Half depth of the rounded section with this half width and girth."""
+    t = np.linspace(0, 2*np.pi, 721)
+    c, s = abs(np.cos(t)/half_width)**SQUARE, abs(np.sin(t))**SQUARE
     lo, hi = .2*half_width, 3*half_width
     for _ in range(40):
         b = .5*(lo+hi)
-        a = half_width
-        length = np.pi*(3*(a+b)-np.sqrt((3*a+b)*(a+3*b)))
+        r = (c+s/b**SQUARE)**(-1/SQUARE)
+        length = np.hypot(np.diff(r*np.cos(t)), np.diff(r*np.sin(t))).sum()
         lo, hi = (b, hi) if length < girth else (lo, b)
     return b
 
@@ -29,7 +34,7 @@ def ellipse_depth(half_width, girth):
 class Trunk:
     """Rounded sections stacked by height: z, half width, half depth, middle y."""
 
-    def __init__(self, rows, square=2.35):
+    def __init__(self, rows, square=SQUARE):
         self.z, self.a, self.b, self.y = np.array(sorted(rows)).T
         self.n = square
 

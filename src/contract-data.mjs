@@ -741,6 +741,7 @@ export default {
     "./node": [
       "parseGLB",
       "loadHuman",
+      "loadChild",
       "verifyAsset"
     ],
     "./examples/tattoo": [
@@ -758,6 +759,23 @@ export default {
     "./props/phones": [
       "PHONE_MODELS",
       "createPhone"
+    ],
+    "./children": [
+      "survey",
+      "statureRegions",
+      "childAges",
+      "childOutfits",
+      "childHair",
+      "childStature",
+      "childGait",
+      "assembleChild",
+      "measureChild",
+      "pressButton"
+    ],
+    "./solvers/hand-holding": [
+      "claspHands",
+      "planHandInHand",
+      "evaluateHandInHand"
     ],
     "./solvers/sit-to-stand": [
       "planSitToStand",

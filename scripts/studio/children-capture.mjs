@@ -8,8 +8,7 @@ import { PNG } from 'pngjs';
 import { Color, Vector3 } from 'three';
 import { assembleHuman } from '../../src/index.mjs';
 import { assembleChild } from '../../src/children/index.mjs';
-import { loadHuman, parseGLB } from '../../src/node/index.mjs';
-import { readFile } from 'node:fs/promises';
+import { loadChild, loadHuman } from '../../src/node/index.mjs';
 import { eachSurface } from './surfaces.mjs';
 import { scenes } from './children-scenes.mjs';
 
@@ -22,7 +21,7 @@ async function base(name) {
   const child = /^\d+$/.test(name);
   const path = child ? join(process.env.CHILD_BASES ?? 'build', 'child_' + name.padStart(2, '0') + '.glb')
     : join(process.env.HUMAN_BASES ?? 'build', name + '_base.glb');
-  return bases[name] ??= child ? await parseGLB(await readFile(path)) : await loadHuman(path);
+  return bases[name] ??= child ? await loadChild(path) : await loadHuman(path);
 }
 
 const stored = new WeakMap();
@@ -58,6 +57,18 @@ function snapshot(figure) {
   return meshes;
 }
 
+// A plain mesh of the set, such as a wall or a bench.
+function frozen(mesh) {
+  mesh.updateMatrixWorld(true);
+  const g = mesh.geometry, v = new Vector3(), positions = [];
+  for (let i = 0; i < g.attributes.position.count; i++) {
+    v.fromBufferAttribute(g.attributes.position, i).applyMatrix4(mesh.matrixWorld);
+    positions.push(v.x, -v.z, v.y);
+  }
+  const { name, color, roughness, metalness } = mesh.material;
+  return { positions, indices: Array.from(g.index.array), colors: [], material: name || 'Prop', rgb: color.toArray(), rough: roughness, metal: metalness };
+}
+
 for (const [name, { people, prepare, ...camera }] of Object.entries(scenes)) {
   if (!select.test(name)) continue;
   const figures = [];
@@ -65,11 +76,12 @@ for (const [name, { people, prepare, ...camera }] of Object.entries(scenes)) {
     const make = /^\d+$/.test(id) ? assembleChild : assembleHuman;
     figures.push(make(await base(id), { quality, ...recipe }, options));
   }
-  prepare?.(figures);
+  const props = [];
+  prepare?.(figures, props);
   for (const figure of figures) figure.refinePaused();
   const { centre, ...view } = camera;
   const at = typeof centre === 'function' ? centre(figures) : centre ?? [0, .89, 0];
-  const frame = { centre: at.toArray?.() ?? at, meshes: figures.flatMap(snapshot), quality, az: 0, el: 3, height: 2, width: 1200, pixels: 1200, ...view };
+  const frame = { centre: at.toArray?.() ?? at, meshes: [...figures.flatMap(snapshot), ...props.map(frozen)], quality, az: 0, el: 3, height: 2, width: 1200, pixels: 1200, ...view };
   writeFileSync(join(out, name + '.json'), JSON.stringify(frame));
   console.log(name, figures.map(f => f.age ?? 'adult').join(' '), 'saved');
   for (const figure of figures) figure.dispose();

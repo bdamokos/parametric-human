@@ -54,8 +54,11 @@ def body(d):
         nxt = chain.index(name)+1
         tail = at[chain[nxt]] if nxt < len(chain) else at['head']+[0, .006*deep, .5*d['headHeight']]
         add(name, at[name], tail, 0., parent)
-    wide = .462*d['biacromialBreadth']
-    upper, lower = .89*d['acromionRadialeLength'], .985*(d['elbowHandLength']-d['handLength'])
+    # The upper arm reaches from the joint to the widest point of the shoulders.
+    wide = .5*d['shoulderBreadth']-1.05*d['upperArmCircumference']/(2*np.pi)
+    # The survey measures from the acromion and from behind the bent elbow. The
+    # joints lie inside, by the shares of the adult segments of de Leva (1996).
+    upper, lower = .87*d['acromionRadialeLength'], .95*(d['elbowHandLength']-d['handLength'])
     broad = .304*d['hipBreadth']
     for side, s in (('l', 1), ('r', -1)):
         flip = np.array([s, 1, 1])
@@ -76,6 +79,12 @@ def body(d):
         add('foot_'+side, ankle*flip, ball*flip, -.0871*s, 'calf_'+side)
         add('ball_'+side, ball*flip, (ball+[-.02*foot, -.25*foot, 0])*flip, -1.8022*s, 'foot_'+side)
     return joints, h
+
+
+def straightening(joints):
+    """How much taller the figure stands with straight legs than in the rest pose."""
+    line = [joints[name]['head'] for name in ('thigh_l', 'calf_l', 'foot_l')]
+    return sum(np.linalg.norm(b-a) for a, b in zip(line, line[1:]))-(line[0][2]-line[2][2])
 
 
 def helpers(joints):

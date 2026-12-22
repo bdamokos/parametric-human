@@ -102,3 +102,12 @@ export async function loadHuman(path, options) {
   verifyAsset(bytes, options);
   return parseGLB(bytes);
 }
+
+// A child base is a figure of its own, dressed and with other metadata.
+export async function loadChild(path) {
+  const bytes = await readFile(path), { json, binary } = chunks(bytes);
+  const meta = json.scenes[json.scene ?? 0].extras?.[contract.asset.userDataKey];
+  if (meta?.schema !== contract.schema || meta.kind !== 'child') throw new Error('Missing or unsupported child metadata. Rebuild with the current builder.');
+  if (meta.dataHash !== createHash('sha256').update(binary).digest('hex')) throw new Error('Binary data does not match its hash');
+  return parseGLB(bytes);
+}

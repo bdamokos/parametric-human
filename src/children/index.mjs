@@ -7,9 +7,12 @@ import { contract } from '../contract.mjs';
 import { library as people } from '../library.mjs';
 import { finite } from '../math.mjs';
 import { textile } from '../wardrobe/textiles.mjs';
+import { statures } from './stature-data.mjs';
 import survey from './survey-data.mjs';
 
+export { measureChild, pressButton } from './reach.mjs';
 export { survey };
+export const statureRegions = Object.freeze(Object.keys(statures));
 export const childAges = Object.freeze([4, 7, 10, 13]);
 
 const key = contract.asset.userDataKey;
@@ -32,13 +35,33 @@ export const childHair = Object.freeze(['textured_crop', 'side_part', 'short', '
 
 const own = (table, name) => Object.hasOwn(table, name);
 
+// Mean stature in metres today. Leave out the sex for the mean of both. The
+// source starts at five years. Younger children keep their survey share of a
+// five-year-old's stature.
+export function childStature(age, { sex, region = 'western' } = {}) {
+  if (!childAges.includes(age)) throw new RangeError('Expected an age of ' + childAges.join(', '));
+  if (!own(statures, region)) throw new RangeError('Unknown region ' + region + '. Expected ' + statureRegions.join(', '));
+  if (sex !== undefined && !['boys', 'girls'].includes(sex)) throw new RangeError("Expected sex as 'boys' or 'girls'");
+  const mean = at => (sex ? [sex] : ['boys', 'girls']).reduce((sum, key, _, { length }) => sum + statures[region][key][at] / length, 0);
+  if (age >= 5) return mean(age);
+  const [four, seven] = [4, 7].map(at => survey.dimensions[at].stature[0]);
+  return mean(5) * four / (four + (seven - four) / 3);
+}
+
+// Options of planFootsteps for the walk of a child of this age. Strides vary
+// more from one to the next than an adult's, most in the youngest.
+export function childGait(age) {
+  return { profile: 'child', variability: finite(age, 'age') < 9 ? 3 : 2.5 };
+}
+
 function childMeta(base) {
   const scene = base?.scene ?? base, meta = scene?.userData?.[key];
   if (meta?.kind !== 'child') throw new TypeError('Expected a decoded child base');
   return { scene, meta };
 }
 
-// One child of the age of the base. `stature` in metres scales the whole figure.
+// One child of the age of the base. `stature` in metres scales the whole figure
+// and defaults to today's mean in high-income western countries.
 export function assembleChild(base, { outfit, colors = {}, hair = 'textured_crop', stature, ...recipe } = {}, options = {}) {
   const { scene, meta } = childMeta(base);
   for (const name of ['wardrobe', 'morphs', 'build', 'age', 'accessories']) {
@@ -54,7 +77,7 @@ export function assembleChild(base, { outfit, colors = {}, hair = 'textured_crop
   }
   const style = typeof hair === 'string' ? hair : hair?.id;
   if (!childHair.includes(style)) throw new RangeError('Unknown hairstyle ' + style + ' for a child');
-  const mean = meta.nativeHeight, height = finite(stature ?? mean, 'stature');
+  const mean = meta.nativeHeight, height = finite(stature ?? childStature(meta.age), 'stature');
   if (Math.abs(height / mean - 1) > .2) throw new RangeError('Expected a stature within 20% of ' + mean + ' m for this age');
 
   // Only the chosen outfit goes on.
@@ -85,5 +108,19 @@ export function assembleChild(base, { outfit, colors = {}, hair = 'textured_crop
     dispose();
     for (const resource of resources.splice(0)) resource.dispose();
   };
+  // Clothes flatten on a seat. Poses with a seat do it, and motion that sits
+  // down by itself sets `figure.seated` from 0 to 1.
+  const clothes = figure.lod.flat().filter(mesh => 'seated' in (mesh.morphTargetDictionary ?? {}));
+  let seated = 0;
+  Object.defineProperty(figure, 'seated', { enumerable: true, get: () => seated, set(value) {
+    seated = Math.min(1, Math.max(0, finite(value, 'seated')));
+    for (const mesh of clothes) mesh.morphTargetInfluences[mesh.morphTargetDictionary.seated] = seated;
+  } });
+  const { setPose } = figure;
+  figure.setPose = (entry = {}, level) => {
+    figure.seated = entry.seat ? 1 : 0;
+    return setPose(entry, level);
+  };
+  if (recipe.pose?.seat) figure.setPose(recipe.pose);
   return Object.assign(figure, { age: meta.age, outfit });
 }

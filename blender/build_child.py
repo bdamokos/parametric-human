@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from human import brows, export, eyes, features, hands, lids, lips, mesh, oral, rig, shapes, skin
 from human.child import face, skeleton
-from human.child.outfits import SLOTS, Tailor
+from human.child.outfits import SLOTS, Tailor, chest_depth
 from human.child.source import ChildSource
 from human.source import smooth, to_gltf
 
@@ -72,7 +72,7 @@ def dress(ctx, outfit, slots):
     obj.data.uv_layers.new(name='UVMap').uv.foreach_set(
         'vector', np.concatenate([uv[:len(set(q))] for uv, q in zip(made['uv'], made['quads'].tolist())]).astype(np.float32).ravel())
     rig.skin(obj, made['names'], made['weights'])
-    return obj
+    return obj, {'seated': made['seated']*work}
 
 
 def shrink(ctx, factor):
@@ -162,8 +162,10 @@ def build(age, out, *, assets, quality, outfits):
     ctx.tailor = Tailor(d, heights, body, ctx.rest[np.flatnonzero(source.head)]*source.shrink)
     slots = {slot: mesh.material('Garment_'+slot, CLOTH[slot], .85 if slot != 'sole' else .6) for slot in SLOTS}
     for outfit in outfits:
-        full = dress(ctx, outfit, slots)
-        light, _ = mesh.reduce(full, 'LOD1_outfit_'+outfit, {}, 5500)
+        full, keys = dress(ctx, outfit, slots)
+        light, light_keys = mesh.reduce(full, 'LOD1_outfit_'+outfit, keys, 5500)
+        mesh.add_keys(full, keys)
+        mesh.add_keys(light, light_keys)
         ctx.objects += [full, light]
     for obj in ctx.objects:
         mesh.bind(obj, ctx.armature)
@@ -186,10 +188,12 @@ def build(age, out, *, assets, quality, outfits):
     mouth['tongue']['above'] = above
     meta = dict(
         schema=CONTRACT['schema'], kind='child', family=family, variant='standard', stage='child', age=float(age),
-        appearance=appearance, nativeHeight=d['stature'],
+        appearance=appearance, nativeHeight=round(float(ctx.rest[source.body][:, 2].max()*source.shrink)+skeleton.straightening(body), 5),
         targets=dict(identity=[], signed=[], expression=list(ctx.expression)), jointOffsets={}, statureOffsets={},
         eyes=dict(radius=round(float(ctx.eyes['l'][1])*source.shrink, 7), irisAngle=lids.IRIS,
                   cornea=round(lids.CORNEA*lids.RADIUS*source.shrink, 7), **{s: real(ctx.eyes[s][0]) for s in 'lr'}),
+        # A wall behind the shoulder blades touches the back here. Reach is measured from it.
+        back=round(.004*d['stature']/1.2-chest_depth(d), 5),
         landmarks=lobes, mouth=mouth, outfits=list(outfits), survey=d,
         sockets=dict(head=export.socket(ctx.armature, 'head')))
     name = f'child_{int(age):02d}.glb'
