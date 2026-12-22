@@ -116,7 +116,7 @@ function draw(seconds) {
 }
 ```
 
-For a route with a `targetYaw`, set `mark.root.yaw = -targetYaw`: a walk counts right turns as positive, a pose left ones. Claim the same channels again for the next walk, so the weight is back on both feet when it starts.
+The hips are still when `route.duration` ends. Where a walk ends [up a stair or a slope](walking.md#ground), set `mark.surfaceY` to `route.steps.at(-1).to.rest.height`. For a route with a `targetYaw`, set `mark.root.yaw = -targetYaw`: a walk counts right turns as positive, a pose left ones. Claim the same channels again for the next walk, so the weight is back on both feet when it starts.
 
 ## Natural variability
 
@@ -141,7 +141,7 @@ function steadyTarget(seconds, [x, y, z]) {
 }
 ```
 
-`planFootsteps({ skeleton, targetPos, variability: 1, seed: 12 })` varies a walk from step to step. The route, the last footprints and the feet on the ground stay exact.
+`planFootsteps({ skeleton, targetPos, seed: 12 })` varies a walk from step to step. The route, the last footprints and the feet on the ground stay exact. `variability` scales the differences and 0 gives even steps.
 
 ### Measurements behind the motion
 

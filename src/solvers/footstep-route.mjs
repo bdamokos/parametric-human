@@ -117,8 +117,10 @@ export function findFootholds({ ground, soles: full, survey, distance, foot, sid
     const up = now.height - was.height - (lie(was) + lie(now)) / 2 * advance, rise = climb(up, which, advance * Math.max(survey.flight(a), survey.flight(s))), off = (advance / best - 1) ** 2;
     // Reaching far costs more than a short step, and one tread at a time is a
     // short step that nobody minds.
-    return advance < 1e-9 ? .5 + rise : off * (advance < best ? 1 - .8 * Math.min(survey.flight(a), survey.flight(s)) * Math.min(1, Math.abs(up) / (.1 * legLength)) : 2) + rise;
+    return advance < 1e-9 ? .5 + rise : off * (advance < best ? 1 - .8 * Math.min(survey.flight(a), survey.flight(s)) * Math.min(1, Math.abs(up) / (.1 * legLength)) : 3.5) + rise;
   };
+  // Rough ground is rough all along: long steps do not make it cheaper.
+  const share = (a, s) => Math.max(1, (s - a) / wish((a + s) / 2));
   // Best way to stand on `which` foot at distance i.
   const cost = [new Float64Array(n + 1).fill(Infinity), new Float64Array(n + 1).fill(Infinity)];
   const back = [new Int32Array(n + 1).fill(-1), new Int32Array(n + 1).fill(-1)];
@@ -136,12 +138,12 @@ export function findFootholds({ ground, soles: full, survey, distance, foot, sid
     if (!i) continue;
     const here = node(i, which);
     if (i <= longest) {
-      const c = here.cost + between(0, from, i * step, here.rest, which, i === n) + (which === side ? 0 : .3);
+      const c = here.cost * share(0, i * step) + between(0, from, i * step, here.rest, which, i === n) + (which === side ? 0 : .3);
       if (c < cost[k][i]) { cost[k][i] = c; back[k][i] = -2; }
     }
     for (let j = Math.max(1, i - longest); j <= i - shortest; j++) {
       if (!(cost[1 - k][j] < Infinity)) continue;
-      const c = cost[1 - k][j] + here.cost + between(j * step, node(j, names[1 - k]).rest, i * step, here.rest, which, i === n);
+      const c = cost[1 - k][j] + here.cost * share(j * step, i * step) + between(j * step, node(j, names[1 - k]).rest, i * step, here.rest, which, i === n);
       if (c < cost[k][i]) { cost[k][i] = c; back[k][i] = j; }
     }
   }
@@ -158,7 +160,7 @@ export function findFootholds({ ground, soles: full, survey, distance, foot, sid
   // allows it.
   const total = (a, b, c) => {
     const p = holds[a], q = holds[c];
-    return b.cost + between(p?.s ?? 0, p?.rest ?? from, b.s, b.rest, b.side, false)
+    return b.cost * share(p?.s ?? 0, b.s) + q.cost * share(b.s, q.s) + between(p?.s ?? 0, p?.rest ?? from, b.s, b.rest, b.side, false)
       + between(b.s, b.rest, q.s, q.rest, q.side, c === holds.length - 1);
   };
   for (let sweep = 0; sweep < 24; sweep++) for (let m = 0; m < holds.length - 1; m++) {

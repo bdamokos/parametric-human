@@ -108,7 +108,9 @@ test('a route report grows with the climb, names what is high and leaves the fig
   const before = bones.thigh_l.quaternion.clone();
   const low = report(.14), high = report(.2), frail = report(.2, { strength: .8 });
   assert.ok(before.equals(bones.thigh_l.quaternion));
-  assert.ok(high.kneeMoment > 1.2 * low.kneeMoment && frail.effort > high.effort);
+  // The step onto the first tread also depends on the pace before it.
+  const inside = r => r.steps.filter(s => s.rise > .1)[1].kneeMoment;
+  assert.ok(inside(high) > 1.2 * inside(low) && high.kneeMoment > low.kneeMoment && frail.effort > high.effort);
   assert.ok(frail.high.some(h => h.margin === 'effort' && h.reason && h.value > h.reference));
   // In the middle of a flight the knee works as hard as on force plates.
   for (const [rise, run, moment] of [[.111, .299, .85], [.184, .264, 1.18], [-.11, .297, 1.13], [-.182, .261, 1.32]]) {

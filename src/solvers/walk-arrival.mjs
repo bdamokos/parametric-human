@@ -8,25 +8,41 @@ const smooth = x => {
   return t * t * (3 - 2 * t);
 };
 
+const clamp = x => Math.min(1, Math.max(0, x));
+
 // A damped spring released at x with speed v. `rate` in radians per second.
 export function ring(t, x, v, rate, damping) {
   const d = rate * Math.sqrt(1 - damping * damping);
   return Math.exp(-damping * rate * t) * (x * Math.cos(d * t) + (v + damping * rate * x) / d * Math.sin(d * t));
 }
 
-const HIPS = [3.9, .75], ARMS = [4.7, .24], CHEST = [6.4, .3], TRUNK = [5.4, .42];
+const HIPS = [4.2, .8], ARMS = [4.7, .24], CHEST = [6.4, .3], TRUNK = [5.4, .42];
 
 // People put the last foot down with the hips still a hand's breadth behind
 // the mark and a quarter of their speed left, and spend a second closing in.
-const BEHIND = .27;
+const BEHIND = .29, CLOSING = .62;
 export function planArrival({ steps, knots, legLength, goal }) {
   const close = steps.at(-1), before = knots.at(-2), last = knots.at(-1), time = Math.sqrt(legLength / .82);
   const start = close.start, feet = last.time, end = feet + 1.4 * time;
   const travel = last.center.clone().sub(before.center), rest = goal ?? last.center;
   const speed = travel.length() / Math.max(.2, last.time - before.time), earlier = knots.at(-3);
   const pace = earlier ? before.center.distanceTo(earlier.center) / (before.time - earlier.time) : speed;
-  const velocity = travel.lengthSq() > 1e-8 ? travel.normalize().multiplyScalar(Math.min(.8 * speed, .27 * pace, .33)) : new Vector3();
-  last.center = rest.clone().addScaledVector(velocity, -BEHIND);
+  const velocity = travel.lengthSq() > 1e-8 ? travel.normalize().multiplyScalar(Math.min(.8 * speed, .31 * pace, .42)) : new Vector3();
+  const near = rest.clone().addScaledVector(velocity, -BEHIND);
+  // The brake comes early: the hips are well behind the braking foot as it
+  // lands, lose most of their speed at once and then close in gently.
+  const step = steps.at(-2), dt = last.time - before.time;
+  if (step?.kind === 'walk' && velocity.lengthSq()) {
+    const way = velocity.clone().normalize(), room = near.clone().sub(before.center).dot(way), even = clamp((pace - .3) / .3) * (1 - Math.min(1, (step.edge ?? 0) + (close.edge ?? 0)));
+    const late = even * Math.min(.15 * legLength, Math.max(0, CLOSING * pace * dt - room));
+    before.center.addScaledVector(way, -late);
+    if (earlier && knots.length > 4) earlier.center.addScaledVector(way, -.3 * late);
+    for (const i of [-4, -3, -2]) {
+      const a = knots.at(i - 1), k = knots.at(i), b = i === -2 ? { center: near, time: last.time } : knots.at(i + 1);
+      if (late && a && b && knots.length + i > 0) k.velocity = b.center.clone().sub(a.center).multiplyScalar((i === -2 ? 1.08 : 1) / (b.time - a.time));
+    }
+  }
+  last.center = near;
   last.velocity = velocity.clone();
   // Radians the trunk leans back to brake, more from a fast walk.
   const brace = Math.min(.13, Math.max(0, .11 * (pace - .56)));

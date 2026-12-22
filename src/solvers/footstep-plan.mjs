@@ -292,7 +292,7 @@ function gaits({ steps, knots, gait, legLength, speed, caution, distance, prefer
     const S = step.grade * step.roll ** .5 || 0, edge = clamp(Math.abs(step.ledge) / (.2 * legLength));
     k.level = (step.to.rest.height + step.support.rest.height) / 2;
     k.dip = .25 * Math.min(Math.abs(step.ledge), .3 * legLength);
-    k.lean = S > 0 ? Math.min(11, 35 * S) : Math.max(-3, 5 * S);
+    k.lean = S > 0 ? (1 - edge) * Math.min(20, 64 * S) + 15 * edge * Math.min(1, 2 * step.grade) : Math.max(-3, 5 * S);
     k.look = Math.min(18, 14 * edge + 10 * (step.slip ?? 0) + 60 * Math.abs(step.sink) + 25 * (1 - step.to.rest.support));
     k.edge = Math.max(edge, step.edge);
     // Uphill the hips trail a little, downhill they stay over the lower foot.
