@@ -43,18 +43,19 @@ function shoulderPatch(mesh) {
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   const source = await loadHuman(join(folder, file));
-  // The square root has two branches. A sign change mid-reach can move the
-  // skin by centimetres even though the input changes by just one degree.
+  // Half of a rotation has two branches. A sign change mid-reach can move the
+  // skin by centimetres even though the input changes by just one degree. The
+  // helpers may turn faster than the arm where the blade and the roll join in.
   test(file + ' helper rotation stays continuous through a twisted forward reach', () => {
     const h = assembleHuman(source);
-    const joints = [h.bones.upperarm_half_l, h.bones.upperarm_half_r];
+    const joints = Object.values(h.bones).filter(b => /^(clavicle|scapula|upperarm_(half|twist))_/.test(b.name));
     for (const [twist, abduct] of [[-90, 0], [0, 0], [45, -15], [50, 0], [60, 0], [75, 0], [90, 0]]) {
       h.setPose(raiseArms(0, twist, abduct));
       for (let raise = 1; raise <= 180; raise++) {
         const prev = joints.map(j => j.quaternion.clone());
         h.setPose(raiseArms(raise, twist, abduct));
         for (const [i, joint] of joints.entries()) {
-          assert.ok(prev[i].angleTo(joint.quaternion) < Math.PI / 180,
+          assert.ok(prev[i].angleTo(joint.quaternion) < 2 * Math.PI / 180,
             joint.name + ' flipped at ' + raise + '°, twist ' + twist + '°, abduction ' + abduct + '°');
         }
       }

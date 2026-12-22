@@ -140,6 +140,11 @@ export function shoulderGirdle(skeleton) {
 
   const girdle = {
     chest, sides, chestTurn, read,
+    // The turn of an arm along a direction, `roll` radians outward from the middle of its range.
+    aim: (side, along, roll = 0, target = new Quaternion()) => {
+      const s = key(side);
+      return neutralTurn(s, along, target).premultiply(r.setFromAxisAngle(along, sides[s].sign * roll));
+    },
     // What the current pose asks of each shoulder beyond the rhythm. Solvers
     // that place a hand later keep it, so a shrug outlives a reach.
     controls: { l: {}, r: {} }, rhythm, pose, drive,
