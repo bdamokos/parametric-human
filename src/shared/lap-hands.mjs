@@ -281,27 +281,75 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   return { position, target, palm, contact, normal, swing: chain.swing, gap: Number.isFinite(measured) ? measured : null };
 }
 
+// The way of a hand between its rest and the pose of a hanging arm, for a
+// release from 0 to 1: up, round what is in the way and down at the side. Turn
+// the palm and drape the fingers ahead of contact, by `turned`.
+export function letGo(skeleton, side, chain, clothes, start, { release, turned = release, target, palm, away, lift }) {
+  const { arm } = chain, joints = [];
+  arm.hand.b.traverse(b => { if (b.isBone && b !== arm.hand.b) joints.push(b); });
+  const held = joints.map(b => b.quaternion.clone());
+  relaxFingers(skeleton, side);
+  joints.forEach((b, i) => b.quaternion.slerp(held[i], 1 - turned));
+  target = start.position.clone().lerp(target ?? freeWrist(chain), release).add(lift);
+  const hand = start.palm.clone().slerp(freeHand(chain), turned);
+  if (palm) hand.premultiply(palm);
+  // The rest of the way the free arm clears the clothes by itself.
+  chain.swing = start.swing * (1 - release);
+  return clearArm(skeleton, chain, clothes, side, away,
+    raise => reach(chain, target.clone().addScaledVector(away, raise), hand, release), true, 1 - smooth((release - .85) / .15));
+}
+// Leaving the thigh, a hand goes round it to hang at the side.
+export const roundThigh = ({ normal }, { across }) => normal.clone().addScaledVector(across, .8).normalize();
+export const freeWrist = ({ shoulder, a, b, free, forearm }) =>
+  shoulder.clone().addScaledVector(down.clone().applyQuaternion(free), a).addScaledVector(down.clone().applyQuaternion(forearm), b);
+export const freeHand = ({ dir, forearm }) => forearm.clone().multiply(rotation(X, hang.wrist)).multiply(rotation(Y, dir * hang.hand));
+
 // Free hands of a seated figure rest on the thighs as they do at either end of
-// a transfer. Call this with the clothes laid over the pose. Returns the sides
-// that found a lap. A steep thigh, or one out of reach, has none.
-export function restHands(skeleton, wanted = sides, level = 0) {
-  const rig = rigFor(skeleton), L = rig.legLength;
+// a transfer. A steep thigh, or one out of reach, is no lap, and on the way
+// there the hand lets go. This looks where each hand goes and how far it is on
+// the lap, from 0 to 1.
+export function findLap(skeleton, wanted = sides) {
+  const rig = rigFor(skeleton), L = rig.legLength, feet = {}, share = {}, along = {};
   rig.pelvis.b.updateWorldMatrix(true, true);
-  const feet = {};
   for (const side of sides) feet[side] = { hip: at(rig[side].hip.b), knee: at(rig[side].knee.b) };
+  for (const side of sides) {
+    share[side] = 0;
+    const { hip, knee } = feet[side], { arm, forearm, hand } = rig[side], thigh = knee.clone().sub(hip);
+    if (!wanted.includes(side) || !hand.normal) continue;
+    const length = rig.scale * (forearm.b.position.length() + hand.b.position.length()), shoulder = at(arm.b), slope = thigh.y / thigh.length();
+    // The wrist lies on top of the thigh. Nearer the hip than this, the belly
+    // is in the way and the arm hangs.
+    let place = lapReach + .6 * Math.max(0, slope);
+    const far = place => hip.clone().addScaledVector(thigh, place).setY(hip.y + place * thigh.y + .11 * L).distanceTo(shoulder) > .97 * length;
+    if (far(place)) for (let step = .1; step > 1e-4; step /= 2) if (far(place)) place -= step; else place += step;
+    along[side] = place;
+    share[side] = smooth((place - .4) / .06) * (1 - smooth((Math.abs(slope) - .6) / .35));
+  }
+  return { share, along, feet };
+}
+
+// Lay the hands on the lap that was found, over the clothes as they lie. An arm
+// that is only part of the way comes from how it hangs now. `after` may move a
+// hand from where it rests.
+export function restHands(skeleton, { share, along, feet }, level = 0, after) {
+  const rig = rigFor(skeleton), L = rig.legLength;
   const forward = feet.left.hip.clone().sub(feet.right.hip).cross(Y).normalize();
   const body = { feet, forward, facing: rotation(Y, Math.atan2(forward.x, forward.z)) };
   const clothes = clothedBody(skeleton, level);
-  return wanted.filter(side => {
-    const { hip, knee } = feet[side], { arm, forearm, hand } = rig[side], thigh = knee.clone().sub(hip);
-    const length = rig.scale * (forearm.b.position.length() + hand.b.position.length()), shoulder = at(arm.b);
-    // The wrist lies on top of the thigh. Nearer the hip than this, the belly
-    // is in the way and the arm hangs.
-    let along = lapReach + .6 * Math.max(0, thigh.y / thigh.length());
-    const far = along => hip.clone().addScaledVector(thigh, along).setY(hip.y + along * thigh.y + .11 * L).distanceTo(shoulder) > .97 * length;
-    if (far(along)) for (let step = .1; step > 1e-4; step /= 2) if (far(along)) along -= step; else along += step;
-    if (along <= .4 || Math.abs(thigh.normalize().y) > .55 || !hand.normal) return false;
-    restHand(skeleton, side, armChain(rig, side, body), clothes, { feet, length: L, along });
-    return true;
-  });
+  for (const side of sides) if (share[side]) {
+    const { arm, forearm, hand } = rig[side], bones = [arm.b, forearm.b], release = 1 - share[side];
+    hand.b.traverse(b => { if (b.isBone) bones.push(b); });
+    const hanging = bones.map(b => b.quaternion.clone()), chain = armChain(rig, side, body);
+    const start = restHand(skeleton, side, chain, clothes, { feet, length: L, along: along[side] });
+    if (release) {
+      const away = roundThigh(start, chain);
+      letGo(skeleton, side, chain, clothes, start, { release, away, lift: away.clone().multiplyScalar(.1 * L * Math.sin(Math.PI * release)) });
+    }
+    after?.(side);
+    if (release) {
+      const hung = smooth((release - .4) / .6);
+      bones.forEach((b, i) => b.quaternion.slerp(hanging[i], hung));
+      arm.b.updateWorldMatrix(true, true);
+    }
+  }
 }

@@ -11,7 +11,7 @@ import { HANDSHAPES } from './shared/hand-library.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
 import { contactSurfaces, motionStates } from './shared/cloth.mjs';
-import { restHands } from './shared/lap-hands.mjs';
+import { findLap, restHands } from './shared/lap-hands.mjs';
 import { rhythmFromDirection } from './shared/scapulohumeral.mjs';
 import { groundPose } from './support-fit.mjs';
 
@@ -262,11 +262,13 @@ export function createPoseBridge(figure, options = {}) {
     root.updateMatrixWorld(true);
     driveHelpers();
     const { free, seated, offset } = hanging;
-    if (seated) for (const side of restHands(figure.skeleton, ['left', 'right'].filter(side => free[side]), level)) {
-      free[side] = false;
-      if (offset[side]) liftArm(side[0], offset[side]);
-    }
+    const lap = seated && findLap(figure.skeleton, ['left', 'right'].filter(side => free[side]));
+    if (lap) for (const side of ['left', 'right']) free[side] &&= lap.share[side] < 1;
     restArms();
+    if (lap && (lap.share.left || lap.share.right)) {
+      restHands(figure.skeleton, lap, level, side => offset[side] && liftArm(side[0], offset[side]));
+      driveHelpers();
+    }
     root.updateMatrixWorld(true);
   }
 
