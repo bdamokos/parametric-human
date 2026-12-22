@@ -323,7 +323,7 @@ export function findLap(skeleton, wanted = sides) {
     const far = place => hip.clone().addScaledVector(thigh, place).setY(hip.y + place * thigh.y + .11 * L).distanceTo(shoulder) > .97 * length;
     if (far(place)) for (let step = .1; step > 1e-4; step /= 2) if (far(place)) place -= step; else place += step;
     along[side] = place;
-    share[side] = smooth((place - .4) / .06) * (1 - smooth((Math.abs(slope) - .6) / .35));
+    share[side] = smooth((place - .36) / .08) * (1 - smooth((Math.abs(slope) - .5) / .47));
   }
   return { share, along, feet };
 }
