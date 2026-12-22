@@ -9,7 +9,7 @@ const clamp = (x, a, b) => min(max(x, a), b), ramp = (x, a, b) => clamp((x - a) 
 const logistic = (x, half, width) => 1 / (1 + exp((half - x) / width));
 const from25 = (x, half, width) => max(0, (logistic(x, half, width) - logistic(25, half, width)) / (1 - logistic(25, half, width)));
 
-export const AGE = Object.freeze([20, 95]);
+export const AGE = Object.freeze([18, 95]);
 /** How somebody differs from others of the same age and sex, each from -1 to 1. */
 export const ageingTraits = Object.freeze(['volume', 'sag', 'lines', 'sun', 'grey', 'thinning', 'stoop', 'hands']);
 

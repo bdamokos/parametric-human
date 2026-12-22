@@ -3,6 +3,7 @@
 // segment proportions change until the measurements agree.
 import { assembleHuman } from '../assemble.mjs';
 import { cholesky } from './math.mjs';
+import { AGE } from '../ageing.mjs';
 import { measureHuman } from './measure.mjs';
 
 // How far two trained observers may differ on the same person, in metres
@@ -129,7 +130,9 @@ export function fitPerson(base, { age, dimensions }, { posture = 'any', first = 
     const i = want.bmi > mass.at(-1) ? STEPS.length - 1 : k;
     fat = Math.min(Math.max(STEPS[i - 1] + (want.bmi - mass[i - 1]) / (mass[i] - mass[i - 1]), -1), 2);
   }
-  const morphs = Object.fromEntries(Object.entries({ ...look.morphs, ...flesh(fat), ...age && { adult_age: Math.min(Math.max((age - 30) / 45, 0), 1) } })
+  // The stoop and the lost height of an older person count in every measure.
+  const years = age ? { age: Math.min(Math.max(age, AGE[0]), AGE[1]), ...look.ageing && { ageing: look.ageing } } : {};
+  const morphs = Object.fromEntries(Object.entries({ ...look.morphs, ...flesh(fat) })
     .filter(([, v]) => v).map(([name, v]) => [name, +v.toFixed(3)]));
 
   const n = COUNT, local = slope.map(row => Float64Array.from(row));
@@ -140,7 +143,7 @@ export function fitPerson(base, { age, dimensions }, { posture = 'any', first = 
   };
   let theta = new Float64Array(n), last, best;
   for (let round = 0; round <= steps; round++) {
-    const recipe = recipeOf(theta, morphs), measured = measure(base, recipe);
+    const recipe = { ...recipeOf(theta, morphs), ...years }, measured = measure(base, recipe);
     const miss = rows.reduce((sum, { name }) => sum + ((want[name] - measured[name]) / tolerance(name)) ** 2, 0) / Math.max(rows.length, 1);
     if (!best || miss < best.miss) best = { recipe, measured, miss };
     if (round === steps || last && miss > .97 * last.miss && miss <= last.miss) break;
