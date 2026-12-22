@@ -126,7 +126,7 @@ export function upper(spec) {
             }
             for (const [level, { body, skin }] of long ? levels.entries() : []) {
               const layers = panels.filter(panel => figure.lod[level].includes(panel.mesh));
-              if (layers.length) cuffs[level] = cuffRest(figure, layers, { points: skin, attributes: body.geometry.attributes });
+              if (layers.length) cuffs[level] = cuffRest(figure, layers, { points: skin, geometry: body.geometry });
             }
             panels = null;
             // The trunk bends below the seam of a dress, in its skirt.

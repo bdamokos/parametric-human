@@ -230,7 +230,6 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
   // crease across the crook, with no abrupt change in grain at the joint.
   const shaped = suit || fineKnit || weave === 'crepe';
   const opening = line(end).r + (.006 + .52 * ease) * (stiff ? 1.06 : soft ? .68 : .81);
-  const wrist = line(end).r + (jacket ? .0075 : .0042) + (level ? .0013 : 0);
   const circumference = n => Array.from({ length: n }, (_, j) => {
     const a = 2 * PI * j / n;
     return { x: cos(a), z: sin(a), j };
@@ -268,6 +267,7 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
     const middle = line(t), cut = lerp(middle.r + room - taper, opening, .69 * fall + .31 * fall * fall) - tuck;
     // A ribbed cuff hugs the wrist and gathers the sleeve above it.
     const snug = ribbed ? smoothstep(-d, -band - .020, -band + .002) : 0;
+    const wrist = max(middle.r + .0042, middle.reach + .0028) + (jacket ? .0033 : 0) + (level ? .0013 : 0);
     // The turned hem of a short sleeve lies right against the biceps.
     const radius = long ? lerp(cut, min(cut, wrist), snug) : max(cut, middle.reach + (level ? .0065 : .004));
     return ({ x, z, j }) => {

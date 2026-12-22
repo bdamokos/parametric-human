@@ -7,7 +7,7 @@ const reach = .09, turns = 24, margin = .0012;
 // How far the lower side goes along with the upper one.
 const sag = .35, deepest = .022;
 
-export function cuffRest({ skeleton, bones, root }, panels, { points, attributes }) {
+export function cuffRest({ skeleton, bones, root }, panels, { points, geometry: { attributes, index } }) {
   const p = new Vector3();
   return panels[0].data.map(({ side, elbow, axis, cuff }, n) => {
     const across = new Vector3(0, 0, 1).cross(axis).normalize(), front = new Vector3().crossVectors(axis, across);
@@ -40,12 +40,24 @@ export function cuffRest({ skeleton, bones, root }, panels, { points, attributes
       inner[c] = inner[known.reduce((best, k) => Math.abs((k - c + 1.5 * turns) % turns - turns / 2) < Math.abs((best - c + 1.5 * turns) % turns - turns / 2) ? k : best)];
     }
     const radius = (x, y) => { const c = turn(x, y), f = c % 1; return (1 - f) * inner[c | 0] + f * inner[((c | 0) + 1) % turns]; };
-    // The wrist, which the hand can bend and the forearm can turn.
+    // The rim runs straight from stitch to stitch, inside the round.
+    const chord = Math.cos(Math.PI / known.length);
+    for (let c = 0; c < turns; c++) inner[c] *= chord;
+    // The wrist, which the hand can bend and the forearm can turn. Edges of its
+    // skin that leave the cuff count up to where they do.
     const { skinIndex, skinWeight } = attributes, wrist = [], joints = new Map(), lower = skeleton.bones.indexOf(bones['lowerarm_' + side]);
-    for (let i = 0; i < points.length / 3; i++) if (near(points, i, cuff - .025, cuff + .008, .06) !== null) {
-      const blend = [0, 1, 2, 3].map(k => [skinIndex.getComponent(i, k), skinWeight.getComponent(i, k)]).filter(([, w]) => w);
-      for (const [j] of blend) joints.set(j, new Matrix4());
-      wrist.push({ at: new Vector3().fromArray(points, 3 * i), blend });
+    const blend = (i, share = 1) => [0, 1, 2, 3].map(k => ({ joint: skinIndex.getComponent(i, k), w: share * skinWeight.getComponent(i, k), at: new Vector3().fromArray(points, 3 * i) }))
+      .filter(({ joint, w }) => w && joints.set(joint, new Matrix4()));
+    const [from, to] = [cuff - .025, cuff + .008], along = new Map();
+    for (let i = 0; i < points.length / 3; i++) {
+      const t = near(points, i, from - .05, to + .05, .06);
+      if (t === null) continue;
+      along.set(i, t);
+      if (t > from && t < to) wrist.push(blend(i));
+    }
+    for (let k = 0; k < index.count; k++) {
+      const a = index.getX(k), b = index.getX(k % 3 < 2 ? k + 1 : k - 2), s = along.get(a), t = along.get(b);
+      if (s < t) for (const end of [from, to]) if (s < end && t > end) wrist.push([...blend(a, (t - end) / (t - s)), ...blend(b, (end - s) / (t - s))]);
     }
     const bind = new Matrix4(), down = new Vector3(), sideways = new Vector3(), spot = new Vector3(), places = new Float64Array(2 * wrist.length);
     let resting = false;
@@ -60,9 +72,9 @@ export function cuffRest({ skeleton, bones, root }, panels, { points, attributes
         sideways.crossVectors(axis, down);
         const [dx, dy, sx, sy] = [down.dot(across), down.dot(front), sideways.dot(across), sideways.dot(front)];
         for (const [j, m] of joints) m.multiplyMatrices(skeleton.bones[j].matrixWorld, skeleton.boneInverses[j]).premultiply(bind);
-        wrist.forEach(({ at, blend }, k) => {
+        wrist.forEach((blend, k) => {
           spot.set(0, 0, 0);
-          for (const [j, w] of blend) spot.addScaledVector(p.copy(at).applyMatrix4(joints.get(j)), w);
+          for (const { joint, w, at } of blend) spot.addScaledVector(p.copy(at).applyMatrix4(joints.get(joint)), w);
           spot.sub(elbow);
           const x = spot.dot(across) - middle[0], y = spot.dot(front) - middle[1];
           places[2 * k] = x * dx + y * dy;
