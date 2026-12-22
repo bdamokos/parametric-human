@@ -117,13 +117,17 @@ function regions(skeleton, level = 0) {
   return result;
 }
 
+// The lowest place of a sitter over the seat. The seat falls away round its
+// rim, so cloth that slides past it lets the sitter down smoothly.
 export function seatBottom(skeleton, seat, forward, length) {
   let low = Infinity;
   const at = seat.dot(forward);
   for (const part of regions(skeleton).seat) {
     const p = part.pose();
     for (let i = 0; i < p.length; i += 3) {
-      if (p[i + 1] < low && Math.abs(p[i] * forward.x + p[i + 1] * forward.y + p[i + 2] * forward.z - at) <= length * .24) low = p[i + 1];
+      if (p[i + 1] >= low) continue;
+      const past = Math.abs(p[i] * forward.x + p[i + 1] * forward.y + p[i + 2] * forward.z - at) / length - .2;
+      low = Math.min(low, p[i + 1] + (past > 0 ? 11 * length * past * past : 0));
     }
   }
   return low;

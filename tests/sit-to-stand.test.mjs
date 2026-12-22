@@ -175,4 +175,16 @@ for (const family of folder ? ['male', 'female'] : []) {
       }
     });
   }
+  for (const wardrobe of [['jeans', 'oxford_shirt'], ['trousers', 'peacoat'], ['pleated_skirt', 'cable_sweater']]) {
+    test(family + ' comes down on the seat smoothly in ' + wardrobe.join(', '), () => {
+      const { skeleton, bones } = figure('athletic', wardrobe), plan = planSitToStand({ skeleton, direction: 'sit' });
+      let before, speed;
+      for (let i = 0; i <= 60 * plan.duration; i++) {
+        evaluateSitToStandPose(skeleton, plan, i / 60);
+        const { y } = bones.pelvis.getWorldPosition(new Vector3()), now = y - before, change = Math.abs(now - speed);
+        assert.ok(!(change > .0025), 'the pelvis hops by ' + change + ' at frame ' + i);
+        [before, speed] = [y, now];
+      }
+    });
+  }
 }
