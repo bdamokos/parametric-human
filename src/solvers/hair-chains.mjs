@@ -117,7 +117,8 @@ export function createChainSolver(chains, {
           room[i] = finite(rooms?.[j] ?? sheet);
           // A chain that bends round the body cuts the corner between two points.
           const clear = surface.clearance?.(...p.map((v, k) => .5 * (v + before[k]))) ?? 1;
-          halfway[i] = clear < -.03 ? -1 : Math.min(.5 * (room[i] + room[i - 1]), clear - 5e-4);
+          const level = .5 * (room[i] + room[i - 1]);
+          halfway[i] = surface.dressed ? Math.min(level, Math.max(.003, clear - 5e-4)) : clear < -.03 ? -1 : Math.min(level, clear - 5e-4);
         }
         colliders.forEach((collider, k) => {
           if (through?.includes(collider)) return;

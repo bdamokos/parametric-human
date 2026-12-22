@@ -2,7 +2,7 @@
 // reflects a clear highlight off its cuticle, a second, tinted one that has
 // passed through it, and glows at the edges when lit from behind. A groom adds
 // depth: less light reaches the strands below its surface.
-import { motionShader } from './motion.mjs';
+import { motionShader } from '../shared/hair-motion.mjs';
 import {
   CustomBlending, DoubleSide, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, Vector3, ZeroFactor,
 } from 'three';
@@ -71,7 +71,18 @@ function compile(shader) {
   if (motion) {
     Object.assign(shader.uniforms, motion);
     shader.vertexShader = motionShader + shader.vertexShader
-      .replace('#include <skinning_vertex>', '#include <skinning_vertex>\ntransformed = hairMoved( transformed );');
+      .replace('#include <skinning_vertex>', `#include <skinning_vertex>
+        vec3 hairAlone = transformed, hairOwn = transformed, hairMiddle = transformed;
+        #ifdef USE_SKINNING
+          if ( hairCore != position ) {
+            mat4 nearer = bindMatrixInverse * ( boneMatX * skinWeight.x + boneMatY * skinWeight.y ) / ( skinWeight.x + skinWeight.y ) * bindMatrix;
+            hairAlone = ( nearer * vec4( position, 1.0 ) ).xyz;
+            hairOwn = ( nearer * vec4( hairCore, 1.0 ) ).xyz;
+            vec4 middle = bindMatrix * vec4( hairCore, 1.0 );
+            hairMiddle = ( bindMatrixInverse * ( boneMatX * middle * skinWeight.x + boneMatY * middle * skinWeight.y + boneMatZ * middle * skinWeight.z + boneMatW * middle * skinWeight.w ) ).xyz;
+          }
+        #endif
+        transformed = hairMoved( transformed, hairAlone, hairOwn, hairMiddle );`);
   }
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>

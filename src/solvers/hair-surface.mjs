@@ -3,7 +3,7 @@
 // measured once, with the arms hanging, and then follows the joints. Hair
 // chains and, on the GPU, every vertex of the strand cards read the same field.
 import { ClampToEdgeWrapping, Data3DTexture, DataUtils, HalfFloatType, LinearFilter, Matrix4, Mesh, RGBAFormat, Vector3 } from 'three';
-import { restingPositions } from '../hair/kit.mjs';
+import { restingPositions } from '../shared/hanging-arms.mjs';
 
 const { abs, min, max, floor, ceil, sqrt, hypot } = Math;
 const clamp = (x, lo, hi) => min(hi, max(lo, x));
@@ -18,6 +18,9 @@ export const surfaceJoints = Object.freeze(['spine_03', 'neck_01', 'clavicle_l',
 const SKIN = 'Human_skin';
 // Hair falls over these, on top of the clothes.
 const WRAPS = /^Accessory_((backpack|[a-z]+_bag)_|knit_scarf_|neckerchief_)/;
+
+// Bags are fitted again for every pose, whatever joints they are skinned to.
+const BAG = /^Accessory_(backpack|[a-z]+_bag)_/, PACK = /^Accessory_backpack_(canvas|trim|leather|teeth|thread)$/;
 
 // A rigid pack is fitted against the posed back again for every pose. Its place
 // in the world comes from three of its own vertices, well apart.
@@ -209,7 +212,7 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
   const { skeleton } = figure, joints = surfaceJoints.filter(name => figure.bones[name]);
   const at = name => new Vector3().setFromMatrixPosition(bindOf(skeleton, figure.bones[name]));
   const neck = at('neck_01'), head = at('head'), shoulder = at('upperarm_l');
-  const worn = [], clothes = [], total = joints.length + 1;
+  const worn = [], clothes = [], bags = [], total = joints.length + 1;
   const channel = bone => {
     for (; bone; bone = bone.parent) {
       const k = joints.findIndex(name => figure.bones[name] === bone);
@@ -219,24 +222,26 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
     return -1;
   };
   let wraps = false, hood = false, pack = null;
+  figure.root.updateMatrixWorld(true);
   for (const mesh of meshes ?? figure.lod[0]) {
     const name = mesh.material?.name ?? '';
     if (!mesh.isMesh || mesh.userData.hair) continue;
     const wrap = WRAPS.test(name);
     if (!wrap && name !== SKIN && !name.startsWith('Garment_')) continue;
+    if (BAG.test(name)) {
+      bags.push(mesh);
+      continue;
+    }
     const sheet = resting(figure, mesh, channel);
     if (!sheet) continue;
     worn.push(sheet);
     if (wrap) wraps = true;
     else clothes.push(sheet);
-    if (name === 'Accessory_backpack_canvas') {
-      pack = rider(mesh, sheet.points);
-      sheet.carriers = (i, add) => add(total - 1, 1);
-    }
     hood ||= !!mesh.userData.coatInsert && figure.recipe?.wardrobe?.some(item => (item.id ?? item) === 'hoodie');
   }
   // Up to the jaw, or over the hood, the collar or the scarf where they rise
-  // higher. Skin that turns with the head is not part of the surface.
+  // higher. Skin that turns with the head is not part of the surface. The bowl
+  // of a hood or a scarf fills up over its rim.
   const near = (sheet, from) => {
     for (let i = 0; i < sheet.points.length; i += 3) {
       const [x, y, z] = [sheet.points[i], sheet.points[i + 1], sheet.points[i + 2]];
@@ -244,79 +249,34 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
     }
     return from;
   };
-  const half = 1.62 * abs(shoulder.x), bottom = neck.y - reach;
-  const top = min(head.y + .07, worn.slice(1).reduce((high, sheet) => near(sheet, high), head.y - .06) + .025);
+  const half = abs(shoulder.x) + .15, bottom = neck.y - reach;
+  const top = min(head.y + .07, worn.slice(1).reduce((high, sheet) => near(sheet, high), head.y - .06) + (hood || wraps ? .06 : .025));
   const size = [ceil(2 * half / cell) + 1, ceil((top - bottom) / cell) + 1, ceil(.64 / cell) + 1];
   const grid = { origin: new Vector3(-half, bottom, neck.z - .36), size, cell };
   const [nx, ny, nz] = size, layer = nx * ny;
   const closing = hood ? .036 : .018;
-  const distance = bake(worn, grid, closing, neck), styled = wraps ? bake(clothes, grid, closing, neck) : distance;
-  // The way out, a little smoother than the distance itself.
-  const field = new Float32Array(4 * distance.length), shifts = [1, nx, layer];
-  for (let i = 0; i < distance.length; i++) {
-    const xyz = [i % nx, floor(i / nx) % ny, floor(i / layer)];
-    let length = 0;
-    for (let k = 0; k < 3; k++) {
-      let d = 0;
-      for (const [step, w] of [[1, .7], [2, .15]]) {
-        const up = min(size[k] - 1 - xyz[k], step), down = min(xyz[k], step);
-        d += w * (distance[i + up * shifts[k]] - distance[i - down * shifts[k]]) / max(1, up + down);
-      }
-      field[4 * i + k] = d;
-      length += d * d;
-    }
-    length = sqrt(length) || 1;
-    for (let k = 0; k < 3; k++) field[4 * i + k] /= length;
-    field[4 * i + 3] = distance[i];
-  }
-
   const { x: ox, y: oy, z: oz } = grid.origin;
-  // Trilinear samples of the distance and the way out at a point of the bind
-  // pose, in metres. Far away there is nothing to hit.
-  function sample(x, y, z, out) {
-    x = (x - ox) / cell; y = (y - oy) / cell; z = (z - oz) / cell;
-    const i = floor(x), j = floor(y), k = floor(z);
-    if (!(i >= 0 && j >= 0 && k >= 0 && i < nx - 1 && j < ny - 1 && k < nz - 1)) { out[3] = 1; return out; }
-    x -= i; y -= j; z -= k;
-    const o = 4 * (i + nx * j + layer * k), dy = 4 * nx, dz = 4 * layer;
-    const a = (1 - y) * (1 - z), b = y * (1 - z), c = (1 - y) * z, d = y * z;
-    for (let e = 0; e < 4; e++) {
-      const p = o + e;
-      out[e] = (1 - x) * (a * field[p] + b * field[p + dy] + c * field[p + dz] + d * field[p + dy + dz]) +
-        x * (a * field[p + 4] + b * field[p + 4 + dy] + c * field[p + 4 + dz] + d * field[p + 4 + dy + dz]);
-    }
-    return out;
-  }
-  // The clearance of a point of the bind pose from the skin and the clothes
-  // alone, which is what the styles are cut for. Hair above the field may come
-  // down into it, so it counts from the top of the field.
-  function clearance(x, y, z) {
-    x = clamp((x - ox) / cell, 0, nx - 1.001); y = min((y - oy) / cell, ny - 1.001); z = clamp((z - oz) / cell, 0, nz - 1.001);
-    if (y < 0) return 1;
-    const i = floor(x), j = floor(y), k = floor(z), o = i + nx * j + layer * k;
-    x -= i; y -= j; z -= k;
-    const line = p => (1 - x) * styled[p] + x * styled[p + 1];
-    return (1 - z) * ((1 - y) * line(o) + y * line(o + nx)) + z * ((1 - y) * line(o + layer) + y * line(o + layer + nx));
-  }
-
+  // What the styles are cut for, and with what lies on top.
+  const styled = bake(clothes, grid, closing, neck);
+  let distance = worn.length > clothes.length ? bake(worn, grid, closing, neck) : styled;
   // Which joints carry the surface near a point of the bind pose, on a grid
   // twice as coarse: the shares of the vertices around, the outer ones first,
   // carried on into the air.
   const wide = 2 * cell, [mx, my, mz] = size.map(n => ceil((n - 1) / 2) + 1), sheetSize = mx * my, nodes = sheetSize * mz;
-  const carried = new Float32Array(total * nodes), weight = new Float32Array(nodes), shares = new Float64Array(total);
-  for (const { points, carriers } of worn) for (let i = 0; i < points.length / 3; i++) {
-    const x = (points[3 * i] - ox) / wide, y = (points[3 * i + 1] - oy) / wide, z = (points[3 * i + 2] - oz) / wide;
-    if (!(x >= 0 && y >= 0 && z >= 0 && x < mx - 1 && y < my - 1 && z < mz - 1)) continue;
-    const near = min(nx - 1, Math.round(2 * x)) + nx * min(ny - 1, Math.round(2 * y)) + layer * min(nz - 1, Math.round(2 * z));
-    const outer = Math.exp(clamp(distance[near], -.06, 0) / .008);
-    for (let c = 0; c < 8; c++) {
-      const i0 = floor(x) + (c & 1), j0 = floor(y) + (c >> 1 & 1), k0 = floor(z) + (c >> 2);
-      const w = outer * (1 - abs(x - i0)) * (1 - abs(y - j0)) * (1 - abs(z - k0)), at = i0 + mx * j0 + sheetSize * k0;
-      weight[at] += w;
-      carriers(i, (k, share) => { if (k >= 0) carried[total * at + k] += w * share; });
+  const carried = new Float32Array(total * nodes), shares = new Float64Array(total);
+  function spreadCarriers() {
+    carried.fill(0);
+    for (const { points, carriers } of worn) for (let i = 0; i < points.length / 3; i++) {
+      const x = (points[3 * i] - ox) / wide, y = (points[3 * i + 1] - oy) / wide, z = (points[3 * i + 2] - oz) / wide;
+      if (!(x >= 0 && y >= 0 && z >= 0 && x < mx - 1 && y < my - 1 && z < mz - 1)) continue;
+      const near = min(nx - 1, Math.round(2 * x)) + nx * min(ny - 1, Math.round(2 * y)) + layer * min(nz - 1, Math.round(2 * z));
+      const outer = Math.exp(clamp(distance[near], -.06, 0) / .008);
+      for (let c = 0; c < 8; c++) {
+        const i0 = floor(x) + (c & 1), j0 = floor(y) + (c >> 1 & 1), k0 = floor(z) + (c >> 2);
+        const w = outer * (1 - abs(x - i0)) * (1 - abs(y - j0)) * (1 - abs(z - k0)), at = i0 + mx * j0 + sheetSize * k0;
+        carriers(i, (k, share) => { if (k >= 0) carried[total * at + k] += w * share; });
+      }
     }
-  }
-  {
     const known = new Uint8Array(nodes);
     let edge = [];
     const around = (i, visit) => {
@@ -358,6 +318,7 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
       for (let k = 0; k < total; k++) carried[total * i + k] = shares[k] / n;
     }
   }
+  spreadCarriers();
   function carry(x, y, z) {
     x = clamp((x - ox) / wide, 0, mx - 1.001); y = clamp((y - oy) / wide, 0, my - 1.001); z = clamp((z - oz) / wide, 0, mz - 1.001);
     const i = floor(x), j = floor(y), k = floor(z);
@@ -381,10 +342,11 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
     for (const { bone, inverse, now, back } of frames) back.copy(bone ? now.multiplyMatrices(bone.matrixWorld, inverse) : pack ? pack(now) : now.copy(frames[0].now)).invert();
   }
   const store = () => { for (const f of frames) f.before.copy(f.now); };
-  // A point of the world in the bind pose.
+  // A point of the world in the bind pose. Where the pack has slid over the
+  // back, the pack comes first.
   function toRest(x, y, z, out) {
-    let e = frames[0].back.elements, u = e[0] * x + e[4] * y + e[8] * z + e[12], v = e[1] * x + e[5] * y + e[9] * z + e[13], w = e[2] * x + e[6] * y + e[10] * z + e[14];
-    for (let round = 0; round < 2; round++) {
+    let e = frames[total - 1].back.elements, u = e[0] * x + e[4] * y + e[8] * z + e[12], v = e[1] * x + e[5] * y + e[9] * z + e[13], w = e[2] * x + e[6] * y + e[10] * z + e[14];
+    for (let round = pack ? 0 : 1; round < 3; round++) {
       carry(u, v, w);
       u = v = w = 0;
       for (let k = 0; k < total; k++) {
@@ -399,6 +361,97 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
     out[0] = u; out[1] = v; out[2] = w;
     return out;
   }
+  // A bag as it hangs now, taken back to the bind pose the way the clothes
+  // below it go. The pack rides on its own from there.
+  if (bags.length) {
+    wraps = true;
+    update();
+    const p = new Vector3(), at = [0, 0, 0], sheets = bags.map(mesh => {
+      const points = new Float32Array(3 * mesh.geometry.attributes.position.count);
+      for (let i = 0; i < points.length; i += 3) mesh.getVertexPosition(i / 3, p).applyMatrix4(mesh.matrixWorld).toArray(points, i);
+      return { mesh, points, index: mesh.geometry.index?.array, solid: PACK.test(mesh.material.name) };
+    });
+    const canvas = sheets.find(({ mesh }) => mesh.material.name === 'Accessory_backpack_canvas');
+    if (canvas) {
+      const { points } = canvas, back = new Matrix4();
+      p.set(0, 0, 0);
+      for (let i = 0; i < points.length; i += 3) p.add(new Vector3().fromArray(points, i));
+      toRest(...p.divideScalar(points.length / 3).toArray(), at);
+      back.elements.fill(0);
+      frames.forEach((frame, k) => { for (let e = 0; e < 16; e++) back.elements[e] += shares[k] * frame.back.elements[e]; });
+      for (const sheet of sheets) if (sheet.solid) {
+        for (let i = 0; i < sheet.points.length; i += 3) p.fromArray(sheet.points, i).applyMatrix4(back).toArray(sheet.points, i);
+        // Where it slides over the back, the pack is what the hair meets.
+        sheet.carriers = (i, add) => add(total - 1, 12);
+      }
+      pack = rider(canvas.mesh, points);
+    }
+    for (const sheet of sheets) if (!sheet.solid) {
+      const { points } = sheet, held = new Float32Array(total * points.length / 3);
+      for (let i = 0; i < points.length; i += 3) {
+        toRest(points[i], points[i + 1], points[i + 2], at);
+        points.set(at, i);
+        // Towards its ends a strap goes with the pack.
+        let away = Infinity;
+        if (canvas) for (let k = 0; k < canvas.points.length; k += 24) {
+          away = min(away, hypot(canvas.points[k] - at[0], canvas.points[k + 1] - at[1], canvas.points[k + 2] - at[2]));
+        }
+        const tied = 1 - ramp(away, .01, .16);
+        for (let k = 0; k < total; k++) held[total * i / 3 + k] = (1 - tied) * shares[k] + (k === total - 1 ? tied : 0);
+      }
+      sheet.carriers = (i, add) => { for (let k = 0; k < total; k++) add(k, held[total * i + k]); };
+    }
+    worn.push(...sheets);
+    distance = bake(worn, grid, closing, neck);
+    spreadCarriers();
+  }
+  // The way out, a little smoother than the distance itself.
+  const field = new Float32Array(4 * distance.length), shifts = [1, nx, layer];
+  for (let i = 0; i < distance.length; i++) {
+    const xyz = [i % nx, floor(i / nx) % ny, floor(i / layer)];
+    let length = 0;
+    for (let k = 0; k < 3; k++) {
+      let d = 0;
+      for (const [step, w] of [[1, .4], [2, .3], [3, .3]]) {
+        const up = min(size[k] - 1 - xyz[k], step), down = min(xyz[k], step);
+        d += w * (distance[i + up * shifts[k]] - distance[i - down * shifts[k]]) / max(1, up + down);
+      }
+      field[4 * i + k] = d;
+      length += d * d;
+    }
+    length = sqrt(length) || 1;
+    for (let k = 0; k < 3; k++) field[4 * i + k] /= length;
+    field[4 * i + 3] = distance[i];
+  }
+
+  // Trilinear samples of the distance and the way out at a point of the bind
+  // pose, in metres. Far away there is nothing to hit.
+  function sample(x, y, z, out) {
+    x = (x - ox) / cell; y = (y - oy) / cell; z = (z - oz) / cell;
+    const i = floor(x), j = floor(y), k = floor(z);
+    if (!(i >= 0 && j >= 0 && k >= 0 && i < nx - 1 && j < ny - 1 && k < nz - 1)) { out[3] = 1; return out; }
+    x -= i; y -= j; z -= k;
+    const o = 4 * (i + nx * j + layer * k), dy = 4 * nx, dz = 4 * layer;
+    const a = (1 - y) * (1 - z), b = y * (1 - z), c = (1 - y) * z, d = y * z;
+    for (let e = 0; e < 4; e++) {
+      const p = o + e;
+      out[e] = (1 - x) * (a * field[p] + b * field[p + dy] + c * field[p + dz] + d * field[p + dy + dz]) +
+        x * (a * field[p + 4] + b * field[p + 4 + dy] + c * field[p + 4 + dz] + d * field[p + 4 + dy + dz]);
+    }
+    return out;
+  }
+  // The clearance of a point of the bind pose from the skin and the clothes
+  // alone, which is what the styles are cut for. Hair above the field may come
+  // down into it, so it counts from the top of the field.
+  function clearance(x, y, z) {
+    x = clamp((x - ox) / cell, 0, nx - 1.001); y = min((y - oy) / cell, ny - 1.001); z = clamp((z - oz) / cell, 0, nz - 1.001);
+    if (y < 0) return 1;
+    const i = floor(x), j = floor(y), k = floor(z), o = i + nx * j + layer * k;
+    x -= i; y -= j; z -= k;
+    const line = p => (1 - x) * styled[p] + x * styled[p + 1];
+    return (1 - z) * ((1 - y) * line(o) + y * line(o + nx)) + z * ((1 - y) * line(o + layer) + y * line(o + layer + nx));
+  }
+
   // A direction of the bind pose in the world, by the shares of the last point.
   function turn(x, y, z, out) {
     let u = 0, v = 0, w = 0;
@@ -435,6 +488,7 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
     wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping, wrapR: ClampToEdgeWrapping, name,
   });
   return {
+    get rounds() { return pack ? 3 : 2; },
     grid, wide: { size: [mx, my, mz], cell: wide }, neck, frames, joints, wraps, dressed: clothes.length > 1, sample, clearance, carry, update, store, toRest, turn, moved,
     // The field for the graphics card: the way out and the distance in metres.
     get texture() {

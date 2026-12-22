@@ -452,8 +452,9 @@ const pressed = {
     const aside = 95 * abs(z + .05), high = 95 * (y - cupMiddle);
     const band = y < cupMiddle ? Infinity
       : room + 20 * smoothstep(y, .2, .45) * (1 - smoothstep(y, .74, .95)) + furrow(max(0, aside - 13));
-    // Below the cup the hair hangs straight down instead of round the jaw.
-    const hang = y < cupMiddle ? 95 * max(0, sqrt(max(0, .985 - z * z)) / max(.2, abs(x)) - 1) : 0;
+    // Below the cup the hair hangs straight down instead of round the jaw, and
+    // spreads again before it lies down on the shoulder.
+    const hang = y < cupMiddle ? 95 * max(0, sqrt(max(0, .985 - z * z)) / max(.2, abs(x)) - 1) + max(0, 95 * -y / max(.2, abs(x)) - 57) ** 2 / 14 : 0;
     const cup = abs(x) < .3 ? Infinity : room + hang + furrow(max(0, hypot(aside / 40, high / 46) - 1) * 43);
     return min(band, cup);
   },

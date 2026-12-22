@@ -2,7 +2,8 @@
 // one lock falls over it, and the joints that carry it there.
 import { MathUtils } from 'three';
 import { contract } from '../contract.mjs';
-import { carriers, restingPositions, v } from './kit.mjs';
+import { restingPositions } from '../shared/hanging-arms.mjs';
+import { carriers, v } from './kit.mjs';
 
 const { abs, sqrt, max, min, floor } = Math, { smoothstep } = MathUtils;
 const cell = 40, bodies = new WeakMap();

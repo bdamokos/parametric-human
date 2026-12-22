@@ -704,6 +704,7 @@ export default {
       "HAIR_STRUCTURES",
       "createChainSolver",
       "createHairPhysics",
+      "createHairSurface",
       "extractHairColliders",
       "extractWornColliders",
       "sampleMotorNoise",
@@ -799,6 +800,7 @@ export default {
       "HAIR_STRUCTURES",
       "createChainSolver",
       "createHairPhysics",
+      "createHairSurface",
       "extractHairColliders",
       "extractWornColliders"
     ],

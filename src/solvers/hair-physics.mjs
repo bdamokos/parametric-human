@@ -5,7 +5,7 @@
 import {
   Bone, BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, Quaternion, Skeleton, Uint16BufferAttribute, Vector3,
 } from 'three';
-import { hairMotion } from '../hair/motion.mjs';
+import { hairMotion } from '../shared/hair-motion.mjs';
 import { clamp, createChainSolver, finite, ramp, toSegment } from './hair-chains.mjs';
 import { createHairSurface } from './hair-surface.mjs';
 
@@ -259,7 +259,7 @@ const idle = Object.freeze({ particles: 0, chains: 0, colliders: [], solver: nul
 // inside its clothes comes out of them.
 const spread = gap => .014 * (1 - Math.exp(-gap / .025)) + .06 * Math.min(gap, .1);
 const press = (gap, dressed) => dressed
-  ? gap < -.06 ? -1 : gap < .006 ? .0045 - .03 * (.006 - gap) : .0045 + spread(gap - .006)
+  ? gap < -.06 ? -1 : gap < .006 ? .0065 - .03 * (.006 - gap) : .0065 + spread(gap - .006)
   : gap < -.03 ? -1 : gap < .003 ? Math.max(gap, -.006) : .001 + spread(gap);
 
 // A long flat triangle over a round shoulder dips below its corners: by the
@@ -271,7 +271,7 @@ function sagOf({ index, attributes: { position } }) {
     edge[i] = Math.max(edge[i], d);
     edge[j] = Math.max(edge[j], d);
   }
-  return edge.map(d => Math.min(.004, d / (8 * .045)));
+  return edge.map(d => Math.min(.01, d / (8 * .02)));
 }
 
 // Hair physics for an assembled figure. The hair on the head sways, and the
@@ -363,12 +363,13 @@ export function createHairPhysics(figure, {
   return physics;
 }
 
-// Which two chains carry each vertex, and the share of the second. A card, or a
-// lock with a body of its own, goes as a whole with the chains that pass nearest
+// Which two chains carry each vertex, the share of the second, and whether they
+// carry a whole lock. A card, or a lock with a body of its own, goes as a whole with the chains that pass nearest
 // along its length. It keeps its width that way where the hair parts, and the
 // hair parts between the locks. A wide sheet blends from one side to the other.
-function pairing({ userData: { guide: { index, along } }, attributes: { position } }, bindMatrix, owner, line, count, links, near) {
-  const p = new Vector3(), low = new Vector3(), high = new Vector3(), away = new Float64Array(count), pair = [0, 0, 0];
+// `apart` tells how much of a pair is left where the body comes between them.
+function pairing({ userData: { guide: { index, along } }, attributes: { position } }, bindMatrix, owner, line, count, links, near, apart) {
+  const p = new Vector3(), low = new Vector3(), high = new Vector3(), away = new Float64Array(count), pair = [0, 0, 0, false];
   let start = 0, end = 0, whole = false;
   function measure(from, to) {
     away.fill(0);
@@ -397,7 +398,7 @@ function pairing({ userData: { guide: { index, along } }, attributes: { position
     pair[2] = d2 < edge ? Math.min(1, 2 - 2 * d2 / edge) * .5 * (2 * d1 / (d1 + d2)) ** 2 : 0;
   }
   return i => {
-    if (!near) return [owner[index[i]], owner[index[i]], 0];
+    if (!near) return [owner[index[i]], owner[index[i]], 0, true];
     if (i >= end || i < start) {
       start = i;
       for (end = i + 1; end < position.count && index[end] === index[i] && along[end] >= along[end - 1];) end++;
@@ -413,8 +414,11 @@ function pairing({ userData: { guide: { index, along } }, attributes: { position
         }
         width = Math.max(width, low.distanceTo(high));
       }
-      whole = width < .05;
-      if (whole) measure(start, end);
+      whole = pair[3] = width < .05;
+      if (whole) {
+        measure(start, end);
+        pair[2] *= apart(pair[0], pair[1]);
+      }
     }
     if (!whole) measure(i, i + 1);
     return pair;
@@ -459,14 +463,26 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
     }
     return frames.get(index);
   };
+  // Two chains on either side of a shoulder: a lock between them would run
+  // through it.
+  const between = new Map();
+  function apart(c1, c2) {
+    const key = Math.min(c1, c2) * count + Math.max(c1, c2);
+    if (!between.has(key)) {
+      const deepest = Math.max(...rests[c1].map((point, j) => -surface.clearance(...point.map((v, k) => .5 * (v + rests[c2][j][k])))));
+      between.set(key, 1 - ramp(deepest, -.004, .008));
+    }
+    return between.get(key);
+  }
   const tally = rests.map(() => Array.from({ length: links }, () => ({ shares: new Map(), spread: 0, n: 0 })));
-  const p = new Vector3(), bound = [], freedom = new Map();
+  const p = new Vector3(), q = new Vector3(), o = new Vector3(), bound = [], freedom = new Map();
   for (const mesh of meshes) {
     const source = mesh.geometry, { index, along } = source.userData.guide, owner = owners.get(mesh.userData.hair.guides);
     const { position, skinIndex, skinWeight } = source.attributes, loose = new Float32Array(position.count);
-    const ids = new Uint16Array(4 * position.count), weights = new Float32Array(4 * position.count);
+    const ids = new Uint16Array(4 * position.count), weights = new Float32Array(4 * position.count), core = new Float32Array(position.array);
+    const toMesh = new Matrix4().copy(mesh.bindMatrix).invert();
     freedom.set(mesh, loose);
-    const share = pairing(source, mesh.bindMatrix, owner, line, count, links, near);
+    const share = pairing(source, mesh.bindMatrix, owner, line, count, links, near, apart);
     for (let i = 0; i < position.count; i++) {
       const g = index[i];
       if (g < 0) {
@@ -479,10 +495,11 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
         continue;
       }
       const c = owner[g], x = clamp(along[i], 0, 1) * (links - 1), j = Math.min(links - 2, Math.floor(x)), f = x - j;
-      const [c1, c2, part] = share(i);
+      const [c1, c2, part, whole] = share(i);
       p.fromBufferAttribute(position, i).applyMatrix4(mesh.bindMatrix);
       ids.set([c1 * links + j, c1 * links + j + 1, c2 * links + j, c2 * links + j + 1], 4 * i);
       weights.set([(1 - part) * (1 - f), (1 - part) * f, part * (1 - f), part * f], 4 * i);
+      if (whole) q.fromArray(rests[c1][j]).lerp(o.fromArray(rests[c1][j + 1]), f).applyMatrix4(toMesh).toArray(core, 3 * i);
       loose[i] = (1 - part) * ((1 - f) * mobility[c1][j] + f * mobility[c1][j + 1]) + part * ((1 - f) * mobility[c2][j] + f * mobility[c2][j + 1]);
       // Fine temple wisps ride the lock but contribute negligible mass.
       // Their higher sampling density must not change its radius or drag.
@@ -502,7 +519,8 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
     geometry.index = source.index;
     geometry.groups = source.groups.map(group => ({ ...group }));
     geometry.drawRange = { ...source.drawRange };
-    geometry.attributes = { ...source.attributes, skinIndex: new Uint16BufferAttribute(ids, 4), skinWeight: new Float32BufferAttribute(weights, 4) };
+    geometry.attributes = { ...source.attributes, skinIndex: new Uint16BufferAttribute(ids, 4), skinWeight: new Float32BufferAttribute(weights, 4),
+      hairCore: new Float32BufferAttribute(core, 3) };
     geometry.morphAttributes = source.morphAttributes;
     geometry.morphTargetsRelative = source.morphTargetsRelative;
     bound.push({ mesh, source, geometry });
@@ -523,7 +541,8 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
     const radius = tally[c].map(({ spread: sum, n }) => n ? Math.min(.04, Math.sqrt(sum / n)) : 0);
     const room = points.map(point => {
       const clear = surface.clearance(...point);
-      return clear < -.03 ? -1 : Math.min(.008, clear - 5e-4);
+      // Hair that was cut inside the clothes comes out over them.
+      return surface.dressed ? clamp(clear - 5e-4, .0035, .008) : clear < -.03 ? -1 : Math.min(.008, clear - 5e-4);
     });
     return { points, mobility: mobility[c], radius, room, stiffness: profile.stiffness * finite(stiffness), shape: profile.shape * stiffness,
       bend: profile.bend * finite(bend), damping: profile.damping * finite(damping) };
@@ -545,7 +564,7 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
   };
   for (const { mesh, geometry } of bound) bind(mesh, geometry, hairSkeleton);
 
-  const q = new Quaternion(), size = new Vector3(), matrix = new Matrix4(), flat = rests.flat();
+  const turn = new Quaternion(), size = new Vector3(), matrix = new Matrix4(), flat = rests.flat();
   function pose() {
     let first;
     for (const f of frames.values()) {
@@ -557,14 +576,14 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
     solver.scale = size.x;
     flat.forEach((point, i) => {
       let x = 0, y = 0, z = 0;
-      q.set(0, 0, 0, 0);
+      turn.set(0, 0, 0, 0);
       for (const [f, w] of blends[i]) {
         p.fromArray(point).applyMatrix4(f.skin);
         x += w * p.x; y += w * p.y; z += w * p.z;
-        q.set(q.x + w * f.turn.x, q.y + w * f.turn.y, q.z + w * f.turn.z, q.w + w * f.turn.w);
+        turn.set(turn.x + w * f.turn.x, turn.y + w * f.turn.y, turn.z + w * f.turn.z, turn.w + w * f.turn.w);
       }
       solver.targets[3 * i] = x; solver.targets[3 * i + 1] = y; solver.targets[3 * i + 2] = z;
-      q.normalize().toArray(solver.turns, 4 * i);
+      turn.normalize().toArray(solver.turns, 4 * i);
     });
     carriers.forEach(({ bone, inverse, a, b }, k) => {
       matrix.multiplyMatrices(bone.matrixWorld, inverse);
@@ -578,14 +597,15 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
       pose();
       if (solver[action](value) === false) return;
       size.setScalar(solver.scale);
-      bones.forEach((bone, i) => bone.matrixWorld.compose(p.fromArray(solver.positions, 3 * i), q.fromArray(solver.rotations, 4 * i), size));
+      bones.forEach((bone, i) => bone.matrixWorld.compose(p.fromArray(solver.positions, 3 * i), turn.fromArray(solver.rotations, 4 * i), size));
     },
     dispose() {
       for (const { mesh, source, geometry } of bound) {
         if (mesh.geometry === geometry) bind(mesh, source, skeleton);
         // The shared buffers belong to the style.
         geometry.index = null;
-        geometry.attributes = { skinIndex: geometry.attributes.skinIndex, skinWeight: geometry.attributes.skinWeight };
+        const { skinIndex, skinWeight, hairCore } = geometry.attributes;
+        geometry.attributes = { skinIndex, skinWeight, hairCore };
         geometry.morphAttributes = {};
         geometry.dispose();
       }

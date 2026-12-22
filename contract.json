@@ -703,6 +703,7 @@
       "HAIR_STRUCTURES",
       "createChainSolver",
       "createHairPhysics",
+      "createHairSurface",
       "extractHairColliders",
       "extractWornColliders",
       "sampleMotorNoise",
@@ -798,6 +799,7 @@
       "HAIR_STRUCTURES",
       "createChainSolver",
       "createHairPhysics",
+      "createHairSurface",
       "extractHairColliders",
       "extractWornColliders"
     ],
