@@ -962,6 +962,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   // The blend of the limbs for a stitch, in the frame of the pelvis.
   const frame = new Float64Array(12 * limbs.length), ride = new Float64Array(12), bind = new Matrix4(), joint = new Matrix4();
   const setMatrix = (m, p, j) => m.set(p[j], p[j + 3], p[j + 6], p[j + 9], p[j + 1], p[j + 4], p[j + 7], p[j + 10], p[j + 2], p[j + 5], p[j + 8], p[j + 11], 0, 0, 0, 1);
+  const e4 = n => { const f = frame.subarray(12 * n, 12 * n + 12); return [f[0], f[1], f[2], 0, f[3], f[4], f[5], 0, f[6], f[7], f[8], 0, f[9], f[10], f[11], 1]; };
   function mount(palette) {
     setMatrix(bind, palette, 12 * carriers[0]).invert();
     carriers.forEach((j, n) => {
@@ -1023,7 +1024,9 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     if (above) press(solved);
     seated = 0;
     mount(joints);
-    return parts.map(({ mesh, ids }, m) => {
+    const lying = solved.at[3] === undefined ? null : { shape: now.slice(), shares: lap.lying(shape, solved.at),
+      back: limbs.map((_, n) => new Matrix4().fromArray(e4(n)).invert()) };
+    return Object.assign(parts.map(({ mesh, ids }, m) => {
       const { skinIndex, skinWeight } = mesh.geometry.attributes, face = dressed.get(mesh), pattern = cut.get(mesh);
       const moved = { points: new Float32Array(3 * ids.length), normals: new Float32Array(3 * ids.length) };
       ids.forEach((i, v) => {
@@ -1055,7 +1058,43 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
         moved.normals.set([fade * (turnOf.x - x), fade * (turnOf.y - y), fade * (turnOf.z - z)], 3 * v);
       });
       return moved;
-    });
+    }), { lying });
+  }
+  // A skirt over one raised leg slides along it, away from the limb it was cut
+  // for. So between two solved shapes it follows the limb it lies on there.
+  const blended = new Float64Array(3 * size), turn = new Matrix4(), spread = new Float64Array(12 * limbs.length);
+  function follow(shapes) {
+    const ones = shapes.filter(({ moved }) => moved.lying), all = ones.reduce((sum, { shares }) => sum + shares[0], 0);
+    if (!all) return;
+    pose();
+    // Where the net is, as far as it comes from these shapes.
+    blended.fill(0);
+    const shape = parts.map(({ mesh }) => cut.get(mesh));
+    for (let j = 0; j < corners.length; j++) {
+      const i = corners[j], m = meshOf[i], v = i - offsets[m], q = 3 * parts[m].ids[v], t = mix[j];
+      if (!t) continue;
+      blendInto(matrix, matrices, parts[m].mesh.geometry.attributes.skinIndex.array, parts[m].mesh.geometry.attributes.skinWeight.array, parts[m].ids[v]);
+      let x = shape[m][q], y = shape[m][q + 1], z = shape[m][q + 2];
+      for (const { moved, shares } of ones) {
+        const w = shares[0] / all, a = moved[m].points;
+        x += w * a[3 * v]; y += w * a[3 * v + 1]; z += w * a[3 * v + 2];
+      }
+      const k = j - j % 3;
+      for (let a = 0; a < 3; a++) blended[k + a] -= t * all * (matrix[a] * x + matrix[3 + a] * y + matrix[6 + a] * z + matrix[9 + a]);
+    }
+    for (const { moved: { lying: { shape, shares: near, back } }, shares: [share] } of ones) {
+      limbs.forEach((_, n) => {
+        const e = turn.multiplyMatrices(setMatrix(joint, matrices, 12 * carriers[n]), back[n]).elements;
+        for (let k = 0; k < 12; k++) spread[12 * n + k] = e[k + Math.floor(k / 3)];
+      });
+      for (let j = 0, k = 0; j < size; j++, k += 3) for (let n = 0; n < limbs.length; n++) {
+        const w = share * near[limbs.length * j + n], q = 12 * n;
+        for (let a = 0; a < 3; a++) blended[k + a] += w * (spread[q + a] * shape[k] + spread[q + 3 + a] * shape[k + 1] + spread[q + 6 + a] * shape[k + 2] + spread[q + 9 + a]);
+      }
+    }
+    for (let j = 0, k = 0; j < size; j++) for (let a = 0; a < 3; a++, k++) now[k] = start[k] + free[j] * blended[k];
+    normals(now, facing);
+    apply(true);
   }
   // The coat on top presses the pleats flat. Whatever stands higher than its
   // inner side goes into the last bit of room beneath it, in the order it was
@@ -1344,6 +1383,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
           }
           position.needsUpdate = normal.needsUpdate = true;
         });
+        follow(shapes);
       },
       settle(moving) {
         if (!settle(moving)) return;

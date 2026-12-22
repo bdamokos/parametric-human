@@ -510,9 +510,9 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
     return out;
   }
   function before(raise, flex, one) {
-    const [, low] = alone.raise, [, middle] = alone.flex, next = (all, v, way) => all[all.indexOf(v) + way];
-    if (raise > low) return [next(alone.raise, raise, -1), flex, 0, one];
-    return flex !== middle && [raise, next(alone.flex, flex, flex > middle ? -1 : 1), 0, one];
+    const [, low] = alone.raise, [, , middle] = alone.flex, next = (all, v, way) => all[all.indexOf(v) + way];
+    if (flex !== middle) return [raise, next(alone.flex, flex, flex > middle ? -1 : 1), 0, one];
+    return raise > low && [next(alone.raise, raise, -1), flex, 0, one];
   }
   function* solve(at) {
     const [raise, flex, lean, one] = at;
@@ -580,9 +580,26 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
       return roomUnder(roof, t, u, v) - far;
     };
   }
+  // How near each node of a solved shape lies to every limb, as shares.
+  function lying(shape, [raise, flex, , one]) {
+    const set = frames(raise, flex, one), out = new Float32Array(limbs.length * shape.length / 3);
+    const ends = limbs.map((name, n) => (n ? [name, (name.startsWith('thigh') ? 'calf_' : 'foot_') + name.at(-1)] : ['spine_01', 'pelvis']).map(joint => rest[joint].clone().applyMatrix4(set[name])));
+    const spans = ends.map(([a, b]) => [a, b.clone().sub(a)]), p = new Vector3();
+    for (let j = 0; j < shape.length / 3; j++) {
+      let sum = 0;
+      spans.forEach(([a, axis], n) => {
+        p.fromArray(shape, 3 * j).sub(a);
+        const w = p.addScaledVector(axis, -clamp(p.dot(axis) / axis.lengthSq(), 0, 1)).lengthSq() ** -3;
+        sum += out[limbs.length * j + n] = w;
+      });
+      for (let n = 0; n < limbs.length; n++) out[limbs.length * j + n] /= sum;
+    }
+    return out;
+  }
   return {
     rows,
     carried,
+    lying,
     beneathRoof,
     left: x => smoothstep(x, -hip.x, hip.x),
     // The solved shapes around the pose, each with its share for the left and
