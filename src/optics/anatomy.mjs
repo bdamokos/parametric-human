@@ -20,9 +20,11 @@ export function eyeShape({ radius, irisAngle, cornea = .65 * radius }) {
   const iris = { radius: 1.04 * limbus, depth: apex - .0032 * radius / .012, fall: .0005 * radius / .012 };
 
   // Distance from the centre to the surface, by cosine to the optical axis.
+  const inside = radius - sulcus, edge = (inside ** 2 + offset ** 2 - cornea ** 2) / (2 * inside * offset) - 1e-9;
+  const square = cornea ** 2, shift = offset ** 2;
   function reach(c) {
-    if (c <= 0) return radius;
-    const gap = offset * c + sqrt(max(0, cornea ** 2 - offset ** 2 * (1 - c * c))) - radius;
+    if (c <= edge) return radius;
+    const gap = offset * c + sqrt(max(0, square - shift * (1 - c * c))) - radius;
     const t = max(0, min(1, .5 + .5 * gap / sulcus));
     return radius + t * gap + .5 * sulcus * t * (1 - t);
   }

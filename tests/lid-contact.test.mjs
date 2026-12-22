@@ -147,6 +147,8 @@ for (const file of folder ? await readdir(folder) : []) {
           }
           const label = `${quality} LOD${level} ${JSON.stringify(pose)}`;
           assert.ok(lids < 1e-6, label + ' lids differ by ' + lids * 1e3 + ' mm');
+          // A partial upload would leave out the chest.
+          if (chest) assert.deepEqual(mesh.geometry.attributes.position.updateRanges, [], label);
           assert.ok(chest ? torso > .003 : torso < 1e-6, label + ' chest moved ' + torso * 1e3 + ' mm');
           for (const human of [still, alive]) human.setLOD(0);
         }
@@ -156,6 +158,32 @@ for (const file of folder ? await readdir(folder) : []) {
       motion.dispose();
       assert.deepEqual(skins(alive).map(mesh => mesh.geometry), own);
       compare(smile, false);
+    }
+  });
+}
+
+// Each eye is solved only when something that shapes its own lids changes. A
+// missed change would leave a lid, its lining or its lashes in an old pose.
+for (const file of ['female_base.glb', 'male_base.glb']) {
+  test(file + ' forgets the poses before', async t => {
+    const base = await loadHuman(join(folder, file)), poses = [
+      { morphs: { blink_l: .7 } }, { eyes: { yaw: 25, pitch: 10 }, morphs: { blink_l: .7 } }, { morphs: { expr_smile_duchenne: 1 } },
+      { eyes: { yaw: -20, pitch: -10 }, morphs: { blink: .4, blink_r: .5, expr_brow_raise: 1 } }, {},
+    ];
+    const walked = assembleHuman(base, { quality: 'standard' });
+    t.after(() => walked.dispose());
+    const read = (human, level) => Object.fromEntries([...new Set(human.lod[level])].filter(mesh => /body|waterline|tear|fibres/.test(mesh.name))
+      .flatMap(mesh => ['position', 'normal', 'color'].filter(key => mesh.geometry.attributes[key]).map(key => [mesh.name + ' ' + key, mesh.geometry.attributes[key].array.slice()])));
+    for (const pose of poses) {
+      const fresh = assembleHuman(base, { quality: 'standard' });
+      for (const human of [walked, fresh]) human.setPose(pose);
+      for (const level of [0, 1]) {
+        for (const human of [walked, fresh]) human.setLOD(level);
+        const [now, wanted] = [walked, fresh].map(human => read(human, level));
+        for (const key in wanted) assert.deepEqual(now[key], wanted[key], `${key} at ${JSON.stringify(pose)}`);
+      }
+      walked.setLOD(0);
+      fresh.dispose();
     }
   });
 }

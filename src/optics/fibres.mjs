@@ -1,7 +1,7 @@
 import { Box3, BufferGeometry, Float32BufferAttribute, MathUtils, MeshPhysicalMaterial, Triangle, Vector2, Vector3 } from 'three';
 
 const { lerp, smoothstep, clamp } = MathUtils;
-const { PI, sin, cos } = Math;
+const { PI, sin, cos, sqrt, abs, min, max } = Math;
 
 export function randomSource(seed) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -48,7 +48,7 @@ export function sweep(add, material, paths, steps, sides) {
   const position = new Float32BufferAttribute(new Float32Array(count * 3), 3);
   const normal = new Float32BufferAttribute(new Float32Array(count * 3), 3);
   const color = new Float32BufferAttribute(new Float32Array(count * 3), 3);
-  const ring = Array.from({ length: sides }, (_, j) => [cos(2 * PI * j / sides), sin(2 * PI * j / sides)]);
+  const ring = Float64Array.from({ length: 2 * sides }, (_, j) => (j % 2 ? sin : cos)(2 * PI * (j >> 1) / sides));
   let id = 0;
   for (const path of paths) for (let k = 0; k <= steps; k++) {
     const tone = (path.tone ?? 1) * (path.tone ? .78 + .48 * k / steps : 1);
@@ -69,26 +69,47 @@ export function sweep(add, material, paths, steps, sides) {
   });
   geometry.setAttribute('strand', strand);
   matchViewport(add(geometry, material, 'head'));
-  const points = Array.from({ length: steps + 1 }, () => new Vector3());
-  const tangent = new Vector3(), x = new Vector3(), y = new Vector3(), n = new Vector3(), stride = (steps + 1) * sides;
-  const drawn = paths.map(({ knots }) => knots.map(() => new Vector3(NaN)));
+  // Place each path on the curve through its three knots. Whoever moves a knot
+  // marks its strand as stale.
+  const stride = (steps + 1) * sides, p = position.array, q = normal.array, line = new Float64Array(3 * steps + 3);
+  for (const path of paths) for (const knot of path.knots) knot.strand = path;
+  const blend = Float64Array.from(Array.from({ length: steps + 1 }, (_, k) => [(1 - k / steps) ** 2, 2 * k / steps * (1 - k / steps), (k / steps) ** 2]).flat());
   return () => {
-    for (const [i, path] of paths.entries()) {
+    for (let i = 0; i < paths.length; i++) {
       // Most hairs keep still while the lids or the mouth move.
-      if (path.knots.every((knot, k) => knot.equals(drawn[i][k]))) continue;
-      path.knots.forEach((knot, k) => drawn[i][k].copy(knot));
-      id = i * stride;
-      for (let k = 0; k <= steps; k++) path.point(k / steps, points[k]);
+      if (!paths[i].stale) continue;
+      paths[i].stale = false;
+      const { knots } = paths[i], a = knots[0], b = knots[1], c = knots[2];
       for (let k = 0; k <= steps; k++) {
-        tangent.subVectors(points[Math.min(k + 1, steps)], points[Math.max(0, k - 1)]).normalize();
-        if (!k) x.set(0, Math.abs(tangent.y) < .85 ? 1 : 0, Math.abs(tangent.y) < .85 ? 0 : 1);
-        y.crossVectors(tangent, x).normalize();
-        x.crossVectors(y, tangent);
-        const p = points[k], r = path.radius(k / steps);
-        for (const [a, b] of ring) {
-          n.copy(x).multiplyScalar(a).addScaledVector(y, b);
-          normal.setXYZ(id, n.x, n.y, n.z);
-          position.setXYZ(id++, p.x + r * n.x, p.y + r * n.y, p.z + r * n.z);
+        const u = blend[3 * k], v = blend[3 * k + 1], w = blend[3 * k + 2];
+        line[3 * k] = u * a.x + v * b.x + w * c.x;
+        line[3 * k + 1] = u * a.y + v * b.y + w * c.y;
+        line[3 * k + 2] = u * a.z + v * b.z + w * c.z;
+      }
+      let x = 0, y = 0, z = 0;
+      for (let k = 0, to = 3 * i * stride; k <= steps; k++) {
+        const from = 3 * max(0, k - 1), next = 3 * min(steps, k + 1);
+        let tx = line[next] - line[from], ty = line[next + 1] - line[from + 1], tz = line[next + 2] - line[from + 2], d = 1 / (sqrt(tx * tx + ty * ty + tz * tz) || 1);
+        tx *= d; ty *= d; tz *= d;
+        if (!k) {
+          y = abs(ty) < .85 ? 1 : 0;
+          z = 1 - y;
+        }
+        let sx = ty * z - tz * y, sy = tz * x - tx * z, sz = tx * y - ty * x;
+        d = 1 / (sqrt(sx * sx + sy * sy + sz * sz) || 1);
+        sx *= d; sy *= d; sz *= d;
+        x = sy * tz - sz * ty;
+        y = sz * tx - sx * tz;
+        z = sx * ty - sy * tx;
+        const r = strand.array[i * stride + k * sides];
+        for (let j = 0; j < sides; j++, to += 3) {
+          const m = ring[2 * j], n = ring[2 * j + 1], nx = m * x + n * sx, ny = m * y + n * sy, nz = m * z + n * sz;
+          q[to] = nx;
+          q[to + 1] = ny;
+          q[to + 2] = nz;
+          p[to] = line[3 * k] + r * nx;
+          p[to + 1] = line[3 * k + 1] + r * ny;
+          p[to + 2] = line[3 * k + 2] + r * nz;
         }
       }
     }
@@ -169,21 +190,23 @@ export function plant(add, material, strands, steps, sides, frame) {
   for (const [name, attribute] of Object.entries({ position, normal, color, strand })) geometry.setAttribute(name, attribute);
   const mesh = add(geometry, material, 'head');
   matchViewport(mesh);
-  const at = new Vector3(), a = new Vector3(), u = new Vector3(), n = new Vector3();
-  return { mesh, trace() {
-    const p = position.array, q = normal.array;
-    strands.forEach((lash, i) => {
-      frame(lash, at, a, u, n);
+  const axes = new Float64Array(12), p = position.array, q = normal.array;
+  // `moved` tells which eyes have new lids.
+  return { mesh, trace(moved) {
+    for (let i = 0; i < strands.length; i++) {
+      if (!moved[strands[i].e]) continue;
+      frame(strands[i], axes);
+      const x = axes[0], y = axes[1], z = axes[2], ax = axes[3], ay = axes[4], az = axes[5], ux = axes[6], uy = axes[7], uz = axes[8], ox = axes[9], oy = axes[10], oz = axes[11];
       for (let k = 3 * i * stride, end = k + 3 * stride; k < end; k += 3) {
-        const [px, py, pz] = [restPosition[k], restPosition[k + 1], restPosition[k + 2]], [nx, ny, nz] = [restNormal[k], restNormal[k + 1], restNormal[k + 2]];
-        p[k] = at.x + px * a.x + py * u.x + pz * n.x;
-        p[k + 1] = at.y + px * a.y + py * u.y + pz * n.y;
-        p[k + 2] = at.z + px * a.z + py * u.z + pz * n.z;
-        q[k] = nx * a.x + ny * u.x + nz * n.x;
-        q[k + 1] = nx * a.y + ny * u.y + nz * n.y;
-        q[k + 2] = nx * a.z + ny * u.z + nz * n.z;
+        const px = restPosition[k], py = restPosition[k + 1], pz = restPosition[k + 2], nx = restNormal[k], ny = restNormal[k + 1], nz = restNormal[k + 2];
+        p[k] = x + px * ax + py * ux + pz * ox;
+        p[k + 1] = y + px * ay + py * uy + pz * oy;
+        p[k + 2] = z + px * az + py * uz + pz * oz;
+        q[k] = nx * ax + ny * ux + nz * ox;
+        q[k + 1] = nx * ay + ny * uy + nz * oy;
+        q[k + 2] = nx * az + ny * uz + nz * oz;
       }
-    });
+    }
     position.needsUpdate = normal.needsUpdate = true;
     geometry.boundingBox = geometry.boundingSphere = null;
   } };
@@ -262,9 +285,6 @@ export function brows(mesh, sign, anchor, root, random, count) {
     const c = sample(end, height, .00028 + .00033 * random());
     return {
       ...tapered(thick * (.000028 + .000028 * random()) * (1 - .55 * smoothstep(u, .5, .92)), .48 + random()), knots: [a, b, c],
-      point(t, p) {
-        p.copy(a).multiplyScalar((1 - t) ** 2).addScaledVector(b, 2 * t * (1 - t)).addScaledVector(c, t * t);
-      },
     };
   });
 }

@@ -6,11 +6,11 @@ import { brows, hairMaterial, lashes, plant, randomSource, rootOnSkin, sweep } f
 import { lidLine } from './lidline.mjs';
 import { fitTissue } from './tissue.mjs';
 
-const { min, max, asin, PI } = Math;
-const sides = ['l', 'r'];
+const { min, max, asin, sqrt, round, PI } = Math;
+const sides = ['l', 'r'], blinks = { l: 'blink_l', r: 'blink_r' };
 
 const value = (mesh, name) => mesh.morphTargetInfluences[mesh.morphTargetDictionary[name]] ?? 0;
-const closing = (mesh, side) => value(mesh, 'blink') + value(mesh, 'blink_' + side);
+const closing = (mesh, side) => value(mesh, 'blink') + value(mesh, blinks[side]);
 const closure = (mesh, side) => min(1, closing(mesh, side));
 
 // The upper lid travels with the cornea. Pose inputs are absolute: the bridge
@@ -25,97 +25,133 @@ function follow(mesh, pitch) {
   const upward = max(0, -.5 * (pitch[0] + pitch[1]) / 25);
   set('expr_upper_lid_raise', raised + .8 * min(1, upward) * open * (1 - raised));
   sides.forEach((side, e) => {
-    const down = max(0, pitch[e] / 30), key = 'blink_' + side;
+    const down = max(0, pitch[e] / 30), key = blinks[side];
     set(key, value(mesh, key) + .46 * down * (1 - closure(mesh, side)) * (1 - .6 * raised));
   });
 }
 
-// Seat the lids of every body level on the turning eyes. Call `pose` after the
-// gaze and the expression are set. It returns true if anything moved.
 // The lashes stand on the solved rim. `at` runs from the inner to the outer
 // corner and the frame leans with the lid, so they point down once it closes.
 function fitLashes({ eyes, contact, rims }, material, dense, { add }) {
   const random = randomSource(8149), strands = [], rows = rims.flatMap((rim, e) => [[e, rim.upper], [e, rim.lower]]);
-  const points = rows.map(([, samples]) => samples.map(() => new Vector3()));
   for (const [row, [e]] of rows.entries()) for (const lash of lashes(row % 2 === 0, random, dense ? 1 : .8)) {
     strands.push({ ...lash, row, e, sign: e ? -1 : 1 });
   }
-  const count = rows[0][1].length, next = new Vector3();
-  function frame({ row, e, at, spread, depth, sign }, root, along, up, out) {
-    const line = points[row], { centre } = eyes[e], length = line.length_;
-    const u = Math.max(0, Math.min(count - 1.001, (at + spread / length) * (count - 1))), i = Math.floor(u);
-    root.copy(line[i]).lerp(line[i + 1], u - i);
-    along.subVectors(line[Math.min(count - 1, i + 3)], line[Math.max(0, i - 2)]).normalize();
-    out.subVectors(root, centre).normalize();
+  const lines = contact.track(rows.map(([, samples]) => samples)), lengths = rows.map(() => 0), count = rows[0][1].length;
+  // Write the root, then the axes along the lid, up and out.
+  function frame({ row, e, at, spread, depth, sign }, axes) {
+    const line = lines.rows[row], { centre } = eyes[e];
+    const u = max(0, min(count - 1.001, (at + spread / lengths[row]) * (count - 1))), i = Math.floor(u), t = u - i;
+    const j = 3 * i, x = line[j] + t * (line[j + 3] - line[j]), y = line[j + 1] + t * (line[j + 4] - line[j + 1]), z = line[j + 2] + t * (line[j + 5] - line[j + 2]);
+    const a = 3 * max(0, i - 2), b = 3 * min(count - 1, i + 3);
+    let ax = line[b] - line[a], ay = line[b + 1] - line[a + 1], az = line[b + 2] - line[a + 2], d = 1 / sqrt(ax * ax + ay * ay + az * az);
+    ax *= d; ay *= d; az *= d;
+    let ox = x - centre.x, oy = y - centre.y, oz = z - centre.z;
+    d = 1 / sqrt(ox * ox + oy * oy + oz * oz);
+    ox *= d; oy *= d; oz *= d;
     // Lashes leave the margin forwards, not square to the ball at the corners.
-    out.lerp(next.set(0, out.y, 1).normalize(), .45).normalize();
-    up.crossVectors(out, along).multiplyScalar(sign).normalize();
-    along.crossVectors(up, out).multiplyScalar(sign);
+    d = .45 / sqrt(oy * oy + 1);
+    ox *= .55; oy = .55 * oy + d * oy; oz = .55 * oz + d;
+    d = 1 / sqrt(ox * ox + oy * oy + oz * oz);
+    ox *= d; oy *= d; oz *= d;
+    let ux = oy * az - oz * ay, uy = oz * ax - ox * az, uz = ox * ay - oy * ax;
+    d = sign / sqrt(ux * ux + uy * uy + uz * uz);
+    ux *= d; uy *= d; uz *= d;
     // Start on the margin. A deeper root would graze the skin when the lid lifts.
-    root.addScaledVector(out, .00004).addScaledVector(up, depth);
+    axes[0] = x + .00004 * ox + depth * ux;
+    axes[1] = y + .00004 * oy + depth * uy;
+    axes[2] = z + .00004 * oz + depth * uz;
+    axes[3] = sign * (uy * oz - uz * oy);
+    axes[4] = sign * (uz * ox - ux * oz);
+    axes[5] = sign * (ux * oy - uy * ox);
+    axes[6] = ux; axes[7] = uy; axes[8] = uz;
+    axes[9] = ox; axes[10] = oy; axes[11] = oz;
   }
   const { mesh, trace } = plant(add, material, strands, dense ? 7 : 5, dense ? 4 : 3, frame);
   return { mesh, trace() {
-    for (const [row, [, samples]] of rows.entries()) {
-      const line = points[row];
-      line.length_ = 0;
-      samples.forEach((sample, i) => {
-        contact.sample(sample, line[i]);
-        if (i) line.length_ += line[i].distanceTo(line[i - 1]);
-      });
+    for (let row = 0; row < rows.length; row++) if (contact.moved[rows[row][0]]) {
+      const line = lines.read(row);
+      let length = 0;
+      for (let i = 3; i < line.length; i += 3) length += sqrt((line[i] - line[i - 3]) ** 2 + (line[i + 1] - line[i - 2]) ** 2 + (line[i + 2] - line[i - 1]) ** 2);
+      lengths[row] = length;
     }
-    trace();
+    trace(contact.moved);
   } };
 }
 
-// Morphed points of a card, weighted at build time.
+// Morphed points of a card, weighted at build time. A move marks the strand
+// that a point belongs to.
 function surface(mesh) {
-  const sources = new Map(), bindings = [], { position } = mesh.geometry.attributes;
+  const slots = new Map(), points = [], offsets = [], start = [0], slot = [], share = [];
   function anchor(weights, offset = new Vector3()) {
     const point = new Vector3();
-    const terms = weights.map(([i, weight]) => {
-      if (!sources.has(i)) sources.set(i, new Vector3());
-      return [sources.get(i), weight];
-    });
-    bindings.push({ point, terms, offset });
+    for (const [i, weight] of weights) {
+      if (!slots.has(i)) slots.set(i, slots.size);
+      slot.push(3 * slots.get(i));
+      share.push(weight);
+    }
+    points.push(point);
+    offsets.push(offset);
+    start.push(slot.length);
     return point;
   }
   // Only the targets that reach these points, as flat offsets.
-  let ids, rest, targets, now, drawn;
-  function read(attribute, out = new Float32Array(3 * ids.length)) {
-    const { array } = attribute;
+  let ids, rest, targets, now, drawn, fresh;
+  function read({ array }, out = new Float32Array(3 * ids.length)) {
     for (let k = 0; k < ids.length; k++) for (let j = 0; j < 3; j++) out[3 * k + j] = array[3 * ids[k] + j];
     return out;
   }
   function gather() {
-    ids = [...sources.keys()];
+    ids = Int32Array.from(slots.keys());
     rest = new Float32Array(3 * ids.length);
     now = new Float32Array(3 * ids.length);
+    drawn = new Float32Array(3 * ids.length).fill(NaN);
+    fresh = new Uint8Array(3 * ids.length);
     targets = mesh.geometry.morphAttributes.position.map((attribute, index) => ({ index, delta: read(attribute), weight: NaN })).filter(({ delta }) => delta.some(Boolean));
   }
   // On a grid of 20 microns, so that a move too small to see changes nothing.
   // `shifted` says that the lids moved the mesh itself.
   function refresh(shifted) {
     if (!targets) gather();
-    if (!shifted && targets.every(target => target.weight === mesh.morphTargetInfluences[target.index])) return false;
-    now.set(read(mesh.geometry.attributes.position, rest));
-    for (const target of targets) {
-      const w = target.weight = mesh.morphTargetInfluences[target.index], { delta } = target;
-      if (w) for (let k = 0; k < now.length; k++) now[k] += w * delta[k];
+    const { morphTargetInfluences: influences } = mesh;
+    let news = shifted;
+    for (const target of targets) if (target.weight !== influences[target.index]) {
+      target.weight = influences[target.index];
+      news = true;
     }
-    for (let k = 0; k < now.length; k++) now[k] = Math.round(now[k] * 5e4) / 5e4;
-    if (drawn && now.every((v, k) => v === drawn[k])) return false;
-    drawn = now.slice();
-    let k = 0;
-    for (const p of sources.values()) p.fromArray(now, 3 * k++);
-    for (const { point, terms, offset } of bindings) {
-      let { x, y, z } = offset;
-      for (const [v, w] of terms) {
-        x += w * v.x;
-        y += w * v.y;
-        z += w * v.z;
+    if (!news) return false;
+    now.set(read(mesh.geometry.attributes.position, rest));
+    for (const { weight, delta } of targets) if (weight) for (let k = 0; k < now.length; k++) now[k] += weight * delta[k];
+    news = false;
+    for (let k = 0; k < now.length; k += 3) {
+      let changed = 0;
+      for (let j = k; j < k + 3; j++) {
+        now[j] = round(now[j] * 5e4) / 5e4;
+        if (now[j] !== drawn[j]) {
+          drawn[j] = now[j];
+          changed = 1;
+        }
       }
-      point.set(x, y, z);
+      fresh[k] = changed;
+      if (changed) news = true;
+    }
+    if (!news) return false;
+    for (let i = 0; i < points.length; i++) {
+      let any = 0;
+      for (let j = start[i]; j < start[i + 1]; j++) any |= fresh[slot[j]];
+      if (!any) continue;
+      let { x, y, z } = offsets[i];
+      for (let j = start[i]; j < start[i + 1]; j++) {
+        const k = slot[j], w = share[j];
+        x += w * now[k];
+        y += w * now[k + 1];
+        z += w * now[k + 2];
+      }
+      const point = points[i];
+      point.x = x;
+      point.y = y;
+      point.z = z;
+      point.strand.stale = true;
     }
     return true;
   }
@@ -133,6 +169,8 @@ function fitBrows(card, body, tint, dense, { add }) {
   };
 }
 
+// Seat the lids of every body level on the turning eyes. Call `pose` after the
+// gaze and the expression are set. It returns true if anything moved.
 export function fitLids(figure, shape, uniforms, tools) {
   const { release } = tools;
   const matrix = new Matrix4();
