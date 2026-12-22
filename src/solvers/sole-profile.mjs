@@ -30,7 +30,7 @@ export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
       // also rotates around the ankle. Bound its downward projection by
       // the length of that residual vector, even in plantar flexion.
       const residual = Math.max(0, 1 - w - f);
-      vertices.push({ y: p.y * (1 - residual) - y, z: p.z * (1 - residual) - z,
+      vertices.push({ x: p.x, y: p.y * (1 - residual) - y, z: p.z * (1 - residual) - z,
         toeY: y, toeZ: z, reserve: residual * p.length() });
     }
   }
@@ -39,7 +39,7 @@ export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
   // ankle. Extend its support to the anatomical heel for initial contact.
   if (!vertices.some(v => v.z < 0 && v.y + v.toeY < ball.y)) {
     const y = vertices.reduce((low, v) => Math.min(low, v.y + v.toeY), Infinity);
-    vertices.push({ y, z: -.48 * ball.z, toeY: 0, toeZ: 0, reserve: 0 });
+    for (const x of [-.02, .02]) vertices.push({ x, y, z: -.48 * ball.z, toeY: 0, toeZ: 0, reserve: 0 });
   }
 
   // With the toes level, a vertex's rotating part has height h and
@@ -64,7 +64,7 @@ export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
   }
   tabulate(-1, 150);
   tabulate(1, 60);
-  return (pitch, bend) => {
+  function profile(pitch, bend) {
     const c = Math.cos(pitch), s = Math.sin(pitch);
     const ct = Math.cos(pitch + bend), st = Math.sin(pitch + bend);
     let low = Infinity;
@@ -72,5 +72,30 @@ export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
       low = Math.min(low, c * v.y + s * v.z + ct * v.toeY + st * v.toeZ - v.reserve);
     const u = zero + pitch / increment, i = Math.floor(u);
     return { height: -low + 1e-6 * scale, forward: travel[i] + (u - i) * (travel[i + 1] - travel[i]) };
-  };
+  }
+  return Object.assign(profile, solePoints(vertices, ball.z));
+}
+
+// The lowest vertex in each cell of a 14 mm grid. `r` is its height above a
+// level floor. Enough to lay the sole on uneven ground.
+export function solePoints(vertices, ball) {
+  let floor = Infinity, back = Infinity, front = -Infinity;
+  for (const v of vertices) floor = Math.min(floor, v.y + v.toeY);
+  const cells = new Map();
+  for (const v of vertices) {
+    const r = v.y + v.toeY - floor, z = v.z + v.toeZ;
+    if (r > .035) continue;
+    const key = Math.round(v.x / .014) + ',' + Math.round(z / .014), old = cells.get(key);
+    if (!old || r < old.r) cells.set(key, { x: v.x, z, r, y: v.y, along: v.z, toeY: v.toeY, toeZ: v.toeZ });
+  }
+  const points = [...cells.values()];
+  for (const { z } of points) { back = Math.min(back, z); front = Math.max(front, z); }
+  return { points, back, front, ball };
+}
+
+// A point of the sole in the frame of the ankle, with the foot pitched and
+// the toes bent back against it.
+export function rollPoint(q, pitch, bend) {
+  const c = Math.cos(pitch), s = Math.sin(pitch), ct = Math.cos(pitch + bend), st = Math.sin(pitch + bend);
+  return [q.x, c * q.y + s * q.along + ct * q.toeY + st * q.toeZ, c * q.along - s * q.y + ct * q.toeZ - st * q.toeY];
 }

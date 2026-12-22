@@ -1,0 +1,72 @@
+// Coming to rest. Nobody stops on the last footfall: the trunk carries on over
+// the feet and swings back, the arms swing out their last stroke, and the
+// weight settles between both legs. Closed forms, so any moment can be drawn.
+import { Vector3 } from 'three';
+
+const smooth = x => {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+};
+
+// A damped spring released at x with speed v. `rate` in radians per second.
+export function ring(t, x, v, rate, damping) {
+  const d = rate * Math.sqrt(1 - damping * damping);
+  return Math.exp(-damping * rate * t) * (x * Math.cos(d * t) + (v + damping * rate * x) / d * Math.sin(d * t));
+}
+
+const HIPS = [4.6, .62], ARMS = [4.7, .24], CHEST = [6.4, .3], TRUNK = [5.4, .42];
+
+// The hips reach the mark with a little speed left and roll past it.
+export function planArrival({ steps, knots, legLength, goal }) {
+  const close = steps.at(-1), before = knots.at(-2), last = knots.at(-1), time = Math.sqrt(legLength / .82);
+  const start = close.start, feet = last.time, end = feet + 1.05 * time;
+  const travel = last.center.clone().sub(before.center), rest = goal ?? last.center;
+  const speed = travel.length() / Math.max(.2, last.time - before.time);
+  const velocity = travel.lengthSq() > 1e-8 ? travel.normalize().multiplyScalar(Math.min(.62 * speed, .3)) : new Vector3();
+  // Behind the mark by what the hips still travel in a tenth of a second.
+  last.center = rest.clone().addScaledVector(velocity, -.07);
+  last.velocity = velocity.clone();
+  const arrival = { start, feet, end, time, velocity, center: rest };
+  arrival.table = braking(knots, arrival);
+  return arrival;
+}
+
+const fade = (a, t) => 1 - smooth((t - a.feet - .5 * (a.end - a.feet)) / (.5 * (a.end - a.feet)));
+
+// Offset of the hips from the mark after the last foot is down.
+export function settleHips(a, t, offset, speed) {
+  const [rate, damping] = HIPS;
+  return ring(t - a.feet, offset, speed, rate / a.time, damping) * fade(a, t);
+}
+// The arms hang from the shoulders: from the last full stroke they swing free.
+export const settleArms = (a, t, x, v) => ring(t - a.start, x, v, ARMS[0] / a.time, ARMS[1]) * fade(a, t);
+export const settleChest = (a, t, x) => ring(t - a.start, x, 0, CHEST[0] / a.time, CHEST[1]) * fade(a, t);
+
+// The trunk answers braking like a sprung pendulum on the hips. The past
+// decides, so solve it once for the whole walk and look the angle up.
+const STEP = 1 / 120;
+function braking(knots, a) {
+  const [w, z] = [TRUNK[0] / a.time, TRUNK[1]], table = [0];
+  let angle = 0, rate = 0, i = 0, prior = null;
+  for (let t = 0; t < a.end; t += STEP) {
+    while (i + 2 < knots.length && knots[i + 1].time < t) ++i;
+    const speed = speedAt(knots, i, t, a);
+    const slowing = prior === null ? 0 : Math.min(0, (speed - prior) / STEP);
+    prior = speed;
+    rate += STEP * (-w * w * angle - 2 * z * w * rate - 1.25 * slowing);
+    angle += STEP * rate;
+    table.push(angle);
+  }
+  return table;
+}
+function speedAt(knots, i, t, a) {
+  if (t >= a.feet) return a.velocity.length() * Math.exp(-6 * (t - a.feet));
+  const p = knots[i], q = knots[i + 1], dt = q.time - p.time, u = Math.min(1, Math.max(0, (t - p.time) / dt));
+  const v = q.center.clone().sub(p.center).multiplyScalar(6 * u * (1 - u) / dt)
+    .addScaledVector(p.velocity, 1 - 4 * u + 3 * u * u).addScaledVector(q.velocity, 3 * u * u - 2 * u);
+  return v.length();
+}
+export function trunkCarry(a, t) {
+  const x = Math.min(a.table.length - 1.001, Math.max(0, t / STEP)), i = Math.floor(x), u = x - i;
+  return (a.table[i] * (1 - u) + a.table[i + 1] * u) * fade(a, t);
+}

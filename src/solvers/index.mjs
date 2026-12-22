@@ -7,6 +7,9 @@ export { planFootsteps, measureLegLength, measureLegs, evaluateLocomotionPose } 
 export { scapulohumeralRhythm, rhythmFromDirection, clavicleDelta, scapulaDelta, BONE_PIN } from '../shared/scapulohumeral.mjs';
 export { planSitToStand, evaluateSitToStandPose } from './sit-to-stand.mjs';
 export { walkDuration, plateauSpeed } from './footstep-plan.mjs';
+export { groundStairs, groundSlope, groundCobbles, groundHeightfield } from './ground.mjs';
+export { footprintsAt, pressFootprints } from './footprints.mjs';
+export { typicalWalker } from './walker.mjs';
 export {
   createFacialExpressionEngine, planFacialExpression, sampleFacialExpression, FACIAL_EMOTIONS, FACIAL_EXPRESSION_KEYS,
 } from './facial-expression.mjs';

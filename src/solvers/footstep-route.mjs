@@ -1,0 +1,134 @@
+// Choose every foothold of a walk over uneven ground at once. People look a
+// few steps ahead and shorten or stretch their stride well before a kerb, so
+// that the foot lands on it whole. A shortest-path search over the distance
+// walked does the same. Lengths in metres.
+import { restSole } from './ground.mjs';
+
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+export const opposite = side => side === 'left' ? 'right' : 'left';
+
+// Slope of the way ahead, how slippery and how soft it is, by distance.
+export function surveyRoute(ground, { distance, at, legLength }) {
+  const ds = Math.min(.05, distance / 8), n = Math.max(8, Math.ceil(distance / ds)), step = distance / n;
+  const samples = Array.from({ length: n + 1 }, (_, i) => {
+    const p = at(i * step);
+    return ground.at(p.x, p.z);
+  });
+  const look = i => samples[clamp(i, 0, n)];
+  const reach = Math.max(1, Math.round(.42 * legLength / step));
+  // Mean of a stretch ahead minus the mean of one behind: steps and stones
+  // count as the slope they make up together.
+  const slope = samples.map((_, i) => {
+    let up = 0, down = 0;
+    for (let k = 0; k <= reach; k++) { up += look(i + k).height; down += look(i - k).height; }
+    return (up - down) / ((reach + 1) * reach * step) || 0;
+  });
+  const mean = (i, key) => {
+    let sum = 0;
+    for (let k = -reach; k <= reach; k++) sum += key(look(i + k));
+    return sum / (2 * reach + 1);
+  };
+  const slip = samples.map((_, i) => slipperiness(mean(i, s => s.friction), Math.abs(slope[i])));
+  const soft = samples.map((_, i) => mean(i, s => s.sink));
+  const lookup = list => s => {
+    const x = clamp(s / step, 0, n), i = Math.min(n - 1, Math.floor(x));
+    return list[i] + (list[i + 1] - list[i]) * (x - i);
+  };
+  return { slope: lookup(slope), slip: lookup(slip), soft: lookup(soft) };
+}
+
+// 0 on dry ground, 1 on wet ice. Level walking uses a friction of about 0.2,
+// and a slope adds its own.
+export function slipperiness(friction, slope = 0) {
+  const spare = friction - slope, t = clamp((.42 - spare) / .32, 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+// How much shorter a comfortable step gets on a slope or stair.
+export const slopeStep = slope => 1 / (1 + 3.4 * slope * slope);
+
+export function findFootholds({ ground, soles, survey, distance, foot, side, preferred, start, legLength, lift, caution = 0 }) {
+  const from = start;
+  const ds = Math.max(.0125 * legLength / .82, distance / 900), n = Math.max(1, Math.round(distance / ds)), step = distance / n;
+  const grow = .012 * legLength / .82, unit = .36 * legLength;
+  const wish = s => preferred * slopeStep(survey.slope(s)) * (1 - .34 * Math.max(caution, survey.slip(s))) * (1 - .9 * Math.min(.25, survey.soft(s) / legLength));
+  const memo = new Map();
+  const hold = (s, which, key = null) => {
+    if (key !== null && memo.has(key)) return memo.get(key);
+    let best;
+    // Step aside a little when the ground straight ahead is poor.
+    for (const aside of [0, .022, -.022, .044, -.044]) {
+      const p = foot(s, which, aside * legLength / .82), rest = restSole(soles[which], ground, p.x, p.z, p.yaw, { grow });
+      const steep = Math.max(0, Math.abs(rest.along) - .3) + 1.5 * Math.max(0, Math.abs(rest.across) - .15);
+      const cost = 3 * (1 - rest.support) ** 2 + (rest.held ? 0 : 6) + 30 * steep * steep + 60 * aside * aside;
+      if (!best || cost < best.cost - 1e-9) best = { cost, rest, aside, s, side: which };
+      if (best.cost < .02 + 60 * aside * aside) break;
+    }
+    if (key !== null) memo.set(key, best);
+    return best;
+  };
+  const node = (i, which) => hold(i * step, which, 2 * i + (which === 'left' ? 0 : 1));
+  // The leg that arrives higher lifts the body. Going down, the one that stays
+  // behind lowers it.
+  const climb = (rise, which) => {
+    const strength = lift[rise > 0 ? which : opposite(which)];
+    return 1.2 * (Math.abs(rise) / (unit * strength)) ** 4;
+  };
+  const between = (a, height, s, h, which, last) => {
+    const advance = s - a, best = wish((a + s) / 2) * (a <= 0 || last ? .79 : 1);
+    const rise = climb(h - height, which);
+    return advance < 1e-9 ? .5 + rise : (advance / best - 1) ** 2 + rise;
+  };
+  // Best way to stand on `which` foot at distance i.
+  const cost = [new Float64Array(n + 1).fill(Infinity), new Float64Array(n + 1).fill(Infinity)];
+  const back = [new Int32Array(n + 1).fill(-1), new Int32Array(n + 1).fill(-1)];
+  const names = ['left', 'right'];
+  const longest = Math.ceil(1.25 * preferred / step), shortest = Math.max(1, Math.floor(.22 * preferred / step));
+  for (let i = 0; i <= n; i++) for (let gather = 0; gather < 2; gather++) for (const k of [0, 1]) {
+    const which = names[k];
+    // Second pass: bring the other foot beside this one.
+    if (gather) {
+      if (!i || i === n || !(cost[1 - k][i] < Infinity) || back[1 - k][i] === i) continue;
+      const a = node(i, names[1 - k]), b = node(i, which), c = cost[1 - k][i] + b.cost + .5 + climb(b.rest.height - a.rest.height, which);
+      if (c < cost[k][i] - 1e-9) { cost[k][i] = c; back[k][i] = i; }
+      continue;
+    }
+    if (!i) continue;
+    const here = node(i, which);
+    if (i <= longest) {
+      const c = here.cost + between(0, from, i * step, here.rest.height, which, i === n) + (which === side ? 0 : .3);
+      if (c < cost[k][i]) { cost[k][i] = c; back[k][i] = -2; }
+    }
+    for (let j = Math.max(1, i - longest); j <= i - shortest; j++) {
+      if (!(cost[1 - k][j] < Infinity)) continue;
+      const c = cost[1 - k][j] + here.cost + between(j * step, node(j, names[1 - k]).rest.height, i * step, here.rest.height, which, i === n);
+      if (c < cost[k][i]) { cost[k][i] = c; back[k][i] = j; }
+    }
+  }
+  let k = cost[0][n] <= cost[1][n] ? 0 : 1, i = n;
+  if (!(cost[k][n] < Infinity)) return [{ ...hold(distance, side), advance: distance }];
+  const holds = [];
+  for (let guard = 0; i >= 0 && guard < 4 * n; guard++) {
+    holds.unshift(node(i, names[k]));
+    const j = back[k][i];
+    k = 1 - k;
+    i = j;
+  }
+  // The search moves in small jumps. Even the steps out where the ground
+  // allows it.
+  const total = (a, b, c) => {
+    const p = holds[a], q = holds[c];
+    return b.cost + between(p?.s ?? 0, p?.rest.height ?? from, b.s, b.rest.height, b.side, false)
+      + between(b.s, b.rest.height, q.s, q.rest.height, q.side, c === holds.length - 1);
+  };
+  for (let sweep = 0; sweep < 24; sweep++) for (let m = 0; m < holds.length - 1; m++) {
+    const now = holds[m], before = holds[m - 1]?.s ?? 0, after = holds[m + 1].s;
+    if (now.s === before || now.s === after) continue;
+    const a = wish((before + now.s) / 2) * (m ? 1 : .79), b = wish((now.s + after) / 2) * (m + 2 === holds.length ? .79 : 1);
+    const ideal = (before * b * b + after * a * a + a * b * (b - a)) / (a * a + b * b);
+    if (Math.abs(ideal - now.s) < 2e-4) continue;
+    const next = hold(ideal, now.side);
+    if (total(m - 1, next, m + 1) < total(m - 1, now, m + 1) - 1e-7) holds[m] = next;
+  }
+  return holds.map((h, m) => ({ ...h, advance: h.s - (holds[m - 1]?.s ?? 0) }));
+}
