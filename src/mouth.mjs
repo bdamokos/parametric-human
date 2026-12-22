@@ -61,7 +61,7 @@ export function createMouth(figure) {
   const maps = heightMap(hard.map(mesh => ({ mesh, positions: fitted(mesh, identity) })), toMouth, headIndex);
 
   const cleanup = [], levels = [];
-  for (const mesh of lod.flat()) {
+  for (const [level, meshes] of lod.entries()) for (const mesh of meshes) {
     if (mesh.material.name !== asset.materials.skin || !mesh.geometry.attributes.uv1) continue;
     const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source);
     geometry.setAttribute('position', new BufferAttribute(source.attributes.position.array.slice(), 3));
@@ -69,7 +69,7 @@ export function createMouth(figure) {
       mesh.geometry = source;
       releaseShared(geometry, source);
     });
-    levels.push(prepareLips(mesh, fitted(mesh, identity), targets.expression, toMouth));
+    levels.push(prepareLips(mesh, fitted(mesh, identity), targets.expression, toMouth, level));
   }
   const light = lightMouth(figure, toMouth, levels);
   const tongue = createTongue({

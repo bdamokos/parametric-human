@@ -12,7 +12,7 @@ const COLUMNS = 17, ROWS = [-14, -11, -8.5, -6.5, -5, -3.5, -2.2, -1, 0, 1, 2.2,
 const K = ROWS.length, REACH = 60, SPAN = 60;
 export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
 const SKIN = .25;   // Clearance to the teeth.
-const PRESS = .12;  // Closed lips flatten against each other by this much.
+const PRESS = [.12, .7]; // Closed lips overlap by this much at each level of detail.
 const CLING = 1.1;  // Moist lips part only beyond this gap.
 const STRETCH = 15; // The longest gap that lips can close.
 const UPPER_SHARE = .3;
@@ -48,7 +48,8 @@ function readChart(geometry) {
     const angle = PI * (j + .5) / COLUMNS, r = 1 + ROWS[k] / SPAN;
     goals.push([r * cos(angle), (side ? -1 : 1) * r * Math.sin(angle)]);
   }
-  const { array } = geometry.index;
+  // A subdivided body closes its lips exactly like the plain one.
+  const { array } = geometry.userData.sourceIndex ?? geometry.index;
   for (let f = 0; f < array.length; f += 3) {
     const a = lookup[array[f]], b = lookup[array[f + 1]], c = lookup[array[f + 2]];
     if (a < 0 || b < 0 || c < 0) continue;
@@ -72,7 +73,8 @@ function readChart(geometry) {
   return chart;
 }
 
-export function prepareLips(mesh, positions, names, toMouth) {
+export function prepareLips(mesh, positions, names, toMouth, lod) {
+  const press = PRESS[lod];
   const chart = readChart(mesh.geometry), { ids } = chart, n = ids.length;
   const rest = new Float64Array(3 * n), p = new Vector3(), m = toMouth.elements;
   ids.forEach((i, v) => p.fromArray(positions, 3 * i).applyMatrix4(toMouth).toArray(rest, 3 * v));
@@ -108,7 +110,7 @@ export function prepareLips(mesh, positions, names, toMouth) {
   // The fitted face at rest decides how far its lips are from meeting.
   pointsOf(level, {});
   sections(level);
-  level.fit = Float64Array.from({ length: COLUMNS }, (_, j) => -gapAt(level, j) - PRESS);
+  level.fit = Float64Array.from({ length: COLUMNS }, (_, j) => -gapAt(level, j) - press);
   return level;
 }
 

@@ -53,7 +53,7 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
   }));
 
   const cleanup = [], meshes = [];
-  for (const [level, list] of lod.entries()) for (const mesh of list) {
+  for (const mesh of new Set(lod.flat())) {
     const { skinIndex, skinWeight } = mesh.geometry.attributes, ids = [];
     if (!mesh.isSkinnedMesh || !['Human_tongue', 'Human_mouth'].includes(mesh.material.name)) continue;
     // The jaw carries the underside.
@@ -79,7 +79,7 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
     });
     const rest = new Float64Array(3 * ids.length), p = new Vector3();
     ids.forEach((i, v) => p.fromArray(positions, 3 * i).applyMatrix4(toMouth).toArray(rest, 3 * v));
-    meshes.push({ level, mesh, ids, weights: Float32Array.from(weights), rest, base, position });
+    meshes.push({ ids, weights: Float32Array.from(weights), rest, base, position });
   }
 
   const moves = CHAIN.map(() => new Matrix4()), linear = frame.elements;

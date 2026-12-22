@@ -8,7 +8,7 @@ import { loadHuman } from 'parametric-human/node';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const skin = (h, level = 0) => h.lod[level].find(m => m.material.name === 'Human_skin');
-const shown = h => h.lod.flat().filter(m => m.visible);
+const shown = h => [...new Set(h.lod.flat())].filter(m => m.visible);
 
 // A camera switching between a nearby face and a crowd must not change
 // the shared asset, or pay for hidden surface detail on the crowd draw.
@@ -44,7 +44,7 @@ for (const file of folder ? await readdir(folder) : []) {
     assert.equal(detailed.geometry.index.count, 4 * standard.geometry.index.count);
     assert.ok(position.count > standard.geometry.attributes.position.count);
     assert.ok(shown(low).every(m => !m.material.map));
-    assert.equal(shown(low).length, 2);
+    assert.deepEqual(shown(low).map(m => m.material.name).sort(), ['Human_eyes', 'Human_mouth', 'Human_skin']);
     if (quality !== 'low') {
       assert.ok(detailed.material.isMeshPhysicalMaterial && !standard.material.isMeshPhysicalMaterial);
       assert.ok(uv.count === position.count && uv.array.every(Number.isFinite));

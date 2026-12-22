@@ -61,7 +61,7 @@ export function lightMouth(figure, toMouth, levels) {
     };
     material.customProgramCacheKey = () => key;
   }
-  for (const mesh of figure.lod.flat()) if (INSIDE.includes(mesh.material.name)) patch(mesh.material, false);
+  for (const mesh of new Set(figure.lod.flat())) if (INSIDE.includes(mesh.material.name)) patch(mesh.material, false);
   for (const { mesh } of levels) patch(mesh.material, true);
 
   return profile => {

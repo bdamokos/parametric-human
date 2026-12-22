@@ -72,6 +72,7 @@ export function refineSkin(mesh, eyes) {
   geometry.setIndex(index);
   geometry.userData.sourceVertexCount = n;
   geometry.userData.sourceEdges = edges;
+  geometry.userData.sourceIndex = source.index;
   // Later attachments can still query the original, untucked body and
   // interpolate weights from original triangles under the garments.
   if (source.userData.fullIndex) geometry.userData.fullIndex = source.userData.fullIndex;
