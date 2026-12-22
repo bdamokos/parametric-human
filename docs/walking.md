@@ -93,7 +93,7 @@ const rail = planHandrail({
 evaluateHandrail(human.skeleton, rail, seconds);
 ```
 
-The hand reaches ahead for the rail, stays fixed on it while the body passes, lets go beside the hip and takes the next hold. The fingers close until they touch the rail. At the end the hand goes back to its swing. The feet, trunk and other arm are untouched.
+The hand reaches ahead for the rail, stays fixed on it while the body passes, lets go beside the hip and takes the next hold. The fingers close until they touch the rail. To let go they open, the hand lifts off, comes in beside the rail and goes back to its swing. The feet, trunk and other arm are untouched.
 
 - `points` are two or more corners of the centre line. Plan the walk 0.35 to 0.5 m beside it. Any closer and the arm has to fold up to pass. `radius` runs from 0.01 to 0.04 m.
 - `side` picks `'left'` or `'right'`. By default the hand nearer the rail takes it.

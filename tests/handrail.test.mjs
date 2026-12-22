@@ -20,7 +20,7 @@ const folder = process.env.HUMAN_BASES;
 for (const base of ['female', 'male']) {
   const file = folder && join(folder, base + '_base.glb');
   if (!file || !existsSync(file)) continue;
-  test(base + ': the hand holds the rail still, wraps it and gives the arm back', async t => {
+  test(base + ': the hand holds the rail still, wraps it, never passes through it and gives the arm back', async t => {
     const human = assembleHuman(await loadHuman(file), { wardrobe: [] });
     t.after(() => human.dispose());
     const { skeleton } = human, bone = n => skeleton.getBoneByName(n), place = n => bone(n).getWorldPosition(new Vector3());
@@ -38,6 +38,7 @@ for (const base of ['female', 'male']) {
         return p.distanceTo(line[i].clone().addScaledVector(d, u));
       }));
       let before, speed = 0;
+      const bones = ['thumb', 'index', 'middle', 'ring', 'pinky'].map(f => [f + '_02_' + k, f + '_03_' + k]);
       for (let s = 0; s < route.duration; s += 1 / 30) {
         evaluateLocomotionPose(skeleton, route, s);
         const plain = pose(), r = evaluateHandrail(skeleton, rail, s), hand = place('hand_' + k);
@@ -51,6 +52,11 @@ for (const base of ['female', 'male']) {
             const gap = fromRail(place(f + k)) - rail.radius;
             assert.ok(gap > .005 && gap < .03, f + k + ' is ' + gap + ' m off the rail at ' + s);
           }
+        }
+        // Reaching, moving on and letting go, no finger passes through the rail.
+        else if (r.weight) for (const [a, b] of bones) for (const u of [0, .5, 1]) {
+          const gap = fromRail(place(a).lerp(place(b), u));
+          assert.ok(gap > rail.radius, b + ' goes ' + (rail.radius - gap) + ' m into the rail at ' + s);
         }
         if (before) speed = Math.max(speed, hand.distanceTo(before) * 30);
         before = hand;
