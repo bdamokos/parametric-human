@@ -59,27 +59,30 @@ function quarter(u, v) {
 }
 function tubesOf(rest, points, weights, set, plain) {
   const tubes = [], p = new Vector3();
-  function tube(name, a, b, before, after) {
-    const axis = b.clone().sub(a), length = axis.length(), limb = limbs.indexOf(name);
+  function tube(name, a, b, before, after, caps) {
+    const axis = b.clone().sub(a), length = axis.length(), knee = name.startsWith('calf_half');
+    const own = knee ? ['thigh_', 'calf_'].map(n => limbs.indexOf(n + name.at(-1))) : [limbs.indexOf(name)];
     axis.normalize();
-    const side = new Vector3(1, 0, 0).addScaledVector(axis, -axis.x).normalize(), front = new Vector3().crossVectors(axis, side);
+    const side = (knee ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0)).addScaledVector(axis, knee ? -axis.y : -axis.x).normalize(), front = new Vector3().crossVectors(axis, side);
     const rows = Math.ceil((length + before + after) / step) + 1, reach = new Float64Array(rows * turns);
     // Measured in the pose where one is given, in the frame of the bone.
     const [o, x, y, z] = [a.clone(), side.clone(), axis.clone(), front.clone()];
     if (set) { o.applyMatrix4(set[name]); for (const d of [x, y, z]) d.transformDirection(set[name]); }
     for (let i = 0; i < points.length / 3; i++) {
-      if (!(weights[limbs.length * i + limb] > (set ? .5 : .35))) continue;
+      if (!(own.reduce((sum, limb) => sum + weights[limbs.length * i + limb], 0) > (set ? .5 : .35))) continue;
       p.fromArray(points, 3 * i).sub(o);
       const t = Math.round((p.dot(y) + before) / step);
       if (t < 0 || t >= rows) continue;
-      const u = p.dot(x), v = p.dot(z), at = t * turns + Math.round(quarter(u, v) * turns / 4) % turns;
+      const u = p.dot(x), v = p.dot(z);
+      if (knee && v < Math.abs(u)) continue;
+      const at = t * turns + Math.round(quarter(u, v) * turns / 4) % turns;
       reach[at] = Math.max(reach[at], Math.hypot(u, v));
     }
     // Fill the turns no stitch fell into, first around and then along.
     const full = [];
     for (let t = 0; t < rows; t++) {
       const row = reach.slice(t * turns, (t + 1) * turns);
-      if (row.filter(Boolean).length < 6) continue;
+      if (row.filter(Boolean).length < (knee ? 3 : 6)) continue;
       full.push(t);
       for (let c = 0; c < turns; c++) if (!row[c]) {
         let l = 1, r = 1;
@@ -99,16 +102,26 @@ function tubesOf(rest, points, weights, set, plain) {
         reach[t * turns + c] = Math.max(at(t, c) - .002, .5 * at(t, c) + .125 * (at(t - 1, c) + at(t + 1, c) + at(t, c - 1) + at(t, c + 1)));
       }
     }
+    // The lap gives way under the belly.
+    if (set && name !== 'pelvis' && name.startsWith('thigh')) for (let t = 0; t < rows; t++) for (let c = 0; c < turns; c++) {
+      const v = Math.cos(2 * Math.PI * c / turns);
+      if (v > 0) reach[t * turns + c] -= .024 * v * (1 - smoothstep(t * step, .02, .15));
+    }
+    // The kneecap is round, and the limbs on either side cover the rest.
+    if (knee) for (let k = 0; k < reach.length; k++) reach[k] *= smoothstep(Math.cos(2 * Math.PI * (k % turns) / turns), .5, .75);
     // Skin gathered in the crease of a joint belongs to neither limb.
-    const before_ = plain?.find(tube => tube.name === name).reach;
+    const before_ = plain?.find(tube => tube.name === name)?.reach;
     if (before_) for (let k = 0; k < reach.length; k++) reach[k] = Math.min(reach[k], before_[k] + .012);
-    tubes.push({ name, origin: a.clone().addScaledVector(axis, -before), axis, side, front, rows, reach, long: (rows - 1) * step, most: Math.max(...reach) });
+    tubes.push({ name, origin: a.clone().addScaledVector(axis, -before), axis, side, front, rows, reach, caps, long: (rows - 1) * step, most: Math.max(...reach) });
   }
   const middle = rest.thigh_l.clone().lerp(rest.thigh_r, .5);
-  tube('pelvis', middle.clone().setY(rest.spine_01.y + .3), middle, 0, .05);
+  tube('pelvis', middle.clone().setY(rest.spine_01.y + .3), middle, 0, .05, [.055, .055]);
   for (const s of sides) {
-    tube('thigh_' + s, rest['thigh_' + s], rest['calf_' + s], .02, 0);
-    tube('calf_' + s, rest['calf_' + s], rest['foot_' + s], 0, .02);
+    tube('thigh_' + s, rest['thigh_' + s], rest['calf_' + s], .02, 0, [.055, .03]);
+    tube('calf_' + s, rest['calf_' + s], rest['foot_' + s], 0, .02, [.045, .055]);
+    // A bent knee fills the corner between its limbs. A tube lying across it
+    // covers that corner.
+    if (set) tube('calf_half_' + s, rest['calf_' + s].clone().setX(rest['calf_' + s].x - .06), rest['calf_' + s].clone().setX(rest['calf_' + s].x + .06), 0, 0, [.02, .02]);
   }
   return tubes;
 }
@@ -129,7 +142,7 @@ function weave({ cols, rows, pattern, free, parted, give, stiff }) {
   for (const far of threads) for (let r = 0; r + far <= rows; r++) for (let c = 0; c < cols; c++) {
     let length = 0;
     for (let k = r; k < r + far; k++) length += span(k * cols + c, (k + 1) * cols + c);
-    link(r * cols + c, (r + far) * cols + c, far > 1 ? 0 : 1, 1, far > 1 ? 0 : .5, 1, length);
+    link(r * cols + c, (r + far) * cols + c, far > 1 ? 0 : 1, 1, far > 1 ? 0 : .2, 1, length);
   }
   for (let r = 0; r <= rows; r++) for (let c = 0; c < cols; c++) {
     const at = (u, v) => u * cols + (v + cols) % cols, j = at(r, c), open = parted(j);
@@ -149,8 +162,8 @@ function weave({ cols, rows, pattern, free, parted, give, stiff }) {
 // Cloth brought to rest over the tubes and a seat. The legs bend from standing
 // with the cloth around them, so it stays outside them all the way. Then it
 // falls onto the lap and the seat under its own weight.
-const bends = 60, falls = 480, smooths = 240, rate = 420, gap = .006, cap = .055;
-function drape({ ring, pattern, free, skin, slide, lead, wefts, links: { ends, limits } }, tubes, bent, frames, [raise, flex], { gravity, ahead, seat }) {
+const bends = 60, falls = 330, smooths = 200, finish = 90, rate = 420, gap = .006;
+function drape({ ring, pattern, free, skin, slide, lead, wefts, links: { ends, limits } }, tubes, bent, frames, [raise, flex], { gravity, ahead, seat }, begin) {
   const count = pattern.length, size = count / 3, now = new Float64Array(count), old = new Float64Array(count), speed = new Float64Array(count);
   const home = new Float64Array(count), last = new Float64Array(count), touched = new Uint8Array(size), out = new Float64Array(3);
   let colliders;
@@ -180,9 +193,9 @@ function drape({ ring, pattern, free, skin, slide, lead, wefts, links: { ends, l
   function clear(X, Y, Z, falling) {
     const x0 = X, y0 = Y, z0 = Z;
     for (let n = 0; n < colliders.length; n++) {
-      const { q, rows, reach, most, long } = colliders[n];
+      const { q, rows, reach, most, long, caps } = colliders[n];
       const x = X - q[0], y = Y - q[1], z = Z - q[2], t = x * q[3] + y * q[4] + z * q[5];
-      const past = t < 0 ? t : t > long ? t - long : 0;
+      const past = t < 0 ? t : t > long ? t - long : 0, cap = caps[past > 0 ? 1 : 0];
       if (past >= cap || past <= -cap) continue;
       const u = x * q[6] + y * q[7] + z * q[8], v = x * q[9] + y * q[10] + z * q[11], square = u * u + v * v;
       if (square > (most + gap) * (most + gap)) continue;
@@ -217,10 +230,12 @@ function drape({ ring, pattern, free, skin, slide, lead, wefts, links: { ends, l
     out[0] = X - x0; out[1] = Y - y0; out[2] = Z - z0;
     return out[0] !== 0 || out[1] !== 0 || out[2] !== 0;
   }
-  bend(0, tubes);
-  now.set(home);
-  const g = 9.8 / rate ** 2, drag = Math.exp(-5 / rate), most = 1.8 / rate, steps = bends + falls;
-  for (let k = 0; k < steps; k++) {
+  // The net at half its size does the travelling, and the whole net the rest.
+  const first = begin ? bends + smooths : 0;
+  bend(begin ? 1 : 0, begin ? bent : tubes);
+  now.set(begin ?? home);
+  const g = 9.8 / rate ** 2, drag = Math.exp(-5 / rate), most = 1.8 / rate, steps = begin ? first + finish : bends + falls;
+  for (let k = first; k < steps; k++) {
     const falling = k >= bends, passes = falling ? 1 : 4;
     if (!falling) {
       bend((k + 1) / bends, k < bends - 6 ? tubes : bent);
@@ -228,7 +243,7 @@ function drape({ ring, pattern, free, skin, slide, lead, wefts, links: { ends, l
     }
     old.set(now);
     // A hand smooths the lap towards the knees before the cloth comes to rest.
-    const sweep = falling ? .8 * (1 - smoothstep(k - bends, .6 * smooths, smooths)) : 0, grip = sweep ? .12 : .5;
+    const sweep = falling ? 1.2 * (1 - smoothstep(k - bends, .6 * smooths, smooths)) : 0, grip = sweep ? .05 : .5;
     for (let j = 0, i = 0; j < size; j++, i += 3) {
       const f = free[j], hold = f ? .1 * (1 - f) : 1;
       for (let a = 0; a < 3; a++) {
@@ -269,7 +284,7 @@ function drape({ ring, pattern, free, skin, slide, lead, wefts, links: { ends, l
       for (let a = 0; a < 3; a++) speed[i + a] = calm * (now[i + a] - old[i + a]);
       touched[j] = 0;
     }
-    if (globalThis.TRACE) { if (!k) TRACE.push({ raise, flex, steps: [] }); if ([0, 15, 30, bends - 1, bends + 100, steps - 1].includes(k)) TRACE.at(-1).steps.push({ k, now: now.slice(), colliders: colliders.map(leg => [leg.q, leg]) }); }
+    if (globalThis.TRACE) { if (!k || k === first) TRACE.push({ raise, flex, steps: [] }); if ([0, 30, bends - 7, bends - 1, bends + 40, bends + 100, bends + smooths, steps - 1].includes(k)) TRACE.at(-1).steps.push({ k, now: now.slice(), colliders: colliders.map(leg => [leg.q, leg]) }); }
   }
   if (globalThis.TRACE) { let m = 0; for (let k = 0; k < count; k++) m = Math.max(m, Math.abs(speed[k])); console.log(raise, flex, 'residual mm/step', (1000 * m).toFixed(2), 'rms', (1000 * Math.sqrt(speed.reduce((a, b) => a + b * b, 0) / count)).toFixed(3)); }
   // Press out what is sharper than the net can carry.
@@ -279,31 +294,54 @@ function drape({ ring, pattern, free, skin, slide, lead, wefts, links: { ends, l
       const at = k => old[3 * ring[4 * j + k] + a];
       now[3 * j + a] += .35 * free[j] * (.25 * (at(0) + at(1) + at(2) + at(3)) - old[3 * j + a]);
     }
+    for (let j = 0, i = 0; j < size; j++, i += 3) if (free[j] && clear(now[i], now[i + 1], now[i + 2], true)) for (let a = 0; a < 3; a++) now[i + a] += out[a];
   }
   return now;
 }
 
-export function seatedCloth(figure, { cols, rows, ring, pattern, free, parted = () => false, give = 1, stiff = .3 }, beneath) {
-  const { rest, frames, joints } = legsOf(figure), tubes = tubesOf(rest, beneath.points, beneath.weights), size = pattern.length / 3;
+export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => false, give = 1, stiff = .3 }, beneath) {
+  const { rest, frames, joints } = legsOf(figure), tubes = tubesOf(rest, beneath.points, beneath.weights);
   const hip = rest.thigh_l, knee = rest.calf_l;
-  // Hand the cloth over from the pelvis to the thighs and on to the shins,
-  // and from the left leg to the right across the lap.
-  const skin = Float64Array.from([...Array(size).keys()].flatMap(j => {
-    const x = pattern[3 * j], y = pattern[3 * j + 1], left = smoothstep(x, -hip.x, hip.x);
-    const thigh = smoothstep(hip.y - y, -.07, .10), shin = smoothstep(knee.y - y, -.10, .10);
-    return [1 - thigh, ...[left, 1 - left].flatMap(w => [w * thigh * (1 - shin), w * thigh * shin])];
-  }));
-  const slide = Float64Array.from({ length: 2 * size }, (_, k) => {
-    const j = 3 * (k >> 1), y = pattern[j + 1], z = pattern[j + 2] - hip.z;
-    return k % 2 ? clamp(z, -.05, .07) * smoothstep(knee.y - y, -.08, .08) : clamp(z, -.12, .13) * smoothstep(hip.y - y, -.07, .07);
-  });
-  const wefts = Int32Array.from([...Array(size).keys()].flatMap(j => {
-    const next = (j + 1) % cols ? j + 1 : j + 1 - cols;
-    return free[j] && !parted(j) && Math.hypot(...[0, 1, 2].map(a => pattern[3 * next + a] - pattern[3 * j + a])) > .02 ? [3 * j, 3 * next] : [];
-  }));
-  // The front of the lap, which a hand can reach.
-  const lead = Float64Array.from({ length: size }, (_, j) => smoothstep(pattern[3 * j + 2] - hip.z, .0, .08) * smoothstep(hip.y - pattern[3 * j + 1], -.1, 0) * (1 - smoothstep(knee.y - pattern[3 * j + 1], -.15, .05)));
-  const cloth = { ring, pattern, free, skin, slide, lead, wefts, links: weave({ cols, rows, pattern, free, parted, give, stiff }) };
+  function clothOf({ cols, rows, pattern, free, parted }) {
+    const size = pattern.length / 3, all = [...Array(size).keys()];
+    // Hand the cloth over from the pelvis to the thighs and on to the shins,
+    // and from the left leg to the right across the lap.
+    const skin = Float64Array.from(all.flatMap(j => {
+      const x = pattern[3 * j], y = pattern[3 * j + 1], left = smoothstep(x, -hip.x, hip.x);
+      const thigh = smoothstep(hip.y - y, -.07, .10), shin = smoothstep(knee.y - y, -.10, .10);
+      return [1 - thigh, ...[left, 1 - left].flatMap(w => [w * thigh * (1 - shin), w * thigh * shin])];
+    }));
+    const slide = Float64Array.from(all.flatMap(j => {
+      const y = pattern[3 * j + 1], z = pattern[3 * j + 2] - hip.z;
+      // A sitter pulls the cloth taut over the lap.
+      return [(clamp(z, -.12, .13) + .025 * smoothstep(z, 0, .06)) * smoothstep(hip.y - y, -.07, .07), clamp(z, -.05, .07) * smoothstep(knee.y - y, -.08, .08)];
+    }));
+    const wefts = Int32Array.from(all.flatMap(j => {
+      const next = (j + 1) % cols ? j + 1 : j + 1 - cols;
+      return free[j] && !parted(j) && Math.hypot(...[0, 1, 2].map(a => pattern[3 * next + a] - pattern[3 * j + a])) > .02 ? [3 * j, 3 * next] : [];
+    }));
+    // The front of the lap, which a hand can reach.
+    const lead = Float64Array.from(all, j => smoothstep(pattern[3 * j + 2] - hip.z, 0, .08) * smoothstep(hip.y - pattern[3 * j + 1], -.1, 0)
+      * (1 - smoothstep(knee.y - pattern[3 * j + 1], -.15, .05)));
+    const at = (r, c) => clamp(r, 0, rows) * cols + (c + cols) % cols;
+    const ring = Int32Array.from(all.flatMap(j => {
+      const r = Math.floor(j / cols), c = j % cols;
+      return [at(r - 1, c), at(r + 1, c), parted(at(r, c - 1)) ? j : at(r, c - 1), parted(j) ? j : at(r, c + 1)];
+    }));
+    return { ring, pattern, free, skin, slide, lead, wefts, links: weave({ cols, rows, pattern, free, parted, give, stiff }) };
+  }
+  const cloth = clothOf({ cols, rows, pattern, free, parted }), half = { cols: cols / 2, rows: rows / 2 };
+  const every = [...Array(half.cols * (half.rows + 1)).keys()].map(j => 2 * cols * Math.floor(j / half.cols) + 2 * (j % half.cols));
+  const coarse = clothOf({ ...half, pattern: Float64Array.from(every.flatMap(j => [...pattern.subarray(3 * j, 3 * j + 3)])),
+    free: Float64Array.from(every, j => free[j]), parted: j => parted(every[j]) || parted(every[j] + 1) });
+  function refine(shape) {
+    const out = new Float64Array(pattern.length), at = (r, c) => 3 * (Math.min(r, half.rows) * half.cols + c % half.cols);
+    for (let r = 0; r <= rows; r++) for (let c = 0; c < cols; c++) for (let a = 0; a < 3; a++) {
+      const u = r >> 1, v = c >> 1, across = q => c % 2 ? .5 * (shape[at(q, v) + a] + shape[at(q, v + 1) + a]) : shape[at(q, v) + a];
+      out[3 * (r * cols + c) + a] = r % 2 ? .5 * (across(u) + across(u + 1)) : across(u);
+    }
+    return out;
+  }
 
   // Whoever has both thighs near level sits on something. It touches the
   // lowest place under them and ends short of the knee.
@@ -325,7 +363,9 @@ export function seatedCloth(figure, { cols, rows, ring, pattern, free, parted = 
     const [raise, flex, lean] = at;
     if (raise === knots.raise[0]) return {};
     const set = frames(raise, flex), tilt = degToRad(lean), pose = joints(set), bent = tubesOf(rest, beneath.pose(pose), beneath.weights, set, tubes);
-    const shape = drape(cloth, tubes, bent, frames, at, { gravity: [0, -Math.cos(tilt), Math.sin(tilt)], ahead: [0, Math.cos(degToRad(raise)) * -1, Math.sin(degToRad(raise))], seat: seatFor(bent, set, raise, flex, lean) });
+    const scene = { gravity: [0, -Math.cos(tilt), Math.sin(tilt)], ahead: [0, Math.cos(degToRad(raise)) * -1, Math.sin(degToRad(raise))], seat: seatFor(bent, set, raise, flex, lean) };
+    const shape = drape(cloth, tubes, bent, frames, at, scene, refine(drape(coarse, tubes, bent, frames, at, scene)));
+    if (globalThis.BAKED && raise === 90 && flex === 90 && !lean) BAKED.push(shape);
     return { shape, joints: pose };
   }
 
