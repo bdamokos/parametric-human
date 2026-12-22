@@ -9,7 +9,7 @@ const { sin, cos, abs, min, max, hypot, atan2, floor, PI, sqrt } = Math;
 function unroll(mesh, cut, { side, elbow, frame }, least = .5) {
   const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
   const { bones } = mesh.skeleton;
-  const limb = bones.map(b => b.name.endsWith('_' + side) && /^(clavicle|upperarm|lowerarm)_/.test(b.name));
+  const limb = bones.map(b => b.name.endsWith('_' + side) && /^(clavicle|scapula|upperarm|lowerarm)_/.test(b.name));
   const lower = bones.findIndex(b => b.name === 'lowerarm_' + side);
   const p = new Vector3(), along = new Vector3(), across = new Vector3(), front = new Vector3();
   const out = [];

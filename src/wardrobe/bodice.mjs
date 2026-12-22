@@ -219,10 +219,10 @@ export function bodice(ctx, cover) {
         p.y += .014 * stand;
         if (face < 0) p.z -= .016 * stand * (1 - smoothstep(v, .83, 1));
         if (i === 0 || i === across) { p.x = sign * sideX; p.z = sideZ; }
-        const side = sides[s], clavicle = [[joint('clavicle_' + side), 1]];
+        const side = sides[s], blade = [[joint('scapula_' + side), 1]];
         const sleeve = [[joint('upperarm_' + side), 1]];
         const shoulderTurn = tailored ? .17 - .098 * smoothstep(t, .53, 1) : .17;
-        const edgeSkin = mix(clavicle, sleeve, shoulderTurn + .29 * (1 - t));
+        const edgeSkin = mix(blade, sleeve, shoulderTurn + .29 * (1 - t));
         let skin = mix(spine[2], edgeSkin, smoothstep(amount, .42, 1) * smoothstep(v, 0, .36));
         const distance = hypot((1 - v) * .19, max(0, amount - split) * .224);
         if (amount <= split && v > .68) {

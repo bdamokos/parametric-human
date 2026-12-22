@@ -1,0 +1,162 @@
+// The shoulder of one skeleton: collarbone, shoulder blade and upper arm as one
+// chain, and the skin helpers that hang on it. Every solver that aims an arm
+// goes through here, so a pose, a hand target and a walk move the same shoulder.
+//
+// A `turn` describes an arm: the rotation from a straight hanging arm with the
+// elbow crease in front to the arm as it is, in the axes of the chest
+// (x to the body's left, y up, z ahead).
+import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { armPlane, clavicleDelta, scapulaDelta, shoulderRhythm, shoulderYield, SHOULDER_STRETCH } from './scapulohumeral.mjs';
+
+const { smoothstep, DEG2RAD: DEG } = MathUtils;
+const DOWN = new Vector3(0, -1, 0), Z = new Vector3(0, 0, 1);
+const matrix = new Matrix4(), cache = new WeakMap();
+const rotationOf = (source, target = new Quaternion()) => target.setFromRotationMatrix(matrix.extractRotation(source)).normalize();
+export const HALF = { share: .5, roll: .25 }, ROLL = { upperarm_twist_01: .25, upperarm_twist_02: .62 };
+
+// Upper-arm roll is counted from the middle of its range, which depends on
+// where the arm points: the elbow crease faces forward on a hanging arm and
+// inwards on one overhead. Turning by the shortest way from the middle of the
+// reach gives a field without a jump anywhere an arm can go. Its one singular
+// direction runs through the chest to the opposite shoulder blade.
+const middles = Object.fromEntries([['l', 1], ['r', -1]].map(([s, sign]) => {
+  const plane = 35 * DEG, elevation = 80 * DEG;
+  const direction = new Vector3(sign * Math.sin(elevation) * Math.cos(plane), -Math.cos(elevation), Math.sin(elevation) * Math.sin(plane));
+  return [s, { sign, direction, turn: new Quaternion().setFromUnitVectors(DOWN, direction) }];
+}));
+const spin = new Quaternion(), swing = new Quaternion(), neutral = new Quaternion();
+const direction = new Vector3(), crease = new Vector3(), posed = new Vector3(), cross = new Vector3();
+function neutralTurn(side, along, target) {
+  const { sign, direction: from, turn } = middles[side];
+  swing.setFromUnitVectors(from, along);
+  // Going overhead the arm turns outwards, which clears the acromion.
+  spin.setFromAxisAngle(along, sign * 60 * DEG * smoothstep(along.y, -.1, .95));
+  return target.copy(spin).multiply(swing).multiply(turn);
+}
+
+// Radians of roll from the middle of the range, outward positive. No shoulder
+// turns past 150°. A pose that does fades back, so both ways round meet.
+function rollOf(side, turn) {
+  direction.copy(DOWN).applyQuaternion(turn);
+  crease.copy(Z).applyQuaternion(neutralTurn(side, direction, neutral));
+  posed.copy(Z).applyQuaternion(turn);
+  const roll = middles[side].sign * Math.atan2(cross.crossVectors(crease, posed).dot(direction), crease.dot(posed));
+  return roll * (1 - smoothstep(Math.abs(roll), 150 * DEG, Math.PI));
+}
+
+// Calibrated from the inverse binds, so the figure may already be posed.
+export function shoulderGirdle(skeleton) {
+  if (cache.has(skeleton)) return cache.get(skeleton);
+  const index = new Map(skeleton.bones.map((b, i) => [b.name, i]));
+  const bone = name => {
+    if (!index.has(name)) throw new Error('Missing joint ' + name + '. Build the bases again with this version.');
+    return skeleton.bones[index.get(name)];
+  };
+  const bind = name => skeleton.boneInverses[index.get(name)].clone().invert();
+  const place = name => new Vector3().setFromMatrixPosition(bind(name));
+  const chest = bone('spine_03'), chestInverse = rotationOf(bind('spine_03')).invert();
+  const sides = {};
+  for (const s of ['l', 'r']) {
+    const [clavicle, scapula, upper, lower] = ['clavicle_', 'scapula_', 'upperarm_', 'lowerarm_'].map(name => bone(name + s));
+    if (clavicle.parent !== chest || scapula.parent !== clavicle || upper.parent !== scapula) {
+      throw new Error('Expected spine_03, clavicle, scapula and upperarm in one chain. Build the bases again with this version.');
+    }
+    const [c, b, u] = [clavicle, scapula, upper].map(({ name }) => rotationOf(bind(name)));
+    const along = place(lower.name).sub(place(upper.name)).normalize();
+    const hang = new Quaternion().setFromUnitVectors(DOWN, along); // the turn of the bind pose
+    sides[s] = {
+      sign: middles[s].sign, clavicle, scapula, upper,
+      clavicleBind: c, scapulaBind: b, scapulaInverse: b.clone().invert(), upperBind: u,
+      toArm: u.clone().invert().multiply(hang), fromArm: hang.clone().invert().multiply(u),
+      axis: along.clone().applyQuaternion(u.clone().invert()), restRoll: rollOf(s, hang), restTurn: hang,
+      blade: new Quaternion(), half: index.has('upperarm_half_' + s) ? bone('upperarm_half_' + s) : null,
+      rolls: Object.entries(ROLL).filter(([name]) => index.has(name + '_' + s)).map(([name, keep]) => ({ bone: bone(name + '_' + s), keep })),
+    };
+  }
+  const q = new Quaternion(), p = new Quaternion(), r = new Quaternion(), arm = new Quaternion();
+  const world = new Quaternion(), frame = new Quaternion();
+  const key = side => sides[side] ? side : side === 'left' ? 'l' : side === 'right' ? 'r' : missing();
+  const missing = () => { throw new RangeError('Expected left or right shoulder'); };
+
+  // Rotation from the bind pose to where the chest is now, in the world.
+  const chestTurn = target => rotationOf(chest.matrixWorld, target).multiply(chestInverse);
+
+  // The arm of a posed skeleton, or of a given world rotation of `upperarm`.
+  function read(side, rotation, target = new Quaternion()) {
+    const { upper, toArm } = sides[key(side)];
+    chestTurn(frame).invert();
+    return target.copy(frame).multiply(rotation ?? rotationOf(upper.matrixWorld, world)).multiply(toArm).normalize();
+  }
+
+  // Where the bones stand for an arm. `lift` and `protract` in degrees and a
+  // `force` on the hand in newtons, both in the axes of the chest, add to the
+  // rhythm. `stretch` from 0 to 1 sends the shoulder after the hand.
+  function rhythm(side, turn, { lift = 0, protract = 0, force, stretch = 0, dominant = false } = {}) {
+    const s = key(side), given = force ? shoulderYield({ up: force.y, ahead: force.z }) : { lift: 0, protract: 0 };
+    const roll = rollOf(s, turn) / DEG, up = Math.max(0, direction.y), ahead = direction.z;
+    return shoulderRhythm({
+      ...armPlane(direction, s), roll, dominant,
+      lift: lift + given.lift + SHOULDER_STRETCH.lift * stretch * up ** 1.5,
+      protract: protract + given.protract + SHOULDER_STRETCH.protract * stretch * (ahead > 0 ? ahead : .45 * ahead),
+    });
+  }
+
+  // Place the collarbone and the blade. The upper arm keeps its local rotation.
+  function seat(g, side, angles) {
+    const turn = clavicleDelta(angles, side), blade = scapulaDelta(angles, side);
+    q.set(turn.x, turn.y, turn.z, turn.w).multiply(g.clavicleBind);
+    g.clavicle.quaternion.copy(chestInverse).multiply(q).normalize();
+    g.blade.set(blade.x, blade.y, blade.z, blade.w);
+    g.scapula.quaternion.copy(q.invert()).multiply(g.blade).multiply(g.scapulaBind).normalize();
+  }
+
+  // Raise an arm: the girdle follows its rhythm, the upper arm takes the turn.
+  function pose(side, turn, controls) {
+    const s = key(side), g = sides[s], angles = rhythm(s, turn, controls);
+    seat(g, s, angles);
+    p.copy(g.blade).multiply(g.scapulaBind).invert();
+    g.upper.quaternion.copy(p.multiply(turn).multiply(g.fromArm)).normalize();
+    g.clavicle.updateMatrixWorld(true);
+    return angles;
+  }
+
+  // The skin helpers. The half joint takes half the turn between blade and arm
+  // and carries the shoulder cap. The roll joints share out the axial roll.
+  function drive(side) {
+    const s = key(side), g = sides[s];
+    // Read local rotations, so that helpers work before a world update.
+    p.copy(chestInverse).invert().multiply(g.clavicle.quaternion).multiply(g.scapula.quaternion).multiply(g.scapulaInverse); // the blade's turn
+    arm.copy(p).multiply(g.scapulaBind).multiply(g.upper.quaternion).multiply(g.toArm).normalize();
+    const roll = rollOf(s, arm) - g.restRoll;
+    for (const { bone: b, keep } of g.rolls) b.quaternion.setFromAxisAngle(g.axis, -g.sign * (1 - keep) * roll);
+    for (const { bone: b } of g.rolls) b.updateMatrixWorld(true);
+    if (!g.half) return;
+    // From the resting arm to this one, with a quarter of the roll.
+    r.setFromAxisAngle(direction, -g.sign * (1 - HALF.roll) * roll).multiply(arm).multiply(q.copy(g.restTurn).invert());
+    r.premultiply(p.invert()).normalize();
+    g.half.quaternion.copy(g.scapulaInverse).multiply(q.identity().slerp(r, HALF.share)).multiply(g.upperBind).normalize();
+    g.half.updateMatrixWorld(true);
+  }
+
+  const girdle = {
+    chest, sides, chestTurn, read,
+    // What the current pose asks of each shoulder beyond the rhythm. Solvers
+    // that place a hand later keep it, so a shrug outlives a reach.
+    controls: { l: {}, r: {} }, rhythm, pose, drive,
+    set(side, angles) {
+      const s = key(side);
+      seat(sides[s], s, angles);
+      sides[s].clavicle.updateMatrixWorld(true);
+      return angles;
+    },
+    // For an arm that another solver has turned: it keeps its direction in the
+    // world and rides on the moved joint.
+    settle: (side, controls = girdle.controls[key(side)]) => pose(side, read(side, undefined, new Quaternion()), controls),
+  };
+  cache.set(skeleton, girdle);
+  return girdle;
+}
+
+// Share of the voluntary stretch for a target at this multiple of the arm's
+// length. Starts before the elbow is straight, so nothing jumps on arrival.
+export const stretchFor = distance => smoothstep(distance, .94, 1.12);
