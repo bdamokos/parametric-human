@@ -21,6 +21,38 @@ test('nail settings are checked', () => {
 
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
+  // Catches a knuckle whose middle points stay on the chord of the bend, and
+  // skin that keeps the shape of the last pose.
+  test(file + ' keeps the skin round over a bent joint and brings it back', async t => {
+    const human = assembleHuman(await loadHuman(join(folder, file)));
+    t.after(() => human.dispose());
+    const mesh = skinOf(human), { sourceEdges, sourceVertexCount, rounded } = mesh.geometry.userData, { position, normal } = mesh.geometry.attributes;
+    const pose = shape => { solveHandshape(human.skeleton, 'left', shape); human.root.updateMatrixWorld(true); };
+    pose('flat');
+    const before = position.array.slice();
+    pose('fist');
+    const [p, q, m, n, o] = Array.from({ length: 5 }, () => new Vector3());
+    let bent = 0, high = 0;
+    for (const id of rounded) {
+      const [a, b] = sourceEdges[id - sourceVertexCount];
+      mesh.getVertexPosition(a, p); mesh.getVertexPosition(b, q); mesh.getVertexPosition(id, m);
+      // The normals follow the same blend of joints as the points.
+      for (const [v, i, at] of [[n, a, p], [o, b, q]]) {
+        const tip = v.fromBufferAttribute(position, i).addScaledVector(new Vector3().fromBufferAttribute(normal, i), .001);
+        mesh.applyBoneTransform(i, tip).sub(mesh.applyBoneTransform(i, new Vector3().fromBufferAttribute(position, i))).normalize();
+      }
+      const sag = q.clone().sub(p).dot(o.clone().sub(n)) / 8;
+      if (sag < 4e-4 || sag > .0025) continue;
+      bent++;
+      if (m.addScaledVector(p.add(q), -.5).dot(n.add(o).normalize()) > .8 * sag) high++;
+    }
+    assert.ok(bent > 60 && high > .95 * bent, `${high} of ${bent} points over the bends are on the curve`);
+    pose('flat');
+    let off = 0;
+    for (let i = 0; i < before.length; i++) off = Math.max(off, Math.abs(position.array[i] - before[i]));
+    assert.ok(off < 1e-6, `${(off * 1e3).toFixed(3)} mm left over from the fist`);
+  });
+
   test(file + ' carries ten nail plates on the beds of the skin', async t => {
     const base = await loadHuman(join(folder, file)), human = assembleHuman(base), long = assembleHuman(base, { nails: { length: 6, color: '#8c1c2c' } });
     t.after(() => { human.dispose(); long.dispose(); });
