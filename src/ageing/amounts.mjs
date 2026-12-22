@@ -1,6 +1,7 @@
 // How much of each change of age somebody shows. Every curve follows a study of
 // living people; docs/ageing.md lists them. All amounts start at none at 25, the
 // age of the bases, and are data: nothing here knows about meshes.
+import { contract } from '../contract.mjs';
 import { finite } from '../math.mjs';
 
 const { min, max, exp } = Math;
@@ -9,9 +10,10 @@ const clamp = (x, a, b) => min(max(x, a), b), ramp = (x, a, b) => clamp((x - a) 
 const logistic = (x, half, width) => 1 / (1 + exp((half - x) / width));
 const from25 = (x, half, width) => max(0, (logistic(x, half, width) - logistic(25, half, width)) / (1 - logistic(25, half, width)));
 
-export const AGE = Object.freeze([18, 95]);
+export const AGE = contract.ageing.age;
 /** How somebody differs from others of the same age and sex, each from -1 to 1. */
-export const ageingTraits = Object.freeze(['volume', 'sag', 'lines', 'sun', 'grey', 'thinning', 'stoop', 'hands']);
+export const ageingTraits = contract.ageing.traits;
+const [least, most] = contract.ageing.range;
 
 /** `{ sag: .4 }` checked and completed. */
 export function readAgeing(value = {}) {
@@ -19,7 +21,7 @@ export function readAgeing(value = {}) {
   const out = Object.fromEntries(ageingTraits.map(name => [name, 0]));
   for (const [name, v] of Object.entries(value)) {
     if (!Object.hasOwn(out, name)) throw new RangeError('Unknown ageing trait ' + name);
-    if (finite(v, 'ageing.' + name) < -1 || v > 1) throw new RangeError('Expected ageing.' + name + ' from -1 to 1');
+    if (finite(v, 'ageing.' + name) < least || v > most) throw new RangeError('Expected ageing.' + name + ' from ' + least + ' to ' + most);
     out[name] = v;
   }
   return out;

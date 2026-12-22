@@ -613,7 +613,8 @@
     "ageing",
     "stature",
     "proportions",
-    "face"
+    "face",
+    "skin"
   ],
   "poseEntry": [
     "root",
@@ -628,7 +629,8 @@
     "eyes",
     "morphs",
     "tongue",
-    "controls"
+    "controls",
+    "blood"
   ],
   "exports": {
     ".": [
@@ -636,6 +638,8 @@
       "createPoseBridge",
       "groundPose",
       "hairStrands",
+      "ageAmounts",
+      "ageingTraits",
       "supportHeights",
       "restingHeight",
       "rebind",
@@ -656,6 +660,8 @@
       "createStudioLights"
     ],
     "./solvers": [
+      "sampleBloodFlow",
+      "stepBloodFlow",
       "solveArmClearance",
       "solveHandChain",
       "solveTwoHandTargets",
@@ -762,6 +768,10 @@
     "./props/phones": [
       "PHONE_MODELS",
       "createPhone"
+    ],
+    "./solvers/blood-flow": [
+      "sampleBloodFlow",
+      "stepBloodFlow"
     ],
     "./solvers/sit-to-stand": [
       "planSitToStand",
@@ -1080,6 +1090,11 @@
         "axes": []
       }
     }
+  },
+  "ageing": {
+    "age": [18, 95],
+    "range": [-1, 1],
+    "traits": ["volume", "sag", "lines", "sun", "grey", "thinning", "stoop", "hands"]
   },
   "face": {
     "range": [
