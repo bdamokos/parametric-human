@@ -29,6 +29,113 @@ export default {
       "cloth": "woven"
     }
   },
+  "parts": {
+    "body": {
+      "coarse": 20,
+      "full": 3,
+      "round": 1,
+      "smooth": 0.6,
+      "displaced": 0.25
+    },
+    "skin": {
+      "plain": 20,
+      "mapped": 4,
+      "layered": 1.5
+    },
+    "eyes": {
+      "painted": 20,
+      "layered": 4,
+      "fine": 0.5
+    },
+    "hair": {
+      "solid": 20,
+      "cards": 3,
+      "dense": 1,
+      "strands": 0.5
+    },
+    "cloth": {
+      "plain": 20,
+      "woven": 2,
+      "draped": 1.5
+    },
+    "trim": {
+      "simple": 20,
+      "fitted": 2,
+      "fine": 0.5
+    },
+    "motion": {
+      "joints": 20,
+      "settled": 5,
+      "simulated": 5
+    }
+  },
+  "levels": {
+    "crowd": {
+      "ms": 1,
+      "pixels": 200,
+      "parts": {
+        "body": "coarse",
+        "skin": "plain",
+        "eyes": "painted",
+        "hair": "solid",
+        "cloth": "plain",
+        "trim": "simple",
+        "motion": "joints"
+      }
+    },
+    "live": {
+      "ms": 8,
+      "pixels": 1080,
+      "parts": {
+        "body": "round",
+        "skin": "mapped",
+        "eyes": "layered",
+        "hair": "cards",
+        "cloth": "woven",
+        "trim": "fitted",
+        "motion": "settled"
+      }
+    },
+    "preview": {
+      "seconds": 4,
+      "pixels": 1080,
+      "parts": {
+        "body": "smooth",
+        "skin": "layered",
+        "eyes": "fine",
+        "hair": "dense",
+        "cloth": "draped",
+        "trim": "fine",
+        "motion": "settled"
+      }
+    },
+    "still": {
+      "seconds": 300,
+      "pixels": 2160,
+      "parts": {
+        "body": "smooth",
+        "skin": "layered",
+        "eyes": "fine",
+        "hair": "strands",
+        "cloth": "draped",
+        "trim": "fine",
+        "motion": "settled"
+      }
+    },
+    "film": {
+      "seconds": 3600,
+      "pixels": 4320,
+      "parts": {
+        "body": "displaced",
+        "skin": "layered",
+        "eyes": "fine",
+        "hair": "strands",
+        "cloth": "draped",
+        "trim": "fine",
+        "motion": "simulated"
+      }
+    }
+  },
   "units": {
     "length": "metre",
     "up": "+Y",
@@ -595,7 +702,12 @@ export default {
     "./node": [
       "parseGLB",
       "loadHuman",
-      "verifyAsset"
+      "verifyAsset",
+      "writeFigure"
+    ],
+    "./export": [
+      "describeFigure",
+      "figureFormat"
     ],
     "./examples/tattoo": [
       "tattoo"

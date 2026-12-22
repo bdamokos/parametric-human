@@ -651,7 +651,7 @@ function knitScarf(context) {
       }
     }
   }
-  const plain = !figure.detail.textures;
+  const plain = !figure.atLeast('trim', 'fitted');
   const map = plain ? null : knitTile(), twist = plain ? null : yarnTile();
   cloth.finish({
     knit: { color, kind: 'knit', roughness: .95, ...map && { map, bumpMap: map, bumpScale: .0012 } },
@@ -765,7 +765,7 @@ function neckerchief(context) {
       cloth.add('hem', cord(edge, .65), anchors, k => [Math.floor(k / 7) / (rows - 1), j / across]);
     }
   }
-  const map = figure.detail.textures ? foulardTile(color, '#d8d0bd') : null;
+  const map = figure.atLeast('trim', 'fitted') ? foulardTile(color, '#d8d0bd') : null;
   cloth.finish({
     silk: { color: map ? '#ffffff' : color, kind: 'fabric', roughness: .42, ...map && { map }, bumpScale: .00004 },
     hem: { color, kind: 'fabric', roughness: .5 },
@@ -858,7 +858,7 @@ function belt(context) {
   const taper = s => half * (s < tip - 19 ? 1 : sqrt(max(0, 1 - ((s - tip + 19) / 19) ** 2)) * .72 + .28 * max(0, 1 - (s - tip + 19) / 19));
   const loop = Array.from({ length: 169 }, (_, i) => around * i / 168);
   const tail = [...Array.from({ length: 44 }, (_, i) => -16 + i * (tip + 16 - 19) / 43), ...[.3, .55, .75, .88, .96, .995, 1].map(t => tip - 19 + 19 * t)];
-  const textured = figure.detail.textures, grain = textured ? leatherTile() : null;
+  const textured = figure.atLeast('trim', 'fitted'), grain = textured ? leatherTile() : null;
   fit('strap', strap(loop, () => half, () => 0));
   fit('strap', strap(tail, taper, rise));
 

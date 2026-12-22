@@ -113,7 +113,7 @@ function hairMaterial(name, color) {
 }
 
 export function fitLids(figure, { add, environment }) {
-  const { lod, meta, quality, recipe } = figure;
+  const { lod, meta, recipe } = figure;
   const feature = id => lod[0].find(m => m.name === 'LOD0_' + id);
   const body = feature('body'), card = feature('brows');
   if (!meta.eyes || !body?.geometry.attributes.normal || !feature('lashes') || !card) return;
@@ -133,7 +133,7 @@ export function fitLids(figure, { add, environment }) {
   });
   const trace = sweep(add, water, lids.map(waterline), 64, 6);
   let comb, arch, brow;
-  if (quality === 'studio') {
+  if (figure.atLeast('eyes', 'fine')) {
     const strands = lids.flatMap(lid => lashes(lid, random));
     comb = sweep(add, hairMaterial('Human_lash_fibres', 0x281a16), strands, 7, 4);
     brow = surface(card);

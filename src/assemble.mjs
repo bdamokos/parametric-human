@@ -1,9 +1,10 @@
 import { BufferAttribute, Color, Vector3 } from 'three';
 import { attachMesh } from './attach.mjs';
 import { contract } from './contract.mjs';
-import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail.mjs';
+import { detailSettings, faceMaterial, headOf, refineSkin, skinMaterial } from './detail.mjs';
 import { families } from './families.mjs';
 import { releaseShared, shareGeometry } from './geometry.mjs';
+import { costOf, reaches, replan } from './ladder.mjs';
 import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
 import { installOptics } from './optics.mjs';
@@ -69,7 +70,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
   resolveTargets(meta, plugins);
   let r = { family: meta.family, variant: meta.variant, heightScale: 1, morphs: {}, ...recipe };
   for (const plugin of plugins) r = plugin.recipe?.(r, { meta }) ?? r;
-  const { quality, detail } = detailSettings(r, meta);
+  const { quality, detail, level } = detailSettings(r, meta), mapped = reaches(detail, 'skin', 'mapped');
   // Explicit weights override the named identity. Resolve stature after fitting.
   r = { ...r, morphs: { ...preset('build', r.build), ...preset('age', r.age), ...r.morphs } };
   const requestedHeight = preset('stature', r.stature);
@@ -95,7 +96,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
   root.traverse(object => {
     if (object.isBone) bones[object.name] = object;
     if (!object.isSkinnedMesh) return;
-    if (!detail.textures && asset.features.includes(object.name.slice(5))) {
+    if (!mapped && asset.features.includes(object.name.slice(5))) {
       remove.push(object);
       return;
     }
@@ -109,7 +110,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     object.castShadow = object.receiveShadow = true;
     object.frustumCulled = false;
     if (material.transparent && material.map) material.alphaTest = .08;
-    if (!detail.textures) {
+    if (!mapped) {
       material.map = material.normalMap = material.roughnessMap = material.metalnessMap = null;
       if (body) material.roughness = .65;
     }
@@ -127,7 +128,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
 
   const stature = Object.entries(identity).reduce((sum, [name, w]) => sum + w * (meta.statureOffsets[name] ?? 0), meta.nativeHeight);
   const scale = requestedHeight ? requestedHeight / stature : 1;
-  const figure = { root, bones, skeleton, lod, meta, quality, detail, recipe: r, nativeHeight: stature, plugins: new Map(), state: null };
+  const figure = { root, bones, skeleton, lod, meta, quality, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, nativeHeight: stature, plugins: new Map(), state: null };
   const motion = registerMotion(figure);
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
@@ -135,7 +136,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
   // A hook that brings clothes takes up the pose before the others.
   const installed = [], clothes = new Set();
   const garments = () => lod.flat().filter(mesh => mesh.material.name?.startsWith('Garment_')).length;
-  let shown = detail.lod, disposed = false, refinement;
+  let shown = detail.body === 'coarse' ? 1 : 0, disposed = false, refinement;
 
   function show(level) {
     for (const mesh of new Set(lod.flat())) mesh.visible = lod[level].includes(mesh);
@@ -148,6 +149,13 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     show(level);
     motion.show(level);
   };
+  // Move to a cheaper level and back, without building anything again.
+  figure.setLevel = (next = level) => {
+    figure.level = next === level ? level : replan(next, figure, level);
+    figure.setLOD(figure.level.parts.body === 'coarse' ? 1 : 0);
+    return figure.level;
+  };
+  figure.cost = () => costOf(figure);
   figure.refinePaused = () => {
     if (disposed || shown !== 0 || !refinement) return false;
     root.updateMatrixWorld(true);
@@ -209,9 +217,9 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       if (garments() > worn) clothes.add(hook);
       figure.plugins.set(plugin.id, hook);
     }
-    if (detail.subdivision) {
+    if (reaches(detail, 'body', 'round')) {
       const body = lod[0].find(object => object.material.name === asset.materials.skin);
-      refinement = refineSkin(body, meta.eyes);
+      refinement = refineSkin(body, meta.eyes, reaches(detail, 'body', 'smooth') ? undefined : headOf(body));
       installed.push(refinement);
     }
     show(0);
@@ -221,6 +229,11 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       if (shown) show(0);
       try {
         figure.state = pose(entry);
+        // With joints alone, clothes and what is worn over them keep their cut.
+        if (figure.level.parts.motion === 'joints') {
+          for (const hook of installed) if (!clothes.has(hook) && !hook.contact) hook.afterPose?.(figure.state, entry);
+          return figure.state;
+        }
         motion.pose(figure.state.pose);
         for (const hook of clothes) hook.afterPose?.(figure.state, entry);
         // Free arms come to rest on the settled clothes. The skeleton is final then.
