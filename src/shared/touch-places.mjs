@@ -45,7 +45,7 @@ const lower = {
   belly: { bone: 'spine_01', find: ({ pelvis, chest }) => [[0, between(pelvis.y, chest.y, .55), chest.z], forward] },
   hip: { bone: 'pelvis', sided: true, find: ({ pelvis }, s) => [[0, pelvis.y + .03, pelvis.z], [s, 0, .25]] },
 };
-const throat = { first: true, find: ({ neck, head }) => [[0, between(neck.y, head.y, .3), between(neck.z, head.z, .3)], forward] };
+const throat = { front: ({ neck, head }) => [between(neck.y, head.y, -.05), between(neck.y, head.y, -.4)] };
 const nape = { find: ({ neck, head }) => [[0, between(neck.y, head.y, .5), between(neck.z, head.z, .5)], [0, 0, -1]] };
 
 // Limbs: a share of the way along a bone, and a side to look at from there.
@@ -102,8 +102,7 @@ export function locate(place, { points, index, joint, meta }) {
     direction = v(...to);
   }
   direction.normalize();
-  // The last skin the ray leaves, so a fold on the way does not stop it. At
-  // the throat the first, because the chin lies behind it.
+  // The last skin the ray leaves, so a fold on the way does not stop it.
   const a = v(), b = v(), c = v(), e = v(), g = v(), h = v(), q = v(), w = v();
   let hit = null, reach = 0;
   const limit = place.bone === 'head' ? .14 : .32;
@@ -120,7 +119,7 @@ export function locate(place, { points, index, joint, meta }) {
     if (u < 0 || u > 1) continue;
     const r = direction.dot(q.crossVectors(w, e)) / det, t = g.dot(q) / det;
     if (r < 0 || u + r > 1 || t <= 0) continue;
-    if (!hit || (place.first ? t < reach : t > reach)) {
+    if (!hit || t > reach) {
       reach = t;
       hit = { ids: [index[k], index[k + 1], index[k + 2]], weight: [1 - u - r, u, r] };
     }

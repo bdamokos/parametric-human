@@ -75,19 +75,39 @@ export function readPoints(r, into) {
   return points;
 }
 
+// One point of a mesh, as weights over three of its vertices.
+export function pointAt(r, ids, weight, into, target) {
+  const { mesh, geometry, joints, weights, bones } = r, { position } = geometry.attributes, { skeleton } = mesh, p = new Vector3(), q = new Vector3();
+  target.set(0, 0, 0);
+  ids.forEach((i, corner) => {
+    p.fromBufferAttribute(position, i);
+    (geometry.morphAttributes.position ?? []).forEach((morph, t) => {
+      const w = mesh.morphTargetInfluences?.[t];
+      if (w) p.addScaledVector(q.fromBufferAttribute(morph, i), w);
+    });
+    if (!bones) return target.addScaledVector(p.applyMatrix4(mesh.matrixWorld), weight[corner]);
+    for (let k = 4 * i; k < 4 * i + 4; k++) if (weights[k]) {
+      const b = joints[k];
+      m.multiplyMatrices(bones[b].matrixWorld, n.multiplyMatrices(skeleton.boneInverses[b], mesh.bindMatrix));
+      target.addScaledVector(q.copy(p).applyMatrix4(m), weight[corner] * weights[k]);
+    }
+  });
+  return target.applyMatrix4(into);
+}
+
 const child = /^(?:spine_0[123]|neck_01|(?:upperarm|lowerarm|thigh|calf|clavicle)_[lr])$/;
 const next = { pelvis: 'spine_01', spine_01: 'spine_02', spine_02: 'spine_03', spine_03: 'neck_01', neck_01: 'head' };
 const limb = { clavicle: 'upperarm', upperarm: 'lowerarm', lowerarm: 'hand', thigh: 'calf', calf: 'foot' };
 
 // Closest point of a triangle, in barycentric coordinates (Ericson).
-export const bary = [0, 0, 0];
+export const bary = new Float64Array(3);
+const set = (u, v, w) => { bary[0] = u; bary[1] = v; bary[2] = w; };
 export function closest(P, a, b, c, px, py, pz) {
   a *= 3; b *= 3; c *= 3;
   const ax = P[a], ay = P[a + 1], az = P[a + 2];
   const abx = P[b] - ax, aby = P[b + 1] - ay, abz = P[b + 2] - az, acx = P[c] - ax, acy = P[c + 1] - ay, acz = P[c + 2] - az;
   const apx = px - ax, apy = py - ay, apz = pz - az;
   const d1 = abx * apx + aby * apy + abz * apz, d2 = acx * apx + acy * apy + acz * apz;
-  const set = (u, v, w) => { bary[0] = u; bary[1] = v; bary[2] = w; };
   if (d1 <= 0 && d2 <= 0) return set(1, 0, 0);
   const bb = abx * abx + aby * aby + abz * abz, cc = acx * acx + acy * acy + acz * acz, bc = abx * acx + aby * acy + abz * acz;
   const d3 = d1 - bb, d4 = d2 - bc;
@@ -187,7 +207,8 @@ function region(r, kind, { centre, radius, skip, axes }) {
 
 // The nearest face of one region: signed gap (negative inside), the point and
 // the outward normal. Returns false when nothing is within reach.
-export const found = { gap: 0, face: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, u: 0, v: 0, w: 0 };
+// `far` is a distance that certainly holds no surface, also when it fails.
+export const found = { far: 0, gap: 0, face: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, u: 0, v: 0, w: 0 };
 export function nearest(part, x, y, z, reach) {
   const { cells, points: P, faces, normals, open, seen } = part, stamp = ++part.stamp;
   const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL), cz = Math.floor(z / CELL), rings = Math.ceil(reach / CELL);
@@ -204,7 +225,7 @@ export function nearest(part, x, y, z, reach) {
           seen[f] = stamp;
           const a = faces[3 * f], b = faces[3 * f + 1], c = faces[3 * f + 2];
           closest(P, a, b, c, x, y, z);
-          const [p, q, r] = bary;
+          const p = bary[0], q = bary[1], r = bary[2];
           const dx = p * P[3 * a] + q * P[3 * b] + r * P[3 * c] - x, dy = p * P[3 * a + 1] + q * P[3 * b + 1] + r * P[3 * c + 1] - y, dz = p * P[3 * a + 2] + q * P[3 * b + 2] + r * P[3 * c + 2] - z;
           const d = dx * dx + dy * dy + dz * dz;
           if (d > least + 1e-13) continue;
@@ -219,6 +240,7 @@ export function nearest(part, x, y, z, reach) {
       }
     }
   }
+  found.far = Math.sqrt(least);
   if (face < 0) return false;
   const a = faces[3 * face], b = faces[3 * face + 1], c = faces[3 * face + 2], l = Math.hypot(nx, ny, nz) || 1;
   found.x = u * P[3 * a] + v * P[3 * b] + w * P[3 * c];
@@ -274,6 +296,7 @@ export function createSurfaceReader(figure) {
   return {
     space: bone => inverse.copy(figure.bones[bone].matrixWorld).invert().clone(),
     points: (mesh, into) => readPoints(read(mesh), into),
+    pointAt: (mesh, ids, weight, into, target) => pointAt(read(mesh), ids, weight, into, target),
     around(bone, centre, radius, skip = new Set()) {
       figure.root.updateMatrixWorld(true);
       const into = this.space(bone), at = name => figure.bones[name] && new Vector3().setFromMatrixPosition(figure.bones[name].matrixWorld).applyMatrix4(into);

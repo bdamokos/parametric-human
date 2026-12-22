@@ -47,10 +47,19 @@ export function meet(skin, parts, at, reach, visit, { hidden = false } = {}) {
     if (part.kind === 'hair') continue;
     const B = part.box ??= bounds(part), far = reach + .012;
     if ([0, 1, 2].some(k => B[k] - far > box[3 + k] || box[k] - far > B[3 + k])) continue;
+    // A point that was far from the surface and has moved little is still far.
+    let free = part.free?.get(skin);
+    if (!free) (part.free ??= new Map()).set(skin, free = { at: new Float64Array(3 * skin.count), far: new Float64Array(skin.count) });
     for (const i of list) {
-      const x = W[3 * i], y = W[3 * i + 1], z = W[3 * i + 2];
+      const x = W[3 * i], y = W[3 * i + 1], z = W[3 * i + 2], u = x - free.at[3 * i], v = y - free.at[3 * i + 1], w = z - free.at[3 * i + 2];
+      const rest = free.far[i] - reach;
+      if (rest > 0 && u * u + v * v + w * w < rest * rest) continue;
       if (x < B[0] - far || y < B[1] - far || z < B[2] - far || x > B[3] + far || y > B[4] + far || z > B[5] + far) continue;
-      if (!nearest(part, x, y, z, Math.max(reach, part.kind === 'hard' ? .006 : .014))) continue;
+      const hit = nearest(part, x, y, z, .02);
+      free.far[i] = found.far;
+      free.at[3 * i] = x; free.at[3 * i + 1] = y; free.at[3 * i + 2] = z;
+      // Deeper than this is the far side of a sheet or of a thin part.
+      if (!hit || found.gap < (part.kind === 'hard' ? -.006 : -.014)) continue;
       if (found.gap >= reach) continue;
       n.set(found.nx, found.ny, found.nz);
       visit(part, found.gap, n, p.set(x, y, z), [[i, 1]]);
@@ -70,25 +79,31 @@ function bounds({ vertices, points }) {
   return box;
 }
 
+// The hand's points in cells of one centimetre, for the surface to look up.
+const CELL = .01;
+function handCells(skin, W) {
+  const cells = new Map();
+  for (let i = 0; i < skin.count; i++) {
+    const x = Math.floor(W[3 * i] / CELL) + 512, y = Math.floor(W[3 * i + 1] / CELL) + 512, z = Math.floor(W[3 * i + 2] / CELL) + 512;
+    const key = (x * 1024 + y) * 1024 + z, list = cells.get(key);
+    if (list) list.push(i);
+    else cells.set(key, [i]);
+  }
+  return cells;
+}
+
 function surfaceInHand(skin, W, part, box, reach, visit) {
-  const { points } = part, { surfaces, fans, faces } = skin;
-  let boxes = null;
+  const { points } = part, { fans, faces } = skin;
+  let cells = null;
   for (const v of part.vertices) {
     const x = points[3 * v], y = points[3 * v + 1], z = points[3 * v + 2];
     if (x < box[0] - reach || y < box[1] - reach || z < box[2] - reach || x > box[3] + reach || y > box[4] + reach || z > box[5] + reach) continue;
-    boxes ??= surfaces.flatMap(({ chunks }) => chunks.map(chunk => {
-      const e = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
-      for (const i of chunk) for (let k = 0; k < 3; k++) {
-        e[k] = Math.min(e[k], W[3 * i + k]);
-        e[3 + k] = Math.max(e[3 + k], W[3 * i + k]);
-      }
-      return { chunk, e };
-    }));
+    cells ??= handCells(skin, W);
     let best = .008 ** 2, near = -1;
-    for (const { chunk, e } of boxes) {
-      const ex = Math.max(e[0] - x, x - e[3], 0), ey = Math.max(e[1] - y, y - e[4], 0), ez = Math.max(e[2] - z, z - e[5], 0);
-      if (ex * ex + ey * ey + ez * ez >= best) continue;
-      for (const i of chunk) {
+    const lo = t => Math.floor((t - .008) / CELL) + 512, hi = t => Math.floor((t + .008) / CELL) + 512;
+    for (let i = lo(x); i <= hi(x); i++) for (let j = lo(y); j <= hi(y); j++) for (let k = lo(z); k <= hi(z); k++) {
+      const list = cells.get((i * 1024 + j) * 1024 + k);
+      if (list) for (const i of list) {
         const d = (W[3 * i] - x) ** 2 + (W[3 * i + 1] - y) ** 2 + (W[3 * i + 2] - z) ** 2;
         if (d < best) { best = d; near = i; }
       }
@@ -159,12 +174,14 @@ export function settle(skin, parts, state, wish, goals, { lie = [], allow = () =
     for (let j = 0; j < angles.length; j++) line[lead + j] = J[3 * j] * local.x + J[3 * j + 1] * local.y + J[3 * j + 2] * local.z;
     return line;
   }
+  // How far the hand is past what is allowed: into the surface, into itself.
   const past = () => {
-    let deep = 0;
-    meet(skin, parts, at, 0, (part, gap, _n, _p, hand) => { deep = Math.max(deep, -gap - allow(hand[0][0], part)); });
-    contacts(skin, 0, (i, face, u, v, w, nx, ny, nz, gap) => { deep = Math.max(deep, -gap - .0006); }, { palm: false });
-    return deep;
+    let into = 0, self = 0;
+    meet(skin, parts, at, 0, (part, gap, _n, _p, hand) => { into = Math.max(into, -gap - allow(hand[0][0], part)); });
+    contacts(skin, 0, (i, face, u, v, w, nx, ny, nz, gap) => { self = Math.max(self, -gap - .0006); }, { palm: false });
+    return { into, self };
   };
+  const fine = (now, before) => now.into <= Math.max(before.into, .0002) && now.self <= Math.max(before.self, .0002);
   poseSkin(skin, values);
   let depth = past(), pull = 0;
   for (let step = 0; step < steps; step++) {
@@ -257,7 +274,7 @@ export function settle(skin, parts, state, wish, goals, { lie = [], allow = () =
       }
     }
     const old = { p: at.p.clone(), q: at.q.clone() };
-    let reached = Infinity;
+    let reached;
     for (let trial = 0, scale = 1; trial < 6; trial++) {
       press(A, B, near, low, high, x);
       if (trial > 2) scale *= .5;
@@ -268,7 +285,7 @@ export function settle(skin, parts, state, wish, goals, { lie = [], allow = () =
       for (let i = 0; i < angles.length; i++) next[i] = values[i] + scale * x[lead + i];
       poseSkin(skin, next);
       reached = past();
-      if (reached <= Math.max(depth, .0002)) break;
+      if (fine(reached, depth)) break;
       if (trial < 2) {
         // The rows belong to the pose before the step. Look again at its end.
         const end = { p: at.p.clone(), q: at.q.clone() }, far = Float64Array.from(x);
@@ -285,7 +302,8 @@ export function settle(skin, parts, state, wish, goals, { lie = [], allow = () =
         }
       }
     }
-    if (reached > Math.max(depth, .0002)) {
+    if (!fine(reached, depth)) {
+      if (process.env.TRACE) console.log('  stuck', step, reached, depth, 'near', near.length);
       at.p.copy(old.p);
       at.q.copy(old.q);
       break;
@@ -294,10 +312,11 @@ export function settle(skin, parts, state, wish, goals, { lie = [], allow = () =
     pull = 0;
     for (let i = 0; i < m; i++) pull = Math.max(pull, Math.abs(x[i]));
     values.set(next);
-    if (pull < 4e-4) break;
+    if (process.env.TRACE) console.log('  step', step, 'into', (depth.into*1e3).toFixed(2), 'self', (depth.self*1e3).toFixed(2), 'pull', pull.toFixed(4), 'near', near.length, 'gap', goals.map(g => { patchPoint(skin, g.own, pa).applyQuaternion(at.q).add(at.p); return (pa.sub(g.point).dot(g.normal)*1e3).toFixed(1); }).join());
+    if (pull < 6e-3) break;
   }
   poseSkin(skin, values);
-  return { values, p: at.p, q: at.q, depth };
+  return { values, p: at.p, q: at.q, depth: depth.into };
 }
 
 // Signed distance from a patch of the posed hand to the surface under it.

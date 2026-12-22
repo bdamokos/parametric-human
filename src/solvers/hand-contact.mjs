@@ -10,7 +10,7 @@ const cache = new WeakMap();
 // Digits that can touch, and the palm for the outer links.
 const pairs = [[0, 1], [0, 2], [0, 3], [0, 4], [1, 2], [2, 3], [3, 4], [1, 3], [2, 4]];
 
-function fitted({ geometry, morphTargetInfluences = [] }) {
+export function fitted({ geometry, morphTargetInfluences = [] }) {
   const position = geometry.userData.fullPosition ?? geometry.attributes.position, out = new Float64Array(position.count * 3);
   for (let i = 0; i < out.length; i++) out[i] = position.getComponent(Math.floor(i / 3), i % 3);
   (geometry.morphAttributes.position ?? []).forEach((target, m) => {

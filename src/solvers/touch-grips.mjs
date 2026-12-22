@@ -19,8 +19,12 @@ export const GRIPS = {
   palm: { patch: 'palm', axis: palm, along: [-1, .35, 0], room: .012, press: .0015, slide: .3, face: 1, loose: 1.6,
     lie: [...pads(1, 'index', 'middle', 'ring', 'pinky'), { patch: 'thumb.distal.pad', weight: .4 }],
     angles: { index: finger(8, 8, 4, 4), middle: finger(9, 9, 4, 0), ring: finger(10, 10, 5, -6), pinky: finger(11, 11, 5, -12), thumb: { abduct: -12, flex: -8, roll: 2, mcp: 2, ip: 8 } } },
-  // The backs of loosely closed fingers, to rest the chin on.
-  knuckles: { patch: 'middle.middle.back', axis: palm, along: [-.6, .5, -.4], room: .01, press: .0015, slide: .25, face: .6,
-    lie: [{ patch: 'index.middle.back', weight: 1 }, { patch: 'ring.middle.back', weight: .5 }],
-    angles: { index: finger(58, 82, 40, 0), middle: finger(62, 86, 42, 0), ring: finger(66, 88, 42, 0), pinky: finger(68, 86, 40, -2), thumb: { abduct: 6, flex: 14, roll: 10, mcp: 18, ip: 24 } } },
+  // A straight, closed hand, for another hand to meet.
+  flat: { patch: 'palm', axis: palm, along: [0, 1, .15], room: .012, press: .0015, slide: .4, face: .8, loose: 1.2,
+    lie: pads(1, 'index', 'middle', 'ring', 'pinky'),
+    angles: { index: finger(2, 4, 2, -3), middle: finger(2, 4, 2, 0), ring: finger(2, 5, 2, 2), pinky: finger(3, 6, 3, 4), thumb: { abduct: -16, flex: -4, roll: 2, mcp: 2, ip: 6 } } },
+  // A loose fist, its first finger links on top like a shelf to rest the chin on.
+  knuckles: { patch: 'middle.proximal.back', axis: link('middle', 0), along: [-.75, 0, -.65], room: .01, press: .0015, slide: .25, face: .6,
+    lie: [{ patch: 'index.proximal.back', weight: 1 }, { patch: 'ring.proximal.back', weight: .5 }],
+    angles: { index: finger(70, 88, 45, 0), middle: finger(74, 90, 46, 0), ring: finger(76, 92, 46, 0), pinky: finger(77, 90, 44, 0), thumb: { abduct: 4, flex: 10, roll: 8, mcp: 14, ip: 20 } } },
 };

@@ -1,0 +1,46 @@
+// The course of one touch in time: reach out, meet the surface, hold or stroke,
+// leave. A pure function of time over solved contacts.
+import { Quaternion } from 'three';
+
+const jerk = u => { u = Math.max(0, Math.min(1, u)); return u * u * u * (10 - 15 * u + 6 * u * u); };
+const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
+const turn = (a, b, t) => new Quaternion().fromArray(a).slerp(new Quaternion().fromArray(b), t).toArray();
+
+// Points along a path of [across, up] offsets, a few millimetres apart.
+export function spread(path, loop = false, step = .006) {
+  const line = loop ? [...path, path[0]] : path, points = [line[0]];
+  for (let i = 1; i < line.length; i++) {
+    const n = Math.max(1, Math.ceil(Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]) / step));
+    for (let k = 1; k <= n; k++) points.push(mix(line[i - 1], line[i], k / n));
+  }
+  return points;
+}
+
+export function timing({ path, start = 0, reach = .8, hold, leave = .7, cycles = 2, period = .5, loop = false }) {
+  const stroke = path ? cycles * period : 0, still = hold ?? (path ? 0 : 1), contact = start + reach, release = contact + stroke + still;
+  // Back and forth ends where it began, a loop runs round.
+  const along = t => {
+    const u = Math.max(0, Math.min(stroke, t - contact)) / period;
+    return loop ? cycles * jerk(u / cycles) % 1 : .5 - .5 * Math.cos(2 * Math.PI * u);
+  };
+  return {
+    start, reach, contact, release, end: release + leave,
+    sample({ keys, up, open, lift, swing }, t) {
+      if (t <= start || t >= release + leave) return null;
+      const out = t < contact ? (t - start) / reach : t > release ? 1 - (t - release) / leave : 1;
+      const x = path ? along(t) * (keys.length - 1) : 0, i = Math.min(keys.length - 1, Math.floor(x)), next = keys[Math.min(keys.length - 1, i + 1)], u = x - i;
+      const key = keys[i];
+      let position = mix(key.position, next.position, u), digits = mix(key.digits, next.digits, u);
+      // The arm arrives over the place first, then the hand comes down.
+      const weight = out < 1 ? jerk(out / .86) : 1, height = out < 1 ? 1 - jerk((out - .4) / .6) : 0;
+      position = position.map((p, k) => p + height * lift * up[k]);
+      if (height) digits = mix(digits, open, height);
+      const spec = { ...key, position, quaternion: turn(key.quaternion, next.quaternion, u), digits, weight };
+      if (swing && weight < 1) {
+        const share = 4 * weight * (1 - weight) * swing;
+        spec.swing = [0, 0, share];
+      }
+      return spec;
+    },
+  };
+}
