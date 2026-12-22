@@ -5,6 +5,7 @@ import regionData from './region-data.mjs';
 import structureData from './structure-data.mjs';
 import walkerData from './walker-data.mjs';
 import { AIDS, aidTables, drawAid, sharesOf } from './aids.mjs';
+import { checkLook, drawLook, lookOf } from './looks.mjs';
 import { cholesky, condition, createRandom, normalPoint, normalShare, slices } from './math.mjs';
 
 const { ages: NODES, powers } = structureData;
@@ -52,7 +53,7 @@ function checkPopulation(p) {
   }
   structureOf(p.structure ?? 'pooled');
   aidsOf(p.aids ?? 'europe');
-  return Object.freeze({ structure: 'pooled', aids: 'europe', ...p });
+  return Object.freeze({ structure: 'pooled', aids: 'europe', ...p, look: Object.freeze(checkLook({ ...lookOf(p.id), ...p.look })) });
 }
 
 // A population of your own. See the docs for the fields. Dimensions you
@@ -278,12 +279,13 @@ export function percentileOf(name, value, { population = 'europe', ...options } 
 //   given        { stature: 1.7 }, the same for everybody
 //   aids         false for nobody, 'europe' or 'usa' for one of `aidTables`, or
 //                shares of your own: { rollator: .3 }
+//   look         { tones, fair, coiled }, in place of the population's own
 //   accept       person => boolean, for any other rule
 // The bounds enter the draw itself: nobody is thrown away, and the people
 // spread evenly over what is left of every constrained dimension.
 export function samplePeople({
   population = 'europe', count = 1, seed = 1, women, sex, age = [youngest, oldest],
-  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, accept,
+  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, look, accept,
 } = {}) {
   if (!(Number.isInteger(count) && count > 0)) throw new RangeError('Expected count as a positive whole number');
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
@@ -324,7 +326,8 @@ export function samplePeople({
   const columns = order.map(() => slices(count, random));
   // Gait draws its own numbers, so it never changes who is drawn.
   const steps = createRandom(~seed), gait = [slices(count, steps), slices(count, steps)];
-  const needs = createRandom(seed ^ 0x51ed270b);
+  const needs = createRandom(seed ^ 0x51ed270b), paint = createRandom(seed ^ 0x2c1b3c6d);
+  const shares = look ? checkLook({ ...table.look, ...look }) : table.look, colours = [0, 1, 2].map(() => slices(count, paint));
 
   return mix.map(({ sex: s, age: years }, row) => {
     const model = modelOf(table, s, years), { mean, covariance } = condition(model.mean, model.covariance, pinned);
@@ -351,6 +354,7 @@ export function samplePeople({
       if (aid) drawn.aid = aid;
       // The survey of walkers left out people who cannot walk alone.
       if (/chair/.test(aid?.type)) drawn.walker = { age: years };
+      drawn.look = drawLook(shares, ...colours.map(column => attempt ? paint() : column[row]));
       if (!accept || accept(drawn)) return drawn;
       if (attempt === 2000) throw new RangeError('Nobody met `accept` in 2000 draws for a ' + s + ' of ' + Math.round(years));
     }

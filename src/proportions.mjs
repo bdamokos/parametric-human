@@ -5,7 +5,7 @@
 // The head is the unit: it never changes shape. Use heightScale for its size.
 import { Float32BufferAttribute, MathUtils, Matrix3, Vector3 } from 'three';
 import { contract } from './contract.mjs';
-import { shareGeometry, releaseShared } from './geometry.mjs';
+import { addIdentity } from './geometry.mjs';
 import { X, Y, Z, finite } from './math.mjs';
 
 export const PROPORTIONS = 'proportions';
@@ -174,14 +174,7 @@ export function applyProportions({ root, bones, meshes }, meta, identity, value,
   const lift = floor[0] - floor[1];
   for (const { mesh, move, tilt } of moved) {
     for (let i = 1; i < move.length; i += 3) move[i] += lift;
-    const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source);
-    const { position = [], normal = [] } = source.morphAttributes, k = position.length;
-    geometry.morphAttributes = { position: [...position, new Float32BufferAttribute(move, 3)] };
-    if (normal.length === k) geometry.morphAttributes.normal = [...normal, new Float32BufferAttribute(tilt, 3)];
-    geometry.morphTargetsRelative = true;
-    mesh.morphTargetDictionary = { ...mesh.morphTargetDictionary, [PROPORTIONS]: k };
-    mesh.morphTargetInfluences = [...mesh.morphTargetInfluences ?? [], 0];
-    own(() => releaseShared(geometry, source));
+    addIdentity(mesh, PROPORTIONS, new Float32BufferAttribute(move, 3), new Float32BufferAttribute(tilt, 3), own);
   }
 
   const offsets = {}, change = (joint, point) => {

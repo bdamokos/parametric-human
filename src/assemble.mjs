@@ -2,6 +2,7 @@ import { BufferAttribute, Color, Vector3 } from 'three';
 import { attachMesh } from './attach.mjs';
 import { contract } from './contract.mjs';
 import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail.mjs';
+import { FACE, applyFace } from './face-shape.mjs';
 import { families } from './families.mjs';
 import { releaseShared, shareGeometry } from './geometry.mjs';
 import { library as defaultLibrary } from './library.mjs';
@@ -123,6 +124,8 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     if (iris && material.name === asset.materials.eyes) cleanup.push(paintIris(object, meta, iris));
   });
   for (const object of remove) object.removeFromParent();
+  const faced = applyFace({ root, bones, meshes }, meta, identity, r.face, release => cleanup.push(release));
+  if (faced) [meta, identity[FACE]] = [faced, 1];
   const shaped = applyProportions({ root, bones, meshes }, meta, identity, r.proportions, release => cleanup.push(release));
   if (shaped) [meta, identity[PROPORTIONS]] = [shaped, 1];
   const skeleton = rebind({ root, bones, meshes }, meta.jointOffsets, identity);

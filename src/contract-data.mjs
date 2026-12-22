@@ -483,7 +483,8 @@ export default {
     "build",
     "age",
     "stature",
-    "proportions"
+    "proportions",
+    "face"
   ],
   "poseEntry": [
     "root",
@@ -943,5 +944,34 @@ export default {
         "axes": []
       }
     }
+  },
+  "face": {
+    "range": [
+      -1,
+      1
+    ],
+    "traits": [
+      "nose_width",
+      "nose_length",
+      "nose_bridge",
+      "nose_projection",
+      "nose_tilt",
+      "nose_side",
+      "jaw_width",
+      "chin_width",
+      "chin_height",
+      "chin_projection",
+      "chin_side",
+      "cheekbones",
+      "cheeks",
+      "lips",
+      "mouth_width",
+      "mouth_tilt",
+      "brow_ridge",
+      "brow_height",
+      "brow_tilt",
+      "eye_distance",
+      "eye_tilt"
+    ]
   }
 };
