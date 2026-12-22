@@ -1,4 +1,4 @@
-import { Box3, BufferGeometry, Float32BufferAttribute, MathUtils, MeshPhysicalMaterial, Triangle, Vector2, Vector3 } from 'three';
+import { Box3, BufferGeometry, Color, Float32BufferAttribute, MathUtils, MeshPhysicalMaterial, Triangle, Vector2, Vector3 } from 'three';
 
 const { lerp, smoothstep, clamp } = MathUtils;
 const { PI, sin, cos, sqrt, abs, min, max } = Math;
@@ -39,6 +39,20 @@ export function matchViewport(mesh) {
   };
 }
 
+// Hairs that have lost their pigment. `share` of the strands turn white, the
+// others keep the colour of the material. `seed` keeps the other hairs in place.
+const WHITE = new Color(0xe9e4da), plain = [1, 1, 1];
+export function whiten(strands, tint, share, seed) {
+  if (!(share > 0)) return strands;
+  const random = randomSource(seed), ratio = [WHITE.r / max(tint.r, .002), WHITE.g / max(tint.g, .002), WHITE.b / max(tint.b, .002)];
+  for (const strand of strands) if (random() < share) {
+    // The shades of dark hairs are wider apart than those of white ones.
+    const level = (.55 + .3 * random()) / (strand.tone ?? 1);
+    strand.shade = ratio.map(c => c * level);
+  }
+  return strands;
+}
+
 // Sweep short sections along each path. Transport the previous frame to
 // avoid a sudden twist where the hair curls over. All strands of a kind
 // share one draw, including both sides of the face.
@@ -52,9 +66,10 @@ export function sweep(add, material, paths, steps, sides) {
   let id = 0;
   for (const path of paths) for (let k = 0; k <= steps; k++) {
     const tone = (path.tone ?? 1) * (path.tone ? .78 + .48 * k / steps : 1);
+    const [red, green, blue] = path.shade ?? plain;
     for (let j = 0; j < sides; j++) {
       const a = id + j, b = id + (j + 1) % sides;
-      color.setXYZ(a, tone, tone, tone);
+      color.setXYZ(a, tone * red, tone * green, tone * blue);
       if (k) index.push(a - sides, b - sides, a, b - sides, b, a);
     }
     id += sides;
@@ -164,7 +179,7 @@ export function plant(add, material, strands, steps, sides, frame) {
   const restPosition = new Float32Array(3 * count), restNormal = new Float32Array(3 * count);
   const points = Array.from({ length: steps + 1 }, () => new Vector3()), tangent = new Vector3(), x = new Vector3(), y = new Vector3();
   strands.forEach((lash, i) => {
-    const { sign } = lash, first = i * stride;
+    const { sign, shade: [red, green, blue] = plain } = lash, first = i * stride;
     for (let k = 0; k <= steps; k++) lash.path(k / steps, points[k]);
     for (let k = 0; k <= steps; k++) {
       tangent.subVectors(points[Math.min(k + 1, steps)], points[Math.max(0, k - 1)]).normalize();
@@ -178,7 +193,7 @@ export function plant(add, material, strands, steps, sides, frame) {
           restNormal[3 * id + m] = n;
           restPosition[3 * id + m] = points[k][axis] + r * n;
         }
-        color.setXYZ(id, tone, tone, tone);
+        color.setXYZ(id, tone * red, tone * green, tone * blue);
         strand.setX(id, r);
         if (!k) continue;
         if (sign > 0) index.push(id - sides, id, next - sides, next - sides, id, next);

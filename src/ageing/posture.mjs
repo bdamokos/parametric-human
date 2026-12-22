@@ -6,20 +6,23 @@ import { applyJointMaps } from '../proportions.mjs';
 
 export const STANCE = 'stance';
 const rad = Math.PI / 180;
-const turn = degrees => new Matrix3().setFromMatrix4(new Matrix4().makeRotationX(degrees * rad));
+const turn = (degrees, height) => new Matrix3().setFromMatrix4(new Matrix4().makeRotationX(degrees * rad)).multiply(new Matrix3().set(1, 0, 0, 0, height, 0, 0, 0, 1));
 
 // The rotation of each part of the trunk, in degrees forward. The low back
-// leans the other way, which keeps the head over the feet.
+// leans the other way, which keeps the head over the feet. The neck is measured
+// against the vertical, so its angle already counts the back below it.
 function turns({ stoop, headForward }) {
   const back = -.22 * stoop, middle = back + .35 * stoop, top = back + stoop;
-  return { spine_01: back, spine_02: middle, spine_03: top, neck_01: top + .5 * stoop + headForward };
+  return { spine_01: back, spine_02: middle, spine_03: top, neck_01: headForward };
 }
 
 function maps(bones, amounts, at) {
   const list = new Map(), angles = turns(amounts), level = new Matrix3();
+  // The discs of the trunk lose height.
+  const height = 1 - amounts.shorter / 1000 / at('neck_01').distanceTo(at('spine_01'));
   const visit = (bone, parent, matrix) => {
     const { name } = bone;
-    if (name in angles) matrix = turn(angles[name]);
+    if (name in angles) matrix = turn(angles[name], name === 'neck_01' ? 1 : height);
     // The head and the arms move with the trunk and keep their own direction.
     else if (/^(head|upperarm_[lr]|thigh_[lr])$/.test(name)) matrix = level;
     const p = at(name), moved = p.clone().applyMatrix3(parent.matrix).add(parent.shift);

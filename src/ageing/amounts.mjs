@@ -54,17 +54,19 @@ export function ageAmounts({ age, sex = 'female', ageing } = {}) {
     earLength: .2 * max(0, age - 27),
     // Van den Bosch et al. 1999, 320 people: a tenth of the opening from 45 on.
     eyeShorter: .1 * ramp(age, 42, 85), lowerLid: (male ? .9 : .6) * ramp(age, 40, 85) * more('sag'), upperLid: .8 * ramp(age, 45, 88) * more('sag'),
-    hood: ramp(age, 35, 80) ** 1.3 * more('sag'), bags: ramp(age, 32, 72) * more('sag', .8),
+    hood: 1.2 * ramp(age, 35, 88) ** 1.2 * more('sag'), bags: ramp(age, 32, 72) * more('sag', .8),
     hollow: loss, sag,
     // Onset and pace of each group of lines. Women: beside the eyes first. Men: across the forehead.
     lines: {
-      front: from25(lines, male ? 50 : 56, 9), outer: from25(lines, male ? 52 : 49, 9), frown: from25(lines, 60, 7),
+      front: from25(lines, male ? 50 : 56, 9), outer: from25(lines, male ? 52 : 49, 9), frown: .6 * from25(lines, 60, 8),
       smile: from25(lines, 57, 10), mouth: from25(lines, 62, 8), lips: from25(lines, male ? 74 : 62, 7), under: from25(lines, 54, 9), neck: from25(lines, 57, 9), hands: from25(lines, 60, 9),
     },
     dry: from25(age, 62, 9), spots: from25(sun, 64, 8),
     hands: from25(age + 10 * own.hands, 52, 9),
     // Zappala et al. 2021: 26 degrees before 40, 33 after 60. Head: 1.6 degrees a decade.
-    stoop: (1.5 * ramp(age, 25, 45) + 5.5 * ramp(age, 45, 72) + 3 * ramp(age, 72, 90)) * (1 + (own.stoop > 0 ? 2.2 : 1) * own.stoop), headForward: .16 * max(0, age - 25) * (1 + own.stoop),
+    stoop: (1.5 * ramp(age, 25, 45) + 5.5 * ramp(age, 45, 72) + 3 * ramp(age, 72, 90)) * (1 + (own.stoop > 0 ? 1.4 : 1) * own.stoop), headForward: .16 * max(0, age - 25) * (1 + own.stoop),
+    // Sorkin et al. 1999: women lose 8 cm of height by 80 and men 5. The stoop takes part of it, the knees and feet another.
+    shorter: (male ? 22 : 35) * ramp(age, 35, 80) ** 1.6 * (1 + .5 * own.stoop),
     // Panhard et al. 2012, 4,192 people: 27 % of the hair on average from 45 to 65.
     grey: clamp(from25(grey, male ? 60 : 63, 8), 0, 1), thinning: male ? .75 * from25(thin, 58, 13) : .3 * from25(thin, 68, 9),
   };

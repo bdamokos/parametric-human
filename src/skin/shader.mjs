@@ -94,19 +94,19 @@ vec3 skinTurn(vec3 at, vec3 n, vec2 rise, float side) {
 // in millimetres at a place on the back of the hand.
 const hand = `
 float skinVein(float u, float v, float at, float phase, float width) {
-  float d = (u - at - 0.30 * sin(5.0 * v + phase) - 0.10 * sin(13.0 * v + 2.0 * phase)) / width;
+  float d = (u - at - 0.26 * sin(4.0 * v + phase) - 0.05 * sin(11.0 * v + 2.0 * phase)) / width;
   return exp(-d * d);
 }
 vec2 skinHand(vec2 at) {
   float u = at.x, v = at.y, scale = 1.0 / mix(0.36, 1.0, clamp(v, 0.0, 1.0));
   float ends = smoothstep(0.02, 0.35, v) * smoothstep(1.02, 0.86, v), inside = smoothstep(-0.45, 0.1, u) * smoothstep(3.5, 2.9, u);
-  float d = (u - clamp(floor(u + 0.5), 0.0, 3.0)) / (0.085 * scale);
+  float d = (u - clamp(floor(u + 0.5), 0.0, 3.0)) / (0.13 * scale);
   float tendon = exp(-d * d) * ends, hollow = (0.5 - 0.5 * cos(6.2832 * u)) * smoothstep(0.25, 0.6, v) * smoothstep(1.05, 0.85, v) * inside;
-  float width = 0.075 * scale, phase = skinSeed.x * 6.0;
+  float width = 0.10 * scale, phase = skinSeed.x * 6.0;
   float vein = max(max(skinVein(u, v, 0.55, phase, width), skinVein(u, v, 1.6, phase + 2.1, width)), skinVein(u, v, 2.6, phase + 4.0, width));
-  vein = max(vein, 0.8 * skinVein(v * 2.0, u * 0.35, 1.05 + 0.25 * u, phase + 1.0, 0.055));
+  vein = max(vein, 0.7 * skinVein(v * 1.8, u * 0.35, 0.85 + 0.12 * u, phase + 1.0, 0.09));
   vein *= smoothstep(-0.15, 0.2, v) * smoothstep(1.0, 0.8, v) * inside;
-  return vec2(0.75 * tendon - 0.9 * hollow + 0.75 * vein, vein);
+  return vec2(0.70 * tendon - 0.9 * hollow + 0.42 * vein, vein);
 }
 `;
 
@@ -122,10 +122,10 @@ const pigment = `
   blood += (marks.w - 0.5) * skinLook.w;
   if (skinAge.x * vSkinMark.z > 0.01) {
     // Flat brown spots of 3 to 10 mm that the sun leaves.
-    float spot = skinTile(skinMarks, skinSides(5.0 * ${f(MARKS)}, skinSeed.zxy)).x, from = 1.0 - 0.62 * skinAge.x * vSkinMark.z;
-    melanin += 0.34 * smoothstep(from, from + 0.16, spot + 0.10 * (marks.z - 0.5));
+    float spot = skinTile(skinMarks, skinSides(5.0 * ${f(MARKS)}, skinSeed.zxy)).x, from = 0.72 - 0.48 * skinAge.x * vSkinMark.z;
+    melanin += 0.36 * smoothstep(0.0, 0.1, skinAge.x * vSkinMark.z) * smoothstep(from, from + 0.12, spot + 0.10 * (marks.z - 0.5));
   }
-  if (skinAge.y * vSkinBack.z > 0.01) blood += 0.10 * skinAge.y * vSkinBack.z * skinHand(vSkinBack.xy).y;
+  if (skinAge.y * vSkinBack.z > 0.01) blood += 0.16 * skinAge.y * vSkinBack.z * skinHand(vSkinBack.xy).y;
   diffuseColor.rgb *= exp(-melanin * ${v3(MELANIN)} - blood * ${v3(BLOOD)});
 }
 `;

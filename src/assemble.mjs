@@ -128,7 +128,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
 
   const stature = Object.entries(identity).reduce((sum, [name, w]) => sum + w * (meta.statureOffsets[name] ?? 0), meta.nativeHeight);
   const scale = requestedHeight ? requestedHeight / stature : 1;
-  const figure = { root, bones, skeleton, lod, meta, quality, detail, recipe: r, nativeHeight: stature, plugins: new Map(), state: null };
+  const figure = { root, bones, skeleton, lod, meta, quality, detail, recipe: r, years, nativeHeight: stature, plugins: new Map(), state: null };
   const motion = registerMotion(figure);
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());

@@ -45,11 +45,11 @@ function fields(a, { tip, base, lower, parting, chin }, eye) {
 
     // The hollow beside the chin, and the jowl that hangs behind it.
     k = near(24, mouthY - 17, mouthZ - 14, 7, 12, 22) * sag;
-    dz -= 1.6 * k;
-    dx -= .8 * k;
+    dz -= 2 * k;
+    dx -= 1.2 * k;
     k = near(43, chinY + 14, mouthZ - 38, 13, 11, 22) * sag;
-    dy -= 4.2 * k;
-    dx += 1.6 * k;
+    dy -= 4.6 * k;
+    dx += 2.3 * k;
     // The skin below the chin fills the angle of the throat.
     k = bell(w, 24) * bell(y - chinY + 9, 11) * bell(z - lipZ + 48, 20) * sag;
     dy -= 5 * k;
@@ -61,7 +61,7 @@ function fields(a, { tip, base, lower, parting, chin }, eye) {
     k = wide * smoothstep(z, mouthZ - 24, mouthZ - 8);
     dy += red * share * inside * k;
     dz += 3.4 * share * bell(t - .75, .7) * k;
-    dy -= .9 * sag * near(26, mouthY, mouthZ - 8, 8, 8, 16);
+    dy -= .3 * sag * near(26, mouthY, mouthZ - 8, 8, 8, 16);
     dy -= .35 * a.lipSkin * wide * bell(y - mouthY, 10) * smoothstep(z, mouthZ - 24, mouthZ - 8);
 
     // The tip of the nose sinks and its wings spread a little.
@@ -84,8 +84,8 @@ function fields(a, { tip, base, lower, parting, chin }, eye) {
     dy -= a.lowerLid * k * bell(y + 6.5, 4.5);
     dy -= a.upperLid * k * bell(y - 5, 4);
     k = bell(w - ex - 9, 10) * bell(y - 11, 4) * (1 - smoothstep(y, 14, 18)) * smoothstep(z, -30, -12) * smoothstep(r, 12.5, 16) * hood;
-    dy -= 2.4 * k;
-    dz += 1.3 * k;
+    dy -= 3 * k;
+    dz += 1.5 * k;
     k = bell(w - ex + 1, 11) * bell(y + 14, 4) * smoothstep(z, -20, -6) * bags;
     dz += 1.5 * k;
 

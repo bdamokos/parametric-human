@@ -36,6 +36,8 @@ export function upper(spec) {
       // Cut away the throat only when its two foreparts are open.
       const opening = spec.weave === 'oxford' && (options.buttoned ?? true) ? 0 : vee;
       const height = neck.y + .012 * figure.nativeHeight + (spec.neck ?? 0);
+      // On a neck that leans further forward the opening tilts with it.
+      const crown = worldPoint(figure.bones.head).sub(neck), tilt = .35 + Math.max(0, crown.z / crown.y - .4);
       const length = long ? limbLength(figure, 'lowerarm_', 'hand_', sleeve)
         : limbLength(figure, 'upperarm_', 'lowerarm_', sleeve);
       const restore = [], fits = [], motion = sleeveData(figure, spec);
@@ -50,7 +52,7 @@ export function upper(spec) {
           if (arm(i)) return length(p);
           const z = p.z - neck.z;
           const plunge = opening * Math.max(0, 1 - Math.abs(p.x) / (spec.veeWidth ?? .075)) * MathUtils.smoothstep(z, .01, .048);
-          let collar = height - p.y - .35 * z + .58 * Math.max(0, Math.hypot(p.x, z) - .065) - plunge;
+          let collar = height - p.y - tilt * z + .58 * Math.max(0, Math.hypot(p.x, z) - .065) - plunge;
           if (collar > 0 && chin(i)) collar = -collar;
           atNeck[i] = collar <= .006;
           return Math.min(p.y - belt, collar);
