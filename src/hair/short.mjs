@@ -356,7 +356,7 @@ const fadeField = field => {
   const near = insideDistance(outline), steep = d => 1 + .5 * exp(-(((abs(atan2(d.x, d.z)) - 1.57) / .3) ** 2));
   return { ...field, outline, inside: d => near(d) * steep(d) };
 };
-const grade = (d, rim) => smoothstep(rim, .015, .48 + .39 * smoothstep(d.z, .06, .38));
+const grade = (d, rim) => smoothstep(rim, .14, .62 + .25 * smoothstep(d.z, .06, .38));
 const fadeBlend = d => smoothstep(d.y + .14 * max(0, d.z), .44, .78);
 const fadeSides = {
   count: 15900, seed: 47, even: 1, stray: .075, layers: [.92, 1.04],

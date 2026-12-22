@@ -135,7 +135,7 @@ function strand(body, fit, { root, end, arch = .1, lifts, tip, push, gap, wave, 
     // shoulder blades, as cloth does, so look to both sides as well.
     const beside = p.y < body.shoulder ? [-40, 0, 40] : [0];
     // The shoulders turn and rise under the hair. Leave them room.
-    const room = gap + 18 * exp(-(((p.y - body.shoulder + 25) / 65) ** 2));
+    const room = gap + (taut ? 18 : 5) * exp(-(((p.y - body.shoulder + 25) / 65) ** 2));
     least.push(p.y < body.top - 150 ? max(...beside.map(shift => body.clear(v(p.x + shift, p.y, p.z), push, room))) : 0);
     // No top covers the neck, so there a lock may hang close beside it.
     close.push(p.y < body.top - 150 && p.y > body.shoulder ? body.clear(p, push, min(gap, 14) + room - gap) : least[j - 1]);
@@ -438,13 +438,13 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
   // The hair that grows behind the ears ends on the shoulders, where the
   // lengths over it part to the front and the back. It covers the neck there.
   if (lengths.cards) for (const side of [-1, 1]) for (let j = 0; j < (low ? 3 : 8); j++) {
-    const turn = 2.03 + (low ? .2 : .07) * j + jitter(.03), out = side * sin(turn);
+    const turn = 1.87 + (low ? .24 : .09) * j + jitter(.03), out = side * sin(turn);
     locks.push({ ...sized({ width: 15, thickness: 3 }, side), spread: .5, key: 'under' + side, pace: .32, steps: 24,
       spec: { root: v(out, .02 + jitter(.05), cos(turn)).normalize(), end: v(out, -.34, cos(turn)).normalize(), arch: 0, lifts: [3.5, 6.5, 10],
         tip: from => {
           const p = v(from.x + side * (10 + jitter(8)), body.shoulder - 34 + 26 * random(), from.z + (j < 4 ? 10 : -6) + jitter(8));
-          return p.setY(min(from.y - 20, p.y + body.clear(p, upward, 32)));
-        }, push: v(side, 0, -.4).normalize(), gap: 11 } });
+          return p.setY(min(from.y - 20, p.y + body.clear(p, upward, 23)));
+        }, push: v(side, 0, 0), gap: 11 } });
   }
   if (tied) {
     // Comb the top section from the hairline to a tie, and let it fall as a
@@ -481,7 +481,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
       spec: { root: direction(.8 * x, .68 - .12 * s * s + jitter(.02)), end: v(1.25 * x + jitter(.03), low, 1).normalize(), arch: .12,
         lifts: [3, 7, 7 + jitter(1)], tip: from => v(from.x * 1.04, from.y - 28 - 24 * s * s + jitter(4), from.z + 5), push: forward, gap: 8 } });
   }
-  for (const { spec, scalp, steps = scalp ? 20 : 36, ...shape } of locks) {
+  for (const { spec, scalp, steps = scalp ? 20 : spec.wave ? 52 : 36, ...shape } of locks) {
     const hair = scalp ? crown : lengths, strandOf = scalp ? swept(fit, spec) : strand(body, fit, spec);
     if (hair.cards) {
       if (shape.facing && !low) shape.width *= tied ? .62 : .72;
