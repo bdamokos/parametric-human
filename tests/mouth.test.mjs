@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { articulate, FACIAL_EMOTIONS, planFacialExpression, sampleFacialExpression, VISEMES } from 'parametric-human/solvers';
+import { articulate, createTissueMotion, FACIAL_EMOTIONS, planFacialExpression, sampleFacialExpression, VISEMES } from 'parametric-human/solvers';
 import { band, body, depth, distance, named, seen, surface } from './support/mouth.mjs';
 
 test('fifteen speech shapes use contract targets and blend over an expression', () => {
@@ -95,6 +96,65 @@ for (const file of files) {
       }
       human.dispose();
     }
+  });
+
+  test(file + ' lips keep their contact on a breathing figure', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)), faces.at(-1));
+    const motion = createTissueMotion(human.lod.flat().filter(m => m.material.name === 'Human_skin'));
+    for (const viseme of ['PP', 'FF']) {
+      human.setPose(articulate({ [viseme]: 1 }, { expr_smile_duchenne: .7, jaw_open: .15 }));
+      motion.apply({ chest: .003, abdomen: .004, lift: .001 });
+      if (viseme === 'PP') for (const level of [0, 1]) assert.deepEqual(seen(human, level), ['skin']);
+      else if (named(human, 'LOD0_teeth')) {
+        const teeth = surface(named(human, 'LOD0_teeth')), lip = band(human, -14, 12, true).filter(p => Math.abs(p.x) < .009);
+        assert.ok(Math.min(...lip.map(p => distance(p, teeth))) < .5);
+        assert.ok(depth(band(human, -20, 12), teeth) < .5);
+      }
+    }
+    motion.dispose();
+    human.dispose();
+  });
+
+  test(file + ' light fades evenly from the front teeth to the throat', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)));
+    const teeth = named(human, 'LOD0_teeth');
+    if (!teeth) return human.dispose();
+    const chunks = ['skinning_vertex', 'roughnessmap_fragment', 'aomap_fragment'].map(name => '#include <' + name + '>\n').join('');
+    const shader = { uniforms: {}, vertexShader: chunks, fragmentShader: chunks };
+    teeth.material.onBeforeCompile(shader, {});
+    // The function is plain arithmetic, so it runs here as it does on the card.
+    const source = shader.fragmentShader.match(/float mouthLight\(\) \{([\s\S]*?)\n\}/)[1].replaceAll('float ', 'const ');
+    const light = new Function('vMouth', 'mouthOpening', 'mouthPlane', 'mix', 'smoothstep', `const { max, sqrt } = Math; ${source}`);
+    const mix = (a, b, t) => a + (b - a) * t, step = (a, b, x) => (x = Math.min(1, Math.max(0, (x - a) / (b - a)))) * x * (3 - 2 * x);
+    const head = human.bones.head, p = new Vector3(), bind = head.matrixWorld.clone().invert().premultiply(human.skeleton.boneInverses[human.skeleton.bones.indexOf(head)].clone().invert());
+    for (const morphs of [{ expr_smile_duchenne: 1, expr_lip_part: .6 }, { expr_smile_social_l: .8, expr_smile_social_r: .8, expr_lip_part: .5 }, articulate({ DD: 1 }).morphs]) {
+      human.setPose({ morphs });
+      const { mouthOpening, mouthPlane, toMouth } = shader.uniforms;
+      const at = (...v) => light({ x: v[0], y: v[1], z: v[2] }, mouthOpening.value, mouthPlane.value, mix, step);
+      const crowns = Array.from({ length: teeth.geometry.attributes.position.count }, (_, i) =>
+        teeth.getVertexPosition(i, p).applyMatrix4(teeth.matrixWorld).applyMatrix4(bind).applyMatrix4(toMouth.value).toArray());
+      for (const v of crowns) {
+        const here = at(...v);
+        if (v[1] < 8 && Math.abs(v[0]) < 16) assert.ok(here > .6, 'a dark front tooth ' + [v, here]);
+        for (const [x, y, z] of [[.5, 0, 0], [0, .5, 0], [0, 0, .5]]) assert.ok(Math.abs(at(v[0] + x, v[1] + y, v[2] + z) - here) < .06, 'a step at ' + v);
+      }
+      assert.ok(at(0, 55, 0) < .15, 'a bright throat');
+    }
+    human.dispose();
+  });
+
+  test(file + ' the light mouth moves like the detailed one', async () => {
+    const base = await loadHuman(join(folder, file));
+    const [full, light] = [{}, { quality: 'low' }].map(options => assembleHuman(base, options));
+    for (const entry of [articulate({ aa: 1 }), { morphs: { jaw_open: 1 } }, articulate({ DD: 1 }), articulate({ TH: 1 })]) {
+      const [a, b] = [full, light].map(human => {
+        human.setPose(entry);
+        return surface(named(human, 'LOD1_mouth')).points;
+      });
+      assert.ok(Math.max(...a.map((p, i) => p.distanceTo(b[i]) * 1000)) < 5, JSON.stringify(entry));
+    }
+    full.dispose();
+    light.dispose();
   });
 
   test(file + ' cheeks, lower lip and jaw move apart from each other', async () => {

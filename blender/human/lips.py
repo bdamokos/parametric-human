@@ -258,6 +258,26 @@ def targets(ctx):
         ctx.expression[name] += stretch*(np.linalg.norm(ctx.expression[name][lower], axis=1).max()/wide)
     drop = jaw[c.ids]
     out = {}
+    corner = smooth(.62, .97, abs(c.across))
+
+    # A smile stretches the lips flat over the teeth. The upper one turns thin
+    # and the corners travel up and back.
+    near = lip.near(14, 30)
+    for name, share in (('smile', 1), ('expr_smile_duchenne', 1), ('expr_smile_social_l', smooth(-.3, .5, c.across)),
+                        ('expr_smile_social_r', smooth(.3, -.5, c.across))):
+        move = lip.roll(zero, 24, 1, near*soft*share)
+        move = lip.roll(move, 8, -1, near*soft*share)
+        move = lip.meet(move)
+        move += lip.push(near*share, wide=.055)+lip.push(near*lip.top*share, forward=-2.4*lip.body(4))+lip.push(near*corner*share, forward=-1.6, up=1.5)
+        ctx.expression[name] += lip.full(move)
+
+    # Drawn together and forward, like the neck of a pouch. The jaw opens it.
+    near, wide = lip.near(12, 34), lip.near(14, 46)
+    move = lip.push(near, forward=6.4*(.45+.55*soft))
+    move += lip.push(wide, wide=-.49)+lip.push(near, up=-1.1*middle)
+    move = lip.roll(move, -10, 1, near*soft)
+    move = lip.roll(move, -12, -1, near*soft)
+    ctx.expression['expr_lip_pucker'] = lip.full(lip.meet(move))
 
     # Undo what the jaw does to the lips. The runtime scales it to the opening.
     gap = lip.column(drop, 1)-lip.column(drop, -1)
@@ -267,8 +287,9 @@ def targets(ctx):
     # The lower lip slides back under the upper teeth. The jaw makes room.
     part = .21
     lower, upper = lip.near(16, 30), lip.near(12, 24)
-    move = lip.roll(zero, 38, -1, lower*middle)
-    move += lip.push(lower*lip.low*middle, forward=-5.6, up=1.2)
+    move = lip.roll(zero, 54, -1, lower*middle)
+    move += lip.push(lower*lip.low*middle, forward=-6.6, up=1.2)
+    move += lip.push(lower*corner, up=1.8)
     move += lip.push(upper*lip.top*soft, forward=.6, up=2.6)
     move = lip.roll(move, -10, 1, upper*soft)
     move += part*(gap*(.74*lip.low-.26*lip.top)[:, None]*near)
@@ -304,22 +325,23 @@ def targets(ctx):
     # Air behind one cheek, or both drawn in between the rows of teeth.
     skin = normals(ctx.source, ctx.rest)[c.ids]
     seam = p[lip.ring[-1]].mean(axis=0)
-    corner = abs(p[lip.ring[1], 0]).max()
+    reach = abs(p[lip.ring[1], 0]).max()
     outside = ~c.inside
     for s, side in (('l', 1), ('r', -1)):
-        away = (p/k-[side*(corner/k+17), seam[1]/k+27, seam[2]/k-1])/[30, 39, 33]
-        mask = smooth(1.12, .10, np.linalg.norm(away, axis=1))*smooth(-.2, .25, p[:, 0]*side/corner)
+        away = (p/k-[side*(reach/k+13), seam[1]/k+20, seam[2]/k+4])/[25, 31, 28]
+        mask = smooth(1.12, .10, np.linalg.norm(away, axis=1))*smooth(-.2, .25, p[:, 0]*side/reach)
         side_of = smooth(-.25, .55, c.across*side)
         direction = .5*skin*np.where(outside, 1, -1)[:, None]+.5*np.array([side*.93, -.36, 0])
         move = direction*(12*mask*k)[:, None]
+        # The lips hold the air in.
         rim = lip.near(12, 26)*side_of
-        move += lip.push(rim, forward=1.5*lip.body(6))
-        move = lip.roll(move, -9, 1, rim*soft)
-        move = lip.roll(move, -9, -1, rim*soft)
+        move += lip.push(rim, forward=-.5*soft, wide=-.03)
+        move = lip.roll(move, 20, 1, rim*lip.body(3))
+        move = lip.roll(move, 22, -1, rim*lip.body(3))
         out['expr_cheek_puff_'+s] = lip.full(lip.meet(move))
-    away = np.column_stack((abs(p[:, 0]), p[:, 1:]))/k-[corner/k+18, seam[1]/k+28, seam[2]/k+1]
+    away = np.column_stack((abs(p[:, 0]), p[:, 1:]))/k-[reach/k+18, seam[1]/k+28, seam[2]/k+1]
     hollow = np.linalg.norm(away/[24, 29, 27], axis=1)
-    mask = smooth(1.1, .05, hollow)*smooth(0, .3, abs(p[:, 0])/corner)
+    mask = smooth(1.1, .05, hollow)*smooth(0, .3, abs(p[:, 0])/reach)
     direction = np.column_stack((-.94*np.sign(p[:, 0]), .30+0*p[:, 0], 0*p[:, 0]))
     move = direction*(9*mask*k)[:, None]
     near, wide = lip.near(16, 30), lip.near(20, 40)

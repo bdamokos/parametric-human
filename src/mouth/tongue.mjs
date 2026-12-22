@@ -7,25 +7,25 @@ import { releaseShared, shareGeometry } from '../geometry.mjs';
 import { smooth } from './lips.mjs';
 
 const { abs, max, min, hypot } = Math;
-const YIELD = 2.6; // mm
+const YIELD = 2.6, SLIDE = 1.2; // mm
 const CHAIN = ['tongue_01', 'tongue_02', 'tongue_03', 'tongue_04'];
 
 // Joints from the root to the tip as [backwards from the upper incisors, up from
 // their edge] in mm. `touch` places the back of the tongue at one point of the
-// curve that far below the roof of the mouth. `free` postures ride on the jaw,
-// the others are held to the skull. Articulation places follow Ladefoged and
+// curve that far below the roof of the mouth. A `free` posture rides on the jaw by
+// that share, the others are held to the skull. Articulation places follow Ladefoged and
 // Johnson, A Course in Phonetics.
 export const postures = {
-  dental: { path: [[60, -9], [42, -1], [24, -1.4], [8, -4.6], [-4.4, -3]], touch: [4, 1.9, 1.5] },
-  alveolar: { path: [[61, -9], [46, -.5], [30.5, 1.6], [17.8, 4.6], [10.8, 9]], touch: [4, 0] },
+  dental: { path: [[60, -9], [42, -1], [25, -1.6], [10, -4.8], [-2.6, -3.2]], touch: [4, 2.2, 1.5] },
+  alveolar: { path: [[61, -9], [45, -2], [29, -2], [15, -1], [8, 5.6]], touch: [4, 0] },
   sibilant: { path: [[61, -9], [46, .5], [30.5, 4.6], [16.8, 8.4], [9.6, 5]], touch: [3, 1.1] },
   postalveolar: { path: [[62, -8.5], [47.5, 1.5], [32.5, 8], [20.5, 10.6], [12.6, 6.4]], touch: [3, 1.6] },
   palatal: { path: [[60, -8], [45, 4.4], [29.5, 9.6], [16.8, 3.4], [9, -1.8]], touch: [2, 2] },
   velar: { path: [[63, -5], [47, 8], [31.5, 3], [19, -2.6], [11.4, -4.6]], touch: [1, 0] },
   retroflex: { path: [[62, -9], [47.5, -1.5], [32, -1.6], [19.4, 4.2], [22.4, 14.4]], touch: [4, 0] },
-  low: { path: [[63, -11], [48.5, -6.4], [31, -6.8], [17.2, -6.6], [9.4, -5.4]], free: true },
+  low: { path: [[63, -11], [48.5, -6.4], [31, -6.8], [17.2, -6.6], [9.4, -5.4]], free: 1 },
   back: { path: [[65, -6], [51.5, 4.4], [35, .4], [21, -4.6], [13.2, -5.4]] },
-  out: { path: [[54, -8], [33, -1.6], [11, -1.4], [-8, -3.4], [-18.5, -8.6]] },
+  out: { path: [[54, -8], [33, -1.6], [11, -1.4], [-8, -3.4], [-18.5, -8.6]], free: .25 },
 };
 
 // Joints and mesh stay together through a rigid move: turn the rest direction
@@ -43,7 +43,7 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
   const segments = CHAIN.map((_, k) => ({ at: line[k], dir: [line[k + 1][0] - line[k][0], line[k + 1][1] - line[k][1]] }));
   const full = segments.reduce((sum, { dir }) => sum + hypot(...dir), 0);
   const roof = a => maps.upper.edge.at(0, a);
-  const shapes = Object.fromEntries(Object.entries(postures).map(([name, { path, touch, free }]) => {
+  const shapes = Object.fromEntries(Object.entries(postures).map(([name, { path, touch, free = 0 }]) => {
     const own = path.map(p => p.slice());
     if (touch) {
       const [k, gap, a = own[k][0]] = touch, height = roof(a);
@@ -119,9 +119,9 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
     for (const name in posture) {
       const w = posture[name] * share, { path, free } = shapes[name];
       if (w) path.forEach((p, k) => {
-        const q = free ? onJaw(p) : p;
-        points[k][0] += w * q[0];
-        points[k][1] += w * q[1];
+        const q = onJaw(p);
+        points[k][0] += w * (p[0] + free * (q[0] - p[0]));
+        points[k][1] += w * (p[1] + free * (q[1] - p[1]));
       });
     }
     // The root hangs on the jaw, whatever the front of the tongue does.
@@ -168,18 +168,27 @@ export function createTongue({ figure, info, rests, posed, toMouth, frame, maps,
         let nx = x, ny = y, nz = z;
         const side = x < 0 ? -1 : 1, room = wall(walls.upper, y);
         const roof = ridges.upper.at(x, y);
-        if (y > 3 && abs(x) > room && z > roof + YIELD) nx = side * room;
-        const top = nx === x ? roof : maps.upper.edge.at(nx, y);
-        if (nz > top - .05) nz = top - .05;
+        // Between the two it slides over, so that slow speech stays smooth.
+        const aside = smooth(3, 6, y) * smooth(room - 3, room, abs(x)) * smooth(YIELD - SLIDE, YIELD + SLIDE, z - roof);
+        nz = min(z, roof - .05 || z);
+        if (aside) {
+          const free = side * min(abs(x), room), beside = maps.upper.edge.at(free, y);
+          nx += aside * (free - x);
+          nz += aside * (min(z, beside - .05 || z) - nz);
+        }
         const [oy, oz] = own(y, nz), low = wall(walls.lower, oy);
         let bed = oy < 52 ? ridges.lower.at(nx, oy) : NaN;
-        if (oy > 3 && abs(nx) > low && oz < bed - YIELD) {
-          nx = side * low;
-          bed = maps.lower.edge.at(nx, oy);
+        const inwards = smooth(3, 6, oy) * smooth(low - 3, low, abs(nx)) * smooth(YIELD - SLIDE, YIELD + SLIDE, bed - oz);
+        if (inwards) {
+          const free = side * min(abs(nx), low), floor = maps.lower.edge.at(free, oy);
+          nx += inwards * (free - nx);
+          bed += inwards * (max(floor, -9) - bed) || 0;
         }
-        if (bed > -7 && oz < bed + .05) {
-          ny -= s * (bed + .05 - oz);
-          nz += c * (bed + .05 - oz);
+        // The floor of the mouth is as soft as the tongue.
+        const rise = (bed + .05 - oz) * smooth(-9, -5, bed);
+        if (rise > 0) {
+          ny -= s * rise;
+          nz += c * rise;
         }
         const i = 3 * ids[v];
         let dx = nx - wide, dy = 0, dz = 0;

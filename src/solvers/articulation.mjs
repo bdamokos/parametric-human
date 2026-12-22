@@ -8,20 +8,20 @@ const shape = (morphs, tongue = {}) => Object.freeze({
 // Names of the 15 visemes that audio-driven lip-sync tools commonly emit.
 export const VISEMES = Object.freeze({
   sil: shape({}),
-  PP: shape({ lip_seal: 1, lip_press: .3, jaw_open: .05 }),
-  FF: shape({ lip_tuck: 1, upper_lip_raise_l: .14, upper_lip_raise_r: .14 }),
-  TH: shape({ jaw_open: .16, lip_part: .3, lower_lip_depress: .34 }, { dental: 1 }),
-  DD: shape({ jaw_open: .12, lip_part: .4, lower_lip_depress: .2 }, { alveolar: 1 }),
+  PP: shape({ lip_seal: 1, lip_press: .35, lip_roll: .8, jaw_open: .05 }),
+  FF: shape({ lip_tuck: 1, upper_lip_raise_l: .1, upper_lip_raise_r: .1 }),
+  TH: shape({ jaw_open: .17, lip_part: .3, lower_lip_depress: .34, upper_lip_raise_l: .14, upper_lip_raise_r: .14 }, { dental: 1 }),
+  DD: shape({ jaw_open: .06, lip_part: .4, lower_lip_depress: .3 }, { alveolar: 1 }),
   kk: shape({ jaw_open: .18, lip_part: .35, lower_lip_depress: .1 }, { velar: 1 }),
   CH: shape({ lip_funnel: .7 }, { postalveolar: 1 }),
   SS: shape({ lip_stretch: .16, upper_lip_raise_l: .16, upper_lip_raise_r: .16, lower_lip_depress: .5 }, { sibilant: 1 }),
-  nn: shape({ jaw_open: .1, lip_part: .35, lower_lip_depress: .12 }, { alveolar: 1 }),
+  nn: shape({ jaw_open: .07, lip_part: .35, lower_lip_depress: .22 }, { alveolar: 1 }),
   RR: shape({ jaw_open: .08, lip_funnel: .34, lip_pucker: .2 }, { retroflex: .72 }),
   aa: shape({ jaw_open: .42, lip_part: .2 }, { low: 1 }),
   E: shape({ jaw_open: .22, lip_stretch: .25, lip_part: .2, lower_lip_depress: .15 }, { palatal: .45 }),
-  I: shape({ jaw_open: .08, lip_stretch: .5, lip_part: .3, lower_lip_depress: .3 }, { palatal: 1 }),
-  O: shape({ jaw_open: .26, lip_funnel: .5, lip_pucker: .35 }, { back: .8 }),
-  U: shape({ jaw_open: .06, lip_pucker: .9, lip_funnel: .12 }, { back: 1 }),
+  I: shape({ jaw_open: .03, lip_stretch: 1, smile_social_l: .14, smile_social_r: .14, lip_part: .3, lower_lip_depress: .36 }, { palatal: 1 }),
+  O: shape({ jaw_open: .3, lip_seal: .16, lip_funnel: .3, lip_pucker: .72 }, { back: .8 }),
+  U: shape({ jaw_open: .08, lip_pucker: 1, lip_funnel: .06 }, { back: 1 }),
 });
 
 function add(into, from, share) {

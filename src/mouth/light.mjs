@@ -6,23 +6,25 @@ import { Vector2, Vector4 } from 'three';
 
 const INSIDE = ['Human_teeth', 'Human_gums', 'Human_tongue', 'Human_throat', 'Human_mouth'];
 
-// Pale teeth would shine out of a dark mouth, so they fade a little faster.
-const share = depth => `#define DEPTH ${depth}
-uniform vec4 mouthOpening; uniform vec2 mouthPlane; varying vec4 vMouth;
+// The front teeth stand in the light of the room. Behind them the opening
+// narrows it, and the dark sets in gradually over the row.
+const share = `uniform vec4 mouthOpening; uniform vec2 mouthPlane; varying vec4 vMouth;
 float mouthLight() {
   // The opening leans back with the lower lip.
   float back = vMouth.y - mouthPlane.x - mouthPlane.y * (vMouth.z - mouthOpening.y);
-  if (back <= 0.0) return 1.0;
-  vec2 low = mouthOpening.xy - mouthOpening.zw - vMouth.xz, high = mouthOpening.xy + mouthOpening.zw - vMouth.xz;
-  vec2 seen = 0.5 * (high / sqrt(high * high + back * back) - low / sqrt(low * low + back * back));
-  return pow(max(0.0, seen.x * seen.y), DEPTH);
+  float left = mouthOpening.z + mouthOpening.x - vMouth.x, right = mouthOpening.z - mouthOpening.x + vMouth.x;
+  float top = mouthOpening.w + mouthOpening.y - vMouth.z, low = mouthOpening.w - mouthOpening.y + vMouth.z;
+  float deep = max(back, 1.0) * max(back, 1.0);
+  float across = 0.5 * (left / sqrt(left * left + deep) + right / sqrt(right * right + deep));
+  float along = 0.5 * (top / sqrt(top * top + deep) + low / sqrt(low * low + deep));
+  return mix(1.0, max(0.0, across * along), smoothstep(1.0, 26.0, back));
 }`;
 
 export function lightMouth(figure, toMouth, levels) {
   const opening = { value: new Vector4(0, 0, 20, 2) }, plane = { value: new Vector2(-2, 0) }, matrix = { value: toMouth.clone() };
   const head = { value: figure.skeleton.bones.indexOf(figure.bones.head) };
   function patch(material, lining) {
-    const before = material.onBeforeCompile, teeth = material.name === 'Human_teeth', key = (lining ? 'lining:' : teeth ? 'teeth:' : 'mouth:') + before.toString();
+    const before = material.onBeforeCompile, key = (lining ? 'lining:' : 'mouth:') + before.toString();
     material.userData.mouth = { opening: opening.value, plane: plane.value, toMouth: matrix.value };
     material.onBeforeCompile = (shader, renderer) => {
       before.call(material, shader, renderer);
@@ -38,7 +40,7 @@ export function lightMouth(figure, toMouth, levels) {
           #else
             vMouth = vec4((toMouth * vec4(transformed, 1.0)).xyz, 1.0);
           #endif`));
-      shader.fragmentShader = share(teeth ? '1.25' : '0.8') + '\n' + shader.fragmentShader
+      shader.fragmentShader = share + '\n' + shader.fragmentShader
         .replace('#include <roughnessmap_fragment>', lining ? `
           float lining = smoothstep(-3.0, -7.0, vMouth.w);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.44, 0.135, 0.115), lining);
@@ -47,11 +49,11 @@ export function lightMouth(figure, toMouth, levels) {
           {
             float seen = mouthLight();
             ${lining ? 'seen = mix(1.0, seen, smoothstep(-1.0, -5.0, vMouth.w));' : ''}
-            float direct = pow(seen, 0.7);
+            float direct = pow(seen, 0.8);
             // What the walls throw back is red.
-            vec3 around = vec3(seen) + (1.0 - seen) * (seen * vec3(0.55, 0.12, 0.09) + vec3(0.05, 0.012, 0.009));
+            vec3 around = vec3(seen) + (1.0 - seen) * (seen * vec3(0.55, 0.12, 0.09) + vec3(0.08, 0.02, 0.016));
             reflectedLight.directDiffuse *= direct;
-            reflectedLight.directSpecular *= direct;
+            reflectedLight.directSpecular *= direct${lining ? ' * mix(1.0, 0.2, smoothstep(0.5, -5.0, vMouth.w))' : ''};
             reflectedLight.indirectDiffuse *= around;
             reflectedLight.indirectSpecular *= seen;
             #ifdef USE_CLEARCOAT

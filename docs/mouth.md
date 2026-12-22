@@ -57,7 +57,7 @@ Where the tongue meets a tooth, the palate or the floor, it flattens against it.
 | Viseme | Sounds | Lips and jaw | Tongue |
 | --- | --- | --- | --- |
 | `sil` | silence | At rest | At rest |
-| `PP` | p, b, m | `expr_lip_seal`, light `expr_lip_press` | At rest |
+| `PP` | p, b, m | `expr_lip_seal`, rolled in and pressed | At rest |
 | `FF` | f, v | `expr_lip_tuck` | At rest |
 | `TH` | th | Slightly open, lower lip down | `dental` |
 | `DD` | t, d | Slightly open | `alveolar` |

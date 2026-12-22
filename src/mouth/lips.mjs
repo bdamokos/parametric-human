@@ -107,7 +107,7 @@ export function prepareLips(mesh, positions, names, toMouth, lod) {
   for (let i = 0; i < distance.length; i++) distance[i] = chartAt(uv1, i)?.[0] ?? 99;
   mesh.geometry.setAttribute('lipDistance', new BufferAttribute(distance, 1));
   const level = {
-    mesh, chart, rest, deltas, place, top, n, position, base: position.array.slice(),
+    mesh, chart, rest, deltas, place, top, n, base: position.array.slice(),
     points: new Float64Array(3 * n), shift: new Float64Array(3 * n), profile: new Float64Array(3 * 2 * COLUMNS * K),
     fit: null, open: new Float64Array(COLUMNS), x: new Float64Array(COLUMNS), height: new Float64Array(COLUMNS),
   };
@@ -269,8 +269,10 @@ export function solveLips(level, weights, jaw, maps) {
       const upper = inside(maps.upper, -1, x, a, h);
       let ahead = 0;
       if (upper) {
-        if (w0(top[v]) && upper.away < upper.forward) shift[q + 2] -= min(3, upper.away);
-        else ahead = min(4, upper.forward);
+        // Under the edge or in front of it, whichever is closer.
+        const under = w0(top[v]) ? smooth(-.8, .8, upper.forward - upper.away) : 0;
+        if (under) shift[q + 2] -= under * min(3, upper.away);
+        ahead = (1 - under) * smooth(0, .7, upper.away) * min(4, upper.forward);
       }
       const [a1, h1] = own(a, h), lower = inside(maps.lower, 1, x, a1, h1);
       if (lower && lower.forward < 6 && !w0(1 - top[v])) ahead = max(ahead, lower.forward);
@@ -294,7 +296,9 @@ const w0 = top => top < .5;
 
 // Add the solved shift to the rest shape. The morph targets go on top.
 export function writeLips(level, linear) {
-  const { chart: { ids }, position, base, shift } = level, { array } = position, m = linear.elements;
+  // Another layer may have given the mesh its own copy of the positions.
+  const { position } = level.mesh.geometry.attributes;
+  const { chart: { ids }, base, shift } = level, { array } = position, m = linear.elements;
   let first = Infinity, last = -1;
   for (let v = 0; v < ids.length; v++) {
     const x = shift[3 * v], y = shift[3 * v + 1], z = shift[3 * v + 2], i = 3 * ids[v];

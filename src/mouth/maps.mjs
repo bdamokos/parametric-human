@@ -87,7 +87,7 @@ class Rim {
   }
 }
 
-export function heightMap(parts, toMouth, headIndex) {
+export function heightMap(parts, toMouth, headIndex, tongue) {
   const maps = {};
   for (const [jaw, sign] of [['upper', -1], ['lower', 1]]) {
     maps[jaw] = {
@@ -99,16 +99,22 @@ export function heightMap(parts, toMouth, headIndex) {
   const p = new Vector3(), rim = maps.upper.rim = new Rim();
   for (const { mesh, positions } of parts) {
     const { index, attributes: { skinIndex, skinWeight } } = mesh.geometry, count = positions.length / 3;
-    const points = new Float32Array(positions.length), upper = new Uint8Array(count);
+    const points = new Float32Array(positions.length), upper = new Uint8Array(count), moving = new Uint8Array(count);
     for (let i = 0; i < count; i++) {
       p.fromArray(positions, 3 * i).applyMatrix4(toMouth).toArray(points, 3 * i);
       let share = 0;
-      for (let j = 0; j < 4; j++) if (skinIndex.getComponent(i, j) === headIndex) share += skinWeight.getComponent(i, j);
+      for (let j = 0; j < 4; j++) {
+        const joint = skinIndex.getComponent(i, j), w = skinWeight.getComponent(i, j);
+        if (joint === headIndex) share += w;
+        if (w && tongue.includes(joint)) moving[i] = 1;
+      }
       upper[i] = share > .5;
     }
     const pick = (i, axes) => axes.map(a => points[3 * i + a]);
     for (let f = 0; f < index.count; f += 3) {
       const ids = [index.getX(f), index.getX(f + 1), index.getX(f + 2)], own = maps[upper[ids[0]] ? 'upper' : 'lower'];
+      // A merged mouth holds the tongue too, and that meets the rest.
+      if (ids.some(i => moving[i])) continue;
       // Of the soft parts only the veil counts, as the end of the palate.
       const soft = mesh.material.name === 'Human_throat';
       if (soft && ids.some(i => points[3 * i + 2] < 3 || points[3 * i + 1] > 64)) continue;
