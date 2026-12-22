@@ -646,7 +646,7 @@ function knitScarf(context) {
       return point(spread(t, u), y(t) + skew(u) * t, middle(i, u) + (front ? half : -half) * edge);
     };
     const shape = sheet(rows, ring, at, (i, j) => [(j + .5) / ribs, i / (rows - 1) * drop / (stitches * stitch)], { closeColumns: true });
-    const anchors = cloth.anchors({ rows: 9, columns: 4, at: (t, u) => at(Math.round(t * (rows - 1)), Math.round(u * across)) });
+    const anchors = cloth.anchors({ rows: 12, columns: 7, at: (t, u) => at(Math.round(t * (rows - 1)), Math.round(u * across)) });
     cloth.add('knit', shape, anchors, k => [Math.floor(k / (ring + 1)) / (rows - 1), min(k % (ring + 1), ring - k % (ring + 1)) / across]);
 
     // Knotted bundles of yarn along the cast-off edge.
