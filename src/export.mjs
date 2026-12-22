@@ -252,7 +252,7 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     if (!inputs.has(name)) throw new RangeError('Unknown OpenPBR parameter ' + name);
     const vector = /_color$|radius_scale$/.test(name);
     if (value?.isTexture) return texture(value, vector || /normal$/.test(name) ? 'rgb' : 'r', vector ? [1, 1, 1] : 1);
-    if (value?.map) return texture(value.map, value.channels ?? (vector ? 'rgb' : 'r'), value.value ?? (vector ? [1, 1, 1] : 1));
+    if (value?.map?.isTexture) return texture(value.map, value.channels ?? (vector ? 'rgb' : 'r'), value.value ?? (vector ? [1, 1, 1] : 1));
     return vector ? rgb(value) : value;
   }
   function relief({ map, scale = 1, mid = .5, channels = 'r' }) {
@@ -335,7 +335,7 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     // Clear parts that opt out of shadows let light through to what is behind
     // them. Anything solid shades the figure, whatever WebGL could afford.
     if (!mesh.castShadow && (material.transparent || material.transmission)) part.casts_shadow = false;
-    if (detailed && film?.displacement) part.displacement = relief(film.displacement);
+    if (detailed && film?.displacement) part.displacement = [film.displacement].flat().map(relief);
     if (strands && first && film?.strands) {
       const sets = typeof film.strands === 'function' ? film.strands(human) : film.strands;
       if (sets) part.strands = [sets].flat().map(set => strandSet(mesh, set, surface, triangles));

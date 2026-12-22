@@ -117,7 +117,7 @@ Attach it to the mesh it belongs to, in a plugin or in your own code. The export
 mesh.userData.film = {
   // OpenPBR inputs that replace or add to the material.
   surface: { subsurface_weight: .4, subsurface_radius: .003, coat_weight: 1 },
-  // Relief in metres along the normal.
+  // Relief in metres along the normal, or a list of them to add up.
   displacement: { map: texture, scale: .0004, mid: .5 },
   // Curves drawn instead of the mesh, in metres.
   strands: human => ({ space: 'world', points, counts, radius: [.00004, .00001], melanin: .8, roughness: .28 }),
@@ -132,6 +132,7 @@ mesh.userData.film = {
 - With `space: 'world'` the points are final. With `space: 'bind'` they lie on the unposed mesh and follow it, by `skinIndex` and `skinWeight` per point or else with the triangle under the root.
 - Colour strands with `melanin` from 0 to 1, or with `color`: one colour, one per strand or one per point.
 - Each of the `meshes` can have a `userData.film` of its own. The function runs once per export, even if several live meshes share it.
+- A `skinZone` attribute on the body, four numbers per vertex, varies the skin: the first scales the depth of the pores, the third makes the surface oilier, from −1 for dry.
 - `material.userData.role` set to `skin`, `sclera`, `iris`, `cornea`, `tears`, `teeth` or `mucosa` gives any material the light scattering of that tissue.
 - An unknown name in `surface` throws an error.
 

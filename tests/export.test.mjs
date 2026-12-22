@@ -53,20 +53,22 @@ test('a mesh nobody here knows keeps its material, textures and film details', (
   const human = assembleHuman(syntheticHuman());
   const map = new DataTexture(new Uint8Array([10, 20, 30, 255, 40, 50, 60, 128]), 1, 2);
   map.colorSpace = SRGBColorSpace;
+  const folds = new DataTexture(new Uint8Array(4), 1, 1);
   const material = new MeshPhysicalMaterial({ name: 'Visor', color: '#808080', map, alphaTest: .3, roughness: .2, transmission: .9,
     thickness: .01, ior: 1.6, sheen: .4, sheenColor: new Color(1, .5, .25), clearcoat: .7 });
   const visor = new Mesh(new BoxGeometry(.2, .1, .02), material);
   visor.name = 'visor';
-  visor.userData.film = { surface: { subsurface_weight: .3, coat_ior: 1.4 }, displacement: { map, scale: .001 } };
+  visor.userData.film = { surface: { subsurface_weight: .3, subsurface_radius_scale: [1, .3, .2], coat_ior: 1.4 }, displacement: [{ map, scale: .001 }, { map: folds, scale: .002, mid: 0 }] };
   human.bones.head.add(visor);
   const description = describeFigure(human), mesh = find(description, 'visor'), { surface, alpha } = description.materials[mesh.material];
   assert.ok(farthest(visor, mesh) < 1e-6);
   assert.deepEqual(alpha, { mode: 'mask', cutoff: .3 });
   assert.deepEqual([surface.transmission_weight, surface.specular_ior, surface.fuzz_weight, surface.coat_weight], [.9, 1.6, .4, .7]);
   assert.deepEqual(surface.fuzz_color, [1, .5, .25]);
-  assert.deepEqual([surface.subsurface_weight, surface.coat_ior], [.3, 1.4]);
+  assert.deepEqual([surface.subsurface_weight, surface.subsurface_radius_scale, surface.coat_ior], [.3, [1, .3, .2], 1.4]);
   assert.equal(surface.geometry_opacity.channels, 'a');
-  assert.equal(mesh.displacement.value, .001);
+  assert.deepEqual(mesh.displacement.map(({ value, mid }) => [value, mid]), [[.001, .5], [.002, 0]]);
+  assert.notEqual(mesh.displacement[0].texture, mesh.displacement[1].texture);
   const texture = description.textures[surface.base_color.texture];
   assert.equal(texture.color_space, 'srgb');
   assert.deepEqual([...texture.data], [...map.image.data]);
@@ -108,7 +110,7 @@ test('film meshes stand in for the live ones, once, where their owner put them',
   // A thin wall would let light through without bending it.
   assert.deepEqual([cornea.role, cornea.surface.specular_ior, cornea.surface.geometry_thin_walled], ['cornea', 1.3375, false]);
   assert.equal(description.materials[find(description, 'lining').material].role, 'mucosa');
-  assert.equal(find(description, 'lining').displacement.value, .0002);
+  assert.equal(find(description, 'lining').displacement[0].value, .0002);
   const plain = describeFigure(human, { film: false });
   assert.ok(live.every(mesh => find(plain, mesh.name)) && !find(plain, 'lens'));
 });

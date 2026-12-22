@@ -441,27 +441,27 @@ def picture(folder, ref, soft=False):
         image.scale(128, 128)
         image.pack()
         return image
-    if ref['path'].endswith('.png'):
-        image = bpy.data.images.load(key)
-    else:
-        w, h, size = ref['width'], ref['height'], len(ref['channels'])
-        raw, pixels = np.fromfile(key, np.float32).reshape(-1, size), np.ones((w*h, 4), np.float32)
-        pixels[:, :size] = raw
-        image = bpy.data.images.new(key, w, h, float_buffer=True)
-        image.pixels.foreach_set(pixels.ravel())
+    flat = not ref['path'].endswith('.png')
+    image = bpy.data.images.new(key, ref['width'], ref['height'], float_buffer=True) if flat else bpy.data.images.load(key)
     image.name = key
     image.colorspace_settings.name = 'sRGB' if ref['color_space'] == 'srgb' else 'Non-Color'
     image.alpha_mode = 'CHANNEL_PACKED'
+    if flat:
+        # Last, because a new colour space empties the image.
+        raw = np.fromfile(key, np.float32).reshape(-1, len(ref['channels']))
+        pixels = np.ones((len(raw), 4), np.float32)
+        pixels[:, :raw.shape[1]] = raw
+        image.pixels.foreach_set(pixels.ravel())
     return image
 
 
 class Surface(Graph):
     """An OpenPBR surface from the folder as a Principled BSDF."""
 
-    def __init__(self, folder, spec, level, pixel, tint=None, displacement=None):
+    def __init__(self, folder, spec, level, pixel, tint=None, displacement=None, zones=False):
         super().__init__(spec['name'])
         self.folder, self.spec, self.level, self.pixel = folder, spec, level, pixel
-        self.surface, self.heights, self.oil = spec['surface'], [], None
+        self.surface, self.heights, self.oil, self.zones = spec['surface'], [], None, zones
         self.shader = self.tree.nodes.get('Principled BSDF')
         self.wire(tint)
         bump = spec.get('bump')
@@ -470,7 +470,7 @@ class Surface(Graph):
             self.heights.append(self.relief(bump))
             for link in self.shader.inputs['Normal'].links:
                 self.tree.links.remove(link)
-        for use in (displacement, spec.get('displacement')):
+        for use in (*(displacement or ()), spec.get('displacement')):
             if use and level['relief'] != 'map':
                 self.heights.append(self.relief(use))
         if self.heights:
@@ -603,8 +603,13 @@ class Surface(Graph):
 
         Everything is placed on the unposed skin in metres, so it stays put
         while the figure moves: blotches of blood and pigment, small bumps
-        and folds, and pores about a millimetre apart."""
-        at = self.attribute('rest', 'Vector')
+        and folds, and pores about a millimetre apart.
+
+        A `skinZone` attribute says where: the depth of its pores, a share for
+        its furrows and how much oilier than average it is."""
+        at, zone = self.attribute('rest', 'Vector'), None
+        if self.zones:
+            zone = self.node('SeparateXYZ', {0: self.attribute('skinZone', 'Vector')}).outputs
         patch, spot = self.noise(at, 34, 3), self.noise(at, 260, 3, .6)
         red = self.ramp(patch, .3, .7, -1, 1, smooth=False)
         base = self.vector('MULTIPLY', base, self.node('CombineXYZ', {
@@ -613,10 +618,12 @@ class Surface(Graph):
         base = self.vector('SCALE', base, self.ramp(spot, .25, .75, .93, 1.05, smooth=False))
         rough = self.math('ADD', rough, self.ramp(self.noise(at, 700, 2), .2, .8, -.07, .07, smooth=False))
         self.oil = self.ramp(self.noise(at, 55, 3), .3, .7, .35, .7)
+        if zone:
+            self.oil = self.math('MULTIPLY', self.oil, self.math('ADD', zone[2], 1))
         pores = self.node('TexVoronoi', {'Vector': at, 'Scale': 950, 'Randomness': 1}).outputs['Distance']
         cells = self.node('TexVoronoi', {'Vector': at, 'Scale': 1500, 'Randomness': 1}, feature='DISTANCE_TO_EDGE').outputs['Distance']
         open_, height = self.ramp(self.noise(at, 60, 1), .35, .65, .35, 1), None
-        pit = self.math('MULTIPLY', self.ramp(pores, .04, .36, -1, 0), open_)
+        pit = self.math('MULTIPLY', self.ramp(pores, .04, .36, -1, 0), self.math('MULTIPLY', open_, zone[0]) if zone else open_)
         for value, size in ((pit, .00011), (self.ramp(cells, 0, .16, -1, 0), .000022), (self.noise(at, 420, 3, .6), .00003)):
             part = self.math('MULTIPLY', value, size)
             height = part if height is None else self.math('ADD', height, part)
@@ -809,9 +816,9 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
     for i, (mesh, spec, shape, entry) in enumerate(parts):
         if i in replaced or not len(shape['faces']):
             continue
-        key = mesh['material'], str(mesh.get('tint')), str(mesh.get('displacement'))
+        key = mesh['material'], str(mesh.get('tint')), str(mesh.get('displacement')), 'skinZone' in shape['layers']
         if key not in materials:
-            materials[key] = Surface(folder, spec, level, pixel, mesh.get('tint'), mesh.get('displacement'))
+            materials[key] = Surface(folder, spec, level, pixel, mesh.get('tint'), mesh.get('displacement'), 'skinZone' in shape['layers'])
         surface, role = materials[key], spec.get('role')
         if spec.get('overlay'):
             shape['position'] = shape['position']+.00012*shape['normal']
