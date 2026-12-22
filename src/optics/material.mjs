@@ -222,14 +222,14 @@ function patch(shader) {
     // look it up from a point nearer the lamp, past the lids and their corners.
     .replace('#include <shadowmap_vertex>', `
       #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 0
-        worldPosition.xyz += eyeFrame[ 2 ] * 0.0100;
+        worldPosition.xyz += eyeFrame[ 2 ] * 0.0060;
       #endif
       #include <shadowmap_vertex>
       #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
         #ifdef USE_REVERSED_DEPTH_BUFFER
-          const float nearer = 0.0100;
+          const float nearer = 0.0060;
         #else
-          const float nearer = - 0.0100;
+          const float nearer = - 0.0060;
         #endif
         #pragma unroll_loop_start
         for ( int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i ++ ) {
