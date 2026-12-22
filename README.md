@@ -55,19 +55,27 @@ In a neighbouring project, install the checkout and its Three.js peer with `npm 
 
 In a browser, import `GLTFLoader` from `three/addons/loaders/GLTFLoader.js`. Pass the result of `await new GLTFLoader().loadAsync(url)` to `assembleHuman` and add `human.root` to the scene. Call `human.dispose()` to release the figure while keeping the base available for reuse.
 
-## Rendering quality
+## From a crowd to a film frame
 
-![The same figure with a bun and jacket at low, standard and studio quality](docs/media/quality.webp)
+![The same figure at every level, from crowd to film](docs/media/levels.webp)
 
-| `quality` | Builder | Three.js defaults |
-| --- | --- | --- |
-| `low` | Geometry and vertex colours, no system pack needed | LOD1, solid hair, plain fabric, moving eyes behind sliding lids |
-| `standard` | 2K skin maps, UVs and facial features | LOD0, strand cards, woven cloth, refracting eyes with a tear film, single lashes and brow hairs |
-| `studio` | 4K skin maps and larger facial textures | LOD0 with curved subdivision, skin backlighting, denser lashes, brows and strands, and [XPBD cloth](docs/drape.md) |
+```js
+assembleHuman(base, { ...recipe, level: 'live' });    // the default
+assembleHuman(base, { ...recipe, level: { ms: 8 } }); // the best that fits in 8 ms per frame
+```
 
-The recipe inherits the builder's `--quality` setting. Override individual [rendering options](CONTRACT.md#quality) with `detail`, or switch to the lighter mesh with `human.setLOD(1)`. The 4K maps combine resampled 2K pigment with procedurally generated relief.
+| [Level](docs/levels.md) | Drawn with |
+| --- | --- |
+| `crowd` | WebGL. [Bake](docs/crowd.md) people to draw 300 different ones in about 4 ms |
+| `live` | WebGL, every frame |
+| `preview` | WebGL stills, or Cycles in seconds |
+| `still`, `film` | [Cycles](docs/offline.md), minutes to hours |
 
-For stills with subdivision enabled, call `human.refinePaused()` after the last pose or solver update. The next `setPose` clears the refinement.
+Bases come in three sizes. `--quality low` has geometry and vertex colours and needs no system pack, `standard` adds 2K skin maps and facial features, `studio` 4K skin maps.
+
+![Three hundred different people on a square](docs/media/crowd.webp)
+
+For stills in WebGL, call `human.refinePaused()` after the last pose or solver update.
 
 ## Clothing, hair and accessories
 
@@ -132,6 +140,22 @@ Arm lengths and shoulder placement use [de Leva and ANSUR II measurements](docs/
 
 Set [`build`, `age` and `stature`](CONTRACT.md#families) independently. `human.state.height` excludes shoes and hair.
 
+Need a realistic group rather than one figure? [`samplePeople`](docs/anthropometry.md) draws adults whose stature, build, widths and reach go together as they do in measured populations, by country, age and percentile. `fitPerson` gives each of them a body with those dimensions.
+
+```js
+import { samplePeople } from 'parametric-human/population';
+import { appearanceOf, fitPerson } from 'parametric-human/population/bodies';
+
+const people = samplePeople({ count: 40, age: [65, 90], percentiles: { thumbTipReach: [5, 95] }, seed: 3 });
+const recipes = people.map(person => fitPerson(bases[person.sex], person, { recipe: appearanceOf(person) }).recipe);
+```
+
+Nobody is the same on both sides: `asymmetry` gives a figure its own uneven face, a higher shoulder, a tilted head, a crooked smile and a favourite leg.
+
+## Exports
+
+Take a figure and its motion into Blender, a Three.js scene, a USD pipeline or an avatar app: [exports](docs/exports.md) as GLB, VRM 1.0, USDZ and BVH, with walking, sitting down, phone use and gestures baked in.
+
 ## Mesh detail
 
 ![Wireframe comparison of the two face meshes, with close-ups of fingers, shoulder, knee and a single eye](docs/media/topology.webp)
@@ -141,7 +165,7 @@ Set [`build`, `age` and `stature`](CONTRACT.md#families) independently. `human.s
 | LOD0 | 26,756 | 1,664 | 28,420 |
 | LOD1 | 14,448 | 512 | 14,960 |
 
-Textured bases add 17,064 triangles at LOD0 for brows, lashes, teeth, gums, tongue and throat. Studio subdivision splits each visible LOD0 body triangle into four. Contact measurements always use LOD0.
+Textured bases add 17,064 triangles at LOD0 for brows, lashes, teeth, gums, tongue and throat. From `preview` up, subdivision adds triangles where the body curves. Contact measurements always use LOD0.
 
 ## Expression and gaze
 

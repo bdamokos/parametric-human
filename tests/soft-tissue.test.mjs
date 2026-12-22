@@ -90,7 +90,7 @@ test('a held load gives the same spring response across irregular steps, with no
 
 test('surface motion is reversible, isolated across clones and matching on both detail levels', t => {
   const template = syntheticHuman();
-  const a = assembleHuman(template, { morphs: { height_delta: .6 } }), b = assembleHuman(template);
+  const level = { name: 'live', body: 'full' }, a = assembleHuman(template, { level, morphs: { height_delta: .6 } }), b = assembleHuman(template, { level });
   t.after(() => { a.dispose(); b.dispose(); });
   const meshes = a.lod.map(level => level.find(m => m.name.endsWith('_body')));
   const source = meshes.map(m => m.geometry);

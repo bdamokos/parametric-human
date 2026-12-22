@@ -24,14 +24,14 @@ const clamp = (x, low = 0, high = 1) => Math.min(high, Math.max(low, x));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const cases = { midnight: '#2b2e35', silver: '#d8d9da', graphite: '#4b4a4e', starlight: '#e4d9c8' };
 
-// What each quality spends: segments of a case corner and of its profile,
+// What each step spends: segments of a case corner and of its profile,
 // crown teeth and points around the crown, strap spacing in millimetres,
 // points on a strap edge and around half a hole, and the height of the screen
 // picture in pixels. `fine` keeps the millimetre features: ports, seams, weave.
 const tiers = {
-  low: { corner: 6, lower: 3, upper: 2, glass: 4, teeth: 0, around: 20, step: 5, edge: 2, hole: 0, pixels: 256, fine: false },
-  standard: { corner: 12, lower: 5, upper: 3, glass: 8, teeth: 32, around: 96, step: 2.2, edge: 4, hole: 4, pixels: 512, fine: true },
-  studio: { corner: 32, lower: 12, upper: 6, glass: 20, teeth: 48, around: 288, step: .7, edge: 9, hole: 10, pixels: 1024, fine: true },
+  simple: { corner: 6, lower: 3, upper: 2, glass: 4, teeth: 0, around: 20, step: 5, edge: 2, hole: 0, pixels: 256, fine: false },
+  fitted: { corner: 12, lower: 5, upper: 3, glass: 8, teeth: 32, around: 96, step: 2.2, edge: 4, hole: 4, pixels: 512, fine: true },
+  fine: { corner: 32, lower: 12, upper: 6, glass: 20, teeth: 48, around: 288, step: .7, edge: 9, hole: 10, pixels: 1024, fine: true },
 };
 
 function solid(points, indices, uv) {
@@ -365,7 +365,7 @@ function weave() {
 // `tuck`) and above (`above`, in by `dome`) its widest line, the glass seam
 // as a share of the upper curve, the sensor `bump` and the strap.
 function device({ surfaces, side, options, finish, figure }, spec) {
-  const tier = tiers[figure.quality] ?? tiers.standard, y0 = -4.5, clear = .9;
+  const tier = tiers[figure.detail.trim], y0 = -4.5, clear = .9;
   const { strap = spec.straps[0], face = spec.faces[0], metal = spec.metal } = options;
   if (!spec.straps.includes(strap) || !spec.faces.includes(face)) throw new RangeError('Unknown strap or face for this watch');
   const steel = metal === 'steel', tone = cases[options.case ?? spec.tone] ?? options.case;

@@ -134,7 +134,7 @@ function easeSeams({ attributes: { position, uv }, index }) {
 // Lay the grain once on the bind pattern. Printed colour (uv1) and the
 // optional hardware mask (uv2) retain their own coordinates.
 export function garmentGrain(figure, mesh, kind) {
-  if (figure.detail?.cloth === 'simple') return;
+  if (figure.detail?.cloth === 'plain') return;
   const { attributes } = mesh.geometry, { position, uv } = attributes;
   const arms = kind === 'bodice' ? armWeights(figure, attributes) : null;
   const sleeves = arms && ['l', 'r'].map(s => sleeve(figure.bones, s));

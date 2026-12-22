@@ -3,30 +3,108 @@ export default {
   "name": "parametric-human",
   "version": "0.1.0",
   "schema": 2,
-  "quality": {
-    "low": {
-      "lod": 1,
-      "textures": false,
-      "microSkin": false,
-      "subdivision": false,
-      "hair": "solid",
-      "cloth": "simple"
+  "parts": {
+    "body": {
+      "coarse": 20,
+      "full": 3,
+      "round": 1,
+      "smooth": 0.6,
+      "displaced": 0.25
     },
-    "standard": {
-      "lod": 0,
-      "textures": true,
-      "microSkin": false,
-      "subdivision": false,
-      "hair": "cards",
-      "cloth": "woven"
+    "skin": {
+      "plain": 20,
+      "mapped": 4,
+      "layered": 1.5
     },
-    "studio": {
-      "lod": 0,
-      "textures": true,
-      "microSkin": true,
-      "subdivision": true,
-      "hair": "cards",
-      "cloth": "woven"
+    "eyes": {
+      "painted": 20,
+      "layered": 4,
+      "fine": 0.5
+    },
+    "hair": {
+      "solid": 20,
+      "cards": 3,
+      "dense": 1,
+      "strands": 0.5
+    },
+    "cloth": {
+      "plain": 20,
+      "woven": 2,
+      "draped": 1.5
+    },
+    "trim": {
+      "simple": 20,
+      "fitted": 2,
+      "fine": 0.5
+    },
+    "motion": {
+      "joints": 20,
+      "settled": 5
+    }
+  },
+  "levels": {
+    "crowd": {
+      "pixels": 200,
+      "parts": {
+        "body": "coarse",
+        "skin": "plain",
+        "eyes": "painted",
+        "hair": "solid",
+        "cloth": "plain",
+        "trim": "simple",
+        "motion": "joints"
+      }
+    },
+    "live": {
+      "pixels": 1080,
+      "parts": {
+        "body": "round",
+        "skin": "mapped",
+        "eyes": "layered",
+        "hair": "cards",
+        "cloth": "woven",
+        "trim": "fitted",
+        "motion": "settled"
+      }
+    },
+    "preview": {
+      "seconds": 4,
+      "pixels": 2160,
+      "parts": {
+        "body": "smooth",
+        "skin": "layered",
+        "eyes": "fine",
+        "hair": "dense",
+        "cloth": "draped",
+        "trim": "fine",
+        "motion": "settled"
+      }
+    },
+    "still": {
+      "seconds": 300,
+      "pixels": 4320,
+      "parts": {
+        "body": "smooth",
+        "skin": "layered",
+        "eyes": "fine",
+        "hair": "strands",
+        "cloth": "draped",
+        "trim": "fine",
+        "motion": "settled"
+      }
+    },
+    "film": {
+      "seconds": 3600,
+      "pixels": 8640,
+      "parts": {
+        "body": "displaced",
+        "skin": "layered",
+        "eyes": "fine",
+        "hair": "strands",
+        "cloth": "draped",
+        "trim": "fine",
+        "motion": "settled"
+      }
     }
   },
   "units": {
@@ -432,6 +510,11 @@ export default {
   },
   "asset": {
     "userDataKey": "parametricHuman",
+    "qualities": [
+      "low",
+      "standard",
+      "studio"
+    ],
     "lods": [
       0,
       1
@@ -611,7 +694,10 @@ export default {
     "accessories",
     "build",
     "age",
-    "stature"
+    "stature",
+    "proportions",
+    "face",
+    "asymmetry"
   ],
   "poseEntry": [
     "root",
@@ -650,7 +736,10 @@ export default {
       "library",
       "setWatchTime",
       "cutGarment",
-      "createStudioLights"
+      "createStudioLights",
+      "definePart",
+      "measureDevice",
+      "planLevel"
     ],
     "./solvers": [
       "solveArmClearance",
@@ -752,7 +841,38 @@ export default {
     "./node": [
       "parseGLB",
       "loadHuman",
-      "verifyAsset"
+      "verifyAsset",
+      "writeFigure"
+    ],
+    "./export": [
+      "describeFigure",
+      "figureFormat"
+    ],
+    "./export/formats": [
+      "bakeClip",
+      "chairTransfer",
+      "gesture",
+      "gestureNames",
+      "idling",
+      "phoneUse",
+      "rigFigure",
+      "rigFormat",
+      "walking",
+      "writeBVH",
+      "writeGLB",
+      "writeUSDZ",
+      "writeVRM",
+      "writeVRMA"
+    ],
+    "./crowd": [
+      "bakePerson",
+      "closeLevel",
+      "crowdLevels",
+      "createCrowd",
+      "packPeople",
+      "standClip",
+      "unpackPeople",
+      "walkClip"
     ],
     "./examples/tattoo": [
       "tattoo"
@@ -862,6 +982,29 @@ export default {
     ],
     "./solvers/emotion-timeline": [
       "createEmotionTimeline"
+    ],
+    "./population": [
+      "DIMENSIONS",
+      "definePopulation",
+      "populations",
+      "typicalPerson",
+      "percentile",
+      "percentileOf",
+      "samplePeople",
+      "AIDS",
+      "aidTables",
+      "aidShares"
+    ],
+    "./population/countries": [
+      "countries"
+    ],
+    "./population/bodies": [
+      "measureHuman",
+      "sitOnChair",
+      "TOLERANCE",
+      "fitPerson",
+      "prepareFit",
+      "appearanceOf"
     ]
   },
   "presets": {
@@ -913,6 +1056,208 @@ export default {
       "short": 1.58,
       "average": 1.745,
       "tall": 1.91
+    }
+  },
+  "proportions": {
+    "range": [
+      0.5,
+      1.6
+    ],
+    "segments": {
+      "neck": {
+        "joints": [
+          "neck_01"
+        ],
+        "axes": [
+          "height",
+          "width",
+          "depth"
+        ]
+      },
+      "shoulders": {
+        "joints": [
+          "clavicle"
+        ],
+        "axes": [
+          "width"
+        ],
+        "inherits": true
+      },
+      "chest": {
+        "joints": [
+          "spine_03"
+        ],
+        "axes": [
+          "height",
+          "width",
+          "depth"
+        ]
+      },
+      "waist": {
+        "joints": [
+          "spine_01",
+          "spine_02"
+        ],
+        "axes": [
+          "height",
+          "width",
+          "depth"
+        ]
+      },
+      "pelvis": {
+        "joints": [
+          "pelvis"
+        ],
+        "axes": [
+          "height",
+          "width",
+          "depth"
+        ]
+      },
+      "upperarm": {
+        "joints": [
+          "upperarm"
+        ],
+        "axes": [
+          "length",
+          "girth"
+        ],
+        "frame": {
+          "from": "upperarm",
+          "to": "lowerarm"
+        }
+      },
+      "forearm": {
+        "joints": [
+          "lowerarm"
+        ],
+        "axes": [
+          "length",
+          "girth"
+        ],
+        "frame": {
+          "from": "lowerarm",
+          "to": "hand"
+        }
+      },
+      "hand": {
+        "joints": [
+          "hand"
+        ],
+        "axes": [
+          "length",
+          "width",
+          "depth"
+        ],
+        "frame": {
+          "from": "hand",
+          "to": "middle_01",
+          "across": [
+            "index_01",
+            "pinky_01"
+          ]
+        }
+      },
+      "thigh": {
+        "joints": [
+          "thigh"
+        ],
+        "axes": [
+          "length",
+          "girth"
+        ],
+        "frame": {
+          "from": "thigh",
+          "to": "calf"
+        }
+      },
+      "shin": {
+        "joints": [
+          "calf"
+        ],
+        "axes": [
+          "length",
+          "girth"
+        ],
+        "frame": {
+          "from": "calf",
+          "to": "foot"
+        }
+      },
+      "foot": {
+        "joints": [
+          "foot"
+        ],
+        "axes": [
+          "length",
+          "width",
+          "height"
+        ],
+        "frame": {
+          "from": "foot",
+          "to": "ball",
+          "level": true
+        }
+      },
+      "head": {
+        "joints": [
+          "head"
+        ],
+        "axes": []
+      }
+    }
+  },
+  "face": {
+    "range": [
+      -1,
+      1
+    ],
+    "traits": [
+      "nose_width",
+      "nose_length",
+      "nose_bridge",
+      "nose_projection",
+      "nose_tilt",
+      "nose_side",
+      "jaw_width",
+      "chin_width",
+      "chin_height",
+      "chin_projection",
+      "chin_side",
+      "cheekbones",
+      "cheeks",
+      "lips",
+      "mouth_width",
+      "mouth_tilt",
+      "brow_ridge",
+      "brow_height",
+      "brow_tilt",
+      "eye_distance",
+      "eye_tilt"
+    ]
+  },
+  "asymmetry": {
+    "ranges": {
+      "face": [
+        0,
+        2
+      ],
+      "shoulders": [
+        -1,
+        1
+      ],
+      "head": [
+        -1,
+        1
+      ],
+      "smile": [
+        -1,
+        1
+      ],
+      "stance": [
+        -1,
+        1
+      ]
     }
   }
 };

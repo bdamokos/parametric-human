@@ -6,6 +6,7 @@ import { filmEye } from './film.mjs';
 import { eyeMaterial } from './material.mjs';
 import { holdTexture, irisMap, irisTone, scleraMap } from './pigment.mjs';
 
+const FRONT = new Vector3(0, 0, 1);
 const { acos, cos, sin, sqrt, min, max, abs, hypot, PI } = Math;
 
 // Rings by angle from the pupil. They crowd at the limbus, where the dome
@@ -70,19 +71,25 @@ function eyeballs(source, eyes, shape, turns) {
   return geometry;
 }
 
-// Without the traced cornea, paint the same eye on the imported rings: the
-// pupil as it looks through the cornea, and flat mean colours.
+// Flat mean colours at an angle from the optical axis. `edge` is where the
+// pupil seems to end, seen through the cornea.
+function flatColours(shape, tone, light = 1) {
+  const dark = new Color(.004, .004, .004), iris = tone.clone().multiplyScalar(.92 * light), rim = iris.clone().multiplyScalar(.55), white = new Color(.56, .53, .495).multiplyScalar(light), limit = shape.irisAngle;
+  return (angle, edge) => (angle < edge ? dark : angle < .94 * limit ? iris : angle < limit ? rim : white);
+}
+
+// Without the traced cornea, paint the same eye on the imported rings.
 function paint(geometry, shape, eyes, tone) {
   const { position, normal } = geometry.attributes, p = position.clone(), n = normal?.clone();
   const rest = .45 * shape.irisAngle, limit = shape.irisAngle, points = [];
   const color = new Float32BufferAttribute(new Float32Array(3 * position.count), 3);
-  const iris = tone.clone().multiplyScalar(.92), white = new Color(.56, .53, .495), rim = iris.clone().multiplyScalar(.55);
+  const colours = flatColours(shape, tone);
   const v = new Vector3(), at = new Vector3();
   for (let i = 0; i < position.count; i++) {
     const centre = position.getX(i) > 0 ? eyes.l : eyes.r;
     v.fromBufferAttribute(position, i).sub(at.fromArray(centre)).normalize();
-    const angle = acos(min(1, v.z)), shade = angle < .92 * rest * 1.08 ? [.004, .004, .004] : angle < .94 * limit ? iris.toArray() : angle < limit ? rim.toArray() : white.toArray();
-    color.setXYZ(i, ...shade);
+    const angle = acos(min(1, v.z));
+    color.setXYZ(i, ...colours(angle, .92 * rest * 1.08).toArray());
     if (angle > .01 && angle < .97 * limit) points.push({ i, angle, centre, x: v.x / sin(angle), y: v.y / sin(angle) });
   }
   geometry.setAttribute('position', p);
@@ -122,13 +129,20 @@ export function fitGlobe(figure, recipe, mesh, shape, traced, { own, release }) 
   const maps = { iris: own(holdTexture(irisMap)).texture, white: own(holdTexture(scleraMap)).texture };
   maps.caustic = own(causticFor(shape)).texture;
   const live = mesh.material = own(eyeMaterial(shape, tone, maps));
-  mesh.geometry = eyeballs(source, eyes, shape, figure.quality === 'studio' ? 96 : 56);
+  mesh.geometry = eyeballs(source, eyes, shape, figure.atLeast('eyes', 'fine') ? 96 : 56);
   // Skin shadows blend in at the lids, so the ball itself casts none.
   mesh.castShadow = false;
   // A path tracer takes the layers of the eye in place of this mesh.
   const film = own(filmEye(figure, mesh, shape, live));
   mesh.userData.film = { hidden: true, meshes: film.meshes };
-  release(() => delete mesh.userData.film);
+  // The shader paints the iris. A crowd bake asks for its colour per vertex,
+  // which includes the mean shade of the lids and lashes.
+  const { eyeSpace } = mesh.geometry.attributes, colours = flatColours(shape, tone, .8), at = new Vector3();
+  mesh.userData.colorAt = i => colours(at.fromBufferAttribute(eyeSpace, i).angleTo(FRONT), live.userData.pupil.value * MAGNIFIED * shape.iris.radius / shape.limbus * shape.irisAngle);
+  release(() => {
+    delete mesh.userData.film;
+    delete mesh.userData.colorAt;
+  });
   return {
     material: live,
     dilate: size => live.userData.pupil.value = max(.02, size / MAGNIFIED * shape.limbus / shape.iris.radius),

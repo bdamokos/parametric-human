@@ -19,6 +19,9 @@
     "./solvers/phone-interaction": "./src/solvers/phone-interaction.mjs",
     "./solvers/scapulohumeral": "./src/shared/scapulohumeral.mjs",
     "./node": "./src/node/index.mjs",
+    "./export": "./src/export.mjs",
+    "./export/formats": "./src/export/index.mjs",
+    "./crowd": "./src/crowd/index.mjs",
     "./examples/tattoo": "./examples/plugins/tattoo.mjs",
     "./examples/facial-hair": "./examples/plugins/facial-hair.mjs",
     "./contract.json": "./contract.json",
@@ -35,7 +38,10 @@
     "./solvers/ocular-gaze": "./src/solvers/ocular-gaze.mjs",
     "./solvers/cloth-drape": "./src/solvers/cloth-drape.mjs",
     "./solvers/garment-motion": "./src/solvers/garment-motion.mjs",
-    "./examples/jewellery": "./examples/plugins/jewellery.mjs"
+    "./examples/jewellery": "./examples/plugins/jewellery.mjs",
+    "./population": "./src/population/index.mjs",
+    "./population/countries": "./src/population/countries.mjs",
+    "./population/bodies": "./src/population/bodies.mjs"
   },
   "files": [
     "src",

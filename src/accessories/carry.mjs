@@ -833,7 +833,7 @@ function bag(id, sockets, design) {
       const kit = {
         side: options.side ?? (socket.endsWith('_r') ? -1 : 1), color: options.color,
         finish(name, { swatch: weave, kind, ...settings }) {
-          const look = weaves[weave], map = look && figure.detail.textures ? own(swatch(weave)) : null;
+          const look = weaves[weave], map = look && figure.atLeast('trim', 'fitted') ? own(swatch(weave)) : null;
           const material = own(new MeshStandardMaterial({
             name: 'Accessory_' + id + '_' + name, metalness: .02, roughness: look?.roughness ?? .6, map, bumpMap: map, bumpScale: look?.bump ?? 1, ...settings,
           }));
@@ -935,7 +935,7 @@ function bag(id, sockets, design) {
         }
       }
       write();
-      return { afterPose() { body.pose(); fit(body, contour(body)); write(); } };
+      return { contact: true, afterPose() { body.pose(); fit(body, contour(body)); write(); } };
     },
   };
 }

@@ -59,6 +59,10 @@ Every value and every declared pair appears; the other factors take turns. The l
 
 **Compare with a rule, not a snapshot.** Good rules hold for every item: the same second gives the same pose in any order, a small step in time moves nothing far, left mirrors right, a level of detail keeps the outline.
 
+**Give every movement the same check.** `smooth` from `tests/support/continuity.mjs` takes any function of time and finds seconds that depend on what was shown before, jumps of any size within a frame, and speeds no body reaches. `tests/continuity.test.mjs` has a line per solver and fails until a new one has its own.
+
+**Put it on together.** Accessories that ignore one another go on one figure: seven necklaces, one assembly.
+
 **Keep limits.** A limit states what someone could see or feel. If a test is slow, take fewer and worse cases, not a wider limit.
 
 **Compare big arrays with a loop.** `assert.deepEqual` on a failing vertex array can use gigabytes. Dispose of figures, and keep subtests from holding on to them.

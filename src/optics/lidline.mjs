@@ -3,10 +3,10 @@ import { Vector3 } from 'three';
 const { abs, hypot, min, max } = Math;
 
 // Corners of every triangle before subdivision, which keeps the original
-// vertices and cuts each face into four in a row.
-export function sourceFaces({ index, userData: { fullIndex, sourceEdges } }) {
-  const full = fullIndex ?? index, step = sourceEdges && !fullIndex ? 4 : 1, out = [];
-  for (let k = 0; k < full.count; k += 3 * step) out.push([full.getX(k), full.getX(k + step), full.getX(k + 2 * step)]);
+// vertices and adds the new ones after them.
+export function sourceFaces({ index, userData: { fullIndex, sourceIndex } }) {
+  const full = sourceIndex ?? fullIndex ?? index, out = [];
+  for (let k = 0; k < full.count; k += 3) out.push([full.getX(k), full.getX(k + 1), full.getX(k + 2)]);
   return out;
 }
 

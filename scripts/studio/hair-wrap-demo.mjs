@@ -60,7 +60,7 @@ function freeze(name, h, camera) {
     }
     meshes.push(surface);
   });
-  writeFileSync(join(out, name + '.json'), JSON.stringify({ meshes, quality: h.quality, el: 8, height: .75, width: 640, pixels: 720, ...camera }));
+  writeFileSync(join(out, name + '.json'), JSON.stringify({ meshes, el: 8, height: .75, width: 640, pixels: 720, ...camera }));
   console.log(name);
 }
 
@@ -101,7 +101,7 @@ for (const id of list.split(',')) {
   const names = Array.from({ length: frames }, (_, i) => 'wrap-' + id + '-' + String(i).padStart(3, '0'));
   const last = names.findLastIndex(name => select.test(name));
   if (last < 0) continue;
-  const h = assembleHuman(base, { quality: 'standard', irisHex: '#70958a', skinHex: '#c28e72', pose: pose(0), ...recipe });
+  const h = assembleHuman(base, { level: 'live', irisHex: '#70958a', skinHex: '#c28e72', pose: pose(0), ...recipe });
   const physics = createHairPhysics(h);
   physics.settle();
   const eyes = h.bones.eye_l.getWorldPosition(new Vector3()).lerp(h.bones.eye_r.getWorldPosition(new Vector3()), .5);

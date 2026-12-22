@@ -6,8 +6,8 @@ import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 import { motionPanels } from '../src/shared/cloth.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
-function outfit(t, wardrobe = ['hoodie', 'jeans', 'court_sneaker'], quality = 'standard') {
-  const figure = assembleHuman(syntheticHuman(), { quality, wardrobe });
+function outfit(t, wardrobe = ['hoodie', 'jeans', 'court_sneaker'], quality = 'live') {
+  const figure = assembleHuman(syntheticHuman(), { level: quality, wardrobe });
   t.after(() => figure.dispose());
   return figure;
 }
@@ -65,7 +65,7 @@ test('a controller started by a plugin picks up panels installed later', t => {
     motion = createGarmentMotion(figure);
     motion.step(0);
   } });
-  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['maxi_skirt'], quality: 'low' }, { plugins: [plugin] });
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['maxi_skirt'], level: 'crowd' }, { plugins: [plugin] });
   t.after(() => figure.dispose());
   const points = motionPanels(figure).find(p => p.mesh.visible).mesh.geometry.attributes.position.array;
   motion.settle();
@@ -80,7 +80,7 @@ test('a controller started by a plugin picks up panels installed later', t => {
 });
 
 test('a slow frame at constant speed adds no impulse to a skirt or shoelace', t => {
-  const figure = outfit(t, ['maxi_skirt', 'runner'], 'low'), motion = createGarmentMotion(figure);
+  const figure = outfit(t, ['maxi_skirt', 'runner'], 'crowd'), motion = createGarmentMotion(figure);
   const fast = 1 / 60;
   for (const [kind, source] of [['skirt', figure.root], ['cords', figure.bones.foot_l]]) {
     const { mesh } = motionPanels(figure).find(p => p.kind === kind && p.mesh.visible);
@@ -179,7 +179,7 @@ test('skirt normals follow a stride and restore the exact fitted shading', t => 
 });
 
 test('a raised lap reshades the coat and sewn trims only around the gather', t => {
-  const figure = outfit(t, ['peacoat'], 'low');
+  const figure = outfit(t, ['peacoat'], { name: 'crowd', motion: 'settled' });
   figure.setLOD(1);
   const tail = motionPanels(figure).find(p => p.kind === 'tails' && p.mesh.visible).mesh;
   const upper = figure.lod[1].find(m => m !== tail && m.material.name === tail.material.name && !m.userData.coatInsert);

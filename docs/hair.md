@@ -7,7 +7,7 @@ import { assembleHuman, library } from 'parametric-human';
 
 const styles = library.hair.ids();
 const human = assembleHuman(base, {
-  quality: 'studio',
+  level: 'preview',
   hair: { id: 'braid', color: '#794530' },
   morphs: { face_narrow: .35, height_delta: .6 },
 });
@@ -16,11 +16,13 @@ human.setPose({ joints: { head: { yaw: 35 } } });
 
 ## Choosing detail
 
-- `standard` uses curved strand cards with a 512 × 512 texture.
-- `studio` uses a 1024 × 1024 texture and adds more [transition hairs](#hairline-and-partings) at LOD0. Combed styles also get more overlapping cards.
-- `low` starts at LOD1 and uses solid locks without a hair texture.
+A [level](levels.md) picks one of these steps:
 
-Override `detail.hair` with `'solid'` or `'cards'`. On `low`, `'cards'` uses the standard cards. `human.setLOD(1)` switches hair and body meshes together and keeps the material and texture.
+- `solid`: locks without a hair texture.
+- `cards`: curved strand cards with a 512 × 512 texture. The `live` level uses it.
+- `dense`: a 1024 × 1024 texture and more [transition hairs](#hairline-and-partings) at LOD0. Combed styles also get more overlapping cards.
+
+Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switches hair and body meshes together and keeps the material and texture.
 
 ## Styles
 
@@ -101,13 +103,13 @@ With cards at LOD0, every style has short, fine hairs along its exposed hairline
 - Tied styles sweep the hair towards the tie and let a few fine hairs escape.
 - Curls, coils and locs have coiled edge hairs. On an afro, short coils follow the top of each ear. Where the temple arms of glasses cross the hairline, only the affected curls lift over the frames. On locs, the scalp shows through irregular partings between groups of roots that twist together into each loc.
 
-Cards darken towards the roots. A seeded generator gives the same recipe the same hairline and partings. On combed and tied styles, six flyaways (14 at `studio`) rise above the crown. The short cuts vary their loose hairs with the length of the cut.
+Cards darken towards the roots. A seeded generator gives the same recipe the same hairline and partings. On combed and tied styles, six flyaways (14 when `dense`) rise above the crown. The short cuts vary their loose hairs with the length of the cut.
 
 For tools that inspect a hairstyle, `userData.fine` on the crown cards gives the vertex ranges `[start, strays)` for baby hairs and `[strays, end)` for crown flyaways. On the cards of loose lengths, `userData.temples` lists the `[start, end)` ranges of the temple wisps. Where present, `userData.parting` gives the line of the parting in crown mesh coordinates.
 
 ## Cycles portraits
 
-[The style renderer](../scripts/studio/style-render.py) combs the strand cards into tapered curves. At `studio` quality it also uses the posed brow and lash meshes as guides. Brow hairs cross as they follow the arch. The upper and lower lashes fan out from the visible lid margins, including during a blink. The renderer checks each brow and lash curve and its radius against the skin, waterlines, eyes and accessories before adding it. Set `PLATE_FIBRES=0` to render the original meshes.
+[The style renderer](../scripts/studio/style-render.py) combs the strand cards into tapered curves. From the `preview` level up it also uses the posed brow and lash meshes as guides. Brow hairs cross as they follow the arch. The upper and lower lashes fan out from the visible lid margins, including during a blink. The renderer checks each brow and lash curve and its radius against the skin, waterlines, eyes and accessories before adding it. Set `PLATE_FIBRES=0` to render the original meshes.
 
 ## Fit and motion
 
@@ -119,7 +121,7 @@ Hats and headphones press the hair below them to within about 4 mm of the scalp,
 
 ## Verification
 
-After [building both bases](building.md), run `HUMAN_BASES=build node --test tests/hair*.test.mjs`. The suites check attachment, materials, atlas coverage, disposal, skin weights and motion, and that the transition hairs cover each visible band of the hairline, stay finer and shorter than the cards around them and lie on the skin clear of the ears and eyes. At standard quality they check skin intersections for every style on both bases and LODs, over several builds, with the head level, turned and tilted.
+After [building both bases](building.md), run `HUMAN_BASES=build node --test tests/hair*.test.mjs`. The suites check attachment, materials, atlas coverage, disposal, skin weights and motion, and that the transition hairs cover each visible band of the hairline, stay finer and shorter than the cards around them and lie on the skin clear of the ears and eyes. At the `live` level they check skin intersections for every style on both bases and LODs, over several builds, with the head level, turned and tilted.
 
 Studio checks cover a 45° turn with `bun` and a 25° downward look with `braid` and `long`. The tests check the full card surfaces, including transparent areas. They also measure hair coverage above both ears on the afro.
 

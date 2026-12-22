@@ -173,7 +173,7 @@ export const eveningPump = {
   slots: ['feet'],
   install({ figure, options, own }) {
     const body = skin(figure.lod[0]), points = fittedPositions(body);
-    const simple = figure.detail.cloth === 'simple', build = pair(body, simple);
+    const simple = !figure.atLeast('cloth', 'woven'), build = pair(body, simple);
     const colors = palette(options);
     const index = body.geometry.userData.fullIndex ?? body.geometry.index;
     const lasts = ['l', 'r'].map(side => pumpLast(figure, points, index.array, side));
