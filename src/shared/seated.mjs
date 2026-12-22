@@ -509,6 +509,11 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
     });
     return out;
   }
+  function before(raise, flex, one) {
+    const [, low] = alone.raise, [, middle] = alone.flex, next = (all, v, way) => all[all.indexOf(v) + way];
+    if (raise > low) return [next(alone.raise, raise, -1), flex, 0, one];
+    return flex !== middle && [raise, next(alone.flex, flex, flex > middle ? -1 : 1), 0, one];
+  }
   function* solve(at) {
     const [raise, flex, lean, one] = at;
     if (raise === knots.raise[0]) return {};
@@ -516,8 +521,9 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
     const scene = { gravity: [0, -Math.cos(tilt), Math.sin(tilt)], ahead: [0, Math.cos(degToRad(raise)) * -1, Math.sin(degToRad(raise))], seat: one === undefined ? seatFor(bent, set, raise, flex, lean) : null };
     // Knees up at the chest press the cloth into a narrow crease. Take the legs
     // there from the last pose before it, with the cloth as it lay.
-    const near = (one === undefined ? knots : alone).raise.at(-2), eased = raise > near && (yield* settled([near, flex, lean, one]));
-    const start = eased ? moved(eased.shape, frames(near, flex, one), set, cloth.carriers[one ?? 'both']) : refine(yield* drape(coarse, tubes, bent, frames, at, scene));
+    // A leg by itself takes every fold on from the pose before.
+    const from = one === undefined ? raise > knots.raise.at(-2) && [knots.raise.at(-2), flex, lean] : before(raise, flex, one), eased = from && (yield* settled(from));
+    const start = eased ? moved(eased.shape, frames(from[0], from[1], one), set, cloth.carriers[one ?? 'both']) : refine(yield* drape(coarse, tubes, bent, frames, at, scene));
     const shape = yield* drape(cloth, tubes, bent, frames, at, scene, start);
     return { shape, joints: pose, at };
   }
