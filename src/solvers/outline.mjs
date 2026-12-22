@@ -74,11 +74,72 @@ export function measureOutline(human) {
   };
 }
 
-// From the middle to the outside of a hanging hand or an elbow.
-export const halfWidth = ({ arm, forearm, trunk }) => Math.max(trunk.half + trunk.r, arm.x + arm.out + Math.max(arm.r, forearm.out + forearm.r));
+// A box [[x, y, z], [x, y, z]] as capsules: one down its middle and one along
+// each long side.
+const lay = ([[x0, y0, z0], [x1, y1, z1]]) => {
+  const x = (x0 + x1) / 2, z = (z0 + z1) / 2, w = (x1 - x0) / 2, d = (z1 - z0) / 2, r = Math.min(w, d), edge = Math.min(r, .02);
+  const along = (at, r) => w > d ? [x - w + r, z + at, x + w - r, z + at, r, y0, y1] : [x + at, z - d + r, x + at, z + d - r, r, y0, y1];
+  return r <= edge ? [along(0, r)] : [along(0, r), along(edge - r, edge), along(r - edge, edge)];
+};
+const extent = (boxes, axis) => boxes.reduce(([lo, hi], [a, b]) => [Math.min(lo, a[axis]), Math.max(hi, b[axis])], [Infinity, -Infinity]);
 
-// The parts of a body in one state of `sampleWalk`: [x, z, x, z, r, low, high].
-export function placeOutline(o, { x, z, yaw, pelvis = yaw, chest = yaw, head = chest, feet, swing = {}, bend = {}, lean = 0 }) {
+/**
+ * An outline with what the person has with them. Each thing is { boxes }, with
+ * boxes as in the `solid` of an aid, in the frame of the person: a pram or a
+ * rollator before them, or a bag with `on: 'chest'` that turns with the
+ * shoulders. With `trail`, metres from the hand to the wheels, it rolls behind
+ * the hand at `hitch` [x, z], and its boxes start from the wheels. `grips`
+ * [x, z] is where both hands hold on.
+ */
+export function withThings(outline, ...things) {
+  const { grips = outline.grips } = things.find(({ grips }) => grips) ?? {};
+  return { ...outline, ...grips && { grips }, things: [...outline.things ?? [], ...things.map(({ boxes, on = 'hips', trail, hitch = [-.28, -.1] }) => ({ boxes, on, trail, hitch, bars: boxes.flatMap(lay) }))] };
+}
+
+/**
+ * Somebody who rides: a wheelchair, a power chair or a scooter by the boxes of
+ * its `solid`, with the person in it up to `height`.
+ */
+export function riderOutline({ solid = [], size, contacts: { seat = [0, .5, 0], feet } = {} }, { height = 1.32, elbows = .04 } = {}) {
+  const wide = size[0] / 2, toe = feet ? feet.left[2] + .14 : seat[2] + .5;
+  const boxes = [...solid, [[-wide - elbows, seat[1], seat[2] - .12], [wide + elbows, seat[1] + .4, seat[2] + .22]], [[-.2, seat[1], seat[2] - .3], [.2, height, seat[2] + .2]], [[-.22, 0, seat[2] + .1], [.22, seat[1] + .15, toe]]];
+  return { rides: true, head: { high: height }, things: [{ boxes, on: 'hips', bars: boxes.flatMap(lay) }] };
+}
+
+// Whether the shoulders can turn to make room.
+export const canTurn = ({ rides, things = [] }) => !rides && things.every(({ on, trail }) => on === 'chest' || trail);
+
+// How far elbows stick out over the shoulder joints of hands that hold on.
+const ELBOW = .03;
+
+// From the middle to the outside of a hanging hand, an elbow or a wheel.
+export const halfWidth = ({ rides, grips, arm, forearm, trunk, things = [] }) => things.reduce((most, { boxes, trail }) => trail ? most : Math.max(most, ...extent(boxes, 0).map(Math.abs)),
+  rides ? 0 : Math.max(trunk.half + trunk.r, grips ? arm.x + ELBOW + arm.r : arm.x + arm.out + Math.max(arm.r, forearm.out + forearm.r)));
+
+// How far somebody who stands reaches ahead of and behind their middle.
+export function depth({ rides, trunk, hips, foot, things = [] }) {
+  const body = rides ? { front: 0, behind: 0 } : { front: Math.max(trunk.z + trunk.r, hips.z + hips.r, foot.toe - .04), behind: Math.max(trunk.r - trunk.z, hips.r - hips.z) };
+  return things.reduce(({ front, behind }, { boxes, trail = 0, hitch }) => {
+    const [back, ahead] = extent(boxes, 2), by = trail ? hitch[1] - trail : 0;
+    return { front: Math.max(front, ahead + by), behind: Math.max(behind, -back - by) };
+  }, body);
+}
+
+// Bars of a thing, placed by a point and a turn.
+export const placeBars = (bars, x, z, yaw, more = 0) => {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  return bars.map(([ax, az, bx, bz, r, low, high]) => [x + ax * c - az * s, z + ax * s + az * c, x + bx * c - bz * s, z + bx * s + bz * c, r + more, low, high]);
+};
+
+// The parts of a person in one state of a track: [x, z, x, z, r, low, high],
+// the body's own first.
+export function placeOutline(o, state) {
+  const { x, z, yaw, pelvis = yaw, chest = yaw, trails } = state;
+  const things = (o.things ?? []).flatMap(({ bars, on, trail }, i) => trail ? placeBars(bars, trails[i].x, trails[i].z, trails[i].yaw) : placeBars(bars, x, z, on === 'chest' ? chest : pelvis));
+  return o.rides ? things : [...placeBody(o, state), ...things];
+}
+
+function placeBody(o, { x, z, yaw, pelvis = yaw, chest = yaw, head = chest, feet, swing = {}, bend = {}, lean = 0 }) {
   const at = (angle, a, b, [ox, oz] = [x, z]) => [ox + a * Math.cos(angle) - b * Math.sin(angle), oz + a * Math.sin(angle) + b * Math.cos(angle)];
   const { trunk, hips, arm, forearm, leg, foot } = o, tip = height => (height - leg.high) * Math.sin(lean);
   const bar = (angle, { half, z: ahead, r, low, high }, by) => [...at(angle, -half, ahead + by), ...at(angle, half, ahead + by), r, low, high];
@@ -87,8 +148,11 @@ export function placeOutline(o, { x, z, yaw, pelvis = yaw, chest = yaw, head = c
     const s = side === 'left' ? 1 : -1, sole = feet[side], a = swing[side] ?? 0, b = a + (bend[side] ?? 0);
     const elbow = arm.z + arm.back + arm.upper * Math.sin(a) + .7 * shoulders, hand = elbow + forearm.ahead + (forearm.lower + .1) * Math.sin(b);
     const joint = at(chest, s * (arm.x + arm.out), elbow);
-    parts.push([...at(chest, s * arm.x, arm.z + shoulders), ...joint, arm.r, arm.low, arm.high]);
-    parts.push([...joint, ...at(chest, s * (arm.x + arm.out + forearm.out), hand), forearm.r, forearm.low, arm.low + .1]);
+    if (o.grips) {
+      const out = at(chest, s * (arm.x + ELBOW), arm.z + arm.back + .04 + shoulders);
+      parts.push([...at(chest, s * arm.x, arm.z + shoulders), ...out, arm.r, arm.low, arm.high], [...out, ...at(pelvis, s * o.grips[0], o.grips[1]), forearm.r, forearm.low, arm.low + .1]);
+    } else parts.push([...at(chest, s * arm.x, arm.z + shoulders), ...joint, arm.r, arm.low, arm.high]);
+    if (!o.grips) parts.push([...joint, ...at(chest, s * (arm.x + arm.out + forearm.out), hand), forearm.r, forearm.low, arm.low + .1]);
     // A leg that swings bends its knee forward.
     const hip = at(pelvis, s * leg.x, leg.z), give = leg.length * (.06 + .17 * Math.sin(Math.PI * (sole.swing ?? 0)));
     const knee = at(pelvis, 0, give, [(hip[0] + sole.x) / 2, (hip[1] + sole.z) / 2]);

@@ -2,7 +2,7 @@
 // from its head to its tail, once. Everybody then knows where they stand, step
 // and stop at any second.
 import { sampleMotorNoise } from './motor-variability.mjs';
-import { halfWidth } from './outline.mjs';
+import { depth, halfWidth } from './outline.mjs';
 import { append, closest, createTrack, planOnward, TICK } from './track.mjs';
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -43,7 +43,6 @@ function habits({ seed = 0, room, patience, notice }) {
 }
 
 const AIR = .05, BRUSH = -.03;
-const deep = ({ trunk, hips, foot }) => ({ front: Math.max(trunk.z + trunk.r, hips.z + hips.r, foot.toe - .04), behind: Math.max(trunk.r - trunk.z, hips.r - hips.z) });
 
 /**
  * `people` from the head of the line to its tail, each with an `outline`, a
@@ -75,7 +74,7 @@ export function planQueue({ people, path, exit, entrance, service = 30, apart = 
   const out = exit ? (({ x, z, yaw }, p, q = p) => Math.sign(((p.x + q.x) / 2 - x) * cos(yaw) + ((p.z + q.z) / 2 - z) * sin(yaw)))(at(0), ...exit) : 0;
   let last = null, served = 0;
   people.forEach((person, i) => {
-    const { room, patience, notice } = habits(person), body = deep(person.outline), mate = tracks[person.beside], ahead = mate ? null : last;
+    const { room, patience, notice } = habits(person), body = depth(person.outline), mate = tracks[person.beside], ahead = mate ? null : last;
     if (person.beside !== undefined && !mate) throw RangeError('`beside` is the index of someone earlier in the line');
     const near = tracks.slice(Math.max(0, i - 12), i).filter(track => track !== mate), speed = person.pace ?? Math.min(person.speed ?? 1.2, 1.1);
     const space = ahead ? body.front + ahead.behind + room : 0, side = mate ? mate.side ?? roomier(person) : 1, off = mate ? mate.off + side * (mate.half + halfWidth(person.outline) + AIR + .01) : 0;

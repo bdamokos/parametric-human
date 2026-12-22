@@ -3,17 +3,19 @@
 import { sampleWalk } from './footstep-pose.mjs';
 import { buildPlan } from './footstep-plan.mjs';
 import { outlineGap, placeOutline } from './outline.mjs';
+import { planRide } from './ride.mjs';
 
 // `walks` are { start, plan }, in order of time. Before the first one the
 // person stands where it begins.
 export function createTrack(person, { x, z, yaw = 0 }) {
-  const rest = buildPlan({ legLength: person.legLength, startPos: { x, z }, startYaw: yaw, targetPos: { x, z }, enableApa: false });
+  const rest = person.outline.rides ? planRide({ startPos: { x, z }, startYaw: yaw }) : buildPlan({ legLength: person.legLength, startPos: { x, z }, startYaw: yaw, targetPos: { x, z }, enableApa: false });
   return { person, walks: [{ start: -Infinity, plan: rest }], from: -Infinity, until: Infinity, placed: new Map() };
 }
 
 // Walk on from where the last walk ended.
 export function planOnward(track, start, options) {
   const { person, walks } = track, { plan } = walks.at(-1), { feet } = plan;
+  if (person.outline.rides) return { start, plan: planRide({ startPos: plan.targetPos, startYaw: plan.targetYaw, speed: person.speed, ...options }) };
   return { start, plan: buildPlan({ legLength: person.legLength, walker: person.walker, speed: person.speed, seed: (person.seed ?? 0) + walks.length,
     startYaw: plan.targetYaw, leftFoot: feet.left, rightFoot: feet.right, stanceWidth: person.stanceWidth, stepWidth: person.stepWidth, ...options }) };
 }
@@ -28,13 +30,39 @@ export function walkAt({ walks }, t) {
 // when they aren't there.
 export function trackAt(track, t) {
   if (t < track.from || t > track.until) return null;
-  const { start, plan, twist, look } = walkAt(track, t), time = start === -Infinity ? 0 : t - start, state = sampleWalk(plan, time);
+  const walk = walkAt(track, t), { start, plan, twist, look } = walk, time = start === -Infinity ? 0 : t - start, state = sampleAt(plan, time);
   // Shoulders turned against the hips, while the eyes stay on the way.
   if (twist) {
     state.head = state.chest - (look?.(time) ?? 0);
     state.chest += twist(time);
   }
+  const { things } = track.person.outline;
+  if (things?.some(({ trail }) => trail)) state.trails = things.map((thing, i) => thing.trail && trailAt(track, track.walks.indexOf(walk), thing, i, time));
   return state;
+}
+const sampleAt = (plan, time) => plan.sample ? plan.sample(time) : sampleWalk(plan, time);
+
+// What rolls behind a hand follows it like a trailer. Each walk keeps where its
+// things went, so any moment can be asked for in any order.
+const STEP = .05, wakes = new WeakMap();
+function trailAt(track, i, { trail, hitch }, index, time) {
+  const { plan } = track.walks[i], kept = wakes.get(plan) ?? wakes.set(plan, []).get(plan);
+  const hand = t => {
+    const { x, z, yaw, chest = yaw } = sampleAt(plan, t), c = Math.cos(chest), s = Math.sin(chest);
+    return { x: x + hitch[0] * c - hitch[1] * s, z: z + hitch[0] * s + hitch[1] * c, yaw };
+  };
+  if (!kept[index]) {
+    const first = hand(0), before = i ? trailAt(track, i - 1, { trail, hitch }, index, track.walks[i - 1].plan.duration) : { yaw: first.yaw };
+    const list = kept[index] = [];
+    let { yaw } = before;
+    for (let t = 0; t < plan.duration + STEP; t += STEP) {
+      const h = hand(t), last = list.at(-1);
+      if (last) yaw = Math.atan2(last.x - h.x, h.z - last.z);
+      list.push({ x: h.x + trail * Math.sin(yaw), z: h.z - trail * Math.cos(yaw), yaw });
+    }
+  }
+  const list = kept[index], x = Math.min(Math.max(time / STEP, 0), list.length - 1.001), k = Math.floor(x), a = list[k], b = list[k + 1] ?? a, u = x - k;
+  return { x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, yaw: a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * u };
 }
 
 // The outline at a multiple of `TICK`, kept, as planners ask for it often.

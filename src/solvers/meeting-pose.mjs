@@ -54,7 +54,7 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
   const mixer = createChannelMixer({ layers: { walk: { priority: 1 } } });
   for (const { start, plan } of track.walks) if (start > -Infinity) {
     // Both feet carry again before the first step.
-    const at = Math.max(0, start - .7), fadeIn = start - at;
+    const at = Math.max(0, start - .7), fadeIn = Math.max(0, start - at);
     mixer.claim('walk', { channels: ['root', 'torso', 'head'], at, fadeIn, until: start + plan.duration });
     mixer.claim('walk', { channels: ['legs'], at, fadeIn, until: start + plan.duration, fadeOut: .4 });
   }
