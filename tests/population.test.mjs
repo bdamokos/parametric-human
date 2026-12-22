@@ -74,7 +74,7 @@ test('older people walk like people of their age, height and strength', () => {
   const mean = (list, of) => list.reduce((a, p) => a + of(p), 0) / list.length;
   const speed = p => p.walker.speed, strength = p => p.walker.strength;
   // NHANES 1999-2002, everybody of that age: 1.00 and 0.72 m/s.
-  const [sixties, eighties] = [[60, 69.9], [80, 89]].map(age => samplePeople({ population: 'world', sex: 'female', age, count: 300, seed: 5 }));
+  const [sixties, eighties] = [[60, 69.9], [80, 89]].map(age => samplePeople({ population: 'world', sex: 'female', age, count: 300, seed: 5, aids: false }));
   assert.ok(Math.abs(mean(sixties, speed) - 1) < .05, 'sixties ' + mean(sixties, speed));
   assert.ok(Math.abs(mean(eighties, speed) - .72) < .06, 'eighties ' + mean(eighties, speed));
   assert.ok(mean(sixties, strength) > 1.15 * mean(eighties, strength));
@@ -84,6 +84,34 @@ test('older people walk like people of their age, height and strength', () => {
   assert.deepEqual(samplePeople({ age: 30 })[0].walker, { age: 30 });
   const typical = age => typicalPerson({ sex: 'male', age }).walker;
   assert.ok(typical(60).speed > typical(80).speed && typical(60).strength > typical(80).strength);
+});
+
+test('aids are as common as the surveys counted them', () => {
+  const share = (options, test) => { const people = samplePeople({ count: 20000, ...options }); return 100 * people.filter(test).length / people.length; };
+  const walks = p => p.aid && p.aid.type !== 'pram';
+  // France 2022, everybody with a mobility aid: 9.2% from 60 up, 1.0% at 25 to 59.
+  near(share({ age: [60, 95] }, walks), 9.2, .8, '60 and over');
+  near(share({ age: [25, 59.9] }, walks), 1, .25, '25 to 59');
+  // United States 2022 to 2024, women of 85 and over: 56.5%.
+  near(share({ population: countries.USA, sex: 'female', age: [85, 95] }, walks), 56.5, 8, 'the oldest American women');
+  near(share({}, p => p.aid?.type === 'pram'), 1.1, .3, 'prams');
+  assert.equal(share({ age: [60, 95] }, p => p.aid?.type === 'pram'), 0);
+});
+
+test('aids can be chosen, leave the bodies alone and go to slow walkers', () => {
+  const [plain, own] = [false, { rollator: .25, wheelchair: [0, 0, 0, 0, 0, .5, .5, .5], pushed: 1 }].map(aids => samplePeople({ count: 2000, age: [70, 90], seed: 4, aids }));
+  assert.ok(plain.every(p => !p.aid));
+  own.forEach((p, i) => assert.deepEqual(p.dimensions, plain[i].dimensions));
+  const using = type => own.filter(p => p.aid?.type === type);
+  near(using('rollator').length / 20, 25, 3, 'rollators');
+  near(using('wheelchair').length / 20, 50, 3, 'wheelchairs');
+  assert.ok(using('wheelchair').every(p => p.aid.pushed && p.walker.speed === undefined));
+  const speed = list => list.reduce((sum, p) => sum + p.walker.speed, 0) / list.length;
+  assert.ok(speed(own.filter(p => !p.aid)) > speed(using('rollator')) + .1);
+  assert.ok(samplePeople({ count: 9, aids: { pram: 1 } }).every(p => p.aid.type === 'pram'));
+  assert.throws(() => samplePeople({ aids: { hoverboard: 1 } }), /hoverboard/);
+  assert.throws(() => samplePeople({ aids: { stick: 5 } }), /stick/);
+  assert.throws(() => samplePeople({ aids: 'mars' }), /mars/);
 });
 
 test('a survey of your own replaces what it measured', () => {

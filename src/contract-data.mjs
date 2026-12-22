@@ -728,7 +728,10 @@ export default {
       "typicalPerson",
       "percentile",
       "percentileOf",
-      "samplePeople"
+      "samplePeople",
+      "AIDS",
+      "aidTables",
+      "aidShares"
     ],
     "./population/countries": [
       "countries"

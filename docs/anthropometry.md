@@ -15,7 +15,7 @@ const figures = people.map(person => {
 });
 ```
 
-A person is plain data: `{ id, sex, age, dimensions, walker }`, in metres, kilograms and years. The sampler needs no base and no Three.js, so it also runs in a worker or a spreadsheet export.
+A person is plain data: `{ id, sex, age, dimensions, walker, aid }`, in metres, kilograms and years. The sampler needs no base and no Three.js, so it also runs in a worker or a spreadsheet export.
 
 > **Read this before you design with the numbers.** Stature and body mass index are measured in the population you name. The way the other dimensions follow from them is measured in the United States: in Army personnel (ANSUR II) and in civilians (NHANES). A European or Vietnamese group therefore has its own height and weight, with American proportions for that height and weight. People over 58 are a model that joins several surveys. For a safety limit, or for wheelchair users, children, pregnancy and disability, use a survey of those people.
 
@@ -33,6 +33,7 @@ A person is plain data: `{ id, sex, age, dimensions, walker }`, in metres, kilog
 | `percentilesOf` | the group | Another reference, for example `{ age: [18, 90] }` |
 | `limits` | | `{ stature: [1.5, 1.9] }` |
 | `given` | | `{ stature: 1.7, bmi: 24 }`, the same for everybody |
+| `aids` | the population’s | [Who has a stick, a wheelchair or a pram](#aids-and-prams). `false` for nobody |
 | `accept` | | `person => boolean`, for any other rule |
 
 Limits enter the draw itself, so a narrow group costs no more than a wide one. People spread evenly over every dimension: 40 of them cover a range better than 40 independent draws. A limit that nobody meets throws a `RangeError`.
@@ -71,6 +72,34 @@ The definitions are those of ANSUR II ([Natick TR-11/017](https://apps.dtic.mil/
 - `strength`: the greatest torque of the knee extensors, in N·m per kilogram of body weight, at 60° per second.
 
 Both follow from age, sex, stature and build, and vary between people as they do in life: strong people tend to walk faster. The survey tested people from 50 up, so younger people carry only their age. The values are those of US adults who could take the tests, measured from 1999 to 2002. People who cannot walk alone or were recovering from surgery are not among them, so a real group is a little slower and weaker. Set your own values on the record when you know them.
+
+## Aids and prams
+
+Some people walk with a stick or a rollator, use a wheelchair or push a pram. They carry `person.aid`, for example `{ type: 'stick' }` or `{ type: 'wheelchair', pushed: true }` when somebody else pushes the chair. Everyone else has no `aid`.
+
+The types are `stick`, `crutches`, `rollator`, `wheelchair`, `power_chair`, `scooter`, `pram` and `trolley`, listed in `AIDS`. Slow walkers are the likelier ones to have an aid, as they are in life. People in a wheelchair have no walking speed or strength, because the survey of walkers did not test them. The people and their bodies stay the same whichever aids you choose.
+
+```js
+samplePeople({ count: 200, aids: false });                                  // nobody
+samplePeople({ count: 200, aids: { rollator: .2, wheelchair: .1 } });       // only these, at these rates
+samplePeople({ count: 200, aids: { ...aidTables.europe, crutches: .005 } }); // the usual ones and more
+person.aid = { type: 'rollator' };                                          // or decide yourself
+aidShares({ sex: 'female', age: 82 });                                      // the shares behind the draw
+```
+
+A share is a number, a list at the ages 20, 30, … 90, or `{ female, male }` with either. `aids: 'usa'` picks the American table, and the `aids` field of [a population of your own](#adding-a-population) sets its default. `pushed` is the share of manual wheelchairs that somebody else pushes.
+
+| Women and men with each aid, % | 50 | 60 | 70 | 80 | 90 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stick, Europe | 0.8 / 0.7 | 2.1 / 1.7 | 4.9 / 3.9 | 8.9 / 6.8 | 13.9 / 10.9 |
+| Rollator, Europe | 0.1 / 0.1 | 0.4 / 0.3 | 1.1 / 0.8 | 2.9 / 2.2 | 6.9 / 5.3 |
+| Wheelchair, Europe | 0.4 / 0.4 | 0.6 / 0.5 | 0.9 / 0.7 | 1.8 / 1.5 | 4.4 / 3.5 |
+| Any of them, United States | 3.3 / 2.8 | 6.6 / 5.4 | 13.7 / 10.9 | 28.1 / 22.1 | 54.5 / 43.4 |
+
+- **Europe** has the numbers of users that the French survey counted in 2022, at 25 to 59 and from 60 up. How use rises within these bands, and differs between women and men, follows the American surveys. All countries but the United States use this table until you give another.
+- **Who is counted:** people living at home, whether or not they go out much. Residents of care homes are missing, so a hospital or a care home needs its own rates.
+- **Several aids** count once: the chair before the rollator before the stick.
+- **Prams** follow each country’s births: the share of women and men with a child under three, of whom one in six has the pram along. That share is our estimate. It gives 1% of European adults, between the 0.5% with a stroller at bus stops in Utah and the 1.7% pushing anything on sidewalks in Manhattan.
 
 ## Bodies with these dimensions
 
@@ -152,6 +181,10 @@ What stays out of reach:
 | Sitting height, shoulder breadth and upper arm, and how they change with age | [NHANES III](https://wwwn.cdc.gov/nchs/nhanes/nhanes3/), 1988–1994 | US civilians, 20 to 90 | Public use, statistics only |
 | Waist and hips, and how they change with age | [NHANES](https://wwwn.cdc.gov/nchs/nhanes/) 2017–March 2020 and 2021–2023 | US civilians, 20 to 80 and over | Public use, statistics only |
 | Walking speed over 20 feet and knee extension strength | [NHANES](https://wwwn.cdc.gov/nchs/nhanes/) 1999–2002 | US civilians, 50 to 85 and over | Public use, statistics only |
+| Mobility aids in Europe | DREES, [Enquête Autonomie 2022](https://data.drees.solidarites-sante.gouv.fr/explore/dataset/enquete-autonomie-2022-en-logement-ordinaire-donnees-detaillees/), mobility aids, tables 1 and 2 | France, living at home | Open data |
+| Mobility aids in the United States, and how they change with age | [NHIS](https://www.cdc.gov/nchs/nhis/) 2022–2024, and [Gell et al. 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4439269/) for the share of walkers among canes | US civilians, 18 to 85 and over | Public use, statistics only; published table |
+| Children under three | UN World Population Prospects 2024, births by age of the mother | | CC BY 3.0 IGO |
+| Prams on the street | New York City Planning, [Pedestrian Level of Service Study](https://www.nyc.gov/assets/planning/download/pdf/plans/transportation/td_pedloschapterfive.pdf) (2006), and [a study of transit stops in Utah](https://arxiv.org/abs/2408.08890) (2024) | 8,978 and 2,582 pedestrians | Published shares |
 | All other dimensions, and how everything varies together | [ANSUR II](https://www.openlab.psu.edu/ansur2/), 2012 | 1,986 women and 4,082 men in the US Army, 17 to 58 | Public release, unlimited distribution |
 
 The package ships fitted coefficients only: means, slopes and covariances. It holds no record of any participant.

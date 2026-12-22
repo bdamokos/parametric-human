@@ -9,8 +9,10 @@ Files, all in one folder (see docs/anthropometry.md for their terms):
   NCD_RisC_Nature_2026_BMI_{female,male}_age_specific_country.csv   ncdrisc.org
   height_women.csv, height_men.csv                       NCD-RisC eLife 2016, as served by ourworldindata.org
   wpp.csv.gz                                             UN World Population Prospects 2024, population by age and sex
+  WPP2024_Fertility_by_Age5.csv.gz                       the same, births by age of the mother
+  adult22csv.zip, adult23csv.zip, adult24csv.zip         NHIS sample adults, ftp.cdc.gov/pub/Health_Statistics/NCHS/Datasets/NHIS
 """
-import csv, glob, gzip, os, re, struct
+import csv, glob, gzip, io, os, re, struct, zipfile
 import numpy as np
 
 SEXES = ('female', 'male')
@@ -82,6 +84,7 @@ class Surveys:
                           'w': d['WTMEC4YR'][people], 'white': d['RIDRETH1'][people] == 3,
                           'stature': b['BMXHT'][body] / 100, 'bmi': b['BMXWT'][body] / (b['BMXHT'][body] / 100) ** 2,
                           'speed': 20 * .3048 / m['MSXWTIME' if 'MSXWTIME' in m else 'MSXW20TM'],
+                          'aid': m['MSAWDEV'] > 1,
                           'strength': m['MSDPF'] * m['MSXARML'] / 100 / b['BMXWT'][body]})
         return {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
 
@@ -125,6 +128,30 @@ class Surveys:
                     entry['female'][int(r['AgeGrpStart'])] = float(r['PopFemale'])
                     entry['male'][int(r['AgeGrpStart'])] = float(r['PopMale'])
         return out
+
+    def births(self, years=('2022', '2023', '2024')):
+        """{ iso: { first age of a five-year group: births per woman and year } }"""
+        out = {}
+        with gzip.open(self.path('WPP2024_Fertility_by_Age5.csv.gz'), 'rt', encoding='utf-8-sig') as f:
+            for r in csv.DictReader(f):
+                if r['Time'] in years and r['ISO3_code'] and r['Variant'] == 'Medium':
+                    entry = out.setdefault(r['ISO3_code'], {})
+                    a = int(r['AgeGrpStart'])
+                    entry[a] = entry.get(a, 0) + float(r['ASFR']) / 1000 / len(years)
+        return out
+
+    def aids(self):
+        """Adults of the United States who use a wheelchair or scooter, or else a cane or walker."""
+        rows = []
+        for year in ('22', '23', '24'):
+            with zipfile.ZipFile(self.path('adult' + year + 'csv.zip')) as z, z.open('adult' + year + '.csv') as f:
+                for r in csv.DictReader(io.TextIOWrapper(f, 'utf-8-sig')):
+                    age, sex = int(r['AGEP_A']), r['SEX_A']
+                    if age <= 85 and sex in '12' and r['EQUIP_A'] in '12':
+                        chair = r['WCHAIR_A'] == '1'
+                        # Everybody of 85 and over is recorded as 85.
+                        rows.append((sex == '2', 89 if age == 85 else age + .5, float(r['WTFA_A']), chair, r['CANEWLKR_A'] == '1' and not chair))
+        return dict(zip(('female', 'age', 'w', 'chair', 'walking'), np.array(rows, float).T))
 
 
 def xport(path):

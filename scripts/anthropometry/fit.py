@@ -2,8 +2,8 @@
 
   python scripts/anthropometry/fit.py <folder with the survey files> [--check]
 
-Needs numpy. Writes structure-data.mjs, walker-data.mjs, region-data.mjs and
-country-data.mjs in src/population. --check prints the comparisons quoted in docs/anthropometry.md
+Needs numpy. Writes structure-data.mjs, walker-data.mjs, aid-data.mjs,
+region-data.mjs and country-data.mjs in src/population. --check prints the comparisons quoted in docs/anthropometry.md
 and writes nothing. No record of a survey participant ends up in the tables.
 """
 import json, os, sys
@@ -183,6 +183,15 @@ def region(codes, cohorts, bands, people):
     return out
 
 
+def with_children(entry, codes, births, people):
+    """Add the share of women and of men with a child under three, at 20, 30, 40 and 50."""
+    for sex in SEXES:
+        members = [c for c in codes if c in births and c in people]
+        w = np.array([shares(people[c][sex])[:4] for c in members])
+        entry[sex]['children'] = (w * [parents(births[c], sex) for c in members]).sum(0) / w.sum(0)
+    return entry
+
+
 def pack(entry):
     total = sum(entry[s]['people'].sum() for s in SEXES)
     out = {}
@@ -191,14 +200,15 @@ def pack(entry):
         out[sex] = {'people': [round(v / total, 4) for v in e['people']], 'stature': [round(v, 3) for v in e['stature']],
                     'spread': round(float(np.mean(e['spread'])), 4),
                     # The transformed index back as body mass: median, and its deviation on the transformed scale.
-                    'bmi': [round(v ** (1 / BMI_POWER), 2) for v in -e['bmi']], 'bmiSpread': [round(v, 4) for v in e['bmiSpread']]}
+                    'bmi': [round(v ** (1 / BMI_POWER), 2) for v in -e['bmi']], 'bmiSpread': [round(v, 4) for v in e['bmiSpread']],
+                    'children': [round(v, 3) for v in e['children']] + [0] * 4}
     return out
 
 
 def brief(e):
-    """One row of whole numbers: people per 10,000, stature in mm, index in tenths, its spread in 1/10,000, spread of stature in mm."""
+    """One row of whole numbers: people per 10,000, stature in mm, index in tenths, its spread in 1/10,000, spread of stature in mm, parents per 1,000."""
     return [round(v * 1e4) for v in e['people']] + [round(v * 1e3) for v in e['stature']] + [round(v * 10) for v in e['bmi']] + \
-        [round(v * 1e4) for v in e['bmiSpread']] + [round(e['spread'] * 1e3)]
+        [round(v * 1e4) for v in e['bmiSpread']] + [round(e['spread'] * 1e3)] + [round(v * 1e3) for v in e['children'][:4]]
 
 
 EU = 'AUT BEL BGR HRV CYP CZE DNK EST FIN FRA DEU GRC HUN IRL ITA LVA LTU LUX MLT NLD POL PRT ROU SVK SVN ESP SWE'.split()
@@ -277,6 +287,84 @@ def walkers(raw, sex, white):
     return rows, [np.sqrt(c[0, 0]), np.sqrt(c[1, 1]), c[0, 1] / np.sqrt(c[0, 0] * c[1, 1])]
 
 
+# France, 2022, people in ordinary homes: DREES, Enquete Autonomie, "Aides techniques", tables 1 and 2.
+# Thousands of users at 25 to 59 and at 60 and over. Somebody can use several aids.
+FRANCE = {'people': (28000, 16720), 'any': (287.8, 1543.1), 'stick': (223.4, 1264.1), 'rollator': (32.0, 421.5),
+          'wheelchair': (59.1, 204.4), 'power_chair': (29.7, 29.8), 'cannot go 500 m alone in the chair': (16.1, 145.0)}
+# Canes and walkers in the United States at 65 to 69, 70 to 74, ... 90 and over: Gell et al. 2015, table 2, percent.
+GELL = {'age': (67.5, 72.5, 77.5, 82.5, 87.5, 93), 'cane': (8.6, 11.6, 16.3, 23.7, 32.5, 36.6), 'walker': (4.2, 6.0, 11, 14.5, 28.7, 49.5)}
+logit, expit = lambda p: np.log(p / (1 - p)), lambda x: 1 / (1 + np.exp(-x))
+
+
+def logistic(X, y, w):
+    b = np.zeros(X.shape[1])
+    for _ in range(40):
+        p = expit(X @ b)
+        b += np.linalg.solve((X * (w * p * (1 - p))[:, None]).T @ X, X.T @ (w * (y - p)))
+    return b
+
+
+def aid_rates(survey, people):
+    """The one aid each person uses outdoors: a chair if they have one, else a rollator, else a stick."""
+    us = survey.aids()
+    terms = lambda age, female: np.c_[np.ones(np.shape(age)), (np.asarray(age) - 65) / 20, ((np.asarray(age) - 65) / 20) ** 2, np.broadcast_to(female, np.shape(age)),
+                                      female * (np.asarray(age) - 65) / 20]
+    X = terms(us['age'], us['female'])
+    chair, walking = (logistic(X, us[k], us['w'] / us['w'].mean()) for k in ('chair', 'walking'))
+    # How many of those who walk with an aid have a walker, and how many of the chairs are powered.
+    g = {k: np.array(v) for k, v in GELL.items()}
+    frame = np.polyfit(g['age'], logit(g['walker'] / (g['walker'] + g['cane'])), 1)
+    powered = np.polyfit((45, 76), [logit(FRANCE['power_chair'][i] / (FRANCE['power_chair'][i] + FRANCE['wheelchair'][i])) for i in (0, 1)], 1)
+
+    def usa(age, female):
+        c, k = expit(terms(age, female) @ chair), expit(terms(age, female) @ walking)
+        f, p = expit(np.polyval(frame, age)), expit(np.polyval(powered, age))
+        return {'stick': k * (1 - f), 'rollator': k * f, 'wheelchair': c * (1 - p), 'power_chair': c * p}
+
+    # France: the American rise with age and gap between the sexes, moved to meet the counts of both age bands.
+    ages = np.arange(25, 100) + .5
+    number = {sex: np.interp(ages, [a + 2.5 for a in sorted(people['FRA'][sex])], [people['FRA'][sex][a] for a in sorted(people['FRA'][sex])]) for sex in SEXES}
+    bands = (ages < 60, ages >= 60)
+    moved = lambda age, b: np.interp(age, (52, 68), b)
+    one = [(FRANCE['any'][i] - FRANCE['wheelchair'][i] - FRANCE['power_chair'][i]) / (FRANCE['stick'][i] + FRANCE['rollator'][i]) for i in (0, 1)]
+    shift = {}
+    for aid in ('stick', 'rollator', 'wheelchair', 'power_chair'):
+        want = [FRANCE[aid][i] * (one[i] if aid in ('stick', 'rollator') else 1) / FRANCE['people'][i] for i in (0, 1)]
+        base = {sex: logit(usa(ages, sex == 'female')[aid]) for sex in SEXES}
+        rate = lambda b: np.array([sum((number[s] * expit(base[s] + moved(ages, b)))[on].sum() for s in SEXES) / sum(number[s][on].sum() for s in SEXES) for on in bands])
+        b = np.zeros(2)
+        for _ in range(60):
+            miss = np.log(rate(b) / want)
+            J = np.column_stack([(np.log(rate(b + d)) - np.log(rate(b))) / 1e-4 for d in np.eye(2) * 1e-4])
+            b -= np.linalg.solve(J, miss)
+        shift[aid] = b
+    europe = lambda age, female: {k: expit(logit(v) + moved(age, shift[k])) for k, v in usa(age, female).items()}
+    pushed = np.interp(AGES, (45, 76), [FRANCE['cannot go 500 m alone in the chair'][i] / FRANCE['wheelchair'][i] for i in (0, 1)])
+    table = lambda f: {k: {sex: [float(f'{v:.3g}') for v in f(AGES, sex == 'female')[k]] for sex in SEXES} for k in ('stick', 'rollator', 'wheelchair', 'power_chair')}
+    return {'europe': table(europe), 'usa': table(usa)}, [round(float(v), 2) for v in pushed]
+
+
+def aid_link(raw):
+    """How closely slow walking and an aid go together: the correlation behind both."""
+    on = np.isfinite(raw['speed']) & (raw['w'] > 0)
+    a, w = (raw['age'][on] - 65) / 10, raw['w'][on] / raw['w'][on].sum()
+    X = np.c_[np.ones(len(a)), a, a * a, raw['sex'][on] == 'male']
+    z = raw['speed'][on] - X @ solve(X, raw['speed'][on][:, None], w)[0][:, 0]
+    z, aid = z / np.sqrt((w * z * z).sum()), raw['aid'][on]
+    t = inv(1 - w[aid].sum())
+    return -float((w[aid] * z[aid]).sum() / (np.exp(-t * t / 2) / np.sqrt(2 * np.pi)))
+
+
+def parents(births, sex):
+    """Share with a child under three at the ages 20, 30, 40 and 50. Fathers are three years older."""
+    age = np.arange(15, 60) + .5
+    mother = age - 1.5 - (3 if sex == 'male' else 0)
+    share = 3 * np.interp(mother, [a + 2.5 for a in sorted(births)], [births[a] for a in sorted(births)], 0, 0)
+    X = np.column_stack([np.interp(age, AGES[:5], np.eye(5)[i]) for i in range(5)])[:, :4]
+    b = np.maximum(np.linalg.lstsq(X, share, rcond=None)[0], 0)
+    return b * share.sum() / (X @ b).sum()
+
+
 def main():
     folder, check = sys.argv[1], '--check' in sys.argv
     survey = Surveys(folder)
@@ -290,7 +378,10 @@ def main():
     cohorts, (bands, names), people = survey.cohort_stature(), survey.bmi_bands(), survey.people()
     regions = {'europe': region(EUROPE, cohorts, bands, people), 'eu': region(EU, cohorts, bands, people),
                'world': region(sorted(names), cohorts, bands, people)}
+    births = survey.births()
     countries = {c: region([c], cohorts, bands, people) for c in sorted(names) if (c, 'female') in cohorts and c in people}
+    for codes, entry in [(EUROPE, regions['europe']), (EU, regions['eu']), (sorted(names), regions['world'])] + [([c], v) for c, v in countries.items()]:
+        with_children(entry, codes, births, people)
     if check:
         return report(survey, raw3, raw, fits)
 
@@ -310,6 +401,9 @@ def main():
           {'ages': [50, 85], **{name: {sex: (lambda rows, rest: {'speed': [sig(v) for v in rows[0]], 'strength': [sig(v) for v in rows[1]],
                                                                  'spread': [sig(v, 3) for v in rest]})(*walkers(steps, sex, white))
                                        for sex in SEXES} for name, white in (('european', True), ('pooled', False))}})
+    rates, pushed = aid_rates(survey, people)
+    write('aid-data.mjs', 'Mobility aids by age and sex: DREES, Enquete Autonomie 2022 (France), NHIS 2022-2024 and NHATS 2011 (United States).',
+          {'ages': AGES.astype(int).tolist(), 'rates': rates, 'pushed': pushed, 'link': sig(aid_link(steps), 2)})
     write('structure-data.mjs', 'How body dimensions go together: ANSUR II, NHANES III and NHANES 2017-2023.', data)
     source = {'stature': 'NCD-RisC, eLife 5:e13410 (2016), CC BY 4.0', 'bmi': 'NCD-RisC, Nature 653:510-518 (2026), CC BY 4.0',
               'people': 'UN World Population Prospects 2024, CC BY 3.0 IGO'}
