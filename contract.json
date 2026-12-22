@@ -545,6 +545,7 @@
       "planSitToStand",
       "evaluateSitToStandPose",
       "measureLegLength",
+      "measureLegs",
       "evaluateLocomotionPose",
       "scapulohumeralRhythm",
       "rhythmFromDirection",
@@ -571,6 +572,11 @@
       "createHairPhysics",
       "extractHairColliders",
       "extractWornColliders",
+      "sampleMotorNoise",
+      "samplePosturalSway",
+      "sampleStance",
+      "sampleHandTremor",
+      "sampleGait",
       "createIdleLife",
       "createPortraitAttention",
       "sampleEyeLife",
@@ -701,6 +707,13 @@
       "createChannelMixer",
       "channelMask",
       "composeChannels"
+    ],
+    "./solvers/motor-variability": [
+      "sampleMotorNoise",
+      "samplePosturalSway",
+      "sampleStance",
+      "sampleHandTremor",
+      "sampleGait"
     ],
     "./solvers/emotion-timeline": [
       "createEmotionTimeline"

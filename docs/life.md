@@ -5,9 +5,9 @@
 ## Start with a standing figure
 
 ```js
-import { createIdleLife, measureLegLength } from 'parametric-human/solvers';
+import { createIdleLife, measureLegs } from 'parametric-human/solvers';
 
-const idle = createIdleLife({ seed: 12, legLength: measureLegLength(human.skeleton) });
+const idle = createIdleLife({ seed: 12, legs: measureLegs(human.skeleton) });
 const pose = { joints: { shoulder_l: { abduct: 12 }, shoulder_r: { abduct: 12 } } };
 idle.setViewer(0, { yaw: 34, pitch: -6, distance: 2 });
 
@@ -20,7 +20,12 @@ function draw(seconds) {
 
 Pass the original `pose` on every frame to avoid accumulating offsets. `sample` leaves it unchanged and returns `{ pose, breath, shift, sway, attention }`. Hip `shift` is in metres and `sway` in degrees. `seed` accepts a string or number.
 
-Measure leg length at playback scale (default 0.82 m). The weight shift assumes straight legs and keeps the ankles planted, allowing some sole roll. Use `stance: false` for walking or fixed soles. Hip, knee or ankle controls, root pitch or roll, `seat`, `kneel` and `floor_sit` disable the shift automatically.
+Measure the legs at playback scale, once. The weight then moves from leg to leg at irregular moments: the hips shift and tilt, the free knee gives, the chest turns back against them, and both soles stay flat on the spot. In between, the body sways as people do on a force plate. With `legLength` alone the shift is smaller and the knees stay straight. Every `seed` stands in its own way, so give each figure its own.
+
+- `restlessness` sets how often the stance changes. 1 is once every 20 s, as in people who stand for a long time. The default 1.8 suits short shots, and 0 keeps one stance.
+- `fastest: 0.4` leaves out sway and noise above that many hertz for figures in a crowd.
+- Raising an arm moves the hips the other way and turns the chest with it, starting just before the arm, as real bodies do. With a [mixer](#share-the-figure-between-layers), idle motion reads its layers up to 0.14 s ahead for this.
+- Use `stance: false` for walking or when something else places the feet. Hip, knee, ankle or pelvis controls, root pitch or roll, `seat`, `kneel` and `floor_sit` disable the shift automatically.
 
 `idle.noteInteraction(seconds)` fades out posture changes and glances during manipulation. Breathing and spontaneous blinks continue. Send a new viewer event to prompt another look.
 
@@ -83,6 +88,47 @@ In a live session, pass `live: true` to the mixer. A claim or release that arriv
 
 `mixer.log` and `moods.log` are plain JSON. Restore a session with `createChannelMixer({ layers, log })` and `createEmotionTimeline({ seed, initial, entries: log })`. Add moods and viewer events in order of time. Claims can be added in any order. After a restore, `mixer.open()` returns the handles of claims that nobody has released yet. Finished claims cost no frame time.
 
+## Natural variability
+
+People never hold quite still and never repeat a movement exactly. These samplers give the same value for the same seed and time, in any order and in every browser.
+
+| Sampler | Result |
+| --- | --- |
+| `samplePosturalSway(seconds, { seed, amount })` | Sway of the centre of mass, `x` to the left and `z` forward, and of the `pressure` point under the feet, in metres |
+| `sampleStance(seconds, { seed, restlessness })` | `load` from −1 (right leg) to 1 (left leg), and `moving` from 0 to 1 while it changes |
+| `sampleHandTremor(seconds, { seed, side, load, support })` | Offsets of a hand held in the air: `position` in metres and `rotation` in radians, three axes each. `load` is what it holds in kilograms. `support` from 0 to 1 steadies it. |
+| `sampleGait(step, { seed })` | Fractions by which one step differs in `duration`, `length`, `width` and arm `swing`, and `yaw` of the foot in degrees |
+| `sampleMotorNoise(seconds, { seed, channel, slowest, fastest, fall })` | 1/f noise of unit variance with its `velocity` and `acceleration`, for anything else |
+
+Add a hand offset to the target of an arm that holds a phone, a cup or a pointer:
+
+```js
+import { sampleHandTremor } from 'parametric-human/solvers';
+
+function steadyTarget(seconds, [x, y, z]) {
+  const { position } = sampleHandTremor(seconds, { seed: 12, side: 'r', load: .3 });
+  return [x + position[0], y + position[1], z + position[2]];
+}
+```
+
+`planFootsteps({ skeleton, targetPos, variability: 1, seed: 12 })` varies a walk from step to step. The route, the last footprints and the feet on the ground stay exact.
+
+### Measurements behind the motion
+
+| Motion | Measured in people | Here, median of seeds |
+| --- | --- | --- |
+| Pressure point, forward and back | 3.5 mm (2.8–4.6) | 3.5 mm |
+| Pressure point, side to side | 2.2 mm (1.5–3.1) | 2.1 mm |
+| Speed of the pressure point | 8.2 mm/s (7.0–11.3) | 8.4 mm/s |
+| Variation of stride time over an hour | 1.4–1.9 % | 1.7 % |
+| Memory of the stride (DFA exponent, 0.5 is none) | 0.86–0.97 | 0.96 |
+
+- **Standing.** Standard deviations and quartiles from 47 healthy adults under 40 with eyes open, one minute each, in the [Human Balance Evaluation Database](https://physionet.org/content/hbedb/1.0.0/) ([Santos and Duarte 2016](https://doi.org/10.7287/peerj.preprints.2162v1)). The octaves of the noise are fitted to their mean spectrum. Changes of stance follow [Duarte and Zatsiorsky (1999)](https://pubmed.ncbi.nlm.nih.gov/9924098/).
+- **Walking.** Ten one-hour walks in the [Long-term Recordings of Gait Dynamics](https://physionet.org/content/umwdb/1.0.0/) ([Hausdorff et al. 1996](https://pubmed.ncbi.nlm.nih.gov/8727526/)). Step length varies by about 2 % and step width by about 15 % ([Collins and Kuo 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3756042/)).
+- **Hands.** Physiological tremor lies between 7 and 11 Hz ([Lakie et al. 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4594250/)), at 50 to 100 µm. The slower drift of about 1 mm is an animation choice.
+
+Both databases are published on PhysioNet under the [Open Data Commons Attribution License](https://opendatacommons.org/licenses/by/). The package contains statistics derived from them, no recordings.
+
 ## Follow a camera
 
 Call `setViewer` when the camera moves. Each call restarts the delay before a glance. Supply body-relative angles and distance in metres. This example assumes local +Z forward and a shared world frame.
@@ -106,7 +152,7 @@ function cameraChanged(seconds, camera) {
 A glance starts after 0.8–1.25 seconds of stillness, within 0.35–3.5 m, ±58° yaw and −31° to +34° pitch. The eyes lead the turn, followed by a nod and a look away. Motion releases the glance. Call `idle.setViewer(seconds, null)` when the viewer leaves.
 
 - `createPortraitAttention({ seed })` exposes `setViewer`, `sample(seconds)` and `reset()` for custom rigs. Samples include `phase` (`rest`, `turn`, `hold`, `away`, `release`), `weight`, `head`, `eyes`, `blink` and `smile`. Angles already include the fade. `createIdleLife` also compensates for spine, neck and head rotation.
-- `sampleEyeLife(seconds, { seed, blinkRateScale })` returns `{ eyes, blink }` with saccades, drift and occasional double blinks. `blinkRateScale` controls spontaneous blink frequency independently of fixation timing (default 1, off at 0). A facial score overrides the idle sampler’s rate.
+- `sampleEyeLife(seconds, { seed, blinkRateScale })` returns `{ eyes, blink }` with saccades, slow drift and occasional double blinks. `blinkRateScale` controls spontaneous blink frequency independently of fixation timing (default 1, off at 0). A facial score overrides the idle sampler’s rate.
 - Both controllers allow seeking after the latest event. To seek earlier, pass `seekable: true` or call `reset()` and replay events in order.
 
 For convergence on a world point, set `pose.gaze` to preserve the bridge’s head aim. Explicit `pose.eyes` also overrides generated eye angles. [Rotation limits](../CONTRACT.md#head-aim-and-eye-gaze) still apply.
@@ -143,7 +189,7 @@ The [facial score](facial-expression.md) supplies morphs, blink rate, head motio
 
 ### Timing and units
 
-`sampleBreathing(seconds, state)` samples a fixed tempo. `exertion` and `arousal` clamp to 0–1. Optional `breathPhase` and `pulsePhase` override the clocks in turns.
+`sampleBreathing(seconds, state)` samples a fixed tempo. `exertion` and `arousal` clamp to 0–1. Optional `breathPhase` and `pulsePhase` override the clocks in turns, and `breathDepth` scales the excursions. Idle motion varies the rate and depth of its own breaths.
 
 | Output | Units |
 | --- | --- |
