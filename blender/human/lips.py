@@ -285,10 +285,10 @@ def targets(ctx):
     pinch = smooth(.8, .97, abs(c.across))*smooth(-14, -6, c.d)*smooth(26, 10, c.d)
     for name, share, wide in (('smile', 1, .23), ('expr_smile_duchenne', 1, .25), ('expr_smile_social_l', smooth(-.3, .5, c.across), .17),
                               ('expr_smile_social_r', smooth(.3, -.5, c.across), .17)):
-        move = lip.roll(zero, 30, 1, near*soft*share)
-        move = lip.roll(move, 8, -1, near*soft*share)
+        move = lip.roll(zero, 14, 1, lip.near(14, 15)*soft*share)
+        move = lip.roll(move, 8, -1, lip.near(14, 18)*soft*share)
         move = lip.meet(move)
-        move += lip.push(slide*share, wide=wide)+lip.push(near*corner*share, up=1.)
+        move += lip.push(slide*share, wide=wide)+lip.push(near*(corner+1.8*smooth(.25, .9, abs(c.across)))*share, up=1.)
         move += lip.push(share, forward=lean)
         ctx.expression[name] += lip.full(move)
         ctx.expression[name][c.ids] = c.even(ctx.expression[name][c.ids], pinch)
