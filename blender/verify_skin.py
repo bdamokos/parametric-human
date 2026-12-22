@@ -12,7 +12,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from human import mesh, proportions, shapes, skin
+from human import lips, mesh, proportions, shapes, skin
 from human.source import Source
 
 
@@ -34,7 +34,7 @@ def verify(family, variant, assets):
     rest = shapes.Neutral(source)(source.rest)
     body = mesh.create('LOD0_body', rest[source.body], source.faces)
     uv, vertices = skin._copy_uv(source, body.data)
-    regions = skin._regions(source)[vertices]
+    regions = skin._regions(source, lips.Chart(source, rest))[vertices]
     weights = allowed_weight(source)[vertices]
     if np.any((regions[:, 0] > 0) & (weights < .25)):
         raise AssertionError('The source mask extends outside the neck, head and hands')

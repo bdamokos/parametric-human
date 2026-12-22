@@ -53,11 +53,13 @@ export function verifyAsset(bytes, { extensions = false } = {}) {
   const matches = extensions ? includes : same;
   check(meta?.schema === contract.schema && meta.kind === 'body', 'Missing or unsupported base metadata. Rebuild with the current builder.');
   check(meta.dataHash === createHash('sha256').update(binary).digest('hex'), 'Binary data does not match its hash');
-  const { bones, helpers, gazePivots } = contract.skeleton;
+  const { bones, helpers, gazePivots, articulators } = contract.skeleton;
   const parents = { ...bones };
-  for (const [name, { parent }] of Object.entries({ ...helpers, ...gazePivots })) parents[name] = parent;
+  for (const [name, { parent }] of Object.entries({ ...helpers, ...gazePivots, ...articulators })) parents[name] = parent;
   check(json.skins.length === 1, 'Expected one skin');
   const names = json.skins[0].joints.map(i => json.nodes[i].name);
+  check(names.includes('ring_metacarpal_l') && names.includes('pinky_metacarpal_l'),
+    'This base has no palm joints (ring_metacarpal, pinky_metacarpal). Build the bases again with this version.');
   check(same(names, Object.keys(parents)), 'Unexpected joints');
   for (const node of json.nodes) for (const i of node.children ?? []) {
     const { name } = json.nodes[i];
@@ -81,6 +83,8 @@ export function verifyAsset(bytes, { extensions = false } = {}) {
       'Incomplete skin material');
     check(meshes.every(node => json.meshes[node.mesh].primitives.every(p => p.attributes.TEXCOORD_0 != null)), 'Missing UV coordinates');
   }
+  check(meta.mouth?.jaw && meshes.some(node => node.name.endsWith('_body') && json.meshes[node.mesh].primitives[0].attributes.TEXCOORD_1 != null),
+    'Missing lip chart');
   check(contract.asset.landmarks.every(name => meta.landmarks?.[name]), 'Missing landmarks');
   check(matches(meta.targets.identity, family.identity), 'Unexpected identity targets');
   check(matches(meta.targets.expression, contract.targets.expression), 'Unexpected expression targets');

@@ -68,7 +68,7 @@ function draw(seconds) {
 
 | Selector | Channels |
 | --- | --- |
-| `mouth`, `brows`, `eyelids`, `nose`, `throat`, or `face` for all five | Expression targets, sorted by the body part in their name, such as `expr_brow_raise` or `browInnerUp`. |
+| `mouth`, `brows`, `eyelids`, `nose`, `throat`, or `face` for all five | Expression targets, sorted by the body part in their name, such as `expr_brow_raise` or `browInnerUp`. `mouth` also covers the [`tongue`](mouth.md#tongue). |
 | `gaze` | `gaze`, `eyes` and `pupilSize` |
 | `head`, `spine`, `pelvis`, `torso`, `legs`, `root` | Joint controls and placement. `torso` is spine and pelvis. |
 | `arm_l`, `arm_r`, `arms`, `shoulders` | Shoulder, elbow and wrist controls |

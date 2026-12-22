@@ -49,7 +49,16 @@ def _ear_shadow(source):
     return shadow
 
 
-def _regions(source):
+def _lips(source, chart):
+    """Distance from the line between the lips in mm, and the angle around it."""
+    out = np.tile([30., 0, 0], (len(source.rest), 1))
+    ok = chart.known
+    out[chart.ids[ok], 0] = np.clip(chart.d[ok], -20, 30)
+    out[chart.ids[ok], 1:] = chart.wave[ok]
+    return out
+
+
+def _regions(source, chart):
     """Only sample the head, upper neck and hands. Fade to neutral at the joins."""
     xyz = source.rest
     neck = source.marker(xyz, 'joint-neck')
@@ -74,9 +83,11 @@ def _regions(source):
     front = _smooth((.05-y)/.05)
     cheek = front*np.exp(-((x-.044)/.025)**2-((z+.025)/.023)**2)
     nose = front*np.exp(-(x/.019)**2-((z+.006)/.055)**2)
+    lids = _smooth((.025-np.sqrt((x-abs(eye[0]))**2+y*y+z*z))/.006)
     scalp = _smooth((z+.03)/.084)*_smooth((y+.015)/.06)
     mask *= 1-.86*scalp*(1-ears)
-    return np.column_stack((mask, lips, ears, _smooth(hand), cheek, nose, _ear_shadow(source))).astype(np.float32)
+    return np.column_stack((mask, lips, ears, _smooth(hand), cheek, nose, _ear_shadow(source), lids,
+                            _lips(source, chart))).astype(np.float32)
 
 
 def _raster(mesh, uv, values, size):
@@ -129,7 +140,7 @@ def _detail(assets, asset, regions):
     """Normalise the sampled pigment to a common tint, preserving local colour."""
     inside = regions[:, :, 0] > 0
     colour = _sample(assets, asset, inside)
-    fade, lips, ears, hand, cheek, nose, shadow = regions[inside].T
+    fade, lips, ears, hand, cheek, nose, shadow, lids, reach, cos, sin = regions[inside].T
     # Match the hand and face to the same neutral reference independently.
     reference = np.median(colour[cheek > .55], axis=0)
     hands = np.median(colour[hand > .95], axis=0)
@@ -139,10 +150,27 @@ def _detail(assets, asset, regions):
     pigment[:, 1] *= 1-.036*cheek-.05*ears-.095*lips
     pigment[:, 2] *= 1-.013*cheek-.025*ears
     pigment *= 1-.68*shadow[:, None]
-    # Channels 0..2 are linear RGB. Channel 3 adjusts the roughness.
-    detail = np.zeros((*inside.shape, 4), np.float32)
+    # The source paints the slit of a closed eye where the lids meet. Keep it
+    # to the pink of a lid margin, since the skin there shows at the corners.
+    pigment = np.clip(pigment, lids[:, None]*[.82, .67, .64], 2-.98*lids[:, None])
+    # Behind the line where the lips meet the skin turns into wet mucosa.
+    lining = _smooth((-1.5-reach)/5)[:, None]
+    pigment = pigment*(1-lining)+lining*[.98, .43, .42]
+    pigment[:, 1:] *= 1-.10*(lips*_smooth((9-reach)/9)*(1-lining[:, 0]))[:, None]
+    # Channels 0..2 are linear RGB. Channel 3 adjusts the roughness, channel 4
+    # is relief and channel 5 mutes the pores.
+    detail = np.zeros((*inside.shape, 6), np.float32)
     detail[inside, :3] = (pigment-1)*fade[:, None]
-    detail[inside, 3] = (-.19*lips-.08*nose+.015*hand+.025*(1-pigment[:, 1]))*fade
+    near = np.maximum(lips, _smooth((2-reach)/3))
+    gloss = np.interp(reach, (-6, -1.5, 2, 6, 11, 16), (-.41, -.38, -.28, -.16, -.09, -.03))
+    detail[inside, 3] = (near*gloss-.08*nose+.015*hand+.025*(1-pigment[:, 1])*(1-near))*fade
+    # Furrows run across the red of the lips, deepest in the middle.
+    angle = np.arctan2(sin, cos)
+    furrow = sum(a*np.abs(np.sin(n*angle+phase+.10*reach*np.sin(3*angle+phase)))**.6
+                 for a, n, phase in ((.5, 23, .4), (.3, 37, 1.9), (.2, 61, 4.1)))
+    band = lips*_smooth((reach+1)/4)*_smooth((15-reach)/6)
+    detail[inside, 4] = .13*band*furrow
+    detail[inside, 5] = near
 
     # Extend only already-masked colours a few texels past the UV islands
     # so mipmaps and bilinear filtering cannot expose the edge.
@@ -193,7 +221,8 @@ def _maps(detail, size):
     # Extract shallow creases, excluding the broader colour variations.
     field = detail[:, :, 1]
     creases = field-sum(np.roll(field, step, axis) for axis in (0, 1) for step in (2, -2))*.25
-    height = .012*grain-.045*np.maximum(grain-1.1, 0)**2+.13*_resize(creases, size)
+    pores = .012*grain-.045*np.maximum(grain-1.1, 0)**2+.13*_resize(creases, size)
+    height = pores*(1-.92*np.clip(_resize(detail[:, :, 5], size), 0, 1))+_resize(detail[:, :, 4], size)
     du = np.roll(height, 1, 1)-np.roll(height, -1, 1)
     dv = np.roll(height, 1, 0)-np.roll(height, -1, 0)
     scale = .5/np.sqrt(1+du*du+dv*dv)
@@ -236,7 +265,7 @@ def _material(material, maps):
     links.new(normal.outputs['Normal'], bs.inputs['Normal'])
 
 
-def apply(source, body, material, assets, quality):
+def apply(source, body, material, assets, quality, chart):
     """Assign the skin before decimating so both meshes retain the same UVs."""
     if quality == 'low':
         return dict(quality=quality, resolution=0, assetIds=[], albedoReference=1)
@@ -246,7 +275,7 @@ def apply(source, body, material, assets, quality):
     family = 'female' if source.macro['gender'] < .5 else 'male'
     asset = 'middleage_caucasian_'+family
     uv, vertices = _copy_uv(source, body.data)
-    regions = _raster(body.data, uv, _regions(source)[vertices], 2048)
+    regions = _raster(body.data, uv, _regions(source, chart)[vertices], 2048)
     detail = _detail(assets, asset, regions)
     _material(material, _maps(detail, size))
     return dict(quality=quality, resolution=size, assetIds=[asset], albedoReference=.8)

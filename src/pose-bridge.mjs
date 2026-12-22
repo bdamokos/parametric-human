@@ -6,6 +6,8 @@ import { contract } from './contract.mjs';
 import { shareArms } from './arm-share.mjs';
 import { aimAngles, createGazeDriver, gazeOf, steadyEyes } from './gaze.mjs';
 import { createHelperDriver } from './helpers.mjs';
+import { anglesOf, handModel } from './shared/hand-model.mjs';
+import { HANDSHAPES } from './shared/hand-library.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
 import { contactSurfaces } from './shared/cloth.mjs';
@@ -13,6 +15,7 @@ import { rhythmFromDirection } from './shared/scapulohumeral.mjs';
 import { groundPose } from './support-fit.mjs';
 
 const { referenceHeight, referenceHipHeight, trunkShares, headShares, headAim, clavicle } = contract.pose;
+const { articulators } = contract.skeleton;
 const required = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head',
   ...['clavicle', 'upperarm', 'lowerarm', 'hand', 'middle_01', 'thigh', 'calf', 'foot'].flatMap(n => [n + '_l', n + '_r'])];
 const limbs = [['upperarm', 'lowerarm'], ['lowerarm', 'hand'], ['hand', 'middle_01'], ['thigh', 'calf'], ['calf', 'foot']];
@@ -61,34 +64,15 @@ function hangingArm(chest, s, sign, offset = {}) {
   return { ['upperarm_' + s]: upperarm, ['lowerarm_' + s]: lowerarm, ['hand_' + s]: hand };
 }
 
-// The fingers of a hanging hand curl a little more towards the last one and
-// close their fan. The thumb drops beside the index finger. Constant local
-// rotations, measured from the straightened hand with its palm facing in.
-const curl = { index: [3, 11, 7], middle: [6, 15, 9], ring: [9, 18, 10], pinky: [10, 19, 10] };
-const thumb = [[.60, -.60, .53], [.42, -.79, .45], [.22, -.91, .35]];
-function hangingHand(bones, bind, s, sign) {
-  const straight = bind['hand_' + s].q.clone().multiply(worldRotation(bones['hand_' + s]).invert()), result = [];
-  for (const digit of ['thumb', ...Object.keys(curl)]) {
-    const joints = [1, 2, 3].map(k => bones[digit + '_0' + k + '_' + s]);
-    if (!joints.every(Boolean)) continue;
-    const at = joints.map(worldPoint), along = at.map((p, k) => (k < 2 ? at[k + 1].clone().sub(p) : p.clone().sub(at[1]))
-      .normalize().applyQuaternion(straight));
-    let parent = bind['hand_' + s].q, bend = 0;
-    joints.forEach((bone, k) => {
-      const frame = new Quaternion();
-      if (digit === 'thumb') {
-        const [inward, down, forward] = thumb[k];
-        frame.setFromUnitVectors(along[k], new Vector3(-sign * inward, down, forward).normalize());
-      } else {
-        bend += curl[digit][k];
-        frame.copy(rz(-sign * bend)).multiply(turn(X, .55 * Math.atan2(along[0].z, -along[0].y)));
-      }
-      const world = frame.multiply(straight).multiply(worldRotation(bone));
-      result.push([bone, parent.clone().invert().multiply(world).normalize()]);
-      parent = world;
-    });
+// Constant local rotations of the digits of a hanging hand.
+function hangingHand(skeleton, side) {
+  const model = skeleton && handModel(skeleton, side);
+  if (!model?.complete) return [];
+  if (!model.find['ring.cup'] || !model.find['pinky.cup']) {
+    throw new Error('This base has no palm joints (ring_metacarpal, pinky_metacarpal). Build the bases again with this version.');
   }
-  return result;
+  model.solve(anglesOf(model, HANDSHAPES.relaxed.angles));
+  return model.hinges.map(({ bone, local }) => [bone, local.clone()]);
 }
 
 // Shoulder-girdle rhythm. The lift fades for an arm swung behind the chest,
@@ -121,7 +105,7 @@ export function createPoseBridge(figure, options = {}) {
     const axis = bind[to + '_' + s].p.clone().sub(start.p).normalize();
     start.q.premultiply(new Quaternion().setFromUnitVectors(axis, DOWN));
   }
-  const hands = sides.map(([s, sign]) => hangingHand(bones, bind, s, sign));
+  const hands = sides.map(([s]) => hangingHand(figure.skeleton, s));
   const collars = sides.map(([s, sign]) => ({
     side: s, sign, axis: bind['upperarm_' + s].p.clone().sub(bind['clavicle_' + s].p).normalize(),
   }));
@@ -173,7 +157,11 @@ export function createPoseBridge(figure, options = {}) {
       if (aim.steady) eyes = steadyEyes(eyes, head, aimed, aim.steady, aim.line);
     }
     root.updateMatrixWorld(true);
-    if (!gaze || !(aim || eyes)) return {};
+    if (!gaze) return {};
+    if (!aim && !eyes) {
+      gaze.setAngles({});
+      return {};
+    }
     const weight = aim ? aim.weight ?? (eyes ? 0 : 1) : 0;
     return { gaze: weight ? gaze.lookAt(aim.target, { angles: eyes, weight }) : gaze.setAngles(eyes ?? {}) };
   }
@@ -186,7 +174,8 @@ export function createPoseBridge(figure, options = {}) {
     // A previous absolute solver may have translated the pelvis. Restore
     // the bind origin before fitting the new pose and its garments.
     bones.pelvis.position.copy(pelvisPosition);
-    for (const [name, bone] of Object.entries(bones)) bone.quaternion.copy(bind[name].local);
+    // The jaw and tongue were set together with the face.
+    for (const [name, bone] of Object.entries(bones)) if (!articulators[name]) bone.quaternion.copy(bind[name].local);
     world = chain(turn(Y, yaw), rx(pitch), ry(roll));
     root.quaternion.copy(world);
     root.scale.setScalar(height / nativeHeight);

@@ -56,11 +56,13 @@ For interactive playback, create `const actor = createFacialExpressionEngine('co
 
 The [22 named scores](../src/solvers/facial-expression.mjs) have distinct timing. Shock peaks at 0.15 s and a yawn lasts 4.5 s. A mask runs once through a pause, an asymmetric reaction, an optional polite smile, gaze aversion, release and reset. The underlying score continues.
 
+Exasperation fills the cheeks with air and lets it go with a sigh. Holding back tears rolls the lips inwards.
+
 Two [morph blends](../blender/human/shapes.py) combine several actions. `expr_lip_pout_bite` adds protrusion, eversion and compression. `expr_jaw_clench` adds compression, retraction, neck tension and chin definition.
 
 ## What the solver drives
 
-- `expressions` maps 22 FACS-inspired `FACIAL_EXPRESSION_KEYS` to weights from 0 to 1. Pass it as `morphs` at either LOD. The rig also accepts `blink`, `blink_l`, `blink_r`, `smile`, `jaw_open` and `expr_lip_pucker` independently.
+- `expressions` maps 26 FACS-inspired `FACIAL_EXPRESSION_KEYS` to weights from 0 to 1. Pass it as `morphs` at either LOD. The rig also accepts `blink`, `blink_l`, `blink_r`, `smile`, `jaw_open` and the [speech shapes of the mouth](mouth.md) independently. To speak with an expression, pass the weights through `articulate`.
 - `activeEmotion` names the strongest score and `blendedLabel` lists contributors. `phase` tracks the display. The head and gaze angles already include the normalized `headMicroFreeze` and `gazeAversion` cues.
 - Angles use degrees. Positive `headNodDeg` looks down and positive `gazePitchDeg` looks up. Negate `gazePitchDeg` for the pose bridge.
 - `blinkRateScale` multiplies the blink rate. `browBias` is a signed cue for custom brow rigs. `breathCue` contains `laughPulse`, `gasp`, `sigh` and `yawn` envelopes.

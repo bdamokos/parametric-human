@@ -6,6 +6,7 @@ import {
   fittedPositions, hideCovered, restingHeight, transferSkin,
 } from 'parametric-human';
 import { solveHandChain, solveWholeBodyReach, planFootsteps, evaluateLocomotionPose } from 'parametric-human/solvers';
+import { sight } from './support/sight.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const at = bone => bone.getWorldPosition(new Vector3());
@@ -14,7 +15,7 @@ const close = (a, b, tolerance = 1e-6, label) => assert.ok(Math.abs(a - b) <= to
 const degrees = 180 / Math.PI;
 const base = syntheticHuman();
 const pupil = (human, s) => new Vector3(0, 1, 0).applyQuaternion(turnOf(human.bones['eye_' + s]));
-const misses = (human, s, target) => pupil(human, s).angleTo(target.clone().sub(at(human.bones['eye_' + s]))) * degrees;
+const misses = (human, s, target) => sight(human, s).angleTo(target.clone().sub(at(human.bones['eye_' + s]))) * degrees;
 
 function lowest(human) {
   const p = new Vector3();
@@ -104,6 +105,29 @@ test('a near gaze target is met by head and eyes together', () => {
     const target = new Vector3(...point);
     human.setPose({ root: { yaw: .3 }, gaze: point });
     for (const s of ['l', 'r']) close(misses(human, s, target), 0, .01, point + ' ' + s);
+  }
+});
+
+// Pupils that point at the viewer themselves look slightly cross-eyed.
+test('the pupils stand a little further apart than the lines of sight', () => {
+  const human = assembleHuman(base), { kappa } = contract.pose, yaw = s => Math.atan2(pupil(human, s).x, pupil(human, s).z) * degrees;
+  // Resting eyes look straight ahead, like explicit zeros.
+  for (const pose of [{}, { eyes: { yaw: 0, pitch: 0 } }]) {
+    human.setPose(pose);
+    close(yaw('l'), kappa, 1e-3);
+    close(yaw('r'), -kappa, 1e-3);
+  }
+  human.setPose({ eyes: { yaw: 10, pitch: 0 } });
+  close(yaw('l'), 10 + kappa, 1e-3);
+  close(yaw('r'), 10 - kappa, 1e-3);
+  close(human.state.gaze.r.yaw, 10);
+  const eyes = at(human.bones.eye_l).lerp(at(human.bones.eye_r), .5);
+  for (const distance of [.4, 1.2, 6]) {
+    human.setPose({ gaze: [0, eyes.y, eyes.z + distance] });
+    const converged = human.state.gaze.r.yaw;
+    assert.ok(converged > 0);
+    close(yaw('r'), converged - kappa, .01);
+    close(yaw('l'), kappa - converged, .01);
   }
 });
 

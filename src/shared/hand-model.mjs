@@ -1,0 +1,213 @@
+// Joint angles of one hand. Angles are anatomical and in radians: 0 is a digit
+// in line with the bone before it, flexion is positive, spread is positive
+// towards the thumb. A knuckle flexes first and carries the spread with it, so
+// spread still moves a bent finger sideways. Everything here works in the frame of the hand joint.
+import { Matrix4, Quaternion, Vector3 } from 'three';
+
+const DEG = Math.PI / 180;
+export const FINGERS = ['index', 'middle', 'ring', 'pinky'];
+export const DIGITS = ['thumb', ...FINGERS];
+
+// Active range of healthy adults in degrees. docs/hands.md lists the sources.
+const finger = { spread: [-20, 20], mcp: [-25, 90], pip: [0, 108], dip: [-8, 80] };
+export const HAND_LIMITS = {
+  thumb: { abduct: [-32, 44], flex: [-24, 40], roll: [-12, 34], mcp: [-8, 60], ip: [-18, 82] },
+  index: finger, middle: { ...finger, spread: [-14, 14] }, ring: { ...finger, cup: [0, 10] },
+  pinky: { ...finger, spread: [-28, 22], mcp: [-25, 94], cup: [0, 25] },
+};
+const axes = { spread: 'z', mcp: 'x', pip: 'x', dip: 'x', cup: 'x', abduct: 'z', flex: 'x', roll: 'y', ip: 'x' };
+const layout = {
+  thumb: [['thumb_01', ['abduct', 'flex', 'roll']], ['thumb_02', ['mcp']], ['thumb_03', ['ip']]],
+  ...Object.fromEntries(FINGERS.map(name => [name, [
+    ...(name === 'ring' || name === 'pinky' ? [[name + '_metacarpal', ['cup']]] : []),
+    [name + '_01', ['mcp', 'spread']], [name + '_02', ['pip']], [name + '_03', ['dip']],
+  ]])),
+};
+
+const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1), unitAxis = { x: X, y: Y, z: Z };
+const twist = (q, axis) => q.w < 0 ? 2 * Math.atan2(-q[axis], -q.w) : 2 * Math.atan2(q[axis], q.w);
+const turn = (axis, angle) => new Quaternion().setFromAxisAngle(unitAxis[axis], angle);
+const cache = new WeakMap();
+
+// The neutral hand hangs with a cascade: each finger bends a little more
+// than the one before it, and the thumb rests beside the index finger.
+export function handModel(skeleton, side) {
+  const s = side[0];
+  if (s !== 'l' && s !== 'r') throw new RangeError('Expected left or right hand');
+  let pair = cache.get(skeleton);
+  if (!pair) cache.set(skeleton, pair = {});
+  return pair[s] ??= build(skeleton, s);
+}
+
+function build(skeleton, s) {
+  const sign = s === 'l' ? 1 : -1, at = {}, bones = {};
+  skeleton.bones.forEach((bone, i) => {
+    bones[bone.name] = bone;
+    at[bone.name] = i;
+  });
+  const hand = bones['hand_' + s];
+  if (!hand) throw new Error('Missing hand_' + s);
+  const toHand = skeleton.boneInverses[at[hand.name]], bind = {};
+  function read(name) {
+    const i = at[name + '_' + s];
+    if (i === undefined) return null;
+    const p = new Vector3(), q = new Quaternion();
+    toHand.clone().multiply(skeleton.boneInverses[i].clone().invert()).decompose(p, q, new Vector3());
+    return bind[name] = { p, q: q.normalize(), bone: bones[name + '_' + s], index: i };
+  }
+  const hinges = [], angles = [], digits = {};
+  for (const digit of DIGITS) for (const [name] of layout[digit]) read(name);
+  const palm = {};
+  if (bind.middle_01 && bind.index_01 && bind.pinky_01) {
+    palm.along = bind.middle_01.p.clone().normalize();
+    palm.radial = bind.index_01.p.clone().sub(bind.pinky_01.p);
+    palm.radial.addScaledVector(palm.along, -palm.radial.dot(palm.along)).normalize();
+    palm.normal = palm.along.clone().cross(palm.radial).multiplyScalar(sign);
+  }
+  for (const digit of DIGITS) {
+    const chain = layout[digit].filter(([name]) => bind[name]);
+    if (!palm.normal || chain.length < 3) continue;
+    digits[digit] = [];
+    let parent = -1;
+    for (const [name, controls] of chain) {
+      const { p, q, bone, index } = bind[name], up = parent < 0 ? null : hinges[parent];
+      const from = up ? up.bindQ : new Quaternion();
+      const hinge = {
+        name, digit, bone, index, parent, controls: [], bindP: p, bindQ: q,
+        rest: from.clone().invert().multiply(q),
+        offset: p.clone().sub(up ? up.bindP : new Vector3()).applyQuaternion(from.clone().invert()),
+        p: new Vector3(), q: new Quaternion(), local: new Quaternion(),
+        helper: bones[name + '_half_' + s], helperIndex: at[name + '_half_' + s], half: new Quaternion(),
+      };
+      hinge.pre = new Quaternion();
+      hinge.post = new Quaternion();
+      const zero = {};
+      if (name.endsWith('_01') && digit !== 'thumb') {
+        // Measure from the finger lying straight in the plane of the palm.
+        const x = palm.along.clone().cross(palm.normal);
+        const flat = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, palm.along, palm.normal));
+        const own = flat.clone().invert().multiply(q), y = Y.clone().applyQuaternion(own);
+        zero.mcp = Math.atan2(y.z, y.y);
+        zero.spread = Math.asin(-y.x);
+        hinge.pre.copy(from).invert().multiply(flat);
+        hinge.post.copy(turn('x', zero.mcp).multiply(turn('z', zero.spread)).invert().multiply(own));
+        zero.spread *= sign;
+      } else if (name === 'thumb_01' || name.endsWith('_metacarpal')) {
+        hinge.pre.copy(hinge.rest);
+      } else {
+        const bent = twist(hinge.rest, 'x');
+        zero[controls[0]] = bent;
+        hinge.pre.copy(hinge.rest).multiply(turn('x', -bent));
+      }
+      for (const control of controls) {
+        const axis = axes[control];
+        let sense = 1;
+        if (axis === 'z' && digit !== 'thumb') sense = sign;
+        if (control === 'abduct') sense = Math.sign(palm.normal.dot(new Vector3(-1, 0, 0).applyQuaternion(q)));
+        if (control === 'roll') sense = -Math.sign(palm.normal.dot(X.clone().applyQuaternion(q)));
+        const [low, high] = HAND_LIMITS[digit][control];
+        const entry = { digit, control, axis, sense, hinge: hinges.length, low: low * DEG, high: high * DEG, zero: zero[control] ?? 0,
+          index: angles.length, line: new Vector3() };
+        hinge.controls.push(entry);
+        angles.push(entry);
+      }
+      parent = hinges.push(hinge) - 1;
+      digits[digit].push(hinge);
+    }
+  }
+  const find = Object.fromEntries(angles.map(a => [a.digit + '.' + a.control, a]));
+  const scratch = new Quaternion();
+
+  // Positions and rotations of every joint, and the axis of every angle.
+  function solve(values) {
+    for (const hinge of hinges) {
+      const up = hinge.parent < 0 ? null : hinges[hinge.parent];
+      hinge.local.copy(hinge.pre);
+      for (const c of hinge.controls) {
+        c.line.copy(unitAxis[c.axis]).multiplyScalar(c.sense).applyQuaternion(hinge.local);
+        if (up) c.line.applyQuaternion(up.q);
+        hinge.local.multiply(scratch.setFromAxisAngle(unitAxis[c.axis], c.sense * values[c.index]));
+      }
+      hinge.local.multiply(hinge.post).normalize();
+      hinge.p.copy(hinge.offset);
+      hinge.q.copy(hinge.local);
+      if (up) {
+        hinge.p.applyQuaternion(up.q).add(up.p);
+        hinge.q.premultiply(up.q);
+      }
+    }
+  }
+
+  function apply(values) {
+    solve(values);
+    for (const { bone, local } of hinges) {
+      bone.quaternion.copy(local);
+    }
+    syncHelpers(hinges);
+    hand.updateMatrixWorld(true);
+    return angles.length;
+  }
+
+  // Recover the angles from the skeleton as it stands.
+  function measure() {
+    const values = new Float64Array(angles.length), own = new Quaternion();
+    for (const hinge of hinges) {
+      own.copy(hinge.pre).invert().multiply(hinge.bone.quaternion).multiply(scratch.copy(hinge.post).invert());
+      const controls = Object.fromEntries(hinge.controls.map(c => [c.control, c]));
+      const y = Y.clone().applyQuaternion(own);
+      if (controls.mcp && controls.spread) {
+        values[controls.spread.index] = controls.spread.sense * Math.asin(Math.max(-1, Math.min(1, -y.x)));
+        values[controls.mcp.index] = Math.atan2(y.z, y.y);
+      } else if (controls.abduct) {
+        const swing = Math.atan2(-y.x, y.y), flex = Math.atan2(y.z, Math.hypot(y.x, y.y));
+        values[controls.abduct.index] = controls.abduct.sense * swing;
+        values[controls.flex.index] = flex;
+        own.premultiply(turn('z', swing).multiply(turn('x', flex)).invert());
+        values[controls.roll.index] = controls.roll.sense * twist(own, 'y');
+      } else values[hinge.controls[0].index] = twist(own, 'x');
+    }
+    return values;
+  }
+
+  const rest = Float64Array.from(angles, a => a.zero);
+  return { side: s, sign, hand, bones, skeleton, bind, toHand, hinges, digits, angles, find, palm, rest, solve, apply, measure,
+    complete: DIGITS.every(d => digits[d]) };
+}
+
+// The helper takes half of the rotation of its joint, twist included.
+export function halfTurn(helper, rest, limb) {
+  const s = rest.dot(limb) < 0 ? -1 : 1;
+  return helper.set(rest.x + s * limb.x, rest.y + s * limb.y, rest.z + s * limb.z, rest.w + s * limb.w).normalize();
+}
+
+export function syncHelpers(hinges) {
+  for (const { helper, rest, bone } of hinges) if (helper) halfTurn(helper.quaternion, rest, bone.quaternion);
+}
+
+// Angles by name in degrees, for example { index: { mcp: 40 }, thumb: { roll: 20 } }.
+export function anglesOf(model, shape, base = model.rest) {
+  const values = Float64Array.from(base);
+  for (const [digit, controls] of Object.entries(shape)) {
+    if (!DIGITS.includes(digit)) throw new RangeError('Unknown digit ' + digit);
+    for (const [control, value] of Object.entries(controls)) {
+      const entry = model.find[digit + '.' + control];
+      if (!entry) throw new RangeError('Unknown hand angle ' + digit + '.' + control);
+      if (!Number.isFinite(value)) throw new TypeError('Expected a finite angle for ' + digit + '.' + control);
+      values[entry.index] = Math.min(entry.high, Math.max(entry.low, value * DEG));
+    }
+  }
+  return values;
+}
+
+// Bone lengths as fractions of the palm. Two hands with the same numbers take
+// the same angles, whatever their size.
+export function handLengths(model) {
+  const size = model.bind.middle_01.p.length();
+  return model.hinges.map(h => h.offset.length() / size);
+}
+
+export function namedAngles(model, values) {
+  const result = {};
+  for (const { digit, control, index } of model.angles) (result[digit] ??= {})[control] = values[index] / DEG;
+  return result;
+}

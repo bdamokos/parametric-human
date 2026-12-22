@@ -2,17 +2,17 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Quaternion, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { assembleHuman } from '../src/assemble.mjs';
 import { parseGLB } from '../src/node/index.mjs';
 import { planFacialExpression, sampleFacialExpression } from '../src/solvers/facial-expression.mjs';
 import { measureLegLength } from '../src/solvers/footstep-pose.mjs';
 import { createIdleLife } from '../src/solvers/idle-life.mjs';
 import { createTissueMotion, solveSoftTissue } from '../src/solvers/soft-tissue.mjs';
+import { sight } from './support/sight.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const at = bone => bone.getWorldPosition(new Vector3());
-const pupil = bone => new Vector3(0, 1, 0).applyQuaternion(bone.getWorldQuaternion(new Quaternion()));
 const deg = Math.PI / 180;
 const view = { yaw: -47, pitch: 27, distance: 1.8 };
 
@@ -83,10 +83,10 @@ function exercise(figure) {
   const life = createIdleLife({ seed: 4, legLength: measureLegLength(figure.skeleton) });
   const pose = { root: { yaw: .86, x: 1.3, z: -.34 } };
   figure.setPose(pose);
-  const { pelvis, foot_l, foot_r, eye_l, eye_r } = figure.bones;
+  const { pelvis, foot_l, foot_r } = figure.bones;
   const feet = [foot_l, foot_r].map(at), start = at(pelvis);
   life.setViewer(0, view);
-  const sight = new Vector3(0, 0, 1)
+  const wanted = new Vector3(0, 0, 1)
     .applyAxisAngle(new Vector3(1, 0, 0), view.pitch * deg)
     .applyAxisAngle(new Vector3(0, 1, 0), view.yaw * deg + pose.root.yaw);
   const shifts = [];
@@ -99,9 +99,9 @@ function exercise(figure) {
     for (const [k, foot] of [foot_l, foot_r].entries()) assert.ok(feet[k].distanceTo(at(foot)) < 1e-5);
     if (t === 2.2) {
       assert.equal(f.attention.phase, 'hold');
-      // Observe the actual pivot axis. Summing yaw and pitch would miss
+      // Observe the actual lines of sight. Summing yaw and pitch would miss
       // this elevated, off-centre target once the head tilts.
-      for (const eye of [eye_l, eye_r]) assert.ok(pupil(eye).angleTo(sight) < 1.2 * deg);
+      for (const side of ['l', 'r']) assert.ok(sight(figure, side).angleTo(wanted) < 1.2 * deg);
     }
   }
   assert.ok(Math.min(...shifts) < -.015 && Math.max(...shifts) > .015);

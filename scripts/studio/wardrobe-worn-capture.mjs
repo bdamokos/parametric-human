@@ -15,6 +15,7 @@ import { loadHuman } from 'parametric-human/node';
 import { solveFingerGrasp } from 'parametric-human/solvers';
 import { addTextileMaps } from './wardrobe-pbr.mjs';
 import { hands, heroes, looks, studies, studyRecipe, views, width as sheetWidth, pixels as sheetPixels } from './wardrobe-worn.mjs';
+import { eachSurface } from './surfaces.mjs';
 
 const [, , out, option, pattern] = process.argv;
 const hero = option === '--hero', study = option === '--study';
@@ -77,9 +78,7 @@ function subject(figure, name) {
   figure.refinePaused();
   figure.root.updateMatrixWorld(true);
   const meshes = [];
-  figure.root.traverseVisible(mesh => {
-    if (mesh.isMesh) meshes.push(freeze(mesh));
-  });
+  eachSurface(figure, mesh => meshes.push(freeze(mesh)));
   const present = material => meshes.some(m => m.material === material && m.indices.length);
   if (!(present('Garment_top') || present('Garment_outerwear')) || !present('Garment_bottom') || !present('Garment_feet')) {
     throw new Error('Incomplete outfit for ' + name);
