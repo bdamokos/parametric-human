@@ -65,11 +65,11 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
       for (let c = 0; c < 3; c++) colors[3 * i + c] = min(1, colors[3 * i + c]) ** (1 - .5 * w) * max(1, colors[3 * i + c]) * (1 + w * (white[c] - 1));
     }
     if (!(thinning > .01)) return;
-    // What is left lies flatter and ends close to the skin.
+    // What is left lies flatter, and its backing ends in the skin.
     const reach = Float32Array.from({ length: count }, (_, i) => p.fromArray(positions, 3 * i).sub(fit.centre).divide(fit.radii).length()), low = new Map();
     reach.forEach((r, i) => low.set(group[i], min(r, low.get(group[i]) ?? r)));
-    if (uv) reach.forEach((r, i) => {
-      const down = .65 * smoothstep(lost[i], .05, .5) * (r - low.get(group[i]));
+    reach.forEach((r, i) => {
+      const down = uv ? .65 * smoothstep(lost[i], .05, .5) * (r - low.get(group[i])) : smoothstep(lost[i], 0, .1) * max(0, r - .98);
       if (down > 0 && r < 1.4) p.fromArray(positions, 3 * i).sub(fit.centre).multiplyScalar(1 - down / r).add(fit.centre).toArray(positions, 3 * i);
     });
     // Light reaches further into thin hair.
