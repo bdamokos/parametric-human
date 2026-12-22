@@ -15,28 +15,30 @@ import { syntheticHuman } from './synthetic.mjs';
 const folder = process.env.HUMAN_BASES;
 const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
 const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value });
-const relaxed = { ...both('shoulder', { abduct: 16 }), ...both('elbow', { flex: 7 }) };
+const relaxed = { ...both('shoulder', { abduct: 12 }), ...both('elbow', { flex: 7 }) };
 export const poses = {
   neutral: { joints: relaxed },
   turn: { joints: { ...relaxed, head: { yaw: 40, pitch: 6 }, spine: { twist: 8 } } },
   gaze: { joints: { ...relaxed, head: { yaw: -22, pitch: -14, tilt: 8 } }, gaze: [.4, 1.9, 1] },
-  raised: { joints: { ...relaxed, shoulder_l: { raise: 150, abduct: -14 }, elbow_l: { flex: 25 }, shoulder_r: { raise: 75, abduct: 20 }, elbow_r: { flex: 60 } } },
+  raised: { joints: { ...relaxed, shoulder_l: { raise: 150 }, elbow_l: { flex: 25 }, shoulder_r: { raise: 75, abduct: 20 }, elbow_r: { flex: 80 } } },
   seated: { joints: { ...both('hip', { raise: 100, abduct: 8 }), ...both('knee', { flex: 110 }), ...both('ankle', { flex: -10 }),
     ...both('shoulder', { raise: 17, abduct: 20 }), ...both('elbow', { flex: 52 }), spine: { lean: 10 } } },
 };
-// Two opposite sets of limb and trunk proportions near the ends of the adult range.
-export const petite = {
-  neck: { height: .9 }, shoulders: .92, chest: { height: .92, width: .92 }, waist: { height: .9, depth: 1.12 }, pelvis: { width: 1.1 },
-  upperarm: { length: .88, girth: 1.1 }, forearm: .88, hand: .88, thigh: { length: .88, girth: 1.08 }, shin: { length: .87 }, foot: .88,
+// What fitPerson finds for a short, heavy woman (1.50 m, BMI 31, 72 years) and
+// a tall, slim man (1.93 m, BMI 21, 30 years).
+export const shortHeavy = {
+  neck: { height: .85, width: 1.08, depth: 1.08 }, shoulders: .7, chest: { height: .77, width: 1.32, depth: 1.3 }, waist: { height: .85, width: 1.19, depth: 1.12 },
+  pelvis: { height: .93, width: .84, depth: 1.02 }, upperarm: { length: .98, girth: 1.01 }, forearm: { length: .78, girth: .89 }, hand: { length: .9, width: .95, depth: .95 },
+  thigh: { length: 1.01, girth: .99 }, shin: { length: .81, girth: .92 }, foot: { length: 1.02, width: .95, height: .95 },
 };
-export const rangy = {
-  neck: { height: 1.12, width: 1.1 }, shoulders: 1.08, chest: { height: 1.07, width: 1.08, depth: 1.06 }, waist: { height: 1.08 },
-  upperarm: { length: 1.12 }, forearm: { length: 1.13, girth: 1.1 }, hand: { length: 1.13, width: 1.08 }, thigh: { length: 1.1 }, shin: 1.12, foot: 1.12,
+export const tallSlim = {
+  neck: { height: 1.15 }, shoulders: .84, chest: { height: 1.04, width: 1.1, depth: .96 }, waist: { height: 1.08, width: 1.05 }, pelvis: { height: 1.09, width: .9, depth: 1.06 },
+  upperarm: { length: 1.11, girth: .98 }, forearm: { length: .97 }, hand: 1.02, thigh: { length: 1.14 }, shin: { length: .98, girth: .95 }, foot: { length: 1.07, width: 1.03, height: 1.03 },
 };
 export const identities = [
   {},
-  { build: 'soft', morphs: { height_delta: 1, face_soft: 1 }, proportions: petite },
-  { build: 'muscular', age: 'older_adult', stature: 'tall', morphs: { face_narrow: 1 }, proportions: rangy },
+  { build: 'soft', morphs: { height_delta: 1, face_soft: 1 }, proportions: shortHeavy },
+  { build: 'muscular', age: 'older_adult', stature: 'tall', morphs: { face_narrow: 1 }, proportions: tallSlim },
   { build: 'lean', stature: 'short' }, { build: 'broad' }, { build: 'athletic', morphs: { height_delta: -1 } },
 ];
 const hairMeshes = meshes => meshes.filter(m => m.material.name.startsWith('Hair_'));
