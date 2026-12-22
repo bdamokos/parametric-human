@@ -1,14 +1,16 @@
 // Final world-space triangles, including every morph and skin deformation.
 import { Box3, Ray, Vector3 } from 'three';
 
-export function eachFace(mesh, visit) {
+// With `passing`, each face and its box are only good during the visit.
+export function eachFace(mesh, visit, passing) {
   const { attributes, index } = mesh.geometry;
   const points = Array.from({ length: attributes.position.count }, (_, i) =>
     mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
+  let ids = [], face = [], box = new Box3();
   for (let k = 0; k < index.count; k += 3) {
-    const ids = [index.getX(k), index.getX(k + 1), index.getX(k + 2)];
-    const face = [points[ids[0]], points[ids[1]], points[ids[2]]];
-    if (visit(face, new Box3().setFromPoints(face), ids) === true) return true;
+    if (!passing) ids = [], face = [], box = new Box3();
+    for (let j = 0; j < 3; j++) face[j] = points[ids[j] = index.getX(k + j)];
+    if (visit(face, box.setFromPoints(face), ids) === true) return true;
   }
   return false;
 }
@@ -62,7 +64,7 @@ export function crossingTest(meshesA, includeA) {
             }
           }
         });
-      });
+      }, true);
       if (hit) return hit;
     }
     return null;
