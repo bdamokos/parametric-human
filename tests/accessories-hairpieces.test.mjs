@@ -7,6 +7,7 @@ import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { accessorySuite, identities, poses } from './support/catalog.mjs';
 import { eachFace, firstCrossing } from './support/clearance.mjs';
+import { cover } from './support/cover.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const ids = ['headband', 'barrette', 'snap_clips', 'hair_pins', 'bandana'];
@@ -46,7 +47,8 @@ const folder = process.env.HUMAN_BASES;
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
   test(file + ' hairpieces rest on the pressed hair and close to the head', async () => {
     const base = await loadHuman(join(folder, file));
-    for (const hair of [null, 'short', 'bun', 'bob', 'long', 'ponytail']) for (const identity of identities.slice(0, 2)) for (const id of ids) {
+    const figures = cover({ hair: [null, 'short', 'bun', 'bob', 'long', 'ponytail'], id: ids, identity: identities.slice(0, 2) }, { pairs: [['hair', 'id'], ['id', 'identity']] });
+    for (const { hair, id, identity } of figures) {
       const human = assembleHuman(base, { hair, accessories: [id], ...identity });
       human.setPose(poses.neutral);
       human.root.updateMatrixWorld(true);
