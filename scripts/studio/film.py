@@ -25,7 +25,6 @@ import math
 import os
 from pathlib import Path
 import re
-import resource
 import sys
 import time
 
@@ -834,7 +833,6 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
         data = build(mesh['name'] or spec['name'], shape, weld=surface.moves)
         data.materials.append(surface.material)
         obj = show(bpy.data.objects.new(data.name, data))
-        clear = spec['surface'].get('transmission_weight')
         if mesh.get('casts_shadow') is False:
             obj.visible_shadow = False
         if level['caustics']:
@@ -1017,6 +1015,15 @@ def average(parts, out):
     image.save_render(str(out), scene=scene)
 
 
+def memory():
+    try:
+        import resource
+    except ImportError:  # Windows
+        return 'unknown'
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return str(round(peak/2**(30 if sys.platform == 'darwin' else 20), 2))+' GB'
+
+
 def main(argv):
     parser = argparse.ArgumentParser(prog='film.py', formatter_class=argparse.RawDescriptionHelpFormatter, description=__doc__)
     parser.add_argument('folder', nargs='+', help='a figure folder, or .exr parts to average')
@@ -1064,9 +1071,8 @@ def main(argv):
     scene.render.filepath = str(out)
     begun = time.time()
     bpy.ops.render.render(write_still=True)
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/2**20
     print('Rendered', scene.cycles.samples, 'samples in', round(time.time()-begun, 1), 's, total', round(time.time()-started, 1),
-          's, peak memory', round(peak, 2), 'GB', flush=True)
+          's, peak memory', memory(), flush=True)
 
 
 if __name__ == '__main__':
