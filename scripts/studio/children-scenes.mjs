@@ -88,7 +88,7 @@ scenes['clasp-7-back'] = together(child(1), .47, { az: 190, el: 4, centre: held,
 // A line at a stop that is just moving up.
 const second = { base: 'female', skinHex: '#8a5a40', hair: { id: 'short_curls', color: '#1d1512' },
   wardrobe: [{ id: 'cable_sweater', color: '#7c8a6a' }, { id: 'chinos', color: '#3c3f45' }, { id: 'court_sneaker' }] };
-scenes.queue = { people: [second, child(3), child(2), adult, child(1), child(0)], az: 62, el: 5, centre: [0, .86, -1.75], height: 2.15, width: 2000, pixels: 1300,
+scenes.queue = { people: [second, child(3), child(2), adult, child(1), child(0)], az: 58, el: 5, centre: [0, .86, -2.05], height: 2.1, width: 2300, pixels: 1300,
   prepare(figures) {
     const plan = planQueue({ figures, moves: [4], gap: [0, .8, .7, .8, .62, .58], seed: 5 });
     evaluateQueue(plan, 5.6, { poses: [{}, { joints: { head: { yaw: 24 } } }, {}, { joints: { head: { yaw: -14, pitch: 12 } } }, { joints: { head: { yaw: 30, pitch: -6 } } }, {}] });
