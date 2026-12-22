@@ -188,7 +188,7 @@ const mix = (lists, weights) => lists[0].map((_, i) => lists.reduce((sum, list, 
 // the right one mirrors them. `wrist` is where the hand joint starts, from the
 // top of the knob.
 const STICK = {
-  pinch: { fingers: [-.3, .32, 1], palm: [-.35, -1, .3], shape: { index: { mcp: 58, pip: 50, dip: 18, spread: 4 }, middle: { mcp: 52, pip: 54, dip: 24 }, ring: { mcp: 48, pip: 52, dip: 24, spread: -3 }, pinky: { mcp: 44, pip: 46, dip: 20, spread: -8 }, thumb: { abduct: 24, flex: 8, roll: 22, mcp: 16, ip: 22 } },
+  pinch: { fingers: [-.3, .5, 1], palm: [-.35, -1, .45], shape: { index: { mcp: 58, pip: 50, dip: 18, spread: 4 }, middle: { mcp: 52, pip: 54, dip: 24 }, ring: { mcp: 46, pip: 44, dip: 20, spread: -4 }, pinky: { mcp: 42, pip: 38, dip: 16, spread: -10 }, thumb: { abduct: 24, flex: 8, roll: 22, mcp: 16, ip: 22 } },
     open: { index: { mcp: 40, pip: 36, dip: 10 }, thumb: { abduct: 34, flex: -4, roll: 24, mcp: 4, ip: 8 } },
     touches: [['thumb.pad', [-.75, -.1, -.6]], ['index.pad', [.45, .35, .8]]] },
   finger: { fingers: [-.12, .12, 1], palm: [-.15, -1, 0], wrist: [.022, .032, -.142], shape: { index: { mcp: 26, pip: 34, dip: 12 }, middle: { mcp: 40, pip: 48, dip: 22 }, ring: { mcp: 46, pip: 56, dip: 26, spread: -4 }, pinky: { mcp: 46, pip: 54, dip: 24, spread: -9 }, thumb: { abduct: 0, flex: 2, roll: 6, mcp: 8, ip: 16 } },
@@ -224,16 +224,53 @@ export function gripStick(skin, { height, radius = .012, tilt }, kind, scale = 1
   return { kind, still, at: ({ forward: f, right: r }) => moved(still, mix(parts, [f, r, f * f + r * r, f * f - r * r, 2 * f * r])) };
 }
 
+// Curls the fingers from `open` towards `shut` until they meet something. A
+// joint stops when a link beyond it touches, and the ones after it go on.
+function curl(skin, { position, turn, open, shut, solids, scale }) {
+  const { model, members, link, posed } = skin, v = Float64Array.from(open), at = new Vector3(), normal = new Vector3(), fingers = ['index', 'middle', 'ring', 'pinky'];
+  const joints = fingers.map(d => ['mcp', 'pip', 'dip'].map(c => model.find[`${d}.${c}`])), own = joints.map(list => list.map(j => j.hinge)), from = joints.map(() => 0);
+  const set = (f, u) => joints[f].forEach((j, k) => { if (k >= from[f]) v[j.index] = open[j.index] + (shut[j.index] - open[j.index]) * u; });
+  // The outermost joint that carries a link in contact.
+  const touch = f => {
+    let deepest = -1;
+    for (const i of members[1 + f]) {
+      const k = own[f].indexOf(link[i]);
+      if (k < from[f]) continue;
+      at.set(posed[3 * i], posed[3 * i + 1], posed[3 * i + 2]).multiplyScalar(scale).applyQuaternion(turn).add(position);
+      if (k > deepest && solids.some(solid => solid(at, normal) < -.5 * PRESS)) deepest = k;
+    }
+    return deepest;
+  };
+  const u = fingers.map(() => 0), step = .02, halves = 6;
+  while (fingers.some((_, f) => from[f] < 3 && u[f] < 1)) {
+    const was = u.slice();
+    fingers.forEach((_, f) => { if (from[f] < 3) set(f, u[f] = Math.min(1, u[f] + step)); });
+    poseSkin(skin, v);
+    const hits = fingers.map((_, f) => from[f] < 3 ? touch(f) : -1);
+    if (hits.every(h => h < 0)) continue;
+    // Close in on the moment of contact, for all fingers that met something.
+    const lo = was.slice(), hi = u.slice();
+    for (let n = 0; n < halves; n++) {
+      hits.forEach((h, f) => { if (h >= 0) set(f, (lo[f] + hi[f]) / 2); });
+      poseSkin(skin, v);
+      hits.forEach((h, f) => { if (h >= 0) { const m = (lo[f] + hi[f]) / 2; if (touch(f) >= 0) hi[f] = m; else lo[f] = m; } });
+    }
+    hits.forEach((h, f) => { if (h >= 0) { set(f, lo[f]); u[f] = lo[f]; from[f] = h + 1; } });
+  }
+  return v;
+}
+
 // Round a bar that points ahead, with the thumb on the pad of a lever. The palm
-// lies on top and outside, the fingers come down inside.
-const BAR = { fingers: [-.5, -.16, 1], palm: [-.42, -1, -.05], open: { index: { mcp: 5, pip: 5, dip: 2 }, middle: { mcp: 5, pip: 5, dip: 2 }, ring: { mcp: 5, pip: 5, dip: 2, spread: -3 }, pinky: { mcp: 5, pip: 5, dip: 2, spread: -8 }, thumb: { abduct: 20, flex: -10, roll: 6, mcp: 0, ip: 0 } },
-  shape: { index: { mcp: 46, pip: 44, dip: 24, spread: 2 }, middle: { mcp: 54, pip: 52, dip: 28 }, ring: { mcp: 58, pip: 56, dip: 30, spread: -3 }, pinky: { mcp: 58, pip: 54, dip: 28, spread: -8, cup: 10 }, thumb: { abduct: 4, flex: 4, roll: 10, mcp: 8, ip: 10 } } };
+// lies on top and outside, the fingers come down inside. `along` is how far
+// ahead of the middle of the grip the palm lies.
+const BAR = { yaw: 25, dip: 0, roll: -4, along: .008, open: { index: { mcp: 6, pip: 8, dip: 4, spread: 2 }, middle: { mcp: 6, pip: 8, dip: 4 }, ring: { mcp: 6, pip: 8, dip: 4, spread: -3 }, pinky: { mcp: 6, pip: 8, dip: 4, spread: -8 }, thumb: { abduct: 14, flex: -6, roll: 12, mcp: 6, ip: 8 } },
+  shut: { index: { mcp: 42, pip: 46, dip: 22 }, middle: { mcp: 82, pip: 104, dip: 58 }, ring: { mcp: 84, pip: 104, dip: 58 }, pinky: { mcp: 58, pip: 70, dip: 36 } } };
 
 // The hand on the grip of a tiller, for any position of the lever, in the frame
 // of the middle of the grip. `lever` has its pivot and pad in that frame. The
 // palm can swivel on the bar, up to `swivel` radians to each side, so that the
 // wrist keeps within its range as the tiller comes round.
-export function gripBar(skin, { radius }, lever, scale = 1, swivel = 26 * degree) {
+export function gripBar(skin, { radius }, lever, scale = 1, swivel = 20 * degree) {
   const { model } = skin, k = model.sign, up = new Vector3(0, 1, 0), bar = rod([0, 0, -.075], [0, 0, .075], radius);
   const pivot = lever && vector(lever.pivot), pad = lever && vector(lever.pad), thumb = 7e-3;
   const turned = (p, share) => p.clone().sub(pivot).applyQuaternion(spin(up, share * lever.turn * degree)).add(pivot);
@@ -242,18 +279,28 @@ export function gripBar(skin, { radius }, lever, scale = 1, swivel = 26 * degree
     const [a, b] = [-1, 1].map(end => turned(pad.clone().add(new Vector3(end * .008, 0, 0)), share));
     return [bar, rod(a, b, thumb), rod(pivot, turned(pad, share), .0035)];
   };
-  const solids = around(0), values = anglesOf(model, BAR.shape), open = anglesOf(model, BAR.open), top = mirrored([.45, .9, 0], k).normalize().multiplyScalar(radius);
+  const solids = around(0), open = anglesOf(model, BAR.open), shut = anglesOf(model, BAR.shut, open), palmar = skin.members.at(-1);
+  const [yaw, dip, roll] = [BAR.yaw, BAR.dip, BAR.roll].map(a => a * degree), forward = mirrored([-Math.sin(yaw) * Math.cos(dip), -Math.sin(dip), Math.cos(yaw) * Math.cos(dip)], k), out = mirrored([Math.sin(roll), Math.cos(roll), 0], k);
   const hold = angle => {
-    const turn = spin(up, -angle).multiply(handTurn(model, mirrored(BAR.fingers, k), mirrored(BAR.palm, k)));
-    const touches = [{ patch: 'palm', solid: bar, at: top, slide: .008, first: true },
-      ...['index', 'middle', 'ring', 'pinky'].flatMap(d => [{ patch: d + '.middle.pad', solid: bar, weight: .1, face: .3 }, { patch: d + '.pad', solid: bar, weight: .4, face: .5 }])];
-    if (lever) touches.push({ patch: 'thumb.pad', solid: solids[1], at: pad.clone().add(new Vector3(0, .5, -.85).multiplyScalar(thumb)), slide: .004 });
-    // The middle of the palm on the bar to begin with.
+    const turn = spin(up, -angle).multiply(handTurn(model, forward, out.clone().negate())), position = new Vector3(), at = new Vector3(), normal = new Vector3();
+    // Come down until the palm meets the bar.
     poseSkin(skin, open);
-    const palm = patchPoint(skin, patch(skin, 'palm')).multiplyScalar(scale).applyQuaternion(turn);
-    const still = closeSlowly(skin, { position: top.clone().sub(palm), turn, open, values, touches, solids, hold: { shift: .02, turn: .12 }, scale }, 8);
-    const spot = lever && still.contacts.at(-1).point, pushed = lever && [-1, 1].map(share => change(still, closeHand(skin, { ...still, touches: [{ patch: 'thumb.pad', pin: turned(spot, share) }], solids: around(share), hold: 0, loose: ['thumb'], scale })));
-    return { still, pushed };
+    const palm = patchPoint(skin, patch(skin, 'palm')).multiplyScalar(scale).applyQuaternion(turn), base = new Vector3(0, 0, BAR.along * scale).sub(palm);
+    let low = 0, high = .08;
+    for (let n = 0; n < 16; n++) {
+      const m = (low + high) / 2;
+      position.copy(base).addScaledVector(out, m);
+      if (palmar.some(i => bar(at.fromArray(skin.posed, 3 * i).multiplyScalar(scale).applyQuaternion(turn).add(position), normal) < -2 * PRESS)) low = m; else high = m;
+    }
+    const curled = curl(skin, { position, turn, open, shut, solids, scale }), touch = { patch: 'thumb.pad' };
+    const thumbed = lever && { ...touch, solid: solids[1], at: pad.clone().add(new Vector3(0, .5, -.85).multiplyScalar(thumb)), slide: .003 };
+    const rest = { position, turn, hold: 0, loose: ['thumb'], scale }, near = lever ? closeHand(skin, { ...rest, values: curled, solids, touches: [thumbed] }).values : curled;
+    // The whole hand settles by a few millimetres.
+    const still = closeHand(skin, { position, turn, values: near, wish: near, solids, scale, hold: { shift: .006, turn: .05 }, touches: [...lever ? [thumbed] : [], { patch: 'palm', solid: bar, weight: .01, face: 0 }, ...['middle', 'ring', 'pinky'].map(d => ({ patch: d + '.pad', solid: bar, weight: .005, face: 0 }))] });
+    if (!lever) return { still };
+    const spot = still.contacts[0].point;
+    Object.assign(rest, { position: still.position, turn: still.turn });
+    return { still, pushed: [-1, 1].map(share => change(still, closeHand(skin, { values: still.values, ...rest, touches: [{ ...touch, pin: turned(spot, share) }], solids: around(share) }))) };
   };
   const [one, middle, two] = [-swivel, 0, swivel].map(hold), aside = [one, two].map(g => change(middle.still, g.still)), between = u => [u * (u - 1) / 2, u * (u + 1) / 2];
   return { kind: 'bar', still: middle.still, holds: [one, middle, two], at({ lever: push = 0 }, angle = 0) {

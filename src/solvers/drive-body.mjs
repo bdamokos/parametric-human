@@ -135,7 +135,7 @@ export function poseDriver(human, driver, { control = {}, held = {}, thing, sway
   const reached = carryRider(human, fit, entry, place, ({ bones }) => Object.fromEntries(sides.map(([side, k]) => {
     const hand = hands[side], share = shares[side], goal = wanted[side] = between({ ...hand, scale: fit.scale }, state.control, share, aid), shoulder = at(bones['upperarm_' + side[0]]);
     // An arm on the armrest keeps its elbow there. One on a bar lets it hang.
-    const free = aid.tiller ? shoulder.clone().add(new Vector3(.2 * k, -.6, -.2)) : hand.rest.pole;
+    const free = aid.tiller ? shoulder.clone().add(new Vector3(.45 * k, -.45, -.1)) : hand.rest.pole;
     return [side, { position: goal.position, quaternion: goal.turn, elbowPole: hand.rest.pole.clone().lerp(free, smooth(share)) }];
   })));
   const out = {};
