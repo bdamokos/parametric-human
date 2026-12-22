@@ -98,6 +98,17 @@ export function clavicleLift(chest, upperarm) {
   return MathUtils.clamp((elevation - clavicle.start) * clavicle.share, 0, clavicle.max) * (1 - behind);
 }
 
+// How the clavicle turns against the chest under a posed upper arm. axis is
+// its resting direction. It carries the upper blade in this rig, so ease into
+// the blade's upward rotation and posterior roll as the arm passes the head.
+export function collarTurn(chest, upperarm, side, sign, axis) {
+  const direction = DOWN.clone().applyQuaternion(upperarm).applyQuaternion(chest.clone().invert());
+  const overhead = MathUtils.smoothstep(direction.y, .50, .98), rhythm = rhythmFromDirection(direction, side);
+  const roll = rhythm.clavicle.posteriorRoll * .28 * overhead;
+  const upward = MathUtils.lerp(clavicleLift(chest, upperarm), rhythm.scapula.upwardRotation / DEG, .12 * overhead);
+  return chain(rz(sign * upward), turn(axis, -sign * roll));
+}
+
 export function createPoseBridge(figure, options = {}) {
   const { root, bones } = figure;
   const nativeHeight = positive(figure.nativeHeight, 'nativeHeight');
@@ -197,15 +208,7 @@ export function createPoseBridge(figure, options = {}) {
     });
     for (const [name, share] of Object.entries(trunkShares)) place(name, blend(identity, chest, share));
     for (const { side, sign, axis } of collars) {
-      const arm = frames['upperarm_' + side], lift = clavicleLift(chest, arm);
-      const direction = DOWN.clone().applyQuaternion(arm).applyQuaternion(chest.clone().invert());
-      // The clavicle carries the upper blade in this rig. Ease into its
-      // upward rotation and posterior roll as the arm passes the head.
-      const overhead = MathUtils.smoothstep(direction.y, .50, .98);
-      const rhythm = rhythmFromDirection(direction, side);
-      const roll = rhythm.clavicle.posteriorRoll * .28 * overhead;
-      const upward = MathUtils.lerp(lift, rhythm.scapula.upwardRotation / DEG, .12 * overhead);
-      place('clavicle_' + side, chain(chest, rz(sign * upward), turn(axis, -sign * roll)));
+      place('clavicle_' + side, chain(chest, collarTurn(chest, frames['upperarm_' + side], side, sign, axis)));
     }
     for (const [name, frame] of Object.entries(frames)) place(name, frame);
     placeHead(chest, head);

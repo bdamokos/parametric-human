@@ -2,9 +2,12 @@
 // at the corners of a grid over the few angles that shape it, each corner the
 // first time a pose comes near. The corners depend on the grid alone, so the
 // blend is the same whatever was shown before.
-export function poseGrid(axes, solve) {
+//
+// period closes an axis on itself, in its own unit. simplex blends the fewest
+// corners, one more than there are axes, where the full blend takes them all.
+export function poseGrid(axes, solve, { period = [], simplex = false } = {}) {
   const sizes = axes.map(a => a.length), corners = new Map();
-  const cell = new Int32Array(axes.length), part = new Float64Array(axes.length);
+  const cell = new Int32Array(axes.length), at = new Int32Array(axes.length), part = new Float64Array(axes.length), order = axes.map((_, a) => a);
   function corner(at) {
     let key = 0;
     for (let a = 0; a < at.length; a++) key = key * sizes[a] + at[a];
@@ -13,22 +16,38 @@ export function poseGrid(axes, solve) {
     return shape;
   }
   // The solved shapes around a pose and their weights. Beyond the grid the
-  // outermost shape holds.
+  // outermost shape holds, unless the axis closes on itself.
   function around(values, visit) {
     for (let a = 0; a < axes.length; a++) {
-      const knots = axes[a], v = values[a];
+      const knots = axes[a], v = values[a], closed = period[a];
       let i = 0;
-      while (i < knots.length - 2 && v > knots[i + 1]) i++;
+      while (i < knots.length - (closed ? 1 : 2) && v > knots[i + 1]) i++;
+      const next = i + 1 < knots.length ? knots[i + 1] : closed ? knots[0] + closed : Infinity;
       cell[a] = i;
-      part[a] = knots.length > 1 ? Math.min(1, Math.max(0, (v - knots[i]) / (knots[i + 1] - knots[i]))) : 0;
+      part[a] = Math.min(1, Math.max(0, (v - knots[i]) / (next - knots[i])));
+      order[a] = a;
     }
-    const at = new Int32Array(axes.length);
+    const step = a => { at[a] = (cell[a] + 1) % sizes[a]; };
+    if (simplex) {
+      // Walk from the near corner to the far one along the axes, the most
+      // advanced first. This visits one corner more than there are axes.
+      order.sort((a, b) => part[b] - part[a]);
+      at.set(cell);
+      for (let n = 0, held = 1; n <= axes.length; n++) {
+        const rest = n < axes.length ? part[order[n]] : 0;
+        if (held > rest) visit(corner(at), held - rest);
+        held = rest;
+        if (n < axes.length) step(order[n]);
+      }
+      return;
+    }
     for (let c = 0; c < 1 << axes.length; c++) {
       let weight = 1;
+      at.set(cell);
       for (let a = 0; a < axes.length; a++) {
         const far = c >> a & 1;
         weight *= far ? part[a] : 1 - part[a];
-        at[a] = cell[a] + far;
+        if (far) step(a);
       }
       if (weight) visit(corner(at), weight);
     }
