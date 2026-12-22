@@ -390,7 +390,7 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
   function hold(side) {
     const source = poses[side], work = prepare(source), at = [0, 0, 0];
     const cloths = [work.cage, work.shell];
-    const parts = [...cloths.map(({ mesh, all }) => part(mesh, all, true)), ...work.trims.map(([mesh, rider]) => part(mesh, rider.on, false))];
+    const parts = [...cloths.map(({ mesh, all }) => part(mesh, all, true, source)), ...work.trims.map(([mesh, rider]) => part(mesh, rider.on, false, source))];
     const solve = turn => {
       const joints = source.frames(turn);
       drape(work, joints);
@@ -398,10 +398,10 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
       return [...cloths.map(cloth => shade(cloth, joints)), ...work.trims.map(([, rider]) => Float32Array.from(shifted(rider)))];
     }, grid = poseGrid(axes, solve, { period: [0, 0, 360], simplex: true });
     return {
-      hang(lift) {
+      hang(lift, closed) {
         const near = [];
         grid.around(source.read(at), (shape, weight) => near.push([shape, lift * weight]));
-        parts.forEach((part, i) => part.hang(near.map(([shape, weight]) => [shape[i], weight])));
+        parts.forEach((part, i) => part.hang(near.map(([shape, weight]) => [shape[i], weight]), closed));
       },
       release() { for (const part of parts) part.release(); },
     };
@@ -421,7 +421,9 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
   // Hold a set of vertices, and store displacements against the chest in the
   // pattern by undoing the blend that will skin them. A shape lists for each
   // vertex how far it goes and, on a shaded part, how its normal changes.
-  function part({ geometry }, ids, shaded) {
+  // On an arm closed at the elbow the forearm presses the upper sleeve, and
+  // the cloth there gives way to it instead.
+  function part({ geometry }, ids, shaded, { joint, along }) {
     const { position, normal, skinIndex: { array: joints }, skinWeight: { array: weights } } = geometry.attributes;
     const saved = new Float32Array(3 * ids.length), light = shaded && new Float32Array(saved.length), row = shaded ? 6 : 3;
     // Four joints at most, and most of the cloth by the chest needs fewer.
@@ -431,7 +433,8 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
       starts[n + 1] = links.length;
     });
     const link = Uint16Array.from(links), share = Float64Array.from(shares), used = [...new Set(links)].map(b => b / 9);
-    const D = new Float64Array(row * ids.length);
+    const D = new Float64Array(row * ids.length), at = new Vector3();
+    const pressed = Float64Array.from(ids, i => smoothstep(at.fromArray(cuts.get(geometry).cut, 3 * i).sub(joint).dot(along), 0, .05));
     function copy(from, to, back) {
       for (let n = 0, k = 0; n < ids.length; n++, k += 3) {
         const i = 3 * ids[n];
@@ -440,7 +443,7 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
       }
     }
     return {
-      hang(near) {
+      hang(near, closed) {
         const a = position.array, b = normal.array;
         copy(a, saved);
         if (shaded) copy(b, light);
@@ -448,8 +451,8 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
         for (const [S, w] of near) for (let k = 0; k < D.length; k++) D[k] += w * S[k];
         for (const b of used) spin(b);
         for (let n = 0, k = 0; n < ids.length; n++, k += row) {
-          const x = D[k], y = D[k + 1], z = D[k + 2];
-          if (!x && !y && !z) continue;
+          const x = D[k], y = D[k + 1], z = D[k + 2], keep = 1 - closed * pressed[n];
+          if (!keep || !x && !y && !z) continue;
           let c0 = 0, c1 = 0, c2 = 0, c3 = 0, c4 = 0, c5 = 0, c6 = 0, c7 = 0, c8 = 0;
           for (let j = starts[n]; j < starts[n + 1]; j++) {
             const w = share[j], s = link[j];
@@ -458,7 +461,7 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
             c6 += w * spins[s + 6]; c7 += w * spins[s + 7]; c8 += w * spins[s + 8];
           }
           const A = c4 * c8 - c5 * c7, B = c5 * c6 - c3 * c8, C = c3 * c7 - c4 * c6;
-          const det = c0 * A + c1 * B + c2 * C, s = 1 / (abs(det) < .004 ? .004 * (sign(det) || 1) : det);
+          const det = c0 * A + c1 * B + c2 * C, s = keep / (abs(det) < .004 ? .004 * (sign(det) || 1) : det);
           const E = c2 * c7 - c1 * c8, F = c0 * c8 - c2 * c6, G = c1 * c6 - c0 * c7;
           const H = c1 * c5 - c2 * c4, I = c2 * c3 - c0 * c5, J = c0 * c4 - c1 * c3, o = 3 * ids[n];
           a[o] += s * (A * x + B * y + C * z);
@@ -483,7 +486,7 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
     };
   }
 
-  const arms = [], up = new Vector3(), along = new Vector3(), origin = new Vector3();
+  const arms = [], up = new Vector3(), along = new Vector3(), fore = new Vector3(), origin = new Vector3();
   const point = (out, name) => out.setFromMatrixPosition(bones[name].matrixWorld);
   let active = [];
   return {
@@ -500,7 +503,8 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
         const lift = smoothstep(rise, -.86, -.42);
         if (!lift) continue;
         const arm = arms[i] ??= hold(i);
-        arm.hang(lift);
+        point(fore, 'hand_' + side).sub(point(origin, 'lowerarm_' + side)).normalize();
+        arm.hang(lift, smoothstep(-fore.dot(along), .35, .8));
         active.push(arm);
       }
     },

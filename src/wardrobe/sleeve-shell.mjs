@@ -112,7 +112,7 @@ const { sign, tanh } = Math;
 export function sleeveShell(profile, { cuff, length, seed = 1, fabric, detail = 1 }) {
   const { stiff, swell, depth, slack, gap } = fabric;
   const M = 20 * round(3 * detail), O = 3 * M, from = -(length - .035), n = round((cuff - from) / (.0055 / detail));
-  const step = (cuff - from) / n, rows = n + 1, count = rows * M, iterations = round(30 * detail);
+  const step = (cuff - from) / n, rows = n + 1, count = rows * M, iterations = round(22 * detail);
   const P = new Float64Array(3 * count), D = new Float64Array(3 * count);
   const pattern = foldPattern(fabric, seed), tight = stiff * detail ** 2;
   // The rows sewn to the armhole and the cuff stay where the arm puts them.
