@@ -66,7 +66,7 @@ function wayOut(stops, depthAt) {
 
 // Turn the elbow out about the line from shoulder to wrist until the forearm
 // and its sleeve clear the trunk and the lap. What lies too near the wrist for
-// that raises it instead, as does the hand itself where it is on its way.
+// that raises it instead, as does the hand itself as far as it is on its way.
 const bends = [0, .12, .26, .42, .62, .86, 1.12, 1.35], heights = [0, .008, .018, .032, .05, .075, .11];
 export function clearArm(skeleton, chain, clothes, side, away, place, moving, share, most = Infinity) {
   if (!share) return place(0);
@@ -92,7 +92,7 @@ export function clearArm(skeleton, chain, clothes, side, away, place, moving, sh
       q.subVectors(p, shoulder);
       const turned = hand ? 0 : MathUtils.smoothstep(q.dot(out), .04, .09);
       if (turned) note(turns, turned * deep);
-      if (turned < 1) note(lifts, (1 - turned) * deep * (hand ? 1 : MathUtils.smoothstep(q.dot(line) / length, .4, .7)));
+      if (turned < 1) note(lifts, (1 - turned) * deep * (hand ? moving : MathUtils.smoothstep(q.dot(line) / length, .4, .7)));
     }
     return { turn: pair(turns), lift: pair(lifts) };
   }
@@ -225,6 +225,7 @@ export function armChain(rig, side, { forward, facing }, sweep = 0, excursion = 
 // under it carry the palm and the finger pads.
 export function restHand(skeleton, side, chain, clothes, { feet, length: L, along = lapReach, rail }) {
   const { arm, across, dir, forward } = chain, { hip, knee } = feet[side];
+  chain.swing = 0;
   const tangent = rail ? forward : knee.clone().sub(hip).normalize();
   const normal = Y.clone().projectOnPlane(tangent).normalize();
   const target = rail ? rail.clone().addScaledVector(forward, -.055 * L)
@@ -270,7 +271,7 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   position = clearArm(skeleton, chain, clothes, side, rail ? across : normal, raise => {
     if (!rail) palm.copy(flat).premultiply(rotation(across, dir * raise / span));
     return reach(chain, target.copy(landed).addScaledVector(rail ? across : normal, raise), palm, 0);
-  }, rail, 1, (rail ? .03 : .04) * L);
+  }, rail ? 1 : 0, 1, (rail ? .03 : .04) * L);
   lifted = !target.equals(landed);
   // Its fingers bend back as far as that tips them.
   const tip = rail ? 0 : target.distanceTo(landed) / span;
@@ -296,7 +297,7 @@ export function letGo(skeleton, side, chain, clothes, start, { release, turned =
   // The rest of the way the free arm clears the clothes by itself.
   chain.swing = start.swing * (1 - release);
   return clearArm(skeleton, chain, clothes, side, away,
-    raise => reach(chain, target.clone().addScaledVector(away, raise), hand, release), true, 1 - smooth((release - .85) / .15));
+    raise => reach(chain, target.clone().addScaledVector(away, raise), hand, release), smooth(release / .25), 1 - smooth((release - .85) / .15));
 }
 // Leaving the thigh, a hand goes round it to hang at the side.
 export const roundThigh = ({ normal }, { across }) => normal.clone().addScaledVector(across, .8).normalize();
