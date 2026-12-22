@@ -362,9 +362,9 @@ export function pocketCloth(figure, pocket) {
   const flip = chart.sign < 0, facing = .017;
   const outer = add(front, front.faces, () => ({ tone: 1, inset: 0 }), flip);
   const strip = [];
-  for (let k = 0; k < front.faces.length; k += 3) if ([0, 1, 2].every(n => front.points[front.faces[k + n]].d > -facing)) strip.push(...front.faces.slice(k, k + 3));
+  for (let k = 0; k < front.faces.length; k += 3) if ([0, 1, 2].every(n => { const q = front.points[front.faces[k + n]]; return q.d > -facing && q.along > -step && q.along < line.length + step; })) strip.push(...front.faces.slice(k, k + 3));
   const open = p => smoothstep(min(p.along, line.length - p.along), 0, .012);
-  const turned = add(front, strip, p => ({ tone: lerp(.62, .34, smoothstep(-p.d, 0, .012)), inset: .0016 * open(p), back: true }), !flip);
+  const turned = add(front, strip, p => ({ tone: lerp(.62, .34, smoothstep(-p.d, 0, .012)), inset: lerp(.0008, .0016, open(p)), back: true }), !flip);
   // Close the turned edge.
   const rim = [];
   for (let k = 0; k < front.faces.length; k += 3) for (let n = 0; n < 3; n++) {
@@ -539,6 +539,9 @@ export function pocketCloth(figure, pocket) {
       for (let c = 0; c < 3; c++) {
         g.move[c] = v.getComponent(c) + g.off[c] - h * out.getComponent(c) - w[0] * p[3 * ids[0] + c] - w[1] * p[3 * ids[1] + c] - w[2] * p[3 * ids[2] + c];
       }
+      // What moves most gets a little more room.
+      const room = min(.0025, .12 * hypot(...g.move));
+      for (let c = 0; c < 3; c++) g.move[c] += room * out.getComponent(c);
     }
     for (let n = 0; n < led.length; n++) {
       let x = 0, y = 0, z = 0;
@@ -547,6 +550,9 @@ export function pocketCloth(figure, pocket) {
       drift[i] = x; drift[i + 1] = y; drift[i + 2] = z;
     }
   }
+
+  // The border of the piece goes in under the shell, the rest lies on it.
+  const tuck = (s, y) => lerp(-.0016, .0004, smoothstep(min(s - box.left, box.right - s, y - box.low, box.top - y), .6 * step, 2 * step));
 
   // Which corner of which net a drawn point is, and how far it moves out.
   const node = Uint32Array.from(vertices, ({ part, i }) => part === front ? 3 * i + 3 : 0);
@@ -595,7 +601,7 @@ export function pocketCloth(figure, pocket) {
     });
     const rest = position.array, bent = new Float32Array(3 * count), base = new Float32Array(3 * count);
     vertices.forEach(({ part, i, inset, lined }, k) => {
-      const h = lined ? min(0, heights[1][i]) : heights[part === front ? 1 : 0][i], { s } = part.points[i];
+      const { s, y } = part.points[i], h = (lined ? min(0, heights[1][i]) : heights[part === front ? 1 : 0][i]) + tuck(s, y);
       chart.out(s, v);
       for (let c = 0; c < 3; c++) {
         let at = 0;
