@@ -84,6 +84,16 @@ class Chart:
         self.known = found
         self.links = (a, b)
 
+    def even(self, values, weight, rounds=8):
+        """Average values with their neighbours on the skin, where there is weight."""
+        a, b = self.links
+        count = np.bincount(a, minlength=len(values)).clip(1)[:, None]
+        for _ in range(rounds):
+            total = np.zeros_like(values)
+            np.add.at(total, a, values[b])
+            values = values+.5*np.reshape(weight, (-1, 1))*(total/count-values)
+        return values
+
     @staticmethod
     def _ring(source, rest):
         """The closed edge loop through the lowest point of the upper lip."""
@@ -266,15 +276,24 @@ def targets(ctx):
     # Beside the front teeth the arch curves back, and tight lips follow it.
     side = smooth(.2, .75, abs(c.across))
     lean = lip.near(30, 30)*(-2.4*lip.top-1.6*lip.low-(3.6*lip.top+4.6*lip.low)*side)
-    for name, share in (('smile', 1), ('expr_smile_duchenne', 1), ('expr_smile_social_l', smooth(-.3, .5, c.across)),
-                        ('expr_smile_social_r', smooth(.3, -.5, c.across))):
-        move = lip.roll(zero, 24, 1, near*soft*share)
+    # At full strength they also slide a good four millimetres out along the arch.
+    # The cheek beside them gives way far out, the nose and the chin hold still.
+    seam = p[lip.ring[-1]].mean(axis=0)
+    beyond = (abs(p[:, 0])-abs(p[lip.ring[1], 0]).max()).clip(0)
+    slide = lip.near(16, 90)*smooth(1, .2, np.hypot(beyond/(42*k), (p[:, 2]-seam[2])/(26*k)))
+    # Skin gathers softly in the corner instead of folding over itself.
+    pinch = smooth(.8, .97, abs(c.across))*smooth(-14, -6, c.d)*smooth(26, 10, c.d)
+    for name, share, wide in (('smile', 1, .23), ('expr_smile_duchenne', 1, .25), ('expr_smile_social_l', smooth(-.3, .5, c.across), .17),
+                              ('expr_smile_social_r', smooth(.3, -.5, c.across), .17)):
+        move = lip.roll(zero, 30, 1, near*soft*share)
         move = lip.roll(move, 8, -1, near*soft*share)
         move = lip.meet(move)
-        move += lip.push(near*share, wide=.055)+lip.push(near*corner*share, up=1.5)
+        move += lip.push(slide*share, wide=wide)+lip.push(near*corner*share, up=1.)
         move += lip.push(share, forward=lean)
         ctx.expression[name] += lip.full(move)
-    ctx.expression['expr_lip_stretch'] += lip.full(lip.push(1, forward=.45*lean))
+        ctx.expression[name][c.ids] = c.even(ctx.expression[name][c.ids], pinch)
+    move = lip.push(slide, wide=.16)+lip.push(slide*side, forward=-1.)+lip.push(1, forward=.45*lean)
+    ctx.expression['expr_lip_stretch'] += lip.full(move)
 
     # Drawn together and forward, like the neck of a pouch. The jaw opens it.
     near, wide = lip.near(12, 34), lip.near(14, 46)
