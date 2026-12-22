@@ -257,6 +257,28 @@ export function nearest(part, x, y, z, reach) {
   return true;
 }
 
+// Is a point under a sheet, seen from outside along `out`? Beside the edge of a
+// scarf or a lapel nothing covers it.
+export function covered(part, x, y, z, out, limit = .035) {
+  const { cells, points: P, faces, normals, seen } = part, stamp = ++part.stamp;
+  for (let t = 0; t <= limit; t += .5 * CELL) {
+    const list = cells.get(key(Math.floor((x + t * out.x) / CELL), Math.floor((y + t * out.y) / CELL), Math.floor((z + t * out.z) / CELL)));
+    if (list) for (const f of list) {
+      if (seen[f] === stamp) continue;
+      seen[f] = stamp;
+      const nx = normals[3 * f], ny = normals[3 * f + 1], nz = normals[3 * f + 2], nd = nx * out.x + ny * out.y + nz * out.z;
+      if (nd < .05) continue;
+      const a = 3 * faces[3 * f], s = ((P[a] - x) * nx + (P[a + 1] - y) * ny + (P[a + 2] - z) * nz) / nd;
+      if (s < 0) continue;
+      const px = x + s * out.x, py = y + s * out.y, pz = z + s * out.z;
+      closest(P, faces[3 * f], faces[3 * f + 1], faces[3 * f + 2], px, py, pz);
+      const b = 3 * faces[3 * f + 1], c = 3 * faces[3 * f + 2], u = bary[0], v = bary[1], w = bary[2];
+      if ((u * P[a] + v * P[b] + w * P[c] - px) ** 2 + (u * P[a + 1] + v * P[b + 1] + w * P[c + 1] - py) ** 2 + (u * P[a + 2] + v * P[b + 2] + w * P[c + 2] - pz) ** 2 < 1e-10) return true;
+    }
+  }
+  return false;
+}
+
 // Where a ray leaves the outermost surface, with the part it belongs to.
 export function leave(parts, o, d, limit, accept = () => true) {
   let best = null;

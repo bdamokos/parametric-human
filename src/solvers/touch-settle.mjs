@@ -4,7 +4,7 @@
 // worn-surface.mjs. Metres at the size of the base, in the surface's space.
 import { Quaternion, Vector3 } from 'three';
 import { DIGITS } from '../shared/hand-model.mjs';
-import { closest, bary, found, nearest } from '../shared/worn-surface.mjs';
+import { bary, closest, covered, found, nearest } from '../shared/worn-surface.mjs';
 import { contacts, crossCores, motion, patch, patchNormal, patchPoint, poseSkin, press } from './hand-contact.mjs';
 
 const DEG = Math.PI / 180;
@@ -47,11 +47,19 @@ export function meet(skin, parts, at, reach, visit, { hidden = false } = {}) {
       if (rest > 0 && u * u + v * v + w * w < rest * rest) continue;
       if (x < B[0] - far || y < B[1] - far || z < B[2] - far || x > B[3] + far || y > B[4] + far || z > B[5] + far) continue;
       const hit = nearest(part, x, y, z, .02);
-      free.far[i] = found.far;
+      free.far[i] = hit && found.gap < 0 ? 0 : found.far;
       free.at[3 * i] = x; free.at[3 * i + 1] = y; free.at[3 * i + 2] = z;
-      // Deeper than this is the far side of a sheet or of a thin part.
-      if (!hit || found.gap < (part.kind === 'hard' ? -.006 : -.014)) continue;
+      if (!hit) continue;
       if (found.gap >= reach) continue;
+      if (found.gap < -.005) {
+        // The far side of a thin part, or the side of a sheet that ends here.
+        if (part.kind === 'hard') continue;
+        const { gap, nx, ny, nz } = found;
+        if (parts.out && !covered(part, x, y, z, parts.out)) continue;
+        n.set(nx, ny, nz);
+        visit(part, gap, n, p.set(x, y, z), [[i, 1]]);
+        continue;
+      }
       n.set(found.nx, found.ny, found.nz);
       visit(part, found.gap, n, p.set(x, y, z), [[i, 1]]);
     }
@@ -311,7 +319,6 @@ export function settle(skin, parts, state, wish, goals, { lie = [], allow = () =
       }
     }
     if (!fine(reached, depth)) {
-      if (process.env.TRACE) console.log('  stuck', step, reached, depth, 'near', near.length);
       at.p.copy(old.p);
       at.q.copy(old.q);
       break;
@@ -320,7 +327,6 @@ export function settle(skin, parts, state, wish, goals, { lie = [], allow = () =
     pull = 0;
     for (let i = 0; i < m; i++) pull = Math.max(pull, Math.abs(x[i]));
     values.set(next);
-    if (process.env.TRACE) console.log('  step', step, 'into', (depth.into*1e3).toFixed(2), 'self', (depth.self*1e3).toFixed(2), 'pull', pull.toFixed(4), 'near', near.length, 'gap', goals.map(g => { patchPoint(skin, g.own, pa).applyQuaternion(at.q).add(at.p); return (pa.sub(g.point).dot(g.normal)*1e3).toFixed(1); }).join());
     if (pull < 6e-3) break;
   }
   poseSkin(skin, values);
