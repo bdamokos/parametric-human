@@ -36,6 +36,7 @@ OTHERS = [('acromialHeight', 'acromialheight', 1), ('trochanterionHeight', 'troc
           ('calfCircumference', 'calfcircumference', 0), ('headCircumference', 'headcircumference', 1),
           ('headLength', 'headlength', 1), ('headBreadth', 'headbreadth', 1)]
 POWER = {n: p for n, _, p in ANCHORS + OTHERS}
+TERMS = 'Data: NCD-RisC (CC BY 4.0) and UN WPP 2024 (CC BY 3.0 IGO), see LICENSE-ASSETS.md.\n// '
 AGES = np.array([20., 30, 40, 50, 60, 70, 80, 90])
 
 
@@ -233,21 +234,23 @@ def report(survey, raw3, raw, fits):
             got, want = back(draw, POWER[n]), back(t[n], POWER[n])
             line(n, got - (0 if got is want else 0), want, len(want))
     survey.ansur = whole
-    print('Civilians of 60 and over, dimensions that took no part in the fit')
+    print('Civilians, dimensions that took no part in the fit. The young show how far the landmarks of two surveys differ.')
     knee = NHANES3_KNEE(survey)
     for sex in SEXES:
-        for name, mine, source, column, lo in (('NHANES 2017-2023 arm', 'shoulderElbowLength', raw, 'upperArmLength', 60), ('NHANES III knee', 'kneeHeightSitting', {**raw3, 'knee': knee}, 'knee', 60)):
-            t, age, w = civil_table(source, sex, ['stature', 'bmi', column], False, (lo, 91)) if column in POWER else civil_plain(source, sex, column, lo)
+        for name, mine, source, column, band in (('NHANES 2017-2023 arm, 20-45', 'shoulderElbowLength', raw, 'upperArmLength', (20, 46)),
+                                                 ('NHANES 2017-2023 arm, 60+', 'shoulderElbowLength', raw, 'upperArmLength', (60, 91)),
+                                                 ('NHANES III knee, 60+', 'kneeHeightSitting', {**raw3, 'knee': knee}, 'knee', (60, 91))):
+            t, age, w = civil_plain(source, sex, column, band)
             names, m, sd = moments(fits['pooled'][sex], t['stature'], t['bmi'], age)
             i = names.index(mine)
             pick = rng.choice(len(w), 20000, p=w / w.sum())
             line(sex + ' ' + name, m[pick, i] + sd[i] * rng.standard_normal(len(pick)), t[column][pick], len(w))
 
 
-def civil_plain(source, sex, column, lo):
+def civil_plain(source, sex, column, band):
     POWER[column] = 1
     try:
-        return civil_table(source, sex, ['stature', 'bmi', column], False, (lo, 91))
+        return civil_table(source, sex, ['stature', 'bmi', column], False, band)
     finally:
         del POWER[column]
 
@@ -288,9 +291,9 @@ def main():
     source = {'stature': 'NCD-RisC, eLife 5:e13410 (2016), CC BY 4.0', 'bmi': 'NCD-RisC, Nature 653:510-518 (2026), CC BY 4.0',
               'people': 'UN World Population Prospects 2024, CC BY 3.0 IGO'}
     label = {'europe': 'Europe', 'eu': 'European Union', 'world': 'World'}
-    write('region-data.mjs', 'Stature and body mass index by age and sex in 2024.',
+    write('region-data.mjs', TERMS + 'Stature and body mass index by age and sex in 2024.',
           {'source': source, 'year': 2024, 'regions': {k: {'name': label[k], 'structure': 'pooled' if k == 'world' else 'european', **pack(v)} for k, v in regions.items()}})
-    write('country-data.mjs', 'Stature and body mass index by age and sex in 2024, by ISO 3166 code.',
+    write('country-data.mjs', TERMS + 'Stature and body mass index by age and sex in 2024, by ISO 3166 code.',
           {c: [names[c], int(c in EUROPE), *[brief(pack(v)[s]) for s in SEXES]] for c, v in countries.items()})
 
 
