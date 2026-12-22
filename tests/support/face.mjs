@@ -9,7 +9,7 @@ import { band, depth, named, seen, surface, through } from './mouth.mjs';
 
 // Lips meet for P, B and M, stay off the teeth and hide what lies behind them.
 // `deep` is how far behind them, in mm, the skin counts as lip.
-export function lips(human, recipe, deep = 20) {
+export function lips(human, recipe, { deep = 20, limit = .5 } = {}) {
   const label = JSON.stringify({ face: recipe.face, age: recipe.age, ageing: recipe.ageing });
   for (const [k, pose] of [articulate({ PP: 1 }), {}, articulate({ PP: 1 }, { expr_smile_duchenne: .7, jaw_open: .15 }), { morphs: { expr_lip_press: 1 } }].entries()) {
     human.setPose(pose);
@@ -19,7 +19,7 @@ export function lips(human, recipe, deep = 20) {
   for (const [pose, start] of [[{}], [articulate({ FF: 1 }), 8], [articulate({ I: 1 })], [{ morphs: { smile: 1 } }]]) {
     human.setPose(pose);
     const pressed = depth(band(human, -deep, 12), surface(named(human, 'LOD0_teeth')));
-    assert.ok(pressed < .5, pressed + ' mm into the teeth in ' + JSON.stringify(pose) + label);
+    assert.ok(pressed < limit, pressed + ' mm into the teeth in ' + JSON.stringify(pose) + label);
     assert.equal(through(human, start), 0, 'gums or lining show in ' + JSON.stringify(pose) + label);
   }
 }

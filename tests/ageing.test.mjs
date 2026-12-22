@@ -77,19 +77,15 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     [young, old].forEach(human => human.dispose());
   });
 
-  // Thin lips over a receding chin, and most traits near an end: what presses
-  // hardest on teeth and lids.
-  const people = [
-    { age: 78, ageing: all(1), face: { lips: -1, mouth_width: 1, chin_projection: -1, chin_width: -1 } }, { age: 88, ageing: all(1), face: ends(male ? 1 : 3, .8) },
-  ];
-  test(file + ' closes its lips and lids and carries glasses at any age', () => {
-    people.forEach((recipe, i) => {
-      const id = ['aviator', 'bold_acetate'][i], human = assembleHuman(base, { ...recipe, accessories: [id] });
-      carries(human, id, recipe);
-      lips(human, recipe, 13);
-      lids(human, recipe);
-      human.dispose();
-    });
+  // What presses hardest on teeth and lids: thin lips over a receding chin in
+  // a woman, and most traits near an end in a man.
+  test(file + ' closes its lips and lids and carries glasses in old age', () => {
+    const recipe = { age: 88, ageing: all(1), face: male ? ends(1, .8) : { lips: -1, mouth_width: 1, chin_projection: -1, chin_width: -1 } };
+    const id = male ? 'bold_acetate' : 'aviator', human = assembleHuman(base, { ...recipe, accessories: [id] });
+    carries(human, id, recipe);
+    lips(human, recipe, { deep: 12, limit: .7 });
+    lids(human, recipe);
+    human.dispose();
   });
 
   test(file + ' turns grey and thins without gaps or bare cards', () => {

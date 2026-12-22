@@ -59,15 +59,19 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
       let piece = own.get(group[i]);
       if (!piece) own.set(group[i], piece = { turn: random(), stay: random(), root: lost[i], most: 0 });
       piece.most = max(piece.most, lost[i]);
-      // Hair lies flatter where there is little of it, and ends on the skin.
-      const flat = smoothstep(lost[i], 0, .25), reach = p.sub(fit.centre).divide(fit.radii).length();
-      if (flat && reach > 1.025 && reach < 1.4) p.setLength(max(1.025, reach - .85 * flat * (reach - 1))).multiply(fit.radii).add(fit.centre).toArray(positions, 3 * i);
       // Locks differ a little. The material picks the hairs of a card that are white.
       const w = bleached[i] = clamp(share + 1.2 * share * (1 - share) * (piece.turn - .5), 0, 1);
       // White hair passes light on, so its lower layers are less dark.
       for (let c = 0; c < 3; c++) colors[3 * i + c] = min(1, colors[3 * i + c]) ** (1 - .5 * w) * max(1, colors[3 * i + c]) * (1 + w * (white[c] - 1));
     }
     if (!(thinning > .01)) return;
+    // What is left lies flatter and ends close to the skin.
+    const reach = Float32Array.from({ length: count }, (_, i) => p.fromArray(positions, 3 * i).sub(fit.centre).divide(fit.radii).length()), low = new Map();
+    reach.forEach((r, i) => low.set(group[i], min(r, low.get(group[i]) ?? r)));
+    if (uv) reach.forEach((r, i) => {
+      const down = .65 * smoothstep(lost[i], .05, .5) * (r - low.get(group[i]));
+      if (down > 0 && r < 1.4) p.fromArray(positions, 3 * i).sub(fit.centre).multiplyScalar(1 - down / r).add(fit.centre).toArray(positions, 3 * i);
+    });
     // Light reaches further into thin hair.
     for (let i = 0; i < count; i++) strand[4 * i + 3] = max(strand[4 * i + 3], .7 * smoothstep(max(lost[i], .8 * own.get(group[i]).most * (uv ? 1 : 0)), .02, .3));
     const keep = k => {
@@ -83,10 +87,11 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
     triangles.length = n;
   }
   const root = new Color(tint).lerp(WHITE, .85 * grey);
-  // Between the hairs that are left, short and fine ones still cover some skin.
+  // Between the hairs that are left, short and fine ones still cover some skin,
+  // dark ones more plainly than white ones.
   const roots = cover => Object.assign(d => {
     const lost = lostAt(d, thinning, male, hairline), share = cover(d);
-    return lost > .02 ? min(share, 1) * (1 - lost) ** 1.4 * .9 : share;
+    return lost > .02 ? min(share, 1) * (1 - lost) ** 1.4 * .9 * (1 - .6 * grey * smoothstep(lost, .02, .4)) : share;
   }, cover);
   return { apply, roots, white: new Vector3(...white), root: '#' + root.getHexString() };
 }
