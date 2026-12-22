@@ -159,7 +159,13 @@ function byRisk(units, found) {
   for (const unit of units) for (const part of found.get(unit)?.changes ?? []) users.set(part, [...users.get(part) ?? [], unit]);
   const order = new Set(units.filter(unit => !found.get(unit) && isNew(unit.file)));
   for (const [, list] of [...users].sort((a, b) => a[1].length - b[1].length)) if (!list.some(unit => order.has(unit))) order.add(list.reduce((a, b) => expected(b) < expected(a) ? b : a));
-  const worth = new Map(units.map(unit => [unit, (found.get(unit)?.changes ?? []).reduce((sum, part) => sum + 1 / users.get(part).length, 0) / (2 + expected(unit))]));
+  // A new entry in a catalogue touches everybody; those who use most of that module come first.
+  const files = new Set([...users.keys()].map(part => part.split(' ')[0])), share = new Map(units.map(unit => [unit, 0]));
+  for (const file of files) {
+    const counts = units.map(unit => Object.keys(found.get(unit)?.used[file] ?? {}).length), most = Math.max(...counts), least = Math.min(...counts);
+    units.forEach((unit, i) => share.set(unit, share.get(unit) + (most > least ? (counts[i] - least) / (most - least) : 0)));
+  }
+  const worth = new Map(units.map(unit => [unit, (share.get(unit) ** 2 + (found.get(unit)?.changes ?? []).reduce((sum, part) => sum + 1 / users.get(part).length, 0)) / (2 + expected(unit))]));
   return [...order, ...units.filter(unit => !order.has(unit)).sort((a, b) => worth.get(b) - worth.get(a) || expected(a) - expected(b))];
 }
 
