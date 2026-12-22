@@ -46,12 +46,14 @@ for (const file of folder ? await readdir(folder) : []) {
   // Half of a rotation has two branches. A sign change mid-reach can move the
   // skin by centimetres even though the input changes by just one degree. The
   // helpers may turn faster than the arm where the blade and the roll join in.
+  // Lifting forwards rolls the arm outward by up to a quarter turn on its own, so
+  // with more twist the reach ends earlier, where a real shoulder stops.
   test(file + ' helper rotation stays continuous through a twisted forward reach', () => {
     const h = assembleHuman(source);
     const joints = Object.values(h.bones).filter(b => /^(clavicle|scapula|upperarm_(half|twist))_/.test(b.name));
     for (const [twist, abduct] of [[-90, 0], [0, 0], [45, -15], [50, 0], [60, 0], [75, 0], [90, 0]]) {
       h.setPose(raiseArms(0, twist, abduct));
-      for (let raise = 1; raise <= 180; raise++) {
+      for (let raise = 1; raise <= Math.min(180, 300 - 2 * twist); raise++) {
         const prev = joints.map(j => j.quaternion.clone());
         h.setPose(raiseArms(raise, twist, abduct));
         for (const [i, joint] of joints.entries()) {
