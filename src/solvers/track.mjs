@@ -40,7 +40,7 @@ export function trackAt(track, t) {
   if (things?.some(({ trail }) => trail)) state.trails = things.map((thing, i) => thing.trail && trailAt(track, track.walks.indexOf(walk), thing, i, time));
   return state;
 }
-const sampleAt = (plan, time) => plan.sample ? plan.sample(time) : sampleWalk(plan, time);
+export const sampleAt = (plan, time) => plan.sample ? plan.sample(time) : sampleWalk(plan, time);
 
 // What rolls behind a hand follows it like a trailer. Each walk keeps where its
 // things went, so any moment can be asked for in any order.
