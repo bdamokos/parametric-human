@@ -9,10 +9,16 @@ import { samplePushedThing } from './push.mjs';
 import { table } from './rolling.mjs';
 
 const sides = [['l', 'left', 1], ['r', 'right', -1]];
-// Upright trunk on a seat: swings at about 0.75 Hz, well damped. The backrest
-// takes over as soon as it leans back.
-const SWAY = { rate: 2 * Math.PI * .75, damping: .55, length: .42, rest: 3.5 };
+// Trunk on a seat and head on the trunk, each a damped pendulum: cycles per
+// second, damping, length in metres. The backrest takes over from the trunk as
+// soon as it leans back.
+const TRUNK = { rate: 2 * Math.PI * .6, damping: .42, length: .42, rest: 3.5 }, HEAD = { rate: 2 * Math.PI * .95, damping: .34, length: .15 };
+// Seconds from tensing to the jolt, through it, and until it is let go.
+const BRACE = { before: 1.3, ready: .55, after: .7, ease: 1.2 };
+// Where hands go when nothing happens. Two of a kind are less usual.
+const RESTS = [['armrests', 'lap'], ['lap', 'lap'], ['folded', 'folded'], ['lap', 'armrests'], ['armrests', 'armrests'], ['armrests', 'lap']];
 const at = (b, p = new Vector3()) => b.getWorldPosition(p);
+const noise = (i, seed) => { const x = Math.sin((i + 1) * 127.1 + seed * 311.7) * 43758.5453; return x - Math.floor(x); };
 
 // `motion(t)` gives the acceleration along and across the seat in m/s². Read
 // it from a push plan, or pass your own, for a car or a tram. A seat that tips
@@ -26,38 +32,78 @@ export function rideMotion(plan) {
   };
 }
 
-export function planRide({ motion, duration, route, tilt = () => 0, brace = [] }) {
+// `brace` lists the jolts that the person sees coming. `restless` runs from 0,
+// as still as a statue, to 1: glances, small shifts of weight and hands that
+// find another place.
+export function planRide({ motion, duration, route, tilt = () => 0, brace = [], restless = 1, seed = 0 }) {
   if (!(duration > 0 && duration < 3600)) throw RangeError('Expected a duration in seconds');
-  const hz = 60, n = Math.ceil(duration * hz) + 1, sub = 2, dt = 1 / (hz * sub);
-  const lean = [], side = [], { rate: w, damping: z, length: l, rest } = SWAY;
-  let a = 0, va = 0, b = 0, vb = 0;
+  const hz = 60, n = Math.ceil(duration * hz) + 1, sub = 2, dt = 1 / (hz * sub), lists = { lean: [], side: [], nod: [], loll: [] };
+  // Tense for a jolt, and for as long as the seat hangs back.
+  const ready = t => brace.reduce((most, cue) => Math.max(most, smooth((t - cue + BRACE.before) / (BRACE.before - BRACE.ready)) * (1 - smooth((t - cue - BRACE.after) / BRACE.ease))), smooth((tilt(t) / degree - 7) / 5));
+  // Angles and their rates: trunk forward and to the right, head on it.
+  const x = [0, 0, 0, 0], v = [0, 0, 0, 0];
   for (let i = 0; i < n; i++) {
-    lean.push(a); side.push(b);
+    Object.values(lists).forEach((list, k) => list.push(x[k]));
     for (let k = 0; k < sub; k++) {
-      const m = motion(i / hz + k * dt), stiff = a < -rest * degree * .3 ? 7 : 1;
-      va += dt * (-w * w * stiff * a - 2 * z * w * Math.sqrt(stiff) * va - m.along / l);
-      // Positive curvature turns right and throws the trunk to the left.
-      vb += dt * (-w * w * 1.4 * b - 2 * z * w * vb - m.across / l);
-      a += va * dt; b += vb * dt;
+      const t = i / hz + k * dt, m = motion(t), tense = 1 + 1.5 * ready(t), soft = x[0] < -TRUNK.rest * degree * .3 ? 7 : 1;
+      const pull = ({ rate: w, damping: z, length: l }, c, along, stiff) => v[c] += dt * (-w * w * stiff * x[c] - 2 * z * w * Math.sqrt(stiff) * v[c] - along / l);
+      // Positive curvature turns right and throws the body to the left.
+      pull(TRUNK, 0, m.along, tense * soft); pull(TRUNK, 1, m.across, .55 * tense);
+      pull(HEAD, 2, m.along, tense); pull(HEAD, 3, m.across, .5 * tense);
+      for (let c = 0; c < 4; c++) x[c] += v[c] * dt;
     }
   }
-  return { duration, lean: table(lean, 1 / hz), side: table(side, 1 / hz), route, tilt, brace };
+  const tables = Object.fromEntries(Object.entries(lists).map(([k, list]) => [k, table(list, 1 / hz)]));
+  return { duration, ...tables, route, tilt, brace, ready, restless, ...settle(duration, brace, tilt, restless, seed), glance: t => restless * glance(t, seed) };
+}
+
+// Now and then something at the roadside is worth a look: degrees to the left.
+function glance(t, seed) {
+  const every = 5.5;
+  let yaw = 0;
+  for (let i = Math.max(0, Math.floor(t / every) - 1); i <= t / every; i++) {
+    const [a, b, c] = [0, 1, 2].map(k => noise(3 * i + k, seed));
+    if (a < .2) continue;
+    const from = every * i + .8 + 2.2 * b, to = from + .9 + 1.6 * c, side = b * 10 % 1 < .5 ? 1 : -1;
+    yaw += side * (18 + 26 * a) * smooth((t - from) / .5) * (1 - smooth((t - to) / .65));
+  }
+  return yaw;
+}
+
+// When the hands move, and where to, and how the weight lies in between.
+// Before a jolt both hands take hold of the seat.
+function settle(duration, brace, tilt, restless, seed) {
+  const moves = { left: [], right: [] }, weight = [{ t: 0, side: 0, twist: 0, lean: 0 }];
+  const held = t => brace.some(cue => t > cue - BRACE.before - .4 && t < cue + BRACE.after + .5) || [0, .5, 1].some(d => tilt(t + d) > 7 * degree);
+  const move = (t, places, take, lag) => sides.forEach(([, name], i) => moves[name].push({ t: t + (i === lag > 0 ? Math.abs(lag) : 0), place: places[i], take }));
+  if (restless) for (let i = 0, t = 0; ; i++) {
+    const [a, b, c, d] = [0, 1, 2, 3].map(k => noise(50 + 4 * i + k, seed));
+    t += (4 + 5 * a) / restless;
+    if (t > duration) break;
+    weight.push({ t, side: 5 * (b - .5), twist: 7 * (c - .5), lean: 5 * (d - .5) });
+    if (!held(t)) move(t + .3, RESTS[Math.floor(RESTS.length * b)], .9 + .4 * c, .25 + .3 * d);
+  }
+  brace.forEach(cue => { move(cue - BRACE.before, ['armrests', 'armrests'], .5, .08); if (restless) move(cue + BRACE.after + .8, RESTS[Math.floor(RESTS.length * noise(cue, seed))], 1, .3); });
+  for (const name in moves) moves[name] = moves[name].filter(({ t, place }) => place === 'armrests' || !held(t)).sort((a, b) => a.t - b.t);
+  return { moves, weight: t => weight.reduce((now, next) => { const w = smooth((t - next.t) / 1.8); return { side: now.side + (next.side - now.side) * w, twist: now.twist + (next.twist - now.twist) * w, lean: now.lean + (next.lean - now.lean) * w }; }, weight[0]) };
 }
 
 // Fit a figure to the seat once. The result turns any later pose entry into a
-// seated one in the frame of the thing.
-export function fitRider(human, thing, { back = 8, hands = 'lap' } = {}) {
+// seated one in the frame of the thing. `slouch` runs from 0, upright, to 1.
+// `hands` rest on the 'lap', the 'armrests' or 'folded', or one of the first
+// two for each side: { left, right }.
+export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
   const { seat } = thing;
   if (!seat) throw RangeError('This thing has no seat');
   const [, seatY, seatZ] = seat.position, turned = seat.facing ?? 0;
   const pose = { seat: true, surfaceY: seatY, root: { x: 0, y: 0, z: 0 }, joints: {
-    spine: { lean: -back }, pelvis: { lean: -back - 4 },
+    spine: { lean: 5 * slouch - back }, pelvis: { lean: -back - 4 - 14 * slouch },
     ...Object.fromEntries(sides.flatMap(([s]) => [['hip_' + s, { raise: 84, abduct: 3 }], ['knee_' + s, { flex: 78 }], ['ankle_' + s, { flex: 0 }],
       ['shoulder_' + s, { raise: 22, abduct: 7 }], ['elbow_' + s, { flex: 60 }]])) } };
   human.setPose(pose);
   const { bones } = human, scale = at(bones.neck_01).distanceTo(at(bones.pelvis)) / .5;
   // The back of the pelvis and its clothes against the backrest.
-  const slope = Math.tan(5 * degree), depth = .118 * scale;
+  const slope = Math.tan(5 * degree), depth = (.118 + .03 * slouch) * scale;
   const hip = at(bones.thigh_l).lerp(at(bones.thigh_r), .5);
   pose.root.z = seat.back[2] + slope * (seat.back[1] - hip.y) + depth - hip.z;
   const rest = seat.feet;
@@ -76,45 +122,91 @@ export function fitRider(human, thing, { back = 8, hands = 'lap' } = {}) {
     }
   }
   human.setPose(pose);
-  // Hands rest on the thighs, as targets in the frame of the seat.
-  const targets = {};
-  if (hands === 'lap') for (const [s, name, k] of sides) {
-    const h = at(bones['thigh_' + s]), knee = at(bones['calf_' + s]), along = knee.clone().sub(h).normalize();
-    const up = new Vector3(0, 1, 0).projectOnPlane(along).normalize();
-    targets[name] = { position: h.lerp(knee, .46).addScaledVector(up, .098 * scale).add(new Vector3(k * .012, 0, 0)),
-      palmNormal: up.clone().negate().add(new Vector3(-.18 * k, 0, 0)), fingerDir: along.clone().add(new Vector3(-.22 * k, 0, 0)), grasp: 'relaxed' };
+  // Where hands can rest, in the frame of the seat.
+  const rests = { left: {}, right: {} }, hold = { left: hands, right: hands };
+  if (hands === undefined) Object.assign(hold, { left: seat.arms ? 'armrests' : 'lap', right: 'lap' });
+  else if (typeof hands === 'object') Object.assign(hold, { left: 'lap', right: 'lap' }, hands);
+  for (const [s, name, k] of sides) {
+    const h = at(bones['thigh_' + s]), knee = at(bones['calf_' + s]), along = knee.clone().sub(h).normalize(), up = new Vector3(0, 1, 0).projectOnPlane(along).normalize();
+    const place = (across, share, above, palm, fingers) => ({ position: h.clone().lerp(knee, share).setX(k * across).addScaledVector(up, above * scale),
+      palmNormal: up.clone().negate().add(new Vector3(k * palm, 0, 0)).normalize(), fingerDir: along.clone().add(new Vector3(k * fingers, 0, 0)).normalize(), grasp: { type: 'relaxed' },
+      elbowPole: at(bones['upperarm_' + s]).add(new Vector3(k * .2, -.3, -.12)) });
+    rests[name].lap = place(Math.abs(h.x) * .54 + Math.abs(knee.x) * .46 + .012, .46, .098, -.18, -.22);
+    // One hand over the other, between the thighs.
+    rests[name].folded = place(.085, .38, k > 0 ? .088 : .116, -.35, -1.5);
+    if (seat.arms) {
+      const { x, y, z } = seat.arms;
+      rests[name].armrests = { position: new Vector3(k * (x + .004), y + .034 * scale, z - .055 * scale), palmNormal: new Vector3(-.12 * k, -1, -.1).normalize(), fingerDir: new Vector3(-.12 * k, -.14, 1).normalize(), grasp: { type: 'cylinder', radius: .045 },
+        elbowPole: new Vector3(k * (x + .12), y - .25, -.45) };
+    }
+    if (hold[name] === 'armrests' && !seat.arms) throw RangeError('This seat has no armrests');
+    if (hold[name] !== 'rims' && !rests[name][hold[name]]) throw RangeError('Unknown place for the hands: ' + hold[name]);
   }
-  return { pose, targets, turned, scale };
+  return { pose, rests, hold, turned, scale };
 }
 
 const add = (a = {}, b) => { const out = { ...a }; for (const k in b) out[k] = (out[k] ?? 0) + b[k]; return out; };
 
-// The seated pose entry at time t, before the thing carries it along. Pass it
-// through an idle life if you like, then to `carryRider`.
+// The seated pose entry at time t, before the thing carries it along.
 export function ridePose(fit, ride, t) {
-  const { pose } = fit, lean = ride.lean(t) / degree, side = ride.side(t) / degree;
-  // People tense and lean in a little before a jolt they see coming.
-  let ready = 0;
-  for (const cue of ride.brace) ready = Math.max(ready, smooth((t - cue + 1) / .6) * (1 - smooth((t - cue - .5) / .9)));
+  const { pose } = fit, [lean, side, nod, loll] = ['lean', 'side', 'nod', 'loll'].map(k => ride[k](t) / degree), ready = ride.ready(t), tilt = ride.tilt(t) / degree;
+  // The neck gives back the sway of the trunk, a little late.
+  const late = ride.lean(t - .18) / degree, over = ride.side(t - .18) / degree, w = ride.weight(t), calm = 1 - ready;
   let yaw = 0;
   if (ride.route) yaw = clamp((ride.route(t + 1.3) - ride.route(t + .1)) / degree, -40, 40);
-  const j = pose.joints;
+  const j = pose.joints, look = (1 - Math.min(1, Math.abs(yaw) / 12)) * calm * ride.glance(t);
+  // Before a jolt the trunk comes off the backrest and the chin goes in. Tipped
+  // back, people pull themselves up towards the level.
+  const up = 5 * ready + .3 * Math.max(0, tilt), settled = calm * w.lean;
   return { ...pose, joints: { ...j,
-    spine: add(j.spine, { lean: lean + 5 * ready, side: -side, twist: -.12 * yaw }),
-    pelvis: add(j.pelvis, { lean: .25 * lean + 1.5 * ready, side: -.2 * side }),
-    // The head stays level: it gives back most of the sway.
-    head: add(j.head, { pitch: -(j.spine.lean + .75 * lean + 4 * ready) * .9 + .6 * ride.tilt(t) / degree, tilt: .7 * side, yaw: -.7 * yaw }) } };
+    spine: add(j.spine, { lean: lean + up + settled, side: calm * w.side - side, twist: -.12 * yaw + calm * w.twist + .12 * look }),
+    head: add(j.head, { pitch: -(j.spine.lean + .8 * late + .7 * up + settled) * .9 + nod + 10 * ready + .75 * Math.max(0, tilt) + .4 * Math.min(0, tilt), tilt: .8 * over - loll - .7 * calm * w.side, yaw: -.7 * yaw + look - .6 * calm * w.twist }) } };
 }
 
-// Pose the figure on the seat and move it with the thing.
-export function carryRider(human, fit, entry, object) {
+// Where the hands are at time t, in the frame of the seat.
+export function rideHands(fit, ride, t) {
+  const out = {};
+  for (const [, name] of sides) {
+    const rests = fit.rests[name];
+    if (fit.hold[name] === 'rims') continue;
+    const spot = place => rests[place] ?? rests.lap;
+    let from, now = { ...spot(fit.hold[name]), last: spot(fit.hold[name]) };
+    for (const { t: start, place, take } of ride.moves[name]) {
+      const u = (t - start) / take, to = spot(place);
+      if (u <= 0) break;
+      if (now.last === to) continue;
+      from = now;
+      const w = smooth(u), open = .2 + .8 * Math.abs(2 * Math.min(1, u) - 1), near = u < .5 ? from : to;
+      now = { position: from.position.clone().lerp(to.position, w), palmNormal: from.palmNormal.clone().lerp(to.palmNormal, w).normalize(), fingerDir: from.fingerDir.clone().lerp(to.fingerDir, w).normalize(),
+        // Fingers open as the hand lifts off.
+        grasp: { ...near.grasp, amount: open }, elbowPole: from.elbowPole.clone().lerp(to.elbowPole, w), last: to };
+      now.position.y += .055 * fit.scale * Math.sin(Math.PI * Math.min(1, u)) ** 2;
+    }
+    out[name] = now;
+  }
+  return out;
+}
+
+// Pose the figure on the seat and move it with the thing. Returns what the arms
+// reached. `hands` are targets in the frame of the seat, or a function of the
+// posed figure.
+export function carryRider(human, fit, entry, object, hands = Object.fromEntries(sides.map(([, name]) => [name, fit.rests[name][fit.hold[name]]]))) {
   human.setPose(entry);
-  const { left, right } = fit.targets;
-  if (left) solveTwoHandTargets(human.skeleton, left, right, { spine: false });
+  const { left, right } = typeof hands === 'function' ? hands(human) : hands;
+  const reached = left && right ? solveTwoHandTargets(human.skeleton, left, right, { spine: false }) : {};
   const { root } = human, turn = object.quaternion.clone().multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), fit.turned));
   root.position.applyQuaternion(turn).add(object.position);
   root.quaternion.premultiply(turn);
   root.updateMatrixWorld(true);
+  return reached;
+}
+
+// The passenger at time t: sway, hands and all, in the `thing` that
+// `evaluatePush` or `samplePushedThing` returned. `life` is an idle life to
+// breathe and blink with.
+export function evaluateRide(human, fit, ride, t, { thing, life } = {}) {
+  const pose = ridePose(fit, ride, t);
+  return carryRider(human, fit, life ? life.sample(t, { pose, stance: false }).pose : pose, thing, rideHands(fit, ride, t));
 }
 
 // All of it for a figure in a pushed chair.

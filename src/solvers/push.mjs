@@ -78,7 +78,11 @@ function stoop({ pelvis: { b } }, { arms, grip, thing: { handles } }, body, obje
   const hand = new Vector3(0, handles.y + grip.up, handles.z - grip.back).applyQuaternion(object.quaternion).add(object.position);
   const deep = body.pelvis.y + arms.trunk - hand.y - .86 * (arms.upper + arms.fore);
   // Joins smoothly where the arms begin to be too short.
-  body.pelvis.y -= share * Math.min(.16, .012 * Math.log1p(Math.exp(clamp(deep / .012, -30, 30))));
+  lower(b, body, share * Math.min(.16, .012 * Math.log1p(Math.exp(clamp(deep / .012, -30, 30)))));
+}
+
+function lower(b, body, down) {
+  body.pelvis.y -= down;
   b.position.copy(b.parent.worldToLocal(body.pelvis.clone()));
   b.updateWorldMatrix(true, true);
 }
@@ -171,8 +175,12 @@ export function evaluatePush(skeleton, plan, t, { look } = {}) {
   // trunk stays upright, clear of the head in front.
   const tipped = part.tip || moment.tip ? smooth(object.pitch / (15 * degree)) : 0;
   if (tipped) stoop(rig, part, body, object, tipped);
-  const lean = reachingLean(part, body, object, (1 - .7 * tipped) * pushPosture(effort, thing.handles.y, part.reach, thing, pusher).lean, tipped);
-  const chestYaw = poseTrunk(rig, body, object, lean, look, tipped), squeeze = thing.brake === 'hand' ? clamp(-effort / 10, 0, 1) : 0, hands = holdHandles(skeleton, rig, part, object, squeeze);
+  // Holding back, people sit into it: softer knees and a rounder back.
+  const sit = (1 - tipped) * smooth(-effort / (.09 * pusher.weight));
+  if (sit) lower(rig.pelvis.b, body, .036 * rig.legLength * sit);
+  const crouch = tipped + .45 * sit;
+  const lean = reachingLean(part, body, object, (1 - .7 * tipped) * pushPosture(effort, thing.handles.y, part.reach, thing, pusher).lean, crouch);
+  const chestYaw = poseTrunk(rig, body, object, lean, look, crouch), squeeze = thing.brake === 'hand' ? clamp(-effort / 10, 0, 1) : 0, hands = holdHandles(skeleton, rig, part, object, squeeze);
   rig.pelvis.b.updateWorldMatrix(true, true);
   const couple = holding.length === 2 ? read.couple(time) : 0, share = push / holding.length, along = object.distance - (moment.from ?? 0);
   return { ...body, time: clock, thing: object, chestYaw, lean, hands, squeeze,

@@ -619,7 +619,9 @@ export default {
       "rideAlong",
       "rideMotion",
       "ridePose",
-      "carryRider"
+      "carryRider",
+      "rideHands",
+      "evaluateRide"
     ],
     "./node": [
       "parseGLB",

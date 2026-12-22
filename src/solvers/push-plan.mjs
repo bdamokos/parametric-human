@@ -35,7 +35,7 @@ export function measureArms(skeleton, rig) {
 
 // How far the pelvis and the chest tip for a lean of the trunk. Under load the
 // pelvis tucks in, which flattens the hollow of the back.
-export const tuck = (lean, crouch) => ({ hips: .3 * lean + (2.5 - 9 * Math.max(smooth(lean / (16 * degree)), 1.5 * crouch)) * degree, chest: lean + (1.5 + 5 * crouch) * degree });
+export const tuck = (lean, crouch) => ({ hips: .3 * lean + (.5 - 7 * Math.max(smooth(lean / (16 * degree)), 1.5 * crouch)) * degree, chest: lean + (1.5 + 5 * crouch) * degree });
 
 // Height and distance ahead of the hips where the shoulders come to be.
 export function shouldersAt({ links }, lean, crouch) {
@@ -116,8 +116,8 @@ function standBehind({ thing, load, arms, pusher, shoulder, legLength: L }) {
   const { lean } = pushPosture(rollingForce(thing, load), handles.y, .35, thing, pusher), rest = grip.back + arms.trunk * Math.sin(lean + 1.5 * degree);
   // Hips to handles with nearly straight arms, for a lean of the trunk and a
   // rise of the ground from the thing to the feet.
-  const far = (lean, rise = 0, straight = .972) => {
-    const { y, z } = shouldersAt(arms, lean, 0), length = arms.upper + arms.fore, down = shoulder - arms.trunk + y - handles.y - grip.up + rise;
+  const far = (lean, straight, crouch = 0, rise = 0) => {
+    const { y, z } = shouldersAt(arms, lean, crouch), length = arms.upper + arms.fore, down = shoulder - arms.trunk + y - handles.y - grip.up + rise;
     const flat = Math.sqrt(Math.max(.001, (straight * length) ** 2 - down * down - (arms.half - handles.x - .03) ** 2));
     return z + flat + arms.collar * Math.sin(clamp(.46 * flat / length, 0, .48)) + grip.back;
   };
@@ -130,7 +130,7 @@ function standBehind({ thing, load, arms, pusher, shoulder, legLength: L }) {
   // The leading foot lands this share of a step ahead of the hips.
   const ahead = .39, room = d => (stop - (thing.inside ? .07 : 0) - handles.z + d - .185 * L / .82) / ahead, want = .6 * L;
   // Stretch the arms before shortening the steps.
-  const longest = far(lean, 0, .945);
+  const longest = far(lean, .945);
   if (room(reach) < want) reach = Math.min(longest, reach + ahead * (want - room(reach)));
   const behind = thing.fixed.z - handles.z + reach;
   // On a slope the handles tip towards the body or away from it, and the body
@@ -138,7 +138,7 @@ function standBehind({ thing, load, arms, pusher, shoulder, legLength: L }) {
   const sunk = pitch => clamp(level(drop - reach * Math.tan(pitch)) - level(drop), -.12, .12), back = pitch => behind + (handles.y - thing.fixed.r) * Math.sin(pitch) + sunk(pitch);
   // What nearly straight arms and an upright trunk can still give when the
   // thing pulls, soft at the end.
-  const reserve = pitch => clamp(far(-degree, -reach * Math.tan(pitch)) - reach - sunk(pitch), .015, .16);
+  const reserve = pitch => clamp(far(-degree, .965, .45, -.036 * L - reach * Math.tan(pitch)) - reach - sunk(pitch), .004, .16);
   const give = (F, pitch = 0) => { if (F > 0) return ARM.fold * F; const most = reserve(pitch); return -most * Math.tanh(-ARM.stretch * F / most); };
   return { reach, grip, maxStep: Math.max(.24, room(reach)), press: 1 / ahead, behind, back, give };
 }
@@ -148,8 +148,11 @@ function standBehind({ thing, load, arms, pusher, shoulder, legLength: L }) {
 function bodyPath(route, lie, stand, tip, apart) {
   // Round a corner the outer foot swings wide, past the end of a wheel, and
   // the more so in short steps.
-  const slope = s => tip ? 0 : [-.6, -.4, -.2, 0, .2, .4, .6].reduce((sum, d) => sum + lie.pitch(s + d) / 7, 0);
-  const back = s => apart(s) + (.02 + .4 * Math.max(0, .36 - stand.maxStep)) * smooth(nearBend(route, s) / .4) + stand.back(slope(s));
+  const over = tabulate(route.length, .02, s => tip ? 0 : [-.6, -.4, -.2, 0, .2, .4, .6].reduce((sum, d) => sum + lie.pitch(s + d) / 7, 0)), slope = table(over.list, over.d);
+  const curves = tabulate(route.length, .02, s => bendAt(route, s)), sharpest = table(curves.list, curves.d);
+  // The body comes round after the thing.
+  const round = tabulate(route.length, .02, s => smooth(Math.max(sharpest(s), sharpest(s - .5)) / .4)), bend = table(round.list, round.d);
+  const back = s => apart(s) + (.02 + .4 * Math.max(0, .36 - stand.maxStep)) * bend(s) + stand.back(slope(s));
   const at = s => { const p = route.at(s), behind = back(s); return { x: p.x + behind * Math.sin(p.yaw), z: p.z - behind * Math.cos(p.yaw), yaw: p.yaw }; };
   const { d, list } = tabulate(route.length, .02, at), walked = [0];
   for (let i = 1; i < list.length; i++) walked.push(walked[i - 1] + Math.hypot(list[i].x - list[i - 1].x, list[i].z - list[i - 1].z));
@@ -163,13 +166,11 @@ function bodyPath(route, lie, stand, tip, apart) {
   // the thing: radians between the two.
   const crab = q => { const s = along(q); return Math.atan(back(s) * route.at(s).curvature); };
   const bends = list.some(p => Math.abs(p.yaw - list[0].yaw) > 1e-6), count = bends ? Math.max(2, Math.round(length / .32)) : 1;
-  return { at, along, back, crab, slope, length, marks: Array.from({ length: count + 1 }, (_, i) => at(along(length * i / count))) };
+  return { at, along, back, bend, sharpest, crab, slope, length, marks: Array.from({ length: count + 1 }, (_, i) => at(along(length * i / count))) };
 }
 
 // Sharpest curvature from here to half a metre on, never quite zero.
 const bendAt = (route, s) => Math.max(1e-6, ...[-.1, .05, .2, .35, .5].map(d => Math.abs(route.at(clamp(s + d, 0, route.length)).curvature)));
-// A little longer for the body, which comes round after the thing.
-const nearBend = (route, s) => Math.max(bendAt(route, s), bendAt(route, s - .5));
 
 // Speed along the route: the free pace, less in proportion to the push it
 // takes, then what start and stop allow. `calm` scales those two.
@@ -264,8 +265,8 @@ export function planPush({
         // Steps shorten with the pace and a little with the push.
         const step = .78 * L * Math.sqrt(v / own) * (1 - .5 * Math.min(.3, share)) * (1 - .22 * smooth(-F / (.08 * pusher.weight)));
         // Hips ahead of the feet make room for the toes, arms that fold take some.
-        const room = stand.maxStep + (1.2 * press + path.back(s) - stand.behind - (F > 0 ? .9 : .5) * stand.give(F, path.slope(s)) - .045 * smooth(nearBend(route, s) / .4)) * stand.press;
-        return { pace: Math.max(s < .25 ? .42 : .2, v / free), maxStep: Math.max(.24, Math.min(room, 1.12 * stand.maxStep, step, TURN.step / bendAt(route, s))),
+        const room = stand.maxStep + (1.2 * press + path.back(s) - stand.behind - (F > 0 ? .9 : .5) * stand.give(F, path.slope(s)) - .045 * path.bend(s)) * stand.press;
+        return { pace: Math.max(s < .25 ? .42 : .2, v / free), maxStep: Math.max(.24, Math.min(room, 1.12 * stand.maxStep, step, TURN.step / path.sharpest(s))),
           both: Math.min(.05, .012 + .22 * share), ahead: press, turn: .45, face: .85 * path.crab(q) };
       } });
     const hips = followHips(skeleton, walk, route, path, Math.ceil((walk.duration + 1.6) * HZ) + 1);

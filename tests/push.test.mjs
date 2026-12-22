@@ -4,7 +4,7 @@ import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { createWheeledThing, readThing, wheeledThings } from 'parametric-human/props/wheeled';
 import {
-  assessCorner, assessKerb, assessPush, carryRider, chestTarget, evaluatePush, fitRider, groundSlope, planKerb, planPush, rideAlong, ridePose,
+  assessCorner, assessKerb, assessPush, carryRider, chestTarget, evaluatePush, evaluateRide, fitRider, groundSlope, planKerb, planPush, rideAlong, rideHands, ridePose,
   samplePushedThing, solveHandChain,
 } from 'parametric-human/solvers';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -132,17 +132,34 @@ test('up a kerb: a foot on the lever, casters clear of the edge, no wheel in the
   }
 });
 
-test('a passenger sways with the start and the stop, braces for the kerb and stays in the seat', () => {
-  const p = plan('wheelchair'), rider = assembleHuman(base), fit = fitRider(rider, p.thing), ride = rideAlong(p);
-  const spine = t => ridePose(fit, ride, t).joints.spine.lean, rest = spine(0);
-  let back = Infinity, forth = -Infinity;
-  for (let t = 1; t < p.duration; t += .05) { const lean = spine(t) - rest; if (t < 3) back = Math.min(back, lean); else forth = Math.max(forth, lean); }
-  assert.ok(back < -.5 && forth > 1.5, back + ' ' + forth);
+test('a passenger sways with the start and the stop, and the head comes after', () => {
+  const p = plan('wheelchair'), rider = assembleHuman(base), fit = fitRider(rider, p.thing), ride = rideAlong(p, { restless: 0 });
+  const range = (read, from, to) => { let low = Infinity, high = -Infinity; for (let t = from; t < to; t += .05) { low = Math.min(low, read(t)); high = Math.max(high, read(t)); } return [low * deg, high * deg]; };
+  const start = range(ride.nod, 0, 3), stop = range(ride.lean, 3, p.duration + 1);
+  assert.ok(start[0] < -2 && range(ride.lean, 0, 3)[0] > -4, 'the backrest holds the trunk, the head goes on: ' + start);
+  assert.ok(stop[1] > 3 && stop[1] < 16, 'the trunk goes on when the chair stops: ' + stop);
   const hip = object => { carryRider(rider, fit, ridePose(fit, ride, 3), object); return at(rider.bones.pelvis).sub(object.position).applyQuaternion(object.quaternion.clone().invert()); };
   const a = hip(samplePushedThing(p, 3)), b = hip({ ...samplePushedThing(p, 0), quaternion: new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -.3) });
   assert.ok(a.distanceTo(b) < 1e-6);
-  const kerb = planKerb({ skeleton, thing: 'wheelchair', load: 70, kerb: { height: .1, distance: 2.5 } }), bumpy = rideAlong(kerb);
-  assert.ok(ridePose(fit, bumpy, kerb.brace[0] - .3).joints.spine.lean > ridePose(fit, bumpy, kerb.brace[0] - 1.5).joints.spine.lean + 2);
+  rider.dispose();
+});
+
+test('a passenger takes hold and tucks the chin in before a kerb, and settles anew in between', () => {
+  const p = planKerb({ skeleton, thing: 'wheelchair', load: 70, kerb: { height: .1, distance: 2.5 } }), rider = assembleHuman(base), fit = fitRider(rider, p.thing, { hands: 'lap' });
+  const ride = rideAlong(p, { seed: 4 }), cue = p.brace[0], { arms } = p.thing.seat, held = t => Object.values(rideHands(fit, ride, t)).filter(h => Math.abs(h.position.y - arms.y) < .05 && Math.abs(Math.abs(h.position.x) - arms.x) < .03).length;
+  assert.equal(held(cue - .6), 2);
+  const bend = t => ridePose(fit, ride, t).joints.head.pitch + ridePose(fit, ride, t).joints.spine.lean;
+  assert.ok(bend(cue - .4) > bend(cue - 1.8) + 5);
+  let moved = 0, a = null, b = null;
+  for (let t = 0; t < p.duration; t += 1 / 60) {
+    const hands = evaluateRide(rider, fit, ride, t, { thing: samplePushedThing(p, t) });
+    assert.ok(hands.left.positionError < .02 && hands.right.positionError < .02, 'out of reach at ' + t.toFixed(2));
+    const c = rideHands(fit, ride, t).right.position;
+    if (a) assert.ok(c.clone().add(a).addScaledVector(b, -2).length() * 3600 < 40, 'the hand jumps at ' + t.toFixed(2));
+    if (b && c.distanceTo(b) > .002) moved++;
+    a = b; b = c.clone();
+  }
+  assert.ok(moved > 60);
   rider.dispose();
 });
 
