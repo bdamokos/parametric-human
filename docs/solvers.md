@@ -25,6 +25,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `typicalWalker(options)` | [What a person of an age can do](walking.md#the-walker) |
 | `assessRoute(skeleton, plan, options)` and `ROUTE_REFERENCES` | [What a route asks](walking.md#what-a-route-asks) of the person: clearance, support, knee effort, grip |
 | `planHandrail(options)` and `evaluateHandrail(skeleton, plan, t)` | [A hand on a rail](walking.md#a-hand-on-the-rail) beside the walk |
+| `planQueue`, `planPassing`, `yieldTo`, `measureOutline`, `createMeetingActor` | [Queues, corridors and doorways](meeting.md) with people who keep their feet planted and don't touch |
 | `planSitToStand(options)` and `evaluateSitToStandPose(skeleton, plan, t)` | [Stand up or sit down](#chair-transfers) with optional hand support. |
 | `scapulohumeralRhythm`, `rhythmFromDirection`, `clavicleDelta`, `scapulaDelta` | Shoulder rhythm from bone-pin measurements. Also available without imports as `parametric-human/solvers/scapulohumeral`. |
 

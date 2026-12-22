@@ -62,20 +62,21 @@ export function sharePassage(own, other, width) {
     const mid = (lo + hi) / 2;
     if (sum(mid) > width) lo = mid; else hi = mid;
   }
-  let angle = (lo + hi) / 2, wa, wb, tight, apart;
+  let angle = (lo + hi) / 2, wa, wb, tight, apart, need;
   // Bodies aren't quite ellipses: elbows and hands may ask for more.
   for (const most = canTurn(own) || canTurn(other) ? PI / 2 : angle; ; angle = Math.min(most, angle + PI / 36)) {
     wa = widthAt(a, angle);
     wb = widthAt(b, angle);
     tight = Math.min(1, width / (wa + wb));
     // Where there is room they leave a little air, up to a forearm's length.
-    const free = Math.max(0, width - wa - wb), need = beside(own, other, angle);
+    const free = Math.max(0, width - wa - wb);
+    need = beside(own, other, angle);
     apart = Math.max((wa + wb) / 2 * tight + Math.min(.3, free * .4), Math.min((wa + wb) / 2 * tight + free, need));
     if (apart >= need || angle >= most) break;
   }
   // Wheels keep close to the wall for someone who has to turn.
   const most = Math.max(0, width / 2 - wa / 2 * tight), aside = !canTurn(own) && canTurn(other) && angle > .35 ? most + COMFORT.side : Math.min(most, apart / 2);
-  return { angle: canTurn(own) ? angle : 0, aside: Math.max(aside, apart - Math.max(0, width / 2 - wb / 2 * tight)), apart, least: (wa + wb) / 2 * tight, fits: wa + wb <= width + .16 };
+  return { angle: canTurn(own) ? angle : 0, aside: Math.max(aside, apart - Math.max(0, width / 2 - wb / 2 * tight)), apart, least: (wa + wb) / 2 * tight, fits: width - (wa + wb) / 2 * tight >= need - .01 };
 }
 
 // Arms swing less beside a neighbour, and hang still while squeezing by.

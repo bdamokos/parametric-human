@@ -76,8 +76,18 @@ planPassing({ people, path, width: s => Math.abs(s - 5) < .15 ? .9 : 2.4 });
 
 ### Steering people yourself
 
-`yieldTo({ self, neighbours, corridor })` answers the same question for one moment, for people who follow a player or your own path finding. `self` and each neighbour are `{ outline, x, z, yaw, speed }`. It returns how far to move over, how far to turn the shoulders, how much of the arm swing and speed to keep, and whom to look at. It looks only at people who come towards you. Check for contact with `outlineGap`.
+`yieldTo({ self, neighbours, corridor })` answers the same question for one moment, for people who follow a player or your own path finding. `self` and each neighbour are `{ outline, x, z, yaw, speed }`. It returns how far to move over, how far to turn the shoulders, how much of the arm swing and speed to keep, whom to look at, and `wait: true` where the two don't fit past each other. It looks only at people who come towards you. Check for contact with `outlineGap`.
 
 ## Compared with published widths
 
-The [1991 ADA Standards](https://archive.ada.gov/1991standards/adastd94-archive.pdf) state how much room people need to pass (A4.2.1).
+The [1991 ADA Standards](https://archive.ada.gov/1991standards/adastd94-archive.pdf) state how much room people need to pass each other (A4.2.1 and figure A2). The plans use figures in everyday clothes, 0.70 to 0.72 m wide with their arms.
+
+| Who meets | ADA Standards | `planPassing` |
+| --- | --- | --- |
+| Two people on foot | 1.625 m to pass with ease | Nobody turns from 1.5 m. They turn by 50° in 1.2 m, and one waits outside under about 0.95 m. |
+| A wheelchair and someone on foot | 1.22 m at least, and the one on foot has to twist | The one on foot turns by 76° in 1.22 m and waits in 1 m |
+| Two wheelchairs | 1.525 m at least | They pass in 1.5 m, and one waits in 1.2 m |
+
+[Yamamoto et al. (2019)](https://arxiv.org/abs/1903.07742) watched pairs of people in light clothes pass between rows of boxes 0.62 m high. They turned further the narrower it was, and passed each other even at 0.6 m, with their shoulders above the boxes. `planPassing` treats the sides of a corridor as full-height walls and keeps sleeves off them, so its people need more. The room they keep in front of the chest and beside the shoulders comes from this experiment.
+
+In queues, the distance between people and the delay with which a start runs down the line follow [Jelić et al. (2012)](https://doi.org/10.1103/PhysRevE.85.036111).

@@ -81,7 +81,8 @@ test('live neighbours are given way to by the same rule', () => {
   assert.ok(Math.abs(Math.abs(turn) - angle) < 1e-6 && aside < 0 && swing < 1 && pace < 1);
   assert.ok(ask(man, woman, 3.2).gaze, 'they look at each other before they pass');
   assert.ok(!ask(chair, man, .1).turn, 'a wheelchair does not turn aside');
-  assert.ok(ask(chair, chair, 1.5).wait, 'two wheelchairs do not fit into one metre');
+  assert.ok(ask(chair, chair, 1.5).wait && ask(man, chair, 1.5).wait, 'a wheelchair needs more than one metre to pass');
+  assert.ok(!ask(man, woman, 1.5).wait && ask(man, woman, 1.5, { left: .4, right: .4 }).wait, 'two people on foot need .9 m');
   const back = ask(man, woman, -2);
   assert.ok(!back.turn && back.pace === 1, 'nothing left to do once past');
 });
