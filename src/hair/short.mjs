@@ -425,7 +425,7 @@ const fade = cut({
   // From bare skin over the ears and nape to the full tone of the short sides.
   // The line over the forehead is crisp.
   field: fadeField,
-  cover: field => d => .97 * smoothstep(field.inside(d), -.02, lerp(.3 + .06 * smoothstep(-d.z, 0, .5), .1, smoothstep(d.z, .5, .8))) ** 1.2,
+  cover: field => Object.assign(d => .97 * smoothstep(field.inside(d), -.02, lerp(.3 + .06 * smoothstep(-d.z, 0, .5), .1, smoothstep(d.z, .5, .8))) ** 1.2, { reach: 3.2 }),
   bare: true,
   edge: a => .38 + .035 * sin(3 * a + 1), solid: () => .2,
   density: (d, rim) => (.24 + .36 * fadeBlend(d)) * smoothstep(fadeBlend(d), .04, .5) * smoothstep(rim, .02, .2),

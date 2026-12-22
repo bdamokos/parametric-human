@@ -215,7 +215,7 @@ function follicleStrands(mesh, { seed, density }) {
       lean.subVectors(p, whorl);
       lean.addScaledVector(normal, -lean.dot(normal)).normalize();
       side.crossVectors(normal, lean).multiplyScalar(bow);
-      const long = reach * (.0009 + .0022 * share * (.5 + grow));
+      const long = .0009 + .0022 * reach * share * (.5 + grow);
       for (let q = 0; q <= 3; q++) {
         const t = q / 3;
         out.points.push(...['x', 'y', 'z'].map(e => p[e] + long * (normal[e] * (.62 * t - .24 * t * t - .06) + (lean[e] + side[e]) * (.45 * t + .4 * t * t))));
