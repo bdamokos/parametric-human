@@ -182,7 +182,7 @@ export function createPoseBridge(figure, options = {}) {
       const { pitch, yaw, tilt } = aim.headOffset ?? {};
       const aimed = blend(head, chain(aimHead(chest, aim), rx(pitch), ry(yaw), rz(-(tilt ?? 0))), share);
       placeHead(chest, aimed);
-      if (aim.steady) eyes = steadyEyes(eyes, head, aimed, aim.steady);
+      if (aim.steady) eyes = steadyEyes(eyes, head, aimed, aim.steady, aim.line);
     }
     root.updateMatrixWorld(true);
     if (!gaze || !(aim || eyes)) return {};
@@ -210,30 +210,50 @@ export function createPoseBridge(figure, options = {}) {
 
     // Reserve explicitly controlled limbs for the caller.
     const upright = contactSurfaces.has(figure.skeleton) && entry.base !== 'kneel' && entry.base !== 'floor_sit';
-    const joints = entry.joints ?? {}, free = { up: Y.clone().applyQuaternion(world), posed: true };
+    const joints = { ...entry.joints }, free = { up: Y.clone().applyQuaternion(world), posed: true };
+    for (const [s] of sides) {
+      const name = s === 'l' ? 'left' : 'right', idle = !joints['shoulder_' + s] && !joints['elbow_' + s] && !joints['wrist_' + s];
+      free[name] = upright && idle;
+      // Kneeling arms rest at zero controls, so a beat starts there.
+      if (idle && !upright) Object.assign(joints, entry.armOffset?.[name]);
+    }
     const { chest, head, ...frames } = bodyFrames(joints);
     sides.forEach(([s, sign], i) => {
-      const auto = upright && !joints['shoulder_' + s] && !joints['elbow_' + s] && !joints['wrist_' + s];
-      free[s === 'l' ? 'left' : 'right'] = auto;
-      if (!auto) return;
-      Object.assign(frames, hangingArm(chest, s, sign, entry.armOffset?.[s === 'l' ? 'left' : 'right']));
+      const name = s === 'l' ? 'left' : 'right';
+      if (!free[name]) return;
+      Object.assign(frames, hangingArm(chest, s, sign, entry.armOffset?.[name]));
       for (const [bone, q] of hands[i]) bone.quaternion.copy(q);
     });
-    for (const [name, share] of Object.entries(trunkShares)) place(name, blend(hips, chest, share));
+    // `bend` leans the lower spine to one side while the chest stays as it is.
+    const { bend = 0 } = joints.spine ?? {};
+    for (const [name, share] of Object.entries(trunkShares)) place(name, blend(hips, chest, share).premultiply(rz(-1.5 * bend * (1 - share))));
     for (const { side, sign, axis } of collars) {
-      place('clavicle_' + side, chain(chest, collarTurn(chest, frames['upperarm_' + side], side, sign, axis)));
+      const shrug = joints['clavicle_' + side]?.lift ?? 0;
+      place('clavicle_' + side, chain(chest, rz(sign * shrug), collarTurn(chest, frames['upperarm_' + side], side, sign, axis)));
     }
     for (const [name, frame] of Object.entries(frames)) place(name, frame);
     placeHead(chest, head);
     driveHelpers();
     hanging = null;
     if (free.left || free.right) {
-      hanging = { free, seated: Boolean(entry.seat), arms: armBones.map(b => b.quaternion.clone()) };
+      hanging = { free, seated: Boolean(entry.seat), offset: entry.armOffset ?? {}, chest, arms: armBones.map(b => b.quaternion.clone()) };
       sampleClothes(figure.skeleton);
       restArms();
     }
     root.updateMatrixWorld(true);
     return { height };
+  }
+
+  // A beat of the hands starts from where they rest.
+  function liftArm(s, { ['shoulder_' + s]: shoulder, ['elbow_' + s]: elbow, ['wrist_' + s]: wrist = {} }) {
+    const { chest } = hanging, sign = s === 'l' ? 1 : -1, facing = world.clone().invert();
+    const [upperarm, lowerarm, hand] = ['upperarm_', 'lowerarm_', 'hand_'].map(name =>
+      facing.clone().multiply(worldRotation(bones[name + s])).multiply(bind[name + s].q.clone().invert()));
+    const up = chain(chest, ball(shoulder, sign), chest.clone().invert(), upperarm);
+    const low = chain(up, rx(-(elbow?.flex ?? 0)), upperarm.clone().invert(), lowerarm);
+    place('upperarm_' + s, up);
+    place('lowerarm_' + s, low);
+    place('hand_' + s, chain(low, rz((wrist.abduct ?? 0) * sign), rx(-(wrist.flex ?? 0)), ry((wrist.twist ?? 0) * sign), lowerarm.clone().invert(), hand));
   }
 
   // Sample the skinned armhole, then follow the corrected swing.
@@ -252,8 +272,11 @@ export function createPoseBridge(figure, options = {}) {
     armBones.forEach((b, i) => b.quaternion.copy(hanging.arms[i]));
     root.updateMatrixWorld(true);
     driveHelpers();
-    const { free, seated } = hanging;
-    if (seated) for (const side of restHands(figure.skeleton, ['left', 'right'].filter(side => free[side]), level)) free[side] = false;
+    const { free, seated, offset } = hanging;
+    if (seated) for (const side of restHands(figure.skeleton, ['left', 'right'].filter(side => free[side]), level)) {
+      free[side] = false;
+      if (offset[side]) liftArm(side[0], offset[side]);
+    }
     restArms();
     root.updateMatrixWorld(true);
   }

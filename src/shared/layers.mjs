@@ -1072,6 +1072,12 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
       rise[a] = Math.max(rise[a], push);
       rise[b] = Math.max(rise[b], push);
     }
+    // Lift a corner's surroundings with it, or poses in between fold them apart.
+    for (let pass = where ? 0 : 3; pass--;) for (let e = 0; e < fronts.edges.length; e += 2) {
+      const a = fronts.edges[e], b = fronts.edges[e + 1], least = .75 * Math.max(rise[a], rise[b]);
+      rise[a] = Math.max(rise[a], least);
+      rise[b] = Math.max(rise[b], least);
+    }
     for (const { list, on } of fronts.riders) {
       const lift = Math.max(...on.map(i => rise[i]));
       for (const i of list) rise[i] = lift;

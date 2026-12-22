@@ -214,6 +214,11 @@ export function registerMotion(figure, clothes) {
     else if (arms.turned()) release();
     sleeves(level);
   }
+  // Every fold solved at fixed poses, in short steps.
+  function* ahead(level) {
+    for (const hook of clothes) yield* hook.ahead?.(level) ?? [];
+    yield* layers.ahead(level);
+  }
   drapes.set(skeleton, { lay, sleeves() {
     driveHelpers();
     sleeves(shownLevel(figure));

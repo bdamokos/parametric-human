@@ -28,7 +28,24 @@ The solve carries no velocity between poses, so seeking is repeatable. It ignore
 `setPose` also drapes the [wardrobe patterns](wardrobe.md) at every quality tier. The result depends on the pose alone, so jumping to a frame gives the same folds as playing up to it.
 
 - Long sleeves fold over a closing elbow as a small shell of cloth. The crook closes first, and soft rolls fan out from it onto both sides of the sleeve. Quilted sleeves form fewer, fatter rolls. Under a raised arm the cloth hangs between the ribs and the sleeve.
-- Hanging tops and coats settle over the clothes beneath them. Over a raised thigh the front lies on the lap at its cut length. An undone blazer hangs from two free edges.
+- The body of a top or a coat is solved as a tube of cloth at a few bends and turns of the trunk and blended between them. Cloth keeps its length: it folds across the belly in a slouch, piles up on the short side of a weight shift and drags diagonally in a twist. Stiff cloth makes fewer and larger folds. Dresses follow the skin above the waist.
+- Skirts, coat tails and long tops are solved over the wearer's own legs and seat at a grid of hip and knee angles. Each lies on the lap at its cut length, falls over the edge of the seat beside the knees and drops behind the calves. A garment that starts to rise with the thighs hands over from hanging to lying between 20° and 45°. An undone blazer hangs from two free edges.
+- The trouser break is solved at a few leg and foot angles and blended between them.
+
+Only the level of detail on display is folded. `figure.setLOD` folds the other one when it is shown.
+
+### Solve folds before they are needed
+
+Each fold is solved the first time a movement comes near it. That takes a few hundred milliseconds for a first bend of the trunk and up to a few seconds for the first time in a chair. `prepareClothes` solves them all in short slices in between frames, the slightest bends first.
+
+```js
+import { prepareClothes } from 'parametric-human/solvers/garment-ahead';
+
+const controller = new AbortController();
+await prepareClothes(figure, { budget: 4, signal: controller.signal });
+```
+
+`budget` is the time to spend in each slice in milliseconds. `wait` replaces the pause between slices, which lasts until the browser is idle. Prepared clothes fold exactly as they would without preparation. Solved folds belong to one figure and are released with it.
 
 ## Animate fitted clothing
 

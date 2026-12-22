@@ -1,5 +1,6 @@
 // Body-relative yaw (+left) and pitch (+down), in pose-bridge degrees.
-import { length, sin } from './exact-math.mjs';
+import { length } from './exact-math.mjs';
+import { sampleMotorNoise } from './motor-variability.mjs';
 function finite(x) {
   if (!Number.isFinite(x)) throw TypeError('Expected a finite number');
   return x;
@@ -44,9 +45,10 @@ export function sampleEyeLife(t, { seed = 0, blinkRateScale = 1 } = {}) {
     const from = draw(i - 1, channel), to = draw(i, channel);
     return extent * (2 * (from + jump * (to - from)) - 1);
   }
+  const drift = channel => sampleMotorNoise(t, { seed, channel, slowest: .4, fastest: 3.2 }).value;
   return {
     blink: strength * Math.max(blink(age), second),
-    eyes: { yaw: gaze(6, .82) + .09 * sin(2.7 * t), pitch: gaze(7, .45) + .06 * sin(3.2 * t) },
+    eyes: { yaw: gaze(6, .82) + .065 * drift(80), pitch: gaze(7, .45) + .045 * drift(81) },
   };
 }
 

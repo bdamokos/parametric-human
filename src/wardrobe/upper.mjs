@@ -121,12 +121,13 @@ export function upper(spec) {
               arms[level].push(...panel.data);
             }
             panels = null;
+            // The trunk bends below the seam of a dress, in its skirt.
             const outer = slot === 'outerwear';
-            if (outer || !coversTop(recipe)) {
+            if (!spec.waistRise && (outer || !coversTop(recipe))) {
               const own = figure.lod.map(level => level.filter(m => m.material.name === material.name));
               trunk = trunkFit(figure, own, {
                 belt, top: belt + .23, grips: spec.weave === 'cashmere' ? .045 : spec.extend ? 0 : .012,
-                stiff: outer ? .3 : spec.weave === 'oxford' ? .06 : .12, shares: Object.values(contract.pose.trunkShares),
+                stiff: outer ? .3 : spec.weave === 'oxford' ? .06 : .12, calmed: outer ? 0 : .5, heavy: outer ? 3 : 0, shares: Object.values(contract.pose.trunkShares),
                 beneath: figure.lod[0].filter(m => ['Human_skin', 'Garment_bottom', outer && 'Garment_top'].includes(m.material.name)),
               });
             }
@@ -140,6 +141,7 @@ export function upper(spec) {
           trunk?.hang(level);
         },
         sleeves,
+        ahead: level => trunk?.ahead(level) ?? [],
         dispose() { for (const undo of restore.reverse()) undo(); },
       };
     },
