@@ -25,8 +25,9 @@ export const CHANNEL_REGIONS = Object.freeze({
 const returning = { mouth: .9, brows: .8, eyelids: .5, nose: .8, throat: .6 };
 const letGo = region => returning[region] ?? 2 * CHANNEL_REGIONS[region];
 // The muscles that lift the corners of the mouth and the cheeks leave the lips
-// and the jaw free, so a person can speak through a smile.
-const undertones = /smile|smirk|dimpler|cheek/;
+// and the jaw free, so a person can speak through a smile. Cheeks full of air or
+// sucked in belong to the lips that hold them.
+const undertones = /smile|smirk|dimpler|cheek(?!_(?:puff|suck))/;
 const slowest = Math.max(...Object.keys(CHANNEL_REGIONS).map(letGo));
 const groups = {
   face: ['mouth', 'brows', 'eyelids', 'nose', 'throat'],
@@ -171,7 +172,7 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
     offset[side] = { ...pose.armOffset?.[name] };
     if (hands['hand_' + side]) hands['hand_' + side] = { weight: 1, ...hands['hand_' + side] };
   }
-  let aims = readAims(pose), eyes = pose.eyes, looks = 0, aimed = 0, moved = false;
+  let aims = readAims(pose), eyes = pose.eyes, tongue = pose.tongue, looks = 0, aimed = 0, moved = false;
   const names = kind => new Set([pose, ...steps.map(step => step.frame)].flatMap(entry => Object.keys(entry[kind] ?? {})));
   const targets = names('morphs'), limbs = names('joints');
 
@@ -182,6 +183,8 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
       const through = undertone && undertones.test(name) ? undertone * below * (1 - clamp(value, 0, 1)) : 0;
       if (w) morphs[name] = adds ? below + w * value : mix(below, value + through, w);
     }
+    const spoken = weight('tongue', 'mouth');
+    if (spoken && (tongue || frame.tongue)) tongue = (adds ? addControls : mixControls)(tongue, frame.tongue, spoken);
 
     // An arm nobody controls hangs freely, and the pose bridge fades it out by
     // its share. So the first controls it gets arrive whole, not faded twice.
@@ -264,6 +267,7 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
   }
 
   for (const name in morphs) morphs[name] = clamp(morphs[name], 0, 1);
+  if (tongue) out.tongue = Object.fromEntries(Object.entries(tongue).map(([name, value]) => [name, clamp(value, 0, 1)]));
   // The head can move under the eyes without taking the gaze along. Beyond a
   // glance the eyes give in and travel with it.
   if (moved && eyes && looks < 1 && aims.eye.weight < 1) {
@@ -293,7 +297,7 @@ const duration = (x, name) => {
   return x;
 };
 // How the figure stands and how large it is belongs to one pose, not to a mix.
-const mixable = new Set(['root', 'joints', 'armShare', 'armOffset', 'hands', 'gaze', 'eyes', 'pupilSize', 'morphs', 'controls']);
+const mixable = new Set(['root', 'joints', 'armShare', 'armOffset', 'hands', 'gaze', 'eyes', 'pupilSize', 'morphs', 'tongue', 'controls']);
 
 // Claims by the time they cover, so that a frame only reads the ones around
 // it. Longer claims go into wider slots, eight times wider at each level.

@@ -72,6 +72,14 @@ Where the tongue meets a tooth, the palate or the floor, it flattens against it.
 | `O` | o | Half open and rounded | `back` |
 | `U` | oo | Small and pushed forward | `back` |
 
+Its result is a pose entry, so it can be a layer of the [channel mixer](life.md) that takes the mouth from an emotion and gives it back:
+
+```js
+const mixer = createChannelMixer({ layers: { speech: { priority: 1, undertone: .6 } } });
+mixer.claim('speech', { channels: ['mouth'], at: 1, until: 3 });
+figure.setPose(mixer.mix(t, emotion, { speech: articulate({ TH: 1 }) }));
+```
+
 The weights are in [`articulation.mjs`](../src/solvers/articulation.mjs). For tools that send face-capture weights instead, these names correspond.
 
 | Face capture | Here |

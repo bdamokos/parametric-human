@@ -5,6 +5,7 @@ import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { articulate } from '../src/solvers/articulation.mjs';
 import { CHANNEL_REGIONS, channelRegion, createChannelMixer } from '../src/solvers/channel-mixer.mjs';
 import { createFacialExpressionEngine, planFacialExpression, sampleFacialExpression } from '../src/solvers/facial-expression.mjs';
 import { createEmotionTimeline } from '../src/solvers/emotion-timeline.mjs';
@@ -145,6 +146,22 @@ function numbers(state) {
     return ((x ^ x >>> 15) >>> 0) / 4294967296;
   };
 }
+
+test('speech takes the tongue along with the lips and hands both back', () => {
+  const mixer = createChannelMixer({ layers });
+  mixer.claim('speech', { channels: ['mouth'], at: 1, until: 2, undertone: .6 });
+  const mood = { morphs: { expr_cheek_puff_l: .8, expr_smile_duchenne: .5 }, tongue: { out: .6 } }, speech = articulate({ TH: 1 });
+  const at = t => mixer.mix(t, mood, { speech });
+  assert.deepEqual(at(.5).tongue, { out: .6 });
+  assert.deepEqual(at(1.5).tongue, { out: 0, dental: 1 });
+  assert.equal(at(1.5).morphs.expr_cheek_puff_l, 0, 'no air is left in the cheeks of a speaker');
+  near(at(1.5).morphs.expr_smile_duchenne, .3);
+  for (let t = .9; t < 3.2; t += .01) {
+    const { out, dental = 0 } = at(t).tongue;
+    near(out / .6 + dental, 1);
+  }
+  assert.deepEqual(at(4).tongue, { out: .6 });
+});
 
 test('shares stay between 0 and 1, and nothing flashes, for any start, rate and release', () => {
   const next = numbers(7), task = { gaze: { target: [-.6, 1.4, 2], headShare: .6 }, joints: { shoulder_r: { raise: 75 }, elbow_r: { flex: 10 } } };
