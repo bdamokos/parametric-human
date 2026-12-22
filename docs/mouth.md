@@ -1,6 +1,6 @@
 # Mouth, tongue and speech
 
-One mouth serves speech, emotion and the mouthing that goes with signs. Lips, jaw and cheeks are morph targets. The tongue is a chain of joints that you place by name. The runtime then measures the lips, teeth and palate of the fitted face and closes the contacts the shape stands for.
+One mouth serves speech, emotion and the mouthing that goes with signs. Lips, jaw and cheeks are morph targets. The tongue is a chain of joints that you pose through [named places](#tongue). The runtime then measures the lips, teeth and palate of the fitted face and closes the contacts the shape stands for.
 
 ```js
 import { assembleHuman } from 'parametric-human';
@@ -52,7 +52,7 @@ Where the tongue meets a tooth, the palate or the floor, it flattens against it.
 
 ## Speech
 
-`articulate(weights, expression)` blends the 15 mouth shapes that speech tools commonly name and returns `{ morphs, tongue }` for `setPose`. It accepts an optional set of expression weights, whose opening of the mouth yields to speech.
+`articulate(weights, expression)` blends the 15 mouth shapes that speech tools commonly name and returns `{ morphs, tongue }` for `setPose`. The optional second argument holds expression weights. Speech takes over how far they open or press the lips, and the rest of the face stays.
 
 | Viseme | Sounds | Lips and jaw | Tongue |
 | --- | --- | --- | --- |
@@ -72,12 +72,18 @@ Where the tongue meets a tooth, the palate or the floor, it flattens against it.
 | `O` | o | Half open and rounded | `back` |
 | `U` | oo | Small and pushed forward | `back` |
 
-Its result is a pose entry, so it can be a layer of the [channel mixer](life.md) that takes the mouth from an emotion and gives it back:
+With the [channel mixer](life.md), speech takes the mouth over from an emotion and hands it back. `undertone` is the share of the smile that stays meanwhile:
 
 ```js
+import { articulate, createChannelMixer, planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers';
+
+const plan = planFacialExpression('belly_laugh');
 const mixer = createChannelMixer({ layers: { speech: { priority: 1, undertone: .6 } } });
 mixer.claim('speech', { channels: ['mouth'], at: 1, until: 3 });
-figure.setPose(mixer.mix(t, emotion, { speech: articulate({ TH: 1 }) }));
+
+// Each frame, with the time in seconds
+const emotion = { morphs: sampleFacialExpression(plan, seconds).expressions };
+figure.setPose(mixer.mix(seconds, emotion, { speech: articulate({ TH: 1 }) }));
 ```
 
 The weights are in [`articulation.mjs`](../src/solvers/articulation.mjs). For tools that send face-capture weights instead, these names correspond.
@@ -100,11 +106,11 @@ Mouth gestures of signed languages combine the same parts. Try puffed cheeks for
 
 ## Contact
 
-After the weights are set, the runtime looks at the drawn lips in 17 columns from corner to corner. It moves them by the smallest amount that keeps these rules.
+After the weights are set, the runtime measures the lips of the posed figure at 17 places from corner to corner. It moves them by the smallest amount that keeps these rules.
 
 - Lips lie in front of the teeth of both jaws.
-- Closed lips overlap by a quarter of a millimetre, so nothing shows between them. Moist lips part once the gap passes about one millimetre.
-- A tucked lower lip rises or sinks until it touches the edges of the upper teeth.
+- Closed lips overlap by a quarter of a millimetre, so nothing shows between them, and by almost a millimetre under a full `expr_lip_seal`. As moist lips do, they cling together until the gap reaches about one millimetre.
+- A tucked lower lip rises or sinks until it touches the edges of the upper front teeth.
 - The tongue stays between the palate, the teeth and the floor.
 
 `figure.mouth` reports the result of the last pose: `jaw` in radians, `opening` and `bite` in millimetres and `contact`, the number of tongue vertices that press against something.
@@ -115,12 +121,12 @@ After the weights are set, the runtime looks at the drawn lips in 17 columns fro
 | --- | --- | --- |
 | 28 teeth | Crowns 5–11 mm wide and 7–11 mm tall, each tooth at its own size | Nelson, *Wheeler's Dental Anatomy, Physiology and Occlusion* |
 | Dental arches | 53 mm upper and 47.5 mm lower between the second molars, along a beta curve | Braun et al., 1998, *Angle Orthodontist* 68:29–36 |
-| Bite | Upper incisors 3.1 mm in front of the lower ones and overlapping by 0.8 mm at rest | Chosen for a slightly relaxed jaw |
+| Bite | Upper incisors 3.1 mm in front of the lower ones and overlapping by 0.8 mm at rest | Set for a slightly relaxed jaw |
 | Palate | 20 mm deep at the first molars, with a midline seam and folds behind the incisors | Chosen to fit the arch |
 | Tongue | 41 mm wide and 23 mm thick at the body, 55 mm from the first joint to the tip | Chosen to fill the lower arch |
 | Joints | `jaw` under `head`, then `tongue_01` to `tongue_04` from root to tip | |
 
-The male teeth are 5% larger. Every part follows the identity targets of the head by one shared transform, so the bite stays aligned on narrow, wide, young and old faces.
+The male teeth are 5% larger. Every part follows the [identity targets](../CONTRACT.md#morph-targets) of the head by one shared transform, so the bite stays aligned on narrow, wide, young and old faces.
 
 Lips change from matte skin at the outer border to a wet inner edge, with fine vertical furrows between. Light inside the mouth falls off with the opening between the lips. The colour of the inner cheeks does not depend on the skin tone.
 
@@ -131,6 +137,6 @@ Lips change from matte skin at the outer border to a wet inner edge, with fine v
 | Merged mouth, 978 triangles, one draw, colour per vertex | LOD1, `low` quality and `detail.textures: false` | Single teeth, 5 mm |
 | Separate teeth, gums, tongue and throat with 512 px maps, 15,900 triangles | `standard`, LOD0 | Gum margins and papillae, 0.3 mm |
 | Same parts with finer meshes and 1024 px maps | `studio` bases, LOD0 | Enamel lines and stippled gums, 0.15 mm |
-| Light scattering in enamel and mucosa under a film of saliva, in `mesh.userData.film` | Offline rendering | |
+| Light scattering in enamel and mucosa under a film of saliva, as OpenPBR parameters in `mesh.userData.film` | Offline rendering | |
 
 The lips meet and the jaw, tongue and teeth move at every level.
