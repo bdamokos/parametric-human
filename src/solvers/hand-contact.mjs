@@ -3,7 +3,7 @@
 // patches meet and nothing else overlaps. Lengths are in metres at bind scale.
 import { Matrix4, Vector3 } from 'three';
 import { contactSurfaces } from '../shared/cloth.mjs';
-import { DIGITS, FINGERS, handModel } from './hand-model.mjs';
+import { DIGITS, FINGERS, handModel } from '../shared/hand-model.mjs';
 
 const PALM = DIGITS.length;
 const cache = new WeakMap();

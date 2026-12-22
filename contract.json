@@ -127,38 +127,6 @@
         "share": 0.5,
         "includeTwist": true
       },
-      "thumb_01_half_l": {
-        "parent": "hand_l",
-        "follows": "thumb_01_l",
-        "share": 0.5,
-        "includeTwist": true
-      },
-      "thumb_01_half_r": {
-        "parent": "hand_r",
-        "follows": "thumb_01_r",
-        "share": 0.5,
-        "includeTwist": true
-      },
-      "thumb_02_half_l": {
-        "parent": "thumb_01_l",
-        "follows": "thumb_02_l",
-        "share": 0.5
-      },
-      "thumb_02_half_r": {
-        "parent": "thumb_01_r",
-        "follows": "thumb_02_r",
-        "share": 0.5
-      },
-      "thumb_03_half_l": {
-        "parent": "thumb_02_l",
-        "follows": "thumb_03_l",
-        "share": 0.5
-      },
-      "thumb_03_half_r": {
-        "parent": "thumb_02_r",
-        "follows": "thumb_03_r",
-        "share": 0.5
-      },
       "index_01_half_l": {
         "parent": "hand_l",
         "follows": "index_01_l",
@@ -177,16 +145,6 @@
       "index_02_half_r": {
         "parent": "index_01_r",
         "follows": "index_02_r",
-        "share": 0.5
-      },
-      "index_03_half_l": {
-        "parent": "index_02_l",
-        "follows": "index_03_l",
-        "share": 0.5
-      },
-      "index_03_half_r": {
-        "parent": "index_02_r",
-        "follows": "index_03_r",
         "share": 0.5
       },
       "middle_01_half_l": {
@@ -209,16 +167,6 @@
         "follows": "middle_02_r",
         "share": 0.5
       },
-      "middle_03_half_l": {
-        "parent": "middle_02_l",
-        "follows": "middle_03_l",
-        "share": 0.5
-      },
-      "middle_03_half_r": {
-        "parent": "middle_02_r",
-        "follows": "middle_03_r",
-        "share": 0.5
-      },
       "ring_01_half_l": {
         "parent": "ring_metacarpal_l",
         "follows": "ring_01_l",
@@ -237,16 +185,6 @@
       "ring_02_half_r": {
         "parent": "ring_01_r",
         "follows": "ring_02_r",
-        "share": 0.5
-      },
-      "ring_03_half_l": {
-        "parent": "ring_02_l",
-        "follows": "ring_03_l",
-        "share": 0.5
-      },
-      "ring_03_half_r": {
-        "parent": "ring_02_r",
-        "follows": "ring_03_r",
         "share": 0.5
       },
       "pinky_01_half_l": {
@@ -268,16 +206,6 @@
         "parent": "pinky_01_r",
         "follows": "pinky_02_r",
         "share": 0.5
-      },
-      "pinky_03_half_l": {
-        "parent": "pinky_02_l",
-        "follows": "pinky_03_l",
-        "share": 0.5
-      },
-      "pinky_03_half_r": {
-        "parent": "pinky_02_r",
-        "follows": "pinky_03_r",
-        "share": 0.5
       }
     },
     "gazePivots": {
@@ -290,7 +218,7 @@
         "axis": "+Y"
       }
     },
-    "count": 95,
+    "count": 81,
     "maxInfluences": 4
   },
   "pose": {
@@ -531,28 +459,28 @@
       "bone": "index_01_l",
       "from": "index_01_l",
       "to": "index_02_l",
-      "share": 0.55,
+      "share": 0.73,
       "axis": "limb"
     },
     "finger_middle_l": {
       "bone": "middle_01_l",
       "from": "middle_01_l",
       "to": "middle_02_l",
-      "share": 0.55,
+      "share": 0.69,
       "axis": "limb"
     },
     "finger_ring_l": {
       "bone": "ring_01_l",
       "from": "ring_01_l",
       "to": "ring_02_l",
-      "share": 0.55,
+      "share": 0.7,
       "axis": "limb"
     },
     "finger_pinky_l": {
       "bone": "pinky_01_l",
       "from": "pinky_01_l",
       "to": "pinky_02_l",
-      "share": 0.55,
+      "share": 0.74,
       "axis": "limb"
     },
     "finger_thumb_r": {
@@ -566,28 +494,28 @@
       "bone": "index_01_r",
       "from": "index_01_r",
       "to": "index_02_r",
-      "share": 0.55,
+      "share": 0.73,
       "axis": "limb"
     },
     "finger_middle_r": {
       "bone": "middle_01_r",
       "from": "middle_01_r",
       "to": "middle_02_r",
-      "share": 0.55,
+      "share": 0.69,
       "axis": "limb"
     },
     "finger_ring_r": {
       "bone": "ring_01_r",
       "from": "ring_01_r",
       "to": "ring_02_r",
-      "share": 0.55,
+      "share": 0.7,
       "axis": "limb"
     },
     "finger_pinky_r": {
       "bone": "pinky_01_r",
       "from": "pinky_01_r",
       "to": "pinky_02_r",
-      "share": 0.55,
+      "share": 0.74,
       "axis": "limb"
     },
     "chest": {

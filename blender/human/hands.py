@@ -180,8 +180,12 @@ def weights(source, rest, w, column):
             lo, hi = (dorsal[i]+(palmar[i]-dorsal[i])*t for i in (0, 1))
             return smooth(0, 1, (s-lo)/(hi-lo))
 
-        def hinge(value, amount, upper, helper, lower):
-            """Share out an amount between two joints and the half rotation."""
+        def hinge(value, amount, helper=None):
+            """Share out an amount between two joints and the half rotation.
+            A plain blend loses 3 to 4 mm at a clenched knuckle or middle
+            joint, and about 1 mm at the others, which go without a helper."""
+            if not helper:
+                return amount*(1-value), amount*value
             out[:, column[helper+'_'+side]] += amount*(1-abs(2*value-1))
             return amount*np.maximum(0, 1-2*value), amount*np.maximum(0, 2*value-1)
 
@@ -204,26 +208,27 @@ def weights(source, rest, w, column):
         # finger stretches between both.
         chain = [J['thumb_01'], J['thumb_02'], J['thumb_03'], J['thumb_tip']]
         thumb = np.min([along(a, b)[1] for a, b in zip(chain, chain[1:])], axis=0)
-        palm = np.min([along(rays[d], J[d+'_01'], True)[1] for d in ('index', 'middle')], axis=0)
-        ball = smooth(-13, 11, palm-thumb-4)
-        ball = np.maximum(ball, smooth(.5, .98, old['thumb']/total.clip(1e-9)))
+        palm = np.min([along(rays[d], J[d+'_01'], True)[1] for d in FINGERS], axis=0)
+        ball = np.clip((palm/(palm+thumb).clip(1e-6)-.26)/.44, 0, 1)
+        beyond = smooth(-4, 14, along(J['thumb_02'], J['thumb_03'], True)[0])
+        ball = np.maximum(ball, smooth(.5, .98, old['thumb']/total.clip(1e-9))*beyond)
         ball *= 1-fraction*(loose > old['thumb'])
 
         rest_share = 1-ball
         value = bend(J['thumb_01'], 2*J['thumb_01']-J['thumb_02'], J['thumb_02'], pads['thumb'], (-7, 9), (-12, 16))
-        base, metacarpal = hinge(value, ball, 'hand', 'thumb_01_half', 'thumb_01')
+        base, metacarpal = hinge(value, ball)
         out[:, column['hand_'+side]] += base
         value = bend(J['thumb_02'], J['thumb_01'], J['thumb_03'], pads['thumb'], (-9, 8), (-11, 12))
-        metacarpal, proximal = hinge(value, metacarpal, 'thumb_01', 'thumb_02_half', 'thumb_02')
+        metacarpal, proximal = hinge(value, metacarpal)
         value = bend(J['thumb_03'], J['thumb_02'], J['thumb_tip'], pads['thumb'], (-8, 7), (-10, 9))
-        proximal, distal = hinge(value, proximal, 'thumb_02', 'thumb_03_half', 'thumb_03')
+        proximal, distal = hinge(value, proximal)
         for name, part in (('thumb_01', metacarpal), ('thumb_02', proximal), ('thumb_03', distal)):
             out[:, column[name+'_'+side]] += part
 
         for d, share in zip(FINGERS, belongs):
             amount = share*rest_share
             value = bend(J[d+'_01'], rays[d], J[d+'_02'], pads[d], (-9, 8), (-9, 27))
-            base, proximal = hinge(value, amount, 'hand', d+'_01_half', d+'_01')
+            base, proximal = hinge(value, amount, d+'_01_half')
             if d in CUPPED:
                 t, _ = along(J[d+'_metacarpal'], J[d+'_01'])
                 carried = smooth(-2, 30, t)
@@ -231,9 +236,9 @@ def weights(source, rest, w, column):
                 base = base*(1-carried)
             out[:, column['hand_'+side]] += base
             value = bend(J[d+'_02'], J[d+'_01'], J[d+'_03'], pads[d], (-9, 8), (-11, 11))
-            proximal, middle = hinge(value, proximal, d+'_01', d+'_02_half', d+'_02')
+            proximal, middle = hinge(value, proximal, d+'_02_half')
             value = bend(J[d+'_03'], J[d+'_02'], J[d+'_tip'], pads[d], (-7, 6), (-9, 8))
-            middle, distal = hinge(value, middle, d+'_02', d+'_03_half', d+'_03')
+            middle, distal = hinge(value, middle)
             for name, part in (('_01', proximal), ('_02', middle), ('_03', distal)):
                 out[:, column[d+name+'_'+side]] += part
 

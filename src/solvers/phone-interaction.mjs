@@ -185,12 +185,16 @@ function fitBack(ctx, side, links, names, clearance) {
   }
 }
 
+// The unit of the grips: from the wrist to the web of the middle finger.
+const palmLength = ({ bones, root }, suffix) =>
+  0.754 * (bones['middle_01' + suffix].position.length() + bones['middle_02' + suffix].position.length()) * root.scale.x;
+
 function cradle(ctx, side, goal) {
   const { figure, axis, centre, half, depth, support, both } = ctx;
   const { skeleton, bones } = figure,
     s = signOf(side),
     suffix = '_' + side[0];
-  const size = bones['middle_01' + suffix].position.length() * figure.root.scale.x;
+  const size = palmLength(figure, suffix);
   const dir = axis(-s * 0.27, 0.46, -0.85),
     palm = axis(-s * 0.95, 0, 0.3);
   const bearing = both && side === ctx.active;
@@ -226,11 +230,13 @@ function cradle(ctx, side, goal) {
   // Keep the IP and MCP bends on the same side of the reach line. An
   // independent distal aim can fold the tip back against the proximal link.
   const line = target.clone().sub(base);
-  const reach = line.length() / (a + b);
-  line.normalize();
   const pole = axis(0, 0.12, 1);
+  // The tip bends on from the proximal link, which meets the line at `slope`.
+  const span = clamp(line.length() - 0.25 * size, Math.abs(a - b) + 1e-6, a + b);
+  const slope = Math.acos((b * b + span * span - a * a) / (2 * b * span));
+  const curl = Math.max(1.2 * slope, 0.89 * (1 - smoothstep(span / (a + b), 0.7, 1.02)));
+  line.normalize();
   const tangent = pole.clone().addScaledVector(line, -line.dot(pole)).normalize();
-  const curl = 0.89 * (1 - smoothstep(reach, 0.95, 1.39));
   const tip = line.clone().multiplyScalar(Math.cos(curl)).addScaledVector(tangent, -Math.sin(curl));
   const end = target.clone().addScaledVector(tip, -0.25 * size);
   const links = [];
@@ -239,7 +245,7 @@ function cradle(ctx, side, goal) {
     // opposite hand can curl around the lower corner without crossing them.
     if (bearing) {
       const rise = [0.54, 0.38, 0.28, 0.02][k];
-      links.push(axis(-s, rise, -0.22), axis(-s, rise, 0.18), axis(-s, rise, 0.38));
+      links.push(axis(-s, rise, -0.72), axis(-s, rise, 0.24), axis(-s, rise, 0.38));
       continue;
     }
     const spread = both ? 0.1 - k * 0.031 : 0.15 - k * 0.046;
@@ -262,7 +268,7 @@ function pointFinger(ctx, side, goal) {
   const s = signOf(side),
     { skeleton, bones } = figure,
     suffix = '_' + side[0];
-  const length = bones['middle_01' + suffix].position.length() * figure.root.scale.x;
+  const length = palmLength(figure, suffix);
   const dir = axis(-s * 0.88, 0.23, -0.53),
     palm = axis(s * 0.22, -0.76, -0.62);
   const tip = axis(-s * 0.43, 0.08, -1);
@@ -319,7 +325,7 @@ function cameraGrip(ctx, side, goal) {
     s = signOf(side),
     suffix = '_' + side[0];
   const joint = name => at(bones[name + suffix]);
-  const size = bones['middle_01' + suffix].position.length() * figure.root.scale.x;
+  const size = palmLength(figure, suffix);
   const dir = filming ? axis(-s * 0.65, 0.57, -0.62) : brace ? axis(0.245, 0.94, -0.1) : axis(-0.32, 0.9, -0.28),
     palm = filming ? axis(-s * 0.7, -0.06, 0.81) : brace ? axis(0.54, -0.22, -0.85) : axis(-0.8, -0.28, 0.53);
   const local = (x, y, z) =>
@@ -329,8 +335,8 @@ function cameraGrip(ctx, side, goal) {
       .addScaledVector(axis(0, 1, 0), y)
       .addScaledVector(axis(0, 0, 1), z);
   const knuckle = filming
-    ? local(half + 0.021, phone.width / 2 - 0.002, -0.0118)
-    : local(half + 0.0202, phone.width / 2 + 0.0005, s < 0 ? 0 : -0.0015);
+    ? local(half + 0.0226, phone.width / 2 - 0.002, -0.0118)
+    : local(half + 0.0226, phone.width / 2 + 0.0005, s < 0 ? 0 : -0.0015);
   const position = knuckle.clone().addScaledVector(dir, -size);
   let arm;
   for (let i = 0; i < 3; i++) {
