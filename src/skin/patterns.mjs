@@ -99,8 +99,11 @@ export function markFields(size = 512) {
   const mm = .001 / MARKS, freckles = new Float32Array(size * size), moles = new Float32Array(size * size);
   const edge = clouds(size, 90, 21), top = (a, b) => max(a, b);
   const wobble = (x, y) => .22 * edge[(floor(y * size) % size + size) % size * size + (floor(x * size) % size + size) % size];
-  for (const p of scatter(44, 14, next => ({ r: (.45 + 1.05 * next() ** 2.2) * mm, rank: next() }))) {
-    stamp(freckles, size, p, 1.5 * p.r, (d, dx, dy) => (.12 + .88 * p.rank) * smooth(1.15, .35, 1.5 * d + wobble(p.x + dx, p.y + dy)), top);
+  // Most freckles are faint and small, and they crowd together in places.
+  const crowd = clouds(size, 11, 22);
+  for (const p of scatter(62, 14, next => ({ r: (.3 + .75 * next() ** 3) * mm, rank: next(), faint: .35 + .65 * next() }))) {
+    const rank = p.rank * (.72 + .28 * crowd[(floor(p.y * size) + size) % size * size + (floor(p.x * size) + size) % size]);
+    stamp(freckles, size, p, 1.9 * p.r, (d, dx, dy) => (.1 + .9 * rank) * (1 - (1 - p.faint) * .35) * smooth(1.45, .1, 1.9 * d + wobble(p.x + dx, p.y + dy)), top);
   }
   for (const p of scatter(4, 31, next => ({ r: (.7 + 1.1 * next() ** 2) * mm, rank: next() }))) {
     stamp(moles, size, p, 1.4 * p.r, (d, dx, dy) => (.12 + .88 * p.rank) * smooth(1.12, .4, 1.4 * d + 1.1 * wobble(p.x + dx, p.y + dy)), top);

@@ -107,7 +107,7 @@ function trace({ points, wander, broken, ends }, next) {
     const stray = wander * (.34 * sin(l / 3.1 + phases[0]) + .11 * sin(l / 1.3 + phases[1]) + .03 * sin(l / .5 + phases[2]));
     const t = l / total, end = smooth(0, ends[0], t) * smooth(1, 1 - ends[1], t);
     const wave = .5 + .5 * sin(l / 4.1 + phases[3]) * sin(l / 9.7 + phases[4]);
-    return [x - stray * (qy - py) / length, y + stray * (qx - px) / length, end * (1 - broken * wave) * (.86 + .14 * sin(l / 1.3 + phases[5])),
+    return [x - stray * (qy - py) / length, y + stray * (qx - px) / length, end * (1 - broken * wave) * (.76 + .16 * sin(l / 2.7 + phases[5]) + .08 * sin(l / 1.1 + phases[2])),
       (qx - px) / length, (qy - py) / length];
   });
 }
@@ -244,7 +244,7 @@ export function lasting(s, y, age) {
   const front = smooth(.27, .24, y) * smooth(.09, .12, y);
   const frown = smooth(.06, .03, d) * smooth(.21, .24, y) * smooth(.34, .32, y);
   return [
-    min(1, .3 * chin + .13 * socket + .01 * front + age * (.45 * socket + .5 * outer + .55 * front + .3 * chin + .12)),
-    min(1, .6 * lips + .13 * smile + .015 * frown + age * (.55 * smile + .6 * frown + .5 * lips + .15)),
+    min(1, .3 * chin + .13 * socket + .01 * front + age * (.34 * socket + .4 * outer + .3 * front + .25 * chin + .08)),
+    min(1, .6 * lips + .13 * smile + .015 * frown + age * (.36 * smile + .26 * frown + .4 * lips + .1)),
   ];
 }

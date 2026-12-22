@@ -89,6 +89,8 @@ export function installSkin(figure, { traits, identity }) {
     for (let i = 0; i < position.count; i++) {
       const u = uv.getX(i), v = uv.getY(i), [a, b] = onHead(u, v) ? lasting(...chartAt(u, v), age) : [0, 0];
       fold.set([a * traits.creases, b * traits.creases, table.rows[i], table.rows[i]], 4 * i);
+      // Older skin divides into coarser cells.
+      fields.zone[4 * i + 1] *= 1 + .7 * age;
     }
     geometry.setAttribute('skinZone', new BufferAttribute(fields.zone, 4));
     geometry.setAttribute('skinFlow', new BufferAttribute(fields.flow, 4));

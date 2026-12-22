@@ -85,7 +85,7 @@ const pigment = `
   blood -= clamp(0.22 * vSkinCrease.z, -0.04, 0.07) * skinBlood.w;
   SkinSides sides = skinSides(${f(MARKS)}, skinSeed);
   vec4 marks = skinTile(skinMarks, sides);
-  vec2 edge = 1.0 - skinShow * vec2(vSkinFlow.w, vSkinMark.x), seen = smoothstep(edge, edge + vec2(0.3, 0.12), marks.xy) * step(0.001, skinShow);
+  vec2 edge = 1.0 - skinShow * vec2(vSkinFlow.w, vSkinMark.x), seen = smoothstep(edge, edge + vec2(0.42, 0.14), marks.xy) * step(0.001, skinShow);
   float melanin = seen.x * skinLook.x + seen.y * skinLook.y + (marks.z - 0.5) * skinLook.z;
   blood += (marks.w - 0.5) * skinLook.w;
   diffuseColor.rgb *= exp(-melanin * ${v3(MELANIN)} - blood * ${v3(BLOOD)});
@@ -103,7 +103,7 @@ const relief = `
     vec4 slope = (textureGrad(skinSlopes, face, gx / ${f(WINDOW.size)}, gy / ${f(WINDOW.size)}) * 2.0 - 1.004) * vSkinCrease.xxyy * skinGradient;
     rise += vec2(dot(slope.xy + slope.zw, gx), dot(slope.xy + slope.zw, gy));
     vec2 low = (textureGrad(skinHeights, face, gx / ${f(WINDOW.size)}, gy / ${f(WINDOW.size)}).xy * 2.0 - 1.004) * vSkinCrease.xy;
-    skinCavity = clamp(-${f(DEEP)} * (low.x + low.y) * 1.5, 0.0, 1.0);
+    skinCavity = clamp(-${f(DEEP)} * (low.x + low.y) * 1.15, 0.0, 1.0);
   }
   #ifdef SKIN_FINE
     skinSmooth = skinTurn(-vViewPosition, normal, 0.55 * rise, faceDirection);
