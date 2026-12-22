@@ -136,14 +136,24 @@ export function planDrive({ vehicle: given, route, startYaw, finalYaw, start, go
   const easy = Math.max(1.12 * tightest, base / Math.tan(33 * degree)), radius = turnRadius ?? (base ? easy : .5), pivots = !base, cruise = Math.min(speed, machine.top);
   if (!(radius >= (base ? tightest - 1e-9 : 0))) throw RangeError(`${aid.label} cannot turn tighter than ${tightest.toFixed(2)} m`);
   const ground = surface && readGround(surface), first = begin === 'resting' ? REACH.first + REACH.take + REACH.before : REACH.rest;
-  const motion = (pieces, from) => planMotion({ pieces: overRamps(pieces, from, ground, cruise), begin: from, machine, cruise, seed, steadiness, start: first + MACHINE.delay });
+  const motion = (pieces, from, calm = 1) => planMotion({ pieces: overRamps(pieces, from, ground, cruise), begin: from, machine, cruise, seed, steadiness: steadiness * calm, start: first + MACHINE.delay });
   // The path that is checked is the one that is driven, corrections and all.
   const fits = (m, ask) => {
     const { path } = m, last = path.n - 1, moved = [0];
     for (let i = 1; i <= last; i++) moved.push(moved[i - 1] + Math.hypot(path.x[i] - path.x[i - 1], path.z[i] - path.z[i - 1]) + sweep * Math.abs(path.yaw[i] - path.yaw[i - 1]));
-    return sweepFits(u => { const i = Math.round(u * last); return { x: path.x[i], z: path.z[i], yaw: path.yaw[i] }; }, (a, b) => moved[Math.round(b * last)] - moved[Math.round(a * last)] + .002, ask);
+    const read = (list, u) => { const i = Math.min(last - 1, Math.floor(u * last)); return list[i] + (list[i + 1] - list[i]) * (u * last - i); };
+    return sweepFits(u => ({ x: read(path.x, u), z: read(path.z, u), yaw: read(path.yaw, u) }), (a, b) => read(moved, b) - read(moved, a), ask);
   };
-  let from, driven, way;
+  // Close to a wall people steer with smaller corrections.
+  const drive = (pieces, from, ask) => {
+    for (const calm of [1, .3, 0]) {
+      const m = motion(pieces, from, calm);
+      if (m.miss < 1e-3 && (!ask || fits(m, ask))) return m;
+      if (!(m.miss < 1e-3) || !m.sway.length) break;
+    }
+    return null;
+  };
+  let from, driven, way, drawn;
   if (route) {
     if (goal) throw TypeError('Pass a route or a goal, not both');
     const points = route.map(p => Array.isArray(p) ? { x: p[0], z: p.at(-1) } : p);
@@ -152,23 +162,22 @@ export function planDrive({ vehicle: given, route, startYaw, finalYaw, start, go
     // them tighter, and on the spot in the end if the vehicle can.
     const widest = turnRadius ?? (base ? Math.max(easy, .9) : .6);
     for (const share of turnRadius === undefined ? [1, .75, .55, 0] : [1]) {
-      const drawn = piecesThrough(points, { startYaw, finalYaw, radius: Math.max(share * widest, tightest), tightest, pivots });
+      drawn = piecesThrough(points, { startYaw, finalYaw, radius: Math.max(share * widest, tightest), tightest, pivots });
       from = drawn.begin;
       driven = motion(drawn.pieces, from);
       if (driven.miss < 1e-3) break;
     }
     if (driven.miss > 1e-3) throw RangeError('The bends of this route follow each other too closely to steer. Move the points apart or pass another turnRadius');
-    let hit = null;
-    if (free && !fits(driven, (p, margin) => { const r = free(p.x, p.z, p.yaw, margin); if (r !== true && r) hit = r; return r === true; })) throw Object.assign(RangeError('Something stands in the way of this route'), { reason: 'blocked', hit });
+    if (free) {
+      let hit = null;
+      driven = drive(drawn.pieces, from, (p, margin) => { const r = free(p.x, p.z, p.yaw, margin); if (r !== true && r) hit = r; return r === true; });
+      if (!driven) throw Object.assign(RangeError('Something stands in the way of this route'), { reason: 'blocked', hit });
+    }
   } else {
     const goals = [goal].flat();
     if (!start || ![start, ...goals].every(p => p && [p.x, p.z, p.yaw].every(Number.isFinite))) throw TypeError('Expected a route, or a start and a goal with x, z and yaw');
     from = { x: start.x, z: start.z, yaw: start.yaw };
-    const find = radius => findWay({ start: from, goals, radius: Math.max(radius, .2), pivots, reverse, sweep, free, ...search, accept(pieces, ask) {
-      if (!pieces.length) return null;
-      const m = motion(pieces, from);
-      return m.miss < 1e-3 && (!free || fits(m, ask)) ? m : null;
-    } });
+    const find = radius => findWay({ start: from, goals, radius: Math.max(radius, .2), pivots, reverse, sweep, free, ...search, accept: (pieces, ask) => pieces.length ? drive(pieces, from, free && ask) : null });
     // Where easy bends do not fit, turn the bar nearly to its stops.
     const radii = base && turnRadius === undefined ? [easy, base / Math.tan(42 * degree), 1.05 * tightest].filter((r, i) => !i || r < easy && r >= 1.05 * tightest) : [radius];
     for (const [i, r] of radii.entries()) {

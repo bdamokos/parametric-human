@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { Line3, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { bodyCapsules, checkDriver, evaluateDrive, findWay, fitDriver, planDrive, poseDriver, sampleDrive, samplePath } from 'parametric-human/solvers';
+import { bodyCapsules, checkDriver, evaluateDrive, findWay, fitDriver, planDrive, poseDriver, readVehicle, sampleDrive, samplePath } from 'parametric-human/solvers';
 import { readAid } from 'parametric-human/props/aids';
 import { handSkin, patch, patchPoint, poseSkin } from '../src/solvers/hand-contact.mjs';
 
@@ -22,12 +22,13 @@ const drives = {
 };
 const plans = Object.fromEntries(Object.entries(drives).map(([name, options]) => [name, planDrive(options)]));
 
-test('a drive arrives where it was asked to', () => {
+test('a drive arrives where it was asked to and touches nothing on the way', () => {
   for (const [name, plan] of Object.entries(plans)) {
-    const { route, goal } = drives[name], to = goal ?? { x: route.at(-1).x ?? route.at(-1)[0], z: route.at(-1).z ?? route.at(-1)[1] }, end = sampleDrive(plan, plan.duration);
+    const { route, goal, free } = drives[name], to = goal ?? { x: route.at(-1).x ?? route.at(-1)[0], z: route.at(-1).z ?? route.at(-1)[1] }, end = sampleDrive(plan, plan.duration);
     assert.ok(Math.hypot(end.axle.x - to.x, end.axle.z - to.z) < 1e-3, name);
     if (goal) assert.ok(Math.abs(wrap(end.yaw - goal.yaw)) < 1e-3, name);
     assert.ok(Math.abs(end.speed) < 1e-9 && end.phase === 'resting');
+    if (free) for (let t = 0; t < plan.duration; t += .02) { const { axle, yaw } = sampleDrive(plan, t); assert.ok(free(axle.x, axle.z, yaw, 0), `${name} touches the wall at ${t.toFixed(2)}`); }
   }
   assert.ok(plans['a scooter that turns round in three goes'].reversals >= 2);
 });
@@ -107,6 +108,13 @@ test('the way can be read by distance', () => {
   }
   assert.equal(changes, plan.reversals);
   assert.ok(Math.abs(turned - PI) < .03, `turned ${turned}`);
+});
+
+test('close to a wall the small corrections stay off it', () => {
+  const free = corridor(.34, -.6, .6, .3), options = { vehicle: 'power_chair', start: { x: 0, z: 0, yaw: 0 }, goal: { x: 0, z: 9, yaw: 0 }, steadiness: 4 };
+  const wide = planDrive(options), narrow = planDrive({ ...options, free }), away = plan => { let most = 0; for (let t = 0; t < plan.duration; t += .02) most = Math.max(most, Math.abs(sampleDrive(plan, t).axle.x)); return most; };
+  assert.ok(away(wide) > .03 && away(narrow) > .002 && narrow.motion.sway.length === wide.motion.sway.length);
+  for (let t = 0; t < narrow.duration; t += .02) { const { axle, yaw } = sampleDrive(narrow, t); assert.ok(free(axle.x, axle.z, yaw, 0)); }
 });
 
 test('a way that cannot be driven says why', () => {
@@ -206,6 +214,18 @@ test('three ways to hold the stick, either side, one hand on a tiller, a still a
   assert.deepEqual([alone.roles.left.role, alone.roles.right.role], ['drives', 'rests']);
   assert.deepEqual(checkDriver(human, driver, alone, { step: .5 }), []);
   assert.equal(evaluateDrive(human, driver, alone, 3).hands.right.held, 0);
+  // As tight as it goes: a hand that cannot follow the bar to its stop leaves it in time.
+  const lock = planDrive({ vehicle: 'scooter', turnRadius: readVehicle('scooter').tightest, route: [[0, 0], [0, 2], [2, 2]] }), both = fitDriver(human, lock), wrists = () => ['l', 'r'].map(s => human.bones['hand_' + s].getWorldPosition(new Vector3()));
+  const left = { left: 0, right: 0 };
+  let last = null, fastest = 0;
+  assert.deepEqual(checkDriver(human, both, lock, { step: .5 }), []);
+  for (let time = lock.moving.from; time < lock.moving.to; time += 1 / 30) {
+    const state = evaluateDrive(human, both, lock, time), now = wrists();
+    if (last) now.forEach((p, i) => { fastest = Math.max(fastest, p.distanceTo(last[i]) * 30); });
+    last = now;
+    for (const side in left) { left[side] += state.hands[side].held < 1; assert.ok(state.hands[side].held < 1 || state.hands[side].orientationError < 2 * degree, `the ${side} wrist is bent too far`); }
+  }
+  assert.ok(Math.max(left.left, left.right) > 0 && Math.min(left.left, left.right) === 0 && fastest < 3, JSON.stringify({ left, fastest }));
   // No route at all: the bar at 30 degrees and the lever pushed ahead.
   const still = poseDriver(human, driver, { control: { tiller: 30 * degree, lever: 1 } });
   assert.ok(still.hands.left.held === 1 && still.hands.left.reached);
