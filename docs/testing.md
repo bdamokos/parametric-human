@@ -35,7 +35,7 @@ It takes the changed functions and constants, rarest first, and runs the cheapes
 
 `npm run test:all -- --record` updates `tests/timings.json`, which holds the seconds and memory of each file and its slow tests. It decides the split. The full run also lists files that have grown by more than 30 seconds and by half.
 
-`npm test` has the tests under half a second and, of the others, those that enter the most new functions for their time. The files in `RULES` of `scripts/test.mjs` hold one rule for everything of a kind, such as `continuity`. `npm test` runs them whole and `test:changed` runs them first. `npm test -- --fresh --record` chooses them again. A new test belongs to `npm test` until timings say it is slow.
+`npm test` has the tests under half a second and, of the others, those that enter the most new functions for their time. It always has those that match `RULES` in `scripts/test.mjs`: tests that hold one rule for everything of a kind, such as `continuity` or the attach test of each catalogue. `npm test -- --fresh --record` chooses them again. A new test belongs to `npm test` until timings say it is slow.
 
 ## Writing a test
 

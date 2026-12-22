@@ -54,12 +54,12 @@ const skinOf = meshes => meshes.find(m => m.material.name === contract.asset.mat
 // every pose of `inPoses`, bare and under each accessory of `hats`, and on each
 // build of `tried`. The builds take turns under the hats.
 export function hairSuite(ids, { inPoses = ['neutral', 'turn', 'gaze'], hats = [] } = {}) {
-  test('hairstyles ' + ids.join(', ') + ' attach, switch detail and dispose', () => {
+  for (const [title, qualities] of [['attach at live', ['live']], ['attach, switch detail and dispose', ['preview', 'crowd']]]) test('hairstyles ' + ids.join(', ') + ' ' + title, () => {
     const base = syntheticHuman();
     for (const id of ids) {
       const entry = hairCatalog.find(item => item.id === id);
       assert.ok(entry?.label && entry.group && entry.family, id + ' needs a catalog entry');
-      for (const quality of ['live', 'preview', 'crowd']) {
+      for (const quality of qualities) {
         const { result: human, work } = workOf(() => assembleHuman(base, { hair: { id, color: '#a75d49' }, level: quality, morphs: { height_delta: quality === 'crowd' ? -1 : 1 } }));
         const allowed = quality === 'preview' ? 300 : 100;
         assert.ok(work < allowed * 1e6, `${id} at ${quality} takes ${work / 1e6 | 0} million steps, more than ${allowed}`);
