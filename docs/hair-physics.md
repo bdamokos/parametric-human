@@ -41,13 +41,13 @@ Every strand card goes as a whole with the two chains that run nearest to it. Ne
 
 **Hair on the head** lags behind a sudden movement on two damped springs, one for a shift and one for a turn. The further a strand stands from the scalp, the more it sways, so an afro bounces and a buzz cut keeps still.
 
-**Every vertex** is then pushed out of the surface below it on the graphics card. Hair keeps the order of its layers but presses closer together where it lies on something. `mesh.getVertexPosition` returns the same result on the processor, for exports and tests.
+**Every vertex** is then pushed out of the surface below it on the graphics card. Hair keeps the order of its layers but presses closer together where it lies on something. The solid backing is drawn up to 6 mm behind its place, so it stays under the cards where they turn over each other. The shade that was measured on the styled hair fades from locks that have come more than a few centimetres off their place on the head. `mesh.getVertexPosition` returns the same result on the processor, for exports and tests.
 
 ## The surface
 
-`createHairSurface(human)` measures the skin of the neck, shoulders and trunk with everything worn over them, once, with the arms hanging. The result is one signed distance field with cells of 11 mm. Folded hoods, collars, scarves, bag straps and a backpack are all part of it, with no shapes to set up. A gap narrower than about 3 cm, such as the one under a strap, is closed, so that hair falls over it and not into it.
+`createHairSurface(human)` measures the skin of the neck, shoulders and trunk with everything worn over them, once, with the arms hanging. The result is one signed distance field with cells of 11 mm. Folded hoods, collars, scarves, bag straps and a backpack are all part of it, with no shapes to set up. A gap narrower than about 3 cm, such as the one under a strap, is closed, so that hair falls over it and not into it. With a backpack the limit is 10 cm, which takes in its carrying handle.
 
-The field follows the figure with the joint weights of the skin and clothes it was measured on. A rigid backpack carries its part along when it is fitted to a new pose. Create the physics after dressing the figure, and create it again when the clothes change. Pass one `surface` to several solvers to share the measurement.
+The field follows the figure with the joint weights of the skin and clothes it was measured on. A rigid backpack carries its part along when it is fitted to a new pose. Bags are measured on the standing figure, so the pose at that moment does not matter. Create the physics after dressing the figure, and create it again when the clothes change. Pass one `surface` to several solvers to share the measurement.
 
 ## Tuning
 
@@ -162,7 +162,7 @@ A step takes about @@ ms.
 | --- | --- |
 | [`hair-physics.test.mjs`](../tests/hair-physics.test.mjs) | Every style with free lengths through uneven frame times, cuts and long frames: length, clearance, determinism, rest, the cost of a step. On the bases, turns, nods and a raised arm. |
 | [`hair-physics-wrap.test.mjs`](../tests/hair-physics-wrap.test.mjs) | Hair over bags, headphones, an implant, coats, a hood and a scarf through turns, tilts, nods and a shrug, and that it comes to rest |
-| [`hair-physics-cloth.test.mjs`](../tests/hair-physics-cloth.test.mjs) | The triangles of the hair against those of the clothes, in settled head turns up to 75° and in standing and seated twists with a backpack |
+| [`hair-physics-cloth.test.mjs`](../tests/hair-physics-cloth.test.mjs) | The triangles of the hair against those of a hood, a scarf, a collar, straps and a pack, settled and in motion, that no lock tears over a shoulder, and that resting hair rides along with small moves of the arms |
 
 [`hair-motion-demo.mjs`](../scripts/studio/hair-motion-demo.mjs) captures hair in motion, bare and over collars, hoods and straps, for [`style-render.py`](studio.md). The last two arguments are the frame rate and the base.
 

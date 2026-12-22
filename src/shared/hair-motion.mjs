@@ -67,21 +67,18 @@ vec3 hairMoved( vec3 at, vec3 middle ) {
         heart += up * sunk * hairSize;
       }
     }
-    // Rows that come out on either side of a fold draw a chord over it. What
-    // was deep inside comes out a little further.
-    float push = hairMove.x - hairNear( world, away ), deep = 0.0, over = .4 * clamp( push - .003, 0.0, .012 );
+    float push = hairMove.x - hairNear( world, away ), deep = 0.0;
     if ( push > .008 && middle != at ) {
       // A side of the lock that has turned into the body lies down beside it.
       deep = smoothstep( .008, .024, push );
       if ( hairNear( heart, up ) < 1.0 ) world -= up * deep * min( 0.0, dot( world - heart, up ) );
       push = hairMove.x - hairNear( world, away );
     }
-    push += over;
     for ( int pass = 0; pass < 3; pass ++ ) {
       if ( push < 0.0 ) push *= deep;
       world += away * push * hairSize;
       if ( push == 0.0 || pass == 2 ) break;
-      push = hairMove.x + over - hairNear( world, away );
+      push = hairMove.x - hairNear( world, away );
     }
   }
   vec3 shift = world - begin;
@@ -174,7 +171,6 @@ export function hairMotion(surface, structure = 'straight', stiff = 1) {
         }
       }
       let push = room - near(p, away);
-      const over = .4 * min(.012, max(0, push - .003));
       if (push > .008 && middle) {
         deep = ramp(push, .008, .024);
         if (near(middle, up) < 1) {
@@ -183,13 +179,12 @@ export function hairMotion(surface, structure = 'straight', stiff = 1) {
         }
         push = room - near(p, away);
       }
-      push += over;
       for (let pass = 0; pass < 3; pass++) {
         if (push < 0) push *= deep;
         const amount = push * uniforms.hairSize.value;
         p.x += away[0] * amount; p.y += away[1] * amount; p.z += away[2] * amount;
         if (!push || pass === 2) break;
-        push = room + over - near(p, away);
+        push = room - near(p, away);
       }
     }
     return p;
