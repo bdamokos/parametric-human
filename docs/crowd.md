@@ -22,8 +22,12 @@ HUMAN_BASES=build node scripts/ladder/bake-crowd.mjs people.json people.bin
 Each person walks and stands. For your own motion, bake in code:
 
 ```js
+import { writeFileSync } from 'node:fs';
+import { assembleHuman } from 'parametric-human';
 import { bakePerson, packPeople, walkClip } from 'parametric-human/crowd';
+import { loadHuman } from 'parametric-human/node';
 
+const human = assembleHuman(await loadHuman('build/female_base.glb'), { hair: 'bob', wardrobe: ['pintuck_blouse', 'jeans', 'runner'] });
 const wave = {
   duration: 2,
   frames: 16,
@@ -62,6 +66,8 @@ const ada = bakePerson(human, { things: [trolley], clips: { walk: pull } });
 ```
 
 Each thing keeps a joint of its own, so it stays where `pose` puts it. The bake leaves the figure and the things as they were.
+
+A double has the folds of the pose it was baked in, `reference`, which is standing with arms and legs a little apart. A long skirt on somebody who sits therefore bends without new folds.
 
 The bake reads colours, maps and vertex colours. When your plugin paints in a shader, tell it the result per vertex with `mesh.userData.colorAt = index => color`.
 
@@ -127,11 +133,16 @@ Time depends more on how much of the picture people fill than on how many there 
 ## Walk up to somebody
 
 ```js
+import { assembleHuman } from 'parametric-human';
+import { standClip, walkClip } from 'parametric-human/crowd';
+
 const human = assembleHuman(base, { ...recipe, level: 'live' });
 const release = crowd.promote(member, human, { clips: { walk: walkClip, stand: standClip } });
 ```
 
 Once the member stands taller than `at` pixels (420, or 900 with `closeLevel`), the full figure is drawn behind the double, and the double fades out over it. `clips` are those the member was baked with. Both then share the same pose at every moment, and the figure follows when you set `member.clip`.
+
+Pass `things: [trolley]` as well when the person was baked with them. They then travel with the figure, and go back to where they stood in your scene on `release()`.
 
 The figure gets ready while the member still walks up, from three quarters of that height on. Behind the double its shaders, textures and buffers go to the graphics card a little per frame, and cloth and hair swing in for a second at the cost of one step per frame. Out of view a full figure costs nothing.
 

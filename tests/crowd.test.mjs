@@ -73,6 +73,18 @@ test('things that move on their own keep up with the clip and come away unharmed
   assert.ok(share(baked.levels[0], red) > .05, 'their surface comes along');
   assert.ok(baked.clips.roll.miss[0] < .006, 'the farthest point is ' + baked.clips.roll.miss[0] + ' m off');
   assert.ok(cart.parent === scene && bag.parent === human.bones.hand_l && human.root.children.length === children);
+  // The full figure brings them along to where the member is.
+  const crowd = createCrowd([baked], options), member = crowd.add(baked, { position: [2, 0, -1.5], heading: 1 }), release = crowd.promote(member, human, { clips: { roll }, things: [cart, bag] });
+  roll.pose(human, .2);
+  const { origin, drift, turn } = baked.clips.roll.place, apart = cart.position.clone().add(scene.position), up = new Vector3(0, 1, 0);
+  apart.set(apart.x - origin[0] - .2 * drift[0], apart.y, apart.z - origin[1] - .2 * drift[1]).applyAxisAngle(up, member.heading + turn).add(member.position);
+  camera.lookAt(member.position);
+  crowd.update(camera, .2, { height: 1080, wait: true });
+  camera.rotation.set(0, 0, 0);
+  assert.ok(member.hero.seat.visible && cart.getWorldPosition(new Vector3()).distanceTo(apart) < 1e-5);
+  release();
+  assert.ok(cart.parent === scene && bag.parent === human.bones.hand_l);
+  crowd.dispose();
   human.dispose();
 });
 

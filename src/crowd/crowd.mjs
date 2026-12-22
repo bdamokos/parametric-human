@@ -323,13 +323,13 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
   // `at` pixels. `clips` are those the person was baked with. Without them, pose
   // the figure yourself: `read` from bakePerson then keeps the member in the
   // same pose.
-  function promote(member, human, { clips = {}, read, at: height = depth > 3 ? 900 : 420, overlap: band = overlap } = {}) {
+  function promote(member, human, { clips = {}, read, things = [], at: height = depth > 3 ? 900 : 420, overlap: band = overlap } = {}) {
     if (!members.includes(member)) throw new TypeError('Expected a member of this crowd');
     if (member.hero) throw new Error(`${member.person.name} already has a full figure. Release it first`);
     if (!read && !Object.keys(clips).length) throw new TypeError('Expected `clips` that the person was baked with, or `read` from the bake');
     for (const name in clips) clipOf(member.person, name);
     const own = Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, typeof clip === 'function' ? clip(human) : clip]));
-    const hero = member.hero = createHero(root, member, human, { clips: own, read, height, band, stage, moments: seconds => moments(member, seconds) });
+    const hero = member.hero = createHero(root, member, human, { clips: own, read, things, height, band, stage, moments: seconds => moments(member, seconds) });
     return function release() {
       if (member.hero !== hero) return;
       hero.release();

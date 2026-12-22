@@ -29,9 +29,9 @@ function sendShapes(list, { renderer, camera }) {
 
 // Until it is done, the figure is part of the scene but nothing of it is drawn.
 // `stage` is a renderer with the scene and the camera, once there is one.
-export function sendAhead(root, stage) {
+export function sendAhead(roots, stage) {
   const list = [], textures = new Set(), jobs = [];
-  root.traverseVisible(object => {
+  for (const root of roots) root.traverseVisible(object => {
     if (!plain(object) || !object.material) return;
     list.push({ object, mask: object.layers.mask, count: object.geometry.drawRange.count });
     for (const material of [object.material].flat()) for (const value of Object.values(material)) {

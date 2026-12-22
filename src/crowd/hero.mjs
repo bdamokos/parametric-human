@@ -12,7 +12,7 @@ const fadeIn = .25, early = .75, fastest = 12;
 
 // `moments(seconds)` lists what the member plays: { clip, at, share }, the
 // newest first. `stage` is what the crowd was last drawn with, if it was.
-export function createHero(root, member, human, { clips, read, height, band, moments, stage: known }) {
+export function createHero(root, member, human, { clips, read, things, height, band, moments, stage: known }) {
   const seat = new Group(), inner = new Matrix4(), spot = new Vector3(), turn = new Quaternion(), casters = [], { bones } = human.skeleton;
   const settles = Math.max(0, ...Object.values(clips).map(clip => clip.settle ?? 0)), rate = Math.max(...Object.values(clips).map(clip => clip.steps ?? 60));
   let last = NaN, start = NaN, end = NaN, ran = 0, cover = 0;
@@ -21,7 +21,16 @@ export function createHero(root, member, human, { clips, read, height, band, mom
   seat.visible = false;
   seat.add(human.root);
   root.add(seat);
-  human.root.traverse(object => { if (object.castShadow) casters.push(object); });
+  // Things that a clip moves on its own keep the space they stand in.
+  const holders = things.filter(thing => { let o = thing; while (o && o !== human.root) o = o.parent; return !o; }).map(thing => {
+    const holder = new Group(), { parent } = thing;
+    parent?.updateWorldMatrix(true, false);
+    if (parent) holder.matrix.copy(parent.matrixWorld);
+    holder.matrixAutoUpdate = false;
+    seat.add(holder.add(thing));
+    return { holder, thing, parent };
+  });
+  for (const o of [human.root, ...things]) o.traverse(object => { if (object.castShadow) casters.push(object); });
   const cast = on => { for (const mesh of casters) mesh.castShadow = on; };
   cast(false);
 
@@ -62,6 +71,10 @@ export function createHero(root, member, human, { clips, read, height, band, mom
     const list = moments(seconds);
     // Solvers for the feet work in world space, so pose the figure on its own.
     human.root.removeFromParent();
+    for (const { holder } of holders) {
+      holder.removeFromParent();
+      holder.matrixWorld.copy(holder.matrix);
+    }
     if (list.length > 1) blend(list);
     else {
       clips[list[0].clip].pose(human, list[0].at);
@@ -71,10 +84,15 @@ export function createHero(root, member, human, { clips, read, height, band, mom
     seat.matrix.premultiply(inner.makeRotationY(member.heading).setPosition(ago(seconds)));
     seat.matrixWorld.multiplyMatrices(root.matrixWorld, seat.matrix);
     human.root.updateMatrixWorld(true);
+    for (const { holder, thing } of holders) {
+      seat.add(holder);
+      holder.matrixWorld.multiplyMatrices(seat.matrixWorld, holder.matrix);
+      thing.updateMatrixWorld(true);
+    }
   }
   let sent = false;
   // Cloth and hair move where the figure moves: across the scene.
-  const flow = settles ? createFlow(human, put) : null, ahead = sendAhead(human.root, known);
+  const flow = settles ? createFlow(human, put) : null, ahead = sendAhead([human.root, ...things], known);
 
   return {
     human, seat,
@@ -121,6 +139,7 @@ export function createHero(root, member, human, { clips, read, height, band, mom
       for (const clip of Object.values(clips)) clip.dispose?.();
       cast(true);
       seat.remove(human.root);
+      for (const { thing, parent } of holders) parent ? parent.add(thing) : thing.removeFromParent();
       seat.removeFromParent();
       if (read) member.pose = null;
     },
