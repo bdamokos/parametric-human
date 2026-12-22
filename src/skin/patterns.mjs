@@ -113,13 +113,13 @@ export function markFields(size = 512) {
   return [freckles, moles, pigment, blood];
 }
 
-function tile(data, size, format = RGBAFormat) {
+function tile(data, size, format = RGBAFormat, anisotropy = 8) {
   const texture = new DataTexture(data, size, size, format);
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.magFilter = LinearFilter;
   texture.minFilter = LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
-  texture.anisotropy = 8;
+  texture.anisotropy = anisotropy;
   texture.colorSpace = NoColorSpace;
   texture.needsUpdate = true;
   return texture;
@@ -145,5 +145,5 @@ export function marksTile(size = 512) {
   if (marks) return marks;
   const data = new Uint8Array(4 * size * size);
   markFields(size).forEach((f, k) => f.forEach((v, o) => data[4 * o + k] = Math.round(255 * max(0, min(1, v)))));
-  return marks = tile(data, size);
+  return marks = tile(data, size, RGBAFormat, 2); // soft spots need little
 }

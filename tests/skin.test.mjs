@@ -73,29 +73,37 @@ if (folder) test('living skin on a real base', async t => {
     h.dispose();
   });
 
-  await t.test('folds open where an expression presses the skin, and only there', () => {
-    const h = make({ quality: 'standard' }), { uv } = bodyOf(h).geometry.attributes;
-    // Largest pressure on lines running down (1) or across (0) in a box of the face map.
-    const pressed = (layer, [s0, s1], [y0, y1]) => {
-      const [strain] = h.skin.strain();
-      let top = 0;
-      for (let i = 0; i < uv.count; i++) {
-        if (!onHead(uv.getX(i), uv.getY(i))) continue;
-        const [s, y] = chartAt(uv.getX(i), uv.getY(i));
-        if (Math.abs(s) >= s0 && Math.abs(s) <= s1 && y >= y0 && y <= y1) top = Math.max(top, strain[3 * i + layer]);
+  await t.test('folds open where an expression presses the skin, and only there', async () => {
+    // A layer of lines, across the face (0) or down it (1), and a box of the face map.
+    const places = { forehead: [0, [0, .15], [.1, .25]], frown: [1, [0, .035], [.24, .32]], eye: [0, [.165, .22], [.3, .4]], fold: [1, [.07, .14], [.46, .56]], lips: [1, [0, .05], [.5, .62]] };
+    const own = { expr_brow_raise: ['forehead'], expr_brow_furrow: ['frown'], expr_lip_pucker: ['lips', 'fold'], expr_nose_wrinkle: ['fold'] };
+    for (const source of [base, await loadHuman(join(folder, 'male_base.glb'))]) {
+      const h = assembleHuman(source, { quality: 'standard', wardrobe: ['basic_top', 'trousers'] }), { uv } = bodyOf(h).geometry.attributes;
+      // The pressure that one vertex in twenty exceeds.
+      const pressed = morphs => {
+        h.setPose({ morphs });
+        const [strain] = h.skin.strain();
+        return Object.fromEntries(Object.entries(places).map(([name, [layer, [s0, s1], [y0, y1]]]) => {
+          const found = [];
+          for (let i = 0; i < uv.count; i++) {
+            if (!onHead(uv.getX(i), uv.getY(i))) continue;
+            const [s, y] = chartAt(uv.getX(i), uv.getY(i));
+            if (Math.abs(s) >= s0 && Math.abs(s) <= s1 && y >= y0 && y <= y1) found.push(strain[3 * i + layer]);
+          }
+          return [name, found.sort((a, b) => b - a)[Math.floor(found.length / 20)]];
+        }));
+      };
+      assert.ok(Object.values(pressed({})).every(v => v === 0));
+      for (const [name, open] of Object.entries(own)) {
+        const full = pressed({ [name]: 1 }), half = pressed({ [name]: .5 });
+        for (const [place, v] of Object.entries(full)) {
+          if (open.includes(place)) assert.ok(v > .05, `${name} leaves ${place} at ${v}`);
+          else assert.ok(v < .04, `${name} presses ${place} by ${v}`);
+          close(half[place], v / 2, 1e-5);
+        }
       }
-      return top;
-    };
-    const forehead = [[0, .15], [.1, .25]], lips = [[0, .05], [.5, .62]];
-    h.setPose({});
-    assert.equal(pressed(0, ...forehead) + pressed(1, ...lips), 0);
-    h.setPose({ morphs: { expr_lip_pucker: 1 } });
-    const half = pressed(1, ...lips);
-    assert.ok(half > .15);
-    assert.ok(pressed(0, ...forehead) < .01);
-    h.setPose({ morphs: { expr_lip_pucker: .5 } });
-    close(pressed(1, ...lips), half / 2, 1e-5);
-    h.dispose();
+      h.dispose();
+    }
   });
 
   await t.test('dark skin has light palms, and fair skin hardly differs', () => {

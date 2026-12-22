@@ -153,7 +153,7 @@ function richerSkin(mesh, table, uniforms, traits) {
         paint?.base_color.map.dispose();
         colour = blood.clone();
         paint = { base_color: { map: paintedSkin(mesh, uniforms), value: mesh.material.color.toArray() },
-          subsurface_radius: .0032 / (1 + .25 * traits.melanin), coat_weight: .12 + .25 * traits.oil };
+          subsurface_radius: .0032 / (1 + .25 * traits.melanin), coat_weight: .06 + .2 * traits.oil, coat_roughness: .36 };
       }
       return paint;
     } },

@@ -77,7 +77,8 @@ export function foldRelief(mesh, open, width = 4096) {
   // From the coordinates of the whole skin to the window of the face.
   map.repeat.setScalar(1 / WINDOW.size);
   map.offset.set(-WINDOW.u / WINDOW.size, -WINDOW.v / WINDOW.size);
-  return { map, scale: 1, mid: 0 };
+  // Light that spreads in the skin fills a fold, so the surface needs more depth than the shader.
+  return { map, scale: 1.35, mid: 0 };
 }
 
 const SIDE = 512;
@@ -170,5 +171,5 @@ export function vellus(mesh, { amount, melanin, seed }, arms) {
       counts.push(4);
     }
   }
-  return { space: 'bind', points: Float32Array.from(points), counts, radius: Float32Array.from(radius), melanin: min(.75, .06 + .2 * melanin), roughness: .35 };
+  return { space: 'bind', points: Float32Array.from(points), counts, radius: Float32Array.from(radius), melanin: min(.85, .08 + .38 * melanin), roughness: .35 };
 }

@@ -54,25 +54,30 @@ uniform sampler2D skinSlopes, skinHeights, skinMarks, skinGrain, skinPits;
 uniform vec4 skinBlood, skinLook; uniform vec3 skinSeed; uniform vec2 skinShow; uniform float skinGradient;
 vec3 skinSmooth; vec2 skinOil; float skinCavity, skinPit;
 // Two of the three projections along the axes, those that face the surface most.
-struct SkinSides { vec2 a, b, ax, ay, bx, by; ivec2 axis; vec2 share; };
+struct SkinSides { vec2 a, b, ax, ay, bx, by, share; };
 SkinSides skinSides(float repeat, vec3 offset) {
-  vec3 p = vSkinPlace / repeat + offset, dx = dFdx(vSkinPlace) / repeat, dy = dFdy(vSkinPlace) / repeat, n = abs(vSkinSide);
+  vec3 p = vSkinPlace / repeat + offset, n = abs(vSkinSide);
   ivec3 first = n.x > n.y && n.x > n.z ? ivec3(0, 1, 2) : n.y > n.z ? ivec3(1, 2, 0) : ivec3(2, 0, 1);
-  ivec3 last = n.x < n.y && n.x < n.z ? ivec3(0, 1, 2) : n.y < n.z ? ivec3(1, 2, 0) : ivec3(2, 0, 1);
-  ivec3 mid = ivec3(3) - last - first;
   SkinSides s;
   // Opposite sides of the body see different parts of the patch.
-  s.a = vec2(p[first.y], p[first.z]) + 0.37 * sign(vSkinSide[first.x]); s.ax = vec2(dx[first.y], dx[first.z]); s.ay = vec2(dy[first.y], dy[first.z]);
+  s.a = vec2(p[first.y], p[first.z]) + 0.37 * sign(vSkinSide[first.x]);
+  #ifdef SKIN_FINE
+  vec3 dx = dFdx(vSkinPlace) / repeat, dy = dFdy(vSkinPlace) / repeat;
+  s.ax = vec2(dx[first.y], dx[first.z]); s.ay = vec2(dy[first.y], dy[first.z]);
+  ivec3 last = n.x < n.y && n.x < n.z ? ivec3(0, 1, 2) : n.y < n.z ? ivec3(1, 2, 0) : ivec3(2, 0, 1);
+  ivec3 mid = ivec3(3) - last - first;
   s.b = vec2(p[mid.y], p[mid.z]) + 0.37 * sign(vSkinSide[mid.x]); s.bx = vec2(dx[mid.y], dx[mid.z]); s.by = vec2(dy[mid.y], dy[mid.z]);
   vec2 w = pow(clamp((vec2(n[first.x], n[mid.x]) - 0.5773) / 0.4227, 0.0, 1.0), vec2(0.7));
   s.share = w.x + w.y > 0.0 ? w / (w.x + w.y) : vec2(1.0, 0.0);
+  #endif
   return s;
 }
 vec4 skinTile(sampler2D map, SkinSides s) {
   #ifdef SKIN_FINE
     return textureGrad(map, s.a, s.ax, s.ay) * s.share.x + textureGrad(map, s.b, s.bx, s.by) * s.share.y;
   #else
-    return textureGrad(map, s.a, s.ax, s.ay);
+    // Where the side changes this reads the average of the tile, which has no marks.
+    return texture(map, s.a);
   #endif
 }
 vec3 skinTurn(vec3 at, vec3 n, vec2 rise, float side) {
