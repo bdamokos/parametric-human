@@ -853,7 +853,7 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
             true_normals(shape, even=role != 'skin')
         if role == 'skin' or level['relief'] != 'map' and folded and spec['name'] not in under:
             # A body exported smooth needs less, and so does cloth.
-            rounded(shape, 2 if role == 'skin' and len(shape['faces']) < 40000 else 1)
+            rounded(shape, 2 if role == 'skin' and level['relief'] != 'map' and len(shape['faces']) < 40000 else 1)
             if role == 'skin':
                 true_normals(shape)
         if role == 'skin':
