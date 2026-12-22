@@ -161,6 +161,26 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
     }
   });
 
+  // A skirt goes round both legs. Solved for each leg on its own, the cloth over
+  // a raised knee was torn open by it, or slid off behind it.
+  test(file + ' one raised knee stays under the skirt', () => {
+    for (const [skirt, top] of [['pleated_skirt', 'cable_sweater'], ['pencil_skirt', 'henley']]) {
+      const figure = assembleHuman(base, { wardrobe: [skirt, top] });
+      release(figure);
+      for (const [level, side, raise, flex] of [[0, 'l', 75, 90], [0, 'l', 90, 90], [1, 'r', 105, 100]]) {
+        figure.setLOD(level);
+        figure.setPose({ joints: { ['hip_' + side]: { raise, abduct: 3 }, ['knee_' + side]: { flex } } });
+        const cloth = slot(figure, level, 'Garment_bottom'), bare = showing(figure, level, cloth), at = joint(figure, 'calf_' + side), faces = [];
+        assert.ok(bare.length <= 2, `${skirt} shows ${bare.length} stitches of skin with ${side} at ${raise}`);
+        for (const mesh of cloth) eachFace(mesh, face => { faces.push(face.map(p => p.clone())); });
+        for (const way of [[0, 1, 0], [0, 1, 1], [0, 0, 1]]) {
+          const ray = new Ray(at, new Vector3(...way).normalize()), far = Math.min(...faces.map(face => ray.intersectTriangle(...face, false, new Vector3())?.distanceTo(at) ?? Infinity));
+          assert.ok(far < .16, `${skirt} is ${far} from the knee along ${way} with ${side} at ${raise}`);
+        }
+      }
+    }
+  });
+
   test(file + ' the front of a seated coat stays in the middle', () => {
     for (const item of ['blazer', 'peacoat']) {
       const figure = wear('athletic', item, 'chinos');

@@ -187,14 +187,14 @@ for (const file of folder ? await readdir(folder) : []) {
           // An overlap entirely buried under the shell also passes the
           // crossing test. Probe the actual depth at both button rows, square
           // to the cloth, since the lower row may lie flat on the lap or fold
-          // over the crease of the hip. The first pose stands, which tells the
-          // face of the cloth from its back.
+          // over the crease of the hip, whose tip takes two rows. The first pose
+          // stands, which tells the face of the cloth from its back.
           const { first, cols, rows } = forepart;
           const world = id => mesh.localToWorld(mesh.getVertexPosition(id, new Vector3()));
           for (const y of [.15, .38]) for (const x of [.25, .6, .9]) {
             const id = first + Math.round(y * rows) * (cols + 1) + Math.round(x * cols);
             const p = world(id), across = world(id + 1).sub(world(id - 1));
-            const inward = across.cross(world(id + cols + 1).sub(world(id - cols - 1))).normalize();
+            const inward = across.cross(world(id + 2 * (cols + 1)).sub(world(id - 2 * (cols + 1)))).normalize();
             facing ??= Math.sign(inward.z);
             const ray = new Raycaster(p, inward.multiplyScalar(-facing));
             const [inner] = ray.intersectObject(shell, false);

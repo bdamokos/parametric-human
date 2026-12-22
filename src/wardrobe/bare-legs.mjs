@@ -32,7 +32,7 @@ export function bareLegs(body, low) {
     inset.forEach((i, n) => { for (let a = 0; a < 3; a++) position.array[3 * i + a] = out ? fullPosition.array[3 * i + a] : at[3 * n + a]; });
     upload(position, inset.map(i => [3 * i, 3]));
   }
-  return side => {
+  function show(side) {
     if (side === shown) return;
     if (shown) {
       move(made.legs.find(leg => leg.side === shown), made, false);
@@ -40,9 +40,15 @@ export function bareLegs(body, low) {
     }
     shown = side;
     if (!side) return;
-    if (made?.geometry !== body.geometry) made = make(body.geometry);
+    prepare();
     const leg = made.legs.find(leg => leg.side === side);
     move(leg, made, true);
     made.geometry.setIndex(leg.index);
-  };
+  }
+  const prepare = () => { if (made?.geometry !== body.geometry) made = make(body.geometry); };
+  // The corners of the triangles that come with a leg.
+  return Object.assign(show, { faces(side) {
+    prepare();
+    return made.legs.find(leg => leg.side === side).index.array.subarray(made.index.count);
+  } });
 }

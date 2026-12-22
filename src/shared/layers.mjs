@@ -435,11 +435,11 @@ function net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1]) {
 // The clothes that can meet the hanging cloth, by their height in the pattern.
 // Both the stitches and the triangles run from the top down, so that all above
 // a height come first.
-function innerSurface(meshes, low, high, cut, isArm, whole = false) {
+function innerSurface(meshes, low, high, cut, isArm, { whole, only } = {}) {
   const parts = [], corners = [];
   let count = 0;
   for (const mesh of meshes) {
-    const array = cut.get(mesh), index = whole && mesh.geometry.userData.fullIndex?.array || cornersOf(mesh, array);
+    const array = cut.get(mesh), index = only ?? (whole && mesh.geometry.userData.fullIndex?.array || cornersOf(mesh, array));
     const map = new Int32Array(array.length / 3).fill(-1), ids = [];
     for (let k = 0; k < index.length; k += 3) {
       const face = [index[k], index[k + 1], index[k + 2]];
@@ -558,7 +558,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   // detail lies as the fine one does.
   const lap = fine?.lap ?? seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, tuck: !!skirt, round: skirt && 1.5, give: skirt ? (skirt.data.tails.length ? 1.14 : 1.05) * fullness(skirt.data.cloth, cols) : 1.04, pad: beneathSkirt ? outside === 'outerwear' ? .014 : .010 : 0, stiff: outside === 'outerwear' && !skirt ? .8 : .3,
     parted: j => closed && Math.hypot(...[0, 1, 2].map(a => pattern[3 * (j % cols === cols - 1 ? j + 1 - cols : j + 1) + a] - pattern[3 * j + a])) > .045 },
-  limbsOf(innerSurface([...new Set([...worn, ...figure.lod[level].filter(m => isSkin(m) || m.material.name === 'Garment_feet')])], cloth.bottom - .46, belt + blend[1], cut, isArm, true), cut, skeleton), above?.over);
+  limbsOf(innerSurface([...new Set([...worn, ...figure.lod[level].filter(m => isSkin(m) || m.material.name === 'Garment_feet')])], cloth.bottom - .46, belt + blend[1], cut, isArm, { whole: true }), cut, skeleton), above?.over);
   // Both nets have the same columns, and their rows divide the same lengths.
   function onto(shape) {
     if (!shape || lap.rows === cloth.rows) return shape;
@@ -748,6 +748,25 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
       way.set(exit, 3 * near[k]);
     }
   }
+  // The leg that stands counts as far as it shows beneath the skirt.
+  let nearest = under.field, standing = null;
+  function meet(x, y, z, u, v, w, room, far) {
+    const found = under.field.ray(x, y, z, u, v, w, room, far);
+    nearest = under.field;
+    if (!standing) return found;
+    const other = standing.field.ray(x, y, z, u, v, w, room, far);
+    if (other > found) nearest = standing.field;
+    return Math.max(found, other);
+  }
+  const shins = new Map();
+  function show(side) {
+    skirt.data.bare?.(side);
+    if (side && !shins.has(side)) {
+      const [skin] = figure.lod[level].filter(isSkin), only = skirt.data.bare?.faces(side) ?? [];
+      shins.set(side, only.length ? innerSurface([skin], -Infinity, Infinity, cut, isArm, { only }) : null);
+    }
+    standing = shins.get(side) ?? null;
+  }
   function crossing(s, room, far) {
     const p = samples[3 * s], q = samples[3 * s + 1], t = samples[3 * s + 2], r = 1 - t, i = 3 * p, j = 3 * q;
     face(p);
@@ -755,11 +774,11 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     const u = r * faced[i] + t * faced[j], v = r * faced[i + 1] + t * faced[j + 1], w = r * faced[i + 2] + t * faced[j + 2];
     const scale = 1 / (Math.sqrt(u * u + v * v + w * w) || 1);
     const X = r * points[i] + t * points[j], Y = r * points[i + 1] + t * points[j + 1], Z = r * points[i + 2] + t * points[j + 2];
-    const x = u * scale, y = v * scale, z = w * scale, along = under.field.ray(X, Y, Z, x, y, z, room, far);
+    const x = u * scale, y = v * scale, z = w * scale, along = meet(X, Y, Z, x, y, z, room, far);
     exit[0] = exit[1] = exit[2] = 0;
     if (skirt && bent && along === -Infinity) {
       // Folded back on itself, the cloth has its face to the leg it is in.
-      const back = under.field.ray(X, Y, Z, -x, -y, -z, room, far);
+      const back = meet(X, Y, Z, -x, -y, -z, room, far);
       if (back === -Infinity) return along;
       exit[0] = -x; exit[1] = -y; exit[2] = -z;
       return back;
@@ -768,9 +787,9 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     let best = .8 * along, dx = x, dy = y, dz = z;
     for (let n = 0; n < 4; n++) {
       if (n === 2) { dx = -x; dy = -y; dz = -z; }
-      const d = under.field.ray(X, Y, Z, dx, dy, dz, room, far);
+      const d = meet(X, Y, Z, dx, dy, dz, room, far);
       if (d === -Infinity) continue;
-      const [a, b, c] = under.field.normal, unit = 1 / Math.sqrt(a * a + b * b + c * c), depth = d * unit * (dx * a + dy * b + dz * c);
+      const [a, b, c] = nearest.normal, unit = 1 / Math.sqrt(a * a + b * b + c * c), depth = d * unit * (dx * a + dy * b + dz * c);
       dx = a * unit; dy = b * unit; dz = c * unit;
       if (depth < best) { best = depth; exit[0] = dx; exit[1] = dy; exit[2] = dz; }
     }
@@ -922,6 +941,10 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     box.fill(Infinity, 0, 3).fill(-Infinity, 3);
     for (let k = 0; k < start.length; k += 3) around(start, k, .03);
     under.field.build(box, countAbove(under.lows, height));
+    if (standing) {
+      for (const { mesh, ids, at } of standing.parts) posePoints(mesh, ids, matrices, standing.points, at, cut.get(mesh));
+      standing.field.build(box, standing.lows.length);
+    }
     const touching = measure();
     if (!moving) {
       last.bones.set(matrices);
@@ -1066,7 +1089,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   function follow(shapes) {
     const ones = shapes.filter(({ moved }) => moved.lying), all = ones.reduce((sum, { shares }) => sum + shares[0], 0);
     // Its hem comes up on the leg that stands.
-    skirt.data.bare?.(all > .3 ? ones[0].moved.lying.stands : 0);
+    show(all > .3 ? ones[0].moved.lying.stands : 0);
     if (!all) return;
     pose();
     // Where the net is, as far as it comes from these shapes.
@@ -1414,7 +1437,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
         if (laid) copy(hung, true);
         else if (active) copy(saved, true);
         active = laid = false;
-        skirt?.data.bare?.(0);
+        if (skirt) show(0);
       },
     };
   }, { over, lap, ahead: baked.ahead });
