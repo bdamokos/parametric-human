@@ -1,6 +1,6 @@
 // Freeze scenes with children and adults for render.py, like capture.mjs.
 // node scripts/studio/children-capture.mjs <out> [pattern]
-// HUMAN_BASES is the folder of the adult bases, CHILD_BASES that of the children.
+// HUMAN_BASES is the folder of all bases.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,7 +19,7 @@ mkdirSync(join(out, 'maps'), { recursive: true });
 const bases = {};
 async function base(name) {
   const child = /^\d+$/.test(name);
-  const path = child ? join(process.env.CHILD_BASES ?? 'build', 'child_' + name.padStart(2, '0') + '.glb')
+  const path = child ? join(process.env.HUMAN_BASES ?? 'build', 'child_' + name.padStart(2, '0') + '.glb')
     : join(process.env.HUMAN_BASES ?? 'build', name + '_base.glb');
   return bases[name] ??= child ? await loadChild(path) : await loadHuman(path);
 }

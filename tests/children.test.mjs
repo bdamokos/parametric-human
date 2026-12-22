@@ -1,6 +1,5 @@
 // Dressed child figures. The data part runs anywhere. The figures need
-// CHILD_BASES, the folder of child_07.glb and the others, and HUMAN_BASES for
-// the adult who holds a hand.
+// HUMAN_BASES, a folder with child_07.glb and the others beside the adult bases.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,7 +12,7 @@ import { createGarmentMotion, evaluateLocomotionPose, planFootsteps } from 'para
 import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers/hand-holding';
 import { evaluateQueue, planQueue } from 'parametric-human/solvers/queue';
 
-const folder = process.env.CHILD_BASES, adults = process.env.HUMAN_BASES;
+const folder = process.env.HUMAN_BASES;
 const file = age => join(folder, 'child_' + String(age).padStart(2, '0') + '.glb');
 const ages = folder ? childAges.filter(age => existsSync(file(age))) : [];
 const at = bone => new Vector3().setFromMatrixPosition(bone.matrixWorld);
@@ -87,8 +86,8 @@ for (const age of ages) test('at ' + age + ' a child is dressed, true to the sur
   figure.dispose();
 });
 
-test('a child and an adult walk hand in hand', { skip: !(ages.includes(7) && adults) }, async () => {
-  const left = assembleHuman(await loadHuman(join(adults, 'female_base.glb')), { pose: { surfaceY: 0 } });
+test('a child and an adult walk hand in hand', { skip: !(ages.includes(7)) }, async () => {
+  const left = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { pose: { surfaceY: 0 } });
   const right = assembleChild(await loadChild(file(7)), { pose: { surfaceY: 0 } });
   const plan = planHandInHand({ left, right, points: [{ x: 0, z: 0 }, { x: 0, z: 3 }, { x: 2, z: 5 }], variability: { left: 1, right: 2.5 } });
   // Hands stay together: wrists on the clasp, fingers closed, neither through the other.

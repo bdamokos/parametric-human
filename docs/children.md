@@ -148,7 +148,7 @@ A pose with `seat: true` sits the child down and flattens the clothes on the sea
 for age in 2 4 7 10 13; do
   blender --background --python-exit-code 1 --python blender/build_child.py -- --out build --age $age
 done
-CHILD_BASES=build npm test
+npm run test:changed -- --bases build children
 ```
 
 [Set up Blender](building.md) as for the adult bases. Each GLB takes about a minute and 30 MB. [`survey-data.mjs`](../src/children/survey-data.mjs) feeds both the builder and the runtime. [`skeleton.py`](../blender/human/child/skeleton.py) places the joints, [`face.py`](../blender/human/child/face.py) shapes the head and [`outfits.py`](../blender/human/child/outfits.py) cuts the clothes to the surveyed girths plus the ease of each garment.
