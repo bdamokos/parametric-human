@@ -37,7 +37,7 @@ function connections(from, to, { radius: R, pivots, reverse }) {
   };
   const x = (dx * s + dz * c) / R, y = -(dx * c - dz * s) / R, p = wrap(from.yaw - to.yaw);
   const X = x * Math.cos(p) + y * Math.sin(p), Y = x * Math.sin(p) - y * Math.cos(p);
-  for (const [word, solve] of families) for (const back of [false, true]) for (const flip of [1, -1]) for (const mirror of [1, -1]) {
+  if (R) for (const [word, solve] of families) for (const back of [false, true]) for (const flip of [1, -1]) for (const mirror of [1, -1]) {
     const u = solve(flip * (back ? X : x), mirror * (back ? Y : y), flip * mirror * p);
     if (!u) continue;
     const list = u.map((v, i) => ({ length: flip * v * R, turn: word[i] === 'S' ? 0 : (word[i] === 'L' ? -1 : 1) * mirror * flip * v }));
@@ -91,7 +91,8 @@ const failure = ({ message, ...rest }) => Object.assign(RangeError(message), res
 // fits there. Any other answer means that it does not, and comes back as `hit`.
 // `sweep` is how far the vehicle reaches from that point. `accept` has the last
 // word on a way, and may return anything truthy for it. `calls` limits the
-// questions to `free`.
+// questions to `free`. With `pivots`, a `radius` of 0 gives straights and turns
+// on the spot, and `points` are then a route for the rims of a wheelchair.
 export function findWay({ start, goals, radius, pivots = false, reverse = true, sweep = 1, free = () => true, accept = () => true, nodes = 6000, calls = 60000 }) {
   let asked = 0, hit = null;
   const device = { radius, pivots, reverse };
@@ -114,15 +115,16 @@ export function findWay({ start, goals, radius, pivots = false, reverse = true, 
       if (tried.has(key)) continue;
       tried.add(key);
       const accepted = accept(all, ask);
-      if (accepted) return { pieces: all, goal, sum, accepted, asked };
+      if (accepted) return { pieces: all, points: corners(all), goal, sum, accepted, asked };
       refused = true;
     }
     return null;
   };
+  const corners = pieces => { const list = [start]; let p = start; for (const q of pieces) { p = along(p, q); if (q.length) list.push({ x: p.x, z: p.z, ...q.length < 0 && { reverse: true } }); } return list.map(({ yaw, ...point }) => point); };
   const root = { at: start, sum: 0, way: 0 }, direct = shoot(root, 24, Infinity);
   if (direct) return direct;
   const step = .3, cell = .14, bins = 48, turn = step / radius;
-  const moves = (reverse ? [1, -1] : [1]).flatMap(w => [{ length: w * step, turn: 0 }, { length: w * step, turn: w * turn }, { length: w * step, turn: -w * turn }]);
+  const moves = (reverse ? [1, -1] : [1]).flatMap(w => [{ length: w * step, turn: 0 }, ...radius ? [{ length: w * step, turn: w * turn }, { length: w * step, turn: -w * turn }] : []]);
   if (pivots) moves.push({ length: 0, turn: PI / 12 }, { length: 0, turn: -PI / 12 });
   const key = p => `${Math.round(p.x / cell)},${Math.round(p.z / cell)},${((Math.round(p.yaw / (2 * PI) * bins) % bins) + bins) % bins}`;
   const guess = p => 1.15 * far(p), best = new Map([[key(start), 0]]), closed = new Set(), heap = [{ ...root, f: guess(start) }];

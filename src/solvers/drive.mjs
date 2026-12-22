@@ -325,7 +325,7 @@ export function controlParts({ joystick, tiller }, control) {
     return { joystick: { axis: size > 1e-9 ? [control.forward / size, 0, control.right / size] : [1, 0, 0], angle: size * joystick.tilt * degree } };
   }
   const rake = tiller.rake * degree, lever = { axis: [0, 1, 0], angle: control.lever * (tiller.lever?.turn ?? 0) * degree };
-  return { tiller: { axis: [0, Math.cos(rake), -Math.sin(rake)], angle: -control.tiller }, lever_left: lever, lever_right: lever };
+  return { tiller: { axis: [0, Math.cos(rake), -Math.sin(rake)], angle: -control.tiller }, throttle_left: lever, throttle_right: lever };
 }
 
 // Everything but the body at time t. The result moves a model with `moveAid`.

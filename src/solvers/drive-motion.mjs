@@ -15,7 +15,7 @@ const covered = u => u <= 0 ? 0 : u >= 1 ? u - .5 : u * u * u * (1 - u / 2);
 // per second squared of a chair that starts to turn.
 export const MACHINE = { delay: .12, shortest: .45, turning: 2.6 };
 // What a practised driver does. Speeds in m/s and rad/s, m/s² across a bend.
-export const DRIVER = { across: .65, reverse: .45, pivot: 52 * degree, tiller: 105 * degree, look: .95, change: .45 };
+export const DRIVER = { across: .65, reverse: .55, pivot: 52 * degree, tiller: 105 * degree, look: .95, change: .45 };
 
 const rampTime = (change, limit) => Math.max(MACHINE.shortest, 1.5 * Math.abs(change) / limit);
 

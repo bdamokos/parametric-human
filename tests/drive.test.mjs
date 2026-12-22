@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { Line3, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { bodyCapsules, checkDriver, evaluateDrive, fitDriver, planDrive, poseDriver, sampleDrive, samplePath } from 'parametric-human/solvers';
+import { bodyCapsules, checkDriver, evaluateDrive, findWay, fitDriver, planDrive, poseDriver, sampleDrive, samplePath } from 'parametric-human/solvers';
 import { readAid } from 'parametric-human/props/aids';
 import { handSkin, patch, patchPoint, poseSkin } from '../src/solvers/hand-contact.mjs';
 
@@ -132,6 +132,14 @@ test('of several goals the nearer one is taken, unless it costs too much', () =>
   assert.equal(planDrive({ vehicle: 'scooter', start, goal: [far, shy] }).goal, far);
 });
 
+test('the rims of a wheelchair can take a way that was found', () => {
+  const start = { x: 0, z: 0, yaw: 0 }, goal = { x: 1.5, z: 3, yaw: 0 }, post = (x, z, yaw, margin) => Math.hypot(x - .7, z - 1.5) > .75 + margin || 'the post';
+  const { points, pieces } = findWay({ start, goals: [goal], radius: 0, pivots: true, reverse: false, sweep: .9, free: post });
+  assert.ok(pieces.length > 3 && pieces.every(p => !p.length || !p.turn));
+  assert.ok(Math.hypot(points.at(-1).x - goal.x, points.at(-1).z - goal.z) < 1e-6);
+  for (let i = 1; i < points.length; i++) for (let u = 0; u <= 1; u += .05) assert.ok(Math.hypot(points[i - 1].x + u * (points[i].x - points[i - 1].x) - .7, points[i - 1].z + u * (points[i].z - points[i - 1].z) - 1.5) > .74);
+});
+
 test('your own record drives as well', () => {
   const chair = readAid('power_chair'), own = { ...chair, id: 'mine', label: 'My chair', wheels: { fixed: { x: .25, z: -.3, r: .16 }, casters: { x: .22, z: .2, r: .1, trail: .05 } }, joystick: { at: [.27, .74, .3], height: .06, radius: .02, tilt: 18 }, drive: { speed: 1.2, acceleration: .5, braking: .7, turning: 60 } };
   const plan = planDrive({ vehicle: own, route: [[0, 0], [0, 2], [2, 2]] });
@@ -160,7 +168,7 @@ function gaps(human, plan, state) {
       const [a, b] = [-.06, .06].map(d => bar(new Vector3(k * grips.x, grips.y, grips.z + d))), along = b.clone().sub(a), size = along.lengthSq(), p = new Vector3();
       let least = Infinity;
       for (let i = 0; i < skin.count; i++) { p.fromArray(skin.posed, 3 * i).applyMatrix4(model.hand.matrixWorld).sub(a); least = Math.min(least, p.addScaledVector(along, -Math.min(1, Math.max(0, p.dot(along) / size))).length() - grips.radius); }
-      const pivot = new Vector3(k * lever.at[0], lever.at[1], lever.at[2]), pad = about(state.parts.lever_left, new Vector3(k * lever.pad[0], lever.pad[1], lever.pad[2])).add(pivot), aside = about(state.parts.lever_left, new Vector3(.008, 0, 0));
+      const pivot = new Vector3(k * lever.at[0], lever.at[1], lever.at[2]), pad = about(state.parts.throttle_left, new Vector3(k * lever.pad[0], lever.pad[1], lever.pad[2])).add(pivot), aside = about(state.parts.throttle_left, new Vector3(.008, 0, 0));
       const [c, d] = [-1, 1].map(end => bar(pad.clone().addScaledVector(aside, end))), line = d.clone().sub(c), tip = spot('thumb.pad').sub(c);
       out[side] = Math.max(Math.abs(least), Math.abs(tip.addScaledVector(line, -Math.min(1, Math.max(0, tip.dot(line) / line.lengthSq()))).length() - .007));
     }
