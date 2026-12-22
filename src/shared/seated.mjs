@@ -107,7 +107,7 @@ function tubesOf(rest, points, weights, set, plain, { pad = 0, over } = {}) {
     // The lap gives way under the belly.
     if (set && name !== 'pelvis' && name.startsWith('thigh')) for (let t = 0; t < rows; t++) for (let c = 0; c < turns; c++) {
       const v = Math.cos(2 * Math.PI * c / turns);
-      if (v > 0) reach[t * turns + c] -= .024 * v * (1 - smoothstep(t * step, .02, .15));
+      if (v > 0) reach[t * turns + c] -= .02 * v * (1 - smoothstep(t * step, .02, .11));
     }
     // The kneecap is round, and the limbs on either side cover the rest.
     if (knee) for (let k = 0; k < reach.length; k++) reach[k] *= smoothstep(Math.cos(2 * Math.PI * (k % turns) / turns), .5, .75);

@@ -4,6 +4,7 @@
 // it, and passes the result to the shell, its lining and its trims together.
 // The solve starts from the posed pattern, so it depends on the pose alone.
 import { MathUtils, Matrix3, Matrix4, Vector3 } from 'three';
+import { fittedPositions } from '../garment.mjs';
 import { seatedCloth } from './seated.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
@@ -775,7 +776,7 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
   let bent = 0;
   function settle() {
     palette(figure, matrices);
-    for (const { mesh, ids, at } of under.parts) posePoints(mesh, ids, matrices, under.points, at);
+    for (const { mesh, ids, at } of under.parts) posePoints(mesh, ids, matrices, under.points, at, isSkin(mesh) ? cut.get(mesh) : undefined);
     pose();
     seated = 0;
     bent = smoothstep(sitting(), -.80, -.25);
@@ -1046,7 +1047,11 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), moving 
   return {
     // Keep the pattern as it was cut, before the first pose folds a panel.
     prepare() {
-      if (!cut.size) for (const mesh of figure.lod.flat()) if (isGarment(mesh) || isSkin(mesh)) cut.set(mesh, mesh.geometry.attributes.position.array.slice());
+      if (cut.size) return;
+      for (const mesh of figure.lod.flat()) {
+        if (isSkin(mesh)) cut.set(mesh, fittedPositions(mesh));
+        else if (isGarment(mesh)) cut.set(mesh, mesh.geometry.attributes.position.array.slice());
+      }
     },
     // An open front hangs from two free edges, so it has a net of its own,
     // cut from the pattern with the fronts parted.
