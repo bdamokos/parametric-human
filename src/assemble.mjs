@@ -9,7 +9,7 @@ import { finite, positive } from './math.mjs';
 import { installOptics } from './optics.mjs';
 import { installNails } from './hands/nails.mjs';
 import { installHandRelief } from './hands/relief.mjs';
-import { onFingertip } from './hands/landmarks.mjs';
+import { onFingertip } from './shared/fingertips.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
 import { resolveTargets } from './plugins.mjs';
 import { createPoseBridge } from './pose-bridge.mjs';
@@ -189,7 +189,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       }
     }
     const optics = installOptics(figure, r);
-    installed.push(optics, installNails(figure, r.nails), installHandRelief(figure));
+    installed.push(optics, installNails(figure, r.nails));
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
     // from absolute expressions so repeated downward gaze cannot stack.
     figure.updateOptics = (entry, gaze) => {
@@ -212,13 +212,15 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       if (garments() > worn) clothes.add(hook);
       figure.plugins.set(plugin.id, hook);
     }
+    // Clothes and hair meet the skin as the base has it.
+    installed.push(installHandRelief(figure));
     if (detail.subdivision) {
       const body = lod[0].find(object => object.material.name === asset.materials.skin);
       refinement = refineSkin(body, meta.eyes);
       installed.push(refinement);
     } else if (detail.textures) {
       const body = lod[0].find(object => object.material.name === asset.materials.skin);
-      installed.push(refineSkin(body, undefined, onFingertip(body)));
+      if (body.geometry.attributes.uv) installed.push(refineSkin(body, undefined, onFingertip(body)));
     }
     show(0);
     const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale });

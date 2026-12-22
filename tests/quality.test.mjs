@@ -41,7 +41,9 @@ for (const file of folder ? await readdir(folder) : []) {
     const { resolution, quality } = h.meta.appearance;
     const standard = skin(h), detailed = skin(fine);
     const { position, skinWeight, uv } = detailed.geometry.attributes;
-    assert.equal(detailed.geometry.index.count, 4 * standard.geometry.index.count);
+    // `standard` divides the fingertips only.
+    const { sourceIndex = standard.geometry.index, sourceVertexCount = standard.geometry.attributes.position.count } = standard.geometry.userData;
+    assert.equal(detailed.geometry.index.count, 4 * sourceIndex.count);
     assert.ok(position.count > standard.geometry.attributes.position.count);
     assert.ok(shown(low).every(m => !m.material.map));
     assert.equal(shown(low).length, 2);
@@ -65,7 +67,7 @@ for (const file of folder ? await readdir(folder) : []) {
       assert.ok(Math.abs(sum - 1) < 1e-5);
       detailed.getVertexPosition(i, p);
       assert.ok(Number.isFinite(p.lengthSq()));
-      if (i < standard.geometry.attributes.position.count) {
+      if (i < sourceVertexCount) {
         assert.ok(p.distanceTo(standard.getVertexPosition(i, q)) < 1e-6);
       }
     }

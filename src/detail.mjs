@@ -1,6 +1,7 @@
 import { BackSide, BufferAttribute, BufferGeometry, MeshPhysicalMaterial, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { skinBlender } from './garment.mjs';
+import { split } from './shared/fingertips.mjs';
 import { polishPose } from './studio.mjs';
 
 export function detailSettings(recipe, meta) {
@@ -47,17 +48,6 @@ export function faceMaterial(source, detail) {
     roughness: enamel ? .27 : .39, clearcoat: enamel ? .58 : .38, clearcoatRoughness: .12, ior: enamel ? 1.52 : 1.34,
   });
   return material;
-}
-
-// Divide a triangle at the midpoints of its edges, or -1 where an edge stays
-// whole. Two chosen corners split the one edge between them.
-export function split(a, b, c, midpoint) {
-  const ab = midpoint(a, b), bc = midpoint(b, c), ca = midpoint(c, a);
-  if (ab >= 0 && bc >= 0 && ca >= 0) return [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]];
-  if (ab >= 0) return [[a, ab, c], [ab, b, c]];
-  if (bc >= 0) return [[b, bc, a], [bc, c, a]];
-  if (ca >= 0) return [[c, ca, b], [ca, a, b]];
-  return [[a, b, c]];
 }
 
 // One pass of curved edge subdivision. Keep the original vertices (including

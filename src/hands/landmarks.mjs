@@ -130,17 +130,3 @@ export function nailBeds(surface) {
     return { digit: name, joint, x, y, z, centre, half, base, edge, tip, height, proud, rows: rows.length };
   });
 }
-
-// Whether a vertex belongs to the last link of a digit, where the outline of a
-// round fingertip needs more points than the rest of the body.
-export function onFingertip(mesh) {
-  const { skinIndex, skinWeight } = mesh.geometry.attributes, tips = new Set();
-  mesh.skeleton.bones.forEach((bone, i) => {
-    if (/^(thumb|index|middle|ring|pinky)_03_/.test(bone.name)) tips.add(i);
-  });
-  return i => {
-    let share = 0;
-    for (let k = 0; k < 4; k++) if (tips.has(skinIndex.getComponent(i, k))) share += skinWeight.getComponent(i, k);
-    return share > .4;
-  };
-}

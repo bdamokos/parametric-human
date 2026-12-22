@@ -892,7 +892,7 @@ function field({ color = '#713e31', detail, time, set, draw, hands, path: fit })
   const rehaut = turn([[16, dial], [16.65, 6.75], [16.8, 6.75], [16.8, dial - .2], [16, dial - .2]], around);
   const pinion = turn([[0, dial], [1.05, dial], [1.05, 6.52], [.8, 6.52], [.8, 6.78], [.55, 6.78], [.55, 6.92], [.4, 7], [0, 7]], 24);
 
-  const band = fit({ reach: reach + 1.4, height: -under, width: 18, clearance: .8 });
+  const band = fit({ reach: reach + 1.4, height: -under, width: 18, clearance: .95 });
   const strap = strapOf(band, { width: 18, end: 17, thick: 1.5, thin: 1.5, crown: .1, detail });
   const through = sweep([-1, 1].map(k => padded(9, 1.5, .1).map(([x, z]) => point(x, k * (reach + 1.5), z - under))));
   const leather = [...strap.leather, ...strap.loops, ...set([lay(through, (x, y) => [y / 40, x / 18 + .5])])];

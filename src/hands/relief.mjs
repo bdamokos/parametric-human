@@ -406,14 +406,15 @@ export function installHandRelief(figure) {
     const u = max(0, min(1, (uv.getX(i) - frame.u) / frame.size));
     sheetUv.setXY(i, .5 * (hand + (frame.lean !== frames[0].lean ? 1 - u : u)), (uv.getY(i) - frame.v) / frame.size);
   }
-  const geometry = body.geometry = shareGeometry(source);
+  const geometry = body.geometry = shareGeometry(source), full = source.userData.fullIndex ?? source.index;
+  Object.assign(geometry.userData, source.userData);
   geometry.setAttribute('handSkin', attribute);
   geometry.setAttribute('uv3', sheetUv);
   const bend = new Float32Array(SLOTS), material = body.material, before = material.onBeforeCompile, key = material.customProgramCacheKey();
   // Figures from one base share the map, which is drawn when first needed.
   const picture = () => {
-    let sizes = drawn.get(source.index);
-    if (!sizes) drawn.set(source.index, sizes = new Map());
+    let sizes = drawn.get(full);
+    if (!sizes) drawn.set(full, sizes = new Map());
     if (!sizes.has(size)) sizes.set(size, draw(surfaces[0], frames[0], size));
     return sizes.get(size);
   };

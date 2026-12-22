@@ -2,9 +2,8 @@
 // own skin. The solver bends the joints within their limits until the asked
 // patches meet and nothing else overlaps. Lengths are in metres at bind scale.
 import { Matrix4, Vector3 } from 'three';
-import { split } from '../detail.mjs';
-import { onFingertip } from '../hands/landmarks.mjs';
 import { contactSurfaces } from '../shared/cloth.mjs';
+import { onFingertip, split } from '../shared/fingertips.mjs';
 import { DIGITS, FINGERS, handModel, knuckleRise } from '../shared/hand-model.mjs';
 
 const PALM = DIGITS.length;
