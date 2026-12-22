@@ -387,7 +387,7 @@ const fadeField = field => {
   return { ...field, outline, inside: d => near(d) * steep(d) };
 };
 // Over the temples the hair runs at full tone almost to the line.
-const edged = (d, rim) => rim * (1 + 3 * smoothstep(d.z, .3, .55) * smoothstep(d.y, .12, .36));
+const edged = (d, rim) => rim * (1 + 3 * smoothstep(d.z, .02, .34) * smoothstep(d.y, .1, .34));
 const grade = (d, rim) => smoothstep(rim, .14, .62 + .25 * smoothstep(d.z, .06, .38));
 const fadeBlend = d => smoothstep(d.y + .14 * max(0, d.z), .44, .78);
 // The scissors take over from the clippers higher up, or the top would end in a ledge.
@@ -399,7 +399,8 @@ const fadeSides = {
   roots(i, total, field, height, angle) {
     const around = ceil(sqrt(total * 10)), row = Math.floor(i / around);
     const a = tau * (i % around + .5 * (row % 2) + .64 * angle) / around;
-    return [a, field.outline(a) + (1.3 - .75 * smoothstep(cos(a), -.2, .5)) * ((row + height) / ceil(total / around)) ** 1.1];
+    const low = field.outline(a);
+    return [a, low + max(1.3 - .75 * smoothstep(cos(a), -.2, .5), .86 - low) * ((row + height) / ceil(total / around)) ** 1.1];
   },
   // Shorter stubble is part of the follicle layer.
   length: (d, rim) => .86 + 8.6 * grade(d, edged(d, rim)),
