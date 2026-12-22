@@ -69,11 +69,11 @@ Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switche
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `afro` | Rounded afro | – | 105,700 | 118,100 | 14,400 | 31,700 | 5,600 |
-| `short_curls` | Short tapered curls | – | 113,100 | 127,900 | 15,200 | 31,300 | 5,500 |
+| `short_curls` | Short tapered curls | – | 109,500 | 124,300 | 14,800 | 31,300 | 5,500 |
 | `twist_out` | Twist-out | – | 103,100 | 115,800 | 10,700 | 31,700 | 5,600 |
-| `curly_bob` | Curly bob | `curly` | 55,500 | 64,800 | 10,100 | 79,500 | 17,400 |
-| `long_curls` | Long ringlets | `curly` | 111,100 | 120,400 | 16,200 | 166,100 | 32,600 |
-| `locs` | Shoulder-length locs | `coily` | 109,400 | 109,400 | 15,500 | 61,400 | 9,400 |
+| `curly_bob` | Curly bob | `curly` | 55,300 | 64,600 | 10,000 | 79,500 | 17,400 |
+| `long_curls` | Long ringlets | `curly` | 110,800 | 119,100 | 16,200 | 166,100 | 32,600 |
+| `locs` | Shoulder-length locs | `coily` | 109,400 | 108,200 | 15,500 | 61,400 | 9,400 |
 
 ### Updos, tails and braids
 
@@ -107,7 +107,7 @@ The vertex colours carry the shading of the strands and their backing for render
 
 ## Follicles
 
-[A layer on the scalp](../src/hair/scalp.mjs) draws the roots and the shortest hair on the skin itself. It fades a clipper cut from bare skin to full tone, softens the hairline and darkens the skin that a parting or the space between locs shows. Up close it resolves into single hairs that run out of the whorl. At a distance it becomes a smooth tone. The layer lies 0.15 mm off the triangles of the body, so it follows every pose and expression, and costs one more pass over the head. Exports and offline renderers draw it as an ordinary transparent surface: its density is the alpha of the texture times that of the vertex colour. It exists where the [skin](levels.md) is at least `mapped`.
+[A layer on the scalp](../src/hair/scalp.mjs) draws the roots and the shortest hair on the skin itself. It fades a clipper cut from bare skin to full tone, softens the hairline and darkens the skin that a parting or the space between locs shows. Up close it resolves into single hairs that run out of the whorl. At a distance it becomes a smooth tone. The layer lies 0.15 mm off the triangles of the body, so it follows every pose and expression, and costs one more pass over the head. Exports and offline renderers draw it as an ordinary transparent surface: its density is the alpha of the texture times that of the vertex colour. It exists wherever the hair has [cards](levels.md).
 
 A style chooses the share of the skin its roots cover with the `follicles` option of `defineStyle`.
 
