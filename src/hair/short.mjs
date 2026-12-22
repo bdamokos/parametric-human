@@ -308,7 +308,7 @@ function tufts(hair, field, low, count, course, size, key, feather = 5) {
 
 // A style is a coat over a shell: `length`, `volume` and `flow` over the
 // scalp and the softness of the hairline. Fine hairs cross the outline,
-// `wisps` loose ones lift off the surface, and `free` adds loose locks.
+// thinned by `hem`, `wisps` loose ones lift off the surface, and `free` adds loose locks.
 function cut({ field: reshape = field => field, ...spec }) {
   const build = ({ crown, lengths, fit, low, studio, figure }) => {
     const field = reshape(skinField(figure, fit, spec.seed)), volume = (d, rim) => spec.volume(d, rim) * crowned(d);
@@ -327,7 +327,7 @@ function cut({ field: reshape = field => field, ...spec }) {
     // Fine short hairs along the outline, sparser the further out they root.
     coat(crown, field, low, studio, {
       ...spec, count: down / .13, seed: spec.seed + 1, margin: .045, strands: () => 1, even: .8, layers: [.5, .9], flick: () => 1.5,
-      density: (d, rim) => +(rim < .09),
+      density: (d, rim) => +(rim < .09) * (spec.hem?.(d) ?? 1),
       length: (d, rim) => min(length(d, rim), 5 + 9 * smoothstep(rim, -.045, .09)),
       volume: (d, rim) => min(volume(d, rim), 2.5), lift: () => .5, width: () => 2.4,
       lane: (d, rim, i) => rim < .05 || i % 3 ? 3 : 2,
@@ -338,7 +338,7 @@ function cut({ field: reshape = field => field, ...spec }) {
     if (!spec.bare) fringe(crown, fit, low, {
       seed: spec.seed + 3, clip: { field, length }, flyaways: false,
       bands: { brow: [0, front - .34], sideburn: [front - .34, front - .13],
-        ear: [front, back + .05], nape: [back + .18, PI] },
+        ear: [front, back + .05], ...(!spec.hem && { nape: [back + .18, PI] }) },
     });
     // Loose hairs over the surface break the silhouette and the parting.
     coat(crown, field, low, studio, {
@@ -446,12 +446,12 @@ const fade = cut({
 const texturedCrop = cut({
   count: 5200, seed: 59, stray: .5, even: .5, wisps: 420, down: 900,
   // The nape is graduated down to stubble.
-  taper: .24, edge: a => .15 + .2 * smoothstep(-cos(a), .3, .8),
+  taper: .24, hem: d => 1 - .9 * nape(d), edge: a => .15 + .2 * smoothstep(-cos(a), .3, .8),
   cover: field => {
     const cover = hairlineCover(field.outline);
     return Object.assign(d => cover(d) * lerp(1, .3 + .7 * smoothstep(field.inside(d), 0, .22), nape(d)), cover);
   },
-  density: (d, rim) => (1 - .5 * top(d)) * lerp(1, .06 + .94 * smoothstep(rim, 0, .3), nape(d)),
+  density: (d, rim) => (1 - .5 * top(d)) * lerp(1, .02 + .98 * smoothstep(rim, 0, .36) ** 2, nape(d)),
   length: (d, rim) => lerp(tapered(rim, lerp(6, 2, nape(d)), 17), 36 + 5 * sin(9 * d.x + 7 * d.z), blend(d)),
   volume: (d, rim) => lerp(1 + .25 * tapered(rim, 6, 17), 9 - 2 * front(d), blend(d)),
   lift: d => lerp(.5, .6, top(d)),
