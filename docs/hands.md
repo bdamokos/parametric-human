@@ -84,7 +84,7 @@ A place is `<digit>.<link>.<face>` with links `proximal`, `middle` and `distal` 
 
 ## Prepared handshapes
 
-The angles of the library, the resting hand and bars of 12 to 84 mm are fitted to the skin of the two bases and stored in `src/shared/handshape-angles.mjs`. A named handshape, a `pinch` or a `cylinder` therefore poses at once. A figure with other finger lengths takes the angles of the more similar base. After changing the hands of a base, or a handshape, run:
+The angles of the library, the resting hand and bars of 12 to 84 mm are fitted to the skin of the two bases and stored in `src/shared/handshape-angles.mjs`. A named handshape, a `pinch` or a `cylinder` therefore poses at once. A body with other finger lengths or more flesh starts from the more similar base, and its fingers move until its own skin has room and the pads of a pinch meet. That takes about 0.2 s for each hand, once. Fingers that touch nothing also give way to rings. After changing the hands of a base, or a handshape, run:
 
 ```sh
 npm run handshapes
@@ -96,15 +96,19 @@ A solved grip closes on the object the first time it is used, in 30 to 80 ms. Ea
 
 The palm has raised pads at the root of the thumb, along the little finger and between the knuckles, with a hollow in the middle. The three main creases, the folds where fingers leave the palm, the folds on both sides of every joint, tendons and veins are drawn on the hand itself, in millimetres from its joints, so they fit both bases.
 
-The folds follow the pose. The creases of the palm and the insides of the joints deepen as the hand closes. The oval folds over a knuckle are pulled smooth, and the tendons sink between the rising knuckles.
+The folds follow the joints, whether a pose, a handshape, a grip or your own code turned them. The creases of the palm and the insides of the joints deepen as the hand closes. The oval folds over a knuckle are pulled smooth, and the tendons sink between the rising knuckles.
 
-From `standard` up, the skin over a bent joint follows a curve, not the straight line between two points of the base. It is brought up to date with the matrices of the scene, whoever turned the joints, and only when a joint of the hand has moved. A finger keeps its full thickness at its root when it bends.
+From `body: 'round'` up, the skin over a bent joint follows a curve, not the straight line between two points of the base. It is brought up to date with the matrices of the scene, whoever turned the joints, and only when a joint of the hand has moved. A finger keeps its full thickness at its root when it bends.
 
-| Level | Adds | Smallest feature |
+| Part and step | Adds | Smallest feature |
 | --- | --- | --- |
-| `low` | Skin colour only | 5 mm |
-| `standard` | Folds, creases, tendons, nail plates, a finer mesh, shade between digits | 0.4 mm |
-| `studio` | Ridges of the finger pads, finer plates | 0.25 mm |
+| `skin: 'plain'` | Skin colour only | 5 mm |
+| `skin: 'mapped'` | Folds, creases, tendons, nail plates, shade between digits | 0.4 mm |
+| `skin: 'layered'` | Ridges of the finger pads | 0.25 mm |
+| `body: 'round'` | A finer mesh over the hand | |
+| `body: 'smooth'` | Finer nail plates | |
+
+[Levels](levels.md) picks the steps. The folds and creases are drawn once for each base and size, when a figure first needs them. That takes about 1 s for `mapped` and 3 s for `layered`. A close-up of one hand at 1080² then costs the graphics card about 4 ms more a frame with `mapped` skin and 5 ms with `layered` skin, measured on an Intel Arc of a Core Ultra 9 185H.
 
 No two folds of a hand have the same reach, slant or depth, and the lines of the palm branch, swell and fade out. The fingers and the palm also shade each other. Every link counts as a capsule on its bone, so the inside of a fist is dark at any pose and under any light, without a bake.
 

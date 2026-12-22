@@ -34,9 +34,11 @@ function pads(figure) {
     let j = 0;
     for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, j)) j = k;
     const name = mesh.skeleton.bones[skinIndex.getComponent(i, j)].name;
-    if (!/^(thumb|index|middle|ring|pinky)_03_/.test(name)) continue;
-    if (!byBone.has(name)) byBone.set(name, []);
-    byBone.get(name).push(i);
+    const root = /^(?:hand|index_01(?:_half|_pad)?)_([lr])$/.exec(name);
+    if (!root && !/^(thumb|index|middle|ring|pinky)_03_/.test(name)) continue;
+    const key = root ? 'root_' + root[1] : name;
+    if (!byBone.has(key)) byBone.set(key, []);
+    byBone.get(key).push(i);
   }
   // `rise(p)` tells how far the surface stands out along the normal at a point.
   function support(name, normal, rise) {
@@ -54,6 +56,11 @@ function pads(figure) {
     if (!Number.isFinite(distance)) throw RangeError('Missing distal skin for ' + name);
     return best;
   }
+  // Every point of the skin round the root of an index finger.
+  support.root = (suffix, visit) => {
+    const p = V();
+    for (const i of byBone.get('root' + suffix) ?? []) visit(mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld));
+  };
   skinCache.set(mesh, support);
   return support;
 }
@@ -319,8 +326,25 @@ function alignFinger(chain, hinge, directions, digit) {
 
 // During filming the little finger carries the lower rail and the thumb
 // rests beside the controls. With two hands the thumbs oppose the indices.
-// Keep the centre of the viewfinder clear.
+// Keep the centre of the viewfinder clear. The root of the index finger lies
+// beside the end of the phone, as far out as the hand is thick.
 function cameraGrip(ctx, side, goal) {
+  let grip, clear = 0;
+  for (let round = 0; round < 3; round++) {
+    grip = holdCamera(ctx, side, goal, clear);
+    const { centre, axis, half, phone, support } = ctx, out = axis(signOf(side), 0, 0), up = axis(0, 1, 0), near = axis(0, 0, 1);
+    let sunk = 0;
+    support.root('_' + side[0], p => {
+      p.sub(centre);
+      if (Math.abs(p.dot(up)) < phone.width / 2 && Math.abs(p.dot(near)) < phone.depth / 2 + 0.0004) sunk = Math.max(sunk, half - p.dot(out));
+    });
+    if (sunk <= 0) break;
+    clear += sunk + 0.0001;
+  }
+  return grip;
+}
+
+function holdCamera(ctx, side, goal, clear) {
   const { figure, axis, centre, support, half, phone, filming } = ctx;
   const brace = side === 'left' && !filming;
   const { skeleton, bones } = figure,
@@ -337,8 +361,8 @@ function cameraGrip(ctx, side, goal) {
       .addScaledVector(axis(0, 1, 0), y)
       .addScaledVector(axis(0, 0, 1), z);
   const knuckle = filming
-    ? local(half + 0.0226, phone.width / 2 - 0.002, -0.0118)
-    : local(half + 0.0207, phone.width / 2 + 0.0005, s < 0 ? -0.0009 : -0.0024);
+    ? local(half + 0.0226 + clear, phone.width / 2 - 0.002, -0.0118)
+    : local(half + 0.0207 + clear, phone.width / 2 + 0.0005, s < 0 ? -0.0009 : -0.0024);
   const position = knuckle.clone().addScaledVector(dir, -size);
   let arm;
   for (let i = 0; i < 3; i++) {
