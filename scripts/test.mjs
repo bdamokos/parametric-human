@@ -26,7 +26,8 @@ const { values: flags, positionals: [mode, ...words] } = parseArgs({ allowPositi
 const bases = mode === 'fast' ? '' : resolve(flags.bases ?? process.env.HUMAN_BASES ?? '') === resolve('') ? '' : resolve(flags.bases ?? process.env.HUMAN_BASES);
 const store = process.env.HUMAN_TEST_CACHE ?? join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'parametric-human-tests');
 const code = new Code(root), timings = existsSync(here('tests/timings.json')) ? JSON.parse(readFileSync(here('tests/timings.json'), 'utf8')) : {};
-const SLOW = 2, LONG = 15; // Seconds: left out of `npm test`; long enough for a process of its own.
+// Seconds on a free core. From QUICK on, `npm test` leaves a test out; from LONG on, it gets a process of its own.
+const QUICK = .5, LONG = 15;
 
 // Passes only count on the same kind of machine, packages and settings.
 const { HUMAN_BASES, HUMAN_TEST_CACHE, ...settings } = Object.fromEntries(Object.entries(process.env).filter(([name]) => /^(HUMAN_|BLENDER$)/.test(name)));
@@ -36,7 +37,7 @@ const setting = [process.version.split('.')[0], process.arch, digest(readFileSyn
 const quoted = names => '^(?:' + names.map(name => name.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')).join('|') + ')$';
 function unitsOf(file) {
   const slow = timings[file]?.slow ?? {}, over = limit => Object.keys(slow).filter(name => slow[name] >= limit).sort();
-  if (mode === 'fast') return [{ file, skip: words.length ? [] : over(SLOW) }];
+  if (mode === 'fast') return [{ file, skip: words.length ? [] : over(QUICK) }];
   return [{ file, skip: over(LONG) }, ...over(LONG).map(only => ({ file, only }))];
 }
 const idOf = unit => unit.file + (unit.only ? ' › ' + unit.only : unit.skip.length ? ' without ' + digest(unit.skip.join()) : '');
@@ -92,7 +93,7 @@ function run(unit) {
       const lines = existsSync(out + '.lines') ? readFileSync(out + '.lines', 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
       const failed = lines.filter(line => line.failed), result = { unit, seconds: (Date.now() - from) / 1000, tests: lines.filter(line => !line.nesting).map(({ name, seconds, skipped, failed }) => ({ name, seconds, skipped, failed })), failed };
       if (status && !failed.length) failed.push({ name: file, message: `stopped with ${signal ?? 'status ' + status}\n` + errors });
-      if (!status && !signal) Object.assign(result, traced(unit, JSON.parse(readFileSync(out + '.trace', 'utf8')), result));
+      if (existsSync(out + '.trace')) Object.assign(result, traced(unit, JSON.parse(readFileSync(out + '.trace', 'utf8')), result));
       for (const kind of ['.lines', '.trace', '.known']) rmSync(out + kind, { force: true });
       done(result);
     });
@@ -168,7 +169,7 @@ function record(all) {
   const next = {};
   for (const { unit: { file, only }, pass } of all.filter(item => item.pass)) {
     const entry = next[file] ??= { seconds: 0, memory: 0, slow: {}, clock: [] };
-    for (const { name, seconds } of pass.tests) { entry.seconds += seconds; if (seconds >= SLOW) entry.slow[name] = Math.round(seconds); }
+    for (const { name, seconds } of pass.tests) { entry.seconds += seconds; if (seconds >= QUICK) entry.slow[name] = seconds < LONG ? Number(seconds.toFixed(1)) : Math.round(seconds); }
     entry.memory = Math.max(entry.memory, pass.memory);
     if (pass.clock) entry.clock.push(only ?? '');
   }
@@ -233,7 +234,7 @@ if (mode === 'run') {
   // Growth is watched here: what costs clearly more than tests/timings.json says, and what slows `npm test`.
   const took = results.flatMap(({ unit, tests }) => tests.map(({ name, seconds }) => ({ unit, name, seconds })));
   if (mode === 'fast' && !words.length) {
-    const heavy = took.filter(({ seconds }) => seconds > 2 * SLOW).sort((a, b) => b.seconds - a.seconds).slice(0, 5);
+    const heavy = took.filter(({ seconds }) => seconds > 10 * QUICK).sort((a, b) => b.seconds - a.seconds).slice(0, 5);
     if (heavy.length) console.log(`\nSlow for npm test:\n  ${heavy.map(({ unit, name, seconds }) => `${minutes(seconds)}  ${unit.file} › ${name}`).join('\n  ')}`);
   }
   if (mode === 'all' && Object.keys(timings).length) {
