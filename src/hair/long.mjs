@@ -3,9 +3,8 @@
 // measured shoulders, back and chest, a little off the skin.
 import { CatmullRomCurve3, MathUtils } from 'three';
 import { contract } from '../contract.mjs';
-import { fittedPositions } from '../garment.mjs';
 import { generator } from '../strands.mjs';
-import { cap, carriers, defineStyle, fringeBands, hairlineHeight, lock, meander, temple, v } from './kit.mjs';
+import { cap, carriers, defineStyle, fringeBands, hairlineHeight, lock, meander, restingPositions, temple, v } from './kit.mjs';
 
 const { sin, cos, abs, sqrt, exp, max, min, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
 const cell = 40, bodies = new WeakMap();
@@ -22,7 +21,7 @@ function measure(figure, fit) {
   // One table of vertices with their normals per surface.
   const surfaces = figure.lod[0].filter(mesh => mesh.isSkinnedMesh && (mesh.material.name === contract.asset.materials.skin || mesh.material.name.startsWith('Garment_')));
   const layers = surfaces.map(mesh => {
-    const points = fittedPositions(mesh), count = points.length / 3, bare = mesh.material.name === contract.asset.materials.skin, cells = new Map();
+    const points = restingPositions(figure, mesh), count = points.length / 3, bare = mesh.material.name === contract.asset.materials.skin, cells = new Map();
     const index = (mesh.geometry.userData.fullIndex ?? mesh.geometry.index)?.array ?? Uint32Array.from({ length: count }, (_, i) => i);
     const at = Array.from({ length: count }, (_, i) => v().fromArray(points, 3 * i).sub(fit.origin).multiplyScalar(1000));
     const normals = at.map(() => v(0, 0, 0));
@@ -138,8 +137,9 @@ function measure(figure, fit) {
 // grid of averages. Hair that hangs free follows the spine.
 function riding(figure, fit) {
   const skin = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);
-  const points = fittedPositions(skin), { skinIndex, skinWeight } = skin.geometry.attributes, pitch = 16, reach = 44, n = carriers.length;
-  const slots = figure.skeleton.bones.map(bone => max(0, carriers.findIndex(name => figure.bones[name] === bone)));
+  const points = restingPositions(figure, skin), { skinIndex, skinWeight } = skin.geometry.attributes, pitch = 16, reach = 44, n = carriers.length;
+  // An arm turns the skin by its joint too far for hair to follow.
+  const slots = figure.skeleton.bones.map(bone => max(0, carriers.indexOf(bone.name.replace(/^upperarm(_half)?_/, 'clavicle_'))));
   const nodes = new Map(), key = (i, j, k) => (i * 512 + j) * 512 + k, p = v();
   for (let i = 0; i < points.length / 3; i++) {
     p.fromArray(points, 3 * i).sub(fit.origin).multiplyScalar(1000);

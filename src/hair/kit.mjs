@@ -3,7 +3,7 @@
 // Patterns use millimetres in the fitted head socket. Only the free ends that
 // reach the shoulders need a skin.
 import {
-  BufferGeometry, Float32BufferAttribute, MathUtils, Mesh,
+  BufferGeometry, Float32BufferAttribute, MathUtils, Mesh, Quaternion,
   SkinnedMesh, Uint16BufferAttribute, Vector3,
 } from 'three';
 import { contract } from '../contract.mjs';
@@ -198,9 +198,39 @@ export function backWeight(x, y, z) {
   return smoothstep(-y, 38 - backShare * 38, 169 - backShare * 18);
 }
 
+// The fitted surface of a mesh with the arms hanging at the sides. Assets are
+// bound with the arms out, and the shoulders swell by over a centimetre as the
+// arms come down.
+const swings = new WeakMap();
+export function restingPositions(figure, mesh) {
+  const bound = fittedPositions(mesh), points = Float32Array.from(bound), { skinIndex, skinWeight } = mesh.geometry.attributes, { bones, boneInverses } = figure.skeleton;
+  if (!swings.has(figure.skeleton)) {
+    const at = name => new Vector3().setFromMatrixPosition(boneInverses[bones.indexOf(figure.bones[name])].clone().invert());
+    swings.set(figure.skeleton, new Map(['l', 'r'].flatMap(side => {
+      const joint = at('upperarm_' + side), arm = at('lowerarm_' + side).sub(joint).normalize();
+      const turn = new Quaternion().setFromUnitVectors(arm, v(.14 * Math.sign(arm.x), -1, 0).normalize());
+      return ['upperarm_' + side, 'upperarm_half_' + side].map((name, k) =>
+        [bones.indexOf(figure.bones[name]), { joint, turn: k ? new Quaternion().slerp(turn, contract.skeleton.helpers[name].share) : turn }]);
+    })));
+  }
+  const swing = swings.get(figure.skeleton), p = v();
+  for (let i = 0; i < skinIndex.count; i++) for (let k = 0; k < 4; k++) {
+    const arm = swing.get(skinIndex.getComponent(i, k)), w = skinWeight.getComponent(i, k);
+    if (!arm || !w) continue;
+    // Each share moves the point from where it was bound.
+    p.fromArray(bound, 3 * i).sub(arm.joint);
+    const { x, y, z } = p;
+    p.applyQuaternion(arm.turn);
+    points[3 * i] += w * (p.x - x);
+    points[3 * i + 1] += w * (p.y - y);
+    points[3 * i + 2] += w * (p.z - z);
+  }
+  return points;
+}
+
 // The joints that carry hair where it lies on the body. A weight rule returns
 // the share of the first, or a share for each. The head keeps the rest.
-export const carriers = ['spine_03', 'clavicle_l', 'clavicle_r', 'upperarm_l', 'upperarm_r', 'upperarm_half_l', 'upperarm_half_r', 'neck_01'];
+export const carriers = ['spine_03', 'clavicle_l', 'clavicle_r', 'neck_01'];
 
 // Millimetres in the head frame become metres in the head socket, or, with a
 // weight rule, a skin shared between the head and the carriers. `normals` and
