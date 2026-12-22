@@ -75,7 +75,7 @@ function looseArms(vary, share, push, breath) {
   return arms;
 }
 
-export function createIdleLife({ seed = 0, legLength = .82, legs = legLength, restlessness = 1.8, fastest = Infinity, seekable = false } = {}) {
+export function createIdleLife({ seed = 0, legLength = .82, legs = legLength, restlessness = 1.8, habit = 0, fastest = Infinity, seekable = false } = {}) {
   const length = typeof legs === 'object' ? legs.thigh + legs.shank : legs;
   if (finite(length) <= 0) throw RangeError('Expected positive leg length in metres');
   // Weight moves with the feet's distance. A bare length gets a small shift.
@@ -135,7 +135,7 @@ export function createIdleLife({ seed = 0, legLength = .82, legs = legLength, re
     if (stance && standing(pose)) {
       // The hips only move over legs that nobody else is using.
       const free = still * (1 - Math.max(...['root', ...swayed].map(name => owned(name))));
-      const { load, moving } = sampleStance(t, { seed, restlessness }), drift = samplePosturalSway(t, { seed, fastest });
+      const { load, moving } = sampleStance(t, { seed, restlessness, habit }), drift = samplePosturalSway(t, { seed, fastest });
       const weight = free * load;
       lean.x = stride * weight + free * (drift.x - .9 * hips.x);
       lean.z = free * (drift.z - .9 * hips.z - .006 * moving);
@@ -145,7 +145,7 @@ export function createIdleLife({ seed = 0, legLength = .82, legs = legLength, re
         // feet and the shoulders slope against the hips.
         const list = -5.5 * weight - free * 40 * hips.x, round = 2.6 * weight + free * 2 * hips.turn;
         hipped = { lean: free * (.3 * vary(93, .05, .8) + .5 * moving), side: list, twist: round };
-        const earlier = k => sampleStance(t - k * LATE, { seed, restlessness }).load;
+        const earlier = k => sampleStance(t - k * LATE, { seed, restlessness, habit }).load;
         const after = free * earlier(1), push = free * stride * (load - 2 * earlier(1) + earlier(2)) / (LATE * LATE * 9.81);
         trunk.bend = -9 * after;
         trunk.side = .4 * after;

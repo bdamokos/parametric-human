@@ -404,7 +404,7 @@ function nosePad(face, side, x, y, [long, wide, thick], gap = .25) {
   const b = point(0, 1, 0).addScaledVector(out, -out.y).normalize(), a = b.clone().cross(out);
   const centre = point(x, y, max(z(x, y), 0)).addScaledVector(out, thick);
   // Each move slides the pad over the curve of the nose, so measure again.
-  for (let pass = 0; pass < 4; pass++) {
+  for (let pass = 0; pass < 10; pass++) {
     let sink = -Infinity;
     for (let i = 0; i < 24; i++) for (const r of [0, .3, .6, .8, .93, 1]) {
       const q = centre.clone().addScaledVector(a, r * wide * cos(tau * i / 24)).addScaledVector(b, r * long * sin(tau * i / 24))

@@ -24,6 +24,8 @@ const REPORTED = ['headLength', 'headBreadth', 'eyeHeight', 'weight'];
 // Finer than the skin mesh and the soft parts of a body can be read, a small
 // tolerance would only outweigh the others.
 const FINEST = .004, MASS = .5;
+// How near the dimensions named first should come.
+const CLOSE = .001;
 
 // Where dimensions pull against each other, designers ask for these first.
 const FIRST = { stature: 2, sittingHeight: 2, eyeHeightSitting: 1.5, thumbTipReach: 2, poplitealHeight: 1.3, waistCircumference: 2, trochanterionHeight: .4 };
@@ -55,7 +57,7 @@ const bounds = [[.8, 1.25], ...FREE.map(([segment, axes]) => segment === 'neck' 
 
 // Fat and lean change the shape and not only the size. These are the identity
 // targets along the way from thin to heavy, by step.
-const flesh = step => ({ weight: Math.min(Math.max(step, -1), 1), body_fat_soft: Math.min(Math.max(step - 1, 0), 1), face_soft: .6 * Math.min(Math.max(step - 1, 0), 1) });
+const flesh = step => ({ weight: Math.min(Math.max(step, -1), 1), body_fat_soft: Math.min(Math.max(step - 1, 0), 1), face_soft: .3 * Math.min(Math.max(step - 1, 0), 1) });
 const STEPS = [-1, 0, 1, 2];
 
 // One more change: how much the hips stand out from the waist.
@@ -131,7 +133,11 @@ export function fitPerson(base, { age, dimensions }, { posture = 'any', first = 
     .filter(([, v]) => v).map(([name, v]) => [name, +v.toFixed(3)]));
 
   const n = COUNT, local = slope.map(row => Float64Array.from(row));
-  const tolerance = name => (name === 'bmi' ? MASS : Math.max(TOLERANCE[name], FINEST)) / (first.includes(name) ? 6.5 : FIRST[name] ?? 1) * (aside.has(name) && !first.includes(name) ? 5 : 1);
+  const tolerance = name => {
+    const usual = name === 'bmi' ? MASS : Math.max(TOLERANCE[name], FINEST);
+    if (first.includes(name)) return name === 'bmi' ? usual / 6.5 : Math.min(usual / 6.5, CLOSE);
+    return usual / (FIRST[name] ?? 1) * (aside.has(name) ? 5 : 1);
+  };
   let theta = new Float64Array(n), last, best;
   for (let round = 0; round <= steps; round++) {
     const recipe = recipeOf(theta, morphs), measured = measure(base, recipe);
