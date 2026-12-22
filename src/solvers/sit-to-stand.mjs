@@ -147,8 +147,8 @@ function drapeFingers(skeleton, side, surface, rail, correct, length) {
   let palmGap;
   for (let k = 0; k < 12; k++) {
     const directions = angles.flatMap((angle, i) => [0, 1, 2].map(j => {
-      const flex = (j ? angle : Math.min(angle, rests[i])) + (i ? [0, 9, 14][j] : [-4, 6, 14][j]) * degree;
-      const spread = dir * (i ? (i - 2) * .045 : -[.95, .49, .21][j]);
+      const flex = (j ? angle : Math.min(angle, rests[i])) + (i ? [0, 16, 24][j] : [-4, 8, 18][j]) * degree;
+      const spread = dir * (i ? (i - 2) * .02 : -[.56, .28, .08][j]);
       return [Math.sin(spread) * Math.cos(flex), -Math.sin(flex), Math.cos(spread) * Math.cos(flex)];
     }));
     solveFingerGrasp(skeleton, side, { type: 'opposed', directions });
@@ -218,7 +218,7 @@ function supportHand(skeleton, rig, side, plan, motion, body) {
     const tangent = rail ? forward : knee.clone().sub(hip).normalize();
     const normal = Y.clone().projectOnPlane(tangent).normalize();
     const target = rail ? plan.armrests[side].clone().addScaledVector(forward, -.055 * L)
-      : hip.clone().lerp(knee, .46).addScaledVector(across, .003 * L);
+      : hip.clone().lerp(knee, .46);
     // Keep the intended support on the rail as the rising shoulder
     // moves beyond it. The arm is clamped only in the final reach.
     let position;
@@ -227,7 +227,9 @@ function supportHand(skeleton, rig, side, plan, motion, body) {
     const depth = surface(target);
     target.addScaledVector(normal, .027 * L - (Number.isFinite(depth) ? depth : -.105 * L));
     const palm = palmFrame(arm.hand, tangent, normal.clone().negate());
-    if (!rail) palm.premultiply(rotation(across, dir * .177)).premultiply(rotation(tangent, -dir * .212));
+    // The hand lies a little across the thigh, so the fingers close over its
+    // inner side.
+    if (!rail) palm.premultiply(rotation(normal, -dir * .42)).premultiply(rotation(across, dir * .177)).premultiply(rotation(tangent, -dir * .212));
     position = reach(chain, target, palm, 0);
     const correct = () => {
       let gap = patchGap(skeleton, side[0], surface);
