@@ -103,6 +103,8 @@ function phase(plan, time, rig) {
   // Nobody vaults out of or into standing still.
   const vault = initiating ? 0 : blend(Math.min(reach(prev), reach(step)), Math.min(reach(step), reach(steps[i + 1])), u);
   center.addScaledVector(Z.clone().applyQuaternion(face(yaw)), .108 * advance + .021 * Math.min(1, gait.pace ** -1.5) * Math.sin(2 * Math.PI * (t + .05)) * vault);
+  // Hands that push or pull take the hips ahead of the feet, or behind them.
+  if (a.press || b.press) center.addScaledVector(Z.clone().applyQuaternion(face(yaw)), blend(a.press ?? 0, b.press ?? 0, smooth(progress)));
   const drive = blend(Math.abs(a.twist), Math.abs(b.twist), u);
   const stance = -sign(step.side);
   const p = { step, t, time, prev, next: steps[i + 1], center, yaw, gait: mixGait(a.gait ?? gait, b.gait, u), drive,
@@ -458,6 +460,13 @@ function poseUpper(rig, plan, p, orient) {
     setWorld(arm.hand, frame);
   }
   return chestYaw;
+}
+
+// Where the hips travel, without posing anything.
+export function sampleHips(skeleton, plan, t) {
+  const rig = walkingRig(skeleton, plan), time = clamp(t, 0, plan.duration), frame = frameAt(rig, plan, time);
+  body(rig, plan, frame);
+  return { position: frame.center, yaw: frame.p.yaw };
 }
 
 export function evaluateLocomotionPose(skeleton, plan, t) {
