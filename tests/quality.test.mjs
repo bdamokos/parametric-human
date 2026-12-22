@@ -25,6 +25,15 @@ test('levels and pinned steps select the rendered surfaces', () => {
   mixed.dispose();
 });
 
+test('clothes and their order leave the rounded head alone', () => {
+  const base = syntheticHuman(), wardrobe = ['long_sleeve', 'jacket'];
+  const [bare, ...dressed] = [[], wardrobe, wardrobe.toReversed()].map(worn => assembleHuman(base, { level: 'live', wardrobe: worn }));
+  const whole = human => (skin(human).geometry.userData.fullPosition ?? skin(human).geometry.attributes.position).array;
+  // Compared by hand: assert needs gigabytes to print how long arrays differ.
+  for (const human of dressed) assert.ok(whole(human).length === whole(bare).length && whole(human).every((v, i) => v === whole(bare)[i]));
+  for (const human of [bare, ...dressed]) human.dispose();
+});
+
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;

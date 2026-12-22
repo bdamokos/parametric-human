@@ -61,15 +61,16 @@ const averages = {}, known = (id, part) => costs.items[id] ?? (averages[part] ??
 // whole figure is drawn with its light meshes.
 function expected(recipe) {
   const pieces = piecesOf(recipe);
-  return (part, at, coarse) => {
+  return (part, at, coarse, settled) => {
     const { steps, work = {} } = parts.get(part), row = work[steps[at]] ?? {}, list = pieces[part], shine = coarse && part !== 'body' ? costs.light : 1;
     if (part === 'motion') return { hook: row.hook + (at ? Object.entries(pieces).reduce((sum, [kind, ids]) => sum + ids.reduce((more, id) => more + known(id, kind).hook, 0), 0) : 0) };
     if (!list) return coarse && part !== 'body' ? { fill: (row.fill ?? 0) * shine } : row;
-    const out = { draws: 0, vertices: 0, fill: (row.fill ?? 0) * shine * list.length };
+    const out = { draws: 0, vertices: 0, fill: (row.fill ?? 0) * shine * list.length, hook: 0 };
     for (const id of list) {
-      const { light, steps: each } = known(id, part), [draws, vertices] = coarse ? light : each[Math.min(at, each.length - 1)];
+      const { light, steps: each } = known(id, part), [draws, vertices, fit = 0] = coarse ? light : each[Math.min(at, each.length - 1)];
       out.draws += draws;
       out.vertices += vertices;
+      if (settled) out.hook += fit;
     }
     return out;
   };
@@ -111,7 +112,7 @@ export function plan(level = 'live', { recipe, device = costs.device, ceiling = 
       if (steps[chosen[part]] !== pins[part]) skipped.push({ part, step: pins[part], reason: ceiling[part].reason });
     }
   }
-  const price = (part, steps = chosen) => timeOf(work(part, steps[part], !steps.body), clock, budget.pixels);
+  const price = (part, steps = chosen) => timeOf(work(part, steps[part], !steps.body, steps.motion > 0), clock, budget.pixels);
   const spend = steps => Object.keys(steps).reduce((sum, part) => sum + price(part, steps), 0);
   if (!budget.ms) for (const part in top) chosen[part] = top[part];
   else for (;;) {

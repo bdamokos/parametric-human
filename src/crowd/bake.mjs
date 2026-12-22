@@ -3,7 +3,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { bakeAtlas, compress, stopper } from './atlas.mjs';
 import { unwrap } from './charts.mjs';
-import { fitter, follow, freeJoints } from './motion.mjs';
+import { fitter, follow, freeJoints, shareAnew } from './motion.mjs';
 import { tipsify } from './order.mjs';
 import { createRays } from './rays.mjs';
 import { shell, vertexNormals } from './shell.mjs';
@@ -172,8 +172,13 @@ export function bakePerson(human, { reference = openPose, levels = crowdLevels, 
   };
   const surface = { index: source.index, position: source.position.map((v, i) => (Number.isNaN(rest[i]) ? v : rest[i])) };
   const count = own + freeJoints(surface, frames.map(f => f.target), weights, limit, own, solve, leads);
+  let solved = frames.length ? solve(count) : [];
+  for (let pass = 0; pass < 3 && frames.length; pass++) {
+    shareAnew(surface, frames.map(f => f.target), solved, weights, limit, count);
+    solved = solve(count);
+  }
   spread(weights, limit, source, Array.from(all).filter(v => Number.isNaN(rest[3 * v])));
-  const solved = frames.length ? solve(count) : [], recorded = {};
+  const recorded = {};
   for (const [name, { frames: list, ...clip }] of watched) {
     const data = new Float32Array(12 * count * list.length);
     list.forEach((frame, f) => data.set(solved[frames.indexOf(frame)], 12 * count * f));

@@ -1,7 +1,7 @@
 // Everything a posed figure shows, as one list of triangles in world space.
 // Nothing here knows about garments, hair or plugins: a mesh is its surface,
 // its material and the joints that carry it.
-import { Color, Matrix3, Matrix4, Vector3 } from 'three';
+import { AdditiveBlending, Color, Matrix3, Matrix4, Vector3 } from 'three';
 
 const images = new WeakMap();
 
@@ -92,7 +92,8 @@ const host = object => {
 export function gather(figure, meshes = figure.lod[0]) {
   const { skeleton, root } = figure, { bones } = skeleton, jointOf = new Map(bones.map((bone, j) => [bone, j]));
   root.updateMatrixWorld(true);
-  const parts = meshes.filter(mesh => mesh.geometry.attributes.position.count && mesh.material.opacity > .2 && !(mesh.material.transmission > .5));
+  // Glass and wet films only add glints.
+  const parts = meshes.filter(({ geometry, material }) => geometry.attributes.position.count && material.opacity > .2 && !(material.transmission > .5) && material.blending !== AdditiveBlending);
   let vertices = 0, corners = 0;
   for (const { geometry: { attributes, index } } of parts) {
     vertices += attributes.position.count;
@@ -106,7 +107,8 @@ export function gather(figure, meshes = figure.lod[0]) {
   const p = new Vector3(), n = new Vector3(), tint = new Color(), normal3 = new Matrix3(), joint = new Matrix4();
   let v0 = 0, c0 = 0;
   parts.forEach((mesh, id) => {
-    const { geometry, material: m, skeleton: rig } = mesh, { position, normal, uv, color, skinIndex, skinWeight } = geometry.attributes;
+    // What a shader paints can't be read from the mesh, so `colorAt` tells it.
+    const { geometry, material: m, skeleton: rig, userData: { colorAt } } = mesh, { position, normal, uv, color, skinIndex, skinWeight } = geometry.attributes;
     const rigid = mesh.isSkinnedMesh ? null : jointOf.get(host(mesh)) ?? 0;
     normal3.getNormalMatrix(mesh.matrixWorld);
     // Normals turn with the strongest joint. Blending four matrices per
@@ -134,13 +136,14 @@ export function gather(figure, meshes = figure.lod[0]) {
         soup.uv[2 * v] = uv.getX(i);
         soup.uv[2 * v + 1] = uv.getY(i);
       }
-      if (color && m.vertexColors) tint.fromBufferAttribute(color, i).toArray(soup.color, 3 * v);
+      if (colorAt) colorAt(i).toArray(soup.color, 3 * v);
+      else if (color && m.vertexColors) tint.fromBufferAttribute(color, i).toArray(soup.color, 3 * v);
     }
     const count = (geometry.index ?? position).count, ids = geometry.index?.array;
     for (let k = 0; k < count; k++) soup.index[c0 + k] = v0 + (ids ? ids[k] : k);
     soup.part.fill(id, c0 / 3, (c0 + count) / 3);
     soup.parts.push({
-      mesh, start: v0, name: m.name, color: m.color.toArray(), map: pixels(m.map), rough: m.roughness ?? .8, roughMap: pixels(m.roughnessMap, 4), metal: m.metalness ?? 0, metalMap: pixels(m.metalnessMap, 4), opacity: m.opacity,
+      mesh, start: v0, name: m.name, color: colorAt ? [1, 1, 1] : m.color.toArray(), map: pixels(m.map), rough: m.roughness ?? .8, roughMap: pixels(m.roughnessMap, 4), metal: m.metalness ?? 0, metalMap: pixels(m.metalnessMap, 4), opacity: m.opacity,
       shine: Math.min(1, (m.specularIntensity ?? 1) + (m.clearcoatMap ? 0 : m.clearcoat ?? 0)), fuzz: m.sheen ? m.sheenColor.toArray().map(v => v * m.sheen * sheenAlbedo(m.sheenRoughness) / 4) : [0, 0, 0],
       cutoff: m.alphaTest, soft: m.transparent, double: m.side === 2, cards: Boolean(m.map && m.alphaTest && !m.transparent && m.side === 2),
     });

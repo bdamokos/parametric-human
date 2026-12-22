@@ -56,8 +56,11 @@ for (const part of Object.keys(kinds)) {
     const recipe = { ...bare, [field]: field === 'hair' ? id : [...bare[field] ?? [], id] }, less = (now, before) => now.map((v, i) => +(v - before[i]).toFixed(1));
     try {
       const rows = steps.map((step, i) => measure(recipe, { [part]: step }, human => [less(tally(human, 0), near), i ? null : less(tally(human, 1), far)]));
-      const hook = Math.max(0, measure(recipe, settled, pose) - idle);
-      items[id] = { part, light: rows[0][1], steps: rows.map(([row]) => row), hook: +hook.toFixed(1) };
+      const hook = Math.max(0, measure(recipe, settled, pose) - idle), full = rows.map(([row]) => row);
+      // What the richest cloth adds to a pose, where it adds anything.
+      const fit = part === 'cloth' ? measure(recipe, { ...settled, cloth: steps.at(-1) }, pose) - idle - hook : 0;
+      if (fit > .5) full.at(-1).push(+fit.toFixed(1));
+      items[id] = { part, light: rows[0][1], steps: full, hook: +hook.toFixed(1) };
       console.log(id, JSON.stringify(items[id]));
     } catch (error) { console.error(id, error.message); }
   }

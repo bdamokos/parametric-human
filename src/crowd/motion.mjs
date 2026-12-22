@@ -1,8 +1,8 @@
 // Motion for the light meshes. The full figure moves by more than its joints:
 // cloth settles, a skirt swings, arms make room. Instead of copying the joints,
 // find for each frame the joint matrices that carry the light mesh closest to
-// where the full figure's surface went (the transform step of skinning
-// decomposition, Le and Deng 2012).
+// where the full figure's surface went, and share its vertices among them to
+// suit (the two steps of skinning decomposition, Le and Deng 2012).
 import { Vector3 } from 'three';
 
 // Follow the points of the full figure that lie under these vertices.
@@ -182,4 +182,75 @@ export function freeJoints({ position, index }, targets, weights, limit, count, 
     count++;
   }
   return parents.length;
+}
+
+// Give every vertex the shares that bring it closest to its surface over all
+// frames, at most four joints out of those it and its neighbours follow. It
+// should also keep its distance from its neighbours, or thin triangles turn
+// over. `pull` in metres draws the shares to the neighbours' mean, `weights` is
+// changed in place.
+export function shareAnew({ position, index }, targets, matrices, weights, limit, count, { pull = .003, sweeps = 2, most = 8 } = {}) {
+  const n = position.length / 3, frames = targets.length, near = Array.from({ length: n }, () => new Set()), known = v => !Number.isNaN(targets[0][3 * v]);
+  for (let k = 0; k < index.length; k++) {
+    const a = index[k], b = index[k % 3 === 2 ? k - 2 : k + 1];
+    if (known(a) && known(b)) { near[a].add(b); near[b].add(a); }
+  }
+  // How far off each vertex is, frame after frame.
+  const off = new Float32Array(3 * n * frames), mean = new Float64Array(count);
+  const reach = (j, v, f, r) => { const m = matrices[f], k = 12 * j + 4 * r; return m[k] * position[3 * v] + m[k + 1] * position[3 * v + 1] + m[k + 2] * position[3 * v + 2] + m[k + 3] - targets[f][3 * v + r]; };
+  const measure = v => {
+    for (let f = 0; f < frames; f++) for (let r = 0; r < 3; r++) {
+      let sum = 0;
+      for (let j = 0; j < count; j++) { const w = weights[v * limit + j]; if (w) sum += w * reach(j, v, f, r); }
+      off[3 * (n * f + v) + r] = sum;
+    }
+  };
+  for (let v = 0; v < n; v++) if (known(v)) measure(v);
+  for (let sweep = 0; sweep < sweeps; sweep++) for (let i = 0; i < n; i++) {
+    const v = sweep & 1 ? n - 1 - i : i, around = [...near[v]];
+    if (!around.length) continue;
+    mean.fill(0);
+    for (const u of around) for (let j = 0; j < count; j++) mean[j] += weights[u * limit + j] / around.length;
+    const say = j => mean[j] + weights[v * limit + j], ids = Array.from(mean.keys()).filter(j => say(j) > .01).sort((a, b) => say(b) - say(a)).slice(0, most), k = ids.length;
+    const A = new Float64Array(k * k), b = ids.map(j => pull * pull * frames * mean[j]), row = new Float64Array(k);
+    for (let f = 0; f < frames; f++) for (let r = 0; r < 3; r++) {
+      let drift = 0;
+      for (const u of around) drift += off[3 * (n * f + u) + r];
+      for (let a = 0; a < k; a++) {
+        row[a] = reach(ids[a], v, f, r) - drift / around.length / 2;
+        for (let c = 0; c <= a; c++) A[a * k + c] += row[a] * row[c];
+      }
+    }
+    for (let a = 0; a < k; a++) {
+      A[a * k + a] += pull * pull * frames;
+      for (let c = 0; c < a; c++) A[c * k + a] = A[a * k + c];
+    }
+    let [set, shares] = shareOut(A, b, ids.map((_, a) => a));
+    if (set.length > 4) [set, shares] = shareOut(A, b, set.map((a, i) => [a, shares[i]]).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([a]) => a));
+    weights.fill(0, v * limit, (v + 1) * limit);
+    set.forEach((a, i) => { weights[v * limit + ids[a]] = shares[i]; });
+    measure(v);
+  }
+}
+
+// Least squares x'Ax - 2b'x for shares x >= 0 that add up to one, using the rows
+// in `set`: solve, drop the most negative share, solve again.
+function shareOut(A, b, set) {
+  const k = b.length;
+  for (;;) {
+    const m = set.length, rows = set.map(a => [...set.map(c => A[a * k + c]), 1, b[a]]);
+    rows.push([...set.map(() => 1), 0, 1]);
+    for (let i = 0; i <= m; i++) {
+      let best = i;
+      for (let q = i + 1; q <= m; q++) if (Math.abs(rows[q][i]) > Math.abs(rows[best][i])) best = q;
+      [rows[i], rows[best]] = [rows[best], rows[i]];
+      for (let q = 0; q <= m; q++) if (q !== i) {
+        const by = rows[q][i] / rows[i][i];
+        for (let c = i; c <= m + 1; c++) rows[q][c] -= by * rows[i][c];
+      }
+    }
+    const shares = set.map((_, i) => rows[i][m + 1] / rows[i][i]), low = shares.indexOf(Math.min(...shares));
+    if (shares[low] >= 0) return [set, shares];
+    set = set.filter((_, i) => i !== low);
+  }
 }

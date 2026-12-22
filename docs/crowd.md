@@ -12,8 +12,8 @@ HUMAN_BASES=build node scripts/ladder/bake-crowd.mjs people.json people.bin
 
 ```json
 [
-  { "base": "female", "name": "ada", "recipe": { "skinHex": "#8e6650", "hair": "bob", "wardrobe": ["blouse", "pencil_skirt", "court_shoe"] } },
-  { "base": "male", "name": "tom", "recipe": { "build": "stocky", "hair": "short", "wardrobe": ["hoodie", "jeans"], "accessories": ["backpack"] } }
+  { "base": "female", "name": "ada", "recipe": { "skinHex": "#8e6650", "hair": "bob", "wardrobe": ["pintuck_blouse", "pencil_skirt", "block_heel"] } },
+  { "base": "male", "name": "tom", "recipe": { "build": "broad", "hair": "short", "wardrobe": ["hoodie", "jeans"], "accessories": ["backpack"] } }
 ]
 ```
 
@@ -39,6 +39,8 @@ A bake needs no list of parts. It reads the finished meshes, including those add
 2. It is simplified to 3,500, 900 and 300 triangles, with more of them on the face and hands.
 3. Colour and relief are traced from the real materials into one texture per level.
 4. Joints that move little of the surface merge into their parents. A few free joints follow skirts and long hair.
+
+The bake reads colours, maps and vertex colours. When your plugin paints in a shader, tell it the result per vertex with `mesh.userData.colorAt = index => color`.
 
 The coarsest of the three levels is meant for people of 60 pixels and less, the finest for up to 420. For people who fill the picture, put a closer level in front:
 

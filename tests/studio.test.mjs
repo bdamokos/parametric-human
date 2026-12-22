@@ -48,7 +48,9 @@ if (folder) test('a held pose refines only new skin samples and unwinds on resum
   const g = body.geometry, original = base.scene.getObjectByName('LOD0_body').geometry;
   const { position, color, thinSkin } = g.attributes;
   const rest = position.array.slice(), colors = color?.array.slice();
-  assert.equal(g.userData.fullIndex.count, original.index.count);
+  // Hair and jewellery are fitted to the whole skin, also where clothes hide it.
+  const whole = new Set(g.userData.fullIndex.array);
+  assert.ok(g.userData.fullIndex.count > g.index.count && original.index.array.every(i => whole.has(i)));
   assert.ok(fittedPositions(body).every(Number.isFinite));
   assert.ok(h.refinePaused());
   assert.deepEqual(position.array.subarray(0, original.attributes.position.array.length), rest.subarray(0, original.attributes.position.array.length));

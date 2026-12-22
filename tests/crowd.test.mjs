@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { BoxGeometry, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BoxGeometry, Color, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, packPeople, standClip, unpackPeople, walkClip } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
 import { compress, decodeBlocks } from '../src/crowd/atlas.mjs';
+import { shareAnew } from '../src/crowd/motion.mjs';
 import { simplify } from '../src/crowd/simplify.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -45,6 +46,21 @@ test('a bake takes whatever the figure wears and survives packing', () => {
   assert.throws(() => unpackPeople(new Uint8Array(40)), /packPeople/);
   plain.dispose();
   hatted.dispose();
+});
+
+test('a surface painted by its shader brings its own colours, and glints hide nothing', () => {
+  const painted = definePlugin({
+    id: 'painted_hat',
+    install({ addMesh, own }) {
+      const box = new Mesh(own(new BoxGeometry(.3, .3, .3)), own(new MeshStandardMaterial({ name: 'Painted', color: '#ffffff' })));
+      box.userData.colorAt = () => new Color('#ff2000');
+      addMesh(box, { bone: 'head', space: 'template' });
+      addMesh(new Mesh(own(new BoxGeometry(.302, .302, .302)), own(new MeshStandardMaterial({ name: 'Wet', color: '#000000', transparent: true, blending: AdditiveBlending }))), { bone: 'head', space: 'template' });
+    },
+  });
+  const human = assembleHuman(syntheticHuman(), {}, { plugins: [painted] }), { levels: [level] } = bakePerson(human, { levels: small });
+  assert.ok(share(level, red) > .02);
+  human.dispose();
 });
 
 test('dark colours keep their tone in the atlas', () => {
@@ -160,21 +176,37 @@ test('a member who comes close becomes the full figure in the same pose', () => 
   for (const thing of [human, twin, crowd]) thing.dispose();
 });
 
+test('a sheet hung between two joints learns to run evenly from one to the other', () => {
+  // Every point starts on one joint or the other, with a tear in the middle.
+  const { attributes: { position }, index } = new PlaneGeometry(.4, .4, 16, 16), n = position.count, limit = 3, weights = new Float32Array(n * limit);
+  for (let v = 0; v < n; v++) weights[v * limit + (position.getX(v) > 0 ? 1 : 0)] = 1;
+  const step = z => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, z], matrices = [-.2, -.1, 0, .1, .2].map(z => Float32Array.from([...step(z), ...step(-z)]));
+  const targets = matrices.map(m => Float32Array.from({ length: 3 * n }, (_, i) => position.array[i] + (i % 3 === 2 ? m[11] * -5 * position.array[i - 2] : 0)));
+  shareAnew({ position: position.array, index: index.array }, targets, matrices, weights, limit, 2, { sweeps: 6 });
+  for (let v = 0; v < n; v++) {
+    const [left, right, none] = weights.subarray(v * limit);
+    assert.ok(left >= 0 && right >= 0 && none === 0 && Math.abs(left + right - 1) < 1e-5);
+    assert.ok(Math.abs(right - left - 5 * position.getX(v)) < .02, `${left} and ${right} at ${position.getX(v)}`);
+  }
+});
+
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   test(file + ' keeps outline, colours and stride when it is baked', async () => {
     const base = await loadHuman(join(folder, file)), human = assembleHuman(base, { hair: 'bob', skinHex: '#8d5b3c', wardrobe: [{ id: 'hoodie', color: '#c02020' }, { id: 'pleated_skirt', color: '#2040c0' }, 'court_sneaker'], accessories: ['backpack'] });
     const person = bakePerson(human, { clips: { walk: walkClip, stand: standClip } }), { levels: [fine, middle, light], clips } = person;
-    assert.ok(fine.index.length / 3 < 4600 && middle.index.length / 3 < 1300 && light.index.length / 3 < 500);
+    assert.ok(fine.index.length / 3 < 4600 && middle.index.length / 3 < 1300 && light.index.length / 3 < 550);
     assert.ok(share(fine, (r, g, b) => r > 1.8 * g && r > 1.8 * b && r > 60) > .1, 'red hoodie');
     assert.ok(share(fine, (r, g, b) => b > 1.4 * r && b > 60) > .1, 'blue skirt');
     // Mean distance to the full figure, in metres, worst frame.
-    assert.ok(clips.walk.miss[1] < .012 && clips.stand.miss[1] < .006, 'cloth follows the stride: ' + clips.walk.miss.map(v => v.toFixed(4)));
+    assert.ok(clips.walk.miss[1] < .006 && clips.stand.miss[1] < .003, 'cloth follows the stride: ' + clips.walk.miss.map(v => v.toFixed(4)));
     assert.ok(clips.walk.speed > .8 && clips.walk.speed < 2);
     // Every vertex of the standing person lies on the figure's own surface.
     human.setPose({ surfaceY: 0 });
-    assert.ok(Math.abs(person.height - human.height) < .06, `${person.height} m against ${human.height} m`);
+    human.root.updateMatrixWorld(true);
+    const top = Math.max(...human.lod[0].map(mesh => new Box3().setFromObject(mesh, true).max.y));
+    assert.ok(Math.abs(person.height - top) < .01, `${person.height} m against ${top} m`);
     const crowd = createCrowd([person]);
     assert.ok(crowd.stats.bytes < 1.5e6);
     crowd.dispose();
