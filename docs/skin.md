@@ -23,6 +23,8 @@ const human = assembleHuman(base, {
 
 `human.skin.traits` holds the completed traits.
 
+`skinHex` is the colour of the skin itself, as a colorimeter reads it. The fairest faces measure an L* of about 75, so lighter swatches come out at that lightness with some more blood and melanin. Colours up to an L* of 66 stay exactly as given.
+
 ## Folds
 
 Folds need no controls. For every expression target the figure measures how far the surface is pressed together or stretched, along and across the face. The vertex shader adds these up with the weights of the current pose. Pressure opens the creases that lie across it, and tension flattens them. A solver that moves the lids or lips through expression weights therefore moves their folds too.

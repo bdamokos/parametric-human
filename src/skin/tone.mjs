@@ -32,6 +32,24 @@ export function pigments(rgb) {
   return { rgb, melanin, blood, filter: MELANIN.map((_, i) => max(.3, (y[i] - blood * BLOOD[i]) / melanin)) };
 }
 
+// Faces measured in daylight reach an L* of 60 with a deviation of 5.5 in the
+// lightest group, and stay red and yellow (Xiao et al. 2017, Skin Res Technol
+// 23:21). Swatches are often lighter, because a photograph was exposed that way.
+const LIGHT = 66, LIGHTEST = 75, VEIL = [.7, 1, 1.15];
+const lightness = c => 116 * Math.cbrt(.2126 * c[0] + .7152 * c[1] + .0722 * c[2]) - 16;
+/** The nearest colour that living skin has: what is too light gets the pigment it lacks. */
+export function living(rgb) {
+  const l = lightness(rgb);
+  if (l <= LIGHT) return rgb;
+  const goal = LIGHT + (LIGHTEST - LIGHT) * (1 - exp(-(l - LIGHT) / (LIGHTEST - LIGHT)));
+  let veil = 0, out = rgb;
+  for (let i = 0; i < 5; i++) {
+    veil += 3 * log((lightness(out) + 16) / (goal + 16));
+    out = rgb.map((c, k) => c * exp(-veil * VEIL[k]));
+  }
+  return out;
+}
+
 /** Factor on the skin colour for more or less of either pigment. */
 export const shift = (melanin, blood, channel, filter = MELANIN) => exp(-melanin * filter[channel] - blood * BLOOD[channel]);
 

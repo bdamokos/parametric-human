@@ -104,7 +104,7 @@ export function regionFields({ mesh, skeleton, pigment, rich }) {
     return [side, side === 'l' ? n.negate() : n];
   }));
   // On fair skin nothing hides the blood below.
-  const pale = max(0, 1 - 2.5 * melanin), fair = 1 + 1.1 * pale;
+  const pale = max(0, 1 - 1.5 * melanin), fair = 1 + 1.1 * pale;
   const p = new Vector3(), q = new Vector3(), m = new Vector3(), r = {};
   // The lining of the mouth is an island of its own that begins between the lips.
   const parting = [];

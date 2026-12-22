@@ -8,7 +8,7 @@ import { sampleBloodFlow, stepBloodFlow } from 'parametric-human/solvers/blood-f
 import { bloodFlow, skinTraits } from '../src/skin.mjs';
 import { chartAt, onHead } from '../src/skin/chart.mjs';
 import { skinShader } from '../src/skin/shader.mjs';
-import { pigments, shift } from '../src/skin/tone.mjs';
+import { living, pigments, shift } from '../src/skin/tone.mjs';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, a + ' is not ' + b);
 
@@ -35,6 +35,18 @@ test('two pigments rebuild every skin tone, and palms stay natural without melan
     assert.ok(bare[0] > bare[1] && bare[1] > bare[2] && bare[2] > .1, hex + ' ' + bare);
     assert.ok(blood > 0);
   }
+});
+
+test('a pale swatch becomes the fairest skin that people have, with blood in it', () => {
+  const measure = rgb => [.2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2], rgb[0] / rgb[1]];
+  for (const hex of ['#ffffff', '#f6ede4', '#f1cdb8']) {
+    const [light, red] = measure(living(new Color(hex).toArray()));
+    // L* from 72 to 75.
+    assert.ok(light > .43 && light < .483, hex + ' ' + light);
+    assert.ok(red > 1.2, hex + ' ' + red);
+  }
+  const tan = new Color('#c28e72').toArray();
+  assert.deepEqual(living(tan), tan);
 });
 
 test('blood takes seconds to rise and longer to leave, at any frame rate', () => {

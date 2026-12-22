@@ -16,6 +16,7 @@ import { createPoseBridge } from './pose-bridge.mjs';
 import { PROPORTIONS, applyProportions } from './proportions.mjs';
 import { rebind } from './rebind.mjs';
 import { installSkin, skinTraits } from './skin.mjs';
+import { living } from './skin/tone.mjs';
 import { registerMotion } from './shared/cloth.mjs';
 import { createSockets } from './sockets.mjs';
 
@@ -78,7 +79,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     else throw new RangeError('Unknown morph ' + name + ' for ' + meta.family);
   }
   const traits = skinTraits(r.skin, [r.family, r.variant, r.skinHex, identity]);
-  const skin = r.skinHex && color(r.skinHex, 'skinHex');
+  const skin = r.skinHex && new Color().fromArray(living(color(r.skinHex, 'skinHex').toArray()));
   if (r.irisHex) color(r.irisHex, 'irisHex');
 
   const root = scene.clone(), bones = {}, meshes = [], lod = [[], []], cleanup = [], remove = [];
