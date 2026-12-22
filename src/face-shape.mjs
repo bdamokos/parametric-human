@@ -65,7 +65,8 @@ function fields(value, { tip, base, root, lower, parting, chin }, eye) {
     k = near([32, 14, 34], x, y, z, chin[1] + .002, lower[2] - .015);
     dy -= 6 * v('chin_height') * k;
     dx += 2 * v('chin_side') * k;
-    dz += 5 * v('chin_projection') * near([21, 12, 28], x, y, z, chin[1] + .012, lower[2] - .008);
+    // The fold under the lower lip stays in front of the gums.
+    dz += 5 * v('chin_projection') * near([21, 12, 28], x, y, z, chin[1] + .012, lower[2] - .008) * MathUtils.smoothstep(parting[1] - y, .010, .030);
 
     k = near([17, 12, 30], wide, y, z, eye.y - .029, eye.z - .012, .05);
     dx += 3.6 * v('cheekbones') * k * side;
