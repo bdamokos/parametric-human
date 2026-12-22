@@ -143,15 +143,15 @@ function drapeFingers(skeleton, side, surface, rail, correct, length) {
   const limits = digits.map((_, i) => [-.18, i ? 1.05 : 1.26]);
   const top = limits.map(([, high]) => high), rests = digits.map(() => Infinity);
   const keys = digits.map(d => [1, 2, 3].map(j => d + '_0' + j + '_' + side[0]));
-  const dir = sign(side);
+  const dir = sign(side), tips = digits.map(() => 0);
   let palmGap;
+  const close = () => solveFingerGrasp(skeleton, side, { type: 'opposed', directions: angles.flatMap((angle, i) => [0, 1, 2].map(j => {
+    const flex = (j ? angle : Math.min(angle, rests[i])) + (i ? [0, 16, 24][j] : [-4, 8, 18][j]) * degree + (j === 2 ? tips[i] : 0);
+    const spread = dir * (i ? (i - 2) * .045 : -[.56, .28, .08][j]);
+    return [Math.sin(spread) * Math.cos(flex), -Math.sin(flex), Math.cos(spread) * Math.cos(flex)];
+  })) });
   for (let k = 0; k < 12; k++) {
-    const directions = angles.flatMap((angle, i) => [0, 1, 2].map(j => {
-      const flex = (j ? angle : Math.min(angle, rests[i])) + (i ? [0, 16, 24][j] : [-4, 8, 18][j]) * degree;
-      const spread = dir * (i ? (i - 2) * .02 : -[.56, .28, .08][j]);
-      return [Math.sin(spread) * Math.cos(flex), -Math.sin(flex), Math.cos(spread) * Math.cos(flex)];
-    }));
-    solveFingerGrasp(skeleton, side, { type: 'opposed', directions });
+    close();
     // Closing a finger also moves the skin around its knuckle. Re-seat
     // the palm before narrowing the final angular bounds.
     palmGap = correct();
@@ -175,6 +175,15 @@ function drapeFingers(skeleton, side, surface, rail, correct, length) {
       done = false;
     }
     if (done) break;
+  }
+  // Where the middle segment stopped a finger, its end joint closes on.
+  for (let k = 0; k < 8; k++) {
+    const gaps = keys.map(key => patchGap(skeleton, key[2], surface));
+    if (gaps.every((gap, i) => !Number.isFinite(gap) || Math.abs(gap) < .00005 || gap < 0 && !tips[i])) break;
+    gaps.forEach((gap, i) => {
+      if (Number.isFinite(gap)) tips[i] = Math.min(.8, Math.max(0, tips[i] + gap / (.025 * length)));
+    });
+    close();
   }
   return palmGap;
 }
