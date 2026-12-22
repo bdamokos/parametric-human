@@ -15,7 +15,7 @@ function ferrule(b, [x, y, z], to, r, shaft) {
   b.rod('rubber', on(.012), on(.05), r * .9, shaft * 1.25);
 }
 
-function stick(b, { length: L, shaft, tip, grip }) {
+function stick(b, { length: L, shaft, grip }, { r: tip }) {
   const top = [0, L - .055, .048], at = t => [0, t * top[1], t * top[2]];
   ferrule(b, [0, 0, 0], top, tip, shaft);
   b.rod('wood', at(.03), top, shaft * .92, shaft * 1.12);
@@ -32,7 +32,7 @@ function telescope(b, a, c, share, r) {
   b.ball('plastic', v(...on(share + .05)).add(v(r, 0, 0)), r * .4);
 }
 
-function forearmCrutch(b, { length: L, shaft: r, tip, grip, cuff }, k) {
+function forearmCrutch(b, { length: L, shaft: r, grip, cuff }, { r: tip }, k) {
   const [cx, cy, cz] = cuff.centre, x = k * cx, R = cuff.radius, a = cuff.angle * degree, back = R + r + .002;
   // The tube runs behind the forearm, as steep as it.
   const up = [0, Math.cos(a), -Math.sin(a)], away = [0, -Math.sin(a), -Math.cos(a)], high = [x * .6, cy + away[1] * back + up[1] * .02, cz + away[2] * back + up[2] * .02];
@@ -59,7 +59,7 @@ function forearmCrutch(b, { length: L, shaft: r, tip, grip, cuff }, k) {
   b.rod('plastic', [high[0], high[1] - up[1] * .045, high[2] - up[2] * .045], high, r * 1.3);
 }
 
-function axillaryCrutch(b, { length: L, shaft: r, tip, grip, pad }) {
+function axillaryCrutch(b, { length: L, shaft: r, grip, pad }, { r: tip }) {
   const P = pad.height, half = grip.length / 2 + r, fork = L - .30;
   ferrule(b, [0, 0, 0], [0, 1, 0], tip, r);
   telescope(b, [0, 0, 0], [0, fork + .05, 0], .55, r);
@@ -72,7 +72,8 @@ function axillaryCrutch(b, { length: L, shaft: r, tip, grip, pad }) {
   b.tube('pad', [[0, P - .034, -half - .034], [0, P - .017, -half * .55], [0, P - .017, half * .55], [0, P - .034, half + .034]], .0195, { fillet: .05 });
 }
 
-function walker(b, { length: L, shaft: r, tip, grip, x, legs }) {
+function walker(b, { length: L, shaft: r, grip }, { r: tip, at: stand }) {
+  const x = grip.x, z = stand.map(p => p[2]), legs = { x: stand[0][0], front: Math.max(...z), rear: Math.min(...z) };
   for (const k of [-1, 1]) {
     const feet = [[k * legs.x, .003, legs.rear], [k * legs.x * .97, .004, legs.front]], top = [[k * x, L, -.088], [k * x, L, .088]];
     b.tube('metal', [feet[0], top[0], top[1], feet[1]].map(([a, y, z]) => [a, Math.max(y, .02), z]), r, { fillet: .05 });
@@ -93,13 +94,13 @@ const models = { stick, 'forearm-crutch': forearmCrutch, 'axillary-crutch': axil
 // `aid` is the result of `fitAid`, `side` the hand that holds it. Place the group
 // with the position and quaternion that `evaluateAided` returns.
 export function createAid(aid, { side = 'left', quality = 'high', colors = {} } = {}) {
-  const record = readAid(aid), detail = DETAIL[quality], build = models[record.type];
+  const record = readAid(aid), detail = DETAIL[quality], build = models[record.model ?? record.id];
   if (!detail) throw RangeError('Unknown quality ' + quality);
   if (!build) throw RangeError('This aid has no light model');
-  if (!(record.length > 0)) throw RangeError('Fit the aid to a person first');
+  if (!(record.support.length > 0)) throw RangeError('Fit the aid to a person first');
   const b = builder(detail), materials = dress(colors, looks);
-  build(b, record, side === 'left' ? 1 : -1);
-  const root = b.group(materials, record.type);
+  build(b, record.support, record.feet, side === 'left' ? 1 : -1);
+  const root = b.group(materials, record.id);
   root.userData.materials = materials;
   root.userData.dispose = () => {
     root.traverse(o => o.geometry?.dispose());

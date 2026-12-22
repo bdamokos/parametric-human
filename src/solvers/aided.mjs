@@ -28,9 +28,9 @@ const turned = b => b.getWorldQuaternion(new Quaternion());
 // the share of a normal load that it may take in a three-point gait: 0 keeps it
 // off the floor.
 export function planAided({ human, aid: given = 'stick', pattern, weaker = {}, bearing, hand, route: points, turnRadius = .7, ground: surface, speed, pace = 1, person, seed = 0, variability = 1 }) {
-  const { skeleton } = human, aid = typeof given === 'string' || !given.length ? fitAid(human, given) : given;
-  pattern ??= aid.patterns[0];
-  if (!aid.patterns.includes(pattern)) throw RangeError('Expected one of the patterns ' + aid.patterns.join(', '));
+  const { skeleton } = human, aid = typeof given === 'string' || !given.support?.length ? fitAid(human, given) : given;
+  pattern ??= aid.support.patterns[0];
+  if (!aid.support.patterns.includes(pattern)) throw RangeError('Expected one of the patterns ' + aid.support.patterns.join(', '));
   const weak = { side: 'left', strength: .6, ...weaker };
   if (!sides.includes(weak.side) || !(weak.strength > 0 && weak.strength <= 1)) throw RangeError('Expected weaker { side, strength } with a share from 0 to 1');
   if (!(pace >= .5 && pace <= 1.6)) throw RangeError('Expected a pace from 0.5 to 1.6');
@@ -38,7 +38,7 @@ export function planAided({ human, aid: given = 'stick', pattern, weaker = {}, b
   if (!sides.includes(hand)) throw RangeError('Expected hand left or right');
   const rig = rigFor(skeleton), arms = readArms(skeleton, rig), route = rollingRoute(points, { turnRadius }), ground = surface && readGround(surface), height = (x, z) => ground ? ground.height(x, z) : 0;
   const base = { aid, pattern, weaker: weak, arms, route, height, weight: readPusher(rig.legLength, person).weight };
-  if (aid.hands === 1 && (pattern === 'with-weaker-leg' || pattern === 'two-point')) {
+  if (aid.support.hands === 1 && (pattern === 'with-weaker-leg' || pattern === 'two-point')) {
     const holding = pattern === 'two-point' ? sides : [hand], own = naturalSpeed(rig.legLength), help = holding.length === 2 ? .7 : .5;
     const v = (speed ?? own * (holding.length === 2 ? .62 : .72)) * pace, n = Math.max(1, Math.ceil(route.length / .45)), marks = Array.from({ length: n + 1 }, (_, i) => route.at(i * route.length / n));
     // What the arm carries, the weaker leg is spared.
@@ -49,14 +49,14 @@ export function planAided({ human, aid: given = 'stick', pattern, weaker = {}, b
     const upright = (holding.length === 2 ? 4.5 : 1.5) * degree, lean = stoopAlong(skeleton, { walk, tips, aid, arms, holding }, upright);
     return { ...base, walk, tips, holding, upright, lean, help: help * (1 - weak.strength), duration: walk.duration, legLength: rig.legLength };
   }
-  const supports = planSupports({ rig, arms, aid, pattern, weaker: weak, bearing: bearing ?? (aid.hands === 1 && pattern === 'three-point' ? .3 : weak.strength), route, pace: pace * (speed ? clamp(speed / .5, .6, 1.5) : 1), height, sloping: !!ground });
+  const supports = planSupports({ rig, arms, aid, pattern, weaker: weak, bearing: bearing ?? (aid.support.hands === 1 && pattern === 'three-point' ? .3 : weak.strength), route, pace: pace * (speed ? clamp(speed / .5, .6, 1.5) : 1), height, sloping: !!ground });
   return { ...base, supports, holding: sides, duration: supports.duration, legLength: rig.legLength };
 }
 
 // The tip goes with the foot on the other side: it lands with it, a little
 // ahead, and leaves the floor with it.
 function tipsAlong(walk, side, aid, arms, height) {
-  const partner = other(side), k = sign(side), out = arms.half + aid.beside.out;
+  const partner = other(side), k = sign(side), out = arms.half + aid.support.beside.out;
   const beside = (foot, half, ahead) => {
     const c = Math.cos(foot.yaw), n = Math.sin(foot.yaw), x = k * (out + half);
     // Downhill the tip lands closer, within reach of an upright trunk.
@@ -65,10 +65,10 @@ function tipsAlong(walk, side, aid, arms, height) {
     return p.setY(height(p.x, p.z));
   };
   const half = walk.stanceWidth / 2, list = [], first = walk.steps.find(s => s.side === partner)?.from ?? walk.feet[partner];
-  let from = beside(first, half, aid.beside.ahead);
+  let from = beside(first, half, aid.support.beside.ahead);
   walk.steps.forEach((step, i) => {
     if (step.side !== partner) return;
-    const last = !walk.steps.slice(i + 1).some(s => s.side === partner), to = beside(step.to, last ? half : walk.stepWidth / 2, aid.beside.ahead * (last ? 1 : .75));
+    const last = !walk.steps.slice(i + 1).some(s => s.side === partner), to = beside(step.to, last ? half : walk.stepWidth / 2, aid.support.beside.ahead * (last ? 1 : .75));
     // Tiny shifts of the foot leave the tip where it is.
     if (to.distanceTo(from) < .05 && !last) return;
     list.push({ from, to, lift: step.lift - .1, land: step.land - .015 });
@@ -160,11 +160,11 @@ export function evaluateAided(human, plan, t) {
   const yaw = body.yaw, aids = {}, targets = {}, shoulders = Object.fromEntries(holding.map(side => [side, at(rig[side].arm.b)]));
   // Shoulders come up under the weight on the hands, and for a handle that is
   // too high.
-  const lift = side => (4 * clamp(force[side] / (.45 * weight)) + clamp(.45 * (aid.bend - 34), 0, 14)) * degree;
+  const lift = side => (4 * clamp(force[side] / (.45 * weight)) + clamp(.45 * (aid.support.bend - 34), 0, 14)) * degree;
   for (const side of holding) shoulders[side].y += arms.collar * Math.sin(lift(side));
   const aim = (side, { wrist, dir, normal }) => {
-    const back = new Vector3((aid.cuff ? .3 : aid.pad ? .55 : .32) * sign(side), -.45, -.5).applyQuaternion(face(yaw));
-    targets[side] = { position: wrist, fingerDir: dir, palmNormal: normal, grasp: { type: 'cylinder', radius: aid.grip.radius }, elbowPole: shoulders[side].clone().add(back), shrug: lift(side) };
+    const back = new Vector3((aid.support.cuff ? .3 : aid.support.pad ? .55 : .32) * sign(side), -.45, -.5).applyQuaternion(face(yaw));
+    targets[side] = { position: wrist, fingerDir: dir, palmNormal: normal, grasp: { type: 'cylinder', radius: aid.support.grip.radius }, elbowPole: shoulders[side].clone().add(back), shrug: lift(side) };
   };
   if (frame) {
     aids.frame = { position: frame.position, quaternion: frame.quaternion, planted: frame.planted, gap: 0 };

@@ -48,7 +48,7 @@ function lay(moves, who) {
 export function planSupports({ rig, arms, aid, pattern, weaker, bearing, route, pace, height, sloping }) {
   const type = PATTERNS[pattern], L = rig.legLength, tempo = Math.sqrt(L / .82) / pace, D = route.length;
   const weak = weaker.side, strong = other(weak), names = { W: weak + 'Foot', S: strong + 'Foot', w: weak + 'Tip', s: strong + 'Tip', F: 'frame' };
-  const held = type.held || bearing === 0, frame = aid.hands === 2, ahead = aid.beside.ahead;
+  const held = type.held || bearing === 0, frame = aid.support.hands === 2, ahead = aid.support.beside.ahead;
   // Shorter steps on a slope: a fifth less on one of 1 in 12.
   const heights = sloping ? Array.from({ length: Math.ceil(D / .25) + 1 }, (_, i) => { const p = route.at(Math.min(i * .25, D)); return height(p.x, p.z); }) : [0];
   const steep = Math.max(...heights.slice(1).map((y, i) => Math.abs(y - heights[i]) / .25), 0), short = 1 - Math.min(2.4 * steep, .35);
@@ -141,7 +141,7 @@ export function footOf(plan, rig, side, t) {
 // The tip of an aid. It swings a little outwards, past the foot.
 export function tipOf(plan, side, t) {
   const { s, swing, last, next } = plan.movers[side + 'Tip'](t), { arms, aid } = plan, far = swing === null ? 0 : Math.sin(Math.PI * swing) ** 2 * clamp(Math.abs(last.to - last.from) / .5);
-  const p = placeAt(plan, s, sign(side) * (arms.half + aid.beside.out + .02 * far));
+  const p = placeAt(plan, s, sign(side) * (arms.half + aid.support.beside.out + .02 * far));
   return { side, s, yaw: p.yaw, tip: new Vector3(p.x, p.floor + (.012 + .038 * far) * (swing === null ? 0 : Math.sin(Math.PI * swing)), p.z), planted: swing === null, swing, last, next };
 }
 
@@ -151,7 +151,7 @@ export function frameOf(plan, t) {
   // It stands on the floor below its legs.
   let tilt = 0, floor = p.floor;
   if (plan.sloping) {
-    const { front, rear } = plan.aid.legs, a = placeAt(plan, s + rear, 0).floor, b = placeAt(plan, s + front, 0).floor;
+    const z = plan.aid.feet.at.map(p => p[2]), front = Math.max(...z), rear = Math.min(...z), a = placeAt(plan, s + rear, 0).floor, b = placeAt(plan, s + front, 0).floor;
     tilt = Math.atan2(b - a, front - rear);
     floor = a - rear * Math.tan(tilt);
   }
@@ -168,14 +168,14 @@ function loadOf({ last, next }, t, ramp, early = 0) {
 function bodyOf(plan, rig, type, bearing) {
   const { movers, duration, sloping, aid, arms, weak, frame, held } = plan, n = Math.ceil(duration * HZ) + 1, at = i => i / HZ, L = rig.legLength, ramp = .17 * plan.tempo;
   const list = f => Array.from({ length: n }, (_, i) => f(at(i), i)), width = Math.round(.26 * HZ * plan.tempo);
-  const own = { [weak + 'Foot']: held ? 0 : bearing, leftTip: type.carry * (aid.hands === 1 ? 1 : 0), rightTip: type.carry, frame: type.carry * 2 };
+  const own = { [weak + 'Foot']: held ? 0 : bearing, leftTip: type.carry * (aid.support.hands === 1 ? 1 : 0), rightTip: type.carry, frame: type.carry * 2 };
   const weigh = early => {
     const share = Object.fromEntries(Object.keys(movers).map(who => [who, list(t => (own[who] ?? 1) * loadOf(movers[who](t), t, ramp, early) + 1e-4)]));
     return { share, total: list((_, i) => Object.values(share).reduce((sum, l) => sum + l[i], 0)) };
   };
   const { share, total } = weigh(.13 * plan.tempo), carried = weigh(0);
   // The hips travel over the supports that carry them.
-  const lateral = who => who === 'frame' ? 0 : sign(/^left/.test(who) ? 'left' : 'right') * (/Tip/.test(who) ? arms.half + aid.beside.out : plan.half * plan.out[/^left/.test(who) ? 'left' : 'right']);
+  const lateral = who => who === 'frame' ? 0 : sign(/^left/.test(who) ? 'left' : 'right') * (/Tip/.test(who) ? arms.half + aid.support.beside.out : plan.half * plan.out[/^left/.test(who) ? 'left' : 'right']);
   const s = blur(blur(list((t, i) => Object.keys(share).reduce((sum, who) => sum + share[who][i] * (movers[who](t).s - (plan.rest[who] && .6 * plan.rest[who])), 0) / total[i]), width), 4);
   const x = blur(list((_, i) => .62 * Object.keys(share).reduce((sum, who) => sum + share[who][i] * lateral(who), 0) / total[i]), Math.round(.8 * width));
   const facing = list((t, i) => { const d = held ? 0 : movers.leftFoot(t).s - movers.rightFoot(t).s; return 9 * degree * Math.tanh(d / .5); });
@@ -183,7 +183,7 @@ function bodyOf(plan, rig, type, bearing) {
   const hold = who => t => {
     if (who !== 'frame') return tipOf(plan, who.slice(0, -3), t).tip;
     // Below the grips, also where the frame tilts with the floor.
-    const { position, quaternion } = frameOf(plan, t), up = new Vector3(0, aid.length, 0);
+    const { position, quaternion } = frameOf(plan, t), up = new Vector3(0, aid.support.length, 0);
     return up.clone().applyQuaternion(quaternion).sub(up).add(position);
   };
   const middle = rig.left.offset.clone().lerp(rig.right.offset, .5);
@@ -207,7 +207,7 @@ function bodyOf(plan, rig, type, bearing) {
   });
   // Uphill the trunk leans into the slope, downhill it stays back.
   const slope = blur(list((t, i) => { const { p } = hipsAt(t, i); return sloping ? Math.atan2(plan.height(p.x - .2 * Math.sin(p.yaw), p.z + .2 * Math.cos(p.yaw)) - plan.height(p.x + .2 * Math.sin(p.yaw), p.z - .2 * Math.cos(p.yaw)), .4) : 0; }), 12);
-  const wish = list((t, i) => type.lean * degree + .6 * slope[i] + clamp(.3 * (grips.reduce((sum, who) => sum + movers[who](t).s, 0) / grips.length - s[i] - aid.beside.ahead * .6), -9 * degree, 12 * degree));
+  const wish = list((t, i) => type.lean * degree + .6 * slope[i] + clamp(.3 * (grips.reduce((sum, who) => sum + movers[who](t).s, 0) / grips.length - s[i] - aid.support.beside.ahead * .6), -9 * degree, 12 * degree));
   const ease = values => blur(values, 9);
   let lean = ease(wish), y = ease(tall);
   // Where the arms do not reach, the trunk goes down to the hands, and the hips

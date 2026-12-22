@@ -47,7 +47,7 @@ For a rollator, which rolls along, use [`planPush`](pushing.md).
 `planAided` options:
 
 - `human`: the assembled figure.
-- `aid`: a name, or the result of `fitAid`.
+- `aid`: a name, the result of `fitAid`, or [your own record](#describe-another-aid).
 - `pattern`: one from the table above.
 - `weaker`: `{ side, strength }`, with `strength` as a share of the other leg. The default is the left leg at 0.6.
 - `bearing`: the share of its normal load that the weaker leg takes in a three-point gait, 0.3 by default. 0 keeps the foot off the floor.
@@ -66,19 +66,43 @@ For a rollator, which rolls along, use [`planPush`](pushing.md).
 
 ## Set the height
 
-`fitAid(human, 'stick')` measures the person and returns the aid at the right `length`, the height of the grip above its tip. The elbow then bends by about 27° when the person stands still. In [Reisman et al. 1985](https://doi.org/10.1093/ptj/65.5.601) a handle that bends the elbow further than 30° doubled the effort of the elbow. The grip comes to lie about 5 cm below the wrist crease of a straight hanging arm: the wrist is higher than the grip that it holds.
+`fitAid(human, 'stick')` measures the person and returns the aid with the right `support.length`, the height of the grip above its tip. The elbow then bends by about 27° when the person stands still. In [Reisman et al. 1985](https://doi.org/10.1093/ptj/65.5.601) a handle that bends the elbow further than 30° doubled the effort of the elbow. The grip comes to lie about 5 cm below the wrist crease of a straight hanging arm: the wrist is higher than the grip that it holds.
 
 - `elbow`: another angle in degrees
 - `length`: a height of your own
 - `offset`: metres too long, or too short when negative. A grip that is too low makes the person stoop, with one stick to its side as well. One that is too high pushes the shoulders up and bends the elbows.
 
-`crease` says how far the grip is above the wrist crease, and `bend` how far the elbow bends.
+`support.crease` says how far the grip is above the wrist crease, and `support.bend` how far the elbow bends.
 
 ## Models
 
 `createAid(aid, { side, quality, colors })` builds a light model at the fitted size: a wooden stick, a forearm crutch with an open cuff, an axillary crutch with its pad, or an aluminium walker. `quality` is `'film'`, `'high'` or `'low'`, with up to 7,300, 4,000 and 1,700 triangles. The geometry is CC0. The materials are named `Thing_wood`, `Thing_grip`, `Thing_metal` and so on.
 
 A model of your own works too. Put its origin at the tip on the floor, +Y up through the middle of the grip and +Z forwards. A walker has its origin on the floor below the middle of its grips.
+
+## Describe another aid
+
+An aid is a plain object that fits in a JSON file, in metres and kilograms. Start from one of `walkingAids`:
+
+```js
+import { walkingAids } from 'parametric-human/props/aids';
+
+const folding = { ...walkingAids.stick, id: 'folding-stick', label: 'Folding stick', mass: .28, model: 'stick',
+  support: { ...walkingAids.stick.support, elbow: 22 } };
+const plan = planAided({ human, aid: folding, route: [[0, 0], [0, 5]] });
+```
+
+- `schema` is the number of the format: 1.
+- `id`, `label`, `mass`, `com` (centre of mass) and `size` (width, height, depth) describe the thing itself.
+- `feet`: the radius `r` of the rubber tips, and `at`, where they stand.
+- `support`: what it takes to lean on it.
+  - `hands`: 1 for an aid per hand, 2 for a frame between both. `grip` has the `radius` and `length` of the handle, and `x` of the left one of a frame.
+  - `elbow`: the bend that `fitAid` aims for, in degrees.
+  - `beside`: where the tip rests, `out` from below the shoulder and `ahead` of the ankles.
+  - `cuff` and `pad`: what a crutch holds the forearm or the armpit with.
+  - `patterns`: the gaits it is used for.
+- `model`: the light model to build, when it differs from `id`.
+- `extensions`: anything of your own, by owner. It stays on the fitted aid and on the plan.
 
 For many people with aids at once, see [Fill a street](pushing.md#fill-a-street).
 

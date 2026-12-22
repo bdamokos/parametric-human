@@ -8,24 +8,28 @@ import { syntheticHuman } from './support/synthetic.mjs';
 
 const degree = Math.PI / 180, route = [[0, 0], [0, 3.2]];
 const person = (options = {}) => assembleHuman(syntheticHuman(), options);
-const each = Object.entries(walkingAids).flatMap(([aid, { patterns }]) => patterns.map(pattern => [aid, pattern]));
+const each = Object.entries(walkingAids).flatMap(([aid, { support: { patterns } }]) => patterns.map(pattern => [aid, pattern]));
 const at = b => b.getWorldPosition(new Vector3()), up = q => new Vector3(0, 1, 0).applyQuaternion(q);
 // The point of an aid that a hand holds.
-const gripOf = (aid, { position, quaternion }, side) => new Vector3(aid.hands === 2 ? aid.x * (side === 'left' ? 1 : -1) : 0, aid.length, 0).applyQuaternion(quaternion).add(position);
+const gripOf = (aid, { position, quaternion }, side) => new Vector3(aid.support.hands === 2 ? aid.support.grip.x * (side === 'left' ? 1 : -1) : 0, aid.support.length, 0).applyQuaternion(quaternion).add(position);
 const walk = (human, plan, each, hz = 60) => { for (let i = 0; i <= plan.duration * hz; i++) each(evaluateAided(human, plan, i / hz), i / hz); };
 
 test('an aid is set for its user', () => {
   const small = person(), tall = person({ heightScale: 1.12 });
   for (const type of Object.keys(walkingAids)) {
     const a = fitAid(small, type), b = fitAid(tall, type);
-    assert.ok(Math.abs(a.bend - walkingAids[type].elbow) < .5 && a.bend >= 20 && a.bend <= 30, type + ' bends the elbow by ' + a.bend);
-    assert.ok(b.length > 1.08 * a.length, type);
-    assert.ok(Math.abs(fitAid(small, type, { offset: .05 }).length - a.length - .05) < 1e-9);
-    assert.ok(fitAid(small, type, { offset: .05 }).bend > a.bend + 8);
+    assert.ok(Math.abs(a.support.bend - walkingAids[type].support.elbow) < .5 && a.support.bend >= 20 && a.support.bend <= 30, type + ' bends the elbow by ' + a.support.bend);
+    assert.ok(b.support.length > 1.08 * a.support.length, type);
+    assert.ok(Math.abs(fitAid(small, type, { offset: .05 }).support.length - a.support.length - .05) < 1e-9);
+    assert.ok(fitAid(small, type, { offset: .05 }).support.bend > a.support.bend + 8);
   }
-  assert.equal(fitAid(small, 'crutches').type, 'forearm-crutch');
+  assert.equal(fitAid(small, 'crutches').id, 'forearm-crutch');
   assert.throws(() => fitAid(small, 'broom'), /Unknown walking aid/);
   assert.throws(() => planAided({ human: small, aid: 'walker', pattern: 'four-point', route }), /patterns/);
+  // A record of your own keeps what it carries for others.
+  const own = { ...walkingAids.stick, id: 'folding-stick', model: 'stick', extensions: { shop: { price: 12 } } };
+  assert.deepEqual(planAided({ human: small, aid: own, route }).aid.extensions, own.extensions);
+  assert.throws(() => fitAid(small, { schema: 1, label: 'Handcart', mass: 9 }), /Handcart has no `support`/);
   small.dispose(); tall.dispose();
 });
 
@@ -110,7 +114,7 @@ test('each gait puts its supports down in its own order', () => {
 });
 
 test('a cuff holds the forearm, a grip that is wrong shows in the trunk and the shoulders', () => {
-  const human = person(), crutch = planAided({ human, aid: 'forearm-crutch', route }), { cuff } = crutch.aid;
+  const human = person(), crutch = planAided({ human, aid: 'forearm-crutch', route }), { support: { cuff } } = crutch.aid;
   walk(human, crutch, o => {
     for (const [side, { position, quaternion }] of Object.entries(o.aids)) {
       const c = new Vector3(...cuff.centre);
@@ -190,7 +194,7 @@ test('the models stand on the floor and carry their grip where the solver holds 
       for (let i = 0; i < position.count; i++) { p.fromBufferAttribute(position, i); low = Math.min(low, p.y); near = Math.min(near, Math.hypot(p.x - grip.x, p.y - grip.y) + Math.max(0, Math.abs(p.z - grip.z) - .07)); }
     });
     assert.ok(Math.abs(low) < .004, type + ' stands at ' + low);
-    assert.ok(near < aid.grip.radius * 1.2, type + ' has its grip ' + near + ' away');
+    assert.ok(near < aid.support.grip.radius * 1.2, type + ' has its grip ' + near + ' away');
     assert.ok(triangles < (quality === 'low' ? 3500 : 14000), type + ' has ' + triangles);
     group.userData.dispose();
   }

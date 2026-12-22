@@ -17,12 +17,12 @@ const POLE = [.35, -1, -.8];
 // The hand on the grip in the frame of the aid, for a forearm that arrives from
 // a given direction.
 function handOn(aid, side, forearm, palm, x = 0) {
-  return gripFrame({ handles: { type: 'grips', x: Math.abs(x), y: aid.length ?? 0, z: 0, radius: aid.grip.radius } }, [side, side], side, forearm, palm);
+  return gripFrame({ handles: { type: 'grips', x: Math.abs(x), y: aid.support.length ?? 0, z: 0, radius: aid.support.grip.radius } }, [side, side], side, forearm, palm);
 }
 
 // A cuff holds the forearm to the crutch, so elbow and crutch are one lever.
 function lever(aid, side, arms) {
-  const a = aid.cuff.angle * degree, forearm = new Vector3(0, -Math.cos(a), Math.sin(a)), hand = handOn(aid, side, forearm, arms.palm);
+  const a = aid.support.cuff.angle * degree, forearm = new Vector3(0, -Math.cos(a), Math.sin(a)), hand = handOn(aid, side, forearm, arms.palm);
   return { hand, elbow: hand.wrist.clone().addScaledVector(forearm, -arms.fore) };
 }
 
@@ -35,10 +35,10 @@ const armpit = (shoulder, side, arms, base) => new Vector3(-.012 * sign(side), -
 // shoulder. `follow` is the share of the way of the tip that the hand goes
 // along with. When the arm is too short the tip leaves the floor by `gap`.
 export function standAid(aid, side, arms, { shoulder, tip, yaw, follow = .42 }) {
-  const k = sign(side), base = face(yaw), to = shoulder.clone().sub(tip), D = to.length(), L = aid.length;
+  const k = sign(side), base = face(yaw), to = shoulder.clone().sub(tip), D = to.length(), L = aid.support.length;
   const world = p => p.clone().applyQuaternion(base);
   let turn, gap = 0;
-  if (aid.cuff) {
+  if (aid.support.cuff) {
     const { elbow, hand } = lever(aid, side, arms), R = elbow.length(), u = arms.upper, full = R + u;
     // The elbow never quite locks.
     const w = .003, x = (full - .001 - D) / w, d = x > 30 ? D : full - .001 - w * Math.log1p(Math.exp(x));
@@ -47,7 +47,7 @@ export function standAid(aid, side, arms, { shoulder, tip, yaw, follow = .42 }) 
     turn = rotation(axis, Math.acos(clamp((R * R + d * d - u * u) / (2 * R * d), -1, 1))).multiply(between(world(elbow).normalize(), along)).multiply(base);
     return place(aid, tip, along, gap, turn, hand);
   }
-  if (aid.pad) {
+  if (aid.support.pad) {
     const under = armpit(shoulder, side, arms, base).sub(tip).normalize();
     turn = between(world(Y), under).multiply(base);
     const reach = p => tip.clone().add(p.clone().applyQuaternion(turn));
@@ -87,8 +87,8 @@ export function standFrame(aid, arms, { position, quaternion, shoulders }) {
   const back = quaternion.clone().invert(), world = p => p.clone().applyQuaternion(quaternion), hands = {};
   for (const side of ['left', 'right']) {
     const local = shoulders[side].clone().sub(position).applyQuaternion(back);
-    let hand = handOn(aid, side, new Vector3(0, -.8, .6), arms.palm, aid.x);
-    for (let i = 0; i < 2; i++) hand = handOn(aid, side, forearmTo(local, hand.wrist, arms, sign(side), POLE), arms.palm, aid.x);
+    let hand = handOn(aid, side, new Vector3(0, -.8, .6), arms.palm, aid.support.grip.x);
+    for (let i = 0; i < 2; i++) hand = handOn(aid, side, forearmTo(local, hand.wrist, arms, sign(side), POLE), arms.palm, aid.support.grip.x);
     hands[side] = { wrist: world(hand.wrist).add(position), dir: world(hand.dir), normal: world(hand.normal) };
   }
   return hands;
@@ -97,14 +97,14 @@ export function standFrame(aid, arms, { position, quaternion, shoulders }) {
 // How much farther the shoulder is from a tip than arm and aid together reach.
 // Below zero there is room.
 export function shortOf(aid, side, arms, shoulder, tip, yaw) {
-  if (aid.cuff) {
+  if (aid.support.cuff) {
     const R = lever(aid, side, arms).elbow.length(), u = arms.upper;
     return shoulder.distanceTo(tip) - Math.sqrt(u * u + R * R + 2 * u * R * Math.cos(9 * degree));
   }
   const step = new Vector3(.04 * sign(side), .8 * arms.palm, -.5 * arms.palm).applyQuaternion(face(yaw));
-  if (aid.pad) return armpit(shoulder, side, arms, face(yaw)).sub(tip).setLength(aid.length).add(tip).add(step).distanceTo(shoulder) - REACH * (arms.upper + arms.fore);
-  if (aid.hands === 2) return shoulder.distanceTo(tip.clone().add(new Vector3(aid.x * sign(side), aid.length, 0).applyQuaternion(face(yaw))).add(step)) - REACH * (arms.upper + arms.fore);
-  return shoulder.clone().sub(step).distanceTo(tip) - aid.length - REACH * (arms.upper + arms.fore);
+  if (aid.support.pad) return armpit(shoulder, side, arms, face(yaw)).sub(tip).setLength(aid.support.length).add(tip).add(step).distanceTo(shoulder) - REACH * (arms.upper + arms.fore);
+  if (aid.support.hands === 2) return shoulder.distanceTo(tip.clone().add(new Vector3(aid.support.grip.x * sign(side), aid.support.length, 0).applyQuaternion(face(yaw))).add(step)) - REACH * (arms.upper + arms.fore);
+  return shoulder.clone().sub(step).distanceTo(tip) - aid.support.length - REACH * (arms.upper + arms.fore);
 }
 
 export function readArms(skeleton, rig = rigFor(skeleton)) {
@@ -114,15 +114,16 @@ export function readArms(skeleton, rig = rigFor(skeleton)) {
 
 // An aid at the right height for a person who stands upright: the elbow bends by
 // `elbow` degrees with the hand on the grip. `offset` sets it wrong on purpose,
-// in metres. The result has `length`, the height of the grip above the tip, and
-// `crease`, the height of the grip above the wrist crease of a hanging arm.
+// in metres. The result is the record with more in its `support`: `length`, the
+// height of the grip above the tip, `bend` of the elbow, and `crease`, the height
+// of the grip above the wrist crease of a hanging arm.
 export function fitAid({ skeleton }, type = 'stick', { elbow, length, offset = 0 } = {}) {
-  const base = readAid(type), rig = rigFor(skeleton), arms = readArms(skeleton, rig), bend = (elbow ?? base.elbow) * degree;
+  const record = readAid(type), base = record.support, rig = rigFor(skeleton), arms = readArms(skeleton, rig), bend = (elbow ?? base.elbow) * degree;
   if (!(bend > 0 && bend < 90 * degree)) throw RangeError('Expected an elbow from 0 to 90 degrees');
   const hips = rig.legLength * .995 + (rig.left.height + rig.right.height) / 2, { y, z } = shouldersAt(arms, 0, 0);
   const shoulder = new Vector3(arms.half, hips + y, z), { out, ahead } = base.beside;
   const bent = L => {
-    const aid = { ...base, length: L };
+    const aid = { ...record, support: { ...base, length: L } };
     if (base.hands === 2) return flexOf(shoulder, standFrame(aid, arms, { position: new Vector3(0, 0, ahead), quaternion: new Quaternion(), shoulders: { left: shoulder, right: shoulder.clone().setX(-shoulder.x) } }).left.wrist, arms);
     return flexOf(shoulder, standAid(aid, 'left', arms, { shoulder, tip: new Vector3(arms.half + out, 0, ahead), yaw: 0 }).wrist, arms);
   };
@@ -133,15 +134,15 @@ export function fitAid({ skeleton }, type = 'stick', { elbow, length, offset = 0
   }
   length += offset;
   if (!(length > .3 && length < 1.4)) throw RangeError('Expected a handle height from 0.3 to 1.4 m');
-  const aid = { ...base, length, bend: bent(length) / degree, crease: length - (shoulder.y - arms.upper - arms.fore) };
+  const aid = { ...record, support: { ...base, length, bend: bent(length) / degree, crease: length - (shoulder.y - arms.upper - arms.fore) } };
   // Distance from the grip to the elbow and to the armpit decides where cuff
   // and pad go.
   if (base.cuff) {
     const { elbow, hand } = lever(aid, 'left', arms), along = hand.wrist.clone().sub(elbow).normalize(), centre = elbow.clone().addScaledVector(along, base.cuff.below + .025);
     // The flesh of a forearm lies a little outside and behind its bones.
     centre.add(new Vector3(.017, 0, -.006).multiplyScalar(arms.scale));
-    aid.cuff = { ...base.cuff, centre: centre.toArray(), radius: .048 * arms.scale };
+    aid.support.cuff = { ...base.cuff, centre: centre.toArray(), radius: .048 * arms.scale };
   }
-  if (base.pad) aid.pad = { ...base.pad, height: armpit(shoulder, 'left', arms, new Quaternion()).distanceTo(new Vector3(arms.half + out, 0, ahead)) - base.pad.below + .035 };
+  if (base.pad) aid.support.pad = { ...base.pad, height: armpit(shoulder, 'left', arms, new Quaternion()).distanceTo(new Vector3(arms.half + out, 0, ahead)) - base.pad.below + .035 };
   return aid;
 }
