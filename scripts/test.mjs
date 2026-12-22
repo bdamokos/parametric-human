@@ -7,7 +7,7 @@
 //     --shards <n> --via <command>   all: split over n runs of `<command> <folder>`,
 //                        which must call `node scripts/test.mjs run <folder>` on the same commit
 //     --jobs <n>         processes at a time; memory may allow fewer
-//     --record           all: update tests/timings.json
+//     --record           all: update tests/timings.json; fast: choose its tests again
 //     audit              rerun what would be skipped, with every function throwing that
 //                        the earlier pass did not enter: proof that nothing was missed
 import { execFileSync, spawn } from 'node:child_process';
@@ -27,7 +27,7 @@ const bases = mode === 'fast' ? '' : resolve(flags.bases ?? process.env.HUMAN_BA
 const store = process.env.HUMAN_TEST_CACHE ?? join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'parametric-human-tests');
 const code = new Code(root), timings = existsSync(here('tests/timings.json')) ? JSON.parse(readFileSync(here('tests/timings.json'), 'utf8')) : {};
 // Seconds on a free core. From QUICK on, `npm test` leaves a test out; from LONG on, it gets a process of its own.
-const QUICK = .5, LONG = 15;
+const QUICK = .5, EXTRA = 60, LONG = 15;
 
 // Passes only count on the same kind of machine, packages and settings.
 const { HUMAN_BASES, HUMAN_TEST_CACHE, ...settings } = Object.fromEntries(Object.entries(process.env).filter(([name]) => /^(HUMAN_|BLENDER$)/.test(name)));
@@ -37,7 +37,7 @@ const setting = [process.version.split('.')[0], process.arch, digest(readFileSyn
 const quoted = names => '^(?:' + names.map(name => name.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')).join('|') + ')$';
 function unitsOf(file) {
   const slow = timings[file]?.slow ?? {}, over = limit => Object.keys(slow).filter(name => slow[name] >= limit).sort();
-  if (mode === 'fast') return [{ file, skip: words.length ? [] : over(QUICK) }];
+  if (mode === 'fast' || mode === 'audit' && !bases) return [{ file, skip: words.length || flags.record ? [] : over(QUICK).filter(name => !timings[file].quick?.includes(name)) }];
   return [{ file, skip: over(LONG) }, ...over(LONG).map(only => ({ file, only }))];
 }
 const idOf = unit => unit.file + (unit.only ? ' › ' + unit.only : unit.skip.length ? ' without ' + digest(unit.skip.join()) : '');
@@ -83,6 +83,7 @@ function run(unit) {
   if (only) args.push('--test-name-pattern=' + quoted([only])); else if (skip.length) args.push('--test-skip-pattern=' + quoted(skip));
   if (unit.known) writeFileSync(out + '.known', JSON.stringify(unit.known));
   const env = { ...process.env, ...unit.known && { HUMAN_KNOWN: out + '.known' }, HUMAN_TRACE: out + '.trace', HUMAN_ROOT: root, HUMAN_MARKED: join(store, 'marked'), HUMAN_BASES: bases };
+  if (mode === 'fast' && flags.record) env.HUMAN_EACH = 1;
   if (!bases) delete env.HUMAN_BASES;
   const from = Date.now();
   return new Promise(done => {
@@ -105,7 +106,7 @@ function traced(unit, trace, { tests, seconds }) {
   // Code that changed under our feet, or that asks for modules by a computed name, says nothing for later.
   const steady = Object.keys(used).every(path => new Code(root).module(path).whole === code.module(path).whole);
   const pass = { setting, used, reads, seconds, memory: Math.round(trace.memory), clock: trace.clock, tests: tests.map(({ name, seconds, skipped }) => ({ name, seconds, skipped })) };
-  return { pass, lasting: steady && !trace.opaque && !code.blind(used) };
+  return { pass, each: trace.each, lasting: steady && !trace.opaque && !code.blind(used) };
 }
 
 // Runs units side by side as memory allows, then those that watch the clock one by one.
@@ -173,9 +174,35 @@ function record(all) {
     entry.memory = Math.max(entry.memory, pass.memory);
     if (pass.clock) entry.clock.push(only ?? '');
   }
-  for (const entry of Object.values(next)) entry.seconds = Math.ceil(entry.seconds);
-  writeFileSync(here('tests/timings.json'), JSON.stringify(Object.fromEntries(Object.entries({ ...timings, ...next }).filter(([file]) => existsSync(here(file))).sort(([a], [b]) => a < b ? -1 : 1)), null, 1) + '\n');
+  for (const [file, entry] of Object.entries(next)) {
+    entry.seconds = Math.ceil(entry.seconds);
+    const quick = timings[file]?.quick?.filter(name => name in entry.slow);
+    if (quick?.length) entry.quick = quick;
+  }
+  save({ ...timings, ...next });
 }
+
+// `npm test` has the tests under QUICK seconds, and of the others those that
+// enter the most new functions for their time, up to EXTRA seconds together.
+function chooseQuick(results) {
+  const tests = results.flatMap(({ unit: { file }, tests, each = {} }) => tests.map(({ name, seconds }) => ({ file, name, seconds, enters: (each[name] ?? []).filter(id => id.startsWith('src/')) })));
+  const seen = new Set(tests.filter(test => test.seconds < QUICK).flatMap(test => test.enters)), open = tests.filter(test => test.seconds >= QUICK && !timings[test.file]?.clock.includes(test.name));
+  for (const file in timings) delete timings[file].quick;
+  for (let left = EXTRA; open.length;) {
+    const worth = test => test.seconds > left ? 0 : test.enters.reduce((sum, id) => sum + !seen.has(id), 0) / test.seconds;
+    const best = open.reduce((a, b) => worth(b) > worth(a) ? b : a);
+    if (!worth(best)) break;
+    open.splice(open.indexOf(best), 1);
+    left -= best.seconds;
+    for (const id of best.enters) seen.add(id);
+    const entry = timings[best.file] ??= { seconds: 0, memory: 700, slow: {}, clock: [] };
+    entry.slow[best.name] ??= Number(best.seconds.toFixed(1));
+    (entry.quick ??= []).push(best.name);
+  }
+  save(timings);
+  console.log(`npm test now enters ${seen.size} functions of src; all of these tests enter ${new Set(tests.flatMap(test => test.enters)).size}.`);
+}
+const save = table => writeFileSync(here('tests/timings.json'), JSON.stringify(Object.fromEntries(Object.entries(table).filter(([file]) => existsSync(here(file))).sort(([a], [b]) => a < b ? -1 : 1)), null, 1) + '\n');
 
 const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's'), minutes = seconds => seconds < 90 ? Math.round(seconds) + ' s' : (seconds / 60).toFixed(1) + ' min';
 const began = Date.now();
@@ -233,7 +260,7 @@ if (mode === 'run') {
   }
   // Growth is watched here: what costs clearly more than tests/timings.json says, and what slows `npm test`.
   const took = results.flatMap(({ unit, tests }) => tests.map(({ name, seconds }) => ({ unit, name, seconds })));
-  if (mode === 'fast' && !words.length) {
+  if (mode === 'fast' && !words.length && !flags.record) {
     const heavy = took.filter(({ seconds }) => seconds > 10 * QUICK).sort((a, b) => b.seconds - a.seconds).slice(0, 5);
     if (heavy.length) console.log(`\nSlow for npm test:\n  ${heavy.map(({ unit, name, seconds }) => `${minutes(seconds)}  ${unit.file} › ${name}`).join('\n  ')}`);
   }
@@ -242,10 +269,11 @@ if (mode === 'run') {
     for (const { unit, seconds } of took) now[unit.file] = (now[unit.file] ?? 0) + seconds;
     const whole = new Set(files.filter(file => units.every(unit => unit.file !== file || todo.includes(unit))));
     const pace = Object.keys(now).reduce((sum, file) => sum + now[file], 0) / Math.max(1, Object.keys(now).reduce((sum, file) => sum + (timings[file]?.seconds ?? 0), 0));
-    const grown = [...whole].map(file => [file, (now[file] ?? 0) - (timings[file]?.seconds ?? 0) * Math.max(1, pace)]).filter(([, more]) => more > 30).sort((a, b) => b[1] - a[1]);
+    const usual = file => (timings[file]?.seconds ?? 0) * Math.max(1, pace), grown = [...whole].map(file => [file, (now[file] ?? 0) - usual(file)]).filter(([file, more]) => more > 30 && more > usual(file) / 2).sort((a, b) => b[1] - a[1]);
     console.log(`\n${minutes(took.reduce((sum, { seconds }) => sum + seconds, 0))} of tests${grown.length ? '. Grown since tests/timings.json:\n  ' + grown.map(([file, more]) => `+${minutes(more)}  ${file}`).join('\n  ') : '.'}`);
   }
-  if (flags.record) record([...results, ...same.map(unit => ({ unit, pass: found.get(unit) }))]);
+  if (flags.record && mode === 'fast') chooseQuick(results);
+  else if (flags.record) record([...results, ...same.map(unit => ({ unit, pass: found.get(unit) }))]);
   console.log(`\n${failures.length ? '✖ ' + plural(failures.length, 'failure') : '✔ no failures'}: ${plural(count(results), 'test')} passed now, ${count(same.map(unit => found.get(unit)))} earlier on the same code, in ${minutes((Date.now() - began) / 1000)}.`);
   process.exitCode = failures.length ? 1 : 0;
 } else {

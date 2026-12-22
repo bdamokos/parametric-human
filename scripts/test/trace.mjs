@@ -4,11 +4,12 @@ import child from 'node:child_process';
 import fs from 'node:fs';
 import { registerHooks, syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
+import { afterEach } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import workers from 'node:worker_threads';
 import { digest, marked } from './parts.mjs';
 
-const { HUMAN_TRACE, HUMAN_ROOT, HUMAN_MARKED, HUMAN_KNOWN } = process.env, { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = fs;
+const { HUMAN_TRACE, HUMAN_ROOT, HUMAN_MARKED, HUMAN_KNOWN, HUMAN_EACH } = process.env, { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = fs;
 const reads = new Set(), seen = { opaque: false, clock: false }, known = HUMAN_KNOWN && JSON.parse(fs.readFileSync(HUMAN_KNOWN, 'utf8')), entered = globalThis[Symbol.for('human.entered')] = {};
 
 // Every module of this repository goes through `marked`, once per version.
@@ -51,7 +52,14 @@ spy(workers, 'Worker', () => seen.opaque = true);
 spy(performance, 'now', () => seen.clock = true);
 syncBuiltinESMExports();
 
+// Which test entered what, to choose the tests of `npm test`. Each entry sets its mark to 1 again.
+const each = {};
+if (HUMAN_EACH) afterEach(({ name }) => {
+  const list = each[name] = [];
+  for (const [path, marks] of Object.entries(entered)) for (let i = 0; i < marks.length; i++) if (marks[i] === 1) { list.push(path + ' ' + i); marks[i] = 2; }
+});
+
 process.on('exit', () => {
   const lists = Object.entries(entered).map(([path, marks]) => [path, [...marks.keys()].filter(i => marks[i])]);
-  writeFileSync(HUMAN_TRACE, JSON.stringify({ ...seen, reads: [...reads], entered: Object.fromEntries(lists), memory: process.resourceUsage().maxRSS / 1024 }));
+  writeFileSync(HUMAN_TRACE, JSON.stringify({ ...seen, reads: [...reads], entered: Object.fromEntries(lists), each, memory: process.resourceUsage().maxRSS / 1024 }));
 });
