@@ -13,8 +13,12 @@ const route = planFootsteps({
   seed: 4,
 });
 const report = assessRoute(human.skeleton, route); // margins and knee effort, step by step
-evaluateLocomotionPose(human.skeleton, route, 2.5);
+
+// In your render loop, after human.setPose(...): writes the joints for this moment.
+evaluateLocomotionPose(human.skeleton, route, Math.min(seconds, route.duration));
 ```
+
+`human` is a [loaded figure](../README.md). Positions are world metres with Y up, and the walk starts where `startPos` says, by default at the origin. The solver places the pelvis itself, so leave `human.root` where it is. Any second can be posed in any order, for scrubbing and for offline frames.
 
 On an assembled figure the solver reads the sole of the shoe or bare foot the figure is wearing. Change shoes, scale or proportions, and plan again.
 
@@ -25,11 +29,11 @@ On an assembled figure the solver reads the sole of the shoe or bare foot the fi
 | Field | Unit | Default | Meaning |
 | --- | --- | --- | --- |
 | `height(x, z)` | m | required | Height of the surface. It may return all four fields in one object. |
-| `normal` | direction | from the heights | Upward normal, `[x, y, z]` or `{ x, y, z }`. The feet rest on the heights. Your normal sets the steepness that grip has to hold, where the heights are too coarse to show it. |
-| `sink` | m | 0 | How far a loaded sole presses in, up to 0.4 |
+| `normal` | direction | from the heights | Upward normal, `[x, y, z]` or `{ x, y, z }`. The feet are placed on the heights. `normal` only sets the slope that grip must hold, for heights too coarse to show it. |
+| `sink` | m | 0 | How far a loaded sole presses in, at most 0.4 m |
 | `friction` | – | 0.8 | Dry floor 0.8, wet tiles about 0.3, wet ice about 0.1 |
 
-Four shapes are ready to use. A walk along +Z meets them at `start`.
+Four functions return a height callback. They face +Z, and a walk from the origin meets them after `start` metres.
 
 | Function | Shape |
 | --- | --- |
@@ -37,6 +41,13 @@ Four shapes are ready to use. A walk along +Z meets them at `start`.
 | `groundSlope({ pitch, roll, start, length })` | A ramp of `pitch` degrees and a side slope of `roll` degrees |
 | `groundCobbles({ size, height, uneven, seed, start, length })` | Rounded setts in offset rows |
 | `groundHeightfield({ heights, columns, rows, width, depth })` | A grid of heights, for scans and terrain |
+
+To turn or move a shape, wrap it. Stairs that begin at `(2, 5)` and climb towards +X:
+
+```js
+const flight = groundStairs({ rise: .17, run: .29, count: 5, start: 0 });
+const ground = (x, z) => flight(5 - z, x - 2);
+```
 
 The figure looks for footholds along the whole route before the first step. It shortens or stretches its steps on the way to a kerb, comes up close to a flight of stairs, takes it one tread at a time, steps aside a few centimetres for a better stone and leads with the stronger leg going up and the weaker one going down. A rigid sole rests on the highest points under it, so it bridges the joints between stones and hangs over a narrow tread. In swing the foot rises first and travels after, high enough to clear what lies in its way.
 
@@ -53,10 +64,10 @@ The figure looks for footholds along the whole route before the first step. It s
 | `sex` | – | mean of both | `'female'` or `'male'`, for typical strength |
 | `speed` | m/s | `sqrt(0.22 × 9.81 × L)` | Comfortable speed on the level, with `L` the leg length in metres |
 | `strength` | N·m/kg | 1.7 women, 2.3 men | Peak knee extension per kilogram of body mass |
-| `ankle` | degrees | 42 | How far the shin leans over a flat foot with the knee bent |
-| `knee` | degrees | 110 | How far the knee bends under load in comfort |
-| `balance` | 0 to 1 | 1 | 1 is steady. Less gives shorter, flatter, wider-timed steps. |
-| `weaker` | – | none | `{ side, strength, ankle, knee }`, with `strength` as a share of the other leg. The figure limps, and takes stairs with both feet on each tread when one leg needs it. |
+| `ankle` | degrees | 42 | Furthest the shin leans forward over a flat foot, knee bent |
+| `knee` | degrees | 110 | Furthest the knee bends under load in comfort |
+| `balance` | 0 to 1 | 1 | 1 is steady. Less gives shorter, flatter steps with more time on both feet. |
+| `weaker` | – | none | `{ side, strength, ankle, knee }`. Here `strength` is a share of the other leg, from 0 to 1. The figure limps, and takes stairs with both feet on each tread when one leg needs it. |
 | `spread`, `seed` | – | 0 | `spread: 1` draws a person from the range found at that age. The same seed gives the same person. |
 
 `typicalWalker(options)` returns the completed record, which is also on `route.walker`. A sporty 80-year-old is `{ age: 80, speed: 1.35, strength: 1.6 }`.
@@ -65,7 +76,7 @@ Every walk varies a little from step to step. `seed` picks the variation, `varia
 
 ## Stopping
 
-The last steps shorten a little at higher speeds, the trunk leans back into the braking foot, the other foot closes in, and the hips roll a few millimetres past the mark and settle. `route.duration` includes the settling, about 1.4 s after the last footfall. `route.arrival.feet` is the time when both feet stand. [Hand over to idle motion](life.md#arrive-and-stand) at `route.duration`.
+The last steps shorten a little at higher speeds, the trunk leans back into the braking foot while the hips sink behind it, the other foot closes in, and the hips roll a few millimetres past their final place and settle. `route.duration` includes the settling, about 1.4 s after the last footfall. `route.arrival.feet` is the second at which the last foot lands. [Hand over to idle motion](life.md#arrive-and-stand) at `route.duration`.
 
 ## What a route asks
 
@@ -83,11 +94,11 @@ The last steps shorten a little at higher speeds, the trunk leans back into the 
 
 `report.high` lists every flag as `{ step, side, margin, value, reference, reason }`. Change the limits with `references`.
 
-The report states demand, for comparing one stair, shoe or person with another. High effort or little clearance are reasons to look at a handrail or a lower riser. It does not certify a stair as safe. The knee moment comes from the balance of forces on the moving body and is scaled to force-plate measurements on stairs. Tests of older adults on stairs have found the knee working at anything from [42 %](https://eprints.lancs.ac.uk/id/eprint/235936) to [120 %](https://strathprints.strath.ac.uk/id/eprint/37368) of its measured maximum, depending on how the maximum was measured, so compare `effort` between cases and read a single value with care.
+The report states demand, for comparing one stair, shoe or person with another. High effort or little clearance are reasons to look at a handrail or a lower riser. It does not certify a stair as safe. The knee moment comes from the balance of forces on the moving body and is scaled to force-plate measurements on stairs. Tests of older adults on stairs have found the knee working at anything from [42 %](https://eprints.lancs.ac.uk/id/eprint/235936) to [120 %](https://strathprints.strath.ac.uk/id/eprint/37368) of its measured maximum, depending on how the maximum was measured. Compare `effort` between cases.
 
 ## Compared with recorded people
 
-Means and standard deviations between people. The figures are the two released bases on default settings.
+Means and standard deviations between people. The figures are the two built-in bodies on default settings.
 
 | Measure | People | Figure |
 | --- | --- | --- |
@@ -95,10 +106,11 @@ Means and standard deviations between people. The figures are the two released b
 | Pelvis turn, twist between shoulders and pelvis | 9.9 ± 3.7°, 15.8 ± 4.4° | 10.0°, 16.5° |
 | Pelvis rise and fall | 3.9 ± 0.8 cm | **2.6 to 2.7 cm** |
 | Stop: length and time of the step before the last, against a steady one | 0.89 ± 0.08, 1.04 ± 0.04 | 0.89 to 0.94, 1.04 to 1.06 |
-| Stop: hip speed at the last two footfalls, against cruising | 0.87 ± 0.09, 0.29 ± 0.03 | **0.77**, **0.20** |
-| Stop: peak braking | 3.4 ± 0.7 m/s² | 3.7 to 4.0 m/s² |
-| Stop: time from the last footfall to rest | 1.2 ± 0.4 s | **0.55 s** |
-| Stop: hips pass the mark by | 0.65 ± 0.45 cm | 0.6 cm |
+| Stop: hip speed at the last two footfalls, against cruising | 0.87 ± 0.09, 0.29 ± 0.03 | **0.71**, 0.32 |
+| Stop: peak braking | 3.4 ± 0.7 m/s² | 3.6 m/s² |
+| Stop: hips sink while braking, against standing | 5.0 ± 0.8 cm | 5.2 to 5.6 cm |
+| Stop: time from the last footfall to rest | 1.2 ± 0.4 s | **0.6 s** |
+| Stop: hips pass the mark by | 0.65 ± 0.45 cm | 0.3 cm |
 | Stairs, risers of 11 to 18 cm: time for two steps, up and down | 1.20, 1.11 s | 1.20 to 1.22, 1.12 to 1.14 s |
 | Peak knee extension moment up, risers 11 and 18 cm | 0.85 ± 0.23, 1.18 ± 0.27 N·m/kg | 0.6 to 1.0, 1.1 to 1.3 |
 | Peak knee extension moment down, risers 11 and 18 cm | 1.13 ± 0.25, 1.32 ± 0.24 N·m/kg | **0.7 to 0.9**, 1.2 to 1.4 |
@@ -109,11 +121,11 @@ Means and standard deviations between people. The figures are the two released b
 | Ramp of 18° up and down: speed | 0.95 ± 0.22, 0.97 ± 0.23 m/s | 1.02, 1.00 m/s |
 | Ramp of 18° up: trunk lean | 20 ± 5° | 15° |
 
-Values in bold lie outside one standard deviation. The recorded people have legs of 0.92 m on average, the bases 0.82 and 0.86 m. The figure rises and falls less than people do on the level, comes to rest sooner and works its knees less on the way down low steps. Side slopes, cobbles, ice and soft ground follow the direction and size of published findings, one study each, and have not been compared curve by curve.
+Values in bold lie outside one standard deviation. The recorded people have legs of 0.92 m on average, the built-in bodies 0.82 and 0.86 m. The figure rises and falls less than people do on the level, comes to rest sooner and works its knees less on the way down low steps. Side slopes, cobbles, ice and soft ground follow the direction and size of published findings, one study each, and have not been compared curve by curve.
 
 ## Cost
 
-Measured on an Intel Core Ultra 9 185H. A 5 m level walk plans in under 1 ms, a slope in about 50 ms, stairs in 130 ms and cobbles in 190 ms. The first pose on uneven ground takes about 100 ms more. After that a pose takes 0.2 ms at any second of the walk. Plan ahead of time, or in a worker with `legLength` in place of `skeleton`. The solver moves the skeleton, so every level of detail and every garment follows the same steps.
+Measured on an Intel Core Ultra 9 185H. A 5 m level walk plans in under 1 ms, a slope in about 50 ms, stairs in 130 ms and cobbles in 190 ms. The first pose on uneven ground adds about 100 ms, once per route. After that a pose takes 0.2 ms at any second of the walk. Plan ahead of time, or in a worker, where `planFootsteps` takes `legLength` in place of `skeleton`. The solver moves the skeleton, so every level of detail and every garment follows the same steps.
 
 ## Sources
 
@@ -124,7 +136,7 @@ Measured on an Intel Core Ultra 9 185H. A 5 m level walk plans in under 1 ms, a 
 | Stops, stairs, ramps, knee moments | [Camargo and others 2021](https://doi.org/10.17632/fcgm3chfff.2) and [part 2](https://doi.org/10.17632/k9kvm5tn3f.2), 10 young adults | CC BY 4.0 |
 | Kerbs | [Jendro and others 2026](https://doi.org/10.1371/journal.pone.0338968), 60 people | CC BY 4.0 |
 | Soft ground | [Grant and others 2024](https://doi.org/10.1242/jeb.246787) and [2022](https://doi.org/10.1098/rsif.2022.0483) | CC BY 4.0 |
-| Cobbles, side slopes, slippery floors | [Voloshina 2013](https://doi.org/10.1242/jeb.081711), [Breloff 2022](https://doi.org/10.1016/j.ergon.2021.103254), [Cham 2002](https://doi.org/10.1016/s0966-6362(01)00150-3), [Cappellini 2010](https://doi.org/10.1152/jn.00499.2009) | Read for their findings only |
+| Cobbles, side slopes, slippery floors | [Voloshina 2013](https://doi.org/10.1242/jeb.081711), [Breloff 2022](https://doi.org/10.1016/j.ergon.2021.103254), [Cham 2002](https://doi.org/10.1016/s0966-6362(01)00150-3), [Cappellini 2010](https://doi.org/10.1152/jn.00499.2009) | Findings only, no data included |
 | Typical strength from 50 on | [NHANES 1999 to 2002](https://wwwn.cdc.gov/nchs/nhanes/), knee extension at 60°/s | Public domain |
 
-Two values are choices rather than measurements: slippery steps shorten by up to a third, because walkers cut their need for friction by 16 to 33 %, and the typical `ankle`, `knee` and `balance` follow the direction found with age and not a survey.
+Typical strength between 30 and 50 runs in a straight line to the value of young adults. Two values are choices rather than measurements: slippery steps shorten by up to a third, because walkers cut their need for friction by 16 to 33 %, and the typical `ankle`, `knee` and `balance` follow the direction found with age and not a survey.

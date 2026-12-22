@@ -142,6 +142,24 @@ test('short opening and gathering steps accept weight without locking the leadin
   human.dispose();
 });
 
+test('a stop brakes early, closes in without halting and does not jolt the hips', () => {
+  const human = assembleHuman(base);
+  const { skeleton } = human;
+  for (const speed of [.9, 1.25, 1.6]) {
+    const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 6 }, speed, variability: 0 });
+    const at = t => evaluateLocomotionPose(skeleton, plan, t).pelvis.clone(), h = 1 / 60;
+    const forward = t => (at(t + h / 2).z - at(t - h / 2).z) / h;
+    const brake = plan.steps.at(-2).land, last = plan.steps.at(-1).land;
+    for (let t = brake; t < last + .8; t += h) {
+      const share = forward(t) / plan.cruise;
+      if (t < last) assert.ok(share > .15, 'halts at ' + share);
+      if (t > brake + .6 * (last - brake)) assert.ok(share < .4, 'still at ' + share);
+      assert.ok(Math.abs(at(t + h).y - 2 * at(t).y + at(t - h).y) / h ** 2 < 10, 'jolts at ' + t);
+    }
+  }
+  human.dispose();
+});
+
 test('custom arm and head layers survive an absolute seek', () => {
   const human = assembleHuman(base);
   const { skeleton, bones } = human;

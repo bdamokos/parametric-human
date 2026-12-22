@@ -337,8 +337,16 @@ function landingOffset(rig, plan, landing) {
   const shift = a.z + (along * dz - normal * Math.sign(dz) * dy) / d;
   const limit = rig.legLength * .075;
   sample.offset = clamp(shift, -limit, limit) * smooth(landing.roll / .7);
+  // Hips held further back than that, as in the braking step, come down to
+  // what the leading leg can reach.
+  center.addScaledVector(forward, sample.offset);
+  const reach = side => heightAt(rig[side], feet[side], center, supportFlex(side === landing.side ? -p.gait.transfer : 1 - p.gait.transfer, p.gait));
+  const short = Math.max(0, reach(landing.side === 'left' ? 'right' : 'left') - reach(landing.side));
+  // A little lower still, so the knee keeps its bend as the foot rolls flat.
+  sample.drop = short + .0025 * rig.legLength * smooth(short / (.01 * rig.legLength));
   return sample.offset;
 }
+const landingDrop = (rig, landing) => landing?.roll ? contact(rig, landing).drop ?? 0 : 0;
 
 // Height the two knees ask for at one moment. Also carries the hips over the
 // feet, by the correction of the last landing and the next one.
@@ -352,11 +360,12 @@ function wantedHeight(rig, plan, frame) {
   const shift = blend(landingOffset(rig, plan, p.prev), landingOffset(rig, plan, p.step),
     smooth((t - gait.transfer) / (1 - 2 * gait.transfer)));
   center.addScaledVector(Z.clone().applyQuaternion(face(p.yaw)), shift);
-  let height = heightAt(rig[stance], feet[stance], center, supportFlex(t, gait));
+  let height = heightAt(rig[stance], feet[stance], center, supportFlex(t, gait))
+    - landingDrop(rig, p.step) * smooth((t - .25) / (.75 - gait.transfer));
   if (t <= gait.transfer || t >= 1 - gait.transfer) {
     const transfer = t <= gait.transfer ? t : t - 1;
     const opposite = supportFlex(t <= gait.transfer ? 1 + t : t - 1, gait);
-    const other = heightAt(rig[p.step.side], feet[p.step.side], center, opposite);
+    const other = heightAt(rig[p.step.side], feet[p.step.side], center, opposite) - (t <= gait.transfer ? landingDrop(rig, p.prev) : 0);
     // Accept weight on the leading leg all through double support.
     const share = smooth((transfer + gait.transfer) / (2 * gait.transfer));
     height = blend(height, other, t <= gait.transfer ? 1 - share : share);
