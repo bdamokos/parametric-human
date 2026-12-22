@@ -8,10 +8,10 @@
 const groups = {
   northEurope: [[7, 3, 1, .6, .7], .75, .8, 'DNK EST FIN GBR IRL ISL LTU LVA NOR SWE'],
   centralEurope: [[6, 4.5, 1.3, .6, .7], .55, .8, 'AUT BEL BLR CHE CZE DEU FRA HUN LUX MDA NLD POL RUS SVK SVN UKR'],
-  southEurope: [[3, 6.5, 2.4, .6, .5], .3, .7, 'ALB ARM AZE BGR BIH CYP ESP GEO GRC HRV ISR ITA MKD MLT MNE PRT ROU SRB TUR'],
+  southEurope: [[3, 6.5, 2.4, .6, .5], .3, .7, 'ALB AND ARM AZE BGR BIH CYP ESP GEO GRC HRV ISR ITA MKD MLT MNE PRT ROU SRB TUR'],
   westAsiaNorthAfrica: [[1.3, 5, 5, 1.6, .6], .12, .5, 'AFG ARE BHR DZA EGY IRN IRQ JOR KWT LBN LBY MAR OMN PSE QAT SAU SYR TUN YEM'],
   centralAsia: [[2.5, 5.5, 3.5, .3, .1], .1, .2, 'KAZ KGZ TJK TKM UZB'],
-  eastAsia: [[4.5, 6, 1.8, .15, .1], .03, .5, 'CHN HKG JPN KOR MNG PRK TWN'],
+  eastAsia: [[4.5, 6, 1.8, .15, .1], .03, .5, 'CHN JPN KOR MNG PRK TWN'],
   southEastAsia: [[1.2, 5, 5, 1.2, .2], .02, .15, 'BRN IDN KHM LAO MMR MYS PHL SGP THA TLS VNM'],
   southAsia: [[.5, 2.6, 5, 4, 1], .03, .03, 'BGD BTN IND LKA MDV NPL PAK'],
   latinAmerica: [[2, 4.8, 4.4, 1.6, .8], .15, .6, 'ARG BOL BRA CHL COL CRI CUB DOM ECU GTM HND MEX NIC PAN PER PRI PRY SLV URY VEN'],

@@ -11,7 +11,7 @@ const load = sex => loadHuman(join(folder, sex + '_base.glb'));
 const middle = list => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
 
 for (const sex of ['female', 'male']) test(sex + ' bodies have the dimensions of the people they stand for', options, async () => {
-  const base = await load(sex), people = samplePeople({ sex, count: 12, seed: 2 });
+  const base = await load(sex), people = samplePeople({ sex, count: 24, seed: 2 });
   const fits = people.map(person => ({ person, ...fitPerson(base, person) }));
   // One and a half times the difference between two trained observers.
   for (const name of ['stature', 'sittingHeight', 'eyeHeightSitting', 'thumbTipReach', 'poplitealHeight', 'buttockKneeLength', 'bideltoidBreadth', 'elbowRestHeight', 'chestCircumference', 'waistCircumference', 'hipCircumference', 'footLength']) {
