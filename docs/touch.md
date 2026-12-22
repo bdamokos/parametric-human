@@ -26,7 +26,9 @@ human.setPose(scratch.pose(t)); // any second, in any order
 | `path` | A list of such offsets to stroke along |
 | `cycles`, `period`, `loop` | How often the stroke runs, seconds for one, and `loop: true` to go round instead of back and forth |
 | `start`, `reach`, `hold`, `leave` | Seconds before setting out, to get there (0.8), at rest there (1, or 0 after a stroke) and to leave (0.7) |
-| `along` | Direction of the fingers, `[to the hand’s own side, up, forward]` |
+| `along` | Direction of the fingers, `[to the hand’s own side, up, forward]` seen from the chest |
+| `palm` | Way the palm faces, in the same directions. The hand then keeps `along` and `palm`. Without it, the hand turns to suit wrist and arm. |
+| `turn` | Degrees that the hand may turn away from `along` and `palm` to suit the arm. Default 8 with `palm`. `0` keeps the direction exactly. |
 | `press` | Metres that the contact presses in |
 | `nod` | Degrees `{ pitch, tilt }` that the head comes towards the hand, or `false` |
 
@@ -104,7 +106,7 @@ Hands apply after the head, gaze, clothes and supports of the same `setPose`, so
 | LOD1 | The same arm and fingers, without the dents. |
 | Crowd | Bake the pose entries. They are plain data and fit every figure with the same recipe. |
 
-A plan is worth keeping: its entries survive `JSON.stringify` and need only `createTouch(human)` on the figure that plays them.
+Planning one hand takes about a second and two arms in a coat a few seconds, so plan ahead of time. A plan is worth keeping: its entries survive `JSON.stringify` and need only `createTouch(human)` on the figure that plays them. Plans can be made in Node with [`loadHuman`](../CONTRACT.md) and shipped with a scene.
 
 ## How it works
 
@@ -114,7 +116,7 @@ A plan is worth keeping: its entries survive `JSON.stringify` and need only `cre
 4. The figure is posed again with the raised arm, because sleeves and lapels move with it, and the contact settles again.
 5. The way there and back is checked against body, clothes and the other arm, and bent outwards where the hand would cut through.
 
-Dents push the skin or cloth, and the layers under it, just out of the hand. They spread over one to two centimetres and leave when the hand does.
+Dents push the skin or cloth, and the layers under it, just out of the hand. They spread over one to two centimetres and leave when the hand does. A bag strap goes down as one piece until it lies on the clothes.
 
 ## Limits
 
