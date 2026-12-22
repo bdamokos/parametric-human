@@ -31,6 +31,10 @@ test('a drive arrives where it was asked to and touches nothing on the way', () 
     if (free) for (let t = 0; t < plan.duration; t += .02) { const { axle, yaw } = sampleDrive(plan, t); assert.ok(free(axle.x, axle.z, yaw, 0), `${name} touches the wall at ${t.toFixed(2)}`); }
   }
   assert.ok(plans['a scooter that turns round in three goes'].reversals >= 2);
+  // Facing elsewhere before and after, a chair turns on the spot and a scooter cannot.
+  const spot = { startYaw: PI / 2, finalYaw: -PI / 2, route: [[0, 0], [0, 2]] }, plan = planDrive({ vehicle: 'power_chair', ...spot }), { axle, yaw } = sampleDrive(plan, plan.duration);
+  assert.ok(Math.hypot(axle.x, axle.z - 2) < 1e-3 && Math.abs(yaw + PI / 2) < 1e-3 && plan.motion.marks.filter(m => m.kind === 'pivot').length === 2);
+  assert.throws(() => planDrive({ vehicle: 'scooter', ...spot }), /cannot turn on the spot/);
 });
 
 test('speed is continuous and stays within the motor, with no wheel sliding sideways', () => {
