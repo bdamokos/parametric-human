@@ -291,8 +291,11 @@ for (const family of ['female', 'male'])
       for (const contact of Object.values(contacts)) {
         const local = options.cameraButton ? phone.cameraButton.clone() : phone.screenPoint(contact.u, contact.v);
         const goal = phone.root.localToWorld(local).addScaledVector(contact.normal, contact.lift);
-        near(contact.pad, goal);
-        assert.ok(points.some(p => p.distanceTo(goal) < 0.00001));
+        // One patch of the thumb stays on the glass while the thumb bends. The
+        // skin next to it can hold that patch up by a fraction of a millimetre.
+        const give = contact.digit === 'thumb' ? 0.00025 : 0.00001;
+        near(contact.pad, goal, give);
+        assert.ok(points.some(p => p.distanceTo(goal) < give));
       }
       return contacts;
     }
@@ -308,6 +311,17 @@ for (const family of ['female', 'male'])
       check({ mode: 'qr_scan', orientation, hand: 'left' });
     }
     check({ mode: 'photo', orientation: 'landscape', cameraButton: true }, 0.5);
+    for (const options of [{ mode: 'scroll' }, { mode: 'type' }, { mode: 'type', method: 'two_hand_thumb' }, { mode: 'photo' }]) {
+      let last;
+      for (let t = 0; t < 1.3; t += 0.01) {
+        const { hands } = motion.sample(t, options);
+        const now = Object.keys(hands).flatMap(side =>
+          [1, 2, 3].map(i => figure.bones['thumb_0' + i + '_' + side[0]].quaternion.clone())
+        );
+        now.forEach((q, i) => assert.ok(!last || q.angleTo(last[i]) < 0.07, options.mode + ' thumb jumps at ' + t));
+        last = now;
+      }
+    }
     const sample = motion.sample(0.25, { mode: 'scroll' });
     const expected = at(figure.bones.thumb_03_r);
     motion.sample(0, { mode: 'read' });

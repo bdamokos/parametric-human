@@ -407,7 +407,7 @@ export function createPhoneScreen({ canvas, ...options } = {}) {
     const pressed = [];
     if (config.app === 'messages')
       for (const { u, v, lift, error } of Object.values(contacts)) {
-        if (lift > 0.0005 || error > 0.0001) continue;
+        if (lift > 0.0005 || error > 0.0005) continue;
         const hit = keys.find(k => Math.abs(k.u - u) <= k.width / 2 && Math.abs(k.v - v) <= k.height / 2);
         if (hit) pressed.push(hit.label);
       }
