@@ -46,7 +46,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
   test(file + ' bends at the anatomical joints', async t => {
     const h = assembleHuman(await loadHuman(join(folder, file)));
     t.after(() => h.dispose());
-    const length = contract.families[h.family].variants.standard.proportions.hand;
+    const length = contract.families[h.recipe.family].variants.standard.proportions.hand;
     for (const side of ['left', 'right']) {
       const skin = handSkin(h.skeleton, side), { model } = skin, { bind, palm } = model, p = new Vector3();
       const local = v => [v.dot(palm.radial), v.dot(palm.normal), v.dot(palm.along)];
@@ -66,12 +66,12 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
 
       // Skin on the back of each knuckle stays out as the finger folds.
       const over = FINGERS.map(name => {
-        const at = bind[name + '_01'].p, close = [];
+        const at = bind[name + '_01'].p, back = [];
         for (let i = 0; i < skin.count; i++) {
           const d = p.fromArray(skin.rest, 3 * i).sub(at), out = -d.dot(palm.normal);
-          if (out > 0 && d.length() < .016 && Math.hypot(d.dot(palm.radial), d.dot(palm.along)) < .005) close.push(i);
+          if (out > 0 && out < .016) back.push([Math.hypot(d.dot(palm.radial), d.dot(palm.along)), i]);
         }
-        return close;
+        return back.sort((a, b) => a[0] - b[0]).slice(0, 3).map(([, i]) => i);
       });
       const heights = () => FINGERS.map((name, k) => {
         const hinge = model.hinges.find(j => j.name === name + '_01');
