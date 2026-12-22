@@ -16,8 +16,8 @@ human.setPose({ joints: { head: { yaw: 35 } } });
 
 ## Choosing detail
 
-- `standard` uses curved strand cards with a 512 × 512 texture.
-- `studio` uses a 1024 × 1024 texture and adds more [transition hairs](#hairline-and-partings) at LOD0. Combed styles also get more overlapping cards.
+- `standard` uses curved strand cards with 1024 × 1024 textures.
+- `studio` uses 2048 × 2048 textures and adds more [transition hairs](#hairline-and-partings) at LOD0. Combed styles also get more overlapping cards.
 - `low` starts at LOD1 and uses solid locks without a hair texture.
 
 Each style is one groom with three ways to draw it: solid locks, strand cards, and [individual strands](#strands-for-film) for offline renders. They share the same roots, partings and outline, so a figure looks the same up close in a film frame and live at the edge of a scene.
@@ -34,8 +34,8 @@ Override `detail.hair` with `'solid'` or `'cards'`. On `low`, `'cards'` uses the
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `short` | Side-part crop | – | 106,600 | 200,000 | 5,300 | 12,200 | 2,100 |
 | `buzz` | Buzz cut | – | 65,600 | 131,100 | 6,200 | 12,200 | 2,100 |
-| `textured_crop` | Textured crop | – | 91,700 | 172,600 | 5,000 | 12,200 | 2,100 |
-| `fade` | Taper fade | – | 90,500 | 178,700 | 7,200 | 12,200 | 2,100 |
+| `textured_crop` | Textured crop | – | 91,600 | 172,400 | 5,000 | 12,200 | 2,100 |
+| `fade` | Taper fade | – | 90,600 | 176,600 | 7,200 | 12,200 | 2,100 |
 | `side_part` | Tapered side part | – | 131,200 | 245,600 | 5,700 | 12,200 | 2,100 |
 | `pixie` | Pixie crop | `straight` | 111,200 | 210,500 | 5,500 | 14,900 | 3,100 |
 
@@ -44,61 +44,68 @@ Override `detail.hair` with `'solid'` or `'cards'`. On `low`, `'cards'` uses the
 | ID | Style | Motion | Standard LOD0 | Studio LOD0 | Cards LOD1 | Solid LOD0 | Solid LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `bob` | Chin bob | `straight` | 131,200 | 214,900 | 24,400 | 66,900 | 23,500 |
-| `french_bob` | French bob with fringe | `straight` | 103,100 | 169,500 | 18,700 | 54,600 | 17,200 |
+| `french_bob` | French bob with fringe | `straight` | 103,100 | 169,500 | 18,600 | 54,600 | 17,200 |
 | `wavy_bob` | Wavy bob, side part | `wavy` | 109,100 | 176,100 | 16,700 | 56,500 | 14,400 |
-| `lob` | Sleek long bob | `straight` | 108,300 | 176,400 | 18,300 | 57,100 | 17,100 |
-| `shag` | Shag with curtain fringe | `wavy` | 130,900 | 215,400 | 22,500 | 63,500 | 20,200 |
-| `shoulder_layers` | Shoulder-length layers | `wavy` | 121,100 | 199,200 | 20,100 | 60,600 | 18,400 |
+| `lob` | Sleek long bob | `straight` | 108,300 | 176,400 | 18,400 | 57,100 | 17,100 |
+| `shag` | Shag with curtain fringe | `wavy` | 130,900 | 215,400 | 22,500 | 63,500 | 20,100 |
+| `shoulder_layers` | Shoulder-length layers | `wavy` | 121,100 | 199,200 | 20,000 | 60,600 | 18,400 |
 | `curtain_bangs` | Mid-length with curtain bangs | `straight` | 128,600 | 209,100 | 24,400 | 63,700 | 23,000 |
 
 ### Long
 
 | ID | Style | Motion | Standard LOD0 | Studio LOD0 | Cards LOD1 | Solid LOD0 | Solid LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `long` | Long, swept back | `straight` | 114,100 | 171,700 | 15,900 | 69,000 | 16,600 |
-| `long_straight` | Long and sleek | `straight` | 114,900 | 170,200 | 15,900 | 69,000 | 16,600 |
-| `long_waves` | Long loose waves | `wavy` | 158,200 | 235,400 | 21,200 | 90,100 | 22,600 |
-| `long_layers` | Long layers, side part | `straight` | 115,200 | 172,100 | 15,900 | 69,000 | 16,600 |
-| `half_up` | Half up, half down | `straight` | 117,300 | 185,000 | 15,800 | 71,500 | 17,200 |
-| `long_fringe` | Long with a soft fringe | `straight` | 114,900 | 170,200 | 16,200 | 71,700 | 17,300 |
+| `long` | Long, swept back | `straight` | 115,200 | 172,300 | 15,900 | 69,000 | 16,600 |
+| `long_straight` | Long and sleek | `straight` | 115,500 | 171,400 | 15,900 | 69,000 | 16,600 |
+| `long_waves` | Long loose waves | `wavy` | 157,600 | 234,800 | 21,300 | 90,100 | 22,600 |
+| `long_layers` | Long layers, side part | `straight` | 114,900 | 171,100 | 15,800 | 69,000 | 16,600 |
+| `half_up` | Half up, half down | `straight` | 117,000 | 185,500 | 15,800 | 71,500 | 17,200 |
+| `long_fringe` | Long with a soft fringe | `straight` | 115,100 | 170,900 | 16,300 | 71,700 | 17,300 |
 
 ### Curls, coils and locs
 
 | ID | Style | Motion | Standard LOD0 | Studio LOD0 | Cards LOD1 | Solid LOD0 | Solid LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `afro` | Rounded afro | – | 104,000 | 116,400 | 14,500 | 31,700 | 5,900 |
-| `short_curls` | Short tapered curls | – | 112,300 | 127,100 | 15,300 | 31,300 | 5,800 |
-| `twist_out` | Twist-out | – | 103,200 | 115,900 | 11,000 | 31,700 | 5,900 |
-| `curly_bob` | Curly bob | `curly` | 54,200 | 63,500 | 9,600 | 122,800 | 16,400 |
-| `long_curls` | Long ringlets | `curly` | 108,800 | 118,100 | 13,300 | 278,300 | 25,700 |
-| `locs` | Shoulder-length locs | `coily` | 99,500 | 99,500 | 15,600 | 56,200 | 8,500 |
+| `afro` | Rounded afro | – | 105,700 | 118,100 | 14,400 | 31,700 | 5,600 |
+| `short_curls` | Short tapered curls | – | 113,100 | 127,900 | 15,200 | 31,300 | 5,500 |
+| `twist_out` | Twist-out | – | 103,100 | 115,800 | 10,700 | 31,700 | 5,600 |
+| `curly_bob` | Curly bob | `curly` | 55,500 | 64,800 | 10,100 | 79,500 | 17,400 |
+| `long_curls` | Long ringlets | `curly` | 111,100 | 120,400 | 16,200 | 166,100 | 32,600 |
+| `locs` | Shoulder-length locs | `coily` | 109,400 | 109,400 | 15,500 | 61,400 | 9,400 |
 
 ### Updos, tails and braids
 
 | ID | Style | Motion | Standard LOD0 | Studio LOD0 | Cards LOD1 | Solid LOD0 | Solid LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `ponytail` | High ponytail | `tail` | 97,600 | 136,700 | 7,000 | 51,100 | 13,100 |
-| `braid` | Low braid | `braid` | 80,500 | 100,000 | 6,300 | 46,400 | 11,100 |
-| `bun` | High bun | – | 91,000 | 132,000 | 7,000 | 51,900 | 13,300 |
-| `low_ponytail` | Low ponytail | `tail` | 97,900 | 136,000 | 7,000 | 51,100 | 13,100 |
-| `chignon` | Chignon | – | 91,100 | 131,100 | 7,000 | 51,900 | 13,300 |
-| `pigtails` | Pigtails | `tail` | 128,600 | 179,000 | 9,200 | 57,200 | 15,200 |
+| `ponytail` | High ponytail | `tail` | 97,500 | 136,600 | 7,000 | 51,100 | 13,100 |
+| `braid` | Low braid | `braid` | 80,400 | 99,900 | 6,300 | 46,400 | 11,100 |
+| `bun` | High bun | – | 91,000 | 131,900 | 7,000 | 51,900 | 13,300 |
+| `low_ponytail` | Low ponytail | `tail` | 97,800 | 135,900 | 7,000 | 51,100 | 13,100 |
+| `chignon` | Chignon | – | 91,000 | 130,900 | 7,000 | 51,900 | 13,300 |
+| `pigtails` | Pigtails | `tail` | 128,400 | 178,700 | 9,200 | 57,200 | 15,200 |
 | `twin_braids` | Twin braids | `braid` | 124,000 | 153,600 | 11,200 | 54,400 | 13,300 |
-| `side_braid` | Side braid | `braid` | 79,800 | 99,700 | 6,300 | 46,400 | 11,100 |
+| `side_braid` | Side braid | `braid` | 79,700 | 99,700 | 6,300 | 46,400 | 11,100 |
 
 The last five columns are triangle counts on the female base, rounded to the nearest hundred. They include the backing, not the [follicle layer](#follicles), and precede alpha testing. Both card presets share the same LOD1 topology.
 
 ## Materials and export
 
-[The card generator](../src/strands.mjs) packs four strand groups into one seeded RGBA texture shared by both LODs. Curls, coils and locs use [a texture of coiled fibres](../src/hair/coils.mjs) instead. On textured bases, `appearance.hairSample` adds brightness variation from the [CC0 `long01` sample](../LICENSE-ASSETS.md) to the other styles. Strands thin out towards the hairline to soften it. A recessed solid backing fills gaps at a distance.
+[The fibre generator](../src/hair/fibres.mjs) describes the hairs of a lock, straight, curly, coily or matted, and draws four of them side by side into a colour texture with coverage in alpha. A second texture of half that size holds the direction and height of the hairs. Both LODs share the pair, and so do all figures with the same structure and preset:
+
+| Preset | Colour | Direction | Graphics memory per structure |
+| --- | ---: | ---: | ---: |
+| `standard` | 1024 × 1024 | 512 × 512 | 7.0 MB |
+| `studio` | 2048 × 2048 | 1024 × 1024 | 28.0 MB |
+
+The sizes include mipmaps. Each figure adds 1.4 MB for its [follicles](#follicles). Strands thin out towards the hairline to soften it. A recessed solid backing fills gaps at a distance.
 
 [The hair shader](../src/hair/shading.mjs) lights each strand along its direction with the two highlights of a hair fibre, a clear one at the root side and a coloured one towards the tip. Every vertex carries the share of the sky that reaches it through the hair around it, measured on the finished style, so partings, the inside of a curl and the underside of long hair are dark without extra passes.
 
-On export, multiply the card texture’s linear RGB by the linear vertex colour and material tint (`color`). Preserve the UVs (V runs from root to tip), double-sided rendering, alpha testing at 0.35 and depth writes. `human.dispose()` releases the geometries, materials and texture.
+The vertex colours carry the shading of the strands and their backing for renderers without the shader. On export, multiply the card texture’s linear RGB by the linear vertex colour and material tint (`color`). Preserve the UVs (V runs from root to tip), double-sided rendering, alpha testing at 0.35 and depth writes. `human.dispose()` releases the geometries, materials and texture.
 
 ## Follicles
 
-[A layer on the scalp](../src/hair/scalp.mjs) draws the roots and the shortest hair on the skin itself. It fades a clipper cut from bare skin to full tone, softens the hairline and darkens the skin that a parting or the space between locs shows. Up close it resolves into single hairs that run out of the whorl. At a distance it becomes a smooth tone. The layer shares the vertices of the body, so it follows every pose and expression, and costs one more pass over the head.
+[A layer on the scalp](../src/hair/scalp.mjs) draws the roots and the shortest hair on the skin itself. It fades a clipper cut from bare skin to full tone, softens the hairline and darkens the skin that a parting or the space between locs shows. Up close it resolves into single hairs that run out of the whorl. At a distance it becomes a smooth tone. The layer lies 0.15 mm off the triangles of the body, so it follows every pose and expression, and costs one more pass over the head. Exports and offline renderers draw it as an ordinary transparent surface: its density is the alpha of the texture times that of the vertex colour. It exists at `standard` and `studio`.
 
 A style chooses the share of the skin its roots cover with the `follicles` option of `defineStyle`.
 
@@ -108,7 +115,7 @@ A style chooses the share of the skin its roots cover with the `follicles` optio
 import { hairStrands } from 'parametric-human';
 
 human.setPose(pose); // cloth and hair motion included
-const { points, counts, radius, color, roughness } = hairStrands(human, { limit: 160000 });
+const { points, counts, radius, color, roughness } = hairStrands(human, { limit: 160000, spacing: .005 });
 ```
 
 `hairStrands` turns the hair on the scalp of a posed figure, follicles included, into curves in world space. Facial hair, brows and lashes keep their meshes.
@@ -121,7 +128,41 @@ const { points, counts, radius, color, roughness } = hairStrands(human, { limit:
 | `color` | linear RGB of each strand |
 | `roughness` | one value for all the strands |
 
-A strand keeps its place in the list while the figure moves, so the frames of a shot fit together and motion blur works. `limit` bounds the number of strands: a style with more keeps a share of them, each a little thicker. `spacing` is the longest straight piece of a strand, 7 mm by default. A style takes 0.5 to 4.5 s.
+A strand keeps its place in the list while the figure moves, so the frames of a shot fit together and motion blur works. `limit` is the most strands it returns, 250,000 by default. A style with more hairs keeps an even share of them, each a little thicker. `spacing` is the longest straight piece of a strand, 7 mm by default. A style takes about 1 to 10 s.
+
+The strands come from the cards, so the figure needs `detail.hair` `'cards'`. On `low`, where hair is solid, the arrays are empty.
+
+To bring the strands into Blender 5.2, write the arrays to files:
+
+```js
+for (const [name, data] of Object.entries({ points, counts, radius, color })) writeFileSync(`hair-${name}.bin`, data);
+```
+
+Then build a curves object from them:
+
+```python
+import bpy
+import numpy as np
+
+points, radius, color = (np.fromfile(f'hair-{name}.bin', '<f4') for name in ('points', 'radius', 'color'))
+counts = np.fromfile('hair-counts.bin', '<u4')
+hair = bpy.data.hair_curves.new('Hair')
+hair.add_curves(counts.tolist())
+# Three.js has Y up, Blender Z.
+turned = points.reshape(-1, 3) @ np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], 'f4')
+hair.attributes['position'].data.foreach_set('vector', turned.ravel())
+(hair.attributes.get('radius') or hair.attributes.new('radius', 'FLOAT', 'POINT')).data.foreach_set('value', radius)
+dye = np.column_stack([color.reshape(-1, 3), np.ones(len(counts), 'f4')])
+hair.attributes.new('dye', 'FLOAT_COLOR', 'CURVE').data.foreach_set('color', dye.ravel())
+material = bpy.data.materials.new('Hair')
+nodes, link = material.node_tree.nodes, material.node_tree.links.new
+fibre, tint = nodes.new('ShaderNodeBsdfHairPrincipled'), nodes.new('ShaderNodeAttribute')
+tint.attribute_name = 'dye'
+link(tint.outputs['Color'], fibre.inputs['Color'])
+link(fibre.outputs[0], nodes['Material Output'].inputs['Surface'])
+hair.materials.append(material)
+bpy.context.collection.objects.link(bpy.data.objects.new('Hair', hair))
+```
 
 ## Hairline and partings
 
