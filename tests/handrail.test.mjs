@@ -26,7 +26,8 @@ for (const base of ['female', 'male']) {
     const { skeleton } = human, bone = n => skeleton.getBoneByName(n), place = n => bone(n).getWorldPosition(new Vector3());
     const pose = () => skeleton.bones.map(b => b.quaternion.toArray()).flat();
     const same = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-6);
-    for (const [rise, x] of [[.17, .36], [-.17, -.36]]) {
+    // One climbs with the right hand, the other descends with the left.
+    for (const [rise, x] of [base === 'female' ? [.17, -.36] : [-.17, .36]]) {
       const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 4 }, seed: 2, ground: groundStairs({ rise, run: .29, count: 5, start: 1 }) });
       const end = 2.16 + (rise < 0 ? .29 : 0), top = .9 + 5 * rise;
       const line = [[x, .9, .65], [x, .9 + Math.max(0, rise), 1], [x, top, end], [x, top, end + .4]].map(p => new Vector3(...p));
