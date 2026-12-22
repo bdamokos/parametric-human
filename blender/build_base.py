@@ -100,7 +100,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     appearance = dict(quality=quality, resolution=0, assetIds=[], albedoReference=1)
     if quality != 'low':
         from human import features, skin
-        appearance = skin.apply(source, body, surface, assets, quality)
+        appearance = skin.apply(source, body, surface, assets, quality, ctx.lips)
         appearance['assetIds'].extend(['bluegreen', *features.asset_ids(ctx), 'long01'])
         appearance['hairSample'] = features.hair_sample(assets)
     chart = ctx.lips.uv(len(ctx.rest))[source.body]

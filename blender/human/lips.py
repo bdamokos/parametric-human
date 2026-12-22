@@ -211,13 +211,15 @@ class Lips:
         shift = shift+np.array([1., 0, 0])*(self.p[:, [0]]/self.k*wide)
         return shift*np.reshape(weight, (-1, 1))*self.k
 
-    def full(self, moved):
+    def full(self, moved, cheeks=False):
         """Displacement of every vertex. Around the lips the skin rests on bone
-        and gives way by little more than a millimetre."""
+        and gives way by little more than a millimetre. Only soft `cheeks` give more."""
         d = self.chart.d
         back = -(moved*self.out).sum(axis=1)/self.k
-        room = 1.2+8*smooth(18, 9, d)
+        room = 1.4+7*smooth(24, 7, d)
         press = np.where(d > 0, np.maximum(0, back-room), 0)
+        if cheeks:
+            press *= smooth(28, 18, abs(self.p[:, 0])/self.k)
         out = np.zeros((self.size, 3))
         out[self.chart.ids] = moved+self.out*(press*self.k)[:, None]
         return out
@@ -267,18 +269,18 @@ def targets(ctx):
     out['expr_lip_roll'] = lip.full(lip.meet(move))
 
     # Forward, open and flared, with the corners drawn in.
-    near, wide = lip.near(18, 38), lip.near(22, 48)
-    move = lip.push(near, forward=5.2*(.55+.45*soft))
-    move += lip.push(wide, wide=-.24)
-    move = lip.roll(move, -34, 1, near*soft)
-    move = lip.roll(move, -38, -1, near*soft)
-    move += lip.push(near, up=3.1*soft*lip.top-3.6*soft*lip.low)
-    out['expr_lip_funnel'] = lip.full(move)+.10*jaw
+    near, wide, broad = lip.near(12, 38), lip.near(14, 52), lip.body(4)
+    move = lip.push(near, forward=7.4*(.5+.5*soft))
+    move += lip.push(wide, wide=-.40)
+    move = lip.roll(move, -24, 1, near*soft)
+    move = lip.roll(move, -26, -1, near*soft)
+    move += lip.push(near, up=1.5*broad*lip.top-2.4*broad*lip.low)
+    out['expr_lip_funnel'] = lip.full(move)+.08*jaw
 
     # The lower lip alone, held down in a broad curve.
-    near = lip.near(16, 32)
-    move = lip.push(near*lip.low, up=-7.2*lip.body(5), forward=-.6*middle)
-    move = lip.roll(move, -14, -1, near*middle)
+    near = lip.near(20, 42)
+    move = lip.push(near*lip.low, up=-6.6*lip.body(5), forward=-.4*middle)
+    move = lip.roll(move, -9, -1, near*middle)
     out['expr_lower_lip_depress'] = lip.full(move)
 
     # Air behind one cheek, or both drawn in between the rows of teeth.
@@ -287,26 +289,26 @@ def targets(ctx):
     corner = abs(p[lip.ring[1], 0]).max()
     outside = ~c.inside
     for s, side in (('l', 1), ('r', -1)):
-        away = (p-[side*(corner+.0195*k*1), seam[1]+.031*k, seam[2]-.002*k])/(np.array([.024, .031, .0265])*k)
+        away = (p/k-[side*(corner/k+17), seam[1]/k+27, seam[2]/k-1])/[30, 39, 33]
         mask = smooth(1.12, .10, np.linalg.norm(away, axis=1))*smooth(-.2, .25, p[:, 0]*side/corner)
         side_of = smooth(-.25, .55, c.across*side)
-        direction = .55*skin*np.where(outside, 1, -1)[:, None]+.45*np.array([side*.93, -.36, 0])
-        move = direction*(9.6*mask*k)[:, None]
+        direction = .5*skin*np.where(outside, 1, -1)[:, None]+.5*np.array([side*.93, -.36, 0])
+        move = direction*(12*mask*k)[:, None]
         rim = lip.near(12, 26)*side_of
         move += lip.push(rim, forward=1.5*lip.body(6))
         move = lip.roll(move, -9, 1, rim*soft)
         move = lip.roll(move, -9, -1, rim*soft)
         out['expr_cheek_puff_'+s] = lip.full(lip.meet(move))
-    away = (np.column_stack((abs(p[:, 0]), p[:, 1:]))-[corner+.0205*k, seam[1]+.030*k, seam[2]+.001*k])
-    hollow = np.linalg.norm(away/(np.array([.021, .025, .0245])*k), axis=1)
+    away = np.column_stack((abs(p[:, 0]), p[:, 1:]))/k-[corner/k+18, seam[1]/k+28, seam[2]/k+1]
+    hollow = np.linalg.norm(away/[24, 29, 27], axis=1)
     mask = smooth(1.1, .05, hollow)*smooth(0, .3, abs(p[:, 0])/corner)
     direction = np.column_stack((-.94*np.sign(p[:, 0]), .30+0*p[:, 0], 0*p[:, 0]))
-    move = direction*(7.4*mask*k)[:, None]
+    move = direction*(9*mask*k)[:, None]
     near, wide = lip.near(16, 30), lip.near(20, 40)
     move += lip.push(wide, wide=-.17)+lip.push(near, forward=1.8*soft)
     move = lip.roll(move, 10, 1, near*soft)
     move = lip.roll(move, 10, -1, near*soft)
-    out['expr_cheek_suck'] = lip.full(lip.meet(move))
+    out['expr_cheek_suck'] = lip.full(lip.meet(move), cheeks=True)
     for name in TARGETS:
         ctx.expression[name] = out[name]
 
@@ -349,9 +351,11 @@ def line(ctx):
     sides = (depth < .96) & (a < 46)
     lift = np.where(sides, np.maximum(0, need-beyond), 0)
     flat = flat+lift[:, None]*normal[nearest]
+    # The folds end where the lips leave the jaws, a little beyond the gums.
+    h = np.where(h > 17.5, 17.5+.25*(h-17.5), np.where(h < -19, -19+.4*(h+19), h))
     # Leave the lips their thickness.
     front = smooth(-3, -9, d)*smooth(34, 28, abs(x))
-    flat[:, 1] = np.maximum(flat[:, 1], (cover(ctx, x, h)+3.6)*front+flat[:, 1]*(1-front))
+    flat[:, 1] = np.maximum(flat[:, 1], (cover(ctx, x, h)+3.6+2.4*smooth(-15, -28, d))*front+flat[:, 1]*(1-front))
     ctx.rest[ids] = frame(np.column_stack((flat, h)))
     within = smooth(-9, -16, d)[:, None]
     lower = smooth(7, -5, h)[:, None]

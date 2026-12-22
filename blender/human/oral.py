@@ -214,7 +214,9 @@ def gum(jaw, arch, teeth_of, columns):
 def throat(scale):
     """Soft palate with its uvula, the arches beside it and the wall behind."""
     points, quads, colour, down = [], [], [], []
-    u = np.linspace(-1, 1, 21)
+    # Closer columns in the middle, where the uvula hangs.
+    u = np.linspace(-1, 1, 25)
+    u = .55*u**3+.45*u
 
     def sheet(rows, tint, drop):
         start = sum(len(p) for p in points)
@@ -234,8 +236,8 @@ def throat(scale):
         edge = 9.5-4.2*np.abs(u)**2.4-22*smooth(.60, 1., np.abs(u))
         z = top+(edge-top)*v**1.5
         a = 45+17*v+3*np.abs(u)**2*v
-        uvula = np.exp(-(u/.13)**2)*smooth(.72, 1, v)
-        z, a = z-7.5*uvula, a+1.5*uvula
+        uvula = np.exp(-(u/.12)**4)*smooth(.70, 1, v)
+        z, a = z-8.5*uvula, a+1.5*uvula
         rows.append(np.column_stack((u*half, a, z)))
         tint.append(np.outer(1-.42*v+.10*uvula, (.50, .155, .130)))
         drop.append(smooth(.62, 1, np.abs(u))*v)

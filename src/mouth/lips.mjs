@@ -94,7 +94,7 @@ export function prepareLips(mesh, positions, names, toMouth) {
   const place = new Float32Array(n), top = new Float32Array(n);
   for (let v = 0; v < n; v++) {
     place[v] = min(COLUMNS - 1.001, max(0, Math.acos(min(1, max(-1, chart.across[v]))) / PI * COLUMNS - .5));
-    top[v] = smooth(-.3, .3, chart.up[v]);
+    top[v] = smooth(-.18, .18, chart.up[v]);
   }
   const position = mesh.geometry.attributes.position;
   const { uv1 } = mesh.geometry.attributes, distance = new Float32Array(uv1.count);
@@ -265,7 +265,11 @@ export function solveLips(level, weights, jaw, maps) {
     across[j] = .5 * (profile[p] + profile[q]);
     height[j] = .5 * (profile[p + 2] + up[0][j] + profile[q + 2] + up[1][j]);
   }
-  return { seal: raised, bite, open, x: across, height };
+  const depth = [0, 1].map(side => {
+    const q = slot(side, (COLUMNS - 1) / 2, SEAM) + 1;
+    return profile[q];
+  });
+  return { seal: raised, bite, open, x: across, height, depth };
 }
 
 // Belongs to the lower lip.

@@ -2,26 +2,27 @@
 // opening under some angle, and that share scales all light on it. The lining
 // of the lips and cheeks belongs to the skin mesh and gets the same shade, plus
 // the colour of mucosa in place of the skin tone.
-import { Vector4 } from 'three';
+import { Vector2, Vector4 } from 'three';
 
 const INSIDE = ['Human_teeth', 'Human_gums', 'Human_tongue', 'Human_throat', 'Human_mouth'];
 
 const share = `
-uniform vec4 mouthOpening; uniform float mouthPlane; varying vec4 vMouth;
+uniform vec4 mouthOpening; uniform vec2 mouthPlane; varying vec4 vMouth;
 float mouthLight() {
-  float back = vMouth.y - mouthPlane;
+  // The opening leans back with the lower lip.
+  float back = vMouth.y - mouthPlane.x - mouthPlane.y * (vMouth.z - mouthOpening.y);
   if (back <= 0.0) return 1.0;
   vec2 low = mouthOpening.xy - mouthOpening.zw - vMouth.xz, high = mouthOpening.xy + mouthOpening.zw - vMouth.xz;
   vec2 seen = 0.5 * (high / sqrt(high * high + back * back) - low / sqrt(low * low + back * back));
-  return max(0.0, seen.x * seen.y);
+  return pow(max(0.0, seen.x * seen.y), 0.7);
 }`;
 
 export function lightMouth(figure, toMouth, levels) {
-  const opening = { value: new Vector4(0, 0, 20, 2) }, plane = { value: -2 }, matrix = { value: toMouth.clone() };
+  const opening = { value: new Vector4(0, 0, 20, 2) }, plane = { value: new Vector2(-2, 0) }, matrix = { value: toMouth.clone() };
   const head = { value: figure.skeleton.bones.indexOf(figure.bones.head) };
   function patch(material, lining) {
     const before = material.onBeforeCompile, key = (lining ? 'lining:' : 'mouth:') + before.toString();
-    material.userData.mouth = { opening: opening.value, plane, toMouth: matrix.value };
+    material.userData.mouth = { opening: opening.value, plane: plane.value, toMouth: matrix.value };
     material.onBeforeCompile = (shader, renderer) => {
       before.call(material, shader, renderer);
       Object.assign(shader.uniforms, { mouthOpening: opening, mouthPlane: plane, toMouth: matrix, mouthHead: head });
@@ -32,7 +33,7 @@ export function lightMouth(figure, toMouth, levels) {
           #include <skinning_vertex>`)
         : shader.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>
           #ifdef USE_SKINNING
-            vMouth = vec4((toMouth * bindMatrixInverse * inverse(getBoneMatrix(float(mouthHead))) * bindMatrix * vec4(transformed, 1.0)).xyz, 1.0);
+            vMouth = vec4((toMouth * inverse(bindMatrix) * inverse(getBoneMatrix(float(mouthHead))) * modelMatrix * vec4(transformed, 1.0)).xyz, 1.0);
           #else
             vMouth = vec4((toMouth * vec4(transformed, 1.0)).xyz, 1.0);
           #endif`));
@@ -65,7 +66,7 @@ export function lightMouth(figure, toMouth, levels) {
 
   return profile => {
     // The opening between the lips, as the smallest box around it.
-    const { open, height, x } = profile;
+    const { open, height, x, depth: [front, lower] } = profile;
     let area = 0, top = -Infinity, low = Infinity, left = Infinity, right = -Infinity;
     for (let j = 0; j < open.length; j++) {
       if (open[j] < .4) continue;
@@ -77,6 +78,8 @@ export function lightMouth(figure, toMouth, levels) {
       low = Math.min(low, height[j] - open[j] / 2);
     }
     if (!area) return void opening.value.set(0, 0, 1e-3, 1e-3);
+    const slope = Math.max(-3, Math.min(0, (front - lower) / Math.max(4, top - low)));
+    plane.value.set((front + lower) / 2 + 2.5, slope);
     // Keep the area: an ellipse fills less than its box.
     const fill = Math.sqrt(Math.min(1, area / ((right - left) * (top - low))));
     opening.value.set((left + right) / 2, (top + low) / 2, fill * (right - left) / 2, fill * (top - low) / 2);
