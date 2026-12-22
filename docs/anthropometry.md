@@ -1,8 +1,257 @@
-# Body proportions
+# People and body dimensions
+
+Ask for a group of adults and get people whose stature, build, seated height, widths and reach go together as they do in measured populations. Each one can become a figure with those dimensions.
+
+```js
+import { samplePeople } from 'parametric-human/population';
+import { appearanceOf, fitPerson } from 'parametric-human/population/bodies';
+import { assembleHuman } from 'parametric-human';
+
+const people = samplePeople({ count: 40, age: [65, 90], percentiles: { thumbTipReach: [5, 95] }, seed: 3 });
+const figures = people.map(person => {
+  const base = bases[person.sex]; // the loaded female and male base
+  const { recipe } = fitPerson(base, person, { recipe: appearanceOf(person) });
+  return assembleHuman(base, recipe);
+});
+```
+
+A person is plain data: `{ id, sex, age, dimensions, walker, aid }`, in metres, kilograms and years. The sampler needs no base and no Three.js, so it also runs in a worker or a spreadsheet export.
+
+> **Read this before you design with the numbers.** Stature and body mass index are measured in the population you name. The way the other dimensions follow from them is measured in the United States: in Army personnel (ANSUR II) and in civilians (NHANES). A European or Vietnamese group therefore has its own height and weight, with American proportions for that height and weight. People over 58 are a model that joins several surveys. For a safety limit, or for wheelchair users, children, pregnancy and disability, use a survey of those people.
+
+## Choosing people
+
+`samplePeople(options)` returns an array. The same options and seed give the same people everywhere.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `population` | `'europe'` | `'europe'`, `'eu'`, `'world'`, a country, or [your own table](#adding-a-population) |
+| `count`, `seed` | 1, 1 | How many people, and which ones |
+| `women` | 0.5 | Share of women, or give `sex: 'female'` or `'male'` |
+| `age` | `[18, 95]` | A band or one age. Inside a band the ages follow the population |
+| `percentiles` | | `{ thumbTipReach: [5, 95] }`, counted within the group you ask for |
+| `percentilesOf` | the group | Another reference, for example `{ age: [18, 90] }` |
+| `limits` | | `{ stature: [1.5, 1.9] }` |
+| `given` | | `{ stature: 1.7, bmi: 24 }`, the same for everybody |
+| `aids` | the population’s | [Who has a stick, a wheelchair or a pram](#aids-and-prams). `false` for nobody |
+| `accept` | | `person => boolean`, for any other rule |
+
+Limits enter the draw itself, so a narrow group costs no more than a wide one. People spread evenly over every dimension: 40 of them cover a range better than 40 independent draws. A limit that nobody meets throws a `RangeError`.
+
+```js
+import { countries } from 'parametric-human/population/countries';
+import { percentile, percentileOf, typicalPerson } from 'parametric-human/population';
+
+percentile('sittingHeight', 95, { population: countries.NLD, sex: 'male' }); // 1.001
+percentileOf('poplitealHeight', .4, { population: countries.VNM });          // share of adults below 40 cm
+typicalPerson({ sex: 'female', age: 72, given: { stature: 1.55, bmi: 29 } });  // expected dimensions
+```
+
+`countries` holds 199 countries and territories by ISO code.
+
+## Dimensions
+
+The definitions are those of ANSUR II ([Natick TR-11/017](https://apps.dtic.mil/sti/citations/ADA548497)): bare or lightly dressed skin, erect posture, a flat hard seat. Add clothing and shoes yourself.
+
+| Group | Names |
+| --- | --- |
+| Whole body | `stature`, `eyeHeight`, `weight`, `bmi`, `span` |
+| Sitting, above the seat | `sittingHeight`, `eyeHeightSitting`, `elbowRestHeight`, `thighClearance`, `overheadReachSitting`, `abdominalDepthSitting` |
+| Sitting, legs | `poplitealHeight`, `kneeHeightSitting`, `buttockKneeLength`, `buttockPoplitealLength` |
+| Reach and arms | `thumbTipReach`, `shoulderElbowLength`, `forearmHandLength`, `handLength`, `handBreadth`, `wristHeight` |
+| Widths | `biacromialBreadth`, `bideltoidBreadth`, `elbowToElbowBreadth`, `hipBreadth`, `hipBreadthSitting`, `waistBreadth`, `chestDepth`, `waistDepth` |
+| Heights | `acromialHeight`, `trochanterionHeight`, `crotchHeight` |
+| Around the body | `neckCircumference`, `chestCircumference`, `waistCircumference`, `hipCircumference`, `upperArmCircumference`, `thighCircumference`, `calfCircumference`, `headCircumference` |
+| Head and feet | `headLength`, `headBreadth`, `footLength`, `footBreadth` |
+
+## How they walk
+
+`person.walker` holds what a walking solver needs to know about somebody. From 50 years up it is `{ age, speed, strength }`:
+
+- `speed`: the usual walking speed on the flat, in m/s,
+- `strength`: the greatest torque of the knee extensors, in N·m per kilogram of body weight, at 60° per second.
+
+Both follow from age, sex, stature and build, and vary between people as they do in life: strong people tend to walk faster. The survey tested people from 50 up, so younger people carry only their age. The values are those of US adults who could take the tests, measured from 1999 to 2002. People who cannot walk alone or were recovering from surgery are not among them, so a real group is a little slower and weaker. Set your own values on the record when you know them.
+
+## Aids and prams
+
+Some people walk with a stick or a rollator, use a wheelchair or push a pram. They carry `person.aid`, for example `{ type: 'stick' }` or `{ type: 'wheelchair', pushed: true }` when somebody else pushes the chair. Everyone else has no `aid`.
+
+The types are `stick`, `crutches`, `rollator`, `wheelchair`, `power_chair`, `scooter`, `pram` and `trolley`, listed in `AIDS`. Slow walkers are the likelier ones to have an aid, as they are in life. People in a wheelchair have no walking speed or strength, because the survey of walkers did not test them. The people and their bodies stay the same whichever aids you choose.
+
+```js
+samplePeople({ count: 200, aids: false });                                  // nobody
+samplePeople({ count: 200, aids: { rollator: .2, wheelchair: .1 } });       // only these, at these rates
+samplePeople({ count: 200, aids: { ...aidTables.europe, crutches: .005 } }); // the usual ones and more
+person.aid = { type: 'rollator' };                                          // or decide yourself
+aidShares({ sex: 'female', age: 82 });                                      // the shares behind the draw
+```
+
+A share is a number, a list at the ages 20, 30, … 90, or `{ female, male }` with either. `aids: 'usa'` picks the American table, and the `aids` field of [a population of your own](#adding-a-population) sets its default. `pushed` is the share of manual wheelchairs that somebody else pushes.
+
+| Women and men with each aid, % | 50 | 60 | 70 | 80 | 90 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stick, Europe | 0.8 / 0.7 | 2.1 / 1.7 | 4.9 / 3.9 | 8.9 / 6.8 | 13.9 / 10.9 |
+| Rollator, Europe | 0.1 / 0.1 | 0.4 / 0.3 | 1.1 / 0.8 | 2.9 / 2.2 | 6.9 / 5.3 |
+| Wheelchair, Europe | 0.4 / 0.4 | 0.6 / 0.5 | 0.9 / 0.7 | 1.8 / 1.5 | 4.4 / 3.5 |
+| Any of them, United States | 3.3 / 2.8 | 6.6 / 5.4 | 13.7 / 10.9 | 28.1 / 22.1 | 54.5 / 43.4 |
+
+- **Europe** has the numbers of users that the French survey counted in 2022, at 25 to 59 and from 60 up. How use rises within these bands, and differs between women and men, follows the American surveys. All countries but the United States use this table until you give another.
+- **Who is counted:** people living at home, whether or not they go out much. Residents of care homes are missing, so a hospital or a care home needs its own rates.
+- **Several aids** count once: the chair before the rollator before the stick.
+- **Prams** follow each country’s births: the share of women and men with a child under three, of whom one in six has the pram along. That share is our estimate. It gives 1% of European adults, between the 0.5% with a stroller at bus stops in Utah and the 1.7% pushing anything on sidewalks in Manhattan.
+
+## Bodies with these dimensions
+
+`fitPerson(base, person, options)` measures the figure in three postures, as the survey team would, and changes its [segment proportions](#segment-proportions) until the measurements agree. It returns
+
+- `recipe`: a small JSON object for `assembleHuman`,
+- `measured`: every dimension of the finished figure,
+- `residuals`: `measured` minus the person,
+- `beyond`: the dimensions that miss by more than twice the survey’s tolerance.
+
+`dimensions` may hold only what you know, such as `{ stature: 1.62, thumbTipReach: .7 }`. The rest stays as the base has it. The first person on each base takes about 3 seconds, the others half a second. Call `prepareFit(base)` ahead of time to move the wait. Recipes can be stored and used without the fitter.
+
+Real flesh spreads on a seat and the skin of a figure does not, so one body cannot have both a person’s standing and seated hip width. `posture: 'sitting'` puts the seated widths first, `'standing'` the standing ones. The default, `'any'`, lands between them.
+
+Name the dimensions your design depends on in `first`, for example `fitPerson(base, person, { first: ['thumbTipReach', 'hipBreadthSitting'] })`. They come within a few millimetres also for people far from the average, and the other dimensions give way.
+
+`appearanceOf(person, { seed, tones, outfits })` picks hair, colouring, everyday clothes and accessories. These are plausible choices for the age and sex, and no survey stands behind them.
+
+`measureHuman(figure)` measures any assembled figure, with or without the sampler.
+
+### How close they come
+
+The yardstick is the difference that ANSUR II allowed between two trained observers measuring the same person. The table shows 200 European adults aged 18 to 95, in millimetres, with the default posture.
+
+| Dimension | Survey tolerance | Mean difference | Median distance | 95% within |
+| --- | ---: | ---: | ---: | ---: |
+| stature | 6 | -1 | 2 | 7 |
+| sittingHeight | 6 | 3 | 4 | 9 |
+| eyeHeightSitting | 8 | -1 | 4 | 13 |
+| elbowRestHeight | 10 | -9 | 10 | 26 |
+| thighClearance | 3 | 6 | 6 | 19 |
+| poplitealHeight | 6 | 6 | 6 | 15 |
+| kneeHeightSitting | 2 | -3 | 4 | 12 |
+| buttockKneeLength | 6 | -2 | 4 | 14 |
+| buttockPoplitealLength | 7 | 6 | 7 | 22 |
+| hipBreadthSitting | 6 | -6 | 11 | 27 |
+| hipBreadth | 6 | 22 | 21 | 46 |
+| bideltoidBreadth | 8 | -1 | 9 | 22 |
+| biacromialBreadth | 8 | 4 | 8 | 26 |
+| elbowToElbowBreadth | 17 | -4 | 19 | 59 |
+| abdominalDepthSitting | 10 | 0 | 8 | 26 |
+| thumbTipReach | 20 | -16 | 18 | 48 |
+| overheadReachSitting | 20 | -39 | 40 | 88 |
+| forearmHandLength | 4 | 6 | 6 | 12 |
+| shoulderElbowLength | 6 | 6 | 7 | 18 |
+| span | 10 | 10 | 11 | 34 |
+| acromialHeight | 7 | -2 | 5 | 14 |
+| crotchHeight | 10 | -12 | 13 | 37 |
+| chestCircumference | 14 | -7 | 8 | 21 |
+| waistCircumference | 12 | -3 | 4 | 16 |
+| hipCircumference | 12 | -2 | 9 | 29 |
+| thighCircumference | 6 | -5 | 7 | 26 |
+| footLength | 3 | 0 | 0 | 1 |
+| handLength | 3 | -4 | 4 | 7 |
+| headCircumference | 3 | -3 | 3 | 9 |
+
+Half of the people are within 0.5 of their body mass index and 95% within 1.5.
+
+Reproduce it, with all dimensions, with `HUMAN_BASES=build node scripts/anthropometry/report.mjs`.
+
+What stays out of reach:
+
+- **Hip width** is 22 mm too wide standing in the default posture. With `posture: 'sitting'` the seated width is within 3 mm for half of the people.
+- **Overhead reach** is about 4 cm short, because the shoulder girdle of the rig rises less than that of a person stretching as far as they can.
+- **Thumb-tip reach** runs 16 mm short, inside the survey’s 20 mm, and up to 30 mm short for the longest reaches. Put it in `first` when it matters.
+- **The head keeps its shape.** Its circumference fits, but it is 14 mm longer and 9 mm narrower than the average head.
+- **Very heavy people** (body mass index above 38) lose up to 6 cm of waist or hip circumference.
+- **Worn on top.** On short, stout people, backpack straps can cut into a jacket and a belt into the belly when they sit. A scarf or neckerchief can dip into a jacket when they turn the head or raise an arm.
+- **Posture.** Figures stand and sit erect. The stoop of old age changes heights in life and is not modelled.
+- **Seats.** The posed skin does not flatten. To place a figure on a hard seat as the survey did, sink it 32 mm into the seat.
+
+## Where the numbers come from
+
+| What | Source | People | Terms |
+| --- | --- | --- | --- |
+| Stature by birth cohort, country and sex | NCD Risk Factor Collaboration, [eLife 5:e13410](https://doi.org/10.7554/eLife.13410) (2016) | 1,472 measured studies | CC BY 4.0 |
+| Body mass index by age, country and sex, 2024 | NCD Risk Factor Collaboration, Nature 653:510–518 (2026) | Measured studies worldwide | CC BY 4.0 |
+| Ages within a population | UN World Population Prospects 2024 | | CC BY 3.0 IGO |
+| Sitting height, shoulder breadth and upper arm, and how they change with age | [NHANES III](https://wwwn.cdc.gov/nchs/nhanes/nhanes3/), 1988–1994 | US civilians, 20 to 90 | Public use, statistics only |
+| Waist and hips, and how they change with age | [NHANES](https://wwwn.cdc.gov/nchs/nhanes/) 2017–March 2020 and 2021–2023 | US civilians, 20 to 80 and over | Public use, statistics only |
+| Walking speed over 20 feet and knee extension strength | [NHANES](https://wwwn.cdc.gov/nchs/nhanes/) 1999–2002 | US civilians, 50 to 85 and over | Public use, statistics only |
+| Mobility aids in Europe | DREES, [Enquête Autonomie 2022](https://data.drees.solidarites-sante.gouv.fr/explore/dataset/enquete-autonomie-2022-en-logement-ordinaire-donnees-detaillees/), mobility aids, tables 1 and 2 | France, living at home | Open data |
+| Mobility aids in the United States, and how they change with age | [NHIS](https://www.cdc.gov/nchs/nhis/) 2022–2024, and [Gell et al. 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4439269/) for the share of walkers among canes | US civilians, 18 to 85 and over | Public use, statistics only; published table |
+| Children under three | UN World Population Prospects 2024, births by age of the mother | | CC BY 3.0 IGO |
+| Prams on the street | New York City Planning, [Pedestrian Level of Service Study](https://www.nyc.gov/assets/planning/download/pdf/plans/transportation/td_pedloschapterfive.pdf) (2006), and [a study of transit stops in Utah](https://arxiv.org/abs/2408.08890) (2024) | 8,978 and 2,582 pedestrians | Published shares |
+| All other dimensions, and how everything varies together | [ANSUR II](https://www.openlab.psu.edu/ansur2/), 2012 | 1,986 women and 4,082 men in the US Army, 17 to 58 | Public release, unlimited distribution |
+
+The package ships fitted coefficients only: means, slopes and covariances. It holds no record of any participant.
+
+People lose height with age. A birth cohort’s stature at 18 shrinks by 5.5 cm for women and 4.0 cm for men between 30 and 80, and faster towards the end. These figures lie between those of the Framingham study and the [Baltimore study](https://doi.org/10.1093/oxfordjournals.aje.a010106) (Sorkin 1999).
+
+`europe`, `eu` and European countries use the participants of the US surveys who reported their race as White only. All other populations use everybody. This is a stand-in until a European survey with open terms covers these dimensions.
+
+### Checks
+
+`scripts/anthropometry/fit.py <folder> --check` prints all comparisons.
+
+| Compared with | Result |
+| --- | --- |
+| A fifth of ANSUR II, left out of the fit | Means within 5 mm. 5th and 95th percentiles mostly within 10 mm. Hip circumference reaches 20 to 25 mm too far at both ends |
+| Knee height in NHANES III, 60 and over, unused by the fit | 9 mm (women) and 7 mm (men) too high, spread within 2 mm |
+| Upper arm in NHANES 2017–2023, unused by the fit | A constant 22 mm (women) and 26 mm (men) between the landmarks of the two surveys, the same for people of 20 to 45 and over 60 |
+| [Health Survey for England](https://digital.nhs.uk/data-and-information/publications/statistical/health-survey-for-england) 2022 | United Kingdom adults within 1 cm of stature and 0.3 of body mass index |
+
+## Adding a population
+
+A published table is enough. Give both sexes; lists hold the values at the ages 20, 30, … 90.
+
+```js
+import { definePopulation, populations, samplePeople } from 'parametric-human/population';
+
+const drivers = definePopulation({
+  id: 'drivers', year: 2025, source: 'Our own survey',
+  structure: 'european',           // or 'pooled': how the dimensions vary together
+  female: populations.europe.female,
+  male: {
+    people: [1, 2, 3, 3, 1, 0, 0, 0],                            // relative numbers by age
+    stature: [1.80, 1.80, 1.79, 1.78, 1.77, 1.75, 1.73, 1.71],    // means, metres
+    spread: .07,                                                  // standard deviation of stature
+    bmi: [24, 25.5, 26.5, 27, 27, 26.5, 26, 25],                  // medians
+    bmiSpread: populations.europe.male.bmiSpread,
+    dimensions: { sittingHeight: { mean: .94, sd: .04 } },        // optional: anything else you measured
+  },
+});
+samplePeople({ population: drivers, sex: 'male', count: 20 });
+```
+
+A dimension you add replaces the modelled one and carries along what goes with it: a longer trunk raises the eyes too.
+
+## Segment proportions
+
+`proportions` in a recipe sets the size of each body segment, as a factor of the base. [`fitPerson`](#bodies-with-these-dimensions) writes it, and you can too.
+
+```js
+assembleHuman(base, { proportions: { thigh: { length: 1.06 }, hand: .95, waist: { depth: 1.15 } } });
+```
+
+| Segment | Axes |
+| --- | --- |
+| `neck`, `chest`, `waist`, `pelvis` | `height`, `width`, `depth` |
+| `shoulders` | `width` |
+| `upperarm`, `forearm`, `thigh`, `shin` | `length`, `girth` |
+| `hand` | `length`, `width`, `depth` |
+| `foot` | `length`, `width`, `height` |
+
+A number sets all axes of a segment. Factors run from 0.5 to 1.6. Joints, sockets, clothes, shoes, hair and solvers follow. The head is the unit and keeps its shape: `heightScale` sets its size and everything else is relative to it.
+
+## How the bases were built
 
 The builder sets arm lengths and shoulder placement from adult measurements. The legs retain MakeHuman’s proportions.
 
-## Sources
+### Sources of the bases
 
 | Source | Sample | Used for |
 | --- | --- | --- |
@@ -11,7 +260,7 @@ The builder sets arm lengths and shoulder placement from adult measurements. The
 
 The ANSUR II subset follows the population sampled by de Leva. Limb proportions vary across populations. Use [variants](building.md#adding-a-family) for other proportions.
 
-## Target lengths
+### Target lengths
 
 The builder reads fixed lengths in metres from each variant’s `proportions` in [`contract.json`](../contract.json). The table gives millimetres at the native stature of 1.745 m.
 
@@ -25,7 +274,7 @@ The builder reads fixed lengths in metres from each variant’s `proportions` in
 
 The joints inside the hand follow [their own proportions](hands.md#proportions). Both bases use ANSUR II hand lengths. Its female sample includes 975 direct measurements, compared with 15 in de Leva’s estimate of 170.1 mm.
 
-## Result
+### Result
 
 The comparison converts ANSUR II surface landmarks to joint centres using de Leva’s offsets. Values below are in millimetres for women and men respectively.
 
@@ -56,7 +305,7 @@ The pupils stand 61.7 mm apart on the female base and 63.6 mm on the male. The s
 
 [The base tests](../tests/bases.test.mjs) allow two survey standard deviations per measure on each standard base. Arm span uses outstretched arms.
 
-## Known differences
+### Known differences
 
 - The male base’s span exceeds the survey mean by 2.9% of stature. The rig omits shoulder blade retraction during arm extension.
 - The female thigh is closer to the survey mean than to de Leva’s 368.5 mm. The male lower leg measures 439 mm, close to de Leva’s 441 mm at this stature and 1.9 standard deviations above the survey mean.

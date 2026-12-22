@@ -611,7 +611,9 @@ export default {
     "accessories",
     "build",
     "age",
-    "stature"
+    "stature",
+    "proportions",
+    "face"
   ],
   "poseEntry": [
     "root",
@@ -851,6 +853,28 @@ export default {
     ],
     "./solvers/emotion-timeline": [
       "createEmotionTimeline"
+    ],
+    "./population": [
+      "DIMENSIONS",
+      "definePopulation",
+      "populations",
+      "typicalPerson",
+      "percentile",
+      "percentileOf",
+      "samplePeople",
+      "AIDS",
+      "aidTables",
+      "aidShares"
+    ],
+    "./population/countries": [
+      "countries"
+    ],
+    "./population/bodies": [
+      "measureHuman",
+      "TOLERANCE",
+      "fitPerson",
+      "prepareFit",
+      "appearanceOf"
     ]
   },
   "presets": {
@@ -903,5 +927,183 @@ export default {
       "average": 1.745,
       "tall": 1.91
     }
+  },
+  "proportions": {
+    "range": [
+      0.5,
+      1.6
+    ],
+    "segments": {
+      "neck": {
+        "joints": [
+          "neck_01"
+        ],
+        "axes": [
+          "height",
+          "width",
+          "depth"
+        ]
+      },
+      "shoulders": {
+        "joints": [
+          "clavicle"
+        ],
+        "axes": [
+          "width"
+        ],
+        "inherits": true
+      },
+      "chest": {
+        "joints": [
+          "spine_03"
+        ],
+        "axes": [
+          "height",
+          "width",
+          "depth"
+        ]
+      },
+      "waist": {
+        "joints": [
+          "spine_01",
+          "spine_02"
+        ],
+        "axes": [
+          "height",
+          "width",
+          "depth"
+        ]
+      },
+      "pelvis": {
+        "joints": [
+          "pelvis"
+        ],
+        "axes": [
+          "height",
+          "width",
+          "depth"
+        ]
+      },
+      "upperarm": {
+        "joints": [
+          "upperarm"
+        ],
+        "axes": [
+          "length",
+          "girth"
+        ],
+        "frame": {
+          "from": "upperarm",
+          "to": "lowerarm"
+        }
+      },
+      "forearm": {
+        "joints": [
+          "lowerarm"
+        ],
+        "axes": [
+          "length",
+          "girth"
+        ],
+        "frame": {
+          "from": "lowerarm",
+          "to": "hand"
+        }
+      },
+      "hand": {
+        "joints": [
+          "hand"
+        ],
+        "axes": [
+          "length",
+          "width",
+          "depth"
+        ],
+        "frame": {
+          "from": "hand",
+          "to": "middle_01",
+          "across": [
+            "index_01",
+            "pinky_01"
+          ]
+        }
+      },
+      "thigh": {
+        "joints": [
+          "thigh"
+        ],
+        "axes": [
+          "length",
+          "girth"
+        ],
+        "frame": {
+          "from": "thigh",
+          "to": "calf"
+        }
+      },
+      "shin": {
+        "joints": [
+          "calf"
+        ],
+        "axes": [
+          "length",
+          "girth"
+        ],
+        "frame": {
+          "from": "calf",
+          "to": "foot"
+        }
+      },
+      "foot": {
+        "joints": [
+          "foot"
+        ],
+        "axes": [
+          "length",
+          "width",
+          "height"
+        ],
+        "frame": {
+          "from": "foot",
+          "to": "ball",
+          "level": true
+        }
+      },
+      "head": {
+        "joints": [
+          "head"
+        ],
+        "axes": []
+      }
+    }
+  },
+  "face": {
+    "range": [
+      -1,
+      1
+    ],
+    "traits": [
+      "nose_width",
+      "nose_length",
+      "nose_bridge",
+      "nose_projection",
+      "nose_tilt",
+      "nose_side",
+      "jaw_width",
+      "chin_width",
+      "chin_height",
+      "chin_projection",
+      "chin_side",
+      "cheekbones",
+      "cheeks",
+      "lips",
+      "mouth_width",
+      "mouth_tilt",
+      "brow_ridge",
+      "brow_height",
+      "brow_tilt",
+      "eye_distance",
+      "eye_tilt"
+    ]
   }
 };

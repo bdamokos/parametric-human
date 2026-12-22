@@ -119,7 +119,8 @@ function halfPlanes(surfaces, count, { low, high, reach }) {
     for (let k = 0; k < index.length; k += 3) {
       const face = [vertices[index[k]], vertices[index[k + 1]], vertices[index[k + 2]]];
       const y = face.map(p => p.y);
-      if (max(...y) < low || min(...y) > high || min(...face.map(p => Math.hypot(p.x, p.z))) > reach) continue;
+      // A full chest reaches further forward than a shoulder may count sideways.
+      if (max(...y) < low || min(...y) > high || min(...face.map(p => Math.hypot(p.x, p.z > 0 ? .62 * p.z : p.z))) > reach) continue;
       for (let i = 0; i < count; i++) {
         const s = sin(tau * i / count), c = cos(tau * i / count), cut = [];
         const side = face.map(p => p.x * c - p.z * s);
@@ -151,6 +152,18 @@ const shelfAt = (layers, r, top) => layers.flat().reduce((y, [a, b, c, d]) => {
   const h = lerp(b, d, (r - a) / (c - a));
   return h < top ? max(y, h) : y;
 }, -Infinity);
+
+// How far to raise a ring that starts at `level(i)`, so that it goes around the
+// neck and not around the shoulders. On a short, stout neck clothes stand
+// higher up than it would sit.
+function climb(stations, level, top, room = 30) {
+  const lifts = stations.map((layers, i) => {
+    const from = level(i), heights = Array.from({ length: Math.floor((top - from) / 3) + 1 }, (_, k) => from + 3 * k);
+    const radii = heights.map(y => reachAt(layers, y) || Infinity), neck = min(...radii);
+    return 3 * max(0, radii.findIndex(r => r < neck + room));
+  });
+  return lifts.some(Boolean) ? blurRing(lifts, 4) : lifts;
+}
 
 // Move a point of a cross-section out of every layer, along the shortest way.
 function press(layers, p, gap) {
@@ -574,7 +587,8 @@ function knitScarf(context) {
     return { r, rest: ground + sit * b, floor, a, b, front };
   };
   function settle(layered, plan) {
-    const seats = layered.map((layers, i) => seat(layers, i, plan));
+    const lift = climb(stations, () => plan.front, 10, plan.room);
+    const seats = layered.map((layers, i) => seat(layers, i, { ...plan, front: plan.front + lift[i] }));
     const r = blurRing(seats.map(s => s.r), 6);
     const y = blurRing(seats.map((s, i) => max(s.floor, lerp(s.rest, s.front, smoothstep(facing(i), -.1, .92)))), 8);
     const sag = drift(random, 4), full = drift(random, 5), spread = drift(random, 4);
@@ -589,7 +603,7 @@ function knitScarf(context) {
   const scale = (u, v, across) => [u * across * 2 / ribs, v / (stitches * stitch)];
   const chin = chinHeight(surfaces);
   const inner = roll(stations, 30, settle(stations, {
-    radius: layers => min(reachAt(layers, -18), reachAt(layers, -36) + 4) + 14, a: 9, b: 18.5, front: chin - 38, sit: 1.1, least: 1, tilt: 4, lean: -.1, droop: .1,
+    radius: layers => min(reachAt(layers, -18), reachAt(layers, -36) + 4) + 14, a: 9, b: 18.5, front: chin - 38, room: 34, sit: 1.1, least: 1, tilt: 4, lean: -.1, droop: .1,
   }), {
     gap: room(surfaces, count, 9), scale: (u, v) => scale(u, v, 15),
     folds: gathers(random, [[2.2, .26, .34], [3.5, .34, .3], [4.5, .2, .4]]),
@@ -600,7 +614,7 @@ function knitScarf(context) {
     return [...layers, inner.segments[i], [[r, y, r, y - 90]]];
   });
   const outer = roll(over, 38, settle(over, {
-    radius: (_, i) => inner.profiles[i].centre[0] + 16 + 5 * facing(i), a: 14.5, b: 34, front: chin - 74, sit: .5, tilt: -6, lean: -.3, droop: .3,
+    radius: (_, i) => inner.profiles[i].centre[0] + 16 + 5 * facing(i), a: 14.5, b: 34, front: chin - 74, room: 50, sit: .5, tilt: -6, lean: -.3, droop: .3,
   }), {
     gap: room(surfaces, count, 9), sag: bareSkin(surfaces) ? .3 : .6, least: i => inner.profiles[i].centre[0], scale: (u, v) => scale(u, v, 19),
     folds: gathers(random, [[1.75, .22, .3], [2.65, .38, .26], [3.75, .3, .34], [4.75, .24, .28]]),
@@ -693,7 +707,8 @@ function neckerchief(context) {
   // Worn like a collar: high at the nape and lower over the collarbones.
   const chin = chinHeight(surfaces), random = generator(2207);
   const wander = drift(random, 4), puff = drift(random, 6), slip = drift(random, 3);
-  const level = i => lerp(chin - 32, -7, (1 - cos(tau * i / count)) / 2) + 1.8 * slip(tau * i / count);
+  const usual = i => lerp(chin - 32, -7, (1 - cos(tau * i / count)) / 2) + 1.8 * slip(tau * i / count);
+  const lift = climb(stations, usual, 20), level = i => usual(i) + lift[i];
   const radii = blurRing(stations.map((layers, i) => reachAt(layers, level(i))), 5);
   const band = roll(stations, 50, i => ({
     r: radii[i] + 6, y: level(i), a: 3.8 + 1.4 * near(i), b: lerp(16, 10, near(i)), lean: -.28,

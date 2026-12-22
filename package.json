@@ -35,7 +35,10 @@
     "./solvers/ocular-gaze": "./src/solvers/ocular-gaze.mjs",
     "./solvers/cloth-drape": "./src/solvers/cloth-drape.mjs",
     "./solvers/garment-motion": "./src/solvers/garment-motion.mjs",
-    "./examples/jewellery": "./examples/plugins/jewellery.mjs"
+    "./examples/jewellery": "./examples/plugins/jewellery.mjs",
+    "./population": "./src/population/index.mjs",
+    "./population/countries": "./src/population/countries.mjs",
+    "./population/bodies": "./src/population/bodies.mjs"
   },
   "files": [
     "src",
