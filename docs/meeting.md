@@ -90,4 +90,4 @@ The [1991 ADA Standards](https://archive.ada.gov/1991standards/adastd94-archive.
 
 [Yamamoto et al. (2019)](https://arxiv.org/abs/1903.07742) watched pairs of people in light clothes pass between rows of boxes 0.62 m high. They turned further the narrower it was, and passed each other even at 0.6 m, with their shoulders above the boxes. `planPassing` treats the sides of a corridor as full-height walls and keeps sleeves off them, so its people need more. The room they keep in front of the chest and beside the shoulders comes from this experiment.
 
-In queues, the distance between people and the delay with which a start runs down the line follow [Jelić et al. (2012)](https://doi.org/10.1103/PhysRevE.85.036111).
+In queues, people on foot stand 0.54 m apart at the median, measured between their middles, and most of them 0.48 to 0.75 m. A start at the counter reaches the next person after about a second.

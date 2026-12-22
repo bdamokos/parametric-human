@@ -36,8 +36,8 @@ export function polyline(points) {
 function habits({ seed = 0, room, patience, notice }) {
   const draw = channel => clamp(sampleMotorNoise(0, { seed, channel }).value, -2, 2);
   return {
-    room: room ?? .30 + .06 * draw(201),
-    patience: patience ?? .32 + .07 * draw(202),
+    room: room ?? .20 + .05 * draw(201),
+    patience: patience ?? .26 + .06 * draw(202),
     notice: notice ?? .9 + .25 * draw(203),
   };
 }
