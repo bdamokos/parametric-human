@@ -50,6 +50,11 @@ export function timing({ path, start = 0, reach = .8, hold, leave = .7, cycles =
       const spec = { ...key, position, quaternion: turn(key.quaternion, next.quaternion, u), digits, weight };
       const way = out < 1 && detour?.[t < contact ? 0 : 1];
       if (way) spec.swing = detourAt(way, out);
+      if (key.still && x > i) spec.still = { position: mix(key.still.position, next.still.position, u), quaternion: turn(key.still.quaternion, next.still.quaternion, u) };
+      // Skin and cloth spring back as the hand lifts off.
+      const pressed = weight < 1 ? 0 : Math.max(0, 1 - height * lift / .004);
+      if (pressed) spec.dent = [[key.dent, 1 - u], [next.dent, u]].filter(([parts, share]) => parts?.length && share).map(([parts, share]) => ({ parts, share: share * pressed }));
+      else delete spec.dent;
       return spec;
     },
   };

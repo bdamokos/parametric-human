@@ -29,9 +29,9 @@ const face = {
   crown: { find: ({ eyes, ears }) => [[0, eyes.y, ears.z], [0, 1, 0]] },
   eye: { sided: true, find: ({ eyes, wide, tall }, s) => [[s * 1.36 * wide, eyes.y - .1 * tall, eyes.z - .02], [s * .35, 0, 1]] },
   brow: { sided: true, find: ({ eyes, wide, tall }, s) => [[s * 1.1 * wide, eyes.y + .3 * tall, eyes.z - .03], forward] },
-  cheek: { sided: true, find: ({ eyes, wide, tall, ears }, s) => [[0, eyes.y - .5 * tall, ears.z], [s * 1.5 * wide, 0, eyes.z - ears.z]] },
+  cheek: { give: .003, sided: true, find: ({ eyes, wide, tall, ears }, s) => [[0, eyes.y - .5 * tall, ears.z], [s * 1.5 * wide, 0, eyes.z - ears.z]] },
   temple: { sided: true, find: ({ eyes, tall, ears }, s) => [[0, eyes.y + .22 * tall, eyes.z + .5 * (ears.z - eyes.z)], [s, 0, 0]] },
-  jaw: { sided: true, find: ({ mouth, tall, ears, eyes }, s) => [[0, mouth.y - .15 * tall, ears.z + .35 * (eyes.z - ears.z)], [s, -.45, .25]] },
+  jaw: { give: .002, sided: true, find: ({ mouth, tall, ears, eyes }, s) => [[0, mouth.y - .15 * tall, ears.z + .35 * (eyes.z - ears.z)], [s, -.45, .25]] },
   ear: { sided: true, find: ({ ears }, s) => [[0, ears.y, ears.z], [s, 0, 0]] },
 };
 const between = (a, b, t) => a + (b - a) * t;
@@ -39,12 +39,12 @@ const torso = {
   sternum: { find: ({ chest, neck }) => [[0, between(chest.y, neck.y, .52), chest.z], forward] },
   heart: { find: ({ chest, neck, half }) => [[.26 * half, between(chest.y, neck.y, .47), chest.z], forward] },
   chest: { sided: true, find: ({ chest, neck, half }, s) => [[s * .5 * half, between(chest.y, neck.y, .5), chest.z], forward] },
-  ribs: { sided: true, find: ({ chest, neck, half }, s) => [[s * .34 * half, between(chest.y, neck.y, .05), chest.z], [s * .4, 0, 1]] },
+  ribs: { sided: true, find: ({ chest, neck, half }, s) => [[s * .34 * half, between(chest.y, neck.y, -.08), chest.z], [s * .4, 0, 1]] },
   collar: { sided: true, find: ({ chest, neck, half }, s) => [[s * .3 * half, between(chest.y, neck.y, .86), chest.z], [s * .15, .2, 1]] },
   collarbone: { sided: true, find: ({ neck, arm, half }, s) => [[s * .48 * half, between(arm.y, neck.y, .2), arm.z], [0, .45, 1]] },
 };
 const lower = {
-  belly: { bone: 'spine_01', find: ({ pelvis, chest }) => [[0, between(pelvis.y, chest.y, .55), chest.z], forward] },
+  belly: { give: .006, bone: 'spine_01', find: ({ pelvis, chest }) => [[0, between(pelvis.y, chest.y, .55), chest.z], forward] },
   hip: { bone: 'pelvis', sided: true, along: [0, -1, .4], find: ({ pelvis }, s) => [[0, pelvis.y + .03, pelvis.z], [s, 0, .25]] },
 };
 const throat = { front: ({ neck, head }) => [between(neck.y, head.y, -.05), between(neck.y, head.y, -.4)] };
@@ -66,7 +66,7 @@ export const PLACES = {
   elbow: limb('lowerarm', 'hand', 0, [.3, 0, -1], other),
   wrist: limb('lowerarm', 'hand', .96, [1, 0, -.2], other),
   forearm: limb('lowerarm', 'hand', .5, [.6, 0, 1], other),
-  thigh: limb('thigh', 'calf', .5, [0, 0, 1], { along: [-.2, 0, 1] }),
+  thigh: limb('thigh', 'calf', .5, [0, 0, 1], { give: .003, along: [-.2, 0, 1] }),
   knee: limb('calf', 'foot', 0, [0, 0, 1], { along: [-.2, -.5, 1] }),
 };
 
@@ -74,7 +74,8 @@ export const PLACE_NAMES = Object.keys(PLACES);
 
 // 'temple_l' is on the figure's left. Without a side, a paired place is on the
 // side of the hand that touches it, and a place on the arm on the other side.
-// `along` is where the fingers point there, if the way to touch leaves it open.
+// `along` is where the fingers point there and `give` how many metres soft flesh
+// lets a hand in.
 export function readPlace(name, side) {
   const [, base, own] = /^(.*?)(?:_([lr]))?$/.exec(name), place = PLACES[base];
   if (!place || own && !place.sided) throw new RangeError('Unknown place on the body ' + name);

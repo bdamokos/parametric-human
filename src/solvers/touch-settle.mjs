@@ -22,8 +22,9 @@ const chainsOf = skin => skin.chains ??= skin.model.hinges.map((_, i) => {
 const p = new Vector3(), n = new Vector3(), a = new Vector3(), b = new Vector3(), c = new Vector3();
 
 // Every place where hand and surface are closer than `reach`, both ways round.
-// visit(kind, gap, normal, point, hand) with the normal pointing out of the
-// surface and `hand` as [vertex, weight] pairs.
+// visit(part, gap, normal, point, hand, vertex) with the normal pointing out of
+// the surface and `hand` as [vertex, weight] pairs. `vertex` is the point of the
+// surface, or -1 where a point of the hand meets the face in `found`.
 export function meet(skin, parts, at, reach, visit, { hidden = false } = {}) {
   const P = skin.posed, { q, p: o } = at, box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   const W = skin.placed ??= new Float64Array(3 * skin.count);
@@ -51,17 +52,17 @@ export function meet(skin, parts, at, reach, visit, { hidden = false } = {}) {
       free.at[3 * i] = x; free.at[3 * i + 1] = y; free.at[3 * i + 2] = z;
       if (!hit) continue;
       if (found.gap >= reach) continue;
-      if (found.gap < -.005) {
+      if (found.gap < -.002) {
         // The far side of a thin part, or the side of a sheet that ends here.
-        if (part.kind === 'hard') continue;
+        if (part.kind === 'hard' && found.gap < -.005) continue;
         const { gap, nx, ny, nz } = found;
         if (parts.out && !covered(part, x, y, z, parts.out)) continue;
         n.set(nx, ny, nz);
-        visit(part, gap, n, p.set(x, y, z), [[i, 1]]);
+        visit(part, gap, n, p.set(x, y, z), [[i, 1]], -1);
         continue;
       }
       n.set(found.nx, found.ny, found.nz);
-      visit(part, found.gap, n, p.set(x, y, z), [[i, 1]]);
+      visit(part, found.gap, n, p.set(x, y, z), [[i, 1]], -1);
     }
     if (hidden) continue;
     // Points of the surface inside the hand: a rim, an ear, a nose.
@@ -127,7 +128,7 @@ function surfaceInHand(skin, W, part, box, reach, visit) {
     const height = (x - c.x) * n.x + (y - c.y) * n.y + (z - c.z) * n.z, gap = height < 0 ? -Math.sqrt(least) : Math.sqrt(least);
     if (gap >= reach) continue;
     // Seen from the surface, the hand moves against its own normal.
-    visit(part, gap, n.negate(), p.copy(c), [[i, s], [j, t], [k, r]]);
+    visit(part, gap, n.negate(), p.copy(c), [[i, s], [j, t], [k, r]], v);
   }
 }
 
@@ -337,6 +338,11 @@ export function settle(skin, parts, state, wish, goals, { lie = [], allow = () =
 export function clearanceOf(skin, parts, at, name) {
   const own = patch(skin, name), point = patchPoint(skin, own, new Vector3()).applyQuaternion(at.q).add(at.p);
   let best = null;
-  for (const part of parts) if (part.kind !== 'hair' && nearest(part, point.x, point.y, point.z, .03) && (!best || found.gap < best.gap)) best = { gap: found.gap, kind: part.kind };
+  for (const part of parts) {
+    if (part.kind === 'hair' || !nearest(part, point.x, point.y, point.z, .03) || best && found.gap >= best.gap) continue;
+    const { gap } = found;
+    if (gap < -.002 && (part.kind === 'hard' && gap < -.005 || parts.out && !covered(part, point.x, point.y, point.z, parts.out))) continue;
+    best = { gap, kind: part.kind };
+  }
   return best;
 }

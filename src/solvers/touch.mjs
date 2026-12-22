@@ -9,6 +9,7 @@ import { createSurfaceReader, found, leave, nearest } from '../shared/worn-surfa
 import { fitted, handSkin, patch, patchNormal, patchPoint, poseSkin, relax } from './hand-contact.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { clearanceOf, contactPatch, meet, settle, sink } from './touch-settle.mjs';
+import { createDents, dentOf } from './touch-dent.mjs';
 import { GRIPS } from './touch-grips.mjs';
 import { spread, STEPS, timing } from './touch-timing.mjs';
 
@@ -19,7 +20,7 @@ const armJoints = ['clavicle', 'upperarm', 'lowerarm', 'hand'];
 // Skin and sleeves that travel with a hand never stand in its own way.
 const own = Object.fromEntries(['l', 'r'].map(side => [side, new Set(['upperarm', 'upperarm_half', 'lowerarm', 'hand', 'socket_wrist', 'ring_metacarpal', 'pinky_metacarpal',
   ...['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap(d => ['01', '02', '03', '01_half', '02_half'].map(n => d + '_' + n))].map(name => name + '_' + side))]));
-const limbs = new Set([...own.l, ...own.r]);
+const limbs = new Set([...own.l, ...own.r]), sideOfArm = /^(?:upperarm|lowerarm|hand)_/;
 const sideOf = side => {
   if (['l', 'left'].includes(side)) return 'l';
   if (['r', 'right'].includes(side)) return 'r';
@@ -46,7 +47,7 @@ function meetHand(entry, nod, side, w = 1) {
 }
 
 export function createTouch(figure) {
-  const { skeleton, bones } = figure, reader = createSurfaceReader(figure);
+  const { skeleton, bones } = figure, reader = createSurfaceReader(figure), dents = createDents(figure);
   const body = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
   const skins = { l: handSkin(skeleton, 'left'), r: handSkin(skeleton, 'right') };
   if (!skins.l || !skins.r) throw new Error('Touch needs an assembled figure with both hands');
@@ -192,12 +193,13 @@ export function createTouch(figure) {
     return { position, quaternion: quaternion.multiply(q) };
   }
 
-  // The other forearm, for an arm that crosses over it.
+  // The other forearm and hand, for an arm that crosses `over` them.
   function crossing(side, over) {
     if (!over) return [];
     const other = side === 'l' ? 'r' : 'l';
-    const elbow = v().setFromMatrixPosition(bones['lowerarm_' + other].matrixWorld), end = v().setFromMatrixPosition(bones['hand_' + other].matrixWorld);
-    return [{ name: 'forearm_' + other, a: elbow.clone().lerp(end, .15), end: elbow.clone().lerp(end, .9), radius: .16 * elbow.distanceTo(end) }];
+    const [elbow, end, knuckle] = ['lowerarm_', 'hand_', 'middle_02_'].map(name => v().setFromMatrixPosition(bones[name + other].matrixWorld)), length = elbow.distanceTo(end);
+    return [{ name: 'forearm_' + other, a: elbow.clone().lerp(end, .15), end: elbow.clone().lerp(end, .9), radius: .16 * length },
+      { name: 'hand_' + other, a: end, end: knuckle, radius: .1 * length }].filter(({ name }) => over.includes(name.slice(0, -2)));
   }
   // The trunk as it is dressed, for the forearm to pass: upright rounded bars
   // just under the cloth, in the space of the chest. The arm solver has its own
@@ -291,8 +293,9 @@ export function createTouch(figure) {
       const turn = new Quaternion().setFromUnitVectors(from.at.normal, at.normal);
       return { p: from.p.clone().sub(from.at.point).applyQuaternion(turn).add(at.point), q: turn.multiply(from.q) };
     };
-    const press = grip.press ?? .001, wish = { values: shape, ...carry(home ?? first) }, from = carry(start ?? first);
-    const allow = (_i, part) => part.kind === 'hard' ? .0002 : press;
+    const press = Math.max(grip.press ?? .001, grip.give ?? 0), wish = { values: shape, ...carry(home ?? first) }, from = carry(start ?? first);
+    // A loose cuff gives way when two hands meet.
+    const most = part => part.kind === 'hard' ? .0002 : part.kind === 'cloth' && /^hand_/.test(at.bone) ? .012 : press, allow = (_i, part) => most(part);
     // Come down from above, from where everything is outside.
     const values = Float64Array.from(start?.values ?? shape), above = (height, way) => ({ p: from.p.clone().addScaledVector(way, height), q: from.q.clone() });
     poseSkin(skin, values);
@@ -325,7 +328,7 @@ export function createTouch(figure) {
       state = settle(skin, at.parts, { ...state, p: state.p.clone().addScaledVector(way, .004) }, { ...wish, ...got }, at.kind === 'air' ? [] : [{ patch: grip.patch, point: at.point, normal: at.normal, gap: at.lift - press, slide: .5 * (grip.slide ?? .5), face: 0 }],
         { lie: grip.lie ?? [], allow, loose: 1.5 * (grip.loose ?? 1), steps: 16, wrist: { shift: .02, turn: 1 } });
     }
-    return { ...state, side, at, first, way, grip, shape };
+    return { ...state, side, at, first, way, grip, shape, dent: at.kind === 'air' ? [] : dentOf(figure.lod[0], skin, at.parts, state, most) };
   }
 
   // The nearest the arm gets to a hand pose, when that is not the pose itself.
@@ -350,8 +353,8 @@ export function createTouch(figure) {
   const followed = ({ ids, weight }, bone) => reader.pointAt(body, ids, weight, reader.space(bone), v(), /_[lr]$/);
 
   // Pose data of a solved hand.
-  function data({ p, q, values, at }) {
-    const spec = { frame: at.bone, position: p.toArray(), quaternion: q.toArray(), digits: Array.from(values), weight: 1 };
+  function data({ p, q, values, at, dent }) {
+    const spec = { frame: at.bone, position: p.toArray(), quaternion: q.toArray(), digits: Array.from(values), weight: 1, dent };
     const skin = at.follow && followed(at.follow, at.bone);
     if (skin) spec.follow = { ids: at.follow.ids, weight: at.follow.weight, point: skin.toArray() };
     return spec;
@@ -370,7 +373,13 @@ export function createTouch(figure) {
       p.add(now.clampLength(0, .03));
     }
     const target = toWorld(goal.frame, p, new Quaternion().fromArray(goal.quaternion));
-    const capsules = [...crossing(s, goal.over && w > .5), ...inWorld(goal.trunk ?? [])];
+    // Go to where the other arm will be, not after it on its way there.
+    if (goal.still && w < 1) {
+      const rest = toWorld('spine_03', v(...goal.still.position), new Quaternion(...goal.still.quaternion));
+      target.position.lerp(rest.position, 1 - w);
+      target.quaternion.slerp(rest.quaternion, 1 - w);
+    }
+    const capsules = [...crossing(s, w > .5 && goal.over), ...inWorld(goal.trunk ?? [])];
     let arm = bend(s, target, capsules);
     skins[s].model.apply(goal.digits);
     if (w < 1) limb(s).forEach((bone, i) => bone.quaternion.copy(base[i].clone().slerp(bone.quaternion, w)));
@@ -407,10 +416,16 @@ export function createTouch(figure) {
   };
 
   function read({ hand = 'right', place, using = 'fingers', offset, ...options }) {
-    const side = sideOf(hand), hint = PLACES[typeof place === 'string' && place.replace(/_[lr]$/, '')]?.along;
-    const grip = { ...(typeof using === 'string' ? GRIPS[using] : using), ...(hint && { along: hint }), ...options };
+    const side = sideOf(hand), { along, give } = PLACES[typeof place === 'string' && place.replace(/_[lr]$/, '')] ?? {};
+    const grip = { ...(typeof using === 'string' ? GRIPS[using] : using), ...(along && { along }), ...(give && { give }), ...options };
     if (!grip.patch) throw new RangeError('Unknown way to touch ' + using);
     return { side, grip, target: anchor(place, side), offset, nod: options.nod === undefined ? nods[place] : options.nod };
+  }
+
+  function still({ frame, position, quaternion }) {
+    const p = v(), q = new Quaternion();
+    m.compose(v(...position), new Quaternion(...quaternion), v(1, 1, 1)).premultiply(bones[frame].matrixWorld).premultiply(reader.space('spine_03')).decompose(p, q, v());
+    return { position: p.toArray(), quaternion: q.toArray() };
   }
 
   // Pose the figure, solve, pose it again with the raised arm, because clothes
@@ -427,15 +442,24 @@ export function createTouch(figure) {
       entry = { ...pose, hands: { ...pose.hands, [name]: { ...data(solved), trunk: bars, ...(over && { over }) } } };
     }
     figure.setPose(entry);
+    // On the other arm: where that is now, as seen from the chest.
+    if (sideOfArm.test(target.bone)) {
+      entry.hands[name].still = still(entry.hands[name]);
+    }
     return { ...solved, name, spec: entry.hands[name], pose: entry, arm: last[side]?.arm };
   }
 
   // One touch held still.
-  const hold = (touch, { pose = {}, rounds } = {}) => solve(read(touch), pose, { rounds });
+  const hold = (touch, { pose = {}, rounds } = {}) => dents.without(() => {
+    const solved = solve(read(touch), pose, { rounds });
+    solved.pose.hands[solved.name].dent = [{ parts: solved.dent, share: 1 }];
+    return solved;
+  });
 
   // Touches in time. Each one: { hand, place, using, start, reach, hold, leave,
   // path, cycles, period }. `pose` is the pose underneath, or a function of time.
-  function plan(touches, { pose = {}, rounds } = {}) {
+  const plan = (touches, options) => dents.without(() => course(touches, options));
+  function course(touches, { pose = {}, rounds } = {}) {
     const under = typeof pose === 'function' ? pose : () => pose, tracks = [];
     const asked = [touches].flat().map(touch => {
       const { path, start, reach, hold, leave: away, cycles, period, loop, ...what } = touch;
@@ -443,15 +467,23 @@ export function createTouch(figure) {
     });
     const other = { l: 'r', r: 'l' }, meets = ({ side, time }, one) => side !== one.side && time.start < one.time.contact && time.end > one.time.contact;
     const onHand = ({ side, target }) => ['hand_', 'lowerarm_'].some(name => target.bone === name + other[side]);
+    // The hand below stays until the one on it or over it has gone.
+    for (const one of asked) for (const two of asked) {
+      if (one === two || !meets(one, two) || !(onHand(two) || asked.indexOf(two) > asked.indexOf(one) && !onHand(one))) continue;
+      const late = two.time.release + (onHand(two) ? 0 : .3) - one.time.release;
+      if (late > 0) one.time = timing({ ...one.touch, hold: (one.touch.hold ?? (one.path ? 0 : 1)) + late });
+    }
     // Two arms in front of the body make room for each other, in a few sweeps.
     const twice = asked.some(one => !onHand(one) && asked.some(two => meets(two, one) && !onHand(two)));
-    const sweeps = twice ? 2 : 1;
+    const sweeps = twice ? 3 : 1;
+    const others = i => t => tracks.reduce((entry, track, k) => k === i ? entry : track.pose(t, entry), under(t));
     for (let sweep = 0; sweep < sweeps; sweep++) asked.forEach((one, i) => {
       const { side, grip, target, time, path, loop } = one, partner = asked.findIndex(two => meets(two, one));
       if (target.bone === 'upperarm_' + other[side] && asked[partner]?.target.bone === 'upperarm_' + side) throw new RangeError('Two hands cannot lie on each other\'s arms. Put the first one on the ribs');
-      const before = t => tracks.reduce((entry, track, k) => k === i ? entry : track.pose(t, entry), under(t));
-      const over = partner >= 0 && partner < i && !onHand(one);
-      const middle = solve(one, before(time.contact), { rounds: sweep ? 2 : rounds, over, before: tracks[i]?.solved[0] }), solved = [middle];
+      const onArm = target.bone === 'lowerarm_' + other[side], over = partner >= 0 && (onArm ? ['hand'] : partner < i && !onHand(one) && ['forearm', 'hand']);
+      // Look at the moment when both have arrived.
+      const both = partner < 0 ? time.contact : Math.min(time.release, Math.max(time.contact, asked[partner].time.contact));
+      const middle = solve(one, others(i)(both), { rounds: sweep === 2 && over ? 1 : sweep ? 2 : rounds, over, before: tracks[i]?.solved[0] }), solved = [middle];
       let keys = [middle.spec];
       if (path) {
         const frame = basis(middle.at, side);
@@ -460,7 +492,8 @@ export function createTouch(figure) {
         keys = spread(path, loop).map(offset => {
           from = contact(side, along(middle.at, offset, frame), grip, { start: from, home: middle, bars: middle.spec.trunk, over: middle.spec.over });
           solved.push(from);
-          return { ...middle.spec, position: from.p.toArray(), quaternion: from.q.toArray(), digits: Array.from(from.values) };
+          const key = { ...middle.spec, position: from.p.toArray(), quaternion: from.q.toArray(), digits: Array.from(from.values), dent: from.dent };
+          return key.still ? { ...key, still: still(key) } : key;
         });
       }
       const track = { ...time, name: 'hand_' + side, keys, up: middle.way.toArray(), open: Array.from(middle.shape), lift: grip.approach ?? .045, solved, touch: one.touch };
@@ -470,40 +503,52 @@ export function createTouch(figure) {
         return spec ? { ...meetHand(entry, one.nod, side, spec.weight), hands: { ...entry.hands, [track.name]: spec } } : entry;
       };
       tracks[i] = track;
-      if (sweep === sweeps - 1) steer(track, side, before);
     });
+    // First the hand that carries the other one.
+    const order = tracks.map((_, i) => i).sort((a, b) => onHand(asked[a]) - onHand(asked[b]));
+    for (let sweep = 0; sweep < (tracks.length > 1 ? 2 : 1); sweep++) for (const i of order) {
+      const { side } = asked[i], rides = asked.some((two, k) => k !== i && meets(two, asked[i]) && onHand(two));
+      steer(tracks[i], side, others(i), rides ? new Set([...own.l, ...own.r]) : own[side], onHand(asked[i]));
+    }
     const duration = Math.max(...tracks.map(track => track.end));
     return { duration, tracks, pose: (t, entry = under(t)) => tracks.reduce((entry, track) => track.pose(t, entry), entry) };
   }
 
   // Find the way round the body, the clothes and the other hand, out and back.
   // Wherever the hand would sink in, push that part of its way outwards.
-  function steer(track, side, under) {
-    const skin = skins[side], n = v(), p = v(), q = new Quaternion();
-    track.detour = [[track.start, track.contact], [track.end, track.release]].map(([away, there]) => {
-      const nodes = Array.from({ length: STEPS }, () => v());
-      if (there === away) return null;
-      let check = new Set(nodes.keys()), moved = false;
-      const phase = there < away ? 1 : 0, way = [null, null];
+  function steer(track, side, under, skip, rider) {
+    const n = v(), p = v(), q = new Quaternion(), other = side === 'l' ? 'r' : 'l';
+    const rest = rider && new Set(skeleton.bones.map(bone => bone.name).filter(name => !own[side].has(name)));
+    const way = track.detour ??= [null, null];
+    [[track.start, track.contact], [track.end, track.release]].forEach(([away, there], phase) => {
+      const nodes = Array.from({ length: STEPS }, (_, k) => v(...way[phase]?.[k] ?? []));
+      if (there === away) return;
+      let check = new Set(nodes.keys()), moved = !!way[phase];
       for (let pass = 0; pass < 6 && check.size; pass++) {
         const next = new Set();
         way[phase] = moved ? nodes.map(node => node.toArray()) : null;
-        track.detour = way;
         for (const k of check) {
           const t = away + (there - away) * (k + 1) / (STEPS + 1);
           figure.setPose(track.pose(t, under(t)));
-          reader.space('spine_03').multiply(bones['hand_' + side].matrixWorld).decompose(p, q, v());
-          const parts = reader.around('spine_03', p, .16, own[side]), chest = upright('spine_03'), back = chest.clone().invert();
-          parts.out = p.clone().applyQuaternion(back).setY(0).normalize().applyQuaternion(chest);
-          poseSkin(skin, skin.model.measure());
+          const chest = upright('spine_03'), back = chest.clone().invert(), out = v();
           let depth = 0;
           n.set(0, 0, 0);
-          meet(skin, parts, { p, q }, 0, (part, gap, normal) => {
-            depth = Math.max(depth, -gap);
-            n.addScaledVector(normal, -gap);
-          });
+          // This hand against everything else, and the hand it rests on
+          // against this arm.
+          for (const hand of rider ? [side, other] : [side]) {
+            const skin = skins[hand], sense = hand === side ? 1 : -1;
+            reader.space('spine_03').multiply(bones['hand_' + hand].matrixWorld).decompose(p, q, v());
+            const parts = reader.around('spine_03', p, .16, sense > 0 ? skip : rest);
+            const ahead = p.clone().applyQuaternion(back).setY(0).normalize().applyQuaternion(chest);
+            if (sense > 0) out.copy(parts.out = ahead);
+            poseSkin(skin, skin.model.measure());
+            meet(skin, parts, { p, q }, 0, (part, gap, normal) => {
+              depth = Math.max(depth, -gap);
+              n.addScaledVector(normal, -sense * gap);
+            });
+          }
           if (depth < .003 || !n.lengthSq()) continue;
-          n.normalize().addScaledVector(parts.out, .3).normalize().applyQuaternion(back);
+          n.normalize().addScaledVector(out, .3).normalize().applyQuaternion(back);
           for (const [j, share] of [[k - 1, .5], [k, 1], [k + 1, .5]]) if (nodes[j]) {
             nodes[j].addScaledVector(n, share * (depth + .01)).clampLength(0, .25);
             next.add(j);
@@ -512,7 +557,7 @@ export function createTouch(figure) {
         }
         check = next;
       }
-      return moved ? nodes.map(node => node.toArray()) : null;
+      way[phase] = moved ? nodes.map(node => node.toArray()) : null;
     });
   }
 
