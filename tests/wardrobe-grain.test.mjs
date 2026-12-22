@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Bone, BufferGeometry, Float32BufferAttribute, Uint16BufferAttribute, Vector3 } from 'three';
+import { Bone, BufferGeometry, Float32BufferAttribute, ShaderLib, Uint16BufferAttribute, Vector3 } from 'three';
 import { garmentGrain } from '../src/wardrobe/grain.mjs';
 import { grain } from '../src/wardrobe/materials-grain.mjs';
 import { fabrics } from '../src/wardrobe/materials.mjs';
@@ -242,4 +242,22 @@ test('still captures register the fibre direction with the dyed yarn and keep mo
   assert(tint[0] / count[0] < -5 && tint[1] / count[1] > 5);
   geometry.dispose();
   for (const resource of owned) resource.dispose();
+});
+
+// Collars, plackets and pockets are sewn with either side up. Offset the wrong
+// way, half of them lie in their own shadow.
+test('Every side of the cloth starts its shadow test off the side that is seen', () => {
+  for (const simple of [false, true]) {
+    const owned = [], material = textile('top', r => (owned.push(r), r), simple, 'oxford');
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('metalness', new Float32BufferAttribute([1], 1));
+    for (const seen of [material, withHardware(geometry, material)]) {
+      const shader = { vertexShader: ShaderLib[seen.isMeshPhysicalMaterial ? 'physical' : 'standard'].vertexShader };
+      seen.onBeforeCompile(shader);
+      const [before, after] = shader.vertexShader.split('#include <shadowmap_vertex>');
+      assert.ok(before.indexOf('faceforward(transformedNormal') > before.indexOf('#include <project_vertex>'), seen.name);
+      assert.ok(after);
+    }
+    for (const resource of owned) resource.dispose();
+  }
 });

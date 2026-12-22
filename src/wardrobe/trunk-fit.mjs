@@ -310,7 +310,7 @@ export function trunkFit(figure, levels, { belt, top, grips, stiff, calmed, heav
       const x = points[3 * i], z = points[3 * i + 2] - place.axis, u = Math.atan2(x, z) / (2 * PI) * cols, c = Math.round(u), r = Math.round(v);
       // What is tucked in deep behind the cloth stays with the body.
       const behind = cloth.outmost[clamp(r, 0, rows) * cols + wrap(c)] - hypot(x, z);
-      const w = smoothstep(v * pitch, .012, .05) * (1 - smoothstep(sleeve, 0, .3)) * (1 - smoothstep(behind, ...tucked))
+      const w = smoothstep(v * pitch, .012, .05) * (1 - smoothstep(sleeve, 0, .3)) * (1 - smoothstep(behind, ...tucked.map(d => d + (heavy ? .02 : 0))))
         * (grips ? smoothstep(points[3 * i + 1] - hem, .002, .018) : 1);
       if (!w) continue;
       const a = spline(u - c), b = spline(v - r);
