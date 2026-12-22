@@ -5,7 +5,7 @@ import PREPARED from './handshape-angles.mjs';
 
 const finger = (mcp, pip, dip, spread) => ({ mcp, pip, dip, ...(spread === undefined ? {} : { spread }) });
 const four = (index, middle = index, ring = middle, pinky = ring) => ({ index, middle, ring, pinky });
-const closed = four(finger(88, 108, 80, -1), finger(90, 108, 80, 0), finger(90, 108, 80, 1), finger(94, 108, 76, 2));
+const closed = four(finger(90, 104, 72, -4), finger(92, 104, 72, 0), finger(92, 104, 72, 4), finger(96, 104, 68, 8));
 const tucked = four(finger(80, 98, 62, -2), finger(84, 100, 64, 0), finger(86, 100, 62, 2), finger(86, 98, 60, 4));
 const cupped = (ring, pinky) => ({ ring: { cup: ring }, pinky: { cup: pinky } });
 const merge = (...parts) => parts.reduce((all, part) => {
@@ -44,8 +44,8 @@ export const HANDSHAPES = {
   hook_open: { angles: merge(pointing, { index: finger(40, 58, 14, 3), thumb: { abduct: 30, flex: -10, roll: 40, mcp: 0, ip: 0 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .036, slide: .6, face: .6 }] },
 };
 export const LETTERS = {
-  A: { lead: FINGERS, angles: merge(closed, cupped(5, 14), { thumb: { abduct: 0, flex: 8, roll: 4, mcp: 0, ip: 0 } }),
-    contacts: [{ a: 'thumb.pad', b: 'index.middle.radial', slide: .3, face: 1.5 }] },
+  A: { lead: FINGERS, angles: merge(closed, cupped(5, 14), { index: { spread: -8 }, thumb: { abduct: 0, flex: 8, roll: 4, mcp: 0, ip: 0 } }),
+    contacts: [{ a: 'thumb.pad', b: 'index.middle.radial', slide: .1, face: .6 }] },
   F: { angles: merge(four(finger(56, 48, 20, 4), finger(4, 6, 3, 2), finger(0, 4, 2, -9), finger(-2, 4, 2, -21)),
     { thumb: { abduct: 32, flex: 16, roll: 48, mcp: 14, ip: 16 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', face: 1 }] },
   O: { angles: merge(four(finger(46, 48, 28, 0), finger(50, 48, 28, 0), finger(52, 48, 28, 0), finger(54, 46, 28, 0)), cupped(5, 14),

@@ -292,7 +292,9 @@ def weights(source, rest, w, column):
 
         for d, share in zip(FINGERS, belongs):
             amount = share*rest_share
-            value = bend(J[d+'_01'], rays[d], J[d+'_02'], pads[d], (-19, 18), (-9, 30))
+            # On the palm side the skin folds at the joint. Further out it keeps
+            # the root of the finger full. The index finger shows its whole side.
+            value = bend(J[d+'_01'], rays[d], J[d+'_02'], pads[d], (-19, 18), (-12, 18) if d == 'index' else (-14, 22))
             base, proximal = hinge(value, amount, d+'_01_half')
             if d in CUPPED:
                 t, _ = along(J[d+'_metacarpal'], J[d+'_01'])
