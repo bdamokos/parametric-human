@@ -80,7 +80,7 @@ The two base bodies, against people who use a wheelchair every day:
 | Contact ends ahead of the top, 4.8° ramp | 39° and 53° | 58 ± 12° (Gagnon 2014) |
 | Hands off the rim, 4.8° ramp | 0.26–0.3 s | 0.22 ± 0.08 s (Gagnon 2014) |
 | Peak force in each hand, 4.8° ramp | 107–115 N | 138 N on 5° (Nagy 2012) |
-| Trunk lean, level and 4.8° ramp | 7° and 30° | grows with the slope, to 61° on 7.1° ([Gagnon et al. 2015](https://doi.org/10.1155/2015/636319)) |
+| Trunk lean from upright at most, level and 4.8° ramp | 2° and 16° | grows with the slope, to 61° on 7.1° ([Gagnon et al. 2015](https://doi.org/10.1155/2015/636319)) |
 
 The first of two values belongs to the female base, whose arms are short for this chair: her elbows bend 56° on top of the rim. Gagnon 2014 and Nagy 2012 are quoted from the [SCIRE review](https://scireproject.com/wp-content/uploads/2024/01/Table-3.-Kinetics-and-Kinematics-of-Wheelchair-Propulsion-on-Non-Level-Surfaces.pdf).
 

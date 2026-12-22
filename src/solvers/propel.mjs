@@ -212,8 +212,11 @@ export function propelPose(plan, t) {
   const { fit, duration } = plan, lean = plan.lean(clamp(t, 0, duration)) / degree, j = fit.pose.joints;
   const turn = u => moment(plan, clamp(u, 0, duration)), heading = u => { const { piece, state } = turn(u); return piece.from.yaw + state.progress * piece.right; };
   const yaw = clamp((heading(t + .55) - heading(t)) / degree, -55, 55), more = (a = {}, b) => ({ ...a, ...Object.fromEntries(Object.entries(b).map(([k, v]) => [k, (a[k] ?? 0) + v])) });
-  return { ...fit.pose, joints: { ...j, spine: more(j.spine, { lean, twist: -.12 * yaw }), pelvis: more(j.pelvis, { lean: .12 * lean }),
-    head: more(j.head, { pitch: -(j.spine.lean + lean) * .85, yaw: -.75 * yaw }) } };
+  // The trunk goes forward from the hips, with a rounder back on top. The neck
+  // keeps the gaze up only so far: at full lean the head comes down with it.
+  const hips = .5 * lean, back = .85 * lean;
+  return { ...fit.pose, joints: { ...j, spine: more(j.spine, { lean: back, twist: -.12 * yaw }), pelvis: more(j.pelvis, { lean: hips }),
+    head: more(j.head, { pitch: -.85 * j.spine.lean - .62 * lean, yaw: -.75 * yaw }) } };
 }
 
 // Poses the rider on the chair. `life` is an idle life to breathe and blink with.
@@ -226,8 +229,11 @@ export function evaluatePropel(human, plan, t, { life } = {}) {
       elbowPole: shoulder.clone().add(new Vector3(ELBOW[0] * k, ELBOW[1], ELBOW[2]).multiplyScalar(.5)) }];
   }));
   const entry = propelPose(plan, clock), hands = carryRider(human, plan.fit, life ? life.sample(clock, { pose: entry, stance: false }).pose : entry, thing, targets);
+  // From upright, along the way the chair faces.
+  const { bones } = human, up = at(bones.upperarm_l).add(at(bones.upperarm_r)).sub(at(bones.thigh_l)).sub(at(bones.thigh_r));
+  const lean = Math.atan2(up.z * Math.cos(thing.yaw) - up.x * Math.sin(thing.yaw), up.y);
   // Newtons round the rim in each hand, forwards positive.
   const rim = plan.force(clock) * chair.fixed.r / chair.rims.r / 2, held = plan.force(clock);
-  return { time: clock, thing, hands, phase: state.L.phase, lean: plan.lean(clock) + plan.reach.rest,
+  return { time: clock, thing, hands, phase: state.L.phase, lean,
     force: { push: held, left: piece.kind === 'pivot' ? Math.sign(piece.right) * rim : rim, right: piece.kind === 'pivot' ? -Math.sign(piece.right) * rim : rim } };
 }
