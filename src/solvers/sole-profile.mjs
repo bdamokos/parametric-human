@@ -4,6 +4,19 @@ import { Mesh, Vector3 } from 'three';
 import { contactSurfaces } from '../shared/cloth.mjs';
 import { degree } from './footstep-plan.mjs';
 
+// How far the toes bend back under a lifting heel. Up to about twenty degrees
+// they stay flat. Then they give less and less, and the foot rolls on over
+// their tips, which raises the ankle further before it leaves the floor.
+const FLAT = 22 * degree, GIVE = 15 * degree;
+export function toesUnder(lift) {
+  const x = Math.max(0, lift - FLAT);
+  return lift - .6 * x * x / (x + GIVE);
+}
+const toeRate = lift => {
+  const x = Math.max(0, lift - FLAT);
+  return .6 * x * (x + 2 * GIVE) / (x + GIVE) ** 2;
+};
+
 export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
   const vertices = [];
   const p = new Vector3();
@@ -42,8 +55,8 @@ export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
     for (const x of [-.02, .02]) vertices.push({ x, y, z: -.48 * ball.z, toeY: 0, toeZ: 0, reserve: 0 });
   }
 
-  // With the toes level, a vertex's rotating part has height h and
-  // longitudinal velocity -h per radian of pitch. Integrate the opposite
+  // A vertex's rotating part has height h and longitudinal velocity -h per
+  // radian of pitch, and the toes turn at their own rate. Integrate the opposite
   // velocity of whichever vertex touches the ground, once at calibration.
   // This lets the contact migrate along a rounded heel without skating.
   const increment = degree / 2;
@@ -51,12 +64,14 @@ export function soleProfile(skeleton, foot, toe, origin, ball, scale) {
   function tabulate(dir, count) {
     for (let i = 1; i <= count; i++) {
       const t = dir * (i - .5) * increment, c = Math.cos(t), s = Math.sin(t);
+      const turn = t < 0 ? t + toesUnder(-t) : 0, rate = t < 0 ? toeRate(-t) : 0, ct = Math.cos(turn), st = Math.sin(turn);
       let low = Infinity, velocity = 0;
       for (const v of vertices) {
         const y = c * v.y + s * v.z;
-        if (y + v.toeY - v.reserve < low) {
-          low = y + v.toeY - v.reserve;
-          velocity = y;
+        const toe = t < 0 ? ct * v.toeY + st * v.toeZ : v.toeY;
+        if (y + toe - v.reserve < low) {
+          low = y + toe - v.reserve;
+          velocity = y + rate * toe;
         }
       }
       travel[zero + dir * i] = travel[zero + dir * (i - 1)] + dir * increment * velocity;

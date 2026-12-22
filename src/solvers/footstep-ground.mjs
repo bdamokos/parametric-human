@@ -7,17 +7,27 @@ import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { tilt } from './ground.mjs';
 import { rollPoint } from './sole-profile.mjs';
 
+// How the hips depart from an even climb or descent, from walks on stairs and
+// ramps measured with markers (docs/solvers.md). Shares of the step's height,
+// `surge` of the leg.
+const UP = { lift: .23, base: .13, surge: .014 }, DOWN = { lift: .17, base: .2, surge: .010 };
 const sides = ['left', 'right'], up = new Vector3(0, 1, 0);
 
 // Height, lean and gaze of the body between two double supports.
-export function trend({ knots, apa }, time) {
+export function trend({ knots }, time) {
   let i = 0;
   while (i + 2 < knots.length && knots[i + 1].time < time) ++i;
   const a = knots[i], b = knots[i + 1] ?? a, dt = b.time - a.time, t = dt ? clamp((time - a.time) / dt) : 0;
   const u = smooth(t), mix = key => (a[key] ?? 0) + ((b[key] ?? 0) - (a[key] ?? 0)) * u;
-  return { level: mix('level') + dt * t * (1 - t) * ((1 - t) * (a.climb ?? 0) - t * (b.climb ?? 0)), dip: mix('dip'), lean: mix('lean'), look: mix('look'), edge: mix('edge'), ahead: mix('ahead') };
+  const edge = mix('edge'), x = t + .11, turn = 2 * Math.PI * x;
+  // On stairs the leading leg pulls the body up early in the step and lets it
+  // down late. The hips hurry over the new foot and then wait.
+  const up = mix('up'), down = mix('down');
+  const wave = UP.lift * up * Math.sin(Math.PI * x) ** 2 + UP.base * up + down * (DOWN.base + DOWN.lift * Math.sin(Math.PI * x - .5) ** 2);
+  const surge = 5 * (UP.surge * up * Math.sin(turn - .3) + DOWN.surge * down * Math.sin(turn + .8));
+  return { level: mix('level') + dt * t * (1 - t) * ((1 - t) * (a.climb ?? 0) - t * (b.climb ?? 0)) + wave,
+    dip: mix('dip'), lean: mix('lean'), look: mix('look'), edge, ahead: mix('ahead') + surge };
 }
-
 // From the frame of a level foot to the resting plane, at yaw.
 function lay(rest, yaw, [x, y, z], origin, height, out) {
   const [u, v, w] = tilt(rest.across, rest.along, [x, y, z]), c = Math.cos(yaw), s = Math.sin(yaw);
@@ -135,7 +145,7 @@ function planSwing(rig, plan, step, prev, frame) {
       }
       return lift;
     });
-    const lifts = above(need, 1e-4, { still: true });
+    const lifts = above(need, 1e-3, { still: true });
     let effort = .002 * (delay - 1) ** 2, clearance = Infinity;
     if (lifts) for (let i = 1; i < PARTS; i++) effort += (lifts[i - 1] - 2 * lifts[i] + lifts[i + 1]) ** 2 + 2e-3 * lifts[i] ** 2;
     need.forEach((v, i) => { if (i > .22 * PARTS && i < .78 * PARTS) clearance = Math.min(clearance, clear + (lifts?.[i] ?? 0) - v); });

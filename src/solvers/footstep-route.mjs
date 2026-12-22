@@ -44,14 +44,24 @@ export function slipperiness(friction, slope = 0) {
   return t * t * (3 - 2 * t);
 }
 
-// How much shorter a comfortable step gets on a slope or stair.
-export const slopeStep = slope => 1 / (1 + 3.4 * slope * slope);
+// How much shorter a comfortable step gets on a slope or stair. At 18° people
+// keep 0.89 of it uphill and 0.80 downhill.
+export const slopeStep = slope => 1 / (1 + (slope > 0 ? 1.2 : 2.4) * slope * slope);
 
-export function findFootholds({ ground, soles, survey, distance, foot, side, preferred, start, legLength, lift, caution = 0 }) {
-  const from = start;
+export function findFootholds({ ground, soles, survey, distance, foot, side, preferred, start, legLength, legs, caution = 0 }) {
+  const from = { height: start, along: survey.slope(0) };
   const ds = Math.max(.0125 * legLength / .82, distance / 900), n = Math.max(1, Math.round(distance / ds)), step = distance / n;
   const grow = .012 * legLength / .82, unit = .33 * legLength;
   const wish = s => preferred * slopeStep(survey.slope(s)) * (1 - .34 * Math.max(caution, survey.slip(s))) * (1 - .9 * Math.min(.25, survey.soft(s) / legLength));
+  // Leave the toes some way to rise in front of a riser.
+  const room = .05 * legLength / .82;
+  const crowding = (sole, p, rest) => {
+    for (let k = 1; k <= 4; k++) {
+      const far = sole.front + room * k / 4;
+      if (ground.height(p.x - Math.sin(p.yaw) * far, p.z + Math.cos(p.yaw) * far) - rest.height - rest.along * far > .05) return .5 * (1 - (k - 1) / 4) ** 2;
+    }
+    return 0;
+  };
   const memo = new Map();
   const hold = (s, which, key = null) => {
     if (key !== null && memo.has(key)) return memo.get(key);
@@ -60,7 +70,9 @@ export function findFootholds({ ground, soles, survey, distance, foot, side, pre
     for (const aside of [0, .022, -.022, .044, -.044]) {
       const p = foot(s, which, aside * legLength / .82), rest = restSole(soles[which], ground, p.x, p.z, p.yaw, { grow });
       const steep = Math.max(0, Math.abs(rest.along) - .3) + 1.5 * Math.max(0, Math.abs(rest.across) - .15);
-      const cost = 10 * (1 - rest.support) ** 2 + (rest.held ? 0 : 6) + 30 * steep * steep + 60 * aside * aside;
+      // A heel over the edge is common going up and costs less than toes in the air.
+      const miss = (1 - rest.support) * (rest.support < 1 && Math.abs(rest.along) < .1 && rest.back - soles[which].back > soles[which].front - rest.front ? .6 : 1);
+      const cost = 10 * miss * miss + crowding(soles[which], p, rest) + (rest.held ? 0 : 6) + 30 * steep * steep + 60 * aside * aside;
       if (!best || cost < best.cost - 1e-9) best = { cost, rest, aside, s, side: which };
       if (best.cost < .02 + 60 * aside * aside) break;
     }
@@ -71,12 +83,18 @@ export function findFootholds({ ground, soles, survey, distance, foot, side, pre
   // The leg that arrives higher lifts the body. Going down, the one that stays
   // behind lowers it.
   const climb = (rise, which) => {
-    const strength = lift[rise > 0 ? which : opposite(which)];
-    return 2 * (Math.abs(rise) / (unit * strength)) ** 4;
+    const { strength, knee, ankle } = legs[rise > 0 ? which : opposite(which)];
+    // The knee that lifts or lowers the body bends about this far, and its
+    // shin leans over the foot by a little under half of that.
+    const bend = 2 * Math.acos(clamp(.965 - Math.abs(rise) / legLength, .2, 1)) * 57.3;
+    const tight = Math.max(0, bend - knee) + Math.max(0, .45 * bend - 12 - ankle);
+    return 2 * (Math.abs(rise) / (unit * strength)) ** 4 + (rise ? .01 * tight * tight : 0);
   };
-  const between = (a, height, s, h, which, last) => {
+  // A slope is no climb for the knee: only what stands out from the lie of
+  // both feet counts.
+  const between = (a, was, s, now, which, last) => {
     const advance = s - a, best = wish((a + s) / 2) * (a <= 0 || last ? .79 : 1);
-    const rise = climb(h - height, which);
+    const rise = climb(now.height - was.height - (was.along + now.along) / 2 * advance, which);
     return advance < 1e-9 ? .5 + rise : (advance / best - 1) ** 2 + rise;
   };
   // Best way to stand on `which` foot at distance i.
@@ -96,12 +114,12 @@ export function findFootholds({ ground, soles, survey, distance, foot, side, pre
     if (!i) continue;
     const here = node(i, which);
     if (i <= longest) {
-      const c = here.cost + between(0, from, i * step, here.rest.height, which, i === n) + (which === side ? 0 : .3);
+      const c = here.cost + between(0, from, i * step, here.rest, which, i === n) + (which === side ? 0 : .3);
       if (c < cost[k][i]) { cost[k][i] = c; back[k][i] = -2; }
     }
     for (let j = Math.max(1, i - longest); j <= i - shortest; j++) {
       if (!(cost[1 - k][j] < Infinity)) continue;
-      const c = cost[1 - k][j] + here.cost + between(j * step, node(j, names[1 - k]).rest.height, i * step, here.rest.height, which, i === n);
+      const c = cost[1 - k][j] + here.cost + between(j * step, node(j, names[1 - k]).rest, i * step, here.rest, which, i === n);
       if (c < cost[k][i]) { cost[k][i] = c; back[k][i] = j; }
     }
   }
@@ -118,8 +136,8 @@ export function findFootholds({ ground, soles, survey, distance, foot, side, pre
   // allows it.
   const total = (a, b, c) => {
     const p = holds[a], q = holds[c];
-    return b.cost + between(p?.s ?? 0, p?.rest.height ?? from, b.s, b.rest.height, b.side, false)
-      + between(b.s, b.rest.height, q.s, q.rest.height, q.side, c === holds.length - 1);
+    return b.cost + between(p?.s ?? 0, p?.rest ?? from, b.s, b.rest, b.side, false)
+      + between(b.s, b.rest, q.s, q.rest, q.side, c === holds.length - 1);
   };
   for (let sweep = 0; sweep < 24; sweep++) for (let m = 0; m < holds.length - 1; m++) {
     const now = holds[m], before = holds[m - 1]?.s ?? 0, after = holds[m + 1].s;

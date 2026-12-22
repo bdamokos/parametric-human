@@ -46,6 +46,7 @@ export function assessRoute(skeleton, plan, { load = 0, mass = 70, references } 
   const report = steps.map((step, i) => {
     const { side } = step, next = steps[i + 1], rest = step.to.rest, own = legOf(walker, side);
     const upTo = next ? steps[i + 2]?.lift ?? plan.duration : plan.duration;
+    const recent = [];
     let moment = 0, bend = 0, lean = 0, slide = 0, clearance = null;
     for (let k = 1; k < n - 1; k++) {
       const { time, pose } = frames[k];
@@ -54,19 +55,27 @@ export function assessRoute(skeleton, plan, { load = 0, mass = 70, references } 
       if (time < step.land || time > upTo) continue;
       const push = path[k + 1].clone().add(path[k - 1]).addScaledVector(path[k], -2).divideScalar(dt * dt);
       push.y += G;
-      // Which foot carries: by how close the body stands to each.
-      const away = pose.feet[other(side)], share = !away.planted ? 1 : portion(path[k], foot.ankle, away.ankle);
       const c = Math.cos(foot.yaw), s = Math.sin(foot.yaw), ahead = q => -q.x * s + q.z * c;
-      // The floor pushes from the point under the foot towards the centre of
-      // the body. That point lies where weight and speed call for it, as far
-      // as the sole reaches.
+      // The floor pushes from the point where weight and speed call for it, as
+      // far as the sole reaches. On two feet the weight is shared so that the
+      // pressures of a landing and of a leaving foot meet in that same point.
       const { back, ball } = plan.soles?.[side] ?? { back: -.06 * plan.legLength / .82, ball: .125 * plan.legLength / .82 };
-      const body = frames[k].centre, floor = foot.ankle.y - .08 * plan.legLength, high = body.y - floor;
-      const from = body.clone().sub(foot.plant.position), wanted = ahead(from) - ahead(push) / push.y * high;
-      const contact = Math.min(foot.pitch > .02 ? 0 : ball, Math.max(foot.pitch < -.02 ? ball : back, wanted));
-      const slope = (ahead(from) - contact) / high, arm = foot.knee.clone().sub(body);
+      const body = frames[k].centre, floor = foot.ankle.y - .08 * plan.legLength, slope = ahead(push) / push.y;
+      const wanted = ahead(body.clone().sub(foot.plant.position)) - slope * (body.y - floor);
+      const away = pose.feet[other(side)], leaving = time > (next?.land ?? Infinity);
+      let share = 1, contact = Math.min(foot.pitch > .02 ? 0 : ball, Math.max(foot.pitch < -.02 ? ball : back, wanted));
+      if (away.planted) {
+        contact = leaving ? ball : .35 * ball;
+        const beside = ahead(away.plant.position.clone().sub(foot.plant.position)) + (leaving ? .35 : 1) * ball;
+        share = Math.abs(beside - contact) < .05 ? .5 : Math.min(1, Math.max(0, (wanted - beside) / (contact - beside)));
+      }
+      const arm = foot.knee.clone().sub(foot.plant.position);
       // The calf and foot below the knee push nothing onto it.
-      moment = Math.max(moment, share * (.94 + load / mass) * push.y * (ahead(arm) - slope * arm.y));
+      const M = share * (.94 + load / mass) * push.y * (ahead(arm) - contact - slope * (foot.knee.y - floor));
+      // A muscle does not answer a single frame: the mean over a tenth of a second.
+      recent.push(M);
+      if (recent.length > 5) recent.shift();
+      if (recent.length === 5) moment = Math.max(moment, recent.reduce((a, b) => a + b) / 5);
       if (share > .3) {
         bend = Math.max(bend, foot.kneeFlex / degree);
         lean = Math.max(lean, Math.atan2(ahead(foot.knee) - ahead(foot.ankle), foot.knee.y - foot.ankle.y) / degree + (foot.pitch + Math.atan(rest?.along ?? 0)) / degree);
@@ -92,11 +101,4 @@ export function assessRoute(skeleton, plan, { load = 0, mass = 70, references } 
   const worst = (key, pick) => pick(...report.map(r => r[key]).filter(x => x !== null));
   return { steps: report, duration: plan.duration, effort: worst('effort', Math.max), kneeMoment: worst('kneeMoment', Math.max), support: worst('support', Math.min),
     clearance: worst('clearance', Math.min), high: report.flatMap((r, step) => r.high.map(h => ({ step, side: r.side, ...h }))) };
-}
-
-function portion(body, here, there) {
-  const x = there.x - here.x, z = there.z - here.z, d = x * x + z * z;
-  if (d < 1e-6) return .5;
-  const t = ((body.x - here.x) * x + (body.z - here.z) * z) / d;
-  return Math.min(1, Math.max(0, 1 - t));
 }
