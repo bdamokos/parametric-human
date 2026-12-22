@@ -211,6 +211,7 @@ export function registerMotion(figure, clothes) {
   }
   // Every fold solved at fixed poses, in short steps.
   function* ahead(level) {
+    for (const { sleeves } of clothes) yield* sleeves?.ahead?.(level) ?? [];
     for (const hook of clothes) yield* hook.ahead?.(level) ?? [];
     yield* layers.ahead(level);
   }

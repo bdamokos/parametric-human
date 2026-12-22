@@ -511,6 +511,13 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
   const point = (out, name) => out.setFromMatrixPosition(bones[name].matrixWorld);
   const active = [[], []];
   return {
+    // Cut out both armholes before an arm is first raised.
+    *ahead() {
+      for (const i of poses.keys()) {
+        yield;
+        arms[i] ??= hold(i);
+      }
+    },
     release(level) {
       for (const arm of active[level].reverse()) arm.release(level);
       active[level] = [];

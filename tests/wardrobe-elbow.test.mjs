@@ -226,6 +226,20 @@ test('refitting a sleeve without a new pose neither moves it nor marks the cut',
   }
 });
 
+test('a sleeve folds alike whether or not its bends were solved ahead', t => {
+  const [prepared, plain] = [0, 1].map(() => {
+    const figure = assembleHuman(syntheticHuman(), { wardrobe: ['oxford_shirt'] });
+    t.after(() => figure.dispose());
+    return figure;
+  });
+  for (const _ of prepared.plugins.get('wardrobe/oxford_shirt').sleeves.ahead(0));
+  const [now, then] = [prepared, plain].map(figure => {
+    figure.setPose({ joints: { shoulder_r: { raise: 110 }, elbow_r: { flex: 95 } } });
+    return sleeve(figure).mesh.geometry.attributes.position.array;
+  });
+  alike(now, then);
+});
+
 // A diff of two whole garments does not fit in memory.
 const alike = (now, then) => assert.ok(now.every((v, i) => v === then[i]), 'the cloth took another shape');
 

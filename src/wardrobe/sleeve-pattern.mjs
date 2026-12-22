@@ -112,12 +112,14 @@ function measure(figure, body, arm, end) {
     const [x0, x1, z0, z1] = [min, max].flatMap(f => [f(...near.map(q => q.x))])
       .concat([min, max].map(f => f(...near.map(q => q.z))));
     if (near.length < 6) continue;
-    const w = (x1 - x0) / 2, d = (z1 - z0) / 2, r = (w + d) / 2;
-    sections.push({ t, x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: w / r, d: d / r, r });
+    const w = (x1 - x0) / 2, d = (z1 - z0) / 2, r = (w + d) / 2, x = (x0 + x1) / 2, z = (z0 + z1) / 2;
+    // Flesh stands out furthest between the two widths.
+    const reach = r * max(...near.map(q => hypot((q.x - x) / w, (q.z - z) / d)));
+    sections.push({ t, x, z, w: w / r, d: d / r, r, reach });
   }
   // Run one smooth line through them, over the elbow as well.
   return t => {
-    const out = { x: 0, z: 0, w: 0, d: 0, r: 0 };
+    const out = { x: 0, z: 0, w: 0, d: 0, r: 0, reach: 0 };
     let sum = 0;
     for (const s of sections) {
       const k = bell((t - s.t) / .032) + 1e-6 / (1e-3 + (t - s.t) ** 2);
@@ -262,7 +264,9 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
     // Take shape out above the band. At the actual turnover the
     // inward facing still has to clear the full biceps on rotation.
     const tuck = fitted && !long ? .0038 * smoothstep(d, .022, .051) : 0;
-    const middle = line(t), radius = lerp(middle.r + room - taper, opening, .69 * fall + .31 * fall * fall) - tuck;
+    const middle = line(t), cut = lerp(middle.r + room - taper, opening, .69 * fall + .31 * fall * fall) - tuck;
+    // The turned hem of a short sleeve lies right against the biceps.
+    const radius = long ? cut : max(cut, middle.reach + (level ? .0065 : .004));
     return ({ x, z, j }) => {
       const angle = long ? elbowTurn(t, end, z, jacket && !thick, innerSpan) : 0;
       arm.frame(angle, along, across, front);
@@ -303,7 +307,7 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
   const cap = around.map(section(start));
   const rows = fine ? 13 : 7, round = shoulderRound(body, arm);
   // Cloth rests on the shoulder and only comes away further down the arm.
-  const settle = quilted ? .0092 : jacket ? .0065 + .07 * ease : .003 + .2 * ease;
+  const settle = quilted ? .0092 : jacket ? .0065 + .07 * ease : .003 + .2 * ease + (level ? .002 : 0);
   for (let i = 1; i < rows; i++) {
     const v = i / rows, u = 1 - v, w = smoothstep(v, 0, 1);
     ring(({ x, z }, j) => {
@@ -318,7 +322,7 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
       p.z -= .29 * z * u * reach;
       p.addScaledVector(upper, -.82 * v * reach);
       const { r, dir, skin } = round(p);
-      p.addScaledVector(dir, (skin + settle + ridge - r) * smoothstep(x, -.6, .1) * smoothstep(v, 0, .3) * (1 - smoothstep(v, .7, 1)));
+      p.addScaledVector(dir, (skin + settle + ridge - r) * smoothstep(x, -.6, .1) * smoothstep(v, 0, .3) * (1 - smoothstep(v, level ? .85 : .7, 1)));
       // Short drag lines pull across the front of the sleeve head
       // from the armpit, fading out before either sewn edge.
       const drag = split ? fold((v - .58 + .28 * x) / .125) + .55 * fold((v - .35 + .14 * x) / .11)

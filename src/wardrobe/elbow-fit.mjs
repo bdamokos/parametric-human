@@ -397,6 +397,8 @@ export function elbowFit({ mesh, data }, drapes, level) {
         if (pressed !== null) restore();
         pressed = null;
       },
+      // Solve every bend before an arm comes to it, one at a time.
+      *ahead() { yield* region().grid.ahead([drape.bend()]); },
       get contact() { return region().ids; },
     };
   }
