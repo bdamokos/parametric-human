@@ -11,6 +11,7 @@ import { fitCuffs } from './cuff-fit.mjs';
 import { elbowDrape, elbowFit, sleeveProfile } from './elbow-fit.mjs';
 import { sleeveFabric } from './sleeve-fabric.mjs';
 import { shoulderFit } from './shoulder-fit.mjs';
+import { trunkFit } from './trunk-fit.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
 import { sew } from './notions.mjs';
 import { textile } from './textiles.mjs';
@@ -40,7 +41,7 @@ export function upper(spec) {
         : limbLength(figure, 'upperarm_', 'lowerarm_', sleeve);
       const restore = [], fits = [[], []], motion = sleeveData(figure, spec);
       const firstPanel = motionPanels(figure).length, levels = [], arms = [[], []];
-      let web;
+      let web, trunk;
       const watches = new Set((recipe.accessories ?? []).filter(a => /watch$|^fitness_band$/.test(a.id ?? a))
         .map(a => a.socket ?? 'wrist_l'));
       for (const level of [0, 1]) {
@@ -115,10 +116,24 @@ export function upper(spec) {
               arms[Number(!figure.lod[0].includes(panel.mesh))].push(...panel.data);
             }
             panels = null;
+            const outer = slot === 'outerwear';
+            if (outer || !coversTop(recipe)) {
+              const own = figure.lod.map(level => level.filter(m => m.material.name === material.name));
+              trunk = trunkFit(figure, own, {
+                belt, top: belt + .23, grips: spec.weave === 'cashmere' ? .045 : spec.extend ? 0 : .012,
+                stiff: outer ? .3 : spec.weave === 'oxford' ? .06 : .12, shares: Object.values(contract.pose.trunkShares),
+                beneath: figure.lod[0].filter(m => ['Human_skin', 'Garment_bottom', outer && 'Garment_top'].includes(m.material.name)),
+              });
+            }
           }
+          for (const level of [0, 1]) trunk?.release(level);
           for (const fit of fits.flat()) fit.update();
         },
-        drape(state, level) { for (const fit of fits[level]) fit.afterPose(state); },
+        drape(state, level) {
+          trunk?.release(level);
+          for (const fit of fits[level]) fit.afterPose(state);
+          trunk?.hang(level);
+        },
         sleeves,
         dispose() { for (const undo of restore.reverse()) undo(); },
       };
