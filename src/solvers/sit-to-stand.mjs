@@ -298,10 +298,11 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
     solveFingerGrasp(skeleton, side, 'relaxed');
     correct();
     const landed = target.clone(), flat = palm.clone(), span = at(arm.hand.b).distanceTo(at(arm.knuckle));
-    position = clearArm(skeleton, chain, clothes, side, normal, raise => {
-      palm.copy(flat).premultiply(rotation(across, dir * raise / span));
-      return reach(chain, target.copy(landed).addScaledVector(normal, raise), palm, 0);
-    }, false, 1, .03 * L);
+    // On a rail the hand moves out along with a wide coat.
+    position = clearArm(skeleton, chain, clothes, side, rail ? across : normal, raise => {
+      if (!rail) palm.copy(flat).premultiply(rotation(across, dir * raise / span));
+      return reach(chain, target.copy(landed).addScaledVector(rail ? across : normal, raise), palm, 0);
+    }, rail, 1, .03 * L);
     lifted = !target.equals(landed);
     const gap = drapeFingers(skeleton, side, surface, rail, correct, L);
     const supported = Math.abs(gap) < (lifted ? .01 : .001) && position.distanceTo(target) < .001;
@@ -393,9 +394,11 @@ export function restHands(skeleton, wanted = sides) {
   return wanted.filter(side => {
     const { hip, knee } = feet[side], { arm, forearm, hand } = rig[side], thigh = knee.clone().sub(hip);
     const length = rig.scale * (forearm.b.position.length() + hand.b.position.length()), shoulder = at(arm.b);
-    let along = lapReach;
-    while (along > .2 && hip.clone().addScaledVector(thigh, along).distanceTo(shoulder) > .93 * length) along -= .02;
-    if (along <= .2 || Math.abs(thigh.normalize().y) > .55 || !hand.normal) return false;
+    // The wrist lies on top of the thigh. Nearer the hip than this, the belly
+    // is in the way and the arm hangs.
+    let along = lapReach + .6 * Math.max(0, thigh.y / thigh.length());
+    while (along > .4 && hip.clone().addScaledVector(thigh, along).setY(hip.y + along * thigh.y + .11 * L).distanceTo(shoulder) > .97 * length) along -= .02;
+    if (along <= .4 || Math.abs(thigh.normalize().y) > .55 || !hand.normal) return false;
     supportHand(skeleton, rig, side, { assistance: 'thigh_push', legLength: L, along }, { t: 0 }, body, clothes);
     return true;
   });

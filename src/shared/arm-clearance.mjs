@@ -23,7 +23,7 @@ const share = .5;
 // outline already stands a few millimetres proud, which the air takes back.
 // The armpit is full of folded cloth, pinched harder than the open sides.
 // Bare hands touch lightly and keep more air than a sleeve.
-const contact = { stiffness: 1100, onset: .016, gap: -.007, fold: .006, pinch: 7, palm: .010 };
+const contact = { stiffness: 1100, onset: .016, gap: -.007, fold: -.010, pinch: 1, palm: .010, ...JSON.parse(globalThis.process?.env.ARM ?? '{}') }; // DBG
 // Radii of the paraboloids over the worn surface, in height and in depth.
 // A swinging arm is too heavy to dip into every hollow it passes, so the
 // surface is drawn flatter along its path.
