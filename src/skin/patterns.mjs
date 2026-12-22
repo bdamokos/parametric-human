@@ -77,19 +77,23 @@ function stamp(out, size, { x, y }, radius, value, combine) {
 export function grainHeights(size = 512) {
   const pores = new Float32Array(size * size), mm = .001 / GRAIN;
   const soft = clouds(size, 60, 5), rough = clouds(size, 150, 6);
-  for (const p of scatter(21, 3, next => ({ r: (.16 + .2 * next() ** 2) * mm, deep: .35 + .65 * next() ** 1.5, turn: PI * next() }))) {
-    const c = cos(p.turn), s = sin(p.turn);
+  // Few pores are deep. They crowd in places, and most are hardly there.
+  const crowd = clouds(size, 6, 7);
+  for (const p of scatter(25, 3, next => ({ r: (.12 + .3 * next() ** 2) * mm, deep: .18 + .82 * next() ** 1.7, turn: PI * next() }))) {
+    const c = cos(p.turn), s = sin(p.turn), near = (floor(p.y * size) + size) % size * size + (floor(p.x * size) + size) % size;
+    const deep = p.deep * (1 + .35 * crowd[near]);
     // A pit with a slightly raised rim, a little longer than wide.
     stamp(pores, size, p, 2.4 * p.r, (d, dx, dy) => {
       const e = hypot(dx * c + dy * s, 1.35 * (dy * c - dx * s)) / p.r;
-      return p.deep * (-exp(-1.6 * e * e) + .2 * exp(-(((e - 1.5) / .5) ** 2)));
+      return deep * (-exp(-1.4 * e * e) + .12 * exp(-(((e - 1.5) / .5) ** 2)));
     }, (a, b) => a + b);
   }
-  const wide = cells(size, 24, 8, .2), fine = cells(size, 56, 9, .26);
+  // Furrows fade in and out, so no cell is closed all round.
+  const wide = cells(size, 24, 8, .24), fine = cells(size, 56, 9, .3), fade = clouds(size, 34, 10);
   const a = new Float32Array(size * size), b = new Float32Array(size * size);
   for (let o = 0; o < a.length; o++) {
     a[o] = 6.5e-5 * pores[o] + 7e-6 * soft[o] + 3.5e-6 * rough[o];
-    b[o] = 3.4e-5 * wide[o] * (1 + .35 * soft[o]) + 9e-6 * fine[o];
+    b[o] = 4e-5 * wide[o] * max(.15, .8 + .7 * fade[o] + .25 * soft[o]) + 9e-6 * fine[o];
   }
   return [a, b];
 }

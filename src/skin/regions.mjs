@@ -29,7 +29,7 @@ function face(s, y, out) {
   const open = (1 - lids) * (1 - lips) * (1 - ear);
   Object.assign(out, {
     pores: open * min(1, .16 + .84 * nose + .72 * medial + .5 * cheek + .34 * middle + .5 * chin - .1 * scalp),
-    lines: max(.62 * lids, open * (.34 + .1 * forehead + .3 * below + .06 * side)),
+    lines: max(.62 * lids, open * (.33 + .08 * forehead + .33 * below + .06 * side)),
     oil: open * (.95 * nose + .62 * middle + .4 * chin + .22 * medial - .2 * side - .2 * below - .55 * under - .3 * upperLip) + .22 * lids,
     fuzz: open * (1 - .9 * nose) * min(1, .34 + .5 * jaw + .4 * side + .3 * upperLip + .12 * forehead) + .5 * ear,
     thin: .04 + .94 * ear + .5 * wing + .28 * tip + .3 * lids + .22 * lips,
@@ -38,18 +38,61 @@ function face(s, y, out) {
     blush: min(1.2, .16 + 1.05 * cheek + .5 * medial + .75 * ear + .35 * tip + .2 * forehead + .25 * chin + .15 * below),
     heat: min(1.1, .5 + .5 * cheek + .3 * forehead + .3 * nose + .5 * ear + .1 * below) * (1 - .7 * upperLip * (1 - lips)) * (1 - .4 * lids),
     melanin: .055 * under + .05 * corner + .035 * lids + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) + .025 * bell(y, .6, .06) * bell(d, .08, .03) - .012 * cheek,
-    blood: .2 * tip + .22 * wing + .22 * cheek + .13 * medial + .15 * lips + .24 * ear + .1 * chin + .08 * under + .12 * corner + .07 * lids - .04 * forehead - .05 * upperLip + .04 * below,
+    blood: .2 * tip + .22 * wing + .22 * cheek + .13 * medial + .22 * lips + .15 * ear + .1 * chin + .08 * under + .12 * corner + .07 * lids - .04 * forehead - .05 * upperLip + .04 * below,
     palm: 0,
   });
+}
+
+// The nails on the UV map: centre, half width, half length and the way they
+// point. The other hand is a mirror image.
+const NAILS = [[.5009, .9827, .0026, .0045, -.251, -.968], [.4452, .9848, .0025, .004, .488, -.873], [.4131, .9547, .0024, .0042, -.779, .627],
+  [.4078, .918, .002, .0022, -.85, -.527], [.537, .943, .0033, .004, -.695, -.719]];
+const onNail = (u, v) => {
+  if (v < .9) return false;
+  if (u > .5622) u = 1.1244 - u;
+  return NAILS.some(([a, b, wide, long, x, y]) => hypot((x * (v - b) - y * (u - a)) / wide, (x * (u - a) + y * (v - b)) / long) < 1.12);
+};
+
+// How deep each vertex sits in a hollow narrower than about a centimetre, such
+// as the groove beside the nostril, from the bend of the surface along its edges.
+function hollows({ attributes: { position, normal }, index }) {
+  const at = new Map(), same = Int32Array.from({ length: position.count }, (_, i) => {
+    const key = [position.getX(i), position.getY(i), position.getZ(i)].map(x => Math.round(1e6 * x)).join();
+    if (!at.has(key)) at.set(key, i);
+    return at.get(key);
+  });
+  const bend = new Float64Array(position.count), count = new Uint16Array(position.count), p = new Vector3(), q = new Vector3(), n = new Vector3();
+  const pass = visit => {
+    for (let k = 0; k < index.count; k += 3) for (let c = 0; c < 3; c++) {
+      const i = same[index.getX(k + c)], j = same[index.getX(k + (c + 1) % 3)];
+      if (i !== j) visit(i, j);
+    }
+  };
+  pass((i, j) => {
+    p.fromBufferAttribute(position, i);
+    q.fromBufferAttribute(position, j).sub(p);
+    const reach = 2 / max(q.lengthSq(), 1e-8);
+    bend[i] += reach * n.fromBufferAttribute(normal, i).dot(q);
+    bend[j] -= reach * n.fromBufferAttribute(normal, j).dot(q);
+    count[i]++;
+    count[j]++;
+  });
+  const deep = bend.map((b, i) => count[i] ? smooth(70, 380, b / count[i]) : 0), out = deep.slice();
+  pass((i, j) => {
+    out[i] = max(out[i], .5 * deep[j]);
+    out[j] = max(out[j], .5 * deep[i]);
+  });
+  return i => out[same[i]];
 }
 
 /**
  * Regions of every vertex, as three attributes for the shader and a colour
  * factor for the tone at rest. `pigment` holds the pigments of the figure's skin.
+ * Only `rich` meshes shade their hollows.
  */
-export function regionFields({ mesh, skeleton, pigment: { melanin, filter } }) {
+export function regionFields({ mesh, skeleton, pigment: { melanin, filter }, rich }) {
   const { position, normal, uv, skinIndex, skinWeight } = mesh.geometry.attributes, n = position.count;
-  const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(2 * n);
+  const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), hollow = rich ? hollows(mesh.geometry) : () => 0;
   const names = skeleton.bones.map(b => b.name);
   const at = new Map();
   skeleton.bones.forEach((bone, i) => at.set(bone.name, new Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert())));
@@ -60,7 +103,7 @@ export function regionFields({ mesh, skeleton, pigment: { melanin, filter } }) {
     return [side, side === 'l' ? n.negate() : n];
   }));
   // On fair skin nothing hides the blood below.
-  const fair = 1 + .7 * max(0, 1 - 2.5 * melanin);
+  const fair = 1 + 1.1 * max(0, 1 - 2.5 * melanin);
   const p = new Vector3(), q = new Vector3(), m = new Vector3(), r = {};
   const joints = ['index', 'middle', 'ring', 'pinky'].flatMap(f => [f + '_01', f + '_02', f + '_03']).concat('thumb_02', 'thumb_03');
   for (let i = 0; i < n; i++) {
@@ -75,7 +118,7 @@ export function regionFields({ mesh, skeleton, pigment: { melanin, filter } }) {
       else if (/^(hand|\w+_metacarpal)/.test(name)) hand += w;
       else if (/^(foot|ball)/.test(name)) foot += w;
       else if (/^lowerarm/.test(name)) fore += w;
-      else if (/^(upperarm|clavicle)/.test(name)) upper += w;
+      else if (/^(upperarm|clavicle|scapula)/.test(name)) upper += w;
       else if (/^calf/.test(name)) calf += w;
       else if (/^neck/.test(name)) neck += w;
       else if (/^(head|eye|jaw)/.test(name)) head += w;
@@ -141,10 +184,15 @@ export function regionFields({ mesh, skeleton, pigment: { melanin, filter } }) {
         r.lines = min(1, r.lines + .4 * point);
       }
     }
+    if (uv && hand + finger > .5 && onNail(u, v)) {
+      // A smooth plate over a bed that has as little pigment as the palm.
+      Object.assign(r, { pores: 0, lines: 0, oil: .5, fuzz: 0, freckle: 0, mole: 0, melanin: 0, blood: .06, palm: 0 });
+      r.melanin = .8 * (palmar(melanin) - melanin);
+    }
     r.melanin += (palmar(melanin) - melanin) * r.palm;
     zone.set([r.pores, r.lines * (1 - .3 * r.palm), r.oil, r.fuzz], 4 * i);
     flow.set([r.blush, r.heat, r.thin, r.freckle], 4 * i);
-    marks.set([r.mole, r.palm], 2 * i);
+    marks.set([r.mole, r.palm, hollow(i)], 3 * i);
     for (let c = 0; c < 3; c++) tone[3 * i + c] = shift(r.melanin, r.blood * (r.blood > 0 ? fair : 1), c, filter);
   }
   return { zone, flow, tone, marks };

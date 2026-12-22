@@ -55,13 +55,13 @@ A pose accepts `blood: { blush, heat, pallor }`, each from 0 to 1. Without it th
 
 ## Skin tones
 
-Each colour is taken apart into melanin and blood, and every local change adds or removes one of the two. The same blush is plain on fair skin and subtle on dark skin. Knuckles and elbows darken with the melanin of the person, palms and soles keep little of it on any skin.
+Each colour is taken apart into melanin and blood, and every local change adds or removes one of the two. The same blush is plain on fair skin and subtle on dark skin. Knuckles and elbows darken with the melanin of the person, palms, soles and nail beds keep little of it on any skin.
 
 ## Quality
 
 | | `low` | `standard` | `studio` | Film |
 | --- | --- | --- | --- | --- |
-| Regional tone, palms | – | yes | yes | yes |
+| Regional tone, palms, nails | – | yes | yes | yes |
 | Folds | – | 0.27 mm map | 0.14 mm map | 0.07 mm height map that moves the surface |
 | Freckles, moles, blood | – | one projection | two projections | painted into the colour map |
 | Pores and furrows | – | – | 0.05 mm, where a pixel covers less than 0.45 mm | [renderer's own](studio.md) |
@@ -74,4 +74,4 @@ LOD1 carries only the regional tone. `mesh.userData.film` on the LOD0 body provi
 
 The layout of the folds follows Lemperle et al. (2001). Regional pores follow Flament et al. (2015), oil Youn et al. (2002) and down Otberg et al. (2004). Colour separation follows Tsumura et al. (2003), and light in the skin Penner (2011) and Jimenez et al. (2015). Full references are beside the values in [`src/skin/`](../src/skin).
 
-`node --test tests/skin.test.mjs` checks traits, pigments and blood. With `HUMAN_BASES=build` it also checks folds, palms and film data on a real figure.
+`node --test tests/skin.test.mjs` checks traits, pigments and blood. With `HUMAN_BASES=build` it also checks folds, palms, nails and film data on a real figure.
