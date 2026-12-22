@@ -11,14 +11,43 @@ export function createRandom(seed) {
   };
 }
 
-// One number per row in each of `rows` equal slices of 0 to 1, in random order.
-export function slices(rows, random) {
-  const order = Array.from({ length: rows }, (_, i) => i);
-  for (let i = rows - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [order[i], order[j]] = [order[j], order[i]];
+// Mix two whole numbers into a seed of their own.
+export function mixSeed(a, b) {
+  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x7f4a7c15 | 0, 0xc2b2ae35);
+  h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d);
+  h = Math.imul(h ^ h >>> 12, 0x297a2d39);
+  return (h ^ h >>> 15) >>> 0;
+}
+
+// Sobol's sequence with Owen's scrambling (hash by Laine and Karras): point i of
+// a seed never changes, and the first n points of every column are spread evenly
+// over 0 to 1 for any n. Direction numbers by Joe and Kuo: degree, polynomial, m.
+const columns = [null, [1, 0, [1]], [2, 1, [1, 3]], [3, 1, [1, 3, 1]], [3, 2, [1, 1, 1]], [4, 1, [1, 1, 3, 3]], [4, 4, [1, 3, 5, 13]]].map(column => {
+  if (!column) return Uint32Array.from({ length: 32 }, (_, k) => 2 ** (31 - k));
+  const [degree, polynomial, m] = column, v = new Uint32Array(32);
+  for (let k = 0; k < 32; k++) {
+    if (k < degree) v[k] = m[k] * 2 ** (31 - k);
+    else {
+      v[k] = v[k - degree] ^ v[k - degree] >>> degree;
+      for (let j = 1; j < degree; j++) if (polynomial >> degree - 1 - j & 1) v[k] ^= v[k - j];
+    }
   }
-  return order.map(i => (i + random()) / rows);
+  return v;
+});
+export const evenColumns = columns.length;
+const reverse = x => {
+  x = x >>> 1 & 0x55555555 | (x & 0x55555555) << 1;
+  x = x >>> 2 & 0x33333333 | (x & 0x33333333) << 2;
+  x = x >>> 4 & 0x0f0f0f0f | (x & 0x0f0f0f0f) << 4;
+  x = x >>> 8 & 0x00ff00ff | (x & 0x00ff00ff) << 8;
+  return (x >>> 16 | x << 16) >>> 0;
+};
+export function evenly(seed, i, column) {
+  let x = 0;
+  for (let k = 0, rest = i; rest; k++, rest >>>= 1) if (rest & 1) x ^= columns[column][k];
+  x = reverse(x) + mixSeed(seed, column) | 0;
+  for (const factor of [0x6c50b47c, 0xb82f1e52, 0xc7afe638, 0x8d22f6e6]) x ^= Math.imul(x, factor);
+  return (reverse(x) + .5) / 4294967296;
 }
 
 // Share of a normal distribution below z, to 1e-7 (Abramowitz and Stegun 26.2.17).

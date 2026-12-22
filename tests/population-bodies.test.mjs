@@ -4,14 +4,14 @@ import test from 'node:test';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { percentile, samplePeople, typicalPerson } from 'parametric-human/population';
-import { TOLERANCE, appearanceOf, fitPerson, measureHuman } from 'parametric-human/population/bodies';
+import { TOLERANCE, appearanceOf, fitPerson, measureHuman, sitOnChair } from 'parametric-human/population/bodies';
 
 const folder = process.env.HUMAN_BASES, options = { skip: !folder && 'Set HUMAN_BASES to a folder with the adult bases' };
 const load = sex => loadHuman(join(folder, sex + '_base.glb'));
 const middle = list => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
 
 for (const sex of ['female', 'male']) test(sex + ' bodies have the dimensions of the people they stand for', options, async () => {
-  const base = await load(sex), people = samplePeople({ sex, count: 12, seed: 2 });
+  const base = await load(sex), people = samplePeople({ sex, count: 24, seed: 2 });
   const fits = people.map(person => ({ person, ...fitPerson(base, person) }));
   // One and a half times the difference between two trained observers.
   for (const name of ['stature', 'sittingHeight', 'eyeHeightSitting', 'thumbTipReach', 'poplitealHeight', 'buttockKneeLength', 'bideltoidBreadth', 'elbowRestHeight', 'chestCircumference', 'waistCircumference', 'hipCircumference', 'footLength']) {
@@ -43,6 +43,25 @@ test('a body for sitting has the width that a seat needs', options, async () => 
   const { residuals } = fitPerson(base, person, { posture: 'sitting' });
   assert.ok(Math.abs(residuals.hipBreadthSitting) < .009, 'hips ' + residuals.hipBreadthSitting);
   assert.ok(Math.abs(residuals.sittingHeight) < .012, 'sitting height ' + residuals.sittingHeight);
+});
+
+test('on a real chair the eyes are as high as the survey says and the feet are down', options, async () => {
+  for (const [sex, seed] of [['female', 1], ['male', 2]]) {
+    const base = await load(sex), [person] = samplePeople({ sex, seed }), { recipe, measured } = fitPerson(base, person, { posture: 'sitting' });
+    for (const [shoes, sole] of [[[], 0], [['penny_loafer'], .02]]) {
+      const human = assembleHuman(base, { ...recipe, wardrobe: ['basic_top', 'basic_shorts', ...shoes] });
+      for (const chair of [measured.poplitealHeight + sole, .45]) {
+        const { pose, eyeHeight, gap } = sitOnChair(human, chair);
+        assert.ok(Math.abs(eyeHeight - chair - measured.eyeHeightSitting) < .002, 'eyes ' + (eyeHeight - chair - measured.eyeHeightSitting));
+        assert.ok(gap < .001, 'feet ' + gap);
+        human.setPose({ surfaceY: 0 });
+        human.setPose(pose);
+        assert.ok(Math.abs(human.bones.eye_l.getWorldPosition(human.root.position.clone()).y - eyeHeight) < 1e-4, 'the pose can be used again');
+      }
+      assert.throws(() => sitOnChair(human, 2), /chair height/);
+      human.dispose();
+    }
+  }
 });
 
 test('dimensions named first are met, also far from the average', options, async () => {

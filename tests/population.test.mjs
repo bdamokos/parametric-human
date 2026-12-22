@@ -16,6 +16,51 @@ test('people repeat for a seed and differ between seeds', () => {
   for (const { dimensions } of samplePeople(options)) assert.deepEqual(Object.keys(dimensions).sort(), [...DIMENSIONS].sort());
 });
 
+test('a person depends on the seed and the place in the group, on nothing else', () => {
+  const options = { count: 40, seed: 7, percentiles: { thumbTipReach: [5, 95] } }, people = samplePeople(options);
+  samplePeople({ count: 60, seed: 99 });
+  percentile('stature', 40, { age: [30.1, 61.3] });
+  assert.deepEqual(samplePeople(options), people);
+  assert.deepEqual(samplePeople({ ...options, count: 53 }).slice(0, 40), people);
+  // One at a time makes as good a group as all at once.
+  const alone = Array.from({ length: 600 }, (_, seed) => samplePeople({ seed })[0]);
+  near(100 * mean(alone.map(p => Number(p.sex === 'female'))), 50, 6, 'women one by one');
+  near(mean(alone.map(p => p.age)), mean(samplePeople({ count: 2000 }).map(p => p.age)), 2.5, 'age one by one');
+  for (const count of [2, 3, 5, 10, 40]) for (let seed = 0; seed < 8; seed++)
+    assert.ok(Math.abs(samplePeople({ count, seed }).filter(p => p.sex === 'female').length - count / 2) <= 1.5, count + ' people, seed ' + seed);
+});
+
+test('limits choose the people that filtering would choose', () => {
+  const everybody = samplePeople({ count: 60000, seed: 21, aids: false });
+  const top = percentile('stature', 90), old = { age: [65, 90] }, [least, most] = [20, 60].map(p => percentile('thumbTipReach', p, old));
+  for (const [name, options, meets, room] of [
+    ['tall', { percentiles: { stature: [90, 100] } }, p => p.dimensions.stature >= top, 1],
+    ['short men', { sex: 'male', limits: { stature: [1.6, 1.7] } }, p => p.sex === 'male' && p.dimensions.stature >= 1.6 && p.dimensions.stature <= 1.7, 1],
+    ['old, with a short reach', { ...old, percentiles: { thumbTipReach: [20, 60] } }, p => p.age >= 65 && p.age <= 90 && p.dimensions.thumbTipReach >= least && p.dimensions.thumbTipReach <= most, 1],
+    ['two limits', { limits: { bmi: [30, 40], stature: [1.6, 1.7] } }, p => p.dimensions.bmi >= 30 && p.dimensions.bmi <= 40 && p.dimensions.stature >= 1.6 && p.dimensions.stature <= 1.7, 1.5],
+    ['one stature', { given: { stature: 1.75 } }, p => Math.abs(p.dimensions.stature - 1.75) < .01, 1.5],
+  ]) {
+    const kept = everybody.filter(meets), drawn = samplePeople({ count: 4000, seed: 3, aids: false, ...options });
+    near(100 * mean(drawn.map(p => Number(p.sex === 'female'))), 100 * mean(kept.map(p => Number(p.sex === 'female'))), 3 * room, name + ': women');
+    near(mean(drawn.map(p => p.age)), mean(kept.map(p => p.age)), room, name + ': age');
+    for (const k of ['stature', 'hipBreadthSitting', 'waistCircumference', 'poplitealHeight']) near(mean(column(drawn, k)), mean(column(kept, k)), .004 * room, name + ': ' + k);
+  }
+  // What the caller sets stays.
+  assert.equal(samplePeople({ count: 40, women: .5, percentiles: { stature: [95, 100] } }).filter(p => p.sex === 'female').length, 20);
+  assert.ok(samplePeople({ count: 200, accept: p => p.dimensions.stature > 1.85 }).filter(p => p.sex === 'female').length < 5);
+});
+
+test('colouring follows the population and can be set', () => {
+  const tones = options => samplePeople({ count: 400, aids: false, ...options }).map(p => p.look.tone), dark = list => list.filter(tone => tone > 3).length / 4;
+  assert.ok(dark(tones({ population: countries.NGA })) > dark(tones({ population: 'world' })) && dark(tones({ population: 'world' })) > dark(tones({})));
+  for (const population of ['eu', 'world', countries.NGA, countries.JPN, countries.BRA]) assert.ok(new Set(tones({ population })).size > 3);
+  assert.deepEqual([...new Set(tones({ look: { tones: [0, 0, 1, 0, 0] } }))], [3]);
+  const own = definePopulation({ ...populations.europe, look: { tones: [0, 1, 0, 0, 0], fair: 0 } });
+  assert.ok(samplePeople({ population: own, count: 50 }).every(p => p.look.tone === 2 && !p.look.fair));
+  assert.throws(() => samplePeople({ look: { tones: [1, 2] } }), /five shares/);
+  assert.throws(() => samplePeople({ look: { fair: 2 } }), /0 to 1/);
+});
+
 // Figures that played no part in the tables: measured adults of the Health
 // Survey for England 2022.
 test('the United Kingdom matches an independent survey', () => {
