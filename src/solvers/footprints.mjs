@@ -11,7 +11,12 @@ function outline(sole) {
   const rows = Array.from({ length: n }, (_, i) => {
     const z = sole.back + .01 * i;
     let lo = Infinity, hi = -Infinity, near = Infinity;
-    for (const q of sole.points) if (Math.abs(q.z - z) < .016) { lo = Math.min(lo, q.x); hi = Math.max(hi, q.x); near = Math.min(near, q.r); }
+    // Reach further along a sole drawn with few points.
+    for (let reach = .016; lo > hi; reach *= 2) for (const q of sole.points) if (Math.abs(q.z - z) < reach) {
+      lo = Math.min(lo, q.x);
+      hi = Math.max(hi, q.x);
+      near = Math.min(near, q.r);
+    }
     return { lo: lo - .006, hi: hi + .006, r: near };
   });
   outlines.set(sole, rows);

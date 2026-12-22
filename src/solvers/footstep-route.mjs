@@ -77,7 +77,8 @@ export function findFootholds({ ground, soles, survey, distance, foot, side, pre
       const steep = Math.max(0, Math.abs(rest.along) - .3) + 1.5 * Math.max(0, Math.abs(rest.across) - .15);
       // A heel over the edge is common going up and costs less than toes in the air.
       const miss = (1 - rest.support) * (rest.support < 1 && Math.abs(rest.along) < .1 && rest.back - soles[which].back > soles[which].front - rest.front ? .6 : 1);
-      const cost = 10 * miss * miss + crowding(soles[which], p, rest) + (rest.held ? 0 : 6) + .3 * slipperiness(rest.friction, rest.steep) + 30 * steep * steep + 60 * aside * aside;
+      // Nobody stands on the slant between two treads.
+      const cost = 10 * miss * miss + 40 * miss * Math.abs(rest.along) + crowding(soles[which], p, rest) + (rest.held ? 0 : 6) + .3 * slipperiness(rest.friction, rest.steep) + 30 * steep * steep + 60 * aside * aside;
       if (!best || cost < best.cost - 1e-9) best = { cost, rest, aside, s, side: which };
       if (best.cost < .02 + 60 * aside * aside) break;
     }
@@ -93,13 +94,15 @@ export function findFootholds({ ground, soles, survey, distance, foot, side, pre
     // shin leans over the foot by a little under half of that.
     const bend = 2 * Math.acos(clamp(.965 - Math.abs(rise) / legLength, .2, 1)) * 57.3;
     const tight = Math.max(0, bend - knee) + Math.max(0, .45 * bend - 12 - ankle);
-    return 2 * (Math.abs(rise) / (unit * strength)) ** 4 + (rise ? .01 * tight * tight : 0);
+    const share = Math.abs(rise) / (unit * strength);
+    return (share < 1 ? 2 * share ** 4 : 8 * share - 6) + (rise ? .01 * tight * tight : 0);
   };
   // A slope is no climb for the knee: only what stands out from the lie of
-  // both feet counts.
+  // both feet counts. A foot that hangs off an edge lies on no slope.
+  const lie = rest => rest.along * clamp(((rest.support ?? 1) - .6) / .3, 0, 1);
   const between = (a, was, s, now, which, last) => {
     const advance = s - a, best = wish((a + s) / 2) * (a <= 0 ? FIRST : last ? final : 1);
-    const rise = climb(now.height - was.height - (was.along + now.along) / 2 * advance, which);
+    const rise = climb(now.height - was.height - (lie(was) + lie(now)) / 2 * advance, which);
     return advance < 1e-9 ? .5 + rise : (advance / best - 1) ** 2 + rise;
   };
   // Best way to stand on `which` foot at distance i.

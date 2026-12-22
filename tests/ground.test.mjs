@@ -1,0 +1,174 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import {
+  assessRoute, evaluateLocomotionPose, footprintsAt, groundCobbles, groundHeightfield, groundSlope, groundStairs,
+  measureLegLength, planFootsteps, pressFootprints, typicalWalker,
+} from 'parametric-human/solvers';
+import { loadHuman } from 'parametric-human/node';
+import { plainSole, readGround, restSole } from '../src/solvers/ground.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const legLength = .82, deg = 180 / Math.PI;
+const sole = plainSole(legLength);
+const rest = (height, x = 0, z = 0, yaw = 0) => restSole(sole, readGround(height), x, z, yaw);
+
+test('a sole rests on a plane, bridges stones and hangs over an edge', () => {
+  for (const [pitch, roll] of [[8, 0], [-10, 0], [0, 7], [5, -4]]) {
+    const plane = (x, z) => Math.tan(pitch / deg) * z + Math.tan(roll / deg) * x + .3;
+    const r = rest(plane, .2, .4);
+    assert.ok(Math.abs(r.height - plane(.2, .4)) < 1e-6 && r.support === 1);
+    assert.ok(Math.abs(r.along - Math.tan(pitch / deg)) < 1e-6 && Math.abs(r.across - Math.tan(roll / deg)) < 1e-6);
+  }
+  // Turned across the slope, its pitch becomes a roll.
+  const turned = rest((x, z) => .1 * z, 0, 0, Math.PI / 2);
+  assert.ok(Math.abs(turned.along) < 1e-6 && Math.abs(turned.across - .1) < 1e-6);
+  const edge = z => (_, at) => at < z ? .15 : 0;
+  assert.ok(rest(edge(.3)).support === 1 && Math.abs(rest(edge(.3)).height - .15) < 1e-9);
+  const over = rest(edge(.12));
+  assert.ok(over.support > .5 && over.support < .9 && Math.abs(over.height - .15) < .005 && Math.abs(over.along) < .01);
+  const stones = groundCobbles({ start: -1 }), on = rest(stones, .05, .3);
+  for (const p of sole.points) if (p.y < 0) assert.ok(on.height + on.across * p.x + on.along * p.z - stones(.05 + p.x, .3 + p.z) > -.002);
+});
+
+test('ground comes as a callback, an object or a grid, and a poor one is refused', () => {
+  const stairs = groundStairs({ rise: .17, run: .3, count: 3, start: 1 });
+  assert.deepEqual([.99, 1, 1.31, 1.61, 9].map(z => +stairs(0, z).toFixed(2)), [0, .17, .34, .51, .51]);
+  const field = groundHeightfield({ heights: [0, 0, .2, .2], columns: 2, rows: 2, width: 2, depth: 2 });
+  assert.ok(Math.abs(field(0, 0) - .1) < 1e-9 && field(0, 5) === .2);
+  const at = readGround({ height: () => ({ height: .1, friction: .3 }), sink: .02 }).at(0, 0);
+  assert.deepEqual([at.height, at.friction, at.sink, at.normal[1]], [.1, .3, .02, 1]);
+  for (const ground of [{}, { height: () => NaN }, { height: () => 0, friction: 0 }, { height: () => 0, sink: 1 }, { height: () => 0, normal: [0, -1, 0] }])
+    assert.throws(() => planFootsteps({ legLength, targetPos: { x: 0, z: 3 }, ground }));
+});
+
+test('footholds fall whole on the treads and the stride adapts before them', () => {
+  for (const rise of [.17, -.17]) {
+    const plan = planFootsteps({ legLength, targetPos: { x: 0, z: 5 }, ground: groundStairs({ rise, run: .29, count: 5, start: 1.4 }) });
+    for (const { to } of plan.steps) assert.ok(to.rest.support > .7 && Math.abs(to.rest.along) < .02, rise + ' at ' + to.position.z);
+    const heights = plan.steps.map(s => Math.round(s.to.rest.height / rise));
+    for (let i = 1; i < heights.length; i++) assert.ok(heights[i] - heights[i - 1] <= 1 && heights[i] >= heights[i - 1]);
+    assert.ok(plan.steps.at(-1).to.position.z === 5);
+  }
+  // A stair somebody comes up with a stiff or weak left leg: the good foot
+  // leads and the other joins it. Going down it is the other way round.
+  const weaker = { side: 'left', strength: .4 };
+  for (const [rise, leads] of [[.17, 'right'], [-.17, 'left']]) {
+    const plan = planFootsteps({ legLength, targetPos: { x: 0, z: 4.2 }, variability: 0, walker: { weaker }, ground: groundStairs({ rise, run: .29, count: 4 }) });
+    const changes = plan.steps.filter((s, i) => i && Math.abs(s.to.rest.height - s.support.rest.height) > .1);
+    assert.equal(changes.length, 4);
+    for (const step of changes) assert.equal(step.side, leads);
+  }
+});
+
+test('ice asks for shorter steps, a flatter foot and longer on both, only where it lies', () => {
+  const targetPos = { x: 0, z: 9 }, options = { legLength, targetPos, variability: 0 };
+  const icy = planFootsteps({ ...options, ground: { height: () => 0, friction: (x, z) => z > 4.5 ? .1 : .8 } });
+  const dry = planFootsteps({ ...options, ground: () => 0 });
+  const mean = (plan, key, on) => {
+    const list = plan.steps.filter((s, i) => i && s.kind === 'walk' && i < plan.steps.length - 2 && (s.to.position.z > 5.3) === on && Math.abs(s.to.position.z - 4.5) > .8);
+    return list.reduce((sum, s) => sum + key(s), 0) / list.length;
+  };
+  const both = s => (s.duration - (s.land - s.lift)) / s.duration;
+  assert.ok(Math.abs(mean(icy, s => s.advance, false) / mean(dry, s => s.advance, false) - 1) < .05);
+  assert.ok(mean(icy, s => s.advance, true) < .8 * mean(dry, s => s.advance, true));
+  assert.ok(mean(icy, s => s.strike, true) < .5 * mean(dry, s => s.strike, true));
+  assert.ok(mean(icy, both, true) > mean(dry, both, true) + .05);
+  // A steep surface under coarse heights costs grip as well.
+  const tilted = planFootsteps({ ...options, ground: { height: () => 0, friction: .4, normal: [0, 1, -.3] } });
+  assert.ok(tilted.steps[4].slip > .5 && dry.steps[4].slip === 0);
+});
+
+test('soft ground gives way under the weight and keeps the prints', () => {
+  const human = assembleHuman(syntheticHuman()), { skeleton } = human;
+  const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 3 }, ground: { height: () => 0, sink: .05 }, variability: 0 });
+  const step = plan.steps[2], sunk = t => evaluateLocomotionPose(skeleton, plan, t).feet[step.side].sunk;
+  assert.ok(sunk(step.land + .002) < .005 && sunk(step.end + .3 * step.duration) > .045);
+  assert.equal(footprintsAt(plan, 0).length, 2);
+  assert.equal(footprintsAt(plan, plan.duration).length, 2 + plan.steps.length);
+  const { x, z } = step.to.position, points = Float32Array.from([x, 0, z, x, 0, z + 1.3]);
+  assert.ok(pressFootprints(plan, step.end + .2, points)[1] < -.03 && points[1] === 0);
+  assert.equal(pressFootprints(plan, step.start, points)[1], 0);
+  human.dispose();
+});
+
+test('a route report grows with the climb, names what is high and leaves the figure alone', () => {
+  const human = assembleHuman(syntheticHuman()), { skeleton, bones } = human;
+  const report = (rise, walker) => assessRoute(skeleton, planFootsteps({ skeleton, targetPos: { x: 0, z: 4 }, variability: 0, walker, ground: groundStairs({ rise, run: .3, count: 4 }) }));
+  const before = bones.thigh_l.quaternion.clone();
+  const low = report(.14), high = report(.2), frail = report(.2, { strength: .8 });
+  assert.ok(before.equals(bones.thigh_l.quaternion));
+  assert.ok(high.kneeMoment > 1.2 * low.kneeMoment && frail.effort > high.effort);
+  assert.ok(frail.high.some(h => h.margin === 'effort' && h.reason && h.value > h.reference));
+  for (const step of low.steps) assert.ok(step.support > .7 && step.kneeFlex > 0 && step.duration > 0);
+  human.dispose();
+});
+
+test('age fills in what is not given and a spread is seeded', () => {
+  const young = typicalWalker({ age: 25 }), old = typicalWalker({ age: 82 });
+  for (const key of ['speed', 'strength', 'ankle', 'knee', 'balance']) assert.ok(old[key] < young[key], key);
+  assert.equal(typicalWalker({ age: 82, strength: 2.1 }).strength, 2.1);
+  const a = typicalWalker({ age: 60, spread: 1, seed: 4 });
+  assert.deepEqual(a, typicalWalker({ age: 60, spread: 1, seed: 4 }));
+  assert.notEqual(a.speed, typicalWalker({ age: 60, spread: 1, seed: 5 }).speed);
+});
+
+// Contact as it shows: the lowest drawn point of each shoe against the ground.
+const grounds = {
+  up: groundStairs({ rise: .17, run: .29, count: 4 }), down: groundStairs({ rise: -.17, run: .29, count: 4 }),
+  kerb: groundStairs({ rise: .13, count: 1, start: 1.6 }), ramp: groundSlope({ pitch: 8, start: .6 }),
+  side: groundSlope({ roll: 8, start: .6 }), cobbles: groundCobbles({ start: .5 }),
+};
+const folder = process.env.HUMAN_BASES;
+const figures = [['female', { wardrobe: ['a_line_skirt', 'evening_pump'], heightScale: .92 }], ['male', { wardrobe: ['chinos', 'derby'] }]];
+for (const [family, recipe] of figures) {
+  const file = folder && join(folder, family + '_base.glb');
+  if (!file || !existsSync(file)) continue;
+  test(family + ' feet neither hover nor sink on uneven ground, and swing clear of it', async t => {
+    const human = assembleHuman(await loadHuman(file), { quality: 'low', ...recipe }), { skeleton } = human;
+    t.after(() => human.dispose());
+    const shoes = human.lod[0].find(m => m.material.name === 'Garment_feet');
+    const { position, skinIndex } = shoes.geometry.attributes, sides = { left: [], right: [] }, p = new Vector3();
+    human.setPose({});
+    const floor = [];
+    for (let i = 0; i < position.count; i++) {
+      shoes.getVertexPosition(i, p).applyMatrix4(shoes.matrixWorld);
+      if (p.y < .05) floor.push(i);
+    }
+    for (const i of floor) sides[skeleton.bones[skinIndex.getX(i)].name.endsWith('_l') ? 'left' : 'right'].push(i);
+    for (const [name, height] of Object.entries(grounds)) {
+      const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 3.4 }, ground: height, seed: 3 });
+      let last = null, speed = null;
+      for (let time = 0; time <= plan.duration; time += 1 / 30) {
+        const pose = evaluateLocomotionPose(skeleton, plan, time);
+        human.root.updateMatrixWorld(true);
+        for (const side of ['left', 'right']) {
+          const foot = pose.feet[side];
+          let low = Infinity;
+          for (const i of sides[side]) {
+            shoes.getVertexPosition(i, p).applyMatrix4(shoes.matrixWorld);
+            const gap = p.y - height(p.x, p.z);
+            // Beside a riser the ground towers over the sole.
+            if (gap > -.04) low = Math.min(low, gap);
+          }
+          const label = name + ' ' + side + ' at ' + time.toFixed(2) + ': ' + (1000 * low).toFixed(2) + ' mm';
+          if (foot.planted) assert.ok(low > -.002 && low < .001, label);
+          else if (foot.swing > .25 && foot.swing < .75) assert.ok(low > .006, label);
+          assert.ok(foot.kneeFlex * deg > .5 && foot.kneeFlex * deg < 115, label);
+        }
+        const now = pose.pelvis.clone(), v = last && now.clone().sub(last).multiplyScalar(30);
+        if (speed) assert.ok(v.distanceTo(speed) * 30 < 14, name + ' hips jolt at ' + time);
+        speed = v;
+        last = now;
+      }
+      // The same moment again, from nowhere.
+      const middle = evaluateLocomotionPose(skeleton, plan, plan.duration / 2).pelvis.clone();
+      evaluateLocomotionPose(skeleton, plan, .3);
+      assert.ok(evaluateLocomotionPose(skeleton, plan, plan.duration / 2).pelvis.distanceTo(middle) < 1e-12);
+    }
+    assert.ok(measureLegLength(skeleton) > .6);
+  });
+}
