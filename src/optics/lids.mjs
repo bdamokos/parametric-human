@@ -51,7 +51,8 @@ function fitLashes({ eyes, contact, rims }, material, dense, { add }) {
     out.lerp(next.set(0, out.y, 1).normalize(), .45).normalize();
     up.crossVectors(out, along).multiplyScalar(sign).normalize();
     along.crossVectors(up, out).multiplyScalar(sign);
-    root.addScaledVector(out, -.00012).addScaledVector(up, depth);
+    // Start on the margin. A deeper root would graze the skin when the lid lifts.
+    root.addScaledVector(out, .00004).addScaledVector(up, depth);
   }
   const { mesh, trace } = plant(add, material, strands, dense ? 7 : 5, dense ? 4 : 3, frame);
   return { mesh, trace() {
