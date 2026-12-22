@@ -710,6 +710,7 @@
     ],
     "./crowd": [
       "bakePerson",
+      "closeLevel",
       "crowdLevels",
       "createCrowd",
       "packPeople",

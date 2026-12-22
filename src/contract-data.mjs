@@ -711,6 +711,7 @@ export default {
     ],
     "./crowd": [
       "bakePerson",
+      "closeLevel",
       "crowdLevels",
       "createCrowd",
       "packPeople",
