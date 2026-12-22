@@ -189,7 +189,10 @@ const ways = [[0, 1, 0], [0, .8, .6], [0, .2, 1], ...[1, -1].flatMap(s => [[s, 0
 // The clothed trunk and legs at one level of detail as they are posed now.
 export function clothedBody(skeleton, level) {
   const { body } = regions(skeleton, level);
-  for (const part of body) part.pose();
+  for (const part of body) {
+    part.pose();
+    part.flat ??= new Float64Array(part.points.length);
+  }
   let reliefs;
   return {
     // Orthographically project the nearby triangles into a grid in the
@@ -243,24 +246,35 @@ export function clothedBody(skeleton, level) {
         return point.dot(normal) - cz - height;
       };
     },
-    // How far a point has to go one way to leave the cloth it is in.
+    // How far points have to go one way to leave the cloth they are in.
     leave(from, way) {
       const u = new Vector3(0, 0, 1).cross(way);
       if (u.lengthSq() < .01) u.set(1, 0, 0).projectOnPlane(way);
-      const v = way.clone().cross(u.normalize()), x = u.dot(from), y = v.dot(from), z = way.dot(from);
-      let enter = far, leave = [];
-      for (const { points: p, faces } of body) for (let t = 0; t < faces.length; t += 3) {
-        const i = 3 * faces[t], j = 3 * faces[t + 1], k = 3 * faces[t + 2];
-        const ay = p[i] * v.x + p[i + 1] * v.y + p[i + 2] * v.z - y, by = p[j] * v.x + p[j + 1] * v.y + p[j + 2] * v.z - y, cy = p[k] * v.x + p[k + 1] * v.y + p[k + 2] * v.z - y;
-        if ((ay > 0) === (by > 0) && (ay > 0) === (cy > 0)) continue;
-        const ax = p[i] * u.x + p[i + 1] * u.y + p[i + 2] * u.z - x, bx = p[j] * u.x + p[j + 1] * u.y + p[j + 2] * u.z - x, cx = p[k] * u.x + p[k + 1] * u.y + p[k + 2] * u.z - x;
-        const a = bx * cy - by * cx, b = cx * ay - cy * ax, c = ax * by - ay * bx;
-        if ((a > 0) !== (b > 0) || (a > 0) !== (c > 0)) continue;
-        const h = [i, j, k].reduce((sum, n, m) => sum + [a, b, c][m] * (p[n] * way.x + p[n + 1] * way.y + p[n + 2] * way.z), 0) / (a + b + c) - z;
-        if (h <= 0 || h >= enter) continue;
-        if (a > 0) leave.push(h); else enter = h;
+      const v = way.clone().cross(u.normalize()), spots = from.map(p => ({ x: u.dot(p), y: v.dot(p), z: way.dot(p), enter: far, leave: [] }));
+      const [x0, x1, y0, y1, low] = [Math.min(...spots.map(s => s.x)), Math.max(...spots.map(s => s.x)), Math.min(...spots.map(s => s.y)), Math.max(...spots.map(s => s.y)), Math.min(...spots.map(s => s.z))];
+      for (const { points: p, faces, flat } of body) {
+        for (let i = 0; i < p.length; i += 3) {
+          flat[i] = p[i] * u.x + p[i + 1] * u.y + p[i + 2] * u.z;
+          flat[i + 1] = p[i] * v.x + p[i + 1] * v.y + p[i + 2] * v.z;
+          flat[i + 2] = p[i] * way.x + p[i + 1] * way.y + p[i + 2] * way.z;
+        }
+        for (let t = 0; t < faces.length; t += 3) {
+          const i = 3 * faces[t], j = 3 * faces[t + 1], k = 3 * faces[t + 2], ax = flat[i], bx = flat[j], cx = flat[k];
+          if (ax < x0 && bx < x0 && cx < x0 || ax > x1 && bx > x1 && cx > x1) continue;
+          const ay = flat[i + 1], by = flat[j + 1], cy = flat[k + 1];
+          if (ay < y0 && by < y0 && cy < y0 || ay > y1 && by > y1 && cy > y1) continue;
+          if (flat[i + 2] < low && flat[j + 2] < low && flat[k + 2] < low) continue;
+          for (const spot of spots) {
+            const px = ax - spot.x, py = ay - spot.y, qx = bx - spot.x, qy = by - spot.y, rx = cx - spot.x, ry = cy - spot.y;
+            const a = qx * ry - qy * rx, b = rx * py - ry * px, c = px * qy - py * qx;
+            if ((a > 0) !== (b > 0) || (a > 0) !== (c > 0) || !(a + b + c)) continue;
+            const h = (a * flat[i + 2] + b * flat[j + 2] + c * flat[k + 2]) / (a + b + c) - spot.z;
+            if (h <= 0 || h >= spot.enter) continue;
+            if (a > 0) spot.leave.push(h); else spot.enter = h;
+          }
+        }
       }
-      return leave.reduce((most, h) => h < enter ? Math.max(most, h) : most, 0);
+      return spots.map(({ enter, leave }) => leave.reduce((most, h) => h < enter ? Math.max(most, h) : most, 0));
     },
     // How deep a point near the arms lies in the clothes, by the shortest of
     // some ways out: to either side, up and to the front, and between them. It
@@ -270,7 +284,6 @@ export function clothedBody(skeleton, level) {
         const middle = new Vector3(), up = new Vector3().crossVectors(forward, across).normalize();
         for (const bone of ['upperarm', 'calf']) for (const s of ['l', 'r']) middle.add(new Vector3().setFromMatrixPosition(skeleton.getBoneByName(bone + '_' + s).matrixWorld));
         middle.multiplyScalar(.25);
-        for (const part of body) part.flat ??= new Float64Array(part.points.length);
         const beside = new Float32Array(wide * wide);
         reliefs = ways.map(([x, y, z]) => {
           const way = new Vector3().addScaledVector(across, x).addScaledVector(up, y).addScaledVector(forward, z).normalize();

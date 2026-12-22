@@ -631,7 +631,10 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
         if (share < 1) ones[high].around(all[high].slice(0, 2), (corner, weight) => take(corner, (1 - share) * weight, (1 - share) * weight));
       });
       live.at = angles => { let found; grid.around(angles, corner => { found = corner.moved; }); return found; };
-      live.ahead = () => grid.ahead([90, 90, 0]);
+      live.ahead = function* () {
+        yield* grid.ahead([90, 90, 0]);
+        for (const one of ones || []) yield* one.ahead([60, 80]);
+      };
       return live;
     },
   };

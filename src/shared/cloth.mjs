@@ -3,6 +3,7 @@
 import { Triangle, Vector3 } from 'three';
 import { createHelperDriver } from '../helpers.mjs';
 import { layerContact } from './layers.mjs';
+import { unsolved } from './pose-grid.mjs';
 
 export function finite(v) {
   if (!Number.isFinite(v.lengthSq())) throw RangeError('Non-finite cloth or collider position');
@@ -237,8 +238,30 @@ export function registerMotion(figure, clothes) {
   function sit(pressed = true) {
     for (const hook of clothes) if (hook.sit) (pressed ? hook.sit : hook.update)();
   }
-  // Every fold solved at fixed poses, in short steps.
-  function* ahead(level) {
+  // The folds that a pose needs and that are not solved yet. The figure takes it
+  // up for a moment to find them.
+  function lacking(pose, level) {
+    const before = figure.state.pose, stood = [figure.root, ...skeleton.bones].map(joint => [joint, joint.position.clone(), joint.quaternion.clone(), joint.scale.clone()]);
+    const found = unsolved(() => typeof pose === 'function' ? pose(figure) : figure.setPose(pose));
+    figure.setPose(before);
+    for (const [joint, position, quaternion, scale] of stood) {
+      joint.position.copy(position);
+      joint.quaternion.copy(quaternion);
+      joint.scale.copy(scale);
+    }
+    figure.root.updateMatrixWorld(true);
+    follow(level);
+    return found;
+  }
+  // Folds solved at fixed poses in short steps: those of some poses, or all.
+  function* ahead(level, poses) {
+    if (poses) {
+      for (const pose of poses) {
+        for (const work of lacking(pose, level)) yield* work;
+        yield;
+      }
+      return;
+    }
     for (const { sleeves } of clothes) yield* sleeves?.ahead?.(level) ?? [];
     for (const hook of clothes) yield* hook.ahead?.(level) ?? [];
     yield* layers.ahead(level);
