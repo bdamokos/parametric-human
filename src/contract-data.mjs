@@ -2,7 +2,7 @@
 export default {
   "name": "parametric-human",
   "version": "0.1.0",
-  "schema": 1,
+  "schema": 2,
   "quality": {
     "low": {
       "lod": 1,
