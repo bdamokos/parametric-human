@@ -634,7 +634,7 @@ export function planArmMotion(skeleton, targets, { from = 0, to, pose, step = 1 
       const sides = order.map(row => row.map((side, i) => side && swap.includes(i) ? side.clone().negate() : side));
       const other = makeWay(crew, moments.map(m => ({ ...m, press })), sides, { dt, controls, w });
       if (!way || other.cost < way.cost) way = other;
-      if (way.clash < .01 * (to - from) && way.cost < .085 * (to - from)) break search;
+      if (way.clash < .004 * (to - from) && way.cost < .085 * (to - from)) break search;
     }
   }
   const change = way.x;
