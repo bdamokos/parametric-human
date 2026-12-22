@@ -6,7 +6,7 @@
 // for sebum in the T-zone, Otberg et al. 2004 (J Invest Dermatol 122:14) for
 // vellus hairs. Values run from 0 to 1.
 import { Vector3 } from 'three';
-import { bell, chartAt, onHead, smooth } from './chart.mjs';
+import { bell, chartAt, onHead, random, smooth } from './chart.mjs';
 import { lining, palmar, shift } from './tone.mjs';
 
 const { abs, hypot, max, min } = Math;
@@ -85,12 +85,24 @@ function hollows({ attributes: { position, normal }, index }) {
   return i => out[same[i]];
 }
 
+// Broad patches where a person has a little more of one pigment, several
+// centimetres wide. A few waves in chance directions never repeat on a body.
+function patches(next) {
+  const waves = Array.from({ length: 7 }, () => {
+    const up = 2 * next() - 1, turn = 2 * Math.PI * next(), out = Math.sqrt(1 - up * up), rate = 2 * Math.PI / (.035 + .055 * next());
+    return [out * Math.cos(turn) * rate, up * rate, out * Math.sin(turn) * rate, 2 * Math.PI * next()];
+  });
+  // About a normal distribution.
+  return p => waves.reduce((sum, [x, y, z, phase]) => sum + Math.sin(x * p.x + y * p.y + z * p.z + phase), 0) / 1.87;
+}
+
 /**
  * Regions of every vertex, as three attributes for the shader and a colour
- * factor for the tone at rest. `pigment` holds the pigments of the figure's skin.
+ * factor for the tone at rest. `pigment` holds the pigments of the figure's skin,
+ * and `seed` places its patches.
  * Only `rich` meshes shade their hollows.
  */
-export function regionFields({ mesh, skeleton, pigment, rich }) {
+export function regionFields({ mesh, skeleton, pigment, rich, seed }) {
   const { melanin, filter } = pigment;
   const { position, normal, uv, skinIndex, skinWeight } = mesh.geometry.attributes, n = position.count;
   const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), hollow = rich ? hollows(mesh.geometry) : () => 0;
@@ -105,6 +117,7 @@ export function regionFields({ mesh, skeleton, pigment, rich }) {
   }));
   // On fair skin nothing hides the blood below.
   const pale = max(0, 1 - 1.5 * melanin), fair = 1 + 1.1 * pale;
+  const next = random(seed), tan = patches(next), flush = patches(next);
   const p = new Vector3(), q = new Vector3(), m = new Vector3(), r = {};
   // The lining of the mouth is an island of its own that begins between the lips.
   const parting = [];
@@ -198,6 +211,8 @@ export function regionFields({ mesh, skeleton, pigment, rich }) {
         r.lines = min(1, r.lines + .4 * point);
       }
     }
+    r.melanin += (.025 + .04 * melanin) * tan(p) * (1 - r.palm);
+    r.blood += .07 * flush(p) * (1 - .5 * r.palm);
     if (uv && hand + finger > .5 && onNail(u, v)) {
       // A smooth plate over a bed that has as little pigment as the palm.
       Object.assign(r, { pores: 0, lines: 0, oil: .5, fuzz: 0, freckle: 0, mole: 0, melanin: 0, blood: .06, palm: 0 });

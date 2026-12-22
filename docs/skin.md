@@ -19,7 +19,7 @@ const human = assembleHuman(base, {
 | `oil` | 0–1 | 0.4 | Shine, strongest on the forehead, nose and chin |
 | `fuzz` | 0–1 | 0.5 | Down on the jaw, cheeks and forearms |
 | `creases` | 0–2 | 1 | Depth of all folds |
-| `seed` | integer | from the person | Places the freckles and moles. By default it follows from family, variant, skin colour and identity, so a person keeps them |
+| `seed` | integer | from the person | Places the freckles, moles and broad patches of uneven tone. By default it follows from family, variant, skin colour and identity, so a person keeps them |
 
 `human.skin.traits` holds the completed traits.
 

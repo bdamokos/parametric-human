@@ -138,6 +138,18 @@ if (folder) test('living skin on a real base', async t => {
     assert.ok(contrast('#f1cdb8') < 1.2);
   });
 
+  await t.test('tone varies in broad patches that belong to the person', () => {
+    const cheeks = seed => {
+      const h = make({ level: 'live', skin: { seed } }), list = Array.from(bodyOf(h).geometry.attributes.color.array);
+      h.dispose();
+      return list;
+    };
+    const [a, again, b] = [cheeks(1), cheeks(1), cheeks(2)];
+    assert.deepEqual(a, again);
+    const apart = a.reduce((sum, x, i) => sum + Math.abs(x - b[i]), 0) / a.length;
+    assert.ok(apart > .015 && apart < .12, 'patches differ by ' + apart);
+  });
+
   await t.test('blood moves the uniforms of one figure and rests by default', () => {
     const a = make({ level: 'live' }), b = make({ level: 'live' });
     a.setPose({ blood: { blush: 1 } });
