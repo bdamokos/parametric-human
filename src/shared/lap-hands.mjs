@@ -46,54 +46,64 @@ export function reach({ arm, shoulder, across, dir, a, b, free, forearm, swing }
   return wrist;
 }
 
-// Keep the greatest need of two points, or of one with less weight.
-function note(need, alone, value) {
-  need[0] = Math.max(need[0], Math.min(value, need[1]), alone * value);
-  need[1] = Math.max(need[1], value);
+// How far to go along some stops until what is in the clothes has come out. It
+// goes on for as long as a depth still counts, and a depth counts gradually. So
+// the way changes smoothly with the pose, where the first free stop would jump.
+const counts = depth => MathUtils.smoothstep(depth, .001, .008), parts = 8;
+function wayOut(stops, depthAt) {
+  let before = depthAt(stops[0]), held = counts(before), way = 0;
+  for (let k = 1; k < stops.length && held > .001; k++) {
+    const next = depthAt(stops[k]), step = (stops[k] - stops[k - 1]) / parts;
+    for (let n = 1; n <= parts; n++) {
+      const still = Math.min(held, counts(before + (next - before) * n / parts));
+      way += .5 * step * (held + still);
+      held = still;
+    }
+    before = next;
+  }
+  return way;
 }
 
 // Turn the elbow out about the line from shoulder to wrist until the forearm
 // and its sleeve clear the trunk and the lap. What lies too near the wrist for
 // that raises it instead, as does the hand itself where it is on its way.
-const widest = 1.35;
+const bends = [0, .12, .26, .42, .62, .86, 1.12, 1.35], heights = [0, .008, .018, .032, .05, .075, .11];
 export function clearArm(skeleton, chain, clothes, side, away, place, moving, share, most = Infinity) {
-  let position = place(0);
-  if (!share) return position;
-  const outline = armOutline(skeleton, side[0]), line = new Vector3(), q = new Vector3(), { across, shoulder, dir } = chain;
-  const ways = [[1, 0, 0], [.7, .7, 0], [0, 1, 0], [.7, 0, .7], [.7, 0, -.7], [0, .8, .6], [0, .2, 1], [-.5, .85, 0]].map(([x, y, z]) =>
-    across.clone().multiplyScalar(x).addScaledVector(Y, y).addScaledVector(chain.forward, z).normalize());
-  ways.push(away);
-  const inside = clothes.inside(ways, away);
-  let raise = 0, searched = 0;
-  for (let pass = 0; pass < 14; pass++) {
-    const marks = outline.marks();
-    if (!marks.length) break;
-    line.subVectors(position, shoulder).normalize();
-    // A single point can catch on the edge of a fold. It counts from 4 mm on,
-    // two of them count in full.
-    const turns = [0, 0], lifts = [0, 0], spent = smooth((raise / most - .6) / .4);
-    for (const { p, hand } of marks) {
+  if (!share) return place(0);
+  const { across, shoulder, dir, forward, swing: start } = chain;
+  const depth = clothes.depth(across.clone().multiplyScalar(dir), forward);
+  place(0);
+  const outline = armOutline(skeleton, side[0]), line = new Vector3(), out = new Vector3(), q = new Vector3();
+  // The two deepest points, of those that a turn moves and of those it does
+  // not. A single one can catch on the edge of a fold and counts from 4 mm on.
+  const pair = found => Math.max(found[1], found[0] - .004);
+  const note = (found, value) => {
+    if (value > found[0]) { found[1] = found[0]; found[0] = value; } else if (value > found[1]) found[1] = value;
+  };
+  function look(position) {
+    const turns = [0, 0], lifts = [0, 0], length = line.subVectors(position, shoulder).length();
+    line.divideScalar(length);
+    out.subVectors(at(chain.arm.forearm.b), shoulder);
+    out.addScaledVector(line, -out.dot(line)).normalize();
+    for (const { p, hand } of outline()) {
       if (hand && !moving) continue;
-      const depth = inside(p);
-      if (depth <= 0) continue;
-      // How far a turn takes this point the way it has to go.
-      const lever = hand ? 0 : dir * inside.way.dot(q.subVectors(p, shoulder).cross(line).negate());
-      // Once the wrist is as high as it goes, the elbow does what it can.
-      const near = (1 - smooth((lever - .05) / .05)) * (moving ? 1 : 1 - spent * smooth((lever - .01) / .02));
-      const alone = Math.max(0, 1 - .004 / depth);
-      if (near) note(lifts, alone, near * Math.min(inside.along(p), depth / Math.max(.35, inside.way.dot(away))));
-      if (near < 1) note(turns, alone, (1 - near) * depth / Math.max(.08, lever));
+      const deep = depth(p, dir);
+      if (!deep) continue;
+      q.subVectors(p, shoulder);
+      const turned = hand ? 0 : MathUtils.smoothstep(q.dot(out), .04, .09);
+      if (turned) note(turns, turned * deep);
+      if (turned < 1) note(lifts, (1 - turned) * deep * (hand ? 1 : MathUtils.smoothstep(q.dot(line) / length, .4, .7)));
     }
-    const turn = turns[0], lift = lifts[0];
-    if (turn < .002 && (lift < .0002 || raise === most)) {
-      if (searched++ > 1 || !outline.search(inside, .002)) break;
-      continue;
-    }
-    chain.swing = Math.min(widest, chain.swing + share * turn);
-    raise = Math.min(most, raise + share * lift);
-    position = place(raise);
+    return { turn: pair(turns), lift: pair(lifts) };
   }
-  return position;
+  const swing = wayOut(bends, bend => {
+    chain.swing = Math.min(bends.at(-1), start + bend);
+    return look(place(0)).turn;
+  });
+  chain.swing = Math.min(bends.at(-1), start + share * swing);
+  const stops = heights.filter(h => h < most);
+  if (most < Infinity) stops.push(most);
+  return place(share * wayOut(stops, height => look(place(height)).lift));
 }
 
 const digits = ['thumb', 'index', 'middle', 'ring', 'pinky'];
@@ -231,8 +241,9 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   settle();
   if (!rail) {
     // A belly on the lap sends the hands on towards the knees.
-    const inside = clothes.inside([tangent], tangent), p = new Vector3();
-    const deep = [0, -.03, -.05].map(inward => inside(p.copy(target).addScaledVector(normal, .03 * L).addScaledVector(tangent, -.06 * L).addScaledVector(across, inward * L)));
+    const p = new Vector3(), high = [.022, .03, .038];
+    const deep = [0, -.03, -.05].map(inward => high.reduce((sum, up) =>
+      sum + clothes.leave(p.copy(target).addScaledVector(normal, up * L).addScaledVector(tangent, -.06 * L).addScaledVector(across, inward * L), tangent), 0) / high.length);
     target.addScaledVector(tangent, Math.min(.12 * L, Math.max(...deep)));
     settle();
   }
@@ -287,7 +298,8 @@ export function restHands(skeleton, wanted = sides, level = 0) {
     // The wrist lies on top of the thigh. Nearer the hip than this, the belly
     // is in the way and the arm hangs.
     let along = lapReach + .6 * Math.max(0, thigh.y / thigh.length());
-    while (along > .4 && hip.clone().addScaledVector(thigh, along).setY(hip.y + along * thigh.y + .11 * L).distanceTo(shoulder) > .97 * length) along -= .02;
+    const far = along => hip.clone().addScaledVector(thigh, along).setY(hip.y + along * thigh.y + .11 * L).distanceTo(shoulder) > .97 * length;
+    if (far(along)) for (let step = .1; step > 1e-4; step /= 2) if (far(along)) along -= step; else along += step;
     if (along <= .4 || Math.abs(thigh.normalize().y) > .55 || !hand.normal) return false;
     restHand(skeleton, side, armChain(rig, side, body), clothes, { feet, length: L, along });
     return true;

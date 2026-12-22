@@ -32,7 +32,7 @@ function skinner(mesh, ids) {
       else for (let a = 0, o = 3 * ids[i]; a < 3; a++) rest[3 * i + a] = position.array[o + a];
     }
   };
-  return { ids, points, pose() {
+  return { ids, points, some: list => skinner(mesh, list.map(k => ids[k])), pose() {
     used.forEach((bone, k) => {
       const { elements: e } = blend.multiplyMatrices(skeleton.bones[bone].matrixWorld, skeleton.boneInverses[bone]).multiply(mesh.bindMatrix);
       for (let c = 0; c < 4; c++) for (let r = 0; r < 3; r++) m[12 * k + 3 * c + r] = e[4 * c + r];
@@ -133,98 +133,59 @@ export function seatBottom(skeleton, seat, forward, length) {
   return low;
 }
 
-// The faces between the shoulders and the knees in a grid of cells, for short
-// rays. Every face also fills the cells just beside it, which steps may pass.
-const cell = .03, stride = .012, far = .5, sheet = .015;
-function faceGrid(body, { min, max }) {
-  const [wide, high, long] = [max.x - min.x, max.y - min.y, max.z - min.z].map(v => Math.ceil(v / cell));
-  const list = [], margin = .5 * stride;
-  let size = 0;
-  for (const { faces } of body) size += faces.length;
-  const xyz = new Float64Array(3 * size), spans = new Uint8Array(2 * size), start = new Uint32Array(wide * high * long + 1);
-  let n = 0;
-  for (const { points: p, faces } of body) for (let t = 0; t < faces.length; t += 3) {
-    let outside = false;
-    for (let a = 0; a < 3; a++) {
-      const lo = a ? a === 1 ? min.y : min.z : min.x, last = (a ? a === 1 ? high : long : wide) - 1;
-      const u = p[3 * faces[t] + a], v = p[3 * faces[t + 1] + a], w = p[3 * faces[t + 2] + a];
-      const from = Math.floor((Math.min(u, v, w) - margin - lo) / cell), to = Math.floor((Math.max(u, v, w) + margin - lo) / cell);
-      if (to < 0 || from > last) { outside = true; break; }
-      spans[6 * n + a] = Math.max(0, from);
-      spans[6 * n + a + 3] = Math.min(last, to);
-      xyz[9 * n + a] = u; xyz[9 * n + a + 3] = v; xyz[9 * n + a + 6] = w;
+// The clothes as a relief: how far they reach along one way out, by the place
+// across it. A cell takes the most of those beside it, so the edge of a relief
+// lies a little outside the cloth, where another way out is the shorter one.
+const pitch = .008, wide = 2 * Math.ceil(.52 / pitch), outside = -1e3, far = .3;
+function reliefOf(body, middle, [way, u, v], beside) {
+  const field = beside.fill(outside), half = wide / 2, w = way.dot(middle), a0 = u.dot(middle) / pitch - half, b0 = v.dot(middle) / pitch - half;
+  for (const { points: p, faces, flat } of body) {
+    for (let i = 0; i < p.length; i += 3) {
+      flat[i] = (p[i] * u.x + p[i + 1] * u.y + p[i + 2] * u.z) / pitch - a0;
+      flat[i + 1] = (p[i] * v.x + p[i + 1] * v.y + p[i + 2] * v.z) / pitch - b0;
+      flat[i + 2] = p[i] * way.x + p[i + 1] * way.y + p[i + 2] * way.z - w;
     }
-    if (!outside) n++;
+    for (let t = 0; t < faces.length; t += 3) {
+      const i = 3 * faces[t], j = 3 * faces[t + 1], k = 3 * faces[t + 2];
+      const x = flat[i], y = flat[i + 1], ax = flat[j] - x, ay = flat[j + 1] - y, bx = flat[k] - x, by = flat[k + 1] - y, area = ax * by - ay * bx;
+      // The back of the cloth is no way out.
+      if (area <= 1e-9) continue;
+      const x0 = Math.max(0, Math.ceil(x + Math.min(0, ax, bx))), x1 = Math.min(wide - 1, Math.floor(x + Math.max(0, ax, bx)));
+      const y0 = Math.max(0, Math.ceil(y + Math.min(0, ay, by))), y1 = Math.min(wide - 1, Math.floor(y + Math.max(0, ay, by)));
+      if (x0 > x1 || y0 > y1) continue;
+      const z = flat[i + 2], az = (flat[j + 2] - z) / area, bz = (flat[k + 2] - z) / area;
+      for (let n = y0; n <= y1; n++) for (let m = x0; m <= x1; m++) {
+        const g = (m - x) * by - (n - y) * bx, h = ax * (n - y) - ay * (m - x);
+        if (g < -1e-9 || h < -1e-9 || g + h > area + 1e-9) continue;
+        const height = z + g * az + h * bz, at = n * wide + m;
+        if (height > field[at]) field[at] = height;
+      }
+    }
   }
-  const each = visit => {
-    for (let t = 0; t < n; t++) {
-      const s = 6 * t;
-      for (let x = spans[s]; x <= spans[s + 3]; x++) for (let y = spans[s + 1]; y <= spans[s + 4]; y++) {
-        for (let z = spans[s + 2]; z <= spans[s + 5]; z++) visit((x * high + y) * long + z, t);
-      }
-    }
+  const row = new Float32Array(wide * wide), out = new Float32Array(wide * wide);
+  for (let n = 0; n < wide; n++) for (let m = 0; m < wide; m++) {
+    const k = n * wide + m;
+    row[k] = Math.max(field[k], m ? field[k - 1] : outside, m < wide - 1 ? field[k + 1] : outside);
+  }
+  for (let k = 0; k < out.length; k++) out[k] = Math.max(row[k], k >= wide ? row[k - wide] : outside, k < out.length - wide ? row[k + wide] : outside);
+  // How deep a point lies under it.
+  return p => {
+    const a = (p.x * u.x + p.y * u.y + p.z * u.z) / pitch - a0, b = (p.x * v.x + p.y * v.y + p.z * v.z) / pitch - b0;
+    const m = Math.floor(a), n = Math.floor(b), f = a - m, g = b - n;
+    if (m < 0 || n < 0 || m > wide - 2 || n > wide - 2) return 0;
+    const h = p.x * way.x + p.y * way.y + p.z * way.z - w, k = n * wide + m;
+    return (1 - g) * ((1 - f) * Math.max(0, out[k] - h) + f * Math.max(0, out[k + 1] - h))
+      + g * ((1 - f) * Math.max(0, out[k + wide] - h) + f * Math.max(0, out[k + wide + 1] - h));
   };
-  each(k => start[k]++);
-  for (let k = 1; k < start.length; k++) start[k] += start[k - 1];
-  const tris = new Uint32Array(start.at(-1)), open = new Uint8Array(start.length), seen = new Uint32Array(n);
-  each((k, t) => { tris[--start[k]] = t; });
-  const at = (px, py, pz) => {
-    const x = Math.floor((px - min.x) / cell), y = Math.floor((py - min.y) / cell), z = Math.floor((pz - min.z) / cell);
-    return x < 0 || y < 0 || z < 0 || x >= wide || y >= high || z >= long ? -1 : (x * high + y) * long + z;
-  };
-  // How far the point lies under the outermost sheet of cloth along a ray. A
-  // face that turns away is a way out. The next sheet belongs to the same
-  // clothes while it follows closely, past that comes another limb.
-  let turn = 0;
-  const ray = (o, d) => {
-    list.length = 0;
-    turn++;
-    let last = -1;
-    for (let s = 0; s <= far; s += stride) {
-      const k = at(o.x + s * d.x, o.y + s * d.y, o.z + s * d.z);
-      if (k < 0) break;
-      if (k === last) continue;
-      last = k;
-      for (let i = start[k]; i < start[k + 1]; i++) {
-        const t = tris[i];
-        if (seen[t] === turn) continue;
-        seen[t] = turn;
-        const f = 9 * t, fx = xyz[f], fy = xyz[f + 1], fz = xyz[f + 2];
-        const ax = xyz[f + 3] - fx, ay = xyz[f + 4] - fy, az = xyz[f + 5] - fz, bx = xyz[f + 6] - fx, by = xyz[f + 7] - fy, bz = xyz[f + 8] - fz;
-        const px = d.y * bz - d.z * by, py = d.z * bx - d.x * bz, pz = d.x * by - d.y * bx, det = ax * px + ay * py + az * pz;
-        if (Math.abs(det) < 1e-12) continue;
-        const x = o.x - fx, y = o.y - fy, z = o.z - fz, u = (x * px + y * py + z * pz) / det;
-        if (u < 0 || u > 1) continue;
-        const qx = y * az - z * ay, qy = z * ax - x * az, qz = x * ay - y * ax, v = (d.x * qx + d.y * qy + d.z * qz) / det;
-        if (v < 0 || u + v > 1) continue;
-        const h = (bx * qx + by * qy + bz * qz) / det;
-        if (h > 0 && h < far) list.push([h, det < 0]);
-      }
-    }
-    if (list.length > 1) list.sort((a, b) => a[0] - b[0]);
-    let depth = 0;
-    for (let i = 0; i < list.length; i++) {
-      const [s, out] = list[i];
-      if (out) depth = s;
-      else if (s - depth > sheet || !list[i + 1]?.[1] || list[i + 1][0] - s > sheet) break;
-    }
-    return depth;
-  };
-  // A cell without a face lies on one side of the cloth as a whole.
-  return { ray, clear(p, ways) {
-    const k = at(p.x, p.y, p.z);
-    if (k < 0) return true;
-    if (start[k] < start[k + 1]) return false;
-    if (!open[k]) open[k] = ways.some(way => !ray(p, way)) ? 1 : 2;
-    return open[k] === 1;
-  } };
 }
 
+// The ways out as shares of across, up and forward.
+const ways = [[0, 1, 0], [0, .8, .6], [0, .2, 1], ...[1, -1].flatMap(s => [[s, 0, 0], [.7 * s, .7, 0], [.7 * s, 0, .7], [.7 * s, 0, -.7]])], deepest = .06;
 // The clothed trunk and legs at one level of detail as they are posed now.
 export function clothedBody(skeleton, level) {
   const { body } = regions(skeleton, level);
   for (const part of body) part.pose();
-  let grid;
+  let reliefs;
   return {
     // Orthographically project the nearby triangles into a grid in the
     // thigh plane. Each fingertip query needs only a 2D barycentric lookup.
@@ -277,33 +238,55 @@ export function clothedBody(skeleton, level) {
         return point.dot(normal) - cz - height;
       };
     },
-    // How deep a point lies inside, by the shortest way out of the ones given,
-    // and along another one.
-    inside(ways, other) {
-      if (!grid) {
-        const box = new Box3(), p = new Vector3();
-        for (const bone of ['upperarm', 'thigh', 'calf']) for (const s of ['l', 'r']) box.expandByPoint(p.setFromMatrixPosition(skeleton.getBoneByName(bone + '_' + s).matrixWorld));
-        grid = faceGrid(body, box.expandByScalar(.25));
+    // How far a point has to go one way to leave the cloth it is in.
+    leave(from, way) {
+      const u = new Vector3(0, 0, 1).cross(way);
+      if (u.lengthSq() < .01) u.set(1, 0, 0).projectOnPlane(way);
+      const v = way.clone().cross(u.normalize()), x = u.dot(from), y = v.dot(from), z = way.dot(from);
+      let enter = far, leave = [];
+      for (const { points: p, faces } of body) for (let t = 0; t < faces.length; t += 3) {
+        const i = 3 * faces[t], j = 3 * faces[t + 1], k = 3 * faces[t + 2];
+        const ay = p[i] * v.x + p[i + 1] * v.y + p[i + 2] * v.z - y, by = p[j] * v.x + p[j + 1] * v.y + p[j + 2] * v.z - y, cy = p[k] * v.x + p[k + 1] * v.y + p[k + 2] * v.z - y;
+        if ((ay > 0) === (by > 0) && (ay > 0) === (cy > 0)) continue;
+        const ax = p[i] * u.x + p[i + 1] * u.y + p[i + 2] * u.z - x, bx = p[j] * u.x + p[j + 1] * u.y + p[j + 2] * u.z - x, cx = p[k] * u.x + p[k + 1] * u.y + p[k + 2] * u.z - x;
+        const a = bx * cy - by * cx, b = cx * ay - cy * ax, c = ax * by - ay * bx;
+        if ((a > 0) !== (b > 0) || (a > 0) !== (c > 0)) continue;
+        const h = [i, j, k].reduce((sum, n, m) => sum + [a, b, c][m] * (p[n] * way.x + p[n + 1] * way.y + p[n + 2] * way.z), 0) / (a + b + c) - z;
+        if (h <= 0 || h >= enter) continue;
+        if (a > 0) leave.push(h); else enter = h;
       }
-      const { ray, clear } = grid;
-      const inside = Object.assign(point => {
-        let least = far;
-        if (clear(point, ways)) return 0;
-        for (const way of ways) {
-          const depth = ray(point, way);
-          if (depth < least) [least, inside.way] = [depth, way];
-          if (!least) break;
-        }
+      return leave.reduce((most, h) => h < enter ? Math.max(most, h) : most, 0);
+    },
+    // How deep a point near the arms lies in the clothes, by the shortest of
+    // some ways out: to either side, up and to the front, and between them. It
+    // changes as smoothly as the clothes move, which a search along rays does not.
+    depth(across, forward) {
+      if (!reliefs) {
+        const middle = new Vector3(), up = new Vector3().crossVectors(forward, across).normalize();
+        for (const bone of ['upperarm', 'calf']) for (const s of ['l', 'r']) middle.add(new Vector3().setFromMatrixPosition(skeleton.getBoneByName(bone + '_' + s).matrixWorld));
+        middle.multiplyScalar(.25);
+        for (const part of body) part.flat ??= new Float64Array(part.points.length);
+        const beside = new Float32Array(wide * wide);
+        reliefs = ways.map(([x, y, z]) => {
+          const way = new Vector3().addScaledVector(across, x).addScaledVector(up, y).addScaledVector(forward, z).normalize();
+          const u = new Vector3().crossVectors(z > .9 ? up : forward, way).normalize();
+          return { x, depth: reliefOf(body, middle, [way, u, new Vector3().crossVectors(way, u)], beside) };
+        });
+      }
+      return (p, sign) => {
+        let least = deepest;
+        // The far side of the body is no way out for this arm.
+        for (const { x, depth } of reliefs) if (sign * x > -.6) least = Math.min(least, least && depth(p));
         return least;
-      }, { way: ways[0], along: point => ray(point, other) });
-      return inside;
+      };
     },
   };
 }
 
 // The points of the lower arm and the hand that stand out furthest, sleeves
 // included, as they are posed now: ring by ring to each side, and within each
-// sector for the hollows of a fold. The choice holds while the arm turns.
+// sector for the hollows of a fold. The choice holds while the arm turns. Returns
+// a function that finds them again wherever the arm has gone.
 const around = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]), ring = .008, sectors = 20;
 export function armOutline(skeleton, side) {
   const at = name => new Vector3().setFromMatrixPosition(skeleton.getBoneByName(name + '_' + side).matrixWorld);
@@ -328,35 +311,16 @@ export function armOutline(skeleton, side) {
       }
     }
   }
-  const marks = [], chosen = new Map(parts.map(part => [part, new Set()]));
-  const add = (part, i, hand) => {
-    if (chosen.get(part).has(i)) return;
-    chosen.get(part).add(i);
-    marks.push({ part, i, hand, p: new Vector3().fromArray(part.points, i) });
-  };
+  const marks = [], places = new Map(parts.map(part => [part, new Map()]));
   for (const [k, { rings }] of links.entries()) for (const best of rings.values()) for (const { part, i } of best) {
-    if (part) add(part, i, k === 2 && !part.cloth);
+    if (part) places.get(part).set(i / 3, k === 2 && !part.cloth);
   }
-  let fresh = true;
-  return {
-    marks() {
-      if (!fresh) for (const part of parts) part.pose();
-      fresh = false;
-      for (const { part, i, p } of marks) p.fromArray(part.points, i);
-      return marks;
-    },
-    // Follow what the outline missed: the points deeper than this as the arm
-    // lies now. Returns whether there were any.
-    search(inside, depth) {
-      const before = marks.length;
-      for (const part of parts) for (let i = 0; i < part.points.length; i += 3) {
-        if (chosen.get(part).has(i)) continue;
-        p.fromArray(part.points, i);
-        const hand = !part.cloth && q.copy(p).sub(wrist).dot(fore) > 0;
-        if (!hand && inside(p) > depth) add(part, i, hand);
-      }
-      return marks.length > before;
-    },
+  const picked = parts.map(part => ({ list: [...places.get(part)], few: part.some([...places.get(part).keys()]) }));
+  for (const { list, few } of picked) list.forEach(([, hand], n) => marks.push({ hand, few, n, p: new Vector3() }));
+  return () => {
+    for (const { few } of picked) few.pose();
+    for (const { few, n, p } of marks) p.fromArray(few.points, 3 * n);
+    return marks;
   };
 }
 
