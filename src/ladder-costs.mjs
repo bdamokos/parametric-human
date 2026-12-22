@@ -14,9 +14,9 @@ export default {
   items: {
     shoes: {"part":"cloth","light":[2,23.4],"steps":[[2,23.4],[2,23.4],[2,23.4]],"hook":0.1},
     basic_shorts: {"part":"cloth","light":[2,1.3],"steps":[[2,1.6],[2,65],[2,65]],"hook":0.2},
-    basic_top: {"part":"cloth","light":[2,3],"steps":[[2,4],[2,17.4],[2,17.4]],"hook":0.1},
-    long_sleeve: {"part":"cloth","light":[2,3.7],"steps":[[2,5],[2,20.2],[2,20.2]],"hook":0.2},
-    trousers: {"part":"cloth","light":[2,2.5],"steps":[[2,3],[2,70.4],[2,70.4]],"hook":0},
+    basic_top: {"part":"cloth","light":[2,3],"steps":[[2,4],[2,17.4],[2,17.4,12.1]],"hook":0.1},
+    long_sleeve: {"part":"cloth","light":[2,3.7],"steps":[[2,5],[2,20.2],[2,20.2,13.4]],"hook":0.2},
+    trousers: {"part":"cloth","light":[2,2.5],"steps":[[2,3],[2,70.4],[2,70.4,16.7]],"hook":0},
     jacket: {"part":"cloth","light":[-8,-23.2],"steps":[[-8,-21.9],[-8,34.5],[-8,34.5]],"hook":0},
     contrast_v_neck: {"part":"cloth","light":[4,6.9],"steps":[[4,7.4],[4,21.9],[4,21.9]],"hook":0.1},
     henley: {"part":"cloth","light":[4,11.3],"steps":[[4,11.7],[4,37.8],[4,37.8]],"hook":0.2},

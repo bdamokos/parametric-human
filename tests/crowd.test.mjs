@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { BoxGeometry, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
+import { Box3, BoxGeometry, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, packPeople, standClip, unpackPeople, walkClip } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
@@ -174,7 +174,9 @@ for (const file of folder ? await readdir(folder) : []) {
     assert.ok(clips.walk.speed > .8 && clips.walk.speed < 2);
     // Every vertex of the standing person lies on the figure's own surface.
     human.setPose({ surfaceY: 0 });
-    assert.ok(Math.abs(person.height - human.height) < .06, `${person.height} m against ${human.height} m`);
+    human.root.updateMatrixWorld(true);
+    const top = Math.max(...human.lod[0].map(mesh => new Box3().setFromObject(mesh, true).max.y));
+    assert.ok(Math.abs(person.height - top) < .01, `${person.height} m against ${top} m`);
     const crowd = createCrowd([person]);
     assert.ok(crowd.stats.bytes < 1.5e6);
     crowd.dispose();
