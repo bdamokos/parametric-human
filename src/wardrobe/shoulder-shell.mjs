@@ -10,15 +10,16 @@ const { sqrt, hypot, floor, min, max, abs, exp } = Math;
 // How a cloth takes a raised arm. Lengths are in metres.
 //
 // give    how much longer it gets under tension
+// spring  how firmly it goes back to its length before that
 // squash  how firmly it keeps its length when pushed together
 // fold    how near two stitches either side of a third may come, as a share
 //         of their distance in the cut, and firm how strongly it insists
 // thick   what is sewn behind its outer face
 // gap     how near two folds may lie
 // puff    how much the filling pushes it out while the arm goes up
-const cloth = values => ({ give: .02, squash: .5, fold: .9, firm: .2, thick: .006, gap: .014, puff: 1, ...values });
+const cloth = values => ({ give: .02, spring: 0, squash: .5, fold: .9, firm: .2, thick: .006, gap: .014, puff: 1, ...values });
 const shirting = cloth({ give: .015, squash: .5, fold: .8, firm: .08, thick: .003, gap: .011 });
-const knit = cloth({ give: .16, squash: .22, fold: .93, firm: .3, thick: .005, gap: .013 });
+const knit = cloth({ give: .16, spring: .15, squash: .22, fold: .93, firm: .3, thick: .005, gap: .013 });
 const suiting = cloth({ fold: .9, firm: .2, thick: .008 });
 const melton = cloth({ give: .015, fold: .95, firm: .45, thick: .011, gap: .018 });
 const quilt = cloth({ give: .015, squash: .4, fold: .92, firm: .3, thick: .014, gap: .020, puff: 3 });
@@ -67,7 +68,7 @@ export function around(index, count) {
 }
 
 // Threads along the edges, and spans over them that resist a sharp fold.
-function weave(points, index, free, { give, squash, fold, firm }) {
+function weave(points, index, free, { give, squash, fold, firm, spring }) {
   const count = free.length, edges = new Map(), ends = [], limits = [];
   const span = (a, b) => hypot(points[3 * a] - points[3 * b], points[3 * a + 1] - points[3 * b + 1], points[3 * a + 2] - points[3 * b + 2]);
   for (let k = 0; k < index.length; k += 3) for (let j = 0; j < 3; j++) {
@@ -79,7 +80,7 @@ function weave(points, index, free, { give, squash, fold, firm }) {
     const w = free[a] + free[b], length = span(a, b);
     if (!w || !length) return;
     ends.push(3 * a, 3 * b);
-    limits.push(length * least, length * most, press, pull, free[a] / w, free[b] / w);
+    limits.push(length * least, length * most, press, pull, free[a] / w, free[b] / w, most < 2 ? spring : 0);
   };
   const seen = new Set();
   for (const [a, b, c, d] of edges.values()) {
@@ -224,9 +225,9 @@ export function shoulderShell({ points, index, skin, hold, collar, lift, body, f
         // Work through the cloth both ways in turn, or it creeps to one side.
         const total = ends.length / 2, back = k + pass & 1;
         for (let n = 0; n < total; n++) {
-          const e = back ? total - 1 - n : n, l = 6 * e, a = ends[2 * e], b = ends[2 * e + 1];
+          const e = back ? total - 1 - n : n, l = 7 * e, a = ends[2 * e], b = ends[2 * e + 1];
           const x = now[b] - now[a], y = now[b + 1] - now[a + 1], z = now[b + 2] - now[a + 2], length = sqrt(x * x + y * y + z * z);
-          const over = length > limits[l + 1] ? limits[l + 3] * (length - limits[l + 1]) : length < limits[l] ? limits[l + 2] * (length - limits[l]) : 0;
+          const over = length > limits[l + 1] ? limits[l + 3] * (length - limits[l + 1]) : (length < limits[l] ? limits[l + 2] : limits[l + 6]) * (length - limits[l]);
           if (!over) continue;
           const w = over / length, wa = w * limits[l + 4], wb = w * limits[l + 5];
           now[a] += wa * x; now[a + 1] += wa * y; now[a + 2] += wa * z;
