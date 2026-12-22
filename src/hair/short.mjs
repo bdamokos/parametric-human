@@ -3,9 +3,8 @@
 // and is combed along a flow field, over a thin recessed backing.
 import { CatmullRomCurve3, MathUtils } from 'three';
 import { contract } from '../contract.mjs';
-import { fittedPositions } from '../garment.mjs';
 import { generator } from '../strands.mjs';
-import { defineStyle, fringe, hairlineHeight, lock, meander, tau, v } from './kit.mjs';
+import { defineStyle, fringe, hairlineHeight, lock, meander, sampleSkin, tau, v } from './kit.mjs';
 import { hairlineCover, insideDistance } from './scalp.mjs';
 import { strandMaterial } from './shading.mjs';
 
@@ -19,38 +18,18 @@ const fields = new WeakMap(), bands = 72, sectors = 144;
 const give = 6;
 function skinField(figure, fit, seed) {
   if (fields.has(fit)) return fields.get(fit);
-  const { centre, radii, origin } = fit;
-  const table = new Float32Array(bands * sectors), loose = new Float32Array(bands * sectors), q = v(0, 0, 0);
+  const { centre, radii } = fit;
+  const table = new Float32Array(bands * sectors), loose = new Float32Array(bands * sectors);
   const inner = new Float32Array(bands * sectors).fill(9);
-  const cell = d => {
-    const band = min(bands - 1, Math.floor(Math.acos(clamp(d.y, -1, 1)) / PI * bands));
-    return band * sectors + Math.floor(euclideanModulo(atan2(d.x, d.z), tau) / tau * sectors) % sectors;
-  };
-  const head = figure.skeleton.bones.indexOf(figure.bones.head);
+  const cell = (x, y, z) => min(bands - 1, Math.floor(Math.acos(clamp(y, -1, 1)) / PI * bands)) * sectors + Math.floor((atan2(x, z) + tau) % tau / tau * sectors) % sectors;
   for (const level of figure.lod) {
     const body = level.find(mesh => mesh.material.name === contract.asset.materials.skin);
-    const points = fittedPositions(body), { skinIndex, skinWeight } = body.geometry.attributes;
-    const index = (body.geometry.userData.fullIndex ?? body.geometry.index).array;
-    const corner = i => v().fromArray(points, 3 * i).sub(origin).multiplyScalar(1000).sub(centre);
-    // The share of a vertex that does not turn with the head.
-    const slack = i => {
-      let held = 0;
-      for (let k = 0; k < 4; k++) if (skinIndex.getComponent(i, k) === head) held += skinWeight.getComponent(i, k);
-      return 1 - held;
-    };
-    for (let k = 0; k < index.length; k += 3) {
-      const [a, b, c] = [index[k], index[k + 1], index[k + 2]].map(corner);
-      if ([a, b, c].some(p => p.y < -135 || abs(p.x) > 135 || abs(p.z) > 150)) continue;
-      const free = max(slack(index[k]), slack(index[k + 1]), slack(index[k + 2]));
-      const n = ceil(max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 1.4);
-      for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
-        q.copy(a).multiplyScalar(i / n).addScaledVector(b, j / n).addScaledVector(c, (n - i - j) / n).divide(radii);
-        const reach = q.length(), at = cell(q.divideScalar(reach));
-        table[at] = max(table[at], reach);
-        inner[at] = min(inner[at], reach);
-        loose[at] = max(loose[at], free);
-      }
-    }
+    sampleSkin(figure, body, fit, { spacing: figure.quality === 'low' ? 2.4 : 1.4, below: 135, aside: 135, away: 150 }, (x, y, z, free) => {
+      const reach = sqrt(x * x + y * y + z * z), at = cell(x / reach, y / reach, z / reach);
+      if (reach > table[at]) table[at] = reach;
+      if (reach < inner[at]) inner[at] = reach;
+      if (free > loose[at]) loose[at] = free;
+    });
   }
   // Very near the pole the angular cells are narrower than the mesh
   // sampling interval. A missed sector must not leave a dent across the

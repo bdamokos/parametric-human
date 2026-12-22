@@ -14,7 +14,7 @@ const cell = 40, bodies = new WeakMap();
 // the shoulder line.
 export function measure(figure, fit) {
   if (bodies.has(figure)) return bodies.get(figure);
-  const top = fit.centre.y + fit.radii.y, widths = [], a = v(), b = v();
+  const { origin } = fit, coarse = figure.quality === 'low', top = fit.centre.y + fit.radii.y, widths = [];
   const key = (x, y, z) => (floor(x / cell) * 512 + floor(y / cell)) * 512 + floor(z / cell);
   let ear = fit.radii.x;
   // One table of vertices with their normals per surface.
@@ -22,38 +22,55 @@ export function measure(figure, fit) {
   const layers = surfaces.map(mesh => {
     const points = restingPositions(figure, mesh), count = points.length / 3, bare = mesh.material.name === contract.asset.materials.skin, cells = new Map();
     const index = (mesh.geometry.userData.fullIndex ?? mesh.geometry.index)?.array ?? Uint32Array.from({ length: count }, (_, i) => i);
-    const at = Array.from({ length: count }, (_, i) => v().fromArray(points, 3 * i).sub(fit.origin).multiplyScalar(1000));
-    const normals = at.map(() => v(0, 0, 0));
-    for (let k = 0; k < index.length; k += 3) {
-      const corners = [index[k], index[k + 1], index[k + 2]];
-      a.subVectors(at[corners[1]], at[corners[0]]).cross(b.subVectors(at[corners[2]], at[corners[0]]));
-      for (const i of corners) normals[i].add(a);
+    const at = new Float64Array(points.length), normals = new Float64Array(points.length);
+    for (let i = 0; i < points.length; i += 3) {
+      at[i] = (points[i] - origin.x) * 1000;
+      at[i + 1] = (points[i + 1] - origin.y) * 1000;
+      at[i + 2] = (points[i + 2] - origin.z) * 1000;
     }
-    at.forEach((p, i) => {
-      if (p.y > top - 105 || p.y < top - 800 || abs(p.x) > 240) return;
-      if (bare && p.y > top - 185) ear = max(ear, abs(p.x));
-      if (p.y > top - 100) return;
-      const band = floor((top - p.y) / 10), n = normals[i].normalize(), id = key(p.x, p.y, p.z);
-      if (bare) widths[band] = max(widths[band] ?? 0, abs(p.x));
-      if (!cells.has(id)) cells.set(id, []);
-      cells.get(id).push(p.x, p.y, p.z, n.x, n.y, n.z);
-    });
-    // Fill large faces, or the surface between their corners goes unseen.
-    const q = v(), n = v(), spacing = 11;
+    const outside = i => at[i + 1] > top - 90 || at[i + 1] < top - 820 || abs(at[i]) > 260;
     for (let k = 0; k < index.length; k += 3) {
-      const ids = [index[k], index[k + 1], index[k + 2]], [i, j, l] = ids.map(id => at[id]);
-      if (i.y > top - 100 || i.y < top - 800 || abs(i.x) > 240) continue;
-      const parts = Math.ceil(max(i.distanceTo(j), j.distanceTo(l), l.distanceTo(i)) / spacing);
+      const i = 3 * index[k], j = 3 * index[k + 1], l = 3 * index[k + 2];
+      if (outside(i) && outside(j) && outside(l)) continue;
+      const ux = at[j] - at[i], uy = at[j + 1] - at[i + 1], uz = at[j + 2] - at[i + 2], wx = at[l] - at[i], wy = at[l + 1] - at[i + 1], wz = at[l + 2] - at[i + 2];
+      const x = uy * wz - uz * wy, y = uz * wx - ux * wz, z = ux * wy - uy * wx;
+      for (const o of [i, j, l]) {
+        normals[o] += x;
+        normals[o + 1] += y;
+        normals[o + 2] += z;
+      }
+    }
+    const add = (x, y, z, nx, ny, nz) => {
+      const id = key(x, y, z), long = sqrt(nx * nx + ny * ny + nz * nz) || 1, list = cells.get(id);
+      if (list) list.push(x, y, z, nx / long, ny / long, nz / long);
+      else cells.set(id, [x, y, z, nx / long, ny / long, nz / long]);
+    };
+    for (let i = 0; i < at.length; i += 3) {
+      const x = at[i], y = at[i + 1];
+      if (y > top - 105 || y < top - 800 || abs(x) > 240) continue;
+      if (bare) {
+        const band = floor((top - y) / 10);
+        if (y > top - 185) ear = max(ear, abs(x));
+        widths[band] = max(widths[band] ?? 0, abs(x));
+      }
+      add(x, y, at[i + 2], normals[i], normals[i + 1], normals[i + 2]);
+    }
+    // Fill large faces, or the surface between their corners goes unseen.
+    const spacing = coarse ? 17 : 11, apart = (a, b) => sqrt((at[a] - at[b]) ** 2 + (at[a + 1] - at[b + 1]) ** 2 + (at[a + 2] - at[b + 2]) ** 2);
+    for (let k = 0; k < index.length; k += 3) {
+      const i = 3 * index[k], j = 3 * index[k + 1], l = 3 * index[k + 2];
+      if (at[i + 1] > top - 100 || at[i + 1] < top - 800 || abs(at[i]) > 240) continue;
+      const parts = Math.ceil(max(apart(i, j), apart(j, l), apart(l, i)) / spacing);
+      if (parts < 2) continue;
+      for (const o of [i, j, l]) {
+        const long = sqrt(normals[o] ** 2 + normals[o + 1] ** 2 + normals[o + 2] ** 2);
+        // The longer sum of a corner would outweigh the others.
+        if (long > 1.001) for (let m = o; m < o + 3; m++) normals[m] /= long;
+      }
       for (let s = 0; s <= parts; s++) for (let t = 0; t <= parts - s; t++) {
         if (max(s, t, parts - s - t) === parts) continue;
-        const weights = [s / parts, t / parts, 1 - (s + t) / parts];
-        q.set(0, 0, 0);
-        n.set(0, 0, 0);
-        ids.forEach((id, m) => { q.addScaledVector(at[id], weights[m]); n.addScaledVector(normals[id], weights[m]); });
-        n.normalize();
-        const cell = key(q.x, q.y, q.z);
-        if (!cells.has(cell)) cells.set(cell, []);
-        cells.get(cell).push(q.x, q.y, q.z, n.x, n.y, n.z);
+        const u = s / parts, w = t / parts, r = 1 - (s + t) / parts, mix = (list, m) => u * list[i + m] + w * list[j + m] + r * list[l + m];
+        add(mix(at, 0), mix(at, 1), mix(at, 2), mix(normals, 0), mix(normals, 1), mix(normals, 2));
       }
     }
     for (const [id, list] of cells) cells.set(id, Float32Array.from(list));
@@ -92,16 +109,22 @@ export function measure(figure, fit) {
     return plane + max(0, off - 8);
   }
   // Locks lie close together, so they share the estimates of a grid.
-  const grid = 10, known = new Map();
-  function node(i, j, k) {
-    const id = (i * 512 + j) * 512 + k;
-    let d = known.get(id);
-    if (d === undefined) {
-      d = cell;
-      for (const cells of layers) d = min(d, from(cells, i * grid, j * grid, k * grid));
-      known.set(id, d);
-    }
+  // Nearly all of them lie in a box of 0.8 m around the neck.
+  const grid = coarse ? 14 : 10, half = 40, wide = 2 * half, known = new Float32Array(wide ** 3).fill(NaN), beyond = new Map();
+  const estimate = (i, j, k) => {
+    let d = cell;
+    for (const cells of layers) d = min(d, from(cells, i * grid, j * grid, k * grid));
     return d;
+  };
+  function node(i, j, k) {
+    const x = i + half, y = j + half + 20, z = k + half;
+    if (x >= 0 && x < wide && y >= 0 && y < wide && z >= 0 && z < wide) {
+      const at = (x * wide + y) * wide + z, d = known[at];
+      return d === d ? d : known[at] = estimate(i, j, k);
+    }
+    const id = (i * 512 + j) * 512 + k;
+    if (!beyond.has(id)) beyond.set(id, estimate(i, j, k));
+    return beyond.get(id);
   }
   function depth(x, y, z) {
     const i = floor(x /= grid), j = floor(y /= grid), k = floor(z /= grid), u = x - i, v = y - j, w = z - k;
@@ -145,21 +168,27 @@ export function measure(figure, fit) {
 // grid of averages. Hair that hangs free follows the spine.
 function riding(figure, fit) {
   const skin = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);
-  const points = restingPositions(figure, skin), { skinIndex, skinWeight } = skin.geometry.attributes, pitch = 16, reach = 44, n = carriers.length;
+  const points = restingPositions(figure, skin), { skinIndex, skinWeight } = skin.geometry.attributes, pitch = figure.quality === 'low' ? 24 : 16, reach = 44, n = carriers.length;
   // The arms and shoulder blades slide under the hair.
   const slots = figure.skeleton.bones.map(bone => max(0, carriers.indexOf(bone.name)));
-  const nodes = new Map(), key = (i, j, k) => (i * 512 + j) * 512 + k, p = v();
+  const nodes = new Map(), key = (i, j, k) => (i * 512 + j) * 512 + k, span = Math.ceil(reach / pitch), held = new Float32Array(n);
   for (let i = 0; i < points.length / 3; i++) {
-    p.fromArray(points, 3 * i).sub(fit.origin).multiplyScalar(1000);
-    if (p.y > -60 || p.y < -420 || abs(p.x) > 180) continue;
-    const span = Math.ceil(reach / pitch), [a, b, c] = p.toArray().map(x => Math.round(x / pitch));
-    for (let x = a - span; x <= a + span; x++) for (let y = b - span; y <= b + span; y++) for (let z = c - span; z <= c + span; z++) {
-      const d = Math.hypot(x * pitch - p.x, y * pitch - p.y, z * pitch - p.z);
-      if (d >= reach) continue;
-      const id = key(x, y, z), node = nodes.get(id) ?? new Float32Array(n + 1), w = (1 - d / reach) ** 3;
-      nodes.set(id, node);
-      for (let k = 0; k < 4; k++) node[slots[skinIndex.getComponent(i, k)]] += w * skinWeight.getComponent(i, k);
-      node[n] += w;
+    const px = (points[3 * i] - fit.origin.x) * 1000, py = (points[3 * i + 1] - fit.origin.y) * 1000, pz = (points[3 * i + 2] - fit.origin.z) * 1000;
+    if (py > -60 || py < -420 || abs(px) > 180) continue;
+    held.fill(0);
+    for (let k = 0; k < 4; k++) held[slots[skinIndex.getComponent(i, k)]] += skinWeight.getComponent(i, k);
+    const a = Math.round(px / pitch), b = Math.round(py / pitch), c = Math.round(pz / pitch);
+    for (let x = a - span; x <= a + span; x++) for (let y = b - span; y <= b + span; y++) {
+      const side = (x * pitch - px) ** 2 + (y * pitch - py) ** 2;
+      if (side < reach * reach) for (let z = c - span; z <= c + span; z++) {
+        const square = side + (z * pitch - pz) ** 2;
+        if (square >= reach * reach) continue;
+        const id = key(x, y, z), w = (1 - sqrt(square) / reach) ** 3;
+        let node = nodes.get(id);
+        if (!node) nodes.set(id, node = new Float32Array(n + 1));
+        for (let k = 0; k < n; k++) node[k] += w * held[k];
+        node[n] += w;
+      }
     }
   }
   for (const node of nodes.values()) {
