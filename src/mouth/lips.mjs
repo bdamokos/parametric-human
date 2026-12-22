@@ -12,7 +12,7 @@ const COLUMNS = 17, ROWS = [-14, -11, -8.5, -6.5, -5, -3.5, -2.2, -1, 0, 1, 2.2,
 const K = ROWS.length, REACH = 60, SPAN = 60;
 export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
 const SKIN = .25;   // Clearance to the teeth.
-const PRESS = [.25, .9]; // Closed lips overlap by this much at each level of detail.
+const PRESS = [.25, 1.2]; // Closed lips overlap by this much at each level of detail.
 const CLING = 1.1;  // Moist lips part only beyond this gap.
 const STRETCH = 15; // The longest gap that lips can close.
 const UPPER_SHARE = .3;

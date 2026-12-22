@@ -95,7 +95,7 @@ Mouth gestures of signed languages combine the same parts. Try puffed cheeks for
 After the weights are set, the runtime looks at the drawn lips in 17 columns from corner to corner. It moves them by the smallest amount that keeps these rules.
 
 - Lips lie in front of the teeth of both jaws.
-- Closed lips overlap by a tenth of a millimetre, so nothing shows between them. Moist lips part once the gap passes about one millimetre.
+- Closed lips overlap by a quarter of a millimetre, so nothing shows between them. Moist lips part once the gap passes about one millimetre.
 - A tucked lower lip rises or sinks until it touches the edges of the upper teeth.
 - The tongue stays between the palate, the teeth and the floor.
 

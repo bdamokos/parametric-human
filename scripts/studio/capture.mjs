@@ -90,7 +90,8 @@ function capture(name, family, recipe, settings = {}) {
       }
     }
     const indices = g.index ? Array.from(g.index.array) : Array.from({ length: positions.length / 3 }, (_, i) => i);
-    const surface = { positions, indices, colors, material: m.name, rgb: m.color.toArray(), rough: m.roughness, metal: m.metalness };
+    const surface = { positions, indices, colors, material: m.name, rgb: m.color.toArray(), rough: m.roughness, metal: m.metalness,
+      film: mesh.userData.film?.surface };
     if (m.map) {
       surface.maps = { color: save(m.map), normal: save(m.normalMap), rough: save(m.roughnessMap),
         srgb: m.map.colorSpace === 'srgb', alpha: m.transparent, cutoff: m.alphaTest,

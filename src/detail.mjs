@@ -44,7 +44,7 @@ export function skinMaterial(source, detail) {
 const wet = {
   Human_teeth: { roughness: .3, ior: 1.6, clearcoat: .7, clearcoatRoughness: .08 },
   Human_gums: { roughness: .42, ior: 1.4, clearcoat: .8, clearcoatRoughness: .14 },
-  Human_tongue: { roughness: .5, ior: 1.4, clearcoat: .55, clearcoatRoughness: .24 },
+  Human_tongue: { roughness: .5, ior: 1.4, clearcoat: .32, clearcoatRoughness: .3 },
   Human_throat: { roughness: .45, ior: 1.4, clearcoat: .7, clearcoatRoughness: .2 },
 };
 
