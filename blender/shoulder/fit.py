@@ -22,12 +22,18 @@ PARTS = ('trunk', 'clavicle', 'scapula', 'upperarm_half', 'upperarm_twist_01', '
 LEADS = ('spine_03', 'clavicle_l', 'scapula_l', 'upperarm_half_l', 'upperarm_twist_01_l', 'upperarm_twist_02_l', 'upperarm_l')
 FAMILIES = ('female', 'male')
 NEIGHBOURS, SMOOTH, STAY = 2.5, 1.5, .05  # against the squared distance in mm
-DEPTH, PRESSURE, ROUNDS = .002, .012, 30  # of the unfolding
+DEPTH, PRESSURE, ROUNDS, PLAIN = .002, .012, 30, 10  # of the unfolding
 
 
 def smooth(a, b, x):
     t = np.clip((x-a)/(b-a), 0, 1)
     return t*t*(3-2*t)
+
+
+def common(pose):
+    """How much a fold counts: most in a plain raise forwards or sideways, least with extra twist."""
+    raised, aside, twist = pose[:3]
+    return 1 if twist else PLAIN if raised == 0 or raised > 0 and 0 <= aside <= 13 else 3
 
 
 def parts_of(names, matrix):
@@ -171,17 +177,19 @@ def main(folder, out):
         normals = vertex_normals(skin[vertices], triangles)
         trials += [(name, pose, m[:, :, :3], normals, np.einsum('jab,nb->nja', m, homogeneous).astype(np.float32)) for m, pose in zip(transforms, poses)]
     best = None
-    for turn in range(ROUNDS+1):
-        folded = {}
+    for turn in range(2*ROUNDS):
+        folded, score = {}, 0
         for name, pose, rotation, normals, moved in trials:
             x = np.einsum('nj,nja->na', w, moved)
             hit = crossings(x, patch)
             # An arm pressed into the chest is contact, not a fold.
             middle = place[patch].mean(axis=1)
             hit = hit[np.linalg.norm(middle[hit[:, 0]]-middle[hit[:, 1]], axis=1) < .06]
-            if not len(hit):
+            # The last rounds are for the plain raises alone, with growing pressure.
+            if not len(hit) or turn > ROUNDS and common(pose) < PLAIN:
                 continue
             folded[name, *np.round(pose).astype(int).tolist()] = len(hit)
+            score += common(pose)*len(hit)
             # Both sides of the fold back into their own body and take their neighbours along.
             mark = np.zeros(n)
             mark[np.unique(patch[hit])] = 1
@@ -191,14 +199,13 @@ def main(folder, out):
             outward = np.einsum('nj,jab,nb->na', w[v], rotation, normals[v])
             outward /= np.linalg.norm(outward, axis=1)[:, None]+1e-9
             goal = x[v]-DEPTH*mark[v, None]*outward
-            # Poses without extra twist are the common ones.
             d = (moved[v]-goal[:, None])*1e3
-            push[v] += (3 if pose[2] == 0 else 1)*PRESSURE*samples*mark[v, None, None]*np.einsum('nja,nka->njk', d, d)
+            push[v] += common(pose)*max(1, turn-ROUNDS)*PRESSURE*samples*mark[v, None, None]*np.einsum('nja,nka->njk', d, d)
         total = sum(folded.values())
-        print(f'round {turn}: {total} faces cross in {len(folded)} of {len(trials)} poses', sorted(folded.items(), key=lambda f: -f[1])[:4], flush=True)
-        if best is None or total < best[0]:
-            best = total, w, turn
-        if not total or turn-best[2] > 8:
+        print(f'round {turn}: score {score}, {total} faces cross in {len(folded)} of {len(trials)} poses', sorted(folded.items(), key=lambda f: -f[1])[:4], flush=True)
+        if best is None or score < best[0] or turn == ROUNDS+1:
+            best = score, w, turn
+        if not total or turn > ROUNDS and turn-best[2] > 8:
             break
         w = sparse(solve(w, 80), 60)
     w = best[1]
