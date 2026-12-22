@@ -199,7 +199,8 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       const far = ring.at(-1)[0] * 1.001 + 1e-9, begin = w.length;
       let total = 0, h = 0, inside = 0, loose = 0;
       for (const [d, n] of ring) { const e = (1 - d / far) ** 2; near.push(3 * n); w.push(e); total += e; h += e * hold[n]; }
-      if (h / total > .999) { near.length = w.length = begin; continue; }
+      // Past the end of the net the nearest stitch is one that never moves.
+      if (h / total > .999 || hold[o / 3] > .999) { near.length = w.length = begin; continue; }
       const lay = new Vector3();
       for (let e = begin; e < w.length; e++) {
         const k = near[e];
