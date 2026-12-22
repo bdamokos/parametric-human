@@ -54,6 +54,7 @@
   "sideEffects": false,
   "scripts": {
     "contract": "node scripts/make-contract.mjs",
+    "handshapes": "node scripts/prepare-handshapes.mjs build",
     "test": "node --test --test-concurrency=3 tests/*.test.mjs",
     "build:bases": "blender --background --disable-autoexec --python-exit-code 1 --python blender/build_base.py -- --out build",
     "verify:bases": "blender --background --disable-autoexec --python-exit-code 1 --python blender/verify_base.py -- build"

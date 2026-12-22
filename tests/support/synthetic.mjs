@@ -22,6 +22,7 @@ function jointPositions() {
     for (const [name, [lift, z]] of Object.entries(fingers)) for (let i = 1; i <= 3; i++) {
       at[name + '_0' + i + '_' + s] = [(.56 + .025 * i) * k, 1.04 - .022 * i + lift, .05 + z];
     }
+    for (const name of ['ring', 'pinky']) at[name + '_metacarpal_' + s] = [.55 * k, 1.045, .05 + .6 * fingers[name][1]];
   }
   for (const [name, { follows }] of Object.entries(helpers)) at[name] = at[follows];
   return Object.fromEntries(Object.entries(at).map(([name, p]) => [name, new Vector3(...p)]));

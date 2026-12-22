@@ -57,10 +57,12 @@ export default {
       "middle_01_l": "hand_l",
       "middle_02_l": "middle_01_l",
       "middle_03_l": "middle_02_l",
-      "ring_01_l": "hand_l",
+      "ring_metacarpal_l": "hand_l",
+      "ring_01_l": "ring_metacarpal_l",
       "ring_02_l": "ring_01_l",
       "ring_03_l": "ring_02_l",
-      "pinky_01_l": "hand_l",
+      "pinky_metacarpal_l": "hand_l",
+      "pinky_01_l": "pinky_metacarpal_l",
       "pinky_02_l": "pinky_01_l",
       "pinky_03_l": "pinky_02_l",
       "thigh_l": "pelvis",
@@ -80,10 +82,12 @@ export default {
       "middle_01_r": "hand_r",
       "middle_02_r": "middle_01_r",
       "middle_03_r": "middle_02_r",
-      "ring_01_r": "hand_r",
+      "ring_metacarpal_r": "hand_r",
+      "ring_01_r": "ring_metacarpal_r",
       "ring_02_r": "ring_01_r",
       "ring_03_r": "ring_02_r",
-      "pinky_01_r": "hand_r",
+      "pinky_metacarpal_r": "hand_r",
+      "pinky_01_r": "pinky_metacarpal_r",
       "pinky_02_r": "pinky_01_r",
       "pinky_03_r": "pinky_02_r",
       "thigh_r": "pelvis",
@@ -123,6 +127,102 @@ export default {
         "follows": "upperarm_r",
         "share": 0.5,
         "includeTwist": true
+      },
+      "index_01_half_l": {
+        "parent": "hand_l",
+        "follows": "index_01_l",
+        "share": 0.5,
+        "includeTwist": true
+      },
+      "index_01_half_r": {
+        "parent": "hand_r",
+        "follows": "index_01_r",
+        "share": 0.5,
+        "includeTwist": true
+      },
+      "index_02_half_l": {
+        "parent": "index_01_l",
+        "follows": "index_02_l",
+        "share": 0.5,
+        "includeTwist": true
+      },
+      "index_02_half_r": {
+        "parent": "index_01_r",
+        "follows": "index_02_r",
+        "share": 0.5,
+        "includeTwist": true
+      },
+      "middle_01_half_l": {
+        "parent": "hand_l",
+        "follows": "middle_01_l",
+        "share": 0.5,
+        "includeTwist": true
+      },
+      "middle_01_half_r": {
+        "parent": "hand_r",
+        "follows": "middle_01_r",
+        "share": 0.5,
+        "includeTwist": true
+      },
+      "middle_02_half_l": {
+        "parent": "middle_01_l",
+        "follows": "middle_02_l",
+        "share": 0.5,
+        "includeTwist": true
+      },
+      "middle_02_half_r": {
+        "parent": "middle_01_r",
+        "follows": "middle_02_r",
+        "share": 0.5,
+        "includeTwist": true
+      },
+      "ring_01_half_l": {
+        "parent": "ring_metacarpal_l",
+        "follows": "ring_01_l",
+        "share": 0.5,
+        "includeTwist": true
+      },
+      "ring_01_half_r": {
+        "parent": "ring_metacarpal_r",
+        "follows": "ring_01_r",
+        "share": 0.5,
+        "includeTwist": true
+      },
+      "ring_02_half_l": {
+        "parent": "ring_01_l",
+        "follows": "ring_02_l",
+        "share": 0.5,
+        "includeTwist": true
+      },
+      "ring_02_half_r": {
+        "parent": "ring_01_r",
+        "follows": "ring_02_r",
+        "share": 0.5,
+        "includeTwist": true
+      },
+      "pinky_01_half_l": {
+        "parent": "pinky_metacarpal_l",
+        "follows": "pinky_01_l",
+        "share": 0.5,
+        "includeTwist": true
+      },
+      "pinky_01_half_r": {
+        "parent": "pinky_metacarpal_r",
+        "follows": "pinky_01_r",
+        "share": 0.5,
+        "includeTwist": true
+      },
+      "pinky_02_half_l": {
+        "parent": "pinky_01_l",
+        "follows": "pinky_02_l",
+        "share": 0.5,
+        "includeTwist": true
+      },
+      "pinky_02_half_r": {
+        "parent": "pinky_01_r",
+        "follows": "pinky_02_r",
+        "share": 0.5,
+        "includeTwist": true
       }
     },
     "gazePivots": {
@@ -135,7 +235,7 @@ export default {
         "axis": "+Y"
       }
     },
-    "count": 61,
+    "count": 81,
     "maxInfluences": 4
   },
   "pose": {
@@ -376,28 +476,28 @@ export default {
       "bone": "index_01_l",
       "from": "index_01_l",
       "to": "index_02_l",
-      "share": 0.55,
+      "share": 0.73,
       "axis": "limb"
     },
     "finger_middle_l": {
       "bone": "middle_01_l",
       "from": "middle_01_l",
       "to": "middle_02_l",
-      "share": 0.55,
+      "share": 0.69,
       "axis": "limb"
     },
     "finger_ring_l": {
       "bone": "ring_01_l",
       "from": "ring_01_l",
       "to": "ring_02_l",
-      "share": 0.55,
+      "share": 0.7,
       "axis": "limb"
     },
     "finger_pinky_l": {
       "bone": "pinky_01_l",
       "from": "pinky_01_l",
       "to": "pinky_02_l",
-      "share": 0.55,
+      "share": 0.74,
       "axis": "limb"
     },
     "finger_thumb_r": {
@@ -411,28 +511,28 @@ export default {
       "bone": "index_01_r",
       "from": "index_01_r",
       "to": "index_02_r",
-      "share": 0.55,
+      "share": 0.73,
       "axis": "limb"
     },
     "finger_middle_r": {
       "bone": "middle_01_r",
       "from": "middle_01_r",
       "to": "middle_02_r",
-      "share": 0.55,
+      "share": 0.69,
       "axis": "limb"
     },
     "finger_ring_r": {
       "bone": "ring_01_r",
       "from": "ring_01_r",
       "to": "ring_02_r",
-      "share": 0.55,
+      "share": 0.7,
       "axis": "limb"
     },
     "finger_pinky_r": {
       "bone": "pinky_01_r",
       "from": "pinky_01_r",
       "to": "pinky_02_r",
-      "share": 0.55,
+      "share": 0.74,
       "axis": "limb"
     },
     "chest": {

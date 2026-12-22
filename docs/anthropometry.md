@@ -23,7 +23,7 @@ The builder reads fixed lengths in metres from each variant’s `proportions` in
 | Shoulder joint below the acromion | 33.9 | 34.6 | de Leva 33.7 and 34.5, scaled by stature |
 | Half the breadth between the acromia | 190.9 | 206.3 | ANSUR II regression on stature |
 
-Both bases use ANSUR II hand lengths. Its female sample includes 975 direct measurements, compared with 15 in de Leva’s estimate of 170.1 mm.
+The joints inside the hand follow [their own proportions](hands.md#proportions). Both bases use ANSUR II hand lengths. Its female sample includes 975 direct measurements, compared with 15 in de Leva’s estimate of 170.1 mm.
 
 ## Result
 
@@ -57,4 +57,3 @@ Survey columns give the mean ± one standard deviation as a fraction of stature.
 
 - The male base’s span exceeds the survey mean by 2.9% of stature. The rig omits shoulder blade retraction during arm extension.
 - The female thigh is closer to the survey mean than to de Leva’s 368.5 mm. The male lower leg measures 439 mm, close to de Leva’s 441 mm at this stature and 1.9 standard deviations above the survey mean.
-- Knuckle pivots sit 1–2 cm beyond the anatomical joints, at the base of the free fingers. Total hand length is unchanged.

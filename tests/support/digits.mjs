@@ -1,0 +1,64 @@
+// How deep the digits of one hand run into each other, in metres, without an
+// upper limit. Every vertex beyond the first joint of one digit is measured
+// against the nearest skin of the others.
+import { Vector3 } from 'three';
+import { DIGITS } from '../../src/shared/hand-model.mjs';
+import { handSkin, poseSkin } from '../../src/solvers/hand-contact.mjs';
+
+const a = new Vector3(), b = new Vector3(), c = new Vector3(), ab = new Vector3(), ac = new Vector3(), ap = new Vector3(), q = new Vector3();
+
+// Nearest point of a triangle. Christer Ericson, Real-Time Collision Detection, 5.1.5.
+function nearest(p) {
+  ab.subVectors(b, a);
+  ac.subVectors(c, a);
+  ap.subVectors(p, a);
+  const d1 = ab.dot(ap), d2 = ac.dot(ap);
+  if (d1 <= 0 && d2 <= 0) return q.copy(a);
+  ap.subVectors(p, b);
+  const d3 = ab.dot(ap), d4 = ac.dot(ap);
+  if (d3 >= 0 && d4 <= d3) return q.copy(b);
+  const vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) return q.copy(a).addScaledVector(ab, d1 / (d1 - d3));
+  ap.subVectors(p, c);
+  const d5 = ab.dot(ap), d6 = ac.dot(ap);
+  if (d6 >= 0 && d5 <= d6) return q.copy(c);
+  const vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) return q.copy(a).addScaledVector(ac, d2 / (d2 - d6));
+  const va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 >= d3 && d5 >= d6) return q.copy(b).addScaledVector(c.clone().sub(b), (d4 - d3) / (d4 - d3 + d5 - d6));
+  const w = 1 / (va + vb + vc);
+  return q.copy(a).addScaledVector(ab, vb * w).addScaledVector(ac, vc * w);
+}
+
+export function digitDepth(skeleton, side) {
+  const skin = handSkin(skeleton, side), { faces, region, posed, members, outer } = skin, worst = { depth: 0, pair: null };
+  poseSkin(skin, skin.model.measure());
+  const normals = Array.from({ length: skin.count }, () => new Vector3()), centre = new Vector3(), p = new Vector3();
+  const load = f => [a, b, c].forEach((v, k) => v.fromArray(posed, 3 * f[k]));
+  for (const f of faces) {
+    load(f);
+    ab.subVectors(b, a).cross(ac.subVectors(c, a));
+    for (const i of f) normals[i].add(ab);
+  }
+  for (const n of normals) n.normalize();
+  for (let d = 0; d < 5; d++) {
+    const own = faces.filter(f => f.every(i => region[i] === d));
+    // Where the digit joins the palm its skin is open, and inside means nothing.
+    const rim = new Set(members[d].filter(i => skin.fans[i].some(f => faces[f].some(j => region[j] !== d))));
+    for (let e = 0; e < 5; e++) if (e !== d) for (const i of outer[e]) {
+      p.fromArray(posed, 3 * i);
+      let best = Infinity, depth = 0;
+      for (const f of own) {
+        load(f);
+        if (centre.copy(a).distanceTo(p) > best + .02) continue;
+        const distance = nearest(p).distanceTo(p);
+        if (distance >= best) continue;
+        best = distance;
+        const inside = f.some(j => rim.has(j)) ? 0 : Math.max(...f.map(j => ap.subVectors(q, p).dot(normals[j])));
+        depth = inside > 0 && f.every(j => ap.subVectors(q, p).dot(normals[j]) > 0) ? distance : 0;
+      }
+      if (depth > worst.depth) Object.assign(worst, { depth, pair: DIGITS[e] + ' in ' + DIGITS[d] });
+    }
+  }
+  return worst;
+}
