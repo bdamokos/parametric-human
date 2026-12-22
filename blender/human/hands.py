@@ -15,11 +15,13 @@ CUPPED = ('ring', 'pinky')
 KNUCKLE = dict(index=.468, middle=.455, ring=.433, pinky=.414)
 # Knuckle below the skin on the back of the hand, over H.
 DEPTH = dict(index=.057, middle=.060, ring=.055, pinky=.049)
+# The outer knuckles sit a little wide of the line of their fingers, over W.
+WIDE = dict(index=0, middle=0, ring=-.012, pinky=-.024)
 # Metacarpal length over H, for the two that move.
 METACARPAL = dict(ring=.305, pinky=.283)
 # Base of each finger ray in the palm, for the weights. (radial W, palmar H, distal H)
 RAY = dict(index=(.13, -.02, .11), middle=(0, -.02, .11), ring=(-.13, -.02, .11), pinky=(-.21, 0, .11))
-THUMB_BASE = (.350, -.016, .110)
+THUMB_BASE = (.390, .022, .102)
 
 
 def cube(digit, end):
@@ -70,7 +72,7 @@ class Hand:
                 # Walk back along the finger to the measured distance, then
                 # set the depth from the skin over the knuckle.
                 reach = np.sqrt((KNUCKLE[digit]*H)**2-point[0]**2-point[1]**2)
-                point = np.array([first[0]+away[0]*(reach-first[2])/away[2], point[1], reach])
+                point = np.array([first[0]+away[0]*(reach-first[2])/away[2]+WIDE[digit]*self.W, point[1], reach])
                 point[1] = self.back(point[0], point[2])+DEPTH[digit]*H
             if digit == 'middle':
                 # The hand axis runs through this joint.

@@ -336,7 +336,7 @@ function cameraGrip(ctx, side, goal) {
       .addScaledVector(axis(0, 0, 1), z);
   const knuckle = filming
     ? local(half + 0.0226, phone.width / 2 - 0.002, -0.0118)
-    : local(half + 0.0226, phone.width / 2 + 0.0005, s < 0 ? 0 : -0.0015);
+    : local(half + 0.0202, phone.width / 2 + 0.0005, s < 0 ? -0.0009 : -0.0024);
   const position = knuckle.clone().addScaledVector(dir, -size);
   let arm;
   for (let i = 0; i < 3; i++) {
