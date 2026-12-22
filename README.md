@@ -6,7 +6,7 @@ Build, dress and pose adult figures in Three.js. Generate the `female` and `male
 
 [Quickstart](#quickstart) · [API contract](CONTRACT.md) · [Solvers](docs/solvers.md) · [Rendering the gallery](docs/studio.md) · [Licences](#licences)
 
-Both bases share an 81-joint rig, 12 body and face controls, 28 expression targets and 20 attachment sockets. The assembler fits clothes and accessories to each body shape.
+Both bases share an 86-joint rig, 12 body and face controls, 36 expression targets and 20 attachment sockets. The assembler fits clothes and accessories to each body shape.
 
 ## Quickstart
 
@@ -19,7 +19,7 @@ npm ci
 export MPFB_ASSETS_DIR=/path/to/system-assets
 npm run build:bases
 npm run verify:bases
-HUMAN_BASES=build npm test
+npm run test:all -- --bases build
 ```
 
 For an untextured build, skip the asset download and use `npm run build:bases -- --quality low`.
@@ -61,9 +61,9 @@ In a browser, import `GLTFLoader` from `three/addons/loaders/GLTFLoader.js`. Pas
 
 | `quality` | Builder | Three.js defaults |
 | --- | --- | --- |
-| `low` | Geometry and vertex colours, no system pack needed | LOD1, solid hair, plain fabric, lightweight moving pupils |
-| `standard` | 2K skin maps, UVs and facial features | LOD0, strand cards, woven cloth, cornea, iris and wet lid margins |
-| `studio` | 4K skin maps and larger facial textures | LOD0 with curved subdivision, skin backlighting, lash and brow fibres, denser hair and [XPBD cloth](docs/drape.md) |
+| `low` | Geometry and vertex colours, no system pack needed | LOD1, solid hair, plain fabric, moving eyes behind sliding lids |
+| `standard` | 2K skin maps, UVs and facial features | LOD0, strand cards, woven cloth, refracting eyes with a tear film, single lashes and brow hairs |
+| `studio` | 4K skin maps and larger facial textures | LOD0 with curved subdivision, skin backlighting, denser lashes, brows and strands, and [XPBD cloth](docs/drape.md) |
 
 The recipe inherits the builder's `--quality` setting. Override individual [rendering options](CONTRACT.md#quality) with `detail`, or switch to the lighter mesh with `human.setLOD(1)`. The 4K maps combine resampled 2K pigment with procedurally generated relief.
 
@@ -118,7 +118,7 @@ human.setPose({
 solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 ```
 
-For [moving objects](docs/solvers.md#grips-and-loads), `solveGrip` fits opposing fingers to panels, rails and corners, while `assessLoad` checks required force and torque against adult grip strength. `planFootsteps` and `evaluateLocomotionPose` drive biomechanical walking; `planSitToStand` handles chair transfers; `solveWholeBodyReach` recruits the spine and legs when arms fall short.
+[Hands](docs/hands.md) fold and spread like measured adult hands. For [moving objects](docs/solvers.md#grips-and-loads), `solveGrip` fits opposing fingers to panels, rails and corners, while `assessLoad` checks required force and torque against adult grip strength. `planFootsteps` and `evaluateLocomotionPose` drive biomechanical walking; `planSitToStand` handles chair transfers; `solveWholeBodyReach` recruits the spine and legs when arms fall short.
 
 When posing a dressed figure, free arms automatically clear the body and layered outerwear (explicit arm controls take precedence), trousers break over footwear, and bent sleeves crease at the elbow. For secondary motion each frame, step [hair physics](docs/hair-physics.md) (`createHairPhysics`, including body and worn-item collision) and [garment motion](docs/drape.md) (`createGarmentMotion`). After custom limb solvers, call `createHelperDriver(human)()`.
 
@@ -141,11 +141,11 @@ Set [`build`, `age` and `stature`](CONTRACT.md#families) independently. `human.s
 | LOD0 | 26,756 | 1,664 | 28,420 |
 | LOD1 | 14,448 | 512 | 14,960 |
 
-Textured bases add 8,512 triangles at LOD0 for brows, lashes, teeth, tongue and throat. Studio subdivision splits each visible LOD0 body triangle into four. Contact measurements always use LOD0.
+Textured bases add 17,064 triangles at LOD0 for brows, lashes, teeth, gums, tongue and throat. Studio subdivision splits each visible LOD0 body triangle into four. Contact measurements always use LOD0.
 
 ## Expression and gaze
 
-![Neutral face, 28 isolated morphs, a gaze target and five samples from the expression engine](docs/media/expressions.webp)
+![Neutral face, isolated morphs, a gaze target and five samples from the expression engine](docs/media/expressions.webp)
 
 The [expression engine](docs/facial-expression.md) blends 22 FACS-inspired channels with appraisal and social masking. The last two panels above show a transition from worry to a polite smile at 0.50 and 1.52 seconds; the snippet below reproduces the second.
 
@@ -166,26 +166,21 @@ const frame = idle.sample(seconds, { face, pose: {
 human.setPose({ ...frame.pose, pupilSize: .45 });
 ```
 
-[Ocular gaze](docs/ocular-gaze.md) coordinates eye and head movement, tracks moving targets, holds gaze steady while walking or reclining, and adds reading scans, gaze-evoked blinks and light-reactive pupils. [Idle life](docs/life.md) layers breathing, spontaneous blinks, weight shifts and soft-tissue motion.
+[Mouth and tongue](docs/mouth.md) shape 15 speech sounds that blend with emotion, and lips close on the real teeth of each face. [Ocular gaze](docs/ocular-gaze.md) coordinates eye and head movement, tracks moving targets, holds gaze steady while walking or reclining, and adds reading scans, gaze-evoked blinks and light-reactive pupils. [Idle life](docs/life.md) layers breathing, spontaneous blinks, weight shifts and soft-tissue motion.
 
-![The same eye with pupil radius at 22, 45 and 72 percent of iris radius](docs/media/optics.webp)
+![The same eye with the pupil at 22, 45 and 72 percent of the visible iris](docs/media/optics.webp)
 
-[`pupilSize`](docs/optics.md) sets the ratio of pupil radius to iris radius before refraction.
+[`pupilSize`](docs/optics.md) sets how much of the visible iris the pupil fills, as seen from the front.
 
 ## Verification
 
-Run `npm test` without generated models, or use both bases for the [extended checks](docs/building.md#verification).
-
-```bash
-HUMAN_BASES=build HUMAN_SWEEP=1 npm test
-```
+`npm test` takes under a minute and needs no generated models. `npm run test:changed -- --bases build` runs what your edit can break. [Testing](docs/testing.md) explains the full run.
 
 ## Limits
 
 - Seated jackets and skirts can still clip or bunch, and stepping multiple garment layers is slow ([#52](https://github.com/bdamokos/parametric-human/issues/52)).
 - Hair can crease on sharp turns or move as a stiff sheet over backpacks, and short-cut hairlines can look abrupt ([#50](https://github.com/bdamokos/parametric-human/issues/50), [#51](https://github.com/bdamokos/parametric-human/issues/51), [#60](https://github.com/bdamokos/parametric-human/issues/60)).
 - Hands can touch clothing during chair transfers, and deep armpit folds or strong overhead arm twists can deform poorly ([#63](https://github.com/bdamokos/parametric-human/issues/63), [#64](https://github.com/bdamokos/parametric-human/issues/64), [#68](https://github.com/bdamokos/parametric-human/issues/68)).
-- Extreme expression blends can clip the eyelids ([#65](https://github.com/bdamokos/parametric-human/issues/65)). See [lid clearance measurements](docs/optics.md#lid-clearance).
 
 ## Extending the library
 

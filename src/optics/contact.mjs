@@ -1,4 +1,5 @@
 import { MathUtils, Triangle, Vector3 } from 'three';
+import { upload } from '../shared/upload.mjs';
 import { sourceFaces } from './lidline.mjs';
 import { COLUMNS } from './material.mjs';
 import { angle, sine } from './series.mjs';
@@ -697,9 +698,7 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
       if (geometry.attributes[key] !== own[key]) geometry.setAttribute(key, own[key]);
       if (!fresh) continue;
       // Somebody else may have moved other parts of a buffer that they lent.
-      own[key].clearUpdateRanges();
-      if (!lent[key]) for (const [start, count] of ranges) own[key].addUpdateRange(start, count);
-      own[key].needsUpdate = true;
+      upload(own[key], lent[key] ? null : ranges);
     }
   }
   // True if anything that shapes the lids of this eye is new.
