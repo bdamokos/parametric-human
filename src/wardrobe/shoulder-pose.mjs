@@ -27,21 +27,24 @@ export function shoulderPose({ bones, skeleton }, side) {
   const m = new Matrix4(), n = new Matrix4(), turn = new Quaternion(), swing = new Quaternion(), d = new Vector3();
   const deform = (b, out) => out.multiplyMatrices(skeleton.bones[b].matrixWorld, skeleton.boneInverses[b]);
 
+  // Rounded, so that a figure folds its cloth alike wherever it stands.
+  function place(turn, out) {
+    d.copy(along).applyQuaternion(turn);
+    const away = acos(min(1, max(-1, d.dot(centre)))), x = d.dot(right), y = d.dot(over), l = hypot(x, y) || 1;
+    swing.setFromUnitVectors(centre, d).multiply(base).invert().multiply(turn);
+    const twist = 2 * atan2(swing.x * along.x + swing.y * along.y + swing.z * along.z, swing.w) / DEG;
+    out[0] = away * x / l / DEG;
+    out[1] = away * y / l / DEG;
+    out[2] = twist - 360 * Math.floor(twist / 360);
+    for (let k = 0; k < 3; k++) out[k] = round(1e3 * out[k]) / 1e3;
+    return out;
+  }
+
   return {
     joint, along,
-    // Rounded, so that a figure folds its cloth alike wherever it stands.
-    read(out) {
-      turn.setFromRotationMatrix(n.extractRotation(deform(chest, m).invert().multiply(deform(arm, n))));
-      d.copy(along).applyQuaternion(turn);
-      const away = acos(min(1, max(-1, d.dot(centre)))), x = d.dot(right), y = d.dot(over), l = hypot(x, y) || 1;
-      swing.setFromUnitVectors(centre, d).multiply(base).invert().multiply(turn);
-      const twist = 2 * atan2(swing.x * along.x + swing.y * along.y + swing.z * along.z, swing.w) / DEG;
-      out[0] = away * x / l / DEG;
-      out[1] = away * y / l / DEG;
-      out[2] = twist - 360 * Math.floor(twist / 360);
-      for (let k = 0; k < 3; k++) out[k] = round(1e3 * out[k]) / 1e3;
-      return out;
-    },
+    // Where the arm of the pattern lies, and where it is now.
+    start: place(new Quaternion(), [0, 0, 0]),
+    read: out => place(turn.setFromRotationMatrix(n.extractRotation(deform(chest, m).invert().multiply(deform(arm, n)))), out),
     // The turn of the arm out of the pattern for such coordinates.
     turn([x, y, twist]) {
       const away = min(178, hypot(x, y)) * DEG, l = hypot(x, y) || 1;

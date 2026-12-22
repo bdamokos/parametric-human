@@ -138,8 +138,9 @@ export function shoulderShell({ points, index, skin, hold, collar, body, fabric 
   }
   const { gap } = fabric, apart = (1.5 * gap) ** 2;
 
-  return function* solve(path) {
-    const now = points.slice(), home = points.slice(), last = points.slice(), old = points.slice(), speed = new Float64Array(count), normal = new Float64Array(count);
+  // Gives nothing when the sheet cannot be cleared, unless it is the last try.
+  return function* solve(path, last) {
+    const now = points.slice(), home = points.slice(), before = points.slice(), old = points.slice(), speed = new Float64Array(count), normal = new Float64Array(count);
     const wall = new Float64Array(body.points.length), out = new Float64Array(body.points.length), at = under.slice();
     const g = 4 / rate ** 2, drag = exp(-8 / rate), most = 1.2 / rate;
     let pairs = [];
@@ -192,13 +193,13 @@ export function shoulderShell({ points, index, skin, hold, collar, body, fabric 
       const falling = k >= raise, passes = falling ? 3 : 5;
       if (!falling) {
         const frames = path((k + 1) / raise);
-        last.set(home);
+        before.set(home);
         skin(frames, points, home);
         settle(home);
         body.skin(frames, body.points, wall);
         body.skin(frames, body.normals, out, true);
         for (let q = 0; q < out.length; q += 3) { const l = 1 / (hypot(out[q], out[q + 1], out[q + 2]) || 1); out[q] *= l; out[q + 1] *= l; out[q + 2] *= l; }
-        for (let i = 0; i < count; i++) now[i] += home[i] - last[i];
+        for (let i = 0; i < count; i++) now[i] += home[i] - before[i];
         face(now, index, normal);
       }
       old.set(now);
@@ -233,9 +234,10 @@ export function shoulderShell({ points, index, skin, hold, collar, body, fabric 
     // Where the pose leaves no room the sheet has gone through itself. Let the
     // slack there run out, a little further round each time, until it is clear.
     const loose = new Float64Array(size), mean = new Float64Array(count);
-    for (let round = 0; round < 24; round++) {
+    for (let round = 0; ; round++) {
       const crossed = tangled(now, index);
-      if (!crossed.size) break;
+      if (!crossed.size) return now;
+      if (round === 9) return last ? now : null;
       for (const n of crossed) loose[n] = 1;
       const share = min(.95, .75 + .02 * round);
       for (let ring = 0; ring < 2 + round; ring++) for (let n = 0; n < size; n++) for (const m of beside[n]) if (share * loose[m] > loose[n]) loose[n] = share * loose[m];
@@ -243,11 +245,10 @@ export function shoulderShell({ points, index, skin, hold, collar, body, fabric 
         mean.fill(0);
         for (let n = 0; n < size; n++) if (loose[n]) for (const m of beside[n]) for (let a = 0; a < 3; a++) mean[3 * n + a] += now[3 * m + a] / beside[n].length;
         for (let n = 0; n < size; n++) if (loose[n] && free[n]) for (let a = 0; a < 3; a++) now[3 * n + a] += .6 * loose[n] * (1 - .8 * hold[n]) * (mean[3 * n + a] - now[3 * n + a]);
-        if (pass % 3 === 2 && round < 12) clear(true, false);
+        if (pass % 3 === 2 && round !== 5 && round < 8) clear(true, false);
       }
       yield;
     }
-    return now;
   };
 }
 

@@ -1,4 +1,4 @@
-import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { MathUtils, Matrix4, Vector3 } from 'three';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { poseGrid } from '../shared/pose-grid.mjs';
 import { shoulderPose } from './shoulder-pose.mjs';
@@ -13,8 +13,12 @@ const steps = (from, to, by) => Array.from({ length: Math.round((to - from) / by
 const axes = [steps(-110, 110, 22), steps(-132, 110, 22), steps(0, 330, 30)];
 // An arm cannot cross the chest or the face any further than this, nor turn
 // out further when it is up there. A turn beyond it borrows the cloth of the
-// nearest one that can be reached.
-const reachable = ([x, y, twist]) => [min(x, 36 + .5 * (66 - y)), y, x > 40 && y > 30 && twist < 180 ? min(twist, 70) : twist];
+// nearest one that can be reached. The chart of the left arm is mirrored.
+function reachable([x, y, twist], left) {
+  const across = left ? -x : x, out = left ? (360 - twist) % 360 : twist;
+  const most = across > 0 && across + y > 60 && out < 180 ? min(out, 70) : out, reach = min(across, 36 + .5 * (66 - y));
+  return left ? [-reach, y, 360 - most] : [reach, y, most];
+}
 
 // Cloth shared by the chest and an arm turned right round vanishes in the
 // blend between the two. Let the helper that takes half of the turn carry
@@ -235,12 +239,18 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
   // What one arm moves: vertices of each mesh, and for every solved turn how
   // far each goes from its skinned place against the chest.
   function hold(side) {
-    const source = poses[side], work = net(source), at = [0, 0, 0], still = new Quaternion();
+    const source = poses[side], work = net(source), at = [0, 0, 0];
     const ties = levels.map(() => null), parts = levels.map(() => null);
     const reach = level => ties[level] ??= levels[level].map(mesh => tie(mesh, work)).filter(t => t.ids.length);
     let wanted = 0;
     const grid = poseGrid(axes, function* (corner) {
-      const turn = source.turn(reachable(corner)), shape = yield* work.solve(part => source.frames(still.clone().slerp(turn, part)));
+      // The arm goes up ahead of the body and outwards, as one lifts it.
+      const { start } = source, end = reachable(corner, !side), spin = (end[2] - start[2] + 540) % 360 - 180;
+      const way = part => source.turn([start[0] + part * (end[0] - start[0]), start[1] + part * (end[1] - start[1]), start[2] + part * spin]);
+      // Where the cloth finds no room there, take it from a little earlier.
+      let shape, far = 1;
+      while (!(shape = yield* work.solve(part => source.frames(way(part * far)), far < .75))) far -= .08;
+      const turn = way(far);
       const joints = source.frames(turn), solved = work.frame.of(shape), plain = work.frame.of(work.carry(joints, work.points, new Float64Array(shape.length))), moved = [];
       const read = level => moved[level] ??= reach(level).map(part => bake(part, solved, plain, joints, work.points));
       read(wanted);
