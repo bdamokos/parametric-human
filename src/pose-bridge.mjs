@@ -189,13 +189,7 @@ export function createPoseBridge(figure, options = {}) {
       .sub(hip.clone().multiplyScalar(root.scale.x).applyQuaternion(world));
     root.updateMatrixWorld(true);
     const hips = trunk(entry.joints?.pelvis);
-    if (entry.joints?.pelvis) {
-      // Turn the pelvis about the middle of the hip joints.
-      const { pelvis } = bones, shift = bind.pelvis.p.clone().sub(hip);
-      shift.sub(shift.clone().applyQuaternion(hips)).multiplyScalar(-root.scale.x).applyQuaternion(world);
-      pelvis.position.copy(pelvis.parent.worldToLocal(worldPoint(pelvis).add(shift)));
-      place('pelvis', hips);
-    }
+    if (entry.joints?.pelvis) place('pelvis', hips);
 
     // Reserve explicitly controlled limbs for the caller.
     const standing = contactSurfaces.has(figure.skeleton) && !entry.seat && entry.base !== 'kneel' && entry.base !== 'floor_sit';

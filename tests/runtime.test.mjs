@@ -285,3 +285,22 @@ test('the solvers drive an assembled figure', () => {
   evaluateLocomotionPose(human.skeleton, plan, plan.duration / 2);
   for (const bone of human.skeleton.bones) assert.ok(Number.isFinite(bone.quaternion.lengthSq()), bone.name);
 });
+
+test('the pelvis tilts between legs and chest that keep their directions, and the soles stay flat', t => {
+  const human = assembleHuman(syntheticHuman());
+  t.after(() => human.dispose());
+  const turn = name => human.bones[name].getWorldQuaternion(new Quaternion());
+  const still = ['thigh_l', 'foot_r', 'spine_03', 'head'];
+  human.setPose({});
+  const rest = Object.fromEntries([...still, 'pelvis', 'spine_01'].map(name => [name, turn(name)]));
+  human.setPose({ joints: { pelvis: { side: 6 } } });
+  for (const name of still) assert.ok(turn(name).angleTo(rest[name]) < 1e-6, name);
+  assert.ok(Math.abs(turn('pelvis').angleTo(rest.pelvis) - 6 * Math.PI / 180) < 1e-6);
+  assert.ok(Math.abs(turn('spine_01').angleTo(rest.spine_01) - 4 * Math.PI / 180) < 1e-6);
+  const y = name => human.bones[name].getWorldPosition(new Vector3()).y;
+  assert.ok(y('thigh_l') < y('thigh_r') - .01); // towards the figure's left, like spine.side
+  human.setPose({ joints: { hip_l: { abduct: 9 }, ankle_l: { invert: 9 } } });
+  const flat = turn('foot_l');
+  human.setPose({});
+  assert.ok(turn('foot_l').angleTo(flat) < 1e-6);
+});
