@@ -109,7 +109,9 @@ export function gather(figure, meshes = figure.lod[0], things = []) {
   let v0 = 0, c0 = 0;
   parts.forEach((mesh, id) => {
     // What a shader paints can't be read from the mesh, so `colorAt` tells it.
-    const { geometry, material: m, skeleton: rig, userData: { colorAt } } = mesh, { position, normal, uv, color, skinIndex, skinWeight } = geometry.attributes;
+    const { geometry, material: m, skeleton: rig, userData: { colorAt } } = mesh, { position, normal, color, skinIndex, skinWeight } = geometry.attributes;
+    // The set of coordinates that the colours are laid out by.
+    const uv = geometry.attributes[m.map?.channel ? 'uv' + m.map.channel : 'uv'];
     const rigid = mesh.isSkinnedMesh ? null : jointOf.get(host(mesh)) ?? 0;
     normal3.getNormalMatrix(mesh.matrixWorld);
     // Normals turn with the strongest joint. Blending four matrices per

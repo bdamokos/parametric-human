@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, DataTexture, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, packPeople, standClip, unpackPeople, walkClip } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
@@ -87,6 +87,24 @@ test('a surface painted by its shader brings its own colours, and glints hide no
   });
   const human = assembleHuman(syntheticHuman(), {}, { plugins: [painted] }), { levels: [level] } = bakePerson(human, { levels: small });
   assert.ok(share(level, red) > .02);
+  human.dispose();
+});
+
+test('a picture laid out by a second set of coordinates is read by that set', () => {
+  // Red and white bands across the panel. The first set of coordinates sees one white texel.
+  const map = Object.assign(new DataTexture(new Uint8Array([255, 0, 0, 255, 255, 255, 255, 255]), 1, 2), { channel: 1, needsUpdate: true });
+  const banded = definePlugin({
+    id: 'banded_hat',
+    install({ addMesh, own }) {
+      const geometry = own(new BoxGeometry(.3, .3, .3)), { uv } = geometry.attributes;
+      geometry.setAttribute('uv1', uv.clone());
+      uv.array.fill(.9);
+      addMesh(new Mesh(geometry, own(new MeshStandardMaterial({ name: 'Banded', map }))), { bone: 'head', space: 'template' });
+    },
+  });
+  const human = assembleHuman(syntheticHuman(), {}, { plugins: [banded] }), person = bakePerson(human, { levels: small.slice(0, 1), clips: { nod } });
+  const found = share(person.levels[0], red);
+  assert.ok(found > .01, String(found));
   human.dispose();
 });
 
