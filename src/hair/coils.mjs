@@ -137,7 +137,7 @@ function mass(hair, fit, low, depth, shade, relief) {
   const lumps = (turn, t) => sin(9 * turn + 4 * sin(7 * t)) * sin(13 * t + 3 * sin(5 * turn));
   hair.row(1, () => place(fit, 0, 0, depth(0, 0)), true, () => shade);
   // At the temples and behind the ears only the nap and the follicles show.
-  const end = angle => { const a = min(angle, tau - angle); return .93 - (hair.cards ? .13 * max(templeTurn(a), behindEar(a)) : 0); };
+  const end = angle => { const a = min(angle, tau - angle); return .93 - (hair.cards ? .13 * max(templeTurn(a), behindEar(a)) + (low ? .07 * smoothstep(a, 2.4, 2.9) : 0) : 0); };
   for (let k = 1; k <= rows; k++) {
     const at = angle => end(angle) * k / rows;
     hair.row(count, angle => place(fit, tau - angle, at(angle), k === rows ? 2.5 : max(2.5, depth(tau - angle, at(angle)) * (1 + relief * lumps(tau - angle, at(angle))))),
@@ -179,7 +179,7 @@ function coils(hair, fit, low, random, { depth, count, radius, pitch, band, spla
     // Where the mass is shallow the coils are finer, down to a tight nap.
     const fine = MathUtils.clamp(reach / (4.5 * radius), .55, 1);
     const size = radius * scale * fine * (.8 + .4 * random()), lift = max(1.1 * size + 2, core * reach - 4);
-    if (reach < 3.5) continue;
+    if (reach < (low ? 6 : 3.5)) continue;
     // Where the outline drops steeply behind an ear, a sparse coil can
     // sit beyond the dense nap on its own. Comb its root back into the
     // taper by one coil diameter, following the scalp around the ear.

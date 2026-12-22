@@ -377,6 +377,18 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
   }
 }
 
+// Solid locks are as thick underneath as on top. Press the underside flat
+// against the scalp.
+function seat({ positions }, { centre, radii, offset }, room) {
+  const p = v();
+  for (let i = 0; i < positions.length; i += 3) {
+    p.fromArray(positions, i).sub(centre);
+    if (p.y < -12) continue;
+    const rest = offset(p.clone().divide(radii), room).sub(centre).length();
+    if (p.length() < rest) p.setLength(rest).add(centre).toArray(positions, i);
+  }
+}
+
 const looks = {
   long_straight: { seed: 11, hem: 425, front: 340, part: .035 },
   long_waves: { seed: 23, hem: 400, front: 330, part: -.1, wave: { size: 10, length: 112 } },
@@ -398,7 +410,8 @@ function style(id, look = looks[id]) {
       edge: { seed: look.seed + 7, bands: look.tied ? fringeBands : open } }, build.low);
     mane(build, body, look);
     // The sides of a wide lock may dip where the body swells beside it.
-    lift(body, build.lengths, 4.5, chin);
+    lift(body, build.lengths, 4.5, build.detailed ? chin : body.top - 100);
+    if (!build.detailed) for (const part of [build.crown, build.lengths]) seat(part, build.fit, build.low ? 5 : 3.5);
   }, { weight, structure: look.wave ? 'wavy' : 'straight' });
 }
 

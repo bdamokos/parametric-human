@@ -543,7 +543,7 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
   if (wide) for (const mirror of [1, -1]) for (let i = 0; i < cover; i++) {
     const z = lerp(front + 22, back - 34, (i + random()) / cover), angle = mirror * Math.atan2(wide, z - centre.z);
     const kit = offset(aim(angle, hairlineHeight(angle)), 0).y, sideburn = z > front + 8, behind = z < back - 6;
-    const rise = (behind ? 26 : 8) * random() ** 1.6, y = shore(z, kit) + rise + 1 - mirror + (low ? 2 : 0), gap = (low ? 4.4 : 3.6) + .8 * random();
+    const rise = (behind ? 26 : 8) * random() ** 1.6, y = shore(z, kit) + rise + 1 - mirror + (low ? 6 : 0), gap = (low ? 4.4 : 3.6) + 1.2 * smoothstep(top - y, 6, 18) + .8 * random();
     const far = .45 + .5 * random(), phase = tau * random(), half = low ? 3.6 : 1.7 + 1.1 * random(), bow = .5 + 1.5 * random();
     if (y > kit - 2) continue;
     const from = skin.settle(v(mirror * (wide + 1.5), y, z), gap).sub(centre).divide(radii).normalize(), tie = tieOf(from);
