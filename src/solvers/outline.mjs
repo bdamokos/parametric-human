@@ -1,0 +1,134 @@
+// The room a body takes on the floor, as capsules seen from above, each with
+// the heights between which it lies. Measured once on the finished figure, then
+// placed from a walking plan without posing anything. Metres, yaws in radians
+// to the right, facing +Z, left is +X.
+import { Vector3 } from 'three';
+
+const sides = ['left', 'right'];
+const between = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+
+const regions = [
+  ['arm', /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/],
+  ['foot', /^(foot|ball|toe)/],
+  ['leg', /^(thigh|calf|skirt)/],
+  ['head', /^(head|neck|jaw|eye|tongue)/],
+];
+const regionOf = name => regions.find(([, test]) => test.test(name))?.[0] ?? 'trunk';
+
+// Half length of the capsule of radius r along x that holds every point.
+const reach = (points, r, middle) => points.reduce((most, [x, , z]) =>
+  Math.max(most, Math.abs(x) - Math.sqrt(Math.max(0, r * r - (z - middle) ** 2))), 0);
+
+// Read the visible surface of a figure that stands upright at the origin.
+export function measureOutline(human) {
+  const at = name => human.bones[name].getWorldPosition(new Vector3());
+  human.root.updateMatrixWorld(true);
+  const found = { arm: [], foot: [], leg: [], head: [], trunk: [] }, p = new Vector3();
+  const middle = at('pelvis'), hip = at('thigh_l').sub(middle), shoulder = at('upperarm_l').sub(middle), elbow = at('lowerarm_l').sub(middle), hand = at('hand_l').sub(middle), knee = at('calf_l').sub(middle), ankle = at('foot_l').sub(middle);
+  for (const mesh of human.lod[0]) {
+    const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+    const names = mesh.skeleton?.bones.map(b => regionOf(b.name));
+    for (let i = 0; i < position.count; i++) {
+      let region = 'head';
+      if (names && skinIndex) {
+        const share = {};
+        for (let j = 0; j < 4; j++) {
+          const w = skinWeight.getComponent(i, j), name = names[skinIndex.getComponent(i, j)];
+          share[name] = (share[name] ?? 0) + w;
+        }
+        region = Object.entries(share).sort((a, b) => b[1] - a[1])[0][0];
+      } else {
+        let bone = mesh.parent;
+        while (bone && !bone.isBone) bone = bone.parent;
+        if (bone) region = regionOf(bone.name);
+      }
+      mesh.getVertexPosition(i, p);
+      mesh.localToWorld(p).sub(middle);
+      // The seat of the trousers goes with the trunk.
+      if (region === 'leg' && p.y > .5 * knee.y) region = 'trunk';
+      found[region].push([p.x, p.y + middle.y, p.z]);
+    }
+  }
+  const range = (points, axis) => points.reduce(([lo, hi], v) => [Math.min(lo, v[axis]), Math.max(hi, v[axis])], [Infinity, -Infinity]);
+  const capsule = points => {
+    const [back, front] = range(points, 2), r = (front - back) / 2, z = (front + back) / 2;
+    return { r, z, half: reach(points, r, z), low: range(points, 1)[0], high: range(points, 1)[1] };
+  };
+  // The chest turns against the hips, from the waist up.
+  const waist = hip.y + middle.y + .42 * (shoulder.y - hip.y), trunk = capsule(found.trunk.filter(v => v[1] > waist - .02)), hips = capsule(found.trunk.filter(v => v[1] < waist + .02));
+  const beside = ([x, , z]) => Math.hypot(Math.max(0, Math.abs(x) - trunk.half), z - trunk.z) > trunk.r;
+  // A limb is a line between two joints, as thick as what surrounds it.
+  const round = (points, a, b) => points.filter(v => v[0] > 0).reduce((most, [x, , z]) => {
+    const dx = b.x - a.x, dz = b.z - a.z, u = between(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    return Math.max(most, Math.hypot(x - a.x - u * dx, z - a.z - u * dz));
+  }, 0);
+  const soles = found.foot.filter(v => v[0] > 0), [inner, outer] = range(soles, 0), [heel, toe] = range(soles, 2);
+  return {
+    trunk, hips, head: capsule(found.head),
+    arm: { x: shoulder.x, z: shoulder.z, out: elbow.x - shoulder.x, back: elbow.z - shoulder.z, upper: shoulder.y - elbow.y,
+      r: round(found.arm.filter(v => beside(v) && v[1] > elbow.y + middle.y), shoulder, elbow), low: elbow.y + middle.y - .05, high: range(found.arm, 1)[1] },
+    forearm: { out: hand.x - elbow.x, ahead: hand.z - elbow.z, lower: elbow.y - hand.y,
+      r: round(found.arm.filter(v => v[1] < elbow.y + middle.y), elbow, hand), low: range(found.arm, 1)[0] },
+    leg: { x: hip.x, z: hip.z, length: hip.y - ankle.y, r: round(found.leg.filter(v => v[1] > knee.y + middle.y), hip, ankle), shin: round(found.leg.filter(v => v[1] < knee.y + middle.y), hip, ankle), low: range(found.leg, 1)[0], knee: knee.y + middle.y, high: hip.y + middle.y },
+    foot: { r: (outer - inner) / 2, heel: heel - ankle.z, toe: toe - ankle.z, high: range(soles, 1)[1] },
+  };
+}
+
+// From the middle to the outside of a hanging hand or an elbow.
+export const halfWidth = ({ arm, forearm, trunk }) => Math.max(trunk.half + trunk.r, arm.x + arm.out + Math.max(arm.r, forearm.out + forearm.r));
+
+// The parts of a body in one state of `sampleWalk`: [x, z, x, z, r, low, high].
+export function placeOutline(o, { x, z, yaw, pelvis = yaw, chest = yaw, head = chest, feet, swing = {}, bend = {}, lean = 0 }) {
+  const at = (angle, a, b, [ox, oz] = [x, z]) => [ox + a * Math.cos(angle) - b * Math.sin(angle), oz + a * Math.sin(angle) + b * Math.cos(angle)];
+  const { trunk, hips, arm, forearm, leg, foot } = o, tip = height => (height - leg.high) * Math.sin(lean);
+  const bar = (angle, { half, z: ahead, r, low, high }, by) => [...at(angle, -half, ahead + by), ...at(angle, half, ahead + by), r, low, high];
+  const parts = [bar(chest, trunk, .6 * tip(trunk.high)), bar(pelvis + .3 * (chest - pelvis), hips, .15 * tip(trunk.high)), bar(head, o.head, tip(o.head.high))], shoulders = tip(arm.high);
+  for (const side of sides) {
+    const s = side === 'left' ? 1 : -1, sole = feet[side], a = swing[side] ?? 0, b = a + (bend[side] ?? 0);
+    const elbow = arm.z + arm.back + arm.upper * Math.sin(a) + .7 * shoulders, hand = elbow + forearm.ahead + (forearm.lower + .1) * Math.sin(b);
+    const joint = at(chest, s * (arm.x + arm.out), elbow);
+    parts.push([...at(chest, s * arm.x, arm.z + shoulders), ...joint, arm.r, arm.low, arm.high]);
+    parts.push([...joint, ...at(chest, s * (arm.x + arm.out + forearm.out), hand), forearm.r, forearm.low, arm.low + .1]);
+    // A leg that swings bends its knee forward.
+    const hip = at(pelvis, s * leg.x, leg.z), give = leg.length * (.06 + .17 * Math.sin(Math.PI * (sole.swing ?? 0)));
+    const knee = at(pelvis, 0, give, [(hip[0] + sole.x) / 2, (hip[1] + sole.z) / 2]);
+    // A thigh is slimmer at the knee than at the hip.
+    const span = Math.hypot(knee[0] - hip[0], knee[1] - hip[1]), short = Math.max(0, 1 - Math.max(0, leg.r - .08) / (span || 1));
+    parts.push([...hip, hip[0] + short * (knee[0] - hip[0]), hip[1] + short * (knee[1] - hip[1]), leg.r, leg.knee - .05, leg.high], [...knee, sole.x, sole.z, leg.shin, leg.low, leg.knee + .05]);
+    parts.push([...at(sole.yaw, 0, foot.heel + foot.r, [sole.x, sole.z]), ...at(sole.yaw, 0, foot.toe - foot.r, [sole.x, sole.z]), foot.r, 0, foot.high]);
+  }
+  return parts;
+}
+
+// Shortest distance between two segments on the floor.
+function apart(ax, az, bx, bz, cx, cz, dx, dz) {
+  const ux = bx - ax, uz = bz - az, vx = dx - cx, vz = dz - cz, wx = ax - cx, wz = az - cz;
+  const cross = ux * vz - uz * vx;
+  if (Math.abs(cross) > 1e-12) {
+    const s = (vx * wz - vz * wx) / cross, t = (ux * wz - uz * wx) / cross;
+    if (s >= 0 && s <= 1 && t >= 0 && t <= 1) return 0;
+  }
+  const uu = ux * ux + uz * uz, vv = vx * vx + vz * vz;
+  const point = (px, pz, qx, qz, ex, ez, ee) => {
+    const k = ee ? between(((px - qx) * ex + (pz - qz) * ez) / ee, 0, 1) : 0;
+    return Math.hypot(px - qx - k * ex, pz - qz - k * ez);
+  };
+  return Math.min(point(ax, az, cx, cz, vx, vz, vv), point(bx, bz, cx, cz, vx, vz, vv),
+    point(cx, cz, ax, az, ux, uz, uu), point(dx, dz, ax, az, ux, uz, uu));
+}
+
+// The gap between two placed outlines in metres, negative where they overlap.
+// Parts that pass above or below each other don't count, and gaps beyond
+// `least` come back as that.
+export function outlineGap(a, b, least = Infinity) {
+  for (const p of a) for (const q of b) {
+    if (p[5] > q[6] || q[5] > p[6]) continue;
+    // Too far apart to be the closest, whichever way they lie.
+    const far = 2 * (least + p[4] + q[4]) + Math.abs(p[2] - p[0]) + Math.abs(p[3] - p[1]) + Math.abs(q[2] - q[0]) + Math.abs(q[3] - q[1]);
+    const x = p[0] + p[2] - q[0] - q[2], z = p[1] + p[3] - q[1] - q[3];
+    if (far >= 0 && x * x + z * z > far * far) continue;
+    const gap = apart(p[0], p[1], p[2], p[3], q[0], q[1], q[2], q[3]) - p[4] - q[4];
+    if (gap < least) least = gap;
+  }
+  return least;
+}
