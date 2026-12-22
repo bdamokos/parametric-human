@@ -708,6 +708,21 @@ def grown(folder, name, strands, limit):
     return grow(name, counts, points, radius, tint, hair_material(name, strands))
 
 
+def threads(part, rows, sides=4):
+    """Hairs from the tubes that a figure sweeps for them, with a finer one between neighbours."""
+    rings = np.asarray(part['positions']).reshape(-1, rows, sides, 3)
+    points = rings.mean(axis=2)
+    radius = np.linalg.norm(rings[:, :, 0]-points, axis=2)
+    tone = np.asarray(part['colors']).reshape(-1, rows*sides, 4)[:, :, :3].mean(axis=1)
+    # Roots come in order from the nose to the temple, one side after the other.
+    random = np.random.default_rng(5)
+    other = np.clip(np.arange(len(points))+random.choice([-3, -2, 2, 3], len(points)), 0, len(points)-1)
+    near = np.linalg.norm(points[other, 0]-points[:, 0], axis=1) < .006
+    share = random.uniform(.3, .7, len(points))[:, None, None]
+    points = np.concatenate([points, (points*share+points[other]*(1-share))[near]])
+    return rows, points, np.concatenate([radius, .8*radius[near]]), np.concatenate([tone, tone[near]])/tone.mean(axis=0).clip(1e-6)
+
+
 def combed(name, part, spec, tools, limit, width, sight):
     """Strands from the cards of a hairstyle that brings none of its own."""
     tools['budget'], tools['footprint'], tools['view'] = limit, width/.3, None
@@ -806,8 +821,11 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
         groomed = {spec['name'] for i, (_, spec, _, _) in enumerate(parts) if i in replaced}
         if not groomed & {'Human_brow_fibres', 'Human_lash_fibres'}:
             for name, (size, points, radius, tint) in tools['face_groom']({'meshes': flat}).items():
-                spec = next(s for s in specs if s['name'] == name)
-                tint = tint*np.minimum(.9, .36*np.asarray(spec['surface']['base_color']))
+                if name == 'Human_brow_fibres':
+                    size, points, radius, tint = threads(next(m for m in flat if m['material'] == name), 6)
+                dye = np.asarray(next(s for s in specs if s['name'] == name)['surface']['base_color'])
+                # Light that passes through a single hair takes on more colour than a full head of them shows.
+                tint = tint*np.minimum(.9, .22*(.6*dye+.4*dye.mean()))
                 show(grow(name, [size]*len(points), points, radius, tint, hair_material(name, {'color': True, 'roughness': .34})))
                 groomed.add(name)
         # Painted brow and lash cards stand in for the fibres.
