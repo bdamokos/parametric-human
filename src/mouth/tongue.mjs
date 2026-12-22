@@ -15,7 +15,7 @@ const CHAIN = ['tongue_01', 'tongue_02', 'tongue_03', 'tongue_04'];
 // the others are held to the skull. Articulation places follow Ladefoged and
 // Johnson, A Course in Phonetics.
 export const postures = {
-  dental: { path: [[60, -9], [42, -1], [24, -.8], [8, -2.6], [-3.6, -1.6]], touch: [4, .1, 1.5] },
+  dental: { path: [[60, -9], [42, -1], [24, -1.4], [8, -4.6], [-4.4, -3]], touch: [4, 1.9, 1.5] },
   alveolar: { path: [[61, -9], [46, -.5], [30.5, 1.6], [17.8, 4.6], [10.8, 9]], touch: [4, 0] },
   sibilant: { path: [[61, -9], [46, .5], [30.5, 4.6], [16.8, 8.4], [9.6, 5]], touch: [3, 1.1] },
   postalveolar: { path: [[62, -8.5], [47.5, 1.5], [32.5, 8], [20.5, 10.6], [12.6, 6.4]], touch: [3, 1.6] },

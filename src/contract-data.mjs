@@ -588,6 +588,8 @@ export default {
       "createFacialExpressionEngine",
       "FACIAL_EMOTIONS",
       "FACIAL_EXPRESSION_KEYS",
+      "articulate",
+      "VISEMES",
       "sampleBreathing",
       "stepBreathing",
       "SOFT_TISSUE_REGIONS",
