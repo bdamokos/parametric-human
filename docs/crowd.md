@@ -40,6 +40,25 @@ A bake needs no list of parts. It reads the finished meshes, including those add
 3. Colour and relief are traced from the real materials into one texture per level.
 4. Joints that move little of the surface merge into their parents. A few free joints follow skirts and long hair.
 
+Somebody with a stick, a pram or a trolley becomes one double together with it. Pass the objects as `things` and let `pose` move them too, wherever they are in your scene:
+
+```js
+const pull = human => {
+  const clip = walkClip(human);
+  return {
+    ...clip,
+    pose(human, seconds) {
+      clip.pose(human, seconds);
+      const { x, z } = human.bones.hand_r.getWorldPosition(new Vector3());
+      trolley.position.set(x, 0, z - .5);
+    },
+  };
+};
+const ada = bakePerson(human, { things: [trolley], clips: { walk: pull } });
+```
+
+Each thing keeps a joint of its own, so it stays where `pose` puts it. The bake leaves the figure and the things as they were.
+
 The bake reads colours, maps and vertex colours. When your plugin paints in a shader, tell it the result per vertex with `mesh.userData.colorAt = index => color`.
 
 The coarsest of the three levels is meant for people of 60 pixels and less, the finest for up to 420. For people who fill the picture, put a closer level in front:

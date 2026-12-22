@@ -84,13 +84,14 @@ function sheenAlbedo(rough) {
   return sum;
 }
 
-const host = object => {
-  while (object && !object.isBone) object = object.parent;
-  return object;
-};
-
-export function gather(figure, meshes = figure.lod[0]) {
-  const { skeleton, root } = figure, { bones } = skeleton, jointOf = new Map(bones.map((bone, j) => [bone, j]));
+// `things` move on their own beside the bones of the figure.
+export function gather(figure, meshes = figure.lod[0], things = []) {
+  const { skeleton, root } = figure, jointOf = new Map([...skeleton.bones, ...things].map((joint, j) => [joint, j]));
+  // The nearest joint above.
+  const host = object => {
+    while (object && !jointOf.has(object)) object = object.parent;
+    return object;
+  };
   root.updateMatrixWorld(true);
   // Glass and wet films only add glints.
   const parts = meshes.filter(({ geometry, material }) => geometry.attributes.position.count && material.opacity > .2 && !(material.transmission > .5) && material.blending !== AdditiveBlending);

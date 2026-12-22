@@ -1,6 +1,6 @@
 // Derive a light stand-in from an assembled figure: one closed skinned mesh
 // per level with its own atlas, a reduced set of joints and recorded motion.
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 import { bakeAtlas, compress, stopper } from './atlas.mjs';
 import { unwrap } from './charts.mjs';
 import { fitter, follow, freeJoints, shareAnew } from './motion.mjs';
@@ -20,7 +20,8 @@ export const closeLevel = { triangles: 14000, texels: 1024, reach: .015, samples
 
 // Fold joints that carry little visible surface into their parents. Returns
 // the kept joints and, for every joint, the kept one that stands in for it.
-function reduceJoints({ bones }, soup, least) {
+// The last `things` joints belong to no body and stay.
+function reduceJoints(bones, things, soup, least) {
   const carried = new Float64Array(bones.length), { position: p, index, joint, weight } = soup;
   for (let k = 0; k < index.length; k += 3) {
     const [a, b, c] = [3 * index[k], 3 * index[k + 1], 3 * index[k + 2]];
@@ -28,7 +29,7 @@ function reduceJoints({ bones }, soup, least) {
     const third = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 6;
     for (let j = 0; j < 3; j++) for (let n = 4 * index[k + j], end = n + 4; n < end; n++) carried[joint[n]] += third * weight[n];
   }
-  const at = new Map(bones.map((bone, j) => [bone, j])), parent = bones.map(bone => at.get(bone.parent) ?? -1);
+  const at = new Map(bones.map((bone, j) => [bone, j])), parent = bones.map((bone, j) => (j < bones.length - things ? at.get(bone.parent) ?? -1 : -1));
   const total = carried.slice();
   for (let j = bones.length - 1; j >= 0; j--) for (let up = parent[j]; up >= 0; up = parent[up]) total[up] += carried[j];
   const kept = bones.map((_, j) => j).filter(j => parent[j] < 0 || total[j] > least && carried[j] > least / 4);
@@ -118,21 +119,41 @@ function pinch(weights, source, joints) {
   return out;
 }
 
+// Stand things in a row beside the figure, clear of its surface. Returns where
+// the row starts and a function that puts them back.
+function setAside(human, things) {
+  const box = new Box3(), to = new Matrix4(), size = new Vector3(), homes = things.map(({ position, quaternion }) => [position.clone(), quaternion.clone()]);
+  human.root.updateMatrixWorld(true);
+  const side = .2 + Math.max(...human.skeleton.bones.map(bone => bone.matrixWorld.elements[12]));
+  let edge = side;
+  for (const thing of things) {
+    thing.updateWorldMatrix(true, true);
+    box.setFromObject(thing, true);
+    to.makeTranslation(edge - box.min.x, -box.min.y, -(box.min.z + box.max.z) / 2).multiply(thing.matrixWorld);
+    if (thing.parent) to.premultiply(new Matrix4().copy(thing.parent.matrixWorld).invert());
+    to.decompose(thing.position, thing.quaternion, new Vector3());
+    thing.updateWorldMatrix(true, true);
+    edge += box.getSize(size).x + .06;
+  }
+  return { side, restore: () => things.forEach((thing, i) => { thing.position.copy(homes[i][0]); thing.quaternion.copy(homes[i][1]); }) };
+}
+
 // Bake any assembled figure. `clips` maps names to { duration, frames, pose },
 // where pose(human, seconds) puts the figure into the pose of that moment,
 // with setPose or any solver, or to functions that make one for a figure.
 // Travel over the floor is taken out and kept as a speed. `size` is the cell in
-// metres that the surface is found with.
-export function bakePerson(human, { reference = openPose, levels = crowdLevels, clips = {}, size = levels[0].size ?? .008, extra = 8, meshes, name = human.root.name } = {}) {
+// metres that the surface is found with. `things` are objects that the person
+// carries, pushes or leans on: `pose` moves them too, and each keeps a joint.
+export function bakePerson(human, { reference = openPose, levels = crowdLevels, clips = {}, size = levels[0].size ?? .008, extra = 8, things = [], meshes = human.lod[0], name = human.root.name } = {}) {
   const before = human.state?.pose, point = new Vector3();
   human.setPose(reference);
-  const soup = gather(human, meshes), rays = createRays(soup), accept = stopper(soup), { bones } = human.skeleton;
-  const { kept, stand } = reduceJoints(human.skeleton, soup, .012), own = kept.length, limit = own + extra;
+  const { side, restore } = setAside(human, things), soup = gather(human, [...meshes, ...things.flatMap(meshesOf)], things), rays = createRays(soup), accept = stopper(soup), bones = [...human.skeleton.bones, ...things];
+  const { kept, stand } = reduceJoints(bones, things.length, soup, .012), own = kept.length, limit = own + extra;
   const dense = shell(soup, rays, accept, { size });
   let height = 0, radius = 0;
   for (let i = 0; i < dense.position.length; i += 3) {
     height = Math.max(height, dense.position[i + 1]);
-    radius = Math.max(radius, Math.hypot(dense.position[i], dense.position[i + 2]));
+    if (dense.position[i] < side) radius = Math.max(radius, Math.hypot(dense.position[i], dense.position[i + 2]));
   }
   // Faces are what people recognise, then heads and hands.
   const spot = name => human.bones[name]?.getWorldPosition(new Vector3()), eyes = spot('eye_l') && spot('eye_r') ? spot('eye_l').lerp(spot('eye_r'), .5) : spot('head'), head = spot('head'), hands = ['hand_l', 'hand_r'].map(spot);
@@ -165,7 +186,7 @@ export function bakePerson(human, { reference = openPose, levels = crowdLevels, 
 
   // Watch the full figure move, then fit joints and weights to it.
   const base = kept.map(j => bones[j]), track = follow(soup, source, vertexNormals(source), rays), rest = track(), inverse = base.map(bone => bone.matrixWorld.clone().invert());
-  const watched = Object.entries(clips).map(([name, clip]) => [name, watch(human, clip, base, inverse, track)]), frames = watched.flatMap(([, w]) => w.frames);
+  const watched = Object.entries(clips).map(([name, clip]) => [name, watch(human, clip, things, base, inverse, track)]), frames = watched.flatMap(([, w]) => w.frames);
   const all = Uint32Array.from({ length: label.length }, (_, i) => i), leads = [], prior = (joints, count) => Float32Array.from({ length: 12 * count }, (_, i) => { let j = Math.floor(i / 12); while (j >= own) j = leads[j - own]; return joints[12 * j + i % 12]; });
   const solve = count => {
     const fit = fitter(rest, pinch(weights, all, limit), count);
@@ -210,10 +231,11 @@ export function bakePerson(human, { reference = openPose, levels = crowdLevels, 
       ...compress(atlas, texels), charts: mesh.charts, metres: mesh.metres,
     };
   });
+  restore();
   if (before) human.setPose(before);
   // The pose the full figure is in right now, for a member of a crowd.
   const read = () => {
-    human.root.updateMatrixWorld(true);
+    settle(human, things);
     const place = new Vector3(), turn = new Quaternion(), back = new Matrix4();
     human.root.matrixWorld.decompose(place, turn, new Vector3());
     back.compose(place, turn, new Vector3(1, 1, 1)).invert();
@@ -221,7 +243,18 @@ export function bakePerson(human, { reference = openPose, levels = crowdLevels, 
     fit(track(back), out);
     return out;
   };
-  return { name, height, radius, joints: [...base.map(bone => bone.name), ...leads.map((_, i) => 'free_' + i)], levels: baked, clips: recorded, read };
+  return { name, height, radius, joints: [...base.map((joint, i) => (i < own - things.length ? joint.name : 'thing_' + (i - own + things.length))), ...leads.map((_, i) => 'free_' + i)], levels: baked, clips: recorded, read };
+}
+
+function settle({ root }, things) {
+  root.updateMatrixWorld(true);
+  for (const thing of things) thing.updateWorldMatrix(true, true);
+}
+
+function meshesOf(thing) {
+  const list = [];
+  thing.traverse(o => { if (o.isMesh) list.push(o); });
+  return list;
 }
 
 const strongest = (weights, joints) => Uint8Array.from({ length: weights.length / joints }, (_, v) => {
@@ -241,14 +274,14 @@ function jointsOf(worlds, inverse, back) {
   return out;
 }
 
-function watch(human, source, bones, inverse, track) {
+function watch(human, source, things, bones, inverse, track) {
   const { duration, frames = Math.max(2, Math.round(duration * 24)), pose, loop = true, dispose } = typeof source === 'function' ? source(human) : source;
   const hips = human.bones.pelvis ?? human.root, back = new Matrix4(), turn = new Matrix4(), point = new Vector3();
   // A loop runs on a little and fades that into its start, so cloth that
   // isn't quite back where it was doesn't jump.
   const seam = loop ? Math.min(4, frames >> 2) : 0, step = duration / (loop ? frames : frames - 1), list = Array.from({ length: frames + seam }, (_, f) => {
     pose(human, step * f);
-    human.root.updateMatrixWorld(true);
+    settle(human, things);
     return { at: hips.getWorldPosition(new Vector3()), bones: bones.map(bone => bone.matrixWorld.clone()), target: track() };
   });
   const origin = human.root.getWorldPosition(new Vector3()), last = Math.min(frames, list.length - 1), drift = list[last].at.clone().sub(list[0].at).setY(0).divideScalar(step * last), speed = drift.length();

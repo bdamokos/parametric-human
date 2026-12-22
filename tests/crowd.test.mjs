@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, packPeople, standClip, unpackPeople, walkClip } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
@@ -48,6 +48,31 @@ test('a bake takes whatever the figure wears and survives packing', () => {
   assert.throws(() => unpackPeople(new Uint8Array(40)), /packPeople/);
   plain.dispose();
   hatted.dispose();
+});
+
+test('things that move on their own keep up with the clip and come away unharmed', () => {
+  const human = assembleHuman(syntheticHuman()), scene = new Group(), paint = new MeshStandardMaterial({ name: 'Cart', color: '#ff2000' });
+  // One stands in a scene, the other hangs from the hand.
+  const cart = new Group().add(new Mesh(new BoxGeometry(.5, .6, .4).translate(0, .3, 0), paint)), bag = new Group().add(new Mesh(new BoxGeometry(.2, .2, .1), paint));
+  scene.position.x = .3;
+  scene.add(cart);
+  human.bones.hand_l.add(bag);
+  cart.position.set(0, 0, 2);
+  const children = human.root.children.length, roll = {
+    duration: 1, frames: 6,
+    pose(h, t) {
+      nod.pose(h, t);
+      cart.position.set(-.3 + .3 * Math.sin(2 * Math.PI * t), 0, .9);
+      cart.rotation.y = .5 * Math.sin(2 * Math.PI * t);
+      bag.rotation.z = 1.2 * Math.sin(2 * Math.PI * t);
+    },
+  };
+  const baked = bakePerson(human, { levels: small, clips: { roll }, things: [cart, bag] });
+  assert.deepEqual(baked.joints.filter(name => /^thing/.test(name)), ['thing_0', 'thing_1']);
+  assert.ok(share(baked.levels[0], red) > .05, 'their surface comes along');
+  assert.ok(baked.clips.roll.miss[0] < .006, 'the farthest point is ' + baked.clips.roll.miss[0] + ' m off');
+  assert.ok(cart.parent === scene && bag.parent === human.bones.hand_l && human.root.children.length === children);
+  human.dispose();
 });
 
 test('a surface painted by its shader brings its own colours, and glints hide nothing', () => {
