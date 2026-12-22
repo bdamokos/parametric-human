@@ -549,7 +549,8 @@ export function pocketCloth(figure, pocket) {
   // to the thigh and the hand is not, so in another pose these move with the
   // hand and take the cloth between them and the seams along.
   const grips = [], gripsAt = .012;
-  const cover = new Float32Array(front.points.length), drift = new Float32Array(3 * front.points.length);
+  // The last place of these stays zero, for what does not move.
+  const cover = new Float32Array(front.points.length), still = 3 * front.points.length, drift = new Float32Array(still + 3);
   let led = new Uint32Array(0), leads = new Uint8Array(0), leadShares = new Float32Array(0);
   function grip(hands, floors, height) {
     grips.length = 0;
@@ -592,18 +593,19 @@ export function pocketCloth(figure, pocket) {
       near.push(3 * i);
       for (let k = 0; k < 4; k++) { ids.push(four[k]?.[0] ?? 0); parts.push(c * (pulls[k] ?? 0) / sum); }
     });
+    drift.fill(0);
     led = Uint32Array.from(near); leads = Uint8Array.from(ids); leadShares = Float32Array.from(parts);
   }
 
-  const blended = new Matrix4(), each = new Matrix4();
+  const blended = new Matrix4();
   // How far each grip has gone from the cloth in the pose of the figure.
   function follow() {
-    const { bones, boneInverses } = figure.skeleton;
-    drift.fill(0);
+    const { bones, boneInverses } = figure.skeleton, ready = new Map();
+    const moved = bone => ready.get(bone) ?? ready.set(bone, new Matrix4().multiplyMatrices(bones[bone].matrixWorld, boneInverses[bone]).elements).get(bone);
     for (const g of grips) {
       const e = blended.elements.fill(0), { ids, w, position: { array: p } } = g;
       for (const [bone, share] of g.blend) {
-        const m = each.multiplyMatrices(bones[bone].matrixWorld, boneInverses[bone]).elements;
+        const m = moved(bone);
         for (let k = 0; k < 16; k++) e[k] += share * m[k];
       }
       g.live(g.skin, v).applyMatrix4(blended.invert());
@@ -628,14 +630,14 @@ export function pocketCloth(figure, pocket) {
   const tuck = ({ inward }, i) => [-.0016, -.0006][inward[i]] ?? .0004;
 
   // Which corner of which net a drawn point is, and how far it moves out.
-  const node = Uint32Array.from(vertices, ({ part, i }) => part === front ? 3 * i + 3 : 0);
-  const pushed = new Int32Array(3 * count).fill(-1);
+  const node = Uint32Array.from(vertices, ({ part, i }) => part === front ? 3 * i : still);
+  const pushed = new Uint32Array(3 * count);
   {
     const at = shells.map(() => new Map());
     riders.forEach(({ i, m }, n) => at[m].set(3 * i, 3 * n));
-    corners.forEach((id, k) => { pushed[k] = at[from[floor(k / 3)]].get(id) ?? -1; });
+    corners.forEach((id, k) => { pushed[k] = at[from[floor(k / 3)]].get(id) ?? 3 * riders.length; });
   }
-  const rise = new Float32Array(3 * riders.length), moves = new Float32Array(3 * riders.length), lean = new Float32Array(3 * riders.length);
+  const rise = new Float32Array(3 * riders.length), moves = new Float32Array(3 * riders.length + 3), lean = new Float32Array(3 * riders.length);
 
   // Shape the cloth over the hands in it: the points and faces of their skin in
   // the bind pose of the garment, and the corners of the triangles of the arm
@@ -737,11 +739,18 @@ export function pocketCloth(figure, pocket) {
       laid = true;
       follow();
       const all = arrays();
-      for (let n = 0; n < at.length; n++) for (let c = 0; c < 3; c++) {
-        const p = all[on[n]], k = 3 * n, move = rise[k + c] + (leading[n] ? mix[k] * drift[3 * span[k] + c] + mix[k + 1] * drift[3 * span[k + 1] + c] + mix[k + 2] * drift[3 * span[k + 2] + c] : 0);
-        moves[k + c] = move;
-        saved[k + c] = p[at[n] + c];
-        p[at[n] + c] += move;
+      for (let n = 0; n < at.length; n++) {
+        const p = all[on[n]], k = 3 * n, i = at[n];
+        let x = rise[k], y = rise[k + 1], z = rise[k + 2];
+        if (leading[n]) {
+          const a = 3 * span[k], b = 3 * span[k + 1], c = 3 * span[k + 2], u = mix[k], v = mix[k + 1], w = mix[k + 2];
+          x += u * drift[a] + v * drift[b] + w * drift[c];
+          y += u * drift[a + 1] + v * drift[b + 1] + w * drift[c + 1];
+          z += u * drift[a + 2] + v * drift[b + 2] + w * drift[c + 2];
+        }
+        moves[k] = x; moves[k + 1] = y; moves[k + 2] = z;
+        saved[k] = p[i]; saved[k + 1] = p[i + 1]; saved[k + 2] = p[i + 2];
+        p[i] += x; p[i + 1] += y; p[i + 2] += z;
       }
       const lights = arrays('normal');
       for (let n = 0; n < at.length; n++) {
@@ -760,11 +769,10 @@ export function pocketCloth(figure, pocket) {
       for (let k = 0; k < 3 * count; k += 3) {
         const p = all[from[k / 3]], n = lights[from[k / 3]];
         const a = corners[k], b = corners[k + 1], c = corners[k + 2], u = shares[k], v = shares[k + 1], w = shares[k + 2];
-        const f = pushed[k], g = pushed[k + 1], h = pushed[k + 2], i = k / 3, d = lined[i] ? node[i] : 0;
-        for (let x = 0; x < 3; x++) {
-          points[k + x] = u * (p[a + x] - (f < 0 ? 0 : moves[f + x])) + v * (p[b + x] - (g < 0 ? 0 : moves[g + x])) + w * (p[c + x] - (h < 0 ? 0 : moves[h + x]))
-            + offset[k + x] + (d ? drift[d - 3 + x] : 0);
-        }
+        const f = pushed[k], g = pushed[k + 1], h = pushed[k + 2], i = k / 3, d = lined[i] ? node[i] : still;
+        points[k] = u * (p[a] - moves[f]) + v * (p[b] - moves[g]) + w * (p[c] - moves[h]) + offset[k] + drift[d];
+        points[k + 1] = u * (p[a + 1] - moves[f + 1]) + v * (p[b + 1] - moves[g + 1]) + w * (p[c + 1] - moves[h + 1]) + offset[k + 1] + drift[d + 1];
+        points[k + 2] = u * (p[a + 2] - moves[f + 2]) + v * (p[b + 2] - moves[g + 2]) + w * (p[c + 2] - moves[h + 2]) + offset[k + 2] + drift[d + 2];
         const o = back[i];
         const x = o * (u * n[a] + v * n[b] + w * n[c]) + tilt[k], y = o * (u * n[a + 1] + v * n[b + 1] + w * n[c + 1]) + tilt[k + 1], z = o * (u * n[a + 2] + v * n[b + 2] + w * n[c + 2]) + tilt[k + 2];
         const l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
