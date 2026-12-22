@@ -78,10 +78,11 @@ function hollows({ attributes: { position, normal }, index }) {
 /**
  * Regions of every vertex, as three attributes for the shader and a colour
  * factor for the tone at rest. `pigment` holds the pigments of the figure's skin.
+ * Only `rich` meshes shade their hollows.
  */
-export function regionFields({ mesh, skeleton, pigment: { melanin, filter } }) {
+export function regionFields({ mesh, skeleton, pigment: { melanin, filter }, rich }) {
   const { position, normal, uv, skinIndex, skinWeight } = mesh.geometry.attributes, n = position.count;
-  const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), hollow = hollows(mesh.geometry);
+  const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), hollow = rich ? hollows(mesh.geometry) : () => 0;
   const names = skeleton.bones.map(b => b.name);
   const at = new Map();
   skeleton.bones.forEach((bone, i) => at.set(bone.name, new Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert())));
