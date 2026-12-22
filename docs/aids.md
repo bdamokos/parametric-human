@@ -13,8 +13,8 @@ const pram = createAid('pram');
 |---|---|---|
 | `stick`, `crutches`, `axillary_crutches`, `walker` | [walk with it](walking-aids.md) | yes, once it is [fitted](walking-aids.md#set-the-height) |
 | `rollator`, `pram`, `pushchair` | [push it](pushing.md) | yes |
-| `wheelchair` | [push it](pushing.md), [drive it by the rims](wheelchair.md) | no |
-| `power_chair`, `scooter`, `scooter_3w` | sit in it | no |
+| `wheelchair` | [push it](pushing.md), [drive it by the rims](wheelchair.md) | yes |
+| `power_chair`, `scooter`, `scooter_3w` | sit in it | yes |
 
 ## The record
 
@@ -75,6 +75,7 @@ planAided({ human, aid: folding, route });
 | `fixed_left`, `fixed_right` | the hub | about its X axis |
 | `caster_left`, `caster_right` | the hub | about its X axis |
 | `caster_left_fork`, `caster_right_fork` | on the kingpin, with the caster inside | about its Y axis |
+| `rear_left`, `steered_left` and so on, each with its `_fork` | as for the casters. A single wheel is `steered` | |
 | `brake_left`, `brake_right` | the hinge of the lever | about its X axis |
 
 A model has its origin where the record has it. Parts that are missing stay still.

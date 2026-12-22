@@ -72,7 +72,7 @@ export default {
         },
         "steered": {
           "$ref": "#/$defs/wheel",
-          "description": "the wheels that a tiller turns"
+          "description": "the wheels that a tiller turns, with z at the hub when they point ahead"
         },
         "rolling": {
           "$ref": "#/$defs/length",

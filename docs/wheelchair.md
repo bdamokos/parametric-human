@@ -4,8 +4,10 @@ A seated figure drives a manual chair by its handrims. Both hands take hold of t
 
 ```js
 import { createIdleLife, evaluatePropel, planPropel } from 'parametric-human/solvers';
-import { moveAid } from 'parametric-human/props/aids';
+import { createAid, moveAid } from 'parametric-human/props/aids';
 
+const chair = createAid('wheelchair');
+scene.add(human.root, chair);
 const plan = planPropel({ rider: human, route: [[0, 0], [0, 4], [3, 4]] });
 const life = createIdleLife({ seed: 4, seekable: true });
 
@@ -15,7 +17,7 @@ function draw(seconds) {
 }
 ```
 
-Lengths are in metres, forces in newtons, times in seconds and angles in radians. The package has the measurements of a manual chair with 610 mm wheels, `aids.wheelchair`, and no model of it. Bring your own, with its origin on the floor below the seat, +Z forwards and [names for its wheels](aids.md#models). For a chair of another size, pass a [record of your own](aids.md#describe-your-own) with `seat` and `rims`.
+Lengths are in metres, forces in newtons, times in seconds and angles in radians. `'wheelchair'` is a manual chair with 610 mm wheels. `createAid` builds a light model of it, and `moveAid` moves [a model of your own](aids.md#models) just as well. For a chair of another size, pass a [record of your own](aids.md#describe-your-own) with `seat` and `rims`.
 
 ## Plan a drive
 

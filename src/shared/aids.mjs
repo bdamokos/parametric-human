@@ -56,7 +56,7 @@ export const aids = freeze({
   pram: { schema: 1, id: 'pram', label: 'Pram', mass: 13, payload: 8, com: [0, .62, .02], size: [.6, 1.1, 1.0], ...pram, model: 'pram' },
   pushchair: {
     schema: 1, id: 'pushchair', label: 'Pushchair', mass: 12, com: [0, .52, 0], size: [.6, 1.08, .95], ...pram,
-    contacts: { seat: [0, .5, .02], back: [0, .72, -.13], feet: sides([.07, .2, .3]) }, seat: { width: .32 }, model: 'pushchair',
+    contacts: { seat: [0, .5, .02], back: [0, .72, -.165], feet: sides([.07, .275, .26]) }, seat: { width: .32 }, model: 'pushchair',
   },
   wheelchair: {
     schema: 1, id: 'wheelchair', label: 'Manual wheelchair', mass: 17, com: [0, .45, -.03], size: [.63, .96, 1.02],
@@ -64,7 +64,7 @@ export const aids = freeze({
     contacts: { seat: [0, .49, 0], back: [0, .64, -.22], hands: sides([.3045, .539, -.04]), feet: sides([.089, .09, .424]) },
     solid: [...both([.235, 0, -.48], [.315, .61, .13]), ...both([.185, .04, -.461], [.227, .29, -.23]), [[-.2, .1, -.1], [.2, .47, .2]]],
     seat: { width: .44, arms: { x: .254, y: .72, z: .08 } }, rims: { x: .3045, r: .2595, tube: .0105 },
-    handles: { type: 'grips', x: .206, y: .941, z: -.344, radius: .0165, elbow: 40, pace: .9 }, lever: { x: .206, y: .252, z: -.295 },
+    handles: { type: 'grips', x: .206, y: .941, z: -.344, radius: .0165, elbow: 40, pace: .9 }, lever: { x: .206, y: .252, z: -.295 }, model: 'wheelchair',
   },
   // The big wheels are in the middle, with swivelling ones ahead and behind. Top
   // speeds of the powered aids: docs/aids.md. Their masses, acceleration and
@@ -75,23 +75,23 @@ export const aids = freeze({
     contacts: { seat: [0, .525, 0], back: [0, .675, -.22], hands: sides([.263, .76, .119], [.263, .825, .247]), feet: sides([.082, .112, .465]) },
     solid: [[[-.325, 0, -.57], [.325, .42, .34]]],
     seat: { width: .46, arms: { x: .263, y: .76, z: .17 } }, joystick: { at: [-.263, .7765, .247], height: .0485, tilt: 14 },
-    drive: { speed: 1.79, acceleration: .8, braking: 1.2 },
+    drive: { speed: 1.79, acceleration: .8, braking: 1.2 }, model: 'power_chair',
   },
   scooter: {
     schema: 1, id: 'scooter', label: 'Four-wheel scooter', mass: 105, com: [0, .33, .05], size: [.66, 1.255, 1.27],
     wheels: { fixed: { x: .279, z: -.163, r: .14 }, steered: { x: .276, z: .69, r: .14 }, rolling: .02 },
     contacts: { seat: [0, .56, 0], back: [0, .72, -.226], hands: sides([.22, .848, .416]), feet: sides([.134, .12, .335]) },
     solid: [[[-.33, 0, -.41], [.33, .45, .14]], [[-.33, 0, .5], [.33, .5, .86]], [[-.25, 0, .14], [.25, .11, .5]]],
-    seat: { width: .51 }, tiller: { at: [0, .346, .69], rake: 21.9, turn: 56, grips: { x: .22, y: .848, z: .416, radius: .017 } },
-    drive: { speed: 3.58, acceleration: .8, braking: 1.2 },
+    seat: { width: .51, arms: { x: .285, y: .778, z: .22 } }, tiller: { at: [0, .346, .69], rake: 21.9, turn: 56, grips: { x: .22, y: .848, z: .416, radius: .017 } },
+    drive: { speed: 3.58, acceleration: .8, braking: 1.2 }, model: 'scooter',
   },
   scooter_3w: {
     schema: 1, id: 'scooter_3w', label: 'Three-wheel scooter', mass: 52, com: [0, .3, .02], size: [.537, .895, 1.016],
-    wheels: { fixed: { x: .2304, z: -.115, r: .1143 }, steered: { x: 0, z: .5574, r: .1016 }, rolling: .02 },
+    wheels: { fixed: { x: .2304, z: -.115, r: .1143 }, steered: { x: 0, z: .5734, r: .1016 }, rolling: .02 },
     contacts: { seat: [0, .525, 0], back: [0, .657, -.204], hands: sides([.196, .796, .364]), feet: sides([.148, .108, .335]) },
     solid: [[[-.268, 0, -.34], [.268, .42, .14]], [[-.12, 0, .43], [.12, .5, .675]], [[-.2, 0, .14], [.2, .1, .43]]],
-    seat: { width: .432 }, tiller: { at: [0, .296, .553], rake: 16.4, turn: 71, grips: { x: .196, y: .796, z: .364, radius: .016 } },
-    drive: { speed: 1.79, acceleration: .8, braking: 1.2 },
+    seat: { width: .432, arms: { x: .241, y: .716, z: .16 } }, tiller: { at: [0, .296, .553], rake: 16.4, turn: 71, grips: { x: .196, y: .796, z: .364, radius: .016 } },
+    drive: { speed: 1.79, acceleration: .8, braking: 1.2 }, model: 'scooter',
   },
 });
 

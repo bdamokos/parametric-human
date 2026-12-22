@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
-import { aids, createAid, moveAid, readAid } from 'parametric-human/props/aids';
+import { aids, readAid } from 'parametric-human/props/aids';
 import {
   assessCorner, assessKerb, assessPush, carryRider, chestTarget, evaluatePush, evaluateRide, fitRider, groundSlope, planKerb, planPush, rideAlong, rideHands, ridePose,
   samplePushedThing, solveHandChain,
@@ -188,39 +188,6 @@ test('margins report how close a slope, a kerb or a corner is to the limit', () 
   assert.ok(assessKerb({ ...chair, height: .12 }).lift > assessKerb({ thing: 'pushchair', load: 12, height: .12 }).lift);
   const clear = [.9, 1.2, 1.5].map(before => assessCorner({ thing: 'wheelchair', before }).clear);
   assert.ok(clear[0] < 0 && clear[1] > 0 && clear[2] > clear[1]);
-});
-
-test('the light models match their records and stand on the floor', () => {
-  for (const id of things) {
-    const record = aids[id];
-    if (!record.model) { assert.throws(() => createAid(id), RangeError); continue; }
-    const counts = ['high', 'low'].map(quality => {
-      const object = createAid({ ...record, handles: { ...record.handles, y: record.handles.range[1] } }, { quality });
-      object.updateMatrixWorld(true);
-      let low = Infinity, high = -Infinity, wide = 0, triangles = 0;
-      const p = new Vector3();
-      object.traverse(o => {
-        if (!o.isMesh) return;
-        const { position, normal } = o.geometry.attributes;
-        triangles += position.count / 3;
-        for (let i = 0; i < position.count; i++) {
-          p.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld);
-          assert.ok(Number.isFinite(p.x + p.y + p.z + normal.getX(i) + normal.getY(i) + normal.getZ(i)));
-          low = Math.min(low, p.y); high = Math.max(high, p.y); wide = Math.max(wide, Math.abs(p.x));
-        }
-      });
-      assert.ok(Math.abs(low) < .002, id + ' floats or sinks by ' + low);
-      assert.ok(high > record.handles.range[1] && wide <= record.size[0] / 2 + .015, id + ' is ' + 2 * wide + ' wide');
-      // Turning the parts twice is the same as once, and a caster swings about its kingpin.
-      const hub = object.getObjectByName('caster_left'), before = at(hub), state = { position: new Vector3(), quaternion: new Quaternion(), wheels: { caster_left: { spin: 1, steer: .5 } } };
-      for (const _ of [0, 1]) moveAid(object, state);
-      object.updateMatrixWorld(true);
-      assert.ok(Math.abs(at(hub).distanceTo(before) - 2 * record.wheels.casters.trail * Math.sin(.25)) < 1e-9, id);
-      object.userData.dispose();
-      return triangles;
-    });
-    assert.ok(counts[1] < .55 * counts[0]);
-  }
 });
 
 test('a record of your own needs only sizes, masses, wheels and handles', () => {

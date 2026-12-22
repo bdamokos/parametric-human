@@ -21,7 +21,7 @@
         "fixed": { "$ref": "#/$defs/wheel", "description": "the wheels that cannot swivel" },
         "casters": { "$ref": "#/$defs/caster", "description": "the swivelling wheels ahead of them, with z at the kingpin" },
         "rear": { "$ref": "#/$defs/caster", "description": "swivelling wheels behind them" },
-        "steered": { "$ref": "#/$defs/wheel", "description": "the wheels that a tiller turns" },
+        "steered": { "$ref": "#/$defs/wheel", "description": "the wheels that a tiller turns, with z at the hub when they point ahead" },
         "rolling": { "$ref": "#/$defs/length", "description": "the resistance on a smooth hard floor, as a share of the weight" }
       }
     },
