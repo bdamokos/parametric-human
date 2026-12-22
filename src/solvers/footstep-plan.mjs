@@ -143,7 +143,7 @@ function pace(walk, { transfer, distance, legLength, preferred, speed, slow, adv
   const ramp = smooth((distance * REFERENCE_LEG / legLength - 2) / 5);
   const items = walk.map((step, i) => {
     const before = landed;
-    landed += step.advance;
+    landed += step.even ?? step.advance;
     const next = (before + landed) / 2, span = [centre, i === last ? distance : next];
     centre = span[1];
     const swing = step.from.position.distanceTo(step.to.position) / preferred;
@@ -264,6 +264,7 @@ export function buildPlan({
     const vary = lengths.map((_, i) => variability && i && i < lengths.length - 1 ? sampleGait(i, { seed, amount: variability }) : null);
     const extra = lengths.map((length, i) => vary[i] ? length * vary[i].length : 0);
     const spare = extra.reduce((a, b) => a + b, 0) / Math.max(1, lengths.length - 2);
+    const even = [...lengths];
     vary.forEach((v, i) => { if (v) lengths[i] += extra[i] - spare; });
     let s = 0;
     for (let i = 0; i < lengths.length; ++i) {
@@ -288,6 +289,9 @@ export function buildPlan({
       const amplitude = micro ? 0 : clamp(lengths[i] / preferred)
         * clamp(Math.cos(delta(angle - tangent)));
       place(plant(center, angle, side, radius), micro ? 'adjust' : 'walk', lengths[i], amplitude, vary[i]);
+      // The rhythm comes from the even walk, so a longer step is a faster one
+      // and the timing keeps its own measured variation.
+      if (vary[i]) steps.at(-1).even = even[i];
       if (last) {
         place(plant(goal, angle, side), 'close');
         pivot(goal, finish);
@@ -312,7 +316,10 @@ export function buildPlan({
     cruise = pace(steps.slice(first, last + 2), { transfer, distance, legLength, preferred, speed,
       slow: bend(path, legLength), advance: first ? 0 : lean });
   }
-  for (const step of steps) if (step.vary) step.duration *= 1 + step.vary.duration;
+  for (const step of steps) if (step.vary) {
+    step.duration *= 1 + step.vary.duration;
+    delete step.even;
+  }
   // `settle` is where the first step takes over. Its own double support is
   // the tail of the initiation, so that toe-off falls exactly on apa.end.
   // Keep the preparatory shift ahead of the first swing even if an

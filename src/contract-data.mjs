@@ -650,6 +650,7 @@ export default {
       "FACIAL_EXPRESSION_KEYS"
     ],
     "./solvers/breathing": [
+      "breathingRate",
       "sampleBreathing",
       "stepBreathing"
     ],

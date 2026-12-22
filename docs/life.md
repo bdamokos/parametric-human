@@ -8,7 +8,7 @@
 import { createIdleLife, measureLegs } from 'parametric-human/solvers';
 
 const idle = createIdleLife({ seed: 12, legs: measureLegs(human.skeleton) });
-const pose = { joints: { shoulder_l: { abduct: 12 }, shoulder_r: { abduct: 12 } } };
+const pose = { root: { yaw: .3 } };
 idle.setViewer(0, { yaw: 34, pitch: -6, distance: 2 });
 
 function draw(seconds) {
@@ -20,14 +20,15 @@ function draw(seconds) {
 
 Pass the original `pose` on every frame to avoid accumulating offsets. `sample` leaves it unchanged and returns `{ pose, breath, shift, sway, attention }`. Hip `shift` is in metres and `sway` in degrees. `seed` accepts a string or number.
 
-Measure the legs at playback scale, once. The weight then moves from leg to leg at irregular moments: the hips shift and tilt, the free knee gives, the chest turns back against them, and both soles stay flat on the spot. In between, the body sways as people do on a force plate. With `legLength` alone the shift is smaller and the knees stay straight. Every `seed` stands in its own way, so give each figure its own.
+Measure the legs at playback scale, once. The weight then moves from leg to leg at irregular moments: the hips lead out over one leg, the hip over the other one drops and its knee gives. The spine curves back a moment later, so the head stays between the feet and the shoulders slope against the hips. Both soles stay flat on the spot. In between, the body sways as people do on a force plate, each breath lifts the shoulders, and arms that hang freely wander and swing a little. With `legLength` alone the shift is smaller and the knees stay straight. Every `seed` stands in its own way, so give each figure its own.
 
-- `restlessness` sets how often the stance changes. 1 is once every 20 s, as in people who stand for a long time. The default 1.8 suits short shots, and 0 keeps one stance.
+- `restlessness` sets how often the stance changes. 1 is once every 20 s, the default 1.8 once every 11 s, 8 the most, and 0 keeps one stance. The rate is an animation choice for short shots: people left standing shift sideways only every few minutes.
 - `fastest: 0.4` leaves out sway and noise above that many hertz for figures in a crowd.
 - Raising an arm moves the hips the other way and turns the chest with it, starting just before the arm, as real bodies do. With a [mixer](#share-the-figure-between-layers), idle motion reads its layers up to 0.14 s ahead for this.
-- Use `stance: false` for walking or when something else places the feet. Hip, knee, ankle or pelvis controls, root pitch or roll, `seat`, `kneel` and `floor_sit` disable the shift automatically.
+- Give an arm shoulder, elbow or wrist controls to hold it still. Seated and kneeling arms stay where they rest.
+- Use `stance: false` when something else places the feet, or let a mixer [hand over from a walk](#arrive-and-stand). Hip, knee, ankle or pelvis controls, root pitch or roll, `seat`, `kneel` and `floor_sit` disable the shift automatically.
 
-`idle.noteInteraction(seconds)` fades out posture changes and glances during manipulation. Breathing and spontaneous blinks continue. Send a new viewer event to prompt another look.
+`idle.noteInteraction(seconds)` fades out glances within half a second and posture changes within two during manipulation. Breathing and spontaneous blinks continue. Send a new viewer event to prompt another look.
 
 ## Share the figure between layers
 
@@ -88,6 +89,33 @@ In a live session, pass `live: true` to the mixer. A claim or release that arriv
 
 `mixer.log` and `moods.log` are plain JSON. Restore a session with `createChannelMixer({ layers, log })` and `createEmotionTimeline({ seed, initial, entries: log })`. Add moods and viewer events in order of time. Claims can be added in any order. After a restore, `mixer.open()` returns the handles of claims that nobody has released yet. Finished claims cost no frame time.
 
+### Arrive and stand
+
+A walk writes the skeleton after the pose bridge. Let it own everything from the feet to the head until its last step. Idle motion then takes over by itself: breath, sway and weight fade in over 1.2 s from the pose the walk ends in, upright on soft knees.
+
+```js
+import { createChannelMixer, evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
+
+const route = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 4 } });
+const mark = { root: { x: 0, z: 4 }, surfaceY: 0 };
+const knees = {
+  hip_l: { raise: 5.7 }, hip_r: { raise: 5.7 },
+  knee_l: { flex: 11.5 }, knee_r: { flex: 11.5 },
+  ankle_l: { flex: -5.7 }, ankle_r: { flex: -5.7 },
+};
+const mixer = createChannelMixer({ layers: { walk: { priority: 1 } } });
+mixer.claim('walk', { channels: ['root', 'torso', 'head'], at: 0, fadeIn: 0, until: route.duration });
+mixer.claim('walk', { channels: ['legs'], at: 0, fadeIn: 0, until: route.duration, fadeOut: .4 });
+
+function draw(seconds) {
+  human.setPose(idle.sample(seconds, { pose: mark, mixer, layers: { walk: { root: mark.root, joints: knees } } }).pose);
+  if (seconds < route.duration) evaluateLocomotionPose(human.skeleton, route, seconds);
+  driveHelpers(); // createHelperDriver(human)
+}
+```
+
+For a route with a `targetYaw`, set `mark.root.yaw = -targetYaw`: a walk counts right turns as positive, a pose left ones. Claim the same channels again for the next walk, so the weight is back on both feet when it starts.
+
 ## Natural variability
 
 People never hold quite still and never repeat a movement exactly. These samplers give the same value for the same seed and time, in any order and in every browser.
@@ -117,15 +145,18 @@ function steadyTarget(seconds, [x, y, z]) {
 
 | Motion | Measured in people | Here, median of seeds |
 | --- | --- | --- |
-| Pressure point, forward and back | 3.5 mm (2.8–4.6) | 3.5 mm |
-| Pressure point, side to side | 2.2 mm (1.5–3.1) | 2.1 mm |
-| Speed of the pressure point | 8.2 mm/s (7.0–11.3) | 8.4 mm/s |
-| Variation of stride time over an hour | 1.4–1.9 % | 1.7 % |
-| Memory of the stride (DFA exponent, 0.5 is none) | 0.86–0.97 | 0.96 |
+| Pressure point, forward and back | 3.6 mm (2.8–4.7) | 3.5 mm |
+| Pressure point, side to side | 2.2 mm (1.5–2.9) | 2.1 mm |
+| Speed of the pressure point | 8.3 mm/s (7.0–11.1) | 8.5 mm/s |
+| Rise of the upper chest with a quiet breath | 1.9 mm (±1.1) | 2.9 mm |
+| Abdomen forward with a quiet breath | 4.8 mm (±2.6) | 5.3 mm |
+| Variation of stride time over an hour | 1.4–1.9 % | 1.6 % |
+| Memory of the stride (DFA exponent, 0.5 is none) | 0.86–0.97 | 0.95 |
 
-- **Standing.** Standard deviations and quartiles from 47 healthy adults under 40 with eyes open, one minute each, in the [Human Balance Evaluation Database](https://physionet.org/content/hbedb/1.0.0/) ([Santos and Duarte 2016](https://doi.org/10.7287/peerj.preprints.2162v1)). The octaves of the noise are fitted to their mean spectrum. Changes of stance follow [Duarte and Zatsiorsky (1999)](https://pubmed.ncbi.nlm.nih.gov/9924098/).
-- **Walking.** Ten one-hour walks in the [Long-term Recordings of Gait Dynamics](https://physionet.org/content/umwdb/1.0.0/) ([Hausdorff et al. 1996](https://pubmed.ncbi.nlm.nih.gov/8727526/)). Step length varies by about 2 % and step width by about 15 % ([Collins and Kuo 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3756042/)).
-- **Hands.** Physiological tremor lies between 7 and 11 Hz ([Lakie et al. 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4594250/)), at 50 to 100 µm. The slower drift of about 1 mm is an animation choice.
+- **Standing.** Standard deviations and quartiles from 47 healthy adults under 40 with eyes open, one minute each, in the [Human Balance Evaluation Database](https://physionet.org/content/hbedb/1.0.0/) ([Santos and Duarte 2016](https://doi.org/10.7287/peerj.preprints.2162v1)). The octaves of the noise are fitted to their mean spectrum. That people shift, fidget and drift follows [Duarte and Zatsiorsky (1999)](https://pubmed.ncbi.nlm.nih.gov/9924098/). How often is an animation choice.
+- **Breathing.** Means and standard deviations of 15 seated men ([PMC5300799](https://pmc.ncbi.nlm.nih.gov/articles/PMC5300799), Table 3). The chest moves within one standard deviation above the mean, so that a breath shows through a shirt.
+- **Walking.** `planFootsteps` over 4.3 km against ten one-hour walks in the [Long-term Recordings of Gait Dynamics](https://physionet.org/content/umwdb/1.0.0/) ([Hausdorff et al. 1996](https://pubmed.ncbi.nlm.nih.gov/8727526/)). Step length varies by about 2 % and step width by about 15 % ([Collins and Kuo 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3756042/)).
+- **Hands.** Physiological tremor lies between 7 and 11 Hz ([Lakie et al. 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4594250/)). Its size of about 0.07 mm and the slower drift of about 1 mm are animation choices.
 
 Both databases are published on PhysioNet under the [Open Data Commons Attribution License](https://opendatacommons.org/licenses/by/). The package contains statistics derived from them, no recordings.
 

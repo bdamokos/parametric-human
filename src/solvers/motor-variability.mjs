@@ -63,7 +63,7 @@ export function sampleMotorNoise(t, { seed = 0, channel = 0, slowest = .05, fast
 // Quiet standing. Gains in millimetres per octave of the centre of mass, from
 // 0.025 Hz up, fitted to force-plate recordings of healthy young adults.
 const FORWARD = [1.8, 1.9, 2, 2.05, 2, 1.65, 1.05, .21, .015];
-const ACROSS = [.85, .9, 1.05, 1.15, 1.25, .95, .68, .15, .01];
+const ACROSS = [.35, .44, .62, .9, 1.35, 1.22, .68, .15, .01];
 // The body topples like an inverted pendulum: the feet push ahead of the
 // centre of mass to turn it round. Gravity over effective height, in s⁻².
 const TOPPLE = 9;
@@ -80,7 +80,8 @@ export function samplePosturalSway(t, { seed = 0, amount = 1, fastest = Infinity
 
 // Nobody stands on both legs evenly for long. One change of stance per slot,
 // at an irregular moment, mostly from one leg to the other. `load` runs from
-// −1 (right leg) to 1 (left leg). `restlessness` 1 changes every 20 s.
+// −1 (right leg) to 1 (left leg). `restlessness` 1 changes every 20 s. Above
+// 8 one change would run into the next, so it goes no higher.
 // `moving` rises to 1 halfway through a full transfer.
 const quintic = x => x * x * x * (10 + x * (6 * x - 15));
 export function sampleStance(t, { seed = 0, restlessness = 1.8 } = {}) {
@@ -91,10 +92,11 @@ export function sampleStance(t, { seed = 0, restlessness = 1.8 } = {}) {
     return start * (k & 1 ? -1 : 1) * (stays ? -.25 * amount : .4 + .6 * amount);
   };
   if (!restlessness) return { load: rest(0), moving: 0 };
-  const slot = finite(t) * restlessness / 20, k = Math.floor(slot);
+  const period = 20 / Math.min(8, restlessness), slot = finite(t) / period, k = Math.floor(slot);
   const from = rest(k - 1), to = rest(k), far = Math.abs(to - from) / 2;
-  const seconds = 1.1 + .9 * far + 1.1 * draw(key, k, 3), at = (.05 + .7 * draw(key, k, 4)) * 20 / restlessness;
-  const u = clamp((t - k * 20 / restlessness - at) / seconds, 0, 1);
+  // A change ends before the next one starts.
+  const seconds = Math.min(period, 1.1 + .9 * far + 1.1 * draw(key, k, 3));
+  const at = Math.min(period - seconds, (.05 + .7 * draw(key, k, 4)) * period), u = clamp((t - k * period - at) / seconds, 0, 1);
   return { load: from + (to - from) * quintic(u), moving: 16 * Math.min(1, 1.5 * far) * u * u * (1 - u) * (1 - u) };
 }
 

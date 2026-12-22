@@ -37,8 +37,8 @@ function frame({ effort, ...tempo }, phase, pulsePhase, cue = {}, size = 1) {
   return {
     ...tempo, phase, pulsePhase, inflation, pulse,
     abdomen: .008 * depth * (1 - upper) * inflation,
-    chest: .007 * depth * upper * ribs,
-    lift: .003 * depth * upper * ribs,
+    chest: .0085 * depth * upper * ribs,
+    lift: .0085 * depth * upper * ribs,
   };
 }
 

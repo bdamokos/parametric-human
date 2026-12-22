@@ -49,9 +49,9 @@ test('quiet standing sways as far and as fast as young adults on a force plate',
     for (let i = 1; i < x.length; i++) path += Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]);
     return [spread(z), spread(x), path / 60];
   });
-  within(median(rows.map(r => r[0])), 2.84, 4.62, 'forward mm');
-  within(median(rows.map(r => r[1])), 1.47, 3.05, 'across mm');
-  within(median(rows.map(r => r[2])), 6.98, 11.27, 'mm/s');
+  within(median(rows.map(r => r[0])), 2.8, 4.7, 'forward mm');
+  within(median(rows.map(r => r[1])), 1.52, 2.92, 'across mm');
+  within(median(rows.map(r => r[2])), 6.98, 11.08, 'mm/s');
 });
 
 test('stance changes at irregular moments, both ways, and rests in between', () => {
@@ -61,6 +61,15 @@ test('stance changes at irregular moments, both ways, and rests in between', () 
   const gaps = starts.slice(1).map((t, i) => t - starts[i]);
   assert.ok(Math.min(...gaps) < 14 && Math.max(...gaps) > 26);
   assert.ok(loads.some(s => s.load > .6) && loads.some(s => s.load < -.6) && loads.every(s => Math.abs(s.load) <= 1));
+  // However restless, one change ends before the next one starts.
+  for (const restlessness of [2, 3, 4, 8, 50]) for (let seed = 0; seed < 8; seed++) {
+    let before = sampleStance(0, { seed, restlessness }).load;
+    for (let t = 1 / 60; t < 120; t += 1 / 60) {
+      const { load } = sampleStance(t, { seed, restlessness });
+      assert.ok(Math.abs(load - before) < .04, 'weight jumps by ' + (load - before) + ' at ' + t);
+      before = load;
+    }
+  }
   assert.equal(sampleStance(5, { restlessness: 0 }).load, sampleStance(500, { restlessness: 0 }).load);
 });
 
@@ -78,14 +87,31 @@ test('a held hand drifts by about a millimetre and trembles near 9 Hz', () => {
   assert.ok(spread(rested) < .4 * spread(hand));
 });
 
-test('strides vary by one to two per cent, with a memory', () => {
-  const steps = Array.from({ length: 4096 }, (_, k) => sampleGait(k, { seed: 1 }));
-  const strides = Array.from({ length: 2048 }, (_, k) => (steps[2 * k].duration + steps[2 * k + 1].duration) / 2);
-  within(100 * spread(strides), 1.1, 2, 'stride %');
-  const mean = n => spread(Array.from({ length: 2048 / n }, (_, k) => strides.slice(k * n, k * n + n).reduce((a, b) => a + b) / n));
-  // Averages of independent strides would shrink eightfold over 64.
-  assert.ok(mean(64) > .3 * mean(1));
-  within(100 * spread(steps.map(s => s.length)), 1.5, 2.5, 'length %');
+// Detrended fluctuation analysis: .5 without a memory, 1 for pink noise.
+function memory(list) {
+  const mean = list.reduce((a, b) => a + b, 0) / list.length, sums = [];
+  list.reduce((sum, x, i) => sums[i] = sum + x - mean, 0);
+  const points = [];
+  for (let size = 16; size <= list.length / 9; size = Math.ceil(size * 1.35)) {
+    let square = 0, n = 0;
+    for (let k = 0; k + size <= sums.length; k += size) for (const x of detrend(sums.slice(k, k + size))) { square += x * x; n++; }
+    points.push([Math.log(size), Math.log(square / n) / 2]);
+  }
+  const x0 = points.reduce((a, p) => a + p[0], 0) / points.length, y0 = points.reduce((a, p) => a + p[1], 0) / points.length;
+  return points.reduce((a, [x, y]) => a + (x - x0) * (y - y0), 0) / points.reduce((a, [x]) => a + (x - x0) ** 2, 0);
+}
+
+test('the strides of a long walk vary as much as recorded ones, with the same memory', () => {
+  // Ten hour-long walks (UMWDB): 1.37–1.94 % and exponents of .86–.97.
+  const walks = [1, 2, 3, 4, 5].map(seed => {
+    const { steps } = planFootsteps({ legLength: .82, targetPos: { x: 0, z: 4300 }, variability: 1, seed });
+    const lands = steps.filter(s => s.side === 'left').map(s => s.land).slice(20, -20);
+    const strides = lands.slice(1).map((t, i) => t - lands[i]), mean = strides.reduce((a, b) => a + b) / strides.length;
+    return { spread: 100 * spread(strides) / mean, memory: memory(strides), length: 100 * spread(steps.slice(40, -40).map(s => s.advance)) / steps[50].advance };
+  });
+  within(median(walks.map(w => w.spread)), 1.37, 1.94, 'stride %');
+  within(median(walks.map(w => w.memory)), .86, .97, 'exponent');
+  within(median(walks.map(w => w.length)), 1.5, 2.5, 'step length %');
 });
 
 test('a varied walk still ends on its mark, on feet that stay put', () => {
@@ -119,6 +145,66 @@ test('a varied walk still ends on its mark, on feet that stay put', () => {
   human.dispose();
   assert.throws(() => plan({ variability: -1 }), /variability/);
 });
+
+// Feet keep their place while a layer borrows the legs, and a figure that is
+// touched comes back to the middle no faster than it shifts by itself.
+function yields(human) {
+  human.setPose({});
+  const legs = measureLegs(human.skeleton), feet = ['foot_l', 'foot_r', 'pelvis'].map(name => human.bones[name]);
+  const places = () => feet.map(b => b.getWorldPosition(new Vector3())), before = places();
+  for (const channels of [['legs'], ['root'], ['pelvis'], ['knee_l']]) {
+    const life = createIdleLife({ seed: 1, legs }), mixer = createChannelMixer({ layers: { task: {} } });
+    mixer.claim('task', { channels, at: 12, until: 16 });
+    for (let t = 11.5; t < 18; t += .1) {
+      human.setPose(life.sample(t, { mixer, layers: { task: {} } }).pose);
+      places().slice(0, 2).forEach((p, i) => assert.ok(p.distanceTo(before[i]) < 5e-5, channels + ': foot moves ' + p.distanceTo(before[i]) + ' at ' + t));
+    }
+  }
+  const speeds = touch => {
+    const life = createIdleLife({ seed: 1, legs });
+    if (touch) life.noteInteraction(touch);
+    let hips = 0, knee = 0, last = null;
+    for (let t = touch ?? 0; t < (touch ?? 40) + 6; t += 1 / 30) {
+      const { pose } = life.sample(t);
+      human.setPose(pose);
+      const now = [places()[2], pose.joints.knee_l?.flex ?? 0, pose.joints.knee_r?.flex ?? 0];
+      if (last) {
+        hips = Math.max(hips, 30 * now[0].distanceTo(last[0]));
+        knee = Math.max(knee, 30 * Math.abs(now[1] - last[1]), 30 * Math.abs(now[2] - last[2]));
+      }
+      last = now;
+    }
+    return { hips, knee };
+  };
+  const own = speeds();
+  for (const touch of [6, 14, 22, 30]) {
+    const { hips, knee } = speeds(touch);
+    assert.ok(hips < 1.1 * own.hips && knee < 1.3 * own.knee, 'hurries: ' + [hips, knee, own.hips, own.knee]);
+  }
+}
+
+// Contrapposto: the hips lead, the free side drops, the spine curves back and
+// the shoulders slope the other way, so the head travels less than the hips.
+function poises(human, scale) {
+  human.setPose({});
+  const life = createIdleLife({ seed: 11, legs: measureLegs(human.skeleton) }), { bones } = human;
+  const at = name => bones[name].getWorldPosition(new Vector3());
+  const frames = Array.from({ length: 240 }, (_, i) => {
+    const { shift, breath, pose } = life.sample(30 + i / 10);
+    human.setPose(pose);
+    return { shift, lift: breath.lift, hips: at('pelvis').x, head: at('head').x, drop: at('thigh_l').y - at('thigh_r').y,
+      slope: at('upperarm_l').y - at('upperarm_r').y, hand: at('hand_l') };
+  });
+  const reach = key => Math.max(...frames.map(f => f[key])) - Math.min(...frames.map(f => f[key]));
+  assert.ok(reach('hips') > .07 * scale && reach('head') < .6 * reach('hips'), 'head ' + reach('head') + ', hips ' + reach('hips'));
+  for (const f of frames) if (Math.abs(f.shift) > .035 * scale) {
+    assert.ok(Math.sign(f.shift) * f.drop > .01 * scale, 'the free hip drops ' + f.drop);
+    assert.ok(Math.sign(f.shift) * f.slope < 0, 'shoulders slope back ' + f.slope);
+  }
+  // The arms wander while the feet stand still, by centimetres at most.
+  const still = frames.filter(f => Math.abs(f.shift - frames[0].shift) < .008).map(f => f.hand.z);
+  within(Math.max(...still) - Math.min(...still), .006, .07, 'hand');
+}
 
 function stands(human, scale = 1) {
   human.setPose({});
@@ -154,13 +240,44 @@ test('soles stay flat on the spot while weight moves and arms rise', t => {
   const human = assembleHuman(syntheticHuman(), { heightScale: 1.15 });
   t.after(() => human.dispose());
   stands(human, 1.15);
+  yields(human);
+  poises(human, 1.15);
+  arrives(human, .018); // its feet are drawn wider apart than a stance
 });
+// A walk owns the figure up to its last step and leaves it where idle motion
+// goes on.
+function arrives(human, limit) {
+  const target = { x: .4, z: 2.5 }, targetYaw = .5, mark = { root: { ...target, yaw: -targetYaw }, surfaceY: 0 };
+  human.setPose(mark);
+  const { skeleton, bones } = human, route = planFootsteps({ skeleton, targetPos: target, targetYaw }), until = route.duration;
+  const idle = createIdleLife({ seed: 3, legs: measureLegs(skeleton) }), mixer = createChannelMixer({ layers: { walk: {} } });
+  mixer.claim('walk', { channels: ['root', 'torso', 'head'], at: 0, fadeIn: 0, until });
+  mixer.claim('walk', { channels: ['legs'], at: 0, fadeIn: 0, until, fadeOut: .4 });
+  // The walk ends on soft knees.
+  const joints = Object.fromEntries(['l', 'r'].flatMap(k => [['hip_' + k, { raise: 5.7 }], ['knee_' + k, { flex: 11.5 }], ['ankle_' + k, { flex: -5.7 }]]));
+  const layers = { walk: { root: mark.root, joints } }, names = ['pelvis', 'head', 'hand_l', 'hand_r', 'foot_l', 'foot_r'];
+  let before = null, moved = 0;
+  for (let i = -1; i < 180; i++) {
+    // The last moment of the walk, then the same moment without it.
+    human.setPose(idle.sample(until + Math.max(0, i) / 60, { pose: mark, mixer, layers }).pose);
+    if (i < 0) evaluateLocomotionPose(skeleton, route, until);
+    const now = names.map(name => bones[name].getWorldPosition(new Vector3()));
+    if (before) now.forEach((p, k) => assert.ok(p.distanceTo(before[k]) < limit, names[k] + ' jumps ' + p.distanceTo(before[k]) + ' at ' + i));
+    if (i > 120) moved += now[1].distanceTo(before[1]);
+    before = now;
+  }
+  assert.ok(moved > .001, 'the figure lives on');
+}
+
 const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(f => /^(female|male)_base\.glb$/.test(f)) : [];
 for (const file of files) test(file + ' stands on two planted feet', async t => {
   const human = assembleHuman(await parseGLB(await readFile(join(folder, file))));
   t.after(() => human.dispose());
   stands(human);
+  yields(human);
+  poises(human, 1);
+  arrives(human, .0045);
 });
 
 test('hips answer an arm before it moves, and every seed stands in its own way', () => {

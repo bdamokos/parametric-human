@@ -37,7 +37,8 @@ const groups = {
 };
 const arm = /^(?:shoulder|elbow|wrist)_([lr])$/, leg = /^(?:hip|knee|ankle)_[lr]$/;
 const finger = /^(?:thumb|index|middle|ring|pinky|fingers?)(?:_\w+)?_([lr])$/;
-const isJoint = name => arm.test(name) || leg.test(name) || finger.test(name) || /^(?:head|neck|spine|pelvis)$/.test(name);
+const collar = /^clavicle_[lr]$/;
+const isJoint = name => arm.test(name) || collar.test(name) || leg.test(name) || finger.test(name) || /^(?:head|neck|spine|pelvis)$/.test(name);
 const plain = new Set(['blink', 'smile', 'pupilSize']);
 
 // Region of a joint control or expression target. Expression targets sort by
@@ -53,6 +54,7 @@ export function channelRegion(name) {
   const side = arm.exec(name);
   if (side) return 'arm_' + side[1];
   if (leg.test(name)) return 'legs';
+  if (collar.test(name)) return 'spine'; // the ribs lift the shoulders with each breath
   const digit = finger.exec(name);
   if (digit) return 'hand_' + digit[1];
   if (name === 'neck') return 'head';
