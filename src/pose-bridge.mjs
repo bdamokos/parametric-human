@@ -251,8 +251,22 @@ export function createPoseBridge(figure, options = {}) {
   const shared = shareArms(bones, apply, settleArms);
   function setPose(entry, level) {
     const controls = figure.updateControls?.(entry, level);
-    const state = groundPose(figure, shared.apply, entry, options);
-    return { ...state, ...look(entry), ...controls };
+    const state = groundPose(figure, shared.apply, entry, options), seen = look(entry);
+    reaching = entry.hands;
+    reach(true);
+    return { ...state, ...seen, ...controls };
   }
-  return Object.assign(setPose, { settleArms: shared.settleArms });
+  // Hands with a target of their own come last, because the target may sit on
+  // the head. createTouch supplies the solver.
+  let reaching;
+  function reach(fresh) {
+    if (!reaching || !figure.reach?.(reaching, fresh)) return;
+    driveHelpers();
+    root.updateMatrixWorld(true);
+  }
+  function settle(drapeClothes) {
+    shared.settleArms(drapeClothes);
+    reach(false);
+  }
+  return Object.assign(setPose, { settleArms: settle });
 }
