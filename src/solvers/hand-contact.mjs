@@ -103,7 +103,7 @@ function build(model, mesh) {
     region.push(share[digit] > .5 ? digit : PALM);
     link.push(share[digit] > .5 ? links.indexOf(Math.max(...links)) : -1);
   }
-  const { array } = fullIndex ?? sourceIndex ?? geometry.index, faces = [], seen = new Set();
+  const { array } = sourceIndex ?? fullIndex ?? geometry.index, faces = [], seen = new Set();
   for (let k = 0; k < array.length; k += 3) {
     const f = [ids[array[k]], ids[array[k + 1]], ids[array[k + 2]]];
     if (f.some(i => i < 0) || new Set(f).size < 3) continue;
