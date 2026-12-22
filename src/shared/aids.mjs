@@ -74,7 +74,7 @@ export const aids = freeze({
     wheels: { fixed: { x: .287, z: -.04, r: .1775 }, casters: { x: .272, z: .3, r: .076, trail: .04 }, rear: { x: .176, z: -.454, r: .076, trail: .04 }, rolling: .02 },
     contacts: { seat: [0, .525, 0], back: [0, .675, -.22], hands: sides([.263, .76, .119], [.263, .825, .247]), feet: sides([.082, .112, .465]) },
     solid: [[[-.325, 0, -.57], [.325, .42, .34]]],
-    seat: { width: .46, arms: { x: .263, y: .76, z: .17 } }, joystick: { at: [-.263, .7765, .247], height: .0485, tilt: 14 },
+    seat: { width: .46, arms: { x: .263, y: .76, z: .17 } }, joystick: { at: [-.263, .7765, .247], height: .0485, radius: .012, tilt: 14 },
     drive: { speed: 1.79, acceleration: .8, braking: 1.2 },
   },
   scooter: {
@@ -82,7 +82,8 @@ export const aids = freeze({
     wheels: { fixed: { x: .279, z: -.163, r: .14 }, steered: { x: .276, z: .69, r: .14 }, rolling: .02 },
     contacts: { seat: [0, .56, 0], back: [0, .72, -.226], hands: sides([.22, .848, .416]), feet: sides([.134, .12, .335]) },
     solid: [[[-.33, 0, -.41], [.33, .45, .14]], [[-.33, 0, .5], [.33, .5, .86]], [[-.25, 0, .14], [.25, .11, .5]]],
-    seat: { width: .51 }, tiller: { at: [0, .346, .69], rake: 21.9, turn: 56, grips: { x: .22, y: .848, z: .416, radius: .017 } },
+    seat: { width: .51 }, tiller: { at: [0, .346, .69], rake: 21.9, turn: 56, grips: { x: .22, y: .848, z: .416, radius: .017 },
+      lever: { at: [.119, .803, .439], pad: [.0465, .0079, -.0201], turn: 12 } },
     drive: { speed: 3.58, acceleration: .8, braking: 1.2 },
   },
   scooter_3w: {
@@ -90,7 +91,8 @@ export const aids = freeze({
     wheels: { fixed: { x: .2304, z: -.115, r: .1143 }, steered: { x: 0, z: .5574, r: .1016 }, rolling: .02 },
     contacts: { seat: [0, .525, 0], back: [0, .657, -.204], hands: sides([.196, .796, .364]), feet: sides([.148, .108, .335]) },
     solid: [[[-.268, 0, -.34], [.268, .42, .14]], [[-.12, 0, .43], [.12, .5, .675]], [[-.2, 0, .14], [.2, .1, .43]]],
-    seat: { width: .432 }, tiller: { at: [0, .296, .553], rake: 16.4, turn: 71, grips: { x: .196, y: .796, z: .364, radius: .016 } },
+    seat: { width: .432 }, tiller: { at: [0, .296, .553], rake: 16.4, turn: 71, grips: { x: .196, y: .796, z: .364, radius: .016 },
+      lever: { at: [.10914, .75592, .38378], pad: [.04, .0068, -.0173], turn: 12 } },
     drive: { speed: 1.79, acceleration: .8, braking: 1.2 },
   },
 });
