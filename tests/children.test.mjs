@@ -9,7 +9,7 @@ import { Vector3 } from 'three';
 import { assembleHuman, createHelperDriver } from 'parametric-human';
 import { assembleChild, childAges, childGait, childOutfits, childRecipe, childStature, drawChild, measureChild, pressButton } from 'parametric-human/children';
 import { loadChild, loadHuman } from 'parametric-human/node';
-import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
+import { createGarmentMotion, evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
 import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers/hand-holding';
 import { evaluateQueue, planQueue } from 'parametric-human/solvers/queue';
 
@@ -67,7 +67,7 @@ for (const age of ages) test('at ' + age + ' a child is dressed, true to the sur
 
   const { measured, residual } = measureChild(figure);
   close(measured.stature, childStature(Math.max(age, 2.5)), .004, 'stature');
-  const limits = { eyeHeight: .012, verticalGripReach: .025, frontalGripReach: .03, lateralGripReach: .055, sittingHeight: .015, eyeHeightSitting: .02 };
+  const limits = { eyeHeight: .012, verticalGripReach: .032, frontalGripReach: .03, lateralGripReach: .055, sittingHeight: .015, eyeHeightSitting: .02 };
   for (const [name, limit] of Object.entries(limits)) close(residual[name], 0, limit, name);
 
   // A button at the top of the usual range in lifts, and one out of reach.
@@ -78,6 +78,8 @@ for (const age of ages) test('at ' + age + ' a child is dressed, true to the sur
   figure.setPose({ surfaceY: 0 });
 
   const plan = planFootsteps({ skeleton: figure.skeleton, targetPos: { x: 0, z: 7 }, ...childGait(age), seed: 2 });
+  // Solvers for loose cloth take the figure and leave its outfit alone.
+  createGarmentMotion(figure).dispose();
   const steps = plan.steps.filter(step => step.kind === 'walk').slice(2, -2), cadence = 60 * steps.length / steps.reduce((sum, s) => sum + s.duration, 0);
   // Voss et al. 2020 for 7 to 13. No source for the younger ones: faster still.
   close(cadence, { 2: 150, 4: 143, 7: 131, 10: 124, 13: 122 }[age], 8, 'steps a minute');

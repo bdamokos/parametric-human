@@ -85,11 +85,21 @@ scenes['walk-4'] = together(child(0), .52, { az: 32, centre: () => new Vector3(h
 scenes['clasp-7'] = together(child(1), .47, { az: 10, el: 4, centre: held, height: .30, width: 900, pixels: 900 });
 scenes['clasp-7-back'] = together(child(1), .47, { az: 190, el: 4, centre: held, height: .30, width: 900, pixels: 900 });
 
+const paving = (props, [x0, x1], [z0, z1]) => {
+  const tint = i => ['#a39e95', '#aca79d', '#9c978e', '#a7a198'][(i * 7 + (i >> 2)) % 4];
+  let n = 0;
+  props.push(part(new BoxGeometry(x1 - x0, .02, z1 - z0), '#6f6b64', [(x0 + x1) / 2, -.052, (z0 + z1) / 2], .95));
+  for (let x = x0 + .3; x < x1; x += .6) for (let z = z0 + .3; z < z1; z += .6) props.push(part(new BoxGeometry(.594, .04, .594), tint(n++), [x, -.02, z], .85));
+};
+
 // A line at a stop that is just moving up.
 const second = { base: 'female', skinHex: '#8a5a40', hair: { id: 'short_curls', color: '#1d1512' },
   wardrobe: [{ id: 'cable_sweater', color: '#7c8a6a' }, { id: 'chinos', color: '#3c3f45' }, { id: 'court_sneaker' }] };
-scenes.queue = { people: [second, child(3), child(2), adult, child(1), child(0)], az: 58, el: 5, centre: [0, .86, -2.05], height: 2.1, width: 2300, pixels: 1300,
-  prepare(figures) {
+scenes.queue = { people: [second, child(3), child(2), adult, child(1), child(0)], outdoor: true, az: 58, el: 5, centre: [0, .86, -2.05], height: 2.1, width: 2300, pixels: 1300,
+  prepare(figures, props) {
+    paving(props, [-3.6, 2.4], [-6.6, 1.8]);
+    props.push(part(new BoxGeometry(.3, 5, 9), '#c8b79c', [-3.7, 2.5, -2.4], .9), part(new BoxGeometry(.36, .55, 9), '#8f867a', [-3.68, .275, -2.4], .85));
+    props.push(part(new CylinderGeometry(.03, .03, 2.6, 32), '#4a5257', [-.55, 1.3, .35], .45, .5), part(new BoxGeometry(.34, .40, .03), '#2f6d8c', [-.55, 2.4, .35], .4));
     const plan = planQueue({ figures, moves: [4], gap: [0, .8, .7, .8, .62, .58], seed: 5 });
     evaluateQueue(plan, 5.6, { poses: [{}, { joints: { head: { yaw: 24 } } }, {}, { joints: { head: { yaw: -14, pitch: 12 } } }, { joints: { head: { yaw: 30, pitch: -6 } } }, {}] });
     for (const figure of figures) createHelperDriver(figure)();

@@ -452,13 +452,14 @@ class Tailor:
 
     # --- Sitting --------------------------------------------------------------
 
-    def seated(self, points, names, weights, lap):
+    def seated(self, points, names, weights, lap, legs):
         """Offsets that flatten the clothes on a seat with the hips and knees at 90 degrees.
 
         Standing thighs are round. On a seat they spread until the head is at the
         surveyed sitting height, so whatever would hang below that level is
         lifted onto it. `lap` is 1 for cloth that lies on the thighs, such as a
-        skirt. The offsets are those of the rest pose.
+        skirt, and `legs` marks the trousers under it. The offsets are those of
+        the rest pose.
         """
         def bend(angle, pivot, to=None):
             c, s = np.cos(angle), np.sin(angle)
@@ -477,21 +478,31 @@ class Tailor:
         posed = np.einsum('ikl,il->ik', matrix, np.column_stack((points, np.ones(len(points)))))
         there = posed.copy()
         level = self.d['stature']-self.d['sittingHeight']
-        # Cloth that lies on the lap comes down onto the thighs and past them.
-        half = .5*self.d['hipBreadthSitting']+.034*self.size
-        there[:, 0] = lerp(there[:, 0], there[:, 0]/(1+(abs(there[:, 0])/half)**6)**(1/6), lap)
-        side = np.clip((abs(there[:, 0])-.62*half)/(.38*half), 0, 1)
-        roof = level+(self.d['thighClearance']+.020*self.size)*np.sqrt(1-.96*side**2)
-        there[:, 2] = np.where(there[:, 2] > roof, lerp(there[:, 2], roof, lap), there[:, 2])
-        move, posed = there-posed, there
+        soft = .012*self.size
         on = np.ones(len(points))
         for i, name in enumerate(names):
             if name.startswith(('calf', 'foot', 'ball')):
                 on -= np.minimum(on, (2 if 'half' not in name else 1)*weights[:, i])
-        soft = .012*self.size
-        under = (level-posed[:, 2])/soft
-        lift = soft*np.where(under > 30, under, np.log1p(np.exp(np.minimum(under, 30))))*on
-        move[:, 2] += lift
+
+        def lift(z):
+            under = (level-z)/soft
+            return z+soft*np.where(under > 30, under, np.log1p(np.exp(np.minimum(under, 30))))*on
+
+        # Cloth that lies on the lap turns about the hips with the whole length of
+        # the skirt, then comes down onto the thighs and past them.
+        hip = .5*(self.j['thigh_l']+self.j['thigh_r'])
+        angle = np.pi/2*smooth(hip[2]+.03*self.size, hip[2]-.08*self.size, points[:, 2])
+        y, z = (points[:, 1:]-hip[1:]).T
+        turned = np.column_stack((points[:, 0], hip[1]+np.cos(angle)*y+np.sin(angle)*z, hip[2]-np.sin(angle)*y+np.cos(angle)*z))
+        there = lerp(there, turned, lap[:, None])
+        half = .5*self.d['hipBreadthSitting']+.034*self.size
+        there[:, 0] = lerp(there[:, 0], there[:, 0]/(1+(abs(there[:, 0])/half)**6)**(1/6), lap)
+        there[:, 2] = lift(there[:, 2])
+        for i in np.flatnonzero(lap > 0):
+            apart = np.hypot(*(there[legs, :2]-there[i, :2]).T)
+            roof = (there[legs, 2]-.6*np.maximum(0, apart-.012*self.size)).max()+.009*self.size
+            there[i, 2] = lerp(there[i, 2], min(there[i, 2], max(roof, level)), lap[i])
+        move = there-posed
         offsets = np.zeros_like(points)
         some = np.flatnonzero(np.linalg.norm(move, axis=1) > .0004*self.size)
         offsets[some] = np.linalg.solve(matrix[some, :, :3], move[some][:, :, None])[:, :, 0]
@@ -603,7 +614,7 @@ class Tailor:
         return self.merged()
 
     def tuck(self):
-        """What a top covers of the trousers stays under it. A short top also takes it along."""
+        """What a top covers of the trousers stays under it and moves with it."""
         k = self.size
         top = next(part for part in self.parts if 'hem' in part)
         bottom = next(part for part in self.parts if (part['slot'] == 'bottom').any())
@@ -624,9 +635,7 @@ class Tailor:
         ramp = smooth(hem-.035*k, hem-.002*k, p[some, 2])
         held = np.where(out > room, lerp(1, room/out.clip(1e-6), ramp), 1)
         p[some, :2] = middle+(p[some, :2]-middle)*held[:, None]
-        if not short:
-            return
-        ramp = smooth(hem-.010*k, hem+.020*k, p[some, 2])
+        ramp = smooth(hem-.010*k, hem+(.020 if short else .060)*k, p[some, 2])
         for name in {*w, *top['weights']}:
             value = np.array(np.broadcast_to(w.get(name, 0.), len(p)), float)
             above = np.broadcast_to(top['weights'].get(name, 0.), len(top['p']))[near[nearest]]
@@ -635,7 +644,7 @@ class Tailor:
 
     def merged(self):
         """All parts as one mesh: points, quads, slots, charts and weights."""
-        points, quads, slots, uv, lap, start = [], [], [], [], [], 0
+        points, quads, slots, uv, lap, legs, start = [], [], [], [], [], [], 0
         names, rows = {}, []
         for part in self.parts:
             w = part['weights'](part['p']) if callable(part['weights']) else part['weights']
@@ -643,6 +652,7 @@ class Tailor:
                 names.setdefault(name, len(names))
             rows.append((start, len(part['p']), w))
             lap.append(part.get('lap', np.zeros(len(part['p']))))
+            legs.append(np.full(len(part['p']), (part['slot'] == 'bottom').any()))
             points.append(part['p'])
             quads.append(part['quads']+start)
             slots.append(part['slot'])
@@ -655,5 +665,5 @@ class Tailor:
         matrix = np.maximum(matrix-np.partition(matrix, -5, axis=1)[:, [-5]], 0) if matrix.shape[1] > 4 else matrix
         matrix /= matrix.sum(axis=1, keepdims=True).clip(1e-9)
         points = np.concatenate(points)
-        return dict(points=points, seated=self.seated(points, list(names), matrix, np.concatenate(lap)), quads=np.concatenate(quads),
+        return dict(points=points, seated=self.seated(points, list(names), matrix, np.concatenate(lap), np.concatenate(legs)), quads=np.concatenate(quads),
                     slots=np.concatenate(slots), uv=np.concatenate(uv), names=list(names), weights=matrix)
