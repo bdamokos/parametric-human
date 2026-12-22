@@ -18,6 +18,7 @@ const PALM = DIGITS.length;
 // where: [up from the lower edge] on the far side, [in from the near edge, up]
 // on the back and [in from the near edge] under the phone. `narrow` lowers the
 // hands on a slim phone, whose keys lie close to the roots of the thumbs.
+// `tips` below 1 keeps the end joints of the fingers from folding in.
 export const PHONE_HOLDS = {
   // One hand: the fingertips fold round the far edge, the little finger carries the lower one.
   wrap: {
@@ -35,7 +36,7 @@ export const PHONE_HOLDS = {
   },
   // Two hands: each holds its own half, with the pads side by side along the back.
   pair: {
-    shared: true, narrow: 2.2,
+    shared: true, narrow: 2.2, tips: 0.25,
     dir: [0.19, 0.5, -0.59], palm: [-1.83, 0.94, 1.03], wrist: [0.74, -0.59, 0.15],
     spots: [['index.distal.pad', 'back', 0.71, 0.35], ['middle.distal.pad', 'back', 0.13, 0.71], ['ring.distal.pad', 'back', 0.28, 0.64], ['pinky.middle.radial', 'under', 0.25]],
     angles: { index: { mcp: 48, pip: 17, dip: 45 }, middle: { mcp: 48, pip: -8, dip: 7 }, ring: { mcp: 23, pip: -5, dip: 24 }, pinky: { mcp: 52, pip: 56, dip: 22, spread: 10 } },
@@ -98,6 +99,7 @@ export function planPhoneHold(skeleton, side, { half, raised = [], scale, hold }
     if (control === 'pip' || control === 'dip') open[index] = .5 * wish[index];
   }
   values.set(open);
+  const stiff = model.angles.map(({ control }) => control === 'dip' ? hold.tips ?? 1 : 1);
   // The palm and the fingers in turn, as each moves the skin of the other.
   const seat = new Vector3(1, 0, -.5).normalize();
   for (let round = 0; round < 4; round++) {
@@ -111,16 +113,16 @@ export function planPhoneHold(skeleton, side, { half, raised = [], scale, hold }
     }
     const object = { distance, spots: spots.map(goal) };
     if (!round) for (let k = 0; k < 6; k++) {
-      relax(skin, values, open.map((value, i) => value + (wish[i] - value) * k / 6), [], { steps: 6, stride: .08, loose: .6, object: { distance } });
+      relax(skin, values, open.map((value, i) => value + (wish[i] - value) * k / 6), [], { stiff, steps: 6, stride: .08, loose: .6, object: { distance } });
     }
     // Carry the fingers along as the palm settles, or the phone would pass through them.
     const to = wrist.clone(), carry = round ? Math.ceil(from.distanceTo(to) / .002) : 0;
     for (let k = 1; k < carry; k++) {
       wrist.lerpVectors(from, to, k / carry);
-      relax(skin, values, wish, [], { steps: 3, stride: .08, loose: 1.5, object: { distance, spots: spots.map(goal) } });
+      relax(skin, values, wish, [], { stiff, steps: 3, stride: .08, loose: 1.5, object: { distance, spots: spots.map(goal) } });
     }
     wrist.copy(to);
-    relax(skin, values, wish, [], { steps: round ? 16 : 40, stride: .08, loose: 1.5, object });
+    relax(skin, values, wish, [], { stiff, steps: round ? 16 : 40, stride: .08, loose: 1.5, object });
   }
   return { model, values, wrist: wrist.toArray(), dir: dir.toArray(), palm: palm.toArray() };
 }
