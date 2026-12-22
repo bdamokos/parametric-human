@@ -7,7 +7,7 @@ import { handModel, namedAngles } from '../shared/hand-model.mjs';
 import { buried, handSkin, overlap, relax } from './hand-contact.mjs';
 import { planHandshape, readHandshape } from './handshapes.mjs';
 
-const DEG = Math.PI / 180;
+const DEG = Math.PI / 180, { max, min } = Math;
 const samples = 96;
 // Every digit clear of the others and of the palm, but for a slight press.
 const clear = (skin, values) => {
@@ -96,15 +96,27 @@ export function planHandTransition(skeleton, side, from, to) {
     if (skin && !round.every(p => clear(skin, p))) break;
     path = round;
   }
-  // Part any two digits that still press into each other.
-  if (skin) path = path.map((p, i) => i && i < samples && overlap(skin, p).digits > .0003 ? relax(skin, Float64Array.from(p), p, [], { steps: 4 }) : p);
-  function at(u) {
-    const t = Math.max(0, Math.min(1, u)), s = samples * t * t * t * (t * (6 * t - 15) + 10), i = Math.min(samples - 1, Math.floor(s)), f = s - i;
-    const [a, b, c, d] = [-1, 0, 1, 2].map(k => path[Math.max(0, Math.min(samples, i + k))]);
+  const sampleAt = i => path[max(0, min(samples, i))];
+  // A smooth curve through the samples, `f` of the way from one to the next.
+  const curve = (i, f) => {
+    const [a, b, c, d] = [-1, 0, 1, 2].map(k => sampleAt(i + k));
     return b.map((v, j) => {
-      const curve = v + .5 * f * (c[j] - a[j] + f * (2 * a[j] - 5 * v + 4 * c[j] - d[j] + f * (3 * (v - c[j]) + d[j] - a[j])));
-      return Math.max(model.angles[j].low, Math.min(model.angles[j].high, curve));
+      const value = v + .5 * f * (c[j] - a[j] + f * (2 * a[j] - 5 * v + 4 * c[j] - d[j] + f * (3 * (v - c[j]) + d[j] - a[j])));
+      return max(model.angles[j].low, min(model.angles[j].high, value));
     });
+  };
+  // Part any two digits that still press into each other, there or halfway to
+  // the next sample.
+  if (skin) for (let round = 0; round < 3; round++) {
+    const tight = path.map((p, i) => i > 0 && i < samples && overlap(skin, p).digits > .0003);
+    for (let i = 0; i < samples; i++) if (overlap(skin, curve(i, .5)).digits > .0004) tight[i] = tight[i + 1] = true;
+    tight[0] = tight[samples] = false;
+    if (!tight.some(Boolean)) break;
+    path = path.map((p, i) => tight[i] ? relax(skin, Float64Array.from(p), p, [], { steps: 4 }) : p);
+  }
+  function at(u) {
+    const t = max(0, min(1, u)), s = samples * t * t * t * (t * (6 * t - 15) + 10), i = min(samples - 1, Math.floor(s));
+    return curve(i, s - i);
   }
   return { model, at, angles: u => namedAngles(model, at(u)), apply(u) { model.apply(at(u)); } };
 }
