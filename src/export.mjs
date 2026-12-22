@@ -389,7 +389,13 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     const groups = Array.isArray(material) ? g.groups.map(group => [material[group.materialIndex], Math.max(start, group.start), Math.min(end, group.start + group.count)])
       : [[material, start, end]];
     for (const [k, [own, from, to]] of groups.entries()) {
-      if (own?.visible) describePart(mesh, own, all.subarray(from, to - (to - from) % 3), film, groups.length > 1 ? name + '/' + k : name, !k);
+      if (!own?.visible) continue;
+      try {
+        describePart(mesh, own, all.subarray(from, to - (to - from) % 3), film, groups.length > 1 ? name + '/' + k : name, !k);
+      } catch (error) {
+        error.message += `, on mesh ${name || '(no name)'} with material ${own.name || own.type}`;
+        throw error;
+      }
     }
   }
 
