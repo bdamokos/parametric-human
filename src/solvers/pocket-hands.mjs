@@ -14,8 +14,8 @@ const down = new Vector3(0, -1, 0);
 
 // A hand that lies flat and a little cupped on the thigh.
 const flat = {
-  index: { mcp: 12, pip: 20, dip: 8, spread: 3 }, middle: { mcp: 14, pip: 22, dip: 9, spread: 0 },
-  ring: { mcp: 15, pip: 25, dip: 9, spread: -4, cup: 2 }, pinky: { mcp: 15, pip: 28, dip: 11, spread: -9, cup: 5 },
+  index: { mcp: 16, pip: 32, dip: 14, spread: 3 }, middle: { mcp: 20, pip: 36, dip: 15, spread: 0 },
+  ring: { mcp: 22, pip: 38, dip: 15, spread: -3, cup: 3 }, pinky: { mcp: 22, pip: 38, dip: 16, spread: -7, cup: 6 },
 };
 const thumbs = {
   in: { abduct: -8, flex: 0, roll: 6, mcp: 6, ip: 14 },
@@ -30,6 +30,21 @@ const entry = .2;
 function palmFrame(link, direction, normal) {
   const basis = (a, b) => new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(a, b, a.clone().cross(b)));
   return basis(direction, normal).multiply(basis(down, link.normal).invert());
+}
+
+// Where one point of the skin of the hand is in the present pose.
+function liveSkin(side, { rest, slot, weight, inverse }, { hand, hinges }) {
+  const n = hinges.length, bones = [hand, ...hinges.map(h => h.bone), ...hinges.map(h => h.helper)], p = new Vector3();
+  return (i, v) => {
+    v.set(0, 0, 0);
+    for (let k = 4 * i; k < 4 * i + 4; k++) {
+      if (!weight[k]) continue;
+      p.fromArray(rest, 3 * i);
+      if (slot[k]) p.applyMatrix4(inverse[(slot[k] - 1) % n]);
+      v.addScaledVector(p.applyMatrix4(bones[slot[k]].matrixWorld), weight[k]);
+    }
+    return v;
+  };
 }
 
 // The blend of joints that carries a place on the shell.
@@ -92,12 +107,16 @@ export function createPocketHands(figure, options = {}) {
       if (hit) depths.push(place[2] - hit.r);
     }
     depths.sort((a, b) => a - b);
-    const lift = -(pocket.sink ?? .011) - (depths[Math.floor(.06 * depths.length)] ?? 0);
+    const lift = -(pocket.sink ?? .009) - (depths[Math.floor(.06 * depths.length)] ?? 0);
     origin.addScaledVector(normal, lift);
     for (let i = 0; i < points.length; i += 3) for (let c = 0; c < 3; c++) points[i + c] += lift * normal.getComponent(c);
+    // The skin of the hand ends at the wrist. The arm goes on from there.
+    const low = skin.faces.filter(f => f.every(i => skin.rest[3 * i + 1] < .03)), arm = [];
+    for (let k = 1; k < 7; k++) for (const f of low) for (const i of f) for (let c = 0; c < 3; c++) arm.push(points[3 * i + c] - .012 * k * direction.getComponent(c));
     const anchor = d => anchorOf(pocket, find(...at(d)) ?? find(...at(knuckle)));
-    const plan = { points, faces: skin.faces, origin, palm, values, model, carried: anchor(knuckle), tips: anchor(knuckle + .45 * size) };
+    const plan = { points, arm, faces: skin.faces, origin, palm, values, model, carried: anchor(knuckle), tips: anchor(knuckle + .45 * size) };
     model.solve(values);
+    plan.live = liveSkin(side, skin, model);
     plan.local = model.hinges.map(h => h.local.clone());
     plans.set(key, plan);
     return plan;
@@ -152,7 +171,7 @@ export function createPocketHands(figure, options = {}) {
     lay(level) {
       for (const { side, spec } of active) {
         const cloth = clothFor(spec.pocket, level), plan = place(side, spec);
-        if (cloth.over !== plan) { cloth.shape(plan.points, plan.faces); cloth.over = plan; }
+        if (cloth.over !== plan) { cloth.shape(plan); cloth.over = plan; }
         cloth.lay();
       }
     },
