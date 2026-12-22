@@ -253,11 +253,16 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
         seat.matrix.makeRotationY(member.heading).setPosition(member.position);
         if (motion) {
           const { place: { origin, drift, turn } } = member.person.clips[member.clip], turns = seconds * member.rate / motion.duration + member.phase, t = motion.duration * (motion.loop === false ? Math.min(1, Math.max(0, turns)) : turns - Math.floor(turns));
-          // Solvers work in world space, so pose the figure at its own origin.
-          const { matrix } = seat;
-          seat.matrix = new Matrix4();
+          // Solvers work in world space, so pose the figure on its own.
+          human.root.removeFromParent();
           motion.pose(human, t);
-          seat.matrix = matrix.multiply(inner.makeRotationY(turn)).multiply(inner.makeTranslation(-origin[0] - drift[0] * t, 0, -origin[1] - drift[1] * t));
+          seat.add(human.root);
+          seat.matrix.multiply(inner.makeRotationY(turn)).multiply(inner.makeTranslation(-origin[0] - drift[0] * t, 0, -origin[1] - drift[1] * t));
+          // Simulated hair hangs on joints of its own that follow no parent.
+          const loose = new Set();
+          human.root.traverse(object => { for (const bone of object.skeleton?.bones ?? []) if (!bone.parent) loose.add(bone); });
+          inner.multiplyMatrices(root.matrixWorld, seat.matrix);
+          for (const bone of loose) bone.matrixWorld.premultiply(inner);
         } else if (read) member.pose = read();
         seat.updateMatrixWorld(true);
       },
