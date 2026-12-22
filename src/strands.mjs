@@ -26,7 +26,7 @@ export function strandCards(studio, low, random = generator(151)) {
     for (let i = 0; i <= steps; i++) {
       const t = i / steps, start = positions.length / 3;
       const sample = section(t);
-      const value = tone * (.48 + .52 * smoothstep(t, 0, .24)) * (1 + .06 * sin(7 * t + light));
+      const value = tone * (.84 + .16 * smoothstep(t, 0, .2)) * (1 + .06 * sin(7 * t + light));
       for (let j = 0; j <= across; j++) {
         const u = j / across;
         positions.push(...sample(2 * u - 1).toArray());

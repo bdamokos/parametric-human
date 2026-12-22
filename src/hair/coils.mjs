@@ -373,7 +373,7 @@ function ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, rad
 // it grows on, `section(angle, f, lift)`, into the cylinder within a
 // centimetre. A mat of fibres is wrapped round a dark core.
 function rope(hair, low, random, section, path, length, radius, key) {
-  const guide = hair.guide(key, path), n = max(6, Math.round(length / (low ? 24 : 9)));
+  const guide = hair.guide(key, path), n = max(6, Math.round(length / (low ? 30 : 9)));
   const stops = Array.from({ length: n + 1 }, (_, i) => i / n), frames = sweep(path, stops);
   const phase = tau * random(), kink = tau * random(), hand = random() < .5 ? -1 : 1, wound = hand * tau * length / (60 + 30 * random());
   // Every loc thickens and thins in its own places and ends blunt.
@@ -390,11 +390,11 @@ function rope(hair, low, random, section, path, length, radius, key) {
   const rise = centres[0].clone(), ahead = section(0, .5, 0).sub(section(PI, .5, 0)), offset = Math.atan2(ahead.dot(frames[0].binormal), ahead.dot(frames[0].normal));
   const turnway = Math.sign(section(PI / 2, .5, 0).sub(rise).dot(frames[0].binormal.clone().multiplyScalar(cos(offset)).addScaledVector(frames[0].normal, -sin(offset)))) || 1;
   const base = (angle, f, lift) => section(turnway * (angle - offset), f, lift);
-  const sides = low ? 5 : 9, core = hair.cards ? .84 : 1, ring = hair.cards && !low ? 5 : low ? 4 : 8;
+  const sides = low ? 4 : 9, core = hair.cards ? .84 : 1, ring = hair.cards && !low ? 5 : low ? 4 : 8;
   hair.follow(guide, 0);
-  hair.row(1, () => base(0, 0, .5), true, () => .8);
-  hair.row(ring, angle => base(angle, .7 * core, 1.4), false, () => .8);
-  for (let i = hair.cards && !low ? 0 : 1; i <= n; i += hair.cards && !low && i < n - 2 ? 2 : 1) {
+  hair.row(1, () => base(0, 0, low ? 5 : 3.6), true, () => .8);
+  hair.row(ring, angle => base(angle, .7 * core, low ? 5 : 3.6), false, () => .8);
+  for (let i = hair.cards && !low ? 0 : 1; i <= n; i += hair.cards && i < n - 2 ? 2 : 1) {
     hair.follow(guide, i / n);
     hair.row(i === n ? 1 : ring, angle => i === n ? centres[n].clone() : around(i, angle, core), false,
       angle => (hair.cards ? .55 : .72) + (hair.cards ? 0 : .12 * sin(2 * angle + wound * i / n)));
@@ -409,7 +409,7 @@ function rope(hair, low, random, section, path, length, radius, key) {
   rows.forEach((i, k) => {
     const first = positions.length / 3, t = max(0, i) / n, run = (i < 0 ? (i + 2) * 5 : 10 + t * length) / span + slide, fold = abs(run % 2 - 1);
     for (let j = 0; j <= sides; j++) {
-      const angle = tau * j / sides, p = i === -2 ? base(angle, 1, .5) : i === -1 ? base(angle, .62, 2.6) : around(i, angle, 1), at = j / sides;
+      const angle = tau * j / sides, p = i === -2 ? base(angle, 1, low ? 5 : 3.2) : i === -1 ? base(angle, .62, low ? 6 : 4.4) : around(i, angle, 1), at = j / sides;
       positions.push(p.x, p.y, p.z);
       bind.push(guide, t);
       uv.push((flip ? 1 - at : at) / 4, .16 + .56 * fold);
@@ -426,7 +426,7 @@ function rope(hair, low, random, section, path, length, radius, key) {
     strip(hair.cards, random, 3, frames.map(({ t, normal, binormal }, i) => {
       const a = a0 + turns * t, radial = normal.clone().multiplyScalar(cos(a)).addScaledVector(binormal, sin(a));
       const course = centres[min(i + 1, n)].clone().sub(centres[max(i - 1, 0)]).normalize();
-      return { t, centre: centres[i].clone().addScaledVector(radial, girth(t) + .3), across: course.cross(radial).normalize().addScaledVector(radial, .35 * sin(7 * t + w)).multiplyScalar(.6 * girth(t)) };
+      return { t, centre: centres[i].clone().addScaledVector(radial, .92 * girth(t)), across: course.cross(radial).normalize().addScaledVector(radial, .35 * sin(7 * t + w)).multiplyScalar(.6 * girth(t)) };
     }), guide);
   }
 }
@@ -455,7 +455,7 @@ function locs(lengths, fit, low, random, body) {
       const { path, length } = hang(fit, body, random, {
         turn, t, fall: aside, tip: body.shoulder + (side ? 34 + 30 * random() : across < 1.45 ? 28 * random() - 14 : 36 * random() - 40), flare: .02,
         crest: back ? .3 * smoothstep(across - abs(turn), .6, 1.4) : 0,
-        volume: 11 + 13 * (1 - t) + 5 * random(), clear: 9, rest: 9 + 4 * random(), lift: 8,
+        volume: 11 + 13 * (1 - t) + 5 * random(), clear: 9, rest: (low ? 12.5 : 10.5) + 4 * random(), lift: low ? 11 : 9.5,
       });
       rope(lengths, low, random, section, path, length, 4.5 + 1.3 * random(), Math.floor((aside + PI) / tau * 13.999));
     }
@@ -679,7 +679,14 @@ const roundedAfro = defineStyle('afro', ({ crown, fit, low }) => {
     count: 800, radius: 4.4, pitch: 7.4, band: 5.2, splay: .6, core: .45, tufts: 900, overhang: 0, tuck: true,
   });
   earNap(crown, fit, low);
-}, { ...coily, cards: (studio, low) => nap(studio, low, true) });
+}, {
+  ...coily, cards: (studio, low) => nap(studio, low, true),
+  // Close-cut hair tapers from the coils down to the ear and the neck.
+  follicles: () => {
+    const lower = a => hairlineHeight(a) - .06 * Math.exp(-(((abs(a) - 1.5) / .25) ** 2)) - .08 * Math.exp(-(((abs(a) - 2) / .25) ** 2));
+    return hairlineCover(a => max(lower(a), -.05 - .6 * smoothstep(abs(a), 1.6, 2.2)), { depth: .95, soft: .1 });
+  },
+});
 
 const afro = {
   ...roundedAfro,

@@ -238,8 +238,8 @@ export function geometry({ positions, triangles, colors, uv, bind, normals, stra
 export const outline = [
   [0, .45], [.44, .51], [.68, .47], [.88, .30], [1.01, .21],
   [1.10, -.21], [1.16, -.22], [1.25, .02], [1.47, .05],
-  [1.66, .05], [1.87, -.04], [2, -.24], [2.13, -.48],
-  [2.37, -.60], [2.71, -.54], [PI, -.44],
+  [1.66, .04], [1.86, -.1], [1.97, -.38], [2.1, -.58],
+  [2.37, -.65], [2.71, -.59], [PI, -.49],
 ];
 export function elevation(angle) {
   const a = Math.min(angle, tau - angle);
@@ -399,7 +399,7 @@ export function fringe(hair, fit, low, {
   const down = v(0, -1, 0), back = v(0, 0, -1);
   for (const [band, [from, to]] of Object.entries(bands)) {
     // Coils cover more skin each, so fewer of them make the edge.
-    const span = to - from, count = Math.round(span * (studio ? 150 : 96) * (band === 'sideburn' ? 1.6 : band === 'brow' ? 1.25 : 1) * (coiled ? .55 : 1));
+    const span = to - from, count = Math.round(span * (studio ? 150 : 96) * (band === 'sideburn' ? 1.6 : 1) * (coiled ? .55 : 1));
     for (let i = 0; i < count; i++) {
       const side = i % 2 ? 1 : -1, a = side * (from + span * (i + random()) / count);
       // Most roots sit just inside the hairline and thin out across it.
@@ -430,7 +430,7 @@ export function fringe(hair, fit, low, {
       // of the ear and the jaw.
       const brow = band === 'brow';
       const base = clip ? Math.min(clip.length(root, inside, band) * .85, 3 + 7 * random() ** 1.4) :
-        coiled ? 2.5 + 3 * random() : tied && !escape ? 6 + 9 * random() : brow ? 4 + 8 * random() ** 1.3 : 3 + 7 * random() ** 1.4;
+        coiled ? 2.5 + 3 * random() : tied && !escape ? 6 + 9 * random() : brow ? 7 + 13 * random() ** 1.3 : 3 + 7 * random() ** 1.4;
       const length = base * (band === 'sideburn' ? .7 : band === 'ear' ? .6 : 1) * (escape ? 1.9 : 1) * (1 - .45 * outer);
       const half = clip ? .8 + .5 * random() : coiled ? 1.1 : brow ? 1.2 + .7 * random() : 1 + .5 * random();
       strand(root, heading, {

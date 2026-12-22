@@ -452,9 +452,9 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
     const start = [.03 + .05 * random(), .04 * random(), -.012 - .02 * random()][zone], end = .08 + random() * .37;
     const lift = wispy ? 3 : .5 + 1.8 * random(), half = 85 * tau / edge * (wispy ? .5 : 1.2) * (.7 + .6 * random());
     // A broad root on the exposed nape would read as a square tuft.
-    const base = wispy ? .56 - .46 * smoothstep(-cos(angle), .45, .8) : .56;
+    const base = wispy ? .1 : .24;
     card(hair.cards, sweepTo(root, tie, t => lerp(start, 1 - end, t), 9), normal, low ? 7 : studio ? 16 : 12, zone,
-      t => half * lerp(base, 1, smoothstep(t, 0, .12)) * (1 - .5 * smoothstep(t, .5, 1)), t => .3 + lift * sin(PI * t), t => .9 * sin(phase + 5 * t));
+      t => half * lerp(base, 1, smoothstep(t, 0, .16)) * (1 - .5 * smoothstep(t, .5, 1)), t => .3 + lift * sin(PI * t), t => .9 * sin(phase + 5 * t));
     if (low || (cos(angle) < .24 && i % 3)) continue;
     card(hair.cards, sweepTo(root, tie, t => lerp(start - .012, .21, t), 6), normal, studio ? 9 : 6, wispy ? 3 : 2,
       t => half * (.36 + .42 * t), t => .6 + 2 * sin(PI * t), t => 4 * sin(phase + 2.4 * t) * t);
@@ -535,20 +535,20 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
   }
   // Fine short hairs start on the skin outside the hairline and run in over
   // its edge, so the hairline dissolves instead of ending in a cut line.
-  for (let i = 0; i < 150; i++) {
-    const angle = tau * (i + random()) / 150, root = aim(angle, hairlineHeight(angle)), tie = tieOf(root);
+  for (let i = 0; i < 260; i++) {
+    const angle = tau * (i + random()) / 260, root = aim(angle, hairlineHeight(angle)), tie = tieOf(root);
     // Stay off the ears, and stand a little off the nape.
     const side = abs(Math.atan2(root.x, root.z)), ear = smoothstep(side, 1.05, 1.22) * (1 - smoothstep(side, 1.9, 2.05));
     if (side < .95 && random() < .6) continue;
     const gap = 3.2 + 4.5 * smoothstep(side, 1.9, 2.3);
     // Their length drifts around the head and differs from side to side.
     const uneven = (1 + .45 * sin(angle + 1.3) + .3 * sin(3 * angle + 4)) * (random() < .15 ? 2 : 1);
-    const past = (.01 + .024 * random()) * uneven * (1 - ear), into = .04 + .08 * random(), phase = tau * random(), half = 1.8 + 1.4 * random(), rise = .4 + .8 * random();
+    const past = (.01 + .024 * random()) * uneven * (1 - ear), into = .04 + .08 * random(), phase = tau * random(), half = 1.1 + 1.1 * random(), rise = .4 + .8 * random();
     const curve = new CatmullRomCurve3(Array.from({ length: 7 }, (_, j) => {
       const s = lerp(-past, into, j / 6), d = flow(root, tie, s);
       return lie(d, lerp(gap, loft(d, volume) + .6, smoothstep(s, -.01, .06)));
     }));
-    card(hair.cards, curve, normal, 7, i % 3 ? 2 : 3, t => half * (.5 + .5 * sin(PI * t)), t => rise * sin(PI * t), t => 2.2 * sin(phase + 3 * t) * (1 - t));
+    card(hair.cards, curve, normal, 7, 3, t => half * (.3 + .7 * sin(PI * Math.min(1, .1 + t))), t => rise * sin(PI * t), t => 2.2 * sin(phase + 3 * t) * (1 - t));
   }
   // Fine short hairs grow down the nape below the kit's hairline, further
   // on one side, and turn up into the sweep.
