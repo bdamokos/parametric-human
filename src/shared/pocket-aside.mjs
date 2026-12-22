@@ -19,12 +19,12 @@ export function hangOver(figure, cover) {
   hung.get(figure).push(cover);
 }
 
-const lowest = pocket => min(...pocket.mouth.map(p => p[1]));
+const lowest = pocket => min(...pocket.mouth.map(p => p[1])), middle = ({ mouth }) => mouth[mouth.length >> 1][1];
 // Room a closed hem can give.
 const most = .13;
 
 export const coversOf = (figure, pocket) => pocket.slot !== 'bottom' ? [] : (hung.get(figure) ?? [])
-  .filter(({ level, belt, length }) => level === pocket.level && belt - length < lowest(pocket) + .03);
+  .filter(({ level, belt, length }) => level === pocket.level && belt - length < middle(pocket) + .055);
 
 // A long closed coat leaves no way to a pocket below it.
 export const reachable = (figure, pocket) => coversOf(figure, pocket)
