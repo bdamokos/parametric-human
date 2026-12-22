@@ -420,15 +420,22 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
     if (Math.abs(raise - lean - 90) > 32 || flex < 40) return null;
     const tilt = degToRad(lean), up = [0, Math.cos(tilt), -Math.sin(tilt)], ahead = [0, Math.sin(tilt), Math.cos(tilt)], p = new Vector3();
     const dot = (a, b) => a.x * b[0] + a.y * b[1] + a.z * b[2], calf = rest.calf_l.clone().applyMatrix4(set.thigh_l);
-    let height = Infinity, wide = 0;
-    for (const { name, origin, axis, side, front, rows: long, reach } of tubes) if (/pelvis|thigh/.test(name)) for (let t = 0; t < long; t++) for (let c = 0; c < turns; c++) {
-      const a = 4 * c / turns, u = a < 1 ? a : a < 3 ? 2 - a : a - 4, v = a < 2 ? 1 - a : a - 3, r = reach[t * turns + c] / Math.hypot(u, v);
-      p.copy(origin).addScaledVector(axis, t * step).addScaledVector(side, r * u).addScaledVector(front, r * v).applyMatrix4(set[name]);
-      if (dot(p, ahead) > dot(calf, ahead) - .05) continue;
+    let height = Infinity, wide = 0, edge = dot(calf, ahead) - .09;
+    const around = (limb, visit) => {
+      for (const { name, origin, axis, side, front, rows: long, reach } of tubes) if (limb.test(name)) for (let t = 0; t < long; t++) for (let c = 0; c < turns; c++) {
+        const a = 4 * c / turns, u = a < 1 ? a : a < 3 ? 2 - a : a - 4, v = a < 2 ? 1 - a : a - 3, r = reach[t * turns + c] / Math.hypot(u, v);
+        visit(p.copy(origin).addScaledVector(axis, t * step).addScaledVector(side, r * u).addScaledVector(front, r * v).applyMatrix4(set[name]));
+      }
+    };
+    around(/pelvis|thigh/, p => {
+      if (dot(p, ahead) > dot(calf, ahead) - .05) return;
       height = Math.min(height, dot(p, up));
       wide = Math.max(wide, Math.abs(p.x));
-    }
-    return { up, ahead, height: height - .003, edge: dot(calf, ahead) - .09, wide: Math.max(.225, wide + .015), round: .04,
+    });
+    // Calves that lean back need the room under the thighs.
+    around(/calf/, p => { if (dot(p, up) < height) edge = Math.min(edge, dot(p, ahead) - .025); });
+    edge = Math.max(edge, dot(calf, ahead) - .2);
+    return { up, ahead, height: height - .003, edge, wide: Math.max(.225, wide + .015), round: .04,
       // The feet stand on the floor.
       floor: Math.min(...sides.map(s => dot(rest['foot_' + s].clone().applyMatrix4(set['calf_' + s]), up) - rest['foot_' + s].y)) + .012 };
   }
