@@ -143,14 +143,16 @@ function skinField(figure, fit, seed) {
 
 // Lays hair made for the convex envelope of a head on the skin itself towards
 // the hairline, where the envelope bridges the temples and the hollow of the
-// nape. `points` is a flat list in the frame of the fit.
-export function settle(points, figure, fit) {
+// nape. `points` is a flat list in the frame of the fit. A coarse mesh needs
+// more `room` over the round of the skin.
+export function settle(points, figure, fit, room = 2) {
   const field = skinField(figure, fit, 5), { centre, offset } = fit, p = v(0, 0, 0);
   for (let i = 0; i < points.length; i += 3) {
     const d = p.fromArray(points, i).sub(centre).clone().divide(fit.radii).normalize();
     const share = 1 - smoothstep(min(field.inside(d), d.y - hairlineHeight(atan2(d.x, d.z))), .04, .3);
-    const gap = share && offset(d, 0).distanceTo(centre) - field.at(d, 0).distanceTo(centre);
-    if (share && gap > 0) p.setLength(p.length() - share * gap).add(centre).toArray(points, i);
+    if (!share) continue;
+    const skin = field.at(d, 0).distanceTo(centre), gap = min(offset(d, 0).distanceTo(centre) - skin, p.length() - skin - room);
+    if (gap > 0) p.setLength(p.length() - share * gap).add(centre).toArray(points, i);
   }
 }
 
