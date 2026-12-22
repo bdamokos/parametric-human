@@ -29,10 +29,11 @@ crowdSkin = mat4(0.);
 for (int k = 0; k < 4; k++) if (crowdWeight[k] > 0.) crowdSkin += crowdWeight[k] * crowdJoint(crowdIndex[k]);
 `;
 // Of two levels that overlap, the finer one is drawn a little nearer, so the
-// other never shows through it.
+// other never shows through it. The lid inside a hem is drawn farther, so it
+// never shows through the cloth.
 const pull = /* glsl */`
-float crowdPull = sign(crowdMember.z) * ${'PULL'};
-if (crowdPull > 0.) {
+float crowdPull = max(0., sign(crowdMember.z)) * NEARER - .06 * crowdSurface.w;
+if (crowdPull != 0.) {
   vec4 crowdNear = projectionMatrix * vec4(mvPosition.xy, mvPosition.z + crowdPull, 1.);
   gl_Position.z = crowdNear.z / crowdNear.w * gl_Position.w;
 }
@@ -50,7 +51,7 @@ function patch(material, uniforms, { shadow, fades } = {}) {
     swap('vertexShader', 'batching_vertex', `#include <batching_vertex>\n${skin}`);
     swap('vertexShader', 'skinnormal_vertex', 'objectNormal = normalize(mat3(crowdSkin) * objectNormal);');
     swap('vertexShader', 'skinning_vertex', 'transformed = (crowdSkin * vec4(transformed, 1.)).xyz;');
-    swap('vertexShader', 'project_vertex', `#include <project_vertex>\n${shadow ? '' : pull.replace('PULL', '.03')}\nvCrowdUv = crowdUv;\nvCrowd = vec2(crowdMember.y, abs(crowdMember.z));\nvCrowdSurface = crowdSurface.xyz;`);
+    swap('vertexShader', 'project_vertex', `#include <project_vertex>\n${pull.replace('NEARER', shadow ? '0.' : '.03')}\nvCrowdUv = crowdUv;\nvCrowd = vec2(crowdMember.y, abs(crowdMember.z));\nvCrowdSurface = crowdSurface.xyz;`);
     if (shadow) return;
     if (fades) swap('fragmentShader', 'clipping_planes_fragment', `#include <clipping_planes_fragment>\n${fade}`);
     swap('fragmentShader', 'map_pars_fragment', 'uniform mediump sampler2DArray crowdColor;\nuniform mediump sampler2DArray crowdBump;\nvarying vec2 vCrowd;\nvarying vec2 vCrowdUv;\nvarying vec3 vCrowdSurface;');

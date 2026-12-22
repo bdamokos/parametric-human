@@ -144,20 +144,21 @@ export function bakePerson(human, { reference = openPose, levels = crowdLevels, 
   };
 
   // Each level is cut down from the one before.
-  let source = dense, { wall } = dense, { weights, label } = carry(dense, soup, rays, stand, limit);
+  let source = dense, { wall, lid } = dense, { weights, label } = carry(dense, soup, rays, stand, limit);
   function reduce(triangles) {
     const { position: P } = source, leads = strongest(weights, limit), light = simplify(source, triangles, {
       importance: a => matters(P[3 * a], P[3 * a + 1], P[3 * a + 2]) ** 2,
       apart: (a, b) => (leads[a] === leads[b] ? 0 : 2), label,
     });
-    const labels = new Uint8Array(light.position.length / 3), walls = new Uint8Array(labels.length);
+    const labels = new Uint8Array(light.position.length / 3), walls = new Uint8Array(labels.length), lids = new Uint8Array(labels.length).fill(1);
     light.into.forEach((to, v) => {
       if (to < 0) return;
       labels[to] = label[v];
       walls[to] |= wall[v];
+      lids[to] &= lid[v];
     });
     weights = collect(weights, light.into, limit, labels.length);
-    [label, wall] = [labels, walls];
+    [label, wall, lid] = [labels, walls, lids];
     return source = light;
   }
   const lights = [reduce(levels[0].triangles)];
@@ -202,10 +203,10 @@ export function bakePerson(human, { reference = openPose, levels = crowdLevels, 
       const corners = [mesh.index[k + 2], mesh.index[k + 1], mesh.index[k]];
       if (corners.some(v => wall[mesh.source[v]])) for (const v of corners) index.push(twins.get(v) ?? twins.set(v, n + twins.size).get(v));
     }
-    const from = Uint32Array.from([...mesh.source.keys(), ...twins.keys()]), pick = (list, size) => Float32Array.from({ length: size * from.length }, (_, i) => list[size * from[Math.floor(i / size)] + i % size]);
+    const look = [...atlas.surface, Array.from(mesh.source, v => lid[v])], from = Uint32Array.from([...mesh.source.keys(), ...twins.keys()]), pick = (list, size) => Float32Array.from({ length: size * from.length }, (_, i) => list[size * from[Math.floor(i / size)] + i % size]);
     return {
       texels, position: pick(mesh.position, 3), normal: Int8Array.from(pick(normal, 3), (v, i) => Math.round((i < 3 * n ? 127 : -127) * v)), uv: Uint16Array.from(pick(mesh.uv, 2), v => Math.round(65535 * v)),
-      index: Uint16Array.from(tipsify(index, from.length)), ...pinch(weights, from.map(v => mesh.source[v]), limit), surface: Uint8Array.from({ length: 4 * from.length }, (_, i) => Math.round(255 * (atlas.surface[i & 3]?.[from[i >> 2]] ?? 0))),
+      index: Uint16Array.from(tipsify(index, from.length)), ...pinch(weights, from.map(v => mesh.source[v]), limit), surface: Uint8Array.from({ length: 4 * from.length }, (_, i) => Math.round(255 * look[i & 3][from[i >> 2]])),
       ...compress(atlas, texels), charts: mesh.charts, metres: mesh.metres,
     };
   });

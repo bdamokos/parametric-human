@@ -166,21 +166,45 @@ function tidy(inside, [nx, ny, nz]) {
   }
 }
 
-// Around an opening, cloth is a wall up to `thick` cells with a cave on one side. Tells the
-// outer face of such a wall (1) from its inner face and lower edge (2).
-function wallOf(inside, cave, sy, thick) {
+// Follow walls up to `thick` cells down from the caves to their lower edge, so
+// that a hem has its cave beside it however it hangs.
+function lower(inside, cave, [nx, ny, nz], thick) {
+  const sy = nx, sz = nx * ny, reach = 3;
+  for (let y = ny - 3; y > 0; y--) for (let z = reach; z < nz - reach; z++) for (let x = reach; x < nx - reach; x++) {
+    const at = (z * ny + y) * nx + x;
+    if (inside[at] || !cave[at + sy]) continue;
+    for (const d of [1, -1, sz, -sz]) {
+      let k = 1, m = 1;
+      while (k <= reach && !inside[at + k * d]) k++;
+      if (k > reach) continue;
+      while (m <= thick && inside[at + (k + m) * d]) m++;
+      if (m > thick || cave[at + (k + m) * d]) continue;
+      for (let j = k - 1; j > k - 1 - reach && !inside[at + j * d]; j--) cave[at + j * d] = 1;
+    }
+  }
+}
+
+// Around an opening, cloth is a wall up to `thick` cells with a cave on one
+// side. Tells the outer face of such a wall (1) from its inner face and lower
+// edge (2), and from what closes the cave above, its lid (3).
+function wallOf({ inside, solid, cave }, [sx, sy, sz], thick) {
   const far = (at, d) => { for (let k = 1; k <= thick; k++) if (!inside[at + k * d]) return at + k * d; return -1; };
-  return (cell, empty, sides) => {
-    if (cell - empty === sy) return sides.some(d => { const [a, b] = [far(cell, d), far(cell, -d)]; return a >= 0 && b >= 0 && cave[a] !== cave[b]; }) ? 2 : 0;
+  return (cell, empty) => {
+    const down = cell - empty === sy;
+    if (down || cave[empty]) {
+      const ends = [sx, sz].map(d => [far(cell, d), far(cell, -d)]);
+      if (ends.some(([a, b]) => a >= 0 && b >= 0 && cave[a] !== cave[b])) return 2;
+      return cave[empty] && (!solid[cell] || down && ends.flat().includes(-1)) ? 3 : 0;
+    }
     const back = far(cell, cell - empty);
-    return back < 0 || cave[back] === cave[empty] ? 0 : cave[empty] ? 2 : 1;
+    return back >= 0 && cave[back] ? 1 : 0;
   };
 }
 
 // Naive surface nets over the solid cells: a vertex per mixed corner block and
 // a quad per exposed face, wound outwards.
-function net({ inside, cave, lo, dims: [nx, ny, nz], size }) {
-  const id = new Int32Array(inside.length).fill(-1), points = [], faces = [], kinds = [], sy = nx, sz = nx * ny, wall = wallOf(inside, cave, sy, Math.round(.024 / size));
+function net({ inside, solid, cave, wide, lo, dims: [nx, ny, nz], size }) {
+  const id = new Int32Array(inside.length).fill(-1), points = [], faces = [], kinds = [], sy = nx, sz = nx * ny, kindOf = wallOf({ inside, solid, cave }, [1, sy, sz], wide);
   const vertex = at => {
     if (id[at] >= 0) return id[at];
     let x = 0, y = 0, z = 0, n = 0;
@@ -198,7 +222,7 @@ function net({ inside, cave, lo, dims: [nx, ny, nz], size }) {
     return id[at] = points.length / 3 - 1;
   };
   const quad = (a, b, c, d, at, next) => {
-    const flip = !inside[at], kind = flip ? wall(next, at, [1, sz]) : wall(at, next, [1, sz]);
+    const flip = !inside[at], kind = flip ? kindOf(next, at) : kindOf(at, next);
     if (flip) faces.push(a, c, b, a, d, c);
     else faces.push(a, b, c, a, c, d);
     kinds.push(kind, kind);
@@ -222,23 +246,26 @@ function pieces(faces, index, n) {
 
 // Leave the inner faces of walls out, unless they are a patch too small for an
 // opening, with the crumbs that come off them. `wall` marks the vertices of
-// the outer faces, which are seen from both sides.
+// the outer faces, which are seen from both sides, `lid` those of nothing but
+// the lid.
 function openUp({ position, index, kinds }, size) {
   const n = position.length / 3, inner = kinds.flatMap((kind, t) => (kind === 2 ? t : [])), sizes = pieces(inner, index, n);
   inner.forEach((t, i) => { if (sizes[i] * size * size / 2 < .0032) kinds[t] = 0; });
-  const kept = kinds.flatMap((kind, t) => (kind === 2 ? [] : t)), whole = pieces(kept, index, n), map = new Int32Array(n).fill(-1), points = [], faces = [], wall = [];
+  const kept = kinds.flatMap((kind, t) => (kind === 2 ? [] : t)), whole = pieces(kept, index, n), map = new Int32Array(n).fill(-1), points = [], faces = [], wall = [], lid = [];
   kept.forEach((t, i) => {
     if (whole[i] < .004 * kept.length) return;
     for (const v of index.subarray(3 * t, 3 * t + 3)) {
       if (map[v] < 0) {
         map[v] = wall.push(0) - 1;
+        lid.push(1);
         points.push(position[3 * v], position[3 * v + 1], position[3 * v + 2]);
       }
-      if (kinds[t]) wall[map[v]] = 1;
+      if (kinds[t] === 1) wall[map[v]] = 1;
+      if (kinds[t] !== 3) lid[map[v]] = 0;
       faces.push(map[v]);
     }
   });
-  return { position: Float32Array.from(points), index: Uint32Array.from(faces), wall: Uint8Array.from(wall) };
+  return { position: Float32Array.from(points), index: Uint32Array.from(faces), wall: Uint8Array.from(wall), lid: Uint8Array.from(lid) };
 }
 
 export function vertexNormals({ position, index }) {
@@ -279,10 +306,11 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3 } 
     const at = (z * ny + y) * nx + x;
     inside[at] = grid.solid[at] || y > 2 && exposure[at] < seen ? 1 : 0;
   }
-  const cave = hollow(inside, grid.solid, grid.dims, Math.round(.07 / size));
+  const cave = hollow(inside, grid.solid, grid.dims, Math.round(.07 / size)), wide = Math.round(.024 / size);
   largest(inside, grid.dims);
   tidy(inside, grid.dims);
-  const mesh = net({ ...grid, inside, cave });
+  lower(inside, cave, grid.dims, wide);
+  const mesh = net({ ...grid, inside, cave, wide });
   smooth(mesh, 2, .5);
   const normal = vertexNormals(mesh), { position } = mesh;
   // The grid stands about half a cell proud. Pull it back onto the surface.

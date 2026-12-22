@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AdditiveBlending, Box3, BoxGeometry, Color, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, packPeople, standClip, unpackPeople, walkClip } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
 import { compress, decodeBlocks } from '../src/crowd/atlas.mjs';
 import { shareAnew } from '../src/crowd/motion.mjs';
+import { createRays } from '../src/crowd/rays.mjs';
+import { shell } from '../src/crowd/shell.mjs';
 import { simplify } from '../src/crowd/simplify.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -174,6 +176,35 @@ test('a member who comes close becomes the full figure in the same pose', () => 
   assert.ok(human.root.parent === away && member.hero === null);
   assert.deepEqual(human.lod[0].map(mesh => mesh.castShadow), casts);
   for (const thing of [human, twin, crowd]) thing.dispose();
+});
+
+test('a skirt that hangs lower on one side stays open at its edge, with a lid well inside', () => {
+  // Two layers of cloth 8 mm apart around a leg, the edge 8 cm lower in front.
+  const drop = z => .4 - .25 * z, tube = r => {
+    const g = new CylinderGeometry(.75 * r, r, .5, 64, 24, true), { position } = g.attributes;
+    for (let v = 0; v < position.count; v++) { const low = drop(position.getZ(v)); position.setY(v, low + (position.getY(v) + .25) * (.9 - low) / .5); }
+    return g;
+  };
+  const parts = [tube(.16), tube(.152), new CylinderGeometry(.05, .05, .9, 32, 1).translate(0, .45, 0), new CylinderGeometry(.12, .12, .01, 32, 1).translate(0, .9, 0)];
+  const position = Float32Array.from(parts.flatMap(g => [...g.attributes.position.array]));
+  let start = 0;
+  const index = Uint32Array.from(parts.flatMap(g => { const from = start; start += g.attributes.position.count; return Array.from(g.index.array, v => v + from); }));
+  const soup = { position, index, part: new Uint8Array(index.length / 3), parts: [{}] };
+  const mesh = shell(soup, createRays(soup), () => true, { size: .005 }), at = v => mesh.position.subarray(3 * v, 3 * v + 3), sides = new Map();
+  for (let k = 0; k < mesh.index.length; k++) {
+    const pair = [mesh.index[k], mesh.index[k % 3 === 2 ? k - 2 : k + 1]].sort((a, b) => a - b).join();
+    sides.set(pair, (sides.get(pair) ?? 0) + 1);
+  }
+  const edge = new Set([...sides].flatMap(([pair, count]) => (count === 1 ? pair.split(',').map(Number) : [])));
+  let hem = 0;
+  mesh.lid.forEach((lid, v) => {
+    const [x, y, z] = at(v), above = y - drop(z), r = Math.hypot(x, z);
+    if (lid) assert.ok(above > .05, `the lid lies ${above} m above the edge`);
+    // Below it nothing is left of the inner layer or of the face between the two.
+    else if (above < .05) assert.ok(r < .06 || r > .15 && above > -.012, `cloth inside at ${[x, y, z]}`);
+    if (edge.has(v) && above < .05) { hem++; assert.ok(Math.abs(above) < .012, `open at ${[x, y, z]}`); }
+  });
+  assert.ok(hem > 100 && mesh.lid.includes(1));
 });
 
 test('a sheet hung between two joints learns to run evenly from one to the other', () => {
