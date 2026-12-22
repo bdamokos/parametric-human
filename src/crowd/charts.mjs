@@ -129,12 +129,12 @@ export function unwrap({ position, index }, texels, density = () => 1) {
         }
       }
     }
-    return { cw, ch, rows };
+    return { cw, rows };
   }
   function pack(scale) {
     const used = new Uint8Array(cells * cells), spots = [];
     for (const piece of pieces) {
-      const { cw, ch, rows } = mask(piece, scale), filled = [];
+      const { cw, rows } = mask(piece, scale), filled = [];
       for (let i = 0; i < rows.length; i++) if (rows[i]) filled.push(i);
       let found = null;
       const [x0, x1, y0, y1] = [Math.min(...filled.map(i => i % cw)), Math.max(...filled.map(i => i % cw)), Math.min(...filled.map(i => Math.floor(i / cw))), Math.max(...filled.map(i => Math.floor(i / cw)))];
