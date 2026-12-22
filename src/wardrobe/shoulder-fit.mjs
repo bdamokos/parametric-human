@@ -240,7 +240,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
         cells.get(key).push(k);
       }
     }
-    const on = [], corners = [], shares = [], much = [];
+    const on = [], corners = [], shares = [], much = [], off = [];
     part.ids.forEach((_, n) => {
       p.fromArray(part.points, 3 * n);
       let least = near, found = -1;
@@ -249,12 +249,12 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
         const d = face.closestPointToPoint(p, q).distanceTo(p);
         if (d < least) { least = d; found = k; best.copy(q); }
       }
-      if (found < 0) { on.push(9, 9, 9); corners.push(0, 0, 0); shares.push(0, 0, 0); much.push(0); return; }
+      if (found < 0) { on.push(9, 9, 9); corners.push(0, 0, 0); shares.push(0, 0, 0); much.push(0); off.push(0); return; }
       load(found);
       face.getBarycoord(best, q);
-      on.push(best.x, best.y, best.z); corners.push(...[0, 1, 2].map(j => slot[index.array[found + j]])); shares.push(q.x, q.y, q.z); much.push(1 - smoothstep(least, .4 * near, near));
+      on.push(best.x, best.y, best.z); corners.push(...[0, 1, 2].map(j => slot[index.array[found + j]])); shares.push(q.x, q.y, q.z); much.push(1 - smoothstep(least, .4 * near, near)); off.push(p.sub(best).dot(face.getNormal(q)));
     });
-    return { ...tie(on, new Float64Array(on.length), work), corners, shares, much };
+    return { ...tie(on, new Float64Array(on.length), work), corners, shares, much, off };
   }
   // Where the net puts the stitches tied to it.
   function lay({ ids, starts, near, w, place }, { shape, A, B, N }, out) {
@@ -304,13 +304,24 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
   function bakeAll(parts, ...solved) {
     const [shell, ...rest] = parts.map(part => bake(part, ...solved));
     if (!shell) return [];
-    rest.forEach(({ out }, n) => {
+    const face = new Triangle(), up = new Vector3();
+    rest.forEach(({ out, own: from }, n) => {
       const { foot } = parts[n + 1];
       if (!foot) return;
-      const { ids, corners, shares, much } = foot;
+      const { ids, corners, shares, much, off } = foot;
       const mix = (from, row, n, c) => shares[3 * n] * from[row * corners[3 * n] + c] + shares[3 * n + 1] * from[row * corners[3 * n + 1] + c] + shares[3 * n + 2] * from[row * corners[3 * n + 2] + c];
       const own = Float64Array.from({ length: 3 * ids.length }, (_, k) => mix(shell.own, 3, ids[floor(k / 3)], k % 3)), smooth = bake(foot, ...solved, own).out;
       ids.forEach((n, v) => { for (let c = 0; c < 3; c++) out[6 * n + c] += much[n] * (mix(shell.out, 6, n, c) - smooth[6 * v + c]); });
+      // In a crease it still lies as far from its face as in the cut, or nearly.
+      off.forEach((d, n) => {
+        if (!much[n]) return;
+        for (const [j, name] of ['a', 'b', 'c'].entries()) for (let c = 0; c < 3; c++) face[name].setComponent(c, shell.own[3 * corners[3 * n + j] + c] + shell.out[6 * corners[3 * n + j] + c]);
+        face.getNormal(up);
+        let now = 0;
+        for (let c = 0; c < 3; c++) now += up.getComponent(c) * (from[3 * n + c] + out[6 * n + c] - face.a.getComponent(c));
+        const push = much[n] * (d > 0 ? max(0, .8 * d - now) : min(0, .8 * d - now));
+        for (let c = 0; c < 3; c++) out[6 * n + c] += push * up.getComponent(c);
+      });
     });
     return [shell, ...rest].map(({ out }) => out);
   }
