@@ -8,7 +8,7 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createHairPhysics } from 'parametric-human/solvers/hair-physics';
 import { firstCrossing } from './support/clearance.mjs';
-import { head, outfits } from './support/worn.mjs';
+import { head, outfits, relaxed } from './support/worn.mjs';
 
 const folder = process.env.HUMAN_BASES, files = (folder ? await readdir(folder) : []).filter(file => file.endsWith('_base.glb'));
 // A loaded base is over 100 MB. Go through all checks of one before the next.
@@ -90,7 +90,7 @@ function assertWornSurfaceClear(human, label) {
 function backpackPose(seat, twist, lean) {
   const hip = { raise: 90 }, knee = { flex: 90 };
   const legs = seat ? { hip_l: hip, hip_r: hip, knee_l: knee, knee_r: knee } : {};
-  return { seat, surfaceY: seat ? .45 : 0, joints: { ...legs, spine: { twist, lean } } };
+  return { seat, surfaceY: seat ? .45 : 0, joints: { ...relaxed, ...legs, spine: { twist, lean } } };
 }
 
 // A clear garment can still tear a ribbon where the head hands motion to
@@ -117,7 +117,7 @@ for (const file of files) {
       await t.test(hair + ' over ' + look, () => {
         const outfit = outfits[look] ?? { wardrobe: ['field_jacket', 'cargo_pants', 'hiking_boot'] };
         const human = assembleHuman(base, { hair, ...outfit, quality: 'standard' });
-        human.setPose({});
+        human.setPose({ joints: relaxed });
         const meshes = [...new Set(human.lod[0])];
         const worn = meshes.filter(m => pattern.test(m.material.name));
         const lengths = meshes.filter(m => m.userData.hair);
@@ -149,7 +149,7 @@ for (const file of files) {
           // A still renderer can draw the attached mesh before the first tick.
           clear('attached');
           for (const [yaw, pitch, tilt] of [[0, 0, 0], [50, 4, 0], [-45, 0, 0], [0, 0, 16], [-35, 20, 15], [0, 20, 0]]) {
-            human.setPose({ joints: { head: { yaw, pitch, tilt } } });
+            human.setPose({ joints: { ...relaxed, head: { yaw, pitch, tilt } } });
             physics.settle();
             clear('settled at ' + [yaw, pitch, tilt]);
           }
@@ -181,7 +181,7 @@ for (const file of files) {
     const base = await baseOf(file);
     for (const look of ['blazer', 'hoodie', 'implant']) {
       await t.test(look, () => {
-        const human = assembleHuman(base, { hair: 'long', ...outfits[look], quality: 'standard' });
+        const human = assembleHuman(base, { hair: 'long', ...outfits[look], quality: 'standard', pose: head(0) });
         const physics = createHairPhysics(human);
         try {
           for (const angle of [60, 65, 70, 75]) for (const yaw of [angle, -angle]) {

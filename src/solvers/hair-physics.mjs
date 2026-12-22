@@ -238,7 +238,7 @@ const sample = (guide, t) => {
 const gap = (a, b) => [0, .25, .5, .75, 1].reduce((sum, t) => sum + toSegment(sample(a, t), sample(b, t), sample(b, t)) ** 2, 0);
 
 // Spread a limited number of chains over the recorded guides, furthest first.
-function spread(guides, count) {
+function pickEven(guides, count) {
   const length = guide => guide.reduce((sum, p, i) => sum + (i ? toSegment(p, guide[i - 1], guide[i - 1]) : 0), 0);
   const picked = [guides.reduce((best, guide, i) => length(guide) > length(guides[best]) ? i : best, 0)];
   const near = guides.map(guide => gap(guide, guides[picked[0]]));
@@ -255,8 +255,24 @@ const idle = Object.freeze({ particles: 0, chains: 0, colliders: [], solver: nul
 // How far a vertex stays off the surface, from its clearance in the style: as
 // close as it was cut, and less spread out than there, so that the layers of
 // the hair press together but keep their order. Hair styled deep inside the
-// body passes through it.
-const press = gap => gap < -.03 ? -1 : gap < .003 ? Math.max(gap, -.006) : .001 + .014 * (1 - Math.exp(-gap / .025)) + .06 * Math.min(gap, .1);
+// body passes through it. Hair that was cut for a barer figure and starts
+// inside its clothes comes out of them.
+const spread = gap => .014 * (1 - Math.exp(-gap / .025)) + .06 * Math.min(gap, .1);
+const press = (gap, dressed) => dressed
+  ? gap < -.06 ? -1 : gap < .006 ? .0045 - .03 * (.006 - gap) : .0045 + spread(gap - .006)
+  : gap < -.03 ? -1 : gap < .003 ? Math.max(gap, -.006) : .001 + spread(gap);
+
+// A long flat triangle over a round shoulder dips below its corners: by the
+// square of its edge over eight radii. Its corners stay that much higher.
+function sagOf({ index, attributes: { position } }) {
+  const edge = new Float32Array(position.count), a = new Vector3(), b = new Vector3();
+  for (let k = 0; k < index.count; k++) {
+    const i = index.getX(k), j = index.getX(k % 3 === 2 ? k - 2 : k + 1), d = a.fromBufferAttribute(position, i).distanceToSquared(b.fromBufferAttribute(position, j));
+    edge[i] = Math.max(edge[i], d);
+    edge[j] = Math.max(edge[j], d);
+  }
+  return edge.map(d => Math.min(.004, d / (8 * .045)));
+}
 
 // Hair physics for an assembled figure. The hair on the head sways, and the
 // free lengths hang from guide chains, on both levels of detail, until
@@ -285,10 +301,11 @@ export function createHairPhysics(figure, {
     const { centre, radii } = mesh.userData.groom, { geometry } = mesh, { position } = geometry.attributes, move = new Float32Array(2 * position.count);
     if (mesh.isSkinnedMesh) place.copy(mesh.bindMatrix);
     else place.multiplyMatrices(bindHead, mesh.matrixWorld);
-    const freedom = chains?.freedom.get(mesh);
+    const freedom = chains?.freedom.get(mesh), sag = surface.dressed && sagOf(geometry);
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i).applyMatrix4(place);
-      move[2 * i] = press(surface.clearance(p.x, p.y, p.z));
+      move[2 * i] = press(surface.clearance(p.x, p.y, p.z), surface.dressed);
+      if (sag && move[2 * i] >= 0) move[2 * i] += sag[i];
       p.sub(centre);
       const length = p.length(), high = length - length / (Math.hypot(p.x / radii.x, p.y / radii.y, p.z / radii.z) || 1);
       move[2 * i + 1] = clamp((high - .002) / .04, 0, 1) ** .8 * (1 - (freedom?.[i] ?? 0)) * (1 + .22 * Math.sin(61 * p.x + 3) * Math.sin(47 * p.z + 71 * p.y));
@@ -410,7 +427,7 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
   const sets = [...new Set(meshes.map(mesh => mesh.userData.hair.guides))], [primary] = sets;
   const count = Math.min(primary.length, Math.floor(particles / 6));
   const links = clamp(Math.floor(particles / count), 4, primary[0].length);
-  const picked = spread(primary, count);
+  const picked = pickEven(primary, count);
   const rests = picked.map(g => Array.from({ length: links }, (_, j) => sample(primary[g], j / (links - 1))));
   const line = Float64Array.from(rests.flat(2)), near = Math.max(0, finite(reach ?? profile.reach));
   const owners = new Map(sets.map(set => [set, set.map((guide, g) => {

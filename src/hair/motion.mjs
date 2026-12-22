@@ -1,7 +1,7 @@
 // What the graphics card does to the hair of a moving figure, and the same in
 // JavaScript for tools that read vertices. Hair on the head sways on two
 // springs, and hair that hangs lies on the surface below it.
-import { Matrix4, Mesh, Quaternion, SkinnedMesh, Vector3, Vector4 } from 'three';
+import { Matrix4, Mesh, Quaternion, SkinnedMesh, Vector3 } from 'three';
 
 const { min, exp, PI, ceil } = Math;
 
@@ -9,20 +9,16 @@ const { min, exp, PI, ceil } = Math;
 // below 0 where it never comes near, and its share of the sway.
 export const motionShader = `
 attribute vec2 hairMove;
-uniform highp sampler3D hairField;
-uniform mat4 hairBack[ 7 ];
-uniform vec3 hairOrigin, hairScale, hairNeck, hairHead, hairShift, hairTurn;
-uniform vec4 hairLimits;
+uniform highp sampler3D hairField, hairCarriers[ 2 ];
+uniform mat4 hairBack[ 8 ];
+uniform vec3 hairOrigin, hairScale, hairWideOrigin, hairWideScale, hairHead, hairShift, hairTurn;
 uniform float hairSize;
-float hairW[ 7 ];
+float hairW[ 8 ];
 void hairCarry( vec3 p ) {
-  float pack = 1.0 - smoothstep( hairNeck.z - .02, hairNeck.z + .01, p.z );
-  float neck = ( 1.0 - pack ) * smoothstep( hairLimits.x - .035, hairLimits.x + .045, p.y ) * ( 1.0 - smoothstep( .09, .15, length( p.xz - hairNeck.xy ) ) );
-  float side = ( 1.0 - pack - neck ) * smoothstep( .03, .13, abs( p.x ) ) * smoothstep( hairLimits.y - .2, hairLimits.y - .04, p.y );
-  float spine = 1.0 - pack - neck - side;
-  float a = 1.0 - smoothstep( hairLimits.z - .06, hairLimits.z + .06, p.y ), b = 1.0 - smoothstep( hairLimits.w - .04, hairLimits.w + .04, p.y );
-  hairW[ 0 ] = spine * ( 1.0 - a ); hairW[ 1 ] = neck; hairW[ 2 ] = p.x > 0.0 ? side : 0.0; hairW[ 3 ] = p.x > 0.0 ? 0.0 : side;
-  hairW[ 4 ] = spine * a * ( 1.0 - b ); hairW[ 5 ] = spine * a * b; hairW[ 6 ] = pack;
+  vec3 uv = ( p - hairWideOrigin ) * hairWideScale;
+  vec4 a = textureLod( hairCarriers[ 0 ], uv, 0.0 ), b = textureLod( hairCarriers[ 1 ], uv, 0.0 );
+  hairW[ 0 ] = a.x; hairW[ 1 ] = a.y; hairW[ 2 ] = a.z; hairW[ 3 ] = a.w;
+  hairW[ 4 ] = b.x; hairW[ 5 ] = b.y; hairW[ 6 ] = b.z; hairW[ 7 ] = b.w;
 }
 vec3 hairMoved( vec3 at ) {
   vec3 world = ( modelMatrix * vec4( at, 1.0 ) ).xyz, begin = world;
@@ -30,13 +26,13 @@ vec3 hairMoved( vec3 at ) {
     vec3 r = world - hairHead, u = hairMove.y * ( hairShift + cross( hairTurn, r ) ), out_ = normalize( r );
     world += u - out_ * min( 0.0, dot( u, out_ ) );
   }
-  if ( hairMove.x >= 0.0 ) for ( int pass = 0; pass < 2; pass ++ ) {
+  if ( hairMove.x >= 0.0 ) for ( int pass = 0; pass < 3; pass ++ ) {
     vec4 w = vec4( world, 1.0 );
     vec3 q = ( hairBack[ 0 ] * w ).xyz;
     for ( int k = 0; k < 2; k ++ ) {
       hairCarry( q );
       q = vec3( 0.0 );
-      for ( int i = 0; i < 7; i ++ ) if ( hairW[ i ] > 0.0 ) q += hairW[ i ] * ( hairBack[ i ] * w ).xyz;
+      for ( int i = 0; i < 8; i ++ ) if ( hairW[ i ] > 0.0 ) q += hairW[ i ] * ( hairBack[ i ] * w ).xyz;
     }
     vec3 uv = ( q - hairOrigin ) * hairScale;
     if ( any( lessThan( uv, vec3( 0.0 ) ) ) || any( greaterThan( uv, vec3( 1.0 ) ) ) ) break;
@@ -44,7 +40,7 @@ vec3 hairMoved( vec3 at ) {
     float push = hairMove.x - here.w;
     if ( push <= 0.0 ) break;
     vec3 away = vec3( 0.0 );
-    for ( int i = 0; i < 7; i ++ ) if ( hairW[ i ] > 0.0 ) away += hairW[ i ] * ( here.xyz * mat3( hairBack[ i ] ) );
+    for ( int i = 0; i < 8; i ++ ) if ( hairW[ i ] > 0.0 ) away += hairW[ i ] * ( here.xyz * mat3( hairBack[ i ] ) );
     world += normalize( away ) * push * hairSize;
   }
   vec3 shift = world - begin;
@@ -58,17 +54,16 @@ const springs = { straight: [2.3, .34], wavy: [2.6, .34], curly: [3, .3], coily:
 
 export function hairMotion(surface, structure = 'straight', stiff = 1) {
   const [cycles, damping] = springs[structure] ?? springs.straight, omega = 2 * PI * cycles * stiff;
-  const unit = new Matrix4(), { grid: { origin, size, cell }, limits, neck } = surface;
+  const unit = new Matrix4(), { grid: { origin, size, cell }, wide } = surface;
   // Node i of the field lies in the middle of texel i.
-  const scale = size.map(n => 1 / (n * cell));
+  const scale = ({ size, cell }) => new Vector3(...size.map(n => 1 / (n * cell))), corner = ({ cell }) => origin.clone().subScalar(.5 * cell);
   const shift = new Vector3(), turn = new Vector3(), head = new Vector3();
   const uniforms = {
     hairField: { get value() { return surface.texture; } },
-    hairBack: { value: Array.from({ length: 7 }, (_, k) => surface.frames[k]?.back ?? unit) },
-    hairOrigin: { value: new Vector3(origin.x - .5 * cell, origin.y - .5 * cell, origin.z - .5 * cell) },
-    hairScale: { value: new Vector3(...scale) },
-    hairNeck: { value: new Vector3(neck.x, neck.z, limits.back) },
-    hairLimits: { value: new Vector4(limits.neck, limits.shoulder, limits.high, limits.middle) },
+    hairBack: { value: Array.from({ length: 8 }, (_, k) => surface.frames[k]?.back ?? unit) },
+    hairCarriers: { get value() { return surface.carriers; } },
+    hairOrigin: { value: corner({ cell }) }, hairScale: { value: scale({ size, cell }) },
+    hairWideOrigin: { value: corner(wide) }, hairWideScale: { value: scale(wide) },
     hairHead: { value: head }, hairShift: { value: shift }, hairTurn: { value: turn }, hairSize: { value: 1 },
   };
 
@@ -120,7 +115,7 @@ export function hairMotion(surface, structure = 'straight', stiff = 1) {
       r.normalize();
       p.add(u.addScaledVector(r, -min(0, u.dot(r))));
     }
-    if (room >= 0) for (let pass = 0; pass < 2; pass++) {
+    if (room >= 0) for (let pass = 0; pass < 3; pass++) {
       surface.toRest(p.x, p.y, p.z, at);
       surface.sample(at[0], at[1], at[2], field);
       const push = room - field[3];

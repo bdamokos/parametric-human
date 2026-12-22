@@ -12,8 +12,9 @@ export const ramp = (x, lo, hi) => {
   return u * u * (3 - 2 * u);
 };
 
-// The joints that carry the field. The first is the frame it is stored in.
-export const surfaceJoints = Object.freeze(['spine_03', 'neck_01', 'clavicle_l', 'clavicle_r', 'spine_02', 'spine_01']);
+// The joints that carry the field. The first is the frame it is stored in. The
+// others in the skeleton count for the nearest of these above them.
+export const surfaceJoints = Object.freeze(['spine_03', 'neck_01', 'clavicle_l', 'clavicle_r', 'spine_02', 'spine_01', 'head']);
 const SKIN = 'Human_skin';
 // Hair falls over these, on top of the clothes.
 const WRAPS = /^Accessory_((backpack|[a-z]+_bag)_|knit_scarf_|neckerchief_)/;
@@ -50,8 +51,9 @@ const bindOf = (skeleton, bone) => {
   return skeleton.boneInverses[index].clone().invert();
 };
 
-// The triangles of a mesh with the arms hanging, in bind space.
-function resting(figure, mesh) {
+// The triangles of a mesh with the arms hanging, in bind space, and the share
+// of each carrier in every vertex.
+function resting(figure, mesh, channel) {
   const { geometry } = mesh, index = (geometry.userData.fullIndex ?? geometry.index)?.array;
   if (mesh.isSkinnedMesh) {
     if (mesh.skeleton !== figure.skeleton) return null;
@@ -59,19 +61,22 @@ function resting(figure, mesh) {
     for (let i = 0; i < points.length; i += 3) p.fromArray(points, i).applyMatrix4(mesh.bindMatrix).toArray(points, i);
     // The jaw turns with the head.
     const { skinIndex, skinWeight } = geometry.attributes, head = figure.skeleton.bones.indexOf(figure.bones.head);
-    for (let i = 0; i < skinIndex.count; i++) for (let k = 0; k < 4; k++) {
+    if (mesh.material.name === SKIN) for (let i = 0; i < skinIndex.count; i++) for (let k = 0; k < 4; k++) {
       if (skinIndex.getComponent(i, k) === head && skinWeight.getComponent(i, k) > .6) points[3 * i] = NaN;
     }
-    return { points, index };
+    return { points, index, carriers: (i, add) => {
+      for (let k = 0; k < 4; k++) add(channel(figure.skeleton.bones[skinIndex.getComponent(i, k)]), skinWeight.getComponent(i, k));
+    } };
   }
   let bone = mesh.parent;
   while (bone && !figure.skeleton.bones.includes(bone)) bone = bone.parent;
-  if (!surfaceJoints.some(name => figure.bones[name] === bone)) return null;
+  if (channel(bone) < 0) return null;
   const { position } = geometry.attributes, points = new Float32Array(3 * position.count), p = new Vector3();
   figure.root.updateMatrixWorld(true);
   const toBind = new Matrix4().multiplyMatrices(bindOf(figure.skeleton, bone), new Matrix4().copy(bone.matrixWorld).invert()).multiply(mesh.matrixWorld);
   for (let i = 0; i < position.count; i++) Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(toBind).toArray(points, 3 * i);
-  return { points, index };
+  const own = channel(bone);
+  return { points, index, carriers: (i, add) => add(own, 1) };
 }
 
 // Distances to the seeded cells of a grid, by fast sweeping. Cells in `held`
@@ -178,6 +183,24 @@ function bake(sheets, grid, closing, column) {
   }
   sweep(inward, held, size, cell);
   for (let i = 0; i < count; i++) if (!open[i]) u[i] = closing - min(inward[i], 1);
+  // A fold sharper than a cell stands out of the field. Swell it to cover
+  // every vertex.
+  for (let pass = 0; pass < 2; pass++) for (const { points } of sheets) for (let k = 0; k < points.length; k += 3) {
+    const x = (points[k] - origin.x) / cell, y = (points[k + 1] - origin.y) / cell, z = (points[k + 2] - origin.z) / cell;
+    if (!(x >= 0 && y >= 0 && z >= 0 && x < nx - 1 && y < ny - 1 && z < nz - 1)) continue;
+    const i = floor(x) + nx * floor(y) + layer * floor(z), fx = x % 1, fy = y % 1, fz = z % 1;
+    let value = 0, square = 0;
+    for (let c = 0; c < 8; c++) {
+      const w = (c & 1 ? fx : 1 - fx) * (c & 2 ? fy : 1 - fy) * (c & 4 ? fz : 1 - fz);
+      value += w * u[i + (c & 1) + nx * (c >> 1 & 1) + layer * (c >> 2)];
+      square += w * w;
+    }
+    if (value <= 0) continue;
+    for (let c = 0; c < 8; c++) {
+      const w = (c & 1 ? fx : 1 - fx) * (c & 2 ? fy : 1 - fy) * (c & 4 ? fz : 1 - fz);
+      u[i + (c & 1) + nx * (c >> 1 & 1) + layer * (c >> 2)] -= value * w / square;
+    }
+  }
   return u;
 }
 
@@ -185,29 +208,47 @@ function bake(sheets, grid, closing, column) {
 export function createHairSurface(figure, { cell = .011, reach = .58, meshes } = {}) {
   const { skeleton } = figure, joints = surfaceJoints.filter(name => figure.bones[name]);
   const at = name => new Vector3().setFromMatrixPosition(bindOf(skeleton, figure.bones[name]));
-  const neck = at('neck_01'), head = at('head'), shoulder = at('upperarm_l'), low = at('spine_01'), middle = at('spine_02'), high = at('spine_03');
-  const half = 1.45 * abs(shoulder.x), top = head.y - .035, bottom = neck.y - reach;
-  const size = [ceil(2 * half / cell) + 1, ceil((top - bottom) / cell) + 1, ceil(.64 / cell) + 1];
-  const grid = { origin: new Vector3(-half, bottom, neck.z - .36), size, cell };
-  const [nx, ny, nz] = size, layer = nx * ny;
-  const worn = [], clothes = [];
-  let wraps = false, hood = false, back = -9, pack = null;
+  const neck = at('neck_01'), head = at('head'), shoulder = at('upperarm_l');
+  const worn = [], clothes = [], total = joints.length + 1;
+  const channel = bone => {
+    for (; bone; bone = bone.parent) {
+      const k = joints.findIndex(name => figure.bones[name] === bone);
+      if (k >= 0) return k;
+      if (bone === figure.bones.pelvis) return joints.indexOf('spine_01');
+    }
+    return -1;
+  };
+  let wraps = false, hood = false, pack = null;
   for (const mesh of meshes ?? figure.lod[0]) {
     const name = mesh.material?.name ?? '';
     if (!mesh.isMesh || mesh.userData.hair) continue;
     const wrap = WRAPS.test(name);
     if (!wrap && name !== SKIN && !name.startsWith('Garment_')) continue;
-    const sheet = resting(figure, mesh);
+    const sheet = resting(figure, mesh, channel);
     if (!sheet) continue;
     worn.push(sheet);
     if (wrap) wraps = true;
     else clothes.push(sheet);
     if (name === 'Accessory_backpack_canvas') {
-      back = sheet.points.reduce((most, z, i) => i % 3 === 2 ? max(most, z) : most, -9);
       pack = rider(mesh, sheet.points);
+      sheet.carriers = (i, add) => add(total - 1, 1);
     }
     hood ||= !!mesh.userData.coatInsert && figure.recipe?.wardrobe?.some(item => (item.id ?? item) === 'hoodie');
   }
+  // Up to the jaw, or over the hood, the collar or the scarf where they rise
+  // higher. Skin that turns with the head is not part of the surface.
+  const near = (sheet, from) => {
+    for (let i = 0; i < sheet.points.length; i += 3) {
+      const [x, y, z] = [sheet.points[i], sheet.points[i + 1], sheet.points[i + 2]];
+      if (y > from && y < head.y + .08 && hypot(x - neck.x, z - neck.z) < .2) from = y;
+    }
+    return from;
+  };
+  const half = 1.62 * abs(shoulder.x), bottom = neck.y - reach;
+  const top = min(head.y + .07, worn.slice(1).reduce((high, sheet) => near(sheet, high), head.y - .06) + .025);
+  const size = [ceil(2 * half / cell) + 1, ceil((top - bottom) / cell) + 1, ceil(.64 / cell) + 1];
+  const grid = { origin: new Vector3(-half, bottom, neck.z - .36), size, cell };
+  const [nx, ny, nz] = size, layer = nx * ny;
   const closing = hood ? .036 : .018;
   const distance = bake(worn, grid, closing, neck), styled = wraps ? bake(clothes, grid, closing, neck) : distance;
   // The way out, a little smoother than the distance itself.
@@ -258,17 +299,76 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
     return (1 - z) * ((1 - y) * line(o) + y * line(o + nx)) + z * ((1 - y) * line(o + layer) + y * line(o + layer + nx));
   }
 
-  // Which joint carries the surface near a point of the bind pose. The rule is
-  // smooth and simple enough for a shader, which has its own copy of it.
-  const limits = { back, neck: neck.y, shoulder: shoulder.y, high: high.y, middle: middle.y };
-  const shares = new Float64Array(7), total = pack ? 7 : 6;
+  // Which joints carry the surface near a point of the bind pose, on a grid
+  // twice as coarse: the shares of the vertices around, the outer ones first,
+  // carried on into the air.
+  const wide = 2 * cell, [mx, my, mz] = size.map(n => ceil((n - 1) / 2) + 1), sheetSize = mx * my, nodes = sheetSize * mz;
+  const carried = new Float32Array(total * nodes), weight = new Float32Array(nodes), shares = new Float64Array(total);
+  for (const { points, carriers } of worn) for (let i = 0; i < points.length / 3; i++) {
+    const x = (points[3 * i] - ox) / wide, y = (points[3 * i + 1] - oy) / wide, z = (points[3 * i + 2] - oz) / wide;
+    if (!(x >= 0 && y >= 0 && z >= 0 && x < mx - 1 && y < my - 1 && z < mz - 1)) continue;
+    const near = min(nx - 1, Math.round(2 * x)) + nx * min(ny - 1, Math.round(2 * y)) + layer * min(nz - 1, Math.round(2 * z));
+    const outer = Math.exp(clamp(distance[near], -.06, 0) / .008);
+    for (let c = 0; c < 8; c++) {
+      const i0 = floor(x) + (c & 1), j0 = floor(y) + (c >> 1 & 1), k0 = floor(z) + (c >> 2);
+      const w = outer * (1 - abs(x - i0)) * (1 - abs(y - j0)) * (1 - abs(z - k0)), at = i0 + mx * j0 + sheetSize * k0;
+      weight[at] += w;
+      carriers(i, (k, share) => { if (k >= 0) carried[total * at + k] += w * share; });
+    }
+  }
+  {
+    const known = new Uint8Array(nodes);
+    let edge = [];
+    const around = (i, visit) => {
+      const x = i % mx, y = floor(i / mx) % my, z = floor(i / sheetSize);
+      if (x) visit(i - 1);
+      if (x < mx - 1) visit(i + 1);
+      if (y) visit(i - mx);
+      if (y < my - 1) visit(i + mx);
+      if (z) visit(i - sheetSize);
+      if (z < mz - 1) visit(i + sheetSize);
+    };
+    for (let i = 0; i < nodes; i++) {
+      let sum = 0;
+      for (let k = 0; k < total; k++) sum += carried[total * i + k];
+      if (sum < 1e-4) { for (let k = 0; k < total; k++) carried[total * i + k] = 0; continue; }
+      for (let k = 0; k < total; k++) carried[total * i + k] /= sum;
+      known[i] = 1;
+      edge.push(i);
+    }
+    const order = [];
+    while (edge.length) {
+      const next = new Set();
+      for (const i of edge) around(i, j => { if (!known[j]) next.add(j); });
+      edge = [...next];
+      const settle = i => {
+        let n = 0;
+        shares.fill(0);
+        around(i, j => { if (known[j]) { n++; for (let k = 0; k < total; k++) shares[k] += carried[total * j + k]; } });
+        for (let k = 0; k < total; k++) carried[total * i + k] = shares[k] / n;
+      };
+      for (const i of edge) settle(i);
+      for (const i of edge) known[i] = 1;
+      order.push(...edge);
+    }
+    for (let pass = 0; pass < 6; pass++) for (const i of order) {
+      let n = 0;
+      shares.fill(0);
+      around(i, j => { n++; for (let k = 0; k < total; k++) shares[k] += carried[total * j + k]; });
+      for (let k = 0; k < total; k++) carried[total * i + k] = shares[k] / n;
+    }
+  }
   function carry(x, y, z) {
-    const beside = hypot(x - neck.x, z - neck.z), p = 1 - ramp(z, back - .02, back + .01);
-    const n = (1 - p) * ramp(y, limits.neck - .035, limits.neck + .045) * (1 - ramp(beside, .09, .15));
-    const c = (1 - p - n) * ramp(abs(x), .03, .13) * ramp(y, limits.shoulder - .2, limits.shoulder - .04);
-    const s = 1 - p - n - c, a = 1 - ramp(y, limits.high - .06, limits.high + .06), b = 1 - ramp(y, limits.middle - .04, limits.middle + .04);
-    shares[0] = s * (1 - a); shares[1] = n; shares[2] = x > 0 ? c : 0; shares[3] = x > 0 ? 0 : c;
-    shares[4] = s * a * (1 - b); shares[5] = s * a * b; shares[6] = p;
+    x = clamp((x - ox) / wide, 0, mx - 1.001); y = clamp((y - oy) / wide, 0, my - 1.001); z = clamp((z - oz) / wide, 0, mz - 1.001);
+    const i = floor(x), j = floor(y), k = floor(z);
+    x -= i; y -= j; z -= k;
+    const o = total * (i + mx * j + sheetSize * k), dy = total * mx, dz = total * sheetSize;
+    const a = (1 - y) * (1 - z), b = y * (1 - z), c = (1 - y) * z, d = y * z, u = 1 - x;
+    for (let e = 0; e < total; e++) {
+      const p = o + e, q = p + total;
+      shares[e] = u * (a * carried[p] + b * carried[p + dy] + c * carried[p + dz] + d * carried[p + dy + dz]) +
+        x * (a * carried[q] + b * carried[q + dy] + c * carried[q + dz] + d * carried[q + dy + dz]);
+    }
     return shares;
   }
 
@@ -276,9 +376,9 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
   // and back.
   const frames = joints.map(name => ({ bone: figure.bones[name], inverse: skeleton.boneInverses[skeleton.bones.indexOf(figure.bones[name])],
     now: new Matrix4(), before: new Matrix4(), back: new Matrix4() }));
-  if (pack) frames.push({ now: new Matrix4(), before: new Matrix4(), back: new Matrix4() });
+  frames.push({ now: new Matrix4(), before: new Matrix4(), back: new Matrix4() });
   function update() {
-    for (const { bone, inverse, now, back } of frames) back.copy(bone ? now.multiplyMatrices(bone.matrixWorld, inverse) : pack(now)).invert();
+    for (const { bone, inverse, now, back } of frames) back.copy(bone ? now.multiplyMatrices(bone.matrixWorld, inverse) : pack ? pack(now) : now.copy(frames[0].now)).invert();
   }
   const store = () => { for (const f of frames) f.before.copy(f.now); };
   // A point of the world in the bind pose.
@@ -329,20 +429,31 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
     return out;
   }
 
-  let texture;
+  let texture, carriers;
+  const volume = (data, [x, y, z], name) => Object.assign(new Data3DTexture(data, x, y, z), {
+    format: RGBAFormat, type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, needsUpdate: true,
+    wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping, wrapR: ClampToEdgeWrapping, name,
+  });
   return {
-    grid, limits, neck, frames, joints, wraps, sample, clearance, carry, update, store, toRest, turn, moved,
+    grid, wide: { size: [mx, my, mz], cell: wide }, neck, frames, joints, wraps, dressed: clothes.length > 1, sample, clearance, carry, update, store, toRest, turn, moved,
     // The field for the graphics card: the way out and the distance in metres.
     get texture() {
       if (texture) return texture;
       const data = new Uint16Array(field.length);
       for (let i = 0; i < field.length; i++) data[i] = DataUtils.toHalfFloat(clamp(field[i], -1, 1));
-      texture = Object.assign(new Data3DTexture(data, nx, ny, nz), {
-        format: RGBAFormat, type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, needsUpdate: true,
-        wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping, wrapR: ClampToEdgeWrapping, name: 'hair_surface',
-      });
-      return texture;
+      return texture = volume(data, size, 'hair_surface');
     },
-    dispose() { texture?.dispose(); texture = undefined; },
+    // The shares of its carriers, four to a texture.
+    get carriers() {
+      return carriers ??= [0, 4].map(from => {
+        const data = new Uint16Array(4 * nodes);
+        for (let i = 0; i < nodes; i++) for (let k = 0; k < 4; k++) data[4 * i + k] = DataUtils.toHalfFloat(from + k < total ? carried[total * i + from + k] : 0);
+        return volume(data, [mx, my, mz], 'hair_carriers_' + from);
+      });
+    },
+    dispose() {
+      for (const map of [texture, ...carriers ?? []]) map?.dispose();
+      texture = carriers = undefined;
+    },
   };
 }

@@ -1,5 +1,5 @@
-// Hair wrapping over what the figure wears: collars, hoods, scarves, straps,
-// headbands and implant coils.
+// Hair wrapping over what the figure wears: collars, hoods, scarves, straps and
+// packs as one measured surface, headbands and implant coils as colliders.
 import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -11,11 +11,8 @@ import { createChainSolver, createHairPhysics, extractHairColliders, extractWorn
 import { syntheticHuman } from './support/synthetic.mjs';
 import { head, outfits } from './support/worn.mjs';
 
-// What each outfit must yield, beyond the body.
-const expected = {
-  jacket: ['neckline'], blazer: ['neckline'], hoodie: ['neckline', 'hood'], scarf: ['neckline'], backpack: ['strap', 'pack'],
-  crossbody: ['strap'], headphones: ['band'], implant: ['coil', 'processor'],
-};
+// The colliders of each outfit, beyond the body. The surface holds the rest.
+const expected = { jacket: [], blazer: [], hoodie: [], scarf: [], backpack: [], crossbody: [], headphones: ['band'], implant: ['coil', 'processor'] };
 const styles = ['long', 'long_straight', 'lob', 'shoulder_layers', 'braid', 'ponytail'];
 
 const point = (array, i) => [array[3 * i], array[3 * i + 1], array[3 * i + 2]];
@@ -60,9 +57,31 @@ function rest(physics) {
     links,
     points: Array.from({ length: solver.count }, (_, i) => colliders.map((c, k) => !c.kind ? Infinity :
       toSegment(point(solver.positions, i), point(solver.capsules, 2 * k), point(solver.capsules, 2 * k + 1)) / solver.scale)),
-    edges: Array.from({ length: solver.count }, (_, i) => colliders.map((c, k) => !(c.thin || c.wrap) || i % links === 0 ? Infinity :
+    edges: Array.from({ length: solver.count }, (_, i) => colliders.map((c, k) => !c.thin || i % links === 0 ? Infinity :
       segmentGap(point(solver.positions, i - 1), point(solver.positions, i), point(solver.capsules, 2 * k), point(solver.capsules, 2 * k + 1)) / solver.scale)),
   };
+}
+// The free points, and the middle of each segment, against the surface. The
+// chain may lie as close as it was styled, and closes to 8 mm over the clothes.
+const sample = [0, 0, 0, 0], at = [0, 0, 0];
+function surfaceGap({ surface, solver }, x, y, z) {
+  surface.toRest(x, y, z, at);
+  return surface.sample(...at, sample)[3];
+}
+function surfaceClearance(physics, label) {
+  const { surface, solver } = physics, links = solver.count / physics.chains, { bind } = physics;
+  let worst = Infinity;
+  for (let i = 0; i < solver.count; i++) {
+    if (!solver.free[i]) continue;
+    const p = point(solver.positions, i), above = point(solver.positions, i - 1);
+    for (const [q, styled] of [[p, bind[i]], ...(i % links > 1 ? [[p.map((v, k) => (v + above[k]) / 2), Math.min(bind[i], bind[i - 1])]] : [])]) {
+      if (styled < -.03) continue;
+      const gap = surfaceGap(physics, ...q) - Math.min(0, styled);
+      worst = Math.min(worst, gap);
+      if (gap < -.003) assert.fail(label + ': point ' + i + ' is ' + (-gap * 1000).toFixed(1) + ' mm inside the clothes');
+    }
+  }
+  return worst;
 }
 function wornClearance(physics, before, slack, label) {
   const { solver, colliders } = physics;
@@ -71,21 +90,20 @@ function wornClearance(physics, before, slack, label) {
   for (let i = 0; i < solver.count; i++) {
     if (!solver.free[i]) continue;
     const p = point(solver.positions, i), above = point(solver.positions, i - 1);
-    colliders.forEach(({ kind, thin, wrap, radius, name }, k) => {
+    colliders.forEach(({ kind, thin, radius, name }, k) => {
       if (!kind) return;
       const [a, b] = axes[k];
-      const gap = toSegment(p, a, b) / solver.scale - (wrap ? radius : Math.min(radius, before.points[i][k]));
+      const gap = toSegment(p, a, b) / solver.scale - Math.min(radius, before.points[i][k]);
       worst = Math.min(worst, gap);
-      const give = wrap ? .002 : slack;
-      if (gap <= -give) assert.fail(label + ': point ' + i + ' is ' + (-gap * 1000).toFixed(1) + ' mm inside ' + name);
-      if (!(thin || wrap) || i % before.links === 0) return;
+      if (gap <= -slack) assert.fail(label + ': point ' + i + ' is ' + (-gap * 1000).toFixed(1) + ' mm inside ' + name);
+      if (!thin || i % before.links === 0) return;
       // The nearer end cannot approach by more than the length of the link.
       if (gap > toSegment(p, above, above) / solver.scale + radius) return;
-      const edge = segmentGap(above, p, a, b) / solver.scale - (wrap ? radius : Math.min(radius, before.edges[i][k]));
-      if (edge <= -give) assert.fail(label + ': segment ' + i + ' passes ' + (-edge * 1000).toFixed(1) + ' mm into ' + name);
+      const edge = segmentGap(above, p, a, b) / solver.scale - Math.min(radius, before.edges[i][k]);
+      if (edge <= -slack) assert.fail(label + ': segment ' + i + ' passes ' + (-edge * 1000).toFixed(1) + ' mm into ' + name);
     });
   }
-  return worst;
+  return Math.min(worst, surfaceClearance(physics, label));
 }
 const lengthsOf = solver => Array.from({ length: solver.count }, (_, i) =>
   i ? Math.hypot(...point(solver.positions, i).map((v, k) => v - solver.positions[3 * i - 3 + k])) / solver.scale : 0);
@@ -96,6 +114,11 @@ function wrapRun(base, id, outfit, { slack = .013, quality } = {}) {
   const physics = createHairPhysics(human), { solver } = physics, label = id + ' in ' + outfit;
   assert.ok(physics.particles, label);
   for (const kind of expected[outfit]) assert.ok(physics.colliders.some(c => c.kind === kind), label + ' needs ' + kind);
+  // How far each point was styled off the clothes.
+  const bare = assembleHuman(base, { hair: id, ...outfits[outfit], ...(quality && { quality }) }), plain = createHairPhysics(bare);
+  physics.bind = Array.from({ length: solver.count }, (_, i) => surfaceGap(plain, ...point(plain.solver.targets, i)));
+  plain.dispose();
+  bare.dispose();
   const before = rest(physics), lengths = lengthsOf(solver);
   let worst = Infinity;
   for (const [dt, pose] of motion()) {
@@ -134,8 +157,7 @@ test('the worn colliders follow what the figure wears, on the joints that carry 
     assert.deepEqual(all.filter(c => c.kind).map(c => c.name), worn.map(c => c.name), 'extractHairColliders includes them');
     for (const c of worn) {
       assert.ok(human.bones[c.bone] && [...c.a, ...c.b].every(Number.isFinite) && c.radius > .004 && c.radius < .05, outfit + ' ' + c.name);
-      if (c.kind === 'band' || c.kind === 'coil' || c.kind === 'processor') assert.equal(c.bone, 'head', c.name + ' rides on the head');
-      else assert.match(c.bone, /^(spine_0[123]|neck_01|clavicle_[lr])$/, c.name + ' rides on the torso');
+      assert.equal(c.bone, 'head', c.name + ' rides on the head');
     }
     // Each collider sits on its part: some vertex of the part lies within
     // its radius and a centimetre of every axis end.
@@ -153,7 +175,7 @@ test('the worn colliders follow what the figure wears, on the joints that carry 
   }
 });
 
-test('the headband and coil colliders turn with the head and the straps stay on the shoulders', () => {
+test('the headband and coil colliders turn with the head', () => {
   const human = assembleHuman(syntheticHuman(), { hair: 'long', ...outfits.headphones });
   const physics = createHairPhysics(human), band = physics.colliders.findIndex(c => c.kind === 'band');
   const parts = [...new Set(human.lod.flat())].filter(mesh => /_band$/.test(mesh.material.name));
@@ -245,7 +267,7 @@ test('a step with every worn collider stays within the frame budget', () => {
     accessories: ['backpack', 'knit_scarf', 'headphones_everyday', { id: 'cochlear_implant', socket: 'ear_r' }],
   });
   const physics = createHairPhysics(human), poses = [...motion(2)];
-  assert.ok(physics.colliders.filter(c => c.kind).length > 20);
+  assert.ok(physics.colliders.filter(c => c.kind).length > 6 && physics.surface.wraps);
   const time = () => {
     let elapsed = 0;
     for (const [dt, pose] of poses) {
@@ -307,7 +329,7 @@ for (const file of folder ? await readdir(folder) : []) {
               human.setPose(pose);
               physics.settle();
               vertexDepths(human, physics).forEach((row, v) => row.forEach((d, k) => {
-                const limit = physics.colliders[k].wrap ? .002 : Math.max(styled[v][k], 0) + .012;
+                const limit = Math.max(styled[v][k], 0) + .012;
                 assert.ok(d < limit, id + ' in ' + outfit + ': a hair vertex is ' +
                   (d * 1000).toFixed(0) + ' mm inside ' + physics.colliders[k].name + ' in ' + JSON.stringify(pose));
               }));
