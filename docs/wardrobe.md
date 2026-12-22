@@ -73,7 +73,7 @@ The Oxford, camp and western shirts, cardigan, denim and field jackets, wide-leg
 
 ### Animation
 
-For continuous movement, [step a garment controller after posing](drape.md#animate-fitted-clothing). Ordinary `setPose` calls remain repeatable. When standing or walking, leave the shoulder, elbow and wrist controls unset on either side to let that arm [rest against the clothes and hips](solvers.md#free-arms) automatically. Check the clearance yourself when posing an arm explicitly. Compressed layers can overlap at the belt and behind a bent knee.
+For continuous movement, [step a garment controller after posing](drape.md#animate-fitted-clothing). Ordinary `setPose` calls remain repeatable. When standing, walking or sitting, leave the shoulder, elbow and wrist controls unset on either side to let that arm [rest against the clothes, hips or lap](solvers.md#free-arms) automatically. Check the clearance yourself when posing an arm explicitly. Compressed layers can overlap at the belt and behind a bent knee.
 
 ### Fitting a custom mesh
 
