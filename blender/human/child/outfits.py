@@ -640,7 +640,8 @@ class Tailor:
             level = max(point[2], hem+.004*k)
             nearest[i] = np.argmin((angle*out[i])**2+(q[:, 2]-level)**2)
             beside = (angle < .16) & (abs(q[:, 2]-level) < .014*k)
-            room[i] = (far[beside].min() if beside.any() else far[nearest[i]])-.008*k
+            # The waistband stays well inside, also when the back bends over it.
+            room[i] = (far[beside].min() if beside.any() else far[nearest[i]])-lerp(.008, .018, smooth(hem+.01*k, hem+.04*k, point[2]))*k
         ramp = smooth(hem-.035*k, hem-.002*k, p[some, 2])
         held = np.where(out > room, lerp(1, room/out.clip(1e-6), ramp), 1)
         p[some, :2] = middle+(p[some, :2]-middle)*held[:, None]
