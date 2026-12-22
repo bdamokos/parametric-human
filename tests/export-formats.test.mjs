@@ -246,7 +246,8 @@ test('a phone goes along with the hand that uses it', needsBases, async () => {
     motion.pose(clip.times[frame]);
     mixer.setTime(clip.times[frame]);
     const { joints, surface } = compare(human, rig, scene);
-    assert.ok(joints < 1 && surface < 1.5, 'joints ' + joints.toFixed(2) + ' mm, surface ' + surface.toFixed(2) + ' mm');
+    // The eyes look down at the screen, and the lids with their lashes go along.
+    assert.ok(joints < 1 && surface < 1, 'joints ' + joints.toFixed(2) + ' mm, surface ' + surface.toFixed(2) + ' mm');
   }
   human.dispose();
 });

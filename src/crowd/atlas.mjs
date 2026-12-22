@@ -30,11 +30,11 @@ export function stopper(soup) {
 
 // Colour, tangent-space normal and coverage for each texel, from `samples`
 // pairs of rays, or `fine` where strands make neighbours differ.
-export function bakeAtlas(mesh, normals, soup, rays, accept, texels, { reach = .03, samples = 1, fine = 5 } = {}) {
+export function bakeAtlas(mesh, normals, soup, rays, accept, texels, { reach = .03, samples = 1, fine = 16 } = {}) {
   const { position, uv, index } = mesh, count = texels * texels;
   const color = new Float32Array(3 * count), bump = new Float32Array(2 * count), hit = new Uint8Array(count);
   const rough = new Float32Array(position.length / 3), metal = new Float32Array(rough.length), gloss = new Float32Array(rough.length), seen = new Float32Array(rough.length);
-  const rgba = [0, 0, 0, 0], footprint = 1;
+  const rgba = [0, 0, 0, 0];
   // The shell closes openings such as a hem with a lid that no surface
   // backs. It shows the nearest cloth around it, dark as an inside is.
   function inside(x, y, z) {
@@ -74,9 +74,11 @@ export function bakeAtlas(mesh, normals, soup, rays, accept, texels, { reach = .
         cg *= fw * soup.color[3 * A + 1] + fu * soup.color[3 * C + 1] + fv * soup.color[3 * D + 1];
         cb *= fw * soup.color[3 * A + 2] + fu * soup.color[3 * C + 2] + fv * soup.color[3 * D + 2];
         if (look.map) {
-          // One atlas texel in units of this triangle's own texture.
-          const M = soup.uv, S = soup.position, mu = Math.hypot(M[2 * C] - M[2 * A], M[2 * C + 1] - M[2 * A + 1]) / (Math.hypot(S[3 * C] - S[3 * A], S[3 * C + 1] - S[3 * A + 1], S[3 * C + 2] - S[3 * A + 2]) || 1);
-          sample(look.map, fw * M[2 * A] + fu * M[2 * C] + fv * M[2 * D], fw * M[2 * A + 1] + fu * M[2 * C + 1] + fv * M[2 * D + 1], footprint * mu * mesh.metres * (look.cards ? 0 : 1), rgba);
+          // One atlas texel in units of this triangle's own texture. It spans
+          // many strands of hair: one of them alone would make it glitter.
+          const M = soup.uv, S = soup.position, e = [C, D].map(to => [0, 1, 2].map(j => S[3 * to + j] - S[3 * A + j])), f = [C, D].map(to => [0, 1].map(j => M[2 * to + j] - M[2 * A + j]));
+          const area = Math.hypot(e[0][1] * e[1][2] - e[0][2] * e[1][1], e[0][2] * e[1][0] - e[0][0] * e[1][2], e[0][0] * e[1][1] - e[0][1] * e[1][0]), mu = Math.sqrt(Math.abs(f[0][0] * f[1][1] - f[0][1] * f[1][0]) / (area || 1));
+          sample(look.map, fw * M[2 * A] + fu * M[2 * C] + fv * M[2 * D], fw * M[2 * A + 1] + fu * M[2 * C + 1] + fv * M[2 * D + 1], mu * mesh.metres, rgba);
           cr *= rgba[0]; cg *= rgba[1]; cb *= rgba[2];
         }
         const lit = found.open ? .25 : 1;

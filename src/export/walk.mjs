@@ -188,16 +188,19 @@ export function rigFigure(human, { include = mesh => mesh.visible, expressions =
   const sources = [], parts = [], binds = [], weights = expressions ? readExpressions(human) : {}, relax = Object.fromEntries(Object.keys(weights).map(name => [name, 0]));
   // Tears and lids take the shape of the relaxed face while it is copied.
   const face = human.updateOptics && human.state && expressions ? entry => human.updateOptics({ ...human.state.pose, morphs: { ...relax, ...entry } }) : null;
+  const { joints, slot, index } = skeletonOf(human, scale), pose = readPose(human, joints), eyes = face && lookAlong(human, joints);
+  eyes?.aim(0);
   face?.();
   const { materials, textures, name, skipped } = describeFigure(human, {
     film, strands: false, include, each: (part, mesh) => sources.push([part, mesh]),
   });
-  const { joints, slot, index } = skeletonOf(human, scale), pose = readPose(human, joints), posed = worldPose(joints, pose);
+  const posed = worldPose(joints, readPose(human, joints));
   const grow = new Matrix4().makeScale(scale, scale, scale);
   if (typeof expressions !== 'boolean' && !Array.isArray(expressions)) throw new TypeError('Expected expressions to be a list of names, true or false');
   const wanted = Array.isArray(expressions) ? new Set(expressions) : null, unknown = [...wanted ?? []].filter(name => !(name in weights));
   if (unknown.length) throw new RangeError('This figure has no expression ' + unknown.join(', '));
   const used = new Set(), names = new Map();
+  let lids = [];
 
   for (const [{ name: label, material, index: triangles, position: at, normal: facing, uv, color, tint }, mesh] of sources) {
     const n = (names.get(label) ?? 0) + 1;
@@ -246,12 +249,15 @@ export function rigFigure(human, { include = mesh => mesh.visible, expressions =
     parts.push(part);
   }
   if (face) {
-    followExpressions(face, sources.map(([, mesh], i) => [parts[i], mesh, linear(binds[i])]), used);
+    const moving = sources.map(([, mesh], i) => [parts[i], mesh, linear(binds[i])]);
+    followExpressions(face, moving, used);
+    if (eyes) lids = followLids(human, face, eyes, moving, used);
+    eyes?.restore();
     human.updateOptics(human.state.pose, human.state.gaze);
   }
   const rig = { format: rigFormat.name, version: rigFormat.version, name, unit: 'metre', up: 'y', front: 'z', scale,
-    joints, pose, parts, morphs: [...used], weights: Object.fromEntries([...used].map(name => [name, weights[name] ?? 0])), materials, textures, skipped };
-  origins.set(rig, { human, toBind: binds, meshes: sources.map(([, mesh]) => mesh), places: new Map(sources.map(([, mesh]) => [mesh, mesh.matrixWorld.clone()])) });
+    joints, pose, parts, morphs: [...used], weights: { ...Object.fromEntries([...used].map(name => [name, weights[name] ?? 0])), ...lidWeights(lids, weights, lids.length && gazePitch(joints, pose)) }, materials, textures, skipped };
+  origins.set(rig, { human, lids, toBind: binds, meshes: sources.map(([, mesh]) => mesh), places: new Map(sources.map(([, mesh]) => [mesh, mesh.matrixWorld.clone()])) });
   return rig;
 }
 
@@ -285,4 +291,112 @@ function followExpressions(face, all, used) {
       if (most > 1e-5) entry[0].morphs.push({ name, position: transform(now, entry[2], null), normal: null });
     }
   }
+}
+
+// Lids travel along the globe, and the lower ones go along with the gaze. A
+// blend of open and shut lids would cut through the eye half way, so keep what
+// is missing there and at two looks as targets of their own.
+const LOOKS = { gaze_down: 30, gaze_up: -20 }, HALFWAY = '_halfway';
+
+function lookAlong(human, joints) {
+  const eyes = joints.flatMap(({ name, parent, bind }) => (/^eye_[lr]$/.test(name) && parent >= 0 ? [{ bone: human.bones[name],
+    own: new Quaternion().setFromRotationMatrix(new Matrix4().fromArray(bind)), back: new Quaternion().setFromRotationMatrix(new Matrix4().fromArray(joints[parent].bind)).invert() }] : []));
+  if (eyes.length < 2 || eyes.some(({ bone }) => !bone)) return null;
+  const before = eyes.map(({ bone }) => bone.quaternion.clone()), tilt = new Quaternion(), axis = new Vector3(1, 0, 0);
+  const update = () => eyes.forEach(({ bone }) => bone.updateMatrixWorld(true));
+  return {
+    // Straight ahead, or that many degrees down.
+    aim(pitch) {
+      tilt.setFromAxisAngle(axis, pitch * Math.PI / 180);
+      for (const { bone, own, back } of eyes) bone.quaternion.copy(back).multiply(tilt).multiply(own);
+      update();
+    },
+    restore() {
+      eyes.forEach(({ bone }, i) => bone.quaternion.copy(before[i]));
+      update();
+    },
+  };
+}
+
+// How far down both eyes look in a pose, in degrees.
+export function gazePitch(joints, pose) {
+  let sum = 0, count = 0;
+  for (const [i, { name, parent, bind }] of joints.entries()) if (/^eye_[lr]$/.test(name) && parent >= 0) {
+    const [head, own] = [joints[parent].bind, bind].map(m => new Quaternion().setFromRotationMatrix(new Matrix4().fromArray(m)));
+    const { y } = new Vector3(0, 0, 1).applyQuaternion(head.multiply(new Quaternion().fromArray(pose[i].rotation)).multiply(own.invert()));
+    sum -= Math.asin(Math.max(-1, Math.min(1, y))) * 180 / Math.PI;
+    count++;
+  }
+  return count ? sum / count : 0;
+}
+
+// The weights of those targets, from the expressions and the gaze. `rest` is
+// how far a blink is closed on a relaxed face, `most` its reach at a look.
+export function lidWeights(lids, face, pitch) {
+  const shut = Math.min(1, (face.blink ?? 0) + ((face.blink_l ?? 0) + (face.blink_r ?? 0)) / 2);
+  return Object.fromEntries(lids.map(({ name, of, rest, most }) => {
+    const w = face[of] ?? 0;
+    return [name, of ? (w - rest) * (1 - w) : Math.max(0, pitch / LOOKS[name] * (1 - shut) / most)];
+  }));
+}
+
+function followLids(human, face, eyes, all, used) {
+  const blinks = ['blink', 'blink_l', 'blink_r'];
+  if (blinks.some(name => !used.has(name))) return [];
+  const read = () => {
+    const weights = readExpressions(human);
+    return { weights, shapes: all.map(([, { geometry, morphTargetDictionary: names = {}, morphTargetInfluences: now = [] }, toBind]) => {
+      const values = floats(geometry.attributes.position), deltas = geometry.morphAttributes.position;
+      if (deltas && geometry.morphTargetsRelative) for (const [name, k] of Object.entries(names)) if (now[k] && deltas[k] && !isShape(name)) floats(deltas[k]).forEach((d, i) => { if (d) values[i] += now[k] * d; });
+      return transform(values, toBind, null);
+    }) };
+  };
+  const at = (entry, pitch = 0) => {
+    eyes.aim(pitch);
+    face(entry);
+    return read();
+  };
+  const open = at(), shut = Object.fromEntries(blinks.map(name => [name, at({ [name]: 1 })])), half = Object.fromEntries(blinks.map(name => [name, at({ [name]: .5 })])), looks = Object.fromEntries(Object.entries(LOOKS).map(([name, pitch]) => [name, at({}, pitch)]));
+  eyes.aim(0);
+  const rest = open.weights.blink_l, lids = [...blinks.map(of => ({ name: of + HALFWAY, of, rest: of === 'blink' ? 0 : rest })), ...Object.keys(LOOKS).map(name => {
+    const { blink, blink_l, blink_r } = looks[name].weights;
+    return { name, most: 1 - blink - (blink_l + blink_r) / 2 };
+  })];
+  const kept = new Set();
+  for (const [k, [part, mesh]] of all.entries()) {
+    const size = part.position.length, n = open.shapes[k].length;
+    if (n !== size || Object.values(shut).every(({ shapes }) => shapes[k].every((v, i) => Math.abs(v - open.shapes[k][i]) < 1e-5))) continue;
+    // Shut lids first. A relaxed face already has them a little closed.
+    const full = Object.fromEntries(blinks.map(name => [name, new Float32Array(size)])), base = new Float32Array(size);
+    for (let i = 0; i < size; i++) {
+      const a = open.shapes[k][i], l = (shut.blink_l.shapes[k][i] - a) / (1 - rest), r = (shut.blink_r.shapes[k][i] - a) / (1 - rest);
+      [full.blink_l[i], full.blink_r[i], base[i]] = [l, r, a - rest * (l + r)];
+      full.blink[i] = shut.blink.shapes[k][i] - base[i];
+    }
+    // Looking up raises the lids with an expression of its own.
+    const others = part.morphs.filter(({ name }) => !blinks.includes(name)).map(({ name, position }) => [name, position]);
+    const add = (name, values) => {
+      if (largest(values) < 1e-5) return;
+      kept.add(name);
+      const known = part.morphs.find(m => m.name === name);
+      if (known) known.position = values;
+      else part.morphs.push({ name, position: values, normal: null });
+    };
+    const missing = ({ weights, shapes }, share) => {
+      const out = new Float32Array(size);
+      for (let i = 0; i < size; i++) out[i] = shapes[k][i] - base[i];
+      for (const [name, position] of [...others, ...Object.entries(full)]) if (weights[name]) for (let i = 0; i < size; i++) out[i] -= weights[name] * position[i];
+      return out.map(v => v / share);
+    };
+    const extra = [...blinks.map(name => [name + HALFWAY, missing(half[name], lidWeights(lids, half[name].weights, 0)[name + HALFWAY])]), ...Object.entries(looks).map(([name, look]) => [name, missing(look, 1)])];
+    // At a look the blinks are half closed as well.
+    for (const [name, values] of extra.slice(blinks.length)) {
+      const weights = lidWeights(lids, looks[name].weights, 0);
+      for (const [other, delta] of extra.slice(0, blinks.length)) for (let i = 0; i < size; i++) values[i] -= weights[other] * delta[i];
+    }
+    if (!mesh.morphTargetDictionary) for (let i = 0; i < size; i++) part.position[i] += base[i] - open.shapes[k][i];
+    for (const [name, values] of Object.entries(full)) add(name, values);
+    for (const [name, values] of extra) add(name, values);
+  }
+  return lids.filter(({ name }) => kept.has(name));
 }

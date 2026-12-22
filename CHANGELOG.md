@@ -30,6 +30,7 @@
 - Sampled people can come with a stick, a rollator, a wheelchair or a pram, as often as surveys count them
 - `sitOnChair` seats a figure on a chair of any height with its feet on the floor
 - Dressed, posed figures and their motion clips export as GLB, VRM 1.0, VRM animation, USDZ and BVH
+- Exported clips carry the lids along with the gaze and through a blink
 - Hairstyles take `mirror: true`, and `createIdleLife` takes `habit` for a favourite leg
 - Knit scarves and neckerchiefs lie over a full chest and climb a short neck. On existing figures knit scarves move by up to 50 mm and neckerchiefs by up to 12 mm
 - Skin no longer shadows itself in rings under shadow-casting lights

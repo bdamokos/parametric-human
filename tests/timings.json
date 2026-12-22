@@ -1,1255 +1,1377 @@
 {
- "tests/accessories-audio.test.mjs": {
-  "seconds": 120,
-  "memory": 805,
-  "slow": {
-   "male_base.glb accessories headphones_aluminum, headphones_vintage, headphones_travel, headphones_everyday clear skin and clothes in every pose": 20,
-   "male_base.glb accessories earbuds_stem, earbuds_pro, earbuds_pebble clear skin and clothes in every pose": 11.4,
-   "male_base.glb headphones seal round the ears and ride on the hair": 21,
-   "accessories earbuds_stem, earbuds_pro, earbuds_pebble attach to their sockets and dispose": 1.2,
-   "accessories headphones_aluminum, headphones_vintage, headphones_travel, headphones_everyday attach to their sockets and dispose": 1.4,
-   "lower quality tiers of the audio parts drop detail": 4.4,
-   "female_base.glb earbuds rest in the bowl of each ear": 5.4,
-   "male_base.glb earbuds rest in the bowl of each ear": 5.3,
-   "female_base.glb headphones seal round the ears and ride on the hair": 22,
-   "female_base.glb accessories earbuds_stem, earbuds_pro, earbuds_pebble clear skin and clothes in every pose": 7.3,
-   "female_base.glb accessories headphones_aluminum, headphones_vintage, headphones_travel, headphones_everyday clear skin and clothes in every pose": 20
-  },
-  "clock": []
- },
- "tests/accessories-carry.test.mjs": {
-  "seconds": 223,
-  "memory": 848,
-  "slow": {
-   "female_base.glb bags stay calm on an idle figure": 44,
-   "male_base.glb bags stay calm on an idle figure": 46,
-   "female_base.glb accessories crossbody_bag, messenger_bag, document_bag, backpack clear skin and clothes in every pose": 13,
-   "male_base.glb accessories crossbody_bag, messenger_bag, document_bag, backpack clear skin and clothes in every pose": 12.7,
-   "female_base.glb bag straps stay outside the trunk": 23,
-   "male_base.glb bag straps stay outside the trunk": 22,
-   "accessories crossbody_bag, messenger_bag, document_bag, backpack attach to their sockets and dispose": 3.5,
-   "bags follow the side option and refuse an unknown side": 1.8,
-   "a bag depends on the pose alone, not on the poses before it": 3.7,
-   "a bag makes room for an arm little by little": 53
-  },
-  "clock": []
- },
- "tests/accessories-ears.test.mjs": {
-  "seconds": 107,
-  "memory": 788,
-  "slow": {
-   "male_base.glb accessories hoop_large, huggie, pearl_drop, ear_climber, ear_cuff clear skin and clothes in every pose": 26,
-   "female_base.glb accessories hoop_large, huggie, pearl_drop, ear_climber, ear_cuff clear skin and clothes in every pose": 18,
-   "male_base.glb studs sit on the lobe with only the post in the skin": 7.6,
-   "accessories hoop_large, huggie, pearl_drop, ear_climber, ear_cuff attach to their sockets and dispose": 1.7,
-   "earrings for the right ear mirror the left and stay within budget": 0.9,
-   "female_base.glb earrings pass through the lobe": 18,
-   "female_base.glb studs sit on the lobe with only the post in the skin": 8.9,
-   "male_base.glb earrings pass through the lobe": 26
-  },
-  "clock": [],
-  "quick": [
-   "earrings for the right ear mirror the left and stay within budget"
-  ]
- },
- "tests/accessories-eyewear.test.mjs": {
-  "seconds": 161,
-  "memory": 754,
-  "slow": {
-   "male_base.glb accessories round_wire, rectangle_acetate, cat_eye, aviator, browline, bold_acetate, rimless clear skin and clothes in every pose": 24,
-   "accessories round_wire, rectangle_acetate, cat_eye, aviator, browline, bold_acetate, rimless attach to their sockets and dispose": 3.2,
-   "accessories glasses_chain attach to their sockets and dispose": 1.5,
-   "a frame colour and a lens tint reach their own parts": 6.7,
-   "acetate fronts are closed, with no gap between the bridge and the rims": 1.8,
-   "acetate comes in four cuts and rejects any other": 3.4,
-   "male_base.glb accessories glasses_chain clear skin and clothes in every pose": 9.3,
-   "female_base.glb accessories glasses_chain clear skin and clothes in every pose": 9.7,
-   "female_base.glb refined classic glasses clear the face in every pose": 10.2,
-   "male_base.glb refined classic glasses clear the face in every pose": 9.1,
-   "male_base.glb frames rest on the nose, centre on the eyes and reach behind the ears": 36,
-   "female_base.glb frames rest on the nose, centre on the eyes and reach behind the ears": 32,
-   "female_base.glb accessories round_wire, rectangle_acetate, cat_eye, aviator, browline, bold_acetate, rimless clear skin and clothes in every pose": 13.9
-  },
-  "clock": [],
-  "quick": [
-   "accessories glasses_chain attach to their sockets and dispose",
-   "accessories round_wire, rectangle_acetate, cat_eye, aviator, browline, bold_acetate, rimless attach to their sockets and dispose"
-  ]
- },
- "tests/accessories-hairpieces.test.mjs": {
-  "seconds": 368,
-  "memory": 884,
-  "slow": {
-   "male_base.glb accessories headband, barrette, snap_clips, hair_pins, bandana clear skin and clothes in every pose": 13.1,
-   "female_base.glb hairpieces rest on the pressed hair and close to the head": 50,
-   "male_base.glb hairpieces rest on the pressed hair and close to the head": 97,
-   "accessories headband, barrette, snap_clips, hair_pins, bandana attach to their sockets and dispose": 4.7,
-   "female_base.glb accessories headband, barrette, snap_clips, hair_pins, bandana clear skin and clothes in every pose": 13.6,
-   "a clip presses the hair below it and leaves the rest alone": 1.9
-  },
-  "clock": [],
-  "quick": [
-   "a clip presses the hair below it and leaves the rest alone"
-  ]
- },
- "tests/accessories-hands.test.mjs": {
-  "seconds": 181,
-  "memory": 658,
-  "slow": {
-   "male_base.glb accessories signet_ring clear skin and clothes in every pose": 12.4,
-   "female_base.glb accessories solitaire_ring clear skin and clothes in every pose": 14.3,
-   "female_base.glb accessories cocktail_ring clear skin and clothes in every pose": 10.6,
-   "female_base.glb accessories dome_ring clear skin and clothes in every pose": 9.5,
-   "female_base.glb accessories eternity_band clear skin and clothes in every pose": 11.4,
-   "male_base.glb accessories cocktail_ring clear skin and clothes in every pose": 9.7,
-   "female_base.glb accessories signet_ring clear skin and clothes in every pose": 6.7,
-   "female_base.glb settings clear the neighbouring fingers of a curled hand": 23,
-   "male_base.glb accessories eternity_band clear skin and clothes in every pose": 12.8,
-   "male_base.glb settings clear the neighbouring fingers of a curled hand": 38,
-   "male_base.glb accessories dome_ring clear skin and clothes in every pose": 14.3,
-   "male_base.glb accessories solitaire_ring clear skin and clothes in every pose": 13.1,
-   "accessories signet_ring attach to their sockets and dispose": 1.3,
-   "accessories solitaire_ring attach to their sockets and dispose": 1,
-   "accessories eternity_band attach to their sockets and dispose": 0.9,
-   "accessories cocktail_ring attach to their sockets and dispose": 0.8,
-   "accessories dome_ring attach to their sockets and dispose": 0.6
-  },
-  "clock": []
- },
- "tests/accessories-headwear.test.mjs": {
-  "seconds": 290,
-  "memory": 765,
-  "slow": {
-   "female_base.glb hair short, bob, long, ponytail, bun clears the posed skin at both LODs": 125,
-   "male_base.glb hair short, bob, long, ponytail, bun clears the posed skin at both LODs": 61,
-   "male_base.glb headwear encloses the pressed hair": 10.2,
-   "male_base.glb accessories beanie, baseball_cap, fedora, sun_hat, bucket_hat, flat_cap clear skin and clothes in every pose": 12.3,
-   "female_base.glb glasses fit under the cap and the fedora": 11,
-   "accessories beanie, baseball_cap, fedora, sun_hat, bucket_hat, flat_cap attach to their sockets and dispose": 1.6,
-   "headwear takes a colour, carries textured cloth and stays within budget": 3.3,
-   "female_base.glb accessories beanie, baseball_cap, fedora, sun_hat, bucket_hat, flat_cap clear skin and clothes in every pose": 18,
-   "female_base.glb headwear encloses the pressed hair": 16,
-   "male_base.glb glasses fit under the cap and the fedora": 14.1,
-   "hairstyles short, bob, long, ponytail, bun attach, switch detail and dispose": 16
-  },
-  "clock": [],
-  "quick": [
-   "accessories beanie, baseball_cap, fedora, sun_hat, bucket_hat, flat_cap attach to their sockets and dispose"
-  ]
- },
- "tests/accessories-hearing.test.mjs": {
-  "seconds": 127,
-  "memory": 736,
-  "slow": {
-   "accessories hearing_aid_classic, hearing_aid, cochlear_implant attach to their sockets and dispose": 3,
-   "hearing devices scale detail and keep the selected finish on either ear": 4.7,
-   "the classic aid has a larger matte case and a thicker clear tube than the receiver aid": 0.5,
-   "a coil can blend with hair independently of the processor colour": 0.5,
-   "one processor only reshapes the hair on its own side": 1.7,
-   "fitting a hearing device leaves shared custom hairstyles intact": 1.2,
-   "female_base.glb receiver seats in the ear and the processor connects to a flush coil": 6.2,
-   "female_base.glb classic earmould seats in either ear and the case clears glasses and hair": 4.2,
-   "male_base.glb receiver seats in the ear and the processor connects to a flush coil": 5.9,
-   "male_base.glb classic earmould seats in either ear and the case clears glasses and hair": 4.4,
-   "female_base.glb glasses and hair clear both devices, including the coarse strand cards": 38,
-   "male_base.glb hair cover changes the view of the processor without lifting the coil off the scalp": 8.1,
-   "male_base.glb glasses and hair clear both devices, including the coarse strand cards": 19,
-   "male_base.glb accessories hearing_aid_classic, hearing_aid, cochlear_implant clear skin and clothes in every pose": 7.1,
-   "female_base.glb accessories hearing_aid_classic, hearing_aid, cochlear_implant clear skin and clothes in every pose": 8.1,
-   "female_base.glb hair cover changes the view of the processor without lifting the coil off the scalp": 13.7
-  },
-  "clock": [],
-  "quick": [
-   "fitting a hearing device leaves shared custom hairstyles intact"
-  ]
- },
- "tests/accessories-neck.test.mjs": {
-  "seconds": 144,
-  "memory": 755,
-  "slow": {
-   "female_base.glb accessories chain, pendant, locket, pearl_strand, choker, layered_chains, bar_necklace clear skin and clothes in every pose": 50,
-   "male_base.glb accessories chain, pendant, locket, pearl_strand, choker, layered_chains, bar_necklace clear skin and clothes in every pose": 43,
-   "female_base.glb necklaces rest on the body instead of floating around it": 24,
-   "male_base.glb necklaces rest on the body instead of floating around it": 21,
-   "accessories chain, pendant, locket, pearl_strand, choker, layered_chains, bar_necklace attach to their sockets and dispose": 5.8,
-   "a raised arm lifts only its own side, and lowering it restores the fit": 0.9
-  },
-  "clock": [],
-  "quick": [
-   "a raised arm lifts only its own side, and lowering it restores the fit"
-  ]
- },
- "tests/accessories-watches-digital.test.mjs": {
-  "seconds": 67,
-  "memory": 782,
-  "slow": {
-   "male_base.glb accessories digital_watch, steel_digital_watch, rugged_digital_watch clear skin and clothes in every pose": 21,
-   "male_base.glb digital watches rest on the wrist": 5.1,
-   "female_base.glb accessories digital_watch, steel_digital_watch, rugged_digital_watch clear skin and clothes in every pose": 12.7,
-   "female_base.glb digital watches rest on the wrist": 5.4,
-   "accessories digital_watch, steel_digital_watch, rugged_digital_watch attach to their sockets and dispose": 4.8,
-   "digital_watch shows the time it is given and takes a new one": 1.1,
-   "digital_watch follows the date and takes its readings": 2.1,
-   "digital_watch spends its detail by quality tier": 2.9,
-   "steel_digital_watch shows the time it is given and takes a new one": 1.1,
-   "steel_digital_watch follows the date and takes its readings": 1.8,
-   "steel_digital_watch spends its detail by quality tier": 1.6,
-   "rugged_digital_watch shows the time it is given and takes a new one": 1.3,
-   "rugged_digital_watch follows the date and takes its readings": 2,
-   "rugged_digital_watch spends its detail by quality tier": 3.7
-  },
-  "clock": [],
-  "quick": [
-   "rugged_digital_watch shows the time it is given and takes a new one",
-   "steel_digital_watch shows the time it is given and takes a new one",
-   "digital_watch spends its detail by quality tier"
-  ]
- },
- "tests/accessories-watches-smart.test.mjs": {
-  "seconds": 183,
-  "memory": 770,
-  "slow": {
-   "female_base.glb accessories smart_watch, round_smart_watch clear skin and clothes in every pose": 19,
-   "male_base.glb smart watches rest on the back of the wrist": 31,
-   "female_base.glb accessories smart_watch, fitness_band clear skin and clothes in every pose": 9.5,
-   "female_base.glb smart watches rest on the back of the wrist": 28,
-   "male_base.glb accessories smart_watch, fitness_band clear skin and clothes in every pose": 9.3,
-   "male_base.glb accessories smart_watch, round_smart_watch clear skin and clothes in every pose": 17,
-   "accessories smart_watch, fitness_band attach to their sockets and dispose": 3.3,
-   "accessories smart_watch, round_smart_watch attach to their sockets and dispose": 3.6,
-   "a smart screen is a lit picture on true black, sharp enough for a macro": 7.2,
-   "the time option and setWatchTime draw the same picture": 8.6,
-   "the picture reads upright and unmirrored on either wrist": 3.3,
-   "lower qualities drop the fine features and stay light": 7.6,
-   "the date and every reading reach the screen, at assembly and later": 35
-  },
-  "clock": []
- },
- "tests/accessories-watches-sport.test.mjs": {
-  "seconds": 83,
-  "memory": 749,
-  "slow": {
-   "female_base.glb accessories running_watch clear skin and clothes in every pose": 11.4,
-   "female_base.glb accessories multisport_watch clear skin and clothes in every pose": 7.4,
-   "male_base.glb accessories multisport_watch clear skin and clothes in every pose": 7.9,
-   "female_base.glb sport watch straps lie on the wrist of every build": 14.7,
-   "male_base.glb accessories running_watch clear skin and clothes in every pose": 7.7,
-   "male_base.glb sport watch straps lie on the wrist of every build": 18,
-   "accessories multisport_watch attach to their sockets and dispose": 4.2,
-   "accessories running_watch attach to their sockets and dispose": 2.9,
-   "each display shows the given time, date and readings and takes new ones": 3.3,
-   "each quality tier keeps its triangle budget": 4.7
-  },
-  "clock": [],
-  "quick": [
-   "accessories running_watch attach to their sockets and dispose"
-  ]
- },
- "tests/accessories-watches.test.mjs": {
-  "seconds": 31,
-  "memory": 762,
-  "slow": {
-   "accessories gmt_watch, saxon_watch, snow_dial_watch, mountain_dial_watch attach to their sockets and dispose": 2,
-   "female_base.glb accessories gmt_watch, saxon_watch, snow_dial_watch, mountain_dial_watch clear skin and clothes in every pose": 9.1,
-   "male_base.glb accessories gmt_watch, saxon_watch, snow_dial_watch, mountain_dial_watch clear skin and clothes in every pose": 8.6,
-   "every watch shows the time it is given and takes a new one, on both wrists": 2.4,
-   "the travel watch turns its fourth hand once a day and every date window follows the day": 1.6,
-   "the second time zone and the power reserve are readings a wearer can set": 0.6,
-   "each dial is in view through its crystal": 2.6,
-   "lower qualities shed detail and studio stays within its budget": 3.9
-  },
-  "clock": []
- },
- "tests/accessories-wraps.test.mjs": {
-  "seconds": 169,
-  "memory": 810,
-  "slow": {
-   "female_base.glb accessories knit_scarf, neckerchief, belt, brooch, lapel_pin clear skin and clothes in every pose": 39,
-   "male_base.glb accessories neckerchief clear skin and clothes in every pose": 16,
-   "male_base.glb belt clears the waist and hips": 24,
-   "accessories knit_scarf, neckerchief, belt, brooch, lapel_pin attach to their sockets and dispose": 3.6,
-   "accessories neckerchief attach to their sockets and dispose": 1.3,
-   "each wrap, belt and pin stays within 25,000 triangles": 2.7,
-   "female_base.glb belt buckle keeps its shape and stays on the waist when seated": 2.9,
-   "male_base.glb belt buckle keeps its shape and stays on the waist when seated": 2.5,
-   "female_base.glb accessories neckerchief clear skin and clothes in every pose": 10.2,
-   "male_base.glb accessories knit_scarf, neckerchief, belt, brooch, lapel_pin clear skin and clothes in every pose": 28,
-   "female_base.glb belt clears the waist and hips": 39
-  },
-  "clock": [],
-  "quick": [
-   "accessories knit_scarf, neckerchief, belt, brooch, lapel_pin attach to their sockets and dispose"
-  ]
- },
- "tests/accessories-wrist.test.mjs": {
-  "seconds": 64,
-  "memory": 810,
-  "slow": {
-   "female_base.glb accessories dress_watch clear skin and clothes in every pose": 10.5,
-   "male_base.glb accessories dress_watch clear skin and clothes in every pose": 10.5,
-   "accessories tennis_bracelet, chain_bracelet, cuff_bracelet, beaded_bracelet attach to their sockets and dispose": 1.7,
-   "female_base.glb accessories tennis_bracelet, chain_bracelet, cuff_bracelet, beaded_bracelet clear skin and clothes in every pose": 11.7,
-   "male_base.glb accessories tennis_bracelet, chain_bracelet, cuff_bracelet, beaded_bracelet clear skin and clothes in every pose": 11.5,
-   "accessories dress_watch attach to their sockets and dispose": 1.2,
-   "the case of the watch leaves the dial in view": 0.9,
-   "the watch shows the time it is given": 1.1,
-   "female_base.glb bracelets hold together without floating pieces": 3.4,
-   "male_base.glb bracelets hold together without floating pieces": 3.2,
-   "female_base.glb enamel cuff clears the wrist and takes its colour": 4.1,
-   "male_base.glb enamel cuff clears the wrist and takes its colour": 3.9
-  },
-  "clock": [],
-  "quick": [
-   "the case of the watch leaves the dial in view"
-  ]
- },
- "tests/accessories.test.mjs": {
-  "seconds": 19,
-  "memory": 685,
-  "slow": {
-   "female_base.glb accessories clear both levels of skin and the neckline": 7.9,
-   "male_base.glb accessories clear both levels of skin and the neckline": 9.1,
-   "every measured socket has a built-in part that follows it at both LODs": 1.3
-  },
-  "clock": [],
-  "quick": [
-   "every measured socket has a built-in part that follows it at both LODs"
-  ]
- },
- "tests/arm-clearance.test.mjs": {
-  "seconds": 61,
-  "memory": 1779,
-  "slow": {
-   "clearance preserves an authored arm, including explicit zero controls": 2.9,
-   "free arms follow the figure through scaling, yaw, LOD changes and absolute seeks": 1.9,
-   "contact eases in with a fractional side": 2.9,
-   "synthetic walks and stands up the same after any pose": 1.5,
-   "female_base.glb turns its arms with the chest through a deep lean": 0.7,
-   "female_base.glb walks and stands up the same after any pose": 1.8,
-   "female_base.glb athletic clears the body and fitted peacoat throughout a stride": 2.5,
-   "female_base.glb muscular clears the body and fitted peacoat throughout a stride": 2.5,
-   "female_base.glb lean clears the body and fitted peacoat throughout a stride": 2.7,
-   "female_base.glb soft clears the body and fitted peacoat throughout a stride": 2.6,
-   "female_base.glb broad clears the body and fitted peacoat throughout a stride": 2.2,
-   "female_base.glb muscular hangs naturally in puffer_jacket and jeans": 2.5,
-   "female_base.glb muscular clears puffer_jacket and jeans": 2.6,
-   "female_base.glb soft hangs naturally in hoodie and a_line_skirt": 2.4,
-   "female_base.glb soft clears hoodie and a_line_skirt": 2.7,
-   "female_base.glb settles a pleated skirt against the hand beside it": 2.3,
-   "male_base.glb turns its arms with the chest through a deep lean": 0.5,
-   "male_base.glb walks and stands up the same after any pose": 1.4,
-   "male_base.glb athletic clears the body and fitted peacoat throughout a stride": 2.1,
-   "male_base.glb muscular clears the body and fitted peacoat throughout a stride": 2.3,
-   "male_base.glb lean clears the body and fitted peacoat throughout a stride": 2.1,
-   "male_base.glb soft clears the body and fitted peacoat throughout a stride": 2.3,
-   "male_base.glb broad clears the body and fitted peacoat throughout a stride": 2.1,
-   "male_base.glb muscular hangs naturally in puffer_jacket and jeans": 1.8,
-   "male_base.glb muscular clears puffer_jacket and jeans": 2.3,
-   "male_base.glb soft hangs naturally in hoodie and a_line_skirt": 2.1,
-   "male_base.glb soft clears hoodie and a_line_skirt": 2.6,
-   "male_base.glb settles a pleated skirt against the hand beside it": 2
-  },
-  "clock": [],
-  "quick": [
-   "synthetic walks and stands up the same after any pose"
-  ]
- },
- "tests/bases.test.mjs": {
-  "seconds": 36,
-  "memory": 824,
-  "slow": {
-   "female_base.glb stands at its native height on the floor": 1.1,
-   "female_base.glb has the proportions of a measured adult": 0.6,
-   "female_base.glb looks at a point with both eyes": 0.5,
-   "female_base.glb keeps its eyeballs at the pivots under every identity": 3.8,
-   "female_base.glb carries the same face on a taller body": 0.5,
-   "female_base.glb bends at the hips, knees and elbows without tearing": 0.6,
-   "female_base.glb puts its heels on the floor, or stops at the hip limit": 1.1,
-   "female_base.glb carries a fitted garment through a deep bend": 0.9,
-   "female_base.glb wears the basic clothes through a seat and raised arms": 3.2,
-   "female_base.glb has ear sockets on the skin and limb sockets inside the limb": 0.6,
-   "female_base.glb walks on the actual skin and shoe contact patches": 2.4,
-   "female_base.glb seats the clothed hips, palm and each distal pad on the visible surface": 2.6,
-   "male_base.glb stands at its native height on the floor": 0.5,
-   "male_base.glb keeps its eyeballs at the pivots under every identity": 3.7,
-   "male_base.glb bends at the hips, knees and elbows without tearing": 0.5,
-   "male_base.glb puts its heels on the floor, or stops at the hip limit": 0.7,
-   "male_base.glb carries a fitted garment through a deep bend": 0.9,
-   "male_base.glb wears the basic clothes through a seat and raised arms": 3.2,
-   "male_base.glb has ear sockets on the skin and limb sockets inside the limb": 0.7,
-   "male_base.glb walks on the actual skin and shoe contact patches": 2.3,
-   "male_base.glb seats the clothed hips, palm and each distal pad on the visible surface": 2.5
-  },
-  "clock": []
- },
- "tests/breathing.test.mjs": {
-  "seconds": 1,
-  "memory": 62,
-  "slow": {},
-  "clock": []
- },
- "tests/catalog.test.mjs": {
-  "seconds": 6,
-  "memory": 285,
-  "slow": {
-   "hair under registered headwear keeps close to the scalp": 5.3
-  },
-  "clock": []
- },
- "tests/channel-mixer.test.mjs": {
-  "seconds": 56,
-  "memory": 696,
-  "slow": {
-   "female_base.glb in jacket,trousers hands its gaze and arms over smoothly": 8.7,
-   "shares stay between 0 and 1, and nothing flashes, for any start, rate and release": 1.3,
-   "eyes hold their target under head beats, and arms rise from a free hang without a jump": 4.2,
-   "female_base.glb in basic_top,basic_shorts hands its gaze and arms over smoothly": 9.7,
-   "male_base.glb in basic_top,basic_shorts hands its gaze and arms over smoothly": 7.1,
-   "male_base.glb in jacket,trousers hands its gaze and arms over smoothly": 7.6,
-   "the eyes never snap when a head turn is let go, whether or not the pose below sets them": 6.7,
-   "a beat moves the arms of a seated, kneeling or floor-sitting figure too": 0.6,
-   "the example in the guide plays at every common frame rate": 8.3
-  },
-  "clock": [
-   ""
-  ]
- },
- "tests/cloth-drape.test.mjs": {
-  "seconds": 13,
-  "memory": 713,
-  "slow": {
-   "studio panel positions and normals are independent of pose history and LOD": 0.9,
-   "female_base.glb studio shirt and legs settle clear of visible skin, trim and adjacent layers": 5.1,
-   "male_base.glb studio shirt and legs settle clear of visible skin, trim and adjacent layers": 5.4
-  },
-  "clock": []
- },
- "tests/continuity.test.mjs": {
-  "seconds": 15,
-  "memory": 389,
-  "slow": {
-   "a walk is continuous": 2.3,
-   "a turn on the spot is continuous": 0.7,
-   "a brisk walk is continuous": 1.5,
-   "to rise is continuous with every support": 1,
-   "to sit is continuous with every support": 1,
-   "hands on a phone are continuous": 3.8,
-   "idle life and attention are continuous on the figure": 3.2
-  },
-  "clock": []
- },
- "tests/facial-expression.test.mjs": {
-  "seconds": 1,
-  "memory": 106,
-  "slow": {},
-  "clock": []
- },
- "tests/facial-hair.test.mjs": {
-  "seconds": 27,
-  "memory": 556,
-  "slow": {
-   "a reusable facial hair plugin keeps tint, geometry and disposal local to each figure": 1.4,
-   "every listed style builds, and the trim is the default": 3.7,
-   "female_base.glb trim follows the fitted jaw, lips and cheeks through poses and LOD changes": 8,
-   "male_base.glb trim follows the fitted jaw, lips and cheeks through poses and LOD changes": 5.4,
-   "each style grows in its own region, within budget and rooted in the posed skin": 7.6
-  },
-  "clock": []
- },
- "tests/features.test.mjs": {
-  "seconds": 7,
-  "memory": 518,
-  "slow": {
-   "female_base.glb expression scores reach distinct lip and jaw targets at both detail levels": 2.6,
-   "female_base.glb facial features follow the head, eyelids and jaw": 1.6,
-   "male_base.glb expression scores reach distinct lip and jaw targets at both detail levels": 1.1,
-   "male_base.glb facial features follow the head, eyelids and jaw": 1.3
-  },
-  "clock": []
- },
- "tests/grip.test.mjs": {
-  "seconds": 2,
-  "memory": 159,
-  "slow": {
-   "grip targets preserve solved phalanx directions on a rolled skeleton": 0.7
-  },
-  "clock": []
- },
- "tests/hair-coils.test.mjs": {
-  "seconds": 128,
-  "memory": 850,
-  "slow": {
-   "male afro tapers to both ears and leaves room for frames and processors": 21,
-   "female_base.glb hair curly_bob, long_curls, locs clears the posed skin at both LODs": 24,
-   "male_base.glb hair afro, short_curls, twist_out clears the posed skin at both LODs": 11.9,
-   "male_base.glb hair curly_bob, long_curls, locs clears the posed skin at both LODs": 15,
-   "female afro tapers to both ears and leaves room for frames and processors": 12.7,
-   "female_base.glb hair afro, short_curls, twist_out clears the posed skin at both LODs": 19,
-   "hairstyles afro, short_curls, twist_out attach, switch detail and dispose": 10,
-   "hairstyles curly_bob, long_curls, locs attach, switch detail and dispose": 7.5,
-   "hanging curls and locs follow a few shared guide chains": 2.3,
-   "curl cards carry coiled fibres and stay within the standard budgets": 3.8
-  },
-  "clock": [],
-  "quick": [
-   "hanging curls and locs follow a few shared guide chains"
-  ]
- },
- "tests/hair-groom.test.mjs": {
-  "seconds": 1,
-  "memory": 90,
-  "slow": {},
-  "clock": []
- },
- "tests/hair-hairline.test.mjs": {
-  "seconds": 219,
-  "memory": 784,
-  "slow": {
-   "female_base.glb transition hairs lie on the skin, clear of the ears and eyes": 84,
-   "male_base.glb transition hairs lie on the skin, clear of the ears and eyes": 84,
-   "transition hairs are shorter and finer than the combed cards around them": 4.8,
-   "the hairline and its flyaways are the same for the same recipe, and few": 7.6,
-   "partings wander a little and each in its own way": 3.1,
-   "strand cards are darker at the root than along their lengths": 2,
-   "loose cuts split the front locks into moving temple wisps": 5,
-   "half-up hair gathers the crown and leaves the temples loose": 1.1,
-   "every style grows fine hairs along each visible band": 26
-  },
-  "clock": [],
-  "quick": [
-   "strand cards are darker at the root than along their lengths"
-  ]
- },
- "tests/hair-long.test.mjs": {
-  "seconds": 103,
-  "memory": 649,
-  "slow": {
-   "male_base.glb hair long_straight, long_waves, long_layers, half_up, long_fringe clears the posed skin at both LODs": 37,
-   "long hair hangs from a few guide chains that every free vertex follows": 5.9,
-   "male_base.glb long hair lies over a plain top": 12.5,
-   "female_base.glb long hair lies over a plain top": 7.8,
-   "hairstyles long_straight, long_waves, long_layers, half_up, long_fringe attach, switch detail and dispose": 5.6,
-   "female_base.glb hair long_straight, long_waves, long_layers, half_up, long_fringe clears the posed skin at both LODs": 34
-  },
-  "clock": []
- },
- "tests/hair-medium.test.mjs": {
-  "seconds": 140,
-  "memory": 663,
-  "slow": {
-   "female_base.glb medium styles end between the jaw and the shoulders they were cut for": 20,
-   "male_base.glb hair french_bob, wavy_bob, lob, shag, shoulder_layers, curtain_bangs clears the posed skin at both LODs": 31,
-   "male_base.glb medium styles end between the jaw and the shoulders they were cut for": 20,
-   "female_base.glb hair french_bob, wavy_bob, lob, shag, shoulder_layers, curtain_bangs clears the posed skin at both LODs": 50,
-   "medium styles hang every free vertex from a few guide chains": 7.2,
-   "hairstyles french_bob, wavy_bob, lob, shag, shoulder_layers, curtain_bangs attach, switch detail and dispose": 11.6
-  },
-  "clock": []
- },
- "tests/hair-physics-cloth.test.mjs": {
-  "seconds": 262,
-  "memory": 1259,
-  "slow": {
-   "female_base.glb the crown and hanging cards stay joined through a reversal over cloth": 14.7,
-   "male_base.glb the crown and hanging cards stay joined through a reversal over cloth": 12.5,
-   "male_base.glb hair cards and backing clear the outer cloth": 60,
-   "male_base.glb long hair settles outside clothing at extreme head turns": 15,
-   "female_base.glb hair cards and backing clear the outer cloth": 57,
-   "male_base.glb long hair clears the refitted backpack while the spine moves": 43,
-   "female_base.glb long hair clears the refitted backpack while the spine moves": 39,
-   "female_base.glb long hair settles outside clothing at extreme head turns": 20
-  },
-  "clock": []
- },
- "tests/hair-physics-wrap.test.mjs": {
-  "seconds": 487,
-  "memory": 886,
-  "slow": {
-   "female_base.glb long and medium hair wraps over worn things in motion": 166,
-   "male_base.glb long and medium hair wraps over worn things in motion": 153,
-   "the headband and coil colliders turn with the head and the straps stay on the shoulders": 3.1,
-   "the same steps give the same wrapped hair, and settling forgets the past": 7.7,
-   "a step with every worn collider stays within the frame budget": 29,
-   "hair over straps, headbands and coils, and over collars, hoods and scarves, stays clear, keeps its length and comes to rest": 110,
-   "the worn colliders follow what the figure wears, on the joints that carry it": 18
-  },
-  "clock": [
-   "a step with every worn collider stays within the frame budget"
-  ],
-  "quick": [
-   "the same steps give the same wrapped hair, and settling forgets the past"
-  ]
- },
- "tests/hair-physics.test.mjs": {
-  "seconds": 198,
-  "memory": 722,
-  "slow": {
-   "male_base.glb hair in motion clears the capsules and settles clear of the skin": 28,
-   "female_base.glb hair in motion clears the capsules and settles clear of the skin": 48,
-   "hair physics takes over the free lengths and hands them back": 8.6,
-   "styles without free lengths and low detail cost nothing or still move": 3.1,
-   "neighbouring locks move as one curtain": 6.1,
-   "anchor sets how much of the hold of the back on the hair remains": 1.7,
-   "the same steps give the same hair, and settling forgets the past": 1.5,
-   "colliders are measured on the body and follow its joints": 0.5,
-   "the classic styles record guides for all their free hair": 3.3,
-   "a step stays within the frame budget": 3.8,
-   "every catalog style with free lengths stays stable and clear of the body through turns, jumps and uneven frames": 93
-  },
-  "clock": [
-   ""
-  ],
-  "quick": [
-   "colliders are measured on the body and follow its joints",
-   "the classic styles record guides for all their free hair"
-  ]
- },
- "tests/hair-short.test.mjs": {
-  "seconds": 168,
-  "memory": 772,
-  "slow": {
-   "hairstyles buzz, textured_crop, fade, side_part, pixie attach, switch detail and dispose": 13.6,
-   "female short cuts go round the ears on every build": 18,
-   "male short cuts go round the ears on every build": 19,
-   "female studio clipper roots clear the whole fitted scalp": 10.9,
-   "female_base.glb hair buzz, textured_crop, fade, side_part, pixie clears the posed skin at both LODs": 28,
-   "female buzz cut lies within millimetres of the scalp": 3.2,
-   "male buzz cut lies within millimetres of the scalp": 2.7,
-   "female fade graduates in length across both temples": 2.3,
-   "male fade graduates in length across both temples": 2.6,
-   "only the pixie fringe hangs free, on a few guide chains": 3.2,
-   "male_base.glb hair buzz, textured_crop, fade, side_part, pixie clears the posed skin at both LODs": 47,
-   "male studio clipper roots clear the whole fitted scalp": 17
-  },
-  "clock": []
- },
- "tests/hair-updos.test.mjs": {
-  "seconds": 224,
-  "memory": 656,
-  "slow": {
-   "male_base.glb tails and plaits lie over ordinary tops": 55,
-   "female_base.glb tails and plaits lie over ordinary tops": 27,
-   "female_base.glb hair low_ponytail, pigtails, twin_braids, side_braid, chignon clears the posed skin at both LODs": 43,
-   "male_base.glb hair low_ponytail, pigtails, twin_braids, side_braid, chignon clears the posed skin at both LODs": 67,
-   "tails and plaits follow one guide chain each and stay on their tie": 8.6,
-   "hairstyles low_ponytail, pigtails, twin_braids, side_braid, chignon attach, switch detail and dispose": 23
-  },
-  "clock": []
- },
- "tests/hair.test.mjs": {
-  "seconds": 106,
-  "memory": 754,
-  "slow": {
-   "female_base.glb hair clears the posed head, ears and shoulders at both LODs": 39,
-   "male_base.glb hair clears the posed head, ears and shoulders at both LODs": 35,
-   "card quality selects a cutout atlas with more strands for portraits": 5.2,
-   "long hair bends between the head and upper spine": 4.7,
-   "hairstyles follow the fitted head once and switch detail with the body": 21
-  },
-  "clock": []
- },
- "tests/hands.test.mjs": {
-  "seconds": 11,
-  "memory": 1135,
-  "slow": {
-   "female_base.glb bends at the anatomical joints": 1.3,
-   "female_base.glb hangs its hands in a cascade": 1.4,
-   "female_base.glb keeps the thumb beside a flat or open palm": 1.4,
-   "female_base.glb finds its handshapes prepared": 1.5,
-   "male_base.glb bends at the anatomical joints": 1,
-   "male_base.glb hangs its hands in a cascade": 1,
-   "male_base.glb keeps the thumb beside a flat or open palm": 1,
-   "male_base.glb finds its handshapes prepared": 1.6
-  },
-  "clock": []
- },
- "tests/idle-life.test.mjs": {
-  "seconds": 7,
-  "memory": 493,
-  "slow": {
-   "the ankle anchors stay planted and pupils track the viewer on a scaled, rotated rig": 1,
-   "female_base.glb supports idle, eye contact and reversible skin motion": 3.1,
-   "male_base.glb supports idle, eye contact and reversible skin motion": 2.8
-  },
-  "clock": []
- },
- "tests/library.test.mjs": {
-  "seconds": 4,
-  "memory": 241,
-  "slow": {
-   "a recipe names its parts and unknown or clashing ones throw": 1,
-   "the built-in clothes cover the trunk, follow it and come off": 1.2
-  },
-  "clock": []
- },
- "tests/lid-contact.test.mjs": {
-  "seconds": 68,
-  "memory": 1819,
-  "slow": {
-   "female_base.glb hides its eyes behind shut lids": 9.3,
-   "male_base.glb hides its eyes behind shut lids": 8.4,
-   "female_base.glb moves lids and chest on the same skin": 5.8,
-   "male_base.glb moves lids and chest on the same skin": 4.8,
-   "female_base.glb sends every moved part of the skin to the renderer": 2.8,
-   "male_base.glb sends every moved part of the skin to the renderer": 3.2,
-   "female_base.glb forgets the poses before": 5.5,
-   "male_base.glb forgets the poses before": 5.7,
-   "male_base.glb keeps its lids outside the turning eye": 11.2,
-   "female_base.glb keeps its lids outside the turning eye": 11.1
-  },
-  "clock": []
- },
- "tests/load.test.mjs": {
-  "seconds": 1,
-  "memory": 87,
-  "slow": {},
-  "clock": []
- },
- "tests/locomotion.test.mjs": {
-  "seconds": 8,
-  "memory": 291,
-  "slow": {
-   "leg length and speed change step length, cadence and arm excursion": 2.7,
-   "weight transfer is continuous through initiation, contact changes, gathering and turns": 1,
-   "steady walking carries the pelvis and both knees smoothly through each transfer": 0.9,
-   "short opening and gathering steps accept weight without locking the leading knee": 0.7,
-   "the older-adult profile changes joint excursion at a matched walking speed": 0.7,
-   "a very slow first step cannot start before the weight shift or overshoot the stance": 0.7
-  },
-  "clock": []
- },
- "tests/motor-variability.test.mjs": {
-  "seconds": 39,
-  "memory": 407,
-  "slow": {
-   "the strides of a long walk vary as much as recorded ones, with the same memory": 1.4,
-   "a varied walk still ends on its mark, on feet that stay put": 1.5,
-   "soles stay flat on the spot while weight moves and arms rise": 4.5,
-   "male_base.glb stands on two planted feet": 13.8,
-   "female_base.glb stands on two planted feet": 17
-  },
-  "clock": []
- },
- "tests/mouth.test.mjs": {
-  "seconds": 240,
-  "memory": 975,
-  "slow": {
-   "female_base.glb a wide mouth keeps its lining and gums behind the skin": 9.6,
-   "female_base.glb closed lips hide the teeth on every face": 54,
-   "female_base.glb the lower lip meets the upper teeth for F and V": 3.1,
-   "female_base.glb the tongue reaches its places without entering teeth": 3.9,
-   "female_base.glb lips stay off the teeth in mixed speech and emotion": 5,
-   "female_base.glb lips keep their contact on a breathing figure": 3.1,
-   "female_base.glb light fades evenly from the front teeth to the throat": 1.3,
-   "female_base.glb the light mouth moves like the detailed one": 1.5,
-   "female_base.glb cheeks, lower lip and jaw move apart from each other": 1.3,
-   "female_base.glb mouth shapes do not depend on what came before": 1.2,
-   "female_base.glb a figure without textures still has teeth and a tongue": 2.5,
-   "male_base.glb the lower lip meets the upper teeth for F and V": 2.5,
-   "male_base.glb the tongue reaches its places without entering teeth": 3.8,
-   "male_base.glb lips stay off the teeth in mixed speech and emotion": 5.4,
-   "male_base.glb lips keep their contact on a breathing figure": 3.1,
-   "male_base.glb light fades evenly from the front teeth to the throat": 1.3,
-   "male_base.glb the light mouth moves like the detailed one": 1.5,
-   "male_base.glb cheeks, lower lip and jaw move apart from each other": 1.1,
-   "male_base.glb mouth shapes do not depend on what came before": 1.2,
-   "male_base.glb a figure without textures still has teeth and a tongue": 2.6,
-   "male_base.glb a wide mouth keeps its lining and gums behind the skin": 9.8,
-   "male_base.glb closed lips hide the teeth on every face": 120
-  },
-  "clock": []
- },
- "tests/ocular-gaze.test.mjs": {
-  "seconds": 109,
-  "memory": 563,
-  "slow": {
-   "female_base.glb walking through a turn preserves head and eye continuity during fixation, shifts and pursuit": 44,
-   "male_base.glb walking through a turn preserves head and eye continuity during fixation, shifts and pursuit": 41,
-   "female_base.glb eyes land on a large gaze target and on every reading fixation": 2,
-   "male_base.glb eyes land on a large gaze target and on every reading fixation": 1.9,
-   "female_base.glb inclined, side-bent and walking trunk tracks a moving world point with both eyes": 2.1,
-   "male_base.glb inclined, side-bent and walking trunk tracks a moving world point with both eyes": 2.2,
-   "female_base.glb layers pursuit on a walking skeleton without resetting the stride": 2.4,
-   "male_base.glb layers pursuit on a walking skeleton without resetting the stride": 2.1,
-   "female_base.glb live blink carries studio lashes and waterlines with the lids": 1.6,
-   "male_base.glb live blink carries studio lashes and waterlines with the lids": 1.6,
-   "female_base.glb a new fixation follows the current facing after a turning walk": 3,
-   "male_base.glb a new fixation follows the current facing after a turning walk": 3,
-   "the last pursuit observation stays fixed in the world after a body turn": 0.5
-  },
-  "clock": []
- },
- "tests/optics.test.mjs": {
-  "seconds": 10,
-  "memory": 611,
-  "slow": {
-   "pupil dilation is absolute per frame, bounded and isolated per figure": 0.6,
-   "female_base.glb draws the same pupil at every level and tracks the moving lids": 5,
-   "male_base.glb draws the same pupil at every level and tracks the moving lids": 3.9
-  },
-  "clock": []
- },
- "tests/package.test.mjs": {
-  "seconds": 1,
-  "memory": 111,
-  "slow": {},
-  "clock": []
- },
- "tests/phone-interaction.test.mjs": {
-  "seconds": 42,
-  "memory": 467,
-  "slow": {
-   "male digits share no space on any phone": 21,
-   "female grip, gaze and pad contact": 4.1,
-   "male grip, gaze and pad contact": 4.1,
-   "female digits share no space on any phone": 13
-  },
-  "clock": []
- },
- "tests/portrait-attention.test.mjs": {
-  "seconds": 1,
-  "memory": 71,
-  "slow": {},
-  "clock": []
- },
- "tests/presets.test.mjs": {
-  "seconds": 20,
-  "memory": 502,
-  "slow": {
-   "female_base.glb presets move the fitted surface and keep shoulder centres together": 8.2,
-   "named identity fits once, accepts explicit overrides and survives reassembly": 0.6,
-   "male_base.glb presets move the fitted surface and keep shoulder centres together": 10.5
-  },
-  "clock": []
- },
- "tests/quality.test.mjs": {
-  "seconds": 6,
-  "memory": 571,
-  "slow": {
-   "tier defaults and explicit overrides select the rendered surfaces": 0.7,
-   "female_base.glb preserves skinned landmarks, maps and blend weights through subdivision": 2.5,
-   "male_base.glb preserves skinned landmarks, maps and blend weights through subdivision": 2
-  },
-  "clock": []
- },
- "tests/runtime.test.mjs": {
-  "seconds": 5,
-  "memory": 298,
-  "slow": {
-   "figures are independent and leave the template untouched": 1
-  },
-  "clock": []
- },
- "tests/shoes.test.mjs": {
-  "seconds": 4,
-  "memory": 532,
-  "slow": {
-   "female_base.glb keeps the two shoes independent and the ankle openings clear during flexion": 2.2,
-   "male_base.glb keeps the two shoes independent and the ankle openings clear during flexion": 1.8
-  },
-  "clock": []
- },
- "tests/shoulder.test.mjs": {
-  "seconds": 19,
-  "memory": 651,
-  "slow": {
-   "female_base.glb helper rotation stays continuous through a twisted forward reach": 1.6,
-   "female_base.glb standard shoulders clear a forward overhead reach": 1.5,
-   "female_base.glb athletic shoulders clear a forward overhead reach": 1.3,
-   "female_base.glb muscular shoulders clear a forward overhead reach": 1.3,
-   "female_base.glb lean shoulders clear a forward overhead reach": 1.6,
-   "female_base.glb soft shoulders clear a forward overhead reach": 1.3,
-   "female_base.glb broad shoulders clear a forward overhead reach": 1.3,
-   "male_base.glb helper rotation stays continuous through a twisted forward reach": 1.1,
-   "male_base.glb standard shoulders clear a forward overhead reach": 1.2,
-   "male_base.glb athletic shoulders clear a forward overhead reach": 1.2,
-   "male_base.glb muscular shoulders clear a forward overhead reach": 1.1,
-   "male_base.glb lean shoulders clear a forward overhead reach": 1.2,
-   "male_base.glb soft shoulders clear a forward overhead reach": 1.4,
-   "male_base.glb broad shoulders clear a forward overhead reach": 1.3
-  },
-  "clock": []
- },
- "tests/sit-to-stand.test.mjs": {
-  "seconds": 4,
-  "memory": 239,
-  "slow": {
-   "the trunk advances before seat-off and the ankles peak before extension": 0.8,
-   "both directions share endpoints and remain continuous through hand release": 0.7,
-   "unassisted hands return before seat contact and settle gently onto the lap": 0.7,
-   "the pose bridge restores the original pelvis after an absolute transfer": 0.5
-  },
-  "clock": [],
-  "quick": [
-   "the pose bridge restores the original pelvis after an absolute transfer"
-  ]
- },
- "tests/soft-tissue.test.mjs": {
-  "seconds": 2,
-  "memory": 222,
-  "slow": {
-   "settling follows gravity despite arbitrary bone roll, acceleration and yaw": 0.6,
-   "surface motion is reversible, isolated across clones and matching on both detail levels": 0.6
-  },
-  "clock": [],
-  "quick": [
-   "surface motion is reversible, isolated across clones and matching on both detail levels"
-  ]
- },
- "tests/studio.test.mjs": {
-  "seconds": 7,
-  "memory": 622,
-  "slow": {
-   "a jewellery set respects a watch or custom stud already on the recipe": 0.8,
-   "skin casts shadows from the side away from the light": 2.8,
-   "a held pose refines only new skin samples and unwinds on resume": 2.7
-  },
-  "clock": []
- },
- "tests/support-lowest.test.mjs": {
-  "seconds": 11,
-  "memory": 597,
-  "slow": {
-   "the lowest vertex is exact on a synthetic figure": 0.9,
-   "female_base.glb finds the lowest vertex while skinning a small part of the figure": 5,
-   "male_base.glb finds the lowest vertex while skinning a small part of the figure": 4.5
-  },
-  "clock": []
- },
- "tests/tattoo.test.mjs": {
-  "seconds": 9,
-  "memory": 556,
-  "slow": {
-   "tattoos are opt-in, independently coloured and owned by one figure": 0.6,
-   "ink stays against the moving forearm on both LODs": 0.5,
-   "female_base.glb tattoos follow the fitted skin through elbow and wrist movement": 3.8,
-   "male_base.glb tattoos follow the fitted skin through elbow and wrist movement": 3.2
-  },
-  "clock": []
- },
- "tests/test-selection.test.mjs": {
-  "seconds": 1,
-  "memory": 74,
-  "slow": {},
-  "clock": []
- },
- "tests/wardrobe-break.test.mjs": {
-  "seconds": 21,
-  "memory": 734,
-  "slow": {
-   "male formal hems taper to a continuous slant and clear the laces": 10.5,
-   "female formal hems taper to a continuous slant and clear the laces": 9.7
-  },
-  "clock": []
- },
- "tests/wardrobe-catalog.test.mjs": {
-  "seconds": 18,
-  "memory": 738,
-  "slow": {
-   "layering uses the selected installers in an independent wardrobe": 0.7,
-   "a coat replaces only the covered part of a dress in either order": 2,
-   "female_base.glb catalog fit and disposal": 7.6,
-   "male_base.glb catalog fit and disposal": 6.7
-  },
-  "clock": []
- },
- "tests/wardrobe-coat-lapel.test.mjs": {
-  "seconds": 25,
-  "memory": 516,
-  "slow": {
-   "a tucked Oxford is visible inside the rolled lapels at both detail levels": 5.1,
-   "blazer foreparts cross in opposite directions and fasten only at the upper horn": 6.9,
-   "Oxford collar opens at the neck and draws its pearl back to centre when buttoned": 8.7,
-   "the stand and leaf bend smoothly when the head turns": 3.8
-  },
-  "clock": []
- },
- "tests/wardrobe-cords.test.mjs": {
-  "seconds": 11,
-  "memory": 468,
-  "slow": {
-   "drawcords bend from pinned eyelets, damp out and carry the whole ferrule": 6.2,
-   "runner bow reacts to its own ankle without pulling either knot or the fixed crossings": 1.2,
-   "derby bow reacts to its own ankle without pulling either knot or the fixed crossings": 1.4,
-   "free hiking laces stay clear of tongue, crossings and speed hooks during braking": 1.6
-  },
-  "clock": [],
-  "quick": [
-   "free hiking laces stay clear of tongue, crossings and speed hooks during braking",
-   "derby bow reacts to its own ankle without pulling either knot or the fixed crossings"
-  ]
- },
- "tests/wardrobe-dinner.test.mjs": {
-  "seconds": 9,
-  "memory": 288,
-  "slow": {
-   "male dinner jacket keeps a rolled shawl, tied bow and one fastening at both LODs": 4.8,
-   "female dinner jacket keeps a rolled shawl, tied bow and one fastening at both LODs": 4.2
-  },
-  "clock": [],
-  "quick": [
-   "female dinner jacket keeps a rolled shawl, tied bow and one fastening at both LODs"
-  ]
- },
- "tests/wardrobe-elbow.test.mjs": {
-  "seconds": 104,
-  "memory": 976,
-  "slow": {
-   "female sleeve clearance during sitting, standing and reaching": 34,
-   "male sleeve clearance during sitting, standing and reaching": 35,
-   "the crook gathers and the upper sleeve buckles as the elbow bends": 5.5,
-   "oxford_shirt closes from the crook and hangs free under a raised arm": 4,
-   "puffer_jacket closes from the crook and hangs free under a raised arm": 3.6,
-   "the rolls of a sleeve travel evenly through every degree of the bend": 2.7,
-   "refitting a sleeve without a new pose neither moves it nor marks the cut": 3.6,
-   "direct elbow motion releases without drift at shoulder raise 86": 3.7,
-   "direct elbow motion releases without drift at shoulder raise 175": 3.6,
-   "first closing the elbow while seated does not leave a raised coat when standing": 7.1
-  },
-  "clock": [],
-  "quick": [
-   "direct elbow motion releases without drift at shoulder raise 86"
-  ]
- },
- "tests/wardrobe-foundation.test.mjs": {
-  "seconds": 1,
-  "memory": 85,
-  "slow": {},
-  "clock": []
- },
- "tests/wardrobe-grain.test.mjs": {
-  "seconds": 1,
-  "memory": 125,
-  "slow": {},
-  "clock": []
- },
- "tests/wardrobe-hood.test.mjs": {
-  "seconds": 13,
-  "memory": 682,
-  "slow": {
-   "the hoodie waistband keeps its relief when gathered over a seated lap": 2.8,
-   "female_base.glb drawcords clear the hood and chest through a lateral swing": 4.7,
-   "male_base.glb drawcords clear the hood and chest through a lateral swing": 4.6
-  },
-  "clock": []
- },
- "tests/wardrobe-layers.test.mjs": {
-  "seconds": 158,
-  "memory": 2802,
-  "slow": {
-   "a raised shirt front lifts the rolled lapels without moving the fastening": 8,
-   "a custom coat without an index clears the lap like one with joined corners": 1.7,
-   "a custom coat may have no rows between the hem and the shoulder": 1.5,
-   "female_base.glb both hands work the blazer button and the fronts stay open through a seat": 13.8,
-   "female_base.glb blazer keeps the fastening above the underlap and below the roll": 8.5,
-   "female_base.glb peacoat keeps the fastening above the underlap and below the roll": 5.2,
-   "female_base.glb oxford_shirt clears a sports watch at rest and on a reach": 5.3,
-   "female_base.glb blazer clears a sports watch at rest and on a reach": 5.4,
-   "female_base.glb peacoat clears a sports watch at rest and on a reach": 5.1,
-   "female_base.glb a_line_skirt spans both legs clear of the coat and shoes on long strides": 6.2,
-   "female_base.glb maxi_skirt spans both legs clear of the coat and shoes on long strides": 5.3,
-   "female_base.glb the skirt follows a translated walk under the lining": 6.4,
-   "female_base.glb trousers stay behind a walking coat": 5.7,
-   "female_base.glb the hem of a walking coat rides over the creases of wide trousers": 4.5,
-   "female_base.glb a seated coat depends on the pose alone": 7.7,
-   "the coat covers the widest hip of the soft build": 5,
-   "male_base.glb both hands work the blazer button and the fronts stay open through a seat": 7.5,
-   "male_base.glb blazer keeps the fastening above the underlap and below the roll": 6.2,
-   "male_base.glb peacoat keeps the fastening above the underlap and below the roll": 4.6,
-   "male_base.glb oxford_shirt clears a sports watch at rest and on a reach": 3.8,
-   "male_base.glb blazer clears a sports watch at rest and on a reach": 6.3,
-   "male_base.glb peacoat clears a sports watch at rest and on a reach": 3.8,
-   "male_base.glb a_line_skirt spans both legs clear of the coat and shoes on long strides": 4.4,
-   "male_base.glb maxi_skirt spans both legs clear of the coat and shoes on long strides": 4.5,
-   "male_base.glb the skirt follows a translated walk under the lining": 4.6,
-   "male_base.glb trousers stay behind a walking coat": 5,
-   "male_base.glb the hem of a walking coat rides over the creases of wide trousers": 4.6,
-   "male_base.glb a seated coat depends on the pose alone": 7.3
-  },
-  "clock": [],
-  "quick": [
-   "a raised shirt front lifts the rolled lapels without moving the fastening"
-  ]
- },
- "tests/wardrobe-motion.test.mjs": {
-  "seconds": 28,
-  "memory": 815,
-  "slow": {
-   "garment motion is reversible, including reselection, pausing and disposal": 7.1,
-   "a controller started by a plugin picks up panels installed later": 1.2,
-   "a slow frame at constant speed adds no impulse to a skirt or shoelace": 1,
-   "settling before a render sees the latest parent and root transforms": 1.1,
-   "one frame at the other LOD preserves the full motion history": 6.1,
-   "reusing the input pose for another frame cannot move a cuff or coat tail": 3.3,
-   "jogger cords have the same rest lengths when motion starts seated": 0.9,
-   "skirt normals follow a stride and restore the exact fitted shading": 1.4,
-   "a raised lap reshades the coat and sewn trims only around the gather": 1.6,
-   "changing LOD leaves no displacement on the hidden clothing": 3.4
-  },
-  "clock": [],
-  "quick": [
-   "a slow frame at constant speed adds no impulse to a skirt or shoelace",
-   "changing LOD leaves no displacement on the hidden clothing"
-  ]
- },
- "tests/wardrobe-pocket-trousers.test.mjs": {
-  "seconds": 8,
-  "memory": 350,
-  "slow": {
-   "linen falls straight from a relaxed knee without flaring over the shoe": 2,
-   "wide_leg_trousers pockets are open at the mouth and sewn on three sides through a bend": 2.2,
-   "cargo_pants pockets are open at the mouth and sewn on three sides through a bend": 1.7,
-   "jeans pockets are open at the mouth and sewn on three sides through a bend": 2
-  },
-  "clock": [],
-  "quick": [
-   "cargo_pants pockets are open at the mouth and sewn on three sides through a bend"
-  ]
- },
- "tests/wardrobe-pockets.test.mjs": {
-  "seconds": 16,
-  "memory": 561,
-  "slow": {
-   "oxford_shirt admits a bead through the mouth and closes both sides and the foot": 5.2,
-   "camp_shirt admits a bead through the mouth and closes both sides and the foot": 2.8,
-   "cardigan admits a bead through the mouth and closes both sides and the foot": 2.1,
-   "western_shirt admits a bead through the mouth and closes both sides and the foot": 1.8,
-   "denim_jacket admits a bead through the mouth and closes both sides and the foot": 1.9,
-   "field_jacket admits a bead through the mouth and closes both sides and the foot": 1.8
-  },
-  "clock": []
- },
- "tests/wardrobe-pump.test.mjs": {
-  "seconds": 6,
-  "memory": 546,
-  "slow": {
-   "only the dressed copy of the foot follows the pitch of the pump": 0.6,
-   "female_base.glb evening pumps support heel and forefoot and expose the instep": 2.5,
-   "male_base.glb evening pumps support heel and forefoot and expose the instep": 2.7
-  },
-  "clock": []
- },
- "tests/wardrobe-settle.test.mjs": {
-  "seconds": 1,
-  "memory": 121,
-  "slow": {
-   "hanging cloth loads the waistband, carries the facing and responds to the fabric": 0.6
-  },
-  "clock": []
- },
- "tests/wardrobe-shoe-contact.test.mjs": {
-  "seconds": 154,
-  "memory": 1190,
-  "slow": {
-   "female cuffs rest on the fitted shoe, stack and clear it in a stride": 36,
-   "female plain hems cover the Chelsea shaft and break progressively on the vamp": 31,
-   "male cuffs rest on the fitted shoe, stack and clear it in a stride": 23,
-   "male a walking foot drives the break without ankle controls": 4.7,
-   "male wide cuffs clear the swinging bow on hiking boots after toe-off": 3.2,
-   "female a walking foot drives the break without ankle controls": 4,
-   "female wide cuffs clear the swinging bow on hiking boots after toe-off": 2.7,
-   "male plain hems cover the Chelsea shaft and break progressively on the vamp": 48
-  },
-  "clock": []
- },
- "tests/wardrobe-skirt-motion.test.mjs": {
-  "seconds": 14,
-  "memory": 892,
-  "slow": {
-   "a maxi hem trails a turn, swings past rest and settles with the belt pinned": 1.3,
-   "choosing a level of detail keeps the simulated skirt on display": 0.7,
-   "wrap ties bob independently from a fixed knot as the wearer accelerates and brakes": 1.4,
-   "a change of stride alone produces hem lag on opposite sides": 0.6,
-   "a turning crossover keeps the wrap hem clear without snapping between shins": 1.2,
-   "the satin beside the curved overlap has no diagonal ridges": 1.1,
-   "pleated_skirt clears moving thighs, knees and calves through a turning stride and sit": 0.6,
-   "pencil_skirt clears moving thighs, knees and calves through a turning stride and sit": 0.7,
-   "maxi_skirt clears moving thighs, knees and calves through a turning stride and sit": 0.9,
-   "pencil hem clears the folded knee during the descent to sitting": 1.8,
-   "the free wrap ties stay above the seated lap": 2.6
-  },
-  "clock": [],
-  "quick": [
-   "a turning crossover keeps the wrap hem clear without snapping between shins",
-   "pencil_skirt clears moving thighs, knees and calves through a turning stride and sit"
-  ]
- },
- "tests/wardrobe-skirt-tailoring.test.mjs": {
-  "seconds": 3,
-  "memory": 239,
-  "slow": {
-   "a_line_skirt falls continuously and rolls under at both detail levels": 1.9,
-   "maxi_skirt falls continuously and rolls under at both detail levels": 0.9
-  },
-  "clock": []
- },
- "tests/wardrobe-sleeves.test.mjs": {
-  "seconds": 8,
-  "memory": 310,
-  "slow": {
-   "a cuff draws back along its own posed forearm and releases without drift": 3,
-   "the shirt edge and blazer fastenings travel with the jacket cuff": 4
-  },
-  "clock": []
- },
- "tests/wardrobe-studio.test.mjs": {
-  "seconds": 2,
-  "memory": 172,
-  "slow": {
-   "the Oxford rejects ambiguous fastenings even when its front is an insert": 1.2
-  },
-  "clock": []
- },
- "tests/wardrobe-tail.test.mjs": {
-  "seconds": 30,
-  "memory": 641,
-  "slow": {
-   "the waist stays sewn when one leg lifts, the lap folds and the torso turns": 5.4,
-   "the cardigan opens below its button band and covers the sides of the hips": 2.5,
-   "the blazer crosses the button line on opposite sides for the two cuts": 5.3,
-   "the hoodie rib gathers unevenly over the hips and returns to the same folds": 2.9,
-   "the coat lags a turn at the hem, leaves the waist fixed and sheds all motion on reset": 3.2,
-   "the peacoat clears trousers through a stride and a seat": 4.7,
-   "the peacoat clears pleated_skirt through a stride and a seat": 5.1
-  },
-  "clock": [],
-  "quick": [
-   "the coat lags a turn at the hem, leaves the waist fixed and sheds all motion on reset"
-  ]
- },
- "tests/wardrobe-trousers.test.mjs": {
-  "seconds": 9,
-  "memory": 383,
-  "slow": {
-   "tailored flies change sides, jeans keep a left lap and the two legs break at different heights": 5.6,
-   "trousers form one continuous rise with a waist and two distinct leg openings": 0.8,
-   "each cuff follows its knee, stays over visible ankle skin and resets on pose or LOD changes": 1.6
-  },
-  "clock": []
- },
- "tests/wardrobe-wrap.test.mjs": {
-  "seconds": 2,
-  "memory": 449,
-  "slow": {
-   "the wrap fronts meet at a V without an upturned fold hiding its point": 1.8
-  },
-  "clock": []
- },
- "tests/wardrobe.test.mjs": {
-  "seconds": 34,
-  "memory": 678,
-  "slow": {
-   "wardrobe fit, occlusion and disposal do not depend on recipe order": 2.7,
-   "female_base.glb the raised sleeve bridges the shoulder crease and relaxes on lowering": 3,
-   "female_base.glb keeps the visible skin inside the hems standing and in a deep seat": 9.1,
-   "male_base.glb the raised sleeve bridges the shoulder crease and relaxes on lowering": 2.3,
-   "male_base.glb keeps the visible skin inside the hems standing and in a deep seat": 8.7,
-   "a plugin sees the hands where the settled clothes leave them": 4.3,
-   "free arms rest in the same place whichever level is on display": 3.5
-  },
-  "clock": [],
-  "quick": [
-   "wardrobe fit, occlusion and disposal do not depend on recipe order"
-  ]
- }
+  "tests/accessories-audio.test.mjs": {
+    "seconds": 120,
+    "memory": 805,
+    "slow": {
+      "male_base.glb accessories headphones_aluminum, headphones_vintage, headphones_travel, headphones_everyday clear skin and clothes in every pose": 20,
+      "male_base.glb accessories earbuds_stem, earbuds_pro, earbuds_pebble clear skin and clothes in every pose": 11.4,
+      "male_base.glb headphones seal round the ears and ride on the hair": 21,
+      "accessories earbuds_stem, earbuds_pro, earbuds_pebble attach to their sockets and dispose": 1.2,
+      "accessories headphones_aluminum, headphones_vintage, headphones_travel, headphones_everyday attach to their sockets and dispose": 1.4,
+      "lower quality tiers of the audio parts drop detail": 4.4,
+      "female_base.glb earbuds rest in the bowl of each ear": 5.4,
+      "male_base.glb earbuds rest in the bowl of each ear": 5.3,
+      "female_base.glb headphones seal round the ears and ride on the hair": 22,
+      "female_base.glb accessories earbuds_stem, earbuds_pro, earbuds_pebble clear skin and clothes in every pose": 7.3,
+      "female_base.glb accessories headphones_aluminum, headphones_vintage, headphones_travel, headphones_everyday clear skin and clothes in every pose": 20
+    },
+    "clock": []
+  },
+  "tests/accessories-carry.test.mjs": {
+    "seconds": 223,
+    "memory": 848,
+    "slow": {
+      "female_base.glb bags stay calm on an idle figure": 44,
+      "male_base.glb bags stay calm on an idle figure": 46,
+      "female_base.glb accessories crossbody_bag, messenger_bag, document_bag, backpack clear skin and clothes in every pose": 13,
+      "male_base.glb accessories crossbody_bag, messenger_bag, document_bag, backpack clear skin and clothes in every pose": 12.7,
+      "female_base.glb bag straps stay outside the trunk": 23,
+      "male_base.glb bag straps stay outside the trunk": 22,
+      "accessories crossbody_bag, messenger_bag, document_bag, backpack attach to their sockets and dispose": 3.5,
+      "bags follow the side option and refuse an unknown side": 1.8,
+      "a bag depends on the pose alone, not on the poses before it": 3.7,
+      "a bag makes room for an arm little by little": 53
+    },
+    "clock": []
+  },
+  "tests/accessories-ears.test.mjs": {
+    "seconds": 107,
+    "memory": 788,
+    "slow": {
+      "male_base.glb accessories hoop_large, huggie, pearl_drop, ear_climber, ear_cuff clear skin and clothes in every pose": 26,
+      "female_base.glb accessories hoop_large, huggie, pearl_drop, ear_climber, ear_cuff clear skin and clothes in every pose": 18,
+      "male_base.glb studs sit on the lobe with only the post in the skin": 7.6,
+      "accessories hoop_large, huggie, pearl_drop, ear_climber, ear_cuff attach to their sockets and dispose": 1.7,
+      "earrings for the right ear mirror the left and stay within budget": 0.9,
+      "female_base.glb earrings pass through the lobe": 18,
+      "female_base.glb studs sit on the lobe with only the post in the skin": 8.9,
+      "male_base.glb earrings pass through the lobe": 26
+    },
+    "clock": [],
+    "quick": [
+      "earrings for the right ear mirror the left and stay within budget"
+    ]
+  },
+  "tests/accessories-eyewear.test.mjs": {
+    "seconds": 161,
+    "memory": 754,
+    "slow": {
+      "male_base.glb accessories round_wire, rectangle_acetate, cat_eye, aviator, browline, bold_acetate, rimless clear skin and clothes in every pose": 24,
+      "accessories round_wire, rectangle_acetate, cat_eye, aviator, browline, bold_acetate, rimless attach to their sockets and dispose": 3.2,
+      "accessories glasses_chain attach to their sockets and dispose": 1.5,
+      "a frame colour and a lens tint reach their own parts": 6.7,
+      "acetate fronts are closed, with no gap between the bridge and the rims": 1.8,
+      "acetate comes in four cuts and rejects any other": 3.4,
+      "male_base.glb accessories glasses_chain clear skin and clothes in every pose": 9.3,
+      "female_base.glb accessories glasses_chain clear skin and clothes in every pose": 9.7,
+      "female_base.glb refined classic glasses clear the face in every pose": 10.2,
+      "male_base.glb refined classic glasses clear the face in every pose": 9.1,
+      "male_base.glb frames rest on the nose, centre on the eyes and reach behind the ears": 36,
+      "female_base.glb frames rest on the nose, centre on the eyes and reach behind the ears": 32,
+      "female_base.glb accessories round_wire, rectangle_acetate, cat_eye, aviator, browline, bold_acetate, rimless clear skin and clothes in every pose": 13.9
+    },
+    "clock": [],
+    "quick": [
+      "accessories glasses_chain attach to their sockets and dispose",
+      "accessories round_wire, rectangle_acetate, cat_eye, aviator, browline, bold_acetate, rimless attach to their sockets and dispose"
+    ]
+  },
+  "tests/accessories-hairpieces.test.mjs": {
+    "seconds": 368,
+    "memory": 884,
+    "slow": {
+      "male_base.glb accessories headband, barrette, snap_clips, hair_pins, bandana clear skin and clothes in every pose": 13.1,
+      "female_base.glb hairpieces rest on the pressed hair and close to the head": 50,
+      "male_base.glb hairpieces rest on the pressed hair and close to the head": 97,
+      "accessories headband, barrette, snap_clips, hair_pins, bandana attach to their sockets and dispose": 4.7,
+      "female_base.glb accessories headband, barrette, snap_clips, hair_pins, bandana clear skin and clothes in every pose": 13.6,
+      "a clip presses the hair below it and leaves the rest alone": 1.9
+    },
+    "clock": [],
+    "quick": [
+      "a clip presses the hair below it and leaves the rest alone"
+    ]
+  },
+  "tests/accessories-hands.test.mjs": {
+    "seconds": 181,
+    "memory": 658,
+    "slow": {
+      "male_base.glb accessories signet_ring clear skin and clothes in every pose": 12.4,
+      "female_base.glb accessories solitaire_ring clear skin and clothes in every pose": 14.3,
+      "female_base.glb accessories cocktail_ring clear skin and clothes in every pose": 10.6,
+      "female_base.glb accessories dome_ring clear skin and clothes in every pose": 9.5,
+      "female_base.glb accessories eternity_band clear skin and clothes in every pose": 11.4,
+      "male_base.glb accessories cocktail_ring clear skin and clothes in every pose": 9.7,
+      "female_base.glb accessories signet_ring clear skin and clothes in every pose": 6.7,
+      "female_base.glb settings clear the neighbouring fingers of a curled hand": 23,
+      "male_base.glb accessories eternity_band clear skin and clothes in every pose": 12.8,
+      "male_base.glb settings clear the neighbouring fingers of a curled hand": 38,
+      "male_base.glb accessories dome_ring clear skin and clothes in every pose": 14.3,
+      "male_base.glb accessories solitaire_ring clear skin and clothes in every pose": 13.1,
+      "accessories signet_ring attach to their sockets and dispose": 1.3,
+      "accessories solitaire_ring attach to their sockets and dispose": 1,
+      "accessories eternity_band attach to their sockets and dispose": 0.9,
+      "accessories cocktail_ring attach to their sockets and dispose": 0.8,
+      "accessories dome_ring attach to their sockets and dispose": 0.6
+    },
+    "clock": []
+  },
+  "tests/accessories-headwear.test.mjs": {
+    "seconds": 290,
+    "memory": 765,
+    "slow": {
+      "female_base.glb hair short, bob, long, ponytail, bun clears the posed skin at both LODs": 125,
+      "male_base.glb hair short, bob, long, ponytail, bun clears the posed skin at both LODs": 61,
+      "male_base.glb headwear encloses the pressed hair": 10.2,
+      "male_base.glb accessories beanie, baseball_cap, fedora, sun_hat, bucket_hat, flat_cap clear skin and clothes in every pose": 12.3,
+      "female_base.glb glasses fit under the cap and the fedora": 11,
+      "accessories beanie, baseball_cap, fedora, sun_hat, bucket_hat, flat_cap attach to their sockets and dispose": 1.6,
+      "headwear takes a colour, carries textured cloth and stays within budget": 3.3,
+      "female_base.glb accessories beanie, baseball_cap, fedora, sun_hat, bucket_hat, flat_cap clear skin and clothes in every pose": 18,
+      "female_base.glb headwear encloses the pressed hair": 16,
+      "male_base.glb glasses fit under the cap and the fedora": 14.1,
+      "hairstyles short, bob, long, ponytail, bun attach, switch detail and dispose": 16
+    },
+    "clock": [],
+    "quick": [
+      "accessories beanie, baseball_cap, fedora, sun_hat, bucket_hat, flat_cap attach to their sockets and dispose"
+    ]
+  },
+  "tests/accessories-hearing.test.mjs": {
+    "seconds": 127,
+    "memory": 736,
+    "slow": {
+      "accessories hearing_aid_classic, hearing_aid, cochlear_implant attach to their sockets and dispose": 3,
+      "hearing devices scale detail and keep the selected finish on either ear": 4.7,
+      "the classic aid has a larger matte case and a thicker clear tube than the receiver aid": 0.5,
+      "a coil can blend with hair independently of the processor colour": 0.5,
+      "one processor only reshapes the hair on its own side": 1.7,
+      "fitting a hearing device leaves shared custom hairstyles intact": 1.2,
+      "female_base.glb receiver seats in the ear and the processor connects to a flush coil": 6.2,
+      "female_base.glb classic earmould seats in either ear and the case clears glasses and hair": 4.2,
+      "male_base.glb receiver seats in the ear and the processor connects to a flush coil": 5.9,
+      "male_base.glb classic earmould seats in either ear and the case clears glasses and hair": 4.4,
+      "female_base.glb glasses and hair clear both devices, including the coarse strand cards": 38,
+      "male_base.glb hair cover changes the view of the processor without lifting the coil off the scalp": 8.1,
+      "male_base.glb glasses and hair clear both devices, including the coarse strand cards": 19,
+      "male_base.glb accessories hearing_aid_classic, hearing_aid, cochlear_implant clear skin and clothes in every pose": 7.1,
+      "female_base.glb accessories hearing_aid_classic, hearing_aid, cochlear_implant clear skin and clothes in every pose": 8.1,
+      "female_base.glb hair cover changes the view of the processor without lifting the coil off the scalp": 13.7
+    },
+    "clock": [],
+    "quick": [
+      "fitting a hearing device leaves shared custom hairstyles intact"
+    ]
+  },
+  "tests/accessories-neck.test.mjs": {
+    "seconds": 144,
+    "memory": 755,
+    "slow": {
+      "female_base.glb accessories chain, pendant, locket, pearl_strand, choker, layered_chains, bar_necklace clear skin and clothes in every pose": 50,
+      "male_base.glb accessories chain, pendant, locket, pearl_strand, choker, layered_chains, bar_necklace clear skin and clothes in every pose": 43,
+      "female_base.glb necklaces rest on the body instead of floating around it": 24,
+      "male_base.glb necklaces rest on the body instead of floating around it": 21,
+      "accessories chain, pendant, locket, pearl_strand, choker, layered_chains, bar_necklace attach to their sockets and dispose": 5.8,
+      "a raised arm lifts only its own side, and lowering it restores the fit": 0.9
+    },
+    "clock": [],
+    "quick": [
+      "a raised arm lifts only its own side, and lowering it restores the fit"
+    ]
+  },
+  "tests/accessories-watches-digital.test.mjs": {
+    "seconds": 67,
+    "memory": 782,
+    "slow": {
+      "male_base.glb accessories digital_watch, steel_digital_watch, rugged_digital_watch clear skin and clothes in every pose": 21,
+      "male_base.glb digital watches rest on the wrist": 5.1,
+      "female_base.glb accessories digital_watch, steel_digital_watch, rugged_digital_watch clear skin and clothes in every pose": 12.7,
+      "female_base.glb digital watches rest on the wrist": 5.4,
+      "accessories digital_watch, steel_digital_watch, rugged_digital_watch attach to their sockets and dispose": 4.8,
+      "digital_watch shows the time it is given and takes a new one": 1.1,
+      "digital_watch follows the date and takes its readings": 2.1,
+      "digital_watch spends its detail by quality tier": 2.9,
+      "steel_digital_watch shows the time it is given and takes a new one": 1.1,
+      "steel_digital_watch follows the date and takes its readings": 1.8,
+      "steel_digital_watch spends its detail by quality tier": 1.6,
+      "rugged_digital_watch shows the time it is given and takes a new one": 1.3,
+      "rugged_digital_watch follows the date and takes its readings": 2,
+      "rugged_digital_watch spends its detail by quality tier": 3.7
+    },
+    "clock": [],
+    "quick": [
+      "rugged_digital_watch shows the time it is given and takes a new one",
+      "steel_digital_watch shows the time it is given and takes a new one",
+      "digital_watch spends its detail by quality tier"
+    ]
+  },
+  "tests/accessories-watches-smart.test.mjs": {
+    "seconds": 183,
+    "memory": 770,
+    "slow": {
+      "female_base.glb accessories smart_watch, round_smart_watch clear skin and clothes in every pose": 19,
+      "male_base.glb smart watches rest on the back of the wrist": 31,
+      "female_base.glb accessories smart_watch, fitness_band clear skin and clothes in every pose": 9.5,
+      "female_base.glb smart watches rest on the back of the wrist": 28,
+      "male_base.glb accessories smart_watch, fitness_band clear skin and clothes in every pose": 9.3,
+      "male_base.glb accessories smart_watch, round_smart_watch clear skin and clothes in every pose": 17,
+      "accessories smart_watch, fitness_band attach to their sockets and dispose": 3.3,
+      "accessories smart_watch, round_smart_watch attach to their sockets and dispose": 3.6,
+      "a smart screen is a lit picture on true black, sharp enough for a macro": 7.2,
+      "the time option and setWatchTime draw the same picture": 8.6,
+      "the picture reads upright and unmirrored on either wrist": 3.3,
+      "lower qualities drop the fine features and stay light": 7.6,
+      "the date and every reading reach the screen, at assembly and later": 35
+    },
+    "clock": []
+  },
+  "tests/accessories-watches-sport.test.mjs": {
+    "seconds": 83,
+    "memory": 749,
+    "slow": {
+      "female_base.glb accessories running_watch clear skin and clothes in every pose": 11.4,
+      "female_base.glb accessories multisport_watch clear skin and clothes in every pose": 7.4,
+      "male_base.glb accessories multisport_watch clear skin and clothes in every pose": 7.9,
+      "female_base.glb sport watch straps lie on the wrist of every build": 14.7,
+      "male_base.glb accessories running_watch clear skin and clothes in every pose": 7.7,
+      "male_base.glb sport watch straps lie on the wrist of every build": 18,
+      "accessories multisport_watch attach to their sockets and dispose": 4.2,
+      "accessories running_watch attach to their sockets and dispose": 2.9,
+      "each display shows the given time, date and readings and takes new ones": 3.3,
+      "each quality tier keeps its triangle budget": 4.7
+    },
+    "clock": [],
+    "quick": [
+      "accessories running_watch attach to their sockets and dispose"
+    ]
+  },
+  "tests/accessories-watches.test.mjs": {
+    "seconds": 31,
+    "memory": 762,
+    "slow": {
+      "accessories gmt_watch, saxon_watch, snow_dial_watch, mountain_dial_watch attach to their sockets and dispose": 2,
+      "female_base.glb accessories gmt_watch, saxon_watch, snow_dial_watch, mountain_dial_watch clear skin and clothes in every pose": 9.1,
+      "male_base.glb accessories gmt_watch, saxon_watch, snow_dial_watch, mountain_dial_watch clear skin and clothes in every pose": 8.6,
+      "every watch shows the time it is given and takes a new one, on both wrists": 2.4,
+      "the travel watch turns its fourth hand once a day and every date window follows the day": 1.6,
+      "the second time zone and the power reserve are readings a wearer can set": 0.6,
+      "each dial is in view through its crystal": 2.6,
+      "lower qualities shed detail and studio stays within its budget": 3.9
+    },
+    "clock": []
+  },
+  "tests/accessories-wraps.test.mjs": {
+    "seconds": 169,
+    "memory": 810,
+    "slow": {
+      "female_base.glb accessories knit_scarf, neckerchief, belt, brooch, lapel_pin clear skin and clothes in every pose": 39,
+      "male_base.glb accessories neckerchief clear skin and clothes in every pose": 16,
+      "male_base.glb belt clears the waist and hips": 24,
+      "accessories knit_scarf, neckerchief, belt, brooch, lapel_pin attach to their sockets and dispose": 3.6,
+      "accessories neckerchief attach to their sockets and dispose": 1.3,
+      "each wrap, belt and pin stays within 25,000 triangles": 2.7,
+      "female_base.glb belt buckle keeps its shape and stays on the waist when seated": 2.9,
+      "male_base.glb belt buckle keeps its shape and stays on the waist when seated": 2.5,
+      "female_base.glb accessories neckerchief clear skin and clothes in every pose": 10.2,
+      "male_base.glb accessories knit_scarf, neckerchief, belt, brooch, lapel_pin clear skin and clothes in every pose": 28,
+      "female_base.glb belt clears the waist and hips": 39
+    },
+    "clock": [],
+    "quick": [
+      "accessories knit_scarf, neckerchief, belt, brooch, lapel_pin attach to their sockets and dispose"
+    ]
+  },
+  "tests/accessories-wrist.test.mjs": {
+    "seconds": 64,
+    "memory": 810,
+    "slow": {
+      "female_base.glb accessories dress_watch clear skin and clothes in every pose": 10.5,
+      "male_base.glb accessories dress_watch clear skin and clothes in every pose": 10.5,
+      "accessories tennis_bracelet, chain_bracelet, cuff_bracelet, beaded_bracelet attach to their sockets and dispose": 1.7,
+      "female_base.glb accessories tennis_bracelet, chain_bracelet, cuff_bracelet, beaded_bracelet clear skin and clothes in every pose": 11.7,
+      "male_base.glb accessories tennis_bracelet, chain_bracelet, cuff_bracelet, beaded_bracelet clear skin and clothes in every pose": 11.5,
+      "accessories dress_watch attach to their sockets and dispose": 1.2,
+      "the case of the watch leaves the dial in view": 0.9,
+      "the watch shows the time it is given": 1.1,
+      "female_base.glb bracelets hold together without floating pieces": 3.4,
+      "male_base.glb bracelets hold together without floating pieces": 3.2,
+      "female_base.glb enamel cuff clears the wrist and takes its colour": 4.1,
+      "male_base.glb enamel cuff clears the wrist and takes its colour": 3.9
+    },
+    "clock": [],
+    "quick": [
+      "the case of the watch leaves the dial in view"
+    ]
+  },
+  "tests/accessories.test.mjs": {
+    "seconds": 19,
+    "memory": 685,
+    "slow": {
+      "female_base.glb accessories clear both levels of skin and the neckline": 7.9,
+      "male_base.glb accessories clear both levels of skin and the neckline": 9.1,
+      "every measured socket has a built-in part that follows it at both LODs": 1.3
+    },
+    "clock": [],
+    "quick": [
+      "every measured socket has a built-in part that follows it at both LODs"
+    ]
+  },
+  "tests/arm-clearance.test.mjs": {
+    "seconds": 61,
+    "memory": 1779,
+    "slow": {
+      "clearance preserves an authored arm, including explicit zero controls": 2.9,
+      "free arms follow the figure through scaling, yaw, LOD changes and absolute seeks": 1.9,
+      "contact eases in with a fractional side": 2.9,
+      "synthetic walks and stands up the same after any pose": 1.5,
+      "female_base.glb turns its arms with the chest through a deep lean": 0.7,
+      "female_base.glb walks and stands up the same after any pose": 1.8,
+      "female_base.glb athletic clears the body and fitted peacoat throughout a stride": 2.5,
+      "female_base.glb muscular clears the body and fitted peacoat throughout a stride": 2.5,
+      "female_base.glb lean clears the body and fitted peacoat throughout a stride": 2.7,
+      "female_base.glb soft clears the body and fitted peacoat throughout a stride": 2.6,
+      "female_base.glb broad clears the body and fitted peacoat throughout a stride": 2.2,
+      "female_base.glb muscular hangs naturally in puffer_jacket and jeans": 2.5,
+      "female_base.glb muscular clears puffer_jacket and jeans": 2.6,
+      "female_base.glb soft hangs naturally in hoodie and a_line_skirt": 2.4,
+      "female_base.glb soft clears hoodie and a_line_skirt": 2.7,
+      "female_base.glb settles a pleated skirt against the hand beside it": 2.3,
+      "male_base.glb turns its arms with the chest through a deep lean": 0.5,
+      "male_base.glb walks and stands up the same after any pose": 1.4,
+      "male_base.glb athletic clears the body and fitted peacoat throughout a stride": 2.1,
+      "male_base.glb muscular clears the body and fitted peacoat throughout a stride": 2.3,
+      "male_base.glb lean clears the body and fitted peacoat throughout a stride": 2.1,
+      "male_base.glb soft clears the body and fitted peacoat throughout a stride": 2.3,
+      "male_base.glb broad clears the body and fitted peacoat throughout a stride": 2.1,
+      "male_base.glb muscular hangs naturally in puffer_jacket and jeans": 1.8,
+      "male_base.glb muscular clears puffer_jacket and jeans": 2.3,
+      "male_base.glb soft hangs naturally in hoodie and a_line_skirt": 2.1,
+      "male_base.glb soft clears hoodie and a_line_skirt": 2.6,
+      "male_base.glb settles a pleated skirt against the hand beside it": 2
+    },
+    "clock": [],
+    "quick": [
+      "synthetic walks and stands up the same after any pose"
+    ]
+  },
+  "tests/asymmetry.test.mjs": {
+    "seconds": 5,
+    "memory": 580,
+    "slow": {
+      "asymmetry refuses unknown parts and sizes, and zero changes nothing": 0.6,
+      "one shoulder hangs lower with its arm, the head tilts and hair parts on the other side": 3.4
+    },
+    "clock": []
+  },
+  "tests/bases.test.mjs": {
+    "seconds": 36,
+    "memory": 824,
+    "slow": {
+      "female_base.glb stands at its native height on the floor": 1.1,
+      "female_base.glb has the proportions of a measured adult": 0.6,
+      "female_base.glb looks at a point with both eyes": 0.5,
+      "female_base.glb keeps its eyeballs at the pivots under every identity": 3.8,
+      "female_base.glb carries the same face on a taller body": 0.5,
+      "female_base.glb bends at the hips, knees and elbows without tearing": 0.6,
+      "female_base.glb puts its heels on the floor, or stops at the hip limit": 1.1,
+      "female_base.glb carries a fitted garment through a deep bend": 0.9,
+      "female_base.glb wears the basic clothes through a seat and raised arms": 3.2,
+      "female_base.glb has ear sockets on the skin and limb sockets inside the limb": 0.6,
+      "female_base.glb walks on the actual skin and shoe contact patches": 2.4,
+      "female_base.glb seats the clothed hips, palm and each distal pad on the visible surface": 2.6,
+      "male_base.glb stands at its native height on the floor": 0.5,
+      "male_base.glb keeps its eyeballs at the pivots under every identity": 3.7,
+      "male_base.glb bends at the hips, knees and elbows without tearing": 0.5,
+      "male_base.glb puts its heels on the floor, or stops at the hip limit": 0.7,
+      "male_base.glb carries a fitted garment through a deep bend": 0.9,
+      "male_base.glb wears the basic clothes through a seat and raised arms": 3.2,
+      "male_base.glb has ear sockets on the skin and limb sockets inside the limb": 0.7,
+      "male_base.glb walks on the actual skin and shoe contact patches": 2.3,
+      "male_base.glb seats the clothed hips, palm and each distal pad on the visible surface": 2.5
+    },
+    "clock": []
+  },
+  "tests/breathing.test.mjs": {
+    "seconds": 1,
+    "memory": 62,
+    "slow": {},
+    "clock": []
+  },
+  "tests/catalog.test.mjs": {
+    "seconds": 6,
+    "memory": 285,
+    "slow": {
+      "hair under registered headwear keeps close to the scalp": 5.3
+    },
+    "clock": []
+  },
+  "tests/channel-mixer.test.mjs": {
+    "seconds": 56,
+    "memory": 696,
+    "slow": {
+      "female_base.glb in jacket,trousers hands its gaze and arms over smoothly": 8.7,
+      "shares stay between 0 and 1, and nothing flashes, for any start, rate and release": 1.3,
+      "eyes hold their target under head beats, and arms rise from a free hang without a jump": 4.2,
+      "female_base.glb in basic_top,basic_shorts hands its gaze and arms over smoothly": 9.7,
+      "male_base.glb in basic_top,basic_shorts hands its gaze and arms over smoothly": 7.1,
+      "male_base.glb in jacket,trousers hands its gaze and arms over smoothly": 7.6,
+      "the eyes never snap when a head turn is let go, whether or not the pose below sets them": 6.7,
+      "a beat moves the arms of a seated, kneeling or floor-sitting figure too": 0.6,
+      "the example in the guide plays at every common frame rate": 8.3
+    },
+    "clock": [
+      ""
+    ]
+  },
+  "tests/cloth-drape.test.mjs": {
+    "seconds": 13,
+    "memory": 713,
+    "slow": {
+      "studio panel positions and normals are independent of pose history and LOD": 0.9,
+      "female_base.glb studio shirt and legs settle clear of visible skin, trim and adjacent layers": 5.1,
+      "male_base.glb studio shirt and legs settle clear of visible skin, trim and adjacent layers": 5.4
+    },
+    "clock": []
+  },
+  "tests/crowd.test.mjs": {
+    "seconds": 102,
+    "memory": 979,
+    "slow": {
+      "a bake takes whatever the figure wears and survives packing": 8.8,
+      "things that move on their own keep up with the clip and come away unharmed": 9.6,
+      "a surface painted by its shader brings its own colours, and glints hide nothing": 5.2,
+      "a picture laid out by a second set of coordinates is read by that set": 3.9,
+      "what lies behind shows through soft things as much as they are clear": 15,
+      "a member who comes close becomes the full figure in the same pose": 0.5,
+      "a skirt that hangs lower on one side stays open at its edge, with a lid well inside": 0.8,
+      "female_base.glb keeps outline, colours and stride when it is baked": 27,
+      "male_base.glb keeps outline, colours and stride when it is baked": 30
+    },
+    "clock": []
+  },
+  "tests/export-catalogue.test.mjs": {
+    "seconds": 453,
+    "memory": 680,
+    "slow": {
+      "all 166 items of the library export with expressions and film detail": 452
+    },
+    "clock": []
+  },
+  "tests/export-formats.test.mjs": {
+    "seconds": 73,
+    "memory": 1014,
+    "slow": {
+      "a rig holds every joint, the pose and the expressions, without a base file": 1.1,
+      "a USDZ takes clips of one frame rate and never writes a property twice": 0.7,
+      "a necklace gives way to a raised arm in the file too": 1,
+      "a walk stays at the origin, or starts there and travels": 7.3,
+      "a dressed female walks and stands up the same after a round trip": 23,
+      "a dressed male walks and stands up the same after a round trip": 8.1,
+      "a phone goes along with the hand that uses it": 5.4,
+      "an avatar follows VRM 1.0": 26
+    },
+    "clock": []
+  },
+  "tests/export.test.mjs": {
+    "seconds": 10,
+    "memory": 679,
+    "slow": {
+      "a description holds the figure as three.js draws it, morphed, posed and moved": 0.6,
+      "a mesh nobody here knows keeps its material, textures and film details": 1.5,
+      "film meshes stand in for the live ones, once, where their owner put them": 0.8,
+      "strands arrive as given in world space and follow the skin from the bind pose": 0.7,
+      "a dressed figure on a real base comes through whole": 5.7
+    },
+    "clock": []
+  },
+  "tests/face-shape.test.mjs": {
+    "seconds": 118,
+    "memory": 1257,
+    "slow": {
+      "a face takes known traits from -1 to 1": 1,
+      "female_base.glb keeps its face without traits, and both halves alike with them": 5.1,
+      "female_base.glb closes its lips and lids and carries glasses on every face": 63,
+      "male_base.glb keeps its face without traits, and both halves alike with them": 4,
+      "male_base.glb closes its lips and lids and carries glasses on every face": 45
+    },
+    "clock": []
+  },
+  "tests/facial-expression.test.mjs": {
+    "seconds": 1,
+    "memory": 106,
+    "slow": {},
+    "clock": []
+  },
+  "tests/facial-hair.test.mjs": {
+    "seconds": 27,
+    "memory": 556,
+    "slow": {
+      "a reusable facial hair plugin keeps tint, geometry and disposal local to each figure": 1.4,
+      "every listed style builds, and the trim is the default": 3.7,
+      "female_base.glb trim follows the fitted jaw, lips and cheeks through poses and LOD changes": 8,
+      "male_base.glb trim follows the fitted jaw, lips and cheeks through poses and LOD changes": 5.4,
+      "each style grows in its own region, within budget and rooted in the posed skin": 7.6
+    },
+    "clock": []
+  },
+  "tests/features.test.mjs": {
+    "seconds": 7,
+    "memory": 518,
+    "slow": {
+      "female_base.glb expression scores reach distinct lip and jaw targets at both detail levels": 2.6,
+      "female_base.glb facial features follow the head, eyelids and jaw": 1.6,
+      "male_base.glb expression scores reach distinct lip and jaw targets at both detail levels": 1.1,
+      "male_base.glb facial features follow the head, eyelids and jaw": 1.3
+    },
+    "clock": []
+  },
+  "tests/grip.test.mjs": {
+    "seconds": 2,
+    "memory": 159,
+    "slow": {
+      "grip targets preserve solved phalanx directions on a rolled skeleton": 0.7
+    },
+    "clock": []
+  },
+  "tests/hair-coils.test.mjs": {
+    "seconds": 128,
+    "memory": 850,
+    "slow": {
+      "male afro tapers to both ears and leaves room for frames and processors": 21,
+      "female_base.glb hair curly_bob, long_curls, locs clears the posed skin at both LODs": 24,
+      "male_base.glb hair afro, short_curls, twist_out clears the posed skin at both LODs": 11.9,
+      "male_base.glb hair curly_bob, long_curls, locs clears the posed skin at both LODs": 15,
+      "female afro tapers to both ears and leaves room for frames and processors": 12.7,
+      "female_base.glb hair afro, short_curls, twist_out clears the posed skin at both LODs": 19,
+      "hairstyles afro, short_curls, twist_out attach, switch detail and dispose": 10,
+      "hairstyles curly_bob, long_curls, locs attach, switch detail and dispose": 7.5,
+      "hanging curls and locs follow a few shared guide chains": 2.3,
+      "curl cards carry coiled fibres and stay within the standard budgets": 3.8
+    },
+    "clock": [],
+    "quick": [
+      "hanging curls and locs follow a few shared guide chains"
+    ]
+  },
+  "tests/hair-groom.test.mjs": {
+    "seconds": 1,
+    "memory": 90,
+    "slow": {},
+    "clock": []
+  },
+  "tests/hair-hairline.test.mjs": {
+    "seconds": 219,
+    "memory": 784,
+    "slow": {
+      "female_base.glb transition hairs lie on the skin, clear of the ears and eyes": 84,
+      "male_base.glb transition hairs lie on the skin, clear of the ears and eyes": 84,
+      "transition hairs are shorter and finer than the combed cards around them": 4.8,
+      "the hairline and its flyaways are the same for the same recipe, and few": 7.6,
+      "partings wander a little and each in its own way": 3.1,
+      "strand cards are darker at the root than along their lengths": 2,
+      "loose cuts split the front locks into moving temple wisps": 5,
+      "half-up hair gathers the crown and leaves the temples loose": 1.1,
+      "every style grows fine hairs along each visible band": 26
+    },
+    "clock": [],
+    "quick": [
+      "strand cards are darker at the root than along their lengths"
+    ]
+  },
+  "tests/hair-long.test.mjs": {
+    "seconds": 103,
+    "memory": 649,
+    "slow": {
+      "male_base.glb hair long_straight, long_waves, long_layers, half_up, long_fringe clears the posed skin at both LODs": 37,
+      "long hair hangs from a few guide chains that every free vertex follows": 5.9,
+      "male_base.glb long hair lies over a plain top": 12.5,
+      "female_base.glb long hair lies over a plain top": 7.8,
+      "hairstyles long_straight, long_waves, long_layers, half_up, long_fringe attach, switch detail and dispose": 5.6,
+      "female_base.glb hair long_straight, long_waves, long_layers, half_up, long_fringe clears the posed skin at both LODs": 34
+    },
+    "clock": []
+  },
+  "tests/hair-medium.test.mjs": {
+    "seconds": 140,
+    "memory": 663,
+    "slow": {
+      "female_base.glb medium styles end between the jaw and the shoulders they were cut for": 20,
+      "male_base.glb hair french_bob, wavy_bob, lob, shag, shoulder_layers, curtain_bangs clears the posed skin at both LODs": 31,
+      "male_base.glb medium styles end between the jaw and the shoulders they were cut for": 20,
+      "female_base.glb hair french_bob, wavy_bob, lob, shag, shoulder_layers, curtain_bangs clears the posed skin at both LODs": 50,
+      "medium styles hang every free vertex from a few guide chains": 7.2,
+      "hairstyles french_bob, wavy_bob, lob, shag, shoulder_layers, curtain_bangs attach, switch detail and dispose": 11.6
+    },
+    "clock": []
+  },
+  "tests/hair-physics-cloth.test.mjs": {
+    "seconds": 262,
+    "memory": 1259,
+    "slow": {
+      "female_base.glb the crown and hanging cards stay joined through a reversal over cloth": 14.7,
+      "male_base.glb the crown and hanging cards stay joined through a reversal over cloth": 12.5,
+      "male_base.glb hair cards and backing clear the outer cloth": 60,
+      "male_base.glb long hair settles outside clothing at extreme head turns": 15,
+      "female_base.glb hair cards and backing clear the outer cloth": 57,
+      "male_base.glb long hair clears the refitted backpack while the spine moves": 43,
+      "female_base.glb long hair clears the refitted backpack while the spine moves": 39,
+      "female_base.glb long hair settles outside clothing at extreme head turns": 20
+    },
+    "clock": []
+  },
+  "tests/hair-physics-wrap.test.mjs": {
+    "seconds": 487,
+    "memory": 886,
+    "slow": {
+      "female_base.glb long and medium hair wraps over worn things in motion": 166,
+      "male_base.glb long and medium hair wraps over worn things in motion": 153,
+      "the headband and coil colliders turn with the head and the straps stay on the shoulders": 3.1,
+      "the same steps give the same wrapped hair, and settling forgets the past": 7.7,
+      "a step with every worn collider stays within the frame budget": 29,
+      "hair over straps, headbands and coils, and over collars, hoods and scarves, stays clear, keeps its length and comes to rest": 110,
+      "the worn colliders follow what the figure wears, on the joints that carry it": 18
+    },
+    "clock": [
+      "a step with every worn collider stays within the frame budget"
+    ],
+    "quick": [
+      "the same steps give the same wrapped hair, and settling forgets the past"
+    ]
+  },
+  "tests/hair-physics.test.mjs": {
+    "seconds": 198,
+    "memory": 722,
+    "slow": {
+      "male_base.glb hair in motion clears the capsules and settles clear of the skin": 28,
+      "female_base.glb hair in motion clears the capsules and settles clear of the skin": 48,
+      "hair physics takes over the free lengths and hands them back": 8.6,
+      "styles without free lengths and low detail cost nothing or still move": 3.1,
+      "neighbouring locks move as one curtain": 6.1,
+      "anchor sets how much of the hold of the back on the hair remains": 1.7,
+      "the same steps give the same hair, and settling forgets the past": 1.5,
+      "colliders are measured on the body and follow its joints": 0.5,
+      "the classic styles record guides for all their free hair": 3.3,
+      "a step stays within the frame budget": 3.8,
+      "every catalog style with free lengths stays stable and clear of the body through turns, jumps and uneven frames": 93
+    },
+    "clock": [
+      ""
+    ],
+    "quick": [
+      "colliders are measured on the body and follow its joints",
+      "the classic styles record guides for all their free hair"
+    ]
+  },
+  "tests/hair-short.test.mjs": {
+    "seconds": 168,
+    "memory": 772,
+    "slow": {
+      "hairstyles buzz, textured_crop, fade, side_part, pixie attach, switch detail and dispose": 13.6,
+      "female short cuts go round the ears on every build": 18,
+      "male short cuts go round the ears on every build": 19,
+      "female studio clipper roots clear the whole fitted scalp": 10.9,
+      "female_base.glb hair buzz, textured_crop, fade, side_part, pixie clears the posed skin at both LODs": 28,
+      "female buzz cut lies within millimetres of the scalp": 3.2,
+      "male buzz cut lies within millimetres of the scalp": 2.7,
+      "female fade graduates in length across both temples": 2.3,
+      "male fade graduates in length across both temples": 2.6,
+      "only the pixie fringe hangs free, on a few guide chains": 3.2,
+      "male_base.glb hair buzz, textured_crop, fade, side_part, pixie clears the posed skin at both LODs": 47,
+      "male studio clipper roots clear the whole fitted scalp": 17
+    },
+    "clock": []
+  },
+  "tests/hair-updos.test.mjs": {
+    "seconds": 224,
+    "memory": 656,
+    "slow": {
+      "male_base.glb tails and plaits lie over ordinary tops": 55,
+      "female_base.glb tails and plaits lie over ordinary tops": 27,
+      "female_base.glb hair low_ponytail, pigtails, twin_braids, side_braid, chignon clears the posed skin at both LODs": 43,
+      "male_base.glb hair low_ponytail, pigtails, twin_braids, side_braid, chignon clears the posed skin at both LODs": 67,
+      "tails and plaits follow one guide chain each and stay on their tie": 8.6,
+      "hairstyles low_ponytail, pigtails, twin_braids, side_braid, chignon attach, switch detail and dispose": 23
+    },
+    "clock": []
+  },
+  "tests/hair.test.mjs": {
+    "seconds": 106,
+    "memory": 754,
+    "slow": {
+      "female_base.glb hair clears the posed head, ears and shoulders at both LODs": 39,
+      "male_base.glb hair clears the posed head, ears and shoulders at both LODs": 35,
+      "card quality selects a cutout atlas with more strands for portraits": 5.2,
+      "long hair bends between the head and upper spine": 4.7,
+      "hairstyles follow the fitted head once and switch detail with the body": 21
+    },
+    "clock": []
+  },
+  "tests/hands.test.mjs": {
+    "seconds": 11,
+    "memory": 1135,
+    "slow": {
+      "female_base.glb bends at the anatomical joints": 1.3,
+      "female_base.glb hangs its hands in a cascade": 1.4,
+      "female_base.glb keeps the thumb beside a flat or open palm": 1.4,
+      "female_base.glb finds its handshapes prepared": 1.5,
+      "male_base.glb bends at the anatomical joints": 1,
+      "male_base.glb hangs its hands in a cascade": 1,
+      "male_base.glb keeps the thumb beside a flat or open palm": 1,
+      "male_base.glb finds its handshapes prepared": 1.6
+    },
+    "clock": []
+  },
+  "tests/idle-life.test.mjs": {
+    "seconds": 7,
+    "memory": 493,
+    "slow": {
+      "the ankle anchors stay planted and pupils track the viewer on a scaled, rotated rig": 1,
+      "female_base.glb supports idle, eye contact and reversible skin motion": 3.1,
+      "male_base.glb supports idle, eye contact and reversible skin motion": 2.8
+    },
+    "clock": []
+  },
+  "tests/ladder.test.mjs": {
+    "seconds": 20,
+    "memory": 934,
+    "slow": {
+      "female_base.glb moves to a cheaper level and back without a trace": 10,
+      "female_base.glb rounds the head without opening a seam": 1.7,
+      "male_base.glb moves to a cheaper level and back without a trace": 5.7,
+      "male_base.glb rounds the head without opening a seam": 1.8
+    },
+    "clock": [
+      ""
+    ]
+  },
+  "tests/library.test.mjs": {
+    "seconds": 4,
+    "memory": 241,
+    "slow": {
+      "a recipe names its parts and unknown or clashing ones throw": 1,
+      "the built-in clothes cover the trunk, follow it and come off": 1.2
+    },
+    "clock": []
+  },
+  "tests/lid-contact.test.mjs": {
+    "seconds": 68,
+    "memory": 1819,
+    "slow": {
+      "female_base.glb hides its eyes behind shut lids": 9.3,
+      "male_base.glb hides its eyes behind shut lids": 8.4,
+      "female_base.glb moves lids and chest on the same skin": 5.8,
+      "male_base.glb moves lids and chest on the same skin": 4.8,
+      "female_base.glb sends every moved part of the skin to the renderer": 2.8,
+      "male_base.glb sends every moved part of the skin to the renderer": 3.2,
+      "female_base.glb forgets the poses before": 5.5,
+      "male_base.glb forgets the poses before": 5.7,
+      "male_base.glb keeps its lids outside the turning eye": 11.2,
+      "female_base.glb keeps its lids outside the turning eye": 11.1
+    },
+    "clock": []
+  },
+  "tests/load.test.mjs": {
+    "seconds": 1,
+    "memory": 87,
+    "slow": {},
+    "clock": []
+  },
+  "tests/locomotion.test.mjs": {
+    "seconds": 8,
+    "memory": 291,
+    "slow": {
+      "leg length and speed change step length, cadence and arm excursion": 2.7,
+      "weight transfer is continuous through initiation, contact changes, gathering and turns": 1,
+      "steady walking carries the pelvis and both knees smoothly through each transfer": 0.9,
+      "short opening and gathering steps accept weight without locking the leading knee": 0.7,
+      "the older-adult profile changes joint excursion at a matched walking speed": 0.7,
+      "a very slow first step cannot start before the weight shift or overshoot the stance": 0.7
+    },
+    "clock": []
+  },
+  "tests/motor-variability.test.mjs": {
+    "seconds": 39,
+    "memory": 407,
+    "slow": {
+      "the strides of a long walk vary as much as recorded ones, with the same memory": 1.4,
+      "a varied walk still ends on its mark, on feet that stay put": 1.5,
+      "soles stay flat on the spot while weight moves and arms rise": 4.5,
+      "male_base.glb stands on two planted feet": 13.8,
+      "female_base.glb stands on two planted feet": 17
+    },
+    "clock": []
+  },
+  "tests/mouth.test.mjs": {
+    "seconds": 240,
+    "memory": 975,
+    "slow": {
+      "female_base.glb a wide mouth keeps its lining and gums behind the skin": 9.6,
+      "female_base.glb closed lips hide the teeth on every face": 54,
+      "female_base.glb the lower lip meets the upper teeth for F and V": 3.1,
+      "female_base.glb the tongue reaches its places without entering teeth": 3.9,
+      "female_base.glb lips stay off the teeth in mixed speech and emotion": 5,
+      "female_base.glb lips keep their contact on a breathing figure": 3.1,
+      "female_base.glb light fades evenly from the front teeth to the throat": 1.3,
+      "female_base.glb the light mouth moves like the detailed one": 1.5,
+      "female_base.glb cheeks, lower lip and jaw move apart from each other": 1.3,
+      "female_base.glb mouth shapes do not depend on what came before": 1.2,
+      "female_base.glb a figure without textures still has teeth and a tongue": 2.5,
+      "male_base.glb the lower lip meets the upper teeth for F and V": 2.5,
+      "male_base.glb the tongue reaches its places without entering teeth": 3.8,
+      "male_base.glb lips stay off the teeth in mixed speech and emotion": 5.4,
+      "male_base.glb lips keep their contact on a breathing figure": 3.1,
+      "male_base.glb light fades evenly from the front teeth to the throat": 1.3,
+      "male_base.glb the light mouth moves like the detailed one": 1.5,
+      "male_base.glb cheeks, lower lip and jaw move apart from each other": 1.1,
+      "male_base.glb mouth shapes do not depend on what came before": 1.2,
+      "male_base.glb a figure without textures still has teeth and a tongue": 2.6,
+      "male_base.glb a wide mouth keeps its lining and gums behind the skin": 9.8,
+      "male_base.glb closed lips hide the teeth on every face": 120
+    },
+    "clock": []
+  },
+  "tests/ocular-gaze.test.mjs": {
+    "seconds": 109,
+    "memory": 563,
+    "slow": {
+      "female_base.glb walking through a turn preserves head and eye continuity during fixation, shifts and pursuit": 44,
+      "male_base.glb walking through a turn preserves head and eye continuity during fixation, shifts and pursuit": 41,
+      "female_base.glb eyes land on a large gaze target and on every reading fixation": 2,
+      "male_base.glb eyes land on a large gaze target and on every reading fixation": 1.9,
+      "female_base.glb inclined, side-bent and walking trunk tracks a moving world point with both eyes": 2.1,
+      "male_base.glb inclined, side-bent and walking trunk tracks a moving world point with both eyes": 2.2,
+      "female_base.glb layers pursuit on a walking skeleton without resetting the stride": 2.4,
+      "male_base.glb layers pursuit on a walking skeleton without resetting the stride": 2.1,
+      "female_base.glb live blink carries studio lashes and waterlines with the lids": 1.6,
+      "male_base.glb live blink carries studio lashes and waterlines with the lids": 1.6,
+      "female_base.glb a new fixation follows the current facing after a turning walk": 3,
+      "male_base.glb a new fixation follows the current facing after a turning walk": 3,
+      "the last pursuit observation stays fixed in the world after a body turn": 0.5
+    },
+    "clock": []
+  },
+  "tests/optics.test.mjs": {
+    "seconds": 10,
+    "memory": 611,
+    "slow": {
+      "pupil dilation is absolute per frame, bounded and isolated per figure": 0.6,
+      "female_base.glb draws the same pupil at every level and tracks the moving lids": 5,
+      "male_base.glb draws the same pupil at every level and tracks the moving lids": 3.9
+    },
+    "clock": []
+  },
+  "tests/package.test.mjs": {
+    "seconds": 1,
+    "memory": 111,
+    "slow": {},
+    "clock": []
+  },
+  "tests/phone-interaction.test.mjs": {
+    "seconds": 42,
+    "memory": 467,
+    "slow": {
+      "male digits share no space on any phone": 21,
+      "female grip, gaze and pad contact": 4.1,
+      "male grip, gaze and pad contact": 4.1,
+      "female digits share no space on any phone": 13
+    },
+    "clock": []
+  },
+  "tests/population-bodies.test.mjs": {
+    "seconds": 134,
+    "memory": 1104,
+    "slow": {
+      "female bodies have the dimensions of the people they stand for": 32,
+      "male bodies have the dimensions of the people they stand for": 26,
+      "a body for a few known dimensions leaves the rest alone": 6.5,
+      "a body for sitting has the width that a seat needs": 6,
+      "on a real chair the eyes are as high as the survey says and the feet are down": 16,
+      "dimensions named first are met, also far from the average": 7,
+      "dressed people assemble, repeat for a seed and differ from each other": 40
+    },
+    "clock": []
+  },
+  "tests/population.test.mjs": {
+    "seconds": 13,
+    "memory": 651,
+    "slow": {
+      "limits choose the people that filtering would choose": 2.8,
+      "dimensions go together as they do in people": 5.4,
+      "aids are as common as the surveys counted them": 2.1
+    },
+    "clock": []
+  },
+  "tests/portrait-attention.test.mjs": {
+    "seconds": 1,
+    "memory": 71,
+    "slow": {},
+    "clock": []
+  },
+  "tests/presets.test.mjs": {
+    "seconds": 20,
+    "memory": 502,
+    "slow": {
+      "female_base.glb presets move the fitted surface and keep shoulder centres together": 8.2,
+      "named identity fits once, accepts explicit overrides and survives reassembly": 0.6,
+      "male_base.glb presets move the fitted surface and keep shoulder centres together": 10.5
+    },
+    "clock": []
+  },
+  "tests/proportions.test.mjs": {
+    "seconds": 16,
+    "memory": 720,
+    "slow": {
+      "female_base.glb neutral proportions change nothing": 2.9,
+      "female_base.glb every segment takes its own size and the skin follows its joint": 3.2,
+      "female_base.glb normals stay on the stretched surface": 2.5,
+      "male_base.glb neutral proportions change nothing": 3,
+      "male_base.glb every segment takes its own size and the skin follows its joint": 2.2,
+      "male_base.glb normals stay on the stretched surface": 1.6
+    },
+    "clock": []
+  },
+  "tests/quality.test.mjs": {
+    "seconds": 6,
+    "memory": 571,
+    "slow": {
+      "tier defaults and explicit overrides select the rendered surfaces": 0.7,
+      "female_base.glb preserves skinned landmarks, maps and blend weights through subdivision": 2.5,
+      "male_base.glb preserves skinned landmarks, maps and blend weights through subdivision": 2
+    },
+    "clock": []
+  },
+  "tests/runtime.test.mjs": {
+    "seconds": 5,
+    "memory": 298,
+    "slow": {
+      "figures are independent and leave the template untouched": 1
+    },
+    "clock": []
+  },
+  "tests/shoes.test.mjs": {
+    "seconds": 4,
+    "memory": 532,
+    "slow": {
+      "female_base.glb keeps the two shoes independent and the ankle openings clear during flexion": 2.2,
+      "male_base.glb keeps the two shoes independent and the ankle openings clear during flexion": 1.8
+    },
+    "clock": []
+  },
+  "tests/shoulder.test.mjs": {
+    "seconds": 19,
+    "memory": 651,
+    "slow": {
+      "female_base.glb helper rotation stays continuous through a twisted forward reach": 1.6,
+      "female_base.glb standard shoulders clear a forward overhead reach": 1.5,
+      "female_base.glb athletic shoulders clear a forward overhead reach": 1.3,
+      "female_base.glb muscular shoulders clear a forward overhead reach": 1.3,
+      "female_base.glb lean shoulders clear a forward overhead reach": 1.6,
+      "female_base.glb soft shoulders clear a forward overhead reach": 1.3,
+      "female_base.glb broad shoulders clear a forward overhead reach": 1.3,
+      "male_base.glb helper rotation stays continuous through a twisted forward reach": 1.1,
+      "male_base.glb standard shoulders clear a forward overhead reach": 1.2,
+      "male_base.glb athletic shoulders clear a forward overhead reach": 1.2,
+      "male_base.glb muscular shoulders clear a forward overhead reach": 1.1,
+      "male_base.glb lean shoulders clear a forward overhead reach": 1.2,
+      "male_base.glb soft shoulders clear a forward overhead reach": 1.4,
+      "male_base.glb broad shoulders clear a forward overhead reach": 1.3
+    },
+    "clock": []
+  },
+  "tests/sit-to-stand.test.mjs": {
+    "seconds": 4,
+    "memory": 239,
+    "slow": {
+      "the trunk advances before seat-off and the ankles peak before extension": 0.8,
+      "both directions share endpoints and remain continuous through hand release": 0.7,
+      "unassisted hands return before seat contact and settle gently onto the lap": 0.7,
+      "the pose bridge restores the original pelvis after an absolute transfer": 0.5
+    },
+    "clock": [],
+    "quick": [
+      "the pose bridge restores the original pelvis after an absolute transfer"
+    ]
+  },
+  "tests/soft-tissue.test.mjs": {
+    "seconds": 2,
+    "memory": 222,
+    "slow": {
+      "settling follows gravity despite arbitrary bone roll, acceleration and yaw": 0.6,
+      "surface motion is reversible, isolated across clones and matching on both detail levels": 0.6
+    },
+    "clock": [],
+    "quick": [
+      "surface motion is reversible, isolated across clones and matching on both detail levels"
+    ]
+  },
+  "tests/studio.test.mjs": {
+    "seconds": 7,
+    "memory": 622,
+    "slow": {
+      "a jewellery set respects a watch or custom stud already on the recipe": 0.8,
+      "skin casts shadows from the side away from the light": 2.8,
+      "a held pose refines only new skin samples and unwinds on resume": 2.7
+    },
+    "clock": []
+  },
+  "tests/support-lowest.test.mjs": {
+    "seconds": 11,
+    "memory": 597,
+    "slow": {
+      "the lowest vertex is exact on a synthetic figure": 0.9,
+      "female_base.glb finds the lowest vertex while skinning a small part of the figure": 5,
+      "male_base.glb finds the lowest vertex while skinning a small part of the figure": 4.5
+    },
+    "clock": []
+  },
+  "tests/tattoo.test.mjs": {
+    "seconds": 9,
+    "memory": 556,
+    "slow": {
+      "tattoos are opt-in, independently coloured and owned by one figure": 0.6,
+      "ink stays against the moving forearm on both LODs": 0.5,
+      "female_base.glb tattoos follow the fitted skin through elbow and wrist movement": 3.8,
+      "male_base.glb tattoos follow the fitted skin through elbow and wrist movement": 3.2
+    },
+    "clock": []
+  },
+  "tests/test-selection.test.mjs": {
+    "seconds": 1,
+    "memory": 74,
+    "slow": {},
+    "clock": []
+  },
+  "tests/wardrobe-break.test.mjs": {
+    "seconds": 21,
+    "memory": 734,
+    "slow": {
+      "male formal hems taper to a continuous slant and clear the laces": 10.5,
+      "female formal hems taper to a continuous slant and clear the laces": 9.7
+    },
+    "clock": []
+  },
+  "tests/wardrobe-catalog.test.mjs": {
+    "seconds": 18,
+    "memory": 738,
+    "slow": {
+      "layering uses the selected installers in an independent wardrobe": 0.7,
+      "a coat replaces only the covered part of a dress in either order": 2,
+      "female_base.glb catalog fit and disposal": 7.6,
+      "male_base.glb catalog fit and disposal": 6.7
+    },
+    "clock": []
+  },
+  "tests/wardrobe-coat-lapel.test.mjs": {
+    "seconds": 25,
+    "memory": 516,
+    "slow": {
+      "a tucked Oxford is visible inside the rolled lapels at both detail levels": 5.1,
+      "blazer foreparts cross in opposite directions and fasten only at the upper horn": 6.9,
+      "Oxford collar opens at the neck and draws its pearl back to centre when buttoned": 8.7,
+      "the stand and leaf bend smoothly when the head turns": 3.8
+    },
+    "clock": []
+  },
+  "tests/wardrobe-cords.test.mjs": {
+    "seconds": 11,
+    "memory": 468,
+    "slow": {
+      "drawcords bend from pinned eyelets, damp out and carry the whole ferrule": 6.2,
+      "runner bow reacts to its own ankle without pulling either knot or the fixed crossings": 1.2,
+      "derby bow reacts to its own ankle without pulling either knot or the fixed crossings": 1.4,
+      "free hiking laces stay clear of tongue, crossings and speed hooks during braking": 1.6
+    },
+    "clock": [],
+    "quick": [
+      "free hiking laces stay clear of tongue, crossings and speed hooks during braking",
+      "derby bow reacts to its own ankle without pulling either knot or the fixed crossings"
+    ]
+  },
+  "tests/wardrobe-dinner.test.mjs": {
+    "seconds": 9,
+    "memory": 288,
+    "slow": {
+      "male dinner jacket keeps a rolled shawl, tied bow and one fastening at both LODs": 4.8,
+      "female dinner jacket keeps a rolled shawl, tied bow and one fastening at both LODs": 4.2
+    },
+    "clock": [],
+    "quick": [
+      "female dinner jacket keeps a rolled shawl, tied bow and one fastening at both LODs"
+    ]
+  },
+  "tests/wardrobe-elbow.test.mjs": {
+    "seconds": 104,
+    "memory": 976,
+    "slow": {
+      "female sleeve clearance during sitting, standing and reaching": 34,
+      "male sleeve clearance during sitting, standing and reaching": 35,
+      "the crook gathers and the upper sleeve buckles as the elbow bends": 5.5,
+      "oxford_shirt closes from the crook and hangs free under a raised arm": 4,
+      "puffer_jacket closes from the crook and hangs free under a raised arm": 3.6,
+      "the rolls of a sleeve travel evenly through every degree of the bend": 2.7,
+      "refitting a sleeve without a new pose neither moves it nor marks the cut": 3.6,
+      "direct elbow motion releases without drift at shoulder raise 86": 3.7,
+      "direct elbow motion releases without drift at shoulder raise 175": 3.6,
+      "first closing the elbow while seated does not leave a raised coat when standing": 7.1
+    },
+    "clock": [],
+    "quick": [
+      "direct elbow motion releases without drift at shoulder raise 86"
+    ]
+  },
+  "tests/wardrobe-foundation.test.mjs": {
+    "seconds": 1,
+    "memory": 85,
+    "slow": {},
+    "clock": []
+  },
+  "tests/wardrobe-grain.test.mjs": {
+    "seconds": 1,
+    "memory": 125,
+    "slow": {},
+    "clock": []
+  },
+  "tests/wardrobe-hood.test.mjs": {
+    "seconds": 13,
+    "memory": 682,
+    "slow": {
+      "the hoodie waistband keeps its relief when gathered over a seated lap": 2.8,
+      "female_base.glb drawcords clear the hood and chest through a lateral swing": 4.7,
+      "male_base.glb drawcords clear the hood and chest through a lateral swing": 4.6
+    },
+    "clock": []
+  },
+  "tests/wardrobe-layers.test.mjs": {
+    "seconds": 158,
+    "memory": 2802,
+    "slow": {
+      "a raised shirt front lifts the rolled lapels without moving the fastening": 8,
+      "a custom coat without an index clears the lap like one with joined corners": 1.7,
+      "a custom coat may have no rows between the hem and the shoulder": 1.5,
+      "female_base.glb both hands work the blazer button and the fronts stay open through a seat": 13.8,
+      "female_base.glb blazer keeps the fastening above the underlap and below the roll": 8.5,
+      "female_base.glb peacoat keeps the fastening above the underlap and below the roll": 5.2,
+      "female_base.glb oxford_shirt clears a sports watch at rest and on a reach": 5.3,
+      "female_base.glb blazer clears a sports watch at rest and on a reach": 5.4,
+      "female_base.glb peacoat clears a sports watch at rest and on a reach": 5.1,
+      "female_base.glb a_line_skirt spans both legs clear of the coat and shoes on long strides": 6.2,
+      "female_base.glb maxi_skirt spans both legs clear of the coat and shoes on long strides": 5.3,
+      "female_base.glb the skirt follows a translated walk under the lining": 6.4,
+      "female_base.glb trousers stay behind a walking coat": 5.7,
+      "female_base.glb the hem of a walking coat rides over the creases of wide trousers": 4.5,
+      "female_base.glb a seated coat depends on the pose alone": 7.7,
+      "the coat covers the widest hip of the soft build": 5,
+      "male_base.glb both hands work the blazer button and the fronts stay open through a seat": 7.5,
+      "male_base.glb blazer keeps the fastening above the underlap and below the roll": 6.2,
+      "male_base.glb peacoat keeps the fastening above the underlap and below the roll": 4.6,
+      "male_base.glb oxford_shirt clears a sports watch at rest and on a reach": 3.8,
+      "male_base.glb blazer clears a sports watch at rest and on a reach": 6.3,
+      "male_base.glb peacoat clears a sports watch at rest and on a reach": 3.8,
+      "male_base.glb a_line_skirt spans both legs clear of the coat and shoes on long strides": 4.4,
+      "male_base.glb maxi_skirt spans both legs clear of the coat and shoes on long strides": 4.5,
+      "male_base.glb the skirt follows a translated walk under the lining": 4.6,
+      "male_base.glb trousers stay behind a walking coat": 5,
+      "male_base.glb the hem of a walking coat rides over the creases of wide trousers": 4.6,
+      "male_base.glb a seated coat depends on the pose alone": 7.3
+    },
+    "clock": [],
+    "quick": [
+      "a raised shirt front lifts the rolled lapels without moving the fastening"
+    ]
+  },
+  "tests/wardrobe-motion.test.mjs": {
+    "seconds": 28,
+    "memory": 815,
+    "slow": {
+      "garment motion is reversible, including reselection, pausing and disposal": 7.1,
+      "a controller started by a plugin picks up panels installed later": 1.2,
+      "a slow frame at constant speed adds no impulse to a skirt or shoelace": 1,
+      "settling before a render sees the latest parent and root transforms": 1.1,
+      "one frame at the other LOD preserves the full motion history": 6.1,
+      "reusing the input pose for another frame cannot move a cuff or coat tail": 3.3,
+      "jogger cords have the same rest lengths when motion starts seated": 0.9,
+      "skirt normals follow a stride and restore the exact fitted shading": 1.4,
+      "a raised lap reshades the coat and sewn trims only around the gather": 1.6,
+      "changing LOD leaves no displacement on the hidden clothing": 3.4
+    },
+    "clock": [],
+    "quick": [
+      "a slow frame at constant speed adds no impulse to a skirt or shoelace",
+      "changing LOD leaves no displacement on the hidden clothing"
+    ]
+  },
+  "tests/wardrobe-pocket-trousers.test.mjs": {
+    "seconds": 8,
+    "memory": 350,
+    "slow": {
+      "linen falls straight from a relaxed knee without flaring over the shoe": 2,
+      "wide_leg_trousers pockets are open at the mouth and sewn on three sides through a bend": 2.2,
+      "cargo_pants pockets are open at the mouth and sewn on three sides through a bend": 1.7,
+      "jeans pockets are open at the mouth and sewn on three sides through a bend": 2
+    },
+    "clock": [],
+    "quick": [
+      "cargo_pants pockets are open at the mouth and sewn on three sides through a bend"
+    ]
+  },
+  "tests/wardrobe-pockets.test.mjs": {
+    "seconds": 16,
+    "memory": 561,
+    "slow": {
+      "oxford_shirt admits a bead through the mouth and closes both sides and the foot": 5.2,
+      "camp_shirt admits a bead through the mouth and closes both sides and the foot": 2.8,
+      "cardigan admits a bead through the mouth and closes both sides and the foot": 2.1,
+      "western_shirt admits a bead through the mouth and closes both sides and the foot": 1.8,
+      "denim_jacket admits a bead through the mouth and closes both sides and the foot": 1.9,
+      "field_jacket admits a bead through the mouth and closes both sides and the foot": 1.8
+    },
+    "clock": []
+  },
+  "tests/wardrobe-pump.test.mjs": {
+    "seconds": 6,
+    "memory": 546,
+    "slow": {
+      "only the dressed copy of the foot follows the pitch of the pump": 0.6,
+      "female_base.glb evening pumps support heel and forefoot and expose the instep": 2.5,
+      "male_base.glb evening pumps support heel and forefoot and expose the instep": 2.7
+    },
+    "clock": []
+  },
+  "tests/wardrobe-settle.test.mjs": {
+    "seconds": 1,
+    "memory": 121,
+    "slow": {
+      "hanging cloth loads the waistband, carries the facing and responds to the fabric": 0.6
+    },
+    "clock": []
+  },
+  "tests/wardrobe-shoe-contact.test.mjs": {
+    "seconds": 154,
+    "memory": 1190,
+    "slow": {
+      "female cuffs rest on the fitted shoe, stack and clear it in a stride": 36,
+      "female plain hems cover the Chelsea shaft and break progressively on the vamp": 31,
+      "male cuffs rest on the fitted shoe, stack and clear it in a stride": 23,
+      "male a walking foot drives the break without ankle controls": 4.7,
+      "male wide cuffs clear the swinging bow on hiking boots after toe-off": 3.2,
+      "female a walking foot drives the break without ankle controls": 4,
+      "female wide cuffs clear the swinging bow on hiking boots after toe-off": 2.7,
+      "male plain hems cover the Chelsea shaft and break progressively on the vamp": 48
+    },
+    "clock": []
+  },
+  "tests/wardrobe-skirt-motion.test.mjs": {
+    "seconds": 14,
+    "memory": 892,
+    "slow": {
+      "a maxi hem trails a turn, swings past rest and settles with the belt pinned": 1.3,
+      "choosing a level of detail keeps the simulated skirt on display": 0.7,
+      "wrap ties bob independently from a fixed knot as the wearer accelerates and brakes": 1.4,
+      "a change of stride alone produces hem lag on opposite sides": 0.6,
+      "a turning crossover keeps the wrap hem clear without snapping between shins": 1.2,
+      "the satin beside the curved overlap has no diagonal ridges": 1.1,
+      "pleated_skirt clears moving thighs, knees and calves through a turning stride and sit": 0.6,
+      "pencil_skirt clears moving thighs, knees and calves through a turning stride and sit": 0.7,
+      "maxi_skirt clears moving thighs, knees and calves through a turning stride and sit": 0.9,
+      "pencil hem clears the folded knee during the descent to sitting": 1.8,
+      "the free wrap ties stay above the seated lap": 2.6
+    },
+    "clock": [],
+    "quick": [
+      "a turning crossover keeps the wrap hem clear without snapping between shins",
+      "pencil_skirt clears moving thighs, knees and calves through a turning stride and sit"
+    ]
+  },
+  "tests/wardrobe-skirt-tailoring.test.mjs": {
+    "seconds": 3,
+    "memory": 239,
+    "slow": {
+      "a_line_skirt falls continuously and rolls under at both detail levels": 1.9,
+      "maxi_skirt falls continuously and rolls under at both detail levels": 0.9
+    },
+    "clock": []
+  },
+  "tests/wardrobe-sleeves.test.mjs": {
+    "seconds": 8,
+    "memory": 310,
+    "slow": {
+      "a cuff draws back along its own posed forearm and releases without drift": 3,
+      "the shirt edge and blazer fastenings travel with the jacket cuff": 4
+    },
+    "clock": []
+  },
+  "tests/wardrobe-studio.test.mjs": {
+    "seconds": 2,
+    "memory": 172,
+    "slow": {
+      "the Oxford rejects ambiguous fastenings even when its front is an insert": 1.2
+    },
+    "clock": []
+  },
+  "tests/wardrobe-tail.test.mjs": {
+    "seconds": 30,
+    "memory": 641,
+    "slow": {
+      "the waist stays sewn when one leg lifts, the lap folds and the torso turns": 5.4,
+      "the cardigan opens below its button band and covers the sides of the hips": 2.5,
+      "the blazer crosses the button line on opposite sides for the two cuts": 5.3,
+      "the hoodie rib gathers unevenly over the hips and returns to the same folds": 2.9,
+      "the coat lags a turn at the hem, leaves the waist fixed and sheds all motion on reset": 3.2,
+      "the peacoat clears trousers through a stride and a seat": 4.7,
+      "the peacoat clears pleated_skirt through a stride and a seat": 5.1
+    },
+    "clock": [],
+    "quick": [
+      "the coat lags a turn at the hem, leaves the waist fixed and sheds all motion on reset"
+    ]
+  },
+  "tests/wardrobe-trousers.test.mjs": {
+    "seconds": 9,
+    "memory": 383,
+    "slow": {
+      "tailored flies change sides, jeans keep a left lap and the two legs break at different heights": 5.6,
+      "trousers form one continuous rise with a waist and two distinct leg openings": 0.8,
+      "each cuff follows its knee, stays over visible ankle skin and resets on pose or LOD changes": 1.6
+    },
+    "clock": []
+  },
+  "tests/wardrobe-wrap.test.mjs": {
+    "seconds": 2,
+    "memory": 449,
+    "slow": {
+      "the wrap fronts meet at a V without an upturned fold hiding its point": 1.8
+    },
+    "clock": []
+  },
+  "tests/wardrobe.test.mjs": {
+    "seconds": 34,
+    "memory": 678,
+    "slow": {
+      "wardrobe fit, occlusion and disposal do not depend on recipe order": 2.7,
+      "female_base.glb the raised sleeve bridges the shoulder crease and relaxes on lowering": 3,
+      "female_base.glb keeps the visible skin inside the hems standing and in a deep seat": 9.1,
+      "male_base.glb the raised sleeve bridges the shoulder crease and relaxes on lowering": 2.3,
+      "male_base.glb keeps the visible skin inside the hems standing and in a deep seat": 8.7,
+      "a plugin sees the hands where the settled clothes leave them": 4.3,
+      "free arms rest in the same place whichever level is on display": 3.5
+    },
+    "clock": [],
+    "quick": [
+      "wardrobe fit, occlusion and disposal do not depend on recipe order"
+    ]
+  },
+  "tests/continuity.test.mjs": {
+    "seconds": 15,
+    "memory": 389,
+    "slow": {
+      "a walk is continuous": 2.3,
+      "a turn on the spot is continuous": 0.7,
+      "a brisk walk is continuous": 1.5,
+      "to rise is continuous with every support": 1,
+      "to sit is continuous with every support": 1,
+      "hands on a phone are continuous": 3.8,
+      "idle life and attention are continuous on the figure": 3.2
+    },
+    "clock": []
+  }
 }

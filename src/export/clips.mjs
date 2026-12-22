@@ -2,7 +2,7 @@
 // weights, the way worn things ride on their joint, and optionally how the
 // clothes settle.
 import { Quaternion, Vector3 } from 'three';
-import { placed, readExpressions, readPose, rigSources, worldPose } from './walk.mjs';
+import { gazePitch, lidWeights, placed, readExpressions, readPose, rigSources, worldPose } from './walk.mjs';
 
 /**
  * Sample `motion` on a figure and add what it does to `rig`, which rigFigure
@@ -39,7 +39,8 @@ export function bakeClip(human, rig, motion, { fps = 30, cloth = 10 } = {}) {
       translations.set(translation, 3 * at);
     }
     const face = readExpressions(human);
-    for (const target of rig.morphs) (weights[target] ??= new Float32Array(count))[f] = face[target] ?? 0;
+    Object.assign(face, lidWeights(origin.lids, face, origin.lids.length && gazePitch(joints, pose)));
+    for (const target of [...rig.morphs, ...origin.lids.map(({ name }) => name)]) (weights[target] ??= new Float32Array(count))[f] = face[target] ?? 0;
     const world = worldPose(joints, pose);
     for (const [i, { part, mesh }] of loose.entries()) {
       offsets[i].push(world[part.joint].clone().invert().multiply(mesh.matrixWorld).multiply(seats[i].clone().invert()));
