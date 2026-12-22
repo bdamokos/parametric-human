@@ -19,7 +19,7 @@ const clear = .012;
 const swing = .005;
 // Pressed over a lap, cloth takes up a little more.
 const lie = .0015;
-const chord = .005;
+const chord = .006;
 // On the lap what is up to the thin measure behind the face keeps its spacing,
 // and the rest is pressed flat. An upper front clears the one beneath by the
 // tight measure.
@@ -521,7 +521,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   // The shirt in the opening of a coat stays tucked in on the body, and only
   // gives way with the coat over a lap.
   const shirts = new Set(panels.flatMap(({ kind, data }) => kind === 'lapels' ? data.layers : []));
-  const outside = garments.some(m => slotOf(m) === 'outerwear') ? 'outerwear' : 'top';
+  const coated = garments.some(m => slotOf(m) === 'outerwear'), outside = coated ? 'outerwear' : 'top';
   const top = skirt ? [skirt.mesh] : garments.filter(m => slotOf(m) === outside && !shirts.has(m));
   const inner = skirt ? [] : garments.filter(m => slotOf(m) !== outside && /^(top|bottom)$/.test(slotOf(m)));
   // With nothing worn below, the lap is bare.
@@ -555,7 +555,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   // A narrow skirt gives a little over two thighs side by side, and a wrap
   // opens. A coat leaves room for the skirt beneath it. The coarse level of
   // detail lies as the fine one does.
-  const lap = fine?.lap ?? seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, give: skirt ? (skirt.data.tails.length ? 1.14 : 1.05) * fullness(skirt.data.cloth, cols) : 1.04, pad: beneathSkirt ? outside === 'outerwear' ? .014 : .004 : 0, stiff: outside === 'outerwear' && !skirt ? .8 : .3,
+  const lap = fine?.lap ?? seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, tuck: !!skirt, give: skirt ? (skirt.data.tails.length ? 1.14 : 1.05) * fullness(skirt.data.cloth, cols) : 1.04, pad: beneathSkirt ? outside === 'outerwear' ? .014 : .010 : 0, stiff: outside === 'outerwear' && !skirt ? .8 : .3,
     parted: j => closed && Math.hypot(...[0, 1, 2].map(a => pattern[3 * (j % cols === cols - 1 ? j + 1 - cols : j + 1) + a] - pattern[3 * j + a])) > .045 },
   limbsOf(innerSurface([...new Set([...worn, ...figure.lod[level].filter(m => isSkin(m) || m.material.name === 'Garment_feet')])], cloth.bottom - .46, belt + blend[1], cut, isArm, true), cut, skeleton), above?.over);
   // Both nets have the same columns, and their rows divide the same lengths.
@@ -780,7 +780,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     need.fill(-clear);
     way.fill(0);
     let touching = false;
-    const far = skirt ? .025 : lerp(reach, beneathSkirt ? .018 : .052, bent);
+    const snug = level && skirt && !coated ? 2 * lie : lie, far = skirt ? .025 : lerp(reach, beneathSkirt ? .018 : .052, bent);
     for (const patch of patches) {
       const off = 3 * patch[0] < outward ? gap : hidden;
       if (crossing(patch[0], off + clear, far) === -Infinity) continue;
@@ -788,7 +788,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
       // tells a long way out. A few around it have to agree.
       agreed.fill(-Infinity);
       for (let n = 0; n < patch.length; n++) {
-        const s = patch[n], room = off + (1 - bent) * turnup[s] + bent * lie, push = pushes[n] = room + crossing(s, room + clear, far);
+        const s = patch[n], room = off + (1 - bent) * turnup[s] + bent * snug, push = pushes[n] = room + crossing(s, room + clear, far);
         exits.set(exit, 3 * n);
         for (let k = 0, v = push; k < agreed.length; k++) if (v > agreed[k]) [agreed[k], v] = [v, agreed[k]];
       }
@@ -973,7 +973,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     now.set(shape);
     normals(now, facing);
     // The long stitches of the coarse level cut across the round of a knee.
-    if (level && skirt) for (let k = 0; k < now.length; k++) now[k] += chord * free[k / 3 | 0] * facing[k];
+    if (level && skirt && !coated) for (let k = 0; k < now.length; k++) now[k] += chord * free[k / 3 | 0] * facing[k];
     rotate();
     const turnedTo = frames(now, facing);
     for (let j = 0; j < size; j++) for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {

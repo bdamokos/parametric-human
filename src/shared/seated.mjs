@@ -376,7 +376,7 @@ function* drape({ ring, pattern, free, skin, slide, lead, wefts, apartness, link
   return now;
 }
 
-export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => false, give = 1, stiff = .3, pad = 0 }, beneath, over) {
+export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => false, give = 1, stiff = .3, pad = 0, tuck = false }, beneath, over) {
   const { rest, frames, joints } = legsOf(figure), tubes = tubesOf(rest, beneath);
   const hip = rest.thigh_l, knee = rest.calf_l;
   function clothOf({ cols, rows, pattern, free, parted }) {
@@ -442,7 +442,7 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
     // Calves that lean back need the room under the thighs.
     around(/calf/, p => { if (dot(p, up) < height) edge = Math.min(edge, dot(p, ahead) - .025); });
     edge = Math.max(edge, dot(calf, ahead) - .2);
-    return { up, ahead, hips: hips + gap + .004, height: height - .003, edge, wide: Math.max(.225, wide + .015), round: .04,
+    return { up, ahead, hips: tuck ? hips + gap + .004 : Infinity, height: height - .003, edge, wide: Math.max(.225, wide + .015), round: .04,
       // The feet stand on the floor.
       floor: Math.min(...sides.map(s => dot(rest['foot_' + s].clone().applyMatrix4(set['calf_' + s]), up) - rest['foot_' + s].y)) + .012 };
   }
