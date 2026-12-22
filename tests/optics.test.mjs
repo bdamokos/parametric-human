@@ -187,6 +187,19 @@ function checkFeatures(h) {
   assert.ok(parts.every(m => !m.visible));
 }
 
+// A film of a widening pupil builds an iris per size. Only the last may stay.
+function checkFilm(h) {
+  let freed = 0;
+  const iris = () => find(h, 'eyes').userData.film.meshes().filter(m => /iris|pupil/.test(m.name)).map(m => m.geometry), old = iris();
+  for (const geometry of old) geometry.addEventListener('dispose', () => freed++);
+  h.setPose({ pupilSize: .3 });
+  assert.ok(iris().every(geometry => !old.includes(geometry)));
+  assert.equal(freed, old.length);
+  h.dispose();
+  // An iris that was freed before is no longer held, so nothing frees it again.
+  assert.equal(freed, old.length);
+}
+
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
@@ -214,6 +227,7 @@ for (const file of folder ? await readdir(folder) : []) {
         close(world(eyes, apex[k]).distanceTo(at), 0, 2e-5);
       }
       if (h.meta.appearance.quality !== 'low') checkFeatures(h);
+      if (quality === 'standard') checkFilm(h);
       h.dispose();
     }
   });

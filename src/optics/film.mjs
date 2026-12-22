@@ -62,7 +62,7 @@ function whiteMap(shape) {
   for (let j = 0, k = 0; j < width; j++) for (let i = 0; i < width; i++, k += 4) {
     const angle = SPAN * hypot(2 * (i + .5) / width - 1, 2 * (j + .5) / width - 1);
     const limbus = .55 * (1 - smooth(angle, limit, limit + .16)), red = data[k] / 255, flush = data[k + 1] / 255;
-    [[.62, .48, .10, .05], [.575, .475, .85, .30], [.535, .47, .75, .30]].forEach(([far, near, vessel, spread], c) => {
+    [[.62, .48, .10, .05], [.562, .468, .85, .30], [.505, .452, .75, .30]].forEach(([far, near, vessel, spread], c) => {
       out[k + c] = encode((far + limbus * (near - far)) * Math.exp(-red * vessel - flush * spread));
     });
     // The white thins out over the edge of the cornea.
@@ -139,16 +139,19 @@ export function filmEye(figure, mesh, shape, live) {
   function irisLayers(pupil, side) {
     const depth = rho => iris.depth - iris.fall * rho * rho, offset = side ? .37 : 0;
     const rings = [...range(pupil, 1, 24), 1.04, 1.08, 1.2, 1.3];
-    const disc = keep(lathe(rings, 160, rho => [rho * iris.radius, depth(rho)],
-      (rho, u) => [u + offset, max(.004, min(.996, (rho - pupil) / (1 - pupil)))], rho => 1 - .75 * smooth(rho, .97, 1.08)));
+    const disc = lathe(rings, 160, rho => [rho * iris.radius, depth(rho)],
+      (rho, u) => [u + offset, max(.004, min(.996, (rho - pupil) / (1 - pupil)))], rho => 1 - .75 * smooth(rho, .97, 1.08));
     // Behind the opening it is dark. The edge of the iris hides the rim.
     const back = pupil * iris.radius, floor = depth(pupil) - .0005;
-    const dark = keep(lathe([[.5 * back, floor], [back + .0008, floor], [back + 1e-5, depth(pupil) - 1e-5]], 64, ring => ring, null, null, floor));
+    const dark = lathe([[.5 * back, floor], [back + .0008, floor], [back + 1e-5, depth(pupil) - 1e-5]], 64, ring => ring, null, null, floor);
     return [disc, dark];
   }
   let drawn, layers, parts;
+  function shed() {
+    for (const old of layers?.flat() ?? []) old.dispose();
+  }
   function assemble(pupil) {
-    for (const pair of layers ?? []) for (const old of pair) old.dispose();
+    shed();
     layers = [0, 1].map(side => irisLayers(pupil, side));
     drawn = pupil;
     const { materials, cornea, white, rise } = fixed;
@@ -180,6 +183,7 @@ export function filmEye(figure, mesh, shape, live) {
       return parts.map(({ part }) => part);
     },
     dispose() {
+      shed();
       for (const item of kept.splice(0)) item.dispose();
       fixed = drawn = layers = parts = undefined;
     },
