@@ -27,7 +27,9 @@ const REST = Symbol('skin at rest');
 const SPOTS = Float64Array.from([1 / 3, 1 / 3, 1 / 3, .5, .5, 0, 0, .5, .5, .5, 0, .5, ...Array(24).fill(0)]);
 const FIXED = 12;
 function spot(at, s, t) {
-  SPOTS[at] = 1 - s - t;
+  // On an edge the third corner has no share. Rounding must not give it one.
+  const rest = 1 - s - t;
+  SPOTS[at] = rest > 1e-9 ? rest : 0;
   SPOTS[at + 1] = s;
   SPOTS[at + 2] = t;
   return at + 3;
