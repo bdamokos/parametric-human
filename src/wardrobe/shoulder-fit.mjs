@@ -1,4 +1,5 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
+import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { poseGrid } from '../shared/pose-grid.mjs';
 import { shoulderPose } from './shoulder-pose.mjs';
 
@@ -85,6 +86,8 @@ function ease({ skinIndex, skinWeight }, joints) {
 // settles between its own neighbours. Trims ride on the shell they are sewn to.
 export function shoulderFit(figure, { mesh, skin, trim, fine }) {
   const { bones, skeleton } = figure;
+  // A hanging arm rests against the clothes as cut. Let it read them first.
+  solveArmClearance(skeleton, { left: 0, right: 0 });
   for (const part of new Set([mesh, fine.mesh, fine.trim, trim])) if (part) ease(part.geometry.attributes, skeleton.bones);
   // Patches are cut out when an arm is first raised. Measure the pattern
   // now, before any pose has moved it.
