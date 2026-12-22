@@ -235,8 +235,11 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   let position;
   const surface = rail ? p => p.y - rail.y - (position ? position.y - target.y : 0)
     : clothes.thigh(target, normal, L);
+  const spot = new Vector3(), around = [[0, 0], [.025, 0], [-.025, 0], [0, .025], [0, -.025]];
   const settle = () => {
-    const depth = surface(target);
+    // Take the mean over a palm's breadth. A hem on the lap is a step.
+    const depths = around.map(([u, v]) => surface(spot.copy(target).addScaledVector(tangent, u).addScaledVector(across, v))).filter(Number.isFinite);
+    const depth = depths.reduce((sum, d) => sum + d, 0) / depths.length;
     target.addScaledVector(normal, .027 * L - (Number.isFinite(depth) ? depth : -.105 * L));
   };
   settle();
@@ -296,8 +299,9 @@ export function letGo(skeleton, side, chain, clothes, start, { release, turned =
   if (palm) hand.premultiply(palm);
   // The rest of the way the free arm clears the clothes by itself.
   chain.swing = start.swing * (1 - release);
+  const ease = smooth(release / .25);
   return clearArm(skeleton, chain, clothes, side, away,
-    raise => reach(chain, target.clone().addScaledVector(away, raise), hand, release), smooth(release / .25), 1 - smooth((release - .85) / .15));
+    raise => reach(chain, target.clone().addScaledVector(away, ease * raise), hand, release), ease, 1 - smooth((release - .85) / .15));
 }
 // Leaving the thigh, a hand goes round it to hang at the side.
 export const roundThigh = ({ normal }, { across }) => normal.clone().addScaledVector(across, .8).normalize();
