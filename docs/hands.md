@@ -98,6 +98,8 @@ The palm has raised pads at the root of the thumb, along the little finger and b
 
 The folds follow the pose. The creases of the palm and the insides of the joints deepen as the hand closes. The oval folds over a knuckle are pulled smooth, and the tendons sink between the rising knuckles.
 
+From `standard` up, the skin over a bent joint follows a curve, not the straight line between two points of the base. It is brought up to date with the matrices of the scene, whoever turned the joints, and only when a joint of the hand has moved. A finger keeps its full thickness at its root when it bends.
+
 | Level | Adds | Smallest feature |
 | --- | --- | --- |
 | `low` | Skin colour only | 5 mm |
