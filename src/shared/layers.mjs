@@ -556,7 +556,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   // A narrow skirt gives a little over two thighs side by side, and a wrap
   // opens. A coat leaves room for the skirt beneath it. The coarse level of
   // detail lies as the fine one does.
-  const lap = fine?.lap ?? seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, tuck: !!skirt, give: skirt ? (skirt.data.tails.length ? 1.14 : 1.05) * fullness(skirt.data.cloth, cols) : 1.04, pad: beneathSkirt ? outside === 'outerwear' ? .014 : .010 : 0, stiff: outside === 'outerwear' && !skirt ? .8 : .3,
+  const lap = fine?.lap ?? seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, tuck: !!skirt, round: skirt && +(globalThis.K?.give ?? 1.5), give: skirt ? (skirt.data.tails.length ? 1.14 : 1.05) * fullness(skirt.data.cloth, cols) : 1.04, pad: beneathSkirt ? outside === 'outerwear' ? .014 : .010 : 0, stiff: outside === 'outerwear' && !skirt ? .8 : .3,
     parted: j => closed && Math.hypot(...[0, 1, 2].map(a => pattern[3 * (j % cols === cols - 1 ? j + 1 - cols : j + 1) + a] - pattern[3 * j + a])) > .045 },
   limbsOf(innerSurface([...new Set([...worn, ...figure.lod[level].filter(m => isSkin(m) || m.material.name === 'Garment_feet')])], cloth.bottom - .46, belt + blend[1], cut, isArm, true), cut, skeleton), above?.over);
   // Both nets have the same columns, and their rows divide the same lengths.
@@ -1068,8 +1068,8 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
       if (lapped[i] || lapped[j]) pairs.set(Math.min(i, j) * count + Math.max(i, j), [i, j]);
     }
     const seams = Int32Array.from([...pairs.values()].flat());
-    return ({ at, joints }) => {
-      const left = lap.beneathRoof(at, above.over(at, joints));
+    return ({ at }) => {
+      const left = lap.beneathRoof(at);
       for (let i = 0; i < count; i++) {
         room[i] = left(placed[3 * i], placed[3 * i + 1], placed[3 * i + 2], way) - spare;
         out.set(way, 3 * i);
