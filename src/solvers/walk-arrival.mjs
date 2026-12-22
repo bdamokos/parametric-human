@@ -20,7 +20,7 @@ const HIPS = [4.2, .8], ARMS = [4.9, .42], CHEST = [6.4, .3], TRUNK = [5.4, .42]
 
 // People put the last foot down with the hips still a hand's breadth behind
 // the mark and a quarter of their speed left, and spend a second closing in.
-const BEHIND = .29, CLOSING = .62;
+const BEHIND = .29, CLOSING = .59, LAST_STROKE = .62;
 export function planArrival({ steps, knots, legLength, goal }) {
   const close = steps.at(-1), before = knots.at(-2), last = knots.at(-1), time = Math.sqrt(legLength / .82);
   const start = close.start, feet = last.time, end = feet + 1.4 * time;
@@ -42,6 +42,8 @@ export function planArrival({ steps, knots, legLength, goal }) {
       if (late && a && b && knots.length + i > 0) k.velocity = b.center.clone().sub(a.center).multiplyScalar((i === -2 ? 1.08 : 1) / (b.time - a.time));
     }
   }
+  // The arms swing with the speed, so the last stroke is a short one.
+  if (step?.kind === 'walk') before.swing = (before.swing ?? 1) * LAST_STROKE;
   last.center = near;
   last.velocity = velocity.clone();
   // Radians the trunk leans back to brake, more from a fast walk.

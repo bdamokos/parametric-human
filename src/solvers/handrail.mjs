@@ -71,7 +71,7 @@ export function planHandrail({ skeleton, route, points, radius = .02, side } = {
     return reach(i, to) < .965 ? to : null;
   };
   // Let go beside the hip, at arm's length, or with the arm folded up.
-  const tired = (i, s) => forward * (beside(i) - s) > .15 * length || reach(i, s) > .975 || reach(i, s) < .43;
+  const tired = (i, s) => forward * (beside(i) - s) > .02 * length || reach(i, s) > .975 || reach(i, s) < .43;
   // How the hand lies on the rail: the slant and roll a wrist can keep longest.
   const settle = (from, s) => {
     let end = from;
