@@ -2,7 +2,7 @@
 
 | Command | When | What it runs |
 | --- | --- | --- |
-| `npm test` | while you work | every quick check that needs no built base, in about a minute; seconds when little changed |
+| `npm test` | while you work | quick checks that need no built base, in under a minute; seconds when little changed |
 | `npm run test:changed` | before you hand work over | what your edit can break, the most telling tests first, for up to five minutes |
 | `npm run test:all` | before a merge to `main` and before a release | everything that has not already passed on the same code |
 
@@ -16,6 +16,7 @@ Each test file runs with a small recorder. It notes the functions that ran, the 
 - Failures are never kept. Neither are tests that start another process or import a module by a computed name.
 - All exported modules are loaded first, so a broken one stops the run.
 - `--fresh` ignores earlier passes. Use it for a release.
+- `node scripts/test.mjs audit` checks the bookkeeping itself. It repeats the tests that would be skipped, with every function throwing that their earlier pass did not enter. They must still pass.
 
 Passes are stored in `~/.cache/parametric-human-tests` and shared by all checkouts on the machine. `HUMAN_TEST_CACHE` moves them. Deleting the folder is safe.
 
@@ -23,7 +24,7 @@ This relies on modules without side effects, as `package.json` promises: a modul
 
 ## What `test:changed` tells you
 
-It takes the changed functions and constants, rarest first, and runs the cheapest test for each. Then it runs whatever covers most for its time. At the end it lists
+It takes the changed functions and constants, rarest first, and runs the cheapest test for each. Then come the tests that use most of the changed modules for their time. At the end it lists
 
 - changed functions that no test entered: write a check, or say why none is needed;
 - affected tests that did not fit into the time. `--minutes 10` gives it more.
@@ -32,7 +33,9 @@ It takes the changed functions and constants, rarest first, and runs the cheapes
 
 `npm run test:all -- --shards 8 --via ./run-shard` starts `./run-shard <folder>` eight times. The script runs `node scripts/test.mjs run <folder>` on the same commit wherever it likes and brings `results.gz` back into the folder. Tests that measure time always run here, alone, after the rest. One of those that fails gets a second try, and the summary says so.
 
-`--record` updates `tests/timings.json`, which holds the seconds and memory of each file and its slow tests. It decides the split and what `npm test` leaves out. The full run lists files that have grown by more than 30 seconds.
+`npm run test:all -- --record` updates `tests/timings.json`, which holds the seconds and memory of each file and its slow tests. It decides the split. The full run also lists files that have grown by more than 30 seconds and by half.
+
+`npm test` has the tests under half a second and, of the others, those that enter the most new functions for their time. `npm test -- --fresh --record` chooses them again. A new test belongs to `npm test` until timings say it is slow.
 
 ## Writing a test
 
