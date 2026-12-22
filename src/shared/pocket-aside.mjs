@@ -31,8 +31,8 @@ export const reachable = (figure, pocket) => coversOf(figure, pocket)
   .every(({ open, belt, length }) => open || lowest(pocket) + .05 - (belt - length) < most);
 
 const tau = 2 * PI, columns = 180, rowsPer = .01;
-export function asideCloth({ mesh, faces, belt, length, centre, open, quarters }, way, { origin, points }) {
-  const { position, normal } = mesh.geometry.attributes, base = position.array.slice(), { array: index } = mesh.geometry.userData.sewnIndex ?? mesh.geometry.index;
+export function asideCloth({ mesh, faces, belt, length, centre, open, quarters }, way, { origin, points }, cut) {
+  const { position, normal } = mesh.geometry.attributes, base = cut.get(mesh), { array: index } = mesh.geometry.userData.sewnIndex ?? mesh.geometry.index;
   const count = position.count, angle = new Float32Array(count), radius = new Float32Array(count), front = new Int8Array(count);
   for (let i = 0; i < count; i++) {
     const x = way * base[3 * i], z = base[3 * i + 2] - centre;
@@ -76,7 +76,8 @@ export function asideCloth({ mesh, faces, belt, length, centre, open, quarters }
   }
   wrist = near ? .4 * wrist / near + .6 * rear : 0;
 
-  const moved = base.slice(), hook = origin.y + .012, drop = max(.03, belt - hook), last = min(PI - .1, rear + 1.75);
+  // How much of the way each stitch goes along with the wrist, not the leg.
+  const held = new Float32Array(count), moved = base.slice(), hook = origin.y + .012, drop = max(.03, belt - hook), last = min(PI - .1, rear + 1.75);
   // The edge starts where the fronts part.
   const sweep = max(0, rear - .10);
   function swept(i) {
@@ -88,6 +89,7 @@ export function asideCloth({ mesh, faces, belt, length, centre, open, quarters }
     const to = a + far * s, tight = 1 - s * sweep * 1.5 * sqrt(1 - u) / last;
     // The cloth that this gathers stands up in folds, flat under the wrist.
     const full = .011 * min(1, sqrt(max(0, 1 / max(.2, tight) - 1))) * (1 - .6 * bell((h - drop) / .05) * bell((to - rear) / .3));
+    held[i] = s * min(1, 1.6 * (1 - u));
     // Room for the edge of the pocket beneath.
     const fold = full * (.5 - .5 * cos(tau * a / .34)) + .006 * s * bell((to - rear) / .5);
     return [to, belt - h, radius[i] - face(a, y) + fold];
@@ -96,6 +98,7 @@ export function asideCloth({ mesh, faces, belt, length, centre, open, quarters }
     const a = angle[i], y = base[3 * i + 1], v = clamp((belt - y) / length, 0, 1);
     const share = bell((a - wrist) / .62), lift = max(0, origin.y + .058 - (belt - length)) * share;
     if (!v || lift < 1e-4) return;
+    held[i] = share * v;
     const t = v ** 1.4, ridges = .5 - .5 * cos(tau * 2.5 * v);
     return [a, y + lift * t, radius[i] - face(a, y) + .16 * lift * ridges * smoothstep(v, 0, .3)];
   }
@@ -114,11 +117,13 @@ export function asideCloth({ mesh, faces, belt, length, centre, open, quarters }
     ids.push(k);
     for (let c = 0; c < 3; c++) { shift.push(moved[k + c] - base[k + c]); tilt.push(after[k + c] - before[k + c]); }
   }
-  const at = Uint32Array.from(ids), by = Float32Array.from(shift), turn = Float32Array.from(tilt);
+  const at = Uint32Array.from(ids), by = Float32Array.from(shift), turn = Float32Array.from(tilt), hold = Float32Array.from(ids, k => held[k / 3]);
   const saved = new Float32Array(by.length), shaded = new Float32Array(by.length);
   let laid = false;
   return {
-    lay() {
+    mesh, at, by,
+    // `wrist` is how far the wrist has gone from its place in the pattern.
+    lay(wrist) {
       if (laid) return;
       laid = true;
       const p = position.array, l = normal.array;
@@ -126,7 +131,10 @@ export function asideCloth({ mesh, faces, belt, length, centre, open, quarters }
         const i = at[n];
         saved[k] = p[i]; saved[k + 1] = p[i + 1]; saved[k + 2] = p[i + 2];
         shaded[k] = l[i]; shaded[k + 1] = l[i + 1]; shaded[k + 2] = l[i + 2];
-        p[i] += by[k]; p[i + 1] += by[k + 1]; p[i + 2] += by[k + 2];
+        const h = hold[n], own = 1 - h;
+        p[i] = base[i] + own * (p[i] - base[i]) + by[k] + h * wrist.x;
+        p[i + 1] = base[i + 1] + own * (p[i + 1] - base[i + 1]) + by[k + 1] + h * wrist.y;
+        p[i + 2] = base[i + 2] + own * (p[i + 2] - base[i + 2]) + by[k + 2] + h * wrist.z;
         const x = l[i] + turn[k], y = l[i + 1] + turn[k + 1], z = l[i + 2] + turn[k + 2], s = 1 / (sqrt(x * x + y * y + z * z) || 1);
         l[i] = s * x; l[i + 1] = s * y; l[i + 2] = s * z;
       }

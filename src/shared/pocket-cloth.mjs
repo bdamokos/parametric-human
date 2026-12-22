@@ -62,8 +62,8 @@ function shellMap(shells, chart, box) {
   const step = .012, cols = ceil((box.right - box.left) / step), rows = ceil((box.top - box.low) / step), cells = Array.from({ length: cols * rows }, () => []);
   const total = shells.reduce((sum, { mesh }) => sum + mesh.geometry.attributes.position.count, 0);
   const places = new Float64Array(3 * total).fill(NaN), at = [0, 0, 0], corners = [];
-  for (const { mesh, faces, base, apart } of shells) {
-    const p = mesh.geometry.attributes.position.array, index = allFaces(mesh.geometry).array;
+  for (const { mesh, faces, base, apart, pattern: p } of shells) {
+    const index = allFaces(mesh.geometry).array;
     const place = i => {
       const k = 3 * (base + i);
       if (Number.isNaN(places[k])) places.set(chart.to(p[3 * i], p[3 * i + 1], p[3 * i + 2], at), k);
@@ -349,13 +349,13 @@ export function faceNormals(points, faces, count) {
 
 // One pocket at one level of detail: its finer piece of cloth and the shape a
 // hand gives it.
-export function pocketCloth(figure, pocket) {
+export function pocketCloth(figure, pocket, cut) {
   const { level, lining, tucked } = pocket, chart = chartOf(pocket);
   let total = 0;
   const shells = pocket.shells.map(({ mesh, faces, apart }) => {
-    const { attributes } = mesh.geometry, base = total;
+    const { attributes } = mesh.geometry, base = total, pattern = cut.get(mesh) ?? attributes.position.array.slice();
     total += attributes.position.count;
-    return { mesh, faces, apart, base, attributes };
+    return { mesh, faces, apart, base, attributes, pattern };
   });
   const shellOf = id => shells.findLast(({ base }) => id >= base), of = (id, name, c) => {
     const { base, attributes } = shellOf(id);
@@ -485,12 +485,12 @@ export function pocketCloth(figure, pocket) {
   // shell itself goes a little deeper, out of sight.
   const { places } = shell, riders = [];
   const reachS = [box.left + 1.2 * step, box.right - 1.2 * step], reachY = [box.low + 1.2 * step, box.top - 1.2 * step];
-  shells.forEach(({ mesh, faces, apart, base, attributes: { position } }, m) => {
+  shells.forEach(({ mesh, faces, apart, base, pattern: p }, m) => {
     const sewn = new Set(allFaces(mesh.geometry).array.subarray(0, faces));
-    for (let i = 0; i < position.count; i++) {
+    for (let i = 0; i < p.length / 3; i++) {
       if (apart?.(i)) continue;
       const id = base + i, own = sewn.has(i);
-      if (!own) places.set(chart.to(position.getX(i), position.getY(i), position.getZ(i), turn), 3 * id);
+      if (!own) places.set(chart.to(p[3 * i], p[3 * i + 1], p[3 * i + 2], turn), 3 * id);
       const s = places[3 * id], y = places[3 * id + 1];
       if (!(s > reachS[0] && s < reachS[1] && y > reachY[0] && y < reachY[1])) continue;
       // A thing on the far side of the body has the same place on the map.
@@ -674,14 +674,14 @@ export function pocketCloth(figure, pocket) {
       let h = 0;
       for (let k = 0; k < 3; k++) h += mix[3 * n + k] * height[span[3 * n + k]];
       // Coarser trims cut the corner of a bulge.
-      h += !own ? .06 * max(0, h) : hidden ? -.0012 : 0;
+      h += own ? hidden ? -.0012 : 0 : h > 0 ? .06 * h : -.005 * min(1, -h / .003);
       if (flap) h -= .016;
       chart.out(s, v).multiplyScalar(h).toArray(rise, 3 * n);
     });
     const bent = new Float32Array(3 * count), base = new Float32Array(3 * count);
     vertices.forEach(({ part, i, inset, lined }, k) => {
       const { s } = part.points[i], h = (lined ? min(0, heights[1][i]) : heights[part === front ? 1 : 0][i]) + tuck(part, i);
-      const rest = arrays()[from[k]];
+      const rest = shells[from[k]].pattern;
       chart.out(s, v);
       for (let c = 0; c < 3; c++) {
         let at = 0;

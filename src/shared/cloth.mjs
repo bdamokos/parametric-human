@@ -168,7 +168,7 @@ export function registerMotion(figure, clothes) {
       for (const hook of clothes) hook.drape?.(figure.state, level);
       state.pockets?.lay(level);
     }
-    layers.settle(level);
+    layers.settle(level, undefined, state.pockets?.part(level));
     state.pockets?.show(level);
     return level;
   }

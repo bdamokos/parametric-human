@@ -1302,7 +1302,7 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
       if (settled[level]) return;
       if (!settled.includes(true)) first = level;
       settled[level] = true;
-      const key = level + (part ? '-parted' : '');
+      const key = level + (part ? '-parted' + (part.key ?? '') : '');
       cast(level);
       const skirt = skirtOn(level);
       if (skirt && !swinging) {

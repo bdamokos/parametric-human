@@ -88,6 +88,7 @@ function restThumb(model, values, gaps) {
 export function createPocketHands(figure, options = {}) {
   const state = motionStates.get(figure), { skeleton } = figure;
   if (!state) throw new TypeError('Expected an assembled figure');
+  const { cut } = state.layers;
   const wanted = { left: null, right: null }, asides = new Map(), cloths = new Map(), plans = new Map(), rig = rigFor(skeleton);
   let written = null;
 
@@ -104,7 +105,7 @@ export function createPocketHands(figure, options = {}) {
 
   function clothFor(pocket, level) {
     const own = pocketsOf(figure).find(p => p.side === pocket.side && p.name === pocket.name && p.level === level);
-    if (!cloths.has(own)) cloths.set(own, pocketCloth(figure, own));
+    if (!cloths.has(own)) cloths.set(own, pocketCloth(figure, own, cut));
     return cloths.get(own);
   }
 
@@ -238,11 +239,18 @@ export function createPocketHands(figure, options = {}) {
     return { forward, facing: rotation(Y, Math.atan2(forward.x, forward.z)) };
   }
 
+  // How far the wrist has gone from its place in the pattern of the pelvis.
+  const stray = new Vector3(), pelvis = skeleton.bones.indexOf(figure.bones.pelvis);
+  function strayed({ origin, carried }) {
+    stray.copy(origin).applyMatrix4(carry(carried).matrix);
+    return stray.applyMatrix4(m.multiplyMatrices(figure.bones.pelvis.matrixWorld, skeleton.boneInverses[pelvis]).invert()).sub(origin);
+  }
+
   // The clothes that hang over a pocket, out of the way of the arm. They wait
   // until the hand is most of the way in.
   function asideFor(side, spec, level) {
     const plan = place(side, { ...spec, depth: 1 }), key = plan.key + level;
-    if (!asides.has(key)) asides.set(key, coversOf(figure, { ...spec.pocket, level }).map(cover => asideCloth(cover, side === 'left' ? 1 : -1, plan)));
+    if (!asides.has(key)) asides.set(key, coversOf(figure, { ...spec.pocket, level }).map(cover => asideCloth(cover, side === 'left' ? 1 : -1, plan, cut)));
     return asides.get(key);
   }
 
@@ -252,7 +260,7 @@ export function createPocketHands(figure, options = {}) {
     lay(level) {
       const within = new Map();
       for (const { side, spec } of active) {
-        for (const cloth of asideFor(side, spec, level)) cloth.lay();
+        for (const cloth of asideFor(side, spec, level)) cloth.lay(strayed(place(side, spec)));
         const cloth = clothFor(spec.pocket, level);
         within.set(cloth, [...within.get(cloth) ?? [], place(side, spec)]);
       }
@@ -261,6 +269,21 @@ export function createPocketHands(figure, options = {}) {
         if (cloth.holds !== holds) { cloth.shape(plans); cloth.holds = holds; }
         cloth.lay();
       }
+    },
+    // The pattern of what hangs over the pockets, with its fronts parted.
+    part(level) {
+      const all = active.flatMap(({ side, spec }) => asideFor(side, spec, level));
+      if (!all.length) return null;
+      const key = active.map(({ side, spec }) => side + spec.pocket.name + spec.thumb).join();
+      return Object.assign(cut => {
+        const parted = new Map(cut);
+        for (const { mesh, at, by } of all) {
+          const shape = parted.get(mesh).slice();
+          at.forEach((i, n) => { for (let c = 0; c < 3; c++) shape[i + c] += by[3 * n + c]; });
+          parted.set(mesh, shape);
+        }
+        return parted;
+      }, { key });
     },
     show(level) { for (const { spec } of active) clothFor(spec.pocket, level).show(); },
     hide() { for (const cloth of cloths.values()) cloth.hide(); },
