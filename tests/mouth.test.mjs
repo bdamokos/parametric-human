@@ -2,11 +2,10 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { articulate, FACIAL_EMOTIONS, planFacialExpression, sampleFacialExpression, VISEMES } from 'parametric-human/solvers';
-import { depth, distance, surface } from './support/mouth.mjs';
+import { band, body, depth, distance, named, seen, surface } from './support/mouth.mjs';
 
 test('fifteen speech shapes use contract targets and blend over an expression', () => {
   assert.equal(Object.keys(VISEMES).length, 15);
@@ -24,47 +23,6 @@ test('fifteen speech shapes use contract targets and blend over an expression', 
 
 const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : [];
-const named = (human, name) => human.lod.flat().find(mesh => mesh.name === name);
-const body = (human, level = 0) => human.lod[level].find(mesh => mesh.material.name === 'Human_skin');
-
-// Vertices of the skin by their distance in mm from the line between the lips.
-function band(human, low, high, lower, level = 0) {
-  const mesh = body(human, level), { uv1 } = mesh.geometry.attributes, out = [];
-  for (let i = 0; i < uv1.count; i++) {
-    const u = 4 * uv1.getX(i) - 2, v = 2 - 4 * uv1.getY(i), d = 60 * (Math.hypot(u, v) - 1);
-    if (d < low || d > high || (lower !== undefined && lower !== v < 0)) continue;
-    out.push(mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
-  }
-  return out;
-}
-
-// Names of the surfaces that show around the mouth from three sides, by more
-// than half a square millimetre up close or one from further away.
-function seen(human, level) {
-  const skin = body(human, level), found = new Set();
-  const seam = band(human, -1.2, 1.2, undefined, level).map(p => p.y), low = Math.min(...seam) - .012, high = Math.max(...seam) + .012;
-  const parts = human.lod[level].filter(m => /_(body|teeth|gums|tongue|throat|mouth)$/.test(m.name)).map(mesh => ({ mesh, ...surface(mesh) }));
-  for (const yaw of [-35, 0, 35].map(d => d * Math.PI / 180)) {
-    const cells = new Map(), c = Math.cos(yaw), s = Math.sin(yaw);
-    for (const { mesh, faces } of parts) for (const face of faces) {
-      if (face.every(p => p.y < low) || face.every(p => p.y > high) || face[0].z < 0) continue;
-      const [a, b, d] = face.map(p => [(c * p.x - s * p.z) * 2500, p.y * 2500, s * p.x + c * p.z]);
-      const area = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
-      if (Math.abs(area) < 1e-9) continue;
-      for (let y = Math.ceil(Math.max(low * 2500, Math.min(a[1], b[1], d[1]))); y <= Math.min(high * 2500, Math.max(a[1], b[1], d[1])); y++) {
-        for (let x = Math.ceil(Math.min(a[0], b[0], d[0])); x <= Math.max(a[0], b[0], d[0]); x++) {
-          const u = ((x - a[0]) * (d[1] - a[1]) - (y - a[1]) * (d[0] - a[0])) / area, v = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / area;
-          if (u < 0 || v < 0 || u + v > 1) continue;
-          const z = a[2] + u * (b[2] - a[2]) + v * (d[2] - a[2]), key = x * 65536 + y, top = cells.get(key);
-          if (!top || z > top.z) cells.set(key, { z, name: mesh === skin ? 'skin' : mesh.name });
-        }
-      }
-    }
-    const area = {};
-    for (const { name } of cells.values()) if ((area[name] = (area[name] ?? 0) + .16) >= (level ? 1 : .5)) found.add(name);
-  }
-  return [...found];
-}
 
 const faces = [
   {}, { build: 'soft' }, { age: 'middle_age' }, { morphs: { face_narrow: 1 } },
@@ -151,7 +109,7 @@ for (const file of files) {
     assert.ok(Math.min(...travel({ expr_cheek_suck: 1 }).filter((_, i) => rest[i].x > .03).map(d => d.x)) < -5);
     assert.ok(Math.max(...travel({ expr_lip_funnel: 1 }).filter((_, i) => Math.abs(rest[i].x) < .006).map(d => d.z)) > 4);
     const drop = Math.min(...travel({ expr_lower_lip_depress: 1 }).map(d => d.y));
-    assert.ok(drop < -4.5 && human.bones.jaw.quaternion.angleTo(human.bones.jaw.quaternion.clone().identity()) >= 0);
+    assert.ok(drop < -4.5, 'lower lip ' + drop);
     assert.equal(human.mouth.jaw, 0);
     human.dispose();
   });

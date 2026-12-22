@@ -14,6 +14,7 @@ const K = ROWS.length, REACH = 60, SPAN = 60;
 export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
 const SKIN = .25;   // Clearance to the teeth.
 const PRESS = [.25, 1.2]; // Closed lips overlap by this much at each level of detail.
+const FIRM = .7;   // A sealing lip presses this much harder.
 const CLING = 1.1;  // Moist lips part only beyond this gap.
 const STRETCH = 15; // The longest gap that lips can close.
 const UPPER_SHARE = .3;
@@ -205,7 +206,8 @@ export function solveLips(level, weights, jaw, maps) {
     const [a, h] = maps.upper.rim.at(profile[crest]);
     if (!(h < 9)) continue;
     held[j] = smooth(.05, .6, tuck) * smooth(1, .72, abs(cos(PI * (j + .5) / COLUMNS)));
-    back[j] = held[j] * min(8, max(-2, a + .3 - profile[crest + 1]));
+    // Only the front teeth bite. Towards the corners the lip stays outside.
+    back[j] = held[j] * smooth(15, 5, abs(profile[crest])) * min(5, max(-2, a + .3 - profile[crest + 1]));
     up[1][j] = held[j] * min(9, h + .1 - profile[crest + 2]);
   }
   for (let j = 0; j < COLUMNS; j++) for (const side of [0, 1]) {
@@ -237,7 +239,7 @@ export function solveLips(level, weights, jaw, maps) {
   }
   const close = new Array(COLUMNS);
   for (let j = 0; j < COLUMNS; j++) {
-    const gap = gapAt(level, j) + level.fit[j];
+    const gap = gapAt(level, j) + level.fit[j] + FIRM * seal;
     let left = gap < 0 ? 0 : gap * smooth(.25 * CLING, CLING, gap);
     if (seal) left = max(left - seal * STRETCH, left * (1 - seal));
     close[j] = gap - left;
