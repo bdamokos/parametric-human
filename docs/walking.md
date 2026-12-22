@@ -78,6 +78,30 @@ Every walk varies a little from step to step. `seed` picks the variation, `varia
 
 The step before the last is shorter, the trunk leans back into the braking foot while the hips sink behind it, the other foot closes in, and the hips roll a few millimetres past their final place and settle. `route.duration` includes the settling, about 1.4 s after the last footfall. `route.arrival.feet` is the second at which the last foot lands. [Hand over to idle motion](life.md#arrive-and-stand) at `route.duration`.
 
+## A hand on the rail
+
+```js
+import { planHandrail, evaluateHandrail } from 'parametric-human/solvers';
+
+// Rail beside the stairs above: centre line from start to end, in metres.
+const rail = planHandrail({
+  skeleton: human.skeleton, route, radius: .02,
+  points: [[.36, .9, .65], [.36, 1.07, 1], [.36, 1.75, 2.16], [.36, 1.75, 2.56]],
+});
+
+// In your render loop, straight after evaluateLocomotionPose:
+evaluateHandrail(human.skeleton, rail, seconds);
+```
+
+The hand reaches ahead for the rail, stays fixed on it while the body passes, lets go beside the hip and takes the next hold. The fingers close until they touch the rail. At the end the hand goes back to its swing. The feet, trunk and other arm are untouched.
+
+- `points` are two or more corners of the centre line. Plan the walk 0.35 to 0.5 m beside it. Any closer and the arm has to fold up to pass. `radius` runs from 0.01 to 0.04 m.
+- `side` picks `'left'` or `'right'`. By default the hand nearer the rail takes it.
+- `rail.holds` lists each hold with `s`, metres along the rail, and `from` and `until` in seconds. It is empty when the rail is out of reach.
+- `evaluateHandrail` returns `hold`, the number of the current hold or `null` while the hand moves, and `miss`, the distance in metres between wrist and target.
+
+The rail does not change the steps, and `assessRoute` takes no weight off the legs for it.
+
 ## What a route asks
 
 `assessRoute(skeleton, route, { mass, load, references })` measures each step of a planned walk. `mass` is the body mass and `load` what the person carries, in kilograms.
@@ -125,7 +149,7 @@ Values in bold lie outside one standard deviation. The recorded people have legs
 
 ## Cost
 
-Measured on an Intel Core Ultra 9 185H. A 5 m level walk plans in under 1 ms, a slope in about 50 ms, stairs in 130 ms and cobbles in 190 ms. The first pose on uneven ground adds about 100 ms, once per route. After that a pose takes 0.2 ms at any second of the walk. Plan ahead of time, or in a worker, where `planFootsteps` takes `legLength` in place of `skeleton`. The solver moves the skeleton, so every level of detail and every garment follows the same steps.
+Measured on an Intel Core Ultra 9 185H. A 5 m level walk plans in under 1 ms, a slope in about 50 ms, stairs in 130 ms and cobbles in 190 ms. The first pose on uneven ground adds about 100 ms, once per route. After that a pose takes 0.2 ms at any second of the walk. A rail takes 150 to 350 ms to plan. Plan ahead of time, or in a worker, where `planFootsteps` takes `legLength` in place of `skeleton`. The solver moves the skeleton, so every level of detail and every garment follows the same steps.
 
 ## Sources
 

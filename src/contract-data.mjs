@@ -563,6 +563,8 @@ export default {
       "assessRoute",
       "ROUTE_REFERENCES",
       "typicalWalker",
+      "planHandrail",
+      "evaluateHandrail",
       "plateauSpeed",
       "planFacialExpression",
       "sampleFacialExpression",
