@@ -45,7 +45,7 @@ export const HANDSHAPES = {
 };
 export const LETTERS = {
   A: { lead: FINGERS, angles: merge(closed, cupped(5, 14), { thumb: { abduct: 0, flex: 8, roll: 4, mcp: 0, ip: 0 } }),
-    contacts: [{ a: 'thumb.pad', b: 'index.middle.radial', slide: .3, face: .5 }] },
+    contacts: [{ a: 'thumb.pad', b: 'index.middle.radial', slide: .3, face: 1.5 }] },
   F: { angles: merge(four(finger(56, 48, 20, 4), finger(4, 6, 3, 2), finger(0, 4, 2, -9), finger(-2, 4, 2, -21)),
     { thumb: { abduct: 32, flex: 16, roll: 48, mcp: 14, ip: 16 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', face: 1 }] },
   O: { angles: merge(four(finger(46, 48, 28, 0), finger(50, 48, 28, 0), finger(52, 48, 28, 0), finger(54, 46, 28, 0)), cupped(5, 14),
