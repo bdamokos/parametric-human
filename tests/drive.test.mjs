@@ -176,8 +176,8 @@ function gaps(human, plan, state) {
   return out;
 }
 
-test('hands stay on the control, on both bases and at the extremes of build', { skip: !folder && 'set HUMAN_BASES' }, async t => {
-  for (const file of bases) for (const [identity, names] of pairs[file.replace('.glb', '')] ?? []) await t.test(`${file} ${JSON.stringify(identity)}`, async () => {
+for (const file of bases) test(`hands stay on the control at the extremes of build, ${file}`, { skip: !folder && 'set HUMAN_BASES' }, async t => {
+  for (const [identity, names] of pairs[file.replace('.glb', '')] ?? []) await t.test(JSON.stringify(identity), async () => {
     const human = assembleHuman(await loadHuman(join(folder, file)), identity);
     for (const name of names) {
       const plan = plans[name], driver = fitDriver(human, plan);
