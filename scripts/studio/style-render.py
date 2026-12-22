@@ -342,6 +342,15 @@ def face_groom(frame):
                         if dist >= gap - 1e-6:
                             break
                         points[j] += np.array(forward)*(gap-dist+.00002)
+            # The lip of the lid is sharper than the spacing of the knots.
+            # Lift the next knot until the span before it passes in front.
+            for j in range(0 if brow else 6):
+                for _ in range(4):
+                    span = points[j] + (points[j+1]-points[j])*np.array([[.25], [.5], [.75]])
+                    dist = min(obstacles.find_nearest(p)[3] for p in span)
+                    if dist >= widths[j] + .00003:
+                        break
+                    points[j+1:] += np.array(forward)*(widths[j] + .00005 - dist)
         tone = colours[index] * np.where(fine[:, None], 1.24, 1)
         # A lid fold or a very close frame can still obstruct a proposed
         # hair between knots. Only plant complete, unobstructed strands.
