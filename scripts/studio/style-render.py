@@ -378,16 +378,13 @@ def strand_material(name, roughness):
     hair.model, hair.parametrization = 'CHIANG', 'COLOR'
     hair.inputs['Roughness'].default_value = .62*roughness
     hair.inputs['Radial Roughness'].default_value = roughness
-    hair.inputs['Coat'].default_value = .1
+    hair.inputs['Coat'].default_value = 0
     hair.inputs['IOR'].default_value = 1.55
     hair.inputs['Random Roughness'].default_value = .2
     link(info.outputs['Random'], hair.inputs['Random'])
     # The colour of a strand is that of the lock seen from outside. Light
-    # crosses many strands on its way out, so each absorbs less than the lock.
-    single = nodes.new('ShaderNodeGamma')
-    single.inputs['Gamma'].default_value = 1.5
-    link(tint.outputs['Color'], single.inputs['Color'])
-    link(single.outputs['Color'], hair.inputs['Color'])
+    # crosses many strands on its way out, which the node allows for.
+    link(tint.outputs['Color'], hair.inputs['Color'])
     link(hair.outputs['BSDF'], nodes.new('ShaderNodeOutputMaterial').inputs['Surface'])
     return m
 
@@ -451,7 +448,7 @@ def fibre_material(name, rgb):
         hair.model, hair.parametrization = 'CHIANG', 'COLOR'
         hair.inputs['Roughness'].default_value = .26
         hair.inputs['Radial Roughness'].default_value = .42
-        hair.inputs['Coat'].default_value = .12
+        hair.inputs['Coat'].default_value = 02
         hair.inputs['IOR'].default_value = 1.55
         hair.inputs['Random Roughness'].default_value = .22
         link(info.outputs['Random'], hair.inputs['Random'])

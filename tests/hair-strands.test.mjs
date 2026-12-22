@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Group, Vector3 } from 'three';
 import { assembleHuman, hairStrands } from 'parametric-human';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -50,5 +50,37 @@ test('a limit keeps fewer, thicker strands', () => {
   const full = hairStrands(human), few = hairStrands(human, { limit: 20000 });
   assert.ok(few.counts.length < .3 * full.counts.length);
   assert.ok(mean(few.radius) > 1.15 * mean(full.radius));
+  human.dispose();
+});
+
+test('the limit and the spacing hold for every kind of hair, follicles included', () => {
+  const base = syntheticHuman();
+  for (const id of ['bob', 'long_curls', 'locs', 'afro', 'buzz']) {
+    const human = assembleHuman(base, { hair: id });
+    for (const limit of [1000, 30000]) {
+      const n = hairStrands(human, { limit }).counts.length;
+      assert.ok(n <= limit && n > .85 * limit, id + ' has ' + n + ' strands for a limit of ' + limit);
+    }
+    for (const spacing of [.007, .003]) {
+      const { points, counts } = hairStrands(human, { limit: 4000, spacing });
+      let most = 0, at = 0;
+      for (const n of counts) {
+        for (let i = 3 * at + 3; i < 3 * (at + n); i += 3) most = Math.max(most, Math.hypot(points[i] - points[i - 3], points[i + 1] - points[i - 2], points[i + 2] - points[i - 1]));
+        at += n;
+      }
+      assert.ok(most <= spacing, id + ' has a straight piece of ' + (1e3 * most).toFixed(1) + ' mm for a spacing of ' + 1e3 * spacing);
+    }
+    human.dispose();
+  }
+});
+
+// Three.js updates world matrices when it renders. An exporter may never have.
+test('strands follow a parent that has just moved', () => {
+  const human = assembleHuman(syntheticHuman(), { hair: 'long' }), before = hairStrands(human, { limit: 3000 }), group = new Group();
+  group.add(human.root);
+  group.position.set(2, 0, 0);
+  const after = hairStrands(human, { limit: 3000 });
+  assert.equal(after.points.length, before.points.length);
+  assert.ok(after.points.every((x, i) => Math.abs(x - before.points[i] - (i % 3 ? 0 : 2)) < 1e-5));
   human.dispose();
 });
