@@ -53,7 +53,7 @@ export function timeOf({ draws = 0, vertices = 0, fill = 0, hook = 0 }, device, 
 const average = part => {
   const all = Object.values(costs.items).filter(item => item.part === part), mean = pick => all.reduce((sum, item) => sum + pick(item), 0) / all.length;
   const row = pick => [0, 1].map(k => mean(item => pick(item)[k]));
-  return { light: row(item => item.light), steps: all[0].steps.map((_, i) => row(item => item.steps[i])), hook: mean(item => item.hook) };
+  return { area: mean(item => item.area), light: row(item => item.light), steps: all[0].steps.map((_, i) => row(item => item.steps[i])), hook: mean(item => item.hook) };
 };
 const averages = {}, known = (id, part) => costs.items[id] ?? (averages[part] ??= average(part));
 
@@ -64,12 +64,13 @@ function expected(recipe) {
   return (part, at, coarse, settled) => {
     const { steps, work = {} } = parts.get(part), row = work[steps[at]] ?? {}, list = pieces[part], shine = coarse && part !== 'body' ? costs.light : 1;
     if (part === 'motion') return { hook: row.hook + (at ? Object.entries(pieces).reduce((sum, [kind, ids]) => sum + ids.reduce((more, id) => more + known(id, kind).hook, 0), 0) : 0) };
-    if (!list) return coarse && part !== 'body' ? { fill: (row.fill ?? 0) * shine } : row;
-    const out = { draws: 0, vertices: 0, fill: (row.fill ?? 0) * shine * list.length, hook: 0 };
+    if (!list) return coarse && (part === 'skin' || part === 'eyes') ? { fill: (row.fill ?? 0) * shine } : row;
+    const out = { draws: 0, vertices: 0, fill: 0, hook: 0 };
     for (const id of list) {
-      const { light, steps: each } = known(id, part), [draws, vertices, fit = 0] = coarse ? light : each[Math.min(at, each.length - 1)];
+      const { area, light, steps: each } = known(id, part), [draws, vertices, fit = 0] = coarse ? light : each[Math.min(at, each.length - 1)];
       out.draws += draws;
       out.vertices += vertices;
+      out.fill += (row.fill ?? 0) * area * shine;
       if (settled) out.hook += fit;
     }
     return out;
@@ -114,23 +115,41 @@ export function plan(level = 'live', { recipe, device = costs.device, ceiling = 
   }
   const price = (part, steps = chosen) => timeOf(work(part, steps[part], !steps.body, steps.motion > 0), clock, budget.pixels);
   const spend = steps => Object.keys(steps).reduce((sum, part) => sum + price(part, steps), 0);
-  if (!budget.ms) for (const part in top) chosen[part] = top[part];
-  else for (;;) {
+  if (!budget.ms) Object.assign(chosen, top);
+  else {
+    do buy(); while (swap());
     const spent = spend(chosen);
-    let best;
-    // Light or full meshes comes first, because it changes the price of the rest.
-    for (const part of chosen.body < Math.min(1, top.body) ? ['body'] : Object.keys(top)) if (chosen[part] < top[part]) {
-      const total = spend({ ...chosen, [part]: chosen[part] + 1 }), worth = parts.get(part).gains[chosen[part] + 1] / Math.max(.01, total - spent);
-      if (!best || worth > best.worth) best = { part, total, worth };
+    for (const part in top) for (let at = chosen[part] + 1; at <= top[part]; at++) skipped.push({ part, step: parts.get(part).steps[at], reason: `takes ${(spend({ ...chosen, [part]: at }) - spent).toFixed(1)} ms more, over the budget` });
+  }
+  // The step that adds the most per millisecond comes first.
+  function buy() {
+    const open = new Set(Object.keys(top));
+    for (;;) {
+      const spent = spend(chosen);
+      let best;
+      // Light or full meshes comes first, because it changes the price of the rest.
+      for (const part of open.has('body') && chosen.body < Math.min(1, top.body) ? ['body'] : open) if (chosen[part] < top[part]) {
+        const total = spend({ ...chosen, [part]: chosen[part] + 1 }), worth = parts.get(part).gains[chosen[part] + 1] / Math.max(.01, total - spent);
+        if (!best || worth > best.worth) best = { part, total, worth };
+      }
+      if (!best) return;
+      if (best.total <= budget.ms) chosen[best.part]++;
+      else open.delete(best.part);
     }
-    if (!best) break;
-    if (best.total <= budget.ms) {
-      chosen[best.part]++;
-      continue;
+  }
+  // Small steps can stand in the way of a better one. Give one part back then.
+  function swap() {
+    for (const part in top) if (chosen[part] < top[part]) {
+      const { gains } = parts.get(part), next = chosen[part] + 1;
+      for (const other in top) if (other !== part && !pins[other]) for (let at = chosen[other], lost = 0; at-- > 0;) {
+        lost += parts.get(other).gains[at + 1];
+        if (lost >= gains[next]) break;
+        if (spend({ ...chosen, [part]: next, [other]: at }) > budget.ms) continue;
+        Object.assign(chosen, { [part]: next, [other]: at });
+        return true;
+      }
     }
-    const { steps } = parts.get(best.part);
-    for (let at = chosen[best.part] + 1; at <= top[best.part]; at++) skipped.push({ part: best.part, step: steps[at], reason: `takes ${(spend({ ...chosen, [best.part]: at }) - spent).toFixed(1)} ms more, over the budget` });
-    top[best.part] = chosen[best.part];
+    return false;
   }
   const settled = Object.fromEntries(Object.entries(chosen).map(([part, at]) => [part, parts.get(part).steps[at]]));
   const estimate = Object.fromEntries(Object.keys(chosen).map(part => [part, +price(part).toFixed(2)]));

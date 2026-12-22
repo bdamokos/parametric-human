@@ -68,10 +68,10 @@ export async function measureDevice(renderer) {
   const material = () => keep(new MeshPhysicalMaterial({ map: noise, normalMap: noise, roughnessMap: noise, sheen: .1, depthTest: false }));
   const draw = () => renderer.render(scene, camera);
   const time = async (meshes, times) => {
-    scene.add(...meshes);
+    for (const mesh of meshes) scene.add(mesh);
     draw();
     const ms = await clock(draw, times);
-    scene.remove(...meshes);
+    for (const mesh of meshes) scene.remove(mesh);
     return ms;
   };
   try {

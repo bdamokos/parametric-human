@@ -53,6 +53,16 @@ test('pins hold, limits explain themselves and mistakes are named', () => {
   assert.ok(!('nails' in planLevel('live').parts));
 });
 
+test('a small step gives way when a better one would fit in its place', () => {
+  const undo = [definePart('ribbon', { steps: [{ name: 'none' }, { name: 'silk', work: { hook: 1 }, gain: 1 }] }), definePart('cape', { steps: [{ name: 'none' }, { name: 'velvet', work: { hook: 10 }, gain: 6 }] })];
+  try {
+    const rest = Object.fromEntries(Object.entries(contract.parts).map(([part, steps]) => [part, Object.keys(steps)[0]])), buy = more => planLevel({ ...rest, ms: buy.least + more });
+    buy.least = planLevel({ ...rest, ms: 1e-3 }).estimate.total;
+    assert.deepEqual([5, 10.5, 12].map(more => { const { ribbon, cape } = buy(more).parts; return ribbon + ' ' + cape; }), ['silk none', 'none velvet', 'silk velvet']);
+    assert.match(buy(10.5).skipped.at(-1).reason, /takes 1\.0 ms more/);
+  } finally { for (const back of undo) back(); }
+});
+
 const lunge = { surfaceY: 0, joints: { hip_l: { raise: 40 }, knee_l: { flex: 60 }, shoulder_l: { raise: 60 } } };
 const stride = { surfaceY: 0, joints: { hip_r: { raise: 30 }, knee_r: { flex: 30 }, shoulder_r: { raise: 40 } } };
 const shape = human => human.lod.flat().map(mesh => mesh.geometry.attributes.position.array.slice());
