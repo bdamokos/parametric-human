@@ -20,16 +20,17 @@ function unroll(mesh, cut, { side, elbow, frame }, least = .5) {
   for (let i = 0; i < position.count; i++) {
     p.fromArray(cut, 3 * i).sub(elbow);
     if (p.lengthSq() > .36 ** 2) continue;
-    let turn = 0, influence = 0;
+    let turn = 0, influence = 0, chest = 1;
     for (let j = 0; j < 4; j++) {
       const bone = skinIndex.getComponent(i, j), weight = skinWeight.getComponent(i, j);
       if (bone === lower) turn += weight;
       influence += limb[bone] * weight;
+      if (/^(upper|lower)arm_/.test(bones[bone].name) && limb[bone]) chest -= weight;
     }
     if (influence < least) continue;
     frame(turn, along, across, front);
     const t = p.dot(along), x = p.dot(across), z = p.dot(front);
-    out.push({ i, t, turn, r: hypot(x, z), q: atan2(z, x), influence });
+    out.push({ i, t, turn, r: hypot(x, z), q: atan2(z, x), influence, chest });
   }
   return out;
 }
@@ -267,8 +268,12 @@ export function elbowFit({ mesh, data }, drapes) {
         }
         for (const [k, w, count] of patch.slack) for (let c = 0; c < 3; c++) moves[k + c] += w * (sums[k + c] / count - moves[k + c]);
       }
+      // Under a hanging arm the chest stays as cut, and the arm need not
+      // settle against it again.
+      const still = 1 - smoothstep(degrees, 32, 60);
       for (let j = 0; j < n; j++) {
-        const { i, t } = points[j], k = 3 * i;
+        const { i, t, chest } = points[j], k = 3 * i, move = 1 - still * smoothstep(chest, 0, .3);
+        for (let c = k; c < k + 3; c++) moves[c] *= move;
         store(t > 0 ? 1 : 0, moves[k], moves[k + 1], moves[k + 2], 6 * j);
         for (let c = k; c < k + 3; c++) posed[c] += moves[c];
       }
