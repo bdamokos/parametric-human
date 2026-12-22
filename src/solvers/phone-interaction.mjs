@@ -524,7 +524,8 @@ export function createPhoneInteraction(figure, phone, defaults = {}) {
       const normal = (cameraButton ? X : Z).clone().applyQuaternion(q);
       let local = cameraButton ? phone.cameraButton : phone.screenPoint(tap.u, tap.v);
       if (phone.keypad.length && plan.typing) {
-        const key = k => 3 * (((k % 4) + 4) % 4) + 1 + (both || k % 2 ? signOf(side) : 0);
+        const rows = both ? 3 : 4;
+        const key = k => 3 * (((k % rows) + rows) % rows) + 1 + (both || k % 2 ? signOf(side) : 0);
         const k = Math.floor(tap.beat);
         local = phone.keypad[key(k)].clone().lerp(phone.keypad[key(k + 1)], tap.slide);
       } else if (phone.keypad.length && (camera || options.mode === 'scroll')) {
