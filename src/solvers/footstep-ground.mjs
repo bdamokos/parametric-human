@@ -121,8 +121,8 @@ function carryFoot(foot, step, ends, extra) {
 // One swing. Where something is in the way the foot rises first and travels
 // after. Try a few timings and keep the one that asks for the calmest lift.
 function planSwing(rig, plan, step, prev, frame) {
-  // The first edge gets a generous lift. After two of them the feet know.
-  const fresh = step.edge * (1 - Math.min(prev?.edge ?? 0, plan.steps[plan.steps.indexOf(step) - 2]?.edge ?? 0));
+  // The first edge up gets a generous lift. After two of them the feet know.
+  const fresh = step.edge * (1 - smooth(-step.ledge / (.1 * rig.legLength))) * (1 - Math.min(prev?.edge ?? 0, plan.steps[plan.steps.indexOf(step) - 2]?.edge ?? 0));
   const { side } = step, leg = rig[side], { ground } = plan, scale = rig.legLength / .82, cache = rig.contacts.get(step) ?? {}, { points } = draftSole(leg.under);
   rig.contacts.set(step, cache);
   const settle = time => plantFoot(leg, plan, frame(time).feet[side], step, prev, time).offset;
