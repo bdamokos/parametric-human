@@ -64,7 +64,8 @@ class Tailor:
 
     def neck_section(self, z):
         """Middle, half width and half depth of the neck at one height."""
-        near = self.neck[abs(self.neck[:, 2]-z) < .008*self.size]
+        apart = abs(self.neck[:, 2]-z)
+        near = self.neck[apart < max(.008*self.size, np.sort(apart)[60])]
         lo, hi = near[:, 1].min(), near[:, 1].max()
         return .5*(lo+hi), .5*np.ptp(near[:, 0]), .5*(hi-lo)
 

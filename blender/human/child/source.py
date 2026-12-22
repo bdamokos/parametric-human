@@ -157,17 +157,20 @@ class ChildSource(Source):
         top = d['headHeight']*k
         eye = q[self.groups['helper-l-eye'], 2].mean()
         aim = (d['headHeight']-(d['sittingHeight']-d['eyeHeightSitting'])+.002)*k
-        knots, levels = np.array([-1., 0, eye, top, top+1]), np.array([-1., 0, aim, top, top+1])
+        # The neck reaches down into the collar, to the notch of the breastbone.
+        low = q[head, 2].min()
+        base = min(low, -(d['stature']-d['headHeight']-d['suprasternaleHeight']+.012)*k)
+        knots, levels = np.array([low-1, low, 0, eye, top, top+1]), np.array([base-1, base, 0, aim, top, top+1])
         level = lambda z: monotone(knots, levels, z)
         slope = np.where(abs(q[:, 2]-.5*top) < .75*top, (level(q[:, 2]+.002)-level(q[:, 2]-.002))/.004, 1)
         q[:, 2] = level(q[:, 2])
         # The neck has its own girth.
-        low = smooth(.0, -.035, q[:, 2])
-        ring = head & (abs(q[:, 2]+.045) < .012)
+        down = smooth(.0, -.035, q[:, 2])
+        ring = head & (abs(q[:, 2]-.72*base) < .16*abs(base))
         middle = np.array([0, .5*(q[ring, 1].min()+q[ring, 1].max())])
         a, b = np.ptp(q[ring, 0])/2, np.ptp(q[ring, 1])/2
         girth = np.pi*(3*(a+b)-np.sqrt((3*a+b)*(a+3*b)))
-        slim = 1+low*(d['neckCircumference']*k/girth-1)
+        slim = 1+down*(d['neckCircumference']*k/girth-1)
         q[:, 0] *= slim
         q[:, 1] = middle[1]+(q[:, 1]-middle[1])*slim
         self.neck = np.array([0, middle[1], -.045])
@@ -188,9 +191,9 @@ class ChildSource(Source):
         """The point of the chin: the lowest and foremost skin under the lips."""
         line = np.flatnonzero(skull & (abs(p[:, 0]) < .003))
         lip = p[self.groups['lips'], 2].min()
-        reach = .33*(p[skull, 2].max()-lip)
+        reach = .26*(p[skull, 2].max()-lip)
         line = line[(p[line, 2] < lip) & (p[line, 2] > lip-reach)]
-        return p[line[np.argmax(p[line] @ [0, -.6, -.8])]]
+        return p[line[np.argmax(p[line] @ [0, -.75, -.66])]]
 
     def place(self, head, chin, wrists):
         """Move the head and both hands to where the skeleton has them."""

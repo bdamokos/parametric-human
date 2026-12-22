@@ -26,3 +26,10 @@ export const scenes = {
   'face-10': portrait(ten),
   'face-adult': portrait(adult),
 };
+
+const looks = [['#e2b899', 'french_bob', '#8a6038', 'dress'], ['#cf9d7e', 'textured_crop', '#6b4a32', 'sweatshirt'],
+  ['#8d5b41', 'twin_braids', '#241815', 'hoodie'], ['#b98560', 'side_part', '#2a1d18', 'jacket']];
+scenes.ages = { people: [...['4', '7', '10', '13'].map((base, i) => ({ base, skinHex: looks[i][0], hair: { id: looks[i][1], color: looks[i][2] }, outfit: looks[i][3],
+  pose: stand([-1.12, -.62, -.06, .52][i]) })), { ...adult, pose: stand(1.16) }], centre: [0, .88, 0], height: 2, width: 2000, pixels: 1300 };
+for (const [i, base] of ['4', '7', '10', '13'].entries()) scenes['portrait-' + base] = portrait({ base, skinHex: looks[i][0],
+  hair: { id: looks[i][1], color: looks[i][2] }, outfit: looks[i][3] }, { height: .30 });
