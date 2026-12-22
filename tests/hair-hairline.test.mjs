@@ -24,7 +24,9 @@ const loose = ['bob', 'french_bob', 'wavy_bob', 'lob', 'shag', 'shoulder_layers'
 const covered = {
   ear: loose,
   nape: ['bob', 'french_bob', 'wavy_bob', 'lob', 'shag', 'shoulder_layers', 'curtain_bangs',
-    'long', 'long_straight', 'long_waves', 'long_layers', 'long_fringe', 'curly_bob', 'long_curls'],
+    'long', 'long_straight', 'long_waves', 'long_layers', 'long_fringe', 'curly_bob', 'long_curls',
+    // Clipped down to stubble, which the follicles draw.
+    'textured_crop'],
   brow: ['french_bob', 'shag', 'curtain_bangs'],
 };
 // Partings laid out along a straight course, which the wander bends.
