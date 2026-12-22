@@ -4,10 +4,12 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { bakeAtlas, compress, stopper } from './atlas.mjs';
 import { unwrap } from './charts.mjs';
 import { fitter, follow, freeJoints } from './motion.mjs';
+import { tipsify } from './order.mjs';
 import { createRays } from './rays.mjs';
 import { shell, vertexNormals } from './shell.mjs';
 import { simplify } from './simplify.mjs';
 import { gather } from './soup.mjs';
+import { pastHem, trim } from './trim.mjs';
 
 const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value });
 // Limbs apart, so that arms and legs come out as separate tubes.
@@ -103,7 +105,7 @@ function pinch(weights, source, joints) {
 export function bakePerson(human, { reference = openPose, levels = crowdLevels, clips = {}, size = .008, extra = 8, meshes, name = human.root.name } = {}) {
   const before = human.state?.pose, point = new Vector3();
   human.setPose(reference);
-  const soup = gather(human, meshes), rays = createRays(soup), accept = stopper(soup), { bones } = human.skeleton;
+  const soup = gather(human, meshes), rays = createRays(soup), accept = stopper(soup), past = pastHem(rays, accept), { bones } = human.skeleton;
   const { kept, stand } = reduceJoints(human.skeleton, soup, .012), own = kept.length, limit = own + extra;
   const dense = shell(soup, rays, accept, { size });
   let height = 0, radius = 0;
@@ -155,7 +157,15 @@ export function bakePerson(human, { reference = openPose, levels = crowdLevels, 
   const skin = pinch(weights, all, limit), fit = fitter(rest, skin, count);
 
   const baked = levels.map(({ triangles, texels, reach, samples }, l) => {
-    const light = lights[l] ?? reduce(triangles), around = vertexNormals(light);
+    const whole = lights[l] ?? reduce(triangles), light = trim(whole, past);
+    // Points on a new edge take after both its ends.
+    const blend = (list, size) => {
+      const out = new Float32Array(size * light.position.length / 3);
+      out.set(list);
+      light.parents.forEach(([a, b, s], i) => { for (let k = 0; k < size; k++) out[list.length + size * i + k] = list[size * a + k] * (1 - s) + list[size * b + k] * s; });
+      return out;
+    };
+    const around = blend(vertexNormals(whole), 3), skins = blend(weights, limit);
     const mesh = unwrap(light, texels, t => {
       const [a, b, c] = [0, 1, 2].map(k => 3 * light.index[3 * t + k]), at = k => (light.position[a + k] + light.position[b + k] + light.position[c + k]) / 3;
       return Math.min(2.4, matters(at(0), at(1), at(2)));
@@ -165,7 +175,7 @@ export function bakePerson(human, { reference = openPose, levels = crowdLevels, 
     const atlas = bakeAtlas(mesh, normal, soup, rays, accept, texels, { reach, samples });
     return {
       texels, position: mesh.position, normal: Int8Array.from(normal, v => Math.round(127 * v)), uv: Uint16Array.from(mesh.uv, v => Math.round(65535 * v)),
-      index: Uint16Array.from(mesh.index), ...pinch(weights, mesh.source, limit), surface: Uint8Array.from({ length: 4 * normal.length / 3 }, (_, i) => Math.round(255 * (atlas.surface[i & 3]?.[i >> 2] ?? 0))),
+      index: Uint16Array.from(tipsify(mesh.index, mesh.position.length / 3)), ...pinch(skins, mesh.source, limit), surface: Uint8Array.from({ length: 4 * normal.length / 3 }, (_, i) => Math.round(255 * (atlas.surface[i & 3]?.[i >> 2] ?? 0))),
       ...compress(atlas, texels), charts: mesh.charts, metres: mesh.metres,
     };
   });
@@ -226,5 +236,7 @@ function watch(human, source, bones, inverse, track) {
   });
   for (let f = 0; f < seam; f++) for (const key of ['joints', 'target']) list[f][key].forEach((v, i, to) => { to[i] = v + (list[frames + f][key][i] - v) * (1 - (f + 1) / (seam + 1)); });
   dispose?.();
-  return { duration, loop, speed: travels ? speed : 0, frames: list.slice(0, frames) };
+  // Where the figure stood at the start, how it moved and which way it faced.
+  const place = { origin: [origin.x, origin.z], drift: [drift.x, drift.z], turn: travels ? -Math.atan2(drift.x, drift.z) : 0 };
+  return { duration, loop, speed: travels ? speed : 0, place, frames: list.slice(0, frames) };
 }

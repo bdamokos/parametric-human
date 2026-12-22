@@ -81,13 +81,20 @@ function expose({ solid, dims }, count) {
 }
 
 // Openings that face down, such as a hem, are closed by a lid. Set it back by
-// `depth` cells, so cloth that swings never uncovers it.
+// `depth` cells, so cloth that swings never uncovers it. The cloth around it
+// grows a cell longer, and trim() cuts it off at the true hem.
 function hollow(inside, solid, [nx, ny, nz], depth) {
+  const hem = [];
+  for (let z = 1; z < nz - 1; z++) for (let y = 4; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
+    const at = (z * ny + y) * nx + x;
+    if (solid[at] && !inside[at - nx] && [1, -1, nx * ny, -nx * ny].some(s => inside[at + s] && !solid[at + s] && !inside[at + s - nx])) hem.push(at - nx);
+  }
   for (let z = 1; z < nz - 1; z++) for (let x = 1; x < nx - 1; x++) for (let y = 4; y < ny - 1; y++) {
     let at = (z * ny + y) * nx + x;
     if (!inside[at] || solid[at] || inside[at - nx]) continue;
     for (let k = 0; k < depth && inside[at] && !solid[at] && y < ny - 1; k++, y++, at += nx) inside[at] = 0;
   }
+  for (const at of hem) inside[at] = 1;
 }
 
 function largest(inside, dims) {
