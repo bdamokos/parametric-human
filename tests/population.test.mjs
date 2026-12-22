@@ -70,6 +70,22 @@ test('known dimensions are kept and pull the others along', () => {
   assert.ok(spread(column(people, 'stature')) > .02, 'the rest still varies');
 });
 
+test('older people walk like people of their age, height and strength', () => {
+  const mean = (list, of) => list.reduce((a, p) => a + of(p), 0) / list.length;
+  const speed = p => p.walker.speed, strength = p => p.walker.strength;
+  // NHANES 1999-2002, everybody of that age: 1.00 and 0.72 m/s.
+  const [sixties, eighties] = [[60, 69.9], [80, 89]].map(age => samplePeople({ population: 'world', sex: 'female', age, count: 300, seed: 5 }));
+  assert.ok(Math.abs(mean(sixties, speed) - 1) < .05, 'sixties ' + mean(sixties, speed));
+  assert.ok(Math.abs(mean(eighties, speed) - .72) < .06, 'eighties ' + mean(eighties, speed));
+  assert.ok(mean(sixties, strength) > 1.15 * mean(eighties, strength));
+  const ranked = [...sixties].sort((a, b) => strength(a) - strength(b));
+  assert.ok(mean(ranked.slice(200), speed) - mean(ranked.slice(0, 100), speed) > .06, 'the strong walk faster');
+  assert.ok([...sixties, ...eighties].every(p => p.walker.age === p.age && speed(p) >= .3 && strength(p) >= .3));
+  assert.deepEqual(samplePeople({ age: 30 })[0].walker, { age: 30 });
+  const typical = age => typicalPerson({ sex: 'male', age }).walker;
+  assert.ok(typical(60).speed > typical(80).speed && typical(60).strength > typical(80).strength);
+});
+
 test('a survey of your own replaces what it measured', () => {
   const own = definePopulation({ ...populations.europe, id: 'drivers', male: { ...populations.europe.male, dimensions: { sittingHeight: { mean: .95, sd: .045 } } } });
   const people = samplePeople({ population: own, sex: 'male', count: 3000 }), plain = samplePeople({ sex: 'male', count: 3000 });

@@ -3,6 +3,7 @@
 // person into a body. Sources and limits: docs/anthropometry.md.
 import regionData from './region-data.mjs';
 import structureData from './structure-data.mjs';
+import walkerData from './walker-data.mjs';
 import { cholesky, condition, createRandom, normalPoint, normalShare, slices } from './math.mjs';
 
 const { ages: NODES, powers } = structureData;
@@ -139,6 +140,23 @@ function person(sex, age, values, extra) {
   return { sex, age, dimensions, ...extra };
 }
 
+// How somebody walks: usual speed on the flat in m/s and knee extension
+// strength in N m per kg, from age, stature and build. Two shares from 0 to 1
+// place the person among others like them. Below 50 there is no survey behind
+// it, so only the age is given.
+function walkerOf(structure, { sex, age, dimensions: { stature, bmi } }, a = .5, b = .5) {
+  const [from, to] = walkerData.ages;
+  if (age < from) return { age };
+  const { speed, strength, spread: [u, v, link] } = walkerData[structure][sex], t = (Math.min(age, to) - 65) / 10;
+  const mean = c => c[0] + c[1] * t + c[2] * t * t + c[3] * (stature - 1.65) + c[4] * Math.log(bmi / 27);
+  const [p, q] = [a, b].map(share => inside(-2.5, 2.5, share));
+  return {
+    age,
+    speed: Math.max(mean(speed) + u * p, .3),
+    strength: Math.max(mean(strength) + v * (link * p + Math.sqrt(1 - link * link) * q), .3),
+  };
+}
+
 // Weight in `given` is a body mass index once stature is known.
 function fixed({ weight, ...given }) {
   if (weight === undefined) return given;
@@ -150,8 +168,9 @@ function fixed({ weight, ...given }) {
 // typicalPerson({ sex: 'female', age: 70, given: { stature: 1.58, weight: 70 } })
 export function typicalPerson({ population = 'europe', sex, age, given = {} }) {
   if (!sexes.includes(sex)) throw new RangeError('Expected sex female or male');
-  const model = modelOf(resolve(population), sex, checkAges(age)[0]);
-  return person(sex, age, condition(model.mean, model.covariance, Object.entries(fixed(given)).map(([n, v]) => known(n, v))).mean);
+  const table = resolve(population), model = modelOf(table, sex, checkAges(age)[0]);
+  const typical = person(sex, age, condition(model.mean, model.covariance, Object.entries(fixed(given)).map(([n, v]) => known(n, v))).mean);
+  return { ...typical, walker: walkerOf(table.structure, typical) };
 }
 
 function checkAges(value) {
@@ -288,6 +307,8 @@ export function samplePeople({
   // Interleave women and men.
   const mix = slices(count, random).map((u, i) => [u, i]).sort((a, b) => a[0] - b[0]).map(([, i]) => who[i]);
   const columns = order.map(() => slices(count, random));
+  // Gait draws its own numbers, so it never changes who is drawn.
+  const steps = createRandom(~seed), gait = [slices(count, steps), slices(count, steps)];
 
   return mix.map(({ sex: s, age: years }, row) => {
     const model = modelOf(table, s, years), { mean, covariance } = condition(model.mean, model.covariance, pinned);
@@ -308,6 +329,7 @@ export function samplePeople({
         if (x[k] < limit[r][0] - 1e-6 || x[k] > limit[r][1] + 1e-6) throw new RangeError('Nobody in ' + (table.id ?? 'this population') + ' meets the limits of ' + latent[k]);
       });
       const drawn = person(s, years, x, { id: row });
+      drawn.walker = walkerOf(table.structure, drawn, ...gait.map(column => attempt ? steps() : column[row]));
       if (!accept || accept(drawn)) return drawn;
       if (attempt === 2000) throw new RangeError('Nobody met `accept` in 2000 draws for a ' + s + ' of ' + Math.round(years));
     }

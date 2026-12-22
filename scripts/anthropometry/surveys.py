@@ -5,6 +5,7 @@ Files, all in one folder (see docs/anthropometry.md for their terms):
   exam.sas, exam.dat                                     NHANES III, wwwn.cdc.gov/nchs/data/nhanes3/1a
   P_BMX.xpt, P_DEMO.xpt                                  NHANES 2017 to March 2020
   BMX_L.xpt, DEMO_L.xpt                                  NHANES 2021 to 2023
+  MSX, DEMO, BMX and MSX_B, DEMO_B, BMX_B (.xpt)         NHANES 1999 to 2002
   NCD_RisC_Nature_2026_BMI_{female,male}_age_specific_country.csv   ncdrisc.org
   height_women.csv, height_men.csv                       NCD-RisC eLife 2016, as served by ourworldindata.org
   wpp.csv.gz                                             UN World Population Prospects 2024, population by age and sex
@@ -68,6 +69,20 @@ class Surveys:
                           'pregnant': d['RIDEXPRG'][m] == 1, 'white': d['RIDRETH3'][m] == 3, 'year': np.full(len(m), 2019. if body[0] == 'P' else 2022.5),
                           'stature': b['BMXHT'], 'weight': b['BMXWT'], 'waistCircumference': b['BMXWAIST'],
                           'hipCircumference': b['BMXHIP'], 'upperArmLength': b['BMXARML']})
+        return {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
+
+    def walkers(self):
+        """Usual walking speed (m/s, over 20 feet) and knee extension torque per kg (N m, 60 degrees/s) from 50 years up."""
+        parts = []
+        for half in ('', '_B'):
+            m, d, b = (xport(self.path(name + half + '.xpt')) for name in ('MSX', 'DEMO', 'BMX'))
+            rows = [{int(s): i for i, s in enumerate(t['SEQN'])} for t in (d, b)]
+            people, body = (np.array([row[int(s)] for s in m['SEQN']]) for row in rows)
+            parts.append({'sex': np.where(d['RIAGENDR'][people] == 1, 'male', 'female'), 'age': d['RIDAGEYR'][people],
+                          'w': d['WTMEC4YR'][people], 'white': d['RIDRETH1'][people] == 3,
+                          'stature': b['BMXHT'][body] / 100, 'bmi': b['BMXWT'][body] / (b['BMXHT'][body] / 100) ** 2,
+                          'speed': 20 * .3048 / m['MSXWTIME' if 'MSXWTIME' in m else 'MSXW20TM'],
+                          'strength': m['MSDPF'] * m['MSXARML'] / 100 / b['BMXWT'][body]})
         return {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
 
     def bmi_bands(self, year='2024'):

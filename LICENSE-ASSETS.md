@@ -15,7 +15,7 @@ Textured GLBs list the local MakeHuman inputs in `appearance.assetIds`.
 | [ImageMagick](https://imagemagick.org/) 7 and [DejaVu](https://dejavu-fonts.github.io/) Sans and Sans Mono | Gallery labels, layout and WebP encoding |
 | [de Leva, 1996](https://pubmed.ncbi.nlm.nih.gov/8872282/) and [ANSUR II](https://www.openlab.psu.edu/datasets/ansur2/) | [Arm lengths, shoulder geometry and eight survey comparisons](docs/anthropometry.md) |
 | [NCD-RisC, 2016](https://doi.org/10.7554/eLife.13410) (stature) and NCD-RisC, Nature 653:510–518, 2026 (body mass index), CC BY 4.0. UN World Population Prospects 2024, CC BY 3.0 IGO | [Populations](docs/anthropometry.md#where-the-numbers-come-from) by country, age and sex in `src/population/country-data.mjs` and `region-data.mjs`, resampled, combined and rounded. These two files stay under their sources’ terms |
-| NHANES III and NHANES 2017–2023 (US National Center for Health Statistics) and ANSUR II, public use | Coefficients fitted in `src/population/structure-data.mjs`. No participant records |
+| NHANES III, NHANES 1999–2002 and NHANES 2017–2023 (US National Center for Health Statistics) and ANSUR II, public use | Coefficients fitted in `src/population/structure-data.mjs` and `walker-data.mjs`. No participant records |
 | [Ludewig et al., 2009](https://pmc.ncbi.nlm.nih.gov/articles/PMC2657311/) and McClure et al., 2001 | [Shoulder rhythm](docs/solvers.md), with an animation approximation above the measured range |
 | [Cao et al., 2021](https://doi.org/10.3390/app11135857) | Joint proportions for the [finger chains](src/solvers/grip-hand.mjs) |
 | [Mathiowetz et al., 1985](https://pubmed.ncbi.nlm.nih.gov/3970660/) | Adult grip, tip pinch and palmar pinch reference forces by hand |
