@@ -4,6 +4,7 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { motionPanels } from '../src/shared/cloth.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
 
 // Measure the actual standing fabric. Smooth vertex normals can disguise
 // a kink until that fold reaches the silhouette. Include the back seam
@@ -37,9 +38,9 @@ function checkTailoring({ mesh, data: { cloth } }, label) {
 }
 
 for (const name of ['a_line_skirt', 'maxi_skirt']) {
-  test(name + ' falls continuously and rolls under at both detail levels', t => {
+  test(name + ' falls continuously and rolls under at both detail levels', () => {
     const figure = assembleHuman(syntheticHuman(), { wardrobe: [name], quality: 'low' });
-    t.after(() => figure.dispose());
+    release(figure);
     for (const level of [0, 1]) {
       figure.setLOD(level);
       const panel = motionPanels(figure).find(p => p.kind === 'skirt' && p.mesh.visible);

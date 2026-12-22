@@ -8,6 +8,7 @@ import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion, prepareClothes } from 'parametric-human/solvers';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { crossings, eachFace } from './support/clearance.mjs';
+import { release } from './support/release.mjs';
 
 const sit = (raise = 90, flex = 90, abduct = 5) => ({ joints: { hip_l: { raise, abduct }, hip_r: { raise, abduct }, knee_l: { flex }, knee_r: { flex } } });
 const slot = (figure, level, name) => figure.lod[level].filter(m => m.material.name === name);
@@ -51,10 +52,10 @@ function showing(figure, level, cloth) {
   return found;
 }
 
-test('sitting straight down and sitting by way of other poses leave the same lap', t => {
+test('sitting straight down and sitting by way of other poses leave the same lap', () => {
   const make = () => {
     const figure = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] });
-    t.after(() => figure.dispose());
+    release(figure);
     return figure;
   };
   const [direct, wandering] = [make(), make()];
@@ -66,10 +67,10 @@ test('sitting straight down and sitting by way of other poses leave the same lap
   assert.deepEqual(copy(direct), copy(wandering));
 });
 
-test('clothes prepared between frames fall as they do when the pose asks for them', async t => {
+test('clothes prepared between frames fall as they do when the pose asks for them', async () => {
   const [prepared, plain] = [0, 1].map(() => {
     const figure = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] });
-    t.after(() => figure.dispose());
+    release(figure);
     return figure;
   });
   let frames = 0;
@@ -94,17 +95,17 @@ test('clothes prepared between frames fall as they do when the pose asks for the
 const folder = process.env.HUMAN_BASES;
 for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male_base\.glb$/.test(f))) {
   const base = await loadHuman(join(folder, file)), family = file.split('_')[0];
-  const wear = (t, build, ...wardrobe) => {
+  const wear = (build, ...wardrobe) => {
     const figure = assembleHuman(base, { family, build, wardrobe });
-    t.after(() => figure.dispose());
+    release(figure);
     return figure;
   };
 
   // The build is a morph of the base, so cloth fitted to the bare base would
   // let a soft thigh through.
   for (const [build, item] of [['soft', 'shift_dress'], ['broad', 'pencil_skirt'], ['athletic', 'wrap_dress'], ['athletic', 'a_line_skirt']]) {
-    test(`${file} ${item} covers ${build} thighs and knees in any chair`, t => {
-      const figure = wear(t, build, item);
+    test(`${file} ${item} covers ${build} thighs and knees in any chair`, () => {
+      const figure = wear(build, item);
       for (const pose of [sit(), sit(72, 66), sit(98, 104)]) for (const level of [0, 1]) {
         figure.setLOD(level);
         figure.setPose(pose);
@@ -115,9 +116,9 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
     });
   }
 
-  test(file + ' seated skirts keep the length they were cut to, clear of the floor', t => {
+  test(file + ' seated skirts keep the length they were cut to, clear of the floor', () => {
     for (const item of ['a_line_skirt', 'maxi_skirt']) {
-      const figure = wear(t, 'athletic', item), [mesh] = slot(figure, 0, 'Garment_bottom').sort((a, b) => b.geometry.index.count - a.geometry.index.count);
+      const figure = wear('athletic', item), [mesh] = slot(figure, 0, 'Garment_bottom').sort((a, b) => b.geometry.index.count - a.geometry.index.count);
       // The threads that run down the hanging skirt, all in one.
       let down;
       const length = () => {
@@ -146,9 +147,9 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
 
   // What the wearer sits on is pressed flat out of sight. All the rest of a
   // skirt lies beneath the coat, short of a few stitches in a pleat.
-  test(file + ' a coat lies over a skirt on the lap', t => {
+  test(file + ' a coat lies over a skirt on the lap', () => {
     for (const [coat, skirt] of [['blazer', 'a_line_skirt'], ['peacoat', 'pencil_skirt'], ['peacoat', 'pleated_skirt']]) {
-      const figure = wear(t, 'athletic', coat, skirt);
+      const figure = wear('athletic', coat, skirt);
       for (const level of [0, 1]) for (const pose of [sit(60, 67), sit(), sit(100, 110)]) {
         figure.setLOD(level);
         figure.setPose(pose);
@@ -160,9 +161,9 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
     }
   });
 
-  test(file + ' the front of a seated coat stays in the middle', t => {
+  test(file + ' the front of a seated coat stays in the middle', () => {
     for (const item of ['blazer', 'peacoat']) {
-      const figure = wear(t, 'athletic', item, 'chinos');
+      const figure = wear('athletic', item, 'chinos');
       figure.setPose({});
       const hem = () => {
         let left = 0, right = 0;
@@ -179,8 +180,8 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
     }
   });
 
-  test(file + ' a hem that swings after a pose clears the trousers like one that is looked at anew', t => {
-    const figure = wear(t, 'athletic', 'hoodie', 'jeans'), motion = createGarmentMotion(figure);
+  test(file + ' a hem that swings after a pose clears the trousers like one that is looked at anew', () => {
+    const figure = wear('athletic', 'hoodie', 'jeans'), motion = createGarmentMotion(figure);
     const lowest = () => slot(figure, 0, 'Garment_top').map(m => m.geometry.attributes.position.array.slice());
     for (const pose of [{ joints: { hip_l: { raise: 24 } } }, sit()]) {
       figure.setPose(pose);

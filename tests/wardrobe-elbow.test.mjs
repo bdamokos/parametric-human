@@ -14,6 +14,7 @@ import { fabrics } from '../src/wardrobe/sleeve-fabric.mjs';
 import { sleeveShell } from '../src/wardrobe/sleeve-shell.mjs';
 import { firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
 
 const standing = { shoulder_r: { abduct: 13 }, shoulder_l: { abduct: 13 } };
 const reaching = { shoulder_r: { raise: 86, abduct: 14 }, elbow_r: { flex: 102 } };
@@ -91,9 +92,9 @@ function settleBend({ bones }, { mesh, patch, cut }, cloth) {
   return { tip, gain: tip - before, inner, biceps };
 }
 
-test('the crook gathers and the upper sleeve buckles as the elbow bends', t => {
+test('the crook gathers and the upper sleeve buckles as the elbow bends', () => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: ['oxford_shirt'] });
-  t.after(() => figure.dispose());
+  release(figure);
   const cloth = createGarmentMotion(figure);
   for (const level of [0, 1]) {
     figure.setLOD(level);
@@ -152,9 +153,9 @@ function bentSleeve({ bones }, { mesh }) {
   });
 }
 
-for (const top of ['oxford_shirt', 'puffer_jacket']) test(top + ' closes from the crook and hangs free under a raised arm', t => {
+for (const top of ['oxford_shirt', 'puffer_jacket']) test(top + ' closes from the crook and hangs free under a raised arm', () => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: [top] });
-  t.after(() => figure.dispose());
+  release(figure);
   const arm = sleeve(figure), { mesh } = arm;
   const bend = (flex, shoulder_r = { raise: 86, abduct: 14 }) => figure.setPose({ joints: { shoulder_r, elbow_r: { flex } } });
   for (const flex of [120, 140, 160]) {
@@ -205,9 +206,9 @@ test('the folds of every fabric travel evenly from one solved bend to the next',
   }
 });
 
-test('refitting a sleeve without a new pose neither moves it nor marks the cut', t => {
+test('refitting a sleeve without a new pose neither moves it nor marks the cut', () => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: ['oxford_shirt'] });
-  t.after(() => figure.dispose());
+  release(figure);
   const meshes = motionPanels(figure).map(({ mesh }) => mesh);
   const state = () => meshes.flatMap(({ geometry: { attributes: { position, normal } } }) => [position.array.slice(), normal.array.slice()]);
   const same = (now, then, message, slack = 0) => assert.ok(now.every((values, k) => values.every((v, i) => Math.abs(v - then[k][i]) <= slack)), message);
@@ -226,10 +227,10 @@ test('refitting a sleeve without a new pose neither moves it nor marks the cut',
   }
 });
 
-test('a sleeve folds alike whether or not its bends were solved ahead', t => {
+test('a sleeve folds alike whether or not its bends were solved ahead', () => {
   const [prepared, plain] = [0, 1].map(() => {
     const figure = assembleHuman(syntheticHuman(), { wardrobe: ['oxford_shirt'] });
-    t.after(() => figure.dispose());
+    release(figure);
     return figure;
   });
   for (const _ of prepared.plugins.get('wardrobe/oxford_shirt').sleeves.ahead(0));
@@ -243,9 +244,9 @@ test('a sleeve folds alike whether or not its bends were solved ahead', t => {
 // A diff of two whole garments does not fit in memory.
 const alike = (now, then) => assert.ok(now.every((v, i) => v === then[i]), 'the cloth took another shape');
 
-for (const top of ['oxford_shirt', 'pique_polo']) test('raising the skeleton without a new pose brings the armhole of ' + top + ' along', t => {
+for (const top of ['oxford_shirt', 'pique_polo']) test('raising the skeleton without a new pose brings the armhole of ' + top + ' along', () => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: [top] });
-  t.after(() => figure.dispose());
+  release(figure);
   const cloth = createGarmentMotion(figure), { bones } = figure;
   for (const level of [0, 1]) {
     figure.setLOD(level);
@@ -266,9 +267,9 @@ for (const top of ['oxford_shirt', 'pique_polo']) test('raising the skeleton wit
   }
 });
 
-for (const raise of [86, 175]) test('direct elbow motion releases without drift at shoulder raise ' + raise, t => {
+for (const raise of [86, 175]) test('direct elbow motion releases without drift at shoulder raise ' + raise, () => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: ['oxford_shirt'] });
-  t.after(() => figure.dispose());
+  release(figure);
   const { mesh } = sleeve(figure);
   const { position, normal } = mesh.geometry.attributes;
   const pose = flex => figure.setPose({ root: { yaw: .65 }, joints: { shoulder_r: { raise, abduct: 14 }, elbow_r: { flex } } });
@@ -296,9 +297,9 @@ for (const raise of [86, 175]) test('direct elbow motion releases without drift 
   alike(position.array, rest);
 });
 
-test('first closing the elbow while seated does not leave a raised coat when standing', t => {
+test('first closing the elbow while seated does not leave a raised coat when standing', () => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: ['blazer', 'oxford_shirt'] });
-  t.after(() => figure.dispose());
+  release(figure);
   figure.setPose({ joints: standing });
   const { position, normal } = sleeve(figure).mesh.geometry.attributes;
   const cut = position.array.slice(), shading = normal.array.slice();
@@ -314,9 +315,9 @@ for (const family of ['male', 'female']) {
   if (!file || !existsSync(file)) continue;
   test(family + ' sleeve clearance during sitting, standing and reaching', async t => {
     const base = await loadHuman(file);
-    for (const top of ['peacoat', 'puffer_jacket']) await t.test(top + ' batting and inner folds', t => {
+    for (const top of ['peacoat', 'puffer_jacket']) await t.test(top + ' batting and inner folds', () => {
       const figure = assembleHuman(base, { quality: 'standard', wardrobe: [top, 'trousers'] });
-      t.after(() => figure.dispose());
+      release(figure);
       const cloth = createGarmentMotion(figure);
       for (const level of [0, 1]) {
         figure.setLOD(level);
@@ -334,10 +335,10 @@ for (const family of ['male', 'female']) {
         }
       }
     });
-    for (const top of ['oxford_shirt', 'blazer', 'cable_sweater']) await t.test(top, t => {
+    for (const top of ['oxford_shirt', 'blazer', 'cable_sweater']) await t.test(top, () => {
       const wardrobe = top === 'blazer' ? [top, 'oxford_shirt'] : [top];
       const figure = assembleHuman(base, { quality: 'standard', wardrobe: [...wardrobe, 'trousers'] });
-      t.after(() => figure.dispose());
+      release(figure);
       const cloth = createGarmentMotion(figure), { skeleton } = figure;
       const plan = planSitToStand({ skeleton, direction: 'sit', assistance: 'unassisted', seatHeight: .455 });
       const sleeveBone = skeleton.bones.map(b => /^(upperarm|lowerarm)_/.test(b.name));

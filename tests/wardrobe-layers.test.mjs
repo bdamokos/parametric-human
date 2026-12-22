@@ -9,15 +9,16 @@ import { createGarmentMotion, evaluateLocomotionPose, planFootsteps } from 'para
 import { motionPanels } from '../src/shared/cloth.mjs';
 import { crossings, crossingTest, firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
 
 const panel = (figure, kind) => motionPanels(figure).find(p => p.kind === kind && p.mesh.visible);
 const at = bone => bone.getWorldPosition(new Vector3());
 
 // A pose-only offset would be unchanged when the insert moves. Force a
 // local contact after preparing the controller and check the wool follows.
-test('a raised shirt front lifts the rolled lapels without moving the fastening', t => {
+test('a raised shirt front lifts the rolled lapels without moving the fastening', () => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: ['blazer', 'oxford_shirt'] });
-  t.after(() => figure.dispose());
+  release(figure);
   const motion = createGarmentMotion(figure);
   const { mesh, data: { layers, belt, sy, throat } } = panel(figure, 'lapels');
   const wool = mesh.geometry.attributes.position, cotton = layers[0].geometry.attributes.position;
@@ -42,7 +43,7 @@ test('a raised shirt front lifts the rolled lapels without moving the fastening'
 
 // A smock from the thigh to the shoulder, cut by someone else. Every triangle
 // has corners of its own, and an index may join those in the same place.
-function smock(t, rows, joined, top = Infinity) {
+function smock(rows, joined, top = Infinity) {
   const geometry = new CylinderGeometry(.2, .22, .8, 24, rows, true).translate(0, 1, 0).toNonIndexed(), { position } = geometry.attributes;
   const places = Array.from({ length: position.count }, (_, i) => [0, 1, 2].map(a => position.getComponent(i, a).toFixed(5)).join());
   const low = k => [0, 1, 2].every(n => position.getY(k - k % 3 + n) < top);
@@ -55,23 +56,23 @@ function smock(t, rows, joined, top = Infinity) {
     addMesh(new SkinnedMesh(geometry, new MeshStandardMaterial({ name: 'Garment_outerwear' })));
   } });
   const figure = assembleHuman(syntheticHuman(), {}, { plugins: [plugin] });
-  t.after(() => figure.dispose());
+  release(figure);
   figure.setPose({ joints: { hip_l: { raise: 80 }, hip_r: { raise: 80 } } });
   const moved = position.array.map((v, i) => v - original[i]);
   assert.ok(moved.every(Number.isFinite));
   return moved;
 }
 
-test('a custom coat without an index clears the lap like one with joined corners', t => {
-  const joined = smock(t, 16, true), loose = smock(t, 16, false);
+test('a custom coat without an index clears the lap like one with joined corners', () => {
+  const joined = smock(16, true), loose = smock(16, false);
   assert.ok(joined.some(d => Math.abs(d) > .01), 'the lap lifts the smock');
   assert.ok(loose.every((d, i) => Math.abs(d - joined[i]) < 1e-6));
 });
 
-test('a custom coat may have no rows between the hem and the shoulder', t => {
-  assert.ok(smock(t, 1, true).every(d => !d));
+test('a custom coat may have no rows between the hem and the shoulder', () => {
+  assert.ok(smock(1, true).every(d => !d));
   // Only a narrow band at the hem is left to hang a net from.
-  smock(t, 40, true, .63);
+  smock(40, true, .63);
 });
 
 const stride = r => ({ joints: {
@@ -88,9 +89,9 @@ const folder = process.env.HUMAN_BASES;
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   const base = await loadHuman(join(folder, file));
-  test(file + ' both hands work the blazer button and the fronts stay open through a seat', t => {
+  test(file + ' both hands work the blazer button and the fronts stay open through a seat', () => {
     const figure = assembleHuman(base, { wardrobe: ['blazer', 'oxford_shirt', 'chinos'], quality: 'standard' });
-    t.after(() => figure.dispose());
+    release(figure);
     const motion = createGarmentMotion(figure);
     for (const [level, meshes] of figure.lod.entries()) {
       figure.setLOD(level);
@@ -138,9 +139,9 @@ for (const file of folder ? await readdir(folder) : []) {
   });
 
   for (const coat of ['blazer', 'peacoat']) {
-    test(file + ' ' + coat + ' keeps the fastening above the underlap and below the roll', t => {
+    test(file + ' ' + coat + ' keeps the fastening above the underlap and below the roll', () => {
       const figure = assembleHuman(base, { wardrobe: [coat, 'oxford_shirt', 'chinos'], quality: 'standard' });
-      t.after(() => figure.dispose());
+      release(figure);
       const motion = createGarmentMotion(figure);
       for (const [level, meshes] of figure.lod.entries()) {
         figure.setLOD(level);
@@ -196,13 +197,13 @@ for (const file of folder ? await readdir(folder) : []) {
   }
 
   for (const [top, side] of [['oxford_shirt', 'r'], ['blazer', 'l'], ['peacoat', 'r']]) {
-    test(file + ' ' + top + ' clears a sports watch at rest and on a reach', t => {
+    test(file + ' ' + top + ' clears a sports watch at rest and on a reach', () => {
       const socket = 'wrist_' + side;
       const figure = assembleHuman(base, {
         wardrobe: top === 'oxford_shirt' ? [top] : [top, 'oxford_shirt'],
         accessories: [{ id: 'multisport_watch', socket }], quality: 'standard',
       });
-      t.after(() => figure.dispose());
+      release(figure);
       const motion = createGarmentMotion(figure);
       const watch = figure.socket(socket).children.filter(o => o.isMesh);
       assert.ok(watch.length);
@@ -230,10 +231,10 @@ for (const file of folder ? await readdir(folder) : []) {
   }
 
   for (const skirt of ['a_line_skirt', 'maxi_skirt']) {
-    test(file + ' ' + skirt + ' spans both legs clear of the coat and shoes on long strides', t => {
+    test(file + ' ' + skirt + ' spans both legs clear of the coat and shoes on long strides', () => {
       const layers = skirt === 'maxi_skirt' ? ['peacoat', skirt] : [skirt, 'peacoat'];
       const figure = assembleHuman(base, { wardrobe: [...layers, 'derby'], quality: 'standard' });
-      t.after(() => figure.dispose());
+      release(figure);
       const motion = createGarmentMotion(figure);
       for (const [level, meshes] of figure.lod.entries()) {
         figure.setLOD(level);
@@ -268,9 +269,9 @@ for (const file of folder ? await readdir(folder) : []) {
     });
   }
 
-  test(file + ' the skirt follows a translated walk under the lining', t => {
+  test(file + ' the skirt follows a translated walk under the lining', () => {
     const figure = assembleHuman(base, { wardrobe: ['peacoat', 'maxi_skirt', 'derby'] });
-    t.after(() => figure.dispose());
+    release(figure);
     const motion = createGarmentMotion(figure), helpers = createHelperDriver(figure);
     const { skeleton } = figure;
     figure.setLOD(1);
@@ -300,9 +301,9 @@ for (const file of folder ? await readdir(folder) : []) {
   });
 
   const build = file === 'female_base.glb' ? 'soft' : 'muscular';
-  test(file + ' trousers stay behind a walking coat', t => {
+  test(file + ' trousers stay behind a walking coat', () => {
     const figure = assembleHuman(base, { build, wardrobe: ['peacoat', 'chinos'], quality: 'standard' });
-    t.after(() => figure.dispose());
+    release(figure);
     const motion = createGarmentMotion(figure), { skeleton } = figure;
     for (const [level, meshes] of figure.lod.entries()) {
       figure.setLOD(level);
@@ -323,9 +324,9 @@ for (const file of folder ? await readdir(folder) : []) {
     }
   });
 
-  test(file + ' the hem of a walking coat rides over the creases of wide trousers', t => {
+  test(file + ' the hem of a walking coat rides over the creases of wide trousers', () => {
     const figure = assembleHuman(base, { build: 'broad', wardrobe: ['oxford_shirt', 'peacoat', 'wide_leg_trousers'], quality: 'standard' });
-    t.after(() => figure.dispose());
+    release(figure);
     figure.setLOD(1);
     const trousers = figure.lod[1].filter(m => m.material.name === 'Garment_bottom'), coat = panel(figure, 'tails').mesh;
     const motion = createGarmentMotion(figure), { skeleton } = figure;
@@ -338,20 +339,20 @@ for (const file of folder ? await readdir(folder) : []) {
       assert.ok(!hit, 'crease through the hem at step ' + i + ' ' + hit?.point.toArray());
     }
   });
-  test(file + ' a seated coat depends on the pose alone', t => {
+  test(file + ' a seated coat depends on the pose alone', () => {
     const seated = { joints: { hip_l: { raise: 90 }, hip_r: { raise: 86 }, knee_l: { flex: 90 }, knee_r: { flex: 88 } } };
     const [first, second] = [[seated], [{}, stride(30), seated]].map(poses => {
       const figure = assembleHuman(base, { wardrobe: ['peacoat', 'oxford_shirt', 'jeans'], pose: poses[0] });
-      t.after(() => figure.dispose());
+      release(figure);
       for (const pose of poses) figure.setPose(pose);
       return panel(figure, 'tails').mesh.geometry.attributes.position.array;
     });
     assert.deepEqual(first, second);
   });
 
-  if (file === 'female_base.glb') test('the coat covers the widest hip of the soft build', t => {
+  if (file === 'female_base.glb') test('the coat covers the widest hip of the soft build', () => {
     const figure = assembleHuman(base, { build: 'soft', wardrobe: ['peacoat', 'trousers'] });
-    t.after(() => figure.dispose());
+    release(figure);
     for (const [level, meshes] of figure.lod.entries()) {
       figure.setLOD(level);
       const trousers = meshes.filter(m => m.material.name === 'Garment_bottom');
