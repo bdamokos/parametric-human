@@ -167,14 +167,14 @@ function richerSkin(mesh, table, uniforms, traits) {
   };
 }
 
-/** Give the corners that subdivision adds the strain between their two parents. */
+/** Give the corners that subdivision adds the strain between their parents. It may run once for every pass. */
 export function linkFolds(geometry, edges, start) {
   const { skinFold } = geometry.attributes, a = skinFold.array;
   edges.forEach(([i, j], k) => {
-    const o = 4 * (start + k);
+    const o = 4 * (start + k), first = a[4 * i + 2], last = a[4 * j + 3];
     a[o] = .5 * (a[4 * i] + a[4 * j]);
     a[o + 1] = .5 * (a[4 * i + 1] + a[4 * j + 1]);
-    a[o + 2] = a[4 * i + 2];
-    a[o + 3] = a[4 * j + 2];
+    a[o + 2] = first;
+    a[o + 3] = last === first ? a[4 * j + 2] : last;
   });
 }
