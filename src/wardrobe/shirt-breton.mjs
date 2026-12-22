@@ -42,7 +42,7 @@ export function breton({ geometry, mesh, tail, own, level, simple, main, trim, f
   }
   // The stripes run on across the waist down to the hem.
   const { position } = geometry.attributes, hip = (x, y) => Math.abs(x) < 1.4 * shoulder.x && y < belt + .13;
-  stripes(mesh, i => hip(position.getX(i), position.getY(i)) ? .03 : inset[i],
+  stripes(mesh, i => hip(position.getX(i), position.getY(i)) ? Math.max(.03, inset[i]) : inset[i],
     ({ x, y }) => hip(x, y) ? 0 : MathUtils.smoothstep(Math.abs(x) - shoulder.x, -.008, .06));
   const { array } = tail.geometry.attributes.position;
   let low = Infinity;

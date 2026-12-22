@@ -8,7 +8,7 @@ import { finish } from './coat-tails-trim.mjs';
 import { band, blouse, hoodieHem } from './knit-hem.mjs';
 
 const { abs, sin, cos, PI, max, min } = Math;
-const { smoothstep } = MathUtils;
+const { lerp, smoothstep } = MathUtils;
 const tau = 2 * PI;
 const bell = x => Math.exp(-x * x);
 
@@ -225,15 +225,20 @@ function panel(ctx, style, extras) {
   // The facing stays down at the original waist when the outer front
   // rides up over a bent thigh. Turn it back above the tucked skin edge.
   const lining = shade(main, .72), outside = fit.rim.filter(v => v.outside);
-  const waist = [];
-  for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i), z = position.getZ(i);
-    if (abs(position.getY(i) - belt - .084) < .014 && !fit.sleeve(i)) waist.push({ a: fit.angle(x, z), r: Math.hypot(x, z) });
+  const waist = [], p = i => [position.getX(i), position.getY(i) - belt - .084, position.getZ(i)];
+  for (let i = 0; i < upper.index.count; i++) {
+    const from = upper.index.getX(i), to = upper.index.getX(i % 3 === 2 ? i - 2 : i + 1);
+    const [x, y, z] = p(from), [X, Y, Z] = p(to);
+    if (y > 0 || Y <= 0 || fit.sleeve(from)) continue;
+    const t = y / (y - Y), at = [lerp(x, X, t), lerp(z, Z, t)];
+    waist.push({ a: fit.angle(...at), r: Math.hypot(...at) });
   }
+  waist.sort((a, b) => a.a - b.a);
   // Keep the facing behind the narrowest part of the waist above it.
   const beneath = (a, x, z) => {
-    const r = Math.hypot(x, z), room = waist.reduce((least, v) => abs(v.a - a) < .12 ? min(least, v.r) : least, Infinity);
-    return min(1, (room - .006) / r);
+    const next = waist.findIndex(v => v.a > a), beside = [waist.at(next), waist.at(next - 1)];
+    const room = min(...waist.filter(v => abs(v.a - a) < .12 || beside.includes(v)).map(v => v.r));
+    return min(1, (room - .006) / Math.hypot(x, z));
   };
   for (const v of outside) {
     const { x, y, z, a, skin } = v;
