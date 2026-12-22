@@ -1,0 +1,92 @@
+// Pose a figure as one of the people of a plan, at any second in any order.
+import { MathUtils, Quaternion, Vector3 } from 'three';
+import { solveArmClearance } from '../shared/arm-clearance.mjs';
+import { createChannelMixer } from './channel-mixer.mjs';
+import { evaluateLocomotionPose, measureLegs } from './footstep-pose.mjs';
+import { createIdleLife } from './idle-life.mjs';
+import { trackAt, walkAt } from './track.mjs';
+
+const up = new Vector3(0, 1, 0), q = new Quaternion(), p = new Quaternion();
+const spine = ['spine_01', 'spine_02', 'spine_03'], upright = {
+  hip_l: { raise: 5.7 }, hip_r: { raise: 5.7 }, knee_l: { flex: 11.5 }, knee_r: { flex: 11.5 }, ankle_l: { flex: -5.7 }, ankle_r: { flex: -5.7 },
+};
+// How far the neck turns against the chest, in radians. The eyes do the rest.
+const NECK = 1.2;
+
+const ease = x => {
+  const u = MathUtils.clamp(x, 0, 1);
+  return u * u * (3 - 2 * u);
+};
+
+// Turn a bone and all it carries, about the vertical to the right.
+function turn(bone, angle, axis = up) {
+  bone.parent.getWorldQuaternion(p);
+  bone.getWorldQuaternion(q).premultiply(new Quaternion().setFromAxisAngle(axis, -angle));
+  bone.quaternion.copy(p.invert()).multiply(q).normalize();
+  bone.updateWorldMatrix(false, true);
+}
+
+// Who somebody is for a planner: their outline and legs, as they stand.
+export function describeWalker(human, outline, person = {}) {
+  const { length, hips } = measureLegs(human.skeleton);
+  return { outline, legLength: length, stanceWidth: MathUtils.clamp(hips.l[0] - hips.r[0], .15, .4), stepWidth: .12, ...person };
+}
+
+// The look two people give each other as they come closer, some two seconds
+// before they pass. Where one has to turn the shoulders for it, a nod follows.
+function glance(track, people, t) {
+  let best = null;
+  for (const { time, with: i, share = 0 } of track.meets ?? []) {
+    const left = time - t, weight = ease((2.3 - left) / .3) * ease((left - 1) / .35);
+    if (weight <= (best?.weight ?? 0) || !people[i]) continue;
+    const other = trackAt(people[i], t);
+    if (other) best = { weight, other, eyes: .94 * people[i].person.outline.head.high, nod: share > .3 ? ease((1.75 - left) / .25) * ease((left - 1.15) / .3) : 0 };
+  }
+  return best;
+}
+
+/**
+ * Draw `human` as the person `track` of a plan. `people`, all tracks of the
+ * plan, lets them look at whom they meet.
+ */
+export function createMeetingActor(human, track, { seed = track.person.seed ?? 0, surfaceY = 0, pose = {}, habit, people = [] } = {}) {
+  const idle = createIdleLife({ seed, legs: measureLegs(human.skeleton), seekable: true, ...habit !== undefined && { habit } });
+  const mixer = createChannelMixer({ layers: { walk: { priority: 1 } } });
+  for (const { start, plan } of track.walks) if (start > -Infinity) {
+    // Both feet carry again before the first step.
+    const at = Math.max(0, start - .7), fadeIn = start - at;
+    mixer.claim('walk', { channels: ['root', 'torso', 'head'], at, fadeIn, until: start + plan.duration });
+    mixer.claim('walk', { channels: ['legs'], at, fadeIn, until: start + plan.duration, fadeOut: .4 });
+  }
+  return function draw(t, state = {}) {
+    const { start, plan, twist, look: ahead } = walkAt(track, t), time = t - start, walking = start > -Infinity && time < plan.duration;
+    const place = walking && time < .5 * plan.duration ? plan.apa.rest.center : plan.targetPos;
+    const root = { x: place.x, z: place.z, yaw: MathUtils.radToDeg(-(walking ? plan.apa.rest.yaw : plan.targetYaw)) };
+    const seen = walking && glance(track, people, t);
+    let look = {};
+    if (seen) {
+      // The bridge aims from where the figure stands before the walk is posed.
+      const { x, z, yaw } = trackAt(track, t), angle = MathUtils.degToRad(-root.yaw) - yaw, dx = seen.other.x - x, dz = seen.other.z - z;
+      const { cos, sin } = Math;
+      look = { gaze: { target: [root.x + dx * cos(angle) - dz * sin(angle), surfaceY + seen.eyes, root.z + dx * sin(angle) + dz * cos(angle)], weight: seen.weight, headWeight: seen.weight, headShare: .5 } };
+    }
+    const frame = idle.sample(t, { ...state, pose: { surfaceY, ...pose, ...look, ...state.pose, root }, mixer, layers: { walk: { root, joints: upright } } });
+    human.setPose(frame.pose);
+    if (walking) {
+      evaluateLocomotionPose(human.skeleton, plan, time);
+      const angle = twist?.(time) ?? 0, back = ahead?.(time) ?? 0;
+      if (Math.abs(angle) + Math.abs(back) > 1e-4) {
+        for (const name of spine) turn(human.bones[name], angle / spine.length);
+        const level = NECK * Math.tanh((back + angle) / NECK);
+        turn(human.bones.neck_01, -.45 * level);
+        turn(human.bones.head, -.55 * level);
+        solveArmClearance(human.skeleton, { swing: 1 });
+      }
+      if (seen?.nod) {
+        const yaw = trackAt(track, t).head ?? 0;
+        turn(human.bones.head, -.14 * seen.nod, new Vector3(Math.cos(yaw), 0, Math.sin(yaw)));
+      }
+    }
+    return { ...frame, walking };
+  };
+}
