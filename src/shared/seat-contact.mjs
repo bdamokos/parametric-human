@@ -9,7 +9,8 @@ const armBone = /^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky
 
 // Skin a fixed list of vertices to world space through the bones they use.
 function skinner(mesh, ids) {
-  const { skeleton, geometry } = mesh, { position, skinIndex, skinWeight } = geometry.attributes, n = ids.length;
+  const { skeleton, geometry } = mesh, n = ids.length;
+  const { position, skinIndex, skinWeight } = wornLevels.get(skeleton)?.quietly(() => ({ ...geometry.attributes })) ?? geometry.attributes;
   const used = [], joints = new Uint16Array(4 * n), weights = new Float32Array(4 * n), points = new Float32Array(3 * n);
   const slot = new Map();
   ids.forEach((id, i) => {
@@ -59,13 +60,18 @@ function skinner(mesh, ids) {
 function regions(skeleton, level = 0) {
   if (!cache.has(skeleton)) cache.set(skeleton, []);
   if (cache.get(skeleton)[level]) return cache.get(skeleton)[level];
+  const worn = wornLevels.get(skeleton);
+  return cache.get(skeleton)[level] = worn ? worn.quietly(() => sort(skeleton, worn.lod[level])) : sort(skeleton, []);
+}
+
+function sort(skeleton, meshes) {
   const { bones } = skeleton, result = { body: [], seat: [], patches: new Map(), sleeves: { l: [], r: [] } };
   const label = bones.map(({ name }) => lapBone.test(name) ? 'lap' : /^hand_[lr]$/.test(name) ? name.at(-1)
     : digitBone.test(name) ? name : null);
   const arm = bones.map(b => armBone.test(b.name));
   const fore = bones.map(b => /^(upperarm_half|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name) ? b.name.at(-1) : null);
   let skin, every, skirt = false;
-  for (const mesh of wornLevels.get(skeleton)?.lod[level] ?? []) {
+  for (const mesh of meshes) {
     const name = mesh.material.name, tails = mesh.userData.contact === false;
     if (mesh.skeleton !== skeleton || (tails && !name?.startsWith('Garment_'))) continue;
     const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry;
@@ -113,7 +119,6 @@ function regions(skeleton, level = 0) {
     }
   }
   if (skin) result.seat.push(skirt ? every() : skin());
-  cache.get(skeleton)[level] = result;
   return result;
 }
 

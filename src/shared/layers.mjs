@@ -1493,6 +1493,7 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
       if (!swinging) states[key]?.lay();
       states[key]?.settle(moving);
     },
+    settled: level => Boolean(settled[level]),
     stands: (level, moving) => !!states[level]?.stands(moving),
     hold(level) { states[level]?.hold(); },
     resume() { each(state => state.resume()); },

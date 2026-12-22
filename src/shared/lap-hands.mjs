@@ -50,8 +50,9 @@ export function reach({ arm, shoulder, across, dir, a, b, free, forearm, swing }
 // goes on for as long as a depth still counts, and a depth counts gradually. So
 // the way changes smoothly with the pose, where the first free stop would jump.
 const counts = depth => MathUtils.smoothstep(depth, .001, .008), parts = 8;
-function wayOut(stops, depthAt) {
+function wayOut(stops, depthAt, gain) {
   let before = depthAt(stops[0]), held = counts(before), way = 0;
+  const most = gain * Math.max(0, before - .001);
   for (let k = 1; k < stops.length && held > .001; k++) {
     const next = depthAt(stops[k]), step = (stops[k] - stops[k - 1]) / parts;
     for (let n = 1; n <= parts; n++) {
@@ -61,7 +62,7 @@ function wayOut(stops, depthAt) {
     }
     before = next;
   }
-  return way;
+  return Math.min(way, most);
 }
 
 // Turn the elbow out about the line from shoulder to wrist until the forearm
@@ -99,11 +100,11 @@ export function clearArm(skeleton, chain, clothes, side, away, place, moving, sh
   const swing = wayOut(bends, bend => {
     chain.swing = Math.min(bends.at(-1), start + bend);
     return look(place(0)).turn;
-  });
+  }, +(process.env.GS ?? 25));
   chain.swing = Math.min(bends.at(-1), start + share * swing);
   const stops = heights.filter(h => h < most);
   if (most < Infinity) stops.push(most);
-  return place(share * wayOut(stops, height => look(place(height)).lift));
+  return place(share * wayOut(stops, height => look(place(height)).lift, +(process.env.GL ?? 1.4)));
 }
 
 const digits = ['thumb', 'index', 'middle', 'ring', 'pinky'];

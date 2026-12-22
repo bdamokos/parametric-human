@@ -17,7 +17,7 @@ export async function prepareClothes(figure, { budget = 5, signal, wait = idle }
   for (let done = false; !done;) {
     await wait();
     if (signal?.aborted || !motionStates.has(figure)) return false;
-    for (const end = performance.now() + budget; !done && performance.now() < end;) done = work.next().done;
+    for (const end = performance.now() + budget; !done && performance.now() < end;) done = state.quietly(() => work.next().done);
   }
   return true;
 }

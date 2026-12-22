@@ -152,7 +152,13 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     const entry = figure.state?.pose, wanted = figure.level.parts.motion === 'joints';
     if (wanted === still) return;
     still = false;
-    if (wanted) figure.setPose({});
+    if (wanted) {
+      figure.setPose({});
+      for (const level of [0, 1]) {
+        motion.drape(level);
+        motion.sleeves(level);
+      }
+    }
     still = wanted;
     if (entry) figure.setPose(entry);
   }
@@ -188,9 +194,9 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     // Take back the still's own corrections before the lips move.
     refinement?.update();
     const frame = shapeMouth(entry);
-    motion.restore();
+    if (!still) motion.restore();
     setWeights(meshes, frame);
-    return Object.assign({}, ...installed.map(hook => hook.update?.(entry)));
+    return Object.assign({}, ...installed.map(hook => still && hook.drape ? null : hook.update?.(entry)));
   };
   figure.dispose = () => {
     if (disposed) return;
@@ -256,17 +262,19 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       // Contact is always measured on LOD0, whichever level is on display.
       if (shown) show(0);
       try {
-        figure.state = pose(entry);
+        figure.state = motion.quietly(() => pose(entry));
         if (still) {
           for (const hook of installed) if (!clothes.has(hook) && !hook.contact) hook.afterPose?.(figure.state, entry);
           return figure.state;
         }
-        motion.pose(figure.state.pose);
-        for (const hook of clothes) hook.afterPose?.(figure.state, entry);
+        motion.quietly(() => {
+          motion.pose(figure.state.pose);
+          for (const hook of clothes) hook.afterPose?.(figure.state, entry);
+        });
         // What is worn over the clothes measures the detailed level.
         const read = others.some(hook => hook.afterPose) ? 0 : shown;
         // Free arms come to rest on the settled clothes. The skeleton is final then.
-        pose.settleArms(() => motion.drape(read));
+        motion.quietly(() => pose.settleArms(() => motion.drape(read)));
         for (const level of new Set([read, shown])) {
           motion.drape(level);
           motion.sleeves(level);
@@ -279,6 +287,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     };
     settleOnce();
     figure.setPose(r.pose ?? {});
+    motion.guard();
     return figure;
   } catch (error) {
     figure.dispose();
