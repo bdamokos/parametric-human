@@ -279,8 +279,18 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
     let position;
     const surface = rail ? p => p.y - plan.armrests[side].y - (position ? position.y - target.y : 0)
       : clothes.thigh(target, normal, L);
-    const depth = surface(target);
-    target.addScaledVector(normal, .027 * L - (Number.isFinite(depth) ? depth : -.105 * L));
+    const settle = () => {
+      const depth = surface(target);
+      target.addScaledVector(normal, .027 * L - (Number.isFinite(depth) ? depth : -.105 * L));
+    };
+    settle();
+    if (!rail) {
+      // A belly on the lap sends the hands on towards the knees.
+      const inside = clothes.inside([tangent], tangent), p = new Vector3();
+      const deep = [0, -.03, -.05].map(inward => inside(p.copy(target).addScaledVector(normal, .03 * L).addScaledVector(tangent, -.06 * L).addScaledVector(across, inward * L)));
+      target.addScaledVector(tangent, Math.min(.12 * L, Math.max(...deep)));
+      settle();
+    }
     const palm = palmFrame(arm.hand, tangent, normal.clone().negate());
     if (!rail) palm.premultiply(rotation(across, dir * .177)).premultiply(rotation(tangent, -dir * .212));
     position = reach(chain, target, palm, 0);
@@ -304,10 +314,10 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
     position = clearArm(skeleton, chain, clothes, side, rail ? across : normal, raise => {
       if (!rail) palm.copy(flat).premultiply(rotation(across, dir * raise / span));
       return reach(chain, target.copy(landed).addScaledVector(rail ? across : normal, raise), palm, 0);
-    }, rail, 1, .03 * L);
+    }, rail, 1, (rail ? .03 : .04) * L);
     lifted = !target.equals(landed);
     const gap = drapeFingers(skeleton, side, surface, rail, correct, L);
-    const supported = Math.abs(gap) < (lifted ? .01 : .001) && position.distanceTo(target) < .001;
+    const supported = Math.abs(gap) < (lifted ? .02 : .001) && position.distanceTo(target) < .001;
     const contact = supported ? (rail ? 'armrest' : 'thigh') : null;
     const measured = rail ? gap + position.y - target.y : gap;
     return { position: rail && release ? target : position, palm, contact, normal, swing: chain.swing, gap: Number.isFinite(measured) ? measured : null };
