@@ -142,7 +142,7 @@ class Tailor:
         low, high = self.h['hip']+.012*k, self.h['hip']+.125*k
         for x in (1, -1):
             t = np.linspace(0, 1, 10)
-            self.cord(s, weights, np.column_stack((x*lerp(.088, .055, t)*k, 0*t, lerp(low+.030*k, high, t))), .0040*k, .0016*k, 'top')
+            self.cord(s, weights, np.column_stack((x*lerp(.088, .055, t)*k, 0*t, lerp(low+.036*k, high, t))), .0040*k, .0016*k, 'top')
         t = np.linspace(-1, 1, 14)
         self.cord(s, weights, np.column_stack((t*.055*k, 0*t, high+0*t)), .0030*k, .0014*k, 'top')
 
@@ -156,7 +156,7 @@ class Tailor:
         k = self.size
         s, weights = self.upper(ease=(.033, .032, (.018, .036), (.008, .030), (.006, .026), .007), sleeve=(.008, .013, .012), hem=self.h['hip']-.030*k,
                                 quilt=.0060, collar=.034, cuffs='band', seed=101, gap=.013)
-        z = np.linspace(self.h['hip']-.045*k, self.collar_height()+.004*k, 34)
+        z = np.linspace(self.h['hip']-.045*k, self.collar_height()+.004*k, 60)
         self.cord(s, weights, np.column_stack((0*z, 0*z, z)), .0055*k, .0020*k, 'trim')
 
     def upper(self, *, ease=(.027, .025, (.012, .027), (.003, .020), (.002, .017), .004), sleeve=(.003, .008, .009), hem=None, flare=None,
@@ -254,7 +254,7 @@ class Tailor:
             line.append([x, share @ p[close, 1], z])
             up.append(unit(share @ n[close]))
             nearest.append(close[0])
-        line, up = np.array(line)+np.array(up)*high*.6, np.array(up)
+        line, up = np.array(line)+np.array(up)*(high*.6+.0014*self.size), np.array(up)
         rope, rings, w = Surface(), [], 2*np.pi*np.arange(8)/8
         for i, point in enumerate(line):
             along = unit(line[min(i+1, len(line)-1)]-line[max(i-1, 0)])
@@ -327,7 +327,7 @@ class Tailor:
         self.lower(leg=(.010, .012, .024), end=-.002, cuff='turned', seed=71, stack=.0050)
 
     def leggings(self):
-        self.lower(trunk=.002, leg=(.004, .0035, .004), end=.020, cuff='plain', seed=91, stack=.0010, fold=.0010)
+        self.lower(trunk=.002, leg=(.004, .0035, .004), end=.004, cuff='plain', seed=91, stack=.0010, fold=.0010)
 
     def trousers(self):
         self.lower(leg=(.013, .016, .022), end=.004, cuff='plain', seed=111, stack=.0045)
