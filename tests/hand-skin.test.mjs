@@ -1,0 +1,92 @@
+// Nail plates, skin folds and knuckles of the hand, on built bases.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { solveHandshape } from 'parametric-human/solvers';
+import { nailOptions } from '../src/hands/nails.mjs';
+import { handSurface, nailBeds } from '../src/hands/landmarks.mjs';
+
+const skinOf = human => human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+const nailsOf = human => human.lod[0].find(mesh => mesh.name === 'LOD0_nails');
+
+test('nail settings are checked', () => {
+  assert.deepEqual(nailOptions(), { length: .3, gloss: .4, color: undefined });
+  assert.equal(nailOptions({ color: '#aa2233' }).gloss, 1);
+  for (const bad of [{ length: -1 }, { length: 13 }, { gloss: 2 }, { gloss: 'matt' }, { color: 'red' }]) assert.throws(() => nailOptions(bad));
+});
+
+const folder = process.env.HUMAN_BASES;
+for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
+  test(file + ' carries ten nail plates on the beds of the skin', async t => {
+    const base = await loadHuman(join(folder, file)), human = assembleHuman(base), long = assembleHuman(base, { nails: { length: 6, color: '#8c1c2c' } });
+    t.after(() => { human.dispose(); long.dispose(); });
+    const mesh = nailsOf(human), { position, uv, skinIndex } = mesh.geometry.attributes, count = position.count / 10;
+    assert.equal(count % 1, 0);
+    const bones = Array.from({ length: 10 }, (_, k) => human.skeleton.bones[skinIndex.getX(k * count)].name);
+    assert.equal(new Set(bones).size, 10);
+    assert.ok(bones.every(name => /^(thumb|index|middle|ring|pinky)_03_[lr]$/.test(name)));
+    for (const [s, side] of ['left', 'right'].entries()) {
+      const surface = handSurface(skinOf(human), side), p = new Vector3();
+      for (const [k, bed] of nailBeds(surface).entries()) {
+        let sunk = 0, root = 0;
+        for (let i = (5 * s + k) * count; i < (5 * s + k + 1) * count; i++) {
+          p.fromBufferAttribute(position, i).applyMatrix4(surface.model.toHand).divideScalar(surface.unit).sub(bed.joint.p);
+          const u = (p.dot(bed.x) - bed.centre) / bed.half, v = (p.dot(bed.y) - bed.base) / (bed.edge - bed.base), rise = p.dot(bed.z) - bed.height(u, Math.min(.9, v));
+          if (Math.abs(u) < .5 && v > .2 && v < .85) {
+            assert.ok(rise > .2 && rise < 1, `${side} ${bed.digit} plate ${rise.toFixed(2)} mm off its bed`);
+            sunk++;
+          }
+          if (Math.abs(u) < .1 && uv.getY(i) < .03) root = Math.min(root, rise);
+        }
+        assert.ok(sunk > 5);
+        assert.ok(root < 0, side + ' ' + bed.digit + ' root lies under the cuticle');
+      }
+    }
+    // A longer nail grows from the tip and keeps its root.
+    const reach = h => { const a = nailsOf(h).geometry.attributes.position; return new Vector3().fromBufferAttribute(a, 0).distanceTo(new Vector3().fromBufferAttribute(a, 4 + 9 * 10)); };
+    assert.ok(reach(long) - reach(human) > .004 && reach(long) - reach(human) < .007);
+  });
+
+  test(file + ' folds its skin with the joints and shares one relief', async t => {
+    const base = await loadHuman(join(folder, file)), a = assembleHuman(base), b = assembleHuman(base);
+    t.after(() => { a.dispose(); b.dispose(); });
+    const { bend } = skinOf(a).material.userData.hands, { handSkin } = skinOf(a).geometry.attributes, still = bend.slice();
+    a.setPose({ joints: { elbow_l: { flex: 60 } } });
+    a.setPose({});
+    assert.deepEqual(bend, still, 'a pose leaves nothing behind');
+    assert.notEqual(skinOf(b).material.userData.hands.bend, bend);
+    // The folds of a joint are drawn by the skin that lies on it.
+    const slots = new Set();
+    for (let i = 0; i < handSkin.count; i++) if (handSkin.getZ(i)) slots.add(handSkin.getZ(i));
+    assert.equal(slots.size, 32);
+    const shader = figure => {
+      const made = { uniforms: {}, vertexShader: '#include <begin_vertex>', fragmentShader: '#include <map_fragment>#include <normal_fragment_maps>' };
+      skinOf(figure).material.onBeforeCompile(made);
+      return made.uniforms.handRelief.value;
+    };
+    assert.equal(shader(a), shader(b));
+  });
+
+  test(file + ' raises the knuckles of a fist', async t => {
+    const human = assembleHuman(await loadHuman(join(folder, file)));
+    t.after(() => human.dispose());
+    const { bones, skeleton, root } = human, half = bones.middle_01_half_l, limb = bones.middle_01_l;
+    const off = () => half.position.distanceTo(limb.position);
+    assert.ok(off() < 1e-4);
+    solveHandshape(skeleton, 'left', 'fist');
+    root.updateMatrixWorld(true);
+    const back = new Vector3(0, 0, -1).applyQuaternion(half.quaternion);
+    assert.ok(off() > .002 && half.position.clone().sub(limb.position).dot(back) > .002);
+  });
+
+  test(file + ' drops the plates where hands are far away', async t => {
+    const human = assembleHuman(await loadHuman(join(folder, file)), { quality: 'low' });
+    t.after(() => human.dispose());
+    assert.equal(nailsOf(human), undefined);
+    assert.equal(skinOf(human).material.userData.hands, undefined);
+  });
+}

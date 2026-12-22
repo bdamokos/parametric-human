@@ -114,9 +114,9 @@ function ridges(strength) {
 
 // Install on a figure in its fitted bind pose.
 export function installNails(figure, options) {
-  const body = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  const { length, gloss, color } = nailOptions(options), body = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
   if (!figure.detail.textures || !body?.geometry.attributes.uv || !figure.bones.thumb_03_l) return {};
-  const { length, gloss, color } = nailOptions(options), fine = figure.detail.subdivision;
+  const fine = figure.detail.subdivision;
   const across = fine ? 17 : 9, along = fine ? 22 : 11;
   const position = [], uv = [], index = [], joint = [], p = new Vector3(), fitted = fittedPositions(body);
   let sample;

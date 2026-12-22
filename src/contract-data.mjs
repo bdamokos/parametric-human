@@ -582,7 +582,8 @@ export default {
     "accessories",
     "build",
     "age",
-    "stature"
+    "stature",
+    "nails"
   ],
   "poseEntry": [
     "root",
