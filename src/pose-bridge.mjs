@@ -170,7 +170,7 @@ export function createPoseBridge(figure, options = {}) {
       const { pitch, yaw, tilt } = aim.headOffset ?? {};
       const aimed = blend(head, chain(aimHead(chest, aim), rx(pitch), ry(yaw), rz(-(tilt ?? 0))), share);
       placeHead(chest, aimed);
-      if (aim.steady) eyes = steadyEyes(eyes, head, aimed, aim.steady);
+      if (aim.steady) eyes = steadyEyes(eyes, head, aimed, aim.steady, aim.line);
     }
     root.updateMatrixWorld(true);
     if (!gaze || !(aim || eyes)) return {};
@@ -198,13 +198,18 @@ export function createPoseBridge(figure, options = {}) {
 
     // Reserve explicitly controlled limbs for the caller.
     const standing = contactSurfaces.has(figure.skeleton) && !entry.seat && entry.base !== 'kneel' && entry.base !== 'floor_sit';
-    const joints = entry.joints ?? {}, free = { up: Y.clone().applyQuaternion(world), posed: true };
+    const joints = { ...entry.joints }, free = { up: Y.clone().applyQuaternion(world), posed: true };
+    for (const [s] of sides) {
+      const name = s === 'l' ? 'left' : 'right', idle = !joints['shoulder_' + s] && !joints['elbow_' + s] && !joints['wrist_' + s];
+      free[name] = standing && idle;
+      // Seated and kneeling arms rest at zero controls, so a beat starts there.
+      if (idle && !standing) Object.assign(joints, entry.armOffset?.[name]);
+    }
     const { chest, head, ...frames } = bodyFrames(joints);
     sides.forEach(([s, sign], i) => {
-      const auto = standing && !joints['shoulder_' + s] && !joints['elbow_' + s] && !joints['wrist_' + s];
-      free[s === 'l' ? 'left' : 'right'] = auto;
-      if (!auto) return;
-      Object.assign(frames, hangingArm(chest, s, sign, entry.armOffset?.[s === 'l' ? 'left' : 'right']));
+      const name = s === 'l' ? 'left' : 'right';
+      if (!free[name]) return;
+      Object.assign(frames, hangingArm(chest, s, sign, entry.armOffset?.[name]));
       for (const [bone, q] of hands[i]) bone.quaternion.copy(q);
     });
     for (const [name, share] of Object.entries(trunkShares)) place(name, blend(hips, chest, share));
