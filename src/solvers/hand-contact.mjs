@@ -4,7 +4,7 @@
 import { Matrix4, Vector3 } from 'three';
 import { contactSurfaces } from '../shared/cloth.mjs';
 import { onFingertip, split } from '../shared/fingertips.mjs';
-import { DIGITS, FINGERS, handModel, knuckleRise } from '../shared/hand-model.mjs';
+import { DIGITS, FINGERS, fleshRise, handModel, knuckleRise } from '../shared/hand-model.mjs';
 
 const PALM = DIGITS.length;
 const cache = new WeakMap();
@@ -70,11 +70,13 @@ function* triangles(mesh) {
 
 function build(model, mesh) {
   const { geometry } = mesh, { skinIndex, skinWeight } = geometry.attributes, points = fitted(mesh);
-  // Slots: the hand itself, then every joint, then every half-rotation helper.
+  // Slots: the hand itself, then every joint, then every half-rotation
+  // helper, then the flesh of every link.
   const slots = new Map([[model.skeleton.bones.indexOf(model.hand), 0]]), n = model.hinges.length;
   model.hinges.forEach((h, i) => {
     slots.set(h.index, 1 + i);
     if (h.helperIndex !== undefined) slots.set(h.helperIndex, 1 + n + i);
+    if (h.padIndex !== undefined) slots.set(h.padIndex, 1 + 2 * n + i);
   });
   const lower = model.skeleton.bones.findIndex(b => b.name === 'lowerarm_' + model.side);
   slots.set(lower, 0);
@@ -105,7 +107,7 @@ function build(model, mesh) {
       slot.push(at);
       weight.push(w);
       if (!at) continue;
-      const helper = at > n, hinge = model.hinges[(at - 1) % n];
+      const helper = at > n && at <= 2 * n, hinge = model.hinges[(at - 1) % n];
       const root = hinge.parent < 0 || model.hinges[hinge.parent].name.endsWith('_metacarpal');
       if (hinge.name.endsWith('_metacarpal') || hinge.name === 'thumb_01') continue;
       share[DIGITS.indexOf(hinge.digit)] += helper && root ? .5 * w : w;
@@ -149,7 +151,7 @@ function build(model, mesh) {
     return { list, chunks, boxes: new Float64Array(6 * chunks.length) };
   });
   const skin = { model, mesh, count, rest, slot: Uint8Array.from(slot), weight: Float64Array.from(weight), region, link, faces, fans, rings, members, outer, surfaces,
-    kin, sources, ids, posed: new Float64Array(3 * count), matrices: Array.from({ length: 1 + 2 * n }, () => new Float64Array(12)),
+    kin, sources, ids, posed: new Float64Array(3 * count), matrices: Array.from({ length: 1 + 3 * n }, () => new Float64Array(12)),
     inverse: [], size: model.bind.middle_01.p.length() };
   const m = new Matrix4(), one = new Vector3(1, 1, 1);
   for (const h of model.hinges) skin.inverse.push(m.compose(h.bindP, h.bindQ, one).invert().clone());
@@ -223,8 +225,13 @@ export function poseSkin(skin, values) {
   store(matrices[0], identity);
   model.hinges.forEach((h, i) => {
     store(matrices[1 + i], work.compose(h.p, h.q, one).multiply(inverse[i]));
+    const up = h.parent < 0 ? null : model.hinges[h.parent];
+    if (up?.padIndex !== undefined) {
+      knuckle.copy(up.p).addScaledVector(dorsal.set(0, 0, 1).applyQuaternion(up.q), fleshRise(h.rest, h.local));
+      store(matrices[1 + 2 * n + h.parent], work.compose(knuckle, up.q, one).multiply(inverse[h.parent]));
+    }
     if (h.helperIndex === undefined) return;
-    const up = h.parent < 0 ? null : model.hinges[h.parent], { half, rest: r, local } = h, s = r.dot(local) < 0 ? -1 : 1;
+    const { half, rest: r, local } = h, s = r.dot(local) < 0 ? -1 : 1;
     half.set(r.x + s * local.x, r.y + s * local.y, r.z + s * local.z, r.w + s * local.w).normalize();
     if (up) half.premultiply(up.q);
     knuckle.copy(h.p);
@@ -495,7 +502,7 @@ export function motion(skin, chains, i, scale, J) {
   for (let k = 4 * i; k < 4 * i + 4; k++) {
     const w = weight[k] * scale, at = slot[k];
     if (!w || !at) continue;
-    const helper = at > n, own = (at - 1) % n, m = matrices[at];
+    const helper = at > n && at <= 2 * n, own = (at - 1) % n, m = matrices[at];
     const px = m[0] * x + m[1] * y + m[2] * z + m[3], py = m[4] * x + m[5] * y + m[6] * z + m[7], pz = m[8] * x + m[9] * y + m[10] * z + m[11];
     for (const h of chains[own]) {
       const { p, controls } = hinges[h], f = w * (helper && h === own ? .5 : 1), rx = px - p.x, ry = py - p.y, rz = pz - p.z;

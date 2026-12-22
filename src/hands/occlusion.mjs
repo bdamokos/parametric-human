@@ -19,37 +19,39 @@ float handOcclusion(vec3 p, vec3 n) {
     vec3 to = b * along - way;
     float d = length(to);
     // The share of the sky behind a long cylinder is r / d, weighted by the cosine.
-    open *= 1.0 - 0.9 * min(1.0, a.w / d) * max(0.0, dot(n, to) / d) * smoothstep(9.0, 3.0, d / a.w);
+    // Skin closer than its radius belongs to the link itself.
+    open *= 1.0 - 0.9 * min(1.0, a.w / d) * max(0.0, dot(n, to) / d) * smoothstep(9.0, 3.0, d / a.w) * smoothstep(0.5, 0.9, d / a.w);
   }
   return open;
 }
 `;
 // Light that bounces between skin keeps creases red instead of grey. Jimenez
 // et al. 2016, Practical Realtime Strategies for Accurate Indirect Occlusion.
-const fragmentBody = guard => /* glsl */`
-${guard} {
-  float open = handOcclusion(-vViewPosition, normal);
+const fragmentBody = part => /* glsl */`
+if (${part} > 0.0) {
+  float open = mix(1.0, handOcclusion(-vViewPosition, normal), ${part});
   vec3 tint = diffuseColor.rgb;
   vec3 bounce = max(vec3(open), ((open * (2.0404 * tint - 0.3324) - 4.7951 * tint + 0.6417) * open + 2.7552 * tint + 0.6903) * open);
   reflectedLight.indirectDiffuse *= bounce;
   reflectedLight.indirectSpecular *= open * open;
   // Lamps without a shadow map must not reach into a closed fist either.
-  float reached = smoothstep(0.02, 0.35, open);
+  float reached = smoothstep(0.02, 0.35, open), shine = smoothstep(0.1, 0.7, open);
   reflectedLight.directDiffuse *= mix(bounce, vec3(1.0), reached);
-  reflectedLight.directSpecular *= reached;
+  reflectedLight.directSpecular *= shine;
   #ifdef USE_CLEARCOAT
     clearcoatSpecularIndirect *= open * open;
-    clearcoatSpecularDirect *= reached;
+    clearcoatSpecularDirect *= shine;
   #endif
   #ifdef USE_SHEEN
     sheenSpecularIndirect *= open * open;
-    sheenSpecularDirect *= reached;
+    sheenSpecularDirect *= shine;
   #endif
 }
 `;
 
 // `models` are the two hand models of a figure, `unit` the length of a
-// millimetre on them. `occlude` adds the shading to a material.
+// millimetre on them. `occlude` adds the shading to a
+// material, `part` is the share of the hand in it.
 export function createHandOcclusion(models, unit) {
   const links = models.flatMap(model => DIGITS.flatMap((digit, d) => {
     const chain = model.digits[digit].filter(h => !h.name.endsWith('_metacarpal')).map(h => h.bone);
@@ -75,14 +77,14 @@ export function createHandOcclusion(models, unit) {
     });
   }
   return {
-    occlude(material, guard = '') {
+    occlude(material, part = '1.0') {
       const before = material.onBeforeCompile, key = material.customProgramCacheKey(), draw = material.onBeforeRender;
       material.onBeforeCompile = (shader, renderer) => {
         before.call(material, shader, renderer);
         shader.uniforms.handLinks = { value };
         shader.fragmentShader = shader.fragmentShader
           .replace('void main() {', fragmentHead + 'void main() {')
-          .replace('#include <aomap_fragment>', '#include <aomap_fragment>' + fragmentBody(guard));
+          .replace('#include <aomap_fragment>', '#include <aomap_fragment>' + fragmentBody(part));
       };
       material.customProgramCacheKey = () => key + ':closed-hands';
       material.onBeforeRender = (renderer, scene, camera, ...rest) => {

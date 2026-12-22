@@ -18,7 +18,7 @@ export function handSurface(mesh, side, positions = fittedPositions(mesh)) {
   const { index, attributes: { skinIndex, skinWeight, uv } } = mesh.geometry;
   const model = handModel(mesh.skeleton, side), unit = handUnit(model);
   const own = new Set(mesh.skeleton.bones.flatMap((b, i) => new RegExp('^(hand|thumb|index|middle|ring|pinky)_(.*_)?' + model.side + '$').test(b.name) ? [i] : []));
-  const toHand = model.toHand.clone().multiply(mesh.bindMatrix), ids = new Map(), vertices = [], points = [], coords = [], digit = [], p = new Vector3();
+  const toHand = model.toHand.clone().multiply(mesh.bindMatrix), ids = new Map(), vertices = [], points = [], coords = [], digit = [], shares = [], p = new Vector3();
   const names = mesh.skeleton.bones.map(b => DIGITS.findIndex(d => b.name.startsWith(d) && !b.name.includes('metacarpal')));
   for (let i = 0; i < positions.length / 3; i++) {
     let share = 0;
@@ -36,6 +36,7 @@ export function handSurface(mesh, side, positions = fittedPositions(mesh)) {
     points.push(p.x, p.y, p.z);
     coords.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
     digit.push(...parts);
+    shares.push(share);
   }
   const triangles = [], list = mesh.geometry.userData.fullIndex ?? index;
   const at = i => list.isBufferAttribute ? list.getX(i) : list[i], n = list.count ?? list.length;
@@ -63,7 +64,7 @@ export function handSurface(mesh, side, positions = fittedPositions(mesh)) {
     if (same[i] === i) a.normalize();
     a.toArray(normals, 3 * i);
   }
-  return { model, unit, vertices, points: Float64Array.from(points), normals, uv: coords, digit, triangles };
+  return { model, unit, vertices, points: Float64Array.from(points), normals, uv: coords, digit, shares, triangles };
 }
 
 // Joints with their axes: `along` bisects the bones on either side, `pad` faces

@@ -185,18 +185,33 @@ export function halfTurn(helper, rest, limb) {
 // it. The helper of the knuckle moves out by this much, in metres.
 export function knuckleRise(rest, limb) {
   const angle = 2 * Math.acos(Math.min(1, Math.abs(rest.dot(limb)))), t = Math.min(1, Math.max(0, (angle - .2) / 1.1));
-  return .0024 * t * t * (3 - 2 * t);
+  return .0036 * t * t * (3 - 2 * t);
+}
+
+// Flesh on the palm side of the first link of a finger bulges by this much, in
+// metres, as the middle link folds onto it.
+export function fleshRise(rest, limb) {
+  const angle = 2 * Math.acos(Math.min(1, Math.abs(rest.dot(limb)))), t = Math.min(1, Math.max(0, (angle - .5) / 1.25));
+  return .0075 * t * t * (3 - 2 * t);
 }
 
 const outward = new Vector3();
 export function followKnuckle(helper, rest, limb) {
+  if (helper.name.includes('_pad_')) {
+    helper.position.copy(limb.position);
+    helper.position.z += fleshRise(rest, limb.quaternion);
+    return;
+  }
   halfTurn(helper.quaternion, rest, limb.quaternion);
   if (!/^(index|middle|ring|pinky)_01_/.test(helper.name)) return;
   helper.position.copy(limb.position).addScaledVector(outward.set(0, 0, -1).applyQuaternion(helper.quaternion), knuckleRise(rest, limb.quaternion));
 }
 
 export function syncHelpers(hinges) {
-  for (const { helper, rest, bone } of hinges) if (helper) followKnuckle(helper, rest, bone);
+  for (const { helper, rest, bone, parent } of hinges) {
+    if (helper) followKnuckle(helper, rest, bone);
+    if (hinges[parent]?.pad) followKnuckle(hinges[parent].pad, rest, bone);
+  }
 }
 
 // Angles by name in degrees, for example { index: { mcp: 40 }, thumb: { roll: 20 } }.

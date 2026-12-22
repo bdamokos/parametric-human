@@ -5,7 +5,7 @@ import PREPARED from './handshape-angles.mjs';
 
 const finger = (mcp, pip, dip, spread) => ({ mcp, pip, dip, ...(spread === undefined ? {} : { spread }) });
 const four = (index, middle = index, ring = middle, pinky = ring) => ({ index, middle, ring, pinky });
-const closed = four(finger(86, 106, 74, -1), finger(90, 106, 74, 0), finger(92, 106, 72, 1), finger(94, 104, 68, 2));
+const closed = four(finger(88, 108, 80, -1), finger(90, 108, 80, 0), finger(90, 108, 80, 1), finger(94, 108, 76, 2));
 const tucked = four(finger(80, 98, 62, -2), finger(84, 100, 64, 0), finger(86, 100, 62, 2), finger(86, 98, 60, 4));
 const cupped = (ring, pinky) => ({ ring: { cup: ring }, pinky: { cup: pinky } });
 const merge = (...parts) => parts.reduce((all, part) => {
@@ -14,7 +14,7 @@ const merge = (...parts) => parts.reduce((all, part) => {
 }, {});
 // The index finger reaches out over the others, each curled a little further than the last.
 const pointing = merge({ index: finger(55, 14, 7, 3) }, { middle: finger(70, 88, 48, 0), ring: finger(77, 92, 51, -3), pinky: finger(82, 96, 54, -8) }, cupped(4, 10));
-const across = { thumb: { abduct: 22, flex: 30, roll: 24, mcp: 36, ip: 44 } };
+const across = { thumb: { abduct: 22, flex: 34, roll: 26, mcp: 40, ip: 40 } };
 
 // lead: the digits that take their place first. Later ones close over them.
 // gap: the space between two places, in metres on the unscaled hand.

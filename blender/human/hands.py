@@ -292,7 +292,7 @@ def weights(source, rest, w, column):
 
         for d, share in zip(FINGERS, belongs):
             amount = share*rest_share
-            value = bend(J[d+'_01'], rays[d], J[d+'_02'], pads[d], (-14, 12), (-9, 27))
+            value = bend(J[d+'_01'], rays[d], J[d+'_02'], pads[d], (-19, 18), (-9, 30))
             base, proximal = hinge(value, amount, d+'_01_half')
             if d in CUPPED:
                 t, _ = along(J[d+'_metacarpal'], J[d+'_01'])
@@ -300,7 +300,7 @@ def weights(source, rest, w, column):
                 out[:, column[f'{d}_metacarpal_{side}']] += base*carried
                 base = base*(1-carried)
             out[:, column['hand_'+side]] += base
-            value = bend(J[d+'_02'], J[d+'_01'], J[d+'_03'], pads[d], (-9, 8), (-11, 11))
+            value = bend(J[d+'_02'], J[d+'_01'], J[d+'_03'], pads[d], (-11, 11), (-11, 11))
             proximal, middle = hinge(value, proximal, d+'_02_half')
             value = bend(J[d+'_03'], J[d+'_02'], J[d+'_tip'], pads[d], (-7, 6), (-9, 8))
             middle, distal = hinge(value, middle)
@@ -309,7 +309,7 @@ def weights(source, rest, w, column):
             axis = J[d+'_02']-J[d+'_01']
             length = np.linalg.norm(axis)
             t = (p-J[d+'_01']) @ axis/length
-            flesh = proximal*np.exp(-((t/length-.52)/.3)**4)*smooth(1, 7, (p-J[d+'_01']) @ pads[d])
+            flesh = proximal*np.exp(-((t/length-.46)/.38)**4)*smooth(1, 7, (p-J[d+'_01']) @ pads[d])
             out[:, column[d+'_01_pad_'+side]] += flesh
             proximal = proximal-flesh
             for name, part in (('_01', proximal), ('_02', middle), ('_03', distal)):

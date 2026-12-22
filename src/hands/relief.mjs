@@ -313,22 +313,26 @@ const vertexHead = /* glsl */`
 attribute vec4 handSkin;
 uniform float handBend[${SLOTS}];
 varying vec4 vHandSkin;
+varying vec2 vHandPart;
 `;
 const vertexBody = /* glsl */`
 {
-  float slot = handSkin.z, low = floor(slot);
+  float slot = handSkin.z, low = floor(slot), palmar = fract(0.5 * handSkin.w) * 2.0, fade = floor(0.5 * handSkin.w) / 64.0;
   float bend = slot < 0.5 ? 0.0 : mix(handBend[int(low)], handBend[int(min(low + 1.0, ${SLOTS}.0 - 1.0))], slot - low);
   // Creases of the palm deepen as the hand closes. The back of a knuckle is pulled smooth.
   float inside = 0.62 + 0.9 * smoothstep(0.1, 1.2, bend), outside = 1.1 - 1.02 * smoothstep(0.15, 1.1, bend);
   // The cords on the back sink in as the knuckles rise.
-  float steady = 1.0 - 0.6 * (1.0 - handSkin.w) * smoothstep(0.2, 1.1, bend);
-  vHandSkin = vec4(handSkin.xy, slot < 0.5 ? 0.0 : steady, mix(outside, inside, handSkin.w));
+  float steady = 1.0 - 0.6 * (1.0 - palmar) * smoothstep(0.2, 1.1, bend);
+  vHandSkin = vec4(handSkin.xy, slot < 0.5 ? 0.0 : steady * fade, mix(outside, inside, palmar));
+  // How far the point belongs to the hand, and whether it lies on a digit.
+  vHandPart = vec2(slot < 0.5 ? 0.0 : fade, slot > 0.5 && slot != 1.0 && slot != 17.0 ? 1.0 : 0.0);
 }
 `;
 const fragmentHead = /* glsl */`
 uniform sampler2D handRelief;
 uniform float handHeight;
 varying vec4 vHandSkin;
+varying vec2 vHandPart;
 `;
 const fragmentNormal = /* glsl */`
 #ifndef FLAT_SHADED
@@ -347,7 +351,7 @@ if (vHandSkin.z > 0.0) {
 // as a row of dark points.
 const fragmentColour = /* glsl */`
 if (vHandSkin.z > 0.0) {
-  if (!gl_FrontFacing) discard;
+  if (!gl_FrontFacing && vHandPart.y > 0.99) discard;
   vec2 stain = texture2D(handRelief, vHandSkin.xy).ba * vHandSkin.z;
   stain.x *= clamp(vHandSkin.w, 0.0, 1.3);
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.5, 0.45), stain.x) * mix(vec3(1.0), vec3(1.05, 0.84, 0.82), stain.y);
@@ -355,9 +359,10 @@ if (vHandSkin.z > 0.0) {
 `;
 
 // The same weights as in the vertex shader, for renderers that move the surface.
-function strength(bend, palmar) {
+function strength(bend, part) {
+  const palmar = part % 2, fade = floor(part / 2) / 64;
   const inside = .62 + .9 * smooth(.1, 1.2, bend), outside = 1.1 - 1.02 * smooth(.15, 1.1, bend);
-  return { steady: 1 - .6 * (1 - palmar) * smooth(.2, 1.1, bend), fold: outside + (inside - outside) * palmar };
+  return { steady: fade * (1 - .6 * (1 - palmar) * smooth(.2, 1.1, bend)), fold: outside + (inside - outside) * palmar };
 }
 
 // One height map for both hands as they are bent now, the left one first.
@@ -394,7 +399,7 @@ export function installHandRelief(figure) {
   const fitted = fittedPositions(body), surfaces = ['left', 'right'].map(side => handSurface(body, side, fitted)), hinges = [];
   const frames = surfaces.map(s => frameOf(s.uv)), p = new Vector3(), n = new Vector3(), q = new Vector3();
   surfaces.forEach((surface, hand) => {
-    const { model, points, normals, uv, digit, vertices } = surface, joints = handJoints(model), frame = frames[hand];
+    const { model, points, normals, uv, digit, shares, vertices } = surface, joints = handJoints(model), frame = frames[hand];
     DIGITS.forEach((d, i) => joints[d].forEach((j, k) => (hinges[slotOf(hand, i, k)] = j.hinge)));
     const place = (i, k) => (uv[2 * i + k] - (k ? frame.v : frame.u)) / frame.size;
     // Both hands share one map. The right one may lie mirrored on the sheet.
@@ -404,7 +409,6 @@ export function installHandRelief(figure) {
     for (let i = 0; i < vertices.length; i++) {
       let u = place(i, 0);
       const v = place(i, 1);
-      if (u < 0 || u > 1 || v < 0 || v > 1) continue;
       if (frame.lean !== frames[0].lean) u = 1 - u;
       p.fromArray(points, 3 * i);
       n.fromArray(normals, 3 * i);
@@ -418,7 +422,8 @@ export function installHandRelief(figure) {
           pad = j.pad;
         }
       });
-      attribute.setXYZW(vertices[i], u, v, slot, smooth(-.2, .4, n.dot(pad)));
+      // The last number holds two: how palmar the point is, and how far it belongs to the hand.
+      attribute.setXYZW(vertices[i], u, v, slot, min(.999, smooth(-.2, .4, n.dot(pad))) + 2 * Math.round(64 * smooth(.04, .8, shares[i])));
     }
   });
   // Where the rest of the skin falls beside the two hands, for the height map.
@@ -463,7 +468,7 @@ export function installHandRelief(figure) {
     read();
   };
   const occlusion = createHandOcclusion(surfaces.map(s => s.model), surfaces[0].unit);
-  occlusion.occlude(material, 'if (vHandSkin.z > 0.0)');
+  occlusion.occlude(material, 'vHandPart.x');
   const nails = figure.lod[0].find(mesh => mesh.name === 'LOD0_nails');
   if (nails) occlusion.occlude(nails.material);
   material.userData.hands = { bend, height };
