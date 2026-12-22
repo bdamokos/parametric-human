@@ -9,6 +9,7 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createPhone } from 'parametric-human/props/phones';
 import * as solvers from 'parametric-human/solvers';
+import { poses } from './support/catalog.mjs';
 import { smooth } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -101,6 +102,33 @@ test('breath, sway and tremor are continuous', () => {
   smooth('stance', t => sampleStance(t, { seed: 2, restlessness: 8 }), { to: 30, fastest: 5 });
   smooth('tremor', t => sampleHandTremor(t, { load: 2 }), { to: 5, fastest: .5 });
   smooth('noise', t => { const { value, velocity } = sampleMotorNoise(t, { seed: 1 }); return { value, velocity }; }, { to: 10 });
+});
+
+test('a dressed figure shows the same pose after any other, ready to draw', () => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['hoodie', 'trousers'], hair: 'long', accessories: ['glasses', 'watch'] });
+  // Arms without an angle of their own hang, and rest on the clothes.
+  const shown = { ...poses, hanging: {}, leaning: { joints: { spine: { lean: 12, twist: 10 } } } };
+  const names = Object.keys(shown), bones = figure.skeleton.bones, all = [];
+  figure.root.traverse(node => all.push(node));
+  const show = name => {
+    figure.setPose(shown[name]);
+    // Whoever reads a place right after the pose must not get the one before.
+    const read = all.map(node => node.matrixWorld.elements.slice());
+    figure.root.updateMatrixWorld(true);
+    const late = all.find((node, i) => node.matrixWorld.elements.some((x, k) => !(Math.abs(x - read[i][k]) < 1e-6)));
+    assert.ok(!late, name + ' leaves ' + late?.name + ' behind');
+    return bones.map(bone => bone.matrixWorld.elements.slice());
+  };
+  const first = names.map(show);
+  // Whatever a solver left on the bones is gone. The jaw and tongue belong to the face.
+  for (const [i, name] of [...names.entries()].reverse()) {
+    for (const bone of bones) if (!/jaw|tongue/.test(bone.name)) bone.rotateX(.3);
+    show(name).forEach((matrix, b) => {
+      const off = Math.max(...matrix.map((x, k) => Math.abs(x - first[i][b][k])));
+      assert.ok(off < 1e-6, name + ': ' + bones[b].name + ' is ' + off.toPrecision(2) + ' off after another pose');
+    });
+  }
+  figure.dispose();
 });
 
 test('every solver that samples time is in this file', () => {
