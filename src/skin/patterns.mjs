@@ -11,7 +11,7 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, RGFormat } from 'three';
 import { random, smooth } from './chart.mjs';
 
-const { abs, exp, floor, hypot, max, min, PI, sin, cos, sqrt } = Math;
+const { exp, floor, hypot, max, min, PI, sin, cos, sqrt } = Math;
 export const GRAIN = .026, MARKS = .117; // metres to one repeat
 export const RELIEF = .5;                // slope that a full scale value stands for
 

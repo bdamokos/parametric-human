@@ -5,7 +5,7 @@
 // root of FᵀF, minus one. Projected on the direction in which the creases at
 // that place open, it leaves three numbers per vertex: pressure across the
 // first layer of creases, across the second, and the change of area. The
-// shader and `skinStrain` add them up with the weights that move the face.
+// shader and `sumStrain` add them up with the weights that move the face.
 import { DataTexture, DataUtils, HalfFloatType, NearestFilter, RGBAFormat } from 'three';
 import { openingAt } from './creases.mjs';
 import { onHead } from './chart.mjs';

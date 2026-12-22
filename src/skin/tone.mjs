@@ -7,7 +7,6 @@
 // Absorption per channel, for primaries around 610, 550 and 465 nm, relative to
 // green: melanin falls with the 3.3rd power of the wavelength (Jacques 2013,
 // Phys Med Biol 58:R37), oxygenated blood hardly absorbs red.
-import { Color } from 'three';
 
 export const MELANIN = [.71, 1, 1.74], BLOOD = [.1, 1, .74];
 const PALE = [.9, .78, .7]; // skin without either pigment
@@ -38,5 +37,3 @@ export const shift = (melanin, blood, channel, filter = MELANIN) => exp(-melanin
 
 /** Melanin left on palms and soles, which hold little on any skin. */
 export const palmar = melanin => min(melanin, .28 + .24 * melanin);
-
-export const toneOf = color => pigments(new Color(color).toArray());
