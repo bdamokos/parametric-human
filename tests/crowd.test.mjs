@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Box3, BoxGeometry, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BoxGeometry, Color, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, packPeople, standClip, unpackPeople, walkClip } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
@@ -45,6 +45,21 @@ test('a bake takes whatever the figure wears and survives packing', () => {
   assert.throws(() => unpackPeople(new Uint8Array(40)), /packPeople/);
   plain.dispose();
   hatted.dispose();
+});
+
+test('a surface painted by its shader brings its own colours, and glints hide nothing', () => {
+  const painted = definePlugin({
+    id: 'painted_hat',
+    install({ addMesh, own }) {
+      const box = new Mesh(own(new BoxGeometry(.3, .3, .3)), own(new MeshStandardMaterial({ name: 'Painted', color: '#ffffff' })));
+      box.userData.colorAt = () => new Color('#ff2000');
+      addMesh(box, { bone: 'head', space: 'template' });
+      addMesh(new Mesh(own(new BoxGeometry(.302, .302, .302)), own(new MeshStandardMaterial({ name: 'Wet', color: '#000000', transparent: true, blending: AdditiveBlending }))), { bone: 'head', space: 'template' });
+    },
+  });
+  const human = assembleHuman(syntheticHuman(), {}, { plugins: [painted] }), { levels: [level] } = bakePerson(human, { levels: small });
+  assert.ok(share(level, red) > .02);
+  human.dispose();
 });
 
 test('dark colours keep their tone in the atlas', () => {
