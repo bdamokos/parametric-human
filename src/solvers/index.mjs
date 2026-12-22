@@ -38,3 +38,5 @@ export { assessLoad, gripStrength, strengthReferences, frictionPresets, hardware
 export { planPush, planKerb, evaluatePush, samplePushedThing, chestTarget, assessPush, assessKerb, attendantPush } from './push.mjs';
 export { assessCorner } from './push-corner.mjs';
 export { fitRider, planRide, rideAlong, rideMotion, ridePose, carryRider, evaluateRide, rideHands } from './ride.mjs';
+export { pushCycle, handPoint, MANUAL_RIM, PUSH_DEFAULTS, RECOVERY } from './push-cycle.mjs';
+export { planPropel, samplePropelled, propelPose, evaluatePropel } from './propel.mjs';

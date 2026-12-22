@@ -621,7 +621,16 @@ export default {
       "ridePose",
       "carryRider",
       "rideHands",
-      "evaluateRide"
+      "evaluateRide",
+      "pushCycle",
+      "handPoint",
+      "MANUAL_RIM",
+      "PUSH_DEFAULTS",
+      "RECOVERY",
+      "planPropel",
+      "samplePropelled",
+      "propelPose",
+      "evaluatePropel"
     ],
     "./node": [
       "parseGLB",
