@@ -1,0 +1,361 @@
+"""A chart of the lips, and the mouth shapes that are built on it.
+
+The chart flattens the mouth to polar coordinates. The angle runs round the
+opening and the radius is the distance along the skin from the line where the
+lips meet, positive on the face and negative inside. Every shape is an operation
+on the cross-section of a lip (roll it, lift it, push it forward), so it follows
+any face, and the same chart tells the runtime where the lips touch.
+"""
+import heapq
+
+import numpy as np
+
+from .source import smooth
+
+SPAN = 60.  # Millimetres of skin per unit of radius in the exported chart.
+# Order matters: contract.json appends these to the expression targets.
+TARGETS = ('expr_lip_seal', 'expr_lip_tuck', 'expr_lip_roll', 'expr_lip_funnel', 'expr_lower_lip_depress',
+           'expr_cheek_puff_l', 'expr_cheek_puff_r', 'expr_cheek_suck')
+
+
+class Chart:
+    def __init__(self, source, rest):
+        self.size = source.height/1745
+        self.ring = self._ring(source, rest)
+        near = np.linalg.norm(rest[source.body]-rest[self.ring].mean(axis=0), axis=1) < .11*source.height/1.745
+        ids = source.body[near]
+        lookup = np.full(len(rest), -1)
+        lookup[ids] = np.arange(len(ids))
+        links = [[] for _ in ids]
+        faces = [source.body[np.array(f)] for f in source.faces]
+        for f in faces:
+            f = lookup[f]
+            if (f < 0).any():
+                continue
+            pairs = [(f[i-1], f[i]) for i in range(len(f))]+([(f[0], f[2]), (f[1], f[3])] if len(f) == 4 else [])
+            for a, b in pairs:
+                length = np.linalg.norm(rest[ids[a]]-rest[ids[b]])
+                links[a].append((b, length))
+                links[b].append((a, length))
+        # Shortest paths over the skin from the line where the lips meet.
+        ring = lookup[self.ring]
+        reach = np.full(len(ids), np.inf)
+        origin = np.full(len(ids), -1)
+        queue = [(0., int(i), int(i)) for i in ring]
+        while queue:
+            d, i, start = heapq.heappop(queue)
+            if d >= reach[i]:
+                continue
+            reach[i], origin[i] = d, start
+            for j, length in links[i]:
+                if d+length < reach[j]:
+                    heapq.heappush(queue, (d+length, j, start))
+        found = np.isfinite(reach)
+        angle = np.full(len(ids), np.nan)
+        angle[ring] = self._angles(rest)
+        # The ring splits the skin in two. The part with the nose is outside.
+        inside = np.ones(len(ids), bool)
+        blocked = np.zeros(len(ids), bool)
+        blocked[ring] = True
+        start = int(np.argmin(rest[ids, 1]+1e3*blocked))
+        inside[start], stack = False, [start]
+        while stack:
+            for j, _ in links[stack.pop()]:
+                if inside[j] and not blocked[j]:
+                    inside[j] = False
+                    stack.append(j)
+        self.ids = ids
+        phi = angle[origin]
+        # Even out the angle, which the nearest-path rule leaves in steps.
+        wave = np.column_stack((np.cos(phi), np.sin(phi)))
+        fixed = blocked | ~found
+        a = np.repeat(np.arange(len(ids)), [len(l) for l in links])
+        b = np.array([j for l in links for j, _ in l])
+        for _ in range(6):
+            total = np.zeros_like(wave)
+            np.add.at(total, a, np.nan_to_num(wave[b]))
+            mean = total/np.bincount(a, minlength=len(ids)).clip(1)[:, None]
+            wave[~fixed] = mean[~fixed]
+        wave /= np.linalg.norm(wave, axis=1, keepdims=True).clip(1e-9)
+        self.wave = wave
+        self.across, self.upper = wave[:, 0], wave[:, 1]
+        self.d = np.where(blocked, 0, np.where(inside, -1, 1))*reach/self.size
+        self.inside = inside & ~blocked
+        self.known = found
+        self.links = (a, b)
+
+    @staticmethod
+    def _ring(source, rest):
+        """The closed edge loop through the lowest point of the upper lip."""
+        body = source.body
+        lips = np.intersect1d(source.groups['lips'], body)
+        middle = lips[abs(rest[lips, 0]) < 5e-4]
+        around = {}
+        for f in source.faces:
+            f = body[np.array(f)]
+            for i in range(len(f)):
+                around.setdefault(int(f[i]), []).append(f)
+        # The seam: the closest pair of facing points on the midline.
+        order = middle[np.argsort(rest[middle, 1])]
+        z = rest[middle, 2]
+        best = None
+        for i in middle:
+            for j in middle:
+                rise = rest[i, 2]-rest[j, 2]
+                if 0 < rise < .002 and abs(rest[i, 1]-rest[j, 1]) < .0025:
+                    depth = rest[i, 1]+rest[j, 1]
+                    linked = any(i in f and j in f for f in around[int(i)])
+                    if not linked and (best is None or rise+.3*abs(rest[i, 1]-rest[j, 1]) < best[0]):
+                        best = (rise+.3*abs(rest[i, 1]-rest[j, 1]), int(i), int(j))
+        _, start, partner = best
+
+        def step(previous, current):
+            """Leave a four-way corner by the edge opposite to the one entered."""
+            faces = around[current]
+            touching = {int(v) for f in faces if previous in f for v in f}
+            links = {int(f[(k+s) % len(f)]) for f in faces for k in [list(f).index(current)] for s in (1, -1)}
+            ahead = [v for v in links if v not in touching]
+            return ahead[0] if len(ahead) == 1 else None
+
+        # Of the four edges at the start, one pair runs sideways.
+        links = {int(f[(k+s) % len(f)]) for f in around[start] for k in [list(f).index(start)] for s in (1, -1)}
+        first = max(links, key=lambda v: rest[v, 0])
+        loop = [start, first]
+        while loop[-1] != start and len(loop) < 200:
+            following = step(loop[-2], loop[-1])
+            if following is None:
+                raise ValueError('The lips have no closed edge loop')
+            loop.append(following)
+        return np.array(loop[:-1])
+
+    def _angles(self, rest):
+        """The corners lie at 0 and pi, the upper lip in between."""
+        x = rest[self.ring, 0]
+        left, right = int(np.argmax(x)), int(np.argmin(x))
+        n = len(x)
+        length = np.linalg.norm(rest[np.roll(self.ring, -1)]-rest[self.ring], axis=1)
+        angle = np.zeros(n)
+        for start, stop, first in ((left, right, 0.), (right, left, np.pi)):
+            path = [(start+k) % n for k in range((stop-start) % n+1)]
+            s = np.concatenate(([0], np.cumsum(length[path[:-1]])))
+            angle[path[:-1]] = first+np.arccos(np.clip(1-2*s[:-1]/s[-1], -1, 1))
+        # The loop may run either way round.
+        top = rest[self.ring, 2][np.sin(angle) > .8].mean() > rest[self.ring, 2][np.sin(angle) < -.8].mean()
+        return angle if top else -angle
+
+    def uv(self, count):
+        """Chart coordinates for every source vertex. Far skin sits at (9, 9)."""
+        out = np.full((count, 2), 9.)
+        ok = self.known & (self.d < 58)
+        radius = 1+np.maximum(self.d[ok], -.9*SPAN)/SPAN
+        out[self.ids[ok]] = .5+.25*self.wave[ok]*radius[:, None]
+        return out
+
+
+def normals(source, xyz):
+    skin = xyz[source.body]
+    tri = np.array([(f[0], a, b) for f in source.faces for a, b in zip(f[1:], f[2:])])
+    a, b, c = skin[tri].transpose(1, 0, 2)
+    out = np.zeros_like(xyz)
+    np.add.at(out, source.body[tri].ravel(), np.repeat(np.cross(b-a, c-a), 3, axis=0))
+    return out/np.linalg.norm(out, axis=1, keepdims=True).clip(1e-9)
+
+
+class Lips:
+    """Operations on the cross-sections of the two lips, in millimetres."""
+
+    def __init__(self, ctx):
+        self.chart = c = ctx.lips
+        self.k = ctx.source.height/1745
+        self.p = ctx.rest[c.ids]
+        self.size = len(ctx.rest)
+        ring = np.searchsorted(c.ids, c.ring)
+        self.ring = {}
+        for side in (1, -1):
+            pick = ring[c.upper[ring]*side >= -1e-6]
+            self.ring[side] = pick[np.argsort(c.across[pick])]
+        # Halves of the mouth, meeting softly in the corners.
+        self.top = smooth(-.35, .35, c.upper)
+        self.low = 1-self.top
+        turn = .75*c.across
+        self.out = np.column_stack((np.sin(turn), -np.cos(turn), 0*turn))
+        self.along = np.column_stack((np.cos(turn), np.sin(turn), 0*turn))
+        self.core = {side: self.column(self.p, side)+[0, 0, side*.006*self.k] for side in (1, -1)}
+
+    def column(self, values, side):
+        """Values on the contact line of one lip, spread over its columns."""
+        i = self.ring[side]
+        return np.stack([np.interp(self.chart.across, self.chart.across[i], v) for v in values[i].T], axis=1)
+
+    def near(self, inner, outer, soft=1.):
+        """1 on the lip itself, fading over the skin and over the lining."""
+        d = self.chart.d
+        return smooth(outer, soft*outer*.42, d)*smooth(-inner, -inner*.45, d)
+
+    def body(self, power=2.):
+        """Strength along the lip: full in the middle, none in the corners."""
+        return 1-np.abs(self.chart.across)**power
+
+    def roll(self, moved, degrees, side, weight):
+        """Turn a lip about its core. Positive turns the red part inwards."""
+        angle = np.radians(degrees)*weight*side
+        r = self.p+moved-self.core[side]
+        axis = self.along
+        c, s = np.cos(angle)[:, None], np.sin(angle)[:, None]
+        spun = r*c+np.cross(axis, r)*s+axis*(r*axis).sum(axis=1, keepdims=True)*(1-c)
+        return moved+(spun-r)*(self.top if side > 0 else self.low)[:, None]
+
+    def push(self, weight, forward=0., up=0., wide=0.):
+        """Move by millimetres, `wide` scales the distance from the middle."""
+        shift = self.out*np.reshape(forward, (-1, 1))+np.array([0, 0, 1.])*np.reshape(up, (-1, 1))
+        shift = shift+np.array([1., 0, 0])*(self.p[:, [0]]/self.k*wide)
+        return shift*np.reshape(weight, (-1, 1))*self.k
+
+    def full(self, moved):
+        """Displacement of every vertex. Around the lips the skin rests on bone
+        and gives way by little more than a millimetre."""
+        d = self.chart.d
+        back = -(moved*self.out).sum(axis=1)/self.k
+        room = 1.2+8*smooth(18, 9, d)
+        press = np.where(d > 0, np.maximum(0, back-room), 0)
+        out = np.zeros((self.size, 3))
+        out[self.chart.ids] = moved+self.out*(press*self.k)[:, None]
+        return out
+
+    def meet(self, moved, press=.0):
+        """Close what gap a shape leaves between the two contact lines."""
+        gap = self.column(self.p+moved, 1)-self.column(self.p+moved, -1)
+        rest = self.column(self.p, 1)-self.column(self.p, -1)
+        gap = (gap-rest)*[0, 0, 1]+[0, 0, press*self.k]
+        near = self.near(14, 26)[:, None]
+        return moved+.5*near*gap*(self.low-self.top)[:, None]
+
+
+def targets(ctx):
+    """The new mouth shapes, added to ctx.expression in contract order."""
+    lip = Lips(ctx)
+    c, k, p = lip.chart, lip.k, lip.p
+    jaw = ctx.expression['jaw_open']
+    drop = jaw[c.ids]
+    zero = np.zeros_like(p)
+    middle, soft = lip.body(4), lip.body(2)
+    out = {}
+
+    # Undo what the jaw does to the lips. The runtime scales it to the opening.
+    gap = lip.column(drop, 1)-lip.column(drop, -1)
+    near = lip.near(17, 40, 1.15)[:, None]
+    out['expr_lip_seal'] = lip.full(near*(.74*lip.low-.26*lip.top)[:, None]*gap)
+
+    # The lower lip slides back under the upper teeth. The jaw makes room.
+    part = .17
+    lower, upper = lip.near(16, 30), lip.near(12, 24)
+    move = lip.roll(zero, 38, -1, lower*middle)
+    move += lip.push(lower*lip.low*middle, forward=-5.6, up=1.2)
+    move += lip.push(upper*lip.top*soft, forward=.6, up=2.6)
+    move = lip.roll(move, -10, 1, upper*soft)
+    move += part*(gap*(.74*lip.low-.26*lip.top)[:, None]*near)
+    out['expr_lip_tuck'] = lip.full(move)+part*jaw
+
+    # Both lips turn inwards and tighten against the teeth.
+    near = lip.near(16, 27)
+    move = lip.roll(zero, 44, 1, near*lip.body(3))
+    move = lip.roll(move, 48, -1, near*lip.body(3))
+    move += lip.push(near, forward=-1.6*middle, wide=.03)
+    # The skin beside the red parts bulges over the squeezed ring.
+    bulge = smooth(9, 17, c.d)*smooth(34, 20, c.d)
+    move += lip.push(bulge*soft, forward=1.3)
+    out['expr_lip_roll'] = lip.full(lip.meet(move))
+
+    # Forward, open and flared, with the corners drawn in.
+    near, wide = lip.near(18, 38), lip.near(22, 48)
+    move = lip.push(near, forward=5.2*(.55+.45*soft))
+    move += lip.push(wide, wide=-.24)
+    move = lip.roll(move, -34, 1, near*soft)
+    move = lip.roll(move, -38, -1, near*soft)
+    move += lip.push(near, up=3.1*soft*lip.top-3.6*soft*lip.low)
+    out['expr_lip_funnel'] = lip.full(move)+.10*jaw
+
+    # The lower lip alone, held down in a broad curve.
+    near = lip.near(16, 32)
+    move = lip.push(near*lip.low, up=-7.2*lip.body(5), forward=-.6*middle)
+    move = lip.roll(move, -14, -1, near*middle)
+    out['expr_lower_lip_depress'] = lip.full(move)
+
+    # Air behind one cheek, or both drawn in between the rows of teeth.
+    skin = normals(ctx.source, ctx.rest)[c.ids]
+    seam = p[lip.ring[-1]].mean(axis=0)
+    corner = abs(p[lip.ring[1], 0]).max()
+    outside = ~c.inside
+    for s, side in (('l', 1), ('r', -1)):
+        away = (p-[side*(corner+.0195*k*1), seam[1]+.031*k, seam[2]-.002*k])/(np.array([.024, .031, .0265])*k)
+        mask = smooth(1.12, .10, np.linalg.norm(away, axis=1))*smooth(-.2, .25, p[:, 0]*side/corner)
+        side_of = smooth(-.25, .55, c.across*side)
+        direction = .55*skin*np.where(outside, 1, -1)[:, None]+.45*np.array([side*.93, -.36, 0])
+        move = direction*(9.6*mask*k)[:, None]
+        rim = lip.near(12, 26)*side_of
+        move += lip.push(rim, forward=1.5*lip.body(6))
+        move = lip.roll(move, -9, 1, rim*soft)
+        move = lip.roll(move, -9, -1, rim*soft)
+        out['expr_cheek_puff_'+s] = lip.full(lip.meet(move))
+    away = (np.column_stack((abs(p[:, 0]), p[:, 1:]))-[corner+.0205*k, seam[1]+.030*k, seam[2]+.001*k])
+    hollow = np.linalg.norm(away/(np.array([.021, .025, .0245])*k), axis=1)
+    mask = smooth(1.1, .05, hollow)*smooth(0, .3, abs(p[:, 0])/corner)
+    direction = np.column_stack((-.94*np.sign(p[:, 0]), .30+0*p[:, 0], 0*p[:, 0]))
+    move = direction*(7.4*mask*k)[:, None]
+    near, wide = lip.near(16, 30), lip.near(20, 40)
+    move += lip.push(wide, wide=-.17)+lip.push(near, forward=1.8*soft)
+    move = lip.roll(move, 10, 1, near*soft)
+    move = lip.roll(move, 10, -1, near*soft)
+    out['expr_cheek_suck'] = lip.full(lip.meet(move))
+    for name in TARGETS:
+        ctx.expression[name] = out[name]
+
+
+def cover(ctx, x, h):
+    """How far forward the outer skin lies over points of the front of the jaws."""
+    c = ctx.lips
+    skin = ctx.oral.frame.inverse(ctx.rest[c.ids[(c.d > .5) & c.known]])
+    skin = skin[abs(skin[:, 0]) < 36]
+    out = np.empty(len(x))
+    for start in range(0, len(x), 500):
+        part = slice(start, start+500)
+        gap = (x[part, None]-skin[:, 0])**2+(h[part, None]-skin[:, 2])**2
+        near = np.argpartition(gap, 4, axis=1)[:, :4]
+        out[part] = np.take_along_axis(np.broadcast_to(skin[:, 1], gap.shape), near, axis=1).max(axis=1)
+    return out
+
+
+def line(ctx):
+    """Fit the lining of the lips and cheeks around the teeth and gums, and let
+    its lower half follow the jaw instead of staying behind."""
+    from . import oral, teeth
+    c, frame = ctx.lips, ctx.oral.frame
+    ids = c.ids[c.inside]
+    d = c.d[c.inside]
+    x, a, h = frame.inverse(ctx.rest[ids]).T
+    # Distance in front of the upper arch, measured along its normal.
+    sizes = np.array(teeth.UPPER, float)
+    curve = teeth.arch(sizes[:, 0].sum(), oral.WIDTH[1])(np.linspace(0, sizes[:, 0].sum(), 400))
+    curve = np.concatenate((curve[:0:-1]*[-1, 1], curve))
+    normal = np.gradient(curve, axis=0)
+    normal = np.column_stack((normal[:, 1], -normal[:, 0]))/np.linalg.norm(normal, axis=1, keepdims=True)
+    flat = np.column_stack((x, a))
+    nearest = np.argmin(((flat[:, None]-curve[None])**2).sum(axis=-1), axis=1)
+    beyond = ((flat-curve[nearest])*normal[nearest]).sum(axis=1)
+    depth = np.abs(np.linspace(-1, 1, len(curve)))[nearest]
+    crown = np.interp(depth, (0, .25, .5, 1), (1.9, 2.6, 4.6, 5.6))
+    fold = smooth(9, 14, abs(h-1))*smooth(-9, -15, d)
+    need = crown+.35+fold*2.6
+    sides = (depth < .96) & (a < 46)
+    lift = np.where(sides, np.maximum(0, need-beyond), 0)
+    flat = flat+lift[:, None]*normal[nearest]
+    # Leave the lips their thickness.
+    front = smooth(-3, -9, d)*smooth(34, 28, abs(x))
+    flat[:, 1] = np.maximum(flat[:, 1], (cover(ctx, x, h)+3.6)*front+flat[:, 1]*(1-front))
+    ctx.rest[ids] = frame(np.column_stack((flat, h)))
+    within = smooth(-9, -16, d)[:, None]
+    lower = smooth(7, -5, h)[:, None]
+    points = ctx.rest[ids]
+    for name in ctx.oral.jaw:
+        delta = ctx.expression[name]
+        delta[ids] += within*(lower*oral.swing(ctx, name, points)-delta[ids])

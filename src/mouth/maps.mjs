@@ -1,0 +1,70 @@
+// Teeth, gums and palate as height maps on a millimetre grid. Looking a point up
+// takes the place of a search through several thousand triangles.
+import { Vector3 } from 'three';
+
+const STEP = 1, AXES = { front: [0, 2, 1], edge: [0, 1, 2] };
+
+// `front`: how far forward the surface reaches over (x, up).
+// `edge`: how far the surface reaches towards the bite over (x, back).
+class HeightMap {
+  constructor([x0, y0], [x1, y1], sign) {
+    Object.assign(this, { x0, y0, sign, w: Math.round((x1 - x0) / STEP) + 1, h: Math.round((y1 - y0) / STEP) + 1 });
+    this.values = new Float32Array(this.w * this.h).fill(NaN);
+  }
+
+  add(a, b, c) {
+    const { x0, y0, w, h, sign, values } = this;
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    if (Math.abs(area) < 1e-9) return;
+    const i0 = Math.max(0, Math.ceil((Math.min(a[0], b[0], c[0]) - x0) / STEP - 1e-6)), i1 = Math.min(w - 1, Math.floor((Math.max(a[0], b[0], c[0]) - x0) / STEP + 1e-6));
+    const j0 = Math.max(0, Math.ceil((Math.min(a[1], b[1], c[1]) - y0) / STEP - 1e-6)), j1 = Math.min(h - 1, Math.floor((Math.max(a[1], b[1], c[1]) - y0) / STEP + 1e-6));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = x0 + i * STEP, y = y0 + j * STEP;
+      const u = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / area;
+      const v = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / area;
+      if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
+      const value = a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2]), k = j * w + i;
+      if (!(sign * values[k] >= sign * value)) values[k] = value;
+    }
+  }
+
+  // Bilinear where all four corners are known, otherwise the nearest known one.
+  // Off the surface the result is NaN.
+  at(x, y) {
+    const { x0, y0, w, h, values } = this;
+    const u = (x - x0) / STEP, v = (y - y0) / STEP, i = Math.floor(u), j = Math.floor(v);
+    if (i < 0 || j < 0 || i >= w - 1 || j >= h - 1) return NaN;
+    const p = u - i, q = v - j, k = j * w + i;
+    const full = (values[k] * (1 - p) + values[k + 1] * p) * (1 - q) + (values[k + w] * (1 - p) + values[k + w + 1] * p) * q;
+    return full === full ? full : values[(q < .5 ? j : j + 1) * w + (p < .5 ? i : i + 1)];
+  }
+}
+
+export function heightMap(parts, toMouth, headIndex) {
+  const maps = {};
+  for (const [jaw, sign] of [['upper', -1], ['lower', 1]]) {
+    maps[jaw] = {
+      // Backwards is positive, so the front is the smallest value.
+      front: new HeightMap([-34, -26], [34, 26], -1),
+      edge: new HeightMap([-34, -8], [34, 56], sign),
+    };
+  }
+  const p = new Vector3();
+  for (const { mesh, positions } of parts) {
+    const { index, attributes: { skinIndex, skinWeight } } = mesh.geometry, count = positions.length / 3;
+    const points = new Float32Array(positions.length), upper = new Uint8Array(count);
+    for (let i = 0; i < count; i++) {
+      p.fromArray(positions, 3 * i).applyMatrix4(toMouth).toArray(points, 3 * i);
+      let share = 0;
+      for (let j = 0; j < 4; j++) if (skinIndex.getComponent(i, j) === headIndex) share += skinWeight.getComponent(i, j);
+      upper[i] = share > .5;
+    }
+    const pick = (i, axes) => axes.map(a => points[3 * i + a]);
+    for (let f = 0; f < index.count; f += 3) {
+      const ids = [index.getX(f), index.getX(f + 1), index.getX(f + 2)], own = maps[upper[ids[0]] ? 'upper' : 'lower'];
+      // The tongue and throat of the light mesh sit behind the arch.
+      for (const kind of ['front', 'edge']) own[kind].add(...ids.map(i => pick(i, AXES[kind])));
+    }
+  }
+  return maps;
+}

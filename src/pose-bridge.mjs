@@ -13,6 +13,7 @@ import { rhythmFromDirection } from './shared/scapulohumeral.mjs';
 import { groundPose } from './support-fit.mjs';
 
 const { referenceHeight, referenceHipHeight, trunkShares, headShares, headAim, clavicle } = contract.pose;
+const { articulators } = contract.skeleton;
 const required = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head',
   ...['clavicle', 'upperarm', 'lowerarm', 'hand', 'middle_01', 'thigh', 'calf', 'foot'].flatMap(n => [n + '_l', n + '_r'])];
 const limbs = [['upperarm', 'lowerarm'], ['lowerarm', 'hand'], ['hand', 'middle_01'], ['thigh', 'calf'], ['calf', 'foot']];
@@ -186,7 +187,8 @@ export function createPoseBridge(figure, options = {}) {
     // A previous absolute solver may have translated the pelvis. Restore
     // the bind origin before fitting the new pose and its garments.
     bones.pelvis.position.copy(pelvisPosition);
-    for (const [name, bone] of Object.entries(bones)) bone.quaternion.copy(bind[name].local);
+    // The jaw and tongue were set together with the face.
+    for (const [name, bone] of Object.entries(bones)) if (!articulators[name]) bone.quaternion.copy(bind[name].local);
     world = chain(turn(Y, yaw), rx(pitch), ry(roll));
     root.quaternion.copy(world);
     root.scale.setScalar(height / nativeHeight);

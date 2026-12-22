@@ -1,0 +1,84 @@
+// Light reaches the mouth only through the lips. Every point inside sees the
+// opening under some angle, and that share scales all light on it. The lining
+// of the lips and cheeks belongs to the skin mesh and gets the same shade, plus
+// the colour of mucosa in place of the skin tone.
+import { Vector4 } from 'three';
+
+const INSIDE = ['Human_teeth', 'Human_gums', 'Human_tongue', 'Human_throat', 'Human_mouth'];
+
+const share = `
+uniform vec4 mouthOpening; uniform float mouthPlane; varying vec4 vMouth;
+float mouthLight() {
+  float back = vMouth.y - mouthPlane;
+  if (back <= 0.0) return 1.0;
+  vec2 low = mouthOpening.xy - mouthOpening.zw - vMouth.xz, high = mouthOpening.xy + mouthOpening.zw - vMouth.xz;
+  vec2 seen = 0.5 * (high / sqrt(high * high + back * back) - low / sqrt(low * low + back * back));
+  return max(0.0, seen.x * seen.y);
+}`;
+
+export function lightMouth(figure, toMouth, levels) {
+  const opening = { value: new Vector4(0, 0, 20, 2) }, plane = { value: -2 }, matrix = { value: toMouth.clone() };
+  const head = { value: figure.skeleton.bones.indexOf(figure.bones.head) };
+  function patch(material, lining) {
+    const before = material.onBeforeCompile, key = (lining ? 'lining:' : 'mouth:') + before.toString();
+    material.userData.mouth = { opening: opening.value, plane, toMouth: matrix.value };
+    material.onBeforeCompile = (shader, renderer) => {
+      before.call(material, shader, renderer);
+      Object.assign(shader.uniforms, { mouthOpening: opening, mouthPlane: plane, toMouth: matrix, mouthHead: head });
+      shader.vertexShader = 'uniform mat4 toMouth; uniform int mouthHead; varying vec4 vMouth;\n' +
+        (lining ? 'attribute float lipDistance;\n' : '') + (lining
+        ? shader.vertexShader.replace('#include <skinning_vertex>', `
+          vMouth = vec4((toMouth * vec4(transformed, 1.0)).xyz, lipDistance);
+          #include <skinning_vertex>`)
+        : shader.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>
+          #ifdef USE_SKINNING
+            vMouth = vec4((toMouth * bindMatrixInverse * inverse(getBoneMatrix(float(mouthHead))) * bindMatrix * vec4(transformed, 1.0)).xyz, 1.0);
+          #else
+            vMouth = vec4((toMouth * vec4(transformed, 1.0)).xyz, 1.0);
+          #endif`));
+      shader.fragmentShader = share + '\n' + shader.fragmentShader
+        .replace('#include <roughnessmap_fragment>', lining ? `
+          float lining = smoothstep(-3.0, -7.0, vMouth.w);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.44, 0.135, 0.115), lining);
+          #include <roughnessmap_fragment>` : '#include <roughnessmap_fragment>')
+        .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+          {
+            float seen = mouthLight();
+            ${lining ? 'seen = mix(1.0, seen, smoothstep(-1.0, -5.0, vMouth.w));' : ''}
+            float direct = sqrt(seen);
+            // What the walls throw back is red.
+            vec3 around = vec3(seen) + (1.0 - seen) * seen * vec3(0.55, 0.12, 0.09);
+            reflectedLight.directDiffuse *= direct;
+            reflectedLight.directSpecular *= direct;
+            reflectedLight.indirectDiffuse *= around;
+            reflectedLight.indirectSpecular *= seen;
+            #ifdef USE_CLEARCOAT
+              clearcoatSpecularDirect *= direct;
+              clearcoatSpecularIndirect *= seen;
+            #endif
+          }`);
+    };
+    material.customProgramCacheKey = () => key;
+  }
+  for (const mesh of figure.lod.flat()) if (INSIDE.includes(mesh.material.name)) patch(mesh.material, false);
+  for (const { mesh } of levels) patch(mesh.material, true);
+
+  return profile => {
+    // The opening between the lips, as the smallest box around it.
+    const { open, height, x } = profile;
+    let area = 0, top = -Infinity, low = Infinity, left = Infinity, right = -Infinity;
+    for (let j = 0; j < open.length; j++) {
+      if (open[j] < .4) continue;
+      const w = .5 * Math.abs((x[j + 1] ?? x[j]) - (x[j - 1] ?? x[j]));
+      area += w * open[j];
+      left = Math.min(left, x[j] - w / 2);
+      right = Math.max(right, x[j] + w / 2);
+      top = Math.max(top, height[j] + open[j] / 2);
+      low = Math.min(low, height[j] - open[j] / 2);
+    }
+    if (!area) return void opening.value.set(0, 0, 1e-3, 1e-3);
+    // Keep the area: an ellipse fills less than its box.
+    const fill = Math.sqrt(Math.min(1, area / ((right - left) * (top - low))));
+    opening.value.set((left + right) / 2, (top + low) / 2, fill * (right - left) / 2, fill * (top - low) / 2);
+  };
+}
