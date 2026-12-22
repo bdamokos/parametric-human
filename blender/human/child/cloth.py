@@ -238,6 +238,19 @@ class Surface:
         self.p = list(p)
         return p
 
+    def relax(self, where, passes=60, pull=.5):
+        """Stretch part of the cloth smoothly between its surroundings."""
+        p, e = np.array(self.p), self.edges()
+        free = where.copy()
+        free[list(self.fixed)] = False
+        degree = np.bincount(e.ravel(), minlength=len(p)).clip(1)[:, None]
+        for _ in range(passes):
+            total = np.zeros_like(p)
+            np.add.at(total, e[:, 0], p[e[:, 1]])
+            np.add.at(total, e[:, 1], p[e[:, 0]])
+            p[free] += pull*(total/degree-p)[free]
+        self.p = list(p)
+
 
 def gradient(implicit, p, h=5e-4):
     g = np.stack([implicit(p+h*e)-implicit(p-h*e) for e in np.eye(3)], axis=1)/(2*h)

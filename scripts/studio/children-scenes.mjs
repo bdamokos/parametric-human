@@ -9,15 +9,15 @@ const eyes = f => f.bones.eye_l.getWorldPosition(new Vector3()).lerp(f.bones.eye
 const stand = (x, extra = {}) => ({ surfaceY: 0, morphs: { smile: .22 }, root: { x, ...extra.root }, ...extra.pose });
 const adult = { base: 'female', skinHex: '#c79071', hair: { id: 'lob', color: '#4b2f25' },
   wardrobe: [{ id: 'varsity_sweatshirt' }, { id: 'jeans' }, { id: 'court_sneaker' }] };
-const seven = { base: '7', skinHex: '#cf9d7e', hair: { id: 'textured_crop', color: '#6b4a32' } };
-const ten = { base: '10', skinHex: '#8d5b41', hair: { id: 'twin_braids', color: '#241815' },
+const seven = { base: '7', skinHex: '#cf9d7e', irisHex: '#5f6a55', hair: { id: 'textured_crop', color: '#6b4a32' } };
+const ten = { base: '10', skinHex: '#8d5b41', irisHex: '#35261b', hair: { id: 'twin_braids', color: '#241815' },
   colors: { top: '#c7843f', trim: '#b87835', bottom: '#5b6470' } };
 
 const portrait = (person, more = {}) => ({ people: [{ ...person, pose: stand(0) }], centre: ([f]) => eyes(f).add(new Vector3(0, -.03, -.03)),
   height: .36, width: 700, pixels: 800, el: 0, az: 18, ...more });
 
 const lineup = base => ({ people: ['sweatshirt', 'hoodie', 'dress', 'jacket'].map((outfit, i) => ({ base, outfit,
-  skinHex: ['#cf9d7e', '#6f4733', '#dba888', '#b07c58'][i], hair: [{ id: 'textured_crop', color: '#6b4a32' }, { id: 'afro', color: '#1f1613' },
+  skinHex: ['#cf9d7e', '#6f4733', '#dba888', '#b07c58'][i], irisHex: ['#5f6a55', '#2c2019', '#5d7f95', '#3a2a1e'][i], hair: [{ id: 'textured_crop', color: '#6b4a32' }, { id: 'afro', color: '#1f1613' },
     { id: 'bob', color: '#b98b55' }, { id: 'side_part', color: '#241a16' }][i], pose: stand((i - 1.5) * .62) })),
 centre: [0, .7, 0], height: 1.6, width: 2000, pixels: 1200 });
 
@@ -31,19 +31,19 @@ export const scenes = {
   'face-adult': portrait(adult),
 };
 
-const looks = [['#dba888', 'french_bob', '#8a6038', 'dress'], ['#cf9d7e', 'textured_crop', '#6b4a32', 'sweatshirt'],
-  ['#8d5b41', 'twin_braids', '#241815', 'hoodie'], ['#b98560', 'side_part', '#2a1d18', 'jacket']];
-scenes.ages = { people: [...['4', '7', '10', '13'].map((base, i) => ({ base, skinHex: looks[i][0], hair: { id: looks[i][1], color: looks[i][2] }, outfit: looks[i][3],
+const looks = [['#dba888', 'french_bob', '#8a6038', 'dress', '#6b8a9c'], ['#cf9d7e', 'textured_crop', '#6b4a32', 'sweatshirt', '#5f6a55'],
+  ['#8d5b41', 'twin_braids', '#241815', 'hoodie', '#35261b'], ['#b98560', 'side_part', '#2a1d18', 'jacket', '#3a2a1e']];
+scenes.ages = { people: [...['4', '7', '10', '13'].map((base, i) => ({ base, skinHex: looks[i][0], hair: { id: looks[i][1], color: looks[i][2] }, outfit: looks[i][3], irisHex: looks[i][4],
   pose: stand([-1.12, -.62, -.06, .52][i]) })), { ...adult, pose: stand(1.16) }], centre: [0, .88, 0], height: 2, width: 2000, pixels: 1300 };
 for (const [i, base] of ['4', '7', '10', '13'].entries()) scenes['portrait-' + base] = portrait({ base, skinHex: looks[i][0],
-  hair: { id: looks[i][1], color: looks[i][2] }, outfit: looks[i][3] }, { height: .30 });
+  hair: { id: looks[i][1], color: looks[i][2] }, outfit: looks[i][3], irisHex: looks[i][4] }, { height: .30 });
 
 const part = (geometry, hex, at, roughness = .6, metalness = 0) => {
   const mesh = new Mesh(geometry, new MeshStandardMaterial({ color: hex, roughness, metalness, name: 'Prop' }));
   mesh.position.set(...at);
   return mesh;
 };
-const child = i => ({ base: ['4', '7', '10', '13'][i], skinHex: looks[i][0], hair: { id: looks[i][1], color: looks[i][2] }, outfit: looks[i][3] });
+const child = i => ({ base: ['4', '7', '10', '13'][i], skinHex: looks[i][0], hair: { id: looks[i][1], color: looks[i][2] }, outfit: looks[i][3], irisHex: looks[i][4] });
 
 // A lift panel with its lowest button at 0.90 m and its highest at 1.20 m.
 scenes.button = { people: [child(1), child(2)], az: 128, centre: [0, .78, .1], height: 1.75, width: 1500, pixels: 1200,
