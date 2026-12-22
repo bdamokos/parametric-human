@@ -27,7 +27,7 @@ SURVEY = HERE.parent/'src/children/survey-data.mjs'
 SKIN = (.55, .34, .25)
 AGES = ('4', '7', '10', '13')
 LOOK = {'gender': .5, 'origin': {'caucasian': .34, 'asian': .33, 'african': .33}}
-CLOTH = {'top': (.24, .36, .46), 'bottom': (.11, .13, .17), 'shoe': (.62, .60, .56), 'sole': (.75, .74, .70), 'trim': (.20, .31, .40)}
+CLOTH = {'top': (.24, .36, .46), 'bottom': (.11, .13, .17), 'feet': (.62, .60, .56), 'sole': (.75, .74, .70), 'trim': (.20, .31, .40)}
 
 
 def survey(age):
@@ -64,12 +64,13 @@ def dress(ctx, outfit, slots):
     """One outfit as a single mesh with a material for each slot."""
     work = 1/ctx.source.shrink
     made = ctx.tailor.make(outfit)
-    obj = mesh.create('LOD0_outfit_'+outfit, made['points']*work, made['quads'].tolist())
+    obj = mesh.create('LOD0_outfit_'+outfit, made['points']*work, [list(dict.fromkeys(q)) for q in made['quads'].tolist()])
     used = [slot for slot in SLOTS if (made['slots'] == slot).any()]
     for slot in used:
         obj.data.materials.append(slots[slot])
     obj.data.polygons.foreach_set('material_index', np.array([used.index(s) for s in made['slots']]))
-    obj.data.uv_layers.new(name='UVMap').uv.foreach_set('vector', made['uv'].astype(np.float32).ravel())
+    obj.data.uv_layers.new(name='UVMap').uv.foreach_set(
+        'vector', np.concatenate([uv[:len(set(q))] for uv, q in zip(made['uv'], made['quads'].tolist())]).astype(np.float32).ravel())
     rig.skin(obj, made['names'], made['weights'])
     return obj
 
@@ -111,7 +112,7 @@ def build(age, out, *, assets, quality, outfits):
     work = 1/source.shrink
     family = 'child_'+age
     face.register(family, float(age), source.shrink)
-    ctx = SimpleNamespace(source=source, family=family, variant='standard', identity={}, signed=[])
+    ctx = SimpleNamespace(source=source, family=family, variant='standard', identity={}, signed=[], brow='eyebrow010')
     joints = {name: {**j, 'head': j['head']*work, 'tail': j['tail']*work} for name, j in body.items()}
     source.place(joints['head']['head'], heights['chin']*work, {s: joints['hand_'+s]['head'] for s in 'lr'})
     ctx.rest = source.rest
@@ -158,8 +159,8 @@ def build(age, out, *, assets, quality, outfits):
     ctx.objects = [figure, balls[0], low, balls[1]]
 
     # Clothes, drawn at the real size of the child.
-    ctx.tailor = Tailor(d, heights, body)
-    slots = {slot: mesh.material('Child_'+slot, CLOTH[slot], .85 if slot != 'sole' else .6) for slot in SLOTS}
+    ctx.tailor = Tailor(d, heights, body, ctx.rest[np.flatnonzero(source.head)]*source.shrink)
+    slots = {slot: mesh.material('Garment_'+slot, CLOTH[slot], .85 if slot != 'sole' else .6) for slot in SLOTS}
     for outfit in outfits:
         full = dress(ctx, outfit, slots)
         light, _ = mesh.reduce(full, 'LOD1_outfit_'+outfit, {}, 5500)

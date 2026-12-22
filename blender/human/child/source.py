@@ -15,6 +15,7 @@ import bpy
 import numpy as np
 
 from ..source import Source, mpfb, smooth
+from .cloth import monotone
 
 # MakeHuman's macro ages: one year at 0, ten years at .1875, 25 years at .5.
 STAGES = (('baby', 1.), ('child', 10.), ('young', 25.))
@@ -148,6 +149,15 @@ class ChildSource(Source):
         self.factor = factor
         origin = np.array([0, .5*(back.min()+back.max()), chin[2]])
         q = (p-origin)*factor
+        # The eyes of a child sit low in the head. Move their level to the survey's:
+        # the face below gets shorter and the forehead above taller.
+        top = d['headHeight']*k
+        eye = q[self.groups['helper-l-eye'], 2].mean()
+        aim = (d['headHeight']-(d['sittingHeight']-d['eyeHeightSitting'])+.002)*k
+        knots, levels = np.array([-1., 0, eye, top, top+1]), np.array([-1., 0, aim, top, top+1])
+        level = lambda z: monotone(knots, levels, z)
+        slope = np.where(abs(q[:, 2]-.5*top) < .75*top, (level(q[:, 2]+.002)-level(q[:, 2]-.002))/.004, 1)
+        q[:, 2] = level(q[:, 2])
         # The neck has its own girth.
         low = smooth(.0, -.035, q[:, 2])
         ring = head & (abs(q[:, 2]+.045) < .012)
@@ -158,7 +168,7 @@ class ChildSource(Source):
         q[:, 0] *= slim
         q[:, 1] = middle[1]+(q[:, 1]-middle[1])*slim
         self.neck = np.array([0, middle[1], -.045])
-        self.linear = np.where(near[:, None], factor, 1.)
+        self.linear = np.where(near[:, None], factor*np.column_stack((slope**0, slope**0, slope)), 1.)
         p[near] = q[near]
         # Hands keep their shape. Length and breadth follow the survey.
         self.hands = {side: self.keep & palm & (np.sign(p[:, 0]) == sign) for side, sign in (('l', 1), ('r', -1))}

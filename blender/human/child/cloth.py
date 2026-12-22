@@ -140,7 +140,8 @@ class Surface:
     """Vertices, quads and what each vertex knows about its place in the garment."""
 
     def __init__(self):
-        self.p, self.quads, self.slots, self.uv = [], [], [], []
+        self.p, self.quads, self.slots, self.cells = [], [], [], []
+        self.panels = {}        # name: (rows of vertex numbers, middle column)
         self.fields = {}
         self.fixed = set()
 
@@ -159,28 +160,55 @@ class Surface:
             out[i] = v
         return out
 
-    def quad(self, a, b, c, d, slot=0, uv=None):
+    def quad(self, a, b, c, d, slot=0, cell=None):
+        """One face. `cell` is its panel, row and column, for the grain of the cloth."""
         self.quads.append((int(a), int(b), int(c), int(d)))
         self.slots.append(slot)
-        self.uv.append(uv)
+        self.cells.append(cell)
 
-    def strip(self, low, high, slot=0, closed=True):
-        """Quads between two rows of the same length."""
-        n = len(low)
-        for k in range(n if closed else n-1):
+    def strip(self, last, row, slot=0, flip=False, panel=None, middle=0):
+        """Quads between a closed row and the next one."""
+        n = len(last)
+        if panel:
+            rows, _ = self.panels.setdefault(panel, ([[*last, last[0]]], middle))
+            rows.append([*row, row[0]])
+        for k in range(n):
             j = (k+1) % n
-            self.quad(low[k], low[j], high[j], high[k], slot)
+            quad = (last[k], last[j], row[j], row[k])
+            self.quad(*(quad[::-1] if flip else quad), slot, (panel, len(rows)-2, k) if panel else None)
 
     def chart(self):
-        """Texture coordinates in metres of cloth, per corner of each quad.
+        """Texture coordinates per corner of each quad. One unit is 64 mm of cloth,
+        the size of a woven swatch.
 
-        Each island is laid out by lengths measured along its rows and columns."""
+        Cloth is cut flat, so a panel is measured from its middle along each row
+        and from its first row upwards. Faces without a panel take the plane that
+        they face most."""
         p, quads = np.array(self.p), np.array(self.quads)
         a, b, c, d = p[quads].transpose(1, 0, 2)
-        n = np.cross(c-a, d-b)
-        axis = abs(n).argmax(axis=1)
+        axis = abs(np.cross(c-a, d-b)).argmax(axis=1)
         keep = np.array([[1, 2], [0, 2], [0, 1]])[axis]
-        return np.take_along_axis(p[quads], keep[:, None, :].repeat(4, axis=1), axis=2)
+        out = np.take_along_axis(p[quads], keep[:, None, :].repeat(4, axis=1), axis=2)
+        flat = {}
+        for name, (rows, middle) in self.panels.items():
+            ids = np.array(rows, int)
+            u, rise = np.full(ids.shape, np.nan), np.zeros(len(ids))
+            for i, row in enumerate(ids):
+                there = np.flatnonzero(row >= 0)
+                step = np.linalg.norm(np.diff(p[row[there]], axis=0), axis=1)
+                along = np.concatenate(([0], np.cumsum(step)))
+                u[i, there] = along-np.interp(middle, there, along)
+                if i:
+                    both = (row >= 0) & (ids[i-1] >= 0)
+                    rise[i] = np.linalg.norm(p[row[both]]-p[ids[i-1][both]], axis=1).mean()
+            flat[name] = ids, u, np.cumsum(rise)
+        for k, cell in enumerate(self.cells):
+            if cell and cell[0]:
+                ids, u, v = flat[cell[0]]
+                i, j = cell[1:]
+                corners = {int(ids[y, x]): (u[y, x], v[y]) for y in (i, i+1) for x in (j, j+1)}
+                out[k] = [corners[v_] for v_ in quads[k]]
+        return out/.064
 
     def edges(self):
         q = np.array(self.quads)
@@ -301,7 +329,10 @@ def shirt(shape, *, columns=80, rows=(22, 11, 9), arm=7, sleeve_rows=42):
             centre = min(blocks.values(), key=lambda c: abs((j+.5-c+columns/2) % columns-columns/2))
             inside = low <= i < low+mid and abs((j+.5-centre+columns/2) % columns-columns/2) < arm
             if not inside:
-                s.quad(*(grid[c] for c in corners))
+                front = (j+quarter) % columns < 2*quarter
+                s.quad(*(grid[c] for c in corners), 0, ('front', i, (j+quarter) % columns) if front else ('back', i, j-quarter))
+    for name, first in (('front', -quarter), ('back', quarter)):
+        s.panels[name] = [[grid.get((i, (first+j) % columns), -1) for j in range(2*quarter+1)] for i in range(count)], quarter
     s.rings = {'hem': [grid[0, j] for j in range(columns)], 'neck': [grid[count-1, j] for j in range(columns)]}
     for side, c in blocks.items():
         sign = 1 if side == 'l' else -1
@@ -321,7 +352,7 @@ def shirt(shape, *, columns=80, rows=(22, 11, 9), arm=7, sleeve_rows=42):
             ring = tube.ring(.03+.97*t, lerp(turn, even, min(1, 3*t)))
             blend = smooth(0, .12, t)
             ids = s.add(lerp(p+(ring.mean(axis=0)-p.mean(axis=0)), ring, blend), v=.75, s=t, side=sign, u=np.arange(len(loop))/len(loop))
-            s.strip(previous, ids)
+            s.strip(previous, ids, panel='sleeve_'+side, middle=3*arm+mid)
             previous = ids
         for i in loop:
             s.fields.setdefault('edge', {})[int(i)] = sign
@@ -342,7 +373,11 @@ def trousers(shape, *, columns=72, top=12, bridge=7, leg_rows=52):
             grid[i, j] = s.add(ring[j], u=j/columns, v=i/top)[0]
     for i in range(top):
         for j in range(columns):
-            s.quad(grid[i+1, j], grid[i+1, (j+1) % columns], grid[i, (j+1) % columns], grid[i, j])
+            half = columns//2
+            s.quad(grid[i+1, j], grid[i+1, (j+1) % columns], grid[i, (j+1) % columns], grid[i, j], 0,
+                   ('left', i, j) if j < half else ('right', i, j-half))
+    for name, first in (('left', 0), ('right', columns//2)):
+        s.panels[name] = [[grid[i, (first+j) % columns] for j in range(columns//2+1)] for i in range(top+1)], columns//4
     front, back = grid[top, 0], grid[top, columns//2]
     a, b = np.array(s.p[front]), np.array(s.p[back])
     seam = []
@@ -371,18 +406,8 @@ def trousers(shape, *, columns=72, top=12, bridge=7, leg_rows=52):
             ring = tube.ring(lerp(shape['start'], 1, t), lerp(turn, even, min(1, 4*t)))
             blend = smooth(0, .15, t)
             ids = s.add(lerp(p+(ring.mean(axis=0)-p.mean(axis=0)), ring, blend), v=1, s=t, side=sign, u=np.arange(len(loop))/len(loop))
-            s.strip(ids, previous)
+            s.strip(previous, ids, flip=True, panel='leg_'+side, middle=columns//4)
             previous = ids
         s.rings['cuff_'+side] = list(previous)
         s.rings['leg_'+side] = loop
-    return s
-
-
-def lathe(rings, slots=None, fields=None):
-    """Rows of points joined by quads, for collars, bands and shoes."""
-    s = Surface()
-    ids = [s.add(ring, **(fields[k] if fields else {})) for k, ring in enumerate(rings)]
-    for k, (a, b) in enumerate(zip(ids, ids[1:])):
-        s.strip(a, b, slots[k] if slots else 0)
-    s.rings = {'first': list(ids[0]), 'last': list(ids[-1])}
     return s

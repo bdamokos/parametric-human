@@ -1,0 +1,83 @@
+// Dressed child figures for street scenes and for studies of reach and
+// sightlines. They have their own bases: each one is a head, two hands and a
+// set of complete outfits. An outfit is always worn.
+import { Color } from 'three';
+import { assembleFigure } from '../assemble.mjs';
+import { contract } from '../contract.mjs';
+import { library as people } from '../library.mjs';
+import { finite } from '../math.mjs';
+import { textile } from '../wardrobe/textiles.mjs';
+import survey from './survey-data.mjs';
+
+export { survey };
+export const childAges = Object.freeze([4, 7, 10, 13]);
+
+const key = contract.asset.userDataKey;
+
+// Default colours and cloth of each part of an outfit.
+export const childOutfits = Object.freeze({
+  sweatshirt: { label: 'Sweatshirt, joggers and trainers',
+    cloth: { top: ['fleece', '#4f7f8f'], trim: ['rib', '#46717f'], bottom: ['fleece', '#3a4152'], feet: ['canvas', '#e9e6de'], sole: ['calfskin', '#f3f1ec'] } },
+});
+
+// Hairstyles of the shared library that suit a child's head.
+export const childHair = Object.freeze(['textured_crop', 'side_part', 'short', 'pixie', 'bob', 'french_bob', 'lob',
+  'ponytail', 'low_ponytail', 'twin_braids', 'side_braid', 'half_up', 'long_straight', 'short_curls', 'curly_bob', 'afro', 'twist_out']);
+
+const own = (table, name) => Object.hasOwn(table, name);
+
+function childMeta(base) {
+  const scene = base?.scene ?? base, meta = scene?.userData?.[key];
+  if (meta?.kind !== 'child') throw new TypeError('Expected a decoded child base');
+  return { scene, meta };
+}
+
+// One child of the age of the base. `stature` in metres scales the whole figure.
+export function assembleChild(base, { outfit, colors = {}, hair = 'textured_crop', stature, ...recipe } = {}, options = {}) {
+  const { scene, meta } = childMeta(base);
+  for (const name of ['wardrobe', 'morphs', 'build', 'age', 'accessories']) {
+    if (recipe[name] !== undefined) throw new RangeError('A child figure takes no ' + name);
+  }
+  if (options.plugins?.length) throw new RangeError('A child figure takes no plugins');
+  outfit ??= meta.outfits[0];
+  if (!meta.outfits.includes(outfit)) throw new RangeError('Unknown outfit ' + outfit + '. This base has ' + meta.outfits.join(', '));
+  const cloth = childOutfits[outfit].cloth;
+  for (const [slot, value] of Object.entries(colors)) {
+    if (!own(cloth, slot)) throw new RangeError('Outfit ' + outfit + ' has no part ' + slot);
+    if (!/^#[0-9a-f]{6}$/i.test(value)) throw new TypeError('Expected the colour of ' + slot + ' as #rrggbb');
+  }
+  const style = typeof hair === 'string' ? hair : hair?.id;
+  if (!childHair.includes(style)) throw new RangeError('Unknown hairstyle ' + style + ' for a child');
+  const mean = meta.nativeHeight, height = finite(stature ?? mean, 'stature');
+  if (Math.abs(height / mean - 1) > .2) throw new RangeError('Expected a stature within 20% of ' + mean + ' m for this age');
+
+  // Only the chosen outfit goes on.
+  const dressed = scene.clone();
+  const spare = [];
+  dressed.traverse(object => {
+    const found = /^LOD[01]_outfit_(\w+?)(?:_\d+)?$/.exec(object.name);
+    if (found && found[1] !== outfit && !spare.includes(object.parent)) spare.push(object);
+  });
+  for (const object of spare) object.removeFromParent();
+
+  const registry = { variant: () => meta.variant, get: () => ({ stage: 'child' }) };
+  const library = { wardrobe: people.wardrobe, resolve: r =>
+    people.resolve({ hair: r.hair }).map(plugin => ({ ...plugin, families: null })) };
+  const figure = assembleFigure('child', dressed, { ...recipe, hair, heightScale: height / mean }, { ...options, registry, library });
+  const resources = [], simple = !figure.detail.textures;
+  const materials = {};
+  for (const mesh of new Set(figure.lod.flat())) {
+    const slot = /^Garment_(\w+)$/.exec(mesh.material.name)?.[1];
+    if (!own(cloth, slot ?? '')) continue;
+    materials[slot] ??= textile(slot, resource => (resources.push(resource), resource), simple, cloth[slot][0],
+      new Color(colors[slot] ?? cloth[slot][1]), false);
+    mesh.material.dispose();
+    mesh.material = materials[slot];
+  }
+  const dispose = figure.dispose;
+  figure.dispose = () => {
+    dispose();
+    for (const resource of resources.splice(0)) resource.dispose();
+  };
+  return Object.assign(figure, { age: meta.age, outfit });
+}
