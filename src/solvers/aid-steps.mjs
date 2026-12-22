@@ -25,7 +25,7 @@ const PATTERNS = {
   'four-point': { stride: .66, beat: 1.66, carry: .45, lean: 5, moves: [['s', 0, .4, .5, .17], ['W', .36, .46, .5, 0], ['w', .83, .4, 1, .17], ['S', 1.19, .46, 1, 0]] },
   'three-point': { stride: .84, beat: 1.42, carry: 1.1, lean: 6, moves: [['s', 0, .5, .5, .13], ['w', 0, .5, .5, .13], ['W', .03, .5, .5, .02], ['S', .72, .5, 1, 0]] },
   'swing-to': { stride: .54, beat: 1.26, carry: 1, lean: 7, held: true, moves: [['s', 0, .44, 1, .12], ['w', 0, .44, 1, .12], ['S', .64, .42, 1, 0]] },
-  'swing-through': { stride: 1.14, beat: 1.2, carry: 1, lean: 7, held: true, moves: [['s', 0, .46, .58, 0], ['w', 0, .46, .58, 0], ['S', .6, .46, 1, 0]] },
+  'swing-through': { stride: 1.14, beat: 1.2, carry: 1, lean: 7, held: true, moves: [['s', 0, .46, .6, 0], ['w', 0, .46, .6, 0], ['S', .6, .46, 1, 0]] },
   'step-to': { stride: .38, beat: 1.76, carry: .6, lean: 9, moves: [['F', 0, .52, 1, 0], ['W', .62, .44, 1, 0], ['S', 1.14, .44, 1, 0]] },
 };
 
@@ -177,7 +177,9 @@ function bodyOf(plan, rig, type, bearing) {
       const { p } = hipsAt(t, i);
       let least = -.2;
       for (const who of grips) for (const side of who === 'frame' ? sides : [who.slice(0, -3)]) {
-        const tip = hold(who)(t), short = a => shortOf(aid, side, arms, shoulders(p, y[i], a, side), tip, p.yaw);
+        // A tip that falls behind the body asks for nothing.
+        const tip = hold(who)(t), spare = .12 * (1 - smooth(((p.x - tip.x) * Math.sin(p.yaw) + (tip.z - p.z) * Math.cos(p.yaw)) / .12));
+        const short = a => shortOf(aid, side, arms, shoulders(p, y[i], a, side), tip, p.yaw) - spare;
         if (short(lean[i]) <= 0) continue;
         let a = lean[i], b = 26 * degree;
         if (short(b) < 0) for (let k = 0; k < 14; k++) { const mid = (a + b) / 2; if (short(mid) > 0) a = mid; else b = mid; }
