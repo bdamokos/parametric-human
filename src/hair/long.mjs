@@ -5,7 +5,7 @@ import { CatmullRomCurve3, MathUtils } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { generator } from '../strands.mjs';
-import { cap, defineStyle, fringeBands, hairlineHeight, lock, meander, temple, v } from './kit.mjs';
+import { cap, carriers, defineStyle, fringeBands, hairlineHeight, lock, meander, temple, v } from './kit.mjs';
 
 const { sin, cos, abs, sqrt, exp, max, min, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
 const cell = 40, bodies = new WeakMap();
@@ -39,6 +39,24 @@ function measure(figure, fit) {
       if (!cells.has(id)) cells.set(id, []);
       cells.get(id).push(p.x, p.y, p.z, n.x, n.y, n.z);
     });
+    // Fill large faces, or the surface between their corners goes unseen.
+    const q = v(), n = v(), spacing = 11;
+    for (let k = 0; k < index.length; k += 3) {
+      const ids = [index[k], index[k + 1], index[k + 2]], [i, j, l] = ids.map(id => at[id]);
+      if (i.y > top - 100 || i.y < top - 800 || abs(i.x) > 240) continue;
+      const parts = Math.ceil(max(i.distanceTo(j), j.distanceTo(l), l.distanceTo(i)) / spacing);
+      for (let s = 0; s <= parts; s++) for (let t = 0; t <= parts - s; t++) {
+        if (max(s, t, parts - s - t) === parts) continue;
+        const weights = [s / parts, t / parts, 1 - (s + t) / parts];
+        q.set(0, 0, 0);
+        n.set(0, 0, 0);
+        ids.forEach((id, m) => { q.addScaledVector(at[id], weights[m]); n.addScaledVector(normals[id], weights[m]); });
+        n.normalize();
+        const cell = key(q.x, q.y, q.z);
+        if (!cells.has(cell)) cells.set(cell, []);
+        cells.get(cell).push(q.x, q.y, q.z, n.x, n.y, n.z);
+      }
+    }
     return cells;
   });
   // The neck is the narrowest band under the jaw. The shoulder line is where
@@ -98,19 +116,58 @@ function measure(figure, fit) {
     }
     return p;
   }
-  const body = { top, ear, shoulder, clear, near, normal, settle };
+  const body = { top, ear, shoulder, clear, near, normal, settle, ride: riding(figure, fit) };
   bodies.set(figure, body);
   return body;
+}
+
+// The shares of the carriers in the skin around a point, times `w`, from a
+// grid of averages. Hair that hangs free follows the spine.
+function riding(figure, fit) {
+  const skin = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);
+  const points = fittedPositions(skin), { skinIndex, skinWeight } = skin.geometry.attributes, pitch = 16, reach = 44, n = carriers.length;
+  const slots = figure.skeleton.bones.map(bone => max(0, carriers.findIndex(name => figure.bones[name] === bone)));
+  const nodes = new Map(), key = (i, j, k) => (i * 512 + j) * 512 + k, p = v();
+  for (let i = 0; i < points.length / 3; i++) {
+    p.fromArray(points, 3 * i).sub(fit.origin).multiplyScalar(1000);
+    if (p.y > -60 || p.y < -420 || abs(p.x) > 180) continue;
+    const span = Math.ceil(reach / pitch), [a, b, c] = p.toArray().map(x => Math.round(x / pitch));
+    for (let x = a - span; x <= a + span; x++) for (let y = b - span; y <= b + span; y++) for (let z = c - span; z <= c + span; z++) {
+      const d = Math.hypot(x * pitch - p.x, y * pitch - p.y, z * pitch - p.z);
+      if (d >= reach) continue;
+      const id = key(x, y, z), node = nodes.get(id) ?? new Float32Array(n + 1), w = (1 - d / reach) ** 3;
+      nodes.set(id, node);
+      for (let k = 0; k < 4; k++) node[slots[skinIndex.getComponent(i, k)]] += w * skinWeight.getComponent(i, k);
+      node[n] += w;
+    }
+  }
+  for (const node of nodes.values()) {
+    // A thin edge of the average fades into the spine.
+    const total = max(node[n], .02);
+    for (let k = 0; k < n; k++) node[k] /= total;
+  }
+  return (x, y, z, share) => {
+    const at = [x, y, z].map(value => value / pitch), cell = at.map(floor), f = at.map((value, k) => value - cell[k]), shares = new Float32Array(n);
+    for (let corner = 0; corner < 8; corner++) {
+      const [a, b, c] = [corner & 1, corner >> 1 & 1, corner >> 2], node = nodes.get(key(cell[0] + a, cell[1] + b, cell[2] + c));
+      const w = share * (a ? f[0] : 1 - f[0]) * (b ? f[1] : 1 - f[1]) * (c ? f[2] : 1 - f[2]);
+      if (node) for (let k = 1; k < n; k++) shares[k] += w * node[k];
+    }
+    shares[0] = share - shares.reduce((sum, value) => sum + value, 0);
+    return shares;
+  };
 }
 
 // Free lengths follow the head at the ear lobes and the upper spine from
 // where they come to lie on the shoulders. In front they stay with the head to
 // below the jaw, so that a turning jaw carries them along. These heights differ
 // between figures, so each build records them before its geometry is skinned.
-let lobes = -28, shoulder = -128, chin = -93;
+// Where the hair lies on the body it takes the joints of the skin there.
+let lobes = -28, shoulder = -128, chin = -93, ride = null;
 function weight(x, y, z) {
   const ahead = smoothstep(z, -20, 45);
-  return smoothstep(-y, -lerp(lobes, chin + 25, ahead), -lerp(shoulder + 12, shoulder - 38, ahead));
+  const w = smoothstep(-y, -lerp(lobes, chin + 25, ahead), -lerp(shoulder + 12, shoulder - 38, ahead));
+  return w && ride ? ride(x, y, z, w) : w;
 }
 
 const direction = (x, z) => v(x, sqrt(max(0, 1 - x * x - z * z)), z);
@@ -502,7 +559,7 @@ const original = { seed: 17, hem: 415, front: 335, part: .13 };
 function style(id, look = looks[id]) {
   return defineStyle(id, build => {
     const body = measure(build.figure, build.fit);
-    lobes = body.top - 175, shoulder = body.shoulder, chin = body.top - 240;
+    lobes = body.top - 175, shoulder = body.shoulder, chin = body.top - 240, ride = body.ride;
     // Loose lengths hide the nape and the ears.
     const { brow, sideburn } = fringeBands, open = { brow, sideburn };
     cap(build.crown, build.fit, { axis: look.tied ? .6 : .62, tied: !!look.tied, radial: !!look.tied, undercoat: true,

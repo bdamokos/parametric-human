@@ -198,20 +198,31 @@ export function backWeight(x, y, z) {
   return smoothstep(-y, 38 - backShare * 38, 169 - backShare * 18);
 }
 
+// The joints that carry hair where it lies on the body. A weight rule returns
+// the share of the first, or a share for each. The head keeps the rest.
+export const carriers = ['spine_03', 'clavicle_l', 'clavicle_r', 'upperarm_l', 'upperarm_r', 'upperarm_half_l', 'upperarm_half_r', 'neck_01'];
+
 // Millimetres in the head frame become metres in the head socket, or, with a
-// weight rule, a skin shared between the head and the upper spine. `normals`
-// and `strand` come from the shading of the whole groom.
+// weight rule, a skin shared between the head and the carriers. `normals` and
+// `strand` come from the shading of the whole groom.
 export function geometry({ positions, triangles, colors, uv, bind, normals, strand }, figure, fit, weight) {
   const g = new BufferGeometry().setIndex(triangles);
   const indices = [], weights = [];
   const head = figure.skeleton.bones.indexOf(figure.bones.head);
-  const back = figure.skeleton.bones.indexOf(figure.bones.spine_03);
+  const bones = carriers.map(name => figure.skeleton.bones.indexOf(figure.bones[name])), back = bones[0], ranks = carriers.map((_, k) => k);
   for (let i = 0; i < positions.length; i += 3) {
     const p = v().fromArray(positions, i);
     if (weight) {
       const w = weight(p.x, p.y, p.z);
-      indices.push(head, back, 0, 0);
-      weights.push(1 - w, w, 0, 0);
+      if (typeof w === 'number') {
+        indices.push(head, back, 0, 0);
+        weights.push(1 - w, w, 0, 0);
+      } else {
+        // Three carriers beside the head. The others give way to the spine.
+        const [a, b] = ranks.slice(1).sort((i, j) => w[j] - w[i]), rest = w.reduce((sum, share) => sum + share, 0) - w[a] - w[b];
+        indices.push(head, back, w[a] ? bones[a] : 0, w[b] ? bones[b] : 0);
+        weights.push(1 - rest - w[a] - w[b], rest, w[a], w[b]);
+      }
     }
     p.multiplyScalar(.001);
     if (weight) p.add(fit.origin);
