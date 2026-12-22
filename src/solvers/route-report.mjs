@@ -96,7 +96,7 @@ export function assessRoute(skeleton, plan, { load = 0, mass = 70, references } 
     entry.high = [];
     const flag = (margin, value, reference, reason) => entry.high.push({ margin, value, reference, reason });
     if (entry.effort > limit.effort) flag('effort', entry.effort, limit.effort, 'The ' + side + ' knee is asked for more than its measured peak.');
-    if (clearance !== null && clearance < limit.clearance && Math.abs(step.to.rest.height - step.from.rest.height) > .03) flag('clearance', clearance, limit.clearance, 'The ' + side + ' foot passes close to an edge.');
+    if (clearance !== null && clearance < limit.clearance && step.edge > .15) flag('clearance', clearance, limit.clearance, 'The ' + side + ' foot passes close to an edge.');
     if (entry.support < limit.support) flag('support', entry.support, limit.support, 'Part of the ' + side + ' sole has nothing under it.');
     if (bend > own.knee) flag('kneeFlex', bend, own.knee, 'The ' + side + ' knee bends further than is comfortable under load.');
     if (lean > own.ankle) flag('shinLean', lean, own.ankle, 'The ' + side + ' ankle bends further than its range.');

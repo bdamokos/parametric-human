@@ -126,7 +126,7 @@ function planSwing(rig, plan, step, prev, frame) {
   const { side } = step, leg = rig[side], { ground } = plan, scale = rig.legLength / .82, cache = rig.contacts.get(step) ?? {}, { points } = draftSole(leg.under);
   rig.contacts.set(step, cache);
   const settle = time => plantFoot(leg, plan, frame(time).feet[side], step, prev, time).offset;
-  const ends = [settle(step.lift), settle(step.land)], clear = (.013 + .02 * step.edge + .03 * fresh) * scale, wide = .018 * scale;
+  const ends = [settle(step.lift), settle(step.land)], clear = (.013 + .02 * step.edge + .075 * fresh) * scale, wide = .018 * scale;
   const deep = Math.max(step.from.rest.sink, step.to.rest.sink), p = new Vector3();
   const swings = Array.from({ length: PARTS + 1 }, (_, i) => i && i < PARTS ? frame(mix(step.lift, step.land, i / PARTS)).feet[side] : null);
   const heel = foot => foot.ankle.clone().sub(foot.plant.position);

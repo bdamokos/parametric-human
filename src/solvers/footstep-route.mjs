@@ -18,11 +18,13 @@ export function surveyRoute(ground, { distance, at, legLength }) {
   const reach = Math.max(1, Math.round(.42 * legLength / step));
   // Mean of a stretch ahead minus the mean of one behind: steps and stones
   // count as the slope they make up together.
-  const slope = samples.map((_, i) => {
+  const incline = reach => samples.map((_, i) => {
     let up = 0, down = 0;
     for (let k = 0; k <= reach; k++) { up += look(i + k).height; down += look(i - k).height; }
     return (up - down) / ((reach + 1) * reach * step) || 0;
   });
+  // Over twice the length a kerb hardly counts and a flight of stairs does.
+  const slope = incline(reach), flight = incline(2 * reach).map(v => clamp((Math.abs(v) - .22) / .12, 0, 1));
   const mean = (i, key) => {
     let sum = 0;
     for (let k = -reach; k <= reach; k++) sum += key(look(i + k));
@@ -40,7 +42,7 @@ export function surveyRoute(ground, { distance, at, legLength }) {
     const x = clamp(s / step, 0, n), i = Math.min(n - 1, Math.floor(x));
     return list[i] + (list[i + 1] - list[i]) * (x - i);
   };
-  return { slope: lookup(slope), slip: lookup(slip), soft: lookup(soft) };
+  return { slope: lookup(slope), flight: lookup(flight), slip: lookup(slip), soft: lookup(soft) };
 }
 
 // 0 on dry ground, 1 on wet ice. Level walking uses a friction of about 0.2,
@@ -94,7 +96,7 @@ export function findFootholds({ ground, soles: full, survey, distance, foot, sid
   const node = (i, which) => hold(i * step, which, 2 * i + (which === 'left' ? 0 : 1));
   // The leg that arrives higher lifts the body. Going down, the one that stays
   // behind lowers it.
-  const climb = (rise, which, advance = 0) => {
+  const climb = (rise, which, reach = 0) => {
     const { strength, knee, ankle } = legs[rise > 0 ? which : opposite(which)];
     // The knee that lifts or lowers the body bends about this far, and its
     // shin leans over the foot by a little under half of that, more on the
@@ -103,7 +105,7 @@ export function findFootholds({ ground, soles: full, survey, distance, foot, sid
     const tight = Math.max(0, bend - knee) + Math.max(0, .45 * bend - (rise > 0 ? 12 : -3) - ankle);
     // A long step puts the bent knee further from the weight, so people come
     // up close to a stair before they take it.
-    const share = Math.abs(rise) * (1 + 1.5 * Math.max(0, advance / legLength - .38)) / (unit * strength);
+    const share = Math.abs(rise) * (1 + 1.5 * Math.max(0, reach / legLength - .4)) / (unit * strength);
     return (share < 1 ? 3 * share ** 4 : 12 * share - 9) + (rise ? .01 * tight * tight : 0);
   };
   // A slope is no climb for the knee: only what stands out from the lie of
@@ -112,9 +114,10 @@ export function findFootholds({ ground, soles: full, survey, distance, foot, sid
   const between = (a, was, s, now, which, last) => {
     const advance = s - a, best = wish((a + s) / 2) * (a <= 0 ? FIRST : last ? final : 1);
     if (maxStep && advance > 1.1 * maxStep((a + s) / 2)) return Infinity;
-    const up = now.height - was.height - (lie(was) + lie(now)) / 2 * advance, rise = climb(up, which, advance), off = (advance / best - 1) ** 2;
-    // One tread at a time is a short step that nobody minds.
-    return advance < 1e-9 ? .5 + rise : off * (advance < best ? 1 - .8 * Math.min(1, Math.abs(up) / (.1 * legLength)) : 1) + rise;
+    const up = now.height - was.height - (lie(was) + lie(now)) / 2 * advance, rise = climb(up, which, advance * Math.max(survey.flight(a), survey.flight(s))), off = (advance / best - 1) ** 2;
+    // Reaching far costs more than a short step, and one tread at a time is a
+    // short step that nobody minds.
+    return advance < 1e-9 ? .5 + rise : off * (advance < best ? 1 - .8 * Math.min(survey.flight(a), survey.flight(s)) * Math.min(1, Math.abs(up) / (.1 * legLength)) : 2) + rise;
   };
   // Best way to stand on `which` foot at distance i.
   const cost = [new Float64Array(n + 1).fill(Infinity), new Float64Array(n + 1).fill(Infinity)];
