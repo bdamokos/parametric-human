@@ -10,13 +10,14 @@ import { partDistance } from './part-distance.mjs';
 const { clamp } = MathUtils;
 // The skin rests this far off the case, which leaves room for the root of the
 // thumb to swell as it reaches.
-const gap = .0008, seated = .0016;
+const gap = .0008, seated = .0018;
 const PALM = DIGITS.length;
 
 // `wrist` is measured in palm lengths from the near lower edge of the back.
 // `spots` name a place on a finger, the face of the phone it rests on, and
 // where: [up from the lower edge] on the far side, [in from the near edge, up]
-// on the back and [in from the near edge] under the phone.
+// on the back and [in from the near edge] under the phone. `narrow` lowers the
+// hands on a slim phone, whose keys lie close to the roots of the thumbs.
 export const PHONE_HOLDS = {
   // One hand: the fingertips fold round the far edge, the little finger carries the lower one.
   wrap: {
@@ -34,8 +35,8 @@ export const PHONE_HOLDS = {
   },
   // Two hands: each holds its own half, with the pads side by side along the back.
   pair: {
-    shared: true,
-    dir: [0.19, 0.5, -0.59], palm: [-1.83, 0.94, 1.03], wrist: [0.82, -0.65, 0.15],
+    shared: true, narrow: 1.8,
+    dir: [0.19, 0.5, -0.59], palm: [-1.83, 0.94, 1.03], wrist: [0.82, -0.61, 0.15],
     spots: [['index.distal.pad', 'back', 0.71, 0.35], ['middle.distal.pad', 'back', 0.13, 0.71], ['ring.distal.pad', 'back', 0.28, 0.64], ['pinky.middle.radial', 'under', 0.25]],
     angles: { index: { mcp: 48, pip: 17, dip: 45 }, middle: { mcp: 48, pip: -8, dip: 7 }, ring: { mcp: 23, pip: -5, dip: 24 }, pinky: { mcp: 52, pip: 56, dip: 22, spread: 10 } },
     thumb: [33, 8, 15, 20, -5],
@@ -57,9 +58,13 @@ export function planPhoneHold(skeleton, side, { half, raised = [], scale, hold }
   const across = dir.clone().cross(palm).multiplyScalar(s);
   const own = [model.palm.along, model.palm.normal, model.palm.along.clone().cross(model.palm.normal)], world = [dir, palm, across];
   const wrist = new Vector3(w, -h, -d).addScaledVector(vec(hold.wrist), size);
+  wrist.y -= (hold.narrow ?? 0) * Math.max(0, .38 * size - w);
+  // The turn from the hand to the phone, row by row, and a buffer for one point.
+  const turn = [0, 1, 2].flatMap(k => [0, 1, 2].map(j => own.reduce((sum, o, i) => sum + world[i].getComponent(k) * o.getComponent(j), 0)));
+  const point3 = [0, 0, 0];
   const place = (P, at) => {
-    const [a, b, c] = own.map(o => scale * (o.x * P[at] + o.y * P[at + 1] + o.z * P[at + 2]));
-    return [0, 1, 2].map(k => wrist.getComponent(k) + a * dir.getComponent(k) + b * palm.getComponent(k) + c * across.getComponent(k));
+    for (let k = 0; k < 3; k++) point3[k] = wrist.getComponent(k) + scale * (turn[3 * k] * P[at] + turn[3 * k + 1] * P[at + 1] + turn[3 * k + 2] * P[at + 2]);
+    return point3;
   };
   const toHand = n => own.reduce((sum, o, i) => sum.addScaledVector(o, world[i].dot(n)), new Vector3());
   const solid = [{ half }, ...raised];
@@ -70,8 +75,8 @@ export function planPhoneHold(skeleton, side, { half, raised = [], scale, hold }
   }
   const outside = partDistance(solid);
   const distance = (P, at) => {
-    const near = outside(place(P, at));
-    return { gap: (near.gap - gap) / scale, normal: toHand(vec(near.normal)).toArray() };
+    const near = outside(place(P, at)), [x, y, z] = near.normal;
+    return { gap: (near.gap - gap) / scale, normal: [0, 1, 2].map(j => turn[j] * x + turn[3 + j] * y + turn[6 + j] * z) };
   };
   const goal = ([name, face, x = 0, y = 0]) => {
     const [p, n] = face === 'far' ? [[-w, x * size - h, 0], [-1, 0, 0]]
