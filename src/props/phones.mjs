@@ -350,6 +350,10 @@ export function createPhone(
     part('island rim', rail, pro ? 9 : 20, y, back - 0.72, pro ? 48 : 24, pro ? 51 : 45, 1.65, 12, 0.78);
     part('recess', pro ? shell : glass, pro ? 9 : 20, y, back - 1.54, pro ? 46 : 22, pro ? 49 : 43, 0.14, 11);
   }
+  // The raised plate and the lenses on it as [x, y, width, height, rise].
+  const lens = bar ? 9 : flip ? 15 : pro ? 21 : 18;
+  const raised = cameras.map(([x, y]) => [x, y, lens, lens, bar || flip ? 2.6 : 4.2]);
+  if (pro || (!bar && !flip)) raised.push([pro ? 9 : 20, pro ? 48.5 : 46.5, pro ? 48 : 24, pro ? 51 : 45, 1.8]);
   if (!bar) {
     const x = pro ? -4 : flip ? -14 : 0.5,
       y = pro ? 65 : flip ? 68 : 59;
@@ -404,6 +408,8 @@ export function createPhone(
     width: w / 1000,
     height: h / 1000,
     depth: d / 1000,
+    // What stands out of the back, in metres. The lid of a clamshell carries its own.
+    raised: raised.map(box => box.map(n => n / 1000)),
     screenPoint,
     select: bar ? new Vector3(0, 0.0003, (z + 2.2) / 1000) : null,
     cameraButton: pro ? new Vector3((w / 2 + 0.58) / 1000, shutterY / 1000, 0) : null,

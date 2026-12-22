@@ -23,6 +23,7 @@
     "./examples/facial-hair": "./examples/plugins/facial-hair.mjs",
     "./contract.json": "./contract.json",
     "./solvers/facial-expression": "./src/solvers/facial-expression.mjs",
+    "./solvers/articulation": "./src/solvers/articulation.mjs",
     "./solvers/breathing": "./src/solvers/breathing.mjs",
     "./solvers/soft-tissue": "./src/solvers/soft-tissue.mjs",
     "./solvers/hair-physics": "./src/solvers/hair-physics.mjs",
@@ -54,6 +55,7 @@
   "sideEffects": false,
   "scripts": {
     "contract": "node scripts/make-contract.mjs",
+    "handshapes": "node scripts/prepare-handshapes.mjs build",
     "test": "node --test --test-concurrency=3 tests/*.test.mjs",
     "build:bases": "blender --background --disable-autoexec --python-exit-code 1 --python blender/build_base.py -- --out build",
     "verify:bases": "blender --background --disable-autoexec --python-exit-code 1 --python blender/verify_base.py -- build"

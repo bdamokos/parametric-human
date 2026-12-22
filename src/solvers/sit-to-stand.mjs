@@ -136,16 +136,18 @@ const digits = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 
 // The palm and distal pads do not lie in a plane. Start with a relaxed
 // arch, then close each ray independently until the first skin contact.
-// The proximal and middle segments act as stops on a convex thigh.
+// The middle segment acts as a stop on a convex thigh. Where the root of a
+// digit lands first, it stays there and the outer two joints close on.
 function drapeFingers(skeleton, side, surface, rail, correct, length) {
   const angles = (rail ? [17, 3, 1, 3, 6] : [37, 18, 8, 11, 16]).map(v => v * degree);
   const limits = digits.map((_, i) => [-.18, i ? 1.05 : 1.26]);
+  const top = limits.map(([, high]) => high), rests = digits.map(() => Infinity);
   const keys = digits.map(d => [1, 2, 3].map(j => d + '_0' + j + '_' + side[0]));
   const dir = sign(side);
   let palmGap;
   for (let k = 0; k < 12; k++) {
     const directions = angles.flatMap((angle, i) => [0, 1, 2].map(j => {
-      const flex = angle + (i ? [0, 9, 14][j] : [-4, 6, 14][j]) * degree;
+      const flex = (j ? angle : Math.min(angle, rests[i])) + (i ? [0, 9, 14][j] : [-4, 6, 14][j]) * degree;
       const spread = dir * (i ? (i - 2) * .045 : -[.95, .49, .21][j]);
       return [Math.sin(spread) * Math.cos(flex), -Math.sin(flex), Math.cos(spread) * Math.cos(flex)];
     }));
@@ -155,7 +157,14 @@ function drapeFingers(skeleton, side, surface, rail, correct, length) {
     palmGap = correct();
     let done = true;
     for (let i = 0; i < digits.length; i++) {
-      const gap = Math.min(...keys[i].map(key => patchGap(skeleton, key, surface)));
+      const [root, ...outer] = keys[i].map(key => patchGap(skeleton, key, surface));
+      let gap = Math.min(...outer);
+      if (rests[i] === Infinity) {
+        if (root < .001 && gap > .001) {
+          rests[i] = angles[i] + Math.min(0, root) / (.05 * length);
+          limits[i][1] = top[i];
+        } else gap = Math.min(root, gap);
+      }
       if (Math.abs(gap) < .00004 || !Number.isFinite(gap)) continue;
       limits[i][gap > 0 ? 0 : 1] = angles[i];
       const [lo, hi] = limits[i];
