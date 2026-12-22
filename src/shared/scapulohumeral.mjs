@@ -28,9 +28,10 @@ export const SHOULDER_RAISED = Object.freeze({
   scapula: Object.freeze({ internal: 35, upward: 50, tilt: 8 }),
 });
 
-// What a person can add without the arm, by shrugging or reaching out, and
-// the furthest each joint goes in total.
-export const SHOULDER_STRETCH = Object.freeze({ lift: 24, protract: 28 });
+// What a person adds to reach further, and the furthest each joint goes in
+// total. With both, overhead and forward reach match the survey in
+// docs/shoulder.md.
+export const SHOULDER_STRETCH = Object.freeze({ lift: 17, protract: 28 });
 const LIMITS = Object.freeze({ elevation: [-3, 48], retraction: [-20, 52], internal: [18, 72], upward: [-8, 72], tilt: [-32, 30] });
 
 // Zero up to `a`, a parabola to `b`, then a straight line, so a joint starts
@@ -75,7 +76,7 @@ export function shoulderRhythm({ elevation, plane = 40, level = 1, roll = 0, lif
     retraction: from.clavicle.retraction + (to.clavicle.retraction - from.clavicle.retraction) * share(e, 0, 40, .6)
       - 7.5 * side * middle - 13 * across + .1 * out - protract + .25 * lift,
     elevation: from.clavicle.elevation + (to.clavicle.elevation - from.clavicle.elevation) * share(e, 0, 30, .9)
-      - 2 * side * high - 4 * behind + lift,
+      - 2 * side * high - 4 * behind + 9 * smooth(e, 125, 178) + lift,
     roll: to.clavicle.roll * collar * (1 - .5 * behind),
   };
   const scapula = {
