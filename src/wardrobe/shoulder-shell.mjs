@@ -85,9 +85,9 @@ function weave(points, index, free, { give, squash, fold, firm }) {
   for (const [a, b, c, d] of edges.values()) {
     // The longest side of both faces runs across the grain.
     const length = span(a, b), bias = d !== undefined && length > max(span(a, c), span(b, c), span(a, d), span(b, d)) - 1e-6;
-    if (bias) link(a, b, .97, 1.04 + give, .5 * squash, .35);
+    if (bias) link(a, b, .85, 1.16 + give, .5 * squash, .35);
     else link(a, b, 1, 1 + give, squash, .9);
-    if (d !== undefined) link(c, d, fold, 9, firm, 0);
+    if (d !== undefined) link(c, d, bias ? fold - .12 : fold, 9, firm, 0);
   }
   const near = around(index, count);
   for (let v = 0; v < count; v++) for (const a of near[v]) for (const b of near[v]) {
@@ -102,8 +102,9 @@ function weave(points, index, free, { give, squash, fold, firm }) {
 
 // points are the cut in the chest's axes, hold how firmly each stitch stays
 // where skinning alone would put it, collar how near it is to the neckline,
-// and body the skin it was cut over.
-export function shoulderShell({ points, index, skin, hold, collar, body, fabric }) {
+// body the skin it was cut over, and lift how much of the rise of the armpit
+// each stitch of the side panel shares.
+export function shoulderShell({ points, index, skin, hold, collar, lift, body, fabric }) {
   // A stitch that is held yields less to its neighbours.
   const count = points.length, size = count / 3, free = Float64Array.from(hold, h => h > .999 ? 0 : 1 - .96 * h);
   const { ends, limits } = weave(points, index, free, fabric), near = around(body.index, body.points.length / 3), beside = around(index, size);
@@ -136,6 +137,9 @@ export function shoulderShell({ points, index, skin, hold, collar, body, fabric 
       ring.forEach((n, r) => { for (let a = 0; a < 3; a++) home[3 * n + a] += collar[n] * share[3 * r + a]; });
     }
   }
+  // Taut cloth hangs from the armpit. A pull travels one stitch at a time in
+  // the loop below, so raise the side panel as a whole.
+  const panel = [...lift.keys()].filter(n => lift[n] > 0), crest = panel.filter(n => lift[n] > .999);
   const { gap } = fabric, apart = (1.5 * gap) ** 2;
 
   // Gives nothing when the sheet cannot be cleared, unless it is the last try.
@@ -200,6 +204,9 @@ export function shoulderShell({ points, index, skin, hold, collar, body, fabric 
         body.skin(frames, body.normals, out, true);
         for (let q = 0; q < out.length; q += 3) { const l = 1 / (hypot(out[q], out[q + 1], out[q + 2]) || 1); out[q] *= l; out[q + 1] *= l; out[q + 2] *= l; }
         for (let i = 0; i < count; i++) now[i] += home[i] - before[i];
+        let rise = 0;
+        for (const n of crest) rise += (now[3 * n + 1] - points[3 * n + 1]) / crest.length;
+        for (const n of panel) now[3 * n + 1] += .3 * max(0, points[3 * n + 1] + lift[n] * rise - now[3 * n + 1]);
         face(now, index, normal);
       }
       old.set(now);

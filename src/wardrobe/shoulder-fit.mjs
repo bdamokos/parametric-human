@@ -125,6 +125,8 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     const { attributes, inset } = cut, P = attributes.position.array, side = sign(joint.x), p = new Vector3();
     const down = i => p.fromArray(P, 3 * i).sub(joint).dot(along);
     const sheet = half({ position: P, index: cut.index }, i => side * P[3 * i] > -.03 && !(side * P[3 * i] > abs(joint.x) && down(i) > .27));
+    // Where the hips are wide the side of the body lies as far out as the arm.
+    const sleeved = i => smoothstep(share(attributes, i, /^(upperarm|lowerarm|hand)/), .3, .6);
     const points = pick(P, sheet.ids), low = belt + .001;
     // The collar and the waistband stay where they are sewn.
     const collar = Float64Array.from(sheet.ids, i => P[3 * i + 1] > joint.y - .2 && side * P[3 * i] < abs(joint.x) ? 1 - smoothstep(inset[i], .008, .055) : 0);
@@ -132,13 +134,19 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       const x = side * P[3 * i], y = P[3 * i + 1];
       let h = max(1 - smoothstep(x, 0, .06), .99 * collar[n]);
       if (y < belt + .1 && x < 1.4 * abs(joint.x)) h = max(h, grips ? 1 - smoothstep(y - belt, .02, .06) : .15);
-      if (x > .9 * abs(joint.x)) h = max(h, smoothstep(down(i), .16, .24));
+      if (x > .9 * abs(joint.x)) h = max(h, sleeved(i) * smoothstep(down(i), .16, .24));
       return h;
+    });
+    // The cloth of the side panel from the waist up to the armpit.
+    const pit = joint.y - .13, foot = grips ? 0 : .6;
+    const lift = Float64Array.from(sheet.ids, i => {
+      const x = side * P[3 * i], y = P[3 * i + 1];
+      return y > pit ? 0 : (1 - sleeved(i)) * smoothstep(x, .02, .13) * (foot + (1 - foot) * min(1, max(0, y - belt) / (pit - .03 - belt)));
     });
     const flesh = skin.points, body = half({ position: flesh, index: skin.index }, i => side * flesh[3 * i] > -.05 && flesh[3 * i + 1] > belt - .04
       && !share(skin.attributes, i, /^(hand|head)/) && !(side * flesh[3 * i] > abs(joint.x) && p.fromArray(flesh, 3 * i).sub(joint).dot(along) > .32));
     const carry = skinned(attributes, sheet.ids);
-    const solve = shoulderShell({ points, index: sheet.index, skin: carry, hold, collar, fabric,
+    const solve = shoulderShell({ points, index: sheet.index, skin: carry, hold, collar, lift, fabric,
       body: { points: pick(flesh, body.ids), normals: pick(skin.normals, body.ids), index: body.index, skin: skinned(skin.attributes, body.ids) } });
     const frame = frames(points, sheet.index), deep = Float64Array.from(sheet.ids, i => inset[i]);
     return { points, index: sheet.index, hold, carry, solve, low, frame, side, deep, slope: frame.slope(deep) };
