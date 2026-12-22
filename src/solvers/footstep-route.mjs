@@ -59,11 +59,11 @@ export const slopeStep = slope => 1 / (1 + (slope > 0 ? 1.2 : 2.4) * slope * slo
 export const lastStep = pace => clamp(.89 - .24 * (pace - 1), .8, .97);
 const FIRST = .79;
 
-export function findFootholds({ ground, soles: full, survey, distance, foot, side, preferred, start, legLength, legs, pace = 1, caution = 0 }) {
+export function findFootholds({ ground, soles: full, survey, distance, foot, side, preferred, start, legLength, legs, pace = 1, caution = 0, maxStep = null }) {
   const from = { height: start, along: survey.slope(0) }, soles = { left: draftSole(full.left), right: draftSole(full.right) };
   const ds = Math.max(.0125 * legLength / .82, distance / 900), n = Math.max(1, Math.round(distance / ds)), step = distance / n;
   const grow = .012 * legLength / .82, unit = .33 * legLength, final = lastStep(pace);
-  const wish = s => preferred * slopeStep(survey.slope(s)) * (1 - .34 * Math.max(caution, survey.slip(s))) * (1 - .9 * Math.min(.25, survey.soft(s) / legLength));
+  const wish = s => (maxStep ? Math.min(preferred, maxStep(s)) : preferred) * slopeStep(survey.slope(s)) * (1 - .34 * Math.max(caution, survey.slip(s))) * (1 - .9 * Math.min(.25, survey.soft(s) / legLength));
   // Leave the toes some way to rise in front of a riser.
   const room = .05 * legLength / .82;
   const crowding = (sole, p, rest) => {
@@ -111,6 +111,7 @@ export function findFootholds({ ground, soles: full, survey, distance, foot, sid
   const lie = rest => rest.along * clamp(((rest.support ?? 1) - .6) / .3, 0, 1);
   const between = (a, was, s, now, which, last) => {
     const advance = s - a, best = wish((a + s) / 2) * (a <= 0 ? FIRST : last ? final : 1);
+    if (maxStep && advance > 1.1 * maxStep((a + s) / 2)) return Infinity;
     const up = now.height - was.height - (lie(was) + lie(now)) / 2 * advance, rise = climb(up, which, advance), off = (advance / best - 1) ** 2;
     // One tread at a time is a short step that nobody minds.
     return advance < 1e-9 ? .5 + rise : off * (advance < best ? 1 - .8 * Math.min(1, Math.abs(up) / (.1 * legLength)) : 1) + rise;
