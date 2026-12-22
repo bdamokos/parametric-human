@@ -490,10 +490,8 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
   }
 
   function restore() {
-    for (const part of bound ?? []) if (part.own) for (const [key, values] of [['position', part.base], ['normal', part.baseNormal]]) {
-      const { array } = part.own[key];
-      for (let k = 0; k < part.n; k++) for (let j = 0; j < 3; j++) array[3 * part.ids[k] + j] = values[3 * k + j];
-      for (let k = 0; k < part.middles.length; k += 3) for (let i = 3 * part.middles[k], j = i; j < i + 3; j++) array[j] = part.source[key].array[j];
+    for (const { own, source, ranges } of bound ?? []) if (own) for (const key of ['position', 'normal']) {
+      for (const [start, count] of ranges) own[key].array.set(source[key].array.subarray(start, start + count), start);
     }
   }
 
