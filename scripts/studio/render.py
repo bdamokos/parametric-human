@@ -46,7 +46,7 @@ def softbox(name, target, offset, power, size, tint, *, reflect=True):
     aim(light, target)
 
 
-def material(name, rgb, rough=.55, metal=0, painted=False, wire=0, reduce_glare=False, maps=None):
+def material(name, rgb, rough=.55, metal=0, painted=False, wire=0, reduce_glare=False, maps=None, faded=False):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nodes, link = m.node_tree.nodes, m.node_tree.links.new
@@ -91,7 +91,10 @@ def material(name, rgb, rough=.55, metal=0, painted=False, wire=0, reduce_glare=
         bs.inputs['Specular IOR Level'].default_value = .1
     base = None
     if painted:
-        base = nodes.new('ShaderNodeVertexColor').outputs['Color']
+        paint = nodes.new('ShaderNodeVertexColor')
+        base = paint.outputs['Color']
+        if faded:
+            link(paint.outputs['Alpha'], bs.inputs['Alpha'])
     if maps:
         def sampler(key, colour=False):
             tex = nodes.new('ShaderNodeTexImage')
@@ -258,7 +261,8 @@ def render(path):
     for part in frame['meshes']:
         name = part['material']
         mat = material(name, part['rgb'], part['rough'], part['metal'], bool(part['colors']),
-                       frame.get('wire', 0), frame.get('reduceGlare', False), part.get('maps'))
+                       frame.get('wire', 0), frame.get('reduceGlare', False), part.get('maps'),
+                       min(part['colors'][3::4], default=1) < 1)
         obj = mesh(name, np.array(part['positions']).reshape(-1, 3).tolist(),
                    np.array(part['indices']).reshape(-1, 3).tolist(), mat)
         if name == 'Human_skin' and frame.get('rake'):

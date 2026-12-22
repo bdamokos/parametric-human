@@ -69,7 +69,7 @@ export function fitTissue(lids, shape, tone, { add, own }) {
   }
   // Behind a clear cornea the sheet would hide the iris, so film keeps only
   // what rises out of the eye. The tears there are water, not a glint.
-  const solid = own(new MeshPhysicalMaterial({ name: 'Human_waterline', vertexColors: true, roughness: .35, ior: 1.38, clearcoat: .8, clearcoatRoughness: .08 }));
+  const solid = own(new MeshPhysicalMaterial({ name: 'Human_waterline', vertexColors: true, transparent: true, roughness: .35, ior: 1.38, clearcoat: .8, clearcoatRoughness: .08 }));
   const water = own(new MeshPhysicalMaterial({ name: 'Human_tear', transmission: 1, ior: IOR, roughness: 0 }));
   solid.userData.role = 'mucosa';
   water.userData.role = 'tears';
@@ -83,11 +83,11 @@ export function fitTissue(lids, shape, tone, { add, own }) {
       still.receiveShadow = true;
       still.matrixAutoUpdate = still.matrixWorldAutoUpdate = false;
       for (const name of ['position', 'normal']) still.geometry.setAttribute(name, geometry.attributes[name]);
-      if (lined) still.geometry.setAttribute('color', new Float32BufferAttribute(new Float32Array(3 * color.count), 3));
+      if (lined) still.geometry.setAttribute('color', new Float32BufferAttribute(new Float32Array(color.array), 4));
       stills.set(part, still);
     }
     const still = stills.get(part), index = geometry.index.array, kept = [];
-    if (lined) for (let i = 0; i < color.count; i++) still.geometry.attributes.color.setXYZ(i, color.getX(i), color.getY(i), color.getZ(i));
+    if (lined) for (let i = 0; i < color.count; i++) still.geometry.attributes.color.setXYZW(i, color.getX(i), color.getY(i), color.getZ(i), color.getW(i));
     const deep = Array.from({ length: position.count }, (_, i) => {
       const e = Math.floor(i / (columns * rows));
       return lined && above(e, p.fromBufferAttribute(position, i).sub(eyes[e].centre)) < -.6 * UNDER;
