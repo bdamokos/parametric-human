@@ -80,11 +80,14 @@ def lift(source, rest, eyes, chart, expression):
     middle = (d < 3) & (away > 7) & (away < 26) & (z > cz)
     base = z[middle][np.argmax(skin[middle, 1])]
     nose = smooth(24, 17, d)*smooth(base-5, base+1, z)
-    share = smooth(1.5, 6, away)*(1-nose)*np.maximum(smooth(cz-4, cz+4, z), smooth(cx-9, cx-2, d))
+    share = smooth(3, 10, away)*(1-nose)*np.maximum(smooth(cz-4, cz+4, z), smooth(cx-9, cx-2, d))
     share *= smooth(-3, -9, z)*smooth(cz-42, cz-22, z)*face
     free = share > 0
     mass = np.hypot((d-eye-6)/26, (z+32+.2*(d-eye))/20)
     firm = TETHER+MUSCLE*bump(mass)
+    # The upper lip is drawn flat over the teeth.
+    flat = smooth(5, 9, away)*smooth(20, 12, away)*smooth(cx+4, cx-8, d)*(z > cz)
+    firm = firm+.01*flat
     # The fold runs from the wing of the nose past the corner of the mouth.
     fx = np.interp(z, (cz-10, cz+4, cz+18, cz+34), (cx+13, cx+12, cx+5, cx-6))
     crease = np.exp(-.5*((d-fx)/2.6)**2)*smooth(cz-12, cz+4, z)*smooth(cz+38, cz+26, z)
@@ -93,7 +96,7 @@ def lift(source, rest, eyes, chart, expression):
         old = expression[name][source.body]/MM
         guide = np.zeros_like(old)
         guide[:, 2] = cheek*half*RISE*slide
-        guide[:, 1] = -cheek*half*ROUND*full
+        guide[:, 1] = -cheek*half*ROUND*full+4*half*flat
         new = settle(source, free, old, guide, firm)
         new[:, 1] += cheek*half*CREASE*crease
         new = old+share[:, None]*(new-old)

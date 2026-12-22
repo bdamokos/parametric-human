@@ -281,6 +281,8 @@ def targets(ctx):
     seam = p[lip.ring[-1]].mean(axis=0)
     beyond = (abs(p[:, 0])-abs(p[lip.ring[1], 0]).max()).clip(0)
     slide = lip.near(16, 90)*smooth(1, .2, np.hypot(beyond/(42*k), (p[:, 2]-seam[2])/(26*k)))
+    # The whole line of the mouth bends up, not its ends alone.
+    along = smooth(.1, .6, abs(c.across))*(1-.65*smooth(.7, 1, abs(c.across)))
     # Skin gathers softly in the corner instead of folding over itself.
     pinch = smooth(.8, .97, abs(c.across))*smooth(-14, -6, c.d)*smooth(26, 10, c.d)
     for name, share, wide in (('smile', 1, .23), ('expr_smile_duchenne', 1, .25), ('expr_smile_social_l', smooth(-.3, .5, c.across), .17),
@@ -288,7 +290,7 @@ def targets(ctx):
         move = lip.roll(zero, 14, 1, lip.near(14, 15)*soft*share)
         move = lip.roll(move, 8, -1, lip.near(14, 18)*soft*share)
         move = lip.meet(move)
-        move += lip.push(slide*share, wide=wide)+lip.push(near*(corner+1.8*smooth(.25, .9, abs(c.across)))*share, up=1.)
+        move += lip.push(slide*share, wide=wide)+lip.push(near*along*share, up=2.6)
         move += lip.push(share, forward=lean)
         ctx.expression[name] += lip.full(move)
         ctx.expression[name][c.ids] = c.even(ctx.expression[name][c.ids], pinch)
