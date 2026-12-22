@@ -12,7 +12,7 @@ Both bases carry the same joint layout in each hand. Every finger has a knuckle 
 | Middle and end joint | `<digit>_02`, `<digit>_03` | `pip`, `dip` |
 | Outer metacarpals | `ring_metacarpal`, `pinky_metacarpal` | `cup` |
 
-In every digit bone, +Y runs along the bone, a positive turn about +X is flexion and +Z faces the pad side. `<digit>_01_half` and `<digit>_02_half` take half of the rotation of their joint. They keep 3 to 4 mm of flesh that a plain blend loses at a clenched knuckle. They follow whenever the scene updates, also when you write a finger bone yourself.
+In every digit bone, +Y runs along the bone, a positive turn about +X is flexion and +Z faces the pad side. `<digit>_01_half` and `<digit>_02_half` take half of the rotation of their joint. They keep 3 to 4 mm of flesh that a plain blend loses at a clenched knuckle. As a finger folds, its knuckle also rises 2.4 mm out of the back of the hand. The half joints follow whenever the scene updates, also when you write a finger bone yourself.
 
 ## Range of motion
 
@@ -69,7 +69,7 @@ const move = planHandTransition(human.skeleton, 'right', 'fist', 'pad_pinch');
 move.apply(.4);
 ```
 
-The library in [`hand-library.mjs`](../src/shared/hand-library.mjs) holds `relaxed`, `flat`, `open`, `spread`, `fist`, `pad_pinch`, `tip_pinch`, `tripod`, `key_pinch` and the letters `A`, `F`, `M`, `N`, `O`, `S` and `T`. You can also pass your own:
+The library in [`hand-library.mjs`](../src/shared/hand-library.mjs) holds `relaxed`, `flat`, `open`, `spread`, `fist`, `pad_pinch`, `tip_pinch`, `tripod`, `key_pinch`, four pinches round the edge of a cloth or a button (`edge_pinch`, `edge_open`, `hook_pinch`, `hook_open`) and the letters `A`, `F`, `M`, `N`, `O`, `S` and `T`. You can also pass your own:
 
 ```js
 solveHandshape(human.skeleton, 'left', {
@@ -78,7 +78,7 @@ solveHandshape(human.skeleton, 'left', {
 });
 ```
 
-A place is `<digit>.<link>.<face>` with links `proximal`, `middle` and `distal` and faces `pad`, `back`, `radial`, `ulnar` and `tip`. The link may be left out for the last one. `solveHandshape` returns the angles, the gap and angle between each pair of places, and the deepest overlap. `planHandshape` returns the same without posing the hand.
+A place is `<digit>.<link>.<face>` with links `proximal`, `middle` and `distal` and faces `pad`, `back`, `radial`, `ulnar` and `tip`. The link may be left out for the last one. Add `gap` in metres to keep two places apart, as round a card or a button. `solveHandshape` returns the angles, the gap and angle between each pair of places, and the deepest overlap. `planHandshape` returns the same without posing the hand.
 
 `planHandTransition` returns the way from one handshape to another. `at(u)` gives the joint angles for `u` from 0 to 1 and `apply(u)` poses the hand. Any moment can be asked for, in any order. Digits that close last leave first, so a thumb across a fist lifts off and goes round the fingers. The hand opens no further than the two shapes require. Planning takes up to about a second, posing well under a millisecond.
 
@@ -91,6 +91,36 @@ npm run handshapes
 ```
 
 A solved grip closes on the object the first time it is used, in 30 to 80 ms. Each digit then rests its skin on the surface, and the answer stays with the grip as the object moves.
+
+## Skin
+
+The palm has raised pads at the root of the thumb, along the little finger and between the knuckles, with a hollow in the middle. The three main creases, the folds where fingers leave the palm, the folds on both sides of every joint, tendons and veins are drawn on the hand itself, in millimetres from its joints, so they fit both bases.
+
+The folds follow the pose. The creases of the palm and the insides of the joints deepen as the hand closes. The oval folds over a knuckle are pulled smooth, and the tendons sink between the rising knuckles.
+
+| Level | Adds | Smallest feature |
+| --- | --- | --- |
+| `low` | Skin colour only | 5 mm |
+| `standard` | Folds, creases, tendons, nail plates, round fingertips | 0.4 mm |
+| `studio` | Ridges of the finger pads, finer plates | 0.25 mm |
+
+One texture of 1024² or 2048² texels over the hand's part of the skin serves both hands and every figure of a base.
+
+## Nails
+
+Ten curved plates lie on the nail beds and move with the end joints. Each is tucked under the cuticle and the side folds, with a pale moon, fine ridges along its length and a free edge 0.4 mm thick. They take their colour from `skinHex`.
+
+```js
+assembleHuman(base, { nails: { length: 4, color: '#7d1f2d' } });
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `length` | `0.3` | Free edge past the fingertip in millimetres, 0 to 12 |
+| `gloss` | `0.4`, or `1` with a colour | 0 is matt, 0.4 a bare nail, 1 polish |
+| `color` | none | Polish as `#rrggbb` |
+
+The mesh is `LOD0_nails` with the material `Human_nails`.
 
 ## Sources
 
