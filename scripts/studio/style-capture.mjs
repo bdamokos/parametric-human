@@ -1,10 +1,12 @@
 // Freeze one studio frame per view of every hairstyle and accessory in the
 // catalogs, for render.py by way of style-render.py.
-//   node scripts/studio/style-capture.mjs <out> [pattern]
+//   node scripts/studio/style-capture.mjs <out> [pattern] [shots.json]
+// With a list of shots, { name, family, recipe, pose, az, el, height, ... },
+// it captures those instead of the catalogs.
 // Frames are named hair-<id>-<front|side|back>, acc-<id>[-<n>],
 // beard-<id>-<front|side> and hero-<id>.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { Color, Vector3 } from 'three';
@@ -15,7 +17,7 @@ import { hairCatalog } from '../../src/hair.mjs';
 import { heroes } from './style-heroes.mjs';
 import { eachSurface } from './surfaces.mjs';
 
-const [, , out, pattern = '.'] = process.argv;
+const [, , out, pattern = '.', list] = process.argv;
 if (!out) throw new Error('Usage: style-capture.mjs <out> [pattern]');
 mkdirSync(join(out, 'maps'), { recursive: true });
 const select = new RegExp(pattern), bases = {};
@@ -31,6 +33,15 @@ function save(texture) {
   if (!existsSync(path)) writeFileSync(path, PNG.sync.write({ width, height, data: Buffer.from(data) }));
   stored.set(texture, id);
   return id;
+}
+
+// The strands of a groom as one file: float32 xyz per point, radius per point
+// and RGB per strand, then uint32 points per strand.
+export function saveStrands(folder, name, { points, radius, color, counts, roughness }) {
+  mkdirSync(join(folder, 'strands'), { recursive: true });
+  const file = join('strands', name + '.bin');
+  writeFileSync(join(folder, file), Buffer.concat([points, radius, color, counts].map(a => Buffer.from(a.buffer, a.byteOffset, a.byteLength))));
+  return { file, points: radius.length, strands: counts.length, roughness };
 }
 
 const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value });
@@ -74,6 +85,8 @@ function capture(name, family, recipe, { pose = 'standing', at = 'eyes', offset 
     const indices = g.index ? Array.from(g.index.array) : Array.from({ length: positions.length / 3 }, (_, i) => i);
     const surface = { positions, indices, colors, material: m.name, rgb: m.color.toArray(), rough: m.roughness, metal: m.metalness,
       finish: m.userData.finish, opacity: m.transparent ? m.opacity : 1 };
+    const strands = mesh.userData.film?.strands?.(h);
+    if (strands) surface.strands = saveStrands(out, name + '-' + meshes.length, strands);
     if (m.map) {
       surface.maps = { color: save(m.map), normal: save(m.normalMap), rough: save(m.roughnessMap),
         srgb: m.map.colorSpace === 'srgb', alpha: m.transparent && !m.userData.finish, cutoff: m.alphaTest, bump: m.bumpScale,
@@ -86,6 +99,13 @@ function capture(name, family, recipe, { pose = 'standing', at = 'eyes', offset 
   writeFileSync(join(out, name + '.json'), JSON.stringify(frame));
   h.dispose();
   console.log(name);
+}
+
+if (list) {
+  for (const { name, family = 'female', recipe, ...shot } of JSON.parse(readFileSync(list))) {
+    if (select.test(name)) capture(name, await base(family), recipe, shot);
+  }
+  process.exit();
 }
 
 // Three views of each hairstyle on a plain top. `frame` in the catalog entry

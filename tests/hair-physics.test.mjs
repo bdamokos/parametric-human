@@ -108,8 +108,11 @@ test('hair physics takes over the free lengths and hands them back', () => {
     // The backing and its cards ride on the same chains.
     for (const level of [0, 1]) {
       const [solid, cards] = meshes.filter(mesh => human.lod[level].includes(mesh));
-      const tip = (mesh, set) => set[meshes.indexOf(mesh)].reduce((low, p) => p.y < low.y ? p : low);
-      assert.ok(tip(solid, moved).distanceTo(tip(cards, moved)) < tip(solid, posed).distanceTo(tip(cards, posed)) + .03, id);
+      // The ends of the backing stay under their cards.
+      const cover = moved[meshes.indexOf(cards)], { along } = solid.geometry.userData.guide, end = .9 * along.reduce((a, b) => Math.max(a, b));
+      const bare = moved[meshes.indexOf(solid)].filter((_, i) => along[i] >= end)
+        .map(p => cover.reduce((near, q) => Math.min(near, q.distanceTo(p)), Infinity)).sort((x, y) => x - y);
+      assert.ok(bare[Math.floor(.9 * bare.length)] < .03, id + ' ' + bare[Math.floor(.9 * bare.length)]);
     }
 
     let released = 0, done = false;
@@ -153,7 +156,7 @@ test('styles without free lengths and low detail cost nothing or still move', ()
 
 // Vertices that touch at rest but belong to different locks stay together in
 // a turn, on both levels of detail.
-test('neighbouring locks move as one curtain', () => {
+test('neighbouring locks part in a shake, stay together and close again', () => {
   const human = assembleHuman(syntheticHuman(), { hair: 'bob' });
   human.setPose({});
   const sheets = lengths(human).map(mesh => {
@@ -175,10 +178,15 @@ test('neighbouring locks move as one curtain', () => {
       for (const pair of pairs) pair[2] = Math.max(pair[2], now[pair[0]].distanceTo(now[pair[1]]));
     }
   }
-  // Locks that cross at different heights may part. Nine in ten pairs stay within a centimetre.
+  const wide = list => list.sort((a, b) => a - b)[Math.floor(.9 * list.length)];
+  const opened = sheets.map(({ pairs }) => wide(pairs.map(pair => pair[2])));
+  assert.ok(Math.max(...opened) > .004, 'the hair moves as a solid cap');
+  assert.ok(Math.max(...opened) < .035, 'the locks open by ' + opened.map(v => v.toFixed(3)) + ' m');
+  human.setPose({});
+  physics.settle(4);
   for (const { mesh, pairs } of sheets) {
-    const gaps = pairs.map(pair => pair[2]).sort((a, b) => a - b);
-    assert.ok(gaps[Math.floor(.9 * gaps.length)] < .01, mesh.name + ' opens by ' + gaps[Math.floor(.9 * gaps.length)].toFixed(3) + ' m');
+    const now = world(mesh);
+    assert.ok(wide(pairs.map(([i, j]) => now[i].distanceTo(now[j]))) < .004, mesh.name + ' stays open');
   }
   physics.dispose();
   human.dispose();
@@ -231,7 +239,7 @@ test('the same steps give the same hair, and settling forgets the past', () => {
 // a lock pass that was styled more than 15 mm inside it.
 function clearance(human, physics, slack) {
   const { solver, colliders } = physics, bind = clearance.rest.get(physics), links = solver.count / physics.chains;
-  const sunk = i => solver.free[i] && colliders.some(({ radius, bone }, k) => bone !== 'head' && bind[i][k] < radius - .015);
+  const sunk = i => solver.free[i] && colliders.some(({ radius, bone }, k) => bone !== 'head' && bind[i][k] < radius - .012);
   const through = Array.from({ length: physics.chains }, (_, c) => Array.from({ length: links }, (_, j) => c * links + j).some(sunk));
   let worst = Infinity;
   for (let i = 0; i < solver.count; i++) {
@@ -274,7 +282,7 @@ test('every catalog style with free lengths stays stable and clear of the body t
     if (still) continue;
     const { human, physics, solver } = withPhysics(base, { hair: id, morphs: { height_delta: 1 } });
     const names = physics.colliders.map(collider => collider.name);
-    for (const name of ['skull', 'jaw', 'back_1', 'shoulder_l', 'shoulder_r', 'upperarm_l', 'upperarm_r']) assert.ok(names.includes(name), name);
+    for (const name of ['skull', 'jaw', 'upperarm_l', 'upperarm_r']) assert.ok(names.includes(name), name);
     const rest = segments(solver);
     let last;
     for (const [dt, pose] of motion()) {

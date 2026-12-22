@@ -11,3 +11,4 @@ export { fittedPositions, transferSkin, bindGarment, cutGarment, hideCovered } f
 export { createLibrary, library } from './library.mjs';
 export { setWatchTime } from './accessories.mjs';
 export { createStudioLights } from './studio.mjs';
+export { hairStrands } from './hair/strands.mjs';

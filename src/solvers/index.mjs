@@ -16,7 +16,7 @@ export { sampleBloodFlow, stepBloodFlow } from './blood-flow.mjs';
 export {
   SOFT_TISSUE_REGIONS, sampleSoftTissue, compressSoftTissue, pressureForIndentation, solveSoftTissue, createTissueMotion,
 } from './soft-tissue.mjs';
-export { HAIR_STRUCTURES, createChainSolver, createHairPhysics, extractHairColliders, extractWornColliders } from './hair-physics.mjs';
+export { HAIR_STRUCTURES, createChainSolver, createHairPhysics, createHairSurface, extractHairColliders, extractWornColliders } from './hair-physics.mjs';
 export { CHANNEL_REGIONS, channelRegion, channelMask, composeChannels, createChannelMixer } from './channel-mixer.mjs';
 export { createEmotionTimeline } from './emotion-timeline.mjs';
 export { sampleMotorNoise, samplePosturalSway, sampleStance, sampleHandTremor, sampleGait } from './motor-variability.mjs';

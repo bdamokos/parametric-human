@@ -51,7 +51,7 @@ Four scripts render every hairstyle, facial hair style and accessory of the libr
 | Script | Role |
 | --- | --- |
 | [`style-capture.mjs`](../scripts/studio/style-capture.mjs) | Freezes three views of each hairstyle, two of each facial hair style, one or more close-ups of each accessory and the portraits as JSON frames |
-| [`style-render.py`](../scripts/studio/style-render.py) | Renders the frames with the gallery’s studio and lights. It adds finishes for lenses, gems, pearls, enamel, leather, metal and lit screens, and combs strand cards into individual fibres. Baby hairs and flyaways become a few finer, lighter fibres each, and every fibre darkens towards its root. |
+| [`style-render.py`](../scripts/studio/style-render.py) | Renders the frames with the gallery’s studio and lights. It adds finishes for lenses, gems, pearls, enamel, leather, metal and lit screens, and draws the hair as the [individual strands](hair.md#strands-for-film) that the capture stored. Beards are combed from their cards into fibres. |
 | [`style-plates.mjs`](../scripts/studio/style-plates.mjs) | Lays the pictures out as one sheet per group, in WebP and PNG, and writes `catalog.json` with the sheet, number, ID, label and sockets of every tile |
 | [`style-heroes.mjs`](../scripts/studio/style-heroes.mjs) | Defines the portraits that combine a hairstyle with several accessories. The capture and layout scripts import it. |
 
@@ -74,4 +74,4 @@ node scripts/studio/style-plates.mjs "$frames" "$frames/sheets" '^(watches|eyewe
 
 The sheets are `portraits`, `hair-short`, `hair-medium`, `hair-long`, `hair-curly`, `hair-updos`, `facial-hair`, `eyewear`, `headwear`, `earrings`, `necklaces`, `watches`, `bracelets-rings`, `audio`, `scarves-belts-pins` and `bags`. An entry whose frames are not all rendered is reported and left out. `catalog.json` covers the sheets of the last run.
 
-`PLATE_DEVICE`, `PLATE_SAMPLES` and `PLATE_SCALE` work [as for the gallery](#from-recipe-to-pixels). `PLATE_FIBRES` caps the fibres of one hairstyle (default 140000) and 0 keeps the strand cards.
+`PLATE_DEVICE`, `PLATE_SAMPLES` and `PLATE_SCALE` work [as for the gallery](#from-recipe-to-pixels). `PLATE_FIBRES` caps the fibres of one beard (default 140000), and 0 keeps the cards of the hair and the beard.

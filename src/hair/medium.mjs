@@ -179,6 +179,25 @@ function cut(spec, levels) {
       return v(sin(angle) * (radii.x + w + ear - inward), y, centre.z + cos(angle) * (radii.z + .82 * w - inward));
     };
     const wave = spec.wave ?? { length: 90, depth: 0 };
+    // Its own weight draws a lock straight between the places it rests on, the
+    // side of the head and the ear, so it never follows the skin into a hollow:
+    // from point `a` to `b` its distance from the axis of the head is convex.
+    const taut = (points, a, b) => {
+      const out = p => Math.hypot(p.x - centre.x, p.z - centre.z), held = [];
+      for (let i = a; i <= b; i++) {
+        const next = { i, y: -points[i].y, r: out(points[i]) };
+        while (held.length > 1) {
+          const [p, q] = held.slice(-2);
+          if ((q.r - p.r) * (next.y - p.y) > (next.r - p.r) * (q.y - p.y)) break;
+          held.pop();
+        }
+        held.push(next);
+      }
+      for (let k = 1; k < held.length; k++) for (let i = held[k - 1].i + 1; i < held[k].i; i++) {
+        const p = points[i], r = lerp(held[k - 1].r, held[k].r, (-p.y - held[k - 1].y) / (held[k].y - held[k - 1].y)), scale = r / out(p);
+        p.set(centre.x + (p.x - centre.x) * scale, p.y, centre.z + (p.z - centre.z) * scale);
+      }
+    };
 
     function strand({ root, lift, facing, angle, w, w: full, hem, falls, width, thickness, taper, turn, key, phase, stretch, bend, onset, feather, steps, sweep, from, tilt, fine, stray, wander }) {
       // Hair tucked behind an ear leaves the parting like the rest, combs
@@ -228,8 +247,10 @@ function cut(spec, levels) {
         p.z += way * need.reduce((most, shift, j) => j < i ? most : Math.max(most, shift - .8 * (p.y - fall[j].y)), 0);
         // The rim of the ear is thin: keep further off it than off the neck.
         // The back and shoulders shift under the hair as the spine twists.
-        curve.push(m.clear(p, thickness + (p.y > chin + 55 ? (p.z < 15 ? 13 : 11.5) : p.y > chin - 20 ? (p.z > 20 ? 17 : 11) : p.z < -25 ? 21 : 16)));
+        // An outer layer passes the ear outside the layers under it.
+        curve.push(m.clear(p, thickness + .45 * Math.max(0, full - 7) * smoothstep(p.y, chin + 30, chin + 70) + (p.y > chin + 55 ? (p.z < 15 ? 13 : 11.5) : p.y > chin - 20 ? (p.z > 20 ? 17 : 11) : p.z < -25 ? 21 : 16)));
       });
+      if (!tucked) taut(curve, 3, curve.length - 1);
       const curve3 = new CatmullRomCurve3(curve, false, 'centripetal'), path = t => curve3.getPoint(t);
       // Lean each section on its neighbour like a shingle, so their edges
       // don't line up into slats. Against the body they lie flat and narrow.
@@ -239,7 +260,7 @@ function cut(spec, levels) {
       };
       const room = Array.from({ length: 17 }, (_, i) => lerp(.7, 1, smoothstep(m.gap(path(i / 16)), thickness + 8, thickness + 26)));
       const free = s => smoothstep(room[Math.round(16 * s)], .7, 1);
-      const fan = t => (.45 + .55 * smoothstep(t, 0, .12)) * lerp(room[Math.floor(t * 16)], room[Math.ceil(t * 16)], t * 16 % 1);
+      const fan = t => (.62 + .38 * smoothstep(t, 0, .12)) * lerp(room[Math.floor(t * 16)], room[Math.ceil(t * 16)], t * 16 % 1);
       const deep = t => thickness * (.35 + .65 * smoothstep(t, 0, .3));
       // At the lower level lock() keeps a quarter of the rows for the backing.
       // Give it enough to follow the curve of the head.
@@ -288,6 +309,13 @@ function cut(spec, levels) {
     }
     spec.fringe?.({ lengths, fit, low, m, random, cards, radial, hang });
     if (!cards) return;
+    // The locks are fitted along their centres. Bring the edges of their ends
+    // out as well.
+    const p = v(), { positions, uv } = lengths.cards;
+    for (let i = 0, k = 1; i < positions.length; i += 3, k += 2) {
+      if (uv[k] < .7 || positions[i + 1] > chin) continue;
+      m.clear(p.fromArray(positions, i), 8).toArray(positions, i);
+    }
     crown.parting = Array.from({ length: 25 }, (_, i) => offset(part(i / 24), 0));
     // Baby hairs at the open brow and down the front of the sideburns.
     // The lengths hide the nape.
@@ -299,7 +327,7 @@ function cut(spec, levels) {
       const n = p.clone().sub(centre).normalize(), along = v(0, 0, 1).addScaledVector(n, -n.z).normalize();
       return u => p.clone().addScaledVector(along, half * u);
     };
-    const stations = low ? 16 : 34, begin = spec.fringe ? .06 : 0;
+    const stations = low ? 16 : 34, begin = spec.fringe === fullFringe ? .06 : 0;
     for (let i = 0; i < stations; i++) for (const side of [-1, 1]) {
       const s = lerp(begin, .97, (i + random()) / stations), reach = .4 + .25 * random(), slant = .14 * (random() - .5);
       const from = part(s), half = 4.5 + 2 * random();
@@ -432,7 +460,7 @@ const specs = {
     seed: 53, volume: 15, wave: { length: 96, depth: 6 }, fringe: curtain({ reach: 86, count: 7 }),
     layers: [
       { ...under, from: .30, hem: (a, m) => m.shoulder + 10, width: 17, taper: .6, turn: .8, ragged: 16, volume: 8.5 },
-      { count: 13, first: .92, span: [.14, 1], hem: (a, m) => lerp(m.chin, m.shoulder, .45), width: 12, taper: .65, turn: i => i % 2 ? .9 : .3,
+      { count: 15, first: .76, span: [.04, 1], hem: (a, m) => lerp(m.chin, m.shoulder, .45), width: 12, taper: .65, turn: i => i % 2 ? .9 : .3,
         ragged: 20, steps: 26, lift: 2, fine, stray: { count: 3 } },
       { count: 8, first: 1.0, span: [.3, 1], hem: (a, m) => m.chin + 34, width: 13, taper: .65, turn: .7, ragged: 14, volume: 20, lift: 4, steps: 16,
         fine: { ...fine, count: 3 }, stray },
@@ -451,7 +479,7 @@ const specs = {
     seed: 83, volume: 13, wave: { length: 140, depth: 3 }, fringe: curtain({ reach: 70, count: 8 }), tuck: 1,
     layers: [
       { ...under, hem: (a, m) => m.shoulder - 8, taper: .35, turn: -.3, ragged: 8, volume: 7 },
-      { count: 16, first: .98, span: [.2, 1], hem: (a, m) => m.shoulder - 2, falls: true, width: 12.5, taper: .45, turn: -.4, ragged: 10, steps: 28, fine, stray },
+      { count: 18, first: .78, span: [.05, 1], hem: (a, m) => m.shoulder - 2, falls: true, width: 12.5, taper: .45, turn: -.4, ragged: 10, steps: 28, fine, stray },
     ],
   },
 };

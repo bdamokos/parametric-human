@@ -102,17 +102,18 @@ test('long hair bends between the head and upper spine', () => {
         assert.equal(mesh.skeleton, human.skeleton);
         const { position, skinWeight, skinIndex } = mesh.geometry.attributes;
         let top = 0, bottom = 0, middle;
-        const back = human.bones.spine_03, head = human.bones.head;
+        const { spine_03: back, neck_01: neck, head } = human.bones;
         const share = (i, bone) => [0, 1, 2, 3].reduce((sum, j) =>
           sum + (mesh.skeleton.bones[skinIndex.getComponent(i, j)] === bone ? skinWeight.getComponent(i, j) : 0), 0);
         for (let i = 0; i < skinWeight.count; i++) {
-          const w = share(i, back);
-          assert.ok(w >= 0 && w <= 1 && Math.abs(share(i, head) + w - 1) < 1e-6);
-          if (w > .4 && w < .6) middle = i;
+          const w = share(i, back), n = share(i, neck);
+          assert.ok(w >= 0 && w <= 1 && Math.abs(share(i, head) + w + n - 1) < 1e-6);
+          if (w > .4 && w < .6 && !n) middle = i;
           if (position.getY(i) > position.getY(top)) top = i;
           if (position.getY(i) < position.getY(bottom)) bottom = i;
         }
-        assert.ok(share(top, head) === 1 && share(bottom, back) > .95 && middle !== undefined);
+        // The backing ends inside the lock, above the tips of its strands.
+        assert.ok(share(top, head) === 1 && share(bottom, back) > (mesh.material.map ? .95 : .8) && middle !== undefined, id);
         human.setPose({});
         const anchors = [top, middle, bottom].map(i => [i, vertex(mesh, i, head), vertex(mesh, i, back)]);
         human.setPose({ joints: { spine: { lean: 12 }, head: { yaw: 40 } } });
