@@ -263,7 +263,7 @@ function curl(skin, { position, turn, open, shut, solids, scale }) {
 // Round a bar that points ahead, with the thumb on the pad of a lever. The palm
 // lies on top and outside, the fingers come down inside. `along` is how far
 // ahead of the middle of the grip the palm lies.
-export const BAR = { yaw: 25, dip: 0, roll: -4, along: .008, open: { index: { mcp: 6, pip: 8, dip: 4, spread: 2 }, middle: { mcp: 6, pip: 8, dip: 4 }, ring: { mcp: 6, pip: 8, dip: 4, spread: -3 }, pinky: { mcp: 6, pip: 8, dip: 4, spread: -8 }, thumb: { abduct: 14, flex: -6, roll: 12, mcp: 6, ip: 8 } },
+const BAR = { yaw: 20, dip: 0, roll: -4, along: .008, open: { index: { mcp: 6, pip: 8, dip: 4, spread: 2 }, middle: { mcp: 6, pip: 8, dip: 4 }, ring: { mcp: 6, pip: 8, dip: 4, spread: -3 }, pinky: { mcp: 6, pip: 8, dip: 4, spread: -8 }, thumb: { abduct: 14, flex: -6, roll: 12, mcp: 6, ip: 8 } },
   shut: { index: { mcp: 42, pip: 46, dip: 22 }, middle: { mcp: 82, pip: 104, dip: 58 }, ring: { mcp: 84, pip: 104, dip: 58 }, pinky: { mcp: 58, pip: 70, dip: 36 } } };
 
 // How far the palm swivels on the bar, in degrees: always fingers inwards, or
@@ -304,7 +304,7 @@ export function gripBar(skin, { radius }, lever, scale = 1) {
   // A thumb can come to its lever from either side, so try a few ways.
   if (lever) values = THUMBS.map(shape => closeHand(skin, { position, turn, values: anglesOf(model, { thumb: shape }, values), wish: values, hold: 0, loose: ['thumb'], scale, solids, touches: [thumbed] })).sort((a, b) => a.cost - b.cost)[0].values;
   // The palm swivels in steps from the middle, so the fingers slide along.
-  const middle = settle({ position, turn, values });
+  const middle = settle(settle({ position, turn, values }));
   const swivelled = (from, angle) => { const q = spin(up, -k * angle * degree); return settle({ position: from.position.clone().applyQuaternion(q), turn: q.multiply(from.turn), values: from.values }); };
   const inward = swivelled(middle, SWIVEL / 2), holds = [middle, inward, swivelled(inward, SWIVEL / 2)], aside = holds.map(g => change(middle, g));
   const pushed = lever && holds.map(still => {

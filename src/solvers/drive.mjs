@@ -133,7 +133,7 @@ export function planDrive({ vehicle: given, route, startYaw, finalYaw, start, go
   if (!(steadiness >= 0 && steadiness <= 4)) throw RangeError('Expected a steadiness from 0, no corrections at all, to 4');
   for (const [name, value] of Object.entries({ begin, end })) if (!['resting', 'holding'].includes(value)) throw RangeError(`Expected ${name} to be resting or holding`);
   // Both hands keep hold of a bar up to about this angle.
-  const easy = Math.max(1.12 * tightest, base / Math.tan(37 * degree)), radius = turnRadius ?? (base ? easy : .5), pivots = !base, cruise = Math.min(speed, machine.top);
+  const easy = Math.max(1.12 * tightest, base / Math.tan(33 * degree)), radius = turnRadius ?? (base ? easy : .5), pivots = !base, cruise = Math.min(speed, machine.top);
   if (!(radius >= (base ? tightest - 1e-9 : 0))) throw RangeError(`${aid.label} cannot turn tighter than ${tightest.toFixed(2)} m`);
   const ground = surface && readGround(surface), first = begin === 'resting' ? REACH.first + REACH.take + REACH.before : REACH.rest;
   const motion = (pieces, from) => planMotion({ pieces: overRamps(pieces, from, ground, cruise), begin: from, machine, cruise, seed, steadiness, start: first + MACHINE.delay });
@@ -170,8 +170,10 @@ export function planDrive({ vehicle: given, route, startYaw, finalYaw, start, go
       return m.miss < 1e-3 && (!free || fits(m, ask)) ? m : null;
     } });
     // Where easy bends do not fit, turn the bar nearly to its stops.
-    const tight = base && turnRadius === undefined && 1.05 * tightest;
-    try { way = find(radius); } catch (error) { if (!tight || tight >= radius || error.reason === 'start' || error.reason === 'goal') throw error; way = find(tight); }
+    const radii = base && turnRadius === undefined ? [easy, base / Math.tan(42 * degree), 1.05 * tightest].filter((r, i) => !i || r < easy && r >= 1.05 * tightest) : [radius];
+    for (const [i, r] of radii.entries()) {
+      try { way = find(r); break; } catch (error) { if (i === radii.length - 1 || error.reason === 'start' || error.reason === 'goal') throw error; }
+    }
     driven = way.accepted;
   }
   const plan = { vehicle, aid, ground, start: from, motion: driven, roles, asked: way?.asked ?? 0, goal: way?.goal ?? null, reversals: 0, ...rollWheels(vehicle, driven, ground) };
