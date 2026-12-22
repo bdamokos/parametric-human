@@ -3,15 +3,16 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, packPeople, standClip, unpackPeople, walkClip } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
 import { compress, decodeBlocks } from '../src/crowd/atlas.mjs';
-import { shareAnew } from '../src/crowd/motion.mjs';
+import { follow, shareAnew } from '../src/crowd/motion.mjs';
 import { createRays } from '../src/crowd/rays.mjs';
 import { shell } from '../src/crowd/shell.mjs';
 import { simplify } from '../src/crowd/simplify.mjs';
+import { gather } from '../src/crowd/soup.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const small = [{ triangles: 1200, texels: 256, reach: .03, samples: 1 }, { triangles: 300, texels: 64, reach: .06, samples: 1 }];
@@ -72,6 +73,31 @@ test('things that move on their own keep up with the clip and come away unharmed
   assert.ok(share(baked.levels[0], red) > .05, 'their surface comes along');
   assert.ok(baked.clips.roll.miss[0] < .006, 'the farthest point is ' + baked.clips.roll.miss[0] + ' m off');
   assert.ok(cart.parent === scene && bag.parent === human.bones.hand_l && human.root.children.length === children);
+  human.dispose();
+});
+
+test('every copy of a mesh and every one of its materials counts, wherever the copies go', () => {
+  const human = assembleHuman(syntheticHuman()), paint = color => new MeshStandardMaterial({ color }), tray = new Group(), place = (x, y) => new Matrix4().makeTranslation(x, y, 0);
+  // Two cups, one of them tinted, on a box with a red top and glass in one side.
+  const cups = new InstancedMesh(new BoxGeometry(.1, .1, .1), paint('#808080'), 2), box = new Mesh(new BoxGeometry(.4, .1, .4), [paint('#0000ff'), new MeshStandardMaterial({ opacity: .1, transparent: true }), ...Array(4).fill(paint('#ff0000'))]);
+  tray.position.set(3, 1, 0);
+  [place(-.1, .1), place(.1, .1)].forEach((matrix, i) => { cups.setMatrixAt(i, matrix); cups.setColorAt(i, new Color(1, 1 - i, 1)); });
+  tray.add(cups, box);
+  tray.updateMatrixWorld(true);
+  const soup = gather(human, [cups, box], [tray]), centre = id => {
+    const at = new Vector3(), corners = [...soup.index].filter((_, k) => soup.part[Math.floor(k / 3)] === id);
+    for (const v of corners) at.add(new Vector3().fromArray(soup.position, 3 * v));
+    return at.divideScalar(corners.length).toArray().map(v => +v.toFixed(3));
+  };
+  assert.deepEqual([centre(0), centre(1)], [[2.9, 1.1, 0], [3.1, 1.1, 0]]);
+  assert.ok(soup.parts[0].color[1] > .2 && soup.parts[1].color[1] === 0 && soup.parts[1].color[0] > .2, 'each copy keeps its tint');
+  assert.equal(soup.parts.length, 2 + 5, 'the glass side is left out');
+  assert.equal(soup.index.length, 3 * (12 + 12 + 10));
+  assert.deepEqual(soup.parts[2].color, [0, 0, 1]);
+  // A point on top of the second cup goes where that cup goes.
+  const track = follow(soup, { position: new Float32Array([3.1, 1.15, 0]) }, new Float32Array([0, 1, 0]), createRays(soup));
+  cups.setMatrixAt(1, place(.1, .3));
+  assert.deepEqual([...track()].map(v => +v.toFixed(3)), [3.1, 1.35, 0]);
   human.dispose();
 });
 

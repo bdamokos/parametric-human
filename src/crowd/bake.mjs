@@ -43,7 +43,7 @@ function reduceJoints(bones, things, soup, least) {
 
 // Joint weights for every vertex of the shell, from the surface beneath it.
 function carry(mesh, soup, rays, stand, joints) {
-  const normals = vertexNormals(mesh), n = mesh.position.length / 3, label = new Uint8Array(n).fill(255), out = new Float32Array(n * joints), solid = t => !soup.parts[soup.part[t]].soft;
+  const normals = vertexNormals(mesh), n = mesh.position.length / 3, label = new Uint16Array(n).fill(65535), out = new Float32Array(n * joints), solid = t => !soup.parts[soup.part[t]].soft;
   const missed = [];
   for (let i = 0; i < n; i++) {
     const [x, y, z] = [mesh.position[3 * i], mesh.position[3 * i + 1], mesh.position[3 * i + 2]], [dx, dy, dz] = [normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]];
@@ -253,7 +253,7 @@ function settle({ root }, things) {
 
 function meshesOf(thing) {
   const list = [];
-  thing.traverse(o => { if (o.isMesh) list.push(o); });
+  thing.traverseVisible(o => { if (o.isMesh) list.push(o); });
   return list;
 }
 
