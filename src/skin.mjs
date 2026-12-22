@@ -8,6 +8,7 @@ import { finite } from './math.mjs';
 import { random } from './skin/chart.mjs';
 import { creaseMaps, lasting } from './skin/creases.mjs';
 import { grainTile, marksTile } from './skin/patterns.mjs';
+import { foldRelief, openings, paintedSkin, vellus } from './skin/film.mjs';
 import { regionFields } from './skin/regions.mjs';
 import { skinShader } from './skin/shader.mjs';
 import { strainTable, strainTexture, sumStrain } from './skin/strain.mjs';
@@ -107,6 +108,7 @@ export function installSkin(figure, { traits, identity }) {
     material.customProgramCacheKey = () => fine ? 'skin-fine' : 'skin';
     material.userData.skin = { ...traits, melanin: tone.melanin, blood: tone.blood };
     rich.push({ mesh, table });
+    if (fine) cleanup.push(richerSkin(mesh, table, uniforms, { ...traits, amount: traits.fuzz, melanin: tone.melanin }));
   }
   const flow = { blush: 0, heat: 0, pallor: 0 };
   return {
@@ -115,11 +117,53 @@ export function installSkin(figure, { traits, identity }) {
     strain: () => rich.map(({ mesh, table }) => sumStrain(table, mesh.morphTargetInfluences)),
     update(entry) {
       Object.assign(flow, bloodFlow(entry.blood));
-      uniforms.skinBlood.value.set(.42 * flow.blush, .4 * flow.heat, .3 * flow.pallor, 1);
+      uniforms.skinBlood.value.set(.42 * flow.blush, .4 * flow.heat, .25 * flow.pallor, 1);
       // Heat brings sweat, which gathers where the skin is oily.
       uniforms.skinWet.value.y = 2 * traits.oil + .9 * flow.heat;
     },
     dispose: () => cleanup.reverse().forEach(release => release()),
+  };
+}
+
+// What only a path tracer can use, made when an exporter asks for it.
+function richerSkin(mesh, table, uniforms, traits) {
+  const film = mesh.userData.film ??= {}, had = Object.getOwnPropertyDescriptors(film);
+  const forearms = mesh.skeleton.bones.map(bone => /^lowerarm/.test(bone.name));
+  const arms = i => {
+    const { skinIndex, skinWeight } = mesh.geometry.attributes;
+    let sum = 0;
+    for (let j = 0; j < skinWeight.itemSize; j++) if (forearms[skinIndex.getComponent(i, j)]) sum += skinWeight.getComponent(i, j);
+    return sum;
+  };
+  let folds, paint, colour;
+  Object.defineProperties(film, {
+    displacement: { configurable: true, enumerable: true, get() {
+      const links = mesh.geometry.attributes.skinFold, rows = new Int32Array(2 * links.count);
+      for (let i = 0; i < links.count; i++) rows.set([links.getZ(i), links.getW(i)], 2 * i);
+      folds?.dispose();
+      const relief = foldRelief(mesh, openings(sumStrain(table, mesh.morphTargetInfluences, rows), links, uniforms.skinGive.value));
+      folds = relief.map;
+      const other = had.displacement?.get ? had.displacement.get.call(film) : had.displacement?.value;
+      return other ? [other, relief].flat() : relief;
+    } },
+    surface: { configurable: true, enumerable: true, get() {
+      const blood = uniforms.skinBlood.value;
+      // Frames with the same blood share one picture.
+      if (!paint || !blood.equals(colour)) {
+        paint?.base_color.map.dispose();
+        colour = blood.clone();
+        paint = { base_color: { map: paintedSkin(mesh, uniforms), value: mesh.material.color.toArray() },
+          subsurface_radius: .0032 / (1 + .25 * traits.melanin), coat_weight: .12 + .25 * traits.oil };
+      }
+      return paint;
+    } },
+    strands: { configurable: true, enumerable: true, value: () => traits.fuzz ? vellus(mesh, traits, arms) : null },
+  });
+  return () => {
+    folds?.dispose();
+    paint?.base_color.map.dispose();
+    for (const name of ['displacement', 'surface', 'strands']) delete film[name];
+    Object.defineProperties(film, had);
   };
 }
 

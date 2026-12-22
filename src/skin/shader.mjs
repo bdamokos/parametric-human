@@ -69,7 +69,11 @@ SkinSides skinSides(float repeat, vec3 offset) {
   return s;
 }
 vec4 skinTile(sampler2D map, SkinSides s) {
-  return textureGrad(map, s.a, s.ax, s.ay) * s.share.x + textureGrad(map, s.b, s.bx, s.by) * s.share.y;
+  #ifdef SKIN_FINE
+    return textureGrad(map, s.a, s.ax, s.ay) * s.share.x + textureGrad(map, s.b, s.bx, s.by) * s.share.y;
+  #else
+    return textureGrad(map, s.a, s.ax, s.ay);
+  #endif
 }
 vec3 skinTurn(vec3 at, vec3 n, vec2 rise, float side) {
   vec3 sx = dFdx(at), sy = dFdy(at), r1 = cross(sy, n), r2 = cross(n, sx);
@@ -99,7 +103,7 @@ const relief = `
   skinCavity = skinPit = 0.0;
   vec2 face = (vMapUv - vec2(${f(WINDOW.u)}, ${f(WINDOW.v)})) / ${f(WINDOW.size)};
   vec2 gx = dFdx(vMapUv), gy = dFdy(vMapUv);
-  if (face.x > 0.0 && face.x < 1.0 && face.y > 0.0 && face.y < 1.0) {
+  if (max(vSkinCrease.x, vSkinCrease.y) > 0.004 && face.x > 0.0 && face.x < 1.0 && face.y > 0.0 && face.y < 1.0) {
     vec4 slope = (textureGrad(skinSlopes, face, gx / ${f(WINDOW.size)}, gy / ${f(WINDOW.size)}) * 2.0 - 1.004) * vSkinCrease.xxyy * skinGradient;
     rise += vec2(dot(slope.xy + slope.zw, gx), dot(slope.xy + slope.zw, gy));
     vec2 low = (textureGrad(skinHeights, face, gx / ${f(WINDOW.size)}, gy / ${f(WINDOW.size)}).xy * 2.0 - 1.004) * vSkinCrease.xy;
@@ -108,18 +112,20 @@ const relief = `
   #ifdef SKIN_FINE
     skinSmooth = skinTurn(-vViewPosition, normal, 0.55 * rise, faceDirection);
     vec3 px = dFdx(vSkinPlace), py = dFdy(vSkinPlace);
+    float pixel = 1000.0 * max(length(px), length(py)), lost = smoothstep(0.04, 0.45, pixel);
     SkinSides sides = skinSides(${f(GRAIN)}, skinSeed.yzx);
     // Pressed skin deepens its furrows, stretched skin loses them.
     vec2 amount = vec2(vSkinZone.x * skinOil.x, vSkinZone.y * clamp(1.0 - 2.6 * vSkinCrease.z, 0.25, 1.8));
-    vec4 a = (textureGrad(skinGrain, sides.a, sides.ax, sides.ay) * 2.0 - 1.004) * sides.share.x;
-    vec4 b = (textureGrad(skinGrain, sides.b, sides.bx, sides.by) * 2.0 - 1.004) * sides.share.y;
-    vec2 ga = (a.xy * amount.x + a.zw * amount.y) * ${f(RELIEF)}, gb = (b.xy * amount.x + b.zw * amount.y) * ${f(RELIEF)};
-    rise += ${f(GRAIN)} * vec2(dot(ga, sides.ax) + dot(gb, sides.bx), dot(ga, sides.ay) + dot(gb, sides.by));
-    // Pits and furrows hold back light, the gloss first.
-    vec2 pit = textureGrad(skinPits, sides.a, sides.ax, sides.ay).xy * sides.share.x + textureGrad(skinPits, sides.b, sides.bx, sides.by).xy * sides.share.y;
-    skinPit = min(1.0, dot(pit, amount * vec2(1.0, 0.45)));
+    if (lost < 1.0) {
+      vec4 a = (textureGrad(skinGrain, sides.a, sides.ax, sides.ay) * 2.0 - 1.004) * sides.share.x;
+      vec4 b = (textureGrad(skinGrain, sides.b, sides.bx, sides.by) * 2.0 - 1.004) * sides.share.y;
+      vec2 ga = (a.xy * amount.x + a.zw * amount.y) * ${f(RELIEF)}, gb = (b.xy * amount.x + b.zw * amount.y) * ${f(RELIEF)};
+      rise += ${f(GRAIN)} * vec2(dot(ga, sides.ax) + dot(gb, sides.bx), dot(ga, sides.ay) + dot(gb, sides.by));
+      // Pits and furrows hold back light, the gloss first.
+      vec2 pit = textureGrad(skinPits, sides.a, sides.ax, sides.ay).xy * sides.share.x + textureGrad(skinPits, sides.b, sides.bx, sides.by).xy * sides.share.y;
+      skinPit = min(1.0, dot(pit, amount * vec2(1.0, 0.45)));
+    }
     // Relief too small for a pixel spreads the highlight instead.
-    float pixel = 1000.0 * max(length(px), length(py)), lost = smoothstep(0.04, 0.45, pixel);
     float spread = lost * dot(amount * amount, vec2(0.0062, 0.0202));
     roughnessFactor = sqrt(clamp(roughnessFactor * roughnessFactor + 1.2 * spread, 0.0, 1.0));
   #endif
@@ -164,7 +170,7 @@ export function skinShader(shader, uniforms, fine) {
   let vertex = shader.vertexShader, fragment = shader.fragmentShader;
   vertex = swap(vertex, '#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + opening + vertexHead);
   vertex = swap(vertex, '#include <begin_vertex>', '#include <begin_vertex>\n' + vertexBody);
-  fragment = swap(fragment, '#include <common>', '#include <common>\n' + fragmentHead + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + 'uniform vec2 skinWet; float skinCavityNow = 0.0;\n');
+  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + fragmentHead + 'uniform vec2 skinWet; float skinCavityNow = 0.0;\n');
   fragment = swap(fragment, '#include <color_fragment>', '#include <color_fragment>\n' + pigment);
   // Height comes before gloss, because creases and lost relief change it.
   fragment = swap(fragment, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nskinOil = skinWet;\n' + relief + 'skinCavityNow = skinCavity;\n' + gloss);

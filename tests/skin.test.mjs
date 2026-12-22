@@ -124,6 +124,31 @@ if (folder) test('living skin on a real base', async t => {
     b.dispose();
   });
 
+  await t.test('a path tracer gets the folds of the pose, the blood of the moment and down that lies on the skin', () => {
+    const h = make({ quality: 'studio' }), body = bodyOf(h), { film } = body.userData;
+    const depth = () => film.displacement.map.image.data.reduce((least, v) => Math.min(least, v), 0);
+    h.setPose({});
+    const rest = depth();
+    h.setPose({ morphs: { expr_smile_duchenne: 1 } });
+    assert.ok(depth() < 3 * rest && depth() > -.0015, 'folds in metres');
+    const calm = film.surface;
+    assert.equal(film.surface, calm);
+    h.setPose({ blood: { blush: 1 } });
+    assert.notEqual(film.surface, calm);
+    const { points, counts, radius, space } = film.strands(), { position } = body.geometry.attributes;
+    assert.equal(space, 'bind');
+    assert.equal(points.length, 3 * radius.length);
+    assert.ok(counts.length > 1e4 && counts.length < 1.4e5);
+    // Every thousandth root lies within the reach of a triangle.
+    for (let k = 0; k < counts.length; k += 1000) {
+      let near = 1;
+      for (let i = 0; i < position.count; i++) near = Math.min(near, Math.hypot(points[12 * k] - position.getX(i), points[12 * k + 1] - position.getY(i), points[12 * k + 2] - position.getZ(i)));
+      assert.ok(near < .02);
+    }
+    h.dispose();
+    assert.ok(!('displacement' in film));
+  });
+
   await t.test('studio keeps the folds on the refined body and gives everything back', () => {
     const original = base.scene.getObjectByName('LOD0_body').geometry, names = Object.keys(original.attributes);
     const h = make({ quality: 'studio' }), { skinFold, position } = bodyOf(h).geometry.attributes;
