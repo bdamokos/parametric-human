@@ -1,0 +1,347 @@
+// Adults with correlated body dimensions, drawn from survey statistics.
+// Pure data in, pure data out: metres, kilograms, years. fitPerson turns a
+// person into a body. Sources and limits: docs/anthropometry.md.
+import regionData from './region-data.mjs';
+import structureData from './structure-data.mjs';
+import { cholesky, condition, createRandom, normalPoint, normalShare, slices } from './math.mjs';
+
+const { ages: NODES, powers } = structureData;
+const sexes = ['female', 'male'];
+const latent = structureData.dimensions, at = Object.fromEntries(latent.map((name, i) => [name, i]));
+const youngest = 18, oldest = 95;
+const forward = (v, power) => power === 0 ? Math.log(v) : power === 1 ? v : -(v ** power);
+const back = (v, power) => power === 0 ? Math.exp(v) : power === 1 ? v : (-v) ** (1 / power);
+
+// Dimensions that follow from two others without any noise of their own.
+const derived = {
+  weight: d => d.bmi * d.stature ** 2,
+  eyeHeight: d => d.stature - d.sittingHeight + d.eyeHeightSitting,
+};
+export const DIMENSIONS = Object.freeze([...latent.filter(name => name !== 'bmi'), 'bmi', ...Object.keys(derived)]);
+
+function structureOf(name) {
+  if (!structureData[name]) throw new RangeError('Unknown structure ' + name + ', only european or pooled');
+  return structureData[name];
+}
+
+// Value of a list given at NODES. Both ends are flat.
+function atAge(list, age) {
+  if (typeof list === 'number') return list;
+  const t = Math.min(Math.max((age - NODES[0]) / 10, 0), NODES.length - 1), i = Math.min(Math.floor(t), NODES.length - 2);
+  return list[i] + (t - i) * (list[i + 1] - list[i]);
+}
+
+function checkPopulation(p) {
+  for (const sex of sexes) {
+    const side = p[sex];
+    if (!side) throw new TypeError('A population needs female and male tables');
+    for (const field of ['people', 'stature', 'bmi', 'bmiSpread']) {
+      const ok = typeof side[field] === 'number' ? field !== 'people' : side[field]?.length === NODES.length;
+      if (!ok || [side[field]].flat().some(v => !(v >= 0))) throw new TypeError('Expected ' + sex + ' ' + field + ' at ages ' + NODES.join(', '));
+    }
+    if (!(side.spread > 0)) throw new TypeError('Expected ' + sex + ' spread, the standard deviation of stature in metres');
+    for (const [name, value] of Object.entries(side.dimensions ?? {})) {
+      if (!(name in at) || at[name] < 2) throw new RangeError('Unknown dimension ' + name + ' in ' + sex + ' dimensions');
+      if (!(value.mean > 0) || value.sd !== undefined && !(value.sd > 0)) throw new TypeError('Expected { mean, sd } for ' + sex + ' ' + name);
+    }
+  }
+  structureOf(p.structure ?? 'pooled');
+  return Object.freeze({ structure: 'pooled', ...p });
+}
+
+// A population of your own. See the docs for the fields. Dimensions you
+// measured, such as { sittingHeight: { mean, sd } }, move everything that goes
+// along with them.
+export const definePopulation = checkPopulation;
+
+export const populations = Object.freeze(Object.fromEntries(Object.entries(regionData.regions).map(([id, p]) =>
+  [id, checkPopulation({ id, year: regionData.year, source: regionData.source, ...p })])));
+
+const resolve = population => typeof population !== 'string' ? checkPopulation(population)
+  : populations[population] ?? (() => { throw new RangeError('Unknown population ' + population + '. Import one from population/countries'); })();
+
+// Mean and covariance of every dimension, on the scale where they are normal.
+const models = new WeakMap();
+function modelOf(population, sex, age) {
+  if (!models.has(population)) models.set(population, new Map());
+  const cache = models.get(population), key = sex + Math.round(age * 4);
+  if (cache.has(key)) return cache.get(key);
+  const table = structureOf(population.structure)[sex], side = population[sex], n = latent.length;
+  const plain = years => {
+    const a = (Math.min(Math.max(years, 20), 90) - 45) / 25;
+    const mean = new Float64Array(n), covariance = Array.from({ length: n }, () => new Float64Array(n));
+    mean[0] = atAge(side.stature, years);
+    mean[1] = forward(atAge(side.bmi, years), powers[1]);
+    const [s, b] = [side.spread, atAge(side.bmiSpread, years)], both = table.link * s * b;
+    const rows = [[1, 0], [0, 1], ...table.slope];
+    for (let i = 2; i < n; i++) {
+      const [ds, db] = rows[i], [t1, t2] = table.trend[i - 2];
+      mean[i] = table.constant[i - 2] + ds * mean[0] + db * mean[1] + t1 * a + t2 * a * a;
+    }
+    for (let i = 0; i < n; i++) for (let j = 0; j <= i; j++) {
+      const [p, q] = [rows[i], rows[j]];
+      const rest = j < 2 ? 0 : table.covariance[(i - 2) * (i - 1) / 2 + j - 2];
+      covariance[i][j] = covariance[j][i] = p[0] * q[0] * s * s + p[1] * q[1] * b * b + (p[0] * q[1] + p[1] * q[0]) * both + rest;
+    }
+    return { mean, covariance };
+  };
+  let model = plain(age);
+  if (side.dimensions) model = measured(model, plain, side, sex);
+  cache.set(key, model);
+  return model;
+}
+
+// Published means and spreads replace the modelled ones. Whatever goes along
+// with them in the detailed survey moves too, by its regression on them.
+function measured(model, plain, side) {
+  const names = Object.keys(side.dimensions), n = latent.length;
+  // A published mean covers all ages, so compare it with the average person.
+  const total = side.people.reduce((a, b) => a + b), average = new Float64Array(n);
+  NODES.forEach((years, k) => plain(years).mean.forEach((v, i) => { average[i] += v * side.people[k] / total; }));
+  let { mean, covariance } = model;
+  mean = Float64Array.from(mean);
+  covariance = covariance.map(row => Float64Array.from(row));
+  // Given stature and body mass index, which have tables of their own.
+  const free = condition(mean, covariance, [[0, mean[0]], [1, mean[1]]]).covariance;
+  const done = [];
+  for (const name of names) {
+    const k = at[name], power = powers[k], { mean: value, sd } = side.dimensions[name];
+    const variance = free[k][k], gain = free.map(row => row[k] / variance);
+    const shift = forward(value, power) - average[k];
+    for (let i = 0; i < n; i++) if (!done.includes(i)) {
+      mean[i] += gain[i] * shift;
+      average[i] += gain[i] * shift;
+    }
+    if (sd) {
+      // Only the part that stature and mass leave open can be wider or narrower.
+      const slope = power === 1 ? 1 : (forward(value * 1.001, power) - forward(value * .999, power)) / (.002 * value);
+      const want = Math.max((sd * slope) ** 2 - (covariance[k][k] - variance), .1 * variance) - variance;
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) covariance[i][j] += gain[i] * gain[j] * want;
+    }
+    for (let i = 0, row = Float64Array.from(free[k]); i < n; i++) for (let j = 0; j < n; j++) free[i][j] -= gain[i] * row[j];
+    done.push(k);
+  }
+  return { mean, covariance };
+}
+
+const known = (name, value) => {
+  if (!(name in at)) throw new RangeError(name in derived ? 'Give ' + (name === 'weight' ? 'stature and bmi' : 'its parts') + ' instead of ' + name : 'Unknown dimension ' + name);
+  if (!(value > 0)) throw new TypeError('Expected a positive ' + name);
+  return [at[name], forward(value, powers[at[name]])];
+};
+
+function person(sex, age, values, extra) {
+  const dimensions = {};
+  latent.forEach((name, i) => { dimensions[name] = back(values[i], powers[i]); });
+  for (const [name, from] of Object.entries(derived)) dimensions[name] = from(dimensions);
+  return { sex, age, dimensions, ...extra };
+}
+
+// Weight in `given` is a body mass index once stature is known.
+function fixed({ weight, ...given }) {
+  if (weight === undefined) return given;
+  if (!given.stature) throw new RangeError('A given weight needs a given stature');
+  return { ...given, bmi: weight / given.stature ** 2 };
+}
+
+// The most likely person with the dimensions you know:
+// typicalPerson({ sex: 'female', age: 70, given: { stature: 1.58, weight: 70 } })
+export function typicalPerson({ population = 'europe', sex, age, given = {} }) {
+  if (!sexes.includes(sex)) throw new RangeError('Expected sex female or male');
+  const model = modelOf(resolve(population), sex, checkAges(age)[0]);
+  return person(sex, age, condition(model.mean, model.covariance, Object.entries(fixed(given)).map(([n, v]) => known(n, v))).mean);
+}
+
+function checkAges(value) {
+  const [from, to = from] = [value].flat();
+  if (!(from >= youngest && to <= oldest && from <= to)) throw new RangeError('Expected ages from ' + youngest + ' to ' + oldest);
+  return [from, to];
+}
+
+// How many people of each age there are, in slices of one year or less.
+function ageSteps(side, [from, to]) {
+  const count = Math.max(1, Math.round(to - from)), steps = [];
+  for (let i = 0; i < count; i++) {
+    const age = from + (to - from) * (i + .5) / count;
+    steps.push([age, Math.max(atAge(side.people, age), 1e-6)]);
+  }
+  const total = steps.reduce((sum, [, w]) => sum + w, 0);
+  return steps.map(([age, w]) => [age, w / total]);
+}
+
+function shareOfWomen(population, { women, sex }) {
+  if (sex !== undefined) {
+    if (!sexes.includes(sex)) throw new RangeError('Expected sex female or male');
+    return Number(sex === 'female');
+  }
+  if (women !== undefined) {
+    if (!(women >= 0 && women <= 1)) throw new RangeError('Expected women as a share from 0 to 1');
+    return women;
+  }
+  return .5;
+}
+
+function groupOf(population, options) {
+  const share = shareOfWomen(population, options), band = checkAges(options.age ?? [youngest, oldest]);
+  return sexes.flatMap((sex, i) => {
+    const w = i ? 1 - share : share;
+    return w ? ageSteps(population[sex], band).map(([age, p]) => ({ sex, age, w: w * p })) : [];
+  });
+}
+
+const groupShare = (group, population, name, value) => {
+  const k = at[name], x = forward(value, powers[k]);
+  return group.reduce((sum, { sex, age, w }) => {
+    const { mean, covariance } = modelOf(population, sex, age);
+    return sum + w * normalShare((x - mean[k]) / Math.sqrt(covariance[k][k]));
+  }, 0);
+};
+
+function groupPoint(group, population, name, share) {
+  if (share <= 0) return 0;
+  if (share >= 1) return Infinity;
+  let [lo, hi] = [Infinity, 0];
+  const k = at[name], z = normalPoint(share), power = powers[k];
+  for (const { sex, age } of group) {
+    const { mean, covariance } = modelOf(population, sex, age), v = back(mean[k] + z * Math.sqrt(covariance[k][k]), power);
+    lo = Math.min(lo, v);
+    hi = Math.max(hi, v);
+  }
+  for (let i = 0; i < 50; i++) {
+    const middle = (lo + hi) / 2;
+    if (groupShare(group, population, name, middle) < share) lo = middle;
+    else hi = middle;
+  }
+  return (lo + hi) / 2;
+}
+
+const measurable = name => {
+  if (!(name in at)) throw new RangeError((name in derived ? 'Percentiles need a surveyed dimension, not ' : 'Unknown dimension ') + name);
+};
+
+// The value of a dimension at a percentile (0 to 100) of a group.
+export function percentile(name, p, { population = 'europe', ...options } = {}) {
+  measurable(name);
+  const table = resolve(population);
+  return groupPoint(groupOf(table, options), table, name, p / 100);
+}
+
+// And back: which percentile of the group has this value?
+export function percentileOf(name, value, { population = 'europe', ...options } = {}) {
+  measurable(name);
+  const table = resolve(population);
+  return 100 * groupShare(groupOf(table, options), table, name, value);
+}
+
+// Draw people. Everything is optional:
+//   population   'europe' (default), 'eu', 'world', a country or your own
+//   count, seed
+//   women, sex   share of women (default one half) or one sex
+//   age          [from, to] or one age
+//   percentiles  { thumbTipReach: [5, 95] }, of the group itself, or of the
+//                group in `percentilesOf`, for example { age: [18, 90] }
+//   limits       { stature: [1.5, 1.9] }
+//   given        { stature: 1.7 }, the same for everybody
+//   accept       person => boolean, for any other rule
+// The bounds enter the draw itself: nobody is thrown away, and the people
+// spread evenly over what is left of every constrained dimension.
+export function samplePeople({
+  population = 'europe', count = 1, seed = 1, women, sex, age = [youngest, oldest],
+  percentiles = {}, percentilesOf, limits = {}, given = {}, accept,
+} = {}) {
+  if (!(Number.isInteger(count) && count > 0)) throw new RangeError('Expected count as a positive whole number');
+  if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
+  const table = resolve(population), band = checkAges(age), random = createRandom(seed);
+  const share = shareOfWomen(table, { women, sex }), bounds = {};
+  const narrow = (name, [low = 0, high = Infinity]) => {
+    measurable(name);
+    const [a, b] = bounds[name] ?? [0, Infinity];
+    bounds[name] = [Math.max(a, low ?? 0), Math.min(b, high ?? Infinity)];
+    if (!(bounds[name][0] < bounds[name][1])) throw new RangeError('No room between the limits of ' + name);
+  };
+  for (const [name, range] of Object.entries(limits)) narrow(name, range);
+  if (Object.keys(percentiles).length) {
+    const group = groupOf(table, percentilesOf ? { age, women, sex, ...percentilesOf } : { age: band, women: share });
+    for (const [name, [low, high]] of Object.entries(percentiles)) {
+      measurable(name);
+      narrow(name, [groupPoint(group, table, name, low / 100), groupPoint(group, table, name, high / 100)]);
+    }
+  }
+  const pinned = Object.entries(fixed(given)).map(([name, value]) => known(name, value));
+  const held = Object.keys(bounds).filter(name => !pinned.some(([k]) => k === at[name])).map(name => at[name]);
+  const order = [...held, ...[...latent.keys()].filter(k => !held.includes(k) && !pinned.some(([p]) => p === k))];
+  const limit = held.map(k => bounds[latent[k]].map(v => v === 0 ? -Infinity : v === Infinity ? Infinity : forward(v, powers[k])));
+
+  const femaleCount = Math.round(count * share), who = [];
+  for (const [i, s] of sexes.entries()) {
+    const n = i ? count - femaleCount : femaleCount, steps = ageSteps(table[s], band);
+    // The ages of the group, evenly: each person stands for an equal share of it.
+    for (const u of slices(n, random)) {
+      let k = 0, sum = 0;
+      while (k < steps.length - 1 && sum + steps[k][1] < u) sum += steps[k++][1];
+      const width = (band[1] - band[0]) / steps.length, inside = Math.min(1, (u - sum) / steps[k][1]);
+      who.push({ sex: s, age: band[0] + (k + inside) * width });
+    }
+  }
+  // Interleave women and men.
+  const mix = slices(count, random).map((u, i) => [u, i]).sort((a, b) => a[0] - b[0]).map(([, i]) => who[i]);
+  const columns = order.map(() => slices(count, random));
+
+  return mix.map(({ sex: s, age: years }, row) => {
+    const model = modelOf(table, s, years), { mean, covariance } = condition(model.mean, model.covariance, pinned);
+    const l = cholesky(order.map(i => order.map(j => covariance[i][j])));
+    for (let attempt = 0; ; attempt++) {
+      const u = order.map((_, k) => attempt ? random() : columns[k][row]), z = new Float64Array(order.length), x = Float64Array.from(mean);
+      order.forEach((k, r) => {
+        let centre = mean[k];
+        for (let j = 0; j < r; j++) centre += l[r][j] * z[j];
+        // Three deviations either way: nobody rarer than one in 370 per dimension.
+        let [a, b] = [-3, 3];
+        if (r < held.length) [a, b] = limit[r].map((v, side) => Math.min(Math.max((v - centre) / l[r][r], side ? -8 : -8.2), side ? 8.2 : 8));
+        z[r] = inside(a, b, u[r]);
+        x[k] = centre + l[r][r] * z[r];
+      });
+      if (held.length > 1) settle(x, z, { held, limit, order, l, mean, covariance }, random);
+      const drawn = person(s, years, x, { id: row });
+      if (!accept || accept(drawn)) return drawn;
+      if (attempt === 2000) throw new RangeError('Nobody met `accept` in 2000 draws for a ' + s + ' of ' + Math.round(years));
+    }
+  });
+}
+
+// The normal point at share u of the part between a and b.
+function inside(a, b, u) {
+  if (a > 0) return -inside(-b, -a, 1 - u);
+  const low = normalShare(a), high = normalShare(b);
+  return high - low < 1e-12 ? (Math.abs(a) < Math.abs(b) ? a : b) : Math.min(Math.max(normalPoint(low + u * (high - low)), a), b);
+}
+
+// Several limits at once: drawing one after the other favours the wrong
+// corners, so let the constrained dimensions trade places (Gibbs sampling)
+// before the rest follow from them.
+function settle(x, z, { held, limit, order, l, mean, covariance }, random) {
+  const n = held.length, block = held.map(i => held.map(j => covariance[i][j]));
+  const inverse = invert(block);
+  for (let sweep = 0; sweep < 25; sweep++) for (let i = 0; i < n; i++) {
+    let pull = 0;
+    for (let j = 0; j < n; j++) if (j !== i) pull += inverse[i][j] * (x[held[j]] - mean[held[j]]);
+    const centre = mean[held[i]] - pull / inverse[i][i], sd = Math.sqrt(1 / inverse[i][i]);
+    x[held[i]] = centre + sd * inside((limit[i][0] - centre) / sd, (limit[i][1] - centre) / sd, random());
+  }
+  order.forEach((k, r) => {
+    let centre = mean[k];
+    for (let j = 0; j < r; j++) centre += l[r][j] * z[j];
+    if (r < n) z[r] = (x[k] - centre) / l[r][r];
+    else x[k] = centre + l[r][r] * z[r];
+  });
+}
+
+function invert(a) {
+  const n = a.length, m = a.map((row, i) => [...row, ...row.map((_, j) => Number(i === j))]);
+  for (let i = 0; i < n; i++) {
+    const p = m[i][i];
+    for (let j = 0; j < 2 * n; j++) m[i][j] /= p;
+    for (let k = 0; k < n; k++) if (k !== i) for (let j = 2 * n - 1, f = m[k][i]; j >= 0; j--) m[k][j] -= f * m[i][j];
+  }
+  return m.map(row => row.slice(n));
+}
