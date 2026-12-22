@@ -126,6 +126,14 @@ test('elbows and detours are functions of time, in any order and at any rate', t
   const first = frame(.7);
   frame(1.5); frame(.2);
   assert.deepEqual(frame(.7), first);
+  // A bias lifts the elbow, as it does for a single instant.
+  const { chest } = goalsOf(human).goals, high = [0, .3].map(swivelBias => {
+    const lift = planArmMotion(human.skeleton, () => ({ left: { ...chest, swivelBias } }), { to: .5, pose: () => human.setPose({}) });
+    human.setPose({});
+    return lift.solve(.3).left.elbow.y;
+  });
+  assert.ok(high[1] > high[0] + .01, 'a bias lifts the elbow by ' + (high[1] - high[0]));
+  frame(.7);
   // Solving again on top of the result changes nothing.
   plan.solve(.7);
   pose(human).forEach((bone, i) => bone.forEach((x, k) => assert.ok(Math.abs(x - first[i][k]) < 1e-9)));
