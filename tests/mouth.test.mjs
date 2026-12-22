@@ -38,8 +38,8 @@ function band(human, low, high, lower, level = 0) {
   return out;
 }
 
-// Names of the surfaces that show half a square millimetre or more around the
-// mouth, from three sides.
+// Names of the surfaces that show around the mouth from three sides, by more
+// than half a square millimetre up close or one from further away.
 function seen(human, level) {
   const skin = body(human, level), found = new Set();
   const seam = band(human, -1.2, 1.2, undefined, level).map(p => p.y), low = Math.min(...seam) - .012, high = Math.max(...seam) + .012;
@@ -61,7 +61,7 @@ function seen(human, level) {
       }
     }
     const area = {};
-    for (const { name } of cells.values()) if ((area[name] = (area[name] ?? 0) + .16) >= .5) found.add(name);
+    for (const { name } of cells.values()) if ((area[name] = (area[name] ?? 0) + .16) >= (level ? 1 : .5)) found.add(name);
   }
   return [...found];
 }
