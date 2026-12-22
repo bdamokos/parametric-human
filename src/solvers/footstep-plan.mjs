@@ -250,7 +250,7 @@ function gaits({ steps, knots, gait, legLength, speed, caution, distance, prefer
     let own = care > caution + .01 ? walkingProfile(legLength, speed * (1 - .35 * (care - caution)), { caution: care }) : gait;
     if (step.load) {
       const { both, turn, swing, ahead } = step.load;
-      own = { ...own, transfer: own.transfer + both, pelvis: own.pelvis * turn, thorax: own.thorax * turn, shoulder: own.shoulder * swing };
+      own = { ...own, transfer: own.transfer + both, pelvis: own.pelvis * turn, thorax: own.thorax * turn, shoulder: own.shoulder * swing, elbow: swing };
       if (i < steps.length - 1) knots[i + 1].press = ahead;
       if (!i) knots[0].press = ahead;
     }

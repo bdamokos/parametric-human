@@ -463,7 +463,7 @@ function poseUpper(rig, plan, p, orient) {
       .multiply(rotation(Y, -dir * hang.roll));
     setWorld(arm.arm, frame);
     // The elbow gives a little more on the forward swing. The hand trails.
-    frame.multiply(rotation(X, -hang.flex - .35 * p.gait.guard - (13 * p.drive + 11 * dir * p.swing) * degree * p.gait.pace)).multiply(rotation(Y, dir * hang.supinate));
+    frame.multiply(rotation(X, -hang.flex - .35 * p.gait.guard - (13 * p.drive + 11 * dir * p.swing) * p.gait.elbow * degree * p.gait.pace)).multiply(rotation(Y, dir * hang.supinate));
     setWorld(arm.forearm, frame);
     frame.multiply(rotation(X, hang.wrist + .045 * dir * p.swing)).multiply(rotation(Y, dir * hang.hand));
     setWorld(arm.hand, frame);
@@ -496,7 +496,7 @@ export function sampleWalk(plan, t, breadth = .6) {
   }
   const { x, z } = p.center.addScaledVector(left(p.yaw), p.sway), carry = 1.8 * (p.carry ?? 0);
   const arm = dir => dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * degree + carry;
-  const elbow = dir => (13 * p.drive + 11 * dir * p.swing) * degree * p.gait.pace;
+  const elbow = dir => (13 * p.drive + 11 * dir * p.swing) * p.gait.elbow * degree * p.gait.pace;
   return { x, z, yaw: p.yaw, lean: (p.carry ?? 0) + (p.brace ?? 0) + degree * (4 * p.drive * p.gait.pace + p.gait.lean), pelvis: turn.pelvis - p.gait.pelvis * degree * (p.hips ?? p.twist),
     chest: turn.chest + p.gait.thorax * degree * (p.chest ?? p.twist), feet,
     swing: { left: arm(1), right: arm(-1) }, bend: { left: elbow(1), right: elbow(-1) } };

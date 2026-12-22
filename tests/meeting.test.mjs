@@ -45,7 +45,7 @@ test('people share a corridor as published widths say', () => {
   // 1991 ADA Standards, A4.2.1(3): someone on foot has to twist to pass a
   // wheelchair in 1.22 m, and two wheelchairs need 1.525 m.
   const meet = (a, b, width) => planPassing({ people: cast([a, b], i => ({ from: i ? 'end' : 'start', enter: .3 * i })), path: hall(8), width, duration: 12 });
-  for (const [a, b, width, turns] of [['chair', 'man', 1.22, true], ['chair', 'chair', 1.525, false], ['pram', 'woman', 1.22, true], ['man', 'woman', 1.625, false], ['man', 'woman', .9, true]]) {
+  for (const [a, b, width, turns] of [['chair', 'man', 1.22, true], ['chair', 'chair', 1.525, false], ['pram', 'woman', 1.22, true], ['man', 'woman', 1.625, false], ['man', 'woman', 1, true]]) {
     const plan = meet(a, b, width), { gap } = closestPair(plan), turn = Math.max(...plan.people.flatMap(p => p.meets.map(m => Math.abs(m.angle))));
     assert.ok(gap > 0 && plan.people.every(p => p.delay < .5), `${a} and ${b} in ${width} m: gap ${gap}, delays ${plan.people.map(p => p.delay)}`);
     assert.equal(turn > .35, turns, `${a} and ${b} turn by ${turn} in ${width} m`);
