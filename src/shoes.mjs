@@ -265,7 +265,7 @@ export const shoes = {
     const ankles = [worldPoint(figure.bones.foot_l), worldPoint(figure.bones.foot_r)];
     const body = skin(figure.lod[0]);
     const geometry = own(trainers(body, ankles, new Color(options.color ?? '#34465b'), new Color(options.trim ?? '#e6decb')));
-    const material = fabric('feet', own, figure.detail.cloth === 'simple');
+    const material = fabric('feet', own, !figure.atLeast('cloth', 'woven'));
     material.bumpScale = .00055;
     bindGarment(figure, geometry, material);
     const restore = figure.lod.map(meshes => {

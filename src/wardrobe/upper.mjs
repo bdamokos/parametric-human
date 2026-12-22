@@ -26,7 +26,7 @@ export function upper(spec) {
         throw new TypeError('Expected a boolean for oxford_shirt.buttoned');
       }
       if (slot === 'top' && coversTop(recipe)) return;
-      const simple = figure.detail.cloth === 'simple';
+      const simple = !figure.atLeast('cloth', 'woven');
       const material = textile(slot, own, simple, spec.weave);
       const main = new Color(options.color ?? spec.color);
       const edge = options.trim ?? spec.trim, trim = edge == null ? main.clone().multiplyScalar(.84) : new Color(edge);

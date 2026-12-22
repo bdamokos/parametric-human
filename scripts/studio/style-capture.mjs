@@ -52,7 +52,7 @@ let sitter = 0;
 
 function capture(name, family, recipe, { pose = 'standing', at = 'eyes', offset = [0, 0, 0], plugins, ...camera }) {
   const h = assembleHuman(family, { quality: 'studio', irisHex: '#70958a', ...recipe, pose: poses[pose] ?? pose }, { plugins });
-  h.setLOD(camera.lod ?? h.detail.lod);
+  if (camera.lod !== undefined) h.setLOD(camera.lod);
   h.refinePaused();
   h.root.updateMatrixWorld(true);
   const world = bone => h.bones[bone].getWorldPosition(new Vector3());
@@ -81,7 +81,7 @@ function capture(name, family, recipe, { pose = 'standing', at = 'eyes', offset 
     }
     meshes.push(surface);
   });
-  const frame = { centre: anchor.add(new Vector3(...offset)).toArray(), meshes, quality: h.quality, az: 0, el: 3,
+  const frame = { centre: anchor.add(new Vector3(...offset)).toArray(), meshes, az: 0, el: 3,
     height: .5, width: 640, pixels: 720, ...camera };
   writeFileSync(join(out, name + '.json'), JSON.stringify(frame));
   h.dispose();

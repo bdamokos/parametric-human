@@ -53,7 +53,7 @@ export function installOptics(figure, recipe) {
 
   try {
     const pivots = figure.bones.eye_l && figure.bones.eye_r;
-    const detailed = figure.detail.textures && figure.quality !== 'low' && Boolean(pivots);
+    const detailed = figure.atLeast('eyes', 'layered') && Boolean(pivots);
     const tools = { add, own, release, environment: () => light ??= own(studioLight()) };
     for (const [level, meshes] of figure.lod.entries()) {
       const globe = meshes.find(mesh => mesh.material.name === contract.asset.materials.eyes);

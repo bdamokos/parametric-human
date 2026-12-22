@@ -19,6 +19,8 @@
     "./solvers/phone-interaction": "./src/solvers/phone-interaction.mjs",
     "./solvers/scapulohumeral": "./src/shared/scapulohumeral.mjs",
     "./node": "./src/node/index.mjs",
+    "./export": "./src/export.mjs",
+    "./crowd": "./src/crowd/index.mjs",
     "./examples/tattoo": "./examples/plugins/tattoo.mjs",
     "./examples/facial-hair": "./examples/plugins/facial-hair.mjs",
     "./contract.json": "./contract.json",

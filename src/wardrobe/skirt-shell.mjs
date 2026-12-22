@@ -319,7 +319,7 @@ export function skirtShell(figure, body, level, material, own, paired, pattern, 
   const wrap = pattern.cut === 'wrap', ties = [], tails = [];
   details((cols, rows, at, tailLength) => {
     const start = positions.length / 3;
-    if (wrap && figure.detail.cloth !== 'simple') ties.push([start, cols, rows]);
+    if (wrap && figure.atLeast('cloth', 'woven')) ties.push([start, cols, rows]);
     if (tailLength) tails.push({ start, cols, rows, length: tailLength });
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
       const [a, d, lift, color] = at(i / cols, j / rows);

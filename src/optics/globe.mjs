@@ -154,7 +154,7 @@ export function fitGlobe(figure, recipe, mesh, detailed, { add, own, release, en
   if (!rim) return paintedPupil(geometry, eyes, points);
 
   const tint = recipe.irisHex ? new Color(recipe.irisHex) : new Color(.13, .07, .035);
-  const layer = chamber(rim, eyes, figure.quality === 'studio', tint);
+  const layer = chamber(rim, eyes, figure.atLeast('eyes', 'fine'), tint);
   const iris = own(new MeshPhysicalMaterial({
     name: 'Human_iris', map: own(irisTexture()), vertexColors: true, roughness: .76, specularIntensity: .06,
   }));

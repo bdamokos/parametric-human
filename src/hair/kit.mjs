@@ -606,8 +606,8 @@ export function defineStyle(id, build, {
     families,
     install({ figure, options, addMesh, own }) {
       const fit = scalp(figure), meshes = [];
-      const color = options.color ?? tint, studio = figure.quality === 'studio';
-      const detailed = (figure.detail?.hair ?? (figure.quality === 'low' ? 'solid' : 'cards')) === 'cards';
+      const color = options.color ?? tint, studio = figure.atLeast('hair', 'dense');
+      const detailed = figure.atLeast('hair', 'cards');
       const material = own(new MeshStandardMaterial({ name: 'Hair_' + id, color, vertexColors: true, roughness }));
       const fibres = detailed && strands(id, color, studio, own, figure.meta.appearance?.hairSample);
       const cover = coverFor(figure.recipe);

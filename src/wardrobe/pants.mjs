@@ -12,7 +12,7 @@ function pantsPattern(spec) {
     slots: ['bottom'],
     install({ figure, recipe, options, own }) {
       const main = new Color(options.color ?? spec.color), trim = new Color(options.trim ?? spec.trim);
-      const simple = figure.detail.cloth === 'simple', material = textile('bottom', own, simple, spec.weave);
+      const simple = !figure.atLeast('cloth', 'woven'), material = textile('bottom', own, simple, spec.weave);
       const share = spec.shorts ?? ankleShare(recipe);
       const bodies = figure.lod.map(lod => lod.find(m => m.material.name === contract.asset.materials.skin));
       const fit = trouserBlock(figure, bodies[0], spec, share, options.break);

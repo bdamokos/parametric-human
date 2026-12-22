@@ -1,0 +1,78 @@
+// Write src/ladder-costs.mjs: what drawing takes, from gpu.mjs, and the
+// meshes and posing time of every garment, hairstyle and accessory.
+// HUMAN_BASES=build node scripts/ladder/costs.mjs gpu.json
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { contract } from '../../src/contract.mjs';
+import { assembleHuman, library } from '../../src/index.mjs';
+import { loopTime } from '../../src/device.mjs';
+import { count, piecesOf } from '../../src/ladder.mjs';
+import { loadHuman } from '../../src/node/index.mjs';
+
+const folder = process.env.HUMAN_BASES ?? 'build', base = await loadHuman(join(folder, 'female_base.glb')), other = await loadHuman(join(folder, 'male_base.glb'));
+const { device, loop, light, work } = JSON.parse(readFileSync(process.argv[2], 'utf8')), speed = loopTime();
+const kinds = { cloth: ['wardrobe', ['plain', 'woven', 'draped']], hair: ['hair', ['solid', 'cards', 'dense']], trim: ['accessories', ['simple', 'fitted', 'fine']] };
+const cheapest = { ms: 1e6, pixels: 1e5, ...Object.fromEntries(Object.entries(contract.parts).map(([part, steps]) => [part, Object.keys(steps)[0]])), body: 'full' };
+const stride = i => {
+  const s = Math.sin(i / 3), c = Math.cos(i / 3);
+  return { surfaceY: 0, joints: { shoulder_l: { raise: 22 * s }, shoulder_r: { raise: -22 * s }, hip_l: { raise: 3 - 24 * s }, hip_r: { raise: 3 + 24 * s }, knee_l: { flex: 10 + 22 * Math.max(0, c) }, knee_r: { flex: 10 + 22 * Math.max(0, -c) } } };
+};
+// The quicker half of a few strides, which other work on the machine disturbs
+// least, in milliseconds of the machine that measured the drawing.
+function pose(human) {
+  const times = Array.from({ length: 24 }, (_, i) => {
+    const start = performance.now();
+    human.setPose(stride(i));
+    return performance.now() - start;
+  }).sort((a, b) => a - b).slice(0, 12);
+  return times.reduce((a, b) => a + b, 0) / times.length * loop / speed;
+}
+function measure(recipe, pins, look) {
+  const make = human => assembleHuman(human, { ...recipe, level: { ...cheapest, ...pins } });
+  let human;
+  try { human = make(base); } catch { human = make(other); }
+  try { return look(human); } finally { human.dispose(); }
+}
+const tally = (human, level) => Object.values(count(human, level)).reduce(([d, v], row) => [d + row.draws, v + row.vertices], [0, 0]);
+
+const items = {};
+// Settling takes its time from the cloth that touches. So bags and jackets are
+// measured over a shirt and jeans, trousers over shoes, and shoes under a skirt.
+const settled = { cloth: 'woven', motion: 'settled' }, before = new Map(), over = { trim: ['oxford_shirt', 'jeans'], outerwear: ['oxford_shirt', 'jeans'], bottom: ['court_sneaker'], feet: ['pleated_skirt'] };
+function without(recipe) {
+  const key = JSON.stringify(recipe);
+  if (!before.has(key)) before.set(key, { near: measure(recipe, {}, human => tally(human, 0)), far: measure(recipe, {}, human => tally(human, 1)), idle: measure(recipe, settled, pose) });
+  return before.get(key);
+}
+// The first figures are slow while the engine warms up.
+measure({}, settled, pose);
+const joints = measure({}, {}, pose), idle = Math.max(joints, without({}).idle);
+work.motion = { joints: { hook: +joints.toFixed(2) }, settled: { hook: +idle.toFixed(2) } };
+for (const part of Object.keys(kinds)) {
+  const [field, steps] = kinds[part];
+  for (const id of library[field].ids()) {
+    if (field === 'hair' && id === 'none') continue;
+    const worn = over[part] ?? over[library[field].get(id).slots?.join()], bare = worn ? { wardrobe: worn } : {}, { near, far, idle } = without(bare);
+    const recipe = { ...bare, [field]: field === 'hair' ? id : [...bare[field] ?? [], id] }, less = (now, before) => now.map((v, i) => +(v - before[i]).toFixed(1));
+    try {
+      const rows = steps.map((step, i) => measure(recipe, { [part]: step }, human => [less(tally(human, 0), near), i ? null : less(tally(human, 1), far)]));
+      const hook = Math.max(0, measure(recipe, settled, pose) - idle);
+      items[id] = { part, light: rows[0][1], steps: rows.map(([row]) => row), hook: +hook.toFixed(1) };
+      console.log(id, JSON.stringify(items[id]));
+    } catch (error) { console.error(id, error.message); }
+  }
+}
+const lines = Object.entries(items).map(([id, item]) => `    ${id}: ${JSON.stringify(item)},\n`).join('');
+const rows = Object.entries(work).map(([part, steps]) => `    ${part}: ${JSON.stringify(steps)},\n`).join('');
+writeFileSync(new URL('../../src/ladder-costs.mjs', import.meta.url), `// Written by scripts/ladder/costs.mjs. Draws, thousands of vertices, shaded
+// megapixels for a figure 1000 px tall, and milliseconds per pose.
+export default {
+  device: ${JSON.stringify(device)}, loop: ${loop}, light: ${light},
+  work: {
+${rows}  },
+  items: {
+${lines}  },
+};
+`);
+const outfits = [{ hair: 'bob', wardrobe: ['pintuck_blouse', 'pleated_skirt', 'penny_loafer'], accessories: ['watch'] }, { hair: 'long_waves', wardrobe: ['hoodie', 'jeans', 'court_sneaker'], accessories: ['backpack', 'stud'] }, { hair: 'side_part', wardrobe: ['oxford_shirt', 'blazer', 'pleated_trousers', 'derby'], accessories: ['glasses', 'dress_watch'] }];
+for (const recipe of outfits) console.log('posing', JSON.stringify(recipe.wardrobe), measure(recipe, settled, pose).toFixed(1), 'table', (work.motion.settled.hook + Object.values(piecesOf(recipe)).flat().reduce((sum, id) => sum + (items[id]?.hook ?? 0), 0)).toFixed(1));

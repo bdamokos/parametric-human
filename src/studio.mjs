@@ -86,7 +86,8 @@ export function tintSkin(mesh, meta) {
 export function polishPose(mesh, edges, start, eyes) {
   const { position, color } = mesh.geometry.attributes;
   const original = position.array.slice(3 * start);
-  const points = Array.from({ length: start }, (_, i) => mesh.getVertexPosition(i, new Vector3()));
+  // A midpoint can be the end of a later edge. By then it has been moved.
+  const points = [], point = i => (points[i] ??= mesh.getVertexPosition(i, new Vector3()));
   const write = posedWriter(mesh), a = new Vector3(), b = new Vector3(), mid = new Vector3();
   const centre = new Vector3(), change = new Vector3(), left = new Vector3(...eyes.l), right = new Vector3(...eyes.r);
   const tint = color?.array.slice();
@@ -97,7 +98,7 @@ export function polishPose(mesh, edges, start, eyes) {
     // Remove the bind-space curvature term before measuring the drift.
     centre.lerpVectors(a.fromBufferAttribute(position, i), b.fromBufferAttribute(position, j), .5);
     const rest = mesh.applyBoneTransform(id, centre);
-    change.lerpVectors(points[i], points[j], .5).sub(mesh.getVertexPosition(id, a))
+    change.lerpVectors(point(i), point(j), .5).sub(mesh.getVertexPosition(id, a))
       .add(mesh.applyBoneTransform(id, mid)).sub(rest);
     if (change.lengthSq() > 1e-12) write(id, mid.add(change), .00045);
   }

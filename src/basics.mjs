@@ -27,7 +27,7 @@ function garment(slot, color, pattern, trim) {
         return;
       }
       const main = new Color(options.color ?? color);
-      const simple = figure.detail.cloth === 'simple';
+      const simple = !figure.atLeast('cloth', 'woven');
       const material = fabric(slot, own, simple, simple ? main : 0xffffff);
       const edging = trim ? new Color(options.trim ?? trim) : main.clone().multiplyScalar(.84);
       const restore = [], fits = [];
@@ -40,7 +40,7 @@ function garment(slot, color, pattern, trim) {
         const interior = simple ? inset : tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim));
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
         if (slot !== 'bottom' && !simple) fits.push(sleeveFit(figure, mesh, interior));
-        if (!simple && settle && figure.quality === 'studio') fits.push(panelFit(figure, mesh, interior, slot));
+        if (!simple && settle && figure.atLeast('cloth', 'draped')) fits.push(panelFit(figure, mesh, interior, slot));
         const covered = i => (depth[i] > 0 && !atCollar?.[i]) || underBelt?.[i];
         restore.push(hideCovered(body, covered, {
           tuck: i => Math.max(0, Math.min(depth[i] * .5, .015)),

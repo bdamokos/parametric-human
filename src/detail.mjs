@@ -1,19 +1,38 @@
-import { BackSide, BufferAttribute, BufferGeometry, MeshPhysicalMaterial, Vector3 } from 'three';
+import { BackSide, BufferAttribute, BufferGeometry, MeshPhysicalMaterial, Uint32BufferAttribute, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { skinBlender } from './garment.mjs';
+import { plan, reaches } from './ladder.mjs';
 import { polishPose } from './studio.mjs';
 
-export function detailSettings(recipe, meta) {
+// The steps that the older `quality` and `detail` settings stand for.
+const tiers = {
+  low: { body: 'coarse', skin: 'plain', eyes: 'painted', hair: 'solid', cloth: 'plain', trim: 'simple', motion: 'settled' },
+  standard: { body: 'full', skin: 'mapped', eyes: 'layered', hair: 'cards', cloth: 'woven', trim: 'fitted', motion: 'settled' },
+  studio: { body: 'smooth', skin: 'layered', eyes: 'fine', hair: 'dense', cloth: 'draped', trim: 'fine', motion: 'settled' },
+};
+function tierSettings(recipe, meta) {
   const quality = recipe.quality ?? meta.appearance?.quality ?? 'standard';
   if (!Object.hasOwn(contract.quality, quality)) throw new RangeError('Unknown quality ' + quality);
-  const preset = contract.quality[quality], detail = { ...preset };
+  const preset = contract.quality[quality], detail = { ...preset }, steps = { ...tiers[quality] };
   for (const [key, value] of Object.entries(recipe.detail ?? {})) {
     if (!Object.hasOwn(preset, key) || !Object.values(contract.quality).some(row => row[key] === value)) {
       throw new RangeError('Unsupported detail setting ' + key + '=' + value);
     }
     detail[key] = value;
   }
-  return { quality, detail: Object.freeze(detail) };
+  if (detail.lod !== preset.lod || detail.subdivision !== preset.subdivision) steps.body = detail.lod ? 'coarse' : detail.subdivision ? 'smooth' : 'full';
+  if (detail.textures !== preset.textures || detail.microSkin !== preset.microSkin) steps.skin = !detail.textures ? 'plain' : detail.microSkin ? 'layered' : 'mapped';
+  if (!detail.textures) steps.eyes = 'painted';
+  if (detail.hair !== preset.hair) steps.hair = detail.hair;
+  if (detail.cloth !== preset.cloth) steps.cloth = detail.cloth === 'simple' ? 'plain' : 'woven';
+  return { quality, level: plan({ ...quality === 'studio' ? { seconds: 4 } : { ms: 1e6 }, pixels: 1e5, ...steps }, { recipe }) };
+}
+
+export function detailSettings(recipe, meta) {
+  const ceiling = {}, bare = !meta.appearance || meta.appearance.quality === 'low';
+  if (bare) ceiling.skin = { step: 'plain', reason: 'the base has no skin maps' };
+  const { quality, level } = recipe.level === undefined ? tierSettings(recipe, meta) : { quality: null, level: plan(recipe.level, { recipe, ceiling }) };
+  return { quality, level, detail: Object.freeze({ ...level.parts }) };
 }
 
 // Retain the imported maps but give the close-up skin its own response at
@@ -21,7 +40,7 @@ export function detailSettings(recipe, meta) {
 // glTF skin is double-sided. Cast shadows from the far side only, otherwise
 // every lit cheek shadows itself in rings at the texel size of the shadow map.
 export function skinMaterial(source, detail) {
-  if (!detail.microSkin || !source.normalMap || !detail.textures) {
+  if (!reaches(detail, 'skin', 'layered') || !source.normalMap) {
     const plain = source.clone();
     plain.shadowSide = BackSide;
     return plain;
@@ -40,7 +59,7 @@ export function skinMaterial(source, detail) {
 }
 
 export function faceMaterial(source, detail) {
-  if (!detail.textures || !['Human_teeth', 'Human_tongue'].includes(source.name)) return source.clone();
+  if (!reaches(detail, 'skin', 'mapped') || !['Human_teeth', 'Human_tongue'].includes(source.name)) return source.clone();
   const enamel = source.name === 'Human_teeth';
   const material = new MeshPhysicalMaterial({
     name: source.name, map: source.map, color: source.color, side: source.side,
@@ -49,32 +68,87 @@ export function faceMaterial(source, detail) {
   return material;
 }
 
-// One pass of curved edge subdivision. Keep the original vertices (including
-// the attachment samples) and the existing pose basis. Project new midpoints
-// using the two tangent planes, avoiding changes to the eyelid clearance.
-export function refineSkin(mesh, eyes) {
-  const source = mesh.geometry, { position, normal, skinIndex } = source.attributes;
-  const geometry = new BufferGeometry(), n = position.count, edges = [], midpoints = new Map(), index = [];
-  function midpoint(a, b) {
-    const key = Math.min(a, b) * n + Math.max(a, b);
-    if (!midpoints.has(key)) {
-      midpoints.set(key, n + edges.length);
-      edges.push([a, b]);
-    }
-    return midpoints.get(key);
-  }
-  const ids = source.index.array;
-  for (let k = 0; k < ids.length; k += 3) {
-    const a = ids[k], b = ids[k + 1], c = ids[k + 2];
-    const ab = midpoint(a, b), bc = midpoint(b, c), ca = midpoint(c, a);
-    index.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
-  }
-  geometry.setIndex(index);
+// Edges of the head and neck that still bend by more than `least` metres. Their
+// corners show in the outline of every portrait.
+function bentHead({ skeleton }, eyes, least) {
+  const above = skeleton.bones.map(bone => {
+    for (let up = bone; up; up = up.parent) if (/^(neck|head)/.test(up.name)) return 1;
+    return 0;
+  });
+  const p = new Vector3(), q = new Vector3(), a = new Vector3(), b = new Vector3();
+  return ({ position, normal, skinIndex, skinWeight }) => (i, j) => {
+    const share = v => [0, 1, 2, 3].reduce((sum, k) => sum + above[skinIndex.getComponent(v, k)] * skinWeight.getComponent(v, k), 0);
+    p.fromBufferAttribute(position, i);
+    q.fromBufferAttribute(position, j);
+    if (eyes && a.set(...(p.x > 0 ? eyes.l : eyes.r)).distanceTo(b.lerpVectors(p, q, .5)) < .043) return false;
+    const sag = q.sub(p).dot(b.fromBufferAttribute(normal, j).sub(a.fromBufferAttribute(normal, i))) / 8;
+    return Math.abs(sag) > least && Math.max(share(i), share(j)) > .3;
+  };
+}
+
+// Curved edge subdivision: once over the whole body or not at all, then
+// wherever the head still bends within an edge. Keep the original vertices
+// (including the attachment samples) and the existing pose basis. Project new
+// midpoints using the two tangent planes, avoiding changes to the eyelid
+// clearance.
+export function refineSkin(mesh, eyes, { all = true, least = 5e-5, passes = 2 } = {}) {
+  const source = mesh.geometry, n = source.attributes.position.count, edges = [], bent = bentHead(mesh, eyes, least);
+  let geometry = source;
+  if (all) geometry = divide(geometry, eyes, edges);
+  for (let pass = 0; pass < passes; pass++) geometry = divide(geometry, eyes, edges, bent(geometry.attributes));
   geometry.userData.sourceVertexCount = n;
   geometry.userData.sourceEdges = edges;
-  // Later attachments can still query the original, untucked body and
-  // interpolate weights from original triangles under the garments.
-  if (source.userData.fullIndex) geometry.userData.fullIndex = source.userData.fullIndex;
+  mesh.geometry = geometry;
+  let restore;
+  return {
+    refine() {
+      if (!restore && eyes) restore = polishPose(mesh, edges, n, eyes);
+    },
+    update() {
+      restore?.();
+      restore = undefined;
+    },
+    dispose() {
+      mesh.geometry = source;
+      geometry.dispose();
+    },
+  };
+}
+
+// Split all edges, or those that `keep(a, b)` picks. Their neighbours are
+// divided to match. Adds the new edges to `split`, one per new vertex. Hair and
+// accessories fit the whole, untucked body, so that is divided along.
+function divide(source, eyes, split, keep = () => true) {
+  const { position, normal, skinIndex } = source.attributes, { fullIndex, fullPosition } = source.userData;
+  const geometry = new BufferGeometry(), n = position.count, edges = [], midpoints = new Map();
+  const ids = source.index.array, key = (a, b) => Math.min(a, b) * n + Math.max(a, b);
+  for (let k = 0; k < ids.length; k++) {
+    const a = ids[k], b = ids[k % 3 === 2 ? k - 2 : k + 1], id = key(a, b);
+    if (midpoints.has(id)) continue;
+    const wanted = keep(a, b);
+    midpoints.set(id, wanted ? n + edges.length : undefined);
+    if (wanted) edges.push([a, b]);
+  }
+  function cut(ids) {
+    const index = [];
+    for (let k = 0; k < ids.length; k += 3) {
+      let [a, b, c] = [ids[k], ids[k + 1], ids[k + 2]];
+      const middle = [[a, b], [b, c], [c, a]].map(([i, j]) => midpoints.get(key(i, j))), count = middle.filter(m => m !== undefined).length;
+      if (!count) { index.push(a, b, c); continue; }
+      // Turn the triangle so that its divided sides come first.
+      while (middle[0] === undefined || count === 2 && middle[1] === undefined) {
+        middle.push(middle.shift());
+        [a, b, c] = [b, c, a];
+      }
+      const [ab, bc, ca] = middle;
+      if (count === 1) index.push(a, ab, c, ab, b, c);
+      else if (count === 2) index.push(a, ab, c, ab, bc, c, ab, b, bc);
+      else index.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+    }
+    return index;
+  }
+  geometry.setIndex(cut(ids));
+  if (fullIndex) geometry.userData.fullIndex = new Uint32BufferAttribute(cut(fullIndex.array), 1);
   function expand(attribute, joint = false) {
     const { array, itemSize } = attribute;
     const values = new array.constructor((n + edges.length) * itemSize);
@@ -88,7 +162,7 @@ export function refineSkin(mesh, eyes) {
     return new BufferAttribute(values, itemSize, attribute.normalized);
   }
   for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, expand(attr, name.startsWith('skin')));
-  if (source.userData.fullPosition) geometry.userData.fullPosition = expand(source.userData.fullPosition);
+  const whole = fullPosition && fullPosition !== position ? geometry.userData.fullPosition = expand(fullPosition) : null;
   geometry.morphTargetsRelative = source.morphTargetsRelative;
   for (const [name, attrs] of Object.entries(source.morphAttributes)) geometry.morphAttributes[name] = attrs.map(a => expand(a));
   const result = geometry.attributes, blend = skinBlender(source.attributes);
@@ -108,22 +182,11 @@ export function refineSkin(mesh, eyes) {
     if (eyes && p.set(...(centre.x > 0 ? eyes.l : eyes.r)).distanceTo(centre) < .043) continue;
     p.fromBufferAttribute(position, i);
     const sag = Math.max(-.001, Math.min(.001, q.sub(p).dot(bNormal.sub(aNormal)) / 8));
-    centre.addScaledVector(p.fromBufferAttribute(result.normal, id).normalize(), sag);
+    p.fromBufferAttribute(result.normal, id).normalize();
+    centre.addScaledVector(p, sag);
     result.position.setXYZ(id, centre.x, centre.y, centre.z);
+    if (whole) whole.setXYZ(id, whole.getX(id) + sag * p.x, whole.getY(id) + sag * p.y, whole.getZ(id) + sag * p.z);
   }
-  mesh.geometry = geometry;
-  let restore;
-  return {
-    refine() {
-      if (!restore && eyes) restore = polishPose(mesh, edges, n, eyes);
-    },
-    update() {
-      restore?.();
-      restore = undefined;
-    },
-    dispose() {
-      mesh.geometry = source;
-      geometry.dispose();
-    },
-  };
+  for (const edge of edges) split.push(edge);
+  return geometry;
 }

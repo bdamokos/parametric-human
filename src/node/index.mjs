@@ -6,6 +6,8 @@ import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping } f
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { contract } from '../contract.mjs';
 
+export { writeFigure } from './export.mjs';
+
 function chunks(bytes) {
   const buffer = Buffer.from(bytes.buffer ?? bytes, bytes.byteOffset ?? 0, bytes.byteLength);
   if (buffer.length < 20 || buffer.toString('latin1', 0, 4) !== 'glTF') throw new TypeError('Expected a GLB file');

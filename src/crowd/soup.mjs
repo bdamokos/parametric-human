@@ -1,0 +1,151 @@
+// Everything a posed figure shows, as one list of triangles in world space.
+// Nothing here knows about garments, hair or plugins: a mesh is its surface,
+// its material and the joints that carry it.
+import { Color, Matrix3, Matrix4, Vector3 } from 'three';
+
+const images = new WeakMap();
+
+// Linear-light pixels of a texture, with a chain of halved copies so that one
+// sample can stand for the area an atlas texel covers.
+export function pixels(texture, step = 1) {
+  if (!texture?.image) return null;
+  const known = images.get(texture) ?? images.set(texture, []).get(texture);
+  if (known[step]) return known[step];
+  const { image } = texture;
+  let { data, width, height } = image;
+  if (!data) {
+    const canvas = new OffscreenCanvas(width, height), context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(image, 0, 0);
+    ({ data } = context.getImageData(0, 0, width, height));
+  }
+  const channels = data.length / (width * height), wide = width, top = data instanceof Float32Array ? 1 : 255;
+  const decode = texture.colorSpace === 'srgb'
+    ? Float32Array.from({ length: 256 }, (_, v) => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4) : null;
+  width = Math.max(1, Math.floor(width / step));
+  height = Math.max(1, Math.floor(height / step));
+  const first = new Float32Array(width * height * 4);
+  for (let y = 0, i = 0; y < height; y++) for (let x = 0; x < width; x++, i++) {
+    const from = channels * step * (y * wide + x);
+    for (let k = 0; k < 3; k++) {
+      const v = data[from + (channels > 2 ? k : 0)];
+      first[4 * i + k] = decode ? decode[v] : v / top;
+    }
+    first[4 * i + 3] = channels === 4 ? data[from + 3] / top : 1;
+  }
+  const levels = [{ data: first, width, height }];
+  while (levels.at(-1).width > 4 && levels.at(-1).height > 4) {
+    const { data: from, width: w, height: h } = levels.at(-1), W = w >> 1, H = h >> 1, to = new Float32Array(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let k = 0; k < 4; k++) {
+      const a = 4 * (2 * y * w + 2 * x) + k, b = a + 4 * w;
+      to[4 * (y * W + x) + k] = (from[a] + from[a + 4] + from[b] + from[b + 4]) / 4;
+    }
+    levels.push({ data: to, width: W, height: H });
+  }
+  const { offset, repeat, flipY } = texture;
+  const result = { levels, width, height, offset: offset.toArray(), repeat: repeat.toArray(), flipY, wrap: [texture.wrapS, texture.wrapT] };
+  return known[step] = result;
+}
+
+const clampToEdge = 1001, mirrored = 1002;
+
+function fold(t, wrap) {
+  if (wrap === clampToEdge) return Math.min(.999999, Math.max(0, t));
+  const f = t - Math.floor(t);
+  return wrap === mirrored && Math.floor(t) & 1 ? .999999 - f : f;
+}
+
+// RGBA at a uv, taken from the copy whose texels are about `size` uv units.
+export function sample(image, u, v, size, out) {
+  u = u * image.repeat[0] + image.offset[0];
+  v = v * image.repeat[1] + image.offset[1];
+  const texels = size * Math.max(image.width * image.repeat[0], image.height * image.repeat[1]);
+  const { data, width, height } = image.levels[Math.max(0, Math.min(image.levels.length - 1, Math.round(Math.log2(Math.max(1, texels)))))];
+  u = fold(u, image.wrap[0]);
+  v = fold(v, image.wrap[1]);
+  if (image.flipY) v = 1 - v;
+  const at = 4 * (Math.min(height - 1, Math.floor(v * height)) * width + Math.min(width - 1, Math.floor(u * width)));
+  out[0] = data[at]; out[1] = data[at + 1]; out[2] = data[at + 2]; out[3] = data[at + 3];
+  return out;
+}
+
+// The share of light that cloth fuzz returns, averaged over all directions of
+// light and view (the sheen lobe of Estevez and Kulla 2017).
+const fuzz = new Map();
+function sheenAlbedo(rough) {
+  if (fuzz.has(rough)) return fuzz.get(rough);
+  const power = 1 / Math.max(.0001, rough ** 2) / 2, steps = 12;
+  let sum = 0;
+  for (let i = 0; i < steps; i++) for (let j = 0; j < steps; j++) for (let k = 0; k < steps; k++) {
+    const nl = Math.sqrt((i + .5) / steps), nv = Math.sqrt((j + .5) / steps), a = Math.PI * (k + .5) / steps;
+    const lv = nl * nv + Math.sqrt((1 - nl * nl) * (1 - nv * nv)) * Math.cos(a), nh2 = (nl + nv) ** 2 / (2 + 2 * lv);
+    sum += (2 + 2 * power) * Math.max(.0078125, 1 - nh2) ** power / 2 * Math.min(1, 1 / (4 * (nl + nv - nl * nv)));
+  }
+  fuzz.set(rough, sum /= steps ** 3);
+  return sum;
+}
+
+const host = object => {
+  while (object && !object.isBone) object = object.parent;
+  return object;
+};
+
+export function gather(figure, meshes = figure.lod[0]) {
+  const { skeleton, root } = figure, { bones } = skeleton, jointOf = new Map(bones.map((bone, j) => [bone, j]));
+  root.updateMatrixWorld(true);
+  const parts = meshes.filter(mesh => mesh.geometry.attributes.position.count && mesh.material.opacity > .2 && !(mesh.material.transmission > .5));
+  let vertices = 0, corners = 0;
+  for (const { geometry: { attributes, index } } of parts) {
+    vertices += attributes.position.count;
+    corners += (index ?? attributes.position).count;
+  }
+  const soup = {
+    position: new Float32Array(3 * vertices), normal: new Float32Array(3 * vertices), uv: new Float32Array(2 * vertices),
+    color: new Float32Array(3 * vertices).fill(1), joint: new Uint16Array(4 * vertices), weight: new Float32Array(4 * vertices),
+    index: new Uint32Array(corners), part: new Uint8Array(corners / 3), parts: [],
+  };
+  const p = new Vector3(), n = new Vector3(), tint = new Color(), normal3 = new Matrix3(), joint = new Matrix4();
+  let v0 = 0, c0 = 0;
+  parts.forEach((mesh, id) => {
+    const { geometry, material: m, skeleton: rig } = mesh, { position, normal, uv, color, skinIndex, skinWeight } = geometry.attributes;
+    const rigid = mesh.isSkinnedMesh ? null : jointOf.get(host(mesh)) ?? 0;
+    normal3.getNormalMatrix(mesh.matrixWorld);
+    // Normals turn with the strongest joint. Blending four matrices per
+    // vertex changes nothing an atlas can hold.
+    const turns = rig?.bones.map((bone, j) => new Matrix3().setFromMatrix4(joint.multiplyMatrices(bone.matrixWorld, rig.boneInverses[j]).multiply(mesh.bindMatrix)));
+    for (let i = 0; i < position.count; i++) {
+      const v = v0 + i;
+      mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).toArray(soup.position, 3 * v);
+      if (rigid === null) {
+        let lead = 0, most = -1;
+        for (let j = 0; j < 4; j++) {
+          const w = skinWeight.getComponent(i, j), b = skinIndex.getComponent(i, j);
+          soup.weight[4 * v + j] = w;
+          soup.joint[4 * v + j] = rig === skeleton ? b : jointOf.get(rig.bones[b]) ?? jointOf.get(host(rig.bones[b].parent)) ?? 0;
+          if (w > most) [most, lead] = [w, b];
+        }
+        if (normal) n.fromBufferAttribute(normal, i).applyMatrix3(turns[lead]);
+      } else {
+        soup.joint[4 * v] = rigid;
+        soup.weight[4 * v] = 1;
+        if (normal) n.fromBufferAttribute(normal, i).applyMatrix3(normal3);
+      }
+      n.normalize().toArray(soup.normal, 3 * v);
+      if (uv) {
+        soup.uv[2 * v] = uv.getX(i);
+        soup.uv[2 * v + 1] = uv.getY(i);
+      }
+      if (color && m.vertexColors) tint.fromBufferAttribute(color, i).toArray(soup.color, 3 * v);
+    }
+    const count = (geometry.index ?? position).count, ids = geometry.index?.array;
+    for (let k = 0; k < count; k++) soup.index[c0 + k] = v0 + (ids ? ids[k] : k);
+    soup.part.fill(id, c0 / 3, (c0 + count) / 3);
+    soup.parts.push({
+      mesh, start: v0, name: m.name, color: m.color.toArray(), map: pixels(m.map), rough: m.roughness ?? .8, roughMap: pixels(m.roughnessMap, 4), metal: m.metalness ?? 0, metalMap: pixels(m.metalnessMap, 4), opacity: m.opacity,
+      shine: Math.min(1, (m.specularIntensity ?? 1) + (m.clearcoatMap ? 0 : m.clearcoat ?? 0)), fuzz: m.sheen ? m.sheenColor.toArray().map(v => v * m.sheen * sheenAlbedo(m.sheenRoughness) / 4) : [0, 0, 0],
+      cutoff: m.alphaTest, soft: m.transparent, double: m.side === 2, cards: Boolean(m.map && m.alphaTest && !m.transparent && m.side === 2),
+    });
+    v0 += position.count;
+    c0 += count;
+  });
+  return soup;
+}
