@@ -183,12 +183,12 @@ What stays out of reach:
 - **The head keeps its shape.** Its circumference fits, but it is 14 mm longer and 9 mm narrower than the average head.
 - **Very heavy people** (body mass index above 38) lose up to 6 cm of waist or hip circumference.
 - **Worn on top.** On short, stout people, backpack straps can cut into a jacket and a belt into the belly when they sit. A scarf or neckerchief can dip into a jacket when they turn the head or raise an arm.
-- **Posture.** Figures stand and sit erect. The stoop of old age changes heights in life and is not modelled.
+- **Posture.** Everyone stands as straight as their [age](ageing.md) allows, as people do when they are measured. Nobody slumps.
 - **Seats.** The posed skin does not flatten. [`sitOnChair`](#on-a-chair) sinks the figure 32 mm into a hard seat, as far as flesh gives way.
 
 ## Hair, skin and faces
 
-`appearanceOf(person, { seed, outfits })` returns the recipe fields for a face, hair, colouring, everyday clothes and accessories. They suit the age and sex. No survey stands behind them.
+`appearanceOf(person, { seed, outfits })` returns the recipe fields for a face, hair, colouring, everyday clothes and accessories. They suit the age and sex. No survey stands behind them. It also draws [`ageing`](ageing.md#individuals), how somebody differs from others of their age, and `fitPerson` adds the `age` itself.
 
 Colouring starts from `person.look`, for example `{ tone: 2, fair: true }`. The sampler draws it from the shares of the population:
 

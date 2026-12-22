@@ -59,9 +59,13 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
       let piece = own.get(group[i]);
       if (!piece) own.set(group[i], piece = { turn: random(), stay: random(), root: lost[i], most: 0 });
       piece.most = max(piece.most, lost[i]);
+      // Hair lies flatter where there is little of it, and ends on the skin.
+      const flat = smoothstep(lost[i], 0, .25), reach = p.sub(fit.centre).divide(fit.radii).length();
+      if (flat && reach > 1.025 && reach < 1.4) p.setLength(max(1.025, reach - .85 * flat * (reach - 1))).multiply(fit.radii).add(fit.centre).toArray(positions, 3 * i);
       // Locks differ a little. The material picks the hairs of a card that are white.
       const w = bleached[i] = clamp(share + 1.2 * share * (1 - share) * (piece.turn - .5), 0, 1);
-      for (let c = 0; c < 3; c++) colors[3 * i + c] *= 1 + w * (white[c] - 1);
+      // White hair passes light on, so its lower layers are less dark.
+      for (let c = 0; c < 3; c++) colors[3 * i + c] = min(1, colors[3 * i + c]) ** (1 - .5 * w) * max(1, colors[3 * i + c]) * (1 + w * (white[c] - 1));
     }
     if (!(thinning > .01)) return;
     // Light reaches further into thin hair.

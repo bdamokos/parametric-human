@@ -19,7 +19,8 @@ function fields(a, { tip, base, lower, parting, chin }, eye) {
   // The smile fold, from the wing of the nose to beside the mouth.
   const fold = { x: 19, y: baseY + 4, dx: 15, dy: mouthY - 3 - baseY - 4 }, size = hypot(fold.dx, fold.dy);
   const { hollow, sag, clock, hood, bags } = a;
-  return { move(px, py, pz, out) {
+  // The lining of the cheeks stays on the teeth.
+  return { lining: mm => 1 - smoothstep(mm, 0, 10), move(px, py, pz, out) {
     const side = sign(px) || 1, w = abs(px) / mm, y = (py - eye.y) / mm, z = (pz - eye.z) / mm;
     const near = (cx, cy, cz, sx, sy, sz) => bell(w - cx, sx) * bell(y - cy, sy) * bell(z - cz, sz);
     const front = smoothstep(z, -75, -35);
@@ -39,14 +40,14 @@ function fields(a, { tip, base, lower, parting, chin }, eye) {
     const u = ((w - fold.x) * fold.dx + (y - fold.y) * fold.dy) / size, off = ((w - fold.x) * -fold.dy + (y - fold.y) * fold.dx) / size;
     const along = smoothstep(u, -8, 8) * (1 - smoothstep(u, size - 6, size + 10)) * front;
     k = along * across(off, 7) * bell(off, 16) * sag;
-    dz += (off > 0 ? 2.5 : 1.4) * k;
+    dz += (off > 0 ? 2.1 : 1.3) * k;
     k = near(ex + 12, -38, -14, 17, 15, 26) * sag;
     dy -= 2.6 * k;
 
     // The hollow beside the chin, and the jowl that hangs behind it.
-    k = near(24, mouthY - 17, mouthZ - 14, 7, 12, 22) * sag;
-    dz -= 2 * k;
-    dx -= 1.2 * k;
+    k = near(24, mouthY - 17, mouthZ - 14, 7, 12, 22) * min(sag, 1.2);
+    dz -= 1.7 * k;
+    dx -= 1 * k;
     k = near(43, chinY + 14, mouthZ - 38, 13, 11, 22) * sag;
     dy -= 5.2 * k;
     dx += 2.6 * k;
@@ -59,12 +60,13 @@ function fields(a, { tip, base, lower, parting, chin }, eye) {
     const wide = bell(w, 21), upper = y > mouthY, red = upper ? 7.5 : -8.5, share = upper ? a.upperRed : a.lowerRed;
     const t = (y - mouthY) / red, inside = t < 1 ? t : max(0, 1 - (t - 1) / 1.1);
     k = wide * smoothstep(z, mouthZ - 24, mouthZ - 8);
-    dy += red * share * inside * k;
-    dz += 5 * share * bell(t - .75, .7) * k;
+    dy += .9 * red * share * inside * k;
+    // Only the front of the lips, not what lies on the teeth.
+    dz += 5 * share / (1 - .9 * share) * bell(t - .75, .7) * wide * smoothstep(z, mouthZ - 6, mouthZ + 3);
     dy -= .35 * a.lipSkin * wide * bell(y - mouthY, 10) * smoothstep(z, mouthZ - 24, mouthZ - 8);
 
     // The tip of the nose sinks and its wings spread a little.
-    k = bell(w, 14) * bell(y - baseY - 5, 13) * smoothstep(z, baseZ - 14, tipZ - 4);
+    k = bell(w, 14) * bell(y - baseY - 5, y < baseY + 5 ? 10 : 13) * smoothstep(z, baseZ - 14, tipZ - 4);
     dy -= a.noseLength * k;
     dz -= .25 * a.noseLength * k * smoothstep(z, baseZ, tipZ);
     dx += .9 * clock * w / 17 * bell(w - 12, 9) * bell(y - baseY - 6, 8) * smoothstep(z, baseZ - 18, baseZ);

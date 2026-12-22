@@ -26,7 +26,7 @@ export const smooth = (a, b, x) => {
 };
 
 // Chart coordinates of a vertex: distance in mm, angle as cosine and sine.
-function chartAt(uv, i) {
+export function chartAt(uv, i) {
   const u = (uv.getX(i) - .5) * 4, v = (.5 - uv.getY(i)) * 4, r = Math.hypot(u, v);
   return r > 2.5 ? null : [(r - 1) * SPAN, u / r, v / r, u, v];
 }
