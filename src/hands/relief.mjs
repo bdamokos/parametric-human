@@ -182,9 +182,9 @@ function sampler(surface) {
     const u = (q.dot(bed.x) - bed.centre) / bed.half, v = q.dot(bed.y), side = n.dot(bed.z);
     if (side > 0 && abs(u) < 2 && v > bed.base - 6) {
       const root = bed.base + .3 * bed.half * u * u, ex = max(0, abs(u) - 1) * bed.half, ey = max(0, root - v), d = hypot(ex, ey);
-      const rim = side * (1 - smooth(bed.edge - 2, bed.edge + 1, v));
-      if (d > 0) steady += .4 * rim * exp(-(((d - 1.3) / 1) ** 2));
-      dark += .4 * rim * exp(-((d / .7) ** 2));
+      const rim = side * (1 - smooth(bed.edge - 2, bed.edge + 1, v)), under = d > 0 ? 0 : min((1 - abs(u)) * bed.half, v - root);
+      steady += .4 * rim * exp(-(((d + under - 1.3) / 1) ** 2)) * (under ? exp(-(under * under)) : 1);
+      dark += .4 * rim * exp(-(((d + under) / .7) ** 2));
       red += .35 * rim * exp(-(((d - 1) / 1.6) ** 2));
     }
     out[0] = fold;
