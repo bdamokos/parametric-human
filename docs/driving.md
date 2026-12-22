@@ -71,7 +71,7 @@ Armrests are set to their user. If the forearm of your figure hovers over one, r
 
 `poseDriver(human, driver, { control: { tiller: .5, lever: 1 } })` is a still picture for any position of the controls, with no route.
 
-`bodyCapsules(human)` returns the posed body as capsules `{ part, side, a, b, radius }` in the world, fitted to this figure's skin. Use them to measure the clearance to a table or a door. Clothes come on top.
+`bodyCapsules(human)` returns the posed body as capsules `{ part, side, a, b, radius }` in the world, fitted to this figure's skin. Use them to measure the clearance to a table or a door. Clothes come on top. Between two times no point of the body moves further than the end of a capsule that moves the furthest.
 
 ## Switches and counters
 
