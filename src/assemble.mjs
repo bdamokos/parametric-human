@@ -10,6 +10,7 @@ import { installOptics } from './optics.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
 import { resolveTargets } from './plugins.mjs';
 import { createPoseBridge } from './pose-bridge.mjs';
+import { PROPORTIONS, applyProportions } from './proportions.mjs';
 import { rebind } from './rebind.mjs';
 import { registerMotion } from './shared/cloth.mjs';
 import { createSockets } from './sockets.mjs';
@@ -65,7 +66,8 @@ function paintIris(mesh, { eyes }, iris) {
 }
 
 export function assembleHuman(source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
-  const { scene, meta } = readAsset(source);
+  const { scene, meta: native } = readAsset(source);
+  let meta = native;
   resolveTargets(meta, plugins);
   let r = { family: meta.family, variant: meta.variant, heightScale: 1, morphs: {}, ...recipe };
   for (const plugin of plugins) r = plugin.recipe?.(r, { meta }) ?? r;
@@ -121,6 +123,8 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     if (iris && material.name === asset.materials.eyes) cleanup.push(paintIris(object, meta, iris));
   });
   for (const object of remove) object.removeFromParent();
+  const shaped = applyProportions({ root, bones, meshes }, meta, identity, r.proportions, release => cleanup.push(release));
+  if (shaped) [meta, identity[PROPORTIONS]] = [shaped, 1];
   const skeleton = rebind({ root, bones, meshes }, meta.jointOffsets, identity);
   cleanup.push(() => skeleton.dispose());
   setWeights(meshes, { ...identity, ...resting });
@@ -215,7 +219,10 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       installed.push(refinement);
     }
     show(0);
-    const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale });
+    // Longer legs lift the hips of an ungrounded figure instead of sinking its feet.
+    const hipHeight = shaped && contract.pose.referenceHipHeight * (stature - meta.statureOffsets[PROPORTIONS]) / contract.pose.referenceHeight
+      + meta.jointOffsets[PROPORTIONS].thigh_l[1];
+    const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale, hipHeight });
     figure.setPose = entry => {
       // Contact is always measured on LOD0, whichever level is on display.
       if (shown) show(0);

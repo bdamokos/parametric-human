@@ -24,10 +24,19 @@ export const poses = {
   seated: { joints: { ...both('hip', { raise: 100, abduct: 8 }), ...both('knee', { flex: 110 }), ...both('ankle', { flex: -10 }),
     ...both('shoulder', { raise: 17, abduct: 20 }), ...both('elbow', { flex: 52 }), spine: { lean: 10 } } },
 };
+// Two opposite sets of limb and trunk proportions near the ends of the adult range.
+export const petite = {
+  neck: { height: .9 }, shoulders: .92, chest: { height: .92, width: .92 }, waist: { height: .9, depth: 1.12 }, pelvis: { width: 1.1 },
+  upperarm: { length: .88, girth: 1.1 }, forearm: .88, hand: .88, thigh: { length: .88, girth: 1.08 }, shin: { length: .87 }, foot: .88,
+};
+export const rangy = {
+  neck: { height: 1.12, width: 1.1 }, shoulders: 1.08, chest: { height: 1.07, width: 1.08, depth: 1.06 }, waist: { height: 1.08 },
+  upperarm: { length: 1.12 }, forearm: { length: 1.13, girth: 1.1 }, hand: { length: 1.13, width: 1.08 }, thigh: { length: 1.1 }, shin: 1.12, foot: 1.12,
+};
 export const identities = [
   {},
-  { build: 'soft', morphs: { height_delta: 1, face_soft: 1 } },
-  { build: 'muscular', age: 'older_adult', stature: 'tall', morphs: { face_narrow: 1 } },
+  { build: 'soft', morphs: { height_delta: 1, face_soft: 1 }, proportions: petite },
+  { build: 'muscular', age: 'older_adult', stature: 'tall', morphs: { face_narrow: 1 }, proportions: rangy },
   { build: 'lean', stature: 'short' }, { build: 'broad' }, { build: 'athletic', morphs: { height_delta: -1 } },
 ];
 const hairMeshes = meshes => meshes.filter(m => m.material.name.startsWith('Hair_'));

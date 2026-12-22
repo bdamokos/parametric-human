@@ -1,0 +1,192 @@
+// Segment proportions: longer thighs, a narrower chest, bigger hands. Every
+// segment is stretched about its own joint in the bind pose, and the skin
+// weights blend one segment into the next. The result acts as one more identity
+// target, so joints, sockets, clothes and hair follow it like any other.
+// The head is the unit: it never changes shape. Use heightScale for its size.
+import { Float32BufferAttribute, Matrix3, Vector3 } from 'three';
+import { contract } from './contract.mjs';
+import { shareGeometry, releaseShared } from './geometry.mjs';
+import { X, Y, Z, finite } from './math.mjs';
+
+export const PROPORTIONS = 'proportions';
+const { segments, range } = contract.proportions;
+const { helpers } = contract.skeleton;
+
+// { thigh: 1.05, pelvis: { width: 1.1 } } to full factors per segment, or null
+// when every factor is one.
+export function readProportions(value = {}) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('Expected proportions as an object of segments');
+  const result = {};
+  let neutral = true;
+  for (const [name, given] of Object.entries(value)) {
+    if (!Object.hasOwn(segments, name)) throw new RangeError('Unknown body segment ' + name);
+    const { axes } = segments[name];
+    const factors = result[name] = {};
+    for (const axis of axes) factors[axis] = typeof given === 'object' && given ? given[axis] ?? 1 : given;
+    if (typeof given === 'object' && given) for (const axis of Object.keys(given)) {
+      if (!axes.includes(axis)) throw new RangeError('Segment ' + name + ' has no ' + axis + ', only ' + axes.join(', '));
+    }
+    for (const axis of axes) {
+      const v = finite(factors[axis], name + ' ' + axis);
+      if (v < range[0] || v > range[1]) throw new RangeError('Expected ' + name + ' ' + axis + ' from ' + range[0] + ' to ' + range[1]);
+      if (v !== 1) neutral = false;
+    }
+  }
+  return neutral ? null : result;
+}
+
+const outer = (a, k, out) => {
+  const { x, y, z } = a, e = out.elements;
+  [x, y, z].forEach((c, column) => [x, y, z].forEach((r, row) => { e[3 * column + row] += k * r * c; }));
+};
+
+// The stretch of one segment in the bind frame.
+function stretch(name, factors, at) {
+  const { frame } = segments[name], s = new Matrix3();
+  let along = Y, side = X, front = Z;
+  if (frame) {
+    along = at(frame.to).sub(at(frame.from));
+    if (frame.level) along.y = 0;
+    along.normalize();
+    side = frame.across ? at(frame.across[1]).sub(at(frame.across[0])) : X.clone();
+    side.addScaledVector(along, -side.dot(along)).normalize();
+    front = side.clone().cross(along);
+  }
+  const { length = 1, height = 1, girth = 1, width = girth, depth = girth } = factors;
+  s.elements.fill(0);
+  // A level segment, the foot, stands on the floor: its height is vertical.
+  outer(along, frame ? length : height, s);
+  outer(side, width, s);
+  outer(front, frame?.level ? height : depth, s);
+  return s;
+}
+
+// The map x -> matrix * x + shift of every joint's segment.
+function jointMaps(bones, factors, at) {
+  const maps = new Map(), one = new Matrix3();
+  const owner = {};
+  for (const [name, { joints }] of Object.entries(segments)) for (const joint of joints) owner[joint] = name;
+  const sided = { l: {}, r: {} };
+  const about = (joint, matrix, base) => {
+    const p = at(joint), moved = p.clone().applyMatrix3(base.matrix).add(base.shift);
+    return { matrix, shift: moved.sub(p.applyMatrix3(matrix)) };
+  };
+  const visit = (bone, parent) => {
+    const { name } = bone, side = /_([lr])$/.exec(name)?.[1];
+    if (helpers[name]) return;
+    const segment = owner[name] ?? owner[side && name.slice(0, -2)];
+    let map = parent;
+    if (segment) {
+      let matrix = one;
+      if (factors[segment]) {
+        const key = side ?? 'l';
+        matrix = sided[key][segment] ??= stretch(segment, factors[segment], joint => at(bones[joint] ? joint : joint + '_' + side));
+      }
+      // The collarbone widens on top of the chest that carries it.
+      if (segments[segment].inherits) matrix = new Matrix3().multiplyMatrices(matrix, parent.matrix);
+      map = about(name, matrix, parent);
+    }
+    maps.set(name, map);
+    for (const child of bone.children) if (child.isBone) visit(child, map);
+  };
+  const roots = Object.values(bones).filter(bone => !bone.parent?.isBone);
+  for (const bone of roots) visit(bone, { matrix: one, shift: new Vector3() });
+  // A half-rotation helper sits between its parent and the limb it follows.
+  for (const [name, { parent, follows }] of Object.entries(helpers)) {
+    if (!bones[name]) continue;
+    const [a, b] = [maps.get(parent), maps.get(follows)], matrix = new Matrix3();
+    matrix.elements.forEach((_, k) => { matrix.elements[k] = (a.matrix.elements[k] + b.matrix.elements[k]) / 2; });
+    maps.set(name, about(name, matrix, a));
+  }
+  return maps;
+}
+
+// Add the proportions to a figure that is still in its bind pose and hasn't
+// been rebound. Returns the metadata with one more identity target, whose
+// weight is one, or null for a figure with neutral proportions.
+export function applyProportions({ root, bones, meshes }, meta, identity, value, own) {
+  const factors = value && readProportions(value);
+  if (!factors) return null;
+  root.updateMatrixWorld(true);
+  const place = {};
+  for (const [name, bone] of Object.entries(bones)) {
+    const p = place[name] = new Vector3().setFromMatrixPosition(bone.matrixWorld);
+    for (const [target, offsets] of Object.entries(meta.jointOffsets)) {
+      if (identity[target] && offsets[name]) p.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]);
+    }
+  }
+  const maps = jointMaps(bones, factors, name => place[name].clone());
+
+  const p = new Vector3(), n = new Vector3(), q = new Vector3(), blend = new Matrix3(), shift = new Vector3();
+  const floor = [Infinity, Infinity];
+  const moved = meshes.map(mesh => {
+    const { geometry, skeleton } = mesh, { position, normal, skinIndex, skinWeight } = geometry.attributes;
+    const active = Object.entries(mesh.morphTargetDictionary ?? {}).filter(([name]) => identity[name]).map(([name, k]) => [k, identity[name]]);
+    const at = (attribute, targets, i, out) => {
+      out.fromBufferAttribute(attribute, i);
+      if (targets) for (const [k, w] of active) {
+        const t = targets[k];
+        out.x += w * t.getX(i); out.y += w * t.getY(i); out.z += w * t.getZ(i);
+      }
+      return out;
+    };
+    const joints = skeleton.bones.map(bone => maps.get(bone.name));
+    const move = new Float32Array(position.count * 3), tilt = new Float32Array(position.count * 3);
+    for (let i = 0; i < position.count; i++) {
+      blend.elements.fill(0);
+      shift.set(0, 0, 0);
+      let total = 0;
+      for (let j = 0; j < 4; j++) {
+        const w = skinWeight.getComponent(i, j);
+        if (!w) continue;
+        const map = joints[skinIndex.getComponent(i, j)];
+        for (let k = 0; k < 9; k++) blend.elements[k] += w * map.matrix.elements[k];
+        shift.addScaledVector(map.shift, w);
+        total += w;
+      }
+      if (total) {
+        for (let k = 0; k < 9; k++) blend.elements[k] /= total;
+        shift.multiplyScalar(1 / total);
+      }
+      at(position, geometry.morphAttributes.position, i, p);
+      q.copy(p).applyMatrix3(blend).add(shift);
+      if (p.y < floor[0]) floor[0] = p.y;
+      if (q.y < floor[1]) floor[1] = q.y;
+      move.set([q.x - p.x, q.y - p.y, q.z - p.z], 3 * i);
+      if (!normal) continue;
+      at(normal, geometry.morphAttributes.normal, i, n);
+      const size = n.length();
+      q.copy(n).applyMatrix3(blend.invert().transpose()).setLength(size).sub(n);
+      tilt.set([q.x, q.y, q.z], 3 * i);
+    }
+    return { mesh, move, tilt };
+  });
+  // Longer legs raise the body: the soles stay where they were.
+  const lift = floor[0] - floor[1];
+  for (const { mesh, move, tilt } of moved) {
+    for (let i = 1; i < move.length; i += 3) move[i] += lift;
+    const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source);
+    const { position = [], normal = [] } = source.morphAttributes, k = position.length;
+    geometry.morphAttributes = { position: [...position, new Float32BufferAttribute(move, 3)] };
+    if (normal.length === k) geometry.morphAttributes.normal = [...normal, new Float32BufferAttribute(tilt, 3)];
+    geometry.morphTargetsRelative = true;
+    mesh.morphTargetDictionary = { ...mesh.morphTargetDictionary, [PROPORTIONS]: k };
+    mesh.morphTargetInfluences = [...mesh.morphTargetInfluences ?? [], 0];
+    own(() => releaseShared(geometry, source));
+  }
+
+  const offsets = {}, change = (joint, point) => {
+    const { matrix, shift } = maps.get(joint);
+    return point.clone().applyMatrix3(matrix).add(shift).sub(point).add(new Vector3(0, lift, 0));
+  };
+  for (const name of Object.keys(bones)) if (bones[name].parent?.isBone) offsets[name] = change(name, place[name]).toArray();
+  const landmarks = Object.fromEntries(Object.entries(meta.landmarks ?? {}).map(([name, landmark]) => [name, {
+    ...landmark, offsets: { ...landmark.offsets, [PROPORTIONS]: offsets.head },
+  }]));
+  return {
+    ...meta, landmarks,
+    targets: { ...meta.targets, identity: [...meta.targets.identity, PROPORTIONS] },
+    jointOffsets: { ...meta.jointOffsets, [PROPORTIONS]: offsets },
+    statureOffsets: { ...meta.statureOffsets, [PROPORTIONS]: offsets.head[1] },
+  };
+}
