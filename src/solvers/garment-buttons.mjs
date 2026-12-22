@@ -185,12 +185,12 @@ function hands(figure, helpers) {
       const [index, thumb] = steady ? hold : rim;
       // Fingers open on the way and shut on the contact.
       const spread = index.clone().sub(thumb), width = spread.length();
-      const wide = width + .034 * scale * (1 - grip);
+      const wide = width + (steady ? .034 : .016) * scale * (1 - grip);
       spread.normalize();
       const middle = index.clone().add(thumb).multiplyScalar(.5).addScaledVector(out, .024 * scale * (1 - grip));
       // The steady hand reaches in past the edge, the other comes from the side.
-      const fingerDir = steady ? axis(-.67 * sign, -.22, -.72) : axis(-.90 * sign, -.41, -.13);
-      const palmNormal = steady ? axis(.74 * sign, -.20, -.64) : axis(.12 * sign, .18, -.98);
+      const fingerDir = steady ? axis(-.80 * sign, -.25, -.55) : axis(-.90 * sign, -.41, -.13);
+      const palmNormal = steady ? axis(.50 * sign, -.20, -.80) : axis(.12 * sign, .18, -.98);
       palmNormal.addScaledVector(fingerDir, -palmNormal.dot(fingerDir)).normalize();
       const shoulder = v().setFromMatrixPosition(bones['upperarm_' + side].matrixWorld);
       const elbowPole = shoulder.addScaledVector(axis(.10 * sign, -1, -.10), .34 * scale);
@@ -202,12 +202,10 @@ function hands(figure, helpers) {
         palm.updateWorldMatrix(true, false);
         return at.map((p, i) => palm.localToWorld(p.copy(tips[i])));
       };
-      // Turn the hand until the pads face each other across the edge.
+      // The working hand turns until its pads face each other across the button.
       for (let i = 0; i < 4; i++) {
-        const [one, two] = place(), turn = new Quaternion().setFromUnitVectors(one.clone().sub(two).normalize(), spread);
-        if (globalThis.DBG) console.log('turn', side, i, (2 * Math.acos(Math.min(1, turn.w)) * 57.3).toFixed(0));
-        if (globalThis.DBG && !i) console.log(t, side, steady ? 'steady' : 'work', 'index-thumb', spread.toArray().map(x => x.toFixed(2)).join(), 'pads', one.clone().sub(two).normalize().toArray().map(x => x.toFixed(2)).join(), 'width', (width * 1e3).toFixed(1));
-        for (const d of [fingerDir, palmNormal]) d.applyQuaternion(turn);
+        const [one, two] = place(), line = one.clone().sub(two).normalize();
+        if (!steady) for (const d of [fingerDir, palmNormal]) d.applyQuaternion(new Quaternion().setFromUnitVectors(line, spread));
         goal.position.add(middle).sub(one.lerp(two, .5));
       }
       place();

@@ -82,7 +82,7 @@ export function nearestHand(model, has) {
   return best;
 }
 
-const ringed = new WeakMap(), beside = { index: 5, middle: 10, ring: 7 };
+const ringed = new WeakMap(), beside = { index: 5, middle: 11, ring: 7 };
 // A ring makes its finger wider. Fingers beside it hang a little further apart.
 export function wearRing(skeleton, socket) {
   const [, digit, side] = socket.split('_');

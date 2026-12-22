@@ -72,5 +72,7 @@ export function ringDepth(skeleton, side, digit, meshes) {
   for (const mesh of meshes) for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
     points.push(['ring', mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld).applyMatrix4(inHand)]);
   }
-  return deepest(skeleton, side, d => (DIGITS[d] === digit ? [] : points));
+  // Only points beside a finger can lie in it.
+  const close = (p, ids, posed) => ids.some(i => Math.hypot(p.x - posed[3 * i], p.y - posed[3 * i + 1], p.z - posed[3 * i + 2]) < .006);
+  return deepest(skeleton, side, (d, { members, posed }) => (DIGITS[d] === digit ? [] : points.filter(([, p]) => close(p, members[d], posed))));
 }

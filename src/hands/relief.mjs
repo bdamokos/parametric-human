@@ -214,12 +214,9 @@ function frameOf(uv) {
   return { u: .5 * (u0 + u1 - size), v: .5 * (v0 + v1 - size), size };
 }
 
-function draw(surface, frame, size) {
-  const { points, normals, uv, triangles } = surface, sample = sampler(surface), out = [0, 0, 0, 0];
-  const data = new Uint8Array(4 * size * size), seen = new Uint8Array(size * size), fine = size >= 2048;
-  for (let i = 0; i < size * size; i++) data.set([128, 128, 0, 0], 4 * i);
-  const X = [0, 0, 0], Y = [0, 0, 0], w = [0, 0, 0], mix = (list, t, k) => w[0] * list[3 * t[0] + k] + w[1] * list[3 * t[1] + k] + w[2] * list[3 * t[2] + k];
-  const byte = x => max(0, min(255, Math.round(x)));
+// Visit every texel of the hand once, with the triangle it lies in.
+function raster({ uv, triangles }, frame, size, visit) {
+  const seen = new Uint8Array(size * size), X = [0, 0, 0], Y = [0, 0, 0], w = [0, 0, 0];
   for (let f = 0; f < triangles.length; f += 3) {
     const t = [triangles[f], triangles[f + 1], triangles[f + 2]];
     t.forEach((i, k) => {
@@ -236,13 +233,36 @@ function draw(surface, frame, size) {
         const at = j * size + i;
         if (seen[at] || w[0] < -.02 || w[1] < -.02 || w[2] < -.02) continue;
         seen[at] = 1;
-        sample(mix(points, t, 0), mix(points, t, 1), mix(points, t, 2), mix(normals, t, 0), mix(normals, t, 1), mix(normals, t, 2), fine, out);
-        data[4 * at] = byte(127.5 + 255 * out[0] / RELIEF_SPAN);
-        data[4 * at + 1] = byte(127.5 + 255 * out[1] / RELIEF_SPAN);
-        data[4 * at + 2] = byte(255 * out[2]);
-        data[4 * at + 3] = byte(255 * out[3]);
+        visit(at, t, w);
       }
   }
+  return seen;
+}
+
+const byte = x => max(0, min(255, Math.round(x)));
+function sheet(data, width, height) {
+  const texture = new DataTexture(data, width, height);
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.magFilter = LinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  texture.name = 'Hand_relief';
+  return texture;
+}
+
+function draw(surface, frame, size) {
+  const { points, normals } = surface, sample = sampler(surface), out = [0, 0, 0, 0];
+  const data = new Uint8Array(4 * size * size), fine = size >= 2048;
+  for (let i = 0; i < size * size; i++) data.set([128, 128, 0, 0], 4 * i);
+  const mix = (list, t, w, k) => w[0] * list[3 * t[0] + k] + w[1] * list[3 * t[1] + k] + w[2] * list[3 * t[2] + k];
+  const seen = raster(surface, frame, size, (at, t, w) => {
+    sample(mix(points, t, w, 0), mix(points, t, w, 1), mix(points, t, w, 2), mix(normals, t, w, 0), mix(normals, t, w, 1), mix(normals, t, w, 2), fine, out);
+    data[4 * at] = byte(127.5 + 255 * out[0] / RELIEF_SPAN);
+    data[4 * at + 1] = byte(127.5 + 255 * out[1] / RELIEF_SPAN);
+    data[4 * at + 2] = byte(255 * out[2]);
+    data[4 * at + 3] = byte(255 * out[3]);
+  });
   // Carry the edge colours outwards, or filtering would show the seams.
   let front = [];
   for (let at = 0; at < size * size; at++) if (seen[at]) front.push(at);
@@ -257,14 +277,7 @@ function draw(surface, frame, size) {
     }
     front = next;
   }
-  const texture = new DataTexture(data, size, size);
-  texture.minFilter = LinearMipmapLinearFilter;
-  texture.magFilter = LinearFilter;
-  texture.generateMipmaps = true;
-  texture.anisotropy = 4;
-  texture.needsUpdate = true;
-  texture.name = 'Hand_relief';
-  return texture;
+  return sheet(data, size, size);
 }
 
 const drawn = new WeakMap();
@@ -315,6 +328,36 @@ if (vHandSkin.z > 0.0) {
 }
 `;
 
+// The same weights as in the vertex shader, for renderers that move the surface.
+function strength(bend, palmar) {
+  const inside = .62 + .9 * smooth(.1, 1.2, bend), outside = 1.1 - 1.02 * smooth(.15, 1.1, bend);
+  return { steady: 1 - .6 * (1 - palmar) * smooth(.2, 1.1, bend), fold: outside + (inside - outside) * palmar };
+}
+
+// One height map for both hands as they are bent now, the left one first.
+function heights(picture, surfaces, frames, attribute, bend) {
+  const { data, width: size } = picture.image, both = new Uint8Array(8 * size * size).fill(128);
+  surfaces.forEach((surface, hand) => {
+    const { vertices } = surface, frame = frames[hand], mirrored = frame.lean !== frames[0].lean;
+    const weights = Array.from(vertices, id => strength(bend[Math.round(attribute.getZ(id))], attribute.getW(id)));
+    raster(surface, frame, size, (at, t, w) => {
+      const from = mirrored ? at + size - 1 - 2 * (at % size) : at;
+      let fold = 0, steady = 0;
+      for (let k = 0; k < 3; k++) {
+        const own = weights[t[k]];
+        fold += w[k] * own.fold * own.steady;
+        steady += w[k] * own.steady;
+      }
+      const value = byte(127.5 + fold * (data[4 * from] - 127.5) + steady * (data[4 * from + 1] - 127.5));
+      const to = 4 * (2 * size * Math.floor(from / size) + from % size + hand * size);
+      both.fill(value, to, to + 3);
+    });
+  });
+  const texture = sheet(both, 2 * size, size);
+  texture.channel = 3;
+  return texture;
+}
+
 // Install on a figure in its fitted bind pose. Returns a hook that reads the
 // finger joints after every pose.
 export function installHandRelief(figure) {
@@ -352,8 +395,16 @@ export function installHandRelief(figure) {
       attribute.setXYZW(vertices[i], u, v, slot, smooth(-.2, .4, n.dot(pad)));
     }
   });
+  // Where the rest of the skin falls beside the two hands, for the height map.
+  const sheetUv = new BufferAttribute(new Float32Array(2 * count), 2), { position, uv } = source.attributes;
+  for (let i = 0; i < count; i++) {
+    const hand = position.getX(i) > 0 ? 0 : 1, frame = frames[hand];
+    const u = max(0, min(1, (uv.getX(i) - frame.u) / frame.size));
+    sheetUv.setXY(i, .5 * (hand + (frame.lean !== frames[0].lean ? 1 - u : u)), (uv.getY(i) - frame.v) / frame.size);
+  }
   const geometry = body.geometry = shareGeometry(source);
   geometry.setAttribute('handSkin', attribute);
+  geometry.setAttribute('uv3', sheetUv);
   const bend = new Float32Array(SLOTS), material = body.material, before = material.onBeforeCompile, key = material.customProgramCacheKey();
   // Figures from one base share the map, which is drawn when first needed.
   const picture = () => {
@@ -373,12 +424,19 @@ export function installHandRelief(figure) {
   };
   material.customProgramCacheKey = () => key + ':hands';
   material.userData.hands = { bend, height };
+  let made;
+  Object.defineProperty(body.userData.film ??= {}, 'displacement', { configurable: true, enumerable: true, get() {
+    made?.dispose();
+    return { map: made = heights(picture(), surfaces, frames, attribute, bend), scale: height, mid: .5 };
+  } });
   return {
     afterPose() {
       hinges.forEach((hinge, i) => (bend[i] = 2 * Math.acos(min(1, abs(hinge.rest.dot(hinge.bone.quaternion))))));
       for (const hand of [0, 1]) bend[palmSlot(hand)] = .5 * (bend[slotOf(hand, 2, 0)] + bend[slotOf(hand, 3, 0)]);
     },
     dispose() {
+      made?.dispose();
+      delete body.userData.film.displacement;
       body.geometry = source;
       releaseShared(geometry, source);
     },

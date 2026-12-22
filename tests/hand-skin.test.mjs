@@ -69,6 +69,19 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       return made.uniforms.handRelief.value;
     };
     assert.equal(shader(a), shader(b));
+    // A renderer that moves the surface gets the folds of the pose it draws.
+    const depth = () => {
+      const { map, scale, mid } = skinOf(a).userData.film.displacement, { data, width, height } = map.image;
+      assert.ok(width === 2 * height && scale > .0018 && scale < .0022 && mid === .5);
+      const sum = [0, 0];
+      for (let i = 0; i < width * height; i++) sum[i % width < height ? 0 : 1] += Math.abs(data[4 * i] - 128);
+      return sum;
+    };
+    const flat = depth();
+    assert.ok(Math.abs(flat[0] / flat[1] - 1) < .2, 'both hands carry the same relief');
+    skinOf(a).material.userData.hands.bend.fill(1.4, 1, 17);
+    const bent = depth();
+    assert.ok(Math.abs(bent[0] / flat[0] - 1) > .02 && bent[1] === flat[1], 'only the bent hand changes');
   });
 
   test(file + ' raises the knuckles of a fist', async t => {
