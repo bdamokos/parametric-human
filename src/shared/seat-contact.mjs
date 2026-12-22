@@ -1,7 +1,7 @@
 // Contact queries on the posed LOD0 triangles. Cache topology only, so a
 // new pose, identity or trouser fit cannot leave stale world coordinates.
 import { Box3, Matrix4, Mesh, Vector3 } from 'three';
-import { contactSurfaces } from '../shared/cloth.mjs';
+import { contactSurfaces } from './cloth.mjs';
 
 const cache = new WeakMap(), morphed = new Vector3(), blend = new Matrix4();
 const lapBone = /^(pelvis|thigh(_half)?_[lr])$/, digitBone = /^(thumb|index|middle|ring|pinky)_0[123]_[lr]$/;

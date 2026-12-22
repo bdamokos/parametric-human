@@ -9,8 +9,8 @@ import { createHelperDriver } from './helpers.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
 import { contactSurfaces } from './shared/cloth.mjs';
+import { restHands } from './shared/lap-hands.mjs';
 import { rhythmFromDirection } from './shared/scapulohumeral.mjs';
-import { restHands } from './solvers/sit-to-stand.mjs';
 import { groundPose } from './support-fit.mjs';
 
 const { referenceHeight, referenceHipHeight, trunkShares, headShares, headAim, clavicle } = contract.pose;
