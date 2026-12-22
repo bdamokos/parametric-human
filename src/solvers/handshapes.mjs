@@ -81,7 +81,8 @@ export function planWrap(skeleton, side, radius, thinner) {
 
 // Solve once per shape and hand. The answer holds angles, not a pose, so it can
 // be applied, blended or stored. It depends on the shape and the figure alone.
-export function planHandshape(skeleton, side, shape) {
+// More `tries` start from neighbouring thumbs and keep the best meeting.
+export function planHandshape(skeleton, side, shape, { tries = 1 } = {}) {
   const { angles = {}, contacts: wanted = [], lead } = read(shape), model = handModel(skeleton, side), skin = handSkin(skeleton, side);
   const wish = anglesOf(model, angles, neutral(model));
   if (!skin) return { model, values: wish, contacts: [], overlap: null };
@@ -89,9 +90,28 @@ export function planHandshape(skeleton, side, shape) {
   if (stored?.difference < SAME) {
     return { model, values: stored.values, ...report(skin, stored.values, wanted) };
   }
-  const { values, goals } = close(skin, wish, wanted, lead);
-  return { model, values, ...report(skin, values, goals) };
+  let best = null;
+  for (const change of detours.slice(0, tries)) {
+    const from = wish.slice();
+    for (const [name, by] of Object.entries(change)) {
+      const a = model.find['thumb.' + name];
+      from[a.index] = Math.max(a.low, Math.min(a.high, wish[a.index] + by * DEG));
+    }
+    const { values, goals } = close(skin, from, wanted, lead), plan = { model, values, ...report(skin, values, goals) };
+    // Millimetres off the place, tens of degrees off the asked angles.
+    let miss = 200 * Math.max(0, plan.overlap.digits - .00045) * 1e3 + 200 * Math.max(0, plan.overlap.palm - .0012) * 1e3;
+    plan.contacts.forEach(({ distance, gap, facing }, i) => {
+      const { slide = 1, face = 1, weight = 1 } = wanted[i];
+      miss += Math.max(weight, .5) * (6 * Math.max(0, Math.abs(gap) * 1e3 - .3) + slide * distance * 1e3 + face * facing / 20);
+    });
+    values.forEach((value, i) => { miss += .5 * ((value - wish[i]) / (20 * DEG)) ** 2; });
+    if (!best || miss < best.miss) best = { plan, miss };
+  }
+  return best.plan;
 }
+
+const detours = [{}, { abduct: 8 }, { abduct: -8 }, { flex: 8 }, { flex: -8 }, { roll: 12 }, { roll: -12 }, { mcp: 14, ip: -14 }, { mcp: -14, ip: 14 },
+  { abduct: 8, flex: -8, mcp: 14 }, { abduct: -8, flex: 8, ip: -14 }, { flex: 12, roll: 12, ip: 14 }];
 
 function neutral(model) {
   return anglesOf(model, HANDSHAPES.relaxed.angles);
