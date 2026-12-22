@@ -215,7 +215,7 @@ test('refitting a sleeve without a new pose neither moves it nor marks the cut',
     figure.setPose({ joints });
     const posed = state();
     for (let again = 0; again < 2; again++) {
-      fit.afterPose(figure.state, {});
+      fit.drape(figure.state, 0);
       // The free arm has come to rest on the clothes since the first fit.
       same(state(), posed, 'the sleeve moved when refitted', 1e-6);
     }

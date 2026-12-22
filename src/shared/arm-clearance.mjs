@@ -1,12 +1,12 @@
 // A free arm hangs from the shoulder and rests against whatever is worn.
 // Balance its weight, the slack in its joints and the contact with the posed
 // clothes. The result depends on the pose alone, never on the frame before.
-import { MathUtils, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
-import { contactSurfaces } from './cloth.mjs';
+import { MathUtils, Matrix3, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { contactSurfaces, wornLevels } from './cloth.mjs';
 
 const { clamp, smoothstep } = MathUtils;
 const profiles = new WeakMap();
-const zero = new Vector3(), X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
+const linear = new Matrix3(), zero = new Vector3(), X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 
 // The undisturbed hang, in radians: the elbow a little behind and away from
 // the ribs, the upper arm rolled in so the slightly bent forearm falls
@@ -143,18 +143,52 @@ function calibrate(skeleton, surfaces) {
   return profile;
 }
 
+// The three stitches of another level around the place each sample was cut from.
+function findTwins(skeleton, { cloth }, level) {
+  const { lod, cut } = wornLevels.get(skeleton), p = new Vector3(), q = new Vector3();
+  const at = (mesh, i, out) => out.fromArray(cut.get(mesh) ?? mesh.geometry.attributes.position.array, 3 * i);
+  return cloth.map(({ mesh, i, end, t }) => {
+    at(mesh, i, p);
+    if (t) p.lerp(at(mesh, end, q), t);
+    let near = [];
+    for (const other of lod[level]) {
+      if (other.material.name !== mesh.material.name || !cut.has(other)) continue;
+      const rest = cut.get(other), now = other.geometry.attributes.position.array;
+      for (let i = 0; i < rest.length; i += 3) {
+        const d = (rest[i] - p.x) ** 2 + (rest[i + 1] - p.y) ** 2 + (rest[i + 2] - p.z) ** 2;
+        if (near.length === 3 && d >= near[2].d) continue;
+        near = [...near, { d, i, cut: rest, now }].sort((a, b) => a.d - b.d).slice(0, 3);
+      }
+    }
+    const total = near.reduce((sum, { d }) => sum + 1 / (d + 1e-6), 0);
+    return near.map(({ d, ...stitch }) => ({ ...stitch, w: 1 / (d + 1e-6) / total }));
+  });
+}
+
 // Coat tails and lined hems take a new shape in each pose. Read the clothes
 // again where the arms may touch them and return the largest move in metres.
+// Where another level took up the pose, the samples move as its cloth does.
 // Only a solve with `posed` set uses them. Motion solvers keep to the fitted
 // shape, so a moment in a walk never depends on the pose set before it.
-export function sampleClothes(skeleton) {
+export function sampleClothes(skeleton, level = 0) {
   const profile = profiles.get(skeleton), p = new Vector3(), q = new Vector3();
   let moved = 0;
-  if (profile) for (const { cloth, posed: { rest } } of [profile.left, profile.right]) {
-    for (const { mesh, i, end, t, k } of cloth) {
-      Mesh.prototype.getVertexPosition.call(mesh, i, p);
-      if (t) p.lerp(Mesh.prototype.getVertexPosition.call(mesh, end, q), t);
-      p.applyMatrix4(mesh.bindMatrix);
+  if (profile) for (const side of [profile.left, profile.right]) {
+    const { cloth, trunk, posed: { rest } } = side, twins = level && (side.twins ??= findTwins(skeleton, side, level));
+    for (let n = 0; n < cloth.length; n++) {
+      const { mesh, i, end, t, k } = cloth[n];
+      if (level) {
+        p.setScalar(0);
+        for (const { cut, now, i, w } of twins[n]) {
+          p.x += w * (now[i] - cut[i]); p.y += w * (now[i + 1] - cut[i + 1]); p.z += w * (now[i + 2] - cut[i + 2]);
+        }
+        p.applyMatrix3(linear.setFromMatrix4(mesh.bindMatrix)).add(q.fromArray(trunk.rest, k));
+      }
+      else {
+        Mesh.prototype.getVertexPosition.call(mesh, i, p);
+        if (t) p.lerp(Mesh.prototype.getVertexPosition.call(mesh, end, q), t);
+        p.applyMatrix4(mesh.bindMatrix);
+      }
       moved = Math.max(moved, Math.abs(p.x - rest[k]), Math.abs(p.y - rest[k + 1]), Math.abs(p.z - rest[k + 2]));
       rest[k] = p.x; rest[k + 1] = p.y; rest[k + 2] = p.z;
     }

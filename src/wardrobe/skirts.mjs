@@ -49,7 +49,7 @@ function skirt(pattern) {
       if (top) pieces.unshift(top);
       return {
         update() { top?.update(); },
-        afterPose(state) { top?.afterPose(state); },
+        drape(state, level) { top?.drape(state, level); },
         dispose() { for (const piece of pieces.reverse()) piece.dispose(); },
       };
     },

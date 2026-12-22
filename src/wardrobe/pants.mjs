@@ -17,19 +17,19 @@ function pantsPattern(spec) {
       const bodies = figure.lod.map(lod => lod.find(m => m.material.name === contract.asset.materials.skin));
       const fit = trouserBlock(figure, bodies[0], spec, share, options.break);
       if (fit.stack) trouserBreak(figure, fit, spec);
-      const shells = bodies.map((body, level) => pantsShell({
+      const shells = bodies.map((body, level) => ({ level, ...pantsShell({
         figure, body, fit, spec, level, simple, own, main, trim, material, paired: hasTop(recipe),
-      }));
+      }) }));
       if (spec.style === 'dinner') {
         const satin = textile('bottom', own, simple, 'satin');
         for (const [level, body] of bodies.entries()) {
-          shells.push(braid({ figure, body, fit, spec, level, simple, own, main, trim, satin }));
+          shells.push({ level, ...braid({ figure, body, fit, spec, level, simple, own, main, trim, satin }) });
         }
       }
       return {
         update() { for (const shell of shells) shell.update(); },
-        afterPose(state) {
-          for (const shell of shells) shell.afterPose(state);
+        drape(state, level) {
+          for (const shell of shells) if (shell.level === level) shell.afterPose(state);
         },
         dispose() { for (const shell of shells) shell.dispose?.(); },
       };

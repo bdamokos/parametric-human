@@ -126,7 +126,12 @@ for (const file of folder ? await readdir(folder) : []) {
     const rest = top.map(m => m.geometry.attributes.position.array.slice());
     const high = { surfaceY: 0, joints: { shoulder_l: { raise: 170 }, shoulder_r: { abduct: 12 } } };
     h.setPose(high);
-    const raised = top.map(m => m.geometry.attributes.position.array.slice());
+    // A level folds its clothes when it is shown.
+    assert.deepEqual(top[1].geometry.attributes.position.array.findIndex((v, k) => v !== rest[1][k]), -1);
+    const raised = top.map((m, i) => {
+      h.setLOD(i);
+      return m.geometry.attributes.position.array.slice();
+    });
     for (const [i, mesh] of top.entries()) {
       h.setLOD(i);
       checkSkin(h.lod[i], 'overhead');
@@ -139,10 +144,13 @@ for (const file of folder ? await readdir(folder) : []) {
       assert.ok(smooth < bending(mesh, patch) * .5, 'crease remains in raised sleeve');
       position.array.set(raised[i]);
     }
-    h.setPose(high);
-    top.forEach((m, i) => assert.deepEqual(m.geometry.attributes.position.array, raised[i]));
-    h.setPose(standing);
-    top.forEach((m, i) => assert.deepEqual(m.geometry.attributes.position.array, rest[i]));
+    for (const [pose, shape] of [[high, raised], [standing, rest]]) {
+      h.setPose(pose);
+      top.forEach((m, i) => {
+        h.setLOD(i);
+        assert.ok(m.geometry.attributes.position.array.every((v, k) => v === shape[i][k]), 'the sleeve took another shape');
+      });
+    }
     h.dispose();
   });
   // Posed subdivision can move new vertices through a sleeve even when
@@ -202,5 +210,6 @@ test('free arms rest in the same place whichever level is on display', t => {
     return ['hand_l', 'hand_r', 'index_03_l'].map(name => figure.bones[name].getWorldPosition(new Vector3()));
   };
   const near = arms(0);
-  arms(1).forEach((p, i) => assert.ok(p.distanceTo(near[i]) < 1e-9, 'the arm moved ' + p.distanceTo(near[i])));
+  // Each level reads its own cloth, which lies within a hair of the other.
+  arms(1).forEach((p, i) => assert.ok(p.distanceTo(near[i]) < .002, 'the arm moved ' + p.distanceTo(near[i])));
 });

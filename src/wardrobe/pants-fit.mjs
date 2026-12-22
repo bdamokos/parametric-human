@@ -7,7 +7,7 @@ const { clamp, lerp, smoothstep } = MathUtils;
 
 // Shade again only the vertices whose faces moved. These panels always have
 // tightly packed xyz attributes, and the others keep their standing normals.
-function shader({ attributes: { position, normal }, index }, ids) {
+export function shader({ attributes: { position, normal }, index }, ids) {
   const p = position.array, n = normal.array, corners = index.array;
   const moving = new Uint8Array(position.count), touched = new Uint8Array(position.count), faces = [], shaded = [];
   for (const i of ids) moving[i] = 1;

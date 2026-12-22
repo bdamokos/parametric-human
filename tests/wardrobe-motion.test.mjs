@@ -242,7 +242,11 @@ test('changing LOD leaves no displacement on the hidden clothing', t => {
   figure.setPose({ joints: { knee_r: { flex: 105 } } });
   // Exclude the shoes, which share a mesh between both levels.
   const tiers = [0, 1].map(level => buffers(figure, level).filter(a => !buffers(figure, 1 - level).includes(a)));
-  const still = tiers.map(snapshot);
+  // A level takes up the pose when it is shown for the first time.
+  const still = tiers.map((tier, level) => {
+    figure.setLOD(level);
+    return snapshot(tier);
+  });
   for (const i of [0, 1, 0]) {
     figure.setLOD(i);
     motion.step(1 / 60);

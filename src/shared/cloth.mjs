@@ -138,12 +138,15 @@ export const motionStates = new WeakMap();
 // Skeleton-only solvers can measure the worn surfaces on an assembled
 // character. Keep the LOD0 list by reference as patterns are installed.
 export const contactSurfaces = new WeakMap();
+// All levels with the clothes as they were cut, by skeleton.
+export const wornLevels = new WeakMap();
 
 export function registerMotion(figure) {
   const panels = [];
   const state = { panels, controls: {}, owner: null, layers: layerContact(figure, panels) };
   motionStates.set(figure, state);
   contactSurfaces.set(figure.skeleton, figure.lod[0]);
+  wornLevels.set(figure.skeleton, { lod: figure.lod, cut: state.layers.cut });
   return {
     restore() {
       state.owner?.restore();
@@ -153,6 +156,7 @@ export function registerMotion(figure) {
     settle(level) {
       state.owner?.restore();
       state.layers.settle(level);
+      return level;
     },
     // Another level takes up the contact, and the motion if there is any.
     show(level) {
@@ -175,6 +179,7 @@ export function registerMotion(figure) {
       state.panels.length = 0;
       motionStates.delete(figure);
       contactSurfaces.delete(figure.skeleton);
+      wornLevels.delete(figure.skeleton);
     },
   };
 }
