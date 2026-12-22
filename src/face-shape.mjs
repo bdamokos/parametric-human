@@ -70,7 +70,8 @@ function fields(value, { tip, base, root, lower, parting, chin }, eye) {
     k = near([17, 12, 30], wide, y, z, eye.y - .029, eye.z - .012, .05);
     dx += 3.6 * v('cheekbones') * k * side;
     dz += 2 * v('cheekbones') * k;
-    k = near([14, 14, 26], wide, y, z, parting[1] + .010, parting[2] - .026, .042);
+    // Cheeks fill or hollow beside the mouth. Its corners stay on the teeth.
+    k = near([14, 14, 26], wide, y, z, parting[1] + .010, parting[2] - .026, .042) * MathUtils.smoothstep(wide, .024, .042);
     dx += 3.6 * v('cheeks') * k * side;
     dz += 2.4 * v('cheeks') * k;
 
