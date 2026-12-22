@@ -21,7 +21,7 @@ const bodies = new WeakMap(), cell = 30;
 function body(figure, fit) {
   if (bodies.has(fit)) return bodies.get(fit);
   const cells = new Map();
-  const slot = (x, y, z) => ((Math.floor(x / cell) + 64) * 128 + Math.floor(y / cell) + 64) * 128 + Math.floor(z / cell) + 64;
+  const slot = (x, y, z) => ((x + 128) * 256 + y + 128) * 256 + z + 128, faces = new Map(), patch = 10;
   for (const mesh of figure.lod[0]) {
     const bare = mesh.material.name === contract.asset.materials.skin;
     if (!bare && !(mesh.isSkinnedMesh && mesh.material.name.startsWith('Garment_'))) continue;
@@ -31,18 +31,26 @@ function body(figure, fit) {
       const [a, b, c] = [at(index[k]), at(index[k + 1]), at(index[k + 2])];
       if (a.y < -480 || abs(a.x) > 250) continue;
       const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
-      const centre = a.clone().add(b).add(c).divideScalar(3), face = new Triangle(a, b, c);
+      const centre = a.clone().add(b).add(c).divideScalar(3);
       for (const p of [a, b, c, centre, a.clone().lerp(b, .5), b.clone().lerp(c, .5), c.clone().lerp(a, .5)]) {
-        const key = slot(p.x, p.y, p.z);
+        const key = slot(...p.toArray().map(value => Math.floor(value / cell)));
         if (!cells.has(key)) cells.set(key, []);
-        cells.get(key).push({ p, n, bare, face });
+        cells.get(key).push({ p, n, bare });
+      }
+      if (!bare) continue;
+      const [low, high] = ['min', 'max'].map(end => ['x', 'y', 'z'].map(axis => Math.floor(Math[end](a[axis], b[axis], c[axis]) / patch)));
+      const entry = { face: new Triangle(a, b, c), n, query: 0 };
+      for (let x = low[0]; x <= high[0]; x++) for (let y = low[1]; y <= high[1]; y++) for (let z = low[2]; z <= high[2]; z++) {
+        const key = slot(x, y, z);
+        if (!faces.has(key)) faces.set(key, []);
+        faces.get(key).push(entry);
       }
     }
   }
   function near(p, reach, visit) {
     const span = Math.ceil(reach / cell) * cell;
     for (let x = p.x - span; x <= p.x + span; x += cell) for (let y = p.y - span; y <= p.y + span; y += cell) {
-      for (let z = p.z - span; z <= p.z + span; z += cell) for (const sample of cells.get(slot(x, y, z)) ?? []) visit(sample);
+      for (let z = p.z - span; z <= p.z + span; z += cell) for (const sample of cells.get(slot(Math.floor(x / cell), Math.floor(y / cell), Math.floor(z / cell))) ?? []) visit(sample);
     }
   }
   function nearest(p, reach, bare) {
@@ -55,19 +63,28 @@ function body(figure, fit) {
   }
   // The point of the bare skin closest to p and the direction off the skin
   // there. The scalp is coarse, so measure to its triangles, not to samples.
+  // Cards ask for many of these, so look outwards from p cell by cell.
+  const q = v(), found = v();
+  let query = 0;
   function foot(p) {
-    const first = nearest(p, 30, true);
-    if (!first) return null;
-    const limit = (first.p.distanceTo(p) + 14) ** 2, seen = new Set(), q = v();
-    let best = first.p, n = first.n, least = Infinity;
-    near(p, 30, sample => {
-      if (!sample.bare || seen.has(sample.face) || sample.p.distanceToSquared(p) > limit) return;
-      seen.add(sample.face);
-      const distance = sample.face.closestPointToPoint(p, q).distanceToSquared(p);
-      if (distance < least) [best, n, least] = [q.clone(), sample.n, distance];
-    });
-    const away = p.clone().sub(best);
-    return { q: best, n: away.dot(n) > .05 ? away.normalize() : n };
+    const [x, y, z] = [p.x, p.y, p.z].map(value => Math.floor(value / patch));
+    let near = null, least = 30 * 30;
+    query++;
+    for (let ring = 0; ring <= 30 / patch; ring++) {
+      for (let i = -ring; i <= ring; i++) for (let j = -ring; j <= ring; j++) {
+        const step = Math.max(abs(i), abs(j)) === ring ? 1 : 2 * ring;
+        for (let k = -ring; k <= ring; k += step) for (const entry of faces.get(slot(x + i, y + j, z + k)) ?? []) {
+          if (entry.query === query) continue;
+          entry.query = query;
+          const distance = entry.face.closestPointToPoint(p, q).distanceToSquared(p);
+          if (distance < least) [near, least] = [entry, distance], found.copy(q);
+        }
+      }
+      if (least <= (ring * patch) ** 2) break;
+    }
+    if (!near) return null;
+    const away = p.clone().sub(found);
+    return { q: found.clone(), n: away.dot(near.n) > .05 ? away.normalize() : near.n };
   }
   // Move a point out to `room` millimetres over the skin or cloth nearest to it.
   function clear(p, room) {
