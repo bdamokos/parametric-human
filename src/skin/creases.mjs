@@ -10,8 +10,8 @@ import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBA
 import { bell, chartAt, random, smooth, UNIT, uvAt, WINDOW } from './chart.mjs';
 
 const { abs, cos, exp, floor, hypot, max, min, PI, sin } = Math;
-export const DEEP = .8;    // millimetres that a full scale height stands for
-const SLOPE = 1.6;         // steepest slope the map can hold
+export const DEEP = 1.2;   // millimetres that a full scale height stands for
+const SLOPE = 2;           // steepest slope the map can hold
 const METRES = UNIT / 1000 / .3; // metres to one unit of UV
 
 const across = 0, down = 1;
@@ -24,14 +24,14 @@ function anatomy() {
     if (both) lines.push({ layer, depth, width, points: points.map(([s, y]) => [-s, y]), wander, ends, broken });
   };
   // Forehead. Each line is one long shallow wing over either brow.
-  for (const [y, depth, reach] of [[.242, .5, .15], [.202, .62, .165], [.163, .5, .15], [.127, .28, .11]]) {
-    line(across, depth, 1.25, [[-reach, y + .016], [-.1, y - .004], [-.05, y - .002], [0, y + .008], [.05, y - .002], [.1, y - .004], [reach, y + .016]],
-      { both: false, ends: [.16, .16], broken: .35 });
+  for (const [y, depth, reach] of [[.242, .7, .15], [.202, .95, .165], [.163, .75, .15], [.127, .4, .11]]) {
+    line(across, depth, 1.5, [[-reach, y + .016], [-.1, y - .004], [-.05, y - .002], [0, y + .008], [.05, y - .002], [.1, y - .004], [reach, y + .016]],
+      { both: false, ends: [.16, .16], broken: .3 });
   }
   for (const y of [.222, .183, .145]) line(across, .17, .7, [[.015, y], [.06, y - .006], [.12, y]], { broken: .8, wander: 1.6 });
   // Frown: two upright lines at the heads of the brows, finer ones beside them.
-  line(down, .85, 1.35, [[.026, .33], [.0265, .295], [.029, .262], [.036, .232]], { ends: [.25, .45] });
-  line(down, .32, .8, [[.045, .3], [.049, .275], [.056, .25]]);
+  line(down, 1.15, 1.6, [[.0225, .325], [.0215, .295], [.0225, .262], [.028, .232]], { ends: [.25, .45] });
+  line(down, .32, .8, [[.036, .3], [.039, .275], [.046, .25]]);
   line(down, .22, .7, [[.006, .31], [.007, .28], [.005, .25]], { both: false });
   // Root of the nose, and the slanting lines on its sides.
   for (const [y, d] of [[.317, .4], [.335, .42], [.352, .22]]) line(across, d, 1, [[-.03, y - .006], [0, y], [.03, y - .006]], { both: false });
@@ -39,14 +39,14 @@ function anatomy() {
   line(across, .3, .8, [[.02, .368], [.036, .383], [.048, .405]]);
   line(across, .2, .7, [[.024, .392], [.035, .402], [.044, .42]]);
   // Crow's feet fan out from the outer corner of the eye.
-  for (const [angle, from, to, depth, bend] of [[-52, .021, .056, .2, -.35], [-32, .018, .072, .34, -.3], [-13, .016, .085, .46, -.14],
-    [5, .016, .088, .48, .1], [23, .018, .08, .4, .26], [41, .022, .066, .26, .35]]) {
+  for (const [angle, from, to, depth, bend] of [[-52, .021, .056, .24, -.35], [-32, .018, .076, .46, -.3], [-13, .016, .092, .6, -.14],
+    [5, .016, .096, .62, .1], [23, .018, .088, .55, .26], [41, .022, .07, .36, .35]]) {
     const points = [];
     for (let i = 0; i <= 4; i++) {
       const r = from + (to - from) * i / 4, a = angle * PI / 180 + bend * (i / 4) ** 2;
       points.push([.147 + r * cos(a), .347 + .9 * r * sin(a)]);
     }
-    line(across, depth, .85, points, { ends: [.12, .5], wander: 1.3 });
+    line(across, depth, .85, points, { ends: [.12, .5], wander: .8 });
   }
   // Under the eye: folds along the lid, then the long one that ends the socket.
   line(across, .3, .85, [[.08, .366], [.095, .377], [.115, .382], [.138, .375]], { ends: [.2, .3] });
@@ -55,9 +55,9 @@ function anatomy() {
   line(across, .12, .5, [[.125, .387], [.142, .383], [.157, .372]], { wander: 1.5 });
   // Smile: the fold from the wing of the nose past the corner of the mouth, and
   // the brackets that gather outside it.
-  line(down, .95, 1.9, [[.052, .441], [.063, .462], [.074, .498], [.086, .538], [.096, .578], [.099, .608]], { ends: [.12, .35], wander: .5 });
-  line(down, .42, 1.2, [[.112, .515], [.124, .55], [.126, .592], [.118, .625]], { ends: [.35, .4] });
-  line(down, .24, 1, [[.138, .495], [.151, .54], [.152, .59]], { ends: [.4, .4] });
+  line(down, 1, 2.3, [[.052, .441], [.063, .462], [.074, .498], [.086, .538], [.096, .578], [.099, .608]], { ends: [.12, .35], wander: .5 });
+  line(down, .26, 1.4, [[.112, .515], [.124, .55], [.126, .592], [.118, .625]], { ends: [.35, .4] });
+  line(down, .14, 1.2, [[.138, .495], [.151, .54], [.152, .59]], { ends: [.4, .4] });
   line(down, .3, 1.1, [[.078, .604], [.082, .628], [.08, .66]], { ends: [.2, .5] });
   // Fine lines standing round the lips.
   const next = random(47);
@@ -104,7 +104,7 @@ function trace({ points, wander, broken, ends }, next) {
   const total = along;
   return out.map(([x, y, l], i) => {
     const [px, py] = out[max(0, i - 1)], [qx, qy] = out[min(out.length - 1, i + 1)], length = hypot(qx - px, qy - py) || 1;
-    const stray = wander * (.3 * sin(l / 1.9 + phases[0]) + .16 * sin(l / .83 + phases[1]) + .07 * sin(l / .37 + phases[2]));
+    const stray = wander * (.34 * sin(l / 3.1 + phases[0]) + .11 * sin(l / 1.3 + phases[1]) + .03 * sin(l / .5 + phases[2]));
     const t = l / total, end = smooth(0, ends[0], t) * smooth(1, 1 - ends[1], t);
     const wave = .5 + .5 * sin(l / 4.1 + phases[3]) * sin(l / 9.7 + phases[4]);
     return [x - stray * (qy - py) / length, y + stray * (qx - px) / length, end * (1 - broken * wave) * (.86 + .14 * sin(l / 1.3 + phases[5])),

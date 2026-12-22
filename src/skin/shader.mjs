@@ -103,7 +103,7 @@ const relief = `
     vec4 slope = (textureGrad(skinSlopes, face, gx / ${f(WINDOW.size)}, gy / ${f(WINDOW.size)}) * 2.0 - 1.004) * vSkinCrease.xxyy * skinGradient;
     rise += vec2(dot(slope.xy + slope.zw, gx), dot(slope.xy + slope.zw, gy));
     vec2 low = (textureGrad(skinHeights, face, gx / ${f(WINDOW.size)}, gy / ${f(WINDOW.size)}).xy * 2.0 - 1.004) * vSkinCrease.xy;
-    skinCavity = clamp(-${f(DEEP)} * (low.x + low.y) * 1.7, 0.0, 1.0);
+    skinCavity = clamp(-${f(DEEP)} * (low.x + low.y) * 1.5, 0.0, 1.0);
   }
   #ifdef SKIN_FINE
     skinSmooth = skinTurn(-vViewPosition, normal, 0.55 * rise, faceDirection);
@@ -168,7 +168,7 @@ export function skinShader(shader, uniforms, fine) {
   fragment = swap(fragment, '#include <aomap_fragment>', `#include <aomap_fragment>
 {
   // Little light finds its way into a fold, and what does comes back red.
-  vec3 hidden = pow(vec3(1.0 - 0.62 * skinCavity), vec3(0.62, 1.0, 1.12));
+  vec3 hidden = pow(vec3(1.0 - 0.62 * skinCavity), vec3(0.74, 1.0, 1.08));
   reflectedLight.directDiffuse *= hidden; reflectedLight.indirectDiffuse *= hidden;
   reflectedLight.directSpecular *= 1.0 - 0.7 * skinCavity; reflectedLight.indirectSpecular *= 1.0 - 0.7 * skinCavity;
 }`);

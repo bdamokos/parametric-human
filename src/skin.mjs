@@ -57,7 +57,7 @@ export function installSkin(figure, { traits, identity }) {
   const next = random(traits.seed);
   const uniforms = {
     // Where folding begins, where it is complete, and how deep it goes. Older skin gives way sooner.
-    skinGive: { value: new Vector4(.05 - .025 * age, .25 - .09 * age, (.62 + .38 * age) * traits.creases, 0) },
+    skinGive: { value: new Vector4(.04 - .015 * age, .21 - .06 * age, (.78 + .22 * age) * traits.creases, 0) },
     skinBlood: { value: new Vector4(0, 0, 0, 1) },
     // Pigment of a freckle and of a mole, then how uneven pigment and blood lie.
     skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .1 + .05 * tone.melanin, .12) },

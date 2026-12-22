@@ -96,7 +96,7 @@ export function markFields(size = 512) {
     stamp(freckles, size, p, 1.5 * p.r, (d, dx, dy) => (.12 + .88 * p.rank) * smooth(1.15, .35, 1.5 * d + wobble(p.x + dx, p.y + dy)), top);
   }
   for (const p of scatter(4, 31, next => ({ r: (.7 + 1.1 * next() ** 2) * mm, rank: next() }))) {
-    stamp(moles, size, p, 1.4 * p.r, (d, dx, dy) => (.12 + .88 * p.rank) * smooth(1.08, .62, 1.4 * d + .7 * wobble(p.x + dx, p.y + dy)), top);
+    stamp(moles, size, p, 1.4 * p.r, (d, dx, dy) => (.12 + .88 * p.rank) * smooth(1.12, .4, 1.4 * d + 1.1 * wobble(p.x + dx, p.y + dy)), top);
   }
   const a = clouds(size, 9, 41), b = clouds(size, 26, 42), c = clouds(size, 13, 43), e = clouds(size, 40, 44);
   const pigment = a.map((v, o) => .5 + .3 * v + .2 * b[o]), blood = c.map((v, o) => .5 + .28 * v + .22 * e[o]);
@@ -135,5 +135,3 @@ export function marksTile(size = 512) {
   markFields(size).forEach((f, k) => f.forEach((v, o) => data[4 * o + k] = Math.round(255 * max(0, min(1, v)))));
   return marks = tile(data, size);
 }
-// Root mean square slope of both grains, for the gloss once they blur away.
-export const ROUGHNESS = sqrt(.02);
