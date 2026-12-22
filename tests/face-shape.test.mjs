@@ -28,8 +28,8 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
   const base = await loadHuman(join(folder, file)), sex = file.split('_')[0];
   // A person, and the two sets of ends that press hardest on teeth and gums.
   // HUMAN_SWEEP=1 takes eight people and four sets of ends.
-  const sweep = !!process.env.HUMAN_SWEEP, ends = k => ({ face: Object.fromEntries(traits.map((name, i) => [name, (i * (2 * k + 3) + (k >> 1)) % (k + 2) % 2 ? 1 : -1])) });
-  const people = samplePeople({ count: 8, sex, seed: 11 }).map(person => appearanceOf(person)).map(({ face, morphs }) => ({ face, morphs }));
+  const sweep = !!process.env.HUMAN_SWEEP, ends = k => ({ face: Object.fromEntries(traits.map((name, i) => [name, (i * (2 * k + 3) + (k >> 1)) % (k + 2) % 2 ? 1 : -1])), asymmetry: { seed: k, face: 1.6, smile: k % 2 ? 1 : -1 } });
+  const people = samplePeople({ count: 8, sex, seed: 11 }).map(person => appearanceOf(person)).map(({ face, morphs, asymmetry }) => ({ face, morphs, asymmetry }));
   const faces = sweep ? [...people, ...[0, 1, 2, 3].map(ends)] : [people[2], ends(1), ends(3)];
   const glasses = ['aviator', 'cat_eye', 'bold_acetate', 'round_wire'];
 

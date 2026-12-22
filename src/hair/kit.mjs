@@ -589,6 +589,16 @@ export function temple(cards, fit, path, guide, side, width, seed) {
 const generated = new WeakMap();
 export const generatedHair = figure => generated.get(figure) ?? [];
 
+// Comb a finished style to the other side.
+function mirror(part) {
+  for (const { positions, triangles, parting } of [part, part.cards].filter(Boolean)) {
+    for (let i = 0; i < positions.length; i += 3) positions[i] *= -1;
+    for (let i = 0; i < triangles.length; i += 3) [triangles[i], triangles[i + 1]] = [triangles[i + 1], triangles[i]];
+    for (const p of parting ?? []) p.x *= -1;
+  }
+  for (const { points } of part.guides ?? []) for (const p of points) p.x *= -1;
+}
+
 // A hairstyle for the library. `build` lays out one level of detail:
 //   build({ id, crown, lengths, fit, low, detailed, studio, options, figure })
 // `crown` rides on the head socket. Anything added to `lengths` is skinned
@@ -641,6 +651,7 @@ export function defineStyle(id, build, {
           strand[at] = Math.max(strand[at], .6 * smoothstep(d, 1, 7));
         }));
         // Guide chains in the space of the skinned lengths, in metres.
+        if (options.mirror) for (const part of [crown, lengths]) mirror(part);
         const guides = lengths.guides.map(({ points, count }) => points.map(p => {
           p.divideScalar(count);
           if (cover) compress(p, fit, cover);

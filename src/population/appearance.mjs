@@ -1,7 +1,8 @@
 // Face, hair, colouring and clothes for a sampled person. No survey stands behind
 // these: they are plausible choices, made anew for every id and seed.
+import { asymmetryOf, faceOf } from './faces.mjs';
 import { drawLook, lookOf } from './looks.mjs';
-import { createRandom, normalPoint } from './math.mjs';
+import { createRandom } from './math.mjs';
 
 const pick = (list, random) => list[Math.floor(random() * list.length)];
 // One entry of [[share, value], ...] by its share.
@@ -60,28 +61,8 @@ const OUTFITS = {
   ],
 };
 
-// A face of its own: mostly independent traits, tied together a little by a sturdy
-// build of the skull, a long face and a large nose. Both sides of the face differ slightly. One stands for two deviations.
-const SHARED = {
-  sturdy: { jaw_width: .65, chin_width: .5, brow_ridge: .5, chin_projection: .35, cheekbones: .3 },
-  long: { nose_length: .55, chin_height: .55, cheeks: -.35 },
-  nose: { nose_projection: .55, nose_bridge: .5, nose_width: .4, nose_length: .3 },
-  wide: { mouth_width: .5, nose_width: .4, eye_distance: .45, cheekbones: .4 },
-};
-const OWN = ['nose_tilt', 'lips', 'brow_height', 'eye_tilt'], UNEVEN = ['nose_side', 'chin_side', 'mouth_tilt', 'brow_tilt'];
-function faceOf(random) {
-  const normal = () => normalPoint(.003 + .994 * random());
-  const sum = Object.fromEntries(OWN.map(name => [name, 0])), known = { ...sum };
-  for (const traits of Object.values(SHARED)) {
-    const factor = normal();
-    for (const [name, r] of Object.entries(traits)) [sum[name], known[name]] = [(sum[name] ?? 0) + r * factor, (known[name] ?? 0) + r * r];
-  }
-  const face = {};
-  const set = (name, value) => { face[name] = +Math.min(Math.max(value, -1), 1).toFixed(2); };
-  for (const name in sum) set(name, .5 * (sum[name] + Math.sqrt(1 - known[name]) * normal()));
-  for (const name of UNEVEN) set(name, .22 * normal());
-  return face;
-}
+// Most people who part their hair do it on the left. A rough estimate.
+const PARTED_RIGHT = .3;
 
 // How somebody ages next to others of the same years. Skin that lost its
 // firmness early also tends to be lined and thin. Hair goes its own way.
@@ -108,5 +89,8 @@ export function appearanceOf({ id = 0, sex, age, look }, { seed = 1, outfits = O
   if (random() < .45) accessories.push({ id: pick(['dress_watch', 'smart_watch', 'digital_watch'], random), socket: 'wrist_l' });
   if (random() < .5) accessories.push(weigh([[sex === 'male' || age < 40 ? 3 : 1, 'backpack'], [2, 'messenger_bag'], [sex === 'female' ? 3 : 0, 'crossbody_bag']], random));
   if (age > 60 && random() < .25 * between(age, 60, 85)) accessories.push('hearing_aid');
-  return { morphs: { face_narrow: +(.7 * random()).toFixed(2) }, face: faceOf(features), ageing: ageingOf(years), skinHex: pick(colours.skin, random), irisHex: pick(colours.eyes, random), ...!shaved && { hair }, wardrobe, accessories };
+  random(); // held the width of the face
+  const { morphs, face } = faceOf(sex, features), uneven = asymmetryOf(sex, age, features);
+  if (features() < PARTED_RIGHT) hair.mirror = true;
+  return { morphs, face, asymmetry: uneven, ageing: ageingOf(years), skinHex: pick(colours.skin, random), irisHex: pick(colours.eyes, random), ...!shaved && { hair }, wardrobe, accessories };
 }

@@ -4,6 +4,7 @@
 // one more identity target. The eyeballs keep their size and stay in their lids,
 // and the row of teeth is as wide as its mouth.
 import { Float32BufferAttribute, MathUtils, Vector3 } from 'three';
+import { unevenFace } from './asymmetry.mjs';
 import { contract } from './contract.mjs';
 import { addIdentity } from './geometry.mjs';
 import { finite } from './math.mjs';
@@ -40,17 +41,21 @@ function landmarksOf(points, eye) {
 const verticesOf = (points, landmarks) => Object.fromEntries(Object.entries(landmarks).map(([name, p]) => [name, points.indexOf(p)]));
 
 // The displacement of a point, and of a point on the eyeball, in metres.
-function fields(value, { tip, base, root, lower, parting, chin }, eye) {
-  const v = name => value[name] ?? 0;
+function fields(value, uneven, { tip, base, root, lower, parting, chin }, eye) {
+  const v = name => value[name] ?? 0, u = name => uneven?.[name] ?? 0;
   const bell = (d, size) => Math.exp(-.5 * (d / size) ** 2);
   // Largest at `at`, and none on the midline.
   const aside = (x, at) => x / at * Math.exp(.5 * (1 - (x / at) ** 2));
   const near = ([a, b, c], x, y, z, cy, cz, cx = 0) => bell((x - cx) * 1000, a) * bell((y - cy) * 1000, b) * bell((z - cz) * 1000, c);
   const around = (x, y, z) => 1 - MathUtils.smoothstep(Math.hypot(Math.abs(x) - eye.x, y - eye.y, z - eye.z), .017, .032);
   const globe = x => Math.sign(x) * 2.4 * mm * v('eye_distance');
-  // A narrow mouth has a narrow row of teeth behind it.
-  const arch = (x, z) => 2.8 * mm * v('mouth_width') * aside(x, .025) * bell((z - parting[2]) * 1000 + 4, 18);
-  return { globe, arch, move(x, y, z, out) {
+  // A narrow mouth has a narrow row of teeth behind it. It narrows less than a
+  // wide one widens, as the teeth need their room in a smile.
+  const broad = (v('mouth_width') < 0 ? 2.4 : 4.2) * v('mouth_width');
+  // Eyes sit level only on average. The lids go with their eyeball.
+  const level = x => Math.sign(x) * mm * u('eye');
+  const arch = (x, z) => mm * broad * aside(x, .025) * bell((z - parting[2]) * 1000 + 4, 18);
+  return { globe, level, arch, move(x, y, z, out) {
     const side = Math.sign(x), wide = Math.abs(x);
     let dx = 0, dy = 0, dz = 0, k;
 
@@ -66,7 +71,7 @@ function fields(value, { tip, base, root, lower, parting, chin }, eye) {
     dx += 6.5 * v('jaw_width') * aside(x, .05) * near([1e3, 17, 34], 0, y, z, parting[1] - .012, tip[2] - .085);
     dx += 3.8 * v('chin_width') * aside(x, .019) * near([1e3, 11, 24], 0, y, z, chin[1] + .01, lower[2] - .008);
     k = near([32, 14, 34], x, y, z, chin[1] + .002, lower[2] - .015);
-    dy -= 6 * v('chin_height') * k;
+    dy -= 9 * v('chin_height') * k;
     dx += 2 * v('chin_side') * k;
     // The fold under the lower lip stays in front of the gums.
     dz += 5 * v('chin_projection') * near([21, 12, 28], x, y, z, chin[1] + .012, lower[2] - .008) * MathUtils.smoothstep(parting[1] - y, .010, .030);
@@ -84,17 +89,34 @@ function fields(value, { tip, base, root, lower, parting, chin }, eye) {
     // Thin lips lie flat on the teeth, they don't sink into them.
     dz += (v('lips') < 0 ? .4 : 1.5) * v('lips') * k;
     k = near([1e3, 9, 18], 0, y, z, parting[1], parting[2] - .004);
-    dx += 2.8 * v('mouth_width') * aside(x, .025) * k;
+    dx += broad * aside(x, .025) * k;
     dy += .9 * v('mouth_tilt') * aside(x, .025) * k;
 
     k = near([24, 6.5, 28], wide, y, z, eye.y + .021, eye.z + .01, .026);
     dz += 2.4 * v('brow_ridge') * k;
     dy += (2.8 * v('brow_height') + 1.1 * v('brow_tilt') * side) * k;
 
+    // What only one side has. The jaw tilts below the mouth, so the teeth stay straight.
+    if (uneven) {
+      k = near([13, 20, 26], wide, y, z, eye.y - .025, eye.z - .1, .078);
+      dy += side * u('ear') * k;
+      dx += u('flare') * k;
+      dx += u('nostril') * near([5, 6, 12], wide, y, z, base[1] + .006, tip[2] - .014, .015);
+      dy += side * u('wing') * near([7, 7, 14], wide, y, z, base[1] + .005, tip[2] - .012, .014);
+      k = near([18, 16, 30], wide, y, z, eye.y - .034, eye.z - .018, .05);
+      dx += .8 * u('cheek') * k;
+      // One half of the face sits a little behind the other.
+      dz += u('front') * aside(x, .045) * near([1e3, 34, 34], 0, y, z, eye.y - .04, eye.z - .01) * (1 - .8 * around(x, y, z));
+      dx += u('jaw') * near([26, 20, 40], wide, y, z, parting[1] - .022, eye.z - .045, .055);
+      dy += u('cant') * aside(x, .035) * bell((z - parting[2]) * 1000 + 20, 40) * MathUtils.smoothstep(parting[1] - y, .012, .032) * (1 - MathUtils.smoothstep(parting[1] - y, .055, .09));
+      dy += side * u('brow') * near([24, 6.5, 28], wide, y, z, eye.y + .021, eye.z + .01, .026);
+      dy += side * u('fold') * near([13, 3.5, 14], wide, y, z, eye.y + .012, eye.z + .006, eye.x);
+    }
+
     // The eye moves as one piece, and its lids turn about the eyeball.
     const e = around(x, y, z), turn = side * 4 * rad * v('eye_tilt') * e, a = x - side * eye.x, b = y - eye.y;
     dx = dx * mm + globe(x) * e - turn * b;
-    dy = dy * mm + turn * a;
+    dy = dy * mm + level(x) * e + turn * a;
     return out.set(dx, dy, dz * mm);
   } };
 }
@@ -102,14 +124,15 @@ function fields(value, { tip, base, root, lower, parting, chin }, eye) {
 // Add the face to a figure that is still in its bind pose and hasn't been
 // rebound. Returns the metadata with one more identity target, whose weight is
 // one, or null for the face of the base.
-export function applyFace(parts, meta, identity, value, own) {
-  const wanted = value && readFace(value);
-  return wanted ? applyShape(parts, meta, identity, FACE, (landmarks, eye) => fields(wanted, landmarks, eye), own) : null;
+export function applyFace(parts, meta, identity, value, asymmetry, own) {
+  const wanted = value && readFace(value), uneven = asymmetry?.face ? unevenFace(asymmetry) : null;
+  if (!wanted && !uneven) return null;
+  return applyShape(parts, meta, identity, FACE, (landmarks, eye) => fields(wanted ?? {}, uneven, landmarks, eye), own);
 }
 
 // Move a head by smooth fields as the identity target `name`. `build` gets the
-// landmarks of the face and the left eye and returns `{ move, globe, arch, lining }`:
-// the displacement of the skin, of an eyeball and of the inside of the mouth,
+// landmarks of the face and the left eye and returns `{ move, globe, level, arch, lining }`:
+// the displacement of the skin, of an eyeball sideways and up, of the inside of the mouth,
 // and the share of it that skin takes this many millimetres behind the lips.
 export function applyShape({ root, bones, meshes }, meta, identity, name, build, own) {
   root.updateMatrixWorld(true);
@@ -136,14 +159,14 @@ export function applyShape({ root, bones, meshes }, meta, identity, name, build,
   const skin = shaped.find(({ mesh }) => mesh.material.name === contract.asset.materials.skin);
   const faceVertices = meta.faceVertices ?? verticesOf(skin.points, landmarksOf(skin.points, eye));
   const known = Object.fromEntries(Object.entries(faceVertices).map(([name, i]) => [name, skin.points[i]]));
-  const { globe = () => 0, arch = () => 0, lining = () => 1, move } = build(known, eye);
+  const { globe = () => 0, level = () => 0, arch = () => 0, lining = () => 1, move } = build(known, eye);
 
   const d = new Vector3(), n = new Vector3(), step = .0004, slope = [new Vector3(), new Vector3(), new Vector3()], b = new Vector3();
   for (const { mesh, points, active, globe: rigid, inner } of shaped) {
     const { normal } = mesh.geometry.attributes, count = points.length, moved = new Float32Array(3 * count), tilt = new Float32Array(3 * count);
     const { uv1 } = mesh.geometry.attributes, behind = i => uv1 && !inner ? -(chartAt(uv1, i)?.[0] ?? 0) : 0;
     points.forEach(([x, y, z], i) => {
-      if (rigid) moved[3 * i] = globe(x);
+      if (rigid) [moved[3 * i], moved[3 * i + 1]] = [globe(x), level(x)];
       if (inner) moved[3 * i] = arch(x, z);
       if (rigid || inner || y < low || z < back) return;
       const share = lining(Math.max(0, behind(i)));
@@ -171,7 +194,7 @@ export function applyShape({ root, bones, meshes }, meta, identity, name, build,
   return {
     ...meta, landmarks, faceVertices,
     targets: { ...meta.targets, identity: [...meta.targets.identity, name] },
-    jointOffsets: { ...meta.jointOffsets, [name]: { eye_l: [globe(1), 0, 0], eye_r: [globe(-1), 0, 0] } },
+    jointOffsets: { ...meta.jointOffsets, [name]: { eye_l: [globe(1), level(1), 0], eye_r: [globe(-1), level(-1), 0] } },
     statureOffsets: { ...meta.statureOffsets, [name]: 0 },
   };
 }

@@ -188,7 +188,7 @@ What stays out of reach:
 
 ## Hair, skin and faces
 
-`appearanceOf(person, { seed, outfits })` returns the recipe fields for a face, hair, colouring, everyday clothes and accessories. They suit the age and sex. No survey stands behind them. It also draws [`ageing`](ageing.md#individuals), how somebody differs from others of their age, and `fitPerson` adds the `age` itself.
+`appearanceOf(person, { seed, outfits })` returns the recipe fields for a face, hair, colouring, everyday clothes and accessories. They suit the age and sex. Clothes, hair and accessories are our choices. It also draws [`ageing`](ageing.md#individuals), how somebody differs from others of their age, and `fitPerson` adds the `age` itself.
 
 Colouring starts from `person.look`, for example `{ tone: 2, fair: true }`. The sampler draws it from the shares of the population:
 
@@ -205,7 +205,7 @@ definePopulation({ ...countries.BEL, look: { tones: [4, 4, 2, 1, 1], fair: .5 } 
 
 The shares are our own rough estimates for thirteen parts of the world, so that a group looks at home where it is set. Every population is mixed. They say nothing about any person and are no basis for research. Set your own when you know the group.
 
-Faces differ from person to person and do not depend on colouring or population. `face` in a recipe holds up to 21 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends:
+Faces differ from person to person and do not depend on colouring or population. `face` in a recipe holds up to 21 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. For sampled people, the averages and spreads of women and men follow the [NIOSH face survey](#where-the-numbers-come-from): men have longer faces, wider jaws and wider mouths. The traits:
 
 | Part | Traits |
 | --- | --- |
@@ -219,7 +219,29 @@ Faces differ from person to person and do not depend on colouring or population.
 assembleHuman(base, { face: { nose_length: .6, jaw_width: -.4, lips: .3 } });
 ```
 
-Both halves of the face are alike unless a trait ending in `_side` or `_tilt` differs between them: `nose_side`, `chin_side`, `mouth_tilt` and `brow_tilt`. Brows, lashes, lids and eyewear follow the face, and the row of teeth is as wide as the mouth. The range is set by eye, up to 7 mm at the jaw and 2 to 6 mm elsewhere.
+Brows, lashes, lids and eyewear follow the face, and the row of teeth is as wide as the mouth. The range is set by eye, up to 9 mm at the chin and 2 to 6 mm elsewhere.
+
+### Uneven sides
+
+Nobody is the same on both sides. `asymmetry` in a recipe sets how a figure differs, and `appearanceOf` gives every person a small amount of it:
+
+| Field | Range | Positive | Drawn for a person from |
+| --- | --- | --- | --- |
+| `face` | 0 to 2 | One is typical for an adult, two is striking | Grows with age, a little more in men ([Verhoeven 2024](https://doi.org/10.1016/j.jcms.2024.04.003)) |
+| `seed` | any number | Picks the pattern: which eye, ear, cheek, nostril, brow and side of the jaw sits higher, wider or further forward | |
+| `shoulders` | -1 to 1 | The left one is higher, by 25 mm at 1 | Differences of 100 standing students ([IntechOpen 55921](https://www.intechopen.com/chapters/55921)): 4 ± 11 mm for women, -1 ± 13 mm for men |
+| `head` | -1 to 1 | Rests tilted to the left, by 3° at 1 | Our estimate |
+| `smile` | -1 to 1 | Pulls to the left | Our estimate |
+| `stance` | -1 to 1 | Prefers the left leg. Pass it on as `habit` to [`createIdleLife`](life.md) | Our estimate |
+
+```js
+const human = assembleHuman(base, { asymmetry: { seed: 7, face: 1, shoulders: -.3, smile: .4, stance: .5 } });
+const idle = createIdleLife({ seed: 7, legs: measureLegs(human.skeleton), habit: human.recipe.asymmetry.stance });
+```
+
+The shoulders are part of the body, so clothes, straps and reaching hands follow. Legs stay equally long. Traits ending in `_side` or `_tilt` move one part on purpose: `nose_side`, `chin_side`, `mouth_tilt` and `brow_tilt`. `hair: { id: 'side_part', mirror: true }` combs a hairstyle to the other side.
+
+The two halves of a sampled face lie about 0.5 mm apart on average when one is mirrored onto the other. Scans of 600 people gave 0.7 mm, with the noise of the scan included.
 
 ## Where the numbers come from
 
@@ -227,6 +249,7 @@ Both halves of the face are alike unless a trait ending in `_side` or `_tilt` di
 | --- | --- | --- | --- |
 | Stature by birth cohort, country and sex | NCD Risk Factor Collaboration, [eLife 5:e13410](https://doi.org/10.7554/eLife.13410) (2016) | 1,472 measured studies | CC BY 4.0 |
 | Body mass index by age, country and sex, 2024 | NCD Risk Factor Collaboration, Nature 653:510–518 (2026) | Measured studies worldwide | CC BY 4.0 |
+| Length and width of the face, jaw, nose and mouth, distance between the pupils | [NIOSH survey of respirator users](https://nap.nationalacademies.org/resource/11815/Anthrotech_report.pdf), 2003 | 1,453 women and 2,544 men in the United States | Published tables of a US government survey |
 | Ages within a population | [UN World Population Prospects 2024](https://population.un.org/wpp/) | | CC BY 3.0 IGO, stated in the data files |
 | Sitting height, shoulder breadth and upper arm, and how they change with age | [NHANES III](https://wwwn.cdc.gov/nchs/nhanes/nhanes3/), 1988–1994 | US civilians, 20 to 90 | Public use, statistics only |
 | Waist and hips, and how they change with age | [NHANES](https://wwwn.cdc.gov/nchs/nhanes/) 2017–March 2020 and 2021–2023 | US civilians, 20 to 80 and over | Public use, statistics only |

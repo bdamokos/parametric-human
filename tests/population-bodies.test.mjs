@@ -79,7 +79,7 @@ test('dressed people assemble, repeat for a seed and differ from each other', op
     assert.deepEqual(look, appearanceOf(person));
     seen.add(JSON.stringify(look));
     const { recipe } = fitPerson(bases[person.sex], person, { recipe: look }), figure = assembleHuman(bases[person.sex], recipe);
-    assert.equal(recipe.morphs.face_narrow, look.morphs.face_narrow);
+    assert.equal(recipe.morphs.face_narrow ?? 0, look.morphs.face_narrow);
     figure.setPose({ surfaceY: 0 });
     figure.dispose();
   }

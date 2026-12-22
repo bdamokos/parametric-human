@@ -11,6 +11,8 @@ import { X, Y, Z, finite } from './math.mjs';
 export const PROPORTIONS = 'proportions';
 const { segments, range } = contract.proportions;
 const { helpers } = contract.skeleton;
+// The height of one shoulder over the other at the end of the range, in metres.
+const HIGHER = .025;
 
 // { thigh: 1.05, pelvis: { width: 1.1 } } to full factors per segment, or null
 // when every factor is one.
@@ -62,7 +64,7 @@ function stretch(name, factors, at) {
 }
 
 // The map x -> matrix * x + shift of every joint's segment.
-function jointMaps(bones, factors, at) {
+function jointMaps(bones, factors, tilt, at) {
   const maps = new Map(), one = new Matrix3();
   const owner = {};
   for (const [name, { joints }] of Object.entries(segments)) for (const joint of joints) owner[joint] = name;
@@ -86,6 +88,10 @@ function jointMaps(bones, factors, at) {
       if (segments[segment].inherits) matrix = new Matrix3().multiplyMatrices(matrix, parent.matrix);
       map = about(name, matrix, parent);
     }
+    // One shoulder sits higher, with the whole arm.
+    if (tilt && (name === 'clavicle_l' || name === 'clavicle_r')) {
+      map = { matrix: map.matrix, shift: map.shift.clone().add(new Vector3(0, (side === 'l' ? .5 : -.5) * tilt, 0)) };
+    }
     maps.set(name, map);
     for (const child of bone.children) if (child.isBone) visit(child, map);
   };
@@ -103,10 +109,12 @@ function jointMaps(bones, factors, at) {
 
 // Add the proportions to a figure that is still in its bind pose and hasn't
 // been rebound. Returns the metadata with one more identity target, whose
-// weight is one, or null for a figure with neutral proportions.
-export function applyProportions(parts, meta, identity, value, own) {
-  const factors = value && readProportions(value);
-  return factors ? applyJointMaps(parts, meta, identity, PROPORTIONS, at => jointMaps(parts.bones, factors, at), own) : null;
+// weight is one, or null for a figure with neutral proportions. `asymmetry`
+// raises one shoulder and lowers the other.
+export function applyProportions(parts, meta, identity, value, asymmetry, own) {
+  const factors = value && readProportions(value), tilt = HIGHER * (asymmetry?.shoulders ?? 0);
+  if (!factors && !tilt) return null;
+  return applyJointMaps(parts, meta, identity, PROPORTIONS, at => jointMaps(parts.bones, factors ?? {}, tilt, at), own);
 }
 
 // Move joints and the skin they carry as the identity target `target`.

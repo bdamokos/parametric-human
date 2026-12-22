@@ -23,6 +23,7 @@ Pass the original `pose` on every frame to avoid accumulating offsets. `sample` 
 Measure the legs at playback scale, once. The weight then moves from leg to leg at irregular moments: the hips lead out over one leg, the hip over the other one drops and its knee gives. The spine curves back a moment later, so the head stays between the feet and the shoulders slope against the hips. Both soles stay flat on the spot. In between, the body sways as people do on a force plate, each breath lifts the shoulders, and arms that hang freely wander and swing a little. With `legLength` alone the shift is smaller and the knees stay straight. Every `seed` stands in its own way, so give each figure its own.
 
 - `restlessness` sets how often the stance changes. 1 is once every 20 s, the default 1.8 once every 11 s, 8 the most, and 0 keeps one stance. The rate is an animation choice for short shots: people left standing shift sideways only every few minutes.
+- `habit` gives the figure a favourite leg, from −1 (right) to 1 (left). It puts less weight on the other one, or none at the ends of the range. Pass `recipe.asymmetry.stance`; the default 0 favours neither.
 - `fastest: 0.4` leaves out sway and noise above that many hertz for figures in a crowd.
 - Raising an arm moves the hips the other way and turns the chest with it, starting just before the arm, as real bodies do. With a [mixer](#share-the-figure-between-layers), idle motion reads its layers up to 0.14 s ahead for this.
 - Give an arm shoulder, elbow or wrist controls to hold it still. Seated and kneeling arms stay where they rest.
@@ -125,7 +126,7 @@ People never hold quite still and never repeat a movement exactly. These sampler
 | Sampler | Result |
 | --- | --- |
 | `samplePosturalSway(seconds, { seed, amount })` | Sway of the centre of mass, `x` to the left and `z` forward, and of the `pressure` point under the feet, in metres |
-| `sampleStance(seconds, { seed, restlessness })` | `load` from −1 (right leg) to 1 (left leg), and `moving` from 0 to 1 while it changes |
+| `sampleStance(seconds, { seed, restlessness, habit })` | `load` from −1 (right leg) to 1 (left leg), and `moving` from 0 to 1 while it changes |
 | `sampleHandTremor(seconds, { seed, side, load, support })` | Offsets of a hand held in the air: `position` in metres and `rotation` in radians, three axes each. `load` is what it holds in kilograms. `support` from 0 to 1 steadies it. |
 | `sampleGait(step, { seed })` | Fractions by which one step differs in `duration`, `length`, `width` and arm `swing`, and `yaw` of the foot in degrees |
 | `sampleMotorNoise(seconds, { seed, channel, slowest, fastest, fall })` | 1/f noise of unit variance with its `velocity` and `acceleration`, for anything else |
