@@ -775,7 +775,17 @@ export default {
       "fitAid",
       "planAided",
       "evaluateAided",
-      "steadyCycle"
+      "steadyCycle",
+      "planDrive",
+      "readVehicle",
+      "sampleDrive",
+      "samplePath",
+      "fitDriver",
+      "poseDriver",
+      "evaluateDrive",
+      "checkDriver",
+      "findWay",
+      "bodyCapsules"
     ],
     "./node": [
       "parseGLB",

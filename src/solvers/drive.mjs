@@ -337,3 +337,17 @@ export function sampleDrive(plan, time) {
   return { time: t, ...standOn(vehicle, ground, at), axle: { x: at.x, z: at.z }, distance: at.distance, speed: motion.speed(t), turning: motion.turning(t), wheels, control, parts: controlParts(aid, control), ...handsAt(plan, t), press: pressAt(plan.presses, t),
     look: { point: plan.look.point(t), yaw: plan.look.yaw(t), pitch: plan.look.pitch(t) } };
 }
+
+// The way by distance instead of time: the pose of the axle, how sharply the
+// way bends there (1/m, right positive) and which way the vehicle goes, 1 or -1.
+export function samplePath({ motion }, metres) {
+  if (!Number.isFinite(metres)) throw TypeError('Expected a distance in metres');
+  const { path, step } = motion, { n } = path;
+  if (!motion.gone) { motion.gone = new Float64Array(n); for (let i = 1; i < n; i++) motion.gone[i] = motion.gone[i - 1] + Math.abs(path.distance[i] - path.distance[i - 1]); }
+  const { gone } = motion, d = clamp(metres, 0, gone[n - 1]);
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (gone[m] < d) lo = m; else hi = m; }
+  const time = (lo + (gone[hi] > gone[lo] ? (d - gone[lo]) / (gone[hi] - gone[lo]) : 0)) * step, speed = motion.speed(time);
+  const near = Math.abs(speed) > .01 ? time : time + (d < gone[n - 1] ? 1 : -1) * 4 * step, v = motion.speed(near);
+  return { ...motion.at(time), time, distance: d, length: gone[n - 1], direction: Math.sign(v) || 1, curvature: Math.abs(v) > 1e-6 ? motion.turning(near) / v : 0 };
+}

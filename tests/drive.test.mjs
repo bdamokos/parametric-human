@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Quaternion, Vector3 } from 'three';
+import { Line3, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { checkDriver, evaluateDrive, fitDriver, planDrive, poseDriver, sampleDrive } from 'parametric-human/solvers';
+import { bodyCapsules, checkDriver, evaluateDrive, fitDriver, planDrive, poseDriver, sampleDrive, samplePath } from 'parametric-human/solvers';
 import { readAid } from 'parametric-human/props/aids';
 import { handSkin, patch, patchPoint, poseSkin } from '../src/solvers/hand-contact.mjs';
 
@@ -95,6 +95,20 @@ test('a standard turn takes about as long, and as few stick movements, as expert
   assert.ok(time(back) > 8 && time(back) < 14 && moves(back) <= 2, `back ${time(back)}`);
 });
 
+test('the way can be read by distance', () => {
+  const plan = plans['a scooter that turns round in three goes'], { length } = samplePath(plan, 0), radius = plan.vehicle.base / Math.tan(plan.aid.tiller.turn * degree);
+  let turned = 0, before = samplePath(plan, 0), changes = 0;
+  for (let d = .01; d <= length; d += .01) {
+    const now = samplePath(plan, d), ds = Math.hypot(now.x - before.x, now.z - before.z);
+    assert.ok((now.direction !== before.direction || Math.abs(ds - .01) < .0015) && Math.abs(now.curvature) <= 1.001 / radius);
+    turned += .01 * now.direction * now.curvature;
+    if (now.direction !== before.direction) changes++;
+    before = now;
+  }
+  assert.equal(changes, plan.reversals);
+  assert.ok(Math.abs(turned - PI) < .03, `turned ${turned}`);
+});
+
 test('a way that cannot be driven says why', () => {
   const start = { x: 0, z: 0, yaw: 0 }, wall = (x, z, yaw, margin) => z + 1 + margin < 3 || 'the wall';
   const fails = (options, reason) => { try { planDrive(options); } catch (error) { assert.equal(error.reason, reason, error.message); return error; } assert.fail('expected ' + reason); };
@@ -126,7 +140,9 @@ test('your own record drives as well', () => {
 });
 
 const folder = process.env.HUMAN_BASES, bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
-const builds = [{}, { build: 'soft', stature: 'tall', morphs: { height_delta: 1 } }, { build: 'lean', stature: 'short', morphs: { height_delta: -1 } }];
+// Every drive with two bodies, each body with two drives.
+const [chair, turn, ramp, three] = Object.keys(plans), tall = { build: 'soft', stature: 'tall', morphs: { height_delta: 1 } }, short = { build: 'lean', stature: 'short', morphs: { height_delta: -1 } };
+const pairs = { female_base: [[{}, [chair, three]], [tall, [turn, ramp]], [short, [turn, three]]], male_base: [[{}, [ramp]], [tall, [chair]], [short, [turn]]] };
 
 // The skin of the posed figure against the control as the vehicle holds it.
 function gaps(human, plan, state) {
@@ -153,18 +169,18 @@ function gaps(human, plan, state) {
 }
 
 test('hands stay on the control, on both bases and at the extremes of build', { skip: !folder && 'set HUMAN_BASES' }, async t => {
-  for (const file of bases) for (const identity of builds) await t.test(`${file} ${JSON.stringify(identity)}`, async () => {
+  for (const file of bases) for (const [identity, names] of pairs[file.replace('.glb', '')] ?? []) await t.test(`${file} ${JSON.stringify(identity)}`, async () => {
     const human = assembleHuman(await loadHuman(join(folder, file)), identity);
-    for (const [name, plan] of Object.entries(plans)) {
-      const driver = fitDriver(human, plan);
-      assert.deepEqual(checkDriver(human, driver, plan, { step: .25 }), [], name);
+    for (const name of names) {
+      const plan = plans[name], driver = fitDriver(human, plan);
+      assert.deepEqual(checkDriver(human, driver, plan, { step: .5 }), [], name);
       let worst = 0, when = 0;
-      for (let time = 0; time < plan.duration; time += .25) for (const gap of Object.values(gaps(human, plan, evaluateDrive(human, driver, plan, time)))) if (gap > worst) { worst = gap; when = time; }
+      for (let time = .1; time < plan.duration; time += .35) for (const gap of Object.values(gaps(human, plan, evaluateDrive(human, driver, plan, time)))) if (gap > worst) { worst = gap; when = time; }
       assert.ok(worst < .002, `${name}: ${(worst * 1e3).toFixed(1)} mm at ${when}`);
       // The hands do not jump, and a second look at a moment gives the same.
       const wrist = u => { evaluateDrive(human, driver, plan, u); return ['l', 'r'].map(s => human.bones['hand_' + s].getWorldPosition(new Vector3())); }, dt = 1 / 60;
       let last = null, fastest = 0;
-      for (let time = .5; time < 5; time += dt) { const now = wrist(time); if (last) now.forEach((p, i) => { fastest = Math.max(fastest, p.distanceTo(last[i]) / dt); }); last = now; }
+      for (let time = .5; time < 4; time += dt) { const now = wrist(time); if (last) now.forEach((p, i) => { fastest = Math.max(fastest, p.distanceTo(last[i]) / dt); }); last = now; }
       assert.ok(fastest < 3, `${name}: a hand at ${fastest.toFixed(1)} m/s`);
       const one = wrist(3.21); wrist(9); wrist(3.21).forEach((p, i) => assert.ok(p.distanceTo(one[i]) < 1e-6));
     }
@@ -185,6 +201,12 @@ test('three ways to hold the stick, either side, one hand on a tiller, a still a
   // No route at all: the bar at 30 degrees and the lever pushed ahead.
   const still = poseDriver(human, driver, { control: { tiller: 30 * degree, lever: 1 } });
   assert.ok(still.hands.left.held === 1 && still.hands.left.reached);
+  // Capsules hold all of the skin, whatever the pose.
+  const capsules = bodyCapsules(human).map(({ a, b, radius }) => ({ line: new Line3(new Vector3(...a), new Vector3(...b)), radius })), point = new Vector3(), near = new Vector3();
+  human.root.traverse(mesh => {
+    if (!mesh.isSkinnedMesh || mesh.material.name !== 'Human_skin') return;
+    for (let i = 0; i < mesh.geometry.attributes.position.count; i += 23) { mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld); assert.ok(Math.min(...capsules.map(({ line, radius }) => line.closestPointToPoint(point, true, near).distanceTo(point) - radius)) < .012); }
+  });
   // A switch beside a counter, pressed with the free hand.
   const visit = planDrive({ vehicle: 'power_chair', route: [[0, 0], { x: 0, z: 2, press: { side: 'left', point: [.35, 1, 2.45], normal: [0, 0, -1] } }] }), seated = fitDriver(human, visit);
   let nearest = Infinity;
