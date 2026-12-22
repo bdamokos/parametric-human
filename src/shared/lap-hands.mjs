@@ -152,7 +152,7 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
   for (let k = 0; k < 12; k++) {
     const directions = angles.flatMap((angle, i) => [0, 1, 2].map(j => {
       const flex = (j ? angle : Math.min(angle, rests[i])) + (i ? [0, 9, 14][j] : [-4, 6, 14][j]) * DEG + (j === 2 ? tips[i] : 0);
-      const spread = dir * (i ? (i - 2) * .045 : -[.95, .49, .21][j]);
+      const spread = dir * (i ? (i - 2) * .045 : -[.65, .35, .2][j]);
       return [Math.sin(spread) * Math.cos(flex), -Math.sin(flex), Math.cos(spread) * Math.cos(flex)];
     }));
     pointFingers(skeleton, side, directions);
