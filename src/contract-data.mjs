@@ -820,6 +820,7 @@ export default {
       "extractClothColliders",
       "bakeCloth",
       "createGarmentMotion",
+      "prepareClothes",
       "CHANNEL_REGIONS",
       "channelRegion",
       "createChannelMixer",

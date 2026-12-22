@@ -10,7 +10,8 @@ import { anglesOf, handModel } from './shared/hand-model.mjs';
 import { HANDSHAPES } from './shared/hand-library.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
-import { contactSurfaces } from './shared/cloth.mjs';
+import { contactSurfaces, motionStates } from './shared/cloth.mjs';
+import { findLap, restHands } from './shared/lap-hands.mjs';
 import { rhythmFromDirection } from './shared/scapulohumeral.mjs';
 import { groundPose } from './support-fit.mjs';
 
@@ -84,6 +85,17 @@ export function clavicleLift(chest, upperarm) {
   const elevation = Math.acos(MathUtils.clamp(-arm.y, -1, 1)) / DEG;
   const behind = MathUtils.smoothstep(-arm.z, ...clavicle.behind) * (1 - MathUtils.smoothstep(elevation, ...clavicle.high));
   return MathUtils.clamp((elevation - clavicle.start) * clavicle.share, 0, clavicle.max) * (1 - behind);
+}
+
+// How the clavicle turns against the chest under a posed upper arm. axis is
+// its resting direction. It carries the upper blade in this rig, so ease into
+// the blade's upward rotation and posterior roll as the arm passes the head.
+export function collarTurn(chest, upperarm, side, sign, axis) {
+  const direction = DOWN.clone().applyQuaternion(upperarm).applyQuaternion(chest.clone().invert());
+  const overhead = MathUtils.smoothstep(direction.y, .50, .98), rhythm = rhythmFromDirection(direction, side);
+  const roll = rhythm.clavicle.posteriorRoll * .28 * overhead;
+  const upward = MathUtils.lerp(clavicleLift(chest, upperarm), rhythm.scapula.upwardRotation / DEG, .12 * overhead);
+  return chain(rz(sign * upward), turn(axis, -sign * roll));
 }
 
 export function createPoseBridge(figure, options = {}) {
@@ -192,13 +204,13 @@ export function createPoseBridge(figure, options = {}) {
     if (entry.joints?.pelvis) place('pelvis', hips);
 
     // Reserve explicitly controlled limbs for the caller.
-    const standing = contactSurfaces.has(figure.skeleton) && !entry.seat && entry.base !== 'kneel' && entry.base !== 'floor_sit';
+    const upright = contactSurfaces.has(figure.skeleton) && entry.base !== 'kneel' && entry.base !== 'floor_sit';
     const joints = { ...entry.joints }, free = { up: Y.clone().applyQuaternion(world), posed: true };
     for (const [s] of sides) {
       const name = s === 'l' ? 'left' : 'right', idle = !joints['shoulder_' + s] && !joints['elbow_' + s] && !joints['wrist_' + s];
-      free[name] = standing && idle;
-      // Seated and kneeling arms rest at zero controls, so a beat starts there.
-      if (idle && !standing) Object.assign(joints, entry.armOffset?.[name]);
+      free[name] = upright && idle;
+      // Kneeling arms rest at zero controls, so a beat starts there.
+      if (idle && !upright) Object.assign(joints, entry.armOffset?.[name]);
     }
     const { chest, head, ...frames } = bodyFrames(joints);
     sides.forEach(([s, sign], i) => {
@@ -211,28 +223,32 @@ export function createPoseBridge(figure, options = {}) {
     const { bend = 0 } = joints.spine ?? {};
     for (const [name, share] of Object.entries(trunkShares)) place(name, blend(hips, chest, share).premultiply(rz(-1.5 * bend * (1 - share))));
     for (const { side, sign, axis } of collars) {
-      const arm = frames['upperarm_' + side], lift = clavicleLift(chest, arm);
-      const direction = DOWN.clone().applyQuaternion(arm).applyQuaternion(chest.clone().invert());
-      // The clavicle carries the upper blade in this rig. Ease into its
-      // upward rotation and posterior roll as the arm passes the head.
-      const overhead = MathUtils.smoothstep(direction.y, .50, .98);
-      const rhythm = rhythmFromDirection(direction, side);
-      const roll = rhythm.clavicle.posteriorRoll * .28 * overhead;
-      const upward = MathUtils.lerp(lift, rhythm.scapula.upwardRotation / DEG, .12 * overhead);
       const shrug = joints['clavicle_' + side]?.lift ?? 0;
-      place('clavicle_' + side, chain(chest, rz(sign * (upward + shrug)), turn(axis, -sign * roll)));
+      place('clavicle_' + side, chain(chest, rz(sign * shrug), collarTurn(chest, frames['upperarm_' + side], side, sign, axis)));
     }
     for (const [name, frame] of Object.entries(frames)) place(name, frame);
     placeHead(chest, head);
     driveHelpers();
     hanging = null;
     if (free.left || free.right) {
-      hanging = { free, arms: armBones.map(b => b.quaternion.clone()) };
+      hanging = { free, seated: Boolean(entry.seat), offset: entry.armOffset ?? {}, chest, arms: armBones.map(b => b.quaternion.clone()) };
       sampleClothes(figure.skeleton);
       restArms();
     }
     root.updateMatrixWorld(true);
     return { height };
+  }
+
+  // A beat of the hands starts from where they rest.
+  function liftArm(s, { ['shoulder_' + s]: shoulder, ['elbow_' + s]: elbow, ['wrist_' + s]: wrist = {} }) {
+    const { chest } = hanging, sign = s === 'l' ? 1 : -1, facing = world.clone().invert();
+    const [upperarm, lowerarm, hand] = ['upperarm_', 'lowerarm_', 'hand_'].map(name =>
+      facing.clone().multiply(worldRotation(bones[name + s])).multiply(bind[name + s].q.clone().invert()));
+    const up = chain(chest, ball(shoulder, sign), chest.clone().invert(), upperarm);
+    const low = chain(up, rx(-(elbow?.flex ?? 0)), upperarm.clone().invert(), lowerarm);
+    place('upperarm_' + s, up);
+    place('lowerarm_' + s, low);
+    place('hand_' + s, chain(low, rz((wrist.abduct ?? 0) * sign), rx(-(wrist.flex ?? 0)), ry((wrist.twist ?? 0) * sign), lowerarm.clone().invert(), hand));
   }
 
   // Sample the skinned armhole, then follow the corrected swing.
@@ -241,23 +257,38 @@ export function createPoseBridge(figure, options = {}) {
     driveHelpers();
   }
 
-  // The clothes drape once the body is posed. Where that moves them, let the
-  // arms down again on their final shape.
+  // The clothes drape once the body is posed, on the level that drapeClothes
+  // returns. Where that moves them, let the arms down again on their final
+  // shape. Seated, the hands come to rest on the lap where there is one.
   function settleArms(drapeClothes) {
     if (!hanging) return;
-    drapeClothes();
-    if (sampleClothes(figure.skeleton) < 1e-6) return;
+    const level = drapeClothes();
+    if (sampleClothes(figure.skeleton, level) < 1e-6 && !hanging.seated) return;
     armBones.forEach((b, i) => b.quaternion.copy(hanging.arms[i]));
     root.updateMatrixWorld(true);
     driveHelpers();
+    const { free, seated, offset } = hanging;
+    const lap = seated && findLap(figure.skeleton, ['left', 'right'].filter(side => free[side]));
+    if (lap) for (const side of ['left', 'right']) free[side] &&= lap.share[side] < 1;
     restArms();
+    if (lap && (lap.share.left || lap.share.right)) {
+      restHands(figure.skeleton, lap, level, side => offset[side] && liftArm(side[0], offset[side]));
+      driveHelpers();
+    }
     root.updateMatrixWorld(true);
   }
 
   const shared = shareArms(bones, apply, settleArms);
   function setPose(entry, level) {
     const controls = figure.updateControls?.(entry, level);
-    const state = groundPose(figure, shared.apply, entry, options);
+    // The seat bears trousers as it presses them.
+    const worn = entry.seat && motionStates.get(figure);
+    const state = groundPose(figure, worn ? pose => {
+      const applied = shared.apply(pose);
+      worn.sit();
+      return applied;
+    } : shared.apply, entry, options);
+    if (worn) worn.sit(false);
     return { ...state, ...look(entry), ...controls };
   }
   return Object.assign(setPose, { settleArms: shared.settleArms });

@@ -1,9 +1,10 @@
 import { garmentGrain } from './grain.mjs';
 import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
-import { bindGarment, cutGarment, fittedPositions, hideCovered, posedWriter, skinBlender } from '../garment.mjs';
+import { bindGarment, cutGarment, fittedPositions, hideCovered, skinBlender } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
 import { relaxSkirt } from './cloth-settle.mjs';
+import { bareLegs } from './bare-legs.mjs';
 import { armTest, waist } from './patterns.mjs';
 import { panelGrain } from './textiles.mjs';
 
@@ -112,71 +113,6 @@ function legFit(figure, fit) {
   };
 }
 
-// Linear skinning loses volume at a right-angle bend. Sweep the free
-// fabric along the lap and shin, with a tighter turn over the kneecap
-// and a longer bridge across the hollow behind it. Work in mesh space.
-function lapFit(figure, mesh, fit, cloth, wrap) {
-  const { geometry } = mesh, { position, normal } = geometry.attributes;
-  const original = position.array.slice(), normals = normal.array.slice();
-  const local = bone => worldPoint(bone).applyMatrix4(mesh.bindMatrixInverse);
-  function centre(name) {
-    return local(figure.bones[name + '_l']).lerp(local(figure.bones[name + '_r']), .5);
-  }
-  const p = new Vector3(), q = new Vector3();
-  let active = false;
-  return {
-    update() {
-      if (!active) return;
-      position.array.set(original);
-      normal.array.set(normals);
-      position.needsUpdate = normal.needsUpdate = true;
-      active = false;
-    },
-    afterPose({ pose }) {
-      const { joints = {} } = pose;
-      const lift = min(joints.hip_l?.raise ?? 0, joints.hip_r?.raise ?? 0);
-      const flex = min(joints.knee_l?.flex ?? 0, joints.knee_r?.flex ?? 0);
-      const strength = smoothstep(lift, 32, 82) * smoothstep(flex, 35, 83);
-      if (!strength) return;
-      active = true;
-      const knee = centre('calf'), thigh = knee.clone().sub(centre('thigh')).normalize();
-      const shin = centre('foot').sub(knee).normalize();
-      const front = new Vector3(0, thigh.z, -thigh.y), out = new Vector3(0, shin.z, -shin.y);
-      const bisect = front.clone().add(out).divideScalar(max(.43, 1 + thigh.dot(shin)));
-      const write = posedWriter(mesh);
-      for (const { id, d, x, z, flare } of cloth) {
-        const lap = smoothstep(z, -.075, .075);
-        const weight = strength * smoothstep(d, lerp(.156, .063, lap), lerp(.266, .19, lap));
-        if (!weight) continue;
-        const kneeDrop = d - fit.rise - fit.thigh;
-        const relax = smoothstep(kneeDrop, .03, .32);
-        // The narrow bias skirt spends its free overlap rounding the
-        // seated calves. Release the taper on the back of the knee,
-        // where the inside of the bend compresses the most.
-        const release = wrap ? smoothstep(kneeDrop, -.20, -.015) * (1 - smoothstep(z, -.035, .105)) : 0;
-        const depth = z * (1 - .63 * flare / (fit.front + flare) * (1 - relax)) - release * .023;
-        const offset = depth * (depth > 0 ? 1.28 : .56) * (1 - smoothstep(d, .08, .44));
-        const s = d - fit.rise - fit.thigh + offset;
-        const span = .083 + 1.42 * max(0, -depth);
-        p.copy(knee);
-        if (s <= -span) p.addScaledVector(thigh, s).addScaledVector(front, depth);
-        else if (s >= span) p.addScaledVector(shin, s).addScaledVector(out, depth);
-        else {
-          const t = .5 + .5 * s / span, a = (1 - t) ** 2, b = t * t;
-          p.addScaledVector(thigh, -span * a).addScaledVector(front, depth * a)
-            .addScaledVector(bisect, depth * 2 * t * (1 - t))
-            .addScaledVector(shin, span * b).addScaledVector(out, depth * b);
-        }
-        p.x += x * lerp(1 - .84 * flare / (fit.width + flare) * (1 - relax), 1.095, release);
-        if (weight < 1) p.lerp(mesh.getVertexPosition(id, q), 1 - weight);
-        write(id, p, .42);
-      }
-      position.needsUpdate = true;
-      geometry.computeVertexNormals();
-    },
-  };
-}
-
 // Join two circular rows, including the irregular triangulated waist.
 // Both lists run from the back seam through centre front and back again.
 function join(a, b, indices) {
@@ -262,6 +198,8 @@ function hangSkirt(figure, draft, waist, fit, pattern) {
   return { rows, columns, point, edge, details() {} };
 }
 
+const highest = points => points.reduce((y, v, k) => k % 3 === 1 && v > y ? v : y, -Infinity);
+
 export function skirtShell(figure, body, level, material, own, paired, pattern, design, waistRise = 0) {
   const points = fittedPositions(body), arm = armTest(figure, body);
   const fit = measure(figure, points, arm, pattern, waistRise), { belt, length } = fit;
@@ -340,12 +278,17 @@ export function skirtShell(figure, body, level, material, own, paired, pattern, 
   // The sash turns back on itself. Unroll the knot and its ends along
   // their own cutting lines so the grain follows the folds.
   for (const grid of ties) panelGrain(positions, geometry.attributes.uv.array, ...grid);
-  motionPanel(figure, mesh, 'skirt', { fit, cloth, tails, flare: pattern.flare, flared: Boolean(draft.panel) });
   const depth = i => belt - points[3 * i + 1];
   // Keep the legs a little way up inside the opening for low camera angles.
   const opening = length - (wrap ? .19 : .085);
+  let shoes;
+  const bare = bareLegs(body, i => {
+    shoes ??= Math.max(-Infinity, ...figure.lod[level].filter(m => m.material.name === 'Garment_feet').map(m => highest(m.geometry.attributes.position.array)));
+    return depth(i) > fit.rise + fit.thigh - .22 && points[3 * i + 1] > shoes && !arm(i) ? Math.sign(points[3 * i]) : 0;
+  });
+  motionPanel(figure, mesh, 'skirt', { fit, cloth, tails, flare: pattern.flare, flared: Boolean(draft.panel), bare });
   const restore = hideCovered(body, i => !arm(i) && depth(i) > (paired ? -.08 : 0) && depth(i) < opening, {
     tuck: i => clamp(depth(i) * .5, 0, .012),
   });
-  return { ...lapFit(figure, mesh, fit, cloth, wrap), dispose: restore };
+  return { dispose() { bare(0); restore(); } };
 }

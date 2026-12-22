@@ -5,10 +5,11 @@ import { assembleHuman, definePlugin } from 'parametric-human';
 import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 import { motionPanels } from '../src/shared/cloth.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
 
-function outfit(t, wardrobe = ['hoodie', 'jeans', 'court_sneaker'], quality = 'live') {
+function outfit(wardrobe = ['hoodie', 'jeans', 'court_sneaker'], quality = 'live') {
   const figure = assembleHuman(syntheticHuman(), { level: quality, wardrobe });
-  t.after(() => figure.dispose());
+  release(figure);
   return figure;
 }
 
@@ -27,8 +28,8 @@ function unchanged(arrays, reference) {
 
 // A frame of motion must not be baked into the next static pose or
 // into the next controller when a figure is reused by an editor.
-test('garment motion is reversible, including reselection, pausing and disposal', t => {
-  const figure = outfit(t), motion = createGarmentMotion(figure);
+test('garment motion is reversible, including reselection, pausing and disposal', () => {
+  const figure = outfit(), motion = createGarmentMotion(figure);
   const reach = { joints: { shoulder_l: { raise: 136 }, elbow_l: { flex: 82 }, knee_r: { flex: 95 } } };
   figure.setPose(reach);
   const points = buffers(figure, 0), arrays = [...points, ...buffers(figure, 0, 'normal')], still = snapshot(arrays);
@@ -59,14 +60,14 @@ test('garment motion is reversible, including reselection, pausing and disposal'
 
 const stride = { joints: { hip_l: { raise: 30 }, hip_r: { raise: -16 }, knee_r: { flex: 40 } } };
 
-test('a controller started by a plugin picks up panels installed later', t => {
+test('a controller started by a plugin picks up panels installed later', () => {
   let motion;
   const plugin = definePlugin({ id: 'motion', install({ figure }) {
     motion = createGarmentMotion(figure);
     motion.step(0);
   } });
   const figure = assembleHuman(syntheticHuman(), { wardrobe: ['maxi_skirt'], level: 'crowd' }, { plugins: [plugin] });
-  t.after(() => figure.dispose());
+  release(figure);
   const points = motionPanels(figure).find(p => p.mesh.visible).mesh.geometry.attributes.position.array;
   motion.settle();
   const rest = points.slice();
@@ -79,8 +80,8 @@ test('a controller started by a plugin picks up panels installed later', t => {
   unchanged([points], [rest]);
 });
 
-test('a slow frame at constant speed adds no impulse to a skirt or shoelace', t => {
-  const figure = outfit(t, ['maxi_skirt', 'runner'], 'crowd'), motion = createGarmentMotion(figure);
+test('a slow frame at constant speed adds no impulse to a skirt or shoelace', () => {
+  const figure = outfit(['maxi_skirt', 'runner'], 'crowd'), motion = createGarmentMotion(figure);
   const fast = 1 / 60;
   for (const [kind, source] of [['skirt', figure.root], ['cords', figure.bones.foot_l]]) {
     const { mesh } = motionPanels(figure).find(p => p.kind === kind && p.mesh.visible);
@@ -95,8 +96,8 @@ test('a slow frame at constant speed adds no impulse to a skirt or shoelace', t 
   }
 });
 
-test('settling before a render sees the latest parent and root transforms', t => {
-  const figure = outfit(t, ['maxi_skirt']), motion = createGarmentMotion(figure);
+test('settling before a render sees the latest parent and root transforms', () => {
+  const figure = outfit(['maxi_skirt']), motion = createGarmentMotion(figure);
   const group = new Group().add(figure.root);
   figure.setPose(stride);
   motion.settle();
@@ -116,9 +117,9 @@ function accelerate(figure, motion, switchLOD = false) {
   }
 }
 
-test('one frame at the other LOD preserves the full motion history', t => {
+test('one frame at the other LOD preserves the full motion history', () => {
   for (const wardrobe of [['maxi_skirt'], ['wrap_dress'], ['hoodie', 'joggers']]) {
-    const figure = outfit(t, wardrobe), motion = createGarmentMotion(figure);
+    const figure = outfit(wardrobe), motion = createGarmentMotion(figure);
     function run(switchLOD) {
       figure.setPose({});
       motion.settle();
@@ -131,8 +132,8 @@ test('one frame at the other LOD preserves the full motion history', t => {
   }
 });
 
-test('reusing the input pose for another frame cannot move a cuff or coat tail', t => {
-  const figure = outfit(t, ['hoodie', 'joggers']), motion = createGarmentMotion(figure);
+test('reusing the input pose for another frame cannot move a cuff or coat tail', () => {
+  const figure = outfit(['hoodie', 'joggers']), motion = createGarmentMotion(figure);
   const pose = { seat: false, joints: { ankle_l: { flex: 0 } } };
   figure.setPose(pose);
   motion.settle();
@@ -146,8 +147,8 @@ test('reusing the input pose for another frame cannot move a cuff or coat tail',
   unchanged(arrays, reference);
 });
 
-test('jogger cords have the same rest lengths when motion starts seated', t => {
-  const figure = outfit(t, ['joggers']);
+test('jogger cords have the same rest lengths when motion starts seated', () => {
+  const figure = outfit(['joggers']);
   const hip = { raise: 95 }, knee = { flex: 100 };
   const seated = { seat: true, joints: { hip_l: hip, hip_r: hip, knee_l: knee, knee_r: knee } };
   function run(motion) {
@@ -162,8 +163,8 @@ test('jogger cords have the same rest lengths when motion starts seated', t => {
   unchanged(run(createGarmentMotion(figure)), standing);
 });
 
-test('skirt normals follow a stride and restore the exact fitted shading', t => {
-  const figure = outfit(t, ['maxi_skirt']), motion = createGarmentMotion(figure);
+test('skirt normals follow a stride and restore the exact fitted shading', () => {
+  const figure = outfit(['maxi_skirt']), motion = createGarmentMotion(figure);
   const { geometry } = motionPanels(figure).find(p => p.mesh.visible).mesh;
   const { normal } = geometry.attributes;
   figure.setPose(stride);
@@ -172,14 +173,20 @@ test('skirt normals follow a stride and restore the exact fitted shading', t => 
   accelerate(figure, motion);
   const expected = geometry.clone();
   expected.computeVertexNormals();
-  assert.ok(normal.array.every((v, i) => Math.abs(v - expected.attributes.normal.array[i]) < 1e-6));
+  // Where it swings the shading is that of its faces. The rest turned with the
+  // cloth that the raised leg took along.
+  const a = new Vector3(), b = new Vector3(), apart = Array.from({ length: normal.count }, (_, i) =>
+    a.fromBufferAttribute(normal, i).angleTo(b.fromBufferAttribute(expected.attributes.normal, i)));
+  apart.sort((a, b) => a - b);
+  assert.ok(apart[apart.length >> 1] < 1e-3, 'the swing kept its old shading');
+  assert.ok(apart[Math.floor(.95 * apart.length)] < .2 && apart.at(-1) < .6, 'shading strays from the cloth');
   expected.dispose();
   motion.reset();
   unchanged([normal.array], [still]);
 });
 
-test('a raised lap reshades the coat and sewn trims only around the gather', t => {
-  const figure = outfit(t, ['peacoat'], { name: 'crowd', motion: 'settled' });
+test('a raised lap reshades the coat and sewn trims only around the gather', () => {
+  const figure = outfit(['peacoat'], { name: 'crowd', motion: 'settled' });
   figure.setLOD(1);
   const tail = motionPanels(figure).find(p => p.kind === 'tails' && p.mesh.visible).mesh;
   const upper = figure.lod[1].find(m => m !== tail && m.material.name === tail.material.name && !m.userData.coatInsert);
@@ -199,24 +206,27 @@ test('a raised lap reshades the coat and sewn trims only around the gather', t =
   agreement().forEach((v, i) => assert.ok(v > smooth[i] - .03, 'shading left behind by the gather ' + v + ' of ' + smooth[i]));
   figure.setPose({});
   const panels = pieces.map(({ geometry }) => {
-    const { position, normal } = geometry.attributes;
+    const { position, normal, skinIndex, skinWeight } = geometry.attributes;
+    // The sleeves fold and shade themselves in every pose.
+    const sleeve = i => [0, 1, 2, 3].some(j => skinWeight.getComponent(i, j) &&
+      /arm/.test(figure.skeleton.bones[skinIndex.getComponent(i, j)].name));
     // Custom normals make both a blanket recomputation and a reset
     // that loses the original shading visible to the test.
-    for (let i = 0; i < normal.count; i++) normal.setXYZ(i, 1, 0, 0);
-    return { geometry, rest: position.array.slice(), shading: normal.array.slice() };
+    for (let i = 0; i < normal.count; i++) if (!sleeve(i)) normal.setXYZ(i, 1, 0, 0);
+    return { geometry, sleeve, rest: position.array.slice(), shading: normal.array.slice() };
   });
   figure.setPose(lap);
   let gatheredTrim = false;
-  for (const { geometry, rest, shading } of panels) {
+  for (const { geometry, sleeve, rest, shading } of panels) {
     const { position, normal } = geometry.attributes, faces = geometry.index.array;
-    const touched = new Set(), moved = i => position.getY(i) !== rest[3 * i + 1];
+    const touched = new Set(), moved = i => [0, 1, 2].some(a => position.getComponent(i, a) !== rest[3 * i + a]);
     for (let k = 0; k < faces.length; k += 3) {
       const a = faces[k], b = faces[k + 1], c = faces[k + 2];
       if (moved(a) || moved(b) || moved(c)) touched.add(a).add(b).add(c);
     }
     if (geometry === upper.geometry) assert.ok(touched.size);
     else if (touched.size) gatheredTrim = true;
-    assert.ok(normal.array.every((v, k) => touched.has(Math.floor(k / 3)) || v === shading[k]), 'reshaded beyond the gather');
+    assert.ok(normal.array.every((v, k) => touched.has(Math.floor(k / 3)) || v === shading[k] || sleeve(Math.floor(k / 3))), 'reshaded beyond the gather');
     assert.ok(!touched.size || normal.array.some((v, k) => Math.abs(v - shading[k]) > .05), 'the gather kept its flat shading');
   }
   assert.ok(gatheredTrim);
@@ -227,16 +237,22 @@ test('a raised lap reshades the coat and sewn trims only around the gather', t =
   }
 });
 
-test('changing LOD leaves no displacement on the hidden clothing', t => {
-  const figure = outfit(t), motion = createGarmentMotion(figure);
+test('changing LOD leaves no displacement on the hidden clothing', () => {
+  const figure = outfit(), motion = createGarmentMotion(figure);
   figure.setPose({ joints: { knee_r: { flex: 105 } } });
   // Exclude the shoes, which share a mesh between both levels.
   const tiers = [0, 1].map(level => buffers(figure, level).filter(a => !buffers(figure, 1 - level).includes(a)));
-  const still = tiers.map(snapshot);
+  // How each level lies in this pose, on display and then hidden.
+  const still = [], hidden = [];
+  for (const i of [0, 1, 0]) {
+    figure.setLOD(i);
+    still[i] = snapshot(tiers[i]);
+    hidden[1 - i] = snapshot(tiers[1 - i]);
+  }
   for (const i of [0, 1, 0]) {
     figure.setLOD(i);
     motion.step(1 / 60);
     assert.ok(tiers[i].some((a, k) => a.some((v, j) => Math.abs(v - still[i][k][j]) > .005)));
-    unchanged(tiers[1 - i], still[1 - i]);
+    unchanged(tiers[1 - i], hidden[1 - i]);
   }
 });

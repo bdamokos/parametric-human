@@ -1,10 +1,16 @@
 import { MathUtils } from 'three';
 import { createHelperDriver } from '../helpers.mjs';
+import { motionPanels } from '../shared/cloth.mjs';
 import { shade } from './coat-details.mjs';
 import { sewButton } from './coat-lapel-buttons.mjs';
 
 const { smoothstep, lerp } = MathUtils;
 const { abs, sin, PI } = Math;
+
+// The cutaway sewn to this coat.
+export function tailOf({ figure, level, mesh }) {
+  return motionPanels(figure).find(p => p.kind === 'tails' && p.mesh.material.name === mesh.material.name && figure.lod[level].includes(p.mesh));
+}
 
 // The free edges taper back into the fixed roll above the sternum.
 // Express every station in the same paper pattern as the closed chest.
@@ -16,7 +22,8 @@ export function releasePattern(ctx, cut) {
   const { hand, sx, sy, belt, face, panels, forepart, start, buttons, opening, gorge } = cut;
   const wool = [], cotton = [], lips = [];
   function move(i, p, x, y, height, grip = 0) {
-    const target = face(x / sx, y, height);
+    // The last stitch above the waist seam is as low as the coat can be measured.
+    const target = face(x / sx, Math.max(y, .003), height);
     wool.push(i, x - p.x, target.z - p.z, grip);
   }
   for (const { first, end, side } of panels) {
@@ -73,15 +80,35 @@ export function releasePattern(ctx, cut) {
 
   // The return of the button-bearing side sits under the outer wool
   // until the two independent fronts are drawn apart.
-  const facing = ctx.vertexCount(), count = ctx.level ? 22 : 36;
+  const facing = ctx.vertexCount(), count = ctx.level ? 22 : 36, below = .018 / sy;
   ctx.grid(8, count, (u, v) => {
-    const y = .223 * v, x = -hand * (gap(y) + .041 * u);
-    const p = face(x / sx, y, -.015);
+    // It laps over the seam, where the quarter turns away beneath it.
+    const y = lerp(-below, .223, v), x = -hand * (gap(y) + .041 * u);
+    const p = face(x / sx, Math.max(y, .003), -.015);
+    p.y = belt + y * sy;
     const h = lerp(.009, .0014, smoothstep(u, 0, 1)) - (!u ? .0017 : 0);
     move(ctx.vertexCount(), p, x, y, lerp(h, -.003, smoothstep(y, .14, .223)));
     return p;
   }, u => shade(ctx.main, !u ? .62 : 1));
+  hang(ctx, cut, wool);
   return { wool: Float32Array.from(wool), cotton, lips, buttons, hand, facing, createHelperDriver };
+}
+
+// The cutaway is sewn to the forepart column by column. Its stitches at the
+// waist go where the forepart goes, and further down it hangs freely.
+function hang(ctx, { forepart: { first, cols }, belt }, wool) {
+  const { mesh, data: { forepart, quarters } } = tailOf(ctx), { position } = mesh.geometry.attributes;
+  const above = new Map(), own = new Map(), width = cols + 1;
+  for (let j = 0; j < wool.length; j += 4) if (wool[j] >= first && wool[j] <= first + cols) above.set(wool[j] - first, wool.slice(j + 1, j + 4));
+  for (let j = 0; j < quarters.length; j += 4) if (quarters[j] >= forepart.first && quarters[j] <= forepart.first + cols) own.set(quarters[j] - forepart.first, quarters[j + 1]);
+  for (let j = 0; j < quarters.length; j += 4) {
+    const i = quarters[j] - forepart.first, k = i % width;
+    if (i < 0 || i >= width * (forepart.rows + 1)) continue;
+    const down = belt - position.getY(quarters[j]);
+    quarters[j + 1] += (above.get(k)[0] - own.get(k)) * (1 - smoothstep(down, 0, .07));
+    quarters[j + 2] += above.get(k)[1] * (1 - .6 * smoothstep(down, .02, .16));
+    quarters[j + 3] += above.get(k)[2] * (1 - smoothstep(down, 0, .06));
+  }
 }
 
 // Continue the Oxford down to the waistband. The placket and its pearls
@@ -116,7 +143,9 @@ export function shirtExtension(ctx, cut, dye, trim) {
   for (let i = top; i < ctx.vertexCount(); i++) {
     const p = ctx.vertexAt(i), y = (p.y - belt) / sy;
     const tuck = smoothstep(y, throat, end) * (1 - smoothstep(abs(p.x) - sx * opening((y - start) / (gorge - start)), 0, .006));
-    cotton.push(i, .026 - .009 * tuck, folds.get(i) ?? 0, gap(y));
+    // Beside the opening the tail of the shirt stays behind the quarters.
+    const aside = folds.has(i) ? smoothstep(abs(p.x), .056, .064) : 0;
+    cotton.push(i, .026 - .009 * tuck - .014 * aside, folds.get(i) ?? 0, gap(y));
     ctx.lower(i, .026);
   }
   closure.cotton = Float32Array.from(cotton);

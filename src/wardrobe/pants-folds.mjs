@@ -1,3 +1,7 @@
+import { MathUtils } from 'three';
+
+const { smoothstep } = MathUtils;
+
 // Lay a ridge and its compressed return across part of a panel. The
 // height, slope, curvature and width are millimetres. t wraps once per
 // four quarter turns, so an inside fold can cross the inseam.
@@ -29,19 +33,21 @@ export function hipFold(left, t, d) {
     + fold(t, d, 1.88, .61, 4, 19, -11, 17, 3.6);
 }
 
+// The bent knee draws the front smooth. The slack gathers behind it, from
+// one side seam to the other.
+const hollow = t => smoothstep(Math.abs(t > 2 ? t - 4 : t), .45, 1.15);
+
 export function kneeFold(left, t, s) {
-  if (left) return fold(t, s, 1.65, .71, -36, 16, 5, 14, 5.2)
+  const back = hollow(t);
+  if (!back) return 0;
+  return back * (left ? fold(t, s, 1.65, .71, -36, 16, 5, 14, 5.2)
     + fold(t, s, 2.16, .79, 7, -21, -6, 12, 6.1)
     + fold(t, s, 2.36, .51, 41, 12, -9, 15, 3.5)
-    + fold(t, s, .44, .68, 46, -32, -5, 17, 4.8)
     + fold(t, s, 1.12, .48, -3, -28, 8, 13, 3.7)
-    + fold(t, s, -.47, .32, -40, 31, 8, 12, 2.6);
-  return fold(t, s, 2.22, .82, -19, 33, -10, 15, 6.5)
+    : fold(t, s, 2.22, .82, -19, 33, -10, 15, 6.5)
     + fold(t, s, 1.84, .64, 21, -14, 6, 13, 4.7)
     + fold(t, s, 1.31, .49, 55, -32, 7, 18, 3.4)
-    + fold(t, s, -.27, .57, 36, 23, 12, 18, 3.5)
-    + fold(t, s, .81, .48, -1, 21, 7, 14, 3.9)
-    + fold(t, s, 2.6, .39, 65, -12, -6, 12, 2.8);
+    + fold(t, s, 2.6, .39, 65, -12, -6, 12, 2.8));
 }
 
 // One leg catches on the outer edge of the vamp. The other stacks
@@ -77,22 +83,20 @@ export function ankleFold(left, t, h, denim, pressed) {
 // Stiff canvas pulls diagonally from the loaded outseam. The knee dart
 // takes up the slack in front, leaving the excess cloth behind the knee.
 export function cargoFolds(left, t, hip, knee, hem, fitted) {
-  const stack = fitted ? 0 : 1;
+  const stack = fitted ? 0 : 1, back = hollow(t);
   if (left) return fold(t, hip, .27, .61, 8, 41, -11, 19, 3.9)
     + fold(t, hip, -.23, .42, 69, -25, -6, 14, 4.1)
     + fold(t, hip, 1.66, .53, 26, -21, 4, 17, 3.6)
-    + fold(t, knee, 1.89, .94, -15, 25, -9, 15, 6.4)
-    + fold(t, knee, 2.22, .71, 27, -15, 4, 16, 5)
-    + fold(t, knee, -.48, .46, 34, 24, 5, 16, 3.3)
+    + back * fold(t, knee, 1.89, .94, -15, 25, -9, 15, 6.4)
+    + back * fold(t, knee, 2.22, .71, 27, -15, 4, 16, 5)
     + stack * fold(t, hem, -.31, .76, 43, -30, -7, 17, 8.6)
     + stack * fold(t, hem, .54, .69, 72, 9, -18, 19, 6.3)
     + stack * fold(t, hem, 1.82, .81, 33, -17, 4, 18, 3.9);
   return fold(t, hip, -.17, .56, -4, 29, 13, 14, 4.1)
     + fold(t, hip, .21, .49, 56, -22, 8, 20, 3.8)
     + fold(t, hip, 1.97, .68, 13, 31, -8, 18, 4.3)
-    + fold(t, knee, 2.19, .81, -31, -17, -8, 17, 5.2)
-    + fold(t, knee, 1.83, .91, 13, 14, 6, 13, 6.8)
-    + fold(t, knee, .49, .56, 20, -32, 1, 21, 3.6)
+    + back * fold(t, knee, 2.19, .81, -31, -17, -8, 17, 5.2)
+    + back * fold(t, knee, 1.83, .91, 13, 14, 6, 13, 6.8)
     + stack * fold(t, hem, .28, .84, 55, 37, -8, 21, 9.5)
     + stack * fold(t, hem, -.37, .61, 79, -11, -7, 16, 6.3)
     + stack * fold(t, hem, 1.57, .64, 34, 13, -9, 17, 4.2);

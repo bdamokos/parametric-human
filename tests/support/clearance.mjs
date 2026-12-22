@@ -1,5 +1,5 @@
 // Final world-space triangles, including every morph and skin deformation.
-import { Box3, Ray, Vector3 } from 'three';
+import { Box3, Ray, Triangle, Vector3 } from 'three';
 
 // With `passing`, each face and its box are only good during the visit.
 export function eachFace(mesh, visit, passing) {
@@ -73,4 +73,29 @@ export function crossingTest(meshesA, includeA) {
 
 export function firstCrossing(meshesA, meshesB, { includeA, includeB } = {}) {
   return crossingTest(meshesA, includeA)(meshesB, includeB);
+}
+
+// Every place where a mesh of one group passes through one of the other, with
+// how far the shorter end of the crossing edge comes out on the far side.
+export function crossings(meshesA, meshesB) {
+  const cells = new Map(), ray = new Ray(), normal = new Vector3(), found = [];
+  for (const mesh of meshesA) eachFace(mesh, (face, bounds) => eachCell(bounds, key => {
+    if (!cells.has(key)) cells.set(key, new Set());
+    cells.get(key).add(face);
+    face.bounds = bounds;
+  }) && false);
+  for (const mesh of meshesB) eachFace(mesh, (b, box) => {
+    const near = new Set();
+    eachCell(box, key => { for (const face of cells.get(key) ?? []) if (box.intersectsBox(face.bounds)) near.add(face); });
+    for (const a of near) for (const [edges, face] of [[a, b], [b, a]]) for (let i = 0; i < 3; i++) {
+      const start = edges[i], end = edges[(i + 1) % 3], point = new Vector3();
+      ray.origin.copy(start);
+      ray.direction.subVectors(end, start).normalize();
+      if (!ray.intersectTriangle(...face, false, point) || start.distanceToSquared(point) > start.distanceToSquared(end)) continue;
+      Triangle.getNormal(...face, normal);
+      const past = p => Math.abs((p.x - point.x) * normal.x + (p.y - point.y) * normal.y + (p.z - point.z) * normal.z);
+      found.push({ point, depth: Math.min(past(start), past(end)) });
+    }
+  });
+  return found;
 }

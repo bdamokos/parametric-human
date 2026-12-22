@@ -1,6 +1,7 @@
 // Fixed-step XPBD in metres. Callers supply mutable points in one frame,
 // either a skinned panel in figure space or a whole mesh in world space.
 import { Triangle, Vector3 } from 'three';
+import { createHelperDriver } from '../helpers.mjs';
 import { layerContact } from './layers.mjs';
 
 export function finite(v) {
@@ -138,33 +139,116 @@ export const motionStates = new WeakMap();
 // Skeleton-only solvers can measure the worn surfaces on an assembled
 // character. Keep the LOD0 list by reference as patterns are installed.
 export const contactSurfaces = new WeakMap();
+// All levels with the clothes as they were cut, by skeleton.
+export const wornLevels = new WeakMap();
+// A solver that moves the bones can lay the clothes over them as they stand, by
+// skeleton: sit() before it measures the seat, lay() before it places the arms
+// and sleeves() when they are in place.
+export const drapes = new WeakMap();
 
-export function registerMotion(figure) {
-  const panels = [];
-  const state = { panels, controls: {}, owner: null, layers: layerContact(figure, panels) };
+// The level of detail on display.
+const shownLevel = ({ lod }) => +lod[1].some(mesh => mesh.visible && !lod[0].includes(mesh));
+const trunkBone = /^(pelvis|spine|thigh|calf|foot)/, armBone = /^(clavicle|upperarm|lowerarm|hand)/;
+
+export function registerMotion(figure, clothes) {
+  const panels = [], { skeleton } = figure, layers = layerContact(figure, panels);
+  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead };
   motionStates.set(figure, state);
-  contactSurfaces.set(figure.skeleton, figure.lod[0]);
+  contactSurfaces.set(skeleton, figure.lod[0]);
+  wornLevels.set(skeleton, { lod: figure.lod, cut: layers.cut });
+
+  // The built-in clothes fold on the level that is read or displayed. The other
+  // stays as it was cut until it is shown. What hangs from the trunk and the
+  // legs comes first, with the contact between the layers. The sleeves follow
+  // once the arms have come to rest on it.
+  const draped = new Set(), sleeved = new Set(), driveHelpers = createHelperDriver(figure);
+  function drape(level) {
+    if (!draped.has(level)) {
+      draped.add(level);
+      for (const hook of clothes) hook.drape?.(figure.state, level);
+    }
+    layers.settle(level);
+    return level;
+  }
+  function sleeves(level) {
+    if (sleeved.has(level)) return;
+    sleeved.add(level);
+    for (const hook of clothes) hook.sleeves?.hang(level);
+    trunk.note();
+    arms.note();
+  }
+  function release() {
+    for (const level of sleeved) for (const hook of clothes) hook.sleeves?.release(level);
+    sleeved.clear();
+  }
+  function restore() {
+    release();
+    layers.restore();
+    draped.clear();
+  }
+  function lay(level = shownLevel(figure)) {
+    state.owner?.restore();
+    driveHelpers();
+    restore();
+    for (const hook of clothes) if (hook.drape) hook.update?.();
+    return drape(level);
+  }
+  // Whether joints have turned by more than a fifth of a degree since.
+  function watch(name) {
+    const joints = skeleton.bones.filter(bone => name.test(bone.name)), stood = new Float64Array(4 * joints.length);
+    return {
+      note: () => joints.forEach(({ quaternion }, j) => quaternion.toArray(stood, 4 * j)),
+      turned: () => joints.some(({ quaternion: { x, y, z, w } }, j) => Math.abs(x * stood[4 * j] + y * stood[4 * j + 1]
+        + z * stood[4 * j + 2] + w * stood[4 * j + 3]) < 1 - 1.5e-6),
+    };
+  }
+  const trunk = watch(trunkBone), arms = watch(armBone);
+  // A solver can move the bones after the pose. Bring the clothes up to date.
+  function follow(level) {
+    driveHelpers();
+    if (!sleeved.has(level) || trunk.turned()) lay(level);
+    else if (arms.turned()) release();
+    sleeves(level);
+  }
+  // Trousers as the seat presses them in this pose, or as they were cut.
+  function sit(pressed = true) {
+    for (const hook of clothes) if (hook.sit) (pressed ? hook.sit : hook.update)();
+  }
+  // Every fold solved at fixed poses, in short steps.
+  function* ahead(level) {
+    for (const { sleeves } of clothes) yield* sleeves?.ahead?.(level) ?? [];
+    for (const hook of clothes) yield* hook.ahead?.(level) ?? [];
+    yield* layers.ahead(level);
+  }
+  drapes.set(skeleton, { lay, sleeves() {
+    driveHelpers();
+    sleeves(shownLevel(figure));
+  }, sit() {
+    state.owner?.restore();
+    driveHelpers();
+    restore();
+    sit();
+  } });
   return {
+    drape,
+    sleeves,
+    // Return every garment to its cut before the next pose.
     restore() {
       state.owner?.restore();
-      state.layers.restore();
+      restore();
     },
-    // Separate the layers once every garment has taken up the pose.
-    settle(level) {
-      state.owner?.restore();
-      state.layers.settle(level);
-    },
-    // Another level takes up the contact, and the motion if there is any.
+    // Another level takes up the pose, and the motion if there is any.
     show(level) {
       const moving = state.owner?.restore();
-      state.layers.settle(level);
+      drape(level);
+      sleeves(level);
       if (moving) state.owner.redraw();
     },
     // Keep only the applied controls the solver needs. The caller can
     // reuse the same pose object, even before a controller is installed.
     pose(applied) {
-      state.layers.prepare();
-      if (!state.panels.length) return;
+      layers.prepare();
+      if (!panels.length) return;
       const { joints, seat } = applied;
       state.controls.seated = Boolean(seat);
       state.controls.ankle_l = joints?.ankle_l?.flex ?? 0;
@@ -172,14 +256,16 @@ export function registerMotion(figure) {
     },
     dispose() {
       state.owner?.dispose();
-      state.panels.length = 0;
+      panels.length = 0;
       motionStates.delete(figure);
-      contactSurfaces.delete(figure.skeleton);
+      for (const map of [contactSurfaces, wornLevels, drapes]) map.delete(skeleton);
     },
   };
 }
 
 export function motionPanel(figure, mesh, kind, data) {
+  // Seat contact looks through a skirt to the legs that carry the weight.
+  if (kind === 'skirt') mesh.userData.hangs = true;
   motionStates.get(figure).panels.push({ mesh, kind, data });
 }
 
