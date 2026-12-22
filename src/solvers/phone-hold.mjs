@@ -43,10 +43,11 @@ export const PHONE_HOLDS = {
 
 const vec = a => new Vector3(...a);
 
-// `half` is half the width, height and depth of the phone as it is held, and
-// `scale` the size of the figure. Returns the wrist from the centre of the
+// `half` is half the width, height and depth of the phone as it is held,
+// `raised` lists boxes that stand out of its back, and `scale` is the size of
+// the figure. Returns the wrist from the centre of the
 // phone, the directions of the hand and its joint angles.
-export function planPhoneHold(skeleton, side, { half, scale, hold }) {
+export function planPhoneHold(skeleton, side, { half, raised = [], scale, hold }) {
   const model = handModel(skeleton, side), skin = handSkin(skeleton, side), s = model.sign < 0 ? 1 : -1;
   const { angles, thumb, spots } = hold, size = model.bind.middle_01.p.length() * scale;
   const [w, h, d] = half;
@@ -60,7 +61,7 @@ export function planPhoneHold(skeleton, side, { half, scale, hold }) {
     return [0, 1, 2].map(k => wrist.getComponent(k) + a * dir.getComponent(k) + b * palm.getComponent(k) + c * across.getComponent(k));
   };
   const toHand = n => own.reduce((sum, o, i) => sum.addScaledVector(o, world[i].dot(n)), new Vector3());
-  const outside = partDistance([{ half }]);
+  const outside = partDistance([{ half }, ...raised]);
   const distance = (P, at) => {
     const near = outside(place(P, at));
     return { gap: (near.gap - gap) / scale, normal: toHand(vec(near.normal)).toArray() };
@@ -69,6 +70,10 @@ export function planPhoneHold(skeleton, side, { half, scale, hold }) {
     const [p, n] = face === 'far' ? [[-w, x * size - h, 0], [-1, 0, 0]]
       : face === 'under' ? [[w - x * size, -h, 0], [0, -1, 0]]
         : [[Math.max(w - x * size, .012 - w), Math.min(y * size - h, h - .012), -d], [0, 0, -1]];
+    // A pad that lands on the camera plate rests on top of it.
+    if (face === 'back') for (const { center: c, half: r } of raised) {
+      if (Math.abs(p[0] - c[0]) < r[0] && Math.abs(p[1] - c[1]) < r[1]) p[2] = Math.min(p[2], -d - r[2]);
+    }
     const normal = vec(n), point = vec(p).addScaledVector(normal, gap);
     return { place: name, normal: toHand(normal), slide: 3, point: toHand(point.sub(wrist)).divideScalar(scale) };
   };

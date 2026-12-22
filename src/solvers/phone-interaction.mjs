@@ -3,6 +3,7 @@ import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { solveHandChain, solveFingerGrasp } from './hand-ik.mjs';
 import { PHONE_HOLDS, planPhoneHold } from './phone-hold.mjs';
 import { reachThumb } from './thumb-reach.mjs';
+import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { createIdleLife } from './idle-life.mjs';
 
 const V = (...xyz) => new Vector3(...xyz);
@@ -36,13 +37,14 @@ function pads(figure) {
     if (!byBone.has(name)) byBone.set(name, []);
     byBone.get(name).push(i);
   }
-  function support(name, normal) {
+  // `rise(p)` tells how far the surface stands out along the normal at a point.
+  function support(name, normal, rise) {
     const p = V(),
       best = V();
     let distance = Infinity;
     for (const i of byBone.get(name) ?? []) {
       mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
-      const d = p.dot(normal);
+      const d = p.dot(normal) - (rise ? rise(p) : 0);
       if (d < distance) {
         distance = d;
         best.copy(p);
@@ -168,21 +170,36 @@ function opposition(base, end, pole, a, b) {
   return [joint.clone().normalize(), line.multiplyScalar(d).sub(joint).normalize()];
 }
 
+// How far the back of the phone stands out at a point: over the camera plate,
+// the lenses and a slope around them, so that a finger slides over the edge.
+function raisedBack(phone, centre, q) {
+  const inverse = q.clone().invert(), p = V(), slope = 0.007;
+  return point => {
+    p.copy(point).sub(centre).applyQuaternion(inverse);
+    let top = 0;
+    for (const [x, y, w, h, rise] of phone.raised) {
+      const out = Math.max(Math.abs(p.x - x) - w / 2, Math.abs(p.y - y) - h / 2);
+      top = Math.max(top, rise * (1 - smoothstep(out, 0.0005, slope)));
+    }
+    return top;
+  };
+}
+
 // Rotate the whole chain about its knuckle so the pad clears the rear glass.
 // Applying the same correction to each link preserves its curl.
 function fitBack(ctx, side, links, names, clearance) {
-  const { figure, axis, centre, depth, support } = ctx;
+  const { figure, axis, centre, depth, support, rise } = ctx;
   const suffix = '_' + side[0],
     s = signOf(side);
   const back = axis(0, 0, -1),
     outward = axis(s, 0, 0),
     hinge = axis(0, s, 0);
   for (const [k, name] of names.entries()) {
-    const pad = support(name + '_03' + suffix, back);
+    const pad = support(name + '_03' + suffix, back, rise);
     const lever = at(figure.bones[name + '_01' + suffix])
       .sub(pad)
       .dot(outward);
-    const gap = pad.sub(centre).dot(back) - depth - clearance;
+    const gap = pad.clone().sub(centre).dot(back) - rise(pad) - depth - clearance;
     const adjust = clamp(gap / Math.max(0.03, lever), -0.35, 0.35);
     for (let j = 0; j < 3; j++) links[3 * k + j].applyAxisAngle(hinge, adjust);
   }
@@ -195,13 +212,23 @@ const palmLength = ({ bones, root }, suffix) =>
 // Which hold suits the phone, and the angles a thumb likes over the glass. The
 // hold is solved once for each hand and phone, and the thumb moves on its own.
 function phoneHold(ctx, side) {
-  const { figure, holds, half, high, depth, both } = ctx;
+  const { figure, holds, half, high, depth, both, landscape, active, phone } = ctx;
   const scale = figure.root.scale.x, size = palmLength(figure, '_' + side[0]);
   const name = both ? 'pair' : 2 * half > 0.95 * size ? 'along' : 'wrap';
-  const key = [side, name, scale, half, high, depth].join();
+  const key = [side, name, scale, landscape && active].join();
   if (!holds.has(key)) {
     const thumb = PHONE_HOLDS[name].thumb.map(MathUtils.degToRad);
-    holds.set(key, { ...planPhoneHold(figure.skeleton, side, { half: [half, high, depth], scale, hold: PHONE_HOLDS[name] }), thumb });
+    // The camera plate and lenses, seen from this side of the phone as it is held.
+    const s = signOf(side),
+      quarter = landscape ? signOf(active) : 0;
+    const raised = phone.raised.map(([x, y, w, h, rise]) => ({
+      center: quarter ? [-s * quarter * y, quarter * x, -depth] : [s * x, y, -depth],
+      half: quarter ? [h / 2, w / 2, rise] : [w / 2, h / 2, rise],
+    }));
+    holds.set(key, {
+      ...planPhoneHold(figure.skeleton, side, { half: [half, high, depth], raised, scale, hold: PHONE_HOLDS[name] }),
+      thumb,
+    });
   }
   return holds.get(key);
 }
@@ -237,25 +264,25 @@ function cradle(ctx, side, goal) {
   return { arm, pad };
 }
 
+// A hand that types with one finger: the index finger reaches out, the others
+// stay folded and the thumb lies beside them. In degrees.
+const POINTING = {
+  thumb: { abduct: 6, flex: 12, roll: 18, mcp: 10, ip: 18 },
+  index: { mcp: 28, pip: 26, dip: 12, spread: 4 },
+  middle: { mcp: 60, pip: 74, dip: 42, spread: 2 },
+  ring: { mcp: 66, pip: 79, dip: 44, spread: -3 },
+  pinky: { mcp: 69, pip: 79, dip: 44, spread: -9 },
+};
+
 function pointFinger(ctx, side, goal) {
   const { figure, axis, support } = ctx;
   const s = signOf(side),
-    { skeleton, bones } = figure,
+    { skeleton } = figure,
     suffix = '_' + side[0];
-  const length = palmLength(figure, suffix);
+  const length = palmLength(figure, suffix),
+    model = handModel(skeleton, side);
   const dir = axis(-s * 0.88, 0.23, -0.53),
     palm = axis(s * 0.22, -0.76, -0.62);
-  const tip = axis(-s * 0.43, 0.08, -1);
-  const fingers = [
-    axis(-s * 0.46, -0.69, 0.55),
-    axis(-s * 0.83, -0.44, -0.13),
-    axis(-s * 0.73, -0.14, -0.47),
-    dir,
-    axis(-s * 0.64, 0.18, -0.74),
-    tip,
-  ];
-  for (let k = 0; k < 3; k++)
-    fingers.push(axis(-s * 0.89, -0.32, -0.33), axis(s * 0.3, -0.82, -0.51), axis(s, -0.44, 0.34));
   const position = goal.point
     .clone()
     .addScaledVector(dir, -1.6 * length)
@@ -263,7 +290,7 @@ function pointFinger(ctx, side, goal) {
   let arm, pad;
   for (let i = 0; i < 6; i++) {
     arm = solveHandChain(skeleton, side, { position, fingerDir: dir, palmNormal: palm }, { spine: false });
-    solveFingerGrasp(skeleton, side, shape(arm, fingers));
+    model.apply(anglesOf(model, POINTING));
     pad = support('index_03' + suffix, goal.normal);
     if (pad.distanceTo(goal.point) < 0.00001) break;
     position.add(goal.point).sub(pad);
@@ -520,6 +547,7 @@ export function createPhoneInteraction(figure, phone, defaults = {}) {
       half: (landscape ? phone.height : phone.width) / 2,
       high: (landscape ? phone.width : phone.height) / 2,
       depth: phone.depth / 2,
+      rise: raisedBack(phone, centre, q),
     };
     const hands = {},
       contacts = {};

@@ -16,7 +16,7 @@ In every digit bone, +Y runs along the bone, a positive turn about +X is flexion
 
 ## Range of motion
 
-Angles are in degrees. 0 is a finger straight in the plane of the palm, or the thumb base as modelled, half way between flat and opposed. `HAND_LIMITS` in [`hand-model.mjs`](../src/shared/hand-model.mjs) holds the numbers, and every solver stays within them.
+Angles are in degrees. 0 is a finger straight in the plane of the palm, or the thumb base as modelled, half way between flat and opposed. `HAND_LIMITS` in [`hand-model.mjs`](../src/shared/hand-model.mjs) holds the numbers. The grasps, handshapes and resting hands stay within them, and so do the hands that hold a phone or type on it. The two camera holds of the phone solver aim at the shutter and the rails first and leave the range in single joints.
 
 | Joint | Range | Measured in adults |
 | --- | --- | --- |
