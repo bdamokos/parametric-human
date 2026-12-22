@@ -80,7 +80,7 @@ function skinField(figure, fit, seed) {
     const a = min(euclideanModulo(angle, tau), tau - euclideanModulo(angle, tau)), k = outline.findIndex(([end]) => a <= end);
     if (k < 1) return outline[k < 0 ? outline.length - 1 : 0][1];
     const [start, y] = outline[k - 1], [end, next] = outline[k], x = (2 * a - front - back) / (back - front + .16);
-    return max(lerp(y, next, smoothstep(a, start, end)), level + (upper + .06 - level) * sqrt(max(0, 1 - x * x)));
+    return max(lerp(y, next, smoothstep(a, start, end)), level + (upper + .072 - level) * sqrt(max(0, 1 - x * x)));
   }
   // A unit direction in the frame of the fit and a height over the skin.
   // Where the skin of the neck slides under a turning head, stand off it.

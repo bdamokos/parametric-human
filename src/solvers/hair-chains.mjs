@@ -570,6 +570,12 @@ export function createChainSolver(chains, {
     for (let a = 0; a < 3 * n && !cut; a += 3) {
       cut = (targets[a] - from[a]) ** 2 + (targets[a + 1] - from[a + 1]) ** 2 + (targets[a + 2] - from[a + 2]) ** 2 > reach;
     }
+    // A cut that takes the whole figure along leaves every contact as it was.
+    let whole = cut;
+    const apart = (a, i, b, j) => Math.hypot(a[i] - b[j], a[i + 1] - b[j + 1], a[i + 2] - b[j + 2]);
+    for (let a = 0; whole && a < capsules.length; a += 3) for (const i of [0, 3 * n - 3]) {
+      whole &&= Math.abs(apart(capsules, a, targets, i) - apart(now, a, from, i)) < 2e-4 * solver.scale;
+    }
     for (let i = 0; cut && i < n; i++) {
       const a = 3 * i, b = 4 * i, x = was[b], y = was[b + 1], z = was[b + 2], w = was[b + 3];
       const qx = turns[b + 3] * -x + turns[b] * w - turns[b + 1] * z + turns[b + 2] * y;
@@ -612,7 +618,7 @@ export function createChainSolver(chains, {
       sweep = 0;
       positions.set(pos);
       start.set(pos);
-      fit(16);
+      if (!whole) fit(16);
       for (let a = 0; a < 3 * n; a++) prev[a] += pos[a] - positions[a];
     }
     report();

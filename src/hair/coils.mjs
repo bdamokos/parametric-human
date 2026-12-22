@@ -395,14 +395,14 @@ function curtain(hair, fit, body, low, random, tip) {
 function behindEars(hair, fit, body, low, random) {
   if (!hair.cards) return;
   for (const side of [-1, 1]) for (let k = 0; k < (low ? 2 : 4); k++) {
-    const turn = side * (low ? 2 + .2 * k : 1.78 + .14 * k), root = place(fit, turn, .8, low ? 13 : 8), from = place(fit, turn, .93, 12), out = side * max(abs(from.x), body.ear + 5 - 5 * k), phase = tau * random();
+    const turn = side * (low ? 2 + .2 * k : 1.78 + .14 * k), root = place(fit, turn, .75, low ? 13 : 9.5), from = place(fit, turn, .93, 13.5), out = side * max(abs(from.x), body.ear + 5 - 5 * k), phase = tau * random();
     // Short of the shoulder, so that they stay clear of it as the head turns.
     const fall = min(100, from.y - body.shoulder - 45);
     const path = new CatmullRomCurve3([root, from.clone().setX(out), v(out, from.y - .35 * fall, from.z - 2), v(out - side * 4, from.y - .7 * fall, from.z - 6), v(out - side * 10, from.y - fall, from.z - 12)]);
     const guide = hair.guide(Math.floor((turn + PI) / tau * 13.999), s => path.getPoint(s)), across = v(-out * .1, 0, side).normalize();
     strip(hair.cards, random, k % 2, Array.from({ length: 9 }, (_, i) => {
       const t = i / 8, centre = path.getPoint(t);
-      return { t, ...laid(body, centre.addScaledVector(across, 2.5 * sin(8 * t + phase)), across.clone().multiplyScalar(low ? 15 : 9), (low ? 20 : 11) + 5 * (1 - t)) };
+      return { t, ...laid(body, centre.addScaledVector(across, 2.5 * sin(8 * t + phase)), across.clone().multiplyScalar((low ? 15 : 9) * (.3 + .7 * smoothstep(t, 0, .2))), (low ? 20 : 11) + 5 * (1 - t)) };
     }), guide);
   }
 }
@@ -627,7 +627,7 @@ function earNap(hair, fit, low, { top = 19, count: full = 400 } = {}) {
     const count = low ? .15 * full : cards.studio ? 1.6 * full : full;
     for (let i = 0; i < count; i++) {
       const z = lerp(-65, 44, (i + random()) / count), angle = Math.atan2(1, z / radii.z);
-      const edge = line(side * angle) * radii.y - 1.6 + .6 * sin(1.3 * z), rear = smoothstep(-z, 35, 65);
+      const edge = line(side * angle) * radii.y - 2.8 + .6 * sin(1.3 * z), rear = smoothstep(-z, 35, 65);
       const depth = ((i % 5) + random()) / 5, y = lerp(edge, top, depth);
       const x = max(...across(y, z).map(a => side * a));
       if (!Number.isFinite(x)) continue;
