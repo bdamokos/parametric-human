@@ -228,10 +228,12 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
   function feet(part, shell, work) {
     const { index } = shell.mesh.geometry, { cut: P } = cuts.get(shell.mesh.geometry), slot = new Int32Array(P.length / 3).fill(-1);
     shell.ids.forEach((i, n) => { slot[i] = n; });
+    // A face over the middle has corners that stay where they are.
+    const still = [], corner = i => slot[i] < 0 ? slot[i] = shell.ids.length + still.push(i) - 1 : slot[i];
     const size = .02, near = .015, cell = v => floor(v / size) + 512, cells = new Map(), face = new Triangle(), p = new Vector3(), q = new Vector3(), best = new Vector3();
     const load = k => { for (const [j, name] of ['a', 'b', 'c'].entries()) face[name].fromArray(P, 3 * index.array[k + j]); };
     for (let k = 0; k < index.array.length; k += 3) {
-      if (slot[index.array[k]] < 0 || slot[index.array[k + 1]] < 0 || slot[index.array[k + 2]] < 0) continue;
+      if (slot[index.array[k]] < 0 && slot[index.array[k + 1]] < 0 && slot[index.array[k + 2]] < 0) continue;
       load(k);
       const [low, high] = [min, max].map(f => ['x', 'y', 'z'].map(a => cell(f(face.a[a], face.b[a], face.c[a]) + (f === min ? -near : near))));
       for (let x = low[0]; x <= high[0]; x++) for (let y = low[1]; y <= high[1]; y++) for (let z = low[2]; z <= high[2]; z++) {
@@ -252,9 +254,9 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       if (found < 0) { on.push(9, 9, 9); corners.push(0, 0, 0); shares.push(0, 0, 0); much.push(0); off.push(0); return; }
       load(found);
       face.getBarycoord(best, q);
-      on.push(best.x, best.y, best.z); corners.push(...[0, 1, 2].map(j => slot[index.array[found + j]])); shares.push(q.x, q.y, q.z); much.push(1 - smoothstep(least, .4 * near, near)); off.push(p.sub(best).dot(face.getNormal(q)));
+      on.push(best.x, best.y, best.z); corners.push(...[0, 1, 2].map(j => corner(index.array[found + j]))); shares.push(q.x, q.y, q.z); much.push(1 - smoothstep(least, .4 * near, near)); off.push(p.sub(best).dot(face.getNormal(q)));
     });
-    return { ...tie(on, new Float64Array(on.length), work), corners, shares, much, off };
+    return { ...tie(on, new Float64Array(on.length), work), corners, shares, much, off, still: pick(P, still), rest: skinned(shell.mesh.geometry.attributes, still) };
   }
   // Where the net puts the stitches tied to it.
   function lay({ ids, starts, near, w, place }, { shape, A, B, N }, out) {
@@ -302,13 +304,16 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
   }
   // The moves of all meshes of a level.
   function bakeAll(parts, ...solved) {
-    const [shell, ...rest] = parts.map(part => bake(part, ...solved));
-    if (!shell) return [];
+    const [top, ...rest] = parts.map(part => bake(part, ...solved));
+    if (!top) return [];
     const face = new Triangle(), up = new Vector3();
     rest.forEach(({ out, own: from }, n) => {
       const { foot } = parts[n + 1];
       if (!foot) return;
-      const { ids, corners, shares, much, off } = foot;
+      const { ids, corners, shares, much, off, still } = foot, shell = { own: new Float64Array(top.own.length + still.length), out: new Float64Array(top.out.length + 2 * still.length) };
+      shell.own.set(top.own);
+      shell.own.set(foot.rest(solved[2], still, new Float64Array(still.length)), top.own.length);
+      shell.out.set(top.out);
       const mix = (from, row, n, c) => shares[3 * n] * from[row * corners[3 * n] + c] + shares[3 * n + 1] * from[row * corners[3 * n + 1] + c] + shares[3 * n + 2] * from[row * corners[3 * n + 2] + c];
       const own = Float64Array.from({ length: 3 * ids.length }, (_, k) => mix(shell.own, 3, ids[floor(k / 3)], k % 3)), smooth = bake(foot, ...solved, own).out;
       ids.forEach((n, v) => { for (let c = 0; c < 3; c++) out[6 * n + c] += much[n] * (mix(shell.out, 6, n, c) - smooth[6 * v + c]); });
@@ -323,7 +328,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
         for (let c = 0; c < 3; c++) out[6 * n + c] += push * up.getComponent(c);
       });
     });
-    return [shell, ...rest].map(({ out }) => out);
+    return [top, ...rest].map(({ out }) => out);
   }
 
   // What one arm moves: vertices of each mesh, and for every solved turn how
