@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, DataTexture, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, packPeople, standClip, unpackPeople, walkClip } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
@@ -106,6 +106,23 @@ test('a picture laid out by a second set of coordinates is read by that set', ()
   const found = share(person.levels[0], red);
   assert.ok(found > .01, String(found));
   human.dispose();
+});
+
+test('hair finer than a texel comes out as its average, so it never glitters', () => {
+  // Light and dark strands a millimetre wide, side by side, with gaps that hold another colour.
+  const wide = 256, tone = [[255, 0, 0, 255], [20, 0, 0, 255], [0, 255, 0, 0]], map = Object.assign(new DataTexture(Uint8Array.from({ length: 4 * wide * wide }, (_, i) => tone[(i >> 2) % wide % 3][i & 3]), wide, wide), { needsUpdate: true });
+  const wig = definePlugin({
+    id: 'wig',
+    install({ addMesh, own }) {
+      for (const size of [.3, .298, .296]) addMesh(new Mesh(own(new BoxGeometry(size, size, size)), own(new MeshStandardMaterial({ name: 'Wig', map, alphaTest: .5, side: DoubleSide }))), { bone: 'head', space: 'template' });
+    },
+  });
+  const human = assembleHuman(syntheticHuman(), {}, { plugins: [wig] }), rgba = texels(bakePerson(human, { levels: small }).levels[0]), reds = [];
+  human.dispose();
+  for (let i = 0; i < rgba.length; i += 4) if (rgba[i] > 30 && rgba[i + 1] < 12 && rgba[i + 2] < 12) reds.push(rgba[i]);
+  // The darkest and lightest tenth hold the undersides and the edges.
+  const [dark, light] = [.1, .9].map(at => reds.sort((a, b) => a - b)[Math.floor(at * reds.length)]);
+  assert.ok(reds.length > 1000 && light - dark < 40, `${reds.length} texels from ${dark} to ${light}`);
 });
 
 test('dark colours keep their tone in the atlas', () => {
