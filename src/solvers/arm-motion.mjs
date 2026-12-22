@@ -53,8 +53,8 @@ function targetsOf(value) {
 // again first, so solving twice changes nothing.
 function createLimbs(r) {
   return sides.map(side => {
-    const arm = r[side[0]], digits = arm.fingers.flatMap(chain => chain?.map(s => s.joint) ?? []);
-    return { side, arm, bones: [arm.clavicle, arm.upper, arm.lower, arm.hand], digits,
+    const arm = r[side[0]], { hinges } = arm.model, digits = hinges.flatMap(h => [h.bone, h.helper]).filter(Boolean);
+    return { side, arm, joints: Object.fromEntries(hinges.map(h => [h.name, h.bone])), bones: [arm.clavicle, arm.upper, arm.lower, arm.hand], digits,
       layers: [arm.clavicle, arm.upper, arm.lower, arm.hand, ...digits].map(b => ({ b, base: q(), last: null })) };
   });
 }
@@ -263,17 +263,17 @@ function createCrew(skeleton, options) {
 
   // Joints, lengths and thickness of an arm as it stands.
   function snapshot({ axes, outline, goals }) {
-    return { axes, outline, arms: limbs.map(({ side, arm }) => {
+    return { axes, outline, arms: limbs.map(({ side, arm, joints }) => {
       const g = goals.find(g => g.side === side);
       const shoulder = point(arm.upper), elbow = point(arm.lower), wrist = point(arm.hand);
       const reach = arm.dir.clone().applyQuaternion(rotation(arm.hand));
       const hinge = new Vector3(0, 1, 0).applyQuaternion(rotation(arm.upper).multiply(arm.upperOffset.clone().invert()));
-      const knuckle = arm.fingers[2]?.[0]?.joint.position.length() ?? 0, hand = reach.multiplyScalar(knuckle * outline.scale);
-      const tips = [[2, 2, .15], [1, 2, .1], [1, 1, 0], [4, 2, .1]].map(([i, k, beyond]) => {
-        const end = arm.fingers[i]?.[k]?.joint;
+      const hand = reach.multiplyScalar(joints.middle_01 ? point(joints.middle_01).distanceTo(wrist) : 0);
+      const tips = [['middle_03', .15], ['index_03', .1], ['index_02', 0], ['pinky_03', .1]].map(([name, beyond]) => {
+        const end = joints[name];
         return end ? point(end).sub(wrist).addScaledVector(hand, beyond) : hand;
       });
-      const [first, final] = [1, 4].map(i => arm.fingers[i]?.[0]?.joint), palm = first && final ? point(first).sub(point(final)).multiplyScalar(.6) : v();
+      const { index_01, pinky_01 } = joints, palm = index_01 && pinky_01 ? point(index_01).sub(point(pinky_01)).multiplyScalar(.6) : v();
       return { side, weight: g?.weight ?? 0, free: smoothstep(g?.weight ?? 0, 0, .3), shoulder, elbow, wrist, hinge,
         a: shoulder.distanceTo(elbow), b: elbow.distanceTo(wrist), hand, tips, palm };
     }) };

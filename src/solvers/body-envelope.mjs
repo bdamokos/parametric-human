@@ -65,16 +65,18 @@ function measure(skeleton, surfaces) {
   for (const s of ['l', 'r']) {
     const [upper, lower, hand, knuckle] = ['upperarm_', 'lowerarm_', 'hand_', 'middle_01_'].map(n => names.includes(n + s) ? bind(n + s) : null);
     limbs[s] = { length: upper.distanceTo(lower) + lower.distanceTo(hand), ends: { upper: [upper, lower], lower: [lower, hand] }, reach: knuckle ? knuckle.distanceTo(hand) : 0,
-      bins: { upper: [[], [], [], [], []], lower: [[], [], [], [], []] }, skin: { upper: [[], [], [], [], []], lower: [[], [], [], [], []] } };
+      sleeve: { upper: [[], [], [], [], []], lower: [[], [], [], [], []] }, skin: { upper: [[], [], [], [], []], lower: [[], [], [], [], []] } };
   }
   for (const mesh of surfaces ?? []) {
     if (mesh.skeleton !== skeleton || !/^(Human_skin|Garment_)/.test(mesh.material.name)) continue;
     const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, body = mesh.material.name.startsWith('Human_skin'), used = new Uint8Array(position.count);
     if (index) for (const i of index.array) used[i] = 1;
-    for (let i = 0; i < position.count; i++) {
-      // Clothes hide the skin below them, which still tells how much they give.
-      const hidden = index && !used[i];
-      if (hidden && !body) continue;
+    // Film detail adds vertices after the original ones. Without them the arms
+    // move the same at every level of detail.
+    const count = mesh.geometry.userData.sourceVertexCount ?? position.count;
+    for (let i = 0; i < count; i++) {
+      // The skin counts below clothes too, where it tells how much they give.
+      if (index && !used[i] && !body) continue;
       let arm = 0, leg = 0, most = 0, main = null, side = null;
       for (let j = 0; j < 4; j++) {
         const b = skinIndex.getComponent(i, j), w = skinWeight.getComponent(i, j), k = part[b];
@@ -85,12 +87,10 @@ function measure(skeleton, surfaces) {
       if (arm > .6 && limbs[side]?.ends[main]) {
         const [a, b] = limbs[side].ends[main], d = b.clone().sub(a), t = p.clone().sub(a).dot(d) / d.lengthSq();
         if (t >= 0 && t < 1) {
-          const i = Math.floor(5 * t), r = p.distanceTo(d.multiplyScalar(t).add(a));
-          if (!hidden) limbs[side].bins[main][i].push(r);
-          if (body) limbs[side].skin[main][i].push(r);
+          limbs[side][body ? 'skin' : 'sleeve'][main][Math.floor(5 * t)].push(p.distanceTo(d.multiplyScalar(t).add(a)));
         }
       }
-      if (hidden || arm > .3 || leg > .5) continue;
+      if (arm > .3 || leg > .5) continue;
       const { row, angle, r } = locate(axis, p, found), k = Math.min(rows - 1, Math.round(row)) * sectors
         + ((Math.round(angle * sectors / (2 * Math.PI)) % sectors) + sectors) % sectors;
       table[k] = Math.max(table[k], r);
@@ -124,9 +124,10 @@ function measure(skeleton, surfaces) {
   }
   const radii = {};
   for (const s of ['l', 'r']) {
-    const { length, bins, skin } = limbs[s];
-    const middle = all => Object.fromEntries(Object.entries(all).map(([k, list]) => [k, list.map((r, i) => r.length > 4 ? r.sort((a, b) => a - b)[r.length >> 1] : bare[k][i] * length)]));
-    radii[s] = { ...middle(bins), hand: .026 * length, skin: middle(skin) };
+    const { length, sleeve, skin } = limbs[s];
+    const each = (all, value) => Object.fromEntries(Object.entries(all).map(([k, list]) => [k, list.map((r, i) => value(r.length > 4 ? r.sort((a, b) => a - b)[r.length >> 1] : 0, k, i))]));
+    const flesh = each(skin, (r, k, i) => r || bare[k][i] * length);
+    radii[s] = { ...each(sleeve, (r, k, i) => Math.max(r, flesh[k][i])), hand: .026 * length, skin: flesh };
   }
   return { rest, owner, starts, rows, table: table.includes(0) ? null : table, radii, inverses: owner.map(i => boneInverses[i]), bones: owner.map(i => bones[i]), scale: 1 };
 }

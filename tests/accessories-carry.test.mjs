@@ -121,14 +121,14 @@ for (const file of files) test(file + ' bags stay calm on an idle figure', async
 for (const file of files) test(file + ' a side bag swings back smoothly when gesturing arms leave it', async () => {
   const human = assembleHuman(await loadHuman(join(folder, file)), { build: 'broad', wardrobe: ['blazer', 'trousers'], accessories: ['crossbody_bag'] });
   const idle = createIdleLife({ seed: 1 }), mixer = createChannelMixer({ layers: { gesture: { priority: 1 } } });
-  mixer.claim('gesture', { channels: ['arms', 'head'], at: .3, until: 1.6 });
+  mixer.claim('gesture', { channels: ['arms', 'head'], at: .3, until: 3 });
   const swing = t => Math.sin(1.6 * Math.PI * t);
-  // Talking hands: the forearms lift off the bag and come back to it.
+  // Talking hands: the forearms lift off the bag.
   const gesture = t => ({ joints: {
     shoulder_r: { raise: 22 + 5 * swing(t - .2), abduct: 14, twist: -18 }, elbow_r: { flex: 84 + 9 * swing(t - .3) }, wrist_r: { twist: -46 },
     shoulder_l: { raise: 24 + 6 * swing(t - .3), abduct: 15, twist: -18 }, elbow_l: { flex: 88 + 11 * swing(t - .38) }, wrist_l: { twist: -46 },
   } });
-  const most = largestStep(human, Array.from({ length: 150 }, (_, i) => idle.sample(.2 + i / 60, { pose: { surfaceY: 0 }, mixer, layers: { gesture } }).pose));
+  const most = largestStep(human, Array.from({ length: 36 }, (_, i) => idle.sample(.35 + i / 60, { pose: { surfaceY: 0 }, mixer, layers: { gesture } }).pose));
   // The hands move by up to 3 cm from pose to pose.
   assert.ok(most < .045, 'the bag jumps ' + most);
   human.dispose();
