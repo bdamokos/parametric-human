@@ -31,7 +31,7 @@ function brassButtons(ctx, grid, front, sx, sy) {
 
 // Work in the same paper pattern as the lapels and chest pockets. Convert
 // the horizontal measurements into grain lines on each changing section.
-export function finish(ctx, style, fit, grid, courses, vent, edge) {
+export function finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
   const { main, trim, level, simple, shoulder, neck, belt } = ctx;
   const over = overlapSide(ctx);
   const { length } = fit, fine = !simple && !level, rows = fine ? 24 : 14;
@@ -55,8 +55,8 @@ export function finish(ctx, style, fit, grid, courses, vent, edge) {
     u => u === .5 ? dye : u < .5 ? main : shade(main, 1.05));
   const end = length / sy;
   const sideEnd = style === 'camp' ? .64 * length : style === 'oxford' ? length - .069
-    : style === 'hoodie' ? length - .04 : length - .008;
-  if (style !== 'blazer' && style !== 'hoodie') {
+    : length - .008;
+  if (!/^(blazer|hoodie|sweater)$/.test(style)) {
     for (const sign of sides) seam(sign * PI / 2, .002, sideEnd, shade(main, .82));
   }
 
@@ -154,5 +154,6 @@ export function finish(ctx, style, fit, grid, courses, vent, edge) {
       button(front(0, belt - d, .0056), .0058, new Color(camp ? '#543b2d' : '#f4ebd6'));
     }
   }
+  trimming?.({ ...ctx, front, grid, length });
   return facing;
 }

@@ -66,10 +66,11 @@ export function upper(spec) {
         // Cut the placket separately for each pattern, omitting the fixed
         // centre zip used by the foundation jacket.
         const yoke = spec.yoke && (p => spec.yoke(p, ctx));
-        const interior = tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend) });
+        const interior = tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend || spec.tucked) });
         const mesh = bindGarment(figure, geometry, material, { lod: level });
-        if (spec.extend) fits[level].push(spec.extend({ ...ctx, mesh, inset: interior }));
-        const details = spec.decorate && sew({ ...ctx, mesh, inset: interior }, spec.decorate);
+        const tail = spec.extend?.({ ...ctx, mesh, inset: interior });
+        if (tail) fits[level].push(tail);
+        const details = spec.decorate && sew({ ...ctx, mesh, inset: interior, tail: tail?.mesh }, spec.decorate);
         if (details) spec.finishDetails?.(details, ctx);
         garmentGrain(figure, mesh, 'bodice');
         if (motion.length) {

@@ -185,6 +185,7 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
     open: smoothstep(d, .083, .161), below: smoothstep(d, thumb + .005, thumb + .033) }));
   const shade = shader(geometry, stitches.map(({ i }) => i)), swings = hipSwings(mesh.skeleton);
   return {
+    mesh,
     update() {
       // The bodice grain is assigned after the extension is installed.
       if (!grainMatched) {
