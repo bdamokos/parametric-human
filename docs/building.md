@@ -5,9 +5,9 @@ Use Node 24 or newer and run `npm ci` in the checkout. The tested Linux setup us
 For textured builds, point `MPFB_ASSETS_DIR` at the extracted [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) directory. It contains `packs/makehuman_system_assets.json`, `skins/`, `eyes/`, `eyebrows/`, `eyelashes/` and `hair/`. With MPFB alone, use `npm run build:bases -- --quality low`.
 
 ```bash
-npm run build:bases          # female and male into build/
-npm run verify:bases         # checks in Blender
-HUMAN_BASES=build npm test   # checks through the runtime
+npm run build:bases                  # female and male into build/
+npm run verify:bases                 # checks in Blender
+npm run test:all -- --bases build    # checks through the runtime
 ```
 
 For a separate MPFB profile, set `BLENDER_USER_EXTENSIONS` and the corresponding Blender profile variables. `--factory-startup` disables MPFB.
@@ -27,7 +27,7 @@ blender --background --python-exit-code 1 --python blender/build_base.py -- \
 | `--variant`, `--stature` | Select a variant by name or native height in metres. Requires a single `--family` |
 | `--extension` | A Python file with builder hooks. May be repeated. |
 
-Each GLB contains both body LODs and occupies about @LOW@ MiB at `low`, 37 MiB at `standard` or @STUDIO@ MiB at `studio`. Use separate `--out` directories to keep several tiers. [Runtime settings](../CONTRACT.md#quality) select the displayed LOD and materials.
+Each GLB contains both body LODs and occupies about 24 MiB at `low`, 37 MiB at `standard` or 55 MiB at `studio`. Use separate `--out` directories to keep several tiers. [Runtime settings](../CONTRACT.md#quality) select the displayed LOD and materials.
 
 ## How it works
 
@@ -48,10 +48,10 @@ Each GLB contains both body LODs and occupies about @LOW@ MiB at `low`, 37 MiB a
 | Hair and clothing | [Hairstyles](hair.md) and [wardrobe pieces](wardrobe.md) | [Hair motion](../tests/hair.test.mjs) and [hem clearance](../tests/wardrobe.test.mjs) |
 | Measured attachments | [Accessories](accessories.md) across all 20 sockets | [Attachment and clearance tests](../tests/accessories.test.mjs) |
 
-`npm test` uses a procedural figure. Set `HUMAN_BASES` to include generated GLBs and `HUMAN_SWEEP=1` for the extended pose and fit tests.
+`npm test` uses a procedural figure and `npm run test:all` includes the generated GLBs. [Testing](testing.md) explains both. Set `HUMAN_SWEEP=1` for the extended pose and fit tests.
 
 ```bash
-HUMAN_BASES=build HUMAN_SWEEP=1 npm test
+HUMAN_SWEEP=1 npm run test:all -- --bases build
 ```
 
 `npm run verify:bases` imports both GLBs into Blender to check skinning, images, UVs and map resolution. It checks that the lids of the base [clear the eyes](optics.md#lids) at both LODs and rejects angles of 90° or more between adjacent LOD0 face normals across an Achilles tendon edge.

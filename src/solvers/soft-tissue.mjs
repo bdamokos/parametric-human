@@ -1,4 +1,5 @@
 import { BufferGeometry, DynamicDrawUsage, Matrix3, Mesh, Quaternion, Vector3 } from 'three';
+import { upload } from '../shared/upload.mjs';
 
 // Approximate animation profiles. First two columns are layer depths in mm,
 // followed by stiffness, front/back bias and an optional shallow landmark
@@ -166,7 +167,7 @@ function surface(mesh) {
           abdomen * (breath.abdomen + offset.z) + outward * front).applyMatrix3(toLocal);
         moved.setXYZ(i, position.getX(i) + p.x, position.getY(i) + p.y, position.getZ(i) + p.z);
       }
-      moved.needsUpdate = true;
+      upload(moved);
     },
     dispose() {
       if (mesh.geometry === geometry) mesh.geometry = source;
