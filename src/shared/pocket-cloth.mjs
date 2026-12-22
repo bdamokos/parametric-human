@@ -616,6 +616,19 @@ export function pocketCloth(figure, pocket) {
     vertices.forEach(({ back }, k) => { for (let c = 0; c < 3; c++) tilt[3 * k + c] = after[3 * k + c] - (back ? 0 : before[3 * k + c]); });
   }
 
+  // How far out the front lies at a place of the map, over the hand.
+  function over(s, y) {
+    let best = null, off = 1e-3;
+    for (const face of bins.get(front).get(floor(s / step) + '_' + floor(y / step)) ?? []) {
+      const [a, b, c] = face.map(i => front.points[i]), det = (b.s - a.s) * (c.y - a.y) - (b.y - a.y) * (c.s - a.s);
+      if (abs(det) < 1e-12) continue;
+      const v = ((s - a.s) * (c.y - a.y) - (y - a.y) * (c.s - a.s)) / det, w = ((b.s - a.s) * (y - a.y) - (b.y - a.y) * (s - a.s)) / det;
+      const beyond = max(0, v + w - 1, -v, -w), at = i => radii[1][face[i]] + heights[1][face[i]];
+      if (beyond < off) { off = beyond; best = (1 - v - w) * at(0) + v * at(1) + w * at(2); }
+    }
+    return best;
+  }
+
   let laid = false, shownNow = false;
   const saved = new Float32Array(3 * riders.length), at = Uint32Array.from(riders, r => 3 * r.i), leading = Uint8Array.from(riders, r => +(r.part === front));
   const back = Uint8Array.from(vertices, v => +!v.back), lined = Uint8Array.from(vertices, v => +!v.lined);
@@ -625,7 +638,7 @@ export function pocketCloth(figure, pocket) {
     patch.bind(figure.skeleton, new Matrix4());
   }
   return {
-    pocket, patch, chart, box, line, shape, heights, middle, find: shell.find,
+    pocket, patch, chart, line, shape, over, find: shell.find,
     // Push the shell and its trims out in the pattern, before other clothes
     // are laid over them.
     lay() {

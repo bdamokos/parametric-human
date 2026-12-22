@@ -19,11 +19,11 @@ const flat = {
 };
 const thumbs = {
   in: { abduct: -8, flex: 0, roll: 6, mcp: 6, ip: 14 },
-  out: { abduct: -6, flex: -20, roll: 0, mcp: 2, ip: 10 },
+  out: { abduct: -26, flex: -14, roll: 4, mcp: 4, ip: 8 },
 };
 // How far the wrist lies past the mouth when the hand is all the way in, and
 // how far the hand travels, as shares of its length.
-const seat = { in: .02, out: -.24 }, travel = 1.02;
+const seat = { in: .02, out: -.34 }, travel = 1.02;
 // Below this depth the arm is still on its way and the pocket is empty.
 const entry = .2;
 
@@ -45,6 +45,35 @@ function liveSkin(side, { rest, slot, weight, inverse }, { hand, hinges }) {
     }
     return v;
   };
+}
+
+// How much of a point of the hand goes with the thumb, down to its root.
+function thumbShare({ slot, weight }, { hinges }, i) {
+  let share = 0;
+  for (let k = 4 * i; k < 4 * i + 4; k++) if (slot[k] && hinges[(slot[k] - 1) % hinges.length].digit === 'thumb') share += weight[k];
+  return share;
+}
+
+// Lay a thumb that stays outside on the cloth. `gaps` measures how far each of
+// its points is from it, with the points of the last joint first.
+function restThumb(model, values, gaps) {
+  const names = ['abduct', 'flex', 'mcp', 'ip'], entries = names.map(control => model.angles.find(a => a.digit === 'thumb' && a.control === control));
+  const start = values.slice(), room = .0015;
+  function cost() {
+    const { tip, all } = gaps(values);
+    let sum = 0;
+    for (const gap of all) sum += Math.max(0, room - gap) ** 2;
+    const nearest = Math.min(.03, ...tip);
+    return 60 * sum + 4 * Math.max(0, nearest - room) ** 2 + entries.reduce((t, { index }) => t + 2e-5 * (values[index] - start[index]) ** 2, 0);
+  }
+  let best = cost();
+  for (let step = .24; step > .02; step /= 2) for (const { index, low, high } of entries) for (const way of [step, -step]) for (let go = 0; go < 3; go++) {
+    const old = values[index];
+    values[index] = MathUtils.clamp(old + way, low, high);
+    const next = cost();
+    if (next < best) best = next;
+    else { values[index] = old; break; }
+  }
 }
 
 // The blend of joints that carries a place on the shell.
@@ -114,7 +143,24 @@ export function createPocketHands(figure, options = {}) {
     const low = skin.faces.filter(f => f.every(i => skin.rest[3 * i + 1] < .03)), arm = [];
     for (let k = 1; k < 7; k++) for (const f of low) for (const i of f) for (let c = 0; c < 3; c++) arm.push(points[3 * i + c] - .012 * k * direction.getComponent(c));
     const anchor = d => anchorOf(pocket, find(...at(d)) ?? find(...at(knuckle)));
-    const plan = { points, arm, faces: skin.faces, origin, palm, values, model, carried: anchor(knuckle), tips: anchor(knuckle + .45 * size) };
+    const outside = i => thumb === 'out' && thumbShare(skin, model, i) > .3;
+    const plan = { points, arm, faces: thumb === 'out' ? skin.faces.filter(f => !f.some(outside)) : skin.faces, origin, palm, values, model, carried: anchor(knuckle), tips: anchor(knuckle + .45 * size) };
+    if (thumb === 'out') {
+      const cloth = clothFor(pocket, 0), own = [...skin.region.keys()].filter(outside), last = model.hinges.findIndex(h => h.name === 'thumb_03');
+      cloth.shape({ ...plan, live: null });
+      restThumb(model, values, angles => {
+        const posed = poseSkin(skin, angles), tip = [], all = [];
+        for (const i of own) {
+          p.fromArray(posed, 3 * i).applyQuaternion(q).add(origin);
+          chart.to(p.x, p.y, p.z, place);
+          const r = line.near(place[0], place[1]).d < .004 ? cloth.over(place[0], place[1]) : null;
+          if (r === null) continue;
+          all.push(place[2] - r);
+          if (skin.link[i] === last) tip.push(place[2] - r);
+        }
+        return { tip, all };
+      });
+    }
     model.solve(values);
     plan.live = liveSkin(side, skin, model);
     plan.local = model.hinges.map(h => h.local.clone());
