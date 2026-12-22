@@ -504,7 +504,7 @@ function arch(points) {
 // middle of the cup's back, and `skin(u, t)` the `w` of the head or the hair
 // below it. The band is a line of stations { p, n, d } from the mount of the
 // right cup over the crown to the left one, `gap` clear of skin and hair.
-function fitHead({ surfaces, figure, frame }, { cup: [a, b], thickness, mount, reach = 20, gap = 1.1 }) {
+function fitHead({ surfaces, figure, frame }, { cup: [a, b], thickness, mount, reach = 20, gap = 1.5 }) {
   const all = [...surfaces];
   for (const hair of new Set(figure.lod.flat())) {
     if (!hair.material.name.startsWith('Hair_')) continue;
@@ -606,6 +606,13 @@ function fitHead({ surfaces, figure, frame }, { cup: [a, b], thickness, mount, r
       return (mx - x) * px + (my - y) * py > 0 ? [mx, my] : [lerp(x, mx, .02), lerp(y, my, .02)];
     });
   }
+  // Eased or not, it stays clear of the head and the hair.
+  line = line.map(([x, y]) => {
+    const k = stretched.findIndex((b, i) => i > 0 && stretched[i - 1][0] <= x && x < b[0]);
+    if (k < 0) return [x, y];
+    const [a, b] = [stretched[k - 1], stretched[k]];
+    return [x, max(y, lerp(a[1], b[1], (x - a[0]) / (b[0] - a[0])))];
+  });
   const lengths = [0];
   for (let i = 1; i < line.length; i++) lengths.push(lengths[i - 1] + hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
   const total = lengths.at(-1), count = ceil(total / 2.5);

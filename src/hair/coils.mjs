@@ -773,7 +773,7 @@ const shortCurls = defineStyle('short_curls', ({ crown, fit, low, figure }) => {
       const d = direction(turn, t);
       return max((26 + 7 * max(0, d.z)) * smoothstep(d.y, .26, .7) * smoothstep(1 - t, -.04, .2), 17 * smoothstep(1 - t, 0, .3));
     },
-    count: 1900, radius: 4.2, pitch: 7.2, band: 5, splay: .5, core: .4, tufts: 1100, tuft: .6, overhang: 0,
+    count: 1800, radius: 4.2, pitch: 7.2, band: 5, splay: .5, core: .4, tufts: 1100, tuft: .6, overhang: 0,
   });
   for (const part of [crown, crown.cards]) if (part) settle(part.positions, figure, fit, low ? 5 : part.cards ? 2.5 : 1.2);
   earNap(crown, fit, low, { top: 34, count: 480 });

@@ -23,6 +23,8 @@ const loose = ['bob', 'french_bob', 'wavy_bob', 'lob', 'shag', 'shoulder_layers'
   'long', 'long_straight', 'long_waves', 'long_layers', 'long_fringe', 'curly_bob', 'long_curls'];
 const covered = {
   ear: loose,
+  // The nap round the ears brings these their sideburns.
+  sideburn: ['afro', 'short_curls', 'twist_out'],
   nape: ['bob', 'french_bob', 'wavy_bob', 'lob', 'shag', 'shoulder_layers', 'curtain_bangs',
     'long', 'long_straight', 'long_waves', 'long_layers', 'long_fringe', 'curly_bob', 'long_curls',
     // Clipped down to stubble, which the follicles draw.

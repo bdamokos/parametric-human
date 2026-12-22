@@ -727,7 +727,7 @@ export function defineStyle(id, build, {
         if (lengths.triangles.length) mount(lengths, true);
       }
       generated.set(figure, meshes);
-      if (!figure.atLeast('skin', 'mapped')) return;
+      if (!detailed) return;
       const drawn = follicles({ fit, figure, options }), other = new Vector3();
       const seen = options.mirror ? Object.assign(d => drawn(other.set(-d.x, d.y, d.z)), drawn) : drawn;
       return follicleLayer({ figure, own }, fit, { color, cover: seen });

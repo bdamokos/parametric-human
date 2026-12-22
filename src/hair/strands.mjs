@@ -230,7 +230,7 @@ function cardStrands(mesh, { spacing, density, seed }) {
       if (density < 1 && random() > density) continue;
       const span = strand.end - strand.start, first = share(course, strand.start), run = share(course, strand.end) - first;
       // A hair weaves about the course of its card, so it is a little longer.
-      const steps = max(3, ceil(max(1.5 * (share(runs, strand.end) - share(runs, strand.start) + weave(strand) * widest) / spacing, span * bend / .3, turned * coil * span)));
+      const steps = max(3, ceil(max(1.6 * (share(runs, strand.end) - share(runs, strand.start) + weave(strand) * widest) / spacing, span * bend / .3, turned * coil * span)));
       const thick = min(.00007, widen * clamp(.62 * strand.radius * wide, thinnest, thickest));
       const row = start + min(rows - 1, floor((strand.start + .5 * span) * rows)) * across;
       add(strand, steps, thick, row, (f, p) => {
