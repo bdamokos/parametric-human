@@ -103,6 +103,19 @@ function measure(skeleton, surfaces) {
       if (n) table[i * sectors + j] = sum / n;
     }
   }
+  // The smooth surface through the table would cut the tops off the chest and
+  // the nose. Raise what lies below them.
+  const measured = table.slice(), near = [1 / 6, 2 / 3, 1 / 6];
+  for (let pass = 0; pass < 3; pass++) {
+    const old = table.slice();
+    for (let i = 0; i < rows; i++) for (let j = 0; j < sectors; j++) {
+      let smooth = 0;
+      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
+        smooth += near[a] * near[b] * old[Math.min(rows - 1, Math.max(0, i + a - 1)) * sectors + (j + b + sectors - 1) % sectors];
+      }
+      table[i * sectors + j] += Math.max(0, measured[i * sectors + j] - smooth);
+    }
+  }
   const radii = {};
   for (const s of ['l', 'r']) {
     const { length, bins } = limbs[s];

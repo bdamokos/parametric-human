@@ -24,8 +24,10 @@ const firm = 400, air = .003;
 // The wrist would rather keep its place than the elbow, in metres a radian.
 const elbowPrice = .05;
 // Places along the arm that feel the body: how much of the elbow and of the
-// wrist they follow, and how far along the hand they lie.
-const feelers = [['upper', .55], ['upper', .8], ['lower', 0], ['lower', .3], ['lower', .6], ['lower', .85], ['lower', 1], ['hand', .55]];
+// wrist they follow, and how far along the hand they lie. The tips are those of
+// the middle, index and little finger and a joint of the index finger, however
+// they are bent.
+const feelers = [['upper', .55], ['upper', .8], ['lower', 0], ['lower', .3], ['lower', .6], ['lower', .85], ['lower', 1], ['hand', .55], ['tip', 0], ['tip', 1], ['tip', 2], ['tip', 3]];
 
 function targetsOf(value) {
   const goals = {};
@@ -164,8 +166,16 @@ function closest(a, da, b, db, out) {
   return out;
 }
 
-const pairs = [['lower', 'lower'], ['lower', 'upper'], ['upper', 'lower']];
-const ends = (out, pose, part) => part === 'upper' ? [pose.shoulder, out.elbow] : [out.elbow, out.wrist];
+// Parts of the left and the right arm that can meet. Those of one group cross
+// on the same side, as a hand follows its forearm. The last number is the group.
+const pairs = [['lower', 'lower', 0], ['lower', 'hand', 0], ['hand', 'lower', 0], ['hand', 'hand', 0],
+  ['lower', 'upper', 1], ['hand', 'upper', 1], ['upper', 'lower', 2], ['upper', 'hand', 2]];
+const undecided = () => [0, 0, 0];
+const ends = (out, pose, part) => part === 'upper' ? [pose.shoulder, out.elbow] : part === 'lower' ? [out.elbow, out.wrist]
+  : [out.wrist, v().addVectors(out.wrist, pose.tips[0])];
+// A hand is flat: as thick as its radius, but wide across the knuckles.
+const spread = (pose, part, n) => part === 'hand' ? Math.abs(n.dot(pose.palm)) : 0;
+const girth = (radii, part, t) => part === 'hand' ? radii.hand * (1 - .35 * t) : thickness(radii[part], t);
 
 function createCrew(skeleton, options) {
   const r = rig(skeleton), limbs = createLimbs(r), body = createBodyEnvelope(skeleton);
@@ -247,9 +257,14 @@ function createCrew(skeleton, options) {
       const shoulder = point(arm.upper), elbow = point(arm.lower), wrist = point(arm.hand);
       const reach = arm.dir.clone().applyQuaternion(rotation(arm.hand));
       const hinge = new Vector3(0, 1, 0).applyQuaternion(rotation(arm.upper).multiply(arm.upperOffset.clone().invert()));
-      const knuckle = arm.fingers[2]?.[0]?.joint.position.length() ?? 0;
+      const knuckle = arm.fingers[2]?.[0]?.joint.position.length() ?? 0, hand = reach.multiplyScalar(knuckle * outline.scale);
+      const tips = [[2, 2, .15], [1, 2, .1], [1, 1, 0], [4, 2, .1]].map(([i, k, beyond]) => {
+        const end = arm.fingers[i]?.[k]?.joint;
+        return end ? point(end).sub(wrist).addScaledVector(hand, beyond) : hand;
+      });
+      const [first, final] = [1, 4].map(i => arm.fingers[i]?.[0]?.joint), palm = first && final ? point(first).sub(point(final)).multiplyScalar(.6) : v();
       return { side, weight: g?.weight ?? 0, free: smoothstep(g?.weight ?? 0, 0, .3), shoulder, elbow, wrist, hinge,
-        a: shoulder.distanceTo(elbow), b: elbow.distanceTo(wrist), hand: reach.multiplyScalar(knuckle * outline.scale) };
+        a: shoulder.distanceTo(elbow), b: elbow.distanceTo(wrist), hand, tips, palm };
     }) };
   }
 
@@ -277,7 +292,8 @@ function createCrew(skeleton, options) {
         const e = part === 'upper' ? t : part === 'lower' ? 1 - t : 0, w = part === 'upper' ? 0 : part === 'lower' ? t : 1;
         p.copy(pose.shoulder).multiplyScalar(1 - e - w).addScaledVector(now.elbow, e).addScaledVector(now.wrist, w);
         if (part === 'hand') p.addScaledVector(pose.hand, t);
-        const radius = outline.scale * (part === 'hand' ? radii.hand : thickness(radii[part], t));
+        if (part === 'tip') p.add(pose.tips[t]);
+        const radius = outline.scale * (part === 'tip' ? .65 * radii.hand : girth(radii, part, t));
         const depth = radius + air - body.distance(outline, p, normal);
         // An arm at rest lies against the side of the chest by itself.
         const rest = part === 'upper' ? .012 : 0;
@@ -289,25 +305,27 @@ function createCrew(skeleton, options) {
     });
     const [l, rr] = arms;
     if (!l.free && !rr.free) return;
-    for (const [i, [x, y]] of pairs.entries()) {
+    for (const [x, y, group] of pairs) {
+      const side = order[group];
       const [a, a1] = ends(work[0].now, l, x), [b, b1] = ends(work[1].now, rr, y);
       const c = closest(a, da.subVectors(a1, a), b, db.subVectors(b1, b), near), { s, t, inside, gap } = c;
-      const need = outline.scale * (thickness(body.radii.l[x], s) + thickness(body.radii.r[y], t)) + air;
+      const thick = outline.scale * (girth(body.radii.l, x, s) + girth(body.radii.r, y, t)) + air;
       let distance = gap.length();
       if (inside) {
         // Two bones that cross can be pulled apart in two ways only.
         n.crossVectors(da, db).normalize();
-        if (order[i] ? order[i] * n.dot(axes.z) < 0 : n.dot(gap) < 0) n.negate();
+        if (side ? side * n.dot(axes.z) < 0 : n.dot(gap) < 0) n.negate();
         distance = gap.dot(n);
       } else {
         n.copy(gap).normalize();
         // Past the end of a bone, but on the wrong side of the other arm.
-        if (order[i] && order[i] * n.dot(axes.z) < -.6) { n.negate(); distance = -distance; }
+        if (side && side * n.dot(axes.z) < -.6) { n.negate(); distance = -distance; }
       }
+      const need = thick + spread(l, x, n) + spread(rr, y, n);
       if (need - distance <= -.02) continue;
       const slopes = new Float64Array(8);
       for (const [i, part, u, sign] of [[0, x, s, -1], [1, y, t, 1]]) {
-        const e = part === 'upper' ? u : 1 - u, w = part === 'upper' ? 0 : u;
+        const e = part === 'upper' ? u : part === 'lower' ? 1 - u : 0, w = part === 'upper' ? 0 : part === 'lower' ? u : 1;
         for (let k = 0; k < 4; k++) slopes[4 * i + k] = arms[i].free ? sign * (e * n.dot(work[i].de[k]) + w * n.dot(work[i].dw[k])) : 0;
       }
       report(need - distance, slopes, Math.max(l.free, rr.free), 'arms');
@@ -316,8 +334,13 @@ function createCrew(skeleton, options) {
 
   // Which arm is in front where the bones cross, seen from the front.
   // Positive for the left. 0 where they do not cross.
-  function crossing({ axes, arms }, i) {
-    const [x, y] = pairs[i], [a, a1] = ends(arms[0], arms[0], x), [b, b1] = ends(arms[1], arms[1], y);
+  function crossing(moment, group) {
+    let sum = 0;
+    for (const [x, y, own] of pairs) if (own === group) sum += passage(moment, x, y);
+    return sum;
+  }
+  function passage({ axes, arms }, x, y) {
+    const [a, a1] = ends(arms[0], arms[0], x), [b, b1] = ends(arms[1], arms[1], y);
     const flat = u => v().copy(u).addScaledVector(axes.z, -u.dot(axes.z));
     const c = closest(flat(a), flat(v().subVectors(a1, a)), flat(b), flat(v().subVectors(b1, b)), { r: v(), gap: v() });
     if (!c.inside) return 0;
@@ -345,7 +368,7 @@ function createCrew(skeleton, options) {
   function finish({ goals }, moment, change) {
     for (const { layers } of limbs) for (const l of layers) l.last = l.b.quaternion.equals(l.base) ? null : l.b.quaternion.clone();
     const depths = { body: Infinity, arms: Infinity };
-    contacts(moment, change, [0, 0, 0], (depth, slopes, free, kind) => { depths[kind] = Math.min(depths[kind], air - depth); });
+    contacts(moment, change, undecided(), (depth, slopes, free, kind) => { depths[kind] = Math.min(depths[kind], air - depth); });
     const result = { bodyClearance: depths.body, armClearance: depths.arms };
     for (const g of goals) {
       const { arm } = g.limb, position = point(arm.hand), quaternion = rotation(arm.hand);
@@ -462,15 +485,17 @@ function followElbow(track, { count, dt, controls, w }) {
 // Decide for each crossing of the arms which one passes in front: the one
 // that is in front for most of it. Brief gaps do not end a crossing.
 function passes(crew, moments, dt) {
-  const order = moments.map(() => [0, 0, 0]);
-  for (let i = 0; i < pairs.length; i++) {
+  const order = moments.map(undecided);
+  for (let i = 0; i < order[0].length; i++) {
     const depth = moments.map(m => crew.crossing(m, i));
     let start = 0;
     while (start < depth.length) {
       if (!depth[start]) { start++; continue; }
       let end = start, sum = 0;
       for (let k = start; k < depth.length && (k - end) * dt < .2; k++) if (depth[k]) { sum += depth[k]; end = k; }
-      for (let k = start; k <= end; k++) order[k][i] = Math.sign(sum) || 1;
+      // They part before they meet.
+      const early = Math.round(.07 / dt);
+      for (let k = Math.max(0, start - early); k <= Math.min(depth.length - 1, end + early); k++) order[k][i] ||= Math.sign(sum) || 1;
       start = end + 1;
     }
   }
@@ -594,7 +619,7 @@ export function planArmMotion(skeleton, targets, { from = 0, to, pose, step = 1 
 // this moment with limited speed, so a step half as long moves half as far.
 export function createArmMotion(skeleton, options = {}) {
   const crew = createCrew(skeleton, options), state = { left: null, right: null };
-  let turns = null, order = [0, 0, 0], away = 0, seen = null;
+  let turns = null, order = undecided(), away = 0, seen = null;
   const detour = new Float64Array(8), speed = new Float64Array(8);
 
   // A critically damped spring over dt, exact for a target that stands still.
@@ -678,7 +703,7 @@ export function createArmMotion(skeleton, options = {}) {
 
   function yieldTo(present, dt) {
     const moment = foresee(present, dt);
-    for (let i = 0; i < pairs.length; i++) {
+    for (let i = 0; i < order.length; i++) {
       const depth = crew.crossing(moment, i);
       order[i] = depth ? order[i] || Math.sign(depth) : 0;
     }
@@ -704,7 +729,7 @@ export function createArmMotion(skeleton, options = {}) {
     // Forget the motion so far, as after a cut.
     reset() {
       state.left = state.right = turns = seen = null;
-      order = [0, 0, 0];
+      order = undecided();
       detour.fill(0);
       speed.fill(0);
     },
