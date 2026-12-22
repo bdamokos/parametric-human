@@ -5,7 +5,8 @@ import regionData from './region-data.mjs';
 import structureData from './structure-data.mjs';
 import walkerData from './walker-data.mjs';
 import { AIDS, aidTables, drawAid, sharesOf } from './aids.mjs';
-import { cholesky, condition, createRandom, normalPoint, normalShare, slices } from './math.mjs';
+import { checkLook, drawLook, lookOf } from './looks.mjs';
+import { cholesky, condition, createRandom, evenColumns, evenly, mixSeed, normalPoint, normalShare } from './math.mjs';
 
 const { ages: NODES, powers } = structureData;
 const sexes = ['female', 'male'];
@@ -52,7 +53,7 @@ function checkPopulation(p) {
   }
   structureOf(p.structure ?? 'pooled');
   aidsOf(p.aids ?? 'europe');
-  return Object.freeze({ structure: 'pooled', aids: 'europe', ...p });
+  return Object.freeze({ structure: 'pooled', aids: 'europe', ...p, look: Object.freeze(checkLook({ ...lookOf(p.id), ...p.look })) });
 }
 
 // A population of your own. See the docs for the fields. Dimensions you
@@ -70,7 +71,9 @@ const resolve = population => typeof population !== 'string' ? checkPopulation(p
 const models = new WeakMap();
 function modelOf(population, sex, age) {
   if (!models.has(population)) models.set(population, new Map());
-  const cache = models.get(population), key = sex + Math.round(age * 4);
+  // Every quarter of a year has one model, whoever asks for it first.
+  age = Math.round(age * 4) / 4;
+  const cache = models.get(population), key = sex + age;
   if (cache.has(key)) return cache.get(key);
   const table = structureOf(population.structure)[sex], side = population[sex], n = latent.length;
   const plain = years => {
@@ -192,18 +195,18 @@ function checkAges(value) {
   return [from, to];
 }
 
-// How many people of each age there are, in slices of one year or less.
+// The share of each age in a band, in slices of one year or less.
+const crowd = (side, age) => Math.max(atAge(side.people, age), 1e-6);
 function ageSteps(side, [from, to]) {
-  const count = Math.max(1, Math.round(to - from)), steps = [];
-  for (let i = 0; i < count; i++) {
-    const age = from + (to - from) * (i + .5) / count;
-    steps.push([age, Math.max(atAge(side.people, age), 1e-6)]);
-  }
+  const count = Math.max(1, Math.round(to - from));
+  const steps = Array.from({ length: count }, (_, i) => from + (to - from) * (i + .5) / count).map(age => [age, crowd(side, age)]);
   const total = steps.reduce((sum, [, w]) => sum + w, 0);
   return steps.map(([age, w]) => [age, w / total]);
 }
 
-function shareOfWomen(population, { women, sex }) {
+// Among all adults there are as many women as men. In a band of ages there are
+// as many of each as live to see it.
+function shareOfWomen(population, { women, sex }, [from, to]) {
   if (sex !== undefined) {
     if (!sexes.includes(sex)) throw new RangeError('Expected sex female or male');
     return Number(sex === 'female');
@@ -212,11 +215,15 @@ function shareOfWomen(population, { women, sex }) {
     if (!(women >= 0 && women <= 1)) throw new RangeError('Expected women as a share from 0 to 1');
     return women;
   }
-  return .5;
+  const [f, m] = sexes.map(name => {
+    const mean = (a, b) => { let sum = 0; for (let i = 0; i < 40; i++) sum += crowd(population[name], a + (b - a) * (i + .5) / 40) / 40; return sum; };
+    return mean(from, to) / mean(youngest, oldest);
+  });
+  return f / (f + m);
 }
 
 function groupOf(population, options) {
-  const share = shareOfWomen(population, options), band = checkAges(options.age ?? [youngest, oldest]);
+  const band = checkAges(options.age ?? [youngest, oldest]), share = shareOfWomen(population, options, band);
   return sexes.flatMap((sex, i) => {
     const w = i ? 1 - share : share;
     return w ? ageSteps(population[sex], band).map(([age, p]) => ({ sex, age, w: w * p })) : [];
@@ -267,10 +274,44 @@ export function percentileOf(name, value, { population = 'europe', ...options } 
   return 100 * groupShare(groupOf(table, options), table, name, value);
 }
 
+// Share of the people of a normal model that meet several limits, by separation
+// of variables (Genz) on a fixed set of even points.
+function shareInside({ mean, l }, limit) {
+  const n = limit.length, z = new Float64Array(n), points = n > 1 ? 256 : 1;
+  let sum = 0;
+  for (let i = 0; i < points; i++) {
+    let share = 1;
+    for (let r = 0; r < n && share > 0; r++) {
+      let centre = mean[r];
+      for (let j = 0; j < r; j++) centre += l[r][j] * z[j];
+      const [a, b] = limit[r].map(v => (v - centre) / l[r][r]);
+      share *= a > 0 ? normalShare(-a) - normalShare(-b) : normalShare(b) - normalShare(a);
+      if (r < n - 1) z[r] = inside(Math.max(a, -8.2), Math.min(b, 8.2), evenly(1, i, r % evenColumns));
+    }
+    sum += share / points;
+  }
+  return sum;
+}
+
+// How likely the known values are, up to a factor that is the same for everybody.
+function likelihood({ mean, covariance }, pinned) {
+  if (!pinned.length) return 1;
+  const l = cholesky(pinned.map(([i]) => pinned.map(([j]) => covariance[i][j]))), z = [];
+  let log = 0;
+  pinned.forEach(([k, value], r) => {
+    let off = value - mean[k];
+    for (let j = 0; j < r; j++) off -= l[r][j] * z[j];
+    z[r] = off / l[r][r];
+    log -= z[r] ** 2 / 2 + Math.log(l[r][r]);
+  });
+  return Math.exp(log);
+}
+
 // Draw people. Everything is optional:
 //   population   'europe' (default), 'eu', 'world', a country or your own
 //   count, seed
-//   women, sex   share of women (default one half) or one sex
+//   women, sex   share of women, or one sex. By default as many as meet the
+//                age and the limits, out of as many women as men
 //   age          [from, to] or one age
 //   percentiles  { thumbTipReach: [5, 95] }, of the group itself, or of the
 //                group in `percentilesOf`, for example { age: [18, 90] }
@@ -278,17 +319,19 @@ export function percentileOf(name, value, { population = 'europe', ...options } 
 //   given        { stature: 1.7 }, the same for everybody
 //   aids         false for nobody, 'europe' or 'usa' for one of `aidTables`, or
 //                shares of your own: { rollator: .3 }
+//   look         { tones, fair, coiled }, in place of the population's own
 //   accept       person => boolean, for any other rule
-// The bounds enter the draw itself: nobody is thrown away, and the people
-// spread evenly over what is left of every constrained dimension.
+// The limits enter the draw itself: each sex and age counts by its share within
+// them, as if the others had been sent away. Person i depends on the options, the
+// seed and i alone, and the people are spread evenly however many there are.
 export function samplePeople({
   population = 'europe', count = 1, seed = 1, women, sex, age = [youngest, oldest],
-  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, accept,
+  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, look, accept,
 } = {}) {
   if (!(Number.isInteger(count) && count > 0)) throw new RangeError('Expected count as a positive whole number');
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
-  const table = resolve(population), band = checkAges(age), random = createRandom(seed);
-  const share = shareOfWomen(table, { women, sex }), bounds = {};
+  const table = resolve(population), band = checkAges(age);
+  const share = shareOfWomen(table, { women, sex }, band), bounds = {};
   const narrow = (name, [low = 0, high = Infinity]) => {
     measurable(name);
     const [a, b] = bounds[name] ?? [0, Infinity];
@@ -308,51 +351,74 @@ export function samplePeople({
   const order = [...held, ...[...latent.keys()].filter(k => !held.includes(k) && !pinned.some(([p]) => p === k))];
   const limit = held.map(k => bounds[latent[k]].map(v => v === 0 ? -Infinity : v === Infinity ? Infinity : forward(v, powers[k])));
 
-  const femaleCount = Math.round(count * share), who = [];
-  for (const [i, s] of sexes.entries()) {
-    const n = i ? count - femaleCount : femaleCount, steps = ageSteps(table[s], band);
-    // The ages of the group, evenly: each person stands for an equal share of it.
-    for (const u of slices(n, random)) {
-      let k = 0, sum = 0;
-      while (k < steps.length - 1 && sum + steps[k][1] < u) sum += steps[k++][1];
-      const width = (band[1] - band[0]) / steps.length, inside = Math.min(1, (u - sum) / steps[k][1]);
-      who.push({ sex: s, age: band[0] + (k + inside) * width });
+  // Everybody of one sex and quarter year, once the known values are known.
+  const drawn = new Map();
+  const drawOf = (s, years) => {
+    const model = modelOf(table, s, years);
+    if (!drawn.has(model)) {
+      const { mean, covariance } = condition(model.mean, model.covariance, pinned);
+      drawn.set(model, { mean, covariance, l: cholesky(order.map(i => order.map(j => covariance[i][j]))) });
     }
-  }
-  // Interleave women and men.
-  const mix = slices(count, random).map((u, i) => [u, i]).sort((a, b) => a[0] - b[0]).map(([, i]) => who[i]);
-  const columns = order.map(() => slices(count, random));
-  // Gait draws its own numbers, so it never changes who is drawn.
-  const steps = createRandom(~seed), gait = [slices(count, steps), slices(count, steps)];
-  const needs = createRandom(seed ^ 0x51ed270b);
+    return drawn.get(model);
+  };
 
-  return mix.map(({ sex: s, age: years }, row) => {
-    const model = modelOf(table, s, years), { mean, covariance } = condition(model.mean, model.covariance, pinned);
-    const l = cholesky(order.map(i => order.map(j => covariance[i][j])));
+  // Every sex and year of age with its share of the group.
+  const cells = sexes.flatMap((s, i) => {
+    const part = i ? 1 - share : share;
+    if (!part) return [];
+    const steps = ageSteps(table[s], band).map(([years, w]) => {
+      if (!held.length && !pinned.length) return [years, w];
+      const draw = drawOf(s, years);
+      return [years, w * likelihood(modelOf(table, s, years), pinned) * shareInside({ mean: held.map(k => draw.mean[k]), l: draw.l }, limit)];
+    });
+    const total = steps.reduce((sum, [, w]) => sum + w, 0);
+    // A share of women that the caller asked for stays, whatever the limits do.
+    const scale = part * (women === undefined && sex === undefined ? 1 : 1 / total);
+    return steps.map(([years, w]) => ({ sex: s, age: years, w: w * scale }));
+  });
+  const nobody = names => new RangeError('Nobody in ' + (table.id ?? 'this population') + ' meets the limits of ' + names.map(k => latent[k]).join(', '));
+  const everybody = cells.reduce((sum, { w }) => sum + w, 0), width = (band[1] - band[0]) / Math.max(1, Math.round(band[1] - band[0]));
+  if (!(everybody > 1e-300)) throw nobody([...held, ...pinned.map(([k]) => k)]);
+  const pick = (u, only) => {
+    const group = only ? cells.filter(cell => cell.sex === only) : cells;
+    let left = u * group.reduce((sum, { w }) => sum + w, 0), k = 0;
+    while (k < group.length - 1 && left >= group[k].w) left -= group[k++].w;
+    while (k && !group[k].w) k--;
+    return { sex: group[k].sex, age: group[k].age + width * (Math.min(left / group[k].w, 1) - .5) };
+  };
+
+  // Columns of the even sequence: who, the tone of the skin, then the first dimensions.
+  const [who, tone, first] = [0, 1, 2], shares = look ? checkLook({ ...table.look, ...look }) : table.look;
+  return Array.from({ length: count }, (_, id) => {
+    // Gait, aids and looks draw their own numbers, so they never change who is drawn.
+    const [random, steps, needs, paint] = [0, 1, 2, 3].map(stream => createRandom(mixSeed(mixSeed(seed, stream), id)));
+    let chosen;
     for (let attempt = 0; ; attempt++) {
-      const u = order.map((_, k) => attempt ? random() : columns[k][row]), z = new Float64Array(order.length), x = Float64Array.from(mean);
+      chosen = attempt ? pick(random(), women === undefined ? undefined : chosen.sex) : pick(evenly(seed, id, who));
+      const { sex: s, age: years } = chosen, { mean, covariance, l } = drawOf(s, years);
+      const z = new Float64Array(order.length), x = Float64Array.from(mean);
       order.forEach((k, r) => {
         let centre = mean[k];
         for (let j = 0; j < r; j++) centre += l[r][j] * z[j];
         // Three deviations either way: nobody rarer than one in 370 per dimension.
         let [a, b] = [-3, 3];
         if (r < held.length) [a, b] = limit[r].map((v, side) => Math.min(Math.max((v - centre) / l[r][r], side ? -8 : -8.2), side ? 8.2 : 8));
-        z[r] = inside(a, b, u[r]);
+        z[r] = inside(a, b, !attempt && first + r < evenColumns ? evenly(seed, id, first + r) : random());
         x[k] = centre + l[r][r] * z[r];
       });
       if (held.length > 1) settle(x, z, { held, limit, order, l, mean, covariance }, random);
       held.forEach((k, r) => {
-        if (x[k] < limit[r][0] - 1e-6 || x[k] > limit[r][1] + 1e-6) throw new RangeError('Nobody in ' + (table.id ?? 'this population') + ' meets the limits of ' + latent[k]);
+        if (x[k] < limit[r][0] - 1e-6 || x[k] > limit[r][1] + 1e-6) throw nobody([k]);
       });
-      const drawn = person(s, years, x, { id: row });
-      const pace = gait.map(column => attempt ? steps() : column[row]);
+      const drawn = person(s, years, x, { id }), pace = [steps(), steps()];
       drawn.walker = walkerOf(table.structure, drawn, ...pace);
       const aid = drawAid(aidShares({ population: table, sex: s, age: years, aids }), pace[0], needs);
       if (aid) drawn.aid = aid;
       // The survey of walkers left out people who cannot walk alone.
       if (/chair/.test(aid?.type)) drawn.walker = { age: years };
+      drawn.look = drawLook(shares, attempt ? paint() : evenly(seed, id, tone), paint(), paint());
       if (!accept || accept(drawn)) return drawn;
-      if (attempt === 2000) throw new RangeError('Nobody met `accept` in 2000 draws for a ' + s + ' of ' + Math.round(years));
+      if (attempt === 2000) throw new RangeError('Nobody met `accept` in 2000 draws');
     }
   });
 }
