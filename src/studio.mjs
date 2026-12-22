@@ -2,6 +2,7 @@
 // as one object. No renderer, environment texture or global scene is needed.
 import { DirectionalLight, Group, HemisphereLight, MathUtils, Vector3 } from 'three';
 import { posedWriter } from './garment.mjs';
+import { upload } from './shared/upload.mjs';
 
 export function createStudioLights({ shadows = true } = {}) {
   const rig = new Group();
@@ -56,11 +57,11 @@ export function polishPose(mesh, edges, start, eyes) {
       .add(mesh.applyBoneTransform(id, mid)).sub(rest);
     if (change.lengthSq() > 1e-12) write(id, mid.add(change), .00045);
   }
-  position.needsUpdate = true;
+  upload(position);
   if (color) contactShade(mesh, color);
   return () => {
     position.array.set(original, 3 * start);
-    position.needsUpdate = true;
+    upload(position);
     if (tint) {
       color.array.set(tint);
       color.needsUpdate = true;

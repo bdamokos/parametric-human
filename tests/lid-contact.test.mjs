@@ -128,7 +128,7 @@ const raising = [
   {}, { expr_upper_lid_raise: 1 }, { expr_brow_raise: 1 }, { expr_upper_lid_raise: 1, expr_brow_raise: 1, expr_inner_brow_raise: 1 },
   { expr_smile_duchenne: 1 }, { expr_lid_tighten: 1 },
 ];
-for (const file of ['female_base.glb', 'male_base.glb']) {
+for (const file of folder ? ['female_base.glb', 'male_base.glb'] : []) {
   test(file + ' hides its eyes behind shut lids', async () => {
     const base = await loadHuman(join(folder, file));
     for (const morphs of [{}, { face_narrow: .5 }, { face_narrow: 1 }, { height_delta: 1 }]) {
@@ -189,9 +189,48 @@ for (const file of folder ? await readdir(folder) : []) {
   });
 }
 
+// Lips, lids and breath write to one skin. Keep the copy that Three.js would
+// hold on the graphics card and compare it with what was solved.
+for (const file of folder ? ['female_base.glb', 'male_base.glb'] : []) {
+  test(file + ' sends every moved part of the skin to the renderer', async t => {
+    const human = assembleHuman(await loadHuman(join(folder, file)), { quality: 'studio' });
+    t.after(() => human.dispose());
+    const skin = human.lod[0].find(mesh => /_body$/.test(mesh.name)), card = new Map();
+    const draw = label => {
+      const { position } = skin.geometry.attributes, known = card.get(position), { array, updateRanges, version } = position;
+      if (known?.version !== version) {
+        if (!known) card.set(position, { array: array.slice(), version });
+        else {
+          if (!updateRanges.length) known.array.set(array);
+          for (const { start, count } of updateRanges) known.array.set(array.subarray(start, start + count), start);
+          known.version = version;
+          position.clearUpdateRanges();
+        }
+        position.onUploadCallback();
+      }
+      const sent = card.get(position).array;
+      assert.ok(array.every((value, i) => value === sent[i]), label);
+    };
+    const pose = i => human.setPose({ eyes: { yaw: 4 * i, pitch: 0 }, morphs: { blink: .1 * i, jaw_open: .08 * i, expr_lip_seal: i % 2 } });
+    for (let i = 0; i < 4; i++) {
+      pose(i);
+      draw('eyes and lips, frame ' + i);
+    }
+    const motion = createTissueMotion([skin]);
+    for (let i = 0; i < 4; i++) {
+      pose(i);
+      motion.apply({ chest: .001 * i, abdomen: .001 * i, lift: 0 });
+      draw('with breath, frame ' + i);
+      pose(i + 1);
+      draw('without a new breath, frame ' + i);
+    }
+    motion.dispose();
+  });
+}
+
 // Each eye is solved only when something that shapes its own lids changes. A
 // missed change would leave a lid, its lining or its lashes in an old pose.
-for (const file of ['female_base.glb', 'male_base.glb']) {
+for (const file of folder ? ['female_base.glb', 'male_base.glb'] : []) {
   test(file + ' forgets the poses before', async t => {
     const base = await loadHuman(join(folder, file)), poses = [
       { morphs: { blink_l: .7 } }, { eyes: { yaw: 25, pitch: 10 }, morphs: { blink_l: .7 } }, { morphs: { expr_smile_duchenne: 1 } },
