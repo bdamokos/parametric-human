@@ -104,7 +104,7 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
     return Uint32Array.from({ length: cut.length / 3 }, (_, i) => {
       const k = 3 * i, key = [0, 1, 2].map(c => Math.round(cut[k + c] * 1e5)).join();
       if (!seen.has(key)) seen.set(key, []);
-      const same = seen.get(key), j = same.find(j => lit[k] * lit[3 * j] + lit[k + 1] * lit[3 * j + 1] + lit[k + 2] * lit[3 * j + 2] > .3);
+      const same = seen.get(key), j = same.find(j => lit[k] * lit[3 * j] + lit[k + 1] * lit[3 * j + 1] + lit[k + 2] * lit[3 * j + 2] > -.5);
       if (j === undefined) same.push(i);
       return j ?? i;
     });

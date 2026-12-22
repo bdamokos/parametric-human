@@ -8,6 +8,7 @@ const { smoothstep } = MathUtils;
 // the elbow belong to the pose. Bring them up to date with the skeleton.
 export function sleeveMotion({ bones }, mesh, data, moving) {
   const { position, normal } = mesh.geometry.attributes;
+  const index = mesh.geometry.index.array;
   const p = new Vector3(), upper = new Vector3(), lower = new Vector3(), up = new Vector3();
   const sleeves = [];
   for (const arm of data) {
@@ -21,11 +22,17 @@ export function sleeveMotion({ bones }, mesh, data, moving) {
       moving[i] = 1;
       weights.push(smoothstep(d, .045, cuff - .035));
     }
+    const near = new Set([...contact, ...offsets.map(k => k / 3)]), shaded = new Set(near);
     for (const i of contact) moving[i] = 1;
+    // Moving cloth is lit afresh together with the faces round it.
+    for (let k = 0; k < index.length; k += 3) {
+      const ring = [index[k], index[k + 1], index[k + 2]];
+      if (ring.some(i => near.has(i))) for (const i of ring) shaded.add(i);
+    }
     if (offsets.length || contact.length) sleeves.push({
       arm, shoulder: bones['upperarm_' + side], elbow: bones['lowerarm_' + side], hand: bones['hand_' + side],
       axis, share: cuff / length, offsets: Uint32Array.from(offsets), weights: Float32Array.from(weights),
-      shading: Uint32Array.from(new Set([...contact, ...offsets.map(k => k / 3)]), i => 3 * i),
+      shading: Uint32Array.from(shaded, i => 3 * i),
     });
   }
   for (const sleeve of sleeves) sleeve.light = new Float32Array(3 * sleeve.shading.length);
