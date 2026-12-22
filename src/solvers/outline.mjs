@@ -134,8 +134,8 @@ export const placeBars = (bars, x, z, yaw, more = 0) => {
 // The parts of a person in one state of a track: [x, z, x, z, r, low, high],
 // the body's own first.
 export function placeOutline(o, state) {
-  const { x, z, yaw, pelvis = yaw, chest = yaw, trails } = state;
-  const things = (o.things ?? []).flatMap(({ bars, on, trail }, i) => trail ? placeBars(bars, trails[i].x, trails[i].z, trails[i].yaw) : placeBars(bars, x, z, on === 'chest' ? chest : pelvis));
+  const { x, z, yaw, chest = yaw, trails } = state;
+  const things = (o.things ?? []).flatMap(({ bars, on, trail }, i) => trail ? placeBars(bars, trails[i].x, trails[i].z, trails[i].yaw) : placeBars(bars, x, z, on === 'chest' ? chest : yaw));
   return o.rides ? things : [...placeBody(o, state), ...things];
 }
 
@@ -150,7 +150,7 @@ function placeBody(o, { x, z, yaw, pelvis = yaw, chest = yaw, head = chest, feet
     const joint = at(chest, s * (arm.x + arm.out), elbow);
     if (o.grips) {
       const out = at(chest, s * (arm.x + ELBOW), arm.z + arm.back + .04 + shoulders);
-      parts.push([...at(chest, s * arm.x, arm.z + shoulders), ...out, arm.r, arm.low, arm.high], [...out, ...at(pelvis, s * o.grips[0], o.grips[1]), forearm.r, forearm.low, arm.low + .1]);
+      parts.push([...at(chest, s * arm.x, arm.z + shoulders), ...out, arm.r, arm.low, arm.high], [...out, ...at(yaw, s * o.grips[0], o.grips[1]), forearm.r, forearm.low, arm.low + .1]);
     } else parts.push([...at(chest, s * arm.x, arm.z + shoulders), ...joint, arm.r, arm.low, arm.high]);
     if (!o.grips) parts.push([...joint, ...at(chest, s * (arm.x + arm.out + forearm.out), hand), forearm.r, forearm.low, arm.low + .1]);
     // A leg that swings bends its knee forward.

@@ -1,0 +1,83 @@
+# Queues and corridors
+
+`planQueue` plans a line of people that moves up, stops and takes new arrivals. `planPassing` plans people who meet in a corridor or a doorway, keep to a side, turn their shoulders where it is narrow and let others through where it is too narrow. Both plan whole bodies with the feet on the floor: a standing foot stays where it is, and strangers don't touch.
+
+```js
+import { assembleHuman } from 'parametric-human';
+import { createMeetingActor, describeWalker, measureOutline, planPassing } from 'parametric-human/solvers';
+
+const humans = [assembleHuman(female, recipeA), assembleHuman(male, recipeB)];
+const people = humans.map((human, i) => {
+  human.setPose({ surfaceY: 0 });
+  return describeWalker(human, measureOutline(human), { seed: i, from: i ? 'end' : 'start' });
+});
+const plan = planPassing({ people, path: [{ x: 0, z: 0 }, { x: 0, z: 10 }], width: 1.2, duration: 20 });
+const actors = humans.map((human, i) => createMeetingActor(human, plan.people[i], { people: plan.people }));
+
+// In your render loop
+humans.forEach((human, i) => {
+  const { from, until } = plan.people[i];
+  human.root.visible = seconds >= from && seconds <= until;
+  if (human.root.visible) actors[i](seconds);
+});
+```
+
+Plan once. Then ask for any second in any order, for scrubbing and for offline frames. The same people and seeds give the same plan. Positions are world metres, and a positive yaw turns right.
+
+## People
+
+`measureOutline(human)` reads the room a dressed figure takes on the floor, part by part, with the heights between which each part lies. It is plain numbers, so you can measure once and plan on a server. `describeWalker` adds the legs and whatever you pass:
+
+| Field | Meaning |
+| --- | --- |
+| `seed` | Draws the walking speed, the side, the distance they keep and how soon they notice a gap |
+| `speed` | Walking speed in m/s |
+| `sex` | Most men turn towards the person they pass, most women away. `open: true` or `false` decides it. |
+| `beside` | Index of someone earlier in the list whom they walk or stand next to: a couple, a parent and a child. They may brush sleeves, and nobody goes between them. In a narrow place they go one after the other. |
+
+### With a pram, a case or a wheelchair
+
+```js
+import { aids } from 'parametric-human/props/aids';
+import { riderOutline, withThings } from 'parametric-human/solvers';
+
+const traveller = { ...person, outline: withThings(person.outline, { boxes: [[[-.2, 0, -.04], [.2, .62, .26]]], trail: .62 }) };
+const rider = { outline: riderOutline(aids.wheelchair), seed: 3, speed: 1.05 };
+```
+
+`withThings(outline, thing, …)` adds boxes `[[x, y, z], [x, y, z]]` in the frame of the person. A thing with `grips: [x, z]` is held with both hands, like a pram. A thing with `on: 'chest'` turns with the shoulders, like a backpack. A thing with `trail` rolls that far behind the hand. Who pushes or rides doesn't turn aside, so the others make the room.
+
+`createMeetingActor` draws people who walk. For the others, `trackAt(track, seconds)` gives `{ x, z, yaw }`.
+
+## Queues
+
+```js
+const plan = planQueue({
+  people,                                            // from the head of the line to its tail
+  path: [{ x: 0, z: 0 }, { x: 0, z: -5 }, { x: 2.6, z: -5 }], // from the counter to the end of the line
+  exit: [{ x: -1, z: .2 }, { x: -4, z: -2 }],        // where served people go
+  entrance: [{ x: 6, z: -6 }],                       // where arrivals come from
+  service: i => 20 + 5 * (i % 3),                    // seconds at the counter
+  duration: 120,
+});
+```
+
+Someone with `arrive: seconds` walks in along `entrance` and joins the end. Everybody steps up when the gap ahead is worth a step to them, so a start at the counter runs down the line, and small gaps close further back. `room`, `patience` and `notice` set the distance, the gap that is worth a step in metres and the delay in seconds for one person. `plan.people[i].served` holds the seconds at which a person reaches and leaves the counter.
+
+## Corridors and doors
+
+`width` is a number or a function of the metres along `path`, so a door is a narrow stretch:
+
+```js
+planPassing({ people, path, width: s => Math.abs(s - 5) < .15 ? .9 : 2.4 });
+```
+
+`from` is `'start'` or `'end'` of the path and `enter` the second at which someone comes in. `side: 'left'` is for countries that keep left. `plan.people[i].meets` lists whom they meet, when, and how far each turns. `delay` is how long someone waited before coming in.
+
+### Steering people yourself
+
+`yieldTo({ self, neighbours, corridor })` answers the same question for one moment, for people who follow a player or your own path finding. `self` and each neighbour are `{ outline, x, z, yaw, speed }`. It returns how far to move over, how far to turn the shoulders, how much of the arm swing and speed to keep, and whom to look at. It looks only at people who come towards you. Check for contact with `outlineGap`.
+
+## Compared with published widths
+
+The [1991 ADA Standards](https://archive.ada.gov/1991standards/adastd94-archive.pdf) state how much room people need to pass (A4.2.1).

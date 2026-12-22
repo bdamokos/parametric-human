@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { closestPair, planPassing, planQueue, trackAt, yieldTo } from 'parametric-human/solvers';
+import { sharePassage } from '../src/solvers/passing.mjs';
+import { outlineAt, TICK } from '../src/solvers/track.mjs';
+import { passersby } from './support/passersby.mjs';
+
+const hall = length => [{ x: 0, z: 0 }, { x: 0, z: length }], sides = ['left', 'right'];
+const cast = (names, more) => names.map((name, i) => ({ ...passersby[name], seed: 10 + i, ...more?.(i) }));
+
+// What holds for everybody in any plan.
+function check(plan, step = .05) {
+  const kept = plan.people.map(track => new Map());
+  // Every second of it, once from the end to the start.
+  for (let k = Math.floor(plan.duration / step); k >= 0; k--) plan.people.forEach((track, i) => kept[i].set(k, trackAt(track, k * step)));
+  plan.people.forEach((track, i) => {
+    let last = null;
+    for (let k = 0; k <= plan.duration / step; k++) {
+      const now = kept[i].get(k), again = trackAt(track, k * step);
+      assert.deepEqual(again && [again.x, again.z, again.yaw], now && [now.x, now.z, now.yaw], `person ${i} depends on the order of the questions`);
+      if (last && now) {
+        assert.ok(Math.hypot(now.x - last.x, now.z - last.z) < 2.6 * step, `person ${i} jumps at ${k * step} s`);
+        if (now.feet) for (const side of sides) if (!now.feet[side].swing && !last.feet[side].swing)
+          assert.ok(Math.hypot(now.feet[side].x - last.feet[side].x, now.feet[side].z - last.feet[side].z) < .0015, `the ${side} foot of person ${i} slides at ${k * step} s`);
+      }
+      last = now;
+    }
+  });
+}
+
+test('a queue moves up without touching, in order, with a wheelchair, a pram, luggage and a couple', () => {
+  const names = ['woman', 'chair', 'man', 'case', 'woman', 'pram', 'backpack', 'man', 'woman', 'case'];
+  const people = cast(names, i => ({ ...i === 4 && { beside: 3 }, ...i > 7 && { arrive: 9 * (i - 7) } }));
+  const plan = planQueue({ people, path: [{ x: 0, z: 0 }, { x: 0, z: -5 }, { x: 2.8, z: -5 }, { x: 2.8, z: 2 }], exit: [{ x: -1.2, z: .2 }, { x: -5, z: -2 }], entrance: [{ x: 6, z: 3 }, { x: 2.8, z: 3 }], service: 7, duration: 60 });
+  check(plan, .1);
+  for (let i = 0; i < people.length; i++) for (let j = 0; j < i; j++) {
+    const { gap, time } = closestPair({ ...plan, people: [plan.people[j], plan.people[i]] });
+    assert.ok(gap > (people[i].beside === j ? -.05 : .02), `${names[j]} and ${names[i]} are ${gap.toFixed(3)} m apart at ${time} s`);
+  }
+  const served = plan.people.filter(p => p.served).map(p => p.served[0]);
+  assert.ok(served.length > 3 && served.every((t, i) => !i || t >= served[i - 1]), `served at ${served}`);
+});
+
+test('people share a corridor as published widths say', () => {
+  // 1991 ADA Standards, A4.2.1(3): someone on foot has to twist to pass a
+  // wheelchair in 1.22 m, and two wheelchairs need 1.525 m.
+  const meet = (a, b, width) => planPassing({ people: cast([a, b], i => ({ from: i ? 'end' : 'start', enter: .3 * i })), path: hall(8), width, duration: 12 });
+  for (const [a, b, width, turns] of [['chair', 'man', 1.22, true], ['chair', 'chair', 1.525, false], ['pram', 'woman', 1.22, true], ['man', 'woman', 1.625, false], ['man', 'woman', .9, true]]) {
+    const plan = meet(a, b, width), { gap } = closestPair(plan), turn = Math.max(...plan.people.flatMap(p => p.meets.map(m => Math.abs(m.angle))));
+    assert.ok(gap > 0 && plan.people.every(p => p.delay < .5), `${a} and ${b} in ${width} m: gap ${gap}, delays ${plan.people.map(p => p.delay)}`);
+    assert.equal(turn > .35, turns, `${a} and ${b} turn by ${turn} in ${width} m`);
+    check(plan, .1);
+  }
+  const plan = meet('chair', 'chair', 1.2);
+  assert.ok(plan.people.some(p => p.delay > 3) && !(closestPair(plan).gap <= 0), 'one of two wheelchairs waits where both do not fit');
+});
+
+test('a stream of all kinds of people passes through a doorway without touching', () => {
+  const names = ['woman', 'man', 'case', 'chair', 'woman', 'backpack', 'pram', 'man', 'woman', 'man'];
+  const people = cast(names, i => ({ from: i * 7 % 3 ? 'start' : 'end', enter: 2 * i }));
+  people[1] = { ...people[1], from: 'start', beside: 0 };
+  const plan = planPassing({ people, path: hall(12), width: s => Math.abs(s - 6) < .15 ? 1.1 : 2.6, duration: 30 });
+  check(plan, .1);
+  const { gap, pair, time } = closestPair(plan);
+  assert.ok(gap > 0, `${pair} are ${gap} m apart at ${time} s`);
+  // Nobody walks through the frame of the door.
+  for (const track of plan.people) for (let k = 0; k < plan.duration / TICK; k++) {
+    const parts = outlineAt(track, k);
+    if (!parts || Math.abs(parts.z - 6) > .02) continue;
+    for (const [x, z, u, w, r, low] of parts) if (low > .5 && Math.abs((z + w) / 2 - 6) < .15) assert.ok(Math.max(Math.abs(x), Math.abs(u)) + r < .55 + .05, `person at ${x} in a door of 1.1 m`);
+  }
+});
+
+test('live neighbours are given way to by the same rule', () => {
+  const { man, woman, chair } = passersby, at = { x: 0, z: 0, yaw: 0, speed: 1.3 }, towards = z => ({ x: 0, z, yaw: Math.PI, speed: 1.3 });
+  const narrow = { left: .5, right: .5 }, ask = (self, other, z, corridor = narrow) => yieldTo({ self: { ...at, outline: self.outline }, neighbours: [{ ...towards(z), outline: other.outline }], corridor });
+  assert.ok(!ask(man, woman, 9).turn, 'nothing to do yet');
+  const { turn, aside, swing, pace } = ask(man, woman, .1), { angle } = sharePassage(man.outline, woman.outline, 1);
+  assert.ok(Math.abs(Math.abs(turn) - angle) < 1e-6 && aside < 0 && swing < 1 && pace < 1);
+  assert.ok(ask(man, woman, 3.2).gaze, 'they look at each other before they pass');
+  assert.ok(!ask(chair, man, .1).turn, 'a wheelchair does not turn aside');
+  assert.ok(ask(chair, chair, 1.5).wait, 'two wheelchairs do not fit into one metre');
+  const back = ask(man, woman, -2);
+  assert.ok(!back.turn && back.pace === 1, 'nothing left to do once past');
+});

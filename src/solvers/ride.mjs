@@ -35,7 +35,7 @@ export function planRide({ startPos, startYaw = 0, targetPos = startPos, targetY
   const turn = (a, b) => abs(wrap(b - a)) < .02 ? 0 : max(.4, 1.9 * abs(wrap(b - a)) / turning), before = rolling ? 0 : turn(startYaw, first), last = short ? startYaw : heading(points.length - 2), after = turn(last, final);
   // Seconds at each centimetre or so of the way.
   const N = max(2, Math.ceil(length / .02)), clock = [0], fast = Array.from({ length: N + 1 }, (_, i) => {
-    const s = length * i / N, near = min(rolling ? Infinity : s, length - s);
+    const s = length * i / N, near = max(0, min(rolling ? Infinity : s, length - s));
     return max(.03, min(speed * pace(s), sqrt(2 * acceleration * near)));
   });
   if (length > 1e-6) for (let i = 1; i <= N; i++) clock.push(clock[i - 1] + 2 * length / N / (fast[i - 1] + fast[i]));
