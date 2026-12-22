@@ -437,7 +437,7 @@ function ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, rad
 // it grows on, `section(angle, f, lift)`, into the cylinder within a
 // centimetre. A mat of fibres is wrapped round a dark core.
 function rope(hair, low, random, section, path, length, radius, key) {
-  const guide = hair.guide(key, path), even = max(6, Math.round(length / (low ? 34 : 9)));
+  const guide = hair.guide(key, path), even = max(6, Math.round(length / (low ? 30 : 9)));
   // It closes over its blunt end in a few short rows.
   const cap = low ? [.45] : [.75, .35, .1], stops = [...Array.from({ length: even }, (_, i) => i / even).filter(t => (1 - t) * length > radius), ...cap.map(c => 1 - c * radius / length), 1];
   const n = stops.length - 1, frames = sweep(path, stops);
@@ -456,7 +456,7 @@ function rope(hair, low, random, section, path, length, radius, key) {
   const rise = centres[0].clone(), ahead = section(0, .5, 0).sub(section(PI, .5, 0)), offset = Math.atan2(ahead.dot(frames[0].binormal), ahead.dot(frames[0].normal));
   const turnway = Math.sign(section(PI / 2, .5, 0).sub(rise).dot(frames[0].binormal.clone().multiplyScalar(cos(offset)).addScaledVector(frames[0].normal, -sin(offset)))) || 1;
   const base = (angle, f, lift) => section(turnway * (angle - offset), f, lift);
-  const sides = low ? 4 : 9, core = hair.cards ? .84 : 1, ring = hair.cards && !low ? 5 : low ? 4 : 8;
+  const sides = low ? 4 : 9, core = hair.cards ? .84 : 1, ring = hair.cards ? low ? 3 : 5 : low ? 4 : 8;
   hair.follow(guide, 0);
   hair.row(1, () => base(0, 0, low ? 5 : 3), true, () => .8);
   hair.row(ring, angle => base(angle, .5 * core, low ? 5 : 3), false, () => .8);
