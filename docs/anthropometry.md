@@ -121,7 +121,7 @@ A share is a number, a list at the ages 20, 30, … 90, or `{ female, male }` wi
 
 Real flesh spreads on a seat and the skin of a figure does not, so one body cannot have both a person’s standing and seated hip width. `posture: 'sitting'` puts the seated widths first, `'standing'` the standing ones. The default, `'any'`, lands between them.
 
-Name the dimensions your design depends on in `first`, for example `fitPerson(base, person, { first: ['thumbTipReach', 'hipBreadthSitting'] })`. They come within a few millimetres also for people far from the average, and the other dimensions give way.
+Name the dimensions your design depends on in `first`, for example `fitPerson(base, person, { first: ['thumbTipReach', 'hipBreadthSitting'] })`. They come within 2 mm also for people far from the average, and the other dimensions give way.
 
 `measureHuman(figure)` measures any assembled figure, with or without the sampler.
 
@@ -219,7 +219,7 @@ Faces differ from person to person and do not depend on colouring or population.
 assembleHuman(base, { face: { nose_length: .6, jaw_width: -.4, lips: .3 } });
 ```
 
-Both halves of the face are alike unless a trait ending in `_side` or `_tilt` differs between them: `nose_side`, `chin_side`, `mouth_tilt` and `brow_tilt`. Brows, lashes, lids and eyewear follow the face. The range is set by eye, up to 7 mm at the jaw and 2 to 6 mm elsewhere.
+Both halves of the face are alike unless a trait ending in `_side` or `_tilt` differs between them: `nose_side`, `chin_side`, `mouth_tilt` and `brow_tilt`. Brows, lashes, lids and eyewear follow the face, and the row of teeth is as wide as the mouth. The range is set by eye, up to 7 mm at the jaw and 2 to 6 mm elsewhere.
 
 ## Where the numbers come from
 

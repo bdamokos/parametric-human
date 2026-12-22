@@ -67,7 +67,7 @@ test('on a real chair the eyes are as high as the survey says and the feet are d
 test('dimensions named first are met, also far from the average', options, async () => {
   const base = await load('male'), reach = percentile('thumbTipReach', 95, { sex: 'male' }), person = typicalPerson({ sex: 'male', age: 45, given: { thumbTipReach: reach } });
   const { residuals } = fitPerson(base, person, { first: ['thumbTipReach', 'hipBreadthSitting'] });
-  assert.ok(Math.abs(residuals.thumbTipReach) < .01, 'reach ' + residuals.thumbTipReach);
+  assert.ok(Math.abs(residuals.thumbTipReach) < .003, 'reach ' + residuals.thumbTipReach);
   assert.ok(Math.abs(residuals.hipBreadthSitting) < .004, 'hips ' + residuals.hipBreadthSitting);
   assert.throws(() => fitPerson(base, person, { first: ['tail'] }), /tail/);
 });
