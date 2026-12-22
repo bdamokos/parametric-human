@@ -15,7 +15,8 @@ const down = new Vector3(0, -1, 0);
 const opening = ({ bones }, s) => at(bones['lowerarm_' + s]).sub(at(bones['upperarm_' + s])).angleTo(down);
 
 // Check the actual posed triangles including coat tails, cuffs and fingers.
-// Exclude the continuous transition between the armhole and the chest.
+// Exclude the continuous transition between the armhole and the chest. The
+// helper that takes half the turn of the shoulder belongs half to either.
 function surfaces(human, level = 0) {
   const shells = human.lod[level].filter(m => m.skeleton === human.skeleton &&
     (m.material.name === 'Human_skin' || m.material.name.startsWith('Garment_')));
@@ -31,7 +32,7 @@ function surfaces(human, level = 0) {
       let w = 0;
       for (let j = 0; j < 4; j++) {
         const bone = human.skeleton.bones[skinIndex.getComponent(i, j)];
-        if (arms.has(bone)) w += skinWeight.getComponent(i, j);
+        if (arms.has(bone)) w += skinWeight.getComponent(i, j) * (bone.name.startsWith('upperarm_half_') ? .5 : 1);
       }
       return w;
     }));

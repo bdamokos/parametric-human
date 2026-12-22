@@ -12,7 +12,8 @@ const DEG = PI / 180;
 function unroll(mesh, cut, { side, elbow, frame }, least = .5) {
   const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
   const { bones } = mesh.skeleton;
-  const limb = bones.map(b => b.name.endsWith('_' + side) && /^(clavicle|upperarm|lowerarm)_/.test(b.name));
+  // The helper that takes half the turn of the shoulder belongs half to the chest.
+  const limb = bones.map(b => !b.name.endsWith('_' + side) || !/^(clavicle|upperarm|lowerarm)_/.test(b.name) ? 0 : b.name.includes('_half_') ? .5 : 1);
   const lower = bones.findIndex(b => b.name === 'lowerarm_' + side);
   const p = new Vector3(), along = new Vector3(), across = new Vector3(), front = new Vector3();
   const out = [];
@@ -23,7 +24,7 @@ function unroll(mesh, cut, { side, elbow, frame }, least = .5) {
     for (let j = 0; j < 4; j++) {
       const bone = skinIndex.getComponent(i, j), weight = skinWeight.getComponent(i, j);
       if (bone === lower) turn += weight;
-      if (limb[bone]) influence += weight;
+      influence += limb[bone] * weight;
     }
     if (influence < least) continue;
     frame(turn, along, across, front);
@@ -166,6 +167,18 @@ export function elbowFit({ mesh, data }, drapes) {
         near: Array.from(new Set(faces), i => [i, share(i)]), site: points.map(locate), cloth: new Float32Array(3 * n), light: new Float32Array(3 * n),
         blend: new Float32Array(6 * n) };
       if (patch.mixed < 0) patch.mixed = n;
+      const slack = new Map(patch.site.flatMap(({ hold }, j) => {
+        const { i, t, q, influence } = points[j], w = t < -.1 ? .7 * (1 - smoothstep(hold, 0, .6)) * smoothstep(influence, .2, .4) : .06 * smoothstep(sin(q), 0, .5) * (1 - smoothstep(abs(t), .05, .07));
+        return w > .01 ? [[i, [3 * i, w, 0]]] : [];
+      }));
+      const loose = new Map();
+      for (let k = 0; k < faces.length; k += 3) for (let j = 0; j < 3; j++) {
+        const a = min(faces[k + j], faces[k + (j + 1) % 3]), b = max(faces[k + j], faces[k + (j + 1) % 3]);
+        if (slack.has(a) || slack.has(b)) loose.set(a * position.count + b, [3 * a, 3 * b]);
+      }
+      for (const [a, b] of loose.values()) for (const k of [a, b]) if (slack.has(k / 3)) slack.get(k / 3)[2]++;
+      patch.loose = [...loose.values()];
+      patch.slack = [...slack.values()].filter(v => v[2]);
       patch.grid = poseGrid([bends], ([degrees]) => shape(degrees));
       return patch;
     }
@@ -190,7 +203,7 @@ export function elbowFit({ mesh, data }, drapes) {
       const [U, L] = drape.limbs, engaged = smoothstep(degrees, 5, 50);
       const half = [U.axes, L.axes], E = arm.elbow, [A, W, H] = U.axes, mirrored = Math.sign(A.clone().cross(W).dot(H));
       // Skin a point or a direction of the cut in the plane of the elbow.
-      const posed = new Float64Array(3 * position.count), sums = new Float64Array(3 * position.count);
+      const posed = new Float64Array(3 * position.count), sums = new Float64Array(3 * position.count), moves = new Float64Array(3 * position.count);
       function skin(x, y, z, w, to, k) {
         to[k] = to[k + 1] = to[k + 2] = 0;
         for (let turn = 0; turn < 2; turn++) {
@@ -234,10 +247,23 @@ export function elbowFit({ mesh, data }, drapes) {
           const away = soft > 1e-6 ? (gap + sqrt((gap - clear) ** 2 + 4 * soft * soft) + clear) / 2 : max(gap, clear);
           v += sg * (away - gap) * engaged * (t > 0 ? hold : give);
         }
-        store(t > 0 ? 1 : 0, u - x, v - y, s - z, 6 * j);
-        sums[k] = u; sums[k + 1] = v; sums[k + 2] = s;
+        moves[k] = u - x; moves[k + 1] = v - y; moves[k + 2] = s - z;
       }
-      for (const i of ids) for (let c = 0; c < 3; c++) { posed[3 * i + c] = sums[3 * i + c]; }
+      // Towards the armhole the cloth hardly bends. Even out its moves there,
+      // and a little in the crook, where a crease can be finer than the cut.
+      for (let pass = 0; pass < 6; pass++) {
+        sums.fill(0);
+        for (const [a, b] of patch.loose) for (let c = 0; c < 3; c++) {
+          sums[a + c] += moves[b + c];
+          sums[b + c] += moves[a + c];
+        }
+        for (const [k, w, count] of patch.slack) for (let c = 0; c < 3; c++) moves[k + c] += w * (sums[k + c] / count - moves[k + c]);
+      }
+      for (let j = 0; j < n; j++) {
+        const { i, t } = points[j], k = 3 * i;
+        store(t > 0 ? 1 : 0, moves[k], moves[k + 1], moves[k + 2], 6 * j);
+        for (let c = k; c < k + 3; c++) posed[c] += moves[c];
+      }
       sums.fill(0);
       for (let k = 0; k < faces.length; k += 3) {
         const a = 3 * faces[k], b = 3 * faces[k + 1], c = 3 * faces[k + 2];

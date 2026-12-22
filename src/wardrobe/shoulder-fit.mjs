@@ -424,8 +424,8 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
   // Hold a set of vertices, and store displacements against the chest in the
   // pattern by undoing the blend that will skin them. A shape lists for each
   // vertex how far it goes and, on a shaded part, how its normal changes.
-  // On an arm closed at the elbow the forearm presses the upper sleeve, and
-  // the cloth there gives way to it instead.
+  // On an arm closed at the elbow the forearm presses the side of the upper
+  // sleeve that it lies on, and the cloth there gives way to it by half.
   function part({ geometry }, ids, shaded, { joint, along }) {
     const { position, normal, skinIndex: { array: joints }, skinWeight: { array: weights } } = geometry.attributes;
     const saved = new Float32Array(3 * ids.length), light = shaded && new Float32Array(saved.length), row = shaded ? 6 : 3;
@@ -437,7 +437,10 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
     });
     const link = Uint16Array.from(links), share = Float64Array.from(shares), used = [...new Set(links)].map(b => b / 9);
     const D = new Float64Array(row * ids.length), at = new Vector3();
-    const pressed = Float64Array.from(ids, i => smoothstep(at.fromArray(cuts.get(geometry).cut, 3 * i).sub(joint).dot(along), 0, .05));
+    const pressed = Float64Array.from(ids, i => {
+      const down = at.fromArray(cuts.get(geometry).cut, 3 * i).sub(joint).dot(along);
+      return smoothstep(down, 0, .05) * smoothstep(at.addScaledVector(along, -down).z, -.05, -.02);
+    });
     function copy(from, to, back) {
       for (let n = 0, k = 0; n < ids.length; n++, k += 3) {
         const i = 3 * ids[n];
@@ -507,7 +510,7 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
         if (!lift) continue;
         const arm = arms[i] ??= hold(i);
         point(fore, 'hand_' + side).sub(point(origin, 'lowerarm_' + side)).normalize();
-        arm.hang(lift, smoothstep(-fore.dot(along), .35, .8));
+        arm.hang(lift, .5 * smoothstep(-fore.dot(along), .5, .85));
         active.push(arm);
       }
     },
