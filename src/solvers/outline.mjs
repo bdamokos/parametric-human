@@ -109,12 +109,13 @@ function apart(ax, az, bx, bz, cx, cz, dx, dz) {
     if (s >= 0 && s <= 1 && t >= 0 && t <= 1) return 0;
   }
   const uu = ux * ux + uz * uz, vv = vx * vx + vz * vz;
-  const point = (px, pz, qx, qz, ex, ez, ee) => {
-    const k = ee ? between(((px - qx) * ex + (pz - qz) * ez) / ee, 0, 1) : 0;
-    return Math.hypot(px - qx - k * ex, pz - qz - k * ez);
-  };
-  return Math.min(point(ax, az, cx, cz, vx, vz, vv), point(bx, bz, cx, cz, vx, vz, vv),
-    point(cx, cz, ax, az, ux, uz, uu), point(dx, dz, ax, az, ux, uz, uu));
+  return Math.sqrt(Math.min(toBar(ax, az, cx, cz, vx, vz, vv), toBar(bx, bz, cx, cz, vx, vz, vv),
+    toBar(cx, cz, ax, az, ux, uz, uu), toBar(dx, dz, ax, az, ux, uz, uu)));
+}
+// Square of the distance from a point to a segment that starts at q.
+function toBar(px, pz, qx, qz, ex, ez, ee) {
+  const x = px - qx, z = pz - qz, k = ee ? between((x * ex + z * ez) / ee, 0, 1) : 0, dx = x - k * ex, dz = z - k * ez;
+  return dx * dx + dz * dz;
 }
 
 // The gap between two placed outlines in metres, negative where they overlap.
@@ -124,9 +125,9 @@ export function outlineGap(a, b, least = Infinity) {
   for (const p of a) for (const q of b) {
     if (p[5] > q[6] || q[5] > p[6]) continue;
     // Too far apart to be the closest, whichever way they lie.
-    const far = 2 * (least + p[4] + q[4]) + Math.abs(p[2] - p[0]) + Math.abs(p[3] - p[1]) + Math.abs(q[2] - q[0]) + Math.abs(q[3] - q[1]);
-    const x = p[0] + p[2] - q[0] - q[2], z = p[1] + p[3] - q[1] - q[3];
-    if (far >= 0 && x * x + z * z > far * far) continue;
+    const near = 2 * (least + p[4] + q[4]);
+    if (Math.abs(p[0] + p[2] - q[0] - q[2]) - Math.abs(p[2] - p[0]) - Math.abs(q[2] - q[0]) > near
+      || Math.abs(p[1] + p[3] - q[1] - q[3]) - Math.abs(p[3] - p[1]) - Math.abs(q[3] - q[1]) > near) continue;
     const gap = apart(p[0], p[1], p[2], p[3], q[0], q[1], q[2], q[3]) - p[4] - q[4];
     if (gap < least) least = gap;
   }

@@ -63,12 +63,13 @@ export function append(track, walk) {
 // Smallest gap to any of the others from tick `a` to `b`, and when.
 export function closest(track, others, a, b, near = 1.6) {
   let gap = Infinity, tick = null, who = null;
+  const there = others.filter(({ link, from, until }) => link || from <= b * TICK && until >= a * TICK);
   for (let k = a; k <= b; k++) {
     const own = outlineAt(track, k);
-    if (own) for (const other of others) {
+    if (own) for (const other of there) {
       const parts = outlineAt(other, k);
-      if (!parts || Math.hypot(parts.x - own.x, parts.z - own.z) > near) continue;
-      const d = outlineGap(own, parts);
+      if (!parts || (parts.x - own.x) ** 2 + (parts.z - own.z) ** 2 > near * near) continue;
+      const d = outlineGap(own, parts, gap);
       if (d < gap) [gap, tick, who] = [d, k, other];
     }
   }
