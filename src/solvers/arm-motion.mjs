@@ -201,7 +201,7 @@ function createCrew(skeleton, options) {
   // The outline of the body and what else is in the way, as it stands now.
   function feel() {
     const list = [];
-    for (const s of ['l', 'r']) {
+    if (!body.legs) for (const s of ['l', 'r']) {
       const a = r.bones['thigh_' + s], b = r.bones['calf_' + s];
       if (a && b) {
         const from = point(a), end = point(b);

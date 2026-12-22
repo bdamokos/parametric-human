@@ -1,6 +1,6 @@
-// The posed body as a smooth outline an arm can feel its way around. Trunk
-// and head are one table of radii around the spine, measured from the worn
-// surfaces. A query gives the distance to it and the way out.
+// The posed body as a smooth outline an arm can feel its way around: tubes
+// with a table of radii around the spine and around each leg, measured from the
+// worn surfaces. A query gives the distance to the nearest one and the way out.
 import { Mesh, Quaternion, Vector3 } from 'three';
 import { contactSurfaces } from '../shared/cloth.mjs';
 
@@ -13,6 +13,16 @@ const profiles = new WeakMap();
 // Radii of a bare arm as shares of its length, from the shoulder to the elbow
 // and from the elbow to the wrist, for skeletons without a surface.
 const bare = { upper: [.10, .09, .084, .076, .07], lower: [.068, .067, .056, .047, .039] };
+
+// A tube through points that each follow one bone, in the pose the skin was
+// bound in.
+function tube(points, owner) {
+  const starts = [0];
+  for (let i = 1; i < points.length; i++) starts.push(starts[i - 1] + points[i].distanceTo(points[i - 1]));
+  const rows = Math.ceil(starts.at(-1) / spacing) + 1;
+  return { points, owner, starts, rows, frames: points.map(() => new Quaternion()),
+    worn: new Float64Array(rows * sectors), skin: new Float64Array(rows * sectors) };
+}
 
 // Position along the axis, direction around it and distance from it.
 function locate(axis, p, out) {
@@ -83,16 +93,20 @@ function smooth(table, rows) {
 function measure(skeleton, surfaces) {
   const { bones, boneInverses } = skeleton, names = bones.map(b => b.name);
   const bind = name => new Vector3().setFromMatrixPosition(boneInverses[names.indexOf(name)].clone().invert());
-  // The spine from the crotch to the crown, in the pose the skin was bound in.
+  // The spine from the crotch to the crown.
   const at = nodes.map(bind), last = at.length - 1;
-  const rest = [at[0].clone().addScaledVector(at[1].clone().sub(at[0]), -1), ...at, at[last].clone().add(at[last].clone().sub(at[last - 1]).multiplyScalar(1.1))];
-  const owner = [0, ...nodes.keys(), last].map(i => names.indexOf(nodes[i]));
-  const starts = [0];
-  for (let i = 1; i < rest.length; i++) starts.push(starts[i - 1] + rest[i].distanceTo(rest[i - 1]));
-  const axis = { points: rest, frames: rest.map(() => new Quaternion()), starts };
-  const rows = Math.ceil(starts.at(-1) / spacing) + 1;
-  const worn = new Float64Array(rows * sectors), bareTrunk = new Float64Array(rows * sectors), limbs = {}, p = new Vector3(), found = scratch();
-  const part = names.map(n => /_[lr]$/.test(n) ? /^(thigh|calf|foot|ball)/.test(n) ? 'leg' : Object.keys(segments).find(k => segments[k].some(s => n.startsWith(s))) ?? null : null);
+  const trunk = tube([at[0].clone().addScaledVector(at[1].clone().sub(at[0]), -1), ...at, at[last].clone().add(at[last].clone().sub(at[last - 1]).multiplyScalar(1.1))],
+    [nodes[0], ...nodes, nodes[last]]);
+  // Each leg from the buttock to the ankle. The turn at a bent knee stays there.
+  const legs = {};
+  for (const s of ['l', 'r']) {
+    const thigh = 'thigh_' + s, calf = 'calf_' + s, foot = 'foot_' + s;
+    if (![thigh, calf, foot].every(n => names.includes(n))) continue;
+    const [hip, knee, ankle] = [thigh, calf, foot].map(bind);
+    legs[s] = tube([hip.clone().lerp(knee, -.3), hip, knee.clone().lerp(hip, .05), knee.clone().lerp(ankle, .05), ankle], [thigh, thigh, thigh, calf, calf]);
+  }
+  const limbs = {}, p = new Vector3(), found = scratch();
+  const part = names.map(n => /_[lr]$/.test(n) ? /^(thigh|calf)/.test(n) ? 'leg' : /^(foot|ball)/.test(n) ? 'foot' : Object.keys(segments).find(k => segments[k].some(s => n.startsWith(s))) ?? null : null);
   for (const s of ['l', 'r']) {
     const [upper, lower, hand, knuckle] = ['upperarm_', 'lowerarm_', 'hand_', 'middle_01_'].map(n => names.includes(n + s) ? bind(n + s) : null);
     limbs[s] = { length: upper.distanceTo(lower) + lower.distanceTo(hand), ends: { upper: [upper, lower], lower: [lower, hand] }, reach: knuckle ? knuckle.distanceTo(hand) : 0,
@@ -111,7 +125,7 @@ function measure(skeleton, surfaces) {
       let arm = 0, leg = 0, most = 0, main = null, side = null;
       for (let j = 0; j < 4; j++) {
         const b = skinIndex.getComponent(i, j), w = skinWeight.getComponent(i, j), k = part[b];
-        if (k === 'leg') leg += w; else if (k) arm += w;
+        if (k === 'leg' || k === 'foot') leg += w; else if (k) arm += w;
         if (w > most) [most, main, side] = [w, k, names[b].at(-1)];
       }
       Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(mesh.bindMatrix);
@@ -121,14 +135,22 @@ function measure(skeleton, surfaces) {
           limbs[side][body ? 'skin' : 'sleeve'][main][Math.floor(5 * t)].push(p.distanceTo(d.multiplyScalar(t).add(a)));
         }
       }
-      if (arm > .3 || leg > .5) continue;
-      const { row, angle, r } = locate(axis, p, found), k = Math.min(rows - 1, Math.round(row)) * sectors
+      const round = leg <= .5 ? trunk : main === 'leg' ? legs[side] : null;
+      if (arm > .3 || !round) continue;
+      const { row, angle, r } = locate(round, p, found), k = Math.min(round.rows - 1, Math.round(row)) * sectors
         + ((Math.round(angle * sectors / (2 * Math.PI)) % sectors) + sectors) % sectors;
-      worn[k] = Math.max(worn[k], r);
-      if (body) bareTrunk[k] = Math.max(bareTrunk[k], r);
+      round.worn[k] = Math.max(round.worn[k], r);
+      if (body) round.skin[k] = Math.max(round.skin[k], r);
     }
   }
-  const table = smooth(worn, rows), flesh = table && (smooth(bareTrunk, rows)?.map((r, i) => Math.min(r, table[i])) ?? table);
+  const tubes = [];
+  for (const { points: rest, owner, starts, rows, worn, skin } of [trunk, ...Object.values(legs)]) {
+    const table = smooth(worn, rows);
+    if (!table) continue;
+    const ids = owner.map(n => names.indexOf(n));
+    tubes.push({ rest, starts, rows, table, flesh: smooth(skin, rows)?.map((r, i) => Math.min(r, table[i])) ?? table, widest: Math.max(...table),
+      trunk: rest === trunk.points, inverses: ids.map(i => boneInverses[i]), bones: ids.map(i => bones[i]) });
+  }
   const radii = {};
   for (const s of ['l', 'r']) {
     const { length, sleeve, skin } = limbs[s];
@@ -136,7 +158,7 @@ function measure(skeleton, surfaces) {
     const flesh = each(skin, (r, k, i) => r || bare[k][i] * length);
     radii[s] = { ...each(sleeve, (r, k, i) => Math.max(r, flesh[k][i])), hand: .026 * length, skin: flesh };
   }
-  return { rest, owner, starts, rows, table, flesh, radii, inverses: owner.map(i => boneInverses[i]), bones: owner.map(i => bones[i]), scale: 1 };
+  return { tubes, radii, pelvis: bones[names.indexOf(nodes[0])], inverse: boneInverses[names.indexOf(nodes[0])] };
 }
 
 // Radii of an arm whose sleeve is pressed to a share of its depth. Flesh stays.
@@ -156,31 +178,37 @@ export function createBodyEnvelope(skeleton) {
   const surfaces = contactSurfaces.get(skeleton);
   let profile = profiles.get(skeleton);
   if (profile?.surfaces !== surfaces) profiles.set(skeleton, profile = Object.assign(measure(skeleton, surfaces), { surfaces }));
-  const { rest, starts, rows, table, flesh, inverses, bones } = profile, tables = new Map();
+  const { tubes, pelvis, inverse } = profile, tables = new Map(), measured = tubes.some(t => t.trunk);
   const found = scratch(), wy = new Float64Array(8), wx = new Float64Array(8), around = new Vector3(), offset = new Vector3();
-  const m = bones[0].matrixWorld.clone(), size = new Vector3(), shift = new Vector3();
+  const m = pelvis.matrixWorld.clone(), size = new Vector3(), shift = new Vector3(), turned = new Quaternion();
 
-  // The trunk with its clothes pressed to a share of their depth.
+  // The tables of all tubes, with the clothes pressed to a share of their depth.
   function dressed(share) {
-    if (!table || share === 1) return table;
-    return tables.get(share) ?? tables.set(share, table.map((r, i) => flesh[i] + share * (r - flesh[i]))).get(share);
+    return tables.get(share) ?? tables.set(share, tubes.map(({ table, flesh }) => share === 1 ? table
+      : table.map((r, i) => flesh[i] + share * (r - flesh[i])))).get(share);
   }
 
   // The outline as the skeleton stands now, with any solid capsules added.
   function read(solids = [], share = 1) {
-    const axis = { points: rest.map(() => new Vector3()), frames: rest.map(() => new Quaternion()), starts };
-    for (let i = 0; i < rest.length; i++) {
-      m.multiplyMatrices(bones[i].matrixWorld, inverses[i]).decompose(shift, axis.frames[i], size);
-      axis.points[i].copy(rest[i]).applyMatrix4(m);
-    }
-    return { axis, solids, scale: size.x, table: dressed(share) };
+    const axes = tubes.map(({ rest, starts, bones, inverses }) => {
+      const axis = { points: rest.map(() => new Vector3()), frames: rest.map(() => new Quaternion()), starts };
+      rest.forEach((p, i) => {
+        m.multiplyMatrices(bones[i].matrixWorld, inverses[i]).decompose(shift, axis.frames[i], size);
+        axis.points[i].copy(p).applyMatrix4(m);
+      });
+      return axis;
+    });
+    m.multiplyMatrices(pelvis.matrixWorld, inverse).decompose(shift, turned, size);
+    return { axes, solids, scale: size.x, table: dressed(share) };
   }
 
   // Signed distance of p from an outline. Writes the unit direction outwards.
-  function distance({ axis, solids, scale, table: own }, p, normal, table = own) {
+  function distance({ axes, solids, scale, table: own }, p, normal, table = own) {
     let gap = Infinity;
-    if (table) {
-      const { row, angle, r, d, along } = locate(axis, p, found);
+    axes.forEach((axis, n) => {
+      const { row, angle, r, d, along } = locate(axis, p, found), { rows, widest } = tubes[n], radii = table[n];
+      // Too far away to matter.
+      if (r > scale * widest + .15 && r - scale * widest > gap) return;
       const v = Math.min(rows - 1.001, Math.max(0, row)), u = ((angle / (2 * Math.PI)) + 1) * sectors;
       const i = Math.floor(v), j = Math.floor(u);
       spline(v - i, wy); spline(u - j, wx);
@@ -189,21 +217,22 @@ export function createBodyEnvelope(skeleton) {
         const line = Math.min(rows - 1, Math.max(0, i + a - 1)) * sectors;
         let sum = 0, slope = 0;
         for (let b = 0; b < 4; b++) {
-          const x = table[line + (j + b - 1) % sectors];
+          const x = radii[line + (j + b - 1) % sectors];
           sum += wx[b] * x; slope += wx[4 + b] * x;
         }
         radius += wy[a] * sum; rise += wy[4 + a] * sum; bend += wy[a] * slope;
       }
       radius *= scale;
       const far = Math.max(r, .02 * scale), up = rise / spacing, turn = bend * scale * sectors / (2 * Math.PI) / far;
-      const c = 1 / Math.sqrt(1 + up * up + turn * turn);
-      gap = (r - radius) * c;
+      const c = 1 / Math.sqrt(1 + up * up + turn * turn), here = (r - radius) * c;
+      if (here >= gap) return;
+      gap = here;
       d.addScaledVector(along, -d.dot(along));
       if (d.lengthSq() < 1e-12) d.copy(found.z);
       d.normalize();
       around.crossVectors(along, d);
       normal.copy(d).addScaledVector(around, -turn).addScaledVector(along, -up).normalize();
-    }
+    });
     for (const c of solids) {
       const dx = offset.subVectors(c.end, c.a), dd = dx.lengthSq();
       const t = dd ? Math.min(1, Math.max(0, (dx.x * (p.x - c.a.x) + dx.y * (p.y - c.a.y) + dx.z * (p.z - c.a.z)) / dd)) : 0;
@@ -216,5 +245,5 @@ export function createBodyEnvelope(skeleton) {
     return gap;
   }
 
-  return { measured: Boolean(table), radii: profile.radii, read, dressed, distance };
+  return { measured, legs: tubes.length - measured === 2, radii: profile.radii, read, dressed, distance };
 }
