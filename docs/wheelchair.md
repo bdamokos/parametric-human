@@ -1,0 +1,87 @@
+# Driving a wheelchair
+
+A seated figure drives a manual chair by its handrims. Both hands take hold of the rims, push, let go and swing back for the next stroke, while the trunk leans against the push. Corners are pivots on the spot, a ramp takes short quick strokes, and downhill the rims run through the hands. Everything is a function of time, so you can seek to any frame.
+
+```js
+import { createIdleLife, evaluatePropel, planPropel } from 'parametric-human/solvers';
+
+const plan = planPropel({ rider: human, route: [[0, 0], [0, 4], [3, 4]] });
+const life = createIdleLife({ seed: 4, seekable: true });
+
+function draw(seconds) {
+  const { thing } = evaluatePropel(human, plan, seconds, { life });
+  chair.position.copy(thing.position);
+  chair.quaternion.copy(thing.quaternion);
+  // thing.wheels.fixed_left.spin, thing.wheels.caster_left.steer and so on
+}
+```
+
+Lengths are in metres, forces in newtons, times in seconds and angles in radians. The package has the measurements of a manual chair with 610 mm wheels, `readThing('wheelchair')`, and no model of it. Bring your own, with its origin on the floor below the seat, +Z forwards. For a chair of another size, pass a [record of your own](pushing.md#describe-another-thing) with `seat`, `fixed`, `casters` and `rims: { x, r, tube }`.
+
+## Plan a drive
+
+`planPropel` options:
+
+- `rider`: the assembled figure. The plan measures its arms.
+- `chair`: `'wheelchair'` or a record.
+- `route`: the points that the middle of the big wheels passes, as `[x, z]`. `startYaw` starts it with a turn.
+- `ground`: a height function, such as `groundSlope({ pitch: 4 })`. Give a route point where the slope changes.
+- `speed`: the cruise, 0.9 m/s by default. Short arms and ramps make it slower.
+- `recovery`: [the way back of the hands](#four-ways-back).
+- `person`: `{ mass, strength }`, and `load` for luggage in kilograms.
+- `stroke`: any option of `pushCycle`.
+
+`evaluatePropel` returns:
+
+- `thing`, in the form that [`evaluatePush`](pushing.md#plan-a-push) returns, and `hands` with elbow and wrist angles.
+- `phase` of the left hand: `rest`, `grasp`, `push`, `release`, `recovery`, `catch`, `brake`, `slide`.
+- `lean` of the trunk from upright, and `force`: `push` at the tyres, `left` and `right` round the rims.
+
+`samplePropelled(plan, seconds)` gives the chair alone. `plan.reach.elbow` is the bend of the elbow with the hand on top of the rim. A chair that fits its user has 60 to 80°.
+
+## Four ways back
+
+`recovery` names the path of the hands between two pushes, after [Boninger et al. 2002](https://doi.org/10.1053/apmr.2002.32455):
+
+| `recovery` | Path of the hand | When |
+|---|---|---|
+| `'semicircular'` | drops below the rim | the default on the level: fewest strokes and the longest contact |
+| `'arc'` | back along the rim | the default on ramps, and common at the start |
+| `'single-loop'` | up over the rim | |
+| `'double-loop'` | over the rim, then below it | |
+
+## Strokes without a figure
+
+`pushCycle(chair, { signedLength, dyaw }, options)` plans the strokes of one stretch, straight or a pivot on the spot. `sample(u)`, with `u` from 0 to 1, returns the `progress` along the stretch, the `speed`, and for both hands `L` and `R`:
+
+- `angle` on the rim from its top, positive ahead, `lift` off the rim and `out` to the side
+- `contact`, `grip` from 0 to 1, `phase`, and the `point` in the frame of the chair
+
+A gripping hand turns exactly with its wheel, and the wheel gains speed only under a gripping hand. Every stretch starts and ends with both hands on top of a stopped rim, so stretches follow each other without a jump. `{ reverse: true }` drives the stretch backwards. `limits: { back, front }` says how far behind and ahead of the top the hands reach. `PUSH_DEFAULTS` lists the other options.
+
+## How it works
+
+1. **Reach.** The contact on the rim starts as far back, and ends as far ahead, as the arms of this figure allow.
+2. **Strokes.** Each push speeds the wheels up smoothly, and the chair coasts in between. The number of strokes and the last glide are solved so that the chair stops where the route ends.
+3. **Force.** The mass, the rolling resistance and the slope give the force that the hands supply. The trunk leans forward against it, and further on a ramp.
+4. **Hands.** The rim lies across the palm. Both wrists are solved onto it in every frame, with the elbows back and out.
+5. **Casters.** They run along with the frame and swing round to trail.
+
+Planning takes 10 to 90 ms and a frame 0.4 to 0.5 ms.
+
+### Compared with measurements
+
+The two base bodies, against people who use a wheelchair every day:
+
+| | Model | Measured |
+|---|---|---|
+| Strokes per second, level | 0.95–1.07 | about 1 (Boninger 2002) |
+| Contact ends ahead of the top, level | 32° and 45° | 46 ± 9° (Gagnon 2014) |
+| Contact ends ahead of the top, 4.8° ramp | 36° and 50° | 58 ± 12° (Gagnon 2014) |
+| Hands off the rim, 4.8° ramp | 0.26–0.3 s | 0.22 ± 0.08 s (Gagnon 2014) |
+| Peak force in each hand, 4.8° ramp | 107–115 N | 138 N on 5° (Nagy 2012) |
+| Trunk lean, level and 4.8° ramp | 7° and 30° | grows with the slope, to 61° on 7.1° ([Gagnon et al. 2015](https://doi.org/10.1155/2015/636319)) |
+
+The first of two values belongs to the female base, whose arms are short for this chair: her elbows bend 53° on top of the rim. Gagnon 2014 and Nagy 2012 are quoted from the [SCIRE review](https://scireproject.com/wp-content/uploads/2024/01/Table-3.-Kinetics-and-Kinematics-of-Wheelchair-Propulsion-on-Non-Level-Surfaces.pdf).
+
+Other sources: hands touch the rim a little before and after the push itself ([Kwarciak et al. 2009](https://doi.org/10.1016/j.apmr.2008.07.013)); the first strokes from rest differ from the steady ones ([Koontz et al. 2009](https://doi.org/10.1016/j.apmr.2009.05.022)); the position of the axle sets the contact ([Boninger et al. 2000](https://doi.org/10.1016/s0003-9993(00)90043-1)); training brings longer and slower strokes ([Rice et al. 2014](https://doi.org/10.1016/j.apmr.2013.06.028)). The height of the loops, the braking contact and the rhythm of the trunk are modelled.

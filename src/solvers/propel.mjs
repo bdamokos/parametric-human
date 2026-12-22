@@ -60,7 +60,7 @@ function rimReach(human, fit, chair, arms) {
 
 // The hands push the body back, so the trunk goes forward against them.
 const against = (force, pusher) => Math.asin(clamp(.55 * force * HAT.shoulder / (pusher.weight * HAT.mass * HAT.height), 0, .4));
-const upright = slope => READY + .85 * Math.max(0, slope);
+const upright = slope => READY + 2.8 * Math.max(0, slope);
 
 // What the strokes have to be on this leg: a ramp takes a slower pace, a short
 // way back of the hands along the rim, and no coasting.
@@ -68,7 +68,7 @@ function strokes({ chair, slope, mass, speed, pusher, recovery, reach, turn, opt
   const drag = gravity * (chair.rolling * Math.cos(slope) + Math.sin(slope)), up = slope > 2 * degree;
   const pace = Math.min(speed, POWER * pusher.strength / Math.max(1, mass * drag)), lean = upright(slope);
   return { limits: turn ? reach.limits(lean, lean, REACH - .03) : reach.limits(lean, lean + against(mass * (drag * 1.6 + .5), pusher)), drop: reach.drop, speed: pace, coastDecel: Math.max(.08, drag), style: recovery ?? (up ? 'arc' : 'semicircular'),
-    ...up && { recovery: clamp(.4 * pace / drag, .28, .5), maxGlide: .3, drop: Math.min(.035, reach.drop) }, ...options };
+    ...up && { recovery: clamp(.4 * pace / drag, .26, .5), maxGlide: .3, drop: Math.min(.035, reach.drop) }, ...options };
 }
 
 // Down a ramp nobody strokes: the rims run through the hands, which brake.
@@ -153,7 +153,7 @@ export function planPropel({ rider: human, chair: given = 'wheelchair', route, s
   }
   const active = blur(force.map((_, i) => i > .3 * HZ && i < n - .9 * HZ ? 1 : 0), 14), level = blur(force.map((_, i) => moment(plan, i / HZ).piece.slope), 20);
   // The trunk follows the force a moment early, and rocks a little with the
-  // hands. On a ramp it stays upright although the chair tips back.
+  // hands. On a ramp it goes further, or the chair would tip back.
   const sway = blur(force.map((_, i) => {
     const { piece, state } = moment(plan, i / HZ);
     return piece.kind === 'pivot' ? 0 : against(force[Math.min(n - 1, i + 5)], pusher) + .09 * clamp(state.L.angle, -.4, 1);
