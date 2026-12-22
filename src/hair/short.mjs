@@ -387,7 +387,7 @@ const fadeField = field => {
   return { ...field, outline, inside: d => near(d) * steep(d) };
 };
 // Over the temples the hair runs at full tone almost to the line.
-const edged = (d, rim) => rim * (1 + 3 * smoothstep(d.z, .02, .34) * smoothstep(d.y, .1, .34));
+const edged = (d, rim) => rim * (1 + 3 * smoothstep(d.z, .16, .44) * smoothstep(d.y, .1, .34));
 const grade = (d, rim) => smoothstep(rim, .14, .62 + .25 * smoothstep(d.z, .06, .38));
 const fadeBlend = d => smoothstep(d.y + .14 * max(0, d.z), .44, .78);
 // The scissors take over from the clippers higher up, or the top would end in a ledge.
