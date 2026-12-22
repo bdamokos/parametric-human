@@ -423,6 +423,14 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
         spec: { root, end, arch: .08 * sweep, lifts: [4.5 - .5 * tier, 6 - tier - 8 * sweep, (rank < 4.7 ? 12 : tier ? 8 : tied ? 12 : 10) + jitter(1)], ...fall } });
     }
   }
+  // A few locks end on the shoulder, where the lengths part to the front and
+  // the back, and cover the side of the neck.
+  for (const side of [-1, 1]) for (let j = 0; j < (low ? 2 : 5); j++) {
+    const turn = 1.36 + .17 * (low ? 2 * j : j) + jitter(.05), end = v(side * sin(turn), -.1, cos(turn));
+    const root = v(side * sin(turn), .32 + jitter(.04), cos(turn)).normalize();
+    locks.push({ ...sized(lower, side), spread: .4, key: 'neck' + side,
+      spec: { root, end, arch: 0, lifts: [4, 5, 7 + jitter(1)], tip: from => v(side * (body.ear - 16 + jitter(4)), body.shoulder + 6 + 26 * random(), .8 * from.z - 4), push: v(side, 0, 0), gap: 9 } });
+  }
   if (tied) {
     // Comb the top section from the hairline to a tie, and let it fall as a
     // small tail over the lengths.

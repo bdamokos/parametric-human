@@ -26,7 +26,7 @@ function unchart(x, z, target) {
 
 // Short hairs seen from above: the share of the skin that has to be covered
 // before a point is. Every value is equally common, so that a threshold covers
-// just that share. Repeats every 24 mm.
+// just that share. Repeats every 14 mm.
 let grain;
 function follicles() {
   if (grain) return grain;
@@ -64,10 +64,10 @@ function compile(shader) {
   shader.fragmentShader = 'varying vec3 vChart;\nuniform sampler2D cover, follicles;\nuniform float chartSpan;\n' + shader.fragmentShader
     .replace('#include <map_fragment>', `
       float share = texture2D( cover, vChart.xy * ${(.5 / rim).toFixed(5)} + .5 ).r * saturate( vChart.z );
-      vec2 place = vChart.xy * chartSpan / 24.0;
-      float rank = texture2D( follicles, place ).r, step = 24.0 * max( length( dFdx( place ) ), length( dFdy( place ) ) );
+      vec2 place = vChart.xy * chartSpan / 14.0;
+      float rank = texture2D( follicles, place ).r, step = 14.0 * max( length( dFdx( place ) ), length( dFdy( place ) ) );
       float hairs = smoothstep( rank - .12, rank + .02, share );
-      diffuseColor.a = mix( hairs * .94, share * .94, smoothstep( .1, .4, step ) );
+      diffuseColor.a = mix( hairs * .94, share * .94, smoothstep( .08, .32, step ) );
       if ( diffuseColor.a < .004 ) discard;`);
 }
 
@@ -123,7 +123,7 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
         if (!(reach < 1.6)) continue;
         const [x, z] = chart(p.divideScalar(reach));
         // An ear stands off the head. Nothing grows on it.
-        at.set([x, z, 1 - smoothstep(reach, 1.04, 1.1)], 3 * i);
+        at.set([x, z, 1 - smoothstep(reach, 1.04, 1.1) * (1 - smoothstep(p.y, .25, .4))], 3 * i);
       }
       const { array } = source.userData.fullIndex ?? source.index;
       const covered = i => at[3 * i + 2] > 0;
@@ -163,14 +163,32 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
   };
 }
 
+// How far a direction lies inside a hairline, in units of the head's radius,
+// measured to the nearest point of the line: beside a sideburn that is
+// sideways. Negative outside.
+export function insideDistance(outline) {
+  const n = 720, step = 2 * PI / n, height = Float32Array.from({ length: n }, (_, i) => outline(i * step - PI));
+  const at = i => height[((i % n) + n) % n];
+  return d => {
+    const r = sqrt(max(0, 1 - d.y * d.y)), x = (atan2(d.x, d.z) + PI) / step, i = floor(x), t = x - i, inset = d.y - ((1 - t) * at(i) + t * at(i + 1));
+    if (inset <= 0) return inset;
+    let near = inset;
+    for (let k = 1; k * step * r < near; k++) {
+      near = min(near, Math.hypot(k * step * r, max(0, d.y - at(i + k))), Math.hypot(k * step * r, max(0, d.y - at(i + 1 - k))));
+      if (k > n / 4) break;
+    }
+    return near;
+  };
+}
+
 // The usual hairline: `outline(angle)` is its elevation around the head. The
 // skin darkens over the first centimetre and stays a little open under hair.
 export const hairlineCover = (outline, { depth = .8, soft = .085, seed = 5 } = {}) => {
-  const random = generator(seed), phase = [0, 0, 0].map(() => 2 * PI * random());
+  const random = generator(seed), phase = [0, 0, 0].map(() => 2 * PI * random()), inside = insideDistance(outline);
   return d => {
-    const a = atan2(d.x, d.z), h = outline(a);
-    if (d.y < h - .1) return 0;
+    const a = atan2(d.x, d.z), inset = inside(d);
+    if (inset < -.1) return 0;
     const ragged = .012 * sin(23 * a + phase[0]) + .009 * sin(47 * a + phase[1]) + .006 * sin(101 * a + phase[2]);
-    return depth * smoothstep(d.y - h + ragged, -.03, soft) ** 1.3 * (1 - .15 * abs(ragged) / .027);
+    return depth * smoothstep(inset + ragged, -.03, soft) ** 1.3 * (1 - .15 * abs(ragged) / .027);
   };
 };

@@ -9,6 +9,7 @@ import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { generator, strandCards } from '../strands.mjs';
 import { cap, defineStyle, fringe, fringeBands, generatedHair, hairlineHeight, tau, v } from './kit.mjs';
+import { hairlineCover } from './scalp.mjs';
 import { strandMaterial } from './shading.mjs';
 
 // Ringlets that reach the neck hide the ears and the nape.
@@ -250,8 +251,8 @@ function torso(figure, fit) {
 // the height `tip`. Past the shoulders it
 // keeps `clear` of the measured body: in front of the shoulder for a lock
 // from the temple, behind it for the rest.
-function hang(fit, body, random, { turn, t, fall, volume, tip, rest, flare = 0, clear = 30, crest = 0, tuck = true }) {
-  const root = place(fit, turn, t, .55 * rest + 2), points = [root];
+function hang(fit, body, random, { turn, t, fall, volume, tip, rest, flare = 0, clear = 30, crest = 0, tuck = true, lift = .55 * rest + 2 }) {
+  const root = place(fit, turn, t, lift), points = [root];
   // Hair from the front hairline arches back over the crown first.
   const arch = crest + .34 * smoothstep(t, .5, 1) * (1 - smoothstep(abs(turn), .8, 1.3));
   // A lock that crosses much of the head takes more points to stay on it.
@@ -367,109 +368,114 @@ function ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, rad
   curtain(hair, fit, body, low, random, tip(PI) + 60);
 }
 
-// A loc: a tapered rope with an uneven surface, wrapped in bands of matted
-// fibres that roughen its outline. It rises from `root` in its pad.
-function rope(hair, low, random, root, path, length, radius, key) {
-  const guide = hair.guide(key, path), n = max(4, Math.round(length / (low ? 34 : 10)));
-  // The last ring sits just short of the end, for a blunt tip.
-  const frames = sweep(path, Array.from({ length: n + 1 }, (_, i) => i < n ? i / (n - 1) * (1 - 3 / length) : 1));
-  const phase = tau * random(), kink = tau * random(), hand = random() < .5 ? -1 : 1;
-  const girth = t => radius * (low ? 1.12 : 1) * (.7 + .3 * smoothstep(t, 0, .1)) * (1 - .36 * smoothstep(t, .5, 1)) *
-    (1 + .08 * sin(phase + 31 * t) + .05 * sin(kink + 53 * t));
-  const centres = frames.map(({ t, p, normal, binormal }) =>
-    p.clone().addScaledVector(normal, sin(kink + 17 * t)).addScaledVector(binormal, cos(phase + 13 * t)));
+// A loc: matted hair wound into a cylinder, uneven along its length, with a
+// slow twist and a fuzz of loose loops. It gathers from the section of scalp
+// it grows on, `section(angle, f, lift)`, into the cylinder within a
+// centimetre. A mat of fibres is wrapped round a dark core.
+function rope(hair, low, random, section, path, length, radius, key) {
+  const guide = hair.guide(key, path), n = max(6, Math.round(length / (low ? 24 : 9)));
+  const stops = Array.from({ length: n + 1 }, (_, i) => i / n), frames = sweep(path, stops);
+  const phase = tau * random(), kink = tau * random(), hand = random() < .5 ? -1 : 1, wound = hand * tau * length / (60 + 30 * random());
+  // Every loc thickens and thins in its own places and ends blunt.
+  const girth = t => radius * (low ? 1.1 : 1) * (1 + .1 * sin(phase + length * t / 9) + .07 * sin(kink + length * t / 4.3))
+    * (.86 + .14 * smoothstep(t, .02, .2)) * (1 - .22 * smoothstep(t, .6, 1)) * sqrt(max(0, 1 - max(0, (t - 1) * length / (.8 * radius) + 1) ** 2));
+  const centres = frames.map(({ t, p, normal, binormal }) => p.clone()
+    .addScaledVector(normal, .9 * smoothstep(t, 0, .1) * sin(kink + length * t / 13)).addScaledVector(binormal, .9 * smoothstep(t, 0, .1) * cos(phase + length * t / 17)));
+  // The root: a low mound on its section, drawn up into the first ring.
+  const around = (i, angle, scale) => {
+    const { t, normal, binormal } = frames[i], a = angle + wound * t, r = scale * girth(t) * (1 + .09 * cos(2 * angle + phase));
+    return centres[i].clone().addScaledVector(binormal, r * sin(a)).addScaledVector(normal, r * cos(a));
+  };
+  // Match the section's angles to the ring's, so the mound is not twisted.
+  const rise = centres[0].clone(), ahead = section(0, .5, 0).sub(section(PI, .5, 0)), offset = Math.atan2(ahead.dot(frames[0].binormal), ahead.dot(frames[0].normal));
+  const turnway = Math.sign(section(PI / 2, .5, 0).sub(rise).dot(frames[0].binormal.clone().multiplyScalar(cos(offset)).addScaledVector(frames[0].normal, -sin(offset)))) || 1;
+  const base = (angle, f, lift) => section(turnway * (angle - offset), f, lift);
+  const sides = low ? 5 : 9, core = hair.cards ? .84 : 1, ring = hair.cards && !low ? 5 : low ? 4 : 8;
   hair.follow(guide, 0);
-  hair.row(1, () => root, true, () => .6);
-  frames.forEach(({ t, tangent, normal, binormal }, i) => {
-    const c = centres[i], r = girth(t);
-    hair.follow(guide, t);
-    hair.row(i === n ? 1 : low ? 4 : 7, angle => i === n ? c.clone().addScaledVector(tangent, .8 * r)
-      : c.clone().addScaledVector(binormal, r * sin(angle)).addScaledVector(normal, r * cos(angle)),
-    false, angle => .6 + .16 * sin(2 * angle + hand * 45 * t + phase) + .08 * sin(kink + 80 * t));
-  });
+  hair.row(1, () => base(0, 0, .5), true, () => .8);
+  hair.row(ring, angle => base(angle, .7 * core, 1.4), false, () => .8);
+  for (let i = hair.cards && !low ? 0 : 1; i <= n; i += hair.cards && !low && i < n - 2 ? 2 : 1) {
+    hair.follow(guide, i / n);
+    hair.row(i === n ? 1 : ring, angle => i === n ? centres[n].clone() : around(i, angle, core), false,
+      angle => (hair.cards ? .55 : .72) + (hair.cards ? 0 : .12 * sin(2 * angle + wound * i / n)));
+  }
   hair.follow(-1);
   if (!hair.cards) return;
-  for (let k = 0; k < (low ? 1 : 3); k++) {
-    const rows = frames.map(({ t, normal, binormal }, i) => {
-      const a = phase + tau * k / 3 + hand * tau * t * length / 60, r = girth(t);
-      const radial = normal.clone().multiplyScalar(cos(a)).addScaledVector(binormal, sin(a));
-      const course = centres[min(i + 1, n)].clone().sub(centres[max(i - 1, 0)]).normalize();
-      return { t, centre: centres[i].clone().addScaledVector(radial, r + .4), across: course.cross(radial).normalize().multiplyScalar(.85 * r) };
-    });
-    // The rope starts above the pad. Run its fibres all the way down
-    // around the stem, closing the exposed ring between pad and rope.
-    if (!low) {
-      const first = rows[0], base = root.clone().lerp(first.centre, .27);
-      rows.unshift({ t: 0, centre: base, across: first.across.clone().multiplyScalar(.56) });
+  const { positions, triangles, colors, uv, bind } = hair.cards;
+  // The mat runs round and along the loc. Its pattern turns back every few
+  // centimetres, so that it never stretches and never shows a seam.
+  const span = 34, tone = 1.35 + .3 * random(), flip = random() < .5, slide = random();
+  const rows = [-2, -1, ...stops.keys()];
+  rows.forEach((i, k) => {
+    const first = positions.length / 3, t = max(0, i) / n, run = (i < 0 ? (i + 2) * 5 : 10 + t * length) / span + slide, fold = abs(run % 2 - 1);
+    for (let j = 0; j <= sides; j++) {
+      const angle = tau * j / sides, p = i === -2 ? base(angle, 1, .5) : i === -1 ? base(angle, .62, 2.6) : around(i, angle, 1), at = j / sides;
+      positions.push(p.x, p.y, p.z);
+      bind.push(guide, t);
+      uv.push((flip ? 1 - at : at) / 4, .16 + .56 * fold);
+      // The mound lies in the shade of its own loc. Lift it, or it reads as a hole.
+      const value = tone * (i < 0 ? 4 + (i + 2) * -1.4 : .92 + .08 * smoothstep(t, 0, .08)) * (1 + .07 * sin(kink + length * t / 11));
+      colors.push(value * 1.01, value, value * .985);
+      if (k && j) triangles.push(first + j - 1 - sides - 1, first + j - sides - 1, first + j - 1, first + j - sides - 1, first + j, first + j - 1);
     }
-    strip(hair.cards, random, k % 2, rows, guide);
+  });
+  if (low) return;
+  // Loose loops stand off it and roughen the outline.
+  for (let w = 0; w < 2; w++) {
+    const a0 = phase + PI * w, turns = hand * tau * length / 95;
+    strip(hair.cards, random, 3, frames.map(({ t, normal, binormal }, i) => {
+      const a = a0 + turns * t, radial = normal.clone().multiplyScalar(cos(a)).addScaledVector(binormal, sin(a));
+      const course = centres[min(i + 1, n)].clone().sub(centres[max(i - 1, 0)]).normalize();
+      return { t, centre: centres[i].clone().addScaledVector(radial, girth(t) + .3), across: course.cross(radial).normalize().addScaledVector(radial, .35 * sin(7 * t + w)).multiplyScalar(.6 * girth(t)) };
+    }), guide);
   }
 }
 
-// Locs on a grid of gently wandering partings. The hair of each cell gathers into a
-// low pad around its root, and the scalp shows as fine lines between the
-// pads. Locs from the front hang at the temples, in front of the ears, or
-// lie back over the crown.
-function locs(crown, lengths, fit, low, random, body) {
-  const edge = generator(242);
-  const rings = [[.08, 7], [.22, 12], [.36, 17], [.5, 21], [.64, 24], [.78, 25], [.92, 25]];
-  // Warp the whole chart together so adjacent pads share the same
-  // wandering seam. The hanging lock leaves the shifted centre of its pad.
-  const warp = (a, s) => [
-    a + .028 * sin(5 * a + 8 * s) + .013 * sin(11 * a - 13 * s),
-    s + .011 * cos(4 * a + 5 * s) + .005 * sin(13 * a - 9 * s),
-  ];
-  for (const [k, [row, count]] of rings.entries()) {
+// Locs on a grid of gently wandering partings. Neighbouring sections share a
+// seam where the scalp shows.
+const locRings = [[.09, 6], [.24, 12], [.4, 17], [.56, 21], [.72, 24], [.88, 25]];
+const warp = (a, s) => [
+  a + .028 * sin(5 * a + 8 * s) + .013 * sin(11 * a - 13 * s),
+  s + .011 * cos(4 * a + 5 * s) + .005 * sin(13 * a - 9 * s),
+];
+function locs(lengths, fit, low, random, body) {
+  for (const [k, [row, count]] of locRings.entries()) {
     for (let i = 0; i < count; i++) {
-      const col = (i + .5 * (k % 2)) / count * tau - PI, wide = .97 * PI / count, deep = .067;
+      const col = (i + .5 * (k % 2)) / count * tau - PI, wide = .97 * PI / count, deep = .078;
       const [turn, t] = warp(col, row);
-      // Round the corners of each section. Parameterise by angle about
-      // the root so adjacent fans stay in order as they twist inwards.
       const section = (angle, f, lift) => {
-        const x = sin(angle), y = cos(angle);
-        const scale = f / (abs(x) ** 5 + abs(y) ** 5) ** .2;
+        const x = sin(angle), y = cos(angle), scale = .9 * f / (abs(x) ** 4 + abs(y) ** 4) ** .25;
         return place(fit, ...warp(col + scale * wide * x, row + scale * deep * y), lift);
       };
-      const comb = crown.cards && !low, outer = k === rings.length - 1;
-      crown.row(1, () => place(fit, turn, t, comb ? 4 : 5.4), true, () => .72);
-      if (!low) crown.row(8, angle => section(angle, .53, comb ? 2.7 : 4.6), false, () => .66);
-      crown.row(low ? 6 : 8, angle => section(angle, comb ? .8 : 1, comb ? 1.65 : 2.6), false, () => .5);
-      crown.row(1, () => place(fit, turn, t, comb ? 1 : 2.2), false, () => .5);
-      if (comb) {
-        // Comb the whole perimeter into the stem. The outer row has
-        // extra, finer hairs along its exposed edge at the face and nape.
-        const n = crown.cards.studio ? 26 : 15, fringe = outer ? Math.ceil(n / 2) : 0;
-        const phase = edge() * tau, twist = .34 + .36 * edge();
-        // The skin of the nape follows part of the neck turn.
-        const nape = outer ? 1.65 * smoothstep(-cos(col), .35, .85) : 0;
-        for (let j = 0; j < n + fringe; j++) {
-          const fine = j >= n;
-          const a = fine ? 2.1 * ((j - n + edge()) / fringe - .5) : phase + tau * (j + .45 * edge()) / n;
-          const half = (fine ? .12 : tau / n) * (.79 + .4 * edge());
-          const reach = fine ? 1 + .16 * edge() : .91 + .1 * edge();
-          const base = nape + (fine ? .8 : 1.45) + .58 * edge(), bend = twist + .14 * edge();
-          const rows = [0, .25, .5, .75, 1].map(s => {
-            const angle = a + bend * s, f = lerp(reach, .095, s);
-            const lift = lerp(base, 6.8, s) + .75 * sin(PI * s);
-            const centre = section(angle, f, lift);
-            const across = section(angle + half, f, lift).sub(section(angle - half, f, lift)).multiplyScalar(.5);
-            return { centre, across };
-          });
-          // Separate the dressing from the hanging loc's random stream.
-          strip(crown.cards, j < 4 ? random : edge, fine ? 2 : j % 2, rows);
-        }
-      }
-      const temple = .95 + .47 * random(), back = t < .6 && random() < .5;
-      const aside = Math.sign(turn || 1) * max(abs(turn), back ? 2.2 + .7 * random() : temple);
-      const front = abs(aside) < 1.45;
+      // Locs at the front fall to the temples or lie back over the crown.
+      // Those over the ears end on the shoulders, the rest hang behind.
+      const back = t < .65 && random() < .5;
+      const aside = Math.sign(turn || 1) * max(abs(turn), back ? 1.7 + 1.1 * random() : 1.02 + .5 * random());
+      const across = abs(aside), side = across > 1.3 && across < 2.2;
       const { path, length } = hang(fit, body, random, {
-        turn, t, fall: aside, tip: body.shoulder - (front ? 18 : 40) + 36 * random(), flare: .04, crest: back ? .3 * smoothstep(abs(aside) - abs(turn), .6, 1.4) : 0,
-        volume: 17 + 9 * (1 - t) + 5 * random() + 9 * (1 - smoothstep(abs(aside), 1.8, 2.1)), clear: 14, rest: 14.5,
+        turn, t, fall: aside, tip: body.shoulder + (side ? 34 + 30 * random() : across < 1.45 ? 28 * random() - 14 : 36 * random() - 40), flare: .02,
+        crest: back ? .3 * smoothstep(across - abs(turn), .6, 1.4) : 0,
+        volume: 11 + 13 * (1 - t) + 5 * random(), clear: 9, rest: 9 + 4 * random(), lift: 8,
       });
-      rope(lengths, low, random, place(fit, turn, t, 4), path, length, 4.4 + 1.4 * random(), Math.floor((aside + PI) / tau * 13.999));
+      rope(lengths, low, random, section, path, length, 4.5 + 1.3 * random(), Math.floor((aside + PI) / tau * 13.999));
     }
   }
 }
+// The scalp between the sections of the locs.
+const partings = d => {
+  const a = Math.atan2(d.x, d.z), h = hairlineHeight(a), s = Math.acos(MathUtils.clamp(d.y, -1, 1)) / Math.acos(h);
+  if (s > 1.03) return 0;
+  // Undo the warp by two steps of fixed point iteration.
+  let col = a, row = s;
+  for (let i = 0; i < 3; i++) {
+    const [x, y] = warp(col, row);
+    col += a - x;
+    row += s - y;
+  }
+  const k = locRings.reduce((best, [at], i) => abs(at - row) < abs(locRings[best][0] - row) ? i : best, 0), [at, count] = locRings[k];
+  const cell = (col + PI) / tau * count - .5 * (k % 2), x = 2 * abs(cell - Math.round(cell)), y = abs(row - at) / .08;
+  return (.2 + .72 * (1 - smoothstep(max(x, y), .8, .97))) * (1 - smoothstep(s, .97, 1.02));
+};
 
 // Hair beside the face turns with the head as far as the chin. Behind the
 // neck it starts to stay with the back sooner. From the shoulders down it
@@ -741,9 +747,8 @@ const longCurls = defineStyle('long_curls', ({ crown, lengths, fit, low, figure 
 
 // Shoulder-length locs: over the shoulders at the back, to the collarbone in front.
 const locsStyle = defineStyle('locs', ({ crown, lengths, fit, low, figure }) => {
-  locs(crown, lengths, fit, low, generator(239), torso(figure, fit));
-  fringe(crown, fit, low, { kind: 'coiled', seed: 241 });
-}, { ...coily, cards: strandCards, weight: drape });
+  locs(lengths, fit, low, generator(239), torso(figure, fit));
+}, { ...coily, strands: strands('matted'), cards: strandCards, weight: drape, follicles: () => { const line = hairlineCover(hairlineHeight, { depth: .75, soft: .06 }); return d => max(partings(d), line(d) * (hairlineHeight(Math.atan2(d.x, d.z)) + .1 > d.y)); } });
 
 export const styles = { afro, short_curls: shortCurls, twist_out: twistOut, curly_bob: curlyBob, long_curls: longCurls, locs: locsStyle };
 export const catalog = [

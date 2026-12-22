@@ -22,7 +22,7 @@ export const structures = {
   straight: { hairs: [150, 96, 30, 6], bundles: [9, 7, 5, 6], coil: 0, swing: 0, phase: 1, bend: .05, aspect: 26 },
   curly: { hairs: [110, 70, 24, 6], bundles: [6, 5, 4, 6], coil: 6, swing: .15, phase: .86, bend: .05, aspect: 9 },
   coily: { hairs: [92, 62, 26, 9], bundles: [9, 7, 6, 9], coil: 9, swing: .15, phase: .45, bend: .07, aspect: 4 },
-  matted: { hairs: [170, 120, 34, 10], bundles: [12, 10, 8, 10], coil: 3, swing: .07, phase: .2, bend: .16, aspect: 16 },
+  matted: { hairs: [230, 130, 34, 12], bundles: [14, 10, 8, 12], coil: 5, swing: .1, phase: .1, bend: .2, aspect: 5 },
 };
 
 const bundles = new Map();
