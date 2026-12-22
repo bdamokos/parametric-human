@@ -15,8 +15,8 @@ import { syntheticHuman } from './support/synthetic.mjs';
 // Taking a solver from here counts as checking it.
 const covered = new Set();
 const {
-  createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateLocomotionPose,
-  evaluateSitToStandPose, planFacialExpression, planFootsteps, planGazeShifts, planSitToStand, sampleBreathing, sampleEyeLife,
+  createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateHandrail, evaluateLocomotionPose,
+  evaluateSitToStandPose, planFacialExpression, planFootsteps, planGazeShifts, planHandrail, planSitToStand, sampleBreathing, sampleEyeLife,
   sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePupil, sampleStance,
 } = new Proxy(solvers, { get: (all, name) => (covered.add(name), all[name]) });
 
@@ -29,12 +29,26 @@ const posed = place => t => (place(t), human.root.updateMatrixWorld(true), body(
 // rounds, which leaves steps of up to two millimetres, less than it moves in a frame.
 const walking = { fastest: 6 }, daily = { fastest: 3 }, touching = { ...daily, jump: 2e-3 };
 
+const stairs = rise => solvers.groundStairs({ rise, run: .29, count: 3, start: 1 });
+
 for (const [name, options] of Object.entries({
   'a walk': { targetPos: { x: 1, z: 3 }, targetYaw: 1.4 }, 'a side step': { targetPos: { x: .2, z: .08 } },
   'a turn on the spot': { targetPos: { x: 0, z: 0 }, targetYaw: Math.PI }, 'a brisk walk': { targetPos: { x: 0, z: 4 }, speed: 1.65 },
 })) test(name + ' is continuous', () => {
   const plan = planFootsteps({ skeleton, ...options });
   smooth(name, posed(t => evaluateLocomotionPose(skeleton, plan, t)), { to: plan.duration, ...walking });
+});
+
+test('a walk up stairs with a hand on the rail is continuous', () => {
+  const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 3 }, ground: stairs(.17) });
+  const plan = planHandrail({ skeleton, route, points: [[-.36, .9, .65], [-.36, 1.07, 1], [-.36, 1.41, 1.58], [-.36, 1.41, 2]] });
+  assert.ok(plan.holds.length > 1);
+  smooth('rail', posed(t => (evaluateLocomotionPose(skeleton, route, t), evaluateHandrail(skeleton, plan, t))), { to: route.duration, step: 1 / 30, ...walking });
+});
+
+for (const [name, ground] of Object.entries({ 'down stairs': stairs(-.17), 'over cobbles': solvers.groundCobbles({ seed: 3 }) })) test('a walk ' + name + ' is continuous', () => {
+  const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 3 }, ground });
+  smooth(name, posed(t => evaluateLocomotionPose(skeleton, plan, t)), { to: plan.duration, step: 1 / 30, ...walking });
 });
 
 for (const direction of ['rise', 'sit']) test('to ' + direction + ' is continuous with every support', () => {

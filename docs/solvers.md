@@ -14,7 +14,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `createClothSim`, `extractClothColliders`, `bakeCloth` | [XPBD cloth](drape.md), contact snapshots and mesh export |
 | `createHairPhysics`, `extractHairColliders`, `extractWornColliders`, `createChainSolver`, `HAIR_STRUCTURES` | [Real-time hair motion](hair-physics.md) on guide chains with colliders for the body and worn collars, hoods, scarves, bag straps, headbands and implant coils, plus the chain solver for other dangling parts |
 | `solveArmClearance(skeleton, { left, right, swing, up })` | [Rest free arms against the body and clothes](#free-arms) after custom arm animation |
-| `solveHandChain(skeleton, side, target, options)` | Wrist target `{ position, quaternion }` or `{ position, palmNormal, fingerDir }` with optional `elbowPole`, `swivelBias` or `grasp`. The forearm avoids trunk, head and thigh capsules. |
+| `solveHandChain(skeleton, side, target, options)` | Wrist target `{ position, quaternion }` or `{ position, palmNormal, fingerDir }` with optional `elbowPole`, `swivelBias` or `grasp`. The forearm avoids trunk, head and thigh capsules. For a hand in motion, `elbowFixed: true` keeps the elbow exactly on the side of `elbowPole`, so that it moves smoothly with it; the hand then turns as far as the wrist allows. |
 | `solveTwoHandTargets(skeleton, left, right, options)` | Both wrists with one shared spine correction |
 | `solveFingerGrasp(skeleton, side, grasp)` | Shapes the fingers in the hand's own space |
 | `solveGrip`, `gripTarget` | [Fit the fingers and thumb to opposing surfaces](#grips-and-loads) and pose the hand |

@@ -2,6 +2,7 @@
 // contract's joint names. Axes and layering: docs/solvers.md.
 import { Matrix4, Vector3 } from 'three';
 import { hang, solveArmClearance } from '../shared/arm-clearance.mjs';
+import { giveBack } from '../shared/loan.mjs';
 import { buildPlan, clamp, degree, left, sign, smooth } from './footstep-plan.mjs';
 import { mixGait } from './walking-profile.mjs';
 import { toesUnder } from './sole-profile.mjs';
@@ -123,7 +124,7 @@ function phase(plan, time, rig) {
   const list = t ** 2 * (1 - t) ** 5 / ((2 / 7) ** 2 * (5 / 7) ** 5);
   p.drop = stance * list * blend(.043, amplitude, drive);
   // The shoulders lead the hips over the leg that carries.
-  p.over = p.drive * stance * Math.sin(Math.PI * clamp(t * 1.12 + .02 * (1 - t))) ;
+  p.over = p.drive * stance * Math.sin(Math.PI * (1 - (1 - t) ** 1.22));
   p.sway = L * blend(plan.arrival && time > plan.arrival.start ? .031 : .041, (.0215 + .003 * breadth) * p.gait.pace ** -.7, drive) * shift;
   if (!i) {
     const load = apa ? minimumJerk(time / apa.end) : 0;
@@ -432,7 +433,9 @@ function body(rig, plan, frame) {
       const extra = center.y - heightAt(leg, foot, center, angle);
       const width = .011 * smooth(t / .2) * smooth((1 - t) / .19);
       foot.ankle.y -= cap(0, -extra, width) * smooth(p.drive / .6);
-      foot.ankle.y += Math.max(0, center.y - heightAt(leg, foot, center, 1.5));
+      // On real ground the hips come down for a foot that is about to land.
+      const own = plan.ground ? smooth(Math.min(t, 1 - t) / .25) : 1;
+      foot.ankle.y += own * Math.max(0, center.y - heightAt(leg, foot, center, 1.5));
     }
   }
 }
@@ -480,6 +483,7 @@ export function sampleHips(skeleton, plan, t) {
 
 export function evaluateLocomotionPose(skeleton, plan, t) {
   if (!Number.isFinite(t)) throw TypeError('Expected time in seconds');
+  giveBack(skeleton);
   const rig = walkingRig(skeleton, plan);
   const time = clamp(t, 0, plan.duration);
   const settled = at => {
