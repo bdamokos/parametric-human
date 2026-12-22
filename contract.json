@@ -488,6 +488,7 @@
     "scale",
     "joints",
     "armShare",
+    "armOffset",
     "surfaceY",
     "seat",
     "base",

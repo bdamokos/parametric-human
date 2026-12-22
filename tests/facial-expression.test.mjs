@@ -50,6 +50,13 @@ test('performances stay within everyday acting at every instant', () => {
   }
 });
 
+test('raised brows lift their inner ends too, unless the face means to frown', () => {
+  for (const name of names) {
+    const e = frame(name, name === 'startled_shock' ? .15 : 2.45).expressions;
+    if (e.expr_brow_raise > .15 && !e.expr_brow_furrow) assert.ok(e.expr_inner_brow_raise > .7 * e.expr_brow_raise, name);
+  }
+});
+
 test('appraisal varies continuously through neutral and separates distress by dominance', () => {
   const high = { valence: -1, arousal: 1 };
   assert.equal(frame({ ...high, dominance: -1 }).activeEmotion, 'apprehensive_fear');

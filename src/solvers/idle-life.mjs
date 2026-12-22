@@ -1,5 +1,6 @@
 import { sampleBreathing } from './breathing.mjs';
 import { channelMask, composeChannels } from './channel-mixer.mjs';
+import { cos, sin } from './exact-math.mjs';
 import { createPortraitAttention, sampleEyeLife } from './portrait-attention.mjs';
 import { throughHead } from './sightline.mjs';
 
@@ -19,9 +20,9 @@ function shiftStance(pose, load, length) {
   const { root = {}, joints } = pose;
   if (!load || pose.seat || pose.base === 'kneel' || pose.base === 'floor_sit' || root.pitch || root.roll
       || ['hip_l', 'hip_r', 'knee_l', 'knee_r', 'ankle_l', 'ankle_r'].some(k => joints[k])) return 0;
-  const angle = .031 * load, lateral = length * Math.sin(angle), yaw = root.yaw ?? 0;
-  pose.root = { ...root, x: (root.x ?? 0) + lateral * Math.cos(yaw),
-    z: (root.z ?? 0) - lateral * Math.sin(yaw), y: (root.y ?? 0) - length * (1 - Math.cos(angle)) };
+  const angle = .031 * load, lateral = length * sin(angle), yaw = root.yaw ?? 0;
+  pose.root = { ...root, x: (root.x ?? 0) + lateral * cos(yaw),
+    z: (root.z ?? 0) - lateral * sin(yaw), y: (root.y ?? 0) - length * (1 - cos(angle)) };
   joints.hip_l = { abduct: -degrees * angle };
   joints.hip_r = { abduct: degrees * angle };
   return lateral;
@@ -77,8 +78,8 @@ export function createIdleLife({ seed = 0, legLength = .82, seekable = false } =
     const eye = sampleEyeLife(t, { seed, blinkRateScale: face.blinkRateScale ?? state.blinkRateScale });
     const joints = { ...base.joints }, morphs = { ...base.morphs, ...face.expressions };
     const pose = { ...base, joints, morphs };
-    const wave = (rate, offset = 0) => Math.sin(t * rate + phase + offset);
-    const load = Math.tanh(2.4 * wave(.52, .45 * wave(.16))) * gain;
+    const wave = (rate, offset = 0) => sin(t * rate + phase + offset);
+    const push = 2.4 * wave(.52, .45 * wave(.16)), load = push / Math.sqrt(1 + push * push) * gain;
     const shift = stance ? shiftStance(pose, load * (1 - Math.max(...held)), legLength) : 0;
     const sway = gain * (.32 * wave(1.13) + .17 * wave(2.27, 1));
     const spine = joints.spine ?? {};

@@ -33,7 +33,7 @@ import { createChannelMixer, createEmotionTimeline } from 'parametric-human/solv
 
 const mixer = createChannelMixer({ layers: {
   task: { priority: 1 },
-  speech: { priority: 2 },
+  speech: { priority: 2, undertone: .6 },
   nods: { priority: 3, mode: 'add' },
 } });
 const moods = createEmotionTimeline({ seed: 12, initial: 'contentment' });
@@ -53,19 +53,25 @@ function draw(seconds) {
 }
 ```
 
-- **Layers** return part of a [pose entry](../CONTRACT.md#pose-entries), as an object or as a function that runs only while the layer owns something. `replace` layers take a channel over. `add` layers offset whatever is there. The higher `priority` wins, and of two equal claims the later one. A claim can set its own `priority`.
-- **Claims** name regions, single joints or expression targets. Fades start at `at` and `until`. Omit `until` and call `release(seconds)` when the end is not known yet. `weight: 0.8` lets a fifth of the mood show through. `fadeIn` and `fadeOut` override the defaults: `CHANNEL_REGIONS` lists the seconds for taking a region over, and letting go takes twice as long.
-- **An owner speaks for its whole region.** Channels it leaves out go to rest, so a smile cannot leak into a spoken vowel. `root` keeps its value unless the owner sets it.
-- **Hand-over** keeps position, speed and acceleration continuous, also when a claim is released during its own fade-in. A free arm leaves its hang and returns to it without a jump. When a layer moves the head but not the gaze, the eyes stay on their target.
+- **Layers** return part of a [pose entry](../CONTRACT.md#pose-entries), as an object or as a function of time that runs only while the layer owns something. Placement on the support (`surfaceY`, `seat`, `base`, `scale`) belongs to the base pose, and a layer that sets it gets an error. `replace` layers take a channel over. `add` layers offset whatever is there: a nod also shows on a head that follows a target, and a beat on an arm that hangs freely. The higher `priority` wins, and of two equal claims the later one. A claim can set its own `priority`.
+- **Claims** name regions, single joints or expression targets. Fades start at `at` and `until`. Omit `until` and call `release(seconds)` when the end is not known yet. `weight: 0.8` lets a fifth of the mood show through. `fadeIn` and `fadeOut` override the defaults: `CHANNEL_REGIONS` lists the seconds for taking a region over, and letting go takes twice as long. An expression returns over 0.5 to 0.9 s.
+- **An owner speaks for its whole region.** Channels it leaves out go to rest, so pressed lips cannot leak into a spoken vowel. `root`, `pupilSize` and `controls` keep their values unless the owner sets them.
+- **A smile survives speech.** `undertone` is the share of the smile below that stays in the corners of the mouth and the cheeks while the layer owns the mouth. Set it on a layer or a claim (default 0). Lips, jaw and tongue remain the owner’s alone.
+- **Several gestures** can share a layer. List them in `layers: { task: { frames: ['point', 'wave'] } }`, pass both to `sample` and choose one with `claim('task', { frame: 'wave', … })`. Overlapping claims cross over.
+- **Hand-over** keeps position, speed and acceleration continuous, also when a claim is released during its own fade-in. Release a claim before it starts to cancel it. A free arm leaves its hang and returns to it without a jump. When a layer moves the head but not the gaze, the eyes stay on their target, up to a comfortable 20°.
 
 | Selector | Channels |
 | --- | --- |
-| `mouth`, `brows`, `eyelids`, `nose`, `throat`, or `face` for all five | Expression targets, sorted by the body part in their name. Names without an upper-face part belong to `mouth`. |
-| `gaze` | `gaze` and `eyes` |
+| `mouth`, `brows`, `eyelids`, `nose`, `throat`, or `face` for all five | Expression targets, sorted by the body part in their name, such as `expr_brow_raise` or `browInnerUp`. |
+| `gaze` | `gaze`, `eyes` and `pupilSize` |
 | `head`, `spine`, `pelvis`, `torso`, `legs`, `root` | Joint controls and placement. `torso` is spine and pelvis. |
 | `arm_l`, `arm_r`, `arms`, `shoulders` | Shoulder, elbow and wrist controls |
-| `hand_l`, `hand_r`, `hands` | Wrist targets `{ position, quaternion, … }` in `pose.hands`, each with a `weight` for the arm solver |
-| `expr_brow_raise`, `elbow_l`, … | One target or joint |
+| `hand_l`, `hand_r`, `hands` | Wrist targets `{ position, quaternion, … }` in `pose.hands`, each with a `weight` for the arm solver, and finger joints |
+| `controls` | Plugin inputs. Numbers fade, switches flip halfway. |
+| `other` | Targets whose name says nothing about the face, such as `height_delta` |
+| `expr_brow_raise`, `elbow_l`, … | One target, joint or control |
+
+Place targets of your own with `createChannelMixer({ regions: { glow: 'brows' } })`. `mixer.layer(name, options)` declares a layer later on.
 
 `mixer.owned(channel, seconds)` returns the share of a channel that is taken, from 0 to 1, and `mixer.owners(channel, seconds)` the share of each layer. Use them to quieten a solver of your own. `mixer.mix(seconds, pose, layers)` does the mixing without idle motion. If no hand-over is needed, `idle.sample(seconds, { pose, face, owned: ['mouth', 'brows'] })` protects those channels of `pose`.
 
@@ -73,7 +79,9 @@ function draw(seconds) {
 
 Claims and moods are kept as events in time. A frame depends on the events up to that moment and on nothing that was drawn before. Pass `seekable: true` to `createIdleLife` or `createPortraitAttention` to keep viewer events and interactions as well. Frames can then be drawn in any order, at any rate and on another machine.
 
-`mixer.log` and `moods.log` are plain JSON. Restore a session with `createChannelMixer({ layers, log })` and `createEmotionTimeline({ seed, initial, entries: log })`. Add moods and viewer events in order of time. Claims can be added in any order.
+In a live session, pass `live: true` to the mixer. A claim or release that arrives late then starts from the last frame drawn instead of jumping, and the log keeps the time it really started.
+
+`mixer.log` and `moods.log` are plain JSON. Restore a session with `createChannelMixer({ layers, log })` and `createEmotionTimeline({ seed, initial, entries: log })`. Add moods and viewer events in order of time. Claims can be added in any order. After a restore, `mixer.open()` returns the handles of claims that nobody has released yet. Finished claims cost no frame time.
 
 ## Follow a camera
 

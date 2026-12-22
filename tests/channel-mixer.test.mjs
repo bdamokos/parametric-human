@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdir } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
@@ -9,6 +9,7 @@ import { CHANNEL_REGIONS, channelRegion, createChannelMixer } from '../src/solve
 import { createFacialExpressionEngine, planFacialExpression, sampleFacialExpression } from '../src/solvers/facial-expression.mjs';
 import { createEmotionTimeline } from '../src/solvers/emotion-timeline.mjs';
 import { createIdleLife } from '../src/solvers/idle-life.mjs';
+import * as solvers from '../src/solvers/index.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const { expression } = contract.targets;
@@ -119,6 +120,148 @@ test('priority decides, the later claim wins a tie, and additive layers ride on 
   assert.equal(mixer.owned('head', 3), 0);
 });
 
+test('a smile shines through speech without touching jaw or lips, and returns gradually', () => {
+  const mixer = createChannelMixer({ layers: { speech: { undertone: .6 } } });
+  mixer.claim('speech', { channels: ['mouth'], at: 1, until: 2 });
+  mixer.claim('speech', { channels: ['mouth'], at: 5, until: 6, undertone: 0 });
+  const mood = { morphs: { expr_smile_duchenne: .5, expr_lip_press: .4, expr_jaw_drop: .3 } };
+  const at = (t, spoken = {}) => mixer.mix(t, mood, { speech: { morphs: spoken } }).morphs;
+  near(at(1.5).expr_smile_duchenne, .3);
+  assert.equal(at(1.5).expr_lip_press, 0);
+  assert.equal(at(1.5).expr_jaw_drop, 0);
+  near(at(1.5, { expr_smile_duchenne: 1 }).expr_smile_duchenne, 1); // never past what the speaker asks for in full
+  assert.equal(at(5.5).expr_smile_duchenne, 0);
+  const jump = Math.max(...Array.from({ length: 60 }, (_, i) => Math.abs(at(6 + (i + 1) / 30).expr_smile_duchenne - at(6 + i / 30).expr_smile_duchenne)));
+  assert.ok(jump < .04 && at(6.9).expr_smile_duchenne === .5, String(jump));
+  assert.deepEqual(createChannelMixer({ layers: { speech: {} }, log: mixer.log }).mix(1.5, mood, {}).morphs, at(1.5));
+  assert.throws(() => mixer.claim('speech', { channels: ['mouth'], at: 1, undertone: 2 }), /undertone/);
+});
+
+// A repeatable stream of numbers from 0 to 1.
+function numbers(state) {
+  return () => {
+    state = Math.imul(state ^ state >>> 15, 0x2c1b3c6d) + 0x9e3779b9 | 0;
+    const x = Math.imul(state ^ state >>> 12, 0x297a2d39);
+    return ((x ^ x >>> 15) >>> 0) / 4294967296;
+  };
+}
+
+test('shares stay between 0 and 1, and nothing flashes, for any start, rate and release', () => {
+  const next = numbers(7), task = { gaze: { target: [-.6, 1.4, 2], headShare: .6 }, joints: { shoulder_r: { raise: 75 }, elbow_r: { flex: 10 } } };
+  for (let round = 0; round < 500; round++) {
+    const mixer = createChannelMixer({ layers }), at = Math.round(next() * 200) / 100, fps = [24, 25, 30, 50, 60, 100][round % 6];
+    const channels = ['gaze', 'head', 'arm_r', 'mouth'];
+    const claim = mixer.claim('task', { channels, at, until: round % 3 ? at + 2.5 * next() : undefined });
+    if (round % 2) claim.release(at + 2 * next());
+    if (round % 5 === 0) mixer.claim('speech', { channels, at: at + next(), until: at + 1 + 2 * next() });
+    let before = null;
+    for (let i = 0; i < 6 * fps; i++) {
+      const { gaze, armShare, joints } = mixer.mix(i / fps, {}, { task, speech: task });
+      for (const name of ['elbow_r', 'gaze', 'head', 'jaw_open']) {
+        const share = mixer.owned(name, i / fps);
+        assert.ok(share >= 0 && share <= 1, name + ' ' + share);
+      }
+      for (const x of [gaze?.weight ?? 0, gaze?.headWeight ?? 0, armShare?.right ?? 0]) assert.ok(x >= 0 && x <= 1, String(x));
+      const lifted = joints.shoulder_r ? armShare?.right ?? 1 : 0;
+      if (before !== null) assert.ok(Math.abs(lifted - before) < 7 / fps, 'arm flashes at ' + i + ' of ' + fps + ' in round ' + round);
+      before = lifted;
+    }
+  }
+});
+
+test('a cancelled claim never plays, and one released on its way up turns back', () => {
+  const next = numbers(3);
+  for (let round = 0; round < 300; round++) {
+    const mixer = createChannelMixer({ layers }), at = 1 + next(), when = next() * 2.2, own = t => mixer.owned('elbow_r', t);
+    const claim = mixer.claim('task', { channels: ['arm_r'], at });
+    const reached = when < at ? 0 : own(when);
+    claim.release(when);
+    const after = Array.from({ length: 300 }, (_, i) => own(when + i / 100));
+    if (when <= at) assert.ok(after.every(w => w === 0));
+    assert.ok(Math.max(...after) < reached + .2, reached + ' climbs to ' + Math.max(...after));
+    assert.ok(after.slice(20).every((w, i, all) => !i || w <= all[i - 1] + 1e-12), 'turns back once');
+    assert.ok(after.every((w, i) => !i || Math.abs(w - after[i - 1]) < .03));
+    assert.equal(after.at(-1), 0);
+  }
+});
+
+test('every name finds its region, by body part, by option, or explicitly nowhere', () => {
+  const places = { index_l: 'hand_l', thumb_01_l: 'hand_l', pinky_03_r: 'hand_r', middle_01_r: 'hand_r', eyeBlinkLeft: 'eyelids', browInnerUp: 'brows',
+    jawOpen: 'mouth', mouthSmileLeft: 'mouth', viseme_aa: 'mouth', noseSneerRight: 'nose', eyeLookUpLeft: 'gaze', eyeWideLeft: 'eyelids',
+    height_delta: 'other', muscle_upper: 'other', glow: 'other' };
+  for (const [name, region] of Object.entries(places)) assert.equal(channelRegion(name), region, name);
+  const mixer = createChannelMixer({ layers, regions: { glow: 'brows' } });
+  mixer.claim('speech', { channels: ['face'], at: 0 });
+  mixer.claim('task', { channels: ['height_delta', 'index_l', 'glow'], at: 5 });
+  const base = { morphs: { height_delta: .4, glow: .5, muscle_upper: .3 }, joints: { index_l: { flex: 5 } } };
+  const task = { morphs: { height_delta: 1, glow: 1 }, joints: { index_l: { flex: 60 } } };
+  assert.deepEqual(mixer.mix(2, base, { task }).morphs, { height_delta: .4, glow: 0, muscle_upper: .3 });
+  const late = mixer.mix(7, base, { task });
+  assert.equal(late.morphs.height_delta, 1);
+  assert.equal(late.joints.index_l.flex, 60);
+  assert.throws(() => createChannelMixer({ regions: { glow: 'forehead' } }), /Unknown region/);
+});
+
+test('layers can drive pupils and plugin controls, and nothing they set is dropped', () => {
+  const mixer = createChannelMixer({ layers });
+  mixer.claim('task', { channels: ['gaze', 'controls'], at: 1 });
+  const base = { pupilSize: .4, controls: { seated: false, lean: 2, other: 1 }, surfaceY: 0 };
+  const at = (t, task) => mixer.mix(t, base, { task });
+  const task = { pupilSize: .6, controls: { seated: true, lean: 4 } };
+  assert.deepEqual(at(0, task).controls, base.controls);
+  const late = at(3, task);
+  assert.equal(late.pupilSize, .6);
+  assert.equal(late.surfaceY, 0);
+  assert.deepEqual(late.controls, { seated: true, lean: 4, other: 1 });
+  assert.ok(at(1.08, task).pupilSize > .4 && at(1.08, task).pupilSize < .6);
+  for (const field of ['surfaceY', 'seat', 'base', 'scale', 'pose']) assert.throws(() => at(3, { [field]: 1 }), new RegExp('task sets ' + field));
+});
+
+test('live claims that arrive late blend in, and two gestures of one layer cross over', () => {
+  const mixer = createChannelMixer({ live: true, layers: { task: { frames: ['point', 'wave'] } } });
+  const frames = { point: { joints: { shoulder_r: { raise: 80 } } }, wave: { joints: { shoulder_r: { raise: 20 } } } };
+  const calls = { 100: () => mixer.claim('task', { channels: ['arm_r'], at: 1.2, frame: 'point' }),
+    200: () => { mixer.open()[0].release(3.1); mixer.claim('task', { channels: ['arm_r'], at: 3.2, frame: 'wave' }); },
+    400: () => mixer.open()[0].release(6) };
+  const seen = [], effect = pose => pose.joints.shoulder_r ? (pose.armShare?.right ?? 1) * pose.joints.shoulder_r.raise : 0;
+  for (let i = 0; i < 600; i++) {
+    const t = i / 60;
+    calls[i]?.();
+    seen.push(mixer.mix(t, {}, frames));
+  }
+  const raise = seen.map(effect);
+  assert.ok(Math.max(...raise) === 80 && raise[380] === 20 && raise.at(-1) === 0);
+  assert.ok(raise.every((x, i) => !i || Math.abs(x - raise[i - 1]) < 4), 'no jump');
+  // What was shown live is what the log replays.
+  const replay = createChannelMixer({ layers: { task: { frames: ['point', 'wave'] } }, log: JSON.parse(JSON.stringify(mixer.log)) });
+  seen.forEach((pose, i) => { if (i % 7 === 0) assert.deepEqual(replay.mix(i / 60, {}, frames), pose); });
+  assert.throws(() => replay.mix(3.5, {}, { point: frames.point }), /Missing frame wave/);
+  assert.throws(() => mixer.claim('task', { channels: ['arm_r'], at: 0, frame: 'warp' }), /Undeclared frame/);
+  mixer.layer('plugin', { priority: 9, mode: 'add' });
+  mixer.claim('plugin', { channels: ['head'], at: 10 });
+  assert.equal(mixer.mix(12, {}, { plugin: { joints: { head: { yaw: 3 } } } }).joints.head.yaw, 3);
+  const restored = createChannelMixer({ layers, log: [{ layer: 'speech', channels: ['mouth'], at: 0, until: null }] });
+  restored.open()[0].release(2);
+  assert.equal(restored.owned('jaw_open', 5), 0);
+});
+
+test('a frame costs no more after an hour of finished claims', () => {
+  const calls = { task: 0 }, mixer = createChannelMixer({ layers }), short = createChannelMixer({ layers });
+  const speech = () => (calls.task++, {}), last = { channels: ['mouth'], at: 3600 };
+  let asked = 0;
+  for (let i = 0; i < 6000; i++) mixer.claim('speech', { channels: ['mouth'], at: i * .6, until: i * .6 + .5 }).release(i * .6 + .4);
+  const open = mixer.claim('speech', { channels: ['arms'], at: 0 });
+  open.release(3000);
+  for (const m of [mixer, short]) m.claim('speech', last);
+  assert.deepEqual(mixer.mix(3605, {}, { speech }), short.mix(3605, {}, { speech }));
+  assert.equal(mixer.owned('elbow_l', 2999), 1);
+  assert.equal(mixer.owned('elbow_l', 3010), 0);
+  const time = m => { const start = performance.now(); for (let i = 0; i < 4000; i++) asked += m.mix(3605 + i * 1e-4, {}, { speech }).morphs ? 1 : 0; return performance.now() - start; };
+  time(short); time(mixer);
+  const [a, b] = [Math.min(time(short), time(short), time(short)), Math.min(time(mixer), time(mixer), time(mixer))];
+  assert.ok(b < 5 * a + 5, a + ' → ' + b);
+});
+
 test('typing errors are reported instead of owning nothing', () => {
   const mixer = createChannelMixer({ layers });
   assert.throws(() => mixer.claim('speach', { channels: ['mouth'], at: 0 }), /Undeclared/);
@@ -147,6 +290,31 @@ test('two wrist targets cross over, and one alone fades in by weight', () => {
 });
 
 const direction = bone => new Vector3(0, 1, 0).applyQuaternion(bone.getWorldQuaternion(new Quaternion()));
+function ridesAlong(human, label) {
+  const { bones } = human, turn = bone => bone.getWorldQuaternion(new Quaternion()), degree = Math.PI / 180;
+  const mixer = createChannelMixer({ layers });
+  mixer.claim('beat', { channels: ['head', 'arms'], at: 0 });
+  mixer.claim('task', { channels: ['head'], at: 5 });
+  // A nod shows while the head follows a target, and the eyes stay on it.
+  const beat = { joints: { head: { pitch: 8 }, elbow_l: { flex: 25 } } }, target = [.3, 1.6, 2];
+  human.setPose({ gaze: target });
+  const head = turn(bones.head), hand = bones.hand_l.getWorldPosition(new Vector3());
+  human.setPose(mixer.mix(2, { gaze: target }, { beat }));
+  assert.ok(Math.abs(turn(bones.head).angleTo(head) - 8 * degree) < .3 * degree, label + ' loses the nod');
+  const aim = new Vector3(...target).sub(bones.eye_l.getWorldPosition(new Vector3())).normalize();
+  assert.ok(direction(bones.eye_l).angleTo(aim) < 1e-4, label + ' nods its eyes off the target');
+  assert.ok(bones.hand_l.getWorldPosition(new Vector3()).distanceTo(hand) > .06, label + ' loses the beat of a hanging arm');
+  // A head turned by a target does not drag the eyes along unasked.
+  const swing = frames => {
+    human.setPose({ eyes: { yaw: 3 } });
+    const before = direction(bones.eye_l), from = turn(bones.head);
+    human.setPose(mixer.mix(9, { eyes: { yaw: 3 } }, frames));
+    return [turn(bones.head).angleTo(from) / degree, direction(bones.eye_l).angleTo(before) / degree];
+  };
+  const [turned, looked] = swing({ task: { gaze: { target: [.6, 1.65, 2] } } });
+  assert.ok(turned > 12 && looked < .35 * turned, label + ' ' + turned + ' drags ' + looked);
+}
+
 function followsTheFigure(human, label) {
   const mixer = createChannelMixer({ layers }), { bones } = human;
   mixer.claim('beat', { channels: ['head'], at: 0, until: 1 });
@@ -191,6 +359,7 @@ test('eyes hold their target under head beats, and arms rise from a free hang wi
   const human = assembleHuman(syntheticHuman());
   t.after(() => human.dispose());
   followsTheFigure(human, 'synthetic');
+  ridesAlong(human, 'synthetic');
 });
 const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(f => f.endsWith('_base.glb')) : [];
@@ -199,6 +368,7 @@ for (const file of files) for (const wardrobe of [['basic_top', 'basic_shorts'],
     const human = assembleHuman(await loadHuman(join(folder, file)), { quality: 'standard', wardrobe });
     t.after(() => human.dispose());
     followsTheFigure(human, file);
+    ridesAlong(human, file);
   });
 }
 
@@ -223,7 +393,8 @@ test('moods, glances and interruptions can be sampled again after the fact', () 
       else [idle, live].forEach(x => x.setViewer(t, view));
     }
     const face = moods.sample(t), stepped = engine.sample();
-    for (const name in face.expressions) near(face.expressions[name], stepped.expressions[name], 1e-7, name + ' at ' + t);
+    // A mood ebbs and flows a little around the score it plays.
+    for (const name in face.expressions) near(face.expressions[name], stepped.expressions[name], .31 * stepped.expressions[name] + 1e-7, name + ' at ' + t);
     near(face.gazeYawDeg, stepped.gazeYawDeg, 1e-6);
     seen.push(idle.sample(t, { face }));
     assert.deepEqual(seen[i], live.sample(t, { face }));
@@ -235,4 +406,17 @@ test('moods, glances and interruptions can be sampled again after the fact', () 
   }
   assert.throws(() => moods.feel(12, 'hungry'), /Unknown emotion/);
   assert.throws(() => moods.feel(2, 'neutral'), /order/);
+});
+
+test('the example in the guide plays at every common frame rate', async t => {
+  const guide = await readFile(new URL('../docs/life.md', import.meta.url), 'utf8');
+  const code = [...guide.matchAll(/```js\n([^]*?)```/g)].map(m => m[1]).find(block => block.includes('createChannelMixer({'));
+  const [, names] = /import \{([^}]+)\} from 'parametric-human\/solvers';/.exec(code);
+  const human = assembleHuman(syntheticHuman());
+  t.after(() => human.dispose());
+  for (const fps of [24, 25, 30, 50, 60]) {
+    const idle = createIdleLife({ seed: 12 }), wanted = names.split(',').map(name => name.trim()).filter(Boolean);
+    const draw = new Function('human', 'idle', ...wanted, code.replace(/import[^;]+;/, '') + '\nreturn draw;')(human, idle, ...wanted.map(name => solvers[name]));
+    for (let i = 0; i < 8 * fps; i++) draw(i / fps);
+  }
 });

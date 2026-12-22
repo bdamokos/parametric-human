@@ -489,6 +489,7 @@ export default {
     "scale",
     "joints",
     "armShare",
+    "armOffset",
     "surfaceY",
     "seat",
     "base",

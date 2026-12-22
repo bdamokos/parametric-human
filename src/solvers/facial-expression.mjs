@@ -1,5 +1,7 @@
 // Time in seconds. Plan once, then evaluate the expression, its social
 // display and any interruption before applying the camera's detail level.
+import { cos, sin } from './exact-math.mjs';
+
 const channels = [
   'smile_duchenne', 'brow_furrow', 'brow_raise', 'lip_part',
   'lip_pout_bite', 'jaw_clench', 'nostril_flare', 'neck_strain',
@@ -140,6 +142,8 @@ function pose(rise, actions, pitch, yaw, tilt, nod, blink, bias = 0) {
 }
 
 // One region leads each expression. Weights leave room for secondary movement.
+// `brow_raise` lifts the arch and `inner_brow_raise` the inner ends. Lift both
+// alike for a plain raise: the arch alone looks angry.
 const scores = {
   neutral: pose(.55, {}, 0, 0, 0, 0, 1),
   contentment: pose(2.1, { smile_duchenne: .34, lid_tighten: .16, lip_press: .05 },
@@ -147,17 +151,17 @@ const scores = {
   warm_affection: pose(1.35, { smile_duchenne: .76, smile_social_l: .14, smile_social_r: .1,
     inner_brow_raise: .16, lid_tighten: .22, lip_part: .1 }, 1, -2, 5, 2, 1.15),
   amused_smirk: pose(.49, { smile_duchenne: .12, smile_social_l: .71, smile_social_r: .05, dimpler_smirk_l: .28,
-    brow_raise: .2, lid_tighten: .26 }, 1, 4, -3, -1, .85, .6),
+    brow_raise: .2, inner_brow_raise: .16, lid_tighten: .26 }, 1, 4, -3, -1, .85, .6),
   belly_laugh: pose(.32, { smile_duchenne: .95, smile_social_l: .12, smile_social_r: .12,
     nose_wrinkle: .16, lip_part: .34, jaw_drop: .5, upper_lip_raise_l: .66, upper_lip_raise_r: .62,
     lid_tighten: .46, nostril_flare: .1, neck_strain: .05 }, -3, 0, 3, -6, 1.5),
-  curious_quirk: pose(.48, { brow_raise: .78, inner_brow_raise: .08, upper_lid_raise: .2,
+  curious_quirk: pose(.48, { brow_raise: .56, inner_brow_raise: .54, upper_lid_raise: .2,
     lip_part: .2, dimpler_smirk_l: .12 }, 3, -5, 6, 1, .71, .96),
-  startled_shock: pose(.15, { brow_raise: .74, inner_brow_raise: .4, upper_lid_raise: .82,
+  startled_shock: pose(.15, { brow_raise: .58, inner_brow_raise: .6, upper_lid_raise: .82,
     jaw_drop: .5, lip_part: .2, nostril_flare: .16, neck_strain: .08 }, 2, 0, 0, -4, .32),
-  awed_wonder: pose(1.1, { brow_raise: .5, inner_brow_raise: .22, upper_lid_raise: .5,
+  awed_wonder: pose(1.1, { brow_raise: .5, inner_brow_raise: .54, upper_lid_raise: .5,
     jaw_drop: .2, lip_part: .34, lip_pout_bite: .1 }, 8, 2, -3, -5, .57),
-  skeptical_scrutiny: pose(.68, { brow_furrow: .46, brow_raise: .5, lid_tighten: .55,
+  skeptical_scrutiny: pose(.68, { brow_furrow: .4, brow_raise: .34, inner_brow_raise: .12, lid_tighten: .5,
     dimpler_smirk_l: .34, lip_press: .36 }, 2, 6, -5, 4, .62, .96),
   quiet_melancholy: pose(2.25, { inner_brow_raise: .64, brow_furrow: .2, chin_frown: .46,
     lip_press: .14, lid_tighten: .1 }, -11, -3, 3, 7, .82),
@@ -187,7 +191,7 @@ const scores = {
     inner_brow_raise: .46, upper_lid_raise: .36, lip_stretch: .24, jaw_drop: .14, lip_part: .3,
     upper_lip_raise_l: .3, upper_lip_raise_r: .26 }, -4, 6, -3, 2, 1.75),
   fond_exasperation: pose(.94, { smile_duchenne: .38, smile_social_l: .2, dimpler_smirk_l: .3,
-    brow_furrow: .22, brow_raise: .42, lid_tighten: .22, lip_press: .14 }, 10, -5, 6, -3, 1.1, .65),
+    brow_furrow: .22, brow_raise: .42, inner_brow_raise: .4, lid_tighten: .22, lip_press: .14 }, 10, -5, 6, -3, 1.1, .65),
 };
 export const FACIAL_EMOTIONS = Object.freeze(Object.keys(scores));
 
@@ -201,10 +205,10 @@ function appraisal(s) {
   const drives = {
     contentment: joy * (1 - a) * (1 - w),
     warm_affection: w * (.35 + .65 * joy) * (1 - distress),
-    belly_laugh: joy * energy ** 2 * (1 - n),
+    belly_laugh: joy * energy * energy * (1 - n),
     amused_smirk: joy * energy * (1 - a) * (1 + d),
     curious_quirk: n * (1 - a) * (1 - distress) + .36 * energy * (1 - Math.abs(v)) * (1 - n),
-    startled_shock: n * energy ** 2 * (1 - joy),
+    startled_shock: n * energy * energy * (1 - joy),
     awed_wonder: n * energy * joy,
     skeptical_scrutiny: n * unit(d) * (1 - w) * (1 - joy),
     quiet_melancholy: distress * (1 - a) * (1 - w),
@@ -267,8 +271,8 @@ function evaluate(plan, elapsed, from) {
     const gain = weight * intensity * rise;
     if (name === 'belly_laugh' || name === 'nervous_laughter') {
       // Short expiratory bursts with a slower intake between groups.
-      const cycle = (name === 'belly_laugh' ? 23 : 29) * t + .55 * Math.sin(6 * t + phase) + phase;
-      const pulse = (.5 + .5 * Math.sin(cycle)) ** 2 * (.66 + .34 * Math.cos(3.3 * t + phase));
+      const cycle = (name === 'belly_laugh' ? 23 : 29) * t + .55 * sin(6 * t + phase) + phase, swell = .5 + .5 * sin(cycle);
+      const pulse = swell * swell * (.66 + .34 * cos(3.3 * t + phase));
       breathCue.laughPulse += gain * pulse;
       envelope = .78 + .22 * pulse;
       jaw = .32 + .68 * pulse;
