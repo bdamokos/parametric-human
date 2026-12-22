@@ -61,6 +61,8 @@ Every value and every declared pair appears; the other factors take turns. The l
 
 **Give every movement the same check.** `smooth` from `tests/support/continuity.mjs` takes any function of time and finds seconds that depend on what was shown before, jumps of any size within a frame, and speeds no body reaches. `tests/continuity.test.mjs` has a line per solver and fails until a new one has its own.
 
+**Limit work by counting it.** Seconds depend on the machine, so `workOf` from `tests/support/work.mjs` counts the vector and triangle operations a call makes. The attach test of every hairstyle and accessory has a limit on them. A search that visits every triangle for every vertex exceeds it several times over. Where a budget has to be in milliseconds, `spent` from the same file reads the processor time of the test, which a busy machine hardly changes.
+
 **Put it on together.** Accessories that ignore one another go on one figure: seven necklaces, one assembly.
 
 **Keep limits.** A limit states what someone could see or feel. If a test is slow, take fewer and worse cases, not a wider limit.

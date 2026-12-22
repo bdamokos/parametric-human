@@ -13,6 +13,7 @@ import { createIdleLife } from '../src/solvers/idle-life.mjs';
 import * as solvers from '../src/solvers/index.mjs';
 import { sight } from './support/sight.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { spent } from './support/work.mjs';
 
 const { expression } = contract.targets;
 const near = (a, b, limit = 1e-9, label = '') => assert.ok(Math.abs(a - b) <= limit, label + ' ' + a + ' vs ' + b);
@@ -274,7 +275,7 @@ test('a frame costs no more after an hour of finished claims', () => {
   assert.deepEqual(mixer.mix(3605, {}, { speech }), short.mix(3605, {}, { speech }));
   assert.equal(mixer.owned('elbow_l', 2999), 1);
   assert.equal(mixer.owned('elbow_l', 3010), 0);
-  const time = m => { const start = performance.now(); for (let i = 0; i < 4000; i++) asked += m.mix(3605 + i * 1e-4, {}, { speech }).morphs ? 1 : 0; return performance.now() - start; };
+  const time = m => { const start = spent(); for (let i = 0; i < 4000; i++) asked += m.mix(3605 + i * 1e-4, {}, { speech }).morphs ? 1 : 0; return spent() - start; };
   time(short); time(mixer);
   const [a, b] = [Math.min(time(short), time(short), time(short)), Math.min(time(mixer), time(mixer), time(mixer))];
   assert.ok(b < 5 * a + 5, a + ' → ' + b);

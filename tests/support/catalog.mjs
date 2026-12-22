@@ -12,6 +12,7 @@ import { hairCatalog } from '../../src/hair.mjs';
 import { crossingTest, firstCrossing } from './clearance.mjs';
 import { cover, seed } from './cover.mjs';
 import { syntheticHuman } from './synthetic.mjs';
+import { workOf } from './work.mjs';
 
 const folder = process.env.HUMAN_BASES;
 const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
@@ -58,7 +59,9 @@ export function hairSuite(ids, { inPoses = ['neutral', 'turn', 'gaze'], hats = [
       const entry = hairCatalog.find(item => item.id === id);
       assert.ok(entry?.label && entry.group && entry.family, id + ' needs a catalog entry');
       for (const quality of ['live', 'preview', 'crowd']) {
-        const human = assembleHuman(base, { hair: { id, color: '#a75d49' }, level: quality, morphs: { height_delta: quality === 'crowd' ? -1 : 1 } });
+        const { result: human, work } = workOf(() => assembleHuman(base, { hair: { id, color: '#a75d49' }, level: quality, morphs: { height_delta: quality === 'crowd' ? -1 : 1 } }));
+        const allowed = quality === 'preview' ? 300 : 100;
+        assert.ok(work < allowed * 1e6, `${id} at ${quality} takes ${work / 1e6 | 0} million steps, more than ${allowed}`);
         const count = level => hairMeshes(human.lod[level]).reduce((sum, m) => sum + m.geometry.index.count / 3, 0);
         assert.ok(count(0) > count(1) && count(1) > 0, id + ' needs a lighter LOD1');
         if (quality === 'live') assert.ok(count(1) < 30000 && count(0) < 160000, id + ' triangle budget');
@@ -103,6 +106,7 @@ export function hairSuite(ids, { inPoses = ['neutral', 'turn', 'gaze'], hats = [
 }
 
 const dressed = [[], ['basic_top', 'basic_shorts'], ['long_sleeve', 'trousers'], ['jacket', 'trousers']];
+const attached = new Set();
 const accessoryMeshes = human => human.lod.flat().filter(m => m.material.name.startsWith('Accessory_'));
 
 // `entries` are { id, sockets, options, touch, hair, wardrobes, inPoses }.
@@ -114,12 +118,17 @@ export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised'
   const label = entries.map(entry => entry.id).join(', ');
   const picks = entries.flatMap(({ id, sockets, options }) =>
     (sockets ?? library.accessories.get(id).sockets).map(socket => ({ id, socket, ...options })));
-  test('accessories ' + label + ' attach to their sockets and dispose', () => {
+  // The same pieces in another hairstyle or outfit attach the same way.
+  const same = JSON.stringify(picks), seen = attached.has(same);
+  attached.add(same);
+  if (!seen) test('accessories ' + label + ' attach to their sockets and dispose', () => {
     for (const { id } of entries) {
       const entry = accessoryCatalog.find(item => item.id === id);
       assert.ok(entry?.label && entry.group && entry.family && entry.shot, id + ' needs a catalog entry');
     }
-    const human = assembleHuman(syntheticHuman(), { accessories: picks, hair: 'bob', wardrobe: ['basic_top', 'trousers'], morphs: { height_delta: 1 } });
+    const { result: human, work } = workOf(() => assembleHuman(syntheticHuman(), { accessories: picks, hair: 'bob', wardrobe: ['basic_top', 'trousers'], morphs: { height_delta: 1 } }));
+    const allowed = 60 + 40 * picks.length;
+    assert.ok(work < allowed * 1e6, `${label} takes ${work / 1e6 | 0} million steps, more than ${allowed}`);
     const meshes = [...new Set(accessoryMeshes(human))];
     for (const { id, socket } of picks) {
       assert.ok(meshes.some(m => m.material.name.startsWith('Accessory_' + id + '_') && m.name.endsWith('_' + socket)), id + '@' + socket);
