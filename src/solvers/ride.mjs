@@ -191,7 +191,7 @@ export function rideHands(fit, ride, t) {
       if (u <= 0) break;
       if (now.last === to) continue;
       from = now;
-      const w = smooth(u), open = .2 + .8 * Math.abs(2 * Math.min(1, u) - 1), near = u < .5 ? from : to;
+      const w = smooth(u), open = Math.cos(Math.PI * Math.min(1, u)) ** 2, near = u < .5 ? from : to;
       now = { position: from.position.clone().lerp(to.position, w), palmNormal: from.palmNormal.clone().lerp(to.palmNormal, w).normalize(), fingerDir: from.fingerDir.clone().lerp(to.fingerDir, w).normalize(),
         // Fingers open as the hand lifts off.
         grasp: { ...near.grasp, amount: open }, elbowPole: from.elbowPole.clone().lerp(to.elbowPole, w), last: to };

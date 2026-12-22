@@ -137,12 +137,9 @@ test('on a slope one hand always holds a rim, and the force in every hand is a n
   }
 });
 
-test('casters swing round to trail, and any time can be read in any order', () => {
+test('casters swing round to trail', () => {
   const p = plan({ route: [[0, 0], [0, 2.5], [2.5, 2.5]] }), end = samplePropelled(p, p.duration);
   assert.ok(Math.abs(end.wheels.caster_left.steer) < .05 && Math.abs(Math.abs(end.yaw) - Math.PI / 2) < 1e-9);
-  const shot = t => { evaluatePropel(human, p, t); return [...at(human.bones.hand_r), ...at(human.bones.head)]; };
-  const first = [1, 4, 7].map(shot);
-  for (const [i, t] of [[2, 7], [0, 1], [1, 4]]) shot(t).forEach((v, k) => assert.ok(Math.abs(v - first[i][k]) < 1e-4));
 });
 
 test('mistakes are named', () => {

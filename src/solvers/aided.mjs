@@ -78,7 +78,7 @@ function tipsAlong(walk, side, aid, arms, height) {
     let i = list.length - 1;
     while (i > 0 && list[i].lift > t) i--;
     const m = list[i];
-    if (!m || t <= m.lift) return { tip: (m ? m.from : from).clone(), planted: true, on: 1 };
+    if (!m || t <= m.lift) return { tip: (m ? m.from : from).clone(), planted: true, on: m ? smooth((m.lift - t) / .15) : 1 };
     if (t >= m.land) return { tip: m.to.clone(), planted: true, on: smooth((t - m.land) / .15) * (list[i + 1] ? smooth((list[i + 1].lift - t) / .15) : 1) };
     const u = (t - m.lift) / (m.land - m.lift), far = clamp(m.from.distanceTo(m.to) / .6), tip = m.from.clone().lerp(m.to, u * u * (3 - 2 * u));
     tip.y += (.01 + .035 * far) * Math.sin(Math.PI * u) ** 1.5;
@@ -144,7 +144,7 @@ export function evaluateAided(human, plan, t) {
     bendTrunk(rig, body.yaw, lean, holding.length === 1 ? .3 * sign(holding[0]) * (lean - plan.upright) : 0);
     // A stick takes most in the middle of the step that it helps with.
     force = Object.fromEntries(holding.map(side => {
-      const { on } = marks[side], alone = body.feet[side].planted ? .35 : 1;
+      const { on } = marks[side], { swing } = body.feet[side], alone = .35 + .65 * (swing === null ? 0 : smooth(Math.min(swing, 1 - swing) / .15));
       return [side, weight * on * alone * clamp(.42 * plan.help + (holding.length === 2 ? .10 : .02), 0, .35)];
     }));
   } else {

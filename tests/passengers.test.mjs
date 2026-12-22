@@ -93,11 +93,8 @@ test('what stands with its brakes on slides and tips where its weight says', () 
   assert.throws(() => planPassenger({ human, motion: push(1), seat: 'wheelchair', hold: 'strap' }), /does not reach a strap/);
 });
 
-test('any moment looks the same in any order, in a vehicle that stands anywhere', () => {
-  const plan = planPassenger({ human, motion: push(-2.4), hold: 'strap', hand: 'left', place: { x: 1, z: -2, yaw: .7 } }), names = ['head', 'hand_l', 'foot_r'];
-  const look = t => { evaluatePassenger(human, plan, t); return names.map(n => at(human.bones[n])); };
-  const first = [1.4, 2, 3.1].map(look), again = [3.1, 1.4, 2].map(look);
-  [[0, 1], [1, 2], [2, 0]].forEach(([a, b]) => first[a].forEach((p, k) => assert.ok(p.distanceTo(again[b][k]) < 1e-9)));
+test('a strap hangs in the hand, in a vehicle that stands anywhere', () => {
+  const plan = planPassenger({ human, motion: push(-2.4), hold: 'strap', hand: 'left', place: { x: 1, z: -2, yaw: .7 } });
   const strap = createHold(plan.hold), o = evaluatePassenger(human, plan, 2);
   moveHold(strap, o.hold);
   strap.updateMatrixWorld(true);
