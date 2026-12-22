@@ -279,7 +279,7 @@ function createCrew(skeleton, options) {
   // detours of both arms. `order` has for each group of parts the direction in
   // which the left arm passes the right one, if known. With `order.loose` only
   // parts that really cross are held to it.
-  function contacts({ axes, outline, arms }, detour, order, report) {
+  function contacts({ axes, outline, arms, press = 1 }, detour, order, report) {
     const h = 1e-4, change = [0, 0, 0, 0];
     arms.forEach((pose, i) => {
       const { now, next, de, dw } = work[i];
@@ -302,7 +302,7 @@ function createCrew(skeleton, options) {
         p.copy(pose.shoulder).multiplyScalar(1 - e - w).addScaledVector(now.elbow, e).addScaledVector(now.wrist, w);
         if (part === 'hand') p.addScaledVector(pose.hand, t);
         if (part === 'tip') p.add(pose.tips[t]);
-        const radius = outline.scale * (part === 'tip' ? .65 * radii.hand : girth(radii, part, t));
+        const radius = press * outline.scale * (part === 'tip' ? .65 * radii.hand : girth(radii, part, t));
         const depth = radius + air - body.distance(outline, p, normal);
         // An arm at rest lies against the side of the chest by itself.
         const rest = part === 'upper' ? .012 : 0;
@@ -318,7 +318,7 @@ function createCrew(skeleton, options) {
       const side = order[group];
       const [a, a1] = ends(work[0].now, l, x), [b, b1] = ends(work[1].now, rr, y);
       const c = closest(a, da.subVectors(a1, a), b, db.subVectors(b1, b), near), { s, t, inside, gap } = c;
-      const thick = outline.scale * (girth(body.radii.l, x, s) + girth(body.radii.r, y, t)) + air;
+      const thick = press * outline.scale * (girth(body.radii.l, x, s) + girth(body.radii.r, y, t)) + air;
       let distance = gap.length();
       if (inside && across(da, db, n) > .02) {
         // Two bones that cross can be pulled apart in two ways only.
@@ -547,13 +547,13 @@ function makeWay(crew, moments, order, { dt, controls, w }) {
   });
   function look(x) {
     const fit = still.copy();
-    let cost = still.energy(x);
+    let clash = 0;
     moments.forEach((moment, k) => {
       const i = at(k);
       for (let j = 0; j < 8; j++) c[j] = w[0] * x[8 * i + j] + w[1] * x[8 * i + 8 + j] + w[2] * x[8 * i + 16 + j] + w[3] * x[8 * i + 24 + j];
       crew.contacts(moment, c, order[k], (depth, slopes, free) => {
         if (depth <= 0) return;
-        cost += firm * free * dt * depth * depth;
+        clash += firm * free * dt * depth * depth;
         let goal = -depth;
         for (let j = 0; j < 8; j++) {
           goal += slopes[j] * c[j];
@@ -562,7 +562,7 @@ function makeWay(crew, moments, order, { dt, controls, w }) {
         fit.add(i, row, goal, firm * free * dt);
       });
     });
-    return { x, fit, cost };
+    return { x, fit, clash, cost: clash + still.energy(x) };
   }
   let best = look(new Float64Array(size)), damping = 20;
   for (let turn = 0; turn < 40 && best.cost > 1e-12 && damping < 1e5; turn++) {
@@ -609,13 +609,18 @@ export function planArmMotion(skeleton, targets, { from = 0, to, pose, step = 1 
     moments.push(crew.snapshot(scene));
   }
   const order = passes(crew, moments, dt);
-  let way = makeWay(crew, moments, order, { dt, controls, w });
+  let way;
   // Not every choice of sides leaves a way through. If the arms still press
-  // into each other, others may.
-  for (const swap of [[2], [0], [0, 1]]) {
-    if (way.cost < .03 * (to - from)) break;
-    const other = makeWay(crew, moments, order.map(row => row.map((side, i) => side && swap.includes(i) ? side.clone().negate() : side)), { dt, controls, w });
-    if (other.cost < way.cost) way = other;
+  // into each other or dodge wildly, others may do better. If none does, the
+  // sleeves are too thick for the pose and flatten.
+  search: for (const press of [1, .75, .55]) {
+    way = null;
+    for (const swap of [[], [1], [2], [0], [0, 1], [0, 2]]) {
+      const sides = order.map(row => row.map((side, i) => side && swap.includes(i) ? side.clone().negate() : side));
+      const other = makeWay(crew, moments.map(m => ({ ...m, press })), sides, { dt, controls, w });
+      if (!way || other.cost < way.cost) way = other;
+      if (way.clash < .01 * (to - from) && way.cost < .085 * (to - from)) break search;
+    }
   }
   const change = way.x;
   for (const [b, turn, place] of saved) {
