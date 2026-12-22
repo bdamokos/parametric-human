@@ -30,7 +30,6 @@ export function childBase(age) {
 }
 
 // The age that a base stands for. The toddler's covers 2 to 3.5 years.
-export const typicalAge = base => Math.max(base, youngest);
 
 // Mean stature in metres today. Leave out the sex for the mean of both. The
 // source starts at five years. Younger children keep their survey share of a
