@@ -209,7 +209,7 @@ export function geometry({ positions, triangles, colors, uv, bind, normals, stra
   const g = new BufferGeometry().setIndex(triangles);
   const indices = [], weights = [];
   const head = figure.skeleton.bones.indexOf(figure.bones.head);
-  const bones = carriers.map(name => figure.skeleton.bones.indexOf(figure.bones[name])), back = bones[0], ranks = carriers.map((_, k) => k);
+  const bones = carriers.map(name => figure.skeleton.bones.indexOf(figure.bones[name])), back = bones[0];
   for (let i = 0; i < positions.length; i += 3) {
     const p = v().fromArray(positions, i);
     if (weight) {
@@ -219,7 +219,13 @@ export function geometry({ positions, triangles, colors, uv, bind, normals, stra
         weights.push(1 - w, w, 0, 0);
       } else {
         // Three carriers beside the head. The others give way to the spine.
-        const [a, b] = ranks.slice(1).sort((i, j) => w[j] - w[i]), rest = w.reduce((sum, share) => sum + share, 0) - w[a] - w[b];
+        let a = 1, b = 2, rest = 0;
+        for (let k = 0; k < w.length; k++) {
+          rest += w[k];
+          if (k && w[k] > w[a]) [a, b] = [k, a];
+          else if (k > 1 && w[k] > w[b]) b = k;
+        }
+        rest -= w[a] + w[b];
         indices.push(head, back, w[a] ? bones[a] : 0, w[b] ? bones[b] : 0);
         weights.push(1 - rest - w[a] - w[b], rest, w[a], w[b]);
       }

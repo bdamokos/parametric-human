@@ -89,15 +89,17 @@ function draw(kind, size) {
       const left = min(a, b), right = max(a, b);
       // The hair may cross several texels of one row where a coil runs flat.
       const course = [(nextX - x) * size, aspect, (nextZ - z) * size], length = Math.hypot(...course);
-      const shade = tone * (.92 + .16 * clamp(z, -.2, 1)) * (1 + .05 * sin(13 * t + 40 * tone));
+      const shade = tone * (.92 + .16 * clamp(z, -.2, 1)) * (1 + .05 * sin(13 * t + 40 * tone)), tint = [shade * warm, shade, shade / warm];
       for (let j = max(lane * width, floor(left - r)); j <= min((lane + 1) * width - 1, ceil(right + r)); j++) {
         const cover = clamp(r + .5 - max(left - j - .5, j + .5 - right, 0), 0, 1) * min(1, taper * 4);
         if (cover <= 0) continue;
         const k = y * size + j, o = 4 * k, over = z >= near[k] ? cover : cover * (1 - colour[o + 3]);
         if (z >= near[k] && cover > .5) near[k] = z;
         const keep = 1 - over;
-        [shade * warm, shade, shade / warm].forEach((value, c) => { colour[o + c] = colour[o + c] * keep + value * over; });
-        course.forEach((value, c) => { flow[o + c] = flow[o + c] * keep + value / length * over; });
+        for (let c = 0; c < 3; c++) {
+          colour[o + c] = colour[o + c] * keep + tint[c] * over;
+          flow[o + c] = flow[o + c] * keep + course[c] / length * over;
+        }
         flow[o + 3] = flow[o + 3] * keep + clamp(z, 0, 1) * over;
         colour[o + 3] = colour[o + 3] * keep + over;
       }
@@ -130,7 +132,11 @@ function draw(kind, size) {
       }
     }
   }
-  const pack = (a, signed) => Uint8Array.from(a, (value, i) => 255 * clamp(signed && i % 4 < 3 ? .5 + .5 * value : value, 0, 1) + .5);
+  function pack(a, signed) {
+    const bytes = new Uint8Array(a.length);
+    for (let i = 0; i < a.length; i++) bytes[i] = 255 * clamp(signed && i % 4 < 3 ? .5 + .5 * a[i] : a[i], 0, 1) + .5;
+    return bytes;
+  }
   const mips = {
     colour: levels.map(({ size: n, colour }) => ({ width: n, height: n, data: pack(colour) })),
     flow: levels.slice(1).map(({ size: n, flow }) => ({ width: n, height: n, data: pack(flow, true) })),

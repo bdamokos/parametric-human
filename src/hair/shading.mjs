@@ -7,7 +7,7 @@ import {
 } from 'three';
 import { atlas } from './fibres.mjs';
 
-const { abs, floor, max, min, exp, hypot } = Math;
+const { abs, floor, max, min, exp, sqrt } = Math, hypot = (x, y, z) => sqrt(x * x + y * y + z * z);
 
 // After Marschner et al. (2003) in the closed form of Karis, "Physically Based
 // Hair Shading in Unreal" (SIGGRAPH 2016): R, TT and TRT lobes. The diffuse
@@ -200,6 +200,18 @@ export function shade(parts, { centre, radii }) {
     return (1 - w) * ((1 - v) * ((1 - u) * f[o] + u * f[o + 1]) + v * ((1 - u) * f[o + nx] + u * f[o + nx + 1])) +
       w * ((1 - v) * ((1 - u) * f[o + layer] + u * f[o + layer + 1]) + v * ((1 - u) * f[o + layer + nx] + u * f[o + layer + nx + 1]));
   };
+  // The light that reaches a cell from each direction through the hair.
+  const known = new Map(), skies = [], shares = [];
+  function sky(x, y, z) {
+    const id = x + nx * y + layer * z;
+    let light = known.get(id);
+    if (!light) known.set(id, light = directions.map(([dx, dy, dz]) => {
+      let depth = 0;
+      for (const step of [1.3, 2.4, 3.8, 5.6]) depth += (step < 2 ? 1 : 1.5) * at(field, x + step * dx, y + step * dy, z + step * dz);
+      return exp(-.55 * depth);
+    }));
+    return light;
+  }
   for (const part of parts) {
     const { positions: p, triangles, uv, colors, grain } = part, count = p.length / 3;
     const own = new Float32Array(p.length), normals = part.normals = new Float32Array(p.length), strand = part.strand = new Float32Array(4 * count);
@@ -225,12 +237,18 @@ export function shade(parts, { centre, radii }) {
       if (t.lengthSq() < 1e-12) t.set(0, -1, 0).addScaledVector(n, n.y);
       t.normalize().toArray(strand, 4 * i);
       // How much sky reaches the vertex through the hair around it.
+      const i0 = floor(x), j0 = floor(y), k0 = floor(z), u = x - i0, v = y - j0, w = z - k0;
+      for (let k = 0; k < 8; k++) {
+        skies[k] = sky(i0 + (k & 1), j0 + (k >> 1 & 1), k0 + (k >> 2));
+        shares[k] = (k & 1 ? u : 1 - u) * (k & 2 ? v : 1 - v) * (k & 4 ? w : 1 - w);
+      }
       let open = 0, total = 0;
-      for (const [dx, dy, dz] of directions) {
+      for (let m = 0; m < directions.length; m++) {
+        const [dx, dy, dz] = directions[m];
         const weight = max(.08, dx * g.x + dy * g.y + dz * g.z) * (1 + .5 * dy);
-        let depth = 0;
-        for (const step of [1.3, 2.4, 3.8, 5.6]) depth += (step < 2 ? 1 : 1.5) * at(field, x + step * dx, y + step * dy, z + step * dz);
-        open += weight * exp(-.55 * depth);
+        let light = 0;
+        for (let k = 0; k < 8; k++) light += shares[k] * skies[k][m];
+        open += weight * light;
         total += weight;
       }
       // A strand at the surface still has half of the groom behind it.

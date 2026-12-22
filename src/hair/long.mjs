@@ -11,8 +11,9 @@ const { sin, cos, abs, sqrt, exp, max, min, floor, PI } = Math, { lerp, smoothst
 const cell = 40, bodies = new WeakMap();
 
 // The skin and the clothes already on it, from the temples down to the
-// waist, in millimetres in the head frame, with the few landmarks that place long hair: the top of the head,
-// the half width at the ears and the height of the shoulder line.
+// waist, in millimetres in the head frame, with the few landmarks that place
+// long hair: the top of the head, the half width at the ears and the height of
+// the shoulder line.
 function measure(figure, fit) {
   if (bodies.has(figure)) return bodies.get(figure);
   const top = fit.centre.y + fit.radii.y, widths = [], a = v(), b = v();
@@ -87,24 +88,36 @@ function measure(figure, fit) {
     }
     return total ? max(sum / total, nearest - 8) : Infinity;
   }
-  const depth = (x, y, z) => min(...layers.map(cells => from(cells, x, y, z)));
+  // Locks lie close together, so they share the estimates of a grid.
+  const grid = 10, known = new Map();
+  function node(i, j, k) {
+    const id = (i * 512 + j) * 512 + k;
+    let d = known.get(id);
+    if (d === undefined) known.set(id, d = min(cell, ...layers.map(cells => from(cells, i * grid, j * grid, k * grid))));
+    return d;
+  }
+  function depth(x, y, z) {
+    const i = floor(x /= grid), j = floor(y /= grid), k = floor(z /= grid), u = x - i, v = y - j, w = z - k;
+    return (1 - w) * ((1 - v) * ((1 - u) * node(i, j, k) + u * node(i + 1, j, k)) + v * ((1 - u) * node(i, j + 1, k) + u * node(i + 1, j + 1, k))) +
+      w * ((1 - v) * ((1 - u) * node(i, j, k + 1) + u * node(i + 1, j, k + 1)) + v * ((1 - u) * node(i, j + 1, k + 1) + u * node(i + 1, j + 1, k + 1)));
+  }
   // The least move along `push` that leaves `gap` between a point and the
   // skin. March in from well outside, so a point deep in the body is found.
   function clear(p, push, gap) {
     const reach = 176, step = 8;
-    let before = Infinity;
+    let before = cell;
     for (let s = reach; s >= 0; s -= step) {
       const d = depth(p.x + push.x * s, p.y + push.y * s, p.z + push.z * s);
-      if (d < gap) return s === reach ? reach : s + step * (before === Infinity ? 1 : (gap - d) / (before - d));
+      if (d < gap) return s === reach ? reach : s + step * (gap - d) / (before - d);
       before = d;
     }
     return 0;
   }
   // The way out of the nearest surface, and a point moved out to stand `gap`
   // off it.
-  const near = p => min(depth(p.x, p.y, p.z), cell);
+  const near = p => depth(p.x, p.y, p.z);
   function normal(p) {
-    const e = 4, at = (x, y, z) => min(depth(p.x + x, p.y + y, p.z + z), cell);
+    const e = 4, at = (x, y, z) => depth(p.x + x, p.y + y, p.z + z);
     const n = v(at(e, 0, 0) - at(-e, 0, 0), at(0, e, 0) - at(0, -e, 0), at(0, 0, e) - at(0, 0, -e));
     return n.lengthSq() > 1e-3 ? n.normalize() : null;
   }
@@ -146,14 +159,21 @@ function riding(figure, fit) {
     const total = max(node[n], .02);
     for (let k = 0; k < n; k++) node[k] /= total;
   }
+  const shares = new Float32Array(n);
   return (x, y, z, share) => {
-    const at = [x, y, z].map(value => value / pitch), cell = at.map(floor), f = at.map((value, k) => value - cell[k]), shares = new Float32Array(n);
+    const i = floor(x /= pitch), j = floor(y /= pitch), l = floor(z /= pitch), u = x - i, v = y - j, w = z - l;
+    shares.fill(0);
+    let carried = 0;
     for (let corner = 0; corner < 8; corner++) {
-      const [a, b, c] = [corner & 1, corner >> 1 & 1, corner >> 2], node = nodes.get(key(cell[0] + a, cell[1] + b, cell[2] + c));
-      const w = share * (a ? f[0] : 1 - f[0]) * (b ? f[1] : 1 - f[1]) * (c ? f[2] : 1 - f[2]);
-      if (node) for (let k = 1; k < n; k++) shares[k] += w * node[k];
+      const a = corner & 1, b = corner >> 1 & 1, c = corner >> 2, node = nodes.get(key(i + a, j + b, l + c));
+      if (!node) continue;
+      const part = share * (a ? u : 1 - u) * (b ? v : 1 - v) * (c ? w : 1 - w);
+      for (let k = 1; k < n; k++) {
+        shares[k] += part * node[k];
+        carried += part * node[k];
+      }
     }
-    shares[0] = share - shares.reduce((sum, value) => sum + value, 0);
+    shares[0] = share - carried;
     return shares;
   };
 }
@@ -201,9 +221,14 @@ function strand(body, fit, { root, end, arch = .1, lifts, hem, way = 1, tip, gap
     const last = tip(from);
     hang.push(beside(from.clone().lerp(last, .5)), beside(last));
   } else {
-    const step = 7, length = from.y - hem, fall = [from.clone()];
+    // It leaves the head on the course it was combed in, and its weight turns
+    // it down over a few centimetres. The hair closes in a little on the neck.
+    const step = 7, length = from.y - hem, fall = [from.clone()], course = from.clone().sub(points[5]).normalize(), down = v();
+    let landed = false;
     for (let run = 0; run < length; run += step) {
-      const p = fall.at(-1), next = beside(p.clone().setY(p.y - step));
+      const p = fall.at(-1);
+      down.set(-p.x, 0, fit.centre.z - 20 - p.z).normalize().multiplyScalar(.12 * smoothstep(body.top - 130 - p.y, 0, 60)).setY(-1);
+      const next = beside(p.clone().addScaledVector(course.lerp(down, landed ? .6 : .2).normalize(), step));
       if (body.near(next) < gap) {
         const n = body.normal(next), slide = v(0, -1, .55 * way);
         if (n) slide.addScaledVector(n, -slide.dot(n));
@@ -211,6 +236,8 @@ function strand(body, fit, { root, end, arch = .1, lifts, hem, way = 1, tip, gap
         slide.x *= .3;
         next.copy(p).addScaledVector(slide.normalize(), step);
         body.settle(next, gap);
+        course.copy(slide);
+        landed = true;
       }
       fall.push(next);
     }
@@ -452,7 +479,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
     for (const side of [-1, 1]) for (let k = 0; k < 11; k++) {
       const u = (k + .5 + jitter(.18)) / 11, angle = lerp(.84, 2.3, u ** .92);
       const root = direction(part + drift(u) + side * (.035 * (k % 2) - .008), lerp(edge, -.3, u) + jitter(.012));
-      const end = v(side * sin(angle), .04, cos(angle));
+      const end = v(side * sin(angle), .1 + jitter(.09), cos(angle));
       const reach = (side * part < 0 ? 1 : .8) * (1 + abs(part));
       const fall = angle < 1.74 ? ahead(side, (angle - .84) / .19)
         : behind(side * lerp(124, 84, smoothstep(angle, 1.6, 2.3)) + jitter(6), layered * (.1 + .3 * random()));
@@ -464,7 +491,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
       const s = j / 4 - 1 + jitter(.05), turn = .8 * s;
       const root = direction(.62 * part + .15 * sin(turn) + jitter(.02), -.33 - .1 * cos(turn) + jitter(.02));
       locks.push({ ...sized(top), key: 'back' + Math.round(s), halo: j % 3 === 1,
-        spec: { root, end: v(sin(turn), 0, -cos(turn)), arch: .06, lifts: [3, 6.5 + jitter(1), 13 + jitter(2)],
+        spec: { root, end: v(sin(turn), .04 + jitter(.1), -cos(turn)), arch: .06, lifts: [3, 6.5 + jitter(1), 13 + jitter(2)],
           ...behind(104 * s + jitter(5), layered * (.1 + .3 * random())) } });
     }
     // A few shorter locks grow under the comb. Keep them close to
@@ -556,6 +583,14 @@ const looks = {
 // The original `long` id: sleek lengths that drape from a soft side parting.
 const original = { seed: 17, hem: 415, front: 335, part: .13 };
 
+function lift(body, positions, gap) {
+  const p = v();
+  for (let i = 0; i < positions.length; i += 3) {
+    p.fromArray(positions, i);
+    if (p.y < chin && body.near(p) < gap) body.settle(p, gap).toArray(positions, i);
+  }
+}
+
 function style(id, look = looks[id]) {
   return defineStyle(id, build => {
     const body = measure(build.figure, build.fit);
@@ -565,6 +600,8 @@ function style(id, look = looks[id]) {
     cap(build.crown, build.fit, { axis: look.tied ? .6 : .62, tied: !!look.tied, radial: !!look.tied, undercoat: true,
       edge: { seed: look.seed + 7, bands: look.tied ? fringeBands : open } }, build.low);
     mane(build, body, look);
+    // The sides of a wide lock may dip where the body swells beside it.
+    for (const part of [build.lengths, build.lengths.cards]) if (part) lift(body, part.positions, 4.5);
   }, { weight, structure: look.wave ? 'wavy' : 'straight' });
 }
 

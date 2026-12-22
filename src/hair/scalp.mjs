@@ -166,19 +166,28 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
 // How far a direction lies inside a hairline, in units of the head's radius,
 // measured to the nearest point of the line: beside a sideburn that is
 // sideways. Negative outside.
+const lines = new WeakMap();
 export function insideDistance(outline) {
-  const n = 720, step = 2 * PI / n, height = Float32Array.from({ length: n }, (_, i) => outline(i * step - PI));
-  const at = i => height[((i % n) + n) % n];
-  return d => {
-    const r = sqrt(max(0, 1 - d.y * d.y)), x = (atan2(d.x, d.z) + PI) / step, i = floor(x), t = x - i, inset = d.y - ((1 - t) * at(i) + t * at(i + 1));
-    if (inset <= 0) return inset;
-    let near = inset;
-    for (let k = 1; k * step * r < near; k++) {
-      near = min(near, Math.hypot(k * step * r, max(0, d.y - at(i + k))), Math.hypot(k * step * r, max(0, d.y - at(i + 1 - k))));
-      if (k > n / 4) break;
+  if (lines.has(outline)) return lines.get(outline);
+  const n = 480, rows = 140, step = 2 * PI / n, height = Float32Array.from({ length: n + 1 }, (_, i) => outline(i * step - PI));
+  const at = i => height[((i % n) + n) % n], known = new Float32Array((n + 1) * (rows + 1)).fill(NaN);
+  function node(i, j) {
+    const id = i * (rows + 1) + j;
+    if (known[id] === known[id]) return known[id];
+    const y = 2 * j / rows - 1, arc = step * sqrt(1 - y * y), inset = y - at(i);
+    let near = inset * inset;
+    if (inset > 0) for (let k = 1; k < n / 2 && k * k * arc * arc < near; k++) {
+      const a = max(0, y - at(i + k)), b = max(0, y - at(i - k)), side = k * k * arc * arc;
+      near = min(near, side + a * a, side + b * b);
     }
-    return near;
+    return known[id] = inset > 0 ? sqrt(near) : inset;
+  }
+  const inside = d => {
+    const x = (atan2(d.x, d.z) + PI) / step, y = (clamp(d.y, -1, 1) + 1) * rows / 2, i = min(n - 1, floor(x)), j = min(rows - 1, floor(y)), u = x - i, v = y - j;
+    return (1 - v) * ((1 - u) * node(i, j) + u * node(i + 1, j)) + v * ((1 - u) * node(i, j + 1) + u * node(i + 1, j + 1));
   };
+  lines.set(outline, inside);
+  return inside;
 }
 
 // The usual hairline: `outline(angle)` is its elevation around the head. The
