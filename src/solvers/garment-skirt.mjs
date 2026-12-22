@@ -288,7 +288,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
     const walking = split2 / (.11 ** 2 + split2) * (1 - laid);
     const strideLength = Math.sqrt(split2);
     const drape = flared ? smoothstep(strideLength, .02, .54) * (1 - laid) : 0;
-    const bridge = (.38 + .38 * freedom) * walking;
+    const partway = .6 * drape * (1 - smoothstep(laid, 0, .3)), bridge = (.38 + .38 * freedom) * walking;
     const lag = stride(frame, frame.stride) - frame.stride;
     const dx = lateral(frame, clamp((gravity.x - acceleration.x) * .014, -.079, .079));
     const dz = forward(frame, clamp((gravity.z - acceleration.z) * .013, -.071, .071));
@@ -347,9 +347,10 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
       guide.set(.5 * side, 0, front).multiplyScalar(.5 * (d - top) * (1 - laid));
       // Pick the contact normal partway to the hanging position so it
       // keeps the fabric on the original side of each moving leg.
+      // Solved cloth is on that side already.
       if (drape) {
-        p.addScaledVector(delta, .6 * drape);
-        delta.multiplyScalar(1 - .6 * drape);
+        p.addScaledVector(delta, partway);
+        delta.multiplyScalar(1 - partway);
       }
       left.collide(p, delta, margin, give, guide, laid);
       right.collide(p, delta, margin, give, guide, laid);

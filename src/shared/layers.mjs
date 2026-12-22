@@ -1025,7 +1025,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     seated = 0;
     mount(joints);
     const lying = solved.at[3] === undefined ? null : { shape: now.slice(), shares: lap.lying(shape, solved.at),
-      back: limbs.map((_, n) => new Matrix4().fromArray(e4(n)).invert()) };
+      back: limbs.map((_, n) => new Matrix4().fromArray(e4(n)).invert()), stands: solved.at[3] ? 1 : -1 };
     return Object.assign(parts.map(({ mesh, ids }, m) => {
       const { skinIndex, skinWeight } = mesh.geometry.attributes, face = dressed.get(mesh), pattern = cut.get(mesh);
       const moved = { points: new Float32Array(3 * ids.length), normals: new Float32Array(3 * ids.length) };
@@ -1065,6 +1065,8 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   const blended = new Float64Array(3 * size), turn = new Matrix4(), spread = new Float64Array(12 * limbs.length);
   function follow(shapes) {
     const ones = shapes.filter(({ moved }) => moved.lying), all = ones.reduce((sum, { shares }) => sum + shares[0], 0);
+    // Its hem comes up on the leg that stands.
+    skirt.data.bare?.(all > .3 ? ones[0].moved.lying.stands : 0);
     if (!all) return;
     pose();
     // Where the net is, as far as it comes from these shapes.
@@ -1383,7 +1385,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
           }
           position.needsUpdate = normal.needsUpdate = true;
         });
-        follow(shapes);
+        if (skirt) follow(shapes);
       },
       settle(moving) {
         if (!settle(moving)) return;
@@ -1412,6 +1414,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
         if (laid) copy(hung, true);
         else if (active) copy(saved, true);
         active = laid = false;
+        skirt?.data.bare?.(0);
       },
     };
   }, { over, lap, ahead: baked.ahead });

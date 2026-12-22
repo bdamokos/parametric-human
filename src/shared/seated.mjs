@@ -14,7 +14,7 @@ export const limbs = ['pelvis', 'thigh_l', 'calf_l', 'thigh_r', 'calf_r'];
 // pelvis leans forward, in degrees. The first raise is the cloth as it hangs.
 const knots = { raise: [20, 45, 62, 76, 90, 104, 120], flex: [15, 40, 65, 90, 112, 135], lean: [0, 40] };
 // A skirt goes round both legs, so one raised by itself has a grid of its own.
-const alone = { raise: [20, 45, 70, 95, 120], flex: [15, 50, 80, 105, 130] };
+const alone = { raise: [20, 45, 60, 77, 95, 120], flex: [15, 50, 80, 105, 130] };
 // Between these a garment hands over from hanging to lying on the lap.
 export const lapOnset = knots.raise.slice(0, 2);
 // Clothes that fold over a lap in a way of their own, by mesh: their pattern for
@@ -398,7 +398,6 @@ function* drape({ ring, pattern, free, carriers, slide, lead, wefts, apartness, 
       touched[j] = 0;
     }
     if (k % (begin ? 4 : 16) === 0) yield;
-    if (globalThis.K?.watch && k % 10 === 0 && one !== undefined) { const f = colliders.find(t => t.name === 'calf_l').q; let best = 0, m = 9; for (let j = 0; j < cols; j++) { const d = Math.hypot(pattern[3*j] - .09, pattern[3*j+2] - .15); if (d < m) { m = d; best = j; } } console.log(k, 'knee', [f[0], f[1], f[2]].map(v => v.toFixed(2)).join(' '), '|', [.4,.6,.8,1].map(u => { const j = Math.round(u * (size / cols - 1)) * cols + best; return [0,1,2].map(a => now[3*j+a].toFixed(2)).join(' '); }).join(' | ')); } // DBG
   }
   // Press out what is sharper than the net can carry.
   for (let pass = 0; pass < 4; pass++) {
