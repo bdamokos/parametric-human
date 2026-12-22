@@ -96,6 +96,7 @@ export function polishPose(mesh, edges, start, eyes) {
   const tint = color?.array.slice();
   for (const [k, [i, j]] of edges.entries()) {
     const id = start + k;
+    if (mesh.geometry.userData.rounded?.has(id)) continue;
     mid.fromBufferAttribute(position, id);
     if (mid.distanceTo(mid.x > 0 ? left : right) < .13) continue;
     // Remove the bind-space curvature term before measuring the drift.

@@ -10,6 +10,7 @@ import { installOptics } from './optics.mjs';
 import { installNails, seatNails } from './hands/nails.mjs';
 import { installHandRelief } from './hands/relief.mjs';
 import { onHand } from './shared/fingertips.mjs';
+import { roundHands } from './hands/round.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
 import { resolveTargets } from './plugins.mjs';
 import { createPoseBridge } from './pose-bridge.mjs';
@@ -217,13 +218,15 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       const body = lod[0].find(object => object.material.name === asset.materials.skin);
       if (body.geometry.attributes.uv) installed.push(refineSkin(body, undefined, onHand(body)));
     }
-    seatNails(lod[0].find(object => object.material.name === asset.materials.skin), nails.seats);
+    const skin = lod[0].find(object => object.material.name === asset.materials.skin);
+    seatNails(skin, nails.seats);
     // Last, because it moves the lips of the meshes as they will be drawn.
     mouth = createMouth(figure);
     if (mouth) {
       figure.mouth = mouth.state;
       installed.push({ dispose: mouth.dispose });
     }
+    roundHands(figure, skin);
     show(0);
     const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale });
     figure.setPose = entry => {
