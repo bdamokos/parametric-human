@@ -105,8 +105,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     if quality != 'low':
         from human import features, skin
         appearance = skin.apply(source, body, surface, assets, quality, ctx.lips)
-        appearance['assetIds'].extend(['bluegreen', *features.asset_ids(ctx), 'long01'])
-        appearance['hairSample'] = features.hair_sample(assets)
+        appearance['assetIds'].extend(['bluegreen', *features.asset_ids(ctx)])
     chart = ctx.lips.plane(len(ctx.rest))[source.body]
     lips.write(body, chart)
     if quality != 'low':

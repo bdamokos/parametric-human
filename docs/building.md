@@ -34,7 +34,7 @@ Each GLB contains both body LODs and occupies about 20 MiB at `low`, 31 MiB at `
 - [`proportions.py`](../blender/human/proportions.py) sets [arm lengths](anthropometry.md) on the MPFB body. [`shapes.py`](../blender/human/shapes.py) blends identity and expression targets. Vertex indices stay stable until export splits UV seams.
 - The builder smooths the chest and pelvis across the rest shape and morphs. [`relief.py`](../blender/human/relief.py) rounds the ankles without changing heel height and displaces skin along its normals for muscle and joint contours.
 - The rig stores joint offsets per identity and earlobe landmarks. Shoulder, hip and knee weights blend with [half-rotation helpers](../CONTRACT.md#rig). Each vertex has at most four influences. LOD1 decimation preserves morph offsets.
-- [Skin baking](../blender/human/skin.py) masks CC0 pigment to the face, upper neck and hands. Studio combines resampled 2K pigment with 4K grain, tangent normals and roughness. The builder measures ear occlusion and samples strand brightness from `long01`.
+- [Skin baking](../blender/human/skin.py) masks CC0 pigment to the face, upper neck and hands. Studio combines resampled 2K pigment with 4K grain, tangent normals and roughness. The builder measures ear occlusion.
 - [Brows and lashes](../blender/human/features.py) follow the fitted head and expression targets.
 - The [mouth](mouth.md) is procedural: [`teeth.py`](../blender/human/teeth.py), [`tongue.py`](../blender/human/tongue.py) and [`oral.py`](../blender/human/oral.py) place it behind the lips, and [`oral_maps.py`](../blender/human/oral_maps.py) paints it. [`lips.py`](../blender/human/lips.py) lays a chart around the mouth, shapes the lips on it and stores it as the second UV set.
 
