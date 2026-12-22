@@ -63,6 +63,8 @@ planPropel({ rider: human, route: points, startYaw: start.yaw });
 
 `fitDriver(human, plan)` seats the figure, closes its hands round the controls and finds out how far each arm can follow them. Do it once for a person and an aid, then use the driver for every plan with the same aid, side and grip. `{ limits: { lean, twist } }` in degrees is how far this person leans forward and turns the trunk. It throws a `RangeError` with `reason: 'reach'` when an arm does not get to its control.
 
+Armrests are set to their user. If the forearm of your figure hovers over one, raise `seat.arms.y` and the height in `joystick.at` of [the record](aids.md#describe-your-own) together.
+
 `evaluateDrive(human, driver, plan, seconds, { life })` poses the figure in the world and returns the state of the vehicle together with `hands`: position, elbow and wrist angles, and errors.
 
 `checkDriver(human, driver, plan)` goes through the drive and lists each moment that this person cannot do as shown, with `time`, `side` and `reason`. An empty list means that the hands reach everything. It says nothing about safety or accessibility.
@@ -86,8 +88,8 @@ planPropel({ rider: human, route: points, startYaw: start.yaw });
 3. **Small corrections.** Every few seconds on a straight the hand drifts about a centimetre off the line and steers back, and less than that where `free` leaves no room for it.
 4. **Wheels.** They roll as far as the floor passes under them. Casters swing round when the direction changes. Steered wheels turn round one common centre.
 5. **Grip.** The fingers close until this figure's own skin touches the knob, the bar and the thumb lever. While a stick tilts, the skin stays on the same spots of the knob. While a bar turns, the palms swivel on the grips to keep the wrists in range. Where the inner wrist cannot follow, that hand lets go and comes back later.
-6. **Trunk and arms.** The trunk leans and turns only as far as the arms need, and gives with starts, stops, bends and ramps like that of a [passenger](pushing.md#seat-a-passenger).
-7. **Eyes.** They jump from point to point on the way 1.5 s ahead, and head and trunk follow. The driver glances at the control before taking it, and looks over the shoulder before and while reversing.
+6. **Trunk and arms.** The trunk leans and turns only as far as the arms need. In a power chair it leans on the armrest it drives from until the forearm lies on it, by 7° at most, and on a ramp it leans into the climb. It gives with starts, stops, bends and ramps like that of a [passenger](pushing.md#seat-a-passenger).
+7. **Eyes.** They jump from point to point on the way 1.5 s ahead, and head and trunk follow. The driver glances at the control before taking it, and looks over the shoulder before and while reversing, on the side that the back swings to.
 
 Planning a route takes 2 to 20 ms, a way through a corridor 10 to 15 ms, `sampleDrive` 3 to 5 µs, `fitDriver` 0.4 to 0.6 s and a posed frame about 3 ms, most of it for the face, the seat contact and the joints of the figure.
 
@@ -97,11 +99,11 @@ Medians of ten people who have used a power chair for years, in their own chairs
 
 | | Model | Measured |
 |---|---|---|
-| 90° bend forwards, time | 5.1 s | 4.4 s |
+| 90° bend forwards, time | 5.4 s | 4.4 s |
 | 90° bend forwards, joystick movements | 1 | 1.4 |
-| Half a turn on the spot, time | 4.4 s | 5.8 s |
+| Half a turn on the spot, time | 5.1 s | 5.8 s |
 | Half a turn on the spot, joystick movements | 1 | 2.1 |
-| 5 m backwards, time | 10.0 s | 8.4 s |
+| 5 m backwards, time | 10.1 s | 8.4 s |
 
 Drivers look 1 to 2 s ahead on their way ([Schnebelen et al. 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6694758/)). The delay and acceleration of the motors, the pace on ramps and the size of the corrections are assumptions.
 
