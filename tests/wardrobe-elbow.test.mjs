@@ -139,7 +139,7 @@ function bentSleeve({ bones }, { mesh }) {
     if (point.length() < .3) (turn > .5 ? forearm : arm).push({ u: point.dot(into), v: point.dot(over), s: point.dot(hinge) });
   }
   // How far the forearm stands off the upper arm on the way to the wrist.
-  return Array.from({ length: 9 }, (_, i) => {
+  return Array.from({ length: 12 }, (_, i) => {
     const near = ({ u, s }) => Math.abs(u - .03 - .015 * i) < .008 && Math.abs(s) < .02;
     return Math.min(...forearm.filter(near).map(p => p.v)) - Math.max(...arm.filter(near).map(p => p.v));
   });
@@ -155,8 +155,8 @@ for (const top of ['oxford_shirt', 'puffer_jacket']) test(top + ' closes from th
     const gap = bentSleeve(figure, arm);
     // An opening inside the crook is a slot. Limbs that never part are slabs.
     assert.ok(gap.slice(0, 5).every(d => d < .007), 'slot in the crook at ' + flex);
-    assert.ok(gap[8] - gap[4] > .012, 'flat forearm at ' + flex);
-    for (let i = 5; i < 9; i++) assert.ok(gap[i] > gap[i - 1] - .006, 'lens between the limbs at ' + flex);
+    assert.ok(gap[11] - gap[4] > .012, 'flat forearm at ' + flex + ' ' + gap.map(g => g.toFixed(4)));
+    for (let i = 5; i < 12; i++) assert.ok(gap[i] > gap[i - 1] - .006, 'lens between the limbs at ' + flex);
   }
   // Cloth below the axis of a raised arm, by distance from the shoulder.
   bend(20, { abduct: 90 });
@@ -173,7 +173,7 @@ for (const top of ['oxford_shirt', 'puffer_jacket']) test(top + ' closes from th
     }
     return low;
   });
-  assert.ok(depth[0] - depth[1] < .048, 'pocket under the arm');
+  assert.ok(depth[0] - depth[1] < .048, 'pocket under the arm ' + depth);
 });
 
 // A gathered crook has many ways to buckle. Between two degrees the slack

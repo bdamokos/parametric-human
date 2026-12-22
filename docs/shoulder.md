@@ -54,21 +54,35 @@ Roll is counted from the middle of the range a shoulder has in that direction. T
 
 ## Reach
 
-Fingertip above the top of the head with a vertical arm, and thumb tip in front of a wall behind the back, in centimetres. The survey is ANSUR 1988 (1,774 men, 2,208 women) at the median stature.
+Fingertip above the top of the head with a vertical arm, and thumb tip in front of a wall behind the back, in centimetres. The survey is the US military anthropometry of 1988 at its median stature.
 
 | Reach | Woman, 1.629 m | Survey | Man, 1.756 m | Survey |
 |---|---:|---:|---:|---:|
-REACH_ROWS
+| Above the head | 42.5 | – | 48.3 | – |
+| Above the head, stretched | 45.3 | 47.5 | 51.8 | 51.9 |
+| Ahead, both shoulder blades on the wall | 69.6 | 73.4 | 77.5 | 80.0 |
+| Ahead, shoulder stretched forward | 76.0 | 79.6 | 85.6 | 87.3 |
 
 ## Skin
 
-The weights come from a simulation. A lattice of soft tissue fills half of the trunk and the upper arm. The ribs, collarbone, blade and humerus move inside it, and it settles so that every cell keeps its volume and as much of its shape as it can. Muscle takes up its own slack, and the arm presses against the trunk instead of passing through. [The fit](../blender/shoulder/) then finds the four joints and weights per vertex that come closest over SIM_TEXT.
+The weights come from a simulation. A lattice of soft tissue fills half of the trunk and the upper arm. The ribs, collarbone, blade and humerus move inside it, and it settles so that every cell keeps its volume and as much of its shape as it can. Muscle takes up its own slack, and the arm presses against the trunk instead of passing through. [The fit](../blender/shoulder/) then finds the four joints and weights per vertex that come closest over 38 poses of six builds on both bases. A last step pushes apart whatever still folds through itself in 516 test poses. One set of weights serves every figure.
 
 The result is ordinary skinning. Clothes, bag straps, LOD1, baked crowds and exported files take the shoulder over with the joints.
+
+To repeat it after a change to the body or the joints, with NumPy and SciPy installed:
+
+```sh
+blender -b --python blender/shoulder/dump.py -- female work/female.npz
+HUMAN_BASES=build node blender/shoulder/poses.mjs female work/female
+python blender/shoulder/softbody.py work female standard
+python blender/shoulder/fit.py work blender/human/shoulder_weights.npz
+```
+
+Run the first two for each family and the third for each build that should count.
 
 ## Sources
 
 - **Resting angles and rhythm to 120°:** Ludewig et al. 2009, *Motion of the shoulder complex during multiplanar humeral elevation*, J Bone Joint Surg Am 91:378, bone pins in 12 adults.
 - **Acromioclavicular joint above the humeral head:** Holzbaur et al. 2005, *A model of the upper extremity*, Ann Biomed Eng 33:829.
-- **Reach:** FAA *Human Factors Design Standard*, chapter 14 (2009), exhibit 14.3.2.1, items 29, 43 and 44, which quotes ANSUR 1988.
+- **Reach:** FAA *Human Factors Design Standard*, chapter 14 (2009), exhibit 14.3.2.1, items 29, 43 and 44, which quotes the survey.
 - **Above 120°, across the chest, behind the body and under load** the values are set by eye and by the reach survey.

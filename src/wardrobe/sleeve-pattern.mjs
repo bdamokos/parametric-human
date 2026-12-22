@@ -162,7 +162,8 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
   const end = long ? arm.cuff : (sleeve - 1) * length;
   const band = long ? .030 : .016, start = min(-.55 * length, end - band - .019);
   const joint = name => figure.skeleton.bones.indexOf(figure.bones[name + '_' + side]);
-  const half = joint('upperarm_half'), shoulder = joint('upperarm'), lower = joint('lowerarm');
+  const half = joint('upperarm_half'), upperTwist = joint('upperarm_twist_01'), lowerTwist = joint('upperarm_twist_02');
+  const shoulder = joint('upperarm'), lower = joint('lowerarm');
   const { biceps, forearm, wrist } = measure(figure, body, upper, arm, end);
   const jacket = slot === 'outerwear', soft = weave === 'fleece' || weave === 'cashmere';
   // Heavy wool and batting need the longer turn inside the elbow.
@@ -229,8 +230,9 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
       const shoulderRun = 1 + t / length + .034 * z + .018 * x;
       const helper = half < 0 ? 0 : .85 * (1 - smoothstep(shoulderRun, .126, .722));
       const flex = long ? angle : smoothstep(t + .012 * x + .008 * z, -.089, .063);
-      const skin = [[shoulder, (1 - helper) * (1 - flex)], [lower, flex]];
-      if (helper) skin.push([half, helper * (1 - flex)]);
+      // The sleeve turns with the skin beneath it, a little at the cap and fully at the elbow.
+      const rest = (1 - helper) * (1 - flex), first = smoothstep(shoulderRun, .28, .55), last = smoothstep(shoulderRun, .58, .95);
+      const skin = [[upperTwist, rest * (1 - first)], [lowerTwist, rest * (first - last)], [shoulder, rest * last], [half, helper * (1 - flex)], [lower, flex]].filter(([, w]) => w);
       const loose = smoothstep(d, band + .003, band + .026);
       // The seam above the wrist braces a bank of folds. A slight
       // twist drags them further up the rear than the face of the arm.
