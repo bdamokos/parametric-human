@@ -6,6 +6,7 @@ import { anglesOf, handModel, syncHelpers } from '../shared/hand-model.mjs';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { armChain, reach } from '../shared/lap-hands.mjs';
 import { Y, rigFor, rotation, sides } from '../shared/limb-rig.mjs';
+import { asideCloth, coversOf, reachable } from '../shared/pocket-aside.mjs';
 import { pocketCloth, pocketsOf } from '../shared/pocket-cloth.mjs';
 import { handSkin, poseSkin } from './hand-contact.mjs';
 
@@ -87,12 +88,12 @@ function restThumb(model, values, gaps) {
 export function createPocketHands(figure, options = {}) {
   const state = motionStates.get(figure), { skeleton } = figure;
   if (!state) throw new TypeError('Expected an assembled figure');
-  const wanted = { left: null, right: null }, cloths = new Map(), plans = new Map(), rig = rigFor(skeleton);
+  const wanted = { left: null, right: null }, asides = new Map(), cloths = new Map(), plans = new Map(), rig = rigFor(skeleton);
   let written = null;
 
   // The pockets of one side that a hand can go in, the outermost clothes first.
   function choose(side, name) {
-    const own = pocketsOf(figure).filter(p => on(p, side) && !p.level).sort((a, b) => outward.indexOf(a.slot) - outward.indexOf(b.slot));
+    const own = pocketsOf(figure).filter(p => on(p, side) && !p.level && reachable(figure, p)).sort((a, b) => outward.indexOf(a.slot) - outward.indexOf(b.slot));
     const found = name === 'auto' || name === true ? own[0] : own.find(p => p.name === name);
     if (!found) {
       const names = own.map(p => p.name).join(', ');
@@ -237,12 +238,21 @@ export function createPocketHands(figure, options = {}) {
     return { forward, facing: rotation(Y, Math.atan2(forward.x, forward.z)) };
   }
 
+  // The clothes that hang over a pocket, out of the way of the arm. They wait
+  // until the hand is most of the way in.
+  function asideFor(side, spec, level) {
+    const plan = place(side, { ...spec, depth: 1 }), key = plan.key + level;
+    if (!asides.has(key)) asides.set(key, coversOf(figure, { ...spec.pocket, level }).map(cover => asideCloth(cover, side === 'left' ? 1 : -1, plan)));
+    return asides.get(key);
+  }
+
   // What the hands do to the clothes, for as long as the pose lasts.
   let active = [];
   const hold = {
     lay(level) {
       const within = new Map();
       for (const { side, spec } of active) {
+        for (const cloth of asideFor(side, spec, level)) cloth.lay();
         const cloth = clothFor(spec.pocket, level);
         within.set(cloth, [...within.get(cloth) ?? [], place(side, spec)]);
       }
@@ -254,7 +264,10 @@ export function createPocketHands(figure, options = {}) {
     },
     show(level) { for (const { spec } of active) clothFor(spec.pocket, level).show(); },
     hide() { for (const cloth of cloths.values()) cloth.hide(); },
-    lift() { for (const cloth of [...cloths.values()].reverse()) cloth.lift(); },
+    lift() {
+      for (const cloth of [...cloths.values()].reverse()) cloth.lift();
+      for (const cloth of [...asides.values()].flat().reverse()) cloth.lift();
+    },
     hold() {},
     release() {},
   };
@@ -296,12 +309,13 @@ export function createPocketHands(figure, options = {}) {
       if (active.length || state.pockets === hold) state.pocket(active.length ? hold : null);
       return api;
     },
-    pockets: side => pocketsOf(figure).filter(p => on(p, side) && !p.level).map(p => p.name),
+    pockets: side => pocketsOf(figure).filter(p => on(p, side) && !p.level && reachable(figure, p)).map(p => p.name),
     dispose() {
       restoreBones();
       if (state.pockets === hold) state.pocket(null);
       for (const cloth of cloths.values()) cloth.dispose();
       cloths.clear();
+      asides.clear();
     },
   };
   return api.set(options);

@@ -5,6 +5,7 @@ import { motionPanel } from '../shared/cloth.mjs';
 import { shade } from './coat-details.mjs';
 import { block, facing, followLegs, section, waistSeam } from './coat-tails-fit.mjs';
 import { coatPocket, finish } from './coat-tails-trim.mjs';
+import { hangOver } from '../shared/pocket-aside.mjs';
 import { declarePocket } from '../shared/pocket-cloth.mjs';
 import { band, blouse, hoodieHem } from './knit-hem.mjs';
 
@@ -364,6 +365,7 @@ function panel(ctx, style, extras) {
       return [sign * x, belt - d, middle + depth * facing(a)];
     }),
   });
+  hangOver(figure, { level, mesh: cloth, faces: shellFaces, belt, length, centre: fit.hip.z, open: Boolean(pattern.vents?.some(v => !v.a)), quarters });
   // Contact is measured before the fabric is arranged over the lap.
   cloth.userData.contact = false;
   motionPanel(figure, cloth, 'tails', { free: new Float32Array(free), softness: pattern.softness,

@@ -331,7 +331,7 @@ function leaveOut({ geometry }, faces, on) {
   geometry.setIndex(made);
 }
 
-function faceNormals(points, faces, count) {
+export function faceNormals(points, faces, count) {
   const out = new Float32Array(3 * count);
   for (let k = 0; k < faces.length; k += 3) {
     const a = 3 * faces[k], b = 3 * faces[k + 1], c = 3 * faces[k + 2];
