@@ -19,7 +19,7 @@ const clear = .012;
 const swing = .005;
 // Pressed over a lap, cloth takes up a little more.
 const lie = .0015;
-const chord = .006;
+const chord = .008;
 // On the lap what is up to the thin measure behind the face keeps its spacing,
 // and the rest is pressed flat. An upper front clears the one beneath by the
 // tight measure.
