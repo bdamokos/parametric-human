@@ -142,9 +142,9 @@ export function relaxFingers(skeleton, side) {
 // arch, then close each ray independently until the first skin contact.
 // The middle segment acts as a stop on a convex thigh. Where the root of a
 // digit lands first, it stays there and the outer two joints close on.
-function drapeFingers(skeleton, side, surface, rail, correct, length) {
+function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
   const angles = (rail ? [17, 3, 1, 3, 6] : [37, 18, 8, 11, 16]).map(v => v * DEG);
-  const limits = digits.map((_, i) => [-.18, i ? 1.05 : 1.26]);
+  const limits = digits.map((_, i) => [-.18 - tip, i ? 1.05 : 1.26]);
   const top = limits.map(([, high]) => high), rests = digits.map(() => Infinity), tips = digits.map(() => 0);
   const keys = digits.map(d => [1, 2, 3].map(j => d + '_0' + j + '_' + side[0]));
   const dir = sign(side);
@@ -253,7 +253,9 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
     return reach(chain, target.copy(landed).addScaledVector(rail ? across : normal, raise), palm, 0);
   }, rail, 1, (rail ? .03 : .04) * L);
   lifted = !target.equals(landed);
-  const gap = drapeFingers(skeleton, side, surface, rail, correct, L);
+  // Its fingers bend back as far as that tips them.
+  const tip = rail ? 0 : target.distanceTo(landed) / span;
+  const gap = drapeFingers(skeleton, side, surface, rail, correct, L, tip);
   const supported = Math.abs(gap) < (lifted ? .02 : .001) && position.distanceTo(target) < .001;
   const contact = supported ? (rail ? 'armrest' : 'thigh') : null;
   const measured = rail ? gap + position.y - target.y : gap;
