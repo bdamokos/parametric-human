@@ -16,9 +16,9 @@ import { spread, STEPS, timing } from './touch-timing.mjs';
 const DEG = Math.PI / 180;
 const v = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 const list = x => x?.isVector3 || x?.isQuaternion ? x.toArray() : x;
-const armJoints = ['clavicle', 'upperarm', 'lowerarm', 'hand'];
+const armJoint = /^(?:clavicle|scapula|(?:upper|lower)arm(?:_half|_twist_\d+)?|hand)_([lr])$/;
 // Skin and sleeves that travel with a hand never stand in its own way.
-const own = Object.fromEntries(['l', 'r'].map(side => [side, new Set(['upperarm', 'upperarm_half', 'lowerarm', 'hand', 'socket_wrist', 'ring_metacarpal', 'pinky_metacarpal',
+const own = Object.fromEntries(['l', 'r'].map(side => [side, new Set(['upperarm', 'upperarm_half', 'upperarm_twist_01', 'upperarm_twist_02', 'lowerarm', 'hand', 'socket_wrist', 'ring_metacarpal', 'pinky_metacarpal',
   ...['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap(d => ['01', '02', '03', '01_half', '02_half'].map(n => d + '_' + n))].map(name => name + '_' + side))]));
 const limbs = new Set([...own.l, ...own.r]), sideOfArm = /^(?:upperarm|lowerarm|hand)_/;
 const sideOf = side => {
@@ -185,7 +185,9 @@ export function createTouch(figure) {
   }
 
   const m = new Matrix4(), scale = v();
-  const limb = side => armJoints.map(name => bones[name + '_' + side]).concat(bones['upperarm_half_' + side] ?? [], skins[side].model.hinges.map(h => h.bone));
+  // Every joint of an arm that a pose turns, from the collarbone to the digits.
+  const arms = Object.fromEntries(['l', 'r'].map(side => [side, [...skeleton.bones.filter(({ name }) => armJoint.exec(name)?.[1] === side), ...skins[side].model.hinges.map(h => h.bone)]]));
+  const limb = side => arms[side];
   function toWorld(bone, p, q) {
     m.copy(bones[bone].matrixWorld);
     const position = p.clone().applyMatrix4(m), quaternion = new Quaternion();
@@ -428,6 +430,15 @@ export function createTouch(figure) {
     return { position: p.toArray(), quaternion: q.toArray() };
   }
 
+  // Whether the arm gets there and the hand rests on the place.
+  function reaches({ grip, at, side, p, q, values }, arm) {
+    if (arm.positionError > .003 || at.blocked) return false;
+    if (at.kind === 'air') return true;
+    poseSkin(skins[side], values);
+    const under = clearanceOf(skins[side], at.parts, { p, q }, grip.patch);
+    return !!under && under.gap - at.lift < .004;
+  }
+
   // Pose the figure, solve, pose it again with the raised arm, because clothes
   // move with the arm. Three rounds settle it.
   function solve({ side, grip, target, offset, nod }, under, { rounds = 3, over = false, before = null } = {}) {
@@ -446,7 +457,8 @@ export function createTouch(figure) {
     if (sideOfArm.test(target.bone)) {
       entry.hands[name].still = still(entry.hands[name]);
     }
-    return { ...solved, name, spec: entry.hands[name], pose: entry, arm: last[side]?.arm };
+    const { arm } = last[side];
+    return { ...solved, name, spec: entry.hands[name], pose: entry, arm, reached: reaches(solved, arm) };
   }
 
   // One touch held still.
@@ -496,7 +508,7 @@ export function createTouch(figure) {
           return key.still ? { ...key, still: still(key) } : key;
         });
       }
-      const track = { ...time, name: 'hand_' + side, keys, up: middle.way.toArray(), open: Array.from(middle.shape), lift: grip.approach ?? .045, solved, touch: one.touch };
+      const track = { ...time, name: 'hand_' + side, keys, up: middle.way.toArray(), open: Array.from(middle.shape), lift: grip.approach ?? .045, solved, reached: solved.every(key => key.reached ?? reaches(key, middle.arm)), touch: one.touch };
       track.at = t => time.sample(track, t);
       track.pose = (t, entry) => {
         const spec = track.at(t);
