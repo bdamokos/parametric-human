@@ -11,7 +11,7 @@ export const DIGITS = ['thumb', ...FINGERS];
 // Active range of healthy adults in degrees. docs/hands.md lists the sources.
 const finger = { spread: [-20, 20], mcp: [-25, 90], pip: [0, 108], dip: [-8, 80] };
 export const HAND_LIMITS = {
-  thumb: { abduct: [-32, 44], flex: [-24, 40], roll: [-12, 34], mcp: [-8, 60], ip: [-18, 82] },
+  thumb: { abduct: [-32, 44], flex: [-24, 40], roll: [-12, 55], mcp: [-8, 60], ip: [-15, 82] },
   index: finger, middle: { ...finger, spread: [-14, 14] }, ring: { ...finger, cup: [0, 10] },
   pinky: { ...finger, spread: [-28, 22], mcp: [-25, 94], cup: [0, 25] },
 };

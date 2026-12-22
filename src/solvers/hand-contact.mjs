@@ -408,8 +408,17 @@ export function patch(skin, name) {
     best = { ids, weight: [1 - u - v, u, v] };
   }
   if (!best) throw wrong();
-  // Average the normal over the ring, a single triangle is too coarse.
-  best.ring = [...new Set(best.ids.flatMap(i => fans[i]))];
+  // Average the normal over the whole pad, single triangles are too coarse.
+  origin.addScaledVector(out, reach);
+  best.ring = [...new Set(candidates.flatMap(i => fans[i]))].filter(f => {
+    const [i, j, k] = faces[f].map(v => 3 * v);
+    a.fromArray(rest, i);
+    b.fromArray(rest, j);
+    c.fromArray(rest, k);
+    hit.copy(a).add(b).add(c).divideScalar(3);
+    return hit.distanceTo(origin) < .008 && b.sub(a).cross(c.sub(a)).normalize().dot(out) > .3;
+  });
+  if (!best.ring.length) best.ring = [...new Set(best.ids.flatMap(i => fans[i]))];
   best.name = name;
   return skin.patches[name] = best;
 }
@@ -542,9 +551,9 @@ const give = { spread: 6, mcp: 13, pip: 13, dip: 13, cup: 7, abduct: 14, flex: 1
 // One relaxation: keep close to `wish`, bring the goals together, stay apart
 // everywhere else. Starts from `values`, so the way in decides who is on top.
 // Flesh gives a little: how far two digits, or a digit and the palm, may sink in.
-const allowed = { digits: .00045, palm: .0012 }, target = { digits: -.0002, palm: -.0008 };
-export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, palm = true, stiff, stride = .03, reach = .005 } = {}) {
-  const { model, region, faces } = skin, { angles, hinges } = model, n = angles.length;
+const allowed = { digits: .00045, palm: .0012, object: .0005 }, target = { digits: -.0002, palm: -.0008, object: -.0003 };
+export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, palm = true, stiff, stride = .03, reach = .005, object } = {}) {
+  const { model, region, faces, members, link } = skin, { angles, hinges } = model, n = angles.length;
   const chains = skin.chains ??= hinges.map((_, i) => {
     const chain = [];
     for (let k = i; k >= 0; k = hinges[k].parent) chain.push(k);
@@ -566,7 +575,12 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
     crossCores(skin, 0, (i, a, j, b, normal, gap) => { deep = Math.max(deep, -gap); });
     return deep;
   };
-  const past = at => Math.max(buried() - .0002, at.digits - allowed.digits, palm ? at.palm - allowed.palm : 0);
+  const sunk = () => {
+    let deep = 0;
+    if (object) for (let i = 0; i < skin.count; i++) if (region[i] !== PALM) deep = Math.max(deep, -object.distance(skin.posed, 3 * i).gap);
+    return deep;
+  };
+  const past = at => Math.max(buried() - .0002, at.digits - allowed.digits, palm ? at.palm - allowed.palm : 0, sunk() - allowed.object);
   let largest = 0, depth = past(start);
   for (let step = 0; step < steps; step++) {
     A.fill(0);
@@ -629,6 +643,18 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
         }
       }
     }
+    // Digits that hold the object rest their nearest skin on it.
+    for (const d of object?.held ?? []) {
+      let best = null;
+      for (const i of members[d]) if (/_03$/.test(hinges[link[i]].name)) {
+        const { gap, normal } = object.distance(skin.posed, 3 * i);
+        if (!best || gap < best.gap) best = { gap, normal, i };
+      }
+      J.fill(0);
+      motion(skin, chains, best.i, 1, J);
+      for (let j = 0; j < n; j++) row[j] = J[3 * j] * best.normal[0] + J[3 * j + 1] * best.normal[1] + J[3 * j + 2] * best.normal[2];
+      add(target.object - best.gap, 1 / .0008 ** 2);
+    }
     for (let i = 0; i < n; i++) {
       low[i] = Math.max(-stride, angles[i].low - values[i]);
       high[i] = Math.min(stride, angles[i].high - values[i]);
@@ -637,6 +663,21 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
     // A contact is a plane for the length of a step. Where the skin turns away
     // from its plane, add the plane found at the far end and solve again.
     const near = [];
+    const meet = (reach, from) => {
+      for (let i = 0; i < skin.count; i++) if (region[i] !== PALM) {
+        const { gap, normal } = object.distance(skin.posed, 3 * i);
+        if (gap > reach) continue;
+        J.fill(0);
+        motion(skin, chains, i, 1, J);
+        const line = new Float64Array(n);
+        let travelled = 0;
+        for (let j = 0; j < n; j++) {
+          line[j] = J[3 * j] * normal[0] + J[3 * j + 1] * normal[1] + J[3 * j + 2] * normal[2];
+          if (from) travelled += line[j] * from[j];
+        }
+        near.push({ line, need: Math.min(target.object - gap, .004) + travelled });
+      }
+    };
     const gather = (reach, from) => contacts(skin, reach, (i, face, u, v, w, nx, ny, nz, gap) => {
       J.fill(0);
       motion(skin, chains, i, 1, J);
@@ -660,6 +701,7 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
       near.push({ line, need: Math.min(-gap, .004) });
     });
     gather(reach);
+    if (object) meet(reach);
     let scale = 1, reached = Infinity;
     for (let trial = 0; trial < 9; trial++) {
       press(A, b, near, low, high, x);
@@ -668,7 +710,10 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
       poseSkin(skin, next);
       reached = past(overlap(skin));
       if (reached <= Math.max(depth, 0)) break;
-      if (trial < 4) gather(.0005, x);
+      if (trial < 4) {
+        gather(.0005, x);
+        if (object) meet(.0005, x);
+      }
     }
     if (reached > Math.max(depth, 0)) break;
     depth = reached;

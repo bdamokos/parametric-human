@@ -18,15 +18,65 @@ function read(shape) {
 // The stored angles of a named shape for the hand most like this one, and how
 // far apart the two are. Null when the hand lacks digits or the shape is new.
 export function preparedHandshape(model, name) {
-  if (!model.complete || typeof name !== 'string') return null;
+  const like = typeof name === 'string' && nearest(model, ({ angles }) => angles[name]);
+  return like ? { values: Float64Array.from(like.angles[name]), difference: like.difference } : null;
+}
+
+function nearest(model, has) {
+  if (!model.complete) return null;
   const own = handLengths(model);
   let best = null;
-  for (const { lengths, angles } of PREPARED) {
-    if (lengths.length !== own.length || !angles[name]) continue;
-    const difference = Math.max(...own.map((length, i) => Math.abs(length - lengths[i])));
-    if (!best || difference < best.difference) best = { values: Float64Array.from(angles[name]), difference };
+  for (const hand of PREPARED) {
+    if (hand.lengths.length !== own.length || !has(hand)) continue;
+    const difference = Math.max(...own.map((length, i) => Math.abs(length - hand.lengths[i])));
+    if (!best || difference < best.difference) best = { ...hand, difference };
   }
   return best;
+}
+
+// The stored grips of the hand most like this one, mixed for a bar of this
+// radius. Null when the hand lacks digits.
+export function preparedWrap(model, radius) {
+  const like = nearest(model, ({ wraps }) => wraps);
+  if (!like) return null;
+  const { wraps } = like, r = radius / model.bind.middle_01.p.length();
+  let k = wraps.findIndex(w => w.radius >= r);
+  if (k < 0) k = wraps.length - 1;
+  const b = wraps[k], a = wraps[Math.max(0, k - 1)], share = b === a ? 0 : Math.min(1, (r - a.radius) / (b.radius - a.radius));
+  return Float64Array.from(a.angles, (value, i) => value + share * (b.angles[i] - value));
+}
+
+// Close the hand round a bar that lies across the roots of the fingers, with
+// the thumb coming round from the other side. Starts from the angles of a
+// slightly thinner bar when given, so that the thumb stays outside the fingers.
+export function planWrap(skeleton, side, radius, thinner) {
+  const model = handModel(skeleton, side), skin = handSkin(skeleton, side), { along, normal } = model.palm;
+  const open = anglesOf(model, { ...HANDSHAPES.flat.angles, thumb: { abduct: 30, flex: -22, roll: 10, mcp: 0, ip: 0 } });
+  const curl = Math.min(1, .022 / radius);
+  const wish = anglesOf(model, { index: { mcp: 40 + 35 * curl, pip: 35 + 50 * curl, dip: 25 + 35 * curl, spread: 2 }, middle: { mcp: 42 + 36 * curl, pip: 36 + 52 * curl, dip: 25 + 35 * curl, spread: 0 },
+    ring: { cup: 4, mcp: 42 + 36 * curl, pip: 36 + 52 * curl, dip: 25 + 35 * curl, spread: -3 }, pinky: { cup: 10, mcp: 42 + 36 * curl, pip: 34 + 48 * curl, dip: 24 + 32 * curl, spread: -8 },
+    thumb: { abduct: 36, flex: 4 + 16 * curl, roll: 24, mcp: 12 + 16 * curl, ip: 14 + 24 * curl } });
+  // Rest the bar on the palm and the roots of the stretched fingers.
+  const x = model.bind.middle_01.p.dot(along) - .008, p = skin.posed;
+  const of = (axis, at) => p[at] * axis.x + p[at + 1] * axis.y + p[at + 2] * axis.z;
+  poseSkin(skin, open);
+  let y = -Infinity;
+  for (let i = 0; i < skin.count; i++) if (skin.region[i]) {
+    const off = of(along, 3 * i) - x;
+    if (Math.abs(off) < radius) y = Math.max(y, of(normal, 3 * i) + Math.sqrt(radius ** 2 - off ** 2));
+  }
+  const distance = (_, at) => {
+    const a = of(along, at) - x, b = of(normal, at) - y, r = Math.hypot(a, b) || 1e-9;
+    return { gap: r - radius, normal: [(a * along.x + b * normal.x) / r, (a * along.y + b * normal.y) / r, (a * along.z + b * normal.z) / r] };
+  };
+  const values = Float64Array.from(thinner ?? open), start = Float64Array.from(open), count = 20;
+  if (!thinner) for (let k = 1; k <= count; k++) {
+    for (let i = 0; i < start.length; i++) start[i] = open[i] + (wish[i] - open[i]) * k / count;
+    relax(skin, values, start, [], { steps: 6, stride: .05, loose: .6, object: { distance } });
+  }
+  relax(skin, values, wish, [], { steps: 60, stride: .05, loose: 1.6, object: { distance, held: DIGITS.map((_, i) => i) } });
+  const sunk = Math.max(...skin.region.map((r, i) => r === DIGITS.length ? 0 : -distance(null, 3 * i).gap));
+  return { model, values, overlap: overlap(skin), sunk };
 }
 
 // Solve once per shape and hand. The answer holds angles, not a pose, so it can
@@ -65,15 +115,27 @@ function close(skin, wish, wanted, lead) {
     if (a.control === 'pip' || a.control === 'dip') open[a.index] = .4 * wish[a.index];
     if (a.control === 'spread') open[a.index] = wish[a.index] + ({ index: 6, middle: 0, ring: -5, pinky: -10 })[a.digit] * DEG;
   }
-  for (const [name, value] of [['abduct', 30], ['flex', -12], ['roll', 0], ['mcp', 0], ['ip', 0]]) open[model.find['thumb.' + name].index] = value * DEG;
+  // Fingers that close first find the thumb beside the palm. It then comes
+  // round in front of them.
+  const last = lead && !lead.includes('thumb');
+  const place = (values, spot) => Object.entries(spot).forEach(([name, value]) => { values[model.find['thumb.' + name].index] = value * DEG; });
+  place(open, last ? { abduct: -8, flex: -24, roll: 0, mcp: 0, ip: 0 } : { abduct: 30, flex: -12, roll: 0, mcp: 0, ip: 0 });
   const values = Float64Array.from(open), groups = lead ? [first, DIGITS.filter(d => !first.includes(d))] : [DIGITS];
-  groups.forEach((group, g) => {
-    const from = Float64Array.from(values), count = 14;
+  const go = (from, to, count) => {
     for (let k = 1; k <= count; k++) {
-      for (const a of angles) start[a.index] = group.includes(a.digit) ? from[a.index] + (wish[a.index] - from[a.index]) * k / count
-        : g ? wish[a.index] : open[a.index];
+      for (let i = 0; i < start.length; i++) start[i] = from[i] + (to[i] - from[i]) * k / count;
       relax(skin, values, start, [], { steps: 6, loose: .6 });
     }
+  };
+  groups.forEach((group, g) => {
+    const to = Float64Array.from(wish);
+    for (const a of angles) if (!g && !group.includes(a.digit)) to[a.index] = open[a.index];
+    if (g && last) {
+      const above = Float64Array.from(wish);
+      place(above, { abduct: 42, flex: -16, mcp: 0, ip: 0 });
+      go(Float64Array.from(values), above, 8);
+    }
+    go(Float64Array.from(values), to, 14);
   });
   // Come in from above the place, then settle on it.
   if (goals.length) for (const [height, loose] of [[.022, 1.2], [.010, 1.5], [.002, 1.8]])
