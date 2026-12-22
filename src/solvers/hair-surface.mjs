@@ -16,6 +16,7 @@ export const ramp = (x, lo, hi) => {
 // others in the skeleton count for the nearest of these above them.
 export const surfaceJoints = Object.freeze(['spine_03', 'neck_01', 'clavicle_l', 'clavicle_r', 'spine_02', 'spine_01', 'head']);
 const SKIN = 'Human_skin';
+const arm = { abduct: 12 }, elbow = { flex: 7 }, standing = { joints: { shoulder_l: arm, shoulder_r: arm, elbow_l: elbow, elbow_r: elbow } };
 // Hair falls over these, on top of the clothes.
 const WRAPS = /^Accessory_((backpack|[a-z]+_bag)_|knit_scarf_|neckerchief_)/;
 
@@ -361,12 +362,15 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
     out[0] = u; out[1] = v; out[2] = w;
     return out;
   }
-  // A bag as it hangs now, taken back to the bind pose the way the clothes
-  // below it go. The pack rides on its own from there.
+  // A bag as it hangs on the standing figure, taken back to the bind pose the
+  // way the clothes below it go. The pack rides on its own from there.
   if (bags.length) {
     wraps = true;
+    const { entry } = figure;
+    figure.setPose?.(standing);
+    figure.root.updateMatrixWorld(true);
     update();
-    const p = new Vector3(), at = [0, 0, 0], sheets = bags.map(mesh => {
+    const p = new Vector3(), q = new Vector3(), at = [0, 0, 0], sheets = bags.map(mesh => {
       const points = new Float32Array(3 * mesh.geometry.attributes.position.count);
       for (let i = 0; i < points.length; i += 3) mesh.getVertexPosition(i / 3, p).applyMatrix4(mesh.matrixWorld).toArray(points, i);
       return { mesh, points, index: mesh.geometry.index?.array, solid: PACK.test(mesh.material.name) };
@@ -387,7 +391,7 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
       pack = rider(canvas.mesh, points);
     }
     for (const sheet of sheets) if (!sheet.solid) {
-      const { points } = sheet, held = new Float32Array(total * points.length / 3);
+      const { points } = sheet, world = points.slice(), held = new Float32Array(total * points.length / 3);
       for (let i = 0; i < points.length; i += 3) {
         toRest(points[i], points[i + 1], points[i + 2], at);
         points.set(at, i);
@@ -397,9 +401,20 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
           away = min(away, hypot(canvas.points[k] - at[0], canvas.points[k + 1] - at[1], canvas.points[k + 2] - at[2]));
         }
         const tied = 1 - ramp(away, .01, .16);
-        for (let k = 0; k < total; k++) held[total * i / 3 + k] = (1 - tied) * shares[k] + (k === total - 1 ? tied : 0);
+        // Those shares also take it back to the bind pose, so that it returns to
+        // where it was in whatever pose the hair was put on.
+        p.set(0, 0, 0);
+        for (let k = 0; k < total; k++) {
+          const share = held[total * i / 3 + k] = (1 - tied) * shares[k] + (k === total - 1 ? tied : 0);
+          if (share) p.addScaledVector(q.set(world[i], world[i + 1], world[i + 2]).applyMatrix4(frames[k].back), share);
+        }
+        p.toArray(points, i);
       }
       sheet.carriers = (i, add) => { for (let k = 0; k < total; k++) add(k, held[total * i + k]); };
+    }
+    if (figure.setPose) {
+      figure.setPose(entry ?? {});
+      figure.root.updateMatrixWorld(true);
     }
     worn.push(...sheets);
     distance = bake(worn, grid, closing, neck);

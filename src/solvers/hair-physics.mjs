@@ -469,7 +469,8 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
   function apart(c1, c2) {
     const key = Math.min(c1, c2) * count + Math.max(c1, c2);
     if (!between.has(key)) {
-      const deepest = Math.max(...rests[c1].map((point, j) => -surface.clearance(...point.map((v, k) => .5 * (v + rests[c2][j][k])))));
+      // The scalp curves away between any two roots.
+      const deepest = Math.max(...rests[c1].map((point, j) => mobility[c1][j] < .5 ? -1 : -surface.clearance(...point.map((v, k) => .5 * (v + rests[c2][j][k])))));
       between.set(key, 1 - ramp(deepest, -.004, .008));
     }
     return between.get(key);
