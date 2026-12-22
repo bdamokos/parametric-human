@@ -55,40 +55,67 @@ function connections(from, to, { radius: R, pivots, reverse }) {
 }
 
 // Metres that a stop, a metre backwards and a turn on the spot are worth.
-const COST = { change: 1.2, back: 1.6, turn: .5, pivot: .6 };
-function price(pieces, before = 0) {
+// Each piece is another movement, and one shorter than `short` a fussy one.
+const COST = { change: 1.2, back: 1.6, turn: .5, pivot: .6, piece: .1, short: .35 };
+function price(pieces, before = 0, goesOn = false) {
   let sum = 0, way = before;
   for (const { length, turn } of pieces) {
     const now = Math.sign(length);
     sum += now > 0 ? length : -length * COST.back;
-    if (!now) sum += COST.pivot + COST.turn * Math.abs(turn);
+    if (!goesOn) sum += COST.piece + (now ? 2 * Math.max(0, COST.short - Math.abs(length)) : COST.pivot);
+    if (!now) sum += COST.turn * Math.abs(turn);
     else { if (way && now !== way) sum += COST.change; way = now; }
   }
   return { sum, way };
 }
 
-// Finds pieces from `start` to `goal`, both { x, z, yaw } of the middle of the
-// fixed wheels. `free(x, z, yaw)` says whether the vehicle fits there. `accept`
-// has the last word on a way, and may return anything truthy for it.
-export function findWay({ start, goal, radius, pivots = false, reverse = true, free = () => true, accept = () => true, nodes = 6000 }) {
-  const known = new Map(), device = { radius, pivots, reverse };
-  const fits = p => { const key = `${Math.round(p.x * 200)},${Math.round(p.z * 200)},${Math.round(p.yaw * 100)}`; if (!known.has(key)) known.set(key, !!free(p.x, p.z, p.yaw)); return known.get(key); };
-  const clear = (from, piece) => { const n = Math.max(1, Math.ceil(Math.max(Math.abs(piece.length) / .06, Math.abs(piece.turn) / .09))); for (let i = 1; i <= n; i++) if (!fits(along(from, piece, i / n))) return false; return true; };
-  if (!fits(start)) throw RangeError('The vehicle does not fit where it starts');
-  if (!fits(goal)) throw RangeError('The vehicle does not fit at the goal');
+// Whether a whole movement fits: a few questions with a margin that covers all
+// that lies between them, and closer ones only where that is not enough.
+// `pose(u)` is the vehicle at u = 0..1 and `moved(a, b)` a bound on how far any
+// point of it moves from a to b.
+export function sweepFits(pose, moved, ask, tolerance = .01) {
+  const part = (a, b) => {
+    const m = (a + b) / 2, p = pose(m), margin = Math.max(moved(a, m), moved(m, b));
+    if (margin <= .1 && ask(p, margin)) return true;
+    if (margin <= tolerance || margin <= .1 && !ask(p, 0)) return false;
+    return part(a, m) && part(m, b);
+  };
+  return part(0, 1);
+}
+
+const failure = ({ message, ...rest }) => Object.assign(RangeError(message), rest);
+
+// Finds pieces from `start` to the best of `goals`, all { x, z, yaw } of the
+// middle of the fixed wheels; a goal may carry a `penalty` in metres.
+// `free(x, z, yaw, margin)` returns true when the vehicle, grown by `margin`,
+// fits there. Any other answer means that it does not, and comes back as `hit`.
+// `sweep` is how far the vehicle reaches from that point. `accept` has the last
+// word on a way, and may return anything truthy for it. `calls` limits the
+// questions to `free`.
+export function findWay({ start, goals, radius, pivots = false, reverse = true, sweep = 1, free = () => true, accept = () => true, nodes = 6000, calls = 60000 }) {
+  let asked = 0, hit = null;
+  const device = { radius, pivots, reverse };
+  const ask = (p, margin) => { asked++; const r = free(p.x, p.z, p.yaw, margin); if (r !== true && r) hit = r; return r === true; };
+  const clear = (from, piece) => sweepFits(u => along(from, piece, u), (a, b) => (b - a) * (Math.abs(piece.length) + sweep * Math.abs(piece.turn)), ask);
+  if (!ask(start, 0)) throw failure({ message: 'The vehicle does not fit where it starts', reason: 'start', hit });
+  const open = goals.filter(g => ask(g, 0));
+  if (!open.length) throw failure({ message: 'The vehicle does not fit at the goal', reason: 'goal', hit });
   const back = node => { const list = []; for (let n = node; n.parent; n = n.parent) list.push(n.piece); return list.reverse(); };
+  const far = p => Math.min(...open.map(g => Math.hypot(p.x - g.x, p.z - g.z)));
   const tried = new Set();
-  // Straight to the goal, cheapest first.
+  let refused = false;
+  // Straight to a goal, cheapest first.
   const shoot = (node, tries, most) => {
-    const list = connections(node.at, goal, device).map(pieces => ({ pieces, sum: node.sum + price(pieces, node.way).sum })).filter(c => c.sum < most).sort((a, b) => a.sum - b.sum);
-    for (const { pieces, sum } of list.slice(0, tries)) {
+    const list = open.flatMap(goal => connections(node.at, goal, device).map(pieces => ({ pieces, goal, sum: node.sum + price(pieces, node.way).sum + (goal.penalty ?? 0) }))).filter(c => c.sum < most).sort((a, b) => a.sum - b.sum);
+    for (const { pieces, sum, goal } of list.slice(0, tries)) {
       let p = node.at;
       if (!pieces.every(q => { const ok = clear(p, q); p = along(p, q); return ok; })) continue;
       const all = merged([...back(node), ...pieces]), key = all.map(q => q.length.toFixed(2) + q.turn.toFixed(2)).join();
       if (tried.has(key)) continue;
       tried.add(key);
-      const accepted = accept(all);
-      if (accepted) return { pieces: all, sum, accepted };
+      const accepted = accept(all, ask);
+      if (accepted) return { pieces: all, goal, sum, accepted, asked };
+      refused = true;
     }
     return null;
   };
@@ -98,29 +125,35 @@ export function findWay({ start, goal, radius, pivots = false, reverse = true, f
   const moves = (reverse ? [1, -1] : [1]).flatMap(w => [{ length: w * step, turn: 0 }, { length: w * step, turn: w * turn }, { length: w * step, turn: -w * turn }]);
   if (pivots) moves.push({ length: 0, turn: PI / 12 }, { length: 0, turn: -PI / 12 });
   const key = p => `${Math.round(p.x / cell)},${Math.round(p.z / cell)},${((Math.round(p.yaw / (2 * PI) * bins) % bins) + bins) % bins}`;
-  const guess = p => 1.15 * Math.hypot(p.x - goal.x, p.z - goal.z), best = new Map([[key(start), 0]]), closed = new Set();
-  const open = [{ ...root, f: guess(start) }];
-  let found = null, stop = nodes;
-  for (let count = 0; open.length && count < stop; count++) {
-    const node = pop(open), k = key(node.at);
+  const guess = p => 1.15 * far(p), best = new Map([[key(start), 0]]), closed = new Set(), heap = [{ ...root, f: guess(start) }];
+  let found = null, stop = nodes, nearest = root, count = 0;
+  for (; heap.length && count < stop && asked < calls; count++) {
+    const node = pop(heap), k = key(node.at);
     if (found && node.f >= found.sum) break;
     if (closed.has(k)) { count--; continue; }
     closed.add(k);
+    if (far(node.at) < far(nearest.at) - .01) nearest = node;
     if (count % 4 === 3) {
-      const hit = shoot(node, 4, found?.sum ?? Infinity);
-      if (hit) { found = hit; stop = Math.min(stop, count + 60 + count / 4); }
+      const better = shoot(node, 4, found?.sum ?? Infinity);
+      if (better) { found = better; stop = Math.min(stop, count + 60 + count / 4); }
     }
     for (const piece of moves) {
       const at = along(node.at, piece), id = key(at);
       if (closed.has(id)) continue;
-      const added = price([piece], node.way), inPivot = !piece.length && node.piece && !node.piece.length, sum = node.sum + added.sum - (inPivot ? COST.pivot : 0);
+      const added = price([piece], node.way, node.piece && same(node.piece, piece)), sum = node.sum + added.sum;
       if (sum >= (best.get(id) ?? Infinity) - 1e-9 || !clear(node.at, piece)) continue;
       best.set(id, sum);
-      push(open, { at, sum, way: added.way, parent: node, piece, f: sum + guess(at) });
+      push(heap, { at, sum, way: added.way, parent: node, piece, f: sum + guess(at) });
     }
   }
-  if (!found) throw RangeError('No way found to the goal');
-  return found;
+  if (found) return { ...found, asked };
+  const pieces = merged(back(nearest)), reason = heap.length ? 'budget' : refused ? 'steering' : 'blocked';
+  // What stands in the way from the nearest pose towards the goal.
+  hit = null;
+  const aim = Math.atan2(nearest.at.x - open[0].x, open[0].z - nearest.at.z), ahead = Math.cos(aim - nearest.at.yaw) < 0 ? -1 : 1;
+  clear(nearest.at, { length: ahead * .4, turn: 0 });
+  const why = { blocked: 'Every way to the goal is blocked', budget: 'No way to the goal was found within the limits of the search', steering: 'The ways to the goal are too tight to steer' }[reason];
+  throw failure({ message: why, reason, nearest: { ...nearest.at, pieces }, hit, asked });
 }
 
 const same = (a, b) => Math.sign(a.length) === Math.sign(b.length) && (a.length ? Math.abs(a.turn / a.length - b.turn / b.length) < 1e-9 : a.turn * b.turn > 0);

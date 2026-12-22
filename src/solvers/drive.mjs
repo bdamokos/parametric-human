@@ -1,0 +1,264 @@
+// A drive in a power chair or on a scooter: the way, the speed, the wheels, and
+// what the hands do to the joystick or the tiller to cause it. No Three.js, no
+// figure. Metres, seconds, radians; positive yaw turns right.
+// Method and sources: docs/driving.md.
+import { readAid } from '../shared/aids.mjs';
+import { readGround } from './ground.mjs';
+import { DRIVER, MACHINE, planMotion } from './drive-motion.mjs';
+import { along, findWay, sweepFits } from './drive-route.mjs';
+import { table } from './rolling.mjs';
+
+const degree = Math.PI / 180, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const smooth = x => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
+const SIDES = [['left', 1], ['right', -1]];
+// Seconds that a hand takes to a control and back to its rest.
+const REACH = { first: .5, take: .85, before: .3, after: .45, release: .95, rest: .4, apart: .12 };
+// A pause this long is worth taking the hands off for.
+const LONG = 4;
+// Speeds in m/s up and down a ramp, and the slope that counts as one.
+const RAMP = { up: .75, down: .55, slope: 2 * degree };
+
+// What the vehicle can do: its wheelbase if a tiller steers it, its tightest
+// turn and the limits of its motor.
+export function readVehicle(given) {
+  const aid = readAid(given, 'drive', 'seat', 'contacts'), { wheels: { fixed, steered }, drive, tiller, joystick } = aid;
+  if (!tiller && !joystick) throw RangeError(`${aid.label} has no \`joystick\` and no \`tiller\`. Take an aid that has, or add one to the record`);
+  const base = tiller ? steered.z - fixed.z : 0;
+  const corners = [...aid.solid.flat().map(([x, , z]) => [x, z]), [aid.size[0] / 2, fixed.z], ...aid.contacts.feet ? [[aid.contacts.feet.left[0] + .06, aid.contacts.feet.left[2] + .14]] : []];
+  return { aid, base, tightest: tiller ? base / Math.tan(tiller.turn * degree) : 0, sweep: Math.max(...corners.map(([x, z]) => Math.hypot(x, z - fixed.z))),
+    machine: { up: drive.acceleration, down: drive.braking, base, omega: (drive.turning ?? 90) * degree, top: drive.speed } };
+}
+
+// Straights and bends through the points of a route. A corner is rounded to
+// `radius`; a chair without the room for that turns on the spot.
+function piecesThrough(points, { startYaw, finalYaw, radius, tightest, pivots }) {
+  const legs = [], out = [];
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1], points[i]], length = Math.hypot(b.x - a.x, b.z - a.z), way = b.reverse ? -1 : 1;
+    if (!(length > .03)) throw RangeError('Expected route points at least 3 cm apart');
+    legs.push({ length, way, yaw: Math.atan2(way * (a.x - b.x), way * (b.z - a.z)), wait: b.wait, speed: b.speed, cut: [0, 0] });
+  }
+  const pivot = turn => {
+    if (!pivots) throw RangeError('This vehicle cannot turn on the spot. Pass `start` and `goal` to have a way found');
+    out.push({ length: 0, turn });
+  };
+  const begin = { x: points[0].x, z: points[0].z, yaw: startYaw ?? legs[0].yaw }, first = wrap(legs[0].yaw - begin.yaw);
+  if (Math.abs(first) > .5 * degree) pivot(first);
+  const bends = legs.slice(1).map((leg, i) => {
+    const before = legs[i], turn = wrap(leg.yaw - before.yaw), half = Math.tan(Math.abs(turn) / 2);
+    if (Math.abs(turn) < 1e-4) return null;
+    // Half of a leg belongs to each of its corners.
+    const room = Math.min(before.length / (i ? 2 : 1), leg.length / (i + 2 < legs.length ? 2 : 1)), r = Math.min(radius, .98 * room / half);
+    if (pivots && (r < .25 || before.wait !== undefined) || before.way !== leg.way) return { turn, pivot: true };
+    if (r < tightest) throw RangeError(`Not enough room to turn at ${points[i + 1].x.toFixed(2)}, ${points[i + 1].z.toFixed(2)}: this vehicle needs a radius of ${tightest.toFixed(2)} m`);
+    before.cut[1] = leg.cut[0] = r * half;
+    return { turn, length: before.way * r * Math.abs(turn) };
+  });
+  legs.forEach((leg, i) => {
+    const length = leg.way * (leg.length - leg.cut[0] - leg.cut[1]);
+    if (Math.abs(length) > 1e-3) out.push({ length, turn: 0, ...leg.wait !== undefined && { wait: leg.wait }, ...leg.speed && { speed: leg.speed } });
+    const b = bends[i];
+    if (b?.pivot) pivot(b.turn); else if (b) out.push(b);
+  });
+  const last = finalYaw === undefined ? 0 : wrap(finalYaw - legs.at(-1).yaw);
+  if (Math.abs(last) > .5 * degree) pivot(last);
+  return { begin, pieces: out };
+}
+
+// People go slower on a ramp, so a straight ends where one begins.
+function overRamps(pieces, begin, ground, cruise) {
+  if (!ground) return pieces;
+  let at = begin;
+  return pieces.flatMap(piece => {
+    const from = at, { length } = piece, n = Math.max(1, Math.round(Math.abs(length) / .1));
+    at = along(from, piece);
+    if (piece.turn || !length) return [piece];
+    const height = u => { const p = along(from, piece, clamp(u, 0, 1)); return ground.height(p.x, p.z); }, parts = [];
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [(i - .5) / n, (i + 1.5) / n], slope = Math.atan((height(b) - height(a)) / (Math.abs(length) * (Math.min(1, b) - Math.max(0, a))));
+      const kind = Math.abs(slope) < RAMP.slope ? 'level' : slope > 0 ? 'up' : 'down';
+      if (parts.at(-1)?.kind === kind) parts.at(-1).share += 1 / n; else parts.push({ kind, share: 1 / n });
+    }
+    // Shorter changes than a wheelbase are not worth another speed.
+    for (let i = parts.length - 1; i > 0; i--) if (parts[i].share * Math.abs(length) < .4) parts[i - 1].share += parts.splice(i, 1)[0].share;
+    if (parts.length > 1 && parts[0].share * Math.abs(length) < .4) parts[1].share += parts.shift().share;
+    return parts.map(({ kind, share }, i) => {
+      const limit = Math.min(piece.speed ?? cruise, RAMP[kind] ?? Infinity);
+      const { wait, ...rest } = piece;
+      return { ...rest, length: length * share, ...limit < cruise && { speed: limit }, ...i === parts.length - 1 && wait !== undefined && { wait } };
+    });
+  });
+}
+
+// Which hand does what. `hands` says for each side 'full', 'push' for one that
+// cannot close, or 'none'.
+function assign(aid, { left = 'full', right = 'full' } = {}, grip) {
+  const can = { left, right };
+  for (const [side] of SIDES) if (!['full', 'push', 'none'].includes(can[side])) throw RangeError(`Unknown use of a hand: ${can[side]}. Expected full, push or none`);
+  const fail = message => { throw Object.assign(RangeError(message), { reason: 'hands' }); };
+  if (aid.joystick) {
+    const side = aid.joystick.at[0] > 0 ? 'left' : 'right', other = side === 'left' ? 'right' : 'left';
+    if (can[side] === 'none') fail(`The joystick is on the ${side}, and that hand is not used. Pass side: '${other}' to mount it on the other armrest`);
+    if (grip && !['finger', 'pinch', 'palm'].includes(grip)) throw RangeError(`Unknown joystick grip ${grip}. Expected finger, pinch or palm`);
+    if (can[side] === 'push' && grip && grip !== 'palm') fail(`A hand that cannot close moves the stick with the palm, not with a ${grip} grip`);
+    return { [side]: { role: 'drives', grip: grip ?? (can[side] === 'push' ? 'palm' : 'pinch') }, [other]: { role: 'rests', why: 'the joystick takes one hand' } };
+  }
+  if (can.left !== 'full' && can.right !== 'full') fail('A tiller needs at least one hand that can hold its bar');
+  return Object.fromEntries(SIDES.map(([side]) => {
+    const alone = can[side === 'left' ? 'right' : 'left'] !== 'full';
+    // The right thumb pushes the lever to go, the left one to reverse.
+    return [side, can[side] === 'full' ? { role: alone ? 'drives' : side === 'right' ? 'forward' : 'reverse' } : { role: 'rests', why: can[side] === 'none' ? 'this hand is not used' : 'it cannot close round the bar' }];
+  }));
+}
+
+// `vehicle` is an aid with a drive, by name or as a record. The way is either a
+// `route` of points, [x, z] or { x, z, wait, speed, reverse }, with an optional
+// `startYaw` and `finalYaw`, or it is found from `start` to `goal`, both
+// { x, z, yaw } of the middle of the driven wheels. `goal` may be a list of
+// them, each with a `penalty` in metres. docs/driving.md has all options.
+export function planDrive({ vehicle: given, route, startYaw, finalYaw, start, goal, free, reverse = true, turnRadius, search = {},
+  ground: surface, speed = .88, steadiness = 1, seed = 1, side, grip, hands, begin = 'resting', end = 'resting' }) {
+  let source = readAid(given, 'drive');
+  if (side && source.joystick) {
+    if (side !== 'left' && side !== 'right') throw RangeError('Expected side to be left or right');
+    const [x, y, z] = source.joystick.at;
+    if (x > 0 !== (side === 'left')) source = { ...source, joystick: { ...source.joystick, at: [-x, y, z] } };
+  }
+  const vehicle = readVehicle(source), { aid, base, tightest, sweep, machine } = vehicle, roles = assign(aid, hands, grip);
+  if (!(speed >= .1 && speed <= 5)) throw RangeError('Expected a speed from 0.1 to 5 m/s');
+  if (!(steadiness >= 0 && steadiness <= 4)) throw RangeError('Expected a steadiness from 0, no corrections at all, to 4');
+  for (const [name, value] of Object.entries({ begin, end })) if (!['resting', 'holding'].includes(value)) throw RangeError(`Expected ${name} to be resting or holding`);
+  const radius = turnRadius ?? (base ? 1.12 * tightest : .5), pivots = !base, cruise = Math.min(speed, machine.top);
+  if (!(radius >= (base ? tightest - 1e-9 : 0))) throw RangeError(`${aid.label} cannot turn tighter than ${tightest.toFixed(2)} m`);
+  const ground = surface && readGround(surface), first = begin === 'resting' ? REACH.first + REACH.take + REACH.before : REACH.rest;
+  const motion = (pieces, from) => planMotion({ pieces: overRamps(pieces, from, ground, cruise), begin: from, machine, cruise, seed, steadiness, start: first + MACHINE.delay });
+  // The path that is checked is the one that is driven, corrections and all.
+  const fits = (m, ask) => {
+    const { path } = m, last = path.n - 1, moved = [0];
+    for (let i = 1; i <= last; i++) moved.push(moved[i - 1] + Math.hypot(path.x[i] - path.x[i - 1], path.z[i] - path.z[i - 1]) + sweep * Math.abs(path.yaw[i] - path.yaw[i - 1]));
+    return sweepFits(u => { const i = Math.round(u * last); return { x: path.x[i], z: path.z[i], yaw: path.yaw[i] }; }, (a, b) => moved[Math.round(b * last)] - moved[Math.round(a * last)] + .002, ask);
+  };
+  let from, driven, way;
+  if (route) {
+    if (goal) throw TypeError('Pass a route or a goal, not both');
+    const points = route.map(p => Array.isArray(p) ? { x: p[0], z: p.at(-1) } : p);
+    if (points.length < 2 || !points.every(p => Number.isFinite(p.x) && Number.isFinite(p.z))) throw TypeError('Expected at least two finite route points');
+    const drawn = piecesThrough(points, { startYaw, finalYaw, radius: turnRadius ?? (base ? Math.max(1.12 * tightest, .9) : .6), tightest, pivots });
+    from = drawn.begin;
+    driven = motion(drawn.pieces, from);
+    if (driven.miss > 1e-3) throw RangeError('The bends of this route follow each other too closely to steer. Move the points apart or pass another turnRadius');
+    let hit = null;
+    if (free && !fits(driven, (p, margin) => { const r = free(p.x, p.z, p.yaw, margin); if (r !== true && r) hit = r; return r === true; })) throw Object.assign(RangeError('Something stands in the way of this route'), { reason: 'blocked', hit });
+  } else {
+    const goals = [goal].flat();
+    if (!start || ![start, ...goals].every(p => p && [p.x, p.z, p.yaw].every(Number.isFinite))) throw TypeError('Expected a route, or a start and a goal with x, z and yaw');
+    from = { x: start.x, z: start.z, yaw: start.yaw };
+    way = findWay({ start: from, goals, radius: Math.max(radius, .2), pivots, reverse, sweep, free, ...search, accept(pieces, ask) {
+      if (!pieces.length) return null;
+      const m = motion(pieces, from);
+      return m.miss < 1e-3 && (!free || fits(m, ask)) ? m : null;
+    } });
+    driven = way.accepted;
+  }
+  const plan = { vehicle, aid, ground, start: from, motion: driven, roles, asked: way?.asked ?? 0, goal: way?.goal ?? null, reversals: 0, ...rollWheels(vehicle, driven, ground) };
+  const ways = driven.marks.map(m => m.way).filter(Boolean);
+  plan.reversals = ways.filter((w, i) => i && w !== ways[i - 1]).length;
+  plan.moving = { from: first + MACHINE.delay, to: driven.duration };
+  // The hands leave the control after the drive, and in a long pause.
+  const holds = [{ from: begin === 'resting' ? REACH.first + REACH.take : -Infinity, to: Infinity }];
+  for (const stop of driven.stops) if (stop.wait >= LONG) {
+    holds.at(-1).to = stop.from + REACH.after;
+    holds.push({ from: stop.to - REACH.before - MACHINE.delay, to: Infinity });
+  }
+  if (end === 'resting') holds.at(-1).to = driven.duration + REACH.after;
+  plan.holds = holds;
+  plan.duration = driven.duration + (end === 'resting' ? REACH.after + REACH.release + REACH.apart + REACH.rest : REACH.rest);
+  return plan;
+}
+
+// The casters trail behind their kingpins, the steered wheels follow the bar,
+// and every wheel rolls as far as the floor passes under it.
+function rollWheels({ aid, base }, { path, step, speed, turning, steering }, ground) {
+  const { fixed, casters, rear, steered } = aid.wheels, { n } = path, tables = {}, add = (name, spin, steer) => { tables[name] = { spin: table(spin, step), ...steer && { steer: table(steer, step) } }; };
+  const long = Float64Array.from({ length: n }, () => 1);
+  if (ground) for (let i = 0; i < n; i++) {
+    const e = .03, [sx, sz] = [-Math.sin(path.yaw[i]) * e, Math.cos(path.yaw[i]) * e];
+    long[i] = Math.hypot(1, (ground.height(path.x[i] + sx, path.z[i] + sz) - ground.height(path.x[i] - sx, path.z[i] - sz)) / (2 * e));
+  }
+  const total = (rate, r) => { const out = [0]; let a = rate(0) * long[0]; for (let i = 1; i < n; i++) { const m = rate((i - .5) * step) * (long[i - 1] + long[i]) / 2, b = rate(i * step) * long[i]; out.push(out[i - 1] + step * (a + 4 * m + b) / 6 / r); a = b; } return out; };
+  const pair = (wheel, name, make) => wheel && (wheel.x ? SIDES.forEach(([side, k]) => make(`${name}_${side}`, k * wheel.x, k)) : make(name, 0, 1));
+  pair(fixed, 'fixed', (name, x) => add(name, total(t => speed(t) + turning(t) * x, fixed.r)));
+  pair(steered, 'steered', (name, x) => {
+    const bend = t => Math.tan(steering(t)) / base;
+    add(name, total(t => speed(t) * Math.hypot(1 + bend(t) * x, bend(t) * base), steered.r), Array.from({ length: n }, (_, i) => { const k = bend(i * step); return Math.atan2(k * base, 1 + k * x); }));
+  });
+  for (const [wheel, name] of [[casters, 'caster'], [rear, 'rear']]) pair(wheel, name, (id, x, k) => {
+    const { trail, r } = wheel, arm = wheel.z - fixed.z, sub = 4, h = step / sub, spin = [0], steer = [0];
+    let angle = 0, rolled = 0;
+    for (let i = 1; i < n; i++) {
+      for (let j = 0; j < sub; j++) {
+        const t = (i - 1) * step + (j + .5) * h, w = turning(t), vx = -w * arm, vz = speed(t) + w * x;
+        // Pushed against its trail a caster stands on a knife's edge: the
+        // smallest unevenness of the floor decides which way it swings round.
+        const f = a => { const ahead = vz * Math.cos(a) - vx * Math.sin(a); return (-vz * Math.sin(a) - vx * Math.cos(a)) / trail - w + (ahead < 0 ? -.4 * k * ahead : 0); };
+        const half = angle + h * f(angle) / 2;
+        rolled += h * (vz * Math.cos(half) - vx * Math.sin(half)) * long[i];
+        angle += h * f(half);
+      }
+      spin.push(rolled / r); steer.push(angle);
+    }
+    add(id, spin, steer);
+  });
+  return { rolls: tables };
+}
+
+// How far each hand is on its control at time t, from 0 at rest to 1, and what
+// is going on.
+function handsAt({ holds, roles, moving, motion, duration }, t) {
+  const held = {};
+  let phase = 'resting';
+  SIDES.forEach(([side]) => {
+    if (roles[side].role === 'rests') { held[side] = 0; return; }
+    // One hand goes a moment before the other.
+    const late = roles.left.role !== 'rests' && roles.right.role !== 'rests' && side === 'left' ? REACH.apart : 0;
+    held[side] = 0;
+    for (const { from, to } of holds) {
+      const take = clamp((t - from + REACH.take + late) / REACH.take, 0, 1), leave = clamp((t - to - late) / REACH.release, 0, 1), u = Math.min(take, 1 - leave);
+      if (u > held[side]) { held[side] = u; if (u < 1) phase = take < 1 ? 'taking' : 'releasing'; }
+    }
+  });
+  if (SIDES.some(([side]) => held[side] === 1) && phase === 'resting') phase = t < moving.from - .3 || t > moving.to || motion.stops.some(s => t > s.from && t < s.to - .3) ? 'waiting' : 'driving';
+  return { held, phase: t >= duration && phase !== 'waiting' ? 'resting' : phase };
+}
+
+const product = (a, b) => ({ x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z });
+const about = (axis, angle) => ({ x: 0, y: 0, z: 0, w: Math.cos(angle / 2), [axis]: Math.sin(angle / 2) });
+const turned = (q, [x, y, z]) => { const r = product(product(q, { x, y, z, w: 0 }), { x: -q.x, y: -q.y, z: -q.z, w: q.w }); return [r.x, r.y, r.z]; };
+
+// Where a vehicle stands on the ground with the middle of its driven wheels
+// over (x, z).
+export function standOn({ aid }, ground, { x, z, yaw }) {
+  const { fixed, casters, steered } = aid.wheels, front = steered ?? casters, arm = front ? front.z - fixed.z : 1, c = Math.cos(yaw), s = Math.sin(yaw);
+  const under = (a, b) => ground ? ground.height(x + a * c - b * s, z + a * s + b * c) : 0;
+  const l = under(fixed.x, 0), r = under(-fixed.x, 0), ahead = front ? (under(front.x, arm) + under(-front.x, arm)) / 2 : (l + r) / 2;
+  const pitch = Math.atan2(ahead - (l + r) / 2, arm), roll = Math.atan2(l - r, 2 * fixed.x);
+  const quaternion = product(product(about('y', -yaw), about('x', -pitch)), about('z', roll)), [ax, ay, az] = turned(quaternion, [0, fixed.r, fixed.z]);
+  return { position: { x: x - ax, y: (l + r) / 2 + fixed.r - ay, z: z - az }, quaternion, yaw, pitch, roll };
+}
+
+// How the parts of a control stand for a position of it, in radians. Forward
+// and right are positive.
+export function controlParts({ joystick, tiller }, control) {
+  if (joystick) return { joystick: { forward: control.forward * joystick.tilt * degree, right: control.right * joystick.tilt * degree } };
+  const lever = control.lever * (tiller.lever?.turn ?? 12) * degree;
+  return { tiller: control.tiller, lever_left: lever, lever_right: lever };
+}
+
+// Everything but the body at time t. The result moves a model with `moveAid`.
+export function sampleDrive(plan, time) {
+  if (!Number.isFinite(time)) throw TypeError('Expected time in seconds');
+  const { motion, aid, vehicle, rolls, ground } = plan, t = clamp(time, 0, plan.duration), at = motion.at(t), control = motion.control(t);
+  const wheels = {};
+  for (const name in rolls) wheels[name] = { spin: rolls[name].spin(t), ...rolls[name].steer && { steer: rolls[name].steer(t) } };
+  return { time: t, ...standOn(vehicle, ground, at), axle: { x: at.x, z: at.z }, distance: at.distance, speed: motion.speed(t), turning: motion.turning(t), wheels, control, parts: controlParts(aid, control), ...handsAt(plan, t) };
+}
