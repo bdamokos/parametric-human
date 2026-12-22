@@ -151,7 +151,8 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
         const { values, contacts } = planHandshape(h.skeleton, side, name), { digits, palm, pair } = overlap(skin, values);
         assert.ok(digits < .0005 && palm < .0012, `${side} ${name} overlaps ${pair} by ${digits}, palm ${palm}`);
         values.forEach((value, i) => assert.ok(value >= angles[i].low - 1e-4 && value <= angles[i].high + 1e-4, `${side} ${name} ${angles[i].digit} ${angles[i].control}`));
-        for (const { a, b, gap } of contacts) assert.ok(Math.abs(gap) < .001, `${side} ${name} leaves ${gap} between ${a} and ${b}`);
+        const wanted = { ...HANDSHAPES, ...LETTERS }[name].contacts;
+        for (const [i, { a, b, gap }] of contacts.entries()) assert.ok(Math.abs(gap - (wanted[i].gap ?? 0)) < .001, `${side} ${name} leaves ${gap} between ${a} and ${b}`);
       }
       for (let radius = .006; radius < .043; radius += .0035) {
         solveFingerGrasp(h.skeleton, side, { type: 'cylinder', radius });

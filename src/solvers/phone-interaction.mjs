@@ -118,7 +118,7 @@ export function samplePhoneGesture(
       const beat = t * (both ? 2.45 : 3.25) + (side === hand ? 0 : 0.5);
       const k = Math.floor(beat),
         f = frac(beat);
-      const key = i => 0.5 + signOf(side) * ((both ? 0.2 : 0.1) + 0.11 * Math.sin(i * 2.4));
+      const key = i => 0.5 + signOf(side) * ((both ? 0.22 : 0.1) + 0.09 * Math.sin(i * 2.4));
       const row = i => 0.74 + 0.055 * Math.cos(i * 3.7);
       const slide = smoothstep(f, 0.16, 0.86);
       taps[side] = {

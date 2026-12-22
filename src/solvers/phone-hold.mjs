@@ -34,10 +34,11 @@ export const PHONE_HOLDS = {
   },
   // Two hands: each holds its own half, with the pads side by side along the back.
   pair: {
-    dir: [0.12, 0.53, -0.53], palm: [-1.21, 0.4, 0.69], wrist: [0.84, -0.68, 0.18],
-    spots: [['index.distal.pad', 'back', 0.48, 0.64], ['middle.distal.pad', 'back', 0.2, 0.98], ['ring.distal.pad', 'back', 0.13, 0.47], ['pinky.middle.radial', 'under', 0.05]],
-    angles: { index: { mcp: 40, pip: 8, dip: 55 }, middle: { mcp: 45, pip: 31, dip: 14 }, ring: { mcp: 7, pip: 27, dip: -3 }, pinky: { mcp: 83, pip: 42, dip: 19, spread: 4 } },
-    thumb: [34, 3, 9, 38, -7],
+    shared: true,
+    dir: [0.19, 0.53, -0.6], palm: [-1.45, 0.55, 0.91], wrist: [0.79, -0.65, 0.18],
+    spots: [['index.distal.pad', 'back', 0.47, 0.25], ['middle.distal.pad', 'back', 0.32, 0.91], ['ring.distal.pad', 'back', 0.18, 0.38], ['pinky.middle.radial', 'under', 0.25]],
+    angles: { index: { mcp: 53, pip: 4, dip: 50 }, middle: { mcp: 51, pip: 12, dip: 22 }, ring: { mcp: 9, pip: 13, dip: 12 }, pinky: { mcp: 60, pip: 70, dip: 25, spread: 3 } },
+    thumb: [33, 8, 15, 20, -5],
   },
 };
 
@@ -61,7 +62,13 @@ export function planPhoneHold(skeleton, side, { half, raised = [], scale, hold }
     return [0, 1, 2].map(k => wrist.getComponent(k) + a * dir.getComponent(k) + b * palm.getComponent(k) + c * across.getComponent(k));
   };
   const toHand = n => own.reduce((sum, o, i) => sum.addScaledVector(o, world[i].dot(n)), new Vector3());
-  const outside = partDistance([{ half }, ...raised]);
+  const solid = [{ half }, ...raised];
+  // Another hand holds the far half, so these fingers stop at the middle.
+  if (hold.shared) {
+    const reach = .06, middle = -.0004 - reach;
+    solid.push({ center: [middle, 0, -d - reach], half: [reach, h + 2 * reach, reach] }, { center: [middle, -h - reach, 0], half: [reach, reach, d + reach] });
+  }
+  const outside = partDistance(solid);
   const distance = (P, at) => {
     const near = outside(place(P, at));
     return { gap: (near.gap - gap) / scale, normal: toHand(vec(near.normal)).toArray() };

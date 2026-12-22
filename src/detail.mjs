@@ -49,6 +49,17 @@ export function faceMaterial(source, detail) {
   return material;
 }
 
+// Divide a triangle at the midpoints of its edges, or -1 where an edge stays
+// whole. Two chosen corners split the one edge between them.
+export function split(a, b, c, midpoint) {
+  const ab = midpoint(a, b), bc = midpoint(b, c), ca = midpoint(c, a);
+  if (ab >= 0 && bc >= 0 && ca >= 0) return [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]];
+  if (ab >= 0) return [[a, ab, c], [ab, b, c]];
+  if (bc >= 0) return [[b, bc, a], [bc, c, a]];
+  if (ca >= 0) return [[c, ca, b], [ca, a, b]];
+  return [[a, b, c]];
+}
+
 // One pass of curved edge subdivision. Keep the original vertices (including
 // the attachment samples) and the existing pose basis. Project new midpoints
 // using the two tangent planes, avoiding changes to the eyelid clearance.
@@ -66,17 +77,7 @@ export function refineSkin(mesh, eyes, within) {
     return midpoints.get(key);
   }
   const ids = source.index.array;
-  for (let k = 0; k < ids.length; k += 3) {
-    const a = ids[k], b = ids[k + 1], c = ids[k + 2];
-    const ab = midpoint(a, b), bc = midpoint(b, c), ca = midpoint(c, a);
-    const split = (ab >= 0) + (bc >= 0) + (ca >= 0);
-    // Two chosen corners split the one edge between them.
-    if (split === 3) index.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
-    else if (ab >= 0) index.push(a, ab, c, ab, b, c);
-    else if (bc >= 0) index.push(b, bc, a, bc, c, a);
-    else if (ca >= 0) index.push(c, ca, b, ca, a, b);
-    else index.push(a, b, c);
-  }
+  for (let k = 0; k < ids.length; k += 3) for (const face of split(ids[k], ids[k + 1], ids[k + 2], midpoint)) index.push(...face);
   geometry.setIndex(index);
   geometry.userData.sourceVertexCount = n;
   geometry.userData.sourceEdges = edges;

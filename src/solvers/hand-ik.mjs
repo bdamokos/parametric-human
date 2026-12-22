@@ -522,8 +522,9 @@ function poseDigits(arm, grasp) {
 
 const driven = model => model.hinges.filter(h => /_0[123]$/.test(h.name)).length;
 
+// The index finger stays on the thumb and the others make room for rings.
 function pinch(model) {
-  return preparedHandshape(model, 'pad_pinch')?.values ?? anglesOf(model, known(model, HANDSHAPES.pad_pinch.angles));
+  return makeRoom(model, preparedHandshape(model, 'pad_pinch')?.values ?? anglesOf(model, known(model, HANDSHAPES.pad_pinch.angles)), 0);
 }
 
 // Chord lengths set the turning angle around the object plus a pad.

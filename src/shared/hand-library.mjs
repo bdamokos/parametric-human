@@ -12,9 +12,12 @@ const merge = (...parts) => parts.reduce((all, part) => {
   for (const [digit, controls] of Object.entries(part)) all[digit] = { ...all[digit], ...controls };
   return all;
 }, {});
+// The index finger reaches out over the others, each curled a little further than the last.
+const pointing = merge({ index: finger(55, 14, 7, 3) }, { middle: finger(70, 88, 48, 0), ring: finger(77, 92, 51, -3), pinky: finger(82, 96, 54, -8) }, cupped(4, 10));
 const across = { thumb: { abduct: 22, flex: 30, roll: 24, mcp: 36, ip: 44 } };
 
 // lead: the digits that take their place first. Later ones close over them.
+// gap: the space between two places, in metres on the unscaled hand.
 // settle: the fingers lie side by side, as close as the skin of a hand allows.
 export const HANDSHAPES = {
   relaxed: { settle: true, angles: merge(four(finger(23, 23, 8, 1), finger(28, 27, 10, 0), finger(28, 34, 12, 1), finger(32, 38, 15, 7)),
@@ -33,6 +36,12 @@ export const HANDSHAPES = {
     contacts: [{ a: 'thumb.pad', b: 'index.pad', slide: .3, face: .5 }, { a: 'thumb.pad', b: 'middle.pad', slide: .3, face: .5 }] },
   key_pinch: { lead: FINGERS, angles: merge(four(finger(52, 74, 36, 0), finger(58, 80, 42, 0), finger(62, 82, 44, 0), finger(64, 80, 42, 0)), cupped(3, 8),
     { thumb: { abduct: 8, flex: 12, roll: 4, mcp: 12, ip: 18 } }), contacts: [{ a: 'thumb.pad', b: 'index.middle.radial' }] },
+  // Round the edge of a cloth or a button, closed and ready to close.
+  edge_pinch: { angles: merge(pointing, { thumb: { abduct: 30, flex: 10, roll: 48, mcp: 10, ip: 4 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .004 }] },
+  edge_open: { angles: merge(pointing, { index: finger(46, 10, 5, 3), thumb: { abduct: 30, flex: -6, roll: 44, mcp: 2, ip: 0 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .036, slide: .6, face: .6 }] },
+  // The index finger hooks round the edge and the thumb presses from the near side.
+  hook_pinch: { angles: merge(pointing, { index: finger(54, 66, 18, 2), thumb: { abduct: 30, flex: 14, roll: 48, mcp: 18, ip: 14 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .004 }] },
+  hook_open: { angles: merge(pointing, { index: finger(40, 58, 14, 3), thumb: { abduct: 30, flex: -10, roll: 40, mcp: 0, ip: 0 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .036, slide: .6, face: .6 }] },
 };
 export const LETTERS = {
   A: { lead: FINGERS, angles: merge(closed, cupped(5, 14), { thumb: { abduct: 0, flex: 8, roll: 4, mcp: 0, ip: 0 } }),
@@ -81,8 +90,9 @@ export function wearRing(skeleton, socket) {
   ringed.get(skeleton).add(digit + '_' + side);
 }
 
-// Room for the rings a figure wears, between fingers that lie closer.
-export function makeRoom(model, values) {
+// Room for the rings a figure wears, between fingers that lie closer. The
+// finger at `still` stays where it is.
+export function makeRoom(model, values, still = 1) {
   const rings = ringed.get(model.skeleton);
   if (!rings || !model.complete) return values;
   const spread = FINGERS.map(name => model.find[name + '.spread']), own = spread.map(a => values[a.index]);
@@ -90,9 +100,8 @@ export function makeRoom(model, values) {
     const before = FINGERS[i], rung = [before, name].some(digit => rings.has(digit + '_' + model.side));
     return Math.max(own[i] - own[i + 1], rung ? beside[before] * Math.PI / 180 : 0);
   });
-  values[spread[0].index] = own[1] + room[0];
-  values[spread[2].index] = own[1] - room[1];
-  values[spread[3].index] = values[spread[2].index] - room[2];
+  for (let i = still - 1; i >= 0; i--) values[spread[i].index] = values[spread[i + 1].index] + room[i];
+  for (let i = still + 1; i < FINGERS.length; i++) values[spread[i].index] = values[spread[i - 1].index] - room[i - 1];
   return values;
 }
 

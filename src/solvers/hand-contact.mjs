@@ -2,6 +2,8 @@
 // own skin. The solver bends the joints within their limits until the asked
 // patches meet and nothing else overlaps. Lengths are in metres at bind scale.
 import { Matrix4, Vector3 } from 'three';
+import { split } from '../detail.mjs';
+import { onFingertip } from '../hands/landmarks.mjs';
 import { contactSurfaces } from '../shared/cloth.mjs';
 import { DIGITS, FINGERS, handModel, knuckleRise } from '../shared/hand-model.mjs';
 
@@ -56,7 +58,17 @@ function kindred(count, faces, rest) {
   return kin;
 }
 
-// Extra points of a refined skin only round the picture, so contact leaves them out.
+// Triangles of the skin as it was built, with the fingertips as they are drawn:
+// a refined tip is rounder and stands up to a millimetre further out. Points
+// added elsewhere only round the picture.
+function* triangles(mesh) {
+  const { userData, index } = mesh.geometry, { array } = userData.fullIndex ?? userData.sourceIndex ?? index, n = userData.sourceVertexCount;
+  const tip = userData.sourceEdges && onFingertip(mesh), between = new Map();
+  userData.sourceEdges?.forEach(([a, b], k) => { if (tip(a) && tip(b)) between.set(Math.min(a, b) * n + Math.max(a, b), n + k); });
+  const middle = (a, b) => between.get(Math.min(a, b) * n + Math.max(a, b)) ?? -1;
+  for (let k = 0; k < array.length; k += 3) yield* split(array[k], array[k + 1], array[k + 2], middle);
+}
+
 function build(model, mesh) {
   const { geometry } = mesh, { skinIndex, skinWeight } = geometry.attributes, points = fitted(mesh);
   // Slots: the hand itself, then every joint, then every half-rotation helper.
@@ -68,9 +80,12 @@ function build(model, mesh) {
   const lower = model.skeleton.bones.findIndex(b => b.name === 'lowerarm_' + model.side);
   slots.set(lower, 0);
   const toHand = model.toHand.clone().multiply(mesh.bindMatrix), p = new Vector3();
-  const weld = new Map(), ids = new Int32Array(geometry.userData.sourceVertexCount ?? points.length / 3).fill(-1);
+  const weld = new Map(), ids = new Int32Array(points.length / 3).fill(-1);
+  const shown = [...triangles(mesh)], used = new Uint8Array(ids.length);
+  for (const f of shown) for (const i of f) used[i] = 1;
   const position = [], slot = [], weight = [], region = [], link = [], sources = [];
   for (let i = 0; i < ids.length; i++) {
+    if (!used[i]) continue;
     let own = 0;
     for (let k = 0; k < 4; k++) if (slots.get(skinIndex.getComponent(i, k)) > 0 || skinIndex.getComponent(i, k) === model.skeleton.bones.indexOf(model.hand)) own += skinWeight.getComponent(i, k);
     if (own < .5) continue;
@@ -102,9 +117,9 @@ function build(model, mesh) {
     region.push(share[digit] > .5 ? digit : PALM);
     link.push(share[digit] > .5 ? links.indexOf(Math.max(...links)) : -1);
   }
-  const { array } = geometry.userData.fullIndex ?? geometry.userData.sourceIndex ?? geometry.index, faces = [], seen = new Set();
-  for (let k = 0; k < array.length; k += 3) {
-    const f = [ids[array[k]], ids[array[k + 1]], ids[array[k + 2]]];
+  const faces = [], seen = new Set();
+  for (const corners of shown) {
+    const f = corners.map(i => ids[i]);
     if (f.some(i => i < 0) || new Set(f).size < 3) continue;
     const key = f.slice().sort((a, b) => a - b).join();
     if (!seen.has(key)) faces.push(f);

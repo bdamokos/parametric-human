@@ -82,7 +82,7 @@ export function planHandshape(skeleton, side, shape, { tries = 1 } = {}) {
     let miss = 200 * Math.max(0, plan.overlap.digits - .00045) * 1e3 + 200 * Math.max(0, plan.overlap.palm - .0012) * 1e3;
     plan.contacts.forEach(({ distance, gap, facing }, i) => {
       const { slide = 1, face = 1, weight = 1 } = wanted[i];
-      miss += Math.max(weight, .5) * (6 * Math.max(0, Math.abs(gap) * 1e3 - .3) + slide * distance * 1e3 + face * facing / 20);
+      miss += Math.max(weight, .5) * (6 * Math.max(0, Math.abs(gap - (wanted[i].gap ?? 0)) * 1e3 - .3) + slide * (distance - (wanted[i].gap ?? 0)) * 1e3 + face * facing / 20);
     });
     values.forEach((value, i) => { miss += .5 * ((value - wish[i]) / (20 * DEG)) ** 2; });
     if (!best || miss < best.miss) best = { plan, miss };
