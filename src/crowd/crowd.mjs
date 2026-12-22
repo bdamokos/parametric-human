@@ -61,6 +61,11 @@ function patch(material, uniforms, { shadow, fades } = {}) {
     swap('fragmentShader', 'lights_physical_fragment', '#include <lights_physical_fragment>\nmaterial.specularColorBlended *= mix(vCrowdSurface.z, 1., metalnessFactor);\nmaterial.specularF90 *= mix(vCrowdSurface.z, 1., metalnessFactor);');
     swap('fragmentShader', 'normal_fragment_maps', /* glsl */`
       vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+      // A stride pulls loose cloth round further than its joints turn. No
+      // normal leans more than 45 degrees from the face that is drawn.
+      vec3 face = normalize(cross(dx, dy));
+      float upright = dot(normal, face);
+      if (upright < .7) normal = normalize(normalize(normal - upright * face) + face);
       vec2 du = dFdx(vCrowdUv), dv = dFdy(vCrowdUv);
       vec3 across = cross(dy, normal), along = cross(normal, dx), T = across * du.x + along * dv.x, B = across * du.y + along * dv.y;
       vec2 lean = texture(crowdBump, vec3(vCrowdUv, vCrowd.x)).xy * 2. - 1.;
