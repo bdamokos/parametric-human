@@ -156,7 +156,7 @@ class Tailor:
         k = self.size
         s, weights = self.upper(ease=(.033, .032, (.018, .036), (.008, .030), (.006, .026), .007), sleeve=(.008, .013, .012), hem=self.h['hip']-.030*k,
                                 quilt=.0060, collar=.034, cuffs='band', seed=101, gap=.013)
-        z = np.linspace(self.h['hip']-.045*k, self.collar_height()+.026*k, 64)
+        z = np.linspace(self.h['hip']-.045*k, self.collar_height()+.014*k, 64)
         self.cord(s, weights, np.column_stack((0*z, 0*z, z)), .0055*k, .0020*k, 'trim')
 
     def upper(self, *, ease=(.027, .025, (.012, .027), (.003, .020), (.002, .017), .004), sleeve=(.003, .008, .009), hem=None, flare=None,
@@ -172,6 +172,8 @@ class Tailor:
         s = shirt(shape, rows=rows)
         s.fixed = set(s.rings['neck'])
         s.settle(join([trunk, tubes['l'], tubes['r']], .015*k), 46)
+        # Next to the seam of the collar the cloth runs smoothly from the shoulder up to it.
+        s.relax(s.field('v') > 1-5.5/sum(rows))
         p = np.array(s.p)
         n = normals(p, s.quads)
         arm, v, side = s.field('s'), s.field('v'), s.field('side')
