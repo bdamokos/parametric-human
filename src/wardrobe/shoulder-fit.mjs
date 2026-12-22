@@ -244,6 +244,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       if (slot[index.array[k]] < 0 && slot[index.array[k + 1]] < 0 && slot[index.array[k + 2]] < 0) continue;
       if ([0, 1, 2].some(j => inner[slot[index.array[k + j]]])) continue;
       load(k);
+      if (face.getArea() < 1e-9) continue;
       const [low, high] = [min, max].map(f => ['x', 'y', 'z'].map(a => cell(f(face.a[a], face.b[a], face.c[a]) + (f === min ? -near : near))));
       for (let x = low[0]; x <= high[0]; x++) for (let y = low[1]; y <= high[1]; y++) for (let z = low[2]; z <= high[2]; z++) {
         const key = (x * 1024 + y) * 1024 + z;
