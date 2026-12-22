@@ -464,8 +464,10 @@ export function pocketCloth(figure, pocket, cut) {
   const bag = [];
   // Inside a jacket all of it shows, down to a little above the hem.
   const beyond = pocket.lined ? .04 : 2.5 * step, down = pocket.lined ? .17 : pocket.arched ? .12 : .04;
-  const near = front.points.map((p, i) => p.d > -down && p.along > -beyond && p.along < line.length + beyond && !(pocket.lined && front.inward[i] * step < .014));
+  const near = front.points.map((p, i) => p.d > -down && p.along > -beyond && p.along < line.length + beyond && !(pocket.lined && front.inward[i] * step < .007));
   for (let k = 0; k < front.faces.length; k += 3) if ([0, 1, 2].every(n => near[front.faces[k + n]])) bag.push(...front.faces.slice(k, k + 3));
+  // Round its border the bag of a jacket is sewn to the front.
+  const closed = front.points.map((p, i) => pocket.lined && near[i] ? 1 - smoothstep(min(front.inward[i] * step - .007, p.d + down, p.along + beyond, line.length + beyond - p.along), 0, .03) : 0);
   add(front, bag, p => ({ tone: lerp(.5, .16, smoothstep(-p.d, 0, .02) * (pocket.lined ? 1 - smoothstep(-p.d, .03, .07) : 1)) * (pocket.lined ? 1.5 : 1), inset: .0004 + .0028 * smoothstep(-p.d, 0, .006) + (pocket.arched ? 0 : .011) * smoothstep(-p.d, .010, .034), lined: true }), flip);
 
   const count = vertices.length, points = new Float32Array(3 * count), lit = new Float32Array(3 * count);
@@ -692,6 +694,17 @@ export function pocketCloth(figure, pocket, cut) {
       const deep = radii[1][i] - field.near(s, y) + .0015;
       return Number.isFinite(deep) ? clamp(deep, 0, pocket.lined ? Infinity : give) : 0;
     }), front.held, hollow, 40);
+    // How far out the bag lies, always behind the hand.
+    const deep = front.points.map(({ s, y }, i) => {
+      const h = heights[1][i], low = min(0, h) - hollow[i];
+      if (!closed[i]) return low;
+      let room = h - .004;
+      for (let k = 0; k < 9; k++) {
+        const r = k ? field.near(s + .01 * cos(k * Math.PI / 4), y + .01 * sin(k * Math.PI / 4)) : field.near(s, y);
+        if (Number.isFinite(r)) room = min(room, r - radii[1][i] - .0015);
+      }
+      return lerp(low, max(low, room), closed[i]);
+    });
     // The piece in the pattern, against the shell it is tied to.
     riders.forEach(({ own, hidden, flap, sunk, part, s, y }, n) => {
       const height = heights[part === front ? 1 : 0];
@@ -705,7 +718,7 @@ export function pocketCloth(figure, pocket, cut) {
     });
     const bent = new Float32Array(3 * count), base = new Float32Array(3 * count);
     vertices.forEach(({ part, i, inset, lined }, k) => {
-      const { s } = part.points[i], h = (lined ? min(0, heights[1][i]) - hollow[i] : heights[part === front ? 1 : 0][i]) + tuck(part, i);
+      const { s } = part.points[i], h = (lined ? deep[i] : heights[part === front ? 1 : 0][i]) + tuck(part, i);
       const rest = shells[from[k]].pattern;
       chart.out(s, v);
       for (let c = 0; c < 3; c++) {
@@ -750,7 +763,7 @@ export function pocketCloth(figure, pocket, cut) {
   const touch = name => { for (const { attributes } of shells) attributes[name].needsUpdate = true; };
   let laid = false, shownNow = false;
   const saved = new Float32Array(3 * riders.length), shaded = new Float32Array(3 * riders.length), at = Uint32Array.from(riders, r => 3 * r.i), on = Uint8Array.from(riders, r => r.m), leading = Uint8Array.from(riders, r => +(r.part === front && !r.sunk));
-  const back = Uint8Array.from(vertices, v => +!v.back), lined = Uint8Array.from(vertices, v => +!v.lined);
+  const back = Uint8Array.from(vertices, v => +!v.back), follows = Uint8Array.from(vertices, v => +(!v.lined || !!pocket.lined));
   function attach() {
     if (patch.parent) return;
     figure.root.add(patch);
@@ -796,7 +809,7 @@ export function pocketCloth(figure, pocket, cut) {
       for (let k = 0; k < 3 * count; k += 3) {
         const p = all[from[k / 3]], n = lights[from[k / 3]];
         const a = corners[k], b = corners[k + 1], c = corners[k + 2], u = shares[k], v = shares[k + 1], w = shares[k + 2];
-        const f = pushed[k], g = pushed[k + 1], h = pushed[k + 2], i = k / 3, d = lined[i] ? node[i] : still;
+        const f = pushed[k], g = pushed[k + 1], h = pushed[k + 2], i = k / 3, d = follows[i] ? node[i] : still;
         points[k] = u * (p[a] - moves[f]) + v * (p[b] - moves[g]) + w * (p[c] - moves[h]) + offset[k] + drift[d];
         points[k + 1] = u * (p[a + 1] - moves[f + 1]) + v * (p[b + 1] - moves[g + 1]) + w * (p[c + 1] - moves[h + 1]) + offset[k + 1] + drift[d + 1];
         points[k + 2] = u * (p[a + 2] - moves[f + 2]) + v * (p[b + 2] - moves[g + 2]) + w * (p[c + 2] - moves[h + 2]) + offset[k + 2] + drift[d + 2];

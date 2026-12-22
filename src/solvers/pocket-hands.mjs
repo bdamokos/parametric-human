@@ -23,7 +23,12 @@ const loose = {
   index: { mcp: 28, pip: 44, dip: 20, spread: 2 }, middle: { mcp: 32, pip: 48, dip: 22, spread: 0 },
   ring: { mcp: 34, pip: 50, dip: 22, spread: -3, cup: 3 }, pinky: { mcp: 34, pip: 48, dip: 22, spread: -6, cup: 6 },
 };
-const shapes = { flat, loose };
+// Curled up, for a pocket shorter than the hand.
+const curled = {
+  index: { mcp: 40, pip: 66, dip: 28, spread: 2 }, middle: { mcp: 44, pip: 70, dip: 30, spread: 0 },
+  ring: { mcp: 46, pip: 72, dip: 30, spread: -3, cup: 3 }, pinky: { mcp: 46, pip: 70, dip: 30, spread: -6, cup: 6 },
+};
+const shapes = { flat, loose, curled };
 const thumbs = {
   in: { abduct: -8, flex: 0, roll: 6, mcp: 6, ip: 14 },
   out: { abduct: -26, flex: -14, roll: 4, mcp: 4, ip: 8 },
