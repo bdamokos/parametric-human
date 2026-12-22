@@ -137,6 +137,12 @@ function reach({ arm, shoulder, across, dir, a, b, free, forearm, swing }, targe
   return wrist;
 }
 
+// Keep the greatest need of two points, or of one with less weight.
+function note(need, alone, value) {
+  need[0] = Math.max(need[0], Math.min(value, need[1]), alone * value);
+  need[1] = Math.max(need[1], value);
+}
+
 // Turn the elbow out about the line from shoulder to wrist until the forearm
 // and its sleeve clear the trunk and the lap. What lies too near the wrist for
 // that raises it instead, as does the hand itself where it is on its way.
@@ -154,6 +160,8 @@ function clearArm(skeleton, chain, clothes, side, away, place, moving, share, mo
     const marks = outline.marks();
     if (!marks.length) break;
     line.subVectors(position, shoulder).normalize();
+    // A single point can catch on the edge of a fold. It counts from 4 mm on,
+    // two of them count in full.
     const turns = [0, 0], lifts = [0, 0], spent = smooth((raise / most - .6) / .4);
     for (const { p, hand } of marks) {
       if (hand && !moving) continue;
@@ -163,11 +171,11 @@ function clearArm(skeleton, chain, clothes, side, away, place, moving, share, mo
       const lever = hand ? 0 : dir * inside.way.dot(q.subVectors(p, shoulder).cross(line).negate());
       // Once the wrist is as high as it goes, the elbow does what it can.
       const near = (1 - smooth((lever - .05) / .05)) * (moving ? 1 : 1 - spent * smooth((lever - .01) / .02));
-      if (near) lifts.push(near * Math.min(inside.along(p), depth / Math.max(.35, inside.way.dot(away))));
-      if (near < 1) turns.push((1 - near) * depth / Math.max(.08, lever));
+      const alone = Math.max(0, 1 - .004 / depth);
+      if (near) note(lifts, alone, near * Math.min(inside.along(p), depth / Math.max(.35, inside.way.dot(away))));
+      if (near < 1) note(turns, alone, (1 - near) * depth / Math.max(.08, lever));
     }
-    // A single point can catch on the edge of a fold, so follow the second.
-    const [turn, lift] = [turns, lifts].map(list => list.sort((a, b) => b - a)[1]);
+    const turn = turns[0], lift = lifts[0];
     if (turn < .002 && (lift < .0002 || raise === most)) {
       if (searched++ > 1 || !outline.search(inside, .002)) break;
       continue;
