@@ -67,7 +67,7 @@ function looseArms(vary, share, push, breath) {
     const drift = (k, size, slowest, quickest) => share * size * vary(channel + k, slowest, quickest);
     arms[name] = {
       ['shoulder_' + side]: { raise: drift(0, .9, .04, .7) + drift(1, .25, .7, 1.4), abduct: drift(2, .45, .05, .8)
-        - 1.5 * share - share * sign * 110 * push + 220 * breath.chest, twist: drift(3, 1.6, .04, .4) },
+        - 1.5 * share - share * sign * 110 * push + share * 220 * breath.chest, twist: drift(3, 1.6, .04, .4) },
       ['elbow_' + side]: { flex: drift(4, 1.8, .04, .8) },
       ['wrist_' + side]: { flex: drift(5, 2.2, .05, .8), twist: drift(6, 1.6, .04, .4) },
     };
