@@ -1,0 +1,41 @@
+// How a cloth folds over a bent arm. Lengths are in metres.
+//
+// wave   spacing of the folds along the threads where they leave the crook
+// grow   how much wider they lie apart for each metre along the arm
+// depth  height of the deepest fold above the mean surface
+// sharp  0 rolls as a wave, 1 folds to a crease, below 0 swells between seams
+// cross  share of a second set of folds, which breaks the first into diamonds
+// wander irregularity of their course and height
+// reach  distance along the arm over which they die out
+// round  how far round the arm they run, from the crook at 0 to the back at 1
+// fan    how much they spread from the crook towards the back
+// skew   metres they climb the arm for each radian round it, the second set the
+//        other way
+// stiff  resistance to bending, and swell the length a buckle may take up
+// point  how far the tip of the elbow stands out, taut how straight the cloth
+//        runs to it
+const fold = values => ({ wave: .04, grow: .3, depth: .009, sharp: .3, cross: 0, wander: .3, reach: .1, round: .6, fan: .1, skew: 0,
+  stiff: .008, swell: .6, point: .16, taut: .4, slack: .03, gap: .0014, ...values });
+
+const shirting = fold({ wave: .027, grow: .12, depth: .0115, sharp: .9, cross: .5, wander: .8, reach: .17, round: .80, fan: .12, skew: .008,
+  stiff: .0010, swell: 1.2, point: .27, taut: 1, slack: .10, gap: .0010 });
+const knit = fold({ wave: .105, grow: .1, depth: .013, sharp: 0, wander: .25, reach: .11, round: .66, fan: .1,
+  stiff: .055, swell: .15, point: .22, taut: .7, slack: .02 });
+const suiting = fold({ wave: .058, grow: .3, depth: .0170, sharp: .5, wander: .25, reach: .085, round: .72, fan: .3, skew: .010,
+  stiff: .012, swell: .4, point: .20, taut: .85, slack: .03 });
+const melton = fold({ wave: .150, grow: 0, depth: .026, sharp: 0, wander: .10, reach: .12, round: .74, fan: .2,
+  stiff: .06, swell: .25, point: .06, taut: .1, slack: .02, gap: .002 });
+const quilt = fold({ wave: .060, grow: 0, depth: .0140, sharp: -1, wander: .12, reach: 1, round: 1.4, fan: 0,
+  stiff: .012, swell: .5, point: 0, taut: 0, slack: 0, gap: .002 });
+const leather = fold({ wave: .050, grow: .2, depth: .0165, sharp: 1, cross: .7, wander: .55, reach: .11, round: .74, fan: .2, skew: .020,
+  stiff: .003, swell: .6, point: .24, taut: 1, slack: .04 });
+const denim = fold({ wave: .040, grow: .1, depth: .0125, sharp: .75, cross: 1, wander: .3, reach: .12, round: .70, fan: .0, skew: .024,
+  stiff: .0020, swell: 1, point: .24, taut: .9, slack: .05 });
+
+const fabrics = {
+  oxford: shirting, crepe: shirting, satin: shirting, linen: shirting, cotton: { ...knit, wave: .085 }, pique: knit,
+  knit, rib: { ...knit, wave: .075, depth: .009 }, wool: knit, cashmere: { ...knit, wave: .090, depth: .014 }, fleece: knit,
+  hopsack: suiting, tweed: suiting, twill: suiting, canvas: { ...denim, wave: .055, depth: .016 }, melton, denim, leather,
+  nylon: { ...shirting, wave: .030, sharp: .6 },
+};
+export const sleeveFabric = ({ weave, slot }) => slot === 'outerwear' && weave === 'nylon' ? quilt : fabrics[weave] ?? fold();

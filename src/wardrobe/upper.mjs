@@ -10,6 +10,7 @@ import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
 import { elbowDrape, elbowFit, sleeveProfile } from './elbow-fit.mjs';
 import { posedLayer, posedPatch } from './posed-patch.mjs';
+import { sleeveFabric } from './sleeve-fabric.mjs';
 import { shoulderFit } from './shoulder-fit.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
 import { sew } from './notions.mjs';
@@ -87,16 +88,16 @@ export function upper(spec) {
       let sleeves = motionPanels(figure).slice(firstPanel).filter(p => p.kind === 'sleeve');
       let draped = false;
       const release = () => {
+        for (const layer of layers.values()) layer.release();
         for (const arm of arms) arm.release();
         web.release();
-        for (const layer of layers.values()) layer.release();
       };
       return {
         update() {
           if (sleeves) {
             if (sleeves.length && watches.size) fitCuffs(figure, sleeves);
             const layer = mesh => {
-              if (!layers.has(mesh)) layers.set(mesh, { fits: [], ...posedLayer(mesh, posedPatch(mesh)) });
+              if (!layers.has(mesh)) layers.set(mesh, posedLayer(mesh, posedPatch(mesh)));
               return layers.get(mesh);
             };
             const [fine, coarse] = levels, { geometry } = coarse.body, on = mesh => mesh && { mesh, surface: layer(mesh).surface };
@@ -106,13 +107,12 @@ export function upper(spec) {
             const drapes = {};
             for (const arm of motion) {
               const { mesh } = levels[0], profile = sleeveProfile(mesh, mesh.geometry.attributes.position.array, arm);
-              if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile);
+              if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile, sleeveFabric(spec));
             }
             for (const panel of sleeves) {
-              const { fits, surface } = layer(panel.mesh);
-              panel.data = elbowFit(panel, surface, drapes);
+              layer(panel.mesh);
+              panel.data = elbowFit(panel, drapes);
               arms.push(...panel.data);
-              fits.push(...panel.data);
             }
             sleeves = null;
           }
@@ -126,8 +126,8 @@ export function upper(spec) {
           draped = true;
           for (const fit of fits) fit.afterPose(state);
           web.hang();
-          for (const arm of arms) arm.press(true);
-          for (const [mesh, { fits, shade }] of layers) shade([...web.moved(mesh), ...fits.flatMap(arm => arm.moved ?? [])]);
+          for (const arm of arms) arm.hang();
+          for (const [mesh, { shade }] of layers) shade(web.moved(mesh));
         },
         dispose() { for (const undo of restore.reverse()) undo(); },
       };
