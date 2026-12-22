@@ -448,7 +448,7 @@ def fibre_material(name, rgb):
         hair.model, hair.parametrization = 'CHIANG', 'COLOR'
         hair.inputs['Roughness'].default_value = .26
         hair.inputs['Radial Roughness'].default_value = .42
-        hair.inputs['Coat'].default_value = 02
+        hair.inputs['Coat'].default_value = .12
         hair.inputs['IOR'].default_value = 1.55
         hair.inputs['Random Roughness'].default_value = .22
         link(info.outputs['Random'], hair.inputs['Random'])
