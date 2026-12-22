@@ -166,11 +166,18 @@ function closest(a, da, b, db, out) {
   return out;
 }
 
+// The direction across two bones, and the sine of the angle between them.
+function across(a, b, out) {
+  const sine = out.crossVectors(a, b).length() / Math.sqrt(a.lengthSq() * b.lengthSq());
+  out.normalize();
+  return sine;
+}
+
 // Parts of the left and the right arm that can meet. Those of one group cross
 // on the same side, as a hand follows its forearm. The last number is the group.
 const pairs = [['lower', 'lower', 0], ['lower', 'hand', 0], ['hand', 'lower', 0], ['hand', 'hand', 0],
   ['lower', 'upper', 1], ['hand', 'upper', 1], ['upper', 'lower', 2], ['upper', 'hand', 2]];
-const undecided = () => [0, 0, 0];
+const undecided = () => [null, null, null];
 const ends = (out, pose, part) => part === 'upper' ? [pose.shoulder, out.elbow] : part === 'lower' ? [out.elbow, out.wrist]
   : [out.wrist, v().addVectors(out.wrist, pose.tips[0])];
 // A hand is flat: as thick as its radius, but wide across the knuckles.
@@ -269,7 +276,9 @@ function createCrew(skeleton, options) {
   }
 
   // Rows [depth, eight slopes] for everything that is too close, given the
-  // detours of both arms. `order` tells which arm passes in front, if known.
+  // detours of both arms. `order` has for each group of parts the direction in
+  // which the left arm passes the right one, if known. With `order.loose` only
+  // parts that really cross are held to it.
   function contacts({ axes, outline, arms }, detour, order, report) {
     const h = 1e-4, change = [0, 0, 0, 0];
     arms.forEach((pose, i) => {
@@ -311,15 +320,15 @@ function createCrew(skeleton, options) {
       const c = closest(a, da.subVectors(a1, a), b, db.subVectors(b1, b), near), { s, t, inside, gap } = c;
       const thick = outline.scale * (girth(body.radii.l, x, s) + girth(body.radii.r, y, t)) + air;
       let distance = gap.length();
-      if (inside) {
+      if (inside && across(da, db, n) > .02) {
         // Two bones that cross can be pulled apart in two ways only.
-        n.crossVectors(da, db).normalize();
-        if (side ? side * n.dot(axes.z) < 0 : n.dot(gap) < 0) n.negate();
+        const along = side ? n.dot(side) : 0;
+        if (Math.abs(along) > .3 ? along < 0 : n.dot(gap) < 0) n.negate();
         distance = gap.dot(n);
       } else {
         n.copy(gap).normalize();
         // Past the end of a bone, but on the wrong side of the other arm.
-        if (side && side * n.dot(axes.z) < -.6) { n.negate(); distance = -distance; }
+        if (side && !order.loose && n.dot(side) < -.6) { n.negate(); distance = -distance; }
       }
       const need = thick + spread(l, x, n) + spread(rr, y, n);
       if (need - distance <= -.02) continue;
@@ -332,20 +341,24 @@ function createCrew(skeleton, options) {
     }
   }
 
-  // Which arm is in front where the bones cross, seen from the front.
-  // Positive for the left. 0 where they do not cross.
-  function crossing(moment, group) {
-    let sum = 0;
-    for (const [x, y, own] of pairs) if (own === group) sum += passage(moment, x, y);
+  // How far the left arm passes the right one in the direction `front`, in
+  // metres. 0 where they do not cross or are far apart. No fixed direction tells the sides apart
+  // while the forearms swing from hanging to folded or raised. So `front` turns
+  // with the bones from one moment to the next, starting from any side. Where
+  // the bones run into each other, a forearm belongs in front of an upper arm.
+  function crossing({ axes, arms }, group, front) {
+    let sum = 0, lead = true;
+    for (const [x, y, own] of pairs) {
+      if (own !== group) continue;
+      const [a, a1] = ends(arms[0], arms[0], x), [b, b1] = ends(arms[1], arms[1], y);
+      const { inside, gap } = closest(a, da.subVectors(a1, a), b, db.subVectors(b1, b), near), clear = across(da, db, n) > .1;
+      if (n.dot(front) < 0) n.negate();
+      if (clear && lead) front.copy(n);
+      const depth = gap.dot(n);
+      if (clear && inside && Math.abs(depth) < .2) sum += clamp(depth, -.1, .1) + .02 * [0, 1, -1][group] * n.dot(axes.z) || 1e-9;
+      lead = false;
+    }
     return sum;
-  }
-  function passage({ axes, arms }, x, y) {
-    const [a, a1] = ends(arms[0], arms[0], x), [b, b1] = ends(arms[1], arms[1], y);
-    const flat = u => v().copy(u).addScaledVector(axes.z, -u.dot(axes.z));
-    const c = closest(flat(a), flat(v().subVectors(a1, a)), flat(b), flat(v().subVectors(b1, b)), { r: v(), gap: v() });
-    if (!c.inside) return 0;
-    const f = a.clone().lerp(a1, c.s).sub(b.clone().lerp(b1, c.t)).dot(axes.z);
-    return f || 1e-9;
   }
 
   // Turn the bones to the detour. The hand keeps its direction in the world.
@@ -482,22 +495,33 @@ function followElbow(track, { count, dt, controls, w }) {
   return out;
 }
 
-// Decide for each crossing of the arms which one passes in front: the one
-// that is in front for most of it. Brief gaps do not end a crossing.
+// Decide for each crossing of the arms on which side one passes the other: the
+// side it is on for most of it. While any parts cross, a gap in the crossing of
+// others does not end theirs. Neither does a brief moment apart.
 function passes(crew, moments, dt) {
-  const order = moments.map(undecided);
-  for (let i = 0; i < order[0].length; i++) {
-    const depth = moments.map(m => crew.crossing(m, i));
-    let start = 0;
-    while (start < depth.length) {
-      if (!depth[start]) { start++; continue; }
-      let end = start, sum = 0;
-      for (let k = start; k < depth.length && (k - end) * dt < .2; k++) if (depth[k]) { sum += depth[k]; end = k; }
+  const order = moments.map(undecided), groups = order[0].map((_, i) => i), early = Math.round(.07 / dt), n = moments.length;
+  const crossed = moments.map(m => groups.some(i => crew.crossing(m, i, v())));
+  for (let start = 0; start < n; start++) {
+    if (!crossed[start]) continue;
+    let end = start;
+    for (let k = start; k < n && (k - end) * dt < .2; k++) if (crossed[k]) end = k;
+    for (const i of groups) {
+      const front = v(), fronts = [];
+      let sum = 0, from = 0, to = -1;
+      for (let k = start; k <= end; k++) {
+        const depth = crew.crossing(moments[k], i, front);
+        fronts.push(front.clone());
+        if (!depth) continue;
+        if (to < 0) from = k;
+        to = k;
+        sum += depth;
+      }
       // They part before they meet.
-      const early = Math.round(.07 / dt);
-      for (let k = Math.max(0, start - early); k <= Math.min(depth.length - 1, end + early); k++) order[k][i] ||= Math.sign(sum) || 1;
-      start = end + 1;
+      if (to >= 0) for (let k = Math.max(0, from - early); k <= Math.min(n - 1, to + early); k++) {
+        order[k][i] ??= fronts[clamp(k, from, to) - start].clone().multiplyScalar(Math.sign(sum) || 1);
+      }
     }
+    start = end;
   }
   return order;
 }
@@ -548,7 +572,7 @@ function makeWay(crew, moments, order, { dt, controls, w }) {
     damping *= gain > 0 ? .4 : 5;
     if (gain >= 0 && gain < 1e-4 * best.cost) break;
   }
-  return best.x;
+  return best;
 }
 
 export function planArmMotion(skeleton, targets, { from = 0, to, pose, step = 1 / 30, ...options } = {}) {
@@ -584,7 +608,16 @@ export function planArmMotion(skeleton, targets, { from = 0, to, pose, step = 1 
     turns.push(last);
     moments.push(crew.snapshot(scene));
   }
-  const order = passes(crew, moments, dt), change = makeWay(crew, moments, order, { dt, controls, w });
+  const order = passes(crew, moments, dt);
+  let way = makeWay(crew, moments, order, { dt, controls, w });
+  // Not every choice of sides leaves a way through. If the arms still press
+  // into each other, others may.
+  for (const swap of [[2], [0], [0, 1]]) {
+    if (way.cost < .03 * (to - from)) break;
+    const other = makeWay(crew, moments, order.map(row => row.map((side, i) => side && swap.includes(i) ? side.clone().negate() : side)), { dt, controls, w });
+    if (other.cost < way.cost) way = other;
+  }
+  const change = way.x;
   for (const [b, turn, place] of saved) {
     b.quaternion.copy(turn);
     b.position.copy(place);
@@ -619,8 +652,9 @@ export function planArmMotion(skeleton, targets, { from = 0, to, pose, step = 1 
 // this moment with limited speed, so a step half as long moves half as far.
 export function createArmMotion(skeleton, options = {}) {
   const crew = createCrew(skeleton, options), state = { left: null, right: null };
-  let turns = null, order = undecided(), away = 0, seen = null;
+  let turns = null, chosen, fronts, away = 0, apart = 0, seen = null;
   const detour = new Float64Array(8), speed = new Float64Array(8);
+  forget();
 
   // A critically damped spring over dt, exact for a target that stands still.
   function chase(x, vel, goal, rate, dt) {
@@ -656,12 +690,12 @@ export function createArmMotion(skeleton, options = {}) {
     return state[g.side] = { angle, speed, circle: c };
   }
 
-  // The detour this moment asks for, starting from the present one.
-  function around(moment) {
+  // One detour that does for all these moments, starting from the present one.
+  function around(moments, order) {
     const look = x => {
       const fit = Array.from({ length: 8 }, (_, i) => Float64Array.from({ length: 9 }, (_, j) => i === j ? i % 4 ? 1 : elbowPrice ** 2 : 0));
       let cost = x.reduce((sum, y, i) => sum + fit[i][i] * y * y, 0);
-      crew.contacts(moment, x, order, (depth, slopes, free) => {
+      for (const moment of moments) crew.contacts(moment, x, order, (depth, slopes, free) => {
         if (depth <= 0) return;
         cost += firm * free * depth * depth;
         const goal = slopes.reduce((sum, y, j) => sum + y * x[j], -depth);
@@ -689,11 +723,9 @@ export function createArmMotion(skeleton, options = {}) {
   }
 
   // Where the arms will be when a detour that starts now has taken hold.
-  function foresee(moment, dt) {
-    const before = seen;
-    seen = moment;
+  function foresee(moment, before, dt, ahead) {
     if (!before || !dt) return moment;
-    const lead = .07 / dt;
+    const lead = ahead / dt;
     return { ...moment, arms: moment.arms.map((pose, i) => {
       const next = { ...pose };
       for (const key of ['shoulder', 'elbow', 'wrist']) next[key] = v().subVectors(pose[key], before.arms[i][key]).multiplyScalar(lead).add(pose[key]);
@@ -701,14 +733,28 @@ export function createArmMotion(skeleton, options = {}) {
     }) };
   }
 
+  function forget() {
+    chosen = [0, 0, 0];
+    fronts = chosen.map(() => v());
+  }
+
   function yieldTo(present, dt) {
-    const moment = foresee(present, dt);
-    for (let i = 0; i < order.length; i++) {
-      const depth = crew.crossing(moment, i);
-      order[i] = depth ? order[i] || Math.sign(depth) : 0;
+    const moment = foresee(present, seen, dt, .07), later = foresee(present, seen, dt, .12);
+    // A hand on its way out that has slid past the other arm is free.
+    const leaving = present.arms.some(({ weight }, i) => weight < seen?.arms[i].weight);
+    seen = present;
+    const depth = fronts.map((front, i) => crew.crossing(moment, i, front) || crew.crossing(later, i, front.clone()));
+    // The side stays chosen while any parts still cross.
+    apart = depth.some(Boolean) ? 0 : apart + dt;
+    if (apart > .2) forget();
+    else chosen = chosen.map((side, i) => side || Math.sign(depth[i]));
+    const order = fronts.map((front, i) => chosen[i] ? front.clone().multiplyScalar(chosen[i]) : null);
+    order.loose = leaving;
+    const goal = around([present, moment], order);
+    for (let i = 0; i < 8; i++) {
+      const far = i % 4 ? .2 : 1.2;
+      [detour[i], speed[i]] = chase(detour[i], speed[i], clamp(goal[i], -far, far), 40, dt);
     }
-    const goal = around(moment);
-    for (let i = 0; i < 8; i++) [detour[i], speed[i]] = chase(detour[i], speed[i], goal[i], 40, dt);
   }
 
   return {
@@ -718,7 +764,7 @@ export function createArmMotion(skeleton, options = {}) {
       const scene = crew.begin(targets), bends = {};
       for (const side of sides) if (!scene.goals.some(g => g.side === side)) state[side] = null;
       away = scene.goals.length ? 0 : away + dt;
-      if (away > 0) { detour.fill(0); speed.fill(0); order.fill(0); turns = seen = null; }
+      if (away > 0) { detour.fill(0); speed.fill(0); forget(); turns = seen = null; }
       for (const g of scene.goals) bends[g.side] = elbow(g, scene, dt).angle;
       turns = { ...turns, ...crew.reach(scene, bends, turns) };
       const moment = crew.snapshot(scene);
@@ -729,7 +775,7 @@ export function createArmMotion(skeleton, options = {}) {
     // Forget the motion so far, as after a cut.
     reset() {
       state.left = state.right = turns = seen = null;
-      order = undecided();
+      forget();
       detour.fill(0);
       speed.fill(0);
     },

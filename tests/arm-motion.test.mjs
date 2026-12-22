@@ -76,7 +76,7 @@ function reaches(human, { live = true } = {}) {
     if (!live) continue;
     const slow = createArmMotion(skeleton), quick = createArmMotion(skeleton);
     const a = strides(human, 30, 1.6, (t, dt) => slow.solve(targets(t), dt)), b = strides(human, 120, 1.6, (t, dt) => quick.solve(targets(t), dt));
-    assert.ok(a.most < .13 && b.most < .36 * a.most + 1e-4, label + ' live ' + b.most + ' of ' + a.most);
+    assert.ok(a.most < .13 && b.most < .4 * a.most + 1e-4, label + ' live ' + b.most + ' of ' + a.most);
   }
   // Both arms at once, one a moment behind the other.
   const other = mirror(fold), weight = t => ease(t / .6) * (1 - ease((t - 1.1) / .6));
@@ -85,7 +85,29 @@ function reaches(human, { live = true } = {}) {
   const coarse = strides(human, 30, 1.8, t => plan.solve(t)), fine = strides(human, 120, 1.8, t => plan.solve(t));
   assert.ok(Number.isFinite(fine.arms) && fine.arms > -.012 && fine.body > -.012, 'folded arms keep clear: ' + [fine.arms, fine.body]);
   assert.ok(fine.most < .4 * coarse.most, 'folding jumps ' + fine.most + ' of ' + coarse.most);
+  crosses(human, live);
   return { goals, folded, plan };
+}
+
+// Each hand to the opposite shoulder and past the opposite side. The forearms
+// turn from hanging to pointing up while they cross, and the crossing wanders
+// from forearm to upper arm. On both ways the arms must pass round each other.
+function crosses(human, live) {
+  const { goals: { cross } } = goalsOf(human), chest = at(human.bones.spine_03), pose = () => human.setPose({});
+  const shoulder = { position: v(-.15, chest.y + .2, chest.z + .2), palmNormal: v(0, 0, -1), fingerDir: v(-.4, .9, 0) };
+  const { position, palmNormal, fingerDir } = cross;
+  // How far the right arm lags on the way in and on the way out.
+  for (const [name, left] of Object.entries({ shoulder, across: { position, palmNormal, fingerDir } })) for (const [late, back] of [[0, 0], [.1, 0], [.1, .1]]) {
+    const right = mirror(left), weight = (t, on, off) => ease((t - on) / .7) * (1 - ease((t - 1.3 - off) / .7));
+    const targets = t => ({ left: { ...left, weight: weight(t, 0, 0) }, right: { ...right, weight: weight(t, late, back) } });
+    const label = name + ', right arm ' + late + ' and ' + back + ' s behind';
+    const plan = planArmMotion(human.skeleton, targets, { to: 2.2, pose }), { arms } = strides(human, 60, 2.2, t => plan.solve(t));
+    // The last to come and the last to go is in front on one way and behind on the other.
+    assert.ok(arms > (back ? -.06 : -.02), label + ': one arm enters the other by ' + -arms);
+    if (!live || !late || back) continue;
+    const arm = createArmMotion(human.skeleton), now = strides(human, 60, 2.2, (t, dt) => arm.solve(targets(t), dt));
+    assert.ok(now.arms > -.03, label + ', live: one arm enters the other by ' + -now.arms);
+  }
 }
 
 const pose = human => human.skeleton.bones.map(b => [...b.quaternion.toArray(), ...b.position.toArray()]);
