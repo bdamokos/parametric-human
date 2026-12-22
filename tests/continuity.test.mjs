@@ -22,9 +22,19 @@ const {
 } = new Proxy(solvers, { get: (all, name) => (covered.add(name), all[name]) });
 
 const human = assembleHuman(syntheticHuman()), { skeleton, bones } = human;
-const joints = ['pelvis', 'head', ...['l', 'r'].flatMap(s => ['upperarm_', 'lowerarm_', 'hand_', 'index_03_', 'thumb_03_', 'calf_', 'foot_', 'ball_'].map(name => name + s))];
+const joints = ['pelvis', 'head', ...['l', 'r'].flatMap(s => ['upperarm_', 'lowerarm_', 'hand_', 'middle_01_', 'index_03_', 'thumb_03_', 'thigh_', 'calf_', 'foot_', 'ball_'].map(name => name + s))];
 const body = () => Object.fromEntries(joints.map(name => [name, bones[name].getWorldPosition(new Vector3())]));
-const posed = place => t => (place(t), human.root.updateMatrixWorld(true), body());
+// How far limbs bend against each other, in degrees. A wrist that carries weight goes the furthest.
+const bends = [['upperarm_', 'lowerarm_', 'hand_', 150], ['lowerarm_', 'hand_', 'middle_01_', 95], ['thigh_', 'calf_', 'foot_', 155], ['calf_', 'foot_', 'ball_', 100]];
+function bendable(places) {
+  for (const side of ['l', 'r']) for (const [from, joint, to, most] of bends) {
+    const [p, q, r] = [from, joint, to].map(name => places[name + side]);
+    const angle = q.clone().sub(p).angleTo(r.clone().sub(q)) * 180 / Math.PI;
+    assert.ok(angle <= most, joint + side + ' bends ' + angle.toFixed(0) + ' degrees');
+  }
+  return places;
+}
+const posed = place => t => (place(t), human.root.updateMatrixWorld(true), bendable(body()));
 // Metres a second. A foot swings at 4 to 5, a hand in daily life stays below 3.
 // A hand on a thigh, a rail or a phone feels its way to the surface in a few
 // rounds, which leaves steps of up to two millimetres, less than it moves in a frame.
