@@ -201,4 +201,20 @@ for (const family of folder ? ['male', 'female'] : []) {
     const skirt = height('a_line_skirt');
     for (const bottom of ['jeans', 'chinos']) assert.ok(height(bottom) - skirt < .026, bottom + ' sits ' + (height(bottom) - skirt) + ' higher');
   });
+  // Arms that searched for the clothes anew in every frame flung the elbows out
+  // by 14 cm and hopped the hands 3 cm up and down again.
+  if (family === 'male') for (const [build, wardrobe, assistance] of [
+    ['athletic', ['hoodie', 'jeans'], 'thigh_push'], ['soft', ['peacoat', 'oxford_shirt', 'chinos'], 'armrest_push'],
+  ]) test(family + ' sits down with steady arms in ' + wardrobe.join(', '), () => {
+    const { skeleton, bones } = figure(build, wardrobe), plan = planSitToStand({ skeleton, direction: 'sit', assistance });
+    const frames = Array.from({ length: Math.floor(60 * plan.duration) + 1 }, (_, i) => {
+      evaluateSitToStandPose(skeleton, plan, i / 60);
+      return ['hand_l', 'hand_r', 'lowerarm_l', 'lowerarm_r', 'index_03_l', 'index_03_r'].map(name => at(bones[name]));
+    });
+    for (const [k, name] of ['left hand', 'right hand', 'left elbow', 'right elbow', 'left finger', 'right finger'].entries()) for (let i = 2; i < frames.length; i++) {
+      const [a, b, c] = [frames[i - 2][k], frames[i - 1][k], frames[i][k]];
+      const change = c.clone().sub(b).sub(b.clone().sub(a)).length();
+      assert.ok(change < .015, name + ' jumps by ' + (1e3 * change).toFixed(1) + ' mm at frame ' + i);
+    }
+  });
 }
