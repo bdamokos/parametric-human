@@ -46,7 +46,7 @@ for (const family of ['male', 'female']) {
       // should show above the welt, with room for a shadow between them.
       assert.equal(sample(0, .30 * height)[0].object.material, silk, 'exposed placket end');
       assert.equal(sample(0, .33 * height)[0].object, bib.object, 'V closes above the roll');
-      for (const x of [.106, .128]) {
+      for (const x of [.106, .122]) {
         const [square, ...behind] = sample(x, .588 * height);
         assert.ok(square.object === bib.object && square.object.geometry.attributes.color.getY(square.face.a) > .5,
           'hidden pocket square');
