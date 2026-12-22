@@ -639,7 +639,10 @@ export default {
       "planPropel",
       "samplePropelled",
       "propelPose",
-      "evaluatePropel"
+      "evaluatePropel",
+      "fitAid",
+      "planAided",
+      "evaluateAided"
     ],
     "./node": [
       "parseGLB",
@@ -666,6 +669,11 @@ export default {
       "readThing",
       "wheeledThings",
       "createWheeledThing"
+    ],
+    "./props/aids": [
+      "readAid",
+      "walkingAids",
+      "createAid"
     ],
     "./solvers/sit-to-stand": [
       "planSitToStand",

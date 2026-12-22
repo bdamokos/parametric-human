@@ -1,117 +1,12 @@
 // MIT code · CC0 1.0 procedural geometry. Light models for the records in
 // shared/wheeled.mjs, in metres, with wheels and forks that turn.
-import { BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, Float32BufferAttribute, Group, LatheGeometry,
-  Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, TubeGeometry, Vector2, Vector3 } from 'three';
+import { LatheGeometry, Vector2 } from 'three';
 import { readThing } from '../shared/wheeled.mjs';
+import { DETAIL, builder, dress, outline, v } from './parts.mjs';
 
 export { readThing, wheeledThings } from '../shared/wheeled.mjs';
 
-const v = (x, y, z) => new Vector3(x, y, z);
 const X = v(1, 0, 0), Y = v(0, 1, 0);
-const DETAIL = { film: { round: 24, tube: 14, bend: 10, spokes: true }, high: { round: 18, tube: 10, bend: 7, spokes: true },
-  low: { round: 9, tube: 6, bend: 4, spokes: false } };
-
-// Geometry gathers per material and becomes one mesh each.
-function builder(detail) {
-  const parts = {};
-  const put = (material, geometry) => {
-    (parts[material] ??= []).push(geometry.index ? geometry.toNonIndexed() : geometry);
-    return geometry;
-  };
-  const d = {
-    put, detail,
-    // A tube through points, its corners rounded to `fillet`.
-    tube(material, points, r, { fillet = .05, closed = false } = {}) {
-      const list = points.map(p => p.isVector3 ? p : v(...p)), path = [];
-      list.forEach((p, i) => {
-        const a = list[i - 1], b = list[i + 1];
-        if (!a || !b) return path.push(p);
-        const f = Math.min(fillet, p.distanceTo(a) * .45, p.distanceTo(b) * .45);
-        const from = p.clone().lerp(a, f / p.distanceTo(a)), to = p.clone().lerp(b, f / p.distanceTo(b));
-        for (let k = 0; k <= detail.bend; k++) {
-          const t = k / detail.bend;
-          path.push(from.clone().lerp(p, t).lerp(p.clone().lerp(to, t), t));
-        }
-      });
-      const curve = new CatmullRomCurve3(path, closed, 'centripetal');
-      put(material, new TubeGeometry(curve, Math.max(2, path.length * 2), r, detail.tube, closed));
-      if (!closed) for (const p of [path[0], path.at(-1)]) d.ball(material, p, r);
-    },
-    rod(material, a, b, r, r2 = r) {
-      const from = v(...a), to = v(...b), g = new CylinderGeometry(r2, r, from.distanceTo(to), detail.tube);
-      g.applyQuaternion(new Quaternion().setFromUnitVectors(Y, to.clone().sub(from).normalize()));
-      const c = from.lerp(to, .5);
-      put(material, g.translate(c.x, c.y, c.z));
-    },
-    ball(material, p, r, squash = [1, 1, 1]) {
-      const g = new SphereGeometry(r, detail.tube, Math.ceil(detail.tube / 2)).scale(...squash);
-      put(material, g.translate(p.x, p.y, p.z));
-    },
-    // Turned about the X axis: [distance from the middle plane, radius] pairs.
-    lathe(material, profile, centre = [0, 0, 0], round = 2 * detail.round) {
-      const g = new LatheGeometry(profile.map(([x, r]) => new Vector2(r, x)), round).rotateZ(-Math.PI / 2);
-      put(material, g.translate(...centre));
-    },
-    // Skin over rings of equal length. Faces look outwards when the rings run
-    // anticlockwise seen from the end.
-    loft(material, rings, { close = true, both = false } = {}) {
-      const p = [], n = rings[0].length, last = close ? n : n - 1;
-      for (let i = 1; i < rings.length; i++) for (let j = 0; j < last; j++) {
-        const k = (j + 1) % n, quad = [rings[i - 1][j], rings[i - 1][k], rings[i][k], rings[i][j]];
-        for (const m of [0, 1, 2, 0, 2, 3]) p.push(quad[m].x, quad[m].y, quad[m].z);
-        if (both) for (const m of [0, 2, 1, 0, 3, 2]) p.push(quad[m].x, quad[m].y, quad[m].z);
-      }
-      const g = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(p, 3));
-      smoothNormals(g);
-      put(material, g);
-    },
-    group(materials, name) {
-      const group = new Group();
-      group.name = name;
-      for (const [key, list] of Object.entries(parts)) {
-        const count = list.reduce((sum, g) => sum + g.attributes.position.count, 0), g = new BufferGeometry();
-        for (const key of ['position', 'normal']) {
-          const data = new Float32Array(count * 3);
-          let at = 0;
-          for (const part of list) { data.set(part.attributes[key].array, at); at += part.attributes[key].array.length; }
-          g.setAttribute(key, new Float32BufferAttribute(data, 3));
-        }
-        list.forEach(part => part.dispose());
-        const mesh = new Mesh(g, materials[key]);
-        mesh.name = name + '_' + key;
-        mesh.castShadow = mesh.receiveShadow = true;
-        group.add(mesh);
-      }
-      return group;
-    },
-  };
-  return d;
-}
-
-// Average the normals of coincident corners that turn by less than 50°.
-function smoothNormals(g) {
-  g.computeVertexNormals();
-  const p = g.attributes.position, n = g.attributes.normal, seen = new Map(), key = i => [p.getX(i), p.getY(i), p.getZ(i)].map(x => Math.round(x * 1e4)).join();
-  for (let i = 0; i < p.count; i++) { const k = key(i); if (!seen.has(k)) seen.set(k, []); seen.get(k).push(v().fromBufferAttribute(n, i)); }
-  const own = v(), sum = v();
-  for (let i = 0; i < p.count; i++) {
-    own.fromBufferAttribute(n, i); sum.set(0, 0, 0);
-    for (const m of seen.get(key(i))) if (m.dot(own) > .64) sum.add(m);
-    sum.normalize(); n.setXYZ(i, sum.x, sum.y, sum.z);
-  }
-}
-
-// A flat rounded outline: superellipse of half sizes a and b.
-const outline = (count, a, b, power, place) => Array.from({ length: count }, (_, i) => {
-  const t = -2 * Math.PI * i / count, c = Math.cos(t), s = Math.sin(t), e = 2 / power;
-  return place(a * Math.sign(c) * Math.abs(c) ** e, b * Math.sign(s) * Math.abs(s) ** e);
-});
-
-const looks = {
-  frame: { color: '#2b2e33', roughness: .38, metalness: .55 }, metal: { color: '#b9bdc2', roughness: .3, metalness: .9 },
-  tyre: { color: '#1d1e20', roughness: .92 }, plastic: { color: '#26282c', roughness: .6 }, grip: { color: '#4a3527', roughness: .72 },
-  fabric: { color: '#55636b', roughness: .95 }, lining: { color: '#c9c2b4', roughness: .95 }, mark: { color: '#c8ccd0', roughness: .4 },
-};
 
 function wheel(detail, r, width, materials, name) {
   const b = builder(detail), w = width / 2, hub = Math.min(.028, .2 * r);
@@ -259,12 +154,7 @@ export function createWheeledThing(id, { quality = 'high', colors = {} } = {}) {
   const thing = readThing(id), detail = DETAIL[quality], name = thing.model;
   if (!detail) throw RangeError('Unknown quality ' + quality);
   if (!name) throw RangeError('This thing has no light model');
-  const materials = {};
-  for (const [key, look] of Object.entries(looks)) {
-    materials[key] = new MeshStandardMaterial({ ...look, color: new Color(colors[key] ?? look.color) });
-    materials[key].name = 'Thing_' + key;
-  }
-  const b = builder(detail);
+  const materials = dress(colors), b = builder(detail);
   if (name === 'rollator') rollatorFrame(b, thing);
   else { chassis(b, thing); if (name === 'pram') carrycot(b); else childSeat(b, thing); }
   const root = b.group(materials, name), turning = {}, { fixed, casters } = thing;

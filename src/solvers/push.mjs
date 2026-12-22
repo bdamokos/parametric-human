@@ -41,7 +41,7 @@ function placeThing({ thing, route, read, lie, trails, tip }, t, from = 0, tippe
 // Hand round a handle, in the frame of the thing. A grip lies aslant in the
 // palm, more so the lower it is. A bar leaves the angle round it free, so the
 // hand goes where the wrist suits the forearm that arrives.
-function gripFrame({ handles }, hold, side, forearm, palm) {
+export function gripFrame({ handles }, hold, side, forearm, palm) {
   const k = sign(side), dip = Math.atan2(-forearm.y, forearm.z), slant = clamp(24 * degree + .5 * dip, .3, 1.1);
   const dir = new Vector3(-.10 * k, -Math.sin(slant), Math.cos(slant)), normal = new Vector3(-.94 * k, -.34, 0);
   if (handles.type === 'bar') {
@@ -121,7 +121,7 @@ function poseTrunk(rig, body, object, lean, look, crouch) {
 
 // The arms start from collarbones at rest, whatever the frame before did.
 const collars = new WeakMap();
-function relaxCollars(skeleton) {
+export function relaxCollars(skeleton) {
   if (!collars.has(skeleton)) {
     const turned = b => new Quaternion().setFromRotationMatrix(skeleton.boneInverses[skeleton.bones.indexOf(b)].clone().invert());
     collars.set(skeleton, ['clavicle_l', 'clavicle_r'].map(name => {

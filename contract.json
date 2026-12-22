@@ -638,7 +638,10 @@
       "planPropel",
       "samplePropelled",
       "propelPose",
-      "evaluatePropel"
+      "evaluatePropel",
+      "fitAid",
+      "planAided",
+      "evaluateAided"
     ],
     "./node": [
       "parseGLB",
@@ -665,6 +668,11 @@
       "readThing",
       "wheeledThings",
       "createWheeledThing"
+    ],
+    "./props/aids": [
+      "readAid",
+      "walkingAids",
+      "createAid"
     ],
     "./solvers/sit-to-stand": [
       "planSitToStand",

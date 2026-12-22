@@ -84,13 +84,14 @@ function rig(skeleton) {
 }
 
 function request(arm, target) {
-  const { position, quaternion, palmNormal, fingerDir, grasp, elbowPole, swivelBias = 0 } = target;
+  const { position, quaternion, palmNormal, fingerDir, grasp, elbowPole, swivelBias = 0, shrug = 0 } = target;
   if (!position?.isVector3 || !Number.isFinite(position.lengthSq()))
     throw new TypeError('Expected finite Vector3 target.position');
   if (elbowPole != null && (!elbowPole.isVector3 || !Number.isFinite(elbowPole.lengthSq())))
     throw new TypeError('Expected finite world-space Vector3 elbowPole');
   if (!Number.isFinite(swivelBias) || (elbowPole && swivelBias !== 0))
     throw new TypeError('Use either elbowPole or a finite swivelBias in radians');
+  if (!Number.isFinite(shrug)) throw new TypeError('Expected a finite shrug in radians');
   let dir, normal, desired;
   if (quaternion) {
     if (!quaternion.isQuaternion || !(quaternion.lengthSq() > 0) || !Number.isFinite(quaternion.lengthSq()))
@@ -105,7 +106,7 @@ function request(arm, target) {
       throw new TypeError('Expected nonparallel palmNormal and fingerDir');
     desired = frame(dir, normal).multiply(arm.palmOffset);
   }
-  return { arm, position: position.clone(), desired, dir, normal, elbowPole, swivelBias,
+  return { arm, position: position.clone(), desired, dir, normal, elbowPole, swivelBias, shrug,
     grasp: grasp == null ? null : shape(grasp) };
 }
 
@@ -191,7 +192,7 @@ function collar(g, axes, measured) {
   // The collar is only one part of scapular movement. Ease into the
   // rhythm above 30°, with a hard stop on the clavicle's own travel.
   const raised = Math.max(0, elevation - 30 * rad);
-  g.lift = Math.min(34 * rad, raised * .32 * smoothstep(raised, 0, 20 * rad));
+  g.lift = Math.min(34 * rad, raised * .32 * smoothstep(raised, 0, 20 * rad) + g.shrug);
   const across = smoothstep(-sign * reach.dot(x) / length, .22, .85);
   g.glide = clamp((.46 + .25 * across) * reach.dot(z) / length, -.32, .48);
   const rot = turn(y, -sign * g.glide).multiply(turn(z, sign * g.lift));
