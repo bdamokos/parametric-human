@@ -112,7 +112,7 @@ const trucker = coat({
 });
 
 const bomber = coat({
-  color: '#536753', trim: '#293c36', weave: 'satin', ease: .013, padding: .004, neck: -.019,
+  color: '#536753', trim: '#293c36', weave: 'satin', ribbed: true, ease: .013, padding: .004, neck: -.019,
   cut: (x, y, d) => .014 * waist(x, y) + .012 * smoothstep(x, .17, .24) * smoothstep(d, .036, .095),
   decorate({ strip, zip, stud, reverse, main, trim, dark }, ctx) {
     const { figure, belt, shoulder, neck } = ctx;
@@ -200,7 +200,7 @@ function quilting(x, y) {
 const chamber = h => 1 - Math.cos((h - .04) * Math.PI / .08) ** 4;
 
 const puffer = coat({
-  color: '#8d4731', trim: '#2c2d2e', weave: 'nylon', ease: .016, padding: .013, neck: .012,
+  color: '#8d4731', trim: '#2c2d2e', weave: 'nylon', ribbed: true, ease: .016, padding: .013, neck: .012,
   yoke(p, { shoulder, neck, belt }) {
     return quilting(.18 * Math.abs(p.x) / shoulder.x, .47 * (p.y - belt) / (neck.y - belt)) - .36;
   },

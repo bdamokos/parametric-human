@@ -202,7 +202,7 @@ function blendSkin(from, to, t) {
 }
 
 export function sleevePattern({ figure, body, side, spec, level, simple, rim, vertex, indices }) {
-  const { long, sleeve = .74, ease = .010, slot, weave } = spec;
+  const { long, sleeve = .74, ease = .010, slot, weave, ribbed } = spec;
   const fine = !simple && !level;
   const arm = armLine(figure, side, spec), press = long && elbowRelief(spec, arm.cuff);
   const { elbow, sign, upper, upperLength: length } = arm;
@@ -230,6 +230,7 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
   // crease across the crook, with no abrupt change in grain at the joint.
   const shaped = suit || fineKnit || weave === 'crepe';
   const opening = line(end).r + (.006 + .52 * ease) * (stiff ? 1.06 : soft ? .68 : .81);
+  const wrist = line(end).r + (jacket ? .0075 : .0042) + (level ? .0013 : 0);
   const circumference = n => Array.from({ length: n }, (_, j) => {
     const a = 2 * PI * j / n;
     return { x: cos(a), z: sin(a), j };
@@ -265,8 +266,10 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
     // inward facing still has to clear the full biceps on rotation.
     const tuck = fitted && !long ? .0038 * smoothstep(d, .022, .051) : 0;
     const middle = line(t), cut = lerp(middle.r + room - taper, opening, .69 * fall + .31 * fall * fall) - tuck;
+    // A ribbed cuff hugs the wrist and gathers the sleeve above it.
+    const snug = ribbed ? smoothstep(-d, -band - .020, -band + .002) : 0;
     // The turned hem of a short sleeve lies right against the biceps.
-    const radius = long ? cut : max(cut, middle.reach + (level ? .0065 : .004));
+    const radius = long ? lerp(cut, min(cut, wrist), snug) : max(cut, middle.reach + (level ? .0065 : .004));
     return ({ x, z, j }) => {
       const angle = long ? elbowTurn(t, end, z, jacket && !thick, innerSpan) : 0;
       arm.frame(angle, along, across, front);
