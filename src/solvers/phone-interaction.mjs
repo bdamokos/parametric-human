@@ -118,8 +118,8 @@ export function samplePhoneGesture(
       const beat = t * (both ? 2.45 : 3.25) + (side === hand ? 0 : 0.5);
       const k = Math.floor(beat),
         f = frac(beat);
-      const key = i => 0.5 + signOf(side) * ((both ? 0.22 : 0.1) + 0.09 * Math.sin(i * 2.4));
-      const row = i => 0.74 + 0.055 * Math.cos(i * 3.7);
+      const key = i => 0.5 + signOf(side) * (both ? 0.2 + 0.075 * Math.sin(i * 2.4) : 0.1 + 0.09 * Math.sin(i * 2.4));
+      const row = i => 0.73 + 0.045 * Math.cos(i * 3.7);
       const slide = smoothstep(f, 0.16, 0.86);
       taps[side] = {
         beat,
@@ -442,8 +442,15 @@ function keyboardTargets(plan, keys, text) {
     const index = stride * Math.floor(tap.beat) - (side === active ? 0 : 1);
     const key = i =>
       keys.find(k => k.label === sequence[((i % sequence.length) + sequence.length) % sequence.length].toLowerCase());
-    const from = key(index),
-      to = key(index + stride);
+    // A thumb presses the part of a key that lies closest to where it works
+    // with ease. A pointing finger goes for the middle.
+    const ease = 0.5 + signOf(side) * (both ? 0.2 : 0.14), part = 0.38;
+    const aim = ({ u, v, width, height }) => pointing ? { u, v } : {
+      u: u + clamp(ease - u, -part * width, part * width),
+      v: v + clamp(0.75 - v, -part * height, part * height),
+    };
+    const from = aim(key(index)),
+      to = aim(key(index + stride));
     tap.u = MathUtils.lerp(from.u, to.u, tap.slide);
     tap.v = MathUtils.lerp(from.v, to.v, tap.slide);
   }

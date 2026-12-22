@@ -35,8 +35,8 @@ export const PHONE_HOLDS = {
   },
   // Two hands: each holds its own half, with the pads side by side along the back.
   pair: {
-    shared: true, narrow: 1.8,
-    dir: [0.19, 0.5, -0.59], palm: [-1.83, 0.94, 1.03], wrist: [0.82, -0.61, 0.15],
+    shared: true, narrow: 2.2,
+    dir: [0.19, 0.5, -0.59], palm: [-1.83, 0.94, 1.03], wrist: [0.74, -0.59, 0.15],
     spots: [['index.distal.pad', 'back', 0.71, 0.35], ['middle.distal.pad', 'back', 0.13, 0.71], ['ring.distal.pad', 'back', 0.28, 0.64], ['pinky.middle.radial', 'under', 0.25]],
     angles: { index: { mcp: 48, pip: 17, dip: 45 }, middle: { mcp: 48, pip: -8, dip: 7 }, ring: { mcp: 23, pip: -5, dip: 24 }, pinky: { mcp: 52, pip: 56, dip: 22, spread: 10 } },
     thumb: [33, 8, 15, 20, -5],

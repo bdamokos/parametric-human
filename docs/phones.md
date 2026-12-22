@@ -80,7 +80,7 @@ renderer.render(scene, camera);
 
 `send(text, from)` appends an incoming (`them`) or outgoing (`me`, the default) bubble, clears the draft and redraws immediately. Messages stay local. For seekable edits, pass a full `view: { app: 'messages', messages, draft }` on each frame. `set` persists changes and replaces each supplied field, including the style object. Colors accept CSS canvas colors. Numeric sizes use a 360 × 780 layout.
 
-The typing gesture loops over letters A–Z and spaces. A supplied `text` uses the index finger by default for full keyboard reach. Single-hand and index strokes run at 3.25 keys per second, alternating thumbs at 4.9. Explicit thumb methods work best with letters on the active thumb’s side. The exported `phoneKeyboard` contains normalized key centers and sizes. Key feedback requires a pad within 0.5 mm of the surface and a targeting error of at most 0.5 mm. A message supplied directly to `send` can contain punctuation and line breaks.
+The typing gesture loops over letters A–Z and spaces. A supplied `text` uses the index finger by default for full keyboard reach. Single-hand and index strokes run at 3.25 keys per second, alternating thumbs at 4.9. Explicit thumb methods work best with letters on the active thumb’s side. The exported `phoneKeyboard` contains normalized key centers and sizes. Thumbs press the part of a key that lies closest to their working area, and the index finger presses its centre. Key feedback requires a pad within 0.5 mm of the surface and at most 2 mm from its goal. A message supplied directly to `send` can contain punctuation and line breaks.
 
 ## Choose a screen
 

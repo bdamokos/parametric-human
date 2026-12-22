@@ -379,7 +379,9 @@ for (const family of ['female', 'male'])
       assert.equal(display.pressed.length, 1);
       const key = screen.keys.find(k => k.label === display.pressed[0]);
       const finger = Object.values(contacts).find(c => c.lift < 0.0005);
-      near(finger.pad, device.root.localToWorld(device.screenPoint(key.u, key.v)), 0.0005);
+      // The pad rests on the glass somewhere on that key.
+      near(finger.pad, device.root.localToWorld(device.screenPoint(finger.u, finger.v)), 0.0005);
+      assert.ok(Math.abs(finger.u - key.u) < 0.4 * key.width && Math.abs(finger.v - key.v) < 0.4 * key.height);
       assert.equal(display.draft.at(-1).toLowerCase(), key.label);
     }
     // A scripted phrase can span the full width of the keyboard.
