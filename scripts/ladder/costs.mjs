@@ -36,9 +36,9 @@ function measure(recipe, pins, look) {
 const tally = (human, level) => Object.values(count(human, level)).reduce(([d, v], row) => [d + row.draws, v + row.vertices], [0, 0]);
 
 const items = {};
-// Bags, jackets and shoes take their time from the cloth they touch, so each
-// of them is measured with a shirt and trousers.
-const settled = { cloth: 'woven', motion: 'settled' }, shirt = { wardrobe: ['oxford_shirt', 'jeans'] }, before = new Map();
+// Settling takes its time from the cloth that touches. So bags and jackets are
+// measured over a shirt and jeans, trousers over shoes, and shoes under a skirt.
+const settled = { cloth: 'woven', motion: 'settled' }, before = new Map(), over = { trim: ['oxford_shirt', 'jeans'], outerwear: ['oxford_shirt', 'jeans'], bottom: ['court_sneaker'], feet: ['pleated_skirt'] };
 function without(recipe) {
   const key = JSON.stringify(recipe);
   if (!before.has(key)) before.set(key, { near: measure(recipe, {}, human => tally(human, 0)), far: measure(recipe, {}, human => tally(human, 1)), idle: measure(recipe, settled, pose) });
@@ -49,7 +49,7 @@ for (const part of Object.keys(kinds)) {
   const [field, steps] = kinds[part];
   for (const id of library[field].ids()) {
     if (field === 'hair' && id === 'none') continue;
-    const worn = part === 'trim' || ['outerwear', 'feet'].includes(library[field].get(id).slots?.join()), bare = worn ? shirt : {}, { near, far, idle } = without(bare);
+    const worn = over[part] ?? over[library[field].get(id).slots?.join()], bare = worn ? { wardrobe: worn } : {}, { near, far, idle } = without(bare);
     const recipe = { ...bare, [field]: field === 'hair' ? id : [...bare[field] ?? [], id] }, less = (now, before) => now.map((v, i) => +(v - before[i]).toFixed(1));
     try {
       const rows = steps.map((step, i) => measure(recipe, { [part]: step }, human => [less(tally(human, 0), near), i ? null : less(tally(human, 1), far)]));

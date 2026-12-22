@@ -45,7 +45,7 @@ function capture(name, family, recipe, settings = {}) {
   const quality = study ? 'standard' : 'studio';
   const h = assembleHuman(bases[family], { quality, skinHex: clay, irisHex: study ? '#395644' : '#70958a',
     ...(study ? { detail: { textures: false } } : {}), ...recipe, pose }, { plugins });
-  const level = lod ?? h.detail.lod;
+  const level = lod ?? (h.detail.body === 'coarse' ? 1 : 0);
   h.setLOD(level);
   if (action) {
     action(h);
@@ -99,7 +99,7 @@ function capture(name, family, recipe, settings = {}) {
     meshes.push(surface);
   });
   const centre = typeof target === 'function' ? target(h).toArray() : target ?? [0, .89, 0];
-  const frame = { centre, meshes, quality: h.quality, orthographic: Boolean(study) || name.startsWith('age-'), az: 0, el: 3, height: 2, width: 650, pixels: 1440, ...camera };
+  const frame = { centre, meshes, orthographic: Boolean(study) || name.startsWith('age-'), az: 0, el: 3, height: 2, width: 650, pixels: 1440, ...camera };
   writeFileSync(join(out, name + '.json'), JSON.stringify(frame));
   h.dispose();
 }

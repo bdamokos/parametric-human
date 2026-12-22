@@ -25,21 +25,25 @@ const inputs = new Set(`base_weight base_color base_diffuse_roughness base_metal
 // path tracer needs the depth light travels. Radii are in metres. A mesh sets
 // its job with `material.userData.role`, and `film.surface` refines it.
 const { skin, eyes } = contract.asset.materials;
-const roles = { [skin]: 'skin', [eyes]: 'sclera', Human_iris: 'iris', Human_cornea: 'cornea', Human_waterline: 'tears',
-  Human_teeth: 'teeth', Human_tongue: 'mucosa', Human_throat: 'mucosa', Human_gums: 'mucosa' };
+const roles = { [skin]: 'skin', [eyes]: 'sclera', Human_sclera: 'sclera', Human_iris: 'iris', Human_cornea: 'cornea',
+  Human_waterline: 'tears', Human_tear: 'tears', Human_teeth: 'teeth', Human_tongue: 'mucosa', Human_throat: 'mucosa', Human_gums: 'mucosa' };
 const tissue = {
   // Red light travels about three times as far as green in skin and five
   // times as far as blue (Jensen et al. 2001). The coat is the oil on top.
-  skin: { specular_ior: 1.4, specular_weight: 1, subsurface_weight: 1, subsurface_radius: .0032, subsurface_radius_scale: [1, .36, .19],
-    coat_weight: .22, coat_roughness: .3, coat_ior: 1.44 },
-  sclera: { subsurface_weight: .7, subsurface_radius: .0021, subsurface_radius_scale: [1, .62, .5],
-    coat_weight: 1, coat_roughness: .03, coat_ior: 1.336 },
-  iris: { specular_weight: 0, base_diffuse_roughness: .4 },
-  // Clear tissue with a wet, optically smooth front.
-  cornea: { base_color: [1, 1, 1], transmission_weight: 1, specular_ior: 1.376, specular_roughness: .01 },
-  tears: { base_color: [1, 1, 1], transmission_weight: .85, specular_ior: 1.336, specular_roughness: .03, coat_weight: 0 },
-  teeth: { subsurface_weight: .7, subsurface_radius: .0016, subsurface_radius_scale: [1, .82, .62], coat_weight: .6, coat_roughness: .08 },
-  mucosa: { subsurface_weight: 1, subsurface_radius: .003, subsurface_radius_scale: [1, .3, .2], coat_weight: .7, coat_roughness: .14, coat_ior: 1.336 },
+  skin: () => ({ specular_ior: 1.4, specular_weight: 1, subsurface_weight: 1, subsurface_radius: .0032, subsurface_radius_scale: [1, .36, .19],
+    coat_weight: .22, coat_roughness: .3, coat_ior: 1.44 }),
+  // A white without a highlight of its own lies under a separate film of tears.
+  sclera: m => ({ subsurface_weight: .7, subsurface_radius: .0021, subsurface_radius_scale: [1, .62, .5],
+    ...(m.specularIntensity !== 0 && { coat_weight: 1, coat_roughness: .03, coat_ior: 1.336 }) }),
+  iris: () => ({ base_diffuse_roughness: .4 }),
+  // Clear tissue with a wet, optically smooth front. The shape of the surface
+  // is fitted to an index, so that comes from the material.
+  cornea: () => ({ base_color: [1, 1, 1], transmission_weight: 1, specular_roughness: .01, geometry_thin_walled: false }),
+  tears: m => ({ base_color: [1, 1, 1], transmission_weight: m.transmission || .85, specular_roughness: m.transmission ? .01 : .03,
+    coat_weight: 0, geometry_thin_walled: false }),
+  teeth: () => ({ subsurface_weight: .7, subsurface_radius: .0016, subsurface_radius_scale: [1, .82, .62], coat_weight: .6, coat_roughness: .08 }),
+  mucosa: m => ({ subsurface_weight: 1, subsurface_radius: .003, subsurface_radius_scale: [1, .3, .2],
+    coat_weight: m.clearcoat || .7, coat_roughness: m.clearcoat ? m.clearcoatRoughness : .14, coat_ior: 1.336 }),
 };
 
 // The finishes that accessories name in `material.userData.finish`. A tinted
@@ -321,7 +325,7 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     const cover = m.alphaMap ? texture(m.alphaMap, 'g', m.opacity) : m.map ? texture(m.map, 'a', m.opacity) : m.opacity;
     surface.geometry_opacity = seeThrough ? cover : 1;
     if (detailed) {
-      Object.assign(surface, tissue[role], finishes[finish]?.({ rgb: rgb(m.color ?? 1), opacity: m.transparent ? m.opacity : 1 }));
+      Object.assign(surface, tissue[role]?.(m), finishes[finish]?.({ rgb: rgb(m.color ?? 1), opacity: m.transparent ? m.opacity : 1 }));
       if (finish === 'screen') {
         // A lit display glows with its picture from under a glass coat.
         const lit = m.emissiveIntensity && (m.emissiveMap || m.emissive?.getHex());
@@ -347,7 +351,7 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     return materials.push(material) - 1;
   }
 
-  function describePart(mesh, material, triangles, film, name) {
+  function describePart(mesh, material, triangles, film, name, first) {
     const { geometry: g, matrixWorld } = mesh, { attributes } = g;
     if (!triangles.length) return;
     const place = matrixWorld.clone(), flipped = (place.determinant() < 0) !== (material.side === BackSide);
@@ -374,7 +378,7 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     // them. Anything solid shades the figure, whatever WebGL could afford.
     if (!mesh.castShadow && (material.transparent || material.transmission)) part.casts_shadow = false;
     if (detailed && film?.displacement) part.displacement = relief(film.displacement);
-    if (strands && film?.strands) {
+    if (strands && first && film?.strands) {
       const sets = typeof film.strands === 'function' ? film.strands(human) : film.strands;
       if (sets) part.strands = [sets].flat().map(set => strandSet(mesh, set, surface, triangles));
     }
@@ -397,18 +401,29 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     }
   }
 
-  root.traverseVisible(mesh => {
-    if (mesh.isLine || mesh.isPoints || mesh.isSprite) skipped.push({ name: mesh.name, reason: mesh.type + ' has no surface' });
-    if (!mesh.isMesh || !include(mesh)) return;
+  function describeMesh(mesh) {
     const { geometry: g, material, userData: { film } } = mesh, name = mesh.name || [material].flat()[0].name;
-    if (detailed && film?.hidden) return;
     const all = g.index?.array ?? Uint32Array.from({ length: g.attributes.position.count }, (_, i) => i);
     const { start, count } = g.drawRange, end = Math.min(all.length, start + count);
     const groups = Array.isArray(material) ? g.groups.map(group => [material[group.materialIndex], Math.max(start, group.start), Math.min(end, group.start + group.count)])
       : [[material, start, end]];
     for (const [k, [own, from, to]] of groups.entries()) {
-      if (own?.visible) describePart(mesh, own, all.subarray(from, to - (to - from) % 3), film, groups.length > 1 ? name + '/' + k : name);
+      if (own?.visible) describePart(mesh, own, all.subarray(from, to - (to - from) % 3), film, groups.length > 1 ? name + '/' + k : name, !k);
     }
+  }
+
+  const asked = new Set();
+  root.traverseVisible(mesh => {
+    if (mesh.isLine || mesh.isPoints || mesh.isSprite) skipped.push({ name: mesh.name, reason: mesh.type + ' has no surface' });
+    if (!mesh.isMesh || !include(mesh)) return;
+    const { film } = mesh.userData;
+    // Layers that only a renderer draws, such as those of an eye. They are not
+    // part of the scene, and several live meshes can name the same ones.
+    if (detailed && film?.meshes && !asked.has(film.meshes)) {
+      asked.add(film.meshes);
+      for (const part of typeof film.meshes === 'function' ? film.meshes(human) : film.meshes) describeMesh(part);
+    }
+    if (!detailed || !film?.hidden) describeMesh(mesh);
   });
 
   const joints = Object.fromEntries(Object.entries(human.bones ?? {}).map(([name, bone]) => [name, new Vector3().setFromMatrixPosition(bone.matrixWorld).toArray()]));

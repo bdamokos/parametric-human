@@ -1,6 +1,6 @@
-// How much work a figure may take. A level is a budget: milliseconds per
-// frame, or seconds per picture, at a height on screen. It buys steps for the
-// parts of a person, from cheap to rich, until the budget is used up.
+// How much work a figure may take. A named level always takes the same steps
+// for the parts of a person. A budget in milliseconds per frame, at a height
+// on screen, buys steps from cheap to rich until it is used up.
 import { contract } from './contract.mjs';
 import costs from './ladder-costs.mjs';
 import { positive } from './math.mjs';
@@ -9,7 +9,7 @@ import { positive } from './math.mjs';
 // the step before. The planner buys the most of this per millisecond.
 const gains = {
   body: [0, 10, 1, .5, .3], skin: [0, 6, 1], eyes: [0, 3, 1], hair: [0, 6, 1, 1],
-  cloth: [0, 4, 1], trim: [0, 1, .3], motion: [0, 2],
+  cloth: [0, 4, 1], trim: [0, 1, .3], motion: [0, 6],
 };
 const parts = new Map(Object.entries(contract.parts).map(([name, sizes]) => [name, {
   steps: Object.keys(sizes), sizes: Object.values(sizes), gains: gains[name], work: costs.work[name], levels: null,
@@ -81,16 +81,19 @@ function expected(recipe) {
 export function plan(level = 'live', { recipe, device = costs.device, ceiling = {}, work = expected(recipe) } = {}) {
   const asked = typeof level === 'string' ? { name: level } : { ...level }, { levels } = contract;
   const { name = asked.seconds === undefined ? 'live' : asked.seconds < 60 ? 'preview' : asked.seconds < 1800 ? 'still' : 'film', ms, seconds, pixels, device: own, ...pins } = asked;
+  // A budget alone may buy anything that WebGL draws.
+  const reachable = asked.name || ms === undefined ? name : 'preview';
   if (!Object.hasOwn(levels, name)) throw new RangeError(`Unknown level ${name}. Expected ${Object.keys(levels).join(', ')}`);
   if (ms !== undefined && seconds !== undefined) throw new RangeError('Give a budget in ms or in seconds, not both');
   const named = levels[name], budget = { pixels: positive(pixels ?? named.pixels, 'pixels') }, clock = own ?? device;
-  if (seconds !== undefined || ms === undefined && named.seconds) budget.seconds = positive(seconds ?? named.seconds, 'seconds');
-  else budget.ms = positive(ms ?? named.ms, 'ms');
+  if (ms !== undefined) budget.ms = positive(ms, 'ms');
+  else if (seconds ?? named.seconds) budget.seconds = positive(seconds ?? named.seconds, 'seconds');
   for (const part of Object.keys(pins)) step(part, pins[part]);
 
   const chosen = {}, skipped = [], top = {}, visible = 872.5 / budget.pixels;
   for (const [part, { steps, sizes, levels: reach }] of parts) {
-    let high = named.parts[part] ? step(part, named.parts[part]) : reach?.[name] ? step(part, reach[name]) : steps.length - 1;
+    const furthest = levels[reachable].parts[part] ?? reach?.[reachable];
+    let high = furthest ? step(part, furthest) : steps.length - 1;
     const limit = ceiling[part] && step(part, ceiling[part].step);
     if (limit < high) {
       skipped.push({ part, step: steps[high], reason: ceiling[part].reason });
@@ -110,7 +113,7 @@ export function plan(level = 'live', { recipe, device = costs.device, ceiling = 
   }
   const price = (part, steps = chosen) => timeOf(work(part, steps[part], !steps.body), clock, budget.pixels);
   const spend = steps => Object.keys(steps).reduce((sum, part) => sum + price(part, steps), 0);
-  if (budget.seconds) for (const part in top) chosen[part] = top[part];
+  if (!budget.ms) for (const part in top) chosen[part] = top[part];
   else for (;;) {
     const spent = spend(chosen);
     let best;
@@ -173,7 +176,7 @@ export function replan(level, figure, { parts: built }) {
 // What the figure takes as it stands: counted per part, and the time of its
 // last few poses. The time depends on the machine and on nothing else.
 export function costOf(figure, { poses = 5 } = {}) {
-  const work = count(figure, figure.level.parts.body === 'coarse' ? 1 : 0), entry = figure.state?.pose ?? {}, times = [];
+  const work = count(figure, figure.lod[0].some(mesh => mesh.visible) ? 0 : 1), entry = figure.state?.pose ?? {}, times = [];
   for (let i = 0; i < poses; i++) {
     const start = performance.now();
     figure.setPose(entry);

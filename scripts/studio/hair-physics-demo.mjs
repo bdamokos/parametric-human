@@ -54,7 +54,7 @@ function freeze(name, h, camera) {
     }
     meshes.push(surface);
   });
-  writeFileSync(join(out, name + '.json'), JSON.stringify({ meshes, quality: h.quality, el: 6, height: .8, width: 640, pixels: 720, ...camera }));
+  writeFileSync(join(out, name + '.json'), JSON.stringify({ meshes, el: 6, height: .8, width: 640, pixels: 720, ...camera }));
   console.log(name);
 }
 

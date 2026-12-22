@@ -70,7 +70,6 @@ export default {
   },
   "levels": {
     "crowd": {
-      "ms": 1,
       "pixels": 200,
       "parts": {
         "body": "coarse",
@@ -83,7 +82,6 @@ export default {
       }
     },
     "live": {
-      "ms": 8,
       "pixels": 1080,
       "parts": {
         "body": "round",
@@ -97,7 +95,7 @@ export default {
     },
     "preview": {
       "seconds": 4,
-      "pixels": 1080,
+      "pixels": 2160,
       "parts": {
         "body": "smooth",
         "skin": "layered",
@@ -110,7 +108,7 @@ export default {
     },
     "still": {
       "seconds": 300,
-      "pixels": 2160,
+      "pixels": 4320,
       "parts": {
         "body": "smooth",
         "skin": "layered",
@@ -123,7 +121,7 @@ export default {
     },
     "film": {
       "seconds": 3600,
-      "pixels": 4320,
+      "pixels": 8640,
       "parts": {
         "body": "displaced",
         "skin": "layered",

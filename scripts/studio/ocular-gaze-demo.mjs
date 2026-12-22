@@ -217,7 +217,7 @@ function freeze(name, h, camera, extra = []) {
     }
     meshes.push(surface);
   });
-  writeFileSync(join(out, name + '.json'), JSON.stringify({ meshes, quality: h.quality, el: 2, az: 0, width: 640, pixels: 640, ...camera }));
+  writeFileSync(join(out, name + '.json'), JSON.stringify({ meshes, el: 2, az: 0, width: 640, pixels: 640, ...camera }));
   console.log(name);
 }
 // A flat rectangle (and dot) in the render's Z-up frame.

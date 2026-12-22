@@ -23,9 +23,10 @@ test('a level depends on its arguments alone and keeps its budget', () => {
     for (const { reason } of plan.skipped) assert.ok(reason);
   }
   // What the budget leaves out is named, and a slower machine leaves out more.
-  const live = planLevel('live', { recipe: office }), { device } = { device: { draw: .03, vertex: .03, pixel: 6, hook: 4 } };
-  const slow = planLevel({ ms: 8, device }, { recipe: office });
-  assert.ok(rank(slow).every((step, i) => step <= rank(live)[i]) && slow.skipped.length > live.skipped.length);
+  const fast = planLevel({ ms: 8 }, { recipe: office }), slow = planLevel({ ms: 8, device: { draw: .03, vertex: .03, pixel: 6, hook: 4 } }, { recipe: office });
+  assert.ok(rank(slow).every((step, i) => step <= rank(fast)[i]) && slow.skipped.length > fast.skipped.length);
+  // A named level looks the same whatever people wear.
+  for (const name of Object.keys(contract.levels)) assert.deepEqual(planLevel(name, { recipe: office }).parts, contract.levels[name].parts);
 });
 
 test('detail smaller than half a pixel is never bought', () => {
@@ -100,7 +101,7 @@ for (const file of folder ? await readdir(folder) : []) {
       const length = key => { const [p, q] = key.split('|').map(s => s.split(',').map(Number)); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) / 1e6; };
       return [...seen].filter(([, n]) => n === 1).reduce((sum, [key]) => sum + length(key), 0);
     };
-    assert.ok(open(round) < open(full) * 1.02, `${open(round)} m open against ${open(full)} m`);
+    assert.ok(open(round) <= open(full) * 1.02, `${open(round)} m open against ${open(full)} m`);
     for (const human of [full, round, smooth]) human.dispose();
   });
 }

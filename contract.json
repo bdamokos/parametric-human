@@ -69,7 +69,6 @@
   },
   "levels": {
     "crowd": {
-      "ms": 1,
       "pixels": 200,
       "parts": {
         "body": "coarse",
@@ -82,7 +81,6 @@
       }
     },
     "live": {
-      "ms": 8,
       "pixels": 1080,
       "parts": {
         "body": "round",
@@ -96,7 +94,7 @@
     },
     "preview": {
       "seconds": 4,
-      "pixels": 1080,
+      "pixels": 2160,
       "parts": {
         "body": "smooth",
         "skin": "layered",
@@ -109,7 +107,7 @@
     },
     "still": {
       "seconds": 300,
-      "pixels": 2160,
+      "pixels": 4320,
       "parts": {
         "body": "smooth",
         "skin": "layered",
@@ -122,7 +120,7 @@
     },
     "film": {
       "seconds": 3600,
-      "pixels": 4320,
+      "pixels": 8640,
       "parts": {
         "body": "displaced",
         "skin": "layered",
