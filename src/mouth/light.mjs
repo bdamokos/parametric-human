@@ -17,7 +17,7 @@ float mouthLight() {
   float deep = max(back, 1.0) * max(back, 1.0);
   float across = 0.5 * (left / sqrt(left * left + deep) + right / sqrt(right * right + deep));
   float along = 0.5 * (top / sqrt(top * top + deep) + low / sqrt(low * low + deep));
-  return mix(1.0, max(0.0, across * along), smoothstep(1.0, 26.0, back));
+  return mix(1.0, max(0.0, across * along), smoothstep(3.0, 34.0, back));
 }`;
 
 export function lightMouth(figure, toMouth, levels) {
@@ -48,16 +48,16 @@ export function lightMouth(figure, toMouth, levels) {
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
           {
             float seen = mouthLight();
-            ${lining ? 'seen = mix(1.0, seen, smoothstep(-1.0, -5.0, vMouth.w));' : ''}
+            ${lining ? 'seen = mix(1.0, sqrt(seen), smoothstep(-1.0, -5.0, vMouth.w));' : ''}
             float direct = pow(seen, 0.8);
             // What the walls throw back is red.
             vec3 around = vec3(seen) + (1.0 - seen) * (seen * vec3(0.55, 0.12, 0.09) + vec3(0.08, 0.02, 0.016));
             reflectedLight.directDiffuse *= direct;
-            reflectedLight.directSpecular *= direct${lining ? ' * mix(1.0, 0.2, smoothstep(0.5, -5.0, vMouth.w))' : ''};
+            reflectedLight.directSpecular *= direct * ${lining ? 'mix(1.0, 0.1, smoothstep(5.0, -1.0, vMouth.w))' : 'seen'};
             reflectedLight.indirectDiffuse *= around;
             reflectedLight.indirectSpecular *= seen;
             #ifdef USE_CLEARCOAT
-              clearcoatSpecularDirect *= direct;
+              clearcoatSpecularDirect *= direct * ${lining ? '1.0' : 'seen'};
               clearcoatSpecularIndirect *= seen;
             #endif
           }`);

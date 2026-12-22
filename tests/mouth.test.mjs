@@ -6,7 +6,7 @@ import { Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { articulate, createTissueMotion, FACIAL_EMOTIONS, planFacialExpression, sampleFacialExpression, VISEMES } from 'parametric-human/solvers';
-import { band, body, depth, distance, named, seen, surface } from './support/mouth.mjs';
+import { band, body, depth, distance, named, seen, surface, through } from './support/mouth.mjs';
 
 test('fifteen speech shapes use contract targets and blend over an expression', () => {
   assert.equal(Object.keys(VISEMES).length, 15);
@@ -93,6 +93,18 @@ for (const file of files) {
         human.setPose(entry);
         const through = depth(band(human, -20, 12), surface(named(human, 'LOD0_teeth')));
         assert.ok(through < .5, through + ' mm in ' + JSON.stringify(entry));
+      }
+      human.dispose();
+    }
+  });
+
+  test(file + ' a wide mouth keeps its lining and gums behind the skin', async () => {
+    const base = await loadHuman(join(folder, file)), { expressions } = sampleFacialExpression(planFacialExpression('belly_laugh', 1), 1.6);
+    for (const recipe of [{}, { morphs: { face_narrow: 1 } }]) {
+      const human = assembleHuman(base, recipe);
+      for (const pose of [articulate({ I: 1 }), { morphs: { smile: 1 } }, { morphs: { expr_lip_stretch: 1 } }, { morphs: expressions }]) {
+        human.setPose(pose);
+        assert.equal(through(human), 0, JSON.stringify(pose));
       }
       human.dispose();
     }

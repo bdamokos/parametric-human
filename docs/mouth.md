@@ -118,11 +118,11 @@ After the weights are set, the runtime measures the lips of the posed figure at 
 | Contact | Median gap | Worst gap |
 | --- | --- | --- |
 | Lips in *p*, *b*, *m*, from three sides and at both levels of detail | Closed | Closed |
-| Lower lip to upper teeth in *f*, *v* | 0.02 mm | 0.29 mm |
-| Tongue to teeth, ridge or palate in *th*, *t*, *s*, *sh*, *ee* | 0.01 mm | 0.03 mm |
+| Lower lip to upper teeth in *f*, *v* | 0.04 mm | 0.30 mm |
+| Tongue to teeth, ridge or palate in *th*, *t*, *s*, *sh*, *ee* | 0.01 mm | 0.04 mm |
 | Tongue to palate in *k* and curled *r* | 0.12 mm | 0.12 mm |
 
-The lips enter the teeth by at most 0.19 mm and the tongue by at most 0.02 mm.
+The lips enter the teeth by at most 0.37 mm, in a wide *ee* at the corners. The tongue stays clear of them.
 
 `figure.mouth` reports the result of the last pose: `jaw` in radians, `opening` and `bite` in millimetres and `contact`, the number of tongue vertices that press against something.
 

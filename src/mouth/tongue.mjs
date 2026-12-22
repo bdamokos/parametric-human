@@ -16,7 +16,7 @@ const CHAIN = ['tongue_01', 'tongue_02', 'tongue_03', 'tongue_04'];
 // that share, the others are held to the skull. Articulation places follow Ladefoged and
 // Johnson, A Course in Phonetics.
 export const postures = {
-  dental: { path: [[60, -9], [42, -1], [25, -1.6], [10, -4.8], [-2.6, -3.2]], touch: [4, 2.2, 1.5] },
+  dental: { path: [[60, -9], [42, -1], [25, -1.6], [8, -4.6], [-5, -3.4]], touch: [4, 1.8, 1.5] },
   alveolar: { path: [[61, -9], [45, -2], [29, -2], [15, -1], [8, 5.6]], touch: [4, 0] },
   sibilant: { path: [[61, -9], [46, .5], [30.5, 4.6], [16.8, 8.4], [9.6, 5]], touch: [3, 1.1] },
   postalveolar: { path: [[62, -8.5], [47.5, 1.5], [32.5, 8], [20.5, 10.6], [12.6, 6.4]], touch: [3, 1.6] },
@@ -24,7 +24,7 @@ export const postures = {
   velar: { path: [[63, -5], [47, 8], [31.5, 3], [19, -2.6], [11.4, -4.6]], touch: [1, 0] },
   retroflex: { path: [[62, -9], [47.5, -1.5], [32, -1.6], [19.4, 4.2], [22.4, 14.4]], touch: [4, 0] },
   low: { path: [[63, -11], [48.5, -6.4], [31, -6.8], [17.2, -6.6], [9.4, -5.4]], free: 1 },
-  back: { path: [[65, -6], [51.5, 4.4], [35, .4], [21, -4.6], [13.2, -5.4]] },
+  back: { path: [[65, -6], [51.5, 4.4], [35, .4], [21, -4.6], [13.2, -5.4]], free: .6 },
   out: { path: [[54, -8], [33, -1.6], [11, -1.4], [-8, -3.4], [-18.5, -8.6]], free: .25 },
 };
 

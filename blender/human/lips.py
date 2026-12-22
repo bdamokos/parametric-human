@@ -263,13 +263,18 @@ def targets(ctx):
     # A smile stretches the lips flat over the teeth. The upper one turns thin
     # and the corners travel up and back.
     near = lip.near(14, 30)
+    # Beside the front teeth the arch curves back, and tight lips follow it.
+    side = smooth(.2, .75, abs(c.across))
+    lean = lip.near(30, 30)*(-2.4*lip.top-1.6*lip.low-(3.6*lip.top+4.6*lip.low)*side)
     for name, share in (('smile', 1), ('expr_smile_duchenne', 1), ('expr_smile_social_l', smooth(-.3, .5, c.across)),
                         ('expr_smile_social_r', smooth(.3, -.5, c.across))):
         move = lip.roll(zero, 24, 1, near*soft*share)
         move = lip.roll(move, 8, -1, near*soft*share)
         move = lip.meet(move)
-        move += lip.push(near*share, wide=.055)+lip.push(near*lip.top*share, forward=-2.4*lip.body(4))+lip.push(near*corner*share, forward=-1.6, up=1.5)
+        move += lip.push(near*share, wide=.055)+lip.push(near*corner*share, up=1.5)
+        move += lip.push(share, forward=lean)
         ctx.expression[name] += lip.full(move)
+    ctx.expression['expr_lip_stretch'] += lip.full(lip.push(1, forward=.45*lean))
 
     # Drawn together and forward, like the neck of a pouch. The jaw opens it.
     near, wide = lip.near(12, 34), lip.near(14, 46)
@@ -292,6 +297,8 @@ def targets(ctx):
     move += lip.push(lower*corner, up=1.8)
     move += lip.push(upper*lip.top*soft, forward=.6, up=2.6)
     move = lip.roll(move, -10, 1, upper*soft)
+    # Beside the bite the lips stay together.
+    move += (lip.meet(move)-move)*smooth(.45, .8, abs(c.across))[:, None]
     move += part*(gap*(.74*lip.low-.26*lip.top)[:, None]*near)
     out['expr_lip_tuck'] = lip.full(move)+part*jaw
 
