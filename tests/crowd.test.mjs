@@ -283,14 +283,29 @@ test('a skirt that hangs lower on one side stays open at its edge, with a lid we
   }
   const edge = new Set([...sides].flatMap(([pair, count]) => (count === 1 ? pair.split(',').map(Number) : [])));
   let hem = 0;
-  mesh.lid.forEach((lid, v) => {
+  mesh.under.forEach((under, v) => {
     const [x, y, z] = at(v), above = y - drop(z), r = Math.hypot(x, z);
-    if (lid) assert.ok(above > .05, `the lid lies ${above} m above the edge`);
+    if (under && !edge.has(v)) assert.ok(above > .05, `the lid lies ${above} m above the edge`);
     // Below it nothing is left of the inner layer or of the face between the two.
     else if (above < .05) assert.ok(r < .06 || r > .15 && above > -.012, `cloth inside at ${[x, y, z]}`);
     if (edge.has(v) && above < .05) { hem++; assert.ok(Math.abs(above) < .012, `open at ${[x, y, z]}`); }
   });
-  assert.ok(hem > 100 && mesh.lid.includes(1));
+  assert.ok(hem > 100 && mesh.under.includes(1));
+});
+
+test('a leg counts as covered where a jacket hangs over it, and only there', () => {
+  // A jacket down to .5 m around a leg, and an arm 3 cm beside the leg.
+  const leg = new CylinderGeometry(.07, .07, .8, 48, 40).translate(0, .4, 0), jacket = new CylinderGeometry(.1, .1, .4, 48, 20, true).translate(0, .7, 0), lid = new CylinderGeometry(.1, .1, .01, 48, 1).translate(0, .9, 0), arm = new CylinderGeometry(.04, .04, .3, 32, 20).translate(.14, .25, 0);
+  const position = [], index = [];
+  for (const g of [leg, jacket, lid, arm]) { const from = position.length / 3; position.push(...g.attributes.position.array); index.push(...Array.from(g.index.array, v => v + from)); }
+  const soup = { position: Float32Array.from(position), index: Uint32Array.from(index), part: new Uint8Array(index.length / 3), parts: [{}] }, mesh = shell(soup, createRays(soup), () => true, { size: .006 }), seen = [0, 0];
+  mesh.under.forEach((under, v) => {
+    const [x, y, z] = mesh.position.subarray(3 * v, 3 * v + 3);
+    if (Math.hypot(x, z) > .085 && x < .09 || Math.abs(y - .5) < .015 || y < .02 || y > .555 || x > .09 && (y < .13 || y > .37)) return;
+    seen[y > .5 && Math.hypot(x, z) < .085 ? 1 : 0]++;
+    assert.equal(under, y > .5 && Math.hypot(x, z) < .085 ? 1 : 0, `at ${[x, y, z]}`);
+  });
+  assert.ok(Math.min(...seen) > 200, `${seen}`);
 });
 
 test('a sheet hung between two joints learns to run evenly from one to the other', () => {
