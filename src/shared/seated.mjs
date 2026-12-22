@@ -215,8 +215,10 @@ function weave({ cols, rows, pattern, free, parted, give, stiff, broad }) {
       }
     }
     if (r < rows - 1) link(j, at(r + 2, c), .98, 9, stiff, 0);
-    // Heavy cloth turns onto the lap in a broad curve, not in a crease.
-    if (broad && r <= rows - broad) link(j, at(r + broad, c), .94, 9, .5, 0);
+    // The doubled front of a heavy coat turns onto the lap in a broad curve, and
+    // the buttons with it. Beside the arms it folds down.
+    const front = pattern[3 * j + 2] > 0 ? 1 - smoothstep(Math.abs(pattern[3 * j]), .08, .14) : 0;
+    if (broad && front && r <= rows - broad) link(j, at(r + broad, c), .94, 9, .5 * front, 0);
     if (!open && !parted(at(r, c + 1))) link(j, at(r, c + 2), .98, 9, stiff, 0);
   }
   return { ends: Int32Array.from(ends), limits: Float64Array.from(limits) };

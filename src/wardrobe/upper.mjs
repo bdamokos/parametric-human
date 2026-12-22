@@ -8,6 +8,7 @@ import { armTest, coversTop, limbLength, waist } from './patterns.mjs';
 import { bodice } from './bodice.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
+import { cuffRest } from './cuff-rest.mjs';
 import { elbowDrape, elbowFit, sleeveProfile } from './elbow-fit.mjs';
 import { sleeveFabric } from './sleeve-fabric.mjs';
 import { shoulderFit } from './shoulder-fit.mjs';
@@ -40,7 +41,7 @@ export function upper(spec) {
       const length = long ? limbLength(figure, 'lowerarm_', 'hand_', sleeve)
         : limbLength(figure, 'upperarm_', 'lowerarm_', sleeve);
       const restore = [], fits = [[], []], motion = sleeveData(figure, spec);
-      const firstPanel = motionPanels(figure).length, levels = [], arms = [[], []];
+      const firstPanel = motionPanels(figure).length, levels = [], arms = [[], []], cuffs = [[], []];
       let web, trunk;
       const watches = new Set((recipe.accessories ?? []).filter(a => /watch$|^fitness_band$/.test(a.id ?? a))
         .map(a => a.socket ?? 'wrist_l'));
@@ -93,8 +94,10 @@ export function upper(spec) {
           sleeves.release(level);
           web.hang(level);
           for (const arm of arms[level]) arm.hang();
+          for (const cuff of cuffs[level]) cuff.hang();
         },
         release(level) {
+          for (const cuff of cuffs[level]) cuff.release();
           for (const arm of arms[level]) arm.release();
           web.release(level);
         },
@@ -120,6 +123,10 @@ export function upper(spec) {
               const level = Number(!figure.lod[0].includes(panel.mesh));
               panel.data = elbowFit(panel, drapes, level);
               arms[level].push(...panel.data);
+            }
+            for (const [level, { body, skin }] of long ? levels.entries() : []) {
+              const layers = panels.filter(panel => figure.lod[level].includes(panel.mesh));
+              if (layers.length) cuffs[level] = cuffRest(figure, layers, { points: skin, attributes: body.geometry.attributes });
             }
             panels = null;
             // The trunk bends below the seam of a dress, in its skirt.
