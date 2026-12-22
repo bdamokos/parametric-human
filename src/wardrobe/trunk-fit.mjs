@@ -38,7 +38,7 @@ function trunkRig({ skeleton, bones }, shares) {
 // A layer of clothes or skin as a tube about an upright axis: how far it
 // reaches at each turn and height, and what carries it there.
 function tube(meshes, { top, bottom, axis, rows, outer = true }) {
-  const size = cols * (rows + 1), reach = new Float64Array(size), skin = new Float64Array(groups.length * size), stitches = [];
+  const size = cols * (rows + 1), reach = new Float64Array(size), skin = new Float64Array(groups.length * size), stitches = [], halves = new Float64Array(2 * size);
   for (const { points, attributes: { skinIndex, skinWeight }, owner, arm } of meshes) for (let i = 0; i < points.length / 3; i++) {
     const y = points[3 * i + 1];
     if (y > top + pitch || y < bottom - pitch) continue;
@@ -51,14 +51,18 @@ function tube(meshes, { top, bottom, axis, rows, outer = true }) {
     }
     if (sleeve > .3) continue;
     const r = clamp(Math.round((top - y) / pitch), 0, rows), x = points[3 * i], z = points[3 * i + 2] - axis;
-    const j = r * cols + wrap(Math.round(Math.atan2(x, z) / (2 * PI) * cols)), d = hypot(x, z);
+    const turn = Math.atan2(x, z) / (2 * PI) * cols, c = Math.round(turn), j = r * cols + wrap(c), d = hypot(x, z), half = 2 * j + (turn > c);
     stitches.push([j, d]);
+    halves[half] = max(halves[half], d);
     if (d <= reach[j]) continue;
     reach[j] = d;
     skin.set(share, groups.length * j);
   }
   // Fill what no stitch fell into, first around and then along.
   const outmost = reach.slice(), full = [];
+  // Cloth passes through the middle of its outer face, or round a hip the net
+  // would lie well outside it.
+  if (outer) for (let j = 0; j < size; j++) if (halves[2 * j] && halves[2 * j + 1]) reach[j] = .5 * (halves[2 * j] + halves[2 * j + 1]);
   for (let r = 0; r <= rows; r++) {
     const row = reach.slice(r * cols, (r + 1) * cols);
     if (row.filter(Boolean).length < 9) continue;
@@ -81,23 +85,24 @@ function tube(meshes, { top, bottom, axis, rows, outer = true }) {
     skin.copyWithin(r * cols * groups.length, near * cols * groups.length, (near + 1) * cols * groups.length);
   }
   // Neighbours share their carriers, or the tube would bend at a corner.
-  const blur = (array, n, passes, keep) => {
+  const blur = (array, n, passes) => {
     for (let pass = 0; pass < passes; pass++) {
       const old = array.slice(), at = (r, c, g) => old[n * (clamp(r, 0, rows) * cols + wrap(c)) + g];
       for (let r = 0; r <= rows; r++) for (let c = 0; c < cols; c++) for (let g = 0; g < n; g++) {
         const even = .5 * at(r, c, g) + .125 * (at(r - 1, c, g) + at(r + 1, c, g) + at(r, c - 1, g) + at(r, c + 1, g));
-        array[n * (r * cols + c) + g] = keep ? max(at(r, c, g), even) : even;
+        array[n * (r * cols + c) + g] = even;
       }
     }
   };
-  // A bin that caught only the far side of a thigh would leave a dent.
-  if (!outer) for (const pick of [max, min]) {
+  // A bin that caught only the lining, or the far side of a thigh, would leave
+  // a dent.
+  for (const pick of [max, min]) {
     const old = reach.slice();
     for (let r = 0; r <= rows; r++) for (let c = 0; c < cols; c++) for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) {
       reach[r * cols + c] = pick(reach[r * cols + c], old[clamp(r + u, 0, rows) * cols + wrap(c + v)]);
     }
   }
-  blur(reach, 1, outer ? 1 : 2, outer);
+  blur(reach, 1, outer ? 1 : 2);
   blur(skin, groups.length, 10);
   // How far the lining and the pockets lie behind the outer face.
   const depth = new Float64Array(size);
