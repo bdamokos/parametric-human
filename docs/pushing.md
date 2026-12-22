@@ -108,6 +108,30 @@ planPush({ skeleton, thing: trolley, load: 25, route });
 
 The origin is on the floor, +Z is the way it rolls and `x` values are half distances from the middle plane. `solid` lists the boxes that shoes keep out of. With `inside: true` people walk between the wheels, as with a rollator. `pace` is the share of the free walking speed that people keep behind an empty one. A seat with `arms: { x, y, z }` has armrests to hold, and `rims: { x, r, tube }` lets a rider [drive the chair](wheelchair.md). `readThing(name)` returns a complete record. The wheelchair record describes a manual chair with 610 mm wheels. To push your own model of a chair, put its origin on the floor between the wheels and give its axles, handles and lever in the record.
 
+## Fill a street
+
+Bake the person and the thing into one light double and draw it many times ([crowds](crowd.md)). `steadyCycle(plan)` finds one loop in the middle of the way:
+
+```js
+import { bakePerson } from 'parametric-human/crowd';
+import { evaluatePush, planPush, steadyCycle } from 'parametric-human/solvers';
+
+const plan = planPush({ skeleton: human.skeleton, thing: 'pram', route: [[0, 0], [0, 9]], variability: 0 });
+const { start, duration } = steadyCycle(plan);
+const walk = {
+  duration,
+  frames: 24,
+  pose(human, seconds) {
+    const { thing } = evaluatePush(human.skeleton, plan, start + seconds);
+    pram.position.copy(thing.position);
+    pram.quaternion.copy(thing.quaternion);
+  },
+};
+const double = bakePerson(human, { things: [pram], clips: { walk } });
+```
+
+`variability: 0` makes all steps alike, so the loop closes. It works the same with `planAided` for people with a [stick, crutches or a walker](walking-aids.md) and with `planPropel` for those who [drive their own chair](wheelchair.md).
+
 ## How it works
 
 1. **Route.** The fixed wheels cannot slide sideways, so the route belongs to their axle. The casters trail behind their kingpins and swing round in a bend. The body follows one arm’s length behind and walks a wider arc.

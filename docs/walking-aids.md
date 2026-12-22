@@ -80,6 +80,8 @@ For a rollator, which rolls along, use [`planPush`](pushing.md).
 
 A model of your own works too. Put its origin at the tip on the floor, +Y up through the middle of the grip and +Z forwards. A walker has its origin on the floor below the middle of its grips.
 
+For many people with aids at once, see [Fill a street](pushing.md#fill-a-street).
+
 ## How it works
 
 1. **Rhythm.** The stick and the two-point gait go along with the [walk](solvers.md): the tip lands and leaves with the foot on the other side. In the other gaits a timetable moves one support after the other.
