@@ -95,7 +95,8 @@ export function refineSkin(mesh, eyes, { all = true, least = 5e-5, passes = 2 } 
   const source = mesh.geometry, n = source.attributes.position.count, edges = [], bent = bentHead(mesh, eyes, least);
   let geometry = source;
   if (all) geometry = divide(geometry, eyes, edges);
-  for (let pass = 0; pass < passes; pass++) geometry = divide(geometry, eyes, edges, bent(geometry.attributes));
+  // The head comes out the same whatever is worn.
+  for (let pass = 0; pass < passes; pass++) geometry = divide(geometry, eyes, edges, bent({ ...geometry.attributes, position: geometry.userData.fullPosition ?? geometry.attributes.position }));
   geometry.userData.sourceVertexCount = n;
   geometry.userData.sourceEdges = edges;
   geometry.userData.sourceIndex = source.index;
@@ -116,17 +117,18 @@ export function refineSkin(mesh, eyes, { all = true, least = 5e-5, passes = 2 } 
   };
 }
 
-// Split all edges, or those that `keep(a, b)` picks. Their neighbours are
-// divided to match. Adds the new edges to `split`, one per new vertex. Hair and
-// accessories fit the whole, untucked body, so that is divided along.
-function divide(source, eyes, split, keep = () => true) {
+// Split all visible edges, or those of the whole body that `keep(a, b)` picks.
+// Their neighbours are divided to match. Adds the new edges to `split`, one per
+// new vertex. Hair and accessories fit the whole, untucked body, so that is
+// divided along, and its shape decides the curve.
+function divide(source, eyes, split, keep) {
   const { position, normal, skinIndex } = source.attributes, { fullIndex, fullPosition } = source.userData;
   const geometry = new BufferGeometry(), n = position.count, edges = [], midpoints = new Map();
-  const ids = source.index.array, key = (a, b) => Math.min(a, b) * n + Math.max(a, b);
-  for (let k = 0; k < ids.length; k++) {
-    const a = ids[k], b = ids[k % 3 === 2 ? k - 2 : k + 1], id = key(a, b);
+  const ids = source.index.array, list = keep && fullIndex?.array || ids, key = (a, b) => Math.min(a, b) * n + Math.max(a, b);
+  for (let k = 0; k < list.length; k++) {
+    const a = list[k], b = list[k % 3 === 2 ? k - 2 : k + 1], id = key(a, b);
     if (midpoints.has(id)) continue;
-    const wanted = keep(a, b);
+    const wanted = !keep || keep(a, b);
     midpoints.set(id, wanted ? n + edges.length : undefined);
     if (wanted) edges.push([a, b]);
   }
@@ -163,7 +165,7 @@ function divide(source, eyes, split, keep = () => true) {
     return new BufferAttribute(values, itemSize, attribute.normalized);
   }
   for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, expand(attr, name.startsWith('skin')));
-  const whole = fullPosition && fullPosition !== position ? geometry.userData.fullPosition = expand(fullPosition) : null;
+  const body = fullPosition ?? position, whole = fullPosition && fullPosition !== position ? geometry.userData.fullPosition = expand(fullPosition) : null;
   geometry.morphTargetsRelative = source.morphTargetsRelative;
   for (const [name, attrs] of Object.entries(source.morphAttributes)) geometry.morphAttributes[name] = attrs.map(a => expand(a));
   const result = geometry.attributes, blend = skinBlender(source.attributes);
@@ -175,13 +177,13 @@ function divide(source, eyes, split, keep = () => true) {
       result.skinIndex.setComponent(id, b, skin[b][0]);
       result.skinWeight.setComponent(id, b, skin[b][1]);
     }
-    p.fromBufferAttribute(position, i);
-    q.fromBufferAttribute(position, j);
+    p.fromBufferAttribute(body, i);
+    q.fromBufferAttribute(body, j);
     aNormal.fromBufferAttribute(normal, i);
     bNormal.fromBufferAttribute(normal, j);
     centre.fromBufferAttribute(result.position, id);
     if (eyes && p.set(...(centre.x > 0 ? eyes.l : eyes.r)).distanceTo(centre) < .043) continue;
-    p.fromBufferAttribute(position, i);
+    p.fromBufferAttribute(body, i);
     const sag = Math.max(-.001, Math.min(.001, q.sub(p).dot(bNormal.sub(aNormal)) / 8));
     p.fromBufferAttribute(result.normal, id).normalize();
     centre.addScaledVector(p, sag);
