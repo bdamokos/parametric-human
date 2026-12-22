@@ -234,20 +234,28 @@ export function shade(parts, { centre, radii }, light = 0) {
   const counts = new Float32Array(size[0] * size[1] * size[2]);
   // Spread the area of each triangle over the cells it covers. Cards are
   // partly open, the solid body is not.
-  for (const { positions: p, triangles, uv } of parts) for (let k = 0; k < triangles.length; k += 3) {
-    const [a, b, c] = [3 * triangles[k], 3 * triangles[k + 1], 3 * triangles[k + 2]];
-    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], wx = p[c] - p[a], wy = p[c + 1] - p[a + 1], wz = p[c + 2] - p[a + 2];
-    const area = .5 * hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx);
-    if (!area) continue;
-    const n = min(6, Math.ceil(max(hypot(ux, uy, uz), hypot(wx, wy, wz)) / (.8 * cell))), count = n * (n + 1) / 2;
-    const cover = uv ? [.85, .6, .25, .07][min(3, floor(4 * (uv[2 * triangles[k]] + uv[2 * triangles[k + 1]] + uv[2 * triangles[k + 2]]) / 3))] : 1.6;
-    const amount = cover * area / count / (cell * cell);
-    for (let i = 0; i < n; i++) for (let j = 0; j < n - i; j++) {
-      const s = (i + 1 / 3) / n, t = (j + 1 / 3) / n;
-      const x = floor((p[a] + s * ux + t * wx - origin[0]) / cell), y = floor((p[a + 1] + s * uy + t * wy - origin[1]) / cell), z = floor((p[a + 2] + s * uz + t * wz - origin[2]) / cell);
-      counts[x + nx * y + layer * z] += amount;
+  const facings = parts.map(({ positions: p, triangles, uv }) => {
+    const own = new Float32Array(p.length), fine = (.8 * cell) ** 2;
+    for (let k = 0; k < triangles.length; k += 3) {
+      const a = 3 * triangles[k], b = 3 * triangles[k + 1], c = 3 * triangles[k + 2];
+      const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], wx = p[c] - p[a], wy = p[c + 1] - p[a + 1], wz = p[c + 2] - p[a + 2];
+      const mx = uy * wz - uz * wy, my = uz * wx - ux * wz, mz = ux * wy - uy * wx, area = .5 * hypot(mx, my, mz);
+      if (!area) continue;
+      own[a] += mx; own[a + 1] += my; own[a + 2] += mz;
+      own[b] += mx; own[b + 1] += my; own[b + 2] += mz;
+      own[c] += mx; own[c + 1] += my; own[c + 2] += mz;
+      const long = max(ux * ux + uy * uy + uz * uz, wx * wx + wy * wy + wz * wz) / fine;
+      const n = long <= 1 ? 1 : min(6, Math.ceil(sqrt(long))), count = n * (n + 1) / 2;
+      const cover = uv ? [.85, .6, .25, .07][min(3, floor(4 * (uv[2 * triangles[k]] + uv[2 * triangles[k + 1]] + uv[2 * triangles[k + 2]]) / 3))] : 1.6;
+      const amount = cover * area / count / (cell * cell);
+      for (let i = 0; i < n; i++) for (let j = 0; j < n - i; j++) {
+        const s = (i + 1 / 3) / n, t = (j + 1 / 3) / n;
+        const x = floor((p[a] + s * ux + t * wx - origin[0]) / cell), y = floor((p[a + 1] + s * uy + t * wy - origin[1]) / cell), z = floor((p[a + 2] + s * uz + t * wz - origin[2]) / cell);
+        counts[x + nx * y + layer * z] += amount;
+      }
     }
-  }
+    return own;
+  });
   // The skull behind the hair takes as much light away as the hair does.
   for (let z = 0, o = 0; z < size[2]; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++, o++) {
     const u = (origin[0] + (x + .5) * cell - centre.x) / radii.x, v = (origin[1] + (y + .5) * cell - centre.y) / radii.y, w = (origin[2] + (z + .5) * cell - centre.z) / radii.z;
@@ -282,7 +290,7 @@ export function shade(parts, { centre, radii }, light = 0) {
   }
   const around = [0, 1, nx, nx + 1, layer, layer + 1, layer + nx, layer + nx + 1], aims = new Float32Array(3 * ways), slants = new Float32Array(ways), view = new Float32Array(wide);
   directions.forEach((d, m) => { aims.set(d, 3 * m); slants[m] = 1 + .5 * d[1]; });
-  const deep = shadeOf(light), backing = 1 - .65 * light;
+  const deep = shadeOf(light), backing = 1 - .65 * light, cards = parts.some(part => part.uv);
   const n = new Vector3(), g = new Vector3(), t = new Vector3();
   // Turns the normal at a point `out` of the groom, by its own share, and
   // returns how much light reaches it.
@@ -316,17 +324,9 @@ export function shade(parts, { centre, radii }, light = 0) {
     }
     return open / total;
   }
-  for (const part of parts) {
-    const { positions: p, triangles, uv, colors, grain, round, fine } = part, count = p.length / 3;
-    const own = new Float32Array(p.length), normals = part.normals = new Float32Array(p.length), strand = part.strand = new Float32Array(4 * count);
-    for (let k = 0; k < triangles.length; k += 3) {
-      const [a, b, c] = [3 * triangles[k], 3 * triangles[k + 1], 3 * triangles[k + 2]];
-      const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], wx = p[c] - p[a], wy = p[c + 1] - p[a + 1], wz = p[c + 2] - p[a + 2];
-      const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
-      own[a] += nx; own[a + 1] += ny; own[a + 2] += nz;
-      own[b] += nx; own[b + 1] += ny; own[b + 2] += nz;
-      own[c] += nx; own[c + 1] += ny; own[c + 2] += nz;
-    }
+  parts.forEach((part, k) => {
+    const { positions: p, triangles, uv, colors, grain, round, fine } = part, count = p.length / 3, own = facings[k];
+    const normals = part.normals = new Float32Array(p.length), strand = part.strand = new Float32Array(4 * count);
     const course = courses(p, triangles, uv, grain, round > 1), share = round ?? (uv ? .45 : .7);
     for (let i = 0; i < count; i++) {
       const a = 3 * i, seen = shadeAt(p[a], p[a + 1], p[a + 2], own, normals, a, share);
@@ -352,9 +352,10 @@ export function shade(parts, { centre, radii }, light = 0) {
       }
       // A strand at the surface still has half of the groom behind it.
       // Fine hair in front of the hairline lies in the open.
-      const open = strand[4 * i + 3] = max(fine && i >= fine.start && i < fine.end ? .85 : 0, min(1, 1.25 * seen));
+      // Light goes through fair hair: what shows between its strands is not black.
+      const open = strand[4 * i + 3] = max(fine && i >= fine.start && i < fine.end ? .85 : cards && !uv ? .6 * light : 0, min(1, 1.25 * seen));
       const value = deep + (1 - deep) * open;
-      for (let j = a; j < a + 3; j++) colors[j] = value * (uv ? colors[j] : colors[j] ** backing);
+      for (let j = a; j < a + 3; j++) colors[j] = value * (uv || backing === 1 ? colors[j] : colors[j] ** backing);
     }
-  }
+  });
 }

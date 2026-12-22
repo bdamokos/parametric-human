@@ -269,7 +269,7 @@ function cut(spec, levels) {
       const guide = lock(lengths, low, path, rows4, lean, t => {
         const tipped = smoothstep(t, cards ? .6 : .7, 1), body = cards ? 1 : 1 - .75 * smoothstep(t, .82, 1.02);
         return [width * fan(t) * (1 - taper * tipped) * body, deep(t) * (1 - .6 * taper * tipped) * body];
-      }, 14, feather * free(1), key);
+      }, 14, feather * free(1), key, cards && from ? 14 : 0);
       if (facing && !tucked) temple(lengths.cards, fit, path, guide, side, width, spec.seed + side);
       const surface = s => deep(s) + .8;
       if (fine) fibres(lengths, low, path, lean, key, random, steps, { lanes: [0, 1, 2], half: 4.2, reach: 1.15 * width, room: fan, rise: surface, lift: 1.2, drift: 1.6, over: .4 * feather, calm: free, ...fine });
