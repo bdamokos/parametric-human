@@ -40,6 +40,7 @@ The place of lines and spots follows from the person, as [moles and freckles](sk
 | Pace of the face | Twice as fast in women, three times between 50 and 60 | [Windhager et al. 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6771603) |
 | Ears | 0.2 mm longer each year | [Heathcote 1995](https://jhanley.biostat.mcgill.ca/bios601/Surveys/BigEars.pdf), 206 people |
 | Eyes | A tenth shorter between 45 and 85, with a lower lid that hangs. The brow keeps its height | [van den Bosch et al. 1999](https://pubmed.ncbi.nlm.nih.gov/10365046/), 320 people |
+| Pupils | A third smaller by 85 in the same light, with a pale ring round the iris and a warmer white | [Winn et al. 1994](https://pubmed.ncbi.nlm.nih.gov/8125724/), 91 people |
 | Lines | Beside the eyes first in women, across the forehead first in men, between the brows late | [Dermatologic Surgery 2014](https://pubmed.ncbi.nlm.nih.gov/24267416/) |
 | Back of the hand | Half of the soft tissue goes, and tendons and veins show | [Review](https://pmc.ncbi.nlm.nih.gov/articles/PMC7023972) |
 | Upper back | 26° of curve before 40, 33° after 60 | [Zappalá et al. 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8268398), 7,633 people |

@@ -58,6 +58,9 @@ export function ageAmounts({ age, sex = 'female', ageing } = {}) {
     eyeShorter: .1 * ramp(age, 42, 85), lowerLid: (male ? .9 : .6) * ramp(age, 40, 85) * more('sag'), upperLid: .8 * ramp(age, 45, 88) * more('sag'),
     hood: 1.4 * ramp(age, 32, 86) ** 1.15 * more('sag'), bags: 1.25 * ramp(age, 30, 75) * more('sag', .8),
     hollow: loss, sag,
+    // Winn et al. 1994: at one light level, pupils lose about .03 mm of 5 each
+    // year. The cornea gets a pale ring and the white turns yellow.
+    eyes: { pupil: .35 * ramp(age, 25, 85), arcus: .75 * from25(age, 68, 8), yellow: from25(age, 62, 11) },
     // Onset and pace of each group of lines. Women: beside the eyes first. Men: across the forehead.
     lines: {
       front: from25(lines, male ? 43 : 50, 10), outer: from25(lines, male ? 46 : 42, 10), frown: .45 * from25(lines, 54, 9),
