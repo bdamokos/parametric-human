@@ -282,7 +282,8 @@ def targets(ctx):
     beyond = (abs(p[:, 0])-abs(p[lip.ring[1], 0]).max()).clip(0)
     slide = lip.near(16, 90)*smooth(1, .2, np.hypot(beyond/(42*k), (p[:, 2]-seam[2])/(26*k)))
     # The whole line of the mouth bends up, not its ends alone.
-    along = (.3+.7*smooth(.1, .6, abs(c.across)))*(1-.65*smooth(.7, 1, abs(c.across)))
+    # Both lips rise in the middle too, so a laugh bares the upper teeth.
+    along = 1.2*(1-.7*smooth(.6, 1, abs(c.across)))
     # Skin gathers softly in the corner instead of folding over itself.
     pinch = smooth(.8, .97, abs(c.across))*smooth(-14, -6, c.d)*smooth(26, 10, c.d)
     for name, share, wide in (('smile', 1, .23), ('expr_smile_duchenne', 1, .31), ('expr_smile_social_l', smooth(-.3, .5, c.across), .17),
