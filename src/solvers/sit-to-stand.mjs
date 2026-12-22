@@ -132,7 +132,8 @@ function reach({ arm, shoulder, across, dir, a, b, free, forearm, swing }, targe
   const lower = aim(forearm, elbow, wrist);
   setWorld(arm.forearm, lower.slerp(aim(palm, elbow, wrist), .72 * (1 - release)));
   setWorld(arm.hand, palm);
-  arm.hand.b.updateWorldMatrix(true, true);
+  // The bones that share the twist of an arm branch off above the hand.
+  arm.arm.b.updateWorldMatrix(true, true);
   return wrist;
 }
 
@@ -144,12 +145,13 @@ const press = .0015, widest = 1.35;
 function clearArm(skeleton, chain, clothes, side, away, place, moving, share, most = Infinity) {
   let position = place(0);
   if (!share) return position;
-  const read = armOutline(skeleton, side[0]), box = new Box3(), line = new Vector3(), q = new Vector3(), { across, shoulder, dir } = chain;
+  const outline = armOutline(skeleton, side[0]), box = new Box3(), line = new Vector3(), q = new Vector3(), { across, shoulder, dir } = chain;
   const ways = [[1, 0, 0], [.7, .7, 0], [0, 1, 0], [.7, 0, .7], [.7, 0, -.7], [0, .8, .6], [0, .2, 1], [-.5, .85, 0]].map(([x, y, z]) =>
     across.clone().multiplyScalar(x).addScaledVector(Y, y).addScaledVector(chain.forward, z).normalize());
-  let inside, raise = 0;
-  for (let pass = 0; pass < 7; pass++) {
-    const marks = read();
+  ways.push(away);
+  let inside, raise = 0, searched = 0;
+  for (let pass = 0; pass < 12; pass++) {
+    const marks = outline.marks();
     if (!marks.length) break;
     if (!inside) {
       for (const { p } of marks) box.expandByPoint(p);
@@ -167,7 +169,10 @@ function clearArm(skeleton, chain, clothes, side, away, place, moving, share, mo
       if (near) lift = Math.max(lift, near * Math.min(inside.along(p) - press, depth / Math.max(.35, inside.way.dot(away))));
       if (near < 1) turn = Math.max(turn, (1 - near) * depth / lever);
     }
-    if (turn < .002 && (lift < .0002 || raise === most)) break;
+    if (turn < .002 && (lift < .0002 || raise === most)) {
+      if (searched++ > 2 || !outline.search(inside, 2 * press)) break;
+      continue;
+    }
     chain.swing = Math.min(widest, chain.swing + share * turn);
     raise = Math.min(most, raise + share * lift);
     position = place(raise);
@@ -299,7 +304,7 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
     position = clearArm(skeleton, chain, clothes, side, normal, raise => {
       palm.copy(flat).premultiply(rotation(across, dir * raise / span));
       return reach(chain, target.copy(landed).addScaledVector(normal, raise), palm, 0);
-    }, false, 1, .02 * L);
+    }, false, 1, .03 * L);
     lifted = !target.equals(landed);
     if (chain.swing || lifted) gap = drapeFingers(skeleton, side, surface, rail, correct, L);
     const supported = Math.abs(gap) < (lifted ? .01 : .001) && position.distanceTo(target) < .001;

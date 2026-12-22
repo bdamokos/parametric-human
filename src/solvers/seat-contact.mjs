@@ -85,7 +85,7 @@ function regions(skeleton) {
       faces.push(...face.map(id => map.get(id)));
     }
     if (faces.length) result.body.push({ ...skinner(mesh, [...map.keys()]), faces: Uint32Array.from(faces) });
-    for (const s of ['l', 'r']) if (sleeves[s].length) result.sleeves[s].push(skinner(mesh, sleeves[s]));
+    for (const s of ['l', 'r']) if (sleeves[s].length) result.sleeves[s].push({ ...skinner(mesh, sleeves[s]), cloth: name?.startsWith('Garment_') });
     for (const [key, ids] of own) {
       if (!result.patches.has(key)) result.patches.set(key, []);
       result.patches.get(key).push(skinner(mesh, ids));
@@ -286,14 +286,27 @@ export function armOutline(skeleton, side) {
   }
   const marks = [];
   for (const [k, { rings }] of links.entries()) for (const best of rings.values()) for (const [n, { part, i }] of best.entries()) {
-    if (part && !best.some((other, m) => m < n && other.part === part && other.i === i)) marks.push({ part, i, hand: k === 2, p: new Vector3() });
+    if (part && !best.some((other, m) => m < n && other.part === part && other.i === i)) marks.push({ part, i, hand: k === 2 && !part.cloth, p: new Vector3() });
   }
   let fresh = true;
-  return () => {
-    if (!fresh) for (const part of parts) part.pose();
-    fresh = false;
-    for (const { part, i, p } of marks) p.fromArray(part.points, i);
-    return marks;
+  return {
+    marks() {
+      if (!fresh) for (const part of parts) part.pose();
+      fresh = false;
+      for (const { part, i, p } of marks) p.fromArray(part.points, i);
+      return marks;
+    },
+    // Follow what the outline missed: the points deeper than this as the arm
+    // lies now. Returns whether there were any.
+    search(inside, depth) {
+      const before = marks.length;
+      for (const part of parts) for (let i = 0; i < part.points.length; i += 3) {
+        p.fromArray(part.points, i);
+        const hand = !part.cloth && q.copy(p).sub(wrist).dot(fore) > 0;
+        if (!hand && inside(p) > depth) marks.push({ part, i, hand, p: p.clone() });
+      }
+      return marks.length > before;
+    },
   };
 }
 
