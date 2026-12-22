@@ -42,7 +42,9 @@ function habits({ seed = 0, room, patience, notice }) {
   };
 }
 
-const AIR = .05, BRUSH = -.03;
+// Smallest gaps between two in a line, in metres: on the move, for sleeves of
+// a pair, and standing, where the line bends and shoulders sway.
+const AIR = .06, BRUSH = -.03, CLEAR = .05;
 
 /**
  * `people` from the head of the line to its tail, each with an `outline`, a
@@ -125,7 +127,7 @@ export function planQueue({ people, path, exit, entrance, service = 30, apart = 
         when = start + (Math.hypot(first.x - next.x, first.z - next.z) + Math.max(0, line.length - s)) / speed;
       } while (++plans < 3);
       if (ahead) for (const was = ahead.moves.filter(m => m.start <= when).at(-1) ?? ahead.moves[0], k = Math.ceil(Math.max(when, was.end) / TICK); s < line.length + 5; s += .03)
-        if (closest(createTrack(person, place(s)), [ahead], k, k).gap >= room - .12) break;
+        if (closest(createTrack(person, place(s)), [ahead], k, k).gap >= CLEAR + room / 3) break;
       const goal = place(s), waypoints = [...rest, ...line.at.filter(a => a > s + .4).reverse().map(a => line.point(a))];
       since = when;
       const later = (mate ?? ahead)?.moves.find(m => m.start > when)?.start + notice;
@@ -136,7 +138,7 @@ export function planQueue({ people, path, exit, entrance, service = 30, apart = 
       s = mate ? mate.moves[0].to : ahead ? behind(ahead.moves[0].to) : 0;
       stand(place(s));
       // Stand clear of the one ahead also where the line bends.
-      while (ahead && closest(track, [ahead], 0, 0).gap < room - .12) stand(place(s += .03));
+      while (ahead && closest(track, [ahead], 0, 0).gap < CLEAR + room / 3) stand(place(s += .03));
       track.moves.push({ start: -Infinity, end: -Infinity, from: s, to: s });
     }
     tracks.push(track);
