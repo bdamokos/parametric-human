@@ -388,7 +388,7 @@ const fadeField = field => {
 };
 // Over the temples the hair runs at full tone almost to the line.
 const edged = (d, rim) => rim * (1 + 3 * smoothstep(d.z, .16, .44) * smoothstep(d.y, .1, .34));
-const grade = (d, rim) => smoothstep(rim, .14, .62 + .25 * smoothstep(d.z, .06, .38));
+const grade = (d, rim) => smoothstep(rim, .14, .68 + .25 * smoothstep(d.z, .06, .38));
 const fadeBlend = d => smoothstep(d.y + .14 * max(0, d.z), .44, .78);
 // The scissors take over from the clippers higher up, or the top would end in a ledge.
 const fadeTop = d => smoothstep(d.y + .14 * max(0, d.z), .5, .97);
@@ -429,7 +429,7 @@ const fade = cut({
   bare: true,
   edge: a => .38 + .035 * sin(3 * a + 1), solid: () => .2,
   density: (d, rim) => (.24 + .36 * fadeBlend(d)) * smoothstep(fadeBlend(d), .04, .5) * smoothstep(rim, .02, .2),
-  length: (d, rim) => lerp(4 + 8 * grade(d, rim), 34 + 8 * front(d), fadeTop(d)),
+  length: (d, rim) => lerp(3.7 + 8 * grade(d, rim), 34 + 8 * front(d), fadeTop(d)),
   volume: (d, rim) => lerp(.65 + 2.3 * grade(d, rim), 9 - 2 * front(d), fadeTop(d)),
   lift: d => lerp(.27, .62, fadeBlend(d)),
   flick: d => 1.7 * fadeBlend(d),

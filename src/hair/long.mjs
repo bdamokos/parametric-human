@@ -70,13 +70,14 @@ function strand(body, fit, { root, end, arch = .1, lifts, hem, way = 1, tip, gap
     const k = min(outward.length - 1.001, max(0, t) * (outward.length - 1)), i = floor(k);
     return outward[i].clone().lerp(outward[i + 1], k - i).normalize();
   };
-  // Waves start below the jaw in front and at the ears behind.
-  const start = way > 0 ? body.top - 215 : fit.centre.y - 50;
+  // Waves start about the jaw in front and the ears behind, each lock in its
+  // own place.
+  const start = (way > 0 ? body.top - 215 : fit.centre.y - 50) + (wave?.start ?? 0);
   const path = t => {
     const p = curve.getPoint(t);
     if (!wave) return p;
     const out = radial(p, t), across = v(out.z, 0, -out.x).normalize();
-    const size = wave.size * smoothstep(start - p.y, 0, 90), phase = wave.phase - p.y * 2 * PI / wave.length;
+    const size = wave.size * smoothstep(start - p.y, 0, wave.onset), phase = wave.phase - p.y * 2 * PI / wave.length;
     return p.addScaledVector(across, size * sin(phase)).addScaledVector(out, .35 * size * (1 + cos(phase + wave.twist)));
   };
   return { path, radial };
@@ -196,7 +197,8 @@ function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, 
     const run = t => lerp(from - 1, to + 1, t) / n;
     hair.cards.ribbon(to - from + 2, 0, t => {
       const { p, side, out } = frame(run(t) * n);
-      const widthAt = width * (.32 + .3 * sin(PI * t));
+      // It starts in a point, or its blunt end shows where locks part.
+      const widthAt = width * (.32 + .3 * sin(PI * t)) * (.05 + .95 * smoothstep(t, 0, .3));
       return u => p.clone().addScaledVector(side, widthAt * u)
         .addScaledVector(out, thickness * (.14 + sign * (.35 - .11 * u * u)));
     }, guide, run, weave);
@@ -230,13 +232,15 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
   const random = generator(look.seed), jitter = amount => amount * (2 * random() - 1);
   const locks = [];
   // Waves run through neighbouring locks together, but never in step.
-  const waved = x => wave && { size: wave.size * (1 + jitter(.25)), length: wave.length * (1 + jitter(.12)), phase: .004 * x + jitter(1.3), twist: jitter(.6) };
+  const waved = x => wave && { size: wave.size * (1 + jitter(.25)), length: wave.length * (1 + jitter(.12)), phase: .004 * x + jitter(1.3), twist: jitter(.6), start: jitter(38), onset: 70 + 90 * random() };
   // A shallow U across the back.
   const drop = (x, cut = 0) => -(hem - 34 * (x / 110) ** 2) * (1 - cut) + jitter(11);
+  // Locks lie on one another, so each bends over the shoulder at its own height.
+  const rest = (least, more = 13) => least + more * random();
   // Lengths that fall to the front of the shoulder and those that fall behind
   // it. The innermost at the front frame the face.
-  const ahead = (side, rank) => ({ way: 1, hem: -front * (1 - layered * (.8 - .16 * rank + jitter(.05))) + jitter(12), gap: 12, wave: waved(side * (60 + 10 * rank)) });
-  const behind = (x, cut) => ({ way: -1, hem: drop(x, cut), gap: wave ? 16 : 14, wave: waved(x) });
+  const ahead = (side, rank) => ({ way: 1, hem: -front * (1 - layered * (.8 - .16 * rank + jitter(.05))) + jitter(12), gap: rest(10, 6), wave: waved(side * (60 + 10 * rank)) });
+  const behind = (x, cut) => ({ way: -1, hem: drop(x, cut), gap: rest(wave ? 13 : 11), wave: waved(x) });
   const top = { width: 17, thickness: 4 }, lower = { width: 19, thickness: 4.6 };
   // No head of hair is mirrored. One side sits a little fuller.
   const fuller = random() < .5 ? -1 : 1, full = side => 1 + .07 * fuller * side;
@@ -316,7 +320,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
       // Under a tied top the loose hair comes out from under the edge of the
       // gathered section, which climbs from the temples to the tie.
       const bearing = PI - abs(turn);
-      const height = tied && !tier ? max(hairlineHeight(bearing) + .085, .5 + .2 * smoothstep(bearing, 1, 2.2)) + jitter(.02) : high - .2 * abs(cos(turn));
+      const height = tied && !tier ? max(hairlineHeight(bearing) + .085, .56 + .34 * smoothstep(bearing, 1, 2)) + jitter(.02) : high - .2 * abs(cos(turn));
       // Pick up the same rearward flow as the gathered top before the
       // lower section turns down. Stagger the meeting line of the locks.
       const sweep = tied && !tier ? (.035 + .04 * sin(7 * j)) * (1 - smoothstep(bearing, 1.4, 2.45)) : 0;
@@ -324,12 +328,12 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
       const root = v(sin(start), height + .22 * sweep, -cos(start)).normalize(), end = v(sin(turn), -.14, -cos(turn));
       const fall = rank < 4.7 ? ahead(side, rank)
         : behind((tier ? 112 : 118) * sin(min(abs(turn), PI / 2)) * side + jitter(4), tier ? 0 : layered * .2 * random());
-      fall.gap = gap + (wave ? 3 : 0);
+      fall.gap = gap + (wave ? 3 : 0) + (tier ? 0 : 9 * random());
       if (tier) fall.hem -= 8;
       locks.push({ ...sized(lower, side), tucked: tied && !tier && j > 0 && j < count - 1, facing: tied && !tier && (j === 0 || j === count - 1) ? side : 0,
         spread: tied && !tier ? .8 : .25, key: (tier ? 'under' : rank < 4.7 ? 'front' : 'mid') + Math.round(1.4 * s),
         // Each layer lies clear of the one above it on the back of the head.
-        spec: { root, end, arch: .08 * sweep, lifts: [4.5 - .5 * tier, 6 - tier - 8 * sweep, (rank < 4.7 ? 12 : tier ? 8 : tied ? 12 : 10) + jitter(1)], ...fall } });
+        spec: { root, end, arch: .08 * sweep, lifts: [(tied ? 5.4 : 4.5) - .5 * tier, 6 - tier - 8 * sweep, (rank < 4.7 ? 12 : tier ? 8 : tied ? 12 : 10) + jitter(1)], ...fall } });
     }
   }
   if (tied) {
@@ -346,7 +350,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
       locks.push({ ...sized({ width: 14 - 2 * side, thickness: 2 }), key: 'top', scalp: true, halo: i % 5 === 0,
         spread: .73 - .38 * side, blunt: true, core: false,
         spec: { root: v(r * sin(angle), high, r * cos(angle)), end: tie, arch: lerp(.34, .18, smoothstep(abs(angle), .3, 1.22)), lean: .1 * sin(angle),
-          lifts: [4.1 - .3 * side, 8 + 2.4 * side + jitter(.6), gather] } });
+          lifts: [4.1 - .3 * side, 8 - 1.2 * side + jitter(.6), gather] } });
     }
     for (let j = 0; j < 7; j++) {
       const s = (j - 3) / 3 + jitter(.08);
