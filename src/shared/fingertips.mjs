@@ -1,5 +1,6 @@
-// Which part of the skin is drawn finer at the fingertips, for the surface and
-// for the solvers that measure contact on it.
+// Which parts of the skin are drawn finer, for the surface and for the solvers
+// that measure contact on the fingertips.
+import { Vector3 } from 'three';
 
 // Divide a triangle at the midpoints of its edges, or -1 where an edge stays
 // whole. Two chosen corners split the one edge between them.
@@ -23,5 +24,26 @@ export function onFingertip(mesh) {
     let share = 0;
     for (let k = 0; k < 4; k++) if (tips.has(skinIndex.getComponent(i, k))) share += skinWeight.getComponent(i, k);
     return share > .4;
+  };
+}
+
+// Whether a vertex belongs to the hand or its wrist. The surface is drawn finer
+// there, so that knuckles and joints stay round as they bend.
+export function onHand(mesh) {
+  const { position, skinIndex, skinWeight } = mesh.geometry.attributes, { bones, boneInverses } = mesh.skeleton, own = new Set();
+  bones.forEach((bone, i) => {
+    if (/^(hand|thumb|index|middle|ring|pinky)_/.test(bone.name)) own.add(i);
+  });
+  const wrists = ['l', 'r'].map(s => {
+    const [hand, knuckle] = ['hand_', 'middle_01_'].map(name => boneInverses[bones.findIndex(b => b.name === name + s)]);
+    const at = new Vector3().setFromMatrixPosition(hand.clone().invert());
+    return { at, reach: .75 * at.distanceTo(new Vector3().setFromMatrixPosition(knuckle.clone().invert())) };
+  }), p = new Vector3();
+  return i => {
+    let share = 0;
+    for (let k = 0; k < 4; k++) if (own.has(skinIndex.getComponent(i, k))) share += skinWeight.getComponent(i, k);
+    if (share > .04) return true;
+    p.fromBufferAttribute(position, i);
+    return wrists.some(({ at, reach }) => p.distanceTo(at) < reach);
   };
 }

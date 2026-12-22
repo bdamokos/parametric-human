@@ -78,6 +78,7 @@ function build(skeleton, s) {
         offset: p.clone().sub(up ? up.bindP : new Vector3()).applyQuaternion(from.clone().invert()),
         p: new Vector3(), q: new Quaternion(), local: new Quaternion(),
         helper: bones[name + '_half_' + s], helperIndex: at[name + '_half_' + s], half: new Quaternion(),
+        pad: bones[name + '_pad_' + s], padIndex: at[name + '_pad_' + s],
       };
       hinge.pre = new Quaternion();
       hinge.post = new Quaternion();

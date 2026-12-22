@@ -140,7 +140,7 @@ def sculpt(source, rest):
         base, knuckle = J['thumb_01'], J['thumb_02']
         middle = .55*base+.45*knuckle
         lean = -np.arctan2(knuckle[0]-base[0], knuckle[2]-base[2])
-        height = 2.4*mound(middle[0]-3, middle[2], 11, 19, lean)
+        height = 1.5*mound(middle[0]-3, middle[2], 12, 21, lean)
         height += 1.8*mound(J['pinky_01'][0]+4, 34, 9, 23)
         height -= 1.7*mound(.3*J['pinky_01'][0]+2, 47, 8, 19, .2)
         for one, two in zip(FINGERS, FINGERS[1:]):
@@ -154,7 +154,13 @@ def sculpt(source, rest):
                 along = (p-J[digit+start]) @ axis/length
                 away = np.linalg.norm(p-J[digit+start]-np.outer(along, axis/length), axis=1)
                 height += rise*np.exp(-((along/length-(.72 if start == '_01' else .5))/.2)**2)*(away < 13)
-        rest[source.body[ids]] += normals[ids]*(height*palmar*size)[:, None]
+        height *= palmar
+        # The heads of the two forearm bones, and the tendons in front of the wrist.
+        out = normals[ids] @ hand.axes
+        ulna = np.array([-.34*hand.W/size, 0, -17])
+        height += 2.6*np.exp(-((p[:, 0]-ulna[0])/8)**2-((p[:, 2]-ulna[2])/10)**2)*smooth(-.1, -.7, out[:, 1])
+        height += 1.2*np.exp(-((p[:, 2]+6)/9)**2)*smooth(.35, .9, out[:, 0])
+        rest[source.body[ids]] += normals[ids]*(height*size)[:, None]
 
         # The outline from the wrist to the thumb, as a fillet.
         corner = np.zeros(len(skin))
@@ -298,6 +304,14 @@ def weights(source, rest, w, column):
             proximal, middle = hinge(value, proximal, d+'_02_half')
             value = bend(J[d+'_03'], J[d+'_02'], J[d+'_tip'], pads[d], (-7, 6), (-9, 8))
             middle, distal = hinge(value, middle)
+            # The flesh on the palm side of the first link, which has to go
+            # somewhere when the finger folds onto it.
+            axis = J[d+'_02']-J[d+'_01']
+            length = np.linalg.norm(axis)
+            t = (p-J[d+'_01']) @ axis/length
+            flesh = proximal*np.exp(-((t/length-.52)/.3)**4)*smooth(1, 7, (p-J[d+'_01']) @ pads[d])
+            out[:, column[d+'_01_pad_'+side]] += flesh
+            proximal = proximal-flesh
             for name, part in (('_01', proximal), ('_02', middle), ('_03', distal)):
                 out[:, column[d+name+'_'+side]] += part
 

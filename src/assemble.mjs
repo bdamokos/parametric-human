@@ -7,9 +7,9 @@ import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
 import { createMouth } from './mouth.mjs';
 import { installOptics } from './optics.mjs';
-import { installNails } from './hands/nails.mjs';
+import { installNails, seatNails } from './hands/nails.mjs';
 import { installHandRelief } from './hands/relief.mjs';
-import { onFingertip } from './shared/fingertips.mjs';
+import { onHand } from './shared/fingertips.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
 import { resolveTargets } from './plugins.mjs';
 import { createPoseBridge } from './pose-bridge.mjs';
@@ -182,7 +182,8 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       }
     }
     const optics = installOptics(figure, r);
-    installed.push(optics, installNails(figure, r.nails));
+    const nails = installNails(figure, r.nails);
+    installed.push(optics, nails);
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
     // from absolute expressions so repeated downward gaze cannot stack.
     figure.updateOptics = (entry, gaze) => {
@@ -214,8 +215,9 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       installed.push(refinement);
     } else if (detail.textures) {
       const body = lod[0].find(object => object.material.name === asset.materials.skin);
-      if (body.geometry.attributes.uv) installed.push(refineSkin(body, undefined, onFingertip(body)));
+      if (body.geometry.attributes.uv) installed.push(refineSkin(body, undefined, onHand(body)));
     }
+    seatNails(lod[0].find(object => object.material.name === asset.materials.skin), nails.seats);
     // Last, because it moves the lips of the meshes as they will be drawn.
     mouth = createMouth(figure);
     if (mouth) {

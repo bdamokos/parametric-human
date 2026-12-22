@@ -106,8 +106,8 @@ export function nailBeds(surface) {
         right = Math.max(right, q[0]);
       }
     }
-    const thumb = d === 0, centre = .5 * (left + right), half = (thumb ? .36 : .335) * (right - left);
-    const base = tip * (thumb ? .53 : .46), edge = tip * .955;
+    const thumb = d === 0, centre = .5 * (left + right), half = (thumb ? .345 : .32) * (right - left);
+    const base = tip * (thumb ? .5 : .425), edge = tip * .955;
     // Fit an arch to the dorsal skin around the bed.
     const rows = [], power = (u, v) => [1, u, v, u * u, u * v, v * v, u * u * v, v * v * v];
     for (const [a, b, c, up] of skin) {

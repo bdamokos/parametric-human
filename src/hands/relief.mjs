@@ -7,6 +7,7 @@ import { BufferAttribute, DataTexture, LinearFilter, LinearMipmapLinearFilter, V
 import { DIGITS } from '../shared/hand-model.mjs';
 import { shareGeometry, releaseShared } from '../geometry.mjs';
 import { fittedPositions } from '../garment.mjs';
+import { createHandOcclusion } from './occlusion.mjs';
 import { handJoints, handSurface, nailBeds } from './landmarks.mjs';
 
 const { max, min, abs, exp, sin, cos, hypot, floor, sqrt } = Math;
@@ -55,21 +56,31 @@ function curve(knots) {
 // A furrow with slightly raised lips.
 const furrow = (d, width) => exp(-((d / width) ** 2)) - .22 * exp(-((d / (2.6 * width)) ** 2));
 
-// The lines of the palm as [across, along] from the wrist joint, tied to the knuckles.
+// The lines of the palm as [across, along] from the wrist joint, tied to the
+// knuckles. Each fades towards its ends, over the given shares of its length.
 function palmLines(model, joints) {
   const flat = v => [v.dot(model.palm.radial), v.dot(model.palm.along)];
   const [I, M, R, P] = DIGITS.slice(1).map(d => flat(joints[d][0].p));
   const line = (depth, width, ends, ...knots) => ({ depth, width, ends, near: curve(knots) });
   return [
-    line(.75, .85, [.02, .14], [P[0] - 15, P[1] - 11], [P[0] - 3, P[1] - 8], [R[0], R[1] - 4], [M[0] - 3, M[1] + 1], [.5 * (M[0] + I[0]), M[1] + 13]),
-    line(.7, .8, [.03, .3], [I[0] + 14, I[1] - 13], [I[0] + 1, I[1] - 17], [M[0], M[1] - 22], [R[0], R[1] - 29], [P[0] - 1, P[1] - 38]),
-    line(.8, .9, [.03, .18], [I[0] + 14, I[1] - 14], [I[0] + 2, I[1] - 22], [M[0] + 8, 52], [M[0] + 3, 36], [M[0] + 4, 20], [M[0] + 9, 8]),
-    line(.22, .6, [.3, .3], [M[0] - 5, 18], [M[0] - 6, 40], [M[0] - 4, 62], [M[0] - 1, 80]),
-    line(.2, .6, [.3, .3], [P[0] + 1, 22], [R[0] - 3, 40], [R[0] + 3, 52]),
-    line(.16, .5, [.3, .3], [M[0] + 13, 66], [M[0] + 5, 58], [M[0] + 1, 47]),
-    line(.16, .5, [.3, .3], [P[0] - 12, P[1] - 19], [P[0] - 4, P[1] - 18], [R[0] - 3, R[1] - 15]),
-    line(.45, .8, [.1, .1], [-27, 1], [-10, -1.5], [8, -1.5], [27, 2]),
-    line(.3, .7, [.15, .15], [-26, -7], [-8, -8.5], [10, -8], [25, -6]),
+    // Heart, head and thumb line, each with the strands it splits into.
+    line(.62, .95, [.05, .4], [P[0] - 15, P[1] - 11], [P[0] - 3, P[1] - 8], [R[0], R[1] - 4], [M[0] - 3, M[1] + 1], [.5 * (M[0] + I[0]), M[1] + 13]),
+    line(.26, .7, [.3, .5], [M[0] - 7, M[1] - 1], [M[0] + 3, M[1] + 1], [I[0] - 2, I[1] + 1]),
+    line(.18, .6, [.3, .5], [P[0] - 13, P[1] - 7], [P[0] - 1, P[1] - 5], [R[0] - 1, R[1] + 1]),
+    line(.58, .9, [.08, .5], [I[0] + 14, I[1] - 13], [I[0] + 1, I[1] - 17], [M[0], M[1] - 22], [R[0], R[1] - 29], [P[0] - 1, P[1] - 38]),
+    line(.2, .6, [.3, .5], [M[0] - 6, M[1] - 25], [R[0] - 2, R[1] - 33], [R[0] - 8, R[1] - 44]),
+    line(.62, 1, [.08, .4], [I[0] + 14, I[1] - 14], [I[0] + 2, I[1] - 22], [M[0] + 8, 52], [M[0] + 3, 36], [M[0] + 4, 20], [M[0] + 9, 8]),
+    line(.2, .7, [.3, .5], [M[0] + 5, 46], [M[0] - 2, 34], [M[0] - 4, 18]),
+    line(.15, .6, [.3, .5], [I[0] + 6, I[1] - 25], [M[0] + 13, 50], [M[0] + 10, 34]),
+    // Lines that not everyone has as clearly.
+    line(.16, .65, [.4, .4], [M[0] - 5, 18], [M[0] - 6, 40], [M[0] - 4, 62], [M[0] - 1, 80]),
+    line(.13, .55, [.4, .4], [P[0] + 1, 22], [R[0] - 3, 40], [R[0] + 3, 52]),
+    line(.1, .5, [.4, .4], [M[0] + 13, 66], [M[0] + 5, 58], [M[0] + 1, 47]),
+    line(.1, .5, [.4, .4], [P[0] - 12, P[1] - 19], [P[0] - 4, P[1] - 18], [R[0] - 3, R[1] - 15]),
+    line(.09, .5, [.4, .4], [I[0] + 9, 44], [I[0] - 1, 41], [M[0] + 8, 43]),
+    line(.09, .5, [.4, .4], [I[0] + 11, 34], [I[0] + 1, 30], [M[0] + 9, 31]),
+    line(.34, .8, [.25, .25], [-27, 1], [-10, -1.5], [8, -1.5], [27, 2]),
+    line(.2, .7, [.3, .3], [-26, -7], [-8, -8.5], [10, -8], [25, -6]),
   ];
 }
 
@@ -124,29 +135,37 @@ function sampler(surface) {
         dark += .75 * f * inside;
       }
       if (outside > 0) {
-        // Loose skin over the back of the joint lies in ovals round the knuckle.
-        const main = k === 1, step = main ? 2.05 : 1.45, count = main ? 3 : 2, wide = main ? 7.5 : 5.5;
-        const edge = exp(-((c / wide) ** 4)), warp = 1.3 * (noise(.33 * c + 9, .3 * s + seed) - .5);
+        // Loose skin over the back of the joint gathers in ovals round the
+        // knuckle. No two folds are alike: each has its own reach, slant and depth.
+        const main = k === 1, wide = main ? 7 : 5, folds = main ? 6 : 4;
         let f = 0;
-        for (let i = -count; i <= count; i++) {
-          const at = i * step * (1 - .3 * (c / wide) ** 2) + .35 * (hash(i, seed) - .5);
-          f += (1 - abs(i) / (count + 1.6)) * (.75 + .5 * hash(i + 5, seed)) * furrow(s - at + .5 * warp, main ? .5 : .42);
+        for (let i = 0; i < folds; i++) {
+          const h = j => hash(3.7 * i + j, seed + 11 * j), place = i - .5 * (folds - 1) + .7 * (h(1) - .5);
+          const mid = 5 * (h(2) - .5), half = wide * (.45 + .6 * h(3)), x = (c - mid) / half;
+          if (abs(x) > 1.4) continue;
+          const at = place * (main ? 1.9 : 1.5) * (1 - .3 * (c / wide) ** 2) + .16 * (h(4) - .5) * c + 1.5 * (noise(.4 * c + 9 * i, seed) - .5);
+          const width = (main ? .62 : .5) * (.7 + .7 * noise(.5 * c + 5 * i, seed + 3));
+          f += (.35 + .8 * h(5)) * (.45 + .9 * noise(.45 * c, seed + 7 * i)) * exp(-(x ** 4)) * exp(-((place / (.55 * folds)) ** 2)) * furrow(s - at, width);
         }
-        f *= edge * outside * (main ? .42 : .24);
+        f *= outside * (main ? .34 : .2);
+        // The skin itself is creased across, much finer than the folds.
+        f += .05 * outside * exp(-((c / (1.3 * wide)) ** 4) - (s / 9) ** 2) * smooth(.12, 0, abs(noise(.35 * c + 20, 1.5 * s + seed) - .5));
         fold -= f;
-        dark += .55 * f;
+        dark += .5 * f;
         red += (main ? .5 : .35) * outside * exp(-((s / 7) ** 2) - (c / 8) ** 2);
       }
     }
 
     // Lines of the palm.
-    if (palmar > 0 && a < 112) for (const { depth, width, ends, near } of lines) {
-      const hit = near(r + .9 * (noise(.12 * a, 3.7) - .5), a + 1.4 * (noise(.16 * r, 8.1) - .5));
-      if (!hit) continue;
-      const f = depth * furrow(hit[0], width) * smooth(0, ends[0], hit[1]) * smooth(0, ends[1], 1 - hit[1]) * palmar;
+    if (palmar > 0 && a < 112) lines.forEach(({ depth, width, ends, near }, i) => {
+      const hit = near(r + 1.1 * (noise(.14 * a, 3.7 + i) - .5) + .5 * (noise(.5 * a, 1.9 + i) - .5), a + 1.4 * (noise(.16 * r, 8.1 + i) - .5) + .5 * (noise(.55 * r, 5.3 + i) - .5));
+      if (!hit) return;
+      // Deep and narrow in places, shallow and wide in others.
+      const way = .5 * (r + a) + 9 * i, press = .35 + 1.1 * noise(.13 * way, i + .5), w = width * (.65 + .8 * noise(.17 * way + 7, i + 2.5));
+      const f = depth * press * (.72 * furrow(hit[0], w) + .28 * exp(-((hit[0] / (3 * w)) ** 2))) * smooth(0, ends[0], hit[1]) * smooth(0, ends[1], 1 - hit[1]) * palmar;
       fold -= f;
       dark += .7 * f;
-    }
+    });
 
     const back = dorsal * (1 - reach);
     if (back > 0) {
@@ -176,16 +195,19 @@ function sampler(surface) {
         steady += .035 * sin(2 * Math.PI * whorl / .5) * smooth(0, .4, up) * smooth(3, 7, y);
       }
     }
-    // The wall of skin round the nail.
+    // The thin skin round the nail. seatNails gives it its shape.
     const bed = beds[digit];
     q.copy(p).sub(bed.joint.p);
     const u = (q.dot(bed.x) - bed.centre) / bed.half, v = q.dot(bed.y), side = n.dot(bed.z);
     if (side > 0 && abs(u) < 2 && v > bed.base - 6) {
-      const root = bed.base + .3 * bed.half * u * u, ex = max(0, abs(u) - 1) * bed.half, ey = max(0, root - v), d = hypot(ex, ey);
-      const rim = side * (1 - smooth(bed.edge - 2, bed.edge + 1, v)), under = d > 0 ? 0 : min((1 - abs(u)) * bed.half, v - root);
-      steady += .4 * rim * exp(-(((d + under - 1.3) / 1) ** 2)) * (under ? exp(-(under * under)) : 1);
-      dark += .4 * rim * exp(-(((d + under) / .7) ** 2));
-      red += .35 * rim * exp(-(((d - 1) / 1.6) ** 2));
+      const root = bed.base + .26 * bed.half * u * u, ex = max(0, abs(u) - 1) * bed.half, ey = max(0, root - v), d = hypot(ex, ey);
+      const rim = side * (1 - smooth(bed.edge - 2, bed.edge + 1, v));
+      dark += .3 * rim * exp(-((d / .8) ** 2));
+      red += .35 * rim * exp(-(((d - 1) / 1.8) ** 2));
+      // No creases on the thin skin that hugs the plate.
+      const calm = 1 - rim * exp(-((d / 1.8) ** 4));
+      steady *= calm;
+      fold *= calm;
     }
     out[0] = fold;
     out[1] = steady;
@@ -362,8 +384,8 @@ function heights(picture, surfaces, frames, attribute, bend) {
   return texture;
 }
 
-// Install on a figure in its fitted bind pose. Returns a hook that reads the
-// finger joints after every pose.
+// Install on a figure in its fitted bind pose. The finger joints are
+// read whenever the hand is drawn.
 export function installHandRelief(figure) {
   const body = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
   if (!figure.detail.textures || !body?.geometry.attributes.uv || !figure.bones.thumb_03_l || !body.material.map) return {};
@@ -403,8 +425,10 @@ export function installHandRelief(figure) {
   const sheetUv = new BufferAttribute(new Float32Array(2 * count), 2), { position, uv } = source.attributes;
   for (let i = 0; i < count; i++) {
     const hand = position.getX(i) > 0 ? 0 : 1, frame = frames[hand];
-    const u = max(0, min(1, (uv.getX(i) - frame.u) / frame.size));
-    sheetUv.setXY(i, .5 * (hand + (frame.lean !== frames[0].lean ? 1 - u : u)), (uv.getY(i) - frame.v) / frame.size);
+    const along = (uv.getX(i) - frame.u) / frame.size, u = frame.lean !== frames[0].lean ? 1 - along : along, v = (uv.getY(i) - frame.v) / frame.size;
+    sheetUv.setXY(i, .5 * (hand + max(0, min(1, u))), v);
+    // Skin beyond the wrist keeps its coordinates, so that the edge can fade.
+    if (!attribute.getZ(i)) attribute.setXY(i, u, v);
   }
   const geometry = body.geometry = shareGeometry(source), full = source.userData.fullIndex ?? source.index;
   Object.assign(geometry.userData, source.userData);
@@ -419,6 +443,10 @@ export function installHandRelief(figure) {
     return sizes.get(size);
   };
   const height = RELIEF_SPAN * surfaces[0].unit;
+  function read() {
+    hinges.forEach((hinge, i) => (bend[i] = 2 * Math.acos(min(1, abs(hinge.rest.dot(hinge.bone.quaternion))))));
+    for (const hand of [0, 1]) bend[palmSlot(hand)] = .5 * (bend[slotOf(hand, 2, 0)] + bend[slotOf(hand, 3, 0)]);
+  }
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, { handBend: { value: bend }, handRelief: { value: picture() }, handHeight: { value: height } });
@@ -428,21 +456,28 @@ export function installHandRelief(figure) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + fragmentNormal);
   };
   material.customProgramCacheKey = () => key + ':hands';
+  // Solvers may bend fingers after the pose, so read them as they are drawn.
+  const drawing = material.onBeforeRender;
+  material.onBeforeRender = (...args) => {
+    drawing.apply(material, args);
+    read();
+  };
+  const occlusion = createHandOcclusion(surfaces.map(s => s.model), surfaces[0].unit);
+  occlusion.occlude(material, 'if (vHandSkin.z > 0.0)');
+  const nails = figure.lod[0].find(mesh => mesh.name === 'LOD0_nails');
+  if (nails) occlusion.occlude(nails.material);
   material.userData.hands = { bend, height };
   // Other parts of the skin may bring a height map of their own.
   const film = body.userData.film ??= {}, had = Object.getOwnPropertyDescriptor(film, 'displacement');
   let made;
   Object.defineProperty(film, 'displacement', { configurable: true, enumerable: true, get() {
     made?.dispose();
+    read();
     const own = { map: made = heights(picture(), surfaces, frames, attribute, bend), scale: height, mid: .5 };
     const other = had?.get ? had.get.call(film) : had?.value;
     return other ? [other, own].flat() : own;
   } });
   return {
-    afterPose() {
-      hinges.forEach((hinge, i) => (bend[i] = 2 * Math.acos(min(1, abs(hinge.rest.dot(hinge.bone.quaternion))))));
-      for (const hand of [0, 1]) bend[palmSlot(hand)] = .5 * (bend[slotOf(hand, 2, 0)] + bend[slotOf(hand, 3, 0)]);
-    },
     dispose() {
       made?.dispose();
       delete film.displacement;
