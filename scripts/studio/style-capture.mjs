@@ -79,7 +79,7 @@ function capture(name, family, recipe, { pose = 'standing', at = 'eyes', offset 
       positions.push(v.x, -v.z, v.y);
       if (m.vertexColors && g.attributes.color) {
         color.fromBufferAttribute(g.attributes.color, i).multiply(m.color);
-        colors.push(color.r, color.g, color.b, 1);
+        colors.push(color.r, color.g, color.b, m.transparent && g.attributes.color.itemSize > 3 ? g.attributes.color.getW(i) : 1);
       }
     }
     const indices = g.index ? Array.from(g.index.array) : Array.from({ length: positions.length / 3 }, (_, i) => i);

@@ -17,15 +17,15 @@ const skinOf = (human, level = 0) => human.lod[level].find(m => m.material.name 
 // The share of the skin that the layer hides at each of its vertices, with
 // the direction of the vertex from the centre of the scalp fit.
 function shares(human) {
-  const layer = layerOf(human), { chart, position } = layer.geometry.attributes, fit = scalp(human), head = human.socket('head');
+  const layer = layerOf(human), { uv, color } = layer.geometry.attributes, fit = scalp(human), head = human.socket('head');
   const { image: { data, width } } = layer.material.userData.follicles.cover, p = new Vector3();
   human.root.updateMatrixWorld(true);
   return Array.from(new Set(layer.geometry.index.array), i => {
-    const at = [chart.getX(i), chart.getY(i)].map(x => Math.min(width - 1, Math.max(0, Math.floor((x / .94 + 1) / 2 * width))));
+    const at = [uv.getX(i), uv.getY(i)].map(x => Math.min(width - 1, Math.max(0, Math.floor(x * width))));
     layer.getVertexPosition(i, p).applyMatrix4(layer.matrixWorld);
     const d = head.worldToLocal(p).multiplyScalar(1000).sub(fit.centre);
     const height = d.y, unit = d.clone().divide(fit.radii);
-    return { share: data[at[1] * width + at[0]] / 255 * chart.getZ(i), height, reach: unit.length(), d: unit.normalize() };
+    return { share: data[4 * (at[1] * width + at[0]) + 3] / 255 * color.getW(i), height, reach: unit.length(), d: unit.normalize() };
   });
 }
 
@@ -40,17 +40,22 @@ test('strand coverage never thins out the alpha of the canvas', () => {
   human.dispose();
 });
 
-test('the follicles share the vertices of the body and leave with the hair', () => {
+test('the follicles lie a hair off the body and leave with the hair', () => {
   const human = assembleHuman(syntheticHuman(), { hair: 'buzz' });
   for (const level of [0, 1]) {
     const layer = layerOf(human, level), body = skinOf(human, level);
     assert.ok(layer, 'LOD' + level);
-    assert.equal(layer.geometry.attributes.position, body.geometry.attributes.position);
+    // Offline renderers and exports have no depth offset to tell the two apart.
+    const [over, skin] = [layer, body].map(mesh => mesh.geometry.attributes.position), p = new Vector3(), q = new Vector3();
+    for (const i of new Set(layer.geometry.index.array)) {
+      const gap = p.fromBufferAttribute(over, i).distanceTo(q.fromBufferAttribute(skin, i));
+      assert.ok(gap > .0001 && gap < .0003, 'vertex ' + i + ' is ' + 1e3 * gap + ' mm off');
+    }
     assert.equal(layer.skeleton, body.skeleton);
     assert.ok(layer.geometry.index.count < body.geometry.index.count);
     // Bakes read the blend of skin and hair here.
-    const tones = Array.from(new Set(layer.geometry.index.array), i => layer.userData.colorAt(i).r), skin = body.material.color.r;
-    assert.ok(Math.abs(Math.max(...tones) - skin) < 1e-6 && Math.min(...tones) < .5 * skin);
+    const tones = Array.from(new Set(layer.geometry.index.array), i => layer.userData.colorAt(i).r), bare = body.material.color.r;
+    assert.ok(Math.abs(Math.max(...tones) - bare) < 1e-6 && Math.min(...tones) < .5 * bare);
   }
   human.dispose();
   const low = assembleHuman(syntheticHuman(), { hair: 'buzz', quality: 'low' });
@@ -66,6 +71,22 @@ test('the follicles lie on the very triangles that the body draws', () => {
   const drawn = new Set(faces(skinOf(human, 0)));
   assert.ok(faces(layerOf(human, 0)).every(face => drawn.has(face)));
   human.dispose();
+});
+
+// A painted edge reads as a cap. The skin takes more than 2 mm to darken.
+test('no hairline is a hard line', () => {
+  for (const hair of ['bob', 'long', 'short', 'pixie', 'braid', 'low_ponytail', 'buzz', 'fade']) {
+    const human = assembleHuman(syntheticHuman(), { hair }), { map, userData: { follicles: { span } } } = layerOf(human).material, { data, width } = map.image;
+    // The map spans about twice the size of the head.
+    const run = Math.round(2 / (2 * span / width)), at = (i, j) => data[4 * (j * width + i) + 3] / 255;
+    let step = 0, most = 0;
+    for (let j = 0; j < width - run; j++) for (let i = 0; i < width - run; i++) {
+      step = Math.max(step, Math.abs(at(i, j) - at(i + run, j)), Math.abs(at(i, j) - at(i, j + run)));
+      most = Math.max(most, at(i, j));
+    }
+    assert.ok(step < .8 * most, hair + ' goes from bare to ' + step.toFixed(2) + ' of ' + most.toFixed(2) + ' within 2 mm');
+    human.dispose();
+  }
 });
 
 for (const file of bases) {

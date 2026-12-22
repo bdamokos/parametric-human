@@ -49,8 +49,8 @@ export function extractHairColliders(figure, meshes) {
     return new Vector3().setFromMatrixPosition(bindOf(skeleton, figure.bones[name]));
   };
   const level = figure.lod[1]?.some(mesh => mesh.isSkinnedMesh) ? figure.lod[1] : figure.lod[0];
-  meshes ??= level.filter(mesh => mesh.isSkinnedMesh && mesh.skeleton === skeleton && !mesh.userData.hair);
-  const families = { head: /^head$/, neck: /^neck_01$/, arm_l: /^upperarm_(half_)?l$/, arm_r: /^upperarm_(half_)?r$/ };
+  meshes ??= level.filter(mesh => mesh.isSkinnedMesh && mesh.skeleton === skeleton && !mesh.userData.hair && !mesh.material.userData?.follicles);
+  const families = { head: /^head$/, neck: /^neck_01$/, arm_l: /^upperarm_(\w+_)?l$/, arm_r: /^upperarm_(\w+_)?r$/ };
   const points = Object.fromEntries(Object.keys(families).map(key => [key, []]));
   const masks = Object.entries(families).map(([key, pattern]) => [points[key], skeleton.bones.map(bone => pattern.test(bone.name))]);
   for (const mesh of meshes) {
