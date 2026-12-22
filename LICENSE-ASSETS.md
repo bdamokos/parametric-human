@@ -14,6 +14,9 @@ Textured GLBs list the local MakeHuman inputs in `appearance.assetIds`.
 | [Three.js](https://github.com/mrdoob/three.js/blob/r187/LICENSE) r187 and [pngjs](https://www.npmjs.com/package/pngjs) 7 | Runtime, glTF loader and Node PNG decoding, MIT |
 | [ImageMagick](https://imagemagick.org/) 7 and [DejaVu](https://dejavu-fonts.github.io/) Sans and Sans Mono | Gallery labels, layout and WebP encoding |
 | [de Leva, 1996](https://pubmed.ncbi.nlm.nih.gov/8872282/) and [ANSUR II](https://www.openlab.psu.edu/datasets/ansur2/) | [Arm lengths, shoulder geometry and eight survey comparisons](docs/anthropometry.md) |
+| [NCD Risk Factor Collaboration, 2020](https://doi.org/10.1016/S0140-6736(20)31859-6), data from [ncdrisc.org](https://www.ncdrisc.org/data-downloads-height.html), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Mean stature of [children](docs/children.md) by region, sex and age, averaged or rounded to a millimetre in [`stature-data.mjs`](src/children/stature-data.mjs) |
+| [Snyder et al., 1977](https://math.nist.gov/~SRessler/anthrokids/) | Body dimensions of children aged 2 to 13 |
+| [Voss et al., 2020](https://doi.org/10.1016/j.gaitpost.2020.05.010) | Speed, step length and variability of the child walk |
 | [Ludewig et al., 2009](https://pmc.ncbi.nlm.nih.gov/articles/PMC2657311/) and McClure et al., 2001 | [Shoulder rhythm](docs/solvers.md), with an animation approximation above the measured range |
 | [Cao et al., 2021](https://doi.org/10.3390/app11135857) | Joint proportions for the [finger chains](src/solvers/grip-hand.mjs) |
 | [Mathiowetz et al., 1985](https://pubmed.ncbi.nlm.nih.gov/3970660/) | Adult grip, tip pinch and palmar pinch reference forces by hand |

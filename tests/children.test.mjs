@@ -44,7 +44,7 @@ for (const age of ages) test('at ' + age + ' a child is dressed, true to the sur
   }
   assert.throws(() => assembleHuman(base, {}));
   // The tallest and the shortest that the sampler can draw still assemble.
-  const random = numbers(3), drawn = Array.from({ length: 3000 }, () => drawChild(random)).filter(p => p.child.base === age)
+  const random = numbers(3), drawn = Array.from({ length: 3000 }, () => drawChild(random, { ages: [2.5, 13.5] })).filter(p => p.child.base === age)
     .sort((a, b) => a.dimensions.stature - b.dimensions.stature);
   assembleChild(base, childRecipe(drawn[0])).dispose();
   const figure = assembleChild(base, { ...childRecipe(drawn.at(-1)), stature: undefined });
@@ -66,7 +66,7 @@ for (const age of ages) test('at ' + age + ' a child is dressed, true to the sur
   }
 
   const { measured, residual } = measureChild(figure);
-  close(measured.stature, childStature(age), .004, 'stature');
+  close(measured.stature, childStature(Math.max(age, 2.5)), .004, 'stature');
   const limits = { eyeHeight: .012, verticalGripReach: .025, frontalGripReach: .03, lateralGripReach: .055, sittingHeight: .015, eyeHeightSitting: .02 };
   for (const [name, limit] of Object.entries(limits)) close(residual[name], 0, limit, name);
 
@@ -79,8 +79,8 @@ for (const age of ages) test('at ' + age + ' a child is dressed, true to the sur
 
   const plan = planFootsteps({ skeleton: figure.skeleton, targetPos: { x: 0, z: 7 }, ...childGait(age), seed: 2 });
   const steps = plan.steps.filter(step => step.kind === 'walk').slice(2, -2), cadence = 60 * steps.length / steps.reduce((sum, s) => sum + s.duration, 0);
-  // Voss et al. 2020 for 7 to 13. No source for 4: faster still.
-  close(cadence, { 4: 143, 7: 131, 10: 124, 13: 122 }[age], 8, 'steps a minute');
+  // Voss et al. 2020 for 7 to 13. No source for the younger ones: faster still.
+  close(cadence, { 2: 150, 4: 143, 7: 131, 10: 124, 13: 122 }[age], 8, 'steps a minute');
   evaluateLocomotionPose(figure.skeleton, plan, plan.duration / 2);
   figure.dispose();
 });
