@@ -28,7 +28,13 @@ export function surveyRoute(ground, { distance, at, legLength }) {
     for (let k = -reach; k <= reach; k++) sum += key(look(i + k));
     return sum / (2 * reach + 1);
   };
-  const slip = samples.map((_, i) => slipperiness(mean(i, s => s.friction), Math.abs(samples[i].steep === null ? slope[i] : mean(i, s => s.steep ?? 0))));
+  // A shoe slides on a slope and not on level treads, however steep the stair:
+  // take the slant that most of the surface nearby has.
+  const slant = i => {
+    const near = Array.from({ length: 2 * reach + 1 }, (_, k) => Math.abs(look(i + k - reach).height - look(i + k - reach - 1).height) / step);
+    return Math.min(Math.abs(slope[i]), near.sort((a, b) => a - b)[reach]);
+  };
+  const slip = samples.map((s, i) => slipperiness(mean(i, s => s.friction), s.steep === null ? slant(i) : mean(i, s => s.steep ?? 0)));
   const soft = samples.map((_, i) => mean(i, s => s.sink));
   const lookup = list => s => {
     const x = clamp(s / step, 0, n), i = Math.min(n - 1, Math.floor(x));
@@ -88,22 +94,26 @@ export function findFootholds({ ground, soles: full, survey, distance, foot, sid
   const node = (i, which) => hold(i * step, which, 2 * i + (which === 'left' ? 0 : 1));
   // The leg that arrives higher lifts the body. Going down, the one that stays
   // behind lowers it.
-  const climb = (rise, which) => {
+  const climb = (rise, which, advance = 0) => {
     const { strength, knee, ankle } = legs[rise > 0 ? which : opposite(which)];
     // The knee that lifts or lowers the body bends about this far, and its
-    // shin leans over the foot by a little under half of that.
+    // shin leans over the foot by a little under half of that, more on the
+    // way down.
     const bend = 2 * Math.acos(clamp(.965 - Math.abs(rise) / legLength, .2, 1)) * 57.3;
-    const tight = Math.max(0, bend - knee) + Math.max(0, .45 * bend - 12 - ankle);
-    const share = Math.abs(rise) / (unit * strength);
-    return (share < 1 ? 2 * share ** 4 : 8 * share - 6) + (rise ? .01 * tight * tight : 0);
+    const tight = Math.max(0, bend - knee) + Math.max(0, .45 * bend - (rise > 0 ? 12 : -3) - ankle);
+    // A long step puts the bent knee further from the weight, so people come
+    // up close to a stair before they take it.
+    const share = Math.abs(rise) * (1 + 1.5 * Math.max(0, advance / legLength - .38)) / (unit * strength);
+    return (share < 1 ? 3 * share ** 4 : 12 * share - 9) + (rise ? .01 * tight * tight : 0);
   };
   // A slope is no climb for the knee: only what stands out from the lie of
   // both feet counts. A foot that hangs off an edge lies on no slope.
   const lie = rest => rest.along * clamp(((rest.support ?? 1) - .6) / .3, 0, 1);
   const between = (a, was, s, now, which, last) => {
     const advance = s - a, best = wish((a + s) / 2) * (a <= 0 ? FIRST : last ? final : 1);
-    const rise = climb(now.height - was.height - (lie(was) + lie(now)) / 2 * advance, which);
-    return advance < 1e-9 ? .5 + rise : (advance / best - 1) ** 2 + rise;
+    const up = now.height - was.height - (lie(was) + lie(now)) / 2 * advance, rise = climb(up, which, advance), off = (advance / best - 1) ** 2;
+    // One tread at a time is a short step that nobody minds.
+    return advance < 1e-9 ? .5 + rise : off * (advance < best ? 1 - .8 * Math.min(1, Math.abs(up) / (.1 * legLength)) : 1) + rise;
   };
   // Best way to stand on `which` foot at distance i.
   const cost = [new Float64Array(n + 1).fill(Infinity), new Float64Array(n + 1).fill(Infinity)];

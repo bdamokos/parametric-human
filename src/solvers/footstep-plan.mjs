@@ -96,7 +96,9 @@ function swingPath(from, to, support, side, passingWidth) {
 // carries them to other legs: distance by L, time and speed by sqrt(L).
 // Sources, refits and their limits are summarised in docs/solvers.md.
 const REFERENCE_LEG = .82;
-export const DEFAULT_APA = { walk: .72, adjust: .58, turn: .58 };
+export // Step time on stairs, in level steps at the same person's own pace.
+const BEAT = { up: 1.24, down: 1.16 };
+const DEFAULT_APA = { walk: .72, adjust: .58, turn: .58 };
 
 // Rest to rest, including a 0.72 s initiation: steady travel plus a start and
 // stop cost that saturates after about two metres.
@@ -462,15 +464,18 @@ export function buildPlan({
       slow: bend(path, legLength), advance: first ? 0 : lean });
   }
   // Lifting or lowering the body takes time, whatever the length of the step.
+  // Between a low riser and a high one people keep the same beat, and step
+  // down a little faster than up.
   if (ground) {
     let at = 0;
     const slower = steps.map(step => {
       step.at = at += step.advance;
       meetGround(step, survey, legLength);
-      const S = Math.abs(step.grade), scale = Math.sqrt(legLength / .82), body = Math.abs(step.ledge);
-      const steep = Math.max(0, S - body / Math.max(.2, step.advance));
+      const S = Math.abs(step.grade), body = Math.abs(step.ledge);
+      const stair = smooth(body / .06);
+      const steep = (1 - stair) * Math.max(0, S - body / Math.max(.2, step.advance));
       return step.duration * ((1 + 2.6 * steep * steep) * (1 + .18 * step.slip) * (1 + 1.4 * Math.min(.2, step.sink / legLength)) - 1)
-        + scale * (step.ledge > 0 ? 1.35 : 1.15) * body;
+        + stair * Math.max(0, preferred / speed * (step.ledge > 0 ? BEAT.up : BEAT.down) - step.duration) + 1.5 * Math.max(0, body - .2);
     });
     // Nobody is back at full pace on the first step after a stair.
     steps.forEach((step, i) => { step.duration += Math.max(slower[i], .55 * (slower[i - 1] ?? 0), .3 * (slower[i - 2] ?? 0), .35 * (slower[i + 1] ?? 0)); });
