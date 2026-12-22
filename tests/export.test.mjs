@@ -29,7 +29,7 @@ test('a description holds the figure as three.js draws it, morphed, posed and mo
   human.setPose(pose);
   human.root.position.set(1, .2, -3);
   human.root.rotation.y = .7;
-  const description = describeFigure(human);
+  const description = describeFigure(human, { film: false });
   const drawn = [];
   human.root.traverseVisible(m => { if (m.isMesh) drawn.push(m); });
   assert.equal(description.meshes.length, drawn.length);
@@ -149,7 +149,7 @@ test('the frames of an animation share all that stays the same', async () => {
     writeFigure(folder, function* () {
       for (const flex of [0, 45, 90]) {
         human.setPose({ joints: { elbow_l: { flex } } });
-        described.push(describeFigure(human));
+        described.push(describeFigure(human, { film: false }));
         yield described.at(-1);
       }
     }());
@@ -185,7 +185,7 @@ test('a dressed figure on a real base comes through whole', { skip: !bases && 's
   assert.ok(description.materials.some(m => m.bump && m.surface.fuzz_weight > 0), 'woven cloth keeps its relief and fuzz');
   assert.ok(Math.abs(description.bounds[0][1]) < .003, 'the shoes stand on the ground');
   human.root.traverseVisible(m => {
-    if (!m.isSkinnedMesh) return;
+    if (!m.isSkinnedMesh || m.userData.film?.hidden) return;
     // Garments have no names of their own.
     const same = description.meshes.filter(d => d.position.length === 3 * m.geometry.attributes.position.count);
     assert.ok(same.some(d => farthest(m, d) < 1e-5), m.name || m.material.name);
