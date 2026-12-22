@@ -1,6 +1,7 @@
 // What a route asks of the person who walks it, step by step: measured margins
 // and the effort of the knee, each beside the reference it is held against.
-// Quasi-static with the acceleration of the whole body, no muscles, no reflexes.
+// Quasi-static with the acceleration of the whole body, no muscles, no reflexes,
+// and scaled to the moments measured on people (docs/walking.md).
 // It reports demand. It does not say that a stair is safe.
 import { Vector3 } from 'three';
 import { degree, other } from './footstep-plan.mjs';
@@ -13,8 +14,11 @@ const SEGMENTS = [['pelvis', 'neck_01', .497, .5], ['neck_01', 'head', .081, 1.5
 for (const s of ['l', 'r']) SEGMENTS.push(['upperarm_' + s, 'lowerarm_' + s, .028, .436], ['lowerarm_' + s, 'hand_' + s, .022, .68],
   ['thigh_' + s, 'calf_' + s, .1, .433], ['calf_' + s, 'foot_' + s, .0465, .433], ['foot_' + s, 'ball_' + s, .0145, .5]);
 const G = 9.81;
+// On risers of 11 and 18 cm the balance of forces alone gives 1.0 to 1.7 N·m/kg
+// in the middle of a flight, and force plates 0.85 to 1.32 (Camargo 2021).
+const MEASURED = .78;
 
-export const ROUTE_REFERENCES = Object.freeze({ clearance: .02, support: .8, effort: .8, friction: .1 });
+export const ROUTE_REFERENCES = Object.freeze({ clearance: .02, support: .8, effort: 1, friction: .1 });
 
 export function assessRoute(skeleton, plan, { load = 0, mass = 70, references } = {}) {
   if (!(mass > 0 && load >= 0)) throw RangeError('Expected a positive mass and a load of 0 or more, in kg');
@@ -59,19 +63,20 @@ export function assessRoute(skeleton, plan, { load = 0, mass = 70, references } 
       // The floor pushes from the point where weight and speed call for it, as
       // far as the sole reaches. On two feet the weight is shared so that the
       // pressures of a landing and of a leaving foot meet in that same point.
-      const { back, ball } = plan.soles?.[side] ?? { back: -.06 * plan.legLength / .82, ball: .125 * plan.legLength / .82 };
+      const size = plan.legLength / .82, { back, ball, front } = plan.soles?.[side] ?? { back: -.06 * size, ball: .125 * size, front: .19 * size };
+      const tip = ball + .45 * (front - ball), first = .7 * ball;
       const body = frames[k].centre, floor = foot.ankle.y - .08 * plan.legLength, slope = ahead(push) / push.y;
       const wanted = ahead(body.clone().sub(foot.plant.position)) - slope * (body.y - floor);
       const away = pose.feet[other(side)], leaving = time > (next?.land ?? Infinity);
-      let share = 1, contact = Math.min(foot.pitch > .02 ? 0 : ball, Math.max(foot.pitch < -.02 ? ball : back, wanted));
+      let share = 1, contact = Math.min(foot.pitch > .02 ? 0 : tip, Math.max(foot.pitch < -.02 ? ball : back, wanted));
       if (away.planted) {
-        contact = leaving ? ball : .35 * ball;
-        const beside = ahead(away.plant.position.clone().sub(foot.plant.position)) + (leaving ? .35 : 1) * ball;
+        contact = leaving ? tip : first;
+        const beside = ahead(away.plant.position.clone().sub(foot.plant.position)) + (leaving ? first : tip);
         share = Math.abs(beside - contact) < .05 ? .5 : Math.min(1, Math.max(0, (wanted - beside) / (contact - beside)));
       }
       const arm = foot.knee.clone().sub(foot.plant.position);
       // The calf and foot below the knee push nothing onto it.
-      const M = share * (.94 + load / mass) * push.y * (ahead(arm) - contact - slope * (foot.knee.y - floor));
+      const M = MEASURED * share * (.94 + load / mass) * push.y * (ahead(arm) - contact - slope * (foot.knee.y - floor));
       // A muscle does not answer a single frame: the mean over a tenth of a second.
       recent.push(M);
       if (recent.length > 5) recent.shift();
@@ -90,8 +95,8 @@ export function assessRoute(skeleton, plan, { load = 0, mass = 70, references } 
       frictionUsed: slide, frictionThere: rest?.friction ?? null };
     entry.high = [];
     const flag = (margin, value, reference, reason) => entry.high.push({ margin, value, reference, reason });
-    if (entry.effort > limit.effort) flag('effort', entry.effort, limit.effort, 'The ' + side + ' knee works close to its strength.');
-    if (clearance !== null && clearance < limit.clearance && Math.abs(step.to.rest.height - step.from.rest.height) > .03) flag('clearance', clearance, limit.clearance, 'The ' + side + ' foot passes close to an edge.');
+    if (entry.effort > limit.effort) flag('effort', entry.effort, limit.effort, 'The ' + side + ' knee is asked for more than its measured peak.');
+    if (clearance !== null && clearance < limit.clearance && step.edge > .15) flag('clearance', clearance, limit.clearance, 'The ' + side + ' foot passes close to an edge.');
     if (entry.support < limit.support) flag('support', entry.support, limit.support, 'Part of the ' + side + ' sole has nothing under it.');
     if (bend > own.knee) flag('kneeFlex', bend, own.knee, 'The ' + side + ' knee bends further than is comfortable under load.');
     if (lean > own.ankle) flag('shinLean', lean, own.ankle, 'The ' + side + ' ankle bends further than its range.');

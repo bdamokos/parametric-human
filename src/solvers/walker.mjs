@@ -16,8 +16,8 @@ function strengthAt(age, sex) {
 }
 
 // speed: comfortable level walking, m/s. strength: peak knee extension, N·m
-// per kg of body mass. ankle: how far the shin leans over a flat foot,
-// degrees. knee: how far it bends under load in comfort, degrees. balance: 1
+// per kg of body mass. ankle: how far the shin leans over a flat foot
+// with the knee bent, degrees. knee: how far it bends under load in comfort, degrees. balance: 1
 // is steady. weaker: { side, strength, ankle, knee }, strength as a share of
 // the other leg.
 export function typicalWalker({ age = 30, sex, legLength = .82, spread = 0, seed = 0, ...given } = {}) {
@@ -31,7 +31,7 @@ export function typicalWalker({ age = 30, sex, legLength = .82, spread = 0, seed
   const typical = {
     speed: naturalSpeed(legLength) * (1 - .00016 * late * late) * (1 + .13 * own(81)),
     strength: strengthAt(age, sex) * (1 + .22 * own(82)),
-    ankle: clamp(33 - .12 * Math.max(0, age - 30) + 5 * draw(83), 8, 50),
+    ankle: clamp(42 - .1 * Math.max(0, age - 30) + 5 * draw(83), 8, 50),
     knee: clamp(110 - .25 * Math.max(0, age - 40) + 7 * draw(84), 50, 140),
     balance: clamp(1 - .0002 * late * late + .08 * own(85) * Math.min(1, late / 20), .25, 1),
   };

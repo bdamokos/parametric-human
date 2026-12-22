@@ -103,8 +103,13 @@ export function draftSole(sole) {
       const key = Math.round(p.x / .022) + ',' + Math.round(p.z / .022), old = cells.get(key);
       if (!old || p.r < old.r) cells.set(key, p);
     }
+    // An edge must not slip in behind the heel or before the toes.
+    for (const p of sole.points) for (const end of [-1, 1]) {
+      const key = Math.round(p.x / .022) + (end < 0 ? 'heel' : 'toe'), old = cells.get(key);
+      if (!old || end * p.z > end * old.z) cells.set(key, p);
+    }
     const { back, front, ball } = sole;
-    drafts.set(sole, { points: [...cells.values()], back, front, ball });
+    drafts.set(sole, { points: [...new Set(cells.values())], back, front, ball });
   }
   return drafts.get(sole);
 }
@@ -156,8 +161,16 @@ const LIMIT = { up: .42, down: .5, side: .27 };
 // it. `height` is the resting plane under the ankle, `across` and `along` its
 // slopes to the left and to the front, `support` the share of the sole that
 // has ground within a centimetre. `grow` lengthens the sole for planning.
-export function restSole(sole, ground, x, z, yaw, { grow = 0, limit = LIMIT } = {}) {
-  const c = Math.cos(yaw), s = Math.sin(yaw), load = .42 * sole.ball;
+export function restSole(sole, ground, x, z, yaw, options) {
+  const flat = press(sole, ground, x, z, yaw, .42 * sole.ball, options);
+  // Where the heel finds nothing to stand on, people stand on the ball.
+  if (Math.abs(flat.along) < .15) return flat;
+  const poised = press(sole, ground, x, z, yaw, .85 * sole.ball, options);
+  return Math.abs(poised.along) < .4 * Math.abs(flat.along) ? poised : flat;
+}
+
+function press(sole, ground, x, z, yaw, load, { grow = 0, limit = LIMIT } = {}) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
   const world = (u, v) => ground.height(x + u * c - v * s, z + u * s + v * c);
   let a = 0, b = 0, held = true, height = 0, samples;
   for (let round = 0; round < 3; round++) {

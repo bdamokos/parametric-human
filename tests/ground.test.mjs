@@ -53,6 +53,13 @@ test('footholds fall whole on the treads and the stride adapts before them', () 
     for (let i = 1; i < heights.length; i++) assert.ok(heights[i] - heights[i - 1] <= 1 && heights[i] >= heights[i - 1]);
     assert.ok(plan.steps.at(-1).to.position.z === 5);
   }
+  // One tread at a time at any age, with the same beat on low and high risers.
+  for (const age of [25, 80]) for (const rise of [.12, -.12, .19, -.19]) for (const start of [.8, 1.05]) {
+    const plan = planFootsteps({ legLength, targetPos: { x: 0, z: 4 }, variability: 0, walker: { age }, ground: groundStairs({ rise, run: .27, count: 5, start }) });
+    for (const step of plan.steps) assert.ok(Math.abs(step.rise) < 1.1 * Math.abs(rise) && Math.abs(step.to.rest.along) < .02 && step.slip === 0);
+    const flight = plan.steps.filter(s => Math.abs(s.rise) > .1).slice(1, 4);
+    if (age === 25) for (const { duration } of flight) assert.ok(Math.abs(duration - (rise > 0 ? .60 : .56)) < .03, rise + ' takes ' + duration);
+  }
   // A stair somebody comes up with a stiff or weak left leg: the good foot
   // leads and the other joins it. Going down it is the other way round.
   const weaker = { side: 'left', strength: .4 };
@@ -103,6 +110,12 @@ test('a route report grows with the climb, names what is high and leaves the fig
   assert.ok(before.equals(bones.thigh_l.quaternion));
   assert.ok(high.kneeMoment > 1.2 * low.kneeMoment && frail.effort > high.effort);
   assert.ok(frail.high.some(h => h.margin === 'effort' && h.reason && h.value > h.reference));
+  // In the middle of a flight the knee works as hard as on force plates.
+  for (const [rise, run, moment] of [[.111, .299, .85], [.184, .264, 1.18], [-.11, .297, 1.13], [-.182, .261, 1.32]]) {
+    const { steps } = assessRoute(skeleton, planFootsteps({ skeleton, targetPos: { x: 0, z: 5 }, variability: 0, ground: groundStairs({ rise, run, count: 6 }) }));
+    const flight = steps.filter(s => Math.abs(s.rise) > .1).slice(1, 5), mean = flight.reduce((sum, s) => sum + s.kneeMoment, 0) / 4;
+    assert.ok(Math.abs(mean - moment) < .4, rise + ' asks for ' + mean);
+  }
   for (const step of low.steps) assert.ok(step.support > .7 && step.kneeFlex > 0 && step.duration > 0);
   human.dispose();
 });

@@ -10,7 +10,9 @@ import { rollPoint } from './sole-profile.mjs';
 // How the hips depart from an even climb or descent, from walks on stairs and
 // ramps measured with markers (docs/solvers.md). Shares of the step's height,
 // `surge` of the leg.
-const UP = { lift: .23, base: .13, surge: .014 }, DOWN = { lift: .17, base: .2, surge: .010 };
+// `full` is the riser, in metres, past which the wave hardly grows: people
+// smooth out a high stair as well as a low one.
+const UP = { base: 0, lift: .41, late: 0, full: .23, surge: .014 }, DOWN = { base: -.3, lift: .36, late: .17, full: .35, surge: .010 };
 const sides = ['left', 'right'], up = new Vector3(0, 1, 0);
 
 // Height, lean and gaze of the body between two double supports.
@@ -19,11 +21,11 @@ export function trend({ knots }, time) {
   while (i + 2 < knots.length && knots[i + 1].time < time) ++i;
   const a = knots[i], b = knots[i + 1] ?? a, dt = b.time - a.time, t = dt ? clamp((time - a.time) / dt) : 0;
   const u = smooth(t), mix = key => (a[key] ?? 0) + ((b[key] ?? 0) - (a[key] ?? 0)) * u;
-  const edge = mix('edge'), x = t + .11, turn = 2 * Math.PI * x;
+  const edge = mix('edge'), turn = 2 * Math.PI * (t + .11);
   // On stairs the leading leg pulls the body up early in the step and lets it
   // down late. The hips hurry over the new foot and then wait.
   const up = mix('up'), down = mix('down');
-  const wave = UP.lift * up * Math.sin(Math.PI * x) ** 2 + UP.base * up + down * (DOWN.base + DOWN.lift * Math.sin(Math.PI * x - .5) ** 2);
+  const bob = (g, v) => v / (1 + v / g.full) * (g.base + g.lift * Math.sin(Math.PI * t - g.late) ** 2), wave = bob(UP, up) + bob(DOWN, down);
   const surge = 5 * (UP.surge * up * Math.sin(turn - .3) + DOWN.surge * down * Math.sin(turn + .8));
   return { level: mix('level') + dt * t * (1 - t) * ((1 - t) * (a.climb ?? 0) - t * (b.climb ?? 0)) + wave,
     dip: mix('dip'), lean: mix('lean'), look: mix('look'), edge, ahead: mix('ahead') + surge };
@@ -124,7 +126,7 @@ function planSwing(rig, plan, step, prev, frame) {
   const { side } = step, leg = rig[side], { ground } = plan, scale = rig.legLength / .82, cache = rig.contacts.get(step) ?? {}, { points } = draftSole(leg.under);
   rig.contacts.set(step, cache);
   const settle = time => plantFoot(leg, plan, frame(time).feet[side], step, prev, time).offset;
-  const ends = [settle(step.lift), settle(step.land)], clear = (.013 + .02 * step.edge + .03 * fresh) * scale, wide = .018 * scale;
+  const ends = [settle(step.lift), settle(step.land)], clear = (.013 + .02 * step.edge + .075 * fresh) * scale, wide = .018 * scale;
   const deep = Math.max(step.from.rest.sink, step.to.rest.sink), p = new Vector3();
   const swings = Array.from({ length: PARTS + 1 }, (_, i) => i && i < PARTS ? frame(mix(step.lift, step.land, i / PARTS)).feet[side] : null);
   const heel = foot => foot.ankle.clone().sub(foot.plant.position);
