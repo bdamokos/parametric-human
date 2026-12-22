@@ -46,7 +46,7 @@ test('lower quality tiers of the audio parts drop detail', () => {
 
 for (const file of bases) test(file + ' earbuds rest in the bowl of each ear', async () => {
   const base = await loadHuman(join(folder, file));
-  for (const identity of identities.slice(0, process.env.HUMAN_SWEEP ? 6 : 3)) for (const id of buds) {
+  for (const identity of identities.slice(0, process.env.HUMAN_SWEEP ? 8 : 3)) for (const id of buds) {
     const human = assembleHuman(base, { accessories: ['ear_l', 'ear_r'].map(socket => ({ id, socket })), ...identity });
     human.root.updateMatrixWorld(true);
     const skin = human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
