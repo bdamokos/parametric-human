@@ -1,10 +1,11 @@
-import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
 import { armTest } from './patterns.mjs';
 import { waistEdge } from './pants-block.mjs';
 import { beltAngle, columns, courses, cutter } from './pants-cut.mjs';
-import { finishBlock } from './pants-trim.mjs';
+import { finishBlock, frontPocket } from './pants-trim.mjs';
+import { declarePocket } from '../shared/pocket-cloth.mjs';
 import { draftLeg } from './pants-break.mjs';
 import { bendFit } from './pants-fit.mjs';
 
@@ -78,6 +79,7 @@ export function pantsShell({ figure, body, fit, spec, level, simple, own, main, 
     }
   }
   waistband(edge, band, indices);
+  const shellFaces = indices.length;
   const cords = [];
   function grid(cols, count, at, reverse = false, cord = false) {
     const start = positions.length / 3;
@@ -103,6 +105,12 @@ export function pantsShell({ figure, body, fit, spec, level, simple, own, main, 
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const mesh = bindGarment(figure, geometry, material, { lod: level });
+  const front = frontPocket(spec);
+  if (front) for (const leg of fit.legs) declarePocket(figure, {
+    ...front, side: leg.side, slot: 'bottom', level, mesh, faces: shellFaces, lining: main.clone().lerp(new Color('#8d8778'), .4),
+    axis: { x: .55 * leg.hip.x, z: leg.hip.z - .005 }, top: fit.belt - .004,
+    mouth: front.mouth.map(([t, d]) => cut(leg, t, { d }).p.toArray()),
+  });
   const { update, afterPose, rest, cuffs } = bendFit(mesh, fit, spec.waist, rim, stitches, hem);
   if (!spec.shorts) motionPanel(figure, mesh, 'trousers', { legs: fit.legs, rest, cuffs, boots: fit.boots, contact: fit.contact });
   if (cords.length) motionPanel(figure, mesh, 'cords', cords.map(cord => ({ ...cord, rest })));

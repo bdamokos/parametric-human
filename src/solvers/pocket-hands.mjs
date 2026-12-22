@@ -1,0 +1,212 @@
+// Hands in pockets. The hand rests in the frame of the pocket, so it lies
+// against the cloth in the same way in every pose, and the arm reaches it there.
+import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { motionStates } from '../shared/cloth.mjs';
+import { anglesOf, handModel, syncHelpers } from '../shared/hand-model.mjs';
+import { HANDSHAPES } from '../shared/hand-library.mjs';
+import { armChain, reach } from '../shared/lap-hands.mjs';
+import { Y, rigFor, rotation, sides } from '../shared/limb-rig.mjs';
+import { pocketCloth, pocketsOf } from '../shared/pocket-cloth.mjs';
+import { handSkin, poseSkin } from './hand-contact.mjs';
+
+const { smoothstep } = MathUtils;
+const down = new Vector3(0, -1, 0);
+
+// A hand that lies flat and a little cupped on the thigh.
+const flat = {
+  index: { mcp: 12, pip: 20, dip: 8, spread: 3 }, middle: { mcp: 14, pip: 22, dip: 9, spread: 0 },
+  ring: { mcp: 15, pip: 25, dip: 9, spread: -4, cup: 2 }, pinky: { mcp: 15, pip: 28, dip: 11, spread: -9, cup: 5 },
+};
+const thumbs = {
+  in: { abduct: -8, flex: 0, roll: 6, mcp: 6, ip: 14 },
+  out: { abduct: -6, flex: -20, roll: 0, mcp: 2, ip: 10 },
+};
+// How far the wrist lies past the mouth when the hand is all the way in, and
+// how far the hand travels, as shares of its length.
+const seat = { in: .02, out: -.24 }, travel = 1.02;
+// Below this depth the arm is still on its way and the pocket is empty.
+const entry = .2;
+
+function palmFrame(link, direction, normal) {
+  const basis = (a, b) => new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(a, b, a.clone().cross(b)));
+  return basis(direction, normal).multiply(basis(down, link.normal).invert());
+}
+
+// The blend of joints that carries a place on the shell.
+function anchorOf({ mesh }, { ids, shares }) {
+  const { skinIndex, skinWeight } = mesh.geometry.attributes, mix = new Map();
+  ids.forEach((id, k) => {
+    for (let j = 0; j < 4; j++) {
+      const w = shares[k] * skinWeight.getComponent(id, j), bone = skinIndex.getComponent(id, j);
+      if (w) mix.set(bone, (mix.get(bone) ?? 0) + w);
+    }
+  });
+  return [...mix];
+}
+
+export function createPocketHands(figure, options = {}) {
+  const state = motionStates.get(figure), { skeleton } = figure;
+  if (!state) throw new TypeError('Expected an assembled figure');
+  const wanted = { left: null, right: null }, cloths = new Map(), plans = new Map(), rig = rigFor(skeleton);
+  let written = null;
+
+  // The pockets of one side that a hand can go in, the outermost clothes first.
+  function choose(side, name) {
+    const own = pocketsOf(figure).filter(p => p.side === side[0] && !p.level);
+    const found = name === 'auto' || name === true ? own.at(-1) : own.find(p => p.name === name);
+    if (!found) {
+      const names = own.map(p => p.name).join(', ');
+      throw new RangeError(names ? `No pocket ${name} on the ${side}. This outfit has: ${names}` : `These clothes have no pocket for the ${side} hand`);
+    }
+    return found;
+  }
+
+  function clothFor(pocket, level) {
+    const own = pocketsOf(figure).find(p => p.side === pocket.side && p.name === pocket.name && p.level === level);
+    if (!cloths.has(own)) cloths.set(own, pocketCloth(figure, own));
+    return cloths.get(own);
+  }
+
+  // Lay the hand on the wearer at one depth, in the pattern of the garment.
+  function place(side, { pocket, thumb, depth }) {
+    const key = [side, pocket.name, thumb, depth.toFixed(3)].join();
+    if (plans.has(key)) return plans.get(key);
+    const { chart, line, find } = clothFor(pocket, 0), skin = handSkin(skeleton, side), model = handModel(skeleton, side), link = rig[side].hand;
+    const values = anglesOf(model, { ...flat, ...pocket.hand, thumb: thumbs[thumb] }, anglesOf(model, HANDSHAPES.relaxed.angles));
+    const posed = poseSkin(skin, values), size = 2.2 * skin.size, heading = pocket.heading;
+    const ds = -Math.sin(heading), dy = -Math.cos(heading), mouth = line.at(pocket.entry ?? .56);
+    const into = size * (seat[thumb] + travel * (depth - 1));
+    const at = d => [mouth[0] + d * ds, mouth[1] + d * dy];
+    const radius = d => find(...at(d))?.r;
+    const knuckle = into + .45 * size, out = chart.out(at(knuckle)[0], new Vector3());
+    const [near, far] = [radius(knuckle - .05), radius(knuckle + .06)], slope = near && far ? (far - near) / .11 : 0;
+    const across = new Vector3(chart.sign * out.z, 0, -chart.sign * out.x);
+    const direction = across.clone().multiplyScalar(ds).addScaledVector(Y, dy).addScaledVector(out, slope).normalize();
+    const normal = out.clone().projectOnPlane(direction).normalize(), palm = palmFrame(link, direction, normal.clone().negate());
+    const q = palm.clone().multiply(link.q), origin = chart.from(...at(into), radius(into) ?? radius(knuckle), new Vector3());
+    const points = new Float64Array(posed.length), p = new Vector3(), place = [0, 0, 0], depths = [];
+    for (let i = 0; i < posed.length; i += 3) {
+      p.fromArray(posed, i).applyQuaternion(q).add(origin).toArray(points, i);
+      chart.to(p.x, p.y, p.z, place);
+      const hit = line.near(place[0], place[1]).d < 0 && find(place[0], place[1]);
+      if (hit) depths.push(place[2] - hit.r);
+    }
+    depths.sort((a, b) => a - b);
+    const lift = -(pocket.sink ?? .011) - (depths[Math.floor(.06 * depths.length)] ?? 0);
+    origin.addScaledVector(normal, lift);
+    for (let i = 0; i < points.length; i += 3) for (let c = 0; c < 3; c++) points[i + c] += lift * normal.getComponent(c);
+    const anchor = d => anchorOf(pocket, find(...at(d)) ?? find(...at(knuckle)));
+    const plan = { points, faces: skin.faces, origin, palm, values, model, carried: anchor(knuckle), tips: anchor(knuckle + .45 * size) };
+    model.solve(values);
+    plan.local = model.hinges.map(h => h.local.clone());
+    plans.set(key, plan);
+    return plan;
+  }
+
+  const m = new Matrix4(), sum = new Matrix4();
+  function carry(anchor) {
+    sum.elements.fill(0);
+    for (const [bone, w] of anchor) {
+      const e = m.multiplyMatrices(skeleton.bones[bone].matrixWorld, skeleton.boneInverses[bone]).elements;
+      for (let k = 0; k < 16; k++) sum.elements[k] += w * e[k];
+    }
+    return { matrix: sum.clone(), turn: new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(sum)) };
+  }
+
+  const armBones = side => ['upperarm_', 'upperarm_half_', 'lowerarm_', 'hand_'].map(name => figure.bones[name + side[0]]).filter(Boolean);
+  function digitBones(side) { return handModel(skeleton, side).hinges.map(h => h.bone); }
+
+  function reachIn(side, plan, share) {
+    const body = trunk(), chain = armChain(rig, side, body), palmAt = carry(plan.carried), tipAt = carry(plan.tips);
+    const target = plan.origin.clone().applyMatrix4(palmAt.matrix), palm = palmAt.turn.clone().multiply(plan.palm);
+    const bones = [...armBones(side), ...digitBones(side)], free = share < 1 && bones.map(b => b.quaternion.clone());
+    chain.swing = plan.swing ?? .45;
+    reach(chain, target, palm, 0);
+    // The fingers follow the cloth over the thigh, a third at each joint.
+    const bend = tipAt.turn.multiply(palmAt.turn.clone().invert()), { hinges } = plan.model;
+    const partial = [1, 2, 3].map(k => new Quaternion().slerp(bend, k / 3));
+    hinges.forEach(({ bone, name, digit }, i) => {
+      bone.quaternion.copy(plan.local[i]);
+      const k = digit === 'thumb' ? 0 : +name.at(-1);
+      if (!k) return bone.updateWorldMatrix(false, false);
+      const parent = bone.parent.getWorldQuaternion(new Quaternion()), before = k > 1 ? partial[k - 2] : new Quaternion();
+      const step = partial[k - 1].clone().multiply(before.invert());
+      bone.quaternion.premultiply(parent.clone().invert().multiply(step).multiply(parent)).normalize();
+      bone.updateWorldMatrix(false, false);
+    });
+    if (free) bones.forEach((b, i) => b.quaternion.copy(free[i].slerp(b.quaternion, share)));
+    syncHelpers(hinges);
+    figure.bones['upperarm_' + side[0]].updateMatrixWorld(true);
+  }
+
+  const p = new Vector3(), q = new Vector3();
+  function trunk() {
+    const at = (name, v) => v.setFromMatrixPosition(figure.bones[name].matrixWorld);
+    const forward = at('thigh_l', p).sub(at('thigh_r', q)).cross(Y).normalize().clone();
+    return { forward, facing: rotation(Y, Math.atan2(forward.x, forward.z)) };
+  }
+
+  // What the hands do to the clothes, for as long as the pose lasts.
+  let active = [];
+  const hold = {
+    lay(level) {
+      for (const { side, spec } of active) {
+        const cloth = clothFor(spec.pocket, level), plan = place(side, spec);
+        if (cloth.over !== plan) { cloth.shape(plan.points, plan.faces); cloth.over = plan; }
+        cloth.lay();
+      }
+    },
+    show(level) { for (const { spec } of active) clothFor(spec.pocket, level).show(); },
+    hide() { for (const cloth of cloths.values()) cloth.hide(); },
+    lift() { for (const cloth of [...cloths.values()].reverse()) cloth.lift(); },
+    hold() {},
+    release() {},
+  };
+
+  function restoreBones() {
+    if (!written) return;
+    for (const [bone, own, before] of written) if (bone.quaternion.equals(own)) bone.quaternion.copy(before);
+    written = null;
+  }
+
+  const api = {
+    // Name a pocket for each hand, or null to leave that arm alone.
+    set(next = {}) {
+      for (const side of sides) if (side in next) {
+        const value = next[side];
+        if (!value) { wanted[side] = null; continue; }
+        const { pocket = 'auto', thumb = 'in', depth = 1 } = typeof value === 'object' ? value : { pocket: value };
+        if (!thumbs[thumb]) throw new RangeError("Expected thumb 'in' or 'out'");
+        if (!(depth >= 0 && depth <= 1)) throw new RangeError('Expected depth from 0 to 1');
+        wanted[side] = { pocket: choose(side, pocket), thumb, depth };
+      }
+      return api;
+    },
+    // Call after every pose or step of a walk.
+    apply() {
+      restoreBones();
+      figure.root.updateMatrixWorld(true);
+      const used = sides.filter(side => wanted[side]?.depth > 0), bones = used.flatMap(side => [...armBones(side), ...digitBones(side)]);
+      const before = bones.map(b => b.quaternion.clone());
+      active = [];
+      for (const side of used) {
+        const spec = wanted[side], share = smoothstep(spec.depth, 0, entry), within = Math.max(0, (spec.depth - entry) / (1 - entry));
+        const inside = { ...spec, depth: within };
+        reachIn(side, place(side, inside), share);
+        if (within > 0) active.push({ side, spec: inside });
+      }
+      figure.root.updateMatrixWorld(true);
+      written = bones.map((b, i) => [b, b.quaternion.clone(), before[i]]);
+      if (active.length || state.pockets === hold) state.pocket(active.length ? hold : null);
+      return api;
+    },
+    pockets: side => pocketsOf(figure).filter(p => p.side === side[0] && !p.level).map(p => p.name),
+    dispose() {
+      restoreBones();
+      if (state.pockets === hold) state.pocket(null);
+      for (const cloth of cloths.values()) cloth.dispose();
+      cloths.clear();
+    },
+  };
+  return api.set(options);
+}

@@ -133,6 +133,19 @@ function cargo({ at, panel, stitch, main, trim, fit }) {
   }
 }
 
+// The opening of the front pocket on the pattern, from the end nearest the fly
+// to the outer one, and how the cloth over a hand behaves there.
+export function frontPocket({ waist, style }) {
+  if (style === 'denim') return {
+    name: 'front', heading: .30, cloth: { spread: .06, edge: 4 },
+    mouth: Array.from({ length: 13 }, (_, i) => {
+      const a = 1.51 * i / 12;
+      return [.047 + .81 * (1 - cos(a)) + .046 * cos(a), waist + .003 + .068 * sin(a)];
+    }),
+  };
+  return null;
+}
+
 // All distances are on the pattern. Following the same grain lines as the
 // shell keeps the pocket corners and folded-over fly attached on a stride.
 export function finishBlock({ fit, spec, coarse, main, trim, grid, family, waistWidth }) {

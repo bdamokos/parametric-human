@@ -152,7 +152,7 @@ const trunkBone = /^(pelvis|spine|thigh|calf|foot)/, armBone = /^(clavicle|upper
 
 export function registerMotion(figure, clothes) {
   const panels = [], { skeleton } = figure, layers = layerContact(figure, panels);
-  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead };
+  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead, pocket, pockets: null };
   motionStates.set(figure, state);
   contactSurfaces.set(skeleton, figure.lod[0]);
   wornLevels.set(skeleton, { lod: figure.lod, cut: layers.cut });
@@ -166,24 +166,30 @@ export function registerMotion(figure, clothes) {
     if (!draped.has(level)) {
       draped.add(level);
       for (const hook of clothes) hook.drape?.(figure.state, level);
+      state.pockets?.lay(level);
     }
     layers.settle(level);
+    state.pockets?.show(level);
     return level;
   }
   function sleeves(level) {
     if (sleeved.has(level)) return;
     sleeved.add(level);
     for (const hook of clothes) hook.sleeves?.hang(level);
+    state.pockets?.hold(level);
     trunk.note();
     arms.note();
   }
   function release() {
+    if (sleeved.size) state.pockets?.release();
     for (const level of sleeved) for (const hook of clothes) hook.sleeves?.release(level);
     sleeved.clear();
   }
   function restore() {
     release();
+    state.pockets?.hide();
     layers.restore();
+    state.pockets?.lift();
     draped.clear();
   }
   function lay(level = shownLevel(figure)) {
@@ -208,6 +214,18 @@ export function registerMotion(figure, clothes) {
     driveHelpers();
     if (!sleeved.has(level) || trunk.turned()) lay(level);
     else if (arms.turned()) release();
+    sleeves(level);
+  }
+  // Hands that go into pockets, or come out, change the cloth itself. They hold
+  // until the next pose.
+  function pocket(hands) {
+    state.owner?.restore();
+    if (hands !== state.pockets) {
+      restore();
+      state.pockets = hands;
+    }
+    const level = shownLevel(figure);
+    lay(level);
     sleeves(level);
   }
   // Trousers as the seat presses them in this pose, or as they were cut.
@@ -236,6 +254,7 @@ export function registerMotion(figure, clothes) {
     restore() {
       state.owner?.restore();
       restore();
+      state.pockets = null;
     },
     // Another level takes up the pose, and the motion if there is any.
     show(level) {
