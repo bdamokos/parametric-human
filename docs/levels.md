@@ -110,4 +110,4 @@ definePart('nails', {
 });
 ```
 
-`size` is the smallest feature the step adds in millimetres, `gain` its weight against the built-in parts (most are 1 to 6) and `work` what it takes: `draws`, thousands of `vertices`, `fill` in shaded megapixels for a figure 1000 px tall and `hook` in milliseconds per pose.
+Figures assembled before the call keep the first step. `size` is the smallest feature the step adds in millimetres, `gain` its weight against the built-in parts (most are 1 to 6) and `work` what it takes: `draws`, thousands of `vertices`, `fill` in shaded megapixels for a figure 1000 px tall and `hook` in milliseconds per pose.

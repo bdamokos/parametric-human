@@ -134,4 +134,6 @@ const { read } = bakePerson(human);
 crowd.promote(member, human, { read });
 ```
 
-`release()` hands the member back to the crowd. Assembling a figure takes a few tenths of a second, or a few seconds with layered clothes, so start when somebody heads for the camera.
+`release()` hands the member back to the crowd. Assembling a dressed figure takes a few seconds, and the page waits for it, so do it ahead of time.
+
+The picture stops for one to two seconds when a figure with moving clothes or long hair takes over, and again each time its walk repeats, because cloth and hair settle within one frame. A clip that only poses the figure runs without a stop.

@@ -77,23 +77,53 @@ function expected(recipe) {
   };
 }
 
+// A level as { name, ms, seconds, pixels, device } and pinned parts. What can't
+// be one says what to write instead.
+function readLevel(level) {
+  if (typeof level === 'number') throw new TypeError(`A level is a name or a budget. For ${level} ms per frame write { ms: ${level} }`);
+  if (level === null || typeof level !== 'string' && (typeof level !== 'object' || Array.isArray(level))) throw new TypeError('Expected a level such as \'live\' or { ms: 8, pixels: 1080 }');
+  return typeof level === 'string' ? { name: level } : { ...level };
+}
+function readDevice(device) {
+  if (typeof device?.then === 'function') throw new TypeError('measureDevice answers later. Write: await measureDevice(renderer)');
+  for (const name of ['draw', 'vertex', 'pixel', 'hook']) if (!(device?.[name] > 0 && device[name] < Infinity)) throw new TypeError(`Expected a device from measureDevice, with a positive time for ${name}`);
+  return device;
+}
+
+// Settings that other libraries and habits suggest. Without this they would do
+// nothing and nobody would notice.
+const stepsFor = {
+  quality: { low: "'crowd'", medium: "'live'", standard: "'live'", high: "'preview'", studio: "'preview'", ultra: "'film'" },
+  lod: { 0: "body: 'full'", 1: "body: 'coarse'" }, textures: { false: "skin: 'plain', eyes: 'painted'", true: "skin: 'mapped', eyes: 'layered'" },
+  microSkin: { false: "skin: 'mapped'", true: "skin: 'layered'" }, subdivision: { false: "body: 'full'", true: "body: 'smooth'" }, cloth: { simple: "cloth: 'plain'" },
+};
+function checkRecipe({ quality, detail } = {}) {
+  if (quality !== undefined) throw new RangeError(`A recipe has no quality. Write level: ${stepsFor.quality[quality] ?? "'live'"}`);
+  if (detail === undefined) return;
+  const pins = Object.entries(Object(detail)).map(([name, value]) => stepsFor[name]?.[value] ?? (parts.has(name) ? `${name}: '${value}'` : null)).filter(Boolean);
+  throw new RangeError(`A recipe has no detail. Write level: { ${["name: 'live'", ...pins].join(', ')} }`);
+}
+
 // Settle a level into a step for every part. The result follows from its
 // arguments alone. Only a `device` measured by the caller brings in the speed
 // of a machine. `ceiling` limits parts to steps that exist, with the reason.
-export function plan(level = 'live', { recipe, device = costs.device, ceiling = {}, work = expected(recipe) } = {}) {
-  const asked = typeof level === 'string' ? { name: level } : { ...level }, { levels } = contract;
+// `only` names the parts to settle, by default all.
+export function plan(level = 'live', { recipe, device = costs.device, ceiling = {}, only, work = expected(recipe) } = {}) {
+  checkRecipe(recipe);
+  const asked = readLevel(level), { levels } = contract;
   const { name = asked.seconds === undefined ? 'live' : asked.seconds < 60 ? 'preview' : asked.seconds < 1800 ? 'still' : 'film', ms, seconds, pixels, device: own, ...pins } = asked;
   // A budget alone may buy anything that WebGL draws.
   const reachable = asked.name || ms === undefined ? name : 'preview';
   if (!Object.hasOwn(levels, name)) throw new RangeError(`Unknown level ${name}. Expected ${Object.keys(levels).join(', ')}`);
   if (ms !== undefined && seconds !== undefined) throw new RangeError('Give a budget in ms or in seconds, not both');
-  const named = levels[name], budget = { pixels: positive(pixels ?? named.pixels, 'pixels') }, clock = own ?? device;
+  const named = levels[name], budget = { pixels: positive(pixels ?? named.pixels, 'pixels') }, clock = readDevice(own ?? device);
   if (ms !== undefined) budget.ms = positive(ms, 'ms');
   else if (seconds ?? named.seconds) budget.seconds = positive(seconds ?? named.seconds, 'seconds');
   for (const part of Object.keys(pins)) step(part, pins[part]);
 
   const chosen = {}, skipped = [], top = {}, visible = 872.5 / budget.pixels;
   for (const [part, { steps, sizes, levels: reach }] of parts) {
+    if (only && !only.includes(part)) continue;
     const furthest = levels[reachable].parts[part] ?? reach?.[reachable];
     let high = furthest ? step(part, furthest) : steps.length - 1;
     const limit = ceiling[part] && step(part, ceiling[part].step);
@@ -157,8 +187,9 @@ export function plan(level = 'live', { recipe, device = costs.device, ceiling = 
   return { name, budget, parts: settled, estimate, skipped };
 }
 
-// Has a part been taken as far as this step?
-export const reaches = (chosen, part, name) => step(part, chosen[part]) >= step(part, name);
+// Has a part been taken as far as this step? A figure from before
+// `definePart` has the lightest step of that part.
+export const reaches = (chosen, part, name) => (chosen[part] === undefined ? 0 : step(part, chosen[part])) >= step(part, name);
 
 const owner = name => (/^Garment_/.test(name) ? 'cloth' : /^Hair_/.test(name) ? 'hair' : /^Human_(eyes|iris|cornea|pupil|sclera|waterline|tear)/.test(name) ? 'eyes' : /^Human_/.test(name) ? 'body' : 'trim');
 
@@ -187,7 +218,7 @@ export function replan(level, figure, { parts: built }) {
     const { draws, vertices } = rows[part] ?? { draws: 0, vertices: 0 };
     return { hook, fill, draws, vertices };
   };
-  const next = plan(level, { recipe: figure.recipe, ceiling, work });
+  const next = plan(level, { recipe: figure.recipe, ceiling, only: Object.keys(built), work });
   for (const part in built) if (!moves.includes(part)) next.parts[part] = built[part];
   next.skipped = next.skipped.filter(({ part }) => moves.includes(part));
   return next;

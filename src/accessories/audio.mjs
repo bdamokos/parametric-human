@@ -17,7 +17,7 @@ const { sin, cos, abs, sqrt, PI, max, min, hypot, sign, floor, ceil, round } = M
 const v = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 const skinOnly = (socket, material) => material === contract.asset.materials.skin;
-// Segment counts follow the quality of the figure; the smallest features are
+// Segment counts follow the level of the figure; the smallest features are
 // left to the `fine` step.
 const tiers = { simple: .55, fitted: 1, fine: 2.1 };
 const light = hex => parseInt(hex.slice(1, 3), 16) * .3 + parseInt(hex.slice(3, 5), 16) * .59 + parseInt(hex.slice(5, 7), 16) * .11 > 140;

@@ -1,6 +1,6 @@
 // Levels: a budget buys steps for the parts of a figure.
 import assert from 'node:assert/strict';
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { assembleHuman, contract, definePart, planLevel } from 'parametric-human';
@@ -51,6 +51,39 @@ test('pins hold, limits explain themselves and mistakes are named', () => {
     assert.throws(() => definePart('nails', { steps: [{ name: 'other' }] }), /taken/);
   } finally { undo(); }
   assert.ok(!('nails' in planLevel('live').parts));
+});
+
+test('settings that would do nothing say what to write instead', () => {
+  const base = syntheticHuman();
+  for (const [recipe, words] of [
+    [{ quality: 'studio' }, /level: 'preview'/], [{ quality: 'low' }, /level: 'crowd'/], [{ detail: { textures: false, hair: 'solid' } }, /skin: 'plain', eyes: 'painted', hair: 'solid'/],
+    [{ level: 8 }, /\{ ms: 8 \}/], [{ level: null }, /'live'/], [{ level: { ms: 8, device: Promise.resolve({}) } }, /await/], [{ level: { ms: 8, device: { draw: .01 } } }, /vertex/],
+  ]) assert.throws(() => assembleHuman(base, recipe), words, JSON.stringify(recipe));
+});
+
+test('a part defined later leaves the figures that are already there alone', () => {
+  const human = assembleHuman(syntheticHuman()), before = human.setLevel({ ms: 3 });
+  const undo = definePart('nails', { steps: [{ name: 'painted' }, { name: 'modelled', work: { vertices: 2 } }] });
+  try {
+    assert.deepEqual(human.setLevel({ ms: 3 }), before);
+    assert.ok(human.atLeast('nails', 'painted') && !human.atLeast('nails', 'modelled'));
+  } finally { undo(); }
+  human.dispose();
+});
+
+test('the source asks for steps that exist', async () => {
+  const src = new URL('../src/', import.meta.url), wrong = [];
+  for (const file of await readdir(src, { recursive: true })) {
+    if (!file.endsWith('.mjs') || ['ladder.mjs', 'contract-data.mjs'].includes(file)) continue;
+    for (const [i, line] of (await readFile(new URL(file, src), 'utf8')).split('\n').entries()) {
+      const code = line.replace(/(^|\s)\/\/.*|^\s*\/?\*.*/, '');
+      // A step that no part has never matches, and `quality` is undefined on a figure. Bases have one of their own.
+      const named = [...code.matchAll(/(?:atLeast\(|reaches\([^,()]+, *)'(\w+)', *'(\w+)'|\bdetail\??\.(\w+) *[!=]==? *'(\w+)'/g)].some(([, part, step, own = part, value = step]) => !Object.hasOwn(contract.parts[own] ?? {}, value));
+      const old = /\bdetail\??\.(lod|textures|microSkin|subdivision)\b|\{[^}]*\b(textures|microSkin|subdivision)\b[^}]*\} *=[^=].*detail/.test(code) || /\bquality\b/.test(code) && !/appearance/.test(code) && file !== join('node', 'index.mjs');
+      if (named || old) wrong.push(`src/${file}:${i + 1} ${line.trim().slice(0, 120)}`);
+    }
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test('a small step gives way when a better one would fit in its place', () => {
