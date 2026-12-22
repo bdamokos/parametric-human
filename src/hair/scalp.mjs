@@ -66,7 +66,12 @@ function compile(shader) {
     .replace('#include <map_fragment>', `
       float share = texture2D( cover, vChart.xy * ${(.5 / rim).toFixed(5)} + .5 ).r * saturate( vChart.z );
       vec2 place = vChart.xy * chartSpan / 14.0;
-      float rank = texture2D( follicles, place, -1.0 ).r, step = 14.0 * max( length( dFdx( place ) ), length( dFdy( place ) ) );
+      // Each hair is a stroke that runs out of the whorl.
+      vec2 grow = normalize( vChart.xy + 1e-5 ) * .024;
+      float rank = 1.0;
+      for ( int k = 0; k < 5; k ++ ) rank = min( rank, texture2D( follicles, place + float( k ) * grow, -1.0 ).r );
+      rank = 1.0 - ( 1.0 - rank ) * ( 1.0 - rank ) * ( 1.0 - rank );
+      float step = 14.0 * max( length( dFdx( place ) ), length( dFdy( place ) ) );
       float hairs = smoothstep( rank - .12, rank + .02, share );
       diffuseColor.a = mix( hairs * .94, share * .94, smoothstep( .14, .55, step ) );
       if ( diffuseColor.a < .004 ) discard;`);
