@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
-import { evaluateAided, fitAid, groundSlope, planAided } from 'parametric-human/solvers';
+import { evaluateAided, evaluatePropel, evaluatePush, fitAid, groundSlope, planAided, planPropel, planPush, steadyCycle } from 'parametric-human/solvers';
 import { createAid, walkingAids } from 'parametric-human/props/aids';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -157,6 +157,21 @@ test('any moment can be read on its own, at any scale', () => {
   read(9); read(.3);
   read(4.2).forEach((p, i) => assert.ok(p.distanceTo(once[i]) < 1e-9));
   assert.throws(() => evaluateAided(human, plan, NaN), /seconds/);
+  human.dispose();
+});
+
+test('a steady cycle ends in the pose that it starts from', () => {
+  const human = person(), long = [[0, 0], [0, 8]], { skeleton } = human, joints = ['head', 'hand_l', 'hand_r', 'foot_l', 'foot_r'].map(name => human.bones[name]);
+  const plans = [...each.map(([aid, pattern]) => [aid + ' ' + pattern, planAided({ human, aid, pattern, route: long, variability: 0 }), evaluateAided]),
+    ['pram', planPush({ skeleton, thing: 'pram', route: long, variability: 0 }), (h, plan, t) => evaluatePush(skeleton, plan, t)],
+    ['chair', planPropel({ rider: human, route: long }), evaluatePropel]];
+  for (const [name, plan, evaluate] of plans) {
+    const { start, duration } = steadyCycle(plan), pose = t => { human.setPose({}); evaluate(human, plan, t); const hips = at(human.bones.pelvis); return joints.map(b => at(b).sub(hips)); };
+    assert.ok(start > 1 && duration > .5 && start + duration < plan.duration - 1, name);
+    const a = pose(start), b = pose(start + duration);
+    a.forEach((p, i) => assert.ok(p.distanceTo(b[i]) < .02, name + ' ends ' + p.distanceTo(b[i]) + ' away'));
+  }
+  assert.throws(() => steadyCycle(planAided({ human, aid: 'forearm-crutch', pattern: 'swing-through', route: [[0, 0], [0, 1.2]] })), /longer route/);
   human.dispose();
 });
 

@@ -55,7 +55,8 @@ export function planSupports({ rig, arms, aid, pattern, weaker, bearing, route, 
   const count = Math.max(1, Math.round(D / (type.stride * short * L * Math.sqrt(pace)))), stride = D / count;
   if (stride > 1.25 * type.stride * L) throw RangeError('Expected a longer route or a faster pace');
   const rest = { frame: ahead, leftTip: ahead, rightTip: ahead, leftFoot: 0, rightFoot: 0 }, at = { ...rest }, moves = [];
-  let time = .5;
+  const begin = .5;
+  let time = begin;
   const go = (who, start, duration, to) => {
     if (held && who === names.W) return;
     if (Math.abs(to - at[who]) < .012) return;
@@ -76,7 +77,7 @@ export function planSupports({ rig, arms, aid, pattern, weaker, bearing, route, 
   for (const who of ['leftTip', 'rightTip', 'frame', names.W, names.S]) if (Math.abs(rest[who] + D - at[who]) > .012) go(who, time, /Tip/.test(who) ? .45 : .5, D + rest[who]);
   const duration = Math.max(...moves.map(m => m.end)) + .9;
   const movers = Object.fromEntries((frame ? ['frame', 'leftFoot', 'rightFoot'] : ['leftTip', 'rightTip', 'leftFoot', 'rightFoot']).map(who => [who, lay(moves, who)]));
-  const plan = { pattern, moves, movers, duration, count, stride, rest, held, weak, strong, frame, route, height, sloping, aid, arms, tempo, beat: type.beat * tempo };
+  const plan = { pattern, moves, movers, duration, count, stride, rest, held, weak, strong, frame, route, height, sloping, aid, arms, tempo, begin, beat: type.beat * tempo };
   plan.out = held ? { [strong]: .45, [weak]: 1 } : { left: 1, right: 1 };
   plan.half = clamp(.105 * L, .075, .1);
   bodyOf(plan, rig, type, bearing);

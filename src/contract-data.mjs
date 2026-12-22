@@ -642,7 +642,8 @@ export default {
       "evaluatePropel",
       "fitAid",
       "planAided",
-      "evaluateAided"
+      "evaluateAided",
+      "steadyCycle"
     ],
     "./node": [
       "parseGLB",
