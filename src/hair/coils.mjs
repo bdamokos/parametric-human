@@ -9,7 +9,7 @@ import { worldPoint } from '../math.mjs';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { generator, strandCards } from '../strands.mjs';
-import { clipperLine } from './short.mjs';
+import { clipperLine, settle } from './short.mjs';
 import { cap, defineStyle, fringe, fringeBands, generatedHair, hairlineHeight, tau, v } from './kit.mjs';
 import { hairlineCover } from './scalp.mjs';
 import { strandMaterial } from './shading.mjs';
@@ -153,7 +153,7 @@ const behindEar = a => smoothstep(a, 1.59, 1.96) * (1 - smoothstep(a, 2.33, 2.53
 // A mass of short coils standing off the scalp, as deep as `depth(turn, t)`.
 // Each clump is a small ringlet rooted in the dark body. Flat tufts of coiled
 // fibres fill in between them and fray the outline.
-function coils(hair, fit, low, random, { depth, count, radius, pitch, band, splay = .5, droop = 0, core = .6, bands = 1, tufts = 0, overhang = 1, tuck = false }) {
+function coils(hair, fit, low, random, { depth, count, radius, pitch, band, splay = .5, droop = 0, core = .6, bands = 1, tufts = 0, tuft = 1, overhang = 1, tuck = false }) {
   if (!hair.cards) {
     // Without cards the body is the hair. Rounded clumps break its outline.
     mass(hair, fit, low, (turn, t) => .86 * depth(turn, t), .7, .1);
@@ -216,7 +216,7 @@ function coils(hair, fit, low, random, { depth, count, radius, pitch, band, spla
     const rise = random() ** 2, tilt = .06 + (.3 + .65 * rise) * random(), spin = tau * random();
     // Shorten the tuft where the tucked rim turns sharply into the nape.
     const tuckShare = tuck ? behindEar(min(turn, tau - turn)) * smoothstep(t, .73, .88) : 0;
-    const size = scale * (13 + 12 * random()) * min(1, reach / 25) * (1 - .63 * tuckShare);
+    const size = scale * tuft * (13 + 12 * random()) * min(1, reach / 25) * (1 - .63 * tuckShare);
     const height = max(4 + .15 * size, reach * (core + (1 - core) * (.04 + .86 * rise)));
     const lane = [0, 1, 1, 2, 2, 3][i % 6];
     if (reach < 7) continue;
@@ -519,8 +519,8 @@ function nap(studio, low, tapered = false) {
         const rear = tapered ? behindEar(turn) : 0;
         const temple = tapered ? templeTurn(turn) : 0;
         // The envelope bridges the hollow of the nape, where longer cards would hang off the skin.
-        const pinch = max(rear, .8 * temple, tapered ? 0 : .9 * smoothstep(turn, 2.1, 2.4));
-        const start = outline - (.11 * rear + .026 * temple) * (1 - inward);
+        const nape = tapered ? 0 : smoothstep(turn, 2.1, 2.4), pinch = max(rear, .8 * temple, .9 * nape);
+        const start = outline - (.11 * rear + .026 * temple + (.05 + .05 * random()) * nape) * (1 - inward);
         let reach = .06 + .09 * random();
         const drift = .12 * (random() - .5), wide = tau / count * (.6 + .5 * random());
         if (pinch) {
@@ -562,7 +562,7 @@ const coily = { cards: nap, strands: strands('coily'), structure: 'coily', rough
 // A short, close nap from the crown coils down to the hairline measured
 // around the ears, a centimetre or more below the cut-out of the convex cap.
 // Its roots lie on the actual skin.
-function earNap(hair, fit, low) {
+function earNap(hair, fit, low, { top = 19, count: full = 400 } = {}) {
   const { figure, origin, centre, radii } = fit, { cards } = hair;
   if (!cards) return;
   const random = generator(613), line = clipperLine(figure, fit);
@@ -572,11 +572,11 @@ function earNap(hair, fit, low) {
   const vertices = Array.from({ length: points.length / 3 }, (_, i) => local(v().fromArray(points, 3 * i)));
   const across = columns([{ vertices, index }], ['y', 'z', 'x'], p => abs(p.x) > 30 && abs(p.y) < 70 && abs(p.z) < 80);
   for (const side of [-1, 1]) {
-    const count = low ? 60 : cards.studio ? 640 : 400;
+    const count = low ? .15 * full : cards.studio ? 1.6 * full : full;
     for (let i = 0; i < count; i++) {
       const z = lerp(-65, 44, (i + random()) / count), angle = Math.atan2(1, z / radii.z);
       const edge = line(side * angle) * radii.y - 1.6 + .6 * sin(1.3 * z), rear = smoothstep(-z, 35, 65);
-      const depth = ((i % 5) + random()) / 5, y = lerp(edge, 19, depth);
+      const depth = ((i % 5) + random()) / 5, y = lerp(edge, top, depth);
       const x = max(...across(y, z).map(a => side * a));
       if (!Number.isFinite(x)) continue;
       const scale = (.5 + .5 * depth) * (.8 + .4 * random()) * (1 - .27 * rear);
@@ -714,16 +714,17 @@ const afro = {
 };
 
 // Tight curls on top, fading into close-cut sides and back.
-const shortCurls = defineStyle('short_curls', ({ crown, fit, low }) => {
+const shortCurls = defineStyle('short_curls', ({ crown, fit, low, figure }) => {
   cap(crown, fit, { sideburns: false, edge: { kind: 'coiled', seed: 67, bands: cropped } }, low);
   coils(crown, fit, low, generator(223), {
     depth(turn, t) {
       const d = direction(turn, t);
       return max((26 + 7 * max(0, d.z)) * smoothstep(d.y, .26, .7) * smoothstep(1 - t, -.04, .2), 17 * smoothstep(1 - t, 0, .3));
     },
-    count: 2300, radius: 4.2, pitch: 7.2, band: 5, splay: .5, core: .4, tufts: 700, overhang: 0,
+    count: 2000, radius: 4.2, pitch: 7.2, band: 5, splay: .5, core: .4, tufts: 1400, tuft: .6, overhang: 0,
   });
-  earNap(crown, fit, low);
+  for (const part of [crown, crown.cards]) if (part) settle(part.positions, figure, fit);
+  earNap(crown, fit, low, { top: 34, count: 480 });
 }, coily);
 
 // Larger, separate coils with their own weight: fuller at the sides, and

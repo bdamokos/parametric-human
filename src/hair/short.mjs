@@ -5,7 +5,7 @@ import { CatmullRomCurve3, MathUtils } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { generator } from '../strands.mjs';
-import { defineStyle, fringe, lock, meander, tau, v } from './kit.mjs';
+import { defineStyle, fringe, hairlineHeight, lock, meander, tau, v } from './kit.mjs';
 import { hairlineCover, insideDistance } from './scalp.mjs';
 import { strandMaterial } from './shading.mjs';
 
@@ -141,6 +141,19 @@ function skinField(figure, fit, seed) {
   return field;
 }
 
+// Lays hair made for the convex envelope of a head on the skin itself towards
+// the hairline, where the envelope bridges the temples and the hollow of the
+// nape. `points` is a flat list in the frame of the fit.
+export function settle(points, figure, fit) {
+  const field = skinField(figure, fit, 5), { centre, offset } = fit, p = v(0, 0, 0);
+  for (let i = 0; i < points.length; i += 3) {
+    const d = p.fromArray(points, i).sub(centre).clone().divide(fit.radii).normalize();
+    const share = 1 - smoothstep(min(field.inside(d), d.y - hairlineHeight(atan2(d.x, d.z))), .04, .3);
+    const gap = share && offset(d, 0).distanceTo(centre) - field.at(d, 0).distanceTo(centre);
+    if (share && gap > 0) p.setLength(p.length() - share * gap).add(centre).toArray(points, i);
+  }
+}
+
 // The outline of close-cut hair around the measured ears of a figure.
 export const clipperLine = (figure, fit, seed = 5) => skinField(figure, fit, seed).outline;
 
@@ -175,7 +188,7 @@ function coat(hair, field, low, studio, {
 }) {
   const { cards } = hair;
   if (!cards) return;
-  const random = generator(seed), base = studio ? 1.5 : .9, total = Math.round(count * (low ? .36 : studio ? 2 : 1));
+  const random = generator(seed), base = studio ? 1.5 : .9, total = Math.round(count * (low ? .42 : studio ? 2 : 1));
   // Everything leaves the whorl, so a few longer hairs lie across it.
   const over = length(whorl, 1) > 8 ? (low ? 12 : 90) : 0;
   for (let i = 0; i < total + over; i++) {
@@ -371,6 +384,8 @@ const fadeField = field => {
   const near = insideDistance(outline), steep = d => 1 + .5 * exp(-(((abs(atan2(d.x, d.z)) - 1.57) / .3) ** 2));
   return { ...field, outline, inside: d => near(d) * steep(d) };
 };
+// Over the temples the hair runs at full tone almost to the line.
+const edged = (d, rim) => rim * (1 + 3 * smoothstep(d.z, .3, .55) * smoothstep(d.y, .12, .36));
 const grade = (d, rim) => smoothstep(rim, .14, .62 + .25 * smoothstep(d.z, .06, .38));
 const fadeBlend = d => smoothstep(d.y + .14 * max(0, d.z), .44, .78);
 // The scissors take over from the clippers higher up, or the top would end in a ledge.
@@ -385,8 +400,8 @@ const fadeSides = {
     return [a, field.outline(a) + (1.3 - .75 * smoothstep(cos(a), -.2, .5)) * ((row + height) / ceil(total / around)) ** 1.1];
   },
   // Shorter stubble is part of the follicle layer.
-  length: (d, rim) => .86 + 8.6 * grade(d, rim),
-  volume: (d, rim) => .55 + 1.6 * grade(d, rim),
+  length: (d, rim) => .86 + 8.6 * grade(d, edged(d, rim)),
+  volume: (d, rim) => .55 + 1.6 * grade(d, edged(d, rim)),
   lift: () => .21,
   flow: d => fall(d, .24, .08),
   width: l => 1.2 + .3 * l,
@@ -394,10 +409,10 @@ const fadeSides = {
   strands: () => 1,
   stepsAt: l => l > 5 ? 2 : 1,
   density(d, rim) {
-    return smoothstep(rim, .2, .62) * (1 - .7 * smoothstep(fadeBlend(d), .5, 1));
+    return smoothstep(edged(d, rim), .2, .62) * (1 - .7 * smoothstep(fadeBlend(d), .5, 1));
   },
   lane(d, rim, i) {
-    const level = 2.55 * smoothstep(rim, .24, .62);
+    const level = 2.55 * smoothstep(edged(d, rim), .24, .62);
     return 3 - Math.floor(level + (i * .61803398875) % 1);
   },
 };
