@@ -228,7 +228,7 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
       arm.frame(angle, along, across, front);
       // The deltoid rolls off earlier at the front of the upper arm.
       const shoulderRun = 1 + t / length + .034 * z + .018 * x;
-      const helper = half < 0 ? 0 : .85 * (1 - smoothstep(shoulderRun, .126, .722));
+      const helper = half < 0 ? 0 : .95 * (1 - smoothstep(shoulderRun, .16, .8));
       const flex = long ? angle : smoothstep(t + .012 * x + .008 * z, -.089, .063);
       // The sleeve turns with the skin beneath it, a little at the cap and fully at the elbow.
       const rest = (1 - helper) * (1 - flex), first = smoothstep(shoulderRun, .28, .55), last = smoothstep(shoulderRun, .58, .95);
