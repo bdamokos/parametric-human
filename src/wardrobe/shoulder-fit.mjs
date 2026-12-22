@@ -129,7 +129,11 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     const sleeved = i => smoothstep(share(attributes, i, /^(upperarm|lowerarm|hand)/), .3, .6);
     const points = pick(P, sheet.ids), low = belt + .001;
     // The collar and the waistband stay where they are sewn.
-    const collar = Float64Array.from(sheet.ids, i => P[3 * i + 1] > joint.y - .2 && side * P[3 * i] < abs(joint.x) ? 1 - smoothstep(inset[i], .008, .055) : 0);
+    // A shaped neckline draws the rows beside it together.
+    const rim = sheet.ids.filter(i => inset[i] < .001 && P[3 * i + 1] > joint.y - .2);
+    const deep = Float64Array.from(sheet.ids, i => inset[i] > .12 ? inset[i] : rim.reduce((least, j) => min(least, hypot(P[3 * i] - P[3 * j], P[3 * i + 1] - P[3 * j + 1], P[3 * i + 2] - P[3 * j + 2])), inset[i]));
+    const tight = Float64Array.from(sheet.ids, (i, n) => smoothstep(inset[i] - deep[n], .01, .03));
+    const collar = Float64Array.from(sheet.ids, (i, n) => P[3 * i + 1] > joint.y - .2 && side * P[3 * i] < abs(joint.x) ? 1 - smoothstep(deep[n], .008, .055) : 0);
     const hold = Float64Array.from(sheet.ids, (i, n) => {
       const x = side * P[3 * i], y = P[3 * i + 1];
       let h = max(1 - smoothstep(x, 0, .06), .99 * collar[n]);
@@ -148,12 +152,12 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     const carry = skinned(attributes, sheet.ids);
     const solve = shoulderShell({ points, index: sheet.index, skin: carry, hold, collar, lift, fabric,
       body: { points: pick(flesh, body.ids), normals: pick(skin.normals, body.ids), index: body.index, skin: skinned(skin.attributes, body.ids) } });
-    const frame = frames(points, sheet.index), deep = Float64Array.from(sheet.ids, i => inset[i]);
-    return { points, index: sheet.index, hold, carry, solve, low, frame, side, deep, slope: frame.slope(deep) };
+    const frame = frames(points, sheet.index);
+    return { points, index: sheet.index, hold, carry, solve, low, frame, side, deep, tight, slope: frame.slope(deep) };
   }
 
   // Tie points of the cut to the net round them, given their normals.
-  function tie(P, lit, { points, index, hold, low, side, deep, slope, frame: { normal, first, second } }) {
+  function tie(P, lit, { points, index, hold, low, side, deep, tight, slope, frame: { normal, first, second } }) {
     const beside = around(index, hold.length), step = new Int32Array(hold.length).fill(-1);
     const size = hold.length, reach = .05, cell = v => floor(v / reach) + 512, cells = new Map();
     for (let v = 0; v < size; v++) {
@@ -161,7 +165,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       if (!cells.has(key)) cells.set(key, []);
       cells.get(key).push(v);
     }
-    const ids = [], starts = [0], near = [], w = [], place = [], held = [], fade = [], band = [], shade = [];
+    const ids = [], starts = [0], near = [], w = [], place = [], held = [], fade = [], drop = [], band = [], shade = [];
     for (let i = 0; i < P.length / 3; i++) {
       const x = P[3 * i], y = max(low, P[3 * i + 1]), z = P[3 * i + 2];
       if (side * x <= 0) continue;
@@ -183,22 +187,24 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       // Only stitches a short way along the cloth, not the sleeve beside it.
       let reached = [found[0][1]];
       step[reached[0]] = i;
-      const many = 10 + round(30 * smoothstep(abs(off), .015, .04));
+      const drawn = tight[o / 3], many = 10 + round(30 * max(drawn, smoothstep(abs(off), .015, .04)));
       for (let hop = 0; hop < (many > 10 ? 8 : 4); hop++) {
         const next = [];
         for (const n of reached) for (const m of beside[n]) if (step[m] !== i) { step[m] = i; next.push(m); }
         reached = next;
       }
-      const ring = found.filter(([, n]) => step[n] === i && normal[3 * n] * normal[o] + normal[3 * n + 1] * normal[o + 1] + normal[3 * n + 2] * normal[o + 2] > .2).slice(0, many)
+      // The edge of a neckline is turned in and faces the other way.
+      const edge = n => deep[n] < .09, ring = found.filter(([, n]) => step[n] === i && (edge(n) && edge(o / 3) || normal[3 * n] * normal[o] + normal[3 * n + 1] * normal[o + 1] + normal[3 * n + 2] * normal[o + 2] > .2)).slice(0, many)
         .map(([d, n]) => [max(0, d * d - off * off), n]);
       const far = ring.at(-1)[0] * 1.001 + 1e-9, begin = w.length;
-      let total = 0, h = 0, inside = 0;
+      let total = 0, h = 0, inside = 0, loose = 0;
       for (const [d, n] of ring) { const e = (1 - d / far) ** 2; near.push(3 * n); w.push(e); total += e; h += e * hold[n]; }
       if (h / total > .999) { near.length = w.length = begin; continue; }
       const lay = new Vector3();
       for (let e = begin; e < w.length; e++) {
         const k = near[e];
         w[e] /= total;
+        loose += w[e] * tight[k / 3];
         const dx = x - points[k], dy = y - points[k + 1], dz = z - points[k + 2];
         for (const D of [first, second, normal]) place.push(dx * D[k] + dy * D[k + 1] + dz * D[k + 2]);
         inside += w[e] * (deep[k / 3] + slope[2 * k / 3] * place.at(-3) + slope[2 * k / 3 + 1] * place.at(-2));
@@ -208,12 +214,12 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       // What is sewn to the neckline or lies thick on the back, as a hood
       // does, moves along but does not tilt. A band that stands up from the
       // neckline goes with the neck.
-      const worn = y > low + .2 ? smoothstep(inside, -.01, .04) * (1 - smoothstep(abs(off), .02, .045)) : 1;
-      ids.push(i); starts.push(w.length); held.push(h / total); fade.push(P[3 * i + 1] < low ? -keep : keep * worn);
+      const worn = y > low + .2 ? smoothstep(inside, -.01, .04) * (1 - smoothstep(abs(off), .02, .045)) * (1 - smoothstep(loose, 0, .3)) : 1;
+      ids.push(i); starts.push(w.length); held.push(h / total); fade.push(P[3 * i + 1] < low ? -keep : keep * worn); drop.push(smoothstep(low - P[3 * i + 1], 0, .03));
       band.push((1 - worn) * smoothstep(inside, -.09, -.03) * smoothstep(side * x, 0, .04)); shade.push(lay.x, lay.y, lay.z);
     }
     return { ids: Uint32Array.from(ids), starts: Uint32Array.from(starts), near: Uint32Array.from(near), w: Float64Array.from(w), place: Float64Array.from(place),
-      held: Float64Array.from(held), fade: Float64Array.from(fade), band: Float64Array.from(band), shade: Float64Array.from(shade), points: pick(P, ids), light: pick(lit, ids) };
+      held: Float64Array.from(held), fade: Float64Array.from(fade), drop: Float64Array.from(drop), band: Float64Array.from(band), shade: Float64Array.from(shade), points: pick(P, ids), light: pick(lit, ids) };
   }
   // All meshes of a level tied to the net. The faces of the shell cut across
   // its curves, so what is sewn to the shell follows those faces.
@@ -222,10 +228,12 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       const { cut: P, lit } = cuts.get(mesh.geometry), part = tie(P, lit, work);
       return { mesh, ...part, carry: skinned(mesh.geometry.attributes, part.ids) };
     });
-    if (shell.ids.length) for (const part of rest) part.foot = feet(part, shell, work);
+    // An edge that is turned in is sewn to the outside of the shell.
+    const inner = Uint8Array.from(shell.ids, (_, n) => shell.shade[3 * n + 2] < 0);
+    if (shell.ids.length) for (const part of [shell, ...rest]) part.foot = feet(part, shell, work, inner);
     return [shell, ...rest].filter(part => part.ids.length);
   }
-  function feet(part, shell, work) {
+  function feet(part, shell, work, inner) {
     const { index } = shell.mesh.geometry, { cut: P } = cuts.get(shell.mesh.geometry), slot = new Int32Array(P.length / 3).fill(-1);
     shell.ids.forEach((i, n) => { slot[i] = n; });
     // A face over the middle has corners that stay where they are.
@@ -234,6 +242,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     const load = k => { for (const [j, name] of ['a', 'b', 'c'].entries()) face[name].fromArray(P, 3 * index.array[k + j]); };
     for (let k = 0; k < index.array.length; k += 3) {
       if (slot[index.array[k]] < 0 && slot[index.array[k + 1]] < 0 && slot[index.array[k + 2]] < 0) continue;
+      if ([0, 1, 2].some(j => inner[slot[index.array[k + j]]])) continue;
       load(k);
       const [low, high] = [min, max].map(f => ['x', 'y', 'z'].map(a => cell(f(face.a[a], face.b[a], face.c[a]) + (f === min ? -near : near))));
       for (let x = low[0]; x <= high[0]; x++) for (let y = low[1]; y <= high[1]; y++) for (let z = low[2]; z <= high[2]; z++) {
@@ -246,7 +255,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     part.ids.forEach((_, n) => {
       p.fromArray(part.points, 3 * n);
       let least = near, found = -1;
-      for (const k of cells.get((cell(p.x) * 1024 + cell(p.y)) * 1024 + cell(p.z)) ?? []) {
+      if (part !== shell || inner[n]) for (const k of cells.get((cell(p.x) * 1024 + cell(p.y)) * 1024 + cell(p.z)) ?? []) {
         load(k);
         const d = face.closestPointToPoint(p, q).distanceTo(p);
         if (d < least) { least = d; found = k; best.copy(q); }
@@ -274,14 +283,22 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
   }
   // How far each stitch goes from its skinned place, and how its normal turns.
   function bake(part, solved, plain, joints, points, skins) {
-    const { ids, starts, near: ties, w, held, fade, band, shade } = part, size = 3 * ids.length, out = new Float32Array(2 * size);
+    const { ids, starts, near: ties, w, held, fade, drop, band, shade } = part, size = 3 * ids.length, out = new Float32Array(2 * size);
     const now = lay(part, solved, new Float64Array(size)), then = lay(part, plain, new Float64Array(size));
     const own = skins ?? part.carry(joints, part.points, new Float64Array(size)), light = skins ? part.light : part.carry(joints, part.light, new Float64Array(size), true);
     const { A, N } = solved, n = new Vector3();
     for (let v = 0, k = 0; v < ids.length; v++, k += 3) {
       const h = held[v], m = abs(fade[v]), below = fade[v] < 0, near = smoothstep(h, .75, 1);
       for (let c = 0; c < 3; c++) out[2 * k + c] = m * (now[k + c] - (below ? then[k + c] : own[k + c] + near * (then[k + c] - own[k + c])));
-      if (below) continue;
+      if (below) {
+        // Further down, all layers of the hem share one shift.
+        for (let c = 0; drop[v] && c < 3; c++) {
+          let shift = 0;
+          for (let e = starts[v]; e < starts[v + 1]; e++) shift += w[e] * (solved.shape[ties[e] + c] - plain.shape[ties[e] + c]);
+          out[2 * k + c] += drop[v] * (m * shift - out[2 * k + c]);
+        }
+        continue;
+      }
       if (band[v]) for (let c = 0; c < 3; c++) {
         let shift = part.points[k + c] - own[k + c];
         for (let e = starts[v]; e < starts[v + 1]; e++) shift += w[e] * (solved.shape[ties[e] + c] - points[ties[e] + c]);
@@ -304,12 +321,11 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
   }
   // The moves of all meshes of a level.
   function bakeAll(parts, ...solved) {
-    const [top, ...rest] = parts.map(part => bake(part, ...solved));
+    const moves = parts.map(part => bake(part, ...solved)), [top] = moves;
     if (!top) return [];
     const face = new Triangle(), up = new Vector3();
-    rest.forEach(({ out, own: from }, n) => {
-      const { foot } = parts[n + 1];
-      if (!foot) return;
+    moves.forEach(({ out, own: from }, n) => {
+      const { foot } = parts[n];
       const { ids, corners, shares, much, off, still } = foot, shell = { own: new Float64Array(top.own.length + still.length), out: new Float64Array(top.out.length + 2 * still.length) };
       shell.own.set(top.own);
       shell.own.set(foot.rest(solved[2], still, new Float64Array(still.length)), top.own.length);
@@ -328,7 +344,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
         for (let c = 0; c < 3; c++) out[6 * n + c] += push * up.getComponent(c);
       });
     });
-    return [top, ...rest].map(({ out }) => out);
+    return moves.map(({ out }) => out);
   }
 
   // What one arm moves: vertices of each mesh, and for every solved turn how
