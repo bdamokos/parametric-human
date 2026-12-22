@@ -229,6 +229,9 @@ export function shade(parts, { centre, radii }, light = 0) {
     low[i % 3] = min(low[i % 3], positions[i]);
     high[i % 3] = max(high[i % 3], positions[i]);
   }
+  // Cells meet in the middle of the head, so that hair combed to the other side
+  // or onto a slightly different head is shaded alike.
+  centre.toArray().forEach((middle, k) => { low[k] = middle - Math.ceil((middle - low[k]) / cell) * cell; });
   const size = low.map((value, k) => Math.ceil((high[k] - value) / cell) + 2 * margin + 1), [nx, ny] = size, layer = nx * ny;
   const origin = low.map(value => value - margin * cell);
   const counts = new Float32Array(size[0] * size[1] * size[2]);
@@ -256,10 +259,14 @@ export function shade(parts, { centre, radii }, light = 0) {
     }
     return own;
   });
-  // The skull behind the hair takes as much light away as the hair does.
+  // The skull behind the hair takes as much light away as the hair does. No way
+  // out of the groom leads through the head.
+  const head = new Uint8Array(counts.length);
   for (let z = 0, o = 0; z < size[2]; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++, o++) {
     const u = (origin[0] + (x + .5) * cell - centre.x) / radii.x, v = (origin[1] + (y + .5) * cell - centre.y) / radii.y, w = (origin[2] + (z + .5) * cell - centre.z) / radii.z;
-    if (v > -.75 && u * u + v * v + w * w < .86) counts[o] += 1.6;
+    const reach = v > -.75 ? u * u + v * v + w * w : 2;
+    if (reach < .86) counts[o] += 1.6;
+    if (reach < 1) head[o] = 1;
   }
   // Two passes of a small tent make the density smooth enough to follow.
   const blur = (source, spare) => {
@@ -271,7 +278,7 @@ export function shade(parts, { centre, radii }, light = 0) {
     return [a, b];
   };
   const [field, spare] = blur(counts, new Float32Array(counts.length));
-  for (let i = 0; i < spare.length; i++) spare[i] = min(field[i], 1.2);
+  for (let i = 0; i < spare.length; i++) spare[i] = head[i] ? 1.2 : min(field[i], 1.2);
   const [solid] = blur(spare, new Float32Array(counts.length));
   // What each cell sees: the light that reaches it from each direction through
   // the hair, and the way out of the groom.
