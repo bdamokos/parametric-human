@@ -169,7 +169,7 @@ function weave({ cols, rows, pattern, free, parted, give, stiff }) {
 // with the cloth around them, so it stays outside them all the way. Then it
 // falls onto the lap and the seat under its own weight.
 const bends = 60, falls = 330, smooths = 200, finish = 90, rate = 420, gap = .010;
-function drape({ ring, pattern, free, skin, slide, lead, wefts, links: { ends, limits } }, tubes, bent, frames, [raise, flex], { gravity, ahead, seat }, begin) {
+function drape({ ring, pattern, free, skin, slide, lead, wefts, apartness, links: { ends, limits } }, tubes, bent, frames, [raise, flex], { gravity, ahead, seat }, begin) {
   const count = pattern.length, size = count / 3, now = new Float64Array(count), old = new Float64Array(count), speed = new Float64Array(count);
   const home = new Float64Array(count), last = new Float64Array(count), touched = new Uint8Array(size), out = new Float64Array(3);
   let colliders;
@@ -217,7 +217,9 @@ function drape({ ring, pattern, free, skin, slide, lead, wefts, links: { ends, l
       Z += push * (u * q[8] + v * q[11]) + end * q[5];
     }
     if (seat && falling) {
-      const { up, height, edge, ahead, wide, round } = seat;
+      const { up, height, edge, ahead, wide, round, floor } = seat;
+      const under = floor - X * up[0] - Y * up[1] - Z * up[2];
+      if (under > 0) { X += under * up[0]; Y += under * up[1]; Z += under * up[2]; }
       // A block with a rounded rim, open to the back and below. The way out
       // is through the nearest face, or away from the rim.
       const p = Math.abs(X) - wide + round, q = X * ahead[0] + Y * ahead[1] + Z * ahead[2] - edge + round;
@@ -235,6 +237,31 @@ function drape({ ring, pattern, free, skin, slide, lead, wefts, links: { ends, l
     }
     out[0] = X - x0; out[1] = Y - y0; out[2] = Z - z0;
     return out[0] !== 0 || out[1] !== 0 || out[2] !== 0;
+  }
+  // Folds lie against each other. Two nodes with cloth between them keep the
+  // width of a mesh apart, or what the pattern gives them where that is less.
+  const { cols, close } = apartness, width = 1 / close, heads = new Int32Array(4096), chain = new Int32Array(size);
+  const cellOf = (x, y, z) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & 4095;
+  function unfold() {
+    heads.fill(-1);
+    for (let j = 0, i = 0; j < size; j++, i += 3) {
+      if (!free[j]) continue;
+      const x = Math.floor(now[i] * width), y = Math.floor(now[i + 1] * width), z = Math.floor(now[i + 2] * width);
+      for (let n = 0; n < 27; n++) for (let k = heads[cellOf(x + n % 3 - 1, y + (n / 3 | 0) % 3 - 1, z + (n / 9 | 0) - 1)]; k >= 0; k = chain[k]) {
+        const u = 3 * k, a = now[i] - now[u], b = now[i + 1] - now[u + 1], c = now[i + 2] - now[u + 2], square = a * a + b * b + c * c;
+        if (square >= close * close || !square) continue;
+        const across = Math.abs(j % cols - k % cols);
+        if (Math.min(across, cols - across) + Math.abs(Math.floor(j / cols) - Math.floor(k / cols)) < 3) continue;
+        const length = Math.sqrt(square), room = Math.min(close, Math.hypot(pattern[i] - pattern[u], pattern[i + 1] - pattern[u + 1], pattern[i + 2] - pattern[u + 2]));
+        if (length >= room) continue;
+        const push = .4 * (room - length) / (length * (free[j] + free[k])), p = push * free[j], q = push * free[k];
+        now[i] += p * a; now[i + 1] += p * b; now[i + 2] += p * c;
+        now[u] -= q * a; now[u + 1] -= q * b; now[u + 2] -= q * c;
+      }
+      const cell = cellOf(x, y, z);
+      chain[j] = heads[cell];
+      heads[cell] = j;
+    }
   }
   // The net at half its size does the travelling, and the whole net the rest.
   const first = begin ? bends + smooths : 0;
@@ -257,6 +284,7 @@ function drape({ ring, pattern, free, skin, slide, lead, wefts, links: { ends, l
         if (hold) now[i + a] += hold * (home[i + a] - now[i + a]);
       }
     }
+    if (falling && k % 2) unfold();
     for (let pass = 0; pass < passes; pass++) {
       for (let e = 0, l = 0; e < ends.length; e += 2, l += 6) {
         const a = ends[e], b = ends[e + 1];
@@ -334,7 +362,7 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
       const r = Math.floor(j / cols), c = j % cols;
       return [at(r - 1, c), at(r + 1, c), parted(at(r, c - 1)) ? j : at(r, c - 1), parted(j) ? j : at(r, c + 1)];
     }));
-    return { ring, pattern, free, skin, slide, lead, wefts, links: weave({ cols, rows, pattern, free, parted, give, stiff }) };
+    return { ring, pattern, free, skin, slide, lead, wefts, apartness: { cols, close: .7 * 2.4 / cols }, links: weave({ cols, rows, pattern, free, parted, give, stiff }) };
   }
   const cloth = clothOf({ cols, rows, pattern, free, parted }), half = { cols: cols / 2, rows: rows / 2 };
   const every = [...Array(half.cols * (half.rows + 1)).keys()].map(j => 2 * cols * Math.floor(j / half.cols) + 2 * (j % half.cols));
@@ -363,7 +391,9 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
       height = Math.min(height, dot(p, up));
       wide = Math.max(wide, Math.abs(p.x));
     }
-    return { up, ahead, height: height - .003, edge: dot(calf, ahead) - .09, wide: Math.max(.225, wide + .015), round: .04 };
+    return { up, ahead, height: height - .003, edge: dot(calf, ahead) - .09, wide: Math.max(.225, wide + .015), round: .04,
+      // The feet stand on the floor.
+      floor: Math.min(...sides.map(s => dot(rest['foot_' + s].clone().applyMatrix4(set['calf_' + s]), up) - rest['foot_' + s].y)) + .012 };
   }
   function solve(at) {
     const [raise, flex, lean] = at;
