@@ -128,12 +128,15 @@ export function creaseHeights(size) {
   const nearest = new Float32Array(size * size).fill(Infinity), share = new Float32Array(size * size);
   for (const { layer, depth, width, path } of traced()) {
     const reach = 4.6 * width, touched = [];
-    for (const [x, y, strength] of path) {
+    // Samples closer than a third of the half width add nothing.
+    const step = max(1, floor(width / 3 / .35));
+    for (let k = 0; k < path.length; k += step) {
+      const [x, y, strength] = path[k];
       const [u, v] = uvAt(x / UNIT, y / UNIT), px = (u - WINDOW.u) / WINDOW.size * size - .5, py = (v - WINDOW.v) / WINDOW.size * size - .5;
       const r = reach / texel;
       for (let j = max(0, Math.ceil(py - r)); j <= min(size - 1, floor(py + r)); j++) {
         for (let i = max(0, Math.ceil(px - r)); i <= min(size - 1, floor(px + r)); i++) {
-          const d = hypot(i - px, j - py) * texel, o = j * size + i;
+          const o = j * size + i, d = Math.sqrt((i - px) ** 2 + (j - py) ** 2) * texel;
           if (d >= reach || d >= nearest[o]) continue;
           if (nearest[o] === Infinity) touched.push(o);
           nearest[o] = d;

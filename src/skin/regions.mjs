@@ -45,9 +45,9 @@ function face(s, y, out) {
 
 /**
  * Regions of every vertex, as three attributes for the shader and a colour
- * factor for the tone at rest. `melanin` is that of the figure's skin.
+ * factor for the tone at rest. `pigment` holds the pigments of the figure's skin.
  */
-export function regionFields({ mesh, bones, skeleton, melanin }) {
+export function regionFields({ mesh, skeleton, pigment: { melanin, filter } }) {
   const { position, normal, uv, skinIndex, skinWeight } = mesh.geometry.attributes, n = position.count;
   const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(2 * n);
   const names = skeleton.bones.map(b => b.name);
@@ -114,7 +114,7 @@ export function regionFields({ mesh, bones, skeleton, melanin }) {
         r.lines = min(1, r.lines + .3 * knuckle);
         r.oil -= .25 * knuckle;
         r.melanin += knuckle * (.03 + .13 * melanin) + .03 * back * melanin;
-        r.blood += .13 * knuckle + .12 * tip + .06 * r.palm;
+        r.blood += .13 * knuckle + .12 * tip + (.06 - .07 * melanin) * r.palm;
         r.heat = max(r.heat, .3 * isHand);
         r.thin = .04 + .56 * finger;
         // Elbow: the skin over the point, on the outer side of the joint.
@@ -143,7 +143,7 @@ export function regionFields({ mesh, bones, skeleton, melanin }) {
     zone.set([r.pores, r.lines * (1 - .3 * r.palm), r.oil, r.fuzz], 4 * i);
     flow.set([r.blush, r.heat, r.thin, r.freckle], 4 * i);
     marks.set([r.mole, r.palm], 2 * i);
-    for (let c = 0; c < 3; c++) tone[3 * i + c] = shift(r.melanin, r.blood, c);
+    for (let c = 0; c < 3; c++) tone[3 * i + c] = shift(r.melanin, r.blood, c, filter);
   }
   return { zone, flow, tone, marks };
 }

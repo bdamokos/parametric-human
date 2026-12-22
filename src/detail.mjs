@@ -32,7 +32,8 @@ export function skinMaterial(source, detail) {
     material[name] = source[name];
   }
   material.color.copy(source.color);
-  material.normalScale.copy(source.normalScale).multiplyScalar(1.2);
+  // Pores come from the skin shader. The map adds only the broad relief.
+  material.normalScale.copy(source.normalScale).multiplyScalar(.45);
   material.specularIntensity = .62;
   return material;
 }

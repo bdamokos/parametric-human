@@ -53,7 +53,7 @@ export function bloodFlow(given = {}) {
  * each region in their vertex colours.
  */
 export function installSkin(figure, { traits, identity }) {
-  const { meta, skeleton, bones, lod, detail } = figure, cleanup = [];
+  const { meta, skeleton, lod, detail } = figure, cleanup = [];
   if (!detail.textures) return null;
   const reference = meta.appearance?.albedoReference ?? 1, age = Math.max(0, Math.min(1, identity.adult_age ?? 0));
   const bodies = [...new Set(lod.flat())].filter(mesh => mesh.material.name === asset.materials.skin && mesh.material.map && mesh.geometry.attributes.uv);
@@ -77,7 +77,7 @@ export function installSkin(figure, { traits, identity }) {
   const rich = [];
   for (const mesh of bodies) {
     const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source), { position, uv } = source.attributes;
-    const fields = regionFields({ mesh, bones, skeleton, melanin: tone.melanin });
+    const fields = regionFields({ mesh, skeleton, pigment: tone });
     geometry.setAttribute('color', new BufferAttribute(fields.tone, 3));
     mesh.material.vertexColors = true;
     cleanup.push(() => {

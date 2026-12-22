@@ -1,0 +1,138 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { Color, ShaderLib } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { sampleBloodFlow, stepBloodFlow } from 'parametric-human/solvers/blood-flow';
+import { bloodFlow, skinTraits } from '../src/skin.mjs';
+import { chartAt, onHead } from '../src/skin/chart.mjs';
+import { skinShader } from '../src/skin/shader.mjs';
+import { pigments, shift } from '../src/skin/tone.mjs';
+
+const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, a + ' is not ' + b);
+
+test('skin traits and blood reject what they cannot draw', () => {
+  assert.throws(() => skinTraits({ freckle: 1 }), /Unknown skin trait/);
+  assert.throws(() => skinTraits({ freckles: 1.5 }), RangeError);
+  assert.throws(() => skinTraits({ oil: NaN }), TypeError);
+  assert.throws(() => bloodFlow({ blush: 2 }), RangeError);
+  assert.throws(() => bloodFlow({ red: 1 }), /Unknown blood flow/);
+});
+
+test('freckles and moles belong to the person, unless a seed says otherwise', () => {
+  const one = skinTraits({}, ['female', '#c79071', {}]).seed;
+  assert.equal(skinTraits({ oil: 1 }, ['female', '#c79071', {}]).seed, one);
+  assert.notEqual(skinTraits({}, ['female', '#c79071', { face_soft: .1 }]).seed, one);
+  assert.equal(skinTraits({ seed: 7 }, 'anyone').seed, 7);
+});
+
+test('two pigments rebuild every skin tone, and palms stay natural without melanin', () => {
+  for (const hex of ['#f1cdb8', '#c79071', '#854f39', '#3a2219']) {
+    const rgb = new Color(hex).toArray(), { melanin, blood, filter } = pigments(rgb);
+    const bare = [0, 1, 2].map(c => rgb[c] * shift(-.9 * melanin, 0, c, filter));
+    // Bare skin is light, and red leads green and green leads blue.
+    assert.ok(bare[0] > bare[1] && bare[1] > bare[2] && bare[2] > .1, hex + ' ' + bare);
+    assert.ok(blood > 0);
+  }
+});
+
+test('blood takes seconds to rise and longer to leave, at any frame rate', () => {
+  const state = { emotion: 'flared_anger', arousal: 1 }, goal = sampleBloodFlow(state);
+  assert.ok(goal.blush > .5 && !goal.pallor);
+  assert.ok(sampleBloodFlow({ emotion: 'apprehensive_fear', arousal: 1 }).pallor > .5);
+  assert.ok(sampleBloodFlow({ exertion: 1 }).heat > .9);
+  let slow = {}, fast = {};
+  for (let i = 0; i < 10; i++) slow = stepBloodFlow(slow, 1, state);
+  for (let i = 0; i < 600; i++) fast = stepBloodFlow(fast, 1 / 60, state);
+  for (const key of Object.keys(goal)) close(slow[key], fast[key]);
+  assert.ok(slow.blush > .7 * goal.blush && slow.blush < goal.blush);
+  assert.ok(stepBloodFlow(slow, 6, {}).blush > .7 * slow.blush);
+  assert.throws(() => stepBloodFlow({}, -1), RangeError);
+});
+
+test('the shader fits the standard and the physical material of three.js', () => {
+  for (const fine of [false, true]) {
+    const shader = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
+    skinShader(shader, { skinGive: { value: 1 } }, fine);
+    assert.ok(shader.uniforms.skinGive && shader.fragmentShader.includes('SKIN_FINE') && shader.vertexShader.includes('strainOf'));
+    assert.equal(shader.fragmentShader.includes('#define SKIN_FINE'), fine);
+  }
+});
+
+const folder = process.env.HUMAN_BASES;
+if (folder) test('living skin on a real base', async t => {
+  const base = await loadHuman(join(folder, 'female_base.glb'));
+  const make = recipe => assembleHuman(base, { wardrobe: ['basic_top', 'trousers'], ...recipe });
+  const bodyOf = h => h.lod[0].find(m => m.material.name === 'Human_skin');
+
+  await t.test('low draws the plain material', () => {
+    const h = make({ quality: 'low' }), body = bodyOf(h);
+    assert.equal(h.skin, undefined);
+    assert.ok(!Object.keys(body.geometry.attributes).some(name => /^skin(Zone|Fold|Flow|Mark|Place)$/.test(name)));
+    h.dispose();
+  });
+
+  await t.test('folds open where an expression presses the skin, and only there', () => {
+    const h = make({ quality: 'standard' }), { uv } = bodyOf(h).geometry.attributes;
+    // Largest pressure on lines running down (1) or across (0) in a box of the face map.
+    const pressed = (layer, [s0, s1], [y0, y1]) => {
+      const [strain] = h.skin.strain();
+      let top = 0;
+      for (let i = 0; i < uv.count; i++) {
+        if (!onHead(uv.getX(i), uv.getY(i))) continue;
+        const [s, y] = chartAt(uv.getX(i), uv.getY(i));
+        if (Math.abs(s) >= s0 && Math.abs(s) <= s1 && y >= y0 && y <= y1) top = Math.max(top, strain[3 * i + layer]);
+      }
+      return top;
+    };
+    const forehead = [[0, .15], [.1, .25]], lips = [[0, .05], [.5, .62]];
+    h.setPose({});
+    assert.equal(pressed(0, ...forehead) + pressed(1, ...lips), 0);
+    h.setPose({ morphs: { expr_lip_pucker: 1 } });
+    const half = pressed(1, ...lips);
+    assert.ok(half > .15);
+    assert.ok(pressed(0, ...forehead) < .01);
+    h.setPose({ morphs: { expr_lip_pucker: .5 } });
+    close(pressed(1, ...lips), half / 2, 1e-5);
+    h.dispose();
+  });
+
+  await t.test('dark skin has light palms, and fair skin hardly differs', () => {
+    const contrast = skinHex => {
+      const h = make({ quality: 'standard', skinHex }), { color, skinMark } = bodyOf(h).geometry.attributes;
+      let palm = 0, palms = 0;
+      for (let i = 0; i < color.count; i++) if (skinMark.getY(i) > .95) {
+        palm += color.getY(i);
+        palms++;
+      }
+      h.dispose();
+      assert.ok(palms > 50);
+      return palm / palms;
+    };
+    assert.ok(contrast('#3a2219') > 2.5);
+    assert.ok(contrast('#f1cdb8') < 1.2);
+  });
+
+  await t.test('blood moves the uniforms of one figure and rests by default', () => {
+    const a = make({ quality: 'standard' }), b = make({ quality: 'standard' });
+    a.setPose({ blood: { blush: 1 } });
+    assert.ok(a.skin.uniforms.skinBlood.value.x > .3 && !b.skin.uniforms.skinBlood.value.x);
+    a.setPose({});
+    assert.equal(a.skin.uniforms.skinBlood.value.x, 0);
+    a.dispose();
+    b.dispose();
+  });
+
+  await t.test('studio keeps the folds on the refined body and gives everything back', () => {
+    const original = base.scene.getObjectByName('LOD0_body').geometry, names = Object.keys(original.attributes);
+    const h = make({ quality: 'studio' }), { skinFold, position } = bodyOf(h).geometry.attributes;
+    assert.equal(skinFold.count, position.count);
+    for (let i = original.attributes.position.count; i < skinFold.count; i++) {
+      const rows = [skinFold.getZ(i), skinFold.getW(i)];
+      assert.ok(rows.every(Number.isInteger));
+    }
+    h.dispose();
+    assert.deepEqual(Object.keys(original.attributes), names);
+  });
+});

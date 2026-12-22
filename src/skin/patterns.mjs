@@ -38,21 +38,27 @@ function clouds(size, cells, seed) {
 // Furrows are the borders between the nearest two cell centres.
 function cells(size, count, seed, width) {
   const points = scatter(count, seed, next => ({ lift: next() })), grid = Array.from({ length: count * count }, () => []);
-  for (const p of points) grid[(floor(p.y * count) + count) % count * count + (floor(p.x * count) + count) % count].push(p);
+  // Places in units of a grid cell. Copies beyond the edge make the patch wrap.
+  for (const { x, y, lift } of points) for (const u of [-1, 0, 1]) for (const v of [-1, 0, 1]) {
+    const px = (x + u) * count, py = (y + v) * count;
+    for (let q = floor(py) - 2; q <= floor(py) + 2; q++) for (let p = floor(px) - 2; p <= floor(px) + 2; p++) {
+      if (q >= 0 && q < count && p >= 0 && p < count) grid[q * count + p].push(px, py, lift);
+    }
+  }
   const out = new Float32Array(size * size);
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-    const x = (i + .5) / size, y = (j + .5) / size, a = floor(x * count), b = floor(y * count);
-    let first = 9, second = 9, lift = 0;
-    for (let q = b - 2; q <= b + 2; q++) for (let p = a - 2; p <= a + 2; p++) for (const c of grid[(q + count) % count * count + (p + count) % count]) {
-      let dx = abs(c.x - x) % 1, dy = abs(c.y - y) % 1;
-      dx = min(dx, 1 - dx) * count;
-      dy = min(dy, 1 - dy) * count;
-      const d = hypot(dx, dy);
-      if (d < first) [second, first, lift] = [first, d, c.lift];
-      else if (d < second) second = d;
+    const x = (i + .5) / size * count, y = (j + .5) / size * count, near = grid[floor(y) * count + floor(x)];
+    let first = 99, second = 99, lift = 0;
+    for (let k = 0; k < near.length; k += 3) {
+      const dx = near[k] - x, dy = near[k + 1] - y, d = dx * dx + dy * dy;
+      if (d < first) {
+        second = first;
+        first = d;
+        lift = near[k + 2];
+      } else if (d < second) second = d;
     }
-    const border = second - first;
-    out[j * size + i] = -exp(-((border / width) ** 2)) + .25 * lift * smooth(0, .5, border);
+    const border = sqrt(second) - sqrt(first);
+    out[j * size + i] = (border < 3 * width ? -exp(-((border / width) ** 2)) : 0) + .25 * lift * smooth(0, .5, border);
   }
   return out;
 }
