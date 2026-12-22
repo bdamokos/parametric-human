@@ -168,7 +168,7 @@ export function elbowFit({ mesh, data }, drapes) {
         blend: new Float32Array(6 * n) };
       if (patch.mixed < 0) patch.mixed = n;
       const slack = new Map(patch.site.flatMap(({ hold }, j) => {
-        const { i, t, q, influence } = points[j], w = t < -.1 ? .7 * (1 - smoothstep(hold, 0, .6)) * smoothstep(influence, .2, .4) : .06 * smoothstep(sin(q), 0, .5) * (1 - smoothstep(abs(t), .05, .07));
+        const { i, t, q, influence } = points[j], w = t < -.1 ? .7 * (1 - smoothstep(hold, 0, .6)) * smoothstep(influence, .2, .4) : .16 * smoothstep(sin(q), 0, .5) * (1 - smoothstep(abs(t), .05, .07));
         return w > .01 ? [[i, [3 * i, w, 0]]] : [];
       }));
       const loose = new Map();
@@ -251,7 +251,7 @@ export function elbowFit({ mesh, data }, drapes) {
       }
       // Towards the armhole the cloth hardly bends. Even out its moves there,
       // and a little in the crook, where a crease can be finer than the cut.
-      for (let pass = 0; pass < 6; pass++) {
+      for (let pass = 0; pass < 10; pass++) {
         sums.fill(0);
         for (const [a, b] of patch.loose) for (let c = 0; c < 3; c++) {
           sums[a + c] += moves[b + c];
