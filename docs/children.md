@@ -136,11 +136,11 @@ A pose with `seat: true` sits the child down and flattens the clothes on the sea
 
 ## Detail
 
-| Level | Set | Triangles, dressed without hair |
-| --- | --- | --- |
-| Close | `quality: 'studio'`, LOD0 | about 54,000 |
-| Live | `quality: 'standard'`, LOD0 | about 54,000 |
-| Street | LOD1 | about 12,500 |
+| Use | Set | Triangles with cropped hair | With braids |
+| --- | --- | ---: | ---: |
+| Stills, faces close by | `quality: 'studio'`, LOD0 | 160,000 | 210,000 |
+| Live, a few figures | `quality: 'standard'`, LOD0 | 160,000 | 210,000 |
+| Street, across the road | LOD1 | 18,000 | 25,000 |
 
 ## Build the bases
 
