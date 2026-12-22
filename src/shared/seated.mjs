@@ -189,7 +189,7 @@ function tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over } 
 
 // The links of the net. Each has a range of lengths it leaves alone, and how
 // firmly it holds on to either end of it.
-function weave({ cols, rows, pattern, free, parted, give, stiff, broad }) {
+function weave({ cols, rows, pattern, free, parted, give, stiff }) {
   const ends = [], limits = [];
   const span = (a, b) => Math.hypot(pattern[3 * a] - pattern[3 * b], pattern[3 * a + 1] - pattern[3 * b + 1], pattern[3 * a + 2] - pattern[3 * b + 2]);
   function link(a, b, least, most, squash, stretch, length = span(a, b)) {
@@ -215,10 +215,6 @@ function weave({ cols, rows, pattern, free, parted, give, stiff, broad }) {
       }
     }
     if (r < rows - 1) link(j, at(r + 2, c), .98, 9, stiff, 0);
-    // The doubled front of a heavy coat turns onto the lap in a broad curve, and
-    // the buttons with it. Beside the arms it folds down.
-    const front = pattern[3 * j + 2] > 0 ? 1 - smoothstep(Math.abs(pattern[3 * j]), .08, .14) : 0;
-    if (broad && front && r <= rows - broad) link(j, at(r + broad, c), .94, 9, .5 * front, 0);
     if (!open && !parted(at(r, c + 1))) link(j, at(r, c + 2), .98, 9, stiff, 0);
   }
   return { ends: Int32Array.from(ends), limits: Float64Array.from(limits) };
@@ -439,7 +435,7 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
       const r = Math.floor(j / cols), c = j % cols;
       return [at(r - 1, c), at(r + 1, c), parted(at(r, c - 1)) ? j : at(r, c - 1), parted(j) ? j : at(r, c + 1)];
     }));
-    return { ring, pattern, free, skin, slide, lead, wefts, apartness: { cols, close: .7 * 2.4 / cols }, links: weave({ cols, rows, pattern, free, parted, give, stiff, broad: stiff > .5 && (cols > 32 ? 4 : 2) }) };
+    return { ring, pattern, free, skin, slide, lead, wefts, apartness: { cols, close: .7 * 2.4 / cols }, links: weave({ cols, rows, pattern, free, parted, give, stiff }) };
   }
   const cloth = clothOf({ cols, rows, pattern, free, parted }), half = { cols: cols / 2, rows: rows / 2 };
   const every = [...Array(half.cols * (half.rows + 1)).keys()].map(j => 2 * cols * Math.floor(j / half.cols) + 2 * (j % half.cols));
