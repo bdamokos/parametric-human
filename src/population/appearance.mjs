@@ -2,7 +2,7 @@
 // these: they are plausible choices, made anew for every id and seed.
 import { asymmetryOf, faceOf } from './faces.mjs';
 import { drawLook, lookOf } from './looks.mjs';
-import { createRandom } from './math.mjs';
+import { createRandom, normalPoint } from './math.mjs';
 
 const pick = (list, random) => list[Math.floor(random() * list.length)];
 // One entry of [[share, value], ...] by its share.

@@ -632,6 +632,7 @@ export function defineStyle(id, build, {
         const create = () => surface(detailed ? cards(studio, low) : null);
         const crown = create(), lengths = create();
         build({ id, crown, lengths, fit, low, detailed, studio, options, figure });
+        if (options.mirror) for (const part of [crown, lengths]) mirror(part);
         const parts = [crown, crown.cards, lengths, lengths.cards].filter(part => part?.triangles.length);
         // Headwear in the recipe presses the hair under it to the scalp first.
         // Where all of it lies flat, the backing keeps below the strands.
@@ -651,7 +652,6 @@ export function defineStyle(id, build, {
           strand[at] = Math.max(strand[at], .6 * smoothstep(d, 1, 7));
         }));
         // Guide chains in the space of the skinned lengths, in metres.
-        if (options.mirror) for (const part of [crown, lengths]) mirror(part);
         const guides = lengths.guides.map(({ points, count }) => points.map(p => {
           p.divideScalar(count);
           if (cover) compress(p, fit, cover);
@@ -682,8 +682,9 @@ export function defineStyle(id, build, {
       }
       generated.set(figure, meshes);
       if (figure.detail?.textures === false) return;
-      const roots = follicles({ fit, figure, options });
-      return follicleLayer({ figure, own }, fit, aged ? { color: aged.root, cover: aged.roots(roots) } : { color, cover: roots });
+      const roots = follicles({ fit, figure, options }), drawn = aged ? aged.roots(roots) : roots, other = new Vector3();
+      const seen = options.mirror ? Object.assign(d => drawn(other.set(-d.x, d.y, d.z)), drawn) : drawn;
+      return follicleLayer({ figure, own }, fit, { color: aged ? aged.root : color, cover: seen });
     },
   };
 }
