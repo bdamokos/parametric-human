@@ -1211,7 +1211,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     return out;
   }
   return Object.assign(() => {
-    let active = false, held = false, laid = false, saved, settled, hung;
+    let active = false, held = false, laid = false, saved, met, settled, bare, hung;
     return {
       lay() {
         const shapes = baked();
@@ -1239,6 +1239,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
         active = true;
         copy(saved ??= buffer());
         apply(moving && stands(moving));
+        if (!moving) copy(met ??= buffer());
       },
       // Whether the cloth lies in this pose already, clear of all that moves.
       stands(moving) {
@@ -1246,12 +1247,20 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
         return !reachOf(moving).hanging && stands(moving);
       },
       // Uncover the posed pattern while another solver moves it, then put
-      // the contact of the still pose back exactly.
+      // the contact of the still pose back exactly. A raised arm has lifted
+      // the cloth since the layers met, and that stays.
       hold() {
         held = active;
         if (!active) return;
         copy(settled ??= buffer());
-        copy(saved, true);
+        bare ??= buffer();
+        saved.forEach((from, m) => {
+          for (const key of ['points', 'normals']) {
+            const a = from[key], b = met[m][key], c = settled[m][key], out = bare[m][key];
+            for (let k = 0; k < out.length; k++) out[k] = a[k] + (c[k] - b[k]);
+          }
+        });
+        copy(bare, true);
       },
       resume() {
         if (held) copy(settled, true);
