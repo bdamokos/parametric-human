@@ -3,8 +3,8 @@
 // Patterns use millimetres in the fitted head socket. Only the free ends that
 // reach the shoulders need a skin.
 import {
-  BufferGeometry, Float32BufferAttribute, MathUtils, Mesh,
-  SkinnedMesh, Uint16BufferAttribute, Vector3,
+  BufferAttribute, BufferGeometry, Color, Float32BufferAttribute, MathUtils, Mesh,
+  SkinnedMesh, Vector3,
 } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
@@ -13,7 +13,7 @@ import { generator, strandCards } from '../strands.mjs';
 import { compress, coverFor } from './cover.mjs';
 import { follicleLayer, hairlineCover } from './scalp.mjs';
 import { meshStrands } from './strands.mjs';
-import { bodyMaterial, shade as depthShade, strandMaterial } from './shading.mjs';
+import { bodyMaterial, lightness, shade as depthShade, strandMaterial } from './shading.mjs';
 
 const { sin, cos, abs, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
 export const v = (x, y, z) => new Vector3(x, y, z);
@@ -39,11 +39,6 @@ export function scalp(figure) {
     crown.push(p);
   }
   for (const p of [...crown, ...sides]) p.divide(radii);
-  const reach = d => {
-    let support = 0;
-    for (const p of crown) support = Math.max(support, d.dot(p));
-    return support;
-  };
   // A support plane stands off the skin wherever the head is flatter than
   // the ball, by a centimetre above some foreheads. Measure that gap on a
   // map of directions around the crown and keep the least of each
@@ -59,6 +54,29 @@ export function scalp(figure) {
     const values = [];
     for (let a = -reach; a <= reach; a++) for (let b = -reach; b <= reach; b++) values.push(at(k % size + a, floor(k / size) + b));
     return values;
+  };
+  // Only the few vertices that stand out furthest around a direction can carry
+  // its support plane.
+  const flat = Float64Array.from(crown.flatMap(p => p.toArray())), furthest = Array.from(gaps, (_, k) => {
+    const x = (k % size + .5) / size - .5, z = (floor(k / size) + .5) / size - .5, r = Math.min(.5, Math.hypot(x, z)), a = Math.atan2(x, z);
+    const dx = sin(tau * r) * sin(a), dy = cos(tau * r), dz = sin(tau * r) * cos(a);
+    let best = 0, support = -Infinity;
+    for (let i = 0; i < flat.length; i += 3) {
+      const reach = dx * flat[i] + dy * flat[i + 1] + dz * flat[i + 2];
+      if (reach > support) { support = reach; best = i; }
+    }
+    return best;
+  });
+  const near = furthest.map((_, k) => {
+    const found = new Set();
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) found.add(furthest[MathUtils.clamp(k % size + a, 0, size - 1) + size * MathUtils.clamp(floor(k / size) + b, 0, size - 1)]);
+    return [...found];
+  });
+  const reach = d => {
+    const [i, j] = cell(d);
+    let support = 0;
+    for (const at of near[MathUtils.clamp(Math.round(i), 0, size - 1) + size * MathUtils.clamp(Math.round(j), 0, size - 1)]) support = Math.max(support, d.x * flat[at] + d.y * flat[at + 1] + d.z * flat[at + 2]);
+    return support;
   };
   for (const p of [...crown, ...sides]) {
     const length = p.length(), d = p.clone().divideScalar(length), [i, j] = cell(d).map(Math.round);
@@ -206,41 +224,39 @@ export const carriers = ['spine_03', 'neck_01'];
 // Millimetres in the head frame become metres in the head socket, or, with a
 // weight rule, a skin shared between the head and the carriers. `normals` and
 // `strand` come from the shading of the whole groom.
-export function geometry({ positions, triangles, colors, uv, bind, normals, strand }, figure, fit, weight) {
-  const g = new BufferGeometry().setIndex(triangles);
-  const indices = [], weights = [];
-  const head = figure.skeleton.bones.indexOf(figure.bones.head);
+export function geometry({ positions, triangles, colors, uv, bind, normals = new Float32Array(positions.length), strand = new Float32Array(positions.length / 3 * 4) }, figure, fit, weight) {
+  const g = new BufferGeometry().setIndex(triangles), n = positions.length / 3, at = new Float32Array(3 * n);
+  const indices = weight && new Uint16Array(4 * n), weights = weight && new Float32Array(4 * n);
+  const head = figure.skeleton.bones.indexOf(figure.bones.head), { x: ox, y: oy, z: oz } = weight ? fit.origin : { x: 0, y: 0, z: 0 };
   const bones = carriers.map(name => figure.skeleton.bones.indexOf(figure.bones[name])), back = bones[0];
-  for (let i = 0; i < positions.length; i += 3) {
-    const p = v().fromArray(positions, i);
+  for (let i = 0; i < n; i++) {
+    const x = positions[3 * i], y = positions[3 * i + 1], z = positions[3 * i + 2];
     if (weight) {
-      const w = weight(p.x, p.y, p.z);
-      if (typeof w === 'number') {
-        indices.push(head, back, 0, 0);
-        weights.push(1 - w, w, 0, 0);
-      } else {
-        const [spine, neck] = w;
-        indices.push(head, back, neck ? bones[1] : 0, 0);
-        weights.push(1 - spine - neck, spine, neck, 0);
-      }
+      const w = weight(x, y, z), own = typeof w === 'number', spine = own ? w : w[0], neck = own ? 0 : w[1];
+      indices[4 * i] = head;
+      indices[4 * i + 1] = back;
+      indices[4 * i + 2] = neck ? bones[1] : 0;
+      weights[4 * i] = 1 - spine - neck;
+      weights[4 * i + 1] = spine;
+      weights[4 * i + 2] = neck;
     }
-    p.multiplyScalar(.001);
-    if (weight) p.add(fit.origin);
-    p.toArray(positions, i);
+    at[3 * i] = .001 * x + ox;
+    at[3 * i + 1] = .001 * y + oy;
+    at[3 * i + 2] = .001 * z + oz;
   }
-  g.setAttribute('position', new Float32BufferAttribute(positions, 3));
-  g.setAttribute('normal', new Float32BufferAttribute(normals, 3));
-  g.setAttribute('strand', new Float32BufferAttribute(strand, 4));
+  g.setAttribute('position', new BufferAttribute(at, 3));
+  g.setAttribute('normal', new BufferAttribute(normals, 3));
+  g.setAttribute('strand', new BufferAttribute(strand, 4));
   g.setAttribute('color', new Float32BufferAttribute(colors, 3));
   if (weight) {
-    g.setAttribute('skinIndex', new Uint16BufferAttribute(indices, 4));
-    g.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4));
+    g.setAttribute('skinIndex', new BufferAttribute(indices, 4));
+    g.setAttribute('skinWeight', new BufferAttribute(weights, 4));
   }
   if (uv) g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   // Not a vertex attribute. A motion solver reads which guide each vertex of
   // the free lengths follows, and how far along it.
   if (weight && bind) {
-    g.userData.guide = { index: Int16Array.from(bind.filter((_, i) => i % 2 === 0)), along: Float32Array.from(bind.filter((_, i) => i % 2)) };
+    g.userData.guide = { index: Int16Array.from({ length: n }, (_, i) => bind[2 * i]), along: Float32Array.from({ length: n }, (_, i) => bind[2 * i + 1]) };
   }
   return g;
 }
@@ -262,9 +278,13 @@ export function elevation(angle) {
 
 // Average neighbouring samples around the corners of the sideburns.
 // Adjacent cards can then fan out over the ear without folding back.
-export function hairlineHeight(angle) {
-  const at = delta => elevation(MathUtils.euclideanModulo(angle + delta, tau));
+const heights = Float64Array.from({ length: 4097 }, (_, k) => {
+  const at = delta => elevation(MathUtils.euclideanModulo(tau * k / 4096 + delta, tau));
   return .4 * at(0) + .2 * (at(-.05) + at(.05)) + .1 * (at(-.10) + at(.10));
+});
+export function hairlineHeight(angle) {
+  const at = MathUtils.euclideanModulo(angle, tau) / tau * 4096, k = Math.min(4095, floor(at));
+  return lerp(heights[k], heights[k + 1], at - k);
 }
 
 // The close layer over the scalp, from the crown to the hairline, and the
@@ -608,7 +628,8 @@ export function defineStyle(id, build, {
       const fit = scalp(figure), meshes = [];
       const color = options.color ?? tint, studio = figure.quality === 'studio';
       const detailed = (figure.detail?.hair ?? (figure.quality === 'low' ? 'solid' : 'cards')) === 'cards';
-      const material = bodyMaterial(id, color, own, roughness);
+      const light = lightness(new Color(color));
+      const material = bodyMaterial(id, color, own, roughness, detailed);
       const fibres = detailed && strands(id, color, studio, own);
       const cover = coverFor(figure.recipe);
       const groom = { structure, centre: fit.centre.clone().multiplyScalar(.001).add(fit.origin), radii: fit.radii.clone().multiplyScalar(.001) };
@@ -628,7 +649,7 @@ export function defineStyle(id, build, {
           }
           return moved;
         });
-        depthShade(parts, fit);
+        depthShade(parts, fit, detailed ? light : 0);
         // Flattened hair has all its layers at the surface, in the light.
         pressed?.forEach((moved, k) => moved.forEach((d, i) => {
           const at = 4 * i + 3, { strand } = parts[k];

@@ -12,13 +12,17 @@ const ramp = (x, lo, hi) => {
 // Each vertex carries `hairMove`: how far it stays off the surface in metres,
 // below 0 where it never comes near, and its share of the sway. `hairCore` is the
 // middle of the lock beside it.
+// Strands and their backing turn over each other as a head turns. The backing of
+// hair that hangs is drawn as if it lay this much deeper, in metres, so that it
+// stays behind them without sinking into the surface `room` below it.
+export const backingDepth = room => room < 0 ? .006 : min(.006, .7 * room);
 export const motionShader = `
 attribute vec2 hairMove;
 #ifdef USE_SKINNING
   attribute vec3 hairCore;
 #endif
 uniform highp sampler3D hairField, hairCarriers[ 2 ];
-uniform mat4 hairBack[ 8 ];
+uniform mat4 hairBack[ 8 ], hairSkull;
 uniform vec3 hairOrigin, hairScale, hairWideOrigin, hairWideScale, hairHead, hairShift, hairTurn;
 uniform float hairSize;
 uniform int hairRounds;
@@ -46,6 +50,7 @@ float hairNear( vec3 world, out vec3 away ) {
   away = normalize( away );
   return here.w;
 }
+float hairSink() { return hairSize * ( hairMove.x < 0.0 ? .006 : min( .006, .7 * hairMove.x ) ); }
 vec3 hairMoved( vec3 at, vec3 alone, vec3 core, vec3 middle ) {
   vec3 world = ( modelMatrix * vec4( at, 1.0 ) ).xyz, begin = world, away;
   if ( hairMove.y > 0.0 ) {
@@ -104,6 +109,8 @@ export function hairMotion(surface, structure = 'straight', stiff = 1) {
   const uniforms = {
     hairField: { get value() { return surface.texture; } },
     hairBack: { value: Array.from({ length: 8 }, (_, k) => surface.frames[k]?.back ?? unit) },
+    // Back to where the head was when the hair was cut.
+    hairSkull: { value: surface.frames.find(frame => frame.bone?.name === 'head')?.back ?? unit },
     hairCarriers: { get value() { return surface.carriers; } },
     hairOrigin: { value: corner({ cell }) }, hairScale: { value: scale({ size, cell }) },
     hairWideOrigin: { value: corner(wide) }, hairWideScale: { value: scale(wide) },

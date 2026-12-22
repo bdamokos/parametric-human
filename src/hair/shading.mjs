@@ -53,11 +53,21 @@ void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryP
 // clear of the strand from the map, such as the head or a hat.
 const shadow = ShaderChunk.shadowmap_vertex.replace(
   'vDirectionalShadowCoord[ i ] = directionalShadowMatrix[ i ] * shadowWorldPosition;', match => match + `
-      vDirectionalShadowCoord[ i ].z -= .022 * length( vec3( directionalShadowMatrix[ i ][ 0 ].z, directionalShadowMatrix[ i ][ 1 ].z, directionalShadowMatrix[ i ][ 2 ].z ) );`);
+      vDirectionalShadowCoord[ i ].z -= .04 * length( vec3( directionalShadowMatrix[ i ][ 0 ].z, directionalShadowMatrix[ i ][ 1 ].z, directionalShadowMatrix[ i ][ 2 ].z ) );`);
+
+// Light also filters through the hair that casts a shadow, the more the lighter
+// it is.
+const filtered = ShaderChunk.lights_fragment_begin.replaceAll('? getShadow(', '? hairFilter + ( 1.0 - hairFilter ) * getShadow(');
+
+// The share of its colour that hair keeps at the bottom of the groom. Light hair
+// passes light on from strand to strand, so its inside is less dark.
+export const lightness = ({ r, g, b }) => sqrt(.2126 * r + .7152 * g + .0722 * b);
+const shadeOf = light => .3 + .4 * light;
 
 function compile(shader) {
-  const { flow, width, motion } = this.userData.hair;
+  const { flow, width, under, motion } = this.userData.hair;
   shader.uniforms.hairWidth = { value: width };
+  shader.uniforms.hairSheen = { value: under ? .25 : 1 };
   if (flow) shader.uniforms.hairFlow = { value: flow };
   shader.vertexShader = 'attribute vec4 strand;\nvarying vec3 vStrand;\nvarying float vOpen;\n' + shader.vertexShader
     .replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
@@ -70,7 +80,8 @@ function compile(shader) {
     .replace('#include <shadowmap_vertex>', shadow);
   if (motion) {
     Object.assign(shader.uniforms, motion);
-    shader.vertexShader = motionShader + shader.vertexShader
+    shader.uniforms.hairShade = { value: shadeOf(lightness(this.color)) };
+    shader.vertexShader = 'uniform float hairShade;\n' + motionShader + shader.vertexShader
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>
         vec3 hairAlone = transformed, hairOwn = transformed, hairMiddle = transformed;
         #ifdef USE_SKINNING
@@ -82,13 +93,26 @@ function compile(shader) {
             hairMiddle = ( bindMatrixInverse * ( boneMatX * middle * skinWeight.x + boneMatY * middle * skinWeight.y + boneMatZ * middle * skinWeight.z + boneMatW * middle * skinWeight.w ) ).xyz;
           }
         #endif
-        transformed = hairMoved( transformed, hairAlone, hairOwn, hairMiddle );`);
+        transformed = hairMoved( transformed, hairAlone, hairOwn, hairMiddle );
+        #ifdef USE_SKINNING
+          // The shade was measured on the hair as it was cut. It fades from
+          // inner hair that has since come away from its place on the head.
+          float hairGone = smoothstep( .03, .12, distance( hairSkull * modelMatrix * vec4( transformed, 1.0 ), bindMatrix * vec4( position, 1.0 ) ) );
+          float hairBare = mix( vOpen, max( vOpen, .65 ), hairGone );
+          vColor.rgb *= mix( hairShade, 1.0, hairBare ) / mix( hairShade, 1.0, vOpen );
+          vOpen = hairBare;
+        #endif`);
+    if (under) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+        #ifdef USE_SKINNING
+          vec4 hairDeep = projectionMatrix * vec4( mvPosition.xyz + ( isPerspectiveMatrix( projectionMatrix ) ? normalize( mvPosition.xyz ) : vec3( 0.0, 0.0, - 1.0 ) ) * hairSink(), 1.0 );
+          gl_Position.z = hairDeep.z / hairDeep.w * gl_Position.w;
+        #endif`);
   }
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
       varying vec3 vStrand;
       varying float vOpen;
-      uniform float hairWidth;
+      uniform float hairWidth, hairSheen;
       ${flow ? 'uniform sampler2D hairFlow;' : ''}
       vec3 hairStrand;
       float hairOpen, hairTone;
@@ -107,7 +131,15 @@ function compile(shader) {
     // The normals describe the shape of the groom, so that both faces of a
     // strand card shade alike.
     .replace('#include <normal_fragment_begin>', `
-      vec3 normal = normalize( vNormal ), nonPerturbedNormal = normal;
+      vec3 normal = normalize( vNormal );
+      // Hair that shows its inside, such as a tip that hangs lower than the
+      // lock over it, lies in the same light as that lock. That comes from the
+      // side, not from the floor.
+      vec3 hairView = normalize( vViewPosition ), hairUp = viewMatrix[ 1 ].xyz;
+      float hairInside = - min( 0.0, dot( normal, hairView ) );
+      normal += 1.7 * hairInside * hairView;
+      normal = normalize( normal - smoothstep( .0, .3, hairInside ) * min( 0.0, dot( normal, hairUp ) ) * hairUp );
+      vec3 nonPerturbedNormal = normal;
       hairOpen = vOpen;
       hairTone = .7;
       hairStrand = normalize( vStrand );
@@ -116,14 +148,25 @@ function compile(shader) {
       vec3 bent = course.xyz * 2.0 - 1.0, side = normalize( cross( normal, hairStrand ) + 1e-5 );
       hairStrand = normalize( hairStrand * bent.y + side * bent.x + cross( hairStrand, side ) * bent.z );
       hairTone = sampledDiffuseColor.g;
-      hairOpen *= .55 + .6 * course.a;` : ''}`)
-    .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= .5 * hairOpen;');
+      // A card dips into its lock and out of it at its ends. Their slant must
+      // not catch a light that the lock does not.
+      hairOpen *= ( .55 + .6 * course.a ) * ( .3 + .7 * smoothstep( .0, .14, vMapUv.y ) ) * ( 1.0 - .55 * smoothstep( .84, .98, vMapUv.y ) );` : ''}`)
+    .replace('#include <lights_fragment_begin>', `float hairFilter = .5 * sqrt( luminance( diffuse ) );
+      ${filtered}`)
+    // The cuticle also reflects light from all around. Without it dark hair,
+    // which returns next to nothing by scattering, would turn into a hole.
+    .replace('#include <lights_fragment_end>', `
+      #include <lights_fragment_end>
+      reflectedLight.indirectSpecular *= .5 * hairOpen;
+      #ifdef RE_IndirectDiffuse
+        reflectedLight.indirectSpecular += irradiance * RECIPROCAL_PI * hairSheen * hairOpen * ( .05 + .45 * hairTone * sqrt( material.diffuseContribution ) * ( .25 - .2 * material.diffuseContribution ) );
+      #endif`);
 }
 
 function shaded(material, hair) {
   material.userData.hair = hair;
   material.onBeforeCompile = compile;
-  material.customProgramCacheKey = () => 'hair' + (hair.flow ? 1 : 0) + (hair.motion ? 'm' : '');
+  material.customProgramCacheKey = () => 'hair' + (hair.flow ? 1 : 0) + (hair.motion ? hair.under ? 'mu' : 'm' : '');
   return material;
 }
 
@@ -140,21 +183,29 @@ export function strandMaterial(id, color, studio, own, { kind = 'straight', widt
   }), { flow, width, kind }));
 }
 
-// The body of the hair below the strands, and the whole of a solid level.
-export const bodyMaterial = (id, color, own, roughness) => own(shaded(
-  new MeshStandardMaterial({ name: 'Hair_' + id, color, vertexColors: true, roughness }), { width: .3 + .35 * roughness }));
+// The body of the hair `under` the strands, which stays dull, and the whole of
+// a solid level.
+export const bodyMaterial = (id, color, own, roughness, under) => own(shaded(
+  new MeshStandardMaterial({ name: 'Hair_' + id, color, vertexColors: true, roughness }), { width: .3 + .35 * roughness, under }));
 
 // The direction of the hair at each vertex: along V on a card, from row to
-// row on a section.
-function courses(positions, triangles, uv, grain) {
+// row on a section. The pattern of a `cord` turns back along its length, but
+// its strands run on.
+function courses(positions, triangles, uv, grain, cord) {
   const course = new Float32Array(positions.length);
   if (uv) for (let k = 0; k < triangles.length; k += 3) {
     const a = triangles[k], b = triangles[k + 1], c = triangles[k + 2];
     const u1 = uv[2 * b] - uv[2 * a], v1 = uv[2 * b + 1] - uv[2 * a + 1], u2 = uv[2 * c] - uv[2 * a], v2 = uv[2 * c + 1] - uv[2 * a + 1];
-    const sign = Math.sign(u1 * v2 - u2 * v1);
-    for (let j = 0; j < 3; j++) {
-      const d = sign * (u1 * (positions[3 * c + j] - positions[3 * a + j]) - u2 * (positions[3 * b + j] - positions[3 * a + j]));
-      for (const i of [a, b, c]) course[3 * i + j] += d;
+    let sign = Math.sign(u1 * v2 - u2 * v1);
+    const dx = u1 * (positions[3 * c] - positions[3 * a]) - u2 * (positions[3 * b] - positions[3 * a]);
+    const dy = u1 * (positions[3 * c + 1] - positions[3 * a + 1]) - u2 * (positions[3 * b + 1] - positions[3 * a + 1]);
+    const dz = u1 * (positions[3 * c + 2] - positions[3 * a + 2]) - u2 * (positions[3 * b + 2] - positions[3 * a + 2]);
+    if (cord && sign * (dx * course[3 * a] + dy * course[3 * a + 1] + dz * course[3 * a + 2]) < 0) sign = -sign;
+    for (let k = 0; k < 3; k++) {
+      const i = 3 * (k ? k > 1 ? c : b : a);
+      course[i] += sign * dx;
+      course[i + 1] += sign * dy;
+      course[i + 2] += sign * dz;
     }
   } else for (let i = 0; i < positions.length / 3; i++) {
     const from = grain?.[2 * i] ?? i, to = grain?.[2 * i + 1] ?? i;
@@ -164,19 +215,26 @@ function courses(positions, triangles, uv, grain) {
 }
 
 // Where the hair is and how much of it lies over each point, from all parts
-// of one level of a style: { positions, triangles, uv, colors, grain, share }.
+// of one level of a style: { positions, triangles, uv, colors, grain, round }.
+// `round` is how far a vertex shades by its own face rather than by the shape
+// of the whole groom.
 // Works in millimetres. Writes `normals`, `strand` and depth-shaded colours
-// into each part.
-const cell = 7, directions = [[0, 1, 0], [.8, .6, 0], [-.8, .6, 0], [0, .6, .8], [0, .6, -.8], [.9, -.2, .4], [-.9, -.2, .4], [.9, -.2, -.4], [-.9, -.2, -.4]];
-export function shade(parts, { centre, radii }) {
+// into each part. `light` is how light the hair is, from black at 0 to white at 1.
+const margin = 8, directions = [[0, 1, 0], [.8, .6, 0], [-.8, .6, 0], [0, .6, .8], [0, .6, -.8], [.9, -.2, .4], [-.9, -.2, .4], [.9, -.2, -.4], [-.9, -.2, -.4]];
+// The cells that light from each direction crosses on its way in, and how much
+// of the way each stands for. They stay within the margin of the grid.
+const crossed = directions.flatMap(d => [1.3, 2.4, 3.8, 5.6].map(step => [d.map(x => Math.round(step * x)), step < 2 ? 1 : 1.5]));
+export function shade(parts, { centre, radii }, light = 0) {
+  // Solid locks are too coarse to need the finer grid.
+  const cell = parts.some(part => part.uv) ? 7 : 10;
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
   for (const { positions } of parts) for (let i = 0; i < positions.length; i++) {
     low[i % 3] = min(low[i % 3], positions[i]);
     high[i % 3] = max(high[i % 3], positions[i]);
   }
-  const size = low.map((value, k) => Math.ceil((high[k] - value) / cell) + 7), [nx, ny] = size, layer = nx * ny;
-  const origin = low.map(value => value - 3 * cell);
-  let field = new Float32Array(size[0] * size[1] * size[2]);
+  const size = low.map((value, k) => Math.ceil((high[k] - value) / cell) + 2 * margin + 1), [nx, ny] = size, layer = nx * ny;
+  const origin = low.map(value => value - margin * cell);
+  const counts = new Float32Array(size[0] * size[1] * size[2]);
   // Spread the area of each triangle over the cells it covers. Cards are
   // partly open, the solid body is not.
   for (const { positions: p, triangles, uv } of parts) for (let k = 0; k < triangles.length; k += 3) {
@@ -190,89 +248,116 @@ export function shade(parts, { centre, radii }) {
     for (let i = 0; i < n; i++) for (let j = 0; j < n - i; j++) {
       const s = (i + 1 / 3) / n, t = (j + 1 / 3) / n;
       const x = floor((p[a] + s * ux + t * wx - origin[0]) / cell), y = floor((p[a + 1] + s * uy + t * wy - origin[1]) / cell), z = floor((p[a + 2] + s * uz + t * wz - origin[2]) / cell);
-      field[x + nx * y + layer * z] += amount;
+      counts[x + nx * y + layer * z] += amount;
     }
   }
   // The skull behind the hair takes as much light away as the hair does.
   for (let z = 0, o = 0; z < size[2]; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++, o++) {
     const u = (origin[0] + (x + .5) * cell - centre.x) / radii.x, v = (origin[1] + (y + .5) * cell - centre.y) / radii.y, w = (origin[2] + (z + .5) * cell - centre.z) / radii.z;
-    if (v > -.75 && u * u + v * v + w * w < .86) field[o] += 1.6;
+    if (v > -.75 && u * u + v * v + w * w < .86) counts[o] += 1.6;
   }
   // Two passes of a small tent make the density smooth enough to follow.
-  const blur = source => {
-    let a = source;
+  const blur = (source, spare) => {
+    let a = source, b = spare;
     for (const step of [1, nx, layer]) {
-      const b = new Float32Array(a.length);
       for (let i = step; i < a.length - step; i++) b[i] = .25 * (a[i - step] + a[i + step]) + .5 * a[i];
-      a = b;
+      [a, b] = [b, a];
     }
-    return a;
+    return [a, b];
   };
-  field = blur(field);
-  const solid = blur(field.map(value => min(value, 1.2)));
-  const at = (f, x, y, z) => {
-    const i = floor(x), j = floor(y), k = floor(z);
-    if (i < 0 || j < 0 || k < 0 || i > nx - 2 || j > ny - 2 || k > size[2] - 2) return 0;
-    const u = x - i, v = y - j, w = z - k, o = i + nx * j + layer * k;
-    return (1 - w) * ((1 - v) * ((1 - u) * f[o] + u * f[o + 1]) + v * ((1 - u) * f[o + nx] + u * f[o + nx + 1])) +
-      w * ((1 - v) * ((1 - u) * f[o + layer] + u * f[o + layer + 1]) + v * ((1 - u) * f[o + layer + nx] + u * f[o + layer + nx + 1]));
-  };
-  // The light that reaches a cell from each direction through the hair.
-  const known = new Map(), skies = [], shares = [];
-  function sky(x, y, z) {
-    const id = x + nx * y + layer * z;
-    let light = known.get(id);
-    if (!light) known.set(id, light = directions.map(([dx, dy, dz]) => {
+  const [field, spare] = blur(counts, new Float32Array(counts.length));
+  for (let i = 0; i < spare.length; i++) spare[i] = min(field[i], 1.2);
+  const [solid] = blur(spare, new Float32Array(counts.length));
+  // What each cell sees: the light that reaches it from each direction through
+  // the hair, and the way out of the groom.
+  const ways = directions.length, steps = crossed.length / ways, wide = ways + 3, views = new Float32Array(wide * counts.length), seen = new Uint8Array(counts.length);
+  const offsets = Int32Array.from(crossed, ([[x, y, z]]) => x + nx * y + layer * z), spans = Float32Array.from(crossed, ([, span]) => -.55 * span);
+  function look(o) {
+    seen[o] = 1;
+    for (let m = 0, k = 0; m < ways; m++) {
       let depth = 0;
-      for (const step of [1.3, 2.4, 3.8, 5.6]) depth += (step < 2 ? 1 : 1.5) * at(field, x + step * dx, y + step * dy, z + step * dz);
-      return exp(-.55 * depth);
-    }));
-    return light;
+      for (const end = k + steps; k < end; k++) depth += spans[k] * field[o + offsets[k]];
+      views[wide * o + m] = exp(depth);
+    }
+    views[wide * o + ways] = solid[o - 1] - solid[o + 1];
+    views[wide * o + ways + 1] = solid[o - nx] - solid[o + nx];
+    views[wide * o + ways + 2] = solid[o - layer] - solid[o + layer];
+  }
+  const around = [0, 1, nx, nx + 1, layer, layer + 1, layer + nx, layer + nx + 1], aims = new Float32Array(3 * ways), slants = new Float32Array(ways), view = new Float32Array(wide);
+  directions.forEach((d, m) => { aims.set(d, 3 * m); slants[m] = 1 + .5 * d[1]; });
+  const deep = shadeOf(light), backing = 1 - .65 * light;
+  const n = new Vector3(), g = new Vector3(), t = new Vector3();
+  // Turns the normal at a point `out` of the groom, by its own share, and
+  // returns how much light reaches it.
+  function shadeAt(px, py, pz, own, normals, a, share) {
+    const x = (px - origin[0]) / cell - .5, y = (py - origin[1]) / cell - .5, z = (pz - origin[2]) / cell - .5;
+    const i = floor(x), j = floor(y), k = floor(z), u = x - i, v = y - j, w = z - k, o = i + nx * j + layer * k;
+    view.fill(0);
+    for (let c = 0; c < 8; c++) {
+      const next = o + around[c], part = (c & 1 ? u : 1 - u) * (c & 2 ? v : 1 - v) * (c & 4 ? w : 1 - w);
+      if (!seen[next]) look(next);
+      for (let m = 0, q = wide * next; m < wide; m++) view[m] += part * views[q + m];
+    }
+    // The groom ends where its density falls off, whatever its shape.
+    g.set(view[ways], view[ways + 1], view[ways + 2]);
+    const steep = g.length(), out = t.set(px - centre.x, .5 * max(0, py - centre.y), pz - centre.z).normalize();
+    g.addScaledVector(out, .06 + .2 * max(0, .1 - steep)).normalize();
+    n.set(own[a], own[a + 1], own[a + 2]);
+    if (n.lengthSq() < 1e-12) n.copy(g);
+    n.normalize();
+    if (n.dot(g) < 0) n.negate();
+    n.multiplyScalar(share).add(g).normalize();
+    normals[a] = n.x;
+    normals[a + 1] = n.y;
+    normals[a + 2] = n.z;
+    // How much sky reaches the vertex through the hair around it.
+    let open = 0, total = 0;
+    for (let m = 0; m < ways; m++) {
+      const weight = max(.08, aims[3 * m] * g.x + aims[3 * m + 1] * g.y + aims[3 * m + 2] * g.z) * slants[m];
+      open += weight * view[m];
+      total += weight;
+    }
+    return open / total;
   }
   for (const part of parts) {
-    const { positions: p, triangles, uv, colors, grain } = part, count = p.length / 3;
+    const { positions: p, triangles, uv, colors, grain, round, fine } = part, count = p.length / 3;
     const own = new Float32Array(p.length), normals = part.normals = new Float32Array(p.length), strand = part.strand = new Float32Array(4 * count);
     for (let k = 0; k < triangles.length; k += 3) {
       const [a, b, c] = [3 * triangles[k], 3 * triangles[k + 1], 3 * triangles[k + 2]];
       const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], wx = p[c] - p[a], wy = p[c + 1] - p[a + 1], wz = p[c + 2] - p[a + 2];
-      const n = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx];
-      for (const i of [a, b, c]) for (let j = 0; j < 3; j++) own[i + j] += n[j];
+      const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+      own[a] += nx; own[a + 1] += ny; own[a + 2] += nz;
+      own[b] += nx; own[b + 1] += ny; own[b + 2] += nz;
+      own[c] += nx; own[c + 1] += ny; own[c + 2] += nz;
     }
-    const course = courses(p, triangles, uv, grain), n = new Vector3(), g = new Vector3(), t = new Vector3();
+    const course = courses(p, triangles, uv, grain, round > 1), share = round ?? (uv ? .45 : .7);
     for (let i = 0; i < count; i++) {
-      const a = 3 * i, x = (p[a] - origin[0]) / cell - .5, y = (p[a + 1] - origin[1]) / cell - .5, z = (p[a + 2] - origin[2]) / cell - .5;
-      // The groom ends where its density falls off, whatever its shape.
-      g.set(at(solid, x - 1, y, z) - at(solid, x + 1, y, z), at(solid, x, y - 1, z) - at(solid, x, y + 1, z), at(solid, x, y, z - 1) - at(solid, x, y, z + 1));
-      const steep = g.length(), out = t.set(p[a] - centre.x, .5 * max(0, p[a + 1] - centre.y), p[a + 2] - centre.z).normalize();
-      g.addScaledVector(out, .06 + .2 * max(0, .1 - steep)).normalize();
-      n.fromArray(own, a);
-      if (n.lengthSq() < 1e-12) n.copy(g);
-      n.normalize();
-      if (n.dot(g) < 0) n.negate();
-      n.multiplyScalar(uv ? .45 : .7).add(g).normalize().toArray(normals, a);
-      t.fromArray(course, a);
-      if (t.lengthSq() < 1e-12) t.set(0, -1, 0).addScaledVector(n, n.y);
-      t.normalize().toArray(strand, 4 * i);
-      // How much sky reaches the vertex through the hair around it.
-      const i0 = floor(x), j0 = floor(y), k0 = floor(z), u = x - i0, v = y - j0, w = z - k0;
-      for (let k = 0; k < 8; k++) {
-        skies[k] = sky(i0 + (k & 1), j0 + (k >> 1 & 1), k0 + (k >> 2));
-        shares[k] = (k & 1 ? u : 1 - u) * (k & 2 ? v : 1 - v) * (k & 4 ? w : 1 - w);
+      const a = 3 * i, seen = shadeAt(p[a], p[a + 1], p[a + 2], own, normals, a, share);
+      let x = course[a], y = course[a + 1], z = course[a + 2], long = hypot(x, y, z);
+      if (long < 1e-6) {
+        // Without a course of its own the hair lies downwards.
+        const down = normals[a + 1];
+        x = normals[a] * down;
+        y = down * down - 1;
+        z = normals[a + 2] * down;
+        long = hypot(x, y, z) || 1;
       }
-      let open = 0, total = 0;
-      for (let m = 0; m < directions.length; m++) {
-        const [dx, dy, dz] = directions[m];
-        const weight = max(.08, dx * g.x + dy * g.y + dz * g.z) * (1 + .5 * dy);
-        let light = 0;
-        for (let k = 0; k < 8; k++) light += shares[k] * skies[k][m];
-        open += weight * light;
-        total += weight;
+      strand[4 * i] = x /= long;
+      strand[4 * i + 1] = y /= long;
+      strand[4 * i + 2] = z /= long;
+      // The groom ends below its tips, but hair takes light from its sides.
+      const over = .9 * max(0, normals[a] * x + normals[a + 1] * y + normals[a + 2] * z) * min(1, max(0, -2 * normals[a + 1]));
+      if (over) {
+        const nx = normals[a] - over * x, ny = normals[a + 1] - over * y, nz = normals[a + 2] - over * z, size = hypot(nx, ny, nz) || 1;
+        normals[a] = nx / size;
+        normals[a + 1] = ny / size;
+        normals[a + 2] = nz / size;
       }
       // A strand at the surface still has half of the groom behind it.
-      const share = min(1, 1.25 * open / total);
-      strand[4 * i + 3] = share;
-      const value = .3 + .7 * share;
-      for (let j = 0; j < 3; j++) colors[a + j] *= value;
+      // Fine hair in front of the hairline lies in the open.
+      const open = strand[4 * i + 3] = max(fine && i >= fine.start && i < fine.end ? .85 : 0, min(1, 1.25 * seen));
+      const value = deep + (1 - deep) * open;
+      for (let j = a; j < a + 3; j++) colors[j] = value * (uv ? colors[j] : colors[j] ** backing);
     }
   }
 }

@@ -76,7 +76,8 @@ const drawn = new Map();
 function draw(kind, size) {
   const key = kind + size;
   if (drawn.has(key)) return drawn.get(key);
-  const { aspect } = structures[kind], colour = new Float32Array(size * size * 4), flow = new Float32Array(size * size * 4);
+  // A mat shines along the cord it is wound into, whatever its hairs do.
+  const { aspect } = structures[kind], grain = kind === 'matted' ? 4 * aspect : aspect, colour = new Float32Array(size * size * 4), flow = new Float32Array(size * size * 4);
   const width = size / 4, near = new Float32Array(size * size).fill(-Infinity);
   for (let lane = 0; lane < 4; lane++) for (const hair of bundle(kind, lane)) {
     const { start, end, radius, tone, warm } = hair, r0 = radius * width;
@@ -88,7 +89,7 @@ function draw(kind, size) {
       const r = r0 * sqrt(taper), a = width * (lane + .5 + .5 * x), b = width * (lane + .5 + .5 * nextX);
       const left = min(a, b), right = max(a, b);
       // The hair may cross several texels of one row where a coil runs flat.
-      const course = [(nextX - x) * size, aspect, (nextZ - z) * size], length = Math.hypot(...course);
+      const course = [(nextX - x) * size, grain, (nextZ - z) * size], length = Math.hypot(...course);
       const shade = tone * (.92 + .16 * clamp(z, -.2, 1)) * (1 + .05 * sin(13 * t + 40 * tone)), tint = [shade * warm, shade, shade / warm];
       for (let j = max(lane * width, floor(left - r)); j <= min((lane + 1) * width - 1, ceil(right + r)); j++) {
         const cover = clamp(r + .5 - max(left - j - .5, j + .5 - right, 0), 0, 1) * min(1, taper * 4);
@@ -132,6 +133,12 @@ function draw(kind, size) {
       }
     }
   }
+  // The mat of a loc is closed. Its gaps are a little darker, not open.
+  if (kind === 'matted') for (const { size: n, colour } of levels) for (let y = 0; y < n; y++) for (let x = 0; x < max(1, n / 4); x++) {
+    const o = 4 * (y * n + x), shade = .78 + .22 * min(1, colour[o + 3]);
+    for (let c = 0; c < 3; c++) colour[o + c] *= shade;
+    colour[o + 3] = 1;
+  }
   function pack(a, signed) {
     const bytes = new Uint8Array(a.length);
     for (let i = 0; i < a.length; i++) bytes[i] = 255 * clamp(signed && i % 4 < 3 ? .5 + .5 * a[i] : a[i], 0, 1) + .5;
@@ -153,7 +160,10 @@ function texture(name, mips) {
   map.mipmaps = mips;
   map.generateMipmaps = false;
   map.anisotropy = 8;
-  map.needsUpdate = true;
+  // Every figure disposes of a texture of its own, but textures with one source
+  // share one copy on the graphics card.
+  map.source = mips.source ??= map.source;
+  map.version = map.source.version = 1;
   return map;
 }
 

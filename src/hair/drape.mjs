@@ -56,6 +56,7 @@ export function measure(figure, fit) {
         cells.get(cell).push(q.x, q.y, q.z, n.x, n.y, n.z);
       }
     }
+    for (const [id, list] of cells) cells.set(id, Float32Array.from(list));
     return cells;
   });
   // The neck is the narrowest band under the jaw. The shoulder line is where
@@ -69,31 +70,37 @@ export function measure(figure, fit) {
   // Distance from a point to one surface, positive outside. Blend the planes of
   // the nearby vertices. A point beside the edge of a surface lies near its
   // plane but far from its vertices. Far from the skin there is no estimate.
+  const beside = [];
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) beside.push((i * 512 + j) * 512 + k);
   function from(cells, x, y, z) {
-    let sum = 0, total = 0, nearest = cell;
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
-      const list = cells.get(key(x + i * cell, y + j * cell, z + k * cell));
+    const id = key(x, y, z);
+    let sum = 0, total = 0, nearest = cell * cell;
+    for (const step of beside) {
+      const list = cells.get(id + step);
       if (!list) continue;
       for (let m = 0; m < list.length; m += 6) {
-        const dx = x - list[m], dy = y - list[m + 1], dz = z - list[m + 2];
-        const d = sqrt(dx * dx + dy * dy + dz * dz);
-        if (d >= cell) continue;
-        const w = (1 - d / cell) ** 5;
-        nearest = min(nearest, d);
+        const dx = x - list[m], dy = y - list[m + 1], dz = z - list[m + 2], square = dx * dx + dy * dy + dz * dz;
+        if (square >= cell * cell) continue;
+        const u = 1 - sqrt(square) / cell, w = u * u * u * u * u;
+        if (square < nearest) nearest = square;
         sum += w * (dx * list[m + 3] + dy * list[m + 4] + dz * list[m + 5]);
         total += w;
       }
     }
     if (!total) return Infinity;
-    const plane = sum / total, beside = sqrt(max(0, nearest * nearest - plane * plane));
-    return plane + max(0, beside - 8);
+    const plane = sum / total, off = sqrt(max(0, nearest - plane * plane));
+    return plane + max(0, off - 8);
   }
   // Locks lie close together, so they share the estimates of a grid.
   const grid = 10, known = new Map();
   function node(i, j, k) {
     const id = (i * 512 + j) * 512 + k;
     let d = known.get(id);
-    if (d === undefined) known.set(id, d = min(cell, ...layers.map(cells => from(cells, i * grid, j * grid, k * grid))));
+    if (d === undefined) {
+      d = cell;
+      for (const cells of layers) d = min(d, from(cells, i * grid, j * grid, k * grid));
+      known.set(id, d);
+    }
     return d;
   }
   function depth(x, y, z) {
@@ -103,8 +110,8 @@ export function measure(figure, fit) {
   }
   // The least move along `push` that leaves `gap` between a point and the
   // skin. March in from well outside, so a point deep in the body is found.
-  function clear(p, push, gap) {
-    const reach = 176, step = 8;
+  function clear(p, push, gap, reach = 176) {
+    const step = 8;
     let before = cell;
     for (let s = reach; s >= 0; s -= step) {
       const d = depth(p.x + push.x * s, p.y + push.y * s, p.z + push.z * s);
@@ -206,9 +213,10 @@ export function trace(body, fit, from, combed, { hem, way, gap, beside = p => p 
     fall.push(next);
   }
   // Hair bends in long curves.
-  for (let pass = 0; pass < 24; pass++) {
+  for (let pass = 0; pass < 48; pass++) {
     for (let j = 1; j < fall.length - 1; j++) fall[j].multiplyScalar(2).add(fall[j - 1]).add(fall[j + 1]).multiplyScalar(.25);
-    if (pass % 8 === 7) for (const p of fall.slice(1)) body.settle(beside(p), gap);
+    // Towards the end it only has to clear the body.
+    if (pass % 12 === 11) for (const p of fall.slice(1)) body.settle(beside(p), gap * (pass < 36 ? 1 : .8));
   }
   return fall;
 }
