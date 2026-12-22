@@ -155,7 +155,7 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
         figure.setPose(pose);
         const under = joint(figure, 'thigh_l').y - .07;
         const through = crossings(slot(figure, level, 'Garment_bottom'), slot(figure, level, 'Garment_outerwear')).filter(({ point }) => point.y > under);
-        assert.ok(through.length <= (skirt === 'pleated_skirt' ? 150 : 0), `${skirt} through ${coat} level ${level}: ${through.length} at ${through[0]?.point.toArray()}`);
+        assert.ok(!through.length, `${skirt} through ${coat} level ${level}: ${through.length} at ${through[0]?.point.toArray()}`);
       }
       figure.setLOD(0);
     }

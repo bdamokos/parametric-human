@@ -207,7 +207,7 @@ for (const bottom of ['trousers', 'pleated_skirt']) {
         const raised = joints === bending || joints === seated;
         const lowest = raised ? figure.bones.thigh_l.getWorldPosition(new Vector3()).y - .07 : -Infinity;
         const hits = crossings(layer, [mesh]).filter(({ point }) => point.y > lowest);
-        assert.ok(hits.length <= (raised && bottom === 'pleated_skirt' ? 150 : 0), hits.length + ' layer crossings at ' + hits[0]?.point.toArray());
+        assert.ok(!hits.length, hits.length + ' layer crossings at ' + hits[0]?.point.toArray());
         if (joints === seated) checkLining(figure, mesh, figure.lod[level].filter(m => m !== mesh && m.material.name.startsWith('Garment_')));
       }
       figure.setPose({ joints: standing });
