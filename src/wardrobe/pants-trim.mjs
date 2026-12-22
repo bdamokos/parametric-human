@@ -143,7 +143,12 @@ export function frontPocket({ waist, style }) {
       return [.047 + .81 * (1 - cos(a)) + .046 * cos(a), waist + .003 + .068 * sin(a)];
     }),
   };
-  return null;
+  if (['track', 'linen', 'dinner'].includes(style)) return null;
+  // Behind the welt of the slanted pocket, down to the side seam.
+  return {
+    name: 'front', heading: .38, cloth: { spread: .08, edge: 3, round: .011 },
+    mouth: Array.from({ length: 9 }, (_, i) => [.337 + .603 * i / 8 + .04, waist + .002 + .139 * i / 8]),
+  };
 }
 
 // All distances are on the pattern. Following the same grain lines as the
