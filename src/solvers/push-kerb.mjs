@@ -51,12 +51,14 @@ export function planKerb({ skeleton, thing: given, load, start = [0, 0], yaw = 0
   const over = distance - (casters.z - casters.trail - fixed.z) + .05 - stop;
   const tip = s => hold * (1 - smooth((s - over) / .16)), common = { skeleton, thing, load, pusher, ground, ...rest };
   const point = d => { const p = at(route, d); return [p.x, p.z]; };
-  const up = distance - stop, approach = planPush({ ...common, route: [point(0), point(stop)] });
-  const climb = planPush({ ...common, route: [point(stop), point(distance + beyond)], tip, carry: .1,
-    slow: s => s < up + .05 ? .34 : Infinity, apart: s => .13 * (smooth(s / .3) - smooth((s - up - .5) / .5)) });
-  const begin = approach.duration + .3, again = begin + FOOT.end;
+  const up = distance - stop, room = seat && load > 0 ? 1 : 0,
+    approach = planPush({ ...common, route: [point(0), point(stop)], apart: s => .07 * room * smooth((s - stop + .7) / .6) });
+  // It rolls on from where it really came to rest.
+  const begin = approach.duration + .3, again = begin + FOOT.end, halt = approach.read.position(begin);
+  const climb = planPush({ ...common, route: [point(halt), point(distance + beyond)], tip, carry: .1,
+    slow: s => s < up + .05 ? .34 : Infinity, apart: s => .07 * room + (halt - stop) * (1 - smooth(s / .4)) + (.13 + .05 * room) * smooth(s / .3) - (.13 + .12 * room) * smooth((s - up - .5) / .5) });
   const crossing = s => { let t = 0; while (t < climb.duration && climb.read.position(t) < s) t += .02; return again + t; };
-  return { ...climb, parts: [approach, climb], begin, again, foot, hold, need, ground, length: stop, duration: again + climb.duration,
+  return { ...climb, parts: [approach, climb], begin, again, foot, hold, need, ground, length: halt, duration: again + climb.duration,
     // What the passenger sees coming, for `rideAlong`.
     brace: [begin + FOOT.press, crossing(over + .1), crossing(distance - stop - Math.sqrt(2 * fixed.r * height - height * height))] };
 }
@@ -88,7 +90,8 @@ export function pressLever(skeleton, plan, body, object, u) {
   foot.pitch = foot.pitch * (1 - on) - .30 * Math.sin(Math.PI * on) + .06 * on - .1 * press;
   foot.toeBend = 0;
   const shift = stand.ankle.clone().sub(body.pelvis).setY(0).multiplyScalar(.5 * weight);
-  shift.addScaledVector(back, .02 * press).y = -.012 * weight;
+  // The weight goes back against the pull.
+  shift.addScaledVector(back, .02 * press + .07 * smooth((u - FOOT.press) / .7) * (1 - smooth((u - FOOT.off) / (FOOT.end - FOOT.off)))).y = -.012 * weight;
   body.pelvis.add(shift);
   const pelvis = rig.pelvis.b;
   pelvis.position.copy(pelvis.parent.worldToLocal(body.pelvis.clone()));

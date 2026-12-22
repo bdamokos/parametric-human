@@ -45,8 +45,9 @@ export function restingWeight(push, thing, pusher) {
 // turns the body back about its feet, so its weight has to move ahead of them.
 export function pushPosture(push, height, reach, thing, pusher) {
   const ahead = (push * height + restingWeight(push, thing, pusher) * reach) / pusher.weight;
-  return { lean: Math.asin(clamp(TRUNK * ahead / (HAT.mass * HAT.height * pusher.legLength), -.12, .56)),
-    press: clamp((1 - TRUNK) * ahead, -.045, .1) };
+  // Holding back, people sit into it: straight arms, the feet well ahead.
+  return { lean: Math.asin(clamp(TRUNK * ahead / (HAT.mass * HAT.height * pusher.legLength), -.17, .56)),
+    press: clamp((1 - TRUNK) * ahead * (ahead < 0 ? 1.6 : 1), -.025, .1) };
 }
 
 // Push that keeps the thing rolling on a slope, and in a bend of the given

@@ -6,6 +6,7 @@ import { evaluateLocomotionPose } from './footstep-pose.mjs';
 import { solveHandChain, solveTwoHandTargets } from './hand-ik.mjs';
 import { X, Z, face, poseLeg, rigFor, rotation, setWorld, sides } from './locomotion-rig.mjs';
 import { pushPosture, restingWeight } from './push-force.mjs';
+import { forearmTo, shouldersAt, tuck } from './push-plan.mjs';
 import { kerbMoment, pressLever, tippingPull } from './push-kerb.mjs';
 
 export { planPush } from './push-plan.mjs';
@@ -37,15 +38,6 @@ function placeThing({ thing, route, read, lie, trails, tip }, t, from = 0, tippe
   return { position, quaternion, yaw: p.yaw, pitch, roll, distance, speed: read.speed(t), wheels };
 }
 
-// Direction of the forearm for an elbow that hangs down, back and a little out.
-function forearmTo(shoulder, wrist, { upper: a, fore: b }, k) {
-  const axis = wrist.clone().sub(shoulder), d = clamp(axis.length(), Math.abs(a - b) + .001, .999 * (a + b));
-  axis.normalize();
-  const along = (a * a - b * b + d * d) / (2 * d), pole = new Vector3(.4 * k, -1, -.7);
-  pole.addScaledVector(axis, -pole.dot(axis)).normalize();
-  return wrist.clone().sub(shoulder).addScaledVector(axis, -along).addScaledVector(pole, -Math.sqrt(Math.max(0, a * a - along * along))).normalize();
-}
-
 // Hand round a handle, in the frame of the thing. A grip lies aslant in the
 // palm, more so the lower it is. A bar leaves the angle round it free, so the
 // hand goes where the wrist suits the forearm that arrives.
@@ -66,15 +58,17 @@ function gripFrame({ handles }, hold, side, forearm, palm) {
 
 // A thing that runs ahead takes the shoulders along before the arms are quite
 // straight: the wanted lean, or the least that still reaches, joined smoothly.
-function reachingLean({ arms, thing: { handles }, grip, holding }, { pelvis, pelvisYaw }, object, lean) {
-  const far = .975 * (arms.upper + arms.fore), turned = face(-pelvisYaw);
+function reachingLean({ arms, thing: { handles }, grip, holding }, { pelvis, pelvisYaw }, object, lean, crouch) {
+  const length = arms.upper + arms.fore, turned = face(-pelvisYaw), low = -.35;
   const least = Math.max(...holding.map(side => {
-    const k = sign(side), hand = new Vector3(k * handles.x, handles.y + grip.up, handles.z - grip.back).applyQuaternion(object.quaternion).add(object.position)
+    const k = sign(side), hand = new Vector3(k * (handles.x + (handles.type === 'bar' ? 0 : .04)), handles.y + grip.up, handles.z - grip.back).applyQuaternion(object.quaternion).add(object.position)
       .sub(pelvis).applyQuaternion(turned);
-    // Shoulder on a circle about the hips, hand within reach of it.
-    const across = hand.x - k * arms.half, away = Math.hypot(hand.y, hand.z);
-    const near = (away ** 2 + arms.trunk ** 2 + across ** 2 - far * far) / (2 * arms.trunk * away);
-    return Math.max(-1, Math.atan2(hand.z, hand.y) - Math.acos(clamp(near, -1, 1)));
+    // The collarbone brings the shoulder forward as the hand goes out.
+    const short = a => { const { y, z } = shouldersAt(arms, a, crouch), on = hand.z - z; return Math.hypot(hand.x - k * arms.half, hand.y - y - .01, on - arms.collar * Math.sin(clamp(.46 * on / length, -.32, .48))) - .972 * length; };
+    let [a, b] = [low, .6];
+    if (short(a) <= 0) return a;
+    for (let i = 0; i < 16; i++) { const mid = (a + b) / 2; if (short(mid) > 0) a = mid; else b = mid; }
+    return b;
   }));
   const w = 1.1 * degree, d = (lean - least) / w;
   return d > 30 ? lean : least + w * Math.log1p(Math.exp(d));
@@ -83,16 +77,18 @@ function reachingLean({ arms, thing: { handles }, grip, holding }, { pelvis, pel
 function stoop({ pelvis: { b } }, { arms, grip, thing: { handles } }, body, object, share) {
   const hand = new Vector3(0, handles.y + grip.up, handles.z - grip.back).applyQuaternion(object.quaternion).add(object.position);
   const deep = body.pelvis.y + arms.trunk - hand.y - .86 * (arms.upper + arms.fore);
-  body.pelvis.y -= share * clamp(deep, 0, .16);
+  // Joins smoothly where the arms begin to be too short.
+  body.pelvis.y -= share * Math.min(.16, .012 * Math.log1p(Math.exp(clamp(deep / .012, -30, 30))));
   b.position.copy(b.parent.worldToLocal(body.pelvis.clone()));
   b.updateWorldMatrix(true, true);
 }
 
 // Hips tip with the trunk, the chest faces the handles, the head stays level.
-function poseTrunk(rig, body, object, lean, look) {
+function poseTrunk(rig, body, object, lean, look, crouch) {
+  const bend = tuck(lean, crouch);
   const { pelvis, spine, neck, head } = rig, level = face(body.pelvisYaw);
   const before = pelvis.b.getWorldQuaternion(new Quaternion()).multiply(pelvis.q.clone().invert());
-  const hips = level.clone().multiply(rotation(X, .3 * lean + 2.5 * degree)).multiply(level.clone().invert()).multiply(before);
+  const hips = level.clone().multiply(rotation(X, bend.hips)).multiply(level.clone().invert()).multiply(before);
   setWorld(pelvis, hips);
   pelvis.b.updateWorldMatrix(true, true);
   for (const side of sides) {
@@ -101,7 +97,7 @@ function poseTrunk(rig, body, object, lean, look) {
     poseLeg(rig[side], foot, body.yaw);
   }
   const chestYaw = body.pelvisYaw + soft(object.yaw + .3 * (body.chestYaw - body.yaw) - body.pelvisYaw, 24 * degree);
-  const chest = face(chestYaw).multiply(rotation(X, lean + 1.5 * degree));
+  const chest = face(chestYaw).multiply(rotation(X, bend.chest));
   spine.forEach((link, i) => setWorld(link, hips.clone().slerp(chest, (i + 1) / spine.length)));
   if (neck && head) {
     let yaw = body.headYaw, pitch = 5 * degree + .12 * lean;
@@ -175,8 +171,8 @@ export function evaluatePush(skeleton, plan, t, { look } = {}) {
   // trunk stays upright, clear of the head in front.
   const tipped = part.tip || moment.tip ? smooth(object.pitch / (15 * degree)) : 0;
   if (tipped) stoop(rig, part, body, object, tipped);
-  const lean = reachingLean(part, body, object, (1 - .7 * tipped) * pushPosture(effort, thing.handles.y, part.reach, thing, pusher).lean);
-  const chestYaw = poseTrunk(rig, body, object, lean, look), squeeze = thing.brake === 'hand' ? clamp(-effort / 10, 0, 1) : 0, hands = holdHandles(skeleton, rig, part, object, squeeze);
+  const lean = reachingLean(part, body, object, (1 - .7 * tipped) * pushPosture(effort, thing.handles.y, part.reach, thing, pusher).lean, tipped);
+  const chestYaw = poseTrunk(rig, body, object, lean, look, tipped), squeeze = thing.brake === 'hand' ? clamp(-effort / 10, 0, 1) : 0, hands = holdHandles(skeleton, rig, part, object, squeeze);
   rig.pelvis.b.updateWorldMatrix(true, true);
   const couple = holding.length === 2 ? read.couple(time) : 0, share = push / holding.length, along = object.distance - (moment.from ?? 0);
   return { ...body, time: clock, thing: object, chestYaw, lean, hands, squeeze,

@@ -1,7 +1,7 @@
 // Plans a walk behind a thing on wheels: speed, steps and the forces in the
 // hands. Solved once, then read at any time. Metres, kilograms, newtons,
 // seconds, radians. Method and sources: docs/pushing.md.
-import { Quaternion } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { readThing } from '../shared/wheeled.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { planFootsteps, sampleHips } from './footstep-pose.mjs';
@@ -14,7 +14,7 @@ import { naturalSpeed } from './walker.mjs';
 const HZ = 60;
 // The arms give way to a push they expect: metres per newton, folding under a
 // push and stretching under a pull. Round that they act as a damped spring.
-const ARM = { fold: .0013, stretch: .0005, k: 420, damping: .7 };
+const ARM = { fold: .0013, stretch: .0018, k: 420, damping: .7 };
 // People walk a thing round a corner in several steps: radians per second, and
 // radians in one step.
 const TURN = { rate: .8, step: .36 };
@@ -26,8 +26,33 @@ export function measureArms(skeleton, rig) {
   const turned = b => new Quaternion().setFromRotationMatrix(skeleton.boneInverses[skeleton.bones.indexOf(b)].clone().invert());
   const { left } = rig, chest = rig.spine[2].b, collar = left.arm.b.parent, middle = bone('middle_01_l');
   const shoulder = collar.position.clone().applyQuaternion(turned(chest)).add(left.arm.b.position.clone().applyQuaternion(turned(collar))).multiplyScalar(rig.scale);
-  return { half: Math.abs(shoulder.x), upper: length(left.forearm.b), fore: length(left.hand.b), palm: middle ? length(middle) : .08,
+  // The spine as links from the hips up to the shoulders, seen from the side.
+  const place = b => new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(b)].clone().invert()).multiplyScalar(rig.scale);
+  const joints = [rig.pelvis.b, ...rig.spine.map(l => l.b), left.arm.b].map(place), links = joints.slice(1).map((p, i) => [p.y - joints[i].y, p.z - joints[i].z]);
+  return { links, collar: Math.abs(left.arm.b.position.length()) * rig.scale, half: Math.abs(shoulder.x), upper: length(left.forearm.b), fore: length(left.hand.b), palm: middle ? length(middle) : .08,
     trunk: rig.spine.reduce((sum, { b }) => sum + length(b), Math.hypot(shoulder.y, shoulder.z)) };
+}
+
+// How far the pelvis and the chest tip for a lean of the trunk. Under load the
+// pelvis tucks in, which flattens the hollow of the back.
+export const tuck = (lean, crouch) => ({ hips: .3 * lean + (2.5 - 9 * Math.max(smooth(lean / (16 * degree)), 1.5 * crouch)) * degree, chest: lean + (1.5 + 5 * crouch) * degree });
+
+// Height and distance ahead of the hips where the shoulders come to be.
+export function shouldersAt({ links }, lean, crouch) {
+  const { hips, chest } = tuck(lean, crouch);
+  let y = 0, z = 0;
+  links.forEach(([up, on], i) => { const a = hips + (chest - hips) * i / (links.length - 1), c = Math.cos(a), n = Math.sin(a); y += up * c - on * n; z += up * n + on * c; });
+  return { y, z };
+}
+
+// Direction of the forearm for an elbow that hangs down, back and a little out,
+// unless told otherwise.
+export function forearmTo(shoulder, wrist, { upper: a, fore: b }, k, elbow = [.4, -1, -.7]) {
+  const axis = wrist.clone().sub(shoulder), d = clamp(axis.length(), Math.abs(a - b) + .001, .999 * (a + b));
+  axis.normalize();
+  const along = (a * a - b * b + d * d) / (2 * d), pole = new Vector3(elbow[0] * k, elbow[1], elbow[2]);
+  pole.addScaledVector(axis, -pole.dot(axis)).normalize();
+  return wrist.clone().sub(shoulder).addScaledVector(axis, -along).addScaledVector(pole, -Math.sqrt(Math.max(0, a * a - along * along))).normalize();
 }
 
 // An adjustable handle is set for its user, as far as its range allows.
@@ -39,7 +64,7 @@ function fitHandles(thing, shoulder, arms, height) {
 }
 
 // Gaussian mean over a list whose ends hold still.
-function blur(list, width) {
+export function blur(list, width) {
   const kernel = Array.from({ length: 4 * width + 1 }, (_, i) => Math.exp(-(((i - 2 * width) / width) ** 2))), total = kernel.reduce((a, b) => a + b);
   return list.map((_, i) => kernel.reduce((sum, w, k) => sum + w * list[clamp(i + k - 2 * width, 0, list.length - 1)], 0) / total);
 }
@@ -88,27 +113,43 @@ function standBehind({ thing, load, arms, pusher, shoulder, legLength: L }) {
   const grip = handles.type === 'bar' ? { back: .85 * arms.palm, up: handles.radius + .017 } : { back: .72 * arms.palm, up: .57 * arms.palm + .012 };
   const span = Math.sqrt(arms.upper ** 2 + arms.fore ** 2 + 2 * arms.upper * arms.fore * Math.cos(elbow * degree)), drop = shoulder - handles.y - grip.up;
   // The trunk already leans a little when the thing rolls along on the level.
-  const rest = grip.back + arms.trunk * Math.sin(pushPosture(rollingForce(thing, load), handles.y, .35, thing, pusher).lean + 1.5 * degree);
+  const { lean } = pushPosture(rollingForce(thing, load), handles.y, .35, thing, pusher), rest = grip.back + arms.trunk * Math.sin(lean + 1.5 * degree);
+  // Hips to handles with nearly straight arms, for a lean of the trunk and a
+  // rise of the ground from the thing to the feet.
+  const far = (lean, rise = 0, straight = .972) => {
+    const { y, z } = shouldersAt(arms, lean, 0), length = arms.upper + arms.fore, down = shoulder - arms.trunk + y - handles.y - grip.up + rise;
+    const flat = Math.sqrt(Math.max(.001, (straight * length) ** 2 - down * down - (arms.half - handles.x - .03) ** 2));
+    return z + flat + arms.collar * Math.sin(clamp(.46 * flat / length, 0, .48)) + grip.back;
+  };
   const level = d => Math.sqrt(Math.max(.001, span * span - d * d));
   let reach = level(drop) + rest;
+  // Toes keep behind everything near the ground. Inside a rollator people walk
+  // between the wheels.
   let stop = Infinity;
-  for (const [a, b] of solid) if (a[0] < .11 && b[0] > -.11 && a[1] < .2) stop = Math.min(stop, a[2]);
+  for (const [a, b] of solid) if (a[1] < .25 && (!thing.inside || a[0] < .11 && b[0] > -.11)) stop = Math.min(stop, a[2]);
   // The leading foot lands this share of a step ahead of the hips.
-  const ahead = .39, room = d => (stop - .07 - handles.z + d - .185 * L / .82) / ahead, want = .6 * L;
+  const ahead = .39, room = d => (stop - (thing.inside ? .07 : 0) - handles.z + d - .185 * L / .82) / ahead, want = .6 * L;
   // Stretch the arms before shortening the steps.
-  const longest = Math.sqrt(Math.max(.001, .94 * (arms.upper + arms.fore) ** 2 - drop * drop)) + rest;
-  if (room(reach) < want) reach = Math.min(Math.max(reach, longest), reach + ahead * (want - room(reach)));
+  const longest = far(lean, 0, .945);
+  if (room(reach) < want) reach = Math.min(longest, reach + ahead * (want - room(reach)));
   const behind = thing.fixed.z - handles.z + reach;
   // On a slope the handles tip towards the body or away from it, and the body
   // stands lower or higher than they do.
-  const back = pitch => behind + handles.y * Math.sin(pitch) + clamp(level(drop - behind * Math.tan(pitch)) - level(drop), -.12, .12);
-  return { reach, grip, maxStep: Math.max(.24, room(reach)), press: 1 / ahead, behind, back };
+  const sunk = pitch => clamp(level(drop - reach * Math.tan(pitch)) - level(drop), -.12, .12), back = pitch => behind + (handles.y - thing.fixed.r) * Math.sin(pitch) + sunk(pitch);
+  // What nearly straight arms and an upright trunk can still give when the
+  // thing pulls, soft at the end.
+  const reserve = pitch => clamp(far(-degree, -reach * Math.tan(pitch)) - reach - sunk(pitch), .015, .16);
+  const give = (F, pitch = 0) => { if (F > 0) return ARM.fold * F; const most = reserve(pitch); return -most * Math.tanh(-ARM.stretch * F / most); };
+  return { reach, grip, maxStep: Math.max(.24, room(reach)), press: 1 / ahead, behind, back, give };
 }
 
 // The body keeps a fixed length behind the axle and so walks a little wider in
 // a bend. `along` turns the distance it has walked into that of the thing.
 function bodyPath(route, lie, stand, tip, apart) {
-  const back = s => apart(s) + (tip ? stand.behind : stand.back([-.6, -.4, -.2, 0, .2, .4, .6].reduce((sum, d) => sum + lie.pitch(s + d) / 7, 0)));
+  // Round a corner the outer foot swings wide, past the end of a wheel, and
+  // the more so in short steps.
+  const slope = s => tip ? 0 : [-.6, -.4, -.2, 0, .2, .4, .6].reduce((sum, d) => sum + lie.pitch(s + d) / 7, 0);
+  const back = s => apart(s) + (.02 + .4 * Math.max(0, .36 - stand.maxStep)) * smooth(nearBend(route, s) / .4) + stand.back(slope(s));
   const at = s => { const p = route.at(s), behind = back(s); return { x: p.x + behind * Math.sin(p.yaw), z: p.z - behind * Math.cos(p.yaw), yaw: p.yaw }; };
   const { d, list } = tabulate(route.length, .02, at), walked = [0];
   for (let i = 1; i < list.length; i++) walked.push(walked[i - 1] + Math.hypot(list[i].x - list[i - 1].x, list[i].z - list[i - 1].z));
@@ -122,11 +163,13 @@ function bodyPath(route, lie, stand, tip, apart) {
   // the thing: radians between the two.
   const crab = q => { const s = along(q); return Math.atan(back(s) * route.at(s).curvature); };
   const bends = list.some(p => Math.abs(p.yaw - list[0].yaw) > 1e-6), count = bends ? Math.max(2, Math.round(length / .32)) : 1;
-  return { at, along, crab, length, marks: Array.from({ length: count + 1 }, (_, i) => at(along(length * i / count))) };
+  return { at, along, back, crab, slope, length, marks: Array.from({ length: count + 1 }, (_, i) => at(along(length * i / count))) };
 }
 
 // Sharpest curvature from here to half a metre on, never quite zero.
 const bendAt = (route, s) => Math.max(1e-6, ...[-.1, .05, .2, .35, .5].map(d => Math.abs(route.at(clamp(s + d, 0, route.length)).curvature)));
+// A little longer for the body, which comes round after the thing.
+const nearBend = (route, s) => Math.max(bendAt(route, s), bendAt(route, s - .5));
 
 // Speed along the route: the free pace, less in proportion to the push it
 // takes, then what start and stop allow. `calm` scales those two.
@@ -159,7 +202,7 @@ function followHips(skeleton, walk, route, path, frames) {
 
 // The hips lead, the arms between hip and grip build up the push, and the
 // wheels answer. Returns position, speed and hand force at every frame.
-function rollThing({ walk, hips, resist, mass, breakaway, poised }) {
+function rollThing({ walk, hips, resist, mass, breakaway, poised, give }) {
   const frames = hips.length, steady = blur(hips, Math.round(.2 * HZ)), gap = 3 / HZ;
   // The push the person expects: smoothed acceleration, plus the resistance.
   const expect = table(blur(steady.map((x, i) => mass * (steady[Math.max(0, i - 3)] + steady[Math.min(frames - 1, i + 3)] - 2 * x) / gap ** 2), Math.round(.1 * HZ)), 1 / HZ);
@@ -173,7 +216,7 @@ function rollThing({ walk, hips, resist, mass, breakaway, poised }) {
   for (let i = 0; i < frames; i++) for (let k = 0; k < sub; k++) {
     const t = i / HZ + k * dt, drag = resist(at), moving = smooth((t - release + .5) / .4) * (1 - smooth((t - over + .3) / .5));
     const plan = expect(t) + drag * moving, x = near(t) - at, dx = (near(t + dt) - near(t)) / dt - v;
-    const F = plan + ARM.k * (x - (plan > 0 ? ARM.fold : ARM.stretch) * plan) + c * dx;
+    const F = plan + ARM.k * (x - give(plan, at)) + c * dx;
     if (!k) { position.push(at); force.push(F); speed.push(v); }
     if (t < release || v < 1e-3 && (t > over || F < drag + breakaway)) { v = 0; continue; }
     v = Math.max(0, v + dt * (F - drag) / mass);
@@ -208,7 +251,7 @@ export function planPush({
   const climb = rising(route, lie, thing, load), weight = mass * gravity;
   const resist = s => rollingForce(thing, load, 0, route.at(s).curvature) + weight * clamp(climb(s), -carry, carry);
 
-  const one = hands === 'both' ? 1 : .7, own = naturalSpeed(L), free = speed ?? Math.min(own, 1.25);
+  const one = hands === 'both' ? 1 : .7, own = naturalSpeed(L), free = speed ?? Math.min(own, 1.25) * thing.pace;
   const limits = { start: .14 * pusher.weight * pusher.strength * one, pull: .10 * pusher.weight * pusher.strength };
   const walkWith = calm => {
     const pace = speedProfile({ route, resist, mass, free, own, slow, strong: 145 * pusher.strength * one, ...limits }, calm);
@@ -219,14 +262,14 @@ export function planPush({
       load: q => {
         const s = path.along(q), F = wanted(s), share = Math.abs(F) / pusher.weight, v = pace(s), { press } = pushPosture(F, thing.handles.y, stand.reach, thing, pusher);
         // Steps shorten with the pace and a little with the push.
-        const step = .78 * L * Math.sqrt(v / own) * (1 - .5 * Math.min(.3, share));
-        // Arms that fold under the push bring the feet closer to the thing.
-        const room = stand.maxStep + (.5 * press - ARM.fold * Math.max(0, F)) * stand.press;
-        return { pace: Math.max(s < .25 ? .42 : .2, v / free), maxStep: Math.max(.24, Math.min(room, step, TURN.step / bendAt(route, s))),
+        const step = .78 * L * Math.sqrt(v / own) * (1 - .5 * Math.min(.3, share)) * (1 - .22 * smooth(-F / (.08 * pusher.weight)));
+        // Hips ahead of the feet make room for the toes, arms that fold take some.
+        const room = stand.maxStep + (1.2 * press + path.back(s) - stand.behind - (F > 0 ? .9 : .5) * stand.give(F, path.slope(s)) - .045 * smooth(nearBend(route, s) / .4)) * stand.press;
+        return { pace: Math.max(s < .25 ? .42 : .2, v / free), maxStep: Math.max(.24, Math.min(room, 1.12 * stand.maxStep, step, TURN.step / bendAt(route, s))),
           both: Math.min(.05, .012 + .22 * share), ahead: press, turn: .45, face: .85 * path.crab(q) };
       } });
     const hips = followHips(skeleton, walk, route, path, Math.ceil((walk.duration + 1.6) * HZ) + 1);
-    return { walk, hips, ...rollThing({ walk, hips, resist, mass, poised: !!tip, breakaway: .4 * weight * thing.rolling }) };
+    return { walk, hips, ...rollThing({ walk, hips, resist, mass, poised: !!tip, give: (F, s) => stand.give(F, path.slope(s)), breakaway: .4 * weight * thing.rolling }) };
   };
   // Start and stop more gently until the solved forces are comfortable too.
   const calm = { start: .8, stop: .8 }, steepest = Math.max(...tabulate(route.length, route.length / 40, resist).list);
@@ -239,7 +282,7 @@ export function planPush({
 
   // The trunk answers the effort, not each ripple, and leans in before it.
   const last = trip.force.length - 1, effort = blur(trip.force, Math.round(.2 * HZ));
-  const early = effort.map((_, i) => effort[Math.min(last, i + Math.round(.13 * HZ * smooth(i / HZ / .5)))]);
+  const early = effort.map((_, i) => effort[Math.min(last, i + Math.round(.13 * HZ * smooth(i / HZ / .5)))] * (tip ? smooth(i / HZ / .8) : 1));
   // Swinging the thing round takes a couple of forces, one in each hand.
   const spin = mass * ((thing.size?.[0] ?? .6) ** 2 + (.8 * (thing.size?.[2] ?? 1)) ** 2) / 12 + mass * (thing.com[2] - thing.fixed.z) ** 2;
   const turning = blur(trip.position.map((s, i) => trip.speed[i] * route.at(s).curvature), 4);

@@ -4,6 +4,7 @@
 //
 //   model    its light model in props/wheeled.mjs
 //   fixed    the pair of wheels that cannot swivel: { x, z, r }
+//   rims     handrims on the fixed wheels: { x, r, tube }, tube is its radius
 //   casters  the swivelling pair: { x, z, r, trail }, z at the kingpin
 //   handles  { type: 'grips' | 'bar', x, y, z, radius, pitch }. Grips point
 //            along Z, a bar runs along X. y and z are at the middle of the grip.
@@ -12,9 +13,12 @@
 //            'wrist' of a hanging arm, or 'elbow'.
 //   elbow    comfortable elbow bend when it rolls along, in degrees
 //   rolling  resistance on a smooth hard floor, as a share of the weight
+//   pace     usual speed behind it, as a share of a free walk
+//   inside   true where people walk between the wheels
 //   brake    'hand' for levers under the grips
 //   solid    boxes that feet and shins keep out of: [[x, y, z], [x, y, z]]
-//   seat     { position, back, facing } for a person, `facing` in radians
+//   seat     { position, back, facing } for a person, `facing` in radians.
+//            `arms` { x, y, z } is the front end of the top of an armrest
 //   lever    where a foot tips it: the top of the frame tube behind the axle, or
 //            the axle bar of a pram
 //   lean     share of the pusher's weight that rests on the handles
@@ -28,10 +32,10 @@ export const wheeledThings = freeze({
   // A self-propelled chair with 610 mm wheels, sized after a CC0 model.
   wheelchair: {
     label: 'Manual wheelchair', mass: 17, com: [0, .45, -.03], size: [.63, .96, 1.02],
-    fixed: { x: .269, z: -.175, r: .305 }, casters: { x: .229, z: .182, r: .075, trail: .04 },
-    handles: { type: 'grips', x: .206, y: .941, z: -.344, radius: .0165 }, rolling: .015,
+    fixed: { x: .269, z: -.175, r: .305 }, rims: { x: .3045, r: .2595, tube: .0105 }, casters: { x: .229, z: .182, r: .075, trail: .04 },
+    handles: { type: 'grips', x: .206, y: .941, z: -.344, radius: .0165 }, elbow: 40, pace: .9, rolling: .015,
     solid: [...both([.235, 0, -.48], [.315, .61, .13]), ...both([.185, .04, -.461], [.227, .29, -.23]), [[-.2, .1, -.1], [.2, .47, .2]]],
-    seat: { position: [0, .49, 0], back: [0, .64, -.22], feet: [.089, .09, .424], width: .44, depth: .42 },
+    seat: { position: [0, .49, 0], back: [0, .64, -.22], feet: [.089, .09, .424], width: .44, depth: .42, arms: { x: .254, y: .72, z: .08 } },
     lever: { x: .206, y: .252, z: -.295 },
   },
   // A carrycot on a folding chassis.
@@ -55,7 +59,7 @@ export const wheeledThings = freeze({
   rollator: {
     label: 'Rollator', model: 'rollator', mass: 7, com: [0, .45, .02], size: [.6, .9, .73],
     fixed: { x: .26, z: -.27, r: .1 }, casters: { x: .25, z: .24, r: .1, trail: .04 },
-    handles: { type: 'grips', x: .235, y: .88, z: -.2, radius: .0165, range: [.76, 1.0], fit: 'wrist' }, elbow: 27, brake: 'hand', rolling: .014, lean: .1,
+    handles: { type: 'grips', x: .235, y: .88, z: -.2, radius: .0165, range: [.76, 1.0], fit: 'wrist' }, elbow: 27, brake: 'hand', inside: true, pace: .72, rolling: .014, lean: .15,
     solid: [...both([.22, 0, -.37], [.3, .5, .3]), [[-.2, .5, -.02], [.2, .62, .26]], [[-.24, .1, .16], [.24, .5, .3]]],
     seat: { position: [0, .55, .1], back: [0, .8, .3], width: .4, depth: .22, facing: Math.PI },
   },
@@ -78,5 +82,5 @@ export function readThing(thing) {
   for (const key of ['x', 'y', 'radius']) positive(handles[key], 'handles.' + key);
   if (casters) for (const key of ['x', 'r', 'trail']) positive(casters[key], 'casters.' + key);
   if (![fixed.z, handles.z, casters?.z ?? 0].every(Number.isFinite)) throw TypeError('Expected finite wheel and handle positions');
-  return { com: [0, .5, 0], solid: [], payload: 0, rolling: .015, lean: 0, elbow: 50, ...base, ready: true };
+  return { com: [0, .5, 0], solid: [], payload: 0, rolling: .015, lean: 0, elbow: 50, pace: 1, ...base, ready: true };
 }

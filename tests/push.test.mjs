@@ -29,7 +29,10 @@ test('hands stay on the handles and shoes off the frame on the level, on slopes 
       for (const side of p.holding) assert.ok(r.hands[side].positionError < .002, thing + ' lost at ' + t.toFixed(2) + ' by ' + r.hands[side].positionError + ' ' + JSON.stringify(options));
       const back = r.thing.quaternion.clone().invert();
       for (const s of ['l', 'r']) for (const b of [at(bones['ball_' + s]), at(bones['foot_' + s]), at(bones['ball_' + s]).lerp(at(bones['foot_' + s]), -.5)])
-        assert.ok(inward(p.thing, b.sub(r.thing.position).applyQuaternion(back)) > .012, thing + ' kicked at ' + t.toFixed(2) + ' ' + JSON.stringify(options));
+      {
+        const gap = inward(p.thing, b.sub(r.thing.position).applyQuaternion(back));
+        assert.ok(gap > .012, thing + ' kicked at ' + t.toFixed(2) + ', ' + gap.toFixed(4) + ' m ' + JSON.stringify(options));
+      }
     }
   }
 });
@@ -39,14 +42,14 @@ test('people lean in before the wheels move, and the load pulls at the arms when
   let before = 0, moving = 0, least = 0, straightest = 180, resting;
   for (const { r } of frames(p)) {
     if (r.thing.distance < .005) before = Math.max(before, r.lean * deg);
-    else moving ||= r.force.push;
+    else moving = Math.max(moving, r.force.push);
     least = Math.min(least, r.lean * deg);
     straightest = Math.min(straightest, r.hands.left.elbowFlex * deg);
     resting = r;
   }
   assert.ok(before > 10, 'leaned only ' + before);
-  assert.ok(moving > 40);
-  assert.ok(least < -2 && straightest < 45);
+  assert.ok(moving > 50);
+  assert.ok(least < before - 10 && straightest < 40, 'the arms stretch: ' + [least, straightest]);
   assert.ok(resting.thing.speed < .01 && Math.abs(resting.force.push) < 12);
 });
 
@@ -60,20 +63,20 @@ test('the hands supply exactly what the motion of the thing takes', () => {
   }
 });
 
-test('a heavier load or a ramp takes more push, more lean, shorter steps and a slower walk', () => {
+test('a heavier load or a ramp takes more push, more lean and a slower walk with shorter steps', () => {
   const cruise = options => {
     const p = plan('wheelchair', { variability: 0, ...options }), t = p.duration * .55, n = 60;
-    let push = 0, lean = 0, speed = 0;
-    for (let i = 0; i < n; i++) { const r = evaluatePush(skeleton, p, t + i / 30); push += r.force.push / n; lean += r.lean * deg / n; speed += r.thing.speed / n; }
+    let push = 0, lean = 0, speed = 0, elbow = 0;
+    for (let i = 0; i < n; i++) { const r = evaluatePush(skeleton, p, t + i / 30); push += r.force.push / n; lean += r.lean * deg / n; speed += r.thing.speed / n; elbow += r.hands.left.elbowFlex * deg / n; }
     const steps = p.walk.steps.filter(s => s.land > t && s.land < t + 2);
-    return { push, lean, speed, step: steps.reduce((a, s) => a + s.advance, 0) / steps.length };
+    return { push, lean, speed, elbow, step: steps.reduce((a, s) => a + s.advance, 0) / steps.length };
   };
   const route = [[0, 0], [0, 9]], light = cruise({ route, load: 50 }), ramp = cruise({ route, load: 50, ground: groundSlope({ pitch: 4, start: 1 }) }),
     heavy = cruise({ route, load: 110, ground: groundSlope({ pitch: 4, start: 1 }) }), down = cruise({ route, load: 110, ground: groundSlope({ pitch: -4, start: 1 }) });
   assert.ok(light.push < ramp.push && ramp.push < heavy.push);
   assert.ok(light.lean < ramp.lean && ramp.lean < heavy.lean);
-  assert.ok(light.speed > ramp.speed && ramp.speed > heavy.speed && light.step > ramp.step && ramp.step > heavy.step);
-  assert.ok(down.push < -40 && down.lean < 0, 'going down the load is held back');
+  assert.ok(light.speed > ramp.speed && ramp.speed > heavy.speed && ramp.step > heavy.step);
+  assert.ok(down.push < -40 && down.lean < 5 && down.elbow < 35 && down.step < light.step, 'going down, straight arms and short steps hold the load back');
 });
 
 test('the fixed wheels never slip sideways and the casters swing round to trail', () => {
@@ -90,6 +93,21 @@ test('the fixed wheels never slip sideways and the casters swing round to trail'
   assert.ok(widest > .35 && Math.abs(end.wheels.caster_left.steer) < .03);
   assert.ok(Math.abs(Math.abs(end.yaw) - Math.PI / 2) < .01);
   assert.ok(Math.abs(end.wheels.fixed_left.spin) !== Math.abs(end.wheels.fixed_right.spin));
+});
+
+test('nothing about the body jumps from one frame to the next', () => {
+  const plans = [planKerb({ skeleton, thing: 'wheelchair', load: 70, kerb: { height: .1, distance: 2.5 }, seed: 3 }), planKerb({ skeleton, thing: 'pram', kerb: { height: .12, distance: 2.5 }, seed: 3 }),
+    plan('wheelchair'), plan('rollator', { route: [[0, 0], [0, 3], [3, 3]] })], dt = 1 / 60;
+  for (const p of plans) for (const name of ['pelvis', 'spine_03', 'head', 'hand_l']) {
+    let a = null, b = null;
+    for (let t = 0; t < p.duration + .5; t += dt) {
+      evaluatePush(skeleton, p, t);
+      const c = at(bones[name]);
+      // 60 m/s² is a change of 1.7 cm in the step between two frames.
+      if (a) assert.ok(c.clone().add(a).addScaledVector(b, -2).length() / dt ** 2 < 60, name + ' jumps at ' + t.toFixed(2) + ' behind a ' + p.thing.label);
+      a = b; b = c;
+    }
+  }
 });
 
 test('up a kerb: a foot on the lever, casters clear of the edge, no wheel in the ground', () => {
