@@ -154,7 +154,6 @@ export function fitLids(figure, shape, uniforms, tools) {
     });
   }
   const contact = createLidContact(() => bodies, eyes, shape, rims, new Set(meta.targets.expression));
-  release(() => contact.release());
 
   // Turn of each eye in the fitted frame, from the joints themselves, so any
   // gaze driver works.

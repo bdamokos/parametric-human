@@ -17,6 +17,10 @@ const SHUT = .0024;       const LIFT = .0006;                 // most a pose rai
 const RISE = .42;                   // most the lower lid climbs, as a share of the opening
 const EDGE = .004;                  // angle between two margins in contact
 
+// The skin before any lid moved. Solvers for breathing and the like put a copy
+// of the geometry in place, and the copy takes this record along.
+const REST = Symbol('skin at rest');
+
 // Shares of a face to check: its middle and the middle of each edge, then
 // the points of the face and its edges nearest to the centres of the eye and of
 // the corneal dome.
@@ -33,8 +37,8 @@ function spot(at, s, t) {
 const taper = c => sin(Math.PI * c / (COLUMNS - 1)) ** .6;
 const elevation = (y, z) => atan2(y, max(1e-4, z));
 
-function gather(mesh, eyes) {
-  const { geometry } = mesh, { position } = geometry.attributes, slots = new Map(), ids = [], owner = [];
+function gather({ geometry }, position, eyes) {
+  const slots = new Map(), ids = [], owner = [];
   const p = new Vector3(), count = geometry.userData.sourceVertexCount ?? position.count;
   for (let i = 0; i < count; i++) {
     p.fromBufferAttribute(position, i);
@@ -48,19 +52,25 @@ function gather(mesh, eyes) {
 }
 
 // Runs of neighbouring vertices, so that a pose uploads a few kilobytes.
-function runs(ids) {
+function runs(ids, gap) {
   const out = [];
   for (const i of [...ids].sort((a, b) => a - b)) {
     const last = out.at(-1);
-    if (last && i - last[1] < 64) last[1] = i;
+    if (last && i - last[1] < gap) last[1] = i;
     else out.push([i, i]);
   }
   return out.map(([a, b]) => [3 * a, 3 * (b - a + 1)]);
 }
 
 function bindMesh(mesh, eyes, lines) {
-  const { geometry } = mesh, source = { position: geometry.attributes.position, normal: geometry.attributes.normal };
-  const { slots, ids, owner } = gather(mesh, eyes), n = ids.length, { sourceEdges, sourceVertexCount } = geometry.userData;
+  const { geometry } = mesh, { position, normal } = geometry.attributes;
+  if (geometry.userData[REST]?.position.count !== position.count) geometry.userData[REST] = { position, normal };
+  // Values at rest, and the buffers to write to. A buffer that somebody else
+  // made for this figure stays in place, because they write to it as well.
+  const source = geometry.userData[REST], own = {};
+  if (position !== source.position) own.position = position;
+  if (normal !== source.normal) own.normal = normal;
+  const { slots, ids, owner } = gather(mesh, source.position, eyes), n = ids.length, { sourceEdges, sourceVertexCount } = geometry.userData;
   // Subdivision adds the middle of every edge. Those follow both ends.
   const middles = (sourceEdges ?? []).flatMap(([a, b], k) => slots.has(a) || slots.has(b) ? [sourceVertexCount + k, slots.get(a) ?? n, slots.get(b) ?? n] : []);
   const influences = mesh.morphTargetInfluences;
@@ -89,9 +99,10 @@ function bindMesh(mesh, eyes, lines) {
     weld[k] = at.get(key);
   }
   const faces = sourceFaces(geometry).map(face => face.map(i => slots.get(i))).filter(face => face.every(k => k !== undefined)).flat();
+  const seated = [...ids, ...middles.filter((_, k) => k % 3 === 0)];
   return {
     mesh, geometry, source, slots, ids, owner, n, influences, targets, base, baseNormal, weld, welded, faces: Uint16Array.from(faces),
-    own: null, middles, ranges: runs([...ids, ...middles.filter((_, k) => k % 3 === 0)]), curves: lines && lines.map(line => line && ['upper', 'lower'].map(key =>
+    own, middles, ranges: runs(seated, 64), touched: runs(seated, 2), curves: lines && lines.map(line => line && ['upper', 'lower'].map(key =>
       line[key].map(row => row.map(([i, w]) => [slots.get(i), w])))),
   };
 }
@@ -490,8 +501,8 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
   }
 
   function restore() {
-    for (const { own, source, ranges } of bound ?? []) if (own) for (const key of ['position', 'normal']) {
-      for (const [start, count] of ranges) own[key].array.set(source[key].array.subarray(start, start + count), start);
+    for (const { own, source, touched } of bound ?? []) for (const key in own) {
+      for (const [start, count] of touched) own[key].array.set(source[key].array.subarray(start, start + count), start);
     }
   }
 
@@ -505,7 +516,7 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
       part.solved = true;
     }
     // Attributes come from a shared template until the first solve.
-    part.own ??= { position: part.source.position.clone(), normal: part.source.normal.clone() };
+    for (const key of ['position', 'normal']) part.own[key] ??= part.source[key].clone();
     write(part, 'position', part.posed, part.raw, part.base);
     write(part, 'normal', part.posedNormal, part.rawNormal, part.baseNormal);
   }
@@ -558,12 +569,6 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
     line: e => ({ ...eyes[e].span, upper: eyes[e].upper, lower: eyes[e].lower }),
     get parts() {
       return bound;
-    },
-    release() {
-      for (const { geometry, own, source } of bound ?? []) {
-        if (!own) continue;
-        for (const key of ['position', 'normal']) if (geometry.attributes[key] === own[key]) geometry.setAttribute(key, source[key]);
-      }
     },
   };
 }

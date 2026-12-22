@@ -8,6 +8,7 @@ import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { createTissueMotion } from 'parametric-human/solvers';
 import contract from '../src/contract-data.mjs';
 import { eyeShape } from '../src/optics/anatomy.mjs';
 import { lidLine } from '../src/optics/lidline.mjs';
@@ -115,6 +116,46 @@ for (const file of folder ? await readdir(folder) : []) {
         }
       }
       human.dispose();
+    }
+  });
+}
+
+// A breathing solver swaps in its own copy of the skin, at any pose. The lids
+// have to work on that copy without freezing the chest or moving twice.
+for (const file of folder ? await readdir(folder) : []) {
+  if (!file.endsWith('_base.glb')) continue;
+  test(file + ' moves lids and chest on the same skin', async t => {
+    const base = await loadHuman(join(folder, file)), a = new Vector3(), b = new Vector3();
+    for (const quality of ['standard', 'studio']) {
+      const [still, alive] = [0, 1].map(() => assembleHuman(base, { quality }));
+      t.after(() => [still, alive].forEach(human => human.dispose()));
+      const skins = human => human.lod.map(level => level.find(mesh => /_body$/.test(mesh.name)));
+      const breath = { chest: .004, abdomen: .004, lift: .002 }, shut = { morphs: { blink: 1 } }, smile = { morphs: { expr_smile_duchenne: 1, blink: .3 } };
+      alive.setPose(shut);
+      const own = skins(alive).map(mesh => mesh.geometry), motion = createTissueMotion(skins(alive));
+      const compare = (pose, chest) => {
+        for (const human of [still, alive]) human.setPose(pose);
+        if (chest) motion.apply(breath);
+        for (const [level, mesh] of skins(alive).entries()) {
+          for (const human of [still, alive]) human.setLOD(level);
+          const other = skins(still)[level], eye = alive.meta.eyes.l;
+          let lids = 0, torso = 0;
+          for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+            const d = mesh.getVertexPosition(i, a).distanceTo(other.getVertexPosition(i, b));
+            if (a.y > eye[1] - .05) lids = Math.max(lids, d);
+            else torso = Math.max(torso, d);
+          }
+          const label = `${quality} LOD${level} ${JSON.stringify(pose)}`;
+          assert.ok(lids < 1e-6, label + ' lids differ by ' + lids * 1e3 + ' mm');
+          assert.ok(chest ? torso > .003 : torso < 1e-6, label + ' chest moved ' + torso * 1e3 + ' mm');
+          for (const human of [still, alive]) human.setLOD(0);
+        }
+      };
+      compare(smile, true);
+      compare(shut, true);
+      motion.dispose();
+      assert.deepEqual(skins(alive).map(mesh => mesh.geometry), own);
+      compare(smile, false);
     }
   });
 }

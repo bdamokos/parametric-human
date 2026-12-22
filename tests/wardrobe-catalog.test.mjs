@@ -169,7 +169,7 @@ function checkOutfit(base, recipe, label) {
   const capture = definePlugin({
     id: 'before-clothing',
     install({ figure }) {
-      for (const meshes of figure.lod) original.push({ geometry: skin(meshes).geometry, count: meshes.length });
+      for (const meshes of figure.lod) original.push({ count: meshes.length });
     },
   });
   const figure = assembleHuman(base, recipe, { plugins: [capture] });
@@ -235,8 +235,9 @@ function checkOutfit(base, recipe, label) {
   } finally {
     check('dispose', () => figure.dispose());
   }
-  for (const [level, { geometry }] of original.entries()) {
-    if (skin(figure.lod[level]).geometry !== geometry) failures.push('LOD' + level + ' skin not restored');
+  for (const level of original.keys()) {
+    const mesh = skin(figure.lod[level]);
+    if (mesh.geometry !== base.scene.getObjectByName(mesh.name).geometry) failures.push('LOD' + level + ' skin not restored');
   }
   for (const record of resources.values()) {
     if (record.count !== 1) failures.push(record.label + ' disposed ' + record.count + ' times');
