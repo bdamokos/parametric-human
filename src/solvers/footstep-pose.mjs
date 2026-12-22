@@ -471,6 +471,37 @@ function poseUpper(rig, plan, p, orient) {
   return chestYaw;
 }
 
+// Where the body, both feet and the arms are at one moment, from the plan alone.
+// Yaws in radians, to the right. `swing` is how far each arm hangs forward,
+// `bend` how much its elbow gives, `lean` how far the trunk tips forward.
+export function sampleWalk(plan, t, breadth = .6) {
+  const time = clamp(t, 0, plan.duration), p = phase(plan, time, { breadth }), turn = facing(plan, time);
+  const { step } = p, feet = {};
+  for (const side of sides) {
+    let { position, yaw } = plan.feet[side], swing = 0;
+    if (step && side !== step.side) ({ position, yaw } = step.support);
+    else if (step) {
+      const x = clamp((time - step.lift) / (step.land - step.lift)), s = smooth(x);
+      position = x === 0 ? step.from.position : x === 1 ? step.to.position : step.arc(s);
+      yaw = blend(step.from.yaw, step.to.yaw, s);
+      swing = x === 1 ? 0 : x;
+    }
+    feet[side] = { x: position.x, z: position.z, yaw, swing };
+  }
+  // Posing holds the hips over the leg that brakes. That needs the legs, so
+  // take what it comes to on ordinary ones.
+  if (plan.kind === 'walk') {
+    const { start, feet: closed } = plan.arrival, late = smooth((time - start + .3) / .4) * smooth((closed + .2 - time) / .3);
+    p.center.addScaledVector(Z.clone().applyQuaternion(face(p.yaw)), .025 * plan.legLength * p.drive * p.gait.pace * (1 - late) + .073 * plan.legLength * late * clamp(3 * (plan.distance / plan.preferred - 1.3)));
+  }
+  const { x, z } = p.center.addScaledVector(left(p.yaw), p.sway), carry = 1.8 * (p.carry ?? 0);
+  const arm = dir => dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * degree + carry;
+  const elbow = dir => (13 * p.drive + 11 * dir * p.swing) * degree * p.gait.pace;
+  return { x, z, yaw: p.yaw, lean: (p.carry ?? 0) + (p.brace ?? 0) + degree * (4 * p.drive * p.gait.pace + p.gait.lean), pelvis: turn.pelvis - p.gait.pelvis * degree * (p.hips ?? p.twist),
+    chest: turn.chest + p.gait.thorax * degree * (p.chest ?? p.twist), feet,
+    swing: { left: arm(1), right: arm(-1) }, bend: { left: elbow(1), right: elbow(-1) } };
+}
+
 // Where the hips travel, without posing anything.
 export function sampleHips(skeleton, plan, t) {
   const rig = walkingRig(skeleton, plan), time = clamp(t, 0, plan.duration), frame = frameAt(rig, plan, time);

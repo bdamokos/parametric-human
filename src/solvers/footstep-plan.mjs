@@ -59,15 +59,16 @@ function strides(distance, preferred, pace) {
 // What the hands push, pull or carry changes the walk along the route. `load`
 // takes the distance walked and returns any of: `pace` (share of the free
 // speed), `maxStep` (m), `both` (more double support, share of a step), `ahead`
-// (hips over the feet, m), `turn` (share of the pelvis and thorax rotation) and
-// `face` (how far the body turns away from its line of travel, radians).
+// (hips over the feet, m), `turn` (share of the pelvis and thorax rotation),
+// `swing` (share of the arm swing) and `face` (how far the body turns away from
+// its line of travel, radians).
 function readLoad(load) {
   if (!load) return null;
   return s => {
-    const { pace = 1, maxStep = Infinity, both = 0, ahead = 0, turn = 1, face = 0 } = load(s) ?? {};
-    if (!(pace > 0 && pace <= 1.5 && maxStep >= .2 && both >= 0 && both <= .1 && Math.abs(ahead) <= .3 && turn >= 0 && turn <= 1 && Math.abs(face) <= 1))
+    const { pace = 1, maxStep = Infinity, both = 0, ahead = 0, turn = 1, swing = 1, face = 0 } = load(s) ?? {};
+    if (!(pace > 0 && pace <= 1.5 && maxStep >= .2 && both >= 0 && both <= .1 && Math.abs(ahead) <= .3 && turn >= 0 && turn <= 1 && swing >= 0 && swing <= 1 && Math.abs(face) <= 1))
       throw RangeError('Invalid walking load at ' + s + ' m');
-    return { pace, maxStep, both, ahead, turn, face };
+    return { pace, maxStep, both, ahead, turn, swing, face };
   };
 }
 
@@ -248,8 +249,8 @@ function gaits({ steps, knots, gait, legLength, speed, caution, distance, prefer
     const next = steps[i + 1], care = Math.max(caution, step.slip ?? 0);
     let own = care > caution + .01 ? walkingProfile(legLength, speed * (1 - .35 * (care - caution)), { caution: care }) : gait;
     if (step.load) {
-      const { both, turn, ahead } = step.load;
-      own = { ...own, transfer: own.transfer + both, pelvis: own.pelvis * turn, thorax: own.thorax * turn };
+      const { both, turn, swing, ahead } = step.load;
+      own = { ...own, transfer: own.transfer + both, pelvis: own.pelvis * turn, thorax: own.thorax * turn, shoulder: own.shoulder * swing };
       if (i < steps.length - 1) knots[i + 1].press = ahead;
       if (!i) knots[0].press = ahead;
     }
