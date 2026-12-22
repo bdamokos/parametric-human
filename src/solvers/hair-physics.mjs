@@ -284,7 +284,7 @@ export function createChainSolver(chains, {
           if (through?.includes(collider) || collider.wrap) return;
           // Worn things meet the hair a lock at a time, not the whole curtain.
           const near = collider.kind ? Math.min(size, sheet) : size;
-          const b = collider.b ?? collider.a, hanging = collider.hanging ? toSegment(p, collider.a, collider.hanging) - .004 : Infinity;
+          const b = collider.b ?? collider.a, hanging = collider.hanging ? toSegment(p, collider.a, collider.hanging) - .003 : Infinity;
           const limit = Math.min(finite(collider.radius) + near, Math.min(toSegment(p, collider.a, b), hanging) - 5e-4);
           if (limit > 1e-3) {
             pairCollider.push(k);

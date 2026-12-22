@@ -211,3 +211,13 @@ export function trace(body, fit, from, combed, { hem, way, gap, beside = p => p 
   }
   return fall;
 }
+
+// Move the points of loose lengths that dip closer than `gap` to the body out
+// to it, below the height `top`.
+export function lift(body, lengths, gap, top) {
+  const p = v();
+  for (const part of [lengths, lengths.cards]) for (let i = 0; part && i < part.positions.length; i += 3) {
+    p.fromArray(part.positions, i);
+    if (p.y < top && body.near(p) < gap) body.settle(p, gap).toArray(part.positions, i);
+  }
+}

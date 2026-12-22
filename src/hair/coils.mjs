@@ -4,7 +4,7 @@
 import { CatmullRomCurve3, MathUtils } from 'three';
 import { catalog as eyewear } from '../accessories/eyewear.mjs';
 import { columns } from '../accessories/kit.mjs';
-import { measure, trace } from './drape.mjs';
+import { lift, measure, trace } from './drape.mjs';
 import { worldPoint } from '../math.mjs';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
@@ -363,15 +363,16 @@ function ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, rad
       const close = !low && abs(fall) < 1.45 ? .6 : 1;
       const { path, length, facing } = hang(fit, body, random, {
         turn: turn + .1 * stray, t, fall: fall + .08 * stray, tip: tip(fall) + 44 * random() - 14 + 30 * stray, flare,
-        volume: close * (volume + 14 * (1 - t) + 9 * random() + 5 * stray) * (low ? 1.3 : 1), clear: close * (16 + 1.3 * size), rest: size + (low ? 12 : 4),
+        volume: close * (volume + 14 * (1 - t) + 9 * random() + 5 * stray) * (low ? 1.3 : 1), clear: close * (16 + 1.3 * size), rest: 1.3 * size + (low ? 12 : 5),
       });
       ringlet(hair, low, random, path, {
         length, radius: size, pitch: 2.3 * size * (.75 + .6 * random()), band: (stray ? 1.2 : 1.02) * size,
-        key: sector, facing, bands: stray ? 1 : 3, trail: true, stretch: .2, core: stray ? 0 : .42, lane: 2 * stray,
+        key: sector, facing, bands: stray ? 1 : 2 + index % 2, trail: true, stretch: .2, core: stray ? 0 : .42, lane: 2 * stray,
       });
     }
   }
   curtain(hair, fit, body, low, random, tip(PI) + 60);
+  lift(body, hair, 3.5, body.chin - 20);
 }
 
 // A loc: matted hair wound into a cylinder, uneven along its length, with a
@@ -461,11 +462,12 @@ function locs(lengths, fit, low, random, body) {
       const { path, length } = hang(fit, body, random, {
         turn, t, fall: aside, tip: body.shoulder + (side ? 34 + 30 * random() : across < 1.45 ? 28 * random() - 14 : 36 * random() - 40), flare: .02,
         crest: back ? .3 * smoothstep(across - abs(turn), .6, 1.4) : 0,
-        volume: 11 + 13 * (1 - t) + 5 * random(), clear: 9, rest: (low ? 12.5 : 10.5) + 4 * random(), lift: low ? 11 : 9.5,
+        volume: 11 + 13 * (1 - t) + 5 * random(), clear: low ? 14 : 12, rest: (low ? 12.5 : 10.5) + 4 * random(), lift: low ? 11 : 9.5,
       });
       rope(lengths, low, random, section, path, length, 4.5 + 1.3 * random(), Math.floor((aside + PI) / tau * 13.999));
     }
   }
+  lift(body, lengths, 3, body.chin - 20);
 }
 // The scalp between the sections of the locs.
 const partings = d => {
@@ -480,7 +482,7 @@ const partings = d => {
   }
   const k = locRings.reduce((best, [at], i) => abs(at - row) < abs(locRings[best][0] - row) ? i : best, 0), [at, count] = locRings[k];
   const cell = (col + PI) / tau * count - .5 * (k % 2), x = 2 * abs(cell - Math.round(cell)), y = abs(row - at) / .08;
-  return (.2 + .72 * (1 - smoothstep(max(x, y), .8, .97))) * (1 - smoothstep(s, .97, 1.02));
+  return (.5 + .42 * (1 - smoothstep(max(x, y), .86, .98))) * (1 - smoothstep(s, .97, 1.02));
 };
 
 // Hair beside the face turns with the head as far as the chin. Behind the
@@ -752,7 +754,7 @@ const longCurls = defineStyle('long_curls', ({ crown, lengths, fit, low, figure 
   cap(crown, fit, { edge: { kind: 'coiled', seed: 67, bands: open } }, low);
   underlay(crown, fit, low);
   ringlets(lengths, fit, low, generator(233), body, {
-    rings: [[.12, 10], [.3, 18], [.5, 26], [.7, 31], [.88, 34], [.97, 26]],
+    rings: [[.12, 9], [.3, 17], [.5, 24], [.7, 28], [.88, 30], [.97, 24]],
     tip: fall => body.shoulder - (abs(fall) < 1.45 ? 58 : 112 + 30 * smoothstep(abs(fall), 1.6, 2.6)),
     volume: 30, flare: .1, radius: 9, sparse: 3.4,
   });

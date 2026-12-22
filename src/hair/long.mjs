@@ -3,7 +3,7 @@
 // measured shoulders, back and chest, a little off the skin.
 import { CatmullRomCurve3, MathUtils } from 'three';
 import { generator } from '../strands.mjs';
-import { measure, trace } from './drape.mjs';
+import { lift, measure, trace } from './drape.mjs';
 import { cap, defineStyle, fringeBands, hairlineHeight, lock, meander, temple, v } from './kit.mjs';
 
 const { sin, cos, abs, sqrt, max, min, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
@@ -388,14 +388,6 @@ const looks = {
 // The original `long` id: sleek lengths that drape from a soft side parting.
 const original = { seed: 17, hem: 415, front: 335, part: .13 };
 
-function lift(body, positions, gap) {
-  const p = v();
-  for (let i = 0; i < positions.length; i += 3) {
-    p.fromArray(positions, i);
-    if (p.y < chin && body.near(p) < gap) body.settle(p, gap).toArray(positions, i);
-  }
-}
-
 function style(id, look = looks[id]) {
   return defineStyle(id, build => {
     const body = measure(build.figure, build.fit);
@@ -406,7 +398,7 @@ function style(id, look = looks[id]) {
       edge: { seed: look.seed + 7, bands: look.tied ? fringeBands : open } }, build.low);
     mane(build, body, look);
     // The sides of a wide lock may dip where the body swells beside it.
-    for (const part of [build.lengths, build.lengths.cards]) if (part) lift(body, part.positions, 4.5);
+    lift(body, build.lengths, 4.5, chin);
   }, { weight, structure: look.wave ? 'wavy' : 'straight' });
 }
 
