@@ -377,7 +377,7 @@ for (const file of folder ? await readdir(folder) : []) {
         separated(trousers, [coat], 'trousers through coat');
         // A hand at rest presses a little into the wool.
         const hand = Math.max(0, ...crossings(skin, [coat]).map(hit => hit.depth));
-        assert.ok(hand < (pose.seat ? level ? .0045 : .0025 : 1e-6), 'hand ' + hand + ' through coat at LOD' + level);
+        assert.ok(hand < (pose.seat ? .002 : 1e-6), 'hand ' + hand + ' through coat at LOD' + level);
       }
     }
   });
