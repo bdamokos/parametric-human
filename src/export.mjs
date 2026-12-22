@@ -86,7 +86,7 @@ const wraps = { [ClampToEdgeWrapping]: 'clamp', [MirroredRepeatWrapping]: 'mirro
 const layouts = { 1: 'r', 2: 'rg', 4: 'rgba' };
 
 // Row 0 of the result is at v = 0, whichever way the source was stored.
-function readTexture(map) {
+export function readTexture(map) {
   const { image, name } = map;
   let { data, width, height } = image ?? {};
   if (!data) {
@@ -114,7 +114,7 @@ function readTexture(map) {
 
 // Attribute values as the shader reads them: normalised integers and
 // interleaved buffers come out as plain floats.
-function floats(attribute) {
+export function floats(attribute) {
   const { array, count, itemSize } = attribute;
   if (array instanceof Float32Array && !attribute.isInterleavedBufferAttribute) return array.slice(0, count * itemSize);
   const out = new Float32Array(count * itemSize);

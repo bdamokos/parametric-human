@@ -40,6 +40,16 @@ A bake needs no list of parts. It reads the finished meshes, including those add
 3. Colour and relief are traced from the real materials into one texture per level.
 4. Joints that move little of the surface merge into their parents. A few free joints follow skirts and long hair.
 
+The coarsest of the three levels is meant for people of 60 pixels and less, the finest for up to 420. For people who fill the picture, put a closer level in front:
+
+```js
+import { closeLevel, crowdLevels } from 'parametric-human/crowd';
+
+const ada = bakePerson(human, { levels: [closeLevel, ...crowdLevels], clips: { walk: walkClip } });
+```
+
+It has 14,000 triangles and a texture of 1024 pixels, keeps thin things such as spectacle frames, and holds up to about 900 pixels. It adds 1.4 MB per person to the file. Add `close` to the command above to bake a whole list with it. Everybody in one crowd needs the same levels, so give passers-by who come close a crowd of their own.
+
 ## Draw them
 
 ```js
@@ -64,9 +74,9 @@ renderer.setAnimationLoop(ms => {
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `members` | number of people, at least 64 | Room in the crowd |
-| `switches` | `[200, 60]` | Heights on screen in pixels at which a person moves to the next lighter level |
+| `switches` | `[200, 60]`, or `[420, 200, 60]` with `closeLevel` | Heights on screen in pixels at which a person moves to the next lighter level |
 | `overlap` | `.16` | Share of that height over which both levels blend |
-| `slots` | `[64, 192]` | Different people held at the finest and the middle level. The smallest on screen wait when there are more |
+| `slots` | `[64, 192]`, or `[16, 64, 192]` | Different people held at each level but the last. The smallest on screen wait when there are more |
 | `loads` | `4` | People uploaded per frame. `crowd.preload()` uploads everybody |
 | `shadows` | `true` | Cast and receive shadows |
 | `blocks` | `true` | Compressed textures (S3TC and RGTC). Set `false` on devices without them |
@@ -82,7 +92,7 @@ const human = assembleHuman(base, { ...recipe, level: 'live' });
 const release = crowd.promote(member, human, { clip: walkClip });
 ```
 
-Once the member stands taller than `at` pixels (420), the full figure is drawn behind the double, and the double fades out over it. `clip` must be the one the member was baked with. Both then share the same pose at every moment.
+Once the member stands taller than `at` pixels (420, or 900 with `closeLevel`), the full figure is drawn behind the double, and the double fades out over it. `clip` must be the one the member was baked with. Both then share the same pose at every moment.
 
 To drive the figure yourself, keep `read` from the bake. The member then copies the pose of the figure, whatever moved it:
 
