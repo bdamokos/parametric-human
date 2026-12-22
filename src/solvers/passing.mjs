@@ -160,10 +160,11 @@ export function planPassing({ people, path, width = 2, duration = 60, side = 'ri
     const base = u => hand * clamp((.22 + .12 * draw(211)) * (free(u) - half), -.5, .5);
     // Most men turn towards the other, most women away.
     const open = person.open ?? draw(212) < (person.sex === 'female' ? -.25 : .5);
-    // Every five centimetres of the floor are tried, and more where it is narrow.
+    // Places to walk are tried every five centimetres, or more often where it is
+    // narrow, and one of them is as close to the wall as shoulders allow.
     let tight = Infinity;
     for (let u = 0; u <= length; u += .1) tight = Math.min(tight, free(u));
-    const grid = tight < .5 ? .025 : .05;
+    const most = tight - .01 - half + COMFORT.side, grid = most > .15 ? most / Math.ceil(most / .05) : .025;
     return { person, i, grid, way, speed, place, free, base, open, enter: person.enter ?? 0, seed: person.seed ?? i, pad: 0, meets: [], press: new Map(), track: null };
   });
 
@@ -436,7 +437,7 @@ export function planPassing({ people, path, width = 2, duration = 60, side = 'ri
       if (abs(column.turn) < least) column.turn = (Math.sign(column.turn) || want.way) * least;
     });
     // Head for a door in time.
-    const fits = columns.map(({ free, turn }) => Math.max(0, free - reach(turn)));
+    const fits = columns.map(({ free, turn }) => Math.max(0, free - .01 - reach(turn)));
     columns.forEach((column, c) => {
       const most = fits.reduce((least, v, i) => Math.min(least, v + .8 * swerve * grid * abs(i - c)), Infinity);
       column.aside = clamp(column.aside, -most, most);
@@ -489,9 +490,11 @@ export function planPassing({ people, path, width = 2, duration = 60, side = 'ri
         for (let n = node; n; n = n.from) way.unshift(n);
         return { way };
       }
+      // To stop and set off again takes that long.
+      if (node.hold < 2.5) continue;
       const c = node.c + 1, { u, aside: wanted, turn: turned, free } = columns[c], step = clock[c] - clock[c - 1];
       // Nobody about: straight to where one would like to be.
-      const alone = gapAt(c, Math.round(wanted / grid), turned, node.time + step) === Infinity, ideal = Math.sign(wanted) * Math.min(Math.round(abs(wanted) / grid), Math.max(0, Math.floor((free + .01 - reach(turned)) / grid))), best0 = clamp(ideal - node.lane, -swerve, swerve);
+      const alone = gapAt(c, Math.round(wanted / grid), turned, node.time + step) === Infinity, ideal = Math.sign(wanted) * Math.min(Math.round(abs(wanted) / grid), Math.max(0, Math.floor((free - .01 - reach(turned)) / grid + 1e-6))), best0 = clamp(ideal - node.lane, -swerve, swerve);
       for (let d = alone ? best0 : -swerve; d <= (alone ? best0 : swerve); d++) {
         const lane = node.lane + d, aside = lane * grid;
         if (abs(lane) > lanes) continue;
@@ -507,7 +510,7 @@ export function planPassing({ people, path, width = 2, duration = 60, side = 'ri
               if (next > PI / 2 + .3) break;
               turn = (turned ? Math.sign(turned) : want.way) * Math.min(next, PI / 2);
             }
-            if (abs(aside) + reach(turn) > free + .01) continue;
+            if (abs(aside) + reach(turn) > free - .01 + 1e-6) continue;
             const real = pace * Math.min(1, paceAt(turn) / Math.min(1, pace)), time = node.time + step / real;
             let gap = gapAt(c, lane, turn, time, d);
             // On the way there too, more often where it takes longer.
@@ -543,6 +546,12 @@ export function planPassing({ people, path, width = 2, duration = 60, side = 'ri
     };
   }
 
+  // The same for paces, by the time that they take.
+  function even(paces, width) {
+    const slow = course(paces, v => 1 / v, width);
+    return u => 1 / slow(u);
+  }
+
   function settle(w, others, anew = false) {
     const want = wish(w), before = anew ? null : w.track;
     let kept = null, lessons = [];
@@ -558,7 +567,7 @@ export function planPassing({ people, path, width = 2, duration = 60, side = 'ri
         [lessons, again] = [[], 0];
         continue;
       }
-      const aside = course(way, n => n.lane * w.grid, 1.1), turn = course(way.map((n, c) => ({ turn: [way[c - 1], way[c + 1]].reduce((most, o) => o && abs(o.turn) > abs(most) ? o.turn : most, n.turn) })), n => n.turn, .75), pace = course(way.map(n => ({ pace: n.pace ?? 1 })), n => n.pace, .8);
+      const aside = course(way, n => n.lane * w.grid, 1.1), turn = course(way.map((n, c) => ({ turn: [way[c - 1], way[c + 1]].reduce((most, o) => o && abs(o.turn) > abs(most) ? o.turn : most, n.turn) })), n => n.turn, .75), pace = even(way.map(n => n.pace ?? 1), .8);
       const stands = way.filter(n => n.hold), stops = stands.map(n => -LEAD + n.c * COLUMN), going = stands.map(({ c }) => ({ u: -LEAD + (c + 2) * COLUMN, time: way[c + 2].time }));
       const arrival = n => (n.arrived ?? n.time) - start, near = way.map((n, c) => stands.some(s => abs(s.c - c) < 3));
       let track, times;
@@ -578,12 +587,12 @@ export function planPassing({ people, path, width = 2, duration = 60, side = 'ri
           const [a, b] = [Math.max(0, c - 1), Math.min(way.length - 1, c + 1)], planned = way[b].time - way[a].time, now = times[b] - times[a], late = times[c] - (way[c].time - start);
           return clamp(v * (now / planned) ** .8 * (1 + .25 * clamp(late, -.6, .6)), .3, 1.25);
         });
-        step(course(rate.map(v => ({ v })), n => n.v, .6));
+        step(even(rate, .6));
       }
       const { gap, who, time } = closest(track, others, ...span(track));
       if (!attempt && !again && gap < CLOSE) w.block = who;
       if (!kept || gap > kept.gap) kept = { track, times, gap, aside };
-      if (gap >= CLOSE || attempt + 1 >= TRIES.length && kept.gap >= 0) break;
+      if (gap >= (again ? .002 : CLOSE) || attempt + 1 >= TRIES.length && kept.gap >= 0) break;
       // Where the walk itself came too close, plan more room and look again.
       if (again < 3) {
         lessons.push({ who, k: Math.round(time / TICK), more: Math.min(.1, CLOSE - gap + .005) });
