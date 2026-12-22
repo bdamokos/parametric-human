@@ -43,16 +43,16 @@ export function planWrap(skeleton, side, radius, thinner) {
     ring: { cup: 4, mcp: 42 + 36 * curl, pip: 36 + 52 * curl, dip: 25 + 35 * curl, spread: -3 }, pinky: { cup: 10, mcp: 42 + 36 * curl, pip: 34 + 48 * curl, dip: 24 + 32 * curl, spread: -8 },
     thumb: { abduct: 36, flex: 4 + 16 * curl, roll: 24, mcp: 12 + 16 * curl, ip: 14 + 24 * curl } });
   // Rest the bar on the palm and the roots of the stretched fingers.
-  const x = model.bind.middle_01.p.dot(along) - .008, p = skin.posed;
-  const of = (axis, at) => p[at] * axis.x + p[at + 1] * axis.y + p[at + 2] * axis.z;
+  const x = model.bind.middle_01.p.dot(along) - .008;
+  const of = (axis, at, p = skin.posed) => p[at] * axis.x + p[at + 1] * axis.y + p[at + 2] * axis.z;
   poseSkin(skin, open);
   let y = -Infinity;
   for (let i = 0; i < skin.count; i++) if (skin.region[i]) {
     const off = of(along, 3 * i) - x;
     if (Math.abs(off) < radius) y = Math.max(y, of(normal, 3 * i) + Math.sqrt(radius ** 2 - off ** 2));
   }
-  const distance = (_, at) => {
-    const a = of(along, at) - x, b = of(normal, at) - y, r = Math.hypot(a, b) || 1e-9;
+  const distance = (points, at) => {
+    const a = of(along, at, points) - x, b = of(normal, at, points) - y, r = Math.hypot(a, b) || 1e-9;
     return { gap: r - radius, normal: [(a * along.x + b * normal.x) / r, (a * along.y + b * normal.y) / r, (a * along.z + b * normal.z) / r] };
   };
   const values = Float64Array.from(thinner ?? open), start = Float64Array.from(open), count = 20;
@@ -61,7 +61,7 @@ export function planWrap(skeleton, side, radius, thinner) {
     relax(skin, values, start, [], { steps: 6, stride: .05, loose: .6, object: { distance } });
   }
   relax(skin, values, wish, [], { steps: 60, stride: .05, loose: 1.6, object: { distance, held: DIGITS.map((_, i) => i) } });
-  const sunk = Math.max(...skin.region.map((r, i) => r === DIGITS.length ? 0 : -distance(null, 3 * i).gap));
+  const sunk = Math.max(...skin.region.map((r, i) => r === DIGITS.length ? 0 : -distance(skin.posed, 3 * i).gap));
   return { model, values, overlap: overlap(skin), sunk };
 }
 

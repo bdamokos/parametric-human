@@ -308,6 +308,50 @@ function outward({ posed: P, fans, faces }, i, nx, ny, nz) {
   return sum;
 }
 
+// The points of the digits, or of the palm, that can meet an object: every
+// corner of the skin, and halfway along the edges that come close, on the curve that the skin on
+// both sides describes. The skin is drawn with these, and between two corners
+// it can lie on the edge of a box that neither touches.
+const between = [0, 0, 0], n1 = [0, 0, 0], n2 = [0, 0, 0], sag = [.0004, .0025];
+export function onObject(skin, distance, visit, palm = false) {
+  const { region, count, posed: P, faces, fans } = skin, own = i => region[i] === PALM === palm;
+  const gaps = skin.gaps ??= new Float64Array(count);
+  const edges = (skin.edges ??= [])[+palm] ??= [...new Set(faces.flatMap(f => f.flatMap((a, k) => {
+    const b = f[(k + 1) % 3];
+    return (palm ? own(a) && own(b) : own(a) || own(b)) ? [Math.min(a, b) * count + Math.max(a, b)] : [];
+  })))].map(key => [Math.floor(key / count), key % count]);
+  gaps.fill(Infinity);
+  for (let i = 0; i < count; i++) if (own(i)) {
+    const near = distance(P, 3 * i);
+    gaps[i] = near.gap;
+    visit(near, i, i);
+  }
+  const facing = (i, target) => {
+    target.fill(0);
+    for (const f of fans[i]) {
+      const [a, b, c] = faces[f];
+      const ux = P[3 * b] - P[3 * a], uy = P[3 * b + 1] - P[3 * a + 1], uz = P[3 * b + 2] - P[3 * a + 2];
+      const vx = P[3 * c] - P[3 * a], vy = P[3 * c + 1] - P[3 * a + 1], vz = P[3 * c + 2] - P[3 * a + 2];
+      target[0] += uy * vz - uz * vy;
+      target[1] += uz * vx - ux * vz;
+      target[2] += ux * vy - uy * vx;
+    }
+    const l = Math.hypot(...target) || 1;
+    for (let k = 0; k < 3; k++) target[k] /= l;
+  };
+  for (const [a, b] of edges) {
+    const length = Math.hypot(P[3 * a] - P[3 * b], P[3 * a + 1] - P[3 * b + 1], P[3 * a + 2] - P[3 * b + 2]);
+    if (length < .0022 || Math.min(gaps[a], gaps[b]) > .5 * length + .001) continue;
+    facing(a, n1);
+    facing(b, n2);
+    let rise = 0;
+    for (let k = 0; k < 3; k++) rise += (P[3 * b + k] - P[3 * a + k]) * (n2[k] - n1[k]);
+    rise = Math.max(-sag[0], Math.min(sag[1], rise / 8)) / (Math.hypot(n1[0] + n2[0], n1[1] + n2[1], n1[2] + n2[2]) || 1);
+    for (let k = 0; k < 3; k++) between[k] = .5 * (P[3 * a + k] + P[3 * b + k]) + rise * (n1[k] + n2[k]);
+    visit(distance(between, 0), a, b);
+  }
+}
+
 function box(P, list, target) {
   target.fill(Infinity, 0, 3);
   target.fill(-Infinity, 3, 6);
@@ -635,7 +679,7 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
   const start = overlap(skin);
   const sunk = () => {
     let deep = 0;
-    if (object) for (let i = 0; i < skin.count; i++) if (region[i] !== PALM) deep = Math.max(deep, -object.distance(skin.posed, 3 * i).gap);
+    if (object) onObject(skin, object.distance, ({ gap }) => { deep = Math.max(deep, -gap); });
     return deep;
   };
   const past = at => Math.max(buried(skin) - .0002, at.digits - allowed.digits, palm ? at.palm - allowed.palm : 0, sunk() - allowed.object);
@@ -737,11 +781,11 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
     // from its plane, add the plane found at the far end and solve again.
     const near = [];
     const meet = (reach, from) => {
-      for (let i = 0; i < skin.count; i++) if (region[i] !== PALM) {
-        const { gap, normal } = object.distance(skin.posed, 3 * i);
-        if (gap > reach) continue;
+      onObject(skin, object.distance, ({ gap, normal }, a, b) => {
+        if (gap > reach) return;
         J.fill(0);
-        motion(skin, chains, i, 1, J);
+        motion(skin, chains, a, .5, J);
+        motion(skin, chains, b, .5, J);
         const line = new Float64Array(n);
         let travelled = 0;
         for (let j = 0; j < n; j++) {
@@ -749,7 +793,7 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
           if (from) travelled += line[j] * from[j];
         }
         near.push({ line, need: Math.min(target.object - gap, .004) + travelled });
-      }
+      });
     };
     const gather = (reach, from) => contacts(skin, reach, (i, face, u, v, w, nx, ny, nz, gap) => {
       J.fill(0);

@@ -38,7 +38,7 @@ export const HANDSHAPES = {
     { thumb: { abduct: 8, flex: 12, roll: 4, mcp: 12, ip: 18 } }), contacts: [{ a: 'thumb.pad', b: 'index.middle.radial' }] },
   // Round the edge of a cloth or a button, closed and ready to close.
   edge_pinch: { angles: merge(pointing, { thumb: { abduct: 30, flex: 10, roll: 48, mcp: 10, ip: 4 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .004 }] },
-  edge_open: { angles: merge(pointing, { index: finger(46, 10, 5, 3), thumb: { abduct: 30, flex: -6, roll: 44, mcp: 2, ip: 0 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .036, slide: .6, face: .6 }] },
+  edge_open: { angles: merge(pointing, { index: finger(46, 10, 5, 3), thumb: { abduct: 30, flex: -6, roll: 44, mcp: 2, ip: 0 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .036, slide: .6, face: .2 }] },
   // The index finger hooks round the edge and the thumb presses from the near side.
   hook_pinch: { angles: merge(pointing, { index: finger(54, 66, 18, 2), thumb: { abduct: 30, flex: 14, roll: 48, mcp: 18, ip: 14 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .004 }] },
   hook_open: { angles: merge(pointing, { index: finger(40, 58, 14, 3), thumb: { abduct: 30, flex: -10, roll: 40, mcp: 0, ip: 0 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .036, slide: .6, face: .6 }] },

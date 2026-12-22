@@ -3,15 +3,14 @@
 // hand and phone. Directions and places are [outward, up, towards the reader],
 // so that both hands share one description.
 import { MathUtils, Vector3 } from 'three';
-import { DIGITS, anglesOf, handModel } from '../shared/hand-model.mjs';
-import { handSkin, poseSkin, relax } from './hand-contact.mjs';
+import { anglesOf, handModel } from '../shared/hand-model.mjs';
+import { handSkin, onObject, poseSkin, relax } from './hand-contact.mjs';
 import { partDistance } from './part-distance.mjs';
 
 const { clamp } = MathUtils;
 // The skin rests this far off the case, which leaves room for the root of the
 // thumb to swell as it reaches.
 const gap = .0008, seated = .0018;
-const PALM = DIGITS.length;
 
 // `wrist` is measured in palm lengths from the near lower edge of the back.
 // `spots` name a place on a finger, the face of the phone it rests on, and
@@ -107,7 +106,7 @@ export function planPhoneHold(skeleton, side, { half, raised = [], scale, hold }
     const from = wrist.clone();
     for (let k = 0; k < 6; k++) {
       let near = Infinity;
-      for (let i = 0; i < skin.count; i++) if (skin.region[i] === PALM) near = Math.min(near, outside(place(skin.posed, 3 * i)).gap);
+      onObject(skin, (P, at) => outside(place(P, at)), ({ gap }) => { near = Math.min(near, gap); }, true);
       if (Math.abs(near - seated) < 1e-5) break;
       wrist.addScaledVector(seat, clamp(seated - near, -.01, .01));
     }
