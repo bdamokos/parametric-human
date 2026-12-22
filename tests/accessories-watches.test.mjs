@@ -8,7 +8,7 @@ import { syntheticHuman } from './support/synthetic.mjs';
 const ids = ['gmt_watch', 'saxon_watch', 'snow_dial_watch', 'mountain_dial_watch'];
 // A watch sits where a long cuff ends, so it is worn with bare forearms.
 const wardrobes = [[], ['basic_top', 'basic_shorts']];
-for (const id of ids) accessorySuite([{ id, wardrobes }]);
+accessorySuite(ids.map(id => ({ id, wardrobes })));
 
 const wear = (id, socket, more = {}) => {
   const human = assembleHuman(syntheticHuman(), { accessories: [{ id, socket, ...more }] });

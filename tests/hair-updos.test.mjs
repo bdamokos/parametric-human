@@ -6,6 +6,7 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { hairSuite, poses } from './support/catalog.mjs';
 import { firstCrossing } from './support/clearance.mjs';
+import { cover } from './support/cover.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const free = { low_ponytail: ['tail', 1], pigtails: ['tail', 2], twin_braids: ['braid', 2], side_braid: ['braid', 1] };
@@ -57,7 +58,8 @@ const folder = process.env.HUMAN_BASES;
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
   test(file + ' tails and plaits lie over ordinary tops', async () => {
     const base = await loadHuman(join(folder, file));
-    for (const id of Object.keys(free)) for (const wardrobe of [['basic_top'], ['jacket']]) for (const identity of [{}, { build: 'broad' }]) {
+    const figures = cover({ id: Object.keys(free), wardrobe: [['basic_top'], ['jacket']], identity: [{}, { build: 'broad' }] }, { pairs: [['id', 'wardrobe'], ['id', 'identity']] });
+    for (const { id, wardrobe, identity } of figures) {
       const human = assembleHuman(base, { hair: id, wardrobe, quality: 'standard', ...identity });
       human.setPose(poses.neutral);
       for (const [level, meshes] of human.lod.entries()) {

@@ -110,12 +110,16 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
   test(file + ' digital watches rest on the wrist', async () => {
     const base = await loadHuman(join(folder, file)), hit = new Vector3();
     for (const identity of [{}, { build: 'lean', stature: 'short' }, { build: 'broad', morphs: { height_delta: 1 } }]) {
-      for (const id of ids) for (const socket of ['wrist_l', 'wrist_r']) {
-        const human = assembleHuman(base, { ...identity, accessories: [{ id, socket }] });
-        human.setPose(poses.neutral);
-        human.root.updateMatrixWorld(true);
+      // Watches ignore one another, so one figure wears them all on both wrists.
+      const sockets = ['wrist_l', 'wrist_r'];
+      const human = assembleHuman(base, { ...identity, accessories: ids.flatMap(id => sockets.map(socket => ({ id, socket }))) });
+      human.setPose(poses.neutral);
+      human.root.updateMatrixWorld(true);
+      for (const id of ids) for (const socket of sockets) {
+        const watch = draws(human).filter(m => m.material.name.startsWith('Accessory_' + id + '_') && m.name.endsWith('_' + socket));
+        const face = watch.find(m => m.material.name.endsWith('_display'));
         const side = socket.endsWith('_l') ? 1 : -1, frame = human.socket(socket).matrixWorld;
-        const along = new Box3().setFromBufferAttribute(glass(human).geometry.attributes.position).getCenter(new Vector3()).y;
+        const along = new Box3().setFromBufferAttribute(face.geometry.attributes.position).getCenter(new Vector3()).y;
         const origin = new Vector3(0, along, 0).applyMatrix4(frame);
         const probes = [['back', -side, 0, .0015], ['palm', side, 0, .004], ['twelve', 0, -1, .004], ['six', 0, 1, .004]].map(([name, x, z, limit]) =>
           ({ name, limit, ray: new Ray(origin, new Vector3(x, 0, z).transformDirection(frame)), skin: Infinity, watch: Infinity }));
@@ -125,13 +129,13 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
           }
         });
         sample(human.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin), 'skin');
-        for (const mesh of draws(human)) sample(mesh, 'watch');
+        for (const mesh of watch) sample(mesh, 'watch');
         for (const { name, limit, skin, watch } of probes) {
           const gap = watch - skin;
           assert.ok(gap > 0 && gap < limit, [id, socket, JSON.stringify(identity), name, 'gap', gap.toFixed(5)].join(' '));
         }
-        human.dispose();
       }
+      human.dispose();
     }
   });
 }
