@@ -10,7 +10,7 @@ const sides = ['l', 'r'], limbs = ['pelvis', 'thigh_l', 'calf_l', 'thigh_r', 'ca
 
 // The grid: how far a hip is raised, how far its knee is bent, and how far the
 // pelvis leans forward, in degrees. The first raise is the cloth as it hangs.
-const knots = { raise: [20, 45, 70, 90, 115], flex: [15, 55, 90, 125], lean: [0, 40] };
+const knots = { raise: [20, 45, 68, 90, 110], flex: [15, 40, 65, 90, 112, 135], lean: [0, 40] };
 // Between these a garment hands over from hanging to lying on the lap.
 export const lapOnset = knots.raise.slice(0, 2);
 // The knees of a sitter are a little apart.
@@ -61,7 +61,7 @@ function tubesOf(rest, points, weights, set, plain) {
   const tubes = [], p = new Vector3();
   function tube(name, a, b, before, after, caps) {
     const axis = b.clone().sub(a), length = axis.length(), knee = name.startsWith('calf_half');
-    const own = knee ? ['thigh_', 'calf_'].map(n => limbs.indexOf(n + name.at(-1))) : [limbs.indexOf(name)];
+    const limb = limbs.indexOf(name), leg = ['thigh_', 'calf_'].map(n => limbs.indexOf(n + name.at(-1)));
     axis.normalize();
     const side = (knee ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0)).addScaledVector(axis, knee ? -axis.y : -axis.x).normalize(), front = new Vector3().crossVectors(axis, side);
     const rows = Math.ceil((length + before + after) / step) + 1, reach = new Float64Array(rows * turns);
@@ -69,12 +69,14 @@ function tubesOf(rest, points, weights, set, plain) {
     const [o, x, y, z] = [a.clone(), side.clone(), axis.clone(), front.clone()];
     if (set) { o.applyMatrix4(set[name]); for (const d of [x, y, z]) d.transformDirection(set[name]); }
     for (let i = 0; i < points.length / 3; i++) {
-      if (!(own.reduce((sum, limb) => sum + weights[limbs.length * i + limb], 0) > (set ? .5 : .35))) continue;
+      const own = weights[limbs.length * i + limb], both = name === 'pelvis' ? own : weights[limbs.length * i + leg[0]] + weights[limbs.length * i + leg[1]];
+      if (!(both > (set ? .5 : .35))) continue;
       p.fromArray(points, 3 * i).sub(o);
       const t = Math.round((p.dot(y) + before) / step);
       if (t < 0 || t >= rows) continue;
       const u = p.dot(x), v = p.dot(z);
-      if (knee && v < Math.abs(u)) continue;
+      // The front of a knee belongs to both of its limbs.
+      if (knee ? v < Math.abs(u) : !(own > (set ? .5 : .35)) && !(set && v > Math.abs(u))) continue;
       const at = t * turns + Math.round(quarter(u, v) * turns / 4) % turns;
       reach[at] = Math.max(reach[at], Math.hypot(u, v));
     }
@@ -99,7 +101,7 @@ function tubesOf(rest, points, weights, set, plain) {
     for (let pass = 0; pass < 2; pass++) {
       const old = reach.slice(), at = (t, c) => old[clamp(t, 0, rows - 1) * turns + (c + turns) % turns];
       for (let t = 0; t < rows; t++) for (let c = 0; c < turns; c++) {
-        reach[t * turns + c] = Math.max(at(t, c) - .002, .5 * at(t, c) + .125 * (at(t - 1, c) + at(t + 1, c) + at(t, c - 1) + at(t, c + 1)));
+        reach[t * turns + c] = Math.max(at(t, c), .5 * at(t, c) + .125 * (at(t - 1, c) + at(t + 1, c) + at(t, c - 1) + at(t, c + 1)));
       }
     }
     // The lap gives way under the belly.
@@ -109,9 +111,13 @@ function tubesOf(rest, points, weights, set, plain) {
     }
     // The kneecap is round, and the limbs on either side cover the rest.
     if (knee) for (let k = 0; k < reach.length; k++) reach[k] *= smoothstep(Math.cos(2 * Math.PI * (k % turns) / turns), .5, .75);
-    // Skin gathered in the crease of a joint belongs to neither limb.
-    const before_ = plain?.find(tube => tube.name === name)?.reach;
-    if (before_) for (let k = 0; k < reach.length; k++) reach[k] = Math.min(reach[k], before_[k] + .012);
+    // Skin gathered in the crease of a joint belongs to neither limb. That is
+    // in front at the hip and behind at the knee.
+    const straight = plain?.find(tube => tube.name === name)?.reach;
+    if (straight) for (let t = 0; t < rows; t++) for (let c = 0; c < turns; c++) {
+      const k = t * turns + c, kneecap = Math.cos(2 * Math.PI * c / turns) > .3 && (name.startsWith('calf') || t > rows / 2);
+      if (!kneecap) reach[k] = Math.min(reach[k], straight[k] + .012);
+    }
     tubes.push({ name, origin: a.clone().addScaledVector(axis, -before), axis, side, front, rows, reach, caps, long: (rows - 1) * step, most: Math.max(...reach) });
   }
   const middle = rest.thigh_l.clone().lerp(rest.thigh_r, .5);
@@ -162,7 +168,7 @@ function weave({ cols, rows, pattern, free, parted, give, stiff }) {
 // Cloth brought to rest over the tubes and a seat. The legs bend from standing
 // with the cloth around them, so it stays outside them all the way. Then it
 // falls onto the lap and the seat under its own weight.
-const bends = 60, falls = 330, smooths = 200, finish = 90, rate = 420, gap = .006;
+const bends = 60, falls = 330, smooths = 200, finish = 90, rate = 420, gap = .010;
 function drape({ ring, pattern, free, skin, slide, lead, wefts, links: { ends, limits } }, tubes, bent, frames, [raise, flex], { gravity, ahead, seat }, begin) {
   const count = pattern.length, size = count / 3, now = new Float64Array(count), old = new Float64Array(count), speed = new Float64Array(count);
   const home = new Float64Array(count), last = new Float64Array(count), touched = new Uint8Array(size), out = new Float64Array(3);
@@ -363,6 +369,7 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
     const [raise, flex, lean] = at;
     if (raise === knots.raise[0]) return {};
     const set = frames(raise, flex), tilt = degToRad(lean), pose = joints(set), bent = tubesOf(rest, beneath.pose(pose), beneath.weights, set, tubes);
+    if (globalThis.BENT) BENT.push({ tubes: bent, set, pose, points: beneath.pose(pose), beneath, kneeRest: rest.calf_l });
     const scene = { gravity: [0, -Math.cos(tilt), Math.sin(tilt)], ahead: [0, Math.cos(degToRad(raise)) * -1, Math.sin(degToRad(raise))], seat: seatFor(bent, set, raise, flex, lean) };
     const shape = drape(cloth, tubes, bent, frames, at, scene, refine(drape(coarse, tubes, bent, frames, at, scene)));
     if (globalThis.BAKED && raise === 90 && flex === 90 && !lean) BAKED.push(shape);
