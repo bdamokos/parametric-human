@@ -28,6 +28,8 @@ const store = process.env.HUMAN_TEST_CACHE ?? join(process.env.XDG_CACHE_HOME ??
 const code = new Code(root), timings = existsSync(here('tests/timings.json')) ? JSON.parse(readFileSync(here('tests/timings.json'), 'utf8')) : {};
 // Seconds on a free core. From QUICK on, `npm test` leaves a test out; from LONG on, it gets a process of its own.
 const QUICK = .5, EXTRA = 60, LONG = 15;
+// One rule for everything of a kind. `npm test` runs these whole, `changed` runs them first.
+const RULES = ['tests/continuity.test.mjs'];
 
 // Passes only count on the same kind of machine, packages and settings.
 const { HUMAN_BASES, HUMAN_TEST_CACHE, ...settings } = Object.fromEntries(Object.entries(process.env).filter(([name]) => /^(HUMAN_|BLENDER$)/.test(name)));
@@ -37,7 +39,7 @@ const setting = [process.version.split('.')[0], process.arch, digest(readFileSyn
 const quoted = names => '^(?:' + names.map(name => name.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')).join('|') + ')$';
 function unitsOf(file) {
   const slow = timings[file]?.slow ?? {}, over = limit => Object.keys(slow).filter(name => slow[name] >= limit).sort();
-  if (mode === 'fast' || mode === 'audit' && !bases) return [{ file, skip: words.length || flags.record ? [] : over(QUICK).filter(name => !timings[file].quick?.includes(name)) }];
+  if (mode === 'fast' || mode === 'audit' && !bases) return [{ file, skip: words.length || flags.record || RULES.includes(file) ? [] : over(QUICK).filter(name => !timings[file].quick?.includes(name)) }];
   return [{ file, skip: over(LONG) }, ...over(LONG).map(only => ({ file, only }))];
 }
 const idOf = unit => unit.file + (unit.only ? ' › ' + unit.only : unit.skip.length ? ' without ' + digest(unit.skip.join()) : '');
@@ -157,7 +159,7 @@ async function runAll(units, { until = Infinity, tell = () => {} } = {}) {
 function byRisk(units, found) {
   const users = new Map();
   for (const unit of units) for (const part of found.get(unit)?.changes ?? []) users.set(part, [...users.get(part) ?? [], unit]);
-  const order = new Set(units.filter(unit => !found.get(unit) && isNew(unit.file)));
+  const order = new Set([...units.filter(unit => RULES.includes(unit.file)), ...units.filter(unit => !found.get(unit) && isNew(unit.file))]);
   for (const [, list] of [...users].sort((a, b) => a[1].length - b[1].length)) if (!list.some(unit => order.has(unit))) order.add(list.reduce((a, b) => expected(b) < expected(a) ? b : a));
   // A new entry in a catalogue touches everybody; those who use most of that module come first.
   const files = new Set([...users.keys()].map(part => part.split(' ')[0])), share = new Map(units.map(unit => [unit, 0]));
