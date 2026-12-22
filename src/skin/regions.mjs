@@ -38,7 +38,7 @@ function face(s, y, out) {
     blush: min(1.2, .16 + 1.05 * cheek + .5 * medial + .75 * ear + .35 * tip + .2 * forehead + .25 * chin + .15 * below),
     heat: min(1.1, .5 + .5 * cheek + .3 * forehead + .3 * nose + .5 * ear + .1 * below) * (1 - .7 * upperLip * (1 - lips)) * (1 - .4 * lids),
     melanin: .055 * under + .05 * corner + .035 * lids + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) + .025 * bell(y, .6, .06) * bell(d, .08, .03) - .012 * cheek,
-    blood: .2 * tip + .22 * wing + .17 * cheek + .1 * medial + .24 * ear + .1 * chin + .08 * under + .12 * corner + .07 * lids - .04 * forehead - .05 * upperLip + .04 * below,
+    blood: .2 * tip + .22 * wing + .22 * cheek + .13 * medial + .15 * lips + .24 * ear + .1 * chin + .08 * under + .12 * corner + .07 * lids - .04 * forehead - .05 * upperLip + .04 * below,
     palm: 0,
   });
 }
@@ -59,6 +59,8 @@ export function regionFields({ mesh, skeleton, pigment: { melanin, filter } }) {
     const n = index.clone().sub(pinky).cross(middle.clone().sub(hand)).normalize();
     return [side, side === 'l' ? n.negate() : n];
   }));
+  // On fair skin nothing hides the blood below.
+  const fair = 1 + .7 * max(0, 1 - 2.5 * melanin);
   const p = new Vector3(), q = new Vector3(), m = new Vector3(), r = {};
   const joints = ['index', 'middle', 'ring', 'pinky'].flatMap(f => [f + '_01', f + '_02', f + '_03']).concat('thumb_02', 'thumb_03');
   for (let i = 0; i < n; i++) {
@@ -143,7 +145,7 @@ export function regionFields({ mesh, skeleton, pigment: { melanin, filter } }) {
     zone.set([r.pores, r.lines * (1 - .3 * r.palm), r.oil, r.fuzz], 4 * i);
     flow.set([r.blush, r.heat, r.thin, r.freckle], 4 * i);
     marks.set([r.mole, r.palm], 2 * i);
-    for (let c = 0; c < 3; c++) tone[3 * i + c] = shift(r.melanin, r.blood, c, filter);
+    for (let c = 0; c < 3; c++) tone[3 * i + c] = shift(r.melanin, r.blood * (r.blood > 0 ? fair : 1), c, filter);
   }
   return { zone, flow, tone, marks };
 }

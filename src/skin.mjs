@@ -68,7 +68,7 @@ export function installSkin(figure, { traits, identity }) {
     // Pigment of a freckle and of a mole, then how uneven pigment and blood lie.
     skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .1 + .05 * tone.melanin, .12) },
     skinSeed: { value: new Vector3(next(), next(), next()) },
-    skinShow: { value: new Vector2(traits.freckles, .55 * traits.moles) },
+    skinShow: { value: new Vector2(traits.freckles ** .4, .55 * traits.moles) },
     skinWet: { value: new Vector2(traits.pores, 2 * traits.oil) },
     // Down is as dark as the hair of the head. Melanin also stops light that would spread.
     skinDown: { value: new Vector2(.2 * traits.fuzz / (1 + .8 * tone.melanin), 1.1 / (1 + .35 * tone.melanin)) },
