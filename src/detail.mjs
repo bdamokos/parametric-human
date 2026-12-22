@@ -1,6 +1,7 @@
 import { BackSide, BufferAttribute, BufferGeometry, MeshPhysicalMaterial, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { skinBlender } from './garment.mjs';
+import { linkFolds } from './skin.mjs';
 import { polishPose } from './studio.mjs';
 
 export function detailSettings(recipe, meta) {
@@ -31,11 +32,9 @@ export function skinMaterial(source, detail) {
     material[name] = source[name];
   }
   material.color.copy(source.color);
-  material.normalScale.copy(source.normalScale).multiplyScalar(1.2);
-  material.specularIntensity = .48;
-  material.sheen = .06;
-  material.sheenColor.setHex(0xf0baa5);
-  material.sheenRoughness = .82;
+  // Pores come from the skin shader. The map adds only the broad relief.
+  material.normalScale.copy(source.normalScale).multiplyScalar(.45);
+  material.specularIntensity = .62;
   return material;
 }
 
@@ -84,6 +83,7 @@ export function refineSkin(mesh, eyes) {
   // Later attachments can still query the original, untucked body and
   // interpolate weights from original triangles under the garments.
   if (source.userData.fullIndex) geometry.userData.fullIndex = source.userData.fullIndex;
+  const joints = ['skinIndex', 'skinWeight', 'skinFold'];
   function expand(attribute, joint = false) {
     const { array, itemSize } = attribute;
     const values = new array.constructor((n + edges.length) * itemSize);
@@ -96,7 +96,7 @@ export function refineSkin(mesh, eyes) {
     }
     return new BufferAttribute(values, itemSize, attribute.normalized);
   }
-  for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, expand(attr, name.startsWith('skin')));
+  for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, expand(attr, joints.includes(name)));
   if (source.userData.fullPosition) geometry.userData.fullPosition = expand(source.userData.fullPosition);
   geometry.morphTargetsRelative = source.morphTargetsRelative;
   for (const [name, attrs] of Object.entries(source.morphAttributes)) geometry.morphAttributes[name] = attrs.map(a => expand(a));
@@ -120,6 +120,7 @@ export function refineSkin(mesh, eyes) {
     centre.addScaledVector(p.fromBufferAttribute(result.normal, id).normalize(), sag);
     result.position.setXYZ(id, centre.x, centre.y, centre.z);
   }
+  if (result.skinFold) linkFolds(geometry, edges, n);
   mesh.geometry = geometry;
   let restore;
   return {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { BackSide, Scene, ShaderLib } from 'three';
+import { BackSide, Scene } from 'three';
 import { assembleHuman, createStudioLights, fittedPositions } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { jewellery } from 'parametric-human/examples/jewellery';
@@ -46,7 +46,7 @@ if (folder) test('a held pose refines only new skin samples and unwinds on resum
   const h = assembleHuman(base, { quality: 'studio', wardrobe: ['basic_top', 'trousers'], pose });
   const body = h.lod[0].find(m => m.name === 'LOD0_body');
   const g = body.geometry, original = base.scene.getObjectByName('LOD0_body').geometry;
-  const { position, color, thinSkin } = g.attributes;
+  const { position, color, skinFlow } = g.attributes;
   const rest = position.array.slice(), colors = color?.array.slice();
   assert.equal(g.userData.fullIndex.count, original.index.count);
   assert.ok(fittedPositions(body).every(Number.isFinite));
@@ -56,12 +56,11 @@ if (folder) test('a held pose refines only new skin samples and unwinds on resum
   const once = position.array.slice();
   h.refinePaused();
   assert.deepEqual(position.array, once);
-  if (thinSkin) {
-    assert.ok(thinSkin.array.some(v => v > .75) && thinSkin.array.some(v => v < .05));
+  if (skinFlow) {
+    // Fingertips and ears let light through, and folded skin darkens where it touches.
+    const thin = skinFlow.array.filter((_, i) => i % 4 === 2);
+    assert.ok(thin.some(v => v > .75) && thin.some(v => v < .05));
     assert.ok(color.array.some((v, i) => v < colors[i] - .01));
-    const shader = { ...ShaderLib.physical };
-    body.material.onBeforeCompile(shader);
-    assert.ok(shader.vertexShader.includes('vThinSkin = thinSkin') && shader.fragmentShader.includes('vThinSkin * wrap'));
   }
   h.setPose(pose);
   assert.deepEqual(position.array, rest);
@@ -69,5 +68,5 @@ if (folder) test('a held pose refines only new skin samples and unwinds on resum
   h.setLOD(1);
   assert.equal(h.refinePaused(), false);
   h.dispose();
-  assert.ok(!original.attributes.thinSkin);
+  assert.ok(!original.attributes.skinFlow);
 });

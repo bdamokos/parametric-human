@@ -611,7 +611,8 @@ export default {
     "accessories",
     "build",
     "age",
-    "stature"
+    "stature",
+    "skin"
   ],
   "poseEntry": [
     "root",
@@ -626,7 +627,8 @@ export default {
     "eyes",
     "morphs",
     "tongue",
-    "controls"
+    "controls",
+    "blood"
   ],
   "exports": {
     ".": [
@@ -692,8 +694,10 @@ export default {
       "FACIAL_EXPRESSION_KEYS",
       "articulate",
       "VISEMES",
+      "sampleBloodFlow",
       "sampleBreathing",
       "stepBreathing",
+      "stepBloodFlow",
       "SOFT_TISSUE_REGIONS",
       "sampleSoftTissue",
       "compressSoftTissue",
@@ -785,6 +789,10 @@ export default {
       "breathingRate",
       "sampleBreathing",
       "stepBreathing"
+    ],
+    "./solvers/blood-flow": [
+      "sampleBloodFlow",
+      "stepBloodFlow"
     ],
     "./solvers/soft-tissue": [
       "SOFT_TISSUE_REGIONS",

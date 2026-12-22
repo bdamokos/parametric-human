@@ -1,0 +1,250 @@
+// Where a face folds. A crease is a line on the face map with a depth and a
+// half width in millimetres. Creases that run across the face and those that
+// run down it go to separate layers, because skin pressed together from above
+// opens the first and skin pressed from the side opens the second.
+//
+// Places and spacing follow the muscles that make the lines (Lemperle et al.
+// 2001, Plast Reconstr Surg 108:1735): frontalis, corrugator, procerus,
+// orbicularis oculi and oris, zygomaticus and mentalis.
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RGFormat } from 'three';
+import { bell, chartAt, random, smooth, UNIT, uvAt, WINDOW } from './chart.mjs';
+
+const { abs, cos, exp, floor, hypot, max, min, PI, sin } = Math;
+export const DEEP = 1.2;   // millimetres that a full scale height stands for
+const SLOPE = 2;           // steepest slope the map can hold
+const METRES = UNIT / 1000 / .3; // metres to one unit of UV
+
+const across = 0, down = 1;
+
+function anatomy() {
+  const lines = [];
+  // `rest` thins a line towards its ends, `wander` lets it stray from the curve.
+  const line = (layer, depth, width, points, { both = true, wander = 1, ends = [.25, .3], broken = 0 } = {}) => {
+    lines.push({ layer, depth, width, points, wander, ends, broken });
+    if (both) lines.push({ layer, depth, width, points: points.map(([s, y]) => [-s, y]), wander, ends, broken });
+  };
+  // Forehead. Each line is one long shallow wing over either brow.
+  for (const [y, depth, reach] of [[.242, .7, .15], [.202, .95, .165], [.163, .75, .15], [.127, .4, .11]]) {
+    line(across, depth, 1.5, [[-reach, y + .016], [-.1, y - .004], [-.05, y - .002], [0, y + .008], [.05, y - .002], [.1, y - .004], [reach, y + .016]],
+      { both: false, ends: [.16, .16], broken: .3 });
+  }
+  for (const y of [.222, .183, .145]) line(across, .17, .7, [[.015, y], [.06, y - .006], [.12, y]], { broken: .8, wander: 1.6 });
+  // Frown: two upright lines at the heads of the brows, finer ones beside them.
+  line(down, 1.15, 1.6, [[.0225, .325], [.0215, .295], [.0225, .262], [.028, .232]], { ends: [.25, .45] });
+  line(down, .32, .8, [[.036, .3], [.039, .275], [.046, .25]]);
+  line(down, .22, .7, [[.006, .31], [.007, .28], [.005, .25]], { both: false });
+  // Root of the nose, and the slanting lines on its sides.
+  for (const [y, d] of [[.317, .4], [.335, .42], [.352, .22]]) line(across, d, 1, [[-.03, y - .006], [0, y], [.03, y - .006]], { both: false });
+  line(across, .34, .8, [[.022, .347], [.038, .36], [.052, .381]]);
+  line(across, .3, .8, [[.02, .368], [.036, .383], [.048, .405]]);
+  line(across, .2, .7, [[.024, .392], [.035, .402], [.044, .42]]);
+  // Crow's feet fan out from the outer corner of the eye.
+  for (const [angle, from, to, depth, bend] of [[-52, .021, .056, .24, -.35], [-32, .018, .076, .46, -.3], [-13, .016, .092, .6, -.14],
+    [5, .016, .096, .62, .1], [23, .018, .088, .55, .26], [41, .022, .07, .36, .35]]) {
+    const points = [];
+    for (let i = 0; i <= 4; i++) {
+      const r = from + (to - from) * i / 4, a = angle * PI / 180 + bend * (i / 4) ** 2;
+      points.push([.147 + r * cos(a), .347 + .9 * r * sin(a)]);
+    }
+    line(across, depth, .85, points, { ends: [.12, .5], wander: .8 });
+  }
+  // Under the eye: folds along the lid, then the long one that ends the socket.
+  line(across, .3, .85, [[.08, .366], [.095, .377], [.115, .382], [.138, .375]], { ends: [.2, .3] });
+  line(across, .26, .85, [[.075, .377], [.092, .391], [.115, .397], [.146, .389]], { ends: [.25, .3], broken: .4 });
+  line(across, .2, .9, [[.072, .392], [.09, .409], [.115, .415]], { ends: [.25, .4], broken: .4 });
+  line(across, .12, .5, [[.125, .387], [.142, .383], [.157, .372]], { wander: 1.5 });
+  // Smile: the fold from the wing of the nose past the corner of the mouth, and
+  // the brackets that gather outside it.
+  line(down, 1, 2.3, [[.052, .441], [.063, .462], [.074, .498], [.086, .538], [.096, .578], [.099, .608]], { ends: [.12, .35], wander: .5 });
+  line(down, .26, 1.4, [[.112, .515], [.124, .55], [.126, .592], [.118, .625]], { ends: [.35, .4] });
+  line(down, .14, 1.2, [[.138, .495], [.151, .54], [.152, .59]], { ends: [.4, .4] });
+  line(down, .3, 1.1, [[.078, .604], [.082, .628], [.08, .66]], { ends: [.2, .5] });
+  // Fine lines standing round the lips.
+  const next = random(47);
+  for (let i = 0; i < 9; i++) {
+    const s = -.05 + .0125 * i + .004 * (next() - .5), lean = .16 * s;
+    line(down, .2 + .1 * next(), .5, [[s, .541], [s + lean, .526], [s + 1.8 * lean, .508 + .008 * next()]], { both: false, ends: [.05, .6] });
+    line(down, .13 + .08 * next(), .5, [[.85 * s, .621], [.85 * s + .8 * lean, .633], [.85 * s + 1.4 * lean, .643]], { both: false, ends: [.05, .6] });
+  }
+  // The red of the lips is pleated from the moist inner edge to the border.
+  for (const [top, bottom, reach] of [[.5445, .582, .058], [.584, .6175, .052]]) {
+    for (let s = -reach; s < reach; s += .0042 + .0026 * next()) {
+      const edge = 1 - (abs(s) / reach) ** 2, middle = .583, lean = .1 * s;
+      const a = middle + (top - middle) * (.3 + .7 * edge), b = middle + (bottom - middle) * (.3 + .7 * edge);
+      line(down, .11 + .11 * next(), .3 + .16 * next(), [[s + (top < middle ? lean : 0), a], [s, (a + b) / 2], [s + (top < middle ? 0 : lean), b]],
+        { both: false, ends: [.2, .2], wander: .8 });
+    }
+  }
+  // Chin: the bow under the lower lip and the cobbles of a tensed chin.
+  line(across, .5, 2.1, [[-.055, .634], [-.03, .6445], [0, .648], [.03, .6445], [.055, .634]], { both: false, ends: [.3, .3], wander: .5 });
+  for (let i = 0; i < 26; i++) {
+    const s = .088 * (next() - .5), y = .662 + .045 * next(), a = 2 * PI * next(), r = .004 + .004 * next();
+    line(across, .24 + .16 * next(), 1.1, [[s - r * cos(a), y - .6 * r * sin(a)], [s, y + .001], [s + r * cos(a), y + .6 * r * sin(a)]], { both: false, ends: [.4, .4] });
+  }
+  return lines;
+}
+
+// Smooth curve through the points, sampled about every third of a millimetre.
+function trace({ points, wander, broken, ends }, next) {
+  const out = [], n = points.length;
+  const phases = Array.from({ length: 6 }, () => 2 * PI * next());
+  const at = i => points[max(0, min(n - 1, i))];
+  let along = 0, last;
+  for (let i = 0; i + 1 < n; i++) {
+    const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    const steps = max(2, Math.ceil(hypot(c[0] - b[0], c[1] - b[1]) * UNIT / .35));
+    for (let k = i ? 1 : 0; k <= steps; k++) {
+      const t = k / steps, p = [0, 1].map(j => .5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t
+        + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t) * UNIT);
+      if (last) along += hypot(p[0] - last[0], p[1] - last[1]);
+      last = p;
+      out.push([p[0], p[1], along]);
+    }
+  }
+  const total = along;
+  return out.map(([x, y, l], i) => {
+    const [px, py] = out[max(0, i - 1)], [qx, qy] = out[min(out.length - 1, i + 1)], length = hypot(qx - px, qy - py) || 1;
+    const stray = wander * (.34 * sin(l / 3.1 + phases[0]) + .11 * sin(l / 1.3 + phases[1]) + .03 * sin(l / .5 + phases[2]));
+    const t = l / total, end = smooth(0, ends[0], t) * smooth(1, 1 - ends[1], t);
+    const wave = .5 + .5 * sin(l / 4.1 + phases[3]) * sin(l / 9.7 + phases[4]);
+    return [x - stray * (qy - py) / length, y + stray * (qx - px) / length, end * (1 - broken * wave) * (.76 + .16 * sin(l / 2.7 + phases[5]) + .08 * sin(l / 1.1 + phases[2])),
+      (qx - px) / length, (qy - py) / length];
+  });
+}
+
+let drawn;
+const traced = () => drawn ??= (() => {
+  const next = random(11);
+  return anatomy().map(line => ({ ...line, path: trace(line, next) }));
+})();
+
+/**
+ * Height of the fully open creases in millimetres, as two square images over
+ * the window of the face. Rows run along V and columns along U.
+ */
+export function creaseHeights(size) {
+  const layers = [new Float32Array(size * size), new Float32Array(size * size)];
+  const texel = METRES * 1000 * WINDOW.size / size; // millimetres
+  const nearest = new Float32Array(size * size).fill(Infinity), share = new Float32Array(size * size);
+  for (const { layer, depth, width, path } of traced()) {
+    const reach = 4.6 * width, touched = [];
+    // Samples closer than a third of the half width add nothing.
+    const step = max(1, floor(width / 3 / .35));
+    for (let k = 0; k < path.length; k += step) {
+      const [x, y, strength] = path[k];
+      const [u, v] = uvAt(x / UNIT, y / UNIT), px = (u - WINDOW.u) / WINDOW.size * size - .5, py = (v - WINDOW.v) / WINDOW.size * size - .5;
+      const r = reach / texel;
+      for (let j = max(0, Math.ceil(py - r)); j <= min(size - 1, floor(py + r)); j++) {
+        for (let i = max(0, Math.ceil(px - r)); i <= min(size - 1, floor(px + r)); i++) {
+          const o = j * size + i, d = Math.sqrt((i - px) ** 2 + (j - py) ** 2) * texel;
+          if (d >= reach || d >= nearest[o]) continue;
+          if (nearest[o] === Infinity) touched.push(o);
+          nearest[o] = d;
+          share[o] = strength;
+        }
+      }
+    }
+    const out = layers[layer];
+    for (const o of touched) {
+      const x = nearest[o] / width;
+      // A narrow floor, steep walls, and skin that rounds up on both sides.
+      const wall = exp(-1.5 * x * x / (.35 + x)), shoulder = .42 * exp(-(((x - 2.1) / 1.05) ** 2)) * (1 - x / 4.6);
+      const h = depth * share[o] * (shoulder - wall);
+      out[o] = h < 0 ? min(out[o] > 0 ? h : out[o] + .35 * h, h) : out[o] < 0 ? out[o] + .5 * h : max(out[o], h);
+      nearest[o] = Infinity;
+    }
+  }
+  return layers;
+}
+
+function finish(texture) {
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 8;
+  texture.colorSpace = NoColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+const maps = new Map();
+
+/** Slopes and heights of both layers, shared by all figures of one quality. */
+export function creaseMaps(size = 1024) {
+  if (maps.has(size)) return maps.get(size);
+  const layers = creaseHeights(size), slopes = new Uint8Array(4 * size * size), heights = new Uint8Array(2 * size * size);
+  const texel = METRES * 1000 * WINDOW.size / size, code = x => Math.round(127.5 + 127.5 * max(-1, min(1, x)));
+  layers.forEach((h, layer) => {
+    for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+      const o = j * size + i, left = h[i ? o - 1 : o], right = h[i < size - 1 ? o + 1 : o], low = h[j ? o - size : o], high = h[j < size - 1 ? o + size : o];
+      slopes[4 * o + 2 * layer] = code((right - left) / (2 * texel * SLOPE));
+      slopes[4 * o + 2 * layer + 1] = code((high - low) / (2 * texel * SLOPE));
+      heights[2 * o + layer] = code(h[o] / DEEP);
+    }
+  });
+  const result = {
+    slopes: finish(new DataTexture(slopes, size, size, RGBAFormat)), heights: finish(new DataTexture(heights, size, size, RGFormat)),
+    // Multiply a coded slope with this to get metres per unit of UV.
+    gradient: SLOPE * METRES,
+  };
+  maps.set(size, result);
+  return result;
+}
+
+// Which way the creases of each layer open, on a coarse grid over the map. The
+// direction is stored at twice its angle, because a line has no sign.
+const GRID = 72, FIELD = { s: .3, top: 0, bottom: .86 };
+let field;
+function directions() {
+  if (field) return field;
+  field = new Float32Array(GRID * GRID * 4);
+  for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) {
+    const x = FIELD.s * (2 * i / (GRID - 1) - 1) * UNIT, y = (FIELD.top + (FIELD.bottom - FIELD.top) * j / (GRID - 1)) * UNIT, o = 4 * (j * GRID + i);
+    // Without a line nearby, layer 0 opens up and down and layer 1 sideways.
+    const sum = [-.02, 0, .02, 0];
+    for (const { layer, depth, path } of traced()) for (let k = 3; k < path.length; k += 7) {
+      const [px, py, strength, tx, ty] = path[k], d2 = (px - x) ** 2 + (py - y) ** 2;
+      if (d2 > 500) continue;
+      const w = depth * strength * exp(-d2 / 60);
+      // Across the line, at twice the angle.
+      sum[2 * layer] += w * (ty * ty - tx * tx);
+      sum[2 * layer + 1] += w * -2 * tx * ty;
+    }
+    field.set(sum, o);
+  }
+  return field;
+}
+
+/** Unit vectors on the map across the creases of both layers, `[s0, y0, s1, y1]`. */
+export function openingAt(u, v, out = [0, 1, 1, 0]) {
+  const [s, y] = chartAt(u, v), grid = directions();
+  const fx = min(GRID - 1.001, max(0, (s / FIELD.s + 1) / 2 * (GRID - 1))), fy = min(GRID - 1.001, max(0, (y - FIELD.top) / (FIELD.bottom - FIELD.top) * (GRID - 1)));
+  const i = floor(fx), j = floor(fy), a = fx - i, b = fy - j;
+  for (let layer = 0; layer < 2; layer++) {
+    const read = c => {
+      const at = (x, z) => grid[4 * (z * GRID + x) + 2 * layer + c];
+      return (1 - a) * (1 - b) * at(i, j) + a * (1 - b) * at(i + 1, j) + (1 - a) * b * at(i, j + 1) + a * b * at(i + 1, j + 1);
+    };
+    const angle = .5 * Math.atan2(read(1), read(0));
+    out[2 * layer] = cos(angle);
+    out[2 * layer + 1] = sin(angle);
+  }
+  return out;
+}
+
+// How far lines stand open on a relaxed face. A young face keeps the pleats of
+// the lips and a trace of the smile folds. Age leaves the others behind.
+export function lasting(s, y, age) {
+  const d = abs(s);
+  const lips = bell(y, .582, .03) * smooth(.075, .05, d);
+  const smile = smooth(.045, .06, d) * smooth(.125, .1, d) * smooth(.43, .47, y) * smooth(.63, .58, y);
+  const chin = bell(y, .646, .012) * smooth(.06, .04, d);
+  const socket = smooth(.06, .08, d) * smooth(.155, .135, d) * smooth(.36, .372, y) * smooth(.42, .4, y);
+  const outer = smooth(.15, .17, d) * smooth(.25, .22, d) * bell(y, .35, .06);
+  const front = smooth(.27, .24, y) * smooth(.09, .12, y);
+  const frown = smooth(.06, .03, d) * smooth(.21, .24, y) * smooth(.34, .32, y);
+  return [
+    min(1, .3 * chin + .13 * socket + .01 * front + age * (.34 * socket + .4 * outer + .3 * front + .25 * chin + .08)),
+    min(1, .6 * lips + .13 * smile + .015 * frown + age * (.36 * smile + .26 * frown + .4 * lips + .1)),
+  ];
+}

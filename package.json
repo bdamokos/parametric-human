@@ -25,6 +25,7 @@
     "./solvers/facial-expression": "./src/solvers/facial-expression.mjs",
     "./solvers/articulation": "./src/solvers/articulation.mjs",
     "./solvers/breathing": "./src/solvers/breathing.mjs",
+    "./solvers/blood-flow": "./src/solvers/blood-flow.mjs",
     "./solvers/soft-tissue": "./src/solvers/soft-tissue.mjs",
     "./solvers/hair-physics": "./src/solvers/hair-physics.mjs",
     "./solvers/channel-mixer": "./src/solvers/channel-mixer.mjs",
