@@ -191,7 +191,7 @@ for (const file of folder ? await readdir(folder) : []) {
 
 // Lips, lids and breath write to one skin. Keep the copy that Three.js would
 // hold on the graphics card and compare it with what was solved.
-for (const file of ['female_base.glb', 'male_base.glb']) {
+for (const file of folder ? ['female_base.glb', 'male_base.glb'] : []) {
   test(file + ' sends every moved part of the skin to the renderer', async t => {
     const human = assembleHuman(await loadHuman(join(folder, file)), { quality: 'studio' });
     t.after(() => human.dispose());
