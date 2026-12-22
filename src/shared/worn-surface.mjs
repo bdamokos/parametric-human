@@ -8,7 +8,7 @@ const soft = /^Accessory_(?:knit_scarf|neckerchief|beanie|baseball_cap|bucket_ha
 const strap = /^Accessory_(?:backpack|crossbody_bag|messenger_bag|document_bag)_.*strap/;
 
 // What a hand meets there. Cloth and skin give, hard things do not, and hair
-// only gets in the way of the eye. A bag strap gives way until it lies flat.
+// lies flat under the hand. A bag strap gives way until it lies flat.
 export function kindOf({ material: { name = '' } }) {
   if (name === 'Human_skin') return 'skin';
   if (name === 'Human_eyes') return 'hard';
@@ -176,6 +176,9 @@ function region(r, kind, { centre, radius, skip, axes }) {
     const ox = gx - t * d.x, oy = gy - t * d.y, oz = gz - t * d.z;
     if (normals[3 * f] * ox + normals[3 * f + 1] * oy + normals[3 * f + 2] * oz < -.25 * Math.hypot(ox, oy, oz)) keep[f] = 0;
   }
+  const used = [...new Set(faces.filter((_, k) => keep[Math.floor(k / 3)]))];
+  const part = { kind, mesh, points, faces: Uint32Array.from(faces), normals, keep, vertices: Uint32Array.from(used) };
+  if (kind === 'hair') return part;
   // Edges that only one face uses. Vertices split by a seam in the texture
   // count as one.
   const weld = new Map(), id = new Map(), edges = new Map();
@@ -209,8 +212,7 @@ function region(r, kind, { centre, radius, skip, axes }) {
       else cells.set(at, [f]);
     }
   }
-  const used = [...new Set(faces.filter((_, k) => keep[Math.floor(k / 3)]))];
-  return { kind, mesh, points, faces: Uint32Array.from(faces), normals, keep, open, cells, vertices: Uint32Array.from(used), seen: new Uint32Array(count), stamp: 0 };
+  return { ...part, open, cells, seen: new Uint32Array(count), stamp: 0 };
 }
 
 // The nearest face of one region: signed gap (negative inside), the point and

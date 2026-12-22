@@ -1,5 +1,5 @@
-// Skin and soft cloth give way under a hand. A dent is found once per contact,
-// as offsets of a few hundred points. Drawing it only adds them.
+// Skin and soft cloth give way under a hand, and hair lies flat. A dent is found
+// once per contact, as offsets of the points around it. Drawing it only adds them.
 import { Matrix4, Vector3 } from 'three';
 import { releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
 import { found, nearest } from '../shared/worn-surface.mjs';
@@ -59,7 +59,71 @@ export function dentOf(meshes, skin, parts, at, most) {
     if (part.kind === 'strap') for (const n of way.values()) n.copy(parts.out);
     out.push({ mesh: meshes.indexOf(part.mesh), ids, offsets: ids.flatMap(i => way.get(i).normalize().multiplyScalar(-share.get(i)).toArray().map(x => Math.round(x * 1e6) / 1e6)) });
   }
+  if (parts.out) for (const part of parts) if (part.kind === 'hair') {
+    const flat = flatten(skin, part, at, parts.out, parts.find(({ kind }) => kind === 'skin'));
+    if (flat) out.push({ mesh: meshes.indexOf(part.mesh), ...flat });
+  }
   return out;
+}
+
+// Hair on its way out of the body, along `out`, ends below the hand. Around the
+// hand it comes up again at a slope, and stays on the skin. Hair that hangs well
+// in front stays there.
+const CELL = .002, REACH = 14, SLOPE = 1.1;
+function flatten({ posed, faces, count }, { points, vertices }, { p, q }, out, body) {
+  const side = new Vector3(Math.abs(out.x) < .7 ? 1 : 0, Math.abs(out.x) < .7 ? 0 : 1, 0).cross(out).normalize(), up = out.clone().cross(side);
+  const v = new Vector3(), hand = new Float64Array(3 * count), box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < count; i++) {
+    v.fromArray(posed, 3 * i).applyQuaternion(q).add(p);
+    hand.set([v.dot(side) / CELL, v.dot(up) / CELL, v.dot(out)], 3 * i);
+    for (const k of [0, 1]) {
+      box[k] = Math.min(box[k], hand[3 * i + k]);
+      box[2 + k] = Math.max(box[2 + k], hand[3 * i + k]);
+    }
+  }
+  const x0 = Math.floor(box[0]) - REACH, y0 = Math.floor(box[1]) - REACH, wide = Math.ceil(box[2]) + REACH + 1 - x0, tall = Math.ceil(box[3]) + REACH + 1 - y0;
+  const near = [];
+  for (const i of vertices) {
+    v.fromArray(points, 3 * i);
+    const x = Math.round(v.dot(side) / CELL) - x0, y = Math.round(v.dot(up) / CELL) - y0;
+    if (x >= 0 && y >= 0 && x < wide && y < tall) near.push([i, x + wide * y, v.dot(out)]);
+  }
+  if (!near.length) return null;
+  // Heights along `out`, on a grid. Points come as columns and height.
+  const draw = (P, a, b, c, visit) => {
+    const A = 3 * a, B = 3 * b, C = 3 * c, n = Math.max(1, Math.ceil(1.5 * Math.max(Math.hypot(P[A] - P[B], P[A + 1] - P[B + 1]), Math.hypot(P[A] - P[C], P[A + 1] - P[C + 1]), Math.hypot(P[B] - P[C], P[B + 1] - P[C + 1]))));
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
+      const s = i / n, t = j / n, r = 1 - s - t, x = Math.round(r * P[A] + s * P[B] + t * P[C]) - x0, y = Math.round(r * P[A + 1] + s * P[B + 1] + t * P[C + 1]) - y0;
+      if (x >= 0 && y >= 0 && x < wide && y < tall) visit(x + wide * y, r * P[A + 2] + s * P[B + 2] + t * P[C + 2]);
+    }
+  };
+  const under = new Float64Array(wide * tall).fill(Infinity), floor = new Float64Array(wide * tall).fill(-Infinity), covered = new Uint8Array(wide * tall);
+  for (const [a, b, c] of faces) draw(hand, a, b, c, (cell, h) => { under[cell] = Math.min(under[cell], h); covered[cell] = 1; });
+  if (body) {
+    const P = new Float64Array(body.points.length), { normals: N } = body;
+    for (const i of body.vertices) P.set([v.fromArray(body.points, 3 * i).dot(side) / CELL, v.dot(up) / CELL, v.dot(out)], 3 * i);
+    for (let f = 0; f < body.keep.length; f++) {
+      if (body.keep[f] && N[3 * f] * out.x + N[3 * f + 1] * out.y + N[3 * f + 2] * out.z > 0) draw(P, body.faces[3 * f], body.faces[3 * f + 1], body.faces[3 * f + 2], (cell, h) => { floor[cell] = Math.max(floor[cell], h); });
+    }
+  }
+  // Two sweeps carry the slope outwards.
+  const step = SLOPE * CELL, pull = (i, j, d) => { if (under[j] + d < under[i]) under[i] = under[j] + d; };
+  for (let y = 0; y < tall; y++) for (let x = 0; x < wide; x++) {
+    const i = x + wide * y;
+    if (x) pull(i, i - 1, step);
+    if (y) { pull(i, i - wide, step); if (x) pull(i, i - wide - 1, 1.414 * step); if (x < wide - 1) pull(i, i - wide + 1, 1.414 * step); }
+  }
+  for (let y = tall - 1; y >= 0; y--) for (let x = wide - 1; x >= 0; x--) {
+    const i = x + wide * y;
+    if (x < wide - 1) pull(i, i + 1, step);
+    if (y < tall - 1) { pull(i, i + wide, step); if (x) pull(i, i + wide - 1, 1.414 * step); if (x < wide - 1) pull(i, i + wide + 1, 1.414 * step); }
+  }
+  const ids = [], push = [];
+  for (const [i, cell, h] of near) {
+    const deep = h - Math.max(under[cell], covered[cell] ? -Infinity : floor[cell] + .001) + .0005, tenths = Math.round(1e4 * deep * Math.max(0, Math.min(1, (.09 - deep) / .04)));
+    if (tenths > 2) { ids.push(i); push.push(tenths); }
+  }
+  return ids.length ? { ids, push, out: out.toArray() } : null;
 }
 
 // Draws dents on the meshes of a posed figure and takes them back.
@@ -90,8 +154,9 @@ export function createDents(figure) {
     let plan = plans.get(part);
     if (plan?.geometry === state.geometry) return plan;
     const { index, attributes: { position, skinIndex, skinWeight } } = state.geometry, ids = part.ids.filter(i => i < position.count), place = new Map(ids.map((i, k) => [i, k]));
-    const corners = [], faces = [];
-    for (let f = 0; f < index.count; f += 3) {
+    const corners = [], faces = [], offsets = part.offsets ?? part.push.flatMap(tenths => part.out.map(x => -1e-4 * tenths * x));
+    // Flat hair keeps its shading.
+    if (!part.push) for (let f = 0; f < index.count; f += 3) {
       const own = [0, 1, 2].map(k => place.get(index.getX(f + k)) ?? -1);
       if (own.every(k => k < 0)) continue;
       corners.push(...own);
@@ -102,7 +167,7 @@ export function createDents(figure) {
       joints[4 * k + j] = skinIndex.getComponent(i, j);
       weights[4 * k + j] = skinWeight.getComponent(i, j);
     } });
-    plan = { geometry: state.geometry, ids: Int32Array.from(ids), offsets: Float32Array.from(part.offsets), corners: Int32Array.from(corners), faces: Int32Array.from(faces), joints, weights, before: new Float64Array(3 * ids.length), after: new Float64Array(3 * ids.length) };
+    plan = { geometry: state.geometry, ids: Int32Array.from(ids), offsets: Float32Array.from(offsets), corners: Int32Array.from(corners), faces: Int32Array.from(faces), joints, weights, before: new Float64Array(3 * ids.length), after: new Float64Array(3 * ids.length) };
     plans.set(part, plan);
     return plan;
   }
@@ -154,6 +219,8 @@ export function createDents(figure) {
       P[i + 1] += dy / size;
       P[i + 2] += dz / size;
     }
+    position.needsUpdate = true;
+    if (part.push) return;
     // Turn the normals with the faces: add what the faces gain.
     gather(plan, P, after);
     for (let k = 0; k < ids.length; k++) {
@@ -164,7 +231,7 @@ export function createDents(figure) {
       N[i + 1] = y / l;
       N[i + 2] = z / l;
     }
-    position.needsUpdate = normal.needsUpdate = true;
+    normal.needsUpdate = true;
   }
 
   function draw(hands = {}) {

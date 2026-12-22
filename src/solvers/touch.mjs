@@ -593,6 +593,11 @@ export function createTouch(figure) {
               n.addScaledVector(normal, -sense * gap);
             });
           }
+          // Fingers of two hands face every way. The hands themselves pass side by side.
+          if (!rider && depth > .003) {
+            const [mine, theirs] = [side, other].map(s => bones['middle_01_' + s].getWorldPosition(v()).applyMatrix4(reader.space('spine_03')));
+            if (mine.distanceTo(theirs) < .16) n.normalize().add(mine.sub(theirs).normalize());
+          }
           // Give up where a push does not help, such as inside a sleeve's hem.
           if (depth < .003 || !n.lengthSq() || depth > .8 * (seen.get(j) ?? Infinity)) continue;
           seen.set(j, depth);
