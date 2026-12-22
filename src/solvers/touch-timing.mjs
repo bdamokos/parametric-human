@@ -16,6 +16,18 @@ export function spread(path, loop = false, step = .006) {
   return points;
 }
 
+// A way round the body: offsets at even steps between setting out and arriving,
+// zero at both ends, with a smooth line through them.
+export const STEPS = 7;
+export function detourAt(nodes, u) {
+  const x = u * (STEPS + 1), i = Math.min(STEPS, Math.floor(x)), t = x - i, at = k => nodes[k - 1] ?? [0, 0, 0];
+  const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+  return b.map((_, k) => {
+    const m = .5 * (c[k] - a[k]), n = .5 * (d[k] - b[k]), s = c[k] - b[k];
+    return b[k] + t * (m + t * (3 * s - 2 * m - n + t * (m + n - 2 * s)));
+  });
+}
+
 export function timing({ path, start = 0, reach = .8, hold, leave = .7, cycles = 2, period = .5, loop = false }) {
   const stroke = path ? cycles * period : 0, still = hold ?? (path ? 0 : 1), contact = start + reach, release = contact + stroke + still;
   // Back and forth ends where it began, a loop runs round.
@@ -25,7 +37,7 @@ export function timing({ path, start = 0, reach = .8, hold, leave = .7, cycles =
   };
   return {
     start, reach, contact, release, end: release + leave,
-    sample({ keys, up, open, lift, swing }, t) {
+    sample({ keys, up, open, lift, detour }, t) {
       if (t <= start || t >= release + leave) return null;
       const out = t < contact ? (t - start) / reach : t > release ? 1 - (t - release) / leave : 1;
       const x = path ? along(t) * (keys.length - 1) : 0, i = Math.min(keys.length - 1, Math.floor(x)), next = keys[Math.min(keys.length - 1, i + 1)], u = x - i;
@@ -36,10 +48,8 @@ export function timing({ path, start = 0, reach = .8, hold, leave = .7, cycles =
       position = position.map((p, k) => p + height * lift * up[k]);
       if (height) digits = mix(digits, open, height);
       const spec = { ...key, position, quaternion: turn(key.quaternion, next.quaternion, u), digits, weight };
-      if (swing && weight < 1) {
-        const share = 4 * weight * (1 - weight) * swing;
-        spec.swing = [0, 0, share];
-      }
+      const way = out < 1 && detour?.[t < contact ? 0 : 1];
+      if (way) spec.swing = detourAt(way, out);
       return spec;
     },
   };

@@ -45,13 +45,15 @@ const torso = {
 };
 const lower = {
   belly: { bone: 'spine_01', find: ({ pelvis, chest }) => [[0, between(pelvis.y, chest.y, .55), chest.z], forward] },
-  hip: { bone: 'pelvis', sided: true, find: ({ pelvis }, s) => [[0, pelvis.y + .03, pelvis.z], [s, 0, .25]] },
+  hip: { bone: 'pelvis', sided: true, along: [0, -1, .4], find: ({ pelvis }, s) => [[0, pelvis.y + .03, pelvis.z], [s, 0, .25]] },
 };
 const throat = { front: ({ neck, head }) => [between(neck.y, head.y, -.05), between(neck.y, head.y, -.4)] };
-const nape = { find: ({ neck, head }) => [[0, between(neck.y, head.y, .5), between(neck.z, head.z, .5)], [0, 0, -1]] };
+const nape = { along: [-1, .1, 0], find: ({ neck, head }) => [[0, between(neck.y, head.y, .5), between(neck.z, head.z, .5)], [0, 0, -1]] };
 
 // Limbs: a share of the way along a bone, and a side to look at from there.
-const limb = (from, to, share, [x, y, z]) => ({ bone: from, sided: true, limb: { from, to, share, out: [x, y, z] } });
+const limb = (from, to, share, [x, y, z], more) => ({ bone: from, sided: true, ...more, limb: { from, to, share, out: [x, y, z] } });
+// A hand cannot touch its own arm.
+const other = { other: true };
 export const PLACES = {
   ...Object.fromEntries(Object.entries(face).map(([name, place]) => [name, { bone: 'head', ...place }])),
   ...Object.fromEntries(Object.entries(torso).map(([name, place]) => [name, { bone: 'spine_03', ...place }])),
@@ -59,23 +61,24 @@ export const PLACES = {
   throat: { bone: 'neck_01', ...throat },
   nape: { bone: 'neck_01', ...nape },
   shoulder: limb('upperarm', 'lowerarm', .06, [1, .45, .15]),
-  upperarm: limb('upperarm', 'lowerarm', .5, [1, 0, .3]),
-  biceps: limb('upperarm', 'lowerarm', .68, [.25, 0, 1]),
-  elbow: limb('lowerarm', 'hand', 0, [.3, 0, -1]),
-  wrist: limb('lowerarm', 'hand', .96, [1, 0, -.2]),
-  forearm: limb('lowerarm', 'hand', .5, [.6, 0, 1]),
-  thigh: limb('thigh', 'calf', .5, [0, 0, 1]),
-  knee: limb('calf', 'foot', 0, [0, 0, 1]),
+  upperarm: limb('upperarm', 'lowerarm', .5, [1, 0, .3], other),
+  biceps: limb('upperarm', 'lowerarm', .68, [.25, 0, 1], other),
+  elbow: limb('lowerarm', 'hand', 0, [.3, 0, -1], other),
+  wrist: limb('lowerarm', 'hand', .96, [1, 0, -.2], other),
+  forearm: limb('lowerarm', 'hand', .5, [.6, 0, 1], other),
+  thigh: limb('thigh', 'calf', .5, [0, 0, 1], { along: [-.2, 0, 1] }),
+  knee: limb('calf', 'foot', 0, [0, 0, 1], { along: [-.2, -.5, 1] }),
 };
 
 export const PLACE_NAMES = Object.keys(PLACES);
 
 // 'temple_l' is on the figure's left. Without a side, a paired place is on the
-// side of the hand that touches it.
+// side of the hand that touches it, and a place on the arm on the other side.
+// `along` is where the fingers point there, if the way to touch leaves it open.
 export function readPlace(name, side) {
   const [, base, own] = /^(.*?)(?:_([lr]))?$/.exec(name), place = PLACES[base];
   if (!place || own && !place.sided) throw new RangeError('Unknown place on the body ' + name);
-  const s = place.sided ? own ?? side : null;
+  const s = place.sided ? own ?? (place.other ? side === 'l' ? 'r' : 'l' : side) : null;
   return { ...place, name: s ? base + '_' + s : base, side: s, bone: place.limb ? place.bone + '_' + s : place.bone };
 }
 

@@ -148,9 +148,16 @@ function mixHand(below, above, w) {
   if (!above) return below && { ...below, weight: below.weight * (1 - w) };
   const top = { ...above, weight: above.weight ?? 1 };
   if (!below) return { ...top, weight: top.weight * w };
+  // Touches on different places have no way between them in one frame. The arm
+  // goes from one to the other joint by joint.
+  const near = (a, b) => Math.hypot(...a.map((x, i) => x - b[i])) < .06;
+  if ((below.digits || top.digits) && !(below.digits && top.digits && below.frame === top.frame && near(below.position, top.position))) {
+    return { ...top, weight: top.weight * w, under: below };
+  }
   const weight = mixShare(below.weight, top.weight, w), u = weight > 0 ? Math.min(1, w * top.weight / weight) : 1;
   const out = { ...(u < .5 ? below : top), weight, position: mixPoints(list(below.position), list(top.position), u) };
   if (below.quaternion && top.quaternion) out.quaternion = mixTurns(list(below.quaternion), list(top.quaternion), u);
+  if (top.digits) out.digits = mixPoints(below.digits, top.digits, u);
   for (const key of ['palmNormal', 'fingerDir', 'elbowPole']) {
     if (below[key] && top[key]) out[key] = mixPoints(list(below[key]), list(top[key]), u);
   }

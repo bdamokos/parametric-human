@@ -10,7 +10,7 @@ const pads = (weight, ...digits) => digits.flatMap(digit => [{ patch: digit + '.
 
 export const GRIPS = {
   // One fingertip, the others half closed behind it.
-  index: { patch: 'index.tip', axis: link('index'), along: [0, .5, -1], room: .008, press: .0012,
+  index: { patch: 'index.tip', axis: link('index'), along: [0, .5, -1], room: .0095, press: .0012,
     angles: { index: finger(38, 28, 14, 0), middle: finger(48, 52, 28, 0), ring: finger(52, 58, 32, -3), pinky: finger(52, 56, 30, -8), thumb: { abduct: 10, flex: 6, roll: 8, mcp: 14, ip: 18 } } },
   // The pads of index and middle finger side by side.
   fingers: { patch: 'middle.tip', axis: link('middle'), along: [0, .6, -.8], room: .009, press: .0012, lie: [{ patch: 'index.tip', weight: 1.5 }, { patch: 'ring.tip', weight: .4 }],
