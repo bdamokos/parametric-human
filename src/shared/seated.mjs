@@ -23,7 +23,7 @@ const apart = 5;
 // pair of legs in the frame of the pelvis. It moves no bone of the figure.
 function legsOf({ skeleton, bones }) {
   const at = name => new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(bones[name])].clone().invert());
-  const rest = Object.fromEntries(['pelvis', 'spine_01', ...sides.flatMap(s => ['thigh_', 'calf_', 'foot_'].map(n => n + s))].map(name => [name, at(name)]));
+  const rest = Object.fromEntries(['pelvis', 'spine_01', ...sides.flatMap(s => ['thigh_', 'calf_', 'foot_', 'ball_'].map(n => n + s))].map(name => [name, at(name)]));
   const about = (q, from, to = from) => new Matrix4().compose(to, q, ONE).multiply(new Matrix4().makeTranslation(-from.x, -from.y, -from.z));
   const along = (a, b) => b.clone().sub(a).normalize(), turn = degrees => new Quaternion().setFromAxisAngle(X, degToRad(degrees));
   const straighten = Object.fromEntries(sides.map(s => [s, [['thigh_', 'calf_'], ['calf_', 'foot_']]
@@ -36,7 +36,7 @@ function legsOf({ skeleton, bones }) {
       const swing = new Quaternion().setFromAxisAngle(new Vector3(0, 0, i ? -1 : 1), degToRad(abduct)).multiply(turn(-raise));
       const upper = swing.clone().multiply(straighten[s][0]), lower = swing.clone().multiply(turn(flex)).multiply(straighten[s][1]);
       const thigh = out['thigh_' + s] = about(upper, hip), a = along(hip, knee), b = along(knee, ankle);
-      out['calf_' + s] = about(lower, knee, knee.clone().applyMatrix4(thigh));
+      out['calf_' + s] = out['foot_' + s] = about(lower, knee, knee.clone().applyMatrix4(thigh));
       out['thigh_half_' + s] = about(half(a, a.clone().applyQuaternion(upper)), hip);
       out['calf_half_' + s] = thigh.clone().multiply(about(half(b, b.clone().applyQuaternion(lower).applyQuaternion(upper.clone().invert())), knee));
     });
@@ -51,7 +51,7 @@ function legsOf({ skeleton, bones }) {
   return { rest, frames, joints };
 }
 
-// The hips and the legs as tubes: how far the clothes beneath reach from each
+// The hips, the legs and the feet as tubes: how far the clothes beneath reach from each
 // bone, by turn and by height. Cloth is pushed straight out of a tube, which
 // is defined however deep it starts.
 const turns = 48, step = .012;
@@ -60,11 +60,11 @@ function quarter(u, v) {
   const q = u / (Math.abs(u) + Math.abs(v) + 1e-12);
   return v < 0 ? 2 - q : q < 0 ? 4 + q : q;
 }
-function tubesOf(rest, points, weights, set, plain, { pad = 0, over } = {}) {
+function tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over } = {}) {
   const tubes = [], p = new Vector3();
   function tube(name, a, b, before, after, caps) {
     const axis = b.clone().sub(a), length = axis.length(), knee = name.startsWith('calf_half');
-    const limb = limbs.indexOf(name), leg = ['thigh_', 'calf_'].map(n => limbs.indexOf(n + name.at(-1)));
+    const foot = name === 'foot_l' ? 1 : name === 'foot_r' ? -1 : 0, limb = limbs.indexOf(name), leg = ['thigh_', 'calf_'].map(n => limbs.indexOf(n + name.at(-1)));
     axis.normalize();
     const side = (knee ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0)).addScaledVector(axis, knee ? -axis.y : -axis.x).normalize(), front = new Vector3().crossVectors(axis, side);
     const rows = Math.ceil((length + before + after) / step) + 1, reach = new Float64Array(rows * turns);
@@ -72,7 +72,7 @@ function tubesOf(rest, points, weights, set, plain, { pad = 0, over } = {}) {
     const [o, x, y, z] = [a.clone(), side.clone(), axis.clone(), front.clone()];
     if (set) { o.applyMatrix4(set[name]); for (const d of [x, y, z]) d.transformDirection(set[name]); }
     for (let i = 0; i < points.length / 3; i++) {
-      const own = weights[limbs.length * i + limb], both = name === 'pelvis' ? own : weights[limbs.length * i + leg[0]] + weights[limbs.length * i + leg[1]];
+      const own = foot ? foot * feet[i] : weights[limbs.length * i + limb], both = foot || name === 'pelvis' ? own : weights[limbs.length * i + leg[0]] + weights[limbs.length * i + leg[1]];
       if (!(both > (set ? .5 : .35))) continue;
       p.fromArray(points, 3 * i).sub(o);
       const t = Math.round((p.dot(y) + before) / step);
@@ -151,6 +151,7 @@ function tubesOf(rest, points, weights, set, plain, { pad = 0, over } = {}) {
   for (const s of sides) {
     tube('thigh_' + s, rest['thigh_' + s], rest['calf_' + s], .02, 0, [.055, .03]);
     tube('calf_' + s, rest['calf_' + s], rest['foot_' + s], 0, .02, [.045, .055]);
+    tube('foot_' + s, rest['foot_' + s], rest['ball_' + s], .04, .08, [.03, .02]);
     // A bent knee fills the corner between its limbs. A tube lying across it
     // covers that corner.
     if (set) tube('calf_half_' + s, rest['calf_' + s].clone().setX(rest['calf_' + s].x - .06), rest['calf_' + s].clone().setX(rest['calf_' + s].x + .06), 0, 0, [.02, .02]);
@@ -371,7 +372,7 @@ function* drape({ ring, pattern, free, skin, slide, lead, wefts, apartness, link
 }
 
 export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => false, give = 1, stiff = .3, pad = 0 }, beneath, over) {
-  const { rest, frames, joints } = legsOf(figure), tubes = tubesOf(rest, beneath.points, beneath.weights);
+  const { rest, frames, joints } = legsOf(figure), tubes = tubesOf(rest, beneath);
   const hip = rest.thigh_l, knee = rest.calf_l;
   function clothOf({ cols, rows, pattern, free, parted }) {
     const size = pattern.length / 3, all = [...Array(size).keys()];
@@ -442,7 +443,7 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
   function* solve(at) {
     const [raise, flex, lean] = at;
     if (raise === knots.raise[0]) return {};
-    const set = frames(raise, flex), tilt = degToRad(lean), pose = joints(set), bent = tubesOf(rest, beneath.pose(pose, raise, flex), beneath.weights, set, tubes, { pad, over: over?.(at, pose) });
+    const set = frames(raise, flex), tilt = degToRad(lean), pose = joints(set), bent = tubesOf(rest, { ...beneath, points: beneath.pose(pose, raise, flex) }, set, tubes, { pad, over: over?.(at, pose) });
     const scene = { gravity: [0, -Math.cos(tilt), Math.sin(tilt)], ahead: [0, Math.cos(degToRad(raise)) * -1, Math.sin(degToRad(raise))], seat: seatFor(bent, set, raise, flex, lean) };
     const travelled = yield* drape(coarse, tubes, bent, frames, at, scene);
     const shape = yield* drape(cloth, tubes, bent, frames, at, scene, refine(travelled));

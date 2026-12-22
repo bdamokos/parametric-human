@@ -19,6 +19,7 @@ const clear = .012;
 const swing = .005;
 // Pressed over a lap, cloth takes up a little more.
 const lie = .0015;
+const chord = .005;
 // On the lap what is up to the thin measure behind the face keeps its spacing,
 // and the rest is pressed flat. An upper front clears the one beneath by the
 // tight measure.
@@ -476,10 +477,13 @@ function limbsOf({ parts, points }, cut, { bones }) {
     return [[limbs.includes(name) ? name : 'pelvis', 1]];
   });
   const rest = new Float64Array(points.length), weights = new Float64Array(limbs.length * points.length / 3);
+  // How much belongs to the left foot, or below zero to the right one.
+  const feet = new Float64Array(points.length / 3), foot = bones.map(({ name }) => /^(foot|toe|ball)/.test(name) ? name.endsWith('l') ? 1 : -1 : 0);
   for (const { mesh, ids, at } of parts) {
     const { skinIndex, skinWeight } = mesh.geometry.attributes, pattern = cut.get(mesh);
     ids.forEach((i, v) => {
       for (let a = 0; a < 3; a++) rest[at + 3 * v + a] = pattern[3 * i + a];
+      for (let j = 0; j < 4; j++) feet[at / 3 + v] += foot[skinIndex.getComponent(i, j)] * skinWeight.getComponent(i, j);
       for (let j = 0; j < 4; j++) for (const [name, w] of shares[skinIndex.getComponent(i, j)]) {
         weights[limbs.length * (at / 3 + v) + limbs.indexOf(name)] += w * skinWeight.getComponent(i, j);
       }
@@ -491,7 +495,7 @@ function limbsOf({ parts, points }, cut, { bones }) {
     for (const { mesh, ids, at } of parts) posePoints(mesh, ids, joints, out, at, lapShapes.get(mesh)?.(raise, flex, joints) ?? cut.get(mesh));
     return out;
   };
-  return { points: rest, weights, pose };
+  return { points: rest, weights, feet, pose };
 }
 
 // How much longer the folds of a skirt are than the net drawn over them.
@@ -553,7 +557,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   // detail lies as the fine one does.
   const lap = fine?.lap ?? seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, give: skirt ? (skirt.data.tails.length ? 1.14 : 1.05) * fullness(skirt.data.cloth, cols) : 1.04, pad: beneathSkirt ? outside === 'outerwear' ? .014 : .004 : 0, stiff: outside === 'outerwear' && !skirt ? .8 : .3,
     parted: j => closed && Math.hypot(...[0, 1, 2].map(a => pattern[3 * (j % cols === cols - 1 ? j + 1 - cols : j + 1) + a] - pattern[3 * j + a])) > .045 },
-  limbsOf(innerSurface([...new Set([...worn, ...figure.lod[level].filter(isSkin)])], cloth.bottom - .46, belt + blend[1], cut, isArm, true), cut, skeleton), above?.over);
+  limbsOf(innerSurface([...new Set([...worn, ...figure.lod[level].filter(m => isSkin(m) || m.material.name === 'Garment_feet')])], cloth.bottom - .46, belt + blend[1], cut, isArm, true), cut, skeleton), above?.over);
   // Both nets have the same columns, and their rows divide the same lengths.
   function onto(shape) {
     if (!shape || lap.rows === cloth.rows) return shape;
@@ -961,6 +965,8 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     from.set(facings);
     now.set(shape);
     normals(now, facing);
+    // The long stitches of the coarse level cut across the round of a knee.
+    if (level) for (let k = 0; k < now.length; k++) now[k] += chord * free[k / 3 | 0] * facing[k];
     rotate();
     const turnedTo = frames(now, facing);
     for (let j = 0; j < size; j++) for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
