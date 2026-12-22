@@ -138,34 +138,60 @@ export function seatBottom(skeleton, seat, forward, length) {
   return low;
 }
 
+// Spots all over the clothes, close enough together to stand for them in a
+// relief: one on a small triangle, more on a large one, and one of several that
+// lie side by side.
+const pitch = .008, wide = 2 * Math.ceil(.52 / pitch), outside = -1e3, far = .3, apart = .008;
+function spotsOf(body) {
+  const taken = new Set(), a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3(), cell = v => Math.floor(v / apart) & 1023;
+  return body.map(({ points, faces }) => {
+    const corners = [], shares = [];
+    for (let t = 0; t < faces.length; t += 3) {
+      const ids = [3 * faces[t], 3 * faces[t + 1], 3 * faces[t + 2]];
+      [a, b, c].forEach((p, k) => p.fromArray(points, ids[k]));
+      const cuts = Math.min(8, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / (2 * apart)));
+      n.subVectors(b, a).cross(c.clone().sub(a));
+      const facing = [n.x, n.y, n.z].reduce((most, v, k, all) => Math.abs(v) > Math.abs(all[most]) ? k : most, 0), side = 2 * facing + (n.getComponent(facing) > 0);
+      for (let i = 0; i < cuts; i++) for (let j = 0; j < 2 * (cuts - i) - 1; j++) {
+        // The middle of each of the triangles it divides into.
+        const down = j % 2, u = (i + (1 + down) / 3) / cuts, v = ((j - down) / 2 + (1 + down) / 3) / cuts, w = 1 - u - v;
+        const x = u * a.x + v * b.x + w * c.x, y = u * a.y + v * b.y + w * c.y, z = u * a.z + v * b.z + w * c.z;
+        const key = ((cell(x) * 1024 + cell(y)) * 1024 + cell(z)) * 6 + side;
+        if (taken.has(key)) continue;
+        taken.add(key);
+        corners.push(...ids);
+        shares.push(u, v, w);
+      }
+    }
+    return { points, corners: Uint32Array.from(corners), shares: Float64Array.from(shares), at: new Float64Array(2 * corners.length) };
+  });
+}
+// Where they are now, and which way the cloth faces there.
+function placeSpots(spots) {
+  for (const { points: p, corners, shares, at } of spots) for (let k = 0, o = 0; k < corners.length; k += 3, o += 6) {
+    const i = corners[k], j = corners[k + 1], l = corners[k + 2], u = shares[k], v = shares[k + 1], w = shares[k + 2];
+    const x = p[i], y = p[i + 1], z = p[i + 2], ax = p[j] - x, ay = p[j + 1] - y, az = p[j + 2] - z, bx = p[l] - x, by = p[l + 1] - y, bz = p[l + 2] - z;
+    at[o] = x + v * ax + w * bx; at[o + 1] = y + v * ay + w * by; at[o + 2] = z + v * az + w * bz;
+    at[o + 3] = ay * bz - az * by; at[o + 4] = az * bx - ax * bz; at[o + 5] = ax * by - ay * bx;
+  }
+}
+
 // The clothes as a relief: how far they reach along one way out, by the place
 // across it. A cell takes the most of those beside it, so the edge of a relief
 // lies a little outside the cloth, where another way out is the shorter one.
-const pitch = .008, wide = 2 * Math.ceil(.52 / pitch), outside = -1e3, far = .3;
-function reliefOf(body, middle, [way, u, v], beside) {
+function reliefOf(spots, middle, [way, u, v], beside) {
   const field = beside.fill(outside), half = wide / 2, w = way.dot(middle), a0 = u.dot(middle) / pitch - half, b0 = v.dot(middle) / pitch - half;
-  for (const { points: p, faces, flat } of body) {
-    for (let i = 0; i < p.length; i += 3) {
-      flat[i] = (p[i] * u.x + p[i + 1] * u.y + p[i + 2] * u.z) / pitch - a0;
-      flat[i + 1] = (p[i] * v.x + p[i + 1] * v.y + p[i + 2] * v.z) / pitch - b0;
-      flat[i + 2] = p[i] * way.x + p[i + 1] * way.y + p[i + 2] * way.z - w;
-    }
-    for (let t = 0; t < faces.length; t += 3) {
-      const i = 3 * faces[t], j = 3 * faces[t + 1], k = 3 * faces[t + 2];
-      const x = flat[i], y = flat[i + 1], ax = flat[j] - x, ay = flat[j + 1] - y, bx = flat[k] - x, by = flat[k + 1] - y, area = ax * by - ay * bx;
-      // The back of the cloth is no way out.
-      if (area <= 1e-9) continue;
-      const x0 = Math.max(0, Math.ceil(x + Math.min(0, ax, bx))), x1 = Math.min(wide - 1, Math.floor(x + Math.max(0, ax, bx)));
-      const y0 = Math.max(0, Math.ceil(y + Math.min(0, ay, by))), y1 = Math.min(wide - 1, Math.floor(y + Math.max(0, ay, by)));
-      if (x0 > x1 || y0 > y1) continue;
-      const z = flat[i + 2], az = (flat[j + 2] - z) / area, bz = (flat[k + 2] - z) / area;
-      for (let n = y0; n <= y1; n++) for (let m = x0; m <= x1; m++) {
-        const g = (m - x) * by - (n - y) * bx, h = ax * (n - y) - ay * (m - x);
-        if (g < -1e-9 || h < -1e-9 || g + h > area + 1e-9) continue;
-        const height = z + g * az + h * bz, at = n * wide + m;
-        if (height > field[at]) field[at] = height;
-      }
-    }
+  for (const { at } of spots) for (let o = 0; o < at.length; o += 6) {
+    const nx = at[o + 3], ny = at[o + 4], nz = at[o + 5], out = nx * way.x + ny * way.y + nz * way.z;
+    // The back of the cloth is no way out, and its edge is none either.
+    if (!(out > 0) || out * out < .04 * (nx * nx + ny * ny + nz * nz)) continue;
+    const x = at[o], y = at[o + 1], z = at[o + 2], a = (x * u.x + y * u.y + z * u.z) / pitch - a0, b = (x * v.x + y * v.y + z * v.z) / pitch - b0;
+    const m = Math.round(a), n = Math.round(b);
+    if (m < 0 || n < 0 || m >= wide || n >= wide) continue;
+    // Its plane at the middle of the cell. A steep one ends within it.
+    const rise = pitch * ((a - m) * (nx * u.x + ny * u.y + nz * u.z) + (b - n) * (nx * v.x + ny * v.y + nz * v.z)) / out;
+    const height = x * way.x + y * way.y + z * way.z - w + Math.max(-pitch, Math.min(pitch, rise)), cell = n * wide + m;
+    if (height > field[cell]) field[cell] = height;
   }
   const row = new Float32Array(wide * wide), out = new Float32Array(wide * wide);
   for (let n = 0; n < wide; n++) for (let m = 0; m < wide; m++) {
@@ -188,7 +214,7 @@ function reliefOf(body, middle, [way, u, v], beside) {
 const ways = [[0, 1, 0], [0, .8, .6], [0, .2, 1], ...[1, -1].flatMap(s => [[s, 0, 0], [.7 * s, .7, 0], [.7 * s, 0, .7], [.7 * s, 0, -.7]])], deepest = .06;
 // The clothed trunk and legs at one level of detail as they are posed now.
 export function clothedBody(skeleton, level) {
-  const { body } = regions(skeleton, level);
+  const region = regions(skeleton, level), { body } = region;
   for (const part of body) {
     part.pose();
     part.flat ??= new Float64Array(part.points.length);
@@ -285,10 +311,11 @@ export function clothedBody(skeleton, level) {
         for (const bone of ['upperarm', 'calf']) for (const s of ['l', 'r']) middle.add(new Vector3().setFromMatrixPosition(skeleton.getBoneByName(bone + '_' + s).matrixWorld));
         middle.multiplyScalar(.25);
         const beside = new Float32Array(wide * wide);
+        placeSpots(region.spots ??= spotsOf(body));
         reliefs = ways.map(([x, y, z]) => {
           const way = new Vector3().addScaledVector(across, x).addScaledVector(up, y).addScaledVector(forward, z).normalize();
           const u = new Vector3().crossVectors(z > .9 ? up : forward, way).normalize();
-          return { x, depth: reliefOf(body, middle, [way, u, new Vector3().crossVectors(way, u)], beside) };
+          return { x, depth: reliefOf(region.spots, middle, [way, u, new Vector3().crossVectors(way, u)], beside) };
         });
       }
       return (p, sign) => {
