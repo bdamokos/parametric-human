@@ -216,7 +216,14 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       optics.afterPose({ gaze });
       return state;
     };
+    // Hair and accessories sit on the finished skin, clothes on the plain one.
+    const finish = () => {
+      if (refinement || !reaches(detail, 'body', 'round')) return;
+      const body = lod[0].find(object => object.material.name === asset.materials.skin);
+      installed.push(refinement = refineSkin(body, meta.eyes, { all: reaches(detail, 'body', 'smooth') }));
+    };
     for (const plugin of all) {
+      if (/^(hair|accessories)\//.test(plugin.id)) finish();
       const worn = garments(), hook = plugin.install?.({
         figure, recipe: r, meta,
         addMesh: (mesh, options) => attachMesh(figure, mesh, options, jointShift),
@@ -229,11 +236,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       if (garments() > worn) clothes.add(hook);
       figure.plugins.set(plugin.id, hook);
     }
-    if (reaches(detail, 'body', 'round')) {
-      const body = lod[0].find(object => object.material.name === asset.materials.skin);
-      refinement = refineSkin(body, meta.eyes, { all: reaches(detail, 'body', 'smooth') });
-      installed.push(refinement);
-    }
+    finish();
     show(0);
     const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale });
     figure.setPose = entry => {
