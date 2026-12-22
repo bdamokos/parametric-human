@@ -319,8 +319,10 @@ function drape({ ring, pattern, free, skin, slide, lead, wefts, apartness, links
     }
     if (falling && k % 2) unfold();
     for (let pass = 0; pass < passes; pass++) {
-      for (let e = 0, l = 0; e < ends.length; e += 2, l += 6) {
-        const a = ends[e], b = ends[e + 1];
+      // Work around the cloth both ways in turn, or it creeps to one side.
+      const count = ends.length / 2, back = k + pass & 1;
+      for (let n = 0; n < count; n++) {
+        const e = back ? count - 1 - n : n, l = 6 * e, a = ends[2 * e], b = ends[2 * e + 1];
         const x = now[b] - now[a], y = now[b + 1] - now[a + 1], z = now[b + 2] - now[a + 2], length = Math.sqrt(x * x + y * y + z * z);
         const over = length > limits[l + 1] ? limits[l + 3] * (length - limits[l + 1]) : length < limits[l] ? limits[l + 2] * (length - limits[l]) : 0;
         if (!over) continue;
