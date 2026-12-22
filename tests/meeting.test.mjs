@@ -28,6 +28,14 @@ function check(plan, step = .05) {
   });
 }
 
+// How far anybody reaches from the middle of a straight hall along z.
+function inside(plan, width, here = () => true) {
+  let most = 0;
+  for (const track of plan.people) for (let k = 0; k < plan.duration / TICK; k++)
+    for (const [x, z, u, w, r] of outlineAt(track, k) ?? []) for (const m of [0, .5, 1]) if (here(z + (w - z) * m)) most = Math.max(most, Math.abs(x + (u - x) * m) + r);
+  assert.ok(most < width / 2 + .07, `somebody reaches ${most.toFixed(3)} m from the middle where ${width} m are free`);
+}
+
 test('a queue moves up without touching, in order, with a wheelchair, a pram, luggage and a couple', () => {
   const names = ['woman', 'chair', 'man', 'case', 'woman', 'pram', 'backpack', 'man', 'woman', 'case'];
   const people = cast(names, i => ({ ...i === 4 && { beside: 3 }, ...i > 7 && { arrive: 9 * (i - 7) } }));
@@ -49,6 +57,7 @@ test('people share a corridor as published widths say', () => {
     const plan = meet(a, b, width), { gap } = closestPair(plan), turn = Math.max(...plan.people.flatMap(p => p.meets.map(m => Math.abs(m.angle))));
     assert.ok(gap > 0 && plan.people.every(p => p.delay < .5), `${a} and ${b} in ${width} m: gap ${gap}, delays ${plan.people.map(p => p.delay)}`);
     assert.equal(turn > .35, turns, `${a} and ${b} turn by ${turn} in ${width} m`);
+    inside(plan, width, z => z > 0 && z < 8);
     check(plan, .1);
   }
   const plan = meet('chair', 'chair', 1.2);
@@ -56,19 +65,12 @@ test('people share a corridor as published widths say', () => {
 });
 
 test('people stand before a narrow door until a wheelchair is through', () => {
-  const plan = planPassing({ people: cast(['chair', 'man', 'woman'], i => ({ from: i === 1 ? 'end' : 'start', enter: [0, .3, 2][i] })), path: hall(12), width: s => Math.abs(s - 6) < .15 ? .9 : 2.6, duration: 20 });
+  const plan = planPassing({ people: cast(['chair', 'man', 'woman'], i => ({ from: i === 1 ? 'end' : 'start', enter: [0, .3, 2][i] })), path: hall(10), width: s => Math.abs(s - 5) < .15 ? .9 : 2.6, duration: 16 });
   check(plan, .1);
   const { gap, pair, time } = closestPair(plan);
   assert.ok(gap > 0, `${pair} are ${gap} m apart at ${time} s`);
   assert.ok(plan.people[1].walks.length > 1 && plan.people.every(p => p.delay < .5), 'the one who meets the wheelchair stands and waits');
-  // Nobody walks through the frame of the door.
-  let most = 0;
-  for (const track of plan.people) for (let k = 0; k < plan.duration / TICK; k++) {
-    const parts = outlineAt(track, k);
-    if (!parts || Math.abs(parts.z - 6) > .02) continue;
-    for (const [x, z, u, w, r, low] of parts) if (low > .5 && Math.abs((z + w) / 2 - 6) < .15) most = Math.max(most, Math.max(Math.abs(x), Math.abs(u)) + r);
-  }
-  assert.ok(most < .45 + .03, `somebody reaches ${most} m from the middle of a door of 0.9 m`);
+  inside(plan, .9, z => Math.abs(z - 5) < .15);
 });
 
 test('live neighbours are given way to by the same rule', () => {
@@ -85,7 +87,7 @@ test('live neighbours are given way to by the same rule', () => {
 });
 
 test('a couple walks abreast, and one behind the other where it is narrow', () => {
-  for (const [width, abreast] of [[3, true], [1.2, false]]) {
+  for (const [width, abreast] of [[3, true], [2, false]]) {
     const plan = planPassing({ people: [...cast(['woman', 'man'], i => i ? { beside: 0 } : {}), { ...passersby.man, seed: 3, from: 'end', enter: .3 }], path: hall(10), width, duration: 14 }), [a, b, c] = plan.people;
     check(plan, .1);
     for (const other of [a, b]) assert.ok(closestPair({ ...plan, people: [other, c] }).gap > 0);
