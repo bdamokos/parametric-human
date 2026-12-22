@@ -268,9 +268,9 @@ function strandSet(mesh, set, surface, index) {
  * Describe an assembled, posed figure, or any other three.js object.
  * `film: false` leaves out what `userData.film` adds and gives the plain
  * WebGL figure. `strands: false` skips only the curves. `include(mesh)`
- * selects meshes.
+ * selects meshes and `each(part, mesh)` sees every part next to its source.
  */
-export function describeFigure(human, { film: detailed = true, strands = detailed, include = () => true } = {}) {
+export function describeFigure(human, { film: detailed = true, strands = detailed, include = () => true, each } = {}) {
   const root = human.root ?? human;
   root.updateWorldMatrix(true, false);
   root.updateMatrixWorld(true);
@@ -382,7 +382,10 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
       const sets = typeof film.strands === 'function' ? film.strands(human) : film.strands;
       if (sets) part.strands = [sets].flat().map(set => strandSet(mesh, set, surface, triangles));
     }
-    if (!mesh.isInstancedMesh) return meshes.push(part);
+    if (!mesh.isInstancedMesh) {
+      each?.(part, mesh);
+      return meshes.push(part);
+    }
     const own = new Matrix4(), turn = new Matrix3(), v = new Vector3(), tint = new Color();
     for (let k = 0; k < mesh.count; k++) {
       mesh.getMatrixAt(k, own);
@@ -397,6 +400,7 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
         mesh.getColorAt(k, tint);
         copy.tint = tint.toArray();
       }
+      each?.(copy, mesh);
       meshes.push(copy);
     }
   }
