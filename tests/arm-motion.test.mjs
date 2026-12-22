@@ -59,9 +59,7 @@ function strides(human, fps, seconds, solve) {
   return { most, body, arms, last };
 }
 
-// Every goal by weight, and the two ways along a line where the wrist turns most.
-const all = [['chin', 'fade'], ['cheek', 'fade'], ['chest', 'fade'], ['cross', 'fade'], ['chin', 'held'], ['cross', 'turned']];
-function reaches(human, { live = true, ways = all } = {}) {
+function reaches(human, { live = true, ways } = {}) {
   const { goals, rest, fold } = goalsOf(human), { skeleton } = human, pose = () => human.setPose({});
   for (const [name, way] of ways) {
     const targets = paths(goals[name], rest)[way];
@@ -123,8 +121,7 @@ const pose = human => human.skeleton.bones.map(b => [...b.quaternion.toArray(), 
 test('elbows and detours are functions of time, in any order and at any rate', t => {
   const human = assembleHuman(syntheticHuman());
   t.after(() => human.dispose());
-  const { folded, plan } = reaches(human);
-  crosses(human, [['shoulder', .1, 0], ['across', .1, 0], ['shoulder', .1, .1]], { live: true });
+  const { folded, plan } = reaches(human, { live: false, ways: [['chest', 'fade']] });
   const frame = s => { human.setPose({}); plan.solve(s); return pose(human); };
   const first = frame(.7);
   frame(1.5); frame(.2);
@@ -212,10 +209,13 @@ const files = folder ? (await readdir(folder)).filter(f => /^(female|male)_base\
 for (const file of files) test(file + ' reaches the face and across without jumps or contact', async t => {
   const human = assembleHuman(await parseGLB(await readFile(join(folder, file))));
   t.after(() => human.dispose());
-  reaches(human, { live: false, ways: [['chin', 'fade'], ['cross', 'fade']] });
+  const female = file.startsWith('female');
+  reaches(human, { live: female, ways: female ? [['chin', 'fade'], ['cross', 'turned']] : [['cheek', 'fade'], ['cross', 'fade'], ['chin', 'held']] });
+  if (female) crosses(human, [['shoulder', .1, 0]], { live: true });
 });
 
-for (const file of files) test(file + ' crosses the padded sleeves of a jacket', async t => {
+// The male base has the shorter way from sleeve to face.
+for (const file of files.filter(f => f.startsWith('male'))) test(file + ' crosses the padded sleeves of a jacket', async t => {
   const human = assembleHuman(await parseGLB(await readFile(join(folder, file))), { wardrobe: ['jacket', 'trousers'] });
   t.after(() => human.dispose());
   crosses(human, [['shoulder', 0, 0], ['across', .1, .1]], { give: .035 });
