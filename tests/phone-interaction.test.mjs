@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { join } from 'node:path';
-import { Raycaster, Texture, Vector3 } from 'three';
+import { Box3, Raycaster, Texture, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createPhoneScreen, PHONE_APPS } from 'parametric-human/props/phone-screen';
 import { createPhone, PHONE_MODELS } from 'parametric-human/props/phones';
 import { createPhoneInteraction, samplePhoneGesture } from 'parametric-human/solvers/phone-interaction';
+import { HAND_LIMITS, handModel, namedAngles } from '../src/shared/hand-model.mjs';
+import { digitDepth } from './support/digits.mjs';
 
 const v = (...xyz) => new Vector3(...xyz);
 const at = joint => joint.getWorldPosition(v());
@@ -291,8 +293,11 @@ for (const family of ['female', 'male'])
       for (const contact of Object.values(contacts)) {
         const local = options.cameraButton ? phone.cameraButton.clone() : phone.screenPoint(contact.u, contact.v);
         const goal = phone.root.localToWorld(local).addScaledVector(contact.normal, contact.lift);
-        near(contact.pad, goal);
-        assert.ok(points.some(p => p.distanceTo(goal) < 0.00001));
+        // One patch of the thumb stays on the glass while the thumb bends. The
+        // skin next to it can hold that patch up by a fraction of a millimetre.
+        const give = contact.digit === 'thumb' ? 0.00025 : 0.00001;
+        near(contact.pad, goal, give);
+        assert.ok(points.some(p => p.distanceTo(goal) < give));
       }
       return contacts;
     }
@@ -308,6 +313,17 @@ for (const family of ['female', 'male'])
       check({ mode: 'qr_scan', orientation, hand: 'left' });
     }
     check({ mode: 'photo', orientation: 'landscape', cameraButton: true }, 0.5);
+    for (const options of [{ mode: 'scroll' }, { mode: 'type' }, { mode: 'type', method: 'two_hand_thumb' }, { mode: 'photo' }]) {
+      let last;
+      for (let t = 0; t < 1.3; t += 0.01) {
+        const { hands } = motion.sample(t, options);
+        const now = Object.keys(hands).flatMap(side =>
+          [1, 2, 3].map(i => figure.bones['thumb_0' + i + '_' + side[0]].quaternion.clone())
+        );
+        now.forEach((q, i) => assert.ok(!last || q.angleTo(last[i]) < 0.07, options.mode + ' thumb jumps at ' + t));
+        last = now;
+      }
+    }
     const sample = motion.sample(0.25, { mode: 'scroll' });
     const expected = at(figure.bones.thumb_03_r);
     motion.sample(0, { mode: 'read' });
@@ -375,5 +391,65 @@ for (const family of ['female', 'male'])
     open.sample(0);
     assert.equal(flip.openAngle, 0);
     flip.dispose();
+    figure.dispose();
+  });
+
+// The fingers behind a phone lie side by side, clear of its camera plate.
+for (const family of ['female', 'male'])
+  test(family + ' digits share no space on any phone', { skip: !folder }, async () => {
+    const figure = assembleHuman(await loadHuman(join(folder, family + '_base.glb')));
+    const skin = figure.lod[0].find(o => o.material.name === 'Human_skin');
+    const { skinIndex, skinWeight } = skin.geometry.attributes;
+    const digits = Array.from({ length: skinIndex.count }, (_, i) => i).filter(i =>
+      [0, 1, 2, 3].some(
+        k =>
+          skinWeight.getComponent(i, k) > 0.5 &&
+          /^(thumb|index|middle|ring|pinky)_/.test(skin.skeleton.bones[skinIndex.getComponent(i, k)].name)
+      )
+    );
+    const holds = [
+      [{ mode: 'read' }, 0],
+      [{ mode: 'scroll' }, 0.1],
+      [{ mode: 'scroll' }, 0.62],
+      [{ mode: 'type' }, 0.6],
+      [{ mode: 'type', method: 'two_hand_thumb' }, 0.21],
+      [{ mode: 'type', method: 'two_hand_thumb' }, 0.6],
+      [{ mode: 'type', method: 'one_finger_index' }, 0],
+      [{ mode: 'photo' }, 0],
+    ];
+    for (const id of PHONE_MODELS) {
+      const phone = createPhone(id);
+      const motion = createPhoneInteraction(figure, phone);
+      phone.root.updateMatrixWorld(true);
+      const local = phone.root.matrixWorld.clone().invert();
+      const plates = [];
+      phone.root.traverse(part => {
+        if (!['island rim', 'recess'].includes(part.name)) return;
+        part.geometry.computeBoundingBox();
+        plates.push(new Box3().copy(part.geometry.boundingBox).applyMatrix4(part.matrixWorld).applyMatrix4(local));
+      });
+      assert.equal(plates.length > 0, id.startsWith('smartphone'), 'camera plate of ' + id);
+      for (const hand of ['right', 'left'])
+        for (const [options, t] of holds) {
+          const { hands } = motion.sample(t, { ...options, hand });
+          const label = [id, hand, ...Object.values(options), t].join(' ');
+          for (const side of Object.keys(hands)) {
+            const { depth, pair } = digitDepth(figure.skeleton, side);
+            assert.ok(depth < 0.0005, `${label}, ${side}: ${(1000 * depth).toFixed(2)} mm ${pair}`);
+            const model = handModel(figure.skeleton, side);
+            for (const [digit, angles] of Object.entries(namedAngles(model, model.measure())))
+              for (const [control, angle] of Object.entries(angles)) {
+                const [low, high] = HAND_LIMITS[digit][control];
+                assert.ok(angle > low - 0.5 && angle < high + 0.5, `${label}, ${side}: ${digit} ${control} ${angle.toFixed(0)}`);
+              }
+          }
+          const toPhone = phone.root.matrixWorld.clone().invert(), p = v();
+          for (const i of digits) {
+            skin.getVertexPosition(i, p).applyMatrix4(skin.matrixWorld).applyMatrix4(toPhone);
+            assert.ok(!plates.some(box => box.containsPoint(p)), label + ': skin in the camera plate');
+          }
+        }
+      phone.dispose();
+    }
     figure.dispose();
   });

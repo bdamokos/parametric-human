@@ -1,6 +1,7 @@
 import { Matrix4, Quaternion } from 'three';
 import { contract } from './contract.mjs';
 import { Y } from './math.mjs';
+import { halfTurn } from './shared/hand-model.mjs';
 
 // Local rest rotation from the inverse binds, so the figure may already be posed.
 function restRotation(bone, skeleton) {
@@ -9,6 +10,20 @@ function restRotation(bone, skeleton) {
   if (!own || !parent) return bone.quaternion.clone();
   return new Quaternion().setFromRotationMatrix(
     new Matrix4().extractRotation(parent.clone().multiply(own.clone().invert()))).normalize();
+}
+
+const digit = /^(thumb|index|middle|ring|pinky)_/, live = new WeakSet();
+
+// Many solvers write finger joints directly. A digit helper therefore reads its
+// joint whenever the scene updates, and never lags behind.
+function follow(helper, limb, rest) {
+  if (live.has(helper)) return;
+  live.add(helper);
+  const { updateMatrix } = helper;
+  helper.updateMatrix = function () {
+    halfTurn(this.quaternion, rest, limb.quaternion);
+    updateMatrix.call(this);
+  };
 }
 
 // The helpers take a share of their limb's swing and optionally its twist.
@@ -20,6 +35,10 @@ export function createHelperDriver({ bones, skeleton, lod }) {
     const helper = bones[name], limb = bones[follows];
     if (!helper || !limb) continue;
     const rest = restRotation(helper, rig);
+    if (digit.test(name)) {
+      follow(helper, limb, rest);
+      continue;
+    }
     links.push({
       helper, limb, share, includeTwist, side: name.endsWith('_l') ? 1 : -1,
       rest, inverse: rest.clone().invert(), axis: Y.clone().applyQuaternion(rest),

@@ -43,11 +43,12 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 
 ## Rig
 
-All families share the same 61-joint hierarchy.
+All families share the same 81-joint hierarchy.
 
-- **53 body joints.** `Root`, `pelvis`, `spine_01` to `spine_03`, `neck_01`, `head`, and on each side `clavicle`, `upperarm`, `lowerarm`, `hand`, `thigh`, `calf`, `foot`, `ball`, plus three phalanges for `thumb`, `index`, `middle`, `ring` and `pinky`.
+- **57 body joints.** `Root`, `pelvis`, `spine_01` to `spine_03`, `neck_01`, `head`, and on each side `clavicle`, `upperarm`, `lowerarm`, `hand`, `thigh`, `calf`, `foot`, `ball`, plus three phalanges for `thumb`, `index`, `middle`, `ring` and `pinky`. `ring_metacarpal` and `pinky_metacarpal` sit between the hand and the last two fingers.
 - **2 shoulder helpers.** `upperarm_half_l/r` share the upper arm’s origin, rest orientation and clavicle parent. They apply half its rotation from rest, including twist (`includeTwist: true`). Weights peak at the shoulder cap and fade down the arm. The quaternion hemisphere is centred on 90° of forward rotation about the clavicle axis. Crossing its boundary can switch rotation arcs. See [tested twist and reach ranges](docs/building.md#verification).
 - **4 leg helpers.** `thigh_half_l/r` and `calf_half_l/r` carry the hip crease and knee through half the limb swing, excluding twist.
+- **16 finger helpers.** `<finger>_01_half_l/r` and `<finger>_02_half_l/r` take half the rotation of their joint, including twist (`includeTwist: true`). They follow on every scene update. See [hands](docs/hands.md).
 - **2 gaze pivots.** `eye_l` and `eye_r` are children of `head`, centred in each eye. Local +Y points through the pupil at rest.
 
 Bone roll and A-pose angles vary by family. Capture the bind pose and apply rotations relative to it, as `createPoseBridge` does.

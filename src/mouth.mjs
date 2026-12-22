@@ -1,0 +1,117 @@
+// The jaw, tongue and lips of one figure. Weights and postures ask for a shape.
+// This driver measures the lips, teeth and palate of the fitted face and closes
+// the contacts the shape stands for, whatever else moves the face. It keeps no
+// history: equal input gives equal output.
+import { BufferAttribute, Matrix4, Quaternion, Vector3 } from 'three';
+import { contract } from './contract.mjs';
+import { releaseShared, shareGeometry } from './geometry.mjs';
+import { prepareLips, SEAL, solveLips, writeLips } from './mouth/lips.mjs';
+import { filmMouth } from './mouth/film.mjs';
+import { heightMap } from './mouth/maps.mjs';
+import { lightMouth } from './mouth/light.mjs';
+import { createTongue } from './mouth/tongue.mjs';
+
+const { asset, targets } = contract;
+const JAW = 'jaw';
+const ONE = new Vector3(1, 1, 1);
+
+// Bind-space positions with the fixed identity weights applied.
+function fitted(mesh, names) {
+  const { position } = mesh.geometry.attributes, out = Float64Array.from(position.array);
+  for (const name of names) {
+    const index = mesh.morphTargetDictionary?.[name], w = mesh.morphTargetInfluences?.[index];
+    if (!w) continue;
+    const delta = mesh.geometry.morphAttributes.position[index].array;
+    for (let i = 0; i < out.length; i++) out[i] += w * delta[i];
+  }
+  return out;
+}
+
+export function createMouth(figure) {
+  const { bones, skeleton, meta, lod } = figure, info = meta.mouth;
+  if (!info || !bones.jaw || !bones.head) return null;
+  const identity = meta.targets.identity;
+  const at = ({ position, offsets }) => {
+    const p = new Vector3().fromArray(position);
+    const { morphTargetDictionary: names, morphTargetInfluences: weights } = lod[0].find(m => m.material.name === asset.materials.skin);
+    for (const [name, offset] of Object.entries(offsets)) p.addScaledVector(new Vector3().fromArray(offset), weights[names[name]] ?? 0);
+    return p;
+  };
+  // Millimetres in the mouth (left, back, up) to bind space.
+  const origin = at(info.origin), edge = at(info.edge), k = info.scale;
+  const c = Math.cos(info.tilt), s = Math.sin(info.tilt);
+  const frame = new Matrix4().makeBasis(new Vector3(k, 0, 0), new Vector3(0, s * k, -c * k), new Vector3(0, c * k, s * k)).setPosition(origin);
+  const toMouth = frame.clone().invert();
+
+  // Rest matrices in bind space and their use to pose a chain.
+  const rest = name => skeleton.boneInverses[skeleton.bones.indexOf(bones[name])].clone().invert();
+  const chain = Object.keys(contract.skeleton.articulators), rests = Object.fromEntries(['head', ...chain].map(name => [name, rest(name)]));
+  const posed = Object.fromEntries(['head', ...chain].map(name => [name, new Matrix4()]));
+  const local = new Matrix4(), parentInverse = new Matrix4();
+  function place(name) {
+    const { parent } = contract.skeleton.articulators[name], bone = bones[name];
+    parentInverse.multiplyMatrices(posed[parent], rests[parent]).invert();
+    local.multiplyMatrices(posed[name], rests[name]).premultiply(parentInverse).decompose(bone.position, bone.quaternion, bone.scale);
+  }
+
+  // Teeth and gums of both jaws as height maps. The upper row is fixed to the
+  // head, the lower one is measured at rest and moves with the jaw.
+  const hard = lod[0].filter(m => ['Human_teeth', 'Human_gums', 'Human_throat'].includes(m.material.name));
+  if (!hard.length) hard.push(...lod[1].filter(m => m.material.name === asset.materials.mouth));
+  const headIndex = skeleton.bones.indexOf(bones.head);
+  const tongueJoints = skeleton.bones.flatMap((bone, i) => bone.name.startsWith('tongue_') ? [i] : []);
+  const maps = heightMap(hard.map(mesh => ({ mesh, positions: fitted(mesh, identity) })), toMouth, headIndex, tongueJoints);
+
+  const cleanup = [], levels = [];
+  for (const [level, meshes] of lod.entries()) for (const mesh of meshes) {
+    if (mesh.material.name !== asset.materials.skin || !mesh.geometry.attributes.uv1) continue;
+    const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source);
+    geometry.setAttribute('position', new BufferAttribute(source.attributes.position.array.slice(), 3));
+    cleanup.push(() => {
+      mesh.geometry = source;
+      releaseShared(geometry, source);
+    });
+    levels.push(prepareLips(mesh, fitted(mesh, identity), targets.expression, toMouth, level));
+  }
+  filmMouth(lod[0]);
+  const light = lightMouth(figure, toMouth, levels);
+  const tongue = createTongue({
+    figure, rests, posed, toMouth, frame, maps, fitted: mesh => fitted(mesh, identity),
+    info: { tip: at(info.tongue.tip), above: info.tongue.above },
+  });
+  cleanup.push(tongue.dispose);
+  const turn = new Quaternion(), pivot = new Matrix4(), X = new Vector3(1, 0, 0);
+
+  function jaw(weights) {
+    let angle = 0, up = 0, forward = 0;
+    for (const [name, [a, dy, dz]] of Object.entries(info.jaw)) {
+      const w = weights[name] ?? 0;
+      angle += w * a;
+      up += w * dy;
+      forward += w * dz;
+    }
+    // The incisors keep to the straight path of the skin around them.
+    posed[JAW].compose(edge.clone().add(new Vector3(0, up, forward)), turn.setFromAxisAngle(X, angle), ONE)
+      .multiply(pivot.makeTranslation(-edge.x, -edge.y, -edge.z));
+    place(JAW);
+    return angle;
+  }
+
+  // Shapes the mouth for one frame of weights. Returns the weights to draw with.
+  function pose(weights, posture = {}) {
+    const angle = jaw(weights), hinge = new Matrix4().multiplyMatrices(toMouth, posed[JAW]).multiply(frame);
+    let result;
+    for (const level of levels) {
+      const own = solveLips(level, weights, hinge, maps);
+      writeLips(level, frame);
+      result ??= own;
+    }
+    Object.assign(state, { jaw: angle, seal: result.seal, bite: result.bite, opening: Math.max(...result.open) }, tongue.solve(posture, hinge));
+    light(result);
+    for (const name of chain.slice(1)) place(name);
+    bones[JAW].updateMatrixWorld(true);
+    return SEAL in weights ? { ...weights, [SEAL]: result.seal } : weights;
+  }
+  const state = {};
+  return { pose, state, frame, toMouth, maps, levels, tongue, dispose: () => cleanup.reverse().forEach(f => f()) };
+}

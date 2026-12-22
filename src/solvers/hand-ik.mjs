@@ -2,6 +2,9 @@
 // all angles in radians. Only local bone rotations are written. See docs/solvers.md.
 import { Matrix4, Quaternion, Vector3, MathUtils } from 'three';
 
+import { HANDSHAPES } from '../shared/hand-library.mjs';
+import { anglesOf, handModel, syncHelpers } from '../shared/hand-model.mjs';
+import { preparedHandshape } from './handshapes.mjs';
 import { directionAt, pointAt } from './rigid-motion.mjs';
 
 const { clamp, smoothstep } = MathUtils;
@@ -77,7 +80,7 @@ function rig(skeleton) {
     const dir = direction.applyQuaternion(local), normal = palm.applyQuaternion(local);
     base[side] = { sign, clavicle, upper, lower, hand, dir, normal,
       palmOffset: frame(dir, normal).invert(), upperOffset: offset(a, upper),
-      lowerOffset: offset(b, lower), fingers: digitFrames(digits, bind, hand, normal, dir) };
+      lowerOffset: offset(b, lower), model: handModel(skeleton, side) };
   }
   cache.set(skeleton, base);
   return base;
@@ -468,24 +471,6 @@ export function solveTwoHandTargets(skeleton, leftTarget, rightTarget, opts = {}
   return { left, right };
 }
 
-// Finger frames live in hand space, so standalone grasps work at any wrist
-// orientation. Undo each segment's authored curl, retaining its axial roll.
-function digitFrames(digits, bind, hand, normal, dir) {
-  const local = bind.get(hand).r.clone().invert();
-  const across = cross(dir, normal).normalize();
-  return digits.map(chain => {
-    if (!chain.every(Boolean)) return null; // A rigid glove has just a middle marker.
-    return chain.map((joint, i) => {
-      const r = local.clone().multiply(bind.get(joint).r);
-      const next = chain[i+1]?.position ?? Y;
-      const axis = next.clone().normalize().applyQuaternion(r);
-      return { joint, rest: bind.get(joint.parent).r.clone().invert().multiply(bind.get(joint).r),
-        straight: q().setFromUnitVectors(axis, dir).multiply(r), across,
-        length: i === 2 ? .77 * joint.position.length() : next.length() };
-    });
-  });
-}
-
 // Keep the fitted phalanx directions in palm coordinates as the object
 // moves. The skeleton supplies its own link lengths and axial rolls.
 export function gripTarget(grip, transform = { position: [0, 0, 0], rotation: [0, 0, 0, 1] }) {
@@ -503,7 +488,6 @@ function shape(grasp) {
   if (!Number.isFinite(radius) || radius <= 0 || !Number.isFinite(amount)) throw new RangeError('Invalid grasp');
   const strength = clamp(amount, 0, 1);
   switch (type) {
-    // MCP, PIP, DIP flexion and fan gain, in degrees.
     case 'opposed': {
       const { directions } = grasp;
       if (!Array.isArray(directions) || directions.length !== 15 ||
@@ -511,90 +495,93 @@ function shape(grasp) {
         throw new RangeError('Expected 15 phalanx directions');
       return { type, strength, directions };
     }
-    case 'flat_palm': return { type, strength, fingers: [0, 0, 0, 7] };
-    case 'open_support': return { type, strength, fingers: [9, 12, 6, 5] };
-    case 'relaxed': return { type, strength, fingers: [18, 27, 14, 3] };
-    case 'pinch': return { type, strength, fingers: [31, 48, 24, 3] };
+    case 'flat_palm': case 'open_support': case 'relaxed': case 'pinch': return { type, strength };
     case 'cylinder': return { type, strength, radius };
     default: throw new RangeError('Unknown grasp ' + type);
   }
 }
 
+const presets = { flat_palm: HANDSHAPES.flat, open_support: HANDSHAPES.open, relaxed: HANDSHAPES.relaxed };
+
 function poseDigits(arm, grasp) {
-  const { type, strength, radius, fingers } = grasp;
-  const { dir, normal, sign } = arm;
-  const radial = cross(normal, dir).multiplyScalar(sign);
-  const localRadius = type === 'cylinder' ? radius / v().setFromMatrixScale(arm.hand.matrixWorld).x : 0;
-  let indexTip, driven = 0;
-  function drive(chain, rotations) {
-    let parent = q();
-    const tip = chain[0].joint.position.clone();
-    for (const [i, segment] of chain.entries()) {
-      const inHand = rotations[i].clone().multiply(segment.straight);
-      const local = parent.invert().multiply(inHand);
-      segment.joint.quaternion.copy(segment.rest).slerp(local, strength);
-      parent = inHand;
-      tip.addScaledVector(dir.clone().applyQuaternion(rotations[i]), segment.length);
-      driven++;
-    }
-    return tip;
+  const { model } = arm, { type, strength } = grasp;
+  if (type === 'opposed') return followDirections(arm, grasp);
+  let values;
+  if (type === 'pinch') values = pinch(model);
+  else if (type === 'cylinder') values = wrapped(model, grasp.radius / v().setFromMatrixScale(arm.hand.matrixWorld).x);
+  else values = anglesOf(model, known(model, presets[type].angles));
+  model.apply(values.map((value, i) => MathUtils.lerp(model.rest[i], value, strength)));
+  return driven(model);
+}
+
+// A partial hand keeps the angles of the joints it has.
+const known = (model, angles) => Object.fromEntries(Object.entries(angles).map(([digit, controls]) =>
+  [digit, Object.fromEntries(Object.entries(controls).filter(([control]) => model.find[digit + '.' + control]))]));
+const driven = model => model.hinges.filter(h => /_0[123]$/.test(h.name)).length;
+
+function pinch(model) {
+  return preparedHandshape(model, 'pad_pinch')?.values ?? anglesOf(model, known(model, HANDSHAPES.pad_pinch.angles));
+}
+
+// Chord lengths set the turning angle around the object plus a pad.
+function wrapped(model, radius) {
+  const shape = { thumb: { abduct: 34, flex: 6, roll: 22, mcp: 14, ip: 24 } };
+  const fan = { index: 4, middle: 0, ring: -5, pinky: -12 };
+  for (const [digit, chain] of Object.entries(model.digits)) {
+    if (digit === 'thumb') continue;
+    const [first, second, third] = chain.filter(h => !h.name.endsWith('_metacarpal'));
+    const arc = length => Math.atan(.5 * length / (radius + .007)) / rad;
+    const a = arc(second.offset.length()), b = arc(third.offset.length()), c = arc(.85 * third.offset.length());
+    shape[digit] = { mcp: clamp(2 * a - 6, 20, 68), pip: Math.min(93, a + b), dip: Math.min(63, b + c), spread: fan[digit] };
   }
-  if (type === 'opposed') {
-    const across = cross(dir, normal);
-    arm.fingers.forEach((chain, i) => {
-      if (!chain) return;
-      drive(chain, chain.map((_, j) => {
-        const [x, y, z] = grasp.directions[3*i + j];
-        const target = across.clone().multiplyScalar(x).addScaledVector(normal, -y).addScaledVector(dir, z);
-        return q().setFromUnitVectors(dir, target.normalize());
-      }));
-    });
-    return driven;
-  }
-  for (let i = 1; i < 5; i++) {
-    const chain = arm.fingers[i];
+  return anglesOf(model, known(model, shape), anglesOf(model, known(model, HANDSHAPES.flat.angles)));
+}
+
+// Point every phalanx along a direction in palm coordinates. Each segment
+// carries its axial roll on from the one before it. The thumb turns about its
+// own axis until it bends in the plane of the directions.
+function followDirections({ model, dir, normal }, { directions, strength }) {
+  const across = cross(dir, normal), names = ['thumb', 'index', 'middle', 'ring', 'pinky'];
+  for (const [i, name] of names.entries()) {
+    const chain = model.digits[name];
     if (!chain) continue;
-    let angles = fingers;
-    if (type === 'cylinder') {
-      // Chord lengths set the turning angle around the object plus a pad.
-      const arc = j => Math.atan(.5 * chain[j].length / (localRadius + .007)) / rad;
-      angles = [clamp(2 * arc(0) + 10, 27, 72), Math.min(93, arc(0) + arc(1)),
-        Math.min(63, arc(1) + arc(2)), 1.2];
-    } else if (type === 'pinch' && i === 1) angles = [47, 74, 40, 0];
-    const spread = turn(normal, sign * (2 - i) * angles[3] * rad);
-    let angle = 0;
-    const rotations = chain.map((j, k) => {
-      angle += angles[k] * rad;
-      return spread.clone().multiply(turn(j.across, angle));
+    let parent = q();
+    const links = chain.filter(h => !h.name.endsWith('_metacarpal'));
+    const wanted = links.map((_, j) => {
+      const [x, y, z] = directions[3 * i + j];
+      return across.clone().multiplyScalar(x).addScaledVector(normal, -y).addScaledVector(dir, z).normalize();
     });
-    const tip = drive(chain, rotations);
-    if (i === 1) indexTip = tip;
+    for (const hinge of chain) {
+      const j = links.indexOf(hinge), local = hinge.rest.clone();
+      const inHand = parent.clone().multiply(hinge.rest);
+      if (j >= 0) {
+        inHand.premultiply(turnTo(Y.clone().applyQuaternion(inHand), wanted[j], normal));
+        if (name === 'thumb' && !j) {
+          const axis = cross(wanted[0], wanted[1]);
+          if (axis.length() < .05) axis.crossVectors(wanted[1], wanted[2]);
+          if (axis.length() > .05) {
+            const own = X.clone().applyQuaternion(inHand), angle = Math.atan2(cross(own, axis).dot(wanted[0]), own.dot(axis));
+            const eased = Math.abs(angle) > Math.PI / 2 ? angle - Math.sign(angle) * Math.PI : angle;
+            const { low, high, sense } = model.find['thumb.roll'];
+            inHand.premultiply(turn(wanted[0], sense * clamp(sense * eased, low, high)));
+          }
+        }
+        local.copy(parent).invert().multiply(inHand);
+      }
+      hinge.bone.quaternion.copy(hinge.rest).slerp(local, strength);
+      parent = inHand;
+    }
   }
-  const thumb = arm.fingers[0];
-  if (!thumb) return driven;
-  const axis = (x, y, z) => radial.clone().multiplyScalar(x).addScaledVector(dir, y).addScaledVector(normal, z).normalize();
-  let directions;
-  if (type === 'pinch' && indexTip) {
-    // Opposed pad contact. The distal pad faces the curled index. Solve
-    // backwards for its base and put the thumb knuckle outside the palm.
-    const tip = axis(-.4, .9, -.17);
-    const [a, b, c] = thumb.map(j => j.length);
-    const target = indexTip.addScaledVector(dir, -.54*a).addScaledVector(tip, -c);
-    const origin = thumb[0].joint.position;
-    const line = sub(target, origin), d = clamp(line.length(), Math.abs(a-b) + 1e-6, a+b);
-    line.normalize();
-    const along = (a*a - b*b + d*d) / (2*d);
-    const knuckle = line.clone().multiplyScalar(along)
-      .addScaledVector(project(radial, line).normalize(), Math.sqrt(Math.max(0, a*a-along*along)));
-    directions = [knuckle.clone().normalize(), line.multiplyScalar(d).sub(knuckle).normalize(), tip];
-  } else if (type === 'cylinder') {
-    directions = [axis(.56, .22, .82), axis(.19, .62, .76), axis(-.14, .87, .31)];
-  } else {
-    const cupping = type === 'flat_palm' ? 0 : type === 'open_support' ? .24 : .57;
-    directions = [axis(.85, .54, cupping), axis(.58, .82, cupping), axis(.36, .94, cupping)];
-  }
-  drive(thumb, directions.map(d => q().setFromUnitVectors(dir, d)));
-  return driven;
+  syncHelpers(model.hinges);
+  return driven(model);
+}
+
+// The shortest turn, except that a finger curls through the palm side when it
+// points nearly backwards.
+function turnTo(from, to, palm) {
+  if (from.dot(to) > -.98) return q().setFromUnitVectors(from, to);
+  const side = project(palm, from).normalize();
+  return q().setFromUnitVectors(side, to).multiply(q().setFromUnitVectors(from, side));
 }
 
 export function solveFingerGrasp(skeleton, side, grasp = 'relaxed') {

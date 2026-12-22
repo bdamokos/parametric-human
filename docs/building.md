@@ -2,7 +2,7 @@
 
 Use Node 24 or newer and run `npm ci` in the checkout. The tested Linux setup uses Blender 5.2.6 LTS on `PATH` with MPFB 2.0.18 enabled.
 
-For textured builds, point `MPFB_ASSETS_DIR` at the extracted [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) directory. It contains `packs/makehuman_system_assets.json`, `skins/`, `eyes/`, `eyebrows/`, `eyelashes/`, `hair/`, `teeth/` and `tongue/`. With MPFB alone, use `npm run build:bases -- --quality low`.
+For textured builds, point `MPFB_ASSETS_DIR` at the extracted [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) directory. It contains `packs/makehuman_system_assets.json`, `skins/`, `eyes/`, `eyebrows/`, `eyelashes/` and `hair/`. With MPFB alone, use `npm run build:bases -- --quality low`.
 
 ```bash
 npm run build:bases          # female and male into build/
@@ -35,7 +35,8 @@ Each GLB contains both body LODs and occupies about 20 MiB at `low`, 31 MiB at `
 - The builder smooths the chest and pelvis across the rest shape and morphs. [`relief.py`](../blender/human/relief.py) rounds the ankles without changing heel height and displaces skin along its normals for muscle and joint contours.
 - The rig stores joint offsets per identity and earlobe landmarks. Shoulder, hip and knee weights blend with [half-rotation helpers](../CONTRACT.md#rig). Each vertex has at most four influences. LOD1 decimation preserves morph offsets.
 - [Skin baking](../blender/human/skin.py) masks CC0 pigment to the face, upper neck and hands. Studio combines resampled 2K pigment with 4K grain, tangent normals and roughness. The builder measures ear occlusion and samples strand brightness from `long01`.
-- [Facial surfaces](../blender/human/features.py) follow the fitted head and expression targets. The lower teeth and gums move rigidly with the jaw.
+- [Brows and lashes](../blender/human/features.py) follow the fitted head and expression targets.
+- The [mouth](mouth.md) is procedural: [`teeth.py`](../blender/human/teeth.py), [`tongue.py`](../blender/human/tongue.py) and [`oral.py`](../blender/human/oral.py) place it behind the lips, and [`oral_maps.py`](../blender/human/oral_maps.py) paints it. [`lips.py`](../blender/human/lips.py) lays a chart around the mouth, shapes the lips on it and stores it as the second UV set.
 
 ## Verification
 
@@ -53,7 +54,7 @@ Each GLB contains both body LODs and occupies about 20 MiB at `low`, 31 MiB at `
 HUMAN_BASES=build HUMAN_SWEEP=1 npm test
 ```
 
-`npm run verify:bases` imports both GLBs into Blender to check skinning, images, UVs and map resolution. It requires positive [lid clearance](optics.md#lid-clearance) at both LODs and rejects angles of 90° or more between adjacent LOD0 face normals across an Achilles tendon edge.
+`npm run verify:bases` imports both GLBs into Blender to check skinning, images, UVs and map resolution. It checks that the lids of the base [clear the eyes](optics.md#lids) at both LODs and rejects angles of 90° or more between adjacent LOD0 face normals across an Achilles tendon edge.
 
 Run the pigment mask check against the source rig separately.
 

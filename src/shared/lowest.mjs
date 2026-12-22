@@ -5,7 +5,15 @@
 // are skipped, and the rest are measured exactly.
 import { Box3, Matrix4 } from 'three';
 
-const size = 48, layouts = new WeakMap(), measured = new WeakMap(), indices = new WeakMap();
+const size = 48, layouts = new WeakMap(), measured = new WeakMap(), indices = new WeakMap(), local = new WeakMap();
+
+// Tell the search that a rewrite touched only these vertices. As long as every
+// new version of the positions came this way, the other clusters keep their boxes.
+export function markMoved(position, vertices, before) {
+  const known = local.get(position);
+  if (known ? known.version === before && known.vertices === vertices : before === 0) local.set(position, { vertices, version: position.version });
+  else local.delete(position);
+}
 
 // Vertices that belong to a triangle, remembered until the index changes.
 function usedVertices(index, count) {
@@ -63,11 +71,13 @@ function fitBoxes(geometry, { order, clusters }, used) {
   const { position } = geometry.attributes;
   let entry = measured.get(geometry);
   if (entry?.boxes.length !== 6 * clusters.length) measured.set(geometry, entry = { boxes: new Float32Array(6 * clusters.length) });
-  const { boxes } = entry;
+  const { boxes } = entry, moved = local.get(position);
+  const near = moved?.version === position.version && entry.array === position.array && entry.used === used ? nearby(entry, moved.vertices, order, clusters) : null;
   // Cloth solvers rewrite positions, and may restore them without a new
   // version. Once a mesh has changed, measure its boxes on every call.
   if (entry.array === position.array && !position.version && entry.version === 0 && entry.used === used) return boxes;
   clusters.forEach(({ from, to }, c) => {
+    if (near && !near[c]) return;
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let i = from; i < to; i++) {
       const v = order[i];
@@ -81,6 +91,16 @@ function fitBoxes(geometry, { order, clusters }, used) {
   });
   Object.assign(entry, { array: position.array, version: position.version, used });
   return boxes;
+}
+
+// Flags for the clusters that hold any of these vertices.
+function nearby(entry, vertices, order, clusters) {
+  if (entry.vertices !== vertices) {
+    const set = new Set(vertices);
+    entry.vertices = vertices;
+    entry.near = Uint8Array.from(clusters, ({ from, to }) => order.subarray(from, to).some(v => set.has(v)));
+  }
+  return entry.near;
 }
 
 const bind = new Matrix4(), joint = new Matrix4();
