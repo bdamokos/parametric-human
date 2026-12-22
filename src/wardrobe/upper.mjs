@@ -71,10 +71,7 @@ export function upper(spec) {
         const details = spec.decorate && sew({ ...ctx, mesh, inset: interior }, spec.decorate);
         if (details) spec.finishDetails?.(details, ctx);
         garmentGrain(figure, mesh, 'bodice');
-        if (motion.length) {
-          motionPanel(figure, mesh, 'sleeve', motion);
-          if (details) motionPanel(figure, details, 'sleeve', motion);
-        }
+        for (const part of [mesh, details]) if (part) motionPanel(figure, part, long ? 'sleeve' : 'armhole', motion);
         levels.push({ mesh, body, details, skin: fittedPositions(body) });
         const reserve = i => watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
           ? .059 : .021;
@@ -84,7 +81,7 @@ export function upper(spec) {
           tuck: i => Math.min(depth[i] * .5, level && long && arm(i) ? .028 : .015),
         }));
       }
-      let sleeves = motionPanels(figure).slice(firstPanel).filter(p => p.kind === 'sleeve');
+      let sleeves = motionPanels(figure).slice(firstPanel).filter(p => p.kind === 'sleeve' || p.kind === 'armhole');
       let draped = false;
       const release = () => {
         for (const arm of arms) arm.release();

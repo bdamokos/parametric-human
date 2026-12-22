@@ -5,12 +5,12 @@ import { motionStates } from '../shared/cloth.mjs';
 import { cordMotion } from './garment-cords.mjs';
 import { skirtMotion } from './garment-skirt.mjs';
 import { trouserMotion } from './garment-trousers.mjs';
-import { sleeveMotion } from './garment-sleeves.mjs';
+import { armholeMotion, sleeveMotion } from './garment-sleeves.mjs';
 import { lapelMotion } from './garment-lapels.mjs';
 import { buttonAction } from './garment-buttons.mjs';
 import { tailMotion } from './garment-tails.mjs';
 
-const factories = { lapels: lapelMotion, cords: cordMotion, skirt: skirtMotion, tails: tailMotion, trousers: trouserMotion, sleeve: sleeveMotion };
+const factories = { lapels: lapelMotion, cords: cordMotion, skirt: skirtMotion, tails: tailMotion, trousers: trouserMotion, sleeve: sleeveMotion, armhole: armholeMotion };
 
 // Measure in world space first. Differentiating a local position instead
 // would miss braking and the centripetal acceleration in a turn.
@@ -133,7 +133,8 @@ function prepare(figure, registered) {
   for (const [mesh, panels] of Map.groupBy(registered, panel => panel.mesh)) {
     const moving = new Uint8Array(mesh.geometry.attributes.position.count);
     const apply = panels.map(({ kind, data }) => factories[kind](figure, mesh, data, moving));
-    if (moving.includes(1)) pieces.push({ mesh, apply, surface: surface(mesh.geometry, moving) });
+    const still = !moving.includes(1);
+    if (!still || apply.some(a => a.fit)) pieces.push({ mesh, apply, surface: still ? null : surface(mesh.geometry, moving) });
   }
   // The animated skirt supports the coat and moving laces support the
   // trouser cuffs. Resolve both inner surfaces first in either recipe order.
@@ -197,13 +198,13 @@ export function createGarmentMotion(figure) {
       // Advance the springs at both levels, but only deform the visible mesh.
       frame.hidden = !piece.mesh.visible;
       if (!frame.hidden) {
-        piece.surface.save();
+        piece.surface?.save();
         for (const apply of piece.apply) if (apply.fit?.()) active.push(apply);
-        active.push(piece.surface);
+        if (piece.surface) active.push(piece.surface);
       }
       for (const apply of piece.apply) apply(frame);
       if (!frame.hidden) {
-        piece.surface.update();
+        piece.surface?.update();
         for (const apply of piece.apply) apply.shade?.();
       }
     }

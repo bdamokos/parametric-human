@@ -226,13 +226,13 @@ test('refitting a sleeve without a new pose neither moves it nor marks the cut',
   }
 });
 
-test('raising the skeleton without a new pose brings the armhole along', t => {
-  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['oxford_shirt'] });
+for (const top of ['oxford_shirt', 'pique_polo']) test('raising the skeleton without a new pose brings the armhole of ' + top + ' along', t => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: [top] });
   t.after(() => figure.dispose());
   const cloth = createGarmentMotion(figure), { bones } = figure;
   for (const level of [0, 1]) {
     figure.setLOD(level);
-    const { mesh } = sleeve(figure), { position } = mesh.geometry.attributes;
+    const { mesh } = motionPanels(figure).find(p => ['sleeve', 'armhole'].includes(p.kind) && p.mesh.visible), { position } = mesh.geometry.attributes;
     figure.setPose({ joints: { shoulder_r: { raise: 120, abduct: 14 }, elbow_r: { flex: 60 } } });
     const turns = Object.values(bones).map(b => [b, b.position.clone(), b.quaternion.clone()]);
     cloth.settle();
@@ -252,7 +252,7 @@ test('raising the skeleton without a new pose brings the armhole along', t => {
 for (const raise of [86, 175]) test('direct elbow motion releases without drift at shoulder raise ' + raise, t => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: ['oxford_shirt'] });
   t.after(() => figure.dispose());
-  const { mesh, elbow: point, cut } = sleeve(figure);
+  const { mesh } = sleeve(figure);
   const { position, normal } = mesh.geometry.attributes;
   const pose = flex => figure.setPose({ root: { yaw: .65 }, joints: { shoulder_r: { raise, abduct: 14 }, elbow_r: { flex } } });
   pose(0);
@@ -271,12 +271,8 @@ for (const raise of [86, 175]) test('direct elbow motion releases without drift 
   assert.deepEqual(normal.array, shading);
   elbow.quaternion.copy(rotation);
   cloth.step(1 / 60);
-  // A pose also lets the cloth at the armhole give way to the closed forearm.
-  // A skeleton that moves by itself folds the sleeve at the elbow alone.
-  for (let k = 0; k < cut.length; k += 3) {
-    if (Math.hypot(cut[k] - point.x, cut[k + 1] - point.y, cut[k + 2] - point.z) > .1) continue;
-    for (let c = k; c < k + 3; c++) assert.equal(position.array[c], settled[c]);
-  }
+  // Posed or driven by its skeleton, a bent arm folds its sleeve alike.
+  assert.ok(position.array.every((v, i) => Math.abs(v - settled[i]) < 1e-5), 'the sleeve depends on how the arm was moved');
   cloth.reset();
   assert.deepEqual(position.array, rest);
 });

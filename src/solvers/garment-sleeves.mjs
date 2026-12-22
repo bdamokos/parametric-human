@@ -2,6 +2,27 @@ import { MathUtils, Vector3 } from 'three';
 
 const { smoothstep } = MathUtils;
 
+// Where the skeleton has moved since the last pose, lay the armhole for it
+// before anything else moves, and give the posed cloth back afterwards.
+function armhole({ geometry: { attributes: { position, normal } } }, { refit }) {
+  let kept;
+  return {
+    fit: () => refit(() => {
+      kept ??= [position, normal].map(({ array }) => new Float32Array(array.length));
+      kept[0].set(position.array);
+      kept[1].set(normal.array);
+    }),
+    restore() {
+      position.array.set(kept[0]);
+      normal.array.set(kept[1]);
+      position.needsUpdate = normal.needsUpdate = true;
+    },
+  };
+}
+
+// A short sleeve has nothing else to move.
+export const armholeMotion = (figure, mesh, data) => Object.assign(() => {}, armhole(mesh, data));
+
 // Draw the cuff towards the elbow as the outside seam comes under
 // tension. A sewn cuff travels as one piece. Spread the shortening
 // through the free cloth between its top seam and the elbow. The folds at
@@ -61,24 +82,7 @@ export function sleeveMotion({ bones }, mesh, data, moving) {
       }
     }
   }
-  // Where the skeleton has moved since the last pose, lay the armhole for it
-  // before anything else moves, and give the posed cloth back afterwards.
-  let kept, moved = false;
-  apply.fit = () => {
-    moved = data.refit(() => {
-      kept ??= [position, normal].map(({ array }) => new Float32Array(array.length));
-      kept[0].set(position.array);
-      kept[1].set(normal.array);
-    });
-    return moved;
-  };
-  apply.restore = () => {
-    if (!moved) return;
-    moved = false;
-    position.array.set(kept[0]);
-    normal.array.set(kept[1]);
-    position.needsUpdate = normal.needsUpdate = true;
-  };
+  Object.assign(apply, armhole(mesh, data));
   apply.shade = () => {
     const n = normal.array;
     for (const { shading, light } of sleeves) for (let j = 0, e = 0; j < shading.length; j++, e += 3) {
