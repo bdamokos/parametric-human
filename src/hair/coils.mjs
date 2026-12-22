@@ -518,7 +518,8 @@ function nap(studio, low, tapered = false) {
         const turn = min(a, tau - a);
         const rear = tapered ? behindEar(turn) : 0;
         const temple = tapered ? templeTurn(turn) : 0;
-        const pinch = max(rear, .8 * temple);
+        // The envelope bridges the hollow of the nape, where longer cards would hang off the skin.
+        const pinch = max(rear, .8 * temple, tapered ? 0 : .9 * smoothstep(turn, 2.1, 2.4));
         const start = outline - (.11 * rear + .026 * temple) * (1 - inward);
         let reach = .06 + .09 * random();
         const drift = .12 * (random() - .5), wide = tau / count * (.6 + .5 * random());
@@ -718,9 +719,9 @@ const shortCurls = defineStyle('short_curls', ({ crown, fit, low }) => {
   coils(crown, fit, low, generator(223), {
     depth(turn, t) {
       const d = direction(turn, t);
-      return max((26 + 7 * max(0, d.z)) * smoothstep(d.y, .26, .7) * smoothstep(1 - t, -.04, .2), 10 * smoothstep(1 - t, .04, .42));
+      return max((26 + 7 * max(0, d.z)) * smoothstep(d.y, .26, .7) * smoothstep(1 - t, -.04, .2), 17 * smoothstep(1 - t, 0, .3));
     },
-    count: 1500, radius: 4.2, pitch: 7.2, band: 5, splay: .5, core: .4, tufts: 700, overhang: 0,
+    count: 2300, radius: 4.2, pitch: 7.2, band: 5, splay: .5, core: .4, tufts: 700, overhang: 0,
   });
   earNap(crown, fit, low);
 }, coily);

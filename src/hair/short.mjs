@@ -154,6 +154,10 @@ const whorl = v(.1, .8, -.59).normalize();
 // `off` its place, so that those around it lie across it and cover it.
 const from = (d, off) => d.clone().sub(whorl).sub(off)
   .addScaledVector(whorl.clone().cross(d), .45 + 1.1 * (1 - smoothstep(d.distanceTo(whorl), 0, .22)));
+const beside = (d, angle, distance) => {
+  const side = v(0, 1, 0).cross(d).normalize();
+  return d.clone().addScaledVector(side, distance * cos(angle)).addScaledVector(side.cross(d), distance * sin(angle)).normalize();
+};
 const crowned = d => .8 + .2 * smoothstep(d.distanceTo(whorl), .02, .12);
 // The backing sinks to the skin where hair parts, or it would bury the roots.
 const sunk = d => .75 + .25 * smoothstep(d.distanceTo(whorl), .02, .2);
@@ -166,19 +170,21 @@ const combed = (d, off, x, z) => from(d, off).addScaledVector(v(x, 0, z), smooth
 // may cross the hairline, which can differ from hair to hair.
 function coat(hair, field, low, studio, {
   count, seed = 11, length, flow, lift = () => 1, volume, lane, density = () => 1, strands = l => l > 34 ? 4 : l > 12 ? 3 : 2,
-  width = l => clamp(.16 * l, 1.9, 4.2), over = () => .025, stray = .25, layers = [.6, 1.05], flick = () => 0, margin = 0, even = .5,
+  width = l => clamp(.16 * l, 1.9, 4.2), over: beyond = () => .025, stray = .25, layers = [.6, 1.05], flick = () => 0, margin = 0, even = .5,
   roots, stepsAt = l => clamp(ceil(l / 9.5), 2, 8), minimum = .8,
 }) {
   const { cards } = hair;
   if (!cards) return;
   const random = generator(seed), base = studio ? 1.5 : .9, total = Math.round(count * (low ? .36 : studio ? 2 : 1));
-  for (let i = 0; i < total; i++) {
-    const [height, angle] = [random(), random()];
-    const [a, y] = roots ? roots(i, total, field, height, angle) : [i * 2.39996 + .4 * angle, 1 - 1.86 * (i + height) / total];
-    if (y >= 1) continue;
-    const r = sqrt(1 - y * y), root = v(r * sin(a), y, r * cos(a)), rim = field.inside(root);
+  // Everything leaves the whorl, so a few longer hairs lie across it.
+  const over = length(whorl, 1) > 8 ? (low ? 12 : 90) : 0;
+  for (let i = 0; i < total + over; i++) {
+    const [height, angle] = [random(), random()], across = i >= total;
+    const [a, y] = roots && !across ? roots(i, total, field, height, angle) : [i * 2.39996 + .4 * angle, 1 - 1.86 * (i + height) / total];
+    if (y >= 1 && !across) continue;
+    const r = sqrt(max(0, 1 - y * y)), root = across ? beside(whorl, a, .02 + .09 * height) : v(r * sin(a), y, r * cos(a)), rim = field.inside(root);
     const pick = [random(), random(), random(), random(), random(), random(), random()];
-    if (rim < -margin * field.open(root) || pick[0] >= density(root, rim)) continue;
+    if (rim < -margin * field.open(root) || pick[0] >= density(root, rim) && !across) continue;
     const l = length(root, rim) * (.78 + .44 * pick[1]);
     if (l < minimum) continue;
     const slope = lift(root, rim), layer = lerp(layers[0], layers[1], pick[2]);
@@ -188,6 +194,7 @@ function coat(hair, field, low, studio, {
     const steps = low ? clamp(ceil(l / 15), 1, 5) : stepsAt(l);
     const sway = stray * (2 * pick[3] - 1), tip = flick(root, rim) * pick[4];
     const path = [{ d: root, h: base }], off = v(pick[5] - .5, 0, pick[6] - .5).multiplyScalar(.5);
+    if (across) off.copy(root).sub(whorl).multiplyScalar(2.5 + 2 * pick[5]);
     let d = root, run = 0;
     for (let k = 1; k <= steps; k++) {
       const f = flow(d, off), normal = d.clone();
@@ -197,7 +204,7 @@ function coat(hair, field, low, studio, {
       let stride = reach / steps, next;
       for (let tries = 0; tries < 4; tries++, stride /= 2) {
         next = d.clone().addScaledVector(along, stride / field.scale(d)).normalize();
-        if (field.inside(next) >= -over(next, pick[2])) break;
+        if (field.inside(next) >= -beyond(next, pick[2])) break;
         next = null;
       }
       if (!next) break;
@@ -366,6 +373,8 @@ const fadeField = field => {
 };
 const grade = (d, rim) => smoothstep(rim, .14, .62 + .25 * smoothstep(d.z, .06, .38));
 const fadeBlend = d => smoothstep(d.y + .14 * max(0, d.z), .44, .78);
+// The scissors take over from the clippers higher up, or the top would end in a ledge.
+const fadeTop = d => smoothstep(d.y + .14 * max(0, d.z), .5, .97);
 const fadeSides = {
   count: 15900, seed: 47, even: 1, stray: .075, layers: [.92, 1.04],
   // Stagger the short follicles in rows parallel to the hairline, where
@@ -402,8 +411,8 @@ const fade = cut({
   bare: true,
   edge: a => .38 + .035 * sin(3 * a + 1), solid: () => .2,
   density: (d, rim) => (.24 + .36 * fadeBlend(d)) * smoothstep(fadeBlend(d), .04, .5) * smoothstep(rim, .02, .2),
-  length: (d, rim) => lerp(4 + 8 * grade(d, rim), 34 + 8 * front(d), fadeBlend(d)),
-  volume: (d, rim) => lerp(.65 + 2.3 * grade(d, rim), 9 - 2 * front(d), fadeBlend(d)),
+  length: (d, rim) => lerp(4 + 8 * grade(d, rim), 34 + 8 * front(d), fadeTop(d)),
+  volume: (d, rim) => lerp(.65 + 2.3 * grade(d, rim), 9 - 2 * front(d), fadeTop(d)),
   lift: d => lerp(.27, .62, fadeBlend(d)),
   flick: d => 1.7 * fadeBlend(d),
   flow(d, off) {
