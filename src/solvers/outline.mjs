@@ -142,8 +142,10 @@ export function placeOutline(o, state) {
 function placeBody(o, { x, z, yaw, pelvis = yaw, chest = yaw, head = chest, feet, swing = {}, bend = {}, lean = 0 }) {
   const at = (angle, a, b, [ox, oz] = [x, z]) => [ox + a * Math.cos(angle) - b * Math.sin(angle), oz + a * Math.sin(angle) + b * Math.cos(angle)];
   const { trunk, hips, arm, forearm, leg, foot } = o, tip = height => (height - leg.high) * Math.sin(lean);
-  const bar = (angle, { half, z: ahead, r, low, high }, by) => [...at(angle, -half, ahead + by), ...at(angle, half, ahead + by), r, low, high];
-  const parts = [bar(chest, trunk, .6 * tip(trunk.high)), bar(pelvis + .3 * (chest - pelvis), hips, .15 * tip(trunk.high)), bar(head, o.head, tip(o.head.high))], shoulders = tip(arm.high);
+  const bar = (angle, { half, z: ahead, r, low, high }, by, from) => [...at(angle, -half, ahead + by, from), ...at(angle, half, ahead + by, from), r, low, high];
+  // The neck comes forward out of the chest, wherever the face looks.
+  const neck = .5 * o.head.z + tip(o.head.high);
+  const parts = [bar(chest, trunk, .6 * tip(trunk.high)), bar(pelvis + .3 * (chest - pelvis), hips, .15 * tip(trunk.high)), bar(head, o.head, -.5 * o.head.z, at(chest, 0, neck))], shoulders = tip(arm.high);
   for (const side of sides) {
     const s = side === 'left' ? 1 : -1, sole = feet[side], a = swing[side] ?? 0, b = a + (bend[side] ?? 0);
     const elbow = arm.z + arm.back + arm.upper * Math.sin(a) + .7 * shoulders, hand = elbow + forearm.ahead + (forearm.lower + .1) * Math.sin(b);
@@ -153,8 +155,9 @@ function placeBody(o, { x, z, yaw, pelvis = yaw, chest = yaw, head = chest, feet
       parts.push([...at(chest, s * arm.x, arm.z + shoulders), ...out, arm.r, arm.low, arm.high], [...out, ...at(yaw, s * o.grips[0], o.grips[1]), forearm.r, forearm.low, arm.low + .1]);
     } else parts.push([...at(chest, s * arm.x, arm.z + shoulders), ...joint, arm.r, arm.low, arm.high]);
     if (!o.grips) parts.push([...joint, ...at(chest, s * (arm.x + arm.out + forearm.out), hand), forearm.r, forearm.low, arm.low + .1]);
-    // A leg that swings bends its knee forward.
-    const hip = at(pelvis, s * leg.x, leg.z), give = leg.length * (.06 + .17 * Math.sin(Math.PI * (sole.swing ?? 0)));
+    // The knee of a leg bends as it trails and most early in its swing.
+    const hip = at(pelvis, s * leg.x, leg.z), phase = Math.PI * (sole.swing ?? 0), trail = (sole.x - hip[0]) * Math.sin(pelvis) - (sole.z - hip[1]) * Math.cos(pelvis);
+    const give = leg.length * (.06 + .17 * Math.sin(phase) + .1 * Math.sin(2 * phase)) + .6 * Math.max(0, trail - .32);
     const knee = at(pelvis, 0, give, [(hip[0] + sole.x) / 2, (hip[1] + sole.z) / 2]);
     // A thigh is slimmer at the knee than at the hip.
     const span = Math.hypot(knee[0] - hip[0], knee[1] - hip[1]), short = Math.max(0, 1 - Math.max(0, leg.r - .08) / (span || 1));
