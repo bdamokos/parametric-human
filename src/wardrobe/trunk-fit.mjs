@@ -69,6 +69,8 @@ function tube(meshes, { top, bottom, axis, rows, outer = true }) {
       while (!row[wrap(c + b)]) b++;
       const j = r * cols + c, l = r * cols + wrap(c - a), k = r * cols + wrap(c + b), t = a / (a + b);
       reach[j] = lerp(row[wrap(c - a)], row[wrap(c + b)], t);
+      // Cloth does not catch on the gap between the legs.
+      if (a + b > 4 && r && reach[j - cols]) reach[j] = min(reach[j], reach[j - cols]);
       for (let g = 0; g < groups.length; g++) skin[groups.length * j + g] = lerp(skin[groups.length * l + g], skin[groups.length * k + g], t);
     }
   }
@@ -88,6 +90,13 @@ function tube(meshes, { top, bottom, axis, rows, outer = true }) {
       }
     }
   };
+  // A bin that caught only the far side of a thigh would leave a dent.
+  if (!outer) for (const pick of [max, min]) {
+    const old = reach.slice();
+    for (let r = 0; r <= rows; r++) for (let c = 0; c < cols; c++) for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) {
+      reach[r * cols + c] = pick(reach[r * cols + c], old[clamp(r + u, 0, rows) * cols + wrap(c + v)]);
+    }
+  }
   blur(reach, 1, outer ? 1 : 2, outer);
   blur(skin, groups.length, 10);
   // How far the lining and the pockets lie behind the outer face.
@@ -107,6 +116,25 @@ function carry({ points, skin }, set, out) {
     const w = skin[j + g], e = set[g];
     if (!w) continue;
     for (let a = 0; a < 3; a++) out[i + a] += w * (e[a] * points[i] + e[4 + a] * points[i + 1] + e[8 + a] * points[i + 2] + e[12 + a]);
+  }
+  return out;
+}
+
+// Hang the columns of the net from their upper ends. Each keeps its length and
+// slides along the body, so that its hem comes down where the body bends in
+// and goes up where it bends out.
+function slide(from, run, rows, out) {
+  const at = (r, c) => 3 * (r * cols + c), step = [0, 0, 0];
+  for (let c = 0; c < cols; c++) {
+    for (let r = 0, k = 0, passed = 0, length = 0; r <= rows; r++) {
+      const goal = run[r * cols + c];
+      while (k < rows && passed + (length = hypot(...step.map((_, a) => step[a] = from[at(k + 1, c) + a] - from[at(k, c) + a]))) < goal) {
+        passed += length;
+        k++;
+      }
+      const t = (goal - passed) / (length || 1);
+      for (let a = 0; a < 3; a++) out[at(r, c) + a] = from[at(k, c) + a] + t * step[a];
+    }
   }
   return out;
 }
@@ -156,17 +184,19 @@ function weave(points, free, rows, stiff) {
 }
 
 const bends = 40, falls = 120, rate = 300;
-function* settle({ points, free, links: { ends, limits }, rows, cloth, body, room, rig, floor: ground }, angles) {
+function* settle({ points, free, links: { ends, limits }, rows, cloth, body, room, rig, run, floor: ground }, angles) {
   const count = points.length, size = count / 3, now = carry(cloth, rig(angles, 0), new Float64Array(count)), home = now.slice(), last = now.slice();
   const wall = new Float64Array(count), out = new Float64Array(count), old = new Float64Array(count), speed = new Float64Array(count);
   const near = Int32Array.from({ length: size }, (_, j) => j), g = 5 / rate ** 2, rub = .8, drag = Math.exp(-6 / rate), most = 1.2 / rate;
+  // A hem that is not held slides along with the rest.
+  const lie = set => ground > -Infinity ? carry(cloth, set, home) : slide(carry(cloth, set, old), run, rows, home);
   const away = (x, y, z, n) => (x - wall[3 * n]) ** 2 + (y - wall[3 * n + 1]) ** 2 + (z - wall[3 * n + 2]) ** 2;
   for (let k = 0; k < bends + falls; k++) {
     const falling = k >= bends, passes = falling ? 2 : 4;
     if (!falling) {
       const set = rig(angles, (k + 1) / bends);
       last.set(home);
-      carry(cloth, set, home);
+      lie(set);
       normals(carry(body, set, wall), rows, out);
       for (let i = 0; i < count; i++) now[i] += home[i] - last[i];
     }
@@ -248,7 +278,10 @@ export function trunkFit(figure, levels, { belt, top, grips, stiff, calmed, shar
     for (let u = max(0, r - 1); u <= min(rows, r + 1); u++) for (let v = -1; v < 2; v++) thick = max(thick, cloth.depth[u * cols + wrap(j + v)]);
     return clamp(d - body.reach[j], .002, thick + .003);
   });
-  const net = { points, free, links: weave(points, free, rows, stiff), rows, cloth, body, room, rig: trunkRig(figure, shares), floor: grips ? hem + grips - .008 : -Infinity };
+  // How far down its column each node lies.
+  const run = new Float64Array(size);
+  for (let j = cols; j < size; j++) run[j] = run[j - cols] + hypot(...[0, 1, 2].map(a => points[3 * j + a] - points[3 * (j - cols) + a]));
+  const net = { points, free, links: weave(points, free, rows, stiff), rows, cloth, body, room, rig: trunkRig(figure, shares), run, floor: grips ? hem + grips - .008 : -Infinity };
 
   // Each stitch takes the turn of the net around it. Three by three nodes
   // carry it, so that a coarse net leaves no corners in the cloth.
@@ -314,7 +347,8 @@ export function trunkFit(figure, levels, { belt, top, grips, stiff, calmed, shar
   }
   function* solve(angles) {
     if (!angles.some(Boolean)) return null;
-    const shape = yield* settle(net, angles), set = net.rig(angles), now = new Float64Array(9 * size), turned = new Float32Array(9 * size);
+    const shape = yield* settle(net, angles);
+    const set = net.rig(angles), now = new Float64Array(9 * size), turned = new Float32Array(9 * size);
     normals(shape, rows, new Float64Array(3 * size), now);
     // The turn of each node from the cut to the solved net, column by column.
     for (let j = 0; j < 9 * size; j += 9) for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
