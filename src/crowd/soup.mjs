@@ -34,10 +34,13 @@ export function pixels(texture, step = 1) {
   }
   const levels = [{ data: first, width, height }];
   while (levels.at(-1).width > 4 && levels.at(-1).height > 4) {
+    // Colours count as far as they cover, so what lies between strands or
+    // around a print doesn't tint them.
     const { data: from, width: w, height: h } = levels.at(-1), W = w >> 1, H = h >> 1, to = new Float32Array(W * H * 4);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let k = 0; k < 4; k++) {
-      const a = 4 * (2 * y * w + 2 * x) + k, b = a + 4 * w;
-      to[4 * (y * W + x) + k] = (from[a] + from[a + 4] + from[b] + from[b + 4]) / 4;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const a = 4 * (2 * y * w + 2 * x), four = [a, a + 4, a + 4 * w, a + 4 * w + 4], out = 4 * (y * W + x), cover = four.reduce((sum, i) => sum + from[i + 3], 0);
+      for (const i of four) for (let k = 0; k < 3; k++) to[out + k] += from[i + k] * (cover ? from[i + 3] / cover : .25);
+      to[out + 3] = cover / 4;
     }
     levels.push({ data: to, width: W, height: H });
   }
