@@ -641,6 +641,7 @@ export function defineStyle(id, build, {
       const material = bodyMaterial(id, color, own, roughness);
       const fibres = detailed && strands(id, color, studio, own);
       const cover = coverFor(figure.recipe);
+      const groom = { structure, centre: fit.centre.clone().multiplyScalar(.001).add(fit.origin), radii: fit.radii.clone().multiplyScalar(.001) };
       for (const lod of [0, 1]) {
         const low = lod === 1;
         const create = () => surface(detailed ? cards(studio, low) : null);
@@ -666,6 +667,8 @@ export function defineStyle(id, build, {
           mesh.castShadow = mesh.receiveShadow = true;
           mesh.frustumCulled = false;
           mesh.userData.contact = false;
+          // The scalp under it, in metres in the bind pose, and how it moves.
+          mesh.userData.groom = groom;
           if (skin) mesh.userData.hair = { style: id, structure, guides };
           meshes.push(mesh);
           addMesh(mesh, skin ? { lod } : { socket: 'head', lod });

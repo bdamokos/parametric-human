@@ -2,6 +2,7 @@
 // reflects a clear highlight off its cuticle, a second, tinted one that has
 // passed through it, and glows at the edges when lit from behind. A groom adds
 // depth: less light reaches the strands below its surface.
+import { motionShader } from './motion.mjs';
 import {
   CustomBlending, DoubleSide, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, Vector3, ZeroFactor,
 } from 'three';
@@ -55,7 +56,7 @@ const shadow = ShaderChunk.shadowmap_vertex.replace(
       vDirectionalShadowCoord[ i ].z -= .022 * length( vec3( directionalShadowMatrix[ i ][ 0 ].z, directionalShadowMatrix[ i ][ 1 ].z, directionalShadowMatrix[ i ][ 2 ].z ) );`);
 
 function compile(shader) {
-  const { flow, coil, width } = this.userData.hair;
+  const { flow, width, motion } = this.userData.hair;
   shader.uniforms.hairWidth = { value: width };
   if (flow) shader.uniforms.hairFlow = { value: flow };
   shader.vertexShader = 'attribute vec4 strand;\nvarying vec3 vStrand;\nvarying float vOpen;\n' + shader.vertexShader
@@ -67,6 +68,11 @@ function compile(shader) {
       vStrand = ( modelViewMatrix * vec4( strandDirection, 0.0 ) ).xyz;
       vOpen = strand.w;`)
     .replace('#include <shadowmap_vertex>', shadow);
+  if (motion) {
+    Object.assign(shader.uniforms, motion);
+    shader.vertexShader = motionShader + shader.vertexShader
+      .replace('#include <skinning_vertex>', '#include <skinning_vertex>\ntransformed = hairMoved( transformed );');
+  }
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
       varying vec3 vStrand;
@@ -106,7 +112,7 @@ function compile(shader) {
 function shaded(material, hair) {
   material.userData.hair = hair;
   material.onBeforeCompile = compile;
-  material.customProgramCacheKey = () => 'hair' + (hair.flow ? 1 : 0);
+  material.customProgramCacheKey = () => 'hair' + (hair.flow ? 1 : 0) + (hair.motion ? 'm' : '');
   return material;
 }
 
