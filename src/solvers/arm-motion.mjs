@@ -1,0 +1,717 @@
+// Arms that move through time. hand-ik.mjs answers one instant and may pick
+// another elbow for the next. Here the elbow follows one path through the
+// whole reach, and both arms give way to the body and to each other.
+// World metres, seconds and radians.
+import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { createBodyEnvelope, thickness } from './body-envelope.mjs';
+import { armChain } from './hand-ik.mjs';
+
+const { clamp, smoothstep } = MathUtils;
+const { rig, request, setup, bodyAxes, collar, circle, bender, place, poseDigits, orient } = armChain;
+const sides = ['left', 'right'];
+const v = () => new Vector3(), q = () => new Quaternion();
+const point = b => v().setFromMatrixPosition(b.matrixWorld);
+const rotation = b => q().setFromRotationMatrix(new Matrix4().extractRotation(b.matrixWorld)).normalize();
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+const choices = 48; // elbow angles considered at each moment
+// Seconds over which the elbow evens out a change of preference, and the
+// time constants of a detour around an obstacle.
+const calm = { swivel: .2, bend: .13, detour: .07, ease: .06 };
+const knot = .1; // seconds between control points
+// A detour in metres costs its square. A contact costs this many times more.
+const firm = 400, air = .003;
+// The wrist would rather keep its place than the elbow, in metres a radian.
+const elbowPrice = .05;
+// Places along the arm that feel the body: how much of the elbow and of the
+// wrist they follow, and how far along the hand they lie.
+const feelers = [['upper', .55], ['upper', .8], ['lower', 0], ['lower', .3], ['lower', .6], ['lower', .85], ['lower', 1], ['hand', .55]];
+
+function targetsOf(value) {
+  const goals = {};
+  for (const side of sides) {
+    const target = value?.[side] ?? value?.['hand_' + side[0]];
+    if (!target) continue;
+    const { weight = 1 } = target;
+    // An ease can round to a hair past its ends.
+    if (!(weight > -1e-9 && weight < 1 + 1e-9)) throw new RangeError('Expected weight from 0 to 1');
+    if (weight > 0) goals[side] = { ...target, weight: Math.min(1, weight) };
+  }
+  return goals;
+}
+
+// The base pose of the arms, whoever set it. Our own result is taken off
+// again first, so solving twice changes nothing.
+function createLimbs(r) {
+  return sides.map(side => {
+    const arm = r[side[0]], digits = arm.fingers.flatMap(chain => chain?.map(s => s.joint) ?? []);
+    return { side, arm, bones: [arm.clavicle, arm.upper, arm.lower, arm.hand], digits,
+      layers: [arm.clavicle, arm.upper, arm.lower, arm.hand, ...digits].map(b => ({ b, base: q(), last: null })) };
+  });
+}
+
+// Uniform cubic B-spline basis at t seconds: values, speeds and accelerations.
+function basis(t, w) {
+  const x = t / knot, i = Math.floor(x), u = x - i, s = 1 - u;
+  w[0] = s * s * s / 6; w[1] = (4 - 6 * u * u + 3 * u * u * u) / 6; w[2] = (4 - 6 * s * s + 3 * s * s * s) / 6; w[3] = u * u * u / 6;
+  w[4] = -s * s / 2 / knot; w[5] = (3 * u * u - 4 * u) / 2 / knot; w[6] = (4 * s - 3 * s * s) / 2 / knot; w[7] = u * u / 2 / knot;
+  w[8] = s / knot ** 2; w[9] = (3 * u - 2) / knot ** 2; w[10] = (3 * s - 2) / knot ** 2; w[11] = u / knot ** 2;
+  return i;
+}
+
+// Least squares over spline coefficients, several values to a control point.
+function createFit(count, width, matrix = new Float64Array(4 * count * width ** 2), rhs = new Float64Array(count * width)) {
+  const n = count * width, band = 4 * width;
+  // matrix[i * band + k] holds the entry k to the left of the diagonal.
+  const times = x => {
+    const out = new Float64Array(n);
+    for (let i = 0; i < n; i++) for (let k = Math.min(i, band - 1); k >= 0; k--) {
+      const m = matrix[i * band + k];
+      out[i] += m * x[i - k];
+      if (k) out[i - k] += m * x[i];
+    }
+    return out;
+  };
+  return {
+    matrix, times,
+    copy: () => createFit(count, width, matrix.slice(), rhs.slice()),
+    energy: x => times(x).reduce((sum, y, i) => sum + y * x[i], 0),
+    // Pull towards x with the weights of another fit.
+    lean(other, weight, x) {
+      const pull = other.times(x);
+      for (let i = 0; i < matrix.length; i++) matrix[i] += weight * other.matrix[i];
+      for (let i = 0; i < n; i++) rhs[i] += weight * pull[i];
+      return this;
+    },
+    clear() { matrix.fill(0); rhs.fill(0); },
+    // (row · x - value)² weight, where row holds an entry for each value of
+    // four control points in turn.
+    add(first, row, value, weight) {
+      for (let i = 0; i < band; i++) {
+        if (!row[i]) continue;
+        const a = weight * row[i], at = first * width + i;
+        rhs[at] += a * value;
+        for (let j = 0; j <= i; j++) matrix[at * band + i - j] += a * row[j];
+      }
+    },
+    // Banded Cholesky.
+    solve(out) {
+      for (let i = 0; i < n; i++) {
+        matrix[i * band] += 1e-12;
+        for (let k = Math.min(i, band - 1); k >= 0; k--) {
+          const j = i - k;
+          let sum = matrix[i * band + k];
+          for (let l = Math.max(0, i - band + 1, j - band + 1); l < j; l++) sum -= matrix[i * band + i - l] * matrix[j * band + j - l];
+          matrix[i * band + k] = k ? sum / matrix[j * band] : Math.sqrt(sum);
+        }
+        let sum = rhs[i];
+        for (let l = Math.max(0, i - band + 1); l < i; l++) sum -= matrix[i * band + i - l] * rhs[l];
+        rhs[i] = sum / matrix[i * band];
+      }
+      for (let i = n - 1; i >= 0; i--) {
+        let sum = rhs[i];
+        for (let l = i + 1; l < Math.min(n, i + band); l++) sum -= matrix[l * band + l - i] * rhs[l];
+        out[i] = rhs[i] = sum / matrix[i * band];
+      }
+      return out;
+    },
+  };
+}
+
+// Two bones from the shoulder to a wrist that has moved, with the elbow
+// turned about the line between them. Keeps the bend plane of the pose.
+function limb(pose, change, axes, out) {
+  const { shoulder, elbow, wrist, hinge, a, b } = pose, { axis, pole, turn, line } = out;
+  const [angle, x, y, z] = change;
+  line.subVectors(wrist, shoulder).normalize();
+  pole.subVectors(elbow, shoulder);
+  pole.addScaledVector(line, -pole.dot(line)).addScaledVector(out.side.crossVectors(line, hinge), .02 * (a + b));
+  out.wrist.copy(wrist).addScaledVector(axes.x, x).addScaledVector(axes.y, y).addScaledVector(axes.z, z);
+  axis.subVectors(out.wrist, shoulder);
+  const length = a + b, zone = .002 * length, far = Math.max(1.05 * Math.abs(a - b), axis.length());
+  const d = far < length - zone ? far : length - Math.max(0, length + zone - far) ** 2 / (4 * zone);
+  axis.normalize();
+  pole.applyQuaternion(turn.setFromUnitVectors(line, axis)).applyAxisAngle(axis, angle);
+  pole.addScaledVector(axis, -pole.dot(axis)).normalize();
+  const along = (a * a - b * b + d * d) / (2 * d);
+  out.elbow.copy(shoulder).addScaledVector(axis, along).addScaledVector(pole, Math.sqrt(Math.max(0, a * a - along * along)));
+  out.wrist.copy(shoulder).addScaledVector(axis, d);
+  out.hinge.crossVectors(pole, axis);
+  return out;
+}
+const limbScratch = () => ({ axis: v(), pole: v(), line: v(), side: v(), turn: q(), wrist: v(), elbow: v(), hinge: v() });
+const frame = (u, h) => q().setFromRotationMatrix(new Matrix4().makeBasis(u, h, v().crossVectors(u, h)));
+
+// Closest points of two bones. s and t run from 0 to 1. `inside` tells
+// whether neither is an end, so that the bones really cross there.
+function closest(a, da, b, db, out) {
+  const x = out.r.subVectors(a, b), aa = da.lengthSq(), bb = db.lengthSq(), ab = da.dot(db), u = da.dot(x), w = db.dot(x);
+  const den = aa * bb - ab * ab;
+  let s = den > 1e-9 * aa * bb ? clamp((ab * w - bb * u) / den, 0, 1) : .5;
+  let t = (ab * s + w) / bb;
+  if (t < 0 || t > 1) {
+    t = clamp(t, 0, 1);
+    s = clamp((ab * t - u) / aa, 0, 1);
+  }
+  out.s = s;
+  out.t = t;
+  out.inside = s > .001 && s < .999 && t > .001 && t < .999;
+  out.gap.copy(a).addScaledVector(da, s).sub(b).addScaledVector(db, -t);
+  return out;
+}
+
+const pairs = [['lower', 'lower'], ['lower', 'upper'], ['upper', 'lower']];
+const ends = (out, pose, part) => part === 'upper' ? [pose.shoulder, out.elbow] : [out.elbow, out.wrist];
+
+function createCrew(skeleton, options) {
+  const r = rig(skeleton), limbs = createLimbs(r), body = createBodyEnvelope(skeleton);
+  const work = sides.map(() => ({ now: limbScratch(), next: limbScratch(), de: [v(), v(), v(), v()], dw: [v(), v(), v(), v()] }));
+  const near = { r: v(), gap: v() }, normal = v(), p = v(), n = v(), da = v(), db = v();
+
+  // The outline of the body and what else is in the way, as it stands now.
+  function feel() {
+    const list = [];
+    for (const s of ['l', 'r']) {
+      const a = r.bones['thigh_' + s], b = r.bones['calf_' + s];
+      if (a && b) {
+        const from = point(a), end = point(b);
+        list.push({ a: from, end, radius: .17 * from.distanceTo(end) });
+      }
+    }
+    // Without a surface to feel, fall back on capsules around the bones.
+    if (!body.measured) list.push(...armChain.obstacles(r, bodyAxes(r), {}));
+    return body.read(list.concat(options.capsules ?? []));
+  }
+
+  // The caller's pose with our last correction taken off.
+  function base() {
+    for (const { layers } of limbs) for (const l of layers) {
+      if (l.last?.equals(l.b.quaternion)) l.b.quaternion.copy(l.base);
+      else l.base.copy(l.b.quaternion);
+      l.last = null;
+    }
+  }
+
+  // Everything about this instant that does not depend on the elbows.
+  function begin(targets) {
+    base();
+    const goals = targetsOf(targets), list = [];
+    for (const l of limbs) {
+      if (!goals[l.side]) continue;
+      const g = request(l.arm, goals[l.side]);
+      g.side = l.side;
+      g.limb = l;
+      list.push(g);
+    }
+    if (list.length) setup(r, list, options.spine !== false, options.spineWeight);
+    else r.pelvis.updateWorldMatrix(true, true);
+    const axes = bodyAxes(r), outline = feel();
+    for (const g of list) {
+      collar(g, axes);
+      g.circle = circle(g, g.position, axes);
+    }
+    return { axes, outline, goals: list };
+  }
+
+  // Bend each arm at its angle, then go only as far from the caller's pose as
+  // the weight says. `last` holds each bone's turn from that pose at a moment
+  // nearby, so the way there never flips to the other side of the circle.
+  function reach({ axes, goals }, angles, last) {
+    for (const g of goals) {
+      const angle = angles[g.side], { arm, layers } = g.limb;
+      collar(g, axes, bender(g, g.circle, axes)(angle).u);
+      const c = circle(g, g.position, axes), s = bender(g, c, axes)(angle);
+      g.result = place(g, { u: s.u, f: s.f, h: s.h, w: s.w, axial: s.axial, angle, elbowFlex: c.elbowFlex }, []);
+      const turns = [];
+      layers.forEach(({ b, base: from }, i) => {
+        if (i > 3 && !g.grasp) return;
+        const to = b.quaternion.clone(), turn = from.clone().invert().multiply(to), before = last?.[g.side]?.[i];
+        if (before ? turn.dot(before) < 0 : turn.w < 0) turn.set(-turn.x, -turn.y, -turn.z, -turn.w);
+        turns.push(turn.clone());
+        if (g.weight < 1) b.quaternion.copy(from).multiply(share(turn, g.weight));
+      });
+      g.turns = turns;
+      arm.clavicle.updateWorldMatrix(false, true);
+    }
+    return Object.fromEntries(goals.map(g => [g.side, g.turns]));
+  }
+
+  // Joints, lengths and thickness of an arm as it stands.
+  function snapshot({ axes, outline, goals }) {
+    return { axes, outline, arms: limbs.map(({ side, arm }) => {
+      const g = goals.find(g => g.side === side);
+      const shoulder = point(arm.upper), elbow = point(arm.lower), wrist = point(arm.hand);
+      const reach = arm.dir.clone().applyQuaternion(rotation(arm.hand));
+      const hinge = new Vector3(0, 1, 0).applyQuaternion(rotation(arm.upper).multiply(arm.upperOffset.clone().invert()));
+      const knuckle = arm.fingers[2]?.[0]?.joint.position.length() ?? 0;
+      return { side, weight: g?.weight ?? 0, free: smoothstep(g?.weight ?? 0, 0, .3), shoulder, elbow, wrist, hinge,
+        a: shoulder.distanceTo(elbow), b: elbow.distanceTo(wrist), hand: reach.multiplyScalar(knuckle * outline.scale) };
+    }) };
+  }
+
+  // Rows [depth, eight slopes] for everything that is too close, given the
+  // detours of both arms. `order` tells which arm passes in front, if known.
+  function contacts({ axes, outline, arms }, detour, order, report) {
+    const h = 1e-4, change = [0, 0, 0, 0];
+    arms.forEach((pose, i) => {
+      const { now, next, de, dw } = work[i];
+      const set = k => {
+        for (let j = 0; j < 4; j++) change[j] = pose.free * (detour[4 * i + j] + (j === k ? h : 0));
+        return change;
+      };
+      limb(pose, set(-1), axes, now);
+      if (pose.free) for (let k = 0; k < 4; k++) {
+        limb(pose, set(k), axes, next);
+        de[k].subVectors(next.elbow, now.elbow).divideScalar(h);
+        dw[k].subVectors(next.wrist, now.wrist).divideScalar(h);
+      }
+    });
+    arms.forEach((pose, i) => {
+      if (!pose.free) return;
+      const { now, de, dw } = work[i], radii = body.radii[pose.side[0]];
+      for (const [part, t] of feelers) {
+        const e = part === 'upper' ? t : part === 'lower' ? 1 - t : 0, w = part === 'upper' ? 0 : part === 'lower' ? t : 1;
+        p.copy(pose.shoulder).multiplyScalar(1 - e - w).addScaledVector(now.elbow, e).addScaledVector(now.wrist, w);
+        if (part === 'hand') p.addScaledVector(pose.hand, t);
+        const radius = outline.scale * (part === 'hand' ? radii.hand : thickness(radii[part], t));
+        const depth = radius + air - body.distance(outline, p, normal);
+        // An arm at rest lies against the side of the chest by itself.
+        const rest = part === 'upper' ? .012 : 0;
+        if (depth - rest <= -.02) continue;
+        const slopes = new Float64Array(8);
+        for (let k = 0; k < 4; k++) slopes[4 * i + k] = -(e * normal.dot(de[k]) + w * normal.dot(dw[k]));
+        report(depth - rest, slopes, pose.free, 'body');
+      }
+    });
+    const [l, rr] = arms;
+    if (!l.free && !rr.free) return;
+    for (const [i, [x, y]] of pairs.entries()) {
+      const [a, a1] = ends(work[0].now, l, x), [b, b1] = ends(work[1].now, rr, y);
+      const c = closest(a, da.subVectors(a1, a), b, db.subVectors(b1, b), near), { s, t, inside, gap } = c;
+      const need = outline.scale * (thickness(body.radii.l[x], s) + thickness(body.radii.r[y], t)) + air;
+      let distance = gap.length();
+      if (inside) {
+        // Two bones that cross can be pulled apart in two ways only.
+        n.crossVectors(da, db).normalize();
+        if (order[i] ? order[i] * n.dot(axes.z) < 0 : n.dot(gap) < 0) n.negate();
+        distance = gap.dot(n);
+      } else {
+        n.copy(gap).normalize();
+        // Past the end of a bone, but on the wrong side of the other arm.
+        if (order[i] && order[i] * n.dot(axes.z) < -.6) { n.negate(); distance = -distance; }
+      }
+      if (need - distance <= -.02) continue;
+      const slopes = new Float64Array(8);
+      for (const [i, part, u, sign] of [[0, x, s, -1], [1, y, t, 1]]) {
+        const e = part === 'upper' ? u : 1 - u, w = part === 'upper' ? 0 : u;
+        for (let k = 0; k < 4; k++) slopes[4 * i + k] = arms[i].free ? sign * (e * n.dot(work[i].de[k]) + w * n.dot(work[i].dw[k])) : 0;
+      }
+      report(need - distance, slopes, Math.max(l.free, rr.free), 'arms');
+    }
+  }
+
+  // Which arm is in front where the bones cross, seen from the front.
+  // Positive for the left. 0 where they do not cross.
+  function crossing({ axes, arms }, i) {
+    const [x, y] = pairs[i], [a, a1] = ends(arms[0], arms[0], x), [b, b1] = ends(arms[1], arms[1], y);
+    const flat = u => v().copy(u).addScaledVector(axes.z, -u.dot(axes.z));
+    const c = closest(flat(a), flat(v().subVectors(a1, a)), flat(b), flat(v().subVectors(b1, b)), { r: v(), gap: v() });
+    if (!c.inside) return 0;
+    const f = a.clone().lerp(a1, c.s).sub(b.clone().lerp(b1, c.t)).dot(axes.z);
+    return f || 1e-9;
+  }
+
+  // Turn the bones to the detour. The hand keeps its direction in the world.
+  function detour({ axes, arms }, change) {
+    arms.forEach((pose, i) => {
+      if (!pose.free) return;
+      const c = [0, 1, 2, 3].map(k => pose.free * change[4 * i + k]);
+      if (c.every(x => Math.abs(x) < 1e-7)) return;
+      const { arm } = limbs[i], from = limb(pose, [0, 0, 0, 0], axes, work[i].now), to = limb(pose, c, axes, work[i].next);
+      const u = v().subVectors(from.elbow, pose.shoulder).normalize(), u1 = v().subVectors(to.elbow, pose.shoulder).normalize();
+      const f = v().subVectors(from.wrist, from.elbow).normalize(), f1 = v().subVectors(to.wrist, to.elbow).normalize();
+      const upper = rotation(arm.upper), lower = rotation(arm.lower), hand = rotation(arm.hand);
+      orient(arm.upper, frame(u1, to.hinge).multiply(frame(u, from.hinge).invert()).multiply(upper));
+      orient(arm.lower, frame(f1, to.hinge).multiply(frame(f, from.hinge).invert()).multiply(lower));
+      orient(arm.hand, hand);
+      arm.hand.updateWorldMatrix(false, true);
+    });
+  }
+
+  function finish({ goals }, moment, change) {
+    for (const { layers } of limbs) for (const l of layers) l.last = l.b.quaternion.equals(l.base) ? null : l.b.quaternion.clone();
+    const depths = { body: Infinity, arms: Infinity };
+    contacts(moment, change, [0, 0, 0], (depth, slopes, free, kind) => { depths[kind] = Math.min(depths[kind], air - depth); });
+    const result = { bodyClearance: depths.body, armClearance: depths.arms };
+    for (const g of goals) {
+      const { arm } = g.limb, position = point(arm.hand), quaternion = rotation(arm.hand);
+      result[g.side] = { position, quaternion, elbow: point(arm.lower), shoulder: point(arm.upper), weight: g.weight,
+        positionError: position.distanceTo(g.position), orientationError: g.desired ? quaternion.angleTo(g.desired) : 0, swivel: g.result.swivel };
+    }
+    return result;
+  }
+
+  return { r, body, begin, reach, snapshot, contacts, crossing, detour, finish };
+}
+
+function share(turn, weight) {
+  const half = Math.acos(clamp(turn.w, -1, 1)), s = Math.sin(half);
+  if (s < 1e-6) return turn.set(turn.x * weight, turn.y * weight, turn.z * weight, 1).normalize();
+  const k = Math.sin(half * weight) / s;
+  return turn.set(turn.x * k, turn.y * k, turn.z * k, Math.cos(half * weight));
+}
+
+// What an elbow angle costs: effort, strained joints, and a forearm or elbow
+// in the body. Every part grows gradually, so there is always a way out.
+function appraise(crew, g, { axes, outline }) {
+  const at = bender(g, g.circle, axes), { circle: c } = g, radii = crew.body.radii[g.side[0]], { scale } = outline;
+  const p = v(), n = v();
+  let preferred;
+  if (g.elbowPole) {
+    const hint = v().subVectors(g.elbowPole, c.centre), a = hint.dot(c.p), b = hint.dot(c.tangent);
+    if (a * a + b * b > 1e-14) preferred = Math.atan2(b, a);
+  }
+  return angle => {
+    const { elbow, strain, effort, w } = at(angle);
+    let cost = preferred === undefined ? effort : .02 * effort + 3 * (1 - Math.cos(angle - preferred));
+    cost += 8 * strain + 400 * strain ** 2 + 2 * w.excess + 12 * w.excess ** 2;
+    for (const t of [0, .35, .7]) {
+      const depth = scale * thickness(radii.lower, t) - .004 - crew.body.distance(outline, p.copy(elbow).lerp(c.wrist, t), n);
+      if (depth > 0) cost += 15 * depth + 4000 * depth ** 2;
+    }
+    return cost;
+  };
+}
+
+// Angle by which the reference for the elbow turns between two moments when
+// the line from shoulder to wrist swings by the shortest way.
+function drift(from, to) {
+  const p = from.p.clone().applyQuaternion(q().setFromUnitVectors(from.axis, to.axis));
+  return Math.atan2(p.dot(to.tangent), p.dot(to.p));
+}
+
+const uphill = (c, angle) => c.tangent.y * Math.cos(angle) - c.p.y * Math.sin(angle);
+
+// Value, slope and curvature of the costs between the angles tried.
+function read(costs, angle) {
+  const grid = 2 * Math.PI / choices, x = (angle / grid % choices + choices) % choices, i = Math.floor(x), u = x - i, s = 1 - u;
+  const [a, b, c, d] = [choices - 1, 0, 1, 2].map(j => costs[(i + j) % choices]);
+  return [(s ** 3 * a + (4 - 6 * u * u + 3 * u ** 3) * b + (4 - 6 * s * s + 3 * s ** 3) * c + u ** 3 * d) / 6,
+    (-s * s * a + (3 * u * u - 4 * u) * b + (4 * s - 3 * s * s) * c + u * u * d) / 2 / grid,
+    (s * a + (3 * u - 2) * b + (3 * s - 2) * c + u * d) / grid ** 2];
+}
+
+// The cheapest elbow path through all moments, where turning costs as well.
+// First over whole steps of the grid, which finds the way around obstacles,
+// then as a smooth curve.
+function followElbow(track, { count, dt, controls, w }) {
+  if (!track.length) return null;
+  const grid = 2 * Math.PI / choices, lambda = calm.swivel ** 2;
+  let total = Float64Array.from(track[0].costs, x => x * dt);
+  const back = [], turned = [0];
+  for (let k = 1; k < track.length; k++) {
+    const a = track[k - 1], b = track[k], gap = (b.k - a.k) * dt, next = new Float64Array(choices), from = new Int16Array(choices);
+    turned.push(drift(a.circle, b.circle));
+    for (let j = 0; j < choices; j++) {
+      let best = Infinity;
+      for (let i = 0; i < choices; i++) {
+        const c = total[i] + lambda * wrap((j - i) * grid - turned[k]) ** 2 / gap;
+        if (c < best) [best, from[j]] = [c, i];
+      }
+      next[j] = best + b.costs[j] * dt * (.1 + .9 * b.weight);
+    }
+    total = next;
+    back.push(from);
+  }
+  const path = [total.indexOf(Math.min(...total))];
+  for (const from of back.reverse()) path.unshift(from[path[0]]);
+  const angles = [wrap(path[0] * grid)];
+  for (let k = 1; k < path.length; k++) angles.push(angles[k - 1] + turned[k] + wrap((path[k] - path[k - 1]) * grid - turned[k]));
+
+  const fit = createFit(controls, 1), out = new Float64Array(controls);
+  const place = k => basis(Math.min(k * dt, (controls - 3) * knot - 1e-9), w);
+  const value = k => { const i = place(k); return w[0] * out[i] + w[1] * out[i + 1] + w[2] * out[i + 2] + w[3] * out[i + 3]; };
+  function pass(goal) {
+    fit.clear();
+    for (let k = 0; k < count; k++) fit.add(place(k), w.subarray(8), 0, calm.bend ** 4 * dt);
+    track.forEach((moment, n) => {
+      const { k, weight } = moment, i = place(k), [angle, stiff] = goal(moment, n);
+      fit.add(i, w, angle, .5 * stiff * dt * (.1 + .9 * weight));
+      if (n) fit.add(i, w.subarray(4), turned[n] / ((k - track[n - 1].k) * dt), lambda * dt);
+    });
+    fit.solve(out);
+  }
+  pass((_, n) => [angles[n], 20]);
+  for (let turn = 0; turn < 12; turn++) {
+    pass(({ k, costs }) => {
+      const angle = value(k), [, slope, bend] = read(costs, angle), stiff = Math.max(1, bend);
+      return [angle - clamp(slope / stiff, -.25, .25), stiff];
+    });
+  }
+  if (track.some(m => m.bias)) {
+    const now = track.map(m => value(m.k)), up = Math.sign(track.reduce((sum, m, n) => sum + m.weight * uphill(m.circle, now[n]), 0)) || track[0].sign;
+    pass((m, n) => [now[n] + up * m.bias, 200]);
+  }
+  return out;
+}
+
+// Decide for each crossing of the arms which one passes in front: the one
+// that is in front for most of it. Brief gaps do not end a crossing.
+function passes(crew, moments, dt) {
+  const order = moments.map(() => [0, 0, 0]);
+  for (let i = 0; i < pairs.length; i++) {
+    const depth = moments.map(m => crew.crossing(m, i));
+    let start = 0;
+    while (start < depth.length) {
+      if (!depth[start]) { start++; continue; }
+      let end = start, sum = 0;
+      for (let k = start; k < depth.length && (k - end) * dt < .2; k++) if (depth[k]) { sum += depth[k]; end = k; }
+      for (let k = start; k <= end; k++) order[k][i] = Math.sign(sum) || 1;
+      start = end + 1;
+    }
+  }
+  return order;
+}
+
+// Smooth detours of both arms that keep them out of the body and of each
+// other. Gauss-Newton over the whole reach at once, with steps that grow
+// while they help and shrink when they do not.
+function makeWay(crew, moments, order, { dt, controls, w }) {
+  const size = 8 * controls, still = createFit(controls, 8), near = createFit(controls, 8), row = new Float64Array(32), c = new Float64Array(8);
+  const at = k => basis(Math.min(k * dt, (controls - 3) * knot - 1e-9), w);
+  const prices = [0, 1, 2, 3, 4, 5, 6, 7].map(j => (j % 4 ? 1 : elbowPrice ** 2) * dt);
+  // What a detour costs by itself is the same in every round.
+  moments.forEach((_, k) => {
+    const i = at(k);
+    prices.forEach((price, j) => {
+      for (const [o, weight] of [[0, 1], [4, calm.detour ** 2], [8, calm.ease ** 4]]) {
+        row.fill(0);
+        for (let a = 0; a < 4; a++) row[8 * a + j] = w[o + a];
+        still.add(i, row, 0, weight * price);
+        if (!o) near.add(i, row, 0, price);
+      }
+    });
+  });
+  function look(x) {
+    const fit = still.copy();
+    let cost = still.energy(x);
+    moments.forEach((moment, k) => {
+      const i = at(k);
+      for (let j = 0; j < 8; j++) c[j] = w[0] * x[8 * i + j] + w[1] * x[8 * i + 8 + j] + w[2] * x[8 * i + 16 + j] + w[3] * x[8 * i + 24 + j];
+      crew.contacts(moment, c, order[k], (depth, slopes, free) => {
+        if (depth <= 0) return;
+        cost += firm * free * dt * depth * depth;
+        let goal = -depth;
+        for (let j = 0; j < 8; j++) {
+          goal += slopes[j] * c[j];
+          for (let a = 0; a < 4; a++) row[8 * a + j] = w[a] * slopes[j];
+        }
+        fit.add(i, row, goal, firm * free * dt);
+      });
+    });
+    return { x, fit, cost };
+  }
+  let best = look(new Float64Array(size)), damping = 20;
+  for (let turn = 0; turn < 40 && best.cost > 1e-12 && damping < 1e5; turn++) {
+    const next = look(best.fit.copy().lean(near, damping, best.x).solve(new Float64Array(size)));
+    const gain = best.cost - next.cost;
+    if (gain > 0) best = next;
+    damping *= gain > 0 ? .4 : 5;
+    if (gain >= 0 && gain < 1e-4 * best.cost) break;
+  }
+  return best.x;
+}
+
+export function planArmMotion(skeleton, targets, { from = 0, to, pose, step = 1 / 30, ...options } = {}) {
+  if (typeof targets !== 'function') throw new TypeError('Expected targets as a function of seconds');
+  if (!Number.isFinite(from) || !(to > from) || !(step > 0)) throw new RangeError('Expected from < to in seconds and a positive step');
+  const crew = createCrew(skeleton, options), count = Math.max(2, Math.ceil((to - from) / step) + 1), dt = (to - from) / (count - 1);
+  const saved = skeleton.bones.map(b => [b, b.quaternion.clone(), b.position.clone()]);
+  const time = k => from + k * dt;
+  const controls = Math.floor((to - from) / knot + 1e-9) + 4;
+  const w = new Float64Array(12);
+
+  // First what each elbow angle would cost at each moment.
+  const tracks = { left: [], right: [] };
+  for (let k = 0; k < count; k++) {
+    pose?.(time(k));
+    const scene = crew.begin(targets(time(k)));
+    for (const g of scene.goals) {
+      const cost = appraise(crew, g, scene);
+      tracks[g.side].push({ k, circle: g.circle, weight: g.weight, bias: g.swivelBias, sign: g.arm.sign,
+        costs: Float64Array.from({ length: choices }, (_, i) => cost(i * 2 * Math.PI / choices)) });
+    }
+  }
+  const angles = {};
+  for (const side of sides) angles[side] = followElbow(tracks[side], { count, dt, controls, w });
+
+  // Then the poses along the elbow's path, and the detours they need.
+  const moments = [], turns = [];
+  let last = null;
+  for (let k = 0; k < count; k++) {
+    pose?.(time(k));
+    const scene = crew.begin(targets(time(k)));
+    last = { ...last, ...crew.reach(scene, at(angles, time(k) - from), last) };
+    turns.push(last);
+    moments.push(crew.snapshot(scene));
+  }
+  const order = passes(crew, moments, dt), change = makeWay(crew, moments, order, { dt, controls, w });
+  for (const [b, turn, place] of saved) {
+    b.quaternion.copy(turn);
+    b.position.copy(place);
+  }
+  crew.r.pelvis.updateWorldMatrix(true, true);
+
+  function at(paths, t) {
+    const i = basis(clamp(t, 0, (controls - 3) * knot - 1e-9), w), out = {};
+    for (const side of sides) if (paths[side]) out[side] = [0, 1, 2, 3].reduce((sum, a) => sum + w[a] * paths[side][i + a], 0);
+    return out;
+  }
+
+  return {
+    from, to,
+    // Set the arms for this moment. The figure must already stand in its pose.
+    solve(t) {
+      if (!Number.isFinite(t)) throw new TypeError('Expected time in seconds');
+      const s = clamp(t, from, to) - from, k = Math.round(s / dt), scene = crew.begin(targets(clamp(t, from, to)));
+      const bends = at(angles, s);
+      for (const g of scene.goals) bends[g.side] ??= 0;
+      crew.reach(scene, bends, turns[k]);
+      const moment = crew.snapshot(scene), i = basis(Math.min(s, (controls - 3) * knot - 1e-9), w), c = new Float64Array(8);
+      for (let j = 0; j < 8; j++) for (let a = 0; a < 4; a++) c[j] += w[a] * change[8 * (i + a) + j];
+      crew.detour(moment, c);
+      return crew.finish(scene, moment, c);
+    },
+  };
+}
+
+// The same for targets that are not known ahead: a hand that follows a
+// pointer or a tracker. The elbow and the detours chase the best answer for
+// this moment with limited speed, so a step half as long moves half as far.
+export function createArmMotion(skeleton, options = {}) {
+  const crew = createCrew(skeleton, options), state = { left: null, right: null };
+  let turns = null, order = [0, 0, 0], away = 0, seen = null;
+  const detour = new Float64Array(8), speed = new Float64Array(8);
+
+  // A critically damped spring over dt, exact for a target that stands still.
+  function chase(x, vel, goal, rate, dt) {
+    const e = Math.exp(-rate * dt), d = x - goal, k = vel + rate * d;
+    return [goal + (d + k * dt) * e, (vel - rate * k * dt) * e];
+  }
+
+  function elbow(g, scene, dt) {
+    const cost = appraise(crew, g, scene), n = 24, grid = 2 * Math.PI / n, old = state[g.side], c = g.circle;
+    const costs = Array.from({ length: n }, (_, i) => cost(i * grid)), here = old ? old.angle + drift(old.circle, c) : 0;
+    let best = Infinity, goal = 0;
+    for (let i = 0; i < n; i++) {
+      const a = costs[(i + n - 1) % n], b = costs[i], d = costs[(i + 1) % n];
+      if (b > a || b > d) continue;
+      const angle = (i + clamp(.5 * (a - d) / Math.max(1e-9, a - 2 * b + d), -.5, .5)) * grid;
+      if (!old) {
+        if (b < best) [best, goal] = [b, angle];
+        continue;
+      }
+      // Another way to hold the elbow must be worth the trip, and the trip may
+      // go either way round. What stands in the way counts by its height.
+      const near = wrap(angle - here);
+      for (const way of [near, near - Math.sign(near || 1) * 2 * Math.PI]) {
+        let hill = 0;
+        for (let x = grid; x < Math.abs(way); x += grid) hill += grid * Math.max(0, costs[(Math.round((here + Math.sign(way) * x) / grid) % n + n) % n] - b);
+        const value = b + .4 * way * way + hill;
+        if (value < best) [best, goal] = [value, here + way];
+      }
+    }
+    if (g.swivelBias) goal += g.swivelBias * (Math.sign(uphill(c, goal)) || g.arm.sign);
+    if (!old) return state[g.side] = { angle: wrap(goal), speed: 0, circle: c };
+    const [angle, speed] = chase(here, old.speed, here + clamp(goal - here, -.6, .6), 10, dt);
+    return state[g.side] = { angle, speed, circle: c };
+  }
+
+  // The detour this moment asks for, starting from the present one.
+  function around(moment) {
+    const look = x => {
+      const fit = Array.from({ length: 8 }, (_, i) => Float64Array.from({ length: 9 }, (_, j) => i === j ? i % 4 ? 1 : elbowPrice ** 2 : 0));
+      let cost = x.reduce((sum, y, i) => sum + fit[i][i] * y * y, 0);
+      crew.contacts(moment, x, order, (depth, slopes, free) => {
+        if (depth <= 0) return;
+        cost += firm * free * depth * depth;
+        const goal = slopes.reduce((sum, y, j) => sum + y * x[j], -depth);
+        for (let i = 0; i < 8; i++) {
+          fit[i][8] += firm * free * slopes[i] * goal;
+          for (let j = 0; j < 8; j++) fit[i][j] += firm * free * slopes[i] * slopes[j];
+        }
+      });
+      return { x, fit, cost };
+    };
+    let best = look(detour.slice()), damping = 1;
+    for (let turn = 0; turn < 12 && best.cost > 1e-9; turn++) {
+      const next = look(Float64Array.from(eliminate(best.fit.map((row, i) => {
+        const out = row.slice(), pull = damping * (i % 4 ? 1 : elbowPrice ** 2);
+        out[i] += pull;
+        out[8] += pull * best.x[i];
+        return out;
+      }))));
+      const gain = best.cost - next.cost;
+      if (gain > 0) best = next;
+      damping *= gain > 0 ? .2 : 8;
+      if (gain >= 0 && gain < 1e-3 * best.cost) break;
+    }
+    return best.x;
+  }
+
+  // Where the arms will be when a detour that starts now has taken hold.
+  function foresee(moment, dt) {
+    const before = seen;
+    seen = moment;
+    if (!before || !dt) return moment;
+    const lead = .07 / dt;
+    return { ...moment, arms: moment.arms.map((pose, i) => {
+      const next = { ...pose };
+      for (const key of ['shoulder', 'elbow', 'wrist']) next[key] = v().subVectors(pose[key], before.arms[i][key]).multiplyScalar(lead).add(pose[key]);
+      return next;
+    }) };
+  }
+
+  function yieldTo(present, dt) {
+    const moment = foresee(present, dt);
+    for (let i = 0; i < pairs.length; i++) {
+      const depth = crew.crossing(moment, i);
+      order[i] = depth ? order[i] || Math.sign(depth) : 0;
+    }
+    const goal = around(moment);
+    for (let i = 0; i < 8; i++) [detour[i], speed[i]] = chase(detour[i], speed[i], goal[i], 40, dt);
+  }
+
+  return {
+    // Set the arms, `dt` seconds after the call before.
+    solve(targets, dt) {
+      if (!(dt >= 0) || !Number.isFinite(dt)) throw new RangeError('Expected dt in seconds');
+      const scene = crew.begin(targets), bends = {};
+      for (const side of sides) if (!scene.goals.some(g => g.side === side)) state[side] = null;
+      away = scene.goals.length ? 0 : away + dt;
+      if (away > 0) { detour.fill(0); speed.fill(0); order.fill(0); turns = seen = null; }
+      for (const g of scene.goals) bends[g.side] = elbow(g, scene, dt).angle;
+      turns = { ...turns, ...crew.reach(scene, bends, turns) };
+      const moment = crew.snapshot(scene);
+      if (scene.goals.length) yieldTo(moment, dt);
+      crew.detour(moment, detour);
+      return crew.finish(scene, moment, detour);
+    },
+    // Forget the motion so far, as after a cut.
+    reset() {
+      state.left = state.right = turns = seen = null;
+      order = [0, 0, 0];
+      detour.fill(0);
+      speed.fill(0);
+    },
+  };
+}
+
+function eliminate(m) {
+  const n = m.length;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (j !== i) {
+    const f = m[j][i] / m[i][i];
+    if (f) for (let k = i; k <= n; k++) m[j][k] -= f * m[i][k];
+  }
+  return m.map((row, i) => row[n] / row[i]);
+}
