@@ -7,6 +7,10 @@ export { planFootsteps, measureLegLength, measureLegs, evaluateLocomotionPose } 
 export { scapulohumeralRhythm, rhythmFromDirection, clavicleDelta, scapulaDelta, BONE_PIN } from '../shared/scapulohumeral.mjs';
 export { planSitToStand, evaluateSitToStandPose } from './sit-to-stand.mjs';
 export { walkDuration, plateauSpeed } from './footstep-plan.mjs';
+export { groundStairs, groundSlope, groundCobbles, groundHeightfield } from './ground.mjs';
+export { footprintsAt, pressFootprints } from './footprints.mjs';
+export { assessRoute, ROUTE_REFERENCES } from './route-report.mjs';
+export { typicalWalker } from './walker.mjs';
 export {
   createFacialExpressionEngine, planFacialExpression, sampleFacialExpression, FACIAL_EMOTIONS, FACIAL_EXPRESSION_KEYS,
 } from './facial-expression.mjs';
@@ -32,3 +36,10 @@ export { createPhoneInteraction, samplePhoneGesture } from './phone-interaction.
 export { gripTarget } from './hand-ik.mjs';
 export { motionPath, pointAt, directionAt, partVertices, movingGeometry } from './rigid-motion.mjs';
 export { assessLoad, gripStrength, strengthReferences, frictionPresets, hardwarePresets } from './load.mjs';
+export { planPush, planKerb, evaluatePush, samplePushedThing, chestTarget, assessPush, assessKerb, attendantPush } from './push.mjs';
+export { assessCorner } from './push-corner.mjs';
+export { fitRider, planRide, rideAlong, rideMotion, ridePose, carryRider, evaluateRide, rideHands } from './ride.mjs';
+export { pushCycle, handPoint, MANUAL_RIM, PUSH_DEFAULTS, RECOVERY } from './push-cycle.mjs';
+export { planPropel, samplePropelled, propelPose, evaluatePropel } from './propel.mjs';
+export { fitAid, planAided, evaluateAided } from './aided.mjs';
+export { steadyCycle } from './steady-cycle.mjs';

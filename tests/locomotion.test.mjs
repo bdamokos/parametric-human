@@ -67,7 +67,8 @@ test('a stride loads and extends the knee while the trunk counters the pelvis', 
     const thigh = at(bones.calf_l).sub(at(bones.thigh_l)), shin = at(bones.foot_l).sub(at(bones.calf_l));
     const upper = at(bones.lowerarm_l).sub(at(bones.upperarm_l)), forearm = at(bones.hand_l).sub(at(bones.lowerarm_l));
     const hips = at(bones.thigh_l).sub(at(bones.thigh_r));
-    assert.ok(head.angleTo(bones.head.getWorldQuaternion(new Quaternion())) < 1e-5);
+    // Recorded heads nod, turn and tilt by five or six degrees in all.
+    assert.ok(head.angleTo(bones.head.getWorldQuaternion(new Quaternion())) * deg < 4);
     return { pose, knee: thigh.angleTo(shin) * deg, elbow: upper.angleTo(forearm) * deg,
       list: Math.asin(hips.y / hips.length()) * deg, arm: upper.z };
   };
@@ -79,10 +80,12 @@ test('a stride loads and extends the knee while the trunk counters the pelvis', 
   assert.equal(load.pose.feet.left.patch, 'flat');
   assert.equal(push.pose.feet.left.patch, 'ball');
   assert.ok(push.pose.feet.left.toeBend > .3 && !swing.pose.feet.left.planted);
-  assert.ok(contact.pose.pelvisYaw * contact.pose.chestYaw < 0 && contact.pose.pelvisYaw * deg > 4);
+  assert.ok(contact.pose.pelvisYaw * contact.pose.chestYaw < 0 && contact.pose.pelvisYaw > 0);
+  // Recorded hips turn furthest a tenth of a stride after heel strike.
+  assert.ok(sample(.1).pose.pelvisYaw * deg > 4);
   assert.ok(load.list > 2.5 && load.list < 5 && swing.list < -2.5);
   assert.ok(middle.pose.pelvis.y > contact.pose.pelvis.y + .015 && middle.pose.sway > 0 && swing.pose.sway < 0);
-  assert.ok(contact.arm < 0 && push.arm > 0 && push.elbow > contact.elbow && push.elbow < 27);
+  assert.ok(contact.arm < 0 && push.arm > 0 && push.elbow > contact.elbow + 10 && push.elbow < 45);
   human.dispose();
 });
 
@@ -110,7 +113,9 @@ test('steady walking carries the pelvis and both knees smoothly through each tra
   assert.ok(peak(diff(diff(dy))) < .001);
   for (const side of ['left', 'right']) {
     const knee = frames.map(f => f[side]);
-    assert.ok(peak(diff(knee)) < 4.5 && peak(diff(diff(diff(knee)))) < 1.6);
+    // The hips are at their fastest when the heel lands, so the knee yields at
+    // once: recorded knees gain 2.3° in the first 25 ms.
+    assert.ok(peak(diff(knee)) < 4.5 && peak(diff(diff(diff(knee)))) < 3.5);
     const step = steps.find(s => s.side === side);
     const push = frames.filter(f => f.t >= step.land - .04 && f.t <= step.land + .12);
     const trailing = side === 'left' ? 'right' : 'left';
@@ -137,6 +142,24 @@ test('short opening and gathering steps accept weight without locking the leadin
   human.dispose();
 });
 
+test('a stop brakes early, closes in without halting and does not jolt the hips', () => {
+  const human = assembleHuman(base);
+  const { skeleton } = human;
+  for (const speed of [.9, 1.25, 1.6]) {
+    const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 6 }, speed, variability: 0 });
+    const at = t => evaluateLocomotionPose(skeleton, plan, t).pelvis.clone(), h = 1 / 60;
+    const forward = t => (at(t + h / 2).z - at(t - h / 2).z) / h;
+    const brake = plan.steps.at(-2).land, last = plan.steps.at(-1).land;
+    for (let t = brake; t < last + .8; t += h) {
+      const share = forward(t) / plan.cruise;
+      if (t < last) assert.ok(share > .15, 'halts at ' + share);
+      if (t > brake + .6 * (last - brake)) assert.ok(share < .4, 'still at ' + share);
+      assert.ok(Math.abs(at(t + h).y - 2 * at(t).y + at(t - h).y) / h ** 2 < 10, 'jolts at ' + t);
+    }
+  }
+  human.dispose();
+});
+
 test('custom arm and head layers survive an absolute seek', () => {
   const human = assembleHuman(base);
   const { skeleton, bones } = human;
@@ -149,28 +172,57 @@ test('custom arm and head layers survive an absolute seek', () => {
   human.dispose();
 });
 
-test('the older-adult profile changes joint excursion at a matched walking speed', () => {
+test('careful walking shortens the step, flattens the foot and stays longer on both', () => {
   const human = assembleHuman(base);
   const { skeleton, bones } = human;
-  function sample(profile) {
-    const plan = planFootsteps({ skeleton, targetPos, speed: 1.33, profile });
-    const start = plan.steps[5].land, cycle = plan.steps[7].land - start;
-    const pose = t => evaluateLocomotionPose(skeleton, plan, start + t * cycle);
-    const yaw = pose(0).pelvisYaw;
-    const loading = pose(.15).feet.left.kneeFlex;
+  function sample(walker) {
+    const plan = planFootsteps({ skeleton, targetPos, speed: 1.2, variability: 0, walker });
+    const [a, , b] = plan.steps.slice(5), cycle = b.land - a.land;
+    const pose = t => evaluateLocomotionPose(skeleton, plan, a.land + t * cycle);
+    const contact = pose(0), both = (a.end - a.land) / a.duration;
+    const yaw = Math.abs(contact.pelvisYaw), pitch = contact.feet[a.side].pitch;
     pose(.2);
-    const list = at(bones.thigh_l).y - at(bones.thigh_r).y;
-    const roll = pose(.60).feet.left.pitch;
-    const swing = pose(.74).feet.left.kneeFlex;
-    return { cycle, yaw, loading, list, roll, swing };
+    return { plan, length: a.advance, yaw, pitch, both, list: Math.abs(at(bones.thigh_l).y - at(bones.thigh_r).y), roll: pose(.6).feet[a.side].pitch };
   }
-  const ordinary = sample(), older = sample('older_adult');
-  assert.deepEqual(ordinary, sample('adult'));
-  assert.equal(ordinary.cycle, older.cycle);
-  assert.ok(older.yaw < ordinary.yaw && older.list < ordinary.list);
-  assert.ok(older.loading > ordinary.loading && older.swing > ordinary.swing);
-  assert.ok(older.roll > ordinary.roll && older.roll < 0);
-  assert.throws(() => sample('unknown'), RangeError);
+  const steady = sample({ balance: 1 }), careful = sample({ balance: .4 });
+  assert.ok(careful.length < .95 * steady.length && careful.pitch < .7 * steady.pitch && careful.pitch > 0);
+  assert.ok(careful.both > 1.1 * steady.both && careful.yaw < steady.yaw && careful.list < steady.list);
+  assert.ok(careful.roll > steady.roll && careful.roll < 0);
+  // Age only fills in abilities: handing over the same ones gives the same walk.
+  const aged = planFootsteps({ skeleton, targetPos, walker: { age: 80 } });
+  const { age, ...abilities } = aged.walker;
+  assert.deepEqual(JSON.stringify(planFootsteps({ skeleton, targetPos, walker: { ...abilities, age: 80 } })), JSON.stringify(aged));
+  assert.ok(aged.speed < planFootsteps({ skeleton, targetPos }).speed);
+  for (const walker of [{ age: 5 }, { balance: 2 }, { strength: 0 }, { weaker: { side: 'both' } }])
+    assert.throws(() => planFootsteps({ skeleton, targetPos, walker }), RangeError);
+  human.dispose();
+});
+
+test('a weaker leg carries for less time, and the step past it is shorter', () => {
+  const plan = planFootsteps({ legLength: .82, targetPos, variability: 0, walker: { weaker: { side: 'left', strength: .5 } } });
+  const steps = plan.steps.slice(3, 7), mean = (side, key) => steps.filter(s => s.side === side).reduce((sum, s) => sum + s[key], 0) / 2;
+  // The right foot swings while the left leg carries.
+  assert.ok(mean('right', 'duration') < .92 * mean('left', 'duration') && mean('right', 'advance') < .92 * mean('left', 'advance'));
+  assert.ok(Math.abs(plan.feet.left.position.z - targetPos.z) < 1e-9);
+});
+
+test('the hips are quickest at heel strike, slowest over the leg, and roll to a stop', () => {
+  const human = assembleHuman(base), { skeleton } = human;
+  const plan = planFootsteps({ skeleton, targetPos, variability: 0 });
+  const z = t => evaluateLocomotionPose(skeleton, plan, t).pelvis.z, speed = t => (z(t + .01) - z(t - .01)) / .02;
+  const step = plan.steps[5], share = u => speed(step.land + u * step.duration) / plan.cruise;
+  // Marker data, 1288 strides: 1.19 of the mean speed after contact, 0.88 later.
+  assert.ok(share(.08) > 1.08 && share(.08) < 1.25 && share(.62) < .92 && share(.62) > .8);
+  // Nothing halts within a frame: from walking pace to rest under 5 m/s².
+  const { feet, end } = plan.arrival;
+  assert.equal(plan.duration, end);
+  let last = speed(feet - .8);
+  for (let t = feet - .78; t < end - .02; t += .02) {
+    const now = speed(t);
+    assert.ok(Math.abs(now - last) < .1, 'hips jerk at ' + (t - feet));
+    last = now;
+  }
+  assert.ok(Math.abs(last) < .01 && speed(feet) > .1);
   human.dispose();
 });
 

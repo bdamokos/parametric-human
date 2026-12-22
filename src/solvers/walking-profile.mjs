@@ -1,44 +1,49 @@
-// Adult level walking. Shape parameters use dimensionless speed, geometry
-// uses metres. Keep these timing and amplitude choices out of the IK.
-export const naturalSpeed = length => Math.sqrt(.22 * 9.81 * length);
+// How a person walks at a given speed. Shape parameters use dimensionless
+// speed, geometry uses metres. Keep these choices out of the leg solver.
+import { naturalSpeed } from './walker.mjs';
 
-export function walkingProfile(length, speed, profile = 'adult') {
-  if (profile !== 'adult' && profile !== 'older_adult') throw RangeError('Unknown walking profile');
+export { naturalSpeed };
+
+// `caution` from 0 to 1 is the careful walk of ice, darkness or poor balance:
+// shorter steps, a flatter foot, longer on both feet.
+export function walkingProfile(length, speed, { caution = 0 } = {}) {
   const ratio = speed / naturalSpeed(length);
   const pace = Math.min(1.4, Math.max(.35, ratio));
   const stepScale = Math.min(1.14, Math.max(.52, Math.sqrt(ratio)));
   const pushScale = Math.min(1, stepScale);
-  const adult = {
+  return {
     // Share of a step on each side of the double-support midpoint.
-    transfer: .11,
+    transfer: .11 + .04 * caution,
     stepLength: .78 * length * stepScale,
     stepScale,
     // Short steps delay heel rise and need less push at toe-off.
-    pushExponent: 3.2 / stepScale ** 1.65,
+    pushExponent: 3.1 / stepScale ** 1.65 * (1 - .25 * caution),
     pace,
     // Peak angles in degrees. The ankle value is the absolute foot
     // inclination to the floor, not the angle relative to the tibia.
-    heelStrike: 13 + 6 * pace,
-    toeOff: (33 + 17 * pace) * pushScale,
-    loading: 16.5 + 11 * (pace - 1),
-    preSwing: 32.5 + 9 * (pace - 1),
-    swing: 60 + 9 * (pace - 1),
-    obliquity: 3.4 + 1.8 * (pace - 1),
-    pelvis: 2 + 3 * pace,
-    thorax: 2 + 2 * pace,
-    shoulder: 5 + 10 * pace,
+    heelStrike: (13 + 6 * pace) * (1 - .7 * caution),
+    toeOff: (36 + 18 * pace) * pushScale * (1 - .2 * caution),
+    loading: 16.5 + 11 * (pace - 1) + 4 * caution,
+    preSwing: 32.5 + 9 * (pace - 1) - 4 * caution,
+    swing: 60 + 9 * (pace - 1) + 3 * caution,
+    obliquity: (3.4 + 1.8 * (pace - 1)) * (1 - .7 * caution),
+    pelvis: (2 + 3 * pace) * (1 - .7 * caution),
+    thorax: (2 + 2 * pace) * (1 - .5 * caution),
+    shoulder: (5 + 10 * pace) * (1 - .4 * caution),
+    lean: 7 * caution,
+    // Knees kept a little bent and arms held out, ready for a slip.
+    soft: 9 * caution,
+    guard: caution,
+    // Lean of the trunk over a leg that is spared, filled in per step.
+    limp: 0,
   };
-  if (profile === 'adult') return adult;
-  // Fukuchi comfortable overground trials. Retain the requested speed
-  // and stature scaling. The older cohort had a smaller foot angle at
-  // toe-off and a little more knee flexion at both peaks.
-  return {
-    ...adult,
-    loading: adult.loading + 1.5,
-    preSwing: adult.preSwing - 1.4,
-    swing: adult.swing + 2,
-    toeOff: adult.toeOff - 2 * pushScale,
-    obliquity: .90 * adult.obliquity,
-    pelvis: .88 * adult.pelvis,
-  };
+}
+
+// Between two steps the walk changes from one into the other.
+export function mixGait(a, b, t) {
+  if (a === b || t <= 0) return a;
+  if (t >= 1) return b;
+  const gait = {};
+  for (const key in a) gait[key] = a[key] + (b[key] - a[key]) * t;
+  return gait;
 }
