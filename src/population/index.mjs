@@ -4,6 +4,7 @@
 import regionData from './region-data.mjs';
 import structureData from './structure-data.mjs';
 import walkerData from './walker-data.mjs';
+import { AIDS, aidTables, drawAid, sharesOf } from './aids.mjs';
 import { cholesky, condition, createRandom, normalPoint, normalShare, slices } from './math.mjs';
 
 const { ages: NODES, powers } = structureData;
@@ -32,6 +33,9 @@ function atAge(list, age) {
   return list[i] + (t - i) * (list[i + 1] - list[i]);
 }
 
+const aidsOf = aids => typeof aids !== 'string' ? aids
+  : aidTables[aids] ?? (() => { throw new RangeError('Unknown table of aids ' + aids + ', only ' + Object.keys(aidTables).join(' or ')); })();
+
 function checkPopulation(p) {
   for (const sex of sexes) {
     const side = p[sex];
@@ -47,7 +51,8 @@ function checkPopulation(p) {
     }
   }
   structureOf(p.structure ?? 'pooled');
-  return Object.freeze({ structure: 'pooled', ...p });
+  aidsOf(p.aids ?? 'europe');
+  return Object.freeze({ structure: 'pooled', aids: 'europe', ...p });
 }
 
 // A population of your own. See the docs for the fields. Dimensions you
@@ -157,6 +162,14 @@ function walkerOf(structure, { sex, age, dimensions: { stature, bmi } }, a = .5,
   };
 }
 
+// Share of people of one age and sex who are out with each aid or pram.
+export function aidShares({ population = 'europe', sex, age, aids = true }) {
+  if (!sexes.includes(sex)) throw new RangeError('Expected sex female or male');
+  const table = resolve(population), [years] = checkAges(age);
+  return aids ? sharesOf(aidsOf(aids === true ? table.aids : aids), table[sex], sex, years, atAge) : {};
+}
+export { AIDS, aidTables };
+
 // Weight in `given` is a body mass index once stature is known.
 function fixed({ weight, ...given }) {
   if (weight === undefined) return given;
@@ -263,12 +276,14 @@ export function percentileOf(name, value, { population = 'europe', ...options } 
 //                group in `percentilesOf`, for example { age: [18, 90] }
 //   limits       { stature: [1.5, 1.9] }
 //   given        { stature: 1.7 }, the same for everybody
+//   aids         false for nobody, 'europe' or 'usa' for one of `aidTables`, or
+//                shares of your own: { rollator: .3 }
 //   accept       person => boolean, for any other rule
 // The bounds enter the draw itself: nobody is thrown away, and the people
 // spread evenly over what is left of every constrained dimension.
 export function samplePeople({
   population = 'europe', count = 1, seed = 1, women, sex, age = [youngest, oldest],
-  percentiles = {}, percentilesOf, limits = {}, given = {}, accept,
+  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, accept,
 } = {}) {
   if (!(Number.isInteger(count) && count > 0)) throw new RangeError('Expected count as a positive whole number');
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
@@ -309,6 +324,7 @@ export function samplePeople({
   const columns = order.map(() => slices(count, random));
   // Gait draws its own numbers, so it never changes who is drawn.
   const steps = createRandom(~seed), gait = [slices(count, steps), slices(count, steps)];
+  const needs = createRandom(seed ^ 0x51ed270b);
 
   return mix.map(({ sex: s, age: years }, row) => {
     const model = modelOf(table, s, years), { mean, covariance } = condition(model.mean, model.covariance, pinned);
@@ -329,7 +345,12 @@ export function samplePeople({
         if (x[k] < limit[r][0] - 1e-6 || x[k] > limit[r][1] + 1e-6) throw new RangeError('Nobody in ' + (table.id ?? 'this population') + ' meets the limits of ' + latent[k]);
       });
       const drawn = person(s, years, x, { id: row });
-      drawn.walker = walkerOf(table.structure, drawn, ...gait.map(column => attempt ? steps() : column[row]));
+      const pace = gait.map(column => attempt ? steps() : column[row]);
+      drawn.walker = walkerOf(table.structure, drawn, ...pace);
+      const aid = drawAid(aidShares({ population: table, sex: s, age: years, aids }), pace[0], needs);
+      if (aid) drawn.aid = aid;
+      // The survey of walkers left out people who cannot walk alone.
+      if (/chair/.test(aid?.type)) drawn.walker = { age: years };
       if (!accept || accept(drawn)) return drawn;
       if (attempt === 2000) throw new RangeError('Nobody met `accept` in 2000 draws for a ' + s + ' of ' + Math.round(years));
     }
