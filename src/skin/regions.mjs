@@ -1,0 +1,149 @@
+// What skin is like from place to place. On the head the regions are written on
+// the face map, elsewhere they follow the joints that carry the skin.
+//
+// Pores, oil and hair by region: Flament et al. 2015 (Clin Cosmet Investig
+// Dermatol 8:85) for visible pores, Youn et al. 2002 (Skin Res Technol 8:168)
+// for sebum in the T-zone, Otberg et al. 2004 (J Invest Dermatol 122:14) for
+// vellus hairs. Values run from 0 to 1.
+import { Vector3 } from 'three';
+import { bell, chartAt, onHead, smooth } from './chart.mjs';
+import { palmar, shift } from './tone.mjs';
+
+const { abs, hypot, max, min } = Math;
+const lerp = (a, b, t) => a + (b - a) * t;
+
+function face(s, y, out) {
+  const d = abs(s);
+  const lids = smooth(1.15, .75, hypot((d - .111) / .042, (y - .342) / (y < .342 ? .034 : .026)));
+  const lips = smooth(1.12, .94, hypot(d / .066, (y - .582) / .037));
+  const nose = smooth(1.2, .7, hypot(d / .056, (y - (d > .03 ? .455 : .43)) / (y < .43 ? .11 : .042)));
+  const tip = smooth(1.2, .4, hypot(d / .034, (y - .455) / .03)), wing = smooth(1.2, .4, hypot((d - .046) / .017, (y - .458) / .022));
+  const cheek = bell(d, .125, .055) * bell(y, .455, .06), medial = bell(d, .075, .03) * bell(y, .43, .05);
+  const forehead = smooth(.3, .26, y) * smooth(.08, .13, y) * smooth(.26, .17, d), middle = forehead * smooth(.16, .05, d);
+  const chin = bell(d, 0, .05) * bell(y, .685, .035);
+  const upperLip = smooth(.08, .055, d) * bell(y, .515, .025);
+  const jaw = smooth(.1, .2, d) * smooth(.42, .55, y) * smooth(.92, .8, y), side = smooth(.13, .2, d) * smooth(.36, .44, y);
+  const ear = smooth(1.25, .85, hypot((d - .478) / .05, (y - .375) / .085));
+  const under = bell(d, .107, .036) * bell(y, .382, .016), corner = bell(d, .072, .014) * bell(y, .35, .03);
+  const below = smooth(.7, .78, y), scalp = smooth(.13, .07, y) + smooth(.3, .4, d) * smooth(.34, .28, y);
+  const open = (1 - lids) * (1 - lips) * (1 - ear);
+  Object.assign(out, {
+    pores: open * min(1, .16 + .84 * nose + .72 * medial + .5 * cheek + .34 * middle + .5 * chin - .1 * scalp),
+    lines: max(.62 * lids, open * (.2 + .16 * forehead + .4 * below + .1 * side)),
+    oil: open * (.95 * nose + .62 * middle + .4 * chin + .22 * medial - .2 * side - .2 * below) + .22 * lids,
+    fuzz: open * (1 - .9 * nose) * min(1, .34 + .5 * jaw + .4 * side + .3 * upperLip + .12 * forehead) + .5 * ear,
+    thin: .04 + .94 * ear + .5 * wing + .28 * tip + .3 * lids + .22 * lips,
+    freckle: open * min(1, .25 + .9 * cheek + .9 * medial + .8 * bell(d, 0, .05) * bell(y, .42, .06) + .4 * forehead) * (1 - .8 * below) * smooth(.04, .12, y),
+    mole: open * (1 - .8 * nose),
+    blush: min(1.2, .16 + 1.05 * cheek + .5 * medial + .75 * ear + .35 * tip + .2 * forehead + .25 * chin + .15 * below),
+    heat: min(1.1, .5 + .5 * cheek + .3 * forehead + .3 * nose + .5 * ear + .1 * below) * (1 - .7 * upperLip * (1 - lips)) * (1 - .4 * lids),
+    melanin: .055 * under + .05 * corner + .035 * lids + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) + .025 * bell(y, .6, .06) * bell(d, .08, .03) - .012 * cheek,
+    blood: .09 * tip + .15 * wing + .075 * cheek + .05 * medial + .13 * ear + .05 * chin + .055 * under + .07 * corner + .05 * lids - .03 * forehead - .04 * upperLip,
+    palm: 0,
+  });
+}
+
+/**
+ * Regions of every vertex, as three attributes for the shader and a colour
+ * factor for the tone at rest. `melanin` is that of the figure's skin.
+ */
+export function regionFields({ mesh, bones, skeleton, melanin }) {
+  const { position, normal, uv, skinIndex, skinWeight } = mesh.geometry.attributes, n = position.count;
+  const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(2 * n);
+  const names = skeleton.bones.map(b => b.name);
+  const at = new Map();
+  skeleton.bones.forEach((bone, i) => at.set(bone.name, new Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert())));
+  // The palm faces the way the fingers close.
+  const palms = Object.fromEntries(['l', 'r'].map(side => {
+    const hand = at.get('hand_' + side), index = at.get('index_01_' + side), pinky = at.get('pinky_01_' + side), middle = at.get('middle_01_' + side);
+    const n = index.clone().sub(pinky).cross(middle.clone().sub(hand)).normalize();
+    return [side, side === 'l' ? n.negate() : n];
+  }));
+  const p = new Vector3(), q = new Vector3(), m = new Vector3(), r = {};
+  const joints = ['index', 'middle', 'ring', 'pinky'].flatMap(f => [f + '_01', f + '_02', f + '_03']).concat('thumb_02', 'thumb_03');
+  for (let i = 0; i < n; i++) {
+    p.fromBufferAttribute(position, i);
+    m.fromBufferAttribute(normal, i);
+    const u = uv ? uv.getX(i) : 0, v = uv ? uv.getY(i) : 0;
+    Object.assign(r, { pores: .12, lines: .4, oil: -.12, fuzz: .25, thin: .04, freckle: .12, mole: .8, blush: 0, heat: .15, melanin: 0, blood: 0, palm: 0 });
+    let finger = 0, hand = 0, foot = 0, fore = 0, upper = 0, calf = 0, neck = 0, head = 0, chest = 0;
+    for (let j = 0; j < skinWeight.itemSize; j++) {
+      const w = skinWeight.getComponent(i, j), name = names[skinIndex.getComponent(i, j)];
+      if (/^(thumb|index|middle|ring|pinky)_0/.test(name)) finger += w;
+      else if (/^(hand|\w+_metacarpal)/.test(name)) hand += w;
+      else if (/^(foot|ball)/.test(name)) foot += w;
+      else if (/^lowerarm/.test(name)) fore += w;
+      else if (/^(upperarm|clavicle)/.test(name)) upper += w;
+      else if (/^calf/.test(name)) calf += w;
+      else if (/^neck/.test(name)) neck += w;
+      else if (/^(head|eye|jaw)/.test(name)) head += w;
+      else if (/^spine_03/.test(name)) chest += w;
+    }
+    const side = p.x > 0 ? 'l' : 'r';
+    if (head + neck > .5 && uv && onHead(u, v)) face(...chartAt(u, v), r);
+    else if (head > .5 && uv && head > neck) {
+      // The lining of the mouth has its own island. Leave it bare.
+      Object.assign(r, { pores: 0, lines: 0, oil: 0, fuzz: 0, freckle: 0, mole: 0 });
+    } else {
+      r.lines = .4 + .25 * neck;
+      r.fuzz = .25 + .45 * fore + .3 * neck + .15 * upper;
+      r.freckle = .12 + .4 * fore + .45 * upper + .3 * chest + .1 * neck;
+      r.heat = .15 + .5 * neck + .35 * chest;
+      r.blush = .35 * neck + .25 * chest;
+      if (hand + finger + fore > .3) {
+        const inner = m.dot(palms[side]), wrist = at.get('hand_' + side);
+        const isHand = smooth(.25, .7, hand + finger);
+        // The change from the back of the hand to the palm runs along its edge.
+        r.palm = isHand * smooth(-.12, .42, inner);
+        const back = isHand * (1 - r.palm);
+        r.lines = lerp(lerp(r.lines, .85, back), .3, r.palm);
+        r.fuzz = lerp(r.fuzz, .25 * (1 - finger), isHand) * (1 - r.palm);
+        r.pores = lerp(r.pores, .06, isHand);
+        r.oil = lerp(-.15, -.4, isHand);
+        r.freckle = lerp(r.freckle, .35 * (1 - .7 * finger), isHand) * (1 - r.palm);
+        r.mole *= 1 - isHand;
+        let knuckle = 0, tip = 0;
+        if (isHand) for (const name of joints) {
+          const joint = at.get(name + '_' + side);
+          if (!joint) continue;
+          const big = name.endsWith('_01'), reach = big ? .013 : .0085;
+          knuckle = max(knuckle, smooth(1.5, .5, q.copy(p).sub(joint).length() / reach) * (big ? .8 : 1));
+          if (name.endsWith('_03')) tip = max(tip, smooth(.012, .022, q.copy(p).sub(joint).length()) * smooth(.045, .03, q.length()) * finger);
+        }
+        knuckle *= back;
+        r.lines = min(1, r.lines + .3 * knuckle);
+        r.oil -= .25 * knuckle;
+        r.melanin += knuckle * (.03 + .13 * melanin) + .03 * back * melanin;
+        r.blood += .13 * knuckle + .12 * tip + .06 * r.palm;
+        r.heat = max(r.heat, .3 * isHand);
+        r.thin = .04 + .56 * finger;
+        // Elbow: the skin over the point, on the outer side of the joint.
+        const elbow = at.get('lowerarm_' + side), arm = q.copy(wrist).sub(elbow).normalize(), bend = p.clone().sub(elbow);
+        const behind = -m.z, near = smooth(.042, .016, bend.length() - .02);
+        const point = near * smooth(.2, .75, behind) * smooth(-.05, -.0, -abs(bend.dot(arm)) + .035);
+        r.melanin += point * (.05 + .22 * melanin);
+        r.blood += .1 * point;
+        r.lines = min(1, r.lines + .6 * point);
+        r.oil -= .45 * point;
+        // Inner arms see less sun.
+        r.melanin -= .04 * melanin * (fore + upper) * (1 - isHand) * smooth(0, .6, inner);
+      }
+      if (foot > .3) {
+        r.palm = foot * smooth(.35, .8, -m.y) * smooth(.045, .02, p.y);
+        r.mole = 0;
+      }
+      if (calf > .3) {
+        const knee = at.get('calf_' + side), point = smooth(.065, .03, q.copy(p).sub(knee).length() - .03) * smooth(.2, .8, m.z);
+        r.melanin += point * (.03 + .1 * melanin);
+        r.blood += .08 * point;
+        r.lines = min(1, r.lines + .4 * point);
+      }
+    }
+    r.melanin += (palmar(melanin) - melanin) * r.palm;
+    zone.set([r.pores, r.lines * (1 - .3 * r.palm), r.oil, r.fuzz], 4 * i);
+    flow.set([r.blush, r.heat, r.thin, r.freckle], 4 * i);
+    marks.set([r.mole, r.palm], 2 * i);
+    for (let c = 0; c < 3; c++) tone[3 * i + c] = shift(r.melanin, r.blood, c);
+  }
+  return { zone, flow, tone, marks };
+}

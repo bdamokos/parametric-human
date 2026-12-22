@@ -1,0 +1,128 @@
+// Living skin: regions, pigment, relief and blood of one figure. All of it
+// comes from one description on the resting body, and only a few uniforms
+// change with a pose. Folds follow the weights of the expressions on the GPU.
+import { BufferAttribute, Vector2, Vector3, Vector4 } from 'three';
+import { contract } from './contract.mjs';
+import { releaseShared, shareGeometry } from './geometry.mjs';
+import { finite } from './math.mjs';
+import { random } from './skin/chart.mjs';
+import { creaseMaps, lasting } from './skin/creases.mjs';
+import { grainTile, marksTile } from './skin/patterns.mjs';
+import { regionFields } from './skin/regions.mjs';
+import { skinShader } from './skin/shader.mjs';
+import { strainTable, strainTexture, sumStrain } from './skin/strain.mjs';
+import { pigments } from './skin/tone.mjs';
+import { chartAt, onHead } from './skin/chart.mjs';
+
+const { asset, targets } = contract;
+
+/** Traits of the skin and what a recipe leaves unsaid. */
+export const skinDefaults = Object.freeze({ freckles: 0, moles: .3, pores: 1, oil: .4, fuzz: .5, creases: 1, seed: 1 });
+
+export function skinTraits(given = {}) {
+  if (given === null || typeof given !== 'object' || Array.isArray(given)) throw new TypeError('Expected skin as an object');
+  const traits = { ...skinDefaults };
+  for (const [name, value] of Object.entries(given)) {
+    if (!Object.hasOwn(traits, name)) throw new RangeError('Unknown skin trait ' + name);
+    const top = name === 'seed' ? 2 ** 32 : ['pores', 'creases'].includes(name) ? 2 : 1;
+    if (finite(value, 'skin.' + name) < 0 || value > top) throw new RangeError('Expected skin.' + name + ' from 0 to ' + top);
+    traits[name] = value;
+  }
+  return traits;
+}
+
+const bloodKeys = ['blush', 'heat', 'pallor'];
+export function bloodFlow(given = {}) {
+  if (given === null || typeof given !== 'object') throw new TypeError('Expected blood as an object');
+  const flow = { blush: 0, heat: 0, pallor: 0 };
+  for (const [name, value] of Object.entries(given)) {
+    if (!bloodKeys.includes(name)) throw new RangeError('Unknown blood flow ' + name);
+    if (finite(value, 'blood.' + name) < 0 || value > 1) throw new RangeError('Expected blood.' + name + ' from 0 to 1');
+    flow[name] = value;
+  }
+  return flow;
+}
+
+/**
+ * Prepare one skin mesh. `rich` meshes get the shader, others only the tone of
+ * each region in their vertex colours.
+ */
+export function installSkin(figure, { traits, identity }) {
+  const { meta, skeleton, bones, lod, detail } = figure, cleanup = [];
+  if (!detail.textures) return null;
+  const reference = meta.appearance?.albedoReference ?? 1, age = Math.max(0, Math.min(1, identity.adult_age ?? 0));
+  const bodies = [...new Set(lod.flat())].filter(mesh => mesh.material.name === asset.materials.skin && mesh.material.map && mesh.geometry.attributes.uv);
+  if (!bodies.length) return null;
+  const tone = pigments(bodies[0].material.color.clone().multiplyScalar(reference).toArray());
+  const next = random(traits.seed);
+  const uniforms = {
+    // Where folding begins, where it is complete, and how deep it goes. Older skin gives way sooner.
+    skinGive: { value: new Vector4(.05 - .025 * age, .25 - .09 * age, (.62 + .38 * age) * traits.creases, 0) },
+    skinBlood: { value: new Vector4(0, 0, 0, 1) },
+    // Pigment of a freckle and of a mole, then how uneven pigment and blood lie.
+    skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .1 + .05 * tone.melanin, .12) },
+    skinSeed: { value: new Vector3(next(), next(), next()) },
+    skinShow: { value: new Vector2(traits.freckles, .55 * traits.moles) },
+    skinWet: { value: new Vector2(traits.pores, 2 * traits.oil) },
+    skinDown: { value: .5 * traits.fuzz * (1 + .25 * tone.melanin) },
+    skinMarks: { value: null }, skinGrain: { value: null }, skinSlopes: { value: null }, skinHeights: { value: null },
+    skinStrain: { value: null }, skinTargets: { value: new Vector2() }, skinGradient: { value: 1 },
+  };
+  const rich = [];
+  for (const mesh of bodies) {
+    const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source), { position, uv } = source.attributes;
+    const fields = regionFields({ mesh, bones, skeleton, melanin: tone.melanin });
+    geometry.setAttribute('color', new BufferAttribute(fields.tone, 3));
+    mesh.material.vertexColors = true;
+    cleanup.push(() => {
+      mesh.geometry = source;
+      releaseShared(geometry, source);
+    });
+    if (!lod[0].includes(mesh)) continue;
+    const table = strainTable(mesh, targets.expression), fold = new Float32Array(4 * position.count);
+    for (let i = 0; i < position.count; i++) {
+      const u = uv.getX(i), v = uv.getY(i), [a, b] = onHead(u, v) ? lasting(...chartAt(u, v), age) : [0, 0];
+      fold.set([a * traits.creases, b * traits.creases, table.rows[i], table.rows[i]], 4 * i);
+    }
+    geometry.setAttribute('skinZone', new BufferAttribute(fields.zone, 4));
+    geometry.setAttribute('skinFlow', new BufferAttribute(fields.flow, 4));
+    geometry.setAttribute('skinMark', new BufferAttribute(fields.marks, 2));
+    geometry.setAttribute('skinFold', new BufferAttribute(fold, 4));
+    // The lips and lids move in `position`. Pores stay where they were.
+    geometry.setAttribute('skinPlace', new BufferAttribute(position.array.slice(), 3));
+    const maps = creaseMaps(detail.microSkin ? 2048 : 1024);
+    const own = { ...uniforms, skinStrain: { value: strainTexture(table) }, skinTargets: { value: [table.first, table.width] },
+      skinSlopes: { value: maps.slopes }, skinHeights: { value: maps.heights }, skinMarks: { value: marksTile() },
+      skinGrain: { value: detail.microSkin ? grainTile() : null }, skinGradient: { value: maps.gradient } };
+    const { material } = mesh, fine = detail.microSkin;
+    material.onBeforeCompile = shader => skinShader(shader, own, fine);
+    material.customProgramCacheKey = () => fine ? 'skin-fine' : 'skin';
+    material.userData.skin = { ...traits, melanin: tone.melanin, blood: tone.blood };
+    rich.push({ mesh, table });
+  }
+  const flow = { blush: 0, heat: 0, pallor: 0 };
+  return {
+    traits, tone, uniforms,
+    /** Strain per vertex of the finest body: pressure across the two layers of creases, and the change of area. */
+    strain: () => rich.map(({ mesh, table }) => sumStrain(table, mesh.morphTargetInfluences)),
+    update(entry) {
+      Object.assign(flow, bloodFlow(entry.blood));
+      uniforms.skinBlood.value.set(.42 * flow.blush, .4 * flow.heat, .3 * flow.pallor, 1);
+      // Heat brings sweat, which gathers where the skin is oily.
+      uniforms.skinWet.value.y = 2 * traits.oil + .9 * flow.heat;
+    },
+    dispose: () => cleanup.reverse().forEach(release => release()),
+  };
+}
+
+/** Give the corners that subdivision adds the strain between their two parents. */
+export function linkFolds(geometry, edges, start) {
+  const { skinFold } = geometry.attributes, a = skinFold.array;
+  edges.forEach(([i, j], k) => {
+    const o = 4 * (start + k);
+    a[o] = .5 * (a[4 * i] + a[4 * j]);
+    a[o + 1] = .5 * (a[4 * i + 1] + a[4 * j + 1]);
+    a[o + 2] = a[4 * i + 2];
+    a[o + 3] = a[4 * j + 2];
+  });
+}

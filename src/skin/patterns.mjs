@@ -1,0 +1,139 @@
+// Repeating patches of skin in real size. They are laid on the resting surface
+// in millimetres, from the two sides that face it most, so pores keep their
+// size and spacing on every body and the UV layout doesn't show.
+//
+// `grain`: slopes of the pores (red, green) and of the fine furrows that divide
+// skin into cells (blue, alpha).
+// `marks`: freckles (red) and moles (green), each stored with its rank so that
+// a threshold shows as many as wanted, then uneven pigment (blue) and uneven
+// blood (alpha) around one half.
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat } from 'three';
+import { random, smooth } from './chart.mjs';
+
+const { abs, exp, floor, hypot, max, min, PI, sin, cos, sqrt } = Math;
+export const GRAIN = .026, MARKS = .117; // metres to one repeat
+export const RELIEF = .5;                // slope that a full scale value stands for
+
+// Points on a wrapped square, one in every cell of a loose grid.
+function scatter(cells, seed, extra) {
+  const next = random(seed), points = [];
+  for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) {
+    points.push({ x: (i + .5 + .92 * (next() - .5) + .5 * (j % 2)) / cells, y: (j + .5 + .92 * (next() - .5)) / cells, ...extra(next) });
+  }
+  return points;
+}
+
+// Smooth wrapped noise around zero.
+function clouds(size, cells, seed) {
+  const next = random(seed), grid = Float32Array.from({ length: cells * cells }, () => 2 * next() - 1), out = new Float32Array(size * size);
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const x = i / size * cells, y = j / size * cells, a = floor(x), b = floor(y), u = smooth(0, 1, x - a), v = smooth(0, 1, y - b);
+    const at = (p, q) => grid[(q % cells) * cells + p % cells];
+    out[j * size + i] = (at(a, b) * (1 - u) + at(a + 1, b) * u) * (1 - v) + (at(a, b + 1) * (1 - u) + at(a + 1, b + 1) * u) * v;
+  }
+  return out;
+}
+
+// Furrows are the borders between the nearest two cell centres.
+function cells(size, count, seed, width) {
+  const points = scatter(count, seed, next => ({ lift: next() })), grid = Array.from({ length: count * count }, () => []);
+  for (const p of points) grid[(floor(p.y * count) + count) % count * count + (floor(p.x * count) + count) % count].push(p);
+  const out = new Float32Array(size * size);
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const x = (i + .5) / size, y = (j + .5) / size, a = floor(x * count), b = floor(y * count);
+    let first = 9, second = 9, lift = 0;
+    for (let q = b - 2; q <= b + 2; q++) for (let p = a - 2; p <= a + 2; p++) for (const c of grid[(q + count) % count * count + (p + count) % count]) {
+      let dx = abs(c.x - x) % 1, dy = abs(c.y - y) % 1;
+      dx = min(dx, 1 - dx) * count;
+      dy = min(dy, 1 - dy) * count;
+      const d = hypot(dx, dy);
+      if (d < first) [second, first, lift] = [first, d, c.lift];
+      else if (d < second) second = d;
+    }
+    const border = second - first;
+    out[j * size + i] = -exp(-((border / width) ** 2)) + .25 * lift * smooth(0, .5, border);
+  }
+  return out;
+}
+
+function stamp(out, size, { x, y }, radius, value, combine) {
+  const r = Math.ceil(radius * size), cx = x * size, cy = y * size;
+  for (let j = floor(cy) - r; j <= floor(cy) + r; j++) for (let i = floor(cx) - r; i <= floor(cx) + r; i++) {
+    const dx = (i + .5 - cx) / size, dy = (j + .5 - cy) / size, d = hypot(dx, dy) / radius;
+    if (d >= 1) continue;
+    const o = ((j % size) + size) % size * size + ((i % size) + size) % size;
+    out[o] = combine(out[o], value(d, dx, dy));
+  }
+}
+
+/** Heights in metres: pores, and furrows of both sizes. */
+export function grainHeights(size = 512) {
+  const pores = new Float32Array(size * size), mm = .001 / GRAIN;
+  const soft = clouds(size, 60, 5), rough = clouds(size, 150, 6);
+  for (const p of scatter(21, 3, next => ({ r: (.16 + .2 * next() ** 2) * mm, deep: .35 + .65 * next() ** 1.5, turn: PI * next() }))) {
+    const c = cos(p.turn), s = sin(p.turn);
+    // A pit with a slightly raised rim, a little longer than wide.
+    stamp(pores, size, p, 2.4 * p.r, (d, dx, dy) => {
+      const e = hypot(dx * c + dy * s, 1.35 * (dy * c - dx * s)) / p.r;
+      return p.deep * (-exp(-1.6 * e * e) + .2 * exp(-(((e - 1.5) / .5) ** 2)));
+    }, (a, b) => a + b);
+  }
+  const wide = cells(size, 24, 8, .2), fine = cells(size, 56, 9, .26);
+  const a = new Float32Array(size * size), b = new Float32Array(size * size);
+  for (let o = 0; o < a.length; o++) {
+    a[o] = 6.5e-5 * pores[o] + 7e-6 * soft[o] + 3.5e-6 * rough[o];
+    b[o] = 3.4e-5 * wide[o] * (1 + .35 * soft[o]) + 9e-6 * fine[o];
+  }
+  return [a, b];
+}
+
+/** Freckles, moles and unevenness, each from 0 to 1. */
+export function markFields(size = 512) {
+  const mm = .001 / MARKS, freckles = new Float32Array(size * size), moles = new Float32Array(size * size);
+  const edge = clouds(size, 90, 21), top = (a, b) => max(a, b);
+  const wobble = (x, y) => .22 * edge[(floor(y * size) % size + size) % size * size + (floor(x * size) % size + size) % size];
+  for (const p of scatter(44, 14, next => ({ r: (.45 + 1.05 * next() ** 2.2) * mm, rank: next() }))) {
+    stamp(freckles, size, p, 1.5 * p.r, (d, dx, dy) => (.12 + .88 * p.rank) * smooth(1.15, .35, 1.5 * d + wobble(p.x + dx, p.y + dy)), top);
+  }
+  for (const p of scatter(4, 31, next => ({ r: (.7 + 1.1 * next() ** 2) * mm, rank: next() }))) {
+    stamp(moles, size, p, 1.4 * p.r, (d, dx, dy) => (.12 + .88 * p.rank) * smooth(1.08, .62, 1.4 * d + .7 * wobble(p.x + dx, p.y + dy)), top);
+  }
+  const a = clouds(size, 9, 41), b = clouds(size, 26, 42), c = clouds(size, 13, 43), e = clouds(size, 40, 44);
+  const pigment = a.map((v, o) => .5 + .3 * v + .2 * b[o]), blood = c.map((v, o) => .5 + .28 * v + .22 * e[o]);
+  return [freckles, moles, pigment, blood];
+}
+
+function tile(data, size) {
+  const texture = new DataTexture(data, size, size, RGBAFormat);
+  texture.wrapS = texture.wrapT = RepeatWrapping;
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 8;
+  texture.colorSpace = NoColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+let grain, marks;
+export function grainTile(size = 512) {
+  if (grain) return grain;
+  const data = new Uint8Array(4 * size * size), step = 2 * GRAIN / size;
+  grainHeights(size).forEach((h, k) => {
+    for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+      const o = j * size + i, at = (x, y) => h[(y + size) % size * size + (x + size) % size];
+      const code = d => Math.round(127.5 + 127.5 * max(-1, min(1, d / step / RELIEF)));
+      data[4 * o + 2 * k] = code(at(i + 1, j) - at(i - 1, j));
+      data[4 * o + 2 * k + 1] = code(at(i, j + 1) - at(i, j - 1));
+    }
+  });
+  return grain = tile(data, size);
+}
+export function marksTile(size = 512) {
+  if (marks) return marks;
+  const data = new Uint8Array(4 * size * size);
+  markFields(size).forEach((f, k) => f.forEach((v, o) => data[4 * o + k] = Math.round(255 * max(0, min(1, v)))));
+  return marks = tile(data, size);
+}
+// Root mean square slope of both grains, for the gloss once they blur away.
+export const ROUGHNESS = sqrt(.02);
