@@ -357,14 +357,17 @@ function panel(ctx, style, extras) {
   const cloth = bindGarment(figure, geometry, mesh.material, { lod: level });
   garmentGrain(figure, cloth, 'tails');
   const pocket = coatPocket(style, ctx), sleeved = fit.sleeve;
-  if (pocket) for (const sign of pocket.pouch ? [1] : [1, -1]) declarePocket(figure, {
-    ...pocket, side: pocket.pouch ? 'both' : sign > 0 ? 'l' : 'r', slot: ctx.spec.slot ?? 'top', level, shells: [{ mesh: cloth, faces: shellFaces }, { mesh, faces: upper.index.count, apart: sleeved }], tucked: fit.flaps[sign],
-    lining: shade(main, .5), bag: pocket.bag ?? (length - pocket.mouth[4][1]) / cos(pocket.heading) - .022, axis: { x: pocket.pouch ? 0 : sign * .03, z: fit.hip.z }, low: pocket.pouch && belt - length + pocket.pouch,
-    mouth: pocket.mouth.map(([x, d]) => {
+  if (pocket) for (const sign of pocket.shared ? [1] : [1, -1]) {
+    const place = ([x, d]) => {
       const { width, middle, depth } = section(fit, d), a = Math.asin(min(.995, x / width));
       return [sign * x, belt - d, middle + depth * facing(a)];
-    }),
-  });
+    };
+    declarePocket(figure, {
+      ...pocket, side: pocket.shared ? 'both' : sign > 0 ? 'l' : 'r', slot: ctx.spec.slot ?? 'top', level, shells: [{ mesh: cloth, faces: shellFaces }, { mesh, faces: upper.index.count, apart: sleeved }], tucked: fit.flaps, inner: fit.shades,
+      lining: shade(main, .5), bag: pocket.bag ?? (length - pocket.mouth[4][1]) / cos(pocket.heading) - .022, axis: { x: pocket.shared ? 0 : sign * .03, z: fit.hip.z }, low: pocket.pouch && belt - length + pocket.pouch,
+      mouth: pocket.mouth.map(place),
+    });
+  }
   hangOver(figure, { level, mesh: cloth, faces: shellFaces, belt, length, centre: fit.hip.z, open: Boolean(pattern.vents?.some(v => !v.a)), quarters });
   // Contact is measured before the fabric is arranged over the lap.
   cloth.userData.contact = false;

@@ -14,6 +14,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `createClothSim`, `extractClothColliders`, `bakeCloth` | [XPBD cloth](drape.md), contact snapshots and mesh export |
 | `createHairPhysics`, `extractHairColliders`, `extractWornColliders`, `createChainSolver`, `HAIR_STRUCTURES` | [Real-time hair motion](hair-physics.md) on guide chains with colliders for the body and worn collars, hoods, scarves, bag straps, headbands and implant coils, plus the chain solver for other dangling parts |
 | `solveArmClearance(skeleton, { left, right, swing, up })` | [Rest free arms against the body and clothes](#free-arms) after custom arm animation |
+| `createPocketHands(figure, { left, right })` | [Hands in pockets](#hands-in-pockets), standing or walking, with the cloth lying over the fingers |
 | `solveHandChain(skeleton, side, target, options)` | Wrist target `{ position, quaternion }` or `{ position, palmNormal, fingerDir }` with optional `elbowPole`, `swivelBias` or `grasp`. The forearm avoids trunk, head and thigh capsules. |
 | `solveTwoHandTargets(skeleton, left, right, options)` | Both wrists with one shared spine correction |
 | `solveFingerGrasp(skeleton, side, grasp)` | Shapes the fingers in the hand's own space |
@@ -33,6 +34,31 @@ On an assembled figure, `human.setPose({})` lets the arms hang under their own w
 To pose an arm yourself, supply a shoulder, elbow or wrist control on that side. Even `shoulder_l: { abduct: 0 }` keeps the left arm straight down. Seated, free hands rest on the thighs, and an arm that finds no lap within reach hangs. Floor-sitting and kneeling poses keep their own arm positions. Walking adjusts the free arms through the swing. Set `armSwing: { right: false }` in the plan to reserve the right arm for a gesture or grip. In a chair transfer, a released hand returns to this hang.
 
 For custom animation, call `solveArmClearance(human.skeleton, { right: false })` once after sampling the arm rotations and before hand IK and the helper driver. Both sides default to enabled. Pass a number from 0 to 1 for a side to ease contact in, `swing: 1` for a full walking swing, and `up` when the whole figure is tilted. The result gives the added shoulder angles in radians as `{ left, right }`. The solver uses the fitted skin and garment shapes, before secondary cloth motion. It fades out for raised arms and returns zero on standalone skeletons without fitted surfaces.
+
+## Hands in pockets
+
+Put one hand or both in the pockets of whatever the figure wears. The hand goes in through the pocket's own mouth, the cloth rises over the knuckles and fingers, and the arm follows the pocket in every pose.
+
+```js
+import { createPocketHands } from 'parametric-human/solvers';
+
+const hands = createPocketHands(human, { left: 'auto', right: { pocket: 'auto', thumb: 'out' } });
+human.setPose({});
+hands.apply();
+
+function walk(seconds) {
+  evaluateLocomotionPose(skeleton, route, seconds);
+  hands.apply();
+}
+```
+
+- Call `apply()` after every pose or walking sample, in place of the helper driver. The next `setPose` puts the arms and the clothes back.
+- `'auto'` takes the outermost garment with a pocket on that side. `hands.pockets('left')` lists the names you can use instead: `'front'` for trousers, `'side'` for a coat or jacket and `'pouch'` for a hoodie. Clothes without a pocket in reach throw a `RangeError` that names the pockets there are.
+- `thumb: 'out'` rests the thumb along the outside of the pocket. `depth` runs from 0, beside the pocket, to 1, all the way in. The cloth is shaped again for each new depth, so prepare a depth before you need it in real time.
+- `hands.set({ left: null })` takes a hand out. A side you leave out stays with the pose, so the other arm can swing, wave or hold something.
+- With `'front'` under an open jacket or a cardigan, the front is swept back and catches behind the wrist. The hem of an untucked shirt rides up. A long buttoned coat covers the trouser pockets.
+
+The shape is solved once for each hand, pocket and level of detail when the hand first goes in. Call `apply()` once while loading to have it ready.
 
 ## Walking
 

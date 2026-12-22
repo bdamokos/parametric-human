@@ -148,6 +148,8 @@ export function frontPocket({ waist, style }) {
   return {
     name: 'front', heading: .38, cloth: { spread: .08, edge: 3, round: .011 },
     mouth: Array.from({ length: 9 }, (_, i) => [.337 + .603 * i / 8 + .04, waist + .002 + .139 * i / 8]),
+    // Between the two pleats.
+    grain: style === 'pleated' ? Array.from({ length: 9 }, (_, i) => [.078, waist + .012 + .03 * i]) : undefined,
   };
 }
 

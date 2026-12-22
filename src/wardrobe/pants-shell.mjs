@@ -111,6 +111,7 @@ export function pantsShell({ figure, body, fit, spec, level, simple, own, main, 
     ...front, side: leg.side, slot: 'bottom', level, shells: [{ mesh, faces: shellFaces }], inner: leg.watch, lining: main.clone().lerp(new Color('#8d8778'), .4),
     axis: { x: .55 * leg.hip.x, z: leg.hip.z - .005 }, top: fit.belt - .004,
     mouth: front.mouth.map(([t, d]) => cut(leg, t, { d }).p.toArray()),
+    grain: front.grain?.map(([t, d]) => cut(leg, t, { d }).p.toArray()),
   });
   const { update, afterPose, rest, cuffs } = bendFit(mesh, fit, spec.waist, rim, stitches, hem);
   if (!spec.shorts) motionPanel(figure, mesh, 'trousers', { legs: fit.legs, rest, cuffs, boots: fit.boots, contact: fit.contact });

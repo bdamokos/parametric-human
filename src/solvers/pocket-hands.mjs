@@ -85,6 +85,37 @@ function restThumb(model, values, gaps) {
   }
 }
 
+// Turn the elbow out until the forearm in its sleeve passes beside the clothes
+// below the waist. `points` are their stitches in the pattern.
+const thick = .046, usual = .45, widest = 1.3;
+function clearElbow({ shoulder, dir, a, b }, wrist, points) {
+  const axis = wrist.clone().sub(shoulder), d = Math.min(axis.length(), a + b - 1e-6);
+  axis.normalize();
+  const along = (a * a + d * d - b * b) / (2 * d), rise = Math.sqrt(Math.max(0, a * a - along * along));
+  const back = new Vector3(1, 0, 0).cross(axis).normalize(), side = axis.clone().cross(back), p = new Vector3();
+  let best = usual, most = -Infinity;
+  for (let swing = usual; swing <= widest; swing += .085) {
+    const out = Math.atan(.55) + swing;
+    const elbow = shoulder.clone().addScaledVector(axis, along).addScaledVector(back, rise * Math.cos(out)).addScaledVector(side, dir * rise * Math.sin(out));
+    let room = Infinity;
+    for (let t = 0; t < .65; t += .125) {
+      p.copy(elbow).lerp(wrist, t);
+      // The clothes behind the forearm, seen from the middle of the body.
+      const r = Math.hypot(p.x, p.z), u = p.x / r, v = p.z / r;
+      let cloth = 0;
+      for (let i = 0; i < points.length; i += 3) {
+        if (Math.abs(points[i + 1] - p.y) > .015) continue;
+        const x = points[i], z = points[i + 2], out = x * u + z * v;
+        if (out > cloth && Math.abs(z * u - x * v) < .015) cloth = out;
+      }
+      if (cloth) room = Math.min(room, r - cloth - thick);
+    }
+    if (room > most + 1e-4) { most = room; best = swing; }
+    if (room >= 0) break;
+  }
+  return best;
+}
+
 export function createPocketHands(figure, options = {}) {
   const state = motionStates.get(figure), { skeleton } = figure;
   if (!state) throw new TypeError('Expected an assembled figure');
@@ -113,30 +144,36 @@ export function createPocketHands(figure, options = {}) {
   function place(side, { pocket, thumb, depth }) {
     const key = [side, pocket.name, thumb, depth.toFixed(3)].join();
     if (plans.has(key)) return plans.get(key);
-    const { chart, line, find, blendOf } = clothFor(pocket, 0), skin = handSkin(skeleton, side), model = handModel(skeleton, side), link = rig[side].hand;
+    const { chart, line, find, blendOf, front = -Infinity } = clothFor(pocket, 0), skin = handSkin(skeleton, side), model = handModel(skeleton, side), link = rig[side].hand;
     const values = anglesOf(model, { ...shapes[pocket.hand ?? 'flat'], thumb: thumbs[thumb] }, anglesOf(model, HANDSHAPES.relaxed.angles));
     const posed = poseSkin(skin, values), size = 2.2 * skin.size, heading = pocket.heading;
     // The right hand comes into a pouch from its other side.
     const way = pocket.side === 'both' && side === 'right' ? -1 : 1, mouth = line.at(pocket.entry ?? .56);
     const ds = -way * Math.sin(heading), dy = -Math.cos(heading);
     mouth[0] *= way;
-    // No finger goes past the bottom of the bag.
+    // No finger goes past the bottom of the bag or its front edge.
     let long = 0;
     for (let i = 1; i < posed.length; i += 3) long = Math.max(long, posed[i]);
-    const into = Math.min(size * seat[thumb], (pocket.bag ?? Infinity) - long) + size * travel * (depth - 1);
     const at = d => [mouth[0] + d * ds, mouth[1] + d * dy];
-    const radius = d => find(...at(d))?.r;
+    const radius = d => find(...at(d))?.r, spot = [0, 0, 0], tip = new Vector3();
+    let bag = Math.min(size * seat[thumb] + long, pocket.bag ?? Infinity);
+    if (Number.isFinite(front)) for (const ahead = chart.out(at(bag / 2)[0], new Vector3()); bag > .06; bag -= .004) {
+      chart.from(...mouth, radius(0) ?? .12, tip);
+      tip.x += chart.sign * bag * ds * ahead.z; tip.z -= chart.sign * bag * ds * ahead.x;
+      if (chart.to(tip.x, tip.y, tip.z, spot)[0] > front + .006) break;
+    }
+    const into = bag - long + size * travel * (depth - 1);
     const knuckle = into + .45 * size, out = chart.out(at(knuckle)[0], new Vector3());
     const [near, far] = [radius(knuckle - .05), radius(knuckle + .06)], slope = near && far ? (far - near) / .11 : 0;
     const across = new Vector3(chart.sign * out.z, 0, -chart.sign * out.x);
     const direction = across.clone().multiplyScalar(ds).addScaledVector(Y, dy).addScaledVector(out, slope).normalize();
     // Round the belly the hand lies along the chord, with the wrist drawn in.
-    if (pocket.side === 'both') {
+    if (pocket.arched) {
       const place = d => { const [s, y] = at(into + d * size); return chart.from(s, y, radius(into + d * size) ?? radius(knuckle), new Vector3()); };
       direction.copy(place(.8)).sub(place(.05)).normalize();
     }
     const origin = chart.from(...at(into), radius(into) ?? radius(knuckle), new Vector3()), points = new Float64Array(posed.length);
-    const p = new Vector3(), place = [0, 0, 0], sink = pocket.sink ?? .009, reach = pocket.side === 'both' ? .05 : 0;
+    const p = new Vector3(), place = [0, 0, 0], sink = pocket.sink ?? .009, reach = pocket.arched ? .05 : 0;
     // Lay the hand down in one direction, a share of its skin pressed in.
     function rest(direction) {
       const normal = out.clone().projectOnPlane(direction).normalize(), palm = palmFrame(link, direction, normal.clone().negate());
@@ -154,7 +191,7 @@ export function createPocketHands(figure, options = {}) {
     let laid = rest(direction);
     // On the belly the hand arches: the wrist and the fingertips lie on it and
     // the knuckles stand out.
-    if (pocket.side === 'both') {
+    if (pocket.arched) {
       const axis = direction.clone().cross(laid.normal).normalize();
       for (let turn = .1; turn < .85; turn += .1) {
         const next = rest(direction.clone().applyAxisAngle(axis, turn));
@@ -189,6 +226,13 @@ export function createPocketHands(figure, options = {}) {
         return { tip, all };
       });
     }
+    const chain = armChain(rig, side, trunk()), hang = figure.bones['upperarm_' + side[0]], stitches = [];
+    chain.shoulder.setFromMatrixPosition(new Matrix4().copy(skeleton.boneInverses[skeleton.bones.indexOf(hang)]).invert());
+    for (const { mesh, apart } of [...pocket.shells, ...coversOf(figure, pocket)]) {
+      const p = cut.get(mesh);
+      for (let i = 0; i < p?.length; i += 3) if (chain.dir * p[i] > .04 && !apart?.(i / 3)) stitches.push(p[i], p[i + 1], p[i + 2]);
+    }
+    plan.swing = clearElbow(chain, origin, stitches);
     model.solve(values);
     plan.live = liveSkin(side, skin, model);
     plan.local = model.hinges.map(h => h.local.clone());
@@ -213,7 +257,7 @@ export function createPocketHands(figure, options = {}) {
     const body = trunk(), chain = armChain(rig, side, body), palmAt = carry(plan.carried), tipAt = carry(plan.tips);
     const target = plan.origin.clone().applyMatrix4(palmAt.matrix), palm = palmAt.turn.clone().multiply(plan.palm);
     const bones = [...armBones(side), ...digitBones(side)], free = share < 1 && bones.map(b => b.quaternion.clone());
-    chain.swing = plan.swing ?? .45;
+    chain.swing = plan.swing;
     reach(chain, target, palm, 0);
     // The fingers follow the cloth over the thigh, a third at each joint.
     const bend = tipAt.turn.multiply(palmAt.turn.clone().invert()), { hinges } = plan.model;

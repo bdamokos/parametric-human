@@ -36,16 +36,16 @@ export function coatPocket(style, { shoulder, neck, belt, spec, figure }) {
   const sx = shoulder.x / .18, sy = (neck.y - belt) / .47, fitted = figure.meta.family === 'female';
   const along = (a, b) => Array.from({ length: 9 }, (_, i) => [sx * lerp(a[0], b[0], i / 8), sy * lerp(a[1], b[1], i / 8)]);
   if (style === 'peacoat') return {
-    name: 'side', mouth: along([.1312, .028], [.100, .139]), heading: 1, entry: .55, hand: 'loose', wide: .11, sink: .046,
+    name: 'side', shared: true, arched: true, give: .022, mouth: along([.1312, .028], [.100, .139]), heading: 1, entry: .5, hand: 'loose', bag: sx * .125 / sin(1), wide: .11, sink: .030,
     cloth: { thickness: .005, spread: .12, edge: 3, round: .018 },
   };
   if (style === 'blazer' && !spec.dinner) return {
-    name: 'side', mouth: along(...fitted ? [[.066, .0118], [.154, .0302]] : [[.063, .0198], [.166, .0296]]), heading: .16, sink: .020, hand: fitted ? 'loose' : 'flat',
+    name: 'side', shared: true, give: .016, mouth: along(...fitted ? [[.058, .0101], [.166, .0327]] : [[.063, .0198], [.166, .0296]]), heading: .16, sink: .020, hand: fitted ? 'loose' : 'flat',
     cloth: { thickness: .0035, spread: .09, edge: 4, round: .012 },
   };
   // The fingers of both hands meet in the middle of the pouch.
   if (style === 'hoodie') return {
-    name: 'pouch', pouch: hemBand + .004, mouth: Array.from({ length: 11 }, (_, i) => pouchMouth(.04 + .96 * i / 10)).map(([x, y]) => [sx * x, -y]),
+    name: 'pouch', shared: true, arched: true, sewn: true, give: .005, pouch: hemBand + .004, mouth: Array.from({ length: 11 }, (_, i) => pouchMouth(.04 + .96 * i / 10)).map(([x, y]) => [sx * x, -y]),
     heading: 1.2, entry: .5, hand: 'loose', bag: sx * .130 / sin(1.2), wide: .10, sink: .020,
     cloth: { thickness: .004, spread: .10, edge: 2, round: .012 },
   };
@@ -57,7 +57,7 @@ export function coatPocket(style, { shoulder, neck, belt, spec, figure }) {
 export function finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
   const { main, trim, level, simple, shoulder, neck, belt } = ctx;
   const over = overlapSide(ctx);
-  const { length } = fit, flaps = fit.flaps = {}, fine = !simple && !level, rows = fine ? 24 : 14;
+  const { length } = fit, flaps = fit.flaps = [], shades = fit.shades = [], fine = !simple && !level, rows = fine ? 24 : 14;
   let facing;
   const sx = shoulder.x / .18, sy = (neck.y - belt) / .47;
   const dark = shade(main, .38), snap = new Color('#544e3e');
@@ -72,7 +72,14 @@ export function finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
       return front(x + radius * r * cos(a), belt - d + radius * r * sin(a), lift + h * radius);
     }, (_, v) => shade(dye, v < .38 ? .51 : v > .75 ? .81 : 1), { metalness });
   }
-  const { strip, fold, stud, pocket, face } = details({ ...ctx, front, grid, button });
+  // Where the stitches of the last piece begin and end.
+  let sewn;
+  const counted = (cols, rows, ...rest) => {
+    const made = grid(cols, rows, ...rest);
+    sewn = [made.first, made.first + (cols + 1) * (rows + 1)];
+    return made;
+  };
+  const { strip, fold, stud, pocket, face } = details({ ...ctx, front, grid: counted, button });
   const seam = (a, start, end, dye = dark) => grid(4, rows, (u, v) =>
     ({ a: a + (u - .5) * .021, d: lerp(start, end, v), lift: .00035 + .0007 * sin(PI * u) }),
     u => u === .5 ? dye : u < .5 ? main : shade(main, 1.05));
@@ -150,7 +157,7 @@ export function finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
         const { first } = grid(20, 7, (u, v) => flap(u, v), (u, v) => shade(main, !v ? .82 : 1.04), { mirrored: sign < 0 });
         grid(20, 2, (u, v) => flap(u, 1, -.0021 * v), (_, v) => shade(main, .87 - .41 * v));
         for (const end of [0, 1]) grid(2, 7, (u, v) => flap(end, v, -.0017 * u), shade(main, .71));
-        flaps[sign] = [first, first + 21 * 8 + 21 * 3 + 2 * 3 * 8];
+        flaps.push(first, first + 21 * 8 + 21 * 3 + 2 * 3 * 8);
       }
     }
   } else if (style === 'peacoat') {
@@ -160,7 +167,9 @@ export function finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
     seam(PI, 0, length * .48);
     brassButtons(ctx, grid, front, sx, sy);
     for (const sign of sides) {
+      // The shadow below the welt goes in with a hand.
       strip([sign * .089, -.142], [sign * .126, -.009], .022, dark);
+      shades.push(...sewn);
       fold([[sign * .083, -.144], [sign * .100, -.139], [sign * .137, -.007], [sign * .120, -.012]],
         shade(main, 1.18), .005, .003);
     }
