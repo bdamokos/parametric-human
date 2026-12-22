@@ -11,6 +11,7 @@ import { loadHuman } from 'parametric-human/node';
 import { addTextileMaps } from './wardrobe-pbr.mjs';
 import { heroes, looks } from './wardrobe-worn.mjs';
 import { choreography, fps, takes } from './wardrobe-motion.mjs';
+import { eachSurface } from './surfaces.mjs';
 
 const [, , out, ids = 'CBS', mode] = process.argv;
 mkdirSync(join(out, 'maps'), { recursive: true });
@@ -135,7 +136,7 @@ for (const { id, outfit = id, family, frames, samples } of takes) {
   const figure = assembleHuman(base, look.recipes[family]);
   figure.setLOD(0);
   const parts = [];
-  figure.root.traverseVisible(mesh => { if (mesh.isMesh) parts.push(bind(mesh)); });
+  eachSurface(figure, mesh => parts.push(bind(mesh)));
   const meshes = parts.map(p => p.part), names = new Set(meshes.map(m => m.material));
   if (!(names.has('Garment_top') || names.has('Garment_outerwear')) ||
       !names.has('Garment_bottom') || !names.has('Garment_feet') || !names.has('Human_skin')) throw Error('Incomplete outfit');
@@ -148,7 +149,8 @@ for (const { id, outfit = id, family, frames, samples } of takes) {
     const frame = tick / 2;
     if (tick < 0 || tick % 2 || (mode === 'samples' && !samples.includes(frame))) continue;
     figure.refinePaused();
-    figure.root.updateMatrixWorld(true);
+    // Film parts such as the eyes move when they are asked for.
+    eachSurface(figure, () => {});
     const { seat, crown } = sample(parts, data, track);
     if (frame % 15 === 0 || mode === 'samples') console.log(id, frame, 'crown', crown.toFixed(3));
     shots.push({ frame, ...camera });

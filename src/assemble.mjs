@@ -194,6 +194,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     }
     if (detail.subdivision) {
       const body = lod[0].find(object => object.material.name === asset.materials.skin);
+      optics.restore();
       refinement = refineSkin(body, meta.eyes);
       installed.push(refinement);
     }

@@ -11,6 +11,7 @@ import { tattoo } from 'parametric-human/examples/tattoo';
 import { facialHair } from 'parametric-human/examples/facial-hair';
 import { jewellery } from 'parametric-human/examples/jewellery';
 import { solveFingerGrasp, planFootsteps, evaluateLocomotionPose, planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers';
+import { eachSurface } from './surfaces.mjs';
 
 const [, , out, pattern = '.'] = process.argv;
 mkdirSync(out, { recursive: true });
@@ -76,8 +77,7 @@ function capture(name, family, recipe, settings = {}) {
     if (camera.seat) camera.seat -= floor;
   }
   const meshes = [];
-  h.root.traverseVisible(mesh => {
-    if (!mesh.isMesh) return;
+  eachSurface(h, mesh => {
     const { geometry: g, material: m } = mesh;
     if (eyesOnly && m.name !== 'Human_eyes') return;
     const v = new Vector3(), positions = [], colors = [], color = new Color();

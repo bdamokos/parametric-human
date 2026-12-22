@@ -2,6 +2,7 @@ import { BufferGeometry, Color, Float32BufferAttribute, MeshPhysicalMaterial, Ve
 import { releaseShared, shareGeometry } from '../geometry.mjs';
 import { MAGNIFIED } from './anatomy.mjs';
 import { causticMap } from './caustic.mjs';
+import { filmEye } from './film.mjs';
 import { eyeMaterial } from './material.mjs';
 import { holdTexture, irisMap, irisTone, scleraMap } from './pigment.mjs';
 
@@ -124,6 +125,10 @@ export function fitGlobe(figure, recipe, mesh, shape, traced, { own, release }) 
   mesh.geometry = eyeballs(source, eyes, shape, figure.quality === 'studio' ? 96 : 56);
   // Skin shadows blend in at the lids, so the ball itself casts none.
   mesh.castShadow = false;
+  // A path tracer takes the layers of the eye in place of this mesh.
+  const film = own(filmEye(figure, mesh, shape, live));
+  mesh.userData.film = { hidden: true, meshes: film.meshes };
+  release(() => delete mesh.userData.film);
   return {
     material: live,
     dilate: size => live.userData.pupil.value = max(.02, size / MAGNIFIED * shape.limbus / shape.iris.radius),

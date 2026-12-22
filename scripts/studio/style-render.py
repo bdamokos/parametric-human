@@ -232,13 +232,13 @@ def clear_curves(tree, points, radii):
 def face_groom(frame):
     """Comb the posed four-sided tubes from optics/fibres.mjs into Cycles curves."""
     parts = {m['material']: m for m in frame['meshes']}
-    required = {'Human_skin', 'Human_eyes', 'Human_cornea', 'Human_lash_fibres', 'Human_brow_fibres'}
+    required = {'Human_skin', 'Human_sclera', 'Human_cornea', 'Human_lash_fibres', 'Human_brow_fibres'}
     if not required.issubset(parts):
         return {}
     skin = parts['Human_skin']
     vertices, faces = [], []
     for m in frame['meshes']:
-        if m['material'] in ('Human_skin', 'Human_waterline', 'Human_eyes', 'Human_cornea') or m['material'].startswith('Accessory_'):
+        if m['material'] in ('Human_skin', 'Human_waterline', 'Human_sclera', 'Human_cornea') or m['material'].startswith('Accessory_'):
             faces.extend((np.asarray(m['indices']).reshape(-1, 3)+len(vertices)).tolist())
             vertices.extend(np.asarray(m['positions']).reshape(-1, 3).tolist())
     obstacles = BVHTree.FromPolygons(vertices, faces, all_triangles=True)
@@ -250,7 +250,7 @@ def face_groom(frame):
         return np.concatenate([np.asarray(m['positions']).reshape(-1, 3) for m in frame['meshes']
                                if m['material'] == name]).mean(axis=0)
 
-    forward = Vector(centre('Human_cornea') - centre('Human_eyes')).normalized()
+    forward = Vector(centre('Human_cornea') - centre('Human_sclera')).normalized()
     random = np.random.default_rng(8149)
 
     def fan(part, rows, brow):

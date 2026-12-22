@@ -1,4 +1,5 @@
 import { MathUtils, Vector3 } from 'three';
+import { sourceFaces } from './lidline.mjs';
 import { COLUMNS } from './material.mjs';
 
 const { smoothstep, clamp } = MathUtils;
@@ -12,14 +13,21 @@ const { abs, atan2, cos, exp, sin, hypot, sqrt, max, min } = Math;
 // the surface as it is turned now. The result depends on the pose alone.
 const REACH = .025, HOLD = .017;    // the solve fades out between these distances from the eye
 const TOUCH = .0001, SKIN = .0014;  // least height of the back of a lid and of its outer skin
-const SHUT = .0024;                 // thickness of a closed lid over the cornea
-const LIFT = .0006;                 // most a pose raises a margin off the eye
+const SHUT = .0024;       const LIFT = .0006;                 // most a pose raises a margin off the eye
 const RISE = .42;                   // most the lower lid climbs, as a share of the opening
 const EDGE = .004;                  // angle between two margins in contact
 
-
-// Shares of a face to check: its middle and the middle of each edge.
-const SPOTS = [1 / 3, 1 / 3, 1 / 3, .5, .5, 0, 0, .5, .5, .5, 0, .5];
+// Shares of a face to check: its middle and the middle of each edge, then
+// the points of the face and its edges nearest to the centres of the eye and of
+// the corneal dome.
+const SPOTS = Float64Array.from([1 / 3, 1 / 3, 1 / 3, .5, .5, 0, 0, .5, .5, .5, 0, .5, ...Array(24).fill(0)]);
+const FIXED = 12;
+function spot(at, s, t) {
+  SPOTS[at] = 1 - s - t;
+  SPOTS[at + 1] = s;
+  SPOTS[at + 2] = t;
+  return at + 3;
+}
 
 // The corners stay put when the lower lid follows the gaze.
 const taper = c => sin(Math.PI * c / (COLUMNS - 1)) ** .6;
@@ -27,8 +35,8 @@ const elevation = (y, z) => atan2(y, max(1e-4, z));
 
 function gather(mesh, eyes) {
   const { geometry } = mesh, { position } = geometry.attributes, slots = new Map(), ids = [], owner = [];
-  const p = new Vector3();
-  for (let i = 0; i < position.count; i++) {
+  const p = new Vector3(), count = geometry.userData.sourceVertexCount ?? position.count;
+  for (let i = 0; i < count; i++) {
     p.fromBufferAttribute(position, i);
     const e = p.x > 0 ? 0 : 1;
     if (p.distanceTo(eyes[e].template) > REACH || p.z < eyes[e].template.z - .004) continue;
@@ -52,7 +60,10 @@ function runs(ids) {
 
 function bindMesh(mesh, eyes, lines) {
   const { geometry } = mesh, source = { position: geometry.attributes.position, normal: geometry.attributes.normal };
-  const { slots, ids, owner } = gather(mesh, eyes), n = ids.length, influences = mesh.morphTargetInfluences;
+  const { slots, ids, owner } = gather(mesh, eyes), n = ids.length, { sourceEdges, sourceVertexCount } = geometry.userData;
+  // Subdivision adds the middle of every edge. Those follow both ends.
+  const middles = (sourceEdges ?? []).flatMap(([a, b], k) => slots.has(a) || slots.has(b) ? [sourceVertexCount + k, slots.get(a) ?? n, slots.get(b) ?? n] : []);
+  const influences = mesh.morphTargetInfluences;
   const morph = geometry.morphAttributes, names = Object.entries(mesh.morphTargetDictionary);
   const base = new Float32Array(3 * n), baseNormal = new Float32Array(3 * n);
   const read = (attribute, out) => ids.forEach((i, k) => {
@@ -77,14 +88,10 @@ function bindMesh(mesh, eyes, lines) {
     if (!at.has(key)) at.set(key, welded++);
     weld[k] = at.get(key);
   }
-  const faces = [], full = geometry.userData.fullIndex ?? geometry.index;
-  for (let k = 0; k < full.count; k += 3) {
-    const f = [slots.get(full.getX(k)), slots.get(full.getX(k + 1)), slots.get(full.getX(k + 2))];
-    if (f.every(v => v !== undefined)) faces.push(...f);
-  }
+  const faces = sourceFaces(geometry).map(face => face.map(i => slots.get(i))).filter(face => face.every(k => k !== undefined)).flat();
   return {
     mesh, geometry, source, slots, ids, owner, n, influences, targets, base, baseNormal, weld, welded, faces: Uint16Array.from(faces),
-    own: null, ranges: runs(ids), curves: lines && lines.map(line => line && ['upper', 'lower'].map(key =>
+    own: null, middles, ranges: runs([...ids, ...middles.filter((_, k) => k % 3 === 0)]), curves: lines && lines.map(line => line && ['upper', 'lower'].map(key =>
       line[key].map(row => row.map(([i, w]) => [slots.get(i), w])))),
   };
 }
@@ -142,9 +149,11 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
       part.under[k] = above ? 0 : side * taper(u) * (1 - smoothstep(lerpAt(lower, u) - elevation(y, z), .1, .6));
     }
     // Long flat faces that lie close to the eye can dip into it.
-    const near = [], span = (a, b) => (p0[3 * a] - p0[3 * b]) ** 2 + (p0[3 * a + 1] - p0[3 * b + 1]) ** 2 + (p0[3 * a + 2] - p0[3 * b + 2]) ** 2;
+    const near = [], span = (a, b, at = p0) => (at[3 * a] - at[3 * b]) ** 2 + (at[3 * a + 1] - at[3 * b + 1]) ** 2 + (at[3 * a + 2] - at[3 * b + 2]) ** 2;
+    const shut = p0.slice();
+    for (const t of part.active) if (/^blink_[lr]$/.test(t.name)) for (let k = 0; k < 3 * n; k++) shut[k] += t.delta[k];
     for (let j = 0; j < part.faces.length; j += 3) {
-      const [a, b, c] = part.faces.subarray(j, j + 3), dip = max(span(a, b), span(b, c), span(c, a)) / (6 * shape.cornea);
+      const [a, b, c] = part.faces.subarray(j, j + 3), dip = max(...[p0, shut].flatMap(at => [span(a, b, at), span(b, c, at), span(c, a, at)])) / (6 * shape.cornea);
       if (dip > .3 * TOUCH && min(part.height[a], part.height[b], part.height[c]) < dip + .0025) near.push(a, b, c);
     }
     part.near = Uint16Array.from(near);
@@ -161,8 +170,9 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
     part.covers = [...covers.values()];
     for (const t of part.active) {
       t.height = new Float32Array(n);
-      const closing = t.closing = t.name.startsWith('blink');
+      const closing = t.closing = t.name.startsWith('blink'), wink = ['blink_l', 'blink_r'].indexOf(t.name);
       for (let k = 0; k < n; k++) {
+        if (wink >= 0 && wink !== owner[k]) continue;
         const { centre } = eyes[owner[k]];
         const x = p0[3 * k] + t.delta[3 * k] - centre.x, y = p0[3 * k + 1] + t.delta[3 * k + 1] - centre.y;
         const z = p0[3 * k + 2] + t.delta[3 * k + 2] - centre.z, r = hypot(x, y, z);
@@ -378,8 +388,20 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
         const long = max((ax - bx) ** 2 + (ay - by) ** 2 + (az - bz) ** 2, (cx - bx) ** 2 + (cy - by) ** 2 + (cz - bz) ** 2, (ax - cx) ** 2 + (ay - cy) ** 2 + (az - cz) ** 2);
         if (min(gap[a], gap[b], gap[c]) > long / (6 * shape.cornea) + TOUCH) continue;
         const { centre } = eyes[owner[a]], f = forward[owner[a]];
-        for (let j = 0; j < 4; j++) {
-          const wa = SPOTS[3 * j], wb = SPOTS[3 * j + 1], wc = SPOTS[3 * j + 2];
+        const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+        const uu = ux * ux + uy * uy + uz * uz, uv = ux * vx + uy * vy + uz * vz, vv = vx * vx + vy * vy + vz * vz, square = uu * vv - uv * uv || 1;
+        let spots = FIXED;
+        for (let ball = 0; ball < 2; ball++) {
+          const o = ball * shape.offset, wx = centre.x + o * f.x - ax, wy = centre.y + o * f.y - ay, wz = centre.z + o * f.z - az;
+          const uw = ux * wx + uy * wy + uz * wz, vw = vx * wx + vy * wy + vz * wz;
+          const s = (vv * uw - uv * vw) / square, t = (uu * vw - uv * uw) / square, far = (uu - uv + vw - uw) / (uu + vv - 2 * uv || 1);
+          if (s > 0 && t > 0 && s + t < 1) spots = spot(spots, s, t);
+          if (uw > 0 && uw < uu) spots = spot(spots, uw / uu, 0);
+          if (vw > 0 && vw < vv) spots = spot(spots, 0, vw / vv);
+          if (far > 0 && far < 1) spots = spot(spots, 1 - far, far);
+        }
+        for (let j = 0; j < spots; j += 3) {
+          const wa = SPOTS[j], wb = SPOTS[j + 1], wc = SPOTS[j + 2];
           const x = wa * ax + wb * bx + wc * cx - centre.x;
           const y = wa * ay + wb * by + wc * cy - centre.y;
           const z = wa * az + wb * bz + wc * cz - centre.z;
@@ -456,6 +478,11 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
       array[i + 1] = posed[j + 1] - raw[j + 1] + base[j + 1];
       array[i + 2] = posed[j + 2] - raw[j + 2] + base[j + 2];
     }
+    const { middles } = part, start = part.source[key].array, moved = (j, m) => j < 3 * n ? posed[j + m] - raw[j + m] : 0;
+    for (let k = 0; k < middles.length; k += 3) {
+      const i = 3 * middles[k], a = 3 * middles[k + 1], b = 3 * middles[k + 2];
+      for (let m = 0; m < 3; m++) array[i + m] = start[i + m] + .5 * (moved(a, m) + moved(b, m));
+    }
     attribute.clearUpdateRanges();
     for (const range of part.ranges) attribute.addUpdateRange(...range);
     attribute.needsUpdate = true;
@@ -466,6 +493,7 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
     for (const part of bound ?? []) if (part.own) for (const [key, values] of [['position', part.base], ['normal', part.baseNormal]]) {
       const { array } = part.own[key];
       for (let k = 0; k < part.n; k++) for (let j = 0; j < 3; j++) array[3 * part.ids[k] + j] = values[3 * k + j];
+      for (let k = 0; k < part.middles.length; k += 3) for (let i = 3 * part.middles[k], j = i; j < i + 3; j++) array[j] = part.source[key].array[j];
     }
   }
 

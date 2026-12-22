@@ -56,10 +56,21 @@ def material(name, rgb, rough=.55, metal=0, painted=False, wire=0, reduce_glare=
     bs.inputs['Roughness'].default_value = rough
     if name == 'Human_cornea':
         bs.inputs['Transmission Weight'].default_value = 1
-        bs.inputs['IOR'].default_value = 1.376
-        bs.inputs['Roughness'].default_value = .055
-    elif name == 'Human_iris':
+        # One surface stands in for the front and the back of the cornea.
+        bs.inputs['IOR'].default_value = 1.3375
+        bs.inputs['Roughness'].default_value = .015
+    elif name in ('Human_iris', 'Human_pupil'):
         bs.inputs['Specular IOR Level'].default_value = .06
+    elif name == 'Human_sclera':
+        # The tear film above it carries the shine.
+        bs.inputs['Specular IOR Level'].default_value = 0
+        bs.inputs['Subsurface Weight'].default_value = .6
+        bs.inputs['Subsurface Radius'].default_value = (1, .62, .5)
+        bs.inputs['Subsurface Scale'].default_value = .0012
+    elif name == 'Human_tear':
+        bs.inputs['Transmission Weight'].default_value = 1
+        bs.inputs['IOR'].default_value = 1.3375
+        bs.inputs['Roughness'].default_value = .015
     elif name == 'Human_waterline':
         bs.inputs['Coat Weight'].default_value = 1
         bs.inputs['Coat Roughness'].default_value = .06
@@ -252,7 +263,7 @@ def render(path):
                    np.array(part['indices']).reshape(-1, 3).tolist(), mat)
         if name == 'Human_skin' and frame.get('rake'):
             smooth_seams(obj.data, part)
-        if name == 'Human_cornea':
+        if name in ('Human_cornea', 'Human_tear'):
             obj.visible_shadow = False
         if part['colors']:
             paint = obj.data.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT')

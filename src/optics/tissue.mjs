@@ -1,4 +1,5 @@
-import { AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, MathUtils, MeshPhysicalMaterial, Vector3 } from 'three';
+import { AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, MathUtils, Mesh, MeshPhysicalMaterial, Vector3 } from 'three';
+import { IOR } from './anatomy.mjs';
 
 const { lerp, smoothstep, clamp } = MathUtils;
 const { exp, log, sqrt, min, max, abs, sin } = Math;
@@ -45,7 +46,7 @@ function shade({ index: { array: index }, attributes: { position: { array: p }, 
 // margin. In the middle it tucks under the eye and only the rolled edge shows.
 // Where the lids converge it stays up and fills the corner, with the caruncle
 // at the nose. A concave strip of tears runs where the lining meets the eye.
-export function fitTissue(lids, shape, tone, { add }) {
+export function fitTissue(lids, shape, tone, { add, own }) {
   const { eyes, contact, forward } = lids, rims = lids.trace(.42);
   // The inner edge of the margin: the last closed contour before the skin
   // turns back towards the eye.
@@ -63,10 +64,50 @@ export function fitTissue(lids, shape, tone, { add }) {
     const part = add(geometry, material, 'head');
     part.castShadow = false;
     part.renderOrder = order;
+    part.userData.film = { hidden: true, meshes: () => [filmPart(part)] };
+  }
+  // Behind a clear cornea the sheet would hide the iris, so film keeps only
+  // what rises out of the eye. The tears there are water, not a glint.
+  const solid = own(new MeshPhysicalMaterial({ name: 'Human_waterline', vertexColors: true, roughness: .35, ior: 1.38, clearcoat: .8, clearcoatRoughness: .08 }));
+  const water = own(new MeshPhysicalMaterial({ name: 'Human_tear', transmission: 1, ior: IOR, roughness: 0 }));
+  solid.userData.role = 'mucosa';
+  water.userData.role = 'tears';
+  const stills = new Map();
+  function filmPart(part) {
+    const { geometry } = part, lined = geometry === sheet;
+    if (!stills.has(part)) {
+      const still = new Mesh(own(new BufferGeometry()), lined ? solid : water);
+      still.name = part.name;
+      still.castShadow = lined;
+      still.receiveShadow = true;
+      still.matrixAutoUpdate = still.matrixWorldAutoUpdate = false;
+      for (const name of ['position', 'normal']) still.geometry.setAttribute(name, geometry.attributes[name]);
+      if (lined) still.geometry.setAttribute('color', new Float32BufferAttribute(new Float32Array(3 * color.count), 3));
+      stills.set(part, still);
+    }
+    const still = stills.get(part), index = geometry.index.array, kept = [];
+    if (lined) for (let i = 0; i < color.count; i++) still.geometry.attributes.color.setXYZ(i, color.getX(i), color.getY(i), color.getZ(i));
+    const deep = Array.from({ length: position.count }, (_, i) => {
+      const e = Math.floor(i / (columns * rows));
+      return lined && above(e, p.fromBufferAttribute(position, i).sub(eyes[e].centre)) < -.6 * UNDER;
+    });
+    for (let k = 0; k < index.length; k += 3) if (!(deep[index[k]] && deep[index[k + 1]] && deep[index[k + 2]])) kept.push(index[k], index[k + 1], index[k + 2]);
+    still.geometry.setIndex(kept);
+    still.matrix.copy(part.matrixWorld);
+    still.matrixWorld.copy(part.matrixWorld);
+    return still;
   }
   const skin = tone.clone(), crease = skin.clone().multiplyScalar(.7), flesh = new Color(.44, .135, .11).lerp(skin, .18), pale = new Color(.54, .37, .33), plump = new Color(.52, .15, .115);
   const upper = new Vector3(), lower = new Vector3(), p = new Vector3(), rim = new Vector3(), c = new Color();
   const { position, color } = sheet.attributes;
+  // The parts of the relief that depend on the place alone.
+  const mounds = new Float32Array(columns * ROWS.length), bumps = new Float32Array(columns * ROWS.length);
+  for (let i = 0; i < columns; i++) for (let j = 0; j < ROWS.length; j++) {
+    const u = i / (columns - 1), v = ROWS[j];
+    // Caruncle: a small mound a little way in from the corner.
+    mounds[i * ROWS.length + j] = exp(-(((u - .075) / .05) ** 2) - ((v - .42) / .32) ** 2);
+    bumps[i * ROWS.length + j] = .0013 + .00018 * sin(61 * u + 9 * v) * sin(17 * v - 23 * u + 1.3);
+  }
 
   function seat(e, direction, height, out) {
     const f = forward[e], surface = shape.reach(direction.dot(f));
@@ -89,7 +130,7 @@ export function fitTissue(lids, shape, tone, { add }) {
         const inner = 1 - smoothstep(u, .05, .21), outer = smoothstep(u, .90, .99), roll = lerp(.00034, .0021, max(inner, .4 * outer));
         // Closed lids leave a crease at the corners. It takes the colour of the skin.
         const sunk = smoothstep(eye.closed, .85, 1);
-        const total = upper.angleTo(lower), s = sin(total);
+        const total = upper.angleTo(lower), s = sin(total), wide = smoothstep(gap, .0008, .0032), lit = .62 + .38 * smoothstep(gap, 0, .006);
         const across = v => {
           const a = s < 1e-5 ? 1 - v : sin((1 - v) * total) / s, b = s < 1e-5 ? v : sin(v * total) / s;
           return p.set(a * lower.x + b * upper.x, a * lower.y + b * upper.y, a * lower.z + b * upper.z);
@@ -97,11 +138,8 @@ export function fitTissue(lids, shape, tone, { add }) {
         for (let j = 0; j < ROWS.length; j++) {
           const v = ROWS[j], d = min(v, 1 - v) * gap, rise = exp(-((d / roll) ** 2)), edge = v < .5 ? hl : hu;
           const share = lerp(hl, hu, smoothstep(v, .3, .7)), top = lerp(edge, share, smoothstep(d, 0, .001));
-          // Caruncle: a small mound a little way in from the corner.
-          const mound = exp(-(((u - .075) / .05) ** 2)) * exp(-(((v - .42) / .32) ** 2)) * smoothstep(gap, .0008, .0032);
-          const bumps = sin(61 * u + 9 * v) * sin(17 * v - 23 * u + 1.3);
-          const full = -UNDER + (top + UNDER) * rise * (1 - .42 * inner * smoothstep(d, 0, .0012))
-            + mound * (.0013 + .00018 * bumps);
+          const at = i * ROWS.length + j, mound = mounds[at] * wide;
+          const full = -UNDER + (top + UNDER) * rise * (1 - .42 * inner * smoothstep(d, 0, .0012)) + mound * bumps[at];
           const height = lerp(full, min(full, .8 * min(hl, hu)), sunk);
           seat(e, across(v), height, p).add(centre);
           const k = first + 1 + j;
@@ -109,7 +147,7 @@ export function fitTissue(lids, shape, tone, { add }) {
           const near = 1 - smoothstep(d, 0, .0011), low = 1 - smoothstep(height, -.0001, .0011);
           c.copy(flesh).lerp(pale, .75 * low * (1 - mound)).lerp(plump, .8 * mound).lerp(skin, .45 * near).lerp(crease, sunk);
           // Light reaches the bottom of the corner less well.
-          const dim = lerp(1, .62 + .38 * smoothstep(gap, 0, .006), max(inner, outer) * (1 - mound));
+          const dim = lerp(1, lit, max(inner, outer) * (1 - mound));
           color.setXYZW(k, c.r * dim, c.g * dim, c.b * dim, 1);
         }
         for (const [k, rows1, next] of [[first, rims[e].lower[i], first + 1], [first + rows - 1, rims[e].upper[i], first + rows - 2]]) {

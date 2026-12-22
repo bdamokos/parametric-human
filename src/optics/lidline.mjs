@@ -2,18 +2,26 @@ import { Vector3 } from 'three';
 
 const { abs, hypot, min, max } = Math;
 
+// Corners of every triangle before subdivision, which keeps the original
+// vertices and cuts each face into four in a row.
+export function sourceFaces({ index, userData: { fullIndex, sourceEdges } }) {
+  const full = fullIndex ?? index, step = sourceEdges && !fullIndex ? 4 : 1, out = [];
+  for (let k = 0; k < full.count; k += 3 * step) out.push([full.getX(k), full.getX(k + step), full.getX(k + 2 * step)]);
+  return out;
+}
+
 // Trace the rim of the opening between the lids: the line where the skin turns
 // from facing forwards into the margin. It is a level set of the rest normal,
 // closed round the pupil, so it needs no vertex numbers and survives any
 // change of topology. Returns both lids from the inner to the outer corner as
 // barycentric weights, which pose and subdivide with the skin.
 export function lidLine(body, centre, radius, sign, count = 41, level = .42) {
-  const { index, attributes: { position, normal } } = body.geometry;
+  const { position, normal } = body.geometry.attributes;
   const point = i => new Vector3().fromBufferAttribute(position, i).sub(centre);
   const key = p => Math.round(p.x * 2e6) + ',' + Math.round(p.y * 2e6) + ',' + Math.round(p.z * 2e6);
   const nodes = new Map(), links = new Map();
-  for (let k = 0; k < index.count; k += 3) {
-    const ids = [0, 1, 2].map(j => index.getX(k + j)), p = ids.map(point);
+  for (const ids of sourceFaces(body.geometry)) {
+    const p = ids.map(point);
     if (p.some(v => v.length() > 2.1 * radius || v.z < -.1 * radius)) continue;
     const ends = [];
     for (let j = 0; j < 3; j++) {

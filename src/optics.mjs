@@ -76,6 +76,8 @@ export function installOptics(figure, recipe) {
   }
 
   return {
+    // Put the lids back to the skin's own shape, as before the first pose.
+    restore,
     update(entry) {
       restore();
       return update(entry);

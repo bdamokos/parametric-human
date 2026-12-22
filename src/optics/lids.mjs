@@ -80,18 +80,24 @@ function surface(mesh) {
     return point;
   }
   // Only the targets that reach these points, as flat offsets.
-  let rest, targets, now, drawn;
+  let ids, rest, targets, now, drawn;
+  function read(attribute, out = new Float32Array(3 * ids.length)) {
+    const { array } = attribute;
+    for (let k = 0; k < ids.length; k++) for (let j = 0; j < 3; j++) out[3 * k + j] = array[3 * ids[k] + j];
+    return out;
+  }
   function gather() {
-    const ids = [...sources.keys()], read = attribute => Float32Array.from(ids.flatMap(i => [attribute.getX(i), attribute.getY(i), attribute.getZ(i)]));
-    rest = read(position);
-    now = new Float32Array(rest.length);
+    ids = [...sources.keys()];
+    rest = new Float32Array(3 * ids.length);
+    now = new Float32Array(3 * ids.length);
     targets = mesh.geometry.morphAttributes.position.map((attribute, index) => ({ index, delta: read(attribute), weight: NaN })).filter(({ delta }) => delta.some(Boolean));
   }
   // On a grid of 20 microns, so that a move too small to see changes nothing.
-  function refresh() {
+  // `shifted` says that the lids moved the mesh itself.
+  function refresh(shifted) {
     if (!targets) gather();
-    if (targets.every(target => target.weight === mesh.morphTargetInfluences[target.index])) return false;
-    now.set(rest);
+    if (!shifted && targets.every(target => target.weight === mesh.morphTargetInfluences[target.index])) return false;
+    now.set(read(mesh.geometry.attributes.position, rest));
     for (const target of targets) {
       const w = target.weight = mesh.morphTargetInfluences[target.index], { delta } = target;
       if (w) for (let k = 0; k < now.length; k++) now[k] += w * delta[k];
@@ -119,8 +125,8 @@ function fitBrows(card, body, tint, { add }) {
   const skin = surface(body), brow = surface(card), random = randomSource(3301);
   const root = rootOnSkin(card, body, skin.anchor);
   const trace = sweep(add, hairMaterial('Human_brow_fibres', tint), [1, -1].flatMap(sign => brows(card, sign, brow.anchor, root, random)), 5, 4);
-  return () => {
-    const moved = skin.refresh();
+  return shifted => {
+    const moved = skin.refresh(shifted);
     if (brow.refresh() || moved) trace();
   };
 }
@@ -194,7 +200,7 @@ export function fitLids(figure, shape, uniforms, tools) {
         uniforms.eyeLids.forEach((row, i) => e ? (row.z = upper[i], row.w = lower[i]) : (row.x = upper[i], row.y = lower[i]));
       });
       if (moved) for (const part of parts) part();
-      arch?.();
+      arch?.(moved);
       return moved;
     },
   };

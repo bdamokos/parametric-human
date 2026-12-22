@@ -44,11 +44,7 @@ function clearance(body, sides, region) {
     for (const [a, b, c] of spots) {
       at.set(0, 0, 0).addScaledVector(face[0], a).addScaledVector(face[1], b).addScaledVector(face[2], c).sub(centre);
       const r = at.length();
-      const gap = r - shape.reach(at.dot(forward) / r);
-      if (gap < least) {
-        least = gap;
-        if (process.env.DBG) clearance.at = [e, at.toArray().map(v => (v * 1e3).toFixed(2)).join(), face.map(f => f.clone().sub(centre).toArray().map(v => (v * 1e3).toFixed(1)).join()).join(' | '), [a, b, c].join()];
-      }
+      least = Math.min(least, r - shape.reach(at.dot(forward) / r));
     }
   }
   return least;
@@ -64,7 +60,9 @@ function lidRegion(body, sides) {
   return out;
 }
 
-// Least opening between the two margins, as an angle at the eye's centre.
+// Least opening between the two margins, as an angle at the eye's centre: over
+// the middle of the lids, and towards the corners, where the upper lid laps
+// over the lower one when it closes.
 function opening(body, line, { centre, head }) {
   const p = new Vector3(), v = new Vector3(), back = head.clone().invert();
   const [upper, lower] = ['upper', 'lower'].map(key => line[key].map(row => {
@@ -73,23 +71,24 @@ function opening(body, line, { centre, head }) {
     body.localToWorld(p).sub(centre).applyQuaternion(back);
     return [p.x, Math.atan2(p.y, p.z)];
   }).sort((a, b) => a[0] - b[0]));
-  let least = Infinity; opening.at='';
+  let middle = Infinity, ends = Infinity;
   for (const [x, y] of upper.slice(4, -4)) {
     const i = lower.findIndex(row => row[0] >= x);
     if (i <= 0) continue;
     const [a, b] = [lower[i - 1], lower[i]];
     const gap = y - a[1] - (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0] || 1);
-    if (process.env.DBG && gap < -.005) opening.at = (opening.at ?? '') + ' ' + (x * 1e3).toFixed(1) + ':' + (gap * 12).toFixed(2);
-    least = Math.min(least, gap);
+    const along = (x - upper[0][0]) / (upper.at(-1)[0] - upper[0][0]);
+    if (along > .2 && along < .8) middle = Math.min(middle, gap);
+    else ends = Math.min(ends, gap);
   }
-  return least;
+  return { middle, ends };
 }
 
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   test(file + ' keeps its lids outside the turning eye', async () => {
-    const base = await loadHuman(join(folder, file)), worst = {};
+    const base = await loadHuman(join(folder, file));
     for (const [b, morphs] of builds.entries()) for (const quality of b ? ['standard'] : ['standard', 'studio']) {
       const human = assembleHuman(base, { quality, morphs }), { meta } = human, shape = eyeShape(meta.eyes);
       const bodies = human.lod.map(level => level.find(mesh => /_body$/.test(mesh.name)));
@@ -107,18 +106,16 @@ for (const file of folder ? await readdir(folder) : []) {
           human.root.updateMatrixWorld(true);
           const sides = eyes(human, shape), gap = clearance(bodies[level], sides, regions[level]);
           const label = JSON.stringify({ quality, build: b, level, blink, stack: Object.keys(stack), gaze });
-          if (!(gap >= worst.gap)) Object.assign(worst, { gap, at: label });
-          assert.ok(gap > 0, 'lid inside the eye by ' + -gap * 1e3 + ' mm at ' + label + (clearance.at ?? ''));
+          assert.ok(gap > 0, 'lid inside the eye by ' + -gap * 1e3 + ' mm at ' + label);
           if (!level) for (const [e, line] of lines.entries()) {
-            const open = opening(bodies[0], line, sides[e]);
-            if (!(open >= worst.open)) Object.assign(worst, { open, openAt: label, where: opening.at });
-            assert.ok(open > -.08, 'lids cross by ' + -open * 12 + ' mm at ' + label + (opening.at ?? ''));
+            const { middle, ends } = opening(bodies[0], line, sides[e]);
+            assert.ok(middle > -.04, 'lids cross by ' + -middle * 12 + ' mm at ' + label);
+            assert.ok(ends > -.12, 'lids cross by ' + -ends * 12 + ' mm near a corner at ' + label);
           }
         }
       }
       human.dispose();
     }
-    if (process.env.VERBOSE) console.log(file, worst);
   });
 }
 

@@ -68,11 +68,14 @@ export function sweep(add, material, paths, steps, sides) {
   geometry.setAttribute('strand', strand);
   matchViewport(add(geometry, material, 'head'));
   const points = Array.from({ length: steps + 1 }, () => new Vector3());
-  const tangent = new Vector3(), x = new Vector3(), y = new Vector3(), n = new Vector3();
+  const tangent = new Vector3(), x = new Vector3(), y = new Vector3(), n = new Vector3(), stride = (steps + 1) * sides;
+  const drawn = paths.map(({ knots }) => knots.map(() => new Vector3(NaN)));
   return () => {
-    id = 0;
-    for (const path of paths) {
-      path.prepare?.();
+    for (const [i, path] of paths.entries()) {
+      // Most hairs keep still while the lids or the mouth move.
+      if (path.knots.every((knot, k) => knot.equals(drawn[i][k]))) continue;
+      path.knots.forEach((knot, k) => drawn[i][k].copy(knot));
+      id = i * stride;
       for (let k = 0; k <= steps; k++) path.point(k / steps, points[k]);
       for (let k = 0; k <= steps; k++) {
         tangent.subVectors(points[Math.min(k + 1, steps)], points[Math.max(0, k - 1)]).normalize();
@@ -255,7 +258,7 @@ export function brows(mesh, sign, anchor, root, random) {
     const b = sample((u + end) / 2, (v + height) / 2 + .052, .0009 + .00082 * random());
     const c = sample(end, height, .00028 + .00033 * random());
     return {
-      ...tapered(.000028 + .000028 * random(), .48 + random()),
+      ...tapered(.000028 + .000028 * random(), .48 + random()), knots: [a, b, c],
       point(t, p) {
         p.copy(a).multiplyScalar((1 - t) ** 2).addScaledVector(b, 2 * t * (1 - t)).addScaledVector(c, t * t);
       },

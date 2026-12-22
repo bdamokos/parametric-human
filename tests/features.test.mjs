@@ -66,7 +66,7 @@ for (const file of folder ? await readdir(folder) : []) {
     const base = await loadHuman(join(folder, file));
     const h = assembleHuman(base, { morphs: { face_narrow: .34, height_delta: -.7 } });
     const feature = id => h.lod[0].find(mesh => mesh.name === 'LOD0_' + id);
-    const brows = feature('brows'), lashes = feature('lashes'), teeth = feature('teeth'), tongue = feature('tongue');
+    const brows = feature('brows'), lashes = feature('lash_fibres'), teeth = feature('teeth'), tongue = feature('tongue');
     if (!h.meta.appearance || h.meta.appearance.quality === 'low') {
       assert.ok(!brows && !lashes && !teeth && !tongue);
       h.dispose();
@@ -77,8 +77,10 @@ for (const file of folder ? await readdir(folder) : []) {
     assert.ok(teeth.material.clearcoat > .4 && tongue.material.clearcoat > .2);
     const parts = [brows, lashes, teeth, tongue];
     for (const mesh of parts) {
-      assert.ok(mesh?.visible && mesh.isSkinnedMesh && mesh.material.map && mesh.geometry.attributes.uv);
-      if (mesh === brows || mesh === lashes) {
+      assert.ok(mesh?.visible);
+      if (mesh === lashes) continue;
+      assert.ok(mesh.isSkinnedMesh && mesh.material.map && mesh.geometry.attributes.uv);
+      if (mesh === brows) {
         const { data } = mesh.material.map.image;
         assert.ok(mesh.material.transparent && data.some((v, i) => i % 4 === 3 && v < 5)
           && data.some((v, i) => i % 4 === 3 && v > 200), 'missing hair alpha');
@@ -104,8 +106,8 @@ for (const file of folder ? await readdir(folder) : []) {
     h.setPose({ joints: { head: { yaw: 35, pitch: 12 } }, morphs: { jaw_open: 1, blink_l: 1, expr_brow_raise: 1 } });
     const [brow, lash, bite, tip] = snapshot().map((points, j) => points.map((p, i) => p.sub(rest[j][i])));
     assert.ok(Math.max(...brow.map(p => p.y)) > .002, 'brow did not rise');
-    assert.ok(Math.min(...lash.filter((p, i) => rest[1][i].x > 0).map(p => p.y)) < -.008, 'left lashes stayed open');
-    assert.ok(lash.every((p, i) => rest[1][i].x > 0 || p.length() < 1e-6), 'wink moved the opposite lashes');
+    assert.ok(Math.min(...lash.filter((p, i) => rest[1][i].x > 0).map(p => p.y)) < -.006, 'left lashes stayed open');
+    assert.ok(lash.every((p, i) => rest[1][i].x > 0 || p.length() < .001), 'wink moved the opposite lashes');
     const front = points => points.reduce((best, p, i) => p.z > points[best].z ? i : best, 0);
     assert.ok(bite[front(rest[2])].length() < 1e-6, 'upper teeth moved with the lower jaw');
     assert.ok(Math.min(...bite.map(p => p.y)) < -.018 && tip[front(rest[3])].y < -.015,

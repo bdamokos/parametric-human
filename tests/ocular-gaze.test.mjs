@@ -7,6 +7,7 @@ import { assembleHuman, createGazeDriver } from 'parametric-human';
 import { planFootsteps, evaluateLocomotionPose } from 'parametric-human/solvers';
 import { loadHuman } from 'parametric-human/node';
 import contract from '../src/contract-data.mjs';
+import { eyeShape, MAGNIFIED } from '../src/optics/anatomy.mjs';
 import { sampleEyeLife } from '../src/solvers/portrait-attention.mjs';
 import {
   gazeAnatomyOf, createOcularGaze, ocularLimits, saccadeMainSequence, planGazeShifts, planInspection, planReading, pupilDiameter,
@@ -363,13 +364,10 @@ test('inputs are validated and degenerate surfaces stay finite', () => {
 
 // --- Real bases -------------------------------------------------------------
 const close = (h, name) => h.lod[0].find(m => m.name === 'LOD0_' + name);
-function pupilRatio(h, side) {
-  const { position, color } = close(h, 'iris_' + side).geometry.attributes;
-  let radius = 0;
-  for (let i = 0; i < position.count; i++) {
-    if (color.getX(i) + color.getY(i) + color.getZ(i) === 0) radius = Math.max(radius, Math.hypot(position.getX(i), position.getY(i)));
-  }
-  return radius / (h.meta.eyes.radius * Math.sin(h.meta.eyes.irisAngle));
+// The pupil as it looks through the cornea, as a share of the iris.
+function pupilRatio(h) {
+  const { limbus, iris } = eyeShape(h.meta.eyes);
+  return close(h, 'eyes').material.userData.pupil.value * MAGNIFIED * iris.radius / limbus;
 }
 // Angle between each eye's line of sight and the direction to a point.
 function missed(h, target) {
@@ -402,11 +400,11 @@ for (const file of folder ? await readdir(folder) : []) {
         if (f.head.yaw < plan.events[0].head.yaw - 3) landedHeadMoving = true;
       }
       if (Math.abs(t - .5) < .01 || Math.abs(t - 1.6) < .01) {
-        assert.ok(Math.abs(pupilRatio(h, 'l') - f.pose.pupilSize) < .01, `pupil ${pupilRatio(h, 'l')} vs ${f.pose.pupilSize}`);
+        assert.ok(Math.abs(pupilRatio(h) - f.pose.pupilSize) < .01, `pupil ${pupilRatio(h)} vs ${f.pose.pupilSize}`);
       }
     }
     assert.ok(landedHeadMoving, 'gaze held while the head was still turning');
-    assert.ok(pupilRatio(h, 'r') > pupilSizeFor(pupilDiameter(1000)) + .1, 'dim light dilates');
+    assert.ok(pupilRatio(h) > pupilSizeFor(pupilDiameter(1000)) + .1, 'dim light dilates');
 
     const book = { origin: [.1, 1.52, .48], right: [-1, 0, 0], down: [0, -.82, -.57], width: .2, height: .24 };
     const reading = planReading(book, { ...quiet, anatomy, text: { lines: 4 } });
@@ -615,7 +613,7 @@ for (const file of folder ? await readdir(folder) : []) {
     for (const [k, mesh] of shut.entries()) {
       assert.ok(mesh.some((v, i) => Math.abs(v - open[k][i]) > .003), 'lid detail stayed open');
     }
-    assert.ok(Math.abs(pupilRatio(h, 'l') - frame.pose.pupilSize) < .01);
+    assert.ok(Math.abs(pupilRatio(h) - frame.pose.pupilSize) < .01);
     gaze.stepRig(.7);
     const down = read();
     gaze.stepRig(0);

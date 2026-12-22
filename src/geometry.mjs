@@ -8,6 +8,7 @@ export function shareGeometry(source) {
   geometry.attributes = { ...source.attributes };
   geometry.morphAttributes = source.morphAttributes;
   geometry.morphTargetsRelative = source.morphTargetsRelative;
+  geometry.userData = { ...source.userData };
   return geometry;
 }
 

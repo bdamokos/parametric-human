@@ -7,6 +7,7 @@ import { BufferGeometry, Float32BufferAttribute, MeshBasicMaterial, Ray, Vector3
 import { assembleHuman, bindGarment, createHelperDriver, fittedPositions, transferSkin } from 'parametric-human';
 import { parseGLB, verifyAsset } from 'parametric-human/node';
 import { evaluateLocomotionPose, evaluateSitToStandPose, planFootsteps, planSitToStand, solveHandChain } from 'parametric-human/solvers';
+import { eyeShape } from '../src/optics/anatomy.mjs';
 
 const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : [];
@@ -148,11 +149,12 @@ for (const file of files) {
       const fitted = fittedPositions(eyes), { skeleton } = human;
       for (const s of ['l', 'r']) {
         const pivot = new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(human.bones['eye_' + s])].clone().invert());
+        const shape = eyeShape(meta.eyes);
         let checked = 0;
         for (let i = 0; i < fitted.length; i += 3) {
           if ((fitted[i] > 0) !== (s === 'l')) continue;
           const d = Math.hypot(fitted[i] - pivot.x, fitted[i + 1] - pivot.y, fitted[i + 2] - pivot.z);
-          assert.ok(Math.abs(d - meta.eyes.radius) < 5e-5, name + ' ' + s + ' ' + d);
+          assert.ok(Math.abs(d - shape.reach((fitted[i + 2] - pivot.z) / d)) < 5e-5, name + ' ' + s + ' ' + d);
           checked++;
         }
         assert.ok(checked > 100);

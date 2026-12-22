@@ -136,7 +136,7 @@ def dress(part, points):
                           maps=part.get('maps'))
     faces = np.array(part['indices']).reshape(-1, 3)
     obj = studio.mesh(name, points.tolist(), faces.tolist(), mat)
-    if name == 'Human_cornea':
+    if name in ('Human_cornea', 'Human_tear'):
         obj.visible_shadow = False
     if part['colors']:
         paint = obj.data.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT')

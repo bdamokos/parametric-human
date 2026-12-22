@@ -30,9 +30,10 @@ export function irisTone(hex) {
   const c = hex ? new Color(hex) : new Color(...DEFAULT);
   const light = .2126 * c.r + .7152 * c.g + .0722 * c.b, top = max(c.r, c.g, c.b, 1e-4);
   const warm = smoothstep((c.r - c.b) / top, 0, .5), saturation = (top - min(c.r, c.g, c.b)) / top;
-  const limit = lerp(.46, .8, warm), kept = min(1, (limit * (1 - exp(-saturation / limit * 1.25))) / max(saturation, 1e-4));
-  const level = .17 * (1 - exp(-max(light, .012) / .17)) / max(light, 1e-4);
-  for (const key of ['r', 'g', 'b']) c[key] = max(.002, level * lerp(light, c[key], kept));
+  const limit = lerp(.46, .8, warm), pure = limit * (1 - exp(-saturation / limit * 1.25)) / max(saturation, 1e-4);
+  for (const key of ['r', 'g', 'b']) c[key] = top - min(1, pure) * (top - c[key]);
+  const level = .17 * (1 - exp(-max(light, .012) / .17)) / (.2126 * c.r + .7152 * c.g + .0722 * c.b);
+  for (const key of ['r', 'g', 'b']) c[key] = max(.002, level * c[key]);
   return c;
 }
 
@@ -52,11 +53,9 @@ function tiled(frequency, random) {
 }
 
 // The iris in polar coordinates: angle across, pupil edge to root upwards, so
-// the tissue compresses as the pupil opens. Red is the brightness of the
-// stroma, green the share of brown pigment, blue and alpha the slope of the
-// relief outwards and around.
-export function irisMap() {
-  const width = 1024, height = 256, size = width * height, random = randomSource(90217);
+// the tissue compresses as the pupil opens. Every size draws the same fibres.
+export function stroma(width, height) {
+  const size = width * height, random = randomSource(90217);
   const sector = tiled(11, random), fan = tiled(47, random), zigzag = tiled(71, random), fine = tiled(211, random);
   const collar = u => .27 + .035 * sector(u) + .028 * zigzag(u) + .008 * fine(u);
 
@@ -72,7 +71,7 @@ export function irisMap() {
       for (let y = max(0, floor(from * height)); y < min(height, to * height); y++) {
         const s = ((y + .5) / height - from) / (to - from), taper = smoothstep(s, 0, .06);
         const u = start + lean * s + wave * sin(pitch * s + c) * (.3 + s) + .0003 * sin(15 * s + d);
-        const w = half * (.7 + .5 * sin(PI * min(1, s * 1.1))) * width + .35, x0 = u * width, row = y * width;
+        const w = half * (.7 + .5 * sin(PI * min(1, s * 1.1))) * width + .35 * width / 1024, x0 = u * width, row = y * width;
         for (let x = Math.ceil(x0 - w); x <= x0 + w; x++) {
           const e = (x - x0) / w, round = 1 - e * e, i = row + (x + width) % width, cover = min(1, round * 1.6) * taper;
           light[i] += cover * (tone * (.6 + .4 * round) - light[i]);
@@ -133,7 +132,14 @@ export function irisMap() {
       brown[i] = max(brown[i], strength * exp(-d * d));
     }
   }
-  const data = new Uint8ClampedArray(4 * size);
+  return { width, height, light, brown, relief };
+}
+
+// What the live eye reads: red is the brightness of the stroma, green the
+// share of brown pigment, blue and alpha the slope of the relief outwards and
+// around.
+export function irisMap() {
+  const { width, height, light, brown, relief } = stroma(1024, 256), data = new Uint8ClampedArray(4 * width * height);
   for (let y = 0, i = 0; y < height; y++) {
     const row = y * width, above = min(height - 1, y + 1) * width, below = max(0, y - 1) * width;
     for (let x = 0; x < width; x++, i++) {
@@ -148,7 +154,7 @@ export function irisMap() {
   return texture;
 }
 
-function mapped(data, width, height, name) {
+export function mapped(data, width, height, name) {
   const texture = new DataTexture(new Uint8Array(data.buffer), width, height);
   texture.name = name;
   texture.magFilter = LinearFilter;
