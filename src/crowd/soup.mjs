@@ -141,7 +141,7 @@ export function gather(figure, meshes = figure.lod[0]) {
     soup.part.fill(id, c0 / 3, (c0 + count) / 3);
     soup.parts.push({
       mesh, start: v0, name: m.name, color: m.color.toArray(), map: pixels(m.map), rough: m.roughness ?? .8, roughMap: pixels(m.roughnessMap, 4), metal: m.metalness ?? 0, metalMap: pixels(m.metalnessMap, 4), opacity: m.opacity,
-      shine: Math.min(1, (m.specularIntensity ?? 1) + (m.clearcoatMap ? 0 : m.clearcoat ?? 0)), fuzz: m.sheen ? m.sheenColor.toArray().map(v => v * m.sheen * sheenAlbedo(m.sheenRoughness) / 2) : [0, 0, 0],
+      shine: Math.min(1, (m.specularIntensity ?? 1) + (m.clearcoatMap ? 0 : m.clearcoat ?? 0)), fuzz: m.sheen ? m.sheenColor.toArray().map(v => v * m.sheen * sheenAlbedo(m.sheenRoughness) / 4) : [0, 0, 0],
       cutoff: m.alphaTest || (m.transparent ? .5 : 0), double: m.side === 2, cards: Boolean(m.map && m.alphaTest && m.side === 2),
     });
     v0 += position.count;

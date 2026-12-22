@@ -147,11 +147,23 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     if (level === shown) return;
     shown = level;
     show(level);
-    motion.show(level);
+    if (!still) motion.show(level);
   };
+  // With joints alone, clothes and what is worn over them settle once, on the
+  // standing figure, and move with its joints from there.
+  let still = false;
+  function settleOnce() {
+    const entry = figure.state?.pose, wanted = figure.level.parts.motion === 'joints';
+    if (wanted === still) return;
+    still = false;
+    if (wanted) figure.setPose({});
+    still = wanted;
+    if (entry) figure.setPose(entry);
+  }
   // Move to a cheaper level and back, without building anything again.
   figure.setLevel = (next = level) => {
     figure.level = next === level ? level : replan(next, figure, level);
+    settleOnce();
     figure.setLOD(figure.level.parts.body === 'coarse' ? 1 : 0);
     return figure.level;
   };
@@ -229,8 +241,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       if (shown) show(0);
       try {
         figure.state = pose(entry);
-        // With joints alone, clothes and what is worn over them keep their cut.
-        if (figure.level.parts.motion === 'joints') {
+        if (still) {
           for (const hook of installed) if (!clothes.has(hook) && !hook.contact) hook.afterPose?.(figure.state, entry);
           return figure.state;
         }
@@ -245,6 +256,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       }
       return figure.state;
     };
+    settleOnce();
     figure.setPose(r.pose ?? {});
     return figure;
   } catch (error) {

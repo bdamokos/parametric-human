@@ -9,7 +9,7 @@ import { positive } from './math.mjs';
 // the step before. The planner buys the most of this per millisecond.
 const gains = {
   body: [0, 10, 1, .5, .3], skin: [0, 6, 1], eyes: [0, 3, 1], hair: [0, 6, 1, 1],
-  cloth: [0, 4, 1], trim: [0, 1, .3], motion: [0, 2, .5],
+  cloth: [0, 4, 1], trim: [0, 1, .3], motion: [0, 2],
 };
 const parts = new Map(Object.entries(contract.parts).map(([name, sizes]) => [name, {
   steps: Object.keys(sizes), sizes: Object.values(sizes), gains: gains[name], work: costs.work[name], levels: null,
@@ -124,7 +124,7 @@ const owner = name => (/^Garment_/.test(name) ? 'cloth' : /^Hair_/.test(name) ? 
 
 // Count what the meshes of a figure ask of the GPU, per part and level of
 // detail. A mesh that casts a shadow is drawn once more.
-function count(figure, level) {
+export function count(figure, level) {
   const out = {};
   figure.root.traverse(mesh => {
     if (!mesh.isMesh || figure.lod.flat().includes(mesh) && !figure.lod[level].includes(mesh)) return;

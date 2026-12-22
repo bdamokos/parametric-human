@@ -65,8 +65,7 @@ export default {
     },
     "motion": {
       "joints": 20,
-      "settled": 5,
-      "simulated": 5
+      "settled": 5
     }
   },
   "levels": {
@@ -132,7 +131,7 @@ export default {
         "hair": "strands",
         "cloth": "draped",
         "trim": "fine",
-        "motion": "simulated"
+        "motion": "settled"
       }
     }
   },
