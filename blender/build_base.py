@@ -74,6 +74,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     ctx.identity = {k: ctx.neutral(v) for k, v in shapes.identity_targets(source, family['identity']).items()}
     ctx.expression = {k: ctx.neutral(v) for k, v in shapes.expression_targets(source, CONTRACT['targets']['expression']).items()}
     relief.apply(source, ctx.rest, ctx.identity)
+    hands.sculpt(source, ctx.rest)
     ctx.signed = list(CONTRACT['targets']['signed'])
     hook('shape')
     hook('targets')

@@ -115,6 +115,63 @@ class Hand:
         return result
 
 
+def sculpt(source, rest):
+    """Shape the pads of the palm and round the corner between the thumb and
+    the wrist. Heights are in reference mm along the skin normal."""
+    skin = rest[source.body]
+    triangles = np.array([(face[0], a, b) for face in source.faces for a, b in zip(face[1:], face[2:])])
+    a, b, c = skin[triangles].transpose(1, 0, 2)
+    normals = np.zeros_like(skin)
+    np.add.at(normals, triangles.ravel(), np.repeat(np.cross(b-a, c-a), 3, axis=0))
+    normals /= np.linalg.norm(normals, axis=1, keepdims=True).clip(1e-12)
+    i, j = np.concatenate((source.edges, source.edges[:, ::-1])).T
+    for side in 'lr':
+        hand = Hand(source, rest, side)
+        size, ids = hand.H/187.6, hand.near
+        p = hand.skin/size
+        J = {name: point/size for name, point in hand.joints.items()}
+        palmar = smooth(.15, .7, (normals[ids] @ hand.axes)[:, 1])
+
+        def mound(x, z, wide, long, turn=0):
+            dx, dz = p[:, 0]-x, p[:, 2]-z
+            c, s = np.cos(turn), np.sin(turn)
+            return np.exp(-((dx*c+dz*s)/wide)**2-((dz*c-dx*s)/long)**2)
+
+        base, knuckle = J['thumb_01'], J['thumb_02']
+        middle = .55*base+.45*knuckle
+        lean = -np.arctan2(knuckle[0]-base[0], knuckle[2]-base[2])
+        height = 2.4*mound(middle[0]-3, middle[2], 11, 19, lean)
+        height += 1.8*mound(J['pinky_01'][0]+4, 34, 9, 23)
+        height -= 1.7*mound(.3*J['pinky_01'][0]+2, 47, 8, 19, .2)
+        for one, two in zip(FINGERS, FINGERS[1:]):
+            # The skin bulges between the heads of the metacarpals.
+            between = .5*(J[one+'_01']+J[two+'_01'])
+            height += 1.1*mound(between[0], between[2]+5, 5, 7)
+        for digit in FINGERS:
+            for start, end, rise in (('_01', '_02', .5), ('_02', '_03', .6)):
+                axis = J[digit+end]-J[digit+start]
+                length = np.linalg.norm(axis)
+                along = (p-J[digit+start]) @ axis/length
+                away = np.linalg.norm(p-J[digit+start]-np.outer(along, axis/length), axis=1)
+                height += rise*np.exp(-((along/length-(.72 if start == '_01' else .5))/.2)**2)*(away < 13)
+        rest[source.body[ids]] += normals[ids]*(height*palmar*size)[:, None]
+
+        # The outline from the wrist to the thumb, as a fillet.
+        corner = np.zeros(len(skin))
+        radial = smooth(.08, .3, p[:, 0]/(hand.W/size))
+        corner[ids] = radial*np.exp(-(((p[:, 2]-7)/17)**2))*(np.abs(p[:, 1]) < 30)
+        active = corner[i] > .02
+        a, b = i[active], j[active]
+        degree = np.bincount(a, minlength=len(skin)).clip(1)
+        skin = rest[source.body]
+        for step in range(24):
+            # Alternate signs keep the volume of the wrist. Taubin 1995.
+            delta = np.zeros_like(skin)
+            np.add.at(delta, a, skin[b]-skin[a])
+            skin = skin+delta*((.6 if step % 2 == 0 else -.42)*corner/degree)[:, None]
+        rest[source.body] = skin
+
+
 def joints(source, rest, result):
     """Replace the hand joints of the rig and add the two moving metacarpals."""
     for side in 'lr':
@@ -229,7 +286,7 @@ def weights(source, rest, w, column):
 
         for d, share in zip(FINGERS, belongs):
             amount = share*rest_share
-            value = bend(J[d+'_01'], rays[d], J[d+'_02'], pads[d], (-9, 8), (-9, 27))
+            value = bend(J[d+'_01'], rays[d], J[d+'_02'], pads[d], (-14, 12), (-9, 27))
             base, proximal = hinge(value, amount, d+'_01_half')
             if d in CUPPED:
                 t, _ = along(J[d+'_metacarpal'], J[d+'_01'])
