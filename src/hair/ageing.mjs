@@ -1,0 +1,88 @@
+// Hair that loses its pigment and its number with age. Strands turn white one
+// by one, first at the temples and last at the nape. A man's hair goes
+// from the corners of the forehead and the whorl until the two meet (Norwood
+// 1975), a woman's gets sparser along the parting behind a hairline that stays
+// (Ludwig 1977). Works on the finished shape of any style.
+import { Color, MathUtils, Vector3 } from 'three';
+import { generator } from '../strands.mjs';
+
+const { abs, atan2, exp, max, min } = Math, { clamp, smoothstep } = MathUtils;
+const WHITE = new Color(0xcbc7bd), whorl = new Vector3(0, .8, -.6), top = new Vector3(0, .94, .34);
+const bell = (x, size) => exp(-.5 * (x / size) ** 2);
+
+/** The share of hairs lost at a direction from the middle of the scalp. */
+export function lostAt(d, thinning, male, hairline) {
+  if (!(thinning > .01)) return 0;
+  const angle = atan2(d.x, d.z), side = abs(angle);
+  if (!male) {
+    const behind = smoothstep(d.y - hairline(angle), .02, .2);
+    return min(.8, 1.5 * thinning) * behind * bell(d.angleTo(top), .5);
+  }
+  // How far the front has gone back, at the corners more than in the middle.
+  const back = thinning * (.1 + .5 * bell(side - .72, .3) + .3 * smoothstep(thinning, .45, .9)) * (1 - smoothstep(side, 1.05, 1.45));
+  const front = back > .02 ? 1 - smoothstep(d.y - hairline(angle), .55 * back, 1.15 * back + .04) : 0;
+  const spot = (.35 + .62 * smoothstep(thinning, .3, .68)) * smoothstep(thinning, .12, .4) * (1 - smoothstep(d.angleTo(whorl), .35 * thinning, .28 + .75 * thinning));
+  const crown = .5 * thinning * bell(d.angleTo(top), .6);
+  return clamp(max(front, spot, crown), 0, 1);
+}
+
+// Runs of vertices that hang together, a card or a tuft of the backing.
+function pieces({ positions, triangles }) {
+  const parent = Int32Array.from({ length: positions.length / 3 }, (_, i) => i);
+  const find = i => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+    return i;
+  };
+  for (let k = 0; k < triangles.length; k += 3) for (let j = 1; j < 3; j++) {
+    const a = find(triangles[k]), b = find(triangles[k + j]);
+    if (a !== b) parent[max(a, b)] = min(a, b);
+  }
+  return parent.map((_, i) => find(i));
+}
+
+/**
+ * Bleach and thin the parts of a style. `tint` is the colour of its material,
+ * `cover` its roots in the skin. Returns the cover that is left.
+ */
+export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairline, tint }) {
+  const base = new Color(tint), white = ['r', 'g', 'b'].map(c => WHITE[c] / max(base[c], .004));
+  const at = (p, d) => d.copy(p).sub(fit.centre).divide(fit.radii).normalize();
+  const whiteAt = d => clamp(grey * (1 + .9 * (1 - grey) * (bell(abs(atan2(d.x, d.z)) - 1.35, .5) * (1 - smoothstep(d.y, .25, .75)) - smoothstep(-d.z, .2, .8) * (1 - smoothstep(d.y, 0, .5)))), 0, 1);
+  const p = new Vector3(), d = new Vector3();
+  function apply(part) {
+    const { positions, triangles, colors, uv, strand } = part, random = generator(5077 + 613 * seed), group = pieces(part), own = new Map();
+    const count = positions.length / 3, lost = new Float32Array(count), bleached = part.white = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      at(p.fromArray(positions, 3 * i), d);
+      lost[i] = lostAt(d, thinning, male, hairline);
+      const share = whiteAt(d);
+      let piece = own.get(group[i]);
+      if (!piece) own.set(group[i], piece = { turn: random(), stay: random(), root: lost[i], most: 0 });
+      piece.most = max(piece.most, lost[i]);
+      // Locks differ a little. The material picks the hairs of a card that are white.
+      const w = bleached[i] = clamp(share + 1.2 * share * (1 - share) * (piece.turn - .5), 0, 1);
+      for (let c = 0; c < 3; c++) colors[3 * i + c] *= 1 + w * (white[c] - 1);
+    }
+    if (!(thinning > .01)) return;
+    // Light reaches further into thin hair.
+    for (let i = 0; i < count; i++) strand[4 * i + 3] = max(strand[4 * i + 3], .7 * smoothstep(max(lost[i], .8 * own.get(group[i]).most * (uv ? 1 : 0)), .02, .3));
+    const keep = k => {
+      // Sparse hair shows the scalp instead of a backing.
+      if (!uv) return max(lost[triangles[k]], lost[triangles[k + 1]], lost[triangles[k + 2]]) < .1;
+      const { root, most, stay } = own.get(group[triangles[k]]);
+      return most < .98 && stay > max(root, .9 * most);
+    };
+    let n = 0;
+    for (let k = 0; k < triangles.length; k += 3) if (keep(k)) {
+      for (let j = 0; j < 3; j++) triangles[n++] = triangles[k + j];
+    }
+    triangles.length = n;
+  }
+  const root = new Color(tint).lerp(WHITE, .85 * grey);
+  // Between the hairs that are left, short and fine ones still cover some skin.
+  const roots = cover => Object.assign(d => {
+    const lost = lostAt(d, thinning, male, hairline), share = cover(d);
+    return lost > .02 ? min(share, 1) * (1 - lost) ** 1.4 * .9 : share;
+  }, cover);
+  return { apply, roots, white: new Vector3(...white), root: '#' + root.getHexString() };
+}

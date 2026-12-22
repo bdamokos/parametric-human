@@ -25,6 +25,9 @@ export const structures = {
   matted: { hairs: [230, 130, 34, 12], bundles: [14, 10, 8, 12], coil: 5, swing: .1, phase: .1, bend: .2, aspect: 5 },
 };
 
+/** Least and greatest warmth of a hair, evenly spread: red over green in the atlas. */
+export const WARMTH = [.94, 1.04];
+
 const bundles = new Map();
 export function bundle(kind, lane) {
   const key = kind + lane;
@@ -48,7 +51,7 @@ export function bundle(kind, lane) {
     const start = .24 * random() ** 1.3, end = clamp(clump.end - (stray ? .26 : .16) * random() ** 1.5, .5, 1);
     // Loose hairs are finer. Darker, lower hairs give the bundle its depth.
     const radius = (loose ? .8 : 1) * (.0068 + .0052 * random());
-    const tone = .66 + .2 * clump.tone + .26 * random() - .2 * (1 - z), warm = .94 + .1 * random();
+    const tone = .66 + .2 * clump.tone + .26 * random() - .2 * (1 - z), warm = lerp(...WARMTH, random());
     const turns = tau * coil * clump.rate * clump.hand;
     list.push({
       start, end, radius, tone, warm, clump: i % count,

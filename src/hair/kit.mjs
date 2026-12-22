@@ -10,6 +10,7 @@ import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { generator, strandCards } from '../strands.mjs';
+import { ageHair } from './ageing.mjs';
 import { compress, coverFor } from './cover.mjs';
 import { follicleLayer, hairlineCover } from './scalp.mjs';
 import { meshStrands } from './strands.mjs';
@@ -206,7 +207,7 @@ export const carriers = ['spine_03', 'neck_01'];
 // Millimetres in the head frame become metres in the head socket, or, with a
 // weight rule, a skin shared between the head and the carriers. `normals` and
 // `strand` come from the shading of the whole groom.
-export function geometry({ positions, triangles, colors, uv, bind, normals, strand }, figure, fit, weight) {
+export function geometry({ positions, triangles, colors, uv, bind, normals, strand, white }, figure, fit, weight) {
   const g = new BufferGeometry().setIndex(triangles);
   const indices = [], weights = [];
   const head = figure.skeleton.bones.indexOf(figure.bones.head);
@@ -237,6 +238,7 @@ export function geometry({ positions, triangles, colors, uv, bind, normals, stra
     g.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4));
   }
   if (uv) g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  if (uv && white) g.setAttribute('white', new Float32BufferAttribute(white, 1));
   // Not a vertex attribute. A motion solver reads which guide each vertex of
   // the free lengths follows, and how far along it.
   if (weight && bind) {
@@ -612,6 +614,9 @@ export function defineStyle(id, build, {
       const fibres = detailed && strands(id, color, studio, own);
       const cover = coverFor(figure.recipe);
       const groom = { structure, centre: fit.centre.clone().multiplyScalar(.001).add(fit.origin), radii: fit.radii.clone().multiplyScalar(.001) };
+      const { grey, thinning } = figure.years ?? {}, male = figure.meta.family === 'male';
+      const aged = (grey > .01 || thinning > .01) && ageHair({ grey, thinning, male }, { fit, tint: color, hairline: hairlineHeight });
+      if (aged && fibres) fibres.userData.hair.white = aged.white;
       for (const lod of [0, 1]) {
         const low = lod === 1;
         const create = () => surface(detailed ? cards(studio, low) : null);
@@ -629,6 +634,7 @@ export function defineStyle(id, build, {
           return moved;
         });
         depthShade(parts, fit);
+        if (aged) parts.forEach(aged.apply);
         // Flattened hair has all its layers at the surface, in the light.
         pressed?.forEach((moved, k) => moved.forEach((d, i) => {
           const at = 4 * i + 3, { strand } = parts[k];
@@ -665,7 +671,8 @@ export function defineStyle(id, build, {
       }
       generated.set(figure, meshes);
       if (figure.detail?.textures === false) return;
-      return follicleLayer({ figure, own }, fit, { color, cover: follicles({ fit, figure, options }) });
+      const roots = follicles({ fit, figure, options });
+      return follicleLayer({ figure, own }, fit, aged ? { color: aged.root, cover: aged.roots(roots) } : { color, cover: roots });
     },
   };
 }

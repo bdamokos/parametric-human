@@ -6,7 +6,7 @@ import { motionShader } from '../shared/hair-motion.mjs';
 import {
   CustomBlending, DoubleSide, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, Vector3, ZeroFactor,
 } from 'three';
-import { atlas } from './fibres.mjs';
+import { atlas, WARMTH } from './fibres.mjs';
 
 const { abs, floor, max, min, exp, sqrt } = Math, hypot = (x, y, z) => sqrt(x * x + y * y + z * z);
 
@@ -56,7 +56,7 @@ const shadow = ShaderChunk.shadowmap_vertex.replace(
       vDirectionalShadowCoord[ i ].z -= .022 * length( vec3( directionalShadowMatrix[ i ][ 0 ].z, directionalShadowMatrix[ i ][ 1 ].z, directionalShadowMatrix[ i ][ 2 ].z ) );`);
 
 function compile(shader) {
-  const { flow, width, motion } = this.userData.hair;
+  const { flow, width, motion, white } = this.userData.hair;
   shader.uniforms.hairWidth = { value: width };
   if (flow) shader.uniforms.hairFlow = { value: flow };
   shader.vertexShader = 'attribute vec4 strand;\nvarying vec3 vStrand;\nvarying float vOpen;\n' + shader.vertexShader
@@ -68,6 +68,20 @@ function compile(shader) {
       vStrand = ( modelViewMatrix * vec4( strandDirection, 0.0 ) ).xyz;
       vOpen = strand.w;`)
     .replace('#include <shadowmap_vertex>', shadow);
+  if (white) {
+    // The vertex colour holds the average of white hairs and hairs with
+    // pigment. Up close each hair is one or the other: its warmth, the same
+    // along its length, ranks it.
+    shader.uniforms.hairWhite = { value: white };
+    shader.vertexShader = 'attribute float white;\nvarying float vWhite;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWhite = white;');
+    shader.fragmentShader = 'varying float vWhite;\nuniform vec3 hairWhite;\n' + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        float rank = ( sampledDiffuseColor.r / max( sampledDiffuseColor.g, .01 ) - ${WARMTH[0]} ) / ${(WARMTH[1] - WARMTH[0]).toFixed(2)};
+        vec2 texel = fwidth( vMapUv ) * vec2( textureSize( map, 0 ) );
+        float white = mix( smoothstep( rank - .12, rank + .12, vWhite * 1.24 - .12 ), vWhite, smoothstep( 1.0, 4.0, max( texel.x, .1 * texel.y ) ) );
+        diffuseColor.rgb *= mix( vec3( 1.0 ), hairWhite, white ) / mix( vec3( 1.0 ), hairWhite, vWhite );
+      }`);
+  }
   if (motion) {
     Object.assign(shader.uniforms, motion);
     shader.vertexShader = motionShader + shader.vertexShader
@@ -123,7 +137,7 @@ function compile(shader) {
 function shaded(material, hair) {
   material.userData.hair = hair;
   material.onBeforeCompile = compile;
-  material.customProgramCacheKey = () => 'hair' + (hair.flow ? 1 : 0) + (hair.motion ? 'm' : '');
+  material.customProgramCacheKey = () => 'hair' + (hair.flow ? 1 : 0) + (hair.motion ? 'm' : '') + (hair.white ? 'w' : '');
   return material;
 }
 

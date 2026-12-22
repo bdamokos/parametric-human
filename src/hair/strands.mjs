@@ -5,9 +5,9 @@
 // the strands with them, and both have the same outline, tone and clumps.
 import { Color, MathUtils, Vector3 } from 'three';
 import { generator } from '../strands.mjs';
-import { bundle, structures } from './fibres.mjs';
+import { bundle, structures, WARMTH } from './fibres.mjs';
 
-const { ceil, floor, max, min, sqrt } = Math, { clamp, smoothstep } = MathUtils;
+const { ceil, floor, max, min, sqrt } = Math, { clamp, lerp, smoothstep } = MathUtils;
 
 // Human scalp hair is 0.05 to 0.1 mm across.
 const thinnest = .000024, thickest = .00005;
@@ -101,7 +101,7 @@ function sleeve({ start, across, rows }, count, points, random, hairs, add, thic
 
 // Every hair of the strand cards of one mesh.
 function cardStrands(mesh, { spacing, density, seed }) {
-  const { hair } = mesh.material.userData, { uv, color, position } = mesh.geometry.attributes, points = world(mesh);
+  const { hair } = mesh.material.userData, { uv, color, position, white } = mesh.geometry.attributes, points = world(mesh);
   const random = generator(seed), base = mesh.material.color, tint = new Color(), widen = 1 / sqrt(density);
   const out = { points: [], counts: [], radius: [], color: [] };
   const { coil } = structures[hair.kind], turned = coil ? 7 : 0;
@@ -116,6 +116,10 @@ function cardStrands(mesh, { spacing, density, seed }) {
     out.counts.push(steps + 1);
     tint.copy(base);
     if (color) tint.setRGB(tint.r * color.getX(row), tint.g * color.getY(row), tint.b * color.getZ(row));
+    if (white && hair.white) {
+      const share = white.getX(row), pale = share * 1.0001 > (strand.warm - WARMTH[0]) / (WARMTH[1] - WARMTH[0]) ? 1 : 0;
+      ['r', 'g', 'b'].forEach((c, k) => { tint[c] *= lerp(1, hair.white.getComponent(k), pale) / lerp(1, hair.white.getComponent(k), share); });
+    }
     out.color.push(tint.r * strand.tone * strand.warm, tint.g * strand.tone, tint.b * strand.tone / strand.warm);
   }
   for (const card of cardsOf(mesh.geometry)) {
