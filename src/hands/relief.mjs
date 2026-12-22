@@ -388,6 +388,19 @@ function heights(picture, surfaces, frames, attribute, bend) {
   return texture;
 }
 
+// Refining the skin puts a point halfway along each edge, with the mean of the
+// numbers at its ends. A joint has no mean with one of another finger, and the
+// two halves of the last number have to be averaged apart.
+export function refineHandRelief({ attributes: { handSkin }, userData: { sourceEdges, sourceVertexCount } }) {
+  if (!handSkin) return;
+  sourceEdges?.forEach(([a, b], k) => {
+    const from = handSkin.getZ(a), to = handSkin.getZ(b), [p, q] = [a, b].map(i => handSkin.getW(i)), share = floor(.5 * p) + floor(.5 * q);
+    const slot = from && to && abs(from - to) === 1 ? .5 * (from + to) : max(from, to);
+    handSkin.setZ(sourceVertexCount + k, slot);
+    handSkin.setW(sourceVertexCount + k, .5 * (p % 2 + q % 2) + 2 * floor(.5 * share));
+  });
+}
+
 // Install on a figure in its fitted bind pose. The finger joints are
 // read whenever the hand is drawn.
 export function installHandRelief(figure) {

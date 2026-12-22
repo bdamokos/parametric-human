@@ -64,19 +64,29 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     for (const [s, side] of ['left', 'right'].entries()) {
       const surface = handSurface(skinOf(human), side), p = new Vector3();
       for (const [k, bed] of nailBeds(surface).entries()) {
-        let sunk = 0, root = 0, low = 9;
+        // The skin as it is drawn, seen from above the nail.
+        const seen = i => { p.fromArray(surface.points, 3 * i).sub(bed.joint.p); return [p.dot(bed.x), p.dot(bed.y), p.dot(bed.z)]; }, faces = [];
+        for (let i = 0; i < surface.triangles.length; i += 3) {
+          const face = [0, 1, 2].map(j => surface.triangles[i + j]);
+          if (face.every(j => surface.digit[5 * j + k] > .5)) faces.push(face.map(seen));
+        }
+        const skin = (x, y) => faces.reduce((top, [a, b, c]) => {
+          const area = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+          const f = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / area, g = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / area;
+          return f >= -1e-6 && g >= -1e-6 && f + g <= 1 + 1e-6 ? Math.max(top, f * a[2] + g * b[2] + (1 - f - g) * c[2]) : top;
+        }, -Infinity);
+        let sunk = 0, root = 0;
         for (let i = (5 * s + k) * count; i < (5 * s + k + 1) * count; i++) {
           p.fromBufferAttribute(position, i).applyMatrix4(surface.model.toHand).divideScalar(surface.unit).sub(bed.joint.p);
           const u = (p.dot(bed.x) - bed.centre) / bed.half, v = (p.dot(bed.y) - bed.base) / (bed.edge - bed.base), rise = p.dot(bed.z) - bed.height(u, Math.min(.9, v));
           if (Math.abs(u) < .5 && v > .2 && v < .85) {
-            assert.ok(rise > .2 && rise < 1 + bed.proud, `${side} ${bed.digit} plate ${rise.toFixed(2)} mm off its bed`);
+            const gap = p.dot(bed.z) - skin(p.dot(bed.x), p.dot(bed.y));
+            assert.ok(gap > .2 && gap < 1, `${side} ${bed.digit} plate ${gap.toFixed(2)} mm off its bed`);
             sunk++;
           }
-          if (Math.abs(u) < .3 && v > .2 && v < .5) low = Math.min(low, rise);
           if (Math.abs(u) < .1 && uv.getY(i) < .03) root = Math.min(root, rise);
         }
         assert.ok(sunk > 5);
-        assert.ok(low > bed.proud, `${side} ${bed.digit} skin ${bed.proud.toFixed(2)} mm proud under a plate ${low.toFixed(2)} mm up`);
         assert.ok(root < 0, side + ' ' + bed.digit + ' root lies under the cuticle');
       }
     }
@@ -95,8 +105,18 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     assert.notEqual(skinOf(b).material.userData.hands.bend, bend);
     // The folds of a joint are drawn by the skin that lies on it.
     const slots = new Set();
-    for (let i = 0; i < handSkin.count; i++) if (handSkin.getZ(i)) slots.add(handSkin.getZ(i));
+    for (let i = 0; i < handSkin.count; i++) if (handSkin.getZ(i)) slots.add(Math.floor(handSkin.getZ(i)));
     assert.equal(slots.size, 32);
+    // Catches a point between two fingers that folds with a third one, and a
+    // point of the palm that takes the folds of the back.
+    const { sourceEdges, sourceVertexCount } = skinOf(a).geometry.userData;
+    let strays = 0;
+    sourceEdges.forEach(([i, j], k) => {
+      const [p, q, m] = [i, j, sourceVertexCount + k].map(n => [handSkin.getZ(n), handSkin.getW(n) % 2]);
+      if (m[0] !== p[0] && m[0] !== q[0] && Math.abs(p[0] - q[0]) !== 1) strays++;
+      if (Math.abs(m[1] - (p[1] + q[1]) / 2) > 1e-4) strays++;
+    });
+    assert.equal(strays, 0);
     const shader = figure => {
       const made = { uniforms: {}, vertexShader: '#include <begin_vertex>', fragmentShader: '#include <map_fragment>#include <normal_fragment_maps>' };
       skinOf(figure).material.onBeforeCompile(made);
@@ -109,13 +129,16 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       assert.ok(width === 2 * height && scale > .0018 && scale < .0022 && mid === .5);
       const sum = [0, 0];
       for (let i = 0; i < width * height; i++) sum[i % width < height ? 0 : 1] += Math.abs(data[4 * i] - 128);
-      return sum;
+      return { sum, data: data.slice(), width, height };
     };
     const flat = depth();
-    assert.ok(Math.abs(flat[0] / flat[1] - 1) < .2, 'both hands carry the same relief');
+    assert.ok(Math.abs(flat.sum[0] / flat.sum[1] - 1) < .2, 'both hands carry the same relief');
     solveHandshape(a.skeleton, 'left', 'fist');
-    const bent = depth();
-    assert.ok(Math.abs(bent[0] / flat[0] - 1) > .02 && bent[1] === flat[1], 'only the bent hand changes');
+    // Folds of the palm deepen while those of the back flatten, so compare point by point.
+    const bent = depth(), change = [0, 0];
+    for (let i = 0; i < flat.width * flat.height; i++) change[i % flat.width < flat.height ? 0 : 1] += Math.abs(bent.data[4 * i] - flat.data[4 * i]);
+    assert.ok(change[0] > .1 * flat.sum[0], `the bent hand changes by ${(100 * change[0] / flat.sum[0]).toFixed(1)} %`);
+    assert.equal(change[1], 0, 'the other hand keeps its relief');
   });
 
   test(file + ' raises the knuckles of a fist', async t => {

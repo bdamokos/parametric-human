@@ -8,7 +8,7 @@ import { finite, positive } from './math.mjs';
 import { createMouth } from './mouth.mjs';
 import { installOptics } from './optics.mjs';
 import { installNails, seatNails } from './hands/nails.mjs';
-import { installHandRelief } from './hands/relief.mjs';
+import { installHandRelief, refineHandRelief } from './hands/relief.mjs';
 import { onHand } from './shared/fingertips.mjs';
 import { roundHands } from './hands/round.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
@@ -219,6 +219,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       if (body.geometry.attributes.uv) installed.push(refineSkin(body, undefined, onHand(body)));
     }
     const skin = lod[0].find(object => object.material.name === asset.materials.skin);
+    refineHandRelief(skin.geometry);
     seatNails(skin, nails.seats);
     // Last, because it moves the lips of the meshes as they will be drawn.
     mouth = createMouth(figure);
