@@ -60,7 +60,7 @@ function fields(a, { tip, base, lower, parting, chin }, eye) {
     const t = (y - mouthY) / red, inside = t < 1 ? t : max(0, 1 - (t - 1) / 1.1);
     k = wide * smoothstep(z, mouthZ - 24, mouthZ - 8);
     dy += red * share * inside * k;
-    dz += 3.4 * share * bell(t - .75, .7) * k;
+    dz += 5 * share * bell(t - .75, .7) * k;
     dy -= .35 * a.lipSkin * wide * bell(y - mouthY, 10) * smoothstep(z, mouthZ - 24, mouthZ - 8);
 
     // The tip of the nose sinks and its wings spread a little.

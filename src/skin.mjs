@@ -6,7 +6,7 @@ import { contract } from './contract.mjs';
 import { releaseShared, shareGeometry } from './geometry.mjs';
 import { finite } from './math.mjs';
 import { random } from './skin/chart.mjs';
-import { creaseMaps, lasting } from './skin/creases.mjs';
+import { creaseMaps, lasting, ownLines } from './skin/creases.mjs';
 import { grainTile, marksTile } from './skin/patterns.mjs';
 import { foldRelief, openings, paintedSkin, vellus } from './skin/film.mjs';
 import { regionFields } from './skin/regions.mjs';
@@ -61,7 +61,7 @@ export function installSkin(figure, { traits, identity, years }) {
   const bodies = [...new Set(lod.flat())].filter(mesh => mesh.material.name === asset.materials.skin && mesh.material.map && mesh.geometry.attributes.uv);
   if (!bodies.length) return null;
   const tone = pigments(bodies[0].material.color.clone().multiplyScalar(reference).toArray());
-  const next = random(traits.seed);
+  const next = random(traits.seed), folds = ownLines(traits.seed + 5);
   const uniforms = {
     // Where folding begins, where it is complete, and how deep it goes. Older skin gives way sooner.
     skinGive: { value: new Vector4(.04 - .015 * age, .21 - .06 * age, (.78 + .22 * age) * traits.creases, 0) },
@@ -92,7 +92,7 @@ export function installSkin(figure, { traits, identity, years }) {
     if (!lod[0].includes(mesh)) continue;
     const table = strainTable(mesh, targets.expression), fold = new Float32Array(4 * position.count);
     for (let i = 0; i < position.count; i++) {
-      const u = uv.getX(i), v = uv.getY(i), [a, b] = onHead(u, v) ? lasting(...chartAt(u, v), lines) : [0, 0];
+      const u = uv.getX(i), v = uv.getY(i), [a, b] = onHead(u, v) ? lasting(...chartAt(u, v), lines, folds) : [0, 0];
       fold.set([a * traits.creases, b * traits.creases, table.rows[i], table.rows[i]], 4 * i);
       // Older skin divides into coarser cells and gives less oil.
       fields.zone[4 * i + 1] *= 1 + .7 * dry;

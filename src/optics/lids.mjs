@@ -239,11 +239,11 @@ export function fitLids(figure, shape, uniforms, tools) {
       curve.value = level ? .55 : 1;
     };
     if (down) {
-      if (grey) down.color.lerp(new Color(0xc9c2b6), .8 * grey);
       down.onBeforeCompile = shader => {
         shader.uniforms.browCurve = curve;
-        shader.fragmentShader = 'uniform float browCurve;\n' + shader.fragmentShader
-          .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.a = opacity * pow( diffuseColor.a / opacity, browCurve );');
+        shader.uniforms.browGrey = { value: .85 * grey };
+        shader.fragmentShader = 'uniform float browCurve, browGrey;\n' + shader.fragmentShader
+          .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.a = opacity * pow( diffuseColor.a / opacity, browCurve );\n  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .46, .44, .41 ), browGrey );');
       };
       down.customProgramCacheKey = () => 'human-brow';
     }
