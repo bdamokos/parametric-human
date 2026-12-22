@@ -44,5 +44,5 @@ export { planPropel, samplePropelled, propelPose, evaluatePropel } from './prope
 export { fitAid, planAided, evaluateAided } from './aided.mjs';
 export { steadyCycle } from './steady-cycle.mjs';
 export { planDrive, readVehicle, sampleDrive } from './drive.mjs';
-export { fitDriver, driverPose, poseDriver, evaluateDrive } from './drive-body.mjs';
+export { fitDriver, driverPose, poseDriver, evaluateDrive, checkDriver } from './drive-body.mjs';
 export { findWay } from './drive-route.mjs';

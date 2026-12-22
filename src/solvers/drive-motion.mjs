@@ -54,10 +54,10 @@ function schedule(pieces, { machine, cruise, start, stopLook }) {
   legs.forEach((leg, l) => {
     const { way } = leg, began = t;
     if (l) {
-      const waited = legs[l - 1].pieces.at(-1).wait ?? 0;
+      const { wait: waited = 0, press } = legs[l - 1].pieces.at(-1);
       // Before reversing people look round first.
       t += Math.max(waited, way < 0 ? stopLook : way !== legs[l - 1].way ? DRIVER.change : .15);
-      stops.push({ from: began, to: t, wait: waited });
+      stops.push({ from: began, to: t, wait: waited, ...press && { press } });
     }
     if (!way) {
       const [{ turn }] = leg.pieces, most = Math.min(DRIVER.pivot, omega * .9), size = Math.abs(turn), limit = MACHINE.turning * .55;
