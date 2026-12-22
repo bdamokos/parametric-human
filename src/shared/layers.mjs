@@ -539,7 +539,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   if (!under.parts.length) return null;
 
   const matrices = new Float64Array(12 * skeleton.bones.length), points = new Float64Array(3 * count);
-  const need = new Float64Array(size), lift = new Float64Array(size), matrix = new Float64Array(12);
+  const need = new Float64Array(size), lift = new Float64Array(size), path = new Float64Array(3 * size), matrix = new Float64Array(12);
   const placed = new Float64Array(3 * count), faced = new Float64Array(3 * count), turned = new Float64Array(9 * count);
   // The posed pattern and the settled net, with a normal at every node.
   const start = new Float64Array(3 * size), now = new Float64Array(3 * size), before = new Float64Array(3 * size);
@@ -734,8 +734,14 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   });
   // Find how far each sample of the outside face must move to come clear,
   // and collect the largest demand on the nodes that carry it.
+  // Out of the clothes is along the cloth's own face. In the crease of a lap the
+  // cloth may run beside them or face them, so take the shortest way there.
+  const way = new Float64Array(3 * size), exit = new Float64Array(3);
   function demand(i, push) {
-    for (let k = slots * i; k < slots * (i + 1); k++) if (share[k] > .1 && push > need[near[k]]) need[near[k]] = push;
+    for (let k = slots * i; k < slots * (i + 1); k++) if (share[k] > .1 && push > need[near[k]]) {
+      need[near[k]] = push;
+      way.set(exit, 3 * near[k]);
+    }
   }
   function crossing(s, room, far) {
     const p = samples[3 * s], q = samples[3 * s + 1], t = samples[3 * s + 2], r = 1 - t, i = 3 * p, j = 3 * q;
@@ -743,20 +749,44 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     if (t) face(q);
     const u = r * faced[i] + t * faced[j], v = r * faced[i + 1] + t * faced[j + 1], w = r * faced[i + 2] + t * faced[j + 2];
     const scale = 1 / (Math.sqrt(u * u + v * v + w * w) || 1);
-    return under.field.ray(r * points[i] + t * points[j], r * points[i + 1] + t * points[j + 1], r * points[i + 2] + t * points[j + 2],
-      u * scale, v * scale, w * scale, room, far);
+    const X = r * points[i] + t * points[j], Y = r * points[i + 1] + t * points[j + 1], Z = r * points[i + 2] + t * points[j + 2];
+    const x = u * scale, y = v * scale, z = w * scale, along = under.field.ray(X, Y, Z, x, y, z, room, far);
+    exit[0] = exit[1] = exit[2] = 0;
+    if (!bent || along < .006) return along;
+    let best = .8 * along, dx = x, dy = y, dz = z;
+    for (let n = 0; n < 4; n++) {
+      if (n === 2) { dx = -x; dy = -y; dz = -z; }
+      const d = under.field.ray(X, Y, Z, dx, dy, dz, room, far);
+      if (d === -Infinity) continue;
+      const [a, b, c] = under.field.normal, unit = 1 / Math.sqrt(a * a + b * b + c * c), depth = d * unit * (dx * a + dy * b + dz * c);
+      dx = a * unit; dy = b * unit; dz = c * unit;
+      if (depth < best) { best = depth; exit[0] = dx; exit[1] = dy; exit[2] = dz; }
+    }
+    return exit[0] || exit[1] || exit[2] ? best : along;
   }
+  const longest = Math.max(...patches.map(patch => patch.length)), agreed = new Float64Array(4), pushes = new Float64Array(longest), exits = new Float64Array(3 * longest);
   function measure() {
     need.fill(-clear);
+    way.fill(0);
     let touching = false;
     const far = skirt ? .025 : lerp(reach, beneathSkirt ? .018 : .052, bent);
     for (const patch of patches) {
       const off = 3 * patch[0] < outward ? gap : hidden;
       if (crossing(patch[0], off + clear, far) === -Infinity) continue;
-      for (const s of patch) {
-        const room = off + (1 - bent) * turnup[s] + bent * lie, push = room + crossing(s, room + clear, far);
+      // The clothes beneath can fold through themselves, and then a lone ray
+      // tells a long way out. A few around it have to agree.
+      agreed.fill(-Infinity);
+      for (let n = 0; n < patch.length; n++) {
+        const s = patch[n], room = off + (1 - bent) * turnup[s] + bent * lie, push = pushes[n] = room + crossing(s, room + clear, far);
+        exits.set(exit, 3 * n);
+        for (let k = 0, v = push; k < agreed.length; k++) if (v > agreed[k]) [agreed[k], v] = [v, agreed[k]];
+      }
+      const most = Math.max(.006, agreed[agreed.length - 1] + .004);
+      for (let n = 0; n < patch.length; n++) {
+        const push = Math.min(most, pushes[n]), s = patch[n];
         if (push <= -clear) continue;
         touching ||= push > 0;
+        for (let a = 0; a < 3; a++) exit[a] = exits[3 * n + a];
         demand(samples[3 * s], push);
         if (samples[3 * s + 2]) demand(samples[3 * s + 1], push);
       }
@@ -783,9 +813,11 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   // rather than stretch. The contact is the only constraint that never gives.
   function separate() {
     before.set(now);
-    for (let j = 0; j < size; j++) {
+    for (let j = 0, k = 0; j < size; j++, k += 3) {
       need[j] = Math.max(0, need[j]) * free[j];
       lift[j] = need[j];
+      const from = way[k] || way[k + 1] || way[k + 2] ? way : facing;
+      path[k] = from[k]; path[k + 1] = from[k + 1]; path[k + 2] = from[k + 2];
     }
     const count = loose.length;
     for (let pass = 0; pass < 28; pass++) for (let n = 0; n < count; n++) {
@@ -795,15 +827,15 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
       lift[j] = eased > need[j] ? eased : need[j];
     }
     for (let e = 0; e < stretch.length; e++) posed.limit[e] = stretch[e] * span(now, posed.ends[2 * e], posed.ends[2 * e + 1]);
-    for (let j = 0; j < size; j++) for (let a = 0; a < 3; a++) now[3 * j + a] += lift[j] * facing[3 * j + a];
+    for (let j = 0; j < size; j++) for (let a = 0; a < 3; a++) now[3 * j + a] += lift[j] * path[3 * j + a];
     for (let pass = 0; pass < 14; pass++) {
       strain(now, posed, .6);
       for (let n = 0; n < count; n++) {
         const j = loose[n], k = 3 * j;
-        const out = (now[k] - before[k]) * facing[k] + (now[k + 1] - before[k + 1]) * facing[k + 1]
-          + (now[k + 2] - before[k + 2]) * facing[k + 2];
+        const out = (now[k] - before[k]) * path[k] + (now[k + 1] - before[k + 1]) * path[k + 1]
+          + (now[k + 2] - before[k + 2]) * path[k + 2];
         const push = Math.max(need[j], .55 * lift[j]) - out;
-        if (push > 0) { now[k] += push * facing[k]; now[k + 1] += push * facing[k + 1]; now[k + 2] += push * facing[k + 2]; }
+        if (push > 0) { now[k] += push * path[k]; now[k + 1] += push * path[k + 1]; now[k + 2] += push * path[k + 2]; }
       }
     }
   }
@@ -843,12 +875,13 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
   let bent = 0;
   // What a still pose left between the layers. Cloth that swings over the same
   // clothes in the same pose takes up that room, with no need to look again.
-  const last = { bones: new Float64Array(matrices.length).fill(NaN), start: start.slice(), room: need.slice(), height: 0 };
+  const last = { bones: new Float64Array(matrices.length).fill(NaN), start: start.slice(), room: need.slice(), way: way.slice(), height: 0 };
   function settle(moving) {
     palette(figure, matrices);
     pose();
     seated = 0;
     if (moving && stands(moving)) {
+      way.set(last.way);
       for (let j = 0, k = 0; j < size; j++, k += 3) {
         need[j] = last.room[j] - (start[k] - last.start[k]) * facing[k] - (start[k + 1] - last.start[k + 1]) * facing[k + 1]
           - (start[k + 2] - last.start[k + 2]) * facing[k + 2];
@@ -857,7 +890,6 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     if (!need.some((v, j) => v > 0 && free[j])) return false;
     separate();
     normals(now, facing);
-    rotate();
     return true;
   }
   // The arms settle on the clothes afterwards, and carry none of this cloth.
@@ -883,6 +915,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
       last.bones.set(matrices);
       last.start.set(start);
       last.room.set(need);
+      last.way.set(way);
       last.height = height;
     }
     return touching;
@@ -1018,25 +1051,23 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     for (const i of vertices) settled[i] = 1;
     return { edges: Uint32Array.from(edges), vertices, settled, points, riders, field: triangleField(Uint32Array.from(beneath), placed) };
   }
-  function order(stirred) {
-    for (const i of fronts.vertices) {
-      if (stirred) reveal(i);
-      place(i);
-    }
+  function order(where) {
     box.fill(Infinity, 0, 3).fill(-Infinity, 3);
     for (const i of fronts.points) around(placed, 3 * i, .01);
     fronts.field.build(box);
     rise.fill(0);
+    // A corner of the grid leaves some for the poses in between.
+    const room = where ? tight : tight + .0015;
     for (let e = 0; e < fronts.edges.length; e += 2) {
       const a = fronts.edges[e], b = fronts.edges[e + 1], i = 3 * a, j = 3 * b;
-      if (stirred && !stirred[near[slots * a + 4]] && !stirred[near[slots * b + 4]]) continue;
+      if (where && !where[near[slots * a + 4]] && !where[near[slots * b + 4]]) continue;
       const steps = Math.ceil(span(placed, i, j) / .004);
       const u = faced[i] + faced[j], v = faced[i + 1] + faced[j + 1], w = faced[i + 2] + faced[j + 2];
       let push = 0;
       const scale = 1 / (Math.sqrt(u * u + v * v + w * w) || 1);
       for (let n = 0; n <= steps; n++) {
         const t = n / steps, x = lerp(placed[i], placed[j], t), y = lerp(placed[i + 1], placed[j + 1], t), z = lerp(placed[i + 2], placed[j + 2], t);
-        push = Math.max(push, tight + fronts.field.ray(x, y, z, u * scale, v * scale, w * scale, tight, .008));
+        push = Math.max(push, room + fronts.field.ray(x, y, z, u * scale, v * scale, w * scale, room, .008));
       }
       rise[a] = Math.max(rise[a], push);
       rise[b] = Math.max(rise[b], push);
@@ -1054,49 +1085,94 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     if (stay) for (let a = q; a < q + 3; a++) placed[a] = lerp(placed[a], points[a], stay);
   }
 
-  // Take the settled cloth back through the skin blend into the pattern.
-  // A stitch moves with any of the nine nodes around its middle one.
-  const stirred = new Uint8Array(size);
-  function apply() {
+  // In a pose the cloth only moves a little further. Each stitch takes the shift
+  // of the nodes around it and the small turn of their face.
+  const shift = new Float64Array(3 * size), twist = new Float64Array(3 * size), stirred = new Uint8Array(size), uneven = new Uint8Array(size);
+  const follows = Float32Array.from({ length: count }, (_, i) => closed ? 1 - Math.max(tucked[i], bodice[i]) : +(i < sewn));
+  function shifted() {
     stirred.fill(0);
     for (let j = 0, k = 0; j < size; j++, k += 3) {
-      if (!(Math.abs(now[k] - start[k]) + Math.abs(now[k + 1] - start[k + 1]) + Math.abs(now[k + 2] - start[k + 2]) > 1e-6)) continue;
+      const x = shift[k] = now[k] - start[k], y = shift[k + 1] = now[k + 1] - start[k + 1], z = shift[k + 2] = now[k + 2] - start[k + 2];
+      if (!(Math.abs(x) + Math.abs(y) + Math.abs(z) > 2e-5)) continue;
       const c = j % cols, row = j - c, left = (c + cols - 1) % cols, right = (c + 1) % cols;
       for (let r = Math.max(0, row - cols); r <= row + cols && r < size; r += cols) stirred[r + left] = stirred[r + c] = stirred[r + right] = 1;
     }
+    twist.fill(0);
+    for (let j = 0, k = 0; j < size; j++, k += 3) if (stirred[j] && free[j]) {
+      const a = from[k], b = from[k + 1], c = from[k + 2], u = facing[k], v = facing[k + 1], w = facing[k + 2];
+      const x = b * w - c * v, y = c * u - a * w, z = a * v - b * u, sine = Math.sqrt(x * x + y * y + z * z);
+      if (sine < 1e-5) continue;
+      const turn = free[j] * Math.atan2(sine, a * u + b * v + c * w) / sine;
+      twist[k] = turn * x; twist[k + 1] = turn * y; twist[k + 2] = turn * z;
+    }
+  }
+  // Two fronts that move as one keep their order. Look only where the shift
+  // changes from one node to the next.
+  function reorder() {
+    uneven.fill(0);
+    let any = false;
+    for (let j = 0, k = 0; j < size; j++, k += 3) for (const l of [ring[4 * j + 1], ring[4 * j + 3]]) {
+      if (Math.abs(shift[3 * l] - shift[k]) + Math.abs(shift[3 * l + 1] - shift[k + 1]) + Math.abs(shift[3 * l + 2] - shift[k + 2]) > 6e-4) uneven[j] = uneven[l] = any = 1;
+    }
+    rise.fill(0);
+    if (!any) return;
+    for (const i of fronts.vertices) {
+      reveal(i);
+      const q = 3 * i;
+      let x = 0, y = 0, z = 0, u = 0, v = 0, w = 0;
+      for (let k = slots * i; k < slots * (i + 1); k++) {
+        const s = share[k], j = 3 * near[k];
+        x += s * shift[j]; y += s * shift[j + 1]; z += s * shift[j + 2];
+        u += s * facing[j]; v += s * facing[j + 1]; w += s * facing[j + 2];
+      }
+      const f = follows[i];
+      placed[q] = points[q] + f * x; placed[q + 1] = points[q + 1] + f * y; placed[q + 2] = points[q + 2] + f * z;
+      faced[q] = u; faced[q + 1] = v; faced[q + 2] = w;
+    }
+    order(uneven);
+  }
+
+  // Take the settled cloth back through the skin blend into the pattern.
+  // A stitch moves with any of the nine nodes around its middle one.
+  function apply(again) {
+    shifted();
     const lapping = fronts && bent;
-    if (lapping) order(stirred);
+    if (lapping && !again) reorder();
     parts.forEach(({ mesh, ids }, m) => {
       const { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes, p = position.array, n = normal.array;
-      for (let v = 0; v < ids.length; v++) {
-        const o = offsets[m] + v, q = 3 * o, lift = lapping ? rise[o] : 0;
-        if (o >= sewn || !lift && !stirred[near[slots * o + 4]]) continue;
-        if (!lapping || !fronts.settled[o]) {
-          reveal(o);
-          place(o);
+      for (let v = 0, o = offsets[m]; v < ids.length && o < sewn; v++, o++) {
+        const lift = lapping ? rise[o] : 0, f = follows[o];
+        if (!lift && (!f || !stirred[near[slots * o + 4]])) continue;
+        let dx = 0, dy = 0, dz = 0, tx = 0, ty = 0, tz = 0, u = 0, r = 0, w = 0;
+        for (let k = slots * o; k < slots * o + slots; k++) {
+          const s = share[k], j = 3 * near[k];
+          dx += s * shift[j]; dy += s * shift[j + 1]; dz += s * shift[j + 2];
+          tx += s * twist[j]; ty += s * twist[j + 1]; tz += s * twist[j + 2];
         }
+        dx *= f; dy *= f; dz *= f;
         if (lift) {
-          const share = lift / (Math.sqrt(faced[q] ** 2 + faced[q + 1] ** 2 + faced[q + 2] ** 2) || 1);
-          placed[q] += share * faced[q]; placed[q + 1] += share * faced[q + 1]; placed[q + 2] += share * faced[q + 2];
+          for (let k = slots * o; k < slots * o + slots; k++) {
+            const s = share[k], j = 3 * near[k];
+            u += s * facing[j]; r += s * facing[j + 1]; w += s * facing[j + 2];
+          }
+          const up = lift / (Math.sqrt(u * u + r * r + w * w) || 1);
+          dx += up * u; dy += up * r; dz += up * w;
         }
-        const dx = placed[q] - points[q], dy = placed[q + 1] - points[q + 1], dz = placed[q + 2] - points[q + 2];
-        if (dx * dx + dy * dy + dz * dz < 1e-12) continue;
-        const i = ids[v];
-        blendInto(matrix, matrices, skinIndex.array, skinWeight.array, i);
-        const a = matrix[0], b = matrix[1], c = matrix[2], d = matrix[3], e = matrix[4], f = matrix[5], g = matrix[6], h = matrix[7], l = matrix[8];
-        const A = e * l - h * f, B = h * c - b * l, C = b * f - e * c, det = a * A + d * B + g * C;
+        const i = 3 * ids[v];
+        blendInto(matrix, matrices, skinIndex.array, skinWeight.array, ids[v]);
+        const a = matrix[0], b = matrix[1], c = matrix[2], d = matrix[3], e = matrix[4], g = matrix[6], h = matrix[7], l = matrix[8], q = matrix[5];
+        const A = e * l - h * q, B = h * c - b * l, C = b * q - e * c, det = a * A + d * B + g * C;
         if (Math.abs(det) < .02) continue;
-        const D = g * f - d * l, E = a * l - g * c, F = d * c - a * f, G = d * h - g * e, H = g * b - a * h, L = a * e - d * b;
-        p[3 * i] += (A * dx + D * dy + G * dz) / det;
-        p[3 * i + 1] += (B * dx + E * dy + H * dz) / det;
-        p[3 * i + 2] += (C * dx + F * dy + L * dz) / det;
-        const nx = n[3 * i], ny = n[3 * i + 1], nz = n[3 * i + 2];
-        const X = a * nx + d * ny + g * nz, Y = b * nx + e * ny + h * nz, Z = c * nx + f * ny + l * nz;
-        const t = 9 * o, x = turned[t] * X + turned[t + 3] * Y + turned[t + 6] * Z, y = turned[t + 1] * X + turned[t + 4] * Y + turned[t + 7] * Z;
-        const z = turned[t + 2] * X + turned[t + 5] * Y + turned[t + 8] * Z;
-        const u = (A * x + D * y + G * z) / det, r = (B * x + E * y + H * z) / det, w = (C * x + F * y + L * z) / det;
+        const D = g * q - d * l, E = a * l - g * c, F = d * c - a * q, G = d * h - g * e, H = g * b - a * h, L = a * e - d * b;
+        p[i] += (A * dx + D * dy + G * dz) / det;
+        p[i + 1] += (B * dx + E * dy + H * dz) / det;
+        p[i + 2] += (C * dx + F * dy + L * dz) / det;
+        const nx = n[i], ny = n[i + 1], nz = n[i + 2];
+        const X = a * nx + d * ny + g * nz, Y = b * nx + e * ny + h * nz, Z = c * nx + q * ny + l * nz;
+        const x = ty * Z - tz * Y, y = tz * X - tx * Z, z = tx * Y - ty * X;
+        u = nx + (A * x + D * y + G * z) / det; r = ny + (B * x + E * y + H * z) / det; w = nz + (C * x + F * y + L * z) / det;
         const scale = 1 / (Math.sqrt(u * u + r * r + w * w) || 1);
-        n[3 * i] = u * scale; n[3 * i + 1] = r * scale; n[3 * i + 2] = w * scale;
+        n[i] = u * scale; n[i + 1] = r * scale; n[i + 2] = w * scale;
       }
       position.needsUpdate = normal.needsUpdate = true;
     });
@@ -1143,7 +1219,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
         if (!settle(moving)) return;
         active = true;
         copy(saved ??= buffer());
-        apply();
+        apply(moving && stands(moving));
       },
       // Whether the cloth lies in this pose already, clear of all that moves.
       stands(moving) {
@@ -1185,6 +1261,7 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
   }
   const each = visit => { for (const state of Object.values(states)) if (state) visit(state); };
   return {
+    cut,
     // Keep the pattern as it was cut, before the first pose folds a panel.
     prepare() {
       if (cut.size) return;
