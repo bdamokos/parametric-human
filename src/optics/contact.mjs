@@ -113,7 +113,9 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
     part.floor = new Float32Array(n);
     part.hold = new Float32Array(n);
     part.follow = new Float32Array(n);
-    part.drape = new Float32Array(n);
+    part.above = new Uint8Array(n);
+    part.side = new Float32Array(n);
+    part.soft = new Float32Array(n);
     part.cling = new Float32Array(n);
     part.under = new Float32Array(n);
     part.column = new Float32Array(n);
@@ -121,17 +123,17 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
       const { centre, margin } = eyes[owner[k]];
       const x = p0[3 * k] - centre.x, y = p0[3 * k + 1] - centre.y, z = p0[3 * k + 2] - centre.z, r = hypot(x, y, z);
       part.height[k] = r - neutral(z / r);
+      part.soft[k] = .8 * smoothstep(part.height[k], .0010, .0026);
       part.floor[k] = clamp(part.height[k], TOUCH, SKIN);
       part.hold[k] = 1 - smoothstep(r, HOLD, REACH);
       const { upper, lower, across } = margin, u = part.column[k] = across(x);
       const up = elevation(y, z) - lerpAt(upper, u), middle = .5 * (lerpAt(upper, u) + lerpAt(lower, u));
       // Skin of the upper lid follows its margin, less towards the crease.
-      const side = across.inside(x);
-      const above = elevation(y, z) > middle;
+      const side = part.side[k] = across.inside(x);
+      const above = part.above[k] = elevation(y, z) > middle ? 1 : 0;
       part.follow[k] = above ? side * (1 - smoothstep(up, .12, .85)) : 0;
       const off = above ? up : lerpAt(lower, u) - elevation(y, z);
       part.cling[k] = side * (1 - smoothstep(off, .10, .55));
-      part.drape[k] = above ? across.inside(x) * (1 - smoothstep(up, .75, 1.15)) : 0;
       part.under[k] = above ? 0 : side * taper(u) * (1 - smoothstep(lerpAt(lower, u) - elevation(y, z), .1, .6));
     }
     // Long flat faces that lie close to the eye can dip into it.
@@ -141,9 +143,18 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
       if (dip > .3 * TOUCH && min(part.height[a], part.height[b], part.height[c]) < dip + .0025) near.push(a, b, c);
     }
     part.near = Uint16Array.from(near);
+    // The skin over an edge of the lid's back has to stay over it.
+    const covers = new Map();
+    for (let j = 0; j < part.faces.length; j++) {
+      let a = part.faces[j], b = part.faces[j % 3 === 2 ? j - 2 : j + 1];
+      if (part.height[a] > part.height[b]) [a, b] = [b, a];
+      const thick = part.height[b] - part.height[a];
+      if (part.cling[b] > .4 && thick > .0001 && thick < .003 && span(a, b) - thick * thick < .0014 ** 2) covers.set(part.weld[a] + ',' + b, [a, b, .5 * thick]);
+    }
+    part.covers = [...covers.values()];
     for (const t of part.active) {
       t.height = new Float32Array(n);
-      const closing = t.name.startsWith('blink');
+      const closing = t.closing = t.name.startsWith('blink');
       for (let k = 0; k < n; k++) {
         const { centre } = eyes[owner[k]];
         const x = p0[3 * k] + t.delta[3 * k] - centre.x, y = p0[3 * k + 1] + t.delta[3 * k + 1] - centre.y;
@@ -162,9 +173,9 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
   }
 
   // Elevation of both margins over evenly spaced columns between the corners.
-  function profile(part, position, e) {
+  function profile(part, position, e, value = (x, y, z) => elevation(y, z)) {
     const { centre } = eyes[e], { left, width } = eyes[e].span;
-    return part.curves[e].map(curve => {
+    return part.curves[e].map((curve, low) => {
       const points = curve.map(row => {
         let x = -centre.x, y = -centre.y, z = -centre.z;
         for (const [k, w] of row) {
@@ -172,8 +183,10 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
           y += w * position[3 * k + 1];
           z += w * position[3 * k + 2];
         }
-        return [x, elevation(y, z)];
+        return [x, value(x, y, z)];
       }).sort((a, b) => a[0] - b[0]);
+      // The inner corner ends bluntly. The lower lid begins at its foot.
+      if (low) for (let i = 7; i >= 0; i--) if (points[i + 1][0] < points[0][0] + .0014) points[i][1] = min(points[i][1], points[i + 1][1]);
       const out = new Float32Array(COLUMNS);
       for (let c = 0, i = 1; c < COLUMNS; c++) {
         const x = left + width * c / (COLUMNS - 1);
@@ -201,26 +214,32 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
       const across = x => clamp((x - left) / width, 0, 1) * (COLUMNS - 1);
       across.inside = x => smoothstep(x, left - .003, left + .002) * (1 - smoothstep(x, right - .002, right + .003));
       const [upper, lower] = profile(first, p, e);
-      eye.margin = { upper, lower, across };
+      const heights = profile(first, p, e, (x, y, z) => hypot(x, y, z) - neutral(z / hypot(x, y, z)));
+      // How far the lower margin stands above the upper one, off the eye.
+      eye.margin = { upper, lower, across, step: heights[0].map((h, c) => heights[1][c] - h) };
     }
     for (const part of bound) prepare(part);
   }
 
   function solve(part, forward, meet) {
-    const { n, rest, active, influences, owner, height, floor, hold, follow, drape, cling, under, column } = part;
+    const { n, rest, active, influences, owner, height, floor, hold, follow, above, side, cling, under: below, soft, column } = part;
     const p = part.blend ??= new Float32Array(3 * n), h = part.lift ??= new Float32Array(n);
+    const shut = part.shut ??= new Float32Array(3 * n), shutLift = part.shutLift ??= new Float32Array(n);
     p.set(rest);
     h.set(height);
+    shut.fill(0);
+    shutLift.fill(0);
     for (const t of active) {
       const w = influences[t.index];
       if (!w) continue;
-      const { delta, height: rise } = t;
-      for (let k = 0; k < 3 * n; k++) p[k] += w * delta[k];
-      for (let k = 0; k < n; k++) h[k] += w * rise[k];
+      const { delta, height: rise } = t, [to, up] = t.closing ? [shut, shutLift] : [p, h];
+      for (let k = 0; k < 3 * n; k++) to[k] += w * delta[k];
+      for (let k = 0; k < n; k++) up[k] += w * rise[k];
     }
-    (part.raw ??= new Float32Array(3 * n)).set(p);
+    const raw = part.raw ??= new Float32Array(3 * n), posed = part.posed ??= new Float32Array(3 * n);
+    for (let k = 0; k < 3 * n; k++) raw[k] = p[k] + shut[k];
     const taken = meet ?? eyes.map((eye, e) => {
-      const [upper, lower] = profile(part, p, e), { margin } = eye;
+      const { margin, weight } = eye, [open, lower] = profile(part, p, e);
       // Cheek and squint targets add up. The lower lid rises by less than half
       // of the opening, however hard both pull.
       const rise = lower.map((l, c) => {
@@ -231,49 +250,85 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
       for (let pass = 0; pass < 6; pass++) for (let c = 1 + pass % 2; c < COLUMNS - 1; c += 2) rise[c] = .5 * rise[c] + .25 * (rise[c - 1] + rise[c + 1]);
       const drop = rise.map((v, c) => v - lower[c] + margin.lower[c]);
       const line = lower.map((l, c) => l + (drop[c] + eye.dip) * taper(c) + EDGE);
-      // Stacked targets close the lid more than once. Give each column the
-      // share of the travel that brings the margins together.
-      const share = upper.map((u, c) => u < line[c] ? clamp((margin.upper[c] - line[c]) / (margin.upper[c] - u || 1), 0, 1) : 1);
+      // A blink target knows neither the corners, which stay, nor what other
+      // targets did to the opening. Scale its travel in each column so that a
+      // full blink just meets the lower lid.
+      let share = null;
+      if (weight) {
+        for (let k = 0; k < 3 * n; k++) posed[k] = p[k] + shut[k] / weight;
+        share = profile(part, posed, e)[0].map((full, c) => eye.closed / weight * clamp((open[c] - line[c]) / max(1e-4, open[c] - full), 0, 1.5));
+        // The corners belong to both lids and give way by half.
+        share[0] = max(share[0], .5 * share[1]);
+        share[COLUMNS - 1] = max(share[COLUMNS - 1], .5 * share[COLUMNS - 2]);
+      }
       return { eye, line, drop, share, shift: null };
     });
     for (let k = 0; k < n; k++) {
-      const share = drape[k] ? 1 - drape[k] * (1 - lerpAt(taken[owner[k]].share, column[k])) : 1;
-      if (share === 1) continue;
-      for (let j = 3 * k; j < 3 * k + 3; j++) p[j] = rest[j] + share * (p[j] - rest[j]);
-      h[k] = height[k] + share * (h[k] - height[k]);
+      const { share } = taken[owner[k]];
+      if (!share) continue;
+      const s = lerpAt(share, column[k]);
+      for (let j = 3 * k; j < 3 * k + 3; j++) p[j] += s * shut[j];
+      h[k] += s * shutLift[k];
     }
-    for (const [e, item] of taken.entries()) item.shift ??= profile(part, p, e)[0].map((u, c) => {
-      const gap = u - item.line[c];
-      return gap < 0 ? -gap : -gap * smoothstep(min(1, item.eye.closed), .86, 1);
-    });
-    const out = part.posed ??= new Float32Array(3 * n);
+    for (const [e, item] of taken.entries()) {
+      if (item.shift) continue;
+      const [upper] = profile(part, p, e);
+      item.shift = upper.map((u, c) => {
+        const gap = u - item.line[c];
+        return gap < 0 ? -gap : -gap * smoothstep(item.eye.closed, .86, 1);
+      });
+      item.seam = upper.map((u, c) => .5 * (u + item.shift[c] + item.line[c]));
+    }
+    const out = posed;
     for (let pass = 0; ; pass++) {
       for (let k = 0; k < n; k++) {
         const { centre } = eyes[owner[k]], f = forward[owner[k]], s = hold[k];
         let x = p[3 * k] - centre.x, y = p[3 * k + 1] - centre.y, z = p[3 * k + 2] - centre.z;
         const u = eyes[owner[k]].margin.across(x);
-        const turn = follow[k] ? follow[k] * lerpAt(taken[owner[k]].shift, u) : under[k] * (eyes[owner[k]].dip + (under[k] ? lerpAt(taken[owner[k]].drop, u) : 0));
+        const turn = follow[k] ? follow[k] * lerpAt(taken[owner[k]].shift, u) : below[k] * (eyes[owner[k]].dip + (below[k] ? lerpAt(taken[owner[k]].drop, u) : 0));
         if (turn) {
           const c = cos(turn), d = sin(turn);
           [y, z] = [y * c + z * d, z * c - y * d];
         }
-        const r = hypot(x, y, z), surface = shape.reach((x * f.x + y * f.y + z * f.z) / r);
+        // The two margins meet at the seam. Neither lid's inner edge passes it.
+        if (side[k] && z > 0) {
+          const short = lerpAt(taken[owner[k]].seam, u) - atan2(y, z);
+          if (above[k] ? short > 0 : short < 0) {
+            const c = cos(side[k] * short), d = sin(side[k] * short);
+            [y, z] = [y * c + z * d, z * c - y * d];
+          }
+        }
         // A margin slides on the eye. Only skin further off lifts away from it.
         const rise = h[k] - height[k], lift = rise > LIFT ? rise - cling[k] * (rise - LIFT) : rise;
-        const wanted = surface + max(floor[k], height[k] + lift);
-        const scale = (r + s * (wanted - r)) / r;
-        out[3 * k] = centre.x + x * scale;
+        let top = max(floor[k], height[k] + lift);
+        // Closed margins lie edge to edge.
+        const level = above[k] * cling[k] * eyes[owner[k]].closed;
+        if (level) top += level * (max(floor[k], height[k] + lerpAt(eyes[owner[k]].margin.step, u)) - top);
+        // Lids travel up and down, so keep x and settle the other two on the eye.
+        const flat = sqrt(y * y + z * z) || 1e-6;
+        let scale = 1;
+        for (let step = 0; step < 2; step++) {
+          const wy = y * scale, wz = z * scale, r = sqrt(x * x + wy * wy + wz * wz);
+          let under = shape.reach((x * f.x + wy * f.y + wz * f.z) / r);
+          // Thicker skin takes up some of the travelling bulge of the cornea.
+          if (soft[k]) under -= soft[k] * (under - neutral(wz / r));
+          const wanted = under + top;
+          scale = sqrt(max(.09 * flat * flat, wanted * wanted - x * x)) / flat;
+        }
+        scale = 1 + s * (scale - 1);
+        out[3 * k] = centre.x + x;
         out[3 * k + 1] = centre.y + y * scale;
         out[3 * k + 2] = centre.z + z * scale;
       }
       clear(part, forward);
+      cover(part);
       if (meet) break;
       // Skin near the corners follows its margin only in part, so look again.
       let apart = true;
       for (const [e, eye] of eyes.entries()) {
         const [upper, lower] = profile(part, out, e);
         Object.assign(eye, { upper, lower });
-        const { shift } = taken[e], still = eye.closed > .98 ? 1 : 0;
+        const { shift } = taken[e], still = eye.closed > .98 && !pass ? 1 : 0;
         const error = upper.map((u, c) => {
           const over = lower[c] + .5 * EDGE - u;
           return over > 0 ? over : still * over;
@@ -283,7 +338,7 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
         // Even out the correction. The corners belong to both lids and stay.
         for (let c = 1; c < COLUMNS - 1; c++) shift[c] += min(1, .5 * min(c, COLUMNS - 1 - c)) * (.25 * error[c - 1] + .6 * error[c] + .25 * error[c + 1]);
       }
-      if (apart || pass === 3) break;
+      if (apart || pass === 2) break;
     }
     return taken;
   }
@@ -319,6 +374,18 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
         posed[3 * k + 1] += share * y;
         posed[3 * k + 2] += share * z;
       }
+    }
+  }
+
+  function cover({ posed, covers, owner }) {
+    for (const [a, b, thick] of covers) {
+      const { centre } = eyes[owner[b]], i = 3 * a, j = 3 * b;
+      const x = posed[j] - centre.x, y = posed[j + 1] - centre.y, z = posed[j + 2] - centre.z, r = sqrt(x * x + y * y + z * z);
+      const short = sqrt((posed[i] - centre.x) ** 2 + (posed[i + 1] - centre.y) ** 2 + (posed[i + 2] - centre.z) ** 2) + thick - r;
+      if (short <= 0) continue;
+      posed[j] += short * x / r;
+      posed[j + 1] += short * y / r;
+      posed[j + 2] += short * z / r;
     }
   }
 
@@ -391,17 +458,17 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
   }
   return {
     // The parts are bound late because subdivision replaces the body geometry.
-    apply(forward, closed, dip) {
+    apply(forward, weight, dip) {
       if (bound && bound.some(({ mesh, geometry }) => mesh.geometry !== geometry)) {
         restore();
         bound = previous = undefined;
       }
       if (!bound) bind();
-      const now = [...forward.flatMap(f => [f.x, f.y, f.z]), ...closed, ...dip, ...bound.flatMap(part => part.active.map(t => part.influences[t.index]))];
+      const now = [...forward.flatMap(f => [f.x, f.y, f.z]), ...weight, ...dip, ...bound.flatMap(part => part.active.map(t => part.influences[t.index]))];
       const same = previous && now.every((v, i) => v === previous[i]);
       previous = now;
       if (same && !bound.stale) return false;
-      eyes.forEach((eye, e) => Object.assign(eye, { closed: closed[e], dip: dip[e] }));
+      eyes.forEach((eye, e) => Object.assign(eye, { weight: weight[e], closed: min(1, weight[e]), dip: dip[e] }));
       if (!same) {
         turned = forward;
         meet = undefined;

@@ -10,7 +10,8 @@ const { min, max, asin, PI } = Math;
 const sides = ['l', 'r'];
 
 const value = (mesh, name) => mesh.morphTargetInfluences[mesh.morphTargetDictionary[name]] ?? 0;
-const closure = (mesh, side) => min(1, value(mesh, 'blink') + value(mesh, 'blink_' + side));
+const closing = (mesh, side) => value(mesh, 'blink') + value(mesh, 'blink_' + side);
+const closure = (mesh, side) => min(1, closing(mesh, side));
 
 // The upper lid travels with the cornea. Pose inputs are absolute: the bridge
 // restores the expression frame first, so repeated calls cannot add up.
@@ -166,7 +167,7 @@ export function fitLids(figure, shape, uniforms, tools) {
       const closed = sides.map(side => closure(body, side));
       // The globe carries the lower lid down with it and lifts it a little.
       const dip = pitch.map((p, e) => (1 - closed[e]) * (p > 0 ? -.42 : -.12) * p * PI / 180);
-      const moved = contact.apply(forward, closed, dip);
+      const moved = contact.apply(forward, sides.map(side => closing(body, side)), dip);
       if (moved && uniforms) sides.forEach((side, e) => {
         const { left, width, upper, lower } = contact.line(e);
         uniforms.eyeTurn[e].setFromMatrix4(matrix.makeRotationFromQuaternion(turn[e]));

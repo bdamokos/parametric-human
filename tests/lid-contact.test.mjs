@@ -73,7 +73,7 @@ function opening(body, line, { centre, head }) {
     body.localToWorld(p).sub(centre).applyQuaternion(back);
     return [p.x, Math.atan2(p.y, p.z)];
   }).sort((a, b) => a[0] - b[0]));
-  let least = Infinity;
+  let least = Infinity; opening.at='';
   for (const [x, y] of upper.slice(4, -4)) {
     const i = lower.findIndex(row => row[0] >= x);
     if (i <= 0) continue;
@@ -111,7 +111,7 @@ for (const file of folder ? await readdir(folder) : []) {
           assert.ok(gap > 0, 'lid inside the eye by ' + -gap * 1e3 + ' mm at ' + label + (clearance.at ?? ''));
           if (!level) for (const [e, line] of lines.entries()) {
             const open = opening(bodies[0], line, sides[e]);
-            if (!(open >= worst.open)) Object.assign(worst, { open, openAt: label });
+            if (!(open >= worst.open)) Object.assign(worst, { open, openAt: label, where: opening.at });
             assert.ok(open > -.08, 'lids cross by ' + -open * 12 + ' mm at ' + label + (opening.at ?? ''));
           }
         }

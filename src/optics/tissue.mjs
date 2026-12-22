@@ -48,7 +48,7 @@ export function fitTissue(lids, shape, tone, { add }) {
     part.castShadow = false;
     part.renderOrder = order;
   }
-  const skin = tone.clone(), flesh = new Color(.44, .135, .11).lerp(skin, .18), pale = new Color(.54, .37, .33), plump = new Color(.52, .15, .115);
+  const skin = tone.clone(), crease = skin.clone().multiplyScalar(.7), flesh = new Color(.44, .135, .11).lerp(skin, .18), pale = new Color(.54, .37, .33), plump = new Color(.52, .15, .115);
   const upper = new Vector3(), lower = new Vector3(), p = new Vector3(), rim = new Vector3(), c = new Color();
   const { position, color } = sheet.attributes;
 
@@ -71,6 +71,8 @@ export function fitTissue(lids, shape, tone, { add }) {
         upper.normalize();
         lower.normalize();
         const inner = 1 - smoothstep(u, .05, .21), outer = smoothstep(u, .90, .99), roll = lerp(.00034, .0021, max(inner, .4 * outer));
+        // Closed lids leave a crease at the corners. It takes the colour of the skin.
+        const sunk = smoothstep(eye.closed, .85, 1);
         const total = upper.angleTo(lower), s = sin(total);
         const across = v => {
           const a = s < 1e-5 ? 1 - v : sin((1 - v) * total) / s, b = s < 1e-5 ? v : sin(v * total) / s;
@@ -82,13 +84,14 @@ export function fitTissue(lids, shape, tone, { add }) {
           // Caruncle: a small mound a little way in from the corner.
           const mound = exp(-(((u - .075) / .05) ** 2)) * exp(-(((v - .42) / .32) ** 2)) * smoothstep(gap, .0008, .0032);
           const bumps = sin(61 * u + 9 * v) * sin(17 * v - 23 * u + 1.3);
-          const height = -UNDER + (top + UNDER) * rise * (1 - .42 * inner * smoothstep(d, 0, .0012))
+          const full = -UNDER + (top + UNDER) * rise * (1 - .42 * inner * smoothstep(d, 0, .0012))
             + mound * (.0013 + .00018 * bumps);
+          const height = lerp(full, min(full, .8 * min(hl, hu)), sunk);
           seat(e, across(v), height, p).add(centre);
           const k = first + 1 + j;
           position.setXYZ(k, p.x, p.y, p.z);
           const near = 1 - smoothstep(d, 0, .0011), low = 1 - smoothstep(height, -.0001, .0011);
-          c.copy(flesh).lerp(pale, .75 * low * (1 - mound)).lerp(plump, .8 * mound).lerp(skin, .45 * near);
+          c.copy(flesh).lerp(pale, .75 * low * (1 - mound)).lerp(plump, .8 * mound).lerp(skin, .45 * near).lerp(crease, sunk);
           // Light reaches the bottom of the corner less well.
           const shade = lerp(1, .62 + .38 * smoothstep(gap, 0, .006), max(inner, outer) * (1 - mound));
           color.setXYZW(k, c.r * shade, c.g * shade, c.b * shade, 1);
