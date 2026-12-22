@@ -1,0 +1,218 @@
+// The closed outer surface of a triangle soup. Space that no straight line of
+// sight reaches counts as solid, so layers under clothes, gaps behind collars
+// and the inside of a skirt disappear without any rule about garments.
+import { sample } from './soup.mjs';
+
+function directions(count) {
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const y = 1 - (i + .5) / count, a = Math.PI * (3 - Math.sqrt(5)) * i, r = Math.sqrt(1 - y * y);
+    out.push([r * Math.cos(a), y, r * Math.sin(a)]);
+  }
+  return out;
+}
+
+function bounds(soup, size) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const i of soup.index) for (let k = 0; k < 3; k++) {
+    const v = soup.position[3 * i + k];
+    if (v < lo[k]) lo[k] = v;
+    if (v > hi[k]) hi[k] = v;
+  }
+  return { lo: lo.map(v => v - 3 * size), dims: lo.map((v, k) => Math.ceil((hi[k] - v) / size) + 6) };
+}
+
+// Mark every cell the surfaces pass through. Strand cards fill a cell only
+// where enough of their opaque area lies in it, so stray hairs stay out.
+function voxelise(soup, size) {
+  const { lo, dims: [nx, ny, nz] } = bounds(soup, size), solid = new Uint8Array(nx * ny * nz), density = new Float32Array(nx * ny * nz);
+  const { position, index, part, parts, uv } = soup, texel = [0, 0, 0, 0], step = size * .34;
+  for (let t = 0; t < part.length; t++) {
+    const look = parts[part[t]], [a, b, c] = [index[3 * t], index[3 * t + 1], index[3 * t + 2]];
+    const ax = position[3 * a], ay = position[3 * a + 1], az = position[3 * a + 2];
+    const ux = position[3 * b] - ax, uy = position[3 * b + 1] - ay, uz = position[3 * b + 2] - az;
+    const vx = position[3 * c] - ax, vy = position[3 * c + 1] - ay, vz = position[3 * c + 2] - az;
+    const n = Math.max(1, Math.ceil(Math.sqrt(Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz, (ux - vx) ** 2 + (uy - vy) ** 2 + (uz - vz) ** 2)) / step));
+    const area = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2 / (n * (n + 1) / 2 + n + 1);
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
+      const u = i / n, v = j / n;
+      if (look.cutoff && look.map) {
+        const w = 1 - u - v;
+        sample(look.map, w * uv[2 * a] + u * uv[2 * b] + v * uv[2 * c], w * uv[2 * a + 1] + u * uv[2 * b + 1] + v * uv[2 * c + 1], 0, texel);
+        if (texel[3] < look.cutoff) continue;
+      }
+      const x = Math.floor((ax + u * ux + v * vx - lo[0]) / size), y = Math.floor((ay + u * uy + v * vy - lo[1]) / size), z = Math.floor((az + u * uz + v * vz - lo[2]) / size);
+      const id = (z * ny + y) * nx + x;
+      if (look.cards) density[id] += area;
+      else solid[id] = 1;
+    }
+  }
+  const enough = .45 * size * size;
+  for (let i = 0; i < solid.length; i++) if (density[i] > enough) solid[i] = 1;
+  return { solid, lo, dims: [nx, ny, nz], size };
+}
+
+// Follow parallel lines through the grid from both ends and count how many of
+// them reach each empty cell. People are seen from level or above, so steep
+// lines of sight from below, which would look up a skirt, are left out.
+function expose({ solid, dims }, count) {
+  const seen = new Uint8Array(solid.length), stride = [1, dims[0], dims[0] * dims[1]];
+  for (const d of directions(count)) {
+    const main = [0, 1, 2].reduce((a, b) => (Math.abs(d[b]) > Math.abs(d[a]) ? b : a)), [p, q] = [0, 1, 2].filter(k => k !== main);
+    const [n, np, nq] = [dims[main], dims[p], dims[q]], sp = d[p] / d[main], sq = d[q] / d[main];
+    const shift = slope => (slope > 0 ? Math.ceil(slope * n) : 0), wide = np + Math.ceil(Math.abs(sp) * n) + 1, tall = nq + Math.ceil(Math.abs(sq) * n) + 1;
+    for (const turn of [1, -1]) {
+      if (turn * d[main] > 0 && d[1] > .35) continue;
+      const open = new Uint8Array(wide * tall).fill(1);
+      for (let i = 0; i < n; i++) {
+        const k = turn > 0 ? i : n - 1 - i, a0 = shift(sp) - Math.round(sp * k), b0 = shift(sq) - Math.round(sq * k);
+        for (let b = 0; b < nq; b++) {
+          let at = k * stride[main] + b * stride[q], line = (b + b0) * wide + a0;
+          for (let a = 0; a < np; a++, at += stride[p], line++) {
+            if (!open[line]) continue;
+            if (solid[at]) open[line] = 0;
+            else if (seen[at] < 255) seen[at]++;
+          }
+        }
+      }
+    }
+  }
+  return seen;
+}
+
+function largest(inside, dims) {
+  const label = new Int32Array(inside.length), stack = new Int32Array(inside.length), step = [1, dims[0], dims[0] * dims[1]], sizes = [0];
+  for (let i = 0; i < inside.length; i++) {
+    if (!inside[i] || label[i]) continue;
+    const id = sizes.length;
+    let top = 0, count = 0;
+    stack[top++] = i;
+    label[i] = id;
+    while (top) {
+      const at = stack[--top];
+      count++;
+      for (const s of step) for (const next of [at - s, at + s]) if (inside[next] && !label[next]) {
+        label[next] = id;
+        stack[top++] = next;
+      }
+    }
+    sizes.push(count);
+  }
+  // Keep separate things of some size, such as a case in the hand.
+  const most = Math.max(...sizes);
+  for (let i = 0; i < inside.length; i++) if (label[i] && sizes[label[i]] < most * .004) inside[i] = 0;
+}
+
+// Fill pits and cut spikes a cell wide, and join cells that touch only along
+// an edge or at a corner, so that the net is a closed two-sided surface.
+function tidy(inside, [nx, ny, nz]) {
+  const sy = nx, sz = nx * ny, near = [1, -1, sy, -sy, sz, -sz];
+  const count = at => near.reduce((sum, s) => sum + inside[at + s], 0);
+  const every = visit => {
+    for (let z = 1; z < nz - 2; z++) for (let y = 1; y < ny - 2; y++) for (let x = 1; x < nx - 2; x++) visit((z * ny + y) * nx + x);
+  };
+  for (let pass = 0; pass < 2; pass++) {
+    every(at => { if (!inside[at] && count(at) >= 4) inside[at] = 1; });
+    every(at => { if (inside[at] && count(at) <= 1) inside[at] = 0; });
+  }
+  for (let pass = 0; pass < 6; pass++) {
+    let changed = 0;
+    const fill = at => { if (!inside[at]) { inside[at] = 1; changed++; } };
+    every(at => {
+      for (const [a, b] of [[1, sy], [1, sz], [sy, sz]]) {
+        const [p, q, r, s] = [at, at + a, at + b, at + a + b];
+        if (inside[p] && inside[s] && !inside[q] && !inside[r]) fill(count(q) >= count(r) ? q : r);
+        else if (inside[q] && inside[r] && !inside[p] && !inside[s]) fill(count(p) >= count(s) ? p : s);
+      }
+      for (const [a, b, c] of [[1, sy, sz], [-1, sy, sz], [1, -sy, sz], [1, sy, -sz]]) {
+        const far = at + a + b + c;
+        if (inside[at] === inside[far] && [a, b, c, a + b, a + c, b + c].every(s => inside[at + s] !== inside[at])) fill(inside[at] ? at + a : at);
+      }
+    });
+    if (!changed) break;
+  }
+}
+
+// Naive surface nets over the solid cells: a vertex per mixed corner block and
+// a quad per exposed face, wound outwards.
+function net({ inside, lo, dims: [nx, ny, nz], size }) {
+  const id = new Int32Array(inside.length).fill(-1), points = [], faces = [], sy = nx, sz = nx * ny;
+  const vertex = at => {
+    if (id[at] >= 0) return id[at];
+    let x = 0, y = 0, z = 0, n = 0;
+    const edge = (i, j, ex, ey, ez) => {
+      if (inside[at + i] === inside[at + j]) return;
+      x += ex; y += ey; z += ez; n++;
+    };
+    for (const b of [0, 1]) for (const c of [0, 1]) {
+      edge(b * sy + c * sz, b * sy + c * sz + 1, .5, b, c);
+      edge(b + c * sz, b + c * sz + sy, b, .5, c);
+      edge(b + c * sy, b + c * sy + sz, b, c, .5);
+    }
+    const cx = at % nx, cy = Math.floor(at / nx) % ny, cz = Math.floor(at / sz);
+    points.push(lo[0] + (cx + .5 + x / n) * size, lo[1] + (cy + .5 + y / n) * size, lo[2] + (cz + .5 + z / n) * size);
+    return id[at] = points.length / 3 - 1;
+  };
+  const quad = (a, b, c, d, flip) => (flip ? faces.push(a, c, b, a, d, c) : faces.push(a, b, c, a, c, d));
+  for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
+    const at = (z * ny + y) * nx + x, here = inside[at];
+    if (here !== inside[at + 1]) quad(vertex(at - sy - sz), vertex(at - sz), vertex(at), vertex(at - sy), !here);
+    if (here !== inside[at + sy]) quad(vertex(at - 1 - sz), vertex(at - 1), vertex(at), vertex(at - sz), !here);
+    if (here !== inside[at + sz]) quad(vertex(at - 1 - sy), vertex(at - sy), vertex(at), vertex(at - 1), !here);
+  }
+  return { position: Float32Array.from(points), index: Uint32Array.from(faces) };
+}
+
+export function vertexNormals({ position, index }) {
+  const normal = new Float32Array(position.length);
+  for (let k = 0; k < index.length; k += 3) {
+    const [a, b, c] = [3 * index[k], 3 * index[k + 1], 3 * index[k + 2]];
+    const ux = position[b] - position[a], uy = position[b + 1] - position[a + 1], uz = position[b + 2] - position[a + 2];
+    const vx = position[c] - position[a], vy = position[c + 1] - position[a + 1], vz = position[c + 2] - position[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    for (const i of [a, b, c]) { normal[i] += x; normal[i + 1] += y; normal[i + 2] += z; }
+  }
+  for (let i = 0; i < normal.length; i += 3) {
+    const l = Math.hypot(normal[i], normal[i + 1], normal[i + 2]) || 1;
+    normal[i] /= l; normal[i + 1] /= l; normal[i + 2] /= l;
+  }
+  return normal;
+}
+
+function smooth({ position, index }, passes, share) {
+  const n = position.length / 3, sum = new Float32Array(3 * n), count = new Uint16Array(n);
+  for (let pass = 0; pass < passes; pass++) {
+    sum.fill(0);
+    count.fill(0);
+    for (let k = 0; k < index.length; k += 3) for (let j = 0; j < 3; j++) {
+      const a = index[k + j], b = index[k + (j + 1) % 3];
+      for (let x = 0; x < 3; x++) sum[3 * a + x] += position[3 * b + x];
+      count[a]++;
+    }
+    for (let i = 0; i < n; i++) if (count[i]) for (let x = 0; x < 3; x++) position[3 * i + x] += share * (sum[3 * i + x] / count[i] - position[3 * i + x]);
+  }
+}
+
+// A dense closed mesh lying on the outermost surface of the soup.
+export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3 } = {}) {
+  const grid = voxelise(soup, size), exposure = expose(grid, lines), inside = new Uint8Array(grid.solid.length);
+  const [nx, ny, nz] = grid.dims;
+  for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
+    const at = (z * ny + y) * nx + x;
+    inside[at] = grid.solid[at] || y > 2 && exposure[at] < seen ? 1 : 0;
+  }
+  largest(inside, grid.dims);
+  tidy(inside, grid.dims);
+  const mesh = net({ ...grid, inside });
+  smooth(mesh, 2, .5);
+  const normal = vertexNormals(mesh), { position } = mesh;
+  // The grid stands about half a cell proud. Pull it back onto the surface.
+  for (let i = 0; i < position.length; i += 3) {
+    const [x, y, z] = [normal[i], normal[i + 1], normal[i + 2]], out = 1.2 * size;
+    const hit = rays.cast(position[i] + out * x, position[i + 1] + out * y, position[i + 2] + out * z, -x, -y, -z, 3 * size, accept);
+    const move = hit ? out - hit.t : -.3 * size;
+    position[i] += move * x; position[i + 1] += move * y; position[i + 2] += move * z;
+  }
+  smooth(mesh, 1, .35);
+  return mesh;
+}

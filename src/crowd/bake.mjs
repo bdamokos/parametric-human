@@ -1,0 +1,224 @@
+// Derive a light stand-in from an assembled figure: one closed skinned mesh
+// per level with its own atlas, a reduced set of joints and recorded motion.
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { bakeAtlas, compress, stopper } from './atlas.mjs';
+import { unwrap } from './charts.mjs';
+import { fitter, follow, freeJoints } from './motion.mjs';
+import { createRays } from './rays.mjs';
+import { shell, vertexNormals } from './shell.mjs';
+import { simplify } from './simplify.mjs';
+import { gather } from './soup.mjs';
+
+const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value });
+// Limbs apart, so that arms and legs come out as separate tubes.
+export const openPose = { surfaceY: 0, joints: { ...both('shoulder', { abduct: 32 }), ...both('elbow', { flex: 8 }), ...both('hip', { abduct: 7 }) } };
+
+export const crowdLevels = [{ triangles: 3500, texels: 512, reach: .03 }, { triangles: 900, texels: 256, reach: .04, samples: 6 }, { triangles: 300, texels: 128, reach: .07, samples: 12 }];
+
+// Fold joints that carry little visible surface into their parents. Returns
+// the kept joints and, for every joint, the kept one that stands in for it.
+function reduceJoints({ bones }, soup, least) {
+  const carried = new Float64Array(bones.length), { position: p, index, joint, weight } = soup;
+  for (let k = 0; k < index.length; k += 3) {
+    const [a, b, c] = [3 * index[k], 3 * index[k + 1], 3 * index[k + 2]];
+    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const third = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 6;
+    for (let j = 0; j < 3; j++) for (let n = 4 * index[k + j], end = n + 4; n < end; n++) carried[joint[n]] += third * weight[n];
+  }
+  const at = new Map(bones.map((bone, j) => [bone, j])), parent = bones.map(bone => at.get(bone.parent) ?? -1);
+  const total = carried.slice();
+  for (let j = bones.length - 1; j >= 0; j--) for (let up = parent[j]; up >= 0; up = parent[up]) total[up] += carried[j];
+  const kept = bones.map((_, j) => j).filter(j => parent[j] < 0 || total[j] > least && carried[j] > least / 4);
+  const slot = new Map(kept.map((j, i) => [j, i]));
+  const stand = bones.map((_, j) => {
+    while (!slot.has(j)) j = parent[j];
+    return slot.get(j);
+  });
+  return { kept, stand };
+}
+
+// Joint weights for every vertex of the shell, from the surface beneath it.
+function carry(mesh, soup, rays, stand, joints) {
+  const normals = vertexNormals(mesh), n = mesh.position.length / 3, label = new Uint8Array(n).fill(255), out = new Float32Array(n * joints), solid = t => !soup.parts[soup.part[t]].cutoff || soup.parts[soup.part[t]].cards;
+  const missed = [];
+  for (let i = 0; i < n; i++) {
+    const [x, y, z] = [mesh.position[3 * i], mesh.position[3 * i + 1], mesh.position[3 * i + 2]], [dx, dy, dz] = [normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]];
+    const hit = rays.cast(x + .01 * dx, y + .01 * dy, z + .01 * dz, -dx, -dy, -dz, .03, solid) ?? rays.cast(x, y, z, dx, dy, dz, .02, solid);
+    if (!hit) { missed.push(i); continue; }
+    label[i] = soup.part[hit.triangle];
+    [1 - hit.u - hit.v, hit.u, hit.v].forEach((share, c) => {
+      const v = soup.index[3 * hit.triangle + c];
+      for (let k = 0; k < 4; k++) out[i * joints + stand[soup.joint[4 * v + k]]] += share * soup.weight[4 * v + k];
+    });
+  }
+  // The few without one take the mean of their neighbours.
+  const near = new Map(missed.map(v => [v, new Set()])), settled = v => out.subarray(v * joints, (v + 1) * joints).some(Boolean);
+  for (let k = 0; k < mesh.index.length; k += 3) for (let j = 0; j < 3; j++) near.get(mesh.index[k + j])?.add(mesh.index[k + (j + 1) % 3]).add(mesh.index[k + (j + 2) % 3]);
+  for (let left = missed, before = Infinity; left.length && left.length < before;) {
+    before = left.length;
+    left = left.filter(v => {
+      const from = [...near.get(v)].filter(settled);
+      for (const w of from) for (let j = 0; j < joints; j++) out[v * joints + j] += out[w * joints + j] / from.length;
+      return !from.length;
+    });
+  }
+  return { weights: out, label };
+}
+
+// Weights of a lighter mesh: the mean over the vertices each one stands for.
+function collect(weights, into, joints, count) {
+  const out = new Float32Array(count * joints), n = new Float32Array(count);
+  into.forEach((to, v) => {
+    if (to < 0) return;
+    n[to]++;
+    for (let j = 0; j < joints; j++) out[to * joints + j] += weights[v * joints + j];
+  });
+  for (let i = 0; i < out.length; i++) out[i] /= n[Math.floor(i / joints)];
+  return out;
+}
+
+// The four strongest joints of each vertex, in bytes.
+function pinch(weights, source, joints) {
+  const out = { joints: new Uint8Array(4 * source.length), weights: new Uint8Array(4 * source.length) };
+  source.forEach((v, i) => {
+    const row = weights.subarray(v * joints, (v + 1) * joints), top = Array.from(row.keys()).sort((a, b) => row[b] - row[a]).slice(0, 4), all = top.reduce((sum, j) => sum + row[j], 0) || 1;
+    let rest = 255;
+    top.forEach((j, k) => {
+      out.joints[4 * i + k] = j;
+      rest -= out.weights[4 * i + k] = Math.round(255 * row[j] / all);
+    });
+    out.weights[4 * i] += rest;
+  });
+  return out;
+}
+
+// Bake any assembled figure. `clips` maps names to { duration, frames, pose },
+// where pose(human, seconds) puts the figure into the pose of that moment,
+// with setPose or any solver, or to functions that make one for a figure.
+// Travel over the floor is taken out and kept as a speed.
+export function bakePerson(human, { reference = openPose, levels = crowdLevels, clips = {}, size = .008, extra = 8, meshes, name = human.root.name } = {}) {
+  const before = human.state?.pose, point = new Vector3();
+  human.setPose(reference);
+  const soup = gather(human, meshes), rays = createRays(soup), accept = stopper(soup), { bones } = human.skeleton;
+  const { kept, stand } = reduceJoints(human.skeleton, soup, .012), own = kept.length, limit = own + extra;
+  const dense = shell(soup, rays, accept, { size });
+  let height = 0, radius = 0;
+  for (let i = 0; i < dense.position.length; i += 3) {
+    height = Math.max(height, dense.position[i + 1]);
+    radius = Math.max(radius, Math.hypot(dense.position[i], dense.position[i + 2]));
+  }
+  // Faces are what people recognise, then heads and hands.
+  const spot = name => human.bones[name]?.getWorldPosition(new Vector3()), eyes = spot('eye_l') && spot('eye_r') ? spot('eye_l').lerp(spot('eye_r'), .5) : spot('head'), head = spot('head'), hands = ['hand_l', 'hand_r'].map(spot);
+  const scale = height / 1.75, matters = (x, y, z) => {
+    point.set(x, y, z);
+    if (point.distanceTo(eyes) < .1 * scale) return 3.2;
+    if (point.distanceTo(head) < .2 * scale) return 2;
+    return hands.some(h => h && point.distanceTo(h) < .2 * scale) ? 1.5 : 1;
+  };
+
+  // Each level is cut down from the one before.
+  let source = dense, { weights, label } = carry(dense, soup, rays, stand, limit);
+  function reduce(triangles) {
+    const { position: P } = source, leads = strongest(weights, limit), light = simplify(source, triangles, {
+      importance: a => matters(P[3 * a], P[3 * a + 1], P[3 * a + 2]) ** 2,
+      apart: (a, b) => (leads[a] === leads[b] ? 0 : 2), label,
+    });
+    const labels = new Uint8Array(light.position.length / 3);
+    light.into.forEach((to, v) => { if (to >= 0) labels[to] = label[v]; });
+    weights = collect(weights, light.into, limit, labels.length);
+    label = labels;
+    return source = light;
+  }
+  const lights = [reduce(levels[0].triangles)];
+
+  // Watch the full figure move, then fit joints and weights to it.
+  const base = kept.map(j => bones[j]), track = follow(soup, source, vertexNormals(source), rays), rest = track(), inverse = base.map(bone => bone.matrixWorld.clone().invert());
+  const watched = Object.entries(clips).map(([name, clip]) => [name, watch(human, clip, base, inverse, track)]), frames = watched.flatMap(([, w]) => w.frames);
+  const all = Uint32Array.from({ length: label.length }, (_, i) => i), leads = [], prior = (joints, count) => Float32Array.from({ length: 12 * count }, (_, i) => { let j = Math.floor(i / 12); while (j >= own) j = leads[j - own]; return joints[12 * j + i % 12]; });
+  const solve = count => {
+    const fit = fitter(rest, pinch(weights, all, limit), count);
+    return frames.map(frame => { const out = prior(frame.joints, count); frame.miss = fit(frame.target, out); return out; });
+  };
+  const surface = { index: source.index, position: source.position.map((v, i) => (Number.isNaN(rest[i]) ? v : rest[i])) };
+  const count = own + freeJoints(surface, frames.map(f => f.target), weights, limit, own, solve, leads);
+  const solved = frames.length ? solve(count) : [], recorded = {};
+  for (const [name, { frames: list, ...clip }] of watched) {
+    const data = new Float32Array(12 * count * list.length);
+    list.forEach((frame, f) => data.set(solved[frames.indexOf(frame)], 12 * count * f));
+    recorded[name] = { ...clip, frames: list.length, miss: [0, 1].map(k => Math.max(...list.map(f => f.miss[k]))), data };
+  }
+  const skin = pinch(weights, all, limit), fit = fitter(rest, skin, count);
+
+  const baked = levels.map(({ triangles, texels, reach, samples }, l) => {
+    const light = lights[l] ?? reduce(triangles), around = vertexNormals(light);
+    const mesh = unwrap(light, texels, t => {
+      const [a, b, c] = [0, 1, 2].map(k => 3 * light.index[3 * t + k]), at = k => (light.position[a + k] + light.position[b + k] + light.position[c + k]) / 3;
+      return Math.min(2.4, matters(at(0), at(1), at(2)));
+    });
+    const normal = new Float32Array(mesh.position.length);
+    mesh.source.forEach((v, i) => normal.set(around.subarray(3 * v, 3 * v + 3), 3 * i));
+    const atlas = bakeAtlas(mesh, normal, soup, rays, accept, texels, { reach, samples });
+    return {
+      texels, position: mesh.position, normal: Int8Array.from(normal, v => Math.round(127 * v)), uv: Uint16Array.from(mesh.uv, v => Math.round(65535 * v)),
+      index: Uint16Array.from(mesh.index), ...pinch(weights, mesh.source, limit), surface: Uint8Array.from({ length: 4 * normal.length / 3 }, (_, i) => Math.round(255 * (atlas.surface[i & 3]?.[i >> 2] ?? 0))),
+      ...compress(atlas, texels), charts: mesh.charts, metres: mesh.metres,
+    };
+  });
+  if (before) human.setPose(before);
+  // The pose the full figure is in right now, for a member of a crowd.
+  const read = () => {
+    human.root.updateMatrixWorld(true);
+    const place = new Vector3(), turn = new Quaternion(), back = new Matrix4();
+    human.root.matrixWorld.decompose(place, turn, new Vector3());
+    back.compose(place, turn, new Vector3(1, 1, 1)).invert();
+    const out = prior(jointsOf(base.map(bone => bone.matrixWorld), inverse, back), count);
+    fit(track(back), out);
+    return out;
+  };
+  return { name, height, radius, joints: [...base.map(bone => bone.name), ...leads.map((_, i) => 'free_' + i)], levels: baked, clips: recorded, read };
+}
+
+const strongest = (weights, joints) => Uint8Array.from({ length: weights.length / joints }, (_, v) => {
+  let best = 0;
+  for (let j = 1; j < joints; j++) if (weights[v * joints + j] > weights[v * joints + best]) best = j;
+  return best;
+});
+
+const matrix = new Matrix4();
+// Each joint's movement away from the reference pose, 3 x 4 by rows.
+function jointsOf(worlds, inverse, back) {
+  const out = new Float32Array(12 * worlds.length);
+  worlds.forEach((world, j) => {
+    const e = matrix.multiplyMatrices(back, world).multiply(inverse[j]).elements;
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) out[12 * j + 4 * r + c] = e[4 * c + r];
+  });
+  return out;
+}
+
+function watch(human, source, bones, inverse, track) {
+  const { duration, frames = Math.max(2, Math.round(duration * 24)), pose, loop = true, dispose } = typeof source === 'function' ? source(human) : source;
+  const hips = human.bones.pelvis ?? human.root, back = new Matrix4(), turn = new Matrix4(), point = new Vector3();
+  // A loop runs on a little and fades that into its start, so cloth that
+  // isn't quite back where it was doesn't jump.
+  const seam = loop ? Math.min(4, frames >> 2) : 0, step = duration / (loop ? frames : frames - 1), list = Array.from({ length: frames + seam }, (_, f) => {
+    pose(human, step * f);
+    human.root.updateMatrixWorld(true);
+    return { at: hips.getWorldPosition(new Vector3()), bones: bones.map(bone => bone.matrixWorld.clone()), target: track() };
+  });
+  const origin = human.root.getWorldPosition(new Vector3()), last = Math.min(frames, list.length - 1), drift = list[last].at.clone().sub(list[0].at).setY(0).divideScalar(step * last), speed = drift.length();
+  if (speed > .01) {
+    // Someone who travels is centred on their hips.
+    turn.makeRotationY(-Math.atan2(drift.x, drift.z));
+    origin.set(0, 0, 0);
+    for (let f = 0; f < last; f++) origin.add(list[f].at).addScaledVector(drift, -step * f);
+    origin.divideScalar(last);
+  } else drift.set(0, 0, 0);
+  list.forEach((frame, f) => {
+    back.makeTranslation(-origin.x - drift.x * step * f, 0, -origin.z - drift.z * step * f).premultiply(turn);
+    frame.joints = jointsOf(frame.bones, inverse, back);
+    for (let i = 0; i < frame.target.length; i += 3) point.fromArray(frame.target, i).applyMatrix4(back).toArray(frame.target, i);
+  });
+  for (let f = 0; f < seam; f++) for (const key of ['joints', 'target']) list[f][key].forEach((v, i, to) => { to[i] = v + (list[frames + f][key][i] - v) * (1 - (f + 1) / (seam + 1)); });
+  dispose?.();
+  return { duration, loop, speed: speed > .01 ? speed : 0, frames: list.slice(0, frames) };
+}
