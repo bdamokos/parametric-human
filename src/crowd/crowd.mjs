@@ -178,7 +178,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
       relief.write(slot, level.bump, 2);
     });
     load(people[0], 0);
-    return { mesh, fading, table, load, has, bytes: colors.bytes + relief.bytes + places * (vertices * 32 + indices * 4), triangles: person => person.levels[l].index.length / 3 };
+    return { mesh, fading, table, textures: [table, colors.texture, relief.texture], load, has, bytes: colors.bytes + relief.bytes + places * (vertices * 32 + indices * 4), triangles: person => person.levels[l].index.length / 3 };
   });
 
   // Shadows come from one batch of their own with a lighter mesh than the one
@@ -382,7 +382,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
       mesh.material.dispose();
       mesh.customDepthMaterial?.dispose();
     }
-    for (const { table } of batches) table.dispose();
+    for (const texture of batches.flatMap(({ textures }) => textures)) texture.dispose();
     shade?.table.dispose();
     jointMap.dispose();
     root.removeFromParent();
