@@ -115,7 +115,9 @@ const relief = `
     vec4 slope = (textureGrad(skinSlopes, face, gx / ${f(WINDOW.size)}, gy / ${f(WINDOW.size)}) * 2.0 - 1.004) * vSkinCrease.xxyy * skinGradient;
     rise += vec2(dot(slope.xy + slope.zw, gx), dot(slope.xy + slope.zw, gy));
     vec2 low = (textureGrad(skinHeights, face, gx / ${f(WINDOW.size)}, gy / ${f(WINDOW.size)}).xy * 2.0 - 1.004) * vSkinCrease.xy;
-    skinCavity = clamp(-${f(DEEP)} * (low.x + low.y) * 1.15, 0.0, 1.0);
+    // Light still reaches a shallow valley. Only the line at the bottom is dark.
+    float deep = max(0.0, -${f(DEEP)} * (low.x + low.y));
+    skinCavity = min(1.0, 0.35 * deep + 0.55 * deep * deep);
   }
   #ifdef SKIN_FINE
     skinSmooth = skinTurn(-vViewPosition, normal, 0.55 * rise, faceDirection);

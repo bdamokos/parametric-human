@@ -19,25 +19,30 @@ const across = 0, down = 1;
 function anatomy() {
   const lines = [];
   // `ends` thins a line towards its ends, `wander` lets it stray from the curve,
-  // and `swell` is how far the skin rounds up beside it.
-  const line = (layer, depth, width, points, { both = true, wander = 1, ends = [.25, .3], broken = 0, swell = .42 } = {}) => {
-    lines.push({ layer, depth, width, points, wander, ends, broken, swell });
-    if (both) lines.push({ layer, depth, width, points: points.map(([s, y]) => [-s, y]), wander, ends, broken, swell });
+  // `swell` is how far the skin rounds up beside it, and `soft` is the share of
+  // the depth that lies in a wide valley instead of the line at its bottom.
+  const line = (layer, depth, width, points, { both = true, wander = 1, ends = [.25, .3], broken = 0, swell = .42, soft = 0 } = {}) => {
+    lines.push({ layer, depth, width, points, wander, ends, broken, swell, soft });
+    if (both) lines.push({ layer, depth, width, points: points.map(([s, y]) => [-s, y]), wander, ends, broken, swell, soft });
   };
-  // Forehead. Each line is one long shallow wing over either brow.
-  for (const [y, depth, reach] of [[.242, .7, .15], [.202, .95, .165], [.163, .75, .15], [.127, .4, .11]]) {
-    line(across, depth, 1.5, [[-reach, y + .016], [-.1, y - .004], [-.05, y - .002], [0, y + .008], [.05, y - .002], [.1, y - .004], [reach, y + .016]],
-      { both: false, ends: [.16, .16], broken: .3 });
-  }
-  for (const y of [.222, .183, .145]) line(across, .17, .7, [[.015, y], [.06, y - .006], [.12, y]], { broken: .8, wander: 1.6 });
+  // Forehead. Shallow wings over the brows, some across the whole forehead and
+  // some over one brow only.
+  const wing = (depth, points, broken = .3) => line(across, depth, 1.5, points, { both: false, ends: [.3, .34], broken, soft: .7, swell: .5 });
+  wing(.75, [[-.105, .247], [-.05, .237], [.01, .247], [.07, .238], [.135, .25]], .45);
+  wing(1.15, [[-.165, .217], [-.1, .199], [-.05, .2], [0, .21], [.05, .201], [.1, .197], [.158, .216]], .18);
+  wing(.95, [[-.15, .18], [-.1, .16], [-.05, .161], [-.012, .169]]);
+  wing(.78, [[.004, .176], [.05, .165], [.095, .163], [.135, .175]], .4);
+  wing(.45, [[-.05, .124], [-.005, .131], [.045, .124], [.085, .128]], .5);
+  line(across, .14, .8, [[.02, .222], [.06, .217], [.11, .222]], { broken: .8, wander: 1.6, soft: .4 });
+  line(across, .12, .8, [[-.1, .14], [-.06, .142], [-.03, .147]], { both: false, broken: .8, wander: 1.6, soft: .4 });
   // Frown: two upright lines at the heads of the brows, never quite alike, and
   // finer ones beside them.
-  line(down, 1.1, 1.6, [[.0225, .325], [.021, .295], [.0235, .262], [.031, .226]], { both: false, ends: [.25, .5], swell: .28, wander: 1.3 });
-  line(down, .85, 1.7, [[-.0245, .322], [-.022, .297], [-.021, .27], [-.0235, .248]], { both: false, ends: [.3, .5], swell: .32, wander: 1.4 });
+  line(down, 1.15, 1.5, [[.0225, .325], [.021, .295], [.0235, .262], [.031, .226]], { both: false, ends: [.3, .55], swell: .4, wander: 1.3, soft: .65 });
+  line(down, .9, 1.5, [[-.0245, .322], [-.022, .297], [-.021, .27], [-.0235, .248]], { both: false, ends: [.35, .5], swell: .4, wander: 1.4, soft: .7 });
   line(down, .32, .8, [[.036, .3], [.039, .275], [.046, .25]]);
   line(down, .22, .7, [[.006, .31], [.007, .28], [.005, .25]], { both: false });
   // Root of the nose, and the slanting lines on its sides.
-  for (const [y, d] of [[.317, .4], [.335, .42], [.352, .22]]) line(across, d, 1, [[-.03, y - .006], [0, y], [.03, y - .006]], { both: false });
+  for (const [y, d] of [[.317, .4], [.335, .42], [.352, .22]]) line(across, d, 1, [[-.03, y - .006], [0, y], [.03, y - .006]], { both: false, soft: .5 });
   line(across, .34, .8, [[.022, .347], [.038, .36], [.052, .381]]);
   line(across, .3, .8, [[.02, .368], [.036, .383], [.048, .405]]);
   line(across, .2, .7, [[.024, .392], [.035, .402], [.044, .42]]);
@@ -50,7 +55,7 @@ function anatomy() {
       const r = from + (to - from) * i / 4, a = angle * PI / 180 + bend * (i / 4) ** 2;
       points.push([.147 + r * cos(a), .347 + .9 * r * sin(a)]);
     }
-    line(across, depth, .85, points, { ends: [.12, .5], wander: .8 });
+    line(across, depth, .85, points, { ends: [.16, .55], wander: .8, soft: .5 });
   }
   // Under the eye: folds along the lid, then the long one that ends the socket.
   line(across, .4, .85, [[.08, .366], [.095, .377], [.115, .382], [.138, .375]], { ends: [.2, .3] });
@@ -130,8 +135,8 @@ export function creaseHeights(size) {
   const layers = [new Float32Array(size * size), new Float32Array(size * size)];
   const texel = METRES * 1000 * WINDOW.size / size; // millimetres
   const nearest = new Float32Array(size * size).fill(Infinity), share = new Float32Array(size * size);
-  for (const { layer, depth, width, swell, path } of traced()) {
-    const reach = 4.6 * width, touched = [];
+  for (const { layer, depth, width, swell, soft, path } of traced()) {
+    const reach = (4.6 + 2.6 * soft) * width, touched = [];
     // Samples closer than a third of the half width add nothing. Each stands
     // for a short straight piece, so the floor of the crease stays even.
     const step = max(1, floor(width / 3 / .35)), half = .5 * step * .4;
@@ -153,8 +158,9 @@ export function creaseHeights(size) {
     const out = layers[layer];
     for (const o of touched) {
       const x = nearest[o] / width;
-      // A narrow floor, steep walls, and skin that rounds up on both sides.
-      const wall = exp(-1.5 * x * x / (.35 + x)), shoulder = swell * exp(-(((x - 2.1) / 1.05) ** 2)) * (1 - x / 4.6);
+      // A narrow floor in a soft valley, and skin that rounds up on both sides.
+      const wall = (1 - soft) * exp(-1.5 * x * x / (.35 + x)) + soft * exp(-x * x / 3.2);
+      const shoulder = swell * exp(-(((x - 2.1 - 1.4 * soft) / (1.05 + .6 * soft)) ** 2)) * (1 - x * width / reach);
       const h = depth * share[o] * (shoulder - wall);
       out[o] = h < 0 ? min(out[o] > 0 ? h : out[o] + .35 * h, h) : out[o] < 0 ? out[o] + .5 * h : max(out[o], h);
       nearest[o] = Infinity;
