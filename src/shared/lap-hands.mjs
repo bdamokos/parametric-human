@@ -245,10 +245,10 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   settle();
   if (!rail) {
     // A belly on the lap sends the hands on towards the knees.
-    const p = new Vector3(), high = [.022, .03, .038];
-    const deep = [0, -.03, -.05].map(inward => high.reduce((sum, up) =>
+    const p = new Vector3(), high = [.018, .024, .03, .036, .042];
+    const deep = [0, -.0125, -.025, -.0375, -.05].map(inward => high.reduce((sum, up) =>
       sum + clothes.leave(p.copy(target).addScaledVector(normal, up * L).addScaledVector(tangent, -.06 * L).addScaledVector(across, inward * L), tangent), 0) / high.length);
-    target.addScaledVector(tangent, Math.min(.12 * L, Math.max(...deep)));
+    target.addScaledVector(tangent, Math.min(.12 * L, Math.max(...deep.slice(1).map((d, i) => .5 * (d + deep[i])))));
     settle();
   }
   const palm = palmFrame(arm.hand, tangent, normal.clone().negate());
