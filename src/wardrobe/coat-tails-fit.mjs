@@ -2,6 +2,7 @@ import { MathUtils } from 'three';
 import { fittedPositions, skinBlender } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { lapOnset } from '../shared/seated.mjs';
+import { shader } from './pants-fit.mjs';
 import { armTest, has } from './patterns.mjs';
 
 const { abs, sin, cos, min, max } = Math;
@@ -161,6 +162,12 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
   // The thumb rests lower on the longer-armed block. Grade the vent
   // release from that point so the fold clears both hand and pocket.
   const thumb = figure.meta.family === 'male' ? .272 : .235;
+  // What the cut alone decides about each stitch.
+  const cloth = stitches.map(({ i, d, side, face, share, bridge, roll }) => ({ i, d, side, face, share, roll,
+    pull: bridge * .58, lap: smoothstep(face, -.82, .78), h: max(0, d - rise), reach: .092 * smoothstep(d, .015, .18),
+    climb: .112 * smoothstep(d, .024, .226), flare: max(0, d - .048), corner: side ** 6,
+    open: smoothstep(d, .083, .161), below: smoothstep(d, thumb + .005, thumb + .033) }));
+  const shade = shader(geometry, stitches.map(({ i }) => i));
   return {
     update() {
       // The bodice grain is assigned after the extension is installed.
@@ -181,34 +188,37 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
       const outL = l.abduct ?? 0, outR = r.abduct ?? 0;
       if (!(left || right || outL || outR || fit.ventEase)) return;
       active = true;
-      const bend = max(left, right);
+      const bend = max(left, right), least = min(left, right), p = position.array;
+      const onLap = [smoothstep(right, ...lapOnset), smoothstep(left, ...lapOnset)];
       // The forward quarter folds onto the lap. The back hangs behind
       // the seat, rolling under the wearer instead of following the knee.
-      for (const { i, d, side, face, share, bridge, roll } of stitches) {
+      for (const { i, d, side, face, share, roll, pull, lap, h, reach, climb: rising, flare, corner, open: opening, below } of cloth) {
         const k = 3 * i, x = base[k], z = base[k + 2];
-        const leg = lerp(right, left, share);
-        const angle = lerp(leg, face > 0 ? bend : min(left, right), bridge * .58);
+        // Over a lap the cloth lies as it was solved. Hand over to that.
+        const given = lerp(onLap[0], onLap[1], share);
+        if (given === 1) {
+          p[k] = x; p[k + 1] = base[k + 1]; p[k + 2] = z;
+          continue;
+        }
+        const angle = lerp(lerp(right, left, share), face > 0 ? bend : least, pull);
         const a = DEG2RAD * clamp(angle, -65, 107), c = cos(a), s = sin(a);
         const seat = smoothstep(angle, 28, 91);
         const open = max(0, lerp(outR, outL, share)) * DEG2RAD;
-        const h = max(0, d - rise);
-        const lap = smoothstep(face, -.82, .78);
         const follow = angle > 0 ? lap : 1 - lap;
-        const clearance = sin(abs(a)) * .092 * smoothstep(d, .015, .18);
+        const clearance = sin(abs(a)) * reach;
         const walk = s * (h + clearance) * follow;
         const dz = walk * (1 - seat);
-        const climb = abs(s) * follow * .112 * smoothstep(d, .024, .226);
+        const climb = abs(s) * follow * rising;
         const dy = ((1 - c) * h + climb) * (1 - seat);
         const wrap = seat * (1 - lap);
         const y = belt - d + dy;
         const hem = max(0, belt - .199 - y);
-        const spread = sin(open) * max(0, d - .048) * (1 - .85 * seat);
+        const spread = sin(open) * flare * (1 - .85 * seat);
         // A swinging thigh lifts the bellows pocket under the side
         // vent. Let it open on a stride and fall flat by a resting hand.
         const swing = smoothstep(abs(a) + open, 0, .085);
         const vent = fit.ventEase * swing * (1 - seat);
-        const ease = (vent * smoothstep(d, .083, .161)
-          + fit.ventEase * (1 - swing) * smoothstep(d, thumb + .005, thumb + .033)) * side ** 6;
+        const ease = (vent * opening + fit.ventEase * (1 - swing) * below) * corner;
         const Z = z + face * ease + dz + wrap * (hem * .67 + roll);
         // Press the side fold where it slides past a hanging hand. The
         // flare opens again below the thumb and over the advancing leg.
@@ -219,7 +229,7 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
           + .028 * smoothstep(low, .04, .11) * (1 - smoothstep(low, .15, .22))
           + .05 * smoothstep(abs(Z - .022), .035, .126) + .05 * smoothstep(low, .244, .304);
         const press = fit.ventEase * .55 * (1 - swing) * smoothstep(low, .166, .213)
-          * (1 - smoothstep(low, thumb, thumb + .020)) * side ** 6;
+          * (1 - smoothstep(low, thumb, thumb + .020)) * corner;
         // Release the front of a full hip over the lap. Keep the
         // narrow section beside the hand behind that fold.
         const lapEase = .9 * fit.hipRoom * seat * smoothstep(low, .022, .081)
@@ -227,12 +237,13 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
         const move = x + side * (spread + ease - press + lapEase);
         const limit = palm + lapEase;
         const X = lerp(move, clamp(move, -limit, limit), smoothstep(abs(a) + abs(open), 0, .20));
-        // Over a lap the cloth lies as it was solved. Hand over to that.
-        const given = lerp(smoothstep(right, ...lapOnset), smoothstep(left, ...lapOnset), share);
-        position.setXYZ(i, lerp(X, x, given), lerp(y + wrap * hem * .91, base[k + 1], given), lerp(Z, z, given));
+        p[k] = lerp(X, x, given);
+        p[k + 1] = lerp(y + wrap * hem * .91, base[k + 1], given);
+        p[k + 2] = lerp(Z, z, given);
       }
       position.needsUpdate = true;
-      geometry.computeVertexNormals();
+      if (onLap[0] === 1 && onLap[1] === 1) normal.array.set(normals);
+      else shade();
       matchSeam();
     },
   };
