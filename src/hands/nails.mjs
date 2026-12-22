@@ -3,8 +3,9 @@
 // folds, and ends in a free edge with a thickness of its own.
 import { BufferAttribute, BufferGeometry, Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshPhysicalMaterial, RGBAFormat, SkinnedMesh, SRGBColorSpace, Vector3 } from 'three';
 import { attachMesh } from '../attach.mjs';
+import { fittedPositions } from '../garment.mjs';
 import { finite } from '../math.mjs';
-import { fittedPositions, handSurface, nailBeds } from './landmarks.mjs';
+import { handSurface, nailBeds } from './landmarks.mjs';
 
 const { max, min, abs, exp, sin, cos } = Math;
 const smooth = (a, b, x) => {
@@ -14,7 +15,7 @@ const smooth = (a, b, x) => {
 
 // `length` is the free edge past the fingertip in millimetres, `gloss` runs
 // from matt (0) through bare nail (0.4) to polish (1), and `color` paints the plate.
-export function nailOptions({ length = .6, gloss, color } = {}) {
+export function nailOptions({ length = .3, gloss, color } = {}) {
   finite(length, 'nails.length');
   if (length < 0 || length > 12) throw new RangeError('Expected nails.length from 0 to 12 mm');
   gloss ??= color === undefined ? .4 : 1;
@@ -76,8 +77,8 @@ function picture(width, height, paint, colour) {
 // deeper band where the plate lets go, and an ivory free edge.
 function tones(skin, paint) {
   const bed = skin.clone().multiply(new Color(1.13, .87, .86)).lerp(new Color(.72, .36, .3), .14);
-  const moon = bed.clone().lerp(new Color(.86, .72, .66), .42), band = bed.clone().multiply(new Color(1.02, .82, .8));
-  const free = skin.clone().lerp(new Color(.86, .8, .68), .78), fold = skin.clone().multiply(new Color(.62, .43, .4));
+  const moon = bed.clone().lerp(new Color(.86, .72, .66), .27), band = bed.clone().multiply(new Color(1.02, .82, .8));
+  const free = skin.clone().lerp(new Color(.78, .7, .56), .6), fold = skin.clone().multiply(new Color(.62, .43, .4));
   return { bed, moon, band, free, fold, paint: paint && new Color(paint) };
 }
 
@@ -86,10 +87,10 @@ function colourMap(tone, bed, length) {
   return picture(48, 96, (a, b, out) => {
     const u = 2 * a - 1, y = b * span, body = edge - base;
     c.copy(tone.bed);
-    c.lerp(tone.moon, 1 - smooth(.8, 1.12, Math.hypot(u * half / (.62 * half), y / (.27 * body))));
+    c.lerp(tone.moon, 1 - smooth(.62, 1.2, Math.hypot(u * half / (.62 * half), y / (.27 * body))));
     const line = body - .1 * half * u * u * 1.6;
     c.lerp(tone.band, .7 * exp(-(((y - line + 1) / .8) ** 2)));
-    c.lerp(tone.free, smooth(line - .25, line + .25, y));
+    c.lerp(tone.free, smooth(line - .4, line + .5, y));
     if (tone.paint) c.lerp(tone.paint, smooth(.035, .06, b) * (1 - smooth(.93, .98, abs(u))));
     c.lerp(tone.fold, .75 * max(1 - smooth(0, .06, b), smooth(.86, 1, abs(u)) * (1 - smooth(line, line + 1, y))));
     c.convertLinearToSRGB().toArray(out);

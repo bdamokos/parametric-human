@@ -9,6 +9,7 @@ import { finite, positive } from './math.mjs';
 import { installOptics } from './optics.mjs';
 import { installNails } from './hands/nails.mjs';
 import { installHandRelief } from './hands/relief.mjs';
+import { onFingertip } from './hands/landmarks.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
 import { resolveTargets } from './plugins.mjs';
 import { createPoseBridge } from './pose-bridge.mjs';
@@ -215,6 +216,9 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       const body = lod[0].find(object => object.material.name === asset.materials.skin);
       refinement = refineSkin(body, meta.eyes);
       installed.push(refinement);
+    } else if (detail.textures) {
+      const body = lod[0].find(object => object.material.name === asset.materials.skin);
+      installed.push(refineSkin(body, undefined, onFingertip(body)));
     }
     show(0);
     const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale });

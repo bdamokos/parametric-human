@@ -1,7 +1,8 @@
 // Where the parts of a hand lie on the unposed skin: joints and their axes, and
 // the nail beds. Lengths are in units of a reference hand of 187.6 mm, so 1 is
 // close to a millimetre on every base.
-import { BufferAttribute, Vector3 } from 'three';
+import { Vector3 } from 'three';
+import { fittedPositions } from '../garment.mjs';
 import { DIGITS, handModel } from '../shared/hand-model.mjs';
 
 // Wrist to the middle knuckle on the reference hand.
@@ -11,27 +12,15 @@ export function handUnit(model) {
   return model.bind.middle_01.p.length() / PALM;
 }
 
-// The bind pose with the identity of the figure in it.
-export function fittedPositions(mesh) {
-  const { geometry, morphTargetInfluences = [] } = mesh, source = geometry.userData.fullPosition ?? geometry.attributes.position;
-  const out = new BufferAttribute(new Float32Array(source.count * 3), 3), targets = geometry.morphAttributes.position ?? [];
-  for (let i = 0; i < source.count; i++) for (let k = 0; k < 3; k++) {
-    let x = source.getComponent(i, k);
-    for (let m = 0; m < targets.length; m++) if (morphTargetInfluences[m]) x += morphTargetInfluences[m] * targets[m].getComponent(i, k);
-    out.setComponent(i, k, x);
-  }
-  return out;
-}
-
 // The skin of one hand in the frame of the hand joint, with vertex normals and
-// triangles. `positions` holds the bind pose of the whole mesh.
-export function handSurface(mesh, side, positions = mesh.geometry.attributes.position) {
+// triangles. `positions` holds the fitted bind pose of the whole mesh.
+export function handSurface(mesh, side, positions = fittedPositions(mesh)) {
   const { index, attributes: { skinIndex, skinWeight, uv } } = mesh.geometry;
   const model = handModel(mesh.skeleton, side), unit = handUnit(model);
   const own = new Set(mesh.skeleton.bones.flatMap((b, i) => new RegExp('^(hand|thumb|index|middle|ring|pinky)_(.*_)?' + model.side + '$').test(b.name) ? [i] : []));
   const toHand = model.toHand.clone().multiply(mesh.bindMatrix), ids = new Map(), vertices = [], points = [], coords = [], digit = [], p = new Vector3();
   const names = mesh.skeleton.bones.map(b => DIGITS.findIndex(d => b.name.startsWith(d) && !b.name.includes('metacarpal')));
-  for (let i = 0; i < positions.count; i++) {
+  for (let i = 0; i < positions.length / 3; i++) {
     let share = 0;
     const parts = [0, 0, 0, 0, 0];
     for (let k = 0; k < 4; k++) {
@@ -41,7 +30,7 @@ export function handSurface(mesh, side, positions = mesh.geometry.attributes.pos
       if (names[at] >= 0) parts[names[at]] += w;
     }
     if (share < .02) continue;
-    p.fromBufferAttribute(positions, i).applyMatrix4(toHand).divideScalar(unit);
+    p.fromArray(positions, 3 * i).applyMatrix4(toHand).divideScalar(unit);
     ids.set(i, vertices.length);
     vertices.push(i);
     points.push(p.x, p.y, p.z);
@@ -138,4 +127,18 @@ export function nailBeds(surface) {
     const height = (u, v) => power(u, v).reduce((sum, f, i) => sum + f * w[i], 0);
     return { digit: name, joint, x, y, z, centre, half, base, edge, tip, height, rows: rows.length };
   });
+}
+
+// Whether a vertex belongs to the last link of a digit, where the outline of a
+// round fingertip needs more points than the rest of the body.
+export function onFingertip(mesh) {
+  const { skinIndex, skinWeight } = mesh.geometry.attributes, tips = new Set();
+  mesh.skeleton.bones.forEach((bone, i) => {
+    if (/^(thumb|index|middle|ring|pinky)_03_/.test(bone.name)) tips.add(i);
+  });
+  return i => {
+    let share = 0;
+    for (let k = 0; k < 4; k++) if (tips.has(skinIndex.getComponent(i, k))) share += skinWeight.getComponent(i, k);
+    return share > .4;
+  };
 }

@@ -6,7 +6,8 @@
 import { BufferAttribute, DataTexture, LinearFilter, LinearMipmapLinearFilter, Vector3 } from 'three';
 import { DIGITS } from '../shared/hand-model.mjs';
 import { shareGeometry, releaseShared } from '../geometry.mjs';
-import { fittedPositions, handJoints, handSurface, nailBeds } from './landmarks.mjs';
+import { fittedPositions } from '../garment.mjs';
+import { handJoints, handSurface, nailBeds } from './landmarks.mjs';
 
 const { max, min, abs, exp, sin, cos, hypot, floor, sqrt } = Math;
 const smooth = (a, b, x) => {
@@ -151,7 +152,7 @@ function sampler(surface) {
     if (back > 0) {
       for (const cord of cords) {
         const hit = cord(r, a);
-        if (hit) steady += .55 * exp(-((hit[0] / 1.5) ** 2)) * smooth(0, .3, hit[1]) * smooth(0, .12, 1 - hit[1]) * back;
+        if (hit) steady += .5 * exp(-((hit[0] / 1.7) ** 2)) * smooth(0, .3, hit[1]) * smooth(0, .12, 1 - hit[1]) * back;
       }
       for (const vein of veins) {
         const hit = vein(r + 1.5 * (noise(.1 * a, 1.3) - .5), a);
@@ -284,7 +285,9 @@ const vertexBody = /* glsl */`
   float bend = slot < 0.5 ? 0.0 : mix(handBend[int(low)], handBend[int(min(low + 1.0, ${SLOTS}.0 - 1.0))], slot - low);
   // Creases of the palm deepen as the hand closes. The back of a knuckle is pulled smooth.
   float inside = 0.62 + 0.9 * smoothstep(0.1, 1.2, bend), outside = 1.1 - 1.02 * smoothstep(0.15, 1.1, bend);
-  vHandSkin = vec4(handSkin.xy, slot < 0.5 ? 0.0 : 1.0, mix(outside, inside, handSkin.w));
+  // The cords on the back sink in as the knuckles rise.
+  float steady = 1.0 - 0.6 * (1.0 - handSkin.w) * smoothstep(0.2, 1.1, bend);
+  vHandSkin = vec4(handSkin.xy, slot < 0.5 ? 0.0 : steady, mix(outside, inside, handSkin.w));
 }
 `;
 const fragmentHead = /* glsl */`

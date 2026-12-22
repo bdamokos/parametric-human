@@ -52,10 +52,12 @@ export function faceMaterial(source, detail) {
 // One pass of curved edge subdivision. Keep the original vertices (including
 // the attachment samples) and the existing pose basis. Project new midpoints
 // using the two tangent planes, avoiding changes to the eyelid clearance.
-export function refineSkin(mesh, eyes) {
+// `within(i)` limits the pass to edges between the chosen vertices.
+export function refineSkin(mesh, eyes, within) {
   const source = mesh.geometry, { position, normal, skinIndex } = source.attributes;
   const geometry = new BufferGeometry(), n = position.count, edges = [], midpoints = new Map(), index = [];
   function midpoint(a, b) {
+    if (within && !(within(a) && within(b))) return -1;
     const key = Math.min(a, b) * n + Math.max(a, b);
     if (!midpoints.has(key)) {
       midpoints.set(key, n + edges.length);
@@ -67,11 +69,18 @@ export function refineSkin(mesh, eyes) {
   for (let k = 0; k < ids.length; k += 3) {
     const a = ids[k], b = ids[k + 1], c = ids[k + 2];
     const ab = midpoint(a, b), bc = midpoint(b, c), ca = midpoint(c, a);
-    index.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+    const split = (ab >= 0) + (bc >= 0) + (ca >= 0);
+    // Two chosen corners split the one edge between them.
+    if (split === 3) index.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+    else if (ab >= 0) index.push(a, ab, c, ab, b, c);
+    else if (bc >= 0) index.push(b, bc, a, bc, c, a);
+    else if (ca >= 0) index.push(c, ca, b, ca, a, b);
+    else index.push(a, b, c);
   }
   geometry.setIndex(index);
   geometry.userData.sourceVertexCount = n;
   geometry.userData.sourceEdges = edges;
+  geometry.userData.sourceIndex = source.index;
   // Later attachments can still query the original, untucked body and
   // interpolate weights from original triangles under the garments.
   if (source.userData.fullIndex) geometry.userData.fullIndex = source.userData.fullIndex;
@@ -115,7 +124,7 @@ export function refineSkin(mesh, eyes) {
   let restore;
   return {
     refine() {
-      if (!restore && eyes) restore = polishPose(mesh, edges, n, eyes);
+      if (!restore && eyes && !within) restore = polishPose(mesh, edges, n, eyes);
     },
     update() {
       restore?.();

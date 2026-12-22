@@ -3,7 +3,7 @@
 // patches meet and nothing else overlaps. Lengths are in metres at bind scale.
 import { Matrix4, Vector3 } from 'three';
 import { contactSurfaces } from '../shared/cloth.mjs';
-import { DIGITS, FINGERS, handModel } from '../shared/hand-model.mjs';
+import { DIGITS, FINGERS, handModel, knuckleRise } from '../shared/hand-model.mjs';
 
 const PALM = DIGITS.length;
 const cache = new WeakMap();
@@ -56,6 +56,7 @@ function kindred(count, faces, rest) {
   return kin;
 }
 
+// Extra points of a refined skin only round the picture, so contact leaves them out.
 function build(model, mesh) {
   const { geometry } = mesh, { skinIndex, skinWeight } = geometry.attributes, points = fitted(mesh);
   // Slots: the hand itself, then every joint, then every half-rotation helper.
@@ -67,7 +68,7 @@ function build(model, mesh) {
   const lower = model.skeleton.bones.findIndex(b => b.name === 'lowerarm_' + model.side);
   slots.set(lower, 0);
   const toHand = model.toHand.clone().multiply(mesh.bindMatrix), p = new Vector3();
-  const weld = new Map(), ids = new Int32Array(points.length / 3).fill(-1);
+  const weld = new Map(), ids = new Int32Array(geometry.userData.sourceVertexCount ?? points.length / 3).fill(-1);
   const position = [], slot = [], weight = [], region = [], link = [], sources = [];
   for (let i = 0; i < ids.length; i++) {
     let own = 0;
@@ -101,7 +102,7 @@ function build(model, mesh) {
     region.push(share[digit] > .5 ? digit : PALM);
     link.push(share[digit] > .5 ? links.indexOf(Math.max(...links)) : -1);
   }
-  const { array } = geometry.userData.fullIndex ?? geometry.index, faces = [], seen = new Set();
+  const { array } = geometry.userData.fullIndex ?? geometry.userData.sourceIndex ?? geometry.index, faces = [], seen = new Set();
   for (let k = 0; k < array.length; k += 3) {
     const f = [ids[array[k]], ids[array[k + 1]], ids[array[k + 2]]];
     if (f.some(i => i < 0) || new Set(f).size < 3) continue;
@@ -200,7 +201,7 @@ function store(target, matrix) {
   const e = matrix.elements;
   for (let c = 0; c < 4; c++) for (let r = 0; r < 3; r++) target[4 * r + c] = e[4 * c + r];
 }
-const identity = new Matrix4();
+const identity = new Matrix4(), knuckle = new Vector3(), dorsal = new Vector3();
 export function poseSkin(skin, values) {
   const { model, matrices, inverse, posed, rest, slot, weight, count } = skin, n = model.hinges.length;
   model.solve(values);
@@ -211,7 +212,9 @@ export function poseSkin(skin, values) {
     const up = h.parent < 0 ? null : model.hinges[h.parent], { half, rest: r, local } = h, s = r.dot(local) < 0 ? -1 : 1;
     half.set(r.x + s * local.x, r.y + s * local.y, r.z + s * local.z, r.w + s * local.w).normalize();
     if (up) half.premultiply(up.q);
-    store(matrices[1 + n + i], work.compose(h.p, half, one).multiply(inverse[i]));
+    knuckle.copy(h.p);
+    if (h.name.endsWith('_01')) knuckle.addScaledVector(dorsal.set(0, 0, -1).applyQuaternion(half), knuckleRise(r, local));
+    store(matrices[1 + n + i], work.compose(knuckle, half, one).multiply(inverse[i]));
   });
   for (let i = 0; i < count; i++) {
     const x = rest[3 * i], y = rest[3 * i + 1], z = rest[3 * i + 2];
