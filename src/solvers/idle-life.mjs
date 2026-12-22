@@ -1,5 +1,8 @@
 import { sampleBreathing } from './breathing.mjs';
+import { channelMask, composeChannels } from './channel-mixer.mjs';
+import { cos, sin } from './exact-math.mjs';
 import { createPortraitAttention, sampleEyeLife } from './portrait-attention.mjs';
+import { throughHead } from './sightline.mjs';
 
 const degrees = 180 / Math.PI;
 function finite(x) {
@@ -15,57 +18,42 @@ function ease(x) {
 // body space. The pose bridge uses opposite abduction signs on the two sides.
 function shiftStance(pose, load, length) {
   const { root = {}, joints } = pose;
-  if (pose.seat || pose.base === 'kneel' || pose.base === 'floor_sit' || root.pitch || root.roll
+  if (!load || pose.seat || pose.base === 'kneel' || pose.base === 'floor_sit' || root.pitch || root.roll
       || ['hip_l', 'hip_r', 'knee_l', 'knee_r', 'ankle_l', 'ankle_r'].some(k => joints[k])) return 0;
-  const angle = .031 * load, lateral = length * Math.sin(angle), yaw = root.yaw ?? 0;
-  pose.root = { ...root, x: (root.x ?? 0) + lateral * Math.cos(yaw),
-    z: (root.z ?? 0) - lateral * Math.sin(yaw), y: (root.y ?? 0) - length * (1 - Math.cos(angle)) };
+  const angle = .031 * load, lateral = length * sin(angle), yaw = root.yaw ?? 0;
+  pose.root = { ...root, x: (root.x ?? 0) + lateral * cos(yaw),
+    z: (root.z ?? 0) - lateral * sin(yaw), y: (root.y ?? 0) - length * (1 - cos(angle)) };
   joints.hip_l = { abduct: -degrees * angle };
   joints.hip_r = { abduct: degrees * angle };
   return lateral;
 }
 
 // Convert the intended body-space sight line back through the bridge's
-// spine, neck and head rotations. Subtracting Euler angles loses the tilt
-// and is noticeably off for an elevated viewer to one side.
-function eyeAim(view, { spine, neck = {}, head }) {
-  const { yaw, pitch } = view.eyes;
-  if (!view.weight) return view.eyes;
-  const y = (yaw + view.head.yaw) / degrees, p = (pitch + view.head.pitch) / degrees;
-  const v = [Math.cos(p) * Math.sin(y), -Math.sin(p), Math.cos(p) * Math.cos(y)];
-  function rotate(i, j, angle) {
-    const c = Math.cos(angle / degrees), s = Math.sin(angle / degrees);
-    const first = c * v[i] - s * v[j];
-    v[j] = s * v[i] + c * v[j];
-    v[i] = first;
-  }
-  rotate(1, 2, -spine.lean);
-  rotate(2, 0, -spine.twist);
-  rotate(0, 1, spine.side);
-  rotate(1, 2, -head.pitch - (neck.pitch ?? 0));
-  rotate(2, 0, -head.yaw - (neck.yaw ?? 0));
-  rotate(0, 1, head.tilt + (neck.tilt ?? 0));
-  const localYaw = degrees * Math.atan2(v[0], v[2]);
-  const localPitch = -degrees * Math.atan2(v[1], Math.hypot(v[0], v[2]));
-  return { yaw: yaw + view.weight * (localYaw - yaw), pitch: pitch + view.weight * (localPitch - pitch) };
+// spine, neck and head rotations.
+function eyeAim({ eyes, head, weight }, joints) {
+  if (!weight) return eyes;
+  const local = throughHead(joints, { yaw: eyes.yaw + head.yaw, pitch: eyes.pitch + head.pitch });
+  return { yaw: eyes.yaw + weight * (local.yaw - eyes.yaw), pitch: eyes.pitch + weight * (local.pitch - eyes.pitch) };
 }
 
-export function createIdleLife({ seed = 0, legLength = .82 } = {}) {
+export function createIdleLife({ seed = 0, legLength = .82, seekable = false } = {}) {
   if (finite(legLength) <= 0) throw RangeError('Expected positive leg length in metres');
-  const attention = createPortraitAttention({ seed });
+  const attention = createPortraitAttention({ seed, seekable });
   let phase = 0;
   for (const c of String(seed)) phase = (31 * phase + c.codePointAt(0)) >>> 0;
   phase = (phase * .61803398875 % 1) * 2 * Math.PI;
-  let interaction, fading;
+  const calm = { interaction: -Infinity, fading: null };
+  let past = [calm];
 
   function reset() {
-    interaction = -Infinity;
-    fading = null;
+    past = [calm];
     attention.reset();
   }
-  reset();
 
   function motion(t) {
+    let i = past.length - 1;
+    while (i && t < past[i].interaction) i--;
+    const { interaction, fading } = past[i];
     if (t < interaction) throw RangeError('Replay interactions before sampling earlier times');
     if (fading && t < fading.end) return fading.from * (1 - ease((t - fading.start) / .26));
     return ease((t - interaction - .95) / 1.1);
@@ -74,20 +62,25 @@ export function createIdleLife({ seed = 0, legLength = .82 } = {}) {
   function noteInteraction(t) {
     const from = motion(finite(t));
     attention.setViewer(t, null);
-    if (!fading || t >= fading.end) fading = { start: t, end: t + .26, from };
-    interaction = t;
+    const { fading } = past.at(-1);
+    const state = { interaction: t, fading: !fading || t >= fading.end ? { start: t, end: t + .26, from } : fading };
+    if (seekable) past.push(state);
+    else past = [state];
   }
 
   function sample(t, state = {}) {
-    const { pose: base = {}, face = {}, stance = true } = state;
+    const { pose: base = {}, face = {}, stance = true, mixer, layers } = state;
+    const mask = state.owned && channelMask(state.owned);
+    // The hips only shift over legs that nobody else is using.
+    const held = ['root', 'pelvis', 'hip_l', 'hip_r'].map(name => Math.max(mask?.(name) ?? 0, mixer?.owned(name, t) ?? 0));
     const gain = motion(finite(t)), view = attention.sample(t);
     const breath = state.breath ?? sampleBreathing(t, { ...state, breathCue: face.breathCue ?? state.breathCue });
     const eye = sampleEyeLife(t, { seed, blinkRateScale: face.blinkRateScale ?? state.blinkRateScale });
     const joints = { ...base.joints }, morphs = { ...base.morphs, ...face.expressions };
     const pose = { ...base, joints, morphs };
-    const wave = (rate, offset = 0) => Math.sin(t * rate + phase + offset);
-    const load = Math.tanh(2.4 * wave(.52, .45 * wave(.16))) * gain;
-    const shift = stance ? shiftStance(pose, load, legLength) : 0;
+    const wave = (rate, offset = 0) => sin(t * rate + phase + offset);
+    const push = 2.4 * wave(.52, .45 * wave(.16)), load = push / Math.sqrt(1 + push * push) * gain;
+    const shift = stance ? shiftStance(pose, load * (1 - Math.max(...held)), legLength) : 0;
     const sway = gain * (.32 * wave(1.13) + .17 * wave(2.27, 1));
     const spine = joints.spine ?? {};
     joints.spine = { ...spine, side: (spine.side ?? 0) + sway - 38 * shift,
@@ -114,7 +107,9 @@ export function createIdleLife({ seed = 0, legLength = .82 } = {}) {
       if (!face.expressions && view.smile) morphs.smile = Math.max(morphs.smile ?? 0, attending * view.smile);
     }
     morphs.blink = Math.max(morphs.blink ?? 0, eye.blink, attending * view.blink);
-    return { pose, breath, shift, sway, attention: view };
+    // Whatever the caller owns goes on last, so nothing above can touch it.
+    const own = mask ? composeChannels(pose, [{ frame: base, weight: mask }]) : pose;
+    return { pose: mixer ? mixer.mix(t, own, layers) : own, breath, shift, sway, attention: view };
   }
   return { sample, setViewer: attention.setViewer, noteInteraction, reset };
 }

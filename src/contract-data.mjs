@@ -488,6 +488,8 @@ export default {
     "root",
     "scale",
     "joints",
+    "armShare",
+    "armOffset",
     "surfaceY",
     "seat",
     "base",
@@ -590,7 +592,13 @@ export default {
       "createClothSim",
       "extractClothColliders",
       "bakeCloth",
-      "createGarmentMotion"
+      "createGarmentMotion",
+      "CHANNEL_REGIONS",
+      "channelRegion",
+      "createChannelMixer",
+      "channelMask",
+      "composeChannels",
+      "createEmotionTimeline"
     ],
     "./node": [
       "parseGLB",
@@ -687,6 +695,16 @@ export default {
     ],
     "./examples/jewellery": [
       "jewellery"
+    ],
+    "./solvers/channel-mixer": [
+      "CHANNEL_REGIONS",
+      "channelRegion",
+      "createChannelMixer",
+      "channelMask",
+      "composeChannels"
+    ],
+    "./solvers/emotion-timeline": [
+      "createEmotionTimeline"
     ]
   },
   "presets": {

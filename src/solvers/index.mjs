@@ -15,6 +15,8 @@ export {
   SOFT_TISSUE_REGIONS, sampleSoftTissue, compressSoftTissue, pressureForIndentation, solveSoftTissue, createTissueMotion,
 } from './soft-tissue.mjs';
 export { HAIR_STRUCTURES, createChainSolver, createHairPhysics, extractHairColliders, extractWornColliders } from './hair-physics.mjs';
+export { CHANNEL_REGIONS, channelRegion, channelMask, composeChannels, createChannelMixer } from './channel-mixer.mjs';
+export { createEmotionTimeline } from './emotion-timeline.mjs';
 export { createIdleLife } from './idle-life.mjs';
 export { createPortraitAttention, sampleEyeLife } from './portrait-attention.mjs';
 export {

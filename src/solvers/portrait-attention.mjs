@@ -1,4 +1,5 @@
 // Body-relative yaw (+left) and pitch (+down), in pose-bridge degrees.
+import { length, sin } from './exact-math.mjs';
 function finite(x) {
   if (!Number.isFinite(x)) throw TypeError('Expected a finite number');
   return x;
@@ -45,7 +46,7 @@ export function sampleEyeLife(t, { seed = 0, blinkRateScale = 1 } = {}) {
   }
   return {
     blink: strength * Math.max(blink(age), second),
-    eyes: { yaw: gaze(6, .82) + .09 * Math.sin(2.7 * t), pitch: gaze(7, .45) + .06 * Math.sin(3.2 * t) },
+    eyes: { yaw: gaze(6, .82) + .09 * sin(2.7 * t), pitch: gaze(7, .45) + .06 * sin(3.2 * t) },
   };
 }
 
@@ -54,19 +55,22 @@ function rest() {
 }
 
 // A viewer change starts a period of stillness. Once settled, look across,
-// hold, look slightly down and away, then return to the idle pose.
-export function createPortraitAttention({ seed = 0 } = {}) {
+// hold, look slightly down and away, then return to the idle pose. With
+// `seekable`, every event is kept and any earlier second can be sampled again.
+export function createPortraitAttention({ seed = 0, seekable = false } = {}) {
   const draw = noise(seed), settle = .8 + .45 * draw(0, 0);
   const interval = 13 + 6 * draw(0, 1);
-  let changed, viewer, release;
+  const rested = { changed: -Infinity, viewer: null, release: null };
+  let past = [rested];
 
   function reset() {
-    changed = -Infinity;
-    viewer = release = null;
+    past = [rested];
   }
-  reset();
 
   function sample(t) {
+    let i = past.length - 1;
+    while (i && finite(t) < past[i].changed) i--;
+    const { changed, viewer, release } = past[i];
     if (finite(t) < changed) throw RangeError('Replay viewer events before sampling earlier times');
     if (release && t < release.end) {
       const w = 1 - ease((t - release.start) / (release.end - release.start));
@@ -98,7 +102,7 @@ export function createPortraitAttention({ seed = 0 } = {}) {
     const gazeYaw = (yaw - eyesOut * (yaw + Math.sign(yaw) * 5)) * weight;
     const gazePitch = (pitch + eyesOut * (7 - pitch)) * weight;
     const eyes = { yaw: clamp(gazeYaw - head.yaw, -32, 32), pitch: clamp(gazePitch - head.pitch, -23, 26) };
-    const close = Math.hypot(yaw, pitch) > 17 ? Math.max(blink(age), blink(age - away)) : 0;
+    const close = length(yaw, pitch) > 17 ? Math.max(blink(age), blink(age - away)) : 0;
     const smile = (.08 + .16 * draw(cycle, 4)) * ease((age - .28) / .7) * (1 - headOut);
     return { phase: age < turn ? 'turn' : age < away ? 'hold' : 'away', weight, head, eyes, blink: close, smile };
   }
@@ -114,11 +118,14 @@ export function createPortraitAttention({ seed = 0 } = {}) {
         next = { yaw, pitch };
       }
     }
+    const last = past.at(-1);
+    if (finite(t) < last.changed) throw RangeError('Replay viewer events in order');
     const from = sample(t);
     // Continuous dragging must not keep restarting a fade at zero speed.
-    if (from.phase !== 'release') release = from.weight ? { start: t, end: t + .58, from } : null;
-    changed = t;
-    viewer = next;
+    const release = from.phase === 'release' ? last.release : from.weight ? { start: t, end: t + .58, from } : null;
+    const state = { changed: t, viewer: next, release };
+    if (seekable) past.push(state);
+    else past = [state];
   }
   return { sample, setViewer, reset };
 }
