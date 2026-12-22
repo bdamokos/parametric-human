@@ -206,7 +206,8 @@ function drapeHull(colliders, frame) {
 // with rest `points` as [x, y, z] in metres. `mobility` (0 to 1 per point,
 // first point pinned) marks how free each point is and `radius` is its
 // thickness against the colliders, capsules { a, b, radius, thin } in the
-// same rest space. `through` lists the colliders the chain ignores. Before
+// same rest space. A collider that rests elsewhere than it was measured gives
+// that end as `hanging`, to a few millimetres. `through` lists the colliders the chain ignores. Before
 // every step the caller writes the pose into `targets`, `turns` (the rotation
 // of the rest shape at each point, xyzw) and `capsules` (ax, ay, az, bx, by,
 // bz per collider), then reads `positions` and `rotations`. `free` flags the
@@ -283,7 +284,8 @@ export function createChainSolver(chains, {
           if (through?.includes(collider) || collider.wrap) return;
           // Worn things meet the hair a lock at a time, not the whole curtain.
           const near = collider.kind ? Math.min(size, sheet) : size;
-          const b = collider.b ?? collider.a, limit = Math.min(finite(collider.radius) + near, toSegment(p, collider.a, b) - 5e-4);
+          const b = collider.b ?? collider.a, hanging = collider.hanging ? toSegment(p, collider.a, collider.hanging) - .004 : Infinity;
+          const limit = Math.min(finite(collider.radius) + near, Math.min(toSegment(p, collider.a, b), hanging) - 5e-4);
           if (limit > 1e-3) {
             pairCollider.push(k);
             pairLimit.push(limit);
@@ -898,6 +900,9 @@ export function extractHairColliders(figure, meshes, options) {
     add('shoulder_' + s, 'clavicle_' + s, neck, shoulder, Math.min(around(ridge, neck, shoulder, .7), .5 * Math.sqrt(length)));
     const elbow = at('lowerarm_' + s);
     add('upperarm_' + s, 'upperarm_' + s, shoulder, elbow, around(points['arm_' + s], shoulder, elbow, .5));
+    // The body is bound with its arms out. Hair is styled with them down.
+    const down = new Vector3(.14 * Math.sign(shoulder.x), -1, 0).setLength(shoulder.distanceTo(elbow)).add(shoulder);
+    if (colliders.at(-1)?.name === 'upperarm_' + s) colliders.at(-1).hanging = down.toArray();
   }
   return [...colliders, ...extractWornColliders(figure, options)];
 }
@@ -1492,7 +1497,7 @@ export function createHairPhysics(figure, {
     // give way to the styled shape on their own.
     const body = colliders.filter(({ bone, kind }) => bone !== 'head' && !kind);
     const through = body.some(({ a, b = a, radius: r }) =>
-      points.some((point, j) => mobility[j] > 1e-3 && toSegment(point, a, b) < r - .015)) ? body : [];
+      points.some((point, j) => mobility[j] > 1e-3 && toSegment(point, a, b) < r - .012)) ? body : [];
     return { points, mobility, radius, through, stiffness: profile.stiffness * finite(stiffness), shape: profile.shape * stiffness,
       bend: profile.bend * finite(bend), damping: profile.damping * finite(damping) };
   });

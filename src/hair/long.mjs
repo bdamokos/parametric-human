@@ -79,13 +79,15 @@ function measure(figure, fit) {
         const dx = x - list[m], dy = y - list[m + 1], dz = z - list[m + 2];
         const d = sqrt(dx * dx + dy * dy + dz * dz);
         if (d >= cell) continue;
-        const w = (1 - d / cell) ** 2;
+        const w = (1 - d / cell) ** 5;
         nearest = min(nearest, d);
         sum += w * (dx * list[m + 3] + dy * list[m + 4] + dz * list[m + 5]);
         total += w;
       }
     }
-    return total ? max(sum / total, nearest - 8) : Infinity;
+    if (!total) return Infinity;
+    const plane = sum / total, beside = sqrt(max(0, nearest * nearest - plane * plane));
+    return plane + max(0, beside - 8);
   }
   // Locks lie close together, so they share the estimates of a grid.
   const grid = 10, known = new Map();
@@ -138,8 +140,8 @@ function measure(figure, fit) {
 function riding(figure, fit) {
   const skin = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);
   const points = restingPositions(figure, skin), { skinIndex, skinWeight } = skin.geometry.attributes, pitch = 16, reach = 44, n = carriers.length;
-  // An arm turns the skin by its joint too far for hair to follow.
-  const slots = figure.skeleton.bones.map(bone => max(0, carriers.indexOf(bone.name.replace(/^upperarm(_half)?_/, 'clavicle_'))));
+  // The arms and shoulder blades slide under the hair.
+  const slots = figure.skeleton.bones.map(bone => max(0, carriers.indexOf(bone.name)));
   const nodes = new Map(), key = (i, j, k) => (i * 512 + j) * 512 + k, p = v();
   for (let i = 0; i < points.length / 3; i++) {
     p.fromArray(points, 3 * i).sub(fit.origin).multiplyScalar(1000);
@@ -199,7 +201,7 @@ const direction = (x, z) => v(x, sqrt(max(0, 1 - x * x - z * z)), z);
 // front or the back of it as `way` is 1 or -1, and straight again where the
 // surface turns away below it. It is as long as a fall to the height `hem`.
 // A `tip` instead ends a short lock at that point in front of the face.
-function strand(body, fit, { root, end, arch = .1, lifts, hem, way = 1, tip, gap, wave }) {
+function strand(body, fit, { root, end, arch = .1, lifts, hem, way = 1, tip, gap = 12, wave }) {
   let [low, high, leave] = lifts;
   // Only a lock that crosses the ear has to stand off the head to clear it.
   const over = smoothstep(abs(end.x), .88, .97);
@@ -431,7 +433,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
   // Lengths that fall to the front of the shoulder and those that fall behind
   // it. The innermost at the front frame the face.
   const ahead = (side, rank) => ({ way: 1, hem: -front * (1 - layered * (.8 - .16 * rank + jitter(.05))) + jitter(12), gap: 12, wave: waved(side * (60 + 10 * rank)) });
-  const behind = (x, cut) => ({ way: -1, hem: drop(x, cut), gap: 14, wave: waved(x) });
+  const behind = (x, cut) => ({ way: -1, hem: drop(x, cut), gap: wave ? 16 : 14, wave: waved(x) });
   const top = { width: 17, thickness: 4 }, lower = { width: 19, thickness: 4.6 };
   // No head of hair is mirrored. One side sits a little fuller.
   const fuller = random() < .5 ? -1 : 1, full = side => 1 + .07 * fuller * side;
@@ -497,7 +499,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
     // A few shorter locks grow under the comb. Keep them close to
     // the skin and turn them down with the fall at the temples.
     if (!fringe) for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
-      const angle = part + side * (.36 + .14 * i + jitter(.06)), on = angle + side * (.24 + jitter(.07));
+      const angle = part + side * (1 - .6 * side * part) * (.36 + .14 * i + jitter(.06)), on = angle + side * (.24 + jitter(.07));
       const high = hairlineHeight(angle) + .015 + .03 * random(), low = high - .23 - .13 * smoothstep(abs(angle), .3, .9);
       const at = (a, h) => v(sin(a), 0, cos(a)).multiplyScalar(sqrt(1 - h * h)).setY(h);
       locks.push({ width: 4 + jitter(1), thickness: 1, key: 'hairline', scalp: true, wispy: true, core: false, steps: 10, spread: .35,
@@ -519,7 +521,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
       const root = v(sin(start), height + .22 * sweep, -cos(start)).normalize(), end = v(sin(turn), -.14, -cos(turn));
       const fall = rank < 4.7 ? ahead(side, rank)
         : behind((tier ? 112 : 118) * sin(min(abs(turn), PI / 2)) * side + jitter(4), tier ? 0 : layered * .2 * random());
-      fall.gap = gap;
+      fall.gap = gap + (wave ? 3 : 0);
       if (tier) fall.hem -= 8;
       locks.push({ ...sized(lower, side), tucked: tied && !tier && j > 0 && j < count - 1, facing: tied && !tier && (j === 0 || j === count - 1) ? side : 0,
         spread: tied && !tier ? .49 : .25, key: (tier ? 'under' : rank < 4.7 ? 'front' : 'mid') + Math.round(1.4 * s),

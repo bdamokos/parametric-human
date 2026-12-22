@@ -230,7 +230,7 @@ export function restingPositions(figure, mesh) {
 
 // The joints that carry hair where it lies on the body. A weight rule returns
 // the share of the first, or a share for each. The head keeps the rest.
-export const carriers = ['spine_03', 'clavicle_l', 'clavicle_r', 'neck_01'];
+export const carriers = ['spine_03', 'neck_01'];
 
 // Millimetres in the head frame become metres in the head socket, or, with a
 // weight rule, a skin shared between the head and the carriers. `normals` and
@@ -248,16 +248,9 @@ export function geometry({ positions, triangles, colors, uv, bind, normals, stra
         indices.push(head, back, 0, 0);
         weights.push(1 - w, w, 0, 0);
       } else {
-        // Three carriers beside the head. The others give way to the spine.
-        let a = 1, b = 2, rest = 0;
-        for (let k = 0; k < w.length; k++) {
-          rest += w[k];
-          if (k && w[k] > w[a]) [a, b] = [k, a];
-          else if (k > 1 && w[k] > w[b]) b = k;
-        }
-        rest -= w[a] + w[b];
-        indices.push(head, back, w[a] ? bones[a] : 0, w[b] ? bones[b] : 0);
-        weights.push(1 - rest - w[a] - w[b], rest, w[a], w[b]);
+        const [spine, neck] = w;
+        indices.push(head, back, neck ? bones[1] : 0, 0);
+        weights.push(1 - spine - neck, spine, neck, 0);
       }
     }
     p.multiplyScalar(.001);
