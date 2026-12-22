@@ -68,9 +68,10 @@ export function writeVRM(rig, { meta, expressions = {}, extend, clips, ...option
   return writeGLB({ ...rig, pose, weights: {} }, { ...options, extend(gltf, where) {
     const world = worldPose(rig.joints, pose), at = name => new Vector3().setFromMatrixPosition(world[index.get(name)]);
     const humanBones = Object.fromEntries(Object.entries(vrmBones).filter(([ours]) => index.has(ours)).map(([ours, theirs]) => [theirs, { node: index.get(ours) }]));
-    // The shoulder cap, hips and knees follow their limb half way.
-    for (const { name, follows } of rig.joints) {
-      if (follows && index.has(follows.joint)) (gltf.nodes[index.get(name)].extensions ??= {}).VRMC_node_constraint = { specVersion: '1.0', constraint: { rotation: { source: index.get(follows.joint), weight: follows.share } } };
+    // The shoulder cap, hips and knees follow their limb half way. The twist
+    // joints hang on the limb itself and turn with it.
+    for (const { name, parent, follows } of rig.joints) {
+      if (follows && index.has(follows.joint) && parent !== index.get(follows.joint)) (gltf.nodes[index.get(name)].extensions ??= {}).VRMC_node_constraint = { specVersion: '1.0', constraint: { rotation: { source: index.get(follows.joint), weight: follows.share } } };
     }
     const express = (weights, extra) => {
       const morphTargetBinds = where.morphNodes.flatMap(({ node, names }) => names.flatMap((name, k) => (weights[name] ? [{ node, index: k, weight: weights[name] }] : [])));

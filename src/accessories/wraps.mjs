@@ -563,7 +563,7 @@ function gathers(random, depths) {
 // shoulders, which lift with the arms, and on bare skin, which stretches.
 const bareSkin = surfaces => surfaces.every(({ material }) => material === skin);
 const stiff = surfaces => surfaces.some(({ material }) => material === 'Garment_outerwear');
-const room = (surfaces, count, gap) => i => gap + (bareSkin(surfaces) ? 5 : 0) + (stiff(surfaces) ? 9 : 4) * smoothstep(abs(sin(tau * i / count)), .25, .7);
+const room = (surfaces, count, gap) => i => gap + (bareSkin(surfaces) ? 5 : 0) + (stiff(surfaces) ? 13 : 4) * smoothstep(abs(sin(tau * i / count)), .25, .7);
 
 // The height where the throat turns into the underside of the chin.
 function chinHeight(surfaces) {
@@ -638,7 +638,7 @@ function knitScarf(context) {
       const creased = folds.reduce((sum, [place, width, height, slope, wave]) =>
         sum + height * lerp(.25, 1, smoothstep(t, 0, .16)) * lerp(1, .3, smoothstep(t, .16, .95)) * Math.exp(-(((u - place - slope * t * 2 - .05 * sin(5 * t + wave)) / (width * (1 + .9 * t))) ** 2)), 0);
       const curl = 4.5 * smoothstep(abs(u), .72, 1) * smoothstep(t, .35, 1) * (u * side > 0 ? 1 : .35);
-      return lerp(row[j], row[j + 1], x - j) + (bareSkin(surfaces) ? 12 : 7) + half + creased + curl;
+      return lerp(row[j], row[j + 1], x - j) + (bareSkin(surfaces) ? 12 : stiff(surfaces) ? 11 : 7) + half + creased + curl;
     };
     const at = (i, j) => {
       const t = i / (rows - 1), front = j <= across, u = front ? 2 * j / across - 1 : 3 - 2 * j / across;

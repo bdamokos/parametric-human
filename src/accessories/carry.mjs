@@ -993,10 +993,14 @@ const rounded = (half, radius, length) => s => {
   return left >= radius ? half : half - radius + Math.sqrt(Math.max(0, radius ** 2 - (radius - left) ** 2));
 };
 
+// A point inside the shoulder below its crest, `share` of the way from the neck
+// to the arm. The collarbone starts at the front of the chest, so step back.
+const crestOf = (body, side, share) => body.joint('clavicle_' + side).addScaledVector(body.front, -.055).lerp(body.joint('upperarm_' + side), share);
+
 // A strap worn across the body, from the ring at the front end of the bag over
 // the opposite shoulder and down the back to the other ring.
 function sling(body, map, { side, matrix, ring: [x, y, z], strap, ...shape }) {
-  const other = side > 0 ? 'r' : 'l', top = body.joint('clavicle_' + other).lerp(body.joint('upperarm_' + other), .34);
+  const other = side > 0 ? 'r' : 'l', top = crestOf(body, other, .34);
   const ends = [-side, side].map(k => point(k * x, y, z).applyMatrix4(matrix));
   const shoulder = map.locate(top), crest = map.point(shoulder[0], shoulder[1]);
   // Half-way round, in front and behind.
@@ -1293,7 +1297,7 @@ function backpack({ color = '#2c2d30', finish, solid, strap }) {
       const lean = (side, up, ahead) => onto(arm.clone().addScaledVector(body.left, k * side).addScaledVector(body.up, up).addScaledVector(body.front, ahead));
       // Over the shoulder, in front of the armpit and back under the arm. Across
       // the panel, x runs to the wearer's right.
-      const path = trace(map, [point(-k * 52, -14, 4).applyMatrix4(matrix), onto(body.joint('clavicle_' + name).lerp(arm, body.raised[name] ? .3 : .44)),
+      const path = trace(map, [point(-k * 52, -14, 4).applyMatrix4(matrix), onto(crestOf(body, name, body.raised[name] ? .3 : .44)),
         lean(-.078, -.11, .09), lean(-.02, -.235, .02), point(-k * (w / 2 - 18), -h + 64, back + 4).applyMatrix4(matrix)], { count: 100, pull: 24, guides: [3] });
       const length = lengthOf(path), end = s => Math.max(0, (s - .62) / .38) ** 1.5;
       // A raised shoulder squeezes the padding against the neck.
