@@ -19,7 +19,7 @@ npm ci
 export MPFB_ASSETS_DIR=/path/to/system-assets
 npm run build:bases
 npm run verify:bases
-HUMAN_BASES=build npm test
+npm run test:all -- --bases build
 ```
 
 For an untextured build, skip the asset download and use `npm run build:bases -- --quality low`.
@@ -174,11 +174,7 @@ human.setPose({ ...frame.pose, pupilSize: .45 });
 
 ## Verification
 
-Run `npm test` without generated models, or use both bases for the [extended checks](docs/building.md#verification).
-
-```bash
-HUMAN_BASES=build HUMAN_SWEEP=1 npm test
-```
+`npm test` takes under a minute and needs no generated models. `npm run test:changed -- --bases build` runs what your edit can break. [Testing](docs/testing.md) explains the full run.
 
 ## Limits
 
