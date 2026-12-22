@@ -1,0 +1,309 @@
+// Lay a hand on a surface: move the wrist and bend the digits within their
+// limits until the asked patches meet the asked points, the other digits lie
+// down or stay above, and nothing sinks in. The surface comes from
+// worn-surface.mjs. Metres at the size of the base, in the surface's space.
+import { Quaternion, Vector3 } from 'three';
+import { DIGITS } from '../shared/hand-model.mjs';
+import { closest, bary, found, nearest } from '../shared/worn-surface.mjs';
+import { contacts, crossCores, motion, patch, patchNormal, patchPoint, poseSkin, press } from './hand-contact.mjs';
+
+const DEG = Math.PI / 180;
+// Standard deviations: joints in degrees, the wrist in metres and degrees.
+const give = { spread: 5, mcp: 12, pip: 12, dip: 10, cup: 7, abduct: 10, flex: 10, roll: 12, ip: 12 };
+const SHIFT = .1; // one unit of a wrist variable is 0.1 m
+const lead = 6;
+
+const chainsOf = skin => skin.chains ??= skin.model.hinges.map((_, i) => {
+  const chain = [];
+  for (let k = i; k >= 0; k = skin.model.hinges[k].parent) chain.push(k);
+  return chain;
+});
+
+// Which vertices of the hand can meet a surface, thinned to a few millimetres.
+function samples(skin) {
+  return skin.touching ??= Array.from({ length: skin.count }, (_, i) => i).filter(i => {
+    const back = skin.region[i] === DIGITS.length && skin.rest[3 * i] * skin.model.palm.along.x + skin.rest[3 * i + 1] * skin.model.palm.along.y + skin.rest[3 * i + 2] * skin.model.palm.along.z < -.03;
+    return !back;
+  });
+}
+
+const p = new Vector3(), n = new Vector3(), a = new Vector3(), b = new Vector3(), c = new Vector3();
+
+// Every place where hand and surface are closer than `reach`, both ways round.
+// visit(kind, gap, normal, point, hand) with the normal pointing out of the
+// surface and `hand` as [vertex, weight] pairs.
+export function meet(skin, parts, at, reach, visit, { hidden = false } = {}) {
+  const P = skin.posed, { q, p: o } = at, box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  const W = skin.placed ??= new Float64Array(3 * skin.count);
+  for (let i = 0; i < skin.count; i++) {
+    p.fromArray(P, 3 * i).applyQuaternion(q).add(o).toArray(W, 3 * i);
+    for (let k = 0; k < 3; k++) {
+      box[k] = Math.min(box[k], W[3 * i + k]);
+      box[3 + k] = Math.max(box[3 + k], W[3 * i + k]);
+    }
+  }
+  const list = samples(skin);
+  for (const part of parts) {
+    if (part.kind === 'hair') continue;
+    const B = part.box ??= bounds(part), far = reach + .012;
+    if ([0, 1, 2].some(k => B[k] - far > box[3 + k] || box[k] - far > B[3 + k])) continue;
+    for (const i of list) {
+      const x = W[3 * i], y = W[3 * i + 1], z = W[3 * i + 2];
+      if (x < B[0] - far || y < B[1] - far || z < B[2] - far || x > B[3] + far || y > B[4] + far || z > B[5] + far) continue;
+      if (!nearest(part, x, y, z, Math.max(reach, part.kind === 'hard' ? .006 : .014))) continue;
+      if (found.gap >= reach) continue;
+      n.set(found.nx, found.ny, found.nz);
+      visit(part, found.gap, n, p.set(x, y, z), [[i, 1]]);
+    }
+    if (hidden) continue;
+    // Points of the surface inside the hand: a rim, an ear, a nose.
+    surfaceInHand(skin, W, part, box, Math.min(reach, .003), visit);
+  }
+}
+
+function bounds({ vertices, points }) {
+  const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (const i of vertices) for (let k = 0; k < 3; k++) {
+    box[k] = Math.min(box[k], points[3 * i + k]);
+    box[3 + k] = Math.max(box[3 + k], points[3 * i + k]);
+  }
+  return box;
+}
+
+function surfaceInHand(skin, W, part, box, reach, visit) {
+  const { points } = part, { surfaces, fans, faces } = skin;
+  let boxes = null;
+  for (const v of part.vertices) {
+    const x = points[3 * v], y = points[3 * v + 1], z = points[3 * v + 2];
+    if (x < box[0] - reach || y < box[1] - reach || z < box[2] - reach || x > box[3] + reach || y > box[4] + reach || z > box[5] + reach) continue;
+    boxes ??= surfaces.flatMap(({ chunks }) => chunks.map(chunk => {
+      const e = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+      for (const i of chunk) for (let k = 0; k < 3; k++) {
+        e[k] = Math.min(e[k], W[3 * i + k]);
+        e[3 + k] = Math.max(e[3 + k], W[3 * i + k]);
+      }
+      return { chunk, e };
+    }));
+    let best = .008 ** 2, near = -1;
+    for (const { chunk, e } of boxes) {
+      const ex = Math.max(e[0] - x, x - e[3], 0), ey = Math.max(e[1] - y, y - e[4], 0), ez = Math.max(e[2] - z, z - e[5], 0);
+      if (ex * ex + ey * ey + ez * ez >= best) continue;
+      for (const i of chunk) {
+        const d = (W[3 * i] - x) ** 2 + (W[3 * i + 1] - y) ** 2 + (W[3 * i + 2] - z) ** 2;
+        if (d < best) { best = d; near = i; }
+      }
+    }
+    if (near < 0) continue;
+    let least = Infinity, own = -1, s = 0, t = 0, r = 0;
+    n.set(0, 0, 0);
+    for (const f of skin.rings[near] ?? fans[near]) {
+      const [i, j, k] = faces[f];
+      closest(W, i, j, k, x, y, z);
+      const [bs, bt, br] = bary;
+      const d = (bs * W[3 * i] + bt * W[3 * j] + br * W[3 * k] - x) ** 2 + (bs * W[3 * i + 1] + bt * W[3 * j + 1] + br * W[3 * k + 1] - y) ** 2 + (bs * W[3 * i + 2] + bt * W[3 * j + 2] + br * W[3 * k + 2] - z) ** 2;
+      if (d > least + 1e-13) continue;
+      a.fromArray(W, 3 * i);
+      b.fromArray(W, 3 * j).sub(a).cross(c.fromArray(W, 3 * k).sub(a)).normalize();
+      if (d < least - 1e-13) { least = d; own = f; s = bs; t = bt; r = br; n.copy(b); } else n.add(b);
+    }
+    if (own < 0) continue;
+    const [i, j, k] = faces[own];
+    c.set(s * W[3 * i] + t * W[3 * j] + r * W[3 * k], s * W[3 * i + 1] + t * W[3 * j + 1] + r * W[3 * k + 1], s * W[3 * i + 2] + t * W[3 * j + 2] + r * W[3 * k + 2]);
+    n.normalize();
+    const height = (x - c.x) * n.x + (y - c.y) * n.y + (z - c.z) * n.z, gap = height < 0 ? -Math.sqrt(least) : Math.sqrt(least);
+    if (gap >= reach) continue;
+    // Seen from the surface, the hand moves against its own normal.
+    visit(part, gap, n.negate(), p.copy(c), [[i, s], [j, t], [k, r]]);
+  }
+}
+
+// Deepest sink per kind of surface, and where on the hand.
+export function sink(skin, parts, at) {
+  const worst = { depth: 0, part: null, vertex: -1 };
+  meet(skin, parts, at, 0, (part, gap, _n, _p, hand) => {
+    if (-gap > worst.depth) Object.assign(worst, { depth: -gap, part, vertex: hand[0][0] });
+  });
+  return worst;
+}
+
+// goals: { patch, point, normal, gap, weight, slide, face } bring a patch of
+//   the hand to a point. `slide` near 0 lets it wander along the surface.
+// lie: patches that settle on whatever is under them, with a weight each.
+// allow(vertex, part): how far a point of the hand may sink in, in metres.
+export function settle(skin, parts, state, wish, goals, { lie = [], allow = () => .0003, steps = 14, loose = 1, wrist = { shift: .012, turn: 9 }, stride = .06, reach = .006 } = {}) {
+  const { model } = skin, { angles, hinges } = model, chains = chainsOf(skin), m = lead + angles.length;
+  const values = Float64Array.from(state.values), at = { p: state.p.clone(), q: state.q.clone() };
+  const A = new Float64Array(m * m), B = new Float64Array(m), row = new Float64Array(m), J = new Float64Array(3 * angles.length);
+  const x = new Float64Array(m), low = new Float64Array(m), high = new Float64Array(m), next = new Float64Array(angles.length);
+  const local = new Vector3(), arm = new Vector3(), turn = new Quaternion(), pa = new Vector3(), na = new Vector3(), e = new Vector3();
+  const add = (error, w) => {
+    for (let i = 0; i < m; i++) if (row[i]) {
+      B[i] += w * row[i] * error;
+      for (let j = 0; j <= i; j++) if (row[j]) A[i * m + j] += w * row[i] * row[j];
+    }
+  };
+  // The change along `normal` of a point of the hand per variable.
+  function along(normal, hand, line, point) {
+    J.fill(0);
+    let rx = 0, ry = 0, rz = 0;
+    for (const [i, w] of hand) {
+      motion(skin, chains, i, w, J);
+      rx += w * skin.posed[3 * i]; ry += w * skin.posed[3 * i + 1]; rz += w * skin.posed[3 * i + 2];
+    }
+    arm.set(rx, ry, rz).applyQuaternion(at.q);
+    point?.copy(arm).add(at.p);
+    line[0] = SHIFT * normal.x; line[1] = SHIFT * normal.y; line[2] = SHIFT * normal.z;
+    arm.cross(normal);
+    line[3] = arm.x; line[4] = arm.y; line[5] = arm.z;
+    local.copy(normal).applyQuaternion(turn.copy(at.q).conjugate());
+    for (let j = 0; j < angles.length; j++) line[lead + j] = J[3 * j] * local.x + J[3 * j + 1] * local.y + J[3 * j + 2] * local.z;
+    return line;
+  }
+  const past = () => {
+    let deep = 0;
+    meet(skin, parts, at, 0, (part, gap, _n, _p, hand) => { deep = Math.max(deep, -gap - allow(hand[0][0], part)); });
+    contacts(skin, 0, (i, face, u, v, w, nx, ny, nz, gap) => { deep = Math.max(deep, -gap - .0006); }, { palm: false });
+    return deep;
+  };
+  poseSkin(skin, values);
+  let depth = past(), pull = 0;
+  for (let step = 0; step < steps; step++) {
+    A.fill(0);
+    B.fill(0);
+    // Stay close to the wished hand and wrist.
+    angles.forEach((angle, i) => {
+      const w = 1 / (loose * give[angle.control] * DEG) ** 2, k = lead + i;
+      A[k * m + k] += w + 4;
+      B[k] += w * (wish.values[i] - values[i]);
+    });
+    e.copy(wish.p).sub(at.p);
+    turn.copy(at.q).conjugate().premultiply(wish.q);
+    if (turn.w < 0) turn.set(-turn.x, -turn.y, -turn.z, -turn.w);
+    const angle = 2 * Math.acos(Math.min(1, turn.w)), s = angle > 1e-6 ? angle / Math.sin(angle / 2) : 2;
+    const off = [e.x / SHIFT, e.y / SHIFT, e.z / SHIFT, s * turn.x, s * turn.y, s * turn.z];
+    off.forEach((error, k) => {
+      const w = k < 3 ? (SHIFT / wrist.shift) ** 2 : 1 / (wrist.turn * DEG) ** 2;
+      A[k * m + k] += w;
+      B[k] += w * error;
+    });
+    const target = (own, point, normal, gap, w, slide, face) => {
+      patchPoint(skin, own, pa);
+      patchNormal(skin, own, na).applyQuaternion(at.q);
+      const hand = own.ids.map((i, k) => [i, own.weight[k]]), here = new Vector3();
+      along(normal, hand, row, here);
+      e.copy(point).addScaledVector(normal, gap).sub(here);
+      const straight = e.dot(normal);
+      add(straight, w);
+      if (slide) {
+        const u = new Vector3(Math.abs(normal.x) < .8 ? 1 : 0, Math.abs(normal.x) < .8 ? 0 : 1, 0).cross(normal).normalize();
+        for (const side of [u, u.clone().cross(normal)]) {
+          along(side, hand, row);
+          add(e.dot(side), w * slide * slide);
+        }
+      }
+      if (!face) return;
+      // Turn the patch to face the surface.
+      const cross = na.clone().cross(normal).negate(), size = cross.length(), wide = Math.atan2(size, -na.dot(normal));
+      if (size < 1e-6) return;
+      cross.divideScalar(size);
+      row.fill(0);
+      row[3] = cross.x; row[4] = cross.y; row[5] = cross.z;
+      const inHand = cross.applyQuaternion(turn.copy(at.q).conjugate()), link = skin.link[own.ids.find(i => skin.link[i] >= 0) ?? own.ids[0]];
+      if (link >= 0) for (const h of chains[link]) for (const { index, line } of hinges[h].controls) row[lead + index] += line.dot(inHand);
+      add(Math.min(wide, .5), face / (10 * DEG) ** 2);
+    };
+    for (const goal of goals) target(goal.own ??= patch(skin, goal.patch), goal.point, goal.normal, goal.gap ?? 0, (goal.weight ?? 1) / .0008 ** 2, goal.slide ?? .5, goal.face ?? .3);
+    for (const item of lie) {
+      const own = item.own ??= patch(skin, item.patch);
+      patchPoint(skin, own, pa).applyQuaternion(at.q).add(at.p);
+      let best = null;
+      for (const part of parts) if (part.kind === 'skin' || part.kind === 'cloth') if (nearest(part, pa.x, pa.y, pa.z, .03) && (!best || found.gap < best.gap)) best = { gap: found.gap, point: new Vector3(found.x, found.y, found.z), normal: new Vector3(found.nx, found.ny, found.nz) };
+      if (best) target(own, best.point, best.normal, 0, (item.weight ?? 1) / .004 ** 2, 0, item.face ?? .15);
+    }
+    const near = [];
+    const gather = (reach, from) => {
+      meet(skin, parts, at, reach, (part, gap, normal, point, hand) => {
+        const line = along(normal, hand, new Float64Array(m));
+        let travelled = 0;
+        if (from) for (let j = 0; j < m; j++) travelled += line[j] * from[j];
+        near.push({ line, need: Math.min(-allow(hand[0][0], part) - gap, .004) + travelled });
+      });
+    };
+    gather(reach);
+    contacts(skin, .004, (i, face, u, v, w, nx, ny, nz, gap) => {
+      J.fill(0);
+      motion(skin, chains, i, 1, J);
+      const [f, g, h] = skin.faces[face], line = new Float64Array(m);
+      motion(skin, chains, f, -u, J);
+      motion(skin, chains, g, -v, J);
+      motion(skin, chains, h, -w, J);
+      for (let j = 0; j < angles.length; j++) line[lead + j] = J[3 * j] * nx + J[3 * j + 1] * ny + J[3 * j + 2] * nz;
+      near.push({ line, need: Math.min(-.0002 - gap, .003) });
+    }, { palm: false });
+    crossCores(skin, .008, (i, s, j, t, normal, gap) => {
+      const line = new Float64Array(m);
+      for (const [end, point, sense] of [[i, s, 1], [j, t, -1]]) for (const h of chains[end]) {
+        const lever = pa.copy(point).sub(hinges[h].p).cross(normal);
+        for (const { index, line: way } of hinges[h].controls) line[lead + index] += sense * way.dot(lever);
+      }
+      near.push({ line, need: Math.min(-gap, .003) });
+    });
+    for (let i = 0; i < m; i++) {
+      low[i] = -stride;
+      high[i] = stride;
+      if (i >= lead) {
+        low[i] = Math.max(low[i], angles[i - lead].low - values[i - lead]);
+        high[i] = Math.min(high[i], angles[i - lead].high - values[i - lead]);
+      }
+    }
+    const old = { p: at.p.clone(), q: at.q.clone() };
+    let reached = Infinity;
+    for (let trial = 0, scale = 1; trial < 6; trial++) {
+      press(A, B, near, low, high, x);
+      if (trial > 2) scale *= .5;
+      at.p.set(old.p.x + scale * SHIFT * x[0], old.p.y + scale * SHIFT * x[1], old.p.z + scale * SHIFT * x[2]);
+      const l = Math.hypot(x[3], x[4], x[5]);
+      at.q.copy(old.q);
+      if (l > 1e-12) at.q.premultiply(turn.setFromAxisAngle(a.set(x[3] / l, x[4] / l, x[5] / l), scale * l)).normalize();
+      for (let i = 0; i < angles.length; i++) next[i] = values[i] + scale * x[lead + i];
+      poseSkin(skin, next);
+      reached = past();
+      if (reached <= Math.max(depth, .0002)) break;
+      if (trial < 2) {
+        // The rows belong to the pose before the step. Look again at its end.
+        const end = { p: at.p.clone(), q: at.q.clone() }, far = Float64Array.from(x);
+        const seen = [];
+        meet(skin, parts, end, .0005, (part, gap, normal, point, hand) => seen.push([part, gap, normal.clone(), hand]));
+        at.p.copy(old.p);
+        at.q.copy(old.q);
+        poseSkin(skin, values);
+        for (const [part, gap, normal, hand] of seen) {
+          const line = along(normal, hand, new Float64Array(m));
+          let travelled = 0;
+          for (let j = 0; j < m; j++) travelled += line[j] * far[j];
+          near.push({ line, need: Math.min(-allow(hand[0][0], part) - gap, .004) + travelled });
+        }
+      }
+    }
+    if (reached > Math.max(depth, .0002)) {
+      at.p.copy(old.p);
+      at.q.copy(old.q);
+      break;
+    }
+    depth = reached;
+    pull = 0;
+    for (let i = 0; i < m; i++) pull = Math.max(pull, Math.abs(x[i]));
+    values.set(next);
+    if (pull < 4e-4) break;
+  }
+  poseSkin(skin, values);
+  return { values, p: at.p, q: at.q, depth };
+}
+
+// Signed distance from a patch of the posed hand to the surface under it.
+export function clearanceOf(skin, parts, at, name) {
+  const own = patch(skin, name), point = patchPoint(skin, own, new Vector3()).applyQuaternion(at.q).add(at.p);
+  let best = null;
+  for (const part of parts) if (part.kind !== 'hair' && nearest(part, point.x, point.y, point.z, .03) && (!best || found.gap < best.gap)) best = { gap: found.gap, kind: part.kind };
+  return best;
+}
