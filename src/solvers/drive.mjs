@@ -132,8 +132,8 @@ export function planDrive({ vehicle: given, route, startYaw, finalYaw, start, go
   if (!(speed >= .1 && speed <= 5)) throw RangeError('Expected a speed from 0.1 to 5 m/s');
   if (!(steadiness >= 0 && steadiness <= 4)) throw RangeError('Expected a steadiness from 0, no corrections at all, to 4');
   for (const [name, value] of Object.entries({ begin, end })) if (!['resting', 'holding'].includes(value)) throw RangeError(`Expected ${name} to be resting or holding`);
-  // Arms have an easy time with a bar up to this angle.
-  const easy = Math.max(1.12 * tightest, base / Math.tan(58 * degree)), radius = turnRadius ?? (base ? easy : .5), pivots = !base, cruise = Math.min(speed, machine.top);
+  // Both hands keep hold of a bar up to about this angle.
+  const easy = Math.max(1.12 * tightest, base / Math.tan(37 * degree)), radius = turnRadius ?? (base ? easy : .5), pivots = !base, cruise = Math.min(speed, machine.top);
   if (!(radius >= (base ? tightest - 1e-9 : 0))) throw RangeError(`${aid.label} cannot turn tighter than ${tightest.toFixed(2)} m`);
   const ground = surface && readGround(surface), first = begin === 'resting' ? REACH.first + REACH.take + REACH.before : REACH.rest;
   const motion = (pieces, from) => planMotion({ pieces: overRamps(pieces, from, ground, cruise), begin: from, machine, cruise, seed, steadiness, start: first + MACHINE.delay });
@@ -164,11 +164,14 @@ export function planDrive({ vehicle: given, route, startYaw, finalYaw, start, go
     const goals = [goal].flat();
     if (!start || ![start, ...goals].every(p => p && [p.x, p.z, p.yaw].every(Number.isFinite))) throw TypeError('Expected a route, or a start and a goal with x, z and yaw');
     from = { x: start.x, z: start.z, yaw: start.yaw };
-    way = findWay({ start: from, goals, radius: Math.max(radius, .2), pivots, reverse, sweep, free, ...search, accept(pieces, ask) {
+    const find = radius => findWay({ start: from, goals, radius: Math.max(radius, .2), pivots, reverse, sweep, free, ...search, accept(pieces, ask) {
       if (!pieces.length) return null;
       const m = motion(pieces, from);
       return m.miss < 1e-3 && (!free || fits(m, ask)) ? m : null;
     } });
+    // Where easy bends do not fit, turn the bar nearly to its stops.
+    const tight = base && turnRadius === undefined && 1.05 * tightest;
+    try { way = find(radius); } catch (error) { if (!tight || tight >= radius || error.reason === 'start' || error.reason === 'goal') throw error; way = find(tight); }
     driven = way.accepted;
   }
   const plan = { vehicle, aid, ground, start: from, motion: driven, roles, asked: way?.asked ?? 0, goal: way?.goal ?? null, reversals: 0, ...rollWheels(vehicle, driven, ground) };
@@ -207,7 +210,7 @@ function pressAt(presses, t) {
 // the control before the hand goes there, and over a shoulder to reverse. The
 // eyes jump, and `yaw` and `pitch` are where head and trunk follow them to.
 function planLook({ motion, holds, presses, duration, aid }, seed) {
-  const { marks, at } = motion, points = [], reversing = marks.filter(m => m.way < 0).map(m => ({ from: m.from - DRIVER.look + .1, to: m.to - .3, right: m.turn >= 0 })), place = (p, ahead, y) => ({ x: p.x - ahead * Math.sin(p.yaw), y, z: p.z + ahead * Math.cos(p.yaw) });
+  const { marks, at } = motion, points = [], reversing = marks.filter(m => m.way < 0).map(m => { const halt = motion.stops.findLast(s => s.to <= m.from + .01); return { from: Math.max(halt ? halt.from - .15 : 0, m.from - DRIVER.look - (aid.tiller ? .7 : -.1)), to: m.to - .3, right: m.turn >= 0 }; }), place = (p, ahead, y) => ({ x: p.x - ahead * Math.sin(p.yaw), y, z: p.z + ahead * Math.cos(p.yaw) });
   // Pieces that are driven backwards after each other are one look round.
   for (let i = reversing.length - 1; i > 0; i--) if (reversing[i].from < reversing[i - 1].to + .5) { const { to } = reversing.splice(i, 1)[0]; reversing[i - 1].to = to; }
   const back = t => reversing.find(r => t >= r.from && t < r.to), [cx, cy, cz] = aid.joystick ? aid.joystick.at : [0, aid.tiller.grips.y, aid.tiller.grips.z];

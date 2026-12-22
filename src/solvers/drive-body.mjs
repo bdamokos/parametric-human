@@ -3,7 +3,7 @@
 // goes. Metres, seconds, radians, degrees in pose entries. Method: docs/driving.md.
 import { Quaternion, Vector3 } from 'three';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
-import { gripBar, gripStick, handTurn } from './control-grip.mjs';
+import { SWIVEL, gripBar, gripStick, handTurn } from './control-grip.mjs';
 import { readVehicle, sampleDrive } from './drive.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { handSkin, patch, patchPoint, poseSkin } from './hand-contact.mjs';
@@ -19,7 +19,10 @@ const at = b => b.getWorldPosition(new Vector3());
 // and the most that it can.
 const REACH = { easy: .9, most: .985 };
 // The palm turns back on the grip as the bar comes round, by half as much.
-const SWIVEL = 20 * degree;
+const swivelFor = (k, tiller) => k * clamp(-.5 * k * tiller, 0, SWIVEL * degree);
+// So much further than asked a hand has to be able to follow the bar, because
+// the trunk sways and turns to look.
+const SPARE = 3 * degree;
 // Trunk and head on the way round, in degrees.
 const TURN = { trunk: 30, head: 66 };
 
@@ -41,13 +44,13 @@ export function fitDriver(human, { aid, roles }, { slouch = .35, back = 8, forwa
       own.grip = gripStick(skin, joystick, grip, scale);
       // A knob is round, so the whole hand may stand at any angle to it.
       own.hold = (control, yaw = own.yaw ?? 0) => {
-        const c = Math.cos(yaw), s = Math.sin(yaw), g = own.grip.at({ forward: control.forward * c - control.right * s, right: control.forward * s + control.right * c }), q = rotation(Y, -yaw);
+        const c = Math.cos(yaw), s = Math.sin(yaw), g = own.grip.at({ forward: control.forward * c + control.right * s, right: control.right * c - control.forward * s }), q = rotation(Y, -yaw);
         return { position: g.position.applyQuaternion(q).add(new Vector3(...joystick.at)), turn: q.multiply(g.turn), values: g.values };
       };
     } else {
       const { x, y, z } = tiller.grips, { lever } = tiller, middle = new Vector3(k * x, y, z), axle = new Vector3(...tiller.at), axis = new Vector3(0, Math.cos(tiller.rake * degree), -Math.sin(tiller.rake * degree));
       own.grip = gripBar(skin, tiller.grips, lever && { pivot: [k * (lever.at[0] - x), lever.at[1] - y, lever.at[2] - z], pad: [k * (lever.at[0] + lever.pad[0] - x), lever.at[1] + lever.pad[1] - y, lever.at[2] + lever.pad[2] - z], turn: lever.turn }, scale);
-      own.hold = (control, swivel = own.swivel?.(control.tiller) ?? -clamp(.5 * control.tiller, -SWIVEL, SWIVEL)) => {
+      own.hold = (control, swivel = own.swivel?.(control.tiller) ?? swivelFor(k, control.tiller)) => {
         const g = own.grip.at(control, swivel), q = rotation(axis, -control.tiller);
         return { position: g.position.add(middle).sub(axle).applyQuaternion(q).add(axle), turn: q.multiply(g.turn), values: g.values };
       };
@@ -80,15 +83,19 @@ function easeWrists(driver) {
     const costs = angles.map(a => tilts.reduce((sum, c) => sum + effort(side, c, a), 0) + a * a);
     hands[side].yaw = angles[costs.indexOf(Math.min(...costs))];
   } else {
-    const n = 24, most = aid.tiller.turn * degree, angles = Array.from({ length: 9 }, (_, i) => (i / 4 - 1) * SWIVEL), [found, near] = [0, 1].map(() => Object.fromEntries(active.map(([side]) => [side, []])));
+    const n = 24, most = aid.tiller.turn * degree, angles = Array.from({ length: 9 }, (_, i) => i / 8 * SWIVEL * degree), [found, near] = [0, 1].map(() => Object.fromEntries(active.map(([side]) => [side, []])));
     for (let i = 0; i <= n; i++) {
-      const tiller = most * (2 * i / n - 1), wish = -clamp(.5 * tiller, -SWIVEL, SWIVEL);
+      const tiller = most * (2 * i / n - 1);
       human.setPose(driverPose(driver, { control: { tiller }, held: none }));
-      for (const [side] of active) { const costs = angles.map(a => effort(side, { tiller, lever: 0 }, a) + .3 * (a - wish) ** 2); const best = angles[costs.indexOf(Math.min(...costs))]; found[side].push(best); effort(side, { tiller, lever: 0 }, best); near[side].push(smooth(1.5 - miss / (6 * degree))); }
+      for (const [side, k] of active) {
+        const wish = swivelFor(k, tiller), costs = angles.map(a => effort(side, { tiller, lever: 0 }, k * a) + .3 * (k * a - wish) ** 2), best = k * angles[costs.indexOf(Math.min(...costs))];
+        effort(side, { tiller, lever: 0 }, best);
+        found[side].push(best); near[side].push(miss);
+      }
     }
     for (const [side] of active) { const read = table(blur(found[side], 2), 2 * most / n); hands[side].swivel = tiller => read(tiller + most);
       // Where the wrist cannot follow either, this hand lets go and the other steers.
-      const wrist = table(near[side], 2 * most / n, { smooth: false }), arm = driver.trunk.keeps[side]; driver.trunk.keeps[side] = tiller => arm(tiller) * wrist(tiller + most); }
+      const wrist = table(near[side], 2 * most / n, { smooth: false }), arm = driver.trunk.keeps[side]; driver.trunk.keeps[side] = tiller => arm(tiller) && wrist(tiller + most + Math.sign(tiller) * SPARE) < 1.5 * degree; }
   }
 }
 
@@ -105,7 +112,7 @@ function reachWith({ human, aid, fit, hands, limits }) {
   const zero = measure({}), slopes = names.map(name => { const p = measure({ [name]: step }); return Object.fromEntries(both.map(side => [side, p[side].sub(zero[side]).divideScalar(step)])); });
   human.setPose(fit.pose);
   // The least movement of the trunk that brings the shoulders near enough.
-  const steer = angle => find(active.map(side => ({ side, wrist: hands[side].hold({ tiller: angle, lever: 0, forward: 0, right: 0 }).position })), [0, -.22 * angle / degree, 0]);
+  const steer = angle => find(active.map(side => ({ side, wrist: hands[side].hold({ tiller: angle, lever: 0, forward: 0, right: 0 }).position })), [0, 0, 0]);
   const find = (goals, wish) => {
     const x = wish.slice(), give = [9, 9, 4];
     const gap = ({ side, wrist }) => { const p = zero[side].clone(); names.forEach((_, i) => p.addScaledVector(slopes[i][side], x[i])); const d = wrist.clone().sub(p); return { d, over: d.length() - REACH.easy * hands[side].arm }; };
@@ -125,8 +132,8 @@ function reachWith({ human, aid, fit, hands, limits }) {
   for (const side of active) if (middle.short[side] > 0) throw Object.assign(RangeError(`The ${side} arm does not reach the ${tiller ? 'bar' : 'joystick'}: it is ${Math.ceil(middle.short[side] * hands[side].arm * 100)} cm short`), { reason: 'reach', side });
   const read = f => angle => { const u = clamp((angle / most + 1) / 2, 0, 1) * n, i = Math.min(n - 1, Math.floor(u)); return n ? f(list[i]) + (f(list[i + 1]) - f(list[i])) * smooth(u - i) : f(middle); };
   return { find, lean: read(s => s.x[0]), twist: read(s => s.x[1]), side: read(s => s.x[2]),
-    // 1 where the hand reaches its grip, 0 where it has let go.
-    keeps: Object.fromEntries(active.map(side => [side, read(s => smooth(-s.short[side] / .03 + 1))])) };
+    // Whether the hand reaches its grip at this angle.
+    keeps: Object.fromEntries(active.map(side => { const short = read(s => s.short[side]); return [side, angle => short(angle) < 0]; })) };
 }
 
 const nothing = { lean: 0, side: 0, nod: 0, loll: 0 };
@@ -185,9 +192,9 @@ function towards(press, from) {
 // lever pushed forward. `thing` is where the vehicle stands. Returns for both
 // hands how far they are on their control and how well the arm reaches.
 export function poseDriver(human, driver, { control = {}, held = {}, thing, sway, look, press, life, time = 0 }) {
-  const { fit, hands, trunk, aid } = driver, state = { control: { forward: 0, right: 0, tiller: 0, lever: 0, ...control }, held: Object.fromEntries(sides.map(([side]) => [side, hands[side].hold ? held[side] ?? 1 : 0])), sway, look };
+  const { fit, hands, trunk, aid } = driver, state = { control: { forward: 0, right: 0, tiller: 0, lever: 0, ...control }, held: Object.fromEntries(sides.map(([side]) => [side, hands[side].hold ? held[side] ?? (aid.tiller && !trunk.keeps[side](control.tiller ?? 0) ? 0 : 1) : 0])), sway, look };
   const place = thing ? { position: new Vector3().copy(thing.position), quaternion: new Quaternion().copy(thing.quaternion) } : { position: new Vector3(), quaternion: new Quaternion() };
-  const shares = Object.fromEntries(sides.map(([side]) => [side, hands[side].hold && aid.tiller ? Math.min(state.held[side], trunk.keeps[side](state.control.tiller)) : state.held[side]]));
+  const shares = Object.fromEntries(sides.map(([side]) => [side, state.held[side]]));
   let busy = null;
   if (press) {
     const hand = hands[press.side];
@@ -219,11 +226,32 @@ function swayOf(plan) {
     motion: t => ({ along: .8 * (motion.speed(t + e) - motion.speed(t - e)) / (2 * e) + 4.9 * Math.sin(pitch(t)), across: .8 * motion.speed(t) * motion.turning(t) }) });
 }
 
+// Where the bar turns further than a hand can follow, that hand leaves before
+// and comes back after.
+function awayOf(driver, plan) {
+  const all = driver.away ??= new WeakMap();
+  if (all.has(plan)) return all.get(plan);
+  const step = 1 / 30, out = {};
+  if (plan.aid.tiller) for (const [side] of sides) {
+    const list = out[side] = [], keeps = driver.hands[side].hold && driver.trunk.keeps[side];
+    if (keeps) for (let t = plan.moving.from; t < plan.moving.to; t += step) if (!keeps(plan.motion.control(t).tiller)) { if (list.length && t - list.at(-1).to < 2.2) list.at(-1).to = t; else list.push({ from: t, to: t }); }
+  }
+  all.set(plan, out);
+  return out;
+}
+const LEAVE = .8;
+function heldAt(driver, plan, { held, time }) {
+  const away = awayOf(driver, plan), out = { ...held };
+  for (const side in away) for (const { from, to } of away[side]) out[side] = Math.min(out[side], Math.max(clamp((from + .5 * LEAVE - time) / LEAVE, 0, 1), clamp((time - to + .5 * LEAVE) / LEAVE, 0, 1)));
+  return out;
+}
+
 // The whole drive at time t: the vehicle as `sampleDrive` gives it, with the
 // figure posed on its seat. `life` is an idle life to breathe and blink with.
 export function evaluateDrive(human, driver, plan, time, { life } = {}) {
   const thing = sampleDrive(plan, time), ride = swayOf(plan), sway = Object.fromEntries(['lean', 'side', 'nod', 'loll'].map(k => [k, ride[k](thing.time)]));
-  return { ...thing, ...poseDriver(human, driver, { control: thing.control, held: thing.held, thing, sway, look: thing.look, press: thing.press, life, time: thing.time }) };
+  const held = heldAt(driver, plan, thing);
+  return { ...thing, held, ...poseDriver(human, driver, { control: thing.control, held, thing, sway, look: thing.look, press: thing.press, life, time: thing.time }) };
 }
 
 // Goes through a drive and lists every moment at which a hand is not where the
@@ -232,12 +260,11 @@ export function evaluateDrive(human, driver, plan, time, { life } = {}) {
 export function checkDriver(human, driver, plan, { step = .1 } = {}) {
   const misses = [];
   for (let t = 0; t <= plan.duration; t += step) {
-    const { hands, held } = evaluateDrive(human, driver, plan, t);
+    const { hands } = evaluateDrive(human, driver, plan, t), { held } = sampleDrive(plan, t), alone = !sides.some(([side]) => hands[side].held === 1);
     for (const [side] of sides) {
       const hand = hands[side];
-      if (hand.role === 'rests' && !hand.press) continue;
-      if (held[side] === 1 && hand.held < 1) misses.push({ time: t, side, reason: 'the arm is too short for this angle of the bar', by: null });
-      else if ((held[side] === 1 || hand.press === 1) && hand.positionError > .002) misses.push({ time: t, side, reason: hand.press ? 'the switch is out of reach' : 'the hand does not reach the control', by: hand.positionError });
+      if (held[side] === 1 && alone) misses.push({ time: t, side, reason: 'no hand can follow the bar this far', by: null });
+      else if ((hand.held === 1 || hand.press === 1) && hand.positionError > .002) misses.push({ time: t, side, reason: hand.press ? 'the switch is out of reach' : 'the hand does not reach the control', by: hand.positionError });
     }
   }
   return misses;
