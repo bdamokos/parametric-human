@@ -249,8 +249,8 @@ function createCrew(skeleton, options) {
   function reach({ axes, goals }, angles, last) {
     for (const g of goals) {
       const angle = angles[g.side], { arm, layers } = g.limb;
-      collar(g, axes, bender(g, g.circle, axes)(angle).u);
-      const c = circle(g, g.position, axes), s = bender(g, c, axes)(angle);
+      collar(g, axes, bender(g, g.circle, axes, true)(angle).u);
+      const c = circle(g, g.position, axes), s = bender(g, c, axes, true)(angle);
       g.result = place(g, { u: s.u, f: s.f, h: s.h, w: s.w, axial: s.axial, angle, elbowFlex: c.elbowFlex }, []);
       const turns = [];
       layers.forEach(({ b, base: from }, i) => {
@@ -458,7 +458,7 @@ function share(turn, weight) {
 // What an elbow angle costs: effort, strained joints, and a forearm or elbow
 // in the body. Every part grows gradually, so there is always a way out.
 function appraise(crew, g, { axes, outline }) {
-  const at = bender(g, g.circle, axes), { circle: c } = g, radii = crew.squeezed(sleeves[0])[g.side[0]], { scale } = outline;
+  const at = bender(g, g.circle, axes, true), { circle: c } = g, radii = crew.squeezed(sleeves[0])[g.side[0]], { scale } = outline;
   const p = v(), n = v();
   let preferred;
   if (g.elbowPole) {

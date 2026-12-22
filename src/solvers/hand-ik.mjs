@@ -87,14 +87,13 @@ function rig(skeleton) {
 }
 
 function request(arm, target) {
-  const { position, quaternion, palmNormal, fingerDir, grasp, elbowPole, swivelBias = 0, swivel, weight = 1 } = target;
+  const { position, quaternion, palmNormal, fingerDir, grasp, elbowPole, swivelBias = 0, weight = 1 } = target;
   if (!position?.isVector3 || !Number.isFinite(position.lengthSq()))
     throw new TypeError('Expected finite Vector3 target.position');
   if (elbowPole != null && (!elbowPole.isVector3 || !Number.isFinite(elbowPole.lengthSq())))
     throw new TypeError('Expected finite world-space Vector3 elbowPole');
   if (!Number.isFinite(swivelBias) || (elbowPole && swivelBias !== 0))
     throw new TypeError('Use either elbowPole or a finite swivelBias in radians');
-  if (swivel != null && !Number.isFinite(swivel)) throw new TypeError('Expected a finite swivel in radians');
   let dir, normal, desired;
   if (quaternion) {
     if (!quaternion.isQuaternion || !(quaternion.lengthSq() > 0) || !Number.isFinite(quaternion.lengthSq()))
@@ -109,7 +108,7 @@ function request(arm, target) {
       throw new TypeError('Expected nonparallel palmNormal and fingerDir');
     desired = frame(dir, normal).multiply(arm.palmOffset);
   }
-  return { arm, position: position.clone(), desired, dir, normal, elbowPole, swivelBias, swivel, weight,
+  return { arm, position: position.clone(), desired, dir, normal, elbowPole, swivelBias, weight,
     grasp: grasp == null ? null : shape(grasp) };
 }
 
@@ -261,7 +260,7 @@ function clearance(elbow, wrist, body, radius, d = v()) {
 // Factor an arbitrary hand frame into forearm roll and a two-dimensional
 // wrist bend. The log of the swing resolves into flexion and radial deviation
 // in the *unbent*, rolled palm frame. This avoids Euler singularities.
-function wristAngles(g, fore, hinge, n, tangent, swing) {
+function wristAngles(g, fore, hinge, n, tangent, swing, moving) {
   if (!g.desired) return { roll: 0, flex: 0, deviation: 0, excess: 0 };
   n.copy(g.normal).applyQuaternion(swing.setFromUnitVectors(g.dir, fore));
   const sign = g.arm.sign;
@@ -275,10 +274,11 @@ function wristAngles(g, fore, hinge, n, tangent, swing) {
   const deviation = -sign * bend * tangent.cross(fore).dot(n);
   const cone = Math.hypot(flex / ((flex < 0 ? 72 : 80) * rad), deviation / ((deviation < 0 ? 38 : 24) * rad));
   const scale = 1 / Math.max(1, cone), limit = 100 * rad;
-  // Past the limit the forearm gives back, so half a turn too far is no turn
-  // at all and the hand never flips from one stop to the other.
-  const past = Math.max(0, Math.abs(roll) - limit) / (Math.PI - limit);
-  return { roll: Math.sign(roll) * Math.min(Math.abs(roll), limit) * (1 - smoothstep(past, 0, 1)), flex: flex * scale, deviation: deviation * scale,
+  // A single instant stops at the limit, as near the target as it gets. A
+  // moving forearm gives back past it, so half a turn too far is no turn at
+  // all and the hand never flips from one stop to the other.
+  const past = moving ? Math.max(0, Math.abs(roll) - limit) / (Math.PI - limit) : 0;
+  return { roll: clamp(roll, -limit, limit) * (1 - smoothstep(past, 0, 1)), flex: flex * scale, deviation: deviation * scale,
     excess: Math.max(0, Math.abs(roll) - limit) + bend * (1 - scale) };
 }
 
@@ -304,7 +304,7 @@ function circle(g, target, axes) {
 }
 
 // Everything about the arm at one swivel angle. The result is reused from call to call.
-function bender(g, c, axes) {
+function bender(g, c, axes, moving = false) {
   const { x, y, z } = axes, { wrist, axis, centre, radius, p, tangent } = c;
   const ref = sub(z, y).normalize(), minusX = x.clone().negate();
   const reference = v(), swing = q(), n = v(), temp = v();
@@ -322,7 +322,7 @@ function bender(g, c, axes) {
     // Oblique shoulder envelope. Adduction is freer in front of the chest.
     s.strain = Math.max(0, -.89 - front, -.41 - .62 * Math.max(0, front) - out,
       up - .999, s.axial - 118 * rad);
-    const w = s.w = wristAngles(g, f, h, n, temp, swing);
+    const w = s.w = wristAngles(g, f, h, n, temp, swing, moving);
     s.effort = 1 - Math.cos(angle) + .28 * s.axial**2 + .12 * w.roll**2
       + .36 * w.flex**2 + 1.9 * w.deviation**2;
     return s;
@@ -364,10 +364,6 @@ function swivel(g, c, axes, body, estimate = false) {
       best.blocked = blocked;
     }
     return w.excess;
-  }
-  if (g.swivel != null) {
-    sample(g.swivel);
-    return Object.assign(best, { elbowFlex: c.elbowFlex, wrist });
   }
   const count = estimate ? 12 : 24, step = 2 * Math.PI / count;
   function search() {
@@ -413,7 +409,7 @@ function choose(g, axes, body) {
     if (!moved) break;
   }
   const intent = tryPoint(goal);
-  if (intent.blocked === 0 || g.swivel != null) return intent;
+  if (intent.blocked === 0) return intent;
   // A point inside the body or outside the shoulder envelope cannot be
   // repaired by elbow swivel alone. Retreat towards an outward safe pose
   // and bisect the first contact, preserving the original error for callers.
