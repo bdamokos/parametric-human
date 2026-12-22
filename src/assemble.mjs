@@ -216,6 +216,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       installed.push(refinement);
     } else if (detail.textures) {
       const body = lod[0].find(object => object.material.name === asset.materials.skin);
+      optics.restore();
       if (body.geometry.attributes.uv) installed.push(refineSkin(body, undefined, onHand(body)));
     }
     const skin = lod[0].find(object => object.material.name === asset.materials.skin);
