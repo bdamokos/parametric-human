@@ -120,6 +120,7 @@ export function readArms(skeleton, rig = rigFor(skeleton)) {
 export function fitAid({ skeleton }, type = 'stick', { elbow, length, offset = 0 } = {}) {
   const record = readAid(type, 'support'), base = record.support, rig = rigFor(skeleton), arms = readArms(skeleton, rig), bend = (elbow ?? base.elbow) * degree;
   if (!(bend > 0 && bend < 90 * degree)) throw RangeError('Expected an elbow from 0 to 90 degrees');
+  if (base.hands === 2 && !base.grip.x) throw RangeError(`${record.label} needs \`support.grip.x\`, from the middle to the left grip`);
   const hips = rig.legLength * .995 + (rig.left.height + rig.right.height) / 2, { y, z } = shouldersAt(arms, 0, 0);
   const shoulder = new Vector3(arms.half, hips + y, z), { out, ahead } = base.beside;
   const bent = L => {

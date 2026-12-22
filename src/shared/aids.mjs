@@ -118,6 +118,8 @@ function fault(value, rule, path) {
     return value.map((v, i) => fault(v, rule.items, `${path}[${i}]`)).find(Boolean) ?? null;
   }
   const at = key => path ? path + '.' + key : key, given = key => value[key] !== undefined;
+  const odd = rule.additionalProperties === false && Object.keys(value).find(key => given(key) && !rule.properties[key]);
+  if (odd) return `${at(odd)} is not a field of the format. Expected ${Object.keys(rule.properties).join(', ')}${path ? '' : ', with anything of your own in `extensions`'}`;
   const missing = rule.required?.find(key => !given(key));
   if (missing) return `${at(missing)} is missing`;
   if (rule.anyOf && !rule.anyOf.some(r => r.required.every(given))) return 'it needs ' + rule.anyOf.map(r => r.required.join(' and ')).join(' or ');
@@ -132,6 +134,8 @@ function fault(value, rule, path) {
   return null;
 }
 
+// Records that are complete, and the ones above by what they became. A record of
+// your own can change, so it is read anew every time.
 const complete = new WeakMap();
 
 // An aid by name, or your own record, checked and with its defaults filled in.
@@ -139,15 +143,18 @@ const complete = new WeakMap();
 export function readAid(given, ...needs) {
   const aid = typeof given === 'string' ? aids[given] : given;
   if (!aid) throw RangeError(`Unknown aid ${given}. Expected a record or one of ${Object.keys(aids).join(', ')}`);
-  if (!complete.has(aid)) {
+  let full = complete.get(aid);
+  if (!full) {
     const found = fault(aid, schema, '');
     if (found) throw TypeError(`${aid.label ?? aid.id ?? 'This aid'}: ${found}`);
-    const { wheels, handles } = aid, full = { com: [0, aid.size[1] / 2, 0], payload: 0, solid: [], ...aid };
+    const { wheels, handles } = aid;
+    full = { com: [0, aid.size[1] / 2, 0], payload: 0, solid: [], ...aid };
     if (wheels) full.wheels = { rolling: .015, ...wheels };
     if (handles) full.handles = { elbow: 50, pace: 1, lean: 0, ...handles };
-    complete.set(aid, full).set(full, full);
+    complete.set(full, full);
+    if (aids[aid.id] === aid) complete.set(aid, full);
   }
   const missing = needs.find(need => !aid[need]);
   if (missing) throw RangeError(`${aid.label} has no \`${missing}\`. Take an aid that has, or add it to the record`);
-  return complete.get(aid);
+  return full;
 }
