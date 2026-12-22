@@ -199,6 +199,13 @@ export function anglesOf(model, shape, base = model.rest) {
   return values;
 }
 
+// Bone lengths as fractions of the palm. Two hands with the same numbers take
+// the same angles, whatever their size.
+export function handLengths(model) {
+  const size = model.bind.middle_01.p.length();
+  return model.hinges.map(h => h.offset.length() / size);
+}
+
 export function namedAngles(model, values) {
   const result = {};
   for (const { digit, control, index } of model.angles) (result[digit] ??= {})[control] = values[index] / DEG;

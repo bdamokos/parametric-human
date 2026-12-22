@@ -4,7 +4,7 @@ import { Matrix4, Quaternion, Vector3, MathUtils } from 'three';
 
 import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { anglesOf, handModel, syncHelpers } from '../shared/hand-model.mjs';
-import { planHandshape } from './handshapes.mjs';
+import { preparedHandshape } from './handshapes.mjs';
 import { directionAt, pointAt } from './rigid-motion.mjs';
 
 const { clamp, smoothstep } = MathUtils;
@@ -519,11 +519,8 @@ const known = (model, angles) => Object.fromEntries(Object.entries(angles).map((
   [digit, Object.fromEntries(Object.entries(controls).filter(([control]) => model.find[digit + '.' + control]))]));
 const driven = model => model.hinges.filter(h => /_0[123]$/.test(h.name)).length;
 
-const pinches = new WeakMap();
 function pinch(model) {
-  if (!model.complete) return anglesOf(model, known(model, HANDSHAPES.pad_pinch.angles));
-  if (!pinches.has(model)) pinches.set(model, planHandshape(model.skeleton, model.side, 'pad_pinch').values);
-  return pinches.get(model);
+  return preparedHandshape(model, 'pad_pinch')?.values ?? anglesOf(model, known(model, HANDSHAPES.pad_pinch.angles));
 }
 
 // Chord lengths set the turning angle around the object plus a pad.

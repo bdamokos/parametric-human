@@ -8,9 +8,10 @@ import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { solveFingerGrasp } from 'parametric-human/solvers';
 import { FINGERS, anglesOf, handModel, namedAngles } from '../src/shared/hand-model.mjs';
-import { HANDSHAPES } from '../src/shared/hand-library.mjs';
+import { HANDSHAPES, LETTERS } from '../src/shared/hand-library.mjs';
 import { handAnatomy } from '../src/solvers/grip-hand.mjs';
 import { handSkin, overlap } from '../src/solvers/hand-contact.mjs';
+import { planHandshape, preparedHandshape } from '../src/solvers/handshapes.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const near = (a, b, tolerance, message) => assert.ok(Math.abs(a - b) <= tolerance, `${message}: ${a} against ${b}`);
@@ -39,6 +40,12 @@ test('half-rotation joints follow fingers posed by hand', () => {
   limb.quaternion.copy(start);
   root.updateMatrixWorld(true);
   near(rest.angleTo(helper.quaternion), 0, 1e-6, 'back at rest');
+});
+
+test('a base without palm joints asks for a new build', () => {
+  const old = syntheticHuman();
+  old.scene.traverse(o => { if (/_metacarpal_/.test(o.name)) o.name = 'old_' + o.name; });
+  assert.throws(() => assembleHuman(old), /Build the bases again/);
 });
 
 const folder = process.env.HUMAN_BASES;
@@ -106,6 +113,33 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       const again = namedAngles(model, model.measure());
       for (const name of FINGERS) near(bend(again[name]), bend(angles[name]), .01, side + ' ' + name);
       assert.ok(again.thumb.roll >= HANDSHAPES.relaxed.angles.thumb.roll - .01);
+    }
+  });
+
+  test(file + ' keeps the thumb beside a flat or open palm', async t => {
+    const h = assembleHuman(await loadHuman(join(folder, file)));
+    t.after(() => h.dispose());
+    for (const side of ['left', 'right']) {
+      const skin = handSkin(h.skeleton, side), { model } = skin, p = new Vector3();
+      const front = regions => Math.max(...regions.flatMap(r => skin.members[r]).map(i => p.fromArray(skin.posed, 3 * i).dot(model.palm.normal)));
+      for (const grasp of ['flat_palm', 'open_support']) {
+        solveFingerGrasp(h.skeleton, side, grasp);
+        assert.ok(overlap(skin, model.measure()).digits < .0005, side + ' ' + grasp);
+        const beyond = front([0]) - front([1, 2, 3, 4, 5]);
+        assert.ok(beyond < .001, `${side} ${grasp} thumb stands ${beyond} m in front of the palm`);
+      }
+    }
+  });
+
+  test(file + ' finds its handshapes prepared', async t => {
+    const h = assembleHuman(await loadHuman(join(folder, file)));
+    t.after(() => h.dispose());
+    for (const side of ['left', 'right']) {
+      const model = handModel(h.skeleton, side);
+      for (const [name, { contacts }] of Object.entries({ ...HANDSHAPES, ...LETTERS })) if (contacts)
+        assert.ok(preparedHandshape(model, name)?.difference < .001, `Run npm run handshapes: ${side} ${name}`);
+      const { values } = planHandshape(h.skeleton, side, { ...HANDSHAPES.pad_pinch }), stored = preparedHandshape(model, 'pad_pinch').values;
+      values.forEach((value, i) => near(value, stored[i], .01, `Run npm run handshapes: ${side} ${model.angles[i].digit} ${model.angles[i].control}`));
     }
   });
 }

@@ -1,14 +1,32 @@
 // Fit a handshape to a figure's own hand. The skin decides where digits meet.
 import { HANDSHAPES, LETTERS } from '../shared/hand-library.mjs';
-import { handModel, anglesOf, namedAngles, DIGITS } from '../shared/hand-model.mjs';
+import PREPARED from '../shared/handshape-angles.mjs';
+import { handModel, handLengths, anglesOf, namedAngles, DIGITS } from '../shared/hand-model.mjs';
 import { handSkin, overlap, patch, patchNormal, patchPoint, poseSkin, relax } from './hand-contact.mjs';
 
 const DEG = Math.PI / 180;
+// Hands whose bones differ less than this share the stored angles.
+const SAME = .002;
+
 function read(shape) {
   if (typeof shape !== 'string') return shape;
   const found = HANDSHAPES[shape] ?? LETTERS[shape];
   if (!found) throw new RangeError('Unknown handshape ' + shape);
   return found;
+}
+
+// The stored angles of a named shape for the hand most like this one, and how
+// far apart the two are. Null when the hand lacks digits or the shape is new.
+export function preparedHandshape(model, name) {
+  if (!model.complete || typeof name !== 'string') return null;
+  const own = handLengths(model);
+  let best = null;
+  for (const { lengths, angles } of PREPARED) {
+    if (lengths.length !== own.length || !angles[name]) continue;
+    const difference = Math.max(...own.map((length, i) => Math.abs(length - lengths[i])));
+    if (!best || difference < best.difference) best = { values: Float64Array.from(angles[name]), difference };
+  }
+  return best;
 }
 
 // Solve once per shape and hand. The answer holds angles, not a pose, so it can
@@ -17,6 +35,10 @@ export function planHandshape(skeleton, side, shape) {
   const { angles = {}, contacts: wanted = [], lead } = read(shape), model = handModel(skeleton, side), skin = handSkin(skeleton, side);
   const wish = anglesOf(model, angles, neutral(model));
   if (!skin) return { model, values: wish, contacts: [], overlap: null };
+  const stored = preparedHandshape(model, shape);
+  if (stored?.difference < SAME) {
+    return { model, values: stored.values, ...report(skin, stored.values, wanted) };
+  }
   const { values, goals } = close(skin, wish, wanted, lead);
   return { model, values, ...report(skin, values, goals) };
 }
@@ -53,7 +75,9 @@ function close(skin, wish, wanted, lead) {
       relax(skin, values, start, [], { steps: 6, loose: .6 });
     }
   });
-  if (goals.length) for (const loose of [.8, 1.2, 1.8]) relax(skin, values, wish, goals, { steps: 24, loose });
+  // Come in from above the place, then settle on it.
+  if (goals.length) for (const [height, loose] of [[.022, 1.2], [.010, 1.5], [.002, 1.8]])
+    relax(skin, values, wish, goals.map(goal => ({ ...goal, gap: height })), { steps: 30, loose });
   relax(skin, values, wish, goals, { steps: 40, loose: goals.length ? 1.8 : 1 });
   return { values, goals };
 }
