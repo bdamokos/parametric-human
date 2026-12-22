@@ -24,7 +24,7 @@ const standing = ({ root = {}, joints, seat, base }) => !(seat || base === 'knee
 // How far the arms carry the body's centre of mass forward (z) and to the left
 // (x), in metres, and how far they reach round to one side (turn, −1 to 1).
 // Segment masses and centres as shares of body mass and stature: Winter 2009.
-function armLoad({ joints = {}, armShare = {} }, reference) {
+function armLoad({ joints = {}, armShare = {}, hands }, reference, root) {
   const load = { x: 0, z: 0, turn: 0 };
   for (const [side, name, sign] of [['l', 'left', 1], ['r', 'right', -1]]) {
     const shoulder = joints['shoulder_' + side], elbow = joints['elbow_' + side];
@@ -35,6 +35,17 @@ function armLoad({ joints = {}, armShare = {} }, reference) {
     load.z += share * (.0127 * sin(raise) + .0046 * sin(bent));
     load.x += share * sign * out * (.0127 * cos(raise) + .0046 * cos(bent));
     load.turn -= share * sign * sin(raise);
+  }
+  // A wrist target says where the hand will be, in the world.
+  for (const [side, name, sign] of [['l', 'left', 1], ['r', 'right', -1]]) {
+    const { position, weight = 1 } = hands?.['hand_' + side] ?? hands?.[name] ?? {};
+    if (!position || !weight) continue;
+    const [px, , pz] = Array.isArray(position) ? position : [position.x, position.y, position.z];
+    const { x = 0, z = 0, yaw = 0 } = root ?? {}, dx = px - x, dz = pz - z, share = weight * reference;
+    const ahead = clamp((dx * sin(yaw) + dz * cos(yaw)) / .6, -.5, 1), out = clamp((sign * (dx * cos(yaw) - dz * sin(yaw)) - .2) / .6, -.6, 1);
+    load.z += share * .0173 * ahead;
+    load.x += share * sign * .0173 * Math.max(0, out);
+    load.turn -= share * sign * ahead;
   }
   return load;
 }
@@ -124,7 +135,7 @@ export function createIdleLife({ seed = 0, legLength = .82, legs = legLength, re
     const pose = { ...base, joints, morphs };
 
     // Raising an arm shifts the whole body, a moment before the arm gets there.
-    const arms = ahead => armLoad(mixer ? mixer.mix(t, { joints: base.joints, armShare: base.armShare }, layers, { ahead }) : base, still);
+    const arms = ahead => armLoad(mixer ? mixer.mix(t, { joints: base.joints, armShare: base.armShare, hands: base.hands }, layers, { ahead }) : base, still, base.root);
     const hips = arms(EARLY.hips), chest = arms(EARLY.chest);
     const sway = gain * (.34 * vary(92, .05, 1.6) - 60 * chest.x);
     const turn = 4.5 * chest.turn;

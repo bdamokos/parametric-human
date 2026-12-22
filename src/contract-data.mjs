@@ -654,6 +654,8 @@ export default {
     ],
     "./solvers": [
       "solveArmClearance",
+      "planArmMotion",
+      "createArmMotion",
       "solveHandChain",
       "solveTwoHandTargets",
       "solveFingerGrasp",
@@ -848,6 +850,10 @@ export default {
       "sampleStance",
       "sampleHandTremor",
       "sampleGait"
+    ],
+    "./solvers/arm-motion": [
+      "planArmMotion",
+      "createArmMotion"
     ],
     "./solvers/emotion-timeline": [
       "createEmotionTimeline"

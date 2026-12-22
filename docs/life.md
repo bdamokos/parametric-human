@@ -81,6 +81,23 @@ Place targets of your own with `createChannelMixer({ regions: { glow: 'brows' } 
 
 `mixer.owned(channel, seconds)` returns the share of a channel that is taken, from 0 to 1, and `mixer.owners(channel, seconds)` the share of each layer. Use them to quieten a solver of your own. `mixer.mix(seconds, pose, layers)` does the mixing without idle motion. If no hand-over is needed, `idle.sample(seconds, { pose, face, owned: ['mouth', 'brows'] })` protects those channels of `pose`.
 
+### Hands that reach
+
+A layer can own a hand and say where the wrist goes. Hips and chest counter the reach, and `planArmMotion` turns the mixed targets into [smooth arms](solvers.md#arms-in-motion):
+
+```js
+mixer.claim('task', { channels: ['hand_l'], at: 1, until: 3 });
+const layers = { task: { hands: { hand_l: { position: [.06, 1.25, .2], palmNormal: [0, 0, -1], fingerDir: [-1, .15, 0] } } } };
+const frame = seconds => idle.sample(seconds, { mixer, layers }).pose;
+const arms = planArmMotion(human.skeleton, t => frame(t).hands, { to: 5, pose: t => human.setPose(frame(t)) });
+
+function draw(seconds) {
+  human.setPose(frame(seconds));
+  arms.solve(seconds);
+  driveHelpers();
+}
+```
+
 ### Record, seek and replay
 
 Claims and moods are kept as events in time. A frame depends on the events up to that moment and on nothing that was drawn before. Pass `seekable: true` to `createIdleLife` or `createPortraitAttention` to keep viewer events and interactions as well. Frames can then be drawn in any order, at any rate and on another machine.

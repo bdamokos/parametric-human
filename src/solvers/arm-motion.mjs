@@ -7,7 +7,7 @@ import { createBodyEnvelope, thickness } from './body-envelope.mjs';
 import { armChain } from './hand-ik.mjs';
 
 const { clamp, smoothstep } = MathUtils;
-const { rig, request, setup, bodyAxes, collar, circle, bender, place, poseDigits, orient } = armChain;
+const { rig, request, setup, bodyAxes, collar, circle, bender, place, orient } = armChain;
 const sides = ['left', 'right'];
 const v = () => new Vector3(), q = () => new Quaternion();
 const point = b => v().setFromMatrixPosition(b.matrixWorld);
@@ -35,7 +35,11 @@ function targetsOf(value) {
     const { weight = 1 } = target;
     // An ease can round to a hair past its ends.
     if (!(weight > -1e-9 && weight < 1 + 1e-9)) throw new RangeError('Expected weight from 0 to 1');
-    if (weight > 0) goals[side] = { ...target, weight: Math.min(1, weight) };
+    if (!(weight > 0)) continue;
+    const goal = goals[side] = { ...target, weight: Math.min(1, weight) };
+    // Accept the plain lists of a channel mixer.
+    for (const key of ['position', 'palmNormal', 'fingerDir', 'elbowPole']) if (Array.isArray(goal[key])) goal[key] = v().fromArray(goal[key]);
+    if (Array.isArray(goal.quaternion)) goal.quaternion = q().fromArray(goal.quaternion);
   }
   return goals;
 }
