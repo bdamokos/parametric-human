@@ -155,14 +155,14 @@ export function relaxFingers(skeleton, side) {
 // digit lands first, it stays there and the outer two joints close on.
 function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
   const angles = (rail ? [17, 3, 1, 3, 6] : [37, 18, 8, 11, 16]).map(v => v * DEG);
-  const limits = digits.map((_, i) => [-.18 - tip, i ? 1.05 : 1.26]);
+  const lowest = -.18 - tip, limits = digits.map((_, i) => [lowest, i ? 1.05 : 1.26]);
   const top = limits.map(([, high]) => high), rests = digits.map(() => Infinity), tips = digits.map(() => 0);
   const keys = digits.map(d => [1, 2, 3].map(j => d + '_0' + j + '_' + side[0]));
   const dir = sign(side), sunk = digits.map(() => false);
   let palmGap;
   for (let k = 0; k <= 12; k++) {
     // At the edge of a fold a pad is either clear or deep. End short of it.
-    if (k === 12) sunk.forEach((deep, i) => { if (deep) angles[i] = limits[i][0] - DEG; });
+    if (k === 12) sunk.forEach((deep, i) => { if (deep) angles[i] = (limits[i][0] > lowest ? limits[i][0] : angles[i]) - DEG; });
     const directions = angles.flatMap((angle, i) => [0, 1, 2].map(j => {
       const flex = (j ? angle : Math.min(angle, rests[i])) + (i ? [0, 9, 14][j] : [-4, 6, 14][j]) * DEG + (j === 2 ? tips[i] : 0);
       const spread = dir * (i ? (i - 2) * .045 : -[.65, .35, .2][j]);
@@ -187,7 +187,7 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
           gap = root;
         }
       }
-      sunk[i] = gap < 0;
+      sunk[i] = gap < -.00004;
       if (!Number.isFinite(gap)) continue;
       if (Math.abs(gap) < .00004) {
         // Past the round of the thigh the last joint curls on to it.
