@@ -25,9 +25,9 @@ Angles are in degrees. 0 is a finger straight in the plane of the palm, or the t
 | End joint | −8 to 80 | 82 to 85 flexion, 6 to 8 extension (Mohamed Ibrahim et al.); 66 to 70 flexion (Lee and Jung 2015) |
 | Finger spread | index and ring ±20, middle ±14, little −28 to 22 | Set on the bases: a full fan, and fingers crossing sideways |
 | Palm fold | ring 0 to 10, little 0 to 25 | Set on the bases: lifts the little knuckle by more than 15 mm |
-| Thumb base | `abduct` −32 to 44, `flex` −24 to 40, `roll` −12 to 34 | 42 abduction, 53 flexion, 17 rotation (Cooney et al.). The wider range reaches from a flat hand to the little finger |
+| Thumb base | `abduct` −32 to 44, `flex` −24 to 40, `roll` −12 to 55 | 42 abduction, 53 flexion, 17 rotation (Cooney et al.). The wider range reaches from a flat hand to the little finger. `roll` covers two joints: 40 to 50 at the thumb base in opposition (review in BioMed Res. Int.) and 34 at the thumb knuckle (Hamann et al.) |
 | Thumb knuckle | −8 to 60 | 61 ± 14 (Lee and Jung 2015) |
-| Thumb end | −18 to 82 | 81 ± 1 flexion (Lee and Jung 2015) |
+| Thumb end | −15 to 82 | 81 ± 1 flexion (Lee and Jung 2015) |
 
 ## Proportions
 
@@ -45,29 +45,59 @@ The knuckles lie within 3 mm of [`handAnatomy`](../src/solvers/grip-hand.mjs) in
 
 `human.setPose({})` hangs each hand in a cascade: every finger bends a little more than the one before it, and the thumb lies beside the index finger. `solveFingerGrasp(skeleton, side, 'relaxed')` gives the same hand in any pose.
 
-The angles follow the mean of a hanging arm in Lee and Jung (2014). The rig stays within 5° of each mean. It spreads the difference so that the curl rises from finger to finger and rings clear their neighbours.
+The angles follow the mean of a hanging arm in Lee and Jung (2014). The rig stays within 5° of each mean and uses the difference to let the curl rise from finger to finger. The fingers lie side by side, as close as the skin of each base allows. Fingers beside a ring move apart to make room for it.
 
 | Finger | Knuckle | Middle joint | End joint |
 | --- | --- | --- | --- |
-| Index | 26 (27) | 25 (26) | 9 (10) |
-| Middle | 29 (32) | 27 (27) | 10 (10) |
-| Ring | 29 (24) | 31 (32) | 9 (8) |
-| Little | 28 (29) | 34 (34) | 12 (12) |
+| Index | 23 (27) | 23 (26) | 8 (10) |
+| Middle | 28 (32) | 27 (27) | 10 (10) |
+| Ring | 28 (24) | 34 (32) | 12 (8) |
+| Little | 32 (29) | 38 (34) | 15 (12) |
 
-Rig in degrees, measured mean in brackets. The palm fold adds 1° to the ring finger and 3° to the little finger.
+Rig in degrees, measured mean in brackets. The palm fold adds 2° to the ring finger and 5° to the little finger.
+
+## Handshapes
+
+A handshape names rough joint angles, the places that touch and the digits that move first. The solver bends the joints within their limits until those places meet on the figure's own skin. Two digits never sink more than 0.5 mm into each other.
+
+```js
+import { solveHandshape, planHandTransition } from 'parametric-human/solvers';
+
+solveHandshape(human.skeleton, 'right', 'tripod');
+
+const move = planHandTransition(human.skeleton, 'right', 'fist', 'pad_pinch');
+move.apply(.4);
+```
+
+The library in [`hand-library.mjs`](../src/shared/hand-library.mjs) holds `relaxed`, `flat`, `open`, `spread`, `fist`, `pad_pinch`, `tip_pinch`, `tripod`, `key_pinch` and the letters `A`, `F`, `M`, `N`, `O`, `S` and `T`. You can also pass your own:
+
+```js
+solveHandshape(human.skeleton, 'left', {
+  angles: { index: { mcp: 50, pip: 40, dip: 10 }, thumb: { abduct: 26, flex: 12, roll: 46, mcp: 14, ip: 10 } },
+  contacts: [{ a: 'thumb.pad', b: 'index.pad' }],
+});
+```
+
+A place is `<digit>.<link>.<face>` with links `proximal`, `middle` and `distal` and faces `pad`, `back`, `radial`, `ulnar` and `tip`. The link may be left out for the last one. `solveHandshape` returns the angles, the gap and angle between each pair of places, and the deepest overlap. `planHandshape` returns the same without posing the hand.
+
+`planHandTransition` returns the way from one handshape to another. `at(u)` gives the joint angles for `u` from 0 to 1 and `apply(u)` poses the hand. Any moment can be asked for, in any order. Digits that close last leave first, so a thumb across a fist lifts off and goes round the fingers. The hand opens no further than the two shapes require. Planning takes up to about a second, posing well under a millisecond.
 
 ## Prepared handshapes
 
-Digits that touch are fitted to the skin of the two bases, and their angles are stored in `src/shared/handshape-angles.mjs`. A `pinch` therefore poses at once. A figure with other finger lengths takes the angles of the more similar base. After changing the hands of a base, or a handshape, run:
+The angles of the library, the resting hand and bars of 12 to 84 mm are fitted to the skin of the two bases and stored in `src/shared/handshape-angles.mjs`. A named handshape, a `pinch` or a `cylinder` therefore poses at once. A figure with other finger lengths takes the angles of the more similar base. After changing the hands of a base, or a handshape, run:
 
 ```sh
 npm run handshapes
 ```
 
+A solved grip closes on the object the first time it is used, in 30 to 80 ms. Each digit then rests its skin on the surface, and the answer stays with the grip as the object moves.
+
 ## Sources
 
 - L. Cao et al. (2021), *Applied Sciences* 11(13), 5857, [doi:10.3390/app11135857](https://doi.org/10.3390/app11135857). Joint centres from computed tomography of 15 men.
 - W. P. Cooney et al. (1981), *J. Bone and Joint Surgery* 63-A(9), 1371–1381. Motion of the thumb base: 53° of flexion, 42° of abduction and 17° of rotation.
+- J. Hamann et al. (2014), *J. Hand Surgery Am.* 39(11), 2161–2167, [doi:10.1016/j.jhsa.2014.08.012](https://doi.org/10.1016/j.jhsa.2014.08.012). Turning of the thumb knuckle about its own axis.
+- *BioMed Research International* (2014), 157295, [doi:10.1155/2014/157295](https://doi.org/10.1155/2014/157295). Rotation of the thumb base in opposition.
 - K.-S. Lee and M.-C. Jung (2014), *Int. J. Occupational Safety and Ergonomics* 20(1), 91–101, [doi:10.1080/10803548.2014.11077038](https://doi.org/10.1080/10803548.2014.11077038). Resting angles of the fingers.
 - K.-S. Lee and M.-C. Jung (2015), *Safety and Health at Work* 6(1), 9–17, [doi:10.1016/j.shaw.2014.09.002](https://doi.org/10.1016/j.shaw.2014.09.002). Ranges of motion from seven studies.
 - B. K. Mohamed Ibrahim et al. (2024), *Indian J. Plastic Surgery* 57(4), 248–255, [doi:10.1055/s-0044-1788593](https://doi.org/10.1055/s-0044-1788593). Active range of motion of the fingers in 195 people.
