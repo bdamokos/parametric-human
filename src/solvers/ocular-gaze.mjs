@@ -82,6 +82,7 @@ function qpow(q, s) {
   const k = Math.sin(s * half) / sin;
   return [q[0] * k, q[1] * k, q[2] * k, Math.cos(s * half)];
 }
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
 // The pose bridge's head frame: pitch, then yaw, then tilt.
 const headTurn = ({ yaw, pitch, tilt = 0 }) => qmul(qmul(axisTurn(X, pitch), axisTurn(Y, yaw)), axisTurn(Z, -tilt));
@@ -106,6 +107,24 @@ function arcBetween(a, b) {
   if (d < 1e-12 && dot >= 0) return [0, 0, 0, 1];
   const axis = d < 1e-12 ? direction(Math.abs(x) > Math.abs(z) ? [-y, x, 0] : [0, -z, y]) : cross.map(n => n / d);
   return axisTurn(axis, Math.atan2(d, dot) / DEG);
+}
+// The way a glance takes. Between two low sightlines almost opposite each
+// other the shortest path climbs overhead. People turn about the neck, so
+// large glances near its horizon go round `up` instead and stay level.
+function glanceArc(a, b, up) {
+  const shortest = arcBetween(a, b), la = Math.hypot(...a), lb = Math.hypot(...b);
+  const middle = a.map((x, i) => x / la + b[i] / lb), m = Math.hypot(...middle), n = Math.hypot(shortest[0], shortest[1], shortest[2]);
+  if (!(n > 1e-9 && m > 1e-6)) return shortest;
+  const slope = v => Math.asin(clamp(Math.abs(dot3(v, up)) / Math.hypot(...v), 0, 1)) / DEG;
+  const share = minimumJerk((2 * Math.acos(clamp(shortest[3], 0, 1)) / DEG - 90) / 45) * (1 - minimumJerk((Math.max(slope(a), slope(b)) - 20) / 25));
+  if (!share) return shortest;
+  // Every turn about an axis between these two takes one ray to the other.
+  const across = shortest.slice(0, 3).map(x => x / n), between = middle.map(x => x / m);
+  const c = dot3(up, across), e = dot3(up, between), k = share * Math.sign(c || 1) / Math.hypot(c, e);
+  const axis = direction(across.map((x, i) => x * (1 - share + k * c) + between[i] * k * e));
+  const flat = v => sub(v, axis.map(x => x * dot3(v, axis))), from = flat(a), to = flat(b);
+  const side = [from[1] * to[2] - from[2] * to[1], from[2] * to[0] - from[0] * to[2], from[0] * to[1] - from[1] * to[0]];
+  return axisTurn(axis, Math.atan2(dot3(side, axis), dot3(from, to)) / DEG);
 }
 const wrap = d => d - 360 * Math.round(d / 360);
 
@@ -355,8 +374,8 @@ function append(plan, target, fields) {
   const headFrom = view?.head ?? prev.head;
   const eye = view?.eye ?? eyesAt(plan, frame, headFrom);
   const from = view?.from ?? prev.target;
-  const arc = arcBetween(sub(from, eye), sub(target, eye));
-  const amplitude = 2 * Math.acos(clamp(arc[3], 0, 1)) / DEG;
+  const arc = glanceArc(sub(from, eye), sub(target, eye), qrot(frame.q, Y));
+  const amplitude = 2 * Math.acos(clamp(Math.abs(arc[3]), 0, 1)) / DEG;
   const undershoot = fields.undershoot ?? undershootOf(plan, amplitude, k);
   const primary = saccadeDuration(amplitude * (1 - undershoot));
   const gap = fields.correction ?? .1 + .05 * plan.draw(k, 13);
