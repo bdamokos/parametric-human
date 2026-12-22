@@ -112,7 +112,7 @@ export function nailBeds(surface) {
     const rows = [], power = (u, v) => [1, u, v, u * u, u * v, v * v, u * u * v, v * v * v];
     for (const [a, b, c, up] of skin) {
       const u = (a - centre) / half, v = (b - base) / (edge - base);
-      if (up > .35 && Math.abs(u) < 1.15 && v > -.12 && v < 1.03) rows.push({ f: power(u, v), c });
+      if (up > .35 && Math.abs(u) < 1.15 && v > -.12 && v < 1.03) rows.push({ u, v, f: power(u, v), c });
     }
     const m = 8, A = Array.from({ length: m }, (_, i) => new Float64Array(m + 1).fill(0).map((_, j) => i === j ? 1e-3 : 0));
     for (const { f, c } of rows) for (let i = 0; i < m; i++) {
@@ -125,7 +125,9 @@ export function nailBeds(surface) {
     }
     const w = A.map((row, i) => row[m] / row[i]);
     const height = (u, v) => power(u, v).reduce((sum, f, i) => sum + f * w[i], 0);
-    return { digit: name, joint, x, y, z, centre, half, base, edge, tip, height, rows: rows.length };
+    // How far single points of the middle stand proud of that arch.
+    const proud = rows.reduce((most, { u, v, c }) => Math.abs(u) < .5 && v > .12 && v < .95 ? Math.max(most, c - height(u, v)) : most, 0);
+    return { digit: name, joint, x, y, z, centre, half, base, edge, tip, height, proud, rows: rows.length };
   });
 }
 

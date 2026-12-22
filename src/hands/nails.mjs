@@ -28,10 +28,11 @@ export function nailOptions({ length = .3, gloss, color } = {}) {
 // One plate as rows of points from the root to the free edge, in the frame of
 // the bed. The outline is a rounded rectangle, narrower at the cuticle.
 function plate(bed, length, across, along) {
-  const { half, base, edge, tip, centre, height } = bed;
+  const { half, base, edge, tip, centre, height, proud } = bed;
   const thick = .42, end = tip + length, points = [], uv = [], index = [];
   const flat = (u, v) => v <= .9 ? height(u, v) : height(u, .9) + (height(u, .9) - height(u, .8)) * (v - .9) * 2.2;
-  const rows = along + 2;
+  // The skin is refined later, and then rises half as far again at such points.
+  const rows = along + 2, lift = max(0, 1.5 * proud - .4);
   for (let r = 0; r < rows; r++) {
     const t = min(1, r / (along - 1)), under = r >= along ? r - along + 1 : 0;
     for (let c = 0; c < across; c++) {
@@ -42,7 +43,7 @@ function plate(bed, length, across, along) {
       const width = half * (.9 + .1 * smooth(-.05, .5, v)) * (1 - .012 * max(0, y - tip));
       const free = smooth(edge - .4, edge + 1.2, y);
       // An arch over the bed. The sides and the root sink below the skin.
-      const arch = .38 + .16 * (1 - u * u) - (.8 - .45 * free) * u ** 4 - .85 * (1 - smooth(0, .09, t));
+      const arch = .38 + (.16 + lift * smooth(0, .25, t)) * (1 - u * u) - (.8 - .45 * free) * u ** 4 - .85 * (1 - smooth(0, .09, t));
       const z = flat(u, v) + arch - under * thick * .5 - .012 * max(0, y - tip) ** 1.6;
       points.push([centre + width * u, y - (under === 2 ? .9 : under ? .1 : 0), z]);
       uv.push(.5 + .5 * u, (y - base) / (end - base));

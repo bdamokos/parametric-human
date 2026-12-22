@@ -32,17 +32,19 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     for (const [s, side] of ['left', 'right'].entries()) {
       const surface = handSurface(skinOf(human), side), p = new Vector3();
       for (const [k, bed] of nailBeds(surface).entries()) {
-        let sunk = 0, root = 0;
+        let sunk = 0, root = 0, low = 9;
         for (let i = (5 * s + k) * count; i < (5 * s + k + 1) * count; i++) {
           p.fromBufferAttribute(position, i).applyMatrix4(surface.model.toHand).divideScalar(surface.unit).sub(bed.joint.p);
           const u = (p.dot(bed.x) - bed.centre) / bed.half, v = (p.dot(bed.y) - bed.base) / (bed.edge - bed.base), rise = p.dot(bed.z) - bed.height(u, Math.min(.9, v));
           if (Math.abs(u) < .5 && v > .2 && v < .85) {
-            assert.ok(rise > .2 && rise < 1, `${side} ${bed.digit} plate ${rise.toFixed(2)} mm off its bed`);
+            assert.ok(rise > .2 && rise < 1 + bed.proud, `${side} ${bed.digit} plate ${rise.toFixed(2)} mm off its bed`);
             sunk++;
           }
+          if (Math.abs(u) < .3 && v > .2 && v < .5) low = Math.min(low, rise);
           if (Math.abs(u) < .1 && uv.getY(i) < .03) root = Math.min(root, rise);
         }
         assert.ok(sunk > 5);
+        assert.ok(low > bed.proud, `${side} ${bed.digit} skin ${bed.proud.toFixed(2)} mm proud under a plate ${low.toFixed(2)} mm up`);
         assert.ok(root < 0, side + ' ' + bed.digit + ' root lies under the cuticle');
       }
     }
