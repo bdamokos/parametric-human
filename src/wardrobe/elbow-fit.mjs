@@ -4,7 +4,7 @@ import { poseGrid } from '../shared/pose-grid.mjs';
 import { radius, sleeveShell } from './sleeve-shell.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
-const { sin, cos, abs, min, max, hypot, atan2, floor, PI, sqrt } = Math;
+const { sin, cos, acos, abs, min, max, hypot, atan2, floor, PI, sqrt } = Math;
 const DEG = PI / 180;
 
 // Read the cut sleeve in its own coordinates: t from the elbow along the
@@ -20,16 +20,17 @@ function unroll(mesh, cut, { side, elbow, frame }, least = .5) {
   for (let i = 0; i < position.count; i++) {
     p.fromArray(cut, 3 * i).sub(elbow);
     if (p.lengthSq() > .36 ** 2) continue;
-    let turn = 0, influence = 0;
+    let turn = 0, influence = 0, chest = 1;
     for (let j = 0; j < 4; j++) {
       const bone = skinIndex.getComponent(i, j), weight = skinWeight.getComponent(i, j);
       if (bone === lower) turn += weight;
       influence += limb[bone] * weight;
+      if (/^(upper|lower)arm_/.test(bones[bone].name) && limb[bone]) chest -= weight;
     }
     if (influence < least) continue;
     frame(turn, along, across, front);
     const t = p.dot(along), x = p.dot(across), z = p.dot(front);
-    out.push({ i, t, turn, r: hypot(x, z), q: atan2(z, x), influence });
+    out.push({ i, t, turn, r: hypot(x, z), q: atan2(z, x), influence, chest });
   }
   return out;
 }
@@ -133,6 +134,14 @@ export function elbowDrape({ bones }, arm, profile, fabric) {
       const twist = 2 * atan2(rest.x * axis.x + rest.y * axis.y + rest.z * axis.z, rest.w);
       const roll = (twist - 2 * PI * Math.round(twist / (2 * PI))) * smoothstep(degrees, 20, 60);
       return abs(roll) < .05 ? 0 : roll;
+    },
+    // Where a driver swings the forearm out of the plane of the hinge, the
+    // limbs meet on one side of the crook first. Fold the cloth for a closer
+    // bend, so that it leaves them room there.
+    closer(degrees, turn) {
+      rest.copy(hangs[0]).multiply(bend.setFromAxisAngle(X, -degrees * DEG)).multiply(straight).invert().multiply(turn);
+      const swing = 2 * acos(min(1, hypot(rest.x * axis.x + rest.y * axis.y + rest.z * axis.z, rest.w))) / DEG;
+      return .5 * max(0, swing - 1) * smoothstep(degrees, 50, 85);
     },
   };
 }
@@ -259,8 +268,12 @@ export function elbowFit({ mesh, data }, drapes) {
         }
         for (const [k, w, count] of patch.slack) for (let c = 0; c < 3; c++) moves[k + c] += w * (sums[k + c] / count - moves[k + c]);
       }
+      // Under a hanging arm the chest stays as cut, and the arm need not
+      // settle against it again.
+      const still = 1 - smoothstep(degrees, 32, 60);
       for (let j = 0; j < n; j++) {
-        const { i, t } = points[j], k = 3 * i;
+        const { i, t, chest } = points[j], k = 3 * i, move = 1 - still * smoothstep(chest, 0, .3);
+        for (let c = k; c < k + 3; c++) moves[c] *= move;
         store(t > 0 ? 1 : 0, moves[k], moves[k + 1], moves[k + 2], 6 * j);
         for (let c = k; c < k + 3; c++) posed[c] += moves[c];
       }
@@ -344,12 +357,12 @@ export function elbowFit({ mesh, data }, drapes) {
       const { grid, blend, ids } = region(), degrees = ids.length ? max(drape.bend(), bends[0]) : bends[0];
       if (degrees === pressed) return pressed;
       if (degrees > bends[0]) {
-        grid.blend([degrees], blend);
         m.multiplyMatrices(bones[stem[0]].matrixWorld, boneInverses[stem[0]]).invert();
         low.multiplyMatrices(bones[stem[1]].matrixWorld, boneInverses[stem[1]]).premultiply(m);
         spin.setFromRotationMatrix(m.extractRotation(low));
         for (const k of ['x', 'y', 'z', 'w']) spin[k] = Math.round(spin[k] * 1e5) / 1e5;
         const roll = drape.roll(degrees, spin);
+        grid.blend([degrees + drape.closer(degrees, spin)], blend);
         if (roll) unwind(blend, roll);
         carry(blend);
       } else restore();
@@ -380,7 +393,7 @@ export function elbowFit({ mesh, data }, drapes) {
         pressed = press();
       },
       release() {
-        if (pressed > bends[0]) restore();
+        if (pressed !== null) restore();
         pressed = null;
       },
       get contact() { return region().ids; },
