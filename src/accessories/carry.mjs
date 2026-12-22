@@ -935,7 +935,7 @@ function bag(id, sockets, design) {
         }
       }
       write();
-      return { afterPose() { body.pose(); fit(body, contour(body)); write(); } };
+      return { contact: true, afterPose() { body.pose(); fit(body, contour(body)); write(); } };
     },
   };
 }

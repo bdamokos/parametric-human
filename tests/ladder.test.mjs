@@ -73,6 +73,9 @@ for (const file of folder ? await readdir(folder) : []) {
     human.setPose(stride);
     still.setPose(stride);
     assert.deepEqual(shape(human), shape(still), 'the way to a level leaves nothing behind');
+    const worn = () => still.lod.flat().filter(mesh => !/^(Human|Hair)_/.test(mesh.material.name)).map(mesh => mesh.geometry.attributes.position.array.slice()), before = worn();
+    still.setPose(lunge);
+    assert.deepEqual(worn(), before, 'clothes and bags follow the joints and nothing else');
     human.setLevel({ ms: 1e6, pixels: 1000, body: 'coarse' });
     assert.ok(human.lod[1].every(mesh => mesh.visible) && human.level.parts.hair === still.level.parts.hair);
     human.setLevel();
