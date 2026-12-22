@@ -130,9 +130,9 @@ Means and standard deviations between people. The figures are the two built-in b
 | Pelvis turn, twist between shoulders and pelvis | 9.9 ± 3.7°, 15.8 ± 4.4° | 10.0°, 16.5° |
 | Pelvis rise and fall | 3.9 ± 0.8 cm | **2.6 to 2.7 cm** |
 | Stop: length and time of the step before the last, against a steady one | 0.89 ± 0.08, 1.04 ± 0.04 | 0.86 to 0.90, 1.04 to 1.06 |
-| Stop: hip speed at the last two footfalls, against cruising | 0.87 ± 0.09, 0.29 ± 0.03 | **0.70**, 0.32 |
-| Stop: peak braking | 3.4 ± 0.7 m/s² | 3.6 m/s² |
-| Stop: hips sink while braking, against standing | 5.0 ± 0.8 cm | 5.2 to 5.4 cm |
+| Stop: hip speed at the last two footfalls, against cruising | 0.87 ± 0.09, 0.29 ± 0.03 | **0.71**, 0.31 |
+| Stop: peak braking | 3.4 ± 0.7 m/s² | 3.8 m/s² |
+| Stop: hips sink while braking, against standing | 5.0 ± 0.8 cm | 4.6 to 5.0 cm |
 | Stop: time from the last footfall to rest | 1.2 ± 0.4 s | **0.6 s** |
 | Stop: hips pass the mark by | 0.65 ± 0.45 cm | 0.3 cm |
 | Stairs, risers of 11 to 18 cm: time for two steps, up and down | 1.20, 1.11 s | 1.20 to 1.22, 1.12 to 1.14 s |
