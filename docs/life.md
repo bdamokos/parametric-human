@@ -26,7 +26,7 @@ Measure the legs at playback scale, once. The weight then moves from leg to leg 
 - `habit` gives the figure a favourite leg, from −1 (right) to 1 (left). It puts less weight on the other one, or none at the ends of the range. Pass `recipe.asymmetry.stance`; the default 0 favours neither.
 - `fastest: 0.4` leaves out sway and noise above that many hertz for figures in a crowd.
 - Raising an arm moves the hips the other way, turns and tips the chest and lifts that shoulder, starting just before the arm, as real bodies do. With a [mixer](#share-the-figure-between-layers), idle motion reads its layers up to 0.14 s ahead for this.
-- An arm with shoulder, elbow or wrist controls holds its pose. When it is raised, the hand wanders by just under a centimetre, as nobody holds an arm quite still. `unsteadiness` scales this (default 1, off at 0). Seated and kneeling arms stay where they rest.
+- An arm with shoulder, elbow or wrist controls holds its pose. When it is raised, the hand wanders by just under a centimetre, as nobody holds an arm quite still. `unsteadiness` scales this (default 1). Set it to 0 for a hand posed on a table or a rail. Seated and kneeling arms stay where they rest.
 - Use `stance: false` when something else places the feet, or let a mixer [hand over from a walk](#arrive-and-stand). Hip, knee, ankle or pelvis controls, root pitch or roll, `seat`, `kneel` and `floor_sit` disable the shift automatically.
 
 `idle.noteInteraction(seconds)` fades out glances within half a second and posture changes within two during manipulation. Breathing and spontaneous blinks continue. Send a new viewer event to prompt another look.
