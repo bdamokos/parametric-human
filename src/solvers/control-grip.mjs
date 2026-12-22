@@ -217,7 +217,7 @@ export function gripStick(skin, { height, radius = .012, tilt }, kind, scale = 1
   const still = closeSlowly(skin, { position, turn, open, values, touches, solids, hold: { shift: .02, turn: .3 }, scale });
   const extremes = Array.from({ length: 8 }, (_, i) => {
     const a = i * Math.PI / 4, q = spin(new Vector3(Math.cos(a), 0, Math.sin(a)), tilt * degree);
-    return change(still, closeHand(skin, { ...still, touches: still.contacts.map(({ patch, point }) => ({ patch, pin: point.clone().applyQuaternion(q) })), solids: around(q), hold: recipe.loose ? { shift: .02, turn: .12 } : { shift: .004, turn: .07 }, scale }));
+    return change(still, closeHand(skin, { ...still, touches: still.contacts.map(({ patch, point }) => ({ patch, pin: point.clone().applyQuaternion(q) })), solids: around(q), hold: recipe.loose ? { shift: .02, turn: .12 } : { shift: .008, turn: .14 }, scale }));
   });
   const sum = f => mix(extremes, extremes.map((_, i) => f(i * Math.PI / 4) / 4));
   const parts = [sum(Math.cos), sum(Math.sin), sum(() => .5), sum(a => Math.cos(2 * a)), sum(a => Math.sin(2 * a))];

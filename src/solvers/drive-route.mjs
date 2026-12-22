@@ -55,18 +55,24 @@ function connections(from, to, { radius: R, pivots, reverse }) {
 }
 
 // Metres that a stop, a metre backwards and a turn on the spot are worth.
-// Each piece is another movement, and one shorter than `short` a fussy one.
-const COST = { change: 1.2, back: 1.6, turn: .5, pivot: .6, piece: .1, short: .35 };
-function price(pieces, before = 0, goesOn = false) {
-  let sum = 0, way = before;
+// Each piece is another movement, one shorter than `short` a fussy one, and
+// `steer` is a change from one side to the other.
+const COST = { change: 1.2, back: 1.6, turn: .5, pivot: .6, piece: .1, short: .35, steer: .5 };
+function price(pieces, { way, side }, goesOn = false) {
+  let sum = 0;
   for (const { length, turn } of pieces) {
     const now = Math.sign(length);
     sum += now > 0 ? length : -length * COST.back;
     if (!goesOn) sum += COST.piece + (now ? 2 * Math.max(0, COST.short - Math.abs(length)) : COST.pivot);
     if (!now) sum += COST.turn * Math.abs(turn);
-    else { if (way && now !== way) sum += COST.change; way = now; }
+    else {
+      const to = now * Math.sign(turn);
+      sum += COST.steer * Math.abs(to - side) / 2;
+      if (way && now !== way) sum += COST.change;
+      way = now; side = to;
+    }
   }
-  return { sum, way };
+  return { sum, way, side };
 }
 
 // Whether a whole movement fits: a few questions with a margin that covers all
@@ -107,7 +113,7 @@ export function findWay({ start, goals, radius, pivots = false, reverse = true, 
   let refused = false;
   // Straight to a goal, cheapest first.
   const shoot = (node, tries, most) => {
-    const list = open.flatMap(goal => connections(node.at, goal, device).map(pieces => ({ pieces, goal, sum: node.sum + price(pieces, node.way).sum + (goal.penalty ?? 0) }))).filter(c => c.sum < most).sort((a, b) => a.sum - b.sum);
+    const list = open.flatMap(goal => connections(node.at, goal, device).map(pieces => ({ pieces, goal, sum: node.sum + price(pieces, node).sum + (goal.penalty ?? 0) }))).filter(c => c.sum < most).sort((a, b) => a.sum - b.sum);
     for (const { pieces, sum, goal } of list.slice(0, tries)) {
       let p = node.at;
       if (!pieces.every(q => { const ok = clear(p, q); p = along(p, q); return ok; })) continue;
@@ -121,7 +127,7 @@ export function findWay({ start, goals, radius, pivots = false, reverse = true, 
     return null;
   };
   const corners = pieces => { const list = [start]; let p = start; for (const q of pieces) { p = along(p, q); if (q.length) list.push({ x: p.x, z: p.z, ...q.length < 0 && { reverse: true } }); } return list.map(({ yaw, ...point }) => point); };
-  const root = { at: start, sum: 0, way: 0 }, direct = shoot(root, 24, Infinity);
+  const root = { at: start, sum: 0, way: 0, side: 0 }, direct = shoot(root, 24, Infinity);
   if (direct) return direct;
   const step = .3, cell = .14, bins = 48, turn = step / radius;
   const moves = (reverse ? [1, -1] : [1]).flatMap(w => [{ length: w * step, turn: 0 }, ...radius ? [{ length: w * step, turn: w * turn }, { length: w * step, turn: -w * turn }] : []]);
@@ -142,10 +148,10 @@ export function findWay({ start, goals, radius, pivots = false, reverse = true, 
     for (const piece of moves) {
       const at = along(node.at, piece), id = key(at);
       if (closed.has(id)) continue;
-      const added = price([piece], node.way, node.piece && same(node.piece, piece)), sum = node.sum + added.sum;
+      const added = price([piece], node, node.piece && same(node.piece, piece)), sum = node.sum + added.sum;
       if (sum >= (best.get(id) ?? Infinity) - 1e-9 || !clear(node.at, piece)) continue;
       best.set(id, sum);
-      push(heap, { at, sum, way: added.way, parent: node, piece, f: sum + guess(at) });
+      push(heap, { at, sum, way: added.way, side: added.side, parent: node, piece, f: sum + guess(at) });
     }
   }
   if (found) return { ...found, asked };

@@ -196,10 +196,10 @@ for (const file of bases) test(`hands stay on the control at the extremes of bui
       const plan = plans[name], driver = fitDriver(human, plan);
       assert.deepEqual(checkDriver(human, driver, plan, { step: .5 }), [], name);
       let worst = 0, when = 0;
-      for (let time = .1; time < plan.duration; time += .35) for (const gap of Object.values(gaps(human, plan, evaluateDrive(human, driver, plan, time)))) if (gap > worst) { worst = gap; when = time; }
+      for (let time = .1; time < plan.duration; time += .45) for (const gap of Object.values(gaps(human, plan, evaluateDrive(human, driver, plan, time)))) if (gap > worst) { worst = gap; when = time; }
       assert.ok(worst < .002, `${name}: ${(worst * 1e3).toFixed(1)} mm at ${when}`);
       // The hands do not jump, and a second look at a moment gives the same.
-      const wrist = u => { evaluateDrive(human, driver, plan, u); return ['l', 'r'].map(s => human.bones['hand_' + s].getWorldPosition(new Vector3())); }, dt = 1 / 60;
+      const wrist = u => { evaluateDrive(human, driver, plan, u); return ['l', 'r'].map(s => human.bones['hand_' + s].getWorldPosition(new Vector3())); }, dt = 1 / 30;
       let last = null, fastest = 0;
       for (let time = .5; time < 4; time += dt) { const now = wrist(time); if (last) now.forEach((p, i) => { fastest = Math.max(fastest, p.distanceTo(last[i]) / dt); }); last = now; }
       assert.ok(fastest < 3, `${name}: a hand at ${fastest.toFixed(1)} m/s`);

@@ -24,7 +24,7 @@ const swivelFor = (k, tiller) => k * clamp(-.5 * k * tiller, 0, SWIVEL * degree)
 // the trunk sways and turns to look.
 const SPARE = 3 * degree;
 // Trunk and head on the way round, in degrees.
-const TURN = { trunk: 30, head: 66 };
+const TURN = { trunk: 32, head: 60 };
 
 // A seated driver for one figure. `seat` is a drive plan, or { aid, roles } of
 // one. `limits` are the furthest that this person leans forward and twists.
@@ -65,7 +65,7 @@ export function fitDriver(human, { aid, roles }, { slouch = aid.joystick ? .6 : 
 }
 
 // An arm on the armrest keeps its elbow there. One on a bar lets it hang.
-const poleFor = ({ aid, hands }, side, shoulder, share = 1) => hands[side].rest.pole.clone().lerp(aid.tiller ? shoulder.clone().add(new Vector3(.45 * hands[side].k, -.45, -.1)) : hands[side].rest.pole, smooth(share));
+const poleFor = ({ aid, hands }, side, shoulder, share = 1) => hands[side].rest.pole.clone().lerp(aid.tiller ? shoulder.clone().add(new Vector3(.3 * hands[side].k, -.55, -.1)) : hands[side].rest.pole, smooth(share));
 
 // How the hand stands on its control where the wrist has the easiest time: one
 // angle round a knob, and for a bar one for every angle of it.
@@ -108,7 +108,7 @@ function layForearm(driver) {
     human.setPose(driverPose(driver, { control: {}, held: { left: 1, right: 1 } }));
     const goal = hands[side].hold({ forward: 0, right: 0 });
     solveHandChain(skeleton, side, { position: goal.position, quaternion: goal.turn, elbowPole: poleFor(driver, side, at(bones['upperarm_' + side[0]])) }, { spine: false });
-    lean = clamp(lean + 220 * (at(bones['lowerarm_' + side[0]]).y - aid.seat.arms.y - FOREARM * driver.scale), 0, 7);
+    lean = clamp(lean + 220 * (at(bones['lowerarm_' + side[0]]).y - aid.seat.arms.y - FOREARM * driver.scale), 0, 6);
     trunk.side = angle => plain(angle) + k * lean;
   }
 }
@@ -242,7 +242,7 @@ function swayOf(plan) {
   if (plan.sway) return plan.sway;
   const e = .05, { motion } = plan, sample = t => sampleDrive(plan, t), pitch = t => plan.ground ? sample(t).pitch : 0;
   return plan.sway = planRide({ duration: plan.duration + .5, restless: 0, tilt: () => 0,
-    motion: t => ({ along: .8 * (motion.speed(t + e) - motion.speed(t - e)) / (2 * e) + 4.9 * Math.sin(pitch(t)), across: .8 * motion.speed(t) * motion.turning(t) }) });
+    motion: t => ({ along: .8 * (motion.speed(t + e) - motion.speed(t - e)) / (2 * e) + 4.9 * Math.sin(pitch(t)), across: .45 * motion.speed(t) * motion.turning(t) }) });
 }
 
 // Where the bar turns further than a hand can follow, that hand leaves before

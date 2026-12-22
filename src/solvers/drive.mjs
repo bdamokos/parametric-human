@@ -220,17 +220,17 @@ function pressAt(presses, t) {
 // Where the driver looks: a chain of fixations on the way ahead, a glance at
 // the control before the hand goes there, and over a shoulder to reverse. The
 // eyes jump, and `yaw` and `pitch` are where head and trunk follow them to.
-function planLook({ motion, holds, presses, duration, aid }, seed) {
-  const { marks, at } = motion, points = [], reversing = marks.filter(m => m.way < 0).map(m => { const halt = motion.stops.findLast(s => s.to <= m.from + .01); return { from: Math.max(halt ? halt.from - .15 : 0, m.from - DRIVER.look - (aid.tiller ? .7 : -.1)), to: m.to - .3, right: m.turn <= 0 }; }), place = (p, ahead, y) => ({ x: p.x - ahead * Math.sin(p.yaw), y, z: p.z + ahead * Math.cos(p.yaw) });
+function planLook({ motion, holds, presses, duration, aid, ground }, seed) {
+  const { marks, at } = motion, points = [], reversing = marks.filter(m => m.way < 0).map(m => { const halt = motion.stops.findLast(s => s.to <= m.from + .01); return { from: Math.max(halt ? halt.from - .15 : 0, m.from - DRIVER.look - (aid.tiller ? .7 : -.1)), to: m.to - .3, right: m.turn <= 0 }; }), floor = (x, z) => ground ? ground.height(x, z) : 0, place = (p, ahead, y) => { const x = p.x - ahead * Math.sin(p.yaw), z = p.z + ahead * Math.cos(p.yaw); return { x, y: y + floor(x, z), z }; };
   // Pieces that are driven backwards after each other are one look round.
   for (let i = reversing.length - 1; i > 0; i--) if (reversing[i].from < reversing[i - 1].to + .5) { const { to } = reversing.splice(i, 1)[0]; reversing[i - 1].to = to; }
   const back = t => reversing.find(r => t >= r.from && t < r.to), [cx, cy, cz] = aid.joystick ? aid.joystick.at : [0, aid.tiller.grips.y, aid.tiller.grips.z];
   for (let t = 0, i = 0; t < duration; i++) {
     const now = at(t), round = back(t), first = holds[0].from, glance = first > 0 && t < first && t + .2 >= first - REACH.take - .25;
     const press = presses.find(q => t >= q.from - .3 && t < q.from + PRESS.go + PRESS.hold - .1), next = [presses.find(q => q.from - .3 > t)?.from - .3, press && press.from + PRESS.go + PRESS.hold - .1, reversing.find(r => r.from > t)?.from, round?.to, first > 0 && t < first - REACH.take - .25 ? first - REACH.take - .25 : undefined].filter(v => v > t), length = glance ? .5 : .5 + .6 * noise(i, seed);
-    const c = Math.cos(now.yaw), s = Math.sin(now.yaw), side = press || glance ? 0 : .5 * (noise(i + 40, seed) - .5);
-    const spot = press ? { x: press.point[0], y: press.point[1], z: press.point[2] } : glance ? { x: now.x + cx * c - (cz - aid.wheels.fixed.z) * s, y: cy, z: now.z + cx * s + (cz - aid.wheels.fixed.z) * c }
-      : round ? place(at(Math.min(t + 1.5, round.to)), -2.4, .5) : place(at(t + 1.5), 2.6, .6 + .4 * noise(i + 80, seed));
+    const c = Math.cos(now.yaw), s = Math.sin(now.yaw), side = press || glance ? 0 : .9 * (noise(i + 40, seed) - .5), high = noise(i + 80, seed);
+    const spot = press ? { x: press.point[0], y: press.point[1], z: press.point[2] } : glance ? { x: now.x + cx * c - (cz - aid.wheels.fixed.z) * s, y: cy + floor(now.x, now.z), z: now.z + cx * s + (cz - aid.wheels.fixed.z) * c }
+      : round ? place(at(Math.min(t + 1.5, round.to)), -2.4, .5) : place(at(t + 1.5), high < .3 ? 1.6 : 2.6, high < .3 ? .1 : .5 + .6 * high);
     points.push({ t, side: round ? round.right ? 1 : -1 : 0, x: spot.x + side * c, y: spot.y, z: spot.z + side * s });
     t = Math.min(t + length, ...next);
   }
@@ -241,15 +241,15 @@ function planLook({ motion, holds, presses, duration, aid }, seed) {
     return { x: a.x + (b.x - a.x) * w, y: a.y + (b.y - a.y) * w, z: a.z + (b.z - a.z) * w, side: b.side };
   };
   // Head and trunk come after the eyes like a damped spring.
-  const n = Math.ceil(duration * 60) + 1, yaw = [], pitch = [], seat = -aid.wheels.fixed.z, swing = 7.5;
+  const n = Math.ceil(duration * 60) + 1, yaw = [], pitch = [], seat = -aid.wheels.fixed.z, swing = 7.5, most = 130 * degree;
   let y = null, p = 0, vy = 0, vp = 0;
   for (let i = 0; i < n; i++) {
     const now = at(i / 60), q = point(i / 60), dx = q.x - now.x + seat * Math.sin(now.yaw), dz = q.z - now.z - seat * Math.cos(now.yaw);
     let to = wrap(Math.atan2(-dx, dz) - now.yaw);
     if (q.side && Math.abs(to) > 1.2) to = q.side * Math.abs(to);
-    const down = Math.atan2(1.2 - q.y, Math.max(.4, Math.hypot(dx, dz)));
+    const down = Math.atan2(1.2 + floor(now.x, now.z) - q.y, Math.max(.4, Math.hypot(dx, dz)));
     y ??= to; if (!i) p = down;
-    vy += ((to - y) * swing * swing - 2 * swing * vy) / 60; y += vy / 60;
+    vy = clamp(vy + ((to - y) * swing * swing - 2 * swing * vy) / 60, -most, most); y += vy / 60;
     vp += ((down - p) * swing * swing - 2 * swing * vp) / 60; p += vp / 60;
     yaw.push(y); pitch.push(p);
   }
