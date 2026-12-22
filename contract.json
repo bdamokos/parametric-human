@@ -718,6 +718,7 @@
       "assembleHuman",
       "createPoseBridge",
       "groundPose",
+      "hairStrands",
       "supportHeights",
       "restingHeight",
       "rebind",
@@ -791,6 +792,7 @@
       "HAIR_STRUCTURES",
       "createChainSolver",
       "createHairPhysics",
+      "createHairSurface",
       "extractHairColliders",
       "extractWornColliders",
       "sampleMotorNoise",
@@ -917,6 +919,7 @@
       "HAIR_STRUCTURES",
       "createChainSolver",
       "createHairPhysics",
+      "createHairSurface",
       "extractHairColliders",
       "extractWornColliders"
     ],

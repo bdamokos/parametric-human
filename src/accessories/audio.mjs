@@ -442,14 +442,21 @@ function pebbleBud({ color = '#3b3d41', textures, studio, count }) {
 }
 
 // Hair under the band and the cups lies within `room` millimetres of the
-// scalp. A cover is the part of the head above a rim, so the pressed strip
-// is the band over the crown, widening above each ear to the width of a cup.
-const room = 3.5;
+// scalp and rises again beside them in a soft furrow, steeper the further it
+// is from the edge. Between the crown and the cups the band stands off the
+// head and leaves the hair more room. Directions come from the scalp fit,
+// whose radius is close to 95 mm.
+const cupMiddle = -.12, room = 5, furrow = away => away + away * away / 12;
 const pressed = {
-  room, blend: .06,
-  rim(angle) {
-    const c = abs(cos(angle)), band = c <= .27 ? -1 : sqrt(max(0, 1 - (.27 / c) ** 2));
-    return min(max(band, -.62), lerp(-.62, 1, smoothstep(c, .38, .56)));
+  room({ x, y, z }) {
+    const aside = 95 * abs(z + .05), high = 95 * (y - cupMiddle);
+    const band = y < cupMiddle ? Infinity
+      : room + 20 * smoothstep(y, .2, .45) * (1 - smoothstep(y, .74, .95)) + furrow(max(0, aside - 13));
+    // Below the cup the hair hangs straight down instead of round the jaw, and
+    // spreads again before it lies down on the shoulder.
+    const hang = y < cupMiddle ? 95 * max(0, sqrt(max(0, .985 - z * z)) / max(.2, abs(x)) - 1) + max(0, 95 * -y / max(.2, abs(x)) - 57) ** 2 / 14 : 0;
+    const cup = abs(x) < .3 ? Infinity : room + hang + furrow(max(0, hypot(aside / 40, high / 46) - 1) * 43);
+    return min(band, cup);
   },
 };
 
@@ -497,7 +504,7 @@ function arch(points) {
 // middle of the cup's back, and `skin(u, t)` the `w` of the head or the hair
 // below it. The band is a line of stations { p, n, d } from the mount of the
 // right cup over the crown to the left one, `gap` clear of skin and hair.
-function fitHead({ surfaces, figure, frame }, { cup: [a, b], thickness, mount, reach = 20, gap = 1.3 }) {
+function fitHead({ surfaces, figure, frame }, { cup: [a, b], thickness, mount, reach = 20, gap = 1.1 }) {
   const all = [...surfaces];
   for (const hair of new Set(figure.lod.flat())) {
     if (!hair.material.name.startsWith('Hair_')) continue;
@@ -578,10 +585,10 @@ function fitHead({ surfaces, figure, frame }, { cup: [a, b], thickness, mount, r
   });
   // A sprung band is an arc, upright where it meets the cups. The band keeps
   // to that arc wherever the arc clears the stretched line.
-  const top = max(...hull.map(p => p[1])) + gap, stretched = line;
+  const top = max(...hull.map(p => p[1])) + gap, stretched = line, bow = 1.15;
   line = range(121, i => {
     const t = i / 120, turn = PI * (1 - t), base = lerp(right[1], left[1], t);
-    const dx = (t < .5 ? -right[0] : left[0]) * sign(cos(turn)) * abs(cos(turn)) ** .9, dy = (top - base) * sin(turn) ** .9;
+    const dx = (t < .5 ? -right[0] : left[0]) * sign(cos(turn)) * abs(cos(turn)) ** bow, dy = (top - base) * sin(turn) ** .95;
     let scale = 1;
     for (let k = 1; k < stretched.length; k++) {
       const [px, py] = stretched[k - 1], ex = stretched[k][0] - px, ey = stretched[k][1] - py, det = dx * ey - dy * ex;
@@ -591,6 +598,14 @@ function fitHead({ surfaces, figure, frame }, { cup: [a, b], thickness, mount, r
     }
     return [scale * dx, base + scale * dy];
   });
+  // The band is too stiff for corners: ease them, outwards only.
+  for (let pass = 0; pass < 60; pass++) {
+    line = line.map(([x, y], i) => {
+      if (i === 0 || i === line.length - 1) return [x, y];
+      const mx = (line[i - 1][0] + line[i + 1][0]) / 2, my = (line[i - 1][1] + line[i + 1][1]) / 2, px = x - (right[0] + left[0]) / 2, py = y - right[1] + 40;
+      return (mx - x) * px + (my - y) * py > 0 ? [mx, my] : [lerp(x, mx, .02), lerp(y, my, .02)];
+    });
+  }
   const lengths = [0];
   for (let i = 1; i < line.length; i++) lengths.push(lengths[i - 1] + hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
   const total = lengths.at(-1), count = ceil(total / 2.5);

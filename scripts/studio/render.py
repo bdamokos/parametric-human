@@ -121,6 +121,12 @@ def material(name, rgb, rough=.55, metal=0, painted=False, wire=0, reduce_glare=
                 link(alpha, test.inputs[0])
                 test.inputs[1].default_value = maps['cutoff']
                 alpha = test.outputs[0]
+            if faded:
+                fade = nodes.new('ShaderNodeMath')
+                fade.operation = 'MULTIPLY'
+                link(alpha, fade.inputs[0])
+                link(paint.outputs['Alpha'], fade.inputs[1])
+                alpha = fade.outputs[0]
             # Preserve the continuous opacity of fine brows and lashes.
             link(alpha, bs.inputs['Alpha'])
         if maps.get('normal'):

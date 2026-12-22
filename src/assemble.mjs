@@ -256,6 +256,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       if (shown) show(0);
       try {
         figure.state = pose(entry);
+        figure.entry = entry;
         if (still) {
           for (const hook of installed) if (!clothes.has(hook) && !hook.contact) hook.afterPose?.(figure.state, entry);
           return figure.state;
