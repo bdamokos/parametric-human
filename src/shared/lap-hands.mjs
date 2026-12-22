@@ -100,11 +100,11 @@ export function clearArm(skeleton, chain, clothes, side, away, place, moving, sh
   const swing = wayOut(bends, bend => {
     chain.swing = Math.min(bends.at(-1), start + bend);
     return look(place(0)).turn;
-  }, +(process.env.GS ?? 40));
+  }, 40);
   chain.swing = Math.min(bends.at(-1), start + share * swing);
   const stops = heights.filter(h => h < most);
   if (most < Infinity) stops.push(most);
-  return place(share * wayOut(stops, height => look(place(height)).lift, +(process.env.GL ?? 2.2)));
+  return place(share * wayOut(stops, height => look(place(height)).lift, 2.2));
 }
 
 const digits = ['thumb', 'index', 'middle', 'ring', 'pinky'];
