@@ -24,28 +24,27 @@ export const poses = {
   seated: { joints: { ...both('hip', { raise: 100, abduct: 8 }), ...both('knee', { flex: 110 }), ...both('ankle', { flex: -10 }),
     ...both('shoulder', { raise: 17, abduct: 20 }), ...both('elbow', { flex: 52 }), spine: { lean: 10 } } },
 };
-// What fitPerson finds for a short, heavy woman (1.50 m, BMI 31, 72 years) and
-// a tall, slim man (1.93 m, BMI 21, 30 years).
-export const shortHeavy = {
-  neck: { height: .85, width: 1.08, depth: 1.08 }, shoulders: .7, chest: { height: .77, width: 1.32, depth: 1.3 }, waist: { height: .85, width: 1.19, depth: 1.12 },
-  pelvis: { height: .93, width: .84, depth: 1.02 }, upperarm: { length: .98, girth: 1.01 }, forearm: { length: .78, girth: .89 }, hand: { length: .9, width: .95, depth: .95 },
-  thigh: { length: 1.01, girth: .99 }, shin: { length: .81, girth: .92 }, foot: { length: 1.02, width: .95, height: .95 },
-};
-export const tallSlim = {
-  neck: { height: 1.15 }, shoulders: .84, chest: { height: 1.04, width: 1.1, depth: .96 }, waist: { height: 1.08, width: 1.05 }, pelvis: { height: 1.09, width: .9, depth: 1.06 },
-  upperarm: { length: 1.11, girth: .98 }, forearm: { length: .97 }, hand: 1.02, thigh: { length: 1.14 }, shin: { length: .98, girth: .95 }, foot: { length: 1.07, width: 1.03, height: 1.03 },
-};
+// What fitPerson finds for short, heavy people of 72 (1.50 and 1.60 m, body mass
+// index 31) and tall, slim people of 30 (1.82 and 1.93 m, 20), between the sexes.
+export const shortHeavy = { morphs: { weight: 1, body_fat_soft: 1, face_soft: 1, adult_age: .93, curvy: -.2 }, proportions: {
+  neck: { height: .88, width: 1.08, depth: 1.08 }, shoulders: .72, chest: { height: .83, width: 1.28, depth: 1.22 }, waist: { height: .89, width: 1.24, depth: 1.16 },
+  pelvis: { height: .93, width: .84, depth: 1.05 }, upperarm: { length: .97, girth: .97 }, forearm: { length: .8, girth: .9 }, hand: { length: .9, width: .97, depth: .97 },
+  thigh: { length: 1, girth: 1 }, shin: { length: .8, girth: .94 }, foot: { length: .98, width: .96, height: .96 },
+} };
+export const tallSlim = { heightScale: 1.03, morphs: { curvy: .2, face_narrow: 1 }, proportions: {
+  neck: { height: 1.08 }, shoulders: .85, chest: { width: 1.1, depth: 1.05 }, waist: { height: 1.03 }, pelvis: { height: 1.05, width: .88, depth: .97 },
+  upperarm: { length: 1.09, girth: .97 }, forearm: { length: .95 }, hand: { width: .99, depth: .99 }, thigh: { length: 1.13 }, shin: { length: .985, girth: .96 }, foot: { length: 1.1 },
+} };
 export const identities = [
-  {},
-  { build: 'soft', morphs: { height_delta: 1, face_soft: 1 }, proportions: shortHeavy },
-  { build: 'muscular', age: 'older_adult', stature: 'tall', morphs: { face_narrow: 1 }, proportions: tallSlim },
+  {}, shortHeavy, tallSlim,
+  { build: 'soft', morphs: { height_delta: 1, face_soft: 1 } }, { build: 'muscular', age: 'older_adult', stature: 'tall', morphs: { face_narrow: 1 } },
   { build: 'lean', stature: 'short' }, { build: 'broad' }, { build: 'athletic', morphs: { height_delta: -1 } },
 ];
 const hairMeshes = meshes => meshes.filter(m => m.material.name.startsWith('Hair_'));
 const skinOf = meshes => meshes.find(m => m.material.name === contract.asset.materials.skin);
 
 // `ids` are library hairstyles. On the bases each one must clear the skin in
-// every pose of `inPoses` for the first three identities, or all six when
+// every pose of `inPoses` for the first three identities, or all eight when
 // HUMAN_SWEEP is set. `hats` repeats the check under those accessories.
 export function hairSuite(ids, { inPoses = ['neutral', 'turn', 'gaze'], hats = [] } = {}) {
   test('hairstyles ' + ids.join(', ') + ' attach, switch detail and dispose', () => {
@@ -82,7 +81,7 @@ export function hairSuite(ids, { inPoses = ['neutral', 'turn', 'gaze'], hats = [
   });
   for (const file of bases) test(file + ' hair ' + ids.join(', ') + ' clears the posed skin at both LODs', async () => {
     const base = await loadHuman(join(folder, file));
-    for (const id of ids) for (const identity of identities.slice(0, process.env.HUMAN_SWEEP ? 6 : 3)) {
+    for (const id of ids) for (const identity of identities.slice(0, process.env.HUMAN_SWEEP ? 8 : 3)) {
       for (const accessories of [[], ...hats.map(hat => [hat])]) {
         const human = assembleHuman(base, { hair: id, quality: 'standard', accessories, ...identity });
         for (const name of inPoses) {
@@ -140,7 +139,7 @@ export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised'
   });
   for (const file of bases) test(file + ' accessories ' + label + ' clear skin and clothes in every pose', async () => {
     const base = await loadHuman(join(folder, file));
-    for (const identity of identities.slice(0, process.env.HUMAN_SWEEP ? 6 : 3)) {
+    for (const identity of identities.slice(0, process.env.HUMAN_SWEEP ? 8 : 3)) {
       const outfits = new Set(entries.flatMap(entry => (entry.wardrobes ?? dressed).map(JSON.stringify)));
       for (const outfit of outfits) {
         const worn = entries.filter(entry => (entry.wardrobes ?? dressed).some(w => JSON.stringify(w) === outfit));
