@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Box3, Vector3 } from 'three';
+import { assembleHuman, contract } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { appearanceOf } from 'parametric-human/population/bodies';
+import { samplePeople } from 'parametric-human/population';
+import { articulate } from 'parametric-human/solvers';
+import { crossingTest } from './support/clearance.mjs';
+import { frontView } from './support/front.mjs';
+import { band, body, depth, named, seen, surface, through } from './support/mouth.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const { traits } = contract.face, sides = ['nose_side', 'chin_side', 'mouth_tilt', 'brow_tilt'];
+
+test('a face takes known traits from -1 to 1', () => {
+  const base = syntheticHuman(), make = face => () => assembleHuman(base, { face }).dispose();
+  assert.throws(make({ ear_size: .5 }), /Unknown face trait ear_size/);
+  assert.throws(make({ jaw_width: 1.2 }), /from -1 to 1/);
+  assert.throws(make({ jaw_width: '1' }), /jaw_width/);
+  assert.throws(make([1]), /object of traits/);
+  assert.throws(make({ jaw_width: 1 }), /no face to shape/);
+  make({ jaw_width: 0 })();
+});
+
+const folder = process.env.HUMAN_BASES;
+for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
+  const base = await loadHuman(join(folder, file)), sex = file.split('_')[0];
+  // Everyday faces, and four with every trait at one of its ends.
+  const faces = samplePeople({ count: 8, sex, seed: 11 }).map(person => appearanceOf(person)).map(({ face, morphs }) => ({ face, morphs }));
+  for (let k = 0; k < 4; k++) faces.push({ face: Object.fromEntries(traits.map((name, i) => [name, (i * (2 * k + 3) + (k >> 1)) % (k + 2) % 2 ? 1 : -1])) });
+
+  test(file + ' keeps its face without traits, and both halves alike with them', () => {
+    const plain = assembleHuman(base, {}), zero = assembleHuman(base, { face: { lips: 0 } });
+    assert.deepEqual(zero.lod.flat().map(m => m.morphTargetDictionary), plain.lod.flat().map(m => m.morphTargetDictionary));
+    const even = Object.fromEntries(traits.map((name, i) => [name, sides.includes(name) ? 0 : i % 2 ? .8 : -.8]));
+    const human = assembleHuman(base, { face: even }), mesh = body(human), old = body(plain), p = new Vector3(), q = new Vector3();
+    const moved = Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => {
+      old.getVertexPosition(i, p);
+      return [p.clone(), mesh.getVertexPosition(i, q).sub(p).clone()];
+    });
+    const left = moved.filter(([at, by]) => at.x > .002 && by.length() > .0005);
+    assert.ok(left.length > 200);
+    for (const [at, by] of left.filter((_, i) => i % 9 === 0)) {
+      const twin = moved.find(([o]) => Math.hypot(o.x + at.x, o.y - at.y, o.z - at.z) < 2e-4);
+      if (twin) assert.ok(Math.hypot(twin[1].x + by.x, twin[1].y - by.y, twin[1].z - by.z) < 2e-4);
+    }
+    // Only the head changes, by no more than ordinary faces differ.
+    for (const [at, by] of moved) assert.ok(by.length() < (at.y > human.nativeHeight - .3 ? .016 : 1e-6), at.toArray() + ' moves ' + by.length());
+    [plain, zero, human].forEach(h => h.dispose());
+  });
+
+  test(file + ' closes its lips and keeps them off the teeth on every face', () => {
+    for (const recipe of faces) {
+      const human = assembleHuman(base, recipe), label = JSON.stringify(recipe.face);
+      for (const pose of [{}, articulate({ PP: 1 }), articulate({ PP: 1 }, { expr_smile_duchenne: .7, jaw_open: .15 }), { morphs: { expr_lip_press: 1 } }]) {
+        human.setPose(pose);
+        for (const level of [0, 1]) assert.deepEqual(seen(human, level), ['skin'], JSON.stringify([level, pose]) + label);
+      }
+      for (const pose of [{}, articulate({ FF: 1 }), articulate({ I: 1 }), { morphs: { smile: 1 } }]) {
+        human.setPose(pose);
+        const deep = depth(band(human, -20, 12), surface(named(human, 'LOD0_teeth')));
+        assert.ok(deep < .5, deep + ' mm into the teeth in ' + JSON.stringify(pose) + label);
+        assert.equal(through(human), 0, 'lining shows in ' + JSON.stringify(pose) + label);
+      }
+      human.dispose();
+    }
+  });
+
+  test(file + ' shuts its eyes on every face', () => {
+    for (const recipe of faces) {
+      const human = assembleHuman(base, recipe);
+      for (const level of [0, 1]) for (const stack of [{}, { expr_brow_raise: 1, expr_upper_lid_raise: 1 }, { expr_smile_duchenne: 1 }]) {
+        human.setLOD(level);
+        human.setPose({ morphs: { ...stack, blink: 1 } });
+        for (const side of ['l', 'r']) {
+          const { eyeball, backs } = frontView(human, level, side), label = JSON.stringify([level, side, stack, recipe.face]);
+          assert.ok(eyeball <= (level ? 1 : .5), eyeball.toFixed(1) + ' mm2 of eyeball at ' + label);
+          assert.ok(backs <= 3, backs.toFixed(1) + ' mm2 of lid backs at ' + label);
+        }
+      }
+      human.dispose();
+    }
+  });
+
+  test(file + ' carries glasses on every face', () => {
+    for (const recipe of faces) for (const id of ['aviator', 'cat_eye', 'bold_acetate', 'round_wire']) {
+      const human = assembleHuman(base, { ...recipe, accessories: [id] }), label = id + ' ' + JSON.stringify(recipe.face);
+      human.root.updateMatrixWorld(true);
+      const worn = (finish = '') => human.lod[0].filter(m => m.material.name.startsWith('Accessory_' + id + '_' + finish)), skin = human.lod[0].filter(m => m.material.name === 'Human_skin');
+      const hit = crossingTest(skin)(worn());
+      if (hit) assert.fail(hit.meshB.name + ' cuts the face, ' + label);
+      const lens = new Box3(), p = new Vector3(), socket = human.socket('head'), { position } = worn('lenses')[0].geometry.attributes, eye = socket.worldToLocal(human.bones.eye_l.getWorldPosition(new Vector3()));
+      for (let i = 0; i < position.count; i++) if (position.getX(i) > 0) lens.expandByPoint(p.fromBufferAttribute(position, i));
+      assert.ok(lens.containsPoint(p.copy(eye).setZ((lens.min.z + lens.max.z) / 2)), 'the pupil is behind its lens, ' + label);
+      assert.ok(lens.min.z - eye.z > .012 && lens.min.z - eye.z < .034, 'lens at ' + (lens.min.z - eye.z) + ', ' + label);
+      // Moved 1.5 mm towards the face, they touch the nose.
+      const pads = worn('pads').length ? worn('pads') : worn('frame');
+      for (const m of pads) {
+        m.position.z -= .0015;
+        m.updateMatrixWorld(true);
+      }
+      assert.ok(crossingTest(skin)(pads), 'floats, ' + label);
+      human.dispose();
+    }
+  });
+}

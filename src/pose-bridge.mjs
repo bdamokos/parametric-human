@@ -87,7 +87,7 @@ export function clavicleLift(chest, upperarm) {
 export function createPoseBridge(figure, options = {}) {
   const { root, bones } = figure;
   const nativeHeight = positive(figure.nativeHeight, 'nativeHeight');
-  const heightScale = positive(options.heightScale ?? 1, 'heightScale');
+  const heightScale = positive(options.heightScale ?? 1, 'heightScale'), { hipHeight } = options;
   for (const name of required) if (!bones[name]) throw new Error('Missing joint ' + name);
 
   root.updateMatrixWorld(true);
@@ -179,7 +179,7 @@ export function createPoseBridge(figure, options = {}) {
     world = chain(turn(Y, yaw), rx(pitch), ry(roll));
     root.quaternion.copy(world);
     root.scale.setScalar(height / nativeHeight);
-    root.position.set(x, y + referenceHipHeight * scale, z)
+    root.position.set(x, y + (hipHeight ? hipHeight * root.scale.x : referenceHipHeight * scale), z)
       .sub(hip.clone().multiplyScalar(root.scale.x).applyQuaternion(world));
     root.updateMatrixWorld(true);
     const hips = trunk(entry.joints?.pelvis);

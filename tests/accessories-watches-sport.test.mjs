@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Ray, Vector3 } from 'three';
 import { assembleHuman, contract, setWatchTime } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { accessorySuite, identities } from './support/catalog.mjs';
+import { accessorySuite, everybody } from './support/catalog.mjs';
 import { eachFace } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -70,7 +70,7 @@ const folder = process.env.HUMAN_BASES;
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
   test(file + ' sport watch straps lie on the wrist of every build', async () => {
     const base = await loadHuman(join(folder, file));
-    for (const id of ids) for (const identity of identities) for (const socket of ['wrist_l', 'wrist_r']) {
+    for (const id of ids) for (const identity of everybody) for (const socket of ['wrist_l', 'wrist_r']) {
       const human = assembleHuman(base, { ...identity, accessories: [{ id, socket }], pose: { joints: { shoulder_l: { abduct: 35 }, shoulder_r: { abduct: 35 } } } });
       human.root.updateMatrixWorld(true);
       const strap = worn(human).find(mesh => mesh.material.name.endsWith('_strap')), skin = human.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);

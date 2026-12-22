@@ -2,6 +2,7 @@ import { Color, Vector3 } from 'three';
 import { attachMesh } from './attach.mjs';
 import { contract } from './contract.mjs';
 import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail.mjs';
+import { FACE, applyFace } from './face-shape.mjs';
 import { families } from './families.mjs';
 import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
@@ -10,6 +11,7 @@ import { installOptics } from './optics.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
 import { resolveTargets } from './plugins.mjs';
 import { createPoseBridge } from './pose-bridge.mjs';
+import { PROPORTIONS, applyProportions } from './proportions.mjs';
 import { rebind } from './rebind.mjs';
 import { installSkin, skinTraits } from './skin.mjs';
 import { registerMotion } from './shared/cloth.mjs';
@@ -49,7 +51,8 @@ function setWeights(meshes, weights) {
 }
 
 export function assembleHuman(source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
-  const { scene, meta } = readAsset(source);
+  const { scene, meta: native } = readAsset(source);
+  let meta = native;
   resolveTargets(meta, plugins);
   let r = { family: meta.family, variant: meta.variant, heightScale: 1, morphs: {}, ...recipe };
   for (const plugin of plugins) r = plugin.recipe?.(r, { meta }) ?? r;
@@ -109,6 +112,10 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     }
   });
   for (const object of remove) object.removeFromParent();
+  const faced = applyFace({ root, bones, meshes }, meta, identity, r.face, release => cleanup.push(release));
+  if (faced) [meta, identity[FACE]] = [faced, 1];
+  const shaped = applyProportions({ root, bones, meshes }, meta, identity, r.proportions, release => cleanup.push(release));
+  if (shaped) [meta, identity[PROPORTIONS]] = [shaped, 1];
   const skeleton = rebind({ root, bones, meshes }, meta.jointOffsets, identity);
   cleanup.push(() => skeleton.dispose());
   setWeights(meshes, { ...identity, ...resting });
@@ -216,7 +223,10 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       installed.push({ dispose: mouth.dispose });
     }
     show(0);
-    const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale });
+    // Longer legs lift the hips of an ungrounded figure instead of sinking its feet.
+    const hipHeight = shaped && contract.pose.referenceHipHeight * (stature - meta.statureOffsets[PROPORTIONS]) / contract.pose.referenceHeight
+      + meta.jointOffsets[PROPORTIONS].thigh_l[1];
+    const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale, hipHeight });
     figure.setPose = entry => {
       // Contact is always measured on LOD0, whichever level is on display.
       if (shown) show(0);

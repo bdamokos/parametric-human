@@ -1,0 +1,162 @@
+// Face shape: a longer nose, a wider jaw, fuller lips, one brow higher than the
+// other. Smooth fields around the landmarks of the bind pose move the skin, so
+// brows, lashes and lids go along at every level of detail. The result acts as
+// one more identity target. The eyeballs keep their size and stay in their lids,
+// and the row of teeth is as wide as its mouth.
+import { Float32BufferAttribute, MathUtils, Vector3 } from 'three';
+import { contract } from './contract.mjs';
+import { addIdentity } from './geometry.mjs';
+import { finite } from './math.mjs';
+
+export const FACE = 'face';
+const mm = .001, rad = Math.PI / 180, { traits, range } = contract.face;
+const interior = /_(teeth|tongue|throat|gums|mouth)$/, globes = contract.asset.materials.eyes;
+
+// { nose_width: .5 } checked, or null for the face of the base.
+export function readFace(value = {}) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('Expected face as an object of traits');
+  for (const [name, v] of Object.entries(value)) {
+    if (!traits.includes(name)) throw new RangeError('Unknown face trait ' + name);
+    if (finite(v, name) < range[0] || v > range[1]) throw new RangeError('Expected ' + name + ' from ' + range[0] + ' to ' + range[1]);
+  }
+  return Object.values(value).some(Boolean) ? value : null;
+}
+
+// Heights and depths of the profile, read from the middle of the face.
+function landmarksOf(points, eye) {
+  const middle = points.filter(([x, y]) => Math.abs(x) < 1.5 * mm && y > eye.y - .16 && y < eye.y + .02);
+  const peak = (low, high, sign = 1, deep = -Infinity) => middle.reduce((best, p) =>
+    p[1] > low && p[1] < high && p[2] > deep && (!best || sign * p[2] > sign * best[2]) ? p : best, null);
+  const tip = peak(eye.y - .06, eye.y - .025);
+  const base = tip && peak(tip[1] - .02, tip[1] - .006, -1, tip[2] - .03), root = tip && peak(tip[1] + .025, tip[1] + .05, -1, tip[2] - .03);
+  const upper = base && peak(base[1] - .016, base[1] - .005), lower = base && peak(base[1] - .033, base[1] - .021);
+  const parting = lower && peak(lower[1], upper[1], -1, upper[2] - 10 * mm);
+  const skin = lower && middle.filter(p => p[1] < lower[1] && p[2] > lower[2] - 26 * mm), chin = skin?.reduce((low, p) => p[1] < low[1] ? p : low, lower);
+  if (!root || !parting || chin[1] > lower[1] - .015) throw new Error('This base has no face to shape');
+  return { tip, base, root, upper, lower, parting, chin };
+}
+
+// The displacement of a point, and of a point on the eyeball, in metres.
+function fields(value, { tip, base, root, lower, parting, chin }, eye) {
+  const v = name => value[name] ?? 0;
+  const bell = (d, size) => Math.exp(-.5 * (d / size) ** 2);
+  // Largest at `at`, and none on the midline.
+  const aside = (x, at) => x / at * Math.exp(.5 * (1 - (x / at) ** 2));
+  const near = ([a, b, c], x, y, z, cy, cz, cx = 0) => bell((x - cx) * 1000, a) * bell((y - cy) * 1000, b) * bell((z - cz) * 1000, c);
+  const around = (x, y, z) => 1 - MathUtils.smoothstep(Math.hypot(Math.abs(x) - eye.x, y - eye.y, z - eye.z), .017, .032);
+  const globe = x => Math.sign(x) * 2.4 * mm * v('eye_distance');
+  // A narrow mouth has a narrow row of teeth behind it.
+  const arch = (x, z) => 2.8 * mm * v('mouth_width') * aside(x, .025) * bell((z - parting[2]) * 1000 + 4, 18);
+  return { globe, arch, move(x, y, z, out) {
+    const side = Math.sign(x), wide = Math.abs(x);
+    let dx = 0, dy = 0, dz = 0, k;
+
+    dx += 3.1 * v('nose_width') * aside(x, .017) * near([1e3, 9, 17], 0, y, z, base[1] + .006, tip[2] - .014);
+    k = near([15, 12, 18], x, y, z, base[1] + .005, tip[2] - .008);
+    dy -= 4.4 * v('nose_length') * k;
+    dx += 1.3 * v('nose_side') * k;
+    dz += 3.6 * v('nose_bridge') * near([7.5, 10, 20], x, y, z, (tip[1] + root[1]) / 2 + .004, (tip[2] + root[2]) / 2);
+    k = near([12, 9, 15], x, y, z, tip[1], tip[2]);
+    dz += 3.6 * v('nose_projection') * k;
+    dy += 2.6 * v('nose_tilt') * k;
+
+    dx += 6.5 * v('jaw_width') * aside(x, .05) * near([1e3, 17, 34], 0, y, z, parting[1] - .012, tip[2] - .085);
+    dx += 3.8 * v('chin_width') * aside(x, .019) * near([1e3, 11, 24], 0, y, z, chin[1] + .01, lower[2] - .008);
+    k = near([32, 14, 34], x, y, z, chin[1] + .002, lower[2] - .015);
+    dy -= 6 * v('chin_height') * k;
+    dx += 2 * v('chin_side') * k;
+    dz += 5 * v('chin_projection') * near([21, 12, 28], x, y, z, chin[1] + .012, lower[2] - .008);
+
+    k = near([17, 12, 30], wide, y, z, eye.y - .029, eye.z - .012, .05);
+    dx += 3.6 * v('cheekbones') * k * side;
+    dz += 2 * v('cheekbones') * k;
+    // Cheeks fill or hollow beside the mouth. Its corners stay on the teeth.
+    k = near([14, 14, 26], wide, y, z, parting[1] + .010, parting[2] - .026, .042) * MathUtils.smoothstep(wide, .024, .042);
+    dx += 3.6 * v('cheeks') * k * side;
+    dz += 2.4 * v('cheeks') * k;
+
+    k = near([19, 9, 11], x, y, z, parting[1], parting[2] + .004);
+    dy += 280 * (y - parting[1]) * v('lips') * k;
+    // Thin lips lie flat on the teeth, they don't sink into them.
+    dz += (v('lips') < 0 ? .4 : 1.5) * v('lips') * k;
+    k = near([1e3, 9, 18], 0, y, z, parting[1], parting[2] - .004);
+    dx += 2.8 * v('mouth_width') * aside(x, .025) * k;
+    dy += .9 * v('mouth_tilt') * aside(x, .025) * k;
+
+    k = near([24, 6.5, 28], wide, y, z, eye.y + .021, eye.z + .01, .026);
+    dz += 2.4 * v('brow_ridge') * k;
+    dy += (2.8 * v('brow_height') + 1.1 * v('brow_tilt') * side) * k;
+
+    // The eye moves as one piece, and its lids turn about the eyeball.
+    const e = around(x, y, z), turn = side * 4 * rad * v('eye_tilt') * e, a = x - side * eye.x, b = y - eye.y;
+    dx = dx * mm + globe(x) * e - turn * b;
+    dy = dy * mm + turn * a;
+    return out.set(dx, dy, dz * mm);
+  } };
+}
+
+// Add the face to a figure that is still in its bind pose and hasn't been
+// rebound. Returns the metadata with one more identity target, whose weight is
+// one, or null for the face of the base.
+export function applyFace({ root, bones, meshes }, meta, identity, value, own) {
+  const wanted = value && readFace(value);
+  if (!wanted) return null;
+  root.updateMatrixWorld(true);
+  const shift = (offsets, name) => Object.entries(offsets).reduce((sum, [target, list]) =>
+    identity[target] && list[name] ? sum.addScaledVector(new Vector3().fromArray(list[name]), identity[target]) : sum, new Vector3());
+  const place = name => {
+    if (!bones[name]) throw new Error('This base has no face to shape');
+    return new Vector3().setFromMatrixPosition(bones[name].matrixWorld).add(shift(meta.jointOffsets, name));
+  };
+  const eye = place('eye_l'), low = eye.y - .19, back = eye.z - .16;
+  const shaped = meshes.map(mesh => {
+    const { geometry } = mesh, { position } = geometry.attributes, points = [];
+    const active = Object.entries(mesh.morphTargetDictionary ?? {}).filter(([name]) => identity[name]).map(([name, k]) => [k, identity[name]]);
+    for (let i = 0; i < position.count; i++) {
+      const p = [position.getX(i), position.getY(i), position.getZ(i)];
+      for (const [k, w] of active) {
+        const t = geometry.morphAttributes.position[k];
+        p[0] += w * t.getX(i); p[1] += w * t.getY(i); p[2] += w * t.getZ(i);
+      }
+      points.push(p);
+    }
+    return { mesh, points, active, globe: mesh.material.name === globes, inner: interior.test(mesh.name) || interior.test(mesh.parent?.name ?? '') };
+  });
+  const skin = shaped.find(({ mesh }) => mesh.material.name === contract.asset.materials.skin);
+  const { globe, arch, move } = fields(wanted, landmarksOf(skin.points, eye), eye);
+
+  const d = new Vector3(), n = new Vector3(), step = .0004, slope = [new Vector3(), new Vector3(), new Vector3()], b = new Vector3();
+  for (const { mesh, points, active, globe: rigid, inner } of shaped) {
+    const { normal } = mesh.geometry.attributes, count = points.length, moved = new Float32Array(3 * count), tilt = new Float32Array(3 * count);
+    points.forEach(([x, y, z], i) => {
+      if (rigid) moved[3 * i] = globe(x);
+      if (inner) moved[3 * i] = arch(x, z);
+      if (rigid || inner || y < low || z < back) return;
+      move(x, y, z, d).toArray(moved, 3 * i);
+      if (!normal || d.lengthSq() < 1e-12) return;
+      n.fromBufferAttribute(normal, i);
+      for (const [k, w] of active) {
+        const t = mesh.geometry.morphAttributes.normal?.[k];
+        if (t) n.set(n.x + w * t.getX(i), n.y + w * t.getY(i), n.z + w * t.getZ(i));
+      }
+      // For a gentle field, the normal loses the slope of the displacement along it.
+      const size = n.length();
+      [[step, 0, 0], [0, step, 0], [0, 0, step]].forEach(([u, v, w], axis) =>
+        move(x + u, y + v, z + w, slope[axis]).sub(move(x - u, y - v, z - w, b)).divideScalar(2 * step));
+      const turned = new Vector3(...slope.map(s => s.dot(n))).multiplyScalar(-1).add(n).setLength(size).sub(n);
+      turned.toArray(tilt, 3 * i);
+    });
+    addIdentity(mesh, FACE, new Float32BufferAttribute(moved, 3), new Float32BufferAttribute(tilt, 3), own);
+  }
+
+  const landmarks = Object.fromEntries(Object.entries(meta.landmarks ?? {}).map(([name, landmark]) => {
+    const at = Object.entries(landmark.offsets).reduce((p, [target, offset]) => identity[target] ? p.addScaledVector(new Vector3().fromArray(offset), identity[target]) : p, new Vector3().fromArray(landmark.position));
+    return [name, { ...landmark, offsets: { ...landmark.offsets, [FACE]: move(at.x, at.y, at.z, new Vector3()).toArray() } }];
+  }));
+  return {
+    ...meta, landmarks,
+    targets: { ...meta.targets, identity: [...meta.targets.identity, FACE] },
+    jointOffsets: { ...meta.jointOffsets, [FACE]: { eye_l: [globe(1), 0, 0], eye_r: [globe(-1), 0, 0] } },
+    statureOffsets: { ...meta.statureOffsets, [FACE]: 0 },
+  };
+}
