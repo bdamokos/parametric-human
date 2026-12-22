@@ -9,10 +9,11 @@ export function randomSource(seed) {
 
 // A lash is a twentieth of a millimetre thick. Once that is less than a pixel,
 // draw it a pixel wide and let the skin show through in proportion, so that
-// the row keeps its weight at a distance instead of breaking up.
+// the row keeps its weight at a distance instead of breaking up. A faint hair
+// must not hide the hair behind it, so none of them writes depth.
 const drawing = new Vector2();
 export function hairMaterial(name, color) {
-  const material = new MeshPhysicalMaterial({ name, color, roughness: .5, vertexColors: true, specularIntensity: .25, transparent: true });
+  const material = new MeshPhysicalMaterial({ name, color, roughness: .5, vertexColors: true, specularIntensity: .25, transparent: true, depthWrite: false });
   const height = material.userData.viewport = { value: 1080 };
   material.onBeforeCompile = shader => {
     shader.uniforms.viewportHeight = height;
@@ -31,6 +32,7 @@ export function hairMaterial(name, color) {
   return material;
 }
 export function matchViewport(mesh) {
+  mesh.renderOrder = -1;
   mesh.onBeforeRender = renderer => {
     const target = renderer.getRenderTarget();
     mesh.material.userData.viewport.value = target ? target.height : renderer.getDrawingBufferSize(drawing).y;
@@ -248,8 +250,8 @@ function browChart(mesh, sign, anchor, root) {
 
 export function brows(mesh, sign, anchor, root, random) {
   const sample = browChart(mesh, sign, anchor, root);
-  return Array.from({ length: 240 }, (_, i) => {
-    const u = .04 + .87 * (i + random()) / 240, arch = smoothstep(u, .12, .53);
+  return Array.from({ length: 360 }, (_, i) => {
+    const u = .04 + .87 * (i + random()) / 360, arch = smoothstep(u, .12, .53);
     const width = .56 - .24 * smoothstep(u, .5, .96);
     const v = .54 + width * (random() - .5);
     const end = Math.min(.98, u + (.035 + .098 * arch) * (.65 + .52 * random()));
@@ -258,7 +260,7 @@ export function brows(mesh, sign, anchor, root, random) {
     const b = sample((u + end) / 2, (v + height) / 2 + .052, .0009 + .00082 * random());
     const c = sample(end, height, .00028 + .00033 * random());
     return {
-      ...tapered(.000028 + .000028 * random(), .48 + random()), knots: [a, b, c],
+      ...tapered((.000028 + .000028 * random()) * (1 - .55 * smoothstep(u, .5, .92)), .48 + random()), knots: [a, b, c],
       point(t, p) {
         p.copy(a).multiplyScalar((1 - t) ** 2).addScaledVector(b, 2 * t * (1 - t)).addScaledVector(c, t * t);
       },

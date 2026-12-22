@@ -60,7 +60,8 @@ export function fitTissue(lids, shape, tone, { add, own }) {
   const tears = new MeshPhysicalMaterial({
     name: 'Human_tear', color: 0x000000, transparent: true, blending: AdditiveBlending, depthWrite: false, roughness: .09, ior: 1.336,
   });
-  for (const [geometry, material, order] of [[sheet, lining, 1], [film, tears, 2]]) {
+  // Before the lashes, and before glass that may stand in front.
+  for (const [geometry, material, order] of [[sheet, lining, -3], [film, tears, -2]]) {
     const part = add(geometry, material, 'head');
     part.castShadow = false;
     part.renderOrder = order;

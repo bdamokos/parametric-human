@@ -124,6 +124,7 @@ function surface(mesh) {
 function fitBrows(card, body, tint, { add }) {
   const skin = surface(body), brow = surface(card), random = randomSource(3301);
   const root = rootOnSkin(card, body, skin.anchor);
+  card.renderOrder = -4;
   const trace = sweep(add, hairMaterial('Human_brow_fibres', tint), [1, -1].flatMap(sign => brows(card, sign, brow.anchor, root, random)), 5, 4);
   return shifted => {
     const moved = skin.refresh(shifted);

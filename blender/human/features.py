@@ -4,7 +4,7 @@ import json
 import bpy
 import numpy as np
 
-from . import mesh
+from . import brows, mesh
 from .source import smooth
 
 
@@ -186,6 +186,8 @@ def build(ctx, assets, quality):
             # of the upper incisors as the mouth opens.
             xyz[:, 2] -= .003
         faces, uv = topology(root/(name+'.obj'))
+        if part == 'brows':
+            xyz, faces, uv, project = brows.relax(ctx, xyz, faces, uv)
         obj = mesh.create('LOD0_'+part, xyz, faces)
         obj.data.uv_layers.new(name='UVMap').uv.foreach_set('vector', uv.ravel())
         obj.data.materials.append(material(part, root/texture, quality, roughness))
