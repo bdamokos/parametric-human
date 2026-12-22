@@ -205,9 +205,9 @@ export function trace(body, fit, from, combed, { hem, way, gap, beside = p => p 
     fall.push(next);
   }
   // Hair bends in long curves.
-  for (let pass = 0; pass < 6; pass++) {
+  for (let pass = 0; pass < 24; pass++) {
     for (let j = 1; j < fall.length - 1; j++) fall[j].multiplyScalar(2).add(fall[j - 1]).add(fall[j + 1]).multiplyScalar(.25);
-    if (pass % 3 === 2) for (const p of fall.slice(1)) body.settle(beside(p), gap);
+    if (pass % 8 === 7) for (const p of fall.slice(1)) body.settle(beside(p), gap);
   }
   return fall;
 }

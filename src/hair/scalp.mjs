@@ -92,6 +92,8 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
   material.userData.follicles = {
     cover: own(texture('Scalp_cover', data, size)), grain: own(texture('Scalp_follicles', follicles(), 256, true)),
     span: 2 * (radii.x + radii.y + radii.z) / 3,
+    // How much longer the hairs are than stubble, drawn as strands.
+    reach: cover.reach ?? 1,
   };
   material.onBeforeCompile = compile;
   material.customProgramCacheKey = () => 'follicles';

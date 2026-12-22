@@ -449,7 +449,7 @@ function rope(hair, low, random, section, path, length, radius, key) {
 
 // Locs on a grid of gently wandering partings. Neighbouring sections share a
 // seam where the scalp shows.
-const locRings = [[.09, 6], [.24, 12], [.4, 17], [.56, 21], [.72, 24], [.88, 25]];
+const locRings = [[.09, 7], [.24, 14], [.4, 20], [.56, 23], [.72, 25], [.88, 25]];
 const warp = (a, s) => [
   a + .028 * sin(5 * a + 8 * s) + .013 * sin(11 * a - 13 * s),
   s + .011 * cos(4 * a + 5 * s) + .005 * sin(13 * a - 9 * s),
@@ -491,7 +491,7 @@ const partings = d => {
   }
   const k = locRings.reduce((best, [at], i) => abs(at - row) < abs(locRings[best][0] - row) ? i : best, 0), [at, count] = locRings[k];
   const cell = (col + PI) / tau * count - .5 * (k % 2), x = 2 * abs(cell - Math.round(cell)), y = abs(row - at) / .08;
-  return (.66 + .28 * (1 - smoothstep(max(x, y), .84, .98))) * (1 - smoothstep(s, .97, 1.02));
+  return (.76 + .2 * (1 - smoothstep(max(x, y), .84, .98))) * (1 - smoothstep(s, .97, 1.02));
 };
 
 // Hair beside the face turns with the head as far as the chin. Behind the
@@ -765,7 +765,11 @@ const longCurls = defineStyle('long_curls', ({ crown, lengths, fit, low, figure 
 // Shoulder-length locs: over the shoulders at the back, to the collarbone in front.
 const locsStyle = defineStyle('locs', ({ crown, lengths, fit, low, figure }) => {
   locs(lengths, fit, low, generator(239), settled(figure, fit));
-}, { ...coily, strands: strands('matted'), cards: strandCards, weight: drape, follicles: () => { const line = hairlineCover(hairlineHeight, { depth: .75, soft: .06 }); return d => max(partings(d), line(d) * (hairlineHeight(Math.atan2(d.x, d.z)) + .1 > d.y)); } });
+}, { ...coily, strands: strands('matted'), cards: strandCards, weight: drape, follicles() {
+  const line = hairlineCover(hairlineHeight, { depth: .75, soft: .06 });
+  // The hair of a section lies flat on the scalp on its way into the loc.
+  return Object.assign(d => max(partings(d), line(d) * (hairlineHeight(Math.atan2(d.x, d.z)) + .1 > d.y)), { reach: 3.2 });
+} });
 
 export const styles = { afro, short_curls: shortCurls, twist_out: twistOut, curly_bob: curlyBob, long_curls: longCurls, locs: locsStyle };
 export const catalog = [

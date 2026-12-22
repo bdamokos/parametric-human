@@ -152,7 +152,7 @@ function cardStrands(mesh, { spacing, density, seed }) {
     if (shaded) {
       const i = start + floor(rows / 2) * across;
       facing.fromBufferAttribute(shaded, i);
-      if (mesh.isSkinnedMesh) mesh.applyBoneTransform(i, facing.add(a.fromBufferAttribute(mesh.geometry.attributes.position, i))).sub(mesh.getVertexPosition(i, a));
+      if (mesh.isSkinnedMesh) mesh.applyBoneTransform(i, facing.add(a.fromBufferAttribute(mesh.geometry.attributes.position, i))).sub(mesh.applyBoneTransform(i, a));
       facing.transformDirection(mesh.matrixWorld);
       if (facing.dot(outward[floor(rows / 2)]) < 0) for (const n of outward) n.negate();
     }
@@ -188,7 +188,7 @@ const pack = ({ points, counts, radius, color }, roughness) => ({
 // on the skin: about 200 follicles to a square centimetre where it is covered.
 const packed = 2.1e6;
 function follicleStrands(mesh, { seed, density }) {
-  const { cover } = mesh.material.userData.follicles, { data, width } = cover.image, { position, chart } = mesh.geometry.attributes;
+  const { cover, reach } = mesh.material.userData.follicles, { data, width } = cover.image, { position, chart } = mesh.geometry.attributes;
   const random = generator(seed + 7), points = world(mesh), { array } = mesh.geometry.index, base = mesh.material.color, rim = .94;
   const out = { points: [], counts: [], radius: [], color: [] }, whorl = new Vector3();
   const a = new Vector3(), b = new Vector3(), c = new Vector3(), p = new Vector3(), normal = new Vector3(), lean = new Vector3(), side = new Vector3();
@@ -215,7 +215,7 @@ function follicleStrands(mesh, { seed, density }) {
       lean.subVectors(p, whorl);
       lean.addScaledVector(normal, -lean.dot(normal)).normalize();
       side.crossVectors(normal, lean).multiplyScalar(bow);
-      const long = .0009 + .0022 * share * (.5 + grow);
+      const long = reach * (.0009 + .0022 * share * (.5 + grow));
       for (let q = 0; q <= 3; q++) {
         const t = q / 3;
         out.points.push(...['x', 'y', 'z'].map(e => p[e] + long * (normal[e] * (.62 * t - .24 * t * t - .06) + (lean[e] + side[e]) * (.45 * t + .4 * t * t))));
