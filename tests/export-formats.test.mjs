@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AnimationMixer, Quaternion, Vector3 } from 'three';
+import { AnimationMixer, PropertyBinding, Quaternion, Vector3 } from 'three';
 import { BVHLoader } from 'three/addons/loaders/BVHLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { USDCParser } from 'three/addons/loaders/usd/USDCParser.js';
 import { assembleHuman } from 'parametric-human';
 import { describeFigure } from 'parametric-human/export';
-import { bakeClip, chairTransfer, gesture, gestureNames, idling, rigFigure, walking, writeBVH, writeGLB, writeUSDZ, writeVRM, writeVRMA } from 'parametric-human/export/formats';
+import { bakeClip, chairTransfer, gesture, gestureNames, idling, phoneUse, rigFigure, walking, writeBVH, writeGLB, writeUSDZ, writeVRM, writeVRMA } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
+import { createPhone } from 'parametric-human/props/phones';
+import { createPhoneInteraction } from 'parametric-human/solvers/phone-interaction';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const bases = process.env.HUMAN_BASES, needsBases = { skip: bases ? false : 'set HUMAN_BASES' };
@@ -38,8 +40,8 @@ function skeletonOf(scene) {
   return bones;
 }
 
-// The largest distance in mm between the joints and the skin of the figure and
-// those of the file, and the share of normals that point the other way.
+// The largest distance in mm between the joints and surfaces of the figure and
+// those of the file.
 function compare(human, rig, scene) {
   scene.updateMatrixWorld(true);
   const bones = skeletonOf(scene), a = new Vector3(), b = new Vector3(), described = describeFigure(human, { film: false, include: mesh => mesh.visible });
@@ -49,17 +51,20 @@ function compare(human, rig, scene) {
     assert.ok(node, 'missing joint ' + name);
     joints = Math.max(joints, node.getWorldPosition(a).distanceTo(human.skeleton.bones.find(bone => bone.name === name).getWorldPosition(b)));
   }
-  const skin = described.meshes.findIndex(m => /body/.test(m.name)), part = rig.parts[skin], found = [];
-  scene.traverse(node => { if (node.isMesh && node.name.startsWith(part.name)) found.push(node); });
-  assert.ok(found.length, 'missing ' + part.name);
-  // The file leaves out vertices without triangles, so look for the nearest.
-  const wanted = described.meshes[skin].position, corners = described.meshes[skin].index;
-  const drawn = [];
-  for (const mesh of found) for (let i = 0; i < mesh.geometry.attributes.position.count; i += 97) drawn.push(mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
-  for (const p of drawn) {
-    let near = Infinity;
-    for (const i of corners) near = Math.min(near, (wanted[3 * i] - p.x) ** 2 + (wanted[3 * i + 1] - p.y) ** 2 + (wanted[3 * i + 2] - p.z) ** 2);
-    surface = Math.max(surface, Math.sqrt(near));
+  const meshes = [];
+  scene.traverse(node => { if (node.isMesh) meshes.push(node); });
+  for (const [k, { name }] of rig.parts.entries()) {
+    // One part becomes several meshes when it has several materials.
+    const found = meshes.filter(node => [node, node.parent].includes(bones.get(PropertyBinding.sanitizeNodeName(name))));
+    assert.ok(found.length, 'missing ' + name);
+    // The file leaves out vertices without triangles, so look for the nearest.
+    const { position: wanted, index } = described.meshes[k], corners = [...new Set(index)];
+    for (const mesh of found) for (let i = 0, { count } = mesh.geometry.attributes.position; i < count; i += Math.ceil(count / 30)) {
+      let near = Infinity;
+      mesh.getVertexPosition(i, a).applyMatrix4(mesh.matrixWorld);
+      for (const c of corners) near = Math.min(near, (wanted[3 * c] - a.x) ** 2 + (wanted[3 * c + 1] - a.y) ** 2 + (wanted[3 * c + 2] - a.z) ** 2);
+      surface = Math.max(surface, Math.sqrt(near));
+    }
   }
   return { joints: 1000 * joints, surface: 1000 * surface };
 }
@@ -127,7 +132,7 @@ for (const [sex, recipe] of people) test('a dressed ' + sex + ' walks and stands
       motion.pose(t);
       mixer.setTime(t);
       const { joints, surface } = compare(human, rig, scene);
-      assert.ok(joints < 1 && surface < 1, motion.name + ' joints ' + joints.toFixed(2) + ' mm, skin ' + surface.toFixed(2) + ' mm');
+      assert.ok(joints < 1 && surface < 1, motion.name + ' joints ' + joints.toFixed(2) + ' mm, surface ' + surface.toFixed(2) + ' mm');
     }
   }
 
@@ -154,6 +159,23 @@ for (const [sex, recipe] of people) test('a dressed ' + sex + ' walks and stands
   assert.deepEqual(rig.joints.map(j => j.name).filter(name => !joints.some(path => path.split('/').at(-1) === name)), []);
   for (const { name } of clips) assert.ok(paths.some(p => p.endsWith('/Skeleton/' + name + '.rotations')), name);
   for (const part of rig.parts) assert.ok(paths.some(p => p.includes('/Geometry/') && p.endsWith('.points')), part.name);
+  human.dispose();
+});
+
+test('a phone goes along with the hand that uses it', needsBases, async () => {
+  const human = assembleHuman(await loadHuman(join(bases, 'female_base.glb')), { wardrobe: ['basic_top', 'jeans', 'court_sneaker'] });
+  const interaction = createPhoneInteraction(human, createPhone('smartphone'), { seed: 4 });
+  interaction.sample(0, { mode: 'scroll' });
+  const motion = phoneUse(human, interaction, { mode: 'scroll', duration: 2 }), rig = rigFigure(human), clip = bakeClip(human, rig, motion);
+  assert.ok(rig.parts.length > 10, 'the phone is in the rig');
+  const { scene, animations } = await readGLB(rig, { clips: [clip] }), mixer = new AnimationMixer(scene);
+  mixer.clipAction(animations[0]).play();
+  for (const frame of [12, 47]) {
+    motion.pose(clip.times[frame]);
+    mixer.setTime(clip.times[frame]);
+    const { joints, surface } = compare(human, rig, scene);
+    assert.ok(joints < 1 && surface < 1.5, 'joints ' + joints.toFixed(2) + ' mm, surface ' + surface.toFixed(2) + ' mm');
+  }
   human.dispose();
 });
 

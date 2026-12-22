@@ -92,7 +92,7 @@ await writeFile('ada.usdz', await writeUSDZ(rig, { clips, play: 'walk' }));
 
 The file is a `SkelRoot` with a skeleton, one `SkelAnimation` per clip and blend shapes. `play` names the clip that viewers start. The others are next to it under `Skeleton`, ready to be bound. Materials are `UsdPreviewSurface`, which has no sheen, transmission or vertex colour. Hair and other parts with vertex colours are therefore split into `shades` tones, six by default, and keep the exact colours in `displayColor`.
 
-Many garments are single layers that need both sides drawn. The file says so with `doubleSided`, which Blender and Hydra follow. The USD loader of Three.js does not, so there set `material.side = DoubleSide`.
+Many garments are single layers that need both sides drawn. The file says so with `doubleSided`, which Blender and Hydra follow. The USD loader of Three.js does not, so there set `material.side = DoubleSide`. It also doubles the relief of cloth: halve `material.normalScale`.
 
 ## BVH
 
