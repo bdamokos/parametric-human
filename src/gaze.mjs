@@ -2,7 +2,11 @@ import { MathUtils, Quaternion, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { DEG, X, Y, Z, finite, turn, worldPoint, worldRotation } from './math.mjs';
 
-const { eyeAim } = contract.pose;
+// People do not look along the axis of the pupil. The fovea lies off centre, so
+// the line of sight runs towards the nose from it, by angle kappa. Gharaee et
+// al. (2015) measured 5.0 ± 1.4° in 977 adults, on an instrument that reads a
+// little high. Every yaw and pitch here is that of the line of sight.
+const { eyeAim, kappa } = contract.pose;
 
 // Yaw is positive to the figure's left and pitch is positive downwards, in radians.
 export function aimAngles(direction) {
@@ -13,20 +17,22 @@ export function aimAngles(direction) {
 export function gazeOf(entry) {
   const { gaze } = entry;
   if (gaze == null) return null;
-  const { target, headShare = 1, headTarget = target, weight, headWeight, headOffset, steady = 0 } = Array.isArray(gaze) || gaze.isVector3 ? { target: gaze } : gaze;
+  const { target, headShare = 1, headTarget = target, weight, headWeight, headOffset, steady = 0, line } = Array.isArray(gaze) || gaze.isVector3 ? { target: gaze } : gaze;
   const [point, headPoint] = [target, headTarget].map(p => p?.isVector3 ? p.clone() : new Vector3().fromArray(p ?? []));
   for (const p of [point, headPoint]) [p.x, p.y, p.z].forEach(v => finite(v, 'gaze target'));
   for (const [name, share] of Object.entries({ headShare, weight: weight ?? 1, headWeight: headWeight ?? 1, steady })) {
     if (!(share >= 0 && share <= 1)) throw new RangeError('Expected ' + name + ' from 0 to 1');
   }
-  return { target: point, headTarget: headPoint, headShare, weight, headWeight, headOffset, steady };
+  return { target: point, headTarget: headPoint, headShare, weight, headWeight, headOffset, steady, line };
 }
 
 // Eye angles that keep their sight line while the head turns from one frame to
-// another. Beyond a glance the eyes give in and travel with it.
-export function steadyEyes({ yaw = 0, pitch = 0 } = {}, from, to, share) {
-  const ahead = Z.clone().applyQuaternion(turn(Y, yaw * DEG).multiply(turn(X, pitch * DEG)));
-  const next = aimAngles(ahead.applyQuaternion(from).applyQuaternion(to.clone().invert()));
+// another. Beyond a glance the eyes give in and travel with it. `line` names
+// the sight line itself where the eyes were on it before an earlier turn.
+export function steadyEyes({ yaw = 0, pitch = 0 } = {}, from, to, share, line) {
+  const look = ({ yaw = 0, pitch = 0 }) => Z.clone().applyQuaternion(turn(Y, yaw * DEG).multiply(turn(X, pitch * DEG)));
+  const ahead = line ? look(line) : look({ yaw, pitch }).applyQuaternion(from);
+  const next = aimAngles(ahead.applyQuaternion(to.clone().invert()));
   const hold = x => share * 20 * x / Math.hypot(20, x);
   return { yaw: yaw + hold(next.yaw / DEG - yaw), pitch: pitch + hold(next.pitch / DEG - pitch) };
 }
@@ -40,6 +46,8 @@ export function createGazeDriver({ bones }) {
   const pivots = Object.entries({ l: eye_l, r: eye_r }).map(([side, bone]) => {
     const bind = worldRotation(bone);
     const ahead = new Quaternion().setFromUnitVectors(Y.clone().applyQuaternion(bind).normalize(), Z).multiply(bind);
+    // The pupil sits this far towards the temple while the eye looks ahead.
+    ahead.premultiply(turn(Y, (side === 'l' ? kappa : -kappa) * DEG));
     return { side, bone, ahead, rest: bone.quaternion.clone() };
   });
 

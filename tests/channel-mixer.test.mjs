@@ -5,11 +5,13 @@ import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { articulate } from '../src/solvers/articulation.mjs';
 import { CHANNEL_REGIONS, channelRegion, createChannelMixer } from '../src/solvers/channel-mixer.mjs';
 import { createFacialExpressionEngine, planFacialExpression, sampleFacialExpression } from '../src/solvers/facial-expression.mjs';
 import { createEmotionTimeline } from '../src/solvers/emotion-timeline.mjs';
 import { createIdleLife } from '../src/solvers/idle-life.mjs';
 import * as solvers from '../src/solvers/index.mjs';
+import { sight } from './support/sight.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const { expression } = contract.targets;
@@ -145,6 +147,22 @@ function numbers(state) {
     return ((x ^ x >>> 15) >>> 0) / 4294967296;
   };
 }
+
+test('speech takes the tongue along with the lips and hands both back', () => {
+  const mixer = createChannelMixer({ layers });
+  mixer.claim('speech', { channels: ['mouth'], at: 1, until: 2, undertone: .6 });
+  const mood = { morphs: { expr_cheek_puff_l: .8, expr_smile_duchenne: .5 }, tongue: { out: .6 } }, speech = articulate({ TH: 1 });
+  const at = t => mixer.mix(t, mood, { speech });
+  assert.deepEqual(at(.5).tongue, { out: .6 });
+  assert.deepEqual(at(1.5).tongue, { out: 0, dental: 1 });
+  assert.equal(at(1.5).morphs.expr_cheek_puff_l, 0, 'no air is left in the cheeks of a speaker');
+  near(at(1.5).morphs.expr_smile_duchenne, .3);
+  for (let t = .9; t < 3.2; t += .01) {
+    const { out, dental = 0 } = at(t).tongue;
+    near(out / .6 + dental, 1);
+  }
+  assert.deepEqual(at(4).tongue, { out: .6 });
+});
 
 test('shares stay between 0 and 1, and nothing flashes, for any start, rate and release', () => {
   const next = numbers(7), task = { gaze: { target: [-.6, 1.4, 2], headShare: .6 }, joints: { shoulder_r: { raise: 75 }, elbow_r: { flex: 10 } } };
@@ -289,7 +307,6 @@ test('two wrist targets cross over, and one alone fades in by weight', () => {
   assert.equal(reach(1).hand_r, undefined);
 });
 
-const direction = bone => new Vector3(0, 1, 0).applyQuaternion(bone.getWorldQuaternion(new Quaternion()));
 function ridesAlong(human, label) {
   const { bones } = human, turn = bone => bone.getWorldQuaternion(new Quaternion()), degree = Math.PI / 180;
   const mixer = createChannelMixer({ layers });
@@ -302,14 +319,14 @@ function ridesAlong(human, label) {
   human.setPose(mixer.mix(2, { gaze: target }, { beat }));
   assert.ok(Math.abs(turn(bones.head).angleTo(head) - 8 * degree) < .3 * degree, label + ' loses the nod');
   const aim = new Vector3(...target).sub(bones.eye_l.getWorldPosition(new Vector3())).normalize();
-  assert.ok(direction(bones.eye_l).angleTo(aim) < 1e-4, label + ' nods its eyes off the target');
+  assert.ok(sight(human, 'l').angleTo(aim) < 1e-4, label + ' nods its eyes off the target');
   assert.ok(bones.hand_l.getWorldPosition(new Vector3()).distanceTo(hand) > .06, label + ' loses the beat of a hanging arm');
   // A head turned by a target does not drag the eyes along unasked.
   const swing = frames => {
     human.setPose({ eyes: { yaw: 3 } });
-    const before = direction(bones.eye_l), from = turn(bones.head);
+    const before = sight(human, 'l'), from = turn(bones.head);
     human.setPose(mixer.mix(9, { eyes: { yaw: 3 } }, frames));
-    return [turn(bones.head).angleTo(from) / degree, direction(bones.eye_l).angleTo(before) / degree];
+    return [turn(bones.head).angleTo(from) / degree, sight(human, 'l').angleTo(before) / degree];
   };
   const [turned, looked] = swing({ task: { gaze: { target: [.6, 1.65, 2] } } });
   assert.ok(turned > 12 && looked < .35 * turned, label + ' ' + turned + ' drags ' + looked);
@@ -326,13 +343,13 @@ function followsTheFigure(human, label) {
   const show = t => human.setPose(mixer.mix(t, base, frames));
   const spots = () => ['hand_r', 'middle_01_r', 'lowerarm_r', 'upperarm_r', 'head'].map(name => bones[name].getWorldPosition(new Vector3()));
   human.setPose(base);
-  const ahead = direction(bones.eye_l), rest = spots(), face = bones.head.getWorldQuaternion(new Quaternion());
+  const ahead = sight(human, 'l'), rest = spots(), face = bones.head.getWorldQuaternion(new Quaternion());
   show(.7);
   assert.ok(bones.head.getWorldQuaternion(new Quaternion()).angleTo(face) > .12);
-  assert.ok(direction(bones.eye_l).angleTo(ahead) < .012, label + ' sight line drifts with a nod');
+  assert.ok(sight(human, 'l').angleTo(ahead) < .012, label + ' sight line drifts with a nod');
   show(2.8);
   const aim = new Vector3(...target).sub(bones.eye_l.getWorldPosition(new Vector3())).normalize();
-  assert.ok(direction(bones.eye_l).angleTo(aim) < 1e-4, label + ' misses the target');
+  assert.ok(sight(human, 'l').angleTo(aim) < 1e-4, label + ' misses the target');
   const held = spots();
   human.setPose({ ...base, eyes: undefined, joints: { ...base.joints, ...frames.speech.joints }, gaze: frames.task.gaze });
   spots().forEach((p, i) => assert.ok(p.distanceTo(held[i]) < 1e-5, label + ' differs from a plain pose'));
@@ -341,7 +358,7 @@ function followsTheFigure(human, label) {
     let before = null, look = null, worst = 0, glance = 0;
     for (let t = 1.95; t < 4.5; t += step) {
       show(t);
-      const now = spots(), next = direction(bones.eye_l);
+      const now = spots(), next = sight(human, 'l');
       if (before) now.forEach((p, i) => { worst = Math.max(worst, p.distanceTo(before[i])); });
       if (look) glance = Math.max(glance, next.angleTo(look));
       before = now;
@@ -371,6 +388,76 @@ for (const file of files) for (const wardrobe of [['basic_top', 'basic_shorts'],
     ridesAlong(human, file);
   });
 }
+
+// Largest step of the sight line in degrees at 60 frames a second.
+function widestGlance(human, frame, from, to) {
+  let worst = 0, before = null;
+  for (let i = Math.round(from * 60); i <= to * 60; i++) {
+    human.setPose(frame(i / 60));
+    const now = sight(human, 'l');
+    if (before) worst = Math.max(worst, now.angleTo(before) * 180 / Math.PI);
+    before = now;
+  }
+  return worst;
+}
+
+test('the eyes never snap when a head turn is let go, whether or not the pose below sets them', t => {
+  const human = assembleHuman(syntheticHuman());
+  t.after(() => human.dispose());
+  const turned = createChannelMixer({ layers });
+  turned.claim('task', { channels: ['gaze', 'head'], at: 1, until: 3 });
+  for (const base of [{}, { eyes: { yaw: 4 } }]) {
+    const step = widestGlance(human, t => turned.mix(t, base, { task: { joints: { head: { yaw: 35 } } } }), .9, 4.5);
+    assert.ok(step < 3.5, 'step ' + step);
+  }
+  // A head pose over a head that follows a target. Nobody claims the gaze.
+  const over = createChannelMixer({ layers });
+  over.claim('task', { channels: ['head'], at: 1, until: 6 });
+  over.claim('grammar', { channels: ['head'], at: 3, until: 4 });
+  const frames = { task: { gaze: [-1, 1.5, 2] }, grammar: { joints: { head: { yaw: 20 } } } };
+  for (const base of [{}, { eyes: { yaw: 4 } }]) {
+    const step = widestGlance(human, t => over.mix(t, base, frames), .9, 7.5);
+    assert.ok(step < 3.5, 'step ' + step);
+  }
+});
+
+test('a beat moves the arms of a seated, kneeling or floor-sitting figure too', t => {
+  const human = assembleHuman(syntheticHuman());
+  t.after(() => human.dispose());
+  const mixer = createChannelMixer({ layers });
+  mixer.claim('beat', { channels: ['arms'], at: 0 });
+  const hand = pose => { human.setPose(pose); return human.bones.hand_l.getWorldPosition(new Vector3()); };
+  for (const base of [{ seat: true, surfaceY: .45 }, { base: 'kneel' }, { base: 'floor_sit' }]) {
+    const beat = { joints: { elbow_l: { flex: 25 } } };
+    assert.ok(hand(mixer.mix(2, base, { beat })).distanceTo(hand(base)) > .06, JSON.stringify(base));
+  }
+});
+
+test('sentences in a row keep the same share of a smile', () => {
+  const mixer = createChannelMixer({ layers: { speech: { undertone: .6 }, task: {} } });
+  for (let i = 0; i < 5; i++) mixer.claim('speech', { channels: ['mouth'], at: 2 * i, until: 2 * i + 2 });
+  const smile = t => mixer.mix(t, { morphs: { expr_smile_duchenne: .5 } }).morphs.expr_smile_duchenne;
+  for (let t = 1; t < 10; t += .05) assert.ok(Math.abs(smile(t) - .3) < .005, String(smile(t)));
+});
+
+test('a layer that changes its mode replays as it played', () => {
+  const mixer = createChannelMixer({ layers: { a: {} } }), frames = { a: { joints: { head: { yaw: 10 } } } };
+  mixer.claim('a', { channels: ['head'], at: 0, until: 2 });
+  mixer.layer('a', { mode: 'add' });
+  mixer.claim('a', { channels: ['head'], at: 4, until: 6 });
+  const replay = createChannelMixer({ layers: { a: {} }, log: JSON.parse(JSON.stringify(mixer.log)) });
+  const yaw = (m, t) => m.mix(t, { joints: { head: { yaw: 7 } } }, frames).joints.head.yaw;
+  assert.deepEqual([yaw(mixer, 1), yaw(mixer, 5)], [10, 17]);
+  assert.deepEqual([yaw(replay, 1), yaw(replay, 5)], [10, 17]);
+});
+
+test('after seeking back, a live claim starts from the frame on screen', () => {
+  const mixer = createChannelMixer({ live: true, layers: { task: {} } });
+  mixer.mix(20);
+  mixer.mix(5);
+  mixer.claim('task', { channels: ['head'], at: 4 });
+  assert.equal(mixer.log[0].at, 5);
+});
 
 test('every region has a fade', () => {
   for (const name of [...expression, 'gaze', 'root', 'head', 'neck', 'spine', 'pelvis', 'hip_l', 'wrist_r', 'hand_l']) {

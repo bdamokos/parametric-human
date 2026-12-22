@@ -17,7 +17,10 @@ function rates({ exertion, arousal }) {
   };
 }
 
-function frame({ effort, ...tempo }, phase, pulsePhase, cue = {}) {
+// Turns per second.
+export const breathingRate = state => rates(state).breathsPerMinute / 60;
+
+function frame({ effort, ...tempo }, phase, pulsePhase, cue = {}, size = 1) {
   // A short pause after the longer outflow disappears as effort rises.
   const peak = .38 + .06 * effort, end = .91 + .09 * effort;
   function volume(p) {
@@ -26,7 +29,7 @@ function frame({ effort, ...tempo }, phase, pulsePhase, cue = {}) {
   const intake = Math.max(unit(cue.gasp), unit(cue.yawn));
   const outflow = (1 - .72 * unit(cue.laughPulse)) * (1 - unit(cue.sigh));
   const expand = p => (intake + (1 - intake) * volume(p)) * outflow;
-  const inflation = expand(phase), depth = 1 + .68 * effort;
+  const inflation = expand(phase), depth = Math.max(0, finite(size)) * (1 + .68 * effort);
   const upper = .34 + .36 * effort;
   // The ribcage follows the abdomen with a small delay. Excursions in metres.
   const ribs = expand(wrap(phase - .035));
@@ -34,17 +37,17 @@ function frame({ effort, ...tempo }, phase, pulsePhase, cue = {}) {
   return {
     ...tempo, phase, pulsePhase, inflation, pulse,
     abdomen: .008 * depth * (1 - upper) * inflation,
-    chest: .007 * depth * upper * ribs,
-    lift: .003 * depth * upper * ribs,
+    chest: .0085 * depth * upper * ribs,
+    lift: .0085 * depth * upper * ribs,
   };
 }
 
 export function sampleBreathing(t, state = {}) {
   finite(t);
   const tempo = rates(state);
-  const phase = wrap(state.breathPhase ?? t * (tempo.breathsPerMinute / 60));
+  const phase = wrap(state.breathPhase ?? t * breathingRate(state));
   const pulsePhase = wrap(state.pulsePhase ?? t * (tempo.beatsPerMinute / 60));
-  return frame(tempo, phase, pulsePhase, state.breathCue);
+  return frame(tempo, phase, pulsePhase, state.breathCue, state.breathDepth);
 }
 
 // Integrate a linear change of rate without rephasing the whole performance.
@@ -55,5 +58,5 @@ export function stepBreathing(previous, dt, state = {}) {
     const turnsPerSecond = (finite(previous[rate]) + next[rate]) / 120;
     return wrap(finite(previous[phase]) + dt * turnsPerSecond);
   }
-  return frame(next, advance('phase', 'breathsPerMinute'), advance('pulsePhase', 'beatsPerMinute'), state.breathCue);
+  return frame(next, advance('phase', 'breathsPerMinute'), advance('pulsePhase', 'beatsPerMinute'), state.breathCue, state.breathDepth);
 }

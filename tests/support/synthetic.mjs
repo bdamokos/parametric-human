@@ -6,12 +6,13 @@ import {
 } from 'three';
 import { contract } from '../../src/contract.mjs';
 
-const { bones: parents, helpers, gazePivots } = contract.skeleton;
+const { bones: parents, helpers, gazePivots, articulators } = contract.skeleton;
 const up = new Vector3(0, 1, 0);
 
 function jointPositions() {
   const at = { Root: [0, 0, 0], pelvis: [0, .93, 0], spine_01: [0, 1.0, 0], spine_02: [0, 1.12, 0], spine_03: [0, 1.25, -.01],
-    neck_01: [0, 1.46, -.02], head: [0, 1.56, 0] };
+    neck_01: [0, 1.46, -.02], head: [0, 1.56, 0], jaw: [0, 1.6, .03],
+    tongue_01: [0, 1.55, .05], tongue_02: [0, 1.56, .06], tongue_03: [0, 1.56, .08], tongue_04: [0, 1.56, .09] };
   const fingers = { thumb: [.02, .04], index: [0, .03], middle: [0, .01], ring: [0, -.01], pinky: [0, -.03] };
   for (const [s, k] of [['l', 1], ['r', -1]]) {
     Object.assign(at, {
@@ -41,7 +42,7 @@ function jointRotation(name, at) {
 export function syntheticHuman({ family = 'female', variant = 'standard', extraIdentity = [], extraExpression = [] } = {}) {
   const at = jointPositions(), bones = {}, scene = new Group();
   const tree = { ...parents };
-  for (const [name, { parent }] of Object.entries({ ...helpers, ...gazePivots })) tree[name] = parent;
+  for (const [name, { parent }] of Object.entries({ ...helpers, ...gazePivots, ...articulators })) tree[name] = parent;
   for (const [name, parent] of Object.entries(tree)) {
     const bone = bones[name] = new Bone(), host = bones[parent] ?? scene;
     bone.name = name;

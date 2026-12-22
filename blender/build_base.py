@@ -17,8 +17,8 @@ import numpy as np
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from human import export, eyes, hands, mesh, proportions, relief, rig, shapes
-from human.source import Source, to_gltf
+from human import brows, export, eyes, hands, lids, lips, mesh, oral, proportions, relief, rig, shapes
+from human.source import Source, smooth, to_gltf
 
 CONTRACT = json.loads((HERE.parent/'contract.json').read_text())
 ASSET = CONTRACT['asset']
@@ -72,19 +72,28 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     ctx.neutral = shapes.Neutral(source)
     ctx.rest = ctx.neutral(source.rest)
     ctx.identity = {k: ctx.neutral(v) for k, v in shapes.identity_targets(source, family['identity']).items()}
-    ctx.expression = {k: ctx.neutral(v) for k, v in shapes.expression_targets(source, CONTRACT['targets']['expression']).items()}
+    ctx.expression = {k: ctx.neutral(v) for k, v in shapes.expression_targets(
+        source, [name for name in CONTRACT['targets']['expression'] if name not in lips.TARGETS]).items()}
     relief.apply(source, ctx.rest, ctx.identity)
     hands.sculpt(source, ctx.rest)
+    oral.prepare(ctx)
     ctx.signed = list(CONTRACT['targets']['signed'])
     hook('shape')
     hook('targets')
 
-    # 2. Skeleton. An eyeball moves rigidly with the middle of its socket.
-    ctx.eyes = eyes.fit(source, ctx.rest)
+    # 2. Eyes and skeleton. An eyeball moves rigidly with the middle of its socket.
+    ctx.rest, shifted, ctx.eyes = lids.seat(source, ctx.rest, {**ctx.identity, **ctx.expression}, family_id)
+    ctx.identity = {name: shifted[name] for name in ctx.identity}
+    ctx.expression = {name: shifted[name] for name in ctx.expression}
+    brows.expressions(source, ctx.rest, ctx.eyes, ctx.expression)
     joints = rig.joints(source, ctx.rest, ctx.eyes)
     eye_shift = {name: {s: delta[source.groups[f'helper-{s}-eye']].mean(axis=0) for s in 'lr'} for name, delta in ctx.identity.items()}
     anchors = hands.anchors(source, ctx.rest, joints)
     joint_shift = {name: rig.offsets(source, delta, eye_shift[name], anchors) for name, delta in ctx.identity.items()}
+    chain, chain_shift = oral.joints(ctx)
+    joints.update(chain)
+    for name, shift in chain_shift.items():
+        joint_shift[name].update(shift)
     ctx.armature = rig.armature(joints)
 
     # 3. Meshes at both levels of detail.
@@ -96,14 +105,23 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     appearance = dict(quality=quality, resolution=0, assetIds=[], albedoReference=1)
     if quality != 'low':
         from human import features, skin
-        appearance = skin.apply(source, body, surface, assets, quality)
+        appearance = skin.apply(source, body, surface, assets, quality, ctx.lips)
         appearance['assetIds'].extend(['bluegreen', *features.asset_ids(ctx), 'long01'])
         appearance['hairSample'] = features.hair_sample(assets)
+    chart = ctx.lips.plane(len(ctx.rest))[source.body]
+    lips.write(body, chart)
+    if quality != 'low':
+        body.data.uv_layers.active = body.data.uv_layers['UVMap']
     rig.skin(body, *rig.weights(source, ctx.rest, joints))
     balls = [eyes.build(ctx.eyes, 'LOD0_eyes', 32), eyes.build(ctx.eyes, 'LOD1_eyes', 16)]
     if quality != 'low':
         eyes.texture(balls, ctx.eyes, white, assets)
-    low, low_offsets = mesh.reduce(body, 'LOD1_body', offsets, ASSET['lod1MaxTriangles']-mesh.triangles(balls[1])-40)
+    low, low_offsets = mesh.reduce(body, 'LOD1_body', {**offsets, 'chart': chart}, ASSET['lod1MaxTriangles']-mesh.triangles(balls[1])-40)
+    flat = low_offsets.pop('chart')
+    # Beside the corners of the mouth a smile would fold large triangles.
+    corners = smooth(.09, .05, np.linalg.norm(np.abs(flat)-[.25, 0, 0], axis=1))*smooth(1, 1.03, 4*np.hypot(*flat[:, :2].T))
+    mesh.relax(low, {name: low_offsets[name] for name in ctx.expression if 'smile' in name}, corners)
+    lips.write(low, flat)
     mesh.add_keys(body, offsets)
     mesh.add_keys(low, low_offsets)
     for ball in balls:
@@ -116,6 +134,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
         mesh.bind(obj, ctx.armature)
     if quality != 'low':
         ctx.objects.extend(features.build(ctx, assets, quality))
+    ctx.objects.extend(oral.build(ctx, quality))
     hook('surfaces')
 
     # 4. Metadata and export.
@@ -127,8 +146,9 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
         targets=dict(identity=list(ctx.identity), signed=[n for n in ctx.signed if n in ctx.identity], expression=list(ctx.expression)),
         jointOffsets={name: {bone: to_gltf(d) for bone, d in shift.items() if abs(d).max() > 1e-6} for name, shift in joint_shift.items()},
         statureOffsets={name: round(float(top(ctx.rest+d)-top(ctx.rest)), 6) for name, d in ctx.identity.items()},
-        eyes=dict(radius=round(float(ctx.eyes['l'][1]), 7), irisAngle=eyes.IRIS, **{s: to_gltf(ctx.eyes[s][0]) for s in 'lr'}),
+        eyes=dict(radius=round(float(ctx.eyes['l'][1]), 7), irisAngle=lids.IRIS, cornea=round(lids.CORNEA*lids.RADIUS, 7), **{s: to_gltf(ctx.eyes[s][0]) for s in 'lr'}),
         landmarks=landmarks(ctx),
+        mouth=oral.metadata(ctx),
         sockets=dict(head=export.socket(ctx.armature, 'head')))
     hook('metadata', meta)
     with tempfile.TemporaryDirectory(dir=out) as folder:

@@ -9,6 +9,7 @@ import { createPhone, PHONE_MODELS } from 'parametric-human/props/phones';
 import { createPhoneInteraction, samplePhoneGesture } from 'parametric-human/solvers/phone-interaction';
 import { HAND_LIMITS, handModel, namedAngles } from '../src/shared/hand-model.mjs';
 import { digitDepth } from './support/digits.mjs';
+import { sight } from './support/sight.mjs';
 
 const v = (...xyz) => new Vector3(...xyz);
 const at = joint => joint.getWorldPosition(v());
@@ -189,8 +190,8 @@ for (const family of ['female', 'male'])
     function check(options, t = 0) {
       const { contacts, hands } = motion.sample(t, { ...options, pose });
       const target = phone.root.localToWorld(phone.screenPoint(0.5, 0.5));
-      for (const eye of [figure.bones.eye_l, figure.bones.eye_r])
-        near(v(0, 1, 0).transformDirection(eye.matrixWorld), target.clone().sub(at(eye)).normalize());
+      for (const side of ['l', 'r'])
+        near(sight(figure, side), target.clone().sub(at(figure.bones['eye_' + side])).normalize());
       for (const arm of Object.values(hands)) assert.ok(arm.positionError < 0.00001);
       const inverse = phone.root.matrixWorld.clone().invert();
       const points = indices.map(i => skin.getVertexPosition(i, v()).applyMatrix4(skin.matrixWorld));

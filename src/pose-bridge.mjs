@@ -15,6 +15,7 @@ import { rhythmFromDirection } from './shared/scapulohumeral.mjs';
 import { groundPose } from './support-fit.mjs';
 
 const { referenceHeight, referenceHipHeight, trunkShares, headShares, headAim, clavicle } = contract.pose;
+const { articulators } = contract.skeleton;
 const required = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head',
   ...['clavicle', 'upperarm', 'lowerarm', 'hand', 'middle_01', 'thigh', 'calf', 'foot'].flatMap(n => [n + '_l', n + '_r'])];
 const limbs = [['upperarm', 'lowerarm'], ['lowerarm', 'hand'], ['hand', 'middle_01'], ['thigh', 'calf'], ['calf', 'foot']];
@@ -153,10 +154,14 @@ export function createPoseBridge(figure, options = {}) {
       const { pitch, yaw, tilt } = aim.headOffset ?? {};
       const aimed = blend(head, chain(aimHead(chest, aim), rx(pitch), ry(yaw), rz(-(tilt ?? 0))), share);
       placeHead(chest, aimed);
-      if (aim.steady) eyes = steadyEyes(eyes, head, aimed, aim.steady);
+      if (aim.steady) eyes = steadyEyes(eyes, head, aimed, aim.steady, aim.line);
     }
     root.updateMatrixWorld(true);
-    if (!gaze || !(aim || eyes)) return {};
+    if (!gaze) return {};
+    if (!aim && !eyes) {
+      gaze.setAngles({});
+      return {};
+    }
     const weight = aim ? aim.weight ?? (eyes ? 0 : 1) : 0;
     return { gaze: weight ? gaze.lookAt(aim.target, { angles: eyes, weight }) : gaze.setAngles(eyes ?? {}) };
   }
@@ -169,7 +174,8 @@ export function createPoseBridge(figure, options = {}) {
     // A previous absolute solver may have translated the pelvis. Restore
     // the bind origin before fitting the new pose and its garments.
     bones.pelvis.position.copy(pelvisPosition);
-    for (const [name, bone] of Object.entries(bones)) bone.quaternion.copy(bind[name].local);
+    // The jaw and tongue were set together with the face.
+    for (const [name, bone] of Object.entries(bones)) if (!articulators[name]) bone.quaternion.copy(bind[name].local);
     world = chain(turn(Y, yaw), rx(pitch), ry(roll));
     root.quaternion.copy(world);
     root.scale.setScalar(height / nativeHeight);
@@ -181,16 +187,23 @@ export function createPoseBridge(figure, options = {}) {
 
     // Reserve explicitly controlled limbs for the caller.
     const standing = contactSurfaces.has(figure.skeleton) && !entry.seat && entry.base !== 'kneel' && entry.base !== 'floor_sit';
-    const joints = entry.joints ?? {}, free = { up: Y.clone().applyQuaternion(world), posed: true };
+    const joints = { ...entry.joints }, free = { up: Y.clone().applyQuaternion(world), posed: true };
+    for (const [s] of sides) {
+      const name = s === 'l' ? 'left' : 'right', idle = !joints['shoulder_' + s] && !joints['elbow_' + s] && !joints['wrist_' + s];
+      free[name] = standing && idle;
+      // Seated and kneeling arms rest at zero controls, so a beat starts there.
+      if (idle && !standing) Object.assign(joints, entry.armOffset?.[name]);
+    }
     const { chest, head, ...frames } = bodyFrames(joints);
     sides.forEach(([s, sign], i) => {
-      const auto = standing && !joints['shoulder_' + s] && !joints['elbow_' + s] && !joints['wrist_' + s];
-      free[s === 'l' ? 'left' : 'right'] = auto;
-      if (!auto) return;
-      Object.assign(frames, hangingArm(chest, s, sign, entry.armOffset?.[s === 'l' ? 'left' : 'right']));
+      const name = s === 'l' ? 'left' : 'right';
+      if (!free[name]) return;
+      Object.assign(frames, hangingArm(chest, s, sign, entry.armOffset?.[name]));
       for (const [bone, q] of hands[i]) bone.quaternion.copy(q);
     });
-    for (const [name, share] of Object.entries(trunkShares)) place(name, blend(hips, chest, share));
+    // `bend` leans the lower spine to one side while the chest stays as it is.
+    const { bend = 0 } = joints.spine ?? {};
+    for (const [name, share] of Object.entries(trunkShares)) place(name, blend(hips, chest, share).premultiply(rz(-1.5 * bend * (1 - share))));
     for (const { side, sign, axis } of collars) {
       const arm = frames['upperarm_' + side], lift = clavicleLift(chest, arm);
       const direction = DOWN.clone().applyQuaternion(arm).applyQuaternion(chest.clone().invert());
@@ -200,7 +213,8 @@ export function createPoseBridge(figure, options = {}) {
       const rhythm = rhythmFromDirection(direction, side);
       const roll = rhythm.clavicle.posteriorRoll * .28 * overhead;
       const upward = MathUtils.lerp(lift, rhythm.scapula.upwardRotation / DEG, .12 * overhead);
-      place('clavicle_' + side, chain(chest, rz(sign * upward), turn(axis, -sign * roll)));
+      const shrug = joints['clavicle_' + side]?.lift ?? 0;
+      place('clavicle_' + side, chain(chest, rz(sign * (upward + shrug)), turn(axis, -sign * roll)));
     }
     for (const [name, frame] of Object.entries(frames)) place(name, frame);
     placeHead(chest, head);
