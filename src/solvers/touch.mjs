@@ -510,7 +510,7 @@ export function createTouch(figure) {
       const both = partner < 0 ? time.contact : Math.min(time.release, Math.max(time.contact, asked[partner].time.contact));
       const middle = solve(one, others(i)(both), { rounds: sweep === 2 && over ? 1 : sweep ? 2 : rounds, over, before: tracks[i]?.solved[0] }), solved = [middle];
       let keys = [middle.spec];
-      if (path) {
+      if (path && sweep === sweeps - 1) {
         const frame = basis(middle.at, side);
         let from = middle;
         for (const offset of spread([[0, 0], path[0]]).slice(1)) from = contact(side, along(middle.at, offset, frame), grip, { start: from, home: middle, bars: middle.spec.trunk, over: middle.spec.over });
@@ -531,9 +531,13 @@ export function createTouch(figure) {
     });
     // First the hand that carries the other one.
     const order = tracks.map((_, i) => i).sort((a, b) => onHand(asked[a]) - onHand(asked[b]));
-    for (let sweep = 0; sweep < (tracks.length > 1 ? 2 : 1); sweep++) for (const i of order) {
-      const { side } = asked[i], rides = asked.some((two, k) => k !== i && meets(two, asked[i]) && onHand(two));
+    let due = new Set(order);
+    for (let sweep = 0; sweep < 2; sweep++) for (const i of order) {
+      if (!due.delete(i)) continue;
+      const { side } = asked[i], rides = asked.some((two, k) => k !== i && meets(two, asked[i]) && onHand(two)), before = JSON.stringify(tracks[i].detour);
       steer(tracks[i], side, others(i), rides ? new Set([...own.l, ...own.r]) : own[side], onHand(asked[i]));
+      // A new way for one hand asks the others to look again.
+      if (JSON.stringify(tracks[i].detour) !== (before ?? '[null,null]')) for (const k of order) if (k !== i) due.add(k);
     }
     const duration = Math.max(...tracks.map(track => track.end));
     return { duration, tracks, pose: (t, entry = under(t)) => tracks.reduce((entry, track) => track.pose(t, entry), entry) };
@@ -546,12 +550,19 @@ export function createTouch(figure) {
     const rest = rider && new Set(skeleton.bones.map(bone => bone.name).filter(name => !own[side].has(name)));
     const way = track.detour ??= [null, null];
     [[track.start, track.contact], [track.end, track.release]].forEach(([away, there], phase) => {
-      const nodes = Array.from({ length: STEPS }, (_, k) => v(...way[phase]?.[k] ?? []));
       if (there === away) return;
-      // Look at every node and half way between them.
-      const samples = 2 * STEPS + 1;
-      let check = new Set(Array.from({ length: samples }, (_, j) => j)), moved = !!way[phase];
-      for (let pass = 0; pass < 6 && check.size; pass++) {
+      // The way back is much like the way there.
+      way[phase] ??= way[0];
+      const nodes = Array.from({ length: STEPS }, (_, k) => v(...way[phase]?.[k] ?? [])), seen = new Map();
+      // Look at the nodes first, samples 1, 3, 5 and so on, then in between.
+      const samples = 2 * STEPS + 1, every = Array.from({ length: samples }, (_, j) => j);
+      let check = new Set(every.filter(j => j % 2)), between = false, moved = !!way[phase];
+      for (let pass = 0; pass < 7; pass++) {
+        if (!check.size) {
+          if (between) break;
+          between = true;
+          check = new Set(every.filter(j => j % 2 === 0));
+        }
         const next = new Set();
         way[phase] = moved ? nodes.map(node => node.toArray()) : null;
         for (const j of check) {
@@ -574,13 +585,14 @@ export function createTouch(figure) {
               n.addScaledVector(normal, -sense * gap);
             });
           }
-          if (depth < .003 || !n.lengthSq()) continue;
+          // Give up where a push does not help, such as inside a sleeve's hem.
+          if (depth < .003 || !n.lengthSq() || depth > .8 * (seen.get(j) ?? Infinity)) continue;
+          seen.set(j, depth);
           n.normalize().addScaledVector(out, .3).normalize().applyQuaternion(back);
-          // Samples 1, 3, 5 and so on are the nodes themselves.
           const k = (j - 1) / 2, near = Number.isInteger(k) ? [[k - 1, .5], [k, 1], [k + 1, .5]] : [[Math.floor(k), .8], [Math.ceil(k), .8]];
           for (const [i, share] of near) if (nodes[i]) {
             nodes[i].addScaledVector(n, share * (depth + .01)).clampLength(0, .25);
-            for (const around of [2 * i, 2 * i + 1, 2 * i + 2]) next.add(around);
+            for (const around of between ? [2 * i, 2 * i + 1, 2 * i + 2] : [2 * i + 1]) next.add(around);
           }
           moved = true;
         }

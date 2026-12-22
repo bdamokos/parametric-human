@@ -33,5 +33,5 @@ export const GRIPS = {
   // A loose fist, its first finger links on top like a shelf to rest the chin on.
   knuckles: { patch: 'middle.proximal.back', axis: link('middle', 0), along: [-.75, 0, -.65], room: .01, press: .0015, slide: .25, face: .6,
     lie: [{ patch: 'index.proximal.back', weight: 1 }, { patch: 'ring.proximal.back', weight: .5 }],
-    angles: { index: finger(70, 88, 45, 0), middle: finger(74, 90, 46, 0), ring: finger(76, 92, 46, 0), pinky: finger(77, 90, 44, 0), thumb: { abduct: 4, flex: 10, roll: 8, mcp: 14, ip: 20 } } },
+    angles: { index: finger(70, 88, 45, 0), middle: finger(74, 90, 46, 0), ring: finger(76, 92, 46, 0), pinky: finger(77, 90, 44, 0), thumb: { abduct: 16, flex: 22, roll: 18, mcp: 32, ip: 34 } } },
 };
