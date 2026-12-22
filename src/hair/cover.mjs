@@ -55,16 +55,17 @@ export function direction(point, fit, target = new Vector3()) {
 
 // Move one point, in millimetres in the head frame, inside the cover. The
 // mapping is monotonic, so layered cards keep their order under the hat.
+// Coarse geometry sags between its points: give it `slack` millimetres.
 const u = new Vector3(), d = new Vector3();
-export function compress(point, fit, cover) {
+export function compress(point, fit, cover, slack = 0) {
   direction(point, fit, d);
   const inside = MathUtils.smoothstep(d.y - cover.rim(Math.atan2(d.x, d.z)), -cover.blend, cover.blend);
   if (!inside) return point;
   const length = u.copy(point).sub(fit.centre).length();
   const excess = length - radius(fit)(u.divideScalar(length));
-  const floor = Math.min(3.2, .8 * cover.room);
+  const room = cover.room + slack, floor = Math.min(3.2 + slack, .8 * room);
   if (excess <= floor) return point;
-  const span = cover.room - floor;
+  const span = room - floor;
   const pressed = floor + span * Math.tanh((excess - floor) / span);
   return point.addScaledVector(u, (pressed - excess) * inside);
 }

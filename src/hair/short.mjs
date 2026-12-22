@@ -100,8 +100,8 @@ function skinField(figure, fit, seed) {
   function hairline(angle) {
     const a = min(euclideanModulo(angle, tau), tau - euclideanModulo(angle, tau)), k = outline.findIndex(([end]) => a <= end);
     if (k < 1) return outline[k < 0 ? outline.length - 1 : 0][1];
-    const [start, y] = outline[k - 1], [end, next] = outline[k], x = (2 * a - front - back) / (back - front + .14);
-    return max(lerp(y, next, smoothstep(a, start, end)), level + (upper + .05 - level) * sqrt(max(0, 1 - x * x)));
+    const [start, y] = outline[k - 1], [end, next] = outline[k], x = (2 * a - front - back) / (back - front + .16);
+    return max(lerp(y, next, smoothstep(a, start, end)), level + (upper + .06 - level) * sqrt(max(0, 1 - x * x)));
   }
   // A unit direction in the frame of the fit and a height over the skin.
   // Where the skin of the neck slides under a turning head, stand off it.
@@ -111,10 +111,15 @@ function skinField(figure, fit, seed) {
   const field = {
     centre, ear,
     // How far a direction lies inside the hairline, as a difference in elevation.
-    // No hairline is the same on both sides.
+    // No hairline is the same on both sides. The clippers keep an even
+    // distance from an ear.
     outline: angle => .5 * hairline(angle) + .25 * (hairline(angle - .025) + hairline(angle + .025)) +
-      .014 * sin(3 * angle + phase[0]) + .01 * sin(8 * angle + phase[1]) +
-      .007 * sin(21 * angle + phase[2]) + .004 * sin(45 * angle + phase[3]),
+      (1 - .75 * field.beside(angle)) * (.014 * sin(3 * angle + phase[0]) + .01 * sin(8 * angle + phase[1]) +
+      .007 * sin(21 * angle + phase[2]) + .004 * sin(45 * angle + phase[3])),
+    beside(angle) {
+      const a = min(euclideanModulo(angle, tau), tau - euclideanModulo(angle, tau));
+      return smoothstep(a, front - .2, front - .05) * (1 - smoothstep(a, back + .05, back + .2));
+    },
     inside: null,
     // Nothing roots or spreads past the hairline beside an ear.
     open(d) {

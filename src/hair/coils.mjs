@@ -661,7 +661,9 @@ function combAroundFrames(figure) {
       // leaves its neighbours spanning the frame or folds the ribbon.
       const lift = rise(low, high) * .001;
       if (lift > 0) {
-        for (let i = start; i < end; i++) position.setY(i, position.getY(i) + lift);
+        // The skull widens above the ears.
+        const out = .3 * lift * Math.sign(high.x + low.x);
+        for (let i = start; i < end; i++) position.setXYZ(i, position.getX(i) + out, position.getY(i) + lift, position.getZ(i));
         moved = true;
       }
       start = end;

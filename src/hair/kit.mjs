@@ -650,7 +650,7 @@ export function defineStyle(id, build, {
         // Headwear in the recipe presses the hair under it to the scalp first.
         const p = v();
         if (cover) for (const { positions } of parts) for (let i = 0; i < positions.length; i += 3) {
-          compress(p.fromArray(positions, i), fit, cover).toArray(positions, i);
+          compress(p.fromArray(positions, i), fit, cover, low ? 1.2 : 0).toArray(positions, i);
         }
         depthShade(parts, fit);
         // Guide chains in the space of the skinned lengths, in metres.

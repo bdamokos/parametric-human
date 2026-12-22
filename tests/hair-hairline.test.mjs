@@ -276,7 +276,7 @@ test('loose cuts split the front locks into moving temple wisps', () => {
       assert.ok(Math.max(...tips) - Math.min(...tips) > .015, id + ' wisps form a straight hem');
       assert.ok(Math.max(...angles) - Math.min(...angles) > .06, id + ' has parallel wisps');
     }
-    assert.equal(sides.size, id === 'curtain_bangs' ? 1 : 2, id);
+    assert.equal(sides.size, 2, id);
     human.dispose();
   }
 });
