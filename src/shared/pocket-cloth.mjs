@@ -20,6 +20,7 @@ const registered = new WeakMap();
 // points towards the front from straight down, in radians; cloth, see below;
 // bag, how deep a hand can go; give, how far the cloth behind it gives way in a wide pocket; low, a height the finer piece stays above;
 // grain, points down the cloth between two folds, where the finer piece ends and which its threads follow;
+// lined, whether the bag shows from below;
 // inner, the first and last stitches of what is sewn on the piece behind the hand;
 // and tucked, the first and last stitches of a flap on the first piece that goes
 // in with the hand.
@@ -461,9 +462,11 @@ export function pocketCloth(figure, pocket, cut) {
   const hind = add(behind, behind.faces, () => ({ tone: 1, inset: 0 }), flip);
   // The bag behind the hand, in the dark.
   const bag = [];
-  const near = front.points.map(p => p.d > (pocket.arched ? -.12 : -.04) && p.along > -2.5 * step && p.along < line.length + 2.5 * step);
+  // Inside a jacket all of it shows, down to a little above the hem.
+  const beyond = pocket.lined ? .04 : 2.5 * step, down = pocket.lined ? .17 : pocket.arched ? .12 : .04;
+  const near = front.points.map((p, i) => p.d > -down && p.along > -beyond && p.along < line.length + beyond && !(pocket.lined && front.inward[i] * step < .014));
   for (let k = 0; k < front.faces.length; k += 3) if ([0, 1, 2].every(n => near[front.faces[k + n]])) bag.push(...front.faces.slice(k, k + 3));
-  add(front, bag, p => ({ tone: lerp(.5, .16, smoothstep(-p.d, 0, .02)), inset: .0004 + .0028 * smoothstep(-p.d, 0, .006) + (pocket.arched ? 0 : .011) * smoothstep(-p.d, .010, .034), lined: true }), flip);
+  add(front, bag, p => ({ tone: lerp(.5, .16, smoothstep(-p.d, 0, .02) * (pocket.lined ? 1 - smoothstep(-p.d, .03, .07) : 1)) * (pocket.lined ? 1.5 : 1), inset: .0004 + .0028 * smoothstep(-p.d, 0, .006) + (pocket.arched ? 0 : .011) * smoothstep(-p.d, .010, .034), lined: true }), flip);
 
   const count = vertices.length, points = new Float32Array(3 * count), lit = new Float32Array(3 * count);
   const offset = new Float32Array(3 * count), tilt = new Float32Array(3 * count), corners = new Uint32Array(3 * count), shares = new Float32Array(3 * count);
@@ -687,7 +690,7 @@ export function pocketCloth(figure, pocket, cut) {
     // The bag passes behind the hand as well.
     drawTaut(front.net, front.weights, front.pull, front.points.map(({ s, y }, i) => {
       const deep = radii[1][i] - field.near(s, y) + .0015;
-      return Number.isFinite(deep) ? clamp(deep, 0, give) : 0;
+      return Number.isFinite(deep) ? clamp(deep, 0, pocket.lined ? Infinity : give) : 0;
     }), front.held, hollow, 40);
     // The piece in the pattern, against the shell it is tied to.
     riders.forEach(({ own, hidden, flap, sunk, part, s, y }, n) => {
