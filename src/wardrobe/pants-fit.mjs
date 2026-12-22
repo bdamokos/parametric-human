@@ -1,4 +1,5 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
+import { lapShapes } from '../shared/seated.mjs';
 import { fitCuffs } from './pants-break.mjs';
 
 const { abs, max, min } = Math;
@@ -54,8 +55,10 @@ function poser(mesh, ids) {
   });
   const m = new Float64Array(12 * bones.length), s = new Float64Array(12);
   return {
-    pose() {
-      bones.forEach((bone, k) => {
+    // From the live skeleton, or from a blend of every joint in the layout of m.
+    pose(blends) {
+      if (blends) bones.forEach((bone, k) => m.set(blends.subarray(12 * bone, 12 * bone + 12), 12 * k));
+      else bones.forEach((bone, k) => {
         const { elements: e } = blend.multiplyMatrices(skeleton.bones[bone].matrixWorld, skeleton.boneInverses[bone])
           .premultiply(mesh.bindMatrixInverse).multiply(mesh.bindMatrix);
         for (let c = 0; c < 4; c++) for (let r = 0; r < 3; r++) m[12 * k + 3 * c + r] = e[4 * c + r];
@@ -149,6 +152,22 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
     }
     active = true;
     skin.pose();
+    fold(angles, flex, lift, bend, lean);
+    position.needsUpdate = true;
+    shadeAll();
+  }
+  // The cut of these trousers for both legs raised and bent alike, with the
+  // blend of every joint. The live cloth stays as it is.
+  lapShapes.set(mesh, (raise, knee, blends) => {
+    const live = position.array.slice(), a = raise * MathUtils.DEG2RAD;
+    position.array.set(rest);
+    skin.pose(blends);
+    fold([a, a], [knee, knee], Array(2).fill(smoothstep(raise, 35, 83)), Array(2).fill(smoothstep(knee, 46, 103)), 0);
+    const shape = position.array.slice();
+    position.array.set(live);
+    return shape;
+  });
+  function fold(angles, flex, lift, bend, lean) {
     const bisect = angles.map((angle, i) => angle - .5 * flex[i] * MathUtils.DEG2RAD);
     for (let i = 0; i < regions.length; i++) {
       const point = regions[i], { side, across } = point, raise = lerp(lift[1], lift[0], across);
@@ -182,8 +201,6 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
       p.x += separate;
       skin.write(i, p.x - start.x, p.y - start.y, p.z - start.z, .26);
     }
-    position.needsUpdate = true;
-    shadeAll();
   }
   return { update, afterPose, rest, cuffs };
 }

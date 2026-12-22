@@ -5,7 +5,7 @@
 // The solve starts from the posed pattern, so it depends on the pose alone.
 import { MathUtils, Matrix3, Matrix4, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
-import { seatedCloth } from './seated.mjs';
+import { lapShapes, seatedCloth } from './seated.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
 const pitch = .019, cell = .022;
@@ -17,6 +17,8 @@ const clear = .012;
 // The turned back of a hem meets the creases of the trousers before its face
 // does, and needs this much more room while the wearer is up.
 const swing = .005;
+// Pressed over a lap, cloth takes up a little more.
+const lie = .0015;
 // On the lap what is up to the thin measure behind the face keeps its spacing,
 // and the rest is pressed flat. An upper front clears the one beneath by the
 // tight measure.
@@ -484,9 +486,9 @@ function limbsOf({ parts, points }, cut, { bones }) {
     });
   }
   // The same clothes under another set of joint blends.
-  const pose = joints => {
+  const pose = (joints, raise, flex) => {
     const out = new Float64Array(points.length);
-    for (const { mesh, ids, at } of parts) posePoints(mesh, ids, joints, out, at, cut.get(mesh));
+    for (const { mesh, ids, at } of parts) posePoints(mesh, ids, joints, out, at, lapShapes.get(mesh)?.(raise, flex, joints) ?? cut.get(mesh));
     return out;
   };
   return { points: rest, weights, pose };
@@ -509,7 +511,7 @@ function fullness(cloth, cols) {
   return Math.max(1.02, ratios[ratios.length >> 1] ?? 1);
 }
 
-function contact(figure, level, panels, cut, closed, skirt, above) {
+function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}) {
   const { skeleton, bones } = figure;
   const garments = figure.lod[level].filter(isGarment);
   // The shirt in the opening of a coat stays tucked in on the body, and only
@@ -544,14 +546,22 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
   const from = new Float64Array(3 * size), facing = new Float64Array(3 * size), knots = new Float64Array(21 * size);
   const free = Float64Array.from({ length: size }, (_, j) => 1 - smoothstep(pattern[3 * j + 1] - belt, ...fade));
   // A skirt beneath a coat gives way to the legs, so those carry both.
-  const worn = inner.filter(m => !panels.some(p => p.kind === 'skirt' && p.mesh === m)), skins = figure.lod[level].filter(isSkin);
-  const beneath = innerSurface([...new Set([...worn, ...skins])], cloth.bottom - .46, belt + blend[1], cut, isArm, true);
+  const worn = inner.filter(m => !panels.some(p => p.kind === 'skirt' && p.mesh === m));
   const beneathSkirt = !skirt && inner.length > worn.length;
   // A narrow skirt gives a little over two thighs side by side, and a wrap
-  // opens. A coat leaves room for the skirt beneath it.
-  const lap = seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, give: skirt ? (skirt.data.tails.length ? 1.14 : 1.05) * fullness(skirt.data.cloth, cols) : 1.04, pad: beneathSkirt ? outside === 'outerwear' ? .014 : .004 : 0, stiff: outside === 'outerwear' && !skirt ? .8 : .3,
+  // opens. A coat leaves room for the skirt beneath it. The coarse level of
+  // detail lies as the fine one does.
+  const lap = fine?.lap ?? seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, give: skirt ? (skirt.data.tails.length ? 1.14 : 1.05) * fullness(skirt.data.cloth, cols) : 1.04, pad: beneathSkirt ? outside === 'outerwear' ? .014 : .004 : 0, stiff: outside === 'outerwear' && !skirt ? .8 : .3,
     parted: j => closed && Math.hypot(...[0, 1, 2].map(a => pattern[3 * (j % cols === cols - 1 ? j + 1 - cols : j + 1) + a] - pattern[3 * j + a])) > .045 },
-  limbsOf(beneath, cut, skeleton), above?.over);
+  limbsOf(innerSurface([...new Set([...worn, ...figure.lod[level].filter(isSkin)])], cloth.bottom - .46, belt + blend[1], cut, isArm, true), cut, skeleton), above?.over);
+  // Both nets have the same columns, and their rows divide the same lengths.
+  function onto(shape) {
+    if (!shape || lap.rows === cloth.rows) return shape;
+    return Float64Array.from({ length: 3 * size }, (_, k) => {
+      const at = Math.floor(k / 3 / cols) * lap.rows / cloth.rows, r = Math.min(Math.floor(at), lap.rows - 1), i = 3 * r * cols + k % (3 * cols);
+      return lerp(shape[i], shape[i + 3 * cols], at - r);
+    });
+  }
   const loose = Int32Array.from(free.keys().filter(j => free[j]));
   // A link pulls both its ends in proportion to their freedom. One between
   // two held nodes never moves.
@@ -644,6 +654,9 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
     for (let k = slots * i; k < slots * (i + 1); k++) sum += share[k] * free[near[k]];
     return sum;
   });
+  // The ends of a tie lie on top of the lap, clear of what they cross.
+  const tie = new Uint8Array(count);
+  if (skirt?.data.tails.length) parts[0].ids.forEach((i, v) => { tie[v] = +(i >= skirt.data.tails[0].start); });
   let seated = 0;
   function carry(i, behind) {
     const o = 3 * i, q = 9 * i, laid = seated * lapped[i];
@@ -665,6 +678,7 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
     x -= height * a; y -= height * b; z -= height * c;
     // Room behind the face on the lap, in the order the layers were sewn.
     if (laid && height < 0) height = lerp(height, 1.5 * Math.max(height, -thin) - flat * (1 - Math.exp(Math.min(0, height + thin) / flat)), laid);
+    if (laid && tie[i]) height += .004 * laid;
     // An allowance folds away beneath them, under the face it belongs to.
     const spread = 1 - behind * laid;
     x *= spread; y *= spread; z *= spread;
@@ -740,7 +754,7 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
       const off = 3 * patch[0] < outward ? gap : hidden;
       if (crossing(patch[0], off + clear, far) === -Infinity) continue;
       for (const s of patch) {
-        const room = off + (1 - bent) * turnup[s], push = room + crossing(s, room + clear, far);
+        const room = off + (1 - bent) * turnup[s] + bent * lie, push = room + crossing(s, room + clear, far);
         if (push <= -clear) continue;
         touching ||= push > 0;
         demand(samples[3 * s], push);
@@ -902,7 +916,8 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
     return out;
   }
   const asCut = frames(pattern, facings);
-  function bake({ shape, joints }) {
+  function bake(solved) {
+    const shape = onto(solved.shape), { joints } = solved;
     if (!shape) return null;
     parts.forEach(({ mesh, ids }, m) => {
       const array = cut.get(mesh);
@@ -956,14 +971,15 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
   // ends until the lap is in order again.
   const rise = new Float64Array(count), fronts = closed ? null : overlap();
   function overlap() {
-    const upper = new Uint8Array(count), beneath = [], edges = [], used = new Set(), stitched = new Map();
+    const upper = new Uint8Array(count), beneath = [], edges = [], used = new Set(), stitched = new Map(), rolled = [];
     let low = Infinity;
-    panels.forEach(({ kind, mesh, data: { forepart } = {} }) => {
+    panels.forEach(({ kind, mesh, data: { forepart, hand, panels: leaves = [] } = {} }) => {
       const m = parts.findIndex(part => part.mesh === mesh);
       if (!forepart || m < 0 || !/^(lapels|tails)$/.test(kind)) return;
       const { first, cols, rows } = forepart, y = cut.get(mesh);
       parts[m].ids.forEach((i, v) => {
-        if (i < first || i >= first + (cols + 1) * (rows + 1) || y[3 * i + 1] > belt + .12) return;
+        if (leaves.some(leaf => leaf.side === hand && i >= leaf.first && i < leaf.first + (leaf.cols + 1) * (leaf.rows + 1))) rolled.push([offsets[m] + v, y.subarray(3 * i, 3 * i + 3)]);
+        if (i < first || i >= first + (cols + 1) * (rows + 1) || y[3 * i + 1] > belt + .16) return;
         upper[offsets[m] + v] = 1;
         low = Math.min(low, y[3 * i + 1]);
       });
@@ -972,6 +988,9 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
     parts.forEach(({ mesh, ids }, m) => {
       const y = cut.get(mesh), index = cornersOf(mesh, y), map = new Map(Array.from(ids, (i, v) => [i, offsets[m] + v]));
       const covered = panels.some(p => p.mesh.userData.coatInsert === mesh.uuid || p.kind === 'tails' && p.mesh === mesh);
+      // The lapel of the lower front goes under the upper one too.
+      const { hand, panels: leaves = [] } = panels.find(p => p.kind === 'lapels' && p.mesh === mesh)?.data ?? {};
+      const turned = i => leaves.some(leaf => leaf.side !== hand && i >= leaf.first && i < leaf.first + (leaf.cols + 1) * (leaf.rows + 1));
       for (let k = 0; k < index.length; k += 3) {
         const face = [0, 1, 2].map(j => map.get(index[k + j])), high = [0, 1, 2].map(j => y[3 * index[k + j] + 1]);
         if (face.includes(undefined)) continue;
@@ -980,17 +999,17 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
           if (!used.has(key)) edges.push(i, j);
           used.add(key);
         });
-        else if (covered && !face.some(i => upper[i]) && Math.min(...high) < belt + .14 && Math.max(...high) > low - .02) beneath.push(...face);
+        else if ((covered || turned(index[k])) && !face.some(i => upper[i]) && Math.min(...high) < belt + .18 && Math.max(...high) > low - .02) beneath.push(...face);
       }
     });
     if (!beneath.length) return null;
     const vertices = Uint32Array.from(new Set([...edges, ...beneath])), points = Uint32Array.from(new Set(edges));
-    // A button or a tab rides on the stitches around it.
+    // A button or a tab rides on the stitches around it, and so does a lapel.
     const riders = [];
     parts.forEach(({ mesh, ids }, m) => ids.forEach((i, v) => {
       if (upper[offsets[m] + v]) stitched.set(offsets[m] + v, cut.get(mesh).subarray(3 * i, 3 * i + 3));
     }));
-    for (const { list, centre } of trims) {
+    for (const { list, centre } of [...trims, ...rolled.map(([i, place]) => ({ list: [i], centre: Array.from(place) }))]) {
       if (list.some(i => upper[i])) continue;
       const close = Array.from(points, i => [Math.hypot(...centre.map((v, a) => v - stitched.get(i)[a])), i]).sort((a, b) => a[0] - b[0]).slice(0, 6);
       if (close[0][0] < .02) riders.push({ list, on: close.map(([, i]) => i) });
@@ -999,14 +1018,19 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
     for (const i of vertices) settled[i] = 1;
     return { edges: Uint32Array.from(edges), vertices, settled, points, riders, field: triangleField(Uint32Array.from(beneath), placed) };
   }
-  function order() {
-    for (const i of fronts.vertices) place(i);
+  function order(stirred) {
+    for (const i of fronts.vertices) {
+      if (stirred) reveal(i);
+      place(i);
+    }
     box.fill(Infinity, 0, 3).fill(-Infinity, 3);
     for (const i of fronts.points) around(placed, 3 * i, .01);
     fronts.field.build(box);
     rise.fill(0);
     for (let e = 0; e < fronts.edges.length; e += 2) {
-      const i = 3 * fronts.edges[e], j = 3 * fronts.edges[e + 1], steps = Math.ceil(span(placed, i, j) / .004);
+      const a = fronts.edges[e], b = fronts.edges[e + 1], i = 3 * a, j = 3 * b;
+      if (stirred && !stirred[near[slots * a + 4]] && !stirred[near[slots * b + 4]]) continue;
+      const steps = Math.ceil(span(placed, i, j) / .004);
       const u = faced[i] + faced[j], v = faced[i + 1] + faced[j + 1], w = faced[i + 2] + faced[j + 2];
       let push = 0;
       const scale = 1 / (Math.sqrt(u * u + v * v + w * w) || 1);
@@ -1014,8 +1038,8 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
         const t = n / steps, x = lerp(placed[i], placed[j], t), y = lerp(placed[i + 1], placed[j + 1], t), z = lerp(placed[i + 2], placed[j + 2], t);
         push = Math.max(push, tight + fronts.field.ray(x, y, z, u * scale, v * scale, w * scale, tight, .008));
       }
-      rise[i / 3] = Math.max(rise[i / 3], push);
-      rise[j / 3] = Math.max(rise[j / 3], push);
+      rise[a] = Math.max(rise[a], push);
+      rise[b] = Math.max(rise[b], push);
     }
     for (const { list, on } of fronts.riders) {
       const lift = Math.max(...on.map(i => rise[i]));
@@ -1040,13 +1064,21 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
       const c = j % cols, row = j - c, left = (c + cols - 1) % cols, right = (c + 1) % cols;
       for (let r = Math.max(0, row - cols); r <= row + cols && r < size; r += cols) stirred[r + left] = stirred[r + c] = stirred[r + right] = 1;
     }
+    const lapping = fronts && bent;
+    if (lapping) order(stirred);
     parts.forEach(({ mesh, ids }, m) => {
       const { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes, p = position.array, n = normal.array;
       for (let v = 0; v < ids.length; v++) {
-        const o = offsets[m] + v, q = 3 * o;
-        if (o >= sewn || !stirred[near[slots * o + 4]]) continue;
-        reveal(o);
-        place(o);
+        const o = offsets[m] + v, q = 3 * o, lift = lapping ? rise[o] : 0;
+        if (o >= sewn || !lift && !stirred[near[slots * o + 4]]) continue;
+        if (!lapping || !fronts.settled[o]) {
+          reveal(o);
+          place(o);
+        }
+        if (lift) {
+          const share = lift / (Math.sqrt(faced[q] ** 2 + faced[q + 1] ** 2 + faced[q + 2] ** 2) || 1);
+          placed[q] += share * faced[q]; placed[q + 1] += share * faced[q + 1]; placed[q + 2] += share * faced[q + 2];
+        }
         const dx = placed[q] - points[q], dy = placed[q + 1] - points[q + 1], dz = placed[q + 2] - points[q + 2];
         if (dx * dx + dy * dy + dz * dz < 1e-12) continue;
         const i = ids[v];
@@ -1136,13 +1168,21 @@ function contact(figure, level, panels, cut, closed, skirt, above) {
         active = laid = false;
       },
     };
-  }, { over, ahead: baked.ahead });
+  }, { over, lap, ahead: baked.ahead });
 }
 
 // Only the level on display is settled, once in each pose.
 export function layerContact(figure, panels, nets = {}, cut = new Map(), swinging = false) {
   const states = {}, settled = [];
   let first;
+  const skirtOn = level => panels.find(p => p.kind === 'skirt' && figure.lod[level].includes(p.mesh));
+  function cast(level) {
+    if (level in nets) return;
+    if (level) cast(0);
+    nets[level] = contact(figure, level, panels, cut, undefined, { fine: nets[0] });
+    const skirt = skirtOn(level);
+    if (skirt) nets[level + '-lap'] = contact(figure, level, panels, cut, undefined, { skirt, above: nets[level], fine: nets['0-lap'] });
+  }
   const each = visit => { for (const state of Object.values(states)) if (state) visit(state); };
   return {
     // Keep the pattern as it was cut, before the first pose folds a panel.
@@ -1167,11 +1207,10 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
       if (!settled.includes(true)) first = level;
       settled[level] = true;
       const key = level + (part ? '-parted' : '');
-      if (!(level in nets)) nets[level] = contact(figure, level, panels, cut);
-      const skirt = panels.find(p => p.kind === 'skirt' && figure.lod[level].includes(p.mesh));
+      cast(level);
+      const skirt = skirtOn(level);
       if (skirt && !swinging) {
         const lap = level + '-lap';
-        if (!(lap in nets)) nets[lap] = contact(figure, level, panels, cut, undefined, skirt, nets[level]);
         states[lap] ??= nets[lap]?.();
         states[lap]?.lay();
         states[lap]?.settle();

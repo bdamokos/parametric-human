@@ -13,6 +13,9 @@ const sides = ['l', 'r'], limbs = ['pelvis', 'thigh_l', 'calf_l', 'thigh_r', 'ca
 const knots = { raise: [20, 45, 62, 76, 90, 104, 120], flex: [15, 40, 65, 90, 112, 135], lean: [0, 40] };
 // Between these a garment hands over from hanging to lying on the lap.
 export const lapOnset = knots.raise.slice(0, 2);
+// Clothes that fold over a lap in a way of their own, by mesh: their pattern for
+// a raise and a flex in degrees, given the blend of every joint.
+export const lapShapes = new WeakMap();
 // The knees of a sitter are a little apart.
 const apart = 5;
 
@@ -432,7 +435,7 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
   function* solve(at) {
     const [raise, flex, lean] = at;
     if (raise === knots.raise[0]) return {};
-    const set = frames(raise, flex), tilt = degToRad(lean), pose = joints(set), bent = tubesOf(rest, beneath.pose(pose), beneath.weights, set, tubes, { pad, over: over?.(at, pose) });
+    const set = frames(raise, flex), tilt = degToRad(lean), pose = joints(set), bent = tubesOf(rest, beneath.pose(pose, raise, flex), beneath.weights, set, tubes, { pad, over: over?.(at, pose) });
     const scene = { gravity: [0, -Math.cos(tilt), Math.sin(tilt)], ahead: [0, Math.cos(degToRad(raise)) * -1, Math.sin(degToRad(raise))], seat: seatFor(bent, set, raise, flex, lean) };
     const travelled = yield* drape(coarse, tubes, bent, frames, at, scene);
     const shape = yield* drape(cloth, tubes, bent, frames, at, scene, refine(travelled));
@@ -454,13 +457,21 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
       return [radToDeg(Math.atan2(v.knee.z, -v.knee.y)), radToDeg(v.knee.angleTo(v.ankle)), lean];
     });
   }
+  // A corner solved for one level of detail serves the other.
+  const solutions = new Map();
+  function* settled(at) {
+    const key = at.join();
+    if (!solutions.has(key)) solutions.set(key, yield* solve(at));
+    return solutions.get(key);
+  }
   return {
+    rows,
     left: x => smoothstep(x, -hip.x, hip.x),
     // The solved shapes around the pose, each with its share for the left and
     // for the right leg. Nothing while the wearer stands.
     shapes(bake) {
       const grid = poseGrid([knots.raise, knots.flex, knots.lean], function* (at) {
-        const solved = yield* solve(at);
+        const solved = yield* settled(at);
         yield;
         return { moved: bake(solved), shares: [0, 0] };
       }, { snap: .04 });
