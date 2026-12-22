@@ -1,6 +1,7 @@
 // Handshapes as relationships: rough joint angles, which places touch and
 // which digits move first. planHandshape finds the angles for one figure's hand.
-import { FINGERS } from './hand-model.mjs';
+import { FINGERS, anglesOf, handLengths } from './hand-model.mjs';
+import PREPARED from './handshape-angles.mjs';
 
 const finger = (mcp, pip, dip, spread) => ({ mcp, pip, dip, ...(spread === undefined ? {} : { spread }) });
 const four = (index, middle = index, ring = middle, pinky = ring) => ({ index, middle, ring, pinky });
@@ -14,11 +15,12 @@ const merge = (...parts) => parts.reduce((all, part) => {
 const across = { thumb: { abduct: 22, flex: 30, roll: 24, mcp: 36, ip: 44 } };
 
 // lead: the digits that take their place first. Later ones close over them.
+// settle: the fingers lie side by side, as close as the skin of a hand allows.
 export const HANDSHAPES = {
-  relaxed: { angles: merge(four(finger(26, 25, 9, 7), finger(29, 27, 10, 2), finger(29, 31, 9, -5.5), finger(28, 34, 12, -12)),
-    cupped(1, 3), { thumb: { abduct: -7, flex: -1, roll: 4, mcp: -3, ip: 14 } }) },
+  relaxed: { settle: true, angles: merge(four(finger(23, 23, 8, 1), finger(28, 27, 10, 0), finger(28, 34, 12, 1), finger(32, 38, 15, 7)),
+    cupped(2, 5), { thumb: { abduct: -7, flex: -1, roll: 4, mcp: -3, ip: 14 } }) },
   flat: { angles: merge(four(finger(0, 2, 1, 3), finger(0, 2, 1, 0), finger(0, 2, 1, -6), finger(0, 2, 1, -12)), { thumb: { abduct: -28, flex: -10, roll: 0, mcp: 0, ip: 4 } }) },
-  open: { angles: merge(four(finger(9, 12, 6, 5), finger(10, 13, 7, 0), finger(11, 14, 7, -7), finger(12, 14, 7, -13)), cupped(2, 5), { thumb: { abduct: -24, flex: -12, roll: 4, mcp: 0, ip: 6 } }) },
+  open: { angles: merge(four(finger(6, 10, 5, 11), finger(8, 11, 6, 1), finger(9, 12, 6, -9), finger(10, 12, 6, -20)), cupped(1, 3), { thumb: { abduct: -22, flex: -20, roll: 2, mcp: 0, ip: 2 } }) },
   spread: { angles: merge(four(finger(-4, 2, 1, 14), finger(-4, 2, 1, 0), finger(-4, 2, 1, -13), finger(-4, 2, 1, -26)), { thumb: { abduct: -20, flex: -22, roll: 0, mcp: 0, ip: 0 } }) },
   fist: { lead: FINGERS, angles: merge(closed, cupped(5, 14), across),
     contacts: [{ a: 'thumb.pad', b: 'middle.middle.back', slide: .15, face: .5 }] },
@@ -47,3 +49,52 @@ export const LETTERS = {
   M: { lead: ['thumb', 'pinky'], angles: merge(tucked, cupped(5, 14), { index: finger(76, 72, 36, 0), middle: finger(78, 72, 36, 0), ring: finger(78, 72, 36, 0), thumb: { abduct: 28, flex: 32, roll: 20, mcp: 30, ip: 26 } }),
     contacts: [{ a: 'thumb.tip', b: 'pinky.middle.radial', slide: .2, face: 0, weight: .3 }] },
 };
+
+// A partial hand keeps the angles of the joints it has.
+export const known = (model, angles) => Object.fromEntries(Object.entries(angles).map(([digit, controls]) =>
+  [digit, Object.fromEntries(Object.entries(controls).filter(([control]) => model.find[digit + '.' + control]))]));
+
+// The stored angles of a named shape for the hand most like this one, and how
+// far apart the two are. Null when the hand lacks digits or the shape is new.
+export function preparedHandshape(model, name) {
+  const like = typeof name === 'string' && nearestHand(model, ({ angles }) => angles[name]);
+  return like ? { values: Float64Array.from(like.angles[name]), difference: like.difference } : null;
+}
+
+export function nearestHand(model, has) {
+  if (!model.complete) return null;
+  const own = handLengths(model);
+  let best = null;
+  for (const hand of PREPARED) {
+    if (hand.lengths.length !== own.length || !has(hand)) continue;
+    const difference = Math.max(...own.map((length, i) => Math.abs(length - hand.lengths[i])));
+    if (!best || difference < best.difference) best = { ...hand, difference };
+  }
+  return best;
+}
+
+const ringed = new WeakMap(), beside = { index: 5, middle: 10, ring: 7 };
+// A ring makes its finger wider. Fingers beside it hang a little further apart.
+export function wearRing(skeleton, socket) {
+  const [, digit, side] = socket.split('_');
+  if (!ringed.has(skeleton)) ringed.set(skeleton, new Set());
+  ringed.get(skeleton).add(digit + '_' + side);
+}
+
+// Room for the rings a figure wears, between fingers that lie closer.
+export function makeRoom(model, values) {
+  const rings = ringed.get(model.skeleton);
+  if (!rings || !model.complete) return values;
+  const spread = FINGERS.map(name => model.find[name + '.spread']), own = spread.map(a => values[a.index]);
+  const room = FINGERS.slice(1).map((name, i) => {
+    const before = FINGERS[i], rung = [before, name].some(digit => rings.has(digit + '_' + model.side));
+    return Math.max(own[i] - own[i + 1], rung ? beside[before] * Math.PI / 180 : 0);
+  });
+  values[spread[0].index] = own[1] + room[0];
+  values[spread[2].index] = own[1] - room[1];
+  values[spread[3].index] = values[spread[2].index] - room[2];
+  return values;
+}
+
+// The hanging hand of one figure, in the angles of its model.
+export const restingAngles = model => makeRoom(model, preparedHandshape(model, 'relaxed')?.values ?? anglesOf(model, known(model, HANDSHAPES.relaxed.angles)));

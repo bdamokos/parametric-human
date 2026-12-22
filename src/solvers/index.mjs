@@ -28,5 +28,7 @@ export { createGarmentMotion } from './garment-motion.mjs';
 export { solveGrip } from './grip.mjs';
 export { createPhoneInteraction, samplePhoneGesture } from './phone-interaction.mjs';
 export { gripTarget } from './hand-ik.mjs';
+export { planHandshape, solveHandshape } from './handshapes.mjs';
+export { planHandTransition } from './hand-transition.mjs';
 export { motionPath, pointAt, directionAt, partVertices, movingGeometry } from './rigid-motion.mjs';
 export { assessLoad, gripStrength, strengthReferences, frictionPresets, hardwarePresets } from './load.mjs';

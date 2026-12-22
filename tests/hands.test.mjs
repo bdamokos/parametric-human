@@ -6,12 +6,11 @@ import { join } from 'node:path';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { solveFingerGrasp } from 'parametric-human/solvers';
+import { gripTarget, planHandTransition, planHandshape, solveFingerGrasp, solveGrip, solveHandChain } from 'parametric-human/solvers';
 import { FINGERS, anglesOf, handModel, namedAngles } from '../src/shared/hand-model.mjs';
-import { HANDSHAPES, LETTERS } from '../src/shared/hand-library.mjs';
+import { HANDSHAPES, LETTERS, preparedHandshape } from '../src/shared/hand-library.mjs';
 import { handAnatomy } from '../src/solvers/grip-hand.mjs';
 import { handSkin, overlap } from '../src/solvers/hand-contact.mjs';
-import { planHandshape, preparedHandshape } from '../src/solvers/handshapes.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const near = (a, b, tolerance, message) => assert.ok(Math.abs(a - b) <= tolerance, `${message}: ${a} against ${b}`);
@@ -136,10 +135,77 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     t.after(() => h.dispose());
     for (const side of ['left', 'right']) {
       const model = handModel(h.skeleton, side);
-      for (const [name, { contacts }] of Object.entries({ ...HANDSHAPES, ...LETTERS })) if (contacts)
+      for (const [name, { contacts, settle }] of Object.entries({ ...HANDSHAPES, ...LETTERS })) if (contacts || settle)
         assert.ok(preparedHandshape(model, name)?.difference < .001, `Run npm run handshapes: ${side} ${name}`);
-      const { values } = planHandshape(h.skeleton, side, { ...HANDSHAPES.pad_pinch }), stored = preparedHandshape(model, 'pad_pinch').values;
+      const { values } = planHandshape(h.skeleton, side, { ...HANDSHAPES.pad_pinch }, { tries: 12 }), stored = preparedHandshape(model, 'pad_pinch').values;
       values.forEach((value, i) => near(value, stored[i], .01, `Run npm run handshapes: ${side} ${model.angles[i].digit} ${model.angles[i].control}`));
+    }
+  });
+
+  test(file + ' closes every handshape on its own skin', async t => {
+    const h = assembleHuman(await loadHuman(join(folder, file)));
+    t.after(() => h.dispose());
+    for (const side of ['left', 'right']) {
+      const skin = handSkin(h.skeleton, side), { angles } = skin.model;
+      for (const name of [...Object.keys(HANDSHAPES), ...Object.keys(LETTERS)]) {
+        const { values, contacts } = planHandshape(h.skeleton, side, name), { digits, palm, pair } = overlap(skin, values);
+        assert.ok(digits < .0005 && palm < .0012, `${side} ${name} overlaps ${pair} by ${digits}, palm ${palm}`);
+        values.forEach((value, i) => assert.ok(value >= angles[i].low - 1e-4 && value <= angles[i].high + 1e-4, `${side} ${name} ${angles[i].digit} ${angles[i].control}`));
+        for (const { a, b, gap } of contacts) assert.ok(Math.abs(gap) < .001, `${side} ${name} leaves ${gap} between ${a} and ${b}`);
+      }
+      for (let radius = .006; radius < .043; radius += .0035) {
+        solveFingerGrasp(h.skeleton, side, { type: 'cylinder', radius });
+        const { digits, pair } = overlap(skin, skin.model.measure());
+        assert.ok(digits < .0005, `${side} bar of ${radius} presses ${pair} together by ${digits}`);
+      }
+    }
+  });
+
+  test(file + ' moves between handshapes with every digit clear', async t => {
+    const h = assembleHuman(await loadHuman(join(folder, file)));
+    t.after(() => h.dispose());
+    const skin = handSkin(h.skeleton, 'left'), thumb = skin.model.find['thumb.flex'].index;
+    for (const [from, to] of [['relaxed', 'fist'], ['fist', 'pad_pinch'], ['fist', 'T'], ['M', 'A'], ['O', 'F']]) {
+      const move = planHandTransition(h.skeleton, 'left', from, to), frames = 60;
+      let last;
+      for (let i = 0; i <= frames; i++) {
+        const values = move.at(i / frames), { digits, palm, pair } = overlap(skin, values);
+        assert.ok(digits < .0005 && palm < .0015, `${from} to ${to} at ${i / frames}: ${pair} ${digits}, palm ${palm}`);
+        if (last) values.forEach((value, k) => assert.ok(Math.abs(value - last[k]) < .13, `${from} to ${to} jumps at ${i / frames}`));
+        last = values;
+      }
+      for (const [u, shape] of [[0, from], [1, to]]) {
+        planHandshape(h.skeleton, 'left', shape).values.forEach((value, k) => near(move.at(u)[k], value, 1e-4, shape));
+      }
+      assert.deepEqual(move.at(.4), planHandTransition(h.skeleton, 'left', from, to).at(.4));
+    }
+    // The thumb leaves a fist before the fingers open.
+    const open = planHandTransition(h.skeleton, 'left', 'fist', 'relaxed'), curl = skin.model.find['index.pip'].index;
+    const share = (k, u) => Math.abs(open.at(u)[k] - open.at(0)[k]) / Math.abs(open.at(1)[k] - open.at(0)[k]);
+    let u = 0;
+    while (share(curl, u) < .3) u += .01;
+    assert.ok(share(thumb, u) > .6, `the thumb is ${share(thumb, u)} away as the index finger opens`);
+  });
+
+  test(file + ' rests its skin on the bar it holds', async t => {
+    const h = assembleHuman(await loadHuman(join(folder, file)));
+    t.after(() => h.dispose());
+    for (const side of ['left', 'right']) for (const radius of [.006, .0125, .02]) {
+      const skin = handSkin(h.skeleton, side), { model } = skin, p = new Vector3();
+      const grip = solveGrip({ type: 'cylinder', radius, height: .6, horizontal: true }, { point: [0, 0, -radius], normal: [0, 0, -1], side });
+      const wrist = h.bones['hand_' + side[0]].getWorldPosition(new Vector3());
+      const position = [wrist.x - grip.wrist[0], 1.05 - grip.wrist[1], .35 - grip.wrist[2]];
+      solveHandChain(h.skeleton, side, gripTarget(grip, { position, rotation: [0, 0, 0, 1] }));
+      h.root.updateMatrixWorld(true);
+      const { digits, pair } = overlap(skin, model.measure());
+      assert.ok(digits < .0005, `${side} ${pair} ${digits}`);
+      skin.members.slice(0, 5).forEach((list, digit) => {
+        const gap = Math.min(...list.map(i => {
+          model.hand.localToWorld(p.fromArray(skin.posed, 3 * i));
+          return Math.hypot(p.y - position[1], p.z - position[2]) - radius;
+        }));
+        assert.ok(gap > -.0008 && gap < .001, `${side} digit ${digit} is ${gap} from a bar of ${radius}`);
+      });
     }
   });
 }

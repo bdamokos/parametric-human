@@ -2,10 +2,10 @@
 // all angles in radians. Only local bone rotations are written. See docs/solvers.md.
 import { Matrix4, Quaternion, Vector3, MathUtils } from 'three';
 
-import { HANDSHAPES } from '../shared/hand-library.mjs';
+import { HANDSHAPES, known, makeRoom, preparedHandshape, restingAngles } from '../shared/hand-library.mjs';
 import { DIGITS, anglesOf, handModel, syncHelpers } from '../shared/hand-model.mjs';
 import { handSkin, relax } from './hand-contact.mjs';
-import { preparedHandshape, preparedWrap } from './handshapes.mjs';
+import { preparedWrap } from './handshapes.mjs';
 import { partDistance } from './part-distance.mjs';
 import { directionAt, pointAt } from './rigid-motion.mjs';
 
@@ -503,7 +503,7 @@ function shape(grasp) {
   }
 }
 
-const presets = { flat_palm: HANDSHAPES.flat, open_support: HANDSHAPES.open, relaxed: HANDSHAPES.relaxed };
+const presets = { flat_palm: HANDSHAPES.flat, open_support: HANDSHAPES.open };
 
 function poseDigits(arm, grasp) {
   const { model } = arm, { type, strength } = grasp;
@@ -512,16 +512,14 @@ function poseDigits(arm, grasp) {
   if (type === 'pinch') values = pinch(model);
   else if (type === 'cylinder') {
     const radius = grasp.radius / v().setFromMatrixScale(arm.hand.matrixWorld).x;
-    values = preparedWrap(model, radius) ?? wrapped(model, radius);
+    values = makeRoom(model, preparedWrap(model, radius) ?? wrapped(model, radius));
   }
+  else if (type === 'relaxed') values = restingAngles(model);
   else values = anglesOf(model, known(model, presets[type].angles));
   model.apply(values.map((value, i) => MathUtils.lerp(model.rest[i], value, strength)));
   return driven(model);
 }
 
-// A partial hand keeps the angles of the joints it has.
-const known = (model, angles) => Object.fromEntries(Object.entries(angles).map(([digit, controls]) =>
-  [digit, Object.fromEntries(Object.entries(controls).filter(([control]) => model.find[digit + '.' + control]))]));
 const driven = model => model.hinges.filter(h => /_0[123]$/.test(h.name)).length;
 
 function pinch(model) {
@@ -550,11 +548,11 @@ function hold(arm, grasp) {
   const { model, dir, normal } = arm, { grip, strength } = grasp;
   if (!grip?.solids || !model.complete) return null;
   const skin = handSkin(model.skeleton, model.side);
-  if (!skin) return null;
+  if (!skin?.members.every(list => list.length)) return null;
   const scale = v().setFromMatrixScale(arm.hand.matrixWorld).x;
-  let known = settled.get(grip);
-  if (!known) settled.set(grip, known = new Map());
-  let fit = known.get(model);
+  let fits = settled.get(grip);
+  if (!fits) settled.set(grip, fits = new Map());
+  let fit = fits.get(model);
   if (fit?.scale !== scale) {
     followDirections(arm, { ...grasp, strength: 1 });
     const across = cross(dir, normal), { palmAxisX, palmAxisY, palmAxisZ } = grip.frame, outside = partDistance(grip.solids);
@@ -566,7 +564,7 @@ function hold(arm, grasp) {
     const held = grip.pads.map(({ digit }) => DIGITS.indexOf(digit));
     const values = model.measure().map((value, i) => clamp(value, model.angles[i].low, model.angles[i].high));
     relax(skin, values, values.slice(), [], { steps: 40, stride: .08, loose: 1.5, object: { distance, held } });
-    known.set(model, fit = { scale, values });
+    fits.set(model, fit = { scale, values });
   }
   model.apply(fit.values.map((value, i) => MathUtils.lerp(model.rest[i], value, strength)));
   return driven(model);

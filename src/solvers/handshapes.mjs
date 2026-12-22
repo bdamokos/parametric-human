@@ -1,43 +1,23 @@
 // Fit a handshape to a figure's own hand. The skin decides where digits meet.
-import { HANDSHAPES, LETTERS } from '../shared/hand-library.mjs';
-import PREPARED from '../shared/handshape-angles.mjs';
-import { handModel, handLengths, anglesOf, namedAngles, DIGITS } from '../shared/hand-model.mjs';
+import { HANDSHAPES, LETTERS, nearestHand, preparedHandshape } from '../shared/hand-library.mjs';
+import { handModel, anglesOf, namedAngles, DIGITS } from '../shared/hand-model.mjs';
 import { handSkin, overlap, patch, patchNormal, patchPoint, poseSkin, relax } from './hand-contact.mjs';
 
 const DEG = Math.PI / 180;
 // Hands whose bones differ less than this share the stored angles.
 const SAME = .002;
 
-function read(shape) {
+export function readHandshape(shape) {
   if (typeof shape !== 'string') return shape;
   const found = HANDSHAPES[shape] ?? LETTERS[shape];
   if (!found) throw new RangeError('Unknown handshape ' + shape);
   return found;
 }
 
-// The stored angles of a named shape for the hand most like this one, and how
-// far apart the two are. Null when the hand lacks digits or the shape is new.
-export function preparedHandshape(model, name) {
-  const like = typeof name === 'string' && nearest(model, ({ angles }) => angles[name]);
-  return like ? { values: Float64Array.from(like.angles[name]), difference: like.difference } : null;
-}
-
-function nearest(model, has) {
-  if (!model.complete) return null;
-  const own = handLengths(model);
-  let best = null;
-  for (const hand of PREPARED) {
-    if (hand.lengths.length !== own.length || !has(hand)) continue;
-    const difference = Math.max(...own.map((length, i) => Math.abs(length - hand.lengths[i])));
-    if (!best || difference < best.difference) best = { ...hand, difference };
-  }
-  return best;
-}
-
 // The stored grips of the hand most like this one, mixed for a bar of this
 // radius. Null when the hand lacks digits.
 export function preparedWrap(model, radius) {
-  const like = nearest(model, ({ wraps }) => wraps);
+  const like = nearestHand(model, ({ wraps }) => wraps);
   if (!like) return null;
   const { wraps } = like, r = radius / model.bind.middle_01.p.length();
   let k = wraps.findIndex(w => w.radius >= r);
@@ -83,7 +63,7 @@ export function planWrap(skeleton, side, radius, thinner) {
 // be applied, blended or stored. It depends on the shape and the figure alone.
 // More `tries` start from neighbouring thumbs and keep the best meeting.
 export function planHandshape(skeleton, side, shape, { tries = 1 } = {}) {
-  const { angles = {}, contacts: wanted = [], lead } = read(shape), model = handModel(skeleton, side), skin = handSkin(skeleton, side);
+  const { angles = {}, contacts: wanted = [], lead } = readHandshape(shape), model = handModel(skeleton, side), skin = handSkin(skeleton, side);
   const wish = anglesOf(model, angles, neutral(model));
   if (!skin) return { model, values: wish, contacts: [], overlap: null };
   const stored = preparedHandshape(model, shape);

@@ -187,6 +187,13 @@ function crossCores({ cores, model }, reach, visit) {
   }
 }
 
+// How deep the cores of two digits sit in each other, as the hand is posed.
+export function buried(skin) {
+  let deep = 0;
+  crossCores(skin, 0, (i, a, j, b, normal, gap) => { deep = Math.max(deep, -gap); });
+  return deep;
+}
+
 // Joint matrices from the bind pose to the solved pose, as rows of three.
 const work = new Matrix4(), one = new Vector3(1, 1, 1);
 function store(target, matrix) {
@@ -276,11 +283,17 @@ function box(P, list, target) {
 }
 const boxA = new Float64Array(6), boxB = new Float64Array(6);
 
+function cornerAngle(P, face, k) {
+  const a = 3 * face[k], b = 3 * face[(k + 1) % 3], c = 3 * face[(k + 2) % 3];
+  const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+  return Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy + uz * vz) / (Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz) || 1))));
+}
+
 // Every sample of one surface that lies closer than `reach` to the other, with
 // the signed gap (negative inside), the normal and the triangle it belongs to.
 function probe(skin, samples, surface, reach, visit) {
   const P = skin.posed, { rings, fans, faces, region, kin, count } = skin;
-  const { chunks, boxes } = surface;
+  const { chunks, boxes } = surface, own = region[surface.list[0]];
   // The nearest corner is at most .58 of an edge from the nearest point.
   const limit = Math.max(reach, .004) ** 2 + .0062 ** 2;
   box(P, surface.list, boxB);
@@ -303,9 +316,7 @@ function probe(skin, samples, surface, reach, visit) {
     if (near < 0) continue;
     if (kin[i * count + near]) continue;
     let least = Infinity, face = -1, u = 0, v = 0, w = 0, nx = 0, ny = 0, nz = 0;
-    // The nearest vertex need not belong to the nearest triangle. Look one
-    // ring further out.
-    for (const f of best < .006 ** 2 ? rings[near] : fans[near]) {
+    const search = list => { for (const f of list) {
       const [a, b, c] = faces[f];
       closest(P, a, b, c, x, y, z);
       const [p, q, r] = bary;
@@ -316,16 +327,30 @@ function probe(skin, samples, surface, reach, visit) {
       const acx = P[3 * c] - P[3 * a], acy = P[3 * c + 1] - P[3 * a + 1], acz = P[3 * c + 2] - P[3 * a + 2];
       let mx = aby * acz - abz * acy, my = abz * acx - abx * acz, mz = abx * acy - aby * acx;
       const l = Math.hypot(mx, my, mz) || 1;
-      mx /= l; my /= l; mz /= l;
+      // Around a corner, each triangle counts by its angle there. Only then does
+      // the sum tell inside from outside.
+      const corner = p > 1 - 1e-9 ? 0 : q > 1 - 1e-9 ? 1 : r > 1 - 1e-9 ? 2 : -1, share = corner < 0 ? 1 / l : cornerAngle(P, faces[f], corner) / l;
+      mx *= share; my *= share; mz *= share;
       if (d < least - 1e-12) {
         least = d; face = f; u = p; v = q; w = r; nx = mx; ny = my; nz = mz;
       } else {
         nx += mx; ny += my; nz += mz;
       }
+    } };
+    // The nearest vertex need not belong to the nearest triangle. Look one
+    // ring further out, and once more before calling a point sunk.
+    search(best < .006 ** 2 ? rings[near] : fans[near]);
+    const [e] = faces[face];
+    if ((x - P[3 * e]) * nx + (y - P[3 * e + 1]) * ny + (z - P[3 * e + 2]) * nz < 0 && least > .0004 ** 2) {
+      const wide = new Set(rings[near].flatMap(f => faces[f]).flatMap(k => fans[k]));
+      least = Infinity;
+      search(wide);
     }
     const l = Math.hypot(nx, ny, nz) || 1, [a, b, c] = faces[face];
     // A triangle in the web belongs to both digits.
     if (region[a] === region[i] || region[b] === region[i] || region[c] === region[i]) continue;
+    // The search of its own digit judges a triangle beyond the end of this one.
+    if (region[a] !== own && region[b] !== own && region[c] !== own) continue;
     nx /= l; ny /= l; nz /= l;
     const cx = u * P[3 * a] + v * P[3 * b] + w * P[3 * c], cy = u * P[3 * a + 1] + v * P[3 * b + 1] + w * P[3 * c + 1], cz = u * P[3 * a + 2] + v * P[3 * b + 2] + w * P[3 * c + 2];
     const height = (x - cx) * nx + (y - cy) * ny + (z - cz) * nz, gap = height < 0 ? -Math.sqrt(least) : Math.sqrt(least);
@@ -570,17 +595,12 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
   const x = new Float64Array(n), low = new Float64Array(n), high = new Float64Array(n), next = new Float64Array(n);
   poseSkin(skin, values);
   const start = overlap(skin);
-  const buried = () => {
-    let deep = 0;
-    crossCores(skin, 0, (i, a, j, b, normal, gap) => { deep = Math.max(deep, -gap); });
-    return deep;
-  };
   const sunk = () => {
     let deep = 0;
     if (object) for (let i = 0; i < skin.count; i++) if (region[i] !== PALM) deep = Math.max(deep, -object.distance(skin.posed, 3 * i).gap);
     return deep;
   };
-  const past = at => Math.max(buried() - .0002, at.digits - allowed.digits, palm ? at.palm - allowed.palm : 0, sunk() - allowed.object);
+  const past = at => Math.max(buried(skin) - .0002, at.digits - allowed.digits, palm ? at.palm - allowed.palm : 0, sunk() - allowed.object);
   let largest = 0, depth = past(start);
   for (let step = 0; step < steps; step++) {
     A.fill(0);
@@ -643,7 +663,8 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
         }
       }
     }
-    // Digits that hold the object rest their nearest skin on it.
+    // Digits that hold the object rest their nearest skin on it. A pad with a
+    // place of its own goes there, exactly along the normal, roughly across it.
     for (const d of object?.held ?? []) {
       let best = null;
       for (const i of members[d]) if (/_03$/.test(hinges[link[i]].name)) {
@@ -654,6 +675,20 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
       motion(skin, chains, best.i, 1, J);
       for (let j = 0; j < n; j++) row[j] = J[3 * j] * best.normal[0] + J[3 * j + 1] * best.normal[1] + J[3 * j + 2] * best.normal[2];
       add(target.object - best.gap, 1 / .0008 ** 2);
+    }
+    for (const { place, point, normal, slide = 1 } of object?.spots ?? []) {
+      const spot = patch(skin, place), miss = pb.copy(point).sub(patchPoint(skin, spot, pa));
+      J.fill(0);
+      spot.ids.forEach((i, k) => motion(skin, chains, i, spot.weight[k], J));
+      const along = miss.dot(normal);
+      for (let j = 0; j < n; j++) row[j] = J[3 * j] * normal.x + J[3 * j + 1] * normal.y + J[3 * j + 2] * normal.z;
+      add(along, 1 / .0008 ** 2);
+      miss.addScaledVector(normal, -along);
+      for (let k = 0; k < 3; k++) {
+        const out = normal.getComponent(k);
+        for (let j = 0; j < n; j++) row[j] = J[3 * j + k] - out * (J[3 * j] * normal.x + J[3 * j + 1] * normal.y + J[3 * j + 2] * normal.z);
+        add(miss.getComponent(k), 1 / (.004 * slide) ** 2);
+      }
     }
     for (let i = 0; i < n; i++) {
       low[i] = Math.max(-stride, angles[i].low - values[i]);

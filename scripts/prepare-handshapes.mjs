@@ -23,7 +23,7 @@ export async function prepare(folder) {
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')));
     const angles = {};
     for (const [name, shape] of Object.entries(library)) {
-      if (shape.contacts) angles[name] = round(planHandshape(human.skeleton, 'left', { ...shape }, { tries: 12 }).values, 4);
+      if (shape.contacts || shape.settle) angles[name] = round(planHandshape(human.skeleton, 'left', { ...shape }, { tries: 12 }).values, 4);
     }
     const model = handModel(human.skeleton, 'left'), size = model.bind.middle_01.p.length();
     // Grow the bar in small steps.
