@@ -152,7 +152,7 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
   for (let k = 0; k < 12; k++) {
     const directions = angles.flatMap((angle, i) => [0, 1, 2].map(j => {
       const flex = (j ? angle : Math.min(angle, rests[i])) + (i ? [0, 9, 14][j] : [-4, 6, 14][j]) * DEG + (j === 2 ? tips[i] : 0);
-      const spread = dir * (i ? (i - 2) * .045 : -[.95, .49, .21][j]);
+      const spread = dir * (i ? (i - 2) * .045 : -[.65, .35, .2][j]);
       return [Math.sin(spread) * Math.cos(flex), -Math.sin(flex), Math.cos(spread) * Math.cos(flex)];
     }));
     pointFingers(skeleton, side, directions);
@@ -162,12 +162,16 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
     let done = true;
     for (let i = 0; i < digits.length; i++) {
       const [root, ...outer] = keys[i].map(key => patchGap(skeleton, key, surface));
-      let gap = Math.min(...outer);
+      let gap = Math.min(...outer), turn = gap / (.095 * length);
       if (rests[i] === Infinity) {
         if (root < .001 && gap > .0003) {
           rests[i] = angles[i] + Math.min(0, root) / (.05 * length);
           limits[i][1] = top[i];
-        } else gap = Math.min(root, gap);
+        } else if (root < gap) {
+          // A root close above the lap hardly sinks as its digit closes.
+          turn = root > 0 ? Math.min(turn, root / (.02 * length)) : root / (.095 * length);
+          gap = root;
+        }
       }
       if (!Number.isFinite(gap)) continue;
       if (Math.abs(gap) < .00004) {
@@ -182,7 +186,7 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
       const [lo, hi] = limits[i];
       // The gap divided by finger length estimates a small correction
       // in radians. Fall back to bisection when it would overshoot.
-      const estimate = angles[i] + gap / (.095 * length);
+      const estimate = angles[i] + turn;
       angles[i] = lo < estimate && estimate < hi ? estimate : (lo + hi) / 2;
       done = false;
     }
