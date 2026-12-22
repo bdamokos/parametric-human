@@ -17,12 +17,12 @@ export function walkingProfile(length, speed, { caution = 0 } = {}) {
     stepLength: .78 * length * stepScale,
     stepScale,
     // Short steps delay heel rise and need less push at toe-off.
-    pushExponent: 3.2 / stepScale ** 1.65,
+    pushExponent: 3.2 / stepScale ** 1.65 * (1 - .25 * caution),
     pace,
     // Peak angles in degrees. The ankle value is the absolute foot
     // inclination to the floor, not the angle relative to the tibia.
     heelStrike: (13 + 6 * pace) * (1 - .7 * caution),
-    toeOff: (33 + 17 * pace) * pushScale * (1 - .35 * caution),
+    toeOff: (33 + 17 * pace) * pushScale * (1 - .2 * caution),
     loading: 16.5 + 11 * (pace - 1) + 4 * caution,
     preSwing: 32.5 + 9 * (pace - 1) - 4 * caution,
     swing: 60 + 9 * (pace - 1) + 3 * caution,

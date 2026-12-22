@@ -15,7 +15,7 @@ export function trend({ knots, apa }, time) {
   while (i + 2 < knots.length && knots[i + 1].time < time) ++i;
   const a = knots[i], b = knots[i + 1] ?? a, dt = b.time - a.time, t = dt ? clamp((time - a.time) / dt) : 0;
   const u = smooth(t), mix = key => (a[key] ?? 0) + ((b[key] ?? 0) - (a[key] ?? 0)) * u;
-  return { level: mix('level') + dt * t * (1 - t) * ((1 - t) * (a.climb ?? 0) - t * (b.climb ?? 0)), dip: mix('dip'), lean: mix('lean'), look: mix('look') };
+  return { level: mix('level') + dt * t * (1 - t) * ((1 - t) * (a.climb ?? 0) - t * (b.climb ?? 0)), dip: mix('dip'), lean: mix('lean'), look: mix('look'), edge: mix('edge') };
 }
 
 // From the frame of a level foot to the resting plane, at yaw.
@@ -65,22 +65,29 @@ function plantFoot(leg, plan, foot, step, prev, time) {
 }
 
 const PARTS = 24;
-// The smoothest lift that keeps the whole sole clear of the ground: least
-// acceleration under a lower bound, solved by relaxation.
-function clearing(need) {
+// The smoothest curve that stays above a bound: least acceleration, drawn
+// gently back to zero, solved by relaxation. `pull` sets how soon.
+function above(need, pull, { still = false } = {}) {
   const e = need.map(v => Math.max(0, v)), n = e.length - 1;
   if (Math.max(...e) < 1e-5) return null;
-  e[0] = e[n] = 0;
-  const at = i => i < 0 ? e[-i] : i > n ? e[2 * n - i] : e[i];
-  for (let sweep = 0; sweep < 500; sweep++) for (let i = 1; i < n; i++) {
-    const free = (4 * (at(i - 1) + at(i + 1)) - at(i - 2) - at(i + 2)) / 6;
-    e[i] = Math.max(need[i], e[i] + 1.5 * (free - e[i]));
+  // `still`: starts and ends at zero without speed.
+  if (still) e[0] = e[n] = 0;
+  const at = i => i < 0 ? e[-i] : i > n ? e[2 * n - i] : e[i], bound = i => still ? need[i] : Math.max(0, need[i]);
+  for (let sweep = 0; sweep < 400; sweep++) {
+    let moved = 0;
+    for (let i = still ? 1 : 0; i <= (still ? n - 1 : n); i++) {
+      const free = (4 * (at(i - 1) + at(i + 1)) - at(i - 2) - at(i + 2)) / (6 + pull);
+      const next = Math.max(bound(i), e[i] + 1.6 * (free - e[i]));
+      moved = Math.max(moved, Math.abs(next - e[i]));
+      e[i] = next;
+    }
+    if (moved < 2e-6) break;
   }
   return e;
 }
-function sampleLift(e, t) {
+function sample(e, x) {
   if (!e) return 0;
-  const n = e.length - 1, x = clamp(t) * n, i = Math.min(n - 1, Math.floor(x)), u = x - i;
+  const n = e.length - 1, i = Math.min(n - 1, Math.floor(x = Math.min(n, Math.max(0, x)))), u = x - i;
   const at = k => k < 0 ? e[-k] : k > n ? e[2 * n - k] : e[k];
   const a = (at(i + 1) - at(i - 1)) / 2, b = (at(i + 2) - at(i)) / 2;
   return mix(e[i], e[i + 1], smooth(u)) + u * (1 - u) * ((1 - u) * a - u * b);
@@ -90,46 +97,52 @@ function carryFoot(foot, step, ends, extra) {
   const { from, to } = step, t = foot.swing, s = foot.progress;
   const rest = { across: mix(from.rest.across, to.rest.across, s), along: mix(from.rest.along, to.rest.along, s) };
   const origin = foot.plant.position, level = foot.ankle.clone().sub(origin);
-  const local = [0, level.y, -level.x * Math.sin(foot.yaw) + level.z * Math.cos(foot.yaw)];
+  // Over a real step the way over it sets the height, not the bend of a level
+  // stride.
+  const local = [0, foot.base + (level.y - foot.base) * (1 - .85 * step.edge), -level.x * Math.sin(foot.yaw) + level.z * Math.cos(foot.yaw)];
   const height = mix(from.rest.height, to.rest.height, s) + ends[0] * (1 - smooth(t / .35)) + ends[1] * smooth((t - .65) / .35);
   const ankle = lay(rest, foot.yaw, local, origin, height, new Vector3());
   ankle.y += extra;
   return { ankle, rest };
 }
 
-function route(rig, plan, step, prev, sample) {
-  const cache = rig.contacts.get(step) ?? {};
+// One swing. Where something is in the way the foot rises first and travels
+// after. Try a few timings and keep the one that asks for the calmest lift.
+function planSwing(rig, plan, step, prev, frame) {
+  const { side } = step, leg = rig[side], { ground } = plan, scale = rig.legLength / .82, cache = rig.contacts.get(step) ?? {};
   rig.contacts.set(step, cache);
-  if (cache.over) return cache.over;
-  const { side } = step, leg = rig[side], { ground } = plan, scale = rig.legLength / .82;
-  const settle = time => plantFoot(leg, plan, sample(time).feet[side], step, prev, time).offset;
-  const ends = [settle(step.lift), settle(step.land)];
-  const edge = clamp(Math.abs(step.ledge) / (.2 * rig.legLength)), clear = (.018 + .02 * edge) * scale, wide = .02 * scale;
-  const deep = Math.max(step.from.rest.sink, step.to.rest.sink), need = [], p = new Vector3();
-  let least = Infinity;
-  for (let i = 0; i <= PARTS; i++) {
-    const t = i / PARTS;
-    if (!i || i === PARTS) { need.push(0); continue; }
-    const { feet } = sample(mix(step.lift, step.land, t)), foot = feet[side];
-    const { ankle, rest } = carryFoot(foot, step, ends, 0);
-    const open = smooth(Math.min(t, 1 - t) / .22), margin = mix(-deep - .004, clear, open);
-    let lift = -Infinity;
-    for (const q of leg.under.points) {
-      lay(rest, foot.yaw, rollPoint(q, foot.pitch, foot.toeBend), ankle, ankle.y, p);
-      const dx = -Math.sin(foot.yaw) * wide * open, dz = Math.cos(foot.yaw) * wide * open;
-      const h = Math.max(ground.height(p.x, p.z), ground.height(p.x + dx, p.z + dz), ground.height(p.x - dx, p.z - dz));
-      lift = Math.max(lift, h + margin - p.y);
-    }
-    need.push(lift);
-    if (t > .2 && t < .8) least = Math.min(least, margin - lift);
+  const settle = time => plantFoot(leg, plan, frame(time).feet[side], step, prev, time).offset;
+  const ends = [settle(step.lift), settle(step.land)], clear = (.013 + .02 * step.edge) * scale, wide = .018 * scale;
+  const deep = Math.max(step.from.rest.sink, step.to.rest.sink), p = new Vector3();
+  const swings = Array.from({ length: PARTS + 1 }, (_, i) => i && i < PARTS ? frame(mix(step.lift, step.land, i / PARTS)).feet[side] : null);
+  const heel = foot => foot.ankle.clone().sub(foot.plant.position);
+  let best;
+  for (const delay of step.edge > .05 ? [1, 1.25, 1.5, 1.8, 2.2, .85] : [1]) {
+    const need = swings.map((foot, i) => {
+      if (!foot) return 0;
+      const t = i / PARTS, s = smooth(t ** delay), yaw = mix(step.from.yaw, step.to.yaw, s), local = heel(foot);
+      const turned = new Vector3(0, local.y, -local.x * Math.sin(foot.yaw) + local.z * Math.cos(foot.yaw));
+      const moved = { ...foot, yaw, progress: s, plant: { position: step.arc(s) } };
+      moved.ankle = new Vector3(-Math.sin(yaw) * turned.z, turned.y, Math.cos(yaw) * turned.z).add(moved.plant.position);
+      const { ankle, rest } = carryFoot(moved, step, ends, 0);
+      const open = smooth(Math.min(t, 1 - t) / .22), margin = mix(-deep - .004, clear, open);
+      const dx = -Math.sin(yaw) * wide * open, dz = Math.cos(yaw) * wide * open;
+      let lift = -Infinity;
+      for (const q of leg.under.points) {
+        lay(rest, yaw, rollPoint(q, foot.pitch, foot.toeBend), ankle, ankle.y, p);
+        const h = Math.max(ground.height(p.x, p.z), ground.height(p.x + dx, p.z + dz), ground.height(p.x - dx, p.z - dz));
+        lift = Math.max(lift, h + margin - p.y);
+      }
+      return lift;
+    });
+    const lifts = above(need, 1e-4, { still: true });
+    let effort = .002 * (delay - 1) ** 2, clearance = Infinity;
+    if (lifts) for (let i = 1; i < PARTS; i++) effort += (lifts[i - 1] - 2 * lifts[i] + lifts[i + 1]) ** 2 + 2e-3 * lifts[i] ** 2;
+    need.forEach((v, i) => { if (i > .22 * PARTS && i < .78 * PARTS) clearance = Math.min(clearance, clear + (lifts?.[i] ?? 0) - v); });
+    if (!best || effort < best.effort) best = { effort, delay, lifts, clearance };
   }
-  const lifts = clearing(need);
-  let gap = Infinity;
-  need.forEach((v, i) => {
-    const t = i / PARTS;
-    if (t > .2 && t < .8) gap = Math.min(gap, clear + (lifts?.[i] ?? 0) - v);
-  });
-  return cache.over = { ends, lifts, clearance: gap };
+  cache.delay = best.delay;
+  cache.over = { ends, lifts: best.lifts, clearance: best.clearance };
 }
 
 // Highest hips a leg allows at a given bend of the knee.
@@ -138,34 +151,43 @@ function reachOver(leg, foot, center, bend) {
   const reach = leg.a ** 2 + leg.b ** 2 + 2 * leg.a * leg.b * Math.cos(bend * degree);
   return foot.ankle.y + Math.sqrt(Math.max(1e-6, reach - dx * dx - dz * dz)) - foot.hip.y;
 }
-const lower = (a, b, width) => {
-  const h = Math.max(0, width - Math.abs(a - b));
-  return Math.min(a, b) - h * h / (4 * width);
-};
 
-export function groundFeet(rig, plan, frame, sample) {
-  const { p, feet, center } = frame, { step, prev, time } = p;
-  const { level, dip } = p.ground;
-  center.y += level - dip;
+function place(rig, plan, { p, feet, center }) {
+  const { step, prev, time } = p;
+  center.y += p.ground.level - p.ground.dip;
   for (const side of sides) {
-    const foot = feet[side], leg = rig[side];
-    let placed;
-    if (foot.planted) placed = plantFoot(leg, plan, foot, step, prev, time);
-    else {
-      const over = route(rig, plan, step, prev, sample);
-      placed = carryFoot(foot, step, over.ends, sampleLift(over.lifts, foot.swing));
-      foot.clearance = over.clearance;
-    }
+    const foot = feet[side], over = !foot.planted && rig.contacts.get(step).over;
+    const placed = over ? carryFoot(foot, step, over.ends, sample(over.lifts, foot.swing * PARTS)) : plantFoot(rig[side], plan, foot, step, prev, time);
     const { rest } = placed;
     foot.ankle.copy(placed.ankle);
     foot.sunk = placed.sunk ?? 0;
-    const n = new Vector3(-rest.across, 1, -rest.along).normalize();
-    foot.lay = new Quaternion().setFromUnitVectors(up, n);
-    foot.normal = n;
+    if (over) foot.clearance = over.clearance;
+    foot.normal = new Vector3(-rest.across, 1, -rest.along).normalize();
+    foot.lay = new Quaternion().setFromUnitVectors(up, foot.normal);
   }
-  for (const side of sides) center.y = lower(center.y, reachOver(rig[side], feet[side], center, 3), .004 * rig.legLength + .3 * dip);
+}
+const excess = (rig, { feet, center }, bend) => center.y - Math.min(...sides.map(side => reachOver(rig[side], feet[side], center, bend)));
+
+// Look over the whole route once: how each foot swings, then how far the hips
+// must come down for both legs to reach, as one calm curve.
+const TICK = .03;
+function prepare(rig, plan, frame) {
+  plan.steps.forEach((step, i) => planSwing(rig, plan, step, plan.steps[i - 1], frame));
+  const need = [];
+  for (let i = 0; i <= Math.ceil(plan.duration / TICK); i++) {
+    const f = frame(Math.min(plan.duration, i * TICK));
+    place(rig, plan, f);
+    need.push(excess(rig, f, 3 + 9 * f.p.ground.edge));
+  }
+  rig.ready = { drop: above(need, 3e-4) };
 }
 
-export function stepClearance(rig, plan, step, prev, sample) {
-  return route(rig, plan, step, prev, sample).clearance;
+export function groundFeet(rig, plan, frame, at) {
+  if (!rig.ready) prepare(rig, plan, at);
+  place(rig, plan, frame);
+  frame.center.y -= sample(rig.ready.drop, frame.p.time / TICK);
+  // Between two samples a leg may still come up short by a hair.
+  frame.center.y -= Math.max(0, excess(rig, frame, 1));
 }
+
+export const swingOf = (rig, step) => rig.contacts.get(step)?.over;

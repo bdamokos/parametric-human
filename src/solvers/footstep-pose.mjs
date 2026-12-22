@@ -209,7 +209,7 @@ function footAt(rig, plan, phase, side) {
       pitch = impact(step, next);
     } else {
       swing = (time - step.lift) / (step.land - step.lift);
-      const s = smooth(step.delay ? swing ** step.delay : swing);
+      const s = smooth(swing ** (contact(rig, step).delay ?? 1));
       progress = s;
       const start = push(prev, step), end = impact(step, next);
       const heel = prev?.roll ?? 0;
@@ -238,7 +238,7 @@ function footAt(rig, plan, phase, side) {
     height = leg.height + offset.y;
   }
   const ankle = new Vector3(0, height + lift, forward).applyQuaternion(face(plant.yaw)).add(plant.position);
-  return { side, plant, yaw: plant.yaw, pitch, ankle, toeBend, swing, progress, planted: swing === null,
+  return { side, plant, yaw: plant.yaw, pitch, ankle, toeBend, swing, progress, base: height, planted: swing === null,
     patch: swing !== null ? null : pitch < 0 ? 'ball' : pitch > 0 ? 'heel' : 'flat' };
 }
 
@@ -337,7 +337,7 @@ function balance(rig, plan, frame) {
     const leg = rig[side], foot = feet[side];
     // Fade out the swing-leg constraint only after the foot leaves
     // the floor. Retain both constraints throughout short adjustments.
-    const free = foot.planted ? 0 : smooth(Math.min(foot.swing, 1 - foot.swing) / .015);
+    const free = foot.planted ? 0 : smooth(Math.min(foot.swing, 1 - foot.swing) / .10);
     const width = L * blend(.008, .0008, smooth(p.drive / .6));
     center.y = blend(cap(center.y, heightAt(leg, foot, center, 2), width), center.y, free * smooth(p.drive / .6));
   }

@@ -196,7 +196,9 @@ function meetGround(step, survey, legLength) {
   step.grade = reach > .1 ? rise / reach : 0;
   step.slip = survey ? survey.slip(step.at) : 0;
   step.sink = to.rest.sink;
-  step.climb = (to.rest.height - from.rest.height) / legLength;
+  // What the swinging foot itself has to get over, slope aside.
+  const travel = from.position.distanceTo(to.position);
+  step.edge = clamp(Math.max(Math.abs(step.ledge), Math.abs(to.rest.height - from.rest.height - (to.rest.along + from.rest.along) / 2 * travel) / 1.7) / (.2 * legLength));
 }
 
 // Each step carries its own gait, so that a walk can turn careful on ice and
@@ -208,10 +210,12 @@ function gaits({ steps, knots, gait, legLength, speed, caution, distance, prefer
     const own = care > caution + .01 ? walkingProfile(legLength, speed * (1 - .35 * (care - caution)), { caution: care }) : gait;
     // Short opening and gathering steps carry less momentum. A full push
     // there would straighten the landing knee as it accepts weight.
-    const drive = clamp(Math.min(step.roll / .95, distance / (1.25 * preferred))) ** 4;
+    const drive = clamp(Math.min(step.roll / (.95 - .36 * (step.slip ?? 0)), distance / (1.25 * preferred))) ** 4;
     step.gait = own;
     step.strike = own.heelStrike * step.roll;
-    step.push = own.toeOff * step.roll * drive;
+    // In the middle of a walk a short step still rolls over the ball.
+    const settled = i > 0 && next?.kind === 'walk' && distance > 2.2 * preferred;
+    step.push = own.toeOff * (settled ? Math.min(1, .42 + .61 * step.roll) : step.roll * drive);
     if (step.rise !== undefined) {
       const down = smooth(-step.ledge / (.17 * legLength)), up = smooth(step.ledge / (.17 * legLength));
       const steep = clamp(step.grade, -.4, .4);
@@ -230,7 +234,7 @@ function gaits({ steps, knots, gait, legLength, speed, caution, distance, prefer
     k.dip = .25 * Math.min(Math.abs(step.ledge), .3 * legLength);
     k.lean = S > 0 ? Math.min(9, 20 * S) : Math.max(-3, 5 * S);
     k.look = Math.min(18, 14 * edge + 10 * (step.slip ?? 0) + 60 * Math.abs(step.sink) + 25 * (1 - step.to.rest.support));
-    step.delay = 1 + (step.ledge > 0 ? .5 : -.15) * edge;
+    k.edge = Math.max(edge, step.edge);
   });
   if (steps[0]?.rise !== undefined) knots[0].level = (steps[0].from.rest.height + steps[0].support.rest.height) / 2;
   knots.forEach((k, i) => {
@@ -437,14 +441,16 @@ export function buildPlan({
   // Lifting or lowering the body takes time, whatever the length of the step.
   if (ground) {
     let at = 0;
-    for (const step of steps) {
+    const slower = steps.map(step => {
       step.at = at += step.advance;
       meetGround(step, survey, legLength);
       const S = Math.abs(step.grade), scale = Math.sqrt(legLength / .82), body = Math.abs(step.ledge);
       const steep = Math.max(0, S - body / Math.max(.2, step.advance));
-      step.duration *= (1 + (step.grade > 0 ? 1.1 : .5) * steep) * (1 + .18 * step.slip) * (1 + 1.4 * Math.min(.2, step.sink / legLength));
-      step.duration += scale * (step.ledge > 0 ? 1.35 : 1.15) * body;
-    }
+      return step.duration * ((1 + (step.grade > 0 ? 1.1 : .5) * steep) * (1 + .18 * step.slip) * (1 + 1.4 * Math.min(.2, step.sink / legLength)) - 1)
+        + scale * (step.ledge > 0 ? 1.35 : 1.15) * body;
+    });
+    // Nobody is back at full pace on the first step after a stair.
+    steps.forEach((step, i) => { step.duration += Math.max(slower[i], .55 * (slower[i - 1] ?? 0), .3 * (slower[i - 2] ?? 0), .35 * (slower[i + 1] ?? 0)); });
   }
   for (const step of steps) if (step.vary) {
     step.duration *= 1 + step.vary.duration;
