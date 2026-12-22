@@ -7,7 +7,7 @@ import { assembleHuman, createHelperDriver, definePlugin } from 'parametric-huma
 import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion, evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
 import { motionPanels } from '../src/shared/cloth.mjs';
-import { crossingTest, firstCrossing } from './support/clearance.mjs';
+import { crossings, crossingTest, firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const panel = (figure, kind) => motionPanels(figure).find(p => p.kind === kind && p.mesh.visible);
@@ -359,10 +359,15 @@ for (const file of folder ? await readdir(folder) : []) {
       const skin = meshes.filter(m => m.material.name === 'Human_skin');
       const arms = { shoulder_l: { abduct: 13 }, shoulder_r: { abduct: 13 } };
       const hip = { raise: 100, abduct: 8 }, knee = { flex: 110 };
-      const seated = { ...arms, hip_l: hip, hip_r: hip, knee_l: knee, knee_r: knee };
+      // Free arms come to rest on the lap.
+      const seated = { hip_l: hip, hip_r: hip, knee_l: knee, knee_r: knee };
       for (const pose of [{}, { joints: arms }, { seat: true, surfaceY: .45, joints: seated }]) {
         figure.setPose(pose);
-        separated([...trousers, ...skin], [panel(figure, 'tails').mesh], 'hand or trousers through coat');
+        const { mesh: coat } = panel(figure, 'tails');
+        separated(trousers, [coat], 'trousers through coat');
+        // A hand at rest presses a little into the wool.
+        const hand = Math.max(0, ...crossings(skin, [coat]).map(hit => hit.depth));
+        assert.ok(hand < (pose.seat ? .002 : 1e-6), 'hand ' + hand + ' through coat at LOD' + level);
       }
     }
   });

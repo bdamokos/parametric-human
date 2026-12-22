@@ -122,7 +122,7 @@ export function upper(spec) {
               const own = figure.lod.map(level => level.filter(m => m.material.name === material.name));
               trunk = trunkFit(figure, own, {
                 belt, top: belt + .23, grips: spec.weave === 'cashmere' ? .045 : spec.extend ? 0 : .012,
-                stiff: outer ? .3 : spec.weave === 'oxford' ? .06 : .12, calmed: outer ? 0 : .5, shares: Object.values(contract.pose.trunkShares),
+                stiff: outer ? .3 : spec.weave === 'oxford' ? .06 : .12, calmed: outer ? 0 : .5, heavy: outer ? 3 : 0, shares: Object.values(contract.pose.trunkShares),
                 beneath: figure.lod[0].filter(m => ['Human_skin', 'Garment_bottom', outer && 'Garment_top'].includes(m.material.name)),
               });
             }
