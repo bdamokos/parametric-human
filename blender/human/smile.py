@@ -16,7 +16,7 @@ from .source import smooth
 MM = .001
 RISE = 8.5       # travel of the cheek above the smile fold
 ROUND = 5      # how far it comes forward under the eye
-LID = 4.4      # lift of the middle of the lower lid
+LID = 4.2      # lift of the middle of the lower lid
 ROLL = 2.4     # fullness of the strip of muscle under the lashes
 CREASE = 2.2   # depth of the smile fold
 TETHER = 1e-4  # how firmly the bone holds the skin: more lets the pull of the corner fade sooner
@@ -69,7 +69,7 @@ def lift(source, rest, eyes, chart, expression):
     # Beside the eye nothing stops the cheek, so it rides up to the temple and
     # gathers the skin at the outer corner.
     beside = smooth(eye+9, eye+20, d)
-    slide = np.interp(z-11*beside, (cz-14, cz, cz+14, -38, -28, -18, -9, -4), (0, .35, .8, 1, .95, .6, .2, 0))
+    slide = np.interp(z-11*beside, (cz-14, cz, cz+14, -38, -28, -18, -9, -4), (0, .35, .8, 1, .95, .5, .1, 0))
     slide *= smooth(eye-20, eye-3, d)*smooth(eye+40, eye+14, d)
     full = bump(np.hypot((d-eye-7)/30, (z+33+.25*(d-eye))/24))
     full *= smooth(15, 26, d)
@@ -81,7 +81,7 @@ def lift(source, rest, eyes, chart, expression):
     base = z[middle][np.argmax(skin[middle, 1])]
     nose = smooth(24, 17, d)*smooth(base-5, base+1, z)
     share = smooth(2, 8, away)*(1-nose)*np.maximum(smooth(cz-4, cz+4, z), smooth(cx-9, cx-2, d))
-    share *= smooth(-3, -9, z)*smooth(cz-42, cz-22, z)*face
+    share *= smooth(-7, -15, z)*smooth(cz-42, cz-22, z)*face
     free = share > 0
     mass = np.hypot((d-eye-6)/26, (z+32+.2*(d-eye))/20)
     firm = TETHER+MUSCLE*bump(mass)
