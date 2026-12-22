@@ -3,30 +3,108 @@ export default {
   "name": "parametric-human",
   "version": "0.1.0",
   "schema": 2,
-  "quality": {
-    "low": {
-      "lod": 1,
-      "textures": false,
-      "microSkin": false,
-      "subdivision": false,
-      "hair": "solid",
-      "cloth": "simple"
+  "parts": {
+    "body": {
+      "coarse": 20,
+      "full": 3,
+      "round": 1,
+      "smooth": 0.6,
+      "displaced": 0.25
     },
-    "standard": {
-      "lod": 0,
-      "textures": true,
-      "microSkin": false,
-      "subdivision": false,
-      "hair": "cards",
-      "cloth": "woven"
+    "skin": {
+      "plain": 20,
+      "mapped": 4,
+      "layered": 1.5
     },
-    "studio": {
-      "lod": 0,
-      "textures": true,
-      "microSkin": true,
-      "subdivision": true,
-      "hair": "cards",
-      "cloth": "woven"
+    "eyes": {
+      "painted": 20,
+      "layered": 4,
+      "fine": 0.5
+    },
+    "hair": {
+      "solid": 20,
+      "cards": 3,
+      "dense": 1,
+      "strands": 0.5
+    },
+    "cloth": {
+      "plain": 20,
+      "woven": 2,
+      "draped": 1.5
+    },
+    "trim": {
+      "simple": 20,
+      "fitted": 2,
+      "fine": 0.5
+    },
+    "motion": {
+      "joints": 20,
+      "settled": 5
+    }
+  },
+  "levels": {
+    "crowd": {
+      "pixels": 200,
+      "parts": {
+        "body": "coarse",
+        "skin": "plain",
+        "eyes": "painted",
+        "hair": "solid",
+        "cloth": "plain",
+        "trim": "simple",
+        "motion": "joints"
+      }
+    },
+    "live": {
+      "pixels": 1080,
+      "parts": {
+        "body": "round",
+        "skin": "mapped",
+        "eyes": "layered",
+        "hair": "cards",
+        "cloth": "woven",
+        "trim": "fitted",
+        "motion": "settled"
+      }
+    },
+    "preview": {
+      "seconds": 4,
+      "pixels": 2160,
+      "parts": {
+        "body": "smooth",
+        "skin": "layered",
+        "eyes": "fine",
+        "hair": "dense",
+        "cloth": "draped",
+        "trim": "fine",
+        "motion": "settled"
+      }
+    },
+    "still": {
+      "seconds": 300,
+      "pixels": 4320,
+      "parts": {
+        "body": "smooth",
+        "skin": "layered",
+        "eyes": "fine",
+        "hair": "strands",
+        "cloth": "draped",
+        "trim": "fine",
+        "motion": "settled"
+      }
+    },
+    "film": {
+      "seconds": 3600,
+      "pixels": 8640,
+      "parts": {
+        "body": "displaced",
+        "skin": "layered",
+        "eyes": "fine",
+        "hair": "strands",
+        "cloth": "draped",
+        "trim": "fine",
+        "motion": "settled"
+      }
     }
   },
   "units": {
@@ -432,6 +510,11 @@ export default {
   },
   "asset": {
     "userDataKey": "parametricHuman",
+    "qualities": [
+      "low",
+      "standard",
+      "studio"
+    ],
     "lods": [
       0,
       1
@@ -650,7 +733,10 @@ export default {
       "library",
       "setWatchTime",
       "cutGarment",
-      "createStudioLights"
+      "createStudioLights",
+      "definePart",
+      "measureDevice",
+      "planLevel"
     ],
     "./solvers": [
       "solveArmClearance",
@@ -741,7 +827,22 @@ export default {
     "./node": [
       "parseGLB",
       "loadHuman",
-      "verifyAsset"
+      "verifyAsset",
+      "writeFigure"
+    ],
+    "./export": [
+      "describeFigure",
+      "figureFormat"
+    ],
+    "./crowd": [
+      "bakePerson",
+      "closeLevel",
+      "crowdLevels",
+      "createCrowd",
+      "packPeople",
+      "standClip",
+      "unpackPeople",
+      "walkClip"
     ],
     "./examples/tattoo": [
       "tattoo"

@@ -39,7 +39,7 @@ function skirt(pattern) {
       const { figure, recipe, options, own } = context;
       const top = bodice?.install(context);
       const main = new Color(options.color ?? pattern.color), trim = new Color(options.trim ?? pattern.trim);
-      const material = textile('bottom', own, figure.detail.cloth === 'simple', pattern.weave);
+      const material = textile('bottom', own, !figure.atLeast('cloth', 'woven'), pattern.weave);
       const design = (fit, level) => patternPieces(pattern, fit, level, main, trim);
       const pieces = [0, 1].map(level => {
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);

@@ -62,7 +62,7 @@ export function installOptics(figure, recipe) {
     for (const [level, meshes] of figure.lod.entries()) {
       const globe = meshes.find(mesh => mesh.material.name === contract.asset.materials.eyes);
       if (!globe || !shape) continue;
-      const eye = fitGlobe(figure, recipe, globe, shape, figure.detail.textures && !level, tools);
+      const eye = fitGlobe(figure, recipe, globe, shape, figure.atLeast('eyes', 'layered') && !level, tools);
       movers.push(eye.dilate);
       live ??= eye.material;
     }

@@ -53,8 +53,8 @@ test('each display shows the given time, date and readings and takes new ones', 
 
 test('each quality tier keeps its triangle budget', () => {
   for (const id of ids) {
-    const [low, standard, studio] = ['low', 'standard', 'studio'].map(quality => {
-      const human = assembleHuman(syntheticHuman(), { quality, accessories: [id] });
+    const [low, standard, studio] = ['crowd', 'live', 'preview'].map(quality => {
+      const human = assembleHuman(syntheticHuman(), { level: quality, accessories: [id] });
       const triangles = worn(human).reduce((sum, mesh) => sum + mesh.geometry.index.count / 3, 0);
       human.dispose();
       return triangles;

@@ -19,8 +19,8 @@ hairSuite(ids);
 // tear away once a motion solver moves the chains.
 test('long hair hangs from a few guide chains that every free vertex follows', () => {
   const base = syntheticHuman();
-  for (const id of ids) for (const quality of ['standard', 'low']) {
-    const human = assembleHuman(base, { hair: id, quality });
+  for (const id of ids) for (const quality of ['live', 'crowd']) {
+    const human = assembleHuman(base, { hair: id, level: quality });
     for (const level of [0, 1]) {
       const free = human.lod[level].filter(mesh => mesh.userData.hair);
       assert.ok(free.length, id + ' needs free lengths');
@@ -47,7 +47,7 @@ test('long hair hangs from a few guide chains that every free vertex follows', (
 for (const file of bases) test(file + ' long hair lies over a plain top', async () => {
   const base = await loadHuman(join(folder, file));
   for (const id of ids) {
-    const human = assembleHuman(base, { hair: id, quality: 'standard', wardrobe: ['basic_top'] });
+    const human = assembleHuman(base, { hair: id, level: 'live', wardrobe: ['basic_top'] });
     human.setPose(poses.neutral);
     human.root.updateMatrixWorld(true);
     const cloth = human.lod[0].filter(mesh => mesh.material.name.startsWith('Garment_'));

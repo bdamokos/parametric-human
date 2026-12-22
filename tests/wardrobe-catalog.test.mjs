@@ -67,7 +67,7 @@ test('layering uses the selected installers in an independent wardrobe', t => {
   } });
   for (const id of ['blazer', 'zipped']) {
     const wardrobe = ['shirt', { id }];
-    const figure = assembleHuman(syntheticHuman(), { quality: 'low', wardrobe }, { library: registry });
+    const figure = assembleHuman(syntheticHuman(), { level: 'crowd', wardrobe }, { library: registry });
     t.after(() => figure.dispose());
     assert.deepEqual(figure.recipe.wardrobe, wardrobe);
     for (const lod of figure.lod) {
@@ -81,7 +81,7 @@ test('layering uses the selected installers in an independent wardrobe', t => {
 // when the outer layer appears before the dress in the recipe.
 test('a coat replaces only the covered part of a dress in either order', t => {
   for (const wardrobe of [['jacket', 'wrap_dress'], ['wrap_dress', 'bomber_jacket']]) {
-    const figure = assembleHuman(syntheticHuman(), { quality: 'low', wardrobe });
+    const figure = assembleHuman(syntheticHuman(), { level: 'crowd', wardrobe });
     t.after(() => figure.dispose());
     for (const meshes of figure.lod) {
       const garments = meshes.filter(m => m.material.name.startsWith('Garment_'));
@@ -258,7 +258,7 @@ for (const file of folder ? await readdir(folder) : []) {
       for (const stature of sweep === 'all' ? statures : [statures[i % statures.length]]) {
         for (const wardrobe of sweep || filter ? looks : looks.slice(0, 1)) {
           const label = [file, build, stature, ...wardrobe].join(' ');
-          await t.test(label, () => checkOutfit(base, { quality: 'standard', build, stature, wardrobe }, label));
+          await t.test(label, () => checkOutfit(base, { level: 'live', build, stature, wardrobe }, label));
         }
       }
     }

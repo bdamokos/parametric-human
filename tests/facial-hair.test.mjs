@@ -132,7 +132,7 @@ for (const file of folder ? await readdir(folder) : []) {
 
     // Skin subdivision runs after plugin installation. An earlier binding
     // would leave roots on the old, flat cheek triangles.
-    const studio = assembleHuman(base, { quality: 'studio' }, { plugins: [facialHair()] });
+    const studio = assembleHuman(base, { level: 'preview' }, { plugins: [facialHair()] });
     const follow = attachments(studio, 0);
     studio.setPose({ morphs: { expr_smile_duchenne: .8, jaw_open: .5 } });
     follow();

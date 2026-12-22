@@ -91,13 +91,13 @@ for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   test(file + ' keeps its lids outside the turning eye', async () => {
     const base = await loadHuman(join(folder, file));
-    for (const [b, morphs] of builds.entries()) for (const quality of b ? ['standard'] : ['standard', 'studio']) {
-      const human = assembleHuman(base, { quality, morphs }), { meta } = human, shape = eyeShape(meta.eyes);
+    for (const [b, morphs] of builds.entries()) for (const quality of b ? ['live'] : ['live', 'preview']) {
+      const human = assembleHuman(base, { level: quality, morphs }), { meta } = human, shape = eyeShape(meta.eyes);
       const bodies = human.lod.map(level => level.find(mesh => /_body$/.test(mesh.name)));
       human.root.updateMatrixWorld(true);
       const regions = bodies.map(body => lidRegion(body, eyes(human, shape)));
       const lines = rimLines([0, 1].map(level => base.scene.getObjectByName(`LOD${level}_body`)), ['l', 'r'].map(side => new Vector3(...meta.eyes[side])), shape.radius);
-      for (const level of b || quality === 'studio' ? [0] : [0, 1]) {
+      for (const level of b || quality === 'preview' ? [0] : [0, 1]) {
         human.setLOD(level);
         for (const blink of blinks) for (const stack of stacks) for (const gaze of gazes) {
           human.updateControls({});
@@ -132,7 +132,7 @@ for (const file of folder ? ['female_base.glb', 'male_base.glb'] : []) {
   test(file + ' hides its eyes behind shut lids', async () => {
     const base = await loadHuman(join(folder, file));
     for (const morphs of [{}, { face_narrow: .5 }, { face_narrow: 1 }, { height_delta: 1 }]) {
-      const human = assembleHuman(base, { quality: 'standard', morphs });
+      const human = assembleHuman(base, { level: 'live', morphs });
       for (const level of [0, 1]) for (const stack of raising) for (const blink of [.5, 1]) {
         human.setLOD(level);
         human.setPose({ morphs: { ...stack, blink } });
@@ -153,8 +153,8 @@ for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   test(file + ' moves lids and chest on the same skin', async t => {
     const base = await loadHuman(join(folder, file)), a = new Vector3(), b = new Vector3();
-    for (const quality of ['standard', 'studio']) {
-      const [still, alive] = [0, 1].map(() => assembleHuman(base, { quality }));
+    for (const quality of ['live', 'preview']) {
+      const [still, alive] = [0, 1].map(() => assembleHuman(base, { level: quality }));
       t.after(() => [still, alive].forEach(human => human.dispose()));
       const skins = human => human.lod.map(level => level.find(mesh => /_body$/.test(mesh.name)));
       const breath = { chest: .004, abdomen: .004, lift: .002 }, shut = { morphs: { blink: 1 } }, smile = { morphs: { expr_smile_duchenne: 1, blink: .3 } };
@@ -193,7 +193,7 @@ for (const file of folder ? await readdir(folder) : []) {
 // hold on the graphics card and compare it with what was solved.
 for (const file of folder ? ['female_base.glb', 'male_base.glb'] : []) {
   test(file + ' sends every moved part of the skin to the renderer', async t => {
-    const human = assembleHuman(await loadHuman(join(folder, file)), { quality: 'studio' });
+    const human = assembleHuman(await loadHuman(join(folder, file)), { level: 'preview' });
     t.after(() => human.dispose());
     const skin = human.lod[0].find(mesh => /_body$/.test(mesh.name)), card = new Map();
     const draw = label => {
@@ -236,12 +236,12 @@ for (const file of folder ? ['female_base.glb', 'male_base.glb'] : []) {
       { morphs: { blink_l: .7 } }, { eyes: { yaw: 25, pitch: 10 }, morphs: { blink_l: .7 } }, { morphs: { expr_smile_duchenne: 1 } },
       { eyes: { yaw: -20, pitch: -10 }, morphs: { blink: .4, blink_r: .5, expr_brow_raise: 1 } }, {},
     ];
-    const walked = assembleHuman(base, { quality: 'standard' });
+    const walked = assembleHuman(base, { level: 'live' });
     t.after(() => walked.dispose());
     const read = (human, level) => Object.fromEntries([...new Set(human.lod[level])].filter(mesh => /body|waterline|tear|fibres/.test(mesh.name))
       .flatMap(mesh => ['position', 'normal', 'color'].filter(key => mesh.geometry.attributes[key]).map(key => [mesh.name + ' ' + key, mesh.geometry.attributes[key].array.slice()])));
     for (const pose of poses) {
-      const fresh = assembleHuman(base, { quality: 'standard' });
+      const fresh = assembleHuman(base, { level: 'live' });
       for (const human of [walked, fresh]) human.setPose(pose);
       for (const level of [0, 1]) {
         for (const human of [walked, fresh]) human.setLOD(level);

@@ -19,8 +19,8 @@ hairSuite([...Object.keys(free), ...rigid]);
 // the head turns.
 test('tails and plaits follow one guide chain each and stay on their tie', () => {
   const base = syntheticHuman();
-  for (const [id, [structure, chains]] of Object.entries(free)) for (const quality of ['standard', 'low']) {
-    const human = assembleHuman(base, { hair: id, quality });
+  for (const [id, [structure, chains]] of Object.entries(free)) for (const quality of ['live', 'crowd']) {
+    const human = assembleHuman(base, { hair: id, level: quality });
     const back = human.skeleton.bones.indexOf(human.bones.spine_03);
     for (const level of [0, 1]) {
       const lengths = hair(human.lod[level]).filter(m => m.isSkinnedMesh);
@@ -58,7 +58,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
   test(file + ' tails and plaits lie over ordinary tops', async () => {
     const base = await loadHuman(join(folder, file));
     for (const id of Object.keys(free)) for (const wardrobe of [['basic_top'], ['jacket']]) for (const identity of [{}, { build: 'broad' }]) {
-      const human = assembleHuman(base, { hair: id, wardrobe, quality: 'standard', ...identity });
+      const human = assembleHuman(base, { hair: id, wardrobe, level: 'live', ...identity });
       human.setPose(poses.neutral);
       for (const [level, meshes] of human.lod.entries()) {
         human.setLOD(level);

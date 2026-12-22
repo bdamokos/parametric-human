@@ -89,7 +89,7 @@ for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   const base = await loadHuman(join(folder, file));
   test(file + ' both hands work the blazer button and the fronts stay open through a seat', t => {
-    const figure = assembleHuman(base, { wardrobe: ['blazer', 'oxford_shirt', 'chinos'], quality: 'standard' });
+    const figure = assembleHuman(base, { wardrobe: ['blazer', 'oxford_shirt', 'chinos'], level: 'live' });
     t.after(() => figure.dispose());
     const motion = createGarmentMotion(figure);
     for (const [level, meshes] of figure.lod.entries()) {
@@ -139,7 +139,7 @@ for (const file of folder ? await readdir(folder) : []) {
 
   for (const coat of ['blazer', 'peacoat']) {
     test(file + ' ' + coat + ' keeps the fastening above the underlap and below the roll', t => {
-      const figure = assembleHuman(base, { wardrobe: [coat, 'oxford_shirt', 'chinos'], quality: 'standard' });
+      const figure = assembleHuman(base, { wardrobe: [coat, 'oxford_shirt', 'chinos'], level: 'live' });
       t.after(() => figure.dispose());
       const motion = createGarmentMotion(figure);
       for (const [level, meshes] of figure.lod.entries()) {
@@ -196,7 +196,7 @@ for (const file of folder ? await readdir(folder) : []) {
       const socket = 'wrist_' + side;
       const figure = assembleHuman(base, {
         wardrobe: top === 'oxford_shirt' ? [top] : [top, 'oxford_shirt'],
-        accessories: [{ id: 'multisport_watch', socket }], quality: 'standard',
+        accessories: [{ id: 'multisport_watch', socket }], level: 'live',
       });
       t.after(() => figure.dispose());
       const motion = createGarmentMotion(figure);
@@ -228,7 +228,7 @@ for (const file of folder ? await readdir(folder) : []) {
   for (const skirt of ['a_line_skirt', 'maxi_skirt']) {
     test(file + ' ' + skirt + ' spans both legs clear of the coat and shoes on long strides', t => {
       const layers = skirt === 'maxi_skirt' ? ['peacoat', skirt] : [skirt, 'peacoat'];
-      const figure = assembleHuman(base, { wardrobe: [...layers, 'derby'], quality: 'standard' });
+      const figure = assembleHuman(base, { wardrobe: [...layers, 'derby'], level: 'live' });
       t.after(() => figure.dispose());
       const motion = createGarmentMotion(figure);
       for (const [level, meshes] of figure.lod.entries()) {
@@ -297,7 +297,7 @@ for (const file of folder ? await readdir(folder) : []) {
 
   const build = file === 'female_base.glb' ? 'soft' : 'muscular';
   test(file + ' trousers stay behind a walking coat', t => {
-    const figure = assembleHuman(base, { build, wardrobe: ['peacoat', 'chinos'], quality: 'standard' });
+    const figure = assembleHuman(base, { build, wardrobe: ['peacoat', 'chinos'], level: 'live' });
     t.after(() => figure.dispose());
     const motion = createGarmentMotion(figure), { skeleton } = figure;
     for (const [level, meshes] of figure.lod.entries()) {
@@ -320,7 +320,7 @@ for (const file of folder ? await readdir(folder) : []) {
   });
 
   test(file + ' the hem of a walking coat rides over the creases of wide trousers', t => {
-    const figure = assembleHuman(base, { build: 'broad', wardrobe: ['oxford_shirt', 'peacoat', 'wide_leg_trousers'], quality: 'standard' });
+    const figure = assembleHuman(base, { build: 'broad', wardrobe: ['oxford_shirt', 'peacoat', 'wide_leg_trousers'], level: 'live' });
     t.after(() => figure.dispose());
     figure.setLOD(1);
     const trousers = figure.lod[1].filter(m => m.material.name === 'Garment_bottom'), coat = panel(figure, 'tails').mesh;

@@ -28,8 +28,8 @@ function lowest(human) {
 
 test('figures are independent and leave the template untouched', () => {
   const before = base.scene.getObjectByName('LOD0_body').morphTargetInfluences.slice();
-  const a = assembleHuman(base, { morphs: { weight: -1, smile: .5 }, heightScale: .9 });
-  const b = assembleHuman(base, { morphs: { height_delta: 1 } });
+  const a = assembleHuman(base, { level: { name: 'live', body: 'full' }, morphs: { weight: -1, smile: .5 }, heightScale: .9 });
+  const b = assembleHuman(base, { level: { name: 'live', body: 'full' }, morphs: { height_delta: 1 } });
   assert.notEqual(a.skeleton, b.skeleton);
   assert.equal(a.lod[0][0].geometry, b.lod[0][0].geometry);
   close(b.nativeHeight, 1.805);

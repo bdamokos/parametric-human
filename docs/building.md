@@ -27,7 +27,7 @@ blender --background --python-exit-code 1 --python blender/build_base.py -- \
 | `--variant`, `--stature` | Select a variant by name or native height in metres. Requires a single `--family` |
 | `--extension` | A Python file with builder hooks. May be repeated. |
 
-Each GLB contains both body LODs and occupies about 24 MiB at `low`, 37 MiB at `standard` or 55 MiB at `studio`. Use separate `--out` directories to keep several tiers. [Runtime settings](../CONTRACT.md#quality) select the displayed LOD and materials.
+Each GLB contains both body LODs and occupies about 24 MiB at `low`, 37 MiB at `standard` or 55 MiB at `studio`. Use separate `--out` directories to keep several tiers. The [level](levels.md) of a figure selects the displayed LOD and materials.
 
 ## How it works
 

@@ -90,12 +90,12 @@ for (const id of ids) {
 
   test(id + ' spends its detail by quality tier', () => {
     const count = quality => {
-      const human = assembleHuman(syntheticHuman(), { quality, accessories: [id] }), total = triangles(human);
+      const human = assembleHuman(syntheticHuman(), { level: quality, accessories: [id] }), total = triangles(human);
       for (const mesh of draws(human)) for (const attribute of Object.values(mesh.geometry.attributes)) assert.ok(attribute.array.every(Number.isFinite), mesh.name);
       human.dispose();
       return total;
     };
-    const low = count('low'), standard = count('standard'), studio = count('studio');
+    const low = count('crowd'), standard = count('live'), studio = count('preview');
     assert.ok(low < 6000, 'low ' + low);
     assert.ok(standard > low && standard < 30000, 'standard ' + standard);
     assert.ok(studio > standard && studio < 150000, 'studio ' + studio);

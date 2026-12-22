@@ -42,17 +42,17 @@ export function hairSuite(ids, { inPoses = ['neutral', 'turn', 'gaze'], hats = [
     for (const id of ids) {
       const entry = hairCatalog.find(item => item.id === id);
       assert.ok(entry?.label && entry.group && entry.family, id + ' needs a catalog entry');
-      for (const quality of ['standard', 'studio', 'low']) {
-        const human = assembleHuman(base, { hair: { id, color: '#a75d49' }, quality, morphs: { height_delta: quality === 'low' ? -1 : 1 } });
+      for (const quality of ['live', 'preview', 'crowd']) {
+        const human = assembleHuman(base, { hair: { id, color: '#a75d49' }, level: quality, morphs: { height_delta: quality === 'crowd' ? -1 : 1 } });
         const count = level => hairMeshes(human.lod[level]).reduce((sum, m) => sum + m.geometry.index.count / 3, 0);
         assert.ok(count(0) > count(1) && count(1) > 0, id + ' needs a lighter LOD1');
-        if (quality === 'standard') assert.ok(count(1) < 30000 && count(0) < 160000, id + ' triangle budget');
+        if (quality === 'live') assert.ok(count(1) < 30000 && count(0) < 160000, id + ' triangle budget');
         human.setPose({ root: { yaw: 17 }, joints: { head: { yaw: 37, pitch: -12 }, spine: { lean: 10 } } });
         for (const level of [0, 1]) {
           human.setLOD(level);
           const meshes = hairMeshes(human.lod[level]);
           assert.ok(meshes.some(m => m.parent === human.socket('head')), id + ' needs a crown on the head socket');
-          assert.equal(meshes.some(m => m.material.map), quality !== 'low', id + ' cards');
+          assert.equal(meshes.some(m => m.material.map), quality !== 'crowd', id + ' cards');
           for (const m of meshes) {
             assert.ok(m.visible && m.userData.contact === false, m.name);
             assert.equal(m.material.color.getHexString(), 'a75d49');
@@ -73,7 +73,7 @@ export function hairSuite(ids, { inPoses = ['neutral', 'turn', 'gaze'], hats = [
     const base = await loadHuman(join(folder, file));
     for (const id of ids) for (const identity of identities.slice(0, process.env.HUMAN_SWEEP ? 6 : 3)) {
       for (const accessories of [[], ...hats.map(hat => [hat])]) {
-        const human = assembleHuman(base, { hair: id, quality: 'standard', accessories, ...identity });
+        const human = assembleHuman(base, { hair: id, level: 'live', accessories, ...identity });
         for (const name of inPoses) {
           human.setPose(poses[name]);
           for (const [level, meshes] of human.lod.entries()) {

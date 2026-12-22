@@ -32,7 +32,8 @@ function volume({ geometry: { index, attributes: { position } } }) {
 }
 
 test('earrings for the right ear mirror the left and stay within budget', () => {
-  const human = assembleHuman(syntheticHuman(), { accessories: pairs });
+  // The head of eight facets would balloon when it is rounded.
+  const human = assembleHuman(syntheticHuman(), { level: { name: 'live', body: 'full' }, accessories: pairs });
   const meshes = human.lod[0].filter(m => m.material.name.startsWith('Accessory_'));
   for (const id of ids) {
     const own = meshes.filter(m => m.material.name.startsWith('Accessory_' + id + '_') && m.name.endsWith('_ear_l'));
