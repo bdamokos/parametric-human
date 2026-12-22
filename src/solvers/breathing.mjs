@@ -1,11 +1,12 @@
 // Animation envelopes, in seconds and turns. No dependency on a clock or rig.
+import { cos } from './exact-math.mjs';
 function finite(x) {
   if (!Number.isFinite(x)) throw TypeError('Expected a finite number');
   return x;
 }
 const unit = x => Math.max(0, Math.min(1, finite(x ?? 0)));
 const wrap = x => finite(x) - Math.floor(x);
-const ease = x => .5 - .5 * Math.cos(Math.PI * unit(x));
+const ease = x => .5 - .5 * cos(Math.PI * unit(x));
 
 function rates({ exertion, arousal }) {
   const work = unit(exertion), alert = unit(arousal);

@@ -1,4 +1,5 @@
 // Body-relative yaw (+left) and pitch (+down), in pose-bridge degrees.
+import { length, sin } from './exact-math.mjs';
 function finite(x) {
   if (!Number.isFinite(x)) throw TypeError('Expected a finite number');
   return x;
@@ -45,7 +46,7 @@ export function sampleEyeLife(t, { seed = 0, blinkRateScale = 1 } = {}) {
   }
   return {
     blink: strength * Math.max(blink(age), second),
-    eyes: { yaw: gaze(6, .82) + .09 * Math.sin(2.7 * t), pitch: gaze(7, .45) + .06 * Math.sin(3.2 * t) },
+    eyes: { yaw: gaze(6, .82) + .09 * sin(2.7 * t), pitch: gaze(7, .45) + .06 * sin(3.2 * t) },
   };
 }
 
@@ -101,7 +102,7 @@ export function createPortraitAttention({ seed = 0, seekable = false } = {}) {
     const gazeYaw = (yaw - eyesOut * (yaw + Math.sign(yaw) * 5)) * weight;
     const gazePitch = (pitch + eyesOut * (7 - pitch)) * weight;
     const eyes = { yaw: clamp(gazeYaw - head.yaw, -32, 32), pitch: clamp(gazePitch - head.pitch, -23, 26) };
-    const close = Math.hypot(yaw, pitch) > 17 ? Math.max(blink(age), blink(age - away)) : 0;
+    const close = length(yaw, pitch) > 17 ? Math.max(blink(age), blink(age - away)) : 0;
     const smile = (.08 + .16 * draw(cycle, 4)) * ease((age - .28) / .7) * (1 - headOut);
     return { phase: age < turn ? 'turn' : age < away ? 'hold' : 'away', weight, head, eyes, blink: close, smile };
   }
