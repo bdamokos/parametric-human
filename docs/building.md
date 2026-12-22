@@ -54,7 +54,7 @@ Each GLB contains both body LODs and occupies about 20 MiB at `low`, 31 MiB at `
 HUMAN_BASES=build HUMAN_SWEEP=1 npm test
 ```
 
-`npm run verify:bases` imports both GLBs into Blender to check skinning, images, UVs and map resolution. It requires positive [lid clearance](optics.md#lid-clearance) at both LODs and rejects angles of 90° or more between adjacent LOD0 face normals across an Achilles tendon edge.
+`npm run verify:bases` imports both GLBs into Blender to check skinning, images, UVs and map resolution. It checks that the lids of the base [clear the eyes](optics.md#lids) at both LODs and rejects angles of 90° or more between adjacent LOD0 face normals across an Achilles tendon edge.
 
 Run the pigment mask check against the source rig separately.
 

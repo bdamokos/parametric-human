@@ -277,6 +277,7 @@ export default {
       "up": 25,
       "down": 30
     },
+    "kappa": 4.5,
     "clavicle": {
       "start": 60,
       "share": 0.3333333333333333,

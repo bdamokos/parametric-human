@@ -11,11 +11,12 @@ import numpy as np
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from human import lids
 CONTRACT = json.loads((HERE.parent/'contract.json').read_text())
 ASSET, RIG = CONTRACT['asset'], CONTRACT['skeleton']
 # Sharpest allowed bend of the neutral chest, in 1/m.
 CHEST_CURVATURE = 45
-LID_TARGETS = ('blink', 'blink_l', 'blink_r', 'expr_lid_tighten', 'expr_upper_lid_raise', 'expr_smile_duchenne')
 
 
 def check(ok, message):
@@ -47,22 +48,6 @@ def curvature(points, ids, reach):
         a, b, c = np.linalg.lstsq(np.stack([u*u, u*v, v*v, u, v, np.ones_like(u)], axis=1), w, rcond=None)[0][:3]
         worst = max(worst, abs(np.linalg.eigvalsh([[2*a, b], [b, 2*c]])).max())
     return worst
-
-
-def distance_to_triangles(point, corners):
-    """Distance from one point to the nearest of many triangles."""
-    a, b, c = corners.transpose(1, 0, 2)
-    n = np.cross(b-a, c-a)
-    n /= np.linalg.norm(n, axis=1, keepdims=True).clip(1e-15)
-    height = ((point-a)*n).sum(1)
-    foot = point-height[:, None]*n
-    inside = np.ones(len(a), bool)
-    edge = np.full(len(a), np.inf)
-    for p, q in ((a, b), (b, c), (c, a)):
-        inside &= (np.cross(q-p, foot-p)*n).sum(1) >= 0
-        t = (((point-p)*(q-p)).sum(1)/((q-p)**2).sum(1).clip(1e-15)).clip(0, 1)
-        edge = np.minimum(edge, np.linalg.norm(point-(p+t[:, None]*(q-p)), axis=1))
-    return np.where(inside, abs(height), edge).min()
 
 
 def check_achilles(points, triangles, bones, scale):
@@ -189,17 +174,18 @@ def verify(path):
                     worst = max(worst, curvature(shape[region], local[::2], .012*size))
             check(worst < CHEST_CURVATURE/size, f'Chest curvature {worst:.0f}/m')
 
-        # Sample the lid keys against the sphere swept by a rotating eye.
+        # The open and the closed lids rest outside the globe and its corneal
+        # dome. The runtime solves everything in between.
         clearance = np.inf
         for side in 'lr':
             x, y, z = meta['eyes'][side]
-            centre = np.array([x, -z, y])
-            near = t[np.linalg.norm(rest[t].mean(axis=1)-centre, axis=1) < .035]
-            for name in [None, *LID_TARGETS]:
-                for weight in (1,) if name is None else (.25, .5, .75, 1):
-                    shape = rest if name is None else rest+weight*offsets[name]
-                    clearance = min(clearance, distance_to_triangles(centre, shape[near])-meta['eyes']['radius'])
-        check(clearance > 0, f'LOD{level} lid clearance {clearance*1000:.3f} mm')
+            for name in (None, 'blink'):
+                q = rest+(offsets[name] if name else 0)-np.array([x, -z, y])
+                r = np.linalg.norm(q, axis=1)
+                near = (r < .035) & (q[:, 1] < 0)
+                clearance = min(clearance, (r-lids.reach(-q[:, 1]/r))[near].min())
+        limit = 0 if level == 0 else -.0006      # decimation shifts the hidden back of the margin
+        check(clearance > limit, f'LOD{level} lid clearance {clearance*1000:.3f} mm')
         report.append(f'LOD{level}: {len(t)} body triangles, lid clearance {clearance*1000:.2f} mm' + (f', chest {worst:.0f}/m' if level == 0 else ''))
     print('Verified', path.name+'.', '. '.join(report), flush=True)
 

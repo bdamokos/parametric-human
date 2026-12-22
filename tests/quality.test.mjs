@@ -54,9 +54,6 @@ for (const file of folder ? await readdir(folder) : []) {
         assert.equal(texture.image.width, resolution);
         assert.equal(texture.image.height, resolution);
       }
-      const iris = h.lod[0].find(m => m.material.name === 'Human_eyes');
-      const tint = iris.geometry.attributes.color;
-      assert.ok(Array.from({ length: tint.count }, (_, i) => tint.getX(i)).some(v => v < .01), 'white pupil');
     } else assert.ok(!detailed.material.map && !uv);
     const p = new Vector3(), q = new Vector3();
     for (let i = 0; i < position.count; i++) {

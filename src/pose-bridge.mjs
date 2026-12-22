@@ -157,7 +157,11 @@ export function createPoseBridge(figure, options = {}) {
       if (aim.steady) eyes = steadyEyes(eyes, head, aimed, aim.steady, aim.line);
     }
     root.updateMatrixWorld(true);
-    if (!gaze || !(aim || eyes)) return {};
+    if (!gaze) return {};
+    if (!aim && !eyes) {
+      gaze.setAngles({});
+      return {};
+    }
     const weight = aim ? aim.weight ?? (eyes ? 0 : 1) : 0;
     return { gaze: weight ? gaze.lookAt(aim.target, { angles: eyes, weight }) : gaze.setAngles(eyes ?? {}) };
   }

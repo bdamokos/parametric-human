@@ -14,6 +14,7 @@ import { loadHuman } from 'parametric-human/node';
 import {
   createOcularGaze, gazeAnatomyOf, planGazeShifts, planReading, sampleOcularGaze,
 } from '../../src/solvers/ocular-gaze.mjs';
+import { eachSurface } from './surfaces.mjs';
 
 const [, , out, pattern = '.'] = process.argv;
 if (!out) throw new Error('Usage: ocular-gaze-demo.mjs <out> [pattern]');
@@ -197,8 +198,7 @@ function save(texture) {
 }
 function freeze(name, h, camera, extra = []) {
   const meshes = [...extra];
-  h.root.traverseVisible(mesh => {
-    if (!mesh.isMesh) return;
+  eachSurface(h, mesh => {
     const { geometry: g, material: m } = mesh;
     const v = new Vector3(), positions = [], colors = [], color = new Color();
     for (let i = 0; i < g.attributes.position.count; i++) {

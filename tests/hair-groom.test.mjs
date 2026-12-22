@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { Color, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { eachSurface } from '../scripts/studio/surfaces.mjs';
 import { catalog } from '../src/accessories/eyewear.mjs';
 
 const folder = process.env.HUMAN_BASES, blender = process.env.BLENDER;
@@ -16,11 +17,10 @@ const renderer = fileURLToPath(new URL('../scripts/studio/style-render.py', impo
 function capture(human, pose) {
   human.setPose(pose);
   human.refinePaused();
-  human.root.updateMatrixWorld(true);
   const meshes = [];
-  human.root.traverseVisible(mesh => {
-    const material = mesh.material?.name;
-    if (!/^(Human_(skin|waterline|eyes|cornea|brow_fibres|lash_fibres)$|Accessory_)/.test(material)) return;
+  eachSurface(human, mesh => {
+    const material = mesh.material.name;
+    if (!/^(Human_(skin|waterline|sclera|cornea|brow_fibres|lash_fibres)$|Accessory_)/.test(material)) return;
     const positions = [], colors = [], { attributes, index } = mesh.geometry;
     const p = new Vector3(), color = new Color();
     for (let i = 0; i < attributes.position.count; i++) {
@@ -49,7 +49,7 @@ sys.argv = ['blender', '--', '.', '^$']
 groom = runpy.run_path(renderer)['face_groom']
 frame = json.load(sys.stdin)
 assert any(m['material'].startswith('Accessory_') for m in frame['meshes'])
-assert {'Human_eyes', 'Human_cornea', 'Human_waterline'} <= {m['material'] for m in frame['meshes']}
+assert {'Human_sclera', 'Human_cornea', 'Human_waterline'} <= {m['material'] for m in frame['meshes']}
 v, f = [], []
 for mesh in frame['meshes']:
     if mesh['material'].endswith('_fibres'):

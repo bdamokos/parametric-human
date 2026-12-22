@@ -1,9 +1,8 @@
-import { BufferAttribute, Color, Vector3 } from 'three';
+import { Color, Vector3 } from 'three';
 import { attachMesh } from './attach.mjs';
 import { contract } from './contract.mjs';
 import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail.mjs';
 import { families } from './families.mjs';
-import { releaseShared, shareGeometry } from './geometry.mjs';
 import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
 import { createMouth } from './mouth.mjs';
@@ -49,22 +48,6 @@ function setWeights(meshes, weights) {
   }
 }
 
-// Recolour the vertices inside the iris and leave the pupil and the white.
-function paintIris(mesh, { eyes }, iris) {
-  const source = mesh.geometry, { position, color: base } = source.attributes;
-  const geometry = mesh.geometry = shareGeometry(source), p = new Vector3();
-  const values = new Float32Array(position.count * 3);
-  for (let i = 0; i < position.count; i++) {
-    p.fromBufferAttribute(position, i);
-    p.sub(new Vector3().fromArray(p.x > 0 ? eyes.l : eyes.r)).normalize();
-    const angle = Math.acos(Math.min(1, p.z));
-    const inside = angle < eyes.irisAngle && angle > eyes.irisAngle * .45;
-    values.set(inside ? iris.toArray() : [base.getX(i), base.getY(i), base.getZ(i)], 3 * i);
-  }
-  geometry.setAttribute('color', new BufferAttribute(values, 3));
-  return () => releaseShared(geometry, source);
-}
-
 export function assembleHuman(source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
   const { scene, meta } = readAsset(source);
   resolveTargets(meta, plugins);
@@ -89,7 +72,8 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     else if (allowed.expression.has(name)) resting[name] = weight(name, value);
     else throw new RangeError('Unknown morph ' + name + ' for ' + meta.family);
   }
-  const skin = r.skinHex && color(r.skinHex, 'skinHex'), iris = r.irisHex && color(r.irisHex, 'irisHex');
+  const skin = r.skinHex && color(r.skinHex, 'skinHex');
+  if (r.irisHex) color(r.irisHex, 'irisHex');
 
   const root = scene.clone(), bones = {}, meshes = [], lod = [[], []], cleanup = [], remove = [];
   root.name = r.name ?? meta.family;
@@ -122,7 +106,6 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       if (skin) material.color.copy(skin).multiplyScalar(material.map ? 1 / reference : 1);
       else if (!material.map) material.color.multiplyScalar(reference);
     }
-    if (iris && material.name === asset.materials.eyes) cleanup.push(paintIris(object, meta, iris));
   });
   for (const object of remove) object.removeFromParent();
   const skeleton = rebind({ root, bones, meshes }, meta.jointOffsets, identity);
@@ -143,7 +126,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
 
   function show(level) {
     for (const mesh of new Set(lod.flat())) mesh.visible = lod[level].includes(mesh);
-    for (const hook of installed) hook.setLOD?.(level);
+    for (const hook of installed) hook.setLOD?.(level, shown);
   }
   figure.setLOD = level => {
     if (!lod[level]) throw new RangeError('Unknown LOD ' + level);
@@ -221,6 +204,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     }
     if (detail.subdivision) {
       const body = lod[0].find(object => object.material.name === asset.materials.skin);
+      optics.restore();
       refinement = refineSkin(body, meta.eyes);
       installed.push(refinement);
     }
