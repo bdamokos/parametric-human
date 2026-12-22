@@ -76,7 +76,7 @@ function rimReach(human, fit, chair, arms) {
     return share(front + (back - front) * u, READY + 7 * degree, -drop * w, .045 * w);
   }));
   let drop = PUSH_DEFAULTS.drop;
-  while (drop > .02 && deepest(drop) > REACH) drop -= .002;
+  while (drop > .02 && deepest(drop) > .996) drop -= .002;
   return { rest, drop, limits,
     // Elbow bend with the hand on top of the rim. A chair that fits has 60 to 80°.
     elbow: Math.PI - Math.acos(clamp((arms.upper ** 2 + arms.fore ** 2 - (share(0, rest) * arm) ** 2) / (2 * arms.upper * arms.fore), -1, 1)) };
@@ -167,6 +167,10 @@ export function planPropel({ rider: human, chair: given = 'wheelchair', route, s
     yaw = heading;
     add('straight', a, length, 0, Math.atan2(height(b.x, b.z) - height(a.x, a.z), length));
   }
+  // On a slope the hands go back one after the other, and the trunk with the
+  // second. It takes a moment longer to come upright.
+  const last = pieces.at(-1), end = last.cycle.phases.findLast(p => p.kind === 'return'), upright = end ? last.start + end.start + (last.slope ? .75 : 0) * end.duration : time - .9;
+  if (end && last.slope) time += .3;
   const plan = { human, chair, thing: chair, pieces, duration: time, fit, arms, reach, mass, pusher, ground, height };
   // Force at the tyres that the hands supply, and the lean that goes with it.
   const n = Math.ceil(time * HZ) + 1, force = [], lean = [];
@@ -176,8 +180,6 @@ export function planPropel({ rider: human, chair: given = 'wheelchair', route, s
     const drag = state.speed > 1e-3 ? piece.kind === 'pivot' ? .4 : way * gravity * chair.wheels.rolling : 0;
     force.push(held ? mass * ((b - a) * HZ * way + drag + (piece.kind === 'pivot' ? 0 : gravity * Math.sin(piece.slope))) : 0);
   }
-  // It comes upright as the last hand goes back to the top.
-  const last = pieces.at(-1), end = last.cycle.phases.findLast(p => p.kind === 'return'), upright = end ? last.start + end.start + (last.slope ? .5 : 0) * end.duration : time - .9;
   const active = blur(force.map((_, i) => i > .42 * HZ && i < upright * HZ ? 1 : 0), 20), posture = blur(force.map((_, i) => { const { piece } = moment(plan, i / HZ); return piece.kind === 'pivot' ? 0 : ready(piece.slope); }), 20);
   // The trunk goes along with the hands against the force, and is back when they
   // take hold again.

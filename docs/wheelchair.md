@@ -61,7 +61,7 @@ Lengths are in metres, forces in newtons, times in seconds and angles in radians
 
 | `recovery` | Path of the hand | When |
 |---|---|---|
-| `'semicircular'` | drops below the rim, 3 to 7 cm as the arms allow | the default on the level |
+| `'semicircular'` | drops below the rim, 2 to 7 cm as the arms allow | the default on the level |
 | `'arc'` | back along the rim, 2 cm above it | the default on ramps |
 | `'single-loop'` | up over the rim | |
 | `'double-loop'` | over the rim, then below it | |
@@ -93,14 +93,14 @@ The two base bodies, against people who use a wheelchair every day:
 
 | | Model | Measured |
 |---|---|---|
-| Strokes per second, level | 0.95–1.07 | about 1 (Boninger 2002) |
-| Contact ends ahead of the top, level | 38° and 53° | 46 ± 9° (Gagnon 2014) |
+| Strokes per second, level | 1.13 and 0.95 | about 1 (Boninger 2002) |
+| Contact ends ahead of the top, level | 34° and 50° | 46 ± 9° (Gagnon 2014) |
 | Contact ends ahead of the top, 4.8° ramp | 55° | 58 ± 12° (Gagnon 2014) |
 | Hands off the rim, 4.8° ramp | 0.26 s | 0.22 ± 0.08 s (Gagnon 2014) |
-| Peak force in each hand, 4.8° ramp | 92 N and 84 N | 138 N on 5° (Nagy 2012) |
-| Trunk lean from upright, level | 12–18° and 10–19° | 13–19° (Gagnon 2015) |
+| Peak force in each hand, 4.8° ramp | 93 N and 88 N | 138 N on 5° (Nagy 2012) |
+| Trunk lean from upright, level | 12–18° and 11–19° | 13–19° (Gagnon 2015) |
 | Trunk lean, 4.8° ramp | 30–47° and 29–45° | 28–46° (Gagnon 2015) |
-| Trunk lean, 7.1° ramp | 38–59° and 37–56° | 39–61° (Gagnon 2015) |
+| Trunk lean, 7.1° ramp | 38–59° and 37–57° | 39–61° (Gagnon 2015) |
 
 The model values are from the third stroke to the last. The first of two belongs to the female base and the second to the male one. A range of the lean runs from its least to its most within a stroke, from table 4 of [Gagnon et al. 2015](https://doi.org/10.1155/2015/636319). Gagnon 2014 and Nagy 2012 are quoted from the [SCIRE review](https://scireproject.com/wp-content/uploads/2024/01/Table-3.-Kinetics-and-Kinematics-of-Wheelchair-Propulsion-on-Non-Level-Surfaces.pdf).
 

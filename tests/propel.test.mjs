@@ -163,18 +163,23 @@ test('real figures move without a snap and lean as far as it was measured', { sk
   const names = ['lowerarm', 'upperarm', 'hand', 'calf'].flatMap(n => [n + '_l', n + '_r']);
   // Gagnon 2015, table 4: least and most trunk flexion over a stroke.
   const measured = [[0, 13, 19], [4.8, 28, 46], [7.1, 39, 61]];
-  for (const [family, heightScale, wardrobe] of [['female', .905, ['breton', 'jeans', 'derby']], ['male', 1, ['oxford_shirt', 'pleated_trousers', 'derby']], ['male', .905, []]]) {
+  for (const [family, heightScale, wardrobe] of [['female', 1, []], ['male', 1, ['oxford_shirt', 'pleated_trousers', 'derby']], ['male', .905, []]]) {
     const rider = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { heightScale, wardrobe, quality: 'low' });
     for (const [pitch, least, most] of measured) {
       const p = planPropel({ rider, route: [[0, 0], [0, 3]], ...pitch && { ground: groundSlope({ pitch, start: -3 }) } }), push = p.pieces[0].cycle.phases.filter(x => x.kind === 'push'), lean = [];
       let before = null, earlier = null;
-      // A push, the ways back around it, and the strokes in between.
-      for (let t = push[1].start; t <= push[3].start; t += 1 / 60) {
+      // A push with the ways back around it, and on one ramp also the end, where
+      // the hands go back while the trunk comes upright.
+      const times = [];
+      for (let t = push[1].start; t <= push[3].start; t += 1 / 60) times.push(t);
+      for (let t = push.at(-1).start; pitch === 4.8 && t <= p.duration; t += 1 / 60) times.push(t);
+      for (const [i, t] of times.entries()) {
+        if (t - times[i - 1] > .02) before = earlier = null;
         const { hands, thing, lean: now } = evaluatePropel(rider, p, t), back = thing.quaternion.clone().invert(), where = [family, heightScale, pitch + '°', t.toFixed(2)].join(' ');
-        if (t >= push[2].start) lean.push(now / degree);
+        if (t >= push[2].start && t <= push[3].start) lean.push(now / degree);
         assert.ok(hands.left.positionError < .001 && hands.right.positionError < .001, where + ' lost the rim');
         const joints = names.map(n => at(rider.bones[n]).sub(thing.position).applyQuaternion(back));
-        if (earlier) joints.forEach((v, i) => assert.ok(v.distanceTo(before[i]) < .045 && v.clone().add(earlier[i]).addScaledVector(before[i], -2).length() < .02, where + ' ' + names[i] + ' jumps'));
+        if (earlier) joints.forEach((v, j) => assert.ok(v.distanceTo(before[j]) < .045 && v.clone().add(earlier[j]).addScaledVector(before[j], -2).length() < .02, where + ' ' + names[j] + ' jumps'));
         earlier = before; before = joints;
       }
       const [low, high] = [Math.min(...lean), Math.max(...lean)], spare = (most - least) / 3 + 1;
