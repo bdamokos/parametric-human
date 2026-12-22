@@ -1,0 +1,231 @@
+// npm test, npm run test:changed and npm run test:all. See docs/testing.md.
+//
+//   node scripts/test.mjs fast|changed|all [words in file names...]
+//     --bases <folder>   built bases (default: HUMAN_BASES); `fast` never uses them
+//     --minutes <n>      changed: start nothing that would end later (default 5)
+//     --fresh            forget earlier passes
+//     --shards <n> --via <command>   all: split over n runs of `<command> <folder>`,
+//                        which must call `node scripts/test.mjs run <folder>` on the same commit
+//     --jobs <n>         processes at a time; memory may allow fewer
+//     --record           all: update tests/timings.json
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { availableParallelism, homedir, tmpdir } from 'node:os';
+import { join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { Code, cut, digest } from './test/parts.mjs';
+
+const root = fileURLToPath(new URL('../', import.meta.url)), here = file => join(root, file);
+const { values: flags, positionals: [mode, ...words] } = parseArgs({ allowPositionals: true, options: {
+  bases: { type: 'string' }, minutes: { type: 'string', default: '5' }, fresh: { type: 'boolean' }, jobs: { type: 'string' },
+  shards: { type: 'string', default: '1' }, via: { type: 'string' }, record: { type: 'boolean' } } });
+const bases = mode === 'fast' ? '' : resolve(flags.bases ?? process.env.HUMAN_BASES ?? '') === resolve('') ? '' : resolve(flags.bases ?? process.env.HUMAN_BASES);
+const store = process.env.HUMAN_TEST_CACHE ?? join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'parametric-human-tests');
+const code = new Code(root), timings = existsSync(here('tests/timings.json')) ? JSON.parse(readFileSync(here('tests/timings.json'), 'utf8')) : {};
+const SLOW = 2, LONG = 15; // Seconds: left out of `npm test`; long enough for a process of its own.
+
+// Passes only count on the same kind of machine, packages and settings.
+const { HUMAN_BASES, HUMAN_TEST_CACHE, ...settings } = Object.fromEntries(Object.entries(process.env).filter(([name]) => /^(HUMAN_|BLENDER$)/.test(name)));
+const setting = [process.version.split('.')[0], process.arch, digest(readFileSync(here('package-lock.json'))), JSON.stringify(settings), bases ? 'bases' : ''].join(' ');
+
+// A unit is what one process runs: a file, or a long test of it, or the file without those.
+const quoted = names => '^(?:' + names.map(name => name.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')).join('|') + ')$';
+function unitsOf(file) {
+  const slow = timings[file]?.slow ?? {}, over = limit => Object.keys(slow).filter(name => slow[name] >= limit).sort();
+  if (mode === 'fast') return [{ file, skip: words.length ? [] : over(SLOW) }];
+  return [{ file, skip: over(LONG) }, ...over(LONG).map(only => ({ file, only }))];
+}
+const idOf = unit => unit.file + (unit.only ? ' › ' + unit.only : unit.skip.length ? ' without ' + digest(unit.skip.join()) : '');
+const expected = unit => unit.only ? timings[unit.file].slow[unit.only] : (timings[unit.file]?.seconds ?? 10) - unit.skip.reduce((sum, name) => sum + timings[unit.file].slow[name], 0);
+const alone = unit => timings[unit.file]?.clock?.includes(unit.only ?? '') ?? false;
+
+// What a path held: a file, a listing or nothing.
+const held = new Map();
+function content(path) {
+  if (!held.has(path)) {
+    const file = path.startsWith('bases:') ? join(bases, path.slice(6)) : resolve(root, path), stat = existsSync(file) && statSync(file);
+    held.set(path, !stat ? 'none' : digest(stat.isDirectory() ? readdirSync(file).sort().join() : readFileSync(file)));
+  }
+  return held.get(path);
+}
+const short = path => bases && !relative(bases, path).startsWith('..') ? 'bases:' + relative(bases, path) : path.startsWith(root) ? path.slice(root.length) || '.' : path;
+
+// Earlier passes of a unit, newest first.
+const shelf = unit => join(store, 'passes', digest(idOf(unit)) + '.gz');
+const passes = unit => { try { return JSON.parse(gunzipSync(readFileSync(shelf(unit)))); } catch { return []; } };
+function keep(unit, pass) {
+  mkdirSync(join(store, 'passes'), { recursive: true });
+  const rest = passes(unit).filter(old => old.setting !== pass.setting || JSON.stringify([old.used, old.reads]) !== JSON.stringify([pass.used, pass.reads]));
+  writeFileSync(shelf(unit) + process.pid, gzipSync(JSON.stringify([pass, ...rest].slice(0, 12))));
+  renameSync(shelf(unit) + process.pid, shelf(unit));
+}
+// The closest earlier pass, with what has changed since.
+function lookUp(unit) {
+  let best = null;
+  for (const pass of passes(unit)) {
+    if (pass.setting !== setting) continue;
+    const changes = [...Object.entries(pass.reads).filter(([path, hash]) => content(path) !== hash).map(([path]) => path), ...code.changes(unit.file, pass.used)];
+    if (!best || changes.length < best.changes.length) best = { ...pass, changes };
+    if (!changes.length) break;
+  }
+  return best;
+}
+
+let work;
+function run(unit) {
+  const out = join(work, digest(idOf(unit))), { file, only, skip } = unit;
+  const args = ['--import', here('scripts/test/trace.mjs'), '--test-reporter=' + here('scripts/test/report.mjs'), '--test-reporter-destination=' + out + '.lines'];
+  if (only) args.push('--test-name-pattern=' + quoted([only])); else if (skip.length) args.push('--test-skip-pattern=' + quoted(skip));
+  const env = { ...process.env, HUMAN_TRACE: out + '.trace', HUMAN_ROOT: root, HUMAN_MARKED: join(store, 'marked'), HUMAN_BASES: bases };
+  if (!bases) delete env.HUMAN_BASES;
+  const from = Date.now();
+  return new Promise(done => {
+    const child = spawn(process.execPath, [...args, here(file)], { cwd: root, env, stdio: ['ignore', 'ignore', 'pipe'], timeout: 40 * 60e3 });
+    let errors = '';
+    child.stderr.on('data', data => errors = (errors + data).slice(-3000));
+    child.on('close', (status, signal) => {
+      const lines = existsSync(out + '.lines') ? readFileSync(out + '.lines', 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
+      const failed = lines.filter(line => line.failed), result = { unit, seconds: (Date.now() - from) / 1000, tests: lines.filter(line => !line.nesting).map(({ name, seconds, skipped, failed }) => ({ name, seconds, skipped, failed })), failed };
+      if (status && !failed.length) failed.push({ name: file, message: `stopped with ${signal ?? 'status ' + status}\n` + errors });
+      if (!status && !signal) Object.assign(result, traced(unit, JSON.parse(readFileSync(out + '.trace', 'utf8')), result));
+      rmSync(out + '.lines', { force: true });
+      rmSync(out + '.trace', { force: true });
+      done(result);
+    });
+  });
+}
+function traced(unit, trace, { tests, seconds }) {
+  const used = code.used(unit.file, trace.entered), reads = {};
+  for (const path of trace.reads.map(short)) if (!path.includes('node_modules/')) reads[path] = content(path);
+  // Code that changed under our feet, or that asks for modules by a computed name, says nothing for later.
+  const steady = Object.keys(used).every(path => new Code(root).module(path).whole === code.module(path).whole);
+  const pass = { setting, used, reads, seconds, memory: Math.round(trace.memory), clock: trace.clock, tests: tests.map(({ name, seconds, skipped }) => ({ name, seconds, skipped })) };
+  return { pass, lasting: steady && !trace.opaque && !code.blind(used) };
+}
+
+// Runs units side by side as memory allows, then those that watch the clock one by one.
+async function runAll(units, { until = Infinity, tell = () => {} } = {}) {
+  const jobs = Number(flags.jobs) || Math.max(2, Math.floor(availableParallelism() / 4)), room = Math.min(process.availableMemory(), process.constrainedMemory() || Infinity) / 2 ** 20 * .85;
+  const waiting = units.filter(unit => !alone(unit)), last = units.filter(alone), results = [], left = [], running = new Map();
+  let slowness = 1, spent = 0, hoped = 0;
+  const need = unit => timings[unit.file]?.memory ?? 700, fits = unit => Date.now() + expected(unit) * slowness * 1000 <= until;
+  const start = unit => running.set(unit, run(unit).then(async result => {
+    if (result.failed.length && alone(unit)) { const again = await run(unit); if (!again.failed.length) result = { ...again, second: true }; }
+    running.delete(unit);
+    if (!result.failed.length && result.lasting) keep(unit, result.pass);
+    spent += result.seconds; hoped += expected(unit);
+    if (hoped > 20) slowness = Math.max(.3, spent / hoped);
+    results.push(result);
+    tell(result, results.length);
+  }));
+  for (const list of [waiting, last]) while (list.length || running.size) {
+    while (list.length && running.size < (list === last ? 1 : jobs)) {
+      if (!fits(list[0])) { left.push(list.shift()); continue; }
+      const used = [...running.keys()].reduce((sum, unit) => sum + need(unit), 0), i = list.findIndex(unit => fits(unit) && (!running.size || used + need(unit) < room));
+      if (i < 0) break;
+      start(list.splice(i, 1)[0]);
+    }
+    if (running.size) await Promise.race(running.values());
+  }
+  return { results, left };
+}
+
+// The rarest changed parts first, each with its cheapest unit; then what covers most for its time.
+function byRisk(units, found) {
+  const users = new Map();
+  for (const unit of units) for (const part of found.get(unit)?.changes ?? []) users.set(part, [...users.get(part) ?? [], unit]);
+  const order = new Set(units.filter(unit => !found.get(unit) && isNew(unit.file)));
+  for (const [, list] of [...users].sort((a, b) => a[1].length - b[1].length)) if (!list.some(unit => order.has(unit))) order.add(list.reduce((a, b) => expected(b) < expected(a) ? b : a));
+  const worth = new Map(units.map(unit => [unit, (found.get(unit)?.changes ?? []).reduce((sum, part) => sum + 1 / users.get(part).length, 0) / (2 + expected(unit))]));
+  return [...order, ...units.filter(unit => !order.has(unit)).sort((a, b) => worth.get(b) - worth.get(a) || expected(a) - expected(b))];
+}
+
+const git = (...args) => { try { return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 2 ** 28 }); } catch { return ''; } };
+let since;
+const base = () => since ??= git('merge-base', 'HEAD', 'main').trim() || 'HEAD';
+const isNew = file => (isNew.list ??= new Set((git('diff', '--name-only', '--diff-filter=A', base()) + git('ls-files', '--others', '--exclude-standard')).split('\n'))).has(file);
+// Functions that differ from main and that none of these runs entered.
+function untested(uses) {
+  const files = (git('diff', '--name-only', base(), '--', 'src', 'examples/plugins') + git('ls-files', '--others', '--exclude-standard', 'src')).split('\n').filter(file => file.endsWith('.mjs') && existsSync(here(file)));
+  return files.flatMap(file => {
+    const before = cut(git('show', base() + ':' + file)).parts, now = code.module(file);
+    return now.functions.map(f => f.id).filter(id => before.get(id)?.hash !== now.parts.get(id).hash && !uses.some(used => used[file]?.[id])).map(id => file + ' ' + id);
+  });
+}
+
+// Every module must at least load: a broken one can break a user before any test meets it.
+function loads() {
+  const files = [...new Set(Object.values(code.manifest.exports).filter(file => file.endsWith('.mjs')))];
+  const text = files.map(file => `import ${JSON.stringify(new URL('../' + file, import.meta.url).href)};`).join('');
+  execFileSync(process.execPath, ['--input-type=module', '-e', text], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
+}
+
+function record(all) {
+  const next = {};
+  for (const { unit: { file, only }, pass } of all.filter(item => item.pass)) {
+    const entry = next[file] ??= { seconds: 0, memory: 0, slow: {}, clock: [] };
+    for (const { name, seconds } of pass.tests) { entry.seconds += seconds; if (seconds >= SLOW) entry.slow[name] = Math.round(seconds); }
+    entry.memory = Math.max(entry.memory, pass.memory);
+    if (pass.clock) entry.clock.push(only ?? '');
+  }
+  for (const entry of Object.values(next)) entry.seconds = Math.ceil(entry.seconds);
+  writeFileSync(here('tests/timings.json'), JSON.stringify(Object.fromEntries(Object.entries({ ...timings, ...next }).filter(([file]) => existsSync(here(file))).sort(([a], [b]) => a < b ? -1 : 1)), null, 1) + '\n');
+}
+
+const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's'), minutes = seconds => seconds < 90 ? Math.round(seconds) + ' s' : (seconds / 60).toFixed(1) + ' min';
+const began = Date.now();
+mkdirSync(store, { recursive: true });
+work = mkdtempSync(join(tmpdir(), 'human-tests-'));
+process.on('exit', () => rmSync(work, { recursive: true, force: true }));
+
+if (mode === 'run') {
+  // One shard: run the units of <folder>/plan.json and leave <folder>/results.gz.
+  const folder = resolve(words[0]), { results } = await runAll(JSON.parse(readFileSync(join(folder, 'plan.json'), 'utf8')), { tell: ({ unit, seconds, failed }) => console.log(failed.length ? '✖' : '✔', idOf(unit), minutes(seconds)) });
+  writeFileSync(join(folder, 'results.gz'), gzipSync(JSON.stringify(results)));
+} else if (['fast', 'changed', 'all'].includes(mode)) {
+  loads();
+  const files = readdirSync(here('tests')).filter(name => name.endsWith('.test.mjs') && (!words.length || words.some(word => ('tests/' + name).includes(word)))).map(name => 'tests/' + name);
+  const units = files.flatMap(unitsOf), found = new Map(units.map(unit => [unit, flags.fresh ? null : lookUp(unit)]));
+  const same = units.filter(unit => found.get(unit)?.changes.length === 0), todo = byRisk(units.filter(unit => !same.includes(unit)), found);
+  if (mode !== 'fast' && !bases) console.log('No bases given (--bases or HUMAN_BASES): tests on the built figures are left out.');
+  console.log(`${plural(units.length, 'part')} of ${plural(files.length, 'test file')}: ${same.length} passed before on the same code, ${todo.length} to run, about ${minutes(todo.reduce((sum, unit) => sum + expected(unit), 0))} of work.`);
+
+  const print = ({ unit, seconds, failed, second }, count) => {
+    for (const { name, message } of failed) console.log(`\n✖ ${unit.file} › ${name}\n  ${message.replaceAll('\n', '\n  ')}`);
+    if (second) console.log(`! ${idOf(unit)} passed only at the second try`);
+    if (seconds > 60 || count % 20 === 0) console.log(`  ${count} of ${todo.length}, ${minutes((Date.now() - began) / 1000)}`);
+  };
+  let results, left = [];
+  if (mode === 'all' && flags.via) {
+    const shards = Array.from({ length: Number(flags.shards) }, () => ({ units: [], sum: 0 }));
+    for (const unit of todo.filter(unit => !alone(unit)).sort((a, b) => expected(b) - expected(a))) { const s = shards.reduce((a, b) => b.sum < a.sum ? b : a); s.units.push(unit); s.sum += expected(unit) + 2; }
+    const parts = await Promise.all(shards.filter(s => s.units.length).map(({ units }, i) => new Promise(done => {
+      const folder = join(work, 'shard-' + i);
+      mkdirSync(folder);
+      writeFileSync(join(folder, 'plan.json'), JSON.stringify(units));
+      spawn(flags.via, [folder], { cwd: root, shell: true, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, HUMAN_BASES: bases } }).on('close', () => {
+        const file = join(folder, 'results.gz'), list = existsSync(file) ? JSON.parse(gunzipSync(readFileSync(file))) : [], back = new Set(list.map(item => idOf(item.unit)));
+        for (const unit of units) if (!back.has(idOf(unit))) list.push({ unit, seconds: 0, tests: [], failed: [{ name: 'shard ' + i, message: 'brought no result back' }] });
+        for (const item of list) { if (item.lasting && !item.failed.length) keep(item.unit, item.pass); print(item, 0); }
+        console.log(`  shard ${i} back after ${minutes((Date.now() - began) / 1000)}`);
+        done(list);
+      });
+    })));
+    results = [...parts.flat(), ...(await runAll(todo.filter(alone), { tell: print })).results];
+  } else ({ results, left } = await runAll(todo, { tell: print, until: mode === 'changed' ? began + Number(flags.minutes) * 60e3 : Infinity }));
+
+  const count = list => list.reduce((sum, { tests }) => sum + tests.filter(test => !test.failed).length, 0), failures = results.flatMap(({ failed }) => failed);
+  if (mode === 'changed') {
+    const unseen = untested([...results.map(({ pass }) => pass?.used ?? {}), ...same.map(unit => found.get(unit).used)]);
+    if (unseen.length) console.log(`\nChanged code that no test here entered:\n  ${unseen.slice(0, 20).join('\n  ')}${unseen.length > 20 ? `\n  and ${unseen.length - 20} more` : ''}`);
+    if (left.length) console.log(`\nAffected but not run within ${flags.minutes} minutes (${minutes(left.reduce((sum, unit) => sum + expected(unit), 0))} of work):\n  ${left.slice(0, 12).map(idOf).join('\n  ')}${left.length > 12 ? `\n  and ${left.length - 12} more` : ''}`);
+  }
+  if (flags.record) record([...results, ...same.map(unit => ({ unit, pass: found.get(unit) }))]);
+  console.log(`\n${failures.length ? '✖ ' + plural(failures.length, 'failure') : '✔ no failures'}: ${plural(count(results), 'test')} passed now, ${count(same.map(unit => found.get(unit)))} earlier on the same code, in ${minutes((Date.now() - began) / 1000)}.`);
+  process.exitCode = failures.length ? 1 : 0;
+} else {
+  console.error('usage: node scripts/test.mjs fast|changed|all');
+  process.exitCode = 2;
+}

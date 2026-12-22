@@ -64,6 +64,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "acorn": "8.19.2",
     "three": "0.187.0"
   },
   "dependencies": {
