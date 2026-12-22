@@ -39,10 +39,10 @@ for (const [name, options] of Object.entries({
   smooth(name, posed(t => evaluateLocomotionPose(skeleton, plan, t)), { to: plan.duration, ...walking });
 });
 
-test('a walk up stairs with a hand on the rail is continuous', () => {
+for (const grip of ['slide', 'hold']) test('a walk up stairs is continuous with a hand on the rail: ' + grip, () => {
   const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 3 }, ground: stairs(.17) });
-  const plan = planHandrail({ skeleton, route, points: [[-.36, .9, .65], [-.36, 1.07, 1], [-.36, 1.41, 1.58], [-.36, 1.41, 2]] });
-  assert.ok(plan.holds.length > 1);
+  const plan = planHandrail({ skeleton, route, points: [[-.36, .9, .65], [-.36, 1.07, 1], [-.36, 1.41, 1.58], [-.36, 1.41, 2]], grip });
+  assert.equal(plan.holds.length > 1, grip === 'hold');
   smooth('rail', posed(t => (evaluateLocomotionPose(skeleton, route, t), evaluateHandrail(skeleton, plan, t))), { to: route.duration, step: 1 / 30, ...walking });
 });
 
