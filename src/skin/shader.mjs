@@ -123,7 +123,7 @@ const relief = `
     float pixel = 1000.0 * max(length(px), length(py)), lost = smoothstep(0.04, 0.45, pixel);
     SkinSides sides = skinSides(${f(GRAIN)}, skinSeed.yzx);
     // Pressed skin deepens its furrows, stretched skin loses them.
-    vec2 amount = vec2(vSkinZone.x * skinOil.x, vSkinZone.y * skinWet.z * clamp(1.0 - 2.6 * vSkinCrease.z, 0.25, 1.8));
+    vec2 amount = vec2(vSkinZone.x * skinOil.x, vSkinZone.y * skinWet.z * clamp(1.0 - 2.6 * vSkinCrease.z, 0.25, 1.3));
     if (lost < 1.0) {
       vec4 a = (textureGrad(skinGrain, sides.a, sides.ax, sides.ay) * 2.0 - 1.004) * sides.share.x;
       vec2 slope = (a.xy * amount.x + a.zw * amount.y) * ${f(GRAIN * RELIEF)}, pit = textureGrad(skinPits, sides.a, sides.ax, sides.ay).xy * sides.share.x;
