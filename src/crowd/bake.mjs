@@ -13,7 +13,7 @@ const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value });
 // Limbs apart, so that arms and legs come out as separate tubes.
 export const openPose = { surfaceY: 0, joints: { ...both('shoulder', { abduct: 32 }), ...both('elbow', { flex: 8 }), ...both('hip', { abduct: 7 }) } };
 
-export const crowdLevels = [{ triangles: 3500, texels: 512, reach: .03 }, { triangles: 900, texels: 256, reach: .04, samples: 6 }, { triangles: 300, texels: 128, reach: .07, samples: 12 }];
+export const crowdLevels = [{ triangles: 3500, texels: 512, reach: .03, samples: 4 }, { triangles: 900, texels: 256, reach: .04, samples: 6 }, { triangles: 300, texels: 128, reach: .07, samples: 12 }];
 
 // Fold joints that carry little visible surface into their parents. Returns
 // the kept joints and, for every joint, the kept one that stands in for it.
@@ -51,18 +51,22 @@ function carry(mesh, soup, rays, stand, joints) {
       for (let k = 0; k < 4; k++) out[i * joints + stand[soup.joint[4 * v + k]]] += share * soup.weight[4 * v + k];
     });
   }
-  // The few without one take the mean of their neighbours.
-  const near = new Map(missed.map(v => [v, new Set()])), settled = v => out.subarray(v * joints, (v + 1) * joints).some(Boolean);
-  for (let k = 0; k < mesh.index.length; k += 3) for (let j = 0; j < 3; j++) near.get(mesh.index[k + j])?.add(mesh.index[k + (j + 1) % 3]).add(mesh.index[k + (j + 2) % 3]);
-  for (let left = missed, before = Infinity; left.length && left.length < before;) {
-    before = left.length;
-    left = left.filter(v => {
-      const from = [...near.get(v)].filter(settled);
-      for (const w of from) for (let j = 0; j < joints; j++) out[v * joints + j] += out[w * joints + j] / from.length;
-      return !from.length;
-    });
-  }
+  spread(out, joints, mesh.index, missed);
   return { weights: out, label };
+}
+
+// A lid over an opening has no surface beneath it. Its weights run evenly
+// between those around it, so it stays inside when they move apart.
+function spread(weights, joints, index, missed, passes = 40) {
+  const near = new Map(missed.map(v => [v, new Set()])), row = new Float32Array(joints);
+  for (let k = 0; k < index.length; k += 3) for (let j = 0; j < 3; j++) near.get(index[k + j])?.add(index[k + (j + 1) % 3]).add(index[k + (j + 2) % 3]);
+  for (const v of missed) weights.fill(0, v * joints, (v + 1) * joints);
+  for (let pass = 0; pass < passes; pass++) for (const v of pass & 1 ? missed.toReversed() : missed) {
+    row.fill(0);
+    let sum = 0;
+    for (const u of near.get(v)) for (let j = 0; j < joints; j++) { const w = weights[u * joints + j]; row[j] += w; sum += w; }
+    if (sum) for (let j = 0; j < joints; j++) weights[v * joints + j] = row[j] / sum;
+  }
 }
 
 // Weights of a lighter mesh: the mean over the vertices each one stands for.
@@ -141,6 +145,7 @@ export function bakePerson(human, { reference = openPose, levels = crowdLevels, 
   };
   const surface = { index: source.index, position: source.position.map((v, i) => (Number.isNaN(rest[i]) ? v : rest[i])) };
   const count = own + freeJoints(surface, frames.map(f => f.target), weights, limit, own, solve, leads);
+  spread(weights, limit, source.index, Array.from(all).filter(v => Number.isNaN(rest[3 * v])));
   const solved = frames.length ? solve(count) : [], recorded = {};
   for (const [name, { frames: list, ...clip }] of watched) {
     const data = new Float32Array(12 * count * list.length);
@@ -206,7 +211,8 @@ function watch(human, source, bones, inverse, track) {
     return { at: hips.getWorldPosition(new Vector3()), bones: bones.map(bone => bone.matrixWorld.clone()), target: track() };
   });
   const origin = human.root.getWorldPosition(new Vector3()), last = Math.min(frames, list.length - 1), drift = list[last].at.clone().sub(list[0].at).setY(0).divideScalar(step * last), speed = drift.length();
-  if (speed > .01) {
+  const travels = speed > .1;
+  if (travels) {
     // Someone who travels is centred on their hips.
     turn.makeRotationY(-Math.atan2(drift.x, drift.z));
     origin.set(0, 0, 0);
@@ -220,5 +226,5 @@ function watch(human, source, bones, inverse, track) {
   });
   for (let f = 0; f < seam; f++) for (const key of ['joints', 'target']) list[f][key].forEach((v, i, to) => { to[i] = v + (list[frames + f][key][i] - v) * (1 - (f + 1) / (seam + 1)); });
   dispose?.();
-  return { duration, loop, speed: speed > .01 ? speed : 0, frames: list.slice(0, frames) };
+  return { duration, loop, speed: travels ? speed : 0, frames: list.slice(0, frames) };
 }

@@ -80,6 +80,16 @@ function expose({ solid, dims }, count) {
   return seen;
 }
 
+// Openings that face down, such as a hem, are closed by a lid. Set it back by
+// `depth` cells, so cloth that swings never uncovers it.
+function hollow(inside, solid, [nx, ny, nz], depth) {
+  for (let z = 1; z < nz - 1; z++) for (let x = 1; x < nx - 1; x++) for (let y = 4; y < ny - 1; y++) {
+    let at = (z * ny + y) * nx + x;
+    if (!inside[at] || solid[at] || inside[at - nx]) continue;
+    for (let k = 0; k < depth && inside[at] && !solid[at] && y < ny - 1; k++, y++, at += nx) inside[at] = 0;
+  }
+}
+
 function largest(inside, dims) {
   const label = new Int32Array(inside.length), stack = new Int32Array(inside.length), step = [1, dims[0], dims[0] * dims[1]], sizes = [0];
   for (let i = 0; i < inside.length; i++) {
@@ -201,6 +211,7 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3 } 
     const at = (z * ny + y) * nx + x;
     inside[at] = grid.solid[at] || y > 2 && exposure[at] < seen ? 1 : 0;
   }
+  hollow(inside, grid.solid, grid.dims, Math.round(.07 / size));
   largest(inside, grid.dims);
   tidy(inside, grid.dims);
   const mesh = net({ ...grid, inside });
