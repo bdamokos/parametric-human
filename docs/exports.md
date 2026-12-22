@@ -30,7 +30,7 @@ What the files leave out:
 
 - Hair, skirts and coats don't swing. They follow the joints, and clothes take the shapes they settle into. VRM avatars have no spring bones.
 - Hair looks slightly darker than in the live figure, because its fine sheen has no counterpart in the formats.
-- In a VRM the upper lids don't rise with the gaze, so they cover more of the iris when the avatar looks far up.
+- In a VRM the lids don't follow the gaze up or down, so they cover more of the iris when the avatar looks far up.
 
 ## The rig
 
@@ -65,7 +65,7 @@ const turn = { name: 'turn', duration: 2, pose: seconds => human.setPose({ joint
 bakeClip(human, rig, turn, { fps: 24 });
 ```
 
-Clothes follow the joints. When a pose also makes them settle, as a jacket does under a raised arm, the clip stores their exact shape at up to ten moments as morph targets and blends between them. The moments go where they help most. `cloth` sets their number, and 0 leaves the clothes to the joints. Bake every clip before you write the file, because these shapes belong to the rig.
+Clothes follow the joints. When a pose also makes them settle, as a jacket does under a raised arm, the clip stores their exact shape at up to ten moments as morph targets and blends between them. The moments go where they help most. `cloth` sets their number, and 0 leaves the clothes to the joints. The lids go along with the gaze and slide over the eye in a blink, for which the rig has the morph targets `gaze_down`, `gaze_up`, `blink_halfway`, `blink_l_halfway` and `blink_r_halfway`. Clips set them. Bake every clip before you write the file, because these shapes belong to the rig.
 
 ## GLB
 
