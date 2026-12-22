@@ -102,10 +102,13 @@ class ChildSource(Source):
         return np.array(points)*.1, polygons, np.array(uv, np.float32)
 
     def _stack(self, look):
-        """Macro targets for this age, as {name: weight}."""
+        """Macro targets for this age, as {name: weight}.
+
+        Between its stages the source looks older than its label, so read it a
+        little younger."""
         sexes = {'female': 1-look['gender'], 'male': look['gender']}
         result = {}
-        for stage, part in stages(self.age).items():
+        for stage, part in stages(1+.78*(self.age-1)).items():
             for sex, share in sexes.items():
                 for origin, mix in look['origin'].items():
                     result[f'macrodetails/{origin}-{sex}-{stage}'] = part*share*mix

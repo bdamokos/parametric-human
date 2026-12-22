@@ -12,7 +12,10 @@ from .cloth import (Surface, Trunk, Tube, ellipse_depth, graph_distance, join, l
 
 SLOTS = ('top', 'trim', 'bottom', 'feet', 'sole')
 OUTFITS = {
-    'sweatshirt': dict(top='sweatshirt', bottom='joggers', shoes='trainer'),
+    'sweatshirt': dict(top='sweatshirt', bottom='joggers', shoes='trainers'),
+    'hoodie': dict(top='hoodie', bottom='jeans', shoes='trainers'),
+    'dress': dict(top='dress', bottom='leggings', shoes='trainers'),
+    'jacket': dict(top='jacket', bottom='trousers', shoes='boots'),
 }
 
 
@@ -27,7 +30,7 @@ class Tailor:
 
     # --- Shapes ---------------------------------------------------------------
 
-    def sections(self, ease):
+    def sections(self, ease, flare=None):
         """Rounded sections of the trunk from the crotch to the neck."""
         d, h = self.d, self.h
         half = lambda name: .5*d[name+'Breadth']
@@ -49,6 +52,11 @@ class Tailor:
         rows.append((lerp(line, top, .42), lerp(shoulder[0], wide, .62)+.004*self.size, lerp(.74*chest[1], deep, .55)+.004*self.size, .5*y+.003*self.size))
         rows.append((top-.004*self.size, wide+.012*self.size, deep+.012*self.size, y))
         rows.append((top+.010*self.size, wide+.006*self.size, deep+.006*self.size, y))
+        if flare:
+            # A skirt widens in a straight line from the hip to its hem.
+            hem, wide, deep = flare
+            _, (z, a, b, y) = rows[0], rows[1]
+            rows[0] = hem, a+wide, b+deep, y
         return Trunk(rows)
 
     def collar_height(self):
@@ -79,11 +87,11 @@ class Tailor:
         d = self.d
         a, b, c = (self.j[n+side] for n in ('upperarm_', 'lowerarm_', 'hand_'))
         arm, fore, wrist = (d[n+'Circumference']/(2*np.pi) for n in ('upperArm', 'forearm', 'wrist'))
-        inside = a+np.array([-.022, 0, -.014])*[np.sign(a[0]), 1, 1]*self.size
+        inside = a+np.array([-.022, 0, -.009])*[np.sign(a[0]), 1, 1]*self.size
         c = c+end*unit(c-b)
         s = lambda p: np.linalg.norm(p-b)/(np.linalg.norm(b-inside)+np.linalg.norm(c-b))
         bend = s(inside)
-        radii = [(0, 1.10*arm*root+ease[0], 1.26*arm*root+ease[0]), (.35*bend, 1.05*arm+ease[0], 1.14*arm+ease[0]),
+        radii = [(0, .98*arm*root+ease[0], 1.22*arm*root+ease[0]), (.35*bend, 1.0*arm+ease[0], 1.10*arm+ease[0]),
                  (bend, .93*arm+ease[1], .97*arm+ease[1]), (bend+.3*(1-bend), fore+ease[1], fore+ease[1]),
                  (.90, 1.12*wrist+ease[2], 1.05*wrist+ease[2]), (1, 1.10*wrist+ease[2], .98*wrist+ease[2])]
         return Tube([inside, b, c], radii)
@@ -106,42 +114,147 @@ class Tailor:
 
     # --- Garments -------------------------------------------------------------
 
-    def add(self, surface, slot, weights, outward=1):
+    def add(self, surface, slot, weights):
         """Keep a finished surface: positions, quads, slot, weights by joint name."""
         p, quads = np.array(surface.p), np.array(surface.quads)
         self.parts.append(dict(p=p, quads=quads, slot=np.array([s or slot for s in surface.slots], object),
                                uv=surface.chart(), weights=weights))
 
     def sweatshirt(self):
+        self.upper()
+
+    def hoodie(self):
+        s, weights = self.upper(ease=(.026, .026, (.018, .036), (.011, .028), (.010, .024), .010), sleeve=(.010, .013, .012), seed=61, collar=.006)
+        self.hood(s)
         k = self.size
-        hem = self.h['hip']-.005*k
-        trunk = self.sections((.024*k, .024*k, (.020*k, .034*k), (.010*k, .026*k), (.008*k, .022*k), .008*k))
-        tubes = {s: self.sleeve(s, (.010*k, .012*k, .011*k), end=-.012*k) for s in 'lr'}
-        shape = dict(trunk=trunk, sleeves=tubes, hem=hem, armpit=self.h['armpit']-.022*k,
-                     tip=self.j['upperarm_l'][2]+.010*k, neck=self.neckline(.010*k, .016*k, .006*k))
-        s = shirt(shape)
-        field = join([trunk, tubes['l'], tubes['r']], .030*k)
+        for x in (1, -1):
+            # Drawstrings hang from the seam of the hood.
+            path = np.column_stack((x*(.030+.004*np.linspace(0, 1, 9))*k, np.zeros(9), self.collar_height()-(.020+.085*np.linspace(0, 1, 9))*k))
+            self.cord(s, weights, path, .0022*k, .0022*k, 'trim')
+        # A pouch pocket: its opening edges run down from the waist to the hem.
+        low, high = self.h['hip']+.012*k, self.h['hip']+.125*k
+        for x in (1, -1):
+            t = np.linspace(0, 1, 10)
+            self.cord(s, weights, np.column_stack((x*lerp(.088, .055, t)*k, 0*t, lerp(low+.030*k, high, t))), .0040*k, .0016*k, 'top')
+        t = np.linspace(-1, 1, 14)
+        self.cord(s, weights, np.column_stack((t*.055*k, 0*t, high+0*t)), .0030*k, .0014*k, 'top')
+
+    def dress(self):
+        k = self.size
+        hem = self.j['calf_l'][2]+.030*k
+        self.upper(ease=(.012, .012, (.010, .022), (.007, .018), (.007, .016), .007), sleeve=(.008, .009, .007), hem=hem,
+                   flare=(.050, .062), collar=.010, cuffs='plain', seed=81, rows=(38, 11, 9))
+
+    def jacket(self):
+        k = self.size
+        s, weights = self.upper(ease=(.034, .034, (.022, .042), (.013, .034), (.012, .030), .012), sleeve=(.013, .017, .013), hem=self.h['hip']-.030*k,
+                                quilt=.0060, collar=.034, cuffs='band', seed=101, gap=.013)
+        z = np.linspace(self.h['hip']-.045*k, self.collar_height()+.004*k, 34)
+        self.cord(s, weights, np.column_stack((0*z, 0*z, z)), .0055*k, .0020*k, 'trim')
+
+    def upper(self, *, ease=(.024, .024, (.014, .034), (.009, .026), (.008, .022), .008), sleeve=(.008, .011, .010), hem=None, flare=None,
+              quilt=0., collar=.015, cuffs='rib', gap=.010, seed=3, rows=(22, 11, 9)):
+        """A closed top with set-in sleeves. Lengths of the cut are metres at 1.2 m stature."""
+        k = self.size
+        hem = self.h['hip']-.005*k if hem is None else hem
+        scaled = tuple(tuple(k*v for v in e) if isinstance(e, tuple) else k*e for e in ease)
+        trunk = self.sections(scaled, flare and (hem-.004*k, *(k*v for v in flare)))
+        tubes = {x: self.sleeve(x, tuple(k*v for v in sleeve), end=-.012*k) for x in 'lr'}
+        shape = dict(trunk=trunk, sleeves=tubes, hem=hem, armpit=self.h['armpit']-.014*k,
+                     tip=self.j['upperarm_l'][2]+.010*k, neck=self.neckline(gap*k, .016*k, .006*k))
+        s = shirt(shape, rows=rows)
         s.fixed = set(s.rings['neck'])
-        s.settle(field, 46)
+        s.settle(join([trunk, tubes['l'], tubes['r']], .024*k), 46)
         p = np.array(s.p)
         n = normals(p, s.quads)
         arm, v, side = s.field('s'), s.field('v'), s.field('side')
         body = side == 0
-        # Loose cloth hangs over the ribbed hem and cuffs.
-        full = .006*k*np.exp(-((v-.05)/.045)**2)*body
+        full = .0007*k*noise(p, seed+2, .04*k)
+        if flare:
+            # The skirt falls in soft vertical folds that deepen towards the hem.
+            down = smooth(self.h['waist'], hem, p[:, 2])
+            turn = np.arctan2(p[:, 0], -p[:, 1])
+            full += body*down*.0085*k*np.sin(9*turn+1.4*np.sin(2*turn+seed)+.8*noise(p*[1, 1, .3], seed, .2*k))
+            full += body*(1-down)*.0020*k*noise(p*[1, .6, .35], seed, .10*k)
+        else:
+            full += .006*k*np.exp(-((v-.05)/.045)**2)*body      # cloth hangs over the band
+            full += body*.0030*k*noise(p*[1, .6, .35], seed, .10*k)
+        if quilt:
+            pitch = .052*k
+            full += body*quilt*k*(abs(np.sin(np.pi*(p[:, 2]-hem)/pitch))**.7-.6)
         for x, sign in (('l', 1), ('r', -1)):
             on = side*sign > 0
-            full += on*.0045*k*np.exp(-((arm-.92)/.07)**2)
-            full += on*self.creases(p, tubes[x], .52, .16, .0038*k, 21+sign)
-            full += on*self.creases(p, tubes[x], .84, .14, .0030*k, 31+sign, around=True)
-        full += body*(.0030*k*noise(p*[1, .6, .35], 3, .10*k))+.0007*k*noise(p, 5, .04*k)
-        p += n*full[:, None]
-        s.p = list(p)
-        self.rib(s, 'hem', .036*k, inwards=.007*k, slot='trim')
+            if quilt:
+                along = arm*tubes[x].start[-1]
+                full += on*smooth(.0, .1, arm)*quilt*.8*k*(abs(np.sin(np.pi*along/pitch))**.7-.6)
+                continue
+            full += on*.0045*k*np.exp(-((arm-.92)/.07)**2)*(cuffs != 'plain')
+            full += on*self.creases(p, tubes[x], .52, .16, .0038*k, seed+18+sign)
+            full += on*self.creases(p, tubes[x], .84, .14, .0030*k, seed+28+sign, around=True)
+        s.p = list(p+n*full[:, None])
+        if flare:
+            self.rib(s, 'hem', .010*k, inwards=.0010*k, slot='top')
+        else:
+            self.rib(s, 'hem', (.036 if cuffs == 'rib' else .022)*k, inwards=.006*k, slot='trim')
         for x in 'lr':
-            self.rib(s, 'cuff_'+x, .032*k, inwards=.0075*k, slot='trim')
-        self.rib(s, 'neck', .015*k, inwards=.003*k, slot='trim')
-        self.add(s, 'top', self.top_weights(s))
+            self.rib(s, 'cuff_'+x, (.012 if cuffs == 'plain' else .032 if cuffs == 'rib' else .020)*k,
+                     inwards=(.0015 if cuffs == 'plain' else .0070)*k, slot='top' if cuffs == 'plain' else 'trim')
+        self.rib(s, 'neck', collar*k, inwards=.003*k, slot='top' if quilt else 'trim')
+        weights = self.top_weights(s, skirt=bool(flare))
+        self.add(s, 'top', weights)
+        return s, weights
+
+    def hood(self, s, around=56, section=12):
+        """A hood that lies folded on the shoulders behind the neck."""
+        k = self.size
+        t = 2*np.pi*np.arange(around)/around
+        back = .5-.5*np.cos(t)
+        seam = self.neckline(.012*k, .014*k, .004*k)(t)
+        out = np.column_stack((np.sin(t), -np.cos(t), 0*t))
+        thick = lerp(.0085, .030, smooth(.15, .95, back))*k
+        tall = lerp(.0115, .034, smooth(.2, .95, back))*k
+        middle = seam+out*(thick*.92)[:, None]
+        middle[:, 2] += lerp(.006, -.010, back)*k
+        ripple = noise(np.column_stack((np.cos(t), np.sin(t), 0*t)), 7, .9)
+        hood = Surface()
+        rows = []
+        for j in range(section):
+            w = 2*np.pi*j/section
+            fold = 1+.16*np.cos(2*w+1.2+.8*ripple)*back+.05*np.sin(3*w+4*ripple)
+            lean = .55*back                     # the bag leans out and down behind
+            dx, dz = np.cos(w)*thick*fold, np.sin(w)*tall*fold
+            ring = middle+out*(dx-lean*dz*.5)[:, None]
+            ring[:, 2] += dz-np.maximum(0, np.cos(w))*.018*k*back**2
+            rows.append(hood.add(ring))
+        for a, b in zip(rows, [*rows[1:], rows[0]]):
+            hood.strip(a, b, 'top', flip=False, panel='hood', middle=around//2)
+        self.add(hood, 'top', self.torso(np.array(hood.p)))
+
+    def cord(self, s, weights, path, wide, high, slot):
+        """A flat or round cord that lies on the front of a garment along a path in x and z."""
+        p = np.array(s.p)
+        n = normals(p, s.quads)
+        front = np.flatnonzero(n[:, 1] < -.25)
+        line, up, nearest = [], [], []
+        for x, _, z in path:
+            apart = np.hypot(p[front, 0]-x, p[front, 2]-z)
+            close = front[np.argsort(apart)[:5]]
+            share = 1/(np.hypot(p[close, 0]-x, p[close, 2]-z)+.002)
+            share /= share.sum()
+            line.append([x, share @ p[close, 1], z])
+            up.append(unit(share @ n[close]))
+            nearest.append(close[0])
+        line, up = np.array(line)+np.array(up)*high*.6, np.array(up)
+        rope, rings, w = Surface(), [], 2*np.pi*np.arange(8)/8
+        for i, point in enumerate(line):
+            along = unit(line[min(i+1, len(line)-1)]-line[max(i-1, 0)])
+            aside = unit(np.cross(along, up[i]))
+            size = .3 if i in (0, len(line)-1) else 1
+            rings.append(rope.add(point+size*(np.outer(np.cos(w)*wide, aside)+np.outer(np.sin(w)*high, up[i]))))
+        for a, b in zip(rings, rings[1:]):
+            rope.strip(a, b, slot, flip=False)
+        nearest = np.repeat(nearest, 8)
+        self.add(rope, slot, {name: np.asarray(value)[nearest] for name, value in weights.items()})
 
     @staticmethod
     def creases(p, tube, at, spread, depth, seed, around=False, pitch=.034):
@@ -198,36 +311,51 @@ class Tailor:
         return True
 
     def joggers(self):
+        self.lower()
+
+    def jeans(self):
+        self.lower(leg=(.010, .012, .024), end=-.002, cuff='turned', seed=71, stack=.0050)
+
+    def leggings(self):
+        self.lower(trunk=.002, leg=(.004, .0035, .004), end=.020, cuff='plain', seed=91, stack=.0010, fold=.0010)
+
+    def trousers(self):
+        self.lower(leg=(.013, .016, .022), end=.004, cuff='plain', seed=111, stack=.0045)
+
+    def lower(self, *, trunk=.006, leg=(.012, .015, .016), end=.016, cuff='rib', seed=11, stack=.0042, fold=.0034):
         k = self.size
-        trunk = self.sections((.008*k, .005*k, .008*k, .01*k, .01*k, .01*k))
-        tubes = {s: self.leg(s, (.013*k, .015*k, .016*k), end=.016*k) for s in 'lr'}
-        shape = dict(trunk=trunk, legs=tubes, waist=self.h['hip']+.055*k, crotch=self.h['crotch']-.012*k, rise=.045*k, start=.10)
+        sections = self.sections((trunk*k+.002*k, trunk*k, trunk*k+.002*k, .01*k, .01*k, .01*k))
+        tubes = {x: self.leg(x, tuple(k*v for v in leg), end=end*k) for x in 'lr'}
+        shape = dict(trunk=sections, legs=tubes, waist=self.h['hip']+.055*k, crotch=self.h['crotch']-.012*k, rise=.045*k, start=.10)
         s = trousers(shape)
-        field = join([trunk, join([tubes['l'], tubes['r']], .012*k)], .03*k)
         s.fixed = set(s.rings['waist'])
-        s.settle(field, 46)
+        s.settle(join([sections, join([tubes['l'], tubes['r']], .012*k)], .024*k), 46)
         p = np.array(s.p)
         n = normals(p, s.quads)
-        leg, side = s.field('s'), s.field('side')
-        full = .0008*k*noise(p, 13, .05*k)+.0024*k*noise(p*[1, .8, .3], 11, .10*k)
+        along, side = s.field('s'), s.field('side')
+        full = .0008*k*noise(p, seed+2, .05*k)*min(1, fold/.002)+.7*fold*k*noise(p*[1, .8, .3], seed, .10*k)
         for x, sign in (('l', 1), ('r', -1)):
             on = side*sign > 0
-            full += on*.0045*k*np.exp(-((leg-.93)/.06)**2)
-            full += on*self.creases(p, tubes[x], .52, .13, .0034*k, 41+sign, pitch=.036)
-            full += on*self.creases(p, tubes[x], .88, .12, .0042*k, 51+sign, around=True, pitch=.032)
-        p += n*full[:, None]
-        s.p = list(p)
+            full += on*(cuff == 'rib')*.0045*k*np.exp(-((along-.93)/.06)**2)
+            full += on*self.creases(p, tubes[x], .52, .13, fold*k, seed+30+sign, pitch=.036)
+            full += on*self.creases(p, tubes[x], .88, .12, stack*k, seed+40+sign, around=True, pitch=.032)
+        s.p = list(p+n*full[:, None])
         for x in 'lr':
-            self.rib(s, 'cuff_'+x, .030*k, inwards=.0085*k, slot='bottom')
-        self.add(s, 'bottom', self.leg_weights(s))
+            length, inwards = {'rib': (.030, .0085), 'plain': (.010, .0010), 'turned': (.012, .0010)}[cuff]
+            self.rib(s, 'cuff_'+x, length*k, inwards=inwards*k, slot='bottom')
+        self.add(s, 'bottom', self.leg_weights(np.array(s.p)))
 
-    def trainer(self):
-        """A low shoe with a rubber sole, laced over the instep."""
-        d = self.d
+    def boots(self):
+        """Lined winter boots that come up over the ankle."""
+        for side, sign in (('l', 1), ('r', -1)):
+            self.add(self.shoe(side, sign, shaft=.042*self.size, full=.004*self.size), 'feet', self.foot_weights(side))
+
+    def trainers(self):
+        """Low shoes with a rubber sole, laced over the instep."""
         for side, sign in (('l', 1), ('r', -1)):
             self.add(self.shoe(side, sign), 'feet', self.foot_weights(side))
 
-    def shoe(self, side, sign, shaft=0., columns=44):
+    def shoe(self, side, sign, shaft=0., full=0., columns=44):
         """A last from the survey length and breadth: a sole, an upper that closes
         over the instep, a padded collar, a tongue and laces."""
         d, k = self.d, self.size
@@ -264,7 +392,7 @@ class Tailor:
         outline(-.0008*k, sole+.0006*k+.9*spring, 'feet')
         # The collar is an oval round the ankle.
         r = d['ankleCircumference']/(2*np.pi)
-        cx, cy = (.235*long+np.where(u > .5, 1.0, 1.0)*-np.cos(t)*1.36*r+.004*k), outer*1.06*r
+        cx, cy = .235*long-np.cos(t)*(1.36*r+full)+.004*k, outer*(1.06*r+full)
         high = np.interp(u, (0, .25, .55, 1), (.082, .070, .066, .080))*k+shaft
         box = np.interp(u, (0, .3, .6, .85, 1), (.050, .038, .030, .026, .024))*k
         zb = sole+.9*spring
@@ -329,39 +457,53 @@ class Tailor:
             above = above*up
         return dict(zip(names, w.T))
 
-    def top_weights(self, s):
+    def top_weights(self, s, skirt=False):
         p = np.array(s.p)
         k = self.size
         out = self.torso(p)
+        if skirt:
+            # Each half of a skirt goes with its thigh, more so towards the hem.
+            down = .9*smooth(self.h['hip']+.02*k, self.h['hip']-.17*k, p[:, 2])
+            left = smooth(-.075*k, .075*k, p[:, 0])
+            legs = {'thigh_l': down*left, 'thigh_r': down*(1-left)}
+        else:
+            # The hem follows the hips of the trousers under it.
+            down = smooth(self.h['hip']+.075*k, self.h['hip']+.010*k, p[:, 2])
+            legs = {name: down*value for name, value in self.leg_weights(p).items() if name != 'spine_01'}
+        for name in list(out):
+            out[name] = out[name]*(1-down)
+        for name, value in legs.items():
+            out[name] = out.get(name, 0)+value
+        cloth = [name for name in out if name.startswith(('spine', 'neck', 'pelvis'))]
         for side, sign in (('l', 1), ('r', -1)):
             a, b, c = (self.j[n+side] for n in ('upperarm_', 'lowerarm_', 'hand_'))
             on = s.field('side')*sign > 0
             # The collarbone carries the cloth over the shoulder.
-            lateral = p[:, 0]/a[0]
-            lift = smooth(.25, .95, lateral)*smooth(self.h['armpit']-.03*k, a[2]-.01*k, p[:, 2])
-            for name in ('spine_01', 'spine_02', 'spine_03', 'neck_01'):
+            lift = smooth(.25, .95, p[:, 0]/a[0])*smooth(self.h['armpit']-.03*k, a[2]-.01*k, p[:, 2])
+            collar = np.zeros(len(p))
+            for name in cloth:
                 move = out[name]*lift*.85
                 out[name] = out[name]-move
-                out['clavicle_'+side] = out.get('clavicle_'+side, 0)+move
-            # Distance along the cloth from the armhole, negative on the trunk.
+                collar += move
+            # Distance along the cloth from the armhole, negative on the trunk. The
+            # bend spreads over more cloth under the arm than on top of the shoulder.
             t = graph_distance(p, s.edges(), s.rings['armhole_'+side])*np.where(on, 1, -1)
-            share = smooth(-.034*k, .060*k, t)
-            total = np.zeros(len(p))
-            for name in list(out):
-                if name.startswith(('spine', 'neck', 'pelvis')) or name == 'clavicle_'+side:
-                    total = total+out[name]
-                    out[name] = out[name]*np.maximum(0, 1-2*share)
+            top = unit(np.cross(unit(b-a), [0, sign, 0]))
+            under = smooth(.018*k, -.022*k, (p-a) @ (top*np.sign(top[2])))
+            low, high = lerp(-.034, -.060, under)*k, lerp(.060, .115, under)*k
+            share = smooth(0, 1, (t-low)/(high-low))
+            total = collar.copy()
+            for name in cloth:
+                total += out[name]
+                out[name] = out[name]*np.maximum(0, 1-2*share)
+            out['clavicle_'+side] = collar*np.maximum(0, 1-2*share)
             out['upperarm_half_'+side] = total*(1-abs(2*share-1))
             arm = total*np.maximum(0, 2*share-1)
-            bend = unit(unit(b-a)+unit(c-b))
-            elbow = smooth(-.030*k, .030*k, (p-b) @ bend)*on
-            wrist = .0*on
-            out['upperarm_'+side] = arm*(1-elbow)
-            out['lowerarm_'+side] = arm*elbow*(1-wrist)
+            elbow = smooth(-.030*k, .030*k, (p-b) @ unit(unit(b-a)+unit(c-b)))*on
+            out['upperarm_'+side], out['lowerarm_'+side] = arm*(1-elbow), arm*elbow
         return out
 
-    def leg_weights(self, s):
-        p = np.array(s.p)
+    def leg_weights(self, p):
         k = self.size
         out = {'pelvis': np.ones(len(p))}
         waist = smooth(self.j['spine_01'][2]-.01*k, self.j['spine_01'][2]+.05*k, p[:, 2])
@@ -390,15 +532,11 @@ class Tailor:
         return out
 
     def foot_weights(self, side):
-        surface_p = None
-
-        def make(p):
+        def share(p):
             ankle, ball = self.j['foot_'+side], self.j['ball_'+side]
-            forward = unit((ball-ankle)*[1, 1, 0])
-            toe = smooth(-.012*self.size, .022*self.size, (p-ball) @ forward)
-            leg = 0*toe
-            return {'foot_'+side: (1-toe)*(1-leg), 'ball_'+side: toe*(1-leg), 'calf_'+side: leg}
-        return make
+            toe = smooth(-.012*self.size, .022*self.size, (p-ball) @ unit((ball-ankle)*[1, 1, 0]))
+            return {'foot_'+side: 1-toe, 'ball_'+side: toe}
+        return share
 
     def make(self, outfit):
         self.parts = []

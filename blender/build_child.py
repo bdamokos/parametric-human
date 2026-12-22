@@ -169,6 +169,7 @@ def build(age, out, *, assets, quality, outfits):
         mesh.bind(obj, ctx.armature)
     if quality != 'low':
         ctx.objects.extend(features.build(ctx, assets, quality))
+        face.soften(ctx.objects)
     ctx.objects.extend(oral.build(ctx, quality))
     mouth = oral.metadata(ctx)
     shrink(ctx, source.shrink)

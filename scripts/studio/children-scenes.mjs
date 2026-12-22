@@ -12,7 +12,14 @@ const ten = { base: '10', skinHex: '#8d5b41', hair: { id: 'twin_braids', color: 
 const portrait = (person, more = {}) => ({ people: [{ ...person, pose: stand(0) }], centre: ([f]) => eyes(f).add(new Vector3(0, -.03, -.03)),
   height: .36, width: 700, pixels: 800, el: 0, az: 18, ...more });
 
+const lineup = base => ({ people: ['sweatshirt', 'hoodie', 'dress', 'jacket'].map((outfit, i) => ({ base, outfit,
+  skinHex: ['#cf9d7e', '#6f4733', '#e2b899', '#b07c58'][i], hair: [{ id: 'textured_crop', color: '#6b4a32' }, { id: 'afro', color: '#1f1613' },
+    { id: 'bob', color: '#b98b55' }, { id: 'side_part', color: '#241a16' }][i], pose: stand((i - 1.5) * .62) })),
+centre: [0, .7, 0], height: 1.6, width: 2000, pixels: 1200 });
+
 export const scenes = {
+  'outfits-7': lineup('7'),
+  'outfits-10': lineup('10'),
   'beside-adult': { people: [{ ...seven, pose: stand(-.60) }, { ...adult, pose: stand(0) }, { ...ten, pose: stand(.64) }],
     centre: [0, .86, 0], height: 1.95, width: 1300, pixels: 1300 },
   'face-7': portrait(seven),
