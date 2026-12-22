@@ -4,6 +4,7 @@
 import { Matrix4, Vector3 } from 'three';
 import { contactSurfaces } from '../shared/cloth.mjs';
 import { onFingertip, split } from '../shared/fingertips.mjs';
+import { nearestHand, restingAngles } from '../shared/hand-library.mjs';
 import { DIGITS, FINGERS, fleshRise, handModel, knuckleRise } from '../shared/hand-model.mjs';
 
 const PALM = DIGITS.length;
@@ -36,23 +37,34 @@ export function handSkin(skeleton, side) {
 // It says nothing about two digits running into each other.
 const web = .016;
 function kindred(count, faces, rest) {
-  const next = Array.from({ length: count }, () => new Map()), kin = new Uint8Array(count * count);
-  for (const f of faces) for (const a of f) for (const b of f) if (a !== b)
-    next[a].set(b, Math.hypot(rest[3 * a] - rest[3 * b], rest[3 * a + 1] - rest[3 * b + 1], rest[3 * a + 2] - rest[3 * b + 2]));
-  const way = new Float64Array(count);
+  const next = Array.from({ length: count }, () => []), kin = new Uint8Array(count * count);
+  for (const f of faces) for (const a of f) for (const b of f) if (a !== b && !next[a].includes(b)) next[a].push(b);
+  const steps = next.map((list, a) => Float64Array.from(list, b => Math.hypot(rest[3 * a] - rest[3 * b], rest[3 * a + 1] - rest[3 * b + 1], rest[3 * a + 2] - rest[3 * b + 2])));
+  const way = new Float64Array(count).fill(Infinity), queue = new Int32Array(count), waiting = new Uint8Array(count);
   for (let i = 0; i < count; i++) {
-    way.fill(Infinity);
+    const near = [i];
+    let first = 0, length = 1;
     way[i] = 0;
-    let front = [i];
-    while (front.length) {
-      const reached = new Set();
-      for (const a of front) for (const [b, d] of next[a]) if (way[a] + d < Math.min(web, way[b])) {
-        way[b] = way[a] + d;
-        reached.add(b);
+    queue[0] = i;
+    while (length) {
+      const a = queue[first], list = next[a], step = steps[a];
+      first = (first + 1) % count;
+      length--;
+      waiting[a] = 0;
+      for (let k = 0; k < list.length; k++) {
+        const b = list[k], d = way[a] + step[k];
+        if (d >= web || d >= way[b]) continue;
+        if (way[b] === Infinity) near.push(b);
+        way[b] = d;
+        if (waiting[b]) continue;
+        waiting[b] = 1;
+        queue[(first + length++) % count] = b;
       }
-      front = [...reached];
     }
-    for (let j = 0; j < count; j++) if (way[j] < web) kin[i * count + j] = 1;
+    for (const j of near) {
+      kin[i * count + j] = 1;
+      way[j] = Infinity;
+    }
   }
   return kin;
 }
@@ -788,3 +800,23 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
   poseSkin(skin, values);
   return values;
 }
+
+// Stored angles suit the body they were found on. The fingers of a body with
+// other proportions or more flesh move apart until its own skin has room, and
+// the pads of `goals` meet again.
+const fits = new WeakMap(), alike = .0005;
+export function fitDigits(model, name, values, goals = []) {
+  if (!(nearestHand(model, () => true)?.difference > alike)) return values;
+  if (!fits.has(model)) fits.set(model, new Map());
+  const own = fits.get(model), known = own.get(name);
+  if (known?.from.every((value, i) => value === values[i])) return known.to;
+  const skin = handSkin(model.skeleton, model.side), to = Float64Array.from(values);
+  if (skin?.members.every(list => list.length) && (goals.length || overlap(skin, values).digits > allowed.digits)) {
+    relax(skin, to, values, goals.map(goal => ({ ...goal })), { steps: 20, loose: goals.length ? 1.8 : 1 });
+  }
+  own.set(name, { from: Float64Array.from(values), to });
+  return to;
+}
+
+// The hanging hand of one figure.
+export const restingHand = model => fitDigits(model, 'relaxed', restingAngles(model));

@@ -2,9 +2,9 @@
 // all angles in radians. Only local bone rotations are written. See docs/solvers.md.
 import { Matrix4, Quaternion, Vector3, MathUtils } from 'three';
 
-import { HANDSHAPES, known, makeRoom, preparedHandshape, restingAngles } from '../shared/hand-library.mjs';
+import { HANDSHAPES, known, makeRoom, preparedHandshape } from '../shared/hand-library.mjs';
 import { DIGITS, anglesOf, handModel, syncHelpers } from '../shared/hand-model.mjs';
-import { handSkin, relax } from './hand-contact.mjs';
+import { fitDigits, handSkin, relax, restingHand } from './hand-contact.mjs';
 import { preparedWrap } from './handshapes.mjs';
 import { partDistance } from './part-distance.mjs';
 import { directionAt, pointAt } from './rigid-motion.mjs';
@@ -512,9 +512,9 @@ function poseDigits(arm, grasp) {
   if (type === 'pinch') values = pinch(model);
   else if (type === 'cylinder') {
     const radius = grasp.radius / v().setFromMatrixScale(arm.hand.matrixWorld).x;
-    values = makeRoom(model, preparedWrap(model, radius) ?? wrapped(model, radius));
+    values = fitDigits(model, 'cylinder', makeRoom(model, preparedWrap(model, radius) ?? wrapped(model, radius)));
   }
-  else if (type === 'relaxed') values = restingAngles(model);
+  else if (type === 'relaxed') values = restingHand(model);
   else values = anglesOf(model, known(model, presets[type].angles));
   model.apply(values.map((value, i) => MathUtils.lerp(model.rest[i], value, strength)));
   return driven(model);
@@ -524,7 +524,7 @@ const driven = model => model.hinges.filter(h => /_0[123]$/.test(h.name)).length
 
 // The index finger stays on the thumb and the others make room for rings.
 function pinch(model) {
-  return makeRoom(model, preparedHandshape(model, 'pad_pinch')?.values ?? anglesOf(model, known(model, HANDSHAPES.pad_pinch.angles)), 0);
+  return fitDigits(model, 'pinch', makeRoom(model, preparedHandshape(model, 'pad_pinch')?.values ?? anglesOf(model, known(model, HANDSHAPES.pad_pinch.angles)), 0), HANDSHAPES.pad_pinch.contacts);
 }
 
 // Chord lengths set the turning angle around the object plus a pad.

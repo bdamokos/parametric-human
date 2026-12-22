@@ -1,6 +1,7 @@
 // Seekable chair transfers. Time in seconds, positions in world metres.
 // The foot midpoint and heading are shared by both ends of the motion.
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { handModel } from '../shared/hand-model.mjs';
 import { hang, solveArmClearance } from '../shared/arm-clearance.mjs';
 import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
 import { X, Y, Z, sides, rotation, face, rigFor, setWorld, poseLeg } from './locomotion-rig.mjs';
@@ -133,6 +134,10 @@ function reach({ arm, shoulder, across, dir, a, b, free, forearm }, target, palm
 }
 
 const digits = ['thumb', 'index', 'middle', 'ring', 'pinky'];
+// How far the fingers fan out on a support, in radians towards the little
+// finger, so that each lies beside the next. On the way from one hold to
+// another they open further, in degrees, because they bend at different rates.
+const fan = [0, -.055, -.015, .08, .14], parting = [0, 1.5, 1.5, -3, -4.5];
 
 // The palm and distal pads do not lie in a plane. Start with a relaxed
 // arch, then close each ray independently until the first skin contact.
@@ -147,7 +152,7 @@ function drapeFingers(skeleton, side, surface, rail, correct, length) {
   let palmGap;
   const close = () => solveFingerGrasp(skeleton, side, { type: 'opposed', directions: angles.flatMap((angle, i) => [0, 1, 2].map(j => {
     const flex = (j ? angle : Math.min(angle, rests[i])) + (i ? [0, 16, 24][j] : [-4, 8, 18][j]) * degree + (j === 2 ? tips[i] : 0);
-    const spread = dir * (i ? (i - 2) * .045 : -[.56, .28, .08][j]);
+    const spread = dir * (i ? fan[i] : -[.56, .28, .08][j]);
     return [Math.sin(spread) * Math.cos(flex), -Math.sin(flex), Math.cos(spread) * Math.cos(flex)];
   })) });
   for (let k = 0; k < 12; k++) {
@@ -263,7 +268,16 @@ function supportHand(skeleton, rig, side, plan, motion, body) {
   const joints = [];
   arm.hand.b.traverse(b => { if (b.isBone && b !== arm.hand.b) joints.push(b); });
   const capture = () => joints.map(b => b.quaternion.clone());
-  const blend = (from, weight) => joints.forEach((b, i) => b.quaternion.slerp(from[i], 1 - weight));
+  const model = handModel(skeleton, side);
+  const blend = (from, weight) => {
+    joints.forEach((b, i) => b.quaternion.slerp(from[i], 1 - weight));
+    const values = model.measure(), open = 4 * weight * (1 - weight) * degree;
+    digits.forEach((digit, i) => {
+      const spread = parting[i] && model.find[digit + '.spread'];
+      if (spread) values[spread.index] += open * parting[i];
+    });
+    model.apply(values);
+  };
   if (rest > 0 && rest < 1) {
     const held = capture(), end = support(true);
     start.position.lerp(end.position, rest);

@@ -483,7 +483,13 @@ export function installHandRelief(figure) {
   occlusion.occlude(material, 'vHandPart');
   const nails = figure.lod[0].find(mesh => mesh.name === 'LOD0_nails');
   if (nails) occlusion.occlude(nails.material);
-  material.userData.hands = { bend, height };
+  material.userData.hands = {
+    height,
+    get bend() {
+      read();
+      return bend;
+    },
+  };
   // Other parts of the skin may bring a height map of their own.
   const film = body.userData.film ??= {}, had = Object.getOwnPropertyDescriptor(film, 'displacement');
   let made;

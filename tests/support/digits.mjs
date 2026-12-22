@@ -1,6 +1,7 @@
 // How deep the digits of one hand run into each other, in metres, without an
-// upper limit. Every vertex beyond the first joint of one digit is measured
-// against the nearest skin of the others.
+// upper limit. Every vertex of one digit is measured against the nearest skin
+// of the others. Skin a short way apart over the surface is the web between
+// two fingers, which folds together.
 import { Vector3 } from 'three';
 import { DIGITS } from '../../src/shared/hand-model.mjs';
 import { handSkin, poseSkin } from '../../src/solvers/hand-contact.mjs';
@@ -46,7 +47,7 @@ function deepest(skeleton, side, points) {
     const own = faces.filter(f => f.every(i => region[i] === d));
     // Where the digit joins the palm its skin is open, and inside means nothing.
     const rim = new Set(members[d].filter(i => skin.fans[i].some(f => faces[f].some(j => region[j] !== d))));
-    for (const [name, p] of points(d, skin)) {
+    for (const [name, p, id] of points(d, skin)) {
       let best = Infinity, depth = 0;
       for (const f of own) {
         load(f);
@@ -54,7 +55,7 @@ function deepest(skeleton, side, points) {
         const distance = nearest(p).distanceTo(p);
         if (distance >= best) continue;
         best = distance;
-        const inside = f.some(j => rim.has(j)) ? 0 : Math.max(...f.map(j => ap.subVectors(q, p).dot(normals[j])));
+        const inside = f.some(j => rim.has(j) || id !== undefined && skin.kin[id * skin.count + j]) ? 0 : Math.max(...f.map(j => ap.subVectors(q, p).dot(normals[j])));
         depth = inside > 0 && f.every(j => ap.subVectors(q, p).dot(normals[j]) > 0) ? distance : 0;
       }
       if (depth > worst.depth) Object.assign(worst, { depth, pair: name + ' in ' + DIGITS[d] });
@@ -63,8 +64,8 @@ function deepest(skeleton, side, points) {
   return worst;
 }
 
-export const digitDepth = (skeleton, side) => deepest(skeleton, side, (d, { outer, posed }) =>
-  outer.flatMap((ids, e) => (e === d ? [] : ids.map(i => [DIGITS[e], new Vector3().fromArray(posed, 3 * i)]))));
+export const digitDepth = (skeleton, side) => deepest(skeleton, side, (d, { members, posed }) =>
+  members.slice(0, 5).flatMap((ids, e) => (e === d ? [] : ids.map(i => [DIGITS[e], new Vector3().fromArray(posed, 3 * i), i]))));
 
 // How deep a ring runs into the fingers beside the one that wears it.
 export function ringDepth(skeleton, side, digit, meshes) {

@@ -91,8 +91,8 @@ export function wearRing(skeleton, socket) {
 }
 
 // Room for the rings a figure wears, between fingers that lie closer. The
-// finger at `still` stays where it is.
-export function makeRoom(model, values, still = 1) {
+// fingers from `still` to `last` stay where they are.
+export function makeRoom(model, values, still = 1, last = still) {
   const rings = ringed.get(model.skeleton);
   if (!rings || !model.complete) return values;
   const spread = FINGERS.map(name => model.find[name + '.spread']), own = spread.map(a => values[a.index]);
@@ -101,7 +101,7 @@ export function makeRoom(model, values, still = 1) {
     return Math.max(own[i] - own[i + 1], rung ? beside[before] * Math.PI / 180 : 0);
   });
   for (let i = still - 1; i >= 0; i--) values[spread[i].index] = values[spread[i + 1].index] + room[i];
-  for (let i = still + 1; i < FINGERS.length; i++) values[spread[i].index] = values[spread[i - 1].index] - room[i - 1];
+  for (let i = last + 1; i < FINGERS.length; i++) values[spread[i].index] = values[spread[i - 1].index] - room[i - 1];
   return values;
 }
 

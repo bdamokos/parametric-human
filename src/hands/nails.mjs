@@ -133,10 +133,12 @@ function picture(width, height, paint, colour) {
 }
 
 // The living nail shows the bed through a clear plate: pale moon, pink body, a
-// deeper band where the plate lets go, and an ivory free edge.
+// deeper band where the plate lets go, and an ivory free edge. The moon is a
+// lighter shade of the bed under it, so it stays quiet on dark skin.
 function tones(skin, paint) {
   const bed = skin.clone().multiply(new Color(1.13, .87, .86)).lerp(new Color(.72, .36, .3), .14);
-  const moon = bed.clone().lerp(new Color(.86, .72, .66), .3), band = bed.clone().multiply(new Color(1.02, .86, .84));
+  const light = min(1, (.3 * bed.r + .6 * bed.g + .1 * bed.b) / .35);
+  const moon = bed.clone().lerp(new Color(.86, .72, .66), .04 + .26 * light), band = bed.clone().multiply(new Color(1.02, .86, .84));
   const free = skin.clone().lerp(new Color(.8, .7, .57), .5), fold = skin.clone().multiply(new Color(.62, .43, .4));
   return { bed, moon, band, free, fold, paint: paint && new Color(paint) };
 }

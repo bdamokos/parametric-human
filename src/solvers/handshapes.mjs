@@ -1,6 +1,6 @@
 // Fit a handshape to a figure's own hand. The skin decides where digits meet.
-import { HANDSHAPES, LETTERS, nearestHand, preparedHandshape } from '../shared/hand-library.mjs';
-import { handModel, anglesOf, namedAngles, DIGITS } from '../shared/hand-model.mjs';
+import { HANDSHAPES, LETTERS, makeRoom, nearestHand, preparedHandshape } from '../shared/hand-library.mjs';
+import { handModel, anglesOf, namedAngles, DIGITS, FINGERS } from '../shared/hand-model.mjs';
 import { handSkin, overlap, patch, patchNormal, patchPoint, poseSkin, relax } from './hand-contact.mjs';
 
 const DEG = Math.PI / 180;
@@ -24,6 +24,12 @@ export function preparedWrap(model, radius) {
   if (k < 0) k = wraps.length - 1;
   const b = wraps[k], a = wraps[Math.max(0, k - 1)], share = b === a ? 0 : Math.min(1, (r - a.radius) / (b.radius - a.radius));
   return Float64Array.from(a.angles, (value, i) => value + share * (b.angles[i] - value));
+}
+
+// Fingers that touch nothing give way to rings.
+function roomFor(model, values, wanted) {
+  const touching = FINGERS.flatMap((name, i) => wanted.some(({ a, b }) => a.startsWith(name) || b.startsWith(name)) ? [i] : []);
+  return touching.length ? makeRoom(model, values, touching[0], touching.at(-1)) : makeRoom(model, values);
 }
 
 // Close the hand round a bar that lies across the roots of the fingers, with
@@ -68,7 +74,8 @@ export function planHandshape(skeleton, side, shape, { tries = 1 } = {}) {
   if (!skin) return { model, values: wish, contacts: [], overlap: null };
   const stored = preparedHandshape(model, shape);
   if (stored?.difference < SAME) {
-    return { model, values: stored.values, ...report(skin, stored.values, wanted) };
+    const values = roomFor(model, stored.values, wanted);
+    return { model, values, ...report(skin, values, wanted) };
   }
   let best = null;
   for (const change of detours.slice(0, tries)) {
@@ -77,7 +84,9 @@ export function planHandshape(skeleton, side, shape, { tries = 1 } = {}) {
       const a = model.find['thumb.' + name];
       from[a.index] = Math.max(a.low, Math.min(a.high, wish[a.index] + by * DEG));
     }
-    const { values, goals } = close(skin, from, wanted, lead), plan = { model, values, ...report(skin, values, goals) };
+    const { values, goals } = close(skin, from, wanted, lead);
+    roomFor(model, values, wanted);
+    const plan = { model, values, ...report(skin, values, goals) };
     // Millimetres off the place, tens of degrees off the asked angles.
     let miss = 200 * Math.max(0, plan.overlap.digits - .00045) * 1e3 + 200 * Math.max(0, plan.overlap.palm - .0012) * 1e3;
     plan.contacts.forEach(({ distance, gap, facing }, i) => {
@@ -139,7 +148,7 @@ function close(skin, wish, wanted, lead) {
   });
   // Come in from above the place, then settle on it.
   if (goals.length) for (const [height, loose] of [[.022, 1.2], [.010, 1.5], [.002, 1.8]])
-    relax(skin, values, wish, goals.map(goal => ({ ...goal, gap: height })), { steps: 30, loose });
+    relax(skin, values, wish, goals.map(goal => ({ ...goal, gap: Math.max(height, goal.gap ?? 0) })), { steps: 30, loose });
   relax(skin, values, wish, goals, { steps: 40, loose: goals.length ? 1.8 : 1 });
   return { values, goals };
 }

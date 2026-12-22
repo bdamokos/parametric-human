@@ -3,12 +3,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Vector3 } from 'three';
+import { PerspectiveCamera, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { solveHandshape } from 'parametric-human/solvers';
+import { createPhone } from 'parametric-human/props/phones';
+import { createPhoneInteraction, evaluateSitToStandPose, planHandTransition, planSitToStand, solveFingerGrasp, solveHandshape } from 'parametric-human/solvers';
 import { nailOptions } from '../src/hands/nails.mjs';
 import { handSurface, nailBeds } from '../src/hands/landmarks.mjs';
+import { handSkin, patch, patchPoint } from '../src/solvers/hand-contact.mjs';
+import { digitDepth } from './support/digits.mjs';
 
 const skinOf = human => human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
 const nailsOf = human => human.lod[0].find(mesh => mesh.name === 'LOD0_nails');
@@ -139,6 +142,64 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     for (let i = 0; i < flat.width * flat.height; i++) change[i % flat.width < flat.height ? 0 : 1] += Math.abs(bent.data[4 * i] - flat.data[4 * i]);
     assert.ok(change[0] > .1 * flat.sum[0], `the bent hand changes by ${(100 * change[0] / flat.sum[0]).toFixed(1)} %`);
     assert.equal(change[1], 0, 'the other hand keeps its relief');
+  });
+
+  // Catches folds that are read when a pose is set, but not when a solver bends
+  // the fingers after it.
+  test(file + ' draws the folds that every solver leaves and seats the hands with room between the fingers', async t => {
+    const human = assembleHuman(await loadHuman(join(folder, file)));
+    t.after(() => human.dispose());
+    const { material } = skinOf(human), made = { uniforms: {}, vertexShader: '', fragmentShader: '' }, camera = new PerspectiveCamera();
+    material.onBeforeCompile(made);
+    const drawn = () => {
+      material.onBeforeRender(null, null, camera);
+      return made.uniforms.handBend.value.slice();
+    };
+    const { skeleton } = human, phone = createPhone('smartphone_pro'), change = planHandTransition(skeleton, 'left', 'fist', 'relaxed');
+    t.after(() => phone.dispose());
+    human.setPose({});
+    const rest = drawn(), far = (a, b) => Math.max(...a.map((x, i) => Math.abs(x - b[i])));
+    for (const [name, bend] of Object.entries({
+      handshape: () => solveHandshape(skeleton, 'left', 'fist'),
+      grasp: () => solveFingerGrasp(skeleton, 'left', { type: 'cylinder', radius: .015 }),
+      transition: () => change.apply(.2),
+      phone: () => createPhoneInteraction(human, phone).sample(0, { mode: 'type', method: 'one_finger_index', hand: 'left' }),
+    })) {
+      human.setPose({});
+      assert.ok(far(drawn(), rest) < 1e-6, 'the rest pose has its own folds');
+      bend();
+      assert.ok(far(drawn(), rest) > .3, name + ' leaves the folds of straight fingers');
+      assert.deepEqual(material.userData.hands.bend.slice(), drawn());
+    }
+    // Catches fingers that lean on each other where a thigh or an armrest bends
+    // one more than the next, and on the way from one to the other.
+    for (const [assistance, times] of [['unassisted', [0, .24, .3, .36]], ['armrest_push', [.12, .24, .54, .6]]]) {
+      const plan = planSitToStand({ skeleton: skeleton, duration: 1, seatHeight: .455, assistance });
+      for (const time of times) {
+        evaluateSitToStandPose(human.skeleton, plan, time);
+        human.root.updateMatrixWorld(true);
+        const { depth, pair } = digitDepth(human.skeleton, 'left');
+        assert.ok(depth < .0005, `${assistance} at ${time}: ${pair} by ${(1e3 * depth).toFixed(2)} mm`);
+      }
+    }
+  });
+
+  // Catches a hand that hangs in the angles found on another body.
+  test(file + ' keeps the fingers of other bodies apart', async t => {
+    const base = await loadHuman(join(folder, file));
+    for (const recipe of [{ morphs: { weight: -1 } }, { build: 'soft' }]) {
+      const human = assembleHuman(base, recipe);
+      t.after(() => human.dispose());
+      for (const grasp of [null, { type: 'cylinder', radius: .0125 }, 'pinch']) {
+        if (grasp) solveFingerGrasp(human.skeleton, 'left', grasp);
+        human.root.updateMatrixWorld(true);
+        const { depth, pair } = digitDepth(human.skeleton, 'left');
+        assert.ok(depth < .0005, `${JSON.stringify(recipe)} ${grasp?.type ?? grasp}: ${pair} by ${(1e3 * depth).toFixed(2)} mm`);
+      }
+      const skin = handSkin(human.skeleton, 'left');
+      const gap = patchPoint(skin, patch(skin, 'thumb.distal.pad')).distanceTo(patchPoint(skin, patch(skin, 'index.distal.pad')));
+      assert.ok(gap < .0015, `${JSON.stringify(recipe)} pinches ${(1e3 * gap).toFixed(1)} mm open`);
+    }
   });
 
   test(file + ' raises the knuckles of a fist', async t => {
