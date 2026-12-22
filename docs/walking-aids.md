@@ -54,7 +54,7 @@ For a rollator, which rolls along, use [`planPush`](pushing.md).
 - `hand`: the hand that holds a single stick. The default is the side of the stronger leg.
 - `route`: points on the floor as `[x, z]`. Corners are rounded to `turnRadius`, 0.7 m by default.
 - `pace`: 1 is the usual speed of the gait.
-- `ground`: a height function `(x, z) => y`, such as [`groundSlope`](walking.md). Soles and tips lie on it. On a ramp crutch and walker steps get shorter and the trunk leans with the slope.
+- `ground`: a height function `(x, z) => y`, such as `groundSlope({ pitch: 5 })` from the same entry. Soles and tips lie on it. On a ramp crutch and walker steps get shorter and the trunk leans with the slope.
 - `person`: `{ mass, strength }`.
 
 `evaluateAided` poses the figure and returns:
