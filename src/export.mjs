@@ -309,13 +309,26 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     return materials.push(material) - 1;
   }
 
+  // The faces of `index` whose corners are drawn.
+  function shownFaces({ array }, triangles) {
+    const drawn = new Set(triangles), out = [];
+    for (let k = 0; k < array.length; k += 3) {
+      const face = array.slice(k, k + 3);
+      if (face.every(i => drawn.has(i))) out.push(...face);
+    }
+    return out;
+  }
+
   function describePart(mesh, material, triangles, film, name, first) {
     const { geometry: g, matrixWorld } = mesh, { attributes } = g;
     if (!triangles.length) return;
     const place = matrixWorld.clone(), flipped = (place.determinant() < 0) !== (material.side === BackSide);
     const normals = attributes.normal ? floats(attributes.normal) : geometryNormals(floats(attributes.position), triangles);
     const surface = posed(mesh, normals, place);
-    const index = Uint32Array.from(triangles);
+    // The corners added for WebGL lie on straight chords. Offline the skin is
+    // rounded from the corners it was modelled with. What clothes hide stays out.
+    const { sourceIndex, sourceVertexCount } = g.userData, modelled = detailed && sourceIndex && sourceVertexCount;
+    const index = Uint32Array.from(modelled ? shownFaces(sourceIndex, triangles) : triangles);
     if (flipped) for (let k = 0; k < index.length; k += 3) [index[k + 1], index[k + 2]] = [index[k + 2], index[k + 1]];
     const part = { name, material: describeMaterial(material, film?.surface), index, position: surface.position, normal: surface.normal };
     if (material.side === BackSide) part.normal.forEach((v, i, a) => { a[i] = -v; });
@@ -339,6 +352,12 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     if (strands && first && film?.strands) {
       const sets = typeof film.strands === 'function' ? film.strands(human) : film.strands;
       if (sets) part.strands = [sets].flat().map(set => strandSet(mesh, set, surface, triangles));
+    }
+    if (modelled) {
+      const cut = values => values.subarray(0, modelled * values.length / attributes.position.count);
+      for (const key of ['position', 'normal', 'rest']) part[key] = cut(part[key]);
+      for (const key in part.uv) part.uv[key] = cut(part.uv[key]);
+      for (const entry of [part.color, ...Object.values(part.attributes)]) if (entry) entry.data = cut(entry.data);
     }
     if (!mesh.isInstancedMesh) return meshes.push(part);
     const own = new Matrix4(), turn = new Matrix3(), v = new Vector3(), tint = new Color();

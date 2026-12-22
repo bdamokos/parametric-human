@@ -14,10 +14,10 @@ const pose = { joints: { shoulder_l: { abduct: 50 }, elbow_l: { flex: 70 }, hip_
 // A mesh with several materials comes in parts that share its vertices.
 const find = (description, name) => description.meshes.find(m => m.name === name || m.name === name + '/0');
 
-function farthest(mesh, described) {
+function farthest(mesh, described, count = mesh.geometry.attributes.position.count) {
   const v = new Vector3(), w = new Vector3();
   let most = 0;
-  for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+  for (let i = 0; i < count; i++) {
     mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
     most = Math.max(most, v.distanceTo(w.fromArray(described.position, 3 * i)));
   }
@@ -177,7 +177,7 @@ test('the frames of an animation share all that stays the same', async () => {
 
 const bases = process.env.HUMAN_BASES;
 test('a dressed figure on a real base comes through whole', { skip: !bases && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
-  const human = assembleHuman(await loadHuman(join(bases, 'female_base.glb')), { hair: { id: 'long_waves' }, wardrobe: ['blazer', 'oxford_shirt', 'jeans'], accessories: ['watch'] });
+  const human = assembleHuman(await loadHuman(join(bases, 'female_base.glb')), { level: 'live', hair: { id: 'long_waves' }, wardrobe: ['blazer', 'oxford_shirt', 'jeans'], accessories: ['watch'] });
   human.setPose({ ...pose, surfaceY: 0 });
   const description = describeFigure(human), roles = new Set(description.materials.map(m => m.role));
   assert.deepEqual(description.skipped, []);
@@ -187,8 +187,13 @@ test('a dressed figure on a real base comes through whole', { skip: !bases && 's
   human.root.traverseVisible(m => {
     if (!m.isSkinnedMesh || m.userData.film?.hidden) return;
     // Garments have no names of their own.
-    const same = description.meshes.filter(d => d.position.length === 3 * m.geometry.attributes.position.count);
-    assert.ok(same.some(d => farthest(m, d) < 1e-5), m.name || m.material.name);
+    const count = m.geometry.userData.sourceVertexCount ?? m.geometry.attributes.position.count, same = description.meshes.filter(d => d.position.length === 3 * count);
+    assert.ok(same.some(d => farthest(m, d, count) < 1e-5), m.name || m.material.name);
   });
+  // Skin goes out as it was modelled, without the corners added for WebGL.
+  const skin = human.lod[0].find(m => m.material.name === 'Human_skin').geometry, sent = description.meshes.find(m => description.materials[m.material].role === 'skin');
+  assert.ok(skin.attributes.position.count > skin.userData.sourceVertexCount, 'the test needs a rounded head');
+  assert.equal(sent.index.length, skin.userData.sourceIndex.count);
+  assert.ok(sent.index.every(i => i < skin.userData.sourceVertexCount));
   for (const m of description.meshes) for (const values of [m.position, m.normal]) assert.ok(values.every(Number.isFinite), m.name);
 });

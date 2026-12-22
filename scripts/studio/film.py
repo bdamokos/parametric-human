@@ -629,7 +629,7 @@ class Surface(Graph):
         cells = self.node('TexVoronoi', {'Vector': at, 'Scale': 1500, 'Randomness': 1}, feature='DISTANCE_TO_EDGE').outputs['Distance']
         open_, height = self.ramp(self.noise(at, 60, 1), .35, .65, .35, 1), None
         pit = self.math('MULTIPLY', self.ramp(pores, .04, .36, -1, 0), self.math('MULTIPLY', open_, zone[0]) if zone else open_)
-        for value, size in ((pit, .00011), (self.ramp(cells, 0, .16, -1, 0), .000022), (self.noise(at, 420, 3, .6), .00003)):
+        for value, size in ((pit, .00011), (self.ramp(cells, 0, .3, -1, 0), .000014), (self.noise(at, 420, 3, .6), .00003)):
             part = self.math('MULTIPLY', value, size)
             height = part if height is None else self.math('ADD', height, part)
         self.heights.append(height)
@@ -851,7 +851,7 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
         folded = solid and bent(shape)
         if folded:
             true_normals(shape, even=role != 'skin')
-        if level['relief'] != 'map' and (role == 'skin' or folded and spec['name'] not in under):
+        if role == 'skin' or level['relief'] != 'map' and folded and spec['name'] not in under:
             # A body exported smooth needs less, and so does cloth.
             rounded(shape, 2 if role == 'skin' and len(shape['faces']) < 40000 else 1)
             if role == 'skin':

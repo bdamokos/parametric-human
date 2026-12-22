@@ -12,7 +12,7 @@ import { describeFigure } from 'parametric-human/export';
 import { loadHuman, writeFigure } from 'parametric-human/node';
 
 const human = assembleHuman(await loadHuman('build/female_base.glb'), {
-  level: { name: 'film', body: 'full' },
+  level: 'film',
   skinHex: '#8e6650',
   hair: { id: 'long_waves', color: '#2a1a14' },
   wardrobe: ['blazer', 'oxford_shirt', 'wide_leg_trousers', 'penny_loafer'],
@@ -21,7 +21,7 @@ human.setPose({ surfaceY: 0, joints: { head: { yaw: 9 } } });
 writeFigure('figures/ada', describeFigure(human));
 ```
 
-The `film` [level](levels.md) adds separate lashes and brow hairs. The renderer rounds the body itself and does that best from the original mesh, which is what `body: 'full'` keeps.
+The `film` [level](levels.md) adds separate lashes and brow hairs. The skin goes out as it was modelled, and the renderer rounds it.
 
 ## Render it
 
