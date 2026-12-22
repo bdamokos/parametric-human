@@ -1,0 +1,101 @@
+// Takes a thing on wheels up a kerb: roll up to it, tip the casters clear, walk
+// on, let them down and bring the big wheels up. A heavy thing takes a foot on
+// the lever to tip it, a light one only the hands.
+// Metres, newtons, seconds, radians. Method and sources: docs/pushing.md.
+import { Vector3 } from 'three';
+import { readThing } from '../shared/wheeled.mjs';
+import { clamp, degree, smooth } from './footstep-plan.mjs';
+import { measureLegLength } from './footstep-pose.mjs';
+import { poseLeg, rigFor, sides } from './locomotion-rig.mjs';
+import { centreOfMass, gravity, readPusher } from './push-force.mjs';
+import { planPush } from './push-plan.mjs';
+
+const FOOT = { lift: .15, on: .8, press: .85, tipped: 1.75, off: 1.95, down: 2.55, end: 2.7 };
+// The 23 kg that the NIOSH lifting equation allows in the best posture.
+const LIFT = 23 * gravity;
+
+// Forces in the two moments that decide it: tipping, and lifting the big
+// wheels up with the casters already on the kerb. Quasi-static, so a run-up
+// makes it easier. Margins as in `assessPush`.
+export function assessKerb({ thing: given, load, height = .1, legLength = .82, pusher: person }) {
+  const thing = readThing(given), pusher = readPusher(legLength, person), { fixed, casters, handles, lever } = thing;
+  if (!casters || !lever) throw RangeError('This thing has no casters or no lever to tip it with');
+  if (!(height > 0 && height < .9 * fixed.r)) throw RangeError('Expected a kerb lower than the axle');
+  load ??= thing.payload;
+  const weight = (thing.mass + load) * gravity, com = centreOfMass(thing, load), base = casters.z - fixed.z;
+  const moment = weight * (com[2] - fixed.z), arm = Math.hypot(handles.y - fixed.r, handles.z - fixed.z), step = fixed.z - lever.z;
+  // A light thing tips by the hands alone. For more, the foot can put about
+  // half the body weight on the lever.
+  const foot = moment / arm < .15 * pusher.weight * pusher.strength ? 0 : Math.min(.5 * pusher.weight, moment / step), pull = Math.max(0, moment - foot * step) / arm;
+  const front = casters.z - casters.trail, lift = weight * (front - com[2]) / (front - handles.z);
+  return { tip: Math.asin(clamp((height + .03) / base, 0, .5)) / degree, moment, foot, pull, lift,
+    margins: { pull: 1 - pull / (.35 * pusher.weight * pusher.strength), lift: 1 - lift / (LIFT * pusher.strength) } };
+}
+
+const at = (list, d) => ({ x: list[0][0] + d * list.dir[0], z: list[0][1] + d * list.dir[1] });
+
+// `kerb` is { height, distance }: how high, and how far from the start of the
+// fixed axle along a straight route. Reads like any other push plan.
+export function planKerb({ skeleton, thing: given, load, start = [0, 0], yaw = 0, kerb: { height = .1, distance = 2.5 } = {}, beyond = 2.5,
+  foot = 'right', pusher, hands, ...rest }) {
+  const thing = readThing(given), { fixed, casters, seat } = thing, need = assessKerb({ thing, load, height, legLength: measureLegLength(skeleton), pusher });
+  if (hands && hands !== 'both') throw RangeError('Tipping up a kerb takes both hands');
+  if (!sides.includes(foot)) throw RangeError('Expected foot left or right');
+  const route = Object.assign([start], { dir: [-Math.sin(yaw), Math.cos(yaw)] });
+  const ground = (x, z) => (x - start[0]) * route.dir[0] + (z - start[1]) * route.dir[1] >= distance ? height : 0;
+  // Stop with the casters, or the feet of the passenger, just short of it.
+  const nose = Math.max(casters.z - casters.trail + casters.r, seat && !seat.facing && load > 0 && seat.feet[1] < height + .03 ? seat.feet[2] + .17 : 0);
+  const stop = distance - (nose - fixed.z) - .05, hold = need.tip * degree;
+  if (!(stop > .6)) throw RangeError('Start further from the kerb: the thing needs ' + (distance - stop + .6).toFixed(2) + ' m');
+  // Casters come down once they are over the top.
+  const over = distance - (casters.z - casters.trail - fixed.z) + .05 - stop;
+  const tip = s => hold * (1 - smooth((s - over) / .16)), common = { skeleton, thing, load, pusher, ground, ...rest };
+  const point = d => { const p = at(route, d); return [p.x, p.z]; };
+  const up = distance - stop, approach = planPush({ ...common, route: [point(0), point(stop)] });
+  const climb = planPush({ ...common, route: [point(stop), point(distance + beyond)], tip, carry: .1,
+    slow: s => s < up + .05 ? .34 : Infinity, apart: s => .13 * (smooth(s / .3) - smooth((s - up - .5) / .5)) });
+  const begin = approach.duration + .3, again = begin + FOOT.end;
+  const crossing = s => { let t = 0; while (t < climb.duration && climb.read.position(t) < s) t += .02; return again + t; };
+  return { ...climb, parts: [approach, climb], begin, again, foot, hold, need, ground, length: stop, duration: again + climb.duration,
+    // What the passenger sees coming, for `rideAlong`.
+    brace: [begin + FOOT.press, crossing(over + .1), crossing(distance - stop - Math.sqrt(2 * fixed.r * height - height * height))] };
+}
+
+// Which part of the plan runs at time t, and how far the tipping has come.
+export function kerbMoment(plan, t) {
+  const { parts: [approach, climb], begin, again, hold, length } = plan;
+  if (t >= again) return { part: climb, time: t - again, from: length };
+  if (t <= begin) return { part: approach, time: t, from: 0 };
+  const u = t - begin;
+  return { part: approach, time: begin, from: 0, foot: u, tip: hold * smooth((u - FOOT.press) / (FOOT.tipped - FOOT.press)) };
+}
+
+// Pull of the hands while the foot is on the lever.
+export const tippingPull = (plan, u) => -plan.need.pull * smooth((u - FOOT.press + .15) / .3) * (1 - smooth((u - FOOT.tipped + .35) / .5));
+
+// Puts one foot on the lever, over the weight of the other leg, if it takes one.
+export function pressLever(skeleton, plan, body, object, u) {
+  if (!plan.need.foot) return;
+  const rig = rigFor(skeleton), leg = rig[plan.foot], foot = body.feet[plan.foot], stand = body.feet[plan.foot === 'left' ? 'right' : 'left'];
+  const { lever } = plan.thing, k = plan.foot === 'left' ? 1 : -1, reach = leg.ball.z;
+  const on = smooth((u - FOOT.lift) / (FOOT.on - FOOT.lift)) * (1 - smooth((u - FOOT.off) / (FOOT.down - FOOT.off)));
+  const weight = smooth(u / .5) * (1 - smooth((u - FOOT.down + .15) / .3)), press = smooth((u - FOOT.press) / .3) * (1 - smooth((u - FOOT.tipped) / .2));
+  const target = new Vector3(k * lever.x, lever.y, lever.z).applyQuaternion(object.quaternion).add(object.position);
+  // The ball of the foot on the end of the tube.
+  const back = new Vector3(Math.sin(body.yaw), 0, -Math.cos(body.yaw));
+  target.addScaledVector(back, reach).y += leg.height + .014;
+  foot.ankle.lerp(target, on).y += .06 * Math.sin(Math.PI * on);
+  foot.pitch = foot.pitch * (1 - on) - .30 * Math.sin(Math.PI * on) + .06 * on - .1 * press;
+  foot.toeBend = 0;
+  const shift = stand.ankle.clone().sub(body.pelvis).setY(0).multiplyScalar(.5 * weight);
+  shift.addScaledVector(back, .02 * press).y = -.012 * weight;
+  body.pelvis.add(shift);
+  const pelvis = rig.pelvis.b;
+  pelvis.position.copy(pelvis.parent.worldToLocal(body.pelvis.clone()));
+  pelvis.updateWorldMatrix(true, true);
+  for (const side of sides) {
+    rig[side].hip.b.getWorldPosition(body.feet[side].hip);
+    poseLeg(rig[side], body.feet[side], body.yaw);
+  }
+  foot.planted = on < .02;
+}

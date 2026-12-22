@@ -604,7 +604,22 @@ export default {
       "createChannelMixer",
       "channelMask",
       "composeChannels",
-      "createEmotionTimeline"
+      "createEmotionTimeline",
+      "planPush",
+      "planKerb",
+      "evaluatePush",
+      "samplePushedThing",
+      "chestTarget",
+      "assessPush",
+      "assessKerb",
+      "attendantPush",
+      "assessCorner",
+      "fitRider",
+      "planRide",
+      "rideAlong",
+      "rideMotion",
+      "ridePose",
+      "carryRider"
     ],
     "./node": [
       "parseGLB",
@@ -626,6 +641,11 @@ export default {
     "./props/phones": [
       "PHONE_MODELS",
       "createPhone"
+    ],
+    "./props/wheeled": [
+      "readThing",
+      "wheeledThings",
+      "createWheeledThing"
     ],
     "./solvers/sit-to-stand": [
       "planSitToStand",
