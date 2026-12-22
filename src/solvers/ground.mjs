@@ -9,7 +9,8 @@ const read = (value, x, z) => typeof value === 'function' ? value(x, z) : value;
 
 // `ground` is a height callback (x, z) => metres, or { height, normal, sink,
 // friction } with a callback or a constant for each. `height` may also return
-// all four in one object.
+// all four in one object. Feet rest on the heights. A `normal` of your own says
+// how steep the surface is for the grip, where the heights are too coarse.
 export function readGround(ground) {
   if (ground === undefined || ground === null) return null;
   if (ground.isGround) return ground;
@@ -25,6 +26,7 @@ export function readGround(ground) {
     const sink = read(all.sink, x, z) ?? 0, friction = read(all.friction, x, z) ?? .8;
     if (!(sink >= 0 && sink <= .4) || !(friction > 0)) throw RangeError('Expected sink from 0 to 0.4 m and positive friction');
     let n = read(all.normal, x, z);
+    const given = !!n;
     if (n) n = Array.isArray(n) ? n : [n.x, n.y, n.z];
     else {
       const e = .02;
@@ -32,7 +34,7 @@ export function readGround(ground) {
     }
     const length = Math.hypot(...n);
     if (!(n[1] > 0 && Number.isFinite(length))) throw RangeError('Expected a ground normal that points up');
-    return { height: height(x, z), normal: n.map(v => v / length), sink, friction };
+    return { height: height(x, z), normal: n.map(v => v / length), steep: given ? Math.hypot(n[0], n[2]) / n[1] : null, sink, friction };
   } };
 }
 
@@ -174,5 +176,5 @@ export function restSole(sole, ground, x, z, yaw, { grow = 0, limit = LIMIT } = 
     front = Math.max(front, q.v);
   }
   const under = ground.at(x - load * s, z + load * c);
-  return { height, across: a, along: b, support: count ? near / count : 0, held, back, front, sink: under.sink, friction: under.friction, normal: under.normal };
+  return { height, across: a, along: b, support: count ? near / count : 0, held, back, front, sink: under.sink, friction: under.friction, steep: under.steep ?? Math.hypot(a, b), normal: under.steep === null ? null : under.normal };
 }

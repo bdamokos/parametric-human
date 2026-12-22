@@ -80,7 +80,7 @@ export function assessRoute(skeleton, plan, { load = 0, mass = 70, references } 
         bend = Math.max(bend, foot.kneeFlex / degree);
         lean = Math.max(lean, Math.atan2(ahead(foot.knee) - ahead(foot.ankle), foot.knee.y - foot.ankle.y) / degree + (foot.pitch + Math.atan(rest?.along ?? 0)) / degree);
         if (rest && !away.planted) {
-          const normal = push.dot(foot.normal);
+          const normal = push.dot(rest.normal ? w.fromArray(rest.normal) : foot.normal);
           slide = Math.max(slide, Math.sqrt(Math.max(0, push.lengthSq() - normal * normal)) / normal);
         }
       }

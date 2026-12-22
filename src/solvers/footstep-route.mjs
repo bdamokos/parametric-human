@@ -28,7 +28,7 @@ export function surveyRoute(ground, { distance, at, legLength }) {
     for (let k = -reach; k <= reach; k++) sum += key(look(i + k));
     return sum / (2 * reach + 1);
   };
-  const slip = samples.map((_, i) => slipperiness(mean(i, s => s.friction), Math.abs(slope[i])));
+  const slip = samples.map((_, i) => slipperiness(mean(i, s => s.friction), Math.abs(samples[i].steep === null ? slope[i] : mean(i, s => s.steep ?? 0))));
   const soft = samples.map((_, i) => mean(i, s => s.sink));
   const lookup = list => s => {
     const x = clamp(s / step, 0, n), i = Math.min(n - 1, Math.floor(x));
@@ -77,7 +77,7 @@ export function findFootholds({ ground, soles, survey, distance, foot, side, pre
       const steep = Math.max(0, Math.abs(rest.along) - .3) + 1.5 * Math.max(0, Math.abs(rest.across) - .15);
       // A heel over the edge is common going up and costs less than toes in the air.
       const miss = (1 - rest.support) * (rest.support < 1 && Math.abs(rest.along) < .1 && rest.back - soles[which].back > soles[which].front - rest.front ? .6 : 1);
-      const cost = 10 * miss * miss + crowding(soles[which], p, rest) + (rest.held ? 0 : 6) + 30 * steep * steep + 60 * aside * aside;
+      const cost = 10 * miss * miss + crowding(soles[which], p, rest) + (rest.held ? 0 : 6) + .3 * slipperiness(rest.friction, rest.steep) + 30 * steep * steep + 60 * aside * aside;
       if (!best || cost < best.cost - 1e-9) best = { cost, rest, aside, s, side: which };
       if (best.cost < .02 + 60 * aside * aside) break;
     }
