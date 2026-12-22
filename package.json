@@ -59,7 +59,9 @@
   "scripts": {
     "contract": "node scripts/make-contract.mjs",
     "handshapes": "node scripts/prepare-handshapes.mjs build",
-    "test": "node --test --test-concurrency=3 tests/*.test.mjs",
+    "test": "node scripts/test.mjs fast",
+    "test:changed": "node scripts/test.mjs changed",
+    "test:all": "node scripts/test.mjs all",
     "build:bases": "blender --background --disable-autoexec --python-exit-code 1 --python blender/build_base.py -- --out build",
     "verify:bases": "blender --background --disable-autoexec --python-exit-code 1 --python blender/verify_base.py -- build",
     "build:aids": "blender --background --factory-startup --python-exit-code 1 --python blender/build_aids.py -- --out build/aids"
@@ -68,6 +70,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "acorn": "8.19.2",
     "three": "0.187.0"
   },
   "dependencies": {
