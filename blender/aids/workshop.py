@@ -1,28 +1,11 @@
 """Turned, bent and lofted parts in plain Python. Millimetres, +X left, −Y forwards, Z up.
 
 A Model holds parts, a part holds closed pieces by finish. A piece finds its
-outward side from its signed volume. `coarse` builds the same drawings with fewer
-segments for the lighter levels.
+outward side from its signed volume.
 """
-from contextlib import contextmanager
-from math import acos, atan2, ceil, cos, dist, pi, radians, sin, sqrt, tan, tau
+from math import acos, atan2, cos, dist, pi, radians, sin, sqrt, tan, tau
 
 from .finishes import FINISHES
-
-# Share of the segments in a circle, and the smallest piece to draw.
-detail = 1.
-smallest = 0.
-
-
-@contextmanager
-def coarse(share, size):
-    global detail, smallest
-    detail, smallest = share, size
-    try:
-        yield
-    finally:
-        detail, smallest = 1., 0.
-
 
 SIDES = (1, 'left'), (-1, 'right')
 
@@ -79,8 +62,6 @@ def transform(centre, rot):
 
 def circle(n, power=2):
     """Sample a superellipse by ray angle, preserving its axial radii."""
-    if detail < 1:
-        n = max(4, 4*ceil(n*detail/4))
 
     def sample(t):
         x, y = cos(t), sin(t)
@@ -93,7 +74,6 @@ def circle(n, power=2):
 def fillets(points, radius, steps, closed):
     """Tangent circular arcs with an independent corner radius limit."""
     pts = list(points)
-    steps = max(1, ceil(steps*min(1, 1.5*detail)))
     out = [] if closed else [pts[0]]
     for i in range(0 if closed else 1, len(pts) if closed else len(pts)-1):
         a, b, c = pts[i-1], pts[i], pts[(i+1) % len(pts)]
@@ -115,13 +95,12 @@ def fillets(points, radius, steps, closed):
 
 
 class Batch:
-    """The pieces of one finish. Pieces share no vertices; `pieces` has the first face of each."""
+    """The pieces of one finish. Pieces share no vertices."""
 
     def __init__(self):
         self.verts = []
         self.faces = []
         self.smooth = []
-        self.pieces = []
 
     def append(self, verts, faces, smooth):
         first = verts[0]
@@ -138,16 +117,14 @@ class Batch:
         if volume < 0:
             faces = (f[::-1] for f in faces)
         before = len(self.faces)
-        self.pieces.append(before)
         self.faces.extend(tuple(offset+i for i in f) for f in faces)
         self.smooth.extend([smooth]*(len(self.faces)-before))
 
     def extend(self, other):
-        start, first = len(self.verts), len(self.faces)
+        start = len(self.verts)
         self.verts.extend(other.verts)
         self.faces.extend(tuple(start+i for i in f) for f in other.faces)
         self.smooth.extend(other.smooth)
-        self.pieces.extend(first+i for i in other.pieces)
 
 
 class Model:
@@ -184,8 +161,6 @@ class Part:
         if mat not in FINISHES:
             raise KeyError(f'Unknown finish {mat} on {self.name}')
         verts = list(verts)
-        if smallest and dist(*([f(v[i] for v in verts) for i in range(3)] for f in (min, max))) < smallest:
-            return
         self.batches.setdefault(mat, Batch()).append(verts, list(faces), smooth)
 
     def _skin(self, mat, sections, closed=False, smooth=True):
@@ -216,7 +191,6 @@ class Part:
     def oval(self, mat, centre, radii, n=32, rings=16, rot=(0, 0, 0)):
         to_world = transform(centre, rot)
         rx, ry, rz = radii
-        rings = max(4, ceil(rings*min(1, 2*detail)))
         rows = [[to_world(0, 0, -rz)]]
         for j in range(1, rings):
             a = pi*(j/rings-.5)
@@ -227,8 +201,6 @@ class Part:
 
     def box(self, mat, centre, size, bevel=0, steps=4, rot=(0, 0, 0)):
         """Constant-radius edge rolls with spherical corner patches."""
-        if detail < 1:
-            steps = 1
         to_world = transform(centre, rot)
         hx, hy, hz = mul(size, .5)
         r = min(bevel, min(hx, hy, hz)*.999)
@@ -331,8 +303,6 @@ class Part:
 
     def bolt(self, centre, axis, r=5, mat='alloy'):
         """Flanged socket cap, chamfered lip and inset six-sided drive."""
-        if detail < 1:
-            return
         self.lathe(mat, centre, axis, [(a*r, b*r) for a, b in
                    [(-.1, 0), (-.1, 1.10), (.10, 1.10), (.14, .96), (.48, .96),
                     (.62, .83), (.66, .53), (.65, 0)]], n=16)

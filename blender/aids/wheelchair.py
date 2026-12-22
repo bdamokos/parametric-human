@@ -1,7 +1,6 @@
 """Manual wheelchair with a folding frame, ready to roll with its locks released."""
 from math import cos, exp, pi, radians, sin, tan, tau
 
-from . import workshop
 from .workshop import SIDES, add, between, circle, fillets, mul, sub, unit
 
 SEAT = 440, 420, 490  # width, depth, height
@@ -56,9 +55,6 @@ def _tread(part, origin, side):
              (11, 300.6), (7.5, 302.25), (3.5, 303.05), (2.7, 303.18),
              (2.5, 304.6), (2.05, 305)]
     axis = (side, 0, 0)
-    if workshop.detail < 1:
-        part.lathe('tyre', origin, axis, [(12.8, 270), (18.2, 286.5), (11, 301), (0, 305), (-11, 301), (-18.2, 286.5), (-12.8, 270)], n=160)
-        return
     part.lathe('tyre', origin, axis,
                flank + [(-x, r) for x, r in reversed(flank)], n=160)
     # A fine retroreflective ring on the exposed sidewall.

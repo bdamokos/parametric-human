@@ -5,7 +5,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
-from .finishes import FINISHES, TILE, linear, material
+from .finishes import FINISHES, TILE, material
 
 
 def _object(name, data=None, parent=None):
@@ -75,31 +75,6 @@ def nodes(name, model):
             _project(mesh)
         _object(label, mesh, made[carrier])
     return root
-
-
-def single(name, pieces):
-    """One mesh and one material, with the finishes as colours."""
-    mesh = bpy.data.meshes.new(name)
-    verts, faces, colors = [], [], []
-    for piece in pieces:
-        start = len(verts)
-        verts.extend(Vector(v)*.001 for v in piece.verts)
-        faces.extend(tuple(start+i for i in f) for f in piece.faces)
-        colors.extend(linear(FINISHES[piece.finish].color) for f in piece.faces for _ in f)
-    mesh.from_pydata(verts, [], faces)
-    layer = mesh.color_attributes.new('Color', 'FLOAT_COLOR', 'CORNER')
-    layer.data.foreach_set('color', np.array(colors, np.float32).ravel())
-    paint = bpy.data.materials.new('aid')
-    shader = paint.node_tree.nodes['Principled BSDF']
-    source = paint.node_tree.nodes.new('ShaderNodeVertexColor')
-    source.layer_name = 'Color'
-    paint.node_tree.links.new(source.outputs['Color'], shader.inputs['Base Color'])
-    shader.inputs['Metallic'].default_value = .15
-    shader.inputs['Roughness'].default_value = .45
-    mesh.materials.append(paint)
-    mesh.polygons.foreach_set('use_smooth', [True]*len(faces))
-    mesh.set_sharp_from_angle(angle=radians(43))
-    return _object(name, mesh)
 
 
 def write(path):

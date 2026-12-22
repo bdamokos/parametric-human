@@ -82,16 +82,10 @@ A model has its origin where the record has it. Parts that are missing stay stil
 
 ### Built models
 
-For close-ups and offline renders, `npm run build:aids` [draws](building.md#models-of-aids) the wheelchair, the power chair and both scooters with Blender, from the same sizes as their records. Each comes as a GLB at three levels:
-
-| File in `build/aids/` | Triangles | For |
-|---|---|---|
-| `wheelchair_detailed.glb` | 230,000 to 400,000 | close-ups and renders |
-| `wheelchair_near.glb` | 8,000 | people walking by |
-| `wheelchair_far.glb` | 600, in one mesh without moving parts | the back of a crowd |
+For close-ups and offline renders, `npm run build:aids` [draws](building.md#models-of-aids) the wheelchair, the power chair and both scooters with Blender, from the same sizes as their records. Each is a GLB of 230,000 to 400,000 triangles, such as `build/aids/wheelchair.glb`:
 
 ```js
-const { scene: chair } = await new GLTFLoader().loadAsync('/build/aids/wheelchair_detailed.glb');
+const { scene: chair } = await new GLTFLoader().loadAsync('/build/aids/wheelchair.glb');
 moveAid(chair, evaluatePropel(human, plan, seconds).thing);
 ```
 
