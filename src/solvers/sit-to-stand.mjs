@@ -238,7 +238,7 @@ function supportHand(skeleton, rig, side, plan, motion, body) {
     const palm = palmFrame(arm.hand, tangent, normal.clone().negate());
     // The hand lies a little across the thigh, so the fingers close over its
     // inner side.
-    if (!rail) palm.premultiply(rotation(normal, -dir * .42)).premultiply(rotation(across, dir * .177)).premultiply(rotation(tangent, -dir * .212));
+    if (!rail) palm.premultiply(rotation(normal, -dir * .2)).premultiply(rotation(across, dir * .177)).premultiply(rotation(tangent, -dir * .1));
     position = reach(chain, target, palm, 0);
     const correct = () => {
       let gap = patchGap(skeleton, side[0], surface);

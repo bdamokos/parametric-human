@@ -313,7 +313,7 @@ const vertexHead = /* glsl */`
 attribute vec4 handSkin;
 uniform float handBend[${SLOTS}];
 varying vec4 vHandSkin;
-varying vec2 vHandPart;
+varying float vHandPart;
 `;
 const vertexBody = /* glsl */`
 {
@@ -324,15 +324,14 @@ const vertexBody = /* glsl */`
   // The cords on the back sink in as the knuckles rise.
   float steady = 1.0 - 0.6 * (1.0 - palmar) * smoothstep(0.2, 1.1, bend);
   vHandSkin = vec4(handSkin.xy, slot < 0.5 ? 0.0 : steady * fade, mix(outside, inside, palmar));
-  // How far the point belongs to the hand, and whether it lies on a digit.
-  vHandPart = vec2(slot < 0.5 ? 0.0 : fade, slot > 0.5 && slot != 1.0 && slot != 17.0 ? 1.0 : 0.0);
+  vHandPart = slot < 0.5 ? 0.0 : fade;
 }
 `;
 const fragmentHead = /* glsl */`
 uniform sampler2D handRelief;
 uniform float handHeight;
 varying vec4 vHandSkin;
-varying vec2 vHandPart;
+varying float vHandPart;
 `;
 const fragmentNormal = /* glsl */`
 #ifndef FLAT_SHADED
@@ -351,7 +350,7 @@ if (vHandSkin.z > 0.0) {
 // as a row of dark points.
 const fragmentColour = /* glsl */`
 if (vHandSkin.z > 0.0) {
-  if (!gl_FrontFacing && vHandPart.y > 0.99) discard;
+  if (!gl_FrontFacing) discard;
   vec2 stain = texture2D(handRelief, vHandSkin.xy).ba * vHandSkin.z;
   stain.x *= clamp(vHandSkin.w, 0.0, 1.3);
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.5, 0.45), stain.x) * mix(vec3(1.0), vec3(1.05, 0.84, 0.82), stain.y);
@@ -468,7 +467,7 @@ export function installHandRelief(figure) {
     read();
   };
   const occlusion = createHandOcclusion(surfaces.map(s => s.model), surfaces[0].unit);
-  occlusion.occlude(material, 'vHandPart.x');
+  occlusion.occlude(material, 'vHandPart');
   const nails = figure.lod[0].find(mesh => mesh.name === 'LOD0_nails');
   if (nails) occlusion.occlude(nails.material);
   material.userData.hands = { bend, height };
