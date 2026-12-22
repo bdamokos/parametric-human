@@ -145,7 +145,7 @@ export function createDents(figure) {
       });
     }
     const { geometry } = mesh, { count } = geometry.attributes.position;
-    states.set(mesh, state = { mesh, geometry, skin: mesh.material.name === 'Human_skin', known: new Uint8Array(count), ids: [], points: [], normals: [], rows: [], ranges: [] });
+    states.set(mesh, state = { mesh, geometry, skin: mesh.material.name === 'Human_skin', known: new Uint8Array(count), ids: [], points: [], normals: [], rows: [], ranges: [], whole: !/^(?:Human_skin|Hair_)/.test(mesh.material.name) });
     return state;
   }
 
@@ -163,7 +163,8 @@ export function createDents(figure) {
       corners.push(...own);
       faces.push(index.getX(f), index.getX(f + 1), index.getX(f + 2));
     }
-    // Runs of numbers to send to the graphics card, over small gaps.
+    // Runs of numbers to send to the graphics card, over small gaps. Clothes
+    // write all of theirs.
     const ranges = [];
     for (const i of Int32Array.from(ids).sort()) {
       const last = ranges.at(-1);
@@ -228,7 +229,7 @@ export function createDents(figure) {
       P[i + 2] += dz / size;
     }
     if (!state.ranges.includes(plan.ranges)) state.ranges.push(plan.ranges);
-    upload(position, plan.ranges);
+    upload(position, state.whole ? undefined : plan.ranges);
     if (part.push) return;
     // Turn the normals with the faces: add what the faces gain.
     gather(plan, P, after);
@@ -240,7 +241,7 @@ export function createDents(figure) {
       N[i + 1] = y / l;
       N[i + 2] = z / l;
     }
-    upload(normal, plan.ranges);
+    upload(normal, state.whole ? undefined : plan.ranges);
   }
 
   function draw(hands = {}) {
@@ -259,7 +260,7 @@ export function createDents(figure) {
           normal.array[3 * i + c] = state.normals[3 * k + c];
         }
       });
-      if (live) for (const ranges of state.ranges) for (const attribute of [position, normal]) upload(attribute, ranges);
+      if (live) for (const ranges of state.ranges) for (const attribute of [position, normal]) upload(attribute, state.whole ? undefined : ranges);
       state.ranges.length = state.ids.length = state.points.length = state.normals.length = 0;
     }
   }
