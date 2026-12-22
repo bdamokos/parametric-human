@@ -214,6 +214,14 @@ for (const file of folder ? await readdir(folder) : []) {
         h.setPose({ joints: { spine } });
         assert.ok(!check(), JSON.stringify(spine) + ' puts an arm through the clothes');
       }
+      // The arm on the outside of a bend swings on with it and never jumps.
+      let last;
+      for (let side = 14; side <= 30; side++) {
+        h.setPose({ joints: { spine: { side } } });
+        const now = lean('r', 'lowerarm', 'hand');
+        assert.ok(!(Math.abs(now - last) > .015), 'the forearm jumps by ' + (now - last) + ' at ' + side + ' degrees');
+        last = now;
+      }
       // Chair transfers end in the same hang.
       h.setPose({});
       const plan = planSitToStand({ skeleton });

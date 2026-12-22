@@ -379,7 +379,8 @@ function settle(side, trunk, profile, turned, scale, swing, amount) {
       v.copy(from).applyQuaternion(turns[i]).sub(to).negate().toArray(shifts, 4 * i + 4);
     });
     // Depth of every sample behind the outline, and its change with each angle.
-    // One well clear of it at the first balance stays clear.
+    // One well clear of it at the first balance stays clear, unless it is on
+    // a forearm that has yet to swing in below a raised elbow.
     let n = 0, kept = 0;
     for (let i = 0; i < near; i++) {
       const o = live[i];
@@ -395,9 +396,9 @@ function settle(side, trunk, profile, turned, scale, swing, amount) {
       if (!boundary(y, z)) continue;
       const pit = 1 - smoothstep(-y / length, .45, .95), palm = parts[o + 16];
       const depth = contact.gap + contact.fold * pit + contact.palm * palm + edge[0] - x;
-      if (depth < (pass ? -.07 : -.1)) continue;
-      live[kept++] = o;
       const low = parts[o + 12] + palm, high = parts[o + 4] + .5 * parts[o + 8], slope = edge[1];
+      if (depth < (pass ? -.07 : -.1) - .4 * low * Math.max(0, tilt - .15)) continue;
+      live[kept++] = o;
       slopes[n++] = depth;
       slopes[n++] = high * (y + slope * x) + low * (e.y + slope * e.x);
       slopes[n++] = low * (y - e.y + slope * (x - e.x));
