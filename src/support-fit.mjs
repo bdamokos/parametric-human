@@ -2,17 +2,10 @@
 import { MathUtils, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { finite, worldPoint } from './math.mjs';
+import { visitLowest } from './shared/lowest.mjs';
 
 const sides = ['l', 'r'];
 const seatBone = /^(pelvis|thigh(_half)?_[lr])$/;
-
-// Meshes may keep hidden vertices, so only those used by a triangle count.
-function usedVertices({ index, attributes }) {
-  if (!index) return null;
-  const used = new Uint8Array(attributes.position.count);
-  for (const i of index.array) used[i] = 1;
-  return used;
-}
 
 function insideSeat(p, seatBox, pelvis, scale) {
   if (!seatBox) return p.distanceTo(pelvis) <= .24 * scale;
@@ -26,24 +19,23 @@ function lowestPoint({ lod, bones }, { seated, patches, scale, seatBox }) {
   let bottom = Infinity;
   for (const mesh of lod[0]) {
     if (!mesh.visible || mesh.userData.contact === false) continue;
-    const { geometry, skeleton } = mesh, { position, skinIndex, skinWeight } = geometry.attributes;
-    const used = usedVertices(geometry);
+    const { geometry, skeleton } = mesh, { skinIndex, skinWeight } = geometry.attributes;
     const seat = seated && skeleton?.bones.map(bone => seatBone.test(bone.name));
     const seatShare = i => {
       let share = 0;
       for (let j = 0; j < 4; j++) if (seat[skinIndex.getComponent(i, j)]) share += skinWeight.getComponent(i, j);
       return share;
     };
-    for (let i = 0; i < position.count; i++) {
-      if (used && !used[i]) continue;
+    const limit = () => patches.reduce((most, patch) => Math.max(most, patch.low), bottom);
+    visitLowest(mesh, limit, i => {
       mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
       for (const patch of patches) {
         if (p.distanceTo(patch.centre) < patch.radius) patch.low = Math.min(patch.low, p.y);
       }
-      if (p.y >= bottom) continue;
-      if (seated && !(seat && insideSeat(p, seatBox, pelvis, scale) && seatShare(i) > .5)) continue;
+      if (p.y >= bottom) return;
+      if (seated && !(seat && insideSeat(p, seatBox, pelvis, scale) && seatShare(i) > .5)) return;
       bottom = p.y;
-    }
+    }, seat && !patches.length ? seat : undefined);
   }
   if (!Number.isFinite(bottom)) throw new Error('Cannot locate the support surface');
   return bottom;
