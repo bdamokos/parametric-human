@@ -6,6 +6,7 @@
 // where the lips meet. The chart cuts both lips into columns, and each column
 // is a cross-section from the lining to the skin around the lip.
 import { BufferAttribute, Vector3 } from 'three';
+import { markMoved } from '../shared/lowest.mjs';
 
 const { abs, cos, max, min, PI } = Math;
 const COLUMNS = 17, ROWS = [-14, -11, -8.5, -6.5, -5, -3.5, -2.2, -1, 0, 1, 2.2, 3.5, 5, 6.5, 8.5, 11, 14], SEAM = ROWS.indexOf(0);
@@ -311,5 +312,7 @@ export function writeLips(level, linear) {
   }
   position.clearUpdateRanges();
   position.addUpdateRange(first, last - first);
+  const { version } = position;
   position.needsUpdate = true;
+  markMoved(position, ids, version);
 }
