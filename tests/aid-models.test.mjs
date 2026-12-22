@@ -1,8 +1,12 @@
-// Every light model of an aid on wheels has the sizes, the pivots and the
-// surfaces of its record.
+// Every model of an aid on wheels has the sizes, the pivots and the surfaces of
+// its record: the light ones, and with HUMAN_BASES the built ones in its aids/.
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import test from 'node:test';
 import { Quaternion, Triangle, Vector3 } from 'three';
+import { parseGLB } from 'parametric-human/node';
 import { aids, createAid, moveAid } from 'parametric-human/props/aids';
 
 const V = a => new Vector3(...a), at = o => o.getWorldPosition(new Vector3());
@@ -22,7 +26,7 @@ function meshes(root) {
   return list;
 }
 
-function check(root, record, tolerance) {
+function check(root, record, tolerance, moving = true) {
   const { size, wheels, contacts, tiller, joystick, rims, handles } = record, touched = new Map(), triangle = new Triangle(), p = new Vector3();
   const put = (name, point) => point && touched.set(name, { point: V(point), gap: Infinity });
   put('seat', contacts?.seat); put('back', contacts?.back);
@@ -40,6 +44,7 @@ function check(root, record, tolerance) {
   assert.ok(Math.abs(low) < Math.min(tolerance, .003), 'it floats or sinks by ' + low);
   for (const [i, value] of [2 * wide, Math.max(high, handles?.y ?? 0), front - back].entries()) assert.ok(Math.abs(value - size[i]) < 2 * tolerance, `size[${i}] is ${value} and not ${size[i]}`);
   for (const [name, { gap }] of touched) assert.ok(gap < tolerance, `the surface is ${(gap * 1000).toFixed(1)} mm from the ${name}`);
+  if (!moving) return triangles;
 
   const state = {};
   for (const [part, wheel] of Object.entries({ fixed: wheels.fixed, caster: wheels.casters, rear: wheels.rear, steered: wheels.steered })) if (wheel) {
@@ -73,3 +78,14 @@ for (const [id, record] of Object.entries(aids)) if (record.wheels) test(`the li
   });
   assert.ok(low < .6 * high);
 });
+
+const folder = join(process.env.HUMAN_BASES ?? '', 'aids');
+for (const id of process.env.HUMAN_BASES ? ['wheelchair', 'power_chair', 'scooter', 'scooter_3w'] : []) {
+  for (const [level, tolerance, most] of [['detailed', .004, 4e5], ['near', .012, 9000], ['far', .045, 700]]) {
+    const file = join(folder, `${id}_${level}.glb`);
+    test(`the ${level} ${id} matches its record`, { skip: !existsSync(file) }, async () => {
+      const { scene } = await parseGLB(await readFile(file));
+      assert.ok(check(scene, aids[id], tolerance, level !== 'far') < most);
+    });
+  }
+}
