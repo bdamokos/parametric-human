@@ -25,7 +25,7 @@ Measure the legs at playback scale, once. The weight then moves from leg to leg 
 - `restlessness` sets how often the stance changes. 1 is once every 20 s, the default 1.8 once every 11 s, 8 the most, and 0 keeps one stance. The rate is an animation choice for short shots: people left standing shift sideways only every few minutes.
 - `fastest: 0.4` leaves out sway and noise above that many hertz for figures in a crowd.
 - Raising an arm moves the hips the other way, turns and tips the chest and lifts that shoulder, starting just before the arm, as real bodies do. With a [mixer](#share-the-figure-between-layers), idle motion reads its layers up to 0.14 s ahead for this.
-- An arm with shoulder, elbow or wrist controls holds its pose. When it is raised, the hand wanders by about half a centimetre, as nobody holds an arm quite still. `unsteadiness` scales this (default 1, off at 0). Seated and kneeling arms stay where they rest.
+- An arm with shoulder, elbow or wrist controls holds its pose. When it is raised, the hand wanders by just under a centimetre, as nobody holds an arm quite still. `unsteadiness` scales this (default 1, off at 0). Seated and kneeling arms stay where they rest.
 - Use `stance: false` when something else places the feet, or let a mixer [hand over from a walk](#arrive-and-stand). Hip, knee, ankle or pelvis controls, root pitch or roll, `seat`, `kneel` and `floor_sit` disable the shift automatically.
 
 `idle.noteInteraction(seconds)` fades out glances within half a second and posture changes within two during manipulation. Breathing and spontaneous blinks continue. Send a new viewer event to prompt another look.

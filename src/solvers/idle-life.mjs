@@ -92,7 +92,7 @@ function looseArms(vary, share, push, breath) {
 }
 
 // Nobody holds an arm up like a statue. The higher it is raised, the more it
-// wanders: about half a centimetre at the hand. Degrees on top of the pose.
+// wanders: just under a centimetre at the hand. Degrees on top of the pose.
 function heldArm(joints, side, vary, share) {
   const shoulder = joints['shoulder_' + side];
   const up = share * ease((Math.max(shoulder?.raise ?? 0, (shoulder?.abduct ?? 0) - 20) - 25) / 35);
@@ -102,9 +102,9 @@ function heldArm(joints, side, vary, share) {
     for (const key in change) sum[key] = (below[key] ?? 0) + up * change[key];
   };
   const drift = (k, size, slowest, quickest) => size * vary((side === 'l' ? 120 : 130) + k, slowest, quickest);
-  add('shoulder_', { raise: drift(0, .45, .08, 1.5), abduct: drift(1, .4, .08, 1.5), twist: drift(2, .5, .08, 1) });
-  add('elbow_', { flex: drift(3, .6, .08, 1.5) });
-  add('wrist_', { flex: drift(4, 1, .1, 2), abduct: drift(5, .6, .1, 2) });
+  add('shoulder_', { raise: drift(0, .6, .16, 1.5), abduct: drift(1, .6, .16, 1.5), twist: drift(2, .6, .12, 1) });
+  add('elbow_', { flex: drift(3, .9, .16, 1.5) });
+  add('wrist_', { flex: drift(4, 1.4, .2, 2), abduct: drift(5, .8, .2, 2) });
 }
 
 export function createIdleLife({ seed = 0, legLength = .82, legs = legLength, restlessness = 1.8, unsteadiness = 1, fastest = Infinity, seekable = false } = {}) {
