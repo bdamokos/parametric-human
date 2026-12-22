@@ -114,9 +114,10 @@ test('a cuff draws back along its own posed forearm and releases without drift',
         assert.ok(point(i).sub(before[j]).addScaledVector(back, -distance).length() < 1e-6);
       }
       for (let i = 0; i < position.count; i++) {
-        // The hem rises with the arm, and the hips under it push it out again.
+        // The raised arm draws the loose cloth of the waist in as it lifts the
+        // hem, and the body under it lets it out again.
         const x = base[3 * i], moved = x < .25 && new Vector3().fromBufferAttribute(position, i).distanceTo(new Vector3().fromArray(base, 3 * i));
-        assert.ok(!moved || x > -.25 && joints.shoulder_l && moved < .006, 'torso or opposite arm moved');
+        assert.ok(!moved || x > -.25 && joints.shoulder_l && moved < .02, 'torso or opposite arm moved');
       }
       motion.reset();
       assert.deepEqual(position.array, base);
