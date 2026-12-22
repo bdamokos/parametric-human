@@ -73,8 +73,8 @@ function eyeballs(source, eyes, shape, turns) {
 
 // Flat mean colours at an angle from the optical axis. `edge` is where the
 // pupil seems to end, seen through the cornea.
-function flatColours(shape, tone) {
-  const dark = new Color(.004, .004, .004), iris = tone.clone().multiplyScalar(.92), rim = iris.clone().multiplyScalar(.55), white = new Color(.56, .53, .495), limit = shape.irisAngle;
+function flatColours(shape, tone, light = 1) {
+  const dark = new Color(.004, .004, .004), iris = tone.clone().multiplyScalar(.92 * light), rim = iris.clone().multiplyScalar(.55), white = new Color(.56, .53, .495).multiplyScalar(light), limit = shape.irisAngle;
   return (angle, edge) => (angle < edge ? dark : angle < .94 * limit ? iris : angle < limit ? rim : white);
 }
 
@@ -135,8 +135,9 @@ export function fitGlobe(figure, recipe, mesh, shape, traced, { own, release }) 
   // A path tracer takes the layers of the eye in place of this mesh.
   const film = own(filmEye(figure, mesh, shape, live));
   mesh.userData.film = { hidden: true, meshes: film.meshes };
-  // The shader paints the iris. A crowd bake asks for its colour per vertex.
-  const { eyeSpace } = mesh.geometry.attributes, colours = flatColours(shape, tone), at = new Vector3();
+  // The shader paints the iris. A crowd bake asks for its colour per vertex,
+  // which includes the mean shade of the lids and lashes.
+  const { eyeSpace } = mesh.geometry.attributes, colours = flatColours(shape, tone, .8), at = new Vector3();
   mesh.userData.colorAt = i => colours(at.fromBufferAttribute(eyeSpace, i).angleTo(FRONT), live.userData.pupil.value * MAGNIFIED * shape.iris.radius / shape.limbus * shape.irisAngle);
   release(() => {
     delete mesh.userData.film;
