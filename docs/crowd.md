@@ -33,7 +33,9 @@ const ada = bakePerson(human, { clips: { walk: walkClip, wave } });
 writeFileSync('people.bin', packPeople([ada]));
 ```
 
-`pose` may call `setPose` or any [solver](solvers.md). The bake records where the surface goes, so foot contact, swinging hair and loose cloth stay in the clip.
+`pose` may call `setPose` or any [solver](solvers.md). The bake records where the surface goes, so foot contact stays in the clip.
+
+Add `settle: 1` to a clip and cloth and hair swing with it. They are worked out from that many seconds before each clip starts, so they are in full swing from its first frame. `walkClip` and `standClip` do this.
 
 A bake needs no list of parts. It reads the finished meshes, including those added by plugins:
 
@@ -83,8 +85,10 @@ const crowd = createCrowd(people, { members: 300 });
 scene.add(crowd.root);
 
 for (let i = 0; i < 300; i++) {
-  crowd.add(people[i % people.length], { position: [x(i), 0, z(i)], heading: turn(i), clip: 'walk', phase: i / 300 });
+  crowd.add(people[i % people.length], { position: [3 * (i % 20) - 30, 0, -3 * Math.floor(i / 20)], heading: i, clip: 'walk', phase: i / 300 });
 }
+crowd.preload();
+await renderer.compileAsync(scene, camera);
 
 renderer.setAnimationLoop(ms => {
   crowd.update(camera, ms / 1000, { height: renderer.domElement.height });
@@ -92,7 +96,9 @@ renderer.setAnimationLoop(ms => {
 });
 ```
 
-`add` returns a member. Set its `position`, `heading`, `clip`, `rate` and `visible` whenever you like. Clips play in place, and `person.clips.walk.speed` holds the metres per second that keep the feet from sliding.
+`add` returns a member. Set its `position`, `heading`, `clip`, `rate` and `visible` whenever you like, and take it away with `crowd.remove(member)`. A new clip fades in over 0.2 seconds: a loop goes on from the same part of its round, anything else starts at its beginning. Clips play in place, and `person.clips.walk.speed` holds the metres per second that keep the feet from sliding.
+
+`crowd.root` can stand anywhere in the scene, at any scale.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -100,11 +106,11 @@ renderer.setAnimationLoop(ms => {
 | `switches` | `[200, 60]`, or `[420, 200, 60]` with `closeLevel` | Heights on screen in pixels at which a person moves to the next lighter level |
 | `overlap` | `.16` | Share of that height over which both levels blend |
 | `slots` | `[64, 192]`, or `[16, 64, 192]` | Different people held at each level but the last. The smallest on screen wait when there are more |
-| `loads` | `4` | People uploaded per frame. `crowd.preload()` uploads everybody |
+| `loads` | `4` | People uploaded per frame. Without `crowd.preload()`, those who come into view at once show a lighter level until it is their turn |
 | `shadows` | `true` | Cast and receive shadows |
 | `blocks` | what the device reads | Compressed textures (S3TC and RGTC). Most phones lack them: there the textures are unpacked and take nearly seven times the memory |
 
-What a member shows depends on the camera and the time only, so any frame can be drawn alone.
+What a member shows depends on the camera and the time only, so any frame can be drawn alone. For pictures made one by one, call `crowd.update(camera, seconds, { height, wait: true })`: nothing is then left for a later frame.
 
 300 different people, all baked with their own clothes, hair and accessories, on integrated graphics (Intel Arc, Core Ultra 9 laptop chip) at 1920 × 1080 with one shadow map of 2048 pixels:
 
@@ -122,10 +128,12 @@ Time depends more on how much of the picture people fill than on how many there 
 
 ```js
 const human = assembleHuman(base, { ...recipe, level: 'live' });
-const release = crowd.promote(member, human, { clip: walkClip });
+const release = crowd.promote(member, human, { clips: { walk: walkClip, stand: standClip } });
 ```
 
-Once the member stands taller than `at` pixels (420, or 900 with `closeLevel`), the full figure is drawn behind the double, and the double fades out over it. `clip` must be the one the member was baked with. Both then share the same pose at every moment.
+Once the member stands taller than `at` pixels (420, or 900 with `closeLevel`), the full figure is drawn behind the double, and the double fades out over it. `clips` are those the member was baked with. Both then share the same pose at every moment, and the figure follows when you set `member.clip`.
+
+The figure gets ready while the member still walks up, from three quarters of that height on. Behind the double its shaders, textures and buffers go to the graphics card a little per frame, and cloth and hair swing in for a second at the cost of one step per frame. Out of view a full figure costs nothing.
 
 To drive the figure yourself, keep `read` from the bake. The member then copies the pose of the figure, whatever moved it:
 
@@ -134,6 +142,4 @@ const { read } = bakePerson(human);
 crowd.promote(member, human, { read });
 ```
 
-`release()` hands the member back to the crowd. Assembling a dressed figure takes a few seconds, and the page waits for it, so do it ahead of time.
-
-The picture stops for one to two seconds when a figure with moving clothes or long hair takes over, and again each time its walk repeats, because cloth and hair settle within one frame. A clip that only poses the figure runs without a stop.
+`release()` hands the member back to the crowd. Assembling a dressed figure takes a few seconds, and the page waits for it, so do it before the walk begins.

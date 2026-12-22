@@ -236,7 +236,7 @@ test('when too many people are close, the largest on screen keep the fine level'
 
 test('a member who comes close becomes the full figure in the same pose', () => {
   const human = assembleHuman(syntheticHuman()), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [.5, 0, -30], heading: 1 }), away = human.root.parent;
-  const casts = human.lod[0].map(mesh => mesh.castShadow), release = crowd.promote(member, human, { clip: nod, at: 420 }), { seat } = member.hero;
+  const casts = human.lod[0].map(mesh => mesh.castShadow), release = crowd.promote(member, human, { clips: { nod }, at: 420 }), { seat } = member.hero;
   look(crowd);
   assert.ok(!seat.visible && member.level === 1);
   const zoom = camera.projectionMatrix.elements[5] * 540, put = pixels => member.position.set(0, 0, -member.person.height * zoom / pixels);
@@ -262,6 +262,125 @@ test('a member who comes close becomes the full figure in the same pose', () => 
   assert.ok(human.root.parent === away && member.hero === null);
   assert.deepEqual(human.lod[0].map(mesh => mesh.castShadow), casts);
   for (const thing of [human, twin, crowd]) thing.dispose();
+});
+
+// How far the left hand moves from one picture to the next, in metres, over
+// `seconds`. The hand sits on the last joint that has its name.
+const strides = (crowd, member, moments, act = {}) => {
+  const image = crowd.root.children.find(mesh => mesh.name === 'Crowd_0').material, places = [];
+  const j = member.person.joints.indexOf('hand_l'), row = [0, 1, 2].map(r => 12 * j + 4 * r + 3), shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
+  image.onBeforeCompile(shader);
+  const { data } = shader.uniforms.crowdJoints.value.image, from = 3 * Math.max(...crowd.members.map(m => m.person.joints.length)) * 4 * member.id;
+  for (const t of moments) {
+    act[t]?.();
+    crowd.update(camera, t, { height: 1080 });
+    places.push(new Vector3(...row.map(k => data[from + k])));
+  }
+  return places.slice(1).map((p, i) => p.distanceTo(places[i]));
+};
+
+test('changing the rate or the clip an hour in does not make anybody jump', () => {
+  const human = assembleHuman(syntheticHuman()), still = { ...nod, pose: h => h.setPose({ surfaceY: 0, joints: { elbow_l: { flex: 90 } } }) }, once = { ...nod, loop: false };
+  const person = bakePerson(human, { levels: small, clips: { nod: { ...nod, pose: (h, t) => h.setPose({ surfaceY: 0, joints: { elbow_l: { flex: 45 + 45 * Math.sin(2 * Math.PI * t) } } }) }, still, once } });
+  const crowd = createCrowd([person], options), member = crowd.add(person, { position: [0, 0, -5] }), moments = Array.from({ length: 120 }, (_, f) => 3600 + f / 60);
+  const usual = Math.max(...strides(crowd, member, moments)), at = f => moments[f];
+  const changed = strides(crowd, member, moments, { [at(20)]() { member.rate = 1.3; }, [at(50)]() { member.clip = 'still'; }, [at(90)]() { member.clip = 'nod'; } });
+  assert.ok(usual > .002 && Math.max(...changed) < 2.5 * usual, `${Math.max(...changed)} m in one picture, ${usual} m as a rule`);
+  // Anything that does not repeat starts from its beginning.
+  member.clip = 'once';
+  assert.ok(Math.max(...strides(crowd, member, [3602, 3602.1, 3602.2, 3602.3, 3602.4])) > .001);
+  assert.throws(() => { member.clip = 'run'; }, /has no clip named run.*nod, still, once/);
+  assert.throws(() => { member.rate = 'fast'; }, /number/);
+  crowd.dispose();
+  human.dispose();
+});
+
+test('a figure gets ready behind its double, one step a picture, and keeps moving when the clip starts over', () => {
+  const human = assembleHuman(syntheticHuman()), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [0, 0, -2.5] });
+  let steps = 0;
+  const release = crowd.promote(member, human, { clips: { nod: { ...nod, settle: 1, pose(h, t) { steps++; nod.pose(h, t); } } }, at: 420 }), { seat } = member.hero, seen = [];
+  for (let f = 0; f < 200; f++) {
+    steps = 0;
+    crowd.update(camera, f / 60, { height: 1080 });
+    assert.ok(steps <= 1, `${steps} steps in picture ${f}`);
+    assert.ok(seat.visible || crowd.stats.shown[0] === 1, 'nobody is missing');
+    seen.push(seat.visible ? 1 - crowd.stats.shown[0] : -1);
+  }
+  // Not before it swings as its double does, then a short fade.
+  assert.ok(seen.indexOf(0) > 58 && seen.indexOf(0) < 64 && seen.indexOf(1) - seen.indexOf(0) > 10 && seen.slice(80).every(v => v === 1), seen.join(' '));
+  // Out of view nothing is worked out, and back in view the figure is there.
+  member.position.set(0, 0, 3);
+  steps = 0;
+  for (let f = 200; f < 260; f++) crowd.update(camera, f / 60, { height: 1080 });
+  assert.ok(steps === 0 && !seat.visible);
+  member.position.set(0, 0, -2.5);
+  crowd.update(camera, 5, { height: 1080 });
+  assert.ok(steps === 1 && seat.visible && crowd.stats.shown[0] === 0);
+  // A film picture is exact at once.
+  release();
+  crowd.promote(member, human, { clips: { nod: { ...nod, settle: 1 } }, at: 420 });
+  crowd.update(camera, 9, { height: 1080, wait: true });
+  assert.ok(member.hero.seat.visible && crowd.stats.shown[0] === 0);
+  crowd.dispose();
+  human.dispose();
+});
+
+test('a full figure changes clip along with its member', () => {
+  const human = assembleHuman(syntheticHuman()), wave = { ...nod, pose: h => h.setPose({ surfaceY: 0, joints: { shoulder_l: { abduct: 120 } } }) };
+  const person = bakePerson(human, { levels: small, clips: { nod, wave } }), crowd = createCrowd([person], options), member = crowd.add(person, { position: [0, 0, -2.5] }), hand = [];
+  crowd.promote(member, human, { clips: { nod, wave }, at: 420 });
+  for (let f = 0; f < 60; f++) {
+    if (f === 30) member.clip = 'wave';
+    crowd.update(camera, f / 60, { height: 1080 });
+    hand.push(human.bones.hand_l.getWorldPosition(new Vector3()));
+  }
+  const moves = hand.slice(1).map((p, i) => p.distanceTo(hand[i]));
+  assert.ok(hand[59].y - hand[29].y > .3, 'the arm goes up');
+  assert.ok(Math.max(...moves) < .35 * hand[59].distanceTo(hand[29]), `${Math.max(...moves)} m in one picture`);
+  crowd.dispose();
+  human.dispose();
+});
+
+test('a crowd can stand anywhere, at any scale, and people can leave it', () => {
+  const crowd = createCrowd(people, options), plain = createCrowd(people, options), at = new Vector3(100, 2, 30);
+  for (const each of [crowd, plain]) people.forEach((person, i) => each.add(person, { position: [i - 1, 0, -4 - 4 * i] }));
+  crowd.root.position.copy(at);
+  crowd.root.scale.setScalar(2);
+  look(plain);
+  const away = camera.clone();
+  away.position.multiplyScalar(2).add(at);
+  crowd.update(away, .3, { height: 1080, wait: true });
+  assert.deepEqual(crowd.stats.shown, plain.stats.shown);
+  crowd.members.forEach(({ pixels }, i) => assert.ok(Math.abs(pixels - plain.members[i].pixels) < 1e-3 * pixels));
+  const [first] = plain.members;
+  plain.remove(first);
+  look(plain);
+  assert.equal(plain.stats.members, 2);
+  for (const mesh of plain.root.children) assert.ok(!mesh.getVisibleAt(first.id), mesh.name);
+  assert.equal(plain.add(people[0]).id, first.id);
+  crowd.dispose();
+  plain.dispose();
+});
+
+test('a crowd says what is wrong', () => {
+  const human = assembleHuman(syntheticHuman()), crowd = createCrowd(people, options), member = crowd.add(people[0]), [person] = people;
+  assert.throws(() => createCrowd([]), /at least one person/);
+  assert.throws(() => createCrowd([person, { ...person, name: 'far', levels: person.levels.slice(1) }]), /far was baked with other levels than a/);
+  assert.throws(() => crowd.add(person, { clip: 'run' }), /has no clip named run/);
+  assert.throws(() => crowd.update(camera, 0), /height/);
+  assert.throws(() => crowd.promote(member, human, {}), /clips/);
+  assert.throws(() => crowd.promote(member, human, { clips: { run: nod } }), /has no clip named run/);
+  const release = crowd.promote(member, human, { clips: { nod } });
+  assert.throws(() => crowd.promote(member, human, { clips: { nod } }), /Release it first/);
+  release();
+  // Somebody without clips stands as they were baked.
+  const statue = { ...person, clips: {} }, bare = createCrowd([statue], { ...options, shadows: false });
+  bare.add(statue, { position: [0, 0, -4] });
+  look(bare);
+  assert.equal(bare.stats.shown[0], 1);
+  bare.dispose();
+  crowd.dispose();
+  human.dispose();
 });
 
 test('a skirt that hangs lower on one side stays open at its edge, with a lid well inside', () => {

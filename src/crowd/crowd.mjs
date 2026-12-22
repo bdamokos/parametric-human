@@ -7,6 +7,7 @@ import {
   Matrix4, MeshBasicMaterial, MeshDepthMaterial, MeshStandardMaterial, RED_GREEN_RGTC2_Format, OrthographicCamera, RGBADepthPacking, RGBAFormat, RGB_S3TC_DXT1_Format, Sphere, SRGBColorSpace, UnsignedByteType, Vector3,
 } from 'three';
 import { decodeBlocks } from './atlas.mjs';
+import { createHero } from './hero.mjs';
 
 // A row of the joint texture holds 341 matrices of three texels.
 const jointTexels = 1023;
@@ -29,8 +30,8 @@ crowdSkin = mat4(0.);
 for (int k = 0; k < 4; k++) if (crowdWeight[k] > 0.) crowdSkin += crowdWeight[k] * crowdJoint(crowdIndex[k]);
 `;
 // Of two levels that overlap, the finer one is drawn a little nearer, so the
-// other never shows through it. The lid inside a hem is drawn farther, so it
-// never shows through the cloth.
+// other never shows through it. What lies inside a hem is drawn farther, so a
+// leg on its way forward never shows through the cloth.
 const pull = /* glsl */`
 float crowdPull = max(0., sign(crowdMember.z)) * NEARER - .06 * crowdSurface.w;
 if (crowdPull != 0.) {
@@ -159,7 +160,9 @@ const compact = (level, person) => {
 // the share of that height over which both are blended. The defaults suit
 // crowdLevels, with or without closeLevel.
 export function createCrowd(people, { members: limit = Math.max(people.length, 64), slots, switches, overlap = .16, blocks = readsBlocks(), loads = 4, shadows = true } = {}) {
-  const root = new Group(), depth = people[0].levels.length;
+  if (!people?.length) throw new TypeError('Expected at least one person from bakePerson or unpackPeople');
+  const root = new Group(), depth = people[0].levels.length, odd = people.find(({ levels }) => levels.length !== depth || levels.some(({ texels }, l) => texels !== people[0].levels[l].texels));
+  if (odd) throw new RangeError(`${odd.name} was baked with other levels than ${people[0].name}. Everybody in a crowd needs the same`);
   switches ??= [420, 200, 60].slice(-depth + 1 || 3);
   slots ??= [16, 64, 192].slice(-depth + 1 || 3);
   const joints = Math.max(...people.map(p => p.joints.length)), span = 3 * joints;
@@ -240,13 +243,65 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     };
   }
 
+  // What the crowd is drawn with, for figures that are about to join it.
+  let stage = null;
+  {
+    const [{ mesh }] = batches, draw = mesh.onBeforeRender.bind(mesh);
+    mesh.onBeforeRender = (renderer, scene, camera, ...rest) => {
+      stage = { renderer, scene, camera, target: renderer.getRenderTarget() };
+      draw(renderer, scene, camera, ...rest);
+    };
+  }
+
   const meshes = [...batches.flatMap(({ mesh, fading }) => [mesh, fading]), ...(shade ? [shade.mesh] : [])];
 
+  // Seconds over which a member goes from one clip to the next.
+  const change = .2, clipOf = (person, name) => {
+    const clip = person.clips[name];
+    if (!clip) throw new RangeError(`${person.name} has no clip named ${name}. Baked with it: ${Object.keys(person.clips).join(', ') || 'none'}`);
+    return clip;
+  };
+  let clock = NaN;
+  // What a member plays at a moment, the newest clip first.
+  function moments({ person, clip, rate, phase, past }, seconds) {
+    const at = (clip, rate, phase) => {
+      const { duration, loop } = person.clips[clip], turns = seconds * rate / duration + phase;
+      return duration * (loop ? turns - Math.floor(turns) : Math.min(1, Math.max(0, turns)));
+    };
+    const share = past ? Math.min(1, Math.max(0, (seconds - past.until) / change + 1)) : 1, list = [{ clip, at: at(clip, rate, phase), share }];
+    if (share < 1) list.push({ clip: past.clip, at: at(past.clip, past.rate, past.phase), share: 1 - share });
+    return list;
+  }
+
+  const spare = [];
+  // Without a clip somebody stands in the pose they were baked in.
   function add(person, { position = [0, 0, 0], heading = 0, clip = Object.keys(person.clips)[0], phase = 0, rate = 1 } = {}) {
-    const id = members.length;
-    if (id >= limit) throw new RangeError(`This crowd has room for ${limit} members`);
-    const member = { id, person, position: new Vector3(...position), heading, clip, phase, rate, pose: null, visible: true, pixels: 0, level: depth - 1, hero: null };
-    for (const mesh of meshes) {
+    if (!people.includes(person)) throw new TypeError('Expected one of the people this crowd was made for');
+    if (clip !== undefined) clipOf(person, clip);
+    if (members.length >= limit) throw new RangeError(`This crowd has room for ${limit} members`);
+    const id = spare.pop() ?? members.length;
+    const member = {
+      id, person, position: new Vector3(...position), heading, phase, past: null, pose: null, visible: true, pixels: 0, level: depth - 1, hero: null,
+      get clip() { return clip; },
+      // A loop goes on from the same part of its round, anything else begins.
+      set clip(name) {
+        if (name === clip) return;
+        const { duration, loop } = clipOf(person, name);
+        if (!Number.isNaN(clock)) {
+          const last = clip && person.clips[clip];
+          if (last) member.past = { clip, rate, phase: member.phase, until: clock + change };
+          member.phase = (last && loop && last.loop ? clock * rate / last.duration + member.phase : 0) - clock * rate / duration;
+        }
+        clip = name;
+      },
+      get rate() { return rate; },
+      set rate(value) {
+        if (!Number.isFinite(value)) throw new TypeError('Expected a number for the rate');
+        if (clip && !Number.isNaN(clock)) member.phase += clock * (rate - value) / person.clips[clip].duration;
+        rate = value;
+      },
+    };
+    if (id === meshes[0].instanceCount) for (const mesh of meshes) {
       mesh.addInstance(0);
       mesh.setVisibleAt(id, false);
     }
@@ -254,79 +309,66 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     return member;
   }
 
+  function remove(member) {
+    const i = members.indexOf(member);
+    if (i < 0) return;
+    member.hero?.release();
+    member.hero = null;
+    for (const mesh of meshes) mesh.setVisibleAt(member.id, false);
+    members.splice(i, 1);
+    spare.push(member.id);
+  }
+
   // Let a full figure take over from a member who stands taller on screen than
-  // `at` pixels. `clip` is what the member's clip was baked from, or a function
-  // that makes it for a figure. Without one, pose the figure yourself: `read`
-  // from bakePerson then keeps the member in the same pose.
-  function promote(member, human, { clip, read, at: height = depth > 3 ? 900 : 420, overlap: band = overlap } = {}) {
-    const seat = new Group(), motion = typeof clip === 'function' ? clip(human) : clip, inner = new Matrix4();
-    seat.name = 'Crowd_figure';
-    seat.matrixAutoUpdate = false;
-    seat.visible = false;
-    seat.add(human.root);
-    root.add(seat);
-    const casters = [], cast = on => casters.forEach(mesh => { mesh.castShadow = on; });
-    human.root.traverse(object => { if (object.castShadow) casters.push(object); });
-    member.hero = {
-      human, seat,
-      share: pixels => Math.max(0, Math.min(1, (pixels / height - 1 + band / 2) / band)),
-      show(seconds, share) {
-        seat.visible = true;
-        cast(share >= .5);
-        seat.matrix.makeRotationY(member.heading).setPosition(member.position);
-        if (motion) {
-          const { place: { origin, drift, turn } } = member.person.clips[member.clip], turns = seconds * member.rate / motion.duration + member.phase, t = motion.duration * (motion.loop === false ? Math.min(1, Math.max(0, turns)) : turns - Math.floor(turns));
-          // Solvers work in world space, so pose the figure on its own.
-          human.root.removeFromParent();
-          motion.pose(human, t);
-          seat.add(human.root);
-          seat.matrix.multiply(inner.makeRotationY(turn)).multiply(inner.makeTranslation(-origin[0] - drift[0] * t, 0, -origin[1] - drift[1] * t));
-          // Simulated hair hangs on joints of its own that follow no parent.
-          const loose = new Set();
-          human.root.traverse(object => { for (const bone of object.skeleton?.bones ?? []) if (!bone.parent) loose.add(bone); });
-          inner.multiplyMatrices(root.matrixWorld, seat.matrix);
-          for (const bone of loose) bone.matrixWorld.premultiply(inner);
-        } else if (read) member.pose = read();
-        seat.updateMatrixWorld(true);
-      },
-      hide() { seat.visible = false; },
-    };
+  // `at` pixels. `clips` are those the person was baked with. Without them, pose
+  // the figure yourself: `read` from bakePerson then keeps the member in the
+  // same pose.
+  function promote(member, human, { clips = {}, read, at: height = depth > 3 ? 900 : 420, overlap: band = overlap } = {}) {
+    if (!members.includes(member)) throw new TypeError('Expected a member of this crowd');
+    if (member.hero) throw new Error(`${member.person.name} already has a full figure. Release it first`);
+    if (!read && !Object.keys(clips).length) throw new TypeError('Expected `clips` that the person was baked with, or `read` from the bake');
+    for (const name in clips) clipOf(member.person, name);
+    const own = Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, typeof clip === 'function' ? clip(human) : clip]));
+    const hero = member.hero = createHero(root, member, human, { clips: own, read, height, band, stage, moments: seconds => moments(member, seconds) });
     return function release() {
-      motion?.dispose?.();
-      cast(true);
-      seat.remove(human.root);
-      seat.removeFromParent();
+      if (member.hero !== hero) return;
+      hero.release();
       member.hero = null;
-      if (read) member.pose = null;
     };
   }
 
-  // Joint matrices of a member at a moment, between two recorded frames.
-  function pose({ person, clip, phase, rate, pose: fixed }, seconds, out, o) {
-    const n = 12 * person.joints.length;
+  // Joint matrices of a member at a moment, between recorded frames.
+  function pose(member, seconds, out, o) {
+    const { person, clip, pose: fixed } = member, n = 12 * person.joints.length;
     if (fixed) { for (let i = 0; i < n; i++) out[o + i] = fixed[i]; return; }
-    const { data: from, frames, duration, loop } = person.clips[clip];
-    let f = (seconds * rate / duration + phase) * (loop ? frames : frames - 1);
-    f = loop ? f - Math.floor(f / frames) * frames : Math.min(frames - 1, Math.max(0, f));
-    const i0 = Math.min(frames - 1, Math.floor(f)), i1 = loop ? (i0 + 1) % frames : Math.min(frames - 1, i0 + 1), k = f - i0;
-    for (let i = 0, a = i0 * n, b = i1 * n; i < n; i++) out[o + i] = from[a + i] + k * (from[b + i] - from[a + i]);
+    if (!clip) { for (let i = 0; i < n; i++) out[o + i] = i % 12 % 5 ? 0 : 1; return; }
+    moments(member, seconds).forEach(({ clip, at, share }, turn) => {
+      const { data: from, frames, duration, loop } = person.clips[clip], f = at / duration * (loop ? frames : frames - 1);
+      const i0 = Math.min(frames - 1, Math.floor(f)), i1 = loop ? (i0 + 1) % frames : Math.min(frames - 1, i0 + 1), k = f - i0;
+      for (let i = 0, a = i0 * n, b = i1 * n; i < n; i++) out[o + i] = (turn ? out[o + i] : 0) + share * (from[a + i] + k * (from[b + i] - from[a + i]));
+    });
   }
 
   const stats = { members: 0, triangles: 0, shown: [], bytes: batches.reduce((sum, b) => sum + b.bytes, data.byteLength + (shade ? shade.bytes : 0)) };
   // Set everybody up for a camera and a time in seconds. `height` is the
-  // height of the picture in pixels.
+  // height of the picture in pixels. With `wait` nothing is left for a later
+  // update, for pictures that are made one by one.
   function update(camera, seconds, { height, wait = false } = {}) {
+    if (!(height > 0)) throw new TypeError('Expected { height }, the height of the picture in pixels');
+    if (!Number.isFinite(seconds)) throw new TypeError('Expected a time in seconds');
     tick++;
+    clock = seconds;
+    root.updateWorldMatrix(true, false);
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
-    const zoom = camera.projectionMatrix.elements[5] * height / 2, eye = at.setFromMatrixPosition(camera.matrixWorld).clone();
+    const zoom = camera.projectionMatrix.elements[5] * height / 2, scale = root.matrixWorld.getMaxScaleOnAxis(), eye = at.setFromMatrixPosition(camera.matrixWorld).clone();
     stats.shown = new Array(depth).fill(0);
     stats.triangles = 0;
     let quota = wait ? Infinity : loads;
     const order = members.map(member => {
-      const { position: { x, y, z }, person } = member, distance = view.set(x, y + person.height / 2, z).distanceTo(eye), away = camera.isPerspectiveCamera ? Math.max(.1, distance) : 1;
-      member.pixels = person.height * zoom / away;
-      ball.set(view, person.height * .75);
+      const { position: { x, y, z }, person } = member, distance = view.set(x, y + person.height / 2, z).applyMatrix4(root.matrixWorld).distanceTo(eye), away = camera.isPerspectiveCamera ? Math.max(.1, distance) : 1;
+      member.pixels = scale * person.height * zoom / away;
+      ball.set(view, scale * person.height * .75);
       member.inView = member.visible && frustum.intersectsSphere(ball);
       return member;
     }).sort((a, b) => b.pixels - a.pixels);
@@ -355,33 +397,40 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
       for (const mesh of meshes) mesh.setVisibleAt(id, false);
       member.level = l - t;
       // A full figure is solid behind the light one, which fades to reveal it.
-      const { hero } = member, taken = hero && member.visible ? hero.share(pixels) : 0;
-      if (taken) hero.show(seconds, taken);
-      else hero?.hide();
+      const taken = member.hero?.follow(seconds, { pixels, inView: member.inView, wait, stage }) ?? 0;
       if (taken) wanted.splice(0, 2, ...taken < 1 ? [[0, 1 - taken, 1]] : []);
       member.level -= taken;
       if (!member.visible || taken === 1) continue;
       let drawn = !member.inView;
-      const show = (level, cover, near) => {
+      const hold = level => {
         const batch = batches[level];
         if (!batch.has(person)) {
-          if (quota <= 0) return false;
+          if (quota <= 0) return -1;
           quota--;
         }
-        const slot = batch.load(person, tick);
-        if (slot < 0) return false;
-        const mesh = cover < 1 ? batch.fading : batch.mesh;
+        return batch.load(person, tick);
+      };
+      const show = (level, slot, cover, near) => {
+        const batch = batches[level], mesh = cover < 1 ? batch.fading : batch.mesh;
         mesh.setGeometryIdAt(id, slot);
         mesh.setVisibleAt(id, true);
         batch.table.image.data.set([start(id), slot, near ? cover : -cover, 0], 4 * id);
         batch.table.needsUpdate = true;
         stats.shown[level]++;
         stats.triangles += batch.triangles(person);
-        return drawn = true;
+        drawn = true;
       };
-      if (!drawn) for (const [level, cover, near] of wanted) show(level, cover, near);
+      if (!drawn) {
+        const held = wanted.map(([level, cover, near]) => [level, hold(level), cover, near]).filter(([, slot]) => slot >= 0);
+        // The other one isn't there yet: this one alone, and whole.
+        if (held.length < wanted.length && held.length && !taken) held[0][2] = 1;
+        for (const each of held) show(...each);
+      }
       // Not loaded yet: show whatever level is there.
-      if (!drawn && !taken) for (let k = l + 1; k < depth && !drawn; k++) show(k, 1, 0);
+      for (let k = l + 1; k < depth && !drawn && !taken; k++) {
+        const slot = hold(k);
+        if (slot >= 0) show(k, slot, 1, 0);
+      }
       if (shade && taken < .5) shade.show(id, person, member.level);
       pose(member, seconds, data, 4 * start(id));
       matrix.makeRotationY(member.heading).setPosition(member.position);
@@ -400,15 +449,16 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
   }
 
   function dispose() {
+    for (const member of members) member.hero?.release();
     for (const mesh of meshes) {
       mesh.dispose();
       mesh.material.dispose();
       mesh.customDepthMaterial?.dispose();
     }
     for (const texture of batches.flatMap(({ textures }) => textures)) texture.dispose();
-    shade?.table.dispose();
+    if (shade) shade.table.dispose();
     jointMap.dispose();
     root.removeFromParent();
   }
-  return { root, members, add, promote, update, preload, stats, dispose };
+  return { root, members, add, remove, promote, update, preload, stats, dispose };
 }
