@@ -4,9 +4,10 @@ MPFB's rig runs one bone from the neck to the arm. Here the collarbone reaches
 from the breastbone to the tip of the shoulder and the blade carries the arm.
 docs/shoulder.md has the sources.
 """
-import numpy as np
+from pathlib import Path
 
-from .source import smooth
+import numpy as np
+from mathutils.kdtree import KDTree
 
 # Resting collarbone, degrees from the coronal and the horizontal plane
 # (Ludewig et al. 2009, Table I).
@@ -16,7 +17,6 @@ RETRACTION, ELEVATION = np.radians([19.2, 5.9])
 # lowered to stay under the measured skin).
 TO_BLADE = np.array([.009, .0095, .027])
 ROLLS = ('upperarm_twist_01', 'upperarm_twist_02')
-ROLL_SHARE = (.25, .62)  # of the arm's roll, as in contract.json
 
 
 def breastbone(blade, inner, sign):
@@ -48,22 +48,57 @@ def offsets(moved):
             moved[f'{name}_{side}'] = blade
 
 
-def weights(w, p, joints, column, size):
-    """Share the collarbone's skin with the blade and the arm's with its rolls."""
-    for side, sign in (('l', 1), ('r', -1)):
-        blade, collar = joints['scapula_'+side]['head'], joints['clavicle_'+side]['head']
-        out = (p[:, 0]*sign-collar[0]*sign)/((blade[0]-collar[0])*sign)
-        front = smooth(blade[1]+.01*size, blade[1]-.03*size, p[:, 1])
-        held = w[:, column['clavicle_'+side]]*front*smooth(.9, .3, out)
-        w[:, column['scapula_'+side]] = w[:, column['clavicle_'+side]]-held
-        w[:, column['clavicle_'+side]] = held
+def weights(source, w, names):
+    """Skin of the shoulder and the upper arm, in place, from shoulder_weights.npz.
 
-        arm, pivot = column['upperarm_'+side], joints['upperarm_'+side]['head']
-        axis = joints['lowerarm_'+side]['head']-pivot
-        roll = np.interp((p-pivot) @ axis/(axis @ axis), [.1, .95], [ROLL_SHARE[0], 1])
-        share = w[:, arm].copy()
-        middle = np.maximum(0, np.minimum((roll-ROLL_SHARE[0])/(ROLL_SHARE[1]-ROLL_SHARE[0]), (1-roll)/(1-ROLL_SHARE[1])))
-        first = np.maximum(0, (ROLL_SHARE[1]-roll)/(ROLL_SHARE[1]-ROLL_SHARE[0]))
-        w[:, column[ROLLS[0]+'_'+side]] = share*first
-        w[:, column[ROLLS[1]+'_'+side]] = share*middle
-        w[:, arm] = share*(1-first-middle)
+    The file holds one weight per moving part for the left side of the MPFB base
+    mesh, fitted to a simulated soft body (blender/shoulder/). The part a file
+    calls `trunk` keeps the shares MPFB gives spine, neck and head, and the
+    part it calls `arm` those of the upper arm and the forearm.
+    """
+    table = np.load(Path(__file__).parent/'shoulder_weights.npz')
+    share = table['weights']/table['weights'].sum(axis=1, keepdims=True)
+    lookup = np.full(len(source.rest), -1)
+    lookup[source.body] = np.arange(len(source.body))
+    p = source.rest[source.body]
+    column = {name: i for i, name in enumerate(names)}
+    trunk = [i for name, i in column.items() if name[-2:] not in ('_l', '_r')]
+    left = lookup[table['vertices']]
+    # The base mesh mirrors itself, vertex by vertex.
+    mirror = KDTree(len(p))
+    for i, point in enumerate(p):
+        mirror.insert(point, i)
+    mirror.balance()
+    right = np.array([mirror.find(p[i]*[-1, 1, 1])[1] for i in left])
+    spine = _filled(w[:, trunk], source.edges, column['spine_03'], trunk)
+    new = {}
+    for side, ids in (('l', left), ('r', right)):
+        below = [i for name, i in column.items() if name.endswith('_'+side) and name.startswith(('lowerarm', 'hand'))]
+        rows = np.zeros((len(ids), len(names)))
+        for part, amount in zip(table['parts'], share.T):
+            if part == 'trunk':
+                rows[:, trunk] += amount[:, None]*spine[ids]
+            elif part == 'arm':
+                far = w[ids][:, below]
+                near = np.maximum(w[ids, column['upperarm_'+side]], 1e-6)
+                total = near+far.sum(axis=1)
+                rows[:, column['upperarm_'+side]] += amount*near/total
+                rows[:, below] += (amount/total)[:, None]*far
+            else:
+                rows[:, column[f'{part}_{side}']] += amount
+        new[side] = rows
+    # A vertex on the midline belongs to both sides, which agree there.
+    w[left], w[right] = new['l'], new['r']
+
+
+def _filled(part, edges, fallback, columns):
+    """Shares within the trunk, spread from the trunk's skin over the arm's."""
+    known = part.sum(axis=1) > .05
+    part = np.where(known[:, None], part, 0)
+    for _ in range(40):
+        spread = part.copy()
+        np.add.at(spread, edges[:, 0], part[edges[:, 1]])
+        np.add.at(spread, edges[:, 1], part[edges[:, 0]])
+        part[~known] = (spread/np.maximum(spread.sum(axis=1, keepdims=True), 1e-9))[~known]
+    part[part.sum(axis=1) < 1e-6, columns.index(fallback)] = 1
+    return part/part.sum(axis=1, keepdims=True)

@@ -15,8 +15,8 @@ const rotationOf = (source, target = new Quaternion()) => target.setFromRotation
 export const HALF = { share: .5, roll: .25 }, ROLL = { upperarm_twist_01: .25, upperarm_twist_02: .62 };
 
 // Upper-arm roll is counted from the middle of its range, which depends on
-// where the arm points: the elbow crease faces forward on a hanging arm and
-// inwards on one overhead. Turning by the shortest way from the middle of the
+// where the arm points: the elbow crease faces ahead on a hanging arm and
+// the head on one overhead. Turning by the shortest way from the middle of the
 // reach gives a field without a jump anywhere an arm can go. Its one singular
 // direction runs through the chest to the opposite shoulder blade.
 const middles = Object.fromEntries([['l', 1], ['r', -1]].map(([s, sign]) => {
@@ -30,7 +30,7 @@ function neutralTurn(side, along, target) {
   const { sign, direction: from, turn } = middles[side];
   swing.setFromUnitVectors(from, along);
   // Going overhead the arm turns outwards, which clears the acromion.
-  spin.setFromAxisAngle(along, sign * 60 * DEG * smoothstep(along.y, -.1, .95));
+  spin.setFromAxisAngle(along, -sign * 20 * DEG * smoothstep(along.y, -.1, .95));
   return target.copy(spin).multiply(swing).multiply(turn);
 }
 
@@ -40,7 +40,7 @@ function rollOf(side, turn) {
   direction.copy(DOWN).applyQuaternion(turn);
   crease.copy(Z).applyQuaternion(neutralTurn(side, direction, neutral));
   posed.copy(Z).applyQuaternion(turn);
-  const roll = middles[side].sign * Math.atan2(cross.crossVectors(crease, posed).dot(direction), crease.dot(posed));
+  const roll = -middles[side].sign * Math.atan2(cross.crossVectors(crease, posed).dot(direction), crease.dot(posed));
   return roll * (1 - smoothstep(Math.abs(roll), 150 * DEG, Math.PI));
 }
 
@@ -128,11 +128,11 @@ export function shoulderGirdle(skeleton) {
     p.copy(chestInverse).invert().multiply(g.clavicle.quaternion).multiply(g.scapula.quaternion).multiply(g.scapulaInverse); // the blade's turn
     arm.copy(p).multiply(g.scapulaBind).multiply(g.upper.quaternion).multiply(g.toArm).normalize();
     const roll = rollOf(s, arm) - g.restRoll;
-    for (const { bone: b, keep } of g.rolls) b.quaternion.setFromAxisAngle(g.axis, -g.sign * (1 - keep) * roll);
+    for (const { bone: b, keep } of g.rolls) b.quaternion.setFromAxisAngle(g.axis, g.sign * (1 - keep) * roll);
     for (const { bone: b } of g.rolls) b.updateMatrixWorld(true);
     if (!g.half) return;
     // From the resting arm to this one, with a quarter of the roll.
-    r.setFromAxisAngle(direction, -g.sign * (1 - HALF.roll) * roll).multiply(arm).multiply(q.copy(g.restTurn).invert());
+    r.setFromAxisAngle(direction, g.sign * (1 - HALF.roll) * roll).multiply(arm).multiply(q.copy(g.restTurn).invert());
     r.premultiply(p.invert()).normalize();
     g.half.quaternion.copy(g.scapulaInverse).multiply(q.identity().slerp(r, HALF.share)).multiply(g.upperBind).normalize();
     g.half.updateMatrixWorld(true);
@@ -143,7 +143,7 @@ export function shoulderGirdle(skeleton) {
     // The turn of an arm along a direction, `roll` radians outward from the middle of its range.
     aim: (side, along, roll = 0, target = new Quaternion()) => {
       const s = key(side);
-      return neutralTurn(s, along, target).premultiply(r.setFromAxisAngle(along, sides[s].sign * roll));
+      return neutralTurn(s, along, target).premultiply(r.setFromAxisAngle(along, -sides[s].sign * roll));
     },
     // What the current pose asks of each shoulder beyond the rhythm. Solvers
     // that place a hand later keep it, so a shrug outlives a reach.

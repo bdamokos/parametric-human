@@ -115,44 +115,7 @@ def weights(source, rest, joints):
         even(near(knee, .05, .085), 12)
         split([column['pelvis']], column['thigh_'+side], column['thigh_half_'+side], near(hips[side], .2, .25))
         split([column['thigh_'+side]], column['calf_'+side], column['calf_half_'+side], near(knee, .1, .15))
-        # The skin over the upper shoulder blade rises with the collarbone.
-        cap = source.end(rest, source.rig['upperarm_'+side]['head'])
-        blade = np.linalg.norm((p-cap-np.array([0, .06, -.02])*size)/(np.array([.12, .10, .11])*size), axis=1)
-        patch = smooth(1, .1, blade)*(p[:, 0]*(1 if side == 'l' else -1) > .015*size)
-        spine = [column[name] for name in ('spine_01', 'spine_02', 'spine_03')]
-        w[:, column['clavicle_'+side]] += patch*w[:, spine].sum(axis=1)
-        w[:, spine] *= (1-patch)[:, None]
-        even(near(cap+np.array([0, .05, -.05])*size, .065, .13)*smooth(0, .03*size, p[:, 1]-cap[1]), 30)
-        # Ease the whole deltoid, including the front axillary fold. Split the
-        # trunk share together so that a spine weight cannot bypass the helper.
-        pivot = joints['upperarm_'+side]['head']
-        # Keep collar and neck vertices out of the smoothing stencil.
-        lateral = p[:, 0]*(1 if side == 'l' else -1)
-        neck = joints['neck_01']['head'][2]
-        free = smooth(.020*size, .125*size, lateral)*smooth(neck+.035*size, neck-.010*size, p[:, 2])
-        anchor = w.copy()
-        even(near(pivot, .095, .165), 14)
-        split([*spine, column['clavicle_'+side]], column['upperarm_'+side],
-              column['upperarm_half_'+side], near(pivot, .18, .24))
-        even(near(pivot, .13, .215), 32)
-        # Round the peak of the helper distribution. Vertices at either
-        # end stay anchored, the centre follows the arc through the fold.
-        helper = column['upperarm_half_'+side]
-        share = .92*w[:, helper]
-        w *= (1-share)[:, None]
-        w[:, helper] += share
-        w = anchor+free[:, None]*(w-anchor)
-
-        # Measure along the humerus in units of its own length. The
-        # shoulder cap follows the half rotation. The full arm rotation
-        # takes over gradually towards the elbow.
-        axis = joints['lowerarm_'+side]['head']-pivot
-        along = (p-pivot) @ axis / (axis @ axis)
-        arm = column['upperarm_'+side]
-        carry = smooth(.4, -.4, along)*w[:, arm]
-        w[:, arm] -= carry
-        w[:, helper] += carry
-    shoulder.weights(w, p, joints, column, size)
+    shoulder.weights(source, w, names)
     # Subtracting the fifth weight leaves four without a jump where one drops out.
     w = np.maximum(w-np.partition(w, -5, axis=1)[:, [-5]], 0)
     w[w < 1e-4] = 0

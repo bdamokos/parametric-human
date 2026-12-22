@@ -30,8 +30,8 @@ export const SHOULDER_RAISED = Object.freeze({
 
 // What a person can add without the arm, by shrugging or reaching out, and
 // the furthest each joint goes in total.
-export const SHOULDER_STRETCH = Object.freeze({ lift: 24, protract: 22 });
-const LIMITS = Object.freeze({ elevation: [-3, 48], retraction: [-14, 52], internal: [18, 72], upward: [-8, 72], tilt: [-32, 30] });
+export const SHOULDER_STRETCH = Object.freeze({ lift: 24, protract: 28 });
+const LIMITS = Object.freeze({ elevation: [-3, 48], retraction: [-20, 52], internal: [18, 72], upward: [-8, 72], tilt: [-32, 30] });
 
 // Zero up to `a`, a parabola to `b`, then a straight line, so a joint starts
 // moving without a kick. Past `c` the slope falls to `end` of itself by 180°.
