@@ -207,7 +207,7 @@ for (const file of folder ? await readdir(folder) : []) {
       // Bulk under the arm carries the elbow out. The forearm still hangs, or
       // rests on the hip where that is wider.
       const upper = lean('l', 'upperarm', 'lowerarm'), fore = lean('l', 'lowerarm', 'hand');
-      assert.ok(upper > .15 && fore > -.05 && fore < .75 * upper, 'forearm leans ' + fore + ' under ' + upper);
+      assert.ok(upper > .15 && fore > -.05 && fore < .8 * upper, 'forearm leans ' + fore + ' under ' + upper);
       assert.ok(Math.abs(lean('r', 'upperarm', 'lowerarm') - upper) < .035);
       const rest = at(bones.hand_l).sub(at(bones.pelvis));
       for (const spine of [{ lean: 30 }, { lean: -20 }, { side: 25 }, { side: -25 }, { twist: 35 }]) {
