@@ -33,7 +33,7 @@ function outside(figure, side, level) {
   const s = side[0], at = name => figure.bones[name + '_' + s].getWorldPosition(new Vector3());
   const along = at('middle_01').sub(at('hand')), length = along.length();
   along.normalize();
-  const out = at('index_01').sub(at('pinky_01')).cross(along).multiplyScalar(s === 'l' ? -1 : 1).normalize(), across = along.clone().cross(out);
+  const out = at('index_01').sub(at('pinky_01')).cross(along).multiplyScalar(s === 'l' ? 1 : -1).normalize(), across = along.clone().cross(out);
   const flat = p => [p.dot(across), p.dot(along), p.dot(out)], cell = .01, bins = new Map();
   const patch = figure.lod[level].find(mesh => mesh.name.startsWith('Pocket_') && /_(both|[lr])$/.exec(mesh.name)[1][0].replace('b', s) === s);
   assert.ok(patch, 'no open pocket on the ' + side);

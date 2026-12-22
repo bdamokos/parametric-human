@@ -781,7 +781,8 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     need.fill(-clear);
     way.fill(0);
     let touching = false;
-    const snug = level && skirt && !coated ? 2 * lie : lie, far = skirt ? .025 : lerp(reach, beneathSkirt ? .018 : .052, bent);
+    // Fronts swept off a pocket already lie outside the cloth below.
+    const snug = level && skirt && !coated ? 2 * lie : lie, far = skirt ? .025 : lerp(closed?.fastened ? .03 : reach, beneathSkirt ? .018 : .052, bent);
     for (const patch of patches) {
       const off = 3 * patch[0] < outward ? gap : hidden;
       if (crossing(patch[0], off + clear, far) === -Infinity) continue;
