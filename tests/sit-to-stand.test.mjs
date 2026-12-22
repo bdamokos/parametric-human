@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
 import { evaluateSitToStandPose, planSitToStand } from 'parametric-human/solvers/sit-to-stand';
+import { sinking } from './support/sinking.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const base = syntheticHuman();
@@ -140,3 +143,34 @@ test('armrest support stays on the rail and the elbows unfold continuously after
   }
   human.dispose();
 });
+
+const folder = process.env.HUMAN_BASES;
+for (const family of folder ? ['male', 'female'] : []) {
+  const figure = (t, build, wardrobe) => {
+    const human = assembleHuman(real, { family, build, wardrobe });
+    t.after(() => human.dispose());
+    return human;
+  };
+  const real = await loadHuman(join(folder, family + '_base.glb'));
+  const seat = (raise, flex, lean) => ({ seat: true, surfaceY: .45, joints: { spine: { lean },
+    hip_l: { raise, abduct: 6 }, hip_r: { raise, abduct: 6 }, knee_l: { flex }, knee_r: { flex } } });
+  for (const [build, wardrobe] of [['athletic', ['jeans', 'oxford_shirt']], ['broad', ['a_line_skirt', 'oxford_shirt', 'peacoat']]]) {
+    test(family + ' ' + build + ' rests on ' + wardrobe.join(', '), t => {
+      const human = figure(t, build, wardrobe), { skeleton } = human;
+      for (const pose of [seat(88, 88, 0), seat(80, 80, 18)]) {
+        human.setPose(pose);
+        const { hands, sleeves } = sinking(human);
+        assert.ok(hands < .005 && sleeves < .011, 'seated arms sink ' + hands + ', ' + sleeves);
+      }
+      human.setPose({});
+      for (const assistance of ['unassisted', 'thigh_push', 'armrest_push']) {
+        const plan = planSitToStand({ skeleton, assistance, duration: 1 });
+        for (const time of assistance === 'thigh_push' ? [0, .2, .42] : [.03, .12]) {
+          evaluateSitToStandPose(skeleton, plan, time);
+          const { hands, sleeves } = sinking(human);
+          assert.ok(hands < .005 && sleeves < .011, assistance + ' at ' + time + ' sinks ' + hands + ', ' + sleeves);
+        }
+      }
+    });
+  }
+}
