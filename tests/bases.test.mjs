@@ -368,7 +368,7 @@ for (const file of files) {
             if (lo <= p.z && p.z <= hi && ray.intersectTriangle(a, b, c, false, hit)) gap = Math.min(gap, p.y - hit.y);
           }
         }
-        assert.ok(Math.abs(gap) < .0015, name + ' gap ' + gap + ' at ' + t);
+        assert.ok(Math.abs(gap) < .001, name + ' gap ' + gap + ' at ' + t);
       }
       assert.equal(pose.hands.left.contact, 'thigh');
       assert.ok(at(bones.foot_l).distanceTo(plan.ankles.left) < 1e-6);
