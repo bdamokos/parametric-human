@@ -31,7 +31,7 @@ function anatomy() {
   }
   for (const y of [.222, .183, .145]) line(across, .17, .7, [[.015, y], [.06, y - .006], [.12, y]], { broken: .8, wander: 1.6 });
   // Frown: two upright lines at the heads of the brows, finer ones beside them.
-  line(down, 1.15, 1.6, [[.0225, .325], [.0215, .295], [.0225, .262], [.028, .232]], { ends: [.25, .45] });
+  line(down, 1.15, 1.6, [[.0225, .325], [.0215, .295], [.0225, .262], [.028, .232]], { ends: [.25, .45], swell: .28 });
   line(down, .32, .8, [[.036, .3], [.039, .275], [.046, .25]]);
   line(down, .22, .7, [[.006, .31], [.007, .28], [.005, .25]], { both: false });
   // Root of the nose, and the slanting lines on its sides.
@@ -80,7 +80,7 @@ function anatomy() {
   line(across, .5, 2.1, [[-.055, .634], [-.03, .6445], [0, .648], [.03, .6445], [.055, .634]], { both: false, ends: [.3, .3], wander: .5 });
   for (let i = 0; i < 26; i++) {
     const s = .088 * (next() - .5), y = .662 + .045 * next(), a = 2 * PI * next(), r = .004 + .004 * next();
-    line(across, .24 + .16 * next(), 1.1, [[s - r * cos(a), y - .6 * r * sin(a)], [s, y + .001], [s + r * cos(a), y + .6 * r * sin(a)]], { both: false, ends: [.4, .4] });
+    line(across, .14 + .12 * next(), 1.6, [[s - r * cos(a), y - .6 * r * sin(a)], [s, y + .001], [s + r * cos(a), y + .6 * r * sin(a)]], { both: false, ends: [.4, .4] });
   }
   return lines;
 }

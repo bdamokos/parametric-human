@@ -60,7 +60,7 @@ export function openings(strain, fold, give) {
 }
 
 /** Height of the open creases in metres. */
-export function foldRelief(mesh, open, width = 4096) {
+export function foldRelief(mesh, open, melanin, width = 4096) {
   const { attributes: { uv }, index } = mesh.geometry, layers = creaseHeights(width), data = new Float32Array(width * width);
   raster(uv, index.array, { ...WINDOW }, width, (at, t, w) => {
     const [a, b] = layers;
@@ -77,8 +77,9 @@ export function foldRelief(mesh, open, width = 4096) {
   // From the coordinates of the whole skin to the window of the face.
   map.repeat.setScalar(1 / WINDOW.size);
   map.offset.set(-WINDOW.u / WINDOW.size, -WINDOW.v / WINDOW.size);
-  // Light that spreads in the skin fills a fold, so the surface needs more depth than the shader.
-  return { map, scale: 1.35, mid: 0 };
+  // Light that spreads in the skin fills a fold, so the surface needs more
+  // depth than the shader. In dark skin it spreads less.
+  return { map, scale: 1.05 + .3 / (1 + melanin), mid: 0 };
 }
 
 const SIDE = 512;

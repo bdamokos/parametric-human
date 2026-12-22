@@ -142,7 +142,7 @@ function richerSkin(mesh, table, uniforms, traits) {
       const links = mesh.geometry.attributes.skinFold, rows = new Int32Array(2 * links.count);
       for (let i = 0; i < links.count; i++) rows.set([links.getZ(i), links.getW(i)], 2 * i);
       folds?.dispose();
-      const relief = foldRelief(mesh, openings(sumStrain(table, mesh.morphTargetInfluences, rows), links, uniforms.skinGive.value));
+      const relief = foldRelief(mesh, openings(sumStrain(table, mesh.morphTargetInfluences, rows), links, uniforms.skinGive.value), traits.melanin);
       folds = relief.map;
       const other = had.displacement?.get ? had.displacement.get.call(film) : had.displacement?.value;
       return other ? [other, relief].flat() : relief;
