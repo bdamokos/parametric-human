@@ -706,6 +706,25 @@ export default {
     ],
     "./solvers/emotion-timeline": [
       "createEmotionTimeline"
+    ],
+    "./population": [
+      "DIMENSIONS",
+      "definePopulation",
+      "populations",
+      "typicalPerson",
+      "percentile",
+      "percentileOf",
+      "samplePeople"
+    ],
+    "./population/countries": [
+      "countries"
+    ],
+    "./population/bodies": [
+      "measureHuman",
+      "TOLERANCE",
+      "fitPerson",
+      "prepareFit",
+      "appearanceOf"
     ]
   },
   "presets": {

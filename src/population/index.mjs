@@ -96,8 +96,10 @@ function modelOf(population, sex, age) {
 function measured(model, plain, side) {
   const names = Object.keys(side.dimensions), n = latent.length;
   // A published mean covers all ages, so compare it with the average person.
-  const total = side.people.reduce((a, b) => a + b), average = new Float64Array(n);
+  const total = side.people.reduce((a, b) => a + b), average = new Float64Array(n), ageing = new Float64Array(n);
   NODES.forEach((years, k) => plain(years).mean.forEach((v, i) => { average[i] += v * side.people[k] / total; }));
+  // Part of a published spread is the difference between old and young.
+  NODES.forEach((years, k) => plain(years).mean.forEach((v, i) => { ageing[i] += (v - average[i]) ** 2 * side.people[k] / total; }));
   let { mean, covariance } = model;
   mean = Float64Array.from(mean);
   covariance = covariance.map(row => Float64Array.from(row));
@@ -115,7 +117,7 @@ function measured(model, plain, side) {
     if (sd) {
       // Only the part that stature and mass leave open can be wider or narrower.
       const slope = power === 1 ? 1 : (forward(value * 1.001, power) - forward(value * .999, power)) / (.002 * value);
-      const want = Math.max((sd * slope) ** 2 - (covariance[k][k] - variance), .1 * variance) - variance;
+      const want = Math.max((sd * slope) ** 2 - ageing[k] - (covariance[k][k] - variance), .1 * variance) - variance;
       for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) covariance[i][j] += gain[i] * gain[j] * want;
     }
     for (let i = 0, row = Float64Array.from(free[k]); i < n; i++) for (let j = 0; j < n; j++) free[i][j] -= gain[i] * row[j];
@@ -302,6 +304,9 @@ export function samplePeople({
         x[k] = centre + l[r][r] * z[r];
       });
       if (held.length > 1) settle(x, z, { held, limit, order, l, mean, covariance }, random);
+      held.forEach((k, r) => {
+        if (x[k] < limit[r][0] - 1e-6 || x[k] > limit[r][1] + 1e-6) throw new RangeError('Nobody in ' + (table.id ?? 'this population') + ' meets the limits of ' + latent[k]);
+      });
       const drawn = person(s, years, x, { id: row });
       if (!accept || accept(drawn)) return drawn;
       if (attempt === 2000) throw new RangeError('Nobody met `accept` in 2000 draws for a ' + s + ' of ' + Math.round(years));

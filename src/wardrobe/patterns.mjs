@@ -65,6 +65,13 @@ export function armTest(figure, { geometry: { attributes: { skinIndex, skinWeigh
   return i => [0, 1, 2, 3].reduce((sum, j) => sum + (arm[skinIndex.getComponent(i, j)] ? skinWeight.getComponent(i, j) : 0), 0) > .5;
 }
 
+// Skin of the head. A full chin can hang below the neckline of a short neck,
+// and no garment covers it.
+export function headTest(figure, { geometry: { attributes: { skinIndex, skinWeight } } }) {
+  const head = figure.skeleton.bones.map(bone => /^(head|jaw)$/.test(bone.name));
+  return i => [0, 1, 2, 3].reduce((sum, j) => sum + (head[skinIndex.getComponent(i, j)] ? skinWeight.getComponent(i, j) : 0), 0) > .6;
+}
+
 // Metres left to the end of a sleeve or leg that reaches a share of the limb.
 export function limbLength({ bones }, from, to, share) {
   const limbs = ['l', 'r'].map(s => {

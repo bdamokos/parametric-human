@@ -15,12 +15,12 @@ import { syntheticHuman } from './synthetic.mjs';
 const folder = process.env.HUMAN_BASES;
 const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
 const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value });
-const relaxed = { ...both('shoulder', { abduct: 12 }), ...both('elbow', { flex: 7 }) };
+const relaxed = { ...both('shoulder', { abduct: 16 }), ...both('elbow', { flex: 7 }) };
 export const poses = {
   neutral: { joints: relaxed },
   turn: { joints: { ...relaxed, head: { yaw: 40, pitch: 6 }, spine: { twist: 8 } } },
   gaze: { joints: { ...relaxed, head: { yaw: -22, pitch: -14, tilt: 8 } }, gaze: [.4, 1.9, 1] },
-  raised: { joints: { ...relaxed, shoulder_l: { raise: 150 }, elbow_l: { flex: 25 }, shoulder_r: { raise: 75, abduct: 20 }, elbow_r: { flex: 80 } } },
+  raised: { joints: { ...relaxed, shoulder_l: { raise: 150, abduct: -14 }, elbow_l: { flex: 25 }, shoulder_r: { raise: 75, abduct: 20 }, elbow_r: { flex: 60 } } },
   seated: { joints: { ...both('hip', { raise: 100, abduct: 8 }), ...both('knee', { flex: 110 }), ...both('ankle', { flex: -10 }),
     ...both('shoulder', { raise: 17, abduct: 20 }), ...both('elbow', { flex: 52 }), spine: { lean: 10 } } },
 };

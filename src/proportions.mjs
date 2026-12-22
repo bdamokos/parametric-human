@@ -3,7 +3,7 @@
 // weights blend one segment into the next. The result acts as one more identity
 // target, so joints, sockets, clothes and hair follow it like any other.
 // The head is the unit: it never changes shape. Use heightScale for its size.
-import { Float32BufferAttribute, Matrix3, Vector3 } from 'three';
+import { Float32BufferAttribute, MathUtils, Matrix3, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { shareGeometry, releaseShared } from './geometry.mjs';
 import { X, Y, Z, finite } from './math.mjs';
@@ -130,16 +130,25 @@ export function applyProportions({ root, bones, meshes }, meta, identity, value,
       }
       return out;
     };
-    const joints = skeleton.bones.map(bone => maps.get(bone.name));
+    const joints = skeleton.bones.map(bone => maps.get(bone.name)), skull = joints.map(map => map === maps.get('head'));
     const move = new Float32Array(position.count * 3), tilt = new Float32Array(position.count * 3);
     for (let i = 0; i < position.count; i++) {
       blend.elements.fill(0);
       shift.set(0, 0, 0);
-      let total = 0;
+      let total = 0, head = 0, whole = 0;
       for (let j = 0; j < 4; j++) {
         const w = skinWeight.getComponent(i, j);
+        whole += w;
+        if (skull[skinIndex.getComponent(i, j)]) head += w;
+      }
+      // Skin that mostly moves with the head belongs to it, down to the hollow
+      // behind the ears, so eyewear and hearing aids keep their seat.
+      const share = whole ? head / whole : 0, held = MathUtils.smoothstep(share, 0, .7);
+      for (let j = 0; j < 4; j++) {
+        const bone = skinIndex.getComponent(i, j);
+        const w = skinWeight.getComponent(i, j) * (share > 0 && share < 1 ? skull[bone] ? held / share : (1 - held) / (1 - share) : 1);
         if (!w) continue;
-        const map = joints[skinIndex.getComponent(i, j)];
+        const map = joints[bone];
         for (let k = 0; k < 9; k++) blend.elements[k] += w * map.matrix.elements[k];
         shift.addScaledVector(map.shift, w);
         total += w;

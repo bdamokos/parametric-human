@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { DIMENSIONS, definePopulation, percentile, percentileOf, populations, samplePeople, typicalPerson } from 'parametric-human/population';
+import { countries } from 'parametric-human/population/countries';
+
+const column = (people, name) => people.map(p => p.dimensions[name]);
+const mean = list => list.reduce((a, b) => a + b) / list.length;
+const spread = list => Math.sqrt(mean(list.map(v => (v - mean(list)) ** 2)));
+const link = (a, b) => mean(a.map((v, i) => (v - mean(a)) * (b[i] - mean(b)))) / spread(a) / spread(b);
+const near = (value, expected, room, label) => assert.ok(Math.abs(value - expected) <= room, label + ': ' + value.toFixed(4) + ', expected ' + expected + ' ± ' + room);
+
+test('people repeat for a seed and differ between seeds', () => {
+  const options = { count: 20, age: [30, 60] };
+  assert.deepEqual(samplePeople({ ...options, seed: 5 }), samplePeople({ ...options, seed: 5 }));
+  assert.notDeepEqual(samplePeople({ ...options, seed: 5 }), samplePeople({ ...options, seed: 6 }));
+  for (const { dimensions } of samplePeople(options)) assert.deepEqual(Object.keys(dimensions).sort(), [...DIMENSIONS].sort());
+});
+
+// Figures that played no part in the tables: measured adults of the Health
+// Survey for England 2022.
+test('the United Kingdom matches an independent survey', () => {
+  for (const [sex, stature, bmi] of [['female', 1.623, 27.6], ['male', 1.762, 27.6]]) {
+    const people = samplePeople({ population: countries.GBR, sex, count: 4000 });
+    near(mean(column(people, 'stature')), stature, .012, sex + ' stature');
+    near(mean(column(people, 'bmi')), bmi, .7, sex + ' BMI');
+  }
+});
+
+test('dimensions go together as they do in people', () => {
+  for (const sex of ['female', 'male']) {
+    const people = samplePeople({ sex, age: [25, 45], count: 4000 }), at = name => column(people, name);
+    near(link(at('stature'), at('sittingHeight')), .78, .08, sex + ' stature and sitting height');
+    near(link(at('stature'), at('poplitealHeight')), .8, .1, sex + ' stature and popliteal height');
+    near(link(at('bmi'), at('waistCircumference')), .88, .08, sex + ' BMI and waist');
+    assert.ok(Math.abs(link(at('stature'), at('bmi'))) < .15, 'stature says little about BMI');
+    near(mean(at('span').map((v, i) => v / at('stature')[i])), sex === 'female' ? 1.006 : 1.025, .012, sex + ' span over stature');
+    near(mean(at('weight').map((v, i) => v / at('stature')[i] ** 2 / at('bmi')[i])), 1, 1e-9, 'weight');
+  }
+});
+
+test('every limit holds for every person, alone and together', () => {
+  const age = [65, 90], options = { age, percentiles: { thumbTipReach: [5, 95] } };
+  const [least, most] = [5, 95].map(p => percentile('thumbTipReach', p, { age }));
+  const people = samplePeople({ ...options, count: 200 });
+  for (const p of people) {
+    assert.ok(p.age >= 65 && p.age <= 90);
+    assert.ok(p.dimensions.thumbTipReach >= least - 1e-6 && p.dimensions.thumbTipReach <= most + 1e-6);
+  }
+  const strict = samplePeople({ count: 200, sex: 'female', limits: { stature: [1.5, 1.6], bmi: [30, 40] }, percentiles: { sittingHeight: [0, 30] } });
+  const low = percentile('sittingHeight', 30, { sex: 'female' });
+  for (const { sex, dimensions: d } of strict)
+    assert.ok(sex === 'female' && d.stature >= 1.5 && d.stature <= 1.6 && d.bmi >= 30 && d.bmi <= 40 && d.sittingHeight <= low + 1e-6);
+  assert.equal(samplePeople({ count: 40, women: .25 }).filter(p => p.sex === 'female').length, 10);
+});
+
+test('a percentile and its rank undo each other, for one sex and for both', () => {
+  for (const options of [{}, { sex: 'male', age: [20, 30] }, { population: countries.VNM, age: [40, 80] }]) for (const p of [1, 5, 50, 95, 99])
+    near(percentileOf('buttockKneeLength', percentile('buttockKneeLength', p, options), options), p, .05, 'P' + p);
+  const people = samplePeople({ count: 4000 }), limit = percentile('hipBreadthSitting', 90);
+  near(people.filter(p => p.dimensions.hipBreadthSitting < limit).length / 40, 90, 1.5, 'share below P90');
+});
+
+test('known dimensions are kept and pull the others along', () => {
+  const [tall, short] = [1.8, 1.5].map(stature => typicalPerson({ sex: 'female', age: 40, given: { stature, bmi: 24 } }).dimensions);
+  near(tall.stature, 1.8, 1e-9, 'stature');
+  near(tall.weight, 24 * 1.8 ** 2, 1e-6, 'weight');
+  assert.ok(tall.poplitealHeight > short.poplitealHeight + .05 && tall.sittingHeight > short.sittingHeight + .09);
+  const people = samplePeople({ count: 30, given: { sittingHeight: .86 } });
+  for (const p of people) near(p.dimensions.sittingHeight, .86, 1e-9, 'sitting height');
+  assert.ok(spread(column(people, 'stature')) > .02, 'the rest still varies');
+});
+
+test('a survey of your own replaces what it measured', () => {
+  const own = definePopulation({ ...populations.europe, id: 'drivers', male: { ...populations.europe.male, dimensions: { sittingHeight: { mean: .95, sd: .045 } } } });
+  const people = samplePeople({ population: own, sex: 'male', count: 3000 }), plain = samplePeople({ sex: 'male', count: 3000 });
+  near(mean(column(people, 'sittingHeight')), .95, .003, 'mean');
+  near(spread(column(people, 'sittingHeight')), .045, .003, 'spread');
+  near(mean(column(people, 'stature')), mean(column(plain, 'stature')), .003, 'stature has its own table');
+  assert.ok(mean(column(people, 'eyeHeightSitting')) > mean(column(plain, 'eyeHeightSitting')) + .01, 'eye height follows');
+});
+
+test('unknown names and impossible limits are refused', () => {
+  assert.throws(() => samplePeople({ population: 'atlantis' }), /Unknown population/);
+  assert.throws(() => samplePeople({ limits: { tail: [0, 1] } }), /tail/);
+  assert.throws(() => samplePeople({ given: { weight: 70 } }), /weight/);
+  assert.throws(() => samplePeople({ limits: { stature: [3, 4] } }), /Nobody/);
+  assert.throws(() => definePopulation({ female: {} }), /female and male|Expected/);
+  assert.throws(() => typicalPerson({ sex: 'male', age: 12 }), RangeError);
+});
+
+test('199 countries and three regions are complete', () => {
+  const list = Object.values(countries);
+  assert.equal(list.length, 199);
+  for (const population of [...list, ...Object.values(populations)]) for (const sex of ['female', 'male']) {
+    const { stature, bmi } = typicalPerson({ population, sex, age: 45 }).dimensions;
+    assert.ok(stature > 1.45 && stature < 1.86 && bmi > 18 && bmi < 39, population.id + ' ' + sex + ' ' + stature + ' ' + bmi);
+  }
+});

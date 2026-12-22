@@ -1,4 +1,4 @@
-// Populations of 200 countries, by ISO 3166 code: countries.BEL, countries.VNM.
+// Populations of 199 countries and territories, by ISO 3166 code: countries.BEL, countries.VNM.
 // A module of its own, so that others don't load the table.
 import data from './country-data.mjs';
 import regionData from './region-data.mjs';
