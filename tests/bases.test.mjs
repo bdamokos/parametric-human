@@ -8,6 +8,7 @@ import { assembleHuman, bindGarment, createHelperDriver, fittedPositions, transf
 import { parseGLB, verifyAsset } from 'parametric-human/node';
 import { evaluateLocomotionPose, evaluateSitToStandPose, planFootsteps, planSitToStand, solveHandChain } from 'parametric-human/solvers';
 import { eyeShape } from '../src/optics/anatomy.mjs';
+import { sight } from './support/sight.mjs';
 
 const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : [];
@@ -141,8 +142,8 @@ for (const file of files) {
     for (const point of [[.4, meta.nativeHeight, .9], [-1, .4, 1.5]]) {
       human.setPose({ surfaceY: 0, gaze: point });
       for (const s of ['l', 'r']) {
-        const bone = human.bones['eye_' + s], axis = new Vector3(0, 1, 0).transformDirection(bone.matrixWorld);
-        assert.ok(axis.angleTo(new Vector3(...point).sub(at(bone))) < 2e-3, s + ' misses ' + point);
+        const bone = human.bones['eye_' + s];
+        assert.ok(sight(human, s).angleTo(new Vector3(...point).sub(at(bone))) < 2e-3, s + ' misses ' + point);
       }
     }
   });

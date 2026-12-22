@@ -58,9 +58,9 @@ function capture(name, family, recipe, settings = {}) {
     for (const side of ['l', 'r']) {
       const bone = h.bones['eye_' + side];
       const axis = new Vector3(0, 1, 0).transformDirection(bone.matrixWorld);
-      const error = axis.angleTo(new Vector3(...pose.gaze).sub(at(h, bone.name))) * 180 / Math.PI;
+      const error = axis.angleTo(new Vector3(...pose.gaze).sub(at(h, bone.name))) * 180 / Math.PI - contract.pose.kappa;
       console.log(name, side, 'aim error (degrees)', error);
-      if (error >= .005) throw new Error('Missed gaze target');
+      if (Math.abs(error) >= .005) throw new Error('Missed gaze target');
     }
   }
   // Plan contact uses the bare skeleton. Translate the whole subject to

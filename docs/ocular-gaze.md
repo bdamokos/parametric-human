@@ -35,7 +35,7 @@ function draw(t) {
 
 Merge your own joints and morphs into it, for example `{ ...frame.pose, joints: { ...arms, ...frame.pose.joints } }`.
 
-The sample also reports `eyes` (eye-in-head yaw and pitch), `head`, `gaze` (`yaw`, `pitch`, `distance` of the line of sight in world space), `eyePosition`, `phase` (`'saccade'`, `'pursuit'` or `'fixation'`), `fixation` (index of the current event), `kind`, `line`, `blink` and `pupilDiameter` in millimetres.
+The sample also reports `eyes` (yaw and pitch of the [line of sight](optics.md#what-an-eye-looks-at) in the head), `head`, `gaze` (`yaw`, `pitch`, `distance` of the line of sight in world space), `eyePosition`, `phase` (`'saccade'`, `'pursuit'` or `'fixation'`), `fixation` (index of the current event), `kind`, `line`, `blink` and `pupilDiameter` in millimetres.
 
 ## Plans
 

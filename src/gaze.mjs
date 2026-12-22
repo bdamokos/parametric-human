@@ -2,7 +2,11 @@ import { MathUtils, Quaternion, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { DEG, X, Y, Z, finite, turn, worldPoint, worldRotation } from './math.mjs';
 
-const { eyeAim } = contract.pose;
+// People do not look along the axis of the pupil. The fovea lies off centre, so
+// the line of sight runs towards the nose from it, by angle kappa. Gharaee et
+// al. (2015) measured 5.0 ± 1.4° in 977 adults, on an instrument that reads a
+// little high. Every yaw and pitch here is that of the line of sight.
+const { eyeAim, kappa } = contract.pose;
 
 // Yaw is positive to the figure's left and pitch is positive downwards, in radians.
 export function aimAngles(direction) {
@@ -40,6 +44,8 @@ export function createGazeDriver({ bones }) {
   const pivots = Object.entries({ l: eye_l, r: eye_r }).map(([side, bone]) => {
     const bind = worldRotation(bone);
     const ahead = new Quaternion().setFromUnitVectors(Y.clone().applyQuaternion(bind).normalize(), Z).multiply(bind);
+    // The pupil sits this far towards the temple while the eye looks ahead.
+    ahead.premultiply(turn(Y, (side === 'l' ? kappa : -kappa) * DEG));
     return { side, bone, ahead, rest: bone.quaternion.clone() };
   });
 

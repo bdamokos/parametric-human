@@ -13,6 +13,7 @@ import {
   gazeAnatomyOf, createOcularGaze, ocularLimits, saccadeMainSequence, planGazeShifts, planInspection, planReading, pupilDiameter,
   pupilSizeFor, sampleOcularGaze, samplePupil,
 } from '../src/solvers/ocular-gaze.mjs';
+import { sight } from './support/sight.mjs';
 
 const { eyeAim } = contract.pose;
 const DEG = Math.PI / 180;
@@ -372,9 +373,8 @@ function pupilRatio(h) {
 // Angle between each eye's line of sight and the direction to a point.
 function missed(h, target) {
   return ['l', 'r'].map(side => {
-    const eye = h.bones['eye_' + side], from = eye.getWorldPosition(new Vector3());
-    const sight = new Vector3(0, 1, 0).transformDirection(eye.matrixWorld);
-    return sight.angleTo(new Vector3(...target).sub(from)) / DEG;
+    const from = h.bones['eye_' + side].getWorldPosition(new Vector3());
+    return sight(h, side).angleTo(new Vector3(...target).sub(from)) / DEG;
   });
 }
 
