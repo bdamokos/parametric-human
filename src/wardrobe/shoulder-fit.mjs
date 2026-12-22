@@ -124,7 +124,8 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
     for (let i = 0; i < cut.length / 3; i++) {
       if (first[i] !== i) continue;
       p.fromArray(cut, 3 * i);
-      const near = 1 - smoothstep(p.distanceTo(joint), .17, .24), down = q.subVectors(p, joint).dot(along);
+      // The neckline stays with the collar sewn along it.
+      const near = (1 - smoothstep(p.distanceTo(joint), .17, .24)) * smoothstep(p.x / joint.x, .6, 1), down = q.subVectors(p, joint).dot(along);
       p.sub(pit);
       const rise = p.dot(line) / line.lengthSq(), s = clamp(rise, 0, 1), free = 1 - smoothstep(down, .09, .15), low = 1 - smoothstep(down, .13, .19);
       const w = (1 - smoothstep(p.addScaledVector(line, -s).length(), .08, .18)) * free * (1 - smoothstep(rise, .6, 1.2));
