@@ -89,9 +89,9 @@ function sleeve({ start, across, rows }, count, points, random, hairs, add, thic
     return target.copy(p).sub(c).multiplyScalar(out * round).add(c);
   }
   for (let k = 0; k < count; k++) {
-    const strand = hairs[k % hairs.length], long = .02 + .03 * random(), from = random() * (length + .5 * long) - .5 * long, turn = random();
+    const strand = hairs[k % hairs.length], long = .02 + .03 * random(), share = random(), from = share * (length + .5 * long) - .5 * long, turn = random();
     const wind = (.35 + .4 * random()) * long / .03, loose = random() < .08 ? .35 : .1, depth = .9 + .12 * random();
-    const row = start + min(rows - 1, max(2, floor(from / length * rows))) * across;
+    const row = start + min(rows - 1, max(2, floor(share * rows))) * across;
     add(strand, 14, thick, row, (f, target) => {
       const [x, z] = strand.at(strand.start + f * (strand.end - strand.start));
       return place(clamp(from + f * long, 0, length), turn + wind * f + .22 * x, depth + loose * z * Math.sin(Math.PI * f), target);
@@ -104,7 +104,7 @@ function cardStrands(mesh, { spacing, density, seed }) {
   const { hair } = mesh.material.userData, { uv, color, position } = mesh.geometry.attributes, points = world(mesh);
   const random = generator(seed), base = mesh.material.color, tint = new Color(), widen = 1 / sqrt(density);
   const out = { points: [], counts: [], radius: [], color: [] };
-  const { coil } = structures[hair.kind], turned = coil ? 10 : 0;
+  const { coil } = structures[hair.kind], turned = coil ? 7 : 0;
   const axis = new Vector3(), a = new Vector3(), b = new Vector3(), normal = new Vector3();
   // The course of one hair and its colour, seen through that of the mesh.
   function add(strand, steps, thick, row, place) {

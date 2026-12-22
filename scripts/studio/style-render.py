@@ -405,7 +405,7 @@ def plant(name, strands):
     curves.attributes.new('tint', 'FLOAT_COLOR', 'CURVE').data.foreach_set(
         'color', np.c_[data[4*n:].reshape(-1, 3).clip(0, .95), np.ones(m, dtype=np.float32)].ravel())
     curves.materials.append(strand_material(name, strands['roughness']))
-    studio['add'](curves)
+    soften(studio['add'](curves))
     print('Strands', name, m, flush=True)
 
 

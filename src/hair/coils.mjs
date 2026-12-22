@@ -408,8 +408,8 @@ function rope(hair, low, random, section, path, length, radius, key) {
   const base = (angle, f, lift) => section(turnway * (angle - offset), f, lift);
   const sides = low ? 4 : 9, core = hair.cards ? .84 : 1, ring = hair.cards && !low ? 5 : low ? 4 : 8;
   hair.follow(guide, 0);
-  hair.row(1, () => base(0, 0, low ? 5 : 3.6), true, () => .8);
-  hair.row(ring, angle => base(angle, .7 * core, low ? 5 : 3.6), false, () => .8);
+  hair.row(1, () => base(0, 0, low ? 5 : 4.4), true, () => .8);
+  hair.row(ring, angle => base(angle, .7 * core, low ? 5 : 4.4), false, () => .8);
   for (let i = hair.cards && !low ? 0 : 1; i <= n; i += hair.cards && i < n - 2 ? 2 : 1) {
     hair.follow(guide, i / n);
     hair.row(i === n ? 1 : ring, angle => i === n ? centres[n].clone() : around(i, angle, core), false,
@@ -425,7 +425,7 @@ function rope(hair, low, random, section, path, length, radius, key) {
   rows.forEach((i, k) => {
     const first = positions.length / 3, t = max(0, i) / n, run = (i < 0 ? (i + 2) * 5 : 10 + t * length) / span + slide, fold = abs(run % 2 - 1);
     for (let j = 0; j <= sides; j++) {
-      const angle = tau * j / sides, p = i === -2 ? base(angle, 1, low ? 5 : 3.2) : i === -1 ? base(angle, .62, low ? 6 : 4.4) : around(i, angle, 1), at = j / sides;
+      const angle = tau * j / sides, p = i === -2 ? base(angle, 1, low ? 5 : 4.2) : i === -1 ? base(angle, .62, low ? 6 : 5.2) : around(i, angle, 1), at = j / sides;
       positions.push(p.x, p.y, p.z);
       bind.push(guide, t);
       uv.push((flip ? 1 - at : at) / 4, .16 + .56 * fold);
@@ -471,7 +471,7 @@ function locs(lengths, fit, low, random, body) {
       const { path, length } = hang(fit, body, random, {
         turn, t, fall: aside, tip: body.shoulder + (side ? 34 + 30 * random() : across < 1.45 ? 28 * random() - 14 : 36 * random() - 40), flare: .02,
         crest: back ? .3 * smoothstep(across - abs(turn), .6, 1.4) : 0,
-        volume: 11 + 13 * (1 - t) + 5 * random(), clear: low ? 14 : 12, rest: (low ? 12.5 : 10.5) + 4 * random(), lift: low ? 11 : 9.5,
+        volume: 11 + 13 * (1 - t) + 5 * random(), clear: low ? 14 : 12, rest: (low ? 12.5 : 11.5) + 4 * random(), lift: low ? 11 : 10.5,
       });
       rope(lengths, low, random, section, path, length, 4.5 + 1.3 * random(), Math.floor((aside + PI) / tau * 13.999));
     }

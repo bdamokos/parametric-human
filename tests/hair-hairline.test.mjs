@@ -300,3 +300,26 @@ test('half-up hair gathers the crown and leaves the temples loose', () => {
     human.dispose();
   }
 });
+
+// A clipped or gathered hairline follows the rim of the ear a few millimetres
+// off it. A wide bare arc round the ear looks like a mistake of the barber.
+for (const file of bases) test(file + ' hair grows up to the ears', async () => {
+  const base = await loadHuman(join(folder, file));
+  for (const id of ['short', 'buzz', 'textured_crop', 'side_part', 'pixie', 'afro', 'short_curls', 'twist_out', 'ponytail', 'low_ponytail', 'bun', 'chignon',
+    'pigtails', 'twin_braids', 'side_braid', 'braid']) {
+    const human = assembleHuman(base, { hair: id });
+    human.root.updateMatrixWorld(true);
+    const points = name => human.lod[0].filter(mesh => name.test(mesh.material.name)).flatMap(mesh =>
+      Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => world(mesh, i)));
+    const head = human.bones.head.getWorldPosition(new Vector3()), skin = points(/^Human_skin$/).filter(p => p.y > head.y), hair = points(/^Hair_/);
+    for (const side of [-1, 1]) {
+      const out = p => side * (p.x - head.x), widest = Math.max(...skin.map(out)), ear = skin.filter(p => out(p) > widest - .012);
+      const top = Math.max(...ear.map(p => p.y)), low = Math.min(...ear.map(p => p.y)), beside = hair.filter(p => out(p) > .03);
+      // Seen from the side, from points spread over the upper third of the ear.
+      const gaps = ear.filter(p => p.y > top - .35 * (top - low)).map(p => Math.min(...beside.map(q => Math.hypot(q.y - p.y, q.z - p.z)))).sort((a, b) => a - b);
+      const typical = gaps[gaps.length >> 1];
+      assert.ok(typical < .018, id + ' leaves ' + (1000 * typical).toFixed(0) + ' mm bare round an ear');
+    }
+    human.dispose();
+  }
+});

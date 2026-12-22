@@ -55,6 +55,16 @@ test('the follicles share the vertices of the body and leave with the hair', () 
   low.dispose();
 });
 
+// A coarser layer over a subdivided body dips below the skin between its
+// vertices and leaves bare diamonds along the hairline.
+test('the follicles lie on the very triangles that the body draws', () => {
+  const human = assembleHuman(syntheticHuman(), { hair: 'low_ponytail', quality: 'studio', wardrobe: ['basic_top'] });
+  const faces = mesh => Array.from({ length: mesh.geometry.index.count / 3 }, (_, k) => [0, 1, 2].map(j => mesh.geometry.index.getX(3 * k + j)).join());
+  const drawn = new Set(faces(skinOf(human, 0)));
+  assert.ok(faces(layerOf(human, 0)).every(face => drawn.has(face)));
+  human.dispose();
+});
+
 for (const file of bases) {
   test(file + ' a fade grades evenly from bare skin to full tone', async () => {
     const human = assembleHuman(await loadHuman(join(folder, file)), { hair: 'fade' }), all = shares(human);

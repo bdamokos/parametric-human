@@ -109,14 +109,14 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
     body.parent.add(mesh);
     mesh.bind(body.skeleton, body.bindMatrix);
     level.push(mesh);
-    return { body, mesh, source: null };
+    return { body, mesh };
   });
   // The body may still be subdivided or tucked after this style is on.
   function follow() {
     for (const layer of layers) {
       const { body, mesh } = layer, source = body.geometry;
-      if (layer.source === source) continue;
-      layer.source = source;
+      if (layer.source === source && layer.index === source.index) continue;
+      Object.assign(layer, { source, index: source.index });
       const { position, normal, skinIndex, skinWeight } = source.attributes, points = fittedPositions(body);
       const at = new Float32Array(3 * position.count), p = new Vector3(), index = [];
       for (let i = 0; i < position.count; i++) {
@@ -127,7 +127,7 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
         // An ear stands off the head. Nothing grows on it.
         at.set([x, z, 1 - smoothstep(reach, 1.04, 1.1) * (1 - smoothstep(p.y, .25, .4))], 3 * i);
       }
-      const { array } = source.userData.fullIndex ?? source.index;
+      const { array } = source.index;
       const covered = i => at[3 * i + 2] > 0;
       const shown = i => {
         const a = clamp(floor((at[3 * i] / rim + 1) / 2 * size), 1, size - 2), b = clamp(floor((at[3 * i + 1] / rim + 1) / 2 * size), 1, size - 2);
