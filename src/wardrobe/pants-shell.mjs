@@ -1,6 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
-import { motionPanel } from '../shared/cloth.mjs';
+import { foldPanel, motionPanel } from '../shared/cloth.mjs';
 import { armTest } from './patterns.mjs';
 import { waistEdge } from './pants-block.mjs';
 import { beltAngle, columns, courses, cutter } from './pants-cut.mjs';
@@ -104,6 +104,7 @@ export function pantsShell({ figure, body, fit, spec, level, simple, own, main, 
   geometry.computeVertexNormals();
   const mesh = bindGarment(figure, geometry, material, { lod: level });
   const { update, afterPose, rest, cuffs } = bendFit(mesh, fit, spec.waist, rim, stitches, hem);
+  foldPanel(figure, mesh, afterPose);
   if (!spec.shorts) motionPanel(figure, mesh, 'trousers', { legs: fit.legs, rest, cuffs, boots: fit.boots, contact: fit.contact });
   if (cords.length) motionPanel(figure, mesh, 'cords', cords.map(cord => ({ ...cord, rest })));
 

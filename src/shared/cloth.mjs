@@ -138,17 +138,28 @@ export const motionStates = new WeakMap();
 // Skeleton-only solvers can measure the worn surfaces on an assembled
 // character. Keep the LOD0 list by reference as patterns are installed.
 export const contactSurfaces = new WeakMap();
+// They can also lay the clothes over the bones as they stand, by skeleton.
+export const drapes = new WeakMap();
 
 export function registerMotion(figure) {
-  const panels = [];
-  const state = { panels, controls: {}, owner: null, layers: layerContact(figure, panels) };
+  const panels = [], folds = [];
+  const state = { panels, folds, controls: {}, owner: null, layers: layerContact(figure, panels) };
   motionStates.set(figure, state);
   contactSurfaces.set(figure.skeleton, figure.lod[0]);
+  function restore() {
+    state.owner?.restore();
+    state.layers.restore();
+  }
+  // Contact reads the detailed level. The one on display follows it.
+  drapes.set(figure.skeleton, () => {
+    restore();
+    const shown = figure.lod.findLastIndex(meshes => meshes.some(mesh => mesh.visible && !figure.lod[0].includes(mesh)));
+    for (const { mesh, follow } of folds) if (figure.lod[0].includes(mesh) || figure.lod[shown]?.includes(mesh)) follow();
+    state.layers.settle(0);
+    if (shown > 0) state.layers.settle(shown);
+  });
   return {
-    restore() {
-      state.owner?.restore();
-      state.layers.restore();
-    },
+    restore,
     // Separate the layers once every garment has taken up the pose.
     settle(level) {
       state.owner?.restore();
@@ -172,15 +183,23 @@ export function registerMotion(figure) {
     },
     dispose() {
       state.owner?.dispose();
-      state.panels.length = 0;
+      state.panels.length = state.folds.length = 0;
       motionStates.delete(figure);
       contactSurfaces.delete(figure.skeleton);
+      drapes.delete(figure.skeleton);
     },
   };
 }
 
 export function motionPanel(figure, mesh, kind, data) {
+  // Seat contact looks through a skirt to the legs that carry the weight.
+  if (kind === 'skirt') mesh.userData.hangs = true;
   motionStates.get(figure).panels.push({ mesh, kind, data });
+}
+
+// A panel that folds with the joints below it, whoever moves them.
+export function foldPanel(figure, mesh, follow) {
+  motionStates.get(figure).folds.push({ mesh, follow });
 }
 
 export function motionPanels(figure) {

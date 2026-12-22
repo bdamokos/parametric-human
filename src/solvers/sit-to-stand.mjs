@@ -1,17 +1,20 @@
 // Seekable chair transfers. Time in seconds, positions in world metres.
 // The foot midpoint and heading are shared by both ends of the motion.
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 import { hang, solveArmClearance } from '../shared/arm-clearance.mjs';
+import { drapes } from '../shared/cloth.mjs';
 import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
 import { X, Y, Z, sides, rotation, face, rigFor, setWorld, poseLeg } from './locomotion-rig.mjs';
 import { solveFingerGrasp } from './hand-ik.mjs';
-import { seatBottom, thighSurface, patchGap } from './seat-contact.mjs';
+import { armOutline, clothedBody, patchGap, seatBottom } from './seat-contact.mjs';
 
 const at = b => b.getWorldPosition(new Vector3());
 const down = new Vector3(0, -1, 0);
 const ramp = (t, a, b) => smooth((t - a) / (b - a));
 const mix = (a, b, u) => a + (b - a) * u;
 const seatOff = .33, transferEnd = .47, upright = .86;
+// Where a hand rests between the hip and the knee.
+const lapReach = .62;
 
 export function planSitToStand({ skeleton, direction = 'rise', assistance = 'unassisted',
   position = {}, yaw = 0, duration, seatHeight, armrestHeight, armrestWidth }) {
@@ -109,7 +112,7 @@ function palmFrame(link, direction, normal) {
 
 // Aim each segment from its free-swing rotation. The forearm shares
 // pronation with the hand instead of putting the full twist at the wrist.
-function reach({ arm, shoulder, across, dir, a, b, free, forearm }, target, palm, release) {
+function reach({ arm, shoulder, across, dir, a, b, free, forearm, swing }, target, palm, release) {
   const axis = target.clone().sub(shoulder);
   const d = clamp(axis.length(), Math.abs(a - b) + 1e-6, a + b - 1e-6);
   axis.normalize();
@@ -118,7 +121,8 @@ function reach({ arm, shoulder, across, dir, a, b, free, forearm }, target, palm
   // vanishes when the hand passes directly under the shoulder.
   const hinge = across.clone().multiplyScalar(dir).lerp(X.clone().applyQuaternion(free), release);
   const back = hinge.cross(axis).normalize();
-  const outward = back.clone().addScaledVector(axis.clone().cross(back), .55 * dir * (1 - release)).normalize();
+  const out = Math.atan(.55 * (1 - release)) + swing;
+  const outward = back.clone().multiplyScalar(Math.cos(out)).addScaledVector(axis.clone().cross(back), dir * Math.sin(out));
   const elbow = shoulder.clone().addScaledVector(axis, along)
     .addScaledVector(outward, Math.sqrt(Math.max(0, a * a - along * along)));
   const wrist = shoulder.clone().addScaledVector(axis, d);
@@ -130,6 +134,45 @@ function reach({ arm, shoulder, across, dir, a, b, free, forearm }, target, palm
   setWorld(arm.hand, palm);
   arm.hand.b.updateWorldMatrix(true, true);
   return wrist;
+}
+
+// Turn the elbow out about the line from shoulder to wrist until the forearm
+// and its sleeve clear the trunk and the lap. What lies too near the wrist for
+// that raises it instead, as does the hand itself where it is on its way.
+// Cloth gives a little under a sleeve.
+const press = .0015, widest = 1.35;
+function clearArm(skeleton, chain, clothes, side, away, place, moving, share, most = Infinity) {
+  let position = place(0);
+  if (!share) return position;
+  const read = armOutline(skeleton, side[0]), box = new Box3(), line = new Vector3(), q = new Vector3(), { across, shoulder, dir } = chain;
+  const ways = [[1, 0, 0], [.7, .7, 0], [0, 1, 0], [.7, 0, .7], [.7, 0, -.7], [0, .8, .6], [0, .2, 1], [-.5, .85, 0]].map(([x, y, z]) =>
+    across.clone().multiplyScalar(x).addScaledVector(Y, y).addScaledVector(chain.forward, z).normalize());
+  let inside, raise = 0;
+  for (let pass = 0; pass < 7; pass++) {
+    const marks = read();
+    if (!marks.length) break;
+    if (!inside) {
+      for (const { p } of marks) box.expandByPoint(p);
+      inside = clothes.inside(box.expandByScalar(.5), ways, away);
+    }
+    line.subVectors(position, shoulder).normalize();
+    let turn = 0, lift = 0;
+    for (const { p, hand } of marks) {
+      if (hand && !moving) continue;
+      const depth = inside(p) - press;
+      if (depth <= 0) continue;
+      // How far a turn takes this point the way it has to go.
+      const lever = hand ? 0 : dir * inside.way.dot(q.subVectors(p, shoulder).cross(line).negate());
+      const near = 1 - smooth((lever - .03) / .05);
+      if (near) lift = Math.max(lift, near * Math.min(inside.along(p) - press, depth / Math.max(.35, inside.way.dot(away))));
+      if (near < 1) turn = Math.max(turn, (1 - near) * depth / lever);
+    }
+    if (turn < .002 && (lift < .0002 || raise === most)) break;
+    chain.swing = Math.min(widest, chain.swing + share * turn);
+    raise = Math.min(most, raise + share * lift);
+    position = place(raise);
+  }
+  return position;
 }
 
 const digits = ['thumb', 'index', 'middle', 'ring', 'pinky'];
@@ -172,7 +215,7 @@ function drapeFingers(skeleton, side, surface, rail, correct, length) {
 
 // Solve the two support poses before blending them. Rays cast from a
 // travelling wrist can miss the edge of a thigh and snap to the other leg.
-function supportHand(skeleton, rig, side, plan, motion, body) {
+function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
   const { t } = motion;
   const { assistance, legLength: L } = plan;
   const { feet, facing, forward } = body;
@@ -204,24 +247,26 @@ function supportHand(skeleton, rig, side, plan, motion, body) {
     return { position: at(arm.hand.b), contact: null, gap: null, release };
   }
 
-  const chain = { arm, shoulder, across, dir, a, b, free, forearm };
+  const chain = { arm, shoulder, across, dir, a, b, free, forearm, forward, swing: 0 };
   function support(rail) {
     const tangent = rail ? forward : knee.clone().sub(hip).normalize();
     const normal = Y.clone().projectOnPlane(tangent).normalize();
     const target = rail ? plan.armrests[side].clone().addScaledVector(forward, -.055 * L)
-      : hip.clone().lerp(knee, .46).addScaledVector(across, .003 * L);
+      : hip.clone().lerp(knee, plan.along ?? lapReach).addScaledVector(across, .003 * L);
     // Keep the intended support on the rail as the rising shoulder
     // moves beyond it. The arm is clamped only in the final reach.
     let position;
     const surface = rail ? p => p.y - plan.armrests[side].y - (position ? position.y - target.y : 0)
-      : thighSurface(skeleton, target, normal, L);
+      : clothes.thigh(target, normal, L);
     const depth = surface(target);
     target.addScaledVector(normal, .027 * L - (Number.isFinite(depth) ? depth : -.105 * L));
     const palm = palmFrame(arm.hand, tangent, normal.clone().negate());
     if (!rail) palm.premultiply(rotation(across, dir * .177)).premultiply(rotation(tangent, -dir * .212));
     position = reach(chain, target, palm, 0);
+    let hover = 0, held = false;
     const correct = () => {
       let gap = patchGap(skeleton, side[0], surface);
+      if (held) return gap;
       for (let i = 0; i < 4 && Number.isFinite(gap) && Math.abs(gap) > .00001; i++) {
         target.addScaledVector(normal, -gap);
         position = reach(chain, target, palm, 0);
@@ -229,11 +274,21 @@ function supportHand(skeleton, rig, side, plan, motion, body) {
       }
       return gap;
     };
-    const gap = drapeFingers(skeleton, side, surface, rail, correct, L);
-    const supported = Math.abs(gap) < .001 && position.distanceTo(target) < .001;
+    chain.swing = 0;
+    let gap = drapeFingers(skeleton, side, surface, rail, correct, L);
+    // A thick cuff holds the heel of the hand off the lap. The fingers still
+    // come down to it.
+    const landed = target.clone();
+    clearArm(skeleton, chain, clothes, side, normal, raise => {
+      hover = raise;
+      return position = reach(chain, target.copy(landed).addScaledVector(normal, hover), palm, 0);
+    }, false, 1, .02 * L);
+    held = true;
+    if (hover || chain.swing) gap = drapeFingers(skeleton, side, surface, rail, correct, L);
+    const supported = Math.abs(gap - hover) < .001 + .3 * hover && position.distanceTo(target) < .001;
     const contact = supported ? (rail ? 'armrest' : 'thigh') : null;
     const measured = rail ? gap + position.y - target.y : gap;
-    return { position: rail && release ? target : position, palm, contact, gap: Number.isFinite(measured) ? measured : null };
+    return { position: rail && release ? target : position, palm, contact, normal, swing: chain.swing, gap: Number.isFinite(measured) ? measured : null };
   }
 
   const start = support(rest === 1);
@@ -248,6 +303,7 @@ function supportHand(skeleton, rig, side, plan, motion, body) {
     const held = capture(), end = support(true);
     start.position.lerp(end.position, rest);
     start.palm.slerp(end.palm, rest);
+    start.swing = mix(start.swing, end.swing, rest);
     blend(held, rest);
   }
   // Turn the palm and drape the fingers ahead of wrist contact.
@@ -264,12 +320,18 @@ function supportHand(skeleton, rig, side, plan, motion, body) {
     freeWrist.y += ramp(1 - release, 0, .14) * .5 * (Math.hypot(delta, .045 * L) - delta);
   }
   const target = start.position.lerp(freeWrist, release);
-  const lift = settling ? .029 : assistance === 'thigh_push' ? .065 : .16;
+  const lift = settling ? .029 : assistance === 'thigh_push' ? .10 : .16;
   const clearance = settling ? 1 - (2 * release - 1) ** 4 : Math.sin(Math.PI * release);
-  target.y += L * (.08 * Math.sin(Math.PI * rest) + lift * clearance);
+  target.y += L * .08 * Math.sin(Math.PI * rest);
+  // Leaving the thigh, the hand goes round it to hang at the side.
+  const away = assistance === 'thigh_push' ? start.normal.clone().addScaledVector(across, .8).normalize() : Y.clone().addScaledVector(across, .4).normalize();
+  target.addScaledVector(assistance === 'thigh_push' ? away : Y, L * lift * clearance);
   const palm = start.palm.slerp(freeHand, handRelease);
   if (settling) palm.premultiply(rotation(across, -dir * .18 * Math.sin(Math.PI * release)));
-  const position = reach(chain, target, palm, release);
+  // The rest of the way the free arm clears the clothes by itself.
+  chain.swing = start.swing * (1 - release);
+  const position = clearArm(skeleton, chain, clothes, side, away,
+    raise => reach(chain, target.clone().addScaledVector(away, raise), palm, release), true, 1 - ramp(release, .85, 1));
   return { position, contact: null, gap: null, release };
 }
 
@@ -281,8 +343,10 @@ export function evaluateSitToStandPose(skeleton, plan, seconds) {
   const u = time / plan.duration;
   const motion = timing(plan.direction === 'rise' ? u : 1 - u);
   const body = lowerBody(skeleton, rig, plan, motion);
-  const hands = {};
-  for (const side of sides) hands[side] = supportHand(skeleton, rig, side, plan, motion, body);
+  // The hands meet the clothes as they lie at this moment.
+  drapes.get(skeleton)?.();
+  const clothes = clothedBody(skeleton), hands = {};
+  for (const side of sides) hands[side] = supportHand(skeleton, rig, side, plan, motion, body, clothes);
   // A released arm clears the clothes and ends at its rest pose. The hands
   // meet the lap from above, so contact at the sides eases in as they leave.
   const free = side => Math.sqrt(ramp(hands[side].release ?? 0, 0, 1));
@@ -294,4 +358,26 @@ export function evaluateSitToStandPose(skeleton, plan, seconds) {
   rig.pelvis.b.updateWorldMatrix(true, true);
   return { time, phase: motion.phase, seated: motion.t <= seatOff, pelvis: body.center,
     feet: body.feet, hands, trunkLean: motion.lean, ankleDorsiflexion: motion.shin };
+}
+
+// Free hands of a seated figure rest on the thighs as they do at either end of
+// a transfer. Call this with the clothes laid over the pose. Returns the sides
+// that found a lap. A steep thigh, or one out of reach, has none.
+export function restHands(skeleton, wanted = sides) {
+  const rig = rigFor(skeleton), L = rig.legLength;
+  rig.pelvis.b.updateWorldMatrix(true, true);
+  const feet = {};
+  for (const side of sides) feet[side] = { hip: at(rig[side].hip.b), knee: at(rig[side].knee.b) };
+  const forward = feet.left.hip.clone().sub(feet.right.hip).cross(Y).normalize();
+  const body = { feet, forward, facing: rotation(Y, Math.atan2(forward.x, forward.z)) };
+  const clothes = clothedBody(skeleton);
+  return wanted.filter(side => {
+    const { hip, knee } = feet[side], { arm, forearm, hand } = rig[side], thigh = knee.clone().sub(hip);
+    const length = rig.scale * (forearm.b.position.length() + hand.b.position.length()), shoulder = at(arm.b);
+    let along = lapReach;
+    while (along > .2 && hip.clone().addScaledVector(thigh, along).distanceTo(shoulder) > .93 * length) along -= .02;
+    if (along <= .2 || Math.abs(thigh.normalize().y) > .55 || !hand.normal) return false;
+    supportHand(skeleton, rig, side, { assistance: 'thigh_push', legLength: L, along }, { t: 0 }, body, clothes);
+    return true;
+  });
 }

@@ -1,6 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, Uint16BufferAttribute } from 'three';
 import { bindGarment } from '../garment.mjs';
-import { motionPanel } from '../shared/cloth.mjs';
+import { foldPanel, motionPanel } from '../shared/cloth.mjs';
 import { waistEdge } from './pants-block.mjs';
 import { courses, cutter } from './pants-cut.mjs';
 import { bendFit } from './pants-fit.mjs';
@@ -67,6 +67,7 @@ export function braid({ figure, body, fit, spec, level, simple, own, main, trim,
   geometry.computeVertexNormals();
   const mesh = bindGarment(figure, geometry, satin, { lod: level });
   const bend = bendFit(mesh, fit, spec.waist, rim, stitches, hem);
+  foldPanel(figure, mesh, bend.afterPose);
   motionPanel(figure, mesh, 'trousers', { legs: fit.legs, rest: bend.rest, cuffs: bend.cuffs, boots: fit.boots, contact: fit.contact });
   return bend;
 }
