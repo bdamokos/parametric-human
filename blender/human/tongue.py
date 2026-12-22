@@ -47,7 +47,7 @@ def build(along, around):
     middle = np.exp(-(x/(.17*half[:, None]))**2)
     body = smooth(1, .80, s)[:, None]
     lift -= (q > 0)*middle*1.25*body*smooth(-.1, .3, s)[:, None]
-    lift -= (q < 0)*middle*1.4*smooth(1, .86, s)[:, None]
+    lift -= (q < 0)*middle*.8*smooth(.94, .74, s)[:, None]
     points = np.stack([x, line[:, [0]]+up[:, [0]]*lift, line[:, [1]]+up[:, [1]]*lift], axis=-1)
     n, m = points.shape[:2]
     tip = line[-1]+d[-1]*.8
@@ -58,7 +58,7 @@ def build(along, around):
     share = np.append(np.repeat(s, m), 1.)
     chart = np.column_stack((np.append(np.tile(theta/(2*np.pi), n), .25), .01+.98*np.clip((share+.12)/1.12, 0, 1)))
     q = np.append(np.tile(q, n), 0)
-    shade = (1-.42*smooth(.1, -.7, q))*(1-.35*smooth(.25, -.05, share))
+    shade = (1-.24*smooth(.1, -.7, q))*(1-.35*smooth(.25, -.05, share))
     # Each joint carries the stretch in front of it and hands over around the next.
     # The underside grows out of the floor of the mouth, as far as the free tip.
     floor = smooth(.2, -.7, q)*smooth(.80, .55, share)

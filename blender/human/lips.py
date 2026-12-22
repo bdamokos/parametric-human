@@ -290,7 +290,9 @@ def targets(ctx):
     move += lip.push(wide, wide=-.40)
     move = lip.roll(move, -24, 1, near*soft)
     move = lip.roll(move, -26, -1, near*soft)
-    move += lip.push(near, up=1.5*broad*lip.top-2.4*broad*lip.low)
+    # Round the opening: the lips give way most halfway to the corners.
+    round_ = 4*c.across**2*(1-c.across**2)
+    move += lip.push(near, up=(1.5*broad+.5*round_)*lip.top-(2.0*broad+1.9*round_)*lip.low)
     out['expr_lip_funnel'] = lip.full(move)+.08*jaw
 
     # The lower lip alone, held down in a broad curve.

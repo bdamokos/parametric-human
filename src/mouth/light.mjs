@@ -14,7 +14,7 @@ float mouthLight() {
   if (back <= 0.0) return 1.0;
   vec2 low = mouthOpening.xy - mouthOpening.zw - vMouth.xz, high = mouthOpening.xy + mouthOpening.zw - vMouth.xz;
   vec2 seen = 0.5 * (high / sqrt(high * high + back * back) - low / sqrt(low * low + back * back));
-  return pow(max(0.0, seen.x * seen.y), 0.9);
+  return pow(max(0.0, seen.x * seen.y), 0.8);
 }`;
 
 export function lightMouth(figure, toMouth, levels) {
@@ -48,7 +48,7 @@ export function lightMouth(figure, toMouth, levels) {
             ${lining ? 'seen = mix(1.0, seen, smoothstep(-1.0, -5.0, vMouth.w));' : ''}
             float direct = pow(seen, 0.7);
             // What the walls throw back is red.
-            vec3 around = vec3(seen) + (1.0 - seen) * seen * vec3(0.55, 0.12, 0.09);
+            vec3 around = vec3(seen) + (1.0 - seen) * (seen * vec3(0.55, 0.12, 0.09) + vec3(0.05, 0.012, 0.009));
             reflectedLight.directDiffuse *= direct;
             reflectedLight.directSpecular *= direct;
             reflectedLight.indirectDiffuse *= around;
