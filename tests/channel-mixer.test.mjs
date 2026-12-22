@@ -6,7 +6,8 @@ import { Quaternion, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { CHANNEL_REGIONS, channelRegion, createChannelMixer } from '../src/solvers/channel-mixer.mjs';
-import { planFacialExpression, sampleFacialExpression } from '../src/solvers/facial-expression.mjs';
+import { createFacialExpressionEngine, planFacialExpression, sampleFacialExpression } from '../src/solvers/facial-expression.mjs';
+import { createEmotionTimeline } from '../src/solvers/emotion-timeline.mjs';
 import { createIdleLife } from '../src/solvers/idle-life.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -170,7 +171,7 @@ function followsTheFigure(human, label) {
   // Taking over and letting go, half the time step means half the movement.
   const walk = step => {
     let before = null, look = null, worst = 0, glance = 0;
-    for (let t = 1.95; t < 3.85; t += step) {
+    for (let t = 1.95; t < 4.5; t += step) {
       show(t);
       const now = spots(), next = direction(bones.eye_l);
       if (before) now.forEach((p, i) => { worst = Math.max(worst, p.distanceTo(before[i])); });
@@ -205,4 +206,33 @@ test('every region has a fade', () => {
   for (const name of [...expression, 'gaze', 'root', 'head', 'neck', 'spine', 'pelvis', 'hip_l', 'wrist_r', 'hand_l']) {
     assert.ok(CHANNEL_REGIONS[channelRegion(name)] > 0, name);
   }
+});
+
+test('moods, glances and interruptions can be sampled again after the fact', () => {
+  const moods = createEmotionTimeline({ seed: 3, initial: 'contentment' }), engine = createFacialExpressionEngine({ emotion: 'contentment' }, 3);
+  const idle = createIdleLife({ seed: 3, seekable: true }), live = createIdleLife({ seed: 3 });
+  const events = { 100: ['belly_laugh', { yaw: 30, pitch: 0, distance: 2 }], 130: ['quiet_melancholy', null], 700: ['curious_quirk', { yaw: -20, pitch: 4, distance: 1 }], 950: ['neutral'] };
+  const seen = [];
+  for (let i = 0; i <= 1100; i++) {
+    const t = i / 100;
+    if (events[i]) {
+      const [emotion, view] = events[i];
+      moods.feel(t, emotion);
+      engine.setState({ emotion });
+      if (view === undefined) [idle, live].forEach(x => x.noteInteraction(t));
+      else [idle, live].forEach(x => x.setViewer(t, view));
+    }
+    const face = moods.sample(t), stepped = engine.sample();
+    for (const name in face.expressions) near(face.expressions[name], stepped.expressions[name], 1e-7, name + ' at ' + t);
+    near(face.gazeYawDeg, stepped.gazeYawDeg, 1e-6);
+    seen.push(idle.sample(t, { face }));
+    assert.deepEqual(seen[i], live.sample(t, { face }));
+    engine.step(.01);
+  }
+  for (let i = 0; i <= 1100; i++) {
+    const k = (i * 409) % 1101;
+    assert.deepEqual(idle.sample(k / 100, { face: moods.sample(k / 100) }), seen[k]);
+  }
+  assert.throws(() => moods.feel(12, 'hungry'), /Unknown emotion/);
+  assert.throws(() => moods.feel(2, 'neutral'), /order/);
 });

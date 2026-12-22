@@ -35,22 +35,24 @@ function eyeAim({ eyes, head, weight }, joints) {
   return { yaw: eyes.yaw + weight * (local.yaw - eyes.yaw), pitch: eyes.pitch + weight * (local.pitch - eyes.pitch) };
 }
 
-export function createIdleLife({ seed = 0, legLength = .82 } = {}) {
+export function createIdleLife({ seed = 0, legLength = .82, seekable = false } = {}) {
   if (finite(legLength) <= 0) throw RangeError('Expected positive leg length in metres');
-  const attention = createPortraitAttention({ seed });
+  const attention = createPortraitAttention({ seed, seekable });
   let phase = 0;
   for (const c of String(seed)) phase = (31 * phase + c.codePointAt(0)) >>> 0;
   phase = (phase * .61803398875 % 1) * 2 * Math.PI;
-  let interaction, fading;
+  const calm = { interaction: -Infinity, fading: null };
+  let past = [calm];
 
   function reset() {
-    interaction = -Infinity;
-    fading = null;
+    past = [calm];
     attention.reset();
   }
-  reset();
 
   function motion(t) {
+    let i = past.length - 1;
+    while (i && t < past[i].interaction) i--;
+    const { interaction, fading } = past[i];
     if (t < interaction) throw RangeError('Replay interactions before sampling earlier times');
     if (fading && t < fading.end) return fading.from * (1 - ease((t - fading.start) / .26));
     return ease((t - interaction - .95) / 1.1);
@@ -59,8 +61,10 @@ export function createIdleLife({ seed = 0, legLength = .82 } = {}) {
   function noteInteraction(t) {
     const from = motion(finite(t));
     attention.setViewer(t, null);
-    if (!fading || t >= fading.end) fading = { start: t, end: t + .26, from };
-    interaction = t;
+    const { fading } = past.at(-1);
+    const state = { interaction: t, fading: !fading || t >= fading.end ? { start: t, end: t + .26, from } : fading };
+    if (seekable) past.push(state);
+    else past = [state];
   }
 
   function sample(t, state = {}) {

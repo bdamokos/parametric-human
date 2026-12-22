@@ -14,12 +14,14 @@ const ease = x => {
   return u * u * u * (10 + u * (6 * u - 15));
 };
 
-// Default fade in seconds. A lid can change hands faster than a torso.
+// Default seconds to take a region over. A lid can change hands faster than a
+// torso. Letting go takes twice as long, as nothing presses.
 export const CHANNEL_REGIONS = Object.freeze({
   mouth: .16, brows: .2, eyelids: .12, nose: .16, throat: .24, gaze: .16, head: .36,
   spine: .6, pelvis: .6, arm_l: .7, arm_r: .7, legs: .6, root: .6, hand_l: .7, hand_r: .7,
 });
-const slowest = Math.max(...Object.values(CHANNEL_REGIONS));
+const letGo = region => 2 * CHANNEL_REGIONS[region];
+const slowest = Math.max(...Object.keys(CHANNEL_REGIONS).map(letGo));
 const groups = {
   face: ['mouth', 'brows', 'eyelids', 'nose', 'throat'],
   shoulders: ['shoulder_l', 'shoulder_r'],
@@ -273,7 +275,7 @@ export function createChannelMixer({ layers = {}, log = [] } = {}) {
 
   function strength(c, t, region) {
     if (t < c.at) return 0;
-    const usual = CHANNEL_REGIONS[region], fadeIn = c.fadeIn ?? usual, fadeOut = c.fadeOut ?? usual;
+    const fadeIn = c.fadeIn ?? CHANNEL_REGIONS[region], fadeOut = c.fadeOut ?? letGo(region);
     const on = fadeIn ? ease((t - c.at) / fadeIn) : 1;
     return c.weight * on * (t < c.until ? 1 : fadeOut ? 1 - ease((t - c.until) / fadeOut) : 0);
   }

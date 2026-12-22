@@ -596,7 +596,8 @@ export default {
       "channelRegion",
       "createChannelMixer",
       "channelMask",
-      "composeChannels"
+      "composeChannels",
+      "createEmotionTimeline"
     ],
     "./node": [
       "parseGLB",
@@ -700,6 +701,9 @@ export default {
       "createChannelMixer",
       "channelMask",
       "composeChannels"
+    ],
+    "./solvers/emotion-timeline": [
+      "createEmotionTimeline"
     ]
   },
   "presets": {

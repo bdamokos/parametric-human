@@ -54,19 +54,22 @@ function rest() {
 }
 
 // A viewer change starts a period of stillness. Once settled, look across,
-// hold, look slightly down and away, then return to the idle pose.
-export function createPortraitAttention({ seed = 0 } = {}) {
+// hold, look slightly down and away, then return to the idle pose. With
+// `seekable`, every event is kept and any earlier second can be sampled again.
+export function createPortraitAttention({ seed = 0, seekable = false } = {}) {
   const draw = noise(seed), settle = .8 + .45 * draw(0, 0);
   const interval = 13 + 6 * draw(0, 1);
-  let changed, viewer, release;
+  const rested = { changed: -Infinity, viewer: null, release: null };
+  let past = [rested];
 
   function reset() {
-    changed = -Infinity;
-    viewer = release = null;
+    past = [rested];
   }
-  reset();
 
   function sample(t) {
+    let i = past.length - 1;
+    while (i && finite(t) < past[i].changed) i--;
+    const { changed, viewer, release } = past[i];
     if (finite(t) < changed) throw RangeError('Replay viewer events before sampling earlier times');
     if (release && t < release.end) {
       const w = 1 - ease((t - release.start) / (release.end - release.start));
@@ -114,11 +117,14 @@ export function createPortraitAttention({ seed = 0 } = {}) {
         next = { yaw, pitch };
       }
     }
+    const last = past.at(-1);
+    if (finite(t) < last.changed) throw RangeError('Replay viewer events in order');
     const from = sample(t);
     // Continuous dragging must not keep restarting a fade at zero speed.
-    if (from.phase !== 'release') release = from.weight ? { start: t, end: t + .58, from } : null;
-    changed = t;
-    viewer = next;
+    const release = from.phase === 'release' ? last.release : from.weight ? { start: t, end: t + .58, from } : null;
+    const state = { changed: t, viewer: next, release };
+    if (seekable) past.push(state);
+    else past = [state];
   }
   return { sample, setViewer, reset };
 }
