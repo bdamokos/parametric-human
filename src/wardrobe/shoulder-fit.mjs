@@ -4,7 +4,7 @@ import { poseGrid } from '../shared/pose-grid.mjs';
 import { shoulderPose } from './shoulder-pose.mjs';
 
 const { smoothstep, clamp } = MathUtils;
-const { sqrt, min, max, abs, floor, sign, hypot } = Math;
+const { min, max, abs, floor, sign, hypot } = Math;
 
 // Nearest of a set of points, by a grid no finer than the search radius.
 function nearest(points, ids, reach) {
@@ -124,7 +124,8 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
     for (let i = 0; i < cut.length / 3; i++) {
       if (first[i] !== i) continue;
       p.fromArray(cut, 3 * i);
-      const near = 1 - smoothstep(p.distanceTo(joint), .17, .24), down = q.subVectors(p, joint).dot(along);
+      // The neckline stays with the collar sewn along it.
+      const near = (1 - smoothstep(p.distanceTo(joint), .17, .24)) * smoothstep(p.x / joint.x, .6, 1), down = q.subVectors(p, joint).dot(along);
       p.sub(pit);
       const rise = p.dot(line) / line.lengthSq(), s = clamp(rise, 0, 1), free = 1 - smoothstep(down, .09, .15), low = 1 - smoothstep(down, .13, .19);
       const w = (1 - smoothstep(p.addScaledVector(line, -s).length(), .08, .18)) * free * (1 - smoothstep(rise, .6, 1.2));
@@ -185,27 +186,37 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
     return out;
   }
 
-  // Tie each vertex of another layer to the cloth it lies nearest to.
-  function follow(mesh, cage, reach, only) {
+  // Tie each vertex of another layer to the cloth round it. A few points of
+  // a fine cloth are enough, one in each few.
+  function follow(mesh, cage, reach, only, each = 1) {
     const { cut } = cuts.get(mesh.geometry), on = [], to = [], w = [], starts = [0], cells = new Map();
     const cell = v => floor(v / reach), key = (x, y, z) => (x * 4096 + y) * 4096 + z;
-    for (let m = 0; m < cage.inner; m++) {
+    const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+    for (let m = 0; m < cage.inner; m += each) {
+      for (let c = 0; c < 3; c++) {
+        low[c] = min(low[c], cage.cut[3 * cage.ids[m] + c] - reach);
+        high[c] = max(high[c], cage.cut[3 * cage.ids[m] + c] + reach);
+      }
       const at = key(...cage.cut.subarray(3 * cage.ids[m], 3 * cage.ids[m] + 3).map(cell));
       if (!cells.has(at)) cells.set(at, []);
       cells.get(at).push(m);
     }
     for (let n = 0; n < (only?.length ?? cut.length / 3); n++) {
-      const i = only ? only[n] : n, [x, y, z] = cut.subarray(3 * i, 3 * i + 3), near = [];
+      const i = only ? only[n] : n, x = cut[3 * i], y = cut[3 * i + 1], z = cut[3 * i + 2], begin = to.length;
+      if (!only && (x < low[0] || y < low[1] || z < low[2] || x > high[0] || y > high[1] || z > high[2])) continue;
+      let total = 0;
       for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) {
-        for (const m of cells.get(key(cell(x) + a, cell(y) + b, cell(z) + c)) ?? []) {
-          const k = 3 * cage.ids[m], d = ((cage.cut[k] - x) ** 2 + (cage.cut[k + 1] - y) ** 2 + (cage.cut[k + 2] - z) ** 2) / reach ** 2;
-          if (d < 1) near.push([m, (1 - d) ** 3]);
+        const ring = cells.get(key(cell(x) + a, cell(y) + b, cell(z) + c));
+        if (ring) for (const m of ring) {
+          const k = 3 * cage.ids[m], d = 1 - ((cage.cut[k] - x) ** 2 + (cage.cut[k + 1] - y) ** 2 + (cage.cut[k + 2] - z) ** 2) / reach ** 2;
+          if (d <= 0) continue;
+          to.push(3 * m);
+          w.push(d ** 3);
+          total += d ** 3;
         }
       }
-      if (!near.length && !only) continue;
-      near.sort((a, b) => b[1] - a[1]).splice(8);
-      const total = near.reduce((sum, v) => sum + v[1], 0);
-      for (const [m, v] of near) { to.push(3 * m); w.push(v / total); }
+      if (!total && !only) continue;
+      for (let e = begin; e < w.length; e++) w[e] /= total;
       on.push(i);
       starts.push(to.length);
     }
@@ -243,7 +254,7 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
     const trust = Float64Array.from(under, (_, n) => smoothstep(pit.distanceTo(new Vector3().fromArray(cut, 3 * ids[n])), .08, .14));
     const shell = patch(fine.mesh, frame), lead = follow(fine.mesh, cage, .032, shell.ids.subarray(0, shell.inner));
     const trims = [];
-    if (fine.trim) trims.push([fine.trim, follow(fine.trim, shell, .016)]);
+    if (fine.trim) trims.push([fine.trim, follow(fine.trim, shell, .028, null, 3)]);
     if (trim) trims.push([trim, follow(trim, cage, .032)]);
     return { cage, shell, lead, trims, under, clear, trust, H: new Float64Array(6 * inner) };
   }
@@ -426,8 +437,8 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
   // Hold a set of vertices, and store displacements against the chest in the
   // pattern by undoing the blend that will skin them. A shape lists for each
   // vertex how far it goes and, on a shaded part, how its normal changes.
-  // On an arm closed at the elbow the forearm presses the upper sleeve, and
-  // the cloth there gives way to it instead.
+  // On an arm closed at the elbow the forearm presses the side of the upper
+  // sleeve that it lies on, and the cloth there gives way to it by half.
   function part(mesh, ids, shaded, { joint, along }) {
     const { geometry } = mesh, level = Number(!figure.lod[0].includes(mesh));
     const { position, normal, skinIndex: { array: joints }, skinWeight: { array: weights } } = geometry.attributes;
@@ -440,7 +451,10 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
     });
     const link = Uint16Array.from(links), share = Float64Array.from(shares), used = [...new Set(links)].map(b => b / 9);
     const D = new Float64Array(row * ids.length), at = new Vector3();
-    const pressed = Float64Array.from(ids, i => smoothstep(at.fromArray(cuts.get(geometry).cut, 3 * i).sub(joint).dot(along), 0, .05));
+    const pressed = Float64Array.from(ids, i => {
+      const down = at.fromArray(cuts.get(geometry).cut, 3 * i).sub(joint).dot(along);
+      return smoothstep(down, 0, .05) * smoothstep(at.addScaledVector(along, -down).z, -.05, -.02);
+    });
     function copy(from, to, back) {
       for (let n = 0, k = 0; n < ids.length; n++, k += 3) {
         const i = 3 * ids[n];
@@ -511,7 +525,7 @@ export function shoulderFit(figure, { mesh, skin, trim, fine }) {
         if (!lift) continue;
         const arm = arms[i] ??= hold(i);
         point(fore, 'hand_' + side).sub(point(origin, 'lowerarm_' + side)).normalize();
-        arm.hang(level, lift, smoothstep(-fore.dot(along), .35, .8));
+        arm.hang(level, lift, .5 * smoothstep(-fore.dot(along), .5, .85));
         active[level].push(arm);
       }
     },

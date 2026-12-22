@@ -204,20 +204,19 @@ test('a raised lap reshades the coat and sewn trims only around the gather', t =
   figure.setPose(lap);
   agreement().forEach((v, i) => assert.ok(v > smooth[i] - .03, 'shading left behind by the gather ' + v + ' of ' + smooth[i]));
   figure.setPose({});
-  // Custom normals make both a blanket recomputation and a reset
-  // that loses the original shading visible to the test. The sleeves carry
-  // the shading of their own folds, which the standing pose brings back.
-  for (const { geometry: { attributes: { normal } } } of pieces) {
-    for (let i = 0; i < normal.count; i++) normal.setXYZ(i, 1, 0, 0);
-  }
-  figure.setPose({});
   const panels = pieces.map(({ geometry }) => {
-    const { position, normal } = geometry.attributes;
-    return { geometry, rest: position.array.slice(), shading: normal.array.slice() };
+    const { position, normal, skinIndex, skinWeight } = geometry.attributes;
+    // The sleeves fold and shade themselves in every pose.
+    const sleeve = i => [0, 1, 2, 3].some(j => skinWeight.getComponent(i, j) &&
+      /arm/.test(figure.skeleton.bones[skinIndex.getComponent(i, j)].name));
+    // Custom normals make both a blanket recomputation and a reset
+    // that loses the original shading visible to the test.
+    for (let i = 0; i < normal.count; i++) if (!sleeve(i)) normal.setXYZ(i, 1, 0, 0);
+    return { geometry, sleeve, rest: position.array.slice(), shading: normal.array.slice() };
   });
   figure.setPose(lap);
   let gatheredTrim = false;
-  for (const { geometry, rest, shading } of panels) {
+  for (const { geometry, sleeve, rest, shading } of panels) {
     const { position, normal } = geometry.attributes, faces = geometry.index.array;
     const touched = new Set(), moved = i => [0, 1, 2].some(a => position.getComponent(i, a) !== rest[3 * i + a]);
     for (let k = 0; k < faces.length; k += 3) {
@@ -226,7 +225,7 @@ test('a raised lap reshades the coat and sewn trims only around the gather', t =
     }
     if (geometry === upper.geometry) assert.ok(touched.size);
     else if (touched.size) gatheredTrim = true;
-    assert.ok(normal.array.every((v, k) => touched.has(Math.floor(k / 3)) || v === shading[k]), 'reshaded beyond the gather');
+    assert.ok(normal.array.every((v, k) => touched.has(Math.floor(k / 3)) || v === shading[k] || sleeve(Math.floor(k / 3))), 'reshaded beyond the gather');
     assert.ok(!touched.size || normal.array.some((v, k) => Math.abs(v - shading[k]) > .05), 'the gather kept its flat shading');
   }
   assert.ok(gatheredTrim);
