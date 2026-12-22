@@ -11,7 +11,7 @@ const ramp = (x, lo, hi) => {
 
 // Each vertex carries `hairMove`: how far it stays off the surface in metres,
 // below 0 where it never comes near, and its share of the sway. `hairCore` is the
-// point of its nearer chain beside it.
+// middle of the lock beside it.
 export const motionShader = `
 attribute vec2 hairMove;
 #ifdef USE_SKINNING
@@ -54,26 +54,36 @@ vec3 hairMoved( vec3 at, vec3 alone, vec3 core, vec3 middle ) {
   }
   if ( hairMove.x >= 0.0 ) {
     vec3 heart = ( modelMatrix * vec4( middle, 1.0 ) ).xyz, up;
-    float split = smoothstep( .002, .006, distance( middle, core ) );
-    if ( split > 0.0 ) {
-      // Two chains that have gone either side of a shoulder would draw a lock
-      // through it. The whole width of the lock goes with the nearer one.
-      split *= smoothstep( -.004, .008, - hairNear( heart, up ) );
-      world = mix( world, ( modelMatrix * vec4( alone, 1.0 ) ).xyz, split );
-      heart = mix( heart, ( modelMatrix * vec4( core, 1.0 ) ).xyz, split );
+    if ( middle != at ) {
+      float sunk = .004 - hairNear( heart, up ), split = smoothstep( .002, .006, distance( middle, core ) ) * smoothstep( .0, .012, sunk );
+      if ( split > 0.0 ) {
+        // Two chains that have gone either side of a shoulder would draw a lock
+        // through it. The whole width of the lock goes with the nearer one.
+        world = mix( world, ( modelMatrix * vec4( alone, 1.0 ) ).xyz, split );
+        heart = mix( heart, ( modelMatrix * vec4( core, 1.0 ) ).xyz, split );
+        sunk = .004 - hairNear( heart, up );
+      }
+      if ( sunk > 0.0 ) {
+        // Over a ridge the lock rests on its middle.
+        world += up * sunk * hairSize;
+        heart += up * sunk * hairSize;
+      }
     }
-    float push = hairMove.x - hairNear( world, away ), deep = 0.0;
+    // Rows that come out on either side of a fold draw a chord over it. What
+    // was deep inside comes out a little further.
+    float push = hairMove.x - hairNear( world, away ), deep = 0.0, over = .4 * clamp( push - .003, 0.0, .012 );
     if ( push > .008 && middle != at ) {
       // A side of the lock that has turned into the body lies down beside it.
       deep = smoothstep( .008, .024, push );
       if ( hairNear( heart, up ) < 1.0 ) world -= up * deep * min( 0.0, dot( world - heart, up ) );
       push = hairMove.x - hairNear( world, away );
     }
+    push += over;
     for ( int pass = 0; pass < 3; pass ++ ) {
       if ( push < 0.0 ) push *= deep;
       world += away * push * hairSize;
       if ( push == 0.0 || pass == 2 ) break;
-      push = hairMove.x - hairNear( world, away );
+      push = hairMove.x + over - hairNear( world, away );
     }
   }
   vec3 shift = world - begin;
@@ -155,13 +165,21 @@ export function hairMotion(surface, structure = 'straight', stiff = 1) {
       p.add(u.addScaledVector(r, -min(0, u.dot(r))));
     }
     if (room >= 0) {
-      let split = core ? ramp(middle.distanceTo(core), .002, .006) : 0, deep = 0;
-      if (split > 0) {
-        split *= ramp(-near(middle, up), -.004, .008);
-        p.lerp(alone, split);
-        middle.lerp(core, split);
+      let deep = 0;
+      if (core) {
+        let sunk = .004 - near(middle, up);
+        const split = ramp(middle.distanceTo(core), .002, .006) * ramp(sunk, 0, .012);
+        if (split > 0) {
+          p.lerp(alone, split);
+          middle.lerp(core, split);
+          sunk = .004 - near(middle, up);
+        }
+        if (sunk > 0) for (const q of [p, middle]) {
+          q.x += up[0] * sunk * uniforms.hairSize.value; q.y += up[1] * sunk * uniforms.hairSize.value; q.z += up[2] * sunk * uniforms.hairSize.value;
+        }
       }
       let push = room - near(p, away);
+      const over = .4 * min(.012, max(0, push - .003));
       if (push > .008 && core) {
         deep = ramp(push, .008, .024);
         if (near(middle, up) < 1) {
@@ -170,12 +188,13 @@ export function hairMotion(surface, structure = 'straight', stiff = 1) {
         }
         push = room - near(p, away);
       }
+      push += over;
       for (let pass = 0; pass < 3; pass++) {
         if (push < 0) push *= deep;
         const amount = push * uniforms.hairSize.value;
         p.x += away[0] * amount; p.y += away[1] * amount; p.z += away[2] * amount;
         if (!push || pass === 2) break;
-        push = room - near(p, away);
+        push = room + over - near(p, away);
       }
     }
     return p;

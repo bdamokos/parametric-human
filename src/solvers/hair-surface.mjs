@@ -504,7 +504,7 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
   });
   return {
     get rounds() { return pack ? 3 : 2; },
-    grid, wide: { size: [mx, my, mz], cell: wide }, neck, frames, joints, wraps, dressed: clothes.length > 1, sample, clearance, carry, update, store, toRest, turn, moved,
+    grid, wide: { size: [mx, my, mz], cell: wide }, neck, frames, joints, wraps, dressed: clothes.length > 1, hood, sample, clearance, carry, update, store, toRest, turn, moved,
     // The field for the graphics card: the way out and the distance in metres.
     get texture() {
       if (texture) return texture;

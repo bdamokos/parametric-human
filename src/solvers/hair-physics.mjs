@@ -258,9 +258,12 @@ const idle = Object.freeze({ particles: 0, chains: 0, colliders: [], solver: nul
 // body passes through it. Hair that was cut for a barer figure and starts
 // inside its clothes comes out of them.
 const spread = gap => .014 * (1 - Math.exp(-gap / .025)) + .06 * Math.min(gap, .1);
-const press = (gap, dressed) => dressed
-  ? gap < -.06 ? -1 : gap < .006 ? .0065 - .03 * (.006 - gap) : .0065 + spread(gap - .006)
-  : gap < -.03 ? -1 : gap < .003 ? Math.max(gap, -.006) : .001 + spread(gap);
+// Over the sharp folds of a hood it needs a little more room.
+const press = (gap, { dressed, hood }) => {
+  const least = hood ? .0085 : .0065;
+  if (!dressed) return gap < -.03 ? -1 : gap < .003 ? Math.max(gap, -.006) : .001 + spread(gap);
+  return gap < -.06 ? -1 : gap < .006 ? least - .03 * (.006 - gap) : least + spread(gap - .006);
+};
 
 // A long flat triangle over a round shoulder dips below its corners: by the
 // square of its edge over eight radii. Its corners stay that much higher.
@@ -271,7 +274,7 @@ function sagOf({ index, attributes: { position } }) {
     edge[i] = Math.max(edge[i], d);
     edge[j] = Math.max(edge[j], d);
   }
-  return edge.map(d => Math.min(.01, d / (8 * .02)));
+  return edge.map(d => Math.min(.004, d / (8 * .04)));
 }
 
 // Hair physics for an assembled figure. The hair on the head sways, and the
@@ -304,7 +307,7 @@ export function createHairPhysics(figure, {
     const freedom = chains?.freedom.get(mesh), sag = surface.dressed && sagOf(geometry);
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i).applyMatrix4(place);
-      move[2 * i] = press(surface.clearance(p.x, p.y, p.z), surface.dressed);
+      move[2 * i] = press(surface.clearance(p.x, p.y, p.z), surface);
       if (sag && move[2 * i] >= 0) move[2 * i] += sag[i];
       p.sub(centre);
       const length = p.length(), high = length - length / (Math.hypot(p.x / radii.x, p.y / radii.y, p.z / radii.z) || 1);
@@ -363,13 +366,14 @@ export function createHairPhysics(figure, {
   return physics;
 }
 
-// Which two chains carry each vertex, the share of the second, and whether they
-// carry a whole lock. A card, or a lock with a body of its own, goes as a whole with the chains that pass nearest
+// Which two chains carry each vertex, the share of the second, and the middles
+// of the rows of a lock that they carry as a whole. A card, or a lock with a body of its own, goes as a whole with the chains that pass nearest
 // along its length. It keeps its width that way where the hair parts, and the
 // hair parts between the locks. A wide sheet blends from one side to the other.
 // `apart` tells how much of a pair is left where the body comes between them.
 function pairing({ userData: { guide: { index, along } }, attributes: { position } }, bindMatrix, owner, line, count, links, near, apart) {
-  const p = new Vector3(), low = new Vector3(), high = new Vector3(), away = new Float64Array(count), pair = [0, 0, 0, false];
+  const p = new Vector3(), low = new Vector3(), high = new Vector3(), away = new Float64Array(count), middles = new Float32Array(3 * position.count);
+  const pair = [0, 0, 0, null];
   let start = 0, end = 0, whole = false;
   function measure(from, to) {
     away.fill(0);
@@ -398,7 +402,7 @@ function pairing({ userData: { guide: { index, along } }, attributes: { position
     pair[2] = d2 < edge ? Math.min(1, 2 - 2 * d2 / edge) * .5 * (2 * d1 / (d1 + d2)) ** 2 : 0;
   }
   return i => {
-    if (!near) return [owner[index[i]], owner[index[i]], 0, true];
+    if (!near) return [owner[index[i]], owner[index[i]], 0, null];
     if (i >= end || i < start) {
       start = i;
       for (end = i + 1; end < position.count && index[end] === index[i] && along[end] >= along[end - 1];) end++;
@@ -407,14 +411,16 @@ function pairing({ userData: { guide: { index, along } }, attributes: { position
       for (let k = start; k < end;) {
         low.setScalar(Infinity);
         high.setScalar(-Infinity);
-        const row = along[k];
+        const row = along[k], from = k;
         for (; k < end && along[k] === row; k++) {
           low.min(p.fromBufferAttribute(position, k));
           high.max(p);
         }
         width = Math.max(width, low.distanceTo(high));
+        for (let m = from; m < k; m++) p.addVectors(low, high).multiplyScalar(.5).toArray(middles, 3 * m);
       }
-      whole = pair[3] = width < .05;
+      whole = width < .05;
+      pair[3] = whole ? middles : null;
       if (whole) {
         measure(start, end);
         pair[2] *= apart(pair[0], pair[1]);
@@ -476,12 +482,11 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
     return between.get(key);
   }
   const tally = rests.map(() => Array.from({ length: links }, () => ({ shares: new Map(), spread: 0, n: 0 })));
-  const p = new Vector3(), q = new Vector3(), o = new Vector3(), bound = [], freedom = new Map();
+  const p = new Vector3(), bound = [], freedom = new Map();
   for (const mesh of meshes) {
     const source = mesh.geometry, { index, along } = source.userData.guide, owner = owners.get(mesh.userData.hair.guides);
     const { position, skinIndex, skinWeight } = source.attributes, loose = new Float32Array(position.count);
     const ids = new Uint16Array(4 * position.count), weights = new Float32Array(4 * position.count), core = new Float32Array(position.array);
-    const toMesh = new Matrix4().copy(mesh.bindMatrix).invert();
     freedom.set(mesh, loose);
     const share = pairing(source, mesh.bindMatrix, owner, line, count, links, near, apart);
     for (let i = 0; i < position.count; i++) {
@@ -496,11 +501,11 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
         continue;
       }
       const c = owner[g], x = clamp(along[i], 0, 1) * (links - 1), j = Math.min(links - 2, Math.floor(x)), f = x - j;
-      const [c1, c2, part, whole] = share(i);
+      const [c1, c2, part, middles] = share(i);
       p.fromBufferAttribute(position, i).applyMatrix4(mesh.bindMatrix);
       ids.set([c1 * links + j, c1 * links + j + 1, c2 * links + j, c2 * links + j + 1], 4 * i);
       weights.set([(1 - part) * (1 - f), (1 - part) * f, part * (1 - f), part * f], 4 * i);
-      if (whole) q.fromArray(rests[c1][j]).lerp(o.fromArray(rests[c1][j + 1]), f).applyMatrix4(toMesh).toArray(core, 3 * i);
+      if (middles) for (let k = 3 * i; k < 3 * i + 3; k++) core[k] = middles[k];
       loose[i] = (1 - part) * ((1 - f) * mobility[c1][j] + f * mobility[c1][j + 1]) + part * ((1 - f) * mobility[c2][j] + f * mobility[c2][j + 1]);
       // Fine temple wisps ride the lock but contribute negligible mass.
       // Their higher sampling density must not change its radius or drag.
