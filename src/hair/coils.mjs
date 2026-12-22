@@ -91,7 +91,7 @@ function ringlet(hair, low, random, path, { length, radius, pitch, band, key, fa
   const ahead = t => wander ? .9 * sin(wander[2] + length * t / 21) * smoothstep(t, 0, .2) : 0;
   const girth = t => (stretch ? open(t) : smoothstep(t, -.08, .14)) * (1 - .3 * smoothstep(t, .8, 1)) * uneven(t);
   // The fibres of the atlas fray the tip. The band itself stays wide.
-  const half = t => .5 * band * (low ? 1.7 : 1) * smoothstep(t, -.1, .08) * (1 - .3 * smoothstep(t, .9, 1));
+  const half = t => .5 * band * (low ? 1.45 : 1) * smoothstep(t, -.1, .08) * (1 - .3 * smoothstep(t, .9, 1));
   function wind(k) {
     const count = solid || low ? 1 : bands, stray = trail ? min(k, 2) : 0;
     const behind = trail ? [0, .85, 2.7 + k][stray] : tau * k / count, slim = [1, .85, .6][stray];
@@ -172,8 +172,9 @@ function coils(hair, fit, low, random, { depth, count, radius, pitch, band, spla
     }
     return;
   }
-  mass(hair, fit, low, (turn, t) => (low ? core + .12 : core) * depth(turn, t), .2, .06);
-  const n = low ? Math.round(count / 5) : count, scale = low ? 1.7 : 1;
+  const body = low ? core + .2 : core;
+  mass(hair, fit, low, (turn, t) => body * depth(turn, t), .2, .06);
+  const n = low ? Math.round(count / 6) : count, scale = low ? 1.45 : 1;
   for (let i = 0; i < n; i++) {
     const turn = i * 2.39996 + random(), t = sqrt((i + .5) / n);
     const reach = depth(turn, t), d = direction(turn, t);
@@ -208,16 +209,16 @@ function coils(hair, fit, low, random, { depth, count, radius, pitch, band, spla
     const path = s => root.clone().addScaledVector(axis, length * s).add(v(0, -sag * s * s, 0));
     ringlet(hair, low, random, path, { length, radius: size, pitch: pitch * scale * fine, band: band * scale * fine, bands, facets: 9, lane: i % 3 === 2 ? 1 : 0 });
   }
-  const m = low ? Math.round(tufts / 3) : tufts;
+  const m = low ? Math.round(tufts * .55) : tufts;
   for (let i = 0; i < m; i++) {
     const turn = tau * random(), t = .88 * sqrt(random()), reach = depth(turn, t);
     // Most tufts lie low over the dark body and hide it. The rest stand up
     // through the coils.
-    const rise = random() ** 2, tilt = .06 + (.3 + .65 * rise) * random(), spin = tau * random();
+    const rise = random() ** (low ? 4 : 2), tilt = .06 + (.3 + .65 * rise) * random(), spin = tau * random();
     // Shorten the tuft where the tucked rim turns sharply into the nape.
     const tuckShare = tuck ? behindEar(min(turn, tau - turn)) * smoothstep(t, .73, .88) : 0;
-    const size = scale * tuft * (13 + 12 * random()) * min(1, reach / 25) * (1 - .63 * tuckShare);
-    const height = max(4 + .15 * size, reach * (core + (1 - core) * (.04 + .86 * rise)));
+    const size = (low ? 1.15 : 1) * tuft * (13 + 12 * random()) * min(1, reach / 25) * (1 - .63 * tuckShare);
+    const height = max(4 + .15 * size, reach * (body + (1 - body) * (.04 + .86 * rise)));
     const lane = [0, 1, 1, 2, 2, 3][i % 6];
     if (reach < 7) continue;
     const p = place(fit, turn, t, height), normal = p.clone().sub(fit.centre).normalize();

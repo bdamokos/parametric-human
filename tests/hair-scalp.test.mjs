@@ -48,6 +48,9 @@ test('the follicles share the vertices of the body and leave with the hair', () 
     assert.equal(layer.geometry.attributes.position, body.geometry.attributes.position);
     assert.equal(layer.skeleton, body.skeleton);
     assert.ok(layer.geometry.index.count < body.geometry.index.count);
+    // Bakes read the blend of skin and hair here.
+    const tones = Array.from(new Set(layer.geometry.index.array), i => layer.userData.colorAt(i).r), skin = body.material.color.r;
+    assert.ok(Math.abs(Math.max(...tones) - skin) < 1e-6 && Math.min(...tones) < .5 * skin);
   }
   human.dispose();
   const low = assembleHuman(syntheticHuman(), { hair: 'buzz', quality: 'low' });

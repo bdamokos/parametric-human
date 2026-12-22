@@ -19,10 +19,10 @@ const behind = axis => aim(PI, axis);
 // roots down to the measured edge, and to the kit's hairline elsewhere.
 const defineStyle = (id, build, options) => define(id, build, { ...options, follicles({ figure, fit }) {
   const near = clipperLine(figure, fit);
-  return hairlineCover(angle => {
+  return Object.assign(hairlineCover(angle => {
     const a = abs(MathUtils.euclideanModulo(angle + PI, tau) - PI), kit = hairlineHeight(angle);
     return lerp(kit, near(angle), smoothstep(a, 1.05, 1.2) * (1 - smoothstep(a, 1.85, 2.1)));
-  });
+  }, { soft: .16 }), { stroke: 6, reach: 2.5 });
 } });
 
 // Samples of the skin of the head and trunk and of the clothes already worn

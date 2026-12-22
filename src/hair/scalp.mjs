@@ -58,30 +58,33 @@ function texture(name, data, size, repeat) {
 }
 
 function compile(shader) {
-  const { cover, grain: detail, span } = this.userData.follicles;
+  const { cover, grain: detail, span, stroke } = this.userData.follicles, ring = Math.round(2 * PI * .6 * span / 14);
   Object.assign(shader.uniforms, { cover: { value: cover }, follicles: { value: detail }, chartSpan: { value: span } });
   shader.vertexShader = 'attribute vec3 chart;\nvarying vec3 vChart;\n' +
     shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvChart = chart;');
   shader.fragmentShader = 'varying vec3 vChart;\nuniform sampler2D cover, follicles;\nuniform float chartSpan;\n' + shader.fragmentShader
     .replace('#include <map_fragment>', `
       float share = texture2D( cover, vChart.xy * ${(.5 / rim).toFixed(5)} + .5 ).r * saturate( vChart.z );
-      vec2 place = vChart.xy * chartSpan / 14.0;
       // Each hair is a stroke that runs out of the whorl.
-      vec2 grow = normalize( vChart.xy + 1e-5 ) * .024;
-      float rank = 1.0;
-      for ( int k = 0; k < 5; k ++ ) rank = min( rank, texture2D( follicles, place + float( k ) * grow, -1.0 ).r );
-      rank = 1.0 - ( 1.0 - rank ) * ( 1.0 - rank ) * ( 1.0 - rank );
-      float step = 14.0 * max( length( dFdx( place ) ), length( dFdy( place ) ) );
-      float hairs = smoothstep( rank - .12, rank + .02, share );
+      const float ring = ${ring.toFixed(1)};
+      vec2 place = vec2( atan( vChart.x, vChart.y ) * ring / ${(2 * PI).toFixed(5)}, length( vChart.xy ) * chartSpan / ${(14 * stroke).toFixed(1)} );
+      vec2 dx = dFdx( place ), dy = dFdy( place );
+      dx.x -= ring * floor( dx.x / ring + .5 );
+      dy.x -= ring * floor( dy.x / ring + .5 );
+      float rank = textureGrad( follicles, place, .5 * dx, .5 * dy ).r;
+      float step = 14.0 * max( abs( dx.x ) + abs( dy.x ), .4 * ( abs( dx.y ) + abs( dy.y ) ) );
+      float hairs = smoothstep( rank - .12, rank + .02, share ) * smoothstep( .0, .05, share );
       diffuseColor.a = mix( hairs * .94, share * .94, smoothstep( .14, .55, step ) );
       if ( diffuseColor.a < .004 ) discard;`);
 }
 
 // `cover(d)` is the share of the skin hidden by follicles in direction `d`, a
-// unit vector in the frame of the fit. Returns the hook that keeps the layer
-// on the final body.
+// unit vector in the frame of the fit. `cover.stroke` is how long the hairs
+// look, 1 for a millimetre at most. Returns the hook that keeps the layer on
+// the final body.
 export function follicleLayer({ figure, own }, fit, { color, cover }) {
-  const { origin, centre, radii } = fit, size = figure.quality === 'low' ? 128 : 512, data = new Uint8Array(size * size), d = new Vector3();
+  const { origin, centre, radii } = fit, { stroke = 2.4 } = cover, d = new Vector3();
+  const size = figure.quality === 'low' ? 128 : 512, data = new Uint8Array(size * size);
   let any = false;
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
     const x = (2 * (i + .5) / size - 1) * rim, z = (2 * (j + .5) / size - 1) * rim;
@@ -99,9 +102,10 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
     span: 2 * (radii.x + radii.y + radii.z) / 3,
     // How much longer the hairs are than stubble, drawn as strands.
     reach: cover.reach ?? 1,
+    stroke,
   };
   material.onBeforeCompile = compile;
-  material.customProgramCacheKey = () => 'follicles';
+  material.customProgramCacheKey = () => ['follicles', material.userData.follicles.span, stroke].join();
   const layers = figure.lod.map((level, lod) => {
     const body = level.find(mesh => mesh.material.name === contract.asset.materials.skin);
     const mesh = new SkinnedMesh(own(new BufferGeometry()), material);
@@ -112,6 +116,12 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     mesh.userData.contact = false;
+    // The blend of hair and skin at a vertex, for tools that can't run the shader.
+    mesh.userData.colorAt = i => {
+      const { chart } = mesh.geometry.attributes, texel = value => clamp(floor((value / rim + 1) / 2 * size), 0, size - 1);
+      const share = .94 / 255 * data[texel(chart.getY(i)) * size + texel(chart.getX(i))] * max(0, chart.getZ(i));
+      return new Color().copy(body.userData.colorAt?.(i) ?? body.material.color).lerp(material.color, share);
+    };
     mesh.userData.film = { strands: human => meshStrands(mesh, { human }) };
     body.parent.add(mesh);
     mesh.bind(body.skeleton, body.bindMatrix);
