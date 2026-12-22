@@ -1,7 +1,8 @@
 // Face shape: a longer nose, a wider jaw, fuller lips, one brow higher than the
 // other. Smooth fields around the landmarks of the bind pose move the skin, so
 // brows, lashes and lids go along at every level of detail. The result acts as
-// one more identity target. The eyeballs keep their size and stay in their lids.
+// one more identity target. The eyeballs keep their size and stay in their lids,
+// and the row of teeth is as wide as its mouth.
 import { Float32BufferAttribute, MathUtils, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { addIdentity } from './geometry.mjs';
@@ -44,7 +45,9 @@ function fields(value, { tip, base, root, lower, parting, chin }, eye) {
   const near = ([a, b, c], x, y, z, cy, cz, cx = 0) => bell((x - cx) * 1000, a) * bell((y - cy) * 1000, b) * bell((z - cz) * 1000, c);
   const around = (x, y, z) => 1 - MathUtils.smoothstep(Math.hypot(Math.abs(x) - eye.x, y - eye.y, z - eye.z), .017, .032);
   const globe = x => Math.sign(x) * 2.4 * mm * v('eye_distance');
-  return { globe, move(x, y, z, out) {
+  // A narrow mouth has a narrow row of teeth behind it.
+  const arch = (x, z) => 2.8 * mm * v('mouth_width') * aside(x, .025) * bell((z - parting[2]) * 1000 + 4, 18);
+  return { globe, arch, move(x, y, z, out) {
     const side = Math.sign(x), wide = Math.abs(x);
     let dx = 0, dy = 0, dz = 0, k;
 
@@ -73,7 +76,8 @@ function fields(value, { tip, base, root, lower, parting, chin }, eye) {
 
     k = near([19, 9, 11], x, y, z, parting[1], parting[2] + .004);
     dy += 280 * (y - parting[1]) * v('lips') * k;
-    dz += 1.5 * v('lips') * k;
+    // Thin lips lie flat on the teeth, they don't sink into them.
+    dz += (v('lips') < 0 ? .4 : 1.5) * v('lips') * k;
     k = near([1e3, 9, 18], 0, y, z, parting[1], parting[2] - .004);
     dx += 2.8 * v('mouth_width') * aside(x, .025) * k;
     dy += .9 * v('mouth_tilt') * aside(x, .025) * k;
@@ -104,7 +108,7 @@ export function applyFace({ root, bones, meshes }, meta, identity, value, own) {
     return new Vector3().setFromMatrixPosition(bones[name].matrixWorld).add(shift(meta.jointOffsets, name));
   };
   const eye = place('eye_l'), low = eye.y - .19, back = eye.z - .16;
-  const shaped = meshes.filter(mesh => !interior.test(mesh.name) && !interior.test(mesh.parent?.name ?? '')).map(mesh => {
+  const shaped = meshes.map(mesh => {
     const { geometry } = mesh, { position } = geometry.attributes, points = [];
     const active = Object.entries(mesh.morphTargetDictionary ?? {}).filter(([name]) => identity[name]).map(([name, k]) => [k, identity[name]]);
     for (let i = 0; i < position.count; i++) {
@@ -115,17 +119,18 @@ export function applyFace({ root, bones, meshes }, meta, identity, value, own) {
       }
       points.push(p);
     }
-    return { mesh, points, active, globe: mesh.material.name === globes };
+    return { mesh, points, active, globe: mesh.material.name === globes, inner: interior.test(mesh.name) || interior.test(mesh.parent?.name ?? '') };
   });
   const skin = shaped.find(({ mesh }) => mesh.material.name === contract.asset.materials.skin);
-  const { globe, move } = fields(wanted, landmarksOf(skin.points, eye), eye);
+  const { globe, arch, move } = fields(wanted, landmarksOf(skin.points, eye), eye);
 
   const d = new Vector3(), n = new Vector3(), step = .0004, slope = [new Vector3(), new Vector3(), new Vector3()], b = new Vector3();
-  for (const { mesh, points, active, globe: rigid } of shaped) {
+  for (const { mesh, points, active, globe: rigid, inner } of shaped) {
     const { normal } = mesh.geometry.attributes, count = points.length, moved = new Float32Array(3 * count), tilt = new Float32Array(3 * count);
     points.forEach(([x, y, z], i) => {
       if (rigid) moved[3 * i] = globe(x);
-      if (rigid || y < low || z < back) return;
+      if (inner) moved[3 * i] = arch(x, z);
+      if (rigid || inner || y < low || z < back) return;
       move(x, y, z, d).toArray(moved, 3 * i);
       if (!normal || d.lengthSq() < 1e-12) return;
       n.fromBufferAttribute(normal, i);
