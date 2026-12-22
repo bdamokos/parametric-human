@@ -43,3 +43,6 @@ export { pushCycle, handPoint, MANUAL_RIM, PUSH_DEFAULTS, RECOVERY } from './pus
 export { planPropel, samplePropelled, propelPose, evaluatePropel } from './propel.mjs';
 export { fitAid, planAided, evaluateAided } from './aided.mjs';
 export { steadyCycle } from './steady-cycle.mjs';
+export { planDrive, readVehicle, sampleDrive } from './drive.mjs';
+export { fitDriver, driverPose, poseDriver, evaluateDrive } from './drive-body.mjs';
+export { findWay } from './drive-route.mjs';

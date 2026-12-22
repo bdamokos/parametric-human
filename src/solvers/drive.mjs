@@ -143,9 +143,15 @@ export function planDrive({ vehicle: given, route, startYaw, finalYaw, start, go
     if (goal) throw TypeError('Pass a route or a goal, not both');
     const points = route.map(p => Array.isArray(p) ? { x: p[0], z: p.at(-1) } : p);
     if (points.length < 2 || !points.every(p => Number.isFinite(p.x) && Number.isFinite(p.z))) throw TypeError('Expected at least two finite route points');
-    const drawn = piecesThrough(points, { startYaw, finalYaw, radius: turnRadius ?? (base ? Math.max(1.12 * tightest, .9) : .6), tightest, pivots });
-    from = drawn.begin;
-    driven = motion(drawn.pieces, from);
+    // Bends that follow each other closely need room to change over, so take
+    // them tighter, and on the spot in the end if the vehicle can.
+    const widest = turnRadius ?? (base ? Math.max(1.12 * tightest, .9) : .6);
+    for (const share of turnRadius === undefined ? [1, .75, .55, 0] : [1]) {
+      const drawn = piecesThrough(points, { startYaw, finalYaw, radius: Math.max(share * widest, tightest), tightest, pivots });
+      from = drawn.begin;
+      driven = motion(drawn.pieces, from);
+      if (driven.miss < 1e-3) break;
+    }
     if (driven.miss > 1e-3) throw RangeError('The bends of this route follow each other too closely to steer. Move the points apart or pass another turnRadius');
     let hit = null;
     if (free && !fits(driven, (p, margin) => { const r = free(p.x, p.z, p.yaw, margin); if (r !== true && r) hit = r; return r === true; })) throw Object.assign(RangeError('Something stands in the way of this route'), { reason: 'blocked', hit });

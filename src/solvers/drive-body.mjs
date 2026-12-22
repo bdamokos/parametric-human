@@ -16,14 +16,16 @@ const at = b => b.getWorldPosition(new Vector3());
 // Share of an arm that a hand on the bar may use before the trunk comes along,
 // and the most that it can.
 const REACH = { easy: .9, most: .985 };
+// The palm turns back on the grip as the bar comes round, by half as much.
+const SWIVEL = 26 * degree;
 // Trunk and head on the way round, in degrees.
 const TURN = { trunk: 30, head: 66 };
 
 // A seated driver for one figure. `seat` is a drive plan, or { aid, roles } of
 // one. `limits` are the furthest that this person leans forward and twists.
-export function fitDriver(human, { aid, roles }, { slouch = .35, back = 8, limits: { lean = 24, twist = 32 } = {} } = {}) {
-  const vehicle = readVehicle(aid), { joystick, tiller, seat } = aid, rest = seat.arms ? 'armrests' : 'lap';
-  const fit = fitRider(human, aid, { slouch, back, hands: { left: rest, right: rest } }), { bones, skeleton } = human;
+export function fitDriver(human, { aid, roles }, { slouch = .35, back = 8, forward = aid.tiller ? .06 : 0, limits: { lean = 24, twist = 32 } = {} } = {}) {
+  const vehicle = readVehicle(aid), { joystick, tiller, seat, contacts } = aid, rest = seat.arms ? 'armrests' : 'lap';
+  const fit = fitRider(human, forward ? { ...aid, contacts: { ...contacts, back: [contacts.back[0], contacts.back[1], contacts.back[2] + forward] } } : aid, { slouch, back, hands: { left: rest, right: rest } }), { bones, skeleton } = human;
   const scale = bones.hand_l.getWorldScale(new Vector3()).x, hands = {};
   for (const [side, k] of sides) {
     const target = fit.rests[side][fit.hold[side]], model = handModel(skeleton, side), skin = handSkin(skeleton, side), { role, grip } = roles[side];
@@ -40,7 +42,7 @@ export function fitDriver(human, { aid, roles }, { slouch = .35, back = 8, limit
       const { x, y, z } = tiller.grips, { lever } = tiller, middle = new Vector3(k * x, y, z), axle = new Vector3(...tiller.at), axis = new Vector3(0, Math.cos(tiller.rake * degree), -Math.sin(tiller.rake * degree));
       own.grip = gripBar(skin, tiller.grips, lever && { pivot: [k * (lever.at[0] - x), lever.at[1] - y, lever.at[2] - z], pad: [k * (lever.at[0] + lever.pad[0] - x), lever.at[1] + lever.pad[1] - y, lever.at[2] + lever.pad[2] - z], turn: lever.turn }, scale);
       own.hold = control => {
-        const g = own.grip.at(control), q = rotation(axis, -control.tiller);
+        const g = own.grip.at(control, -clamp(.5 * control.tiller, -SWIVEL, SWIVEL)), q = rotation(axis, -control.tiller);
         return { position: g.position.add(middle).sub(axle).applyQuaternion(q).add(axle), turn: q.multiply(g.turn), values: g.values };
       };
     }
@@ -95,7 +97,8 @@ export function driverPose({ fit, trunk, aid }, { control, held, sway = nothing,
   // Right positive. Beyond an easy turn of the head the trunk takes a share.
   const yaw = (look?.yaw ?? 0) / degree, over = Math.sign(yaw) * Math.min(TURN.trunk, .1 * Math.abs(yaw) + .42 * Math.max(0, Math.abs(yaw) - 45));
   const steer = { lean: hold * trunk.lean(angle), twist: hold * trunk.twist(angle), side: hold * trunk.side(angle) }, round = smooth((Math.abs(yaw) - 50) / 60);
-  const twist = steer.twist * (1 - round) - over, lean = steer.lean + s.lean;
+  // Two hands on a bar leave the trunk little room to look round.
+  const twist = steer.twist - over * (1 - (aid.tiller ? .75 * hold : 0)), lean = steer.lean + s.lean;
   const down = clamp((look?.pitch ?? 0) / degree, -10, 45);
   return { ...fit.pose, joints: { ...j,
     spine: more(j.spine, { lean, side: steer.side - s.side, twist }),
