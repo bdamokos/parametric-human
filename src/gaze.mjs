@@ -13,13 +13,22 @@ export function aimAngles(direction) {
 export function gazeOf(entry) {
   const { gaze } = entry;
   if (gaze == null) return null;
-  const { target, headShare = 1, headTarget = target, weight, headWeight } = Array.isArray(gaze) || gaze.isVector3 ? { target: gaze } : gaze;
+  const { target, headShare = 1, headTarget = target, weight, headWeight, headOffset, steady = 0 } = Array.isArray(gaze) || gaze.isVector3 ? { target: gaze } : gaze;
   const [point, headPoint] = [target, headTarget].map(p => p?.isVector3 ? p.clone() : new Vector3().fromArray(p ?? []));
   for (const p of [point, headPoint]) [p.x, p.y, p.z].forEach(v => finite(v, 'gaze target'));
-  for (const [name, share] of Object.entries({ headShare, weight: weight ?? 1, headWeight: headWeight ?? 1 })) {
+  for (const [name, share] of Object.entries({ headShare, weight: weight ?? 1, headWeight: headWeight ?? 1, steady })) {
     if (!(share >= 0 && share <= 1)) throw new RangeError('Expected ' + name + ' from 0 to 1');
   }
-  return { target: point, headTarget: headPoint, headShare, weight, headWeight };
+  return { target: point, headTarget: headPoint, headShare, weight, headWeight, headOffset, steady };
+}
+
+// Eye angles that keep their sight line while the head turns from one frame to
+// another. Beyond a glance the eyes give in and travel with it.
+export function steadyEyes({ yaw = 0, pitch = 0 } = {}, from, to, share) {
+  const ahead = Z.clone().applyQuaternion(turn(Y, yaw * DEG).multiply(turn(X, pitch * DEG)));
+  const next = aimAngles(ahead.applyQuaternion(from).applyQuaternion(to.clone().invert()));
+  const hold = x => share * 20 * x / Math.hypot(20, x);
+  return { yaw: yaw + hold(next.yaw / DEG - yaw), pitch: pitch + hold(next.pitch / DEG - pitch) };
 }
 
 // Eyeball aiming about the two gaze pivots. Create it in the bind pose, with

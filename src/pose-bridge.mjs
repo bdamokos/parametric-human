@@ -4,7 +4,7 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { shareArms } from './arm-share.mjs';
-import { aimAngles, createGazeDriver, gazeOf } from './gaze.mjs';
+import { aimAngles, createGazeDriver, gazeOf, steadyEyes } from './gaze.mjs';
 import { createHelperDriver } from './helpers.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
@@ -25,18 +25,18 @@ const chain = (...rotations) => rotations.reduce((a, b) => a.multiply(b), new Qu
 const blend = (a, b, t) => a.clone().slerp(b, t);
 
 // Joint controls to rotations in the figure's own frame.
+const ball = ({ raise = 0, abduct = 0, twist = 0 } = {}, sign) => chain(rz(abduct * sign), rx(-raise), ry(twist * sign));
 const trunk = ({ lean, twist, side = 0 } = {}) => chain(rx(lean), ry(twist), rz(-side));
 function bodyFrames({ spine, head = {}, neck = {}, ...joints }) {
   const both = key => (head[key] ?? 0) + (neck[key] ?? 0);
   const chest = trunk(spine);
   const frames = { chest, head: chain(chest, rx(both('pitch')), ry(both('yaw')), rz(-both('tilt'))) };
   for (const [s, sign] of sides) {
-    const ball = ({ raise = 0, abduct = 0, twist = 0 } = {}) => chain(rz(abduct * sign), rx(-raise), ry(twist * sign));
     const flex = name => joints[name + '_' + s]?.flex ?? 0;
     const { flex: bend = 0, abduct = 0, twist = 0 } = joints['wrist_' + s] ?? {};
-    const upperarm = chain(chest, ball(joints['shoulder_' + s]));
+    const upperarm = chain(chest, ball(joints['shoulder_' + s], sign));
     const lowerarm = chain(upperarm, rx(-flex('elbow')));
-    const thigh = ball(joints['hip_' + s]);
+    const thigh = ball(joints['hip_' + s], sign);
     const calf = chain(thigh, rx(flex('knee')));
     Object.assign(frames, {
       ['upperarm_' + s]: upperarm,
@@ -52,11 +52,12 @@ function bodyFrames({ spine, head = {}, neck = {}, ...joints }) {
 
 // A free arm drops from a leaning chest. The shoulder carries it part of the
 // way and turns it with the trunk.
-function hangingArm(chest, s, sign) {
+function hangingArm(chest, s, sign, offset = {}) {
   const plumb = new Quaternion(0, chest.y, 0, chest.w).normalize();
-  const upperarm = chain(blend(chest, plumb, .8), turn(Z, sign * hang.abduct), turn(X, hang.back), turn(Y, -sign * hang.roll));
-  const lowerarm = chain(upperarm, turn(X, -hang.flex), turn(Y, sign * hang.supinate));
-  const hand = chain(lowerarm, turn(X, hang.wrist), turn(Y, sign * hang.hand));
+  const { ['shoulder_' + s]: shoulder = {}, ['elbow_' + s]: elbow = {}, ['wrist_' + s]: wrist = {} } = offset;
+  const upperarm = chain(blend(chest, plumb, .8), ball(shoulder, sign), turn(Z, sign * hang.abduct), turn(X, hang.back), turn(Y, -sign * hang.roll));
+  const lowerarm = chain(upperarm, turn(X, -hang.flex), rx(-(elbow.flex ?? 0)), turn(Y, sign * hang.supinate));
+  const hand = chain(lowerarm, rz((wrist.abduct ?? 0) * sign), rx(-(wrist.flex ?? 0)), ry((wrist.twist ?? 0) * sign), turn(X, hang.wrist), turn(Y, sign * hang.hand));
   return { ['upperarm_' + s]: upperarm, ['lowerarm_' + s]: lowerarm, ['hand_' + s]: hand };
 }
 
@@ -161,11 +162,15 @@ export function createPoseBridge(figure, options = {}) {
 
   // Aim last, because a contact fit can still move the whole figure.
   function look(entry) {
-    const { joints = {}, eyes } = entry, aim = gazeOf(entry);
+    const { joints = {} } = entry, aim = gazeOf(entry);
+    let { eyes } = entry;
     const share = aim?.headWeight ?? (aim && !joints.head && !joints.neck ? 1 : 0);
     if (share > 0) {
       const { chest, head } = bodyFrames(joints);
-      placeHead(chest, blend(head, aimHead(chest, aim), share));
+      const { pitch, yaw, tilt } = aim.headOffset ?? {};
+      const aimed = blend(head, chain(aimHead(chest, aim), rx(pitch), ry(yaw), rz(-(tilt ?? 0))), share);
+      placeHead(chest, aimed);
+      if (aim.steady) eyes = steadyEyes(eyes, head, aimed, aim.steady);
     }
     root.updateMatrixWorld(true);
     if (!gaze || !(aim || eyes)) return {};
@@ -199,7 +204,7 @@ export function createPoseBridge(figure, options = {}) {
       const auto = standing && !joints['shoulder_' + s] && !joints['elbow_' + s] && !joints['wrist_' + s];
       free[s === 'l' ? 'left' : 'right'] = auto;
       if (!auto) return;
-      Object.assign(frames, hangingArm(chest, s, sign));
+      Object.assign(frames, hangingArm(chest, s, sign, entry.armOffset?.[s === 'l' ? 'left' : 'right']));
       for (const [bone, q] of hands[i]) bone.quaternion.copy(q);
     });
     for (const [name, share] of Object.entries(trunkShares)) place(name, blend(hips, chest, share));
