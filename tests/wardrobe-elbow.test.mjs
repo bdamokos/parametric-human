@@ -9,6 +9,8 @@ import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 import { evaluateSitToStandPose, planSitToStand } from 'parametric-human/solvers/sit-to-stand';
 import { worldPoint } from '../src/math.mjs';
 import { motionPanels } from '../src/shared/cloth.mjs';
+import { bends } from '../src/wardrobe/elbow-fit.mjs';
+import { fabrics } from '../src/wardrobe/sleeve-fabric.mjs';
 import { sleeveShell } from '../src/wardrobe/sleeve-shell.mjs';
 import { firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -39,7 +41,7 @@ function sleeve(figure) {
         if (Math.abs(p.dot(upper) + .115) < .013) rings[0].push(i);
         if (Math.abs(p.dot(axis) - .115) < .013) rings[1].push(i);
       }
-      return { mesh, patch, bend, rings };
+      return { mesh, patch, bend, rings, cut: data.find(d => d.side === 'r').cut };
     }
   }
   assert.fail('missing right sleeve');
@@ -59,21 +61,25 @@ function thickness({ bones }, { rings, mesh }) {
   });
 }
 
-// Measure in the posed bend plane, independent of bone roll or the
-// direction the character faces. A cuff translation cannot restore
-// the profile at the point, or produce both ridges and valleys inside.
-function settleBend({ bones }, { mesh, patch }, cloth) {
+// Compare the draped sleeve with its cut under skinning alone, in the posed
+// bend plane, independent of bone roll or the direction the character faces.
+// A cuff translation cannot restore the profile at the point, or produce both
+// ridges and valleys inside.
+function settleBend({ bones }, { mesh, patch, cut }, cloth) {
   const elbow = worldPoint(bones.lowerarm_r);
   const upper = elbow.clone().sub(worldPoint(bones.upperarm_r)).normalize();
   const lower = worldPoint(bones.hand_r).sub(elbow).normalize();
   const outside = upper.clone().sub(lower).normalize();
   const side = upper.clone().cross(lower).normalize();
   const point = i => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld).sub(elbow);
-  const fitted = Array.from(patch, i => [i, point(i)]);
+  const { position } = mesh.geometry.attributes, draped = position.array.slice();
+  position.array.set(cut);
+  const skinned = Array.from(patch, i => [i, point(i)]);
+  position.array.set(draped);
   cloth.settle();
   let before = 0, tip = 0;
   const inner = [], biceps = [];
-  for (const [i, p] of fitted) {
+  for (const [i, p] of skinned) {
     const q = point(i);
     before = Math.max(before, p.dot(outside));
     tip = Math.max(tip, q.dot(outside));
@@ -176,22 +182,23 @@ for (const top of ['oxford_shirt', 'puffer_jacket']) test(top + ' closes from th
   assert.ok(depth[0] - depth[1] < .048, 'pocket under the arm');
 });
 
-// A gathered crook has many ways to buckle. Between two degrees the slack
-// must travel, not jump from one to another.
-test('the rolls of a sleeve travel evenly through every degree of the bend', () => {
-  for (const r of [.045, .05, .06]) {
-    const rows = Array.from({ length: 40 }, () => [r, 0, 0, 0, 0]);
-    const solve = sleeveShell({ from: -.32, step: .014, rows }, { cuff: .2, length: .29 });
-    let a, b;
-    for (let flex = 60; flex <= 160; flex++) {
-      const c = solve((180 - flex) * Math.PI / 360).P;
+// A gathered crook has many ways to buckle. Between two solved bends the
+// slack must travel, not jump from one to another.
+test('the folds of every fabric travel evenly from one solved bend to the next', () => {
+  const rows = Array.from({ length: 40 }, () => [.05, 0, 0, 0, 0]);
+  for (const [name, fabric] of Object.entries(fabrics)) {
+    const solve = sleeveShell({ from: -.32, step: .014, rows }, { cuff: .2, length: .29, fabric });
+    let shape, slope;
+    for (const [n, flex] of bends.entries()) {
+      const next = solve((180 - flex) * Math.PI / 360).P.slice();
+      const now = shape && next.map((v, k) => (v - shape[k]) / (flex - bends[n - 1]));
       let snap = 0;
-      if (a) for (let k = 0; k < c.length; k += 3) {
-        snap = Math.max(snap, Math.hypot(...[k, k + 1, k + 2].map(e => c[e] - 2 * b[e] + a[e])));
+      if (slope) for (let k = 0; k < next.length; k += 3) {
+        snap = Math.max(snap, Math.hypot(...[k, k + 1, k + 2].map(e => now[e] - slope[e])));
       }
-      assert.ok(snap < .005, 'sleeve of ' + r + ' m snaps by ' + (1000 * snap).toFixed(1) + ' mm at ' + flex + ' degrees');
-      a = b;
-      b = c;
+      assert.ok(snap < .005, name + ' snaps by ' + (1000 * snap).toFixed(1) + ' mm a degree at ' + bends[n - 1] + ' degrees');
+      shape = next;
+      slope = now;
     }
   }
 });
@@ -201,7 +208,7 @@ test('refitting a sleeve without a new pose neither moves it nor marks the cut',
   t.after(() => figure.dispose());
   const meshes = motionPanels(figure).map(({ mesh }) => mesh);
   const state = () => meshes.flatMap(({ geometry: { attributes: { position, normal } } }) => [position.array.slice(), normal.array.slice()]);
-  const same = (now, then, message) => assert.ok(now.every((values, k) => values.every((v, i) => v === then[k][i])), message);
+  const same = (now, then, message, slack = 0) => assert.ok(now.every((values, k) => values.every((v, i) => Math.abs(v - then[k][i]) <= slack)), message);
   figure.setPose({});
   const rest = state(), fit = figure.plugins.get('wardrobe/oxford_shirt');
   for (const joints of [{ shoulder_l: { abduct: 120 }, elbow_l: { flex: 120 } }, { shoulder_r: { raise: 150, abduct: 14 }, elbow_r: { flex: 90 } }]) {
@@ -209,7 +216,8 @@ test('refitting a sleeve without a new pose neither moves it nor marks the cut',
     const posed = state();
     for (let again = 0; again < 2; again++) {
       fit.afterPose(figure.state, {});
-      same(state(), posed, 'the sleeve moved when refitted');
+      // The free arm has come to rest on the clothes since the first fit.
+      same(state(), posed, 'the sleeve moved when refitted', 1e-6);
     }
     figure.setPose({});
     same(state(), rest, 'the cut did not come back');
