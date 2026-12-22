@@ -113,8 +113,8 @@ def check_appearance(meta, armature):
         coords = np.empty(2*len(uv.data), np.float32)
         uv.data.foreach_get('uv', coords)
         check(np.isfinite(coords).all() and (np.ptp(coords.reshape(-1, 2), axis=0) > .01).all(), 'Bad UVs on '+name)
-        if name == 'LOD0_throat':
-            check(obj.data.color_attributes.active_color and obj.data.shape_keys, 'Missing throat gradient or motion')
+        if name in ('LOD0_throat', 'LOD1_mouth'):
+            check(obj.data.color_attributes.active_color and obj.data.shape_keys, 'Missing colour or motion on '+name)
             continue
         check(maps and all(min(img.size) > 0 for img in maps), 'Missing image on '+name)
         if name.endswith('_body'):
@@ -133,7 +133,7 @@ def verify(path):
     bpy.ops.import_scene.gltf(filepath=str(path), merge_vertices=True)
     armature = next(o for o in bpy.context.scene.objects if o.type == 'ARMATURE')
     check_appearance(meta, armature)
-    expected = {**RIG['bones'], **{k: v['parent'] for k, v in {**RIG['helpers'], **RIG['gazePivots']}.items()}}
+    expected = {**RIG['bones'], **{k: v['parent'] for k, v in {**RIG['helpers'], **RIG['gazePivots'], **RIG['articulators']}.items()}}
     actual = {b.name: b.parent.name if b.parent else None for b in armature.data.bones}
     check(actual == expected and len(actual) == RIG['count'], 'Unexpected skeleton')
     for name, spec in RIG['helpers'].items():

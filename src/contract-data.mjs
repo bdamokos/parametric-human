@@ -235,7 +235,24 @@ export default {
         "axis": "+Y"
       }
     },
-    "count": 81,
+    "articulators": {
+      "jaw": {
+        "parent": "head"
+      },
+      "tongue_01": {
+        "parent": "jaw"
+      },
+      "tongue_02": {
+        "parent": "tongue_01"
+      },
+      "tongue_03": {
+        "parent": "tongue_02"
+      },
+      "tongue_04": {
+        "parent": "tongue_03"
+      }
+    },
+    "count": 86,
     "maxInfluences": 4
   },
   "pose": {
@@ -323,7 +340,15 @@ export default {
       "expr_nostril_flare",
       "expr_neck_strain",
       "expr_lip_pout_bite",
-      "expr_jaw_clench"
+      "expr_jaw_clench",
+      "expr_lip_seal",
+      "expr_lip_tuck",
+      "expr_lip_roll",
+      "expr_lip_funnel",
+      "expr_lower_lip_depress",
+      "expr_cheek_puff_l",
+      "expr_cheek_puff_r",
+      "expr_cheek_suck"
     ]
   },
   "families": {
@@ -415,6 +440,7 @@ export default {
       "brows",
       "lashes",
       "teeth",
+      "gums",
       "tongue",
       "throat"
     ],
@@ -422,11 +448,13 @@ export default {
       "LOD0_body",
       "LOD0_eyes",
       "LOD1_body",
-      "LOD1_eyes"
+      "LOD1_eyes",
+      "LOD1_mouth"
     ],
     "materials": {
       "skin": "Human_skin",
-      "eyes": "Human_eyes"
+      "eyes": "Human_eyes",
+      "mouth": "Human_mouth"
     },
     "landmarks": [
       "ear_l",
@@ -596,6 +624,7 @@ export default {
     "gaze",
     "eyes",
     "morphs",
+    "tongue",
     "controls"
   ],
   "exports": {
@@ -660,6 +689,8 @@ export default {
       "createFacialExpressionEngine",
       "FACIAL_EMOTIONS",
       "FACIAL_EXPRESSION_KEYS",
+      "articulate",
+      "VISEMES",
       "sampleBreathing",
       "stepBreathing",
       "SOFT_TISSUE_REGIONS",

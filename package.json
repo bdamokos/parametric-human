@@ -23,6 +23,7 @@
     "./examples/facial-hair": "./examples/plugins/facial-hair.mjs",
     "./contract.json": "./contract.json",
     "./solvers/facial-expression": "./src/solvers/facial-expression.mjs",
+    "./solvers/articulation": "./src/solvers/articulation.mjs",
     "./solvers/breathing": "./src/solvers/breathing.mjs",
     "./solvers/soft-tissue": "./src/solvers/soft-tissue.mjs",
     "./solvers/hair-physics": "./src/solvers/hair-physics.mjs",
