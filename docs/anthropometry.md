@@ -167,7 +167,7 @@ What stays out of reach:
 - **Thumb-tip reach** runs 16 mm short, inside the survey’s 20 mm, and up to 30 mm short for the longest reaches. Put it in `first` when it matters.
 - **The head keeps its shape.** Its circumference fits, but it is 14 mm longer and 9 mm narrower than the average head.
 - **Very heavy people** (body mass index above 38) lose up to 6 cm of waist or hip circumference.
-- **Worn on top.** On stout people, backpack straps, neckerchiefs and scarves can cut into a jacket, and a belt into the belly when they sit.
+- **Worn on top.** On short, stout people, backpack straps can cut into a jacket and a belt into the belly when they sit. A scarf or neckerchief can dip into a jacket when they turn the head or raise an arm.
 - **Posture.** Figures stand and sit erect. The stoop of old age changes heights in life and is not modelled.
 - **Seats.** The posed skin does not flatten. To place a figure on a hard seat as the survey did, sink it 32 mm into the seat.
 
