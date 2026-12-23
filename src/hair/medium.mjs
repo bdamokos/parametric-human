@@ -245,7 +245,7 @@ function cut(spec, levels) {
         // Lie on the scalp for the first centimetres, just clear of the cap
         // by the thickness of the lock, and gain volume on the way down.
         // Tucked hair comes out of the side of the head in the open.
-        const least = lerp(tucked && from && !low ? 2.5 : low ? 12.5 : 7, low ? 12.5 : 7, smoothstep(f, .2, .6)) + thickness * smoothstep(f, 0, .5);
+        const least = lerp(tucked && from && !low ? 6 : low ? 12.5 : 7, low ? 12.5 : 7, smoothstep(f, .2, .6)) + thickness * smoothstep(f, 0, .5);
         const p = offset(d, Math.max(least, lerp(Math.min(5.6, least), tucked ? lerp(full, close, smoothstep(f, .5, 1)) : w, smoothstep(f, .2, 1))) + lift * sin(PI * Math.min(1, f * 1.6)) * (1 - f));
         // Meet the hanging lengths, which sit closer to the back of the head, without a step.
         p.z = centre.z + (p.z - centre.z) * lerp(1, (radii.z + .82 * girth) / (radii.z + girth), smoothstep(f, .3, 1));

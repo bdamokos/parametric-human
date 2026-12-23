@@ -80,7 +80,7 @@ function skinField(figure, fit, seed) {
     const a = min(euclideanModulo(angle, tau), tau - euclideanModulo(angle, tau)), k = outline.findIndex(([end]) => a <= end);
     if (k < 1) return outline[k < 0 ? outline.length - 1 : 0][1];
     const [start, y] = outline[k - 1], [end, next] = outline[k], x = (2 * a - front - back) / (back - front + .16);
-    return max(lerp(y, next, smoothstep(a, start, end)), level + (upper + .072 - level) * sqrt(max(0, 1 - x * x)));
+    return max(lerp(y, next, smoothstep(a, start, end)), level + (upper + .076 - level) * sqrt(max(0, 1 - x * x)));
   }
   // A unit direction in the frame of the fit and a height over the skin.
   // Where the skin of the neck slides under a turning head, stand off it.
@@ -294,6 +294,8 @@ const mix = (a, b, t) => a.multiplyScalar(1 - t).addScaledVector(b, t);
 const fall = (d, back = .55, forward = 0) => v(0, -1, forward - (back + forward) * smoothstep(-d.z, -.5, .45));
 const front = d => smoothstep(d.z, .25, .85);
 const nape = d => smoothstep(-d.z, .2, .7) * smoothstep(-d.y, .15, .5);
+// The middle of it, clear of the ears.
+const fuzz = d => nape(d) * (1 - smoothstep(abs(d.x), .4, .65));
 
 // Flat tapered locks for a fringe or a lifted front, as free lengths with
 // guide chains. `course(i)` lists [direction, height] stations of lock i.
@@ -333,8 +335,8 @@ function cut({ field: reshape = field => field, ...spec }) {
     coat(crown, field, low, studio, {
       ...spec, count: down / .13, fine: () => 1, seed: spec.seed + 1, strands: () => 1, even: .8,
       // The nape thins out into fuzz over a centimetre and a half.
-      margin: d => .045 + .06 * nape(d), over: d => .025 + .1 * nape(d), layers: [.5, .9], flick: () => 1.5,
-      density: (d, rim) => +(rim < .09 + .06 * nape(d)) * lerp(1, .15 + .85 * smoothstep(rim, -.1, .06), nape(d)) * (spec.hem?.(d) ?? 1),
+      margin: d => .045 + .06 * fuzz(d), over: d => .025 + .1 * fuzz(d), layers: [.5, .9], flick: () => 1.5,
+      density: (d, rim) => +(rim < .09 + .06 * fuzz(d)) * lerp(1, .15 + .85 * smoothstep(rim, -.1, .06), fuzz(d)) * (spec.hem?.(d) ?? 1),
       length: (d, rim) => min(length(d, rim), 5 + 9 * smoothstep(rim, -.045, .09)),
       volume: (d, rim) => min(volume(d, rim), 2.5), lift: () => .5, width: () => 2.4,
       lane: (d, rim, i) => rim < .05 || i % 3 ? 3 : 2,

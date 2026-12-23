@@ -297,12 +297,17 @@ function settled(figure, fit) {
 // to the hairline at `fall`, where it stands off by `volume`, and falls from
 // there to the height `tip`, `clear` of the measured body: over the front of
 // the shoulder for a lock from the temple, over the back of it for the rest.
-function hang(fit, body, random, { turn, t, fall, volume, tip, rest, flare = 0, clear = 30, crest = 0, lift = .55 * rest + 2 }) {
+function hang(fit, body, random, { turn, t, fall, volume, tip, rest, flare = 0, clear = 30, crest = 0, lift = .55 * rest + 2, sprout = false }) {
   const root = place(fit, turn, t, lift), points = [root];
   // Hair from the front hairline arches back over the crown first.
   const arch = crest + .34 * smoothstep(t, .5, 1) * (1 - smoothstep(abs(turn), .8, 1.3));
   // A lock that crosses much of the head takes more points to stay on it.
   const hops = 2 + Math.round(abs(fall - turn) / .5);
+  // One that comes straight out of the scalp rises in its first two centimetres.
+  if (sprout) {
+    const f = .35 / (hops + 1);
+    points.push(place(fit, lerp(turn, fall, f), lerp(t, 1, f) - arch * sin(PI * f), .8 * rest));
+  }
   for (let h = 1; h <= hops; h++) {
     const f = h / (hops + 1);
     points.push(place(fit, lerp(turn, fall, f), lerp(t, 1, f) - arch * sin(PI * f), max(rest, volume * (.22 + .78 * f * f))));
@@ -467,7 +472,7 @@ function rope(hair, low, random, section, path, length, radius, key) {
   const sides = low ? 4 : fine ? 9 : 7, core = hair.cards ? .84 : 1, ring = hair.cards ? fine ? 5 : 3 : low ? 4 : 6;
   hair.follow(guide, 0);
   hair.row(1, () => base(0, 0, low ? 5 : 3), true, () => .8);
-  hair.row(ring, angle => base(angle, (low ? .5 : .32) * core, low ? 5 : 2), false, () => .8);
+  hair.row(ring, angle => base(angle, (low ? .5 : .32) * core, low ? 5 : 3), false, () => .8);
   for (let i = hair.cards && !low ? 0 : 1; i <= n; i += hair.cards && i < n - cap.length - 1 ? 2 : 1) {
     hair.follow(guide, stops[i]);
     hair.row(i === n ? 1 : ring, angle => i === n ? centres[n].clone() : around(i, angle, core), false,
@@ -485,7 +490,7 @@ function rope(hair, low, random, section, path, length, radius, key) {
   rows.forEach((i, k) => {
     const first = positions.length / 3, t = stops[max(0, i)], run = (i < 0 ? (i + 2) * 5 : 10 + t * length) / span + slide, fold = abs(run % 2 - 1);
     for (let j = 0; j <= sides; j++) {
-      const angle = tau * j / sides, p = i === -2 ? base(angle, low ? .72 : .5, low ? 4 : 1.4) : i === -1 ? base(angle, low ? .5 : .36, low ? 6 : 3.6) : around(i, angle, 1), at = j / sides;
+      const angle = tau * j / sides, p = i === -2 ? base(angle, low ? .72 : .5, low ? 4 : 2.6) : i === -1 ? base(angle, low ? .5 : .36, low ? 6 : 5) : around(i, angle, 1), at = j / sides;
       positions.push(p.x, p.y, p.z);
       bind.push(guide, t);
       uv.push((.1 + .8 * (flip ? 1 - at : at)) / 4, .16 + .56 * fold);
@@ -531,7 +536,7 @@ function locs(lengths, fit, low, random, body) {
       const { path, length } = hang(fit, body, random, {
         turn, t, fall: aside, tip: body.shoulder + (side ? 34 + 30 * random() : across < 1.45 ? 28 * random() - 14 : 36 * random() - 40), flare: .02,
         crest: back ? .3 * smoothstep(across - abs(turn), .6, 1.4) : 0,
-        volume: 11 + 13 * (1 - t) + 5 * random(), clear: low ? 14 : 12, rest: (low ? 12.5 : 11.5) + 4 * random(), lift: low ? 11 : 6.5,
+        volume: 11 + 13 * (1 - t) + 5 * random(), clear: low ? 14 : 12, rest: (low ? 12.5 : 11.5) + 4 * random(), lift: low ? 11 : 6.5, sprout: !low,
       });
       rope(lengths, low, random, section, path, length, 4.5 + 1.3 * random(), Math.floor((aside + PI) / tau * 13.999));
     }
