@@ -165,7 +165,7 @@ function build(model, mesh) {
   });
   const chunk = new Uint16Array(count);
   for (const { chunks } of surfaces) chunks.forEach((list, c) => { for (const i of list) chunk[i] = c; });
-  const skin = { model, mesh, count, rest, slot: Uint8Array.from(slot), weight: Float64Array.from(weight), region, link, faces, fans, rings, members, outer, surfaces, chunk, pose: 0,
+  const skin = { model, mesh, count, rest, slot: Uint8Array.from(slot), weight: Float64Array.from(weight), region, link, faces, corners: Int32Array.from(faces.flat()), fans, rings, members, outer, surfaces, chunk, pose: 0,
     kin, sources, ids, posed: new Float64Array(3 * count), matrices: Array.from({ length: 1 + 3 * n }, () => new Float64Array(12)),
     inverse: [], size: model.bind.middle_01.p.length() };
   const m = new Matrix4(), one = new Vector3(1, 1, 1);
@@ -279,14 +279,12 @@ export function placeSkin(skin) {
 }
 
 // Closest point of a triangle, in barycentric coordinates (Ericson).
-const bary = [0, 0, 0];
-function closest(P, a, b, c, px, py, pz) {
-  const ax = P[3 * a], ay = P[3 * a + 1], az = P[3 * a + 2];
-  const abx = P[3 * b] - ax, aby = P[3 * b + 1] - ay, abz = P[3 * b + 2] - az;
-  const acx = P[3 * c] - ax, acy = P[3 * c + 1] - ay, acz = P[3 * c + 2] - az;
+const bary = new Float64Array(3);
+const set = (u, v, w) => { bary[0] = u; bary[1] = v; bary[2] = w; };
+function closest(ax, ay, az, bx, by, bz, cx, cy, cz, px, py, pz) {
+  const abx = bx - ax, aby = by - ay, abz = bz - az, acx = cx - ax, acy = cy - ay, acz = cz - az;
   const apx = px - ax, apy = py - ay, apz = pz - az;
   const d1 = abx * apx + aby * apy + abz * apz, d2 = acx * apx + acy * apy + acz * apz;
-  const set = (u, v, w) => { bary[0] = u; bary[1] = v; bary[2] = w; };
   if (d1 <= 0 && d2 <= 0) return set(1, 0, 0);
   const bb = abx * abx + aby * aby + abz * abz, cc = acx * acx + acy * acy + acz * acz, bc = abx * acx + aby * acy + abz * acz;
   const d3 = d1 - bb, d4 = d2 - bc;
@@ -383,17 +381,43 @@ function bounds(skin, surface) {
   return surface.boxes;
 }
 
-function cornerAngle(P, face, k) {
-  const a = 3 * face[k], b = 3 * face[(k + 1) % 3], c = 3 * face[(k + 2) % 3];
+function cornerAngle(P, a, b, c) {
   const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
   return Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy + uz * vz) / (Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz) || 1))));
+}
+
+// The nearest of some triangles to a point, with the normal there.
+const hit = { least: 0, face: -1, u: 0, v: 0, w: 0, nx: 0, ny: 0, nz: 0 };
+function search(P, corners, list, x, y, z) {
+  let least = Infinity, face = -1, u = 0, v = 0, w = 0, nx = 0, ny = 0, nz = 0;
+  for (const f of list) {
+    const a = 3 * corners[3 * f], b = 3 * corners[3 * f + 1], c = 3 * corners[3 * f + 2];
+    const ax = P[a], ay = P[a + 1], az = P[a + 2], bx = P[b], by = P[b + 1], bz = P[b + 2], cx = P[c], cy = P[c + 1], cz = P[c + 2];
+    closest(ax, ay, az, bx, by, bz, cx, cy, cz, x, y, z);
+    const p = bary[0], q = bary[1], r = bary[2];
+    const d = (p * ax + q * bx + r * cx - x) ** 2 + (p * ay + q * by + r * cy - y) ** 2 + (p * az + q * bz + r * cz - z) ** 2;
+    if (d > least + 1e-12) continue;
+    const abx = bx - ax, aby = by - ay, abz = bz - az, acx = cx - ax, acy = cy - ay, acz = cz - az;
+    let mx = aby * acz - abz * acy, my = abz * acx - abx * acz, mz = abx * acy - aby * acx;
+    const l = Math.sqrt(mx * mx + my * my + mz * mz) || 1;
+    // Around a corner, each triangle counts by its angle there. Only then does
+    // the sum tell inside from outside.
+    const share = (p > 1 - 1e-9 ? cornerAngle(P, a, b, c) : q > 1 - 1e-9 ? cornerAngle(P, b, c, a) : r > 1 - 1e-9 ? cornerAngle(P, c, a, b) : 1) / l;
+    mx *= share; my *= share; mz *= share;
+    if (d < least - 1e-12) {
+      least = d; face = f; u = p; v = q; w = r; nx = mx; ny = my; nz = mz;
+    } else {
+      nx += mx; ny += my; nz += mz;
+    }
+  }
+  hit.least = least; hit.face = face; hit.u = u; hit.v = v; hit.w = w; hit.nx = nx; hit.ny = ny; hit.nz = nz;
 }
 
 // Every sample of one surface that lies closer than `reach` to the other, with
 // the signed gap (negative inside), the normal and the triangle it belongs to.
 // `far` hears of the samples with nothing in reach, and how far that is.
 export function probe(skin, samples, surface, reach, visit, far) {
-  const P = skin.posed, { rings, fans, faces, region, kin, count } = skin;
+  const P = skin.posed, { rings, fans, faces, corners, region, kin, count } = skin;
   const { chunks, whole, last } = surface, own = region[surface.list[0]], boxes = bounds(skin, surface);
   // The nearest corner is at most .58 of an edge from the nearest point.
   const limit = Math.max(reach, .004) ** 2 + .0062 ** 2;
@@ -441,37 +465,14 @@ export function probe(skin, samples, surface, reach, visit, far) {
     }
     last[i] = near;
     if (kin[i * count + near]) continue;
-    let least = Infinity, face = -1, u = 0, v = 0, w = 0, nx = 0, ny = 0, nz = 0;
-    const search = list => { for (const f of list) {
-      const [a, b, c] = faces[f];
-      closest(P, a, b, c, x, y, z);
-      const [p, q, r] = bary;
-      const cx = p * P[3 * a] + q * P[3 * b] + r * P[3 * c], cy = p * P[3 * a + 1] + q * P[3 * b + 1] + r * P[3 * c + 1], cz = p * P[3 * a + 2] + q * P[3 * b + 2] + r * P[3 * c + 2];
-      const d = (cx - x) ** 2 + (cy - y) ** 2 + (cz - z) ** 2;
-      if (d > least + 1e-12) continue;
-      const abx = P[3 * b] - P[3 * a], aby = P[3 * b + 1] - P[3 * a + 1], abz = P[3 * b + 2] - P[3 * a + 2];
-      const acx = P[3 * c] - P[3 * a], acy = P[3 * c + 1] - P[3 * a + 1], acz = P[3 * c + 2] - P[3 * a + 2];
-      let mx = aby * acz - abz * acy, my = abz * acx - abx * acz, mz = abx * acy - aby * acx;
-      const l = Math.hypot(mx, my, mz) || 1;
-      // Around a corner, each triangle counts by its angle there. Only then does
-      // the sum tell inside from outside.
-      const corner = p > 1 - 1e-9 ? 0 : q > 1 - 1e-9 ? 1 : r > 1 - 1e-9 ? 2 : -1, share = corner < 0 ? 1 / l : cornerAngle(P, faces[f], corner) / l;
-      mx *= share; my *= share; mz *= share;
-      if (d < least - 1e-12) {
-        least = d; face = f; u = p; v = q; w = r; nx = mx; ny = my; nz = mz;
-      } else {
-        nx += mx; ny += my; nz += mz;
-      }
-    } };
     // The nearest vertex need not belong to the nearest triangle. Look one
     // ring further out, and once more before calling a point sunk.
-    search(best < .006 ** 2 ? rings[near] : fans[near]);
-    const [e] = faces[face];
-    if ((x - P[3 * e]) * nx + (y - P[3 * e + 1]) * ny + (z - P[3 * e + 2]) * nz < 0 && least > .0004 ** 2) {
-      const wide = new Set(rings[near].flatMap(f => faces[f]).flatMap(k => fans[k]));
-      least = Infinity;
-      search(wide);
-    }
+    search(P, corners, best < .006 ** 2 ? rings[near] : fans[near], x, y, z);
+    const e = 3 * corners[3 * hit.face];
+    if ((x - P[e]) * hit.nx + (y - P[e + 1]) * hit.ny + (z - P[e + 2]) * hit.nz < 0 && hit.least > .0004 ** 2)
+      search(P, corners, new Set(rings[near].flatMap(f => faces[f]).flatMap(k => fans[k])), x, y, z);
+    const { least, face, u, v, w } = hit;
+    let { nx, ny, nz } = hit;
     const l = Math.hypot(nx, ny, nz) || 1, [a, b, c] = faces[face];
     // A triangle in the web belongs to both digits.
     if (region[a] === region[i] || region[b] === region[i] || region[c] === region[i]) continue;
@@ -535,12 +536,13 @@ function survey(skin, reach, found) {
 // ball of the thumb belongs to the palm up to its last row of triangles.
 // Whether the skin of digit `r` closes round a point. Beside a folded joint the
 // nearest skin can face away from a point that is outside.
-export function within({ posed: P, faces, region }, i, r) {
+export function within(skin, i, r) {
+  const { posed: P, faces, region } = skin, corners = (skin.sheets ??= [])[r] ??= Int32Array.from(faces.filter(f => f.some(k => region[k] === r)).flat(), k => 3 * k);
   const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
   let sum = 0;
-  for (const [a, b, c] of faces) {
-    if (region[a] !== r && region[b] !== r && region[c] !== r) continue;
-    const ax = P[3 * a] - x, ay = P[3 * a + 1] - y, az = P[3 * a + 2] - z, bx = P[3 * b] - x, by = P[3 * b + 1] - y, bz = P[3 * b + 2] - z, cx = P[3 * c] - x, cy = P[3 * c + 1] - y, cz = P[3 * c + 2] - z;
+  for (let f = 0; f < corners.length; f += 3) {
+    const a = corners[f], b = corners[f + 1], c = corners[f + 2];
+    const ax = P[a] - x, ay = P[a + 1] - y, az = P[a + 2] - z, bx = P[b] - x, by = P[b + 1] - y, bz = P[b + 2] - z, cx = P[c] - x, cy = P[c + 1] - y, cz = P[c + 2] - z;
     const A = Math.sqrt(ax * ax + ay * ay + az * az), B = Math.sqrt(bx * bx + by * by + bz * bz), C = Math.sqrt(cx * cx + cy * cy + cz * cz);
     sum += Math.atan2(ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx),
       A * B * C + (ax * bx + ay * by + az * bz) * C + (ax * cx + ay * cy + az * cz) * B + (bx * cx + by * cy + bz * cz) * A);
