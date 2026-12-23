@@ -44,6 +44,7 @@ Weights run from 0 to 1 and add up. [Facial expression](facial-expression.md) dr
 | `palatal` | Middle close to the hard palate, as in *ee* |
 | `velar` | Back on the soft palate, as in *k* and *g*, and to start a swallow |
 | `retroflex` | Tip curled up and back towards the palate, as in some kinds of *r* |
+| `click`, `click_dental` | Held at the back and at the tip, on the ridge or the teeth, with a hollow between, as in [clicks](speech.md#clicks) |
 | `low` | Flat behind the lower teeth, as in *ah* and a yawn |
 | `back` | Drawn back and bunched, as in *oo* |
 | `out` | Resting over the lower lip, beyond the teeth |
@@ -86,7 +87,9 @@ const emotion = { morphs: sampleFacialExpression(plan, seconds).expressions };
 figure.setPose(mixer.mix(seconds, emotion, { speech: articulate({ TH: 1 }) }));
 ```
 
-The weights are in [`articulation.mjs`](../src/solvers/articulation.mjs). For tools that send face-capture weights instead, these names correspond.
+The weights are in [`articulation.mjs`](../src/solvers/articulation.mjs). For whole sentences, [lip-sync](speech.md) plans the mouth from timed sounds in any language.
+
+For tools that send face-capture weights instead, these names correspond.
 
 | Face capture | Here |
 | --- | --- |
@@ -146,7 +149,7 @@ Lips change from matte skin at the outer border to a wet inner edge, with fine v
 | Version | Used for | Smallest feature |
 | --- | --- | --- |
 | Merged mouth, 978 triangles, one draw, colour per vertex | LOD1 and `plain` skin | Single teeth, 5 mm |
-| Separate teeth, gums, tongue and throat with 512 px maps, 15,900 triangles | Bases of 2048 px, LOD0 | Gum margins and papillae, 0.3 mm |
+| Separate teeth, gums, tongue and throat with 512 px maps, 16,800 triangles | Bases of 2048 px, LOD0 | Gum margins and papillae, 0.3 mm |
 | Same parts with finer meshes and 1024 px maps | Bases of 4096 px, LOD0 | Enamel lines and stippled gums, 0.15 mm |
 | Light scattering in enamel and mucosa under a film of saliva, as OpenPBR parameters in `mesh.userData.film` | Offline rendering | |
 

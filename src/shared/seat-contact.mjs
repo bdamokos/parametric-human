@@ -1,7 +1,7 @@
 // Contact queries on the posed LOD0 triangles. Cache topology only, so a
 // new pose, identity or trouser fit cannot leave stale world coordinates.
 import { Vector3 } from 'three';
-import { contactSurfaces } from '../shared/cloth.mjs';
+import { contactSurfaces } from './cloth.mjs';
 
 const cache = new WeakMap();
 
@@ -106,4 +106,15 @@ export function patchGap(skeleton, key, surface) {
   for (const patch of regions(skeleton)) for (const i of patch[key] ?? [])
     gap = Math.min(gap, surface(at(patch.mesh, i, p)));
   return gap;
+}
+
+// Points spread over the lap, in the space of a joint. They tell whether the
+// legs or the clothes on them have moved.
+export function lapPoints(skeleton, joint, step = 23) {
+  const p = new Vector3(), inverse = joint.matrixWorld.clone().invert(), out = [];
+  for (const { mesh, lap } of regions(skeleton)) for (let i = 0; i < lap.length; i += step) {
+    at(mesh, lap[i], p).applyMatrix4(inverse);
+    out.push(p.x, p.y, p.z);
+  }
+  return out;
 }
