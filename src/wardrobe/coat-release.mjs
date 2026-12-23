@@ -80,10 +80,10 @@ export function releasePattern(ctx, cut) {
 
   // The return of the button-bearing side sits under the outer wool
   // until the two independent fronts are drawn apart.
-  const facing = ctx.vertexCount(), count = ctx.level ? 22 : 36, below = .018 / sy;
+  const facing = ctx.vertexCount(), count = ctx.level ? 22 : 36, below = .029 / sy;
   ctx.grid(8, count, (u, v) => {
-    // It laps over the seam, where the quarter turns away beneath it.
-    const y = lerp(-below, .223, v), x = -hand * (gap(y) + .041 * u);
+    // It laps over the seam, and ends on the first course of the quarter.
+    const y = lerp(-below, .223, v), x = -hand * (gap(y) + lerp(.041, .022, smoothstep(-y, 0, below)) * u);
     const p = face(x / sx, Math.max(y, .003), -.015);
     p.y = belt + y * sy;
     const h = lerp(.009, .0014, smoothstep(u, 0, 1)) - (!u ? .0017 : 0);
@@ -97,14 +97,26 @@ export function releasePattern(ctx, cut) {
 // The cutaway is sewn to the forepart column by column. Its stitches at the
 // waist go where the forepart goes, and further down it hangs freely.
 function hang(ctx, { forepart: { first, cols }, belt }, wool) {
-  const { mesh, data: { forepart, quarters } } = tailOf(ctx), { position } = mesh.geometry.attributes;
+  const { mesh, data: { forepart, quarters, edges, length, start } } = tailOf(ctx), { position } = mesh.geometry.attributes;
   const above = new Map(), own = new Map(), width = cols + 1;
   for (let j = 0; j < wool.length; j += 4) if (wool[j] >= first && wool[j] <= first + cols) above.set(wool[j] - first, wool.slice(j + 1, j + 4));
   for (let j = 0; j < quarters.length; j += 4) if (quarters[j] >= forepart.first && quarters[j] <= forepart.first + cols) own.set(quarters[j] - forepart.first, quarters[j + 1]);
+  // Where the edge of a quarter goes, by the depth under the waist.
+  const line = [];
+  for (let j = 0; j < edges.length; j += 2) if (edges[j + 1] > 0) line.push([belt - position.getY(edges[j]), position.getX(edges[j]) + edges[j + 1]]);
+  function edgeAt(down) {
+    const n = line.findIndex(([d], i) => i && (d > down || i === line.length - 1)), [a, x] = line[n - 1], [b, y] = line[n];
+    return lerp(x, y, MathUtils.clamp((down - a) / (b - a), 0, 1));
+  }
   for (let j = 0; j < quarters.length; j += 4) {
-    const i = quarters[j] - forepart.first, k = i % width;
-    if (i < 0 || i >= width * (forepart.rows + 1)) continue;
-    const down = belt - position.getY(quarters[j]);
+    const i = quarters[j] - forepart.first, k = i % width, down = belt - position.getY(quarters[j]);
+    if (i < 0 || i >= width * (forepart.rows + 1)) {
+      // The quarters stand out as far as the fronts above them, so that each
+      // front has one edge from the lapel to the hem.
+      const x = position.getX(quarters[j]) + quarters[j + 1], within = Math.abs(x) - edgeAt(down);
+      quarters[j + 2] += .006 * (1 - smoothstep(within, .004, .026)) * (1 - smoothstep(down, start * length, length));
+      continue;
+    }
     quarters[j + 1] += (above.get(k)[0] - own.get(k)) * (1 - smoothstep(down, 0, .07));
     quarters[j + 2] += above.get(k)[1] * (1 - .6 * smoothstep(down, .02, .16));
     quarters[j + 3] += above.get(k)[2] * (1 - smoothstep(down, 0, .06));
@@ -125,14 +137,12 @@ export function shirtExtension(ctx, cut, dye, trim) {
   const folds = new Map();
   ctx.grid(20, 8, (u, v) => {
     folds.set(ctx.vertexCount(), 1 - v);
-    const p = surface((2 * u - 1) * (.058 + .033 * (1 - v)), .0005);
-    p.y -= .008 * (1 - v);
+    const p = surface((2 * u - 1) * .057, .0005);
     return p;
   }, u => shade(dye, .8 + .20 * smoothstep(Math.min(u, 1 - u), 0, .1)));
   ctx.grid(22, ctx.level ? 23 : 38, (u, v) => {
     const y = lerp(.0005, end, v);
-    const x = (2 * u - 1) * (gap(y) + .001);
-    return surface(x, y);
+    return surface((2 * u - 1) * (gap(y) + .001), y);
   }, u => shade(dye, .8 + .20 * smoothstep(Math.min(u, 1 - u), 0, .1)));
   ctx.grid(8, 24, (u, v) => surface(.027 * (u - .5), lerp(.0005, end, v),
     .0012 + .0004 * sin(PI * u)), u => !u || u === 1 ? trim : dye);
@@ -143,9 +153,7 @@ export function shirtExtension(ctx, cut, dye, trim) {
   for (let i = top; i < ctx.vertexCount(); i++) {
     const p = ctx.vertexAt(i), y = (p.y - belt) / sy;
     const tuck = smoothstep(y, throat, end) * (1 - smoothstep(abs(p.x) - sx * opening((y - start) / (gorge - start)), 0, .006));
-    // Beside the opening the tail of the shirt stays behind the quarters.
-    const aside = folds.has(i) ? smoothstep(abs(p.x), .056, .064) : 0;
-    cotton.push(i, .026 - .009 * tuck - .014 * aside, folds.get(i) ?? 0, gap(y));
+    cotton.push(i, .026 - .009 * tuck, folds.get(i) ?? 0, gap(y));
     ctx.lower(i, .026);
   }
   closure.cotton = Float32Array.from(cotton);
