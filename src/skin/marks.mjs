@@ -23,11 +23,12 @@ const rough = (x, y, seed) => .57 * noise(x, y, seed) + .28 * noise(2.1 * x + 7,
 
 // Round dots in a share of the cells of a grid, each at a place and of a size of its own.
 function dots(x, y, seed, share) {
+  const some = (a, b, more) => .5 + .5 * hash(a, b, seed + more);
   let most = 0;
   for (let b = floor(y) - 1; b <= floor(y) + 1; b++) for (let a = floor(x) - 1; a <= floor(x) + 1; a++) {
-    if (hash(a, b, seed) > share) continue;
-    const size = .14 + .2 * hash(a, b, seed + 1);
-    most = max(most, smooth(size, .6 * size, hypot(x - a - .2 - .6 * hash(a, b, seed + 2), y - b - .2 - .6 * hash(a, b, seed + 3))));
+    if (some(a, b, 0) > share) continue;
+    const size = .14 + .2 * some(a, b, 1);
+    most = max(most, smooth(size, .6 * size, hypot(x - a - .2 - .6 * some(a, b, 2), y - b - .2 - .6 * some(a, b, 3))));
   }
   return most;
 }
@@ -62,9 +63,9 @@ const KINDS = {
   port_wine_stain: { size: 60, at: ['cheek', 'temple', 'neck', 'forearm', 'shoulder'], make: ({ size, strength, seed, skin }) => ({
     reach: .85 * size,
     paint(x, y, out) {
-      const r = hypot(x, y * 1.2) / (.5 * size) + .75 * rough(x / (.34 * size), y / (.34 * size), seed) + .16 * noise(x / 3.5, y / 3.5, seed + 5);
+      const r = hypot(x, y * 1.2) / (.5 * size) + .62 * rough(x / (.36 * size), y / (.36 * size), seed) + .11 * noise(x / 3.5, y / 3.5, seed + 5) + .05 * noise(x / 1.3, y / 1.3, seed + 6);
       // Wine and pink lie in blotches, and in places it fades instead of ending.
-      const blotch = rough(x / 8, y / 8, seed + 9), fade = .04 + .3 * smooth(.45, .8, rough(x / 17, y / 17, seed + 13));
+      const blotch = rough(x / 8, y / 8, seed + 9), fade = .13 + .4 * smooth(.3, .8, rough(x / 17, y / 17, seed + 13));
       put(out, strength * smooth(1.05, 1.05 - fade, r) * (.62 + .62 * smooth(.25, .8, blotch) + .1 * noise(x / 1.4, y / 1.4, seed + 11)), { blood: .82, vein: .2 + .3 * smooth(.4, .8, blotch), melanin: .06 + .12 * skin.melanin });
     },
   }) },
@@ -335,8 +336,8 @@ const SPREAD = {
         list.push([at, 1.7 * size, (x, y, out) => {
           // Rounded lobes that eat into the darker skin, with islands of colour round the hairs.
           const a = .8 * x + .6 * y, b = .8 * y - .6 * x;
-          const r = hypot(x, y) / size + .55 * noise(a / (.75 * size), b / (.75 * size), seed) + .16 * noise(b / (.3 * size), a / (.3 * size), seed + 3) + .3 / size * noise(a / 1.7, b / 1.7, seed + 4), isle = dots(a / 3.4, b / 3.4, seed + 6, .3) * smooth(.45, .85, r);
-          const all = smooth(1 + .5 / size, 1 - .5 / size, r) * (1 - isle);
+          const r = hypot(x, y) / size + .46 * noise(a / (.85 * size), b / (.85 * size), seed) + .12 * noise(b / (.34 * size), a / (.34 * size), seed + 3) + .5 / size * noise(a / 5, b / 5, seed + 4), isle = dots(a / 4, b / 4, seed + 6, .12) * smooth(.4, .6, r) * smooth(.95, .75, r);
+          const all = smooth(1 + .9 / size, 1 - .9 / size, r) * (1 - isle);
           // Ivory rather than pink: without pigment to weigh it down, skin shows its blood in full.
           out[0] = lerp(out[0], .3 - melanin, all);
           out[1] = lerp(out[1], .15 - blood, all);
