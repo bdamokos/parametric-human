@@ -50,12 +50,13 @@ export function reach({ arm, shoulder, across, dir, a, b, free, forearm, swing }
 // How far to go along some stops until what is in the clothes has come out. It
 // goes on for as long as more of it can come out, and that counts gradually. So
 // the way changes smoothly with the pose, where the first free stop would jump,
-// and it ends where going on would only push the arm in elsewhere.
+// and it ends where going on would only push the arm in elsewhere. A hand at
+// rest goes `all` the way, whatever else stays in.
 const counts = depth => MathUtils.smoothstep(depth, .001, .008), parts = 8;
-function wayOut(stops, depthAt, gain) {
+function wayOut(stops, depthAt, gain, all = false) {
   const depths = [];
   for (const stop of stops) if (depths.push(depthAt(stop)) && depths.at(-1) <= .001) break;
-  const least = [...depths];
+  const least = depths.map(d => all ? 0 : d);
   for (let k = least.length - 1; k > 0; k--) least[k - 1] = Math.min(least[k - 1], least[k]);
   let held = counts(depths[0] - least[0]), way = 0;
   for (let k = 1; k < depths.length && held > .001; k++) {
@@ -82,10 +83,10 @@ function follow(skeleton) {
 // and its sleeve clear the trunk and the lap. What lies too near the wrist for
 // that raises it instead, as does the hand itself as far as it is on its way.
 const bends = [0, .12, .26, .42, .62, .86, 1.12, 1.35], heights = [0, .008, .018, .032, .05, .075, .11];
-export function clearArm(skeleton, chain, clothes, side, away, place, moving, share, most = Infinity) {
+export function clearArm(skeleton, chain, clothes, side, away, place, moving, share, most = Infinity, resting = false) {
   if (!share) return place(0);
   const { across, shoulder, dir, forward, swing: start } = chain;
-  const depth = clothes.depth(across.clone().multiplyScalar(dir), forward);
+  const { depth, firm } = clothes.depth(across.clone().multiplyScalar(dir), forward);
   place(0);
   follow(skeleton);
   const outline = armOutline(skeleton, side[0]), line = new Vector3(), out = new Vector3(), q = new Vector3();
@@ -107,7 +108,7 @@ export function clearArm(skeleton, chain, clothes, side, away, place, moving, sh
       if (!deep) continue;
       q.subVectors(p, shoulder);
       const turned = hand ? 0 : MathUtils.smoothstep(q.dot(out), .04, .09);
-      if (turned) note(turns, turned * deep);
+      if (turned) note(turns, turned * (firm ? firm(p, dir) : deep));
       if (turned < 1) note(lifts, (1 - turned) * deep * (hand ? moving : MathUtils.smoothstep(q.dot(line) / length, .4, .7)));
     }
     return { turn: pair(turns), lift: pair(lifts) };
@@ -119,7 +120,7 @@ export function clearArm(skeleton, chain, clothes, side, away, place, moving, sh
   chain.swing = Math.min(bends.at(-1), start + share * swing);
   const stops = heights.filter(h => h < most);
   if (most < Infinity) stops.push(most);
-  return place(share * wayOut(stops, height => look(place(height)).lift, 3));
+  return place(share * wayOut(stops, height => look(place(height)).lift, 3, resting));
 }
 
 const digits = ['thumb', 'index', 'middle', 'ring', 'pinky'];
@@ -294,7 +295,7 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   position = clearArm(skeleton, chain, clothes, side, rail ? across : normal, raise => {
     if (!rail) palm.copy(flat).premultiply(rotation(across, dir * raise / span));
     return reach(chain, target.copy(landed).addScaledVector(rail ? across : normal, raise), palm, 0);
-  }, rail ? 1 : 0, 1, (rail ? .03 : .04) * L);
+  }, rail ? 1 : 0, 1, (rail ? .03 : .04) * L, true);
   lifted = !target.equals(landed);
   // Its fingers bend back as far as that tips them.
   const tip = rail ? 0 : target.distanceTo(landed) / span;
