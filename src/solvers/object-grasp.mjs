@@ -56,7 +56,7 @@ export function obstruction({ model, values }, parts, wrist, turn) {
 
 // Lay the palm across the lid and flex around its edge. Measure the palm
 // clearance again after curling because the knuckle pads move with it.
-function cap({ skin, scale, size, spec, side }) {
+function cap({ skin, scale, size, spec, side }, wider) {
   const { model } = skin, { part, yaw } = spec;
   if (part.type !== 'cylinder' || part.horizontal || part.radius > .7 * size)
     throw RangeError('Cap requires a round lid within hand span');
@@ -100,7 +100,7 @@ function cap({ skin, scale, size, spec, side }) {
   const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(along, -1.02 * size)
     .addScaledVector(normal, -part.height / 2 - .23 * size);
   const values = anglesOf(model, {
-    thumb: { abduct: 42, flex: 21, roll: 35, mcp: 25, ip: 19 },
+    thumb: { abduct: 42, flex: wider ? 13 : 21, roll: 35, mcp: 25, ip: 19 },
     index: { mcp: 17, pip: 52, dip: 27, spread: 5 }, middle: { mcp: 17, pip: 45, dip: 24 },
     ring: { mcp: 19, pip: 52, dip: 27, spread: -5 }, pinky: { mcp: 27, pip: 58, dip: 29, spread: -9 },
   });
@@ -540,6 +540,10 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
     contact = centreGrip(ctx, fit, distance, wish, contact);
   const load = spec.style === 'lateral' ? [0, 1] : spec.style === 'wrap' ? [0, 1, 2] : held;
   if (load.some(d => contact[d] > .001) || Math.min(...contact) < -.001) {
+    // On a thin lid a long thumb can hook under the rim. Start wider
+    // and close from the side so the pad catches the skirt.
+    if (!fitted && spec.style === 'cap' && held.length > 2 && contact[0] > .001)
+      return fitHandle(human, side, spec, solids, true);
     // On a narrow palm the heel can run into the ring finger. Curl
     // the index a little and seat the handle closer to the thumb.
     if (!fitted && (spec.style === 'scoop' || spec.style === 'cutting' && spec.serving))

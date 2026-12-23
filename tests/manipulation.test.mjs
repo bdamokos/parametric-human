@@ -136,6 +136,38 @@ test('seeking before the pen touches paper removes the entire stroke', t => {
 });
 
 const folder = process.env.HUMAN_BASES;
+if (folder) test('a drawer grip clears the front or identifies the part blocking the fingers', async t => {
+  const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), {
+    build: 'lean', level: { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],
+  });
+  t.after(() => human.dispose());
+  for (const clearance of [.029, .055]) {
+    const drawer = {
+      massKg: .35,
+      parts: [
+        { id: 'bar', type: 'cylinder', radius: .007, height: .16, horizontal: true },
+        { id: 'front', half: [.25, .098, .009], center: [0, 0, .016 + clearance] },
+      ],
+      handles: [{ part: 'bar', style: 'wrap' }],
+      motion: { type: 'path', poses: [{ offset: [0, 0, -.08] }, { offset: [0, 0, 0] }] },
+    };
+    let plan;
+    try {
+      plan = planManipulation(human, drawer);
+    } catch (error) {
+      if (clearance === .055) throw error;
+      assert.match(error.message, /front is in the way/);
+      continue;
+    }
+    for (let i = 0; i <= 40; i++) {
+      const frame = plan.sample(i * plan.duration / 40);
+      const { front } = objectContact(human, 'right', drawer.parts, frame);
+      for (const [digit, gap] of Object.entries(front))
+        assert.ok(gap > -.001, `${digit} inside drawer front by ${-gap} m`);
+    }
+  }
+});
+
 if (folder) for (const [family, hand] of [['male', 'left'], ['female', 'right']]) {
   test(family + ' keeps the lower hand on the jar as the upper hand twists and lifts', async t => {
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
@@ -381,7 +413,9 @@ if (folder) for (const { name, family, hand, build, size, grip } of actions) {
       assert.ok(fill < object.parts[0].liquid.fill && fill > object.motion.after);
     }
     if (name === 'key') {
-      assert.throws(() => planManipulation(human, object, { position: [0, 1, 4] }), /No reachable/);
+      assert.throws(() => planManipulation(human, object, { position: [0, 1, 4] }), /too far.*closer/);
+      assert.throws(() => planManipulation(human, object, { position: [0, 1, -2] }), /behind.*face it/);
+      assert.throws(() => planManipulation(human, object, { position: [0, .04, .28] }), /too low.*Raise/);
       const wide = structuredClone(OBJECTS.glass);
       wide.parts[0].radius = .14;
       assert.throws(() => planManipulation(human, wide), /too wide/);
