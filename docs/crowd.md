@@ -106,7 +106,7 @@ renderer.setAnimationLoop(ms => {
 
 `add` returns a member. Set its `position`, `heading`, `clip`, `rate` and `visible` whenever you like, and take it away with `crowd.remove(member)`. A new clip fades in over 0.2 seconds: a loop goes on from the same part of its round, anything else starts at its beginning. Clips play in place, and `person.clips.walk.speed` holds the metres per second that keep the feet from sliding.
 
-Heads turn on their own. `member.look = [turn, nod]` holds two angles in radians, to the left and down, on top of whatever the clip does. Neck and hair come along, up to 69° to the side. `towards(member, point)` gives the angles that make somebody look at a point in the crowd, and `glance(seed, seconds)` those of somebody who walks along and looks about now and then:
+Heads turn on their own. `member.look = [turn, nod]` holds two angles in radians, to the left and down, on top of whatever the clip does. Neck and hair come along, up to 69° to the side. `towards(member, point)` gives the angles that make somebody look at a point in the crowd and lets go of what is behind them, and `glance(seed, seconds)` those of somebody who walks along and looks about now and then:
 
 ```js
 import { glance, towards } from 'parametric-human/crowd';
