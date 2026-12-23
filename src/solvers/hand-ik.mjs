@@ -5,6 +5,7 @@ import { Matrix4, Quaternion, Vector3, MathUtils } from 'three';
 import { HANDSHAPES, known, makeRoom, preparedHandshape } from '../shared/hand-library.mjs';
 import { DIGITS, anglesOf, handModel, pointDigits } from '../shared/hand-model.mjs';
 import { fitDigits, handSkin, relax, restingHand } from '../shared/hand-contact.mjs';
+import { expectNames, SHOULDER_CONTROLS } from '../pose-names.mjs';
 import { shoulderGirdle, stretchFor } from '../shared/shoulder-girdle.mjs';
 import { preparedWrap } from './handshapes.mjs';
 import { partDistance } from './part-distance.mjs';
@@ -96,6 +97,7 @@ function request(arm, target) {
     throw new TypeError('Expected finite world-space Vector3 elbowPole');
   if (!Number.isFinite(swivelBias) || (elbowPole && swivelBias !== 0))
     throw new TypeError('Use either elbowPole or a finite swivelBias in radians');
+  expectNames(shoulder, SHOULDER_CONTROLS, 'target.shoulder');
   if (force != null && (!force.isVector3 || !Number.isFinite(force.lengthSq()))) throw new TypeError('Expected a finite world-space Vector3 force');
   let dir, normal, desired;
   if (quaternion) {
