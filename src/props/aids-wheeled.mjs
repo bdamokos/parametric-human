@@ -176,8 +176,8 @@ function childSeat(b, thing) {
     // The buckle.
     b.ball('plastic', on(0, .37, .026), .024, [1, 1.15, .5]);
   }
-  b.tube('plastic', [[-w * .7, y - .14, z + .10], [-w * .7, y - .24, z + .165], [w * .7, y - .24, z + .165], [w * .7, y - .14, z + .10]], .012, { fillet: .03 });
-  if (close) slab(b, 'plastic', [0, y - .236, z + .205], [w * .72, .007, .05], { tilt: -.12 });
+  b.tube('plastic', [[-w * .7, y - .14, z + .10], [-w * .7, y - .24, z + .23], [w * .7, y - .24, z + .23], [w * .7, y - .14, z + .10]], .012, { fillet: .03 });
+  if (close) slab(b, 'plastic', [0, y - .236, z + .225], [w * .72, .007, .05], { tilt: -.12 });
   // Front rail and hood.
   b.tube('grip', [[-w - .01, y + .10, z - .08], [-w - .005, y + .2, z + .17], [w + .005, y + .2, z + .17], [w + .01, y + .10, z - .08]], .013, { fillet: .07 });
   // The hood folds about a joint on each side. Its cloth sinks between the ribs

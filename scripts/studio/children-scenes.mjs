@@ -115,7 +115,7 @@ scenes.button = { people: [child(1), child(2)], az: 128, centre: [0, .72, .1], h
   } };
 
 // Four friends on a bench of 45 cm, too high for the feet of two of them.
-scenes.bench = { people: [child(0), child(1), child(2), { ...child(3), options: { fitSupports: true, floorY: 0 } }], az: 24, centre: [.05, .66, .1], height: 1.55, width: 1800, pixels: 1200,
+scenes.bench = { people: [child(0), child(1), child(2), { ...child(3), options: { fitSupports: true, floorY: 0 } }], az: 24, centre: [.05, .62, .1], height: 1.72, width: 1800, pixels: 1200,
   prepare(figures, props) {
     for (const z of [-.10, .02, .14]) props.push(part(new BoxGeometry(2.3, .035, .105), '#b98a5a', [0, .4325, z]));
     for (const x of [-.95, .95]) props.push(part(new BoxGeometry(.05, .415, .34), '#3b4146', [x, .2075, .02], .5, .6));
@@ -135,7 +135,7 @@ scenes.bench = { people: [child(0), child(1), child(2), { ...child(3), options: 
         holds: { left: { back: .13, turn: 55, out: .05 }, right: { back: .11, turn: 40, out: .04 } } },
       // Turned to the others with a hand on each knee.
       { root: { x: .84, yaw: -.30 }, morphs: { expr_smile_social_l: .7, expr_brow_raise: .1, blink: .05 },
-        joints: { spine: { lean: 12, side: -4 }, hip_l: { raise: 82, abduct: 16 }, hip_r: { raise: 84, abduct: 10 }, knee_l: { flex: 88 }, knee_r: { flex: 68 }, ankle_l: { flex: 2 }, ankle_r: { flex: 4 } } },
+        joints: { spine: { lean: 12, side: -4 }, hip_l: { raise: 82, abduct: 16 }, hip_r: { raise: 81.5, abduct: 10 }, knee_l: { flex: 88 }, knee_r: { flex: 74 }, ankle_l: { flex: -5 }, ankle_r: { flex: 8 } } },
     ];
     figures.forEach((figure, i) => sitOnBench(figure, { ...bench, ...poses[i] }));
     const looks = [eyesOf(seven), eyesOf(four), new Vector3(1.6, 1.25, 3.5), eyesOf(seven).add(new Vector3(0, -.03, .02))];
