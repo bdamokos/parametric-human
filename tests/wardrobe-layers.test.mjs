@@ -133,6 +133,26 @@ for (const file of folder ? await readdir(folder) : []) {
         motion.unbutton(time);
         assert.ok(sewn().every((d, k) => d < lapped[k] + .001), 'the front tore from its quarter at ' + time);
       }
+      // Between the open fronts the shirt runs down into the trousers. It may
+      // stand over the waistband a little, not end above it like a shelf.
+      const seen = new Raycaster(), waist = closed.y;
+      const shown = meshes.filter(m => m.visible && (m.material.name.startsWith('Garment_') || m.material.name === 'Human_skin'));
+      for (const x of [-.015, 0, .015]) {
+        let above;
+        for (let y = waist + .02; y > waist - .16; y -= .002) {
+          seen.set(new Vector3(x, y, .6), new Vector3(0, 0, -1));
+          const [hit] = seen.intersectObjects(shown, false);
+          assert.ok(hit && hit.object.material.name !== 'Human_skin', 'a gap between shirt and trousers at ' + y);
+          if (hit.object.material.name === 'Garment_bottom') {
+            assert.ok(above, 'no shirt between the open fronts');
+            assert.ok(above.z - hit.point.z < .010, `the shirt ends ${(1000 * (above.z - hit.point.z)).toFixed(1)} mm in front of the waistband`);
+            above = null;
+            break;
+          }
+          if (layers.includes(hit.object)) above = hit.point;
+        }
+        assert.equal(above, null, 'the shirt never reaches the waistband');
+      }
       // Each front ends on its quarter, in one line from the lapel to the hem.
       const { data: { edges, forepart: lap }, mesh: { geometry: { attributes: { position: p } } } } = tail;
       const strip = mesh.geometry.attributes.position, corner = (position, i) => new Vector3().fromBufferAttribute(position, i);
