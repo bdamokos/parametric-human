@@ -101,7 +101,7 @@ Call `createPoseBridge(figure, options)` in the bind pose, before moving `root`.
 | `lod` | `lod[0]` lists the skinned meshes measured for contact |
 | `nativeHeight` | Unscaled stature in metres |
 | `updateControls(entry, level)` | Optional hook before contact measurement. Its return value extends the pose state. |
-| `updateOptics(entry, binocular)` | Updates lids, lashes, the tear film and pupils in place from `{ morphs, pupilSize }` and a `createGazeDriver(figure).lookAt()` result without re-running `setPose`. |
+| `updateOptics(entry, binocular)` | Updates lids, lashes, the tear film and pupils in place from `{ morphs, pupilSize }` and a `createGazeDriver(figure).lookAt()` result without re-running `setPose`. Leave `binocular` out and the eyes turn as the entry says. |
 
 Options include `heightScale`, `fitSupports`, `floorY` and `seatBox`. For seated figures, `fitSupports` adjusts hip flexion by up to 24° to bring the heels to `floorY`.
 
