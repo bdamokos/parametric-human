@@ -196,29 +196,29 @@ function jersey(ctx) {
 
 export const knits = {
   cable_sweater: upper({
-    color: '#e5d6b8', trim: '#c4b391', weave: 'knit', long: true, ribbed: true, sleeve: .82, neck: -.018,
+    color: '#e5d6b8', trim: '#c4b391', weave: 'knit', long: true, ribbed: true, sleeve: .95, neck: -.018,
     ease: .015, shape: gather(.008, .008), extend: tails('sweater', { trim: cables }), decorate: cables,
   }),
   rib_turtleneck: upper({
-    color: '#62384d', trim: '#512b40', weave: 'rib', long: true, ribbed: true, sleeve: .80, neck: .001,
+    color: '#62384d', trim: '#512b40', weave: 'rib', long: true, ribbed: true, sleeve: .95, neck: .001,
     ease: .009, extend: tails('sweater'), decorate: foldedNeck,
   }),
   cardigan: upper({
-    color: '#587466', trim: '#365347', weave: 'wool', long: true, ribbed: true, sleeve: .77, neck: -.016, vee: .111,
+    color: '#587466', trim: '#365347', weave: 'wool', long: true, ribbed: true, sleeve: .95, neck: -.016, vee: .111,
     ease: .013, extend: tails('cardigan'), decorate: cardigan,
   }),
   hoodie: upper({
-    color: '#c5b194', trim: '#bba78b', weave: 'cashmere', long: true, ribbed: true, sleeve: .82, neck: -.022,
+    color: '#c5b194', trim: '#bba78b', weave: 'cashmere', long: true, ribbed: true, sleeve: .95, neck: -.022,
     ease: .013, extend: tails('hoodie'), decorate: hoodie, finishDetails: fitHood,
   }),
   varsity_sweatshirt: upper({
     raglan: true,
-    color: '#662d38', trim: '#e1d7c2', weave: 'cotton', long: true, ribbed: true, sleeve: .78, neck: -.021,
+    color: '#662d38', trim: '#e1d7c2', weave: 'cotton', long: true, ribbed: true, sleeve: .95, neck: -.021,
     ease: .016, shape: gather(.012, .008), extend: tails('sweater', { dyes: varsityRib }), decorate: varsity,
   }),
   track_top: upper({
     raglan: true,
-    color: '#243750', trim: '#48aca6', weave: 'nylon', long: true, ribbed: true, sleeve: .81, neck: -.003,
+    color: '#243750', trim: '#48aca6', weave: 'nylon', long: true, ribbed: true, sleeve: .95, neck: -.003,
     ease: .009, extend: tails('sweater', { trim: trackZip }), decorate: track,
   }),
   athletic_jersey: upper({

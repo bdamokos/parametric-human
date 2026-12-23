@@ -8,7 +8,7 @@ import { armTest, headTest, coversTop, limbLength, waist } from './patterns.mjs'
 import { bodice } from './bodice.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
-import { cuffRest } from './cuff-rest.mjs';
+import { bared, cuffRest, slim } from './cuff-rest.mjs';
 import { elbowDrape, elbowFit, sleeveProfile } from './elbow-fit.mjs';
 import { sleeveFabric } from './sleeve-fabric.mjs';
 import { shoulderFit } from './shoulder-fit.mjs';
@@ -83,13 +83,15 @@ export function upper(spec) {
           if (details) motionPanel(figure, details, 'sleeve', motion);
         }
         levels.push({ mesh, body, details, skin: fittedPositions(body), whole });
+        // One can look a long way into a cuff. A watch draws it back further.
         const reserve = i => watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
-          ? .059 : .041;
+          ? bared + .040 : bared;
         restore.push(hideCovered(body, i => depth[i] > (long && arm(i) ? reserve(i) : 0) && !atNeck[i], {
           // A coarse triangle at the wrist can reach all the way to
           // the crook. Tuck its covered end deeper under a long sleeve.
           tuck: i => Math.min(depth[i] * .5, level && long && arm(i) ? .028 : .015),
         }));
+        if (long) slim(body, i => arm(i) ? depth[i] : 0);
       }
       if (spec.structured) for (const mesh of figure.lod.flat()) if (mesh.material.name === material.name) mesh.userData.structured = true;
       let panels = motionPanels(figure).slice(firstPanel).filter(p => p.kind === 'sleeve');
