@@ -127,6 +127,12 @@ if (bases) test('people of any build fold their arms one way or another, elbows 
       const hands = [over, under].map(side => at(human, 'hand_' + side[0])), sign = over === 'left' ? -1 : 1;
       assert.ok(sign * (hands[0].x - hands[1].x) > .05, `${label}: the forearms do not cross`);
       assert.ok(hands[0].z > hands[1].z - .02, `${label}: the wrong arm is on top`);
+      // The inner hand is beside or behind the outer arm, the outer one in front of the arm it holds.
+      const along = (side, u) => at(human, 'lowerarm_' + side[0]).lerp(at(human, 'upperarm_' + side[0]), u), nearest = (p, side) => Math.min(...[.2, .3, .4, .5, .6, .7].map(u => p.distanceTo(along(side, u))));
+      const knuckle = side => at(human, 'middle_01_' + side[0]), tip = at(human, 'middle_03_' + under[0]);
+      assert.ok(tip.z < along(over, .4).z && nearest(tip, over) < .16, `${label}: the inner hand is not under the arm`);
+      if (manner === 'tucked') assert.ok(nearest(knuckle(over), under) < .12 && knuckle(over).z > along(under, .3).z, `${label}: the outer hand does not hold the arm`);
+      for (const side of ['left', 'right']) assert.ok(at(human, 'lowerarm_' + side[0]).z - at(human, 'upperarm_' + side[0]).z < .27, `${label}: the ${side} elbow is in front of the chest`);
     }
     human.dispose();
   }

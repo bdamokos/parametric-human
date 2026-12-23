@@ -22,10 +22,10 @@ function choices({ recipe }) {
   return { crossed: 3, clasp: front ? 0 : 2, wrist: front ? 0 : 2, hip: 1, behind: bag ? 0 : 1.5, pocket: has(trousers) && !coat ? 3.5 : 0, strap: bag ? 4 : 0 };
 }
 
-// One of the ways to do it. Half of all people take the first.
+// One of the ways to do it. Two thirds of all people take the first.
 function mannerOf(use, chance) {
   const manners = Object.keys(HAND_USES[use]?.manners ?? {});
-  return manners[chance < .5 ? 0 : 1 + Math.floor((2 * chance - 1) * (manners.length - 1))] ?? manners[0];
+  return manners[chance < 2 / 3 ? 0 : 1 + Math.floor((3 * chance - 2) * (manners.length - 1))] ?? manners[0];
 }
 
 // `habit` from -1 (right) to 1 (left) is the leg that likes to carry. Pass
