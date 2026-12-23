@@ -340,13 +340,13 @@ def targets(ctx):
     out['expr_lip_seal'] = lip.full(near*(.74*lip.low-.26*lip.top)[:, None]*gap)
 
     # The lower lip slides back under the upper teeth. The jaw makes room.
-    part = .21
+    part = .105
     lower, upper = lip.near(16, 30), lip.near(12, 24)
-    move = lip.roll(zero, 54, -1, lower*middle)
-    move += lip.push(lower*lip.low*middle, forward=-6.6, up=1.2)
-    move += lip.push(lower*corner, up=1.8)
-    move += lip.push(upper*lip.top*soft, forward=.6, up=2.6)
-    move = lip.roll(move, -10, 1, upper*soft)
+    move = lip.roll(zero, 27, -1, lower*middle)
+    move += lip.push(lower*lip.low*middle, forward=-3.3, up=.8)
+    move += lip.push(lower*corner, up=.9)
+    move += lip.push(upper*lip.top*soft, forward=.3, up=1.3)
+    move = lip.roll(move, -5, 1, upper*soft)
     # Beside the bite the lips stay together.
     move += (lip.meet(move)-move)*smooth(.45, .8, abs(c.across))[:, None]
     move += part*(gap*(.74*lip.low-.26*lip.top)[:, None]*near)
