@@ -92,9 +92,11 @@ export function strandCards(studio, low, random = generator(151)) {
       const twist = (random() - .5) * 1.7, wave = tau * random();
       const span = tau / density * (wisp ? .27 : .8 + .34 * random());
       const radius = (wisp ? 1.18 : .82) + .24 * random();
-      const first = Math.floor(steps * random() * .08);
+      let first = Math.floor(steps * random() * .08);
       const last = steps - Math.floor(steps * random() * .08);
       const lane = wisp ? 3 : i % 2;
+      // On the side of the head only the ends show from under the body of the lock.
+      if (!studio && !low && !wisp && cos(angle + .5 * twist) < -.3) first = Math.round(.68 * steps);
       ribbon(last - first, lane, t => {
         const { p, side, out, width, thickness } = frames[first + Math.round((last - first) * t)];
         const a = angle + twist * t + .13 * sin(wave + 7 * t);

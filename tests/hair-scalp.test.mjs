@@ -122,8 +122,8 @@ for (const file of bases) {
     const p = i => new Vector3().fromBufferAttribute(position, i);
     for (let start = 0, end = 1; end <= uv.count; end++) {
       if (end < uv.count && uv.getY(end) === uv.getY(start)) continue;
-      if (end - start === 10) {
-        const ring = Array.from({ length: 9 }, (_, k) => p(start + k)), centre = ring.reduce((a, b) => a.clone().add(b)).divideScalar(9);
+      if (end - start > 3) {
+        const ring = Array.from({ length: end - start - 1 }, (_, k) => p(start + k)), centre = ring.reduce((a, b) => a.clone().add(b)).divideScalar(ring.length);
         const reach = ring.map(q => q.distanceTo(centre));
         // Not the closed tips.
         if (Math.max(...reach) > .002) ratios.push(Math.min(...reach) / Math.max(...reach));
@@ -131,7 +131,7 @@ for (const file of bases) {
       start = end;
     }
     ratios.sort((a, b) => a - b);
-    assert.ok(ratios.length > 1500, ratios.length + ' rings');
+    assert.ok(ratios.length > 1000, ratios.length + ' rings');
     assert.ok(ratios[Math.floor(.15 * ratios.length)] > .7, 'a cross-section as flat as ' + ratios[Math.floor(.15 * ratios.length)].toFixed(2));
     human.dispose();
   });

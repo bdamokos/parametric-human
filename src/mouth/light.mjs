@@ -24,7 +24,7 @@ export function lightMouth(figure, toMouth, levels) {
   const opening = { value: new Vector4(0, 0, 20, 2) }, plane = { value: new Vector2(-2, 0) }, matrix = { value: toMouth.clone() };
   const head = { value: figure.skeleton.bones.indexOf(figure.bones.head) };
   function patch(material, lining) {
-    const before = material.onBeforeCompile, key = (lining ? 'lining:' : 'mouth:') + before.toString();
+    const before = material.onBeforeCompile, key = (lining ? 'lining:' : 'mouth:') + material.customProgramCacheKey();
     material.userData.mouth = { opening: opening.value, plane: plane.value, toMouth: matrix.value };
     material.onBeforeCompile = (shader, renderer) => {
       before.call(material, shader, renderer);

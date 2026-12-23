@@ -44,7 +44,7 @@ function skin(figure, fit) {
     if (high.y < -380 || low.y > 170 || face.getArea() < 1e-6) continue;
     const normal = face.getNormal(v()).multiplyScalar(face.getArea());
     for (const i of ids) normals[i].add(normal);
-    faces.push({ face, ids });
+    faces.push({ face, ids, low, high, query: 0 });
     for (let x = cell(low.x); x <= cell(high.x); x++) for (let y = cell(low.y); y <= cell(high.y); y++) for (let z = cell(low.z); z <= cell(high.z); z++) {
       const k = key(x, y, z);
       if (!cells.has(k)) cells.set(k, []);
@@ -54,24 +54,33 @@ function skin(figure, fit) {
   // Signed distance to the skin, exact within one cell of it, with the way
   // out. Further away it only says so. Smooth normals decide which side a
   // point is on, so the thin rim of an ear has no false inside.
-  const q = v(), weights = v();
+  const q = v(), weights = v(), foot = v();
+  let query = 0;
   function probe(p) {
-    let best = grid * grid, gap = grid, out = null;
+    let best = grid * grid, hit = null;
+    query++;
     const cx = cell(p.x), cy = cell(p.y), cz = cell(p.z);
     for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) for (let z = cz - 1; z <= cz + 1; z++) {
-      for (const { face, ids } of cells.get(key(x, y, z)) ?? []) {
-        const d = face.closestPointToPoint(p, q).distanceToSquared(p);
+      for (const entry of cells.get(key(x, y, z)) ?? []) {
+        if (entry.query === query) continue;
+        entry.query = query;
+        // No point of a face is nearer than the box around it.
+        const { low, high } = entry, aside = Math.max(low.x - p.x, 0, p.x - high.x), under = Math.max(low.y - p.y, 0, p.y - high.y), behind = Math.max(low.z - p.z, 0, p.z - high.z);
+        if (aside * aside + under * under + behind * behind >= best) continue;
+        const d = entry.face.closestPointToPoint(p, q).distanceToSquared(p);
         if (d >= best) continue;
         best = d;
-        face.getBarycoord(q, weights);
-        const normal = v(0, 0, 0).addScaledVector(normals[ids[0]], weights.x).addScaledVector(normals[ids[1]], weights.y)
-          .addScaledVector(normals[ids[2]], weights.z).normalize();
-        const outside = p.clone().sub(q).dot(normal) >= 0, distance = sqrt(d);
-        gap = outside ? distance : -distance;
-        out = distance > .01 && outside ? p.clone().sub(q).divideScalar(distance) : normal;
+        hit = entry;
+        foot.copy(q);
       }
     }
-    return { gap, out };
+    if (!hit) return { gap: grid, out: null };
+    const { face, ids } = hit;
+    face.getBarycoord(foot, weights);
+    const normal = v(0, 0, 0).addScaledVector(normals[ids[0]], weights.x).addScaledVector(normals[ids[1]], weights.y)
+      .addScaledVector(normals[ids[2]], weights.z).normalize();
+    const away = p.clone().sub(foot), outside = away.dot(normal) >= 0, distance = sqrt(best);
+    return { gap: outside ? distance : -distance, out: distance > .01 && outside ? away.divideScalar(distance) : normal };
   }
   // Move a point out until it is `margin` millimetres off the skin.
   function clear(p, margin) {
@@ -160,13 +169,13 @@ function fibres(hair, low, path, radial, key, random, steps, { count, lanes, hal
 //   tuck      the side, 1 or -1, that is tucked behind the ear
 //   rigid     the lengths ride on the head alone and tip with it
 function cut(spec, levels) {
-  return ({ crown, lengths, fit, low, figure }) => {
+  return ({ crown, lengths, fit, low, figure, studio }) => {
     const { centre, radii, offset } = fit, m = skin(figure, fit), { chin } = m;
     Object.assign(levels, { chin, shoulder: m.shoulder });
     const random = generator(spec.seed), cards = !!lengths.cards;
     // The kit combs its hairline cards from the hairline up to the crown,
     // across the fall of these cuts, which grow their own hairline instead.
-    cap({ row: crown.row, cards: crown.cards && { hairline() {} } }, fit, { parted: true }, low);
+    cap({ row: crown.row, cards: crown.cards && { studio, hairline() {} } }, fit, { parted: true }, low);
     // Away from the head above the ears, away from the neck below them.
     const radial = p => v(p.x - centre.x, Math.max(0, p.y - centre.y), p.z - centre.z + 14 * smoothstep(-p.y, 0, 80));
     // Where a lock hanging at `angle` passes height `y`, `w` off the head.

@@ -15,6 +15,7 @@ import { compress, coverFor } from './cover.mjs';
 import { follicleLayer, hairlineCover } from './scalp.mjs';
 import { meshStrands } from './strands.mjs';
 import { bodyMaterial, lightness, shade as depthShade, strandMaterial } from './shading.mjs';
+import { bends, simplify, unbury } from './thin.mjs';
 
 const { sin, cos, abs, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
 export const v = (x, y, z) => new Vector3(x, y, z);
@@ -310,7 +311,7 @@ export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = f
   const { centre, offset } = fit;
   const short = crest;
   const depth = Math.sqrt(1 - axis * axis);
-  const count = low ? 80 : cards ? 96 : 192, rows = low ? 20 : cards ? 25 : 54;
+  const count = low ? 80 : cards && !cards.studio ? 80 : 96, rows = low ? 20 : cards ? cards.studio ? 25 : 20 : 27;
   // Flow lines converge on the tie. Vary their spacing and phase along a
   // lock so that the surface doesn't read as concentric lathe rings.
   function point(angle, t, edge = 1) {
@@ -322,7 +323,7 @@ export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = f
     const a = Math.atan2(x, y) + .11 * d.z + .025 * sin(5 * d.y + 2 * d.x);
     const wave = 27 * a + .8 * sin(7 * a) + .33 * sin(11 * a - d.z);
     const ridges = smoothstep(x * x + y * y, .02, .30) * (1 - .7 * smoothstep(abs(d.x), .76, .93)) *
-      (.98 * cos(wave) + .58 * cos(15 * a + 1.5 * d.x) - (low ? 0 : .39 * cos(2 * wave)));
+      (.98 * cos(wave) + .58 * cos(15 * a + 1.5 * d.x) - (low || !cards ? 0 : .39 * cos(2 * wave)));
     const lift = short ? 12 * smoothstep(d.y, .35, .9) * smoothstep(d.z, -.5, .4) : 0;
     const volume = 6 + 4 * d.y + lift + (cards ? .34 : 1) * ridges;
     const nape = smoothstep(-d.z, .63, .85) * smoothstep(-d.y, .16, .40);
@@ -511,10 +512,11 @@ export function fringe(hair, fit, low, {
 // its root, so that its blunt end does not show between them.
 export function lock(hair, low, path, steps, radial, size, sides = 18, feather = 0, key, sink = 0) {
   const { row, cards } = hair, guide = hair.guide(key, path);
-  const count = cards ? (low ? 5 : 7) : low ? 8 : sides;
+  const plain = !low && !cards?.studio, count = cards ? (low ? 5 : plain ? 6 : 7) : low ? 8 : Math.min(sides, 10);
   const n = low ? Math.ceil(steps / 2) : steps, frames = [];
   // Under cards the body stops short, so that the lock ends in strands.
   const last = cards ? Math.round(.82 * n) : n;
+  const shown = plain && new Set(bends(Array.from({ length: last + 1 }, (_, i) => path(i / n))));
   // Subtle differences between neighbouring locks and darker fine grooves.
   const tone = .96 + .09 * cos(.37 * path(.4).x);
   let previous;
@@ -530,13 +532,13 @@ export function lock(hair, low, path, steps, radial, size, sides = 18, feather =
       // separates into strands at the bottom instead of a solid spike.
       const centre = feather || sink ? p.clone().addScaledVector(tangent, feather * smoothstep(t, .76, 1)) : p;
       frames.push({ p: centre, side, out, width, thickness, t });
-      if (i > last || (i % 2 && i !== last)) continue;
+      if (i > last || (shown ? !shown.has(i) : i % 2 && i !== last)) continue;
     }
     hair.follow(guide, t);
     if (sink) p.addScaledVector(out, -sink * (1 - smoothstep(t, 0, .2)));
     row(i === 0 || i === last ? 1 : count, angle => {
       if (i === 0 || i === last) return p;
-      const relief = cards ? .73 * (1 - .6 * smoothstep(t, .5, .82)) : low ? 1 : 1 + .064 * cos(11 * sin(angle) + t * 1.6);
+      const relief = cards ? .73 * (1 - .6 * smoothstep(t, .5, .82)) : 1;
       return p.clone().addScaledVector(side, width * sin(angle) * (cards ? relief : 1)).addScaledVector(out, thickness * cos(angle) * relief);
     }, i === 0, angle => tone + .13 * cos(11 * sin(angle) + t * 1.6) - .21 * (1 - smoothstep(t, 0, .23)));
   }
@@ -672,8 +674,10 @@ export function defineStyle(id, build, {
         const create = () => surface(detailed ? cards(studio, low) : null);
         const crown = create(), lengths = create();
         build({ id, crown, lengths, fit, low, detailed, studio, options, figure });
-        if (options.mirror) for (const part of [crown, lengths]) mirror(part);
         const parts = [crown, crown.cards, lengths, lengths.cards].filter(part => part?.triangles.length);
+        const spare = detailed && !studio && !low ? parts.filter(part => part.uv) : [];
+        for (const part of spare) simplify(part);
+        if (options.mirror) for (const part of [crown, lengths]) mirror(part);
         // Headwear in the recipe presses the hair under it to the scalp first.
         // Where all of it lies flat, the backing keeps below the strands.
         const p = v(), pressed = cover && parts.map(({ positions, uv }) => {
@@ -703,8 +707,8 @@ export function defineStyle(id, build, {
             n.fromArray(normals, at).lerp(out, .8 * flat).normalize().toArray(normals, at);
           });
         });
+        for (const part of spare) unbury(part);
         if (aged) parts.forEach(aged.apply);
-        if (options.mirror) for (const part of [crown, lengths]) mirror(part);
         // Guide chains in the space of the skinned lengths, in metres.
         const guides = lengths.guides.map(({ points, count }) => points.map(p => {
           p.divideScalar(count);

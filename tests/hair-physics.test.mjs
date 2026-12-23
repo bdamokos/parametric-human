@@ -10,6 +10,7 @@ import { hairCatalog } from '../src/hair.mjs';
 import { firstCrossing } from './support/clearance.mjs';
 import { paced } from './support/pace.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { spent } from './support/work.mjs';
 
 const free = ['bob', 'ponytail', 'braid', 'long'];
 // A few more shapes for the real bases: sleek, curled, layered and plaited.
@@ -352,14 +353,14 @@ test('a step stays within the frame budget', () => {
   const { human, physics } = withPhysics(syntheticHuman(), { hair: 'long' });
   const poses = [...motion(2)];
   const time = () => {
-    const start = performance.now();
+    const start = spent();
     for (const [, pose] of poses) human.setPose(pose);
-    const posing = performance.now() - start;
+    const posing = spent() - start;
     for (const [dt, pose] of poses) {
       human.setPose(pose);
       physics.step(dt || 1 / 60);
     }
-    return (performance.now() - start - 2 * posing) / poses.length;
+    return (spent() - start - 2 * posing) / poses.length;
   };
   const cost = paced(time);
   assert.ok(cost < 1, cost.toFixed(3) + ' ms a step');

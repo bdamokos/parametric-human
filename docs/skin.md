@@ -1,6 +1,6 @@
 # Living skin
 
-At `standard` and `studio` the skin folds with the expression, differs from region to region and changes colour with the blood in it. The shader and the film exporter read the same description, so a live figure and an offline render show the same person.
+From the `live` [level](levels.md) up the skin folds with the expression, differs from region to region and changes colour with the blood in it. The shader and the film exporter read the same description, so a live figure and an offline render show the same person.
 
 ## Traits of a person
 
@@ -19,11 +19,11 @@ const human = assembleHuman(base, {
 | `oil` | 0–1 | 0.4 | Shine, strongest on the forehead, nose and chin |
 | `fuzz` | 0–1 | 0.5 | Down on the jaw, cheeks and forearms |
 | `creases` | 0–2 | 1 | Depth of all folds |
-| `seed` | integer | from the person | Places the freckles, moles and broad patches of uneven tone. By default it follows from family, variant, skin colour and identity, so a person keeps them |
+| `seed` | integer | from the person | Places the freckles, moles and broad patches of uneven tone. By default it follows from what makes the person: family, variant, skin colour, `face`, the seed of `asymmetry`, and the morphs for figure, height, shoulders and a narrow face. Age, weight, muscle and presets move nothing. Set it to keep the marks while you edit the rest |
 
 `human.skin.traits` holds the completed traits.
 
-`skinHex` is the colour of the skin itself, as a colorimeter reads it. The fairest faces measure an L* of about 75, so lighter swatches come out at that lightness with some more blood and melanin. Colours up to an L* of 66 stay exactly as given.
+`skinHex` is the colour of the skin itself, as a colorimeter reads it. The lightest of four groups that Xiao et al. (2017) measured had faces of L* 60 ± 5.5. Many swatches are lighter, because the photograph was. Colours up to an L* of 66 stay exactly as given. Lighter ones get more blood and melanin and never pass an L* of 75, the limit that this library sets.
 
 ## Folds
 
@@ -61,19 +61,21 @@ Each colour is taken apart into melanin and blood, and every local change adds o
 
 ## Quality
 
-| | `low` | `standard` | `studio` | Film |
+The [level](levels.md) of a figure decides the step of its skin: `plain` at `crowd`, `mapped` at `live`, and `layered` from `preview` up. `level: { name: 'live', skin: 'layered' }` gives a live figure pores.
+
+| | `plain` | `mapped` | `layered` | Film exporter |
 | --- | --- | --- | --- | --- |
 | Regional tone, palms, nails | – | yes | yes | yes |
 | Folds | – | 0.27 mm map | 0.14 mm map | 0.07 mm height map that moves the surface |
 | Freckles, moles, blood | – | one projection | two projections | painted into the colour map |
-| Pores and furrows | – | – | 0.05 mm, where a pixel covers less than 0.45 mm | [renderer's own](studio.md) |
+| Pores and furrows | – | – | 0.05 mm. They fade out as a pixel grows from 0.06 to 0.85 mm on the skin | [renderer's own](studio.md) |
 | Down | – | – | sheen | hairs |
 | Light in the skin | – | – | wrapped by region | path traced |
 
-LOD1 carries only the regional tone. `mesh.userData.film` on the LOD0 body provides `displacement`, `surface` and `strands` for the posed face. They are made when an exporter reads them.
+LOD1 carries only the regional tone. `mesh.userData.film` on the LOD0 body provides `displacement`, `surface` and `strands` for the posed face. They are made when an exporter reads them. [Files for other programs](exports.md) get a colour map with the tone, freckles, moles and blood painted in.
 
 ## Sources
 
-The layout of the folds follows Lemperle et al. (2001). Regional pores follow Flament et al. (2015), oil Youn et al. (2002) and down Otberg et al. (2004). Colour separation follows Tsumura et al. (2003), and light in the skin Penner (2011) and Jimenez et al. (2015). Full references are beside the values in [`src/skin/`](../src/skin).
+The layout of the folds follows Lemperle et al. (2001). Regional pores follow Flament et al. (2015), oil Youn et al. (2002) and down Otberg et al. (2004). The limit for fair skin starts from Xiao et al. (2017), Skin Res Technol 23:21. Colour separation follows Tsumura et al. (2003), and light in the skin Penner (2011) and Jimenez et al. (2015). Full references are beside the values in [`src/skin/`](../src/skin).
 
 `node --test tests/skin.test.mjs` checks traits, pigments and blood. With `HUMAN_BASES=build` it also checks folds, palms, nails and film data on a real figure.

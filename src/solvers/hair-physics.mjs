@@ -373,12 +373,32 @@ export function createHairPhysics(figure, {
   return physics;
 }
 
+// The stretch of its lock that each vertex stands for. Rows lie closer where a
+// card bends, which must not make those places count for more.
+function stretches({ index, along }) {
+  const out = new Float32Array(index.length).fill(1), rows = [];
+  for (let i = 0; i < index.length;) {
+    rows.length = 0;
+    const lock = index[i];
+    while (i < index.length && index[i] === lock && (!rows.length || along[i] > along[rows.at(-1)])) {
+      rows.push(i);
+      const t = along[i];
+      while (i < index.length && index[i] === lock && along[i] === t) i++;
+    }
+    if (lock >= 0 && rows.length > 1) rows.forEach((from, k) => {
+      const low = Math.max(0, k - 1), high = Math.min(rows.length - 1, k + 1);
+      out.fill((along[rows[high]] - along[rows[low]]) / (high - low) / ((rows[k + 1] ?? i) - from), from, rows[k + 1] ?? i);
+    });
+  }
+  return out;
+}
+
 // Which two chains carry each vertex, the share of the second, and the middles
 // of the rows of a lock that they carry as a whole. A card, or a lock with a body of its own, goes as a whole with the chains that pass nearest
 // along its length. It keeps its width that way where the hair parts, and the
 // hair parts between the locks. A wide sheet blends from one side to the other.
 // `apart` tells how much of a pair is left where the body comes between them.
-function pairing({ userData: { guide: { index, along } }, attributes: { position } }, bindMatrix, owner, line, count, links, near, apart) {
+function pairing({ userData: { guide: { index, along } }, attributes: { position } }, stretch, bindMatrix, owner, line, count, links, near, apart) {
   const p = new Vector3(), low = new Vector3(), high = new Vector3(), away = new Float64Array(count), middles = new Float32Array(3 * position.count);
   const pair = [0, 0, 0, null];
   let start = 0, end = 0, whole = false;
@@ -386,7 +406,7 @@ function pairing({ userData: { guide: { index, along } }, attributes: { position
     away.fill(0);
     let total = 0;
     for (let i = from; i < to; i++) {
-      const x = clamp(along[i], 0, 1) * (links - 1), j = Math.min(links - 2, Math.floor(x)), f = x - j, w = .02 + clamp(along[i], 0, 1);
+      const x = clamp(along[i], 0, 1) * (links - 1), j = Math.min(links - 2, Math.floor(x)), f = x - j, w = stretch[i] * (.02 + clamp(along[i], 0, 1));
       p.fromBufferAttribute(position, i).applyMatrix4(bindMatrix);
       for (let k = 0; k < count; k++) {
         const a = 3 * (k * links + j);
@@ -495,7 +515,7 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
     const { position, skinIndex, skinWeight } = source.attributes, loose = new Float32Array(position.count);
     const ids = new Uint16Array(4 * position.count), weights = new Float32Array(4 * position.count), core = new Float32Array(position.array);
     freedom.set(mesh, loose);
-    const share = pairing(source, mesh.bindMatrix, owner, line, count, links, near, apart);
+    const stretch = stretches(source.userData.guide), share = pairing(source, stretch, mesh.bindMatrix, owner, line, count, links, near, apart);
     for (let i = 0; i < position.count; i++) {
       const g = index[i];
       if (g < 0) {
@@ -520,11 +540,11 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
       const entry = tally[c][Math.round(x)];
       for (let k = 0; k < 4; k++) {
         const w = skinWeight.getComponent(i, k), id = skinIndex.getComponent(i, k);
-        if (w) entry.shares.set(id, (entry.shares.get(id) ?? 0) + w);
+        if (w) entry.shares.set(id, (entry.shares.get(id) ?? 0) + w * stretch[i]);
       }
       if (primary[picked[c]] !== mesh.userData.hair.guides[g]) continue;
-      entry.spread += toSegment(p.toArray(), rests[c][j], rests[c][j + 1]) ** 2;
-      entry.n++;
+      entry.spread += toSegment(p.toArray(), rests[c][j], rests[c][j + 1]) ** 2 * stretch[i];
+      entry.n += stretch[i];
     }
     const geometry = new BufferGeometry();
     geometry.name = source.name;
