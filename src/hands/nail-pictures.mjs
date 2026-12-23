@@ -1,7 +1,6 @@
 // Pictures on fingernails. A picture is laid on the curved plate as a sticker
 // would be, in real millimetres along its surface, so a circle stays a circle.
 // Artwork drawn one to one on the template of a nail fills that nail instead.
-import { SRGBColorSpace } from 'three';
 import { finite } from '../math.mjs';
 import { readTexture } from '../shared/read.mjs';
 import { DIGITS } from '../shared/hand-model.mjs';
@@ -56,8 +55,8 @@ export function plateLengths({ base, end, wide, over }, millimetre, steps = 48) 
 
 // Smaller copies, each half the size, so that a large picture does not flicker.
 function copies(texture) {
-  const { width, height, channels, data, color_space } = readTexture(texture), first = new Float32Array(4 * width * height);
-  const level = data instanceof Float32Array ? x => x : color_space === 'srgb' || texture.colorSpace === SRGBColorSpace ? x => linear[x] : x => x / 255;
+  const { width, height, data, color_space } = readTexture(texture), channels = data.length / (width * height), first = new Float32Array(4 * width * height);
+  const level = data instanceof Float32Array ? x => x : color_space === 'srgb' ? x => linear[x] : x => x / 255;
   for (let i = 0; i < width * height; i++) {
     const alpha = channels === 4 ? data instanceof Float32Array ? data[4 * i + 3] : data[4 * i + 3] / 255 : 1;
     for (let k = 0; k < 3; k++) first[4 * i + k] = alpha * level(data[channels * i + (channels === 1 ? 0 : k)] ?? 0);
