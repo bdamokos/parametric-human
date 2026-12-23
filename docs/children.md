@@ -160,11 +160,12 @@ A pose with `seat: true` sits the child down and flattens the clothes on the sea
 
 ## Detail
 
-| Use | Set | Triangles with cropped hair | With braids |
-| --- | --- | ---: | ---: |
-| Stills, faces close by | `level: 'preview'`, LOD0 | 160,000 | 210,000 |
-| Live, a few figures | `level: 'live'`, LOD0 | 160,000 | 210,000 |
-| Street, across the road | LOD1 | 18,000 | 25,000 |
+| [Level](levels.md) | Triangles with cropped hair | With braids | Lighter meshes, `setLOD(1)` |
+| --- | ---: | ---: | ---: |
+| `crowd` | 67,000 | 109,000 | 16,000 to 27,000 |
+| `live` | 186,000 | 233,000 | 18,000 to 25,000 |
+| `preview`, `still`, `film` | 331,000 | 342,000 | 18,000 to 25,000 |
+| [Baked double](crowd.md) | 3,500, 900 and 300 | the same | |
 
 ## Build the bases
 
