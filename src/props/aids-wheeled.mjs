@@ -137,12 +137,12 @@ function childSeat(b, thing) {
   const [, y, z] = thing.contacts.seat, w = thing.seat.width / 2;
   // A padded shell: backrest, seat and leg rest in one sweep, as cloth in front
   // and a cover behind that meet at a piped edge.
-  const { close } = b.detail, corners = [[.47, -.27], [.36, -.235], [.22, -.19], [.08, -.145], [.015, -.115], [-.005, -.04], [0, .06], [-.005, .13], [-.035, .18], [-.09, .217], [-.17, .24]];
+  const { close } = b.detail, corners = [[.47, -.27], [.36, -.235], [.22, -.19], [.08, -.145], [.015, -.115], [-.005, -.04], [0, .02], [-.005, .065], [-.035, .092], [-.09, .108], [-.17, .12]];
   const sweep = new CatmullRomCurve3(corners.map(([dy, dz]) => v(0, y + dy, z + dz))), rows = close ? 24 : 10, across = close ? 24 : 12;
   // A point `u` across from -1 to 1 and `t` along from the top, `out` of the seat.
   const on = (u, t, out) => {
     const p = sweep.getPointAt(t), d = sweep.getTangentAt(t), end = Math.max(0, .06 - t, t - .94) / .06, narrow = .84 + .16 * Math.sqrt(Math.max(0, 1 - end * end));
-    const wing = .05 * Math.abs(u) ** 4 * (1 - .8 * MathUtils.smoothstep(t, .55, .75));
+    const wing = .05 * Math.abs(u) ** 4 * (1 - .8 * MathUtils.smoothstep(t, .6, .8));
     return v(-u * w * narrow, p.y + d.z * (out + wing), p.z - d.y * (out + wing));
   };
   const sheet = depth => Array.from({ length: rows + 1 }, (_, i) => Array.from({ length: across + 1 }, (_, j) => {
@@ -164,26 +164,27 @@ function childSeat(b, thing) {
       return on(u + k * side * dt / l / w, t - k * side * du / l / long, lift * Math.min(1, .6 + 6 * f) + .008 * Math.sin(Math.PI * f));
     })), { close: false, both: true });
     for (const k of [-1, 1]) {
-      strap([k * .34, .10], [k * .06, .33]);
-      strap([k * .8, .40], [k * .08, .34]);
+      strap([k * .34, .11], [k * .06, .36]);
+      strap([k * .8, .44], [k * .08, .37]);
       // Pads on the shoulders, a slot for the strap and the slide that sets its length.
-      strap([k * .34, .10], [k * .21, .207], .021, .024);
-      b.cord('plastic', [[-.17, 0], [.17, 0], [.17, .012], [-.17, .012]].map(([u, t]) => on(k * .34 + u, .092 + t, .0125)), .0025, { closed: true });
-      const slide = on(k * .17, .24, .026);
+      strap([k * .34, .11], [k * .21, .225], .021, .024);
+      b.cord('plastic', [[-.17, 0], [.17, 0], [.17, .012], [-.17, .012]].map(([u, t]) => on(k * .34 + u, .10 + t, .0125)), .0025, { closed: true });
+      const slide = on(k * .17, .26, .026);
       b.rod('plastic', slide.clone().add(v(-.017, 0, 0)).toArray(), slide.clone().add(v(.017, 0, 0)).toArray(), .005);
     }
-    strap([0, .54], [0, .35], .016);
+    strap([0, .59], [0, .38], .016);
     // The buckle.
-    b.ball('plastic', on(0, .34, .026), .024, [1, 1.15, .5]);
+    b.ball('plastic', on(0, .37, .026), .024, [1, 1.15, .5]);
   }
-  b.tube('plastic', [[-w * .7, y - .14, z + .21], [-w * .7, y - .24, z + .24], [w * .7, y - .24, z + .24], [w * .7, y - .14, z + .21]], .012, { fillet: .03 });
-  if (close) slab(b, 'plastic', [0, y - .236, z + .262], [w * .72, .007, .05], { tilt: -.12 });
+  b.tube('plastic', [[-w * .7, y - .14, z + .10], [-w * .7, y - .24, z + .165], [w * .7, y - .24, z + .165], [w * .7, y - .14, z + .10]], .012, { fillet: .03 });
+  if (close) slab(b, 'plastic', [0, y - .236, z + .205], [w * .72, .007, .05], { tilt: -.12 });
   // Front rail and hood.
   b.tube('grip', [[-w - .01, y + .10, z - .08], [-w - .005, y + .2, z + .17], [w + .005, y + .2, z + .17], [w + .01, y + .10, z - .08]], .013, { fillet: .07 });
-  // The hood folds about a joint on each side. Its cloth sinks between the ribs.
-  const hood = [], arch = 16, ribs = 3, steps = 5, joint = v(w + .014, y + .33, z - .17);
+  // The hood folds about a joint on each side. Its cloth sinks between the ribs
+  // and clears the curls of a child of two by 2 cm.
+  const hood = [], arch = 16, ribs = 3, steps = 5, joint = v(w + .022, y + .39, z - .11);
   for (let i = 0; i <= ribs * steps; i++) {
-    const t = i / (ribs * steps), a = -1.3 + 1.85 * t, r = (.19 + .08 * Math.sqrt(t)) * (1 - .035 * Math.sin(Math.PI * (i % steps) / steps));
+    const t = i / (ribs * steps), a = -1.45 + 1.95 * t, r = (.255 + .025 * Math.sqrt(t)) * (1 - .035 * Math.sin(Math.PI * (i % steps) / steps));
     hood.push(Array.from({ length: arch + 1 }, (_, j) => {
       const u = Math.PI * j / arch, c = Math.cos(u), up = r * Math.sin(u) ** .6;
       return v(joint.x * Math.sign(c) * Math.abs(c) ** .6, joint.y + up * Math.cos(a), joint.z + up * Math.sin(a));
@@ -191,7 +192,10 @@ function childSeat(b, thing) {
   }
   b.loft('fabric', hood, { close: false, both: true, slack: .003 });
   if (close) for (const i of [0, 1, 2, 3]) b.cord('fabric', hood[i * steps], .0035, { slack: .003 });
-  for (const k of [-1, 1]) b.ball('plastic', v(k * joint.x, joint.y, joint.z), .02, [.5, 1, 1]);
+  for (const k of [-1, 1]) {
+    b.ball('plastic', v(k * joint.x, joint.y, joint.z), .02, [.5, 1, 1]);
+    b.rod('plastic', [k * joint.x, joint.y, joint.z], on(-k * .98, .2, -.012).toArray(), .009);
+  }
 }
 
 function rollatorFrame(b, thing) {

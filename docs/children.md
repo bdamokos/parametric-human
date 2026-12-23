@@ -147,6 +147,23 @@ function draw(seconds) {
 
 `left` and `right` are named as the pair sees itself. The longer legs shorten their step and the shorter ones hurry a little, so both keep the same pace. The held hands swing between the two natural arm swings. The taller one keeps a nearly straight arm and the smaller one bends or lifts theirs. The smaller hand lies below the thumb of the larger one, and the fingers of both close around the other hand until they touch it. Making the plan takes up to a second, so do it before the walk starts. `apart` sets the distance between the two and `speed` the pace. `variability: { left: 1, right: 2.5 }` gives each their own unevenness. A pose for both takes about 7 ms.
 
+### In a pushchair
+
+```js
+import { createAid, moveAid } from 'parametric-human/props/aids';
+import { evaluatePush, evaluateRide, fitRider, planPush, rideAlong } from 'parametric-human/solvers';
+
+const plan = planPush({ skeleton: parent.skeleton, thing: 'pushchair', load: 14, route: [[0, 0], [0, 6]] });
+const pushchair = createAid(plan.thing), fit = fitRider(toddler, plan.thing, { slouch: .4 }), way = rideAlong(plan);
+function draw(seconds) {
+  const { thing } = evaluatePush(parent.skeleton, plan, seconds);
+  moveAid(pushchair, thing);
+  evaluateRide(toddler, fit, way, seconds, { thing });
+}
+```
+
+The toddler leans back, sways with the pushchair and keeps the lower legs over the front of the seat. [Pushing](pushing.md) has the options of each call. Run the helper drivers of both figures afterwards.
+
 ### Sitting
 
 A pose with `seat: true` sits the child down and flattens the clothes on the seat at the surveyed sitting height. For motion that sits down by itself, set `child.seated` from 0 to 1.

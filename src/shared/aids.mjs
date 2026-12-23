@@ -55,7 +55,7 @@ export const aids = freeze({
   },
   pram: { schema: 1, id: 'pram', label: 'Pram', mass: 13, payload: 8, com: [0, .62, .02], size: [.6, 1.1, 1.0], ...pram, model: 'pram' },
   pushchair: {
-    schema: 1, id: 'pushchair', label: 'Pushchair', mass: 12, com: [0, .52, 0], size: [.6, 1.08, .95], ...pram,
+    schema: 1, id: 'pushchair', label: 'Pushchair', mass: 12, com: [0, .52, 0], size: [.6, 1.16, .95], ...pram,
     contacts: { seat: [0, .5, .02], back: [0, .72, -.165], feet: sides([.07, .275, .26]) }, seat: { width: .32 }, model: 'pushchair',
   },
   wheelchair: {

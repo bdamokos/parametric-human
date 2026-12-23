@@ -66,7 +66,7 @@ function frozen(mesh) {
     positions.push(v.x, -v.z, v.y);
   }
   const { name, color, roughness, metalness } = mesh.material;
-  return { positions, indices: Array.from(g.index.array), colors: [], material: name || 'Prop', rgb: color.toArray(), rough: roughness, metal: metalness };
+  return { positions, indices: g.index ? Array.from(g.index.array) : Array.from({ length: positions.length / 3 }, (_, i) => i), colors: [], material: name || 'Prop', rgb: color.toArray(), rough: roughness, metal: metalness };
 }
 
 for (const [name, { people, prepare, ...camera }] of Object.entries(scenes)) {
