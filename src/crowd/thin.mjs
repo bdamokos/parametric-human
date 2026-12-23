@@ -51,6 +51,41 @@ function around(index, count, of, start, list) {
   start[0] = 0;
 }
 
+// Puts triangles in an order in which a GPU finds most of their vertices among
+// the last ones it has moved (Sander, Nehab and Barczak 2007).
+const cache = 24;
+function tour(list, n) {
+  const self = Uint32Array.from({ length: n }, (_, v) => v), start = new Uint32Array(n + 1), of = new Uint32Array(list.length), result = new list.constructor(list.length);
+  around(list, list.length, self, start, of);
+  const left = Uint32Array.from({ length: n }, (_, v) => start[v + 1] - start[v]), moved = new Int32Array(n).fill(-cache), done = new Uint8Array(list.length / 3), trail = [];
+  let to = 0, time = 0, next = 0;
+  for (let v = list[0]; v >= 0;) {
+    const from = to;
+    for (let i = start[v]; i < start[v + 1]; i++) {
+      if (done[of[i]]) continue;
+      done[of[i]] = 1;
+      for (let k = 3 * of[i], end = k + 3; k < end; k++) {
+        const u = result[to++] = list[k];
+        left[u]--;
+        if (time - moved[u] >= cache) moved[u] = time++;
+      }
+    }
+    // Go on with the one that has waited longest and will still be there once
+    // all its triangles are drawn.
+    let best = -1;
+    v = -1;
+    for (let i = from; i < to; i++) {
+      const u = result[i], age = time - moved[u];
+      trail.push(u);
+      if (left[u] && age + 2 * left[u] <= cache && age > best) [best, v] = [age, u];
+      else if (left[u] && best < 0) [best, v] = [0, u];
+    }
+    while (v < 0 && trail.length) if (left[trail.at(-1)]) v = trail.at(-1); else trail.pop();
+    for (; v < 0 && next < n; next++) if (left[next]) v = next;
+  }
+  return result;
+}
+
 // `errors` are distances in the units of `position`, growing. Returns one index
 // for each, or the last one again where nothing more can go.
 export function thin({ position, normal, uv, color, joints, weights, index }, errors) {
@@ -281,7 +316,7 @@ export function thin({ position, normal, uv, color, joints, weights, index }, er
       if (!left) break;
     }
     if (last && before === count) return last;
-    return last = n > 65535 ? tri.slice(0, count) : Uint16Array.from(tri.subarray(0, count));
+    return last = tour(n > 65535 ? tri.slice(0, count) : Uint16Array.from(tri.subarray(0, count)), n);
   });
 }
 

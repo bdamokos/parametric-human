@@ -817,6 +817,23 @@ test('ripples finer than a pixel go before the shading of broad folds does', () 
   assert.ok(fine.count < 8000 && broad.off < .12, JSON.stringify({ fine, broad }));
 });
 
+test('the triangles that are left come in an order that moves few vertices twice', () => {
+  const { attributes: { position }, index } = new SphereGeometry(.1, 192, 128), lists = thin({ position: position.array, index: index.array }, [1e-7, .0001]);
+  const turned = list => Array.from({ length: list.length / 3 }, (_, k) => { const t = [...list.subarray(3 * k, 3 * k + 3)], first = t.indexOf(Math.min(...t)); return [0, 1, 2].map(i => t[(first + i) % 3]).join(); }).sort();
+  const whole = turned(index.array).filter(t => new Set(t.split(',').map(v => new Vector3().fromBufferAttribute(position, v).toArray().map(x => x.toFixed(6)).join())).size === 3);
+  assert.deepEqual(turned(lists[0]), whole, 'every triangle once and none turned over');
+  for (const list of lists) {
+    const kept = [];
+    let moves = 0;
+    for (const v of list) if (!kept.includes(v)) {
+      moves++;
+      kept.push(v);
+      if (kept.length > 32) kept.shift();
+    }
+    assert.ok(moves < .85 * list.length / 3, `${moves} vertices moved for ${list.length / 3} triangles`);
+  }
+});
+
 test('meshes borrow a shorter list of triangles while they are drawn, and shadows a shorter one still', async () => {
   const geometry = new SphereGeometry(.1, 96, 64), { index } = geometry, seen = [], [a, b, eyes] = ['', '', 'Human_eyes'].map(name => new Mesh(geometry, new MeshStandardMaterial({ name })));
   a.onBeforeRender = () => seen.push('own');
