@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { Color, ShaderLib } from 'three';
-import { assembleHuman } from 'parametric-human';
+import { assembleHuman, contract } from 'parametric-human';
 import { rigFigure } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
 import { sampleBloodFlow, stepBloodFlow } from 'parametric-human/solvers/blood-flow';
@@ -172,13 +172,27 @@ if (folder) test('living skin on a real base', async t => {
     h.dispose();
   });
 
+  const uniformsOf = ({ material }) => {
+    const shader = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
+    material.onBeforeCompile(shader);
+    return shader.uniforms;
+  };
+
+  await t.test('the shader gets every expression at work, and only those', () => {
+    const h = make({ level: 'live' }), body = bodyOf(h), { skinWork } = uniformsOf(body);
+    const at = contract.targets.expression.map(name => body.morphTargetDictionary[name]), first = Math.min(...at);
+    for (const morphs of [{ expr_brow_raise: .5, expr_lip_pucker: .25 }, {}]) {
+      h.setPose({ morphs });
+      const list = [...skinWork.value], end = list.findIndex((w, i) => i % 2 && !w), seen = new Map();
+      for (let i = 0; i < end - 1; i += 2) seen.set(first + list[i], list[i + 1]);
+      assert.deepEqual(at.map(i => seen.get(i) ?? 0), at.map(i => Math.fround(body.morphTargetInfluences[i])));
+    }
+    h.dispose();
+  });
+
   await t.test('people leave no textures behind', () => {
-    const alive = new Set(), uniformsOf = ({ material }) => {
-      const shader = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
-      material.onBeforeCompile(shader);
-      return Object.values(shader.uniforms).map(({ value }) => value).filter(value => value?.isTexture);
-    };
-    const draw = h => uniformsOf(bodyOf(h)).forEach(texture => {
+    const alive = new Set(), texturesOf = mesh => Object.values(uniformsOf(mesh)).map(({ value }) => value).filter(value => value?.isTexture);
+    const draw = h => texturesOf(bodyOf(h)).forEach(texture => {
       alive.add(texture);
       texture.addEventListener('dispose', () => alive.delete(texture));
     });

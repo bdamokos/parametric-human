@@ -12,7 +12,7 @@ import { grainTile, marksTile } from './skin/patterns.mjs';
 import { foldRelief, layerRelief, openings, paintedSkin, vellus } from './skin/film.mjs';
 import { regionFields } from './skin/regions.mjs';
 import { skinShader } from './skin/shader.mjs';
-import { strainTable, strainTexture, sumStrain } from './skin/strain.mjs';
+import { atWork, strainTable, strainTexture, sumStrain, TARGETS } from './skin/strain.mjs';
 import { pigments, veinTint } from './skin/tone.mjs';
 import { layerTexture, skinLayers, skinSurface, vertexPaint } from './skin/layers.mjs';
 import { baldness, paintConditions, paintMarks, plasters, skinConditions, skinMark, visibleFar } from './skin/marks.mjs';
@@ -139,7 +139,7 @@ export function installSkin(figure, { traits, identity }) {
     // Down is as dark as the hair of the head. Melanin also stops light that would spread.
     skinDown: { value: new Vector2(.2 * traits.fuzz / (1 + 1.6 * tone.melanin), 1.1 / (1 + .35 * tone.melanin)) },
     skinMarks: { value: null }, skinGrain: { value: null }, skinPits: { value: null }, skinSlopes: { value: null }, skinHeights: { value: null },
-    skinStrain: { value: null }, skinTargets: { value: new Vector2() }, skinGradient: { value: 1 },
+    skinStrain: { value: null }, skinWork: { value: null }, skinTargets: { value: 0 }, skinGradient: { value: 1 },
   };
   const rich = [];
   let bald = null;
@@ -164,9 +164,9 @@ export function installSkin(figure, { traits, identity }) {
     // The lips and lids move in `position`. Pores stay where they were.
     geometry.setAttribute('skinPlace', new BufferAttribute(position.array.slice(), 3));
     const maps = creaseMaps(fine ? 2048 : 1024);
-    const strain = strainTexture(table);
+    const strain = strainTexture(table), work = new Float32Array(2 * TARGETS);
     cleanup.push(strain.release);
-    const own = { ...uniforms, skinStrain: { value: strain.texture }, skinTargets: { value: [table.first, table.width] },
+    const own = { ...uniforms, skinStrain: { value: strain.texture }, skinTargets: { value: table.width }, skinWork: { get value() { return atWork(table, mesh.morphTargetInfluences, work); } },
       skinSlopes: { value: maps.slopes }, skinHeights: { value: maps.heights }, skinMarks: { value: marksTile() },
       skinGrain: { value: fine ? grainTile().slopes : null }, skinPits: { value: fine ? grainTile().pits : null }, skinGradient: { value: maps.gradient } };
     const { material } = mesh, body = marked || traits.veins ? skinSurface(mesh, skeleton) : null, items = body ? itemsOn(body) : [];
