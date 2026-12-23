@@ -60,6 +60,17 @@ The controller follows the posed skeleton. When using `evaluateLocomotionPose`, 
 - The [trouser break](wardrobe.md#fit-and-movement) follows the shoe upper and laces. Lifting a knee takes up slack. The fold returns as the foot lands.
 - The A-line and maxi skirts span the advancing and trailing legs, bending over the knee while the fabric between the legs hangs lower. A coat worn over a skirt follows the moving fabric underneath.
 
+### Undo a jacket
+
+Both hands of a figure in a [single-breasted blazer](wardrobe.md) undo its button. One pinches the edge above the buttonhole and draws it forward, the other tips the button and sends it through, and both take the fronts apart before the arms go back to the pose.
+
+```js
+figure.setPose(pose);
+cloth.unbutton(seconds / 3.4); // 0 is done up, 1 is open
+```
+
+Call it after each `setPose` while the hands work, instead of `step`. `cloth.fasten(t)` runs the same way back. About 3.4 seconds look unhurried. A jacket left at 1 stays open under `step` while the figure sits, walks or turns.
+
 ### Controlling motion
 
 - `cloth.settle()` places the garment at equilibrium in the current pose. Use this after a cut or teleport.
