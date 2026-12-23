@@ -77,9 +77,9 @@ def _tread(part, origin, side):
                                       (8, 303.32, 2, 7.6), (12, 301.1, 5.7, 6.7),
                                       (14.2, 298.8, 6.3, 5.8), (14.6, 297.8, 6.4, 5.2)):
                 rows.append([_rim_point(origin, side, angle + (lead+d)/r, r+h, x*sign)
-                             for d, h in ((-width, -2.35), (-width, -.65),
+                             for d, h in ((-width-.8, -1.7), (-width, -.65),
                                           (.6-width, 0), (width-.6, 0),
-                                          (width, -.65), (width, -2.35))])
+                                          (width, -.65), (width+.8, -1.7))])
             part._skin('tread', rows)
 
 

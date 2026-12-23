@@ -1,13 +1,16 @@
 // MIT code · CC0 1.0 procedural geometry. What people hold on to in a vehicle:
 // a pole, a rail and a hanging strap. Metres.
 import { Group } from 'three';
+import { expectOptions } from '../shared/options.mjs';
 import { DETAIL, builder, dress, v } from './parts.mjs';
 
 const looks = { grip: { color: '#e0a81c', roughness: .38 }, strap: { color: '#2b2d31', roughness: .85 } };
 
 // `hold` is `plan.hold`. A pole reaches from the floor to `ceiling`. A strap
 // comes with a piece of the rail that it hangs from, `span` long.
-export function createHold(hold, { level = 'live', ceiling = 2.15, span = 1.2, colors = {} } = {}) {
+export function createHold(hold, options = {}) {
+  const { level = 'live', ceiling = 2.15, span = 1.2, colors = {} } = options;
+  expectOptions(options, ['level', 'ceiling', 'span', 'colors'], 'option for a hold');
   const detail = DETAIL[level], root = new Group(), [x, y, z] = hold.at, r = hold.radius;
   if (!detail) throw RangeError('Unknown level ' + level);
   const materials = dress(colors, looks);
