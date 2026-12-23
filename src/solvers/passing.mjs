@@ -480,13 +480,30 @@ export function planPassing({ people, path, width = 2, duration = 60, side = 'ri
     const known = new Map(), gapAt = (c, lane, turn, time, d = 0) => {
       const k = Math.round(time / TICK), key = (((4 * c * 2000 + 1000 + 4 * lane) * 500 + Math.round(100 * turn) + 250) * 20 + d + 7) * 10000 + k;
       let gap = known.get(key);
-      if (gap === undefined) known.set(key, gap = measure(-LEAD + c * COLUMN, lane * grid, turn, k, long ? Math.atan(d * grid / COLUMN) : 0));
+      if (gap === undefined) known.set(key, gap = measure(c, lane, turn, k, long ? Math.atan(d * grid / COLUMN) : 0));
       return gap;
     };
-    const measure = (u, aside, turn, k, veer) => {
-      const p = w.place(u, aside);
+    // Quarters of columns and lanes, and who is near a column at a moment.
+    const spots = new Map(), spotAt = (c, lane) => {
+      const key = 4 * c * 2000 + 4 * lane;
+      if (!spots.has(key)) spots.set(key, w.place(-LEAD + c * COLUMN, lane * grid));
+      return spots.get(key);
+    };
+    const about = new Map(), wide = lanes * grid + 1.5, aboutAt = (c, k) => {
+      const key = 4 * c * 1e5 + k;
+      let list = about.get(key);
+      if (!list) {
+        const p = spotAt(c, 0), along = [-sin(p.yaw), cos(p.yaw)];
+        about.set(key, list = presentAt(k).filter(({ parts }) => abs((parts.x - p.x) * along[0] + (parts.z - p.z) * along[1]) < 1.5 && hypot(parts.x - p.x, parts.z - p.z) < wide));
+      }
+      return list;
+    };
+    const measure = (c, lane, turn, k, veer) => {
+      const list = aboutAt(c, k);
+      if (!list.length) return Infinity;
+      const p = spotAt(c, lane);
       let least = Infinity, own = null;
-      for (const { other, parts } of presentAt(k)) {
+      for (const { other, parts } of list) {
         if ((parts.x - p.x) ** 2 + (parts.z - p.z) ** 2 > 2.25) continue;
         own ??= body(p.x, p.z, p.yaw - veer, turn);
         const more = lessons.reduce((sum, l) => l.who === other && abs(l.k - k) <= 4 ? sum + l.more : sum, 0), gap = outlineGap(own, parts, Math.min(least + more, .25)) - more;
@@ -546,16 +563,19 @@ export function planPassing({ people, path, width = 2, duration = 60, side = 'ri
             }
             if (abs(aside) + reach(turn) > free - .01 + 1e-6) continue;
             const real = pace * Math.min(1, paceAt(turn) / Math.min(1, pace)), time = node.time + step / real;
+            // Worse than another way to the same place and time, whatever the gap.
+            const key = c * 1e6 + (lane + 200) * 1e3 + Math.round((time - start - clock[c]) / .15), least = best.get(key) ?? Infinity;
+            const plain = node.g + step / real + ease * 14 * (d * grid) ** 2 + ease * 6 * ((d - (node.d ?? 0)) * grid) ** 2 + 1.2 * step * (aside - wanted) ** 2 / .09
+              + .25 * abs(turn - turned) + .12 * abs(turn - node.turn) + 1.5 * Math.max(0, abs(turn - node.turn) - SWIVEL) + (pace < 1 ? .05 : 0) + .3 * abs(pace - (node.pace ?? 1)) + (want.mate ? .8 * step * Math.min(4, lagAt(c, time) ** 2) : 0);
+            if (plain >= least) break;
             let gap = gapAt(c, lane, turn, time, d);
             // On the way there too, more often where it takes longer.
             for (let i = 1, n = time - node.time > .4 ? 4 : 2; i < n && gap > 0; i++) gap = Math.min(gap, gapAt(c - i / n, lane - d * i / n, turn, time + (node.time - time) * i / n, d));
             if (gap < 0) continue;
             done = true;
             roomy = gap > .15;
-            const key = c * 1e6 + (lane + 200) * 1e3 + Math.round((time - start - clock[c]) / .15);
-            const g = node.g + step / real + ease * 14 * (d * grid) ** 2 + ease * 6 * ((d - (node.d ?? 0)) * grid) ** 2 + 1.2 * step * (aside - wanted) ** 2 / .09
-              + .25 * abs(turn - turned) + .12 * abs(turn - node.turn) + 1.5 * Math.max(0, abs(turn - node.turn) - SWIVEL) + (gap < .2 ? 3 * (.2 - gap) : 0) + (pace < 1 ? .05 : 0) + .3 * abs(pace - (node.pace ?? 1)) + (want.mate ? .8 * step * Math.min(4, lagAt(c, time) ** 2) : 0);
-            if (g >= (best.get(key) ?? Infinity)) continue;
+            const g = plain + (gap < .2 ? 3 * (.2 - gap) : 0);
+            if (g >= least) continue;
             best.set(key, g);
             push({ c, lane, time, g, f: g + clock[count] - clock[c] - EAGER * c, turn, pace: real, d, stood: node.stood, rest: node.hold ? node.c : node.rest, from: node });
           }
