@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3 } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, packPeople, standClip, unpackPeople, walkClip } from 'parametric-human/crowd';
@@ -249,23 +249,33 @@ test('dark colours keep their tone in the atlas', () => {
 });
 
 test('what lies behind shows through soft things as much as they are clear', () => {
-  const pane = opacity => definePlugin({
+  // The same clearness for all of it, or from vertex to vertex as in the roots
+  // of hair, with a blend of both for tools that can't mix.
+  const pane = (opacity, thins) => definePlugin({
     id: 'pane_' + 100 * opacity,
     install({ addMesh, own }) {
       const box = own(new BoxGeometry(.4, .4, .4));
       addMesh(new Mesh(box, own(new MeshStandardMaterial({ name: 'Crate', color: '#ff2000' }))), { bone: 'head', space: 'template' });
-      addMesh(new Mesh(own(new BoxGeometry(.404, .404, .404)), own(new MeshStandardMaterial({ name: 'Pane', color: '#000000', opacity, transparent: true }))), { bone: 'head', space: 'template' });
+      const cover = own(new BoxGeometry(.404, .404, .404)), layer = new Mesh(cover, own(new MeshStandardMaterial({ name: 'Pane', color: '#000000', opacity: thins ? 1 : opacity, transparent: true, vertexColors: thins })));
+      if (thins) {
+        cover.setAttribute('color', new Float32BufferAttribute(Array.from({ length: cover.attributes.position.count }, () => [1, 1, 1, opacity]).flat(), 4));
+        layer.userData.colorAt = () => new Color('#ff2000').multiplyScalar(1 - opacity);
+      }
+      addMesh(layer, { bone: 'head', space: 'template' });
     },
   });
-  const mean = opacity => {
-    const human = assembleHuman(syntheticHuman(), {}, { plugins: [pane(opacity)] }), { levels: [level] } = bakePerson(human, { levels: small });
+  const mean = (opacity, thins) => {
+    const human = assembleHuman(syntheticHuman(), {}, { plugins: [pane(opacity, thins)] }), { levels: [level] } = bakePerson(human, { levels: small });
     human.dispose();
     const rgba = texels(level), reds = [];
     for (let i = 0; i < rgba.length; i += 4) if (rgba[i] > 60 && rgba[i + 1] < .5 * rgba[i]) reds.push((rgba[i] / 255) ** 2.2);
     return reds.reduce((sum, v) => sum + v, 0) / reds.length;
   };
   // As on a page, which mixes display values.
-  for (const opacity of [.5, .25]) assert.ok(Math.abs(mean(opacity) - (1 - opacity) ** 2.2) < .1, `${opacity}: ${mean(opacity)}`);
+  for (const [opacity, thins] of [[.5, false], [.25, false], [.5, true], [.25, true]]) {
+    const seen = mean(opacity, thins);
+    assert.ok(Math.abs(seen - (1 - opacity) ** 2.2) < .1, `${opacity} ${thins}: ${seen}`);
+  }
 });
 
 test('meshes full of holes still come down to size', () => {

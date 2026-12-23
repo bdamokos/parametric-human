@@ -122,7 +122,7 @@ export function gather(figure, meshes = figure.lod[0], things = [], loose = () =
   }
   const soup = {
     position: new Float32Array(3 * vertices), normal: new Float32Array(3 * vertices), uv: new Float32Array(2 * vertices),
-    color: new Float32Array(3 * vertices).fill(1), joint: new Uint16Array(4 * vertices), weight: new Float32Array(4 * vertices),
+    color: new Float32Array(3 * vertices).fill(1), alpha: new Float32Array(vertices).fill(1), joint: new Uint16Array(4 * vertices), weight: new Float32Array(4 * vertices),
     index: new Uint32Array(corners), part: new Uint16Array(corners / 3), parts: [],
   };
   const p = new Vector3(), n = new Vector3(), tint = new Color(), normal3 = new Matrix3(), joint = new Matrix4(), place = new Matrix4();
@@ -134,6 +134,8 @@ export function gather(figure, meshes = figure.lod[0], things = [], loose = () =
     // The set of coordinates that the colours are laid out by.
     const uv = geometry.attributes[m.map?.channel ? 'uv' + m.map.channel : 'uv'];
     const rigid = mesh.isSkinnedMesh ? null : jointOf.get(host(mesh)) ?? 0;
+    // A layer that thins out from vertex to vertex says so itself.
+    const thins = m.transparent && m.vertexColors && color?.itemSize === 4, painted = !thins && colorAt;
     normal3.getNormalMatrix(placeOf(piece, place));
     // Normals turn with the strongest joint. Blending four matrices per
     // vertex changes nothing an atlas can hold.
@@ -160,8 +162,9 @@ export function gather(figure, meshes = figure.lod[0], things = [], loose = () =
         soup.uv[2 * v] = uv.getX(i);
         soup.uv[2 * v + 1] = uv.getY(i);
       }
-      if (colorAt) colorAt(i).toArray(soup.color, 3 * v);
+      if (painted) colorAt(i).toArray(soup.color, 3 * v);
       else if (color && m.vertexColors && !wholeColour) tint.fromBufferAttribute(color, i).toArray(soup.color, 3 * v);
+      if (thins) soup.alpha[v] = color.getW(i);
     }
     const count = to - from, ids = geometry.index?.array;
     for (let k = 0; k < count; k++) soup.index[c0 + k] = v0 + (ids ? ids[from + k] : from + k);
@@ -169,7 +172,7 @@ export function gather(figure, meshes = figure.lod[0], things = [], loose = () =
     if (mesh.instanceColor) mesh.getColorAt(copy, tint);
     else tint.set(1, 1, 1);
     soup.parts.push({
-      mesh, copy, start: v0, name: m.name, layer: +loose(m, mesh), color: (colorAt || wholeColour ? tint : tint.multiply(m.color ?? white)).toArray(), map: pixels(wholeColour?.(1024) ?? m.map), rough: m.roughness ?? .8, roughMap: pixels(m.roughnessMap, 4), metal: m.metalness ?? 0, metalMap: pixels(m.metalnessMap, 4), opacity: m.opacity,
+      mesh, copy, start: v0, name: m.name, layer: +loose(m, mesh), color: (painted || wholeColour ? tint : tint.multiply(m.color ?? white)).toArray(), map: pixels(wholeColour?.(1024) ?? m.map), rough: m.roughness ?? .8, roughMap: pixels(m.roughnessMap, 4), metal: m.metalness ?? 0, metalMap: pixels(m.metalnessMap, 4), opacity: m.opacity,
       shine: Math.min(1, (m.specularIntensity ?? 1) + (m.clearcoatMap ? 0 : m.clearcoat ?? 0)), fuzz: m.sheen ? m.sheenColor.toArray().map(v => v * m.sheen * sheenAlbedo(m.sheenRoughness) / 4) : [0, 0, 0],
       cutoff: m.alphaTest, soft: m.transparent, double: m.side === 2, cards: Boolean(m.map && m.alphaTest && !m.transparent && m.side === 2),
     });

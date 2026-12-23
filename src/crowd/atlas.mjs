@@ -19,13 +19,13 @@ export function stopper(soup) {
     if (!look.cutoff && !look.soft) return true;
     stop.met = true;
     rgba.fill(1);
+    const a = soup.index[3 * t], b = soup.index[3 * t + 1], c = soup.index[3 * t + 2], w = 1 - u - v, { uv, alpha } = soup;
     if (look.map) {
-      const a = soup.index[3 * t], b = soup.index[3 * t + 1], c = soup.index[3 * t + 2], w = 1 - u - v, { uv } = soup;
       sample(look.map, w * uv[2 * a] + u * uv[2 * b] + v * uv[2 * c], w * uv[2 * a + 1] + u * uv[2 * b + 1] + v * uv[2 * c + 1], 0, rgba);
     }
     if (!look.soft) return rgba[3] >= look.cutoff;
     const light = Math.max(...look.color.map((v, k) => v * rgba[k])) ** (1 / 2.2);
-    return 1 - (1 - rgba[3] * look.opacity) ** (2.2 - 1.2 * Math.min(1, light)) > random();
+    return 1 - (1 - rgba[3] * look.opacity * (w * alpha[a] + u * alpha[b] + v * alpha[c])) ** (2.2 - 1.2 * Math.min(1, light)) > random();
   }
   stop.layer = null;
   return stop;
