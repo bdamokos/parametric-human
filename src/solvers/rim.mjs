@@ -64,7 +64,7 @@ export function sipping(entry, move) {
   entry.gaze.weight *= 1 - .86 * ready;
   entry.joints.head = { ...entry.joints.head, pitch: ready * (4 - tip * 17) };
   entry.joints.spine.lean -= 5 * tip;
-  entry.morphs = { ...entry.morphs, jaw_open: .16 * ready, expr_lip_funnel: .36 * ready, expr_lip_pucker: .22 * ready };
+  entry.morphs = { ...entry.morphs, jaw_open: .075 * ready, expr_lip_funnel: .14 * ready, expr_lip_pucker: .34 * ready };
 }
 
 // Pivot about the low edge throughout the sip, even while the head moves.

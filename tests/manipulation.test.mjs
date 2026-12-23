@@ -120,7 +120,7 @@ const actions = cover({
 if (folder) for (const { name, family, hand, build, size } of actions) {
   test(name + ' holds its load on the posed skin without piercing adjacent parts', async t => {
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
-      build, proportions: { hand: size }, level: { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],
+      build, proportions: { hand: size }, level: name === 'pen' ? 'live' : { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],
     });
     t.after(() => human.dispose());
     const object = OBJECTS[name];

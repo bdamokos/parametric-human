@@ -4,7 +4,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { DIGITS, anglesOf } from '../shared/hand-model.mjs';
 import { handSkin, onObject, patch, patchNormal, patchPoint, poseSkin, relax, restingHand } from './hand-contact.mjs';
 import { solveGrip } from './grip.mjs';
-import { planHandshape } from './handshapes.mjs';
+import { planHandshape, readHandshape } from './handshapes.mjs';
 import { gripTarget, solveFingerGrasp } from './hand-ik.mjs';
 import { partDistance } from './part-distance.mjs';
 import { clamp, finite, triple } from './vectors.mjs';
@@ -33,6 +33,7 @@ function gaps(skin, distance, scale) {
   const near = Array(6).fill(Infinity);
   for (const palm of [true, false]) onObject(skin, distance, ({ gap }, a, b) => {
     const d = Math.min(skin.region[a], skin.region[b]);
+    if (a !== b && gap > -.0005) return;
     near[d] = Math.min(near[d], gap * scale);
   }, palm);
   return near;
@@ -97,13 +98,14 @@ function press({ skin, scale, spec }) {
   return { wrist, turn, values, held: [1], open: values, retreat: new Vector3(0, 0, -.048) };
 }
 
-function tripod({ skin, scale, side, spec }) {
+function tripod({ skin, scale, side, spec }, fitted = false) {
   const { model } = skin, { part, offset = 0 } = spec;
   if (part.type !== 'cylinder' || part.radius > .012 || Math.abs(offset) > part.height / 2)
     throw RangeError('Tripod requires a slender shaft');
-  const { values } = planHandshape(model.skeleton, side, 'tripod');
   const gap = 2 * part.radius / scale;
   const goals = ['index.pad', 'middle.pad'].map(b => ({ a: 'thumb.pad', b, slide: .2, face: .4, gap }));
+  const shape = fitted ? { ...readHandshape('tripod'), contacts: goals } : 'tripod';
+  const { values } = planHandshape(model.skeleton, side, shape, { tries: fitted ? 2 : 1 });
   relax(skin, values, values.slice(), goals, { steps: 24, loose: 2, stride: .055 });
   const point = name => patchPoint(skin, patch(skin, name));
   const mid = point('thumb.pad').lerp(point('index.pad').lerp(point('middle.pad'), .5), .5);
@@ -118,6 +120,27 @@ function tripod({ skin, scale, side, spec }) {
   const open = anglesOf(model, { thumb: { abduct: 33, flex: 2, mcp: 2, ip: 0 },
     index: { mcp: 35, pip: 22 }, middle: { mcp: 37, pip: 24 } }, values);
   return { wrist, turn, values, held: [0, 1, 2], open, retreat: new Vector3(.045 * model.sign, .024, -.052) };
+}
+
+// A vertical handle pinched between two pads. Centre the post between the
+// opposed pads, with the thumb towards the person and the index behind it.
+function loop({ skin, scale, side, spec }) {
+  const { model } = skin, { part } = spec;
+  if (!part.half || part.half[2] > .013) throw RangeError('Expected a narrow vertical handle');
+  const { values } = planHandshape(model.skeleton, side, 'pad_pinch');
+  const a = 'thumb.pad', b = 'index.pad';
+  relax(skin, values, values.slice(), [{ a, b, gap: 2 * part.half[2] / scale, slide: .5, face: .5 }],
+    { steps: 24, loose: 2, stride: .055 });
+  const first = patch(skin, a), second = patch(skin, b);
+  const z = patchNormal(skin, first).sub(patchNormal(skin, second)).normalize();
+  const x = model.palm.radial.clone().cross(z).normalize();
+  const turn = basis(x, z.clone().cross(x)).invert();
+  const mid = patchPoint(skin, first).lerp(patchPoint(skin, second), .5);
+  const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(mid.applyQuaternion(turn), -scale);
+  const open = anglesOf(model, { thumb: { abduct: 21, flex: -5, mcp: 2, ip: 3 },
+    index: { mcp: 42, pip: 48, dip: 20 } }, values);
+  return { wrist, turn, values, held: [0, 1], open,
+    retreat: new Vector3(.075 * model.sign, .017, -.05) };
 }
 
 // The bent index and thumb pad define the plane of the key bow.
@@ -191,22 +214,25 @@ function centreGrip(ctx, fit, distance, wish, contact) {
   const score = gaps => Math.max(-Math.min(...gaps), ...held.map(i => gaps[i]));
   const original = wrist.clone();
   let best = { contact, wrist: original, values: values.slice() };
+  // A low-resolution thumb can lose its single closest vertex. Check
+  // the pad on a large wrap as well as the tip.
+  const broad = spec.style === 'wrap' && spec.part.radius > .035 && contact[0] > -.0001;
   const offsets = spec.style === 'tripod' ? [[0, .003], [0, -.003], [.004, 0], [-.004, 0]]
     : [[.003, 0], [-.003, 0]];
   for (const [a, b] of offsets) {
-    if (score(best.contact) <= .0006) break;
+    if (score(best.contact) <= .0006 && (!broad || best.contact[0] < -.0001)) break;
     wrist.copy(original).addScaledVector(along, a).addScaledVector(across, b);
     values.set(wish);
     relax(skin, values, wish, [], { steps: 24, loose: 2, stride: .08, object: { distance, held } });
     const next = gaps(skin, surface([spec.part], wrist, turn, scale), scale);
-    if (score(next) < score(best.contact)) best = { contact: next, wrist: wrist.clone(), values: values.slice() };
+    if (score(next) < score(best.contact) || broad && score(next) <= .0006 && next[0] < best.contact[0]) best = { contact: next, wrist: wrist.clone(), values: values.slice() };
   }
   wrist.copy(best.wrist);
   values.set(best.values);
   return best.contact;
 }
 
-export function fitHandle(human, side, spec, solids) {
+export function fitHandle(human, side, spec, solids, fitted = false) {
   const skin = handSkin(human.skeleton, side);
   if (!skin) throw TypeError('Manipulation requires fitted hand skin');
   const { model } = skin;
@@ -220,9 +246,9 @@ export function fitHandle(human, side, spec, solids) {
     parts[parts.indexOf(part)] = { ...part, center: center.toArray(), height: part.height + .10 };
   }
   const ctx = { skin, scale, size: skin.size * scale, spec, side, parts };
-  const make = { __proto__: null, cap, wrap, lateral, tripod, press, grip: opposed, pinch: opposed }[spec.style];
+  const make = { __proto__: null, cap, wrap, loop, lateral, tripod, press, grip: opposed, pinch: opposed }[spec.style];
   if (!make) throw RangeError('Unknown handle style ' + spec.style);
-  const fit = make(ctx);
+  const fit = make(ctx, fitted);
   const { wrist, turn, normal, values, held } = fit;
   const distance = surface(parts, wrist, turn, scale);
   const spots = spec.style === 'cap' ? DIGITS.map(d => ({ place: d + '.pad',
@@ -236,6 +262,8 @@ export function fitHandle(human, side, spec, solids) {
     relax(skin, values, wish, [], { steps: 24, loose: 1.6, stride: .08, object: { distance, held, spots } });
   }
   let contact = gaps(skin, surface([spec.part], wrist, turn, scale), scale);
+  if (spec.style === 'tripod' && !fitted && held.some(d => Math.abs(contact[d]) > .001))
+    return fitHandle(human, side, spec, solids, true);
   if (spec.style === 'tripod' || spec.style === 'wrap') contact = centreGrip(ctx, fit, distance, wish, contact);
   const load = spec.style === 'lateral' ? [0, 1] : spec.style === 'wrap' ? [0, 1, 2] : held;
   if (load.some(d => contact[d] > .001) || Math.min(...contact) < -.001)
