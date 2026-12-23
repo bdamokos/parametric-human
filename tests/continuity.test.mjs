@@ -11,6 +11,7 @@ import { createPhone } from 'parametric-human/props/phones';
 import * as solvers from 'parametric-human/solvers';
 import { poses } from './support/catalog.mjs';
 import { smooth } from './support/continuity.mjs';
+import { random, twister, utter } from './support/speech.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 // Taking a solver from here counts as checking it.
@@ -18,8 +19,8 @@ const covered = new Set();
 const {
   createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateLocomotionPose,
   evaluateSitToStandPose, planArmMotion, planConversation, planFacialExpression, planFootsteps, planGazeShifts, planSitToStand,
-  sampleBreathing, sampleConversation, sampleEyeLife,
-  sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePupil, sampleStance,
+  planSpeech, sampleBreathing, sampleConversation, sampleEmphasis, sampleEyeLife, sampleFacialExpression, sampleHandTremor,
+  sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePupil, sampleStance, sampleViseme,
 } = new Proxy(solvers, { get: (all, name) => (covered.add(name), all[name]) });
 
 const human = assembleHuman(syntheticHuman()), { skeleton, bones } = human;
@@ -115,6 +116,13 @@ test('faces and gaze are continuous', () => {
   smooth('blinks', t => { const { blink, eyes } = sampleEyeLife(t, { seed: 2 }); return { blink, eyes: [eyes.yaw, eyes.pitch] }; }, { to: 12, fastest: { blink: 40, eyes: 900 } });
 });
 
+test('speech is continuous at three times the tempo', () => {
+  const plan = planSpeech(utter(twister, { tempo: 3, next: random(3) }));
+  const none = { alveolar: 0, sibilant: 0, velar: 0, retroflex: 0, palatal: 0, low: 0, back: 0 };
+  smooth('mouth', t => { const { morphs, tongue } = sampleViseme(plan, t); return { ...morphs, ...none, ...tongue }; }, { from: -.4, to: plan.end + .4, fastest: 60 });
+  smooth('emphasis', t => ({ stress: sampleEmphasis(plan, t).stress }), { from: -.4, to: plan.end + .4, fastest: 40 });
+});
+
 test('breath, sway and tremor are continuous', () => {
   smooth('breath', t => { const { chest, lift, abdomen } = sampleBreathing(t); return { chest, lift, abdomen }; }, { to: 12, fastest: .05 });
   smooth('sway', t => { const { x, z, pressure } = samplePosturalSway(t, { seed: 3 }); return { centre: [x, z], pressure: [pressure.x, pressure.z] }; }, { to: 30, fastest: { centre: .1 } });
@@ -158,6 +166,11 @@ test('a dressed figure shows the same pose after any other, ready to draw', () =
     return bones.map(bone => bone.matrixWorld.elements.slice());
   };
   const first = names.map(show);
+  // Free arms rest on the clothes, they are not held away from them.
+  const hand = ({ bones }) => 1000 * Math.abs(bones.hand_l.getWorldPosition(new Vector3()).x);
+  figure.setPose({});
+  human.setPose({});
+  assert.ok(hand(figure) - hand(human) < 30, 'over a hoodie the hand hangs ' + (hand(figure) - hand(human)).toFixed(0) + ' mm further out');
   // Whatever a solver left on the bones is gone. The jaw and tongue belong to the face.
   for (const [i, name] of [...names.entries()].reverse()) {
     for (const bone of bones) if (!/jaw|tongue/.test(bone.name)) bone.rotateX(.3);
@@ -172,7 +185,7 @@ test('a dressed figure shows the same pose after any other, ready to draw', () =
 test('every solver that samples time is in this file', () => {
   // Those that build on the frame before have their own tests, and the others are not functions of time.
   const stepped = ['createChainSolver', 'createClothSim', 'createGarmentMotion', 'createHairPhysics', 'createArmMotion', 'createOcularGaze', 'createFacialExpressionEngine', 'createTissueMotion'];
-  const timeless = ['sampleBloodFlow', 'sampleGait', 'sampleSoftTissue', 'createChannelMixer'];
+  const timeless = ['createHairSurface', 'sampleBloodFlow', 'sampleGait', 'sampleSoftTissue', 'createChannelMixer'];
   for (const name of Object.keys(solvers).filter(name => /^(sample|evaluate|create)[A-Z]/.test(name))) {
     assert.ok(covered.has(name) || stepped.includes(name) || timeless.includes(name), name + ' needs a line in this file');
   }

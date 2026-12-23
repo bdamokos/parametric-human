@@ -148,7 +148,8 @@ export function plan(level = 'live', { recipe, device = costs.device, ceiling = 
         if (!best || worth > best.worth) best = { part, total, worth };
       }
       if (!best) return;
-      if (best.total <= budget.ms) chosen[best.part]++;
+      // A step that saves time is welcome even over the budget.
+      if (best.total <= Math.max(budget.ms, spent)) chosen[best.part]++;
       else open.delete(best.part);
     }
   }

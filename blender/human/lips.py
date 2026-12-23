@@ -13,6 +13,7 @@ import numpy as np
 from .source import smooth
 
 SPAN = 60.  # Millimetres of skin per unit of radius in the exported chart.
+BEHIND = 1.8  # Millimetres from the front of the lower lip back to where the lips meet.
 # Order matters: contract.json appends these to the expression targets.
 TARGETS = ('expr_lip_seal', 'expr_lip_tuck', 'expr_lip_roll', 'expr_lip_funnel', 'expr_lower_lip_depress',
            'expr_cheek_puff_l', 'expr_cheek_puff_r', 'expr_cheek_suck')
@@ -77,12 +78,23 @@ class Chart:
             mean = total/np.bincount(a, minlength=len(ids)).clip(1)[:, None]
             wave[~fixed] = mean[~fixed]
         wave /= np.linalg.norm(wave, axis=1, keepdims=True).clip(1e-9)
+        wave[~found] = 0        # skin that no path joins to the mouth
         self.wave = wave
         self.across, self.upper = wave[:, 0], wave[:, 1]
         self.d = np.where(blocked, 0, np.where(inside, -1, 1))*reach/self.size
         self.inside = inside & ~blocked
         self.known = found
         self.links = (a, b)
+
+    def even(self, values, weight, rounds=8):
+        """Average values with their neighbours on the skin, where there is weight."""
+        a, b = self.links
+        count = np.bincount(a, minlength=len(values)).clip(1)[:, None]
+        for _ in range(rounds):
+            total = np.zeros_like(values)
+            np.add.at(total, a, values[b])
+            values = values+.5*np.reshape(weight, (-1, 1))*(total/count-values)
+        return values
 
     @staticmethod
     def _ring(source, rest):
@@ -243,6 +255,26 @@ class Lips:
         return moved+.5*near*gap*(self.low-self.top)[:, None]
 
 
+def close(source, rest):
+    """Let resting lips meet close behind the front of the lower one, as relaxed
+    lips do. Further back, the shade under the upper lip looks like an open mouth."""
+    c, k = Chart(source, rest), source.height/1745
+    p = rest[c.ids]
+    outer = np.where(~c.inside & (c.upper < -.05) & (c.d < 16))[0]
+    out = rest.copy()
+    for side in (1, -1):
+        ring = np.searchsorted(c.ids, c.ring[c.upper[np.searchsorted(c.ids, c.ring)]*side >= -1e-6])
+        ring = ring[np.argsort(c.across[ring])]
+        front = np.array([p[outer[abs(c.across[outer]-a) < .12], 1].min() for a in c.across[ring]])
+        a = c.across[ring]
+        # An even curve along the lip, down to nothing before the corners.
+        even = np.vander(a**2, 3)
+        ahead = np.maximum(0, even @ np.linalg.lstsq(even, p[ring, 1]-front-BEHIND*k, rcond=None)[0])*smooth(.75, .3, abs(a))
+        near = smooth(9, .5, c.d)*smooth(-10, -2, c.d)*smooth(-.1, .1, c.upper*side+.1*(c.d == 0))
+        out[c.ids, 1] -= near*np.interp(c.across, a, ahead)
+    return out
+
+
 def targets(ctx):
     """The new mouth shapes, added to ctx.expression in contract order."""
     lip = Lips(ctx)
@@ -265,21 +297,40 @@ def targets(ctx):
     near = lip.near(14, 30)
     # Beside the front teeth the arch curves back, and tight lips follow it.
     side = smooth(.2, .75, abs(c.across))
-    lean = lip.near(30, 30)*(-2.4*lip.top-1.6*lip.low-(3.6*lip.top+4.6*lip.low)*side)
-    for name, share in (('smile', 1), ('expr_smile_duchenne', 1), ('expr_smile_social_l', smooth(-.3, .5, c.across)),
-                        ('expr_smile_social_r', smooth(.3, -.5, c.across))):
-        move = lip.roll(zero, 24, 1, near*soft*share)
-        move = lip.roll(move, 8, -1, near*soft*share)
+    lean = lip.near(30, 30)*(-.6*lip.top-.6*lip.low-(5.8*lip.top+5.6*lip.low)*side)
+    # At full strength they also slide a good four millimetres out along the arch.
+    # The cheek beside them gives way far out, the nose and the chin hold still.
+    seam = p[lip.ring[-1]].mean(axis=0)
+    beyond = (abs(p[:, 0])-abs(p[lip.ring[1], 0]).max()).clip(0)
+    slide = lip.near(16, 90)*smooth(1, .2, np.hypot(beyond/(42*k), (p[:, 2]-seam[2])/(26*k)))
+    # The whole line of the mouth bends up, not its ends alone.
+    # Both lips rise in the middle too, so a laugh bares the upper teeth.
+    along = 1.2*(1-.7*smooth(.6, 1, abs(c.across)))
+    # The corner stays ahead of the arch, together with the skin and the lining beside it.
+    ease = lip.near(30, 30)*smooth(.75, .97, abs(c.across))
+    # Skin gathers softly in the corner instead of folding over itself.
+    pinch = smooth(.8, .97, abs(c.across))*smooth(-14, -6, c.d)*smooth(26, 10, c.d)
+    for name, share, wide in (('smile', 1, .23), ('expr_smile_duchenne', 1, .31), ('expr_smile_social_l', smooth(-.3, .5, c.across), .17),
+                              ('expr_smile_social_r', smooth(.3, -.5, c.across), .17)):
+        move = lip.roll(zero, 14, 1, lip.near(14, 15)*soft*share)
+        move = lip.roll(move, 8, -1, lip.near(14, 18)*soft*share)
         move = lip.meet(move)
-        move += lip.push(near*share, wide=.055)+lip.push(near*corner*share, up=1.5)
+        move += lip.push(slide*share, wide=wide)+lip.push(near*along*share, up=2.6)
         move += lip.push(share, forward=lean)
         ctx.expression[name] += lip.full(move)
-    ctx.expression['expr_lip_stretch'] += lip.full(lip.push(1, forward=.45*lean))
+        ctx.expression[name][c.ids, 1] -= 1.3*k*ease*share
+        ctx.expression[name][c.ids] = c.even(ctx.expression[name][c.ids], pinch)
+    move = lip.push(slide, wide=.16)+lip.push(slide*side, forward=-1.)+lip.push(1, forward=.45*lean)
+    ctx.expression['expr_lip_stretch'] += lip.full(move)
 
     # Drawn together and forward, like the neck of a pouch. The jaw opens it.
+    # At rest the corners lie higher than the middle. They come down level with
+    # it, or the opening would be a half moon, and the upper lip covers the teeth.
     near, wide = lip.near(12, 34), lip.near(14, 46)
+    line = .5*(lip.column(p, 1)+lip.column(p, -1))[:, 2]/k
+    level = line[np.argmin(abs(c.across)+abs(c.d)/9)]-line
     move = lip.push(near, forward=6.4*(.45+.55*soft))
-    move += lip.push(wide, wide=-.49)+lip.push(near, up=-1.1*middle)
+    move += lip.push(wide, wide=-.49)+lip.push(near, up=1.7*level-1.5)
     move = lip.roll(move, -10, 1, near*soft)
     move = lip.roll(move, -12, -1, near*soft)
     ctx.expression['expr_lip_pucker'] = lip.full(lip.meet(move))
@@ -290,13 +341,13 @@ def targets(ctx):
     out['expr_lip_seal'] = lip.full(near*(.74*lip.low-.26*lip.top)[:, None]*gap)
 
     # The lower lip slides back under the upper teeth. The jaw makes room.
-    part = .21
+    part = .105
     lower, upper = lip.near(16, 30), lip.near(12, 24)
-    move = lip.roll(zero, 54, -1, lower*middle)
-    move += lip.push(lower*lip.low*middle, forward=-6.6, up=1.2)
-    move += lip.push(lower*corner, up=1.8)
-    move += lip.push(upper*lip.top*soft, forward=.6, up=2.6)
-    move = lip.roll(move, -10, 1, upper*soft)
+    move = lip.roll(zero, 27, -1, lower*middle)
+    move += lip.push(lower*lip.low*middle, forward=-3.3, up=.8)
+    move += lip.push(lower*corner, up=.9)
+    move += lip.push(upper*lip.top*soft, forward=.3, up=1.3)
+    move = lip.roll(move, -5, 1, upper*soft)
     # Beside the bite the lips stay together.
     move += (lip.meet(move)-move)*smooth(.45, .8, abs(c.across))[:, None]
     move += part*(gap*(.74*lip.low-.26*lip.top)[:, None]*near)
@@ -323,9 +374,9 @@ def targets(ctx):
     move += lip.push(near, up=(1.5*broad+.5*round_)*lip.top-(2.0*broad+1.9*round_)*lip.low)
     out['expr_lip_funnel'] = lip.full(move)+.08*jaw
 
-    # The lower lip alone, held down in a broad curve.
+    # The lower lip alone, held down in a broad curve and against the lower teeth.
     near = lip.near(20, 42)
-    move = lip.push(near*lip.low, up=-6.6*lip.body(5), forward=-.4*middle)
+    move = lip.push(near*lip.low, up=-6.6*lip.body(5), forward=-2.6*smooth(.8, .3, abs(c.across)))
     move = lip.roll(move, -9, -1, near*middle)
     out['expr_lower_lip_depress'] = lip.full(move)
 
@@ -392,7 +443,7 @@ def line(ctx):
     nearest = np.argmin(((flat[:, None]-curve[None])**2).sum(axis=-1), axis=1)
     beyond = ((flat-curve[nearest])*normal[nearest]).sum(axis=1)
     depth = np.abs(np.linspace(-1, 1, len(curve)))[nearest]
-    crown = np.interp(depth, (0, .25, .5, 1), (1.9, 2.6, 4.6, 5.6))
+    crown = np.interp(depth, (0, .2, .35, .48, 1), (1.9, 2.2, 3.2, 3.5, 4))
     fold = smooth(9, 14, abs(h-1))*smooth(-9, -15, d)
     need = crown+.35+fold*2.6
     sides = (depth < .96) & (a < 46)

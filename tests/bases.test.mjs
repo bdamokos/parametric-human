@@ -177,6 +177,15 @@ for (const file of files) {
     }
   });
 
+  // Recorded cloth, baked crowds and shared geometry rely on it.
+  test(file + ' has the same vertices and triangles for every recipe', () => {
+    const [plain, ...others] = [{}, { morphs: { height_delta: 1 } }, { build: 'broad', nails: { length: 6 } }].map(recipe => bodies(figure(recipe))[0].geometry);
+    for (const { index, attributes } of others) {
+      assert.equal(attributes.position.count, plain.attributes.position.count);
+      assert.ok(index.array.every((v, i) => v === plain.index.array[i]) && index.count === plain.index.count, 'other triangles');
+    }
+  });
+
   test(file + ' closes its lids over the pupils', () => {
     const human = figure();
     human.setPose({});

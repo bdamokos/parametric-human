@@ -87,8 +87,26 @@ function sheenAlbedo(rough) {
   return sum;
 }
 
-// `things` move on their own beside the bones of the figure.
-export function gather(figure, meshes = figure.lod[0], things = []) {
+// What a mesh is drawn as: one piece for each of its materials and copies.
+function piecesOf(mesh) {
+  const { geometry: { groups, index, attributes }, material } = mesh, all = (index ?? attributes.position).count;
+  const draws = Array.isArray(material) ? groups.map(({ start, count, materialIndex }) => ({ m: material[materialIndex], from: start, to: Math.min(all, start + count) })) : [{ m: material, from: 0, to: all }];
+  return Array.from({ length: mesh.isInstancedMesh ? mesh.count : 1 }, (_, copy) => draws.map(draw => ({ mesh, copy, ...draw }))).flat()
+    // Glass and wet films only add glints.
+    .filter(({ m, from, to }) => to > from && attributes.position.count && m?.visible && m.opacity > .2 && !(m.transmission > .5) && m.blending !== AdditiveBlending);
+}
+
+const own = new Matrix4(), white = new Color(1, 1, 1);
+// Where a copy of a mesh stands.
+export function placeOf({ mesh, copy }, to) {
+  if (!mesh.isInstancedMesh) return to.copy(mesh.matrixWorld);
+  mesh.getMatrixAt(copy, own);
+  return to.multiplyMatrices(mesh.matrixWorld, own);
+}
+
+// `things` move on their own beside the bones of the figure. What is `loose`
+// lies over the rest and swings away from it, so it makes a layer of its own.
+export function gather(figure, meshes = figure.lod[0], things = [], loose = () => false) {
   const { skeleton, root } = figure, jointOf = new Map([...skeleton.bones, ...things].map((joint, j) => [joint, j]));
   // The nearest joint above.
   const host = object => {
@@ -96,33 +114,35 @@ export function gather(figure, meshes = figure.lod[0], things = []) {
     return object;
   };
   root.updateMatrixWorld(true);
-  // Glass and wet films only add glints.
-  const parts = meshes.filter(({ geometry, material }) => geometry.attributes.position.count && material.opacity > .2 && !(material.transmission > .5) && material.blending !== AdditiveBlending);
+  const pieces = meshes.flatMap(piecesOf);
   let vertices = 0, corners = 0;
-  for (const { geometry: { attributes, index } } of parts) {
-    vertices += attributes.position.count;
-    corners += (index ?? attributes.position).count;
+  for (const { mesh, from, to } of pieces) {
+    vertices += mesh.geometry.attributes.position.count;
+    corners += to - from;
   }
   const soup = {
     position: new Float32Array(3 * vertices), normal: new Float32Array(3 * vertices), uv: new Float32Array(2 * vertices),
-    color: new Float32Array(3 * vertices).fill(1), joint: new Uint16Array(4 * vertices), weight: new Float32Array(4 * vertices),
-    index: new Uint32Array(corners), part: new Uint8Array(corners / 3), parts: [],
+    color: new Float32Array(3 * vertices).fill(1), alpha: new Float32Array(vertices).fill(1), joint: new Uint16Array(4 * vertices), weight: new Float32Array(4 * vertices),
+    index: new Uint32Array(corners), part: new Uint16Array(corners / 3), parts: [],
   };
-  const p = new Vector3(), n = new Vector3(), tint = new Color(), normal3 = new Matrix3(), joint = new Matrix4();
+  const p = new Vector3(), n = new Vector3(), tint = new Color(), normal3 = new Matrix3(), joint = new Matrix4(), place = new Matrix4();
   let v0 = 0, c0 = 0;
-  parts.forEach((mesh, id) => {
-    // What a shader paints can't be read from the mesh, so `colorAt` tells it.
-    const { geometry, material: m, skeleton: rig, userData: { colorAt } } = mesh, { position, normal, color, skinIndex, skinWeight } = geometry.attributes;
+  pieces.forEach((piece, id) => {
+    // What a shader paints can't be read from the mesh. `colorAt` tells it per
+    // vertex, `wholeColour` as a map that also holds every other colour.
+    const { mesh, copy, m, from, to } = piece, { geometry, skeleton: rig, userData: { colorAt, wholeColour } } = mesh, { position, normal, color, skinIndex, skinWeight } = geometry.attributes;
     // The set of coordinates that the colours are laid out by.
     const uv = geometry.attributes[m.map?.channel ? 'uv' + m.map.channel : 'uv'];
     const rigid = mesh.isSkinnedMesh ? null : jointOf.get(host(mesh)) ?? 0;
-    normal3.getNormalMatrix(mesh.matrixWorld);
+    // A layer that thins out from vertex to vertex says so itself.
+    const thins = m.transparent && m.vertexColors && color?.itemSize === 4, painted = !thins && colorAt;
+    normal3.getNormalMatrix(placeOf(piece, place));
     // Normals turn with the strongest joint. Blending four matrices per
     // vertex changes nothing an atlas can hold.
     const turns = rig?.bones.map((bone, j) => new Matrix3().setFromMatrix4(joint.multiplyMatrices(bone.matrixWorld, rig.boneInverses[j]).multiply(mesh.bindMatrix)));
     for (let i = 0; i < position.count; i++) {
       const v = v0 + i;
-      mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).toArray(soup.position, 3 * v);
+      mesh.getVertexPosition(i, p).applyMatrix4(place).toArray(soup.position, 3 * v);
       if (rigid === null) {
         let lead = 0, most = -1;
         for (let j = 0; j < 4; j++) {
@@ -142,14 +162,17 @@ export function gather(figure, meshes = figure.lod[0], things = []) {
         soup.uv[2 * v] = uv.getX(i);
         soup.uv[2 * v + 1] = uv.getY(i);
       }
-      if (colorAt) colorAt(i).toArray(soup.color, 3 * v);
-      else if (color && m.vertexColors) tint.fromBufferAttribute(color, i).toArray(soup.color, 3 * v);
+      if (painted) colorAt(i).toArray(soup.color, 3 * v);
+      else if (color && m.vertexColors && !wholeColour) tint.fromBufferAttribute(color, i).toArray(soup.color, 3 * v);
+      if (thins) soup.alpha[v] = color.getW(i);
     }
-    const count = (geometry.index ?? position).count, ids = geometry.index?.array;
-    for (let k = 0; k < count; k++) soup.index[c0 + k] = v0 + (ids ? ids[k] : k);
+    const count = to - from, ids = geometry.index?.array;
+    for (let k = 0; k < count; k++) soup.index[c0 + k] = v0 + (ids ? ids[from + k] : from + k);
     soup.part.fill(id, c0 / 3, (c0 + count) / 3);
+    if (mesh.instanceColor) mesh.getColorAt(copy, tint);
+    else tint.set(1, 1, 1);
     soup.parts.push({
-      mesh, start: v0, name: m.name, color: colorAt ? [1, 1, 1] : m.color.toArray(), map: pixels(m.map), rough: m.roughness ?? .8, roughMap: pixels(m.roughnessMap, 4), metal: m.metalness ?? 0, metalMap: pixels(m.metalnessMap, 4), opacity: m.opacity,
+      mesh, copy, start: v0, name: m.name, layer: +loose(m, mesh), color: (painted || wholeColour ? tint : tint.multiply(m.color ?? white)).toArray(), map: pixels(wholeColour?.(1024) ?? m.map), rough: m.roughness ?? .8, roughMap: pixels(m.roughnessMap, 4), metal: m.metalness ?? 0, metalMap: pixels(m.metalnessMap, 4), opacity: m.opacity,
       shine: Math.min(1, (m.specularIntensity ?? 1) + (m.clearcoatMap ? 0 : m.clearcoat ?? 0)), fuzz: m.sheen ? m.sheenColor.toArray().map(v => v * m.sheen * sheenAlbedo(m.sheenRoughness) / 4) : [0, 0, 0],
       cutoff: m.alphaTest, soft: m.transparent, double: m.side === 2, cards: Boolean(m.map && m.alphaTest && !m.transparent && m.side === 2),
     });

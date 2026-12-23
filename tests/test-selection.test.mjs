@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { differences } from '../scripts/test/looks.mjs';
 import { Code } from '../scripts/test/parts.mjs';
 import { cover } from './support/cover.mjs';
 
@@ -91,4 +92,10 @@ test('a covering list shows every item and declared pair, and grows with the ite
     assert.ok(figures(13, from).length - rows.length <= 3);
   }
   assert.notDeepEqual(figures(12, 1), figures(12, 2));
+});
+
+test('the comparison with main names what changed on an item', () => {
+  const mesh = { count: 2, at: [0, 0, 0, 1, 0, 0], shape: 'a', finish: 'b', maps: 'c' }, was = { bob: { cards: mesh }, coat: { cloth: mesh }, ring: { band: mesh }, hat: { felt: mesh } };
+  const now = { bob: { cards: { ...mesh, shape: 'd', at: [0, 0, 0, 1, .002, 0] } }, coat: { cloth: { ...mesh, finish: 'd', maps: 'e' } }, ring: { band: mesh, gem: mesh }, scarf: {} };
+  assert.deepEqual(differences(was, now), [['bob', 'shape (up to 2.0 mm)'], ['coat', 'material, texture'], ['ring', 'with gem'], ['hat', 'is gone'], ['scarf', 'is new']]);
 });

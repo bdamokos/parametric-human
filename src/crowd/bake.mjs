@@ -3,6 +3,7 @@
 import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 import { bakeAtlas, compress, stopper } from './atlas.mjs';
 import { unwrap } from './charts.mjs';
+import { createFlow } from './flow.mjs';
 import { fitter, follow, freeJoints, shareAnew } from './motion.mjs';
 import { tipsify } from './order.mjs';
 import { createRays } from './rays.mjs';
@@ -41,11 +42,28 @@ function reduceJoints(bones, things, soup, least) {
   return { kept, stand };
 }
 
+// What the loose parts grow from, such as the skin of head and neck under hair:
+// surfaces that go with the joint that carries most of the loose parts, with
+// those above it or with the next one below. Tells it for every triangle.
+function baseOf({ position: p, index, joint, weight, part, parts }, bones) {
+  const carried = new Float64Array(bones.length), triangles = part.length;
+  const lead = t => { const v = 4 * index[3 * t]; let best = 0; for (let k = 1; k < 4; k++) if (weight[v + k] > weight[v + best]) best = k; return joint[v + best]; };
+  for (let t = 0; t < triangles; t++) if (parts[part[t]].layer) {
+    const [a, b, c] = [3 * index[3 * t], 3 * index[3 * t + 1], 3 * index[3 * t + 2]], ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    carried[lead(t)] += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+  }
+  const main = bones[carried.indexOf(Math.max(...carried))], above = bone => !!bone && (bone === main || above(bone.parent)), held = bones.map(above), near = bones.map((bone, j) => held[j] || bone === main.parent);
+  const grown = parts.map(() => false);
+  for (let t = 0; t < triangles; t++) if (held[lead(t)]) grown[part[t]] = true;
+  return Uint8Array.from({ length: triangles }, (_, t) => +(near[lead(t)] && grown[part[t]] && !parts[part[t]].layer));
+}
+
 // Joint weights for every vertex of the shell, from the surface beneath it.
 function carry(mesh, soup, rays, stand, joints) {
-  const normals = vertexNormals(mesh), n = mesh.position.length / 3, label = new Uint8Array(n).fill(255), out = new Float32Array(n * joints), solid = t => !soup.parts[soup.part[t]].soft;
+  const normals = vertexNormals(mesh), n = mesh.position.length / 3, label = new Uint16Array(n).fill(65535), out = new Float32Array(n * joints), solid = t => { const { soft, layer } = soup.parts[soup.part[t]]; return !soft && (mesh.shows[i] === 2 || layer === mesh.shows[i]); };
   const missed = [];
-  for (let i = 0; i < n; i++) {
+  let i = 0;
+  for (; i < n; i++) {
     const [x, y, z] = [mesh.position[3 * i], mesh.position[3 * i + 1], mesh.position[3 * i + 2]], [dx, dy, dz] = [normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]];
     const hit = rays.cast(x + .01 * dx, y + .01 * dy, z + .01 * dz, -dx, -dy, -dz, .03, solid) ?? rays.cast(x, y, z, dx, dy, dz, .02, solid);
     if (!hit) { missed.push(i); continue; }
@@ -62,7 +80,7 @@ function carry(mesh, soup, rays, stand, joints) {
 // A lid over an opening has no surface beneath it. Its weights run evenly
 // between those around it, so it stays inside when they move apart. Its open
 // edge goes with the nearest cloth.
-function spread(weights, joints, { position, index }, lid, passes = 40) {
+function spread(weights, joints, { position, index, layer }, lid, passes = 40) {
   const edges = new Map(), known = new Uint8Array(position.length / 3).fill(1), held = new Set();
   for (let k = 0; k < index.length; k++) {
     const a = index[k], b = index[k % 3 === 2 ? k - 2 : k + 1], id = Math.min(a, b) * known.length + Math.max(a, b);
@@ -72,7 +90,7 @@ function spread(weights, joints, { position, index }, lid, passes = 40) {
   for (const edge of edges.values()) for (const v of edge ?? []) {
     if (known[v]) continue;
     let near = -1, least = .06 ** 2;
-    for (let u = 0; u < known.length; u++) if (known[u]) {
+    for (let u = 0; u < known.length; u++) if (known[u] && layer[u] === layer[v]) {
       const d = (position[3 * u] - position[3 * v]) ** 2 + (position[3 * u + 1] - position[3 * v + 1]) ** 2 + (position[3 * u + 2] - position[3 * v + 2]) ** 2;
       if (d < least) [near, least] = [u, d];
     }
@@ -90,6 +108,20 @@ function spread(weights, joints, { position, index }, lid, passes = 40) {
     for (const u of near.get(v)) for (let j = 0; j < joints; j++) { const w = weights[u * joints + j]; row[j] += w; sum += w; }
     if (sum) for (let j = 0; j < joints; j++) weights[v * joints + j] = row[j] / sum;
   }
+}
+
+// Cloth swings, so a leg counts as covered a little way out from under a hem
+// too, and less and less over as much again.
+function reachOut(covered, { position, index }, free, by = .04) {
+  const way = Float32Array.from(covered, v => (v ? 0 : 2 * by));
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let k = 0; k < index.length; k++) {
+      const a = index[k], b = index[k % 3 === 2 ? k - 2 : k + 1], to = way[a] + Math.hypot(position[3 * a] - position[3 * b], position[3 * a + 1] - position[3 * b + 1], position[3 * a + 2] - position[3 * b + 2]);
+      if (to < way[b] - 1e-6 && free(b)) { way[b] = to; changed = true; }
+    }
+  }
+  return way.map(v => Math.min(1, 2 - v / by));
 }
 
 // Weights of a lighter mesh: the mean over the vertices each one stands for.
@@ -140,15 +172,28 @@ function setAside(human, things) {
 
 // Bake any assembled figure. `clips` maps names to { duration, frames, pose },
 // where pose(human, seconds) puts the figure into the pose of that moment,
-// with setPose or any solver, or to functions that make one for a figure.
+// with setPose or any solver, or to functions that make one for a figure. A
+// clip with `settle` seconds of run-up gets swinging cloth and hair.
 // Travel over the floor is taken out and kept as a speed. `size` is the cell in
 // metres that the surface is found with. `things` are objects that the person
 // carries, pushes or leans on: `pose` moves them too, and each keeps a joint.
-export function bakePerson(human, { reference = openPose, levels = crowdLevels, clips = {}, size = levels[0].size ?? .008, extra = 8, things = [], meshes = human.lod[0], name = human.root.name } = {}) {
-  const before = human.state?.pose, point = new Vector3();
+// `loose` picks the materials that lie over the rest and swing away from it.
+// With `live` the result has `read()`, which gives the pose the figure is in
+// right now and keeps the figure in memory for that.
+export function bakePerson(human, { reference = openPose, things = [], ...options } = {}) {
+  const before = human.state?.pose;
   human.setPose(reference);
-  const { side, restore } = setAside(human, things), soup = gather(human, [...meshes, ...things.flatMap(meshesOf)], things), rays = createRays(soup), accept = stopper(soup), bones = [...human.skeleton.bones, ...things];
+  const { side, restore } = setAside(human, things);
+  try { return derive(human, things, side, options); } finally {
+    restore();
+    human.setPose(before ?? {});
+  }
+}
+
+function derive(human, things, side, { levels = crowdLevels, clips = {}, size = levels[0].size ?? .008, extra = 8, meshes = human.lod[0], loose = ({ name }) => /^Hair_/.test(name), name = human.root.name, live = false }) {
+  const point = new Vector3(), soup = gather(human, [...meshes, ...things.flatMap(meshesOf)], things, loose), rays = createRays(soup), accept = stopper(soup), bones = [...human.skeleton.bones, ...things];
   const { kept, stand } = reduceJoints(bones, things.length, soup, .012), own = kept.length, limit = own + extra;
+  soup.base = baseOf(soup, bones);
   const dense = shell(soup, rays, accept, { size });
   let height = 0, radius = 0;
   for (let i = 0; i < dense.position.length; i += 3) {
@@ -164,23 +209,31 @@ export function bakePerson(human, { reference = openPose, levels = crowdLevels, 
     return hands.some(h => h && point.distanceTo(h) < .2 * scale) ? 1.5 : 1;
   };
 
-  // Each level is cut down from the one before.
-  let source = dense, { wall, lid } = dense, { weights, label } = carry(dense, soup, rays, stand, limit);
+  // Each level is cut down from the one before. What a garment hangs over is
+  // drawn a little farther away. Hands and heads don't move under their cuffs
+  // and collars, and shoes would sink into the ground.
+  const { position: D } = dense;
+  let source = dense, { wall, veiled } = dense, under = reachOut(dense.under, dense, v => D[3 * v + 1] > .15 * scale && matters(D[3 * v], D[3 * v + 1], D[3 * v + 2]) === 1), { weights, label } = carry(dense, soup, rays, stand, limit);
   function reduce(triangles) {
     const { position: P } = source, leads = strongest(weights, limit), light = simplify(source, triangles, {
-      importance: a => matters(P[3 * a], P[3 * a + 1], P[3 * a + 2]) ** 2,
+      importance: a => matters(P[3 * a], P[3 * a + 1], P[3 * a + 2]) ** 2 * (veiled[a] ? .1 : 1),
       apart: (a, b) => (leads[a] === leads[b] ? 0 : 2), label,
     });
-    const labels = new Uint8Array(light.position.length / 3), walls = new Uint8Array(labels.length), lids = new Uint8Array(labels.length).fill(1);
+    const labels = new Uint16Array(light.position.length / 3), walls = new Uint8Array(labels.length), layers = new Uint8Array(labels.length), veils = new Uint8Array(labels.length).fill(1), shows = new Uint8Array(labels.length).fill(2), unders = new Float32Array(labels.length), n = new Uint32Array(labels.length);
     light.into.forEach((to, v) => {
       if (to < 0) return;
       labels[to] = label[v];
       walls[to] |= wall[v];
-      lids[to] &= lid[v];
+      layers[to] = source.layer[v];
+      veils[to] &= veiled[v];
+      shows[to] = Math.min(shows[to], source.shows[v]);
+      unders[to] += under[v];
+      n[to]++;
     });
+    unders.forEach((sum, v) => { unders[v] = sum / n[v]; });
     weights = collect(weights, light.into, limit, labels.length);
-    [label, wall, lid] = [labels, walls, lids];
-    return source = light;
+    [label, wall, veiled, under] = [labels, walls, veils, unders];
+    return source = { ...light, layer: layers, shows };
   }
   const lights = [reduce(levels[0].triangles)];
 
@@ -212,11 +265,14 @@ export function bakePerson(human, { reference = openPose, levels = crowdLevels, 
     const light = lights[l] ?? reduce(triangles), around = vertexNormals(light);
     const mesh = unwrap(light, texels, t => {
       const [a, b, c] = [0, 1, 2].map(k => 3 * light.index[3 * t + k]), at = k => (light.position[a + k] + light.position[b + k] + light.position[c + k]) / 3;
-      return Math.min(2.4, matters(at(0), at(1), at(2)));
+      return Math.min(2.4, matters(at(0), at(1), at(2))) * (light.index.subarray(3 * t, 3 * t + 3).every(v => veiled[v]) ? .4 : 1);
     });
     const normal = new Float32Array(mesh.position.length);
     mesh.source.forEach((v, i) => normal.set(around.subarray(3 * v, 3 * v + 3), 3 * i));
-    const atlas = bakeAtlas(mesh, normal, soup, rays, accept, texels, { reach, samples });
+    // A shoulder must not show the hair that lies on it, or it stays when the
+    // hair swings away.
+    const layerOf = (...corners) => { const shows = Math.min(...corners.map(v => light.shows[mesh.source[v]])); return shows === 2 ? null : shows; };
+    const atlas = bakeAtlas(mesh, normal, soup, rays, accept, texels, { reach, samples, layerOf });
     // Cloth around an opening shows its inside as well: the same triangles once
     // more, facing the other way.
     const twins = new Map(), index = Array.from(mesh.index), n = mesh.source.length;
@@ -224,16 +280,15 @@ export function bakePerson(human, { reference = openPose, levels = crowdLevels, 
       const corners = [mesh.index[k + 2], mesh.index[k + 1], mesh.index[k]];
       if (corners.some(v => wall[mesh.source[v]])) for (const v of corners) index.push(twins.get(v) ?? twins.set(v, n + twins.size).get(v));
     }
-    const look = [...atlas.surface, Array.from(mesh.source, v => lid[v])], from = Uint32Array.from([...mesh.source.keys(), ...twins.keys()]), pick = (list, size) => Float32Array.from({ length: size * from.length }, (_, i) => list[size * from[Math.floor(i / size)] + i % size]);
+    const look = [...atlas.surface, Array.from(mesh.source, v => under[v])], from = Uint32Array.from([...mesh.source.keys(), ...twins.keys()]), pick = (list, size) => Float32Array.from({ length: size * from.length }, (_, i) => list[size * from[Math.floor(i / size)] + i % size]);
     return {
       texels, position: pick(mesh.position, 3), normal: Int8Array.from(pick(normal, 3), (v, i) => Math.round((i < 3 * n ? 127 : -127) * v)), uv: Uint16Array.from(pick(mesh.uv, 2), v => Math.round(65535 * v)),
-      index: Uint16Array.from(tipsify(index, from.length)), ...pinch(weights, from.map(v => mesh.source[v]), limit), surface: Uint8Array.from({ length: 4 * from.length }, (_, i) => Math.round(255 * look[i & 3][from[i >> 2]])),
+      index: Uint16Array.from(tipsify(index, from.length)), ...pinch(weights, from.map(v => mesh.source[v]), limit),
+      // An inside is always drawn farther away, as the cloth before it may be.
+      surface: Uint8Array.from({ length: 4 * from.length }, (_, i) => Math.round(255 * ((i & 3) === 3 && i >> 2 >= n ? 1 : look[i & 3][from[i >> 2]]))),
       ...compress(atlas, texels), charts: mesh.charts, metres: mesh.metres,
     };
   });
-  restore();
-  if (before) human.setPose(before);
-  // The pose the full figure is in right now, for a member of a crowd.
   const read = () => {
     settle(human, things);
     const place = new Vector3(), turn = new Quaternion(), back = new Matrix4();
@@ -243,7 +298,7 @@ export function bakePerson(human, { reference = openPose, levels = crowdLevels, 
     fit(track(back), out);
     return out;
   };
-  return { name, height, radius, joints: [...base.map((joint, i) => (i < own - things.length ? joint.name : 'thing_' + (i - own + things.length))), ...leads.map((_, i) => 'free_' + i)], levels: baked, clips: recorded, read };
+  return { name, height, radius, joints: [...base.map((joint, i) => (i < own - things.length ? joint.name : 'thing_' + (i - own + things.length))), ...leads.map((_, i) => 'free_' + i)], levels: baked, clips: recorded, ...live && { read } };
 }
 
 function settle({ root }, things) {
@@ -253,7 +308,7 @@ function settle({ root }, things) {
 
 function meshesOf(thing) {
   const list = [];
-  thing.traverse(o => { if (o.isMesh) list.push(o); });
+  thing.traverseVisible(o => { if (o.isMesh) list.push(o); });
   return list;
 }
 
@@ -275,15 +330,22 @@ function jointsOf(worlds, inverse, back) {
 }
 
 function watch(human, source, things, bones, inverse, track) {
-  const { duration, frames = Math.max(2, Math.round(duration * 24)), pose, loop = true, dispose } = typeof source === 'function' ? source(human) : source;
+  const clip = typeof source === 'function' ? source(human) : source, { duration, frames = Math.max(2, Math.ceil(duration * 30)), loop = true } = clip;
+  const flow = clip.settle ? createFlow(human, t => { clip.pose(human, t); human.root.updateMatrixWorld(true); }) : null, pose = t => (flow ? flow.reach(t, clip.settle, clip.steps) : clip.pose(human, t));
   const hips = human.bones.pelvis ?? human.root, back = new Matrix4(), turn = new Matrix4(), point = new Vector3();
   // A loop runs on a little and fades that into its start, so cloth that
   // isn't quite back where it was doesn't jump.
-  const seam = loop ? Math.min(4, frames >> 2) : 0, step = duration / (loop ? frames : frames - 1), list = Array.from({ length: frames + seam }, (_, f) => {
-    pose(human, step * f);
-    settle(human, things);
-    return { at: hips.getWorldPosition(new Vector3()), bones: bones.map(bone => bone.matrixWorld.clone()), target: track() };
-  });
+  const seam = loop ? Math.min(4, frames >> 2) : 0, step = duration / (loop ? frames : frames - 1), list = [];
+  try {
+    for (let f = 0; f < frames + seam; f++) {
+      pose(step * f);
+      settle(human, things);
+      list.push({ at: hips.getWorldPosition(new Vector3()), bones: bones.map(bone => bone.matrixWorld.clone()), target: track() });
+    }
+  } finally {
+    flow?.dispose();
+    clip.dispose?.();
+  }
   const origin = human.root.getWorldPosition(new Vector3()), last = Math.min(frames, list.length - 1), drift = list[last].at.clone().sub(list[0].at).setY(0).divideScalar(step * last), speed = drift.length();
   const travels = speed > .1;
   if (travels) {
@@ -299,7 +361,6 @@ function watch(human, source, things, bones, inverse, track) {
     for (let i = 0; i < frame.target.length; i += 3) point.fromArray(frame.target, i).applyMatrix4(back).toArray(frame.target, i);
   });
   for (let f = 0; f < seam; f++) for (const key of ['joints', 'target']) list[f][key].forEach((v, i, to) => { to[i] = v + (list[frames + f][key][i] - v) * (1 - (f + 1) / (seam + 1)); });
-  dispose?.();
   // Where the figure stood at the start, how it moved and which way it faced.
   const place = { origin: [origin.x, origin.z], drift: [drift.x, drift.z], turn: travels ? -Math.atan2(drift.x, drift.z) : 0 };
   return { duration, loop, speed: travels ? speed : 0, place, frames: list.slice(0, frames) };

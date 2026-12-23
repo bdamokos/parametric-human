@@ -10,7 +10,7 @@ const STIFFNESS = [1, 1, 1.6, 1.5, 0.7];
 // surface, against a joint's 1. The same patch of skin then touches wherever
 // the thumb goes, so the joints move smoothly.
 const HOLD = 14,
-  DIP = 0.7,
+  DIP = 0.86,
   // Lets a target out of reach go rather than strain every joint.
   SLACK = 1e-6;
 
@@ -30,8 +30,8 @@ function eliminate(rows, n) {
 }
 
 // `target` and `normal` are in world space, the normal pointing out of the
-// surface under the pad. `support(normal)` returns the lowest skin point of the
-// last joint along the normal. Returns where the pad ends up.
+// surface under the pad. `support(normal, rise)` returns the lowest skin point of
+// the last joint along the normal, less `rise(point)`. Returns where the pad ends up.
 export function reachThumb(model, { target, normal, home, support }) {
   const { hand } = model,
     chain = model.digits.thumb;
@@ -48,11 +48,13 @@ export function reachThumb(model, { target, normal, home, support }) {
     syncHelpers(chain);
     chain[0].bone.updateMatrixWorld(true);
   };
-  // The skin a little way up from the tip, found again as the joint bends.
+  // The skin a little way up from the tip, found again as the joint bends. A pad
+  // is flat across, so its middle goes before a point as low on one side.
+  const across = new Vector3(), aside = point => -25 * tip.bone.worldToLocal(across.copy(point)).x ** 2;
   const dip = new Vector3();
   const findPatch = () =>
     tip.bone.worldToLocal(
-      support(dip.set(0, -Math.sin(DIP), -Math.cos(DIP)).transformDirection(tip.bone.matrixWorld))
+      support(dip.set(0, -Math.sin(DIP), -Math.cos(DIP)).transformDirection(tip.bone.matrixWorld), aside)
     );
   place();
   let patch = findPatch();
@@ -63,7 +65,6 @@ export function reachThumb(model, { target, normal, home, support }) {
 
   function solve() {
     hand.worldToLocal(local.copy(goal));
-    const fixed = new Set();
     for (let round = 0; round < 12; round++) {
       model.solve(values);
       p.copy(patch).applyQuaternion(tip.q).add(tip.p);
@@ -79,9 +80,8 @@ export function reachThumb(model, { target, normal, home, support }) {
         }
       };
       controls.forEach((c, i) => {
-        const stiff = fixed.has(i) ? 1e5 : STIFFNESS[i];
-        rows[i][i] = stiff;
-        rows[i][n + 3] = fixed.has(i) ? 0 : stiff * (home[i] - values[c.index]);
+        rows[i][i] = STIFFNESS[i];
+        rows[i][n + 3] = STIFFNESS[i] * (home[i] - values[c.index]);
         column.subVectors(p, model.hinges[c.hinge].p).cross(c.line).negate();
         for (let a = 0; a < 3; a++) rows[i][n + a] = rows[n + a][i] = 20 * column.getComponent(a);
       });
@@ -91,14 +91,29 @@ export function reachThumb(model, { target, normal, home, support }) {
         rows[n + a][n + a] = -SLACK;
         rows[n + a][n + 3] = 20 * (local.getComponent(a) - p.getComponent(a));
       }
-      const step = eliminate(rows, n + 3);
+      // A joint that would pass its limit stops there and the others make up for
+      // it. Every round asks again, so the way in never decides which ones.
+      let step;
+      for (let k = 0, over = -1; k <= n; k++, over = -1) {
+        step = eliminate(rows.map(row => row.slice()), n + 3);
+        let most = 1e-9;
+        controls.forEach(({ index, low, high }, i) => {
+          const next = values[index] + step[i], past = Math.max(low - next, next - high);
+          if (past > most) {
+            most = past;
+            over = i;
+          }
+        });
+        if (over < 0) break;
+        const { index, low, high } = controls[over];
+        rows[over][over] += 1e7;
+        rows[over][n + 3] += 1e7 * ((values[index] + step[over] < low ? low : high) - values[index]);
+      }
       // A thumb near full stretch would overshoot, so shorten long steps.
       const longest = Math.max(...step.slice(0, n).map(Math.abs)),
         scale = Math.min(1, 0.35 / longest);
       controls.forEach((c, i) => {
-        const next = values[c.index] + scale * step[i];
-        values[c.index] = Math.max(c.low, Math.min(c.high, next));
-        if (next < c.low || next > c.high) fixed.add(i);
+        values[c.index] = Math.max(c.low, Math.min(c.high, values[c.index] + scale * step[i]));
       });
       if (longest < 1e-8) break;
     }

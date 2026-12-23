@@ -1,6 +1,7 @@
 // Adults with correlated body dimensions, drawn from survey statistics.
 // Pure data in, pure data out: metres, kilograms, years. fitPerson turns a
 // person into a body. Sources and limits: docs/anthropometry.md.
+import { drawChild } from '../children/sample.mjs';
 import regionData from './region-data.mjs';
 import structureData from './structure-data.mjs';
 import walkerData from './walker-data.mjs';
@@ -319,6 +320,9 @@ function likelihood({ mean, covariance }, pinned) {
 //   given        { stature: 1.7 }, the same for everybody
 //   aids         false for nobody, 'europe' or 'usa' for one of `aidTables`, or
 //                shares of your own: { rollator: .3 }
+//   children     share of children among them, for street scenes, or
+//                { share, ages: [4, 12] }. Off by default. The rest of the
+//                options is for adults
 //   look         { tones, fair, coiled }, in place of the population's own
 //   accept       person => boolean, for any other rule
 // The limits enter the draw itself: each sex and age counts by its share within
@@ -326,10 +330,12 @@ function likelihood({ mean, covariance }, pinned) {
 // seed and i alone, and the people are spread evenly however many there are.
 export function samplePeople({
   population = 'europe', count = 1, seed = 1, women, sex, age = [youngest, oldest],
-  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, look, accept,
+  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, children = 0, look, accept,
 } = {}) {
   if (!(Number.isInteger(count) && count > 0)) throw new RangeError('Expected count as a positive whole number');
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
+  const { share: young, ...childhood } = typeof children === 'object' ? children : { share: children };
+  if (!(young >= 0 && young <= 1)) throw new RangeError('Expected children as a share from 0 to 1, or { share, ages }');
   const table = resolve(population), band = checkAges(age);
   const share = shareOfWomen(table, { women, sex }, band), bounds = {};
   const narrow = (name, [low = 0, high = Infinity]) => {
@@ -392,6 +398,10 @@ export function samplePeople({
   return Array.from({ length: count }, (_, id) => {
     // Gait, aids and looks draw their own numbers, so they never change who is drawn.
     const [random, steps, needs, paint] = [0, 1, 2, 3].map(stream => createRandom(mixSeed(mixSeed(seed, stream), id)));
+    if (young) {
+      const child = createRandom(mixSeed(mixSeed(seed, 4), id));
+      if (child() < young) return { id, ...drawChild(child, { region: table.id, ...childhood, look: drawLook(shares, child(), child(), child()) }) };
+    }
     let chosen;
     for (let attempt = 0; ; attempt++) {
       chosen = attempt ? pick(random(), women === undefined ? undefined : chosen.sex) : pick(evenly(seed, id, who));

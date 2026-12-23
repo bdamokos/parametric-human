@@ -10,6 +10,8 @@ npm run verify:bases                 # checks in Blender
 npm run test:all -- --bases build    # checks through the runtime
 ```
 
+The stored [finger angles](hands.md#prepared-handshapes) are fitted to the skin of the hands. After an adult build that changes the hands or fingertips, run `npm run handshapes` (10 to 15 minutes) and commit the result. `tests/hands.test.mjs` fails until then.
+
 For a separate MPFB profile, set `BLENDER_USER_EXTENSIONS` and the corresponding Blender profile variables. `--factory-startup` disables MPFB.
 
 To build a single base, specify `--family`.
@@ -33,8 +35,8 @@ Each GLB contains both body LODs and occupies about 24 MiB at `low`, 37 MiB at `
 
 - [`proportions.py`](../blender/human/proportions.py) sets [arm lengths](anthropometry.md) on the MPFB body. [`shapes.py`](../blender/human/shapes.py) blends identity and expression targets. Vertex indices stay stable until export splits UV seams.
 - The builder smooths the chest and pelvis across the rest shape and morphs. [`relief.py`](../blender/human/relief.py) rounds the ankles without changing heel height and displaces skin along its normals for muscle and joint contours.
-- The rig stores joint offsets per identity and earlobe landmarks. Shoulder, hip and knee weights blend with [half-rotation helpers](../CONTRACT.md#rig). Each vertex has at most four influences. LOD1 decimation preserves morph offsets.
-- [Skin baking](../blender/human/skin.py) masks CC0 pigment to the face, upper neck and hands. Studio combines resampled 2K pigment with 4K grain, tangent normals and roughness. The builder measures ear occlusion and samples strand brightness from `long01`.
+- The rig stores joint offsets per identity and earlobe landmarks. Hip and knee weights blend with [half-rotation helpers](../CONTRACT.md#rig). [`shoulder.py`](../blender/human/shoulder.py) places the collarbone, blade and twist joints and applies [weights fitted to a simulated shoulder](shoulder.md#skin). Each vertex has at most four influences. LOD1 decimation preserves morph offsets.
+- [Skin baking](../blender/human/skin.py) masks CC0 pigment to the face, upper neck and hands. Studio combines resampled 2K pigment with 4K grain, tangent normals and roughness. The builder measures ear occlusion.
 - [Brows and lashes](../blender/human/features.py) follow the fitted head and expression targets.
 - The [mouth](mouth.md) is procedural: [`teeth.py`](../blender/human/teeth.py), [`tongue.py`](../blender/human/tongue.py) and [`oral.py`](../blender/human/oral.py) place it behind the lips, and [`oral_maps.py`](../blender/human/oral_maps.py) paints it. [`lips.py`](../blender/human/lips.py) lays a chart around the mouth, shapes the lips on it and stores it as the second UV set.
 
@@ -42,7 +44,7 @@ Each GLB contains both body LODs and occupies about 24 MiB at `low`, 37 MiB at `
 
 | Feature | Implementation | Checks |
 | --- | --- | --- |
-| Forward and overhead reach | [Half-rotation shoulder joints](../CONTRACT.md#rig) | [Pose and area sweep](../tests/shoulder.test.mjs) |
+| Forward and overhead reach | [Collarbone, blade and twist joints](shoulder.md) with fitted weights | [Pose and area sweep](../tests/shoulder.test.mjs) |
 | Muscle and joint surfaces | [Joint-relative contours](../blender/human/relief.py) | [Blender verifier](../blender/verify_base.py) and [surface studies](media/builds.webp) |
 | Adult identities | [Build, age and stature presets](../CONTRACT.md#families) | [Fit and scaling tests](../tests/presets.test.mjs) |
 | Hair and clothing | [Hairstyles](hair.md) and [wardrobe pieces](wardrobe.md) | [Hair motion](../tests/hair.test.mjs) and [hem clearance](../tests/wardrobe.test.mjs) |
@@ -64,8 +66,8 @@ blender -b --python-exit-code 1 --python blender/verify_skin.py -- "$MPFB_ASSETS
 
 ### Pose and fit checks
 
-- **Shoulders.** The test raises each arm from 0° to 180° without twist on both bases, using the default identity and five builds. Abduction falls linearly from 13° to zero between 65° and 90° of elevation. Steps are 15° normally and 1° in the extended run. The test checks intersections in the helper patch, excluding pairs that share vertices. The fifth percentile of posed-to-rest triangle area ratios must exceed 0.35.
-- **Rotation continuity.** On the default identities, the test steps forward elevation by 1° at −90°, 0°, 50°, 60°, 75° and 90° of twist, plus 45° with −15° abduction. A helper jump of 1° or more fails. Large twists can still fold the skin.
+- **Shoulders.** The test raises each arm from 0° to 180° without twist on both bases, using the default identity and five builds. Abduction falls linearly from 13° to zero between 65° and 90° of elevation. Steps are 15° normally and 1° in the extended run. The test checks intersections in the skin that follows `upperarm_half`, excluding pairs that share vertices. The fifth percentile of posed-to-rest triangle area ratios must exceed 0.35.
+- **Rotation continuity.** On the default identities, the test steps forward elevation by 1° at −90°, 0°, 50°, 60°, 75° and 90° of twist, plus 45° with −15° abduction. With 75° and 90° the lift ends at 150° and 120°. No joint of the shoulder may turn by 2° or more in a step. Large twists can still fold the skin under the arm.
 - **Wardrobe.** The extended run covers five builds, three outfits, both bases and LODs, standing and three seated poses (right angle, deep and deep with 10° forward lean). The short-sleeve outfit also gets 90° and 170° arm lifts on all five builds and the default identities, with paused refinement where supported.
 - **Collars.** The sweep covers seven identities, three necklines and three head angles per base and LOD. It tests edge–face crossings in both directions. Coplanar contact and full enclosure can escape detection.
 

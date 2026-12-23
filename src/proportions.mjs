@@ -189,11 +189,12 @@ export function applyProportions({ root, bones, meshes }, meta, identity, value,
     return point.clone().applyMatrix3(matrix).add(shift).sub(point).add(new Vector3(0, lift, 0));
   };
   for (const name of Object.keys(bones)) if (bones[name].parent?.isBone) offsets[name] = change(name, place[name]).toArray();
-  const landmarks = Object.fromEntries(Object.entries(meta.landmarks ?? {}).map(([name, landmark]) => [name, {
-    ...landmark, offsets: { ...landmark.offsets, [PROPORTIONS]: offsets.head },
-  }]));
+  const along = landmark => ({ ...landmark, offsets: { ...landmark.offsets, [PROPORTIONS]: offsets.head } });
+  const landmarks = Object.fromEntries(Object.entries(meta.landmarks ?? {}).map(([name, landmark]) => [name, along(landmark)]));
+  const { mouth } = meta;
   return {
     ...meta, landmarks,
+    ...mouth && { mouth: { ...mouth, origin: along(mouth.origin), edge: along(mouth.edge), tongue: { ...mouth.tongue, tip: along(mouth.tongue.tip) } } },
     targets: { ...meta.targets, identity: [...meta.targets.identity, PROPORTIONS] },
     jointOffsets: { ...meta.jointOffsets, [PROPORTIONS]: offsets },
     statureOffsets: { ...meta.statureOffsets, [PROPORTIONS]: offsets.head[1] },

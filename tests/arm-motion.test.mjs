@@ -59,7 +59,7 @@ function strides(human, fps, seconds, solve) {
   return { most, body, arms, last };
 }
 
-function reaches(human, { live = true, ways } = {}) {
+function reaches(human, { live = true, ways, press = .008 } = {}) {
   const { goals, rest, fold } = goalsOf(human), { skeleton } = human, pose = () => human.setPose({});
   for (const [name, way] of ways) {
     const targets = paths(goals[name], rest)[way];
@@ -84,7 +84,7 @@ function reaches(human, { live = true, ways } = {}) {
   const folded = t => ({ left: { ...fold, weight: weight(t) }, right: { ...other, weight: weight(t - .1) } });
   const plan = planArmMotion(skeleton, folded, { to: 1.8, pose });
   const coarse = strides(human, 30, 1.8, t => plan.solve(t)), fine = strides(human, 120, 1.8, t => plan.solve(t));
-  assert.ok(Number.isFinite(fine.arms) && fine.arms > -.012 && fine.body > -.015, 'folded arms keep clear: ' + [fine.arms, fine.body]);
+  assert.ok(Number.isFinite(fine.arms) && fine.arms > -.012 && fine.body > -press, 'folded arms keep clear: ' + [fine.arms, fine.body]);
   assert.ok(fine.most < .4 * coarse.most, 'folding jumps ' + fine.most + ' of ' + coarse.most);
   return { goals, folded, plan };
 }
@@ -120,7 +120,8 @@ const pose = human => human.skeleton.bones.map(b => [...b.quaternion.toArray(), 
 test('elbows and detours are functions of time, in any order and at any rate', t => {
   const human = assembleHuman(syntheticHuman());
   t.after(() => human.dispose());
-  const { folded, plan } = reaches(human, { live: false, ways: [['chest', 'fade']] });
+  // Swinging arms brush its boxy trunk.
+  const { folded, plan } = reaches(human, { live: false, ways: [['chest', 'fade']], press: .015 });
   const frame = s => { human.setPose({}); plan.solve(s); return pose(human); };
   const first = frame(.7);
   frame(1.5); frame(.2);

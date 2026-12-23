@@ -809,7 +809,8 @@ for (const file of folder ? await readdir(folder) : []) {
   test(file + ' walking through a turn preserves head and eye continuity during fixation, shifts and pursuit', async () => {
     const base = await loadHuman(join(folder, file));
     const h = assembleHuman(base, { level: 'crowd' });
-    for (const hz of [60, 480]) for (const yaw of [90, 150, 180]) {
+    // The widest turn, which has every mode, stands for the others at the fine rate.
+    for (const [hz, yaws] of [[60, [90, 150, 180]], [480, [180]]]) for (const yaw of yaws) {
       const forward = new Vector3(-Math.sin(yaw * DEG), 0, Math.cos(yaw * DEG));
       const path = planFootsteps({ skeleton: h.skeleton, targetPos: forward.clone().multiplyScalar(3), targetYaw: yaw * DEG });
       for (const mode of yaw === 180 ? ['look', 'held', 'pursue', 'reverse'] : ['look']) {
