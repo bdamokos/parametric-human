@@ -150,7 +150,7 @@ const relief = `
 
 const gloss = `
 {
-  float oil = clamp(vSkinZone.z * skinOil.y + skinOil.y * 0.25 - 0.25 + 0.7 * skinPatch, -1.0, 1.6);
+  float oil = clamp(vSkinZone.z * skinOil.y + skinOil.y * 0.25 - 0.25 + 0.2 * skinPatch, -1.0, 1.6);
   roughnessFactor = clamp(roughnessFactor - 0.17 * oil + 0.1 * skinCavityNow, 0.2, 1.0);
 }
 `;
@@ -167,7 +167,7 @@ const lit = `
     // A thin film of oil adds a second, tighter highlight.
     PhysicalMaterial film = material;
     film.roughness = max(0.2, material.roughness * 0.62);
-    reflectedLight.directSpecular += irradiance * 0.13 * clamp(0.35 + vSkinZone.z + 1.2 * skinPatch, 0.0, 1.3) * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, film);
+    reflectedLight.directSpecular += irradiance * 0.13 * clamp(0.35 + vSkinZone.z + 0.35 * skinPatch, 0.0, 1.3) * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, film);
     // Down stands off the skin and lights up where the eye looks along it.
     float graze = 1.0 - clamp(dot(skinSmooth, geometryViewDir), 0.0, 1.0);
     reflectedLight.directSpecular += directLight.color * vSkinZone.w * (1.0 - vSkinMark.z) * skinDown.x * graze * graze * graze * graze
