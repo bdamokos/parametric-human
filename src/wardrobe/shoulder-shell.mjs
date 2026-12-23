@@ -113,8 +113,9 @@ function weave(points, index, free, { give, squash, fold, firm, spring }) {
 // points are the cut in the chest's axes, hold how firmly each stitch stays
 // where skinning alone would put it, collar how near it is to the neckline,
 // body the skin it was cut over, lift how much of the rise of the armpit each
-// stitch of the side panel shares, and worn the room for what is under it.
-export function shoulderShell({ points, index, skin, hold, collar, lift, worn, body, fabric }) {
+// stitch of the side panel shares, worn the room for what is under it, and
+// high how far lapels and pockets stand up from it.
+export function shoulderShell({ points, index, skin, hold, collar, lift, worn, high, body, fabric }) {
   // A stitch that is held yields less to its neighbours.
   const count = points.length, size = count / 3, free = Float64Array.from(hold, h => h > .999 ? 0 : 1 - .96 * h);
   const { edges, ends, limits } = weave(points, index, free, fabric), near = around(body.index, body.points.length / 3), beside = around(index, size);
@@ -154,7 +155,7 @@ export function shoulderShell({ points, index, skin, hold, collar, lift, worn, b
   const panel = [...lift.keys()].filter(n => lift[n] > 0), crest = panel.filter(n => lift[n] > .999);
   // How far a stitch that is held goes back to its place in one step.
   const pull = Float64Array.from(hold, (h, n) => free[n] ? 1 - (1 - .3 * h ** 2 - .65 * smoothstep(h, .8, .99)) ** 2.5 : 1);
-  const { gap } = fabric, apart = (1.5 * gap) ** 2;
+  const { gap } = fabric, apart = (1.5 * gap) ** 2, top = high.reduce((a, b) => max(a, b), 0);
 
   // Gives the sheet and how far along the path the arm came. Where the cloth
   // finds no room there, it takes the last stage before that leaves some.
@@ -162,7 +163,7 @@ export function shoulderShell({ points, index, skin, hold, collar, lift, worn, b
     const now = points.slice(), home = points.slice(), before = points.slice(), old = points.slice(), speed = new Float64Array(count), normal = new Float64Array(count);
     const wall = new Float64Array(body.points.length), out = new Float64Array(body.points.length), at = under.slice();
     const g = 4 / rate ** 2, drag = exp(-8 / rate), most = 1.2 / rate;
-    let pairs = new Int32Array(4096), met = 0;
+    let pairs = new Int32Array(4096), needs = new Float64Array(2048), met = 0;
     const heads = new Int32Array(8192), nexts = new Int32Array(size);
     const away = (n, b) => (now[n] - wall[3 * b]) ** 2 + (now[n + 1] - wall[3 * b + 1]) ** 2 + (now[n + 2] - wall[3 * b + 2]) ** 2;
     function clear(seek, rubs) {
@@ -184,7 +185,7 @@ export function shoulderShell({ points, index, skin, hold, collar, lift, worn, b
     }
     // Stitches that lay apart in the cut and have come near each other.
     function meet() {
-      const reach = 1.8 * gap, limit = reach ** 2;
+      const reach = 1.8 * gap + top, limit = reach ** 2;
       met = 0;
       heads.fill(-1);
       for (let n = 0; n < size; n++) {
@@ -193,8 +194,15 @@ export function shoulderShell({ points, index, skin, hold, collar, lift, worn, b
           for (let m = heads[slot(a, b, c)]; m >= 0; m = nexts[m]) {
             const j = 3 * m;
             if ((X - now[j]) ** 2 + (Y - now[j + 1]) ** 2 + (Z - now[j + 2]) ** 2 > limit || !(free[n] + free[m])) continue;
-            if ((points[i] - points[j]) ** 2 + (points[i + 1] - points[j + 1]) ** 2 + (points[i + 2] - points[j + 2]) ** 2 <= apart) continue;
-            if (met === pairs.length) { const more = new Int32Array(2 * met); more.set(pairs); pairs = more; }
+            const square = (points[i] - points[j]) ** 2 + (points[i + 1] - points[j + 1]) ** 2 + (points[i + 2] - points[j + 2]) ** 2;
+            if (square <= apart) continue;
+            if (met === pairs.length) {
+              const more = new Int32Array(2 * met), wide = new Float64Array(met);
+              more.set(pairs); wide.set(needs);
+              pairs = more; needs = wide;
+            }
+            const rise = high[n] + high[m];
+            needs[met / 2] = rise ? min(gap + rise, sqrt(square) / 1.5) : gap;
             pairs[met++] = i; pairs[met++] = j;
           }
         }
@@ -205,10 +213,10 @@ export function shoulderShell({ points, index, skin, hold, collar, lift, worn, b
     }
     function part() {
       for (let e = 0; e < met; e += 2) {
-        const a = pairs[e], b = pairs[e + 1], x = now[b] - now[a], y = now[b + 1] - now[a + 1], z = now[b + 2] - now[a + 2], square = x * x + y * y + z * z;
-        if (square >= gap * gap || !square) continue;
+        const a = pairs[e], b = pairs[e + 1], x = now[b] - now[a], y = now[b + 1] - now[a + 1], z = now[b + 2] - now[a + 2], square = x * x + y * y + z * z, need = needs[e / 2];
+        if (square >= need * need || !square) continue;
         const d = sqrt(square);
-        const wa = free[a / 3], wb = free[b / 3], w = .8 * (d - gap) / d / (wa + wb);
+        const wa = free[a / 3], wb = free[b / 3], w = .8 * (d - need) / d / (wa + wb);
         now[a] += wa * w * x; now[a + 1] += wa * w * y; now[a + 2] += wa * w * z;
         now[b] -= wb * w * x; now[b + 1] -= wb * w * y; now[b + 2] -= wb * w * z;
       }

@@ -159,14 +159,32 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     const flesh = skin.points, body = half({ position: flesh, index: skin.index }, i => side * flesh[3 * i] > -.05 && flesh[3 * i + 1] > belt - .04
       && !share(skin.attributes, i, /^(hand|head)/) && !(side * flesh[3 * i] > abs(joint.x) && p.fromArray(flesh, 3 * i).sub(joint).dot(along) > .32));
     const carry = skinned(attributes, sheet.ids);
-    const solve = shoulderShell({ points, index: sheet.index, skin: carry, hold, collar, lift, worn, fabric,
-      body: { points: pick(flesh, body.ids), normals: pick(skin.normals, body.ids), index: body.index, skin: skinned(skin.attributes, body.ids) } });
     const frame = frames(points, sheet.index), beside = around(sheet.index, hold.length), cells = new Map(), cell = v => floor(v / .05) + 512;
     for (let v = 0; v < hold.length; v++) {
       const key = (cell(points[3 * v]) * 1024 + cell(points[3 * v + 1])) * 1024 + cell(points[3 * v + 2]);
       if (!cells.has(key)) cells.set(key, []);
       cells.get(key).push(v);
     }
+    // Lapels, collars and pockets need room of their own under the arm. Both
+    // levels share the sheet, so it reads them off the simpler one.
+    const high = new Float64Array(hold.length);
+    for (const { geometry } of levels.at(-1)) {
+      const { cut: C } = cuts.get(geometry), seen = new Vector3();
+      for (let i = 0; i < C.length; i += 3) {
+        if (side * C[i] < 0 || C[i + 1] < belt + .08) continue;
+        let best = .04 ** 2, over = -1;
+        const x = cell(C[i]), y = cell(C[i + 1]), z = cell(C[i + 2]);
+        for (let a = x - 1; a <= x + 1; a++) for (let b = y - 1; b <= y + 1; b++) for (let c = z - 1; c <= z + 1; c++) for (const v of cells.get((a * 1024 + b) * 1024 + c) ?? []) {
+          const d = (C[i] - points[3 * v]) ** 2 + (C[i + 1] - points[3 * v + 1]) ** 2 + (C[i + 2] - points[3 * v + 2]) ** 2;
+          if (d < best) { best = d; over = v; }
+        }
+        if (over < 0) continue;
+        const d = seen.fromArray(C, i).sub(p.fromArray(points, 3 * over)).dot(p.fromArray(frame.normal, 3 * over));
+        if (d > high[over]) high[over] = min(d, .02);
+      }
+    }
+    const solve = shoulderShell({ points, index: sheet.index, skin: carry, hold, collar, lift, worn, high, fabric,
+      body: { points: pick(flesh, body.ids), normals: pick(skin.normals, body.ids), index: body.index, skin: skinned(skin.attributes, body.ids) } });
     return { points, index: sheet.index, beside, cells, hold, slip, carry, solve, low, frame, side, deep, tight, slope: frame.slope(deep) };
   }
 
