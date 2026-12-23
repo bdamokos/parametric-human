@@ -12,15 +12,16 @@ import * as solvers from 'parametric-human/solvers';
 import { poses } from './support/catalog.mjs';
 import { smooth } from './support/continuity.mjs';
 import { random, twister, utter } from './support/speech.mjs';
-import { syntheticHuman } from './support/synthetic.mjs';
+import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 
 // Taking a solver from here counts as checking it.
 const covered = new Set();
 const {
-  createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateHandrail, evaluateLocomotionPose,
-  evaluateSitToStandPose, planArmMotion, planFacialExpression, planFootsteps, planGazeShifts, planHandrail, planSitToStand, planSpeech, sampleBreathing,
-  sampleEmphasis, sampleEyeLife, sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway,
-  samplePupil, sampleStance, sampleViseme,
+  createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateAided, evaluateHandrail, evaluateLocomotionPose,
+  evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose, fitRider, planAided, planArmMotion, planFacialExpression,
+  planFootsteps, planGazeShifts, planHandrail, planPassenger, planPropel, planPush, planSitToStand, planSpeech, rideAlong, sampleBreathing, sampleEmphasis,
+  sampleEyeLife, sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePropelled,
+  samplePupil, samplePushedThing, sampleStance, sampleViseme, vehicleMotion,
 } = new Proxy(solvers, { get: (all, name) => (covered.add(name), all[name]) });
 
 const human = assembleHuman(syntheticHuman()), { skeleton, bones } = human;
@@ -40,7 +41,7 @@ const posed = place => t => (place(t), human.root.updateMatrixWorld(true), benda
 // Metres a second. A foot swings at 4 to 5, a hand in daily life stays below 3.
 // A hand on a thigh, a rail or a phone feels its way to the surface in a few
 // rounds, which leaves steps of up to two millimetres, less than it moves in a frame.
-const walking = { fastest: 6 }, daily = { fastest: 3 }, touching = { ...daily, jump: 2e-3 };
+const walking = { fastest: 6 }, daily = { fastest: 3 }, touching = { ...daily, jump: 2e-3 }, holding = { ...walking, jump: 2e-3 };
 
 const stairs = rise => solvers.groundStairs({ rise, run: .29, count: 3, start: 1 });
 
@@ -78,6 +79,35 @@ test('arms that fold are continuous', () => {
   const fold = (side, high, far) => ({ position: new Vector3(side * .1, y + .3 + high, z + far), palmNormal: new Vector3(0, 0, -1), fingerDir: new Vector3(side, .2, -.2) });
   const plan = planArmMotion(skeleton, t => ({ left: { ...fold(-Math.sign(x), .03, .3), weight: weight(t, 0) }, right: { ...fold(Math.sign(x), 0, .23), weight: weight(t, .1) } }), { to: 1.6, pose: () => human.setPose({}) });
   smooth('folding', posed(t => (human.setPose({}), plan.solve(t))), { to: 1.6, ...daily });
+});
+
+const moved = ({ position, quaternion }) => ({ thing: position, turn: quaternion.toArray() });
+
+for (const aid of ['stick', 'crutches', 'walker']) test('a walk with ' + aid + ' is continuous', () => {
+  const plan = planAided({ human, aid, route: [[0, 0], [.1, 1.6]] });
+  smooth(aid, posed(t => evaluateAided(human, plan, t)), { to: plan.duration, ...holding });
+});
+
+test('a push round a corner and the ride in front of it are continuous', () => {
+  const plan = planPush({ skeleton, thing: 'wheelchair', load: 60, route: [[0, 0], [0, 1.5], [1, 2.4]] });
+  smooth('push', posed(t => { human.setPose({}); evaluatePush(skeleton, plan, t); }), { to: plan.duration, ...holding });
+  smooth('thing', t => moved(samplePushedThing(plan, t)), { to: plan.duration, fastest: 3 });
+  const fit = fitRider(human, plan.thing), ride = rideAlong(plan);
+  smooth('ride', posed(t => evaluateRide(human, fit, ride, t, { thing: samplePushedThing(plan, t) })), { to: plan.duration, ...touching });
+});
+
+test('people who drive their own wheelchair move without jumps', () => {
+  const plan = planPropel({ rider: human, chair: lowChair, route: [[0, 0], [0, 1], [1, 1]] });
+  smooth('propel', posed(t => evaluatePropel(human, plan, t)), { to: plan.duration, ...holding });
+  smooth('chair', t => moved(samplePropelled(plan, t)), { to: plan.duration, fastest: 3 });
+});
+
+test('passengers of a bus move without jumps', () => {
+  const motion = vehicleMotion('bus', { legs: [{ speed: 4, seconds: 3 }, { speed: 4, seconds: 2, radius: 25 }, { speed: 0, seconds: 3 }] });
+  for (const options of [{ hold: null }, { hold: 'strap' }, { thing: 'rollator', hold: 'pole' }, { seat: 'wheelchair', hold: 'rail' }]) {
+    const plan = planPassenger({ human, motion, ...options });
+    smooth(JSON.stringify(options), posed(t => evaluatePassenger(human, plan, t)), { to: plan.duration, ...holding });
+  }
 });
 
 const gestures = [{ mode: 'scroll' }, { mode: 'read' }, { mode: 'tap' }, { mode: 'open' },

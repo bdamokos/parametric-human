@@ -192,7 +192,7 @@ for (const [family, recipe] of figures) {
   const file = folder && join(folder, family + '_base.glb');
   if (!file || !existsSync(file)) continue;
   test(family + ' feet neither hover nor sink on uneven ground, and swing clear of it', async t => {
-    const human = assembleHuman(await loadHuman(file), { quality: 'low', ...recipe }), { skeleton } = human;
+    const human = assembleHuman(await loadHuman(file), { level: 'crowd', ...recipe }), { skeleton } = human;
     t.after(() => human.dispose());
     const shoes = human.lod[0].find(m => m.material.name === 'Garment_feet');
     const { position, skinIndex } = shoes.geometry.attributes, sides = { left: [], right: [] }, p = new Vector3();
