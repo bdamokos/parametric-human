@@ -50,8 +50,6 @@ export function timing({ path, start = 0, reach = 1.1, hold, leave = 1, cycles =
       const spec = { ...key, position, quaternion: turn(key.quaternion, next.quaternion, u), digits, weight };
       const way = out < 1 && detour?.[t < contact ? 0 : 1];
       if (way) spec.swing = detourAt(way, out);
-      if (out < 1) spec.moving = true;
-      if (x > i) spec.still = { position: mix(key.still.position, next.still.position, u), quaternion: turn(key.still.quaternion, next.still.quaternion, u) };
       // Skin and cloth spring back as the hand lifts off. Hair stands higher.
       const pressed = Math.max(0, 1 - height * lift / .004), combed = Math.max(0, 1 - height * lift / .03);
       const dent = [[key.dent, 1 - u], [next.dent, u]].flatMap(([parts = [], share]) => [[parts.filter(part => !part.push), share * pressed], [parts.filter(part => part.push), share * combed]])

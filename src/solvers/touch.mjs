@@ -3,7 +3,7 @@
 // is a pure function of time that adds `hands` to a pose.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { anglesOf } from '../shared/hand-model.mjs';
-import { HANDSHAPES } from '../shared/hand-library.mjs';
+import { HANDSHAPES, preparedHandshape } from '../shared/hand-library.mjs';
 import { locate, PLACES, readPlace } from '../shared/touch-places.mjs';
 import { createSurfaceReader, found, leave, nearest } from '../shared/worn-surface.mjs';
 import { fittedPoints, handSkin, patch, patchNormal, patchPoint, poseSkin, relax } from '../shared/hand-contact.mjs';
@@ -241,13 +241,14 @@ export function createTouch(figure) {
   const inWorld = (bars, to = bones.spine_03.matrixWorld) => bars.map(b => ({ name: 'trunk', a: v(b[0], b[1], b[2]).applyMatrix4(to), end: v(b[3], b[4], b[5]).applyMatrix4(to), radius: b[6] * figure.root.scale.x }));
   // Pass trunk and forearm if there is a way. Where there is none, press into
   // them, first a little and then as far as it takes to reach the place.
-  // `pressed` starts there, so that a planned arm does not change its mind on the way.
-  function bend(side, target, bars, pressed = 0) {
+  // `pressed` starts there and `elbowPole` is where the elbow was, so that a
+  // planned arm does not change its mind on the way.
+  function bend(side, target, bars, pressed = 0, elbowPole) {
     let arm = null;
     for (const [i, give] of [0, .025, .05, 1].entries()) {
       if (i < pressed) continue;
       const capsules = bars.map(bar => ({ ...bar, radius: bar.radius - give })).filter(bar => bar.radius > 0);
-      arm = { ...solveHandChain(skeleton, side, target, { spine: false, capsules }), pressed: i };
+      arm = { ...solveHandChain(skeleton, side, { ...target, elbowPole }, { spine: false, capsules }), pressed: i };
       if (arm.positionError < .002 || !capsules.length) break;
     }
     return arm;
@@ -305,11 +306,12 @@ export function createTouch(figure) {
 
   // The hand's shape before it meets anything, with its own digits apart.
   const shapes = new Map();
-  function shapeOf(side, { angles }) {
+  function shapeOf(side, { angles, from }) {
     const skin = skins[side], known = shapes.get(angles) ?? {};
     if (!known[side]) {
       const wish = anglesOf(skin.model, angles, anglesOf(skin.model, HANDSHAPES.relaxed.angles));
-      relax(skin, known[side] = Float64Array.from(wish), wish);
+      // A fist opens from a closed one, in which every digit has its place.
+      relax(skin, known[side] = preparedHandshape(skin.model, from)?.values ?? Float64Array.from(wish), wish, [], { steps: from ? 40 : 10 });
       shapes.set(angles, known);
     }
     return known[side];
@@ -436,11 +438,11 @@ export function createTouch(figure) {
       p.add(now.clampLength(0, .03));
     }
     const target = toWorld(goal.frame, p, new Quaternion().fromArray(goal.quaternion));
-    // On the way, bend the arm as it will rest on the place and move it from
-    // there. A new solution in every frame would let the elbow jump.
-    const rest = goal.still && (w < 1 || goal.moving) && toWorld('spine_03', v(...goal.still.position), new Quaternion(...goal.still.quaternion));
+    // Bend the arm as it rests on the place and move it from there, on the way
+    // and in a stroke. A new solution in every frame would let the elbow jump.
+    const rest = goal.still && toWorld('spine_03', v(...goal.still.position), new Quaternion(...goal.still.quaternion));
     const capsules = [...rest && goal.bars ? inWorld(goal.bars) : crossing(s, goal.over, goal.room), ...inWorld(goal.trunk ?? [])];
-    const arm = bend(s, rest ?? target, capsules, goal.pressed);
+    const arm = bend(s, rest || target, capsules, goal.pressed, goal.elbow && v(...goal.elbow).applyMatrix4(bones.spine_03.matrixWorld));
     skins[s].model.apply(goal.digits);
     if (w < 1) limb(s).forEach((bone, i) => bone.quaternion.copy(base[i].clone().slerp(bone.quaternion, w)));
     bones['clavicle_' + s].updateMatrixWorld(true);
@@ -541,6 +543,7 @@ export function createTouch(figure) {
     const { arm } = last[side];
     if (arm.pressed) entry.hands[name].pressed = arm.pressed;
     entry.hands[name].still = still(entry.hands[name]);
+    entry.hands[name].elbow = arm.elbow.clone().applyMatrix4(reader.space('spine_03')).toArray();
     return { ...solved, name, spec: entry.hands[name], pose: entry, arm, reached: reaches(solved, arm) };
   }
 
@@ -608,8 +611,7 @@ export function createTouch(figure) {
         keys = spread(path, loop).map(offset => {
           from = contact(side, along(middle.at, offset, frame), grip, { start: from, home: middle, bars: middle.spec.trunk, over: middle.spec.over, room: middle.spec.room });
           solved.push(from);
-          const key = { ...middle.spec, position: from.p.toArray(), quaternion: from.q.toArray(), digits: Array.from(from.values), dent: from.dent };
-          return { ...key, still: still(key) };
+          return { ...middle.spec, position: from.p.toArray(), quaternion: from.q.toArray(), digits: Array.from(from.values), dent: from.dent };
         });
         // Round again without a step.
         if (loop) keys[keys.length - 1] = keys[0];
