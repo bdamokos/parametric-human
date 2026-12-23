@@ -12,7 +12,9 @@ const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value });
 const POSTURES = {
   stand: { surfaceY: 0, joints: { ...both('shoulder', { abduct: 6 }), shoulder_r: { raise: 90 } } },
   span: { surfaceY: 0, joints: both('shoulder', { abduct: 90 }) },
-  sit: { surfaceY: 0, seat: true, joints: { ...both('hip', { raise: 90 }), ...both('knee', { flex: 90 }), shoulder_l: { abduct: 4 }, elbow_l: { flex: 90 }, shoulder_r: { raise: 180 } } },
+  sit: { surfaceY: 0, seat: true, joints: { ...both('hip', { raise: 90 }), ...both('knee', { flex: 90 }), shoulder_l: { abduct: 4 }, elbow_l: { flex: 90 },
+    // Reaching up as high as they can, people lift the whole shoulder.
+    shoulder_r: { raise: 180 }, clavicle_r: { lift: 17 } } },
 };
 // Heights between the crotch (0) and the acromion (1), from the same survey.
 const LEVELS = { female: { navel: .358, chest: .705 }, male: { navel: .354, chest: .749 } };
