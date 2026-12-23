@@ -805,7 +805,7 @@ function belt(context) {
   const girth = outline(under), cloak = outline(over);
   const hidden = p => {
     const a = Math.atan2(p.x, p.z) * 160;
-    return [-8, 0, 8].every(up => cloak(a, p.y + up) > girth(a, p.y + up) - .5);
+    return [-3, 0, 8].every(up => cloak(a, p.y + up) > girth(a, p.y + up) - .5);
   };
   // A straight wall against the body at each angle, then a taut outline.
   const walls = Array.from({ length: count }, (_, i) => {
