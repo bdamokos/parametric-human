@@ -5,6 +5,7 @@ import { BufferAttribute, BufferGeometry, Color, DataTexture, LinearFilter, Line
 import { attachMesh } from '../attach.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { finite } from '../math.mjs';
+import { DIGITS } from '../shared/hand-model.mjs';
 import { handSurface, nailBeds } from './landmarks.mjs';
 
 const { max, min, abs, exp, sin, cos } = Math;
@@ -72,10 +73,19 @@ export function outline(bed) {
   };
 }
 
+// The ten beds on a body, each with the way into the frame of its hand.
+function nailSeats(body) {
+  const fitted = fittedPositions(body);
+  return ['left', 'right'].flatMap(side => {
+    const surface = handSurface(body, side, fitted), toHand = surface.model.toHand.clone().multiply(body.bindMatrix), back = toHand.clone().invert();
+    return nailBeds(surface).map(bed => ({ bed, unit: surface.unit, toHand, back }));
+  });
+}
+
 // Picks the edges of the skin along the outlines of the nails that are still
 // too long to follow them.
-export function nailEdges(nails) {
-  const own = new Map(nails.map(nail => [nail.bed.joint.hinge.index, { ...nail, outside: outline(nail.bed) }])), p = [new Vector3(), new Vector3()];
+export function nailEdges(body) {
+  const own = new Map(nailSeats(body).map(nail => [nail.bed.joint.hinge.index, { ...nail, outside: outline(nail.bed) }])), p = [new Vector3(), new Vector3()];
   return ({ position, skinIndex, skinWeight }) => (...ends) => {
     let nail;
     for (const i of ends) for (let k = 0; k < 4 && !nail; k++) if (skinWeight.getComponent(i, k) > .5) nail = own.get(skinIndex.getComponent(i, k));
@@ -242,23 +252,16 @@ export function installNails(figure, options) {
   if (!figure.atLeast('skin', 'mapped') || !body?.geometry.attributes.uv || !figure.bones.thumb_03_l) return {};
   const fine = figure.atLeast('body', 'smooth');
   const across = fine ? 21 : 13, along = fine ? 26 : 15;
-  const position = [], uv = [], index = [], joint = [], p = new Vector3(), fitted = fittedPositions(body);
-  const seats = [];
-  let sample;
-  for (const side of ['left', 'right']) {
-    const surface = handSurface(body, side, fitted), toHand = surface.model.toHand.clone().multiply(body.bindMatrix), back = toHand.clone().invert(), beds = nailBeds(surface);
-    sample ??= beds;
-    for (const [d, bed] of beds.entries()) {
-      seats.push({ bed, unit: surface.unit, toHand, back });
-      const { points, uv: own, index: faces } = plate(bed, length / (1e3 * surface.unit), across, along), first = position.length / 3;
-      for (const [x, y, z] of points) {
-        p.copy(bed.joint.p).addScaledVector(bed.x, x).addScaledVector(bed.y, y).addScaledVector(bed.z, z).multiplyScalar(surface.unit).applyMatrix4(back);
-        position.push(p.x, p.y, p.z);
-        joint.push(bed.joint.hinge.index);
-      }
-      for (let i = 0; i < own.length; i += 2) uv.push((d + .5 + .47 * (2 * own[i] - 1)) / beds.length, own[i + 1]);
-      for (const i of faces) index.push(first + i);
+  const position = [], uv = [], index = [], joint = [], p = new Vector3(), seats = nailSeats(body), sample = seats.slice(0, DIGITS.length).map(({ bed }) => bed);
+  for (const [k, { bed, unit, back }] of seats.entries()) {
+    const { points, uv: own, index: faces } = plate(bed, length / (1e3 * unit), across, along), first = position.length / 3;
+    for (const [x, y, z] of points) {
+      p.copy(bed.joint.p).addScaledVector(bed.x, x).addScaledVector(bed.y, y).addScaledVector(bed.z, z).multiplyScalar(unit).applyMatrix4(back);
+      position.push(p.x, p.y, p.z);
+      joint.push(bed.joint.hinge.index);
     }
+    for (let i = 0; i < own.length; i += 2) uv.push((k % DIGITS.length + .5 + .47 * (2 * own[i] - 1)) / DIGITS.length, own[i + 1]);
+    for (const i of faces) index.push(first + i);
   }
   const count = joint.length, geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
