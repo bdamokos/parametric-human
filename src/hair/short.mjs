@@ -252,7 +252,7 @@ function coat(hair, field, low, studio, {
 // The opaque layer under the cards, from the crown out to `edge` inside the
 // hairline, where it drops to the skin. Without cards it is the whole style.
 function shell(hair, field, low, { height, edge = () => .05, shade = () => .6 }) {
-  const count = hair.cards ? (low ? 56 : hair.cards.studio ? 96 : 72) : low ? 64 : 150, rings = hair.cards ? (low ? 12 : hair.cards.studio ? 26 : 20) : low ? 16 : 40;
+  const count = hair.cards ? (low ? 56 : hair.cards.studio ? 96 : 72) : low ? 64 : 96, rings = hair.cards ? (low ? 12 : hair.cards.studio ? 26 : 20) : low ? 16 : 26;
   // Average the outline, so that no facet has to bridge a sideburn or a temple.
   function rim(angle) {
     let sum = 0;

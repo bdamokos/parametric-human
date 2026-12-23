@@ -82,7 +82,7 @@ function ringlet(hair, low, random, path, { length, radius, pitch, band, key, fa
   // Space the frames evenly around the coil instead of along the lock.
   const samples = 40, wound = [0];
   for (let i = 1; i <= samples; i++) wound.push(wound[i - 1] + open((i - .5) / samples) / samples);
-  const turns = length / pitch * wound[samples], n = max(4, Math.ceil(turns * (low || solid ? 5 : plain(hair) ? min(facets, 6) - Number(trail) : facets)));
+  const turns = length / pitch * wound[samples], n = max(4, Math.ceil(turns * (solid ? 4 : low ? 5 : plain(hair) ? min(facets, 6) - Number(trail) : facets)));
   const stops = [], hand = random() < .5 ? -1 : 1, start = stretch ? 0 : tau * random();
   for (let i = 0; i <= n; i++) {
     const target = wound[samples] * i / n;
@@ -117,7 +117,7 @@ function ringlet(hair, low, random, path, { length, radius, pitch, band, key, fa
     wind(0).forEach(({ t, radial, centre, across }, i) => {
       const end = i === 0 || i === n;
       hair.follow(guide, t);
-      hair.row(end ? 1 : 4, angle => end ? centre
+      hair.row(end ? 1 : 3, angle => end ? centre
         : centre.clone().addScaledVector(across, sin(angle)).addScaledVector(radial, .3 * band * cos(angle)), i === 0);
     });
     hair.follow(-1);
@@ -416,7 +416,7 @@ function behindEars(hair, fit, body, low, random) {
 // Ringlets from rows of roots, to chin length or past the shoulders. Every
 // third root adds a thinner stray spiral that lifts off the mass.
 function ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, radius, sparse = 2.4 }) {
-  const scale = low ? 1.3 : plain(hair) ? 1.1 : 1, fewer = low ? sparse : plain(hair) ? 1.15 : 1;
+  const scale = low ? 1.3 : plain(hair) ? 1.1 : hair.cards ? 1 : 1.2, fewer = low ? sparse : plain(hair) ? 1.15 : hair.cards ? 1 : 1.7;
   let index = 0;
   for (const { turn, t, fall, sector, under } of roots(random, rings.map(([at, count]) => [at, Math.ceil(count / fewer)]))) {
     for (const stray of index++ % 3 || low || under ? [0] : [0, 1]) {
@@ -443,7 +443,7 @@ function ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, rad
 // it grows on, `section(angle, f, lift)`, into the cylinder within a
 // centimetre. A mat of fibres is wrapped round a dark core.
 function rope(hair, low, random, section, path, length, radius, key) {
-  const fine = !low && (!hair.cards || hair.cards.studio), guide = hair.guide(key, path), even = max(6, Math.round(length / (low ? 30 : fine ? 9 : 20)));
+  const fine = !low && !!hair.cards?.studio, guide = hair.guide(key, path), even = max(6, Math.round(length / (low ? 30 : fine ? 9 : 20)));
   // It closes over its blunt end in a few short rows.
   const cap = low ? [.45] : fine ? [.75, .35, .1] : [.6, .15], stops = [...Array.from({ length: even }, (_, i) => i / even).filter(t => (1 - t) * length > radius), ...cap.map(c => 1 - c * radius / length), 1];
   const n = stops.length - 1, frames = sweep(path, stops);
@@ -462,7 +462,7 @@ function rope(hair, low, random, section, path, length, radius, key) {
   const rise = centres[0].clone(), ahead = section(0, .5, 0).sub(section(PI, .5, 0)), offset = Math.atan2(ahead.dot(frames[0].binormal), ahead.dot(frames[0].normal));
   const turnway = Math.sign(section(PI / 2, .5, 0).sub(rise).dot(frames[0].binormal.clone().multiplyScalar(cos(offset)).addScaledVector(frames[0].normal, -sin(offset)))) || 1;
   const base = (angle, f, lift) => section(turnway * (angle - offset), f, lift);
-  const sides = low ? 4 : fine ? 9 : 6, core = hair.cards ? .84 : 1, ring = hair.cards ? fine ? 5 : 3 : low ? 4 : 8;
+  const sides = low ? 4 : fine ? 9 : 6, core = hair.cards ? .84 : 1, ring = hair.cards ? fine ? 5 : 3 : low ? 4 : 6;
   hair.follow(guide, 0);
   hair.row(1, () => base(0, 0, low ? 5 : 3), true, () => .8);
   hair.row(ring, angle => base(angle, .5 * core, low ? 5 : 3), false, () => .8);
