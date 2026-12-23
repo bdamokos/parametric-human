@@ -213,6 +213,18 @@ export function planManipulation(human, object, options = {}) {
     if (writing) move.rotation.copy(writing.rotation);
     const carry = lift ? ease((t - reach) / lift) * ease((end - t) / lift) : 0;
     const origin = start.clone().addScaledVector(path.carry, carry);
+    if (keepLid && lift && grips.length === 2) {
+      // The supporting hand draws the jar in and yields a little under
+      // torque. Both pieces share this rotation, so the screw advances
+      // by the prescribed angle relative to the neck.
+      const load = move.effort * carry;
+      const counter = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -Math.sign(path.step) * .085 * load);
+      origin.z -= .045 * carry + .012 * load;
+      origin.x += sign * .009 * load;
+      move.support = { rotation: counter, offset: new Vector3() };
+      move.rotation.premultiply(counter);
+      move.handRotation.premultiply(counter);
+    }
     const p = origin.clone().add(writing ? move.offset.clone().applyQuaternion(writing.paper) : move.offset);
     const on = ease((t - .13) / .77) * ease((duration - t) / .71);
     const watch = feedsWithFork ? origin.clone().add(move.support.offset) : p;
@@ -262,10 +274,12 @@ export function planManipulation(human, object, options = {}) {
       const closed = held ? 1 : arriving ? ease((t + shift - reach + .54) / .54)
         : leaving ? ease((end + .51 + shift - t) / .51) : 1;
       const reset = base ? 0 : move.open ?? 0;
-      const open = 1 - closed * (1 - reset);
+      // During a reset the pads slide just clear of the skirt. The hand
+      // stays curled around the lid, ready for the next purchase.
+      const open = 1 - closed * (1 - reset * (spec.style === 'cap' ? .48 : 1));
       const q = base ? move.support?.rotation ?? identity : move.handRotation ?? move.rotation;
       // Separate the two sides of the pinch before backing off the key.
-      const withdraw = spec.style === 'lateral' ? ease((open - .32) / .68) : open * open;
+      const withdraw = spec.style === 'lateral' && leaving ? ease((open - .32) / .68) : open * open;
       const position = (stroke?.wrist ?? wrist).clone().addScaledVector(retreat, withdraw);
       const quaternion = turn.clone();
       const digits = stroke?.values ?? fingers(open);
@@ -274,7 +288,7 @@ export function planManipulation(human, object, options = {}) {
         position.lerp(loose.wrist.clone().addScaledVector(loose.retreat, open * open), u);
         // A curling finger sweeps below both endpoint poses. Clear the
         // top of the lid as the thumb moves to the fingertip grip.
-        position.y += 4 * u * (1 - u) * spec.part.height * 1.65;
+        position.y += 4 * u * (1 - u) * spec.part.height * .55;
         quaternion.slerp(loose.turn, u);
         const light = loose.fingers(open);
         for (let i = 0; i < digits.length; i++) digits[i] += (light[i] - digits[i]) * u;

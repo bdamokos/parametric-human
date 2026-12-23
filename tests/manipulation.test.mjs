@@ -175,6 +175,21 @@ if (folder) for (const [family, hand] of [['male', 'left'], ['female', 'right']]
     check(plan.release);
     check((plan.contact + plan.release) / 2);
     check(plan.contact - .22);
+    const path = readObject(OBJECTS.jar, hand);
+    const work = (plan.release + plan.contact - path.duration) / 2;
+    const loaded = plan.sample(work + path.checkpoints[1]);
+    const held = new Quaternion().fromArray(loaded.fixed.rotation);
+    assert.ok(held.y < 0, 'the other hand must give against the opening torque');
+    let returned = false;
+    for (let at = path.checkpoints[2]; at < path.duration; at += 1 / 30) {
+      if (path.at(at).open < .5) continue;
+      const frame = plan.sample(work + at);
+      const { lid } = objectContact(human, hand, OBJECTS.jar.parts, frame);
+      assert.ok(lid.middle < .02, 'fingers spring away from the lid between turns');
+      assert.ok(Math.min(...Object.values(lid)) > -.001, 'fingers pass through the lid on the way back');
+      returned = true;
+    }
+    assert.ok(returned);
     pose.joints.spine.twist = 30;
     assert.ok(check(plan.contact).equals(contact));
   });
