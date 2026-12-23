@@ -19,7 +19,7 @@ import { lining, palmar, shift } from './tone.mjs';
 const { abs, hypot, max, min } = Math;
 const lerp = (a, b, t) => a + (b - a) * t;
 
-function face(s, y, light, melanin, out) {
+function face(s, y, light, melanin, red, out) {
   const d = abs(s);
   const lids = smooth(1.15, .75, hypot((d - .111) / .042, (y - .342) / (y < .342 ? .034 : .026)));
   const lips = smooth(1.12, .94, hypot(d / .066, (y - .582) / .037));
@@ -44,8 +44,8 @@ function face(s, y, light, melanin, out) {
     mole: open * (1 - .8 * nose) * smooth(1.15, 1.6, hypot(d / .066, (y - .582) / .04)),
     blush: min(1.2, .16 + 1.05 * cheek + .5 * medial + .75 * ear + .35 * tip + .2 * forehead + .25 * chin + .15 * below),
     heat: min(1.1, .5 + .5 * cheek + .3 * forehead + .3 * nose + .5 * ear + .1 * below) * (1 - .7 * upperLip * (1 - lips)) * (1 - .4 * lids),
-    melanin: .055 * under + .05 * corner + .035 * lids + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) + .025 * bell(y, .6, .06) * bell(d, .08, .03) - .012 * cheek + .04 * melanin * forehead,
-    blood: .1 * tip + .12 * wing + .01 * cheek + .02 * medial + .03 * forehead + (.24 + .14 * light) * lips + .1 * ear + .03 * chin + .05 * under + .1 * corner + .06 * lids + .03 * light * min(1, jaw + side) * (1 - below) - .02 * below,
+    melanin: .055 * under + .05 * corner + .035 * lids + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) + .025 * bell(y, .6, .06) * bell(d, .08, .03) - .012 * cheek + .04 * melanin * forehead + .12 * melanin * (.5 - red) * lips,
+    blood: .1 * tip + .12 * wing + .01 * cheek + .02 * medial + .03 * forehead + (.24 + .14 * light) * (.35 + 1.3 * red) * lips + .1 * ear + .03 * chin + .05 * under + .1 * corner + .06 * lids + .03 * light * min(1, jaw + side) * (1 - below) - .02 * below,
     // Where the sun has fallen for years: temples, cheeks, the top of the forehead.
     sun: open * smooth(.04, .12, y) * min(1, .2 + .9 * smooth(.12, .22, d) * smooth(.62, .5, y) + .5 * forehead) * (1 - .9 * below) * (1 - .6 * nose),
     palm: 0,
@@ -115,7 +115,7 @@ function patches(next) {
  * Only `rich` meshes shade their hollows. `folds` is how far the folds of the
  * throat stand open.
  */
-export function regionFields({ mesh, skeleton, pigment, rich, seed, uneven = 0, folds = 0 }) {
+export function regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, uneven = 0, folds = 0 }) {
   const { melanin, filter } = pigment;
   const { position, normal, uv, skinIndex, skinWeight } = mesh.geometry.attributes, n = position.count;
   const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), back = new Float32Array(4 * n), hollow = rich ? hollows(mesh.geometry) : () => 0;
@@ -185,7 +185,7 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed, uneven = 0, 
     const side = p.x > 0 ? 'l' : 'r';
     if (head + neck > .5 && uv && onHead(u, v)) {
       const [s, y] = chartAt(u, v);
-      face(s, y, light, melanin, r);
+      face(s, y, light, melanin, lips, r);
       // Where the lips meet, the brightest skin already has the colour of the lining.
       r.inside = .7 * max(0, 1 - melanin) * bell(y, .582, .011) * smooth(.066, .056, abs(s));
     } else if (head > .5 && uv && head > neck) {

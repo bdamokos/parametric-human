@@ -107,6 +107,8 @@ export function featureFields(value, marks, centre) {
   function lips(x, wide, y, z, out) {
     const h = y - parting[1], side = sign(x), near = bell(z - parting[2] - 4, 11);
     out[1] += .42 * v.lip_balance * h * sign(h) * hump(x / 19, h / 9) * near;
+    // The fuller lip also stands out further. The other one stays on the teeth.
+    out[2] += 1.6 * abs(v.lip_balance) * hump(x / 17, (h - 6 * sign(v.lip_balance)) / 4.5) * near;
     const border = upper[1] - parting[1] + 3.2;
     out[1] += v.lip_bow * bell(h - border, 3) * near * (1.3 * bell(wide - 5.8, 2.6) - 1.2 * bell(x, 2.6) - .5 * bell(wide - 14, 5));
     // Both lips bend together, so they stay closed.

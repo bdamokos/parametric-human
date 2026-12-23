@@ -20,7 +20,7 @@ import { chartAt, onHead } from './skin/chart.mjs';
 const { asset, targets } = contract;
 
 /** Traits of the skin and what a recipe leaves unsaid. */
-export const skinDefaults = Object.freeze({ freckles: 0, moles: .3, pores: 1, oil: .4, fuzz: .5, creases: 1 });
+export const skinDefaults = Object.freeze({ freckles: 0, moles: .3, pores: 1, oil: .4, fuzz: .5, creases: 1, lips: .5 });
 
 // What a person keeps for life. Weight, muscle, age and a build named in the
 // recipe change over the years, and freckles stay where they were. So do they
@@ -94,7 +94,7 @@ export function installSkin(figure, { traits, years }) {
   const rich = [];
   for (const mesh of bodies) {
     const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source), { position, uv } = source.attributes;
-    const fields = regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, uneven: years?.uneven, folds: years?.lines.neck });
+    const fields = regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, uneven: years?.uneven, folds: years?.lines.neck });
     geometry.setAttribute('color', new BufferAttribute(fields.tone, 3));
     mesh.material.vertexColors = true;
     cleanup.push(() => {
