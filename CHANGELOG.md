@@ -5,6 +5,7 @@
 **Rebuild the bases for this version.** The rig, the mouth and the eyes have changed, and the assembler stops with a clear message on bases from 0.1.0.
 
 - Hands have adult proportions, a thumb that opposes from its base, a palm that folds and natural resting curls. Grips and typing press on the surface without sinking in
+- Fists, grips and seated hands keep their fingers apart on every build, with rings on. Knuckles, creases and tendons follow each finger, and nails have a moon, a bed and a free edge
 - Lips, cheeks, teeth, gums and a jointed tongue form speech sounds, blend with emotion and close on the teeth of each face
 - Eyes have adult size, a refracting cornea, a fibrous iris, a tear film and single lashes, and take less GPU time in portraits
 - Blinks close, and lids slide on the eye without clipping through any mix of blink, squint, smile and gaze, at every level
