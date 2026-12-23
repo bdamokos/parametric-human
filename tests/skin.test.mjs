@@ -28,7 +28,7 @@ test('freckles and moles belong to the person, unless a seed says otherwise', ()
   assert.equal(skinTraits({ oil: 1 }, personOf(recipe)).seed, one);
   // The same person written another way, older, heavier or trained.
   for (const same of [{ skinHex: '#E8B99C' }, { morphs: { height_delta: -.1, muscle: 0, curvy: .2, shoulder_width: 0 } }, { face: { eye_size: .1, nose_width: .5, jaw_width: 0 } },
-    { morphs: { ...recipe.morphs, adult_age: .31, weight: .4, muscle: .3, body_fat_soft: .2 } }, { build: 'soft', age: 'older_adult' }]) assert.equal(seed(same), one, JSON.stringify(same));
+    { age: 44, morphs: { ...recipe.morphs, weight: .4, muscle: .3, body_fat_soft: .2 } }, { build: 'soft', age: 72 }]) assert.equal(seed(same), one, JSON.stringify(same));
   for (const other of [{ skinHex: '#e8b99d' }, { variant: 'male' }, { face: { nose_width: .4 } }, { morphs: { curvy: .3 } }, { asymmetry: { seed: 4 } }]) assert.notEqual(seed(other), one, JSON.stringify(other));
   assert.equal(skinTraits({ seed: 7 }, 'anyone').seed, 7);
 });

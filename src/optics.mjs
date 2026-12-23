@@ -15,7 +15,7 @@ function pupilSize(value) {
 // Install in the fitted bind pose. Both pupils share geometry and a control,
 // but the gaze pivots carry them independently through convergence.
 export function installOptics(figure, recipe) {
-  const rest = pupilSize(recipe.pupilSize === undefined ? .45 : recipe.pupilSize);
+  const rest = pupilSize(recipe.pupilSize === undefined ? .45 * (1 - (figure.years?.eyes.pupil ?? 0)) : recipe.pupilSize);
   const cleanup = [], resources = new Set(), movers = [];
   let previous, lids;
   function own(resource) {

@@ -3,7 +3,8 @@
 // every id and seed.
 import { asymmetryOf, faceOf } from './faces.mjs';
 import { drawLook, lookOf } from './looks.mjs';
-import { createRandom, mixSeed } from './math.mjs';
+import { ageAmounts } from '../ageing/amounts.mjs';
+import { createRandom, mixSeed, normalPoint } from './math.mjs';
 
 const pick = (list, random) => list[Math.floor(random() * list.length)];
 // One entry of [[share, value], ...] by its share.
@@ -128,6 +129,13 @@ function facialHairOf(age, random) {
 // Most people who part their hair do it on the left. A rough estimate.
 const PARTED_RIGHT = .3;
 
+// How somebody ages next to others of the same years. Skin that lost its
+// firmness early also tends to be lined and thin. Hair goes its own way.
+function ageingOf(random) {
+  const normal = () => normalPoint(.003 + .994 * random()), skin = normal(), one = (r, sd = .38) => +Math.min(Math.max(sd * (r * skin + Math.sqrt(1 - r * r) * normal()), -1), 1).toFixed(2);
+  return { volume: one(.5), sag: one(.6), lines: one(.7), sun: one(.4), grey: one(0), thinning: one(0, .5), stoop: one(.2), hands: one(.5) };
+}
+
 // Recipe fields for fitPerson and assembleHuman, from the look the person was
 // drawn with. `outfits` is a list like OUTFITS for each sex. `nth` counts the
 // women or the men of a sampled group. It deals them clothes, hairstyles and
@@ -136,16 +144,17 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
   let hash = 2166136261 ^ seed;
   for (const c of String(id)) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
   // One stream for each kind of trait, so that a change to one leaves the others as they are.
-  const random = createRandom(hash), features = createRandom(~hash), [growth, dress, things] = [1, 2, 3].map(stream => createRandom(mixSeed(hash, stream)));
+  const random = createRandom(hash), features = createRandom(~hash), [growth, dress, things] = [1, 2, 3].map(stream => createRandom(mixSeed(hash, stream))), years = createRandom(hash ^ 0x5bd1e995);
   const deal = (stream, own) => nth === undefined ? own : (mixSeed(seed, stream) / 2 ** 32 + nth * (Math.sqrt(5) - 1) / 2) % 1;
   const { tone, fair, coiled } = look ?? drawLook(lookOf('europe'), random(), random(), random());
   const colours = { ...COLOURING[tone - 1], ...fair && FAIR };
-  // How old the hair is, for some ahead of their years and for others behind.
-  const aged = age + 24 * (random() - .5), grey = between(aged, 42, 78);
   const styles = STYLES[sex][coiled ? 'coiled' : age < 55 ? 'young' : 'old'];
-  const bald = sex === 'male' && random() < .35 * between(age, 35, 70), style = styles[Math.floor(deal(1, random()) * styles.length)];
-  const natural = pick(colours.hair, random), silver = pick(['#b5b1aa', '#cfccc6', '#9b9893'], random);
-  const hair = { id: style, color: mix(natural, silver, grey) };
+  // Men who lose their hair often shave what is left. Most keep a shadow of it.
+  const ageing = ageingOf(years), { thinning } = ageAmounts({ age, sex, ageing });
+  const shaved = sex === 'male' && random() < .03 + .4 * thinning, length = +(3 * years() ** 2).toFixed(1), bare = shaved && years() < .15;
+  // All colours are those of youth. The figure turns grey with its `age`.
+  const natural = pick(colours.hair, random), hair = { id: styles[Math.floor(deal(1, random()) * styles.length)], color: natural };
+  if (shaved) Object.assign(hair, { id: 'shaved', length });
   const skinHex = pick(colours.skin, random), irisHex = pick(colours.eyes, random);
 
   const wardrobe = weigh(outfits[sex], () => deal(2, dress())).map(make => typeof make === 'function' ? make(dress) : make);
@@ -164,15 +173,13 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
   }
   if (age > 60 && things() < .25 * between(age, 60, 85)) accessories.push('hearing_aid');
 
-  const { morphs, face } = faceOf(sex, age, features, dimensions?.bmi), uneven = asymmetryOf(sex, age, features);
+  const { morphs, face } = faceOf(sex, features, dimensions?.bmi), uneven = asymmetryOf(sex, age, features);
   if (features() < PARTED_RIGHT) hair.mirror = true;
-  // Beards turn grey before the hair on the head and brows after it. Brows are
-  // darker than fair hair, and get thinner with age, more so in women.
-  const beard = sex === 'male' ? facialHairOf(age, growth) : null;
-  const facialHair = beard && { id: beard, color: mix(natural, silver, between(aged, 34, 70)) };
+  // Brows are darker than fair hair, and get thinner with age, more so in women.
+  const beard = sex === 'male' ? facialHairOf(age, growth) : null, facialHair = beard && { id: beard, color: natural };
   const brows = {
-    color: mix(mix('#39251d', natural, .55), silver, .8 * between(aged, 54, 90)),
+    color: mix('#39251d', natural, .55),
     density: Math.round(100 * Math.min(Math.max(1 + .36 * (growth() + growth() - 1) - (sex === 'female' ? .3 : .12) * between(age, 45, 80), .5), 1.4)) / 100,
   };
-  return { morphs, face, asymmetry: uneven, skinHex, irisHex, ...!bald && { hair }, ...facialHair && { facialHair }, brows, wardrobe, accessories };
+  return { morphs, face, asymmetry: uneven, ageing, skinHex, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, wardrobe, accessories };
 }

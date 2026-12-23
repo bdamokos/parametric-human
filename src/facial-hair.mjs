@@ -7,6 +7,7 @@ import {
   Triangle, Vector3, ZeroFactor,
 } from 'three';
 import { contract } from './contract.mjs';
+import { whiten } from './optics/fibres.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const generator = seed => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -202,12 +203,10 @@ function groom(point, normal, female, random, { grow, reach = 124, natural = tru
     tone: shade * (.55 + .96 * random()), warm: 1, bend: 0, roll: 0,
   };
   // Cards bow sideways, twist and thin out towards the edge of the beard.
-  // A few are grey.
   if (!fine) return strand;
-  const grey = random() < .045;
   return {
-    ...strand, length: .001 * length * (.5 + .85 * random()) * (.3 + .7 * growth), tone: shade * (.78 + .5 * random()) * (grey ? 2.1 : 1),
-    warm: grey ? .8 : .93 + .14 * random(), bend: .4 * (random() - .5), roll: 1.8 * (random() - .5),
+    ...strand, length: .001 * length * (.5 + .85 * random()) * (.3 + .7 * growth), tone: shade * (.78 + .5 * random()),
+    warm: .93 + .14 * random(), bend: .4 * (random() - .5), roll: 1.8 * (random() - .5),
     lane: clamp(Math.floor(4 * (1 - growth) + 1.6 * random()), 0, 3), slice: random(), flip: random() < .5,
   };
 }
@@ -243,17 +242,18 @@ function scatter(body, { eyes, family }, profile, { density, shape }) {
   return { corners, patches };
 }
 
-function bindHair(mesh, body, meta, profile, lod) {
+function bindHair(mesh, body, meta, profile, lod, grey) {
   const { shape, radius } = profile.lods[lod], { points, faces } = shapes[shape];
   const { corners, patches } = scatter(body, meta, profile, profile.lods[lod]);
   const { geometry } = mesh, colors = [], indices = [], uv = [];
-  for (const { strands } of patches) for (const { tone, warm, width, lane, slice, flip } of strands) {
+  whiten(patches.flatMap(({ strands }) => strands), mesh.material.color, grey, 7103);
+  for (const { strands } of patches) for (const { tone, warm, width, lane, slice, flip, shade: [red, green, blue] = [1, 1, 1] } of strands) {
     const first = colors.length / 3;
     // A card shows as much of the atlas lane as it is wide, so that fibres
     // keep one thickness and few cards share a pattern.
     const span = clamp(width * radius / .0013, .25, 1), centre = .5 + (slice - .5) * (1 - span);
     for (const [t, side, , shade] of points) {
-      colors.push(tone * shade * warm, tone * shade, tone * shade / warm);
+      colors.push(tone * shade * warm * red, tone * shade * green, tone * shade / warm * blue);
       if (mesh.material.map) uv.push((lane + centre + (flip ? -.5 : .5) * span * Math.sign(side)) / 4, t);
     }
     for (const i of faces) indices.push(first + i);
@@ -306,7 +306,8 @@ function bindHair(mesh, body, meta, profile, lod) {
 }
 
 function attach({ figure, meta, own, addMesh }, material, profile, lod) {
-  const body = figure.lod[lod].find(mesh => mesh.material.name === contract.asset.materials.skin);
+  // A beard turns white some eight years before the head.
+  const body = figure.lod[lod].find(mesh => mesh.material.name === contract.asset.materials.skin), grey = figure.years?.grey ?? 0;
   const mesh = new Mesh(own(new BufferGeometry()), material);
   mesh.name = 'LOD' + lod + '_facial_hair';
   mesh.castShadow = mesh.receiveShadow = true;
@@ -317,7 +318,7 @@ function attach({ figure, meta, own, addMesh }, material, profile, lod) {
   // triangles, then reuse the same roots for the rest of the animation.
   let update;
   return () => {
-    update ??= bindHair(mesh, body, meta, profile, lod);
+    update ??= bindHair(mesh, body, meta, profile, lod, 2.7 * grey / (1 + 1.7 * grey));
     update();
   };
 }

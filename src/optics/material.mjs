@@ -1,4 +1,4 @@
-import { Color, Matrix3, MeshPhysicalMaterial, Vector2, Vector4 } from 'three';
+import { Color, Matrix3, MeshPhysicalMaterial, ShaderChunk, Vector2, Vector4 } from 'three';
 import { eyeGLSL, eyeUniforms, IOR } from './anatomy.mjs';
 import { HEIGHT, LOWEST, TILES, WIDTH } from './caustic.mjs';
 import { pigmentTone, SPAN } from './pigment.mjs';
@@ -39,6 +39,7 @@ uniform vec3 eyePigment;
 uniform mat3 eyeTurn[ 2 ];
 uniform vec2 eyeSpan[ 2 ];
 uniform vec4 eyeLids[ ${COLUMNS} ]; // upper and lower elevation, left then right
+uniform vec2 eyeAge;                // the pale ring at the edge of the cornea, and the yellow of the white
 uniform vec4 eyeRim;                // overhang of the upper and lower lid, limbus angle and blur
 ${eyeGLSL}
 
@@ -118,8 +119,12 @@ void eyeSurface( inout vec3 normal, vec3 viewDir ) {
   vec2 open = 0.5 + 0.5 * s / sqrt( s * s + wall * wall );
   // The brow and the lashes take some of the sky everywhere.
   eyeSky = max( 0.04, open.x + open.y - 1.0 ) * 0.88;
-  // The upper lid and its lashes shade the band right below them.
-  eyeShade = 1.0 - 0.42 * exp( - s.x / 0.0014 );
+  // The upper lid and its lashes shade the band right below them, the lower
+  // lid a narrow one, and both corners lie deep between the lids.
+  float inward = head.x * eyeA.x - eyeSpan[ eyeSide ].x;
+  vec2 depth = max( vec2( 0.0 ), vec2( inward, eyeSpan[ eyeSide ].y - inward ) );
+  float corner = exp( - min( depth.x, depth.y ) / 0.0034 );
+  eyeShade = ( 1.0 - 0.56 * exp( - s.x / 0.0019 ) ) * ( 1.0 - 0.22 * exp( - s.y / 0.0008 ) ) * ( 1.0 - 0.34 * corner );
   eyeSky *= eyeShade;
 
   // Bend the view ray at the cornea and walk it to the iris.
@@ -155,20 +160,25 @@ void eyeSurface( inout vec3 normal, vec3 viewDir ) {
   vec4 white = texture2D( eyeWhite, 0.5 + 0.5 * flat2 );
   float limbus = smoothstep( eyeRim.z + 0.16, eyeRim.z, angle );
   vec3 blood = exp( - white.r * vec3( 0.10, 0.85, 0.75 ) - white.g * vec3( 0.05, 0.30, 0.30 ) );
-  eyeWhiteColor = mix( vec3( 0.62, 0.562, 0.505 ), vec3( 0.48, 0.468, 0.452 ), 0.55 * limbus ) * blood;
+  // The lining over the white is fuller of blood towards the corners.
+  blood *= mix( vec3( 1.0 ), vec3( 0.98, 0.76, 0.70 ), corner ) * mix( vec3( 1.0 ), vec3( 0.95, 0.88, 0.73 ), eyeAge.y );
+  eyeWhiteColor = mix( vec3( 0.57, 0.507, 0.45 ), vec3( 0.45, 0.436, 0.42 ), 0.55 * limbus ) * blood;
   vec2 swell = ( white.ba * 2.0 - 1.0 ) * 0.07 * ( 1.0 - limbus );
   eyeWhiteNormal = normalize( vEyeFrame * normalize( n + vec3( swell, 0.0 ) ) );
   eyeInside = smoothstep( eyeRim.z + eyeRim.w, eyeRim.z - eyeRim.w, angle );
+  // Fat in the cornea, thickest above and below, with a clear line outside it.
+  float ring = smoothstep( 0.74, 0.86, angle / eyeRim.z ) * ( 1.0 - 0.6 * smoothstep( 0.93, 0.99, angle / eyeRim.z ) );
+  eyeIrisColor = mix( eyeIrisColor, vec3( 0.30, 0.31, 0.31 ), eyeAge.x * ring * ( 0.55 + 0.45 * abs( dir.y ) / max( length( dir.xy ), 1e-4 ) ) );
 }
 `;
 
 const lighting = /* glsl */`
 #include <lights_physical_pars_fragment>
 
-// A lamp seen in the tear film is a soft-edged disc about eleven degrees wide.
+// A lamp seen in the tear film is a soft-edged disc, as wide as a large softbox.
 float lampDisc( vec3 lightDir, vec3 viewDir, vec3 n ) {
   float c = dot( reflect( - viewDir, n ), lightDir );
-  return smoothstep( 0.99400, 0.99620, c ) * 31.0;
+  return smoothstep( 0.98900, 0.99200, c ) * 30.0;
 }
 float eyeFresnel( float c ) {
   return 0.0207 + 0.9793 * pow( 1.0 - saturate( c ), 5.0 );
@@ -215,6 +225,20 @@ void RE_IndirectSpecular_Eye( const in vec3 radiance, const in vec3 irradiance, 
 #define RE_IndirectSpecular RE_IndirectSpecular_Eye
 `;
 
+const smoothShadow = /* glsl */`
+#if defined( SHADOWMAP_TYPE_PCF ) && ( NUM_DIR_LIGHT_SHADOWS > 0 || NUM_SPOT_LIGHT_SHADOWS > 0 )
+  float eyeShadow( sampler2DShadow map, vec2 size, float intensity, float bias, float radius, vec4 at ) {
+    float sum = 0.0;
+    for ( int i = 0; i < 4; i ++ ) {
+      eyeSpin = 0.05 * float( i );
+      sum += getShadow( map, size, intensity, bias, radius * ( 0.55 + 0.35 * float( i ) ), at );
+    }
+    return 0.25 * sum;
+  }
+  #define getShadow eyeShadow
+#endif
+`;
+
 function patch(shader) {
   for (const [name, value] of Object.entries(this.userData.eye)) shader.uniforms[name] = { value };
   // The pupil is a number, so keep it live through the shared vector.
@@ -242,13 +266,16 @@ function patch(shader) {
       #endif`);
   shader.fragmentShader = shader.fragmentShader
     .replace('void main() {', fragmentHead + 'void main() {')
+    // The soft edge of a shadow is dithered from pixel to pixel, which shows as
+    // a weave on the white. The eye is small enough for more samples instead.
+    .replace('#include <shadowmap_pars_fragment>', 'float eyeSpin = 0.0;\n' + ShaderChunk.shadowmap_pars_fragment.replaceAll('interleavedGradientNoise( gl_FragCoord.xy )', 'eyeSpin') + smoothShadow)
     .replace('#include <lights_physical_pars_fragment>', '/* eye lighting */')
     .replace('void main() {', lighting + 'void main() {')
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       eyeSurface( normal, isOrthographic ? vec3( 0.0, 0.0, 1.0 ) : normalize( vViewPosition ) );`);
 }
 
-export function eyeMaterial(shape, tone, maps) {
+export function eyeMaterial(shape, tone, maps, { arcus = 0, yellow = 0 } = {}) {
   const material = new MeshPhysicalMaterial({ name: 'Human_eyes', roughness: .06, ior: 1.336 });
   const { eyeA, eyeB } = eyeUniforms(shape);
   material.userData.eye = {
@@ -257,6 +284,7 @@ export function eyeMaterial(shape, tone, maps) {
     eyeTone: tone, eyePigment: pigmentTone(tone),
     eyeTurn: [new Matrix3(), new Matrix3()], eyeSpan: [new Vector2(-1, 2), new Vector2(-1, 2)],
     eyeLids: Array.from({ length: COLUMNS }, () => new Vector4(1, -1, 1, -1)),
+    eyeAge: new Vector2(arcus, yellow),
     eyeRim: new Vector4(.0028, .0010, shape.irisAngle, .034),
   };
   material.userData.pupil = { value: .45 };

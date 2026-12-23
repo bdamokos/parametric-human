@@ -34,20 +34,29 @@ test('nobody in a small group is dressed like another', () => {
   }
 });
 
-const luminance = color => [1, 3, 5].reduce((sum, i) => sum + parseInt(color.slice(i, i + 2), 16), 0);
+const options = { skip: !folder && 'Set HUMAN_BASES to a folder with the adult bases' };
 
-test('a beard turns grey before the hair on the head, and the brows after it', () => {
-  const looks = samplePeople({ count: 200, sex: 'male', age: [48, 60], seed: 4 }).map(person => appearanceOf(person)).filter(look => look.hair && look.facialHair);
-  const [beard, hair, brows] = ['facialHair', 'hair', 'brows'].map(part => looks.reduce((sum, look) => sum + luminance(look[part].color), 0) / looks.length);
-  assert.ok(beard > hair + 30 && hair > brows + 30, [beard, hair, brows].map(Math.round).join());
+test('a beard turns white before the head, and the brows after it', options, async () => {
+  const base = await loadHuman(join(folder, 'male_base.glb'));
+  // Share of the hairs that are light, on somebody whose hair was black.
+  const white = ({ material, geometry: { attributes: { color } } }) => Array.from({ length: color.count }, (_, i) => material.color.r * color.getX(i) > .15).filter(Boolean).length / color.count;
+  for (const age of [25, 58, 70]) {
+    const human = assembleHuman(base, { level: 'preview', age, hair: { id: 'short', color: '#222222' }, facialHair: 'trim', brows: { color: '#222222' } }), { grey } = human.years;
+    const [beard, brows] = [/facial_hair/, /brow_fibres/].map(name => white(human.lod[0].find(mesh => name.test(mesh.name))));
+    if (age === 25) assert.equal(beard + brows + grey, 0);
+    else assert.ok(beard > grey + .1 && brows < grey - .02 && brows > .02, `at ${age}: beard ${beard}, head ${grey}, brows ${brows}`);
+    human.dispose();
+  }
 });
 
-test('brows take their colour and fullness from the recipe', { skip: !folder && 'Set HUMAN_BASES to a folder with the adult bases' }, async () => {
+test('brows take their colour and fullness from the recipe', options, async () => {
   const base = await loadHuman(join(folder, 'male_base.glb')), hairs = [];
   for (const density of [.5, 1, 1.5]) {
     const human = assembleHuman(base, { level: 'preview', hair: { id: 'short', color: '#222222' }, brows: { color: '#a07040', density } });
     const [fibres, card] = [/brow_fibres/, /^LOD0_brows$/].map(name => human.lod[0].find(mesh => name.test(mesh.name)));
-    for (const mesh of [fibres, card]) assert.equal(mesh.material.color.getHexString(), 'a07040', mesh.name);
+    const shader = { uniforms: {}, fragmentShader: '' };
+    card.material.onBeforeCompile(shader);
+    for (const color of [fibres.material.color, shader.uniforms.browTint.value]) assert.equal(color.getHexString(), 'a07040');
     hairs.push(fibres.geometry.index.count);
     human.dispose();
   }

@@ -39,7 +39,7 @@ test('everyone sampled is a little uneven, no two alike', () => {
   assert.ok(share < .15, 'shoulders more than 2 cm apart: ' + share);
 });
 
-test('one shoulder hangs lower with its arm, the head tilts and hair parts on the other side', { skip: !process.env.HUMAN_BASES }, async () => {
+test('one shoulder hangs lower with its arm, the head tilts and hair parts on the other side', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
   const base = await loadHuman(process.env.HUMAN_BASES + '/male_base.glb');
   const even = assembleHuman(base, { hair: 'side_part' });
   const human = assembleHuman(base, { hair: { id: 'side_part', mirror: true }, asymmetry: { seed: 3, face: 1, shoulders: .8, head: -1, smile: 1 } });
@@ -64,8 +64,9 @@ test('one shoulder hangs lower with its arm, the head tilts and hair parts on th
     }
     return [sum / position.count, side / position.count];
   };
-  const [a, b] = [outward(even), outward(human)];
-  assert.ok(Math.abs(a[0] - b[0]) < .02 && Math.abs(a[1] + b[1]) < 1e-5, JSON.stringify([a, b]));
+  const [a, b] = [outward(even), outward(assembleHuman(base, { hair: { id: 'side_part', mirror: true } }))];
+  assert.ok(Math.abs(a[0] - b[0]) < .003 && Math.abs(a[1] + b[1]) < 1e-5, JSON.stringify([a, b]));
+  assert.ok(outward(human)[1] * a[1] < 0);
 
   // The smile pulls to the left and never on a closed or speaking mouth.
   const weight = name => human.lod[0][0].morphTargetInfluences[human.lod[0][0].morphTargetDictionary[name]];

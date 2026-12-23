@@ -431,7 +431,6 @@ export default {
       "muscle_lower",
       "body_fat_soft",
       "abdomen_tone",
-      "adult_age",
       "shoulder_width"
     ],
     "signed": [
@@ -495,7 +494,6 @@ export default {
         "muscle_lower",
         "body_fat_soft",
         "abdomen_tone",
-        "adult_age",
         "shoulder_width"
       ],
       "variants": {
@@ -515,7 +513,9 @@ export default {
             "lowerarm": 0.2658,
             "hand": 0.1876,
             "cheekWidth": 0.137,
-            "jawWidth": 0.1105
+            "jawWidth": 0.1105,
+            "headBreadth": 0.148,
+            "headLength": 0.19
           },
           "features": {
             "chin/chin-height-decr": 0.4,
@@ -542,7 +542,6 @@ export default {
         "muscle_lower",
         "body_fat_soft",
         "abdomen_tone",
-        "adult_age",
         "shoulder_width"
       ],
       "variants": {
@@ -562,7 +561,9 @@ export default {
             "lowerarm": 0.2695,
             "hand": 0.1889,
             "cheekWidth": 0.1435,
-            "jawWidth": 0.12
+            "jawWidth": 0.12,
+            "headBreadth": 0.155,
+            "headLength": 0.1995
           },
           "features": {
             "mouth/mouth-angles-up": 0.35,
@@ -754,11 +755,12 @@ export default {
     "accessories",
     "build",
     "age",
+    "ageing",
     "stature",
     "nails",
-    "skin",
     "proportions",
     "face",
+    "skin",
     "asymmetry"
   ],
   "poseEntry": [
@@ -783,6 +785,8 @@ export default {
       "createPoseBridge",
       "groundPose",
       "hairStrands",
+      "ageAmounts",
+      "ageingTraits",
       "supportHeights",
       "restingHeight",
       "rebind",
@@ -964,6 +968,10 @@ export default {
       "PHONE_MODELS",
       "createPhone"
     ],
+    "./solvers/blood-flow": [
+      "sampleBloodFlow",
+      "stepBloodFlow"
+    ],
     "./solvers/sit-to-stand": [
       "planSitToStand",
       "evaluateSitToStandPose"
@@ -1119,10 +1127,6 @@ export default {
       "planHandInHand",
       "evaluateHandInHand"
     ],
-    "./solvers/blood-flow": [
-      "sampleBloodFlow",
-      "stepBloodFlow"
-    ],
     "./solvers/speech": [
       "planSpeech",
       "sampleViseme",
@@ -1175,17 +1179,6 @@ export default {
         "weight": 0.47,
         "muscle_upper": 0.36,
         "curvy": -0.48
-      }
-    },
-    "age": {
-      "young_adult": {
-        "adult_age": 0
-      },
-      "middle_age": {
-        "adult_age": 0.5
-      },
-      "older_adult": {
-        "adult_age": 1
       }
     },
     "stature": {
@@ -1343,6 +1336,26 @@ export default {
       }
     }
   },
+  "ageing": {
+    "age": [
+      18,
+      95
+    ],
+    "range": [
+      -1,
+      1
+    ],
+    "traits": [
+      "volume",
+      "sag",
+      "lines",
+      "sun",
+      "grey",
+      "thinning",
+      "stoop",
+      "hands"
+    ]
+  },
   "face": {
     "range": [
       -1,
@@ -1369,7 +1382,9 @@ export default {
       "brow_height",
       "brow_tilt",
       "eye_distance",
-      "eye_tilt"
+      "eye_tilt",
+      "skull_width",
+      "skull_length"
     ]
   },
   "asymmetry": {

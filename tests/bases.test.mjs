@@ -6,6 +6,7 @@ import test from 'node:test';
 import { BufferGeometry, Float32BufferAttribute, MeshBasicMaterial, Ray, Vector3 } from 'three';
 import { assembleHuman, bindGarment, createHelperDriver, fittedPositions, transferSkin } from 'parametric-human';
 import { parseGLB, verifyAsset } from 'parametric-human/node';
+import { measureHuman } from 'parametric-human/population/bodies';
 import { evaluateLocomotionPose, evaluateSitToStandPose, planFootsteps, planSitToStand, solveHandChain } from 'parametric-human/solvers';
 import { eyeShape } from '../src/optics/anatomy.mjs';
 import { sight } from './support/sight.mjs';
@@ -71,6 +72,9 @@ const survey = {
 // Distance between the pupils in the same survey, in metres.
 const pupils = { female: [.0602, .0032], male: [.0633, .0031] };
 
+// Length and breadth of the head in the same survey, in metres.
+const heads = { female: { headLength: [.1888, .0066], headBreadth: [.1471, .0047] }, male: { headLength: [.1999, .0067], headBreadth: [.154, .0053] } };
+
 // The same shares, measured on a figure. The hand ends at the skin of the fingertip.
 function proportions(human) {
   const { bones } = human, [body] = bodies(human), gap = (a, b) => at(bones[a]).distanceTo(at(bones[b]));
@@ -121,7 +125,7 @@ for (const file of files) {
     assert.ok(Math.abs(high - meta.nativeHeight) < .015, 'height ' + high);
   });
 
-  test(file + ' has the proportions of a measured adult', { skip: !survey[meta.family] }, () => {
+  test(file + ' has the proportions of a measured adult', { skip: !survey[meta.family] && 'no survey for ' + meta.family }, () => {
     for (const [name, share] of Object.entries(proportions(figure()))) {
       const [mean, deviation] = survey[meta.family][name], z = (share - mean) / deviation;
       // 95% of adults lie within two standard deviations.
@@ -129,6 +133,14 @@ for (const file of files) {
     }
     const { l, r } = meta.eyes, [mean, deviation] = pupils[meta.family], apart = Math.abs(l[0] - r[0]);
     assert.ok(Math.abs(apart - mean) < deviation, `the pupils are ${1e3 * apart} mm apart`);
+    // A slim face has a skull behind it that is only half as much narrower.
+    for (const [face_narrow, most] of [[0, 1], [.8, 2]]) {
+      const human = figure({ morphs: { face_narrow }, level: 'crowd' }), head = measureHuman(human);
+      for (const [name, [average, spread]] of Object.entries(heads[meta.family])) {
+        assert.ok(Math.abs(head[name] - average) < most * spread, `${name} is ${(1e3 * head[name]).toFixed(1)} mm with face_narrow ${face_narrow}`);
+      }
+      human.dispose();
+    }
   });
 
   test(file + ' rejects tampering', () => {
