@@ -18,8 +18,8 @@ const OWN = ['nose_tilt', 'lips', 'brow_height', 'eye_tilt'], UNEVEN = ['nose_si
 // two bases have. Set so that sampled people have the face length, jaw, nose
 // and mouth widths of the NIOSH survey.
 const SEX = {
-  female: { nose_length: -.4, nose_width: -.1, nose_projection: -.3, lips: .4, jaw_width: .1, chin_width: -.25, mouth_width: .45, eye_distance: .45, brow_height: .45, brow_ridge: -.6 },
-  male: { nose_width: .1, jaw_width: -.25, chin_width: .25, chin_height: .4, cheekbones: .35, mouth_width: .5, brow_height: -.2, brow_ridge: .35 },
+  female: { nose_length: -.4, nose_width: -.1, nose_projection: -.3, lips: .4, jaw_width: -.1, chin_width: -.25, mouth_width: .45, eye_distance: .45, brow_height: .45, brow_ridge: -.6 },
+  male: { nose_width: .1, jaw_width: -.75, chin_width: .25, chin_height: .4, cheekbones: .35, mouth_width: .5, brow_height: -.2, brow_ridge: .35 },
 };
 // One standard deviation in units of a trait.
 const SPREAD = { lips: .65, mouth_width: .4, usual: .5 };
@@ -43,7 +43,7 @@ export function faceOf(sex, age, random, bmi = 25) {
   }
   for (const name of UNEVEN) set(name, .4 * normal());
   const [mean, slope, spread] = NARROW[sex];
-  return { morphs: { face_narrow: +Math.min(Math.max(mean + slope * (bmi - 25) + spread * normal(), 0), 1).toFixed(2), face_soft: +Math.min(Math.max(.022 * (bmi - 25), 0), .5).toFixed(2) }, face };
+  return { morphs: { face_narrow: +Math.min(Math.max(mean + slope * (bmi - 25) + spread * normal(), 0), 1).toFixed(2), face_soft: +Math.min(Math.max(.03 * (bmi - 25), 0), .5).toFixed(2) }, face };
 }
 
 // Faces grow more uneven with age, and men's a little more than women's

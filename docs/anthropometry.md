@@ -205,7 +205,7 @@ definePopulation({ ...countries.BEL, look: { tones: [4, 4, 2, 1, 1], fair: .5 } 
 
 The shares are our own rough estimates for thirteen parts of the world, so that a group looks at home where it is set. Every population is mixed. They say nothing about any person and are no basis for research. Set your own when you know the group.
 
-Faces differ from person to person and do not depend on colouring or population. `face` in a recipe holds up to 21 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. The traits:
+Faces differ from person to person and do not depend on colouring or population. `face` in a recipe holds up to 21 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. The traits:
 
 | Part | Traits |
 | --- | --- |
@@ -250,6 +250,7 @@ The two halves of a sampled face lie about 0.5 mm apart on average when one is m
 | Stature by birth cohort, country and sex | NCD Risk Factor Collaboration, [eLife 5:e13410](https://doi.org/10.7554/eLife.13410) (2016) | 1,472 measured studies | CC BY 4.0 |
 | Body mass index by age, country and sex, 2024 | NCD Risk Factor Collaboration, Nature 653:510–518 (2026) | Measured studies worldwide | CC BY 4.0 |
 | Length and width of the face, jaw, nose and mouth, distance between the pupils | [NIOSH survey of respirator users](https://nap.nationalacademies.org/resource/11815/Anthrotech_report.pdf), 2003 | 1,453 women and 2,544 men in the United States | Published tables of a US government survey |
+| Width of the jaw and girth of the neck, and how they change with sex, weight, stature and age | [Zhuang et al. 2010](https://stacks.cdc.gov/view/cdc/187926), from the same survey | As above | Published table of a US government survey |
 | Ages within a population | [UN World Population Prospects 2024](https://population.un.org/wpp/) | | CC BY 3.0 IGO, stated in the data files |
 | Sitting height, shoulder breadth and upper arm, and how they change with age | [NHANES III](https://wwwn.cdc.gov/nchs/nhanes/nhanes3/), 1988–1994 | US civilians, 20 to 90 | Public use, statistics only |
 | Waist and hips, and how they change with age | [NHANES](https://wwwn.cdc.gov/nchs/nhanes/) 2017–March 2020 and 2021–2023 | US civilians, 20 to 80 and over | Public use, statistics only |
