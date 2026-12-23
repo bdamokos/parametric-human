@@ -16,7 +16,7 @@ import { syntheticHuman } from './support/synthetic.mjs';
 const covered = new Set();
 const {
   createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateLocomotionPose,
-  evaluateSitToStandPose, planFacialExpression, planFootsteps, planGazeShifts, planSitToStand, sampleBreathing, sampleEyeLife,
+  evaluateSitToStandPose, planConversation, planFacialExpression, planFootsteps, planGazeShifts, planSitToStand, sampleBreathing, sampleConversation, sampleEyeLife,
   sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePupil, sampleStance,
 } = new Proxy(solvers, { get: (all, name) => (covered.add(name), all[name]) });
 
@@ -101,6 +101,24 @@ test('breath, sway and tremor are continuous', () => {
   smooth('stance', t => sampleStance(t, { seed: 2, restlessness: 8 }), { to: 30, fastest: 5 });
   smooth('tremor', t => sampleHandTremor(t, { load: 2 }), { to: 5, fastest: .5 });
   smooth('noise', t => { const { value, velocity } = sampleMotorNoise(t, { seed: 1 }); return { value, velocity }; }, { to: 10 });
+});
+
+test('conversation passes the floor without a jump in the head, torso or balance', () => {
+  const plan = planConversation({
+    seed: 33, participants: [{ id: 'a', mark: { x: -.6, z: 0 } }, { id: 'b', mark: { x: .6, z: 0 } }],
+    turns: [{ speaker: 'a', at: .75, reactions: { b: 'disagree' }, words: [
+      { word: 'That', start: 0, end: .33, stress: .8 },
+      { word: 'one.', start: .35, end: .67, stress: 1 },
+      { word: 'There.', start: .99, end: 1.32, stress: 1 },
+    ] }, { speaker: 'b', at: 3.17, words: [{ word: 'Okay.', start: 0, end: .44, stress: 1 }] }],
+  });
+  for (const id of ['a', 'b']) smooth('conversation ' + id, t => {
+    const { head, trunk, balance, brows, breath, gesture } = sampleConversation(plan, id, t);
+    return {
+      head: Object.values(head), torso: Object.values(trunk), shift: [balance.x, balance.z],
+      brows: Object.values(brows), breath, reach: gesture?.active ?? 0, stroke: (gesture?.active ?? 0) * (gesture?.extension ?? 0),
+    };
+  }, { to: plan.to + .2, fastest: { head: 300, torso: 75, shift: .3, brows: 40, breath: 12, reach: 30, stroke: 30 } });
 });
 
 test('every solver that samples time is in this file', () => {
