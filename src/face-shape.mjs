@@ -4,9 +4,9 @@
 // one more identity target. The eyeballs keep their size and stay in their lids,
 // and the row of teeth is as wide as its mouth.
 import { Float32BufferAttribute, MathUtils, Vector3 } from 'three';
-import { unevenFace } from './asymmetry.mjs';
+import { sides, unevenFace } from './asymmetry.mjs';
 import { contract } from './contract.mjs';
-import { featureFields, shapeBrows } from './face-features.mjs';
+import { amounts, featureFields, hump, shapeBrows } from './face-features.mjs';
 import { addIdentity } from './geometry.mjs';
 import { finite } from './math.mjs';
 import { chartAt } from './mouth/lips.mjs';
@@ -71,18 +71,18 @@ function featuresOf({ mesh, points, chart, landmark }, meta, eye) {
 // The displacement of a point, and of a point on the eyeball, in metres.
 export function fields(value, uneven, marks, eye) {
   const { tip, base, root, lower, parting, chin } = marks, features = featureFields(value, marks, eye), more = [0, 0, 0];
-  const v = name => value[name] ?? 0, u = name => uneven?.[name] ?? 0;
+  const v = amounts(value), u = amounts(uneven, sides);
   const bell = (d, size) => Math.exp(-.5 * (d / size) ** 2);
   // Largest at `at`, and none on the midline.
   const aside = (x, at) => x / at * Math.exp(.5 * (1 - (x / at) ** 2));
-  const near = ([a, b, c], x, y, z, cy, cz, cx = 0) => bell((x - cx) * 1000, a) * bell((y - cy) * 1000, b) * bell((z - cz) * 1000, c);
+  const near = (size, x, y, z, cy, cz, cx = 0) => hump((x - cx) * 1000 / size[0], (y - cy) * 1000 / size[1], (z - cz) * 1000 / size[2]);
   const around = (x, y, z) => 1 - MathUtils.smoothstep(Math.hypot(Math.abs(x) - eye.x, y - eye.y, z - eye.z), .017, .032);
-  const globe = x => Math.sign(x) * 2.4 * mm * v('eye_distance');
+  const globe = x => Math.sign(x) * 2.4 * mm * v.eye_distance;
   // A narrow mouth has a narrow row of teeth behind it. It narrows less than a
   // wide one widens, as the teeth need their room in a smile.
-  const broad = (v('mouth_width') < 0 ? 2.4 : 4.2) * v('mouth_width');
+  const broad = (v.mouth_width < 0 ? 2.4 : 4.2) * v.mouth_width;
   // Eyes sit level only on average. The lids go with their eyeball.
-  const level = x => Math.sign(x) * mm * u('eye');
+  const level = x => Math.sign(x) * mm * u.eye;
   const arch = (x, z) => mm * broad * aside(x, .025) * bell((z - parting[2]) * 1000 + 4, 18);
   const sunk = mm * (features?.sunk ?? 0), jut = mm * (features?.jut ?? 0);
   return { globe, level, sunk, jut, arch, move(x, y, z, out) {
@@ -90,67 +90,67 @@ export function fields(value, uneven, marks, eye) {
     const side = Math.sign(x), wide = Math.abs(x), toward = x / Math.hypot(x, .004), off = Math.hypot(x, .008);
     let dx = 0, dy = 0, dz = 0, k;
 
-    dx += 3.1 * v('nose_width') * aside(x, .017) * near([1e3, 9, 17], 0, y, z, base[1] + .006, tip[2] - .014);
+    dx += 3.1 * v.nose_width * aside(x, .017) * near([1e3, 9, 17], 0, y, z, base[1] + .006, tip[2] - .014);
     k = near([15, 12, 18], x, y, z, base[1] + .005, tip[2] - .008);
-    dy -= 4.4 * v('nose_length') * k;
-    dx += 1.3 * v('nose_side') * k;
-    dz += 3.6 * v('nose_bridge') * near([7.5, 10, 20], x, y, z, (tip[1] + root[1]) / 2 + .004, (tip[2] + root[2]) / 2);
+    dy -= 4.4 * v.nose_length * k;
+    dx += 1.3 * v.nose_side * k;
+    dz += 3.6 * v.nose_bridge * near([7.5, 10, 20], x, y, z, (tip[1] + root[1]) / 2 + .004, (tip[2] + root[2]) / 2);
     k = near([12, 9, 15], x, y, z, tip[1], tip[2]);
-    dz += 3.6 * v('nose_projection') * k;
-    dy += 2.6 * v('nose_tilt') * k;
+    dz += 3.6 * v.nose_projection * k;
+    dy += 2.6 * v.nose_tilt * k;
 
-    dx += 6.5 * v('jaw_width') * aside(x, .05) * near([1e3, 17, 34], 0, y, z, parting[1] - .012, tip[2] - .085);
-    dx += 3.8 * v('chin_width') * aside(x, .019) * near([1e3, 11, 24], 0, y, z, chin[1] + .01, lower[2] - .008);
+    dx += 6.5 * v.jaw_width * aside(x, .05) * near([1e3, 17, 34], 0, y, z, parting[1] - .012, tip[2] - .085);
+    dx += 3.8 * v.chin_width * aside(x, .019) * near([1e3, 11, 24], 0, y, z, chin[1] + .01, lower[2] - .008);
     k = near([32, 14, 34], x, y, z, chin[1] + .002, lower[2] - .015);
-    dy -= 9 * v('chin_height') * k;
-    dx += 2 * v('chin_side') * k;
+    dy -= 9 * v.chin_height * k;
+    dx += 2 * v.chin_side * k;
     // The fold under the lower lip stays in front of the gums.
-    dz += 5 * v('chin_projection') * near([21, 12, 28], x, y, z, chin[1] + .012, lower[2] - .008) * MathUtils.smoothstep(parting[1] - y, .010, .030);
+    dz += 5 * v.chin_projection * near([21, 12, 28], x, y, z, chin[1] + .012, lower[2] - .008) * MathUtils.smoothstep(parting[1] - y, .010, .030);
 
     k = near([17, 12, 30], wide, y, z, eye.y - .029, eye.z - .012, .05);
-    dx += 3.6 * v('cheekbones') * k * toward;
-    dz += 2 * v('cheekbones') * k;
+    dx += 3.6 * v.cheekbones * k * toward;
+    dz += 2 * v.cheekbones * k;
     // Cheeks fill or hollow beside the mouth. Its corners stay on the teeth, and
     // a hollow stays off the molars, which a smile pulls it against.
-    k = near([14, 14, 26], wide, y, z, parting[1] + .010, parting[2] - .026, .042) * MathUtils.smoothstep(wide, v('cheeks') < 0 ? .030 : .024, .042);
-    dx += 3.6 * v('cheeks') * k * side;
-    dz += 2.4 * v('cheeks') * k;
+    k = near([14, 14, 26], wide, y, z, parting[1] + .010, parting[2] - .026, .042) * MathUtils.smoothstep(wide, v.cheeks < 0 ? .030 : .024, .042);
+    dx += 3.6 * v.cheeks * k * side;
+    dz += 2.4 * v.cheeks * k;
 
     k = near([19, 9, 11], x, y, z, parting[1], parting[2] + .004);
-    dy += (v('lips') < 0 ? 480 : 300) * (y - parting[1]) * v('lips') * k;
+    dy += (v.lips < 0 ? 480 : 300) * (y - parting[1]) * v.lips * k;
     // Thin lips lie flat on the teeth, they don't sink into them.
-    dz += (v('lips') < 0 ? .4 : 1.5) * v('lips') * k;
+    dz += (v.lips < 0 ? .4 : 1.5) * v.lips * k;
     k = near([1e3, 9, 18], 0, y, z, parting[1], parting[2] - .004);
     dx += broad * aside(x, .025) * k;
-    dy += .9 * v('mouth_tilt') * aside(x, .025) * k;
+    dy += .9 * v.mouth_tilt * aside(x, .025) * k;
 
     k = near([24, 6.5, 28], off, y, z, eye.y + .021, eye.z + .01, .026);
-    dz += 2.4 * v('brow_ridge') * k;
-    dy += (2.8 * v('brow_height') + 1.1 * v('brow_tilt') * toward) * k;
+    dz += 2.4 * v.brow_ridge * k;
+    dy += (2.8 * v.brow_height + 1.1 * v.brow_tilt * toward) * k;
 
-    const [broader, longer] = vault(v('skull_width'), v('skull_length'), x * 1000, (y - eye.y) * 1000, (z - eye.z) * 1000);
+    const [broader, longer] = vault(v.skull_width, v.skull_length, x * 1000, (y - eye.y) * 1000, (z - eye.z) * 1000);
     dx += broader;
     dz += longer;
 
     // What only one side has. The jaw tilts below the mouth, so the teeth stay straight.
     if (uneven) {
       k = near([13, 20, 26], wide, y, z, eye.y - .025, eye.z - .1, .078);
-      dy += toward * u('ear') * k;
-      dx += u('flare') * k;
-      dx += u('nostril') * near([5, 6, 12], wide, y, z, base[1] + .006, tip[2] - .014, .015);
-      dy += toward * u('wing') * near([7, 7, 14], wide, y, z, base[1] + .005, tip[2] - .012, .014);
+      dy += toward * u.ear * k;
+      dx += u.flare * k;
+      dx += u.nostril * near([5, 6, 12], wide, y, z, base[1] + .006, tip[2] - .014, .015);
+      dy += toward * u.wing * near([7, 7, 14], wide, y, z, base[1] + .005, tip[2] - .012, .014);
       k = near([18, 16, 30], wide, y, z, eye.y - .034, eye.z - .018, .05);
-      dx += .8 * u('cheek') * k;
+      dx += .8 * u.cheek * k;
       // One half of the face sits a little behind the other.
-      dz += u('front') * aside(x, .045) * near([1e3, 34, 34], 0, y, z, eye.y - .04, eye.z - .01) * (1 - .8 * around(x, y, z));
-      dx += u('jaw') * near([26, 20, 40], wide, y, z, parting[1] - .022, eye.z - .045, .055);
-      dy += u('cant') * aside(x, .035) * bell((z - parting[2]) * 1000 + 20, 40) * MathUtils.smoothstep(parting[1] - y, .012, .032) * (1 - MathUtils.smoothstep(parting[1] - y, .055, .09));
-      dy += toward * u('brow') * near([24, 6.5, 28], off, y, z, eye.y + .021, eye.z + .01, .026);
-      dy += toward * u('fold') * near([13, 3.5, 14], wide, y, z, eye.y + .012, eye.z + .006, eye.x);
+      dz += u.front * aside(x, .045) * near([1e3, 34, 34], 0, y, z, eye.y - .04, eye.z - .01) * (1 - .8 * around(x, y, z));
+      dx += u.jaw * near([26, 20, 40], wide, y, z, parting[1] - .022, eye.z - .045, .055);
+      dy += u.cant * aside(x, .035) * bell((z - parting[2]) * 1000 + 20, 40) * MathUtils.smoothstep(parting[1] - y, .012, .032) * (1 - MathUtils.smoothstep(parting[1] - y, .055, .09));
+      dy += toward * u.brow * near([24, 6.5, 28], off, y, z, eye.y + .021, eye.z + .01, .026);
+      dy += toward * u.fold * near([13, 3.5, 14], wide, y, z, eye.y + .012, eye.z + .006, eye.x);
     }
 
     // The eye moves as one piece, and its lids turn about the eyeball.
-    const e = around(x, y, z), turn = side * 4 * rad * v('eye_tilt') * e, a = x - side * eye.x, b = y - eye.y;
+    const e = around(x, y, z), turn = side * 4 * rad * v.eye_tilt * e, a = x - side * eye.x, b = y - eye.y;
     dx = dx * mm + globe(x) * e - turn * b;
     dy = dy * mm + level(x) * e + turn * a;
     if (!features) return out.set(dx, dy, dz * mm);
