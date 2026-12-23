@@ -19,15 +19,20 @@ export function markRates({ sex, age, tone }) {
   const woman = sex === 'female', out = {};
   for (const [name, [share, factor]] of Object.entries(CONDITIONS)) out[name] = share[band(age)] * (woman ? factor : 2 - factor) * (name === 'rosacea' && tone > 2 ? .53 : 1);
   return Object.assign(out, {
-    // 20 % of fair people under 35 and 90 % over 60. In Indonesia 30 % at every age (Du et al. 2022, Skin Res Technol 28:719).
+    // Reviews give 20 % of fair people under 35 and 90 % over 60, without a
+    // survey behind it. In Indonesia 30 % at every age (Du et al. 2022, Skin Res Technol 28:719).
     age_spots: tone > 2 ? .3 : .2 + .7 * min(1, max(0, (age - 35) / 25)),
-    stretch_marks: woman ? .35 : .11,
+    // No survey counts both sexes. Reviews find them in 43 to 88 % after a
+    // pregnancy and 2.5 times as often in women, so this is an estimate.
+    stretch_marks: woman ? .35 : .14,
     // Of 11,100 adults in five countries 48.5 % had a scar (Amici et al. 2022, J Eur Acad Dermatol Venereol 36:e799).
     scar: .485,
-    // Excessive scarring among 0.4 % of white, 1.1 % of Asian and 2.4 % of Black patients in the UK.
+    // Keloids and raised scars on 0.4 % of white, 1.1 % of Asian and 2.4 % of
+    // Black people in the UK Biobank (Ung et al. 2023, JAMA Dermatol 159:172).
     keloid: tone > 4 ? .024 : tone > 2 ? .011 : .004,
     // Burwell et al. 1982 (Arch Dis Child 57:631) found one spot on 20 % of schoolchildren.
     cafe_au_lait: tone > 4 ? .27 : .2,
+    // 3 to 5 in 1,000 newborns, and they stay (StatPearls 2023, Nevus flammeus, NBK563254).
     port_wine_stain: .003,
   });
 }

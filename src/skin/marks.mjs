@@ -47,7 +47,7 @@ const redness = months => exp(-months / 9), paleness = months => smooth(3, 24, m
  * melanin and blood of the person.
  */
 const KINDS = {
-  // Widened capillaries, flat, with a border like a coastline (Higueros et al. 2021, StatPearls: nevus flammeus).
+  // Widened capillaries, flat, with a border like a coastline (StatPearls 2023, Nevus flammeus, NBK563254).
   port_wine_stain: { size: 60, at: ['cheek_l', 'cheek_r', 'temple_l', 'neck_r', 'forearm_l', 'shoulder_r'], make: ({ size, strength, seed, skin }) => ({
     reach: .85 * size,
     paint(x, y, out) {
