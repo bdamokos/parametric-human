@@ -24,7 +24,7 @@ const share = .5;
 // The armpit is full of folded cloth, pinched harder than the open sides.
 // More give there lets sleeves and flanks cross in deep bends.
 // Bare hands touch lightly and keep more air than a sleeve.
-const contact = { stiffness: 1100, onset: .016, gap: -.007, fold: .005, pinch: 3, palm: .010 };
+const contact = { stiffness: 1100, onset: .016, gap: -.007, fold: .011, pinch: 3, palm: .010 };
 // Radii of the paraboloids over the worn surface, in height and in depth.
 // A swinging arm is too heavy to dip into every hollow it passes, so the
 // surface is drawn flatter along its path.
