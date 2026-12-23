@@ -4,8 +4,9 @@
 //     --bases <folder>   built bases (default: HUMAN_BASES); `fast` never uses them
 //     --minutes <n>      changed: start nothing that would end later (default 5)
 //     --fresh            forget earlier passes
-//     --shards <n> --via <command>   all: split over n runs of `<command> <folder>`,
-//                        which must call `node scripts/test.mjs run <folder>` on the same commit
+//     --shards <n> --via <command>   all: split over up to n runs of `<command> <folder>`, one for
+//                        every 40 minutes of work, which must call `node scripts/test.mjs run <folder>`
+//                        on the same commit. Exit code 75 says that it could not start.
 //     --jobs <n>         processes at a time; memory may allow fewer
 //     --record           all: update tests/timings.json; fast: choose its tests again
 //     audit              rerun what would be skipped, with every function throwing that
@@ -27,7 +28,7 @@ const bases = mode === 'fast' ? '' : resolve(flags.bases ?? process.env.HUMAN_BA
 const store = process.env.HUMAN_TEST_CACHE ?? join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'parametric-human-tests');
 const code = new Code(root), timings = existsSync(here('tests/timings.json')) ? JSON.parse(readFileSync(here('tests/timings.json'), 'utf8')) : {};
 // Seconds on a free core. From QUICK on, `npm test` leaves a test out; from LONG on, it gets a process of its own.
-const QUICK = .5, EXTRA = 60, LONG = 15;
+const QUICK = .5, EXTRA = 30, LONG = 15, SHARD = 40 * 60;
 // Tests that hold one rule for everything of a kind. `npm test` runs them whatever they take, `changed` starts with their files.
 const RULES = [/^tests\/continuity/, / attach (to|at live)/], isRule = (file, name = '') => RULES.some(rule => rule.test(file + ' › ' + name));
 
@@ -207,11 +208,12 @@ function record(all) {
   save({ ...timings, ...next });
 }
 
-// `npm test` has the tests under QUICK seconds, and of the others those that
+// `npm test` has the tests under QUICK seconds, those under RULES, and of the others those that
 // enter the most new functions for their time, up to EXTRA seconds together.
 function chooseQuick(results) {
   const tests = results.flatMap(({ unit: { file }, tests, each = {} }) => tests.map(({ name, seconds }) => ({ file, name, seconds, enters: (each[name] ?? []).filter(id => id.startsWith('src/')) })));
-  const seen = new Set(tests.filter(test => test.seconds < QUICK).flatMap(test => test.enters)), open = tests.filter(test => test.seconds >= QUICK && !timings[test.file]?.clock.includes(test.name));
+  const always = test => test.seconds < QUICK || isRule(test.file, test.name);
+  const seen = new Set(tests.filter(always).flatMap(test => test.enters)), open = tests.filter(test => !always(test) && !timings[test.file]?.clock.includes(test.name));
   for (const file in timings) delete timings[file].quick;
   for (let left = EXTRA; open.length;) {
     const worth = test => test.seconds > left ? 0 : test.enters.reduce((sum, id) => sum + !seen.has(id), 0) / test.seconds;
@@ -260,13 +262,15 @@ if (mode === 'run') {
   };
   let results, left = [];
   if (mode === 'all' && flags.via) {
-    const shards = Array.from({ length: Number(flags.shards) }, () => ({ units: [], sum: 0 }));
-    for (const unit of todo.filter(unit => !alone(unit)).sort((a, b) => expected(b) - expected(a))) { const s = shards.reduce((a, b) => b.sum < a.sum ? b : a); s.units.push(unit); s.sum += expected(unit) + 2; }
+    const split = todo.filter(unit => !alone(unit)), most = Math.ceil(split.reduce((sum, unit) => sum + expected(unit) + 2, 0) / SHARD);
+    const shards = Array.from({ length: Math.min(Number(flags.shards), most) }, () => ({ units: [], sum: 0 })), refused = [];
+    for (const unit of split.sort((a, b) => expected(b) - expected(a))) { const s = shards.reduce((a, b) => b.sum < a.sum ? b : a); s.units.push(unit); s.sum += expected(unit) + 2; }
     const parts = await Promise.all(shards.filter(s => s.units.length).map(({ units }, i) => new Promise(done => {
       const folder = join(work, 'shard-' + i);
       mkdirSync(folder);
       writeFileSync(join(folder, 'plan.json'), JSON.stringify(units));
-      spawn(flags.via, [folder], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, HUMAN_BASES: bases } }).on('close', () => {
+      spawn(flags.via, [folder], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, HUMAN_BASES: bases } }).on('close', status => {
+        if (status === 75) { refused.push(i); return done([]); }
         const file = join(folder, 'results.gz'), list = existsSync(file) ? JSON.parse(gunzipSync(readFileSync(file))) : [], back = new Set(list.map(item => idOf(item.unit)));
         for (const unit of units) if (!back.has(idOf(unit))) list.push({ unit, seconds: 0, tests: [], failed: [{ name: 'shard ' + i, message: 'brought no result back' }] });
         for (const item of list) { if (item.lasting && !item.failed.length) keep(item.unit, item.pass); print(item, 0); }
@@ -274,6 +278,10 @@ if (mode === 'run') {
         done(list);
       });
     })));
+    if (refused.length) {
+      console.error(`\n${plural(refused.length, 'shard')} of ${parts.length} could not start, so this is no result. What the others passed is kept for the next run.`);
+      process.exit(2);
+    }
     results = [...parts.flat(), ...(await runAll(todo.filter(alone), { tell: print })).results];
   } else ({ results, left } = await runAll(todo, { tell: print, until: mode === 'changed' ? began + Number(flags.minutes) * 60e3 : Infinity }));
 
