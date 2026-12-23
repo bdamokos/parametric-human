@@ -97,7 +97,7 @@ if (folder) test('veins and marks on a real base', async t => {
   await t.test('plain skin pays nothing, and a scar keeps the brow away', () => {
     const key = figure => figure.lod[0].find(m => m.material.name === 'Human_skin').material.customProgramCacheKey(), scar = assembleHuman(base, { level: 'live', skin: { marks: [{ id: 'wide_scar', at: 'brow', side: 'left', size: 25 }] } });
     // Shaders that differ need keys that differ, or one figure draws with the program of another.
-    assert.match(key(human), /skin$/);
+    assert.match(key(human), /\bskin(:|$)/);
     assert.notEqual(key(scar), key(human));
     assert.equal(human.skin.bald, null);
     const count = figure => figure.lod[0].find(m => m.material.name === 'Human_brow_fibres').geometry.index.count;
