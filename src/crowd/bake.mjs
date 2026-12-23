@@ -251,7 +251,7 @@ function derive(human, things, { side, restore }, { levels = crowdLevels, clips 
     return frames.map(frame => { const out = prior(frame.joints, count); frame.miss = fit(frame.target, out); return out; });
   };
   const surface = { index: source.index, position: source.position.map((v, i) => (Number.isNaN(rest[i]) ? v : rest[i])) };
-  const count = own + freeJoints(surface, frames.map(f => f.target), weights, limit, own, solve, leads);
+  const count = own + freeJoints(surface, frames.map(f => f.target), weights, limit, own, solve, leads, { clips: watched.map(([, w]) => w.frames.length) });
   let solved = frames.length ? solve(count) : [];
   for (let pass = 0; pass < 3 && frames.length; pass++) {
     shareAnew(surface, frames.map(f => f.target), solved, weights, limit, count);

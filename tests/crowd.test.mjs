@@ -12,7 +12,7 @@ import { sendAhead } from '../src/crowd/ahead.mjs';
 import { compress, decodeBlocks } from '../src/crowd/atlas.mjs';
 import { openPose } from '../src/crowd/bake.mjs';
 import { liveFace } from '../src/crowd/face.mjs';
-import { follow, shareAnew } from '../src/crowd/motion.mjs';
+import { follow, freeJoints, shareAnew } from '../src/crowd/motion.mjs';
 import { createRays } from '../src/crowd/rays.mjs';
 import { shell } from '../src/crowd/shell.mjs';
 import { simplify } from '../src/crowd/simplify.mjs';
@@ -997,6 +997,17 @@ test('a sheet hung between two joints learns to run evenly from one to the other
     assert.ok(left >= 0 && right >= 0 && none === 0 && Math.abs(left + right - 1) < 1e-5);
     assert.ok(Math.abs(right - left - 5 * position.getX(v)) < .02, `${left} and ${right} at ${position.getX(v)}`);
   }
+});
+
+// Skirts hung centimetres beside those of the full figure while they walked,
+// once a longer clip with moving arms had used up the free joints.
+test('cloth that is off in a short clip gets a joint before what is off less in a long one', () => {
+  const wide = 13, position = Float32Array.from({ length: 3 * wide * wide }, (_, i) => [(Math.floor(i / 3) % wide) * .05, Math.floor(i / 3 / wide) * .05, 0][i % 3]), index = [];
+  for (let a = 0; a < wide * wide - wide; a++) if (a % wide < wide - 1) index.push(a, a + 1, a + wide, a + 1, a + wide + 1, a + wide);
+  const n = wide * wide, moved = (from, by) => position.map((v, i) => (i % 3 === 2 && Math.abs(position[i - 2] - from) < .11 && position[i - 1] < .11 ? by : v)), targets = [...Array(2).fill(moved(.1, .03)), ...Array(40).fill(moved(.5, .015))];
+  const weights = new Float32Array(2 * n).map((_, i) => +(i % 2 === 0)), still = count => targets.map(() => new Float32Array(12 * count).map((_, i) => +(i % 12 % 5 === 0)));
+  assert.equal(freeJoints({ position, index: Uint32Array.from(index) }, targets, weights, 2, 1, still, [], { clips: [2, 40] }), 1);
+  assert.ok(weights[2 * 2 + 1] > .5 && weights[2 * 10 + 1] < .1, `${weights[2 * 2 + 1]} at the hem that walks, ${weights[2 * 10 + 1]} at the other`);
 });
 
 test('a face blinks by the clock of the crowd, and its eyes run ahead of the head', () => {
