@@ -191,9 +191,12 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
 
   const none = [];
   // Tie points of the cut to the net round them, given their normals.
-  function* tie(P, lit, { points, beside, cells, hold, slip, low, side, deep, tight, slope, frame: { normal, first, second } }) {
+  function* tie(P, lit, { points, index, beside, cells, hold, slip, low, side, deep, tight, slope, frame: { normal, first, second } }) {
     const size = hold.length, step = new Int32Array(size).fill(-1), reach = .05, cell = v => floor(v / reach) + 512;
     const apart = new Float64Array(size), found = new Int32Array(size), reached = new Int32Array(size), ring = new Int32Array(size);
+    const faces = beside.map(() => []), wall = new Triangle(), spot = new Vector3(), foot = new Vector3(), best = new Vector3(), flat = new Vector3(), out = new Vector3(), lean = new Vector3();
+    for (let k = 0; k < index.length; k++) faces[index[k]].push(k - k % 3);
+    const load = k => wall.set(...[wall.a, wall.b, wall.c].map((v, j) => v.fromArray(points, 3 * index[k + j])));
     const ids = [], starts = [0], near = [], w = [], place = [], held = [], fade = [], drop = [], band = [], shade = [], inner = [], slips = [];
     for (let i = 0; i < P.length / 3; i++) {
       if (i % 1000 === 999) yield;
@@ -244,6 +247,23 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       let total = 0, h = 0, inside = 0, loose = 0, free = 0;
       for (let k = 0; k < rings; k++) { const n = ring[k], e = (1 - max(0, apart[n] - off * off) / far) ** 2; near.push(3 * n); w.push(e); total += e; h += e * hold[n]; }
       if (h / total > .999) { near.length = w.length = begin; continue; }
+      // A stitch in a crease leans both ways, and what is told by its frame
+      // would stick out where the crease opens. Go by the nearest face there.
+      let bent = 0;
+      for (let k = 0; k < rings; k++) { const n = 3 * ring[k]; bent += w[begin + k] / total * (1 - normal[n] * normal[o] - normal[n + 1] * normal[o + 1] - normal[n + 2] * normal[o + 2]); }
+      const crease = edge ? 0 : smoothstep(bent, .02, .08);
+      let least = Infinity, on = -1;
+      if (crease) {
+        spot.set(x, y, z);
+        out.fromArray(lit, 3 * i);
+        for (let k = 0; k < rings; k++) for (const f of faces[ring[k]]) {
+          load(f);
+          if (wall.getNormal(flat).dot(out) < 0) continue;
+          const d = wall.closestPointToPoint(spot, foot).distanceToSquared(spot);
+          if (d < least) { least = d; on = f; best.copy(foot); }
+        }
+      }
+      const faced = on < 0 ? 0 : crease;
       let lx = 0, ly = 0, lz = 0;
       for (let e = begin; e < w.length; e++) {
         const k = near[e];
@@ -255,7 +275,21 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
         place.push(p, q, dx * normal[k] + dy * normal[k + 1] + dz * normal[k + 2]);
         inside += w[e] * (deep[k / 3] + slope[2 * k / 3] * p + slope[2 * k / 3 + 1] * q);
         const a = lit[3 * i], b = lit[3 * i + 1], c = lit[3 * i + 2];
+        w[e] *= 1 - faced;
         lx += w[e] * (a * first[k] + b * first[k + 1] + c * first[k + 2]); ly += w[e] * (a * second[k] + b * second[k + 1] + c * second[k + 2]); lz += w[e] * (a * normal[k] + b * normal[k + 1] + c * normal[k + 2]);
+      }
+      if (faced) {
+        load(on);
+        wall.getBarycoord(best, foot);
+        // The normal of the cut leans as the crease did, so take that of the net.
+        const away = spot.sub(best).dot(wall.getNormal(flat)), plain = faced * smoothstep(out.dot(flat), .1, .5);
+        lean.copy(out).multiplyScalar(1 - plain);
+        lz += plain;
+        [foot.x, foot.y, foot.z].forEach((share, j) => {
+          const k = 3 * index[on + j], s = faced * share, a = lean.x, b = lean.y, c = lean.z;
+          near.push(k); w.push(s); place.push(0, 0, away);
+          lx += s * (a * first[k] + b * first[k + 1] + c * first[k + 2]); ly += s * (a * second[k] + b * second[k + 1] + c * second[k + 2]); lz += s * (a * normal[k] + b * normal[k + 1] + c * normal[k + 2]);
+        });
       }
       const long = 1 / (hypot(lx, ly, lz) || 1);
       // What is sewn to the neckline or lies thick on the back, as a hood

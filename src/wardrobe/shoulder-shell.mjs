@@ -288,6 +288,23 @@ export function shoulderShell({ points, index, skin, hold, collar, lift, worn, h
         yield;
       }
     }
+    // The seam under the arm takes most of the pull. Share it with the cloth
+    // round it, which also rounds off its corners.
+    function even(passes) {
+      const tense = new Float64Array(size), mean = new Float64Array(count);
+      for (let e = 0; e < edges; e++) {
+        const a = ends[2 * e], b = ends[2 * e + 1], long = sqrt(((now[b] - now[a]) ** 2 + (now[b + 1] - now[a + 1]) ** 2 + (now[b + 2] - now[a + 2]) ** 2) / limits[9 * e + 1]);
+        const t = smoothstep(long, 1.2, 1.7);
+        for (const n of [a / 3, b / 3]) tense[n] = max(tense[n], t);
+      }
+      for (let ring = 0; ring < 2; ring++) { const last = tense.slice(); for (let n = 0; n < size; n++) for (const m of beside[n]) tense[n] = max(tense[n], .8 * last[m]); }
+      for (let pass = 0; pass < passes; pass++) {
+        mean.fill(0);
+        for (let n = 0; n < size; n++) if (tense[n]) for (const m of beside[n]) for (let a = 0; a < 3; a++) mean[3 * n + a] += now[3 * m + a] / beside[n].length;
+        for (let n = 0; n < size; n++) if (tense[n] && free[n]) for (let a = 0; a < 3; a++) now[3 * n + a] += .5 * tense[n] * (1 - hold[n]) * (mean[3 * n + a] - now[3 * n + a]);
+      }
+      clear(true, false);
+    }
     const kept = [];
     for (let k = 0; k < raise; k++) {
       step(k);
@@ -307,6 +324,7 @@ export function shoulderShell({ points, index, skin, hold, collar, lift, worn, h
         step(raise + k);
         if (k % 6 === 5) yield;
       }
+      even(6);
       if ((yield* clean()) || !kept.length) return { shape: now, part };
     }
   };
