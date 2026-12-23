@@ -12,6 +12,7 @@ import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation }
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
 import { contactSurfaces } from './shared/cloth.mjs';
 import { shoulderGirdle } from './shared/shoulder-girdle.mjs';
+import { createLapRest } from './lap-rest.mjs';
 import { groundPose } from './support-fit.mjs';
 
 const { referenceHeight, referenceHipHeight, trunkShares, headShares, headAim } = contract.pose;
@@ -31,6 +32,7 @@ const blend = (a, b, t) => a.clone().slerp(b, t);
 
 // Joint controls to rotations in the figure's own frame.
 const ball = ({ raise = 0, abduct = 0, twist = 0 } = {}, sign) => chain(rz(abduct * sign), rx(-raise), ry(twist * sign));
+const wristTurn = ({ flex = 0, abduct = 0, twist = 0 } = {}, sign) => chain(rz(abduct * sign), rx(-flex), ry(twist * sign));
 const trunk = ({ lean, twist, side = 0 } = {}) => chain(rx(lean), ry(twist), rz(-side));
 function bodyFrames({ spine, head = {}, neck = {}, ...joints }) {
   const both = key => (head[key] ?? 0) + (neck[key] ?? 0);
@@ -38,7 +40,6 @@ function bodyFrames({ spine, head = {}, neck = {}, ...joints }) {
   const frames = { chest, head: chain(chest, rx(both('pitch')), ry(both('yaw')), rz(-both('tilt'))) };
   for (const [s, sign] of sides) {
     const flex = name => joints[name + '_' + s]?.flex ?? 0;
-    const { flex: bend = 0, abduct = 0, twist = 0 } = joints['wrist_' + s] ?? {};
     const upperarm = chain(chest, ball(joints['shoulder_' + s], sign));
     const lowerarm = chain(upperarm, rx(-flex('elbow')));
     const thigh = ball(joints['hip_' + s], sign);
@@ -46,7 +47,7 @@ function bodyFrames({ spine, head = {}, neck = {}, ...joints }) {
     Object.assign(frames, {
       ['upperarm_' + s]: upperarm,
       ['lowerarm_' + s]: lowerarm,
-      ['hand_' + s]: chain(lowerarm, rz(abduct * sign), rx(-bend), ry(twist * sign)),
+      ['hand_' + s]: chain(lowerarm, wristTurn(joints['wrist_' + s], sign)),
       ['thigh_' + s]: thigh,
       ['calf_' + s]: calf,
       ['foot_' + s]: chain(calf, rx(flex('ankle')), rz(-(joints['ankle_' + s]?.invert ?? 0) * sign)),
@@ -59,10 +60,10 @@ function bodyFrames({ spine, head = {}, neck = {}, ...joints }) {
 // way and turns it with the trunk.
 function hangingArm(chest, s, sign, offset = {}) {
   const plumb = new Quaternion(0, chest.y, 0, chest.w).normalize();
-  const { ['shoulder_' + s]: shoulder = {}, ['elbow_' + s]: elbow = {}, ['wrist_' + s]: wrist = {} } = offset;
+  const { ['shoulder_' + s]: shoulder = {}, ['elbow_' + s]: elbow = {}, ['wrist_' + s]: wrist } = offset;
   const upperarm = chain(blend(chest, plumb, .8), ball(shoulder, sign), turn(Z, sign * hang.abduct), turn(X, hang.back), turn(Y, -sign * hang.roll));
   const lowerarm = chain(upperarm, turn(X, -hang.flex), rx(-(elbow.flex ?? 0)), turn(Y, sign * hang.supinate));
-  const hand = chain(lowerarm, rz((wrist.abduct ?? 0) * sign), rx(-(wrist.flex ?? 0)), ry((wrist.twist ?? 0) * sign), turn(X, hang.wrist), turn(Y, sign * hang.hand));
+  const hand = chain(lowerarm, wristTurn(wrist, sign), turn(X, hang.wrist), turn(Y, sign * hang.hand));
   return { ['upperarm_' + s]: upperarm, ['lowerarm_' + s]: lowerarm, ['hand_' + s]: hand };
 }
 
@@ -101,7 +102,9 @@ export function createPoseBridge(figure, options = {}) {
   const hands = sides.map(([s]) => hangingHand(figure.skeleton, s));
   const girdle = shoulderGirdle(figure.skeleton);
   const armBones = sides.flatMap(([s]) => ['upperarm_', 'upperarm_half_', 'upperarm_twist_01_', 'upperarm_twist_02_', 'lowerarm_', 'hand_'].map(n => bones[n + s])).filter(Boolean);
-  let world = new Quaternion(), hanging = null;
+  const lapBones = Object.entries(bones).filter(([name]) => /^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(name)).map(([, b]) => b);
+  const lap = createLapRest(figure);
+  let world = new Quaternion(), hanging = null, lying = null;
 
   function place(name, frame) {
     const bone = bones[name];
@@ -181,13 +184,15 @@ export function createPoseBridge(figure, options = {}) {
     if (entry.joints?.pelvis) place('pelvis', hips);
 
     // Reserve explicitly controlled limbs for the caller.
-    const standing = contactSurfaces.has(figure.skeleton) && !entry.seat && entry.base !== 'kneel' && entry.base !== 'floor_sit';
-    const joints = { ...entry.joints }, free = { up: Y.clone().applyQuaternion(world), posed: true };
-    for (const [s] of sides) {
+    const dressed = contactSurfaces.has(figure.skeleton), standing = dressed && !entry.seat && entry.base !== 'kneel' && entry.base !== 'floor_sit';
+    const joints = { ...entry.joints }, free = { up: Y.clone().applyQuaternion(world), posed: true }, onLap = {};
+    for (const [s, sign] of sides) {
       const name = s === 'l' ? 'left' : 'right', idle = !joints['shoulder_' + s] && !joints['elbow_' + s] && !joints['wrist_' + s];
       free[name] = standing && idle;
-      // Seated and kneeling arms rest at zero controls, so a beat starts there.
-      if (idle && !standing) Object.assign(joints, entry.armOffset?.[name]);
+      const offset = entry.armOffset?.[name];
+      if (idle && dressed && entry.seat) onLap[name] = offset && { shoulder: ball(offset['shoulder_' + s], sign), elbow: offset['elbow_' + s]?.flex ?? 0, wrist: wristTurn(offset['wrist_' + s], sign) };
+      // Kneeling arms rest at zero controls, so a beat starts there.
+      if (idle && !standing) Object.assign(joints, offset);
     }
     const { chest, head, ...frames } = bodyFrames(joints);
     sides.forEach(([s, sign], i) => {
@@ -211,6 +216,8 @@ export function createPoseBridge(figure, options = {}) {
     for (const [name, frame] of Object.entries(frames)) place(name, frame);
     placeHead(chest, head);
     driveHelpers();
+    lying = Object.keys(onLap).length ? { sides: onLap, arms: lapBones.map(b => b.quaternion.clone()) } : null;
+    if (lying) restOnLap(false);
     hanging = null;
     if (free.left || free.right) {
       hanging = { free, arms: armBones.map(b => b.quaternion.clone()) };
@@ -227,9 +234,22 @@ export function createPoseBridge(figure, options = {}) {
     driveHelpers();
   }
 
+  function restOnLap(worn) {
+    lap.rest(lying.sides, worn);
+    driveHelpers();
+  }
+
   // The clothes drape once the body is posed. Where that moves them, let the
   // arms down again on their final shape.
   function settleArms(drapeClothes) {
+    if (lying) {
+      drapeClothes();
+      lapBones.forEach((b, i) => b.quaternion.copy(lying.arms[i]));
+      root.updateMatrixWorld(true);
+      restOnLap(true);
+      root.updateMatrixWorld(true);
+      return;
+    }
     if (!hanging) return;
     drapeClothes();
     if (sampleClothes(figure.skeleton) < 1e-6) return;
