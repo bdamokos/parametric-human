@@ -3,7 +3,7 @@
 // whole reach, and both arms give way to the body and to each other.
 // World metres, seconds and radians.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
-import { createBodyEnvelope, pressed, thickness } from './body-envelope.mjs';
+import { createBodyEnvelope, pressed, thickness } from '../shared/body-envelope.mjs';
 import { armChain } from './hand-ik.mjs';
 
 const { clamp, smoothstep } = MathUtils;

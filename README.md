@@ -6,7 +6,7 @@ Build, dress and pose adult figures in Three.js. Generate the `female` and `male
 
 [Quickstart](#quickstart) · [API contract](CONTRACT.md) · [Solvers](docs/solvers.md) · [Rendering the gallery](docs/studio.md) · [Licences](#licences)
 
-Both bases share an 86-joint rig, 12 body and face controls, 36 expression targets and 20 attachment sockets. The assembler fits clothes and accessories to each body shape.
+Both bases share a 100-joint rig, 12 body and face controls, 36 expression targets and 20 attachment sockets. The assembler fits clothes and accessories to each body shape.
 
 ## Quickstart
 
@@ -152,6 +152,10 @@ const recipes = people.map(person => fitPerson(bases[person.sex], person, { reci
 
 Nobody is the same on both sides: `asymmetry` gives a figure its own uneven face, a higher shoulder, a tilted head, a crooked smile and a favourite leg.
 
+**[Children](docs/children.md)**, dressed, of about 2, 4, 7, 10 and 13 years, for street scenes and for studies of reach and sightlines. They have bases of their own and are off until you load one.
+
+![Children and adults on a pavement: walking hand in hand, riding in a pushchair, waiting and pressing a button](docs/media/children.webp)
+
 ## Exports
 
 Take a figure and its motion into Blender, a Three.js scene, a USD pipeline or an avatar app: [exports](docs/exports.md) as GLB, VRM 1.0, USDZ and BVH, with walking, sitting down, phone use and gestures baked in.
@@ -203,7 +207,6 @@ human.setPose({ ...frame.pose, pupilSize: .45 });
 ## Limits
 
 - Seated jackets and skirts can still clip or bunch, and stepping multiple garment layers is slow ([#52](https://github.com/bdamokos/parametric-human/issues/52)).
-- Hair can crease on sharp turns or move as a stiff sheet over backpacks, and short-cut hairlines can look abrupt ([#50](https://github.com/bdamokos/parametric-human/issues/50), [#51](https://github.com/bdamokos/parametric-human/issues/51), [#60](https://github.com/bdamokos/parametric-human/issues/60)).
 - Hands can touch clothing during chair transfers ([#63](https://github.com/bdamokos/parametric-human/issues/63), [#68](https://github.com/bdamokos/parametric-human/issues/68)).
 
 ## Extending the library

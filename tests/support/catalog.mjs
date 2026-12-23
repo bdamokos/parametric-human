@@ -128,8 +128,10 @@ export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised'
       const entry = accessoryCatalog.find(item => item.id === id);
       assert.ok(entry?.label && entry.group && entry.family && entry.shot, id + ' needs a catalog entry');
     }
-    const { result: human, work } = workOf(() => assembleHuman(syntheticHuman(), { accessories: picks, hair: 'bob', wardrobe: ['basic_top', 'trousers'], morphs: { height_delta: 1 } }));
-    const allowed = 60 + 40 * picks.length;
+    // Hair and clothes where they meet the part.
+    const near = pattern => picks.some(({ socket }) => pattern.test(socket));
+    const { result: human, work } = workOf(() => assembleHuman(syntheticHuman(), { accessories: picks, hair: near(/head|ear|neck/) ? 'bob' : null, wardrobe: near(/neck|chest|waist|shoulder|wrist/) ? ['basic_top', 'trousers'] : [], morphs: { height_delta: 1 } }));
+    const allowed = (near(/head|ear|neck/) ? 60 : 20) + 40 * picks.length;
     assert.ok(work < allowed * 1e6, `${label} takes ${work / 1e6 | 0} million steps, more than ${allowed}`);
     const meshes = [...new Set(accessoryMeshes(human))];
     for (const { id, socket } of picks) {

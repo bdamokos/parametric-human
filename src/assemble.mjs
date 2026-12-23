@@ -11,7 +11,7 @@ import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
 import { createMouth } from './mouth.mjs';
 import { installOptics } from './optics.mjs';
-import { installNails, seatNails } from './hands/nails.mjs';
+import { installNails, nailEdges, seatNails } from './hands/nails.mjs';
 import { installHandRelief, refineHandRelief } from './hands/relief.mjs';
 import { roundHands } from './hands/round.mjs';
 import { onHand } from './shared/fingertips.mjs';
@@ -27,9 +27,11 @@ import { createSockets } from './sockets.mjs';
 
 const { asset } = contract;
 
-function readAsset(source) {
+function readAsset(source, kind) {
   const scene = source?.scene ?? source, meta = scene?.userData?.[asset.userDataKey];
-  if (!scene?.isObject3D || meta?.kind !== 'body') throw new TypeError('Expected a decoded parametric human base');
+  if (!scene?.isObject3D || meta?.kind !== kind) {
+    throw new TypeError(kind === 'body' ? 'Expected a decoded parametric human base' : 'Expected a decoded base of kind ' + kind);
+  }
   if (meta.schema !== contract.schema) throw new RangeError('Unsupported base schema ' + meta.schema + '. Rebuild with the current builder.');
   return { scene, meta };
 }
@@ -58,8 +60,11 @@ function setWeights(meshes, weights) {
   }
 }
 
-export function assembleHuman(source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
-  const { scene, meta: native } = readAsset(source);
+export const assembleHuman = (source, recipe, options) => assembleFigure('body', source, recipe, options);
+
+// The same assembly for any kind of base. src/children passes its own registry and library.
+export function assembleFigure(kind, source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
+  const { scene, meta: native } = readAsset(source, kind);
   let meta = native;
   resolveTargets(meta, plugins);
   let r = { family: meta.family, variant: meta.variant, heightScale: 1, morphs: {}, ...recipe };
@@ -128,7 +133,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
   if (faced) [meta, identity[FACE]] = [faced, 1];
   const shaped = applyProportions({ root, bones, meshes }, meta, identity, r.proportions, asymmetry, release => cleanup.push(release));
   if (shaped) [meta, identity[PROPORTIONS]] = [shaped, 1];
-  const skeleton = rebind({ root, bones, meshes }, meta.jointOffsets, identity);
+  const joints = meshes[0]?.skeleton, skeleton = rebind({ root, bones, meshes }, meta.jointOffsets, identity);
   cleanup.push(() => skeleton.dispose());
   setWeights(meshes, { ...identity, ...resting });
 
@@ -237,7 +242,10 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       finished = true;
       installed.push(installHandRelief(figure));
       optics.restore();
-      if (reaches(detail, 'body', 'round')) installed.push(refinement = refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(skin) }));
+      // The resting base decides where the skin is divided, so that every
+      // recipe has the same vertices.
+      const base = { geometry: skin.geometry, bindMatrix: skin.bindMatrix, skeleton: joints };
+      if (reaches(detail, 'body', 'round')) installed.push(refinement = refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(base), also: nails.seats && nailEdges(base) }));
       else if (nails.seats) ownPoints(skin, release => cleanup.push(release));
       refineHandRelief(skin.geometry);
       seatNails(skin, nails.seats);
@@ -274,7 +282,9 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       if (shown) show(0);
       try {
         figure.state = pose(entry);
+        figure.entry = entry;
         if (still) {
+          pose.settleArms(() => {});
           for (const hook of installed) if (!clothes.has(hook) && !hook.contact) hook.afterPose?.(figure.state, entry);
           return figure.state;
         }

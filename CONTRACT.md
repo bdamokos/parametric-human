@@ -14,7 +14,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 
 | Subpath | Exports |
 | --- | --- |
-| `parametric-human` | `assembleHuman`, `createPoseBridge`, `groundPose`, `supportHeights`, `restingHeight`, `rebind`, `createHelperDriver`, `createGazeDriver`, `createStudioLights`, `definePlugin`, `fittedPositions`, `transferSkin`, `bindGarment`, `cutGarment`, `hideCovered`, `createLibrary`, `library`, `setWatchTime`, `createFamilyRegistry`, `families`, `contract` |
+| `parametric-human` | `assembleHuman`, `createPoseBridge`, `groundPose`, `supportHeights`, `restingHeight`, `rebind`, `createHelperDriver`, `createGazeDriver`, `createStudioLights`, `definePlugin`, `fittedPositions`, `transferSkin`, `bindGarment`, `cutGarment`, `hideCovered`, `createLibrary`, `library`, `hairStrands`, `setWatchTime`, `createFamilyRegistry`, `families`, `contract` |
 | `parametric-human/solvers` | `solveArmClearance`, `solveGrip`, `gripTarget`, `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry`, `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets`, `solveHandChain`, `solveTwoHandTargets`, `solveFingerGrasp`, `solveWholeBodyReach`, `planFootsteps`, `measureLegLength`, `measureLegs`, `evaluateLocomotionPose`, `planSitToStand`, `evaluateSitToStandPose`, `scapulohumeralRhythm`, `rhythmFromDirection`, `clavicleDelta`, `scapulaDelta`, `BONE_PIN`, `walkDuration`, `plateauSpeed` |
 | `parametric-human/solvers/facial-expression` | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine`, `FACIAL_EMOTIONS`, `FACIAL_EXPRESSION_KEYS` |
 | `parametric-human/solvers/cloth-drape` | `createClothSim`, `extractClothColliders`, `bakeCloth` |
@@ -22,7 +22,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/breathing` | `sampleBreathing`, `stepBreathing`, `breathingRate` |
 | `parametric-human/solvers/motor-variability` | `sampleMotorNoise`, `samplePosturalSway`, `sampleStance`, `sampleHandTremor`, `sampleGait` |
 | `parametric-human/solvers/soft-tissue` | `SOFT_TISSUE_REGIONS`, `sampleSoftTissue`, `compressSoftTissue`, `pressureForIndentation`, `solveSoftTissue`, `createTissueMotion` |
-| `parametric-human/solvers/hair-physics` | `HAIR_STRUCTURES`, `createChainSolver`, `createHairPhysics`, `extractHairColliders`, `extractWornColliders` |
+| `parametric-human/solvers/hair-physics` | `HAIR_STRUCTURES`, `createChainSolver`, `createHairPhysics`, `createHairSurface`, `extractHairColliders`, `extractWornColliders` |
 | `parametric-human/solvers/idle-life` | `createIdleLife` |
 | `parametric-human/solvers/channel-mixer` | `createChannelMixer`, `composeChannels`, `channelMask`, `channelRegion`, `CHANNEL_REGIONS` |
 | `parametric-human/solvers/emotion-timeline` | `createEmotionTimeline` |
@@ -32,6 +32,9 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose` |
 | `parametric-human/solvers/phone-interaction` | `createPhoneInteraction`, `samplePhoneGesture` |
 | `parametric-human/crowd` | `bakePerson`, `packPeople`, `unpackPeople`, `createCrowd`, `walkClip`, `standClip`, `crowdLevels`, `closeLevel`. See [Crowds](docs/crowd.md) |
+| `parametric-human/children` | `assembleChild`, `childOutfits`, `childHair`, `childGait`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `pressButton`, `measureChild`. See [Children](docs/children.md) |
+| `parametric-human/children/sample` | The sampler and the statures without Three.js |
+| `parametric-human/solvers/hand-holding` | `planHandInHand`, `evaluateHandInHand`, `claspHands`. See [Hand in hand](docs/children.md#hand-in-hand) |
 | `parametric-human/population` | `samplePeople`, `typicalPerson`, `percentile`, `percentileOf`, `populations`, `definePopulation`, `DIMENSIONS`, `AIDS`, `aidTables`, `aidShares`. Pure data, no Three.js |
 | `parametric-human/population/countries` | `countries`: 199 populations by ISO code |
 | `parametric-human/population/bodies` | `fitPerson`, `prepareFit`, `measureHuman`, `TOLERANCE`, `appearanceOf`, `sitOnChair` |
@@ -127,7 +130,7 @@ All fields are optional. `setPose` takes a complete pose each frame.
 | `armShare: { left, right }` | Share (0–1) of the arm controls over a free hang |
 | `armOffset: { left, right }` | Shoulder, elbow and wrist controls on top of the free hang, or on top of the arms’ rest when seated, kneeling or on the floor |
 | `joints.wrist_l/r` | `flex`, `abduct`, `twist` |
-| `surfaceY`, `seat` | Align the lowest measured LOD0 surface with `surfaceY`. With `seat: true`, measure the pelvis and thighs within the support footprint. `seatBox` sets a custom footprint. |
+| `surfaceY`, `seat` | Align the lowest measured LOD0 surface with `surfaceY`. With `seat: true`, measure the pelvis and thighs within the support footprint. `seatBox` sets a custom footprint. Free arms rest their hands on the thighs. |
 | `base` | With `fitSupports` enabled, `'kneel'` adjusts knee contact and `'floor_sit'` adjusts heel contact. |
 | `gaze`, `eyes`, `pupilSize` | [Head aim and eye gaze](#head-aim-and-eye-gaze) |
 | `tongue` | [Named places](docs/mouth.md#tongue) with weights from 0 to 1, such as `{ alveolar: 1 }` |
@@ -216,7 +219,7 @@ Read asset metadata from `scene.userData.parametricHuman`.
 
 | Key | Value |
 | --- | --- |
-| `appearance` | `{ quality, resolution, assetIds, albedoReference, hairSample? }`. Textured bases carry a 96 × 64 array of strand brightness samples in row order. Resolution is the skin map width in pixels, zero for the map-free build |
+| `appearance` | `{ quality, resolution, assetIds, albedoReference }`. Resolution is the skin map width in pixels, zero for the map-free build |
 | `schema`, `kind` | `3`, `"body"`. The assembler asks you to rebuild bases with another number |
 | `family`, `variant`, `stage` | Registry identity |
 | `nativeHeight` | Metres |
@@ -230,6 +233,8 @@ Read asset metadata from `scene.userData.parametricHuman`.
 | `dataHash` | SHA-256 of the GLB binary chunk |
 
 See [build verification](docs/building.md#verification) for skin, material and pigment checks.
+
+Child bases (`child_02.glb` to `child_13.glb`) carry `kind: 'child'`, `age`, `outfits`, `survey` and `back`. `loadChild` and `assembleChild` read them, `loadHuman` and `assembleHuman` refuse them.
 
 ## Families
 

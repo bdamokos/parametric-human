@@ -142,23 +142,31 @@ const folder = process.env.HUMAN_BASES;
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
   test(file + ' smart watches rest on the back of the wrist', async () => {
     const base = await loadHuman(join(folder, file)), point = new Vector3();
-    for (const identity of everybody) for (const watch of watches) for (const socket of ['wrist_l', 'wrist_r']) {
-      const human = assembleHuman(base, { accessories: [{ ...watch, socket }], ...identity });
+    // Watches ignore one another, so one figure wears them all, but each kind only once a wrist.
+    const [plain, looped, ...others] = watches, sockets = ['wrist_l', 'wrist_r'];
+    for (const identity of everybody) for (const worn of [[plain, ...others], [looped]]) {
+      const human = assembleHuman(base, { accessories: worn.flatMap(watch => sockets.map(socket => ({ ...watch, socket }))), ...identity });
       human.setPose(poses.neutral);
       human.root.updateMatrixWorld(true);
-      const screen = screenOf(human), back = draws(human).find(mesh => mesh.material.name.endsWith('_back'));
-      screen.geometry.computeBoundingBox();
-      const origin = screen.geometry.boundingBox.getCenter(new Vector3()).applyMatrix4(screen.matrixWorld);
-      const ray = new Ray(origin, new Vector3(socket === 'wrist_l' ? 1 : -1, 0, 0).transformDirection(screen.matrixWorld));
-      const first = mesh => {
-        let best = Infinity;
-        eachFace(mesh, (face, box) => {
-          if (ray.intersectsBox(box) && ray.intersectTriangle(...face, false, point)) best = Math.min(best, point.distanceTo(origin));
-        });
-        return best;
-      };
-      const gap = first(human.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin)) - first(back);
-      assert.ok(gap > 0 && gap < .0035, [watch.id, socket, JSON.stringify(identity), 'gap', gap].join(' '));
+      const probes = worn.flatMap(watch => sockets.map(socket => {
+        const own = draws(human).filter(m => m.material.name.startsWith('Accessory_' + watch.id + '_') && m.name.endsWith('_' + socket));
+        const screen = own.find(m => m.material.userData.finish === 'screen'), back = own.find(m => m.material.name.endsWith('_back'));
+        screen.geometry.computeBoundingBox();
+        const origin = screen.geometry.boundingBox.getCenter(new Vector3()).applyMatrix4(screen.matrixWorld);
+        const ray = new Ray(origin, new Vector3(socket === 'wrist_l' ? 1 : -1, 0, 0).transformDirection(screen.matrixWorld));
+        return { label: [watch.id, socket, JSON.stringify(identity)].join(' '), back, ray, skin: Infinity, case: Infinity };
+      }));
+      const measure = (mesh, key, probes) => eachFace(mesh, (face, box) => {
+        for (const probe of probes) {
+          if (probe.ray.intersectsBox(box) && probe.ray.intersectTriangle(...face, false, point)) probe[key] = Math.min(probe[key], point.distanceTo(probe.ray.origin));
+        }
+      });
+      measure(human.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin), 'skin', probes);
+      for (const probe of probes) {
+        measure(probe.back, 'case', [probe]);
+        const gap = probe.skin - probe.case;
+        assert.ok(gap > 0 && gap < .0035, probe.label + ' gap ' + gap);
+      }
       human.dispose();
     }
   });
