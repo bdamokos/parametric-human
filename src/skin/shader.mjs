@@ -122,7 +122,7 @@ float skinRing(vec2 at, float level, float phase) {
 }
 float skinThroat(vec2 at) {
   float phase = 6.0 * skinSeed.x;
-  return -skinRing(at, 0.02, phase) - 0.7 * skinRing(at, 0.13, phase + 2.0) - skinRing(at, 0.27, phase + 4.0) - 0.6 * skinRing(at, 0.41, phase + 1.0);
+  return -skinRing(at, -0.05, phase) - 0.6 * skinRing(at, 0.05, phase + 2.0) - skinRing(at, 0.18, phase + 4.0) - 0.7 * skinRing(at, 0.34, phase + 1.0);
 }
 `;
 

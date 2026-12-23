@@ -1,7 +1,7 @@
 // The built-in clothes share the wearer's fitted surface and skin weights.
-import { Color, MathUtils } from 'three';
+import { Color, MathUtils, Vector3 } from 'three';
 import { contract } from './contract.mjs';
-import { bindGarment, cutGarment, hideCovered } from './garment.mjs';
+import { bindGarment, cutGarment, fittedPositions, hideCovered } from './garment.mjs';
 import { fabric, tailor } from './tailoring.mjs';
 import { worldPoint } from './math.mjs';
 import { panelFit } from './drape.mjs';
@@ -90,11 +90,16 @@ function top(full, jacket = false) {
       : limbLength(figure, 'upperarm_', 'lowerarm_', share(sleeve, .74));
     const hem = waist(figure), neck = worldPoint(figure.bones.neck_01);
     // Give the neck band an elliptical outline on the sloping shoulders.
-    const collar = p => {
+    const band = p => {
       const radius = Math.hypot(p.x, p.z - neck.z);
       return neck.y + (jacket ? .02 : .012) * figure.nativeHeight - p.y - .35 * (p.z - neck.z)
         + .58 * Math.max(0, radius - .065);
     };
+    // Under a full chin, or one that a bent neck brings down, it dips in front.
+    const points = fittedPositions(body), q = new Vector3();
+    let dip = 0;
+    for (let i = 0; i < points.length / 3; i++) if (chin(i)) dip = Math.max(dip, .012 + band(q.fromArray(points, 3 * i)));
+    const collar = p => band(p) - dip * MathUtils.smoothstep(p.z - neck.z, 0, .05);
     // Keep 6 mm of fitted skin under the neckline. Otherwise a coarse
     // triangle can end above the fabric when the neck turns.
     const atCollar = new Uint8Array(body.geometry.attributes.position.count);

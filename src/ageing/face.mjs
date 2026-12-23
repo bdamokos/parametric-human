@@ -29,8 +29,8 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
     let dx = 0, dy = 0, dz = 0, k;
 
     // Temples, the hollow below the eye and the cheek below the bone empty.
-    k = near(66, 20, -38, 14, 17, 20) * hollow;
-    dx -= 5 * k;
+    k = near(66, 20, -38, 16, 19, 22) * hollow;
+    dx -= 4.6 * k;
     dz -= 1.4 * k;
     k = near(ex + 2, -23, -4, 15, 7, 24) * hollow;
     dz -= 1.6 * k;
