@@ -22,7 +22,8 @@ import { syntheticHuman } from './support/synthetic.mjs';
 const covered = new Set();
 const {
   createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateLocomotionPose,
-  evaluateSitToStandPose, planArmMotion, planFacialExpression, planFootsteps, planGazeShifts, planSitToStand, planSpeech, sampleBreathing, sampleEmphasis, sampleEyeLife,
+  evaluateSitToStandPose, planArmMotion, planDining, planFacialExpression, planFootsteps, planGazeShifts, planManipulation,
+  planSitToStand, planSpeech, sampleBreathing, sampleEmphasis, sampleEyeLife,
   sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePupil, sampleStance, sampleViseme,
 } = new Proxy(solvers, { get: (all, name) => (covered.add(name), all[name]) });
 
@@ -52,6 +53,23 @@ test('the wrist releases a lid and regrips without a jump', () => {
     return { turn: new Vector3(0, 0, 1).applyQuaternion(handRotation), open, offset };
   }, { to: path.duration, fastest: { turn: 8, open: 12, offset: 3 } });
 });
+
+// A continuous handle path can hide a change of elbow at the wrist limit.
+for (const name of ['jar', 'glass']) {
+  test('the posed arms stay continuous through the ' + name + ' grip', { skip: !process.env.HUMAN_BASES }, async t => {
+    const base = await loadHuman(join(process.env.HUMAN_BASES, 'male_base.glb'));
+    const figure = assembleHuman(base, { level: { name: 'crowd', body: 'full' } });
+    t.after(() => figure.dispose());
+    const hand = 'left';
+    const plan = name === 'jar' ? planManipulation(figure, OBJECTS.jar, { hand })
+      : planDining(figure, diningObject('glass', hand), { hand, mode: 'seated' });
+    const arms = joints.filter(joint => /^(upperarm|lowerarm|hand)_/.test(joint));
+    smooth(name, seconds => {
+      plan.sample(seconds);
+      return Object.fromEntries(arms.map(key => [key, figure.bones[key].getWorldPosition(new Vector3())]));
+    }, { to: plan.duration, step: 1 / 30, ...daily });
+  });
+}
 
 test('the knife, fork and lips move continuously across bites', () => {
   const path = readObject(diningObject('cut'));
