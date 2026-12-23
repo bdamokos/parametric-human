@@ -170,36 +170,38 @@ def clear(xyz, normal, solids, gap):
 
 
 def height(points, xyz, faces, reach):
-    """How far points lie outside a sheet, and where on it and which way is out.
-    Not a number for what is out of reach or only passes its edge."""
-    tree, up, at, way = BVHTree.FromPolygons(xyz.tolist(), faces.tolist()), np.full(len(points), np.nan), np.zeros((len(points), 3)), np.zeros((len(points), 3))
+    """How far points lie outside a sheet. Not a number for what is out of
+    reach or only passes its edge."""
+    tree, up = BVHTree.FromPolygons(xyz.tolist(), faces.tolist()), np.full(len(points), np.nan)
     for i, p in enumerate(points.astype(np.float64)):
         near, out, _, _ = tree.find_nearest(p.tolist(), reach)
         if near is None:
             continue
-        at[i], way[i] = near, out
-        off = p-at[i]
-        if np.linalg.norm(off-off @ way[i]*way[i]) < .0005:
-            up[i] = off @ way[i]
-    return up, at, way
+        off, out = p-np.array(near), np.array(out)
+        if np.linalg.norm(off-off @ out*out) < .0005:
+            up[i] = off @ out
+    return up
 
 
-def keep(part, worn, before, after, faces, loose, gap=.0015):
+def keep(part, worn, before, after, faces, loose, gap=.0015, reach=.04):
     """Keep another garment on its side of a sheet that moved. What lay under
     it stays under it, and what is `loose` and lay on it, such as a tie or a
     pocket square, rides along. `worn` is where the garment was before."""
     first, place = welded(worn)
     root = islands(len(first), place[part['faces']])[place]
-    was, now = height(worn, before, faces, .03)[0], part['position'].astype(np.float64)
-    up, at, way = height(now, after, faces, .015)
+    was, now = height(worn, before, faces, .03), part['position'].astype(np.float64)
+    tree, normal = BVHTree.FromPolygons(after.tolist(), faces.tolist()), part['normal'].astype(np.float64)
     for piece in np.unique(root):
-        piece = root == piece
+        piece = np.flatnonzero(root == piece)
         near = was[piece]
         if np.isfinite(near).mean() < .1:
             continue
         if np.nanmedian(near) < 0:
-            out = piece & (up > -gap)
-            now[out] = at[out]-gap*way[out]
+            for i in piece:
+                # The sheet as seen from outside, straight above or below.
+                at = tree.ray_cast((now[i]+reach*normal[i]).tolist(), (-normal[i]).tolist(), 2*reach)[3]
+                if at is not None and at > reach-gap:
+                    now[i] -= (at-reach+gap)*normal[i]
         elif loose:
             now[piece] = follow(now[piece], before, after, faces)
     part['position'] = now.astype(np.float32)
@@ -235,6 +237,9 @@ def simulate(sheet, hold, tight, ties, fabric, steps, options):
     for i in np.flatnonzero(hold > 0):
         group.add([int(i)], float(hold[i]), 'REPLACE')
     obj.vertex_groups.new(name='tight').add(np.flatnonzero(tight).tolist(), 1, 'REPLACE')
+    # Blender 5.2 passes the rest shape on only if a modifier that is not a
+    # plain deformation comes before the cloth. This one changes nothing.
+    obj.modifiers.new('Rest', 'UV_PROJECT')
     modifier = obj.modifiers.new('Cloth', 'CLOTH')
     cloth, touch = modifier.settings, modifier.collision_settings
     cloth.quality, cloth.mass, cloth.air_damping = options.get('quality', 10), fabric['mass'], 2
