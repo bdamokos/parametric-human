@@ -138,10 +138,12 @@ const relief = `
   skinCavity = skinPit = 0.0;
   vec2 face = (vMapUv - vec2(${f(WINDOW.u)}, ${f(WINDOW.v)})) / ${f(WINDOW.size)};
   vec2 gx = dFdx(vMapUv), gy = dFdy(vMapUv);
-  if (max(vSkinCrease.x, vSkinCrease.y) > 0.004 && face.x > 0.0 && face.x < 1.0 && face.y > 0.0 && face.y < 1.0) {
-    vec4 slope = (textureGrad(skinSlopes, face, gx / ${f(WINDOW.size)}, gy / ${f(WINDOW.size)}) * 2.0 - 1.004) * vSkinCrease.xxyy * skinGradient;
+  // Millimetres of skin that a pixel covers. From far away no line is wide enough to see.
+  float pixel = 1000.0 * max(length(dFdx(vSkinPlace.xyz)), length(dFdy(vSkinPlace.xyz))), close = 1.0 - smoothstep(1.0, 1.6, pixel);
+  if (close > 0.0 && max(vSkinCrease.x, vSkinCrease.y) > 0.004 && face.x > 0.0 && face.x < 1.0 && face.y > 0.0 && face.y < 1.0) {
+    vec4 slope = (textureGrad(skinSlopes, face, gx / ${f(WINDOW.size)}, gy / ${f(WINDOW.size)}) * 2.0 - 1.004) * vSkinCrease.xxyy * skinGradient * close;
     rise += vec2(dot(slope.xy + slope.zw, gx), dot(slope.xy + slope.zw, gy));
-    vec2 low = (textureGrad(skinHeights, face, gx / ${f(WINDOW.size)}, gy / ${f(WINDOW.size)}).xy * 2.0 - 1.004) * vSkinCrease.xy;
+    vec2 low = (textureGrad(skinHeights, face, gx / ${f(WINDOW.size)}, gy / ${f(WINDOW.size)}).xy * 2.0 - 1.004) * vSkinCrease.xy * close;
     // Light still reaches a shallow valley. Only the line at the bottom is dark.
     float deep = max(0.0, -${f(DEEP)} * (low.x + low.y));
     skinCavity = min(1.0, 0.12 * deep + 0.72 * deep * deep);
@@ -152,8 +154,7 @@ const relief = `
   #endif
   #ifdef SKIN_FINE
     skinSmooth = skinTurn(-vViewPosition, normal, 0.55 * rise, faceDirection);
-    vec3 px = dFdx(vSkinPlace.xyz), py = dFdy(vSkinPlace.xyz);
-    float pixel = 1000.0 * max(length(px), length(py)), lost = smoothstep(0.06, 0.85, pixel);
+    float lost = smoothstep(0.06, 0.85, pixel);
     SkinSides sides = skinSides(${f(GRAIN)}, skinSeed.yzx);
     // Pressed skin deepens its furrows, stretched skin loses them.
     vec2 amount = vec2(vSkinZone.x * skinOil.x, vSkinZone.y * skinWet.z * (1.0 - 0.85 * skinCavity) * clamp(1.0 - 2.6 * vSkinCrease.z, 0.25, 1.3));
