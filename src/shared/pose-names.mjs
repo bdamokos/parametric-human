@@ -1,0 +1,30 @@
+// A misspelt control would do nothing without a word, so name the right ones.
+const trunk = ['lean', 'twist', 'side'], face = ['pitch', 'yaw', 'tilt'], ball = ['raise', 'abduct', 'twist'];
+export const SHOULDER_CONTROLS = Object.freeze(['lift', 'protract']);
+const middle = { pelvis: trunk, spine: [...trunk, 'bend'], neck: face, head: face };
+const paired = { clavicle: SHOULDER_CONTROLS, shoulder: ball, elbow: ['flex'], wrist: ['flex', 'abduct', 'twist'], hip: ball, knee: ['flex'], ankle: ['flex', 'invert'] };
+const joints = Object.freeze({
+  ...middle, ...Object.fromEntries(Object.entries(paired).flatMap(([name, list]) => [[name + '_l', list], [name + '_r', list]])),
+});
+const sides = ['left', 'right'];
+
+export function expectNames(given, names, label) {
+  for (const name in given) if (!names.includes(name)) throw new RangeError('Unknown ' + name + ' in ' + label + '. Use ' + names.join(', '));
+}
+
+export function checkPose({ joints: given, handForce, dominantHand }) {
+  for (const name in given) {
+    if (!Object.hasOwn(joints, name)) expectNames({ [name]: 1 }, Object.keys(joints), 'joints');
+    expectNames(given[name], joints[name], 'joints.' + name);
+  }
+  if (dominantHand != null && !sides.includes(dominantHand)) throw new RangeError('Unknown dominantHand ' + dominantHand + '. Use left, right');
+  if (handForce == null) return;
+  if (Array.isArray(handForce) || handForce.isVector3) throw new TypeError('Expected handForce by side: { left: [x, y, z] }');
+  expectNames(handForce, sides, 'handForce');
+  for (const side of sides) {
+    const force = handForce[side];
+    if (force != null && !(Array.isArray(force) && force.length === 3 && force.every(Number.isFinite))) {
+      throw new TypeError('Expected [x, y, z] in newtons for handForce.' + side);
+    }
+  }
+}
