@@ -65,15 +65,15 @@ class Panorama:
 
     def aim(self):
         """Where to look for a flattering picture: the main light from the side
-        of the camera, a background that is no brighter than the face and
-        clear ground to stand on."""
+        of the camera, a background about as bright as the face and clear ground
+        to stand on."""
         best = None
         for look in np.linspace(0, 2*math.pi, 72, endpoint=False):
             face = look+math.pi
             left, right = (float(self.falls(face+turn) @ luma) for turn in (-.9, .9))
             back, below = self.behind(look, -.06, .22), self.behind(look, -.3, -.1)
             glare = math.log2(max(back.mean()*math.pi/float(self.meter(face) @ luma), 1e-3)/.3)
-            score = abs(abs(math.log2(left/right))-1.3)+max(0, glare)+.3*max(0, -glare-2)-.4*min(1, back.std()/back.mean())+2*min(1, below.std()/below.mean())
+            score = abs(abs(math.log2(left/right))-1.3)+max(0, glare)+.5*max(0, -glare-1)-.4*min(1, back.std()/back.mean())+2*min(1, below.std()/below.mean())
             if best is None or score < best[0]:
                 best = score, look
         return best[1]
@@ -218,8 +218,11 @@ def respond(light, seed=0, grain=1):
     noise = .75*noise[..., 3:]+.66*noise[..., :3]
     light = np.maximum(light, 0)
     level = light @ luma
-    # Deep shadows lose their colour before their light.
-    light = level[..., None]+(light-level[..., None])*(level/(level+.01))[..., None]
+    # The view takes the first 4% of light for glare off a surface. Film sees
+    # into the shadows instead, so there it gets back what the view will take.
+    least = light.min(2)
+    taken = np.where(least < .04, (least.clip(0)/6.25)**.5-least, .04)
+    light = light+(taken*np.clip((.3-level)/.24, 0, 1))[..., None]
     amount = .042*grain*(1+.9*np.exp(-level/.10))/(1+.7*np.maximum(level-.3, 0))
     return (light*2**(noise*amount[..., None])+.0003*grain*noise).astype(np.float32)
 

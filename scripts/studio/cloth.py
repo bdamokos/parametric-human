@@ -17,8 +17,8 @@ from mathutils.bvhtree import BVHTree
 
 # Weight in kg/m2 and stiffness against bending, in Blender's units. A fabric
 # that `gives` takes up slack by itself, as loops of yarn do, before it folds.
-# What is `cut` to a shape, with a canvas or padding inside, keeps it on the
-# trunk and hangs only along the arms and legs.
+# `trunk` is how much a garment keeps the shape it was cut to where it follows
+# neither arm nor leg: 1 with a canvas or padding inside.
 fabrics = {
     'cotton': dict(mass=.15, bend=.8),
     'poplin': dict(mass=.12, bend=.6),
@@ -34,14 +34,14 @@ fabrics = {
     'fleece': dict(mass=.32, bend=4, gives=.6),
     'crepe': dict(mass=.16, bend=.5),
     'satin': dict(mass=.12, bend=.4),
-    'nylon': dict(mass=.1, bend=1.5, cut=True),
-    'wool': dict(mass=.32, bend=4, cut=True),
-    'hopsack': dict(mass=.38, bend=6, cut=True),
-    'tweed': dict(mass=.45, bend=8, cut=True),
-    'melton': dict(mass=.6, bend=12, cut=True),
-    'leather': dict(mass=.8, bend=15, cut=True),
-    'calfskin': dict(mass=.7, bend=12, cut=True),
-    'suede': dict(mass=.7, bend=12, cut=True),
+    'nylon': dict(mass=.1, bend=1.5, trunk=1),
+    'wool': dict(mass=.32, bend=4, trunk=1),
+    'hopsack': dict(mass=.38, bend=6, trunk=1),
+    'tweed': dict(mass=.45, bend=8, trunk=1),
+    'melton': dict(mass=.6, bend=12, trunk=1),
+    'leather': dict(mass=.8, bend=15, trunk=1),
+    'calfskin': dict(mass=.7, bend=12, trunk=1),
+    'suede': dict(mass=.7, bend=12, trunk=1),
 }
 least = .15  # m2, the smallest sheet that hangs by itself
 
@@ -74,11 +74,19 @@ def object_of(name, xyz, faces):
     return obj
 
 
-def solid(obj, room=.0015, grip=12):
+def solid(obj, room=.0015, grip=12, deep=.008):
+    """Something to rest on. Cloth up to `deep` below its faces is pushed out."""
     obj.modifiers.new('Collision', 'COLLISION')
-    obj.collision.thickness_outer, obj.collision.thickness_inner = room, .02
+    obj.collision.thickness_outer, obj.collision.thickness_inner = room, deep
     obj.collision.cloth_friction, obj.collision.damping = grip, .2
     return obj
+
+
+def facing(xyz, faces, body, reach=.04):
+    """Which faces look at the body from close by: the lining of a boot, the
+    underside of a strap."""
+    skin, corners = BVHTree.FromPolygons(body[0].tolist(), body[1].tolist()), xyz[faces].astype(np.float64)
+    return np.array([skin.ray_cast(at.tolist(), out.tolist(), reach)[0] is not None for at, out in zip(corners.mean(1), frames(corners)[:, 2])], bool)
 
 
 def frames(corners):
@@ -137,6 +145,13 @@ def doubled(xyz, normal, faces, whole, reach=.014):
     below, above = (BVHTree.FromPolygons(at.tolist(), of.tolist()) for at, of in ((xyz, faces), whole))
     return np.array([any(tree.ray_cast((p+way*.0008*n).tolist(), (way*n).tolist(), reach)[0] for way, tree in ((1, above), (-1, below)))
                      for p, n in zip(xyz, normal)])
+
+
+def pinched(xyz, normal, faces, body, reach=.02):
+    """Vertices with the body or more of the same cloth right in front of them,
+    as between an upper arm and the ribs. No cloth fits in there."""
+    trees = [BVHTree.FromPolygons(at.tolist(), of.tolist()) for at, of in ((xyz, faces), body)]
+    return np.array([any(tree.ray_cast((p+.002*n).tolist(), n.tolist(), reach)[0] for tree in trees) for p, n in zip(xyz, normal)])
 
 
 def clear(xyz, normal, solids, gap):
@@ -206,7 +221,7 @@ def evened(moves, faces, rounds):
     return moves
 
 
-def simulate(sheet, hold, ties, fabric, steps, options):
+def simulate(sheet, hold, tight, ties, fabric, steps, options):
     """One garment's sheets as a Blender cloth. Returns where it comes to rest."""
     xyz, cut, faces = sheet
     scene, data = bpy.context.scene, bpy.data.meshes.new('Sheet')
@@ -221,6 +236,7 @@ def simulate(sheet, hold, ties, fabric, steps, options):
     group = obj.vertex_groups.new(name='hold')
     for i in np.flatnonzero(hold > 0):
         group.add([int(i)], float(hold[i]), 'REPLACE')
+    obj.vertex_groups.new(name='tight').add(np.flatnonzero(tight).tolist(), 1, 'REPLACE')
     modifier = obj.modifiers.new('Cloth', 'CLOTH')
     cloth, touch = modifier.settings, modifier.collision_settings
     cloth.quality, cloth.mass, cloth.air_damping = options.get('quality', 10), fabric['mass'], 2
@@ -232,6 +248,7 @@ def simulate(sheet, hold, ties, fabric, steps, options):
     cloth.vertex_group_mass, cloth.pin_stiffness = 'hold', options.get('pin', 5)
     cloth.rest_shape_key, cloth.shrink_min = rest, -options.get('ease', 0)
     touch.use_collision, touch.distance_min, touch.collision_quality = True, options.get('gap', .003), 3
+    touch.vertex_group_object_collisions = 'tight'
     touch.use_self_collision, touch.self_distance_min, touch.self_friction = options.get('self', False), .002, 5
     modifier.point_cache.frame_start, modifier.point_cache.frame_end = 1, steps+1
     for frame in range(1, steps+2):
@@ -242,20 +259,24 @@ def simulate(sheet, hold, ties, fabric, steps, options):
     return out.reshape(-1, 3).astype(np.float64)
 
 
-def hang(parts, body, solids=(), floor=None, straps=(), steps=40, **options):
+def hang(parts, body, solids=(), shoes=(), straps=(), floor=None, steps=40, **options):
     """Move the clothes in `parts` to where they hang.
 
     Each part has a `garment` it belongs to, a `textile`, `position`, `normal`,
     `faces`, `cut`, the same vertices on the figure before any joint turned,
     and `limb`, how far each follows an arm or a leg. `body` is the skin under
-    the clothes as (positions, faces) and `solids` more of the same, such as
-    shoes or a chair. `straps` are more still, of what is worn on top, such as
-    a bag or a belt. Cloth stays put below them. Positions change in place."""
+    the clothes as (positions, faces), `solids` are more of the same, such as
+    a chair, and so are `shoes` and `straps`. Cloth falls over shoes and stays
+    put below the straps of a bag or a belt. Positions change in place."""
     scene, before = bpy.context.scene, set(bpy.data.objects)
     scene.frame_start, scene.frame_end = 1, steps+1
     beneath, worn = [body], [part['position'] for part in parts]
-    for xyz, faces in (body, *solids, *straps):
-        solid(object_of('Solid', xyz, faces))
+    # Of a thin shell only the side that cloth can touch counts, or the other
+    # one would pull it through.
+    shoes = [(xyz, faces[~facing(xyz, faces, body)]) for xyz, faces in shoes]
+    straps = [(xyz, faces[facing(xyz, faces, body)]) for xyz, faces in straps]
+    for xyz, faces in (body, *solids, *shoes, *straps):
+        solid(object_of('Solid', xyz, faces), deep=options.get('deep', .008))
     if floor is not None:
         solid(object_of('Floor', np.array([(-4., -4, floor), (4, -4, floor), (4, 4, floor), (-4, 4, floor)]), np.array([(0, 1, 2), (0, 2, 3)])), .001)
     garments = {name: garment([part for part in parts if part['garment'] == name], body, straps, options) for name in dict.fromkeys(part['garment'] for part in parts)}
@@ -266,8 +287,8 @@ def hang(parts, body, solids=(), floor=None, straps=(), steps=40, **options):
         begun, made = time.time(), garments[name]
         xyz, normal, faces = made['sheet']
         fabric = {**fabrics.get(made['textile'], fabrics['cotton']), **options.get('fabric', {}).get(name, {})}
-        start = clear(xyz, normal, beneath, options.get('gap', .003)+.0015)
-        hung = simulate((start, made['cut'], faces), made['hold'], made['ties'], fabric, steps, options)
+        start = clear(xyz, normal, [*beneath, *shoes], options.get('gap', .003)+.0015)
+        hung = simulate((start, made['cut'], faces), made['hold'], made['tight'], made['ties'], fabric, steps, options)
         hung = xyz+evened(hung-xyz, faces, options.get('even', 4))
         made['lay'](hung)
         waiting.remove(name)
@@ -314,8 +335,14 @@ def garment(parts, body, straps, options):
     twice = doubled(x[ids], n[ids], used, (x, f))
     if twice.any():
         hold = np.maximum(hold, options.get('double', 1)*np.clip(1.4-distance(x[ids], x[ids][twice])/options.get('fade', .05), 0, 1))
-    if fabrics.get(textile, {}).get('cut'):
-        hold = np.maximum(hold, np.clip(1.3-1.6*limb[first][ids], 0, 1))
+    trunk = options.get('trunk', {}).get(textile, fabrics.get(textile, {}).get('trunk', 0))
+    if trunk:
+        hold = np.maximum(hold, trunk*np.clip(1.3-1.6*limb[first][ids], 0, 1))
+    # Where two parts of the body press on it from both sides, cloth stays as
+    # it is and touches neither.
+    tight = pinched(x[ids], n[ids], used, body, options.get('pinch', .02))
+    if tight.any():
+        hold = np.maximum(hold, np.clip(1.3-distance(x[ids], x[ids][tight])/options.get('ease_in', .06), 0, 1))
     if straps:
         hold = np.maximum(hold, np.clip(1.5-distance(x[ids], np.concatenate([at for at, _ in straps]))/.016, 0, 1))
 
@@ -326,7 +353,7 @@ def garment(parts, body, straps, options):
         for part, start, end in zip(parts, sizes, sizes[1:]):
             part['position'] = moved[start:end].astype(np.float32)
 
-    return dict(sheet=(x[ids], n[ids], used), cut=c[ids], hold=hold, ties=tied(x[ids], root[ids]), lay=lay, textile=textile)
+    return dict(sheet=(x[ids], n[ids], used), cut=c[ids], hold=hold, tight=tight, ties=tied(x[ids], root[ids]), lay=lay, textile=textile)
 
 
 def outwards(sheets, reach=.05):

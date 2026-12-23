@@ -810,11 +810,12 @@ def hang(parts, folder):
     """Let the clothes find their folds, cut as they were before any joint
     turned and resting on the body, the shoes, each other and what stands by
     itself, such as a chair. The folder keeps the result for the next picture."""
-    worn, solids, straps, body, seen = [], [], [], None, hashlib.sha256(Path(cloth.__file__).read_bytes())
+    worn, solids, shoes, straps, body, seen = [], [], [], [], None, hashlib.sha256(Path(cloth.__file__).read_bytes())
     for mesh, spec, shape, _ in parts:
-        if spec['name'] == 'Garment_feet' or mesh.get('stands'):
+        thing = solids if mesh.get('stands') else shoes if spec['name'] == 'Garment_feet' else straps if spec['name'].startswith('Accessory_') else None
+        if thing is not None:
             seen.update(shape['position'].tobytes())
-            solids.append((shape['position'], shape['faces']))
+            thing.append((shape['position'], shape['faces']))
         elif mesh.get('garment'):
             seen.update(shape['position'].tobytes())
             refine(shape, Sight(.009), .3, 1.6)
@@ -822,9 +823,6 @@ def hang(parts, folder):
             textile = spec.get('extras', {}).get('textile')
             worn.append(dict(garment=mesh['garment']+' '+str(textile), textile=textile, shape=shape,
                              position=shape['position'], normal=shape['normal'], faces=shape['faces'], cut=shape['layers']['rest'], limb=shape['layers']['limb'][:, 0]))
-        elif spec['name'].startswith('Accessory_'):
-            seen.update(shape['position'].tobytes())
-            straps.append((shape['position'], shape['faces']))
         elif 'covered' in mesh:
             body = shape['position'], np.concatenate((shape['faces'], shape['covered']))
     if not worn or body is None:
@@ -834,7 +832,7 @@ def hang(parts, folder):
         for piece, xyz in zip(worn, np.load(kept).values()):
             piece['position'] = xyz
     else:
-        cloth.hang(worn, body, solids, min(shape['position'][:, 2].min() for _, _, shape, _ in parts), straps)
+        cloth.hang(worn, body, solids, shoes, straps, min(shape['position'][:, 2].min() for _, _, shape, _ in parts))
         np.savez_compressed(kept, *(piece['position'] for piece in worn))
     for piece in worn:
         piece['shape']['position'] = piece['position']
