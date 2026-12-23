@@ -113,14 +113,14 @@ function choosePurchase(human, fits, checkpoints, prepare, parts) {
     const { part } = spec;
     const axis = part.horizontal ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
     const centre = spec.orientVessel ? new Vector3() : vec(part.center ?? [0, 0, 0]);
-    // A pinch on a narrow cap can approach from either side of the
-    // neck. A large hand may need that freedom to finish a left turn.
-    const pinch = spec.style === 'cap' && held.length === 2;
-    const angles = pinch || spec.orientVessel || (spec.pour || spec.liftToFace) && spec.style === 'wrap'
+    // Both the overhand grip on a lid and the pinch on a bottle can
+    // approach from either side. A seated reach may need the full arc
+    // to leave enough forearm rotation for the last part of the turn.
+    const angles = spec.style === 'cap' || spec.orientVessel || (spec.pour || spec.liftToFace) && spec.style === 'wrap'
       ? Array.from({ length: 23 }, (_, i) => (i - 11) * .14)
       : spec.utensil ? Array.from({ length: 16 }, (_, i) => (i - 8) * Math.PI / 8)
       : spec.style === 'scoop' ? [0, Math.PI] // Either broad face of the flat handle.
-      : ['wrap', 'cap'].includes(spec.style) && !part.yaw ? [0, .22, -.22, .44, -.44, .66, -.66] : [0];
+      : spec.style === 'wrap' && !part.yaw ? [0, .22, -.22, .44, -.44, .66, -.66] : [0];
     const bearings = spec.serving ? mealBearings(spec.style, side, held.length === 3) : [null];
     return angles.flatMap(a => {
       const q = new Quaternion().setFromAxisAngle(axis, a);
