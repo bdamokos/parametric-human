@@ -15,8 +15,8 @@ from mathutils import Vector
 # Panoramas that come with Blender, by Greg Zaal of Poly Haven, CC0. `turn` is
 # what lies behind the figure, in degrees from the left edge of the panorama.
 places = {
-    'city': dict(file='city.exr', turn=355),
-    'courtyard': dict(file='courtyard.exr', turn=40),
+    'city': dict(file='city.exr', turn=285),
+    'courtyard': dict(file='courtyard.exr', turn=275),
     'park': dict(file='forest.exr', turn=190),
     'room': dict(file='interior.exr', turn=72),
     'dusk': dict(file='sunset.exr', turn=315),
@@ -71,9 +71,9 @@ class Panorama:
         for look in np.linspace(0, 2*math.pi, 72, endpoint=False):
             face = look+math.pi
             left, right = (float(self.falls(face+turn) @ luma) for turn in (-.9, .9))
-            back, below = self.behind(look, -.06, .22), self.behind(look, -.3, -.1)
-            glare = math.log2(max(back.mean()*math.pi/float(self.meter(face) @ luma), 1e-3)/.3)
-            score = abs(abs(math.log2(left/right))-1.3)+max(0, glare)+.5*max(0, -glare-1)-.4*min(1, back.std()/back.mean())+2*min(1, below.std()/below.mean())
+            level = float(self.meter(face) @ luma)/math.pi*.3
+            back, below = (np.log2(self.behind(look, *angles)/level+1e-3) for angles in ((-.06, .22), (-.3, -.1)))
+            score = .7*abs(abs(math.log2(left/right))-1.3)+abs(back.mean()+.2)-.25*min(2, back.std())+.5*min(2, below.std())
             if best is None or score < best[0]:
                 best = score, look
         return best[1]

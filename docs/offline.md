@@ -53,7 +53,7 @@ Set `PLATE_DEVICE` to `OPTIX`, `ONEAPI`, `HIP` or `METAL` to render on a graphic
 | Place | Light |
 | --- | --- |
 | `city` | Hazy sun between office buildings |
-| `courtyard` | Open shade in front of an orange wall |
+| `courtyard` | Open shade in front of a yellow wall |
 | `park` | Under trees, with a sunlit path behind |
 | `room` | Window light from the side |
 | `dusk` | A square after sunset |
@@ -66,11 +66,17 @@ blender -b --factory-startup --python-exit-code 1 --python scripts/studio/film.p
   figures/ada --place urban_street_04_4k.hdr --view full --out ada-street.png
 ```
 
-Without `--turn` the script looks for a direction with the main light from the side, a background no brighter than the face and clear ground.
+Without `--turn` the script looks for a direction with the main light from the side, a background about as bright as the face and clear ground.
+
+Eyes at rest have the wide pupils of a dim room. Give the figure those of a bright day before you write it:
+
+```js
+human.setPose({ ...pose, pupilSize: pupilSizeFor(pupilDiameter(3000)) }); // cd/m², from 'parametric-human/solvers'
+```
 
 ## Folds in clothes
 
-At `still` and `film` the clothes hang as cloth. Each sheet keeps the lengths it was cut with, so a bent elbow or knee pushes it into folds. Trousers, shirts, knitwear and skirts hang freely below waistband and collar. Tailored cloth (`hopsack`, `wool`, `melton`, `nylon`, leather) keeps its shape on the trunk and folds along the arms and legs. Lapels, pockets, collars and plackets stay flat, and cloth stays put below straps, belts and bags.
+At `still` and `film` the clothes hang as cloth. Each sheet keeps the lengths it was cut with, so a bent elbow or knee pushes it into folds. They hang freely below waistband and collar. A garment with canvas or padding inside, such as a blazer or a puffer jacket, keeps its shape on the trunk and folds along the arms. Garments say so with `userData.structured` on their meshes. Lapels, pockets, collars and plackets stay flat, and cloth stays put below straps, belts and bags.
 
 This takes one to three minutes per figure. The result is kept as `hung-….npz` in the figure folder, and the next picture of the same figure starts without it.
 

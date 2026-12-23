@@ -821,7 +821,7 @@ def hang(parts, folder):
             refine(shape, Sight(.009), .3, 1.6)
             # One pattern can bring two garments, such as a blazer with its shirt.
             textile = spec.get('extras', {}).get('textile')
-            worn.append(dict(garment=mesh['garment']+' '+str(textile), textile=textile, shape=shape,
+            worn.append(dict(garment=mesh['garment']+' '+str(textile), structured=mesh.get('structured'), textile=textile, shape=shape,
                              position=shape['position'], normal=shape['normal'], faces=shape['faces'], cut=shape['layers']['rest'], limb=shape['layers']['limb'][:, 0]))
         elif 'covered' in mesh:
             body = shape['position'], np.concatenate((shape['faces'], shape['covered']))
