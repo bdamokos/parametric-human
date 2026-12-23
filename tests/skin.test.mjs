@@ -47,10 +47,10 @@ test('any swatch becomes a colour that people have, and theirs stay as they are'
   const seen = hex => labOf(living(new Color(hex).toArray()));
   for (const hex of ['#ffffff', '#f1cdb8', '#d9a588', '#a56b4c', '#854f39', '#3a2219', '#000000', '#ff0000', '#00ff00']) {
     const [l, a, b] = seen(hex);
-    assert.ok(l > 14.9 && l < 69.1 && a > 6.2 && a < 16.8 && b > 5.9 && b < 26.1, hex + ' ' + [l, a, b]);
+    assert.ok(l > 14.9 && l < 69.1 && a > 5.4 && a < 16.8 && b > 7.9 && b < 26.1, hex + ' ' + [l, a, b]);
   }
   assert.ok(seen('#ffffff')[0] > seen('#f1cdb8')[0] && seen('#f1cdb8')[0] > seen('#e8b99c')[0], 'lighter swatches stay lighter');
-  for (const lab of [[60, 12, 17.5], [50, 13.5, 20.5], [31, 13, 17], [21, 12, 11.5]]) {
+  for (const lab of [[60, 12, 17.5], [50, 13.5, 20.5], [31, 13, 17], [21, 10.5, 13]]) {
     const rgb = rgbOf(lab);
     labOf(rgb).forEach((v, i) => close(v, lab[i], .05));
     assert.deepEqual(living(rgb), rgb);

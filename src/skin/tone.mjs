@@ -38,9 +38,9 @@ export function pigments(rgb) {
 // 2017 (Skin Res Technol 23:21) for European, Chinese, Kurdish and Thai and Jung
 // et al. 2017 (Biomed Dermatol 1:2) for Korean faces. Lighter ones fade like the
 // 100 forearms in NIST's reference spectra (Cooksey et al. 2017, J Res NIST
-// 122:26). Darker ones lose yellow as fast as African faces do (Coetzee et al.
-// 2012, PLoS ONE 7:e48116).
-const FACES = [[15, 11, 9], [22, 12.5, 12.2], [28, 13, 15.6], [34, 13.4, 19], [39, 13.7, 21.8], [45, 13, 23], [50, 12.8, 20.8], [55, 12.5, 18.5], [60, 12, 17.5], [64, 10.8, 16], [69, 9.3, 13.8]];
+// 122:26). Darker ones keep a hue near 53 degrees and lose colour towards black,
+// as Wang et al. 2015 (Color and Imaging Conference 23) found on African skin.
+const FACES = [[15, 8.5, 11], [22, 10.6, 13.7], [28, 12.1, 16.2], [34, 13, 19], [39, 13.7, 21.8], [45, 13, 23], [50, 12.8, 20.8], [55, 12.5, 18.5], [60, 12, 17.5], [64, 10.8, 16], [69, 9.3, 13.8]];
 const RGB = [[.4124, .3576, .1805], [.2126, .7152, .0722], [.0193, .1192, .9505]], XYZ = [[3.2406, -1.5372, -.4986], [-.9689, 1.8758, .0415], [.0557, -.204, 1.057]], WHITE = [.9505, 1, 1.089];
 
 /** Linear sRGB to CIELAB under D65, and back. */

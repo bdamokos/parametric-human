@@ -31,7 +31,7 @@ const human = assembleHuman(base, {
 | Lighter or darker | L* up to 69, down to 15 | `#f1cdb8` becomes `#c3a18d` |
 | Redder, yellower or greyer | within 3 of the mean | `#854f39` becomes `#805239` |
 
-The means follow published averages for African, Chinese, European, Korean, Kurdish and Thai faces. The upper end follows the lightest of 100 people in NIST's reference spectra. Averages for skin darker than an L* of 39 are missing, so there the trend of African faces continues and 15 is the limit that this library sets.
+The means follow published averages for African, Chinese, European, Korean, Kurdish and Thai faces. The upper end follows the lightest of 100 people in NIST's reference spectra. Averages for skin darker than an L* of 39 are missing, so there the hue of African skin continues and the colour fades towards black. 15 is the limit that this library sets.
 
 `human.skinHex` is the colour that is drawn, at every [level](levels.md).
 
@@ -86,6 +86,6 @@ LOD1 carries only the regional tone. `mesh.userData.film` on the LOD0 body provi
 
 ## Sources
 
-The layout of the folds follows Lemperle et al. (2001). Regional pores follow Flament et al. (2015), oil Youn et al. (2002) and down Otberg et al. (2004). The range of colours starts from Coetzee and Perrett (2014), Xiao et al. (2017), Jung et al. (2017) and Coetzee et al. (2012), and from spectra of 100 forearms by the National Institute of Standards and Technology (Cooksey et al. 2017, [doi:10.18434/M38597](https://doi.org/10.18434/M38597)), converted to CIELAB here in December 2026. Differences between forehead, cheek, hand and arm follow the first two. Colour separation follows Tsumura et al. (2003), and light in the skin Penner (2011) and Jimenez et al. (2015). Full references are beside the values in [`src/skin/`](../src/skin).
+The layout of the folds follows Lemperle et al. (2001). Regional pores follow Flament et al. (2015), oil Youn et al. (2002) and down Otberg et al. (2004). The range of colours starts from Coetzee and Perrett (2014), Xiao et al. (2017), Jung et al. (2017) and Wang et al. (2015), and from spectra of 100 forearms by the National Institute of Standards and Technology (Cooksey et al. 2017, [doi:10.18434/M38597](https://doi.org/10.18434/M38597)), converted to CIELAB here in December 2026. Differences between forehead, cheek, hand and arm follow the first two. Colour separation follows Tsumura et al. (2003), and light in the skin Penner (2011) and Jimenez et al. (2015). Full references are beside the values in [`src/skin/`](../src/skin).
 
 `node --test tests/skin.test.mjs` checks traits, pigments and blood. With `HUMAN_BASES=build` it also checks folds, palms, nails and film data on a real figure.

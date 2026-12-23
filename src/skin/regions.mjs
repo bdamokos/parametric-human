@@ -45,7 +45,7 @@ function face(s, y, light, melanin, out) {
     blush: min(1.2, .16 + 1.05 * cheek + .5 * medial + .75 * ear + .35 * tip + .2 * forehead + .25 * chin + .15 * below),
     heat: min(1.1, .5 + .5 * cheek + .3 * forehead + .3 * nose + .5 * ear + .1 * below) * (1 - .7 * upperLip * (1 - lips)) * (1 - .4 * lids),
     melanin: .055 * under + .05 * corner + .035 * lids + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) + .025 * bell(y, .6, .06) * bell(d, .08, .03) - .012 * cheek + (.045 + .03 * melanin) * forehead,
-    blood: .1 * tip + .12 * wing + .07 * cheek + .04 * medial + (.24 + .14 * light) * lips + .1 * ear + .03 * chin + .05 * under + .1 * corner + .06 * lids - (.03 + .06 * light) * below,
+    blood: .1 * tip + .12 * wing + .01 * cheek + .02 * medial + .03 * forehead + (.24 + .14 * light) * lips + .1 * ear + .03 * chin + .05 * under + .1 * corner + .06 * lids - (.03 + .06 * light) * below,
     palm: 0,
   });
 }
