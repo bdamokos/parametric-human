@@ -21,27 +21,27 @@ export const aids = freeze({
   stick: {
     schema: 1, id: 'stick', label: 'Walking stick', mass: .35, com: [0, .55, 0], size: [.035, .9, .13],
     feet: { r: .0135, at: [[0, 0, 0]] },
-    support: { hands: 1, grip: { radius: .0125, length: .10 }, shaft: .0095, elbow: 27, beside: { out: .075, ahead: .13 }, patterns: ['with-weaker-leg'] },
+    support: { hands: 1, grip: { radius: .0125, length: .10 }, shaft: .0095, elbow: 30, beside: { out: .075, ahead: .13 }, patterns: ['with-weaker-leg'] },
     model: 'stick',
   },
   crutches: {
     schema: 1, id: 'crutches', label: 'Forearm crutches', mass: .6, com: [0, .65, -.01], size: [.1, 1.12, .2],
     feet: { r: .019, at: [[0, 0, 0]] },
-    support: { hands: 1, grip: { radius: .015, length: .115 }, shaft: .011, elbow: 28, cuff: { angle: 17, below: .038 }, beside: { out: .12, ahead: .13 },
+    support: { hands: 1, grip: { radius: .015, length: .115 }, shaft: .011, elbow: 30, cuff: { angle: 17, below: .038 }, beside: { out: .12, ahead: .13 },
       patterns: ['two-point', 'four-point', 'three-point', 'swing-to', 'swing-through'] },
     model: 'crutches',
   },
   axillary_crutches: {
     schema: 1, id: 'axillary_crutches', label: 'Axillary crutches', mass: .9, com: [0, .75, 0], size: [.05, 1.35, .2],
     feet: { r: .020, at: [[0, 0, 0]] },
-    support: { hands: 1, grip: { radius: .016, length: .105 }, shaft: .0125, elbow: 28, pad: { below: .045 }, beside: { out: .15, ahead: .13 },
+    support: { hands: 1, grip: { radius: .016, length: .105 }, shaft: .0125, elbow: 30, pad: { below: .045 }, beside: { out: .15, ahead: .13 },
       patterns: ['three-point', 'swing-to', 'swing-through', 'two-point', 'four-point'] },
     model: 'axillary_crutches',
   },
   walker: {
     schema: 1, id: 'walker', label: 'Pickup walker', mass: 2.6, com: [0, .5, .1], size: [.6, .9, .46],
     feet: { r: .016, at: [[.285, 0, .33], [-.285, 0, .33], [.285, 0, -.10], [-.285, 0, -.10]] },
-    support: { hands: 2, grip: { radius: .0165, length: .13, x: .245 }, shaft: .0127, elbow: 28, beside: { out: 0, ahead: .12 }, patterns: ['step-to'] },
+    support: { hands: 2, grip: { radius: .0165, length: .13, x: .245 }, shaft: .0127, elbow: 30, beside: { out: 0, ahead: .12 }, patterns: ['step-to'] },
     model: 'walker',
   },
   // Four wheels, a seat to rest on and brake levers under the grips.

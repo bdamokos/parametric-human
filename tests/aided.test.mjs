@@ -1,9 +1,11 @@
+import { join } from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
-import { evaluateAided, evaluatePropel, evaluatePush, fitAid, groundSlope, planAided, planPropel, planPush, steadyCycle } from 'parametric-human/solvers';
-import { aids, createAid } from 'parametric-human/props/aids';
+import { loadHuman } from 'parametric-human/node';
+import { evaluateAided, evaluatePropel, evaluatePush, fitAid, groundSlope, groundStairs, planAided, planPropel, planPush, steadyCycle } from 'parametric-human/solvers';
+import { aids, createAid, readAid } from 'parametric-human/props/aids';
 import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 
 const degree = Math.PI / 180, route = [[0, 0], [0, 3.2]];
@@ -18,7 +20,7 @@ test('an aid is set for its user', () => {
   const small = person(), tall = person({ heightScale: 1.12 });
   for (const type of walkers) {
     const a = fitAid(small, type), b = fitAid(tall, type);
-    assert.ok(Math.abs(a.support.bend - aids[type].support.elbow) < .5 && a.support.bend >= 20 && a.support.bend <= 30, type + ' bends the elbow by ' + a.support.bend);
+    assert.ok(Math.abs(a.support.bend - aids[type].support.elbow) < .5 && a.support.bend >= 20 && a.support.bend <= 40, type + ' bends the elbow by ' + a.support.bend);
     assert.ok(b.support.length > 1.08 * a.support.length, type);
     assert.ok(Math.abs(fitAid(small, type, { offset: .05 }).support.length - a.support.length - .05) < 1e-9);
     assert.ok(fitAid(small, type, { offset: .05 }).support.bend > a.support.bend + 8);
@@ -29,6 +31,20 @@ test('an aid is set for its user', () => {
   const own = { ...aids.stick, id: 'folding-stick', model: 'stick', extensions: { shop: { price: 12 } } };
   assert.deepEqual(planAided({ human: small, aid: own, route }).aid.extensions, own.extensions);
   assert.throws(() => fitAid(small, 'pram'), /Pram has no `support`/);
+  // Radians instead of degrees, a misspelt field, a record that changed after it
+  // was read, a frame without the place of its grips.
+  const { support } = aids.stick, bad = change => () => fitAid(small, { ...aids.stick, ...change });
+  assert.throws(bad({ support: { ...support, elbow: .47 } }), /support\.elbow should be at least 5, .*in degrees; it is 0\.47/);
+  assert.throws(bad({ suport: support }), /suport is not a field/);
+  const mine = structuredClone(aids.stick);
+  assert.equal(readAid(mine).mass, .35);
+  mine.mass = .5;
+  assert.equal(readAid(mine).mass, .5);
+  mine.feet.r = -1;
+  assert.throws(() => readAid(mine), /feet\.r should be above 0/);
+  assert.throws(() => fitAid(small, { ...aids.walker, support: { ...aids.walker.support, grip: { radius: .0165 } } }), /needs `support\.grip\.x`/);
+  assert.throws(() => planAided({ human: small, aid: 'walker', route, ground: groundStairs() }), /ground without steps.*pickup walker/);
+  assert.throws(() => planAided({ human: small, aid: 'crutches', pattern: 'three-point', bearing: 2, route }), /bearing from 0 to 1/);
   small.dispose(); tall.dispose();
 });
 
@@ -82,6 +98,40 @@ test('a stick goes with the weaker leg on the other side and takes weight then',
     });
     assert.ok(together > .85 * all, together / all + '');
     assert.ok(helped > .08 * plan.weight && helped < .3 * plan.weight && alone < .3 * helped, helped + ' N against ' + alone);
+  }
+  human.dispose();
+});
+
+test('the weaker leg takes its share of the weight and the arms take the rest', () => {
+  const human = person(), carried = (aid, pattern, options) => {
+    const plan = planAided({ human, aid, pattern, route, ...options }), most = { leg: 0, arms: 0, off: 0, up: 0 };
+    walk(human, plan, ({ load, force, aids: tips, feet }) => {
+      const arms = force.left + force.right;
+      most.leg = Math.max(most.leg, load.left / plan.weight); most.arms = Math.max(most.arms, arms / plan.weight);
+      most.off = Math.max(most.off, Math.abs(load.left + load.right + arms - plan.weight) / plan.weight);
+      most.up = Math.max(most.up, [...Object.values(tips), feet.left, feet.right].filter(s => !s.planted).length);
+    }, 30);
+    assert.ok(most.off < .02, pattern + ' loses ' + most.off + ' of the weight');
+    return most;
+  };
+  for (const bearing of [.1, .3, 1]) {
+    const { leg, arms } = carried('crutches', 'three-point', { bearing });
+    assert.ok(Math.abs(leg - bearing) < .03, `the leg takes ${leg} and not ${bearing}`);
+    assert.ok(Math.abs(arms - Math.max(.03, 1 - bearing)) < .03, 'the arms take ' + arms);
+  }
+  const four = carried('crutches', 'four-point', { weaker: { side: 'left', strength: .6 } });
+  assert.ok(Math.abs(four.leg - .6) < .03 && four.arms < .45, JSON.stringify(four));
+  assert.equal(four.up, 1, 'three of the four supports are always on the floor');
+  const walker = carried('walker', 'step-to', { weaker: { side: 'left', strength: .6 } });
+  assert.ok(walker.arms < .45, 'a walker carries ' + walker.arms);
+  human.dispose();
+});
+
+test('a walk may have any length', () => {
+  const human = person();
+  for (const [aid, pattern] of each) for (const length of [.3, 1, 1.3]) {
+    const plan = planAided({ human, aid, pattern, route: [[0, 0], [0, length]] }), { feet } = evaluateAided(human, plan, plan.duration);
+    assert.ok(Math.abs(feet.right.ankle.z - length) < .06, `${aid} ${pattern} ends at ${feet.right.ankle.z} and not at ${length}`);
   }
   human.dispose();
 });
@@ -199,4 +249,53 @@ test('the models stand on the floor and carry their grip where the solver holds 
   }
   assert.throws(() => createAid('stick'), /Fit the aid/);
   human.dispose();
+});
+
+// On the real figures, where hips, shoes and arms have their size: hands on the
+// grips, tips on the floor and beside the shoes, and knees and elbows that go
+// through their straightest without a snap.
+for (const sex of process.env.HUMAN_BASES ? ['female', 'male'] : []) test(`corners and cross slopes leave ${sex} hands on the grips and joints smooth`, async () => {
+  const base = await loadHuman(join(process.env.HUMAN_BASES, sex + '_base.glb')), corner = [[0, 0], [0, 1.5], [1.5, 1.5]], across = degrees => x => Math.tan(degrees * degree) * x;
+  const human = assembleHuman(base, { level: 'live' }), { bones } = human, joints = ['calf_l', 'calf_r', 'lowerarm_l', 'lowerarm_r'];
+  for (const [aid, pattern, options] of [['crutches', 'two-point', { route: corner }], ['axillary_crutches', 'four-point', { route: corner }], ['stick', undefined, { route, ground: across(8) }], ['crutches', 'swing-through', { route }]]) {
+    human.setPose({});
+    const plan = planAided({ human, aid, pattern, ...options }), name = [aid, pattern].join(' '), before = [];
+    walk(human, plan, ({ hands, aids: tips, feet }, t) => {
+      for (const side of plan.holding) {
+        const { position: p, planted } = tips[side], { ankle, yaw } = feet[side], beside = (side === 'left' ? 1 : -1) * ((p.x - ankle.x) * Math.cos(yaw) + (p.z - ankle.z) * Math.sin(yaw)), ahead = (p.z - ankle.z) * Math.cos(yaw) - (p.x - ankle.x) * Math.sin(yaw);
+        assert.ok(hands[side].positionError < .003, `${name}: the ${side} hand is ${hands[side].positionError} off the grip at ${t}`);
+        if (planted) assert.ok(Math.abs(p.y - (options.ground?.(p.x) ?? 0)) < .005, `${name}: the ${side} tip hangs ${p.y - (options.ground?.(p.x) ?? 0)} above the floor at ${t}`);
+        if (planted && ahead > -.06 && ahead < .2) assert.ok(beside > .055, `${name}: the ${side} tip stands ${beside} beside the middle of the shoe at ${t}`);
+      }
+      const now = joints.map(j => at(bones[j]));
+      if (before.length === 2) now.forEach((p, i) => { const jump = p.clone().add(before[0][i]).addScaledVector(before[1][i], -2).length(); assert.ok(jump < .02, `${name}: ${joints[i]} snaps by ${jump} at ${t}`); });
+      before.push(now);
+      if (before.length > 2) before.shift();
+    });
+  }
+  human.dispose();
+});
+
+// The tube of a crutch between knee and waist, against every dressed vertex that
+// does not belong to an arm.
+if (process.env.HUMAN_BASES) test('a crutch passes outside broad hips and a coat', async () => {
+  const base = await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')), v = new Vector3();
+  for (const [aid, look] of [['axillary_crutches', { build: 'soft', wardrobe: ['basic_top', 'trousers', 'oxford_shoes'] }], ['crutches', { wardrobe: ['basic_top', 'trousers', 'peacoat', 'oxford_shoes'] }]]) {
+    const human = assembleHuman(base, { level: 'live', ...look }), plan = planAided({ human, aid, pattern: 'three-point', route }), arms = human.skeleton.bones.map(b => /^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name));
+    for (const t of [0, 2, 2.4, 2.8]) {
+      const { position, quaternion } = evaluateAided(human, plan, t).aids.left, tube = Array.from({ length: 26 }, (_, i) => new Vector3(0, .4 + .02 * i, 0).applyQuaternion(quaternion).add(position));
+      human.root.updateMatrixWorld(true);
+      human.root.traverse(mesh => {
+        if (!mesh.isSkinnedMesh || !mesh.visible) return;
+        const { index, attributes: { position: points, skinIndex, skinWeight } } = mesh.geometry;
+        for (const i of new Set(index?.array ?? points.array.keys())) {
+          if (i >= points.count || [0, 1, 2, 3].some(j => arms[skinIndex.getComponent(i, j)] && skinWeight.getComponent(i, j) > .1)) continue;
+          mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
+          const near = tube[Math.round((v.y - tube[0].y) / (tube[1].y - tube[0].y))];
+          if (near && Math.abs(v.z - near.z) < .02) assert.ok(v.x < near.x - plan.aid.support.shaft, `${aid}: ${mesh.name} comes ${v.x - near.x} m through the tube at ${t}`);
+        }
+      });
+    }
+    human.dispose();
+  }
 });
