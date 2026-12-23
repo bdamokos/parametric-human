@@ -11,18 +11,28 @@ import { handSkin } from '../src/shared/hand-contact.mjs';
 import { objectContact } from './support/object-contact.mjs';
 import { cover } from './support/cover.mjs';
 
-test('a return stroke frees the hand without winding the cap backwards', () => {
-  const path = readObject(OBJECTS.jar);
-  let prev = path.at(0), resets = 0;
-  for (let i = 1; i <= 240; i++) {
-    const next = path.at(path.duration * i / 240);
-    assert.ok(next.angle >= prev.angle);
-    if (prev.open < .45 && next.open >= .45) resets++;
-    if (next.open > 0 && prev.open > 0) assert.equal(next.angle, prev.angle);
-    prev = next;
+test('a threaded cap opens counterclockwise and stops rising while the fingers regrip', () => {
+  for (const [object, hand] of [[OBJECTS.jar, 'right'], [OBJECTS.waterBottle, 'left']]) {
+    const path = readObject(object, hand);
+    let prev = path.at(0), resets = 0;
+    for (let i = 1; i <= 240; i++) {
+      const next = path.at(path.duration * i / 240);
+      // The near edge moves right as seen from the front. Measure the
+      // actual orientation of the part independently of the hand's roll.
+      const before = new Vector3(0, 0, 1).applyQuaternion(prev.rotation);
+      const after = new Vector3(0, 0, 1).applyQuaternion(next.rotation);
+      assert.ok(before.cross(after).y >= -1e-10);
+      if (next.angle > prev.angle) assert.ok(next.offset.y > prev.offset.y);
+      if (prev.open < .45 && next.open >= .45) resets++;
+      if (next.open > 0 && prev.open > 0) {
+        assert.equal(next.angle, prev.angle);
+        assert.equal(next.offset.y, prev.offset.y);
+      }
+      prev = next;
+    }
+    assert.equal(resets, Math.ceil(object.motion.angleDeg / object.motion.strokeDeg) - 1);
+    assert.ok(Math.abs(prev.angle - object.motion.angleDeg * Math.PI / 180) < 1e-8);
   }
-  assert.equal(resets, 2);
-  assert.ok(Math.abs(prev.angle - Math.PI * .75) < 1e-8);
 });
 
 test('rejects a missing handle and a return stroke about the wrong axis', () => {
@@ -113,7 +123,7 @@ if (folder) for (const [family, hand] of [['male', 'left'], ['female', 'right']]
 }
 
 const actions = cover({
-  name: ['key', 'lever', 'switch', 'jam', 'pen', 'glass', 'tumbler'],
+  name: ['key', 'lever', 'switch', 'jam', 'waterBottle', 'pen', 'glass', 'tumbler'],
   build: ['soft', 'lean', 'athletic', 'muscular', 'broad'],
   family: ['male', 'female'], hand: ['left', 'right'], size: [.93, 1.08],
 }, { fixed: [
@@ -138,7 +148,8 @@ if (folder) for (const { name, family, hand, build, size } of actions) {
             assert.ok(gap > -.001, `${side} ${digit} in ${id} by ${-gap} at ${time}`);
         }
         if (!open) {
-          const loaded = name === 'switch' ? ['index'] : name === 'key' ? ['thumb', 'index'] : ['thumb', 'index', 'middle'];
+          const loaded = name === 'switch' ? ['index'] : name === 'key' || part === 'cap'
+            ? ['thumb', 'index'] : ['thumb', 'index', 'middle'];
           for (const d of loaded) assert.ok(gaps[part][d] < .001, `${d} off ${part} by ${gaps[part][d]}`);
         }
       }

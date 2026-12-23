@@ -27,7 +27,7 @@ All parts share one local coordinate system. Its origin is the pivot. Place it w
 
 Give one handle to the active hand and optionally a second to the opposite hand. A handle names a part and describes the contact. A `wrap` takes a cylinder. Its `offset` in metres moves the palm along the cylinder from its centre. A horizontal cylinder runs along X. Allow about 90 mm of clear length and a diameter below the hand’s span.
 
-A `turn` moves the unfixed parts around a unit `axis` by `angleDeg` (right-hand rule). For a coaxial round handle the hand opens and resets between strokes no larger than `strokeDeg`. Use `torqueNm` for starting resistance. Optional `rise` in metres lifts the part along the axis after the last turn.
+A `turn` moves the unfixed parts around a unit `axis` by `angleDeg` (right-hand rule). Positive rotation about +Y is counterclockwise from above, with either hand. For a coaxial round handle the fingers lift and reset between strokes no larger than `strokeDeg`. Use `torqueNm` for starting resistance. Set `pitch` in metres per revolution to move along the thread while turning. The lid stays where it is during each regrip. Optional `rise` in metres lifts it clear after the last turn.
 
 For a general path use `{ "type": "path", "poses": [{ "offset": [0, 0.14, 0] }, { "offset": [0, 0, 0] }] }`. The first movement begins at rest. Each destination gives the translation from rest and an optional xyzw `rotation` about the origin. Set `seconds` on a destination to change the travel time.
 
@@ -51,6 +51,15 @@ function draw(t) {
   renderer.render(scene, camera);
 }
 ```
+
+### Choose a lid
+
+| Description | Diameter × height | Grip |
+| --- | --- | --- |
+| `OBJECTS.jar` | 72 × 16 mm | Fingers over the lid and around the edge |
+| `OBJECTS.jam` | 86 × 23 mm | Wide lid under the palm |
+| `OBJECTS.waterBottle` | 28 × 15 mm | Thumb and forefinger on opposite sides |
+| `OBJECTS.canister` | 76 × 75 mm | Whole hand around a tall cap |
 
 The planner calls `human.setPose`, then poses the arms and fingers. Run the helper driver after sampling. Supply the underlying pose with the `pose` option. Place the prop under an identity scene root. Call `prop.dispose()` to detach it and release its materials and geometry.
 

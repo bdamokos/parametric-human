@@ -37,7 +37,7 @@ export function readObject({ massKg, parts, handles, motion }, hand = 'right') {
   return { grips, weight, carry, ...path };
 }
 
-function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, returnSeconds = 0 }, grips) {
+function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, returnSeconds = 0 }, grips) {
   const up = vec(unit(triple(axis, 'turn axis')));
   const travel = finite(angleDeg, 'angleDeg') * DEG;
   const count = Math.ceil(positive(Math.abs(angleDeg), 'angular travel') / positive(strokeDeg ?? Math.abs(angleDeg), 'strokeDeg'));
@@ -49,8 +49,9 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, returnSecond
   }
   if (finite(torqueNm, 'torqueNm') < 0 || finite(rise, 'rise') < 0) throw RangeError('Negative resistance or lift');
   const effort = clamp(torqueNm / 1.5, 0, 1);
-  const step = travel / count, drive = .26 + Math.abs(step) * .35 + effort * .15;
-  const reset = .55, period = drive + reset, start = .12 + .38 * effort;
+  const threaded = finite(pitch, 'pitch') !== 0;
+  const step = travel / count, drive = .26 + Math.abs(step) * .35 + effort * (threaded ? .46 : .15);
+  const reset = threaded ? .47 : .55, period = drive + reset, start = .12 + .38 * effort;
   const resistance = .16 * effort;
   const end = count * period - reset + resistance;
   const duration = start + end + (rise ? .5 : 0) + (returnSeconds ? .14 + positive(returnSeconds, 'returnSeconds') : 0);
@@ -62,11 +63,11 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, returnSecond
       const i = Math.min(count - 1, Math.floor(Math.max(0, elapsed - resistance) / period));
       const length = i ? drive : drive + resistance, u = elapsed - i * period - (i ? resistance : 0);
       const wind = ease(u / length), back = (u - length) / reset;
-      const open = .53 * ease(back / .32) * ease((1 - back) / .32);
+      const open = i === count - 1 ? 0 : (threaded ? .76 : .53) * ease(back / .32) * ease((1 - back) / .32);
       const spring = returnSeconds ? ease((t - duration + returnSeconds) / returnSeconds) : 0;
       const stroke = wind - ease((back - .25) / .5) - spring;
-      const offset = up.clone().multiplyScalar(rise * ease((t - start - end) / .5));
       const angle = (i + wind - spring) * step;
+      const offset = up.clone().multiplyScalar(pitch * angle / (2 * Math.PI) + rise * ease((t - start - end) / .5));
       return { offset, rotation: new Quaternion().setFromAxisAngle(up, angle), angle,
         handRotation: new Quaternion().setFromAxisAngle(up, stroke * step), open, stroke,
         effort: effort * ease((t + .08) / start) * (1 - ease(elapsed / drive)) };

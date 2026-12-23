@@ -41,10 +41,26 @@ function gaps(skin, distance, scale) {
 
 // Lay the palm across the lid and flex around its edge. Measure the palm
 // clearance again after curling because the knuckle pads move with it.
-function cap({ skin, scale, size, spec }) {
+function cap({ skin, scale, size, spec, side }) {
   const { model } = skin, { part, yaw } = spec;
   if (part.type !== 'cylinder' || part.horizontal || part.radius > .7 * size)
     throw RangeError('Cap requires a round lid within hand span');
+  if (part.radius < .28 * size) {
+    // On a bottle neck, pinch the sides between two pads. Keep the
+    // cylinder perpendicular to their opposition and below the palm.
+    const { values } = planHandshape(model.skeleton, side, 'pad_pinch');
+    const a = 'thumb.pad', b = 'index.pad';
+    relax(skin, values, values.slice(), [{ a, b, gap: 2 * part.radius / scale, face: .5, slide: .5 }],
+      { steps: 24, loose: 2, stride: .055 });
+    const thumb = patchPoint(skin, patch(skin, a)), index = patchPoint(skin, patch(skin, b));
+    const across = thumb.clone().sub(index).normalize();
+    const up = model.palm.normal.clone().negate();
+    up.addScaledVector(across, -across.dot(up)).normalize();
+    const forward = model.palm.along.clone().addScaledVector(up, -model.palm.along.dot(up)).normalize();
+    const turn = basis(up.clone().cross(forward), up).invert();
+    const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(thumb.lerp(index, .5).applyQuaternion(turn), -scale);
+    return { wrist, turn, values, held: [0, 1], retreat: new Vector3(0, .078, -.036) };
+  }
   const normal = new Vector3(0, -1, 0);
   const along = new Vector3(0, 0, 1).applyAxisAngle(normal, model.sign * yaw);
   const turn = handFrame(model, along, normal);
@@ -289,7 +305,7 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
   const fit = make(ctx, fitted);
   const { wrist, turn, normal, values, held } = fit;
   const distance = surface(parts, wrist, turn, scale);
-  const spots = spec.style === 'cap' ? DIGITS.map(d => ({ place: d + '.pad',
+  const spots = spec.style === 'cap' ? held.map(i => ({ place: DIGITS[i] + '.pad',
     point: vec(spec.part.center ?? [0, 0, 0]).sub(wrist).applyQuaternion(turn.clone().invert()).divideScalar(scale),
     normal: model.palm.normal, slide: 1e4,
   })) : [];

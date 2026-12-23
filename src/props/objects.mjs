@@ -41,7 +41,7 @@ export const OBJECTS = {
         bands: [[-.046, .003, '#f5cb80'], [0, .051, '#ede2ca'], [.046, .003, '#f5cb80']] },
     ],
     handles: [{ part: 'lid', style: 'cap' }, { part: 'body', style: 'wrap', offset: -.004 }],
-    motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 68, strokeDeg: 34, torqueNm: 1.36, rise: .089, carry: [0, .039, -.056] },
+    motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 68, strokeDeg: 34, torqueNm: 1.36, pitch: .014, rise: .089, carry: [0, .039, -.056] },
   },
   switch: {
     massKg: .018,
@@ -101,6 +101,31 @@ export const OBJECTS = {
     motion: { type: 'turn', axis: [0, 0, 1], angleDeg: -28, torqueNm: .5, returnSeconds: .28 },
   },
   jar: {
+    massKg: .41,
+    parts: [
+      { id: 'lid', type: 'cylinder', radius: .036, height: .016, color: '#82352c', flutes: true, marker: '#fff2bd', metalness: .38 },
+      { id: 'neck', type: 'cylinder', radius: .028, height: .022, center: [0, -.006, 0], fixed: true,
+        color: '#a69768', thickness: .003, bands: [[-.005, .002, '#c2b98d']] },
+      { id: 'body', type: 'cylinder', radius: .0335, height: .115, center: [0, -.073, 0], fixed: true,
+        color: '#ac6031', bands: [[0, .064, '#e8dabe'], [.026, .004, '#973c30'], [-.026, .004, '#973c30']] },
+    ],
+    handles: [{ part: 'lid', style: 'cap' }, { part: 'body', style: 'wrap', offset: -.007 }],
+    motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 135, strokeDeg: 45, torqueNm: 1.24, pitch: .012, rise: .068, carry: [0, .032, -.047] },
+  },
+  waterBottle: {
+    massKg: .49,
+    parts: [
+      { id: 'cap', type: 'cylinder', radius: .014, height: .015, color: '#12658c', marker: '#f7edc9', flutes: true },
+      { id: 'neck', type: 'cylinder', radius: .012, height: .039, center: [0, -.016, 0], fixed: true,
+        color: '#92b2c3', thickness: .0018, bands: [[.006, .003, '#27688a']] },
+      { id: 'shoulder', type: 'cylinder', radius: .023, height: .018, center: [0, -.044, 0], color: '#bdd8df', fixed: true },
+      { id: 'body', type: 'cylinder', radius: .031, height: .147, center: [0, -.1265, 0], fixed: true,
+        color: '#a1c6d3', bands: [[0, .063, '#f4f4ec'], [-.023, .017, '#176989']] },
+    ],
+    handles: [{ part: 'cap', style: 'cap' }, { part: 'body', style: 'wrap' }],
+    motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 180, strokeDeg: 45, torqueNm: .48, pitch: .011, rise: .053, carry: [0, .03, -.036] },
+  },
+  canister: {
     massKg: .58,
     parts: [
       { id: 'lid', type: 'cylinder', radius: .038, height: .075, color: '#933e2d', flutes: true, marker: '#f5cb80', bands: [[-.034, .002, '#edbb71']] },
@@ -108,7 +133,7 @@ export const OBJECTS = {
       { id: 'body', type: 'cylinder', radius: .036, height: .134, center: [0, -.105, 0], fixed: true, color: '#d5a25e', bands: [[-.055, .004, '#703123'], [.057, .001, '#703123']] },
     ],
     handles: [{ part: 'lid', style: 'wrap' }, { part: 'body', style: 'wrap' }],
-    motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 135, strokeDeg: 45, torqueNm: 1.24, rise: .079, carry: [0, .032, -.047] },
+    motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 135, strokeDeg: 45, torqueNm: 1.24, pitch: .012, rise: .079, carry: [0, .032, -.047] },
   },
 };
 
@@ -210,9 +235,14 @@ function decorate(mesh, part, segments) {
   for (const [at, width, color] of bands)
     accent(new CylinderGeometry(radius + .00008, radius + .00008, width, segments, 1, true), color, 0, at, 0);
   if (marker) {
-    // An eccentric inlay makes the rotation legible even from overhead.
+    // Continue the index mark onto the skirt so it remains visible under
+    // the palm. Its position on the lid is fixed throughout each regrip.
     accent(new RingGeometry(.70 * radius, .73 * radius, segments).rotateX(-Math.PI / 2), marker, 0, height / 2 + .00006, 0);
-    accent(new CircleGeometry(.13 * radius, 24).rotateX(-Math.PI / 2), marker, 0, height / 2 + .00006, radius * .44);
+    accent(new CircleGeometry(.16 * radius, 24).rotateX(-Math.PI / 2), marker, 0, height / 2 + .00006, radius * .42);
+    const arc = .28;
+    accent(new RingGeometry(.4 * radius, .98 * radius, 8, 1, -Math.PI / 2 - arc / 2, arc).rotateX(-Math.PI / 2),
+      marker, 0, height / 2 + .00008, 0);
+    accent(new CylinderGeometry(radius + .0001, radius + .0001, .95 * height, 8, 1, true, -arc / 2, arc), marker, 0, 0, 0);
   }
 }
 
