@@ -165,12 +165,15 @@ class ChildSource(Source):
         slope = np.where(abs(q[:, 2]-.5*top) < .75*top, (level(q[:, 2]+.002)-level(q[:, 2]-.002))/.004, 1)
         q[:, 2] = level(q[:, 2])
         # The neck has its own girth.
-        down = smooth(.0, -.035, q[:, 2])
+        down = smooth(.004, -.018, q[:, 2])
         ring = head & (abs(q[:, 2]-.72*base) < .16*abs(base))
         middle = np.array([0, .5*(q[ring, 1].min()+q[ring, 1].max())])
         a, b = np.ptp(q[ring, 0])/2, np.ptp(q[ring, 1])/2
         girth = np.pi*(3*(a+b)-np.sqrt((3*a+b)*(a+3*b)))
         slim = 1+down*(d['neckCircumference']*k/girth-1)
+        # Below the seam of a collar it draws in, so that it stays under the cloth.
+        seam = d['suprasternaleHeight']+.0153*d['stature']-(d['stature']-d['headHeight'])
+        slim *= 1-.30*smooth((seam+.002)*k, (seam-.018)*k, q[:, 2])
         q[:, 0] *= slim
         q[:, 1] = middle[1]+(q[:, 1]-middle[1])*slim
         self.neck = np.array([0, middle[1], -.045])

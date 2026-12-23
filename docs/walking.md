@@ -49,7 +49,7 @@ const flight = groundStairs({ rise: .17, run: .29, count: 5, start: 0 });
 const ground = (x, z) => flight(5 - z, x - 2);
 ```
 
-The figure looks for footholds along the whole route before the first step. It shortens or stretches its steps on the way to a kerb, comes up close to a flight of stairs, takes it one tread at a time, steps aside a few centimetres for a better stone and leads with the stronger leg going up and the weaker one going down. A rigid sole rests on the highest points under it, so it bridges the joints between stones and hangs over a narrow tread. Going up, the foot rises first and travels after. Going down, it passes over the edge and is then lowered. It clears what lies in its way.
+The figure looks for footholds along the whole route before the first step. It shortens or stretches its steps on the way to a kerb, comes up close to a flight of stairs, takes it one tread at a time, steps aside a few centimetres for a better stone and leads with the stronger leg going up and the weaker one going down. A rigid sole rests on the highest points under it, so it bridges the joints between stones and hangs over a narrow tread. Going up, the foot rises first and travels after. Going down, it passes over the edge and is then lowered. It clears what lies in its way. The head bends towards a stair before the first tread, stays a step or two ahead of the feet and comes up again on the last treads. The first two or three steps beyond a stair are shorter and slower, most of all for a weak or limping walker.
 
 A stop or a start where the shoes do not fit, such as the middle of a tread, moves along the walk to the nearest place where they do, at most 18 cm for a leg of 0.82 m. `route.startPos` and `route.targetPos` are the places after that, and `route.moved.start` and `route.moved.stop` say how far they moved, in metres. Feet you give with `leftFoot` and `rightFoot` stay where they are.
 
@@ -95,7 +95,7 @@ const rail = planHandrail({
 evaluateHandrail(human.skeleton, rail, seconds);
 ```
 
-Someone sure of foot lets a loose hand run along the rail, a little ahead of the body. Someone who needs the rail holds on: the hand stays fixed while the body passes, lets go beside the hip and takes the next hold. It moves on while both feet are down, never over one leg. The fingers close until they touch the rail. To let go they open, the wrist goes slack and the hand comes in beside the rail and drops back to its swing. The feet, trunk and other arm are untouched.
+Someone sure of foot lets a loose hand run along the rail, a little ahead of the body. Someone who needs the rail holds on: the hand stays fixed while the body passes, loosens beside the hip and slides along the rail to the next hold. It moves on while both feet are down, and over one leg only for a moment at either end of that. The fingers close until they touch the rail, over the first third of a second of a hold. To let go they open, the wrist goes slack and the hand comes in beside the rail and drops back to its swing. The feet, trunk and other arm are untouched.
 
 - `grip` is `'slide'` or `'hold'`. By default the walker of the route decides: a weaker leg, `strength` below 1.1 or `balance` below 0.7 holds on.
 - `points` are two or more corners of the centre line. Plan the walk 0.35 to 0.5 m beside it. Any closer and the arm has to fold up to pass. `radius` runs from 0.01 to 0.04 m.
@@ -130,15 +130,16 @@ Means and standard deviations between people. The figures are the two built-in b
 
 | Measure | People | Figure |
 | --- | --- | --- |
-| Level, comfortable: side-to-side travel of pelvis, shoulders, head | 4.2 ± 0.9, 4.8 ± 1.5, 4.7 ± 1.8 cm | 3.8 to 4.0, 4.2 to 4.4, 4.8 to 5.0 cm |
-| Pelvis turn, twist between shoulders and pelvis | 9.9 ± 3.7°, 15.8 ± 4.4° | 10.0°, 16.5° |
-| Knee bend as the toe leaves the ground | 45 ± 5° | **30 to 40°** |
+| Level, comfortable: side-to-side travel of pelvis, shoulders, head | 4.2 ± 0.9, 4.8 ± 1.5, 4.7 ± 1.8 cm | 3.8 to 4.0, 4.7 to 5.0, 5.1 to 5.4 cm |
+| Pelvis turn, twist between shoulders and pelvis | 9.9 ± 3.7°, 15.8 ± 4.4° | 10.0°, 16.7° |
+| Knee bend as the heel lands | 5 ± 5° | 8° |
+| Knee bend as the toe leaves the ground | 45 ± 5° | **38°** to 42° |
 | Way the foot has gone halfway through its swing | 56 % | 58 % |
-| Pelvis rise and fall | 3.9 ± 0.8 cm | **2.1 to 2.2 cm** |
+| Pelvis rise and fall | 3.9 ± 0.8 cm | **2.7 to 2.8 cm** |
 | Stop: length and time of the step before the last, against a steady one | 0.89 ± 0.08, 1.04 ± 0.04 | 0.86 to 0.90, 1.02 to 1.04 |
 | Stop: hip speed at the last two footfalls, against cruising | 0.87 ± 0.09, 0.29 ± 0.03 | **0.70**, 0.32 |
 | Stop: peak braking | 3.4 ± 0.7 m/s² | 4.1 m/s² |
-| Stop: hips sink while braking, against standing | 5.0 ± 0.8 cm | 5.2 to 5.5 cm |
+| Stop: hips sink while braking, against standing | 5.0 ± 0.8 cm | 5.5 to 5.8 cm |
 | Stop: time from the last footfall to rest | 1.2 ± 0.4 s | **0.6 s** |
 | Stop: hips pass the mark by | 0.65 ± 0.45 cm | 0.3 cm |
 | Stairs, risers of 11 to 18 cm: time for two steps, up and down | 1.20, 1.11 s | 1.20 to 1.22, 1.12 to 1.14 s |
@@ -147,11 +148,12 @@ Means and standard deviations between people. The figures are the two built-in b
 | The same on the first step down from a landing | 1.14 ± 0.29, 1.42 ± 0.29 N·m/kg | **1.4 to 1.9**, 1.3 to 1.7 |
 | Furthest the ankle bends, up, risers 11 and 18 cm | 14 ± 3°, 17 ± 3° | 13 to 18°, **28 to 29°** |
 | Furthest the ankle bends, down, risers 11 and 18 cm | 27 ± 2°, 29 ± 3° | 27 to 30°, **32 to 35°** |
+| Quickest straightening of the knee before a foot lands on a lower tread, 18 cm | 380°/s | 350°/s |
 | Toe over the edge it lands on, going up | 4.1 ± 0.8 cm | 4.9 to 5.1 cm |
 | Toe over the edge it passes, going up | 11 ± 3 cm | 8.3 to 8.5 cm |
 | Toe over a 12 cm kerb | 11.8 ± 3.0 cm | 10 to 11 cm |
-| Peak knee bend over a 12 cm kerb | 96° | 102 to 106° |
-| Ramp of 18° up and down: speed | 0.95 ± 0.22, 0.97 ± 0.23 m/s | 1.02, 1.00 m/s |
+| Peak knee bend over a 12 cm kerb | 96° | 100 to 104° |
+| Ramp of 18° up and down: speed | 0.95 ± 0.22, 0.97 ± 0.23 m/s | 1.09 to 1.12, 1.02 to 1.03 m/s |
 | Ramp of 18° up: trunk lean | 20 ± 5° | 15° |
 
 Values in bold lie outside one standard deviation. The recorded people have legs of 0.92 m on average, the built-in bodies 0.82 and 0.86 m. The figure rises and falls less than people do on the level and comes to rest sooner. On stairs its shin leans further over the foot, and on low stairs it drops onto the first step down harder than people do. Its knee is less bent as the toe leaves the ground. Side slopes, cobbles, ice and soft ground follow the direction and size of published findings, one study each, and have not been compared curve by curve.

@@ -84,6 +84,10 @@ function turning({ knots }, time) {
   return blend(a.twist, b.twist, b === a ? 1 : smooth((time - a.time) / (b.time - a.time)));
 }
 
+// How far the pelvis hangs towards the swinging leg. It starts to drop as the
+// other heel lands, is lowest soon after toe-off and level by mid-stance.
+const list = t => t < .11 ? smooth((t + .22) / .33) : smooth((.49 - t) / .38);
+
 // Knots lie in the middle of double support. Use one cycle of lateral
 // motion per stride, but a loading and extension wave on *each* support.
 function phase(plan, time, rig) {
@@ -127,9 +131,9 @@ function phase(plan, time, rig) {
   p.chest = turning(plan, time + .10 * plan.beat);
   const shift = stance * Math.sin(Math.PI * t);
   const breadth = clamp((rig.breadth - .57) / .06);
-  const amplitude = (p.gait.obliquity + breadth) * degree;
-  const list = t ** 2 * (1 - t) ** 5 / ((2 / 7) ** 2 * (5 / 7) ** 5);
-  p.drop = stance * list * blend(.043, amplitude, drive);
+  const tilt = (s, from, to, x) => s ? -sign(s.side) * list(x) * blend(.043, ((s.gait ?? gait).obliquity + breadth) * degree, (Math.abs(from.twist) + Math.abs(to.twist)) / 2) : 0;
+  const after = steps[i + 1];
+  p.drop = tilt(step, knots[i], knots[i + 1], t) * (i ? 1 : smooth(t / .11)) + (after ? tilt(after, knots[i + 1], knots[i + 2], (time - after.start) / after.duration) : 0);
   // The shoulders lead the hips over the leg that carries.
   p.over = p.drive * stance * Math.sin(Math.PI * (1 - (1 - t) ** 1.22));
   p.sway = L * blend(plan.arrival && time > plan.arrival.start ? .031 : .041, (.0215 + .003 * breadth) * p.gait.pace ** -.7, drive) * shift;
@@ -301,9 +305,9 @@ function heightAt(leg, foot, center, degrees) {
 
 function supportFlex(t, gait) {
   const peak = gait.loading;
-  const low = 3.5 + gait.soft;
-  if (t < .17) return hermite(clamp((t + gait.transfer) / (.17 + gait.transfer)), low + 3.5, peak, 13, 0);
-  if (t < .67) return blend(peak, low, smooth((t - .17) / .42));
+  const low = 3 + gait.soft;
+  if (t < .13) return hermite(clamp((t + gait.transfer) / (.13 + gait.transfer)), low + 5.5, peak, 8, 0);
+  if (t < .67) return blend(peak, low, smooth((t - .13) / .5));
   // The heel rises first. Most pre-swing flexion occurs after the
   // opposite heel touches down (t=.89).
   return low + (gait.preSwing - low) * clamp((t - .67) / (.33 + gait.transfer)) ** 1.9;
@@ -358,14 +362,24 @@ function landingOffset(rig, plan, landing) {
 }
 const landingDrop = (rig, landing) => landing?.roll ? contact(rig, landing).drop ?? 0 : 0;
 
+// How far a body that hardly walks has to sink for a small step on the level,
+// so that neither leg is stretched as the foot lands.
+function stoop(rig, plan, step) {
+  if (!step || step.ledge) return 0;
+  const sample = contact(rig, step);
+  if (sample.stoop !== undefined) return sample.stoop;
+  const { feet, center } = frameAt(rig, plan, step.land);
+  return sample.stoop = Math.max(0, tall(rig, center) - Math.min(...sides.map(side => heightAt(rig[side], feet[side], center, 6))));
+}
+const tall = (rig, center) => center.y + (rig.left.height + rig.right.height) / 2 + rig.legLength * .995;
+
 // Height the two knees ask for at one moment. Also carries the hips over the
 // feet, by the correction of the last landing and the next one.
 function wantedHeight(rig, plan, frame) {
   const { p, feet, center } = frame;
-  const L = rig.legLength;
-  const rest = center.y + (rig.left.height + rig.right.height) / 2 + L * .995;
-  if (!p.step) return rest;
-  const { t, gait, drive } = p;
+  if (!p.step) return tall(rig, center);
+  const { t, gait, drive } = p, walks = smooth(drive / .6);
+  const rest = tall(rig, center) - (walks < 1 ? Math.max(stoop(rig, plan, p.step) * smooth((t - .05) / .75), stoop(rig, plan, p.prev) * (1 - smooth((t + .1) / .7))) : 0);
   const stance = p.step.side === 'left' ? 'right' : 'left';
   const shift = blend(landingOffset(rig, plan, p.prev), landingOffset(rig, plan, p.step),
     smooth((t - gait.transfer) / (1 - 2 * gait.transfer)));
@@ -380,7 +394,7 @@ function wantedHeight(rig, plan, frame) {
     const share = smooth((transfer + gait.transfer) / (2 * gait.transfer));
     height = blend(height, other, t <= gait.transfer ? 1 - share : share);
   }
-  return blend(rest, height, smooth(drive / .6));
+  return blend(rest, height, walks);
 }
 
 // The body is heavy: it takes a mean over a few hundredths of a second and not
@@ -416,15 +430,15 @@ function balance(rig, plan, frame) {
 
 // Match the knee to the actual reach at each end of swing. Starting
 // from a nominal toe-off angle would snap a flexed leg straight.
-function flexAt(rig, plan, step, event) {
-  const sample = contact(rig, step);
-  if (sample[event] !== undefined) return sample[event];
+function flexAt(rig, plan, step, event, before = 0) {
+  const sample = contact(rig, step), key = event + before;
+  if (sample[key] !== undefined) return sample[key];
   const { side } = step;
-  const { feet, center } = balance(rig, plan, frameAt(rig, plan, step[event]));
+  const { feet, center } = balance(rig, plan, frameAt(rig, plan, step[event] - before));
   const { hip, ankle } = feet[side], { a, b } = rig[side];
   const d2 = hip.add(center).distanceToSquared(ankle);
-  sample[event] = Math.acos(clamp((d2 - a * a - b * b) / (2 * a * b), -1, 1)) / degree;
-  return sample[event];
+  sample[key] = Math.acos(clamp((d2 - a * a - b * b) / (2 * a * b), -1, 1)) / degree;
+  return sample[key];
 }
 
 function body(rig, plan, frame) {
@@ -436,7 +450,10 @@ function body(rig, plan, frame) {
       // A knee swings high after a push from behind, not out of a short step.
       const pushed = p.step.kind === 'walk' && p.prev?.roll ? clamp(1.1 * p.prev.push / p.prev.gait.toeOff) : 0;
       const peak = p.gait.swing * blend(.71, 1, pushed);
-      const angle = t < BENT ? hermite(t / BENT, flexAt(rig, plan, p.step, 'lift'), peak, 45, 0)
+      // Without that push the knee goes on as it moved on the ground.
+      const lift = flexAt(rig, plan, p.step, 'lift'), length = BENT * (p.step.land - p.step.lift);
+      const gives = blend(clamp((lift - flexAt(rig, plan, p.step, 'lift', .01)) / .01 * length, -10, 45), 45, smooth(pushed));
+      const angle = t < BENT ? hermite(t / BENT, lift, peak, gives, 0)
         : hermite((t - BENT) / (1 - BENT), peak, flexAt(rig, plan, p.step, 'land'), 0, 30);
       const extra = center.y - heightAt(leg, foot, center, angle);
       const width = .011 * smooth(t / .2) * smooth((1 - t) / .19);
@@ -451,7 +468,9 @@ function body(rig, plan, frame) {
 function poseUpper(skeleton, rig, plan, p, orient) {
   // Counter-lean: the ribcage tips back over the midline as the pelvis leaves it.
   const lean = -.30 * p.drop - (.015 + p.gait.limp) * (p.over ?? 0);
-  const chestYaw = p.facing.chest + p.gait.thorax * degree * (p.chest ?? p.twist);
+  // On a stair the steps are short, but shoulders and arms still go with the legs.
+  const free = 1 + .7 * (p.ground?.edge ?? 0), turn = free * (p.chest ?? p.twist);
+  const chestYaw = p.facing.chest + p.gait.thorax * degree * turn;
   const carry = p.carry ?? 0, bow = carry + (p.brace ?? 0);
   const chest = face(chestYaw).multiply(rotation(Z, lean))
     .multiply(rotation(X, degree * (1.5 * p.drive + 1.2 * p.twist ** 2) * p.gait.pace + bow + degree * (p.gait.lean + (p.ground?.lean ?? 0))));
@@ -461,7 +480,7 @@ function poseUpper(skeleton, rig, plan, p, orient) {
     // The eyes stay on the way ahead while the trunk works underneath: a
     // small nod against the bounce, a trace of the turn and the lean.
     const nod = p.drive * (.9 * (1 - 2 * p.twist ** 2) + .3) * degree;
-    const head = face(p.facing.head + 1.3 * degree * (p.chest ?? 0) * p.drive).multiply(rotation(Z, .22 * p.drop)).multiply(rotation(X, nod)).multiply(rotation(X, .3 * bow + degree * (p.ground?.look ?? 0)));
+    const head = face(p.facing.head + 1.3 * degree * (p.chest === undefined ? 0 : turn) * p.drive).multiply(rotation(Z, .22 * p.drop)).multiply(rotation(X, nod)).multiply(rotation(X, .3 * bow + degree * (p.ground?.look ?? 0)));
     setWorld(rig.neck, chest.clone().slerp(head, .45));
     setWorld(rig.head, head);
   }
@@ -469,7 +488,7 @@ function poseUpper(skeleton, rig, plan, p, orient) {
     if (plan.armSwing === false || plan.armSwing[side] === false) continue;
     const arm = rig[side], dir = sign(side);
     // Braking throws both arms a little forward.
-    const angle = dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * degree + 1.8 * carry;
+    const angle = dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * Math.sqrt(free) * degree + 1.8 * carry;
     const frame = chest.clone().multiply(rotation(Z, dir * (hang.abduct + .17 * p.gait.guard))).multiply(rotation(X, hang.back - angle))
       .multiply(rotation(Y, -dir * hang.roll));
     carryArm(skeleton, side, arm.arm, frame);
