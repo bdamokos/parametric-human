@@ -701,6 +701,7 @@ const seat = ({ p, across, along, out }) => new Matrix4().makeBasis(across.clone
 // loose arm would otherwise make the bag jump.
 const softness = .0015; // slopes that cost up to about this much more (m) share the decision
 const yielding = .011; // the bag turns in full for an arm this deep in its way (m)
+const spares = [0, .015, .03, .045, .06, .075, .09]; // how much larger the bags are that a side bag follows (m)
 const away = .02; // an arm farther off than this (m) no longer matters
 const outside = (x, low, high) => (x < low ? low - x : x > high ? x - high : 0);
 function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, swing = 0, tuck = 0, roll = 0 }) {
@@ -782,29 +783,33 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
     const c = Math.cos(tilt / sum * DEG), s = Math.sin(tilt / sum * DEG);
     return { c, s, slip, support: prop(solid, c, s, slip) };
   }
-  // How deep an arm reaches into the space of the bag. Negative when it stays
-  // clear.
-  function blocked({ arms, girth }, { c, s, support, slip }) {
+  // How deep an arm reaches into the space of the bag, or of one that is larger
+  // to the top and the outside. Negative when it stays clear.
+  function blocked({ arms, girth }, { c, s, support, slip }, spare) {
     let most = -away;
     for (let i = 0; i < arms.length; i += 3) {
       if (arms[i] <= most) continue;
       const y = arms[i + 1], z = arms[i + 2] - girth, down = z * s - y * c - slip, high = z * c + y * s - support;
-      most = Math.max(most, Math.min(arms[i], down + .02, tall + .013 - down, high + .013, deep + .013 - high));
+      most = Math.max(most, Math.min(arms[i], down + .02 + spare, tall + .013 - down, high + .013, deep + .013 + spare - high));
     }
     return most;
   }
-  // Turn until the arm is free, or until turning further stops helping.
-  let seen = view(0), fit = lean(seen);
-  const room = [blocked(seen, fit)];
-  for (let turn = 5; turn <= Math.abs(swing) && room.at(-1) > 0; turn += 5) {
-    const next = view(turn);
-    room.push(Math.min(room.at(-1), blocked(next, lean(next))));
-  }
-  const least = Math.max(0, room.at(-1));
-  let turn = 0;
-  for (let k = 0; k < 5 * (room.length - 1); k++) {
-    const i = Math.floor(k / 5), t = (k + .5) / 5 - i;
-    turn += Math.min(1, Math.max(0, room[i] + (room[i + 1] - room[i]) * t - least) / yielding);
+  // Turn until the arm is free, or until turning further stops helping. A
+  // forearm can lift off the bag within a few hundredths of a second, so the bag
+  // takes the mean of what larger bags would do, which let go one by one.
+  let seen = view(0), fit = lean(seen), turn = 0;
+  const ways = [[seen, fit]];
+  for (const spare of spares) {
+    const room = [blocked(seen, fit, spare)];
+    for (let k = 1; 5 * k <= Math.abs(swing) && room.at(-1) > 0; k++) {
+      if (!ways[k]) ways[k] = [view(5 * k)], ways[k].push(lean(ways[k][0]));
+      room.push(Math.min(room.at(-1), blocked(...ways[k], spare)));
+    }
+    const least = Math.max(0, room.at(-1));
+    for (let k = 0; k < 5 * (room.length - 1); k++) {
+      const i = Math.floor(k / 5), t = (k + .5) / 5 - i;
+      turn += Math.min(1, Math.max(0, room[i] + (room[i + 1] - room[i]) * t - least) / yielding) / spares.length;
+    }
   }
   if (turn) {
     seen = view(turn);
@@ -993,10 +998,14 @@ const rounded = (half, radius, length) => s => {
   return left >= radius ? half : half - radius + Math.sqrt(Math.max(0, radius ** 2 - (radius - left) ** 2));
 };
 
+// A point inside the shoulder below its crest, `share` of the way from the neck
+// to the arm. The collarbone starts at the front of the chest, so step back.
+const crestOf = (body, side, share) => body.joint('clavicle_' + side).addScaledVector(body.front, -.055).lerp(body.joint('upperarm_' + side), share);
+
 // A strap worn across the body, from the ring at the front end of the bag over
 // the opposite shoulder and down the back to the other ring.
 function sling(body, map, { side, matrix, ring: [x, y, z], strap, ...shape }) {
-  const other = side > 0 ? 'r' : 'l', top = body.joint('clavicle_' + other).lerp(body.joint('upperarm_' + other), .34);
+  const other = side > 0 ? 'r' : 'l', top = crestOf(body, other, .34);
   const ends = [-side, side].map(k => point(k * x, y, z).applyMatrix4(matrix));
   const shoulder = map.locate(top), crest = map.point(shoulder[0], shoulder[1]);
   // Half-way round, in front and behind.
@@ -1293,7 +1302,7 @@ function backpack({ color = '#2c2d30', finish, solid, strap }) {
       const lean = (side, up, ahead) => onto(arm.clone().addScaledVector(body.left, k * side).addScaledVector(body.up, up).addScaledVector(body.front, ahead));
       // Over the shoulder, in front of the armpit and back under the arm. Across
       // the panel, x runs to the wearer's right.
-      const path = trace(map, [point(-k * 52, -14, 4).applyMatrix4(matrix), onto(body.joint('clavicle_' + name).lerp(arm, body.raised[name] ? .3 : .44)),
+      const path = trace(map, [point(-k * 52, -14, 4).applyMatrix4(matrix), onto(crestOf(body, name, body.raised[name] ? .3 : .44)),
         lean(-.078, -.11, .09), lean(-.02, -.235, .02), point(-k * (w / 2 - 18), -h + 64, back + 4).applyMatrix4(matrix)], { count: 100, pull: 24, guides: [3] });
       const length = lengthOf(path), end = s => Math.max(0, (s - .62) / .38) ** 1.5;
       // A raised shoulder squeezes the padding against the neck.

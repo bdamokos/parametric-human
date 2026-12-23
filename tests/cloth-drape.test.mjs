@@ -113,7 +113,7 @@ test('face checks find a capsule between vertices and reject invalid constraints
 
 const both = (key, value) => ({ [key + '_l']: value, [key + '_r']: value });
 const standing = { surfaceY: 0, joints: both('shoulder', { abduct: 13 }) };
-const overhead = { surfaceY: 0, joints: { shoulder_l: { raise: 170 }, shoulder_r: { abduct: 13 } } };
+const overhead = { surfaceY: 0, joints: { shoulder_l: { raise: 170, abduct: -8 }, shoulder_r: { abduct: 13 } } };
 const seated = { surfaceY: .45, seat: true, joints: {
   ...standing.joints, ...both('hip', { raise: 100, abduct: 8 }), ...both('knee', { flex: 110 }), spine: { lean: 10 },
 } };
@@ -204,7 +204,8 @@ for (const file of folder ? await readdir(folder) : []) {
       for (const [level, meshes] of studio.lod.entries()) {
         studio.setLOD(level);
         const [top, legs] = clothes(meshes), skin = find(meshes, 'Human_skin'), shoes = find(meshes, 'Garment_feet');
-        assert.ok(!firstCrossing([skin], [top, legs]));
+        const bare = firstCrossing([skin], [top, legs]);
+        if (bare) assert.fail('skin crosses ' + bare.meshB.material.name + ' at ' + bare.point.toArray() + ' LOD' + level);
         // Exclude the deliberately shared waistband edge from the layer test.
         for (const [i, mesh] of [top, legs].entries()) {
           const panel = checkPanel(mesh, clothes(standard.lod[level])[i], level === 0 && pose === standing);

@@ -12,7 +12,9 @@ const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value });
 const POSTURES = {
   stand: { surfaceY: 0, joints: { ...both('shoulder', { abduct: 6 }), shoulder_r: { raise: 90 } } },
   span: { surfaceY: 0, joints: both('shoulder', { abduct: 90 }) },
-  sit: { surfaceY: 0, seat: true, joints: { ...both('hip', { raise: 90 }), ...both('knee', { flex: 90 }), shoulder_l: { abduct: 4 }, elbow_l: { flex: 90 }, shoulder_r: { raise: 180 } } },
+  sit: { surfaceY: 0, seat: true, joints: { ...both('hip', { raise: 90 }), ...both('knee', { flex: 90 }), shoulder_l: { abduct: 4 }, elbow_l: { flex: 90 },
+    // Reaching up as high as they can, people lift the whole shoulder.
+    shoulder_r: { raise: 180 }, clavicle_r: { lift: 17 } } },
 };
 // Heights between the crotch (0) and the acromion (1), from the same survey.
 const LEVELS = { female: { navel: .358, chest: .705 }, male: { navel: .354, chest: .749 } };
@@ -30,7 +32,7 @@ const DENSITY = 1000;
 // solver's hip and thigh under 10 kPa.
 export const SEAT = { hip: .032, thigh: .022 };
 
-const GROUPS = [['head', /^head$/], ['neck', /^neck/], ['trunk', /^(pelvis|spine|clavicle)/], ['upperarm', /^upperarm/], ['forearm', /^lowerarm/],
+const GROUPS = [['head', /^head$/], ['neck', /^neck/], ['trunk', /^(pelvis|spine|clavicle|scapula)/], ['upperarm', /^upperarm/], ['forearm', /^lowerarm/],
   ['hand', /^(hand|index|middle|ring|pinky)/], ['thumb', /^thumb/], ['thigh', /^thigh/], ['shin', /^calf/], ['foot', /^(foot|ball)/]];
 
 // Which body part each vertex mostly belongs to, and on which side.
@@ -217,7 +219,8 @@ export function measureHuman(figure) {
   const seatBack = far(p, 2, -1, body);
   out.buttockKneeLength = far(p, 2, 1, i => left[i] && legs(i) && Math.abs(height(i) - cap.y) < .06 * scale) - seatBack;
   out.buttockPoplitealLength = crease.reduce((sum, i) => sum + p[3 * i + 2], 0) / crease.length - seatBack;
-  out.hipBreadthSitting = far(p, 0, 1, body) - far(p, 0, -1, body);
+  const seated = i => body(i) && height(i) < socket.y + .15 * scale;
+  out.hipBreadthSitting = far(p, 0, 1, seated) - far(p, 0, -1, seated);
   // The deepest level of the belly above the lap.
   out.abdominalDepthSitting = 0;
   for (let y = out.thighClearance + SEAT.hip + .03; y < .55 * out.sittingHeight - .1; y += .02) {

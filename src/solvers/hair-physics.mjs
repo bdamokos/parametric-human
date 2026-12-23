@@ -833,7 +833,7 @@ export function extractHairColliders(figure, meshes, options) {
   };
   const level = figure.lod[1]?.some(mesh => mesh.isSkinnedMesh) ? figure.lod[1] : figure.lod[0];
   meshes ??= level.filter(mesh => mesh.isSkinnedMesh && mesh.skeleton === skeleton && !mesh.userData.hair);
-  const families = { head: /^head$/, neck: /^neck_01$/, torso: /^(spine_0[123]|clavicle_[lr])$/, arm_l: /^upperarm_(half_)?l$/, arm_r: /^upperarm_(half_)?r$/ };
+  const families = { head: /^head$/, neck: /^neck_01$/, torso: /^(spine_0[123]|(clavicle|scapula)_[lr])$/, arm_l: /^upperarm_(\w+_)?l$/, arm_r: /^upperarm_(\w+_)?r$/ };
   const points = { all: [], ...Object.fromEntries(Object.keys(families).map(key => [key, []])) };
   const masks = Object.entries(families).map(([key, pattern]) => [points[key], skeleton.bones.map(bone => pattern.test(bone.name))]);
   for (const mesh of meshes) {

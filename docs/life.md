@@ -20,13 +20,14 @@ function draw(seconds) {
 
 Pass the original `pose` on every frame to avoid accumulating offsets. `sample` leaves it unchanged and returns `{ pose, breath, shift, sway, attention }`. Hip `shift` is in metres and `sway` in degrees. `seed` accepts a string or number.
 
-Measure the legs at playback scale, once. The weight then moves from leg to leg at irregular moments: the hips lead out over one leg, the hip over the other one drops and its knee gives. The spine curves back a moment later, so the head stays between the feet and the shoulders slope against the hips. Both soles stay flat on the spot. In between, the body sways as people do on a force plate, each breath lifts the shoulders, and arms that hang freely wander and swing a little. With `legLength` alone the shift is smaller and the knees stay straight. Every `seed` stands in its own way, so give each figure its own.
+Measure the legs at playback scale, once. The weight then moves from leg to leg at irregular moments: the hips lead out over one leg, the hip over the other one drops and its knee gives. The ribcage follows a sixth of a second later and the head after that, and both go less than half as far, so the shoulders slope against the hips. Both soles stay flat on the spot. In between, the body sways as people do on a force plate, each breath lifts the shoulders, and arms that hang freely wander and swing a little. With `legLength` alone the shift is smaller and the knees stay straight. Every `seed` stands in its own way, so give each figure its own.
 
 - `restlessness` sets how often the stance changes. 1 is once every 20 s, the default 1.8 once every 11 s, 8 the most, and 0 keeps one stance. The rate is an animation choice for short shots: people left standing shift sideways only every few minutes.
 - `habit` gives the figure a favourite leg, from −1 (right) to 1 (left). It puts less weight on the other one, or none at the ends of the range. Pass `recipe.asymmetry.stance`; the default 0 favours neither.
+- `lean: seconds => ({ x, z })` moves the weight when you want it, such as towards a partner on taking the floor. It is in metres in the figure’s own directions (x to its left, z forward) and adds to the shifts. The soles stay planted, and chest and head follow the hips. Ease it over about a second. 1 to 2.5 cm forward or 2 to 4 cm sideways reads as a shift; more than about 5 cm is held back.
 - `fastest: 0.4` leaves out sway and noise above that many hertz for figures in a crowd.
-- Raising an arm moves the hips the other way and turns the chest with it, starting just before the arm, as real bodies do. With a [mixer](#share-the-figure-between-layers), idle motion reads its layers up to 0.14 s ahead for this.
-- Give an arm shoulder, elbow or wrist controls to hold it still. Seated and kneeling arms stay where they rest.
+- Raising an arm moves the hips the other way, turns and tips the chest and lifts that shoulder, starting just before the arm, as real bodies do. With a [mixer](#share-the-figure-between-layers), idle motion reads its layers up to 0.14 s ahead for this.
+- An arm with shoulder, elbow or wrist controls holds its pose. When it is raised, the hand wanders by just under a centimetre, as nobody holds an arm quite still. `unsteadiness` scales this (default 1). Set it to 0 for a hand posed on a table or a rail. Seated and kneeling arms stay where they rest.
 - Use `stance: false` when something else places the feet, or let a mixer [hand over from a walk](#arrive-and-stand). Hip, knee, ankle or pelvis controls, root pitch or roll, `seat`, `kneel` and `floor_sit` disable the shift automatically.
 
 `idle.noteInteraction(seconds)` fades out glances within half a second and posture changes within two during manipulation. Breathing and spontaneous blinks continue. Send a new viewer event to prompt another look.
@@ -39,7 +40,7 @@ Speech, gestures, sign language and tasks each need some of the body while idle 
 import { createChannelMixer, createEmotionTimeline } from 'parametric-human/solvers';
 
 const mixer = createChannelMixer({ layers: {
-  task: { priority: 1 },
+  task: { priority: 1, wander: 1 },
   speech: { priority: 2, undertone: .6 },
   nods: { priority: 3, mode: 'add' },
 } });
@@ -64,6 +65,7 @@ function draw(seconds) {
 - **Claims** name regions, single joints or expression targets. Fades start at `at` and `until`. Omit `until` and call `release(seconds)` when the end is not known yet. `weight: 0.8` lets a fifth of the mood show through. `fadeIn` and `fadeOut` override the defaults: `CHANNEL_REGIONS` lists the seconds for taking a region over, and letting go takes twice as long. An expression returns over 0.5 to 0.9 s.
 - **An owner speaks for its whole region.** Channels it leaves out go to rest, so pressed lips cannot leak into a spoken vowel. `root`, `blood`, `pupilSize` and `controls` keep their values unless the owner sets them.
 - **A smile survives speech.** `undertone` is the share of the mood’s smile that stays in the corners of the mouth and the cheeks while the layer owns the mouth. Set it on a layer or a claim (default 0). Lips, jaw and tongue remain the owner’s alone.
+- **A held arm stays alive.** `wander` is the share of a raised arm’s natural unsteadiness that stays while the layer owns it. Set it on a layer or a claim. The default 0 keeps signs and contacts exact.
 - **Several gestures** can share a layer. List them in `layers: { task: { frames: ['point', 'wave'] } }`, pass both to `sample` and choose one with `claim('task', { frame: 'wave', … })`. Overlapping claims cross over.
 - **Hand-over** keeps position, speed and acceleration continuous, also when a claim is released during its own fade-in. Release a claim before it starts to cancel it. A free arm leaves its hang and returns to it without a jump. When a layer moves the head but not the gaze, the eyes stay on their target, up to a comfortable 20°.
 
@@ -82,6 +84,23 @@ function draw(seconds) {
 Place targets of your own with `createChannelMixer({ regions: { glow: 'brows' } })`. `mixer.layer(name, options)` declares a layer later on.
 
 `mixer.owned(channel, seconds)` returns the share of a channel that is taken, from 0 to 1, and `mixer.owners(channel, seconds)` the share of each layer. Use them to quieten a solver of your own. `mixer.mix(seconds, pose, layers)` does the mixing without idle motion. If no hand-over is needed, `idle.sample(seconds, { pose, face, owned: ['mouth', 'brows'] })` protects those channels of `pose`.
+
+### Hands that reach
+
+A layer can own a hand and say where the wrist goes. Hips and chest counter the reach, and `planArmMotion` turns the mixed targets into [smooth arms](solvers.md#arms-in-motion):
+
+```js
+mixer.claim('task', { channels: ['hand_l'], at: 1, until: 3 });
+const layers = { task: { hands: { hand_l: { position: [.06, 1.25, .2], palmNormal: [0, 0, -1], fingerDir: [-1, .15, 0] } } } };
+const frame = seconds => idle.sample(seconds, { mixer, layers }).pose;
+const arms = planArmMotion(human.skeleton, t => frame(t).hands, { to: 5, pose: t => human.setPose(frame(t)) });
+
+function draw(seconds) {
+  human.setPose(frame(seconds));
+  arms.solve(seconds);
+  driveHelpers();
+}
+```
 
 ### Record, seek and replay
 

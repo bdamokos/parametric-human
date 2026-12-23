@@ -31,6 +31,7 @@ A person is plain data: `{ id, sex, age, dimensions, walker, look, aid }`, in me
 | `count`, `seed` | 1, 1 | How many people, and which ones |
 | `women` | as they come | Share of women, or give `sex: 'female'` or `'male'` |
 | `age` | `[18, 95]` | A band or one age. Inside a band the ages follow the population |
+| `children` | 0 | Share of [children](children.md#a-mixed-crowd) among them, for street scenes. All other options are for adults |
 | `percentiles` | | `{ thumbTipReach: [5, 95] }`, counted within the group you ask for |
 | `percentilesOf` | the group | Another reference, for example `{ age: [18, 90] }` |
 | `limits` | | `{ stature: [1.5, 1.9] }` |
@@ -145,46 +146,45 @@ The yardstick is the difference that ANSUR II allowed between two trained observ
 
 | Dimension | Survey tolerance | Mean difference | Median distance | 95% within |
 | --- | ---: | ---: | ---: | ---: |
-| stature | 6 | -1 | 2 | 7 |
-| sittingHeight | 6 | 3 | 3 | 12 |
-| eyeHeightSitting | 8 | -1 | 4 | 12 |
-| elbowRestHeight | 10 | -10 | 11 | 25 |
+| stature | 6 | 0 | 2 | 8 |
+| sittingHeight | 6 | 3 | 3 | 13 |
+| eyeHeightSitting | 8 | -1 | 4 | 11 |
+| elbowRestHeight | 10 | -17 | 17 | 32 |
 | thighClearance | 3 | 6 | 5 | 19 |
-| poplitealHeight | 6 | 5 | 6 | 15 |
+| poplitealHeight | 6 | 6 | 6 | 15 |
 | kneeHeightSitting | 2 | -4 | 4 | 13 |
-| buttockKneeLength | 6 | -3 | 5 | 16 |
-| buttockPoplitealLength | 7 | 5 | 7 | 23 |
-| hipBreadthSitting | 6 | -7 | 11 | 28 |
-| hipBreadth | 6 | 22 | 22 | 44 |
-| bideltoidBreadth | 8 | -1 | 8 | 22 |
-| biacromialBreadth | 8 | 5 | 8 | 28 |
-| elbowToElbowBreadth | 17 | -8 | 18 | 50 |
-| abdominalDepthSitting | 10 | 0 | 8 | 24 |
-| thumbTipReach | 20 | -17 | 18 | 51 |
-| overheadReachSitting | 20 | -37 | 35 | 89 |
-| forearmHandLength | 4 | 6 | 6 | 12 |
-| shoulderElbowLength | 6 | 6 | 7 | 19 |
-| span | 10 | 10 | 12 | 33 |
-| acromialHeight | 7 | -2 | 6 | 16 |
-| crotchHeight | 10 | -12 | 13 | 33 |
-| chestCircumference | 14 | -7 | 8 | 19 |
-| waistCircumference | 12 | -4 | 4 | 15 |
-| hipCircumference | 12 | -2 | 8 | 26 |
-| thighCircumference | 6 | -5 | 7 | 25 |
+| buttockKneeLength | 6 | -3 | 4 | 15 |
+| buttockPoplitealLength | 7 | 6 | 7 | 22 |
+| hipBreadthSitting | 6 | -10 | 10 | 26 |
+| hipBreadth | 6 | 23 | 23 | 46 |
+| bideltoidBreadth | 8 | -3 | 4 | 11 |
+| biacromialBreadth | 8 | 11 | 12 | 44 |
+| elbowToElbowBreadth | 17 | -9 | 20 | 53 |
+| abdominalDepthSitting | 10 | 0 | 8 | 22 |
+| thumbTipReach | 20 | -18 | 20 | 41 |
+| overheadReachSitting | 20 | 7 | 21 | 54 |
+| forearmHandLength | 4 | 11 | 11 | 19 |
+| shoulderElbowLength | 6 | 14 | 14 | 28 |
+| span | 10 | 3 | 13 | 36 |
+| acromialHeight | 7 | 0 | 6 | 14 |
+| crotchHeight | 10 | -11 | 13 | 34 |
+| chestCircumference | 14 | 1 | 5 | 16 |
+| waistCircumference | 12 | -4 | 4 | 13 |
+| hipCircumference | 12 | -3 | 7 | 22 |
+| thighCircumference | 6 | -5 | 7 | 24 |
 | footLength | 3 | 0 | 0 | 1 |
-| handLength | 3 | -4 | 4 | 7 |
-| headCircumference | 3 | -3 | 3 | 9 |
+| handLength | 3 | -6 | 6 | 11 |
+| headCircumference | 3 | -3 | 3 | 8 |
 
-Half of the people are within 0.5 of their body mass index and 95% within 1.3.
+Half of the people are within 0.5 of their body mass index and 95% within 1.4.
 
 Reproduce it, with all dimensions, with `HUMAN_BASES=build node scripts/anthropometry/report.mjs`.
 
 What stays out of reach:
 
-- **Hip width** is 22 mm too wide standing in the default posture. With `posture: 'sitting'` the seated width is within 3 mm for half of the people.
-- **Overhead reach** is about 4 cm short, because the shoulder girdle of the rig rises less than that of a person stretching as far as they can.
-- **Thumb-tip reach** runs 17 mm short, inside the survey’s 20 mm, and up to 30 mm short for the longest reaches. Put it in `first` when it matters.
-- **The head keeps its shape.** Its circumference fits, but it is 14 mm longer and 9 mm narrower than the average head.
+- **Hip width** is 23 mm too wide standing in the default posture. With `posture: 'sitting'` the seated width is within 3 mm for half of the people.
+- **Thumb-tip reach** runs 18 mm short on average, and more for the longest reaches. Put it in `first` when it matters.
+- **The head keeps its shape.** Its circumference fits, but it is 12 mm longer and 7 mm narrower than the average head.
 - **Very heavy people** (body mass index above 38) lose up to 6 cm of waist or hip circumference.
 - **Worn on top.** On short, stout people, backpack straps can cut into a jacket and a belt into the belly when they sit. A scarf or neckerchief can dip into a jacket when they turn the head or raise an arm.
 - **Posture.** Figures stand and sit erect. The stoop of old age changes heights in life and is not modelled.
@@ -211,7 +211,7 @@ definePopulation({ ...countries.BEL, look: { tones: [4, 4, 2, 1, 1], fair: .5 } 
 
 The shares are our own rough estimates for thirteen parts of the world, so that a group looks at home where it is set. Every population is mixed. They say nothing about any person and are no basis for research. Set your own when you know the group.
 
-Faces differ from person to person and do not depend on colouring or population. `face` in a recipe holds up to 21 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. For sampled people, the averages and spreads of women and men follow the [NIOSH face survey](#where-the-numbers-come-from): men have longer faces, wider jaws and wider mouths. The traits:
+Faces differ from person to person and do not depend on colouring or population. `face` in a recipe holds up to 21 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. The traits:
 
 | Part | Traits |
 | --- | --- |
@@ -389,5 +389,5 @@ The pupils stand 61.7 mm apart on the female base and 63.6 mm on the male. The s
 
 ### Known differences
 
-- The male base’s span exceeds the survey mean by 2.9% of stature. The rig omits shoulder blade retraction during arm extension.
+- The male base’s span exceeds the survey mean by 2.9% of stature.
 - The female thigh is closer to the survey mean than to de Leva’s 368.5 mm. The male lower leg measures 439 mm, close to de Leva’s 441 mm at this stature and 1.9 standard deviations above the survey mean.

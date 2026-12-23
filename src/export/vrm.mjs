@@ -68,7 +68,8 @@ export function writeVRM(rig, { meta, expressions = {}, extend, clips, ...option
   return writeGLB({ ...rig, pose, weights: {} }, { ...options, extend(gltf, where) {
     const world = worldPose(rig.joints, pose), at = name => new Vector3().setFromMatrixPosition(world[index.get(name)]);
     const humanBones = Object.fromEntries(Object.entries(vrmBones).filter(([ours]) => index.has(ours)).map(([ours, theirs]) => [theirs, { node: index.get(ours) }]));
-    // The shoulder cap, hips and knees follow their limb half way.
+    // The shoulder cap, hips and knees follow their limb half way. The twist
+    // joints of the upper arm hang on the limb itself and turn with it.
     for (const { name, follows } of rig.joints) {
       if (follows && index.has(follows.joint)) (gltf.nodes[index.get(name)].extensions ??= {}).VRMC_node_constraint = { specVersion: '1.0', constraint: { rotation: { source: index.get(follows.joint), weight: follows.share } } };
     }

@@ -6,7 +6,7 @@ Build, dress and pose adult figures in Three.js. Generate the `female` and `male
 
 [Quickstart](#quickstart) · [API contract](CONTRACT.md) · [Solvers](docs/solvers.md) · [Rendering the gallery](docs/studio.md) · [Licences](#licences)
 
-Both bases share an 86-joint rig, 12 body and face controls, 36 expression targets and 20 attachment sockets. The assembler fits clothes and accessories to each body shape.
+Both bases share a 100-joint rig, 12 body and face controls, 36 expression targets and 20 attachment sockets. The assembler fits clothes and accessories to each body shape.
 
 ## Quickstart
 
@@ -126,7 +126,7 @@ human.setPose({
 solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 ```
 
-[Hands](docs/hands.md) fold and spread like measured adult hands. For [moving objects](docs/solvers.md#grips-and-loads), `solveGrip` fits opposing fingers to panels, rails and corners, while `assessLoad` checks required force and torque against adult grip strength. `planFootsteps` and `evaluateLocomotionPose` drive biomechanical walking; `planSitToStand` handles chair transfers; `solveWholeBodyReach` recruits the spine and legs when arms fall short.
+[Shoulders](docs/shoulder.md) move as collarbone, blade and arm together, with shrugs, loads and long reaches. [Hands](docs/hands.md) fold and spread like measured adult hands. For [moving objects](docs/solvers.md#grips-and-loads), `solveGrip` fits opposing fingers to panels, rails and corners, while `assessLoad` checks required force and torque against adult grip strength. `planFootsteps` and `evaluateLocomotionPose` drive biomechanical walking; `planSitToStand` handles chair transfers; `solveWholeBodyReach` recruits the spine and legs when arms fall short.
 
 When posing a dressed figure, free arms automatically clear the body and layered outerwear (explicit arm controls take precedence), trousers break over footwear, and bent sleeves crease at the elbow. For secondary motion each frame, step [hair physics](docs/hair-physics.md) (`createHairPhysics`, including body and worn-item collision) and [garment motion](docs/drape.md) (`createGarmentMotion`). After custom limb solvers, call `createHelperDriver(human)()`.
 
@@ -152,6 +152,10 @@ const recipes = people.map(person => fitPerson(bases[person.sex], person, { reci
 
 Nobody is the same on both sides: `asymmetry` gives a figure its own uneven face, a higher shoulder, a tilted head, a crooked smile and a favourite leg.
 
+**[Children](docs/children.md)**, dressed, of about 2, 4, 7, 10 and 13 years, for street scenes and for studies of reach and sightlines. They have bases of their own and are off until you load one.
+
+![Children and adults on a pavement: walking hand in hand, riding in a pushchair, waiting and pressing a button](docs/media/children.webp)
+
 ## Exports
 
 Take a figure and its motion into Blender, a Three.js scene, a USD pipeline or an avatar app: [exports](docs/exports.md) as GLB, VRM 1.0, USDZ and BVH, with walking, sitting down, phone use and gestures baked in.
@@ -165,7 +169,7 @@ Take a figure and its motion into Blender, a Three.js scene, a USD pipeline or a
 | LOD0 | 26,756 | 1,664 | 28,420 |
 | LOD1 | 14,448 | 512 | 14,960 |
 
-Textured bases add 17,064 triangles at LOD0 for brows, lashes, teeth, gums, tongue and throat. From `preview` up, subdivision adds triangles where the body curves. Contact measurements always use LOD0.
+Textured bases add 17,960 triangles at LOD0 for brows, lashes, teeth, gums, tongue and throat. From `preview` up, subdivision adds triangles where the body curves. Contact measurements always use LOD0.
 
 ## Expression and gaze
 
@@ -204,7 +208,7 @@ human.setPose({ ...frame.pose, pupilSize: .45 });
 
 - Seated jackets and skirts can still clip or bunch, and stepping multiple garment layers is slow ([#52](https://github.com/bdamokos/parametric-human/issues/52)).
 - Hair can crease on sharp turns or move as a stiff sheet over backpacks, and short-cut hairlines can look abrupt ([#50](https://github.com/bdamokos/parametric-human/issues/50), [#51](https://github.com/bdamokos/parametric-human/issues/51), [#60](https://github.com/bdamokos/parametric-human/issues/60)).
-- Hands can touch clothing during chair transfers, and deep armpit folds or strong overhead arm twists can deform poorly ([#63](https://github.com/bdamokos/parametric-human/issues/63), [#64](https://github.com/bdamokos/parametric-human/issues/64), [#68](https://github.com/bdamokos/parametric-human/issues/68)).
+- Hands can touch clothing during chair transfers ([#63](https://github.com/bdamokos/parametric-human/issues/63), [#68](https://github.com/bdamokos/parametric-human/issues/68)).
 
 ## Extending the library
 

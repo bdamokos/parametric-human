@@ -12,13 +12,13 @@ import { restingHand } from './shared/hand-contact.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
 import { contactSurfaces } from './shared/cloth.mjs';
-import { rhythmFromDirection } from './shared/scapulohumeral.mjs';
+import { shoulderGirdle } from './shared/shoulder-girdle.mjs';
 import { groundPose } from './support-fit.mjs';
 
-const { referenceHeight, referenceHipHeight, trunkShares, headShares, headAim, clavicle } = contract.pose;
+const { referenceHeight, referenceHipHeight, trunkShares, headShares, headAim } = contract.pose;
 const { articulators } = contract.skeleton;
 const required = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head',
-  ...['clavicle', 'upperarm', 'lowerarm', 'hand', 'middle_01', 'thigh', 'calf', 'foot'].flatMap(n => [n + '_l', n + '_r'])];
+  ...['clavicle', 'scapula', 'upperarm', 'lowerarm', 'hand', 'middle_01', 'thigh', 'calf', 'foot'].flatMap(n => [n + '_l', n + '_r'])];
 // The rest angle of a head at the end of the range of `asymmetry.head`, in degrees.
 const HEAD_TILT = 3;
 const limbs = [['upperarm', 'lowerarm'], ['lowerarm', 'hand'], ['hand', 'middle_01'], ['thigh', 'calf'], ['calf', 'foot']];
@@ -75,15 +75,6 @@ function hangingHand(skeleton, side, near) {
   return model.hinges.map(({ bone, local }) => [bone, local.clone()]);
 }
 
-// Shoulder-girdle rhythm. The lift fades for an arm swung behind the chest,
-// except when it is raised high.
-export function clavicleLift(chest, upperarm) {
-  const arm = DOWN.clone().applyQuaternion(upperarm).applyQuaternion(chest.clone().invert());
-  const elevation = Math.acos(MathUtils.clamp(-arm.y, -1, 1)) / DEG;
-  const behind = MathUtils.smoothstep(-arm.z, ...clavicle.behind) * (1 - MathUtils.smoothstep(elevation, ...clavicle.high));
-  return MathUtils.clamp((elevation - clavicle.start) * clavicle.share, 0, clavicle.max) * (1 - behind);
-}
-
 export function createPoseBridge(figure, options = {}) {
   const { root, bones } = figure;
   const nativeHeight = positive(figure.nativeHeight, 'nativeHeight');
@@ -106,10 +97,8 @@ export function createPoseBridge(figure, options = {}) {
     start.q.premultiply(new Quaternion().setFromUnitVectors(axis, DOWN));
   }
   const hands = sides.map(([s]) => hangingHand(figure.skeleton, s, figure.atLeast?.('skin', 'mapped')));
-  const collars = sides.map(([s, sign]) => ({
-    side: s, sign, axis: bind['upperarm_' + s].p.clone().sub(bind['clavicle_' + s].p).normalize(),
-  }));
-  const armBones = sides.flatMap(([s]) => ['upperarm_', 'upperarm_half_', 'lowerarm_', 'hand_'].map(n => bones[n + s])).filter(Boolean);
+  const girdle = shoulderGirdle(figure.skeleton ?? figure.lod[0].find(mesh => mesh.skeleton).skeleton);
+  const armBones = sides.flatMap(([s]) => ['upperarm_', 'upperarm_half_', 'upperarm_twist_01_', 'upperarm_twist_02_', 'lowerarm_', 'hand_'].map(n => bones[n + s])).filter(Boolean);
   let world = new Quaternion(), hanging = null;
 
   function place(name, frame) {
@@ -208,17 +197,14 @@ export function createPoseBridge(figure, options = {}) {
     // `bend` leans the lower spine to one side while the chest stays as it is.
     const { bend = 0 } = joints.spine ?? {};
     for (const [name, share] of Object.entries(trunkShares)) place(name, blend(hips, chest, share).premultiply(rz(-1.5 * bend * (1 - share))));
-    for (const { side, sign, axis } of collars) {
-      const arm = frames['upperarm_' + side], lift = clavicleLift(chest, arm);
-      const direction = DOWN.clone().applyQuaternion(arm).applyQuaternion(chest.clone().invert());
-      // The clavicle carries the upper blade in this rig. Ease into its
-      // upward rotation and posterior roll as the arm passes the head.
-      const overhead = MathUtils.smoothstep(direction.y, .50, .98);
-      const rhythm = rhythmFromDirection(direction, side);
-      const roll = rhythm.clavicle.posteriorRoll * .28 * overhead;
-      const upward = MathUtils.lerp(lift, rhythm.scapula.upwardRotation / DEG, .12 * overhead);
-      const shrug = joints['clavicle_' + side]?.lift ?? 0;
-      place('clavicle_' + side, chain(chest, rz(sign * (upward + shrug)), turn(axis, -sign * roll)));
+    const toChest = chest.clone().invert();
+    for (const [s] of sides) {
+      const { lift, protract } = joints['clavicle_' + s] ?? {}, side = s === 'l' ? 'left' : 'right', push = entry.handForce?.[side];
+      const controls = girdle.controls[s] = {
+        lift, protract, dominant: entry.dominantHand === side,
+        force: push && new Vector3().fromArray(push).applyQuaternion(chain(world, chest).invert()),
+      };
+      girdle.pose(s, toChest.clone().multiply(frames['upperarm_' + s]), controls);
     }
     for (const [name, frame] of Object.entries(frames)) place(name, frame);
     placeHead(chest, head);

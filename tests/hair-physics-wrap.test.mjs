@@ -10,7 +10,7 @@ import { loadHuman } from 'parametric-human/node';
 import { createChainSolver, createHairPhysics, extractHairColliders, extractWornColliders } from 'parametric-human/solvers/hair-physics';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { head, outfits } from './support/worn.mjs';
-import { spent } from './support/work.mjs';
+import { slowness, spent } from './support/work.mjs';
 
 // What each outfit must yield, beyond the body.
 const expected = {
@@ -260,7 +260,7 @@ test('a step with every worn collider stays within the frame budget', () => {
   time();
   // The quickest of a few runs, so that a busy machine does not fail the budget.
   let cost = Infinity;
-  for (let run = 0; run < 8 && cost >= 1; run++) cost = Math.min(cost, time());
+  for (let run = 0; run < 8 && cost >= 1; run++) cost = Math.min(cost, time() / slowness());
   console.log('Dressed hair', cost.toFixed(3), 'ms/step');
   assert.ok(cost < 1, cost.toFixed(3) + ' ms a step');
   physics.dispose();

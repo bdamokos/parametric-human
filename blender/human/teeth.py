@@ -45,7 +45,8 @@ def arch(total, width):
 def crown(kind, jaw, size, around, rows, caps):
     """One crown: rings from the root stub to the tip, then across the biting
     surface to its middle. Returns points (mesial, buccal, up from the tip),
-    the share of the crown height and the angle."""
+    the share of the crown height, how deep a point lies between the cusps and
+    the angle."""
     width, height, depth = size
     front = kind in ('central', 'lateral', 'canine')
     theta = np.linspace(0, 2*np.pi, around, endpoint=False)
@@ -78,7 +79,7 @@ def crown(kind, jaw, size, around, rows, caps):
         k = .55
         return k*np.log(sum(np.exp(t/k) for t in tops))-.35*np.exp(-(b/depth/.07)**2)*np.exp(-(m/width/.33)**4)
 
-    points, share = [], []
+    points, share, pits = [], [], []
     sides = np.concatenate((np.linspace(ROOT, .98, 3)[:2], np.linspace(.98, .3, rows-4), [.18, .09, .03]))
     power = 2.5 if front else 2.9
     for t in sides:
@@ -92,6 +93,7 @@ def crown(kind, jaw, size, around, rows, caps):
         rim = relief(m, b)*smooth(.75, 0, t)
         points.append(np.stack([m, b, -t*height+rim], axis=1))
         share.append(np.full(around, t))
+        pits.append(np.zeros(around))
     edge = points[-1]
     middle = edge[:, :2].mean(axis=0)
     for r in np.linspace(1, 0, caps+1)[1:]:
@@ -99,21 +101,23 @@ def crown(kind, jaw, size, around, rows, caps):
         lift = relief(flat[:, 0], flat[:, 1])
         points.append(np.column_stack((flat, lift-.012*height*(r*r))))
         share.append(np.full(around, .02*r))
+        pits.append(np.zeros(around) if front else smooth(-.8, -2.4, lift))
     # Keep the crest of a thin incisal edge slightly round.
-    return np.stack(points), np.stack(share), theta
+    return np.stack(points), np.stack(share), np.stack(pits), theta
 
 
 def row(jaw, scale, *, width, around=16, rows=10, caps=3):
     """All 14 teeth of one jaw. `jaw` is 1 for the upper and -1 for the lower."""
     sizes = np.array(UPPER if jaw > 0 else LOWER, float)*scale
     curve = arch(sizes[:, 0].sum(), width*scale)
-    points, share, faces, uv, teeth = [], [], [], [], []
+    points, share, pits, faces, uv, teeth = [], [], [], [], [], []
     count = 0
     for side in (1, -1):
         reach = 0
         for k, kind in enumerate(NAMES):
             size = sizes[k]
-            local, t, theta = crown(kind, jaw, size, around, rows, caps)
+            # Cusps need more rings than an edge.
+            local, t, pit, theta = crown(kind, jaw, size, around, rows, 2*caps if kind in CUSPS else caps)
             centre = reach+.5*size[0]
             reach += size[0]
             here, ahead, behind = curve(centre), curve(centre+.3), curve(max(0, centre-.3))
@@ -138,11 +142,12 @@ def row(jaw, scale, *, width, around=16, rows=10, caps=3):
             faces.append(quads)
             points.append(xyz)
             share.append(t.ravel())
+            pits.append(pit.ravel())
             tile = (k+(0 if side > 0 else 7), 0 if jaw > 0 else 1)
             teeth.append(dict(jaw=jaw, side=side, kind=kind, index=k, start=count, count=len(xyz), centre=centre*side,
                               size=size, tile=tile, tangent=tangent, outward=outward, at=here))
             v = np.repeat(np.linspace(0, 1, rings), around)
             uv.append(np.column_stack((np.tile(theta/(2*np.pi), rings), t.ravel(), v)))
             count += len(xyz)
-    return dict(points=np.concatenate(points), share=np.concatenate(share), faces=np.concatenate(faces),
+    return dict(points=np.concatenate(points), share=np.concatenate(share), pits=np.concatenate(pits), faces=np.concatenate(faces),
                 chart=np.concatenate(uv), teeth=teeth, curve=curve, reach=sizes[:, 0].sum(), sizes=sizes)
