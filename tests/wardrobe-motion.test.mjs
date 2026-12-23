@@ -28,8 +28,8 @@ function unchanged(arrays, reference) {
 
 // Under a raised arm the pattern is doubled up and says nothing about how the
 // posed cloth faces. Motion that leaves the shoulder alone must not relight it.
-test('cloth that motion leaves alone keeps its shading under a raised arm', t => {
-  const figure = outfit(t, ['oxford_shirt', 'chinos']), arm = { raise: 150, abduct: -8 };
+test('cloth that motion leaves alone keeps its shading under a raised arm', () => {
+  const figure = outfit(['oxford_shirt', 'chinos']), arm = { raise: 150, abduct: -8 };
   figure.setPose({ joints: { shoulder_l: arm, shoulder_r: arm } });
   const [mesh] = figure.lod[0].filter(m => m.material.name === 'Garment_top'), { position, normal } = mesh.geometry.attributes;
   const points = position.array.slice(), light = normal.array.slice(), index = mesh.geometry.index.array, near = new Uint8Array(position.count);

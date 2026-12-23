@@ -96,7 +96,7 @@ function wayOut(stops, depthAt, gain, settled = 0) {
 // and its sleeve clear the trunk and the lap. What lies too near the wrist for
 // that raises it instead, as does the hand itself as far as it is on its way.
 const bends = [0, .12, .26, .42, .62, .86, 1.12, 1.35], heights = [0, .008, .018, .032, .05, .075, .11];
-export function clearArm(skeleton, chain, clothes, side, away, place, moving, share, most = Infinity, settled = 0) {
+export function clearArm(skeleton, chain, clothes, side, away, place, moving, share, { most = Infinity, settled = 0 } = {}) {
   if (!share) return place(0);
   const { across, shoulder, dir, forward, swing: start } = chain;
   const { depth, firm } = clothes.depth(across.clone().multiplyScalar(dir), forward);
@@ -269,11 +269,13 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   };
   settle();
   if (!rail) {
-    // A belly on the lap sends the hands on towards the knees.
-    const high = [.018, .024, .03, .036, .042], inner = [0, -.0125, -.025, -.0375, -.05];
-    const ways = clothes.leave(inner.flatMap(inward => high.map(up =>
-      target.clone().addScaledVector(normal, up * L).addScaledVector(tangent, -.06 * L).addScaledVector(across, inward * L))), tangent);
-    const deep = inner.map((_, i) => high.reduce((sum, _, j) => sum + ways[high.length * i + j], 0) / high.length);
+    // A belly on the lap sends the hands on towards the knees. Look at how far it
+    // comes out where the cuff will be, and further back where the sleeve rises.
+    const inner = [0, -.0125, -.025, -.0375, -.05], rises = [0, .006, .012, .018, .024], places = [[.06, .018], [.09, .048]];
+    const ways = clothes.leave(places.flatMap(([back, up]) => inner.flatMap(inward => rises.map(rise =>
+      target.clone().addScaledVector(normal, (up + rise) * L).addScaledVector(tangent, -back * L).addScaledVector(across, inward * L)))), tangent);
+    const [cuff, sleeve] = places.map(([back], k) => inner.map((_, i) => rises.reduce((sum, _, j) => sum + Math.max(0, ways[rises.length * (inner.length * k + i) + j] - (back - .06) * L), 0) / rises.length));
+    const deep = cuff.map((d, i) => Math.max(d, sleeve[i]));
     target.addScaledVector(tangent, Math.min(.12 * L, Math.max(...deep.slice(1).map((d, i) => .5 * (d + deep[i])))));
     settle();
   }
@@ -302,7 +304,7 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   position = clearArm(skeleton, chain, clothes, side, rail ? across : normal, raise => {
     if (!rail) palm.copy(flat).premultiply(rotation(across, dir * raise / span));
     return reach(chain, target.copy(landed).addScaledVector(rail ? across : normal, raise), palm, 0);
-  }, rail ? 1 : 0, 1, (rail ? .03 : .04) * L, settled);
+  }, rail ? 1 : 0, 1, { most: (rail ? .03 : .04) * L, settled });
   lifted = !target.equals(landed);
   // Its fingers bend back as far as that tips them.
   const tip = rail ? 0 : target.distanceTo(landed) / span;
@@ -347,7 +349,7 @@ export function letGo(skeleton, side, chain, clothes, start, { release, turned =
   if (palm) hand.premultiply(palm);
   // The rest of the way the free arm clears the clothes by itself.
   chain.swing = start.swing * (1 - release);
-  const ease = smooth(release / .25);
+  const ease = smooth(release / .14);
   return clearArm(skeleton, chain, clothes, side, away,
     raise => reach(chain, target.clone().addScaledVector(away, ease * raise), hand, release), ease, 1 - smooth((release - .85) / .15));
 }
