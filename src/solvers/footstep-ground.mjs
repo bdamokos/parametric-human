@@ -110,11 +110,12 @@ function sample(e, x) {
 // How far a foot has travelled at a moment `t` of its swing, `s` along the way
 // and `fall` from one height to the other. A foot sets off at once. Going up it
 // rises first. Going down it passes over the edge early and comes down at a
-// steady pace, still sinking with the hips as it lands.
+// steady pace, still sinking with the hips as it lands. Off the last tread it is
+// down early and then swings on low, as on the level.
 export function travel(step, t, delay = 1) {
-  const { down = 0, up = 0 } = step;
-  const s = smooth(Math.min(1, t / (1 - .29 * down)) ** (delay * (.85 + .15 * up)));
-  return { s, fall: mix(s, smooth(t ** .8) - .35 * t * t * (1 - t), down) };
+  const { down = 0, up = 0 } = step, off = Math.abs(step.ledge ?? 0) < .01;
+  const s = smooth(Math.min(1, t / (1 - (off ? .08 : .29) * down)) ** (delay * (.85 + .15 * up)));
+  return { s, fall: mix(s, off ? smooth(t / .7) : smooth(t ** .8) - .35 * t * t * (1 - t), down) };
 }
 
 function carryFoot(foot, step, ends, extra) {
