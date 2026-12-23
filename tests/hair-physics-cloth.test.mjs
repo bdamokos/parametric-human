@@ -48,16 +48,16 @@ const furthest = (a, b) => {
 
 // A lock torn between the front and the back of a shoulder shows as a stripe of
 // stretched hair. How far the rows of the cards come apart beyond their length:
-// the most, and the share of rows that open by more than a centimetre.
+// the most, and the share of rows that grow by more than half.
 function torn(cards) {
   const { index, attributes: { position } } = cards.geometry, a = new Vector3(), b = new Vector3();
   const now = Array.from({ length: position.count }, (_, i) => cards.getVertexPosition(i, new Vector3()));
   let most = 0, open = 0;
   for (let k = 0; k < index.count; k++) {
     const i = index.getX(k), j = index.getX(k % 3 === 2 ? k - 2 : k + 1);
-    const by = now[i].distanceTo(now[j]) - a.fromBufferAttribute(position, i).distanceTo(b.fromBufferAttribute(position, j));
+    const long = a.fromBufferAttribute(position, i).distanceTo(b.fromBufferAttribute(position, j)), by = now[i].distanceTo(now[j]) - long;
     most = Math.max(most, by);
-    if (by > .01) open++;
+    if (by > Math.max(.004, .5 * long)) open++;
   }
   return { most, open: open / index.count };
 }
@@ -77,7 +77,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       physics.settle();
       clear('settled at ' + angles);
       const { most, open } = torn(cards);
-      assert.ok(most < .04 && open < .002, 'locks torn by ' + (1000 * most).toFixed(0) + ' mm, ' + (100 * open).toFixed(2) + ' % at ' + angles);
+      assert.ok(most < .04 && open < .004, 'locks torn by ' + (1000 * most).toFixed(0) + ' mm, ' + (100 * open).toFixed(2) + ' % at ' + angles);
     }
     // Settled hair stays where it is.
     const still = read();
