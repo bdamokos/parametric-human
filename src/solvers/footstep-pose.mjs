@@ -246,7 +246,7 @@ function footAt(rig, plan, phase, side) {
       pitch = impact(step, next);
     } else {
       swing = (time - step.lift) / (step.land - step.lift);
-      const { s, fall: h } = travel(step, swing, contact(rig, step).delay);
+      const { s, fall: h } = travel(step, swing, contact(rig, step).way);
       progress = s; fall = h;
       const start = push(prev, step), end = impact(step, next);
       const heel = prev?.roll ?? 0;
