@@ -236,7 +236,7 @@ test('a walk stays at the origin, or starts there and travels', needsBases, asyn
 
 for (const [sex, recipe] of people) test('a dressed ' + sex + ' walks and stands up the same after a round trip', needsBases, async () => {
   const human = assembleHuman(await loadHuman(join(bases, sex + '_base.glb')), recipe), rig = rigFigure(human);
-  const motions = [walking(human), chairTransfer(human)], clips = motions.map(motion => bakeClip(human, rig, motion));
+  const motions = [walking(human), chairTransfer(human)], clips = motions.map(motion => bakeClip(human, rig, motion, { cloth: 60 }));
   human.setPose({});
 
   for (const part of rig.parts) {

@@ -220,7 +220,8 @@ function riding(figure, fit) {
 // body, then along the surface at `gap` from it, down the front or the back as
 // `way` is 1 or -1, and down again where the surface turns away below it. It is
 // as long as a fall to the height `hem`. `beside` may move a point off the face.
-export function trace(body, fit, from, combed, { hem, way, gap, beside = p => p }) {
+// Neighbours spread out over the body: the end lies `fan` further to the side.
+export function trace(body, fit, from, combed, { hem, way, gap, beside = p => p, fan = 0 }) {
   // It leaves the head on the course it was combed in, and its weight turns
   // it down over a few centimetres. The hair closes in a little on the neck.
   const step = 7, length = from.y - hem, fall = [from.clone()], course = combed.clone().normalize(), down = v();
@@ -240,6 +241,13 @@ export function trace(body, fit, from, combed, { hem, way, gap, beside = p => p 
       landed = true;
     }
     fall.push(next);
+  }
+  if (fan) for (const p of fall) {
+    const lies = body.near(p) < gap + 4;
+    p.x += fan * smoothstep(body.top - 180 - p.y, 0, 170);
+    // Hair that lies on the body follows its curve to the side.
+    const n = lies && body.normal(p);
+    if (n) p.addScaledVector(n, Math.min(0, gap - body.near(p)));
   }
   // Hair bends in long curves.
   for (let pass = 0; pass < 48; pass++) {

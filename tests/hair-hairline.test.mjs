@@ -7,7 +7,7 @@ import test from 'node:test';
 import { Mesh, Raycaster, Triangle, Vector3 } from 'three';
 import { assembleHuman, contract, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { fringeBands, hairlineHeight, scalp } from '../src/hair/kit.mjs';
+import { fringeBands, hairlineHeight } from '../src/hair/kit.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const folder = process.env.HUMAN_BASES;
@@ -37,12 +37,16 @@ const parted = ['long_layers', 'long_straight', 'long_waves', 'pigtails', 'twin_
 const cardsOf = (human, level = 0) => human.lod[level].find(m => m.userData.fine);
 const world = (mesh, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld);
 
+// The scalp the hair was fitted to, in the bind pose. A stance moves the head.
+const groomOf = human => human.lod[0].find(m => m.userData.groom).userData.groom;
+const headBind = ({ skeleton, bones }) => skeleton.boneInverses[skeleton.bones.indexOf(bones.head)].clone().invert();
+
 // A direction around the scalp fit, as the kit measures its outline: the
 // angle from the front and the elevation of a unit direction.
 function frame(human) {
-  const fit = scalp(human), head = human.socket('head');
+  const { centre, radii } = groomOf(human), still = headBind(human).multiply(human.bones.head.matrixWorld.clone().invert());
   return p => {
-    const d = head.worldToLocal(p.clone()).multiplyScalar(1000).sub(fit.centre).divide(fit.radii).normalize();
+    const d = p.clone().applyMatrix4(still).sub(centre).divide(radii).normalize();
     return { angle: Math.atan2(d.x, d.z), elevation: d.y };
   };
 }
@@ -337,7 +341,7 @@ for (const file of bases) test('a parting between two ties is a clean line on ' 
     const [crown, cards] = ['parting', 'fine'].map(key => human.lod[0].find(m => m.userData[key]));
     const still = [crown, cards].map(m => Object.assign(new Mesh(m.geometry), { matrixWorld: m.matrixWorld }));
     const line = crown.userData.parting.map(p => head.localToWorld(new Vector3(...p).applyMatrix4(crown.matrix)));
-    const middle = head.localToWorld(scalp(human).centre.clone().divideScalar(1000));
+    const middle = groomOf(human).centre.clone().applyMatrix4(headBind(human).invert()).applyMatrix4(human.bones.head.matrixWorld);
     let seen = 0, bare = 0;
     for (let i = 2; i < line.length - 2; i++) for (const step of [0, .5]) for (const across of [-9, -7, -5, -3.5, 3.5, 5, 7, 9]) {
       const p = line[i].clone().lerp(line[i + 1], step).setX(line[i].x + across / 1000), out = p.clone().sub(middle).normalize();

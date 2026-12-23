@@ -9,12 +9,13 @@ import { motionPanels } from '../src/shared/cloth.mjs';
 import { cordMotion } from '../src/solvers/garment-cords.mjs';
 import { crossingTest } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
 
 // A darker stripe alone can pass a colour check. Follow the changing
 // slope across the front of the rib, then sit and check the same wales.
-test('the hoodie waistband keeps its relief when gathered over a seated lap', t => {
+test('the hoodie waistband keeps its relief when gathered over a seated lap', () => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: ['hoodie'], level: 'live' });
-  t.after(() => figure.dispose());
+  release(figure);
   figure.setLOD(0);
   const { mesh } = motionPanels(figure).find(p => p.kind === 'tails' && p.mesh.visible);
   const { position, normal } = mesh.geometry.attributes;
@@ -45,10 +46,10 @@ test('the hoodie waistband keeps its relief when gathered over a seated lap', t 
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
-  test(file + ' drawcords clear the hood and chest through a lateral swing', async t => {
+  test(file + ' drawcords clear the hood and chest through a lateral swing', async () => {
     const base = await loadHuman(join(folder, file));
     const figure = assembleHuman(base, { wardrobe: ['hoodie'], build: 'athletic', level: 'live' });
-    t.after(() => figure.dispose());
+    release(figure);
     for (const level of [0, 1]) {
       figure.setLOD(level);
       const { mesh, data } = motionPanels(figure).find(p => p.kind === 'cords' && p.mesh.visible);

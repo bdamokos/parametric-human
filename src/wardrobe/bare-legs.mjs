@@ -1,0 +1,54 @@
+// A long skirt leaves out the legs above its hem. Over one raised knee the hem
+// comes up on the other leg too, and shows more of it.
+import { BufferAttribute } from 'three';
+import { upload } from '../shared/upload.mjs';
+
+// low(i) tells whether a vertex may show: +1 on the left leg, -1 on the right
+// one and 0 anywhere else. The result shows one leg, or neither for 0.
+export function bareLegs(body, low) {
+  let made, shown = 0;
+  function make(geometry) {
+    const { index, userData: { fullIndex, fullPosition } } = geometry, { position } = geometry.attributes;
+    const key = (list, k) => list[k] + ',' + list[k + 1] + ',' + list[k + 2], drawn = new Set();
+    for (let k = 0; k < index.count; k += 3) drawn.add(key(index.array, k));
+    const legs = [1, -1].map(side => {
+      const faces = [];
+      for (let k = 0; k < fullIndex.count; k += 3) {
+        const face = Array.from(fullIndex.array.subarray(k, k + 3));
+        if (face.every(i => low(i) === side) && !drawn.has(key(face, 0))) faces.push(...face);
+      }
+      // The first row that shows was drawn inwards under the hem.
+      const inset = [...new Set(faces)].filter(i => [0, 1, 2].some(a => position.array[3 * i + a] !== fullPosition.array[3 * i + a]));
+      const whole = new index.array.constructor(index.count + faces.length);
+      whole.set(index.array.subarray(0, index.count));
+      whole.set(faces, index.count);
+      return { side, index: new BufferAttribute(whole, 1), inset, at: inset.flatMap(i => Array.from(position.array.subarray(3 * i, 3 * i + 3))) };
+    });
+    return { geometry, index, legs };
+  }
+  function move({ inset, at }, { geometry }, out) {
+    if (!inset.length) return;
+    const { position } = geometry.attributes, { fullPosition } = geometry.userData;
+    inset.forEach((i, n) => { for (let a = 0; a < 3; a++) position.array[3 * i + a] = out ? fullPosition.array[3 * i + a] : at[3 * n + a]; });
+    upload(position, inset.map(i => [3 * i, 3]));
+  }
+  function show(side) {
+    if (side === shown) return;
+    if (shown) {
+      move(made.legs.find(leg => leg.side === shown), made, false);
+      made.geometry.setIndex(made.index);
+    }
+    shown = side;
+    if (!side) return;
+    prepare();
+    const leg = made.legs.find(leg => leg.side === side);
+    move(leg, made, true);
+    made.geometry.setIndex(leg.index);
+  }
+  const prepare = () => { if (made?.geometry !== body.geometry) made = make(body.geometry); };
+  // The corners of the triangles that come with a leg.
+  return Object.assign(show, { faces(side) {
+    prepare();
+    return made.legs.find(leg => leg.side === side).index.array.subarray(made.index.count);
+  } });
+}
