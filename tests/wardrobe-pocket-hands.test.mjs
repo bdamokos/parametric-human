@@ -67,6 +67,18 @@ function outside(figure, side, level, depth = 1) {
   return worst;
 }
 
+// The side seam is a ridge narrower than the finer piece of a pocket. With no
+// column on it, the ridge broke up into dashes as soon as a hand went in. The
+// pattern of the cloth runs up to the seam from both sides and is largest there.
+function seamKept(figure, level) {
+  const shell = figure.lod[level].find(mesh => mesh.geometry.userData.sewnIndex), patches = figure.lod[level].filter(mesh => mesh.name.startsWith('Pocket_front'));
+  const { attributes: { uv }, index, userData } = shell.geometry, left = new Set(index.array), under = [...new Set(userData.sewnIndex.array)].filter(i => !left.has(i));
+  const ridge = Math.max(...under.map(i => uv.getX(i))), gone = under.filter(i => uv.getX(i) > ridge - 1e-4);
+  assert.ok(gone.length > 20, 'only ' + gone.length + ' stitches of the side seams are under the finer pieces');
+  const kept = patches.flatMap(({ geometry: { attributes: { uv } } }) => Array.from({ length: uv.count }, (_, i) => [uv.getX(i), uv.getY(i)])).filter(([u]) => u > ridge - 1e-2).map(([, v]) => v);
+  return gone.filter(i => !kept.some(v => Math.abs(v - uv.getY(i)) < .1)).length;
+}
+
 test('hands stay under the cloth of their pockets, standing and at the ends of a stride', { skip: !folder }, async t => {
   // Close denim over a walking thigh, and one pouch for two hands across the
   // seam at the waist.
@@ -80,6 +92,7 @@ test('hands stay under the cloth of their pockets, standing and at the ends of a
         hands.set({ left: { depth }, right: { depth } });
         if (time === null) figure.setPose({}); else evaluateLocomotionPose(figure.skeleton, plan, time);
         hands.apply();
+        if (family === 'female') assert.equal(seamKept(figure, level), 0, 'stitches of the side seam missing at level ' + level);
         for (const side of ['left', 'right']) {
           const gap = outside(figure, side, level, depth);
           assert.ok(gap < 0, `${wardrobe[0]} on ${family}, ${side} hand at ${time ?? 'rest'}, depth ${depth}, level ${level}: skin ${(1000 * gap).toFixed(1)} mm out`);
