@@ -23,7 +23,7 @@ import { thin } from '../src/crowd/thin.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const small = [{ triangles: 1200, texels: 256, reach: .03, samples: 1 }, { triangles: 300, texels: 64, reach: .06, samples: 1 }];
-const nod = { duration: 1, frames: 4, pose: (human, t) => human.setPose({ surfaceY: 0, joints: { neck: { nod: 20 * Math.sin(2 * Math.PI * t) }, elbow_l: { flex: 60 * t } } }) };
+const nod = { duration: 1, frames: 4, pose: (human, t) => human.setPose({ surfaceY: 0, joints: { neck: { pitch: 20 * Math.sin(2 * Math.PI * t) }, elbow_l: { flex: 60 * t } } }) };
 // A hat that no list knows about.
 const crate = definePlugin({
   id: 'crate_hat',

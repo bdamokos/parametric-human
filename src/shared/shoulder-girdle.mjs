@@ -34,13 +34,26 @@ function neutralTurn(side, along, target) {
   return target.copy(spin).multiply(swing).multiply(turn);
 }
 
-// Radians of roll from the middle of the range, outward positive. No shoulder
-// turns past 150°. A pose that does fades back, so both ways round meet.
-function rollOf(side, turn) {
+// Radians of roll from the middle of the range, outward positive.
+function fullRoll(side, turn) {
   direction.copy(DOWN).applyQuaternion(turn);
   crease.copy(Z).applyQuaternion(neutralTurn(side, direction, neutral));
   posed.copy(Z).applyQuaternion(turn);
-  const roll = -middles[side].sign * Math.atan2(cross.crossVectors(crease, posed).dot(direction), crease.dot(posed));
+  return -middles[side].sign * Math.atan2(cross.crossVectors(crease, posed).dot(direction), crease.dot(posed));
+}
+
+// Degrees of `twist` an arm still has room for. Every shoulder stops well
+// before ROLL_LIMIT either way from the middle, and past it the skin wrings.
+export const ROLL_LIMIT = 145;
+export function limitRoll(side, turn, twist) {
+  const from = fullRoll(side, turn) / DEG;
+  return MathUtils.clamp(twist, Math.min(0, -ROLL_LIMIT - from), Math.max(0, ROLL_LIMIT - from));
+}
+
+// The skin's share. A solver that turns an arm all the way round fades back
+// past 150°, so both ways round meet.
+function rollOf(side, turn) {
+  const roll = fullRoll(side, turn);
   return roll * (1 - smoothstep(Math.abs(roll), 150 * DEG, Math.PI));
 }
 
