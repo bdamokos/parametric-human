@@ -182,5 +182,5 @@ function stickOf({ joystick: { at, height } }, detail, materials) {
 export const bodies = { wheelchair, power_chair: powerChair, scooter };
 
 export function controls(thing, detail, materials) {
-  return [thing.tiller && tillerOf(thing, detail, materials), ...thing.seat?.arms?.range ? armrestsOf(thing, detail, materials) : [thing.joystick && stickOf(thing, detail, materials)]].filter(Boolean);
+  return [thing.tiller && tillerOf(thing, detail, materials), ...thing.joystick && thing.seat?.arms ? armrestsOf(thing, detail, materials) : [thing.joystick && stickOf(thing, detail, materials)]].filter(Boolean);
 }
