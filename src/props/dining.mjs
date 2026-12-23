@@ -24,9 +24,10 @@ function vessel(name, sign) {
   if (coffee) parts.push(cylinder('lid', .035, .012, height + .006, { color: '#333433' }));
   if (mug) {
     const x = .062 * sign, y = height / 2;
-    parts.push(box('handle', [.024, .004, .008], [x, y + .046, 0], { color: cup.color }),
-      box('loop', [.006, .042, .008], [.080 * sign, y, 0], { color: cup.color }),
-      box('foot', [.024, .004, .008], [x, y - .046, 0], { color: cup.color }));
+    const ceramic = { color: cup.color, cornerRadius: .0036 };
+    parts.push(box('handle', [.024, .004, .008], [x, y + .046, 0], ceramic),
+      box('loop', [.006, .046, .008], [.080 * sign, y, 0], ceramic),
+      box('foot', [.024, .004, .008], [x, y - .046, 0], ceramic));
     handle = { part: 'loop', style: 'loop', thumbRest: 'handle' };
   }
   return { massKg: mug ? .44 : bottle ? .39 : .29, parts, handles: [handle],

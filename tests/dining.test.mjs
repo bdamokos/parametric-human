@@ -11,8 +11,23 @@ import { createObjectProp } from 'parametric-human/props/objects';
 import { handSkin } from '../src/shared/hand-contact.mjs';
 import { lipReader } from '../src/solvers/rim.mjs';
 import { readObject } from '../src/solvers/object-motion.mjs';
+import { partDistance } from '../src/solvers/part-distance.mjs';
 import { coarseThumbGap, objectContact } from './support/object-contact.mjs';
 import { cover } from './support/cover.mjs';
+
+test('fingers follow the rounded ceramic at the corners of the mug handle', t => {
+  const mug = diningObject('mug'), prop = createObjectProp(mug);
+  t.after(() => prop.dispose());
+  const part = mug.parts.find(p => p.id === 'loop'), mesh = prop.moving.getObjectByName(part.id);
+  const outside = partDistance([part]), v = new Vector3();
+  const corner = v.fromArray(part.half).add(mesh.position);
+  assert.ok(outside(corner.toArray()).gap > .001, 'invisible square corner pushes the fingers away');
+  const { position } = mesh.geometry.attributes;
+  for (let i = 0; i < position.count; i++) {
+    v.fromBufferAttribute(position, i).add(mesh.position);
+    assert.ok(Math.abs(outside(v.toArray()).gap) < .0001, 'grip surface differs from the handle mesh');
+  }
+});
 
 const folder = process.env.HUMAN_BASES;
 

@@ -196,10 +196,30 @@ export function createObjectProp(object, options = {}) {
     },
   };
 }
+// Round the edges of a smaller box while retaining its outer dimensions.
+// The central cell of each face spans the flat area between the fillets.
+function roundedBox(half, radius) {
+  const steps = 7, geometry = new BoxGeometry(2, 2, 2, steps, steps, steps);
+  const { position, normal } = geometry.attributes;
+  const p = new Vector3(), n = new Vector3();
+  for (let i = 0; i < position.count; i++) {
+    for (let k = 0; k < 3; k++) {
+      const u = position.getComponent(i, k), side = Math.sign(u);
+      p.setComponent(k, side * (half[k] - radius));
+      n.setComponent(k, side * Math.max(0, Math.abs(u) - 1 / steps));
+    }
+    p.addScaledVector(n.normalize(), radius);
+    position.setXYZ(i, p.x, p.y, p.z);
+    normal.setXYZ(i, n.x, n.y, n.z);
+  }
+  return geometry;
+}
+
 function shell(part, segments) {
   if (part.sections) return loft(part, segments);
   const { radius: r, height, thickness } = part;
   if (part.morsel) return new SphereGeometry(1, segments, Math.ceil(segments / 2)).scale(...part.half);
+  if (part.cornerRadius) return roundedBox(part.half, part.cornerRadius);
   if (part.half) return new BoxGeometry(...part.half.map(v => v * 2));
   if (part.type === 'prism') return new CylinderGeometry(r, r, height, part.sides ?? 3).rotateY(Math.PI);
   const h = height / 2, round = Math.min(.001, r / 8, h / 8, (thickness ?? .002) / 2);

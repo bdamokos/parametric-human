@@ -39,7 +39,7 @@ Lengths and positions use metres, time uses seconds and angles use degrees. A ro
 | --- | --- | --- |
 | Object | `massKg`, `parts`, `handles`, `motion` | Positive mass in kg, a list of solids, one or two grips, and one motion |
 | Part | `id`, `type`, `center`, `yaw`, `fixed` | Unique name, shape, local position, turn about Y, whether this part stays with the support |
-| Box | `half` | Half extents along X, Y and Z. Box is the default shape |
+| Box | `half`, `cornerRadius` | Half extents along X, Y and Z. An optional radius rounds the grip surface and the mesh inside these dimensions |
 | Cylinder or prism | `radius`, `height`, `sides`, `horizontal` | Extrusion along Y or, for a horizontal rail, X. A prism defaults to three sides |
 | Appearance | `color`, `metalness`, `opacity`, `bands`, `marker`, `flutes`, `thickness`, `liquid` | The mesh can carry bands of [height, width, colour], a lid mark, ridges or a vessel wall. A liquid has `color` and `fill` |
 | Shaped mesh | `sections`, `roundness`, `morsel` | A profile or a rounded bite for [dining](dining.md). The contact shape still comes from the box or cylinder |
