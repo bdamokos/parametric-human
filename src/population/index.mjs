@@ -398,13 +398,13 @@ export function samplePeople({
   const dealt = { female: 0, male: 0 };
   return Array.from({ length: count }, (_, id) => {
     // Gait, aids and looks draw their own numbers, so they never change who is drawn.
-    const [random, steps, needs, paint] = [0, 1, 2, 3].map(stream => createRandom(mixSeed(mixSeed(seed, stream), id)));
+    const [random, steps, needs, paint, fold] = [0, 1, 2, 3, 5].map(stream => createRandom(mixSeed(mixSeed(seed, stream), id)));
     if (young) {
       const child = createRandom(mixSeed(mixSeed(seed, 4), id));
       if (child() < young) {
         // The clothes of the adults don't depend on who else is a child.
         dealt[pick(evenly(seed, id, who)).sex]++;
-        return { id, ...drawChild(child, { region: table.id, ...childhood, look: drawLook(shares, child(), child(), child()) }) };
+        return { id, ...drawChild(child, { region: table.id, ...childhood, look: drawLook(shares, child(), child(), child(), fold()) }) };
       }
     }
     let chosen;
@@ -431,7 +431,7 @@ export function samplePeople({
       if (aid) drawn.aid = aid;
       // The survey of walkers left out people who cannot walk alone.
       if (/chair/.test(aid?.type)) drawn.walker = { age: years };
-      drawn.look = drawLook(shares, attempt ? paint() : evenly(seed, id, tone), paint(), paint());
+      drawn.look = drawLook(shares, attempt ? paint() : evenly(seed, id, tone), paint(), paint(), fold());
       if (!accept || accept(drawn)) {
         dealt[s]++;
         return drawn;
