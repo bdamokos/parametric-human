@@ -197,8 +197,14 @@ export function planManipulation(human, object, options = {}) {
       const { side, model, wrist, turn, retreat, spec, rest, fingers } = u === 1 ? fit.loose : fit;
       const base = spec.part.fixed, shift = base ? .12 : 0;
       const keep = !base && keepLid;
-      const progress = held ? 1 : ease((t - .09 + shift) / (reach - .42)) * (keep ? 1 : ease((duration - t - shift) / .53));
-      const closed = held ? 1 : ease((t + shift - reach + .35) / .35) * (keep ? 1 : ease((end + .34 + shift - t) / .34));
+      // The wrist and fingers share the reach. Start wrapping while
+      // still travelling, then leave by a lower, narrower arc.
+      const arriving = t < reach, leaving = t > end && !keep;
+      const progress = held ? 1 : arriving ? ease((t + shift - .04) / (reach - .34))
+        : leaving ? ease((duration - t - shift) / .62) : 1;
+      const shape = 1 - (1 - progress) ** 2;
+      const closed = held ? 1 : arriving ? ease((t + shift - reach + .54) / .54)
+        : leaving ? ease((end + .51 + shift - t) / .51) : 1;
       const open = 1 - closed * (1 - (base ? 0 : move.open ?? 0));
       const q = base ? move.support?.rotation ?? identity : move.handRotation ?? move.rotation;
       const position = (stroke?.wrist ?? wrist).clone().addScaledVector(retreat, open * open);
@@ -219,19 +225,19 @@ export function planManipulation(human, object, options = {}) {
       const restPose = pickup[side];
       if (progress < 1) {
         position.lerp(restPose?.target.position ?? point(model.hand), 1 - progress);
-        position.x += (side === 'left' ? 1 : -1) * .32 * progress * (1 - progress);
-        if (spec.part.horizontal) position.z -= .5 * progress * (1 - progress);
+        position.x += (side === 'left' ? 1 : -1) * (arriving ? .27 : .17) * progress * (1 - progress);
+        if (spec.part.horizontal) position.z -= (arriving ? .45 : .31) * progress * (1 - progress);
         if (restPose) {
-          position.y += .26 * progress * (1 - progress);
+          position.y += (arriving ? .34 : .26) * progress * (1 - progress);
         } else if (spec.style === 'cap' || spec.style === 'loop' || spec.style === 'wrap' && !spec.part.horizontal) {
           const arc = progress * (1 - progress);
           position.y += .62 * arc;
           position.z -= .51 * arc;
         }
-        quaternion.slerp(restPose?.target.quaternion ?? model.hand.getWorldQuaternion(new Quaternion()), 1 - progress);
+        quaternion.slerp(restPose?.target.quaternion ?? model.hand.getWorldQuaternion(new Quaternion()), 1 - shape);
       }
       const startValues = restPose?.values ?? rest;
-      const values = stroke?.values ?? digits.map((v, i) => startValues[i] + progress * (v - startValues[i]));
+      const values = stroke?.values ?? digits.map((v, i) => startValues[i] + shape * (v - startValues[i]));
       // Arm clearance uses the actual fingertips, including a curled grip.
       model.apply(values);
       targets[side] = { position, quaternion, elbowPole: elbowHint(human, side, spec), contact: progress };

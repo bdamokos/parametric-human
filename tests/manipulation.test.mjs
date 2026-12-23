@@ -165,6 +165,17 @@ if (folder) for (const { name, family, hand, build, size, grip } of actions) {
     if (grip) object.handles[0].style = grip;
     const plan = planManipulation(human, object, { hand });
     checkGripTransitions(plan);
+    if (['lever', 'key', 'switch', 'glass'].includes(name)) {
+      // A completed reach followed by a separate closure strands the
+      // wrist just short of the handle for a frame.
+      const at = part => plan.sample(part * plan.contact).arms[hand].position;
+      let previous = at(.5);
+      for (let i = 21; i <= 32; i++) {
+        const next = at(i / 40);
+        assert.ok(next.distanceTo(previous) > .001, 'hand stops before it reaches the handle');
+        previous = next;
+      }
+    }
     const check = time => {
       const frame = plan.sample(time);
       for (const [side, { part, open }] of Object.entries(frame.hands)) {
