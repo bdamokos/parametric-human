@@ -447,7 +447,7 @@ export function fringe(hair, fit, low, {
   const down = v(0, -1, 0), back = v(0, 0, -1);
   for (const [band, [from, to]] of Object.entries(bands)) {
     // Coils cover more skin each, so fewer of them make the edge.
-    const span = to - from, count = Math.round(span * (studio ? 150 : 96) * (band === 'sideburn' ? 1.6 : 1) * (coiled ? .55 : 1));
+    const span = to - from, count = Math.round(span * (studio ? 150 : 96) * (band === 'sideburn' ? 1.6 : 1) * (coiled ? .55 : tied ? 1.7 : 1));
     for (let i = 0; i < count; i++) {
       const side = i % 2 ? 1 : -1, a = side * (from + span * (i + random()) / count);
       // Most roots sit just inside the hairline and thin out across it.
@@ -472,19 +472,19 @@ export function fringe(hair, fit, low, {
       const sideways = v(side * cos(a), 0, -side * sin(a));
       // Above the ear the hair runs back along the edge of the cut-out.
       let heading = along(root, band === 'ear' ? sideways.clone().addScaledVector(down, .15) : down.clone().addScaledVector(sideways, sweep));
-      const escape = tied && band !== 'ear' && random() < (band === 'sideburn' ? .05 : .16);
+      const escape = tied && band !== 'ear' && random() < (band === 'sideburn' ? .03 : .07);
       if (tied && !escape) heading = along(root, v(0, 1, 0).addScaledVector(back, .8)).lerp(heading, .1).normalize();
       // The brow carries the longest and broadest; elsewhere they stay short
       // of the ear and the jaw.
       const brow = band === 'brow';
       const base = clip ? Math.min(clip.length(root, inside, band) * .85, 3 + 7 * random() ** 1.4) :
-        coiled ? 2.5 + 3 * random() : tied && !escape ? 6 + 9 * random() : brow ? 7 + 13 * random() ** 1.3 : 3 + 7 * random() ** 1.4;
-      const length = base * (band === 'sideburn' ? .7 : band === 'ear' ? .6 : 1) * (escape ? 1.9 : 1) * (1 - .45 * outer);
+        coiled ? 2.5 + 3 * random() : tied ? 4 + 8 * random() ** 1.4 : brow ? 7 + 13 * random() ** 1.3 : 3 + 7 * random() ** 1.4;
+      const length = base * (band === 'sideburn' ? .7 : band === 'ear' ? .6 : 1) * (escape ? 1.5 : 1) * (1 - .45 * outer);
       const half = clip ? .8 + .5 * random() : coiled ? 1.1 : brow ? 1.2 + .7 * random() : 1 + .5 * random();
       strand(root, heading, {
         length, half: half * (1 - .3 * outer), lift: coiled ? 1.1 : .55 + .5 * random(),
         rise: escape ? 1.4 + 1.6 * random() : coiled ? 1 : .35 * random(), bend: (random() - .5) * (escape ? 1.6 : .7),
-        lane: 3, curl: coiled ? .35 + .35 * random() : 0, steps: coiled ? 6 : undefined,
+        lane: 3, curl: coiled ? .35 + .35 * random() : 0, steps: coiled || escape ? 6 : undefined,
       });
     }
   }
