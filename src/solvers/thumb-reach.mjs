@@ -10,7 +10,7 @@ const STIFFNESS = [1, 1, 1.6, 1.5, 0.7];
 // surface, against a joint's 1. The same patch of skin then touches wherever
 // the thumb goes, so the joints move smoothly.
 const HOLD = 14,
-  DIP = 0.7,
+  DIP = 0.65,
   // Lets a target out of reach go rather than strain every joint.
   SLACK = 1e-6;
 
@@ -48,14 +48,13 @@ export function reachThumb(model, { target, normal, home, support }) {
     syncHelpers(chain);
     chain[0].bone.updateMatrixWorld(true);
   };
-  // The skin a little way up from the tip, found again as the joint bends
-  // and partly by the way it really lies. A pad
+  // The skin a little way up from the tip, found again as the joint bends. A pad
   // is flat across, so its middle goes before a point as low on one side.
   const across = new Vector3(), aside = point => -25 * tip.bone.worldToLocal(across.copy(point)).x ** 2;
   const dip = new Vector3();
   const findPatch = () =>
     tip.bone.worldToLocal(
-      support(dip.set(0, -Math.sin(DIP), -Math.cos(DIP)).transformDirection(tip.bone.matrixWorld).addScaledVector(normal, .5).normalize(), aside)
+      support(dip.set(0, -Math.sin(DIP), -Math.cos(DIP)).transformDirection(tip.bone.matrixWorld), aside)
     );
   place();
   let patch = findPatch();
