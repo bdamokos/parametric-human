@@ -63,6 +63,21 @@ test('phoneme-free prosody finds accents and a pause, even across a change of vo
   assert.ok(plan.participants.a.gestures.length > 0);
 });
 
+test('bare word times use an annotated pause and fall back to a substantial word', () => {
+  const plan = planConversation({ participants, turns: [{
+    speaker: 'a', words: [
+      { word: 'Keep', start: 0, end: .26 },
+      { word: 'balance', start: .28, end: .55 },
+      { word: 'a', start: .56, end: .69 },
+      { word: 'while.', start: .81, end: 1.12 },
+    ], pauses: [{ start: .69, end: .80 }],
+  }] });
+  const [{ phrases, accents }] = plan.turns;
+  assert.equal(phrases.length, 2);
+  assert.deepEqual(accents.map(accent => accent.word), ['balance', 'while.']);
+  assert.ok(accents[0].t >= .28 && accents[0].t <= .55);
+});
+
 test('a listener answers in a gap and the same frame can be reconstructed after a seek', () => {
   const plan = planConversation({ participants, turns: script, seed: 33 });
   const { gestures: [point], looks } = plan.participants.a;
