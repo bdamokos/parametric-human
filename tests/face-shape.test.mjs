@@ -50,6 +50,9 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     }
     // Only the head changes, by no more than ordinary faces differ.
     for (const [at, by] of moved) assert.ok(by.length() < (at.y > human.nativeHeight - .3 ? .016 : 1e-6), at.toArray() + ' moves ' + by.length());
+    // The rows of teeth go along with the corners of the mouth.
+    const teeth = [plain, human].map(h => named(h, 'LOD0_teeth')), aside = teeth.map(m => Array.from({ length: m.geometry.attributes.position.count }, (_, i) => m.getVertexPosition(i, p).x));
+    assert.ok(Math.max(...aside[0].map((x, i) => Math.abs(x - aside[1][i]))) > .001, 'the teeth stay behind');
     [plain, zero, human].forEach(h => h.dispose());
   });
 

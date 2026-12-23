@@ -34,7 +34,7 @@ function landmarksOf(points, eye, chart) {
   const base = tip && peak(tip[1] - .02, tip[1] - .006, -1, tip[2] - .03), root = tip && peak(tip[1] + .025, tip[1] + .05, -1, tip[2] - .03);
   const upper = base && peak(base[1] - .016, base[1] - .005), lower = base && peak(base[1] - .033, base[1] - .021);
   const inside = p => chart && (chartAt(chart, points.indexOf(p))?.[0] ?? 0) < -.1;
-  const parting = lower && middle.reduce((best, p) => p[1] > lower[1] && p[1] < upper[1] && !inside(p) && !(best?.[2] <= p[2]) ? p : best, null);
+  const parting = lower && middle.reduce((best, p) => p[1] > lower[1] && p[1] < upper[1] && p[2] > upper[2] - 10 * mm && !inside(p) && !(best?.[2] <= p[2]) ? p : best, null);
   const skin = lower && middle.filter(p => p[1] < lower[1] && p[2] > lower[2] - 26 * mm), chin = skin?.reduce((low, p) => p[1] < low[1] ? p : low, lower);
   if (!root || !parting || chin[1] > lower[1] - .015) throw new Error('This base has no face to shape');
   return { tip, base, root, upper, lower, parting, chin };
