@@ -341,11 +341,15 @@ export function planManipulation(human, object, options = {}) {
       // stays curled around the lid, ready for the next purchase.
       const open = 1 - closed * (1 - reset * (keep || spec.style === 'cap' ? capSpread : 1));
       const q = base ? move.support?.rotation ?? identity : move.handRotation ?? move.rotation;
-      const withdraw = withdrawal(spec.style, open);
+      const separate = leaving && !!fit.release;
+      const withdraw = withdrawal(open, separate);
       const { position, quaternion, digits } = u > 0 && u < 1 ? fit.transition(u, open) : {
         position: (stroke?.wrist ?? wrist).clone().addScaledVector(retreat, withdraw),
-        quaternion: turn.clone(), digits: stroke?.values ?? fingers(open),
+        quaternion: turn.clone(), digits: stroke?.values ?? (separate ? fit.release : fingers)(open),
       };
+      // Bring the knuckle over the cap before lowering the curled index
+      // beside it. Once braced, the palm must stay down under load.
+      if (arriving && fit.braced) position.y += 2 * spec.part.radius * open * (1 - open);
       position.applyQuaternion(q).add(base ? origin : p);
       quaternion.premultiply(q);
       const restPose = pickup[side];

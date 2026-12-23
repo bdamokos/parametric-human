@@ -401,13 +401,13 @@ function seatPalm(skin, distance, scale, wrist, normal) {
 
 // A pinch must separate on both sides of the key before it can slide
 // off the bow. Use the same wrist path when fitting and playing it.
-export function withdrawal(style, open) {
-  return style === 'lateral' ? ease((open - .32) / .68) : open * open;
+export function withdrawal(open, separate = false) {
+  return separate ? ease((open - .32) / .68) : open * open;
 }
 
 // Opening is planned backwards. Uncurl before drawing the wrist away,
 // so that hooked fingertips leave on the same side as they arrived.
-function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: custom, braced }, parts) {
+function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: custom, braced }, parts, separate) {
   const open = custom ?? anglesOf(skin.model, { thumb: { abduct: 34, flex: -18, roll: 14, mcp: 2, ip: 4 },
     index: { mcp: 5, pip: 14, dip: 6, spread: 5 }, middle: { mcp: 7, pip: 12, dip: 8, spread: 1 },
     ring: { mcp: 9, pip: 17, dip: 8, spread: -4 }, pinky: { mcp: 11, pip: 23, dip: 12, spread: -12 } });
@@ -416,7 +416,7 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
   const steps = braced || spec.thumbRest || spec.style === 'lateral' || spec.style === 'wrap' ? 16 : 8;
   for (let i = 1; i <= steps; i++) {
     const u = i / steps;
-    from.copy(wrist).addScaledVector(retreat, withdrawal(spec.style, u));
+    from.copy(wrist).addScaledVector(retreat, withdrawal(u, separate));
     const wish = mix(values, open, Math.min(1, u * 1.65));
     relax(skin, current, wish, [], { steps: 6, stride: .09, object: { distance } });
     path.push(current.slice());
@@ -566,6 +566,7 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
   }
   const clearance = spec.style === 'wrap' && spec.part.fixed ? solids : parts;
   const fingers = opening(ctx, fit, clearance);
+  const release = spec.style === 'lateral' ? opening(ctx, fit, clearance, true) : undefined;
   const rest = restingHand(model);
-  return { ...fit, side, spec, model, contact, rest, fingers };
+  return { ...fit, side, spec, model, contact, rest, fingers, release };
 }
