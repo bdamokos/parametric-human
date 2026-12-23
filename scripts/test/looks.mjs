@@ -4,6 +4,7 @@
 //
 // Runs inside the checkout it describes. `differences` compares two such lists.
 import { createHash } from 'node:crypto';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const digest = parts => { const hash = createHash('sha1'); for (const part of parts) hash.update(ArrayBuffer.isView(part) ? new Uint8Array(part.buffer, part.byteOffset, part.byteLength) : String(part)); return hash.digest('base64url').slice(0, 10); };
@@ -42,7 +43,7 @@ function look(object, ShaderLib, pattern = /./) {
 }
 
 async function items() {
-  const { ShaderLib } = await import('three'), { assembleHuman, library } = await import('parametric-human');
+  const { ShaderLib, Vector3 } = await import('three'), { assembleHuman, library } = await import('parametric-human');
   const { syntheticHuman } = await import('../../tests/support/synthetic.mjs'), { createPhone, PHONE_MODELS } = await import('parametric-human/props/phones'), { samplePeople } = await import('parametric-human/population');
   const base = syntheticHuman(), list = [];
   const worn = (label, recipe, pattern) => list.push([label, () => {
@@ -66,6 +67,23 @@ async function items() {
     human.dispose();
     return { skeleton: { count: at.length / 3, at, shape: all, finish: '', maps: '' } };
   }]);
+  // Skin shader, mouth, lids and tears need the maps and the face of a built base.
+  if (process.env.HUMAN_BASES) {
+    const { loadHuman } = await import('parametric-human/node'), built = await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb'));
+    const faces = { resting: {}, speaking: { morphs: { jaw_open: .5, smile: .4 } }, blinking: { morphs: { blink: .6 }, joints: { head: { yaw: 20 } }, gaze: [.4, 1.2, 1] }, seated: poses.seated };
+    for (const level of ['live', 'crowd']) for (const [name, pose] of Object.entries(level === 'live' ? faces : { resting: {} })) list.push([`built figure at ${level}, ${name}`, () => {
+      const human = assembleHuman(built, { level, wardrobe: ['basic_top', 'basic_shorts'], pose }), p = new Vector3(), out = look(human.root, ShaderLib);
+      human.root.traverse(mesh => {
+        if (!mesh.isMesh) return;
+        const { count } = mesh.geometry.attributes.position, places = [];
+        for (let i = 0; i < count; i += 5) places.push(...mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).toArray());
+        const at = Array.from({ length: SAMPLES }, (_, i) => places.slice(3 * Math.floor(i * places.length / 3 / SAMPLES)).slice(0, 3)).flat();
+        out[mesh.name + ' in place'] = { count, at, shape: digest([Float64Array.from(places)]), finish: '', maps: '' };
+      });
+      human.dispose();
+      return out;
+    }]);
+  }
   return list;
 }
 

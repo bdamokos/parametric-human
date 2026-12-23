@@ -27,7 +27,7 @@ This relies on modules without side effects, as `package.json` promises: a modul
 It takes the changed functions and constants, rarest first, and runs the cheapest test for each. Then come the tests that use most of the changed modules for their time. At the end it lists
 
 - changed functions that no test entered: write a check, or say why none is needed;
-- items of the library that look different from `main`: every hairstyle, garment, accessory and phone, the body, four poses and a sample of people, each with what changed (shape and by how much, triangles, material, texture). Nothing is stored for this; both versions are built on the synthetic figure and compared number by number. A name you did not expect is a side effect, and an edit that should change nothing must say that everything looks the same. `node scripts/test.mjs looks` runs this part alone;
+- items of the library that look different from `main`: every hairstyle, garment, accessory and phone, the body, four poses and a sample of people, each with what changed (shape and by how much, triangles, material, texture). Nothing is stored for this; both versions are built on the synthetic figure and compared number by number. With bases, the skin, eyes and mouth of a built figure are compared too, at rest, speaking, blinking and seated. A name you did not expect is a side effect, and an edit that should change nothing must say that everything looks the same. `node scripts/test.mjs looks` runs this part alone;
 - affected tests that did not fit into the time. `--minutes 10` gives it more.
 
 ## Splitting a full run

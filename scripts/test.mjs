@@ -192,10 +192,10 @@ function untested(uses) {
 async function compareLooks() {
   const from = base(), changed = git('diff', '--name-only', from, '--', 'src', 'examples', 'contract.json') + git('ls-files', '--others', '--exclude-standard', 'src');
   if (!changed) return null;
-  const script = 'scripts/test/looks.mjs', kept = join(store, 'looks', digest([from, process.version, readFileSync(here(script))].join()) + '.gz');
+  const script = 'scripts/test/looks.mjs', kept = join(store, 'looks', digest([from, process.version, readFileSync(here(script)), bases && content('bases:female_base.glb')].join()) + '.gz');
   const jobs = Math.max(2, availableParallelism() >> 1);
   const draw = async folder => Object.fromEntries((await Promise.all(Array.from({ length: jobs }, (_, k) => new Promise((done, fail) => {
-    const child = spawn(process.execPath, [join(folder, script), k, jobs], { cwd: folder, stdio: ['ignore', 'pipe', 'inherit'] }), out = [];
+    const child = spawn(process.execPath, [join(folder, script), k, jobs], { cwd: folder, stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, HUMAN_BASES: bases } }), out = [];
     child.stdout.on('data', data => out.push(data));
     child.on('close', status => status ? fail(new Error('looks.mjs stopped with ' + status)) : done(Buffer.concat(out).toString().split('\n').filter(Boolean).map(line => JSON.parse(line))));
   })))).flat());
@@ -218,7 +218,7 @@ function tellLooks(list) {
   const alike = new Map();
   for (const [item, what] of list) alike.set(what, [...alike.get(what) ?? [], item]);
   const lines = [...alike].sort((a, b) => b[1].length - a[1].length).map(([what, all]) => `${all.slice(0, 8).join(', ')}${all.length > 8 ? ` and ${all.length - 8} more` : ''}: ${what}`);
-  console.log(`\n${plural(list.length, 'item')} of the library differ from main. Is that what you meant?\n  ${lines.slice(0, 25).join('\n  ')}${lines.length > 25 ? `\n  and ${lines.length - 25} more kinds of change` : ''}`);
+  console.log(`\n${plural(list.length, 'item')} of the library ${list.length === 1 ? 'differs' : 'differ'} from main. Is that what you meant?\n  ${lines.slice(0, 25).join('\n  ')}${lines.length > 25 ? `\n  and ${lines.length - 25} more kinds of change` : ''}`);
 }
 
 // Every module must at least load: a broken one can break a user before any test meets it.
