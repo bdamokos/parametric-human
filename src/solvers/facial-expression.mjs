@@ -155,7 +155,7 @@ const scores = {
   amused_smirk: pose(.49, { smile_duchenne: .12, smile_social_l: .71, smile_social_r: .05, dimpler_smirk_l: .28,
     brow_raise: .2, inner_brow_raise: .16, lid_tighten: .26 }, 1, 4, -3, -1, .85, .6),
   belly_laugh: pose(.32, { smile_duchenne: .95, smile_social_l: .12, smile_social_r: .12,
-    nose_wrinkle: .16, lip_part: .34, jaw_drop: .5, upper_lip_raise_l: .42, upper_lip_raise_r: .38, lower_lip_depress: .42,
+    nose_wrinkle: .16, lip_part: .34, jaw_drop: .5, upper_lip_raise_l: .42, upper_lip_raise_r: .38, lower_lip_depress: .75,
     inner_brow_raise: .18, brow_raise: .16, lid_tighten: .2, nostril_flare: .1, neck_strain: .05 }, -3, 0, 3, -6, 1.5),
   curious_quirk: pose(.48, { brow_raise: .56, inner_brow_raise: .54, upper_lid_raise: .2,
     lip_part: .2, dimpler_smirk_l: .12 }, 3, -5, 6, 1, .71, .96),
