@@ -1,6 +1,6 @@
 // MIT code · CC0 1.0 procedural geometry. Builds light models out of tubes, rods
 // and turned or lofted parts, one mesh per material. Metres.
-import { BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, Float32BufferAttribute, Group, LatheGeometry,
+import { BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, Float32BufferAttribute, Group, LatheGeometry, MathUtils,
   Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, TubeGeometry, Vector2, Vector3 } from 'three';
 
 import { GRAIN } from './aid-grain.mjs';
@@ -144,7 +144,7 @@ function boxUVs(g) {
 }
 
 // Average the normals of coincident corners that turn by less than 50°, by the size of their triangles.
-function smoothNormals(g) {
+export function smoothNormals(g) {
   g.computeVertexNormals();
   const p = g.attributes.position, n = g.attributes.normal, seen = new Map(), key = i => [p.getX(i), p.getY(i), p.getZ(i)].map(x => Math.round(x * 1e4)).join();
   for (let i = 0; i < p.count; i++) { const k = key(i); if (!seen.has(k)) seen.set(k, []); seen.get(k).push([v().fromBufferAttribute(n, i), i]); }
@@ -160,6 +160,28 @@ function smoothNormals(g) {
   }
 }
 
+// A moulded grip along Z, `length` long about `centre`, with a flange at each
+// end and a hollow for every finger underneath. On top it is `r` thick.
+export function mouldedGrip(b, material, [x, y, z], r, length) {
+  b.loft(material, Array.from({ length: 34 }, (_, i) => {
+    const t = i === 0 || i === 33 ? (i ? 1 : 0) : (i - 1) / 31, end = Math.min(t, 1 - t) * length, flange = .0022 * (1 - MathUtils.smoothstep(end, .003, .007)), fingers = MathUtils.clamp((t * length - .014) / (length - .028), 0, 1);
+    return Array.from({ length: 18 }, (_, j) => {
+      const a = 2 * Math.PI * j / 18, low = Math.max(0, -Math.sin(a)) ** .7, q = i === 0 || i === 33 ? .0004 : r + flange + low * (.0012 - .0034 * Math.sin(4 * Math.PI * fingers) ** 2);
+      return v(x + q * Math.cos(a), y + q * Math.sin(a), z + (t - .5) * length);
+    });
+  }));
+}
+
+// Holes in a tube at `r` from its middle, seen from `out`. `inset` marks the metal round them.
+export function hole(b, p, along, out, r, size) {
+  const side = along.clone().cross(out).normalize(), ring = k => Array.from({ length: 14 }, (_, i) => {
+    const a = 2 * Math.PI * i / 14, turn = size * k * Math.cos(a) / r;
+    return p.clone().addScaledVector(along, size * k * Math.sin(a)).addScaledVector(out, (r + .0002) * Math.cos(turn)).addScaledVector(side, (r + .0002) * Math.sin(turn));
+  });
+  b.loft('tyre', [ring(1), ring(.02)]);
+  b.cord('metal', ring(1.08), .0004, { closed: true });
+}
+
 // A flat rounded outline: superellipse of half sizes a and b.
 export const outline = (count, a, b, power, place) => Array.from({ length: count }, (_, i) => {
   const t = -2 * Math.PI * i / count, c = Math.cos(t), s = Math.sin(t), e = 2 / power;
@@ -170,6 +192,7 @@ const looks = {
   frame: { color: '#2b2e33', roughness: .38, metalness: .55 }, metal: { color: '#b9bdc2', roughness: .3, metalness: .9 },
   tyre: { color: '#1d1e20', roughness: .92 }, plastic: { color: '#26282c', roughness: .6 }, grip: { color: '#4a3527', roughness: .72 },
   fabric: { color: '#55636b', roughness: .95 }, lining: { color: '#c9c2b4', roughness: .95 }, mark: { color: '#c8ccd0', roughness: .4 },
+  webbing: { color: '#1b1c1f', roughness: .88 },
 };
 
 export function dress(colors, extra = {}) {

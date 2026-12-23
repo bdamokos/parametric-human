@@ -84,7 +84,7 @@ A model has its origin where the record has it. Parts that are missing stay stil
 
 ### Close views
 
-From the `preview` level up, light models have their small parts too: seams and piping, straps, harness, hinges and parking brakes. Tyres have ribs on their walls and cut blocks on the tread. Plastic, powder coat and cloth have their own grain, and the model shows light wear: dust low down and in the grooves, rubbed tread, and scratches on hubs and footplates. `wear` runs from 0, for a showroom, to 1, for years in the street, and `seed` picks another set of marks. The default is 0.35.
+From the `preview` level up, light models have their small parts too: seams and piping, a harness with its buckle, hinges, brakes, and telescopic legs with their holes and button. Tyres have ribs on their walls and cut blocks on the tread. Plastic, powder coat and cloth have their own grain, and the model shows light wear: dust low down and in the grooves, rubbed tread, and scratches on hubs and footplates. `wear` runs from 0, for a showroom, to 1, for years in the street, and `seed` picks another set of marks. The default is 0.35.
 
 `wearAid(model, { wear, seed })` does the same for a [built model](#built-models), or changes the wear of a light one:
 

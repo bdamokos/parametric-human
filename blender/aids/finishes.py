@@ -63,9 +63,9 @@ FINISHES = {name: Finish(*recipe) for name, recipe in {
     'dial': ('#659CC6', 0, .23, 0, .86),
     'lcd': ('#14324B', 0, .22, .60, .52),
     'glass': ('#131F27', .19, .15, .87),
-    'optic_lens': ('#EAF8FF', 0, .085, .54, 0, None, .3),
-    'ruby_lens': ('#F25748', 0, .10, .45, 0, None, .3),
-    'amber_lens': ('#FFAB48', 0, .105, .52, 0, None, .3),
+    'optic_lens': ('#59646B', 0, .06, .54, 0, None, .16),
+    'ruby_lens': ('#D8362A', 0, .10, .45, 0, None, .3),
+    'amber_lens': ('#F07A10', 0, .105, .52, 0, None, .3),
 }.items()}
 
 

@@ -111,7 +111,8 @@ function loaded(root, least) {
 
 // WebGL leaves out what is wound inside out, and no count or bound shows it.
 test('close light models show the outside of every surface', () => {
-  for (const id of ['pram', 'pushchair', 'wheelchair']) {
+  const walker = { ...aids.walker, support: { ...aids.walker.support, length: .88 } };
+  for (const id of ['pram', 'pushchair', 'wheelchair', 'rollator', walker]) {
     const aid = createAid(id, { level: 'preview' }), list = meshes(aid), ray = new Raycaster(), inside = new Set();
     for (const m of list) {
       // Triangles without an area leave black specks and files that viewers refuse.
