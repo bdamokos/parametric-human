@@ -198,6 +198,24 @@ test('a picture laid out by a second set of coordinates is read by that set', ()
   human.dispose();
 });
 
+// Catches the finish of a thin wire, such as the arm of a pair of glasses, that
+// spreads over the hair and skin around it and blinks there like a mirror.
+test('a wire of metal leaves the cloth around it dull', () => {
+  const hat = (...metalness) => definePlugin({
+    id: 'hat_with_a_wire',
+    install({ addMesh, own }) {
+      metalness.forEach((metalness, i) => addMesh(new Mesh(own(i ? new TorusGeometry(.16, .003, 6, 60).rotateX(1.2) : new SphereGeometry(.16, 40, 30)), own(new MeshStandardMaterial({ name: 'Hat_' + i, metalness, roughness: 1 - .8 * metalness }))), { bone: 'head', space: 'template' }));
+    },
+  });
+  const [wired, tin] = [hat(0, 1), hat(1)].map(plugin => {
+    const human = assembleHuman(syntheticHuman(), {}, { plugins: [plugin] }), { levels: [{ surface }] } = bakePerson(human, { levels: small.slice(0, 1) });
+    human.dispose();
+    return { metal: surface.filter((_, i) => i % 4 === 1) };
+  });
+  assert.ok(Math.max(...wired.metal) < 10, `metal up to ${Math.max(...wired.metal)} of 255`);
+  assert.ok(tin.metal.filter(m => m > 250).length > 20, 'a hat of metal stays one');
+});
+
 test('hair finer than a texel comes out as its average, so it never glitters', () => {
   // Light and dark strands a millimetre wide, side by side, with gaps that hold another colour.
   const wide = 256, tone = [[255, 0, 0, 255], [20, 0, 0, 255], [0, 255, 0, 0]], map = Object.assign(new DataTexture(Uint8Array.from({ length: 4 * wide * wide }, (_, i) => tone[(i >> 2) % wide % 3][i & 3]), wide, wide), { needsUpdate: true });
