@@ -16,8 +16,8 @@ function slab(b, material, centre, half, { tilt = 0, power = 4, count = 28 } = {
 }
 
 // Upright bodywork: [height, half width, half length, middle] from the bottom up.
-const shell = (b, material, rows, power = 4, middle = 0) => b.loft(material, [[rows[0][0], .001, .001, rows[0][3]], ...rows, [rows.at(-1)[0], .001, .001, rows.at(-1)[3]]]
-  .map(([y, w, l, z]) => outline(32, w, l, power, (x, e) => v(middle + x, y, z + e))));
+const shell = (b, material, rows, power = 4) => b.loft(material, [[rows[0][0], .001, .001, rows[0][3]], ...rows, [rows.at(-1)[0], .001, .001, rows.at(-1)[3]]]
+  .map(([y, w, l, z]) => outline(32, w, l, power, (x, e) => v(x, y, z + e))));
 
 // A mudguard over a wheel, from one angle to another with 0 at the top.
 function guard(b, material, x, [y, z], r, w, from, to) {
@@ -162,7 +162,7 @@ function armrestsOf(thing, detail, materials) {
   return both.map(k => {
     const b = builder(detail), side = k > 0 ? 'left' : 'right', stick = joystick?.at[0] * k > 0;
     armrest(b, k, arms.x, arms.y, arms.z - .12, .34, seat[1] - .06);
-    if (stick) { const [x, y, z] = joystick.at; shell(b, 'plastic', [[y - .075, .026, .036, z], [y - .04, .036, .048, z], [y - .02, .036, .048, z]], 4, x); }
+    if (stick) { const [x, y, z] = joystick.at; slab(b, 'plastic', [x, y - .046, z], [.036, .026, .048]); }
     const group = b.group(materials, 'armrest_' + side);
     if (stick) group.add(stickOf(thing, detail, materials));
     return group;
