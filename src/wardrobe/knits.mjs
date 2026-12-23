@@ -102,7 +102,7 @@ function sportPanels({ geometry, inset, shoulder, main, belt }, sleeve, rib, str
     const d = y < belt + .06 && x < 1.2 * shoulder.x ? 1 : inset[i];
     let dye;
     if (d < width - .001) dye = d > width - .003 ? stripe : rib;
-    else if (seam > .0009) dye = sleeve;
+    else if (seam > 0) dye = sleeve;
     else if (d < width + .0005) dye = main;
     if (dye) color.setXYZ(i, dye.r, dye.g, dye.b);
   }
