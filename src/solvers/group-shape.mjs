@@ -18,6 +18,8 @@ const FACES = .8;
 export const faceToFace = ({ relation = 'friends', noise = QUIET } = {}) => FACES * RELATIONS[relation] - 2 * CLOSER * max(0, noise - QUIET);
 // Nobody looks up or down more steeply at a face than this for long.
 const STEEP = tan(35 * PI / 180);
+// Room between a head and the line on which two others look at each other.
+const SEEN = .18;
 // Air between two shoulders, and behind a back.
 const AIR = .04, BEHIND = .12;
 
@@ -61,6 +63,7 @@ export function settle(members, { middle, radius, arc = 2 * PI, open = 0, fixed 
   const n = members.length, p = members.map(({ x, z }) => ({ x, z })), c = { ...middle }, whole = arc > 1.9 * PI;
   const share = whole ? 2 * PI / n : arc / max(1, n - 1), chord = 2 * radius * sin(min(PI, share) / 2);
   // Some take more of the ring than others.
+  const loose = share * min(1 / 3, 1.2 / n);
   const wide = 2 * members.reduce((sum, m) => sum + m.wide, 0) / n;
   const apart = (a, b) => max(a.half + b.half + AIR, n === 2 && whole ? pair : 0, .82 * min(chord, 1), Math.abs(a.eyes - b.eyes) / STEEP);
   for (let k = 0; k < rounds; k++) {
@@ -79,14 +82,15 @@ export function settle(members, { middle, radius, arc = 2 * PI, open = 0, fixed 
         if (beyond > 0) add(i, -way * uz * beyond * d, way * ux * beyond * d, .5);
       }
     });
-    // Neighbours share the ring roughly. Uneven gaps up to a third stay.
+    // Neighbours share the ring roughly. Uneven gaps stay, less so in a big
+    // group, where somebody would hide the speaker.
     const order = p.map((_, i) => i).sort((i, j) => angle[i] - angle[j]);
     if (!whole) {
       const first = order.findIndex(i => wrap(angle[i] - open) >= 0 && wrap(angle[i] - open) <= PI);
       order.push(...order.splice(0, max(0, first)));
     }
     for (let i = 0; i < (whole ? n : n - 1); i++) {
-      const a = order[i], b = order[(i + 1) % n], gap = (angle[b] - angle[a] + 4 * PI) % (2 * PI) || 2 * PI, want = whole ? share * (members[a].wide + members[b].wide) / wide : share, off = gap - want, slip = clamp((off - clamp(off, -share / 3, share / 3)) * radius, -.4, .4);
+      const a = order[i], b = order[(i + 1) % n], gap = (angle[b] - angle[a] + 4 * PI) % (2 * PI) || 2 * PI, want = whole ? share * (members[a].wide + members[b].wide) / wide : share, off = gap - want, slip = clamp((off - clamp(off, -loose, loose)) * radius, -.4, .4);
       if (n < 2 || a === b) continue;
       add(a, cos(angle[a]) * slip, -sin(angle[a]) * slip, .12);
       add(b, -cos(angle[b]) * slip, sin(angle[b]) * slip, .12);
@@ -97,6 +101,18 @@ export function settle(members, { middle, radius, arc = 2 * PI, open = 0, fixed 
       if (over <= 0) continue;
       add(i, dx / d * over, dz / d * over, .5);
       add(j, -dx / d * over, -dz / d * over, .5);
+    }
+    // In a big ring nobody stands in the line between two others, unless they
+    // are so small that the two look over them.
+    if (n > 5) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const dx = p[j].x - p[i].x, dz = p[j].z - p[i].z, l = hypot(dx, dz) || 1e-6;
+      for (let k = 0; k < n; k++) {
+        if (k === i || k === j || members[k].eyes < .9 * min(members[i].eyes, members[j].eyes)) continue;
+        const u = ((p[k].x - p[i].x) * dx + (p[k].z - p[i].z) * dz) / (l * l), off = Math.abs((p[k].x - p[i].x) * dz - (p[k].z - p[i].z) * dx) / l;
+        if (u <= 0 || u >= 1 || off > SEEN) continue;
+        const d = hypot(p[k].x - c.x, p[k].z - c.z) || 1e-6;
+        add(k, (p[k].x - c.x) / d * (SEEN - off), (p[k].z - c.z) / d * (SEEN - off));
+      }
     }
     // Walls, tables and ways that stay free come first.
     p.forEach((q, i) => {

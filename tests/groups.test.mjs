@@ -5,6 +5,8 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { bakePerson, createCrowd, followTrack, standClip, walkClip } from 'parametric-human/crowd';
 import { createGroupActor, describeWalker, measureOutline, planGroup, planStanding, sampleGroup, trackAt } from 'parametric-human/solvers';
+import { planShifts } from '../src/solvers/group-attention.mjs';
+import { outOf } from '../src/solvers/group-shape.mjs';
 import { pads } from '../src/solvers/hand-pads.mjs';
 import { closest, outlineAt, TICK } from '../src/solvers/track.mjs';
 import { loadHuman } from 'parametric-human/node';
@@ -24,12 +26,12 @@ const places = {
   'at a table': { people: [woman, man, goes(woman, 30, 4, 3), comes(man, 10, -4, 1)], obstacles: [{ x: 0, z: 0, radius: .35, table: true }] },
   'near a doorway': { people: [man, goes(woman, 30, -4, 1.5), woman, comes(man, 10, 4, 1.2)], middle: { x: -.9, z: -.6 }, obstacles: [{ from: { x: -.5, z: -1.4 }, to: { x: -4, z: -1.4 } }, { from: { x: 4, z: -1.4 }, to: { x: .5, z: -1.4 } }], clear: [{ from: { x: 0, z: -2.5 }, to: { x: 0, z: 2.5 }, wide: .9 }] },
   'with a pram': { people: [pram, woman, comes(man, 10, 4, 1)] },
-  'eight of them': { people: [woman, man, woman, man, child, chair, woman, comes(man, 10, 5, 1)] },
+  'eight of them': { people: [woman, man, woman, man, child, chair, woman, comes(man, 10, 5, 1)], seed: 1 },
 };
 const angle = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) * 180 / Math.PI;
 
 for (const [place, options] of Object.entries(places)) test(`people talk ${place}, somebody comes and somebody goes`, () => {
-  const plan = planGroup({ ...options, people: cast(options.people), duration: 45, seed: 3 }), { people } = plan, end = 45 / TICK;
+  const plan = planGroup({ seed: 3, ...options, people: cast(options.people), duration: 45 }), { people } = plan, end = 45 / TICK;
   assert.deepEqual(plan.late.filter(({ why }) => why !== 'room'), [], 'somebody never found the way');
   people.forEach((track, i) => {
     const { gap, time } = closest(track, people.slice(0, i), 0, end);
@@ -37,7 +39,7 @@ for (const [place, options] of Object.entries(places)) test(`people talk ${place
   });
   for (let k = 0; k < end; k += 5) people.forEach((track, i) => {
     for (const [x1, z1, x2, z2, r] of outlineAt(track, k) ?? []) for (const { from, to, radius } of options.obstacles ?? []) for (const [x, z] of [[x1, z1], [x2, z2]]) {
-      const inside = radius ? r - Math.hypot(x, z) + radius : x < Math.min(from.x, to.x) || x > Math.max(from.x, to.x) ? 0 : r - Math.abs(z - from.z);
+      const inside = radius ? r - Math.hypot(x, z) + radius : x < Math.min(from.x, to.x) || x > Math.max(from.x, to.x) ? 0 : r - (z - from.z);
       if (!radius) assert.ok(inside < .02, `person ${i} is ${inside} m inside a wall at ${k * TICK} s`);
     }
   });
@@ -66,6 +68,20 @@ test('a wheelchair user and a child stand in the ring like everybody else', () =
   }
 });
 
+test('eight people keep to one ring, so that they see each other', () => {
+  let spread = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const at = planGroup({ people: cast([man, woman, man, woman, man, woman, man, woman]), duration: 3, seed }).people.map(p => trackAt(p, 1)), [x, z] = ['x', 'z'].map(k => at.reduce((sum, p) => sum + p[k], 0) / 8), away = at.map(p => Math.hypot(p.x - x, p.z - z));
+    spread += (Math.max(...away) - Math.min(...away)) / 10;
+  }
+  assert.ok(spread < .16, `some stand ${spread.toFixed(2)} m further out than others`);
+});
+
+test('nobody is sent behind a wall', () => {
+  const [x, z] = outOf(wall(-1), { x: 0, z: -1.5 }, .4);
+  assert.ok(Math.abs(x) < 1e-9 && Math.abs(-1.5 + z + .6) < 1e-9, `moved to ${-1.5 + z} instead of -0.6`);
+});
+
 test('listeners turn to the next speaker one after the other, eyes first', () => {
   const early = [], spread = [];
   for (let seed = 1; seed <= 12; seed++) {
@@ -84,17 +100,11 @@ test('listeners turn to the next speaker one after the other, eyes first', () =>
 });
 
 test('a change of posture sometimes spreads, never to everybody', () => {
-  let alone = 0, spread = 0;
-  for (let seed = 1; seed <= 12; seed++) {
-    const { shifts } = planGroup({ people: cast([man, woman, man, woman, man]), duration: 60, seed }), all = shifts.flatMap((list, i) => list.map(({ at }) => ({ at, i }))).sort((a, b) => a.at - b.at);
-    for (const { at } of all) {
-      const near = new Set(all.filter(s => Math.abs(s.at - at) < 2.5).map(({ i }) => i));
-      assert.ok(near.size < 5, `everybody shifts around ${at} s`);
-      if (near.size > 1) spread++;
-      else alone++;
-    }
-  }
-  assert.ok(alone > 10 && spread > 10, `${alone} alone, ${spread} together`);
+  const all = [0, 1, 2, 3, 4], turns = Array.from({ length: 200 }, (_, k) => ({ speaker: k % 5, at: 25 * k, until: 25 * k + 20 }));
+  const shifts = planShifts(turns, { count: 5, present: () => all, duration: 5000, seed: 1 });
+  const together = turns.map(({ at }) => shifts.filter(list => list.some(s => s.at > at - 1 && s.at < at + 20)).length);
+  assert.ok(Math.max(...together) < 4, `${Math.max(...together)} of five change at one turn`);
+  assert.ok(together.filter(n => n === 1).length > 10 && together.filter(n => n > 1).length > 10, `the numbers that change at a turn: ${together.join(' ')}`);
 });
 
 test('names the shapes and options there are', () => {

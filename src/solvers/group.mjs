@@ -54,16 +54,15 @@ export function planGroup(plan) {
   const anchored = m => ({ ...m, stays: m.wheels && !!m.home && !m.arrives });
   // Wide enough for everybody's shoulders, with a hand's breadth between them.
   const ring = list => {
-    // What reaches ahead of somebody must fit as well: footrests, a pram.
-    const n = list.length, ahead = max(...list.map(({ front }) => front)), room = list.reduce((sum, { half }) => sum + 2 * half + .08, 0);
-    return max(close * ringRadius(n, { relation, noise }) * (n < 5 || part < 360 ? wider : 1), room / (arc < 2 * PI ? 2 * arc : 2 * PI), ahead > .3 ? (ahead + .32) / 2 : 0, fixed && table.radius ? table.radius + .3 : 0);
+    const n = list.length, room = list.reduce((sum, { half }) => sum + 2 * half + .08, 0);
+    return max(close * ringRadius(n, { relation, noise }) * (n < 5 || part < 360 ? wider : 1), room / (arc < 2 * PI ? 2 * arc : 2 * PI), fixed && table.radius ? table.radius + .3 : 0);
   };
   const shaped = (list, wider = 1) => {
     const given = list.map(m => ({ ...m }));
     let found;
     // Whole bodies need more room than their shoulders where hands, knees or
     // wheels come close, so those who would touch get a little more of it.
-    for (let round = 0; round < 6; round++) {
+    for (let round = 0; round < 14; round++) {
       const radius = wider * ring(given);
       found = settle(given.map(anchored), { middle: centre, radius, arc: list.length > 1 ? arc : 2 * PI, open, fixed, obstacles, clear, pair: faceToFace({ relation, noise }) });
       // Feet turn the short way round.
@@ -87,7 +86,7 @@ export function planGroup(plan) {
     // Spread over the ring, not evenly, then settled.
     const radius = ring(start), n = start.length, whole = part === 360, turn = whole ? 2 * PI * random() : 0;
     start.forEach((m, k) => {
-      const angle = whole ? turn + 2 * PI * (k + .4 * bell()) / n : open + PI + arc * (n > 1 ? k / (n - 1) - .5 : 0);
+      const angle = whole ? turn + 2 * PI * (k + min(.4, 1.6 / n) * bell()) / n : open + PI + arc * (n > 1 ? k / (n - 1) - .5 : 0);
       Object.assign(m, onRing(centre, radius, angle));
     });
     const { middle: at, places } = shaped(start);
@@ -252,11 +251,11 @@ export function planGroup(plan) {
   shuffle(duration - 3);
 
   function join(list, m, at, tries) {
-    const track = tracks[m.i], from = tries ? { x: m.x, z: m.z } : m.person.from, radius = ring([...list, m]), angle = tries > 1 ? atan2(m.x - centre.x, m.z - centre.z) : gapFor(list, centre, { from, arc, open });
+    const track = tracks[m.i], from = tries ? { x: m.x, z: m.z } : m.person.from, radius = ring([...list, m]), angle = tries > 1 && part === 360 ? atan2(m.x - centre.x, m.z - centre.z) : gapFor(list, centre, { from, arc, open });
     Object.assign(m, onRing(centre, radius * 1.1, angle), { arrives: true });
-    const found = fits(list, m, angle, radius) ?? shaped([...list, m], 1 + .06 * tries), place = found.places.at(-1);
+    const found = (!tries && fits(list, m, angle, radius)) || shaped([...list, m], 1 + .06 * tries), place = found.places.at(-1);
     // They come from outside the ring, not along the backs of the others.
-    const out = atan2(place.x - found.middle.x, place.z - found.middle.z), waypoints = around(from, onRing(found.middle, radius + .75, out), found.middle, rim(list, m), null, m);
+    const out = atan2(place.x - found.middle.x, place.z - found.middle.z), waypoints = around(from, clearOf(onRing(found.middle, radius + .75, out), m), found.middle, rim(list, m), null, m);
     const first = waypoints[0] ?? place;
     if (!tries) Object.assign(track, createTrack(m.person, { x: from.x, z: from.z, yaw: atan2(from.x - first.x, first.z - from.z) }), { moves: [], free: 0 });
     const options = { targetPos: { x: place.x, z: place.z }, targetYaw: place.yaw, waypoints, speed: min(m.person.speed ?? 1.2, 1) }, trial = { ...track, walks: [...track.walks, planOnward(track, at, options)], placed: new Map() };
@@ -277,7 +276,7 @@ export function planGroup(plan) {
       // in once there is room.
       if (tries) Object.assign(place, { x: m.edge.x, z: m.edge.z, yaw: m.edge.yaw });
       else {
-        const edge = onRing(found.middle, rim(list, m), out);
+        const edge = clearOf(onRing(found.middle, rim(list, m), out), m);
         there = go(track, at, { ...options, targetPos: edge, waypoints: waypoints.slice(0, -1) }, { why: 'join', latest: at + 20 });
         m.edge = Object.assign(place, there === null ? { x: from.x, z: from.z } : edge);
       }
@@ -285,13 +284,13 @@ export function planGroup(plan) {
       else late.push({ person: m.i, at, why: 'join' });
     }
     Object.assign(m, place, { home: place, arrives: false });
-    if (!tries) {
-      track.from = at;
-      track.joined = (there ?? at) - 1.2;
-    }
+    if (!tries) track.from = at;
+    // Whoever waits behind the others belongs to them once in the ring.
+    const waits = m.edge && place.x === m.edge.x && place.z === m.edge.z;
+    if (!waits || tries === 4) track.joined = (there ?? at) - 1.2;
     here.add(m.i);
     centre = found.middle;
-    middles.push({ at: max(at, track.joined), ...centre });
+    middles.push({ at: max(at, track.joined ?? there ?? at), ...centre });
     if (tries) return;
     // Half of them look up at whoever comes.
     for (const { i, slow } of list) if (random() < .6) notes[i].push({ at: seen - .2 + .8 * slow * random(), until: seen + 1.6 + random(), to: m.i });
