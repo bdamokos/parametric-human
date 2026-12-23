@@ -201,7 +201,7 @@ function coat(hair, field, low, studio, {
       let stride = reach / steps, next;
       for (let tries = 0; tries < 4; tries++, stride /= 2) {
         next = d.clone().addScaledVector(along, stride / field.scale(d)).normalize();
-        if (field.inside(next) >= -beyond(next, pick[2])) break;
+        if (field.inside(next) >= -beyond(next, pick[2]) * lerp(.2, 1, field.open(next))) break;
         next = null;
       }
       if (!next) break;
@@ -239,7 +239,7 @@ function coat(hair, field, low, studio, {
         // Beside an ear a clump closes up and its cards narrow rather than cross the hairline.
         let shift = across * (1 - .2 * t * t);
         while (abs(shift) > .4 && out(shift)) shift *= .5;
-        while (inset < .15 && span > .6 && (out(shift + span) || out(shift - span))) span *= .6;
+        while (inset < .4 && span > .6 && (out(shift + span) || out(shift - span))) span *= .6;
         return u => field.at(d.clone().addScaledVector(side, shift + span * u * cos(turn)).normalize(),
           h + rise * sin(PI * t) + span * (u * sin(turn) + abs(sin(turn)) + cup * (1 - u * u)));
       });

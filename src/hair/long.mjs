@@ -151,7 +151,7 @@ function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, 
     * (blunt ? 1 - .73 * smoothstep(t, .77, 1) : 1);
   const lifted = t => smoothstep(t, emerge, emerge + .14);
   // Roots along a parting are narrow, so that they read as hairs on the scalp.
-  const sprout = t => spread > .5 && !blunt ? .3 + .7 * smoothstep(t, 0, .1) : 1;
+  const sprout = t => spread > .5 && !blunt && !tucked ? .3 + .7 * smoothstep(t, 0, .1) : 1;
   const clumps = low ? 2 : 3, each = low || wispy ? 2 : studio ? 5 : 3;
   for (let c = 0; c < clumps; c++) {
     const middle = .7 * ((2 * c + 1) / clumps - 1) + jitter(.1), length = blunt ? 1.03 : 1 - .14 * random(), level = thickness * (.15 + .5 * random());
@@ -293,6 +293,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
         const arch = .1 + .05 * abs(part) + .04 * (toss() - .5);
         const base = fine ? 4.6 + 1.6 * toss() : 5.3 + .52 * toss();
         const half = fine ? width * .67 : width;
+        const { colors } = crown.cards, start = colors.length;
         crown.cards.ribbon(low ? 6 : 12, fine ? 1 + i % 2 : i % 3, t => {
           const f = reach * t, d = root.clone().lerp(end, f);
           d.y += arch * sin(PI * f);
@@ -302,6 +303,11 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
           const p = fit.offset(d, lerp(base, lift, smoothstep(t, 0, .26)));
           return x => p.clone().addScaledVector(across, x * half * (.55 + .45 * sin(PI * t)) * (.2 + .8 * smoothstep(t, 0, .25)));
         });
+        // They go under locks that are still in their shade this close to the
+        // roots, and take on the tone of those.
+        let mean = 0;
+        for (let c = start; c < colors.length; c++) mean += colors[c] / (colors.length - start);
+        for (let c = start; c < colors.length; c++) colors[c] = lerp(colors[c], mean, .6) * lerp(1, 1 / mean, .8);
       }
     }
     // The two sides meet flat at the parting, with roots that cross it, and
@@ -396,7 +402,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
     const hair = scalp ? crown : lengths, strandOf = scalp ? swept(fit, spec) : strand(body, fit, spec);
     if (hair.cards) {
       if (shape.facing && !low) shape.width *= tied ? .8 : .72;
-      const guide = sheaf(hair, low, studio, random, strandOf, { ...shape, steps, loose: spec.way === 1 });
+      const guide = sheaf(hair, low, studio, random, strandOf, { ...shape, steps, loose: spec.way === 1 && !tied });
       if (shape.facing) temple(hair.cards, fit, strandOf.path, guide, shape.facing, shape.width * (tied ? 1.1 : 1), look.seed + shape.facing);
     } else solid(hair, low, strandOf, { ...shape, steps });
   };
