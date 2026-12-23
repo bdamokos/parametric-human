@@ -186,6 +186,10 @@ const bases = process.env.HUMAN_BASES;
 test('a dressed figure on a real base comes through whole', { skip: !bases && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
   const human = assembleHuman(await loadHuman(join(bases, 'female_base.glb')), { level: 'live', hair: { id: 'long_waves' }, wardrobe: ['blazer', 'oxford_shirt', 'jeans'], accessories: ['watch'] });
   human.setPose({ ...pose, surfaceY: 0 });
+  const stool = new Mesh(new BoxGeometry(.3, .4, .3));
+  stool.name = 'stool';
+  stool.position.y = .5;
+  human.root.add(stool);
   const description = describeFigure(human), roles = new Set(description.materials.map(m => m.role));
   assert.deepEqual(description.skipped, []);
   for (const role of ['skin', 'sclera', 'cornea', 'iris', 'tears', 'teeth']) assert.ok(roles.has(role), role);
@@ -203,4 +207,17 @@ test('a dressed figure on a real base comes through whole', { skip: !bases && 's
   assert.equal(sent.index.length, skin.userData.sourceIndex.count);
   assert.ok(sent.index.every(i => i < skin.userData.sourceVertexCount));
   for (const m of description.meshes) for (const values of [m.position, m.normal]) assert.ok(values.every(Number.isFinite), m.name);
+  // What offline cloth needs. Without the skin under the clothes it falls into
+  // the body, with the wrong garment two of them hang as one, and it falls
+  // through a stool that is not marked.
+  assert.equal(sent.index.length + sent.covered.length, skin.userData.sourceFull.count, 'drawn and covered skin make the whole body');
+  assert.deepEqual(description.meshes.filter(m => m.stands).map(m => m.name), ['stool']);
+  const worn = name => description.meshes.filter(m => m.garment === 'wardrobe/' + name);
+  for (const name of ['blazer', 'jeans']) {
+    const heights = [], limbs = [];
+    for (const m of worn(name)) m.limb.forEach((limb, i) => { heights.push(m.rest[3 * i + 1]); limbs.push(limb); });
+    const top = Math.max(...heights), low = Math.min(...heights), mean = list => list.reduce((a, b) => a + b, 0) / list.length;
+    if (name === 'jeans') assert.ok(mean(limbs.filter((_, i) => heights[i] < low + .2)) > .9 && mean(limbs.filter((_, i) => heights[i] > top - .03)) < .3, 'jeans follow the legs below and the trunk at the waist');
+    else assert.ok(limbs.some(v => v > .9) && limbs.some(v => v < .05), 'a blazer follows arms and trunk');
+  }
 });

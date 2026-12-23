@@ -78,7 +78,7 @@ The clothes come to rest on the body, the shoes and everything else that is atta
 
 ```js
 human.setPose({ seat: true, surfaceY: .45, joints: { hip_l: { raise: 85 }, hip_r: { raise: 85 }, knee_l: { flex: 85 }, knee_r: { flex: 85 } } });
-human.root.add(bench);
+human.root.attach(bench);
 writeFigure('figures/ada-sitting', describeFigure(human));
 ```
 
