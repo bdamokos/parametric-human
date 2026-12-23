@@ -2,20 +2,21 @@
 // hand that holds stays where it is while the body passes, lets go and takes
 // the next hold. See docs/walking.md.
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { evaluateLocomotionPose } from './footstep-pose.mjs';
+import { poseWalk } from './footstep-pose.mjs';
 import { solveFingerGrasp, solveHandChain } from './hand-ik.mjs';
 import { giveBack, lend } from './loan.mjs';
 
 const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
 const smooth = x => { const t = clamp(x); return t * t * (3 - 2 * t); };
 const Y = new Vector3(0, 1, 0), STEP = 1 / 30;
-const DEG = 180 / Math.PI, AHEAD = .3, CURL = 8, SLANTS = [30, 45, 60, 80].map(a => a / DEG), WINGS = [0, .5, 1], ROLLS = [-50, -25, 0, 25, 50].map(a => a / DEG);
+const DEG = 180 / Math.PI, AHEAD = .3, PART = .14, CURL = 8, SLANTS = [30, 45, 60, 80].map(a => a / DEG), WINGS = [0, .5, 1], ROLLS = [-50, -25, 0, 25, 50].map(a => a / DEG);
 // Joints to skin, as shares of the length of the palm.
 const PALM = .275, THUMB = .15;
 const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 
 // A rail as straight pieces, measured along its length.
 function measure(points) {
+  if (!Array.isArray(points)) throw new TypeError('Expected points, the centre line of the rail');
   const list = points.map(p => p.isVector3 ? p.clone() : Array.isArray(p) ? new Vector3(...p) : new Vector3(p.x, p.y, p.z));
   if (list.length < 2 || !list.every(p => Number.isFinite(p.lengthSq()))) throw new TypeError('Expected two or more rail points');
   const at = [0];
@@ -74,7 +75,7 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
   if (style !== undefined && style !== 'slide' && style !== 'hold') throw new RangeError("Expected the grip 'slide' or 'hold'");
   giveBack(skeleton);
   const rail = measure(points), saved = skeleton.bones.map(b => [b, b.position.clone(), b.quaternion.clone()]);
-  const n = Math.ceil(route.duration / STEP) + 1, pose = i => evaluateLocomotionPose(skeleton, route, Math.min(route.duration, i * STEP));
+  const n = Math.ceil(route.duration / STEP) + 1, pose = i => poseWalk(skeleton, route, Math.min(route.duration, i * STEP), { arms: false });
   const shoulders = { l: [], r: [] };
   for (let i = 0; i < n; i++) {
     pose(i);
@@ -100,8 +101,11 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
     if (pointAt(rail, to).sub(body).dot(path[last(i)].clone().sub(body).setY(0)) < 0) return null;
     return reach(i, to) < .965 ? to : null;
   };
-  // Let go beside the hip, at arm's length, or with the arm folded up.
-  const tired = (i, s) => forward * (beside(i) - s) > .02 * length || reach(i, s) > .975 || reach(i, s) < .43;
+  // Let go as the hip comes up to the hand, so that the arm never trails, at
+  // arm's length, or with the arm folded up.
+  const passed = (i, s, part = PART) => forward * (s - beside(i)) < part * length;
+  // Between two holds the hand may stay until the body is level with it.
+  const tired = (i, s) => passed(i, s, 0) || reach(i, s) > .975 || reach(i, s) < .43;
   // How the hand lies on the rail: the slant and roll a wrist can keep longest.
   const ways = SLANTS.flatMap(slant => ROLLS.flatMap(roll => WINGS.map(wing => ({ slant, roll, wing }))));
   const settle = (from, s) => {
@@ -120,11 +124,23 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
     const cost = o => (end - o.end) * STEP * 4 + o.worst * 4 + .5 * Math.abs(o.slant - SLANTS[2]) + .6 * Math.abs(o.roll) + .3 * o.wing;
     return options.reduce((a, b) => cost(b) < cost(a) ? b : a);
   };
+  // A hold at arm's length may end as soon as the body sways. Then take a nearer one.
+  const take = (i, s) => {
+    let best;
+    for (let near = 0; near < 4; near++) {
+      const at = s - forward * .05 * near;
+      if (near && passed(i, at)) break;
+      const way = settle(i, at);
+      if (!best || way.end > best.end + 2) best = { ...way, s: at };
+      if (best.end >= n - 1 || passed(best.end, best.s)) break;
+    }
+    return best;
+  };
   // How a sliding hand turns on its way, so that the wrist never runs out: the
   // cheapest path through what is comfortable at each moment and near to the last.
   const stroll = (from, at) => {
     const keys = [], turned = (a, b) => Math.abs(a.slant - b.slant) + Math.abs(a.roll - b.roll) + .5 * Math.abs(a.wing - b.wing);
-    for (let i = from; i < n && forward * (beside(i) - at(i)) < .02 * length; i += 4) {
+    for (let i = from; i < n && !passed(i, at(i)); i += 4) {
       pose(i);
       const last = keys.at(-1);
       keys.push(ways.map(o => {
@@ -143,18 +159,30 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
     return { from: from + 4 * start, end: from + 4 * (stop < 0 ? path.length - 1 : stop - 1), way: time => { const x = (time / STEP - from) / 4; return { slant: read(slant, x), roll: read(roll, x), wing: read(wing, x) }; } };
   };
   const MOVE = Math.round(.55 / STEP), REACH = Math.round(.8 / STEP);
+  // A hand moves on while both feet carry the body, and holds while one does.
+  const both = route.steps.map((step, i) => [i ? route.steps[i - 1].land : 0, step.lift]);
+  const spans = both.map(([a, b]) => { const half = clamp(b - a, .4, .55) / 2; return [(a + b) / 2 - half, (a + b) / 2 + half].map(t => Math.round(t / STEP)); });
+  const onwards = (i, end) => spans.findLast(([out]) => out >= i + 4 && out <= end);
+  // The last hold ends in the same way.
+  const leaving = (i, end, s) => {
+    for (let j = i; j < end; j++) if (passed(j, s)) end = j;
+    const span = both.findLast(([a]) => a / STEP <= end && a / STEP >= i + 5);
+    return span ? Math.min(end, Math.round((span[0] + span[1]) / 2 / STEP)) : end;
+  };
   let i = MOVE, s = null;
   // Take hold as soon as the body has come close enough.
-  for (; i < n; i++) if ((s = ahead(i)) !== null && forward * (s - beside(i)) > .04) break;
+  for (; i < n; i++) if ((s = ahead(i)) !== null && !passed(i, s)) break;
   let free = 0;
   // Someone sure of foot lets a loose hand run along. Others hold on.
   const { weaker, strength = 2, balance = 1 } = route.walker ?? {};
   if ((style ?? (weaker || strength < 1.1 || balance < .7 ? 'hold' : 'slide')) === 'slide') {
     // The hand keeps a little ahead of the body and does not swing with the shoulder.
     const mean = list => list.map((_, j) => { let sum = 0; for (let k = -8; k <= 8; k++) sum += list[clamp(j + k, 0, n - 1)]; return sum / 17; });
-    const line = mean(mean(path.map((_, j) => beside(j)))).map(s => clamp(s + forward * AHEAD * length, .05, rail.length - .05)), at = j => line[last(j)];
+    // It slows down towards an end of the rail and does not stop dead.
+    const ease = d => (d + Math.hypot(d, .1)) / 2, within = s => clamp(rail.length - .05 - ease(rail.length - .05 - (.05 + ease(s - .05))), .05, rail.length - .05);
+    const line = mean(mean(path.map((_, j) => beside(j)))).map(s => within(s + forward * AHEAD * length)), at = j => line[last(j)];
     i = Math.max(i, REACH);
-    while (i < n && (reach(i, at(i)) > .975 || forward * (at(i) - beside(i)) < .04)) i++;
+    while (i < n && (reach(i, at(i)) > .975 || passed(i, at(i)))) i++;
     const slide = stroll(i, at);
     if (slide && slide.end - slide.from >= 10) {
       const { from, end, way } = slide;
@@ -162,16 +190,24 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
     }
     i = n;
   }
+  let late = false;
   while (i < n) {
     if (plan.holds.length && i - free > 2 * MOVE) break;
     if (s === null) { s = ahead(++i); continue; }
-    const { slant, roll, wing, end } = settle(i, s);
+    const { slant, roll, wing, end, s: at } = take(i, s);
     // A hold too short to be one: reach again a little later.
     if (end < n - 1 && end - i < 5) { s = ahead(i += 2); continue; }
-    const next = end < n - 1 ? ahead(end + MOVE) : null;
-    plan.holds.push({ s, slant, roll, wing, from: i * STEP, move: (plan.holds.length ? i - free : Math.min(i, REACH)) * STEP, until: end < n - 1 ? end * STEP : Infinity });
-    if (next === null || forward * (next - s) < .12) break;
-    free = end; i = end + MOVE; s = next;
+    const span = onwards(i, end);
+    // A first hold that would end over one leg, or at once, is taken a little later.
+    if (!late && !plan.holds.length && end < n - 1 && !(span?.[0] > i + 10)) {
+      const later = spans.find(([, on]) => on > i)?.[1], to = later && ahead(later);
+      if (to && (!span || (onwards(later, take(later, to).end)?.[0] ?? 0) - later > span[0] - i + 10)) { late = true; i = later; s = to; continue; }
+    }
+    const [out, on] = span ?? [end, end + MOVE], next = end < n - 1 ? ahead(on) : null, stays = next === null || forward * (next - at) < .08;
+    plan.holds.push({ s: at, slant, roll, wing, from: i * STEP, move: (plan.holds.length ? i - free : Math.min(i, REACH)) * STEP,
+      until: end < n - 1 ? (stays ? leaving(i, end, at) : out) * STEP : Infinity });
+    if (stays) break;
+    free = out; i = on; s = next;
   }
   // No last touch that would end as soon as it began.
   if (plan.holds.length > 1 && Math.min(plan.holds.at(-1).until, route.duration) - plan.holds.at(-1).from < .3) plan.holds.pop();
@@ -220,11 +256,12 @@ function hold(skeleton, plan, target, wing) {
 }
 // The elbow hangs below an arm that points ahead, behind one that hangs down
 // and above one that trails, so it never has to cross the line to the hand.
-// `wing` turns it outwards.
+// Beside an arm that points sideways it hangs down and back. `wing` turns it
+// outwards.
 function elbow(skeleton, { key, length }, { run, out, wrist }, wing) {
   const shoulder = skeleton.getBoneByName('upperarm_' + key).getWorldPosition(new Vector3());
   const reach = wrist.clone().sub(shoulder).normalize(), across = Y.clone().cross(run).normalize();
-  const bent = across.clone().cross(reach).normalize(), outward = reach.cross(bent).multiplyScalar(Math.sign(across.dot(out)));
+  const rest = Y.clone().add(run).multiplyScalar(-.25), bent = across.clone().cross(reach).add(rest.addScaledVector(reach, -rest.dot(reach))).normalize(), outward = reach.cross(bent).multiplyScalar(Math.sign(across.dot(out)));
   bent.multiplyScalar(Math.cos(wing)).addScaledVector(outward, Math.sin(wing));
   return shoulder.addScaledVector(bent, length);
 }
@@ -319,7 +356,7 @@ export function evaluateHandrail(skeleton, plan, seconds) {
   const { holds, key, rail } = plan, time = Math.max(0, seconds);
   let i = holds.findLastIndex(h => time >= h.from - h.move);
   if (i < 0) return { side: plan.side, hold: null, weight: 0, position: null };
-  const now = holds[i], before = holds[i - 1], OUT = now.line ? 1.15 : .85, LOOSE = .1, LIFT = .08, ROUND = .07;
+  const now = holds[i], before = holds[i - 1], OUT = now.line ? .95 : .85, LOOSE = .1, LIFT = .06, ROUND = .07;
   const enter = i ? 1 : smooth((time - now.from) / now.move + 1);
   const leave = holds[i + 1] ? 0 : smooth((time - now.until) / OUT);
   const weight = enter * (1 - leave);
@@ -340,45 +377,59 @@ export function evaluateHandrail(skeleton, plan, seconds) {
   const above = p => p.y - pointAt(rail, nearest(rail, p).s).y, start = above(target.wrist);
   target.wrist.addScaledVector(target.up, .055 * risen);
   if (enter < 1 && !now.line) target.wrist.addScaledVector(shoulder.clone().sub(now.shoulder), 1 - ((time - now.from) / now.move + 1) ** 3);
-  if (leave > 0 && !now.line) target.wrist.addScaledVector(shoulder.clone().sub(now.shoulderAfter), smooth(2 * (time - now.until) / OUT));
+  // A hand that has let go keeps up with the body.
+  if (leave > 0) target.wrist.addScaledVector(shoulder.clone().sub(now.shoulderAfter), smooth((time - now.until) / (now.line ? .2 : .35)));
   // A travelling hand keeps clear of its own shoulder, by going round and not down.
-  const arch = target.wrist.clone().sub(shoulder), close = .47 * plan.length - arch.length();
-  const round = arch.clone().addScaledVector(target.up, -arch.dot(target.up)), need = (close + Math.hypot(close, .06 * plan.length)) / 2;
-  const push = need * Math.min(2, arch.length() / Math.max(.01, arch.dot(round.normalize())));
-  if (lifted > 0) target.wrist.addScaledVector(round, risen * push / (1 + push / ROUND));
+  const goRound = share => {
+    const arch = target.wrist.clone().sub(shoulder), close = .47 * plan.length - arch.length();
+    const round = arch.clone().addScaledVector(target.up, -arch.dot(target.up)), need = (close + Math.hypot(close, .06 * plan.length)) / 2;
+    const push = need * Math.min(2, arch.length() / Math.max(.01, arch.dot(round.normalize())));
+    target.wrist.addScaledVector(round, share * push / (1 + push / ROUND));
+  };
+  if (lifted > 0) goRound(risen);
   const links = linksOf(skeleton, key), free = links.map(b => b.quaternion.clone());
+  // Always from the arm's own pose: the collar bone adds to what it finds.
+  const solve = () => {
+    links.forEach((b, j) => b.quaternion.copy(free[j]));
+    links[0].updateWorldMatrix(false, true);
+    return hold(skeleton, plan, target, way.wing);
+  };
   if (weight < 1) {
     // Reach from the swinging arm's own pose, and return to it.
     const loose = links.find(b => b.name === 'middle_01_' + key), palm = links[3].getWorldPosition(new Vector3());
     const point = loose.getWorldPosition(new Vector3()).sub(palm).normalize(), across = at('pinky_01_' + key).sub(at('index_01_' + key));
     const face = across.cross(point).multiplyScalar(key === 'l' ? 1 : -1).normalize();
     // Up, in beside the rail with the fingers along it, and only then down.
-    const inward = smooth((away - .1) / .4), down = smooth((away - .45) / .55), rise = Math.max(0, start - above(target.wrist)), way = palm.sub(target.wrist);
+    const inward = smooth((away - .06) / .34), down = smooth((away - .22) / .6), rise = Math.max(0, start - above(target.wrist)), back = palm.sub(target.wrist);
     // A hand's width inside the rail while it passes.
-    const past = plan.radius + 1.05 * plan.size + target.wrist.clone().sub(target.spot).dot(target.out), aside = Math.max(0, past + way.dot(target.out)) * (1 - smooth((away - .6) / .4));
-    const beside = frame(target.run.clone().setY(Math.min(0, target.run.y)).normalize().addScaledVector(Y, -.55).normalize(), target.out.clone().multiplyScalar(-.6).addScaledVector(target.up, -.8));
-    const turn = frame(target.fingerDir, target.palmNormal).slerp(beside, inward).slerp(frame(point, face), down);
-    const shift = target.out.clone().multiplyScalar((way.dot(target.out) - aside) * inward)
-      .addScaledVector(target.run, way.dot(target.run) * smooth(away)).addScaledVector(target.up, way.dot(target.up) * down);
+    const past = plan.radius + 1.05 * plan.size + target.wrist.clone().sub(target.spot).dot(target.out), aside = Math.max(0, past + back.dot(target.out)) * (1 - smooth((away - .6) / .4));
+    const shift = target.out.clone().multiplyScalar((back.dot(target.out) - aside) * inward)
+      .addScaledVector(target.run, back.dot(target.run) * smooth(away)).addScaledVector(target.up, back.dot(target.up) * down);
     target.wrist.add(shift).addScaledVector(target.up, (LIFT * smooth(off / .3) + rise) * (1 - down));
+    goRound(smooth(off / .3));
+    // The wrist gives way: the hand falls in line with the forearm.
+    solve();
+    const slack = links[3].getWorldPosition(new Vector3()).sub(links[2].getWorldPosition(new Vector3())).normalize().addScaledVector(Y, -.3).normalize();
+    const beside = frame(slack, target.out.clone().multiplyScalar(-.6).addScaledVector(target.up, -.8));
+    const turn = frame(target.fingerDir, target.palmNormal).slerp(beside, inward).slerp(frame(point, face), down);
     target.fingerDir.set(1, 0, 0).applyQuaternion(turn); target.palmNormal.set(0, 1, 0).applyQuaternion(turn);
   }
-  let result = hold(skeleton, plan, target, way.wing);
+  let result = solve();
   const x = now.line && clamp((Math.min(time, now.until) - now.from) / STEP / CURL, 0, now.curls.length - 1), k = Math.floor(x);
   const curl = now.line ? blend(now.curls[k], now.curls[k + 1] ?? now.curls[k], x - k) : blend((before ?? now).curl, now.curl, smooth(u)), wrap = () => bend(skeleton, plan, curl, result, open);
   wrap();
   // A wrist at the end of its range lets the fingers hang: lift them over.
   const over = smooth((away - .1) / .15) * Math.max(0, ...digits(skeleton, key).map(chain => {
-    const tip = chain[2].getWorldPosition(new Vector3()), beyond = tip.clone().sub(target.spot).dot(target.out);
-    return smooth((beyond + plan.radius + .055) / .07) * (plan.radius + .03 - above(tip));
+    const tip = chain[2].getWorldPosition(new Vector3()), beyond = tip.clone().sub(target.spot).dot(target.out), short = Math.max(0, plan.radius + .045 - above(tip));
+    return smooth((beyond + plan.radius + .14) / .16) * short * short / (short + .015);
   }));
   if (over > 0) {
     target.wrist.addScaledVector(target.up, over);
-    result = hold(skeleton, plan, target, way.wing);
+    result = solve();
     wrap();
   }
   // Away from the rail the fingers hang as loosely as in the swing.
-  const calm = smooth((away - .35) / .4);
+  const calm = smooth((away - .22) / .4);
   if (calm > 0) links.forEach((b, j) => { if (j > 3) b.quaternion.slerp(free[j], calm); });
   if (weight < 1 / 3) links.forEach((b, j) => { const held = b.quaternion.clone(); b.quaternion.copy(free[j]).slerp(held, smooth(3 * weight)); });
   lend(skeleton, links, free);
