@@ -70,7 +70,7 @@ export function handFlesh(skeleton, side) {
     });
     placeSkin(skin);
     given.fill(0);
-    const eased = ease(skin), moved = squeeze(skin, eased);
+    const eased = gather(skin, ease(skin)), moved = squeeze(skin, eased);
     if (moved) for (let i = 0; i < count; i++) {
       const x = moved[3 * i], y = moved[3 * i + 1], z = moved[3 * i + 2];
       if (!x && !y && !z) continue;
@@ -152,6 +152,35 @@ function nearness({ model, rest, region, count }) {
   });
 }
 
+// The muscles below the little finger that cup the palm thicken as they
+// shorten, so the outer palm stands up beside a clenched little finger.
+const thick = .0035;
+function gather(skin, way) {
+  const { model, rest, posed, count, region } = skin, bone = name => model.hinges.find(h => h.name.startsWith(name));
+  const turned = h => h ? 2 * Math.acos(Math.min(1, Math.abs(h.rest.dot(h.bone.quaternion)))) : 0;
+  const by = thick * smooth(.12, .4, turned(bone('pinky_metacarpal'))) * smooth(.5, 1.4, turned(bone('pinky_01')));
+  if (!(by > 1e-5)) return way;
+  const heel = skin.heel ??= (() => {
+    const { along, normal } = model.palm, knuckle = bone('pinky_01').bindP, p = new Vector3(), across = new Vector3().crossVectors(along, normal), far = knuckle.dot(along);
+    if (across.dot(knuckle) < 0) across.negate();
+    return Float64Array.from({ length: count }, (_, i) => {
+      if (region[i] !== PALM) return 0;
+      p.fromArray(rest, 3 * i);
+      const up = (p.dot(along) / far - .56) / .36, out = (p.dot(across) - knuckle.dot(across) + .001) / .017;
+      return Math.exp(-up * up - out * out) * smooth(-.006, .004, p.dot(normal) - knuckle.dot(normal));
+    });
+  })();
+  way ??= (skin.way ??= new Float64Array(3 * count)).fill(0);
+  const { normal } = model.palm;
+  for (let i = 0; i < count; i++) if (heel[i] > .01) for (let k = 0; k < 3; k++) {
+    const d = by * heel[i] * normal.getComponent(k);
+    way[3 * i + k] += d;
+    posed[3 * i + k] += d;
+  }
+  skin.pose++;
+  return way;
+}
+
 // Moves the posed points of the skin out of each other and returns how far, or
 // null when nothing presses. `skin.posed` then holds the squeezed hand.
 export function squeeze(skin, eased = null, passes = 4) {
@@ -204,12 +233,13 @@ export function squeeze(skin, eased = null, passes = 4) {
 }
 
 // Flesh does not vanish: what is pressed in comes up beside it.
-const share = .45;
-function swell({ posed, count, soft, faces }, next, pushed, moved) {
+// The heel of the palm is a loose cushion and rises round the fingertips.
+const share = .45, cushion = 1.1;
+function swell({ posed, count, soft, faces, region }, next, pushed, moved) {
   const pressed = new Float64Array(count), normal = new Float64Array(3 * count);
   for (let i = 0; i < count; i++) pressed[i] = Math.hypot(pushed[3 * i], pushed[3 * i + 1], pushed[3 * i + 2]);
   let spread = pressed.slice();
-  for (let pass = 0; pass < 4; pass++) {
+  for (let pass = 0; pass < 7; pass++) {
     const wider = spread.slice();
     for (let i = 0; i < count; i++) if (next[i].length) {
       let sum = 0;
@@ -226,7 +256,7 @@ function swell({ posed, count, soft, faces }, next, pushed, moved) {
     for (const i of [a, b, c]) for (let k = 0; k < 3; k++) normal[3 * i + k] += n[k];
   }
   for (let i = 0; i < count; i++) {
-    const by = share * soft[i] * Math.max(0, spread[i] - pressed[i]);
+    const by = (region[i] === PALM ? cushion : share * soft[i]) * Math.max(0, spread[i] - pressed[i]);
     if (by < 1e-6) continue;
     const l = Math.hypot(normal[3 * i], normal[3 * i + 1], normal[3 * i + 2]) || 1;
     for (let k = 0; k < 3; k++) {
