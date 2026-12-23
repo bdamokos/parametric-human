@@ -56,11 +56,12 @@ function readChart(geometry) {
     goals.push([r * cos(angle), (side ? -1 : 1) * r * Math.sin(angle)]);
   }
   // A subdivided body closes its lips exactly like the plain one.
-  const { array } = geometry.userData.sourceIndex ?? geometry.index, plain = new Uint8Array(ids.length);
+  const { array } = geometry.userData.sourceIndex ?? geometry.index, lining = new Map();
+  const inner = v => at[v][0] < -2 && at[v][0] > -40;
   for (let f = 0; f < array.length; f += 3) {
     const a = lookup[array[f]], b = lookup[array[f + 1]], c = lookup[array[f + 2]];
     if (a < 0 || b < 0 || c < 0) continue;
-    plain[a] = plain[b] = plain[c] = 1;
+    if (inner(a) && inner(b) && inner(c)) for (const [v, w] of [[a, a], [b, b], [c, c], [a, b], [b, c], [c, a]]) lining.set(min(v, w) * ids.length + max(v, w), [v, w]);
     const [, , , ax, ay] = at[a], [, , , bx, by] = at[b], [, , , cx, cy] = at[c];
     const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
     if (abs(area) < 1e-12) continue;
@@ -76,7 +77,7 @@ function readChart(geometry) {
     }
   }
   if (samples.includes(-1)) throw new Error('The lip chart has holes');
-  const chart = { ids, d: at.map(c => c[0]), across: at.map(c => c[1]), up: at.map(c => c[2]), plain, samples, shares };
+  const chart = { ids, d: at.map(c => c[0]), across: at.map(c => c[1]), up: at.map(c => c[2]), lining: [...lining.values()], samples, shares };
   charts.set(uv1, chart);
   return chart;
 }
