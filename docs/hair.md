@@ -80,13 +80,13 @@ Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switche
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `ponytail` | High ponytail | `tail` | 28,100 | 136,800 | 6,900 | 30,500 | 13,100 |
-| `braid` | Low braid | `braid` | 30,100 | 99,700 | 6,300 | 27,800 | 11,100 |
-| `bun` | High bun | – | 29,000 | 131,800 | 7,000 | 31,100 | 13,300 |
-| `low_ponytail` | Low ponytail | `tail` | 28,300 | 135,400 | 7,000 | 30,500 | 13,100 |
-| `chignon` | Chignon | – | 28,400 | 130,700 | 7,000 | 31,100 | 13,300 |
-| `pigtails` | Pigtails | `tail` | 31,900 | 176,900 | 9,300 | 35,500 | 15,200 |
-| `twin_braids` | Twin braids | `braid` | 38,600 | 150,100 | 11,100 | 35,800 | 13,300 |
-| `side_braid` | Side braid | `braid` | 29,700 | 99,100 | 6,300 | 27,800 | 11,100 |
+| `braid` | Low braid | `braid` | 30,300 | 99,700 | 6,300 | 27,800 | 11,100 |
+| `bun` | High bun | – | 29,200 | 131,800 | 7,000 | 31,100 | 13,300 |
+| `low_ponytail` | Low ponytail | `tail` | 28,400 | 135,400 | 7,000 | 30,500 | 13,100 |
+| `chignon` | Chignon | – | 28,500 | 130,700 | 7,000 | 31,100 | 13,300 |
+| `pigtails` | Pigtails | `tail` | 32,100 | 176,900 | 9,300 | 35,500 | 15,200 |
+| `twin_braids` | Twin braids | `braid` | 38,800 | 150,100 | 11,100 | 35,800 | 13,300 |
+| `side_braid` | Side braid | `braid` | 29,800 | 99,100 | 6,300 | 27,800 | 11,100 |
 
 The last five columns are triangle counts on the female base, rounded to the nearest hundred. They include the backing, not the [follicle layer](#follicles), and precede alpha testing. Both card presets share the same LOD1 topology.
 

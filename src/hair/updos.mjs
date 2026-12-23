@@ -403,8 +403,10 @@ function loft(d, volume) {
 // straight between them over the ridges of the skin. They stand close where
 // the roots fade in, and nowhere so far apart that a card cuts behind the ear.
 // With `edge`, the direction of a parting, the card is cut off along it at the
-// root instead of square.
-function card(cards, curve, rest, steps, lane, half, lift, drift, edge) {
+// root instead of square. `roll` turns it a little about its length, so that two
+// cards of nearly one height cross at a slant along the hair. Flat ones would
+// come up through one another square across it.
+function card(cards, curve, rest, steps, lane, half, lift, drift, edge, roll = 0) {
   const slack = Math.min(2, (curve.getLength() / steps / 12) ** 2);
   cards.ribbon(steps, lane, t => {
     const s = t ** 1.4, p = curve.getPointAt(s), way = curve.getTangentAt(s), side = way.clone().cross(rest(p, slack)).normalize(), w = half(t);
@@ -419,8 +421,9 @@ function card(cards, curve, rest, steps, lane, half, lift, drift, edge) {
       rest(seated, slack);
       short = Math.max(short, seated.distanceTo(edge));
     }
-    p.addScaledVector(up, lift(t) + short);
+    p.addScaledVector(up, lift(t) + short + .5 * abs(roll) * w);
     if (cut) side.addScaledVector(way, cut);
+    side.addScaledVector(up, roll);
     return u => p.clone().addScaledVector(side, u * w);
   });
 }
@@ -519,7 +522,7 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
   // The comb at the hairline, each card towards the tie on its own side.
   // Dense cards root well inside the edge, thinner ones at it and wisps
   // outside it, and finer baby hairs cross it.
-  const random = generator(seed), edge = low ? 64 : studio ? 190 : 114;
+  const random = generator(seed), roll = generator(seed + 57), slant = () => .6 * (roll() - .5), edge = low ? 64 : studio ? 190 : 114;
   for (let i = 0; i < edge; i++) {
     // Neither the roots nor the widths of neighbouring cards line up.
     const angle = tau * (i + random()) / edge, root = aim(angle, Math.max(line(angle), hairlineHeight(angle)) + .03 * random() ** 2), tie = tieOf(root);
@@ -529,7 +532,7 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
     // A broad root on the exposed nape would read as a square tuft.
     const base = wispy ? .1 : .24;
     card(hair.cards, sweepTo(root, tie, t => lerp(start, 1 - end, t), 9), normal, low ? 7 : studio ? 16 : 12, zone,
-      t => half * lerp(base, 1, smoothstep(t, 0, .16)) * (1 - .92 * smoothstep(t, .5, 1)), t => .3 + lift * sin(PI * t), t => .9 * sin(phase + 5 * t));
+      t => half * lerp(base, 1, smoothstep(t, 0, .16)) * (1 - .92 * smoothstep(t, .5, 1)), t => .3 + lift * sin(PI * t), t => .9 * sin(phase + 5 * t), undefined, slant());
     if (low || (cos(angle) < .24 && i % 3)) continue;
     card(hair.cards, sweepTo(root, tie, t => lerp(start - .012, .21, t), 6), normal, studio ? 9 : 6, wispy ? 3 : 2,
       t => half * (.36 + .42 * t), t => .6 + 2 * sin(PI * t), t => 4 * sin(phase + 2.4 * t) * t);
@@ -559,7 +562,7 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
       const edge = parted(turn + .02).sub(parted(turn - .02)).multiply(radii).normalize();
       root.setX(root.x + away * (.007 + .004 * random())).normalize();
       const [curve, rest] = grow(root, away > 0 ? ties[0] : ties[1], .75 + .22 * random(), 1.2, 16, -.2 + .5 * random()), half = (low ? 11 : studio ? 3.6 : 5.6) * (.85 + .3 * random());
-      card(hair.cards, curve, rest, low ? 6 : 13, j % 5 ? 0 : 1, t => half * (1 - .92 * smoothstep(t, .4, 1)), t => .8 * sin(PI * t), t => .7 * sin(phase + 4 * t) * smoothstep(t, 0, .3), edge);
+      card(hair.cards, curve, rest, low ? 6 : 13, j % 5 ? 0 : 1, t => half * (1 - .92 * smoothstep(t, .4, 1)), t => .8 * sin(PI * t), t => .7 * sin(phase + 4 * t) * smoothstep(t, 0, .3), edge, slant());
     }
   }
   for (const [i, root] of roots.entries()) {
@@ -569,14 +572,14 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
     // Each lies in a layer of its own, so that no two cut through one another.
     const [curve, rest] = grow(root, tie, far, 2.6, 18, (i < sheet ? -.3 : .5) + 1.2 * random());
     if (i < sheet) {
-      card(hair.cards, curve, rest, low ? 6 : 13, 0, t => 5.2 * (.12 + .88 * smoothstep(t, 0, .3)) * (1 - .92 * smoothstep(t, .55, 1)), () => 0, t => .8 * sin(phase + 4 * t));
+      card(hair.cards, curve, rest, low ? 6 : 13, 0, t => 5.2 * (.12 + .88 * smoothstep(t, 0, .3)) * (1 - .92 * smoothstep(t, .55, 1)), () => 0, t => .8 * sin(phase + 4 * t), undefined, slant());
       continue;
     }
     for (const m of low ? [0] : [-1, 0, 1]) {
       card(hair.cards, curve, rest, low ? 6 : 13, m ? 1 : 0,
         t => (low ? 2.4 : 1) * wide * (.12 + .88 * smoothstep(t, 0, .3)) * (1 - .92 * smoothstep(t, .55, 1)),
         t => rise * sin(PI * t) ** .7 + .4 * abs(m),
-        t => m * 1.7 * wide * (1 - .85 * smoothstep(t, .35, 1)) + .8 * sin(phase + 5 * t));
+        t => m * 1.7 * wide * (1 - .85 * smoothstep(t, .35, 1)) + .8 * sin(phase + 5 * t), undefined, slant());
     }
   }
   // Where all of it runs together the cards are narrow and the skin is bare
