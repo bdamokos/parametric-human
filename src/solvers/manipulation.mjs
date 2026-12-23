@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { fitHandle, obstruction } from './object-grasp.mjs';
+import { fitHandle, GripError, obstruction } from './object-grasp.mjs';
 import { eating, mealBearings, mealRotation, meetBite } from './meal-motion.mjs';
 import { evaluateLocomotionPose } from './footstep-pose.mjs';
 import { lipReader, meetRim, sipping } from './rim.mjs';
@@ -70,6 +70,41 @@ function comfort(arm) {
     + .56 * arm.wristFlex ** 2 + 2.2 * arm.wristDeviation ** 2 + .26 * arm.pronation ** 2;
 }
 
+function reachLimit(arm, target) {
+  const delta = target.position.clone().sub(arm.shoulder);
+  if (delta.z < -.12) return 'The handle is behind the shoulder. Turn to face it.';
+  if (arm.positionError > .001) {
+    const length = arm.shoulder.distanceTo(arm.elbow) + arm.elbow.distanceTo(arm.position);
+    if (delta.y < -.9 * length) return 'The handle is too low. Raise it or sit down.';
+    if (delta.y > .9 * length) return 'The handle is too high. Lower it.';
+    if (delta.length() >= .94 * length) return 'The handle is too far away. Stand closer.';
+    return 'The arm has too little room to bend. Step back from the handle.';
+  }
+  if (Math.abs(arm.pronation) >= 99 * DEG) return 'The forearm is at its rotation limit. Turn the handle towards the palm.';
+  return Math.abs(arm.wristDeviation) * 2 > Math.abs(arm.wristFlex)
+    ? 'The wrist is at its sideways limit. Change the grip height or move the elbow closer.'
+    : 'The wrist is at its flexion limit. Change the handle angle or stand closer.';
+}
+
+// Keep the successful grip on the other hand. For a low cylinder, try
+// closing on a different diagonal before giving up on the placement.
+function* purchases(human, side, handle, parts) {
+  const tips = ['press', 'lateral'].includes(handle.style) ? [15, 30, 45, 0]
+    : handle.style === 'wrap' && !handle.part.horizontal && !handle.utensil ? [0, 12, -12] : [];
+  let failure;
+  for (const pitch of new Set([handle.pitch, ...tips.map(degrees => degrees * DEG)])) {
+    try {
+      const fit = fitHandle(human, side, { ...handle, pitch }, parts);
+      if (fit.braced) fit.loose = fitHandle(human, side, { ...handle, pitch, brace: false }, parts);
+      yield fit;
+    } catch (error) {
+      if (!(error instanceof GripError)) throw error;
+      failure ??= error;
+    }
+  }
+  return failure;
+}
+
 // On a round rail the hand can move around the axis without changing the
 // finger fit. Choose one purchase for the whole motion. A wrist at its limit
 // can still reach the requested point while rolling the thumb into the rail.
@@ -107,6 +142,7 @@ function choosePurchase(human, fits, checkpoints, prepare, parts) {
           quaternion: q.clone().multiply(option.turn), elbowPole };
         const arm = solveHandChain(human.skeleton, side, target, { spine: false });
         option.residual = Math.max(option.residual, arm.positionError + .16 * arm.orientationError);
+        if (option.residual > .001) option.limit = reachLimit(arm, target);
         let cost = elbowPole ? comfort(arm) : arm.wristFlex ** 2 + 5 * arm.wristDeviation ** 2 + .4 * arm.pronation ** 2;
         // The pinning grip cannot turn in the hand. Favour a side
         // approach when coming straight in would fold the wrist back.
@@ -117,6 +153,7 @@ function choosePurchase(human, fits, checkpoints, prepare, parts) {
       }
     });
   }
+  const chosen = [];
   for (const [i, fit] of fits.entries()) {
     const score = v => v.cost + 2 * v.work + (fit.spec.liftToFace || fit.spec.pour ? .16 : 1.6) * v.a ** 2
       + (fit.spec.style === 'cutting' ? 1 : 14) * (v.bearing?.lips ?? 0) ** 2 + 10000 * v.residual;
@@ -141,13 +178,18 @@ function choosePurchase(human, fits, checkpoints, prepare, parts) {
       }
       return true;
     });
-    if (!best && blocked) throw RangeError(blocked + ' is in the way. Leave more space around ' + fit.spec.part.id);
-    if (!best) throw RangeError('No reachable grip for ' + fit.side + ' hand on ' + fit.spec.part.id);
+    if (!best) {
+      const nearest = candidates[i].reduce((a, b) => a.residual < b.residual ? a : b);
+      const reason = blocked ? blocked + ' is in the way. Leave more room around the handle.' : nearest.limit;
+      return { failed: fit, reason };
+    }
     // The fingers stay on the post. Rotate the whole vessel about its
     // centre line, preserving the position of its round rim at the lip.
-    if (fit.spec.orientVessel) return new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), best.a);
-    Object.assign(fit, { wrist: best.wrist, turn: best.turn, retreat: best.retreat, bearing: best.bearing });
+    if (fit.spec.orientVessel) return { facing: new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), best.a) };
+    chosen.push({ wrist: best.wrist, turn: best.turn, retreat: best.retreat, bearing: best.bearing });
   }
+  fits.forEach((fit, i) => Object.assign(fit, chosen[i]));
+  return {};
 }
 
 export function planManipulation(human, object, options = {}) {
@@ -179,7 +221,7 @@ export function planManipulation(human, object, options = {}) {
   const pen = !!object.motion.ink && held && grips.length === 1 && ['tripod', 'quadrupod'].includes(grips[0].style);
   const reach = held ? 0 : 1 + .14 * weight, work = reach + lift;
   const end = work + path.duration + lift, duration = end + (held ? .25 : .95);
-  const fits = grips.map((spec, i) => {
+  const choices = grips.map((spec, i) => {
     const side = i ? opposite(hand) : hand;
     const yaw = spec.yawDeg !== undefined ? finite(spec.yawDeg, 'yawDeg') * DEG
       : spec.part.horizontal ? .1 : spec.part.fixed ? .29 : .49 - (path.step ?? 0) * (side === 'left' ? -1 : 1) / 2;
@@ -188,10 +230,13 @@ export function planManipulation(human, object, options = {}) {
     const pitch = ['press', 'lateral'].includes(spec.style) ? (low > .09 ? 38 : low > -.03 ? 27 : 15) * DEG
       : spec.liftToFace && (low <= .03 || held) ? -Math.atan(.39)
       : spec.style === 'wrap' && !spec.part.horizontal && low > .03 && (!keepLid || i) ? 12 * DEG : 0;
-    const handle = { ...spec, yaw, pitch, orientVessel, utensil, writing: pen };
-    const fit = fitHandle(human, side, { ...handle, brace: !spec.part.fixed && path.regrip }, path.parts);
-    if (fit.braced) fit.loose = fitHandle(human, side, handle, path.parts);
-    return fit;
+    const handle = { ...spec, yaw, pitch, orientVessel, utensil, writing: pen, brace: !spec.part.fixed && path.regrip };
+    return purchases(human, side, handle, path.parts);
+  });
+  const fits = choices.map(choice => {
+    const first = choice.next();
+    if (first.done) throw first.value;
+    return first.value;
   });
   const sign = hand === 'right' ? -1 : 1;
   if (pen) {
@@ -253,7 +298,17 @@ export function planManipulation(human, object, options = {}) {
     return { origin, move, p, entry, walking, t, stroke };
   }
   const checks = [reach, ...path.checkpoints.map(t => t + work), end];
-  const facing = writing ? null : choosePurchase(human, fits.flatMap(f => f.loose ? [f, f.loose] : [f]), checks, prepare, path.parts);
+  let facing;
+  while (!writing) {
+    const all = fits.flatMap(f => f.loose ? [f, f.loose] : [f]);
+    const result = choosePurchase(human, all, checks, prepare, path.parts);
+    if (!result.failed) { facing = result.facing; break; }
+    const { failed, reason } = result;
+    const i = fits.findIndex(f => f.side === failed.side);
+    const next = choices[i].next();
+    if (next.done) throw RangeError('No reachable grip for ' + failed.side + ' hand on ' + failed.spec.part.id + '. ' + reason);
+    fits[i] = next.value;
+  }
   function aim(seconds) {
     const { origin, move, p, entry, walking, t, stroke } = prepare(seconds);
     if (facing) move.rotation.multiply(facing);

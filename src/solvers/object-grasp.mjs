@@ -13,6 +13,9 @@ import { vec } from './object-motion.mjs';
 const basis = (a, b) => new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(a, b, a.clone().cross(b)));
 const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
 
+// A different purchase may work. Invalid input should fail immediately.
+export class GripError extends RangeError {}
+
 export function handFrame(model, along, normal) {
   return basis(along, normal).multiply(basis(model.palm.along, model.palm.normal).invert()).normalize();
 }
@@ -511,8 +514,11 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
     if (!fitted && (spec.style === 'scoop' || spec.style === 'cutting' && spec.serving))
       return fitHandle(human, side, spec, solids, true);
     const blocked = obstruction({ model, values }, parts.filter(p => p.id !== spec.part.id), wrist, turn);
-    if (blocked) throw RangeError(blocked + ' is in the way. Leave more space around ' + spec.part.id);
-    throw RangeError('No supporting grip for ' + side + ' hand on ' + spec.part.id);
+    if (blocked) throw new GripError(blocked + ' is in the way. Leave more space around ' + spec.part.id);
+    const digit = load.find(d => contact[d] > .001);
+    const reason = digit === undefined ? 'The hand intersects the handle. Allow more space for the fingers.'
+      : 'The ' + DIGITS[digit] + ' cannot reach its surface. Try moving the grip along the handle.';
+    throw new GripError('No supporting grip for ' + side + ' hand on ' + spec.part.id + '. ' + reason);
   }
   const clearance = spec.style === 'wrap' && spec.part.fixed ? solids : parts;
   const fingers = opening(ctx, fit, clearance);
