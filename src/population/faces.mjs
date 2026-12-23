@@ -18,8 +18,8 @@ const OWN = ['nose_tilt', 'lips', 'brow_height', 'eye_tilt'], UNEVEN = ['nose_si
 // two bases have. Set so that sampled people have the face length, jaw, nose
 // and mouth widths of the NIOSH survey.
 const SEX = {
-  female: { nose_length: -.4, nose_width: -.1, nose_projection: -.3, lips: .4, jaw_width: -.3, chin_width: -.3, mouth_width: .45, eye_distance: .45, brow_height: .5, brow_ridge: -.75 },
-  male: { nose_width: .1, jaw_width: -.8, chin_width: .25, chin_height: .4, cheekbones: .35, mouth_width: .5, brow_height: .05, brow_ridge: .5 },
+  female: { nose_length: -.4, nose_width: -.1, nose_projection: -.3, lips: .4, jaw_width: -.05, chin_width: -.3, mouth_width: .45, eye_distance: .45, brow_height: .5, brow_ridge: -.75 },
+  male: { nose_width: .1, jaw_width: -.7, chin_width: .25, cheekbones: .35, mouth_width: .75, brow_height: .05, brow_ridge: .5 },
 };
 // One standard deviation in units of a trait, from the same survey where it
 // measures the trait. Large ones level off towards the end of the range.
@@ -28,7 +28,7 @@ const levelled = x => x / (1 + x ** 4) ** .25;
 // `face_narrow` by sex: mean at a body mass index of 25, change with every
 // point of it, and spread. Cheeks and jaw widen with body mass as they do in
 // ANSUR II and in the NIOSH survey.
-const NARROW = { female: [.3, -.03, .25], male: [.25, -.045, .25] };
+const NARROW = { female: [.25, -.055, .25], male: [.45, -.06, .25] };
 
 // How the averages move with the look of a person. Tightly curled dark hair takes
 // about half of what direct measurements found between Kenyans or African Americans
