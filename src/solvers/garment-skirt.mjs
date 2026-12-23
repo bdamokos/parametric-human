@@ -2,7 +2,7 @@
 // a whole and constrain a coarse grid on the posed fabric against the legs.
 // Interpolate displacements, so pleats and turned edges keep their depth.
 import { MathUtils, Matrix3, Matrix4, Vector3 } from 'three';
-import { lapOnset } from '../shared/seated.mjs';
+import { skirtOnset } from '../shared/seated.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const { abs, sin, cos, sqrt, min, max, PI } = Math;
@@ -281,7 +281,8 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
     // fade out the release from separate legs as both thighs lift.
     const lap = smoothstep(min(left.thigh.z, right.thigh.z) / thigh, .45, .94);
     // Over a leg that rises by itself, too, the cloth lies as it was solved.
-    const laid = max(...[left, right].map(leg => smoothstep(MathUtils.radToDeg(Math.atan2(leg.thigh.z, -leg.thigh.y)), ...lapOnset)));
+    const raised = [left, right].map(leg => MathUtils.radToDeg(Math.atan2(leg.thigh.z, -leg.thigh.y)));
+    const laid = smoothstep(max(skirtOnset(...raised), skirtOnset(raised[1], raised[0])), 0, 1);
     // Combine knee and ankle separation continuously. The feet can pass
     // each other while one is lifted and the knees are still apart.
     const split2 = frame.stride ** 2 + (left.ankle.z - right.ankle.z) ** 2 + (left.ankle.y - right.ankle.y) ** 2;

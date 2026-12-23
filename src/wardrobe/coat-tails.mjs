@@ -379,9 +379,10 @@ function panel(ctx, style, extras) {
   hangOver(figure, { level, mesh: cloth, faces: shellFaces, belt, length, centre: fit.hip.z, open: Boolean(pattern.vents?.some(v => !v.a)), quarters });
   // Contact is measured before the fabric is arranged over the lap.
   cloth.userData.contact = false;
+  const legs = followLegs(ctx, cloth, fit, stitches);
   motionPanel(figure, cloth, 'tails', { free: new Float32Array(free), softness: pattern.softness,
-    level, belt, length, pelvis, forepart, quarters: Float32Array.from(quarters), seam, centre: fit.hip.z });
-  return followLegs(ctx, cloth, fit, stitches);
+    level, belt, length, pelvis, forepart, quarters: Float32Array.from(quarters), seam, centre: fit.hip.z, hang: legs.hang });
+  return legs;
 }
 
 export const tails = (style, extras) => ctx => panel(ctx, style, extras);
