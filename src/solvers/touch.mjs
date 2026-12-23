@@ -422,7 +422,7 @@ export function createTouch(figure) {
     const target = toWorld(goal.frame, p, new Quaternion().fromArray(goal.quaternion));
     // On the way, bend the arm as it will rest on the place and move it from
     // there. A new solution in every frame would let the elbow jump.
-    const rest = goal.still && toWorld('spine_03', v(...goal.still.position), new Quaternion(...goal.still.quaternion));
+    const rest = goal.still && (w < 1 || goal.moving) && toWorld('spine_03', v(...goal.still.position), new Quaternion(...goal.still.quaternion));
     const capsules = [...rest && goal.bars ? inWorld(goal.bars) : crossing(s, goal.over, goal.room), ...inWorld(goal.trunk ?? [])];
     const arm = bend(s, rest ?? target, capsules, goal.pressed);
     skins[s].model.apply(goal.digits);
@@ -522,7 +522,8 @@ export function createTouch(figure) {
     if (over) entry.hands[name].bars = crossing(side, over, room).map(({ a, end, radius }) => [...[a, end].flatMap(p => p.applyMatrix4(reader.space('spine_03')).toArray()), radius / figure.root.scale.x]);
     const { arm } = last[side];
     if (arm.pressed) entry.hands[name].pressed = arm.pressed;
-    return { ...solved, name, spec: { ...entry.hands[name], still: still(entry.hands[name]) }, pose: entry, arm, reached: reaches(solved, arm) };
+    entry.hands[name].still = still(entry.hands[name]);
+    return { ...solved, name, spec: entry.hands[name], pose: entry, arm, reached: reaches(solved, arm) };
   }
 
   // The pose on show, without the touches that are in it.
@@ -534,8 +535,8 @@ export function createTouch(figure) {
   // One touch held still.
   const hold = (touch, { pose = bare(), rounds } = {}) => dents.without(() => {
     const solved = solve(read(touch), pose, { rounds });
-    const spec = Object.assign(solved.pose.hands[solved.name], { dent: [{ parts: solved.dent, share: 1 }] });
-    return { ...solved, spec };
+    solved.spec.dent = [{ parts: solved.dent, share: 1 }];
+    return solved;
   });
 
   // Touches in time. Each one: { hand, place, using, start, reach, hold, leave,
@@ -699,7 +700,18 @@ export function createTouch(figure) {
     });
   }
 
-  const touch = { hold, plan, resolve, anchor, figure };
+  // Measure a posed contact on the meshes as drawn: the hand where the skeleton
+  // has it, against everything worn.
+  function measure(hand, place, out) {
+    const side = sideOf(hand), skin = skins[side], now = resolve(anchor(place, side), side);
+    const p = v(), q = new Quaternion();
+    now.parts.out = out ?? now.normal;
+    reader.space(now.bone).multiply(bones['hand_' + side].matrixWorld).decompose(p, q, v());
+    poseSkin(skin, skin.model.measure());
+    return { sink: sink(skin, now.parts, { p, q }), clearance: name => clearanceOf(skin, now.parts, { p, q }, name), at: { p, q }, arm: last[side]?.arm, now, skin };
+  }
+
+  const touch = { hold, plan, resolve, anchor, measure, figure };
   made.set(figure, touch);
   return touch;
 }
