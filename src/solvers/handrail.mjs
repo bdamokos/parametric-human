@@ -319,7 +319,7 @@ export function evaluateHandrail(skeleton, plan, seconds) {
   const { holds, key, rail } = plan, time = Math.max(0, seconds);
   let i = holds.findLastIndex(h => time >= h.from - h.move);
   if (i < 0) return { side: plan.side, hold: null, weight: 0, position: null };
-  const now = holds[i], before = holds[i - 1], OUT = .85, LOOSE = .1, LIFT = .08, ROUND = .07;
+  const now = holds[i], before = holds[i - 1], OUT = now.line ? 1.15 : .85, LOOSE = .1, LIFT = .08, ROUND = .07;
   const enter = i ? 1 : smooth((time - now.from) / now.move + 1);
   const leave = holds[i + 1] ? 0 : smooth((time - now.until) / OUT);
   const weight = enter * (1 - leave);
