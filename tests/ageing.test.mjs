@@ -51,13 +51,15 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       const mesh = body(human), eyes = ['l', 'r'].map(side => human.bones['eye_' + side].getWorldPosition(new Vector3())), eye = eyes[0].add(eyes[1]).multiplyScalar(.5);
       return Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld).sub(eye).multiplyScalar(1000));
     });
-    const kept = keep => points.map(list => points[0].flatMap((p, i) => keep(p) ? [list[i].y] : [])), height = keep => kept(keep).map(at => max(...at) - min(...at));
+    const kept = keep => points.map(list => points[0].flatMap((p, i) => keep(p, i) ? [list[i].y] : [])), height = keep => kept(keep).map(at => max(...at) - min(...at));
     const within = (name, change, low, high) => assert.ok(change > low && change < high, `${name}: ${change.toFixed(2)} outside ${low} to ${high}`);
     // Skomina 2022: 8.1 to 5.2 and 9 to 6.2 mm in women, 8.8 to 5.2 and 8.7 to 6.5 in men.
     const seam = band(young, -.7, .7).filter(p => abs(p.x) < .004), y = seam.reduce((sum, p) => sum + p.y, 0) / seam.length;
+    // The lining of the lips lies close behind them.
+    const { uv1 } = body(young).geometry.attributes, outside = i => Math.hypot(4 * uv1.getX(i) - 2, 2 - 4 * uv1.getY(i)) > .99;
     const eye = young.bones.eye_l.getWorldPosition(new Vector3()).y, mouth = 1000 * (y - eye);
     for (const [name, side, left] of [['upper lip', 1, male ? .59 : .64], ['lower lip', -1, male ? .75 : .69]]) {
-      const [a, b] = height(p => abs(p.x) < 1.5 && p.z > 20 && side * (p.y - mouth) > -.5 && side * (p.y - mouth) < 7);
+      const [a, b] = height((p, i) => abs(p.x) < 1.5 && p.z > 20 && outside(i) && side * (p.y - mouth) > -.5 && side * (p.y - mouth) < 7);
       within(name + ' left', b / a, left - .13, left + .13);
     }
     // Heathcote 1995: .22 mm a year. The whole ear, by its vertices beside the head.
