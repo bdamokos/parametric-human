@@ -39,8 +39,7 @@ Only the level of detail on display is folded. `figure.setLOD` folds the other o
 Each fold is solved the first time a movement comes near it, and that frame is late: by a few tenths of a second for a first bend of the trunk, about a second in the first strides and two or more on the way into a chair. `prepareClothes` solves folds in short slices in between frames. Name the movements you need first:
 
 ```js
-import { evaluateSitToStandPose, planSitToStand } from 'parametric-human/solvers';
-import { prepareClothes } from 'parametric-human/solvers/garment-ahead';
+import { evaluateSitToStandPose, planSitToStand, prepareClothes } from 'parametric-human/solvers';
 
 const controller = new AbortController();
 const { signal } = controller;
@@ -54,6 +53,8 @@ await prepareClothes(figure, { signal }); // every other fold
 ```
 
 `poses` takes what `setPose` takes, or functions that pose the figure. For a movement, pass about twenty samples a second. Without `poses` every fold is solved, sleeves first and then the slightest bends of the trunk and the lap. `budget` is the time to spend in each slice, 5 milliseconds by default. `wait` replaces the pause between slices, which lasts until the browser is idle. Prepared clothes fold exactly as they would without preparation.
+
+The folds over a lap, the largest part of the work, are solved by up to four workers, in the browser as in Node. The figure can be posed and drawn meanwhile. A pose that needs a fold before a worker has it solves that fold at once. There is no worker file to serve and nothing to set up in a bundler. Where workers can't start, the same work is done between frames and takes longer. A page with a content security policy lets them start with `worker-src blob:`.
 
 Computing time on a laptop, by outfit:
 

@@ -3,7 +3,7 @@
 import { Triangle, Vector3 } from 'three';
 import { createHelperDriver } from '../helpers.mjs';
 import { layerContact } from './layers.mjs';
-import { unsolved } from './pose-grid.mjs';
+import { incomplete, together, unsolved } from './pose-grid.mjs';
 
 export function finite(v) {
   if (!Number.isFinite(v.lengthSq())) throw RangeError('Non-finite cloth or collider position');
@@ -162,7 +162,7 @@ export function registerMotion(figure, clothes) {
   const panels = [], { skeleton } = figure;
   // The outfits of a child come in one piece and are already fitted to each other.
   const layers = figure.meta.kind === 'child' ? fitted : layerContact(figure, panels);
-  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead, quietly };
+  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead, back, quietly };
   motionStates.set(figure, state);
   contactSurfaces.set(skeleton, figure.lod[0]);
   simpleSurfaces.set(skeleton, figure.lod[1]);
@@ -182,7 +182,7 @@ export function registerMotion(figure, clothes) {
     return level;
   }
   function sleeves(level) {
-    if (sleeved.has(level)) return;
+    if (sleeved.has(level) || incomplete()) return;
     sleeved.add(level);
     for (const hook of clothes) hook.sleeves?.hang(level);
     trunk.note();
@@ -197,11 +197,15 @@ export function registerMotion(figure, clothes) {
     layers.restore();
     draped.clear();
   }
-  function lay(level = shownLevel(figure)) {
+  // Take the clothes off a pose. They lie in the next one once they are read.
+  function lift() {
     state.owner?.restore();
     driveHelpers();
     restore();
     for (const hook of clothes) if (hook.drape) hook.update?.();
+  }
+  function lay(level = shownLevel(figure)) {
+    lift();
     return drape(level);
   }
   // Whether joints have turned by more than a fifth of a degree since.
@@ -249,36 +253,50 @@ export function registerMotion(figure, clothes) {
     for (const hook of clothes) if (hook.sit) (pressed ? hook.sit : hook.update)();
   }
   // The folds that a pose needs and that are not solved yet. The figure takes it
-  // up for a moment to find them.
+  // up to find them, and stays there until `back` returns it to its own pose.
+  // Each look starts from that one, or what the figure went through before would
+  // show in the skin of its hands.
+  let own = null;
   function lacking(pose, level) {
-    const before = figure.state.pose, stood = [figure.root, ...skeleton.bones].map(joint => [joint, joint.position.clone(), joint.quaternion.clone(), joint.scale.clone()]);
-    const found = unsolved(() => {
+    if (own) stand();
+    else own = { state: figure.state, joints: [figure.root, ...skeleton.bones].map(joint => [joint, joint.position.clone(), joint.quaternion.clone(), joint.scale.clone()]),
+      morphs: [...new Set(figure.lod.flat())].filter(mesh => mesh.morphTargetInfluences).map(mesh => [mesh, mesh.morphTargetInfluences.slice()]) };
+    return unsolved(() => {
       if (typeof pose !== 'function') return void figure.setPose(pose);
       pose(figure);
+      if (incomplete()) return;
       figure.root.updateMatrixWorld(true);
       follow(level);
     });
-    figure.setPose(before);
-    for (const [joint, position, quaternion, scale] of stood) {
+  }
+  function stand() {
+    for (const [joint, position, quaternion, scale] of own.joints) {
       joint.position.copy(position);
       joint.quaternion.copy(quaternion);
       joint.scale.copy(scale);
     }
+    for (const [{ morphTargetInfluences: now }, before] of own.morphs) before.forEach((v, i) => { now[i] = v; });
     figure.root.updateMatrixWorld(true);
-    follow(level);
-    return found;
+  }
+  function back() {
+    if (!own) return;
+    const { state } = own, posed = figure.state !== state;
+    if (posed) figure.setPose(state.pose);
+    stand();
+    own = null;
+    if (!posed || trunk.turned() || arms.turned()) lift();
   }
   // Folds solved at fixed poses in short steps: those of some poses, or all.
   function* ahead(level, poses) {
     if (poses) {
-      for (const pose of poses) {
-        // Hands on a lap move the arms, so one fold can call for another.
-        for (let works; (works = lacking(pose, level)).length;) {
-          for (const work of works) yield* work;
-          yield;
-        }
-        yield;
-      }
+      // Hands on a lap move the arms, so one fold can call for another.
+      const [first, ...others] = Array.from(poses, function* (pose) {
+        for (let works; (works = lacking(pose, level)).length;) yield* together(works);
+      });
+      // The arms are measured against the clothes in the first pose they take.
+      if (first) yield* first;
+      // While the folds of one pose are with the workers, look at the next.
+      yield* together(others, 4);
       return;
     }
     for (const { sleeves } of clothes) yield* sleeves?.ahead?.(level) ?? [];

@@ -5,6 +5,7 @@
 // The solve starts from the posed pattern, so it depends on the pose alone.
 import { MathUtils, Matrix3, Matrix4, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
+import { incomplete } from './pose-grid.mjs';
 import { apart, lapShapes, limbs, seatedCloth } from './seated.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
@@ -1388,6 +1389,7 @@ function contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}
     });
     return { points: out, faces };
   }
+  over.ready = baked.ready;
   return Object.assign(() => {
     let active = false, held = false, laid = false, saved, met, settled, bare, hung;
     return {
@@ -1507,12 +1509,12 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
         const lap = level + '-lap';
         states[lap] ??= nets[lap]?.();
         states[lap]?.lay();
-        states[lap]?.settle();
+        if (!incomplete()) states[lap]?.settle();
       }
       if (!(key in nets)) nets[key] = contact(figure, level, panels, part(cut), cut);
       states[key] ??= nets[key]?.();
       if (!swinging) states[key]?.lay();
-      states[key]?.settle(moving);
+      if (!incomplete()) states[key]?.settle(moving);
     },
     settled: level => Boolean(settled[level]),
     stands: (level, moving) => !!states[level]?.stands(moving),

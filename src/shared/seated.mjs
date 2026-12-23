@@ -2,8 +2,8 @@
 // and a seat, at the corners of a fixed grid of leg angles. A pose blends the
 // corners around it, so it costs a weighted sum and depends on the pose alone.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
-import { gap, lapSolver, linksOf, step, turns } from './lap-solver.mjs';
-import { poseGrid } from './pose-grid.mjs';
+import { bends, gap, lapCrew, lapSolver, linksOf, packed, step, straight, turns } from './lap-solver.mjs';
+import { hurried, poseGrid, shared } from './pose-grid.mjs';
 
 const { smoothstep, clamp, lerp, degToRad, radToDeg } = MathUtils;
 const X = new Vector3(1, 0, 0), DOWN = new Vector3(0, -1, 0), ONE = new Vector3(1, 1, 1);
@@ -278,21 +278,33 @@ function weave({ cols, rows, pattern, free, parted, give, stiff }) {
 // with the cloth around them, so it stays outside them all the way. Then it
 // falls onto the lap and the seat under its own weight.
 function* drape(net, tubes, bent, frames, [raise, flex, , one], scene, begin) {
-  const sets = new Map(), set = t => {
-    if (!sets.has(t)) sets.set(t, frames(raise, flex, one, t));
-    return sets.get(t);
-  };
-  // Three columns and the origin of each limb.
-  const limbsAt = t => Float64Array.from(limbs.flatMap(name => {
-    const e = set(t)[name].elements;
-    return [e[0], e[1], e[2], e[4], e[5], e[6], e[8], e[9], e[10], e[12], e[13], e[14]];
-  }));
-  const placesAt = (t, done) => Float64Array.from((done ? bent : tubes).flatMap(tube => {
-    const f = set(t)[tube.name], turn = v => v.clone().transformDirection(f).toArray();
-    return [...tube.origin.clone().applyMatrix4(f).toArray(), ...turn(tube.axis), ...turn(tube.side), ...turn(tube.front)];
-  }));
-  const { skin, own } = net.carriers[one ?? 'both'];
-  const solver = lapSolver({ ...net, ...(one === undefined ? net.links : net.wide), skin, own }, { ...scene, tubes, bent, limbsAt, placesAt, raise: degToRad(raise), flex: degToRad(flex), begin });
+  // At every step of the bend, three columns and the origin of each limb, and
+  // where each tube lies.
+  const first = begin ? bends : 0, moves = 12 * limbs.length, wide = 12 * Math.max(tubes.length, bent.length);
+  const matrices = new Float64Array(moves * (bends + 1 - first)), places = new Float64Array(wide * (bends + 1 - first));
+  for (let k = first; k <= bends; k++) {
+    const set = frames(raise, flex, one, k / bends);
+    matrices.set(limbs.flatMap(name => {
+      const e = set[name].elements;
+      return [e[0], e[1], e[2], e[4], e[5], e[6], e[8], e[9], e[10], e[12], e[13], e[14]];
+    }), moves * (k - first));
+    places.set((k > straight ? bent : tubes).flatMap(tube => {
+      const f = set[tube.name], turn = v => v.clone().transformDirection(f).toArray();
+      return [...tube.origin.clone().applyMatrix4(f).toArray(), ...turn(tube.axis), ...turn(tube.side), ...turn(tube.front)];
+    }), wide * (k - first));
+    if (k % 8 === 7) yield;
+  }
+  const { ring, pattern, free, slide, lead, wefts, cols, close } = net, { ends, links } = one === undefined ? net.links : net.wide;
+  const cloth = { ring, pattern, free, ...net.carriers[one ?? 'both'], slide, lead, wefts, cols, close, ends, links };
+  const task = { ...scene, tubes: packed(tubes), bent: packed(bent), limbs: matrices, places, raise: degToRad(raise), flex: degToRad(flex), begin };
+  // A worker does it as long as nobody waits for it.
+  const job = hurried() ? null : lapCrew.send({ net: cloth, task });
+  if (job) {
+    while (!job.done && !hurried()) yield job.settled;
+    if (job.result) return job.result;
+    job.drop();
+  }
+  const solver = lapSolver(cloth, task);
   for (let k = solver.first; k < solver.steps; k++) {
     solver.advance(k);
     if (k % (begin ? 4 : 16) === 0) yield;
@@ -405,6 +417,8 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
   function* solve(at) {
     const [raise, flex, lean, one] = at;
     if (raise === knots.raise[0]) return {};
+    // What lies on top comes first.
+    if (over) yield* over.ready([raise, flex, lean]);
     const set = frames(raise, flex, one), tilt = degToRad(lean), pose = joints(set), bent = tubesOf(rest, { ...beneath, points: beneath.pose(pose, raise, flex) }, set, tubes, { pad, over: one === undefined && roofOver(at) });
     const scene = { gravity: [0, -Math.cos(tilt), Math.sin(tilt)], ahead: [0, Math.cos(degToRad(raise)) * -1, Math.sin(degToRad(raise))], seat: one === undefined ? seatFor(bent, set, raise, flex, lean) : null };
     // Knees up at the chest press the cloth into a narrow crease. Take the legs
@@ -432,10 +446,10 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
     });
   }
   // A corner solved for one level of detail serves the other.
-  const solutions = new Map();
+  const solutions = new Map(), begun = new Map();
   function* settled(at) {
     const key = at.join();
-    if (!solutions.has(key)) solutions.set(key, yield* solve(at));
+    if (!solutions.has(key)) solutions.set(key, yield* shared(begun, key, () => solve(at)));
     return solutions.get(key);
   }
   // The room beneath a coat at a corner of the grid, from the thighs and behind
@@ -538,6 +552,7 @@ export function seatedCloth(figure, { cols, rows, pattern, free, parted = () => 
         if (rest) ones[high].around(all[high].slice(0, 2), (corner, weight) => take(corner, rest * weight, rest * weight));
       });
       live.at = angles => { const found = []; grid.around(angles, ({ moved }, weight) => { if (moved) found.push([moved, weight]); }); return found; };
+      live.ready = grid.ready;
       live.ahead = function* () {
         yield* grid.ahead([90, 90, 0]);
         for (const one of ones || []) yield* one.ahead([60, 80]);
