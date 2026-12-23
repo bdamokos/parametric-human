@@ -24,7 +24,7 @@ const face = {
   chin: { front: ({ mouth, tall }) => [mouth.y - .28 * tall, mouth.y - .85 * tall] },
   nose_bridge: { find: ({ eyes, tall }) => [[0, eyes.y + .08 * tall, eyes.z - .03], forward] },
   forehead: { find: ({ eyes, tall }) => [[0, eyes.y + .72 * tall, eyes.z - .04], forward] },
-  lips: { find: ({ mouth }) => [[0, mouth.y, mouth.z - .02], forward] },
+  lips: { front: ({ mouth, tall }) => [mouth.y + .13 * tall, mouth.y - .13 * tall] },
   under_chin: { far: ({ tall }) => 1.1 * tall, find: ({ mouth, tall, eyes }) => [[0, mouth.y - .3 * tall, eyes.z - .25 * tall], [0, -1, .12]] },
   crown: { find: ({ eyes, ears }) => [[0, eyes.y, ears.z], [0, 1, 0]] },
   eye: { sided: true, find: ({ eyes, wide, tall }, s) => [[s * 1.36 * wide, eyes.y - .1 * tall, eyes.z - .02], [s * .35, 0, 1]] },
@@ -126,9 +126,9 @@ export function locate(place, { points, index, joint, meta }) {
     if (det > -1e-14) continue; // an inner wall, or edge on
     w.subVectors(origin, a);
     const u = w.dot(h) / det;
-    if (u < 0 || u > 1) continue;
+    if (u < -1e-6 || u > 1 + 1e-6) continue;
     const r = direction.dot(q.crossVectors(w, e)) / det, t = g.dot(q) / det;
-    if (r < 0 || u + r > 1 || t <= 0 || t > far) continue;
+    if (r < -1e-6 || u + r > 1 + 1e-6 || t <= 0 || t > far) continue;
     if (!hit || t > reach) {
       reach = t;
       hit = { ids: [index[k], index[k + 1], index[k + 2]], weight: [1 - u - r, u, r] };
