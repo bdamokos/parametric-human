@@ -4,7 +4,7 @@
 // It lies on the triangles of the body, so it follows every pose and expression.
 import {
   BufferAttribute, BufferGeometry, Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MathUtils, MeshStandardMaterial,
-  RedFormat, RepeatWrapping, RGBAFormat, SkinnedMesh, Vector3,
+  RedFormat, RepeatWrapping, RGBAFormat, SkinnedMesh, Vector2, Vector3,
 } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
@@ -58,26 +58,39 @@ function texture(name, data, size, repeat) {
   return map;
 }
 
+// Each hair is a stroke that runs out of the whorl in a slight spiral. `way` is
+// one of 16 directions round it, `dx` and `dy` the derivatives of the chart.
+const strokes = `
+uniform sampler2D follicles;
+uniform vec2 patches;
+float strokesOf( float way, float share, vec2 chart, vec2 dx, vec2 dy ) {
+  float angle = .3927 * way + .25;
+  mat2 turn = mat2( cos( angle ), sin( angle ), - sin( angle ), cos( angle ) );
+  vec2 place = turn * chart * patches + .37 * mod( way, 16.0 );
+  dx = turn * dx * patches;
+  dy = turn * dy * patches;
+  float rank = textureGrad( follicles, place, .5 * dx, .5 * dy ).r;
+  float step = 14.0 * max( length( vec2( dx.x, dy.x ) ), .4 * length( vec2( dx.y, dy.y ) ) );
+  float hairs = smoothstep( rank - .12, rank + .02, share ) * smoothstep( .0, .05, share );
+  // From further off the hairs run together, first into small tufts.
+  float tufts = ( .5 - textureGrad( follicles, .25 * place, .125 * dx, .125 * dy ).r ) * ( 1.0 - smoothstep( .8, 2.4, step ) );
+  return mix( hairs, share + 1.5 * tufts * share * ( 1.0 - share ), smoothstep( .14, .55, step ) );
+}
+`;
+
 function compile(shader) {
-  const { grain: detail, span, stroke } = this.userData.follicles, ring = 4 * Math.round(2 * PI * .6 * span / 56);
-  Object.assign(shader.uniforms, { follicles: { value: detail }, chartSpan: { value: span } });
-  shader.fragmentShader = 'uniform sampler2D follicles;\nuniform float chartSpan;\n' + shader.fragmentShader
+  const { grain: detail, span, stroke } = this.userData.follicles;
+  Object.assign(shader.uniforms, { follicles: { value: detail }, patches: { value: new Vector2(span / 14, span / 14 / stroke) } });
+  shader.fragmentShader = strokes + shader.fragmentShader
     .replace('#include <color_fragment>', '')
     .replace('#include <map_fragment>', `
       float share = texture2D( map, vMapUv ).a * vColor.a;
-      vec2 chart = ( vMapUv * 2.0 - 1.0 ) * ${rim.toFixed(2)};
-      // Each hair is a stroke that runs out of the whorl.
-      const float ring = ${ring.toFixed(1)};
-      vec2 place = vec2( atan( chart.x, chart.y ) * ring / ${(2 * PI).toFixed(5)}, length( chart ) * chartSpan / ${(14 * stroke).toFixed(1)} );
-      vec2 dx = dFdx( place ), dy = dFdy( place );
-      dx.x -= ring * floor( dx.x / ring + .5 );
-      dy.x -= ring * floor( dy.x / ring + .5 );
-      float rank = textureGrad( follicles, place, .5 * dx, .5 * dy ).r;
-      float step = 14.0 * max( abs( dx.x ) + abs( dy.x ), .4 * ( abs( dx.y ) + abs( dy.y ) ) );
-      float hairs = smoothstep( rank - .12, rank + .02, share ) * smoothstep( .0, .05, share );
-      // From further off the hairs run together, first into small tufts.
-      float tufts = ( .5 - textureGrad( follicles, .25 * place, .125 * dx, .125 * dy ).r ) * ( 1.0 - smoothstep( .8, 2.4, step ) );
-      diffuseColor.a = .94 * mix( hairs, share + 1.5 * tufts * share * ( 1.0 - share ), smoothstep( .14, .55, step ) );
+      vec2 chart = ( vMapUv * 2.0 - 1.0 ) * ${rim.toFixed(2)}, dx = dFdx( chart ), dy = dFdy( chart );
+      // Between two directions some tufts run one way and some the other.
+      float ways = atan( chart.x, chart.y ) / .3927, way = floor( ways );
+      float tuft = textureGrad( follicles, .31 * chart * patches, .31 * dx * patches, .31 * dy * patches ).r;
+      float next = smoothstep( tuft - .06, tuft + .06, smoothstep( .05, .95, ways - way ) );
+      diffuseColor.a = .94 * mix( strokesOf( way, share, chart, dx, dy ), strokesOf( way + 1.0, share, chart, dx, dy ), next );
       if ( diffuseColor.a < .004 ) discard;`);
 }
 
@@ -121,7 +134,7 @@ export function follicleLayer({ figure, own }, fit, { color, cover }) {
     stroke,
   };
   material.onBeforeCompile = compile;
-  material.customProgramCacheKey = () => ['follicles', material.userData.follicles.span, stroke].join();
+  material.customProgramCacheKey = () => 'follicles';
   const layers = figure.lod.map((level, lod) => {
     const body = level.find(mesh => mesh.material.name === contract.asset.materials.skin);
     const mesh = new SkinnedMesh(own(new BufferGeometry()), material);

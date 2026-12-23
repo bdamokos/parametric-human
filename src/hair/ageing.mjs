@@ -8,6 +8,8 @@ import { generator } from '../strands.mjs';
 
 const { abs, atan2, exp, max, min } = Math, { clamp, smoothstep } = MathUtils;
 const WHITE = new Color(0xcbc7bd), whorl = new Vector3(0, .8, -.6), top = new Vector3(0, .94, .34);
+// White hairs among dark ones lie in their shade, and the dark ones set the tone.
+const seen = share => share ** 1.7;
 const bell = (x, size) => exp(-.5 * (x / size) ** 2);
 
 /** The share of hairs lost at a direction from the middle of the scalp. */
@@ -53,14 +55,14 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
   const whiteAt = d => clamp(grey * (1 + .9 * (1 - grey) * (bell(abs(atan2(d.x, d.z)) - 1.35, .5) * (1 - smoothstep(d.y, .25, .75)) - smoothstep(-d.z, .2, .8) * (1 - smoothstep(d.y, 0, .5)))), 0, 1);
   const p = new Vector3(), d = new Vector3(), beside = new Vector3();
   function apply(part) {
-    const { positions, triangles, colors, uv, strand } = part, random = generator(5077 + 613 * seed), group = pieces(part), own = new Map();
+    const { positions, triangles, colors, uv, strand, guides } = part, random = generator(5077 + 613 * seed), group = pieces(part), own = new Map();
     const count = positions.length / 3, lost = new Float32Array(count), thin = new Float32Array(count), aged = part.aged = new Float32Array(2 * count);
     for (let i = 0; i < count; i++) {
       at(p.fromArray(positions, 3 * i), d);
       lost[i] = lostAt(d, thinning, male, hairline);
       // The hair beside a bald place gets lower towards it.
       thin[i] = thinning > .01 ? max(lost[i], .9 * lostAt(beside.copy(d).lerp(top, .22).normalize(), thinning, male, hairline)) : 0;
-      const share = whiteAt(d);
+      const share = seen(whiteAt(d));
       let piece = own.get(group[i]);
       if (!piece) own.set(group[i], piece = { turn: random(), stay: random(), root: lost[i], most: 0 });
       piece.most = max(piece.most, lost[i]);
@@ -70,8 +72,10 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
     }
     if (!(thinning > .01)) return;
     // What is left lies flatter, all layers alike, or they would cut through
-    // each other. The edge of the backing lies just above the skin.
-    for (let i = 0; i < count; i++) {
+    // each other. The edge of the backing lies just above the skin. Locks that
+    // hang keep their shape.
+    const backing = !uv && !guides?.length;
+    if (uv || backing) for (let i = 0; i < count; i++) {
       p.fromArray(positions, 3 * i).sub(fit.centre);
       const r = d.copy(p).divide(fit.radii).length();
       if (r > 1.4) continue;
@@ -82,11 +86,12 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
     // Light reaches further into thin hair.
     for (let i = 0; i < count; i++) strand[4 * i + 3] = max(strand[4 * i + 3], .7 * smoothstep(max(thin[i], .8 * own.get(group[i]).most * (uv ? 1 : 0)), .02, .3));
     // Hairs go one by one. The material leaves out this share of each card. A
-    // hair that still grows also covers some of the bare skin beside it.
-    if (uv) for (let i = 0; i < count; i++) aged[2 * i + 1] = max(own.get(group[i]).root, .8 * lost[i]);
+    // hair that still grows also covers some of the bare skin beside it. Cards lie
+    // over each other, so each one misses more than the hair as a whole.
+    if (uv) for (let i = 0; i < count; i++) aged[2 * i + 1] = max(own.get(group[i]).root, .8 * lost[i]) ** .6;
     const keep = k => {
       // Sparse hair shows the scalp instead of a backing.
-      if (!uv) return max(lost[triangles[k]], lost[triangles[k + 1]], lost[triangles[k + 2]]) < .1;
+      if (backing) return max(lost[triangles[k]], lost[triangles[k + 1]], lost[triangles[k + 2]]) < .1;
       const { root, stay } = own.get(group[triangles[k]]);
       return root < .97 && stay > .6 * root * root;
     };
@@ -96,7 +101,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
     }
     triangles.length = n;
   }
-  const root = new Color(tint).lerp(WHITE, .85 * grey);
+  const root = new Color(tint).lerp(WHITE, .85 * seen(grey));
   // Between the hairs that are left, short and fine ones still cover some skin,
   // dark ones more plainly than white ones.
   const roots = cover => Object.assign(d => {
