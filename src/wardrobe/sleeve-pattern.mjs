@@ -45,6 +45,8 @@ function armLine({ bones }, side, spec) {
   const upper = elbow.clone().sub(worldPoint(bones['upperarm_' + side]));
   const upperLength = upper.length(), cuff = length * (spec.sleeve ?? .74);
   const sign = side === 'l' ? 1 : -1;
+  // How far the cuff slides back on an arm held up, in metres. A knit stretches.
+  const climb = jersey(spec) ? .006 : .030;
   upper.normalize();
   const out = Z.clone().cross(upper).normalize().multiplyScalar(sign);
   axis.normalize();
@@ -55,7 +57,7 @@ function armLine({ bones }, side, spec) {
     front.crossVectors(along, across).normalize().multiplyScalar(sign);
     across.crossVectors(front, along).multiplyScalar(sign);
   }
-  return { side, sign, elbow, axis, length, cuff, upper, upperLength, frame };
+  return { side, sign, elbow, axis, length, cuff, climb, upper, upperLength, frame };
 }
 
 // Save the cutting lines before the first pose. Sewn details use the
