@@ -87,6 +87,10 @@ export function strideOf({ legs, feet: { left, right } }) {
   return { x: .34 * (legs.hips.l[0] - legs.hips.r[0] + left.x - right.x), z: .34 * (left.z - right.z) };
 }
 
+// Whoever stands about rests on one leg: most of the weight is there, whichever
+// side it is on.
+export const settled = load => load * (1.5 - .5 * load * load);
+
 // The same controls, each from several poses with these weights.
 export function blend(list, w) {
   return Object.fromEntries(Object.keys(list[0]).map(key => [key, typeof list[0][key] === 'number' ? list.reduce((sum, a, j) => sum + w[j] * a[key], 0) : blend(list.map(a => a[key]), w)]));

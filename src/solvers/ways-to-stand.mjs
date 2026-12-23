@@ -9,7 +9,7 @@ import { plainSole, readGround, restSole, tilt } from './ground.mjs';
 import { createIdleLife } from './idle-life.mjs';
 import { rigFor } from './locomotion-rig.mjs';
 import { HAND_USES, planHandUse, strapSide } from './standing-hands.mjs';
-import { joinBody, strideOf } from './standing.mjs';
+import { joinBody, settled, strideOf } from './standing.mjs';
 
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
 
@@ -45,7 +45,7 @@ export function planStanding(human, { seed = 0, habit, uses = 2, ...place } = {}
     const { left } = stance.feet, ankle = pose => (human.setPose({ surfaceY: 0, ...pose }), human.bones.foot_l.getWorldPosition(new Vector3()).y);
     stance.low = ankle() + left.y - ankle(createIdleLife({ seed, standing: stance }).sample(0, { pose: { surfaceY: 0 } }).pose);
   }
-  const { legs } = stance, scale = (legs.thigh + legs.shank) / .86, stride = strideOf(stance), { load: usual } = sampleStance(0, { seed, restlessness: 0, habit: stance.habit });
+  const { legs } = stance, scale = (legs.thigh + legs.shank) / .86, stride = strideOf(stance), usual = settled(sampleStance(0, { seed, restlessness: 0, habit: stance.habit }).load);
   // Quite still, with the weight where it is wanted.
   const pose = (load, body) => human.setPose(createIdleLife({ seed, standing: stance, restlessness: 0, lean: () => ({ x: (load - usual) * stride.x }) }).sample(0, { pose: { surfaceY: 0, joints: joinBody({}, body, 1) } }).pose);
   const plan = (use, k) => planHandUse(human, use, { side: (use === 'strap' ? strapSide(human) : null) ?? (chance(10 + k) < .3 ? 'left' : 'right'),
@@ -70,8 +70,8 @@ export function planStance(skeleton, { seed = 0, habit, ground, mark, leftFoot, 
   // A bell curve between two limits, one per name.
   const vary = (channel, mean, spread, low, high) => clamp(mean + spread * sampleMotorNoise(0, { seed: 'stand ' + seed, channel }).value, low, high);
   let side = habit ? Math.sign(habit) : vary(0, 0, 1, -1, 1) < 0 ? -1 : 1;
-  const width = scale * vary(1, .17, .035, .125, .26), open = vary(2, 13, 9, 2, 36), ahead = scale * vary(3, .045, .04, -.04, .13);
-  const free = clamp(.7 * open + vary(4, 2, 7, -6, 20), 0, 36), held = .3 * open;
+  const width = scale * vary(1, .172, .045, .12, .3), open = vary(2, 13, 9, 2, 36), ahead = scale * vary(3, .06, .045, -.04, .15);
+  const free = clamp(.5 * open + vary(4, 8, 9, -4, 26), 0, 38), held = .25 * open;
   // The leg that carries stands under the body, the other one where it likes.
   const foot = (sign, carries) => ({ x: (sign * width - sign * gap) / 2, z: carries ? -.3 * ahead : .7 * ahead, turn: sign * (carries ? held : free) });
   const own = { left: foot(1, side > 0), right: foot(-1, side < 0) };
