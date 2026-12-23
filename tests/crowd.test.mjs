@@ -385,6 +385,29 @@ test('figures that share a geometry get ready without taking it from each other'
   assert.ok(!Object.hasOwn(a, 'onBeforeRender') && shared.drawRange.count === Infinity);
 });
 
+test('the nearest become full figures as far as time allows, and make way when somebody else comes nearer', () => {
+  const humans = [1, 2, 3].map(() => assembleHuman(syntheticHuman())), { total, motion } = humans[0].level.estimate, crowd = createCrowd(people, { ...options, full: 1.9 * (total - motion) }), members = humans.map((human, i) => crowd.add(people[0], { position: [i - 1, 0, -2.5 - i / 5] }));
+  members.forEach((member, i) => crowd.promote(member, humans[i], { clips: { nod }, at: 420 }));
+  const covers = [], run = (from, to) => { for (let f = from; f < to; f++) {
+    crowd.update(camera, f / 60, { height: 1080 });
+    covers.push(members.map(member => member.level));
+  } };
+  run(0, 40);
+  assert.deepEqual(members.map(({ hero }) => hero.shown), [true, false, false]);
+  members[2].position.z = -2.45;
+  run(40, 60);
+  assert.ok(members[0].hero.shown, 'a little nearer is not enough');
+  members[2].position.z = -1.8;
+  run(60, 100);
+  assert.deepEqual(members.map(({ hero }) => hero.shown), [false, false, true]);
+  assert.ok(covers.slice(41).every((now, i) => now.every((level, k) => Math.abs(level - covers[40 + i][k]) < .1)), 'both fade');
+  // For a picture on its own, everybody who is close enough.
+  crowd.update(camera, 2, { height: 1080, wait: true });
+  assert.ok(members.every(({ hero }) => hero.shown));
+  crowd.dispose();
+  for (const human of humans) human.dispose();
+});
+
 test('a full figure changes clip along with its member', () => {
   const human = assembleHuman(syntheticHuman()), wave = { ...nod, pose: h => h.setPose({ surfaceY: 0, joints: { shoulder_l: { abduct: 120 } } }) };
   const person = bakePerson(human, { levels: small, clips: { nod, wave } }), crowd = createCrowd([person], options), member = crowd.add(person, { position: [0, 0, -2.5] }), hand = [];

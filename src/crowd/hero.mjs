@@ -167,11 +167,14 @@ export function createHero(root, member, human, { clips, read, things, height, b
     waits: false, cost: 0, solved: -Infinity,
     get sent() { return sent; },
     get shown() { return cover > 0; },
+    // Milliseconds a picture takes longer with it, by the estimate of its level.
+    price: Object.entries(human.level?.estimate ?? { total: 8 }).reduce((sum, [part, ms]) => (part === 'motion' || part === 'total' && human.level ? sum : sum + ms), 0),
     // Bring the figure to a moment and return how much of it is seen. `wait`
     // gets it ready at once, however long that takes. Otherwise it only solves
-    // its cloth in its `turn`, and only sends to the GPU when it may.
-    follow(seconds, { pixels, inView, wait, stage, turn = true, send = true }) {
-      const target = Math.max(0, Math.min(1, (pixels / height - 1 + band / 2) / band)), near = pixels > early * height * (1 - band / 2);
+    // its cloth in its `turn`, only sends to the GPU when it may, and fades out
+    // again when there is no `room` for it.
+    follow(seconds, { pixels, inView, wait, stage, turn = true, send = true, room = true }) {
+      const target = Math.max(0, Math.min(1, (pixels / height - 1 + band / 2) / band)), near = pixels > early * height * (1 - band / 2) && (room || cover > 0);
       const able = read || moments(seconds).every(({ clip }) => clips[clip]);
       seat.visible = hero.waits = false;
       if (!near || !able) ran = cover = 0;
@@ -195,7 +198,8 @@ export function createHero(root, member, human, { clips, read, things, height, b
         cast(seat.visible = !!stage);
         return 0;
       }
-      if (ran >= settles - 1e-6) cover = wait ? target : Math.min(target, cover + dt / fadeIn);
+      if (ran >= settles - 1e-6) cover = wait ? target : Math.min(target, cover + (room ? dt : -dt) / fadeIn);
+      if (cover < 0) cover = 0;
       seat.visible = cover > 0;
       cast(cover >= .5);
       return cover;

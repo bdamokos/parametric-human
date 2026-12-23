@@ -158,8 +158,9 @@ const compact = (level, person) => {
 // `people` come from bakePerson. `switches` are the heights on screen, in
 // pixels, at which a person moves to the next lighter level, and `overlap`
 // the share of that height over which both are blended. The defaults suit
-// crowdLevels, with or without closeLevel.
-export function createCrowd(people, { members: limit = Math.max(people.length, 64), slots, switches, overlap = .16, blocks = readsBlocks(), loads = 4, shadows = true } = {}) {
+// crowdLevels, with or without closeLevel. All full figures together may take
+// `full` milliseconds of a picture, as their levels estimate it.
+export function createCrowd(people, { members: limit = Math.max(people.length, 64), slots, switches, overlap = .16, blocks = readsBlocks(), loads = 4, full = 50, shadows = true } = {}) {
   if (!people?.length) throw new TypeError('Expected at least one person from bakePerson or unpackPeople');
   const root = new Group(), depth = people[0].levels.length, odd = people.find(({ levels }) => levels.length !== depth || levels.some(({ texels }, l) => texels !== people[0].levels[l].texels));
   if (odd) throw new RangeError(`${odd.name} was baked with other levels than ${people[0].name}. Everybody in a crowd needs the same`);
@@ -371,6 +372,18 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     return turn;
   }
 
+  // The nearest become full figures. Whoever is one already keeps the place
+  // until somebody is clearly nearer.
+  function places(order) {
+    const seen = new Set();
+    let left = full;
+    for (const { hero } of order.filter(({ hero, inView }) => hero && inView).sort((a, b) => b.pixels * (b.hero.shown ? 1.15 : 1) - a.pixels * (a.hero.shown ? 1.15 : 1))) if (!seen.size || hero.price <= left) {
+      seen.add(hero);
+      left -= hero.price;
+    }
+    return seen;
+  }
+
   const stats = { members: 0, triangles: 0, shown: [], bytes: batches.reduce((sum, b) => sum + b.bytes, data.byteLength + (shade ? shade.bytes : 0)) };
   // Set everybody up for a camera and a time in seconds. `height` is the
   // height of the picture in pixels. With `wait` nothing is left for a later
@@ -407,6 +420,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
       return height;
     });
     for (let l = heights.length - 2; l >= 0; l--) heights[l] = Math.max(heights[l], heights[l + 1] * (1 + overlap));
+    const seen = places(order);
     for (const member of order) {
       const { id, person, pixels } = member, wanted = [];
       let l = 0, t = 0;
@@ -421,7 +435,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
       for (const mesh of meshes) mesh.setVisibleAt(id, false);
       member.level = l - t;
       // A full figure is solid behind the light one, which fades to reveal it.
-      const { hero } = member, taken = hero?.follow(seconds, { pixels, inView: member.inView, wait, stage, send, turn: turn.has(hero) }) ?? 0;
+      const { hero } = member, taken = hero?.follow(seconds, { pixels, inView: member.inView, wait, stage, send, turn: turn.has(hero), room: wait || seen.has(hero) }) ?? 0;
       if (hero && !hero.sent) send = false;
       if (taken) wanted.splice(0, 2, ...taken < 1 ? [[0, 1 - taken, 1]] : []);
       member.level -= taken;
