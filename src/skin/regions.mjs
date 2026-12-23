@@ -22,7 +22,8 @@ const lerp = (a, b, t) => a + (b - a) * t;
 function face(s, y, light, melanin, out) {
   const d = abs(s);
   const lids = smooth(1.15, .75, hypot((d - .111) / .042, (y - .342) / (y < .342 ? .034 : .026)));
-  const lips = smooth(1.12, .94, hypot(d / .066, (y - .582) / .037));
+  // The border of the red, which narrows to the corners faster than an ellipse.
+  const along = max(0, 1 - (d / .072) ** 2), lips = smooth(.0045, -.0025, y < .582 ? .582 - .035 * along ** .8 - y : y - .582 - .026 * along ** .6) * smooth(.076, .066, d);
   const nose = smooth(1.2, .7, hypot(d / .056, (y - (d > .03 ? .455 : .43)) / (y < .43 ? .11 : .042)));
   const tip = smooth(1.2, .4, hypot(d / .034, (y - .455) / .03)), wing = smooth(1.2, .4, hypot((d - .046) / .017, (y - .458) / .022));
   const cheek = bell(d, .125, .055) * bell(y, .455, .06), medial = bell(d, .075, .03) * bell(y, .43, .05);

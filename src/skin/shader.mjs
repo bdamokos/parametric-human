@@ -142,10 +142,10 @@ const pigment = `
 {
   float blood = skinBlood.x * vSkinFlow.x + skinBlood.y * vSkinFlow.y - skinBlood.z * (0.55 + 0.45 * vSkinFlow.y);
   // Skin that is pulled tight loses blood, skin that is pressed together keeps it.
-  blood -= clamp(0.22 * vSkinCrease.z, -0.04, 0.07) * skinBlood.w;
+  blood -= clamp(0.1 * vSkinCrease.z, -0.03, 0.03) * skinBlood.w;
   SkinSides sides = skinSides(${f(MARKS)}, skinSeed);
   vec4 marks = skinTile(skinMarks, sides);
-  vec2 edge = 1.0 - skinShow * vec2(vSkinFlow.w, vSkinMark.x), seen = smoothstep(edge, edge + vec2(0.42, 0.14), marks.xy) * step(0.001, skinShow);
+  vec2 edge = 1.0 - skinShow * vec2(vSkinFlow.w, vSkinMark.x), seen = smoothstep(edge, edge + vec2(0.42, 0.4), marks.xy) * step(0.001, skinShow);
   float melanin = seen.x * skinLook.x + seen.y * skinLook.y + (marks.z - 0.5) * skinLook.z;
   blood += (marks.w - 0.5) * skinLook.w;
   skinPatch = marks.z + marks.w - 1.0;
@@ -176,7 +176,7 @@ const relief = `
     vec2 low = (textureGrad(skinHeights, face, gx / ${f(WINDOW.size)}, gy / ${f(WINDOW.size)}).xy * 2.0 - 1.004) * vSkinCrease.xy;
     // Light still reaches a shallow valley. Only the line at the bottom is dark.
     float deep = max(0.0, -${f(DEEP)} * (low.x + low.y));
-    skinCavity = min(1.0, 0.26 * deep + 0.42 * deep * deep);
+    skinCavity = min(1.0, 0.12 * deep + 0.72 * deep * deep);
   }
   #ifdef SKIN_OWN
     vec2 bump = vec2(dot(ownShape.xy, gx), dot(ownShape.xy, gy)) * ${f(SLOPE)};
@@ -218,7 +218,7 @@ const relief = `
       skinPit = min(1.0, dot(pit, amount * vec2(1.0, 0.45)));
     }
     // Relief too small for a pixel spreads the highlight instead.
-    float spread = lost * dot(amount * amount, vec2(0.0062, 0.0202));
+    float spread = lost * dot(amount * amount, vec2(0.0041, 0.0260));
     roughnessFactor = sqrt(clamp(roughnessFactor * roughnessFactor + 1.2 * spread, 0.0, 1.0));
   #endif
   normal = skinTurn(-vViewPosition, normal, rise, faceDirection);
