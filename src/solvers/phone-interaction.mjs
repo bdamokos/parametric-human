@@ -373,8 +373,8 @@ function holdCamera(ctx, side, goal, clear) {
     down = up.clone().negate();
   const top = goal?.point ?? local(half - (filming ? 0.035 : 0.0375), phone.width / 2 + 0.0004, 0);
   const thumbTarget = filming
-    ? local(half - 0.017, -0.015, ctx.depth + 0.001)
-    : local(half - (brace ? 0.023 : 0.016), -phone.width / 2 - 0.0003, -0.0015);
+    ? local(half - 0.017 + clear, -0.015, ctx.depth + 0.001)
+    : local(half - (brace ? 0.023 : 0.016) + clear, -phone.width / 2 - 0.0003, -0.0015);
   const index = joint('index_01'),
     thumb = joint('thumb_01');
   const ia = index.distanceTo(joint('index_02')),
