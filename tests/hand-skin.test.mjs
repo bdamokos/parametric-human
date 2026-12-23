@@ -57,7 +57,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
   });
 
   // Catches fingers that end in the air beside a bar that lies aslant in the
-  // hand, or inside it.
+  // hand, or inside it, and an index finger in the side of the strap's handle.
   test(file + ' closes the fingers round a pole and a strap', async t => {
     const human = assembleHuman(await loadHuman(join(folder, file)));
     t.after(() => human.dispose());
@@ -65,13 +65,16 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     const part = Array.from({ length: position.count }, (_, i) => [0, 1, 2, 3].reduce((most, k) => skinWeight.getComponent(i, k) > skinWeight.getComponent(i, most) ? k : most, 0)).map((k, i) => human.skeleton.bones[skinIndex.getComponent(i, k)].name);
     for (const hold of ['pole', 'strap']) {
       const plan = planPassenger({ human, motion: { duration: 1, at: () => ({ x: 0, z: 0 }) }, hold, hand: 'right' }), { hold: { point } } = evaluatePassenger(human, plan, 0), axis = new Vector3(...plan.hold.axis), gaps = {};
+      let far = 0;
       human.root.updateMatrixWorld(true);
       part.forEach((name, i) => {
         if (!/^(index|middle|ring|pinky)_0[23]_r$/.test(name)) return;
         const along = mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).sub(point).dot(axis);
+        far = Math.max(far, Math.abs(along));
         gaps[name] = Math.min(gaps[name] ?? 1, p.addScaledVector(axis, -along).length() - plan.hold.radius);
       });
       for (const [name, gap] of Object.entries(gaps)) assert.ok(gap > -.002 && gap < (/_03/.test(name) ? .002 : .008), `${hold}: ${name} is ${(gap * 1e3).toFixed(1)} mm from it`);
+      assert.ok(far < .053, `${hold}: a finger is ${(far * 1e3).toFixed(1)} mm from its middle`);
     }
   });
 

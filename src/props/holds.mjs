@@ -30,10 +30,10 @@ export function createHold(hold, options = {}) {
   root.add(fixed.group(materials, 'fixed'));
   if (hold.type === 'strap') {
     // Webbing round the rail, and a stirrup with the bar that the hand holds.
-    const b = builder(detail), low = -hold.length, half = .062, top = low + .1;
+    const b = builder(detail), low = -hold.length, half = .07, top = low + .1;
     b.loft('strap', [[.02, .0], [.02, -.03], [.004, -.06], [.003, top]].map(([d, h]) => [[-.014, -d], [.014, -d], [.014, d], [-.014, d]].map(([a, c]) => v(a, h, c))));
-    b.tube('grip', [v(-.016, top, 0), v(-half, low, 0), v(half, low, 0), v(.016, top, 0)], .0065, { fillet: .02, closed: false });
-    b.rod('grip', [-half + .008, low, 0], [half - .008, low, 0], r);
+    b.tube('grip', [v(-.016, top, 0), v(-half, low + .04, 0), v(.004 - half, low, 0), v(half - .004, low, 0), v(half, low + .04, 0), v(.016, top, 0)], .0065, { fillet: .02 });
+    b.rod('grip', [-half + .012, low, 0], [half - .012, low, 0], r);
     b.rod('metal', [-.019, top, 0], [.019, top, 0], .006);
     const strap = b.group(materials, 'strap');
     strap.position.set(x, y + hold.length, z);
