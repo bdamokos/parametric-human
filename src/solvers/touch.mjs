@@ -487,7 +487,7 @@ export function createTouch(figure) {
     poseSkin(skins[side], values);
     // Lying on the thigh is not touching the knee.
     const aside = patchPoint(skins[side], patch(skins[side], grip.patch), v()).applyQuaternion(q).add(p).sub(at.point);
-    if (aside.addScaledVector(at.normal, -aside.dot(at.normal)).length() > .025) return false;
+    if (aside.addScaledVector(at.normal, -aside.dot(at.normal)).length() > .04) return false;
     // The hollow of a palm stays clear of a round shoulder while its rim rests.
     const gaps = [grip, ...grip.lie ?? []].map(({ patch }) => (clearanceOf(skins[side], at.parts, { p, q }, patch)?.gap ?? 1) - at.lift);
     return gaps[0] < (grip.patch === 'palm' ? .02 : .012) && (depth > 1e-5 || Math.min(...gaps) < off);
