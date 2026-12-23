@@ -2,14 +2,14 @@
 // locs and a twist-out. The curl is in the geometry, as bands wound around
 // the centreline of each lock, and in the fibres of its own strand atlas.
 import {
-  CatmullRomCurve3, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MathUtils, MeshStandardMaterial,
+  CatmullRomCurve3, DataTexture, LinearFilter, LinearMipmapLinearFilter, MathUtils, MeshStandardMaterial,
 } from 'three';
 import { catalog as eyewear } from '../accessories/eyewear.mjs';
 import { columns } from '../accessories/kit.mjs';
 import { worldPoint } from '../math.mjs';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
-import { generator, strandCards } from '../strands.mjs';
+import { cutout, generator, strandCards } from '../strands.mjs';
 import { cap, defineStyle, fringe, fringeBands, generatedHair, hairlineHeight, tau, v } from './kit.mjs';
 
 // Ringlets that reach the neck hide the ears and the nape.
@@ -69,7 +69,7 @@ const fibres = {
 };
 const strands = kind => (id, color, studio, own) => own(new MeshStandardMaterial({
   name: 'Hair_' + id + '_cards', color, vertexColors: true, roughness: .93,
-  map: own(atlas(studio ? 1024 : 512, fibres[kind])), side: DoubleSide, alphaTest: .35, alphaToCoverage: true,
+  map: own(atlas(studio ? 1024 : 512, fibres[kind])), ...cutout,
 }));
 
 // A place on the scalp: `turn` around the head from the front, `t` from the

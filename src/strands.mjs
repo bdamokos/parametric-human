@@ -1,7 +1,8 @@
 // Procedural strand cards. The four strips of the atlas are successively
 // lighter in coverage, from the body of a lock to just a few loose hairs.
 import {
-  DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MathUtils, MeshStandardMaterial,
+  CustomBlending, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MathUtils, MaxEquation,
+  MeshStandardMaterial, OneFactor, ZeroFactor,
 } from 'three';
 
 const { sin, cos, PI, abs } = Math, { lerp, smoothstep } = MathUtils;
@@ -49,10 +50,20 @@ function atlas(size, sample) {
   return map;
 }
 
+// Cards are cut out along the fibres, with soft edges where the picture has
+// several samples per pixel. The cover of a fibre is also its alpha: writing
+// that would leave holes in the picture, through which the page shows as
+// light specks. So the colour replaces what is there, and alpha only grows.
+export const cutout = {
+  side: DoubleSide, alphaTest: .35, alphaToCoverage: true,
+  blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor,
+  blendEquationAlpha: MaxEquation, blendSrcAlpha: OneFactor, blendDstAlpha: OneFactor,
+};
+
 export function strandMaterial(id, color, studio, own, sample) {
   return own(new MeshStandardMaterial({
     name: 'Hair_' + id + '_cards', color, vertexColors: true, roughness: .91,
-    map: own(atlas(studio ? 1024 : 512, sample)), side: DoubleSide, alphaTest: .35, alphaToCoverage: true,
+    map: own(atlas(studio ? 1024 : 512, sample)), ...cutout,
   }));
 }
 

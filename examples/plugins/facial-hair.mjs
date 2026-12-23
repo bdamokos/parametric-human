@@ -2,8 +2,9 @@
 // tuft of fine fibres. Every root keeps the same barycentric coordinates on
 // its skin triangle through every expression.
 import {
-  BufferGeometry, DataTexture, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, LinearFilter,
-  LinearMipmapLinearFilter, MathUtils, Matrix4, Mesh, MeshStandardMaterial, Triangle, Vector3,
+  BufferGeometry, CustomBlending, DataTexture, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, LinearFilter,
+  LinearMipmapLinearFilter, MathUtils, Matrix4, MaxEquation, Mesh, MeshStandardMaterial, OneFactor, Triangle,
+  Vector3, ZeroFactor,
 } from 'three';
 import { contract, definePlugin } from 'parametric-human';
 
@@ -332,7 +333,11 @@ export function facialHair(options = {}) {
       const fine = profiles[style].lods[0].shape === 'card';
       const material = context.own(new MeshStandardMaterial({
         name: 'Facial_hair', color, vertexColors: true, roughness: fine ? .82 : .69, side: DoubleSide,
-        ...(fine ? { map: context.own(fibres()), alphaTest: .35, alphaToCoverage: true } : {}),
+        // The colour of a fibre replaces the skin, and alpha only grows: its
+        // cover as alpha would let the page shine through the picture.
+        ...(fine ? { map: context.own(fibres()), alphaTest: .35, alphaToCoverage: true,
+          blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor,
+          blendEquationAlpha: MaxEquation, blendSrcAlpha: OneFactor, blendDstAlpha: OneFactor } : {}),
       }));
       const meshes = [0, 1].map(lod => attach(context, material, profiles[style], lod));
       return { afterPose() { for (const update of meshes) update(); } };

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { DoubleSide, Vector3 } from 'three';
+import { AddEquation, DoubleSide, MaxEquation, NormalBlending, OneFactor, Vector3, ZeroFactor } from 'three';
 import { assembleHuman, contract, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { firstCrossing } from './support/clearance.mjs';
@@ -89,6 +89,28 @@ test('card quality selects a cutout atlas with more strands for portraits', () =
     }
     human.dispose();
   }
+});
+
+// The cover of a fibre is its alpha. Written over the body as it is, it lets
+// the page behind the canvas shine through the hair as light specks.
+test('cards that are cut out by coverage leave the picture behind them whole', () => {
+  const base = syntheticHuman(), share = { [ZeroFactor]: 0, [OneFactor]: 1 };
+  const written = (m, alpha, under) => {
+    if (m.blending === NormalBlending && !m.transparent) return alpha;
+    const from = alpha * share[m.blendSrcAlpha ?? m.blendSrc], to = under * share[m.blendDstAlpha ?? m.blendDst];
+    return { [AddEquation]: Math.min(1, from + to), [MaxEquation]: Math.max(alpha, under) }[m.blendEquationAlpha ?? m.blendEquation];
+  };
+  let count = 0;
+  for (const id of ['bob', 'curly_bob']) {
+    const human = assembleHuman(base, { hair: id });
+    for (const { material } of hair(human.lod.flat()).filter(m => m.material.alphaToCoverage)) {
+      count++;
+      assert.equal(written(material, .4, 1), 1, id);
+      assert.ok(share[material.blendSrc] === 1 && share[material.blendDst] === 0, 'the colour of a covered sample is not mixed');
+    }
+    human.dispose();
+  }
+  assert.ok(count >= 4);
 });
 
 test('long hair bends between the head and upper spine', () => {
