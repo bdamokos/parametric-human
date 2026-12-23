@@ -5,7 +5,7 @@ import { createChannelMixer } from './channel-mixer.mjs';
 import { evaluateLocomotionPose, measureLegs } from './footstep-pose.mjs';
 import { createIdleLife } from './idle-life.mjs';
 import { evaluateAided, standAided } from './aided.mjs';
-import { createRiderActor, holdOn, leaning, pushing, supportsOf } from './meeting-aids.mjs';
+import { createRiderActor, holdOn, leaning, pulling, pushing, supportsOf } from './meeting-aids.mjs';
 import { timeInto, trackAt, walkAt } from './track.mjs';
 
 const up = new Vector3(0, 1, 0), q = new Quaternion(), p = new Quaternion();
@@ -31,10 +31,10 @@ function turn(bone, angle, axis = up) {
 // Who somebody is for a planner: their outline and legs, as they stand. With
 // `pushes`, the name or the record of a pram, a rollator or a chair, they have
 // it before them, and with `rider: true` somebody sits in it. `uses: 'stick'`
-// has them walk with a stick, in `hand`.
-export function describeWalker(human, outline, { pushes, rider, uses, hand, ...person } = {}) {
+// has them walk with a stick in `hand`, and `pulls` with a case behind it.
+export function describeWalker(human, outline, { pushes, rider, uses, pulls, hand, ...person } = {}) {
   const { length, hips } = measureLegs(human.skeleton);
-  return { outline, legLength: length, stanceWidth: MathUtils.clamp(hips.l[0] - hips.r[0], .15, .4), stepWidth: .12, ...pushes && pushing(human, outline, pushes, { rider }), ...uses && leaning(human, outline, uses, { hand }), ...person };
+  return { outline, legLength: length, stanceWidth: MathUtils.clamp(hips.l[0] - hips.r[0], .15, .4), stepWidth: .12, ...pushes && pushing(human, outline, pushes, { rider }), ...uses && leaning(human, outline, uses, { hand }), ...pulls && pulling(human, outline, pulls, { hand }), ...person };
 }
 
 // The look two people give each other as they come closer, some two seconds

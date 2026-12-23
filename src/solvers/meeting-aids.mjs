@@ -5,7 +5,7 @@ import { readAid } from '../shared/aids.mjs';
 import { fitAid } from './aid-fit.mjs';
 import { bendTrunk, holdAlong } from './aided.mjs';
 import { clamp, degree } from './footstep-plan.mjs';
-import { solveTwoHandTargets } from './hand-ik.mjs';
+import { solveHandChain, solveTwoHandTargets } from './hand-ik.mjs';
 import { rigFor } from './locomotion-rig.mjs';
 import { pushedThing, riderOutline, withThings } from './outline.mjs';
 import { leanOver, READY, rimReach, rimTargets } from './propel.mjs';
@@ -52,6 +52,21 @@ export function supportsOf(human, { walks, person: { support } }) {
   });
 }
 
+/**
+ * What a person takes on by pulling a case behind one `hand`: it leans towards
+ * them as far as its handle and their arm ask for.
+ */
+export function pulling(human, outline, aid, { hand = 'right' } = {}) {
+  const arms = measureArms(human.skeleton, rigFor(human.skeleton)), { arm } = outline, { size: [w, h], wheels: { fixed }, pull } = aid, k = hand === 'left' ? 1 : -1;
+  // The arm hangs back a little, not quite straight. The grip lies in the palm.
+  const reach = .96 * (arms.upper + arms.fore) + .8 * arms.palm, back = .24 * reach, shoulder = human.bones.upperarm_l.getWorldPosition(new Vector3()).y;
+  const rise = shoulder - Math.sqrt(reach * reach - back * back) - fixed.r, along = pull.length - fixed.r, tilt = Math.acos(clamp(rise / along, .2, .96)), c = Math.cos(tilt), s = Math.sin(tilt);
+  const hitch = [k * (arm.x + .06), arm.z - back], corner = [[0, 0], [0, h], [-aid.size[2], 0], [-aid.size[2], h]].map(([z, y]) => [z * c + y * s, fixed.r + y * c - z * s]);
+  const box = [[-w / 2, 0, Math.min(-fixed.r, ...corner.map(p => p[0]))], [w / 2, Math.max(...corner.map(p => p[1])), Math.max(...corner.map(p => p[0]))]];
+  const rods = [[-.08, .3, 0], [.08, fixed.r + rise + .03, along * s + .02]];
+  return { aid, tilt, hand, outline: withThings(outline, { boxes: [box, rods], trail: along * s, hitch }) };
+}
+
 /** Who somebody in a chair of their own is for a planner. */
 export function describeRider(human, aid = 'wheelchair', person = {}) {
   const record = readAid(aid, 'seat'), fit = fitRider(human, record), top = human.bones.head.getWorldPosition(new Vector3()).y + .2;
@@ -96,18 +111,28 @@ export function createRiderActor(human, track, { seed = track.person.seed ?? 0, 
     const { wheels } = thingAt(track, t);
     return { left: wheels.fixed_left.spin, right: wheels.fixed_right.spin };
   } });
-  return t => {
+  return Object.assign(t => {
     const thing = thingAt(track, t), { busy, push } = strokes.effort(t), u = clamp(t - way.from, 0, way.duration);
     const lean = busy * (READY - reach.rest) / degree + 5 * push, yaw = clamp((way.yaw(u + .55) - way.yaw(u)) / degree, -55, 55), pose = leanOver(fit, lean, yaw), state = strokes.sample(t);
     carryRider(human, fit, life ? life.sample(t, { pose, stance: false }).pose : pose, thing, rimTargets(aid, arms, state));
     return { thing };
-  };
+  }, { beats: strokes.beats });
 }
 
-// Both hands of somebody who walks or stands on the handles of their thing.
+// Both hands of somebody who walks or stands on the handles of their thing, or
+// one hand on the grip of what they pull.
 export function holdOn(human, track, t) {
-  const thing = thingAt(track, t), { skeleton } = human, rig = rigFor(skeleton);
+  const thing = thingAt(track, t), { skeleton } = human, rig = rigFor(skeleton), { aid, hand } = track.person;
   relaxCollars(skeleton);
+  if (aid.pull) {
+    const k = hand === 'left' ? 1 : -1, world = (x, y, z) => new Vector3(x, y, z).applyQuaternion(thing.quaternion), shoulder = human.bones['upperarm_' + hand[0]].getWorldPosition(new Vector3());
+    const grip = world(0, aid.pull.length, aid.pull.z).add(thing.position), { palm } = measureArms(skeleton, rig);
+    // The fingers come down over the bar and hook round it from the front.
+    const dir = grip.clone().sub(shoulder).normalize(), out = new Vector3(1, 0, 0).applyQuaternion(thing.quaternion), normal = out.clone().cross(dir).normalize();
+    const position = grip.clone().addScaledVector(dir, -.86 * palm).addScaledVector(normal, -(aid.pull.radius + .017));
+    const elbowPole = shoulder.clone().add(world(.2 * k, -.3, -.4));
+    return { thing, hands: { [hand]: solveHandChain(skeleton, hand, { position, palmNormal: normal, fingerDir: dir, grasp: { type: 'cylinder', radius: aid.pull.radius }, elbowPole }, { spine: false }) } };
+  }
   bendTrunk(rig, thing.yaw, LEAN);
   const { left, right } = handleTargets(rig, { thing: track.person.aid, holding: ['left', 'right'], arms: measureArms(skeleton, rig) }, thing);
   return { thing, hands: solveTwoHandTargets(skeleton, left, right, { spine: false }) };

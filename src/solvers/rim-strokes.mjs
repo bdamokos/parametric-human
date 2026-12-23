@@ -42,6 +42,8 @@ export function planStrokes({ spin, from, until, reach, chair: { rims, wheels: {
     return n ? list[i] + (list[i + 1] - list[i]) * u : list[0];
   };
   return {
+    // Seconds at which the hands take hold.
+    beats: holds.map(({ a }) => from + a / HZ),
     // How much the rider is at work, and pushes just now, from 0 to 1.
     effort(t) { const x = clamp((t - from) * HZ, 0, n); return { busy: read(busy, x), push: read(swing, x) }; },
     sample(t) {

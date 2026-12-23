@@ -5,7 +5,7 @@ import { Quaternion, Vector3 } from 'three';
 import { timeInto, trackAt, walkAt } from './track.mjs';
 
 const { abs, atan2, ceil, cos, exp, floor, hypot, max, min, sign, sin } = Math;
-const STEP = .05, SIDES = [['left', 1], ['right', -1]], up = new Vector3(0, 1, 0), wrap = a => atan2(sin(a), cos(a));
+const STEP = .05, SIDES = [['left', 1], ['right', -1]], up = new Vector3(0, 1, 0), across = new Vector3(1, 0, 0), wrap = a => atan2(sin(a), cos(a));
 // Arms take up how the hips sway from one foot to the other and back, so what
 // they push rolls evenly: seconds from now, and their share.
 const EVEN = [[-.55, .05], [-.37, .12], [-.18, .2], [0, .26], [.18, .2], [.37, .12], [.55, .05]];
@@ -76,5 +76,9 @@ export function thingAt(track, seconds, aid = track.person.aid) {
     swivels(aid.wheels).forEach(([name, { r }], j) => { wheels[`${name}_${side}`] = { spin: now(v => v.forks[j][side][0]) / r, steer: now(v => v.forks[j][side][1]) }; });
   }
   if (steered) for (const name of steered.x ? ['steered_left', 'steered_right'] : ['steered']) wheels[name] = { spin: distance / steered.r, steer: now(v => v.steer) };
-  return { position: new Vector3(x, 0, z), quaternion: new Quaternion().setFromAxisAngle(up, -yaw), yaw, pitch: 0, roll: 0, distance, speed: (read(seconds + STEP)(along) - read(seconds - STEP)(along)) / (2 * STEP), wheels };
+  // A case leans towards whoever pulls it, about its wheels.
+  const { tilt = 0 } = track.person, quaternion = new Quaternion().setFromAxisAngle(up, -yaw).multiply(new Quaternion().setFromAxisAngle(across, tilt));
+  const position = new Vector3(x, fixed.r, z).sub(new Vector3(0, fixed.r, fixed.z).applyQuaternion(quaternion));
+  if (!tilt) position.set(x, 0, z);
+  return { position, quaternion, yaw, pitch: -tilt, roll: 0, distance, speed: (read(seconds + STEP)(along) - read(seconds - STEP)(along)) / (2 * STEP), wheels };
 }

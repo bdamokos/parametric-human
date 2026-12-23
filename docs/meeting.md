@@ -35,19 +35,44 @@ Plan once. Then ask for any second in any order, for scrubbing and for offline f
 | `sex` | Most men turn towards the person they pass, most women away. `open: true` or `false` decides it. |
 | `beside` | Index of someone earlier in the list whom they walk or stand next to: a couple, a parent and a child. They may brush sleeves, and nobody goes between them. In a narrow place they go one after the other. |
 
-### With a pram, a case or a wheelchair
+### With a pram, a case, a stick or a wheelchair
 
 ```js
-import { aids } from 'parametric-human/props/aids';
-import { riderOutline, withThings } from 'parametric-human/solvers';
+import { createAid, moveAid } from 'parametric-human/props/aids';
+import { createTrolleyCase, trolleyCase } from 'parametric-human/props/luggage';
+import { createMeetingActor, createRiderActor, describeRider, describeWalker, measureOutline } from 'parametric-human/solvers';
 
-const traveller = { ...person, outline: withThings(person.outline, { boxes: [[[-.2, 0, -.04], [.2, .62, .26]]], trail: .62 }) };
-const rider = { outline: riderOutline(aids.wheelchair), seed: 3, speed: 1.05 };
+const parent = describeWalker(human, measureOutline(human), { pushes: 'pram' });
+const attendant = describeWalker(human, measureOutline(human), { pushes: 'wheelchair', rider: true });
+const traveller = describeWalker(human, measureOutline(human), { pulls: trolleyCase, hand: 'left' });
+const elder = describeWalker(human, measureOutline(human), { uses: 'stick', hand: 'right' });
+const driver = describeRider(human, 'wheelchair');
 ```
 
-`withThings(outline, thing, …)` adds boxes `[[x, y, z], [x, y, z]]` in the frame of the person. A thing with `grips: [x, z]` is held with both hands, like a pram. A thing with `on: 'chest'` turns with the shoulders, like a backpack. A thing with `trail` rolls that far behind the hand. Who pushes or rides doesn't turn aside, so the others make the room.
+| Field | What they do |
+| --- | --- |
+| `pushes` | The name or [record](aids.md) of a pram, a pushchair, a rollator or a wheelchair. Both hands hold it, and the steps stay behind its wheels. `rider: true` leaves room for somebody in it. |
+| `pulls` | A case that rolls behind one `hand` and follows it like a trailer |
+| `uses: 'stick'` | They walk with a stick in `hand`, slower, and spare the other leg |
 
-`createMeetingActor` draws people who walk. For the others, `trackAt(track, seconds)` gives `{ x, z, yaw }`.
+`describeRider` is for people in a chair of their own. In one with handrims they drive it: the hands turn with the wheels, let go and swing back for the next stroke.
+
+Who pushes, leans or rides doesn't turn aside, so the others make the room. The planners treat a person and their thing as one body. Someone who is pushed belongs to it too, so an attendant and a passenger are one person of the plan and two figures.
+
+`createMeetingActor` draws all of them. What they have comes back for `moveAid`:
+
+```js
+const chair = createAid(plan.people[0].person.aid), draw = createMeetingActor(human, plan.people[0]);
+const passenger = createRiderActor(friend, plan.people[0]);  // sits in what person 0 pushes
+
+const { thing, aids } = draw(seconds);
+passenger(seconds);
+if (thing) moveAid(chair, thing);                           // aids.left or aids.right for a stick
+```
+
+`thingAt(track, seconds)` gives the same without a figure: position, turn, and how far each wheel has rolled and each caster has swung.
+
+For anything else, `withThings(outline, thing, …)` adds boxes `[[x, y, z], [x, y, z]]` in the frame of the person. A thing with `grips: [x, z]` is held with both hands. A thing with `on: 'chest'` turns with the shoulders, like a backpack. A thing with `trail` rolls that far behind the hand.
 
 ## Queues
 

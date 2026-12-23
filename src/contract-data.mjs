@@ -923,6 +923,7 @@ export default {
       "crowdLevels",
       "createCrowd",
       "followTrack",
+      "personClips",
       "packPeople",
       "standClip",
       "unpackPeople",
@@ -948,6 +949,11 @@ export default {
       "aids",
       "readAid",
       "createAid",
+      "moveAid"
+    ],
+    "./props/luggage": [
+      "createTrolleyCase",
+      "trolleyCase",
       "moveAid"
     ],
     "./props/holds": [

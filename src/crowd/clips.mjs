@@ -8,7 +8,7 @@ import { createIdleLife } from '../solvers/idle-life.mjs';
 
 // Loose cloth and hair remember where they were. Run up to each requested
 // moment from `before` seconds earlier, unless it follows the last one.
-function flowing(human, pose, before, rate = 60) {
+export function flowing(human, pose, before, rate = 60) {
   const cloth = createGarmentMotion(human), hair = createHairPhysics(human);
   let last = NaN;
   const advance = (t, dt) => {

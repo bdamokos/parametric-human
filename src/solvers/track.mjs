@@ -20,9 +20,9 @@ export function planOnward(track, start, options) {
     startYaw: plan.targetYaw, leftFoot: feet.left, rightFoot: feet.right, stanceWidth: person.stanceWidth, stepWidth: person.stepWidth, ...burden(person), ...options }) };
 }
 
-// Hands that push or lean on a stick don't swing, and the feet stay behind the wheels.
-export function burden({ outline, maxStep, support }, load) {
-  return { ...(outline.grips || support) && { armSwing: !outline.grips && { left: support.hand !== 'left', right: support.hand !== 'right' } }, ...(load || maxStep) && { load: maxStep ? s => ({ maxStep, ...load?.(s) }) : load } };
+// Hands that push, pull or lean on a stick don't swing, and the feet stay behind the wheels.
+export function burden({ outline, maxStep, support, hand = support?.hand }, load) {
+  return { ...(outline.grips || hand) && { armSwing: !outline.grips && { left: hand !== 'left', right: hand !== 'right' } }, ...(load || maxStep) && { load: maxStep ? s => ({ maxStep, ...load?.(s) }) : load } };
 }
 
 export function walkAt({ walks }, t) {

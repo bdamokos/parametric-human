@@ -100,9 +100,9 @@ export function withThings(outline, ...things) {
  * Somebody who rides: a wheelchair, a power chair or a scooter by the boxes of
  * its `solid`, with the person in it up to `height`.
  */
-export function riderOutline({ solid = [], size, contacts: { seat = [0, .5, 0], feet } = {} }, { height = 1.32, elbows = .04 } = {}) {
+export function riderOutline({ solid = [], size, contacts: { seat = [0, .5, 0], feet } = {} }, { height = 1.5, elbows = .04 } = {}) {
   const wide = size[0] / 2, toe = feet ? feet.left[2] + .14 : seat[2] + .5;
-  const boxes = [...solid, [[-wide - elbows, seat[1], seat[2] - .12], [wide + elbows, seat[1] + .4, seat[2] + .22]], [[-.2, seat[1], seat[2] - .3], [.2, height, seat[2] + .2]], [[-.22, 0, seat[2] + .1], [.22, seat[1] + .15, toe]]];
+  const boxes = [...solid, [[-wide - elbows, seat[1], seat[2] - .12], [wide + elbows, seat[1] + .5, seat[2] + .22]], [[-.23, seat[1], seat[2] - .36], [.23, height, seat[2] + .2]], [[-.22, 0, seat[2] + .1], [.22, seat[1] + .25, toe]]];
   return { rides: true, head: { high: height }, things: [{ boxes, on: 'hips', bars: boxes.flatMap(lay) }] };
 }
 
@@ -111,8 +111,11 @@ export function riderOutline({ solid = [], size, contacts: { seat = [0, .5, 0], 
  * stay `ahead` metres behind its middle. With `rider`, somebody sits in it.
  */
 export function pushedThing(aid, ahead, { rider = false } = {}) {
-  const { size: [w, h, d], handles } = aid, body = handles.type === 'bar' ? [[[-.42 * w, .45 * h, handles.z + .12], [.42 * w, h, .5 * d]]] : [];
-  const boxes = rider ? riderOutline(aid).things[0].boxes : [...aid.solid, ...body];
+  const { size: [w, h, d], handles, wheels: { fixed, casters = fixed } } = aid, wide = Math.max(fixed.x, casters.x) + .035;
+  // Nobody steps between the wheels.
+  const under = [[-wide, 0, Math.min(fixed.z - fixed.r, casters.z - casters.r)], [wide, .5 * h, Math.max(fixed.z + fixed.r, casters.z + casters.r)]];
+  const body = [[-.44 * w, .45 * h, handles.z + (handles.type === 'bar' ? .12 : 0)], [.44 * w, h + .06, .5 * d]];
+  const boxes = rider ? riderOutline(aid).things[0].boxes : [under, body];
   return { boxes: boxes.map(box => box.map(([x, y, z]) => [x, y, z + ahead])), grips: [handles.x + .02, handles.z + ahead - .06] };
 }
 

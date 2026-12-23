@@ -1,5 +1,5 @@
 export { bakePerson, closeLevel, crowdLevels } from './bake.mjs';
 export { standClip, walkClip } from './clips.mjs';
 export { createCrowd } from './crowd.mjs';
-export { followTrack } from './follow.mjs';
+export { followTrack, personClips } from './follow.mjs';
 export { packPeople, unpackPeople } from './pack.mjs';

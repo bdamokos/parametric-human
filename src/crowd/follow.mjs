@@ -1,9 +1,13 @@
 // Members of a crowd who walk the plans of queues and corridors, at the same
 // places and in the same step as full figures would.
-import { sampleAt, timeInto, walkAt } from '../solvers/track.mjs';
+import { createHelperDriver } from '../helpers.mjs';
+import { createRiderActor } from '../solvers/meeting-aids.mjs';
+import { createMeetingActor } from '../solvers/meeting-pose.mjs';
+import { append, createTrack, planOnward, sampleAt, timeInto, walkAt } from '../solvers/track.mjs';
+import { flowing } from './clips.mjs';
 
 const { cos, floor, hypot, max, min, sin } = Math;
-const TICK = .05;
+const TICK = .05, HIPS = .09;
 
 // Every walk once, in a table: place, way faced, strides since the first
 // landing of `lead`, metres walked, and length of the strides.
@@ -61,15 +65,36 @@ function partsOf(person) {
 }
 
 /**
+ * The clips of a `person` of a plan for `bakePerson`: { walk, stand }, with what
+ * they push, pull, lean on or ride. `move` gets the state that an actor returns,
+ * for `moveAid`. With `sits`, the figure is the one in what the person pushes.
+ */
+export function personClips(human, person, { move = () => {}, sits = false } = {}) {
+  const track = createTrack(person, { x: 0, z: 0 }), helpers = createHelperDriver(human), begin = 6;
+  append(track, planOnward(track, begin, { targetPos: { x: 0, z: 14 }, variability: 0 }));
+  const draw = (sits ? createRiderActor : createMeetingActor)(human, track), { plan } = track.walks[1];
+  // One loop from the middle: two steps of the same foot, a stroke, or a while.
+  const lands = plan.steps?.filter(({ side }) => side === plan.steps[0].side).map(({ land }) => begin + land) ?? draw.beats ?? [0, 2, 4].map(t => begin + plan.duration / 2 + t), i = Math.floor(lands.length / 2);
+  const clip = (duration, frames, start, before) => () => {
+    const motion = flowing(human, t => { move(draw(t)); helpers(); }, before, before < 1 ? 30 : 60);
+    return { duration, frames, pose: (_, t) => motion.pose(_, start + t), dispose: motion.dispose };
+  };
+  return { walk: clip(lands[i + 1] - lands[i], 24, lands[i], 1), stand: clip(4, 32, 1, .5) };
+}
+
+/**
  * Let a crowd `member` walk the `track` of a plan. Call the returned function
  * with the seconds before `crowd.update`; any second gives the same picture.
  * `walk` and `stand` name the clips of the member, and `lead` is the foot that
- * lands where the walking clip begins.
+ * lands where the walking clip begins. With `sits`, the member is the one in
+ * what the person of the track pushes.
  */
-export function followTrack(member, track, { walk = 'walk', stand = 'stand', lead = 'right' } = {}) {
+export function followTrack(member, track, { walk = 'walk', stand = 'stand', lead = 'right', sits = false } = {}) {
   const { clips, joints } = member.person, go = clips[walk], rest = clips[stand];
   if (!go) throw RangeError(`This member has no clip "${walk}"`);
   const n = 12 * joints.length, pose = new Float32Array(n), turned = partsOf(member.person), offset = (track.person.seed ?? 0) * .37;
+  // A member is centred on the hips, which are behind the middle of a seat.
+  const { ahead = 0, outline } = track.person, on = (sits ? ahead : 0) - (sits || outline.rides ? HIPS : 0);
   // Two frames of a clip, added with a weight.
   const add = ({ data, frames }, turns, weight) => {
     const f = (turns - floor(turns)) * frames, a = floor(f) % frames, k = f - floor(f);
@@ -89,8 +114,8 @@ export function followTrack(member, track, { walk = 'walk', stand = 'stand', lea
     if (!member.visible) return;
     const walk = walkAt(track, seconds), { start, plan, twist, look } = walk, time = max(0, min(plan.duration, timeInto(walk, seconds)));
     const { table, count } = courseOf(plan, lead, go.speed * go.duration || 1), at = min(count - 1.001, time / TICK), i = 6 * floor(at), k = at - floor(at), of = c => table[i + c] + k * ((table[i + 6 + c] ?? table[i + c]) - table[i + c]);
-    member.position.x = of(0);
-    member.position.z = of(1);
+    member.position.x = of(0) - on * sin(of(2));
+    member.position.z = of(1) + on * cos(of(2));
     // Short steps are a share of the long ones, down to standing.
     const share = rest ? min(1, of(5)) : 1;
     pose.fill(0);
