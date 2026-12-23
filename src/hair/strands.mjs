@@ -165,11 +165,13 @@ function cardStrands(mesh, { spacing, density, seed }) {
       half.push(b.clone().sub(a).multiplyScalar(.5 * flip));
       // How far the middle of the card stands over the line between its edges.
       left.push(a.clone().lerp(b, .5).sub(centre));
-      if (r) runs.push(length += v.fromBufferAttribute(position, i).distanceTo(w.fromBufferAttribute(position, i - across)));
-      if (r > 1) {
-        const u = axis.fromBufferAttribute(position, i - 2 * across);
-        bend += v.sub(w).angleTo(w.sub(u));
-      }
+      if (!r) continue;
+      // A row can turn, and one side of the card then goes further.
+      let run = 0, turn = 0;
+      for (let j = last; j >= 0; j -= last) run = max(run, v.fromBufferAttribute(position, i + j).distanceTo(w.fromBufferAttribute(position, i + j - across)));
+      if (r > 1) bend += turn = v.sub(w).angleTo(w.sub(axis.fromBufferAttribute(position, i - 2 * across)));
+      // The course is an arc over the straight line between two rows.
+      runs.push(length += run * (1 + turn * turn / 24));
     }
     for (let r = 0; r < rows; r++) {
       axis.subVectors(mid[min(r + 1, rows - 1)], mid[max(r - 1, 0)]);
@@ -189,9 +191,9 @@ function cardStrands(mesh, { spacing, density, seed }) {
       facing.transformDirection(mesh.matrixWorld);
       if (facing.dot(outward[floor(rows / 2)]) < 0) for (const n of outward) n.negate();
     }
-    // A smooth course through the rows.
-    const along = (list, t, target) => {
-      const s = reached(down, t) * (rows - 1), k = min(rows - 2, floor(s)), f = s - k, g = f * f, h = g * f;
+    // A smooth course through the rows, `at` from 0 at the first to 1 at the last.
+    const along = (list, at, target) => {
+      const s = clamp(at, 0, 1) * (rows - 1), k = min(rows - 2, floor(s)), f = s - k, g = f * f, h = g * f;
       const i = max(k - 1, 0), j = min(k + 2, rows - 1), span = down[k + 1] - down[k];
       const from = (h - 2 * g + f) * span / (down[k + 1] - down[i]), to = (h - g) * span / (down[j] - down[k]);
       return target.set(0, 0, 0).addScaledVector(list[i], -from).addScaledVector(list[k], 2 * h - 3 * g + 1 - to)
@@ -210,16 +212,16 @@ function cardStrands(mesh, { spacing, density, seed }) {
     const wide = widths[floor(rows / 2)] || 1e-6, widest = max(...widths);
     for (const strand of bundle(hair.kind, lane)) {
       if (density < 1 && random() > density) continue;
-      const span = strand.end - strand.start, first = share(course, strand.start), run = share(course, strand.end) - first;
+      const span = strand.end - strand.start, from = reached(down, strand.start), to = reached(down, strand.end), first = share(course, from), run = share(course, to) - first;
       // A hair weaves about the course of its card, so it is a little longer.
-      const steps = max(3, ceil(max(1.6 * (share(runs, reached(down, strand.end)) - share(runs, reached(down, strand.start)) + weave(strand) * widest) / spacing, span * bend / .3, turned * coil * span)));
+      const steps = max(3, ceil(max(1.6 * (share(runs, to) - share(runs, from) + weave(strand) * widest) / spacing, span * bend / .3, turned * coil * span)));
       const thick = min(.00007, widen * clamp(.62 * strand.radius * wide, thinnest, thickest));
       const row = start + min(rows - 1, floor(reached(down, strand.start + .5 * span) * rows)) * across;
       add(strand, steps, thick, row, (f, p) => {
-        const t = reached(course, first + f * run), [x, z] = strand.at(t);
-        along(half, t, b);
+        const at = reached(course, first + f * run), [x, z] = strand.at(share(down, at));
+        along(half, at, b);
         const reach = b.length();
-        along(mid, t, p).addScaledVector(b, x).add(along(left, t, axis).multiplyScalar(x * x)).addScaledVector(along(outward, t, normal), z * reach);
+        along(mid, at, p).addScaledVector(b, x).add(along(left, at, axis).multiplyScalar(x * x)).addScaledVector(along(outward, at, normal), z * reach);
       });
     }
   }
