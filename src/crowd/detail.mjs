@@ -1,7 +1,7 @@
 // Draws a figure with no more triangles than its size on screen can show.
 // Nothing about the figure changes: each mesh borrows a shorter list of
 // triangles over the same vertices for as long as it is being drawn.
-import { BufferAttribute } from 'three';
+import { BufferAttribute, MathUtils } from 'three';
 import { thin } from './thin.mjs';
 
 // How far a surface may move, in metres, and how much of a pixel that may be.
@@ -38,10 +38,10 @@ function shorten(mesh) {
 
 const plain = a => !a.isInterleavedBufferAttribute && !a.normalized;
 function shorter({ geometry: { index, attributes: { position, normal, uv, color, skinIndex, skinWeight }, groups } }) {
-  if (!index || groups.length > 1 || ![position, normal, uv].every(a => !a || plain(a))) return Promise.resolve(null);
+  if (!index || groups.length > 1 || ![position, normal, uv].every(a => !a || plain(a)) || color?.isInterleavedBufferAttribute) return Promise.resolve(null);
   return shorten({
     position: position.array, normal: normal?.array, uv: uv?.array, joints: skinIndex?.array, weights: skinWeight?.array, index: index.array,
-    color: color && Float32Array.from({ length: color.count * color.itemSize }, (_, i) => color.getComponent(Math.floor(i / color.itemSize), i % color.itemSize)),
+    color: color && (color.normalized ? Float32Array.from(color.array, v => MathUtils.denormalize(v, color.array)) : color.array),
   }).then(lists => lists?.map(list => new BufferAttribute(list, 1)) ?? null);
 }
 
