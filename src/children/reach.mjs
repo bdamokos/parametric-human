@@ -81,10 +81,11 @@ export function pressButton(figure, { target, normal, side, lean = true, pose = 
   }
 }
 
-// The middle of a closed hand: a rod held in it passes through this point.
-function grip(skeleton, s) {
-  const [a, b, c] = [1, 2, 3].map(i => at(skeleton.getBoneByName('middle_0' + i + '_' + s)));
-  return a.add(b).add(c).divideScalar(3);
+// Where a rod lies along a hand that is closed round it: 8 mm nearer the wrist
+// than the knuckle of the middle finger, as planWrap lays it.
+function grip(skeleton, s, size) {
+  const wrist = at(skeleton.getBoneByName('hand_' + s)), knuckle = at(skeleton.getBoneByName('middle_01_' + s));
+  return knuckle.addScaledVector(wrist.sub(knuckle).normalize(), .008 * size);
 }
 
 // Stand, sit and reach as in the survey, and compare. The survey's grips are
@@ -116,7 +117,7 @@ export function measureChild(figure) {
       grasp: { type: 'cylinder', radius: rod } }, { spine: false });
     helpers();
     root.updateMatrixWorld(true);
-    measured[name] = read(grip(skeleton, 'r'), moved.z - shoulder.z) + rod;
+    measured[name] = read(grip(skeleton, 'r', size), moved.z - shoulder.z) + rod;
   }
   figure.setPose({ seat: true, surfaceY: 0, joints: { hip_l: { raise: 90 }, hip_r: { raise: 90 }, knee_l: { flex: 90 }, knee_r: { flex: 90 } } });
   measured.sittingHeight = top();
