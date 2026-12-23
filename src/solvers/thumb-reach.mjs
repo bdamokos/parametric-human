@@ -30,8 +30,8 @@ function eliminate(rows, n) {
 }
 
 // `target` and `normal` are in world space, the normal pointing out of the
-// surface under the pad. `support(normal)` returns the lowest skin point of the
-// last joint along the normal. Returns where the pad ends up.
+// surface under the pad. `support(normal, rise)` returns the lowest skin point of
+// the last joint along the normal, less `rise(point)`. Returns where the pad ends up.
 export function reachThumb(model, { target, normal, home, support }) {
   const { hand } = model,
     chain = model.digits.thumb;
@@ -48,11 +48,14 @@ export function reachThumb(model, { target, normal, home, support }) {
     syncHelpers(chain);
     chain[0].bone.updateMatrixWorld(true);
   };
-  // The skin a little way up from the tip, found again as the joint bends.
+  // The skin a little way up from the tip, found again as the joint bends
+  // and partly by the way it really lies. A pad
+  // is flat across, so its middle goes before a point as low on one side.
+  const across = new Vector3(), aside = point => -25 * tip.bone.worldToLocal(across.copy(point)).x ** 2;
   const dip = new Vector3();
   const findPatch = () =>
     tip.bone.worldToLocal(
-      support(dip.set(0, -Math.sin(DIP), -Math.cos(DIP)).transformDirection(tip.bone.matrixWorld))
+      support(dip.set(0, -Math.sin(DIP), -Math.cos(DIP)).transformDirection(tip.bone.matrixWorld).addScaledVector(normal, .5).normalize(), aside)
     );
   place();
   let patch = findPatch();
