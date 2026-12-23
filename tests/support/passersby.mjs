@@ -19,7 +19,7 @@ const man = {
   },
 };
 const pair = (a, b) => [[a, b], [[-b[0], a[1], a[2]], [-a[0], b[1], b[2]]]];
-const chair = { size: [.63, .96, 1.02], contacts: { seat: [0, .49, 0], feet: { left: [.089, .09, .424] } }, solid: [...pair([.235, 0, -.48], [.315, .61, .13]), [[-.2, .1, -.1], [.2, .47, .2]]] };
+const chair = { size: [.63, .96, 1.02], rims: { x: .3045, r: .2595 }, contacts: { seat: [0, .49, 0], feet: { left: [.089, .09, .424] } }, solid: [...pair([.235, 0, -.48], [.315, .61, .13]), [[-.2, .1, -.1], [.2, .47, .2]]] };
 
 export const passersby = {
   woman, man,

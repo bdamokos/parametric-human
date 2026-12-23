@@ -5,8 +5,9 @@ import test, { after } from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { closestPair, createMeetingActor, describeWalker, measureOutline, outlineGap, planPassing, planQueue, trackAt } from 'parametric-human/solvers';
-import { placeOutline } from '../src/solvers/outline.mjs';
+import { createAid, moveAid } from 'parametric-human/props/aids';
+import { closestPair, createMeetingActor, describeRider, describeWalker, measureOutline, outlineGap, planPassing, planQueue, trackAt } from 'parametric-human/solvers';
+import { placeBars, placeOutline } from '../src/solvers/outline.mjs';
 import { outlineAt, TICK } from '../src/solvers/track.mjs';
 import { crossingTest } from './support/clearance.mjs';
 
@@ -78,4 +79,54 @@ test('sixty people in a queue and sixty in a corridor never touch', options, asy
       assert.ok(!crossingTest(pair[0].lod[0])(pair[1].lod[0]), `${i} and ${j} of the ${name} cross at ${(k * TICK).toFixed(1)} s`);
     }
   }
+});
+
+test('prams, wheelchairs and sticks touch nobody, and stay inside the outline of who has them', options, async () => {
+  const humans = await figures(4), point = new Vector3();
+  for (const human of humans) human.setPose({ surfaceY: 0, root: { x: 0, z: 0, yaw: 0 } });
+  const walker = (i, person) => describeWalker(humans[i], measureOutline(humans[i]), person);
+  const people = [walker(0, { pushes: 'pram' }), describeRider(humans[1], 'wheelchair'), walker(2, { uses: 'stick' }), walker(3)].map((person, seed) => ({ ...person, seed: 20 + seed }));
+  const things = people.map(({ aid, support }) => aid ? createAid(aid) : support && createAid(support.aid, { side: support.hand }));
+  const meshes = i => {
+    const list = [...humans[i].lod[0]];
+    things[i]?.traverse(o => {
+      if (!o.isMesh) return;
+      if (!o.geometry.index) o.geometry.setIndex([...Array(o.geometry.attributes.position.count).keys()]);
+      list.push(o);
+    });
+    return list;
+  };
+  const plans = {
+    corridor: planPassing({ people: people.map((person, i) => ({ ...person, from: i % 2 ? 'start' : 'end', enter: i })), path: [{ x: 0, z: 0 }, { x: 0, z: 10 }], width: 1.8, duration: 20 }),
+    queue: planQueue({ people: people.toReversed(), path: [{ x: 0, z: 0 }, { x: 0, z: -8 }], exit: [{ x: -1.4, z: .2 }, { x: -6, z: -1 }], service: 4, duration: 30 }),
+  };
+  for (const [name, plan] of Object.entries(plans)) {
+    const who = plan.people.map(({ person }) => person.seed - 20), actors = plan.people.map((track, n) => createMeetingActor(humans[who[n]], track, { people: plan.people }));
+    const put = (n, other, t) => {
+      const i = who[n], { thing, aids } = actors[n](t);
+      if (things[i]) moveAid(things[i], thing ?? aids.left ?? aids.right);
+      humans[i].root.updateMatrixWorld(true);
+      things[i]?.updateMatrixWorld(true);
+      // Elbows that push the rims come in only for somebody close by.
+      const place = track => placeOutline(track.person.outline, trackAt(track, t)), { person: { outline: { elbows = [] } } } = plan.people[n], { x, z, yaw } = trackAt(plan.people[n], t), wide = placeBars(elbows, x, z, yaw);
+      const parts = place(plan.people[n]).concat(outlineGap(wide, place(plan.people[other])) > .05 ? wide : []);
+      for (const mesh of meshes(i)) for (let k = 0; k < mesh.geometry.attributes.position.count; k += 11) {
+        mesh.localToWorld(mesh.getVertexPosition(k, point));
+        const out = parts.reduce((least, [x, z, u, w, r]) => {
+          const a = u - x, b = w - z, along = a * a + b * b, s = along ? Math.min(1, Math.max(0, ((point.x - x) * a + (point.z - z) * b) / along)) : 0;
+          return Math.min(least, Math.hypot(point.x - x - s * a, point.z - z - s * b) - r);
+        }, Infinity);
+        assert.ok(out < .06, `${mesh.name || mesh.material.name} of ${i} is ${(100 * out).toFixed(1)} cm outside the outline in the ${name} at ${t.toFixed(1)} s`);
+      }
+    };
+    for (let i = 0; i < 4; i++) for (let j = 0; j < i; j++) {
+      const { gap, time } = closestPair({ ...plan, people: [plan.people[i], plan.people[j]] });
+      if (gap > .4) continue;
+      assert.ok(gap > 0, `${who[i]} and ${who[j]} touch in the ${name} at ${time} s`);
+      put(i, j, time);
+      put(j, i, time);
+      assert.ok(!crossingTest(meshes(who[i]))(meshes(who[j])), `${who[i]} and ${who[j]} cross in the ${name} at ${time} s`);
+    }
+  }
+  things.forEach(thing => thing?.userData.dispose());
 });

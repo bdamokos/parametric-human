@@ -55,7 +55,7 @@ const driver = describeRider(human, 'wheelchair');
 | `pulls` | A case that rolls behind one `hand` and follows it like a trailer |
 | `uses: 'stick'` | They walk with a stick in `hand`, slower, and spare the other leg |
 
-`describeRider` is for people in a chair of their own. In one with handrims they drive it: the hands turn with the wheels, let go and swing back for the next stroke.
+`describeRider` is for people in a chair of their own. In one with handrims they drive it: the hands turn with the wheels, let go and swing back for the next stroke. Where somebody passes close by, they roll on with their hands in the lap, so that their elbows need no room. Pass `people` to the actor for that, as above.
 
 Who pushes, leans or rides doesn't turn aside, so the others make the room. The planners treat a person and their thing as one body. Someone who is pushed belongs to it too, so an attendant and a passenger are one person of the plan and two figures.
 
@@ -118,6 +118,18 @@ function draw(seconds) {
 ```
 
 Give everybody in the plan the outline of the double they wear.
+
+Someone with a pram, a case or a chair needs clips of their own, which `personClips` makes from their entry in the plan. The thing is baked into the double:
+
+```js
+const pram = createAid(parent.aid);
+const double = bakePerson(human, {
+  clips: personClips(human, parent, { move: ({ thing }) => moveAid(pram, thing) }),
+  things: [pram],
+});
+```
+
+A passenger is a double too. Make their clips and their `followTrack` with `sits: true`, from the entry of whoever pushes them.
 
 ## Steer people yourself
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { personClips } from 'parametric-human/crowd';
 import { trolleyCase } from 'parametric-human/props/luggage';
 import { closestPair, createMeetingActor, createRiderActor, describeRider, describeWalker, measureOutline, planPassing, planQueue, thingAt } from 'parametric-human/solvers';
 import { lowChair, syntheticHuman } from './support/synthetic.mjs';
@@ -17,11 +18,12 @@ const sides = [['left', 1], ['right', -1]];
 
 const plan = planPassing({ people: [walker({ pushes: 'pram', seed: 3 }), describeRider(human, lowChair, { from: 'end', enter: .3, seed: 4 }), walker({ pushes: 'wheelchair', rider: true, enter: 3, seed: 5 }), walker({ pulls: trolleyCase, from: 'end', enter: 4, seed: 6 })],
   path: [{ x: 0, z: 0 }, { x: 0, z: 6 }], width: 1.8, duration: 12 }), [pram, driver, pair, traveller] = plan.people;
+const line = planQueue({ people: [walker({ seed: 1 }), walker({ uses: 'stick', hand: 'left', seed: 2 }), describeRider(human, lowChair, { seed: 3 })], path: [{ x: 0, z: 0 }, { x: 0, z: -4 }], exit: [{ x: -1.2, z: .2 }, { x: -4, z: -2 }], service: 3, duration: 14 });
 
 test('what people ride and push rolls on its wheels, at any second in any order', () => {
   assert.ok(closestPair(plan).gap > .02);
-  for (const track of plan.people) {
-    const { wheels: { fixed } } = track.person.aid, times = Array.from({ length: Math.floor((Math.min(track.until, 11) - track.from) * HZ) }, (_, i) => track.from + i / HZ);
+  for (const track of [...plan.people, line.people[2]]) {
+    const { wheels: { fixed } } = track.person.aid, from = Math.max(0, track.from), times = Array.from({ length: Math.floor((Math.min(track.until, 14) - from) * HZ) }, (_, i) => from + i / HZ);
     const kept = times.map(t => thingAt(track, t));
     for (const i of [90, 7, 41]) assert.deepEqual(thingAt(track, times[i]), kept[i]);
     const hub = ({ position, quaternion }, k) => new Vector3(k * fixed.x, fixed.r, fixed.z).applyQuaternion(quaternion).add(position);
@@ -75,7 +77,6 @@ test('someone who is pushed sits in the chair, and a stick stands still while th
   });
   assert.ok(at.every(p => p.distanceTo(at[0]) < .05 && p.y > .4 && Math.abs(p.x) < .05), 'they stay on the seat');
 
-  const line = planQueue({ people: [walker({ seed: 1 }), walker({ uses: 'stick', hand: 'left', seed: 2 })], path: [{ x: 0, z: 0 }, { x: 0, z: -4 }], exit: [{ x: -1.2, z: .2 }, { x: -4, z: -2 }], service: 3, duration: 14 });
   const draw = createMeetingActor(human, line.people[1]);
   let last, first;
   for (let t = 0; t < 12; t += 1 / HZ) {
@@ -86,4 +87,18 @@ test('someone who is pushed sits in the chair, and a stick stands still while th
     last = { planted: left.planted, position: left.position.clone(), hand };
   }
   assert.ok(last.position.distanceTo(first) > .3, 'it comes along to the counter');
+});
+
+test('the clip of someone with a pram or in a chair closes, thing and all', () => {
+  for (const person of [walker({ pushes: 'pram' }), describeRider(human, lowChair)]) {
+    let thing;
+    const clip = personClips(human, person, { move: state => { thing = state.thing; } }).walk(), look = t => {
+      clip.pose(human, t);
+      const hips = human.bones.pelvis.getWorldPosition(new Vector3());
+      return ['hand_l', 'hand_r', 'foot_l', 'foot_r', 'head'].map(name => human.bones[name].getWorldPosition(new Vector3()).sub(hips)).concat(thing.position.clone().sub(hips));
+    };
+    const first = look(0), last = look(clip.duration);
+    first.forEach((p, i) => assert.ok(p.distanceTo(last[i]) < .03, `${i} is ${p.distanceTo(last[i]).toFixed(3)} m off after one round`));
+    clip.dispose();
+  }
 });

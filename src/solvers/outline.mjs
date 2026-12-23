@@ -96,14 +96,19 @@ export function withThings(outline, ...things) {
   return { ...outline, ...grips && { grips }, things: [...outline.things ?? [], ...things.map(({ boxes, on = 'hips', trail, hitch = [-.28, -.1] }) => ({ boxes, on, trail, hitch, bars: boxes.flatMap(lay) }))] };
 }
 
+// How far the elbows of somebody who pushes the rims stick out over the wheels.
+const PUSHING = .115;
+
 /**
  * Somebody who rides: a wheelchair, a power chair or a scooter by the boxes of
  * its `solid`, with the person in it up to `height`.
  */
-export function riderOutline({ solid = [], size, contacts: { seat = [0, .5, 0], feet } = {} }, { height = 1.5, elbows = .04 } = {}) {
+export function riderOutline({ solid = [], size, rims, contacts: { seat = [0, .5, 0], feet } = {} }, { height = 1.5, elbows = rims ? .015 : .04 } = {}) {
   const wide = size[0] / 2, toe = feet ? feet.left[2] + .14 : seat[2] + .5;
   const boxes = [...solid, [[-wide - elbows, seat[1], seat[2] - .12], [wide + elbows, seat[1] + .5, seat[2] + .22]], [[-.23, seat[1], seat[2] - .36], [.23, height, seat[2] + .2]], [[-.22, 0, seat[2] + .1], [.22, seat[1] + .25, toe]]];
-  return { rides: true, head: { high: height }, things: [{ boxes, on: 'hips', bars: boxes.flatMap(lay) }] };
+  // Arms that push the rims stick out further. They come in where it is tight.
+  const reach = rims && { elbows: lay([[-wide - PUSHING, seat[1], -.3], [wide + PUSHING, seat[1] + .5, .14]]) };
+  return { rides: true, head: { high: height }, ...reach, things: [{ boxes, on: 'hips', bars: boxes.flatMap(lay) }] };
 }
 
 /**
@@ -113,8 +118,8 @@ export function riderOutline({ solid = [], size, contacts: { seat = [0, .5, 0], 
 export function pushedThing(aid, ahead, { rider = false } = {}) {
   const { size: [w, h, d], handles, wheels: { fixed, casters = fixed } } = aid, wide = Math.max(fixed.x, casters.x) + .035;
   // Nobody steps between the wheels.
-  const under = [[-wide, 0, Math.min(fixed.z - fixed.r, casters.z - casters.r)], [wide, .5 * h, Math.max(fixed.z + fixed.r, casters.z + casters.r)]];
-  const body = [[-.44 * w, .45 * h, handles.z + (handles.type === 'bar' ? .12 : 0)], [.44 * w, h + .06, .5 * d]];
+  const under = [[-wide, 0, Math.min(fixed.z - fixed.r, casters.z - casters.r)], [wide, .5 * h, Math.max(fixed.z + fixed.r, casters.z + casters.r, .5 * d)]];
+  const body = [[-.44 * w, .45 * h, handles.z], [.44 * w, h + .06, .5 * d]];
   const boxes = rider ? riderOutline(aid).things[0].boxes : [under, body];
   return { boxes: boxes.map(box => box.map(([x, y, z]) => [x, y, z + ahead])), grips: [handles.x + .02, handles.z + ahead - .06] };
 }
@@ -167,15 +172,20 @@ function placeBody(o, { x, z, yaw, pelvis = yaw, chest = yaw, head = chest, feet
       const out = at(chest, s * (arm.x + ELBOW), arm.z + arm.back + .04 + shoulders);
       parts.push([...at(chest, s * arm.x, arm.z + shoulders), ...out, arm.r, arm.low, arm.high], [...out, ...at(yaw, s * o.grips[0], o.grips[1]), forearm.r, forearm.low, arm.low + .1]);
     } else parts.push([...at(chest, s * arm.x, arm.z + shoulders), ...joint, arm.r, arm.low, arm.high]);
-    if (!o.grips) parts.push([...joint, ...at(chest, s * (arm.x + arm.out + forearm.out), hand), forearm.r, forearm.low, arm.low + .1]);
+    if (!o.grips) {
+      // The hips stay behind when the shoulders turn, and the hand in front of
+      // them goes round.
+      const round = .15 * Math.max(0, s * (chest - pelvis) - .05);
+      parts.push([...joint, ...at(chest, s * (arm.x + arm.out + forearm.out + round), hand), forearm.r, forearm.low, arm.low + .1]);
+    }
     // The knee of a leg bends as it trails and most early in its swing.
-    const hip = at(pelvis, s * leg.x, leg.z), phase = Math.PI * (sole.swing ?? 0), trail = (sole.x - hip[0]) * Math.sin(pelvis) - (sole.z - hip[1]) * Math.cos(pelvis);
-    const give = leg.length * (.06 + .17 * Math.sin(phase) + .1 * Math.sin(2 * phase)) + .6 * Math.max(0, trail - .32);
+    const hip = at(pelvis, s * leg.x, leg.z), swung = sole.swing ?? 0, phase = Math.PI * swung, trail = (sole.x - hip[0]) * Math.sin(pelvis) - (sole.z - hip[1]) * Math.cos(pelvis);
+    const give = leg.length * (.06 * (1 - swung) + .24 * Math.sin(phase) + .08 * Math.sin(2 * phase)) + .6 * (1 - swung) * Math.max(0, trail - .32);
     const knee = at(pelvis, 0, give, [(hip[0] + sole.x) / 2, (hip[1] + sole.z) / 2]);
     // A thigh is slimmer at the knee than at the hip.
     const span = Math.hypot(knee[0] - hip[0], knee[1] - hip[1]), short = Math.max(0, 1 - Math.max(0, leg.r - .08) / (span || 1));
     parts.push([...hip, hip[0] + short * (knee[0] - hip[0]), hip[1] + short * (knee[1] - hip[1]), leg.r, leg.knee - .05, leg.high], [...knee, sole.x, sole.z, leg.shin, leg.low, leg.knee + .05]);
-    parts.push([...at(sole.yaw, 0, foot.heel + foot.r, [sole.x, sole.z]), ...at(sole.yaw, 0, foot.toe - foot.r, [sole.x, sole.z]), foot.r, 0, foot.high]);
+    parts.push([...at(sole.yaw, 0, foot.heel + foot.r, [sole.x, sole.z]), ...at(sole.yaw, 0, foot.toe - foot.r, [sole.x, sole.z]), foot.r, 0, foot.high + .08]);
   }
   return parts;
 }

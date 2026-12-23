@@ -7,13 +7,14 @@ import { bendTrunk, holdAlong } from './aided.mjs';
 import { clamp, degree } from './footstep-plan.mjs';
 import { solveHandChain, solveTwoHandTargets } from './hand-ik.mjs';
 import { rigFor } from './locomotion-rig.mjs';
-import { pushedThing, riderOutline, withThings } from './outline.mjs';
+import { outlineGap, placeBars, pushedThing, riderOutline, withThings } from './outline.mjs';
 import { leanOver, READY, rimReach, rimTargets } from './propel.mjs';
 import { handleTargets, relaxCollars } from './push.mjs';
 import { measureArms, takeHold } from './push-plan.mjs';
 import { carryRider, evaluateRide, fitRider, planRide } from './ride.mjs';
 import { planStrokes } from './rim-strokes.mjs';
 import { table } from './rolling.mjs';
+import { outlineAt, TICK, trackAt } from './track.mjs';
 import { thingAt } from './track-wheels.mjs';
 import { naturalSpeed } from './walker.mjs';
 
@@ -91,11 +92,35 @@ function motionOf(track, end) {
 // The last second at which anything still moves.
 const ending = track => Math.max(0, ...track.walks.map(({ start, plan, late }) => start === -Infinity ? 0 : start + plan.duration + (late?.(Infinity) ?? 0))) + 60;
 
+// The seconds at which somebody or a wall is too close for elbows that push.
+function glidesOf(track, people, { from, until }) {
+  const { outline } = track.person, close = [];
+  for (let k = Math.ceil(from / TICK); k <= Math.min(until, ending(track) - 60) / TICK; k++) {
+    const { x, z, yaw } = trackAt(track, k * TICK), own = placeBars(outline.elbows, x, z, yaw);
+    if (track.meets?.some(({ time, most }) => most < .45 && Math.abs(time - k * TICK) < .8) || people.some(other => {
+      const at = other !== track && outlineAt(other, k);
+      return at && Math.hypot(at.x - x, at.z - z) < 2.2 && outlineGap(own, at, .1) < .05;
+    })) close.push(k * TICK);
+  }
+  // Hands that come out for a moment only stay in.
+  return close.reduce((list, t) => {
+    if (t - list.at(-1)?.[1] < 1.5) list.at(-1)[1] = t + .75;
+    else list.push([t - .75, t + .75]);
+    return list;
+  }, []);
+}
+
+// Between two targets for a hand, over the wheel and the armrest.
+const reachOver = (a, b, w) => ({ position: a.position.clone().lerp(b.position, w).add(new Vector3(0, .1 * Math.sin(Math.PI * w) ** 2, 0)), palmNormal: a.palmNormal.clone().lerp(b.palmNormal, w).normalize(),
+  fingerDir: a.fingerDir.clone().lerp(b.fingerDir, w).normalize(), elbowPole: a.elbowPole.clone().lerp(b.elbowPole, w), grasp: w < .5 ? a.grasp : b.grasp });
+
 /**
  * Draw `human` as somebody who sits in what the person of `track` rides or
- * pushes. In a chair of their own with handrims, they drive it.
+ * pushes. In a chair of their own with handrims, they drive it. Where one of
+ * `people`, all tracks of the plan, comes close, they roll on with their hands
+ * in the lap.
  */
-export function createRiderActor(human, track, { seed = track.person.seed ?? 0, life, ...ride } = {}) {
+export function createRiderActor(human, track, { seed = track.person.seed ?? 0, life, people = [], ...ride } = {}) {
   const { aid, outline } = track.person, drives = outline.rides && aid.rims, fit = fitRider(human, aid, { ...drives && { hands: 'free', slouch: 1.2 }, ...ride });
   const way = motionOf(track, ending(track));
   if (!drives) {
@@ -107,14 +132,17 @@ export function createRiderActor(human, track, { seed = track.person.seed ?? 0, 
     };
   }
   const arms = measureArms(human.skeleton, rigFor(human.skeleton)), reach = rimReach(human, fit, aid, arms);
-  const strokes = planStrokes({ chair: aid, reach: { ...reach.limits(READY, READY), drop: reach.drop }, from: way.from, until: way.until, spin: t => {
+  const strokes = planStrokes({ chair: aid, reach: { ...reach.limits(READY, READY), drop: reach.drop }, from: way.from, until: way.until, glides: glidesOf(track, people, way), spin: t => {
     const { wheels } = thingAt(track, t);
     return { left: wheels.fixed_left.spin, right: wheels.fixed_right.spin };
   } });
   return Object.assign(t => {
     const thing = thingAt(track, t), { busy, push } = strokes.effort(t), u = clamp(t - way.from, 0, way.duration);
-    const lean = busy * (READY - reach.rest) / degree + 5 * push, yaw = clamp((way.yaw(u + .55) - way.yaw(u)) / degree, -55, 55), pose = leanOver(fit, lean, yaw), state = strokes.sample(t);
-    carryRider(human, fit, life ? life.sample(t, { pose, stance: false }).pose : pose, thing, rimTargets(aid, arms, state));
+    const lean = busy * (READY - reach.rest) / degree + 5 * push, yaw = clamp((way.yaw(u + .55) - way.yaw(u)) / degree, -55, 55), pose = leanOver(fit, lean, yaw), state = strokes.sample(t), away = strokes.lap(t);
+    carryRider(human, fit, life ? life.sample(t, { pose, stance: false }).pose : pose, thing, posed => {
+      const rims = rimTargets(aid, arms, state)(posed);
+      return away ? Object.fromEntries(Object.entries(rims).map(([side, rim]) => [side, reachOver(rim, fit.rests[side].lap, away)])) : rims;
+    });
     return { thing };
   }, { beats: strokes.beats });
 }

@@ -58,7 +58,7 @@ function glance(track, people, t) {
 export function createMeetingActor(human, track, { seed = track.person.seed ?? 0, surfaceY = 0, pose = {}, habit, people = [] } = {}) {
   const idle = createIdleLife({ seed, legs: measureLegs(human.skeleton), seekable: true, ...habit !== undefined && { habit } });
   const { aid, outline, support } = track.person, held = support && supportsOf(human, track);
-  if (outline.rides) return createRiderActor(human, track, { seed, life: idle });
+  if (outline.rides) return createRiderActor(human, track, { seed, life: idle, people });
   const mixer = createChannelMixer({ layers: { walk: { priority: 1 } } });
   for (const { start, plan, late } of track.walks) if (start > -Infinity) {
     // Both feet carry again before the first step.
