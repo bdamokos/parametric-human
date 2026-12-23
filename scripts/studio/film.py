@@ -7,7 +7,9 @@ blender -b --factory-startup --python scripts/studio/film.py -- <folder> [option
   --seconds N            fit the level and the samples to N seconds on this machine
   --samples N, --seed N  parts of one long render. Average the .exr files with
                          film.py -- part-0.exr part-1.exr --out film.png
-  --view NAME            portrait, bust, waist or full, seen from --az and --el degrees
+  --view NAME            portrait, bust, waist or full
+  --az N, --el N         degrees of the camera to the figure's left and up. Default:
+                         20 to the side that turns the figure to the light, and 2
   --place NAME           stand in a real place in its own light: city, courtyard,
                          park, room, dusk, field, or a panorama file (.hdr, .exr).
                          Without it, the studio
@@ -1160,7 +1162,7 @@ def main(argv):
     parser.add_argument('--samples', type=int)
     parser.add_argument('--seed', type=int, default=0)
     parser.add_argument('--view', choices=views, default='portrait')
-    parser.add_argument('--az', type=float, default=20)
+    parser.add_argument('--az', type=float)
     parser.add_argument('--el', type=float, default=2)
     parser.add_argument('--height', type=float)
     parser.add_argument('--target', type=lambda v: [float(x) for x in v.split(',')])
@@ -1188,13 +1190,16 @@ def main(argv):
     # The clock can only be planned when every pixel takes the same samples.
     scene.cycles.use_adaptive_sampling &= not seconds
     scene.cycles.seed = options.seed
-    target, axes, pixel = camera(scene, folder, options.frame, options.view, options.az, options.el, options.size, options.height, options.target)
-    if options.place:
+    place = options.place and photo.visit(options.place, options.turn)
+    # Unless told otherwise, the figure stands turned a little towards the light.
+    az = 20*(place.side if place else 1) if options.az is None else options.az
+    target, axes, pixel = camera(scene, folder, options.frame, options.view, az, options.el, options.size, options.height, options.target)
+    if place:
         info = folder.frame(options.frame)
         eyes = [upright(np.float64([info['joints'][name]]))[0] for name in ('eye_l', 'eye_r') if name in info['joints']]
         near = min(eyes, key=lambda eye: (Vector(eye)-scene.camera.location).length, default=target)
         scene.camera.data.dof.aperture_fstop = lenses[options.view]
-        photo.surround(scene, options.place, Vector(near), info['bounds'][0][1], options.turn)
+        photo.surround(scene, place, Vector(near), info['bounds'][0][1])
     else:
         studio(scene, target, axes, pixel*options.size[1])
     objects = load_figure(folder, options.frame, level, scene.camera)

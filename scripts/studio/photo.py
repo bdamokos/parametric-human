@@ -2,14 +2,15 @@
 
 A place is a panorama of measured light. It lights the figure, fills the
 background and gives the ground its picture, seen from where the camera
-stands. `surround` builds it, `develop` turns the light that a camera caught
-into a picture, with what a lens and film do on the way.
+stands. `visit` finds it, `surround` builds it, `develop` turns the light that
+a camera caught into a picture, with what a lens and film do on the way.
 """
 import math
 from pathlib import Path
 
 import bpy
 import numpy as np
+from mathutils import Vector
 
 # Panoramas that come with Blender, by Greg Zaal of Poly Haven, CC0. `turn` is
 # what lies behind the figure, in degrees from the left edge of the panorama.
@@ -22,7 +23,7 @@ places = {
     'field': dict(file='sunrise.exr', turn=15),
 }
 luma = np.array([.2126, .7152, .0722])
-bright = -.4  # stops from the light meter: keeps a white shirt in the sun
+bright = -.35  # stops from the light meter: keeps a white shirt in the sun
 
 
 class Panorama:
@@ -51,8 +52,11 @@ class Panorama:
         return (self.light*(self.cosine(around, up).clip(0)*self.solid)[..., None]).sum((0, 1))
 
     def meter(self, around):
-        """An incident light meter, per colour: a white dome held out towards the camera."""
-        return (self.light*((1+self.cosine(around))/2*self.solid)[..., None]).sum((0, 1))/2
+        """What a photographer reads for a face that looks this way, per colour:
+        halfway between a white dome held out towards the camera, which knows
+        the sun behind the head, and the light from cheek to cheek, which doesn't."""
+        dome = (self.light*((1+self.cosine(around))/2*self.solid)[..., None]).sum((0, 1))/2
+        return (dome*np.mean([self.falls(around+turn) for turn in (-.9, -.45, 0, .45, .9)], 0))**.5
 
     def behind(self, around, low, high, wide=.16):
         """Brightness of what lies behind the figure, between two angles from the horizon."""
@@ -75,18 +79,27 @@ class Panorama:
         return best[1]
 
 
-def surround(scene, name, focus, ground=0, turn=None):
-    """Put the place `name`, or a panorama file, round the camera of `scene`.
-
-    `focus` is the point to keep sharp and `ground` the height of the ground.
-    A light meter at the figure sets the exposure and the white balance."""
+def visit(name, turn=None):
+    """The panorama of a place by its name or file, with `look`, what the
+    camera has behind the figure, and `side`, where the light comes from: 1 for
+    the left of the picture and -1 for the right."""
     known = places.get(name)
     if not known and not Path(name).is_file():
         raise ValueError('Unknown place '+name+'. Use a panorama file or one of: '+', '.join(places))
-    path = Path(bpy.utils.system_resource('DATAFILES'))/'studiolights'/'world'/known['file'] if known else Path(name).resolve()
-    seen, camera = Panorama(path), scene.camera
+    seen = Panorama(Path(bpy.utils.system_resource('DATAFILES'))/'studiolights'/'world'/known['file'] if known else Path(name).resolve())
     turn = known['turn'] if turn is None and known else turn
-    look = seen.aim() if turn is None else math.radians(turn)
+    seen.look = seen.aim() if turn is None else math.radians(turn)
+    left, right = (seen.falls(seen.look+math.pi+way) @ luma for way in (.9, -.9))
+    seen.side = 1 if left >= right else -1
+    return seen
+
+
+def surround(scene, seen, focus, ground=0):
+    """Put a place from `visit` round the camera of `scene`.
+
+    `focus` is the point to keep sharp and `ground` the height of the ground.
+    A light meter at the figure sets the exposure and the white balance."""
+    look, camera = seen.look, scene.camera
     # Grey comes out as grey, with a trace of the colour of the hour.
     light = seen.meter(look+math.pi)
     level = float(light @ luma)
@@ -110,16 +123,16 @@ def surround(scene, name, focus, ground=0, turn=None):
     link(sky.outputs[0], balance.inputs[0])
     link(balance.outputs[0], nodes['Background'].inputs[0])
     world.cycles.sampling_method, world.cycles.sample_map_resolution = 'MANUAL', 2048
-    floor(scene, seen, eye, ground, spin, white)
+    floor(scene, seen, eye, Vector((focus.x, focus.y, ground)), spin, white)
 
     # As bright as the meter says, whatever exposure the view adds.
     scene.cycles.film_exposure = math.pi/level*2**(bright-scene.view_settings.exposure)
     lens = camera.data.dof
     lens.use_dof, lens.focus_distance = True, ahead.length
-    print('Place', name, 'turn', round(math.degrees(look)), 'light', round(level, 2), 'white', *white.round(2), flush=True)
+    print('Place', seen.image.name, 'turn', round(math.degrees(look)), 'light', round(level, 2), 'white', *white.round(2), flush=True)
 
 
-def floor(scene, seen, eye, ground, spin, white, radius=14):
+def floor(scene, seen, eye, feet, spin, white, radius=14):
     """The ground of the panorama, laid flat, so that the figure shades it."""
     falls = np.maximum(seen.falls(0, math.pi/2)*white, 1e-6)
     material = bpy.data.materials.new('Ground')
@@ -142,11 +155,14 @@ def floor(scene, seen, eye, ground, spin, white, radius=14):
     ray = node('ShaderNodeVectorMath', point, tuple(eye), operation='SUBTRACT')
     shown = node('ShaderNodeTexEnvironment', node('ShaderNodeMapping', ray, None, (0, 0, spin)), image=seen.image)
     shown = node('ShaderNodeVectorMath', shown, tuple(white), operation='MULTIPLY')
-    # A panorama is too coarse for the ground at the feet, so grit goes on top.
+    # A panorama is too coarse for the ground at the feet, so grit goes on top,
+    # until the lens would blur it anyway.
+    near = node('ShaderNodeMapRange', node('ShaderNodeVectorMath', point, tuple(feet), operation='DISTANCE').node.outputs['Value'], 2, 7, 1, 0)
     grit = node('ShaderNodeTexNoise', point)
     grit.node.inputs['Scale'].default_value, grit.node.inputs['Detail'].default_value = 90, 9
     grit.node.inputs['Roughness'].default_value = .75
-    shown = node('ShaderNodeVectorMath', shown, None, None, node('ShaderNodeMapRange', grit, .3, .7, .72, 1.28), operation='SCALE')
+    speck = node('ShaderNodeMath', node('ShaderNodeMapRange', grit, .3, .7, -.28, .28), near, 1, operation='MULTIPLY_ADD')
+    shown = node('ShaderNodeVectorMath', shown, None, None, speck, operation='SCALE')
     # What the light on the figure can't explain, such as a sunlit patch
     # further on, shines by itself.
     colour = node('ShaderNodeVectorMath', shown, tuple(math.pi/falls), operation='MULTIPLY')
@@ -157,12 +173,13 @@ def floor(scene, seen, eye, ground, spin, white, radius=14):
     pins['Emission Strength'].default_value = 1
     pins['Roughness'].default_value, pins['Specular IOR Level'].default_value = .85, .2
     bump = tree.nodes.new('ShaderNodeBump')
-    bump.inputs['Distance'].default_value, bump.inputs['Strength'].default_value = .003, .6
+    bump.inputs['Distance'].default_value = .002
     link(grit, bump.inputs['Height'])
+    link(near, bump.inputs['Strength'])
     link(bump.outputs[0], pins['Normal'])
     ring = np.linspace(0, 2*math.pi, 128, endpoint=False)
     data = bpy.data.meshes.new('Ground')
-    data.from_pydata([(eye.x+radius*math.cos(a), eye.y+radius*math.sin(a), ground) for a in ring], [], [range(128)])
+    data.from_pydata([(eye.x+radius*math.cos(a), eye.y+radius*math.sin(a), feet.z) for a in ring], [], [range(128)])
     data.materials.append(material)
     scene.collection.objects.link(bpy.data.objects.new('Ground', data))
 

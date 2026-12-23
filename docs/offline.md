@@ -41,14 +41,14 @@ Set `PLATE_DEVICE` to `OPTIX`, `ONEAPI`, `HIP` or `METAL` to render on a graphic
 | `--place` | A [real place](#stand-in-a-real-place) instead of the studio |
 | `--turn` | What lies behind the figure, in degrees from the left edge of the panorama |
 | `--grain` | Film grain, 1 by default. 0 leaves out what a lens and film do to a picture |
-| `--az`, `--el` | Degrees to the figure’s left and up |
+| `--az`, `--el` | Degrees of the camera to the figure’s left and up. By default 20 to the side that turns the figure to the light, and 2 |
 | `--height`, `--target` | Height of the picture in metres and the point `x,y,z` it centres on (Y up), for close-ups |
 | `--frame` | Frame of an animation |
 | `--out` | `.png`, or `.exr` for linear light, before lens and film |
 
 ## Stand in a real place
 
-`--place` puts the figure into a panorama of measured light. It lights the figure, fills the background and gives the ground its picture. The camera meters the light on the figure, balances its colour and keeps the eyes in focus with a wide open lens.
+`--place` puts the figure into a panorama of measured light. It lights the figure, fills the background and gives the ground its picture. The camera meters the light on the face, balances its colour and keeps the eyes in focus with a wide open lens.
 
 | Place | Light |
 | --- | --- |
