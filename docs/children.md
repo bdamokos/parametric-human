@@ -46,16 +46,39 @@ Each age has a base of its own, with the head, limbs and trunk of that age. A ba
 
 ## A mixed crowd
 
+`children` in `samplePeople` is the share of children in a group. It is 0 unless you set it.
+
+```js
+import { assembleHuman } from 'parametric-human';
+import { assembleChild, childRecipe } from 'parametric-human/children';
+import { samplePeople } from 'parametric-human/population';
+import { appearanceOf, fitPerson } from 'parametric-human/population/bodies';
+
+const people = samplePeople({ population: 'europe', count: 40, children: .15 }); // or { share: .15, ages: [6, 12] }
+const figures = people.map(person => person.child
+  ? assembleChild(bases[person.child.base], childRecipe(person))
+  : assembleHuman(bases[person.sex], fitPerson(bases[person.sex], person, { recipe: appearanceOf(person) }).recipe));
+```
+
+`bases` holds the loaded bases under their sex or age. The children take the statures and colouring of the population.
+
 `drawChild(random, options)` returns a child as plain data: sex, age, stature, clothes, hair and colouring. `random` is any function that gives numbers from 0 to 1.
 
 ```js
-import { assembleChild, childRecipe, drawChild } from 'parametric-human/children';
+import { drawChild } from 'parametric-human/children';
 
 const person = drawChild(random, { ages: [6, 12], region: 'FRA' });
-const child = assembleChild(bases[person.child.base], childRecipe(person));
 ```
 
 Without `ages` it draws children from 3.5 years up. `region` accepts a stature region or an ISO country code. Statures spread around the mean as widely as in the survey. `parametric-human/children/sample` has the same functions without Three.js, for a worker.
+
+For hundreds of people, [bake](crowd.md) the children like everybody else, with a stride of their age:
+
+```js
+import { bakePerson, standClip, walkClip } from 'parametric-human/crowd';
+
+const double = bakePerson(child, { clips: { walk: figure => walkClip(figure, childGait(person.age)), stand: standClip } });
+```
 
 ## Reach and sightlines
 
