@@ -529,7 +529,7 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
     // A broad root on the exposed nape would read as a square tuft.
     const base = wispy ? .1 : .24;
     card(hair.cards, sweepTo(root, tie, t => lerp(start, 1 - end, t), 9), normal, low ? 7 : studio ? 16 : 12, zone,
-      t => half * lerp(base, 1, smoothstep(t, 0, .16)) * (1 - .5 * smoothstep(t, .5, 1)), t => .3 + lift * sin(PI * t), t => .9 * sin(phase + 5 * t));
+      t => half * lerp(base, 1, smoothstep(t, 0, .16)) * (1 - .92 * smoothstep(t, .5, 1)), t => .3 + lift * sin(PI * t), t => .9 * sin(phase + 5 * t));
     if (low || (cos(angle) < .24 && i % 3)) continue;
     card(hair.cards, sweepTo(root, tie, t => lerp(start - .012, .21, t), 6), normal, studio ? 9 : 6, wispy ? 3 : 2,
       t => half * (.36 + .42 * t), t => .6 + 2 * sin(PI * t), t => 4 * sin(phase + 2.4 * t) * t);
@@ -559,7 +559,7 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
       const edge = parted(turn + .02).sub(parted(turn - .02)).multiply(radii).normalize();
       root.setX(root.x + away * (.007 + .004 * random())).normalize();
       const [curve, rest] = grow(root, away > 0 ? ties[0] : ties[1], .75 + .22 * random(), 1.2, 16, -.2 + .5 * random()), half = (low ? 11 : studio ? 3.6 : 5.6) * (.85 + .3 * random());
-      card(hair.cards, curve, rest, low ? 6 : 13, j % 5 ? 0 : 1, t => half * (1 - .72 * smoothstep(t, .3, 1)), t => .8 * sin(PI * t), t => .7 * sin(phase + 4 * t) * smoothstep(t, 0, .3), edge);
+      card(hair.cards, curve, rest, low ? 6 : 13, j % 5 ? 0 : 1, t => half * (1 - .92 * smoothstep(t, .4, 1)), t => .8 * sin(PI * t), t => .7 * sin(phase + 4 * t) * smoothstep(t, 0, .3), edge);
     }
   }
   for (const [i, root] of roots.entries()) {
@@ -569,12 +569,12 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
     // Each lies in a layer of its own, so that no two cut through one another.
     const [curve, rest] = grow(root, tie, far, 2.6, 18, (i < sheet ? -.3 : .5) + 1.2 * random());
     if (i < sheet) {
-      card(hair.cards, curve, rest, low ? 6 : 13, 0, t => 5.2 * (.12 + .88 * smoothstep(t, 0, .3)) * (1 - .75 * smoothstep(t, .6, 1)), () => 0, t => .8 * sin(phase + 4 * t));
+      card(hair.cards, curve, rest, low ? 6 : 13, 0, t => 5.2 * (.12 + .88 * smoothstep(t, 0, .3)) * (1 - .92 * smoothstep(t, .55, 1)), () => 0, t => .8 * sin(phase + 4 * t));
       continue;
     }
     for (const m of low ? [0] : [-1, 0, 1]) {
       card(hair.cards, curve, rest, low ? 6 : 13, m ? 1 : 0,
-        t => (low ? 2.4 : 1) * wide * (.12 + .88 * smoothstep(t, 0, .3)) * (1 - .8 * smoothstep(t, .55, 1)),
+        t => (low ? 2.4 : 1) * wide * (.12 + .88 * smoothstep(t, 0, .3)) * (1 - .92 * smoothstep(t, .55, 1)),
         t => rise * sin(PI * t) ** .7 + .4 * abs(m),
         t => m * 1.7 * wide * (1 - .85 * smoothstep(t, .35, 1)) + .8 * sin(phase + 5 * t));
     }
