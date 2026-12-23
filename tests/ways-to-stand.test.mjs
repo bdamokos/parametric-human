@@ -102,9 +102,10 @@ else for (const [file, uses, recipe] of [
     const middle = places.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(places.length), off = Math.max(...places.map(p => p.distanceTo(middle)));
     assert.ok(off < .008, `${use}: the hand slips ${1000 * off} mm on ${on}`);
   });
-  const idle = createIdleLife({ seed: 5, standing }), names = ['hand_l', 'hand_r', 'lowerarm_l', 'lowerarm_r'], start = 1.5 * standing.every + standing.ways[1].seconds - .4;
-  let before = null, speed = null, jolt = 0;
-  for (let i = 0; i < 48; i++) {
+  // At the end of the way there and at the start of the way back.
+  const idle = createIdleLife({ seed: 5, standing }), names = ['hand_l', 'hand_r', 'lowerarm_l', 'lowerarm_r'], { every, ways } = standing, begin = 3.5 - standing.first;
+  let jolt = 0;
+  for (const start of [begin * every + ways[1].seconds - .4, (begin + 1) * every - .1]) for (let i = 0, before = null, speed = null; i < 48; i++) {
     show(human, idle.sample(start + i / 60, { pose: { surfaceY: 0 } }).pose);
     const now = names.map(name => at(human, name)), moved = before && now.map((p, k) => p.clone().sub(before[k]));
     if (speed) jolt = Math.max(jolt, ...moved.map((d, k) => d.distanceTo(speed[k])));

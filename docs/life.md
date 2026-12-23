@@ -49,7 +49,7 @@ The same seed always stands the same way: how far apart the feet are, how much t
 
 | Use | Hands | Picked |
 | --- | --- | --- |
-| `crossed` | The forearms fold over the lower ribs: one hand under the other arm, both, or both on the upper arms | Often |
+| `crossed` | The forearms fold over the lower ribs, one hand under the other arm or both on the upper arms | Often |
 | `clasp` | One hand on the back of the other, in front of the lap | |
 | `wrist` | One hand round the other wrist, in front of the lap | |
 | `behind` | The same behind the back | Without a bag |

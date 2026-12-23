@@ -93,13 +93,23 @@ function through(keys, u) {
     [f * (f * (2 - f) - 1) / 2, (f * f * (3 * f - 5) + 2) / 2, f * (f * (4 - 3 * f) + 1) / 2, f * f * (f - 1) / 2]);
 }
 
-// The arms on their way, from 0, hanging, to 1, or on the way back. `load` is
-// the weight from the right leg (-1) to the left one. `bent` is how much of
-// what the use asks of the rest of the body is there.
-export function sampleHandUse({ sides, keys, back, shifts, body }, u, load = 0, leaving = false) {
-  const step = (a, b) => { const x = clamp((u - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
-  const { joints, fingers, bent } = leaving ? through(back, 1 - u) : through(keys, u);
-  return { joints: blend([joints, through(shifts, .5 + .5 * load)], [1, step(.5, 1)]), fingers, body, bent, armShare: Object.fromEntries(sides.map(side => [side, step(0, .2)])) };
+// The arms on their way, from 0, hanging, to 1. `left` goes from 0 to 1 on the
+// way back, whatever `u` was before. `load` is the weight from the right leg
+// (-1) to the left one. `bent` is how much of what the use asks of the rest of
+// the body is there.
+export function sampleHandUse({ sides, keys, back, shifts, body }, u, load = 0, left = 0) {
+  const step = (a, b) => { const x = clamp((u * (1 - left) - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+  let at = through(keys, u);
+  if (left) at = blend([through(back, left), at, keys.at(-1)], [1, 1 - left, left - 1]);
+  const { joints, fingers, bent } = at;
+  const share = step(0, .2), out = blend([joints, through(shifts, .5 + .5 * load)], [1, step(.5, 1)]);
+  // A shoulder has no share of its own. It starts from where the arm hangs.
+  const hung = (left ? back.at(-1) : keys[0]).joints;
+  for (const side of sides) {
+    const name = 'clavicle_' + side[0];
+    out[name] = blend([out[name], hung[name]], [1, share - 1]);
+  }
+  return { joints: out, fingers, body, bent, armShare: Object.fromEntries(sides.map(side => [side, share])) };
 }
 
 // Add to a pose what a use of the hands asks of the rest of the body.
@@ -121,6 +131,6 @@ export function sampleWays({ ways, first, every }, t, { way, load, free = 1, sti
   if (way != null) return at(0) && sampleHandUse(at(0), up(at(0)), load);
   const k = Math.floor(t / every + .5), since = t - (k - .5) * every, before = at(k - 1), now = at(k);
   if (n < 2) return null;
-  if (before && since < before.leaves) return sampleHandUse(before, up(before) * (1 - since / before.leaves), load, true);
+  if (before && since < before.leaves) return sampleHandUse(before, up(before), load, since / before.leaves);
   return now && sampleHandUse(now, up(now) * clamp((since - (before?.leaves ?? 0)) / now.seconds, 0, 1), load);
 }

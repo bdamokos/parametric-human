@@ -81,7 +81,7 @@ function round(centre, line, side, to, { thick, reach }) {
 // The palm on the front of the other upper arm, just above the elbow.
 function grasp(elbow, shoulder, sign, k) {
   const line = shoulder.clone().sub(elbow);
-  return round(elbow.clone().addScaledVector(line, .24), line, v(.5 * sign, 0, .85), v(sign, 0, 0), { thick: .06 * k, reach: .155 * k });
+  return round(elbow.clone().addScaledVector(line, .26), line, v(.5 * sign, 0, .85), v(sign, 0, 0), { thick: .06 * k, reach: .155 * k });
 }
 // Arms too short for that round a broad chest: the hand lies on the other
 // forearm, next to the crook of the elbow.
@@ -111,28 +111,26 @@ export const HAND_USES = {
     over: ({ k }, { hand, elbow }) => ({ on: 'hand', ...round(hand.clone().lerp(elbow, .06), hand.clone().sub(elbow), v(-.1, -.1, -1), v(1, -.3, 0), { thick: .046 * k, reach: .075 * k }) }),
     grip: .029,
   },
-  // The forearms cross at the lower ribs, the right one in front. Each hand
-  // either lies on the other upper arm or goes in between that arm and the
-  // chest. `under` runs behind the right forearm and comes out below or above
-  // it, `over` ends below or above the crook of the left arm.
+  // The forearms cross at the lower ribs, the right one in front. The left hand
+  // goes under the right arm or holds it, the right one holds the left upper arm
+  // or lies on the forearm.
   crossed: {
     on: 'spine_03',
     flat: true,
     // The hands go as far as the forearms reach round the body.
     short: true,
-    elbows: [[.14, -.90, .36], [.15, -.88, .42]],
+    elbows: [[.05, -.90, .33], [.05, -.88, .40]],
     shoulder: { lift: 3, protract: 9 },
-    manners: { tucked: ['tuck', 'hold'], held: ['hold', 'hold'], hidden: ['tuck', 'tuck'] },
+    manners: { tucked: ['tuck', 'hold'], held: ['hold', 'hold'], loose: ['tuck', 'lie'] },
     seconds: 2,
     // How far the arms loosen when they shift a little.
     stir: .17,
     // The upper back rounds and the head comes down with it.
     body: { spine: { lean: 6 }, head: { pitch: -2 } },
     under: ({ chest, k, manner: [way], elbows: [, elbow], shoulders: [, shoulder] }) => way === 'tuck'
-      ? lie([elbow.x + .14 * k, elbow.y + .015 * k, chest.z + .16 * k], [.1, .05, -1], [-1, .02, -.35])
+      ? lie([elbow.x + .1 * k, elbow.y + .06 * k, chest.z + .15 * k], [.1, .05, -1], [-1, .02, -.35])
       : { ...grasp(elbow, shoulder, -1, k), free: true },
-    over: ({ k, manner: [, way], elbows: [elbow], shoulders: [shoulder] }, { hand }) => way === 'hold' ? grasp(elbow, shoulder, 1, k)
-      : lie([elbow.x - .14 * k, elbow.y + .055 * k, hand.z + .1 * k], [-.6, -.1, -.8], [.76, .06, -.65]),
+    over: (body, arm) => body.manner[1] === 'hold' ? grasp(body.elbows[0], body.shoulders[0], 1, body.k) : nearCrook(body, arm),
     grip: .055,
   },
   // The fingers in the front pocket of a pair of trousers, the thumb outside.
@@ -302,11 +300,10 @@ export function planHandUse(human, use, { side = 'right', manner, pose, pace = 1
   }
   const goal = under ? flip(over) : settle(outline, plan.flat, flip(over), scale);
   goals[side] = { ...on && under ? local(goal, bone(on + '_' + o), on + '_' + o) : seated(goal), ...pole(1) };
-  // On the way there one hand leads and the other follows. The one that lies on
-  // the other arm goes last, unless the first slides under it. Once the hands are
-  // there, the weight goes to one leg and then to the other. On the way back
-  // the outer arm falls first.
-  const leads = body.manner?.[1] === 'hold' ? side : other, there = seconds + .3, away = there + 1.4, leaves = .72 * seconds, end = away + leaves;
+  // On the way there one hand leads and the other follows. Folding arms, the
+  // second one slides under the first. Once the hands are there, the weight goes
+  // to one leg and then to the other. On the way back the outer arm falls first.
+  const leads = body.manner ? side : other, there = seconds + .3, away = there + 1.4, leaves = .72 * seconds, end = away + leaves;
   const going = (t, name) => !under ? ease(t / leaves) : name === side ? ease(t / leaves / .82) : ease((t / leaves - .16) / .84);
   const weight = (t, name) => t > away ? 1 - going(t - away, name) : !under ? ease(t / seconds) : name === leads ? ease(t / seconds / .8) : ease((t / seconds - .15) / .85);
   const targets = t => Object.fromEntries(Object.entries(goals).map(([name, g]) => [name, { ...g, weight: weight(t, name) }]));
@@ -325,7 +322,9 @@ export function planHandUse(human, use, { side = 'right', manner, pose, pace = 1
   };
   const track = (from, long) => { const n = Math.round(long * 20); return Array.from({ length: n + 1 }, (_, i) => at(from + long * i / n)); };
   const path = smooth(unwind(track(0, seconds))), rest = path.at(-1), { bodyClearance, armClearance } = result;
-  const sweep = unwind([rest, ...track(there, 1).filter((_, i) => i % 2 === 0)]).slice(1), back = smooth(unwind([rest, ...track(away, leaves)]).slice(1));
+  const sweep = unwind([rest, ...track(there, 1).filter((_, i) => i % 2 === 0)]).slice(1), home = smooth(unwind([rest, ...track(away, leaves)]).slice(1));
+  // The way back starts where the way there ended.
+  const off = blend([rest, home[0]], [1, -1]), back = home.map((joints, i) => blend([joints, off], [1, 1 - i / (home.length - 1)]));
   const keyed = (list, shut) => list.map((joints, i) => ({ joints, fingers: fingers(shut(i / (list.length - 1))), bent: shut === closing ? ease((i / (list.length - 1) - .3) / .7) : 1 - ease(i / (list.length - 1) / .8) }));
   const closing = u => ease((u - .45) / .5), opening = u => 1 - ease(u / .4);
   return { use, strain: Math.max(...strain) / scale, manner: manner ?? manners[0], sides: under ? [side, other] : [side], seconds, leaves, stir: plan.stir ?? 0, body: plan.body, keys: keyed(path, closing), back: keyed(back, opening), shifts: sweep.map(joints => blend([joints, rest], [1, -1])),
