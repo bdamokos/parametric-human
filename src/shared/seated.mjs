@@ -65,9 +65,9 @@ function legsOf({ skeleton, bones }) {
   return { rest, frames, joints };
 }
 
-// The hips, the legs and the feet as tubes: how far the clothes beneath reach from each
-// bone, by turn and by height. Cloth is pushed straight out of a tube, which
-// is defined however deep it starts.
+// The hips, the legs and the feet as tubes: how far the clothes beneath reach
+// from each bone, by turn and by height. Cloth is pushed straight out of a tube,
+// which is defined however deep it starts.
 const turns = 48, step = .012;
 // A quarter turn counts one. Cheaper than an angle and just as even here.
 function quarter(u, v) {
