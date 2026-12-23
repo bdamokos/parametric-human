@@ -115,7 +115,7 @@ function lapel(ctx, cut, s) {
     p.x += s * (.0025 * u - (peak ? .0017 : .0048) * sin(PI * u)) * smoothstep(v, 0, .34);
     p.z = lerp(p.z, face(p.x / cut.sx, (p.y - cut.belt) / cut.sy, .0003).z, u ** 1.35);
     return p;
-  }, u => shade(cloth, 1 - .64 * u));
+  }, u => shade(cloth, 1 - .64 * u), { under: true });
   grid(3, rows, (u, v) => leaf(peak ? 1 - .025 * u * u : 1 + .010 * sin(PI * u),
     v, -(peak ? .0035 : .0028) * u),
     u => shade(cloth, 1 - .61 * u));
@@ -205,7 +205,7 @@ function collar(ctx, cut, s, leaf) {
       p.x += s * (.0025 * u - .0048 * sin(PI * u)) * (1 - v);
       p.z -= .013 * u ** 1.35 * (1 - v * v);
       return p;
-    }, u => shade(cloth, 1 - .64 * u));
+    }, u => shade(cloth, 1 - .64 * u), { under: true });
   }
   grid(2, rows, (u, v) => upper(1, v, -.0032 * u), u => shade(cloth, 1 - .58 * u));
   grid(cols, 2, (u, v) => upper(u, 0, -.0028 * v), (_, v) => shade(cloth, .84 - .47 * v));
