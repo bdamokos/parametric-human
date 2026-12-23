@@ -373,9 +373,9 @@ def targets(ctx):
     move += lip.push(near, up=(1.5*broad+.5*round_)*lip.top-(2.0*broad+1.9*round_)*lip.low)
     out['expr_lip_funnel'] = lip.full(move)+.08*jaw
 
-    # The lower lip alone, held down in a broad curve.
+    # The lower lip alone, held down in a broad curve and against the lower teeth.
     near = lip.near(20, 42)
-    move = lip.push(near*lip.low, up=-6.6*lip.body(5), forward=-.4*middle)
+    move = lip.push(near*lip.low, up=-6.6*lip.body(5), forward=-2.6*smooth(.8, .3, abs(c.across)))
     move = lip.roll(move, -9, -1, near*middle)
     out['expr_lower_lip_depress'] = lip.full(move)
 
@@ -442,7 +442,7 @@ def line(ctx):
     nearest = np.argmin(((flat[:, None]-curve[None])**2).sum(axis=-1), axis=1)
     beyond = ((flat-curve[nearest])*normal[nearest]).sum(axis=1)
     depth = np.abs(np.linspace(-1, 1, len(curve)))[nearest]
-    crown = np.interp(depth, (0, .25, .5, 1), (1.9, 2.6, 4.6, 5.6))
+    crown = np.interp(depth, (0, .2, .35, .48, 1), (1.9, 2.2, 3.2, 3.5, 4))
     fold = smooth(9, 14, abs(h-1))*smooth(-9, -15, d)
     need = crown+.35+fold*2.6
     sides = (depth < .96) & (a < 46)
