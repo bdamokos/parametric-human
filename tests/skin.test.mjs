@@ -1,0 +1,199 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { Color, ShaderLib } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { sampleBloodFlow, stepBloodFlow } from 'parametric-human/solvers/blood-flow';
+import { bloodFlow, skinTraits } from '../src/skin.mjs';
+import { chartAt, onHead } from '../src/skin/chart.mjs';
+import { skinShader } from '../src/skin/shader.mjs';
+import { living, pigments, shift } from '../src/skin/tone.mjs';
+
+const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, a + ' is not ' + b);
+
+test('skin traits and blood reject what they cannot draw', () => {
+  assert.throws(() => skinTraits({ freckle: 1 }), /Unknown skin trait/);
+  assert.throws(() => skinTraits({ freckles: 1.5 }), RangeError);
+  assert.throws(() => skinTraits({ oil: NaN }), TypeError);
+  assert.throws(() => bloodFlow({ blush: 2 }), RangeError);
+  assert.throws(() => bloodFlow({ red: 1 }), /Unknown blood flow/);
+});
+
+test('freckles and moles belong to the person, unless a seed says otherwise', () => {
+  const one = skinTraits({}, ['female', '#c79071', {}]).seed;
+  assert.equal(skinTraits({ oil: 1 }, ['female', '#c79071', {}]).seed, one);
+  assert.notEqual(skinTraits({}, ['female', '#c79071', { face_soft: .1 }]).seed, one);
+  assert.equal(skinTraits({ seed: 7 }, 'anyone').seed, 7);
+});
+
+test('two pigments rebuild every skin tone, and palms stay natural without melanin', () => {
+  for (const hex of ['#f1cdb8', '#c79071', '#854f39', '#3a2219']) {
+    const rgb = new Color(hex).toArray(), { melanin, blood, filter } = pigments(rgb);
+    const bare = [0, 1, 2].map(c => rgb[c] * shift(-.9 * melanin, 0, c, filter));
+    // Bare skin is light, and red leads green and green leads blue.
+    assert.ok(bare[0] > bare[1] && bare[1] > bare[2] && bare[2] > .1, hex + ' ' + bare);
+    assert.ok(blood > 0);
+  }
+});
+
+test('a pale swatch becomes the fairest skin that people have, with blood in it', () => {
+  const measure = rgb => [.2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2], rgb[0] / rgb[1]];
+  for (const hex of ['#ffffff', '#f6ede4', '#f1cdb8']) {
+    const [light, red] = measure(living(new Color(hex).toArray()));
+    // L* from 72 to 75.
+    assert.ok(light > .43 && light < .483, hex + ' ' + light);
+    assert.ok(red > 1.2, hex + ' ' + red);
+  }
+  const tan = new Color('#c28e72').toArray();
+  assert.deepEqual(living(tan), tan);
+});
+
+test('blood takes seconds to rise and longer to leave, at any frame rate', () => {
+  const state = { emotion: 'flared_anger', arousal: 1 }, goal = sampleBloodFlow(state);
+  assert.ok(goal.blush > .5 && !goal.pallor);
+  assert.ok(sampleBloodFlow({ emotion: 'apprehensive_fear', arousal: 1 }).pallor > .5);
+  assert.ok(sampleBloodFlow({ exertion: 1 }).heat > .9);
+  let slow = {}, fast = {};
+  for (let i = 0; i < 10; i++) slow = stepBloodFlow(slow, 1, state);
+  for (let i = 0; i < 600; i++) fast = stepBloodFlow(fast, 1 / 60, state);
+  for (const key of Object.keys(goal)) close(slow[key], fast[key]);
+  assert.ok(slow.blush > .7 * goal.blush && slow.blush < goal.blush);
+  assert.ok(stepBloodFlow(slow, 6, {}).blush > .7 * slow.blush);
+  assert.throws(() => stepBloodFlow({}, -1), RangeError);
+});
+
+test('the shader fits the standard and the physical material of three.js', () => {
+  for (const fine of [false, true]) {
+    const shader = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
+    skinShader(shader, { skinGive: { value: 1 } }, fine);
+    assert.ok(shader.uniforms.skinGive && shader.fragmentShader.includes('SKIN_FINE') && shader.vertexShader.includes('strainOf'));
+    assert.equal(shader.fragmentShader.includes('#define SKIN_FINE'), fine);
+  }
+});
+
+const folder = process.env.HUMAN_BASES;
+if (folder) test('living skin on a real base', async t => {
+  const base = await loadHuman(join(folder, 'female_base.glb'));
+  const make = recipe => assembleHuman(base, { wardrobe: ['basic_top', 'trousers'], ...recipe });
+  const bodyOf = h => h.lod[0].find(m => m.material.name === 'Human_skin');
+
+  await t.test('low draws the plain material', () => {
+    const h = make({ level: 'crowd' }), body = bodyOf(h);
+    assert.equal(h.skin, undefined);
+    assert.ok(!Object.keys(body.geometry.attributes).some(name => /^skin(Zone|Fold|Flow|Mark|Place)$/.test(name)));
+    h.dispose();
+  });
+
+  await t.test('folds open where an expression presses the skin, and only there', async () => {
+    // A layer of lines, across the face (0) or down it (1), and a box of the face map.
+    const places = { forehead: [0, [0, .15], [.1, .25]], frown: [1, [0, .035], [.24, .32]], eye: [0, [.165, .22], [.3, .4]], fold: [1, [.07, .14], [.46, .56]], lips: [1, [0, .05], [.5, .62]] };
+    const own = { expr_brow_raise: ['forehead'], expr_lip_pucker: ['lips', 'fold'], expr_nose_wrinkle: ['fold'] };
+    for (const source of [base, await loadHuman(join(folder, 'male_base.glb'))]) {
+      const h = assembleHuman(source, { level: 'live', wardrobe: ['basic_top', 'trousers'] }), { uv } = bodyOf(h).geometry.attributes;
+      // The pressure that one vertex in twenty exceeds.
+      const pressed = morphs => {
+        h.setPose({ morphs });
+        const [strain] = h.skin.strain();
+        return Object.fromEntries(Object.entries(places).map(([name, [layer, [s0, s1], [y0, y1]]]) => {
+          const found = [];
+          for (let i = 0; i < uv.count; i++) {
+            if (!onHead(uv.getX(i), uv.getY(i))) continue;
+            const [s, y] = chartAt(uv.getX(i), uv.getY(i));
+            if (Math.abs(s) >= s0 && Math.abs(s) <= s1 && y >= y0 && y <= y1) found.push(strain[3 * i + layer]);
+          }
+          return [name, found.sort((a, b) => b - a)[Math.floor(found.length / 20)]];
+        }));
+      };
+      assert.ok(Object.values(pressed({})).every(v => v === 0));
+      for (const [name, open] of Object.entries(own)) {
+        const full = pressed({ [name]: 1 }), half = pressed({ [name]: .5 });
+        for (const [place, v] of Object.entries(full)) {
+          if (open.includes(place)) assert.ok(v > .05, `${name} leaves ${place} at ${v}`);
+          else assert.ok(v < .04, `${name} presses ${place} by ${v}`);
+          close(half[place], v / 2, 1e-5);
+        }
+      }
+      h.dispose();
+    }
+  });
+
+  await t.test('dark skin has light palms and nails, and fair skin hardly differs', () => {
+    const contrast = skinHex => {
+      const h = make({ level: 'live', skinHex }), { color, skinMark, uv } = bodyOf(h).geometry.attributes;
+      let palm = 0, palms = 0, thumb = 1, nail;
+      for (let i = 0; i < color.count; i++) if (skinMark.getY(i) > .95) {
+        palm += color.getY(i);
+        palms++;
+      }
+      for (let i = 0; i < color.count; i++) {
+        const far = Math.hypot(uv.getX(i) - .537, uv.getY(i) - .943);
+        if (far < thumb) [thumb, nail] = [far, color.getY(i)];
+      }
+      h.dispose();
+      assert.ok(palms > 50);
+      return Math.min(palm / palms, nail);
+    };
+    assert.ok(contrast('#3a2219') > 2);
+    assert.ok(contrast('#f1cdb8') < 1.2);
+  });
+
+  await t.test('tone varies in broad patches that belong to the person', () => {
+    const cheeks = seed => {
+      const h = make({ level: 'live', skin: { seed } }), list = Array.from(bodyOf(h).geometry.attributes.color.array);
+      h.dispose();
+      return list;
+    };
+    const [a, again, b] = [cheeks(1), cheeks(1), cheeks(2)];
+    assert.deepEqual(a, again);
+    const apart = a.reduce((sum, x, i) => sum + Math.abs(x - b[i]), 0) / a.length;
+    assert.ok(apart > .015 && apart < .12, 'patches differ by ' + apart);
+  });
+
+  await t.test('blood moves the uniforms of one figure and rests by default', () => {
+    const a = make({ level: 'live' }), b = make({ level: 'live' });
+    a.setPose({ blood: { blush: 1 } });
+    assert.ok(a.skin.uniforms.skinBlood.value.x > .3 && !b.skin.uniforms.skinBlood.value.x);
+    a.setPose({});
+    assert.equal(a.skin.uniforms.skinBlood.value.x, 0);
+    a.dispose();
+    b.dispose();
+  });
+
+  await t.test('a path tracer gets the folds of the pose, the blood of the moment and down that lies on the skin', () => {
+    const h = make({ level: 'preview' }), body = bodyOf(h), { film } = body.userData;
+    const depth = () => film.displacement.map.image.data.reduce((least, v) => Math.min(least, v), 0);
+    h.setPose({});
+    const rest = depth();
+    h.setPose({ morphs: { expr_smile_duchenne: 1 } });
+    assert.ok(depth() < 3 * rest && depth() > -.0015, 'folds in metres');
+    const calm = film.surface;
+    assert.equal(film.surface, calm);
+    h.setPose({ blood: { blush: 1 } });
+    assert.notEqual(film.surface, calm);
+    const { points, counts, radius, space } = film.strands(), { position } = body.geometry.attributes;
+    assert.equal(space, 'bind');
+    assert.equal(points.length, 3 * radius.length);
+    assert.ok(counts.length > 1e4 && counts.length < 1.4e5);
+    // Every thousandth root lies within the reach of a triangle.
+    for (let k = 0; k < counts.length; k += 1000) {
+      let near = 1;
+      for (let i = 0; i < position.count; i++) near = Math.min(near, Math.hypot(points[12 * k] - position.getX(i), points[12 * k + 1] - position.getY(i), points[12 * k + 2] - position.getZ(i)));
+      assert.ok(near < .02);
+    }
+    h.dispose();
+    assert.ok(!('displacement' in film));
+  });
+
+  await t.test('studio keeps the folds on the refined body and gives everything back', () => {
+    const original = base.scene.getObjectByName('LOD0_body').geometry, names = Object.keys(original.attributes);
+    const h = make({ level: 'preview' }), { skinFold, position } = bodyOf(h).geometry.attributes;
+    assert.equal(skinFold.count, position.count);
+    for (let i = original.attributes.position.count; i < skinFold.count; i++) {
+      const rows = [skinFold.getZ(i), skinFold.getW(i)];
+      assert.ok(rows.every(Number.isInteger));
+    }
+    h.dispose();
+    assert.deepEqual(Object.keys(original.attributes), names);
+  });
+});

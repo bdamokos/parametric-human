@@ -46,8 +46,8 @@ EXPRESSION = {
     'blink_r': face(eye_right_closure=1),
     'smile': face(mouth_corner_puller=1),
     'jaw_open': face(mouth_open=1),
-    # brows.py adds the cheeks to this smile and draws both brow units.
-    'expr_smile_duchenne': {**face(mouth_corner_puller=.9), **both('eye-{}-slit', .15)},
+    # smile.py adds the cheeks and the lower lids.
+    'expr_smile_duchenne': face(mouth_corner_puller=.9),
     'expr_smile_social_l': face(mouth_corner_puller=.8),
     'expr_smile_social_r': face(mouth_corner_puller=.8),
     'expr_brow_furrow': both('eyebrows-{}-down'),
