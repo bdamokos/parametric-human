@@ -111,8 +111,10 @@ function solid(hair, low, { path, radial }, { width, thickness, steps, key }) {
 // tips, sparse strips of stray hairs that wander off it, and a recessed
 // core that closes the gaps between them. Everything is bound to the guide
 // chain of `key`. `spread` is the share of the width at the root, `wispy`
-// thins the sheaf to a veil and `blunt` keeps it whole up to a tie.
-function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, steps, key, halo, facing = 0, tucked = false, spread = .25, wispy = false, core = true, blunt = false }) {
+// thins the sheaf to a veil and `blunt` keeps it whole up to a tie. A `loose`
+// lock comes apart on its way down: its clumps end at different heights, get
+// narrower and drift past one another, and what is behind shows between them.
+function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, steps, key, halo, facing = 0, tucked = false, spread = .25, wispy = false, core = true, blunt = false, loose = false }) {
   const guide = hair.guide(key, path), n = low ? steps / 2 : steps, frames = [];
   let previous;
   for (let i = 0; i <= n; i++) {
@@ -134,7 +136,7 @@ function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, 
     return { p: a.p.clone().lerp(b.p, k).addScaledVector(b.tangent, max(0, f - n) * reach),
       side: a.side.clone().lerp(b.side, k), out: a.out.clone().lerp(b.out, k) };
   }
-  const jitter = amount => amount * (2 * random() - 1);
+  const jitter = amount => amount * (2 * random() - 1), apart = generator(911 + guide);
   function strip(lane, first, last, shape) {
     hair.cards.ribbon(max(2, Math.round(last - first)), lane, t => {
       const f = lerp(first, last, t), { p, side, out } = frame(f);
@@ -148,22 +150,25 @@ function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, 
   const fan = t => (spread + (1 - spread) * smoothstep(t, .35 * emerge, .16 + .5 * emerge))
     * (blunt ? 1 - .73 * smoothstep(t, .77, 1) : 1);
   const lifted = t => smoothstep(t, emerge, emerge + .14);
+  // Roots along a parting are narrow, so that they read as hairs on the scalp.
+  const sprout = t => spread > .5 && !blunt ? .3 + .7 * smoothstep(t, 0, .1) : 1;
   const clumps = low ? 2 : 3, each = low || wispy ? 2 : studio ? 5 : 3;
   for (let c = 0; c < clumps; c++) {
     const middle = .7 * ((2 * c + 1) / clumps - 1) + jitter(.1), length = blunt ? 1.03 : 1 - .14 * random(), level = thickness * (.15 + .5 * random());
     const sway = jitter(.1), beat = 6.3 * random();
+    const short = loose ? .18 * apart() : 0, off = loose ? apart() - .5 : 0, slim = loose ? .15 + .35 * apart() : 0;
     for (let r = 0; r < each; r++) {
       const offset = jitter(.3), half = width * (.25 + .12 * random()), rise = level + .5 * thickness * random(), tilt = jitter(.3);
       // Split the face side of the sheaf itself. Narrow, uneven locks
       // bow past one another around the cheek, then rejoin below it.
       const border = edge * (middle + offset) > .12;
       const split = border ? .69 + .19 * cos(beat + r) : 1;
-      strip(border ? 1 + Number(r % 3 === 1) : (c + r) % 2 + (wispy ? 1 : 0), floor(.05 * n * random()), n * (length - .06 * random()), (at, t) => {
+      strip(border ? 1 + Number(r % 3 === 1) : (c + r) % 2 + (wispy ? 1 : 0), floor(.05 * n * random()), n * (length - .06 * random()) * (1 - short - (loose ? .1 * apart() : 0)), (at, t) => {
         const tip = blunt ? 0 : smoothstep(t, .6, 1);
         const bow = border ? smoothstep(at, 0, .23) * (1 - smoothstep(at, .42, .78)) : 0;
         const drift = edge * bow * (.14 + .26 * sin(beat + 1.9 * r + 13 * at));
-        const centre = middle + offset * (1 - .5 * tip) + sway * sin(beat + 5 * at);
-        return [width * fan(at) * (centre + drift), half * fan(at) * split * (1 - .4 * tip), rise * lifted(at), tilt * lifted(at)];
+        const free = smoothstep(at, .45, .95), centre = middle + offset * (1 - .5 * tip) + sway * sin(beat + 5 * at) + off * free;
+        return [width * fan(at) * (centre + drift), half * fan(at) * split * (1 - .4 * tip) * (1 - slim * free) * sprout(at), rise * lifted(at), tilt * lifted(at)];
       });
     }
   }
@@ -193,7 +198,7 @@ function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, 
   // Tuck a slender core inside two grain-bearing layers. Sampling the
   // inside and outside on the same cross sections keeps a bend from
   // driving a long chord of solid hair through the curved ribbons.
-  const from = Math.round(.22 * n), to = Math.round(.8 * n);
+  const from = Math.round(.22 * n), to = Math.round((loose ? .62 : .8) * n);
   const weave = generator(713 + guide);
   for (const sign of low || studio ? [-1, 1] : [1]) {
     const run = t => lerp(from - 1, to + 1, t) / n;
@@ -256,7 +261,9 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
   const rest = (least, more = 13) => least + more * random();
   // Lengths that fall to the front of the shoulder and those that fall behind
   // it. The innermost at the front frame the face.
-  const ahead = (side, rank) => ({ way: 1, hem: -front * (1 - layered * (.8 - .16 * rank + jitter(.05))) + jitter(12), gap: rest(10, 6), fan: side * lerp(-4, 24, min(1, rank / 4.7)), wave: waved(side * (60 + 10 * rank)) });
+  // No two of them end at the same height, and they cross on the way down.
+  const uneven = generator(look.seed + 57);
+  const ahead = (side, rank) => ({ way: 1, hem: -front * (1 - layered * (.8 - .16 * rank + jitter(.05))) * (1.12 - .24 * uneven()) + jitter(12), gap: rest(10, 6), fan: side * lerp(-4, 24, min(1, rank / 4.7)) + 20 * uneven() - 10, wave: waved(side * (60 + 10 * rank)) });
   const behind = (x, cut) => ({ way: -1, hem: drop(x, cut), gap: rest(wave ? 13 : 11), wave: waved(x) });
   const top = { width: 17, thickness: 4 }, lower = { width: 19, thickness: 4.6 };
   // No head of hair is mirrored. One side sits a little fuller.
@@ -293,7 +300,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
           tangent.y += PI * arch * cos(PI * f);
           const across = d.clone().cross(tangent).normalize();
           const p = fit.offset(d, lerp(base, lift, smoothstep(t, 0, .26)));
-          return x => p.clone().addScaledVector(across, x * half * (.55 + .45 * sin(PI * t)));
+          return x => p.clone().addScaledVector(across, x * half * (.55 + .45 * sin(PI * t)) * (.2 + .8 * smoothstep(t, 0, .25)));
         });
       }
     }
@@ -385,13 +392,20 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
       spec: { root: direction(.62 * x, .75 - .07 * abs(s) + jitter(.015)), end: v(1.25 * x + jitter(.03), low, 1).normalize(), arch: .12,
         lifts: [3, 7, 7 + jitter(1)], tip: from => v(from.x * 1.04, from.y - 28 - 24 * s * s + jitter(4), from.z + 5) } });
   }
-  for (const { spec, scalp, steps = scalp ? 20 : spec.wave ? 52 : 36, ...shape } of locks) {
+  const draw = ({ spec, scalp, steps = scalp ? 20 : spec.wave ? 52 : 36, ...shape }) => {
     const hair = scalp ? crown : lengths, strandOf = scalp ? swept(fit, spec) : strand(body, fit, spec);
     if (hair.cards) {
       if (shape.facing && !low) shape.width *= tied ? .8 : .72;
-      const guide = sheaf(hair, low, studio, random, strandOf, { ...shape, steps });
+      const guide = sheaf(hair, low, studio, random, strandOf, { ...shape, steps, loose: spec.way === 1 });
       if (shape.facing) temple(hair.cards, fit, strandOf.path, guide, shape.facing, shape.width * (tied ? 1.1 : 1), look.seed + shape.facing);
     } else solid(hair, low, strandOf, { ...shape, steps });
+  };
+  locks.forEach(draw);
+  // The lock at the face is narrow. Another closes the gap that it leaves over
+  // the temple, a little under the two beside it.
+  if (!tied && lengths.cards && !low) for (const side of [-1, 1]) for (const [u, angle] of [[.07, .96], [.12, 1.03]]) {
+    draw({ width: 13, thickness: 3, key: 'front' + side, spread: .62,
+      spec: { root: partingOf(look).rootAt(u).add(v(side * .02, 0, 0)).normalize(), end: v(side * sin(angle), .1, cos(angle)), arch: .1 + .05 * abs(part), lifts: [3, 5.2, 8], ...ahead(side, .7) } });
   }
 }
 

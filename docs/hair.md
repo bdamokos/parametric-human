@@ -19,7 +19,7 @@ human.setPose({ joints: { head: { yaw: 35 } } });
 A [level](levels.md) picks one of these steps:
 
 - `solid`: locks without a hair texture.
-- `cards`: curved strand cards with 1024 × 1024 textures. The `live` level uses it. Cards are broad inside the volume and fine at the hairline, the parting and the tips. They bend only where the hair does, and those that the hair over them hides are left out, so a style takes 20,000 to 46,000 triangles.
+- `cards`: curved strand cards with 1024 × 1024 textures. The `live` level uses it. Cards are broad inside the volume and fine at the hairline, the parting and the tips. They bend only where the hair does, and those that the hair over them hides are left out, so a style takes 20,000 to 49,000 triangles.
 - `dense`: 2048 × 2048 textures, up to six times as many triangles and more [transition hairs](#hairline-and-partings) at LOD0.
 
 Each style is one groom with three ways to draw it: solid locks, strand cards, and [individual strands](#strands-for-film) for offline renders. They share the same roots, partings and outline, so a figure looks the same up close in a film frame and live at the edge of a scene.
@@ -171,8 +171,9 @@ bpy.context.collection.objects.link(bpy.data.objects.new('Hair', hair))
 With cards at LOD0, a style has short, fine hairs along its exposed hairline. On `buzz`, `fade` and `locs` the [follicles](#follicles) draw that edge instead. They sweep back at the temples, lean forward on the sideburns and turn in towards the middle at the nape. Most roots sit just inside the hairline. Strands get shorter and sparser towards bare skin.
 
 - Clipped and gathered hair follows the fitted outline of the ears, a few millimetres off the rim. Baby hairs stay within the local clipper length.
-- Medium and long cuts split the front locks into groups of wisps with different bends and lengths. They follow the same motion guides as their locks. A tucked side leaves the ear exposed.
-- Tied styles sweep the hair towards the tie and let a few fine hairs escape. Between two ties a narrow parting shows the scalp from the forehead to the nape, with the hair combed away from it on both sides.
+- A parting shows the scalp between the roots, on loose hair, short cuts and tied hair alike.
+- Medium and long cuts split the front locks into groups of wisps with different bends and lengths. They follow the same motion guides as their locks. Long locks at the front come apart on their way down and end at different heights. A tucked side leaves the ear exposed.
+- Tied styles sweep the hair towards the tie and let a few fine hairs escape. Between two ties the parting runs from the forehead to the nape, with the hair combed away from it on both sides.
 - Curls and coils have coiled edge hairs. On an afro, short coils follow the top of each ear. Where the temple arms of glasses cross the hairline, only the affected curls lift over the frames. On locs, the scalp shows through irregular partings between groups of roots that twist together into each loc.
 
 Cards darken towards the roots. A seeded generator gives the same recipe the same hairline and partings. On combed and tied styles, six flyaways (14 when `dense`) rise above the crown. The short cuts vary their loose hairs with the length of the cut.

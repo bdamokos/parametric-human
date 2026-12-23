@@ -242,7 +242,13 @@ export function trace(body, fit, from, combed, { hem, way, gap, beside = p => p,
     }
     fall.push(next);
   }
-  if (fan) for (const p of fall) p.x += fan * smoothstep(body.top - 180 - p.y, 0, 170);
+  if (fan) for (const p of fall) {
+    const lies = body.near(p) < gap + 4;
+    p.x += fan * smoothstep(body.top - 180 - p.y, 0, 170);
+    // Hair that lies on the body follows its curve to the side.
+    const n = lies && body.normal(p);
+    if (n) p.addScaledVector(n, Math.min(0, gap - body.near(p)));
+  }
   // Hair bends in long curves.
   for (let pass = 0; pass < 48; pass++) {
     for (let j = 1; j < fall.length - 1; j++) fall[j].multiplyScalar(2).add(fall[j - 1]).add(fall[j + 1]).multiplyScalar(.25);
