@@ -1,6 +1,6 @@
 // MIT code · CC0 1.0 procedural geometry. Light models of everything on wheels,
 // drawn from its record, with wheels and forks that turn. Metres.
-import { BufferGeometry, Float32BufferAttribute, Group, LatheGeometry, Vector2 } from 'three';
+import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Group, LatheGeometry, MathUtils, Vector2 } from 'three';
 import { bodies, controls } from './aids-seated.mjs';
 import { builder, dress, outline, v } from './parts.mjs';
 
@@ -73,8 +73,8 @@ function chassis(b, thing) {
   b.rod('frame', [-casters.x, .36, casters.z - .13], [casters.x, .36, casters.z - .13], .010);
   // Shopping basket: a sagging net of fabric.
   const n = 28, basket = [];
-  for (const [y, a, l] of [[.36, .19, .23], [.30, .185, .22], [.24, .17, .2], [.215, .13, .16], [.21, .02, .03]])
-    basket.push(outline(n, a, l, 4, (x, z) => v(x, y, z + .03)));
+  for (const [y, a, l] of [[.36, .19, .21], [.30, .185, .2], [.24, .17, .185], [.215, .13, .15], [.21, .02, .03]])
+    basket.push(outline(n, a, l, 4, (x, z) => v(x, y, z)));
   b.loft('fabric', basket, { both: true });
   // The bar: a wrapped grip with bare ends.
   const r = handles.radius;
@@ -110,31 +110,51 @@ function carrycot(b) {
 
 function childSeat(b, thing) {
   const [, y, z] = thing.contacts.seat, w = thing.seat.width / 2;
-  // A padded shell: backrest, seat and leg rest in one sweep.
-  const line = [[.47, -.27], [.36, -.235], [.22, -.19], [.08, -.145], [.015, -.115], [-.005, -.04], [0, .06], [-.005, .13], [-.04, .16], [-.13, .185], [-.22, .20]];
-  for (const [material, off, narrow] of [['fabric', -.024, 1], ['lining', 0, .86]]) {
-    const rows = line.map(([dy, dz], i) => {
-      const a = line[Math.max(0, i - 1)], c = line[Math.min(line.length - 1, i + 1)], t = Math.hypot(c[0] - a[0], c[1] - a[1]);
-      const ny = -(c[1] - a[1]) / t, nz = (c[0] - a[0]) / t, s = Math.sign(ny * 1 + nz * -1 || 1);
-      return Array.from({ length: 13 }, (_, j) => {
-        const u = j / 6 - 1, wing = .055 * Math.abs(u) ** 4 * (i < 7 ? 1 : .3), o = off + wing;
-        return v(-u * w * narrow, y + dy + Math.abs(ny) * o * (ny * s < 0 ? -1 : 1), z + dz + Math.abs(nz) * o);
-      });
-    });
-    b.loft(material, rows, { close: false, both: true });
+  // A padded shell: backrest, seat and leg rest in one sweep, as cloth in front
+  // and a cover behind that meet at a piped edge.
+  const { close } = b.detail, corners = [[.47, -.27], [.36, -.235], [.22, -.19], [.08, -.145], [.015, -.115], [-.005, -.04], [0, .06], [-.005, .13], [-.035, .18], [-.09, .217], [-.17, .24]];
+  const sweep = new CatmullRomCurve3(corners.map(([dy, dz]) => v(0, y + dy, z + dz))), rows = close ? 24 : 10, across = close ? 24 : 12;
+  // A point `u` across from -1 to 1 and `t` along from the top, `out` of the seat.
+  const on = (u, t, out) => {
+    const p = sweep.getPointAt(t), d = sweep.getTangentAt(t), end = Math.max(0, .06 - t, t - .94) / .06, narrow = .84 + .16 * Math.sqrt(Math.max(0, 1 - end * end));
+    const wing = .05 * Math.abs(u) ** 4 * (1 - .8 * MathUtils.smoothstep(t, .55, .75));
+    return v(-u * w * narrow, p.y + d.z * (out + wing), p.z - d.y * (out + wing));
+  };
+  const sheet = depth => Array.from({ length: rows + 1 }, (_, i) => Array.from({ length: across + 1 }, (_, j) => {
+    const u = Math.sin(Math.PI * (j / across - .5)), t = i / rows;
+    return on(u, t, depth(u, t) * Math.sqrt(Math.max(0, 1 - u ** 6)) * Math.sqrt(Math.min(1, 16 * t, 16 * (1 - t))));
+  }));
+  // Quilting: two seams along and one every 9 cm across.
+  const seam = d => Math.exp(-((d / .006) ** 2)), long = sweep.getLength();
+  b.loft('lining', sheet((u, t) => .012 - (close ? .006 * Math.max(seam((Math.abs(u) - .62) * w), seam(((t * long / .09 + .5) % 1 - .5) * .09)) : 0)), { close: false });
+  b.loft('fabric', sheet(() => -.02).map(row => row.reverse()), { close: false });
+  if (close) {
+    const edge = Array.from({ length: 15 }, (_, i) => .5 - .5 * Math.cos(Math.PI * i / 14));
+    b.tube('fabric', [...edge.map(t => on(1, t, 0)), ...edge.map(t => on(-1, 1 - t, 0)), on(1, 0, 0)], .0045);
+    // A harness: straps over the shoulders, across the lap and between the legs, to one buckle.
+    const strap = (from, to) => b.loft('plastic', Array.from({ length: 13 }, (_, i) => [-1, 1].map(k => {
+      const f = i / 12, u = from[0] + (to[0] - from[0]) * f, t = from[1] + (to[1] - from[1]) * f, du = (to[0] - from[0]) * w, dt = (to[1] - from[1]) * long, l = Math.hypot(du, dt);
+      return on(u + k * .011 * dt / l / w, t - k * .011 * du / l / long, .016 + .008 * Math.sin(Math.PI * f));
+    })), { close: false, both: true });
+    for (const k of [-1, 1]) { strap([k * .34, .10], [k * .06, .33]); strap([k * .8, .40], [k * .08, .34]); }
+    strap([0, .52], [0, .35]);
+    b.ball('plastic', on(0, .34, .026), .019, [1, 1, .55]);
   }
-  b.rod('plastic', [-w * .8, y - .24, z + .24], [w * .8, y - .24, z + .24], .014);
+  b.tube('plastic', [[-w * .7, y - .14, z + .21], [-w * .7, y - .24, z + .24], [w * .7, y - .24, z + .24], [w * .7, y - .14, z + .21]], .012, { fillet: .03 });
   // Front rail and hood.
   b.tube('grip', [[-w - .01, y + .10, z - .08], [-w - .005, y + .2, z + .17], [w + .005, y + .2, z + .17], [w + .01, y + .10, z - .08]], .013, { fillet: .07 });
-  const hood = [], arch = 16, ribs = 3, steps = 5;
+  // The hood folds about a joint on each side. Its cloth sinks between the ribs.
+  const hood = [], arch = 16, ribs = 3, steps = 5, joint = v(w + .014, y + .33, z - .17);
   for (let i = 0; i <= ribs * steps; i++) {
-    const a = -1.05 + 1.35 * i / (ribs * steps), sink = 1 - .04 * Math.sin(Math.PI * (i % steps) / steps);
+    const t = i / (ribs * steps), a = -1.3 + 1.85 * t, r = (.19 + .08 * Math.sqrt(t)) * (1 - .035 * Math.sin(Math.PI * (i % steps) / steps));
     hood.push(Array.from({ length: arch + 1 }, (_, j) => {
-      const u = Math.PI * j / arch, r = .26 * sink * Math.sin(u) ** .5;
-      return v((w + .012) * Math.cos(u), y + .34 + r * Math.cos(a), z - .16 + r * Math.sin(a));
+      const u = Math.PI * j / arch, c = Math.cos(u), up = r * Math.sin(u) ** .6;
+      return v(joint.x * Math.sign(c) * Math.abs(c) ** .6, joint.y + up * Math.cos(a), joint.z + up * Math.sin(a));
     }));
   }
   b.loft('fabric', hood, { close: false, both: true });
+  if (close) for (const i of [1, 2, 3]) b.tube('fabric', hood[i * steps], .0035);
+  for (const k of [-1, 1]) b.ball('plastic', v(k * joint.x, joint.y, joint.z), .02, [.5, 1, 1]);
 }
 
 function rollatorFrame(b, thing) {

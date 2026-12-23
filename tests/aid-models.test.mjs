@@ -111,7 +111,7 @@ function loaded(root, least) {
 
 // WebGL leaves out what is wound inside out, and no count or bound shows it.
 test('close light models show the outside of every surface', () => {
-  for (const id of ['pram', 'wheelchair']) {
+  for (const id of ['pram', 'pushchair', 'wheelchair']) {
     const aid = createAid(id, { level: 'preview' }), list = meshes(aid), ray = new Raycaster(), inside = new Set();
     for (const m of list) { m.material = m.material.clone(); m.material.side = DoubleSide; }
     aid.updateMatrixWorld(true);
