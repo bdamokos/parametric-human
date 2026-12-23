@@ -12,6 +12,7 @@ export {
 } from './facial-expression.mjs';
 export { articulate, VISEMES } from './articulation.mjs';
 export { sampleBreathing, stepBreathing } from './breathing.mjs';
+export { sampleBloodFlow, stepBloodFlow } from './blood-flow.mjs';
 export {
   SOFT_TISSUE_REGIONS, sampleSoftTissue, compressSoftTissue, pressureForIndentation, solveSoftTissue, createTissueMotion,
 } from './soft-tissue.mjs';
@@ -20,6 +21,7 @@ export { CHANNEL_REGIONS, channelRegion, channelMask, composeChannels, createCha
 export { createEmotionTimeline } from './emotion-timeline.mjs';
 export { sampleMotorNoise, samplePosturalSway, sampleStance, sampleHandTremor, sampleGait } from './motor-variability.mjs';
 export { createIdleLife } from './idle-life.mjs';
+export { planArmMotion, prepareArmMotion, createArmMotion } from './arm-motion.mjs';
 export { createPortraitAttention, sampleEyeLife } from './portrait-attention.mjs';
 export {
   createOcularGaze, planGazeShifts, planReading, planInspection, appendReading, appendInspection, sampleOcularGaze,

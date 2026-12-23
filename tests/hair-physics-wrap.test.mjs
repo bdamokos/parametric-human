@@ -10,6 +10,7 @@ import { loadHuman } from 'parametric-human/node';
 import { createChainSolver, createHairPhysics, extractHairColliders, extractWornColliders } from 'parametric-human/solvers/hair-physics';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { head, outfits } from './support/worn.mjs';
+import { spent } from './support/work.mjs';
 
 // What each outfit must yield, beyond the body.
 const expected = {
@@ -250,9 +251,9 @@ test('a step with every worn collider stays within the frame budget', () => {
     let elapsed = 0;
     for (const [dt, pose] of poses) {
       human.setPose(pose);
-      const start = performance.now();
+      const start = spent();
       physics.step(dt);
-      elapsed += performance.now() - start;
+      elapsed += spent() - start;
     }
     return elapsed / poses.length;
   };

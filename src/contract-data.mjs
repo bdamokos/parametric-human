@@ -695,6 +695,7 @@ export default {
     "build",
     "age",
     "stature",
+    "skin",
     "proportions",
     "face",
     "asymmetry"
@@ -712,7 +713,8 @@ export default {
     "eyes",
     "morphs",
     "tongue",
-    "controls"
+    "controls",
+    "blood"
   ],
   "exports": {
     ".": [
@@ -743,6 +745,9 @@ export default {
     ],
     "./solvers": [
       "solveArmClearance",
+      "planArmMotion",
+      "prepareArmMotion",
+      "createArmMotion",
       "solveHandChain",
       "solveTwoHandTargets",
       "solveFingerGrasp",
@@ -781,8 +786,10 @@ export default {
       "FACIAL_EXPRESSION_KEYS",
       "articulate",
       "VISEMES",
+      "sampleBloodFlow",
       "sampleBreathing",
       "stepBreathing",
+      "stepBloodFlow",
       "SOFT_TISSUE_REGIONS",
       "sampleSoftTissue",
       "compressSoftTissue",
@@ -983,6 +990,11 @@ export default {
       "sampleHandTremor",
       "sampleGait"
     ],
+    "./solvers/arm-motion": [
+      "planArmMotion",
+      "prepareArmMotion",
+      "createArmMotion"
+    ],
     "./solvers/emotion-timeline": [
       "createEmotionTimeline"
     ],
@@ -1008,6 +1020,10 @@ export default {
       "fitPerson",
       "prepareFit",
       "appearanceOf"
+    ],
+    "./solvers/blood-flow": [
+      "sampleBloodFlow",
+      "stepBloodFlow"
     ]
   },
   "presets": {

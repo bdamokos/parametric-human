@@ -13,6 +13,7 @@ import { createIdleLife } from '../src/solvers/idle-life.mjs';
 import * as solvers from '../src/solvers/index.mjs';
 import { sight } from './support/sight.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { spent } from './support/work.mjs';
 
 const { expression } = contract.targets;
 const near = (a, b, limit = 1e-9, label = '') => assert.ok(Math.abs(a - b) <= limit, label + ' ' + a + ' vs ' + b);
@@ -36,6 +37,21 @@ test('ambient life leaves every owned channel of the contract alone and drives e
     }
     assert.deepEqual([mixed.joints, mixed.eyes, mixed.root], [free.joints, free.eyes, free.root]);
   }
+});
+
+test('a held arm wanders only as far as its owner lets it', () => {
+  const idle = createIdleLife({ seed: 5 }), point = { joints: { shoulder_r: { raise: 80 }, elbow_r: { flex: 10 } } };
+  const raise = (wander, state = {}) => [2, 2.5, 3, 3.5].map(t => {
+    const mixer = createChannelMixer({ layers: { task: { wander } } });
+    mixer.claim('task', { channels: ['arm_r'], at: 0 });
+    return idle.sample(t, { mixer, layers: { task: point }, ...state }).pose.joints.shoulder_r.raise;
+  });
+  assert.deepEqual(raise(0), [80, 80, 80, 80]);
+  const free = raise(1), half = raise(.5);
+  assert.ok(new Set(free).size === 4 && free.every(x => Math.abs(x - 80) < 2));
+  free.forEach((x, i) => assert.ok(Math.abs(half[i] - 80 - (x - 80) / 2) < 1e-9));
+  assert.equal(idle.sample(2, { pose: point }).pose.joints.shoulder_r.raise, free[0]);
+  assert.equal(idle.sample(2, { pose: point, owned: ['arm_r'] }).pose.joints.shoulder_r.raise, 80);
 });
 
 test('ownership covers head, gaze, shoulders and legs, and ambient hips wait for the legs', () => {
@@ -274,7 +290,7 @@ test('a frame costs no more after an hour of finished claims', () => {
   assert.deepEqual(mixer.mix(3605, {}, { speech }), short.mix(3605, {}, { speech }));
   assert.equal(mixer.owned('elbow_l', 2999), 1);
   assert.equal(mixer.owned('elbow_l', 3010), 0);
-  const time = m => { const start = performance.now(); for (let i = 0; i < 4000; i++) asked += m.mix(3605 + i * 1e-4, {}, { speech }).morphs ? 1 : 0; return performance.now() - start; };
+  const time = m => { const start = spent(); for (let i = 0; i < 4000; i++) asked += m.mix(3605 + i * 1e-4, {}, { speech }).morphs ? 1 : 0; return spent() - start; };
   time(short); time(mixer);
   const [a, b] = [Math.min(time(short), time(short), time(short)), Math.min(time(mixer), time(mixer), time(mixer))];
   assert.ok(b < 5 * a + 5, a + ' → ' + b);
