@@ -5,7 +5,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
-from .finishes import FINISHES, TILE, material
+from .finishes import TILE, material, sort
 
 
 def _object(name, data=None, parent=None):
@@ -34,6 +34,18 @@ def _mesh(name, batches, place):
     return mesh
 
 
+def _flatten(obj):
+    """Normals that follow the larger faces, so that flat sides stay flat up to their rounded edges."""
+    weigh = obj.modifiers.new('normals', 'WEIGHTED_NORMAL')
+    weigh.keep_sharp = True
+    seen = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    rough, obj.data = obj.data, bpy.data.meshes.new_from_object(seen)
+    obj.modifiers.clear()
+    name = rough.name
+    bpy.data.meshes.remove(rough)
+    obj.data.name = name
+
+
 def _project(mesh):
     """UVs along the plane that each face is nearest to, at the size of the images."""
     def read(items, key, width, kind=np.float32):
@@ -55,8 +67,7 @@ def nodes(name, model):
     for part in model.parts.values():
         carrier = model.carrier(part)
         for finish, batch in part.batches.items():
-            # Cloth has UVs, so it gets a mesh of its own.
-            batches = content.setdefault((carrier.name, FINISHES[finish].grain is not None), {})
+            batches = content.setdefault((carrier.name, sort(finish)), {})
             if finish in batches:
                 batches[finish].extend(batch)
             else:
@@ -68,12 +79,15 @@ def nodes(name, model):
         places[part.name] = Matrix.Translation(Vector(part.pivot or (0, 0, 0))*.001) @ Matrix.Rotation(-atan(part.rake), 4, 'X')
         made[part.name] = _object(part.name, parent=made[up])
         made[part.name].matrix_local = places[up].inverted() @ places[part.name]
-    for (carrier, cloth), batches in content.items():
-        label = carrier+('_cloth' if cloth else '_mesh')
+    for (carrier, kind), batches in content.items():
+        label = f'{carrier}_{kind}'
         mesh = _mesh(label, batches, places[carrier].inverted() @ Matrix.Scale(.001, 4))
-        if cloth:
+        if kind in ('grained', 'cloth'):
             _project(mesh)
-        _object(label, mesh, made[carrier])
+        made_of = _object(label, mesh, made[carrier])
+        # Soft and painted shells are round all over and stay as smooth as they are.
+        if kind in ('grained', 'mesh'):
+            _flatten(made_of)
     return root
 
 

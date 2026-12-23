@@ -8,31 +8,33 @@ import numpy as np
 Finish = namedtuple('Finish', 'color metal rough coat glow grain opacity', defaults=(0, .5, 0, 0, None, 1))
 
 FINISHES = {name: Finish(*recipe) for name, recipe in {
-    # Metal.
-    'chrome': ('#E2E6E9', .99, .14, .22),
-    'alloy': ('#C7CED1', .85, .27, .16),
-    'aluminium': ('#8A9AA4', .78, .33, .13),
-    'anodized': ('#99A4AD', .79, .32, .20),
-    'steel': ('#A8B1B6', .97, .21, .08),
-    'spoke': ('#708087', .94, .22, .05),
-    'handrim': ('#98A6B0', .93, .23, .18),
-    'dark_metal': ('#404952', .80, .30, .15),
-    'black': ('#262C32', .50, .33, .18),
-    'basket_wire': ('#20242A', .42, .38, .08),
-    'mirror': ('#CED7DF', 1, .05, .28),
-    # Plastic and rubber.
-    'plastic': ('#2D3136', .04, .39, .03),
-    'motor_shell': ('#202328', .09, .43, .04),
-    'dash_face': ('#313941', .17, .37, .13),
-    'white': ('#E9E9E5', .01, .38, .08),
+    # Bare and anodised metal.
+    'chrome': ('#E2E6E9', 1, .10),
+    'alloy': ('#C3C8CA', 1, .30, .25),
+    'aluminium': ('#A3A8AB', 1, .36),
+    'anodized': ('#A9AEB2', 1, .33),
+    'steel': ('#B5B7B6', 1, .22),
+    'spoke': ('#9FA5A8', 1, .24),
+    'handrim': ('#A7ACAF', 1, .30),
+    'dark_metal': ('#5A5F63', 1, .37),
+    'mirror': ('#CED7DF', 1, .03, .28),
+    # Steel under a powder coat.
+    'black': ('#1E2022', 0, .40, 0, 0, 'powder'),
+    'basket_wire': ('#1B1D1F', 0, .42),
+    # Moulded plastic and rubber.
+    'plastic': ('#2B2D2F', 0, .55, 0, 0, 'moulded'),
+    'motor_shell': ('#25272A', 0, .60, 0, 0, 'moulded'),
+    'dash_face': ('#313941', 0, .34, .13),
+    'white': ('#E9E9E5', 0, .40, .08),
     'warning': ('#F6BD12', 0, .48),
-    'rubber': ('#292929', 0, .57),
-    'tyre': ('#222326', 0, .55),
-    'tread': ('#292A2B', 0, .60),
+    'rubber': ('#262524', 0, .74, 0, 0, 'moulded'),
+    'tyre': ('#262625', 0, .68),
+    'tread': ('#2C2B2A', 0, .90),
+    'caster_tyre': ('#4C4E4E', 0, .48),
     'reflective_band': ('#B4BEC1', .41, .37, .22),
     # Upholstery.
-    'vinyl': ('#252A30', 0, .44, .12, 0, 'vinyl'),
-    'trim': ('#303138', 0, .48, .10, 0, 'vinyl'),
+    'vinyl': ('#23262A', 0, .52, 0, 0, 'vinyl'),
+    'trim': ('#2D2E33', 0, .55, 0, 0, 'vinyl'),
     'head_pad': ('#32373B', 0, .54, 0, 0, 'vinyl'),
     'piping': ('#14181B', 0, .42),
     'seam': ('#15191E', 0, .51),
@@ -41,12 +43,13 @@ FINISHES = {name: Finish(*recipe) for name, recipe in {
     'sling_edge': ('#191F26', 0, .73, 0, 0, 'weave'),
     'seat_mesh': ('#29313A', 0, .83, 0, 0, 'mesh'),
     'airknit': ('#35414A', 0, .78, 0, 0, 'mesh'),
-    # Paint.
-    'red': ('#CD101B', .49, .24, .93),
-    'burgundy': ('#91132C', .47, .24, .93),
-    'slate': ('#305D7A', .59, .25, .86),
-    'azure': ('#0B73BB', .46, .22, .89),
-    'teal': ('#227B86', .56, .23, .58),
+    # Paint with metal flakes under a clear coat.
+    'red': ('#BE0F19', .30, .48, 1),
+    'burgundy': ('#86122A', .35, .48, 1),
+    'slate': ('#2C5672', .45, .46, 1),
+    # Coloured anodising.
+    'azure': ('#1370B4', 1, .32),
+    'teal': ('#2B8590', 1, .32),
     # Lights and displays.
     'amber': ('#FC770C', .19, .23, .95, .18),
     'reflector': ('#C60816', .17, .20, .92, .13),
@@ -65,9 +68,20 @@ FINISHES = {name: Finish(*recipe) for name, recipe in {
     'amber_lens': ('#FFAB48', 0, .105, .52, 0, None, .3),
 }.items()}
 
+
+
+def sort(name):
+    """What a mesh may hold together: hard parts with and without a grain, cloth, and painted shells."""
+    finish = FINISHES[name]
+    if finish.grain:
+        return 'grained' if finish.grain in PEBBLE else 'cloth'
+    return 'painted' if finish.coat == 1 else 'mesh'
+
+
 TILE = .032  # metres that one image covers
 SIZE = 256
-SLOPE = {'weave': .20, 'mesh': .25, 'vinyl': .034}
+SLOPE = {'weave': .20, 'mesh': .25, 'vinyl': .055, 'moulded': .085, 'powder': .035}
+PEBBLE = {'moulded': .33e-3, 'powder': 1.1e-3}  # metres
 
 
 def linear(hexcolor):
@@ -105,12 +119,21 @@ def _leather(x, y, rng):
     return np.tanh((second-first)*6)-.38*first
 
 
+def _pebbles(noise, size):
+    """Noise blurred to bumps of one size. It repeats like the image."""
+    f = np.fft.fftfreq(SIZE, TILE/SIZE)
+    keep = np.exp(-(np.hypot(*np.meshgrid(f, f))*size)**2)
+    return np.fft.ifft2(np.fft.fft2(noise)*keep).real
+
+
 def _normals(grain):
     rng = np.random.default_rng(328)
     y, x = (np.mgrid[0:SIZE, 0:SIZE]+.5)/SIZE
     noise = rng.standard_normal((SIZE, SIZE))
     if grain == 'vinyl':
         height = _leather(x, y, rng)+.08*noise
+    elif grain in PEBBLE:
+        height = _pebbles(noise, PEBBLE[grain])
     else:
         a, b = (38*x+3*y)*tau, (37*y-3*x)*tau
         height = .55*(np.cos(a)+np.cos(b))+.20*np.cos(a)*np.cos(b)+.115*noise
@@ -142,7 +165,7 @@ def material(name, grain=True):
     pins['Metallic'].default_value = finish.metal
     pins['Roughness'].default_value = finish.rough
     pins['Coat Weight'].default_value = finish.coat
-    pins['Coat Roughness'].default_value = .12
+    pins['Coat Roughness'].default_value = .05
     pins['Alpha'].default_value = finish.opacity
     if finish.glow:
         pins['Emission Color'].default_value = color

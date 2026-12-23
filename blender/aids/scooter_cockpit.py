@@ -278,7 +278,7 @@ def _delta_bars(g, p, spec, tour):
                    axis='x', n=16)
         for i in range(4):
             q = local(43+9*i, 1-3.5*i, -12.30-1.8*i)
-            lever.rod('tread', add(q, (0, -7*k, 0)), add(q, (0, 7*k, 0)), 1.02*k, 8)
+            lever.rod('rubber', add(q, (0, -7*k, 0)), add(q, (0, 7*k, 0)), 1.02*k, 8)
     if tour:
         point = (-116, y-109, z+57)
         brake = g.part('parking_brake', parent='tiller')

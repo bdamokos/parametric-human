@@ -1,6 +1,7 @@
 """Manual wheelchair with a folding frame, ready to roll with its locks released."""
 from math import cos, exp, pi, radians, sin, tan, tau
 
+from .tyres import Curve, letters
 from .workshop import SIDES, add, between, circle, fillets, mul, sub, unit
 
 SEAT = 440, 420, 490  # width, depth, height
@@ -50,8 +51,10 @@ def _plate(part, mat, points, centre, thickness, corner=4, side=True):
 def _tread(part, origin, side):
     # Narrow continuous rolling strip, two water channels and feathered,
     # swept shoulders. Section widths are axial, section heights radial.
-    flank = [(10, 269.7), (12.8, 272.5), (15.8, 277), (17.7, 282),
-             (18.2, 286.5), (17.6, 291), (16, 295), (13.7, 298.2),
+    # Thin ribs run around the wall below the band and above it.
+    flank = [(10, 269.7), (12.8, 272.5), (13.9, 273.3), (14.7, 273.9), (14.3, 274.7),
+             (15.8, 277), (17.7, 282), (18.2, 286.5), (17.6, 291), (17.75, 291.5),
+             (17.2, 292), (16.8, 293), (16.95, 293.5), (16.3, 294), (16, 295), (13.7, 298.2),
              (11, 300.6), (7.5, 302.25), (3.5, 303.05), (2.7, 303.18),
              (2.5, 304.6), (2.05, 305)]
     axis = (side, 0, 0)
@@ -61,6 +64,9 @@ def _tread(part, origin, side):
     part.lathe('reflective_band', origin, axis, [
         (17.85, 283), (17.98, 283), (18.36, 286.5), (18.21, 287.45),
         (18, 287.55), (17.7, 286.5)], n=160)
+    wall = Curve([(12.8, 272.5), (15.8, 277), (17.7, 282)])
+    for text, middle in (('24 x 1 3/8', 0), ('INFLATE TO 500 kPa', pi)):
+        letters(part, origin, side, wall, text, 4.5, middle)
     # Leading and trailing edges have a short chamfer. The base sinks into
     # the carcass. An offset on the second side staggers the chevrons.
     for sign in (-1, 1):
@@ -153,7 +159,7 @@ def _caster(g, side, label):
              (15, 65.5), (14.45, 68), (13, 70.7), (10.4, 72.6),
              (7.4, 73.96), (7.18, 73.92), (6.85, 73.38), (6.44, 73.48),
              (6.31, 74.19), (6.09, 74.32), (4.8, 74.7), (2.8, 75)]
-    wheel.lathe('tyre', axle, axis, flank + [(-x, r) for x, r in reversed(flank)], n=72)
+    wheel.lathe('caster_tyre', axle, axis, flank + [(-x, r) for x, r in reversed(flank)], n=72)
     wheel.lathe('black', axle, axis, [
         (-11, 57), (-12, 55), (-12, 52), (-10, 50), (-8, 49),
         (8, 49), (10, 50), (12, 52), (12, 55), (11, 57)], n=72)

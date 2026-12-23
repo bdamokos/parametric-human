@@ -263,7 +263,7 @@ def _caster(g, side, label, front):
                (21.5, 54.5), (21.1, 55), (21.7, 55.5), (22, 56), (23, 62),
                (22, 68), (19, 73), (16, 75), (9, 75.8), (8, 74),
                (7.5, 72.8), (6.2, 72.8), (5.5, 75.9), (0, 76)]
-    p.lathe('tread', centre, axis, profile + [(-x, r) for x, r in profile[-2:0:-1]], n=64)
+    p.lathe('caster_tyre', centre, axis, profile + [(-x, r) for x, r in profile[-2:0:-1]], n=64)
     p.lathe('plastic', centre, axis, [
         (-21, 0), (-21, 18), (-14, 21), (-14, 39), (-18, 46), (-18, 51),
         (18, 51), (20, 50), (20, 46), (15, 42), (14, 38), (14, 20),
@@ -663,7 +663,7 @@ def _footboard(g, s, label):
     # Rounded herringbone lands. The central land fixes the support datum.
     for i in range(-9, 9):
         w = 61 - 7*max(0, abs(i)-7)
-        p.loft('tread', [(x+u*w, y+12*i + (abs(u)*6 if i else 0), top-2, r, 2)
+        p.loft('rubber', [(x+u*w, y+12*i + (abs(u)*6 if i else 0), top-2, r, 2)
                          for u, r in ((-1, 2), (-.94, 3.5), (-.11, 3.5), (0, 3.5),
                                       (.11, 3.5), (.94, 3.5), (1, 2))],
                axis='x', n=12)
