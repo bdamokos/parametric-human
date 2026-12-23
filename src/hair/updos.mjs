@@ -435,8 +435,13 @@ function card(cards, curve, rest, steps, lane, half, lift, drift, edge, roll = 0
   // that differ in tone, or start dark, would show in it as patches.
   let mean = 0;
   for (let c = start; c < colors.length; c++) mean += colors[c] / (colors.length - start);
-  for (let c = start; c < colors.length; c++) colors[c] = lerp(colors[c], mean, .6) * lerp(1, 1.35 / mean, .8);
-  for (let c = 2 * start / 3 + 1; c < uv.length; c += 2) uv[c] = lerp(.1, 1, uv[c]);
+  // Its hairs start one after another over the first quarter of the bundle, so
+  // that no card begins in a blunt end. Along a parting they start together.
+  for (let c = start; c < colors.length; c++) {
+    const along = 2 * Math.floor(c / 3) + 1, t = lerp(edge ? .1 : .02, 1, uv[along]);
+    colors[c] = lerp(colors[c], mean, .6) * lerp(1, 1.35 / mean, .8) * (1 + (edge ? 0 : .5) * (1 - smoothstep(t, 0, .16)));
+  }
+  for (let c = 2 * start / 3 + 1; c < uv.length; c += 2) uv[c] = lerp(edge ? .1 : .02, 1, uv[c]);
 }
 
 // The whole head combed into one tie, or into a tie behind each ear.
@@ -544,12 +549,14 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
   // Dense cards root well inside the edge, thinner ones at it and wisps
   // outside it, and finer baby hairs cross it.
   const random = generator(seed), roll = generator(seed + 57), slant = () => .4 * (roll() - .5), edge = low ? 64 : studio ? 190 : 114;
+  const laid = [];
   for (let i = 0; i < edge; i++) {
     // Neither the roots nor the widths of neighbouring cards line up.
-    const angle = tau * (i + random()) / edge, root = aim(angle, Math.max(line(angle), hairlineHeight(angle)) + .03 * random() ** 2), tie = tieOf(root);
+    const angle = tau * (i + .25 + .5 * random()) / edge, root = aim(angle, Math.max(line(angle), hairlineHeight(angle)) + .03 * random() ** 2), tie = tieOf(root);
     const zone = random() < .22 ? 2 : i % 2, wispy = zone === 2, phase = tau * random();
     const start = [.03 + .05 * random(), .04 * random(), -.012 - .02 * random()][zone], end = .08 + random() * .37;
     const lift = wispy ? 3 : .5 + 1.8 * random(), half = 85 * tau / edge * (wispy ? .5 : 1.2) * (.7 + .6 * random());
+    if (!wispy) laid.push({ angle, half });
     // A broad root on the exposed nape would read as a square tuft.
     const base = wispy ? .1 : .24;
     card(hair.cards, sweepTo(root, tie, t => lerp(start, 1 - end, t), 9), normal, low ? 7 : studio ? 16 : 12, zone,
@@ -557,6 +564,27 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
     if (low || (cos(angle) < .24 && i % 3)) continue;
     card(hair.cards, sweepTo(root, tie, t => lerp(start - .012, .21, t), 6), normal, studio ? 9 : 6, wispy ? 3 : 2,
       t => half * (.36 + .42 * t), t => .6 + 2 * sin(PI * t), t => 4 * sin(phase + 2.4 * t) * t);
+  }
+
+  // Where two dense cards happen to stand apart, one more goes between them.
+  // The scalp or the layer under the comb would show there as a bare wedge.
+  laid.sort((a, b) => a.angle - b.angle);
+  const more = generator(seed + 83);
+  const place = (angle, t) => {
+    const root = aim(angle, Math.max(line(angle), hairlineHeight(angle)) + .015);
+    return offset(flow(root, tieOf(root), t), 0);
+  };
+  for (const [i, { angle, half }] of laid.entries()) {
+    const next = laid[(i + 1) % laid.length], turn = MathUtils.euclideanModulo(next.angle - angle, tau);
+    // How far apart they are across the hair, a little way in from the edge.
+    const apart = place(angle, .14).sub(place(next.angle, .14)), way = place(angle, .2).sub(place(angle, .08)).normalize();
+    const open = apart.addScaledVector(way, -apart.dot(way)).length() - .55 * (half + next.half), count = Math.ceil(open / 7);
+    if (open < 1 || open > 40) continue;
+    for (let k = 0; k < count; k++) {
+      const middle = angle + turn * (k + 1) / (count + 1), root = aim(middle, Math.max(line(middle), hairlineHeight(middle)) + .012 * more()), phase = tau * more(), end = .15 + .3 * more(), broad = 3.4 + 1.6 * more();
+      card(hair.cards, sweepTo(root, tieOf(root), t => lerp(.01, 1 - end, t), 9), normal, low ? 7 : studio ? 16 : 12, 0,
+        t => broad * lerp(.24, 1, smoothstep(t, 0, .16)) * (1 - .92 * smoothstep(t, .5, 1)), t => .2 + .8 * sin(PI * t), t => .9 * sin(phase + 5 * t), undefined, .4 * (more() - .5));
+    }
   }
 
   // A sheet of broad cards closes the surface, and clumps of three narrow
@@ -608,7 +636,7 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
   for (const tie of ties) for (let i = 0, fan = low ? 12 : 30; i < fan; i++) {
     const angle = tau * (i + random()) / fan, root = aim(angle, Math.min(.95, hairlineHeight(angle) + .05 + .25 * (i % 3))), half = (low ? 5 : 3.2) * (.8 + .4 * random()), from = .62 + .12 * random();
     if (tieOf(root) !== tie || root.dot(tie) > .95 || root.dot(tie) < -.5) continue;
-    card(hair.cards, sweepTo(root, tie, t => lerp(from, 1, t), 7, -.3 + random()), normal, low ? 4 : 7, 0, t => half * (1 - .3 * t), () => 0, () => 0);
+    card(hair.cards, sweepTo(root, tie, t => lerp(from, 1, t), 7, -.3 + random()), normal, low ? 4 : 7, 0, t => half * (.15 + .85 * smoothstep(t, 0, .4)) * (1 - .3 * t), () => 0, () => 0);
   }
   // Hair rooted between the kit's hairline and the ear.
   const cover = low ? 22 : 120;
