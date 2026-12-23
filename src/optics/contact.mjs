@@ -519,7 +519,8 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
       // Skin near the corners follows its margin only in part, so look again.
       profile(part, posed, e, 0, upper);
       profile(part, posed, e, 1, lower);
-      const still = closed > .98 && !pass ? 1 : 0;
+      // On a coarse skin the back of the lid pulls its margin along, which takes one pass more.
+      const still = closed > .98 && pass <= (part.lap ? 1 : 0) ? 1 : 0;
       let worst = 0;
       for (let c = 0; c < COLUMNS; c++) {
         const over = lower[c] + .5 * EDGE - lap - upper[c];
