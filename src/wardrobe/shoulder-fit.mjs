@@ -130,7 +130,6 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     const limb = /^(upperarm|lowerarm|hand)/, sleeved = i => smoothstep(share(attributes, i, limb), .3, .6);
     const sheet = half({ position: P, index: cut.index }, i => side * P[3 * i] > -.03 && !(down(i) > .27 && sleeved(i)));
     const points = pick(P, sheet.ids), low = belt + .001;
-    // The collar and the waistband stay where they are sewn.
     // A shaped neckline draws the rows beside it together.
     const rim = sheet.ids.filter(i => inset[i] < .001 && P[3 * i + 1] > joint.y - .2);
     const deep = Float64Array.from(sheet.ids, i => inset[i] > .12 ? inset[i] : rim.reduce((least, j) => min(least, hypot(P[3 * i] - P[3 * j], P[3 * i + 1] - P[3 * j + 1], P[3 * i + 2] - P[3 * j + 2])), inset[i]));
@@ -138,6 +137,8 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     const collar = Float64Array.from(sheet.ids, (i, n) => P[3 * i + 1] > joint.y - .2 && side * P[3 * i] < abs(joint.x) ? 1 - smoothstep(deep[n], .008, .055) : 0);
     // The hem of a short sleeve stays round the arm.
     const end = min(.24, sheet.ids.reduce((far, i) => sleeved(i) > .5 ? max(far, down(i)) : far, 0) - .02);
+    // The collar and the waistband stay where they are sewn, and the end of the
+    // sheet with its sleeve.
     const hold = Float64Array.from(sheet.ids, (i, n) => {
       const x = side * P[3 * i], y = P[3 * i + 1];
       let h = max(1 - smoothstep(x, 0, .06), .99 * collar[n]);
