@@ -1,0 +1,311 @@
+import { finiteTime, lastAt, turnTiming, unit } from './conversation-timing.mjs';
+
+const KINDS = new Set(['beat', 'present', 'point', 'count', 'shrug']);
+const REPLIES = new Set(['agree', 'disagree', 'neutral', 'none']);
+const SIDES = ['l', 'r'];
+const other = side => side === 'l' ? 'r' : 'l';
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+const order = (a, b) => a.from - b.from;
+export const conversationLookahead = .75;
+
+function randomOf(...keys) {
+  let state = 2166136261;
+  for (const char of JSON.stringify(keys)) state = Math.imul(state ^ char.charCodeAt(0), 16777619);
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let n = Math.imul(state ^ state >>> 15, 1 | state);
+    n ^= n + Math.imul(n ^ n >>> 7, 61 | n);
+    return ((n ^ n >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+export function conversationEase(u) {
+  if (u <= 0) return 0;
+  if (u >= 1) return 1;
+  return u * u * u * (10 + u * (6 * u - 15));
+}
+
+const rise = (t, from, peak) => conversationEase((t - from) / (peak - from));
+const pulse = (t, from, peak, to) => t < peak ? rise(t, from, peak) : 1 - rise(t, peak, to);
+
+function point(value) {
+  if (!Array.isArray(value) || value.length !== 3 || !value.every(Number.isFinite)) {
+    throw new TypeError('Expected a world point as three numbers');
+  }
+  return value.slice();
+}
+
+function participant(input, seed) {
+  const { id, eye, occupied = [], countFrom = 'thumb' } = input;
+  if (typeof id !== 'string' || !id) throw new TypeError('Expected a participant id');
+  if (!occupied.every(side => SIDES.includes(side))) throw new RangeError('Expected occupied sides l or r');
+  if (!['thumb', 'index', 'pinky'].includes(countFrom)) throw new RangeError('Unknown finger counting style');
+  const random = randomOf(seed, id, 'style');
+  const hand = input.hand ?? (random() < .85 ? 'r' : 'l');
+  const rate = input.rate ?? 11 + 10 * random(), size = input.size ?? .76 + .46 * random();
+  const responsive = unit(input.responsive ?? .48 + .34 * random(), 'Responsiveness');
+  if (!SIDES.includes(hand)) throw new RangeError('Expected preferred hand l or r');
+  if (!Number.isFinite(rate) || rate < 0 || rate > 45) throw new RangeError('Gesture rate must be in [0, 45]');
+  if (!Number.isFinite(size) || size < 0 || size > 1.5) throw new RangeError('Gesture size must be in [0, 1.5]');
+  return {
+    id, eye: eye === undefined ? undefined : point(eye), hand, occupied: [...occupied], countFrom, rate, size, responsive,
+    turns: [], gestures: [], emphasis: [], responses: [], breaths: [], looks: [],
+  };
+}
+
+function readCue(cue, turn, at) {
+  const { kind, hand, style, count } = cue, t = at + finiteTime(cue.t);
+  if (!KINDS.has(kind)) throw new RangeError('Unknown conversation gesture ' + kind);
+  if (hand !== undefined && !SIDES.includes(hand)) throw new RangeError('Expected cue hand l or r');
+  if (t < turn.from || t > turn.to) throw new RangeError('Gesture cue falls outside its turn');
+  if (kind === 'count' && !(Number.isInteger(count) && count >= 1 && count <= 5)) throw new RangeError('Expected a finger count from 1 to 5');
+  if (style !== undefined && (kind !== 'point' || !['index', 'open'].includes(style))) throw new RangeError('Unknown pointing style');
+  return { kind, t, hand, style, count, target: kind === 'point' ? point(cue.target) : undefined };
+}
+
+function readTurn(input, members) {
+  const { speaker, at = 0, reactions = {} } = input;
+  if (!members.has(speaker)) throw new RangeError('Unknown speaker ' + speaker);
+  let addressee = input.addressee;
+  if (addressee === undefined && members.size === 2) addressee = [...members.keys()].find(id => id !== speaker);
+  if (addressee !== undefined && (!members.has(addressee) || addressee === speaker)) throw new RangeError('Invalid addressee');
+  for (const [id, reaction] of Object.entries(reactions)) {
+    if (!members.has(id) || id === speaker || !REPLIES.has(reaction)) throw new RangeError('Invalid response for ' + id);
+  }
+  const { accents, phrases } = turnTiming(input);
+  const from = phrases[0].from, to = phrases.at(-1).to;
+  const turn = { speaker, addressee, from, to, phrases, accents, reactions: { ...reactions } };
+  turn.cues = (input.cues ?? []).map(cue => readCue(cue, turn, at)).sort((a, b) => a.t - b.t);
+  members.get(speaker).turns.push(turn);
+  return turn;
+}
+
+function shapeGesture(person, cue, random) {
+  const { kind, t, strength = 1, count, style, target } = cue;
+  const prefer = cue.hand ?? person.hand;
+  const hand = !person.occupied.includes(prefer) ? prefer : !person.occupied.includes(other(prefer)) ? other(prefer) : null;
+  if (!hand && kind !== 'shrug') return null;
+  const beat = kind === 'beat', point = kind === 'point';
+  const apex = t - .008 - .033 * random();
+  const stroke = apex - (.085 + .07 * random());
+  const from = stroke - (.17 + .13 * random());
+  const hold = beat ? .035 + .065 * random() : .16 + .17 * random();
+  const release = apex + hold, to = release + .30 + .16 * random();
+  const size = person.size * (.72 + .26 * random() + .2 * strength);
+  const swivel = random() - .5, height = random() - .5, sweep = random() - .5;
+  return {
+    kind, hand: kind === 'shrug' ? null : hand, style, target, from, stroke, apex, release, to, accent: t,
+    ...(point && { lookFrom: from - .16, bodyFrom: from - .08 }),
+    ...(kind === 'count' && { counts: [{ count, at: apex }] }),
+    size, swivel, height, sweep,
+  };
+}
+
+function gesturesFor(person, turn, seed) {
+  let next = turn.from + .15, last = person.gestures.at(-1);
+  const candidates = [
+    ...turn.accents.map(accent => ({ ...accent, automatic: true })),
+    ...turn.cues,
+  ].sort((a, b) => a.t - b.t || Number(!!a.automatic) - Number(!!b.automatic));
+  for (const cue of candidates) {
+    const random = randomOf(seed, person.id, cue.t, cue.automatic ? 'accent' : cue.kind);
+    const { automatic, t, strength } = cue;
+    if (automatic && (!person.rate || !person.size || t < next ||
+        turn.cues.some(intent => Math.abs(intent.t - t) < .68))) continue;
+    if (automatic && strength < .4 && random() > .36) continue;
+
+    const type = automatic ? { ...cue, kind: person.size > 0 && cue.nuclear && random() < .22 ? 'present' : 'beat',
+      hand: random() < .14 ? other(person.hand) : person.hand } : cue;
+    const gesture = shapeGesture(person, type, random);
+    if (!gesture) continue;
+    if (last?.kind === 'count' && gesture.kind === 'count' && last.hand === gesture.hand &&
+        gesture.apex > last.counts.at(-1).at && gesture.apex - last.counts.at(-1).at <= 1.1) {
+      last.counts.push(gesture.counts[0]);
+      last.release = gesture.release;
+      last.to = gesture.to;
+      continue;
+    }
+
+    if (last && last.to > gesture.from) {
+      if (automatic) continue;
+      if (gesture.stroke - last.apex < .14) throw new RangeError('Give consecutive gesture cues more time');
+      // Release the previous cue before preparing the next. Both keep their
+      // stroke times. The wrist crosses its rest pose once in this interval.
+      const join = last.apex + (gesture.stroke - last.apex) * .55;
+      last.release = Math.min(last.release, last.apex + (join - last.apex) * .3);
+      last.to = join;
+      gesture.from = Math.max(gesture.from, join);
+    }
+    person.gestures.push(gesture);
+    last = gesture;
+    next = t + 60 / Math.max(1, person.rate) * (.44 + .90 * random());
+  }
+}
+
+function planSpeaker(person, turn, seed) {
+  const random = randomOf(seed, person.id, turn.from, 'delivery');
+  gesturesFor(person, turn, seed);
+  for (const beat of turn.accents) {
+    const strength = beat.strength * (.62 + .5 * random()) * (.6 + .4 * person.size);
+    const peak = beat.t - .015;
+    person.emphasis.push({ from: peak - .10 - .11 * random(), peak, to: peak + .18 + .17 * random(),
+      pitch: (random() < .26 ? -3.2 : 5.2) * strength,
+      tilt: (random() - .5) * 4 * strength,
+      brow: (beat.nuclear ? .63 : .32) * strength });
+  }
+
+  const previous = person.turns[person.turns.indexOf(turn) - 1];
+  for (let i = 0; i < turn.phrases.length; i++) {
+    const { from, to } = turn.phrases[i], endBefore = turn.phrases[i - 1]?.to ?? previous?.to ?? -Infinity;
+    if (from - endBefore < .33 || (i > 0 && from - endBefore < .54)) continue;
+    const lead = .31 + .19 * random() + .10 * Math.min(1, (to - from) / 3);
+    const before = Math.max(endBefore + .025, from - lead);
+    person.breaths.push({ from: before, peak: from - .035, to: Math.min(to, from + 1.24),
+      depth: .60 + .36 * Math.min(1, (to - from) / 3) });
+  }
+
+  if (!turn.addressee) return;
+  const aim = turn.addressee;
+  // Think away briefly, attend through the line, and return to the
+  // addressee by the final voiced syllable.
+  const finalLook = Math.max(turn.from, turn.to - .42 - .17 * random());
+  person.looks.push({ from: turn.from - .08, to: turn.to + .34, person: aim, priority: 2 });
+  if (finalLook - turn.from > .49 && random() < .73) {
+    person.looks.push({ from: turn.from - .05, to: Math.min(finalLook, turn.from + .25 + .22 * random()),
+      person: aim, aside: (random() < .5 ? -1 : 1) * (12 + 15 * random()), down: 4 + 8 * random(), priority: 3 });
+  }
+  for (let i = 0; i < turn.phrases.length - 1; i++) {
+    const { to } = turn.phrases[i];
+    if (to < turn.from + .76 || to > finalLook - .45 || random() > .4) continue;
+    person.looks.push({ from: to - .14, to: to + .25 + .08 * random(), person: aim,
+      aside: (random() < .5 ? -1 : 1) * (10 + 13 * random()), down: 3 + 7 * random(), priority: 3 });
+  }
+}
+
+function listen(person, turn, seed) {
+  const { speaker, from, to, phrases, reactions } = turn, reply = reactions[person.id];
+  const random = randomOf(seed, person.id, from, speaker, 'listen');
+  const own = person.turns;
+  // Split attention at competing turns, so an outgoing listener look
+  // cannot take over from a turn that this participant is speaking.
+  let start = from + .10 + .13 * random();
+  for (let i = Math.max(0, lastAt(own, start)); i < own.length && own[i].from < to; i++) {
+    if (own[i].from > start) person.looks.push({ from: start, to: own[i].from, person: speaker, priority: 0 });
+    start = Math.max(start, own[i].to);
+  }
+  if (start < to + .15) person.looks.push({ from: start, to: to + .15, person: speaker, priority: 0 });
+  if (reply === 'none') return;
+
+  let last = person.responses.at(-1)?.to ?? -Infinity;
+  for (let i = 0; i < phrases.length; i++) {
+    const phrase = phrases[i], final = i === phrases.length - 1;
+    const gap = final ? Infinity : phrases[i + 1].from - phrase.to;
+    const directed = turn.addressee === person.id;
+    if (!final && gap < .16) continue;
+    if ((!reply || !final) && random() > person.responsive * (directed ? 1 : .65)) continue;
+    const from = phrase.to + .028 + .074 * random();
+    const kind = final && reply ? reply : random() < .68 ? 'agree' : 'neutral';
+    const duration = kind === 'disagree' ? .61 + .22 * random() : .35 + .21 * random();
+    const to = from + duration;
+    const before = own[lastAt(own, from)], after = own[lastAt(own, from) + 1];
+    if (from - last < .68 || from < turn.from + .38 || before?.to > from || after?.from < to + .08) continue;
+    const direction = random() < .5 ? -1 : 1;
+    person.responses.push({ from, to, kind, direction, size: .82 + .36 * random(), double: kind === 'agree' && random() < .28 });
+    last = to;
+    if (kind === 'neutral' || kind === 'disagree' && random() < .45) {
+      person.looks.push({ from: from + .10, to: to + .11, person: speaker,
+        aside: direction * (10 + 9 * random()), down: 5 + 6 * random(), priority: 1 });
+    }
+  }
+}
+
+/** Plan a finite dialogue. The plan is plain data with absolute scene times. */
+export function planConversation({ participants, turns, seed = 0 }) {
+  if (!participants?.length || !turns?.length) throw new RangeError('Expected conversation participants and turns');
+  const members = new Map(participants.map(input => [input.id, participant(input, seed)]));
+  if (members.size !== participants.length) throw new RangeError('Duplicate participant id');
+  const floor = turns.map(input => readTurn(input, members)).sort(order);
+  for (const person of members.values()) {
+    person.turns.sort(order);
+    let last = -Infinity;
+    for (const turn of person.turns) {
+      if (turn.from < last) throw new RangeError('A person cannot speak two turns at the same time');
+      planSpeaker(person, turn, seed);
+      last = turn.to;
+    }
+  }
+  for (const turn of floor) for (const person of members.values()) {
+    if (person.id !== turn.speaker) listen(person, turn, seed);
+  }
+  let from = floor[0].from, to = Math.max(...floor.map(turn => turn.to));
+  for (const person of members.values()) {
+    for (const g of person.gestures) if (g.kind === 'point') {
+      person.looks.push({ from: g.lookFrom, to: g.release + .17, target: g.target, priority: 4 });
+    }
+    for (const track of [person.gestures, person.emphasis, person.responses, person.breaths, person.looks]) {
+      track.sort(order);
+      if (track.length) {
+        from = Math.min(from, track[0].from);
+        for (const event of track) to = Math.max(to, event.to);
+      }
+    }
+  }
+  return { from, to, participants: Object.fromEntries(members), turns: floor };
+}
+
+function sampleGesture(person, t) {
+  const g = person.gestures[lastAt(person.gestures, t)];
+  if (!g || t >= g.to) return null;
+  const active = t < g.stroke ? rise(t, g.from, g.stroke) : 1 - rise(t, g.release, g.to);
+  const stroke = rise(t, g.stroke, g.apex);
+  let count;
+  if (g.counts) {
+    const n = Math.max(0, lastAt(g.counts, t + .13, 'at'));
+    const beat = g.counts[n];
+    count = { from: g.counts[n - 1]?.count ?? 0, to: beat.count, weight: rise(t, beat.at - .13, beat.at) };
+  }
+  return { ...g, active, extension: stroke * (1 - rise(t, g.release, g.to)), count };
+}
+
+export function sampleConversationTrack(person, t) {
+  let pitch = 0, yaw = 0, tilt = 0, brow = 0, furrow = 0;
+  for (let i = lastAt(person.emphasis, t); i >= 0; i--) {
+    const m = person.emphasis[i];
+    if (m.from < t - .58) break;
+    const w = pulse(t, m.from, m.peak, m.to);
+    pitch += w * m.pitch;
+    tilt += w * m.tilt;
+    brow = Math.max(brow, w * m.brow);
+  }
+  const r = person.responses[lastAt(person.responses, t)];
+  if (r && t < r.to) {
+    const u = (t - r.from) / (r.to - r.from);
+    if (r.kind === 'agree') {
+      pitch += r.size * (7.2 * pulse(u, 0, r.double ? .33 : .43, r.double ? .63 : 1)
+        + (r.double ? 4.1 * pulse(u, .55, .74, 1) : 0));
+      tilt += r.direction * 1.5 * pulse(u, 0, .52, 1);
+    } else if (r.kind === 'disagree') {
+      yaw += r.direction * r.size * (8.5 * pulse(u, 0, .27, .61) - 7.3 * pulse(u, .39, .70, 1));
+      tilt += r.direction * 3.2 * pulse(u, 0, .55, 1);
+      furrow += .39 * pulse(u, 0, .40, 1);
+    } else {
+      tilt += r.direction * r.size * 5.5 * pulse(u, 0, .53, 1);
+      brow += .27 * pulse(u, 0, .42, 1);
+    }
+  }
+  const b = person.breaths[lastAt(person.breaths, t)];
+  const breath = b && t < b.to ? b.depth * pulse(t, b.from, b.peak, b.to) : 0;
+  const turn = person.turns[lastAt(person.turns, t)];
+  return {
+    speaking: !!turn && t < turn.to,
+    gesture: sampleGesture(person, t),
+    head: { pitch: clamp(pitch, -11, 12), yaw, tilt: clamp(tilt, -8, 8) },
+    brows: { expr_brow_raise: clamp(brow, 0, 1), expr_brow_furrow: furrow },
+    breath,
+  };
+}
+
+export function sampleConversation(plan, id, t) {
+  if (!Object.hasOwn(plan.participants, id)) throw new RangeError('Unknown participant ' + id);
+  return sampleConversationTrack(plan.participants[id], finiteTime(t));
+}

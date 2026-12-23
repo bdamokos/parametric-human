@@ -488,6 +488,15 @@ function shape(grasp) {
   if (!Number.isFinite(radius) || radius <= 0 || !Number.isFinite(amount)) throw new RangeError('Invalid grasp');
   const strength = clamp(amount, 0, 1);
   switch (type) {
+    case 'angles': {
+      const { angles } = grasp;
+      if (!angles || typeof angles !== 'object' || Array.isArray(angles)) throw new TypeError('Expected named digit angles');
+      for (const controls of Object.values(angles)) {
+        if (!controls || typeof controls !== 'object' || Array.isArray(controls)
+            || !Object.values(controls).every(Number.isFinite)) throw new TypeError('Expected finite digit angles');
+      }
+      return { type, strength, angles };
+    }
     case 'opposed': {
       const { directions } = grasp;
       if (!Array.isArray(directions) || directions.length !== 15 ||
@@ -507,7 +516,8 @@ function poseDigits(arm, grasp) {
   const { model } = arm, { type, strength } = grasp;
   if (type === 'opposed') return followDirections(arm, grasp);
   let values;
-  if (type === 'pinch') values = pinch(model);
+  if (type === 'angles') values = anglesOf(model, known(model, grasp.angles));
+  else if (type === 'pinch') values = pinch(model);
   else if (type === 'cylinder') values = wrapped(model, grasp.radius / v().setFromMatrixScale(arm.hand.matrixWorld).x);
   else values = anglesOf(model, known(model, presets[type].angles));
   model.apply(values.map((value, i) => MathUtils.lerp(model.rest[i], value, strength)));

@@ -32,3 +32,5 @@ export { createPhoneInteraction, samplePhoneGesture } from './phone-interaction.
 export { gripTarget } from './hand-ik.mjs';
 export { motionPath, pointAt, directionAt, partVertices, movingGeometry } from './rigid-motion.mjs';
 export { assessLoad, gripStrength, strengthReferences, frictionPresets, hardwarePresets } from './load.mjs';
+export { conversationLookahead, planConversation, sampleConversation } from './conversation.mjs';
+export { claimConversation, measureConversationRig } from './conversation-rig.mjs';
