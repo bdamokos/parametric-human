@@ -9,7 +9,7 @@ BACK_HEIGHT = 560  # height above the seat
 BACK_CONTACT = 0, 220, 675
 SLOPE = 7.5
 ARMREST = 263, -119, 760
-KNOB = -263, -247, 825
+KNOB = 263, -247, 825
 FOOT = 82, -465, 112
 AXLE = 40
 WIDTH, HEIGHT = 650, 1270
@@ -737,9 +737,10 @@ def _dashboard(p, centre):
                3.8, 'dark_metal')
 
 
-def _joystick(g):
+def _joystick(g, s, label):
     x, y, top = KNOB
-    p = g.part('controller', parent='armrest_right')
+    x *= s
+    p = g.part('controller', parent='armrest_'+label)
     for q in (-112, y):
         p.rod('black', (x, q, 653), (x, q, 722), 18, n=24, bevel=3)
         p.ring('anodized', (x, q, 678), UP, 17.4, 1.5, n=24, sides=6)
@@ -751,16 +752,16 @@ def _joystick(g):
     def loop(t):
         # Vertical entry at both glands with a slight outboard bow.
         bulge = 4*t*(1-t)
-        return x-21*bulge**2, y-(y+112)*t*t*(3-2*t), 637-bulge*(51-12*t)
+        return x+s*21*bulge**2, y-(y+112)*t*t*(3-2*t), 637-bulge*(51-12*t)
 
     p.tube('rubber', [loop(i/36) for i in range(37)], 4.3, n=12)
     fixed = g.parts['carriage']
-    fixed.bend('rubber', [(x, -112, 702), (x-18, -101, 696), (x-23, -73, 675),
-                         (x-23, -20, 675), (x-22, 4, 614), (x-16, 3, 462),
-                         (x-10, 43, 420), (-167, 47, 412)],
+    fixed.bend('rubber', [(x, -112, 702), (x+s*18, -101, 696), (x+s*23, -73, 675),
+                         (x+s*23, -20, 675), (x+s*22, 4, 614), (x+s*16, 3, 462),
+                         (x+s*10, 43, 420), (s*167, 47, 412)],
                4.3, fillet=31, n=12, steps=8)
     for z in (532, 648):
-        fixed.box('black', (x-18, 8, z), (22, 23, 8), 3, 2)
+        fixed.box('black', (x+s*18, 8, z), (22, 23, 8), 3, 2)
     p.loft('plastic', [(x, y, 690, 24, 35), (x, y, 693, 30, 36),
                        (x, y, 712, 35, 43), (x, y-2, 731, 39, 48),
                        (x, y-3, 740, 40, 49)], power=4.5, n=80)
@@ -777,9 +778,9 @@ def _joystick(g):
     # Side bosses capture the adjustable display hinge. The raised keys
     # remain distinct by touch from the flexible boot of the joystick.
     p.rod('alloy', (x-39, y-46, 750), (x+39, y-46, 750), 8, n=20, bevel=1.5)
-    for s, _ in SIDES:
-        p.bolt((x+s*39, y-46, 750), (s, 0, 0), 4, 'black')
-        p.box('rubber', (x+s*25, y+30, 753), (14, 11, 3.2), 1.5, 3)
+    for a in (-1, 1):
+        p.bolt((x+a*39, y-46, 750), (a, 0, 0), 4, 'black')
+        p.box('rubber', (x+a*25, y+30, 753), (14, 11, 3.2), 1.5, 3)
     p.tube('amber', [(x+25+dx, y+30+dy, 754.6) for dx, dy in
                      ((-4, 3), (0, -3.4), (4, 3))], .65, n=6, closed=True)
     p.tube('white', [(x-25+dx, y+30+dy, 754.6) for dx, dy in
@@ -799,7 +800,7 @@ def _joystick(g):
              (26.9, 17.5), (27.5, 16.4), (27.1, 14.95), (25., 15.28),
              (23.5, 15.34), (21., 15.14), (18., 14.4), (15., 12.85), (12., 10.37),
              (10., 7.72), (8., 0)], n=64)
-    q = g.part('joystick', (x, y, 776.5), 'armrest_right')
+    q = g.part('joystick', (x, y, 776.5), 'armrest_'+label)
     q.oval('dark_metal', q.pivot, (15.5, 15.5, 15.5), n=56, rings=32)
     q.lathe('plastic', (x, y, top), UP,
             [(-38.5, 0), (-38.5, 9.5), (-36, 10.6), (-33, 11.9), (-29, 11.5),
@@ -808,7 +809,7 @@ def _joystick(g):
     q.ring('rubber', (x, y, top-32.5), UP, 11.65, 1.2, n=40, sides=8)
 
 
-def build(g):
+def build(g, stick='right'):
     g.part('frame')
     _chassis(g)
     _seat_carriage(g)
@@ -816,4 +817,4 @@ def build(g):
     for s, label in SIDES:
         _armrest(g, s, label)
     _leg_support(g)
-    _joystick(g)
+    _joystick(g, *next(side for side in SIDES if side[1] == stick))

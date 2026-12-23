@@ -80,12 +80,14 @@ planAided({ human, aid: folding, route });
 | `rear_left`, `steered_left` and so on, each with its `_fork` | as for the casters. A single wheel is `steered` | |
 | `brake_left`, `brake_right` | the hinge of the lever | about its X axis |
 | `joystick`, `tiller`, `lever_left`, `lever_right` | the pivot | as the solver says, about its own axes. The Y axis of the tiller is the one it steers about, and the thumb levers are inside it |
+| `caster_left_arm`, `rear_left_arm` and so on | the hinge of the arm that carries the fork | about its X axis, until the wheel stands on its ground. Without an arm the fork slides up and down |
+| `armrest_left`, `armrest_right` | anywhere | not at all: they move up and down with `armrests`, and a joystick inside goes with them |
 
 A model has its origin where the record has it. Parts that are missing stay still.
 
 ### Built models
 
-For close-ups and offline renders, `npm run build:aids` [draws](building.md#models-of-aids) the wheelchair, the power chair and both scooters with Blender, from the same sizes as their records. Each is a GLB of 230,000 to 400,000 triangles, such as `build/aids/wheelchair.glb`:
+For close-ups and offline renders, `npm run build:aids` [draws](building.md#models-of-aids) the wheelchair, the power chair and both scooters with Blender, from the same sizes as their records. The power chair comes with the joystick on the right, and on the left as `power_chair_left.glb`. Each is a GLB of 230,000 to 400,000 triangles, such as `build/aids/wheelchair.glb`:
 
 ```js
 const { scene: chair } = await new GLTFLoader().loadAsync('/build/aids/wheelchair.glb');

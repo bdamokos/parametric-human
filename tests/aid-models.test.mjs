@@ -79,10 +79,12 @@ for (const [id, record] of Object.entries(aids)) if (record.wheels) test(`the li
 });
 
 const folder = join(process.env.HUMAN_BASES ?? '', 'aids');
-for (const id of process.env.HUMAN_BASES ? ['wheelchair', 'power_chair', 'scooter', 'scooter_3w'] : []) {
+const mirrored = ([x, y, z]) => [-x, y, z], { joystick, contacts } = aids.power_chair;
+const built = { ...aids, power_chair_left: { ...aids.power_chair, joystick: { ...joystick, at: mirrored(joystick.at) }, contacts: { ...contacts, hands: { left: mirrored(contacts.hands.right), right: mirrored(contacts.hands.left) } } } };
+for (const id of process.env.HUMAN_BASES ? ['wheelchair', 'power_chair', 'power_chair_left', 'scooter', 'scooter_3w'] : []) {
   const file = join(folder, id + '.glb');
   test(`the built ${id} matches its record`, { skip: !existsSync(file) }, async () => {
     const { scene } = await parseGLB(await readFile(file));
-    assert.ok(check(scene, aids[id], .004) < 4e5);
+    assert.ok(check(scene, built[id], .004) < 4e5);
   });
 }
