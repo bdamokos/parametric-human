@@ -44,7 +44,7 @@ The dish starts in front of the centre of the chest. The actor leans over it to 
 | Object | Action |
 | --- | --- |
 | `glass`, `bottle`, `takeaway` | Wrap the hand around the body. Tip the rim towards the lower lip and lower the vessel again. |
-| `mug` | Pinch the post of the handle between the thumb and index pads. |
+| `mug` | Hook the fingers through the handle and rest the thumb on the upper rail. |
 | `fork`, `spoon` | Pick up a portion from the plate or bowl, lift it to the mouth and bring the utensil back empty. |
 | `snack` | Bring a small roll to the mouth. The hand keeps the remaining portion. |
 | `cut` | Pin the food, cut off a piece, then lift it with the same fork. Eat the last piece without cutting again. |

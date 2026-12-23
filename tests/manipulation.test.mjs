@@ -164,6 +164,11 @@ if (folder) for (const { name, family, hand, build, size, grip } of actions) {
             assert.ok(gap > -.001, `${side} ${digit} in ${id} by ${-gap} at ${time}`);
         }
         if (!open) {
+          if (part === 'cap' && name === 'waterBottle') {
+            if (frame.angle < object.motion.strokeDeg * Math.PI / 180)
+              assert.ok(gaps.cap.palm < .01, 'palm too far above the tight cap');
+            if (time === plan.release) assert.ok(gaps.cap.palm > .02, 'grip stays clenched after loosening');
+          }
           const loaded = name === 'switch' ? ['index'] : name === 'key' || part === 'cap'
             ? ['thumb', 'index'] : ['thumb', 'index', 'middle'];
           if (grip === 'quadrupod') loaded.push('ring');
@@ -177,6 +182,18 @@ if (folder) for (const { name, family, hand, build, size, grip } of actions) {
     check(plan.release);
     check(plan.contact * .73);
     check(plan.contact);
+    if (name === 'waterBottle') {
+      const path = readObject(object, hand);
+      const work = (plan.release + plan.contact - path.duration) / 2;
+      const turn = check(work + (path.checkpoints[1] + path.checkpoints[2]) / 2);
+      assert.ok(turn.angle > 0 && turn.angle < object.motion.strokeDeg * Math.PI / 180);
+      // The folded index must clear the top as the hand changes grips.
+      for (let t = path.checkpoints[2]; t < path.duration; t += 1 / 30) {
+        const { loosened } = path.at(t);
+        if (loosened === 1) break;
+        if (loosened > 0) check(work + t);
+      }
+    }
     assert.deepEqual(check(middle).moving, frame.moving);
     if (name === 'pen') {
       const sheet = new Quaternion().fromArray(frame.fixed.rotation);

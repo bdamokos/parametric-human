@@ -46,19 +46,34 @@ function cap({ skin, scale, size, spec, side }) {
   if (part.type !== 'cylinder' || part.horizontal || part.radius > .7 * size)
     throw RangeError('Cap requires a round lid within hand span');
   if (part.radius < .28 * size) {
-    // On a bottle neck, pinch the sides between two pads. Keep the
-    // cylinder perpendicular to their opposition and below the palm.
-    const { values } = planHandshape(model.skeleton, side, 'pad_pinch');
-    const a = 'thumb.pad', b = 'index.pad';
-    relax(skin, values, values.slice(), [{ a, b, gap: 2 * part.radius / scale, face: .5, slide: .5 }],
+    // The tight cap sits between the thumb and the side of a folded
+    // index finger. Once it turns freely, oppose the fingertip pads.
+    const braced = spec.brace;
+    const { values } = planHandshape(model.skeleton, side, braced ? 'key_pinch' : 'pad_pinch');
+    const a = 'thumb.pad', b = braced ? 'index.middle.radial' : 'index.pad';
+    relax(skin, values, values.slice(), [{ a, b, gap: 2 * part.radius / scale, face: braced ? .1 : .5, slide: .5 }],
       { steps: 24, loose: 2, stride: .055 });
     const thumb = patchPoint(skin, patch(skin, a)), index = patchPoint(skin, patch(skin, b));
     const across = thumb.clone().sub(index).normalize();
     const up = model.palm.normal.clone().negate();
     up.addScaledVector(across, -across.dot(up)).normalize();
+    const centre = thumb.lerp(index, .5);
+    // Opposing the pads exactly can roll a large hand past the bottle
+    // neck. Keep the heel high enough to fold the index beside the rim.
+    if (braced) {
+      const height = -centre.dot(up);
+      const room = centre.dot(model.palm.normal) - height;
+      if (room > 0) up.lerp(model.palm.normal.clone().negate(), clamp((.39 * skin.size - height) / room, 0, 1)).normalize();
+    }
     const forward = model.palm.along.clone().addScaledVector(up, -model.palm.along.dot(up)).normalize();
     const turn = basis(up.clone().cross(forward), up).invert();
-    const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(thumb.lerp(index, .5).applyQuaternion(turn), -scale);
+    const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(centre.applyQuaternion(turn), -scale);
+    if (braced) {
+      const normal = new Vector3(0, -1, 0);
+      const spots = [a, b].map(place => ({ place, point: vec(part.center ?? [0, 0, 0]), normal, slide: place === a ? 1e4 : .6 }));
+      return { wrist, turn, values, braced, spots, held: [0, 1], pads: [0],
+        open: mix(values, restingHand(model), .52), retreat: new Vector3(0, .068, -.014) };
+    }
     // Keep the pads opposed through a short lift. A full spread would
     // pull both fingertips far past the sides of a narrow neck.
     const open = mix(values, restingHand(model), .24);
@@ -234,9 +249,47 @@ function flatware({ skin, scale, spec }, curled = false) {
     normal: fork ? new Vector3(0, 0, 1) : undefined, retreat: new Vector3(0, .036, -.071) };
 }
 
+// Reach round the post, crook the fingers back into the opening
+// and brace the thumb on the upper rail.
+function hook({ skin, size, spec, parts }) {
+  const { model } = skin, { part } = spec;
+  const rail = parts.find(p => p.id === spec.thumbRest);
+  if (!rail) throw RangeError('Unknown thumb rest ' + spec.thumbRest + '. Choose from ' + parts.map(p => p.id).join(', '));
+  if (!rail.half || !part.half) throw RangeError('Expected a box post and upper rail');
+  const normal = new Vector3(-model.sign, 0, 0), along = new Vector3(0, 0, 1);
+  const turn = handFrame(model, along, normal);
+  const wrist = vec(part.center).addScaledVector(along, -.99 * size).addScaledVector(normal, -part.half[0] - .35 * size);
+  wrist.y += .003;
+  const wish = anglesOf(model, {
+    thumb: { abduct: 11, flex: -22, roll: 19, mcp: 8, ip: 8 },
+    index: { mcp: 32, pip: 88, dip: 52, spread: 3 }, middle: { mcp: 36, pip: 92, dip: 53 },
+    ring: { mcp: 36, pip: 91, dip: 52, spread: -3 }, pinky: { mcp: 33, pip: 83, dip: 44, spread: -5 },
+  });
+  const top = vec(rail.center).addScaledVector(normal, -.009);
+  top.y += rail.half[1] - .002;
+  const spots = [{ place: 'thumb.pad', point: top, normal: new Vector3(0, 1, 0) }];
+  for (const [d, height] of [['index', .27], ['middle', .04], ['ring', -.17]]) {
+    const point = vec(part.center).addScaledVector(normal, part.half[0] + .011);
+    point.z -= part.half[2];
+    point.y += height * size;
+    spots.push({ place: d + '.tip', point, normal, slide: .85 });
+  }
+  const open = anglesOf(model, {
+    thumb: { abduct: 13, flex: -24, mcp: 4, ip: 4 },
+    index: { mcp: 10, pip: 21, dip: 9 }, middle: { mcp: 11, pip: 22, dip: 11 },
+    ring: { mcp: 13, pip: 26, dip: 12 }, pinky: { mcp: 18, pip: 33, dip: 16 },
+  }, wish);
+  // Start clear of the post. Each link has to travel around the far
+  // face before a fingertip can come back through the opening.
+  const values = open.slice();
+  return { wrist, turn, values, wish, open, spots, rail, held: [1, 2], pads: [], retreat: new Vector3(.064 * model.sign, 0, -.040) };
+}
+
 // A vertical handle pinched between two pads. Centre the post between the
 // opposed pads, with the thumb towards the person and the index behind it.
-function loop({ skin, scale, side, spec }) {
+function loop(ctx) {
+  const { skin, scale, side, spec } = ctx;
+  if (spec.thumbRest) return hook(ctx);
   const { model } = skin, { part } = spec;
   if (!part.half || part.half[2] > .013) throw RangeError('Expected a narrow vertical handle');
   const { values } = planHandshape(model.skeleton, side, 'pad_pinch');
@@ -284,6 +337,21 @@ function opposed({ skin, scale, side, spec, parts, size }) {
     held: grip.pads.map(p => DIGITS.indexOf(p.digit)) };
 }
 
+// A narrow cap can lie beside the index knuckle. Follow the closest
+// point on its rim so the web moves inwards as well as downwards.
+function seatWeb({ skin, scale, spec, size }, distance, { wrist, turn }) {
+  const away = new Vector3();
+  let nearest = Infinity;
+  onObject(skin, distance, ({ gap, normal }) => {
+    if (gap < nearest) {
+      nearest = gap;
+      away.fromArray(normal);
+    }
+  }, true);
+  wrist.addScaledVector(away.applyQuaternion(turn), clamp(.003 - nearest * scale, -.005, .005));
+  wrist.y = Math.max((spec.part.center?.[1] ?? 0) + .21 * size, wrist.y);
+}
+
 function seatPalm(skin, distance, scale, wrist, normal) {
   for (let i = 0; i < 6; i++) {
     let nearest = Infinity;
@@ -295,13 +363,13 @@ function seatPalm(skin, distance, scale, wrist, normal) {
 
 // Opening is planned backwards. Uncurl before drawing the wrist away,
 // so that hooked fingertips leave on the same side as they arrived.
-function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: custom }, parts) {
+function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: custom, braced }, parts) {
   const open = custom ?? anglesOf(skin.model, { thumb: { abduct: 34, flex: -18, roll: 14, mcp: 2, ip: 4 },
     index: { mcp: 5, pip: 14, dip: 6, spread: 5 }, middle: { mcp: 7, pip: 12, dip: 8, spread: 1 },
     ring: { mcp: 9, pip: 17, dip: 8, spread: -4 }, pinky: { mcp: 11, pip: 23, dip: 12, spread: -12 } });
   const from = wrist.clone(), distance = surface(parts, from, turn, scale);
   const path = [values], current = values.slice();
-  const steps = spec.part.fixed && spec.style === 'wrap' ? 16 : 8;
+  const steps = braced || spec.thumbRest || (spec.part.fixed && spec.style === 'wrap') ? 16 : 8;
   for (let i = 1; i <= steps; i++) {
     const u = i / steps;
     from.copy(wrist).addScaledVector(retreat, u * u);
@@ -364,17 +432,34 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
   const fit = fitted && spec.style === 'scoop' ? tripod(ctx, true) : make(ctx, fitted);
   const { wrist, turn, normal, values, held } = fit;
   const distance = surface(parts, wrist, turn, scale);
-  const spots = spec.style === 'cap' ? held.map(i => ({ place: DIGITS[i] + '.pad',
-    point: vec(spec.part.center ?? [0, 0, 0]).sub(wrist).applyQuaternion(turn.clone().invert()).divideScalar(scale),
+  const handle = surface([spec.part], wrist, turn, scale);
+  const toHand = turn.clone().invert();
+  const wish = fit.wish ?? values.slice();
+  const object = { distance, held: fit.pads ?? held };
+  if (spec.style === 'cap' && !fit.braced) object.spots = held.map(i => ({ place: DIGITS[i] + '.pad',
+    point: vec(spec.part.center ?? [0, 0, 0]).sub(wrist).applyQuaternion(toHand).divideScalar(scale),
     normal: model.palm.normal, slide: 1e4,
-  })) : [];
-  const wish = values.slice();
+  }));
   poseSkin(skin, values);
-  for (let i = 0; i < (normal ? 2 : 1); i++) {
+  const passes = fit.braced ? 4 : normal ? 2 : 1;
+  for (let i = 0; i < passes; i++) {
     if (normal) seatPalm(skin, distance, scale, wrist, normal);
-    relax(skin, values, wish, [], { steps: 24, loose: 1.6, stride: .08, object: { distance, held, spots } });
+    if (fit.braced) seatWeb(ctx, handle, fit);
+    // Keep named contact patches on their targets as the wrist settles.
+    if (fit.spots) object.spots = fit.spots.map(({ place, point, normal, slide }) => ({
+      place, point: point.clone().sub(wrist).applyQuaternion(toHand).divideScalar(scale),
+      normal: normal.clone().applyQuaternion(toHand), slide,
+    }));
+    relax(skin, values, wish, [], { steps: 24, loose: 1.6, stride: .08, object });
   }
-  let contact = gaps(skin, surface([spec.part], wrist, turn, scale), scale);
+  if (fit.rail) {
+    // Once through the opening, draw the fingers against the post.
+    relax(skin, values, wish, [], { steps: 10, loose: 1.6, stride: .06, object: { ...object, held } });
+    const rail = gaps(skin, surface([fit.rail], wrist, turn, scale), scale);
+    if (rail[0] > .001 || Math.min(...gaps(skin, distance, scale)) < -.001)
+      throw RangeError('No supporting grip on ' + fit.rail.id);
+  }
+  let contact = gaps(skin, handle, scale);
   if (spec.style === 'tripod' && !spec.writing && !fitted && held.some(d => Math.abs(contact[d]) > .001))
     return fitHandle(human, side, spec, solids, true);
   if (spec.writing || ['tripod', 'wrap', 'cutting', 'scoop'].includes(spec.style)) contact = centreGrip(ctx, fit, distance, wish, contact);

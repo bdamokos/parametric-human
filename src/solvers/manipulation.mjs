@@ -126,7 +126,10 @@ export function planManipulation(human, object, { hand = 'right', position, pose
     const yaw = spec.part.horizontal ? .1 : spec.part.fixed ? .29 : .49 - (path.step ?? 0) * (side === 'left' ? -1 : 1) / 2;
     const orientVessel = sip && spec.style === 'loop' && grips.length === 1;
     const utensil = spec.style === 'tripod' && ['cut', 'bite'].includes(object.motion.type);
-    return fitHandle(human, side, { yaw, ...spec, orientVessel, utensil, writing: pen }, object.parts);
+    const handle = { yaw, ...spec, orientVessel, utensil, writing: pen };
+    const fit = fitHandle(human, side, { ...handle, brace: !spec.part.fixed && path.regrip }, object.parts);
+    if (fit.braced) fit.loose = fitHandle(human, side, handle, object.parts);
+    return fit;
   });
   const sign = hand === 'right' ? -1 : 1;
   const writing = pen ? fitWriting(human, fits[0], start, path.at(path.duration).offset, object.motion.paperDeg?.[hand]) : null;
@@ -171,7 +174,7 @@ export function planManipulation(human, object, { hand = 'right', position, pose
     return { origin, move, p, entry, walking, t };
   }
   const checks = writing ? [reach, end / 2, end] : [reach, ...path.checkpoints.map(t => t + work), end];
-  const facing = choosePurchase(human, fits, checks, prepare);
+  const facing = choosePurchase(human, fits.flatMap(f => f.loose ? [f, f.loose] : [f]), checks, prepare);
   function aim(seconds) {
     const { origin, move, p, entry, walking, t } = prepare(seconds);
     if (facing) move.rotation.multiply(facing);
@@ -181,15 +184,32 @@ export function planManipulation(human, object, { hand = 'right', position, pose
     }
     const targets = {}, hands = {};
     const stroke = writing?.at(move.offset);
-    for (const { side, model, wrist, turn, retreat, spec, rest, fingers } of fits) {
+    for (const fit of fits) {
+      // Only blend during the first reset. Both purchases have their own
+      // seated wrist and collision-free path away from the cap.
+      const u = fit.loose ? move.loosened : 0;
+      const { side, model, wrist, turn, retreat, spec, rest, fingers } = u === 1 ? fit.loose : fit;
       const base = spec.part.fixed, shift = base ? .12 : 0;
       const keep = !base && object.motion.rise > 0;
       const progress = held ? 1 : ease((t - .09 + shift) / (reach - .42)) * (keep ? 1 : ease((duration - t - shift) / .53));
       const closed = held ? 1 : ease((t + shift - reach + .35) / .35) * (keep ? 1 : ease((end + .34 + shift - t) / .34));
       const open = 1 - closed * (1 - (base ? 0 : move.open ?? 0));
       const q = base ? move.support?.rotation ?? identity : move.handRotation ?? move.rotation;
-      const position = (stroke?.wrist ?? wrist).clone().addScaledVector(retreat, open * open).applyQuaternion(q).add(base ? origin : p);
-      const quaternion = q.clone().multiply(turn);
+      const position = (stroke?.wrist ?? wrist).clone().addScaledVector(retreat, open * open);
+      const quaternion = turn.clone();
+      const digits = stroke?.values ?? fingers(open);
+      if (u > 0 && u < 1) {
+        const { loose } = fit;
+        position.lerp(loose.wrist.clone().addScaledVector(loose.retreat, open * open), u);
+        // A curling finger sweeps below both endpoint poses. Clear the
+        // top of the lid as the thumb moves to the fingertip grip.
+        position.y += 4 * u * (1 - u) * spec.part.height * 1.65;
+        quaternion.slerp(loose.turn, u);
+        const light = loose.fingers(open);
+        for (let i = 0; i < digits.length; i++) digits[i] += (light[i] - digits[i]) * u;
+      }
+      position.applyQuaternion(q).add(base ? origin : p);
+      quaternion.premultiply(q);
       const restPose = pickup[side];
       if (progress < 1) {
         position.lerp(restPose?.target.position ?? point(model.hand), 1 - progress);
@@ -205,7 +225,7 @@ export function planManipulation(human, object, { hand = 'right', position, pose
         quaternion.slerp(restPose?.target.quaternion ?? model.hand.getWorldQuaternion(new Quaternion()), 1 - progress);
       }
       const startValues = restPose?.values ?? rest;
-      const values = stroke?.values ?? fingers(open).map((v, i) => startValues[i] + progress * (v - startValues[i]));
+      const values = stroke?.values ?? digits.map((v, i) => startValues[i] + progress * (v - startValues[i]));
       // Arm clearance uses the actual fingertips, including a curled grip.
       model.apply(values);
       targets[side] = { position, quaternion, elbowPole: elbowHint(human, side, spec), contact: progress };

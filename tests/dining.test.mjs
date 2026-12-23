@@ -95,6 +95,11 @@ if (folder) for (const { name, family, hand, mode } of cases) {
           for (const [d, gap] of Object.entries(digits))
             assert.ok(gap > -.001, `${side} ${d} in ${id} by ${-gap} at ${time}`);
         }
+        if (!open && name === 'mug') {
+          assert.ok(gaps.handle.thumb < .001, 'thumb misses the upper rail');
+          assert.ok(gaps.loop.index < .001 && gaps.loop.middle < .001, 'fingers off the mug handle');
+          continue;
+        }
         const carrying = part === 'pin_shaft' ? ['thumb', 'index', 'middle', 'ring'] : ['thumb', 'index'];
         if (!open) for (const d of carrying)
           assert.ok(Math.abs(gaps[part][d]) < .001, `${side} ${d} off ${part}`);
@@ -103,6 +108,20 @@ if (folder) for (const { name, family, hand, mode } of cases) {
     };
     const middle = (plan.contact + plan.release) / 2;
     const frame = sample(middle);
+    if (name === 'mug') {
+      // Contact on the outside alone cannot carry the mug by its handle.
+      const { mesh, sources, region } = handSkin(human.skeleton, hand);
+      const post = object.parts.find(p => p.id === 'loop');
+      const origin = new Vector3().fromArray(frame.moving.position);
+      const inverse = new Quaternion().fromArray(frame.moving.rotation).invert();
+      const p = new Vector3(), inside = new Set();
+      for (const [i, id] of sources.entries()) {
+        mesh.getVertexPosition(id, p).applyMatrix4(mesh.matrixWorld).sub(origin).applyQuaternion(inverse);
+        if (Math.abs(p.y - post.center[1]) < post.half[1] && Math.abs(p.z) < post.half[2]
+          && Math.abs(p.x) < Math.abs(post.center[0]) - post.half[0] - .003) inside.add(region[i]);
+      }
+      assert.ok(inside.has(1) && inside.has(2), 'index and middle must hook through the handle');
+    }
     if (object.motion.type === 'cut') {
       const front = sample(.6).moving.position, back = sample(1).moving.position;
       assert.ok(Math.abs(front[2] - back[2]) > .035);
@@ -168,6 +187,10 @@ if (folder) for (const { name, family, hand, mode } of cases) {
       }
       assert.ok(lip < .001, 'rim misses lower lip');
       assert.ok(clearance > 0, 'vessel meets face beyond the lips');
+      if (name === 'mug') {
+        sample(plan.contact - .16);
+        sample(plan.release + .16);
+      }
       const start = sample(plan.contact), finish = sample(plan.release);
       assert.ok(finish.fill < start.fill);
       if (mode === 'walking') {

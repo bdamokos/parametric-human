@@ -10,8 +10,8 @@ const box = (id, half, center, extra = {}) => ({ id, half, center, ...extra });
 function vessel(name, sign) {
   const mug = name === 'mug', bottle = name === 'bottle', coffee = name === 'takeaway';
   const rim = bottle ? 'neck' : coffee ? 'lid' : 'cup';
-  const height = bottle ? .156 : coffee ? .132 : mug ? .14 : .124;
-  const radius = bottle ? .031 : mug ? .038 : .033;
+  const height = bottle ? .156 : coffee ? .132 : mug ? .116 : .124;
+  const radius = bottle ? .031 : mug ? .040 : .033;
   const cup = cylinder('cup', radius, height, height / 2, mug ? {
     color: '#135c6a', thickness: .003, liquid: { color: '#40241a', fill: .78 },
   } : coffee ? { color: '#e5d3b0', bands: [[-.01, .068, '#986639']] } : { ...glass, liquid: juice });
@@ -23,13 +23,11 @@ function vessel(name, sign) {
   }
   if (coffee) parts.push(cylinder('lid', .035, .012, height + .006, { color: '#333433' }));
   if (mug) {
-    // The pinch sits high on the mug. Leave room under it for three
-    // trailing fingers and the heel of the hand when setting it down.
-    const x = .062 * sign, y = height - .046;
-    parts.push(box('handle', [.025, .004, .009], [x, y + .033, 0], { color: cup.color }),
-      box('loop', [.005, .029, .006], [.082 * sign, y, 0], { color: cup.color }),
-      box('foot', [.025, .004, .009], [x, y - .033, 0], { color: cup.color }));
-    handle = { part: 'loop', style: 'loop' };
+    const x = .062 * sign, y = height / 2;
+    parts.push(box('handle', [.024, .004, .008], [x, y + .046, 0], { color: cup.color }),
+      box('loop', [.006, .042, .008], [.080 * sign, y, 0], { color: cup.color }),
+      box('foot', [.024, .004, .008], [x, y - .046, 0], { color: cup.color }));
+    handle = { part: 'loop', style: 'loop', thumbRest: 'handle' };
   }
   return { massKg: mug ? .44 : bottle ? .39 : .29, parts, handles: [handle],
     motion: { type: 'sip', rim, tiltDeg: bottle ? 67 : mug ? 44 : 53, after: .67 } };

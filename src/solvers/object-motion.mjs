@@ -61,7 +61,8 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
   const duration = start + end + (rise ? .5 : 0) + (returnSeconds ? .14 + positive(returnSeconds, 'returnSeconds') : 0);
   if (returnSeconds && (rise || count > 1)) throw RangeError('Spring return requires a single turn');
   return {
-    duration, effort, step, checkpoints: [0, start, start + drive + resistance, duration],
+    duration, effort, step, regrip: threaded && count > 1 && effort > 0,
+    checkpoints: [0, start, start + drive + resistance, duration],
     at(t) {
       const elapsed = clamp(t - start, 0, end);
       const i = Math.min(count - 1, Math.floor(Math.max(0, elapsed - resistance) / period));
@@ -74,6 +75,8 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
       const offset = up.clone().multiplyScalar(pitch * angle / (2 * Math.PI) + rise * ease((t - start - end) / .5));
       return { offset, rotation: new Quaternion().setFromAxisAngle(up, angle), angle,
         handRotation: new Quaternion().setFromAxisAngle(up, stroke * step), open, stroke,
+        // After breaking the seal, change grip while the hand is clear.
+        loosened: i ? 1 : count > 1 ? ease((back - .23) / .54) : 0,
         effort: effort * ease((t + .08) / start) * (1 - ease(elapsed / drive)) };
     },
   };
