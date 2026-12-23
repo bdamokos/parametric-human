@@ -46,12 +46,13 @@ It takes the changed functions and constants, rarest first, and runs the cheapes
 **Never sweep a product.** Hair × clothes × bodies × poses multiplies with every list. Use `cover` from `tests/support/cover.mjs`:
 
 ```js
+import { library } from 'parametric-human';
 import { cover } from './support/cover.mjs';
 
 const figures = cover({
-  hair: styles,                                  // every item appears
+  hair: library.hair.ids(),                      // every item appears
   collar: ['none', 'hood', 'scarf'],             // the few worst cases, not all garments
-  body: builds, pose: Object.keys(poses), level: [0, 1],
+  body: ['lean', 'broad'], pose: ['standing', 'seated'], level: [0, 1],
 }, { pairs: [['hair', 'collar']] });             // every style with every collar
 ```
 

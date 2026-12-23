@@ -7,7 +7,7 @@ import { samplePeople } from 'parametric-human/population';
 import { appearanceOf, fitPerson } from 'parametric-human/population/bodies';
 import { assembleHuman } from 'parametric-human';
 
-const people = samplePeople({ count: 40, age: [65, 90], percentiles: { thumbTipReach: [5, 95] }, seed: 3 });
+const people = samplePeople({ count: 4, age: [65, 90], percentiles: { thumbTipReach: [5, 95] }, seed: 3 });
 const figures = people.map(person => {
   const base = bases[person.sex]; // the loaded female and male base
   const { recipe } = fitPerson(base, person, { recipe: appearanceOf(person) });
@@ -15,7 +15,7 @@ const figures = people.map(person => {
 });
 ```
 
-These 40 people have the statures and builds of Europeans of that age. Their reach is a model: nobody over 58 was measured for it. It loses 3 to 4% between 58 and 90, as sitting height and shoulders do in the surveys that include old people. If your design depends on the reach of old people, leave room for that or check it with a survey of them.
+These four people have the statures and builds of Europeans of that age. Their reach is a model: nobody over 58 was measured for it. It loses 3 to 4% between 58 and 90, as sitting height and shoulders do in the surveys that include old people. If your design depends on the reach of old people, leave room for that or check it with a survey of them.
 
 A person is plain data: `{ id, sex, age, dimensions, walker, look, aid }`, in metres, kilograms and years. The sampler needs no base and no Three.js, so it also runs in a worker or a spreadsheet export.
 
@@ -87,10 +87,12 @@ Some people walk with a stick or a rollator, use a wheelchair or push a pram. Th
 The types are `stick`, `crutches`, `rollator`, `wheelchair`, `power_chair`, `scooter`, `pram` and `trolley`, listed in `AIDS`. Slow walkers are the likelier ones to have an aid, as they are in life. People in a wheelchair have no walking speed or strength either. The people and their bodies stay the same whichever aids you choose.
 
 ```js
+import { aidShares, aidTables } from 'parametric-human/population';
+
 samplePeople({ count: 200, aids: false });                                  // nobody
 samplePeople({ count: 200, aids: { rollator: .2, wheelchair: .1 } });       // only these, at these rates
 samplePeople({ count: 200, aids: { ...aidTables.europe, crutches: .005 } }); // the usual ones and more
-person.aid = { type: 'rollator' };                                          // or decide yourself
+people[0].aid = { type: 'rollator' };                                       // or decide yourself
 aidShares({ sex: 'female', age: 82 });                                      // the shares behind the draw
 ```
 
@@ -130,7 +132,9 @@ Name the dimensions your design depends on in `first`, for example `fitPerson(ba
 The seated dimensions start from the seat, and `poplitealHeight` from the floor without shoes. Eyes are `chair + eyeHeightSitting` above the floor, with or without shoes. A chair fits somebody when its height is their `poplitealHeight` plus the thickness of their soles.
 
 ```js
-const { pose, eyeHeight, gap } = sitOnChair(figure, .45); // height of the hard seat above the floor
+import { sitOnChair } from 'parametric-human/population/bodies';
+
+const { pose, eyeHeight, gap } = sitOnChair(figures[0], .45); // height of the hard seat above the floor
 ```
 
 It seats the figure the way the survey did: erect, flesh pressed flat, shins upright and soles on the floor. `eyeHeight` is above the floor. `gap` is how far the feet hang when the chair is too high. Eyes come out within 2 mm of the measurements. The skin and clothes of a figure keep their shape, so they enter the seat by a few centimetres.
@@ -199,6 +203,8 @@ Colouring starts from `person.look`, for example `{ tone: 2, fair: true }`. The 
 | `coiled` | Share of dark-skinned people with tightly curled hair |
 
 ```js
+import { definePopulation } from 'parametric-human/population';
+
 samplePeople({ count: 40, look: { tones: [1, 1, 1, 1, 1] } });
 definePopulation({ ...countries.BEL, look: { tones: [4, 4, 2, 1, 1], fair: .5 } });
 ```
@@ -235,6 +241,8 @@ Nobody is the same on both sides. `asymmetry` in a recipe sets how a figure diff
 | `stance` | -1 to 1 | Prefers the left leg. Pass it on as `habit` to [`createIdleLife`](life.md) | Our estimate |
 
 ```js
+import { createIdleLife, measureLegs } from 'parametric-human/solvers';
+
 const human = assembleHuman(base, { asymmetry: { seed: 7, face: 1, shoulders: -.3, smile: .4, stance: .5 } });
 const idle = createIdleLife({ seed: 7, legs: measureLegs(human.skeleton), habit: human.recipe.asymmetry.stance });
 ```

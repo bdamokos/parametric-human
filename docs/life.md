@@ -96,8 +96,10 @@ In a live session, pass `live: true` to the mixer. A claim or release that arriv
 A walk writes the skeleton after the pose bridge. Let it own everything from the feet to the head until its last step. Idle motion then takes over by itself: breath, sway and weight fade in over 1.2 s from the pose the walk ends in, upright on soft knees.
 
 ```js
+import { createHelperDriver } from 'parametric-human';
 import { createChannelMixer, evaluateLocomotionPose, measureLegs, planFootsteps } from 'parametric-human/solvers';
 
+const driveHelpers = createHelperDriver(human);
 const { hips } = measureLegs(human.skeleton);
 const route = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 4 },
   stanceWidth: hips.l[0] - hips.r[0], stepWidth: .12 }); // arrive with the feet where idle motion wants them

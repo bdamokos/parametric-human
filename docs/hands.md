@@ -119,6 +119,8 @@ One texture of 1024² or 2048² texels over the hand's part of the skin serves b
 Ten curved plates lie on the nail beds and move with the end joints. Each is tucked under the cuticle, and the skin is folded up round its sides. The moon is large on the thumb and mostly hidden on the little finger. The free edge follows the round of the fingertip and is 0.4 mm thick. Plates take their colour from `skinHex`.
 
 ```js
+import { assembleHuman } from 'parametric-human';
+
 assembleHuman(base, { nails: { length: 4, color: '#7d1f2d' } });
 ```
 

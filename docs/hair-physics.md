@@ -80,6 +80,8 @@ The body capsules are measured on the skin and clothes together: `skull`, `jaw`,
 `extractWornColliders(human, { necklines })`, which `extractHairColliders(human, meshes, options)` includes with the same options, adds capsules for what the figure wears. Each also has a `kind`, and the thin ones have `thin: true`. Collars, scarves and hoods participate by default. To leave them out, pass `necklines: false` when extracting the colliders.
 
 ```js
+import { extractHairColliders } from 'parametric-human/solvers';
+
 const colliders = extractHairColliders(human, undefined, { necklines: false });
 const hair = createHairPhysics(human, { colliders });
 ```

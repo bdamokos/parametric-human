@@ -143,15 +143,17 @@ All fields are optional. `setPose` takes a complete pose each frame.
 ## Assembling a human
 
 ```js
-const human = assembleHuman(gltf, recipe, { plugins, fitSupports, floorY, seatBox });
-human.setPose(entry);
+import { assembleHuman } from 'parametric-human';
+
+const human = assembleHuman(base, { hair: 'bob', wardrobe: ['jacket', 'trousers', 'shoes'] }, { fitSupports: true });
+human.setPose({ surfaceY: 0 });
 human.setLevel({ ms: 3, pixels: 200 });
 human.dispose();
 ```
 
-Pass `library` or `registry` in the options to override the default parts or families.
+The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families.
 
-`gltf` accepts a `GLTFLoader` result or its scene. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures).
+`base` is a `GLTFLoader` result or its scene. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures).
 
 | Recipe field | Meaning |
 | --- | --- |
@@ -272,10 +274,21 @@ Plugin recipe hooks run first. Explicit `morphs` override preset weights, includ
 In a solver plugin, create the helper driver once in `install` and call it after the solver rotates the limbs.
 
 ```js
-install({ figure }) {
-  const driveHelpers = createHelperDriver(figure);
-  return { afterPose(state, entry) { mySolver(figure.skeleton, entry.controls); driveHelpers(); } };
-}
+import { createHelperDriver, definePlugin } from 'parametric-human';
+import { solveFingerGrasp } from 'parametric-human/solvers';
+
+const rail = definePlugin({
+  id: 'rail',
+  install({ figure }) {
+    const driveHelpers = createHelperDriver(figure);
+    return {
+      afterPose(state, entry) {
+        solveFingerGrasp(figure.skeleton, 'left', { type: 'cylinder', radius: entry.controls?.rail ?? .02 });
+        driveHelpers();
+      },
+    };
+  },
+});
 ```
 
 ## Library
@@ -283,15 +296,22 @@ install({ figure }) {
 `library.wardrobe`, `library.hair` and `library.accessories` expose `register(id, part)`, `get`, `has` and `ids`. `createLibrary({ wardrobe, hair, accessories })` creates a separate library containing only the supplied parts.
 
 ```js
+import { Mesh, MeshStandardMaterial, SphereGeometry } from 'three';
+import { assembleHuman, library } from 'parametric-human';
+
 library.hair.register('my_bob', {
-  install({ addMesh }) { addMesh(bobMesh.clone()); },            // follows the head
+  install({ addMesh }) {                                 // follows the head
+    addMesh(new Mesh(new SphereGeometry(.12).translate(0, 1.66, -.01), new MeshStandardMaterial({ color: '#3a2318' })));
+  },
 });
 library.accessories.register('my_stud', {
   sockets: ['ear_l', 'ear_r'],                           // the first is the default
-  install({ addMesh, options }) { addMesh(makeStud(options.color)); },
+  install({ addMesh, options: { color = 'silver' } }) {
+    addMesh(new Mesh(new SphereGeometry(.003), new MeshStandardMaterial({ color, metalness: 1, roughness: .2 })));
+  },
 });
 
-assembleHuman(base, {
+const human = assembleHuman(base, {
   wardrobe: ['basic_shorts', { id: 'basic_top', color: '#aa3344', sleeve: .5 }],
   hair: 'my_bob',
   accessories: ['my_stud', { id: 'my_stud', socket: 'ear_r', color: 'gold' }],
@@ -329,13 +349,17 @@ Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs throw. Parts supp
 ## Plugins
 
 ```js
+import { CylinderGeometry, Mesh, MeshStandardMaterial } from 'three';
+import { definePlugin } from 'parametric-human';
+
 export const hat = definePlugin({
   id: 'hat',
   families: ['female', 'male'],               // optional, default all
   targets: { identity: [], signed: [], expression: [] }, // extra names this plugin owns
   recipe(recipe) { return recipe; },          // adjust before validation
   install({ figure, recipe, meta, addMesh, own }) {
-    addMesh(hatMesh, { lod: [0, 1], bone: 'head' });
+    const felt = own(new MeshStandardMaterial({ color: '#4a4038' })), shape = own(new CylinderGeometry(.09, .1, .1));
+    addMesh(new Mesh(shape.translate(0, 1.8, 0), felt), { lod: [0, 1], bone: 'head' });
     return {
       update(entry) {},      // each pose, before contact is measured. May return state.
       afterPose(state, entry) {}, // each pose, after the skeleton is final

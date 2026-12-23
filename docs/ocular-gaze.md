@@ -102,11 +102,12 @@ The controller estimates angular and radial velocity from consecutive samples. A
 ## Live use
 
 ```js
-import { createOcularGaze } from 'parametric-human/solvers/ocular-gaze';
+import { createOcularGaze, gazeAnatomyOf } from 'parametric-human/solvers/ocular-gaze';
 
 const gaze = createOcularGaze({ anatomy: gazeAnatomyOf(human), luminance: 300 });
+const letter = { origin: [.1, 1.3, .4], right: [-1, 0, 0], down: [0, -.8, -.6], width: .2, height: .28 };
 gaze.look([0.4, 1.6, 1.2]);                 // a new target, now
-gaze.read(phoneSurface, { lines: 8 });     // replaces anything not yet started
+gaze.read(letter, { lines: 8 });            // replaces anything not yet started
 gaze.setLuminance(2);                       // walked indoors
 
 function frame(dt, pose, headSway, bob) {

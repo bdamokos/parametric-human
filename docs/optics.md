@@ -68,11 +68,7 @@ Use both raises together for surprise or interest. The inner raise alone looks s
 
 ## Rendering offline
 
-Parts of the eye bring their own meshes for renderers that trace light. `mesh.userData.film.meshes()` returns them for the current pose, and `mesh.userData.film.hidden` tells that they replace the live mesh. [`surfaces.mjs`](../scripts/studio/surfaces.mjs) visits every surface of a figure in this way:
-
-```js
-eachSurface(figure, mesh => write(mesh.geometry, mesh.matrixWorld, mesh.material));
-```
+Parts of the eye bring their own meshes for renderers that trace light. `mesh.userData.film.meshes()` returns them for the current pose, and `mesh.userData.film.hidden` tells that they replace the live mesh. [`describeFigure`](offline.md) reads every surface of a figure in this way.
 
 | Material | Renderer treatment |
 | --- | --- |

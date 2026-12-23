@@ -74,10 +74,10 @@ Clothes follow the joints. When a pose also makes them settle, as a jacket does 
 ```js
 import { MeshoptEncoder } from 'meshoptimizer';
 
-const bytes = await writeGLB(rig, { clips, meshopt: MeshoptEncoder, encodeImage: toKTX2, copyright: 'CC0' });
+const bytes = await writeGLB(rig, { clips, meshopt: MeshoptEncoder, copyright: 'CC0' });
 ```
 
-- `meshopt` compresses geometry and clips to about two thirds of the size. The viewer needs a meshopt decoder.
+- `meshopt` compresses geometry and clips to about two thirds of the size, with the encoder of the `meshoptimizer` package. The viewer needs a meshopt decoder.
 - `encodeImage({ name, width, height, channels, data, use })` returns `{ mimeType, bytes }` in PNG, JPEG, WebP or KTX2, or nothing for the built-in PNG. `use` is `'color'`, `'normal'` or `'data'` (roughness and metalness). Only `'color'` is in sRGB.
 - `extend(gltf)` lets you add to the JSON before it is written.
 
@@ -105,8 +105,10 @@ const { scene: ada, animations } = await loader.loadAsync('ada.glb');
 scene.add(ada);
 const mixer = new AnimationMixer(ada), walk = animations.find(clip => clip.name === 'walk');
 mixer.clipAction(walk).play();
-// In the render loop, with the seconds since the last frame:
-mixer.update(delta);
+
+function frame(delta) { // seconds since the last frame
+  mixer.update(delta);
+}
 ```
 
 `walk.userData.speed` is the pace. Move `ada` forward by `speed * delta` to walk through the scene. KTX2 images need a `KTX2Loader` on the loader as well.
@@ -114,6 +116,8 @@ mixer.update(delta);
 ## VRM
 
 ```js
+import { writeVRM, writeVRMA } from 'parametric-human/export/formats';
+
 await writeFile('ada.vrm', await writeVRM(rig, { meta: { name: 'Ada', authors: ['Your studio'], commercialUsage: 'personalProfit' }, expressions: { smirk: { expr_dimpler_smirk_l: .8 } } }));
 await writeFile('walk.vrma', await writeVRMA(rig, clips[0]));
 ```
@@ -137,6 +141,8 @@ Unknown fields and values are errors. The bases, clothes and hair of this librar
 ## USDZ
 
 ```js
+import { writeUSDZ } from 'parametric-human/export/formats';
+
 await writeFile('ada.usdz', await writeUSDZ(rig, { clips, play: 'walk' }));
 ```
 
