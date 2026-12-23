@@ -218,6 +218,7 @@ export function planManipulation(human, object, options = {}) {
   const wall = grips[0].part.horizontal || ['press', 'lateral'].includes(grips[0].style);
   const { pose, low, lean: workingLean } = stance(human, initial, start, grips.at(-1), wall, held && !object.motion.ink);
   const keepLid = object.motion.type === 'turn' && object.motion.rise > 0;
+  const clearance = keepLid ? Math.min(object.motion.rise, (grips[0].part.height ?? Infinity) / 2) : 0;
   const pen = !!object.motion.ink && held && grips.length === 1 && ['tripod', 'quadrupod'].includes(grips[0].style);
   const reach = held ? 0 : 1 + .14 * weight, work = reach + lift;
   const end = work + path.duration + lift, duration = end + (held ? .25 : .95);
@@ -400,9 +401,12 @@ export function planManipulation(human, object, options = {}) {
     // Keep the planned elbow path even at a wrist limit. In free space
     // the tool, vessel or loose lid follows the grip. At the table its
     // position belongs to the surface again.
+    // Once the skirt has cleared the lip, the whole lid can tilt with
+    // the wrist. The rest of the lift no longer follows the screw axis.
     const carry = sip ? held ? 1 : ease(Math.min(t - work, end - t) / .1)
       : grips[0].pour ? ease(move.offset.y / .015)
-      : keepLid ? move.lifted : object.motion.type === 'bite' && !move.handheld ? move.approach : 0;
+      : keepLid ? ease(move.lifted * object.motion.rise / clearance)
+      : object.motion.type === 'bite' && !move.handheld ? move.approach : 0;
     if (carry) {
       const actual = arms[hand], target = targets[hand];
       const delta = actual.quaternion.clone().multiply(target.quaternion.clone().invert());
