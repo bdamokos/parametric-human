@@ -14,37 +14,95 @@ function tilt([x, y, z], { lean = 0, twist = 0, side = 0 }) {
   return [x2, y1 * cl - z2 * sl, y1 * sl + z2 * cl];
 }
 
+// Hip controls of a leg opened by `open` and raised by `swing` in a frame that
+// is turned about the vertical.
+function turned(open, swing, turn, sign) {
+  const sa = sin(open), ca = cos(open), sb = sin(-swing), cb = cos(swing), s = sin(turn), c = cos(turn);
+  const up = s * sa * cb + c * sb;
+  return { abduct: sign * degrees * atan2(c * sa * cb - s * sb, ca * cb), raise: -degrees * atan2(up, Math.sqrt(Math.max(0, 1 - up * up))),
+    twist: sign * degrees * atan2(s * ca, c * cb - s * sa * sb) };
+}
+
 // `legs` comes from measureLegs, or is a bare length: then the knees stay
 // straight and the pelvis level. `ease` is how far, in metres, the pelvis
-// stays below the height that would lock a knee.
-export function solveStanding(legs, { x = 0, z = 0, pelvis = {}, ease = 0 } = {}) {
+// stays below the height that would lock a knee. `feet` gives each foot a
+// place of its own, as { left, right } with { x, z, turn }: metres from where
+// it stands at rest and degrees turned to the left. It needs measured legs.
+export function solveStanding(legs, { x = 0, z = 0, pelvis = {}, ease = 0, feet = {} } = {}) {
   const measured = typeof legs === 'object';
   const parts = [['l', 1], ['r', -1]].map(([name, sign]) => {
     const { thigh, shank } = measured ? legs : { thigh: straight.thigh * legs, shank: straight.shank * legs };
-    let dx = x, dy = 0, dz = z;
+    let dx = x, dy = 0, dz = z, turn = 0;
     if (measured) {
+      const foot = feet[sign > 0 ? 'left' : 'right'];
       const hip = legs.hips[name], moved = tilt(hip, pelvis);
       dx += moved[0] - hip[0];
       dy = moved[1] - hip[1];
       dz += moved[2] - hip[2];
+      if (foot) {
+        turn = (foot.turn ?? 0) / degrees;
+        // Seen from the foot, so that the knee bends the way it points.
+        const ahead = dz - (foot.z ?? 0), aside = dx - (foot.x ?? 0), s = sin(turn), c = cos(turn);
+        dx = aside * c - ahead * s;
+        dz = aside * s + ahead * c;
+      }
     }
     const reach = thigh + shank, across = dx * dx + dz * dz;
     // Written so that nothing is lost for tiny offsets.
-    return { name, sign, thigh, shank, reach, dx, dz, dy, top: -across / (reach + Math.sqrt(reach * reach - across)) - dy };
+    return { name, sign, thigh, shank, reach, dx, dz, dy, turn, top: -across / (reach + Math.sqrt(reach * reach - across)) - dy };
   });
   const [a, b] = parts, gap = a.top - b.top;
   const y = measured ? (a.top + b.top - Math.sqrt(gap * gap + 4 * ease * ease)) / 2 : a.top;
   const joints = {};
-  for (const { name, sign, thigh, shank, reach, dx, dz, dy } of parts) {
+  for (const { name, sign, thigh, shank, reach, dx, dz, dy, turn } of parts) {
     // From the hip to its ankle.
     const down = reach + y + dy, plane = length(dx, down), span = dx * dx + dz * dz + down * down;
     const half = Math.sqrt(Math.max(0, measured ? (reach * reach - span) / (4 * thigh * shank) : 0));
     const bend = 2 * atan2(half, Math.sqrt(1 - half * half));
     const swing = atan2(-dz, plane) + atan2(shank * sin(bend), thigh + shank * cos(bend));
     const open = atan2(-dx, down) * degrees * sign;
-    joints['hip_' + name] = { abduct: open, raise: swing * degrees };
+    joints['hip_' + name] = turn ? turned(open / degrees * sign, swing, turn, sign) : { abduct: open, raise: swing * degrees };
     joints['knee_' + name] = { flex: bend * degrees };
     joints['ankle_' + name] = { flex: (swing - bend) * degrees, invert: open };
   }
   return { y, joints };
+}
+
+const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
+
+// How far the hips go to stand over one foot, in metres: x and z.
+export function strideOf({ legs, feet: { left, right } }) {
+  return { x: .34 * (legs.hips.l[0] - legs.hips.r[0] + left.x - right.x), z: .34 * (left.z - right.z) };
+}
+
+// The same controls, each from several poses with these weights.
+export function blend(list, w) {
+  return Object.fromEntries(Object.keys(list[0]).map(key => [key, typeof list[0][key] === 'number' ? list.reduce((sum, a, j) => sum + w[j] * a[key], 0) : blend(list.map(a => a[key]), w)]));
+}
+
+// A smooth curve through evenly spaced poses, from 0 to 1.
+function through(keys, u) {
+  const last = keys.length - 1, x = clamp(u, 0, 1) * last, i = Math.min(last - 1, Math.floor(x)), f = x - i;
+  return blend([i - 1, i, i + 1, i + 2].map(j => keys[clamp(j, 0, last)]),
+    [f * (f * (2 - f) - 1) / 2, (f * f * (3 * f - 5) + 2) / 2, f * (f * (4 - 3 * f) + 1) / 2, f * f * (f - 1) / 2]);
+}
+
+// The arms on their way, from 0, hanging, to 1. `load` is the weight from the
+// right leg (-1) to the left one.
+export function sampleHandUse({ sides, keys, shifts }, u, load = 0) {
+  const step = (a, b) => { const x = clamp((u - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+  const { joints, fingers } = through(keys, u);
+  return { joints: blend([joints, through(shifts, .5 + .5 * load)], [1, step(.5, 1)]), fingers, armShare: Object.fromEntries(sides.map(side => [side, step(0, .2)])) };
+}
+
+// What the hands do at this moment. The figure goes from one way to the next,
+// lets the arms hang in between and stays for about half a minute. `way` holds
+// one of them. `free` from 1 to 0 lets go.
+export function sampleWays({ ways, first, every }, t, { way, load, free = 1 } = {}) {
+  const n = ways.length, at = k => ways[((way ?? first + k) % n + n) % n];
+  if (way != null) return at(0) && sampleHandUse(at(0), free, load);
+  const k = Math.floor(t / every + .5), since = t - (k - .5) * every, before = at(k - 1), now = at(k);
+  if (n < 2) return null;
+  if (before && since < before.seconds) return sampleHandUse(before, free * (1 - since / before.seconds), load);
+  return now && sampleHandUse(now, free * clamp((since - (before?.seconds ?? 0)) / now.seconds, 0, 1), load);
 }

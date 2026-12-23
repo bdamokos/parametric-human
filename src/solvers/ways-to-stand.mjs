@@ -1,0 +1,63 @@
+// The ordinary ways in which people stand. Every seed gives one person: where
+// the feet are, which leg likes to carry, how the arms hang and where the head
+// goes. The numbers are for one figure and stay the same for its whole life.
+// Degrees, positive to the left and down. Metres. Sources: docs/life.md.
+import { sampleMotorNoise, sampleStance, seededShare } from './motor-variability.mjs';
+import { measureLegs } from './footstep-pose.mjs';
+import { createIdleLife } from './idle-life.mjs';
+import { planHandUse, strapSide } from './standing-hands.mjs';
+import { strideOf } from './standing.mjs';
+
+const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
+
+const trousers = /jeans|chinos|trousers|joggers|cargo_pants|bermuda_shorts/;
+
+// How likely each use of the hands is on what this figure wears and carries.
+function choices({ recipe }) {
+  const ids = [...recipe.wardrobe ?? [], ...recipe.accessories ?? []].map(item => item.id ?? item), has = test => ids.some(id => test.test(id));
+  const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/);
+  return { crossed: 3, clasp: 2, wrist: 2, hip: 1, behind: bag ? 0 : 1.5, pocket: has(trousers) && !coat ? 3.5 : 0, strap: bag ? 4 : 0 };
+}
+
+// `habit` from -1 (right) to 1 (left) is the leg that likes to carry. Pass
+// `recipe.asymmetry.stance` if the figure has one. `uses` says what the hands
+// do now and then: how many things, or their names. Planning takes a second or
+// two for each. Without any the arms hang.
+export function planStanding(human, { seed = 0, habit, uses = 2 } = {}) {
+  const stance = planStance(human.skeleton, { seed, habit });
+  const count = Array.isArray(uses) ? 0 : uses, chosen = Array.isArray(uses) ? uses : [];
+  if (!(count >= 0 && count <= 6)) throw new RangeError('Expected uses as names or a number from 0 to 6');
+  const chance = channel => seededShare('hands ' + seed, channel);
+  const left = choices(human);
+  for (let k = 0; k < count; k++) {
+    const total = Object.values(left).reduce((a, b) => a + b, 0);
+    let pick = chance(k) * total;
+    const use = Object.keys(left).find(name => (pick -= left[name]) < 0);
+    if (!use) break;
+    left[use] = 0;
+    chosen.push(use);
+  }
+  const { legs } = stance, scale = (legs.thigh + legs.shank) / .86, stride = strideOf(stance), { load: usual } = sampleStance(0, { seed, restlessness: 0, habit: stance.habit });
+  // Quite still, with the weight where it is wanted.
+  const pose = load => human.setPose(createIdleLife({ seed, standing: stance, restlessness: 0, lean: () => ({ x: (load - usual) * stride.x }) }).sample(0, { pose: { surfaceY: 0 } }).pose);
+  const ways = chosen.map((use, k) => planHandUse(human, use, { side: (use === 'strap' ? strapSide(human) : null) ?? (chance(10 + k) < .3 ? 'left' : 'right'), pose, scale }));
+  return { ...stance, ways: [null, ...ways], first: Math.floor(chance(20) * (ways.length + 1)), every: 24 + 14 * chance(21) };
+}
+
+// Without hands and clothes: from the legs alone, at once.
+export function planStance(skeleton, { seed = 0, habit } = {}) {
+  const legs = measureLegs(skeleton), scale = (legs.thigh + legs.shank) / .86, gap = legs.hips.l[0] - legs.hips.r[0];
+  // A bell curve between two limits, one per name.
+  const vary = (channel, mean, spread, low, high) => clamp(mean + spread * sampleMotorNoise(0, { seed: 'stand ' + seed, channel }).value, low, high);
+  const side = habit ? Math.sign(habit) : vary(0, 0, 1, -1, 1) < 0 ? -1 : 1;
+  const width = scale * vary(1, .17, .035, .125, .26), open = vary(2, 16, 9, 3, 38), ahead = scale * vary(3, .045, .04, -.04, .13);
+  const free = clamp(.62 * open + vary(4, 5, 6, -2, 18), 0, 34), held = clamp(open - .62 * open, 0, 16);
+  // The leg that carries stands under the body, the other one where it likes.
+  const foot = (sign, carries) => ({ x: (sign * width - sign * gap) / 2, z: carries ? -.3 * ahead : .7 * ahead, turn: sign * (carries ? held : free) });
+  const feet = { left: foot(1, side > 0), right: foot(-1, side < 0) };
+  const arm = channel => ({ raise: vary(channel, 0, 4, -8, 9), abduct: vary(channel + 1, -3, 1.5, -7, 0), twist: vary(channel + 2, 4, 7, -8, 18),
+    elbow: vary(channel + 3, 4, 6, -5, 18), wrist: vary(channel + 4, 3, 6, -8, 16) });
+  const hips = clamp(.35 * Math.atan2(feet.right.z - feet.left.z, width) * 57.29577951308232 + vary(5, 0, 2, -4, 4), -11, 11);
+  return { legs, habit: habit ?? side * vary(6, .7, .25, .2, 1), feet, hips, chest: -.5 * hips + vary(7, 0, 2, -4, 4), spine: vary(8, 1, 1.6, -2, 5),
+    arms: { left: arm(20), right: arm(30) }, head: { yaw: vary(9, 0, 6, -13, 13), pitch: vary(10, 1, 3, -5, 8), tilt: vary(11, 0, 2.6, -6, 6) } };
+}

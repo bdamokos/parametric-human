@@ -6,7 +6,7 @@ import { contract } from './contract.mjs';
 import { shareArms } from './arm-share.mjs';
 import { aimAngles, createGazeDriver, gazeOf, steadyEyes } from './gaze.mjs';
 import { createHelperDriver } from './helpers.mjs';
-import { handModel } from './shared/hand-model.mjs';
+import { anglesOf, handModel } from './shared/hand-model.mjs';
 import { restingAngles } from './shared/hand-library.mjs';
 import { restingHand } from './shared/hand-contact.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
@@ -67,15 +67,16 @@ function hangingArm(chest, s, sign, offset = {}) {
   return { ['upperarm_' + s]: upperarm, ['lowerarm_' + s]: lowerarm, ['hand_' + s]: hand };
 }
 
-// Constant local rotations of the digits of a hanging hand.
+// A hanging hand: its joint angles and the constant local rotations of its digits.
 function hangingHand(skeleton, side, near) {
   const model = skeleton && handModel(skeleton, side);
-  if (!model?.complete) return [];
+  if (!model?.complete) return { turns: [] };
   if (!model.find['ring.cup'] || !model.find['pinky.cup']) {
     throw new Error('This base has no palm joints (ring_metacarpal, pinky_metacarpal). Build the bases again with this version.');
   }
-  model.solve(near ? restingHand(model) : restingAngles(model));
-  return model.hinges.map(({ bone, local }) => [bone, local.clone()]);
+  const angles = near ? restingHand(model) : restingAngles(model);
+  model.solve(angles);
+  return { model, angles, turns: model.hinges.map(({ bone, local }) => [bone, local.clone()]) };
 }
 
 export function createPoseBridge(figure, options = {}) {
@@ -111,10 +112,20 @@ export function createPoseBridge(figure, options = {}) {
     bone.updateWorldMatrix(false, false);
   }
 
+  // Joint angles of the fingers by name, on top of the hand as it hangs.
+  function curl(side, angles) {
+    const i = ['left', 'right'].indexOf(side);
+    if (i < 0) throw new RangeError('Expected fingers for left or right');
+    const { model, angles: hung } = hands[i];
+    if (!model) return;
+    model.solve(anglesOf(model, angles, hung));
+    for (const { bone, local } of model.hinges) bone.quaternion.copy(local);
+  }
+
   // Hardly anyone holds the head quite upright.
-  const resting = rz(-HEAD_TILT * (options.headTilt ?? 0));
+  const tilted = rz(-HEAD_TILT * (options.headTilt ?? 0));
   function placeHead(chest, upright) {
-    const head = upright.clone().multiply(resting);
+    const head = upright.clone().multiply(tilted);
     place('neck_01', blend(chest, head, headShares.neck_01));
     place('head', blend(chest, head, headShares.head));
   }
@@ -195,8 +206,9 @@ export function createPoseBridge(figure, options = {}) {
       const name = s === 'l' ? 'left' : 'right';
       if (!free[name]) return;
       Object.assign(frames, hangingArm(chest, s, sign, entry.armOffset?.[name]));
-      for (const [bone, q] of hands[i]) bone.quaternion.copy(q);
+      for (const [bone, q] of hands[i].turns) bone.quaternion.copy(q);
     });
+    for (const [side, angles] of Object.entries(entry.fingers ?? {})) curl(side, angles);
     // `bend` leans the lower spine to one side while the chest stays as it is.
     const { bend = 0 } = joints.spine ?? {};
     for (const [name, share] of Object.entries(trunkShares)) place(name, blend(hips, chest, share).premultiply(rz(-1.5 * bend * (1 - share))));
