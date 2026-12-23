@@ -362,14 +362,16 @@ function landingOffset(rig, plan, landing) {
 }
 const landingDrop = (rig, landing) => landing?.roll ? contact(rig, landing).drop ?? 0 : 0;
 
-// How far a body that hardly walks has to sink for a small step on the level,
-// so that neither leg is stretched as the foot lands.
-function stoop(rig, plan, step) {
+// How far a body that hardly walks sinks for a small step on the level, so that
+// neither leg is stretched as the foot lands. It rises again right after.
+function stoop(rig, plan, step, time) {
   if (!step || step.ledge) return 0;
   const sample = contact(rig, step);
-  if (sample.stoop !== undefined) return sample.stoop;
-  const { feet, center } = frameAt(rig, plan, step.land);
-  return sample.stoop = Math.max(0, tall(rig, center) - Math.min(...sides.map(side => heightAt(rig[side], feet[side], center, 6))));
+  if (sample.stoop === undefined) {
+    const { feet, center } = frameAt(rig, plan, step.land);
+    sample.stoop = Math.max(0, tall(rig, center) - Math.min(...sides.map(side => heightAt(rig[side], feet[side], center, 6))));
+  }
+  return sample.stoop * smooth((time - step.start - .05 * step.duration) / (.75 * step.duration)) * (1 - smooth((time - step.land) / (.7 * step.duration)));
 }
 const tall = (rig, center) => center.y + (rig.left.height + rig.right.height) / 2 + rig.legLength * .995;
 
@@ -379,7 +381,7 @@ function wantedHeight(rig, plan, frame) {
   const { p, feet, center } = frame;
   if (!p.step) return tall(rig, center);
   const { t, gait, drive } = p, walks = smooth(drive / .6);
-  const rest = tall(rig, center) - (walks < 1 ? Math.max(stoop(rig, plan, p.step) * smooth((t - .05) / .75), stoop(rig, plan, p.prev) * (1 - smooth((t + .1) / .7))) : 0);
+  const rest = tall(rig, center) - (walks < 1 ? Math.max(stoop(rig, plan, p.step, p.time), stoop(rig, plan, p.prev, p.time)) : 0);
   const stance = p.step.side === 'left' ? 'right' : 'left';
   const shift = blend(landingOffset(rig, plan, p.prev), landingOffset(rig, plan, p.step),
     smooth((t - gait.transfer) / (1 - 2 * gait.transfer)));
