@@ -99,7 +99,7 @@ export function settle(members, { middle, radius, arc = 2 * PI, open = 0, fixed 
       const ease = members[i].stays ? .04 : .5;
       q.x += ease * push[i][0];
       q.z += ease * push[i][1];
-      for (const [list, room] of [[obstacles, max(members[i].behind + BEHIND, 1.1 * members[i].half)], [clear, members[i].half + .05]]) for (const thing of list) {
+      for (const [list, room] of [[obstacles, max(members[i].behind + BEHIND, members[i].half + .1)], [clear, members[i].half + .05]]) for (const thing of list) {
         const out = outOf(thing, q, thing.table ? members[i].front + .13 : room);
         if (out) (q.x += out[0], q.z += out[1]);
       }

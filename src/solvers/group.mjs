@@ -252,7 +252,7 @@ export function planGroup(plan) {
     Object.assign(m, onRing(centre, radius * 1.1, angle), { arrives: true });
     const found = shaped([...list, m], 1 + .06 * tries), place = found.places.at(-1);
     // They come from outside the ring, not along the backs of the others.
-    const out = atan2(place.x - found.middle.x, place.z - found.middle.z), waypoints = around(from, onRing(found.middle, radius + .75, out), found.middle, rim(list, m));
+    const out = atan2(place.x - found.middle.x, place.z - found.middle.z), waypoints = around(from, onRing(found.middle, radius + .75, out), found.middle, rim(list, m), null, m);
     const first = waypoints[0] ?? place;
     if (!tries) Object.assign(track, createTrack(m.person, { x: from.x, z: from.z, yaw: atan2(from.x - first.x, first.z - from.z) }), { moves: [], free: 0 });
     const options = { targetPos: { x: place.x, z: place.z }, targetYaw: place.yaw, waypoints, speed: min(m.person.speed ?? 1.2, 1.15) }, trial = { ...track, walks: [...track.walks, planOnward(track, at, options)], placed: new Map() };
@@ -304,7 +304,7 @@ export function planGroup(plan) {
     // opened the ring for them.
     const ways = m.wheels ? [[0, 0]] : [[.16, 38], [.32, 38], [.32, 0], [.5, 0]];
     for (const [far, turn, through] of [...ways, ...m.gate ? [[0, 0, true]] : []]) {
-      const back = onRing(centre, hypot(m.x - centre.x, m.z - centre.z) + far, out);
+      const back = clearOf(onRing(centre, hypot(m.x - centre.x, m.z - centre.z) + far, out), m);
       Object.assign(track, { walks: walks.slice(), free, moves: moves.slice(), placed: new Map() });
       const stepped = m.wheels || through ? null : go(track, at - 2.6, { targetPos: back, targetYaw: m.yaw - side * turn * DEG, speed: .8 }, { why: 'leave', latest: at });
       gone = go(track, max(at, stepped ?? 0), { targetPos: to, waypoints: through ? [onRing(centre, .1, m.gate.angle), onRing(centre, rim(rest, m), m.gate.angle), ...around(onRing(centre, rim(rest, m), m.gate.angle), to, centre, rim(rest, m), rest, m)] : around(back, to, centre, rim(rest, m), rest, m) }, { why: 'leave', latest: at + 8 });
@@ -320,7 +320,7 @@ export function planGroup(plan) {
         if (!fixed && (tries > 1 || obstacles.some(thing => outOf(thing, onRing(centre, hypot(m.x - centre.x, m.z - centre.z) + .5, out), m.half)))) m.gate = gate(rest, m, to, .1 + .1 * tries);
         shift(rest, m.gate?.places ?? rest.map(o => {
           const angle = atan2(o.x - centre.x, o.z - centre.z), off = wrap(angle - out);
-          return { ...onRing(centre, hypot(o.x - centre.x, o.z - centre.z), angle + (abs(off) < 2 && !o.wheels ? .16 * Math.sign(off) : 0)), yaw: o.yaw };
+          return { ...onRing(centre, hypot(o.x - centre.x, o.z - centre.z), angle + (abs(off) < 2 && !o.wheels ? .16 * (1 + tries) * Math.sign(off) : 0)), yaw: o.yaw };
         }), at, m, 'leave');
         later({ at: max(...rest.map(o => tracks[o.i].free), at) + 3, m, tries: tries + 1 });
       } else late.push({ person: m.i, at, why: 'leave' });
@@ -365,6 +365,15 @@ export function planGroup(plan) {
     tracks.push(track);
   }
 
+  // Move a point on somebody's way so far from walls and tables that their arms
+  // can swing there.
+  function clearOf(p, { half }) {
+    for (const thing of obstacles) {
+      const out = outOf(thing, p, half + .13);
+      if (out) Object.assign(p, { x: p.x + out[0], z: p.z + out[1] });
+    }
+    return p;
+  }
   // How far from the middle somebody walks past all backs.
   function rim(list, { half }) {
     return max(...list.map(o => hypot(o.x - centre.x, o.z - centre.z) + o.behind)) + half + .2;
@@ -386,13 +395,9 @@ export function planGroup(plan) {
       for (let k = 0; k <= count; k++) {
         const p = onRing(c, r, first + (last - first) * k / count);
         // Along a wall rather than into it, where that leaves room enough.
-        for (const o of obstacles) {
-          const out = outOf(o, p, .35);
-          if (!out) continue;
-          cost += 4 * hypot(...out);
-          p.x += out[0];
-          p.z += out[1];
-        }
+        const { x, z } = p;
+        clearOf(p, m);
+        cost += 4 * hypot(p.x - x, p.z - z);
         // Between a wall and the backs of the others there may be no way.
         if (hypot(p.x - c.x, p.z - c.z) < r - .3) cost += 10;
         points.push(p);
