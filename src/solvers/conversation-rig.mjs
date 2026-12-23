@@ -43,6 +43,9 @@ function shapeBetween(a, b, weightOf) {
 function handShape(g, countFrom) {
   if (g.kind === 'beat' || g.kind === 'present' || g.style === 'open') {
     const opening = g.kind === 'beat' ? .22 + .40 * g.extension : .54 + .23 * g.extension;
+    if (g.kind === 'beat' && g.compact) {
+      return { type: 'angles', angles: shapeBetween(HANDSHAPES.relaxed.angles, HANDSHAPES.fist.angles, () => .20 + .29 * g.extension) };
+    }
     return { type: 'angles', angles: shapeBetween(HANDSHAPES.relaxed.angles, HANDSHAPES.open.angles, () => opening) };
   }
   const closed = HANDSHAPES.fist.angles, open = HANDSHAPES.flat.angles;
@@ -115,8 +118,9 @@ function aimAt(look, eye, eyes) {
   return ray.add(vector(eye)).toArray();
 }
 
-function bodyFrame(person, t, rig, { head, brows, lids, breath, gesture, trunk }) {
+function bodyFrame(person, t, rig, { head, brows, lids, face, breath, gesture, trunk }) {
   const joints = { head }, morphs = { ...brows, ...lids };
+  for (const [key, weight] of Object.entries(face)) morphs[key] = Math.max(morphs[key] ?? 0, weight);
   let { lean, twist, side } = trunk, shrug = 0;
   lean -= 1.35 * breath;
   if (breath) morphs.expr_nostril_flare = .11 * breath;
@@ -178,8 +182,9 @@ export function claimConversation(mixer, plan, id, { rig, eyes = {}, priority = 
     },
   };
   mixer.layer(body, { mode: 'add', priority: priority + .5 });
+  const faceChannels = new Set(person.responses.flatMap(response => Object.keys(response.face)));
   mixer.claim(body, { channels: ['head', 'spine', 'clavicle_l', 'clavicle_r', 'expr_brow_raise', 'expr_brow_furrow',
-    'expr_nostril_flare', 'expr_upper_lid_raise', 'expr_lid_tighten'],
+    'expr_inner_brow_raise', 'expr_nostril_flare', 'expr_upper_lid_raise', 'expr_lid_tighten', ...faceChannels],
     at: plan.from, until: plan.to, fadeIn: 0, fadeOut: 0 });
   mixer.layer(hands, { priority });
   if (rig) for (const g of person.gestures) if (g.hand) {

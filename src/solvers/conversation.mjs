@@ -1,4 +1,5 @@
 import { conversationEase, finiteTime, lastAt, turnTiming, unit } from './conversation-timing.mjs';
+import { planFacialExpression, sampleFacialExpression } from './facial-expression.mjs';
 
 const KINDS = new Set(['beat', 'present', 'point', 'count', 'shrug']);
 const REPLIES = new Set(['agree', 'disagree', 'neutral', 'none']);
@@ -30,7 +31,7 @@ function point(value) {
 }
 
 function participant(input, seed) {
-  const { id, eye, mark, occupied = [], countFrom = 'thumb' } = input;
+  const { id, eye, mark, occupied = [], countFrom = 'thumb', rest } = input;
   if (typeof id !== 'string' || !id) throw new TypeError('Expected a participant id');
   if (!occupied.every(side => SIDES.includes(side))) throw new RangeError('Expected occupied sides l or r');
   if (!['thumb', 'index', 'pinky'].includes(countFrom)) throw new RangeError('Unknown finger counting style');
@@ -41,6 +42,8 @@ function participant(input, seed) {
   if (!SIDES.includes(hand)) throw new RangeError('Expected preferred hand l or r');
   if (!Number.isFinite(rate) || rate < 0 || rate > 45) throw new RangeError('Gesture rate must be in [0, 45]');
   if (!Number.isFinite(size) || size < 0 || size > 1.5) throw new RangeError('Gesture size must be in [0, 1.5]');
+  if (rest !== undefined && !['hanging', 'clasped'].includes(rest)) throw new RangeError('Unknown hand rest');
+  const clasped = rest === undefined ? Number(random() < .41) : Number(rest === 'clasped');
   let root;
   if (mark !== undefined) {
     const { x, z, y, yaw } = mark;
@@ -48,8 +51,8 @@ function participant(input, seed) {
     root = { x, z, y, yaw };
   }
   return {
-    id, eye: eye === undefined ? undefined : point(eye), root, hand, occupied: [...occupied], countFrom, rate, size, responsive,
-    turns: [], gestures: [], emphasis: [], responses: [], breaths: [], looks: [],
+    id, eye: eye === undefined ? undefined : point(eye), root, hand, occupied: [...occupied], countFrom, rate, size, responsive, clasped,
+    turns: [], gestures: [], emphasis: [], responses: [], breaths: [], looks: [], rests: [],
   };
 }
 
@@ -115,12 +118,14 @@ function shapeGesture(person, cue, random) {
     kind, hand: kind === 'shrug' ? null : hand, style, target, from, stroke, apex, release, to, accent: t,
     ...(point && { lookFrom: from - .16, bodyFrom: from - .08 }),
     ...(kind === 'count' && { counts: [{ count, at: apex }] }),
-    size, swivel, height, sweep,
+    size, swivel, height, sweep, compact: random() < .36,
   };
 }
 
 function gesturesFor(person, turn, seed) {
   let next = turn.from + .15, last = person.gestures.at(-1);
+  const intensity = turn.accents.reduce((high, accent) => Math.max(high, accent.strength), 0);
+  const handsQuiet = intensity < .71 && randomOf(seed, person.id, turn.from, 'still hands')() < .58;
   const candidates = [
     ...turn.accents.map(accent => ({ ...accent, automatic: true })),
     ...turn.cues,
@@ -128,7 +133,7 @@ function gesturesFor(person, turn, seed) {
   for (const cue of candidates) {
     const random = randomOf(seed, person.id, cue.t, cue.automatic ? 'accent' : cue.kind);
     const { automatic, t, strength } = cue;
-    if (automatic && (!person.rate || !person.size || t < next ||
+    if (automatic && (handsQuiet || !person.rate || !person.size || t < next ||
         turn.cues.some(intent => intent.t >= t - .68 && intent.t <= t + .26))) continue;
     if (automatic && strength < .4 && random() > .36) continue;
 
@@ -165,7 +170,8 @@ function gesturesFor(person, turn, seed) {
         gesture.release += apex - gesture.apex;
       }
     }
-    if (gesture.kind === 'present' && !person.occupied.length && gesture.size > .83 && random() < .43) {
+    const broad = gesture.kind === 'present' || gesture.kind === 'beat' && cue.nuclear && strength > .74;
+    if (automatic && broad && !person.occupied.length && gesture.size > .83 && random() < .53) {
       gesture.support = { hand: other(gesture.hand), size: gesture.size * (.36 + .20 * random()) };
     }
     person.gestures.push(gesture);
@@ -247,12 +253,31 @@ function listen(person, turn, seed) {
     const before = own[lastAt(own, from)], after = own[lastAt(own, from) + 1];
     if (from - last < .68 || from < turn.from + .38 || before?.to > from || after?.from < to + .08) continue;
     const direction = random() < .5 ? -1 : 1;
-    person.responses.push({ from, to, kind, direction, size: .82 + .36 * random(), double: kind === 'agree' && random() < .28 });
+    const emotion = kind === 'agree' ? 'warm_affection' : kind === 'disagree' ? 'skeptical_scrutiny' : 'curious_quirk';
+    const expression = planFacialExpression({ emotion, intensity: kind === 'agree' ? .61 : .67 }, seed + ':' + person.id + ':' + from);
+    const { expressions } = sampleFacialExpression(expression, 2.4);
+    const face = Object.fromEntries(Object.entries(expressions).filter(([key, weight]) =>
+      weight > 0 && /brow|lid|smile|lip_press|dimpler/.test(key)));
+    person.responses.push({ from, to, kind, direction, size: .82 + .36 * random(),
+      double: kind === 'agree' && random() < .28, face });
     last = to;
     if (kind === 'neutral' || kind === 'disagree' && random() < .45) {
       person.looks.push({ from: from + .10, to: to + .11, person: speaker,
         aside: direction * (10 + 9 * random()), down: 5 + 6 * random(), priority: 1 });
     }
+  }
+}
+
+function planRests(person, floor, seed) {
+  let value = person.clasped, free = -Infinity;
+  for (const turn of [...floor].sort((a, b) => a.to - b.to)) {
+    const random = randomOf(seed, person.id, turn.to, 'rest');
+    const from = turn.to + .18 + .21 * random();
+    if (from < free || random() > .52) continue;
+    const to = from + .76 + .31 * random();
+    person.rests.push({ from, to, before: value, after: 1 - value });
+    value = 1 - value;
+    free = to + .78;
   }
 }
 
@@ -280,10 +305,11 @@ export function planConversation({ participants, turns, seed = 0, opening = 110,
   }
   let from = floor[0].from, to = Math.max(...floor.map(turn => turn.to));
   for (const person of members.values()) {
+    planRests(person, floor, seed);
     for (const g of person.gestures) if (g.kind === 'point') {
       person.looks.push({ from: g.lookFrom, to: g.release + .17, target: g.target, priority: 4 });
     }
-    for (const track of [person.gestures, person.emphasis, person.responses, person.breaths, person.looks,
+    for (const track of [person.gestures, person.emphasis, person.responses, person.breaths, person.looks, person.rests,
       person.turns.map(turn => turn.posture)]) {
       track.sort(order);
       if (track.length) {
@@ -323,9 +349,11 @@ function sampleConversationTrack(person, t) {
     tilt += w * m.tilt;
     brow = Math.max(brow, w * m.brow);
   }
-  const r = person.responses[lastAt(person.responses, t)];
+  const r = person.responses[lastAt(person.responses, t)], face = {};
   if (r && t < r.to) {
     const u = (t - r.from) / (r.to - r.from);
+    const reaction = pulse(u, 0, .56, 1);
+    for (const [key, weight] of Object.entries(r.face)) face[key] = reaction * weight;
     if (r.kind === 'agree') {
       pitch += r.size * (10.4 * pulse(u, 0, r.double ? .33 : .43, r.double ? .63 : 1)
         + (r.double ? 5.5 * pulse(u, .55, .74, 1) : 0));
@@ -348,6 +376,9 @@ function sampleConversationTrack(person, t) {
   }
   const b = person.breaths[lastAt(person.breaths, t)];
   const breath = b && t < b.to ? b.depth * pulse(t, b.from, b.peak, b.to) : 0;
+  const change = person.rests[lastAt(person.rests, t)];
+  const rest = change ? change.before + (change.after - change.before) * rise(t, change.from, change.to) : person.clasped;
+  x += (rest - .5) * .026 * (person.leanSide ?? 1);
   const n = lastAt(person.turns, t), turn = person.turns[n];
   for (let i = Math.max(0, n - 1); i <= n + 1 && i < person.turns.length; i++) {
     const line = person.turns[i], posture = line.posture;
@@ -369,10 +400,12 @@ function sampleConversationTrack(person, t) {
     speaking: !!turn && t < turn.to,
     gesture: sampleGesture(person, t),
     head: { pitch: clamp(pitch, -11, 12), yaw, tilt: clamp(tilt, -8, 8) },
-    brows: { expr_brow_raise: clamp(brow, 0, 1), expr_brow_furrow: furrow },
+    brows: { expr_brow_raise: clamp(brow, 0, 1), expr_inner_brow_raise: clamp(brow * .72, 0, 1), expr_brow_furrow: furrow },
     lids: { expr_upper_lid_raise: Math.max(0, lids), expr_lid_tighten: Math.max(0, -lids) },
+    face,
     trunk: { lean, twist, side },
     balance: { x, z },
+    rest,
     breath,
   };
 }

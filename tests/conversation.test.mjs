@@ -86,7 +86,9 @@ test('a listener answers in a gap and the same frame can be reconstructed after 
   assert.ok(gaze.from < point.bodyFrom && point.bodyFrom < point.from && point.from < point.apex);
   const reaction = plan.participants.b.responses.find(r => r.kind === 'disagree');
   assert.ok(reaction.from > plan.turns[0].to && reaction.to < plan.turns[1].from);
-  assert.ok(Math.abs(sampleConversation(plan, 'b', reaction.from + .2).head.yaw) > 3);
+  const answer = sampleConversation(plan, 'b', reaction.from + .2);
+  assert.ok(Math.abs(answer.head.yaw) > 3);
+  assert.ok(answer.face.expr_lip_press > .05 && answer.face.expr_brow_furrow > .05);
   assert.equal(sampleConversation(plan, 'b', reaction.from - .001).head.yaw, 0);
   const restored = JSON.parse(JSON.stringify(plan));
   for (const t of [4.8, 3.2, 1.43, 6, 2.55, .4]) {
@@ -96,6 +98,16 @@ test('a listener answers in a gap and the same frame can be reconstructed after 
     assert.deepEqual(frame, originalFrame);
     assert.equal(gesture?.extension, originalGesture?.extension);
   }
+});
+
+test('a rest change takes place after the turn and fades the two postures together', () => {
+  const turns = Array.from({ length: 10 }, (_, i) => ({ speaker: i % 2 ? 'b' : 'a', words, at: i * 3 }));
+  const plan = planConversation({ seed: 33, participants: [{ ...participants[0], rest: 'hanging' }, participants[1]], turns });
+  const first = plan.participants.a.rests[0];
+  assert.ok(first?.from > plan.turns[0].to);
+  assert.equal(sampleConversation(plan, 'a', first.from).rest, 0);
+  assert.ok(Math.abs(sampleConversation(plan, 'a', (first.from + first.to) * .5).rest - .5) < 1e-10);
+  assert.equal(sampleConversation(plan, 'a', first.to).rest, 1);
 });
 
 test('stage marks turn the body toward the partner and lean transfers with the floor', () => {

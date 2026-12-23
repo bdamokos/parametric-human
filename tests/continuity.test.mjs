@@ -113,12 +113,13 @@ test('conversation passes the floor without a jump in the head, torso or balance
     ] }, { speaker: 'b', at: 3.17, words: [{ word: 'Okay.', start: 0, end: .44, stress: 1 }] }],
   });
   for (const id of ['a', 'b']) smooth('conversation ' + id, t => {
-    const { head, trunk, balance, brows, breath, gesture } = sampleConversation(plan, id, t);
+    const { head, trunk, balance, brows, face, breath, rest, gesture } = sampleConversation(plan, id, t);
     return {
       head: Object.values(head), torso: Object.values(trunk), shift: [balance.x, balance.z],
-      brows: Object.values(brows), breath, reach: gesture?.active ?? 0, stroke: (gesture?.active ?? 0) * (gesture?.extension ?? 0),
+      brows: Object.values(brows), face: [face.expr_smile_duchenne ?? 0, face.expr_lip_press ?? 0], breath, rest,
+      reach: gesture?.active ?? 0, stroke: (gesture?.active ?? 0) * (gesture?.extension ?? 0),
     };
-  }, { to: plan.to + .2, fastest: { head: 300, torso: 75, shift: .3, brows: 40, breath: 12, reach: 30, stroke: 30 } });
+  }, { to: plan.to + .2, fastest: { head: 300, torso: 75, shift: .3, brows: 40, face: 40, rest: 3, breath: 12, reach: 30, stroke: 30 } });
 });
 
 test('every solver that samples time is in this file', () => {
