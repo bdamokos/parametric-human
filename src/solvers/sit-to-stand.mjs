@@ -130,7 +130,7 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
   }
 
   const support = rail => {
-    const hand = restHand(skeleton, side, chain, clothes, { feet: body.feet, length: L, rail: rail && plan.armrests[side] });
+    const hand = restHand(skeleton, side, chain, clothes, { feet: body.feet, length: L, rail: rail && plan.armrests[side], settled: 1 - ramp(t, 0, .25) });
     if (rail && release) hand.position = hand.target;
     return hand;
   };
