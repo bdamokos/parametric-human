@@ -8,6 +8,7 @@ import {
 } from 'three';
 import { decodeBlocks } from './atlas.mjs';
 import { createHero } from './hero.mjs';
+import { partly, partOfPixel, samplesOf } from './veil.mjs';
 
 // A row of the joint texture holds 341 matrices of three texels.
 const jointTexels = 1023;
@@ -39,9 +40,9 @@ if (crowdPull != 0.) {
   gl_Position.z = crowdNear.z / crowdNear.w * gl_Position.w;
 }
 `;
-// Interleaved gradient noise (Jimenez 2014) as the order in which pixels fade.
 const fade = /* glsl */`
-if (vCrowd.y < 1. && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) >= vCrowd.y) discard;
+float crowdPart = vCrowd.y < 1. ? partOfPixel(vCrowd.y) : 1.;
+if (crowdPart <= 0.) discard;
 `;
 
 function patch(material, uniforms, { shadow, fades } = {}) {
@@ -54,7 +55,11 @@ function patch(material, uniforms, { shadow, fades } = {}) {
     swap('vertexShader', 'skinning_vertex', 'transformed = (crowdSkin * vec4(transformed, 1.)).xyz;');
     swap('vertexShader', 'project_vertex', `#include <project_vertex>\n${pull.replace('NEARER', shadow ? '0.' : '.03')}\nvCrowdUv = crowdUv;\nvCrowd = vec2(crowdMember.y, abs(crowdMember.z));\nvCrowdSurface = crowdSurface.xyz;`);
     if (shadow) return;
-    if (fades) swap('fragmentShader', 'clipping_planes_fragment', `#include <clipping_planes_fragment>\n${fade}`);
+    if (fades) {
+      swap('fragmentShader', 'clipping_planes_pars_fragment', `#include <clipping_planes_pars_fragment>\n${partOfPixel}`);
+      swap('fragmentShader', 'clipping_planes_fragment', `#include <clipping_planes_fragment>\n${fade}`);
+      swap('fragmentShader', 'opaque_fragment', '#include <opaque_fragment>\ngl_FragColor.a = crowdPart;');
+    }
     swap('fragmentShader', 'map_pars_fragment', 'uniform mediump sampler2DArray crowdColor;\nuniform mediump sampler2DArray crowdBump;\nvarying vec2 vCrowd;\nvarying vec2 vCrowdUv;\nvarying vec3 vCrowdSurface;');
     swap('fragmentShader', 'map_fragment', 'diffuseColor.rgb *= texture(crowdColor, vec3(vCrowdUv, vCrowd.x)).rgb;');
     swap('fragmentShader', 'roughnessmap_fragment', 'float roughnessFactor = vCrowdSurface.x;');
@@ -162,6 +167,7 @@ const compact = (level, person) => {
 // `full` milliseconds of a picture, as their levels estimate it.
 export function createCrowd(people, { members: limit = Math.max(people.length, 64), slots, switches, overlap = .16, blocks = readsBlocks(), loads = 4, full = 50, shadows = true } = {}) {
   if (!people?.length) throw new TypeError('Expected at least one person from bakePerson or unpackPeople');
+  if (!(full >= 0)) throw new RangeError('Expected `full` in milliseconds, or 0 for no full figures');
   const root = new Group(), depth = people[0].levels.length, odd = people.find(({ levels }) => levels.length !== depth || levels.some(({ texels }, l) => texels !== people[0].levels[l].texels));
   if (odd) throw new RangeError(`${odd.name} was baked with other levels than ${people[0].name}. Everybody in a crowd needs the same`);
   switches ??= [420, 200, 60].slice(-depth + 1 || 3);
@@ -182,14 +188,19 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     // Pixels that may be left out are slow to draw, because the GPU can't
     // discard what they hide early. So only people who are between two levels
     // go through the second mesh, which shares its buffers with the first.
-    const [mesh, fading] = [false, true].map(fades => {
-      const mesh = new BatchedMesh(limit, places * vertices, places * indices, patch(new MeshStandardMaterial({ name: 'Crowd_' + l }), uniforms, { fades }));
+    const samples = { value: 1 }, [mesh, fading] = [false, true].map(fades => {
+      const mesh = new BatchedMesh(limit, places * vertices, places * indices, patch(new MeshStandardMaterial({ name: 'Crowd_' + l, ...fades && partly }), { ...uniforms, samplesOfPixel: samples }, { fades }));
       mesh.name = 'Crowd_' + l + (fades ? '_fading' : '');
       mesh.frustumCulled = false;
       mesh.receiveShadow = shadows;
       root.add(mesh);
       return mesh;
     });
+    const draw = fading.onBeforeRender.bind(fading);
+    fading.onBeforeRender = (renderer, ...rest) => {
+      samples.value = samplesOf(renderer);
+      draw(renderer, ...rest);
+    };
     const { load, has } = shelf(places, (person, slot, fresh) => {
       const level = person.levels[l], geometry = compact(level, person);
       for (const each of [mesh, fading]) {
@@ -324,7 +335,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
   // `at` pixels. `clips` are those the person was baked with. Without them, pose
   // the figure yourself: `read` from bakePerson then keeps the member in the
   // same pose.
-  function promote(member, human, { clips = {}, read, things = [], at: height = depth > 3 ? 900 : 420, overlap: band = overlap } = {}) {
+  function promote(member, human, { clips = {}, read, things = [], at: height = depth > 3 ? 700 : 420, overlap: band = overlap } = {}) {
     if (!members.includes(member)) throw new TypeError('Expected a member of this crowd');
     if (member.hero) throw new Error(`${member.person.name} already has a full figure. Release it first`);
     if (!read && !Object.keys(clips).length) throw new TypeError('Expected `clips` that the person was baked with, or `read` from the bake');
@@ -377,7 +388,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
   function places(order) {
     const seen = new Set();
     let left = full;
-    for (const { hero } of order.filter(({ hero, inView }) => hero && inView).sort((a, b) => b.pixels * (b.hero.shown ? 1.15 : 1) - a.pixels * (a.hero.shown ? 1.15 : 1))) if (!seen.size || hero.price <= left) {
+    for (const { hero } of order.filter(({ hero, inView }) => hero && inView).sort((a, b) => b.pixels * (b.hero.shown ? 1.15 : 1) - a.pixels * (a.hero.shown ? 1.15 : 1))) if (full && !seen.size || hero.price <= left) {
       seen.add(hero);
       left -= hero.price;
     }
@@ -421,6 +432,8 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     });
     for (let l = heights.length - 2; l >= 0; l--) heights[l] = Math.max(heights[l], heights[l + 1] * (1 + overlap));
     const seen = places(order);
+    // Large things go to the GPU as soon as there is one, a figure at a time.
+    if (stage && !wait) order.find(({ hero }) => hero?.large)?.hero.load(stage);
     for (const member of order) {
       const { id, person, pixels } = member, wanted = [];
       let l = 0, t = 0;
@@ -434,11 +447,11 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
       if (t > 0) wanted.push([l - 1, Math.min(1, 2 * t), 1]);
       for (const mesh of meshes) mesh.setVisibleAt(id, false);
       member.level = l - t;
-      // A full figure is solid behind the light one, which fades to reveal it.
+      // A full figure is drawn where its double leaves part of a pixel out.
       const { hero } = member, taken = hero?.follow(seconds, { pixels, inView: member.inView, wait, stage, send, turn: free || turn.has(hero), room: wait || seen.has(hero) }) ?? 0;
-      if (hero && !hero.sent) send = false;
+      if (hero && !hero.sent && member.inView) send = false;
       if (hero?.solved === seconds) free = false;
-      if (taken) wanted.splice(0, 2, ...taken < 1 ? [[0, 1 - taken, 1]] : []);
+      if (taken) wanted.splice(0, 2, ...taken < 1 ? [[0, 1 - taken, 0]] : []);
       member.level -= taken;
       if (!member.visible || taken === 1) continue;
       let drawn = !member.inView;
