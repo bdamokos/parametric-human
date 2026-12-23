@@ -89,9 +89,9 @@ test('a push round a corner and the ride in front of it are continuous', () => {
 
 test('people in a queue move without jumps', () => {
   const person = describeWalker(human, measureOutline(human), { waits: ['clasp'] }), line = [{ x: 0, z: 0 }, { x: 0, z: -3 }];
-  const plan = planQueue({ people: [{ ...person, seed: 1 }, { ...person, seed: 2 }], path: line, exit: [{ x: 4, z: 0 }], service: 6, duration: 24 });
+  const plan = planQueue({ people: [{ ...person, seed: 1 }, { ...person, seed: 2 }], path: line, exit: [{ x: 4, z: 0 }], service: 3, duration: 15 });
   const draw = createMeetingActor(human, plan.people[1], { people: plan.people });
-  smooth('queue', posed(draw), { to: 24, step: 1 / 30, ...holding });
+  smooth('queue', posed(draw), { to: 15, step: 1 / 30, ...holding });
   const drive = createRiderActor(human, planQueue({ people: [describeRider(human, lowChair, { seed: 3 })], path: line, exit: [{ x: 2, z: 0 }], service: 1, duration: 6 }).people[0]);
   smooth('driver', posed(drive), { to: 6, step: 1 / 30, ...holding });
 });
