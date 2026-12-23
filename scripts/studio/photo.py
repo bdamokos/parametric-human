@@ -23,7 +23,7 @@ places = {
     'field': dict(file='sunrise.exr', turn=15),
 }
 luma = np.array([.2126, .7152, .0722])
-bright = -.05  # stops from the light meter: keeps a white shirt in the sun
+bright = .3  # stops from the light meter: a face comes out as bright as in most photographs
 
 
 class Panorama:
@@ -211,7 +211,7 @@ def respond(light, seed=0, grain=1):
     h, w = light.shape[:2]
     unit = h/1000
     # A sharp lens still spreads a point, and a little light strays all over.
-    light = blur(np.maximum(light, 0).astype(np.float64), .4*unit)
+    light = blur(np.maximum(light, 0).astype(np.float64), .25*unit)
     light = .97*light+.018*blur(light, 6*unit)+.012*blur(light, 60*unit)
     # Bright light goes through the film, comes back off its base and leaves a
     # red rim. A glint of the sun on metal fills the film and does no more.
@@ -224,6 +224,11 @@ def respond(light, seed=0, grain=1):
     # Mostly shared by the three layers of the film: coloured specks look digital.
     noise = .93*noise[..., 3:]+.37*noise[..., :3]
     light = np.maximum(light, 0)
+    # The developer tires beside a bright spot and lasts longer beside a dark
+    # one, which draws fine edges a little stronger. Cameras imitate it.
+    level = light @ luma
+    around = blur(level[..., None], 1.2*unit)[..., 0]
+    light = light*(np.clip(level/np.maximum(around, 1e-4), .5, 2)**.55)[..., None]
     level = light @ luma
     # The dyes of film overlap, so no colour comes out as pure as it went in.
     light = light+(level[..., None]-light)*.18
@@ -231,7 +236,7 @@ def respond(light, seed=0, grain=1):
     # what is much brighter than a face, such as a sunlit road.
     curve = (np.maximum(level, 1e-5)/.18)**.15
     curve = np.where(level > .18, 1+(curve-1)*np.exp((.18-level)/.35), curve)
-    curve *= (1+(level/.9)**2)**-.2
+    curve *= (1+(level/.62)**2)**-.22
     light, level = light*curve[..., None], level*curve
     # The view takes the first 4% of light for glare off a surface. Film sees
     # into the shadows instead, so there it gets back most of what the view will take.
