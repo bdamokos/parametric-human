@@ -24,9 +24,6 @@ function draw(key, slot, octave = 0) {
   return ((a ^ a >>> 16) >>> 0) / 4294967296;
 }
 
-// One number from 0 to 1 that belongs to a seed and never changes.
-export const seededShare = (seed, channel = 0) => draw(keyOf(seed, channel), 0);
-
 // One octave: a cubic B-spline through random heights, `rate` of them per
 // second. Position, speed and acceleration are continuous. Unit variance.
 const UNIT = 3.4641016151377544 / .6923436;

@@ -46,13 +46,40 @@ test('soles stay flat and still where they were put, whichever leg carries', () 
   }
 });
 
+test('each sole lies on its own ground, on a ramp, across a slope and on a kerb', () => {
+  const slope = (pitch, roll) => (x, z) => Math.tan(pitch / 57.29578) * z + Math.tan(roll / 57.29578) * x, kerb = (x, z) => z > .3 ? .15 : 0;
+  show(human, { surfaceY: 0 });
+  const up = side => turned(human, 'foot_' + side).invert(), flat = { l: up('l'), r: up('r') }, ankle = at(human, 'foot_l').y;
+  for (const [ground, normal, options] of [
+    [slope(9, 0), [0, 1, -Math.tan(9 / 57.29578)]], [slope(-6, 7), [-Math.tan(7 / 57.29578), 1, Math.tan(6 / 57.29578)]],
+    [kerb, [0, 1, 0], { leftFoot: { position: { x: .4, z: .45 }, yaw: 0 } }],
+  ]) {
+    const mark = { root: { x: .3, z: 0, yaw: options ? 0 : .5 }, surfaceY: ground(.3, 0) }, standing = planStanding(human, { seed: 4, uses: 0, ground, mark, ...options }), idle = createIdleLife({ seed: 4, standing });
+    const first = {};
+    for (let t = 0; t < 40; t += 4) {
+      show(human, idle.sample(t, { pose: mark }).pose);
+      for (const side of ['l', 'r']) {
+        const p = at(human, 'foot_' + side), lean = new Vector3(0, 1, 0).applyQuaternion(turned(human, 'foot_' + side).multiply(flat[side]));
+        const n = new Vector3(...normal).normalize(), over = (p.y - ground(p.x, p.z)) * n.y;
+        assert.ok(lean.angleTo(n) < 1e-3, `foot_${side} leans ${lean.angleTo(n) * 57.3} degrees off the ground`);
+        assert.ok(Math.abs(over - ankle) < .002, `foot_${side} hovers ${1000 * (over - ankle)} mm`);
+        assert.ok(p.distanceTo(first[side] ??= p) < 2e-4, `foot_${side} slides`);
+      }
+    }
+    if (options) assert.ok(standing.habit < 0, 'the leg on the kerb carries');
+  }
+  // Half of a sole over an edge: the foot looks for a place that holds it.
+  const { feet } = planStanding(human, { seed: 4, uses: 0, ground: (x, z) => z > .05 ? -.12 : 0, mark: { surfaceY: 0 } });
+  assert.ok(Math.abs(feet.left.y - feet.right.y) < .01 && Math.abs(feet.left.z) > .05, JSON.stringify(feet));
+});
+
 test('hands have something to do until somebody needs an arm', () => {
-  const standing = planStanding(human, { seed: 3, uses: ['crossed'] }), mixer = createChannelMixer({ layers: { wave: {} } }), idle = createIdleLife({ seed: 3, standing, way: 1 });
-  mixer.claim('wave', { channels: ['arm_r'], at: 2, until: 4 });
-  const frame = t => idle.sample(t, { mixer, layers: { wave: () => ({ joints: { shoulder_r: { abduct: 70 }, elbow_r: { flex: 90 } } }) } }).pose;
-  assert.equal(frame(0).armShare?.left ?? 1, 1);
-  assert.ok(frame(0).joints.elbow_l.flex > 40);
-  assert.ok(Math.abs(frame(3.2).joints.shoulder_r.abduct - 70) < 1 && !((frame(3.2).armShare?.left ?? 0) > .01), 'the other arm hangs meanwhile');
+  const standing = planStanding(human, { seed: 3, uses: ['hip'] }), mixer = createChannelMixer({ layers: { wave: {} } }), idle = createIdleLife({ seed: 3, standing, way: 1 });
+  const [side] = standing.ways[1].sides, s = side[0], o = s === 'l' ? 'r' : 'l';
+  mixer.claim('wave', { channels: ['arm_' + o], at: 2, until: 4 });
+  const frame = t => idle.sample(t, { mixer, layers: { wave: () => ({ joints: { ['shoulder_' + o]: { abduct: 70 }, ['elbow_' + o]: { flex: 90 } } }) } }).pose;
+  assert.ok(frame(0).joints['elbow_' + s].flex > 40 && (frame(0).armShare?.[side] ?? 1) === 1);
+  assert.ok(Math.abs(frame(3.2).joints['shoulder_' + o].abduct - 70) < 1 && !((frame(3.2).armShare?.[side] ?? 0) > .01), 'the hand stays on the hip while the other arm waves');
   assert.deepEqual(Object.keys(idle.sample(0, { pose: { joints: { elbow_l: { flex: 30 } } } }).pose.joints).filter(name => /shoulder/.test(name)), []);
   assert.throws(() => planStanding(human, { uses: ['juggling'] }), /Expected .*crossed/);
 });

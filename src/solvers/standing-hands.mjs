@@ -2,16 +2,17 @@
 // once on the dressed figure, from the hang to where the hands stay, and kept
 // as joint controls relative to the chest. Playback is a look-up.
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
-import { DOWN, turn, worldPoint, worldRotation, X } from '../math.mjs';
 import { createBodyEnvelope } from '../shared/body-envelope.mjs';
 import { handModel, namedAngles } from '../shared/hand-model.mjs';
 import { restingHand } from '../shared/hand-contact.mjs';
 import { planArmMotion } from './arm-motion.mjs';
 import { planWrap, preparedWrap } from './handshapes.mjs';
+import { rotation as turn, X } from './locomotion-rig.mjs';
 import { blend } from './standing.mjs';
 
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
-const degrees = 180 / Math.PI, v = (...a) => new Vector3(...a);
+const degrees = 180 / Math.PI, v = (...a) => new Vector3(...a), DOWN = v(0, -1, 0);
+const worldPoint = object => object.getWorldPosition(v()), worldRotation = object => object.getWorldQuaternion(new Quaternion());
 const ease = x => { const u = Math.min(1, Math.max(0, x)); return u * u * u * (10 + u * (6 * u - 15)); };
 
 // Reads the arms of a posed skeleton as the controls of the pose bridge.

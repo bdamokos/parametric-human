@@ -126,9 +126,9 @@ export function createPoseBridge(figure, options = {}) {
   }
 
   // Hardly anyone holds the head quite upright.
-  const tilted = rz(-HEAD_TILT * (options.headTilt ?? 0));
+  const resting = rz(-HEAD_TILT * (options.headTilt ?? 0));
   function placeHead(chest, upright) {
-    const head = upright.clone().multiply(tilted);
+    const head = upright.clone().multiply(resting);
     place('neck_01', blend(chest, head, headShares.neck_01));
     place('head', blend(chest, head, headShares.head));
   }

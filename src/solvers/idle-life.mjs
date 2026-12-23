@@ -96,7 +96,7 @@ function looseArms(vary, share, push, breath, own, usual = {}) {
   return arms;
 }
 
-const placed = ({ x, z, turn }, share) => ({ x: share * x, z: share * z, turn: share * turn });
+const placed = (foot, share) => Object.fromEntries(Object.entries(foot).map(([key, value]) => [key, share * value]));
 
 // Nobody holds an arm up like a statue. The higher it is raised, the more it
 // wanders: just under a centimetre at the hand. Degrees on top of the pose.
@@ -214,7 +214,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
       const { y, joints: limbs } = solveStanding(legs, { ...lean, pelvis: hipped, ease: (.0008 + .003 * moving) * free * free + (standing ? .0008 : 0),
         ...standing && { feet: { left: placed(left, own), right: placed(right, own) } } });
       if (standing ? own : free) {
-        stand = { y, joints: { ...limbs, ...hipped && { pelvis: hipped } } };
+        stand = { y, low: own * (standing?.low ?? 0), joints: { ...limbs, ...hipped && { pelvis: hipped } } };
         shift = (lean.x < 0 ? -1 : 1) * Math.sqrt(lean.x * lean.x + lean.z * lean.z);
       }
     }
@@ -262,6 +262,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
       const { x = 0, y = 0, z = 0, yaw = 0, ...root } = out.root ?? {};
       out.root = { ...root, yaw, x: x + lean.x * cos(yaw) + lean.z * sin(yaw), y: y + stand.y,
         z: z - lean.x * sin(yaw) + lean.z * cos(yaw) };
+      if (stand.low && out.surfaceY != null) out.surfaceY += stand.low;
       for (const [name, turn] of Object.entries(stand.joints)) {
         const below = out.joints[name] ?? {}, sum = out.joints[name] = { ...below };
         for (const key in turn) sum[key] = (below[key] ?? 0) + turn[key];

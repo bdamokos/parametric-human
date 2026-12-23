@@ -63,7 +63,26 @@ For a phone in the hand, pass the pose of `idle.sample` with `way: 0` to [`creat
 
 The hands hold on while the figure breathes and shifts its weight. Once the pose or a mixer needs an arm, or the feet, they let go by themselves. Fingers come along in the pose as `fingers`.
 
-Planning takes 1 to 3 seconds for each use, so do it while the figure loads. `uses: 0` plans only the stance, in under a millisecond, and works on any figure. A new outfit or bag needs a new plan.
+### On a ramp, a kerb or a stair
+
+Tell `planStanding` about the ground and each foot finds its own height and slope. The soles lie flat on it, the higher knee bends, the lower leg carries, and the body stays upright.
+
+```js
+const ground = (x, z) => z > .3 ? .15 : 0; // height in metres: a kerb 30 cm ahead
+const mark = { root: { x: 0, z: 0, yaw: 0 }, surfaceY: 0 };
+const standing = planStanding(human, { seed: 12, ground, mark, leftFoot: { position: { x: .1, z: .45 }, yaw: 0 } });
+const idle = createIdleLife({ seed: 12, standing });
+
+human.setPose(idle.sample(seconds, { pose: mark }).pose);
+```
+
+- `ground` is a height callback, or an object with `height(x, z)`, in world metres.
+- `mark` is the pose entry that says where the figure stands. Pass the same one to `sample`, with `surfaceY` at the height of the ground there.
+- `leftFoot` and `rightFoot` put an ankle at `position`, with `yaw` in radians and positive to the right, as in a walk. A foot that you leave out goes where the stance wants it, or to the closest place that holds the whole sole.
+
+### When to plan
+
+Planning takes 1 to 3 seconds for each use, so do it while the figure loads. `uses: 0` plans only the stance, in under a millisecond, and works on any figure. A new outfit, bag or place on uneven ground needs a new plan.
 
 ## Share the figure between layers
 

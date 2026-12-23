@@ -2,6 +2,7 @@
 // frame needs nothing but its own numbers. Controls as in the pose bridge:
 // lengths in metres, angles in degrees, +X left, +Z forward.
 import { atan2, cos, length, sin } from './exact-math.mjs';
+import { tilt as lay } from './ground.mjs';
 
 const degrees = 180 / Math.PI;
 const straight = { thigh: .49, shank: .51 };
@@ -14,25 +15,26 @@ function tilt([x, y, z], { lean = 0, twist = 0, side = 0 }) {
   return [x2, y1 * cl - z2 * sl, y1 * sl + z2 * cl];
 }
 
-// Hip controls of a leg opened by `open` and raised by `swing` in a frame that
-// is turned about the vertical.
-function turned(open, swing, turn, sign) {
+// Hip controls of a leg opened by `open` and raised by `swing` in the frame of
+// a foot that is turned about the vertical and lies on a slope.
+function turned(open, swing, turn, across, along, sign) {
   const sa = sin(open), ca = cos(open), sb = sin(-swing), cb = cos(swing), s = sin(turn), c = cos(turn);
-  const up = s * sa * cb + c * sb;
-  return { abduct: sign * degrees * atan2(c * sa * cb - s * sb, ca * cb), raise: -degrees * atan2(up, Math.sqrt(Math.max(0, 1 - up * up))),
-    twist: sign * degrees * atan2(s * ca, c * cb - s * sa * sb) };
+  const ahead = ([x, , z]) => c * z - s * x, y = lay(across, along, [-sa * cb, ca * cb, sb]), up = ahead(y);
+  return { abduct: sign * degrees * atan2(-c * y[0] - s * y[2], y[1]), raise: -degrees * atan2(up, Math.sqrt(Math.max(0, 1 - up * up))),
+    twist: sign * degrees * atan2(-ahead(lay(across, along, [ca, sa, 0])), ahead(lay(across, along, [sa * sb, -ca * sb, cb]))) };
 }
 
 // `legs` comes from measureLegs, or is a bare length: then the knees stay
 // straight and the pelvis level. `ease` is how far, in metres, the pelvis
 // stays below the height that would lock a knee. `feet` gives each foot a
-// place of its own, as { left, right } with { x, z, turn }: metres from where
-// it stands at rest and degrees turned to the left. It needs measured legs.
+// place of its own, as { left, right } with { x, y, z, turn, across, along }:
+// metres from where it stands at rest, degrees turned to the left, and how the
+// ground under it rises to its left and to its front. It needs measured legs.
 export function solveStanding(legs, { x = 0, z = 0, pelvis = {}, ease = 0, feet = {} } = {}) {
   const measured = typeof legs === 'object';
   const parts = [['l', 1], ['r', -1]].map(([name, sign]) => {
     const { thigh, shank } = measured ? legs : { thigh: straight.thigh * legs, shank: straight.shank * legs };
-    let dx = x, dy = 0, dz = z, turn = 0;
+    let dx = x, dy = 0, dz = z, turn = 0, across = 0, along = 0;
     if (measured) {
       const foot = feet[sign > 0 ? 'left' : 'right'];
       const hip = legs.hips[name], moved = tilt(hip, pelvis);
@@ -41,27 +43,31 @@ export function solveStanding(legs, { x = 0, z = 0, pelvis = {}, ease = 0, feet 
       dz += moved[2] - hip[2];
       if (foot) {
         turn = (foot.turn ?? 0) / degrees;
+        across = foot.across ?? 0;
+        along = foot.along ?? 0;
+        dy -= foot.y ?? 0;
         // Seen from the foot, so that the knee bends the way it points.
         const ahead = dz - (foot.z ?? 0), aside = dx - (foot.x ?? 0), s = sin(turn), c = cos(turn);
         dx = aside * c - ahead * s;
         dz = aside * s + ahead * c;
       }
     }
-    const reach = thigh + shank, across = dx * dx + dz * dz;
+    const reach = thigh + shank, off = dx * dx + dz * dz;
     // Written so that nothing is lost for tiny offsets.
-    return { name, sign, thigh, shank, reach, dx, dz, dy, turn, top: -across / (reach + Math.sqrt(reach * reach - across)) - dy };
+    return { name, sign, thigh, shank, reach, dx, dz, dy, turn, across, along, top: -off / (reach + Math.sqrt(reach * reach - off)) - dy };
   });
   const [a, b] = parts, gap = a.top - b.top;
   const y = measured ? (a.top + b.top - Math.sqrt(gap * gap + 4 * ease * ease)) / 2 : a.top;
   const joints = {};
-  for (const { name, sign, thigh, shank, reach, dx, dz, dy, turn } of parts) {
-    // From the hip to its ankle.
-    const down = reach + y + dy, plane = length(dx, down), span = dx * dx + dz * dz + down * down;
+  for (const { name, sign, thigh, shank, reach, dx: aside, dz: ahead, dy, turn, across, along } of parts) {
+    // From the ankle to its hip, as the foot sees it on its slope.
+    const [dx, down, dz] = across || along ? lay(-across, -along, [aside, reach + y + dy, ahead]) : [aside, reach + y + dy, ahead];
+    const plane = length(dx, down), span = dx * dx + dz * dz + down * down;
     const half = Math.sqrt(Math.max(0, measured ? (reach * reach - span) / (4 * thigh * shank) : 0));
     const bend = 2 * atan2(half, Math.sqrt(1 - half * half));
     const swing = atan2(-dz, plane) + atan2(shank * sin(bend), thigh + shank * cos(bend));
     const open = atan2(-dx, down) * degrees * sign;
-    joints['hip_' + name] = turn ? turned(open / degrees * sign, swing, turn, sign) : { abduct: open, raise: swing * degrees };
+    joints['hip_' + name] = turn || across || along ? turned(open / degrees * sign, swing, turn, across, along, sign) : { abduct: open, raise: swing * degrees };
     joints['knee_' + name] = { flex: bend * degrees };
     joints['ankle_' + name] = { flex: (swing - bend) * degrees, invert: open };
   }

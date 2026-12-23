@@ -129,6 +129,7 @@ All fields are optional. `setPose` takes a complete pose each frame.
 | `joints.pelvis` | `lean`, `twist`, `side`. The legs and chest keep their own directions. |
 | `armShare: { left, right }` | Share (0–1) of the arm controls over a free hang |
 | `armOffset: { left, right }` | Shoulder, elbow and wrist controls on top of the free hang, or on top of the arms’ rest when seated, kneeling or on the floor |
+| `fingers: { left, right }` | [Finger joints](docs/hands.md) in degrees, such as `{ index: { mcp: 20 } }`. What you leave out hangs relaxed |
 | `joints.wrist_l/r` | `flex`, `abduct`, `twist` |
 | `surfaceY`, `seat` | Align the lowest measured LOD0 surface with `surfaceY`. With `seat: true`, measure the pelvis and thighs within the support footprint. `seatBox` sets a custom footprint. Free arms rest their hands on the thighs. |
 | `base` | With `fitSupports` enabled, `'kneel'` adjusts knee contact and `'floor_sit'` adjusts heel contact. |
