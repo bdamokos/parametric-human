@@ -59,6 +59,8 @@ The same seed always stands the same way: how far apart the feet are, how much t
 
 The arms hang, take up the first use for about half a minute, hang again, and so on. Seeds start at different points, so a row of people does different things. `createIdleLife({ standing, way: 1 })` stays with the first use, `way: 0` lets the arms hang.
 
+For a phone in the hand, pass the pose of `idle.sample` with `way: 0` to [`createPhoneInteraction`](phones.md).
+
 The hands hold on while the figure breathes and shifts its weight. Once the pose or a mixer needs an arm, or the feet, they let go by themselves. Fingers come along in the pose as `fingers`.
 
 Planning takes 1 to 3 seconds for each use, so do it while the figure loads. `uses: 0` plans only the stance, in under a millisecond, and works on any figure. A new outfit or bag needs a new plan.
