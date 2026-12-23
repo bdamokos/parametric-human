@@ -13,7 +13,7 @@ export function coarseThumbGap(human, hand, part, pose) {
   const { skinIndex, skinWeight } = mesh.geometry.attributes;
   const origin = new Vector3().fromArray(pose.position);
   const inverse = new Quaternion().fromArray(pose.rotation).invert();
-  const distance = partDistance([part]), points = new Map();
+  const distance = partDistance([{ ...part, yaw: (part.yaw ?? 0) * Math.PI / 180 }]), points = new Map();
   let gap = Infinity;
   for (let i = 0; i < skinIndex.count; i++) {
     let thumb = 0;
@@ -45,7 +45,7 @@ export function objectContact(human, side, parts, frame) {
     const pose = part.fixed ? frame.fixed : frame.moving;
     const origin = new Vector3().fromArray(pose.position);
     const inverse = new Quaternion().fromArray(pose.rotation).invert();
-    const distance = partDistance([part]);
+    const distance = partDistance([{ ...part, yaw: (part.yaw ?? 0) * Math.PI / 180 }]);
     const nearest = labels.map(() => Infinity);
     for (let i = 0; i < sources.length; i++) {
       mesh.getVertexPosition(sources[i], v).applyMatrix4(mesh.matrixWorld).sub(origin).applyQuaternion(inverse);

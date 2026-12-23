@@ -1,6 +1,7 @@
 // Nominal dimensions of the example props, in metres. The same parts
 // describe the visible solids and the surfaces the fingers encounter.
 import { BoxGeometry, SphereGeometry, CircleGeometry, CylinderGeometry, LatheGeometry, RingGeometry, Vector2, Vector3, CatmullRomCurve3, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial } from 'three';
+import { checkObjectFields } from '../shared/object-fields.mjs';
 import { vesselLiquid } from './liquid.mjs';
 import { loft } from './flatware.mjs';
 import { placeSetting } from './place-setting.mjs';
@@ -110,7 +111,7 @@ export const OBJECTS = {
       { id: 'body', type: 'cylinder', radius: .0335, height: .115, center: [0, -.073, 0], fixed: true,
         color: '#ac6031', bands: [[0, .048, '#e8dabe'], [.026, .004, '#973c30'], [-.026, .004, '#973c30']] },
     ],
-    handles: [{ part: 'lid', style: 'cap' }, { part: 'body', style: 'wrap', offset: -.007 }],
+    handles: [{ part: 'lid', style: 'cap' }, { part: 'body', style: 'wrap', offset: .002 }],
     motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 135, strokeDeg: 45, torqueNm: 1.24, pitch: .012, rise: .068, carry: [0, .032, -.047] },
   },
   waterBottle: {
@@ -142,6 +143,7 @@ export const OBJECTS = {
 export function createObjectProp(object, options = {}) {
   const unknown = Object.keys(options).find(key => key !== 'segments');
   if (unknown !== undefined) throw RangeError('Unknown option ' + unknown + '. Expected segments');
+  checkObjectFields(object);
   const { segments = 48 } = options;
   const root = new Group(), moving = new Group(), fixed = new Group();
   root.add(moving, fixed);
@@ -166,7 +168,7 @@ export function createObjectProp(object, options = {}) {
     decorate(mesh, part, segments);
     if (part.horizontal) mesh.rotation.z = -Math.PI / 2;
     mesh.position.fromArray(center);
-    mesh.rotation.y = part.yaw ?? 0;
+    mesh.rotation.y = (part.yaw ?? 0) * Math.PI / 180;
     mesh.castShadow = mesh.receiveShadow = true;
     (part.fixed ? fixed : moving).add(mesh);
   }

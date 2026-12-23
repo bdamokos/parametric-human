@@ -7,25 +7,47 @@ import { ease, readObject, vec } from './object-motion.mjs';
 import { fitWriting, restOnTable } from './writing.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { planArmMotion } from './arm-motion.mjs';
-import { DEG, finite, handSide, triple } from './vectors.mjs';
+import { clamp, DEG, finite, handSide, triple } from './vectors.mjs';
 import { checkObjectOptions } from './object-options.mjs';
 
 const point = b => b.getWorldPosition(new Vector3());
 const opposite = side => side === 'right' ? 'left' : 'right';
 const rigid = (p, q) => ({ position: p.toArray(), rotation: q.toArray() });
 
-function place(human, side, grips) {
+// A wall fitting is placed by its pivot. For a vessel or a pen the
+// physical bottom, not the handle centre, belongs on the work surface.
+function place(human, side, { grips, baseY }) {
   const { bones } = human;
   const reach = point(bones.upperarm_r).distanceTo(point(bones.lowerarm_r)) + point(bones.hand_r).distanceTo(point(bones.lowerarm_r));
-  const spine = point(bones.spine_03);
-  const pair = grips.length === 2, { part, style } = grips[0];
-  const sign = side === 'right' ? -1 : 1;
-  if (part.horizontal) return spine.add(new Vector3(sign * .37, .1, .97).multiplyScalar(reach)).sub(vec(part.center ?? [0, 0, 0]));
-  if (style === 'press') return spine.add(new Vector3(sign * .27, .32, 1.08).multiplyScalar(reach));
-  if (style === 'lateral') return spine.add(new Vector3(sign * .22, .21, .94).multiplyScalar(reach));
-  if (style === 'tripod' || style === 'quadrupod') return spine.add(new Vector3(sign * .12, -.29, .80).multiplyScalar(reach));
-  if (grips[0].pour) return spine.add(new Vector3(sign * .30, -.21, .71).multiplyScalar(reach));
-  return spine.add(new Vector3(pair ? 0 : (side === 'right' ? -.15 : .15), pair ? .04 : .01, .82).multiplyScalar(reach));
+  const spine = point(bones.spine_03), sign = side === 'right' ? -1 : 1;
+  const { part, style, pour } = grips[0];
+  const at = (x, y, z) => new Vector3(spine.x + sign * x * reach, y, spine.z + z * reach);
+  if (part.horizontal) return at(.37, 1.05, .83).sub(vec(part.center ?? [0, 0, 0]));
+  if (style === 'press') return at(.27, 1.05, .94);
+  if (style === 'lateral') return at(.22, 1, .80);
+  if (style === 'tripod' || style === 'quadrupod') return at(.06, .90 - baseY, .78);
+  return at(grips.length === 2 ? 0 : pour ? .30 : .21, .90 - baseY, .74);
+}
+
+// Compare the height of the lower grip to the unloaded elbow. The wrist
+// can take a small difference. Further down, bend at hips and knees with
+// both feet on the floor. Keep the caller's seated and walking poses.
+function stance(human, pose, start, grip, wall, held) {
+  const { upperarm_r, lowerarm_r } = human.bones;
+  const shoulder = point(upperarm_r), elbow = shoulder.y - shoulder.distanceTo(point(lowerarm_r));
+  const height = start.y + (grip.part.center?.[1] ?? 0) + (grip.offset ?? 0);
+  const low = elbow - height;
+  const { joints = {} } = pose;
+  if (pose.seat || held || pose.base || joints.hip_l || joints.hip_r) return { pose, low, lean: 0 };
+  const lean = clamp(low * 86 - (joints.spine?.lean ?? 0), 0, 25);
+  const drop = clamp(low - (wall ? .15 : .075), 0, .185);
+  if (!drop) return { pose, low, lean };
+  const leg = point(human.bones.thigh_r).distanceTo(point(human.bones.foot_r));
+  const bend = Math.acos(1 - drop / leg) / DEG;
+  const hip = { raise: bend }, knee = { flex: 2 * bend }, ankle = { flex: -bend };
+  return { low, lean, pose: { ...pose, surfaceY: pose.surfaceY ?? pose.root?.y ?? 0, joints: {
+    hip_l: hip, hip_r: hip, knee_l: knee, knee_r: knee, ankle_l: ankle, ankle_r: ankle, ...joints,
+  } } };
 }
 
 // For a raised vessel, leave the elbow forward and hanging below the
@@ -103,9 +125,11 @@ function choosePurchase(human, fits, checkpoints, prepare) {
 
 export function planManipulation(human, object, options = {}) {
   checkObjectOptions(options, ['hand', 'position', 'pose', 'route', 'supportPoint']);
-  const { hand = 'right', position, pose = {}, route } = options;
+  const { hand = 'right', position, route } = options;
+  const initial = structuredClone(options.pose ?? {});
   let { supportPoint } = options;
   handSide(hand);
+  object = structuredClone(object);
   const path = readObject(object, hand);
   const { grips, weight, effort = 0 } = path;
   grips[0].pour = object.motion.poses?.some(p => p.pour);
@@ -114,14 +138,16 @@ export function planManipulation(human, object, options = {}) {
   const servingHand = feedsWithFork ? 1 : 0;
   if (object.motion.course) grips[servingHand].serving = true;
   if (feedsWithFork) grips[1].liftToFace = true;
-  human.setPose(pose);
+  human.setPose(initial);
   const chest = point(human.bones.spine_03);
-  const start = position ? vec(triple(position, 'position')) : place(human, hand, grips);
+  const start = position ? vec(triple(position, 'position')) : place(human, hand, path);
   const identity = new Quaternion();
   const lift = path.carry.length() ? .46 + .25 * weight : 0;
   const sip = object.motion.type === 'sip';
   const lips = sip || object.motion.type === 'bite' || feedsWithFork ? lipReader(human) : null;
   const held = object.motion.held === true;
+  const wall = grips[0].part.horizontal || ['press', 'lateral'].includes(grips[0].style);
+  const { pose, low, lean: workingLean } = stance(human, initial, start, grips.at(-1), wall, held && !object.motion.ink);
   const keepLid = object.motion.type === 'turn' && object.motion.rise > 0;
   const pen = !!object.motion.ink && held && grips.length === 1 && ['tripod', 'quadrupod'].includes(grips[0].style);
   const reach = held ? 0 : 1 + .14 * weight, work = reach + lift;
@@ -132,9 +158,12 @@ export function planManipulation(human, object, options = {}) {
       : spec.part.horizontal ? .1 : spec.part.fixed ? .29 : .49 - (path.step ?? 0) * (side === 'left' ? -1 : 1) / 2;
     const orientVessel = sip && spec.style === 'loop' && grips.length === 1;
     const utensil = spec.style === 'tripod' && ['cut', 'bite'].includes(object.motion.type);
-    const handle = { ...spec, yaw, orientVessel, utensil, writing: pen };
-    const fit = fitHandle(human, side, { ...handle, brace: !spec.part.fixed && path.regrip }, object.parts);
-    if (fit.braced) fit.loose = fitHandle(human, side, handle, object.parts);
+    const pitch = ['press', 'lateral'].includes(spec.style) ? (low > .09 ? 38 : low > -.03 ? 27 : 15) * DEG
+      : spec.liftToFace ? (low > .03 && !held ? 0 : -Math.atan(.39))
+      : spec.style === 'wrap' && !spec.part.horizontal && low > .03 ? 12 * DEG : 0;
+    const handle = { ...spec, yaw, pitch, orientVessel, utensil, writing: pen };
+    const fit = fitHandle(human, side, { ...handle, brace: !spec.part.fixed && path.regrip }, path.parts);
+    if (fit.braced) fit.loose = fitHandle(human, side, handle, path.parts);
     return fit;
   });
   const sign = hand === 'right' ? -1 : 1;
@@ -162,7 +191,7 @@ export function planManipulation(human, object, options = {}) {
     const watch = feedsWithFork ? origin.clone().add(move.support.offset) : p;
     const gaze = { target: watch.toArray(), headShare: .74, weight: ease(t / .23), headWeight: ease(t / .48) };
     const spine = pose.joints?.spine ?? {};
-    const lean = (spine.lean ?? 0) + on * (4 + 5 * weight + 6 * (move.effort ?? 0) - 3 * carry);
+    const lean = (spine.lean ?? 0) + workingLean * (1 - (move.approach ?? 0)) + on * (4 + 5 * weight + 6 * (move.effort ?? 0) - 3 * carry);
     const twist = (spine.twist ?? 0) - sign * on * (3 + 6 * ((move.stroke ?? 0) * effort - (move.effort ?? 0)));
     const entry = { ...pose, gaze, joints: { ...pose.joints, spine: { ...spine, lean, twist } } };
     if (sip) sipping(entry, move);
@@ -200,14 +229,17 @@ export function planManipulation(human, object, options = {}) {
       // The wrist and fingers share the reach. Start wrapping while
       // still travelling, then leave by a lower, narrower arc.
       const arriving = t < reach, leaving = t > end && !keep;
-      const progress = held ? 1 : arriving ? ease((t + shift - .04) / (reach - .34))
+      const progress = held ? 1 : arriving ? ease((t - .04) / (reach - .34 - shift))
         : leaving ? ease((duration - t - shift) / .62) : 1;
       const shape = 1 - (1 - progress) ** 2;
       const closed = held ? 1 : arriving ? ease((t + shift - reach + .54) / .54)
         : leaving ? ease((end + .51 + shift - t) / .51) : 1;
-      const open = 1 - closed * (1 - (base ? 0 : move.open ?? 0));
+      const reset = base ? 0 : move.open ?? 0;
+      const open = 1 - closed * (1 - reset);
       const q = base ? move.support?.rotation ?? identity : move.handRotation ?? move.rotation;
-      const position = (stroke?.wrist ?? wrist).clone().addScaledVector(retreat, open * open);
+      // Separate the two sides of the pinch before backing off the key.
+      const withdraw = spec.style === 'lateral' ? ease((open - .32) / .68) : open * open;
+      const position = (stroke?.wrist ?? wrist).clone().addScaledVector(retreat, withdraw);
       const quaternion = turn.clone();
       const digits = stroke?.values ?? fingers(open);
       if (u > 0 && u < 1) {

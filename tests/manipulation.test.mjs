@@ -17,6 +17,34 @@ test('a misspelled grip or mesh option cannot silently select the defaults', () 
   assert.throws(() => createObjectProp(OBJECTS.jar, { segment: 12 }), /segment.*segments/);
 });
 
+test('a misspelt field cannot silently remove resistance, move a part or stop a path', () => {
+  for (const [source, edit, message] of [
+    ['jar', o => o.motion.torqueNM = 3, /torqueNM.*torqueNm/],
+    ['jar', o => o.handles[1].offest = .02, /offest.*offset/],
+    ['jar', o => o.parts[1].centre = [1, 0, 0], /centre.*center/],
+    ['glass', o => o.motion.poses[0].position = [1, 0, 0], /position.*offset/],
+    ['glass', o => o.handles[0].style = 'hold', /hold.*wrap.*pinch/],
+    ['glass', o => delete o.motion, /motion.*turn.*path.*sip/],
+    ['glass', o => o.motion.type = 'twist', /motion.*turn.*path.*sip/],
+    ['jar', o => { o.motion.angleDeg = 200; delete o.motion.strokeDeg; }, /strokeDeg/],
+  ]) {
+    const description = structuredClone(OBJECTS[source]);
+    edit(description);
+    assert.throws(() => readObject(description), message);
+  }
+});
+
+test('a quarter turn puts the rendered rail and the contact axis along Z', () => {
+  const rail = structuredClone(OBJECTS.lever);
+  rail.parts[0].yaw = 90;
+  const prop = createObjectProp(rail);
+  const direction = new Vector3(0, 1, 0).applyQuaternion(prop.root.getObjectByName('rail').quaternion);
+  const { part } = readObject(rail).grips[0];
+  const contact = new Vector3(1, 0, 0).applyAxisAngle(new Vector3(0, 1, 0), part.yaw);
+  assert.ok(direction.z < -.999 && direction.distanceTo(contact) < 1e-8);
+  prop.dispose();
+});
+
 test('a threaded cap opens counterclockwise and stops rising while the fingers regrip', () => {
   for (const [object, hand] of [[OBJECTS.jar, 'right'], [OBJECTS.waterBottle, 'left']]) {
     const path = readObject(object, hand);

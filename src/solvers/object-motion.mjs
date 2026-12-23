@@ -1,6 +1,7 @@
 // The part and its holder share a transform except on a return stroke.
 // Distances in metres, angles in the input in degrees. No accumulated state.
 import { Quaternion, Vector3 } from 'three';
+import { checkObjectFields } from '../shared/object-fields.mjs';
 import { partVertices } from './rigid-motion.mjs';
 import { sipPath } from './rim.mjs';
 import { mealPath } from './meal-motion.mjs';
@@ -13,24 +14,23 @@ export const ease = x => {
 };
 const zero = [0, 0, 0];
 
-export function readObject({ massKg, parts, handles, motion }, hand = 'right') {
+export function readObject(object, hand = 'right') {
+  checkObjectFields(object);
+  const { massKg, handles, motion } = object;
+  // Contact geometry works in radians. All angles on an object are degrees.
+  const parts = object.parts.map(p => p.yaw === undefined ? p : { ...p, yaw: finite(p.yaw, 'yaw') * DEG });
   positive(massKg, 'massKg');
-  if (!Array.isArray(parts) || !parts.length) throw TypeError('Expected object parts');
   const ids = new Map();
   let baseY = Infinity;
   for (const part of parts) {
     if (typeof part.id !== 'string' || !part.id || ids.has(part.id)) throw RangeError('Expected unique part ids');
     const vertices = partVertices(part);
     // A carried vessel rests on its body even when only the lid turns.
-    if (!part.fixed || motion.carry)
+    if (!part.fixed || motion.carry || handles.some(h => h.part === part.id))
       for (const [, y] of vertices) baseY = Math.min(baseY, y);
     ids.set(part.id, part);
   }
-  if (!Array.isArray(handles) || ![1, 2].includes(handles.length)) throw RangeError('Expected one or two handles');
-  const grips = handles.map(({ part, ...spec }) => {
-    if (!ids.has(part)) throw RangeError('Unknown handle part ' + part);
-    return { ...spec, part: ids.get(part) };
-  });
+  const grips = handles.map(({ part, ...spec }) => ({ ...spec, part: ids.get(part) }));
   if (grips[0].part.fixed) throw RangeError('First handle must move');
   const weight = clamp(massKg / 2, 0, 1);
   const path = motion.type === 'turn' ? turns(motion, grips)
@@ -38,13 +38,15 @@ export function readObject({ massKg, parts, handles, motion }, hand = 'right') {
     : ['cut', 'bite'].includes(motion.type) ? mealPath(motion, hand, ease)
     : route(motion, weight, hand, parts.find(p => p.liquid)?.liquid.fill);
   const carry = vec(triple(motion.carry ?? zero, 'carry'));
-  return { grips, weight, carry, baseY, ...path };
+  return { parts, grips, weight, carry, baseY, ...path };
 }
 
 function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, returnSeconds = 0 }, grips) {
   const up = vec(unit(triple(axis, 'turn axis')));
   const travel = finite(angleDeg, 'angleDeg') * DEG;
   const count = Math.ceil(positive(Math.abs(angleDeg), 'angular travel') / positive(strokeDeg ?? Math.abs(angleDeg), 'strokeDeg'));
+  if (count === 1 && Math.abs(angleDeg) > 180)
+    throw RangeError('Turn too large for one grip. Use strokeDeg to split the turn on a round handle');
   if (count > 64) throw RangeError('Too many return strokes');
   if (count > 1) for (const { part, style } of grips) {
     if (part.fixed) continue;
