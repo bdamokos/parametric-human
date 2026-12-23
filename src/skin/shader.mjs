@@ -7,7 +7,7 @@
 import { ShaderChunk } from 'three';
 import { BLOOD, MELANIN } from './tone.mjs';
 import { DEEP } from './creases.mjs';
-import { COLUMNS } from './strain.mjs';
+import { COLUMNS, TARGETS } from './strain.mjs';
 import { WINDOW } from './chart.mjs';
 import { GRAIN, MARKS, RELIEF } from './patterns.mjs';
 
@@ -15,26 +15,27 @@ const f = x => Number(x).toFixed(6), v3 = list => 'vec3(' + list.map(f).join() +
 
 const vertexHead = `
 attribute vec4 skinZone, skinFlow, skinFold; attribute vec3 skinPlace; attribute vec3 skinMark;
-uniform sampler2D skinStrain; uniform ivec2 skinTargets;
-varying vec4 vSkinZone, vSkinFlow, vSkinCrease; varying vec3 vSkinPlace, vSkinSide, vSkinMark;
+uniform sampler2D skinStrain; uniform int skinTargets; uniform vec2 skinWork[${TARGETS}];
+varying vec4 vSkinZone, vSkinFlow, vSkinCrease, vSkinPlace, vSkinMark;
 vec3 strainOf(int row, int target) {
-  return texelFetch(skinStrain, ivec2(row % ${COLUMNS} * skinTargets.y + target, row / ${COLUMNS}), 0).xyz;
+  return texelFetch(skinStrain, ivec2(row % ${COLUMNS} * skinTargets + target, row / ${COLUMNS}), 0).xyz;
 }
 `;
 
 const vertexBody = `
-vSkinZone = skinZone; vSkinFlow = skinFlow; vSkinPlace = skinPlace; vSkinSide = normal; vSkinMark = skinMark;
+vSkinZone = skinZone; vSkinFlow = skinFlow; // The normal travels in what these three leave free: each varying costs time.
+vSkinPlace = vec4(skinPlace, normal.y); vSkinMark = vec4(skinMark, normal.z);
 {
   // Sum the strain of every target that is at work on this face.
   vec3 strain = vec3(0.0);
   ivec2 rows = ivec2(floor(skinFold.zw + 0.5));
-  #ifdef USE_MORPHTARGETS
-  if (rows.x >= 0 && rows.y >= 0) for (int i = 0; i < skinTargets.y; i++) {
-    float w = morphTargetInfluences[skinTargets.x + i];
-    if (w != 0.0) strain += w * (rows.x == rows.y ? strainOf(rows.x, i) : 0.5 * (strainOf(rows.x, i) + strainOf(rows.y, i)));
+  if (rows.x >= 0 && rows.y >= 0) for (int i = 0; i < ${TARGETS}; i++) {
+    float w = skinWork[i].y;
+    if (w == 0.0) break;
+    int target = int(skinWork[i].x);
+    strain += w * (rows.x == rows.y ? strainOf(rows.x, target) : 0.5 * (strainOf(rows.x, target) + strainOf(rows.y, target)));
   }
-  #endif
-  vSkinCrease = vec4(skinOpen(strain.xy, skinFold.xy), strain.z, 0.0);
+  vSkinCrease = vec4(skinOpen(strain.xy, skinFold.xy), strain.z, normal.x);
 }
 `;
 
@@ -49,25 +50,26 @@ vec2 skinOpen(vec2 press, vec2 lasting) {
 `;
 
 const fragmentHead = `
-varying vec4 vSkinZone, vSkinFlow, vSkinCrease; varying vec3 vSkinPlace, vSkinSide, vSkinMark;
+varying vec4 vSkinZone, vSkinFlow, vSkinCrease, vSkinPlace, vSkinMark;
 uniform sampler2D skinSlopes, skinHeights, skinMarks, skinGrain, skinPits;
 uniform vec4 skinBlood, skinLook; uniform vec3 skinSeed; uniform vec2 skinShow; uniform float skinGradient;
 vec3 skinSmooth; vec2 skinOil; float skinCavity, skinPit, skinPatch;
 // Two of the three projections along the axes, those that face the surface most.
 struct SkinSides { vec2 a, b, ax, ay, bx, by, share; };
+vec2 skinOnto(vec3 p, int axis) { return axis == 0 ? p.yz : axis == 1 ? p.zx : p.xy; }
+float skinAlong(vec3 p, int axis) { return axis == 0 ? p.x : axis == 1 ? p.y : p.z; }
 SkinSides skinSides(float repeat, vec3 offset) {
-  vec3 p = vSkinPlace / repeat + offset, n = abs(vSkinSide);
-  ivec3 first = n.x > n.y && n.x > n.z ? ivec3(0, 1, 2) : n.y > n.z ? ivec3(1, 2, 0) : ivec3(2, 0, 1);
+  vec3 p = vSkinPlace.xyz / repeat + offset, side = vec3(vSkinCrease.w, vSkinPlace.w, vSkinMark.w), n = abs(side);
+  int first = n.x > n.y && n.x > n.z ? 0 : n.y > n.z ? 1 : 2;
   SkinSides s;
   // Opposite sides of the body see different parts of the patch.
-  s.a = vec2(p[first.y], p[first.z]) + 0.37 * sign(vSkinSide[first.x]);
+  s.a = skinOnto(p, first) + 0.37 * sign(skinAlong(side, first));
   #ifdef SKIN_FINE
-  vec3 dx = dFdx(vSkinPlace) / repeat, dy = dFdy(vSkinPlace) / repeat;
-  s.ax = vec2(dx[first.y], dx[first.z]); s.ay = vec2(dy[first.y], dy[first.z]);
-  ivec3 last = n.x < n.y && n.x < n.z ? ivec3(0, 1, 2) : n.y < n.z ? ivec3(1, 2, 0) : ivec3(2, 0, 1);
-  ivec3 mid = ivec3(3) - last - first;
-  s.b = vec2(p[mid.y], p[mid.z]) + 0.37 * sign(vSkinSide[mid.x]); s.bx = vec2(dx[mid.y], dx[mid.z]); s.by = vec2(dy[mid.y], dy[mid.z]);
-  vec2 w = pow(clamp((vec2(n[first.x], n[mid.x]) - 0.5773) / 0.4227, 0.0, 1.0), vec2(0.7));
+  vec3 dx = dFdx(vSkinPlace.xyz) / repeat, dy = dFdy(vSkinPlace.xyz) / repeat;
+  s.ax = skinOnto(dx, first); s.ay = skinOnto(dy, first);
+  int mid = 3 - first - (n.x < n.y && n.x < n.z ? 0 : n.y < n.z ? 1 : 2);
+  s.b = skinOnto(p, mid) + 0.37 * sign(skinAlong(side, mid)); s.bx = skinOnto(dx, mid); s.by = skinOnto(dy, mid);
+  vec2 w = pow(clamp((vec2(skinAlong(n, first), skinAlong(n, mid)) - 0.5773) / 0.4227, 0.0, 1.0), vec2(0.7));
   s.share = w.x + w.y > 0.0 ? w / (w.x + w.y) : vec2(1.0, 0.0);
   #endif
   return s;
@@ -121,7 +123,7 @@ const relief = `
   }
   #ifdef SKIN_FINE
     skinSmooth = skinTurn(-vViewPosition, normal, 0.55 * rise, faceDirection);
-    vec3 px = dFdx(vSkinPlace), py = dFdy(vSkinPlace);
+    vec3 px = dFdx(vSkinPlace.xyz), py = dFdy(vSkinPlace.xyz);
     float pixel = 1000.0 * max(length(px), length(py)), lost = smoothstep(0.06, 0.85, pixel);
     SkinSides sides = skinSides(${f(GRAIN)}, skinSeed.yzx);
     // Pressed skin deepens its furrows, stretched skin loses them.
