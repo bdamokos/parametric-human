@@ -1,4 +1,4 @@
-// What people do with their hands while they stand about. Each use is planned
+// What people do with their hands while they stand about or sit. Each use is planned
 // once on the dressed figure, from the hang to where the hands stay, and kept
 // as joint controls relative to the chest. Playback is a look-up.
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
@@ -136,6 +136,7 @@ export const HAND_USES = {
   // Leaning forward on a seat, the forearms on the thighs, one hand holds the
   // other between the knees.
   between: {
+    seated: true,
     elbows: [[.35, -.85, .4], [.35, -.85, .4]],
     under: ({ knee, k }) => lie([.05 * k, knee.y + .06 * k, knee.z - .1 * k], [-.8, -.5, -.3], [-.45, -.45, .8]),
     over: ({ k }, { hand, fingers }) => ({ on: 'hand', ...round(hand.clone().addScaledVector(fingers, .075 * k), fingers, v(-.35, 1, 0), v(1, -.3, 0), { thick: .035 * k, reach: .085 * k }) }),
@@ -213,13 +214,14 @@ function settle(from, flat, { position, palmNormal, fingerDir, ...rest }, k) {
 // Plan a use. `pose(load, body)` poses the figure as it stands without it, with
 // its weight from the right leg (-1) to the left (1) and what `body` adds to
 // its joints. `side` is the hand that acts, `manner` one of several ways to do
-// it and `pace` how much time it takes, against the usual.
+// it and `pace` how much time it takes, against the usual. Some uses are only for
+// somebody `seated`.
 // Returns arm controls and finger angles from 0, hanging, to 1, the same for
 // the way back, and what the arms do so that the hands stay in place while the
 // weight moves.
-export function planHandUse(human, use, { side = 'right', manner, pose, pace = 1, scale = 1 } = {}) {
-  const plan = HAND_USES[use];
-  if (!plan) throw new RangeError(`Unknown use of the hands ${use}. Expected ${Object.keys(HAND_USES).join(', ')}`);
+export function planHandUse(human, use, { side = 'right', manner, pose, pace = 1, scale = 1, seated = false } = {}) {
+  const plan = HAND_USES[use], legal = Object.keys(HAND_USES).filter(name => seated || !HAND_USES[name].seated);
+  if (!legal.includes(use)) throw new RangeError(`Unknown use of the hands ${use}. Expected ${legal.join(', ')}`);
   const manners = Object.keys(plan.manners ?? {});
   if (manner !== undefined && !manners.includes(manner)) throw new RangeError(`Unknown manner ${manner} of ${use}. Expected ${manners.join(', ') || 'none'}`);
   const { skeleton } = human, flip = side === 'left' ? mirror : x => x, other = side === 'left' ? 'right' : 'left', o = other[0], s = side[0];
@@ -291,10 +293,10 @@ export function planHandUse(human, use, { side = 'right', manner, pose, pace = 1
   if (use === 'strap' && !(body.strap = strapOf(human, body.chest.y + .1 * scale))) throw new Error('No strap to hold in front of the shoulder');
   const first = plan.under?.(body), below = first && body.elbows ? fold(0, first) : first, under = below && settle(outline, plan.flat && !below.free, flip(below), scale);
   // Hands on the hips and the lap go with the hips, those on the chest with it.
-  const seat = plan.on ?? 'pelvis', seated = goal => ({ ...local(goal, bone(seat), seat), ...plan.shoulder && { shoulder: plan.shoulder } });
+  const seat = plan.on ?? 'pelvis', carried = goal => ({ ...local(goal, bone(seat), seat), ...plan.shoulder && { shoulder: plan.shoulder } });
   const goals = {};
   if (under) {
-    goals[other] = { ...seated(under), ...pole(0) };
+    goals[other] = { ...carried(under), ...pole(0) };
     planArmMotion(skeleton, () => ({ [other]: goals[other] }), { to: .1, pose: start, spine: false }).solve(.1);
     bone('pelvis').updateWorldMatrix(true, true);
   }
@@ -307,7 +309,7 @@ export function planHandUse(human, use, { side = 'right', manner, pose, pace = 1
     if (plan.short && Math.max(...strain) > .06 * scale) over = fold(1, nearCrook(body, arm), past);
   }
   const goal = under ? flip(over) : settle(outline, plan.flat, flip(over), scale);
-  goals[side] = { ...on && under ? local(goal, bone(on + '_' + o), on + '_' + o) : seated(goal), ...pole(1) };
+  goals[side] = { ...on && under ? local(goal, bone(on + '_' + o), on + '_' + o) : carried(goal), ...pole(1) };
   // On the way there one hand leads and the other follows. Folding arms, the
   // second one slides under the first. Once the hands are there, the weight goes
   // to one leg and then to the other. On the way back the outer arm falls first.

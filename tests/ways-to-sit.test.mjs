@@ -70,6 +70,9 @@ else test('one hand lies on the other and on an armrest, and a breath leaves the
     assert.ok(up > .015 && up < .07 && palm.setY(back.y).distanceTo(back) < .07, `seed ${seed}: the upper hand is ${1000 * up} mm higher and ${1000 * palm.distanceTo(back)} mm away`);
     for (const p of places) assert.ok(p.distanceTo(places[0]) < .004, `seed ${seed} slides ${1000 * p.distanceTo(places[0])} mm`);
   }
+  show(human, planSitting(human, { seed: 1, hands: 'between' }).pose);
+  const [left, right] = ['l', 'r'].map(s => at(human, 'hand_' + s).lerp(at(human, 'middle_01_' + s), .8)), knees = [at(human, 'calf_r').x, at(human, 'calf_l').x], label = [left, right].map(p => p.toArray()).join(' and ');
+  assert.ok(left.distanceTo(right) < .09 && [left, right].every(p => p.x > knees[0] && p.x < knees[1] && p.y < at(human, 'lowerarm_l').y - .1), 'the hands do not meet between the knees: ' + label);
   const rail = [.27, .67, .2];
   show(human, planSitting(human, { seed: 2, armrests: { left: rail }, hands: 'armrests' }).pose);
   const palm = at(human, 'hand_l').lerp(at(human, 'middle_01_l'), .7);

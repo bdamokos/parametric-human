@@ -80,7 +80,7 @@ export function planSitting(human, { seed = 0, seat = .45, backrest, armrests = 
   const rest = channel => ({ along: vary(channel, .62, .09, .45, .8), inward: vary(channel + 1, .004, .012, -.012, .03) * scale, turn: vary(channel + 2, 14, 10, -2, 38) });
   const over = chance(18) < .5 ? 'left' : 'right', under = over === 'left' ? 'right' : 'left';
   if (use === 'between' || use === 'crossed') {
-    const held = planHandUse(human, use, { side: over, pose: (_, body) => human.setPose({ ...pose, joints: joinBody(joints, body, 1) }), scale });
+    const held = planHandUse(human, use, { side: over, pose: (_, body) => human.setPose({ ...pose, joints: joinBody(joints, body, 1) }), scale, seated: true });
     const { joints: arms, fingers, body, bent } = sampleHandUse(held, 1);
     pose.joints = { ...joinBody(joints, body, bent), ...arms };
     pose.fingers = fingers;
