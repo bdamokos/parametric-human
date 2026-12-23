@@ -7,7 +7,9 @@ const SIDES = ['l', 'r'];
 const other = side => side === 'l' ? 'r' : 'l';
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const order = (a, b) => a.from - b.from;
-export const conversationLookahead = .84;
+const claspLead = .28, claspReturn = .45;
+const claspLeadFor = gesture => gesture.kind === 'point' ? .07 : claspLead;
+export const conversationLookahead = .92;
 
 function randomOf(...keys) {
   let state = 2166136261;
@@ -43,7 +45,7 @@ function participant(input, seed) {
   if (!Number.isFinite(rate) || rate < 0 || rate > 45) throw new RangeError('Gesture rate must be in [0, 45]');
   if (!Number.isFinite(size) || size < 0 || size > 1.5) throw new RangeError('Gesture size must be in [0, 1.5]');
   if (rest !== undefined && !['hanging', 'clasped'].includes(rest)) throw new RangeError('Unknown hand rest');
-  const clasped = rest === undefined ? Number(random() < .41) : Number(rest === 'clasped');
+  const clasped = Number(!occupied.length && (rest === undefined ? random() < .41 : rest === 'clasped'));
   let root;
   if (mark !== undefined) {
     const { x, z, y, yaw } = mark;
@@ -282,6 +284,7 @@ function listen(person, turn, seed) {
 }
 
 function planRests(person, floor, seed) {
+  if (person.occupied.length) return;
   let value = person.clasped, free = -Infinity;
   for (const turn of [...floor].sort((a, b) => a.to - b.to)) {
     const random = randomOf(seed, person.id, turn.to, 'rest');
@@ -319,8 +322,12 @@ export function planConversation({ participants, turns, seed = 0, opening = 110,
   let from = floor[0].from, to = Math.max(...floor.map(turn => turn.to));
   for (const person of members.values()) {
     planRests(person, floor, seed);
-    for (const g of person.gestures) if (g.kind === 'point') {
-      person.looks.push({ from: g.lookFrom, to: g.release + .17, target: g.target, priority: 4 });
+    for (const g of person.gestures) {
+      if (g.kind === 'point') person.looks.push({ from: g.lookFrom, to: g.release + .17, target: g.target, priority: 4 });
+      if (g.hand && !person.occupied.length) {
+        from = Math.min(from, g.from - claspLeadFor(g));
+        to = Math.max(to, g.to + claspReturn);
+      }
     }
     for (const track of [person.gestures, person.emphasis, person.responses, person.breaths, person.looks, person.rests,
       person.turns.map(turn => turn.posture)]) {
@@ -351,6 +358,22 @@ function sampleGesture(person, t) {
       beat: Math.max(lift(next), previous ? lift(previous) : 0) };
   }
   return { ...g, active, extension: stroke * (1 - rise(t, g.release, g.to)), count };
+}
+
+function sampleRest(person, t) {
+  const change = person.rests[lastAt(person.rests, t)];
+  const clasp = change ? change.before + (change.after - change.before) * rise(t, change.from, change.to) : person.clasped;
+  if (!clasp) return 0;
+  let release = 0;
+  for (let i = lastAt(person.gestures, t + claspLead); i >= 0; i--) {
+    const gesture = person.gestures[i];
+    if (t >= gesture.to + claspReturn) break;
+    if (!gesture.hand) continue;
+    const before = rise(t, gesture.from - claspLeadFor(gesture), gesture.from);
+    const after = 1 - rise(t, gesture.to + .09, gesture.to + claspReturn);
+    release = Math.max(release, before * after);
+  }
+  return clasp * (1 - release);
 }
 
 function sampleConversationTrack(person, t) {
@@ -391,8 +414,7 @@ function sampleConversationTrack(person, t) {
   }
   const b = person.breaths[lastAt(person.breaths, t)];
   const breath = b && t < b.to ? b.depth * pulse(t, b.from, b.peak, b.to) : 0;
-  const change = person.rests[lastAt(person.rests, t)];
-  const rest = change ? change.before + (change.after - change.before) * rise(t, change.from, change.to) : person.clasped;
+  const rest = sampleRest(person, t);
   x += (rest - .5) * .026 * (person.leanSide ?? 1);
   const n = lastAt(person.turns, t), turn = person.turns[n];
   for (let i = Math.max(0, n - 1); i <= n + 1 && i < person.turns.length; i++) {

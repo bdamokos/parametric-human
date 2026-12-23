@@ -142,12 +142,26 @@ test('a late acknowledgment cannot displace an authored disagreement', () => {
 
 test('a rest change takes place after the turn and fades the two postures together', () => {
   const turns = Array.from({ length: 10 }, (_, i) => ({ speaker: i % 2 ? 'b' : 'a', words, at: i * 3 }));
-  const plan = planConversation({ seed: 33, participants: [{ ...participants[0], rest: 'hanging' }, participants[1]], turns });
+  const relaxed = { ...participants[0], rest: 'hanging', occupied: [], rate: 0 };
+  const plan = planConversation({ seed: 33, participants: [relaxed, participants[1]], turns });
   const first = plan.participants.a.rests[0];
   assert.ok(first?.from > plan.turns[0].to);
   assert.equal(sampleConversation(plan, 'a', first.from).rest, 0);
   assert.ok(Math.abs(sampleConversation(plan, 'a', (first.from + first.to) * .5).rest - .5) < 1e-10);
   assert.equal(sampleConversation(plan, 'a', first.to).rest, 1);
+});
+
+test('a clasp opens before the reach and stays open when a hand holds a prop', () => {
+  const make = occupied => planConversation({
+    participants: [{ ...participants[0], rest: 'clasped', occupied, rate: 0 }],
+    turns: [{ speaker: 'a', words, cues: [{ kind: 'present', t: .43 }] }],
+  });
+  const plan = make([]), [gesture] = plan.participants.a.gestures;
+  assert.equal(sampleConversation(plan, 'a', gesture.from - .29).rest, 1);
+  assert.ok(sampleConversation(plan, 'a', gesture.from - .14).rest < .6);
+  assert.equal(sampleConversation(plan, 'a', gesture.from).rest, 0);
+  assert.equal(sampleConversation(plan, 'a', gesture.to + .46).rest, 1);
+  assert.equal(sampleConversation(make(['r']), 'a', -.5).rest, 0);
 });
 
 test('stage marks turn the body toward the partner and lean transfers with the floor', () => {
