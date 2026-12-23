@@ -65,7 +65,7 @@ export function shoulderRhythm({ elevation, plane = 40, level = 1, roll = 0, lif
   // the body counts as behind it rather than across the chest.
   const round = ((plane + 90) % 360 + 360) % 360 - 90, back = smooth(round, 165, 205);
   // -1 to the side, 0 in the scapular plane, 1 to the front. Behind the body and across the chest have their own terms.
-  const side = round < 40 ? Math.max(-1, (round - 40) / 40) : Math.min(1, (round - 40) / 50) - 2 * back;
+  const side = level * (round < 40 ? Math.max(-1, (round - 40) / 40) : Math.min(1, (round - 40) / 50) - 2 * back);
   const behind = (smooth(-round, 0, 60) + back) * raised * (1 - smooth(e, 80, 165)), across = smooth(round, 90, 150) * (1 - back) * raised;
   const middle = Math.sin(Math.PI * clamp((e - 10) / 150, 0, 1)) ** 2 * level;
   const high = smooth(e, 40, 90) * level;
