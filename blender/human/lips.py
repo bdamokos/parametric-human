@@ -78,6 +78,7 @@ class Chart:
             mean = total/np.bincount(a, minlength=len(ids)).clip(1)[:, None]
             wave[~fixed] = mean[~fixed]
         wave /= np.linalg.norm(wave, axis=1, keepdims=True).clip(1e-9)
+        wave[~found] = 0        # skin that no path joins to the mouth
         self.wave = wave
         self.across, self.upper = wave[:, 0], wave[:, 1]
         self.d = np.where(blocked, 0, np.where(inside, -1, 1))*reach/self.size
