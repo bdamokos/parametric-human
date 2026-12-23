@@ -103,9 +103,9 @@ export function pointAt(r, ids, weight, into, target, still) {
   return whole > 0 ? target.divideScalar(whole).applyMatrix4(into) : null;
 }
 
-const child = /^(?:spine_0[123]|neck_01|(?:upperarm|lowerarm|thigh|calf|clavicle)_[lr])$/;
+const child = /^(?:spine_0[123]|neck_01|(?:upperarm|lowerarm|thigh|calf|clavicle|scapula)_[lr])$/;
 const next = { pelvis: 'spine_01', spine_01: 'spine_02', spine_02: 'spine_03', spine_03: 'neck_01', neck_01: 'head' };
-const limb = { clavicle: 'upperarm', upperarm: 'lowerarm', lowerarm: 'hand', thigh: 'calf', calf: 'foot' };
+const limb = { clavicle: 'upperarm', scapula: 'upperarm', upperarm: 'lowerarm', lowerarm: 'hand', thigh: 'calf', calf: 'foot' };
 
 // Closest point of a triangle, in barycentric coordinates (Ericson).
 export const bary = new Float64Array(3);

@@ -1,6 +1,6 @@
 # Touch
 
-`createTouch` brings a hand to a named place on the body and lays it on whatever is worn there: bare skin, a shirt, a coat over a shirt, the other hand. Fingers settle one by one on the surface. Glasses and hearing devices are obstacles. Skin and cloth give a little, hair lies flat, and the head comes to meet the hand.
+`createTouch` brings a hand to a named place on the body and lays it on whatever is worn there: bare skin, a shirt, a coat over a shirt, the other hand. Fingers settle one by one on the surface. Glasses and hearing devices are obstacles: the hand takes the nearest free spot, above them if there is one. Skin and cloth give a little, hair lies flat, and the head comes to meet the hand.
 
 ```js
 import { assembleHuman } from 'parametric-human';
@@ -49,6 +49,8 @@ The second argument takes `{ pose }`, the pose underneath. It can be a function 
 
 Add `_l` or `_r` for a side. Without one, a paired place is on the side of the hand that touches it, and a place on the arm is on the other arm.
 
+Bend the other arm before you reach for its elbow, forearm or wrist. The nape is in reach of the fingers, not of the whole palm.
+
 Each place is a ray through the figure’s own joints and eyes, so it lands on the same anatomy on every build and face. The hand follows the skin there: it rises with a smile and moves with a breath.
 
 `{ before: 'sternum', distance: .11, at: [0, .06], facing: [1, 0, 0] }` is a spot 11 cm in front of the clothes on the chest and 6 cm higher, where the palm faces along `facing`, in the figure’s own directions (x left, y up, z forward). The first number of `at` counts to the hand’s own side.
@@ -59,7 +61,7 @@ Each place is a ray through the figure’s own joints and eyes, so it lands on t
 
 | Name | What touches |
 | --- | --- |
-| `index` | One fingertip, the others half closed |
+| `index` | One fingertip, the others closed further |
 | `fingers` | The pads of the index and middle finger |
 | `palm` | The whole hand laid flat |
 | `flat` | A straight, closed hand for another hand to meet |

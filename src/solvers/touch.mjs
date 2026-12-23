@@ -527,10 +527,10 @@ export function createTouch(figure) {
       const wait = one.time.contact - .3 * two.time.reach - two.time.start;
       if (wait > 0) two.time = timing({ ...two.touch, start: two.time.start + wait });
     }));
-    // The hand below stays until the one on it or over it has gone.
+    // The hand below stays until the one on it has gone, or is well on its way from over it.
     for (const one of asked) for (const two of asked) {
       if (one === two || !meets(one, two) || !(onHand(two) || folds(one, two) && asked.indexOf(two) > asked.indexOf(one))) continue;
-      const late = two.time.release + (onHand(two) ? 0 : .6) - one.time.release;
+      const late = two.time.release + (onHand(two) ? 0 : .4) - one.time.release;
       if (late > 0) one.time = timing({ ...one.touch, hold: (one.touch.hold ?? (one.path ? 0 : 1)) + late });
     }
     // Two arms move each other's clothes. Crossed arms also make room for each
