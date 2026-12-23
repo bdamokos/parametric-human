@@ -36,6 +36,7 @@ Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switche
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `short` | Side-part crop | – | 32,300 | 199,900 | 5,200 | 5,100 | 2,100 |
 | `buzz` | Buzz cut | – | 26,700 | 130,800 | 6,200 | 5,100 | 2,100 |
+| `shaved` | Shaved head | – | 0 | 0 | 0 | 0 | 0 |
 | `textured_crop` | Textured crop | – | 27,100 | 167,800 | 4,900 | 5,100 | 2,100 |
 | `fade` | Taper fade | – | 32,800 | 176,100 | 7,100 | 5,100 | 2,100 |
 | `side_part` | Tapered side part | – | 33,100 | 245,500 | 5,700 | 5,100 | 2,100 |
@@ -107,7 +108,7 @@ The vertex colours carry the shading of the strands and their backing for render
 
 ## Follicles
 
-[A layer on the scalp](../src/hair/scalp.mjs) draws the roots and the shortest hair on the skin itself. It fades a clipper cut from bare skin to full tone, softens the hairline and darkens the skin that a parting or the space between locs shows. Up close it resolves into single hairs that run out of the whorl. At a distance it becomes a smooth tone. The layer lies 0.15 mm off the triangles of the body, so it follows every pose and expression, and costs one more pass over the head. Exports and offline renderers draw it as an ordinary transparent surface: its density is the alpha of the texture times that of the vertex colour. It exists wherever the hair has [cards](levels.md).
+[A layer on the scalp](../src/hair/scalp.mjs) draws the roots and the shortest hair on the skin itself. It fades a clipper cut from bare skin to full tone, softens the hairline and darkens the skin that a parting or the space between locs shows. Up close it resolves into single hairs that run out of the whorl. At a distance it becomes a smooth tone. The layer lies 0.15 mm off the triangles of the body, so it follows every pose and expression, and costs one more pass over the head. Exports and offline renderers draw it as an ordinary transparent surface: its density is the alpha of the texture times that of the vertex colour. It exists wherever the hair has [cards](levels.md), and at every level on a `shaved` head, which consists of nothing else. There, `hair: { id: 'shaved', length: 1 }` sets how long the hair is, from 0 to 3 mm.
 
 A style chooses the share of the skin its roots cover with the `follicles` option of `defineStyle`.
 

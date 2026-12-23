@@ -28,7 +28,7 @@ test('freckles and moles belong to the person, unless a seed says otherwise', ()
   assert.equal(skinTraits({ oil: 1 }, personOf(recipe)).seed, one);
   // The same person written another way, older, heavier or trained.
   for (const same of [{ skinHex: '#E8B99C' }, { morphs: { height_delta: -.1, muscle: 0, curvy: .2, shoulder_width: 0 } }, { face: { eye_size: .1, nose_width: .5, jaw_width: 0 } },
-    { morphs: { ...recipe.morphs, adult_age: .31, weight: .4, muscle: .3, body_fat_soft: .2 } }, { build: 'soft', age: 'older_adult' }]) assert.equal(seed(same), one, JSON.stringify(same));
+    { age: 44, morphs: { ...recipe.morphs, weight: .4, muscle: .3, body_fat_soft: .2 } }, { build: 'soft', age: 72 }]) assert.equal(seed(same), one, JSON.stringify(same));
   for (const other of [{ skinHex: '#e8b99d' }, { variant: 'male' }, { face: { nose_width: .4 } }, { morphs: { curvy: .3 } }, { asymmetry: { seed: 4 } }]) assert.notEqual(seed(other), one, JSON.stringify(other));
   assert.equal(skinTraits({ seed: 7 }, 'anyone').seed, 7);
 });
@@ -109,10 +109,14 @@ if (folder) test('living skin on a real base', async t => {
       // The pressure that one vertex in twenty exceeds.
       const pressed = morphs => {
         h.setPose({ morphs });
+        // Lids at ease are a little closed, which is not up to the expression.
+        const { morphTargetInfluences, morphTargetDictionary } = bodyOf(h);
+        for (const blink of ['blink_l', 'blink_r']) morphTargetInfluences[morphTargetDictionary[blink]] = 0;
         const [strain] = h.skin.strain();
         return Object.fromEntries(Object.entries(places).map(([name, [layer, [s0, s1], [y0, y1]]]) => {
           const found = [];
-          for (let i = 0; i < uv.count; i++) {
+          // Corners that subdivision adds come last and have no strain of their own.
+          for (let i = 0; 3 * i < strain.length; i++) {
             if (!onHead(uv.getX(i), uv.getY(i))) continue;
             const [s, y] = chartAt(uv.getX(i), uv.getY(i));
             if (Math.abs(s) >= s0 && Math.abs(s) <= s1 && y >= y0 && y <= y1) found.push(strain[3 * i + layer]);

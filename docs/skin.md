@@ -40,7 +40,7 @@ The means follow published averages for African, Chinese, European, Korean, Kurd
 
 Folds need no controls. For every expression target the figure measures how far the surface is pressed together or stretched, along and across the face. The vertex shader adds these up with the weights of the current pose. Pressure opens the creases that lie across it, and tension flattens them. A solver that moves the lids or lips through expression weights therefore moves their folds too.
 
-Creases lie where the facial muscles make them: forehead, frown, root and sides of the nose, crow's feet, lower lids, smile folds, mouth corners, lips and chin. A relaxed young adult shows almost none. With `adult_age` lasting lines appear and new ones open sooner.
+Creases lie where the facial muscles make them: forehead, frown, root and sides of the nose, crow's feet, lower lids, smile folds, mouth corners, lips and chin. A relaxed young adult shows almost none. With [age](ageing.md) lasting lines appear and new ones open sooner.
 
 `human.skin.strain()` returns the same measure on the processor, one `Float32Array` for each LOD0 skin mesh. It holds three values for each vertex: pressure on lines across the face, pressure on lines that run down it, and the change of area.
 

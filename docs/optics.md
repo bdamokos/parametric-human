@@ -18,11 +18,11 @@ figure.setPose({ eyes: { pitch: 16 } }); // returns to 0.38
 
 Both eyes share `pupilSize` but aim independently. Dilation compresses the pigment inside a fixed iris boundary. For a light response, supply the ratio each frame.
 
-`irisHex` sets the hue. Its lightness and purity are brought into the range of living irises, so a vivid swatch still gives a believable eye. Dark irises keep their fibres, and light ones get a brown ring round the pupil.
+`irisHex` sets the hue. Its lightness and purity are brought into the range of living irises, so a vivid swatch still gives a believable eye. Dark irises keep their fibres, and light ones get a brown ring round the pupil. An iris is palest near the pupil and ends in a soft dark ring where the white slides over it.
 
 ## Brows
 
-`brows: { color, density }` sets the colour of the brows and how full they are, from 0.4 to 1.6. The default density is 1. Without a `color`, the hairs are dark brown with a third of the hair colour.
+`brows: { color, density }` sets the colour of the brows and how full they are, from 0.4 to 1.6. The default density is 1. Without a `color`, the hairs are dark brown with a third of the hair colour. With [`age`](ageing.md) they turn grey a few years after the head.
 
 ```js
 assembleHuman(base, { hair: { id: 'short', color: '#cfccc6' }, brows: { color: '#8f857d', density: 1.2 } });
@@ -43,10 +43,12 @@ In WebGL the eye is a single opaque mesh. Its shader bends the view ray at the c
 | Setting | What you see |
 | --- | --- |
 | `painted` eyes, or LOD1 | Painted iris and pupil on the bulging globe, behind the same lids. Textured figures keep a brow card at LOD1 |
-| `layered` | Refracting cornea, iris fibres, limbus and vessels, the lining of the lids with the caruncle and the tear film, individual lashes and 150 hairs in each brow |
-| `fine` | A quarter more lashes and 360 hairs in each brow |
+| `layered` | Refracting cornea, iris fibres, limbus and vessels, the lining of the lids with the caruncle and the tear film, individual lashes in small tufts and 280 hairs in each brow |
+| `fine` | A quarter more lashes and 460 hairs in each brow |
 
 ## Lids
+
+An opening is an almond: it is tallest over the inner edge of the iris and less than half as tall a tenth of the way from either corner. The upper lid makes most of the arch, highest towards the nose, and the lower lid hangs lowest towards the temple. Lashes grow all along the margin in tufts of two to eight, each with its own curl. The hairs of a brow stand up at its head, lie flat along the arch and thin out one by one at the tail.
 
 The lids slide on the turning eye at every [level](levels.md). The upper lid follows vertical gaze, the lower lid follows less, and the bulge of the cornea lifts the lid that covers it. Blinks meet at one line, whatever else the face does: as a lid closes, the pull of a raised lid lets go. On the way down the upper margin stays arched over the cornea. At rest it stands 3.5 mm above the middle of the pupil and covers the top 2 mm of the iris. The result depends on the pose alone, so the same pose always gives the same lids.
 

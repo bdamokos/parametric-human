@@ -95,11 +95,16 @@ function top(full, jacket = false) {
     const girth = cap && .004 + fittedPositions(body).reduce((most, _, k, points) => k % 3 || !onArm(k / 3) || length(p.fromArray(points, k)) < -.03
       ? most : Math.max(most, cap(p)), 0);
     // Give the neck band an elliptical outline on the sloping shoulders.
-    const collar = p => {
+    const band = p => {
       const radius = Math.hypot(p.x, p.z - neck.z);
       return neck.y + (jacket ? .02 : .012) * figure.nativeHeight - p.y - .35 * (p.z - neck.z)
         + .58 * Math.max(0, radius - .065);
     };
+    // Under a full chin, or one that a bent neck brings down, it dips in front.
+    const points = fittedPositions(body), q = new Vector3();
+    let dip = 0;
+    for (let i = 0; i < points.length / 3; i++) if (chin(i)) dip = Math.max(dip, .012 + band(q.fromArray(points, 3 * i)));
+    const collar = p => band(p) - dip * MathUtils.smoothstep(p.z - neck.z, 0, .05);
     // Keep 6 mm of fitted skin under the neckline. Otherwise a coarse
     // triangle can end above the fabric when the neck turns.
     const atCollar = new Uint8Array(body.geometry.attributes.position.count);

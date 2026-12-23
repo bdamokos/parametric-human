@@ -1,4 +1,5 @@
 import { Color, Vector3 } from 'three';
+import { AGED, STANCE, ageAmounts, applyAge, applyStance } from './ageing.mjs';
 import { pullSmile, readAsymmetry } from './asymmetry.mjs';
 import { attachMesh } from './attach.mjs';
 import { paintBrows, readBrows } from './brows.mjs';
@@ -73,7 +74,8 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   const { detail, level } = detailSettings(r, meta), mapped = reaches(detail, 'skin', 'mapped');
   const person = personOf(r);
   // Explicit weights override the named identity. Resolve stature after fitting.
-  r = { ...r, morphs: { ...preset('build', r.build), ...preset('age', r.age), ...r.morphs } };
+  r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
+  const years = r.age === undefined ? null : ageAmounts({ age: r.age, sex: meta.family, ageing: r.ageing });
   const requestedHeight = preset('stature', r.stature);
   // Library parts are plugins too. They go on after the caller's own plugins.
   const all = [...plugins, ...library.resolve(r)], allowed = resolveTargets(meta, all);
@@ -134,6 +136,10 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   const asymmetry = r.asymmetry ? readAsymmetry(r.asymmetry) : null;
   const faced = applyFace({ root, bones, meshes }, meta, identity, r.face, asymmetry, release => cleanup.push(release));
   if (faced) [meta, identity[FACE]] = [faced, 1];
+  const aged = applyAge({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
+  if (aged) [meta, identity[AGED]] = [aged, 1];
+  const stooped = applyStance({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
+  if (stooped) [meta, identity[STANCE]] = [stooped, 1];
   const shaped = applyProportions({ root, bones, meshes }, meta, identity, r.proportions, asymmetry, release => cleanup.push(release));
   if (shaped) [meta, identity[PROPORTIONS]] = [shaped, 1];
   const joints = meshes[0]?.skeleton, skeleton = rebind({ root, bones, meshes }, meta.jointOffsets, identity);
@@ -142,7 +148,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
 
   const stature = Object.entries(identity).reduce((sum, [name, w]) => sum + w * (meta.statureOffsets[name] ?? 0), meta.nativeHeight);
   const scale = requestedHeight ? requestedHeight / stature : 1;
-  const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, skinHex: drawn, nativeHeight: stature, plugins: new Map(), state: null, get disposed() { return disposed; } };
+  const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, skinHex: drawn, years, nativeHeight: stature, plugins: new Map(), state: null, get disposed() { return disposed; } };
   const motion = registerMotion(figure);
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
@@ -221,7 +227,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   };
 
   try {
-    const surface = installSkin(figure, { traits, identity });
+    const surface = installSkin(figure, { traits, years });
     if (surface) {
       figure.skin = surface;
       installed.push(surface);

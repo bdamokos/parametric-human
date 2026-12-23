@@ -180,15 +180,14 @@ What stays out of reach:
 
 - **Hip width** is 23 mm too wide standing in the default posture. With `posture: 'sitting'` the seated width is within 3 mm for half of the people.
 - **Thumb-tip reach** runs 19 mm short on average, and more for the longest reaches. Put it in `first` when it matters.
-- **The head keeps its shape.** Its circumference fits, but it is 12 mm longer and 8 mm narrower than the average head.
 - **Very heavy people** (body mass index above 38) lose up to 6 cm of waist or hip circumference.
 - **Worn on top.** On short, stout people, backpack straps can cut into a jacket and a belt into the belly when they sit. A scarf or neckerchief can dip into a jacket when they turn the head or raise an arm.
-- **Posture.** Figures stand and sit erect. The stoop of old age changes heights in life and is not modelled.
+- **Posture.** Everyone stands as straight as their [age](ageing.md) allows, as people do when they are measured. Nobody slumps.
 - **Seats.** The posed skin does not flatten. [`sitOnChair`](#on-a-chair) sinks the figure 32 mm into a hard seat, as far as flesh gives way.
 
 ## Hair, skin and faces
 
-`appearanceOf(person, { seed, outfits })` returns the recipe fields for a face, hair, brows, facial hair, colouring, everyday clothes and accessories. They suit the age and sex. Clothes and hairstyles are our choices. Within one group from `samplePeople` they are dealt in turn, so up to 13 women or 13 men all wear different outfits.
+`appearanceOf(person, { seed, outfits })` returns the recipe fields for a face, hair, brows, facial hair, colouring, everyday clothes and accessories. They suit the age and sex. Clothes and hairstyles are our choices. Within one group from `samplePeople` they are dealt in turn, so up to 13 women or 13 men all wear different outfits. It also draws [`ageing`](ageing.md#individuals), how somebody differs from others of their age, and `fitPerson` adds the `age` itself.
 
 Colouring starts from `person.look`, for example `{ tone: 2, fair: true }`. The sampler draws it from the shares of the population:
 
@@ -214,9 +213,9 @@ Beards, glasses and bags are as common as people were counted with them:
 | Glasses worn in the street | 19% at 25, 25% at 37, 32% at 52, 55% from 66 | Owners by age and the 58% of them who wear glasses all day, from [Allensbach, Germany 2024](https://www.zva.de/wp-content/uploads/ZVA-Brillenstudie-2024.pdf). How that part changes with age is our estimate |
 | Bag on a strap | 33% of women, 19% of men, backpacks more often when young | 3,060 people counted in Philadelphia by [Wolf and Badler (2015)](https://doi.org/10.1162/PRES_a_00230). We hang every third handbag across the body and leave out those in the hand |
 
-Beards turn grey about eight years before the hair on the head, and brows twelve years after it. Brows get thinner from 45 on, in women more than in men. These are our estimates.
+The colours of hair, beard and brows are those of youth, and [age](ageing.md) turns them grey: the beard about eight years before the head, the brows a few years after it. Brows get thinner from 45 on, in women more than in men. These are our estimates.
 
-Faces differ from person to person and do not depend on colouring or population. `face` in a recipe holds up to 50 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. The traits:
+Faces differ from person to person and do not depend on colouring or population. `face` in a recipe holds up to 52 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. The traits:
 
 | Part | Traits |
 | --- | --- |
@@ -232,12 +231,13 @@ Faces differ from person to person and do not depend on colouring or population.
 | Hair of the brows | `brow_thickness`, `brow_arch`, `brow_gap` |
 | Ears | `ear_size`, `ear_angle` close to the head or standing out, `ear_lobe` |
 | Forehead | `forehead_slope`, `forehead_width` |
+| Skull | `skull_width`, `skull_length` |
 
 ```js
 assembleHuman(base, { face: { nose_length: .6, jaw_width: -.4, lips: .3 } });
 ```
 
-Brows, lashes, lids and eyewear follow the face, and the row of teeth is as wide as the mouth. The range is set by eye, up to 9 mm at the chin and 2 to 6 mm elsewhere.
+Brows, lashes, lids and eyewear follow the face, and the row of teeth is as wide as the mouth. The range is set by eye, up to 9 mm at the chin and 2 to 6 mm elsewhere. The skull gets up to 10 mm wider over the ears and 14 mm longer at the back. The ears stay in place, so `fitPerson` gives each head its own length and breadth.
 
 `appearanceOf` also gives everyone a slight expression at rest: the corners of the mouth a little up or down, brows raised or drawn together, lids wide or narrowed, lips pressed or pushed out. These are weights of up to .26 in `morphs`, and a played expression goes on top of them.
 
@@ -351,7 +351,7 @@ The builder sets arm lengths and shoulder placement from adult measurements. The
 | Source | Sample | Used for |
 | --- | --- | --- |
 | P. de Leva (1996), *Adjustments to Zatsiorsky-Seluyanov's segment inertia parameters*, J. Biomechanics 29(9), 1223–1230, Tables 2 and 4 | 15 women (mean 1.735 m) and 100 men (mean 1.741 m) | Upper arm, forearm, depth of the shoulder joint |
-| [ANSUR II](https://www.openlab.psu.edu/ansur2/) (2012), public data | 975 women and 2,817 men in the US Army who reported their race as White only | Hand length, shoulder breadth, the place of the eyes and nine comparisons with the assembled bases |
+| [ANSUR II](https://www.openlab.psu.edu/ansur2/) (2012), public data | 975 women and 2,817 men in the US Army who reported their race as White only | Hand length, shoulder breadth, length and breadth of the head, the place of the eyes and nine comparisons with the assembled bases |
 
 The ANSUR II subset follows the population sampled by de Leva. Limb proportions vary across populations. Use [variants](building.md#adding-a-family) for other proportions.
 
@@ -366,6 +366,8 @@ The builder reads fixed lengths in metres from each variant’s `proportions` in
 | Wrist joint to fingertip, hand flat | 187.6 | 188.9 | ANSUR II regression on stature, adjusted from stylion to wrist centre |
 | Shoulder joint below the acromion | 33.9 | 34.6 | de Leva 33.7 and 34.5, scaled by stature |
 | Half the breadth between the acromia | 190.9 | 206.3 | ANSUR II regression on stature |
+| Breadth of the head over the ears | 148 | 155 | ANSUR II |
+| Length of the head from the forehead to the back | 190 | 199.5 | ANSUR II |
 
 The joints inside the hand follow [their own proportions](hands.md#proportions). Both bases use ANSUR II hand lengths. Its female sample includes 975 direct measurements, compared with 15 in de Leva’s estimate of 170.1 mm.
 
@@ -396,7 +398,7 @@ Survey columns give the mean ± one standard deviation as a fraction of stature.
 | Height of the fingertips, arms straight down | 0.375 ± 0.012 | 0.386 | 0.369 ± 0.012 | 0.383 |
 | Arm span | 1.007 ± 0.023 | 1.018 | 1.026 ± 0.024 | 1.055 |
 
-The pupils stand 61.7 mm apart on the female base and 63.6 mm on the male. The survey gives 60.2 ± 3.2 mm and 63.3 ± 3.1 mm.
+The pupils stand 61.7 mm apart on the female base and 63.6 mm on the male. The survey gives 60.2 ± 3.2 mm and 63.3 ± 3.1 mm. The heads are 190 mm long and 148 mm wide for women, 200 and 155 mm for men, against 189 ± 7, 147 ± 5, 200 ± 7 and 154 ± 5 mm in the survey. A slim face says little about the skull behind it: `face_narrow` takes a little more than half as much from the width over the ears as from the cheekbones, as in the survey.
 
 [The base tests](../tests/bases.test.mjs) allow two survey standard deviations per measure on each standard base. Arm span uses outstretched arms.
 

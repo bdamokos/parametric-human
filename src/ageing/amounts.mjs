@@ -1,0 +1,82 @@
+// How much of each change of age somebody shows. Every curve follows a study of
+// living people; docs/ageing.md lists them. All amounts start at none at 25, the
+// age of the bases, and are data: nothing here knows about meshes.
+import { contract } from '../contract.mjs';
+import { finite } from '../math.mjs';
+
+const { min, max, exp } = Math;
+const clamp = (x, a, b) => min(max(x, a), b), ramp = (x, a, b) => clamp((x - a) / (b - a), 0, 1);
+// A share that starts slowly, is half at `half` and levels off.
+const logistic = (x, half, width) => 1 / (1 + exp((half - x) / width));
+const from25 = (x, half, width) => max(0, (logistic(x, half, width) - logistic(25, half, width)) / (1 - logistic(25, half, width)));
+
+export const AGE = contract.ageing.age;
+/** How somebody differs from others of the same age and sex, each from -1 to 1. */
+export const ageingTraits = contract.ageing.traits;
+const [least, most] = contract.ageing.range;
+
+/** `{ sag: .4 }` checked and completed. */
+export function readAgeing(value = {}) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('Expected ageing as an object of traits');
+  const out = Object.fromEntries(ageingTraits.map(name => [name, 0]));
+  for (const [name, v] of Object.entries(value)) {
+    if (!Object.hasOwn(out, name)) throw new RangeError('Unknown ageing trait ' + name);
+    if (finite(v, 'ageing.' + name) < least || v > most) throw new RangeError('Expected ageing.' + name + ' from ' + least + ' to ' + most);
+    out[name] = v;
+  }
+  return out;
+}
+
+// The shape of a face from 25 on, one at 75. A woman's changes twice as fast as
+// a man's, and three times as fast between 50 and 60 (Windhager et al. 2019).
+export function faceClock(age, sex) {
+  if (sex === 'male') return max(0, (age - 25) / 50);
+  const x = max(age, 25);
+  return (2 * (min(x, 50) - 25) + 3 * clamp(x - 50, 0, 10) + 2 * max(x - 60, 0)) / 110;
+}
+
+/**
+ * Amounts for a person of `age` years. Lengths are in millimetres and angles in
+ * degrees, both as a change since 25. The rest are shares from 0 to 1.
+ */
+export function ageAmounts({ age, sex = 'female', ageing } = {}) {
+  if (finite(age, 'age') < AGE[0] || age > AGE[1]) throw new RangeError('Expected age from ' + AGE.join(' to '));
+  if (sex !== 'female' && sex !== 'male') throw new RangeError('Expected sex as female or male');
+  const own = readAgeing(ageing), male = sex === 'male', clock = faceClock(age, sex);
+  // A trait of one is as far as ten to fifteen years ahead of the others.
+  const more = (name, by = .45) => 1 + by * own[name], years = (name, by) => age + by * own[name];
+  const loss = clock * more('volume'), sag = clock ** 1.1 * more('sag');
+  const lines = years('lines', 14), sun = years('sun', 14), grey = years('grey', 12);
+  // Hair loss runs in families. A few men have lost most of it at 30.
+  const thin = years('thinning', 14) + 40 * max(0, own.thinning) ** 3;
+  return {
+    clock,
+    // Skomina et al. 2022: 3D scans of 120 faces, about 24 against 76 years.
+    upperRed: -(male ? .41 : .36) * loss, lowerRed: -(male ? .25 : .31) * loss,
+    lipSkin: (male ? 1.5 : .6) * sag, noseLength: (male ? 4.5 : 2) * clock,
+    // Sforza et al. 2009, Niemitz et al. 2007: 11 mm between 20 and past 70.
+    earLength: .2 * max(0, age - 27),
+    // Van den Bosch et al. 1999, 320 people: a tenth of the opening from 45 on.
+    eyeShorter: .1 * ramp(age, 42, 85), lowerLid: (male ? .9 : .6) * ramp(age, 40, 85) * more('sag'), upperLid: .8 * ramp(age, 45, 88) * more('sag'),
+    hood: 1.9 * ramp(age, 32, 84) * more('sag'), bags: 1.5 * ramp(age, 30, 75) * more('sag', .8),
+    hollow: loss, sag,
+    // Winn et al. 1994: at one light level, pupils lose about .03 mm of 5 each
+    // year. The cornea gets a pale ring and the white turns yellow.
+    eyes: { pupil: .35 * ramp(age, 25, 85), arcus: .75 * from25(age, 68, 8), yellow: from25(age, 62, 11) },
+    // Onset and pace of each group of lines. Women: beside the eyes first. Men: across the forehead.
+    lines: {
+      front: from25(lines, male ? 43 : 50, 10), outer: from25(lines, male ? 46 : 42, 10), frown: .6 * from25(lines, 54, 9),
+      smile: from25(lines, 46, 11), mouth: from25(lines, 55, 9), lips: from25(lines, male ? 70 : 56, 8), under: from25(lines, 46, 10), neck: from25(lines, 50, 10), hands: from25(lines, 56, 10),
+    },
+    dry: from25(age, 56, 11), spots: from25(sun, 58, 9),
+    // Redness and pigment lie in patches, most on the nose and the cheeks.
+    uneven: from25(sun, 54, 10),
+    hands: from25(age + 10 * own.hands, 52, 9),
+    // Zappala et al. 2021: 26 degrees before 40, 33 after 60. Head: 1.6 degrees a decade.
+    stoop: (1.5 * ramp(age, 25, 45) + 5.5 * ramp(age, 45, 72) + 3 * ramp(age, 72, 90)) * (1 + (own.stoop > 0 ? 1.4 : 1) * own.stoop), headForward: .16 * max(0, age - 25) * (1 + own.stoop),
+    // Sorkin et al. 1999: women lose 8 cm of height by 80 and men 5. The stoop takes part of it, the knees and feet another.
+    shorter: (male ? 22 : 35) * ramp(age, 35, 80) ** 1.6 * (1 + .5 * own.stoop),
+    // Panhard et al. 2012, 4,192 people: 27 % of the hair on average from 45 to 65.
+    grey: clamp(from25(grey, male ? 60 : 63, 8), 0, 1), thinning: male ? .75 * from25(thin, 58, 13) : .3 * from25(thin, 68, 9),
+  };
+}

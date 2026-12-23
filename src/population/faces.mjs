@@ -2,7 +2,6 @@
 import { normalPoint } from './math.mjs';
 
 const { abs } = Math;
-const between = (x, a, b) => Math.min(Math.max((x - a) / (b - a), 0), 1);
 const limit = (x, size) => Math.min(Math.max(x, -size), size);
 const normalOf = random => () => normalPoint(.003 + .994 * random());
 
@@ -31,18 +30,17 @@ const levelled = x => x / (1 + x ** 4) ** .25;
 // ANSUR II and in the NIOSH survey.
 const NARROW = { female: [.3, -.03, .25], male: [.25, -.045, .25] };
 
-export function faceOf(sex, age, random, bmi = 25) {
-  const normal = normalOf(random), old = between(age, 40, 85);
+export function faceOf(sex, random, bmi = 25) {
+  const normal = normalOf(random);
   const sum = Object.fromEntries(OWN.map(name => [name, 0])), known = { ...sum };
   for (const traits of Object.values(SHARED)) {
     const factor = normal();
     for (const [name, r] of Object.entries(traits)) [sum[name], known[name]] = [(sum[name] ?? 0) + r * factor, (known[name] ?? 0) + r * r];
   }
-  const drift = { nose_length: .3, nose_tilt: -.3, lips: -.4, cheeks: -.2 };
   const face = {};
   const set = (name, value) => { face[name] = +levelled(value).toFixed(2); };
   for (const name in sum) {
-    set(name, (SEX[sex][name] ?? 0) + (SPREAD[name] ?? SPREAD.usual) * (sum[name] + Math.sqrt(1 - known[name]) * normal()) + (drift[name] ?? 0) * old);
+    set(name, (SEX[sex][name] ?? 0) + (SPREAD[name] ?? SPREAD.usual) * (sum[name] + Math.sqrt(1 - known[name]) * normal()));
   }
   for (const name of UNEVEN) set(name, .4 * normal());
   const [mean, slope, spread] = NARROW[sex];
@@ -76,8 +74,8 @@ const REST = [
   [['expr_lip_pucker'], ['expr_lip_press'], .16],
 ];
 
-export function kindOf(sex, age, random, bmi = 25) {
-  const normal = normalOf(random), names = [...KINDS, ...Object.values(KIND).flatMap(Object.keys)], old = between(age, 40, 85), heavy = (bmi - 25) / 10;
+export function kindOf(sex, random, bmi = 25) {
+  const normal = normalOf(random), names = [...KINDS, ...Object.values(KIND).flatMap(Object.keys)], heavy = (bmi - 25) / 10;
   const sum = Object.fromEntries(names.map(name => [name, 0])), known = { ...sum };
   for (const traits of Object.values(KIND)) {
     const factor = normal();
@@ -85,7 +83,7 @@ export function kindOf(sex, age, random, bmi = 25) {
   }
   // Some have a fold over the inner corner of the eye, often with a plain lid and a low root of the nose.
   const folded = random() < FOLDED;
-  const mean = { ...KIND_MEAN[sex], inner_fold: folded ? .9 : -.35, cheek_fold: .3 * heavy, ear_lobe: .5 * old, chin_fat: 1.1 * heavy + .25 * old - .15, jowls: .7 * heavy + .5 * old - .1 };
+  const mean = { ...KIND_MEAN[sex], inner_fold: folded ? .9 : -.35, cheek_fold: .3 * heavy, chin_fat: 1.1 * heavy - .15, jowls: .7 * heavy - .1 };
   if (folded) for (const [name, by] of [['lid_crease', -.5], ['lid_hood', .35], ['nose_root', -.45]]) mean[name] = (mean[name] ?? 0) + by;
   const face = {}, morphs = {};
   for (const name of [...new Set(names), 'chin_fat', 'jowls']) {

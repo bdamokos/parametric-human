@@ -13,21 +13,24 @@ export function readBrows({ color, density = 1, ...rest } = {}) {
   return { color: color && new Color(color), density };
 }
 
-// Draw the card in the wanted colour. Its texture is nearly black, so only the
-// outline of its hairs is kept. Returns a function that sets the opacity and
-// how far the thin hairs of the tail fade: 1 as drawn, less to lift them.
-export function paintBrows(material, { color, density }) {
-  const curve = { value: 1 / density };
-  if (color) material.color.copy(color);
+// Paint the card. Close up, single hairs carry the brow and the card is the
+// down between them, in their colour. Far away the card is the whole brow and
+// keeps its own texture, which is nearly black, unless a colour is given.
+// Smaller copies of its map thin out the tail, so lift it there. Returns a
+// function that takes the level of detail.
+export function paintBrows(material, { color, tint, density, grey }) {
+  const curve = { value: 1 }, ink = { value: 0 };
   material.onBeforeCompile = shader => {
-    shader.uniforms.browCurve = curve;
-    shader.fragmentShader = 'uniform float browCurve;\n' + shader.fragmentShader
+    Object.assign(shader.uniforms, { browCurve: curve, browInk: ink, browTint: { value: tint }, browGrey: { value: .85 * grey } });
+    shader.fragmentShader = 'uniform float browCurve, browInk, browGrey;\nuniform vec3 browTint;\n' + shader.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
-  diffuseColor.a = opacity * pow( diffuseColor.a / opacity, browCurve );${color ? '\n  diffuseColor.rgb = diffuse;' : ''}`);
+  diffuseColor.a = opacity * pow( diffuseColor.a / opacity, browCurve );
+  diffuseColor.rgb = mix( mix( diffuseColor.rgb, browTint, browInk ), vec3( .46, .44, .41 ), browGrey );`);
   };
-  material.customProgramCacheKey = () => color ? 'human-brow-tinted' : 'human-brow';
-  return (opacity, fade) => {
-    material.opacity = opacity;
-    curve.value = fade / density;
+  material.customProgramCacheKey = () => 'human-brow';
+  return level => {
+    material.opacity = level ? .6 : .17;
+    curve.value = (level ? .55 : 1.5) / density;
+    ink.value = color ? 1 : level ? 0 : .8;
   };
 }

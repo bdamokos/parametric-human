@@ -1,0 +1,4 @@
+// A figure of any adult age: see docs/ageing.md.
+export { AGE, ageAmounts, ageingTraits, faceClock, readAgeing } from './ageing/amounts.mjs';
+export { AGED, applyAge } from './ageing/face.mjs';
+export { STANCE, applyStance } from './ageing/posture.mjs';
