@@ -486,7 +486,20 @@ export function pocketCloth(figure, pocket, cut) {
   for (let k = 0; k < front.faces.length; k += 3) if ([0, 1, 2].every(n => near[front.faces[k + n]])) bag.push(...front.faces.slice(k, k + 3));
   // Round its border the bag of a jacket is sewn to the front.
   const closed = front.points.map((p, i) => pocket.lined && near[i] ? 1 - smoothstep(min(front.inward[i] * step - .007, p.d + down, p.along + beyond, line.length + beyond - p.along), 0, .03) : 0);
-  add(front, bag, p => ({ tone: lerp(.5, .16, smoothstep(-p.d, 0, .02) * (pocket.lined ? 1 - smoothstep(-p.d, .03, .07) : 1)) * (pocket.lined ? 1.5 : 1), inset: .0004 + .0028 * smoothstep(-p.d, 0, .006) + (pocket.arched ? 0 : .011) * smoothstep(-p.d, .010, .034), lined: true }), flip);
+  const sack = add(front, bag, p => ({ tone: lerp(.5, .16, smoothstep(-p.d, 0, .02) * (pocket.lined ? 1 - smoothstep(-p.d, .03, .07) : 1)) * (pocket.lined ? 1.5 : 1), inset: .0004 + .0028 * smoothstep(-p.d, 0, .006) + (pocket.arched ? 0 : .011) * smoothstep(-p.d, .010, .034), lined: true }), flip);
+  // From below one can see into a jacket, so a wall shuts the bag all round.
+  if (pocket.lined) {
+    const sides = new Map(), hem = new Map();
+    const seam = i => hem.get(i) ?? hem.set(i, vertices.push({ part: front, i, tone: .62, inset: .0008, back: true }) - 1).get(i);
+    for (let k = 0; k < bag.length; k += 3) for (let n = 0; n < 3; n++) {
+      const a = bag[k + n], b = bag[k + (n + 1) % 3];
+      if (!sides.delete(b + '_' + a)) sides.set(a + '_' + b, [a, b]);
+    }
+    for (const [a, b] of sides.values()) if (max(front.points[a].d, front.points[b].d) < -.01) {
+      const quad = [sack.get(a), sack.get(b), seam(a), seam(b)];
+      index.push(...(flip ? [quad[0], quad[2], quad[1], quad[1], quad[2], quad[3]] : [quad[0], quad[1], quad[2], quad[1], quad[3], quad[2]]));
+    }
+  }
 
   const count = vertices.length, points = new Float32Array(3 * count), lit = new Float32Array(3 * count);
   const offset = new Float32Array(3 * count), tilt = new Float32Array(3 * count), corners = new Uint32Array(3 * count), shares = new Float32Array(3 * count);
