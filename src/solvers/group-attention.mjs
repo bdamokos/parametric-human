@@ -1,0 +1,128 @@
+// Who talks, and where everybody looks meanwhile. Planned once from a seed as a
+// list of glances for each person, so any second can be asked for in any order.
+// The shares and delays come from measurements: docs/groups.md.
+import { random as source } from '../skin/chart.mjs';
+import { smoothstep } from './vectors.mjs';
+
+/**
+ * A talk among those present: [{ speaker, at, until, addressee }], seconds.
+ * `present(t)` lists who can speak then. Without an `addressee` a turn is for
+ * everybody.
+ */
+export function planTurns({ present, duration, seed = 0 }) {
+  const random = source(7919 * seed + 1), turns = [];
+  let t = -.6 - 2 * random(), last = null, before = null;
+  while (t < duration) {
+    const there = present(Math.max(0, t)), others = there.filter(i => i !== last);
+    if (!others.length) {
+      last = null;
+      t += 1;
+      continue;
+    }
+    // The one who spoke before the last one often comes back.
+    const speaker = others.includes(before) && random() < (others.length > 1 ? .45 : 1) ? before : others[Math.floor(random() * others.length)];
+    const u = random(), long = u < .3 ? .7 + 1.1 * random() : u < .82 ? 1.8 + 3.2 * random() : 5 + 6 * random();
+    const listeners = there.filter(i => i !== speaker), addressee = listeners.length < 2 ? listeners[0] : random() < .5 ? listeners.includes(last) && random() < .7 ? last : listeners[Math.floor(random() * listeners.length)] : undefined;
+    turns.push({ speaker, at: t, until: t + long, ...addressee !== undefined && { addressee } });
+    [before, last] = [last, speaker];
+    t += long + (random() < .3 ? -.25 * random() : .05 + .45 * random() ** 2);
+  }
+  return turns;
+}
+
+// Somewhere beside the faces, in degrees to the left and down.
+const aside = random => ({ yaw: (random() < .5 ? -1 : 1) * (14 + 26 * random()), pitch: random() < .6 ? 8 + 14 * random() : -6 - 8 * random() });
+
+/**
+ * Where person `i` looks, as [{ at, to | away }] in order of time: `to` is the
+ * index of somebody, `away` a direction beside the faces.
+ */
+export function planGlances(i, turns, { present, duration, seed = 0, notes = [] }) {
+  const random = source(7919 * seed + 40 + i), list = [], look = (at, to) => list.push(typeof to === 'number' ? { at, to } : { at, away: to });
+  turns.forEach((turn, k) => {
+    const { speaker, at, until = at + 3, addressee } = turn, end = turns[k + 1]?.at ?? until, before = turns[k - 1], there = present(Math.max(0, at)).filter(j => j !== i);
+    if (!there.length || !present(Math.max(0, at)).includes(i)) return;
+    if (speaker === i) {
+      // Many look away as they start, and come back to a face before they end.
+      let t = at - .1;
+      if (random() < .6 && until - at > 1.2) {
+        look(t, aside(random));
+        t += .5 + .9 * random();
+      }
+      const close = until - .4 - .6 * random();
+      let face = addressee ?? before?.speaker;
+      while (t < close) {
+        // One person in most looks, or everybody in turn.
+        const to = addressee !== undefined ? random() < .78 ? addressee : there[Math.floor(random() * there.length)] : there.includes(face) ? face : there[0];
+        look(t, to);
+        t += 1 + 1.5 * random();
+        if (t < close && random() < (addressee !== undefined ? .75 : .45)) {
+          look(t, aside(random));
+          t += .7 + 1.1 * random();
+        }
+        if (there.length > 1) face = there.filter(j => j !== to)[Math.floor(random() * (there.length - 1))];
+      }
+      look(Math.max(at + .2, close), addressee ?? turns[k + 1]?.speaker ?? to(there, random));
+      return;
+    }
+    // Listeners turn to the next speaker around the end of the turn before,
+    // most of them just before it, some a second after.
+    const over = before ? Math.min(before.until ?? at, at) : at;
+    let t = random() < .6 ? over - .55 * random() ** 1.6 : at + .05 + 1.1 * random() ** 1.5;
+    if (until - at < .9 && random() < .45) return;
+    while (t < end - .5) {
+      look(t, speaker);
+      t += 2 + 4 * random();
+      if (t > end - 1) break;
+      if (there.length > 1 && random() < .3) {
+        const other = to(there.filter(j => j !== speaker), random);
+        look(t, addressee !== undefined && addressee !== i && random() < .6 ? addressee : other);
+      } else look(t, aside(random));
+      t += .6 + 1.2 * random();
+    }
+  });
+  // What happens around the group takes the eyes for a moment, then they are
+  // back where they would have been.
+  for (const { at, until, to } of notes) {
+    const back = list.filter(g => g.at <= until).sort((a, b) => a.at - b.at).at(-1), kept = list.filter(g => g.at < at || g.at > until);
+    list.length = 0;
+    list.push(...kept, { at, to }, ...back ? [{ ...back, at: until }] : []);
+  }
+  list.sort((a, b) => a.at - b.at);
+  return list.filter((g, k) => g.at < duration + 1 && !(k && list[k - 1].to !== undefined && list[k - 1].to === g.to));
+}
+const to = (list, random) => list[Math.floor(random() * list.length)];
+
+// A turn of the head by `angle` degrees takes this long, and the eyes arrive
+// long before it.
+export const HEAD = angle => .3 + .009 * Math.abs(angle);
+export const EYES = angle => .03 + .0022 * Math.abs(angle);
+// The head starts a little after the eyes, the trunk after the head.
+export const LAG = { eyes: 0, head: .06, trunk: .3 };
+// The part of a look aside that the head takes. The eyes do the rest.
+export const HEAD_SHARE = .69;
+
+// How far the trunk turns with a look at `angle` degrees. Up to some 30 degrees
+// it stays where the feet put it.
+export const trunkFor = angle => {
+  const beyond = Math.max(0, Math.abs(angle) - 28);
+  return Math.sign(angle) * (.03 * Math.min(28, Math.abs(angle)) + .34 * beyond);
+};
+
+/**
+ * Follow a list of goals: each takes over from the last from `goal.at + lag` on,
+ * within `goal.long` seconds. `value(goal)` may change as people move.
+ */
+export function follow(goals, t, { lag, long, value }) {
+  let k = goals.length - 1;
+  while (k > 0 && goals[k].at + lag > t) k--;
+  // Whatever began this long ago has arrived.
+  let first = k;
+  while (first > 0 && t - goals[first].at - lag < 3) first--;
+  let out = null;
+  for (let j = first; j <= k; j++) {
+    const v = value(goals[j]), u = smoothstep((t - goals[j].at - lag) / long(goals[j]));
+    out = out === null ? v : v.map((x, n) => out[n] + (x - out[n]) * u);
+  }
+  return out;
+}
