@@ -38,11 +38,12 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
     dx -= 3.4 * k;
     dz -= 2.4 * k;
 
-    // The cheek slides down until the smile fold holds it.
+    // The cheek slides down until the smile fold holds it. Under the nostrils the
+    // lip is too thin to sink in.
     const u = ((w - fold.x) * fold.dx + (y - fold.y) * fold.dy) / size, off = ((w - fold.x) * -fold.dy + (y - fold.y) * fold.dx) / size;
     const along = smoothstep(u, -8, 8) * (1 - smoothstep(u, size - 6, size + 10)) * front;
     k = along * across(off, 7) * bell(off, 16) * sag;
-    dz += (off > 0 ? 2.1 : 1.3) * k;
+    dz += (off > 0 ? 2.1 : 1.3 * smoothstep(w, 9, 18)) * k;
     k = near(ex + 12, -38, -14, 17, 15, 26) * sag;
     dy -= 2.6 * k;
 
