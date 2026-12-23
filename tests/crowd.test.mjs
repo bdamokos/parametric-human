@@ -733,18 +733,20 @@ test('a waistband painted from vertex to vertex keeps its edge with fewer triang
 });
 
 test('meshes borrow a shorter list of triangles while they are drawn, and shadows a shorter one still', async () => {
-  const geometry = new SphereGeometry(.1, 96, 64), { index } = geometry, seen = [], [a, b] = [1, 2].map(() => new Mesh(geometry, new MeshStandardMaterial()));
+  const geometry = new SphereGeometry(.1, 96, 64), { index } = geometry, seen = [], [a, b, eyes] = ['', '', 'Human_eyes'].map(name => new Mesh(geometry, new MeshStandardMaterial({ name })));
   a.onBeforeRender = () => seen.push('own');
-  const own = a.onBeforeRender, [first, second] = [a, b].map(mesh => createDetail([mesh])), draw = (mesh, pass) => {
+  const own = a.onBeforeRender, [first, second, third] = [a, b, eyes].map(mesh => createDetail([mesh])), draw = (mesh, pass) => {
     mesh['onBefore' + pass]();
     const { count } = geometry.index;
     mesh['onAfter' + pass]();
     assert.equal(geometry.index, index);
     return count;
   };
-  await Promise.all([first.ready, second.ready]);
+  await Promise.all([first.ready, second.ready, third.ready]);
   first.fit(.0002);
   second.fit(.003);
+  third.fit(.003);
+  assert.equal(draw(eyes, 'Render'), index.count, 'pupils keep their shape');
   assert.equal(draw(a, 'Render'), index.count, 'close by it has them all');
   const [far, shade] = [draw(b, 'Render'), draw(a, 'Shadow')];
   assert.ok(far < .5 * index.count && shade < far, `${index.count / 3}, ${far / 3} and ${shade / 3} triangles`);
@@ -963,7 +965,10 @@ for (const file of folder ? await readdir(folder) : []) {
     assert.ok(!member.hero.waits && solved < 3, `solved until ${solved} s`);
     const far = (a, b) => a.reduce((most, v, i) => Math.max(most, Math.abs(v - b[i])), 0), exact = show(199, 200, true);
     assert.ok(far(taped, exact) < .02 && far(before, taped) > .001, `${far(taped, exact)} m from the solved cloth, ${far(before, taped)} m in one picture`);
-    show(200, 260);
+    show(200, 230);
+    member.look = [.9, .2];
+    show(230, 260);
+    assert.ok(!member.hero.waits, 'a turn of the head leaves the cloth of the round alone');
     for (let f = 260; f < 275; f++) {
       member.heading += .1;
       show(f, f + 1);

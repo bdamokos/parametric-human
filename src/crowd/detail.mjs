@@ -48,7 +48,8 @@ function shorter({ geometry: { index, attributes: { position, normal, uv, color,
 export function createDetail(roots) {
   const meshes = new Set(), undo = [], waits = [];
   let level = -1;
-  for (const root of roots) root.traverse(object => { if (object.isMesh && object.geometry.index) meshes.add(object); });
+  // Eyes keep theirs: light bends at the exact shape of the cornea.
+  for (const root of roots) root.traverse(object => { if (object.isMesh && object.geometry.index && object.material.name !== 'Human_eyes') meshes.add(object); });
   for (const mesh of meshes) {
     const { geometry } = mesh, { index } = geometry;
     if (!known.has(index)) known.set(index, shorter(mesh));

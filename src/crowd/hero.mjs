@@ -240,7 +240,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
         seat.updateWorldMatrix(false, true, true);
       } else if (flow) {
         // Somebody set down elsewhere doesn't sweep there.
-        const anew = was.distanceTo(member.position) > fastest * dt + .1, calm = steady(dt, anew) && member.look.every(angle => Math.abs(angle) < .02);
+        const anew = was.distanceTo(member.position) > fastest * dt + .1, calm = steady(dt, anew);
         if (anew || wait && ran < settles) flow.restart();
         start = flow.follows(seconds) ? end : NaN;
         end = seconds;
