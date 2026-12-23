@@ -80,7 +80,7 @@ solveHandshape(human.skeleton, 'left', {
 
 A place is `<digit>.<link>.<face>` with links `proximal`, `middle` and `distal` and faces `pad`, `back`, `radial`, `ulnar` and `tip`. The link may be left out for the last one. Add `gap` in metres to keep two places apart, as round a card or a button. `solveHandshape` returns the angles, the gap and angle between each pair of places, and the deepest overlap. `planHandshape` returns the same without posing the hand.
 
-`planHandTransition` returns the way from one handshape to another. `at(u)` gives the joint angles for `u` from 0 to 1 and `apply(u)` poses the hand. Any moment can be asked for, in any order. Digits that close last leave first, so a thumb across a fist lifts off and goes round the fingers. The hand opens no further than the two shapes require. Planning takes 0.5 to 5 seconds, so plan before the moment you need it. Posing takes 0.02 ms.
+`planHandTransition` returns the way from one handshape to another. `at(u)` gives the joint angles for `u` from 0 to 1 and `apply(u)` poses the hand. Any moment can be asked for, in any order. Digits that close last leave first, so a thumb across a fist lifts off and goes round the fingers. The hand opens no further than the two shapes require. Planning takes 0.5 to 8 seconds, so plan before the moment you need it. Posing takes 0.02 ms.
 
 ## Prepared handshapes
 
