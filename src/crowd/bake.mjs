@@ -4,6 +4,7 @@ import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 import { bakeAtlas, compress, stopper } from './atlas.mjs';
 import { unwrap } from './charts.mjs';
 import { createFlow } from './flow.mjs';
+import { alongOf, restOf } from './look.mjs';
 import { fitter, follow, freeJoints, shareAnew } from './motion.mjs';
 import { tipsify } from './order.mjs';
 import { createRays } from './rays.mjs';
@@ -238,7 +239,7 @@ function derive(human, things, side, { levels = crowdLevels, clips = {}, size = 
   const lights = [reduce(levels[0].triangles)];
 
   // Watch the full figure move, then fit joints and weights to it.
-  const base = kept.map(j => bones[j]), track = follow(soup, source, vertexNormals(source), rays), rest = track(), inverse = base.map(bone => bone.matrixWorld.clone().invert());
+  const base = kept.map(j => bones[j]), track = follow(soup, source, vertexNormals(source), rays), rest = track(), inverse = base.map(bone => bone.matrixWorld.clone().invert()), looks = restOf(human.bones);
   const watched = Object.entries(clips).map(([name, clip]) => [name, watch(human, clip, things, base, inverse, track)]), frames = watched.flatMap(([, w]) => w.frames);
   const all = Uint32Array.from({ length: label.length }, (_, i) => i), leads = [], prior = (joints, count) => Float32Array.from({ length: 12 * count }, (_, i) => { let j = Math.floor(i / 12); while (j >= own) j = leads[j - own]; return joints[12 * j + i % 12]; });
   const solve = count => {
@@ -260,6 +261,14 @@ function derive(human, things, side, { levels = crowdLevels, clips = {}, size = 
     recorded[name] = { ...clip, frames: list.length, miss: [0, 1].map(k => Math.max(...list.map(f => f.miss[k]))), data };
   }
   const skin = pinch(weights, all, limit), fit = fitter(rest, skin, count);
+  if (looks) {
+    const sum = new Float64Array(count), mass = new Float64Array(count);
+    for (const v of all) for (let j = 0; j < count; j++) {
+      mass[j] += weights[v * limit + j];
+      sum[j] += weights[v * limit + j] * source.position[3 * v + 1];
+    }
+    looks.share = alongOf(looks, Array.from(sum, (_, j) => { while (j >= own) j = leads[j - own]; return base[j]; }), sum.map((y, j) => (mass[j] ? y / mass[j] : Infinity)));
+  }
 
   const baked = levels.map(({ triangles, texels, reach, samples }, l) => {
     const light = lights[l] ?? reduce(triangles), around = vertexNormals(light);
@@ -298,7 +307,7 @@ function derive(human, things, side, { levels = crowdLevels, clips = {}, size = 
     fit(track(back), out);
     return out;
   };
-  return { name, height, radius, joints: [...base.map((joint, i) => (i < own - things.length ? joint.name : 'thing_' + (i - own + things.length))), ...leads.map((_, i) => 'free_' + i)], levels: baked, clips: recorded, ...live && { read } };
+  return { name, height, radius, joints: [...base.map((joint, i) => (i < own - things.length ? joint.name : 'thing_' + (i - own + things.length))), ...leads.map((_, i) => 'free_' + i)], looks, levels: baked, clips: recorded, ...live && { read } };
 }
 
 function settle({ root }, things) {

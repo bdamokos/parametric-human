@@ -106,6 +106,15 @@ renderer.setAnimationLoop(ms => {
 
 `add` returns a member. Set its `position`, `heading`, `clip`, `rate` and `visible` whenever you like, and take it away with `crowd.remove(member)`. A new clip fades in over 0.2 seconds: a loop goes on from the same part of its round, anything else starts at its beginning. Clips play in place, and `person.clips.walk.speed` holds the metres per second that keep the feet from sliding.
 
+Heads turn on their own. `member.look = [turn, nod]` holds two angles in radians, to the left and down, on top of whatever the clip does. Neck and hair come along, up to 69° to the side. `towards(member, point)` gives the angles that make somebody look at a point in the crowd, and `glance(seed, seconds)` those of somebody who walks along and looks about now and then:
+
+```js
+import { glance, towards } from 'parametric-human/crowd';
+
+const eyes = friend.position.clone().setY(1.6);
+crowd.members.forEach((member, i) => { member.look = member === me ? towards(me, eyes) : glance(i, seconds); });
+```
+
 `crowd.root` can stand anywhere in the scene, at any scale.
 
 | Option | Default | Meaning |
@@ -149,6 +158,8 @@ Pass `things: [trolley]` as well when the person was baked with them. They then 
 The figure gets ready while the member is still far away. As soon as the crowd is drawn, its large buffers and textures go to the graphics card in one picture, and shaders and the rest a little per frame. That one picture takes longer, so promote people behind your loading screen and draw a few frames there. From three quarters of that height on, cloth and hair swing in behind the double for a second, at the cost of one step per frame, or two below 40 frames a second. Out of view a full figure costs nothing.
 
 Once a clip has gone round, the figure shows the cloth of that round again, which takes a fraction of a millisecond. A new clip, a sharp turn or a sudden stop swings the cloth anew. Hair is worked out all the time.
+
+The farther away a figure is, the fewer triangles it draws: no surface moves by more than half a pixel, and shadows take the lightest version. A worker makes these versions in about a second after `promote`, and until then all triangles are drawn. A page that can't start a worker always draws all of them.
 
 You can promote as many members as you like. Their cloth takes turns, and the nearest become full figures until together they take 50 ms per frame by the estimate of their [levels](levels.md), which is about six at `live`. Everybody else keeps the double and fades in when there is room. Set your own limit with `createCrowd(people, { full: 30 })`. The nearest always gets its turn, however low the limit, except at `full: 0`, which draws no full figures.
 

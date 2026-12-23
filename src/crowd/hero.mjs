@@ -6,6 +6,7 @@ import { Group, Matrix4, Quaternion, Vector3 } from 'three';
 import { sendAhead } from './ahead.mjs';
 import { createDetail } from './detail.mjs';
 import { createFlow } from './flow.mjs';
+import { turnFigure } from './look.mjs';
 import { createTapes } from './tape.mjs';
 import { createVeil } from './veil.mjs';
 
@@ -96,6 +97,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
       clips[list[0].clip].pose(human, list[0].at);
       home(list[0], seat.matrix);
     }
+    turnFigure(human.bones, member.person.looks, member.look);
     seat.add(human.root);
     seat.matrix.premultiply(inner.makeRotationY(member.heading).setPosition(ago(seconds)));
     seat.matrixWorld.multiplyMatrices(root.matrixWorld, seat.matrix);
@@ -238,7 +240,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
         seat.updateWorldMatrix(false, true, true);
       } else if (flow) {
         // Somebody set down elsewhere doesn't sweep there.
-        const anew = was.distanceTo(member.position) > fastest * dt + .1, calm = steady(dt, anew);
+        const anew = was.distanceTo(member.position) > fastest * dt + .1, calm = steady(dt, anew) && member.look.every(angle => Math.abs(angle) < .02);
         if (anew || wait && ran < settles) flow.restart();
         start = flow.follows(seconds) ? end : NaN;
         end = seconds;

@@ -8,6 +8,7 @@ import {
 } from 'three';
 import { decodeBlocks } from './atlas.mjs';
 import { createHero } from './hero.mjs';
+import { turnDouble } from './look.mjs';
 import { partly, partOfPixel, samplesOf } from './veil.mjs';
 
 // A row of the joint texture holds 341 matrices of three texels.
@@ -287,13 +288,13 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
 
   const spare = [];
   // Without a clip somebody stands in the pose they were baked in.
-  function add(person, { position = [0, 0, 0], heading = 0, clip = Object.keys(person.clips)[0], phase = 0, rate = 1 } = {}) {
+  function add(person, { position = [0, 0, 0], heading = 0, clip = Object.keys(person.clips)[0], phase = 0, rate = 1, look = [0, 0] } = {}) {
     if (!people.includes(person)) throw new TypeError('Expected one of the people this crowd was made for');
     if (clip !== undefined) clipOf(person, clip);
     if (members.length >= limit) throw new RangeError(`This crowd has room for ${limit} members`);
     const id = spare.pop() ?? members.length;
     const member = {
-      id, person, position: new Vector3(...position), heading, phase, past: null, pose: null, visible: true, pixels: 0, level: depth - 1, hero: null,
+      id, person, position: new Vector3(...position), heading, phase, look, past: null, pose: null, visible: true, pixels: 0, level: depth - 1, hero: null,
       get clip() { return clip; },
       // A loop goes on from the same part of its round, anything else begins.
       set clip(name) {
@@ -353,12 +354,13 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
   function pose(member, seconds, out, o) {
     const { person, clip, pose: fixed } = member, n = 12 * person.joints.length;
     if (fixed) { for (let i = 0; i < n; i++) out[o + i] = fixed[i]; return; }
-    if (!clip) { for (let i = 0; i < n; i++) out[o + i] = i % 12 % 5 ? 0 : 1; return; }
-    moments(member, seconds).forEach(({ clip, at, share }, turn) => {
+    if (!clip) for (let i = 0; i < n; i++) out[o + i] = i % 12 % 5 ? 0 : 1;
+    else moments(member, seconds).forEach(({ clip, at, share }, turn) => {
       const { data: from, frames, duration, loop } = person.clips[clip], f = at / duration * (loop ? frames : frames - 1);
       const i0 = Math.min(frames - 1, Math.floor(f)), i1 = loop ? (i0 + 1) % frames : Math.min(frames - 1, i0 + 1), k = f - i0;
       for (let i = 0, a = i0 * n, b = i1 * n; i < n; i++) out[o + i] = (turn ? out[o + i] : 0) + share * (from[a + i] + k * (from[b + i] - from[a + i]));
     });
+    turnDouble(person.looks, member.look, out, o);
   }
 
   // Solving cloth takes longer than anything else. So only a few full figures

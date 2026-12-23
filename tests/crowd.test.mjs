@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AdditiveBlending, Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Raycaster, SphereGeometry, TorusGeometry, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Quaternion, Raycaster, SphereGeometry, TorusGeometry, Vector3 } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { assembleHuman, definePlugin } from 'parametric-human';
-import { bakePerson, createCrowd, packPeople, standClip, unpackPeople, walkClip } from 'parametric-human/crowd';
+import { bakePerson, createCrowd, glance, packPeople, standClip, towards, unpackPeople, walkClip } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
 import { sendAhead } from '../src/crowd/ahead.mjs';
 import { compress, decodeBlocks } from '../src/crowd/atlas.mjs';
@@ -429,6 +429,48 @@ test('a member who comes close becomes the full figure in the same pose', () => 
   assert.ok(human.root.parent === away && member.hero === null);
   assert.deepEqual(human.lod[0].map(mesh => mesh.castShadow), casts);
   for (const thing of [human, twin, crowd]) thing.dispose();
+});
+
+test('a head turns to what its member looks at, on the double and on the full figure alike', () => {
+  const human = assembleHuman(syntheticHuman()), crowd = createCrowd(people, options), [member, near] = [0, 0].map(() => crowd.add(people[0], { position: [0, 0, -2], heading: .4 })), { person } = member, release = crowd.promote(near, human, { clips: { nod }, at: 420 });
+  const image = crowd.root.children.find(mesh => mesh.name === 'Crowd_0').material, shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
+  image.onBeforeCompile(shader);
+  const { data } = shader.uniforms.crowdJoints.value.image, front = [0, .05, .12], ahead = new Matrix4();
+  // The face, 12 cm before the head joint, and the left hand.
+  const places = () => {
+    look(crowd, .2);
+    human.root.updateWorldMatrix(true, true);
+    ahead.makeRotationY(member.heading).setPosition(member.position);
+    return ['head', 'hand_l'].map((name, i) => {
+      const { at, turn } = i ? { at: [.6, 1, 0], turn: null } : person.looks.head, point = new Vector3(...at).add(new Vector3(...i ? [0, 0, 0] : front)), o = 12 * person.joints.indexOf(name), m = data.subarray(o, o + 12);
+      const double = new Vector3(...[0, 4, 8].map(r => m[r] * point.x + m[r + 1] * point.y + m[r + 2] * point.z + m[r + 3])).applyMatrix4(ahead);
+      return { double, full: turn && human.bones.head.localToWorld(new Vector3(...front).applyQuaternion(new Quaternion(...turn).invert())) };
+    });
+  };
+  const before = places();
+  for (const aim of [new Vector3(1.5, 1.2, -.5), new Vector3(-2, 2.2, 0)]) {
+    member.look = near.look = towards(member, aim);
+    const [head, hand] = places(), eyes = member.position.clone().setY(.93 * person.height), way = head.double.clone().sub(before[0].double);
+    assert.ok(head.double.distanceTo(head.full) < .01, `double and full figure ${head.double.distanceTo(head.full)} m apart`);
+    assert.ok(way.length() > .03 && way.dot(aim.clone().sub(eyes)) > 0, 'the face comes round to what it looks at');
+    assert.ok(hand.double.distanceTo(before[1].double) < 1e-9, 'and the hand stays');
+  }
+  // Nobody turns the head right round.
+  assert.ok(Math.abs(towards(member, member.position.clone().add(new Vector3(-1, 1.5, -3)))[0]) <= 1.2);
+  release();
+  human.dispose();
+  crowd.dispose();
+});
+
+test('people on their way glance about without a jerk, each in their own time', () => {
+  const people = Array.from({ length: 40 }, (_, i) => Array.from({ length: 1200 }, (_, k) => glance(i, k / 60)[0]));
+  // A quick turn of the head reaches some 200 degrees a second.
+  const fastest = Math.max(...people.flatMap(turns => turns.slice(1).map((turn, k) => 60 * Math.abs(turn - turns[k]))));
+  assert.ok(fastest < 3.6, `${fastest} rad/s`);
+  const aside = people.map(turns => turns.filter(turn => Math.abs(turn) > .3).length / turns.length), mean = aside.reduce((sum, v) => sum + v) / 40;
+  assert.ok(mean > .08 && mean < .35, `${mean} of the time to one side`);
+  const together = Array.from({ length: 1200 }, (_, k) => people.filter(turns => turns[k] > .3).length);
+  assert.ok(Math.max(...together) < 14, `${Math.max(...together)} of 40 look left at once`);
 });
 
 // How far the left hand moves from one picture to the next, in metres, over
