@@ -165,7 +165,7 @@ for (const top of ['oxford_shirt', 'puffer_jacket']) test(top + ' closes from th
     // Where one sleeve has no cloth at a depth, there is nothing to measure.
     assert.ok(gap.slice(0, 5).every(d => d < .007 || d > .1), 'slot in the crook at ' + flex);
     // Pressed flat the two limbs open by 20 degrees at the last bend, less what the
-    // upper arm widens: the shirt parts by 7.8 mm there and the quilted sleeve by 8.0.
+    // upper arm widens: the shirt parts by 7.3 mm there and the quilted sleeve by 7.4.
     assert.ok(gap[8] - gap[4] > (flex > 150 ? .007 : .012), 'flat forearm at ' + flex);
     for (let i = 5; i < 9; i++) assert.ok(gap[i] > gap[i - 1] - .006, 'lens between the limbs at ' + flex);
   }
