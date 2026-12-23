@@ -251,6 +251,17 @@ test('a back stays whole behind the hair that covers it', () => {
   assert.ok(area > .95 * .3 * .5, `${area} of .15 square metres`);
 });
 
+test('the ends of locks close over the hood that they lie on', () => {
+  // Two locks 2 cm apart, 1 cm from a hood. A wedge of hood between them is
+  // larger than any that the strands leave open.
+  const hood = new BoxGeometry(.3, .5, .1).translate(0, .5, 0), locks = [-1, 1].map(side => new BoxGeometry(.1, .4, .01).translate(.06 * side, .5, -.065)), position = [], index = [];
+  for (const g of [hood, ...locks]) { const from = position.length / 3; position.push(...g.attributes.position.array); index.push(...Array.from(g.index.array, v => v + from)); }
+  const soup = { position: Float32Array.from(position), index: Uint32Array.from(index), part: Uint8Array.from({ length: index.length / 3 }, (_, t) => +(t >= hood.index.count / 3)), parts: [{ layer: 0 }, { layer: 1 }] };
+  const mesh = shell(soup, createRays(soup), () => true, { size: .008 }), hair = { position: mesh.position, index: mesh.index.filter((_, k) => mesh.layer[mesh.index[k - k % 3]]), part: new Uint8Array(mesh.index.length / 3), parts: [{}] }, rays = createRays(hair);
+  for (let y = .34; y < .66; y += .02) for (const x of [-.005, .005]) assert.ok(rays.cast(x, y, -.2, 0, 0, 1, .2, () => true), `hood at ${[x, y]}`);
+  assert.ok(!rays.cast(.13, .5, -.2, 0, 0, 1, .2, () => true), 'and beside them it shows');
+});
+
 test('dark colours keep their tone in the atlas', () => {
   const size = 16, count = size * size, linear = v => (v / 255 <= .04045 ? v / 255 / 12.92 : ((v / 255 + .055) / 1.055) ** 2.4);
   for (const tone of [[35, 39, 46], [22, 26, 24], [58, 40, 36], [124, 138, 74]]) {
