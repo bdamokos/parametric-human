@@ -99,12 +99,15 @@ Hands apply after the head, gaze, clothes and supports of the same `setPose`, so
 
 ## Accuracy
 
-Eight touches were measured on the drawn meshes, every point of the hand against every surface around it: chin on the fist, temple beside glasses, eye, heart over a coat, folded arms, praying hands, rubbing hands and a collar held with both hands. They were made on both bases, in the plain shape and all five builds.
+Measured on the drawn meshes, every point of the hand against every surface around it, on both bases in the plain shape and all five builds:
 
-| At rest on the place | Worst case |
-| --- | --- |
-| Depth of the hand under skin, cloth or glasses | 1 mm |
-| Distance between the hand and what it touches | 0.1 mm |
+- 23 places on head, trunk and arm, each once in light clothes and once in a shirt and coat with glasses and a hearing aid;
+- eight whole gestures: chin on the fist, temple beside glasses, eye, heart over a coat, folded arms, praying hands, rubbing hands and a collar held with both hands.
+
+| At rest on the place | Typical | Worst case |
+| --- | --- | --- |
+| Depth of the hand under skin, cloth or glasses | up to 1 mm | 2 mm, on the nape and under the chin against a coat collar |
+| Distance between the hand and what it touches | 0 mm | 0.4 mm |
 
 Straps, ears and hoods give up to 2 mm. The palm is hollow, so its middle stays clear while its rim rests.
 
@@ -118,7 +121,7 @@ A plan follows what happens under it later. A smile, a frown, a blink or a deep 
 | `preview`, `live` | Everything, in every frame. |
 | `crowd`, or `setLOD(1)` | The same arm and fingers, without the dents. [Bake a clip](crowd.md) with `pose: (human, t) => human.setPose(plan.pose(t))`. |
 
-Drawing a touch adds less than a millisecond to a frame. Planning takes one to a few seconds, most for two arms in a coat, so plan ahead of time. A plan is worth keeping: its entries fit every figure with the same recipe, survive `JSON.stringify` and need only `createTouch(human)` on the figure that plays them. Plans can be made in Node with [`loadHuman`](../CONTRACT.md) and shipped with a scene.
+Drawing a touch adds less than a millisecond to a frame. Planning takes a few seconds, and about ten for two arms in a coat, so plan ahead of time. A plan is worth keeping: its entries fit every figure with the same recipe, survive `JSON.stringify` and need only `createTouch(human)` on the figure that plays them. Plans can be made in Node with [`loadHuman`](../CONTRACT.md) and shipped with a scene.
 
 ## How it works
 
