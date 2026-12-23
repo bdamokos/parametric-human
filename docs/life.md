@@ -105,16 +105,27 @@ human.setPose(idle.sample(seconds, { pose }).pose);
 | --- | --- | --- |
 | `thighs` | One on each thigh | Often |
 | `lap` | One on the back of the other, in the lap | Often |
-| `between` | The figure leans forward, the forearms on the thighs, and one hand holds the other between the knees | Without a backrest or a skirt |
+| `clasp` | Folded on the belly | Often, against a backrest. Also when a wide trunk or short arms keep the hands off the lap |
+| `between` | The figure leans forward, the forearms on the thighs, and one hand holds the other between the knees | By people who don't lean back or wear a skirt |
 | `crossed` | The arms are folded | Seldom |
 | `armrests` | On one armrest or both | Mostly, on a chair that has them |
 
-Name one of them as `hands` to choose it. `legs` takes `even`, `forward` (one foot ahead), `tucked` (the feet under the seat) or `wide`.
+Name one of them as `hands` to choose it. `legs` takes one of these:
 
-Without a backrest nobody leans back: the shoulders stay over the hips or a little in front of them. For a chair, pass how far its back leans in degrees, and the front end of the top of each armrest in the world:
+| `legs` | |
+| --- | --- |
+| `even` | Both feet under the knees |
+| `forward` | One foot ahead |
+| `split` | One foot ahead, the other tucked back |
+| `tucked` | Both feet back under the seat |
+| `ankles` | The ankles crossed, not picked with a skirt |
+| `together` | The knees together, most often with a skirt |
+| `wide` | The knees apart, not picked with a skirt |
+
+Without a backrest nobody leans back: the shoulders stay over the hips or a little in front of them. For a chair, pass how far its back leans in degrees, and how far behind `root` its front is at the height of the seat, in metres. Most people then slide back until they touch it and rest against it, some of them slumped. The result's `pose.root` says where the hips went. `armrests` gives the front end of the top of each in the world:
 
 ```js
-planSitting(human, { seed: 12, backrest: 10, armrests: { left: [.27, .67, .2], right: [-.27, .67, .2] } });
+planSitting(human, { seed: 12, backrest: { lean: 10, behind: .17 }, armrests: { left: [.27, .67, .2], right: [-.27, .67, .2] } });
 ```
 
 To place the hands yourself, set [`handRest`](../CONTRACT.md#pose-entries) in the pose.

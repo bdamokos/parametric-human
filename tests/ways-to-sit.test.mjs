@@ -43,7 +43,7 @@ test('soles lie flat on the floor, whatever the seat', () => {
 test('nobody leans back without a backrest', () => {
   const lean = pose => (show(human, pose), middle(human, 'upperarm').z - middle(human, 'thigh').z);
   plans.forEach(({ pose }, seed) => assert.ok(lean(pose) > -.01, `seed ${seed} leans back by ${-1000 * lean(pose)} mm`));
-  assert.ok(lean(planSitting(human, { seed: 3, hands: 'thighs', backrest: 12 }).pose) < -.05);
+  assert.ok(lean(planSitting(human, { seed: 3, hands: 'thighs', backrest: { lean: 12, behind: .2 } }).pose) < -.05);
 });
 
 test('nonsense is refused', () => {
@@ -51,6 +51,7 @@ test('nonsense is refused', () => {
   assert.throws(() => planSitting(human, { legs: 'plaited' }), /Expected .*tucked/);
   assert.throws(() => planSitting(human, { hands: 'armrests' }), /Expected armrests/);
   assert.throws(() => planSitting(human, { seat: 45 }), /seat height/);
+  assert.throws(() => planSitting(human, { backrest: 10 }), /\{ lean, behind \}/);
   assert.throws(() => human.setPose({ seat: true, handRest: { left: { along: .5, on: 'left' } } }), /other hand/);
   assert.throws(() => human.setPose({ seat: true, handRest: { left: { upon: 'right' } } }), /Use along/);
 });
@@ -77,4 +78,29 @@ else test('one hand lies on the other and on an armrest, and a breath leaves the
   show(human, planSitting(human, { seed: 2, armrests: { left: rail }, hands: 'armrests' }).pose);
   const palm = at(human, 'hand_l').lerp(at(human, 'middle_01_l'), .7);
   assert.ok(Math.abs(palm.x - rail[0]) < .03 && palm.y - rail[1] > .01 && palm.y - rail[1] < .05, 'the hand misses the armrest: ' + palm.toArray());
+});
+
+if (!bases) test('people lean on a backrest', { skip: 'set HUMAN_BASES to a folder of generated bases' }, () => {});
+else test('people lean on a backrest without sinking into it, and cross their ankles clear of each other', async t => {
+  const slope = Math.tan(8 * Math.PI / 180), backrest = { lean: 8, behind: .17 };
+  for (const [sex, shape] of [['female', {}], ['male', { macros: { weight: .95 } }]]) {
+    const human = assembleHuman(await loadHuman(join(bases, sex + '_base.glb')), { ...shape, level: 'crowd', wardrobe: ['basic_top', 'jeans', 'court_sneaker'] });
+    t.after(() => human.dispose());
+    const p = new Vector3(), gaps = [1, 2, 3, 4, 5, 6].map(seed => {
+      show(human, planSitting(human, { seed, hands: 'thighs', legs: 'ankles', backrest }).pose);
+      const apart = Math.min(...[.6, .8, 1].flatMap(u => [.6, .8, 1].map(w => at(human, 'calf_l').lerp(at(human, 'foot_l'), u).distanceTo(at(human, 'calf_r').lerp(at(human, 'foot_r'), w))))), cross = at(human, 'foot_r').x - at(human, 'foot_l').x;
+      assert.ok(cross > .03 && apart > .08, `${sex} seed ${seed}: the ankles pass by ${1000 * cross} mm, the shanks are ${1000 * apart} mm apart`);
+      let gap = Infinity;
+      human.root.traverse(mesh => {
+        if (!mesh.isSkinnedMesh || !mesh.visible) return;
+        for (let i = 0; i < mesh.geometry.attributes.position.count; i += 3) {
+          mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+          if (Math.abs(p.x) < .12 && p.y > .5 && p.y < .95) gap = Math.min(gap, p.z + .17 + (p.y - .45) * slope);
+        }
+      });
+      return gap;
+    });
+const told = `${sex}: the back is ${gaps.map(g => Math.round(1000 * g)).join(', ')} mm off the backrest`;
+    assert.ok(gaps.every(gap => gap > -.006) && gaps.filter(gap => gap < .02).length > 3, told);
+  }
 });
