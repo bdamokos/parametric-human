@@ -60,12 +60,13 @@ test('arms the caller sets, and those over steep thighs, stay off the lap', () =
 });
 
 // How far the palm and each finger are above whatever the figure wears on its
-// lap. Vertical rays against the dressed meshes, apart from the solver.
+// lap. Vertical rays against the dressed meshes, apart from the solver. The hem
+// of a hoodie hangs over the thumb with air under it, so tops don't count.
 function gaps(human) {
   const names = human.skeleton.bones.map(b => b.name), lap = [], hands = {}, p = new Vector3();
   for (const mesh of human.lod[0]) {
     const { position, skinIndex, skinWeight } = mesh.geometry.attributes, order = mesh.geometry.index?.array;
-    if (!mesh.isSkinnedMesh || !mesh.visible || !order || !position) continue;
+    if (!mesh.isSkinnedMesh || !mesh.visible || !order || !position || mesh.material.name === 'Garment_top') continue;
     const joint = i => { let k = 0; for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, k)) k = j; return names[skinIndex.getComponent(i, k)]; };
     const seen = new Map(), read = i => seen.get(i) ?? seen.set(i, { joint: joint(i), at: mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).clone() }).get(i);
     for (let i = 0; i < order.length; i += 3) {
@@ -81,10 +82,12 @@ function gaps(human) {
   }
   const ray = new Ray(new Vector3(), new Vector3(0, -1, 0)), hit = new Vector3();
   return Object.entries(hands).map(([name, points]) => {
+    const [west, east, back, front] = ['x', 'z'].flatMap(k => [Math.min, Math.max].map(end => points.reduce((e, q) => end(e, q[k]), points[0][k])));
+    const near = lap.filter(({ x, z }) => x[0] <= east && x[1] >= west && z[0] <= front && z[1] >= back);
     const all = points.map(q => {
       let gap = Infinity;
       ray.origin.copy(q).y += .06;
-      for (const { a, b, c, x, z } of lap) if (x[0] <= q.x && q.x <= x[1] && z[0] <= q.z && q.z <= z[1] && ray.intersectTriangle(a, b, c, false, hit)) gap = Math.min(gap, q.y - hit.y);
+      for (const { a, b, c, x, z } of near) if (x[0] <= q.x && q.x <= x[1] && z[0] <= q.z && q.z <= z[1] && ray.intersectTriangle(a, b, c, false, hit)) gap = Math.min(gap, q.y - hit.y);
       return gap;
     });
     return { name, gap: Math.min(...all) };
@@ -98,7 +101,7 @@ else for (const [file, recipe] of [
   ['female', { build: 'broad', wardrobe: ['hoodie', 'jeans'] }],
   ['female', { wardrobe: ['oxford_shirt', 'pleated_skirt'] }],
 ]) test(`${file} in ${recipe.wardrobe.at(-1)} lays palms and fingers on the lap`, async t => {
-  const human = assembleHuman(await loadHuman(join(bases, file + '_base.glb')), recipe);
+  const human = assembleHuman(await loadHuman(join(bases, file + '_base.glb')), { level: 'live', ...recipe });
   t.after(() => human.dispose());
   for (const lean of [0, 12]) {
     human.setPose(seated({}, { spine: { lean } }));

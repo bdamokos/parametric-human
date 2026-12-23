@@ -780,6 +780,7 @@ export default {
       "assembleHuman",
       "createPoseBridge",
       "groundPose",
+      "hairStrands",
       "supportHeights",
       "restingHeight",
       "rebind",
@@ -876,6 +877,7 @@ export default {
       "HAIR_STRUCTURES",
       "createChainSolver",
       "createHairPhysics",
+      "createHairSurface",
       "extractHairColliders",
       "extractWornColliders",
       "sampleMotorNoise",
@@ -914,6 +916,7 @@ export default {
     "./node": [
       "parseGLB",
       "loadHuman",
+      "loadChild",
       "verifyAsset",
       "writeFigure"
     ],
@@ -1005,6 +1008,7 @@ export default {
       "HAIR_STRUCTURES",
       "createChainSolver",
       "createHairPhysics",
+      "createHairSurface",
       "extractHairColliders",
       "extractWornColliders"
     ],
@@ -1086,6 +1090,36 @@ export default {
       "fitPerson",
       "prepareFit",
       "appearanceOf"
+    ],
+    "./children": [
+      "survey",
+      "statureRegions",
+      "childAges",
+      "childOutfits",
+      "childHair",
+      "childStature",
+      "childGait",
+      "assembleChild",
+      "measureChild",
+      "pressButton",
+      "childBase",
+      "childRecipe",
+      "childRegion",
+      "drawChild"
+    ],
+    "./children/sample": [
+      "childAges",
+      "childBase",
+      "childRecipe",
+      "childRegion",
+      "childStature",
+      "drawChild",
+      "statureRegions"
+    ],
+    "./solvers/hand-holding": [
+      "claspHands",
+      "planHandInHand",
+      "evaluateHandInHand"
     ],
     "./solvers/blood-flow": [
       "sampleBloodFlow",

@@ -1,0 +1,145 @@
+// Dressed child figures. The data part runs anywhere. The figures need
+// HUMAN_BASES, a folder with child_07.glb and the others beside the adult bases.
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Quaternion, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { assembleChild, childAges, childGait, childOutfits, childRecipe, childStature, drawChild, measureChild, pressButton } from 'parametric-human/children';
+import { loadChild, loadHuman } from 'parametric-human/node';
+import { samplePeople } from 'parametric-human/population';
+import { fitPerson } from 'parametric-human/population/bodies';
+import { createGarmentMotion, evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
+import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers/hand-holding';
+
+const folder = process.env.HUMAN_BASES;
+const file = age => join(folder, 'child_' + String(age).padStart(2, '0') + '.glb');
+const ages = folder ? childAges.filter(age => existsSync(file(age))) : [];
+const at = bone => new Vector3().setFromMatrixPosition(bone.matrixWorld);
+const close = (a, b, limit, what) => assert.ok(Math.abs(a - b) <= limit, what + ': ' + a + ' against ' + b);
+
+function numbers(seed) {
+  let s = seed;
+  return () => (s = s * 16807 % 2147483647) / 2147483647;
+}
+
+test('a drawn child repeats, always wears an outfit and has the stature of its region', () => {
+  assert.deepEqual(drawChild(numbers(5)), drawChild(numbers(5)));
+  const random = numbers(9), people = Array.from({ length: 600 }, () => drawChild(random, { ages: 7, region: 'NLD' }));
+  for (const { child } of people) {
+    assert.equal(child.base, 7);
+    assert.ok(Object.hasOwn(childOutfits, child.outfit));
+    for (const slot in child.colors) assert.ok(slot in childOutfits[child.outfit].cloth, child.outfit + ' has no ' + slot);
+  }
+  close(people.reduce((sum, p) => sum + p.dimensions.stature / 600, 0), childStature(7), .008, 'mean stature');
+  // A group has children only when asked, and the adults in it stay who they are.
+  const adults = samplePeople({ count: 200, seed: 5 }), mixed = samplePeople({ count: 200, seed: 5, children: { share: .2, ages: [6, 12] } });
+  assert.ok(adults.every(person => !person.child));
+  mixed.forEach((person, i) => person.child ? assert.ok(person.age >= 6 && person.age <= 12) : assert.deepEqual(person, adults[i]));
+  close(mixed.filter(person => person.child).length / 200, .2, .08, 'share of children');
+  // A child does not become a small adult.
+  assert.throws(() => fitPerson(null, mixed.find(person => person.child)), TypeError);
+  for (const children of [2, { ages: [4, 9] }]) assert.throws(() => samplePeople({ children }), RangeError);
+  for (const bad of [{ ages: [2, 9] }, { ages: [4, 18] }, { sex: 'boy' }]) assert.throws(() => drawChild(random, bad), RangeError);
+});
+
+for (const age of ages) test('at ' + age + ' a child is dressed, true to the survey and reaches a button', async () => {
+  const base = await loadChild(file(age));
+  // Nothing exists beneath the clothes, and nobody can ask for it.
+  for (const recipe of [{ outfit: 'none' }, { wardrobe: [] }, { morphs: {} }, { build: 1 }, { colors: { skin: '#ffffff' } }]) {
+    assert.throws(() => assembleChild(base, recipe), Error, JSON.stringify(recipe));
+  }
+  assert.throws(() => assembleHuman(base, {}));
+  // The tallest and the shortest that the sampler can draw still assemble.
+  const random = numbers(3), drawn = Array.from({ length: 3000 }, () => drawChild(random, { ages: [2.5, 13.5] })).filter(p => p.child.base === age)
+    .sort((a, b) => a.dimensions.stature - b.dimensions.stature);
+  assembleChild(base, childRecipe(drawn[0])).dispose();
+  const figure = assembleChild(base, { ...childRecipe(drawn.at(-1)), stature: undefined });
+  const clothes = figure.lod[0].filter(mesh => /^Garment_/.test(mesh.material.name));
+  assert.ok(clothes.length);
+  // The skin that exists is a head with its neck, and two hands.
+  const { bones: joints } = figure.skeleton, collar = at(figure.bones.neck_01).y - .06, p = new Vector3();
+  for (const mesh of figure.lod.flat().filter(m => m.material.name === 'Human_skin')) {
+    const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const main = [0, 1, 2, 3].reduce((best, j) => skinWeight.getComponent(i, j) > skinWeight.getComponent(i, best) ? j : best, 0);
+      const { name } = joints[skinIndex.getComponent(i, main)];
+      if (/^(hand|thumb|index|middle|ring|pinky)_/.test(name)) continue;
+      mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+      // The wrist ends just inside the sleeve.
+      const side = /^lowerarm.*_([lr])$/.exec(name)?.[1];
+      assert.ok(p.y > collar || side && p.distanceTo(at(figure.bones['hand_' + side])) < .06, 'skin on ' + name + ' at ' + p.toArray().map(x => x.toFixed(3)));
+    }
+  }
+
+  const { measured, residual } = measureChild(figure);
+  close(measured.stature, childStature(Math.max(age, 2.5)), .004, 'stature');
+  const limits = { eyeHeight: .012, verticalGripReach: .037, frontalGripReach: .02, lateralGripReach: .025, sittingHeight: .015, eyeHeightSitting: .02 };
+  for (const [name, limit] of Object.entries(limits)) close(residual[name], 0, limit, name);
+
+  // A button at the top of the usual range in lifts, and one out of reach.
+  const wall = .3 * measured.stature, normal = new Vector3(0, 0, -1);
+  const low = pressButton(figure, { target: new Vector3(-.12, .9 * measured.verticalGripReach, .6 * wall), normal });
+  assert.ok(low.reached && low.side === 'right', 'missed by ' + low.gap);
+  assert.equal(pressButton(figure, { target: new Vector3(-.12, 2.2, wall), normal }).reached, false);
+  figure.setPose({ surfaceY: 0 });
+
+  const plan = planFootsteps({ skeleton: figure.skeleton, targetPos: { x: 0, z: 7 }, ...childGait(age), seed: 2 });
+  // Solvers for loose cloth take the figure and leave its outfit alone.
+  createGarmentMotion(figure).dispose();
+  const steps = plan.steps.filter(step => step.kind === 'walk').slice(2, -2), cadence = 60 * steps.length / steps.reduce((sum, s) => sum + s.duration, 0);
+  // Voss et al. 2020 for 7 to 13. No source for the younger ones: faster still.
+  close(cadence, { 2: 150, 4: 143, 7: 131, 10: 124, 13: 122 }[age], 8, 'steps a minute');
+  evaluateLocomotionPose(figure.skeleton, plan, plan.duration / 2);
+  figure.dispose();
+});
+
+test('a child and an adult walk hand in hand', { skip: !(ages.includes(7)) }, async () => {
+  const left = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { pose: { surfaceY: 0 } });
+  const right = assembleChild(await loadChild(file(7)), { pose: { surfaceY: 0 } });
+  const plan = planHandInHand({ left, right, points: [{ x: 0, z: 0 }, { x: 0, z: 3 }, { x: 2, z: 5 }], variability: { left: 1, right: 2.5 } });
+  // Hands stay together: wrists on the clasp, fingers closed, neither through the other.
+  const [big, small] = plan.clasp.links();
+  let nearest = Infinity;
+  for (const a of big) for (const b of small) {
+    const d = [];
+    for (const [p, q] of [[a.a, a.b], [b.a, b.b]]) d.push([0, .25, .5, .75, 1].map(t => p.clone().lerp(q, t)));
+    for (const p of d[0]) for (const q of d[1]) nearest = Math.min(nearest, p.distanceTo(q) - a.r - b.r);
+  }
+  close(nearest, 0, .006, 'depth of the grip');
+  // The adult's thumb and fingers reach round to the back of the child's hand.
+  const palm = links => links.filter(link => link.digit === 'palm'), bars = palm(small);
+  const middle = links => links.reduce((sum, link) => sum.add(link.a).add(link.b), new Vector3()).divideScalar(2 * links.length);
+  const back = bars[0].b.clone().sub(bars[0].a).cross(bars.at(-1).a.clone().sub(bars[0].a)).normalize();
+  if (back.dot(middle(palm(big)).sub(middle(bars))) > 0) back.negate();
+  for (const digit of ['thumb', 'index', 'middle', 'ring']) {
+    assert.ok(big.findLast(link => link.digit === digit).b.clone().sub(middle(bars)).dot(back) > 0, digit + ' does not hold');
+  }
+  for (let i = 0; i <= 12; i++) {
+    const { error, time } = evaluateHandInHand(plan, i / 12 * plan.duration);
+    assert.ok(error.left.position < .008 && error.right.position < .008, 'hands apart at ' + i);
+    assert.ok(Math.abs(time.left - time.right) < .8, 'out of pace at ' + i);
+  }
+  // The same moment gives the same pose, whatever came before.
+  const hand = t => (evaluateHandInHand(plan, t), at(right.bones.hand_l));
+  const first = hand(1.3);
+  hand(3);
+  close(hand(1.3).distanceTo(first), 0, 1e-6, 'seek');
+
+  // The hold keeps its attitude through a stride, also where a wrist is near its limit.
+  if (ages.includes(10)) {
+    const ten = assembleChild(await loadChild(file(10)), { pose: { surfaceY: 0 } });
+    const walk = planHandInHand({ left, right: ten, points: [{ x: 0, z: 0 }, { x: 0, z: 3 }] });
+    let before;
+    for (let t = 1; t < 2.1; t += 1 / 30) {
+      evaluateHandInHand(walk, t);
+      const now = left.bones.hand_r.getWorldQuaternion(new Quaternion());
+      if (before) assert.ok(now.angleTo(before) < .09, 'the hold turns over at ' + t);
+      before = now;
+    }
+    ten.dispose();
+  }
+  left.dispose();
+  right.dispose();
+});

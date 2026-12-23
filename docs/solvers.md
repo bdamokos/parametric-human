@@ -28,6 +28,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `motionPath`, `assessLoad`, `gripStrength` | Move a rigid body and compare force or torque with the contact capacity |
 | `solveWholeBodyReach(skeleton, { left, right }, { plantedFeet })` | Bends the spine, hips and knees only when the arms fall short. Throws if the centre of mass would leave the support polygon. |
 | `planFootsteps(options)` and `evaluateLocomotionPose(skeleton, plan, t)` | A footstep plan and a seekable [walking pose](#walking). The floor is Y = 0. |
+| `planHandInHand(options)`, `evaluateHandInHand(plan, t)` and `claspHands` | [Two people walk hand in hand](children.md#hand-in-hand), whatever their heights. From `parametric-human/solvers/hand-holding` |
 | `planSitToStand(options)` and `evaluateSitToStandPose(skeleton, plan, t)` | [Stand up or sit down](#chair-transfers) with optional hand support. |
 | `shoulderGirdle(skeleton)` | Collarbone, blade and arm as [one mechanism](shoulder.md), for solvers that turn an arm themselves |
 | `shoulderRhythm`, `armPlane`, `clavicleDelta`, `scapulaDelta` | The shoulder rhythm behind it. Also available without imports as `parametric-human/solvers/scapulohumeral`. |
@@ -95,7 +96,7 @@ function walk(seconds) {
 ```
 
 - `speed` is the desired cruise speed in m/s. Short routes and tight bends slow the figure down. The default is `sqrt(0.22 × 9.81 × L)`, where `L` is the measured hip-to-ankle length. Pass `legLength` in place of `skeleton` to plan offline. Replan after a scale change.
-- `profile` defaults to `'adult'`. Select `'older_adult'` to reduce pelvic rotation and list, ease the foot angle at toe-off and increase knee flexion slightly. Speed, step timing and stride length stay under the same controls.
+- `profile` defaults to `'adult'`. `'child'` takes longer steps for the legs, for [child figures](children.md#movement). Select `'older_adult'` to reduce pelvic rotation and list, ease the foot angle at toe-off and increase knee flexion slightly. Speed, step timing and stride length stay under the same controls.
 - `variability: 1` with a `seed` gives every step [its own length, width, timing and arm swing](life.md#natural-variability), as in healthy walking. The default 0 keeps them even.
 - `startPos`, `waypoints` and `targetPos` use floor coordinates `{ x, z }`. Set `startYaw` and `targetYaw` in radians. A change of facing at the same position produces a pivot.
 - `stepWidth` separates the walking tracks. `stanceWidth` sets the standing width and, when explicitly supplied, the default walking width. Distances are in metres.

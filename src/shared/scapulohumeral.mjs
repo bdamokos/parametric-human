@@ -53,7 +53,7 @@ function within(x, [low, high], room = 6) {
 //   plane      0 raises the arm to the side, 90 to the front, 180 across the
 //              chest, -90 straight back
 //   level      0 to 1, how far from the vertical the arm is. Near the vertical
-//              the plane means nothing and the scapular plane stands in for it.
+//              the plane means nothing and loses its effect.
 //   roll       rotation of the upper arm about its own axis from the middle of
 //              its range, outward positive
 //   lift, protract  voluntary, in degrees at the collarbone
@@ -61,9 +61,12 @@ function within(x, [low, high], room = 6) {
 export function shoulderRhythm({ elevation, plane = 40, level = 1, roll = 0, lift = 0, protract = 0, dominant = false }) {
   if (![elevation, plane, level, roll, lift, protract].every(Number.isFinite)) throw new TypeError('Expected finite shoulder angles');
   const e = clamp(elevation, 0, 180), raised = smooth(e, 0, 60) * level;
+  // Degrees round from straight back, and how far an arm that points through
+  // the body counts as behind it rather than across the chest.
+  const round = ((plane + 90) % 360 + 360) % 360 - 90, back = smooth(round, 165, 205);
   // -1 to the side, 0 in the scapular plane, 1 to the front. Behind the body and across the chest have their own terms.
-  const side = plane < 40 ? Math.max(-1, (plane - 40) / 40) : Math.min(1, (plane - 40) / 50);
-  const behind = smooth(-plane, 0, 60) * raised * (1 - smooth(e, 80, 165)), across = smooth(plane, 90, 150) * raised;
+  const side = level * (round < 40 ? Math.max(-1, (round - 40) / 40) : Math.min(1, (round - 40) / 50) - 2 * back);
+  const behind = (smooth(-round, 0, 60) + back) * raised * (1 - smooth(e, 80, 165)), across = smooth(round, 90, 150) * (1 - back) * raised;
   const middle = Math.sin(Math.PI * clamp((e - 10) / 150, 0, 1)) ** 2 * level;
   const high = smooth(e, 40, 90) * level;
   const from = SHOULDER_REST, to = SHOULDER_RAISED;
@@ -110,12 +113,11 @@ export function armPlane({ x, y, z }, side) {
   const sign = signOf(side), length = Math.hypot(x, y, z);
   if (!(length > 1e-9) || !Number.isFinite(length)) throw new TypeError('Expected a nonzero upper-arm direction');
   const flat = Math.hypot(x, z) / length;
-  // An arm straight back and one straight across meet at ±180°. Both are
-  // behind or inside the chest there.
-  const level = smooth(flat, 0, .35);
-  let plane = flat > 1e-9 ? Math.atan2(z, sign * x) / RAD : 40;
-  if (plane < -120) plane += 360;
-  return { elevation: Math.acos(clamp(-y / length, -1, 1)) / RAD, plane: 40 + (plane - 40) * level, level };
+  return {
+    elevation: Math.acos(clamp(-y / length, -1, 1)) / RAD,
+    plane: flat > 1e-9 ? Math.atan2(z, sign * x) / RAD : 40,
+    level: smooth(flat, 0, .35),
+  };
 }
 
 /* ------------------------------------------------------------- rotations */

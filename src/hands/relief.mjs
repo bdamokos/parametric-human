@@ -9,6 +9,7 @@ import { shareGeometry, releaseShared } from '../geometry.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { createHandOcclusion } from './occlusion.mjs';
 import { handJoints, handSurface, nailBeds } from './landmarks.mjs';
+import { outline } from './nails.mjs';
 
 const { max, min, abs, exp, sin, cos, hypot, floor, sqrt } = Math;
 const smooth = (a, b, x) => {
@@ -86,7 +87,7 @@ function palmLines(model, joints) {
 
 // Folds, steady relief, darkness and redness at one place of the hand.
 function sampler(surface) {
-  const { model } = surface, joints = handJoints(model), beds = nailBeds(surface), lines = palmLines(model, joints);
+  const { model } = surface, joints = handJoints(model), beds = nailBeds(surface), outlines = beds.map(outline), lines = palmLines(model, joints);
   const { along, radial, normal } = model.palm, p = new Vector3(), n = new Vector3(), q = new Vector3();
   const chains = DIGITS.map(d => joints[d]);
   const cords = DIGITS.slice(1).map(d => {
@@ -198,12 +199,11 @@ function sampler(surface) {
     // The thin skin round the nail. seatNails gives it its shape.
     const bed = beds[digit];
     q.copy(p).sub(bed.joint.p);
-    const u = (q.dot(bed.x) - bed.centre) / bed.half, v = q.dot(bed.y), side = n.dot(bed.z);
-    if (side > 0 && abs(u) < 2 && v > bed.base - 6) {
-      const root = bed.base + .26 * bed.half * u * u, ex = max(0, abs(u) - 1) * bed.half, ey = max(0, root - v), d = hypot(ex, ey);
-      const rim = side * (1 - smooth(bed.edge - 2, bed.edge + 1, v));
-      dark += .3 * rim * exp(-((d / .8) ** 2));
-      red += .35 * rim * exp(-(((d - 1) / 1.8) ** 2));
+    const v = q.dot(bed.y), side = n.dot(bed.z);
+    if (side > 0 && v > bed.base - 6) {
+      const d = max(0, outlines[digit](q.dot(bed.x), v)), rim = side * (1 - smooth(bed.edge - 2, bed.edge + 1, v));
+      dark += .34 * rim * exp(-((d / .4) ** 2));
+      red += .3 * rim * exp(-(((d - .8) / 1.6) ** 2));
       // No creases on the thin skin that hugs the plate.
       const calm = 1 - rim * exp(-((d / 1.8) ** 4));
       steady *= calm;
