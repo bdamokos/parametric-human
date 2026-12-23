@@ -99,7 +99,7 @@ function capture(name, family, recipe, settings = {}) {
     meshes.push(surface);
   });
   const centre = typeof target === 'function' ? target(h).toArray() : target ?? [0, .89, 0];
-  const frame = { centre, meshes, orthographic: Boolean(study) || name.startsWith('age-'), az: 0, el: 3, height: 2, width: 650, pixels: 1440, ...camera };
+  const frame = { centre, meshes, orthographic: Boolean(study) || name.startsWith('stature-'), az: 0, el: 3, height: 2, width: 650, pixels: 1440, ...camera };
   writeFileSync(join(out, name + '.json'), JSON.stringify(frame));
   h.dispose();
 }
@@ -189,10 +189,9 @@ for (const build of Object.keys(contract.presets.build)) {
   capture('build-' + build, 'male', { build, wardrobe: [look('basic_top', teal), look('basic_shorts', ink), sneakers],
     skinHex: warm, hair: 'short' }, { az: 14, width: 536, pixels: 1210, height: 1.94 });
 }
-for (const [i, age] of Object.keys(contract.presets.age).entries()) {
-  const stature = Object.keys(contract.presets.stature)[i];
-  capture('age-' + age, 'female', { age, stature, wardrobe: layers, skinHex: honey,
-    hair: look('bob', ['#763d2d', '#452e25', '#b9b2a7'][i]) },
+for (const [i, stature] of Object.keys(contract.presets.stature).entries()) {
+  capture('stature-' + stature, 'female', { age: [25, 50, 75][i], stature, wardrobe: layers, skinHex: honey,
+    hair: look('bob', ['#763d2d', '#452e25', '#5b3a29'][i]) },
   { az: -17, reduceGlare: true, target: [0, .985, 0], width: 558, pixels: 1210, height: 2.155 });
 }
 const ornament = { skinHex: honey, hair: 'bun', wardrobe: sports, accessories: ['glasses', ...pair, 'collar', 'watch', 'ring'] };

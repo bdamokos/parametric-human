@@ -326,15 +326,6 @@ const SPREAD = {
     }
     return list;
   },
-  age_spots(strength, next, { melanin }) {
-    const list = [], many = 8 + 60 * strength, soft = 1 / (1 + .8 * melanin);
-    for (let i = 0; i < many; i++) {
-      const size = 1.3 + 4.6 * next() ** 2.2 * (.5 + .5 * strength), seed = floor(1e6 * next()), side = next() < .5 ? 'l' : 'r', where = next(), way = side === 'l' ? 1 : -1;
-      const at = where < .4 ? { on: 'back_of_hand_' + side, shift: [70 * (next() - .5), 80 * (next() - .5)] } : where < .65 ? { on: 'forearm_' + side, shift: [70 * (next() - .5), 170 * (next() - .5)] } : [way * (.08 + .24 * next()), .14 + .4 * next()];
-      list.push([at, 1.6 * size, (x, y, out) => put(out, smooth(1.1, .8, hypot(x, y) / size + .5 * rough(x / size, y / size, seed)), { melanin: (.3 + .25 * strength) * soft * (.8 + .4 * noise(x, y, seed + 2)) })]);
-    }
-    return list;
-  },
   // Fine tears in the deep skin that run across the pull. Old ones are pale and thin.
   stretch_marks(strength, next, { melanin }) {
     const list = [];

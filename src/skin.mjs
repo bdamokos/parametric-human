@@ -7,7 +7,7 @@ import { releaseShared, shareGeometry } from './geometry.mjs';
 import { reaches } from './ladder.mjs';
 import { finite } from './math.mjs';
 import { random } from './skin/chart.mjs';
-import { creaseMaps, lasting } from './skin/creases.mjs';
+import { creaseMaps, lasting, ownLines } from './skin/creases.mjs';
 import { grainTile, marksTile } from './skin/patterns.mjs';
 import { foldRelief, layerRelief, openings, paintedSkin, vellus } from './skin/film.mjs';
 import { regionFields } from './skin/regions.mjs';
@@ -74,13 +74,16 @@ export function bloodFlow(given = {}) {
  * Prepare one skin mesh. `rich` meshes get the shader, others only the tone of
  * each region in their vertex colours.
  */
-export function installSkin(figure, { traits, identity }) {
+export function installSkin(figure, { traits, identity, years }) {
   if (figure.meta.stage !== 'adult' && traits.marks.some(({ id }) => id === 'healed_self_harm_scars')) throw new RangeError('healed_self_harm_scars are for adult figures');
   const { meta, skeleton, lod, detail } = figure, cleanup = [], fine = reaches(detail, 'skin', 'layered');
   const mapped = reaches(detail, 'skin', 'mapped'), marked = traits.marks.length || skinConditions.some(name => traits[name]);
+  // The skin over the veins of the hands gets thinner with age.
+  const drawn = traits.veins + .6 * (1 - traits.veins) * (years?.hands ?? 0);
   const covers = traits.marks.some(({ id }) => id === 'plaster');
   if (!mapped && !visibleFar(traits) && !traits.tan_lines && !covers) return null;
-  const reference = meta.appearance?.albedoReference ?? 1, age = Math.max(0, Math.min(1, identity.adult_age ?? 0));
+  const reference = meta.appearance?.albedoReference ?? 1, lines = years?.lines ?? 0;
+  const age = years ? (lines.front + lines.outer + lines.smile + lines.mouth) / 4 : 0, dry = years?.dry ?? 0;
   const bodies = [...new Set(lod.flat())].filter(mesh => mesh.material.name === asset.materials.skin && (mesh.material.map || !mapped) && mesh.geometry.attributes.uv);
   if (!bodies.length) return null;
   const tone = pigments(bodies[0].material.color.clone().multiplyScalar(bodies[0].material.map ? reference : 1).toArray()), tint = veinTint(tone.melanin);
@@ -125,13 +128,15 @@ export function installSkin(figure, { traits, identity }) {
       cover();
     }, dispose: () => cleanup.reverse().forEach(release => release()) };
   }
-  const next = random(traits.seed);
+  const next = random(traits.seed), folds = ownLines(traits.seed + 5);
   const uniforms = {
     // Where folding begins, where it is complete, and how deep it goes. Older skin gives way sooner.
     skinGive: { value: new Vector4(.04 - .015 * age, .21 - .06 * age, (.66 + .34 * age) * traits.creases, 0) },
     skinBlood: { value: new Vector4(0, 0, 0, 1) },
     // Pigment of a freckle and of a mole, then how uneven pigment and blood lie.
-    skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .08 + .06 * tone.melanin, .07) },
+    skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .08 + .06 * tone.melanin + .1 * dry, .07 + .05 * dry) },
+    // Sun spots, then tendons on the back of the hands.
+    skinAge: { value: new Vector2(years ? years.spots / (1 + 1.2 * tone.melanin) : 0, years?.hands ?? 0) },
     skinSeed: { value: new Vector3(next(), next(), next()) },
     skinShow: { value: new Vector2(traits.freckles ** .4, .55 * traits.moles) },
     // Relief shows by its shine on dark skin, so the same depth would look coarser there.
@@ -152,14 +157,16 @@ export function installSkin(figure, { traits, identity }) {
     if (!lod[0].includes(mesh)) continue;
     const table = strainTable(mesh, targets.expression), fold = new Float32Array(4 * position.count);
     for (let i = 0; i < position.count; i++) {
-      const u = uv.getX(i), v = uv.getY(i), [a, b] = onHead(u, v) ? lasting(...chartAt(u, v), age) : [0, 0];
+      const u = uv.getX(i), v = uv.getY(i), [a, b] = onHead(u, v) ? lasting(...chartAt(u, v), lines, folds) : [0, 0];
       fold.set([a * traits.creases, b * traits.creases, table.rows[i], table.rows[i]], 4 * i);
-      // Older skin divides into coarser cells.
-      fields.zone[4 * i + 1] *= 1 + .7 * age;
+      // Older skin divides into coarser cells and gives less oil.
+      fields.zone[4 * i + 1] *= 1 + .7 * dry;
+      fields.zone[4 * i + 2] -= .25 * dry;
     }
     geometry.setAttribute('skinZone', new BufferAttribute(fields.zone, 4));
     geometry.setAttribute('skinFlow', new BufferAttribute(fields.flow, 4));
     geometry.setAttribute('skinMark', new BufferAttribute(fields.marks, 3));
+    geometry.setAttribute('skinBack', new BufferAttribute(fields.back, 4));
     geometry.setAttribute('skinFold', new BufferAttribute(fold, 4));
     // The lips and lids move in `position`. Pores stay where they were.
     geometry.setAttribute('skinPlace', new BufferAttribute(position.array.slice(), 3));
@@ -169,8 +176,8 @@ export function installSkin(figure, { traits, identity }) {
     const own = { ...uniforms, skinStrain: { value: strain.texture }, skinTargets: { value: table.width }, skinWork: { get value() { return atWork(table, mesh.morphTargetInfluences, work); } },
       skinSlopes: { value: maps.slopes }, skinHeights: { value: maps.heights }, skinMarks: { value: marksTile() },
       skinGrain: { value: fine ? grainTile().slopes : null }, skinPits: { value: fine ? grainTile().pits : null }, skinGradient: { value: maps.gradient } };
-    const { material } = mesh, body = marked || traits.veins ? skinSurface(mesh, skeleton) : null, items = body ? itemsOn(body) : [];
-    const layers = body && skinLayers(body, [...items, ...veins(body, traits, identity)]);
+    const { material } = mesh, body = marked || drawn > .02 ? skinSurface(mesh, skeleton) : null, items = body ? itemsOn(body) : [];
+    const layers = body && skinLayers(body, [...items, ...veins(body, drawn, traits.seed, identity, years?.hands)]);
     bald ??= body && baldness(body, items, position);
     if (layers) {
       const picture = { value: null }, size = fine ? 512 : 256;
@@ -214,9 +221,9 @@ export function installSkin(figure, { traits, identity }) {
 }
 
 // Veins stand out on lean, muscular and older bodies. Fat hides them.
-function veins(surface, { veins: amount, seed }, { weight = 0, muscle = 0, muscle_upper = 0, body_fat_soft = 0, adult_age = 0 }) {
-  if (!amount) return [];
-  const lean = Math.max(.15, Math.min(1.5, 1 - .8 * weight - .5 * body_fat_soft + .35 * Math.max(muscle, muscle_upper) + .35 * adult_age));
+function veins(surface, amount, seed, { weight = 0, muscle = 0, muscle_upper = 0, body_fat_soft = 0 }, old = 0) {
+  if (amount <= .02) return [];
+  const lean = Math.max(.15, Math.min(1.5, 1 - .8 * weight - .5 * body_fat_soft + .35 * Math.max(muscle, muscle_upper) + .35 * old));
   return paintVeins(surface, { amount, seed, raise: .95 * amount * lean });
 }
 

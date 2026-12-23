@@ -15,16 +15,16 @@ import { GRAIN, MARKS, RELIEF } from './patterns.mjs';
 const f = x => Number(x).toFixed(6), v3 = list => 'vec3(' + list.map(f).join() + ')';
 
 const vertexHead = `
-attribute vec4 skinZone, skinFlow, skinFold; attribute vec3 skinPlace; attribute vec3 skinMark;
+attribute vec4 skinZone, skinFlow, skinFold; attribute vec3 skinPlace; attribute vec3 skinMark; attribute vec4 skinBack;
 uniform sampler2D skinStrain; uniform int skinTargets; uniform vec2 skinWork[${TARGETS}];
-varying vec4 vSkinZone, vSkinFlow, vSkinCrease, vSkinPlace, vSkinMark;
+varying vec4 vSkinZone, vSkinFlow, vSkinCrease, vSkinPlace, vSkinMark, vSkinBack;
 vec3 strainOf(int row, int target) {
   return texelFetch(skinStrain, ivec2(row % ${COLUMNS} * skinTargets + target, row / ${COLUMNS}), 0).xyz;
 }
 `;
 
 const vertexBody = `
-vSkinZone = skinZone; vSkinFlow = skinFlow; // The normal travels in what these three leave free: each varying costs time.
+vSkinZone = skinZone; vSkinFlow = skinFlow; vSkinBack = skinBack; // The normal travels in what these three leave free: each varying costs time.
 vSkinPlace = vec4(skinPlace, normal.y); vSkinMark = vec4(skinMark, normal.z);
 {
   // Sum the strain of every target that is at work on this face.
@@ -51,7 +51,8 @@ vec2 skinOpen(vec2 press, vec2 lasting) {
 `;
 
 const fragmentHead = `
-varying vec4 vSkinZone, vSkinFlow, vSkinCrease, vSkinPlace, vSkinMark;
+varying vec4 vSkinZone, vSkinFlow, vSkinCrease, vSkinPlace, vSkinMark, vSkinBack;
+uniform vec2 skinAge;
 uniform sampler2D skinSlopes, skinHeights, skinMarks, skinGrain, skinPits;
 uniform vec4 skinBlood, skinLook; uniform vec3 skinSeed; uniform vec2 skinShow; uniform float skinGradient;
 vec3 skinSmooth; vec2 skinOil; float skinCavity, skinPit, skinPatch;
@@ -111,6 +112,18 @@ void readOwn(vec2 at, vec2 gx, vec2 gy) {
 #endif
 `;
 
+// Tendons run to the four knuckles, with hollows between them. Height
+// in millimetres at a place on the back of the hand.
+const hand = `
+float skinHand(vec2 at) {
+  float u = at.x, v = at.y, scale = 1.0 / mix(0.36, 1.0, clamp(v, 0.0, 1.0));
+  float ends = smoothstep(0.02, 0.35, v) * smoothstep(1.02, 0.86, v), inside = smoothstep(-0.45, 0.1, u) * smoothstep(3.5, 2.9, u);
+  float d = (u - clamp(floor(u + 0.5), 0.0, 3.0)) / (0.13 * scale);
+  float tendon = exp(-d * d) * ends, hollow = (0.5 - 0.5 * cos(6.2832 * u)) * smoothstep(0.25, 0.6, v) * smoothstep(1.05, 0.85, v) * inside;
+  return 0.70 * tendon - 0.9 * hollow;
+}
+`;
+
 const pigment = `
 {
   float blood = skinBlood.x * vSkinFlow.x + skinBlood.y * vSkinFlow.y - skinBlood.z * (0.55 + 0.45 * vSkinFlow.y);
@@ -127,6 +140,11 @@ const pigment = `
     blood += ownColour.y;
     diffuseColor.rgb *= exp(-ownColour.z * skinVein - ownColour.x * skinFilter);
   #endif
+  if (skinAge.x * vSkinBack.w > 0.01) {
+    // Flat brown spots of 3 to 10 mm that the sun leaves.
+    float spot = skinTile(skinMarks, skinSides(5.0 * ${f(MARKS)}, skinSeed.zxy)).x, from = 0.72 - 0.48 * skinAge.x * vSkinBack.w;
+    melanin += 0.36 * smoothstep(0.0, 0.1, skinAge.x * vSkinBack.w) * smoothstep(from, from + 0.12, spot + 0.10 * (marks.z - 0.5));
+  }
   diffuseColor.rgb *= exp(-melanin * ${v3(MELANIN)} - blood * ${v3(BLOOD)});
 }
 `;
@@ -150,6 +168,11 @@ const relief = `
     vec2 bump = vec2(dot(ownShape.xy, gx), dot(ownShape.xy, gy)) * ${f(SLOPE)};
     normal = skinTurn(-vViewPosition, normal, bump, faceDirection);
   #endif
+  if (skinAge.y * vSkinBack.z > 0.01) {
+    vec2 at = vSkinBack.xy;
+    float here = skinHand(at);
+    rise += 0.001 * skinAge.y * vSkinBack.z * vec2(skinHand(at + dFdx(at)) - here, skinHand(at + dFdy(at)) - here);
+  }
   #ifdef SKIN_FINE
     skinSmooth = skinTurn(-vViewPosition, normal, 0.55 * rise, faceDirection);
     vec3 px = dFdx(vSkinPlace.xyz), py = dFdy(vSkinPlace.xyz);
@@ -235,7 +258,7 @@ export function skinShader(shader, uniforms, fine) {
   let vertex = shader.vertexShader, fragment = shader.fragmentShader;
   vertex = swap(vertex, '#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + opening + vertexHead);
   vertex = swap(vertex, '#include <begin_vertex>', '#include <begin_vertex>\n' + vertexBody);
-  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + fragmentHead + own + 'uniform vec3 skinWet; float skinCavityNow = 0.0;\n');
+  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + fragmentHead + own + hand + 'uniform vec3 skinWet; float skinCavityNow = 0.0;\n');
   fragment = swap(fragment, '#include <color_fragment>', '#include <color_fragment>\n' + pigment);
   // Height comes before gloss, because creases and lost relief change it.
   fragment = swap(fragment, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nskinOil = skinWet.xy;\n' + relief + 'skinCavityNow = skinCavity;\n' + gloss);

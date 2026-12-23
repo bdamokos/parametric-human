@@ -27,7 +27,6 @@ PAIRS = {
               {'torso/measure-hips-circ-decr': .8, 'torso/measure-waist-circ-incr': .8}),
 }
 IDENTITY = {
-    'adult_age': {'head/head-age-incr': .85},
     'shoulder_width': {'torso/measure-shoulder-dist-incr': .65},
     'face_narrow': {'head/head-scale-horiz-decr': .6},
     'face_soft': {'head/head-fat-incr': .7, 'cheek/{s}-cheek-volume-incr': .4},

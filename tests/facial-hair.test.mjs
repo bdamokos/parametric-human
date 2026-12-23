@@ -114,7 +114,7 @@ for (const file of folder ? await readdir(folder) : []) {
   test(file + ' trim follows the fitted jaw, lips and cheeks through poses and LOD changes', async () => {
     const base = await loadHuman(join(folder, file));
     const human = assembleHuman(base, {
-      age: 'older_adult', morphs: { face_soft: .3, height_delta: .7 }, hair: 'short',
+      age: 75, morphs: { face_soft: .3, height_delta: .7 }, hair: 'short',
     }, { plugins: [facialHair()] });
     const check = [attachments(human, 0), attachments(human, 1)];
     for (const pose of [

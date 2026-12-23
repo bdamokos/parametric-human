@@ -430,7 +430,6 @@
       "muscle_lower",
       "body_fat_soft",
       "abdomen_tone",
-      "adult_age",
       "shoulder_width"
     ],
     "signed": [
@@ -494,7 +493,6 @@
         "muscle_lower",
         "body_fat_soft",
         "abdomen_tone",
-        "adult_age",
         "shoulder_width"
       ],
       "variants": {
@@ -541,7 +539,6 @@
         "muscle_lower",
         "body_fat_soft",
         "abdomen_tone",
-        "adult_age",
         "shoulder_width"
       ],
       "variants": {
@@ -751,11 +748,12 @@
     "accessories",
     "build",
     "age",
+    "ageing",
     "stature",
     "nails",
-    "skin",
     "proportions",
     "face",
+    "skin",
     "asymmetry"
   ],
   "poseEntry": [
@@ -780,6 +778,8 @@
       "createPoseBridge",
       "groundPose",
       "hairStrands",
+      "ageAmounts",
+      "ageingTraits",
       "supportHeights",
       "restingHeight",
       "rebind",
@@ -964,6 +964,10 @@
     "./props/phones": [
       "PHONE_MODELS",
       "createPhone"
+    ],
+    "./solvers/blood-flow": [
+      "sampleBloodFlow",
+      "stepBloodFlow"
     ],
     "./solvers/sit-to-stand": [
       "planSitToStand",
@@ -1178,17 +1182,6 @@
         "curvy": -0.48
       }
     },
-    "age": {
-      "young_adult": {
-        "adult_age": 0
-      },
-      "middle_age": {
-        "adult_age": 0.5
-      },
-      "older_adult": {
-        "adult_age": 1
-      }
-    },
     "stature": {
       "short": 1.58,
       "average": 1.745,
@@ -1343,6 +1336,11 @@
         "axes": []
       }
     }
+  },
+  "ageing": {
+    "age": [18, 95],
+    "range": [-1, 1],
+    "traits": ["volume", "sag", "lines", "sun", "grey", "thinning", "stoop", "hands"]
   },
   "face": {
     "range": [

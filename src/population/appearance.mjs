@@ -3,7 +3,8 @@
 import { asymmetryOf, faceOf } from './faces.mjs';
 import { drawLook, lookOf } from './looks.mjs';
 import { marksOf } from './marks.mjs';
-import { createRandom } from './math.mjs';
+import { ageAmounts } from '../ageing/amounts.mjs';
+import { createRandom, normalPoint } from './math.mjs';
 
 const pick = (list, random) => list[Math.floor(random() * list.length)];
 // One entry of [[share, value], ...] by its share.
@@ -12,7 +13,6 @@ const weigh = (list, random) => {
   for (const [share, value] of list) if ((left -= share) < 0) return value;
   return list.at(-1)[1];
 };
-const mix = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
 const between = (x, a, b) => Math.min(Math.max((x - a) / (b - a), 0), 1);
 
 // Skin from light to dark, with the hair and eyes that go with it. `fair` ones
@@ -66,18 +66,27 @@ const OUTFITS = {
 // Most people who part their hair do it on the left. A rough estimate.
 const PARTED_RIGHT = .3;
 
+// How somebody ages next to others of the same years. Skin that lost its
+// firmness early also tends to be lined and thin. Hair goes its own way.
+function ageingOf(random) {
+  const normal = () => normalPoint(.003 + .994 * random()), skin = normal(), one = (r, sd = .38) => +Math.min(Math.max(sd * (r * skin + Math.sqrt(1 - r * r) * normal()), -1), 1).toFixed(2);
+  return { volume: one(.5), sag: one(.6), lines: one(.7), sun: one(.4), grey: one(0), thinning: one(0, .5), stoop: one(.2), hands: one(.5) };
+}
+
 // Recipe fields for fitPerson and assembleHuman, from the look the person was
 // drawn with. `outfits` is a list like OUTFITS for each sex.
 export function appearanceOf({ id = 0, sex, age, look }, { seed = 1, outfits = OUTFITS } = {}) {
   let hash = 2166136261 ^ seed;
   for (const c of String(id)) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
-  const random = createRandom(hash), features = createRandom(~hash);
+  const random = createRandom(hash), features = createRandom(~hash), years = createRandom(hash ^ 0x5bd1e995);
   const { tone, fair, coiled } = look ?? drawLook(lookOf('europe'), random(), random(), random());
   const colours = { ...COLOURING[tone - 1], ...fair && FAIR };
-  const grey = between(age + 24 * (random() - .5), 42, 78);
   const styles = STYLES[sex][coiled ? 'coiled' : age < 55 ? 'young' : 'old'];
-  const bald = sex === 'male' && random() < .35 * between(age, 35, 70), style = pick(styles, random);
-  const hair = { id: style, color: mix(pick(colours.hair, random), pick(['#b5b1aa', '#cfccc6', '#9b9893'], random), grey) };
+  // Men who lose their hair often shave what is left. Most keep a shadow of it.
+  const ageing = ageingOf(years), { thinning } = ageAmounts({ age, sex, ageing });
+  const shaved = sex === 'male' && random() < .03 + .4 * thinning, length = +(3 * years() ** 2).toFixed(1), bare = shaved && years() < .15;
+  const hair = { id: pick(styles, random), color: pick(colours.hair, random) };
+  if (shaved) Object.assign(hair, { id: 'shaved', length });
   const wardrobe = weigh(outfits[sex], random).map(make => typeof make === 'function' ? make(random) : make);
   const accessories = [];
   if (random() < .25 + .5 * between(age, 40, 70)) accessories.push(pick(['round_wire', 'rectangle_acetate', 'browline', 'rimless'], random));
@@ -85,7 +94,7 @@ export function appearanceOf({ id = 0, sex, age, look }, { seed = 1, outfits = O
   if (random() < .5) accessories.push(weigh([[sex === 'male' || age < 40 ? 3 : 1, 'backpack'], [2, 'messenger_bag'], [sex === 'female' ? 3 : 0, 'crossbody_bag']], random));
   if (age > 60 && random() < .25 * between(age, 60, 85)) accessories.push('hearing_aid');
   random(); // held the width of the face
-  const { morphs, face } = faceOf(sex, age, features), uneven = asymmetryOf(sex, age, features);
+  const { morphs, face } = faceOf(sex, features), uneven = asymmetryOf(sex, age, features);
   if (features() < PARTED_RIGHT) hair.mirror = true;
-  return { morphs, face, asymmetry: uneven, skin: marksOf({ sex, age, tone }, hash ^ 0x5c1e), skinHex: pick(colours.skin, random), irisHex: pick(colours.eyes, random), ...!bald && { hair }, wardrobe, accessories };
+  return { morphs, face, asymmetry: uneven, ageing, skin: marksOf({ sex, age, tone }, hash ^ 0x5c1e), skinHex: pick(colours.skin, random), irisHex: pick(colours.eyes, random), ...!bare && { hair }, wardrobe, accessories };
 }

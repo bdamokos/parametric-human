@@ -39,6 +39,8 @@ function landmarksOf(points, eye, chart) {
   if (!root || !parting || chin[1] > lower[1] - .015) throw new Error('This base has no face to shape');
   return { tip, base, root, upper, lower, parting, chin };
 }
+// Which vertices they are, so that a face shaped twice keeps its landmarks.
+const verticesOf = (points, landmarks) => Object.fromEntries(Object.entries(landmarks).map(([name, p]) => [name, points.indexOf(p)]));
 
 // The displacement of a point, and of a point on the eyeball, in metres.
 function fields(value, uneven, { tip, base, root, lower, parting, chin }, eye) {
@@ -125,9 +127,17 @@ function fields(value, uneven, { tip, base, root, lower, parting, chin }, eye) {
 // Add the face to a figure that is still in its bind pose and hasn't been
 // rebound. Returns the metadata with one more identity target, whose weight is
 // one, or null for the face of the base.
-export function applyFace({ root, bones, meshes }, meta, identity, value, asymmetry, own) {
+export function applyFace(parts, meta, identity, value, asymmetry, own) {
   const wanted = value && readFace(value), uneven = asymmetry?.face ? unevenFace(asymmetry) : null;
   if (!wanted && !uneven) return null;
+  return applyShape(parts, meta, identity, FACE, (landmarks, eye) => fields(wanted ?? {}, uneven, landmarks, eye), own);
+}
+
+// Move a head by smooth fields as the identity target `name`. `build` gets the
+// landmarks of the face and the left eye and returns `{ move, globe, level, arch, lining }`:
+// the displacement of the skin, of an eyeball sideways and up, of the inside of the mouth,
+// and the share of it that skin takes this many millimetres behind the lips.
+export function applyShape({ root, bones, meshes }, meta, identity, name, build, own) {
   root.updateMatrixWorld(true);
   const shift = (offsets, name) => Object.entries(offsets).reduce((sum, [target, list]) =>
     identity[target] && list[name] ? sum.addScaledVector(new Vector3().fromArray(list[name]), identity[target]) : sum, new Vector3());
@@ -150,16 +160,20 @@ export function applyFace({ root, bones, meshes }, meta, identity, value, asymme
     return { mesh, points, active, globe: mesh.material.name === globes, inner: interior.test(mesh.name) || interior.test(mesh.parent?.name ?? '') };
   });
   const skin = shaped.find(({ mesh }) => mesh.material.name === contract.asset.materials.skin);
-  const { globe, level, arch, move } = fields(wanted ?? {}, uneven, landmarksOf(skin.points, eye, skin.mesh.geometry.attributes.uv1), eye);
+  const faceVertices = meta.faceVertices ?? verticesOf(skin.points, landmarksOf(skin.points, eye, skin.mesh.geometry.attributes.uv1));
+  const known = Object.fromEntries(Object.entries(faceVertices).map(([name, i]) => [name, skin.points[i]]));
+  const { globe = () => 0, level = () => 0, arch = () => 0, lining = () => 1, move } = build(known, eye);
 
   const d = new Vector3(), n = new Vector3(), step = .0004, slope = [new Vector3(), new Vector3(), new Vector3()], b = new Vector3();
   for (const { mesh, points, active, globe: rigid, inner } of shaped) {
     const { normal } = mesh.geometry.attributes, count = points.length, moved = new Float32Array(3 * count), tilt = new Float32Array(3 * count);
+    const { uv1 } = mesh.geometry.attributes, behind = i => uv1 && !inner ? -(chartAt(uv1, i)?.[0] ?? 0) : 0;
     points.forEach(([x, y, z], i) => {
       if (rigid) [moved[3 * i], moved[3 * i + 1]] = [globe(x), level(x)];
       if (inner) moved[3 * i] = arch(x, z);
       if (rigid || inner || y < low || z < back) return;
-      move(x, y, z, d).toArray(moved, 3 * i);
+      const share = lining(Math.max(0, behind(i)));
+      move(x, y, z, d).multiplyScalar(share).toArray(moved, 3 * i);
       if (!normal || d.lengthSq() < 1e-12) return;
       n.fromBufferAttribute(normal, i);
       for (const [k, w] of active) {
@@ -169,21 +183,21 @@ export function applyFace({ root, bones, meshes }, meta, identity, value, asymme
       // For a gentle field, the normal loses the slope of the displacement along it.
       const size = n.length();
       [[step, 0, 0], [0, step, 0], [0, 0, step]].forEach(([u, v, w], axis) =>
-        move(x + u, y + v, z + w, slope[axis]).sub(move(x - u, y - v, z - w, b)).divideScalar(2 * step));
+        move(x + u, y + v, z + w, slope[axis]).sub(move(x - u, y - v, z - w, b)).multiplyScalar(share / (2 * step)));
       const turned = new Vector3(...slope.map(s => s.dot(n))).multiplyScalar(-1).add(n).setLength(size).sub(n);
       turned.toArray(tilt, 3 * i);
     });
-    addIdentity(mesh, FACE, new Float32BufferAttribute(moved, 3), new Float32BufferAttribute(tilt, 3), own);
+    addIdentity(mesh, name, new Float32BufferAttribute(moved, 3), new Float32BufferAttribute(tilt, 3), own);
   }
 
-  const landmarks = Object.fromEntries(Object.entries(meta.landmarks ?? {}).map(([name, landmark]) => {
+  const landmarks = Object.fromEntries(Object.entries(meta.landmarks ?? {}).map(([id, landmark]) => {
     const at = Object.entries(landmark.offsets).reduce((p, [target, offset]) => identity[target] ? p.addScaledVector(new Vector3().fromArray(offset), identity[target]) : p, new Vector3().fromArray(landmark.position));
-    return [name, { ...landmark, offsets: { ...landmark.offsets, [FACE]: move(at.x, at.y, at.z, new Vector3()).toArray() } }];
+    return [id, { ...landmark, offsets: { ...landmark.offsets, [name]: move(at.x, at.y, at.z, new Vector3()).toArray() } }];
   }));
   return {
-    ...meta, landmarks,
-    targets: { ...meta.targets, identity: [...meta.targets.identity, FACE] },
-    jointOffsets: { ...meta.jointOffsets, [FACE]: { eye_l: [globe(1), level(1), 0], eye_r: [globe(-1), level(-1), 0] } },
-    statureOffsets: { ...meta.statureOffsets, [FACE]: 0 },
+    ...meta, landmarks, faceVertices,
+    targets: { ...meta.targets, identity: [...meta.targets.identity, name] },
+    jointOffsets: { ...meta.jointOffsets, [name]: { eye_l: [globe(1), level(1), 0], eye_r: [globe(-1), level(-1), 0] } },
+    statureOffsets: { ...meta.statureOffsets, [name]: 0 },
   };
 }

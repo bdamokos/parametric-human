@@ -39,6 +39,7 @@ uniform vec3 eyePigment;
 uniform mat3 eyeTurn[ 2 ];
 uniform vec2 eyeSpan[ 2 ];
 uniform vec4 eyeLids[ ${COLUMNS} ]; // upper and lower elevation, left then right
+uniform vec2 eyeAge;                // the pale ring at the edge of the cornea, and the yellow of the white
 uniform vec4 eyeRim;                // overhang of the upper and lower lid, limbus angle and blur
 ${eyeGLSL}
 
@@ -155,10 +156,13 @@ void eyeSurface( inout vec3 normal, vec3 viewDir ) {
   vec4 white = texture2D( eyeWhite, 0.5 + 0.5 * flat2 );
   float limbus = smoothstep( eyeRim.z + 0.16, eyeRim.z, angle );
   vec3 blood = exp( - white.r * vec3( 0.10, 0.85, 0.75 ) - white.g * vec3( 0.05, 0.30, 0.30 ) );
-  eyeWhiteColor = mix( vec3( 0.62, 0.562, 0.505 ), vec3( 0.48, 0.468, 0.452 ), 0.55 * limbus ) * blood;
+  eyeWhiteColor = mix( vec3( 0.62, 0.562, 0.505 ), vec3( 0.48, 0.468, 0.452 ), 0.55 * limbus ) * blood * mix( vec3( 1.0 ), vec3( 0.95, 0.88, 0.73 ), eyeAge.y );
   vec2 swell = ( white.ba * 2.0 - 1.0 ) * 0.07 * ( 1.0 - limbus );
   eyeWhiteNormal = normalize( vEyeFrame * normalize( n + vec3( swell, 0.0 ) ) );
   eyeInside = smoothstep( eyeRim.z + eyeRim.w, eyeRim.z - eyeRim.w, angle );
+  // Fat in the cornea, thickest above and below, with a clear line outside it.
+  float ring = smoothstep( 0.74, 0.86, angle / eyeRim.z ) * ( 1.0 - 0.6 * smoothstep( 0.93, 0.99, angle / eyeRim.z ) );
+  eyeIrisColor = mix( eyeIrisColor, vec3( 0.30, 0.31, 0.31 ), eyeAge.x * ring * ( 0.55 + 0.45 * abs( dir.y ) / max( length( dir.xy ), 1e-4 ) ) );
 }
 `;
 
@@ -248,7 +252,7 @@ function patch(shader) {
       eyeSurface( normal, isOrthographic ? vec3( 0.0, 0.0, 1.0 ) : normalize( vViewPosition ) );`);
 }
 
-export function eyeMaterial(shape, tone, maps) {
+export function eyeMaterial(shape, tone, maps, { arcus = 0, yellow = 0 } = {}) {
   const material = new MeshPhysicalMaterial({ name: 'Human_eyes', roughness: .06, ior: 1.336 });
   const { eyeA, eyeB } = eyeUniforms(shape);
   material.userData.eye = {
@@ -257,6 +261,7 @@ export function eyeMaterial(shape, tone, maps) {
     eyeTone: tone, eyePigment: pigmentTone(tone),
     eyeTurn: [new Matrix3(), new Matrix3()], eyeSpan: [new Vector2(-1, 2), new Vector2(-1, 2)],
     eyeLids: Array.from({ length: COLUMNS }, () => new Vector4(1, -1, 1, -1)),
+    eyeAge: new Vector2(arcus, yellow),
     eyeRim: new Vector4(.0028, .0010, shape.irisAngle, .034),
   };
   material.userData.pupil = { value: .45 };

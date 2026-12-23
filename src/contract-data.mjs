@@ -431,7 +431,6 @@ export default {
       "muscle_lower",
       "body_fat_soft",
       "abdomen_tone",
-      "adult_age",
       "shoulder_width"
     ],
     "signed": [
@@ -495,7 +494,6 @@ export default {
         "muscle_lower",
         "body_fat_soft",
         "abdomen_tone",
-        "adult_age",
         "shoulder_width"
       ],
       "variants": {
@@ -542,7 +540,6 @@ export default {
         "muscle_lower",
         "body_fat_soft",
         "abdomen_tone",
-        "adult_age",
         "shoulder_width"
       ],
       "variants": {
@@ -752,11 +749,12 @@ export default {
     "accessories",
     "build",
     "age",
+    "ageing",
     "stature",
     "nails",
-    "skin",
     "proportions",
     "face",
+    "skin",
     "asymmetry"
   ],
   "poseEntry": [
@@ -781,6 +779,8 @@ export default {
       "createPoseBridge",
       "groundPose",
       "hairStrands",
+      "ageAmounts",
+      "ageingTraits",
       "supportHeights",
       "restingHeight",
       "rebind",
@@ -966,6 +966,10 @@ export default {
       "PHONE_MODELS",
       "createPhone"
     ],
+    "./solvers/blood-flow": [
+      "sampleBloodFlow",
+      "stepBloodFlow"
+    ],
     "./solvers/sit-to-stand": [
       "planSitToStand",
       "evaluateSitToStandPose"
@@ -1121,10 +1125,6 @@ export default {
       "planHandInHand",
       "evaluateHandInHand"
     ],
-    "./solvers/blood-flow": [
-      "sampleBloodFlow",
-      "stepBloodFlow"
-    ],
     "./solvers/speech": [
       "planSpeech",
       "sampleViseme",
@@ -1177,17 +1177,6 @@ export default {
         "weight": 0.47,
         "muscle_upper": 0.36,
         "curvy": -0.48
-      }
-    },
-    "age": {
-      "young_adult": {
-        "adult_age": 0
-      },
-      "middle_age": {
-        "adult_age": 0.5
-      },
-      "older_adult": {
-        "adult_age": 1
       }
     },
     "stature": {
@@ -1344,6 +1333,26 @@ export default {
         "axes": []
       }
     }
+  },
+  "ageing": {
+    "age": [
+      18,
+      95
+    ],
+    "range": [
+      -1,
+      1
+    ],
+    "traits": [
+      "volume",
+      "sag",
+      "lines",
+      "sun",
+      "grey",
+      "thinning",
+      "stoop",
+      "hands"
+    ]
   },
   "face": {
     "range": [
