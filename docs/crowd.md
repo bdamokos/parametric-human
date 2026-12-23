@@ -81,7 +81,7 @@ import { closeLevel, crowdLevels } from 'parametric-human/crowd';
 const ada = bakePerson(human, { levels: [closeLevel, ...crowdLevels], clips: { walk: walkClip } });
 ```
 
-It has 14,000 triangles and a texture of 1024 pixels, keeps thin things such as spectacle frames, and holds up to about 900 pixels. It adds 1.4 MB per person to the file. Add `close` to the command above to bake a whole list with it. Everybody in one crowd needs the same levels, so give passers-by who come close a crowd of their own.
+It has 14,000 triangles and a texture of 1024 pixels, keeps thin things such as spectacle frames, and holds up to about 900 pixels. It adds 1.5 MB per person to the file. Add `close` to the command above to bake a whole list with it. Everybody in one crowd needs the same levels, so give passers-by who come close a crowd of their own.
 
 ## Draw them
 
@@ -139,7 +139,7 @@ What a member shows depends on the camera and the time only, so any frame can be
 | Triangles on screen | 0.2 million | 0.6 million |
 | Graphics memory for 300 different people | 84 MB | 84 MB |
 
-Time depends more on how much of the picture people fill than on how many there are. A person takes 0.6 MB in the file and needs 20 to 40 seconds to bake on one processor core.
+Time depends more on how much of the picture people fill than on how many there are. A person takes 0.7 MB in the file and needs 20 to 40 seconds to bake on one processor core.
 
 ## Walk up to somebody
 
