@@ -242,7 +242,12 @@ export function registerMotion(figure, clothes) {
   // up for a moment to find them.
   function lacking(pose, level) {
     const before = figure.state.pose, stood = [figure.root, ...skeleton.bones].map(joint => [joint, joint.position.clone(), joint.quaternion.clone(), joint.scale.clone()]);
-    const found = unsolved(() => typeof pose === 'function' ? pose(figure) : figure.setPose(pose));
+    const found = unsolved(() => {
+      if (typeof pose !== 'function') return void figure.setPose(pose);
+      pose(figure);
+      figure.root.updateMatrixWorld(true);
+      follow(level);
+    });
     figure.setPose(before);
     for (const [joint, position, quaternion, scale] of stood) {
       joint.position.copy(position);
