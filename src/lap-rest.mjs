@@ -62,17 +62,25 @@ export function createLapRest({ skeleton, bones }) {
     for (const [from, to, radii, t] of [[c.shoulder, elbow, upper, .7], [elbow, wrist, lower, 0], [elbow, wrist, lower, .3], [elbow, wrist, lower, .6], [elbow, wrist, lower, .9]]) {
       depth = Math.max(depth, outline.scale * thickness(radii, t) - body.distance(outline, p.lerpVectors(from, to, t), n));
     }
-    return depth - .004;
+    return depth - .002;
   }
-  // The least `x` from low to high at which nothing presses.
+  // How far to go from low to high until nothing presses, or as little as it
+  // can. Every step counts by what still presses there, so the answer never
+  // jumps while the body moves.
+  const steps = 12, soft = .003;
   function least(low, high, depth) {
-    if (depth(low) <= 0) return low;
-    if (depth(high) > 0) return high;
-    for (let i = 0; i < 12; i++) {
-      const middle = (low + high) / 2;
-      if (depth(middle) > 0) low = middle; else high = middle;
-    }
-    return high;
+    const pressing = Float64Array.from({ length: steps + 1 }, (_, i) => i ? Infinity : depth(low));
+    if (pressing[0] <= 0) return low;
+    for (let i = 1; i <= steps; i++) pressing[i] = Math.min(pressing[i - 1], depth(low + (high - low) * i / steps));
+    const rest = Math.max(0, pressing[steps]), left = pressing.map(x => Math.max(0, x - rest));
+    let share = 0;
+    for (let i = 0; i < steps; i++) share += ramped(left[i], left[i + 1]);
+    return low + (high - low) * share / steps;
+  }
+  // The mean of min(1, x / soft) on the way from a down to b.
+  function ramped(a, b) {
+    const area = x => x < soft ? x * x / (2 * soft) : x - soft / 2;
+    return a - b < 1e-9 ? Math.min(1, a / soft) : (area(a) - area(b)) / (a - b);
   }
   const outline = () => (body ??= createBodyEnvelope(skeleton)).read([], 1, { legs: false });
 

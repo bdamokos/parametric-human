@@ -29,13 +29,13 @@ function jointPositions() {
   return Object.fromEntries(Object.entries(at).map(([name, p]) => [name, new Vector3(...p)]));
 }
 
-// Give every limb an arbitrary roll, as real rigs do.
+// Give every limb an arbitrary roll, as real rigs do, mirrored on the right.
 function jointRotation(name, at) {
   if (gazePivots[name]) return new Quaternion().setFromUnitVectors(up, new Vector3(0, 0, 1));
   const source = helpers[name]?.follows ?? name;
   const next = Object.keys(parents).find(key => parents[key] === source);
   const axis = next ? at[next].clone().sub(at[source]).normalize() : up;
-  const roll = new Quaternion().setFromAxisAngle(up, [...source].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 7);
+  const roll = new Quaternion().setFromAxisAngle(up, (/_r$/.test(source) ? -1 : 1) * ([...source.replace(/_[lr]$/, '')].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 7));
   return new Quaternion().setFromUnitVectors(up, axis).multiply(roll);
 }
 

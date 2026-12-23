@@ -6,8 +6,9 @@ import { contract } from './contract.mjs';
 import { shareArms } from './arm-share.mjs';
 import { aimAngles, createGazeDriver, gazeOf, steadyEyes } from './gaze.mjs';
 import { createHelperDriver } from './helpers.mjs';
-import { anglesOf, handModel } from './shared/hand-model.mjs';
-import { HANDSHAPES } from './shared/hand-library.mjs';
+import { handModel } from './shared/hand-model.mjs';
+import { restingAngles } from './shared/hand-library.mjs';
+import { restingHand } from './shared/hand-contact.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
 import { contactSurfaces } from './shared/cloth.mjs';
@@ -68,13 +69,13 @@ function hangingArm(chest, s, sign, offset = {}) {
 }
 
 // Constant local rotations of the digits of a hanging hand.
-function hangingHand(skeleton, side) {
+function hangingHand(skeleton, side, near) {
   const model = skeleton && handModel(skeleton, side);
   if (!model?.complete) return [];
   if (!model.find['ring.cup'] || !model.find['pinky.cup']) {
     throw new Error('This base has no palm joints (ring_metacarpal, pinky_metacarpal). Build the bases again with this version.');
   }
-  model.solve(anglesOf(model, HANDSHAPES.relaxed.angles));
+  model.solve(near ? restingHand(model) : restingAngles(model));
   return model.hinges.map(({ bone, local }) => [bone, local.clone()]);
 }
 
@@ -99,7 +100,7 @@ export function createPoseBridge(figure, options = {}) {
     const axis = bind[to + '_' + s].p.clone().sub(start.p).normalize();
     start.q.premultiply(new Quaternion().setFromUnitVectors(axis, DOWN));
   }
-  const hands = sides.map(([s]) => hangingHand(figure.skeleton, s));
+  const hands = sides.map(([s]) => hangingHand(figure.skeleton, s, figure.atLeast?.('skin', 'mapped')));
   const girdle = shoulderGirdle(figure.skeleton);
   const armBones = sides.flatMap(([s]) => ['upperarm_', 'upperarm_half_', 'upperarm_twist_01_', 'upperarm_twist_02_', 'lowerarm_', 'hand_'].map(n => bones[n + s])).filter(Boolean);
   const lapBones = Object.entries(bones).filter(([name]) => /^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(name)).map(([, b]) => b);

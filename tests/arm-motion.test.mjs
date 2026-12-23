@@ -121,7 +121,7 @@ test('elbows and detours are functions of time, in any order and at any rate', t
   const human = assembleHuman(syntheticHuman());
   t.after(() => human.dispose());
   // Swinging arms brush its boxy trunk.
-  const { folded, plan } = reaches(human, { live: false, ways: [['chest', 'fade']], press: .018 });
+  const { folded, plan } = reaches(human, { live: false, ways: [['chest', 'fade']], press: .015 });
   const frame = s => { human.setPose({}); plan.solve(s); return pose(human); };
   const first = frame(.7);
   frame(1.5); frame(.2);

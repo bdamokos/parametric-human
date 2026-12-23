@@ -21,7 +21,7 @@ test('tattoos are opt-in, independently coloured and owned by one figure', () =>
   const owned = new Set();
   for (const [lod, level] of human.lod.entries()) {
     assert.equal(ink(plain.lod[lod]).length, 0);
-    assert.equal(skin(level).material.color.getHexString(), 'aa8765');
+    assert.equal(skin(level).material.color.getHexString(), human.skinHex.slice(1));
     assert.deepEqual(skin(level).geometry.attributes.position.array, patches[lod]);
     const tattoos = ink(level);
     assert.equal(tattoos.length, 2);

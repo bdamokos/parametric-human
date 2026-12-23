@@ -323,6 +323,46 @@ export default {
         "follows": "pinky_02_r",
         "share": 0.5,
         "includeTwist": true
+      },
+      "index_01_pad_l": {
+        "parent": "index_01_l",
+        "follows": "index_02_l",
+        "share": 0
+      },
+      "index_01_pad_r": {
+        "parent": "index_01_r",
+        "follows": "index_02_r",
+        "share": 0
+      },
+      "middle_01_pad_l": {
+        "parent": "middle_01_l",
+        "follows": "middle_02_l",
+        "share": 0
+      },
+      "middle_01_pad_r": {
+        "parent": "middle_01_r",
+        "follows": "middle_02_r",
+        "share": 0
+      },
+      "ring_01_pad_l": {
+        "parent": "ring_01_l",
+        "follows": "ring_02_l",
+        "share": 0
+      },
+      "ring_01_pad_r": {
+        "parent": "ring_01_r",
+        "follows": "ring_02_r",
+        "share": 0
+      },
+      "pinky_01_pad_l": {
+        "parent": "pinky_01_l",
+        "follows": "pinky_02_l",
+        "share": 0
+      },
+      "pinky_01_pad_r": {
+        "parent": "pinky_01_r",
+        "follows": "pinky_02_r",
+        "share": 0
       }
     },
     "gazePivots": {
@@ -352,7 +392,7 @@ export default {
         "parent": "tongue_03"
       }
     },
-    "count": 92,
+    "count": 100,
     "maxInfluences": 4
   },
   "pose": {
@@ -698,6 +738,7 @@ export default {
     "build",
     "age",
     "stature",
+    "nails",
     "skin",
     "proportions",
     "face",
@@ -756,9 +797,12 @@ export default {
       "solveTwoHandTargets",
       "solveFingerGrasp",
       "solveGrip",
+      "solveHandshape",
       "createPhoneInteraction",
       "samplePhoneGesture",
       "gripTarget",
+      "planHandTransition",
+      "planHandshape",
       "motionPath",
       "pointAt",
       "directionAt",

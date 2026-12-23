@@ -5,6 +5,7 @@
 **Rebuild the bases for this version.** The rig, the mouth and the eyes have changed, and the assembler stops with a clear message on bases from 0.1.0.
 
 - Hands have adult proportions, a thumb that opposes from its base, a palm that folds and natural resting curls. Grips and typing press on the surface without sinking in
+- Fists, grips and seated hands keep their fingers apart on every build, with rings on. Knuckles, creases and tendons follow each finger, and nails have a moon, a bed and a free edge
 - Lips, cheeks, teeth, gums and a jointed tongue form speech sounds, blend with emotion and close on the teeth of each face
 - Eyes have adult size, a refracting cornea, a fibrous iris, a tear film and single lashes, and take less GPU time in portraits
 - Blinks close, and lids slide on the eye without clipping through any mix of blink, squint, smile and gaze, at every level
@@ -35,6 +36,7 @@
 - Knit scarves and neckerchiefs lie over a full chest and climb a short neck. On existing figures knit scarves move by up to 50 mm and neckerchiefs by up to 12 mm
 - Skin no longer shadows itself in rings under shadow-casting lights
 - [Skin](docs/skin.md) folds with the expression, blushes and pales, and has pores, oil, down, freckles and moles through `recipe.skin`
+- `skinHex` draws the nearest colour that measured faces have, and `human.skinHex` tells which. Light behind an ear shines red through it
 - Exported figures keep their iris and pupil at every level, and GLB, VRM and USDZ files carry skin tone, freckles and moles in one colour map
 
 Breaking:

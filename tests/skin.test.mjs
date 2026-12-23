@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { Color, ShaderLib } from 'three';
-import { assembleHuman } from 'parametric-human';
+import { assembleHuman, contract } from 'parametric-human';
 import { rigFigure } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
 import { sampleBloodFlow, stepBloodFlow } from 'parametric-human/solvers/blood-flow';
@@ -10,7 +10,7 @@ import { bloodFlow, personOf, skinTraits } from '../src/skin.mjs';
 import { chartAt, onHead } from '../src/skin/chart.mjs';
 import { readTexture } from '../src/shared/read.mjs';
 import { skinShader } from '../src/skin/shader.mjs';
-import { living, pigments, shift } from '../src/skin/tone.mjs';
+import { labOf, living, pigments, rgbOf, shift } from '../src/skin/tone.mjs';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, a + ' is not ' + b);
 
@@ -43,16 +43,18 @@ test('two pigments rebuild every skin tone, and palms stay natural without melan
   }
 });
 
-test('a pale swatch becomes the fairest skin that people have, with blood in it', () => {
-  const measure = rgb => [.2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2], rgb[0] / rgb[1]];
-  for (const hex of ['#ffffff', '#f6ede4', '#f1cdb8']) {
-    const [light, red] = measure(living(new Color(hex).toArray()));
-    // L* from 72 to 75.
-    assert.ok(light > .43 && light < .483, hex + ' ' + light);
-    assert.ok(red > 1.2, hex + ' ' + red);
+test('any swatch becomes a colour that people have, and theirs stay as they are', () => {
+  const seen = hex => labOf(living(new Color(hex).toArray()));
+  for (const hex of ['#ffffff', '#f1cdb8', '#d9a588', '#a56b4c', '#854f39', '#3a2219', '#000000', '#ff0000', '#00ff00']) {
+    const [l, a, b] = seen(hex);
+    assert.ok(l > 14.9 && l < 69.1 && a > 5.4 && a < 16.8 && b > 7.9 && b < 26.1, hex + ' ' + [l, a, b]);
   }
-  const tan = new Color('#c28e72').toArray();
-  assert.deepEqual(living(tan), tan);
+  assert.ok(seen('#ffffff')[0] > seen('#f1cdb8')[0] && seen('#f1cdb8')[0] > seen('#e8b99c')[0], 'lighter swatches stay lighter');
+  for (const lab of [[60, 12, 17.5], [50, 13.5, 20.5], [31, 13, 17], [21, 10.5, 13]]) {
+    const rgb = rgbOf(lab);
+    labOf(rgb).forEach((v, i) => close(v, lab[i], .05));
+    assert.deepEqual(living(rgb), rgb);
+  }
 });
 
 test('blood takes seconds to rise and longer to leave, at any frame rate', () => {
@@ -170,13 +172,27 @@ if (folder) test('living skin on a real base', async t => {
     h.dispose();
   });
 
+  const uniformsOf = ({ material }) => {
+    const shader = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
+    material.onBeforeCompile(shader);
+    return shader.uniforms;
+  };
+
+  await t.test('the shader gets every expression at work, and only those', () => {
+    const h = make({ level: 'live' }), body = bodyOf(h), { skinWork } = uniformsOf(body);
+    const at = contract.targets.expression.map(name => body.morphTargetDictionary[name]), first = Math.min(...at);
+    for (const morphs of [{ expr_brow_raise: .5, expr_lip_pucker: .25 }, {}]) {
+      h.setPose({ morphs });
+      const list = [...skinWork.value], end = list.findIndex((w, i) => i % 2 && !w), seen = new Map();
+      for (let i = 0; i < end - 1; i += 2) seen.set(first + list[i], list[i + 1]);
+      assert.deepEqual(at.map(i => seen.get(i) ?? 0), at.map(i => Math.fround(body.morphTargetInfluences[i])));
+    }
+    h.dispose();
+  });
+
   await t.test('people leave no textures behind', () => {
-    const alive = new Set(), uniformsOf = ({ material }) => {
-      const shader = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
-      material.onBeforeCompile(shader);
-      return Object.values(shader.uniforms).map(({ value }) => value).filter(value => value?.isTexture);
-    };
-    const draw = h => uniformsOf(bodyOf(h)).forEach(texture => {
+    const alive = new Set(), texturesOf = mesh => Object.values(uniformsOf(mesh)).map(({ value }) => value).filter(value => value?.isTexture);
+    const draw = h => texturesOf(bodyOf(h)).forEach(texture => {
       alive.add(texture);
       texture.addEventListener('dispose', () => alive.delete(texture));
     });
@@ -206,7 +222,8 @@ if (folder) test('living skin on a real base', async t => {
 
   await t.test('a path tracer gets the folds of the pose, the blood of the moment and down that lies on the skin', () => {
     const h = make({ level: 'preview' }), body = bodyOf(h), { film } = body.userData;
-    const depth = () => film.displacement.map.image.data.reduce((least, v) => Math.min(least, v), 0);
+    const folds = () => [film.displacement].flat().find(({ map }) => map.name === 'Skin_folds').map;
+    const depth = () => folds().image.data.reduce((least, v) => Math.min(least, v), 0);
     h.setPose({});
     const rest = depth();
     h.setPose({ morphs: { expr_smile_duchenne: 1 } });

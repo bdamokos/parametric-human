@@ -1,6 +1,7 @@
 // Seekable chair transfers. Time in seconds, positions in world metres.
 // The foot midpoint and heading are shared by both ends of the motion.
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { DIGITS, handModel, syncHelpers } from '../shared/hand-model.mjs';
 import { hang, solveArmClearance } from '../shared/arm-clearance.mjs';
 import { layHand, layOnThigh, reachRest } from '../shared/hand-rest.mjs';
 import { seatBottom } from '../shared/seat-contact.mjs';
@@ -102,6 +103,10 @@ function lowerBody(skeleton, rig, plan, motion) {
   return { center, feet, forward, facing };
 }
 
+// On the way from one hold to another the fingers open a little further, in
+// degrees, because they bend at different rates.
+const parting = [0, 1.5, 1.5, -3, -4.5];
+
 // Solve the two support poses before blending them. Rays cast from a
 // travelling wrist can miss the edge of a thigh and snap to the other leg.
 function supportHand(skeleton, rig, side, plan, motion, body) {
@@ -158,7 +163,19 @@ function supportHand(skeleton, rig, side, plan, motion, body) {
   const joints = [];
   arm.hand.b.traverse(b => { if (b.isBone && b !== arm.hand.b) joints.push(b); });
   const capture = () => joints.map(b => b.quaternion.clone());
-  const blend = (from, weight) => joints.forEach((b, i) => b.quaternion.slerp(from[i], 1 - weight));
+  const model = handModel(skeleton, side);
+  const blend = (from, weight) => {
+    joints.forEach((b, i) => b.quaternion.slerp(from[i], 1 - weight));
+    const open = 4 * weight * (1 - weight) * degree;
+    DIGITS.forEach((digit, i) => {
+      const spread = parting[i] && model.find[digit + '.spread'];
+      if (!spread) return;
+      const { bone, post } = model.hinges[spread.hinge];
+      bone.quaternion.multiply(post.clone().invert()).multiply(rotation(Z, spread.sense * open * parting[i])).multiply(post);
+    });
+    syncHelpers(model.hinges);
+    arm.hand.b.updateMatrixWorld(true);
+  };
   if (rest > 0 && rest < 1) {
     const held = capture(), end = support(true);
     start.position.lerp(end.position, rest);
