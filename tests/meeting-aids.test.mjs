@@ -105,6 +105,20 @@ test('hands meet while people wait, and part before they walk away', () => {
   }
 });
 
+// The legs of a walk, of standing and of the change between them have to put the feet in the same place, one behind the other.
+test('feet stay where they stopped, one behind the other', () => {
+  const line = [1, 2, 6].map(seed => walker({ seed })), { people } = planQueue({ people: line, path: [{ x: 0, z: 0 }, { x: 0, z: -3 }], exit: [{ x: 4, z: 0 }], service: 3, duration: 20 }), track = people[2];
+  const act = createMeetingActor(human, track), stands = track.walks.slice(1, 3).map(({ start, plan }, i) => [start + plan.duration, track.walks[i + 2].start]);
+  assert.ok(track.walks.some(({ plan }) => Math.abs(plan.apart) > .03), 'the feet are level at every stop');
+  for (const [from, until] of stands) {
+    const feet = t => (act(t), ['foot_l', 'foot_r', 'ball_l', 'ball_r'].map(name => human.bones[name].getWorldPosition(new Vector3()))), first = feet(from);
+    for (const share of [.02, .1, .3, .5, .7, .9, 1]) feet(from + share * (until - from)).forEach((p, i) => {
+      const off = 1000 * p.distanceTo(first[i]);
+      assert.ok(off < 1, `foot ${i} moved ${off.toFixed(1)} mm at ${share} of a stand`);
+    });
+  }
+});
+
 test('the clip of someone with a pram or in a chair closes, thing and all', () => {
   for (const person of [walker({ pushes: 'pram' }), describeRider(human, lowChair)]) {
     let thing;
