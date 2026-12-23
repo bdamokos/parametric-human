@@ -30,6 +30,7 @@ What the files leave out:
 
 - Hair, skirts and coats don't swing. They follow the joints, and clothes take the shapes they settle into. VRM avatars have no spring bones.
 - Hair looks slightly darker than in the live figure, because its fine sheen has no counterpart in the formats.
+- The eyes are a picture of the live ones from the front, on the same bulging globe, with the pupil they had when you made the rig. They have no tears. `film: true` gives them a clear cornea over a real iris, for programs that trace light.
 - In a VRM the lids don't follow the gaze up or down, so they cover more of the iris when the avatar looks far up.
 
 ## The rig
@@ -40,7 +41,7 @@ What the files leave out:
 | --- | --- | --- |
 | `include` | visible meshes | `mesh => boolean` |
 | `expressions` | all | Names of the expressions to keep. `true` for all, `false` for none |
-| `film` | `false` | Keep the extra detail of the [film level](levels.md) |
+| `film` | `false` | Keep the extra detail of the [film level](levels.md), such as a clear cornea |
 
 The result is plain data: `joints`, `pose`, `parts`, `materials`, `textures` and the names of the expressions in `morphs`. Units are metres, Y is up and the figure faces +Z. Every joint is rigid and has scale 1, because the stature is already in the geometry.
 

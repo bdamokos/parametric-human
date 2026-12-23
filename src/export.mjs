@@ -225,8 +225,9 @@ function strandSet(mesh, set, surface, index) {
 /**
  * Describe an assembled, posed figure, or any other three.js object.
  * `film: false` leaves out what `userData.film` adds and gives the plain
- * WebGL figure. `strands: false` skips only the curves. `include(mesh)`
- * selects meshes and `each(part, mesh)` sees every part next to its source.
+ * WebGL figure, with `userData.plain()` in place of what a shader paints.
+ * `strands: false` skips only the curves. `include(mesh)` selects meshes and
+ * `each(part, mesh)` sees every part next to its source.
  */
 export function describeFigure(human, { film: detailed = true, strands = detailed, include = () => true, each } = {}) {
   const root = human.root ?? human;
@@ -319,7 +320,7 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     return out;
   }
 
-  function describePart(mesh, material, triangles, film, name, first) {
+  function describePart(mesh, material, triangles, film, name, first, uv) {
     const { geometry: g, matrixWorld } = mesh, { attributes } = g;
     if (!triangles.length) return;
     const place = matrixWorld.clone(), flipped = (place.determinant() < 0) !== (material.side === BackSide);
@@ -345,6 +346,7 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
         if (material.vertexColors) part.color = { size: attribute.itemSize, data: values };
       } else part.attributes[key] = { size: attribute.itemSize, data: values };
     }
+    if (uv) part.uv[0] = uv;
     // Clear parts that opt out of shadows let light through to what is behind
     // them. Anything solid shades the figure, whatever WebGL could afford.
     if (!mesh.castShadow && (material.transparent || material.transmission)) part.casts_shadow = false;
@@ -383,13 +385,18 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
   }
 
   function describeMesh(mesh) {
-    const { geometry: g, material, userData: { film } } = mesh, name = mesh.name || [material].flat()[0].name;
-    const all = g.index?.array ?? Uint32Array.from({ length: g.attributes.position.count }, (_, i) => i);
+    const { geometry: g, userData: { film, plain } } = mesh;
+    // What a shader paints can't be read from the material, so its owner gives
+    // a picture of it, or null for what only the shader can show.
+    const stand = plain ? plain() : {};
+    if (!stand) return;
+    const { material = mesh.material, uv } = stand, name = mesh.name || [material].flat()[0].name;
+    const all = stand.index ?? g.index?.array ?? Uint32Array.from({ length: g.attributes.position.count }, (_, i) => i);
     const { start, count } = g.drawRange, end = Math.min(all.length, start + count);
     const groups = Array.isArray(material) ? g.groups.map(group => [material[group.materialIndex], Math.max(start, group.start), Math.min(end, group.start + group.count)])
       : [[material, start, end]];
     for (const [k, [own, from, to]] of groups.entries()) {
-      if (own?.visible) describePart(mesh, own, all.subarray(from, to - (to - from) % 3), film, groups.length > 1 ? name + '/' + k : name, !k);
+      if (own?.visible) describePart(mesh, own, all.subarray(from, to - (to - from) % 3), film, groups.length > 1 ? name + '/' + k : name, !k, uv);
     }
   }
 
