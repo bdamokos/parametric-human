@@ -13,6 +13,7 @@ import { writeCrate } from '../src/export/crate.mjs';
 import { fillClear } from '../src/export/surfaces.mjs';
 import { createPhone } from 'parametric-human/props/phones';
 import { createPhoneInteraction } from 'parametric-human/solvers/phone-interaction';
+import { decodePNG } from './support/png.mjs';
 import { schemaFaults } from './support/schema.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -134,6 +135,68 @@ test('clear pixels take the colour of what shows next to them', () => {
   for (let y = 0; y < size; y++) data.set([200, 150, 90, 255], 4 * (y * size + 2));
   fillClear(data, size, size);
   for (let i = 0; i < size * size; i++) assert.deepEqual([...data.subarray(4 * i, 4 * i + 4)], [200, 150, 90, i % size === 2 ? 255 : 0]);
+});
+
+// What a viewer paints on every triangle of the eyes, read from the bytes of a
+// file: the angle of the triangle to the line of sight, and its linear colour.
+const linear = v => (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+function paintOf({ points, faces, uv, image, tint }) {
+  const mean = (values, face, size, c) => face.reduce((sum, i) => sum + values[size * i + c], 0) / 3;
+  return faces.map(face => {
+    // The synthetic eyes stand 32 mm to either side, 1.63 m up.
+    const [x, y, z] = [0, 1, 2].map(c => mean(points, face, 3, c)), angle = Math.acos((z - .1) / Math.hypot(Math.abs(x) - .032, y - 1.63, z - .1)), color = tint(face);
+    if (!image) return { angle, color };
+    const [i, j] = [0, 1].map(c => Math.min(image.width - 1, Math.floor(mean(uv, face, 2, c) * image.width)));
+    return { angle, color: color.map((v, c) => v * linear(image.data[image.channels * (j * image.width + i) + c] / 255)) };
+  });
+}
+const triples = index => Array.from({ length: index.length / 3 }, (_, t) => [...index.subarray(3 * t, 3 * t + 3)]);
+function eyesOfGLB(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset), length = view.getUint32(12, true), gltf = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + length)));
+  const slice = ({ byteOffset = 0, byteLength }) => bytes.slice(28 + length + byteOffset, 28 + length + byteOffset + byteLength);
+  const read = id => { const a = gltf.accessors[id], v = gltf.bufferViews[a.bufferView], at = (v.byteOffset ?? 0) + (a.byteOffset ?? 0), Kind = { 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }[a.componentType];
+    return new Kind(slice({ byteOffset: at, byteLength: v.byteLength - (a.byteOffset ?? 0) }).buffer).slice(0, a.count * { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[a.type]); };
+  return gltf.meshes.find(m => /eyes/.test(m.name)).primitives.flatMap(({ attributes: a, indices, material }) => {
+    const { baseColorFactor = [1, 1, 1], baseColorTexture: map } = gltf.materials[material].pbrMetallicRoughness, paint = a.COLOR_0 === undefined ? null : read(a.COLOR_0);
+    return paintOf({ points: read(a.POSITION), faces: triples(read(indices)), uv: map && read(a.TEXCOORD_0), image: map && decodePNG(slice(gltf.bufferViews[gltf.images[gltf.textures[map.index].source].bufferView])),
+      tint: face => [0, 1, 2].map(c => baseColorFactor[c] * (paint ? face.reduce((sum, i) => sum + paint[4 * i + c] / 65535, 0) / 3 : 1)) });
+  });
+}
+function eyesOfUSDZ(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset), files = new Map();
+  for (let at = 0; view.getUint32(at, true) === 0x04034b50;) {
+    const size = view.getUint32(at + 18, true), name = view.getUint16(at + 26, true), start = at + 30 + name + view.getUint16(at + 28, true);
+    files.set(new TextDecoder().decode(bytes.subarray(at + 30, at + 30 + name)), bytes.slice(start, start + size));
+    at = start + size;
+  }
+  const { specsByPath: specs } = new USDCParser().parseData([...files.values()][0].buffer), paths = Object.keys(specs), value = path => specs[path]?.fields.default;
+  const mesh = paths.find(p => /eyes[^/]*\.points$/.test(p)).slice(0, -'.points'.length), faces = triples(value(mesh + '.faceVertexIndices')), uv = value(mesh + '.primvars:st')?.map((v, i) => (i % 2 ? 1 - v : v));
+  const target = path => { const { targetPaths, targetChildren, default: own } = specs[path].fields; return String([targetPaths?.explicitItems ?? targetPaths ?? targetChildren ?? own].flat()[0]); };
+  const bound = paths.filter(p => p.startsWith(mesh) && p.endsWith('.material:binding'));
+  return bound.flatMap(p => {
+    const material = target(p), picked = value(p.replace('material:binding', 'indices')), file = value(material + '/color.inputs:file');
+    const factor = [...value(material + '/color.inputs:scale') ?? value(material + '/preview.inputs:diffuseColor')].slice(0, 3);
+    return paintOf({ points: value(mesh + '.points'), faces: picked ? [...picked].map(t => faces[t]) : faces, uv, image: file && decodePNG(files.get(String(file))), tint: () => factor });
+  });
+}
+
+test('eyes keep their pupil, iris and white in the files, from the lightest level to the richest', async () => {
+  for (const level of ['crowd', 'live', 'film']) {
+    const human = assembleHuman(syntheticHuman(), { level, irisHex: '#4a7fc0' }), rig = rigFigure(human, { include: mesh => /eyes/.test(mesh.name) && mesh.visible, expressions: false });
+    for (const [format, eyes] of [['GLB', eyesOfGLB(await writeGLB(rig))], ['USDZ', eyesOfUSDZ(await writeUSDZ(rig))]]) {
+      // For a crowd the synthetic eye has few triangles: one ring holds pupil and iris.
+      const coarse = level === 'crowd', [pupil, iris, white] = [[0, .2], coarse ? [0, .2] : [.32, .44], [.62, .9]].map(([from, to]) => {
+        const own = eyes.filter(e => e.angle > from && e.angle < to);
+        assert.ok(own.length, level + ' ' + format + ' has triangles from ' + from);
+        return [0, 1, 2].map(c => own.reduce((sum, e) => sum + e.color[c], 0) / own.length);
+      });
+      const at = level + ' ' + format + ' ' + JSON.stringify([pupil, iris, white].map(c => c.map(v => Number(v.toFixed(3)))));
+      assert.ok(Math.max(...pupil) < (coarse ? .15 : .02), 'pupil, ' + at);
+      assert.ok(iris[2] > 1.5 * iris[0] && iris[2] > .05, 'iris, ' + at);
+      assert.ok(Math.min(...white) > .3, 'white, ' + at);
+    }
+    human.dispose();
+  }
 });
 
 test('a necklace gives way to a raised arm in the file too', async () => {

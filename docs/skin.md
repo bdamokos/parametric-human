@@ -1,6 +1,6 @@
 # Living skin
 
-From the level `live` upwards the skin folds with the expression, differs from region to region and changes colour with the blood in it. The shader and the film exporter read the same description, so a live figure and an offline render show the same person.
+From the `live` [level](levels.md) up the skin folds with the expression, differs from region to region and changes colour with the blood in it. The shader and the film exporter read the same description, so a live figure and an offline render show the same person.
 
 ## Traits of a person
 
@@ -23,11 +23,21 @@ const human = assembleHuman(base, {
 | `tan_lines` | 0–1 | 0 | Tan on the head, neck and arms, up to the edge of a T-shirt |
 | `acne`, `acne_scars`, `rosacea`, `eczema`, `psoriasis`, `vitiligo`, `age_spots`, `stretch_marks` | 0–1 | 0 | [Conditions](#marks-and-conditions), from mild to strong |
 | `marks` | list | none | [Marks](#marks-and-conditions) at places you choose |
-| `seed` | integer | from the person | Places the freckles, moles, veins, conditions and broad patches of uneven tone. By default it follows from family, variant, skin colour and identity, so a person keeps them |
+| `seed` | integer | from the person | Places the freckles, moles, veins, conditions and broad patches of uneven tone. By default it follows from what makes the person: family, variant, skin colour, `face`, the seed of `asymmetry`, and the morphs for figure, height, shoulders and a narrow face. Age, weight, muscle and presets move nothing. Set it to keep the marks while you edit the rest |
 
 `human.skin.traits` holds the completed traits.
 
-`skinHex` is the colour of the skin itself, as a colorimeter reads it. The fairest faces measure an L* of about 75, so lighter swatches come out at that lightness with some more blood and melanin. Colours up to an L* of 66 stay exactly as given.
+`skinHex` is the average colour of the face, forehead and cheek, without the light that the surface reflects. Measured faces lie close together: people of one lightness differ by about 2 in a* and b*. Many swatches lie outside, because a photograph was exposed for a pale face or graded towards orange. They move towards the nearest colour that people have:
+
+| `skinHex` | Drawn | Example |
+| --- | --- | --- |
+| L* from 18 to 62, a* and b* within 1 of the mean at that lightness | as given | `#5c3a2a` |
+| Lighter or darker | L* up to 69, down to 15 | `#f1cdb8` becomes `#c3a18d` |
+| Redder, yellower or greyer | within 3 of the mean | `#854f39` becomes `#805239` |
+
+The means follow published averages for African, Chinese, European, Korean, Kurdish and Thai faces. The upper end follows the lightest of 100 people in NIST's reference spectra. Averages for skin darker than an L* of 39 are missing, so there the hue of African skin continues and the colour fades towards black. 15 is the limit that this library sets.
+
+`human.skinHex` is the colour that is drawn, at every [level](levels.md).
 
 ## Folds
 
@@ -119,22 +129,24 @@ All of them add or remove melanin and blood. Inflamed skin is therefore red on f
 
 People sampled with [`appearanceOf`](anthropometry.md) carry veins, conditions, scars and birthmarks as often as surveys of their age, sex and skin tone find them, and the same person keeps the same marks. `src/population/marks.mjs` lists the rates with their sources. Bruises, scrapes, plasters and tan lines are left to recipes.
 
-## Levels
+## Quality
 
-| | `crowd` | `live` | `preview`, `still` | `film` |
+The [level](levels.md) of a figure decides the step of its skin: `plain` at `crowd`, `mapped` at `live`, and `layered` from `preview` up. `level: { name: 'live', skin: 'layered' }` gives a live figure pores.
+
+| | `plain` | `mapped` | `layered` | Film exporter |
 | --- | --- | --- | --- | --- |
 | Regional tone, palms, nails | – | yes | yes | yes |
 | Folds | – | 0.27 mm map | 0.14 mm map | 0.07 mm height map that moves the surface |
 | Freckles, moles, blood | – | one projection | two projections | painted into the colour map |
-| Pores and furrows | – | – | 0.05 mm, where a pixel covers less than 0.45 mm | [renderer's own](studio.md) |
+| Pores and furrows | – | – | 0.05 mm. They fade out as a pixel grows from 0.06 to 0.85 mm on the skin | [renderer's own](studio.md) |
 | Down | – | – | sheen | hairs |
 | Light in the skin | – | – | wrapped by region | path traced |
 | Veins, marks | large marks, in the vertex colours | 1.5 mm picture of the parts that have some | 0.8 mm | colour map, and a height map of 0.3 mm that moves the surface |
 
-LOD1 carries the regional tone and the large marks. `mesh.userData.film` on the LOD0 body provides `displacement`, `surface` and `strands` for the posed face. They are made when an exporter reads them.
+LOD1 carries the regional tone and the large marks. `mesh.userData.film` on the LOD0 body provides `displacement`, `surface` and `strands` for the posed face. They are made when an exporter reads them. [Files for other programs](exports.md) get a colour map with the tone, freckles, moles, veins, marks and blood painted in.
 
 ## Sources
 
-The layout of the folds follows Lemperle et al. (2001). Regional pores follow Flament et al. (2015), oil Youn et al. (2002) and down Otberg et al. (2004). Colour separation follows Tsumura et al. (2003), and light in the skin Penner (2011) and Jimenez et al. (2015). Full references are beside the values in [`src/skin/`](../src/skin).
+The layout of the folds follows Lemperle et al. (2001). Regional pores follow Flament et al. (2015), oil Youn et al. (2002) and down Otberg et al. (2004). The range of colours starts from Coetzee and Perrett (2014), Xiao et al. (2017), Jung et al. (2017) and Wang et al. (2015), and from spectra of 100 forearms by the National Institute of Standards and Technology (Cooksey et al. 2017, [doi:10.18434/M38597](https://doi.org/10.18434/M38597)), converted to CIELAB here in December 2026. Differences between forehead, cheek, hand and arm follow the first two. Colour separation follows Tsumura et al. (2003), and light in the skin Penner (2011) and Jimenez et al. (2015). Full references are beside the values in [`src/skin/`](../src/skin).
 
 `node --test tests/skin.test.mjs` checks traits, pigments and blood. With `HUMAN_BASES=build` it also checks folds, palms, nails and film data on a real figure.
