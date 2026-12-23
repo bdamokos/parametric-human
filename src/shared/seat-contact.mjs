@@ -65,7 +65,7 @@ function regions(skeleton, level = 0) {
 }
 
 function sort(skeleton, meshes, cut) {
-  const { bones } = skeleton, result = { body: [], seat: [], patches: new Map(), sleeves: { l: [], r: [] } };
+  const { bones } = skeleton, result = { body: [], seat: [], patches: new Map(), edges: new Map(), sleeves: { l: [], r: [] } };
   const label = bones.map(({ name }) => lapBone.test(name) ? 'lap' : /^hand_[lr]$/.test(name) ? name.at(-1)
     : digitBone.test(name) ? name.replace(/_(half|pad)_/, '_') : null);
   const arm = bones.map(b => armBone.test(b.name));
@@ -110,6 +110,15 @@ function sort(skeleton, meshes, cut) {
     for (const [key, ids] of own) {
       if (!result.patches.has(key)) result.patches.set(key, []);
       result.patches.get(key).push(skinner(mesh, ids));
+      // Its edges too, on to the next segment. Those of a coarse hand are long
+      // enough to cut through the edge of a fold.
+      const mine = new Set(ids), ends = [];
+      for (let i = 0; i < corners.length; i++) {
+        const a = corners[i], b = corners[i % 3 === 2 ? i - 2 : i + 1];
+        if (mine.has(a) && kind.get(b) && kind.get(b) !== 'lap') ends.push(a, b);
+      }
+      if (!result.edges.has(key)) result.edges.set(key, []);
+      result.edges.get(key).push(skinner(mesh, ends));
     }
     // Loose cloth hangs past the edge of a seat, so the legs inside bear
     // the weight. Trousers follow them all the way round.
@@ -263,7 +272,7 @@ export function clothedBody(skeleton, level) {
           }
         }
       }
-      return point => {
+      return Object.assign(point => {
         const u = point.dot(x) - cx, v = point.dot(y) - cy;
         const faces = grid.get(cell(u) + 64 * cell(v));
         if (!faces) return Infinity;
@@ -274,7 +283,7 @@ export function clothedBody(skeleton, level) {
           if (b >= 0 && c >= 0 && b + c <= 1) height = Math.max(height, a.h + b * dh + c * eh);
         }
         return point.dot(normal) - cz - height;
-      };
+      }, { level });
     },
     // How far points have to go one way to leave the cloth they are in.
     leave(from, way) {
@@ -378,11 +387,15 @@ export function armOutline(skeleton, side) {
 }
 
 export function patchGap(skeleton, key, surface) {
-  const p = new Vector3();
+  const p = new Vector3(), q = new Vector3();
   let gap = Infinity;
   for (const part of regions(skeleton).patches.get(key) ?? []) {
     const points = part.pose();
     for (let i = 0; i < points.length; i += 3) gap = Math.min(gap, surface(p.fromArray(points, i)));
+  }
+  if (surface.level) for (const part of regions(skeleton, surface.level).edges.get(key) ?? []) {
+    const points = part.pose();
+    for (let i = 0; i < points.length; i += 6) gap = Math.min(gap, surface(p.fromArray(points, i).lerp(q.fromArray(points, i + 3), .5)));
   }
   return gap;
 }

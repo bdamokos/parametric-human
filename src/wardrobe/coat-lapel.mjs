@@ -346,18 +346,21 @@ export function dart({ grid, main, level }, surface, s, back) {
 // under the collar of the coat keeps its own.
 function lined({ geometry: { index, attributes: { position, color } }, neck, recipe }, { at, belt, sx, sy, start, gorge, opening, peak }) {
   const dye = shade(new Color(linen(recipe, peak)), .82), p = new Vector3(), beneath = new Uint8Array(position.count);
-  const beside = Float32Array.from(beneath, (_, i) => {
+  // How far from the seam of the neck the collar surely covers the coat.
+  const covers = .03;
+  const beyond = Float32Array.from(beneath, (_, i) => {
     p.fromBufferAttribute(position, i);
     const t = ((p.y - belt) / sy - start) / (gorge - start), x = p.x - neck.x, z = p.z - neck.z;
     if (t < 0) return Infinity;
     const seam = at(Math.atan2(x, z), 0, 0), out = Math.hypot(x, z) - Math.hypot(seam.x - neck.x, seam.z - neck.z);
+    const down = Math.hypot(max(0, out), max(0, seam.y - p.y));
     if (z > 0 && Math.abs(p.x) < sx * opening(min(1, t)) - .010) beneath[i] = 2;
-    else if (p.y > seam.y - .06 && out < .028) beneath[i] = 1;
-    return out;
+    else if (down < covers) beneath[i] = 1;
+    return down;
   });
   for (let k = 0; k < index.count; k += 3) {
     const face = [0, 1, 2].map(c => index.getX(k + c));
-    if (face.some(i => beneath[i] < 2 && beside[i] > .032)) for (const i of face) if (beneath[i] === 1) beneath[i] = 0;
+    if (face.some(i => beneath[i] < 2 && beyond[i] >= covers)) for (const i of face) if (beneath[i] === 1) beneath[i] = 0;
   }
   beneath.forEach((on, i) => { if (on) color.setXYZ(i, dye.r, dye.g, dye.b); });
 }
