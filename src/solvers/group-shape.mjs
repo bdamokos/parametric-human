@@ -28,8 +28,10 @@ export function outOf({ from, to, wide = 0, x, z, radius, size, yaw = 0 }, p, ro
   if (from) {
     const dx = to.x - from.x, dz = to.z - from.z, l = hypot(dx, dz), ux = dx / l, uz = dz / l, along = clamp((p.x - from.x) * ux + (p.z - from.z) * uz, 0, l);
     const ax = p.x - from.x - along * ux, az = p.z - from.z - along * uz, d = hypot(ax, az), need = room + wide / 2;
-    // Behind a wall there is nobody, so its far side counts as deep inside.
-    return d >= need ? null : d > 1e-6 ? [ax / d * (need - d), az / d * (need - d)] : [-uz * need, ux * need];
+    // Whoever would be behind a wall comes back to its front.
+    const front = ax * uz - az * ux, past = along > 0 && along < l;
+    if (!wide && past && front < 0) return [uz * (need - front), -ux * (need - front)];
+    return d >= need ? null : d > 1e-6 ? [ax / d * (need - d), az / d * (need - d)] : [uz * need, -ux * need];
   }
   const c = cos(yaw), s = sin(yaw), lx = (p.x - x) * c + (p.z - z) * s, lz = (p.z - z) * c - (p.x - x) * s;
   if (radius !== undefined) {

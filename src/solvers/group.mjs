@@ -43,7 +43,7 @@ export function planGroup(plan) {
   const bell = () => (random() + random() + random() - 1.5) / 1.5;
   const members = people.map((person, i) => {
     const { outline } = person, { front, behind } = depth(outline);
-    return { i, person, half: (outline.rides ? 1 : .92) * halfWidth(outline), front, behind, eyes: .935 * outline.head.high, loose: 1 + .28 * bell(), wide: 1 + .5 * bell(), off: 25 * DEG * bell(), slow: .5 + .5 * random(), wheels: !!outline.rides };
+    return { i, person, half: (outline.rides ? 1 : .92) * halfWidth(outline), front, behind, eyes: .935 * outline.head.high, loose: 1 + .28 * min(1, 4 / people.length) * bell(), wide: 1 + .5 * bell(), off: 25 * DEG * bell(), slow: .5 + .5 * random(), wheels: !!outline.rides };
   });
   // Some groups stand closer than others.
   const close = 1 + .22 * bell();
@@ -300,11 +300,14 @@ export function planGroup(plan) {
     const side = Math.sign(wrap(atan2(to.x - m.x, to.z - m.z) - out)) || 1, { walks, free, moves } = track;
     let gone = null;
     // Where shoulders are close they step straight back before they turn.
-    for (const [far, turn] of m.wheels ? [[0, 0]] : [[.16, 38], [.32, 38], [.32, 0], [.5, 0]]) {
+    // With a wall behind them they go through the middle, once the others have
+    // opened the ring for them.
+    const ways = m.wheels ? [[0, 0]] : [[.16, 38], [.32, 38], [.32, 0], [.5, 0]];
+    for (const [far, turn, through] of [...ways, ...m.gate ? [[0, 0, true]] : []]) {
       const back = onRing(centre, hypot(m.x - centre.x, m.z - centre.z) + far, out);
       Object.assign(track, { walks: walks.slice(), free, moves: moves.slice(), placed: new Map() });
-      const stepped = m.wheels ? null : go(track, at - 2.6, { targetPos: back, targetYaw: m.yaw - side * turn * DEG, speed: .8 }, { why: 'leave', latest: at });
-      gone = go(track, max(at, stepped ?? 0), { targetPos: to, waypoints: around(back, to, centre, rim(rest, m), true) }, { why: 'leave', latest: at + 8 });
+      const stepped = m.wheels || through ? null : go(track, at - 2.6, { targetPos: back, targetYaw: m.yaw - side * turn * DEG, speed: .8 }, { why: 'leave', latest: at });
+      gone = go(track, max(at, stepped ?? 0), { targetPos: to, waypoints: through ? [onRing(centre, .1, m.gate.angle), onRing(centre, rim(rest, m), m.gate.angle), ...around(onRing(centre, rim(rest, m), m.gate.angle), to, centre, rim(rest, m), true)] : around(back, to, centre, rim(rest, m), true) }, { why: 'leave', latest: at + 8 });
       if (gone !== null) break;
     }
     if (gone === null) {
@@ -312,11 +315,12 @@ export function planGroup(plan) {
       Object.assign(track, { walks, free, moves, placed: new Map() });
       delete track.left;
       if (tries < 4) {
-        const wider = rest.map(o => {
-          const angle = atan2(o.x - centre.x, o.z - centre.z), way = Math.sign(wrap(angle - out)), near = hypot(o.x - m.x, o.z - m.z) < 1.1 && !o.wheels;
-          return { ...onRing(centre, hypot(o.x - centre.x, o.z - centre.z), angle + (near ? .14 * way : 0)), yaw: o.yaw };
-        });
-        shift(rest, wider, at, m, 'leave');
+        // At a table the way is round it, so those next to them give way.
+        if (!fixed) m.gate = gate(rest, m, to, .1 + .1 * tries);
+        shift(rest, m.gate?.places ?? rest.map(o => {
+          const angle = atan2(o.x - centre.x, o.z - centre.z), off = wrap(angle - out);
+          return { ...onRing(centre, hypot(o.x - centre.x, o.z - centre.z), angle + (abs(off) < 2 && !o.wheels ? .16 * Math.sign(off) : 0)), yaw: o.yaw };
+        }), at, m, 'leave');
         later({ at: max(...rest.map(o => tracks[o.i].free), at) + 3, m, tries: tries + 1 });
       } else late.push({ person: m.i, at, why: 'leave' });
       return;
@@ -331,6 +335,24 @@ export function planGroup(plan) {
     shift(rest, found.places, start + 1.8 + random(), m, 'close');
     centre = found.middle;
     middles.push({ at: start + 2, ...centre });
+  }
+
+  // Where the others open the ring most easily for somebody who goes through
+  // the middle: who steps aside how far, and which way leads out.
+  function gate(rest, m, to, air) {
+    const angles = rest.map(o => atan2(o.x - centre.x, o.z - centre.z)).sort((a, b) => a - b), aim = atan2(to.x - centre.x, to.z - centre.z);
+    return angles.map((a, k) => {
+      const angle = wrap(a + ((angles[(k + 1) % angles.length] - a + 4 * PI) % (2 * PI) || 2 * PI) / 2);
+      let cost = .2 * abs(wrap(angle - aim)) + (obstacles.some(thing => outOf(thing, onRing(centre, rim(rest, m), angle), m.half + .1)) ? 20 : 0);
+      const places = rest.map(o => {
+        // Aside from the way to the middle, or from the way out of it.
+        const { x, z, yaw } = o, dx = x - centre.x, dz = z - centre.z, along = dx * sin(angle) + dz * cos(angle) < 0 ? atan2(centre.x - m.x, centre.z - m.z) : angle, aside = dx * cos(along) - dz * sin(along);
+        const go = max(0, m.half + o.half + air - abs(aside)) * (Math.sign(aside) || 1), at = { x: x + go * cos(along), z: z - go * sin(along), yaw };
+        cost += abs(go) * (o.wheels ? 4 : 1) + (go && obstacles.some(thing => outOf(thing, at, o.behind)) ? 5 : 0);
+        return at;
+      });
+      return { angle, cost, places };
+    }).sort((a, b) => a.cost - b.cost)[0];
   }
 
   function pass(list, { person, from, to }, at) {
@@ -355,9 +377,20 @@ export function planGroup(plan) {
     const one = atan2(a.x - c.x, a.z - c.z), two = atan2(b.x - c.x, b.z - c.z), way = wrap(two - one) || .01;
     const ways = [way, way - Math.sign(way) * 2 * PI].map(turn => {
       const lead = min(.45 * abs(turn), Math.acos(clamp(r / hypot(a.x - c.x, a.z - c.z), -1, 1))), tail = min(.45 * abs(turn), Math.acos(clamp(r / hypot(b.x - c.x, b.z - c.z), -1, 1))), first = one + Math.sign(turn) * lead, last = one + turn - Math.sign(turn) * tail, count = max(1, Math.round(abs(last - first) / .6)), points = [];
-      for (let k = 0; k <= count; k++) points.push(onRing(c, r, first + (last - first) * k / count));
-      const blocked = points.some(p => [...obstacles].some(o => outOf(o, p, .35)));
-      return { points, cost: abs(turn) + (blocked ? 10 : 0) };
+      let cost = abs(turn);
+      for (let k = 0; k <= count; k++) {
+        const p = onRing(c, r, first + (last - first) * k / count);
+        // Along a wall rather than into it, where that leaves room enough.
+        for (const o of obstacles) {
+          const out = outOf(o, p, .35);
+          if (!out) continue;
+          cost += 4 * hypot(...out);
+          p.x += out[0];
+          p.z += out[1];
+        }
+        points.push(p);
+      }
+      return { points, cost };
     }).sort((p, q) => p.cost - q.cost);
     return [...ways[0].points, ...end];
   }
