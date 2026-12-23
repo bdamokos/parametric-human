@@ -104,7 +104,7 @@ export function nailEdges(body) {
 export function seatNails(mesh, nails) {
   if (!nails) return;
   const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, points = fittedPositions(mesh), full = mesh.geometry.userData.fullPosition;
-  const moved = new Set(), p = new Vector3(), q = new Vector3();
+  const moved = new Set(), p = new Vector3(), q = new Vector3(), base = mesh.geometry.userData.sourceVertexCount ?? position.count;
   const place = i => [0, 1, 2].map(k => Math.round(1e6 * points[3 * i + k])).join();
   for (const { bed, unit, toHand, back } of nails) {
     const { centre, end, root, rim, wide, over } = shape(bed), outside = outline(bed), own = bed.joint.hinge.index, near = new Map();
@@ -117,11 +117,15 @@ export function seatNails(mesh, nails) {
       if (out < 5 && z > over(max(-1, min(1, (x - centre) / wide(y))), y) - 4) near.set(i, { x, y, z, out, dx: 0, dy: 0 });
     }
     // Lay the vertices nearest to the outline on it, so that the lip ends in
-    // one clean line. Vertices along a seam of the texture move together.
+    // one clean line. Vertices along a seam of the texture move together. Those
+    // of the base go by their own place, so that they lie the same at every level.
     const snap = new Set();
+    for (const [i, { out }] of near) if (i < base && abs(out) < .3) snap.add(place(i));
     for (let k = 0; k < index.count; k += 3) for (let j = 0; j < 3; j++) {
       const a = index.getX(k + j), b = index.getX(k + (j + 1) % 3), s = near.get(a), t = near.get(b);
-      if (s && t && s.out * t.out < 0) snap.add(place(abs(s.out) < abs(t.out) ? a : b));
+      if (!s || !t || s.out * t.out >= 0 || snap.has(place(a)) || snap.has(place(b))) continue;
+      const [first, other] = abs(s.out) < abs(t.out) ? [a, b] : [b, a], added = first >= base ? first : other;
+      if (added >= base) snap.add(place(added));
     }
     // The fold beside the plate ends before the free edge, where the skin dives under it.
     const lip = y => {
