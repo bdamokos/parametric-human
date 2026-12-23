@@ -114,7 +114,7 @@ function heldArm(joints, side, vary, share) {
   add('wrist_', { flex: drift(4, 1.4, .2, 2), abduct: drift(5, .8, .2, 2) });
 }
 
-export function createIdleLife({ seed = 0, standing, legLength = .82, legs = standing?.legs ?? legLength, restlessness = 1.8, habit = standing?.habit ?? 0, unsteadiness = 1, fastest = Infinity, lean: asked, way, seekable = false } = {}) {
+export function createIdleLife({ seed = 0, standing, legLength = .82, legs = standing?.legs ?? legLength, restlessness = standing ? 1.2 : 1.8, habit = standing?.habit ?? 0, unsteadiness = 1, fastest = Infinity, lean: asked, way, seekable = false } = {}) {
   const length = typeof legs === 'object' ? legs.thigh + legs.shank : legs;
   if (finite(length) <= 0) throw RangeError('Expected positive leg length in metres');
   if (!(finite(unsteadiness) >= 0)) throw RangeError('Expected unsteadiness of 0 or more');
@@ -199,15 +199,15 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
         // The hips lead. The one over the free leg drops and comes forward.
         // The spine curves back the other way, so the head stays over the
         // feet and the shoulders slope against the hips.
-        const list = -5.5 * weight - free * 40 * hips.x, round = 2.6 * weight + free * 2 * hips.turn;
+        const deep = standing ? 1.3 : 1, list = -5.5 * deep * weight - free * 40 * hips.x, round = 2.6 * weight + free * 2 * hips.turn;
         hipped = { lean: free * (.3 * vary(93, .05, .8) + .5 * moving), side: list, twist: round + own * (standing?.hips ?? 0) };
         const earlier = k => stanceAt(t - k * LATE).load;
         const after = free * earlier(1), push = free * stride * (load - 2 * earlier(1) + earlier(2)) / (LATE * LATE * 9.81);
         const chestLags = CHEST * (load - earlier(1)), headLags = HEAD * (load - earlier(2)), way = free * stride / length;
         const aside = way * (chestLags - headLags) / SIDE;
         trunk.side = .4 * weight + aside;
-        trunk.bend = -9 * weight - (way * chestLags + .0015 * aside) / BEND;
-        trunk.shrug = -4 * after;
+        trunk.bend = -9 * deep * weight - (way * chestLags + .0015 * aside) / BEND;
+        trunk.shrug = -4 * deep * after;
         trunk.twist = -1.6 * after + own * (standing?.chest ?? 0);
         if (!given.armShare) pose.armOffset = looseArms(vary, free, push, breath, own, standing?.arms);
       } else trunk.side = -38 * stride * weight;

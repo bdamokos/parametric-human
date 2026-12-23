@@ -62,7 +62,7 @@ export function planStance(skeleton, { seed = 0, habit, ground, mark, leftFoot, 
   const vary = (channel, mean, spread, low, high) => clamp(mean + spread * sampleMotorNoise(0, { seed: 'stand ' + seed, channel }).value, low, high);
   let side = habit ? Math.sign(habit) : vary(0, 0, 1, -1, 1) < 0 ? -1 : 1;
   const width = scale * vary(1, .17, .035, .125, .26), open = vary(2, 13, 9, 2, 36), ahead = scale * vary(3, .045, .04, -.04, .13);
-  const free = clamp(.62 * open + vary(4, 1.5, 6, -6, 16), 0, 34), held = clamp(open - .62 * open, 0, 16);
+  const free = clamp(.7 * open + vary(4, 2, 7, -6, 20), 0, 36), held = .3 * open;
   // The leg that carries stands under the body, the other one where it likes.
   const foot = (sign, carries) => ({ x: (sign * width - sign * gap) / 2, z: carries ? -.3 * ahead : .7 * ahead, turn: sign * (carries ? held : free) });
   const own = { left: foot(1, side > 0), right: foot(-1, side < 0) };
@@ -73,7 +73,7 @@ export function planStance(skeleton, { seed = 0, habit, ground, mark, leftFoot, 
   const arm = channel => ({ raise: vary(channel, 0, 5, -12, 12), abduct: vary(channel + 1, -3, 1.5, -7, 0), twist: vary(channel + 2, 4, 7, -8, 18),
     elbow: vary(channel + 3, 7, 8, -4, 30), wrist: vary(channel + 4, 3, 6, -8, 16) });
   const hips = clamp(.35 * Math.atan2(feet.right.z - feet.left.z, width) * 57.29577951308232 + vary(5, 0, 2, -4, 4), -11, 11);
-  return { legs, habit: habit ?? side * vary(6, .7, .25, .2, 1), feet, hips, chest: -.5 * hips + vary(7, 0, 2, -4, 4), spine: vary(8, 1, 1.6, -2, 5),
+  return { legs, habit: habit ?? side * vary(6, .3, .2, 0, .8), feet, hips, chest: -.5 * hips + vary(7, 0, 2, -4, 4), spine: vary(8, 1, 1.6, -2, 5),
     arms: { left: arm(20), right: arm(30) }, head: { yaw: vary(9, 0, 6, -13, 13), pitch: vary(10, 1, 3, -5, 8), tilt: vary(11, 0, 2.6, -6, 6) } };
 }
 
