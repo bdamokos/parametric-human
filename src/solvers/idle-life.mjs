@@ -110,7 +110,7 @@ export function createIdleLife({ seed = 0, legLength = .82, legs = legLength, re
   }
 
   function sample(t, state = {}) {
-    const { pose: base = {}, face = {}, stance = true, mixer, layers } = state;
+    const { pose: base = {}, face = {}, stance = true, apart = 0, mixer, layers } = state;
     const mask = state.owned && channelMask(state.owned);
     const owned = (name, at = t) => Math.max(mask?.(name) ?? 0, mixer?.owned(name, at) ?? 0);
     const gain = motion(finite(t), 'glance'), still = motion(t, 'stance'), view = attention.sample(t);
@@ -138,7 +138,7 @@ export function createIdleLife({ seed = 0, legLength = .82, legs = legLength, re
       const { load, moving } = sampleStance(t, { seed, restlessness, habit }), drift = samplePosturalSway(t, { seed, fastest });
       const weight = free * load;
       lean.x = stride * weight + free * (drift.x - .9 * hips.x);
-      lean.z = free * (drift.z - .9 * hips.z - .006 * moving);
+      lean.z = free * (drift.z - .9 * hips.z - .006 * moving) + .4 * apart * weight;
       if (free && typeof legs === 'object') {
         // The hips lead. The one over the free leg drops and comes forward.
         // The spine curves back the other way, so the head stays over the
@@ -153,7 +153,7 @@ export function createIdleLife({ seed = 0, legLength = .82, legs = legLength, re
         trunk.twist = -1.6 * after;
         if (!base.armShare) pose.armOffset = looseArms(vary, free, push, breath);
       } else trunk.side = -38 * stride * weight;
-      const { y, joints: limbs } = solveStanding(legs, { ...lean, pelvis: hipped, ease: (.0008 + .003 * moving) * free * free });
+      const { y, joints: limbs } = solveStanding(legs, { ...lean, pelvis: hipped, ease: (.0008 + .003 * moving) * free * free, apart: free * apart });
       if (free) {
         stand = { y, joints: { ...limbs, ...hipped && { pelvis: hipped } } };
         shift = (lean.x < 0 ? -1 : 1) * Math.sqrt(lean.x * lean.x + lean.z * lean.z);

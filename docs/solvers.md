@@ -64,6 +64,7 @@ function walk(seconds) {
 - Every step has [its own length, width, timing and arm swing](life.md#natural-variability), as in healthy walking. `seed` picks the variation, `variability` scales it, and `variability: 0` gives even steps.
 - `startPos`, `waypoints` and `targetPos` use floor coordinates `{ x, z }`. Set `startYaw` and `targetYaw` in radians. A change of facing at the same position produces a pivot.
 - `stepWidth` separates the walking tracks. `stanceWidth` sets the standing width and, when explicitly supplied, the default walking width. Distances are in metres.
+- `short` lets the last foot stop that far behind the other one, as most people stand. The plan returns `apart`, how far the left foot is ahead. Pass it on to `createIdleLife(…).sample(t, { apart })`, so that the feet stay there.
 - The initial weight shift takes 0.72 s for walking or 0.58 s for adjustments and turns. Set `apaDuration` to tune it or `enableApa: false` to omit it. Set `headLead: false` or `armSwing: { right: false }` to leave those local rotations to another animation.
 
 `route.duration` runs to the moment the body has settled, about 1.4 s after the last footfall.

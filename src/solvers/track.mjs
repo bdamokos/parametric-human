@@ -2,6 +2,7 @@
 // question about a moment is answered from the plans, in any order.
 import { sampleWalk } from './footstep-pose.mjs';
 import { buildPlan } from './footstep-plan.mjs';
+import { sampleMotorNoise } from './motor-variability.mjs';
 import { outlineGap, placeOutline } from './outline.mjs';
 import { planRide } from './seated-route.mjs';
 import { handsOf, waitAt } from './waiting.mjs';
@@ -18,8 +19,10 @@ export function planOnward(track, start, options) {
   const { person, walks } = track, { plan } = walks.at(-1), { feet } = plan;
   if (person.outline.rides) return { start, plan: planRide({ startPos: plan.targetPos, startYaw: plan.targetYaw, speed: person.speed, ...options }) };
   return { start, plan: buildPlan({ legLength: person.legLength, walker: person.walker, speed: person.speed, seed: (person.seed ?? 0) + walks.length,
-    startYaw: plan.targetYaw, leftFoot: feet.left, rightFoot: feet.right, stanceWidth: person.stanceWidth, stepWidth: person.stepWidth, ...burden(person), ...options }) };
+    startYaw: plan.targetYaw, leftFoot: feet.left, rightFoot: feet.right, stanceWidth: person.stanceWidth, stepWidth: person.stepWidth, ...!person.outline.grips && !person.support && { short: shortOf((person.seed ?? 0) + 7 * walks.length) }, ...burden(person), ...options }) };
 }
+// People rarely stop with their feet level: one stays up to 9 cm behind.
+const shortOf = seed => Math.max(-.03, Math.min(.04 + .035 * sampleMotorNoise(0, { seed, channel: 73 }).value, .09));
 
 // Hands that push, pull or lean on a stick don't swing, and the feet stay behind the wheels.
 export function burden({ outline, maxStep, support, hand = support?.hand }, load) {

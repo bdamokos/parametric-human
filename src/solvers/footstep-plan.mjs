@@ -319,7 +319,7 @@ export function buildPlan({
   leftFoot, rightFoot, weightBias = 0, waypoints = [], armSwing = true,
   stanceWidth = clamp(.25 * legLength, .18, .24), enableApa = true, apaDuration,
   headLead = true, speed, stepWidth, walker: abilities,
-  variability = 1, seed = 0, ground: surface, soles, load: burden,
+  variability = 1, seed = 0, ground: surface, soles, load: burden, short = 0,
 }) {
   if (!(legLength > 0 && Number.isFinite(legLength)) || !Number.isFinite(startYaw)
     || !(Math.abs(weightBias) <= 1) || !(stanceWidth >= .15 && stanceWidth <= legLength * .55))
@@ -388,7 +388,7 @@ export function buildPlan({
       knot: { center: midpoint(to.position, support.position), yaw, twist: -sign(side) * roll, swing: 1 + (vary?.swing ?? 0) } });
     side = other(side);
   };
-  let track = 0, survey = null;
+  let track = 0, survey = null, apart = 0;
   const footAt = (s, which, aside = 0) => {
     const u = s >= distance ? 1 : s / distance, angle = path.heading(u), at = s >= distance ? goal : path.at(u);
     const toes = angle - (s >= distance ? 0 : sign(which) * 4 * degree);
@@ -476,13 +476,19 @@ export function buildPlan({
       }
       const amplitude = micro ? 0 : clamp(lengths[i] / preferred)
         * clamp(Math.cos(delta(angle - tangent)));
+      // The foot that closes may stop a little behind the other one.
+      const gap = last && short && Math.abs(delta(finish - angle)) < 1e-7 ? new Vector3(-Math.sin(angle), 0, Math.cos(angle)).multiplyScalar(short / 2) : null;
+      if (gap) {
+        apart = sign(side) * short;
+        center.add(gap);
+      }
       place(plant(center, angle, side, radius), micro ? 'adjust' : 'walk', lengths[i], amplitude, vary[i]);
       if (hold) steps.at(-1).foothold = true;
       // The rhythm comes from the even walk, so a longer step is a faster one
       // and the timing keeps its own measured variation.
       if (extra[i]) steps.at(-1).even = even[i];
       if (last) {
-        place(plant(goal, angle, side), 'close');
+        place(plant(gap ? goal.clone().sub(gap) : goal, angle, side), 'close');
         pivot(goal, finish);
       }
     }
@@ -581,5 +587,5 @@ export function buildPlan({
   const beat = steps.reduce((sum, s) => sum + s.duration, 0) / Math.max(1, steps.length);
   return { kind, apa, cruise, beat, headLead, walker, ground, soles, gait, arrival, uneven,
     startFoot: steps[0]?.side ?? null, legLength, preferred, speed, stanceWidth, stepWidth, weightBias,
-    armSwing, distance, steps, knots, duration: arrival?.end ?? time, targetPos: goal, targetYaw: finish, feet };
+    armSwing, distance, steps, knots, duration: arrival?.end ?? time, targetPos: goal, targetYaw: finish, feet, apart };
 }

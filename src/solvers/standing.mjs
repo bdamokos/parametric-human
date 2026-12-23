@@ -16,12 +16,13 @@ function tilt([x, y, z], { lean = 0, twist = 0, side = 0 }) {
 
 // `legs` comes from measureLegs, or is a bare length: then the knees stay
 // straight and the pelvis level. `ease` is how far, in metres, the pelvis
-// stays below the height that would lock a knee.
-export function solveStanding(legs, { x = 0, z = 0, pelvis = {}, ease = 0 } = {}) {
+// stays below the height that would lock a knee. `apart` is how far the left
+// foot stands ahead of the right one.
+export function solveStanding(legs, { x = 0, z = 0, pelvis = {}, ease = 0, apart = 0 } = {}) {
   const measured = typeof legs === 'object';
   const parts = [['l', 1], ['r', -1]].map(([name, sign]) => {
     const { thigh, shank } = measured ? legs : { thigh: straight.thigh * legs, shank: straight.shank * legs };
-    let dx = x, dy = 0, dz = z;
+    let dx = x, dy = 0, dz = z - sign * apart / 2;
     if (measured) {
       const hip = legs.hips[name], moved = tilt(hip, pelvis);
       dx += moved[0] - hip[0];
