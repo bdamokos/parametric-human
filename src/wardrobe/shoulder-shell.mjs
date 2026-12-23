@@ -230,14 +230,15 @@ export function shoulderShell({ points, index, skin, hold, collar, lift, worn, h
       body.skin(frames, body.normals, out, true);
       for (let q = 0; q < out.length; q += 3) { const l = 1 / (hypot(out[q], out[q + 1], out[q + 2]) || 1); out[q] *= l; out[q + 1] *= l; out[q + 2] *= l; }
     }
+    // How far the armpit has come up.
+    const climb = () => crest.length && crest.reduce((sum, n) => sum + now[3 * n + 1] - points[3 * n + 1], 0) / crest.length;
     function step(k) {
       const falling = k >= raise, passes = falling ? 3 : 4;
       if (!falling) {
         before.set(home);
         pose((k + 1) / raise);
         for (let i = 0; i < count; i++) now[i] += home[i] - before[i];
-        let rise = 0;
-        for (const n of crest) rise += (now[3 * n + 1] - points[3 * n + 1]) / crest.length;
+        const rise = climb();
         for (const n of panel) now[3 * n + 1] += .59 * max(0, points[3 * n + 1] + lift[n] * rise - now[3 * n + 1]);
         face(now, index, normal);
       }
@@ -289,8 +290,11 @@ export function shoulderShell({ points, index, skin, hold, collar, lift, worn, h
       }
     }
     // The seam under the arm takes most of the pull. Share it with the cloth
-    // round it, which also rounds off its corners.
+    // round it, which also rounds off its corners. Across the chest the armpit
+    // stays low and its folds lie close together: leave those.
     function even(passes) {
+      const open = smoothstep(climb(), .03, .06);
+      if (!open) return;
       const tense = new Float64Array(size), mean = new Float64Array(count);
       for (let e = 0; e < edges; e++) {
         const a = ends[2 * e], b = ends[2 * e + 1], long = sqrt(((now[b] - now[a]) ** 2 + (now[b + 1] - now[a + 1]) ** 2 + (now[b + 2] - now[a + 2]) ** 2) / limits[9 * e + 1]);
@@ -301,7 +305,7 @@ export function shoulderShell({ points, index, skin, hold, collar, lift, worn, h
       for (let pass = 0; pass < passes; pass++) {
         mean.fill(0);
         for (let n = 0; n < size; n++) if (tense[n]) for (const m of beside[n]) for (let a = 0; a < 3; a++) mean[3 * n + a] += now[3 * m + a] / beside[n].length;
-        for (let n = 0; n < size; n++) if (tense[n] && free[n]) for (let a = 0; a < 3; a++) now[3 * n + a] += .5 * tense[n] * (1 - hold[n]) * (mean[3 * n + a] - now[3 * n + a]);
+        for (let n = 0; n < size; n++) if (tense[n] && free[n]) for (let a = 0; a < 3; a++) now[3 * n + a] += .5 * open * tense[n] * (1 - hold[n]) * (mean[3 * n + a] - now[3 * n + a]);
       }
       clear(true, false);
     }
