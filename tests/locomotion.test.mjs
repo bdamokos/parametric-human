@@ -146,6 +146,23 @@ test('short opening and gathering steps accept weight without locking the leadin
   human.dispose();
 });
 
+test('no knee snaps in small steps, first steps and turns', () => {
+  const human = assembleHuman(syntheticHuman()), at = name => human.bones[name].getWorldPosition(new Vector3());
+  for (const [name, options] of Object.entries({ aside: { targetPos: { x: .3, z: 0 } }, back: { targetPos: { x: 0, z: -.4 }, targetYaw: 0 }, forward: { targetPos: { x: 0, z: 2.5 } } })) {
+    const route = planFootsteps({ skeleton: human.skeleton, ...options }), past = [];
+    for (let i = 0; i <= route.duration * 60; i++) {
+      evaluateLocomotionPose(human.skeleton, route, i / 60);
+      const now = ['calf_l', 'calf_r'].map(at);
+      if (past.length === 2) now.forEach((p, k) => {
+        const jolt = p.clone().add(past[0][k]).addScaledVector(past[1][k], -2).length();
+        assert.ok(jolt < .025, `${name}: a knee snaps by ${jolt} m at ${i / 60}`);
+      });
+      past.push(now);
+      if (past.length > 2) past.shift();
+    }
+  }
+});
+
 test('a stop brakes early, closes in without halting and does not jolt the hips', () => {
   const human = assembleHuman(base);
   const { skeleton } = human;

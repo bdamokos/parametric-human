@@ -362,14 +362,24 @@ function landingOffset(rig, plan, landing) {
 }
 const landingDrop = (rig, landing) => landing?.roll ? contact(rig, landing).drop ?? 0 : 0;
 
+// How far a body that hardly walks has to sink for a small step on the level,
+// so that neither leg is stretched as the foot lands.
+function stoop(rig, plan, step) {
+  if (!step || step.ledge) return 0;
+  const sample = contact(rig, step);
+  if (sample.stoop !== undefined) return sample.stoop;
+  const { feet, center } = frameAt(rig, plan, step.land);
+  return sample.stoop = Math.max(0, tall(rig, center) - Math.min(...sides.map(side => heightAt(rig[side], feet[side], center, 6))));
+}
+const tall = (rig, center) => center.y + (rig.left.height + rig.right.height) / 2 + rig.legLength * .995;
+
 // Height the two knees ask for at one moment. Also carries the hips over the
 // feet, by the correction of the last landing and the next one.
 function wantedHeight(rig, plan, frame) {
   const { p, feet, center } = frame;
-  const L = rig.legLength;
-  const rest = center.y + (rig.left.height + rig.right.height) / 2 + L * .995;
-  if (!p.step) return rest;
-  const { t, gait, drive } = p;
+  if (!p.step) return tall(rig, center);
+  const { t, gait, drive } = p, walks = smooth(drive / .6);
+  const rest = tall(rig, center) - (walks < 1 ? Math.max(stoop(rig, plan, p.step) * smooth((t - .05) / .75), stoop(rig, plan, p.prev) * (1 - smooth((t + .1) / .7))) : 0);
   const stance = p.step.side === 'left' ? 'right' : 'left';
   const shift = blend(landingOffset(rig, plan, p.prev), landingOffset(rig, plan, p.step),
     smooth((t - gait.transfer) / (1 - 2 * gait.transfer)));
@@ -384,7 +394,7 @@ function wantedHeight(rig, plan, frame) {
     const share = smooth((transfer + gait.transfer) / (2 * gait.transfer));
     height = blend(height, other, t <= gait.transfer ? 1 - share : share);
   }
-  return blend(rest, height, smooth(drive / .6));
+  return blend(rest, height, walks);
 }
 
 // The body is heavy: it takes a mean over a few hundredths of a second and not
@@ -420,15 +430,15 @@ function balance(rig, plan, frame) {
 
 // Match the knee to the actual reach at each end of swing. Starting
 // from a nominal toe-off angle would snap a flexed leg straight.
-function flexAt(rig, plan, step, event) {
-  const sample = contact(rig, step);
-  if (sample[event] !== undefined) return sample[event];
+function flexAt(rig, plan, step, event, before = 0) {
+  const sample = contact(rig, step), key = event + before;
+  if (sample[key] !== undefined) return sample[key];
   const { side } = step;
-  const { feet, center } = balance(rig, plan, frameAt(rig, plan, step[event]));
+  const { feet, center } = balance(rig, plan, frameAt(rig, plan, step[event] - before));
   const { hip, ankle } = feet[side], { a, b } = rig[side];
   const d2 = hip.add(center).distanceToSquared(ankle);
-  sample[event] = Math.acos(clamp((d2 - a * a - b * b) / (2 * a * b), -1, 1)) / degree;
-  return sample[event];
+  sample[key] = Math.acos(clamp((d2 - a * a - b * b) / (2 * a * b), -1, 1)) / degree;
+  return sample[key];
 }
 
 function body(rig, plan, frame) {
@@ -440,7 +450,10 @@ function body(rig, plan, frame) {
       // A knee swings high after a push from behind, not out of a short step.
       const pushed = p.step.kind === 'walk' && p.prev?.roll ? clamp(1.1 * p.prev.push / p.prev.gait.toeOff) : 0;
       const peak = p.gait.swing * blend(.71, 1, pushed);
-      const angle = t < BENT ? hermite(t / BENT, flexAt(rig, plan, p.step, 'lift'), peak, 45, 0)
+      // Without that push the knee goes on as it moved on the ground.
+      const lift = flexAt(rig, plan, p.step, 'lift'), length = BENT * (p.step.land - p.step.lift);
+      const gives = blend(clamp((lift - flexAt(rig, plan, p.step, 'lift', .01)) / .01 * length, -10, 45), 45, smooth(pushed));
+      const angle = t < BENT ? hermite(t / BENT, lift, peak, gives, 0)
         : hermite((t - BENT) / (1 - BENT), peak, flexAt(rig, plan, p.step, 'land'), 0, 30);
       const extra = center.y - heightAt(leg, foot, center, angle);
       const width = .011 * smooth(t / .2) * smooth((1 - t) / .19);

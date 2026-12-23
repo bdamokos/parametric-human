@@ -418,9 +418,9 @@ export function evaluateHandrail(skeleton, plan, seconds) {
   const lifted = Math.min(u, 1 - u), risen = smooth((lifted - .06) / .3);
   // The fingers loosen before the hand moves and close as the weight comes on
   // it, after they have touched.
-  const next = holds[i + 1], loosen = (at, over) => smooth((time - at) / over + .5), tighten = smooth((time - now.from + .1) / .4);
-  const open = Math.max(now.line ? LOOSE : 0, i ? GIVE * loosen(before.until, .3) * (1 - tighten) : 1 - smooth((time - now.from + .15) / .55),
-    next ? GIVE * loosen(next.from - next.move, .3) : loosen(now.until - .05, .5));
+  const loosen = (at, over) => smooth((time - at) / over + .5);
+  const slack = j => j ? GIVE * loosen(holds[j - 1].until, .3) * (1 - smooth((time - holds[j].from + .1) / .4)) : 1 - smooth((time - holds[0].from + .15) / .55);
+  const open = Math.max(now.line ? LOOSE : 0, slack(i), before ? slack(i - 1) : 0, holds[i + 1] ? slack(i + 1) : loosen(now.until - .05, .5));
   const mix = (a, b) => a + (b - a) * smooth(u);
   const way = now.way ? now.way(clamp(time, now.from, now.until)) : before ? { slant: mix(before.slant, now.slant), roll: mix(before.roll, now.roll), wing: mix(before.wing, now.wing) } : now;
   const target = grip(plan, s, from, way);
