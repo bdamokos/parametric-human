@@ -432,15 +432,12 @@ function card(cards, curve, rest, steps, lane, half, lift, drift, edge, roll = 0
     };
   });
   // Combed hair lies in one smooth surface, and light reaches its roots. Cards
-  // that differ in tone, or start dark, would show in it as patches.
+  // that differ much in tone, or start very dark, would show in it as patches.
   let mean = 0;
   for (let c = start; c < colors.length; c++) mean += colors[c] / (colors.length - start);
-  // Its hairs start one after another over the first quarter of the bundle, so
+  for (let c = start; c < colors.length; c++) colors[c] = lerp(colors[c], mean, .42) * lerp(1, 1.35 / mean, .8);
+  // The hairs of a card start one after another over the first quarter of the bundle, so
   // that no card begins in a blunt end. Along a parting they start together.
-  for (let c = start; c < colors.length; c++) {
-    const along = 2 * Math.floor(c / 3) + 1, t = lerp(edge ? .1 : .02, 1, uv[along]);
-    colors[c] = lerp(colors[c], mean, .6) * lerp(1, 1.35 / mean, .8) * (1 + (edge ? 0 : .5) * (1 - smoothstep(t, 0, .16)));
-  }
   for (let c = 2 * start / 3 + 1; c < uv.length; c += 2) uv[c] = lerp(edge ? .1 : .02, 1, uv[c]);
 }
 

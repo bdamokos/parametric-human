@@ -307,7 +307,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
         // roots, and take on the tone of those.
         let mean = 0;
         for (let c = start; c < colors.length; c++) mean += colors[c] / (colors.length - start);
-        for (let c = start; c < colors.length; c++) colors[c] = lerp(colors[c], mean, .6) * lerp(1, 1 / mean, .8);
+        for (let c = start; c < colors.length; c++) colors[c] *= lerp(1, 1 / mean, .8);
       }
     }
     // The two sides meet flat at the parting, with roots that cross it, and
