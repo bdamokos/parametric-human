@@ -139,9 +139,11 @@ const pigment = `
   blood += (marks.w - 0.5) * skinLook.w;
   skinPatch = marks.z + marks.w - 1.0;
   if (skinAge.x * vSkinBack.w > 0.01) {
-    // Flat brown spots of 3 to 10 mm that the sun leaves.
-    float spot = skinTile(skinMarks, skinSides(5.0 * ${f(MARKS)}, skinSeed.zxy)).x, from = 0.72 - 0.48 * skinAge.x * vSkinBack.w;
-    melanin += 0.36 * smoothstep(0.0, 0.1, skinAge.x * vSkinBack.w) * smoothstep(from, from + 0.12, spot + 0.10 * (marks.z - 0.5));
+    // Flat brown spots of 3 to 10 mm that the sun leaves. Each has its own depth
+    // and an edge that frays.
+    vec4 old = skinTile(skinMarks, skinSides(5.0 * ${f(MARKS)}, skinSeed.zxy));
+    float from = 0.70 - 0.50 * skinAge.x * vSkinBack.w, spot = old.x + 0.34 * (old.z - 0.5) + 0.10 * (marks.z - 0.5);
+    melanin += (0.24 + 0.36 * marks.w) * smoothstep(0.0, 0.1, skinAge.x * vSkinBack.w) * smoothstep(from, from + 0.34, spot);
   }
   if (skinAge.y * vSkinBack.z > 0.01) blood += 0.16 * skinAge.y * vSkinBack.z * skinHand(vSkinBack.xy).y;
   diffuseColor.rgb *= exp(-melanin * ${v3(MELANIN)} - blood * ${v3(BLOOD)});
