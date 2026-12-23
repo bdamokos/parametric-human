@@ -216,21 +216,30 @@ Beards, glasses and bags are as common as people were counted with them:
 
 Beards turn grey about eight years before the hair on the head, and brows twelve years after it. Brows get thinner from 45 on, in women more than in men. These are our estimates.
 
-Faces differ from person to person and do not depend on colouring or population. `face` in a recipe holds up to 21 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. The traits:
+Faces differ from person to person and do not depend on colouring or population. `face` in a recipe holds up to 50 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. The traits:
 
 | Part | Traits |
 | --- | --- |
 | Nose | `nose_width`, `nose_length`, `nose_bridge`, `nose_projection`, `nose_tilt`, `nose_side` |
-| Jaw and chin | `jaw_width`, `chin_width`, `chin_height`, `chin_projection`, `chin_side` |
+| Kind of nose | `nose_tip` narrow or round, `nose_wings`, `nostrils`, `nose_hump`, `nose_root` low or high between the eyes, `nose_breadth` of the bridge |
+| Jaw and chin | `jaw_width`, `jaw_angle`, `chin_width`, `chin_height`, `chin_projection`, `chin_side` |
+| Weight | `chin_fat` under the chin, `jowls` along the jaw, `cheek_fold` over the corner of the mouth |
 | Cheeks | `cheekbones`, `cheeks` |
-| Mouth | `lips`, `mouth_width`, `mouth_tilt` |
-| Brow and eyes | `brow_ridge`, `brow_height`, `brow_tilt`, `eye_distance`, `eye_tilt` |
+| Mouth | `lips`, `mouth_width`, `mouth_tilt`, `mouth_corners`, `mouth_projection` |
+| Kind of lips | `lip_balance` thin or full upper lip, `lip_bow` flat or peaked, `lip_seam` straight or curved |
+| Brow and eyes | `brow_ridge`, `brow_height`, `brow_tilt`, `eye_distance`, `eye_tilt`, `eye_opening`, `eye_width`, `eye_depth` |
+| Lids | `lid_crease`, `lid_hood` over the lid, `inner_fold` over the inner corner |
+| Hair of the brows | `brow_thickness`, `brow_arch`, `brow_gap` |
+| Ears | `ear_size`, `ear_angle` close to the head or standing out, `ear_lobe` |
+| Forehead | `forehead_slope`, `forehead_width` |
 
 ```js
 assembleHuman(base, { face: { nose_length: .6, jaw_width: -.4, lips: .3 } });
 ```
 
 Brows, lashes, lids and eyewear follow the face, and the row of teeth is as wide as the mouth. The range is set by eye, up to 9 mm at the chin and 2 to 6 mm elsewhere.
+
+`appearanceOf` also gives everyone a slight expression at rest: the corners of the mouth a little up or down, brows raised or drawn together, lids wide or narrowed, lips pressed or pushed out. These are weights of up to .26 in `morphs`, and a played expression goes on top of them.
 
 ### Uneven sides
 

@@ -165,7 +165,7 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
   if (age > 60 && things() < .25 * between(age, 60, 85)) accessories.push('hearing_aid');
 
   const { morphs, face } = faceOf(sex, age, features, dimensions?.bmi), uneven = asymmetryOf(sex, age, features);
-  const kind = kindOf(sex, age, kinds, { bmi: dimensions?.bmi, tone, coiled });
+  const kind = kindOf(sex, age, kinds, dimensions?.bmi);
   if (features() < PARTED_RIGHT) hair.mirror = true;
   // Beards turn grey before the hair on the head and brows after it. Brows are
   // darker than fair hair, and get thinner with age, more so in women.

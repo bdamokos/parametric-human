@@ -66,7 +66,7 @@ const KIND_MEAN = {
   female: { lid_crease: .3, brow_thickness: -.4, brow_arch: .3, nose_hump: -.15, forehead_slope: -.35, jaw_angle: -.3, ear_size: -.25, lip_bow: .1 },
   male: { lid_crease: .15, lid_hood: .15, brow_thickness: .35, brow_arch: -.35, nose_hump: .2, forehead_slope: .35, jaw_angle: .3, ear_size: .2, ear_angle: .1 },
 };
-const KIND_SPREAD = .62;
+const KIND_SPREAD = .62, FOLDED = .16;
 // Expressions a face has at rest, and how strong they get: the two ends of the
 // mouth, of the brows, of the lids and of the lips.
 const REST = [
@@ -76,20 +76,17 @@ const REST = [
   [['expr_lip_pucker'], ['expr_lip_press'], .16],
 ];
 
-export function kindOf(sex, age, random, { bmi = 25, tone = 2, coiled = false } = {}) {
+export function kindOf(sex, age, random, bmi = 25) {
   const normal = normalOf(random), names = [...KINDS, ...Object.values(KIND).flatMap(Object.keys)], old = between(age, 40, 85), heavy = (bmi - 25) / 10;
   const sum = Object.fromEntries(names.map(name => [name, 0])), known = { ...sum };
   for (const traits of Object.values(KIND)) {
     const factor = normal();
     for (const [name, r] of Object.entries(traits)) [sum[name], known[name]] = [sum[name] + r * factor, known[name] + r * r];
   }
-  // A fold over the inner corner of the eye is common in some parts of the world
-  // and rare in others, and so are a low root and wide wings of the nose. Any
-  // colouring can come with any of them.
-  const folded = random() < (coiled ? .12 : [.08, .3, .3, .2, .12][tone - 1]);
+  // Some have a fold over the inner corner of the eye, often with a plain lid and a low root of the nose.
+  const folded = random() < FOLDED;
   const mean = { ...KIND_MEAN[sex], inner_fold: folded ? .9 : -.35, cheek_fold: .3 * heavy, ear_lobe: .5 * old, chin_fat: 1.1 * heavy + .25 * old - .15, jowls: .7 * heavy + .5 * old - .1 };
   if (folded) for (const [name, by] of [['lid_crease', -.5], ['lid_hood', .35], ['nose_root', -.45]]) mean[name] = (mean[name] ?? 0) + by;
-  if (coiled) for (const [name, by] of [['nose_root', -.45], ['nose_wings', .5], ['nostrils', .3], ['nose_breadth', .3], ['mouth_projection', .45]]) mean[name] = (mean[name] ?? 0) + by;
   const face = {}, morphs = {};
   for (const name of [...new Set(names), 'chin_fat', 'jowls']) {
     const own = Math.sqrt(1 - (known[name] ?? 0)) * normal();

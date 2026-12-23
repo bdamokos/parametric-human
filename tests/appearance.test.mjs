@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { assembleHuman } from 'parametric-human';
+import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { samplePeople } from 'parametric-human/population';
 import { appearanceOf } from 'parametric-human/population/bodies';
@@ -32,6 +32,22 @@ test('nobody in a small group is dressed like another', () => {
     const group = samplePeople({ count: 12, seed, sex }).map(person => appearanceOf(person, { seed }));
     assert.equal(new Set(group.map(look => look.wardrobe.map(id).join())).size, 12, sex + ', seed ' + seed);
   }
+});
+
+test('traits of a face vary on their own, and no two people share a face or a look at rest', () => {
+  const looks = samplePeople({ count: 400, seed: 3, age: [20, 80] }).map(person => appearanceOf(person)), names = contract.face.traits;
+  const columns = names.map(name => {
+    const values = looks.map(({ face }) => face[name] ?? 0), mean = values.reduce((a, b) => a + b) / values.length, spread = Math.sqrt(values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / values.length);
+    assert.ok(spread > .25, name + ' hardly differs: ' + spread);
+    assert.ok(values.filter(v => Math.abs(v) > .98).length < 40, name + ' piles up at its ends');
+    return values.map(v => (v - mean) / spread);
+  });
+  columns.forEach((a, i) => columns.slice(0, i).forEach((b, k) => {
+    const r = a.reduce((sum, v, j) => sum + v * b[j], 0) / a.length;
+    assert.ok(Math.abs(r) < .7, names[i] + ' goes with ' + names[k] + ': ' + r);
+  }));
+  const moods = looks.map(({ morphs }) => JSON.stringify(Object.entries(morphs).filter(([name]) => name.startsWith('expr_'))));
+  assert.ok(new Set(moods).size > 390, 'the same expression at rest');
 });
 
 const luminance = color => [1, 3, 5].reduce((sum, i) => sum + parseInt(color.slice(i, i + 2), 16), 0);
