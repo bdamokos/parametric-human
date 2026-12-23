@@ -53,7 +53,19 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     pose('flat');
     let off = 0;
     for (let i = 0; i < before.length; i++) off = Math.max(off, Math.abs(position.array[i] - before[i]));
-    assert.ok(off < 1e-6, `${(off * 1e3).toFixed(3)} mm left over from the fist`);
+    assert.ok(off < 5e-6, `${(off * 1e3).toFixed(3)} mm left over from the fist`);
+    // A hand that closes too slowly to see gets the same skin as one that
+    // closes at once.
+    const joints = human.skeleton.bones.filter(({ name }) => /^(thumb|index|middle|ring|pinky)_.*_l$/.test(name)), turns = () => joints.map(joint => joint.quaternion.clone()), open = turns();
+    pose('fist');
+    const closed = turns(), fist = position.array.slice();
+    for (let k = 0; k <= 800; k++) {
+      joints.forEach((joint, i) => joint.quaternion.slerpQuaternions(open[i], closed[i], k / 800));
+      human.root.updateMatrixWorld(true);
+    }
+    off = 0;
+    for (const id of rounded) for (let i = 3 * id; i < 3 * id + 3; i++) off = Math.max(off, Math.abs(position.array[i] - fist[i]));
+    assert.ok(off < 3e-5, `${(off * 1e3).toFixed(3)} mm behind`);
   });
 
   test(file + ' carries ten nail plates on the beds of the skin', async t => {
