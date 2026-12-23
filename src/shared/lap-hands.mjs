@@ -73,7 +73,7 @@ export function reach(chain, target, palm, release) {
 // the way changes smoothly with the pose, where the first free stop would jump,
 // and it ends where going on would only push the arm in elsewhere. A hand that
 // has `settled`, from 0 to 1, goes on whatever else stays in.
-const counts = depth => MathUtils.smoothstep(depth, 0, .007), parts = 8;
+const counts = depth => MathUtils.smoothstep(depth, .0005, .0075), parts = 8;
 function wayOut(stops, depthAt, gain, settled = 0) {
   const depths = [];
   for (const stop of stops) if (depths.push(depthAt(stop)) && depths.at(-1) <= .001) break;
