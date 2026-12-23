@@ -101,7 +101,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
   // dark ones more plainly than white ones.
   const roots = cover => Object.assign(d => {
     const lost = lostAt(d, thinning, male, hairline), share = cover(d);
-    return lost > .02 ? min(share, 1) * (1 - lost) ** 1.4 * .9 * (1 - .6 * grey * smoothstep(lost, .02, .4)) : share;
+    return (lost > .02 ? min(share, 1) : share) * (1 - lost) ** (.5 + .9 * smoothstep(lost, .3, .8)) * (1 - .6 * grey * smoothstep(lost, .02, .4));
   }, cover);
   return { apply, roots, white: new Vector3(...white), root: '#' + root.getHexString() };
 }
