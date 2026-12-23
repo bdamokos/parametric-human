@@ -87,7 +87,8 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     faces.forEach((recipe, i) => {
       const [first, ...others] = glasses.map((_, k) => glasses[(i + k) % 4]), human = assembleHuman(base, { ...recipe, accessories: [first] });
       carries(human, first, recipe);
-      lips(human, recipe);
+      // With every trait at an end, less than a sixth of a pixel in a portrait 760 pixels high.
+      lips(human, recipe, { sliver: people.includes(recipe) ? 0 : .05 });
       lids(human, recipe);
       human.dispose();
       for (const id of sweep ? others : []) {
