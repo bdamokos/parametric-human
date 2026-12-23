@@ -3,6 +3,7 @@ import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { evaluateLocomotionPose, measureLegLength, planFootsteps } from 'parametric-human/solvers';
+import { sampleHips } from '../src/solvers/footstep-pose.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const base = syntheticHuman();
@@ -239,4 +240,24 @@ test('a very slow first step cannot start before the weight shift or overshoot t
     }
   }
   human.dispose();
+});
+
+// Fault: a load the hands push is ignored, applies to the whole walk, or bends it off its mark.
+test('a load slows and shortens the walk only where it is, and its hips can be read without posing', () => {
+  const { skeleton, bones } = assembleHuman(base), options = { skeleton, targetPos, variability: 0 };
+  const free = planFootsteps(options), heavy = s => s > 3 && s < 6 ? { pace: .7, maxStep: .5, both: .06, ahead: .05, turn: .3 } : {};
+  const loaded = planFootsteps({ ...options, load: heavy });
+  let walked = 0;
+  const steps = loaded.steps.map(step => ({ ...step, at: walked += step.advance }));
+  const inside = steps.filter(s => s.at > 3.7 && s.at < 5.8), before = steps.filter(s => s.at > 1 && s.at < 2.5);
+  assert.ok(inside.length > 2 && before.length > 1);
+  for (const s of inside) assert.ok(s.advance <= .5 + 1e-6 && s.advance / s.duration < .75 * free.speed, 'step at ' + s.at);
+  for (const s of before) assert.ok(s.advance > .55, 'free step at ' + s.at);
+  assert.ok(loaded.duration > free.duration + .5 && Math.abs(walked - 8) < .05);
+  for (const t of [.2, 2.1, 4.4, loaded.duration]) {
+    const hips = sampleHips(skeleton, loaded, t);
+    evaluateLocomotionPose(skeleton, loaded, t);
+    assert.ok(hips.position.distanceTo(at(bones.pelvis)) < .001, 'hips at ' + t);
+  }
+  for (const wrong of [{ pace: 0 }, { maxStep: .1 }, { both: .5 }, { ahead: 1 }]) assert.throws(() => planFootsteps({ ...options, load: () => wrong }), RangeError);
 });

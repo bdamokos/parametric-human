@@ -209,5 +209,3 @@ export function groundFeet(rig, plan, frame) {
   // Between two samples a leg may still come up short by a hair.
   frame.center.y -= Math.max(0, excess(rig, frame, 1));
 }
-
-export const swingOf = (rig, step) => rig.contacts.get(step)?.over;
