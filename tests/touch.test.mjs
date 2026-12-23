@@ -105,13 +105,14 @@ for (const [family, recipe, touches] of folder ? [
   human.setPose(pose);
   const before = state();
   for (const [name, asked] of Object.entries(touches)) {
-    const plan = touch.plan(asked, { pose }), track = plan.tracks.at(-1), hold = track.contact + .1;
+    // `out` is the way into the air, for the check alone.
+    const list = [asked].flat(), outs = list.map(({ out }) => out), plan = touch.plan(list.map(({ out, ...one }) => one), { pose }), track = plan.tracks.at(-1), hold = track.contact + .1;
     assert.ok(plan.tracks.every(one => one.reached), name + ' is out of reach');
     same(state(), before, name + ': planning moves the figure');
     human.setPose(plan.pose(hold));
     const there = state();
-    for (const { name: hand, touch: { out } } of plan.tracks) {
-      const { sink, gap, into } = drawn(human, hand.at(-1), out);
+    for (const [i, { name: hand }] of plan.tracks.entries()) {
+      const { sink, gap, into } = drawn(human, hand.at(-1), outs[i]);
       t.diagnostic(`${name} ${hand}: sinks ${(sink * 1e3).toFixed(1)} mm into ${into}, nearest ${(gap * 1e3).toFixed(1)} mm`);
       assert.ok(sink < .002, `${name}: ${hand} sinks in by ${sink} m`);
       assert.ok(gap < .002, `${name}: ${hand} hovers ${gap} m away`);
@@ -128,7 +129,7 @@ for (const [family, recipe, touches] of folder ? [
     assert.ok(from.p.distanceTo(to.p) < .008, `${name}: the hand jumps ${from.p.distanceTo(to.p)} m at ${from.time} s`);
     for (const time of [track.contact - .15, track.release + .15]) {
       human.setPose(plan.pose(time));
-      const { sink } = drawn(human, 'r', track.touch.out);
+      const { sink } = drawn(human, 'r', outs.at(-1));
       assert.ok(sink < .008, `${name}: cuts in by ${sink} m at ${time} s`);
     }
     human.setPose(plan.pose(hold, { ...pose, morphs: { jaw_open: .6 } }));
@@ -156,6 +157,7 @@ test('every place finds skin on a real body', { skip: !folder }, async t => {
   const plan = touch.plan([{ place: 'cheek', hold: .8 }, { place: 'sternum', using: 'palm', start: 1.9 }]), at = t => { human.setPose(plan.pose(t)); return human.bones.hand_r.getWorldPosition(new Vector3()); };
   assert.ok(at(1.899).distanceTo(at(1.901)) < .004, 'the hand jumps where one touch takes over from another');
   assert.equal(createTouch(human), touch);
+  assert.throws(() => touch.plan({ place: 'chin', holds: 2 }), /holds.*hold/);
   // A touch without a pose of its own goes on top of the one on show.
   human.setPose({ joints: { head: { yaw: 40 } } });
   const ahead = () => human.bones.head.getWorldDirection(new Vector3()), turned = ahead(), grips = JSON.stringify(TOUCH_GRIPS);

@@ -48,6 +48,14 @@ function meetHand(entry, nod, side, w = 1) {
   return { ...entry, gaze: { ...aim, headOffset: add(aim.headOffset) } };
 }
 
+// What a touch and its course may ask for.
+const FIELDS = ['hand', 'place', 'using', 'offset', 'along', 'palm', 'turn', 'press', 'nod'];
+const TIMES = ['path', 'cycles', 'period', 'loop', 'start', 'reach', 'hold', 'leave'];
+function onlyKnown(options, names) {
+  const name = Object.keys(options).find(name => !names.includes(name));
+  if (name) throw new RangeError(`Unknown option ${name}. Expected one of ${names.join(', ')}`);
+}
+
 const made = new WeakMap();
 export function createTouch(figure) {
   // One solver per figure, however many parts of a scene ask for it.
@@ -457,10 +465,12 @@ export function createTouch(figure) {
     return moved;
   };
 
-  function read({ hand = 'right', place, using = 'fingers', offset, ...options }) {
+  function read(touch) {
+    onlyKnown(touch, FIELDS);
+    const { hand = 'right', place, using = 'fingers', offset, ...options } = touch;
     const side = sideOf(hand), { along, give } = PLACES[typeof place === 'string' && place.replace(/_[lr]$/, '')] ?? {};
     const grip = { ...(typeof using === 'string' ? GRIPS[using] : using), ...(along && { along }), ...(give && { give }), ...options };
-    if (!grip.patch) throw new RangeError('Unknown way to touch ' + using);
+    if (!grip.patch) throw new RangeError(`Unknown way to touch ${using}. Expected one of ${Object.keys(GRIPS).join(', ')}`);
     return { side, grip, target: anchor(place, side), offset, nod: options.nod === undefined ? nods[typeof place === 'string' && place.replace(/_[lr]$/, '')] : options.nod };
   }
 
@@ -533,7 +543,9 @@ export function createTouch(figure) {
   }
 
   // One touch held still.
-  const hold = (touch, { pose = bare(), rounds } = {}) => dents.without(() => {
+  const hold = (touch, options = {}) => dents.without(() => {
+    onlyKnown(options, ['pose', 'rounds']);
+    const { pose = bare(), rounds } = options;
     const solved = solve(read(touch), pose, { rounds });
     solved.spec.dent = [{ parts: solved.dent, share: 1 }];
     return solved;
@@ -542,9 +554,12 @@ export function createTouch(figure) {
   // Touches in time. Each one: { hand, place, using, start, reach, hold, leave,
   // path, cycles, period }. `pose` is the pose underneath, or a function of time.
   const plan = (touches, options) => dents.without(() => course(touches, options));
-  function course(touches, { pose = bare(), rounds } = {}) {
+  function course(touches, options = {}) {
+    onlyKnown(options, ['pose', 'rounds']);
+    const { pose = bare(), rounds } = options;
     const under = typeof pose === 'function' ? pose : () => pose, tracks = [];
     const asked = [touches].flat().map(touch => {
+      onlyKnown(touch, [...FIELDS, ...TIMES]);
       const { path, start, reach, hold, leave: away, cycles, period, loop, ...what } = touch;
       return { ...read(what), touch, path, loop, time: timing({ path, start, reach, hold, leave: away, cycles, period, loop }) };
     });

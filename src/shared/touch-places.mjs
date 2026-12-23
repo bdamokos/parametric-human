@@ -78,7 +78,7 @@ export const PLACE_NAMES = Object.keys(PLACES);
 // lets a hand in.
 export function readPlace(name, side) {
   const [, base, own] = /^(.*?)(?:_([lr]))?$/.exec(name), place = PLACES[base];
-  if (!place || own && !place.sided) throw new RangeError('Unknown place on the body ' + name);
+  if (!place || own && !place.sided) throw new RangeError(`Unknown place on the body ${name}. Expected one of ${PLACE_NAMES.join(', ')}, a part of a digit, or a point`);
   const s = place.sided ? own ?? (place.other ? side === 'l' ? 'r' : 'l' : side) : null;
   return { ...place, name: s ? base + '_' + s : base, side: s, bone: place.limb ? place.bone + '_' + s : place.bone };
 }
