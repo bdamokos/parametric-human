@@ -3,7 +3,7 @@
 import { Matrix4, Quaternion, Vector3, MathUtils } from 'three';
 
 import { HANDSHAPES, known, makeRoom, preparedHandshape } from '../shared/hand-library.mjs';
-import { DIGITS, anglesOf, handModel, syncHelpers } from '../shared/hand-model.mjs';
+import { DIGITS, anglesOf, handModel, pointDigits } from '../shared/hand-model.mjs';
 import { fitDigits, handSkin, relax, restingHand } from '../shared/hand-contact.mjs';
 import { shoulderGirdle, stretchFor } from '../shared/shoulder-girdle.mjs';
 import { preparedWrap } from './handshapes.mjs';
@@ -187,6 +187,11 @@ function setup(r, goals, spine, spineWeight = 1) {
     layer.last = joint.quaternion.clone();
   }
   r.chest.updateWorldMatrix(false, true);
+  // The torso has brought the shoulders closer. They stretch for what is left.
+  for (const g of goals) {
+    girdleFor(g, q(), 0);
+    g.origin = g.shoulder.clone();
+  }
 }
 
 // Collarbone and blade follow the arm by the rhythm shared with every other
@@ -532,7 +537,12 @@ const presets = { flat_palm: HANDSHAPES.flat, open_support: HANDSHAPES.open };
 
 function poseDigits(arm, grasp) {
   const { model } = arm, { type, strength } = grasp;
-  if (type === 'opposed') return hold(arm, grasp) ?? followDirections(arm, grasp);
+  if (type === 'opposed') {
+    const held = hold(arm, grasp);
+    if (held !== null) return held;
+    pointDigits(model, arm, grasp.directions, strength);
+    return driven(model);
+  }
   let values;
   if (type === 'pinch') values = pinch(model);
   else if (type === 'cylinder') {
@@ -580,7 +590,7 @@ function hold(arm, grasp) {
   if (!fits) settled.set(grip, fits = new Map());
   let fit = fits.get(model);
   if (fit?.scale !== scale) {
-    followDirections(arm, { ...grasp, strength: 1 });
+    pointDigits(model, arm, grasp.directions);
     const across = cross(dir, normal), { palmAxisX, palmAxisY, palmAxisZ } = grip.frame, outside = partDistance(grip.solids);
     const axes = [0, 1, 2].map(i => across.clone().multiplyScalar(palmAxisX[i]).addScaledVector(normal, -palmAxisY[i]).addScaledVector(dir, palmAxisZ[i]));
     const distance = (P, at) => {
@@ -594,53 +604,6 @@ function hold(arm, grasp) {
   }
   model.apply(fit.values.map((value, i) => MathUtils.lerp(model.rest[i], value, strength)));
   return driven(model);
-}
-
-// Point every phalanx along a direction in palm coordinates. Each segment
-// carries its axial roll on from the one before it. The thumb turns about its
-// own axis until it bends in the plane of the directions.
-function followDirections({ model, dir, normal }, { directions, strength }) {
-  const across = cross(dir, normal), names = ['thumb', 'index', 'middle', 'ring', 'pinky'];
-  for (const [i, name] of names.entries()) {
-    const chain = model.digits[name];
-    if (!chain) continue;
-    let parent = q();
-    const links = chain.filter(h => !h.name.endsWith('_metacarpal'));
-    const wanted = links.map((_, j) => {
-      const [x, y, z] = directions[3 * i + j];
-      return across.clone().multiplyScalar(x).addScaledVector(normal, -y).addScaledVector(dir, z).normalize();
-    });
-    for (const hinge of chain) {
-      const j = links.indexOf(hinge), local = hinge.rest.clone();
-      const inHand = parent.clone().multiply(hinge.rest);
-      if (j >= 0) {
-        inHand.premultiply(turnTo(Y.clone().applyQuaternion(inHand), wanted[j], normal));
-        if (name === 'thumb' && !j) {
-          const axis = cross(wanted[0], wanted[1]);
-          if (axis.length() < .05) axis.crossVectors(wanted[1], wanted[2]);
-          if (axis.length() > .05) {
-            const own = X.clone().applyQuaternion(inHand), angle = Math.atan2(cross(own, axis).dot(wanted[0]), own.dot(axis));
-            const eased = Math.abs(angle) > Math.PI / 2 ? angle - Math.sign(angle) * Math.PI : angle;
-            const { low, high, sense } = model.find['thumb.roll'];
-            inHand.premultiply(turn(wanted[0], sense * clamp(sense * eased, low, high)));
-          }
-        }
-        local.copy(parent).invert().multiply(inHand);
-      }
-      hinge.bone.quaternion.copy(hinge.rest).slerp(local, strength);
-      parent = inHand;
-    }
-  }
-  syncHelpers(model.hinges);
-  return driven(model);
-}
-
-// The shortest turn, except that a finger curls through the palm side when it
-// points nearly backwards.
-function turnTo(from, to, palm) {
-  if (from.dot(to) > -.98) return q().setFromUnitVectors(from, to);
-  const side = project(palm, from).normalize();
-  return q().setFromUnitVectors(side, to).multiply(q().setFromUnitVectors(from, side));
 }
 
 export function solveFingerGrasp(skeleton, side, grasp = 'relaxed') {

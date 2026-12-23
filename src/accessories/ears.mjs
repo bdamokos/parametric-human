@@ -19,28 +19,38 @@ const along = (origin, ...steps) => {
 const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 
 function measureEar(surfaces, side) {
-  const faces = [], ray = new Ray(), hit = point(0, 0, 0);
+  const faces = [], ray = new Ray(), hit = point(0, 0, 0), columns = new Map(), column = (y, z) => Math.floor(y / 2) * 4096 + Math.floor(z / 2);
   for (const { vertices, index } of surfaces) {
     const placed = vertices.map(p => point(side * p.x, p.y, p.z));
     for (let k = 0; k < index.length; k += 3) {
       const face = [placed[index[k]], placed[index[k + 1]], placed[index[k + 2]]];
-      if (face.some(p => p.lengthSq() < 75 * 75)) faces.push(face);
+      if (!face.some(p => p.lengthSq() < 75 * 75)) continue;
+      const centre = point(0, 0, 0).add(face[0]).add(face[1]).add(face[2]).divideScalar(3);
+      const entry = { face, centre, reach: Math.sqrt(Math.max(...face.map(p => p.distanceToSquared(centre)))) + 1e-3 };
+      faces.push(entry);
+      // Most rays run level from the side. Each meets the faces of one column.
+      const [y0, y1, z0, z1] = [[1, Math.min], [1, Math.max], [2, Math.min], [2, Math.max]].map(([axis, most]) => most(...face.map(p => p.getComponent(axis))));
+      for (let y = Math.floor(y0 / 2) * 2; y <= y1; y += 2) for (let z = Math.floor(z0 / 2) * 2; z <= z1; z += 2) {
+        const key = column(y, z);
+        if (!columns.has(key)) columns.set(key, []);
+        columns.get(key).push(entry);
+      }
     }
   }
   // Distances to the skin along a ray, nearest first.
-  function cast(origin, direction, limit = Infinity) {
+  function cast(origin, direction, limit = Infinity, among = faces) {
     ray.origin.copy(origin);
     ray.direction.copy(direction);
     const distances = [];
-    for (const face of faces) {
-      if (ray.intersectTriangle(...face, false, hit)) distances.push(hit.distanceTo(origin));
+    for (const { face, centre, reach } of among) {
+      if (ray.distanceSqToPoint(centre) <= reach * reach && ray.intersectTriangle(...face, false, hit)) distances.push(hit.distanceTo(origin));
     }
     return distances.filter(d => d < limit).sort((a, b) => a - b);
   }
   const inwards = point(-1, 0, 0);
   // The outermost skin at a height and depth, or null beside the head.
   function outer(y, z) {
-    const [distance] = cast(point(40, y, z), inwards, 80);
+    const [distance] = cast(point(40, y, z), inwards, 80, columns.get(column(y, z)) ?? []);
     return distance === undefined ? null : 40 - distance;
   }
   // The free edge of the ear at a height. Coming from behind, the outermost
@@ -382,7 +392,7 @@ function earCuff({ ear, color = '#dcd8d1', finish }) {
   const out = point(0, 0, -1).addScaledVector(tangent, tangent.z).normalize(), face = out.clone().cross(tangent).normalize();
   if (face.x < 0) face.negate();
   const samples = [];
-  for (const [a, b, c] of ear.faces) for (const [p, q] of [[a, b], [b, c], [c, a]]) for (let k = 0; k < 6; k++) {
+  for (const { face: [a, b, c] } of ear.faces) for (const [p, q] of [[a, b], [b, c], [c, a]]) for (let k = 0; k < 6; k++) {
     const d = p.clone().lerp(q, k / 6).sub(rim);
     if (Math.abs(d.dot(tangent)) < width / 2 + .4) samples.push([d.dot(out), d.dot(face)]);
   }

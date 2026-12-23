@@ -28,7 +28,7 @@ const FINEST = .004, MASS = .5;
 const CLOSE = .001;
 
 // Where dimensions pull against each other, designers ask for these first.
-const FIRST = { stature: 2, sittingHeight: 2, eyeHeightSitting: 1.5, thumbTipReach: 2, poplitealHeight: 1.3, waistCircumference: 2, trochanterionHeight: .4 };
+const FIRST = { stature: 2, sittingHeight: 2, eyeHeightSitting: 1.5, thumbTipReach: 3.5, poplitealHeight: 1.3, bideltoidBreadth: 2, waistCircumference: 2, trochanterionHeight: .4 };
 // Flesh spreads on a seat and the skin of a figure does not, so one body can't
 // have both widths of a person. A posture picks the one that shows.
 const POSTURES = {
@@ -110,8 +110,9 @@ function solve(a, b) {
 // recipe, the figure's own dimensions, their difference from the person, and
 // the names of those further off than twice the survey's tolerance. `first`
 // names the dimensions a design depends on: the others give way to them.
-export function fitPerson(base, { age, dimensions }, { posture = 'any', first = [], recipe: look = {}, steps = 4 } = {}) {
+export function fitPerson(base, { age, dimensions, child }, { posture = 'any', first = [], recipe: look = {}, steps = 4 } = {}) {
   if (!Object.hasOwn(POSTURES, posture)) throw new RangeError('Unknown posture ' + posture + ', only ' + Object.keys(POSTURES).join(', '));
+  if (child) throw new TypeError('A child has a base of its own: assembleChild(base, childRecipe(person))');
   const aside = new Set(POSTURES[posture]);
   const { names, slope, mass } = prepareFit(base);
   for (const [name, value] of Object.entries(dimensions)) {

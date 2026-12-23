@@ -21,29 +21,33 @@ const folder = process.env.HUMAN_BASES;
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
   test(file + ' settings clear the neighbouring fingers of a curled hand', async () => {
     const base = await loadHuman(join(folder, file)), corner = new Vector3();
-    for (const id of ids) for (const socket of library.accessories.get(id).sockets.filter(name => !name.includes('thumb'))) {
-      const human = assembleHuman(base, { accessories: [{ id, socket }], pose: { joints: { shoulder_l: { abduct: 12 }, shoulder_r: { abduct: 12 } } } });
-      const side = socket.endsWith('_l') ? 1 : -1, place = human.socket(socket);
-      let checked = 0;
+    // A ring on every finger: they leave the skin and each other alone.
+    for (const id of ids) {
+      const sockets = library.accessories.get(id).sockets.filter(name => !name.includes('thumb')), checked = new Map(sockets.map(socket => [socket, 0]));
+      const human = assembleHuman(base, { accessories: sockets.map(socket => ({ id, socket })), pose: { joints: { shoulder_l: { abduct: 12 }, shoulder_r: { abduct: 12 } } } });
       // In a pinch the other fingers curl beside the ring, so its sides count too.
-      const meshes = human.lod[0].filter(m => m.material.name.startsWith('Accessory_'));
-      solveFingerGrasp(human.skeleton, side > 0 ? 'left' : 'right', 'pinch');
+      for (const side of ['left', 'right']) solveFingerGrasp(human.skeleton, side, 'pinch');
       human.root.updateMatrixWorld(true);
-      const pinched = ringDepth(human.skeleton, side > 0 ? 'left' : 'right', socket.split('_')[1], meshes);
-      assert.ok(pinched.depth < .0005, `${id} on ${socket} presses ${pinched.depth} into the ${pinched.pair}`);
-      const onBack = (mesh, ids, face) => {
-        const above = face.every(p => side * place.worldToLocal(corner.copy(p)).x < -.001);
-        checked += above;
-        return above;
-      };
+      for (const socket of sockets) {
+        const pinched = ringDepth(human.skeleton, socket.endsWith('_l') ? 'left' : 'right', socket.split('_')[1], human.lod[0].filter(m => m.material.name.startsWith('Accessory_') && m.name.endsWith('_' + socket)));
+        assert.ok(pinched.depth < .0005, `${id} on ${socket} presses ${pinched.depth} into the ${pinched.pair}`);
+      }
       for (const grasp of ['relaxed', { type: 'cylinder', radius: .03 }]) {
-        solveFingerGrasp(human.skeleton, side > 0 ? 'left' : 'right', grasp);
+        for (const side of ['left', 'right']) solveFingerGrasp(human.skeleton, side, grasp);
         human.root.updateMatrixWorld(true);
         const crosses = crossingTest(human.lod[0].filter(m => m.material.name === contract.asset.materials.skin));
-        const hit = crosses(human.lod[0].filter(m => m.material.name.startsWith('Accessory_')), onBack);
-        assert.ok(!hit, [hit?.meshB.name, JSON.stringify(grasp), hit?.point.toArray().map(v => v.toFixed(4))].join(' '));
+        for (const socket of sockets) {
+          const side = socket.endsWith('_l') ? 1 : -1, place = human.socket(socket);
+          const onBack = (mesh, ids, face) => {
+            const above = face.every(p => side * place.worldToLocal(corner.copy(p)).x < -.001);
+            checked.set(socket, checked.get(socket) + above);
+            return above;
+          };
+          const hit = crosses(human.lod[0].filter(m => m.material.name.startsWith('Accessory_') && m.name.endsWith('_' + socket)), onBack);
+          assert.ok(!hit, [hit?.meshB.name, JSON.stringify(grasp), hit?.point.toArray().map(v => v.toFixed(4))].join(' '));
+        }
       }
-      assert.ok(checked > 200, id + ' has a top on the back of ' + socket);
+      for (const [socket, count] of checked) assert.ok(count > 200, id + ' has a top on the back of ' + socket);
       human.dispose();
     }
   });

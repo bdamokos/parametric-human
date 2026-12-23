@@ -2,7 +2,7 @@
 // with a table of radii around the spine and around each leg, measured from the
 // worn surfaces. A query gives the distance to the nearest one and the way out.
 import { Mesh, Quaternion, Vector3 } from 'three';
-import { contactSurfaces, simpleSurfaces } from '../shared/cloth.mjs';
+import { contactSurfaces, simpleSurfaces } from './cloth.mjs';
 
 const nodes = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head'];
 const sectors = 36, spacing = .02, fine = .012;
@@ -202,8 +202,9 @@ export function createBodyEnvelope(skeleton) {
   }
 
   // The outline as the skeleton stands now, with any solid capsules added.
-  function read(solids = [], share = 1) {
-    const axes = tubes.map(({ rest, starts, bones, inverses }) => {
+  function read(solids = [], share = 1, { legs = true } = {}) {
+    const axes = tubes.map(({ rest, starts, bones, inverses, trunk }) => {
+      if (!trunk && !legs) return null;
       const axis = { points: rest.map(() => new Vector3()), frames: rest.map(() => new Quaternion()), starts };
       rest.forEach((p, i) => {
         m.multiplyMatrices(bones[i].matrixWorld, inverses[i]).decompose(shift, axis.frames[i], size);
@@ -219,6 +220,7 @@ export function createBodyEnvelope(skeleton) {
   function distance({ axes, solids, scale, table: own }, p, normal, table = own) {
     let gap = Infinity;
     axes.forEach((axis, n) => {
+      if (!axis) return;
       const { row, angle, r, d, along } = locate(axis, p, found), { rows, widest } = tubes[n], radii = table[n];
       // Too far away to matter.
       if (r > scale * widest + .15 && r - scale * widest > gap) return;

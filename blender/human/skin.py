@@ -326,7 +326,7 @@ def apply(source, body, material, assets, quality, chart):
     if assets is None:
         raise ValueError('Textured skin requires the MakeHuman system assets or --quality low')
     family = 'female' if source.macro['gender'] < .5 else 'male'
-    asset = 'middleage_caucasian_'+family
+    asset = getattr(source, 'skin', 'middleage_caucasian_'+family)
     values = _regions(source, chart)[vertices]
     regions = _raster(body.data, uv, values, 2048)
     sheet = np.zeros((*regions.shape[:2], 3), np.float32)
