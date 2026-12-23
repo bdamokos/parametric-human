@@ -244,8 +244,17 @@ function flatware({ skin, scale, spec }, curled = false) {
   const down = cutting ? normal.clone().addScaledVector(radial, -.28) : point('middle.middle.radial').sub(point('thumb.pad'));
   const turn = basis(y.clone().cross(down).normalize(), y).invert();
   const wrist = vec(part.center).addScaledVector(centre.applyQuaternion(turn), -1);
-  wrist.y -= part.half[1] - (cutting ? .005 : .037);
-  return { wrist, turn, values, held: fork ? [0, 1, 2, 3] : [0, 1],
+  // Leave the fingertip on the flat of the handle, short of the
+  // blade or curved neck. A bent index needs less room at the end.
+  const inset = !cutting ? .037 : !fork ? .015 : curled ? .005 : .022;
+  wrist.y -= part.half[1] - inset;
+  // Close around the shaft from outside. Starting with a fist can
+  // put the handle inside the middle and ring fingers of a broad hand.
+  const close = fork && !curled;
+  const start = close ? anglesOf(model, {
+    middle: { mcp: 46, pip: 57, dip: 27 }, ring: { mcp: 51, pip: 62, dip: 33 }, pinky: { mcp: 61, pip: 72, dip: 38 },
+  }, values) : values;
+  return { wrist, turn, values: start, wish: close ? values : undefined, held: fork ? [0, 1, 2, 3] : [0, 1],
     normal: fork ? new Vector3(0, 0, 1) : undefined, retreat: new Vector3(0, .036, -.071) };
 }
 
@@ -272,7 +281,9 @@ function hook({ skin, size, spec, parts }) {
     const point = vec(part.center).addScaledVector(normal, part.half[0] + .011);
     point.z -= part.half[2];
     point.y += height * size;
-    spots.push({ place: d + '.tip', point, normal, slide: .85 });
+    // Keep the longer middle finger curling back through the opening.
+    // It can touch the post on the far face while still outside the loop.
+    spots.push({ place: d + '.tip', point, normal, slide: d === 'middle' ? .4 : .85 });
   }
   const open = anglesOf(model, {
     thumb: { abduct: 13, flex: -24, mcp: 4, ip: 4 },
@@ -393,17 +404,20 @@ function centreGrip(ctx, fit, distance, wish, contact) {
   const along = flat ? new Vector3(1, 0, 0) : skin.model.palm.along.clone().applyQuaternion(turn);
   const across = flat ? new Vector3(0, 0, 1) : skin.model.palm.normal.clone().applyQuaternion(turn);
   const score = gaps => Math.max(-Math.min(...gaps), ...held.map(i => gaps[i]));
-  const original = wrist.clone();
+  const original = wrist.clone(), start = fit.wish ? values.slice() : wish;
   let best = { contact, wrist: original, values: values.slice() };
   // A low-resolution thumb can lose its single closest vertex. Check
   // the pad on a large wrap as well as the tip.
   const broad = spec.style === 'wrap' && spec.part.radius > .035 && contact[0] > -.0001;
   const offsets = spec.writing || ['tripod', 'cutting', 'scoop'].includes(spec.style) ? [[0, .003], [0, -.003], [.004, 0], [-.004, 0]]
     : [[.003, 0], [-.003, 0]];
+  // With the index extended a large correction can lift the thumb
+  // or ring finger off the other side of a thin, flat handle.
+  if (spec.style === 'cutting') offsets.push([0, .0015], [0, -.0015], [.002, 0], [-.002, 0]);
   for (const [a, b] of offsets) {
     if (score(best.contact) <= .0006 && (!broad || best.contact[0] < -.0001)) break;
     wrist.copy(original).addScaledVector(along, a).addScaledVector(across, b);
-    values.set(wish);
+    values.set(start);
     relax(skin, values, wish, [], { steps: 24, loose: 2, stride: .08, object: { distance, held } });
     const next = gaps(skin, surface([spec.part], wrist, turn, scale), scale);
     if (score(next) < score(best.contact) || broad && score(next) <= .0006 && next[0] < best.contact[0]) best = { contact: next, wrist: wrist.clone(), values: values.slice() };

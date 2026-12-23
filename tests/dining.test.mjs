@@ -73,12 +73,14 @@ const cases = cover({ name: ['spoon', 'fork', 'cut', 'snack', 'glass', 'mug', 'b
     { name: 'mug', mode: 'seated', family: 'male', hand: 'right' },
     { name: 'spoon', mode: 'seated', family: 'male', hand: 'right' },
     { name: 'takeaway', mode: 'walking' }, { name: 'bottle', mode: 'walking' },
+    { name: 'cut', mode: 'seated', family: 'male', hand: 'right' },
   ],
 });
 
 if (folder) for (const { name, family, hand, mode } of cases) {
-  test(mode + ' with ' + name + ' keeps the working end and its holder together', async t => {
+  test(mode + ' with ' + name + ' keeps the working end and its holder together (' + hand + ')', async t => {
     const figure = name === 'spoon' ? { level: 'live', build: 'broad', proportions: { hand: 1.08 } }
+      : name === 'cut' && hand === 'right' ? { level: 'live', build: 'athletic' }
       : { level: { name: 'crowd', body: 'full' } };
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
       ...figure, wardrobe: ['long_sleeve', 'trousers'],
