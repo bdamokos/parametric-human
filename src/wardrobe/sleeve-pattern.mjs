@@ -45,6 +45,8 @@ function armLine({ bones }, side, spec) {
   const upper = elbow.clone().sub(worldPoint(bones['upperarm_' + side]));
   const upperLength = upper.length(), cuff = length * (spec.sleeve ?? .74);
   const sign = side === 'l' ? 1 : -1;
+  // How far the cuff slides back on an arm held up, in metres. A knit stretches.
+  const climb = jersey(spec) ? .006 : .030;
   upper.normalize();
   const out = Z.clone().cross(upper).normalize().multiplyScalar(sign);
   axis.normalize();
@@ -55,7 +57,7 @@ function armLine({ bones }, side, spec) {
     front.crossVectors(along, across).normalize().multiplyScalar(sign);
     across.crossVectors(front, along).multiplyScalar(sign);
   }
-  return { side, sign, elbow, axis, length, cuff, upper, upperLength, frame };
+  return { side, sign, elbow, axis, length, cuff, climb, upper, upperLength, frame };
 }
 
 // Save the cutting lines before the first pose. Sewn details use the
@@ -276,11 +278,11 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
       arm.frame(angle, along, across, front);
       // The deltoid rolls off earlier at the front of the upper arm.
       const shoulderRun = 1 + t / length + .034 * z + .018 * x;
-      const helper = half < 0 ? 0 : .85 * (1 - smoothstep(shoulderRun, .126, .722));
+      const helper = half < 0 ? 0 : .85 * (1 - smoothstep(shoulderRun, .06, .36));
       const flex = long ? angle : smoothstep(t + .012 * x + .008 * z, -.089, .063);
-      // The sleeve takes up the roll of the arm on the way down from the cap. It
-      // has all of it where a bent forearm folds the cloth.
-      const rest = (1 - helper) * (1 - flex), first = smoothstep(shoulderRun, .2, .45), last = smoothstep(shoulderRun, .42, .72);
+      // A long sleeve takes up the roll of the arm just below the cap. It has all of
+      // it where a bent forearm folds the cloth. A short one lies on the skin and turns with it.
+      const rest = (1 - helper) * (1 - flex), first = smoothstep(shoulderRun, ...long ? [0, .2] : [.28, .55]), last = smoothstep(shoulderRun, ...long ? [.1, .4] : [.58, .95]);
       const skin = [[upperTwist, rest * (1 - first)], [lowerTwist, rest * (first - last)], [shoulder, rest * last], [half, helper * (1 - flex)], [lower, flex]].filter(([, w]) => w);
       const loose = smoothstep(d, band + .003, band + .026);
       // The seam above the wrist braces a bank of folds. A slight
@@ -335,7 +337,8 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
         : fold((v - .61 - .21 * x) / .16);
       const strain = smoothstep(z, -.65, .73) * bell((x + .34) / .59);
       p.z += strain * 16 * u * u * v * v * relief * .0070 * drag;
-      return vertex(p, blendSkin(a.skin, b.skin, w), end - start + u * span);
+      // In the armpit the turn is spread evenly, or a hanging arm folds the cloth through itself.
+      return vertex(p, blendSkin(a.skin, b.skin, lerp(w, v, smoothstep(-x, -.2, .4))), end - start + u * span);
     });
   }
   function sew(t, turn) {

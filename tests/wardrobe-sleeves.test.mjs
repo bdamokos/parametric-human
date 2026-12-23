@@ -114,8 +114,10 @@ test('a cuff draws back along its own posed forearm and releases without drift',
         assert.ok(point(i).sub(before[j]).addScaledVector(back, -distance).length() < 1e-6);
       }
       for (let i = 0; i < position.count; i++) {
-        if (base[3 * i] < .25) assert.ok(new Vector3().fromBufferAttribute(position, i)
-          .equals(new Vector3().fromArray(base, 3 * i)), 'torso or opposite arm moved');
+        // The raised arm draws in the loose cloth below it, and the body lets
+        // it out again. Past the middle of the back the trunk stays put.
+        const x = base[3 * i], moved = x < .25 && new Vector3().fromBufferAttribute(position, i).distanceTo(new Vector3().fromArray(base, 3 * i));
+        assert.ok(!moved || x > -.25 && joints.shoulder_l && moved < (x > -.02 ? .006 : 1e-4), 'the trunk or the opposite arm moved');
       }
       motion.reset();
       assert.deepEqual(position.array, base);
@@ -132,7 +134,7 @@ test('the shirt edge and blazer fastenings travel with the jacket cuff', () => {
   const figure = assembleHuman(syntheticHuman(), { level: { name: 'crowd', motion: 'settled' }, wardrobe: ['blazer', 'oxford_shirt'] });
   release(figure);
   const motion = createGarmentMotion(figure);
-  figure.setPose({ joints: { shoulder_r: { raise: 140 }, elbow_r: { flex: 100 } } });
+  figure.setPose({ joints: { shoulder_r: { raise: 140 }, elbow_r: { flex: 10 } } });
   const { data } = motionPanels(figure).find(p => p.kind === 'sleeve');
   const { elbow, axis, cuff } = data.find(d => d.side === 'r');
   const centre = elbow.clone().addScaledVector(axis, cuff);
@@ -152,7 +154,7 @@ test('the shirt edge and blazer fastenings travel with the jacket cuff', () => {
     motion.settle();
     const shift = ({ position, i, p }) => new Vector3().fromBufferAttribute(position, i).sub(p);
     const travel = shift(edge[0]);
-    assert.ok(travel.dot(axis) < -.005);
+    assert.ok(travel.dot(axis) < -.025, 'a raised arm leaves the cuff at the wrist');
     for (const point of edge) assert.ok(shift(point).distanceTo(travel) < 1e-6, 'cuff layers separated');
     motion.reset();
   }

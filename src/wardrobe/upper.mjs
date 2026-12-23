@@ -12,6 +12,7 @@ import { cuffRest } from './cuff-rest.mjs';
 import { elbowDrape, elbowFit, sleeveProfile } from './elbow-fit.mjs';
 import { sleeveFabric } from './sleeve-fabric.mjs';
 import { shoulderFit } from './shoulder-fit.mjs';
+import { shoulderCloth } from './shoulder-shell.mjs';
 import { trunkFit } from './trunk-fit.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
 import { sew } from './notions.mjs';
@@ -42,11 +43,11 @@ export function upper(spec) {
         : limbLength(figure, 'upperarm_', 'lowerarm_', sleeve);
       const restore = [], fits = [[], []], motion = sleeveData(figure, spec);
       const firstPanel = motionPanels(figure).length, levels = [], arms = [[], []], cuffs = [[], []];
-      let web, trunk;
+      let web, trunk, net;
       const watches = new Set((recipe.accessories ?? []).filter(a => /watch$|^fitness_band$/.test(a.id ?? a))
         .map(a => a.socket ?? 'wrist_l'));
       for (const level of [0, 1]) {
-        const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
+        const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin), whole = body.geometry.index.array.slice();
         const arm = armTest(figure, body), chin = headTest(figure, body), atNeck = new Uint8Array(body.geometry.attributes.position.count);
         function cover(p, i) {
           if (arm(i)) return length(p);
@@ -65,6 +66,8 @@ export function upper(spec) {
           spec.shape(ctx);
           geometry.computeVertexNormals();
         }
+        // The plain net before any colour is cut into it.
+        if (level) net = { attributes: geometry.clone().attributes, index: geometry.index.array.slice(), inset: inset.slice() };
         // Cut the placket separately for each pattern, omitting the fixed
         // centre zip used by the foundation jacket.
         const yoke = spec.yoke && (p => spec.yoke(p, ctx));
@@ -79,9 +82,9 @@ export function upper(spec) {
           motionPanel(figure, mesh, 'sleeve', motion);
           if (details) motionPanel(figure, details, 'sleeve', motion);
         }
-        levels.push({ mesh, body, details, skin: fittedPositions(body) });
+        levels.push({ mesh, body, details, skin: fittedPositions(body), whole });
         const reserve = i => watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
-          ? .059 : .021;
+          ? .059 : .041;
         restore.push(hideCovered(body, i => depth[i] > (long && arm(i) ? reserve(i) : 0) && !atNeck[i], {
           // A coarse triangle at the wrist can reach all the way to
           // the crook. Tuck its covered end deeper under a long sleeve.
@@ -95,7 +98,8 @@ export function upper(spec) {
           // Again in the same pose, they start from the cloth as cut.
           sleeves.release(level);
           web.hang(level);
-          for (const arm of arms[level]) arm.hang();
+          for (const arm of arms[level]) arm.hang(web.raised(level, arm.side));
+          web.clear(level, side => arms[level].find(arm => arm.side === side)?.divide());
           for (const cuff of cuffs[level]) cuff.hang();
         },
         release(level) {
@@ -105,16 +109,16 @@ export function upper(spec) {
         },
         *ahead(level) {
           for (const arm of arms[level]) yield* arm.ahead();
-          yield* web.ahead();
+          yield* web.ahead(level);
         },
       };
       return {
         update() {
           if (panels) {
             if (panels.length && watches.size) fitCuffs(figure, panels);
-            const [fine, coarse] = levels, { attributes } = coarse.body.geometry;
-            web = shoulderFit(figure, { mesh: coarse.mesh, trim: coarse.details, fine: { mesh: fine.mesh, trim: fine.details },
-              skin: { points: coarse.skin, normals: attributes.normal.array, attributes } });
+            const [, { body, skin, whole }] = levels, { attributes } = body.geometry;
+            web = shoulderFit(figure, { cut: net, belt, grips: !spec.extend, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
+              skin: { points: skin, normals: attributes.normal.array, attributes, index: whole } });
             // The shell of the first level sets one drape for all layers.
             const drapes = {};
             for (const arm of motion) {

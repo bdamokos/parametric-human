@@ -73,7 +73,7 @@ export function reach(chain, target, palm, release) {
 // the way changes smoothly with the pose, where the first free stop would jump,
 // and it ends where going on would only push the arm in elsewhere. A hand that
 // has `settled`, from 0 to 1, goes on whatever else stays in.
-const counts = depth => MathUtils.smoothstep(depth, .001, .008), parts = 8;
+const counts = depth => MathUtils.smoothstep(depth, 0, .007), parts = 8;
 function wayOut(stops, depthAt, gain, settled = 0) {
   const depths = [];
   for (const stop of stops) if (depths.push(depthAt(stop)) && depths.at(-1) <= .001) break;
@@ -96,7 +96,7 @@ function wayOut(stops, depthAt, gain, settled = 0) {
 // and its sleeve clear the trunk and the lap. What lies too near the wrist for
 // that raises it instead, as does the hand itself as far as it is on its way.
 const bends = [0, .12, .26, .42, .62, .86, 1.12, 1.35], heights = [0, .008, .018, .032, .05, .075, .11];
-export function clearArm(skeleton, chain, clothes, side, away, place, moving, share, most = Infinity, settled = 0) {
+export function clearArm(skeleton, chain, clothes, side, away, place, moving, share, { most = Infinity, settled = 0 } = {}) {
   if (!share) return place(0);
   const { across, shoulder, dir, forward, swing: start } = chain;
   const { depth, firm } = clothes.depth(across.clone().multiplyScalar(dir), forward);
@@ -269,11 +269,14 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   };
   settle();
   if (!rail) {
-    // A belly on the lap sends the hands on towards the knees.
-    const high = [.018, .024, .03, .036, .042], inner = [0, -.0125, -.025, -.0375, -.05];
-    const ways = clothes.leave(inner.flatMap(inward => high.map(up =>
-      target.clone().addScaledVector(normal, up * L).addScaledVector(tangent, -.06 * L).addScaledVector(across, inward * L))), tangent);
-    const deep = inner.map((_, i) => high.reduce((sum, _, j) => sum + ways[high.length * i + j], 0) / high.length);
+    // A belly on the lap sends the hands on towards the knees. Look at how far it
+    // comes out where the cuff will be, and at two places further back where the
+    // sleeve rises. Up to the last distance it may stay there.
+    const inner = [0, -.0125, -.025, -.0375, -.05], rises = [0, .006, .012, .018, .024], places = [[.06, .018, 0], [.09, .048, .03], [.15, .085, .04]];
+    const ways = clothes.leave(places.flatMap(([back, up]) => inner.flatMap(inward => rises.map(rise =>
+      target.clone().addScaledVector(normal, (up + rise) * L).addScaledVector(tangent, -back * L).addScaledVector(across, inward * L)))), tangent);
+    const depths = places.map(([, , stays], k) => inner.map((_, i) => rises.reduce((sum, _, j) => sum + Math.max(0, ways[rises.length * (inner.length * k + i) + j] - stays * L), 0) / rises.length));
+    const deep = inner.map((_, i) => Math.max(...depths.map(d => d[i])));
     target.addScaledVector(tangent, Math.min(.12 * L, Math.max(...deep.slice(1).map((d, i) => .5 * (d + deep[i])))));
     settle();
   }
@@ -282,12 +285,16 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   // inner side, and rolls to the outside.
   if (!rail) palm.premultiply(rotation(normal, -dir * .2)).premultiply(rotation(across, dir * .177)).premultiply(rotation(tangent, -dir * .1));
   position = reach(chain, target, palm, 0);
-  let lifted = false;
+  let lifted = false, over = 0;
   const correct = () => {
     let gap = patchGap(skeleton, side[0], surface);
-    if (lifted) return gap;
+    if (lifted && rail) return gap;
     for (let i = 0; i < 4 && Number.isFinite(gap) && Math.abs(gap) > .00001; i++) {
-      target.addScaledVector(normal, -gap);
+      // A lifted hand may stand off the cloth but not sink into it.
+      const step = lifted ? Math.max(-over, -gap) : -gap;
+      if (!step) break;
+      if (lifted) over += step;
+      target.addScaledVector(normal, step);
       position = reach(chain, target, palm, 0);
       gap = patchGap(skeleton, side[0], surface);
     }
@@ -302,7 +309,7 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   position = clearArm(skeleton, chain, clothes, side, rail ? across : normal, raise => {
     if (!rail) palm.copy(flat).premultiply(rotation(across, dir * raise / span));
     return reach(chain, target.copy(landed).addScaledVector(rail ? across : normal, raise), palm, 0);
-  }, rail ? 1 : 0, 1, (rail ? .03 : .04) * L, settled);
+  }, rail ? 1 : 0, 1, { most: (rail ? .03 : .05) * L, settled });
   lifted = !target.equals(landed);
   // Its fingers bend back as far as that tips them.
   const tip = rail ? 0 : target.distanceTo(landed) / span;
@@ -347,7 +354,7 @@ export function letGo(skeleton, side, chain, clothes, start, { release, turned =
   if (palm) hand.premultiply(palm);
   // The rest of the way the free arm clears the clothes by itself.
   chain.swing = start.swing * (1 - release);
-  const ease = smooth(release / .25);
+  const ease = smooth(release / .14);
   return clearArm(skeleton, chain, clothes, side, away,
     raise => reach(chain, target.clone().addScaledVector(away, ease * raise), hand, release), ease, 1 - smooth((release - .85) / .15));
 }
