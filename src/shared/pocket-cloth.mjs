@@ -20,7 +20,8 @@ const registered = new WeakMap();
 // points towards the front from straight down, in radians; cloth, see below;
 // bag, how deep a hand can go; give, how far the cloth behind it gives way in a wide pocket; low, a height the finer piece stays above; ahead, how far it reaches past the mouth towards the front;
 // grain, points down the cloth between two folds, where the finer piece ends and which its threads follow;
-// lined, whether the bag shows from below;
+// seams, lines of points down the cloth, next to each other, along a relief too narrow for the
+// finer piece, whose columns then lie on them; lined, whether the bag shows from below;
 // inner, the first and last stitches of what is sewn on the piece behind the hand;
 // and tucked, the first and last stitches of a flap on the first piece that goes
 // in with the hand.
@@ -141,18 +142,36 @@ function mouthLine(points, pouch) {
   } };
 }
 
-// Cut a square net along the mouth. Corners close to it move on to it.
-function cutNet(box, step, line, slant) {
-  const cols = round((box.right - box.left) / step), rows = round((box.top - box.low) / step);
+// Where a line down the cloth is at a height.
+function lineDown(points, chart) {
+  const line = points.map(p => [...chart.to(...p, [0, 0, 0])].slice(0, 2)).sort((a, b) => a[1] - b[1]);
+  return y => {
+    const i = clamp(line.findLastIndex(p => p[1] <= y), 0, line.length - 2), [a, b] = [line[i], line[i + 1]];
+    return lerp(a[0], b[0], clamp((y - a[1]) / (b[1] - a[1]), 0, 1));
+  };
+}
+
+// Cut a square net along the mouth. Corners close to it move on to it. Some
+// columns can lie on seams, with even ones on both sides of them.
+function cutNet(box, step, line, slant, seams) {
+  const half = (box.low + box.top) / 2, wide = (a, b) => max(1, round((b - a) / step));
+  const before = seams.length ? wide(box.left, seams[0](half)) : 0, after = seams.length ? wide(seams.at(-1)(half), box.right) : 0;
+  const cols = seams.length ? before + seams.length - 1 + after : round((box.right - box.left) / step), rows = round((box.top - box.low) / step);
+  function column(i, y) {
+    const left = box.left + slant(y), right = box.right + slant(y);
+    if (!seams.length) return lerp(left, right, i / cols);
+    if (i < before) return lerp(left, seams[0](y), i / before);
+    return i > cols - after ? lerp(right, seams.at(-1)(y), (cols - i) / after) : seams[i - before](y);
+  }
   const nodes = [];
   for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
-    let s = lerp(box.left, box.right, i / cols), y = lerp(box.low, box.top, j / rows);
-    s += slant(y);
+    let y = lerp(box.low, box.top, j / rows), s = column(i, y);
     const edge = !i || !j || i === cols || j === rows;
     let { d, along } = line.near(s, y);
     if (!edge && abs(d) < .22 * step) {
       const h = 1e-5, a = (line.near(s + h, y).d - d) / h, b = (line.near(s, y + h).d - d) / h;
-      s -= d * a; y -= d * b; d = 0;
+      if (seams.length && i >= before && i <= cols - after && abs(b) > .3) { y -= d / b; s = column(i, y); } else { s -= d * a; y -= d * b; }
+      d = 0;
     }
     nodes.push({ s, y, d, along, edge });
   }
@@ -399,15 +418,12 @@ export function pocketCloth(figure, pocket, cut) {
     left: both ? -right : min(tip[0], ...mouth.map(m => m[0])) - (pocket.ahead ?? wide), right,
     low: max(tip[1] - .05, pocket.low ?? -Infinity), top: min(max(...mouth.map(m => m[1])) + (pocket.sewn ? .032 : .05), pocket.top ?? Infinity),
   };
-  const grain = pocket.grain?.map(p => [...chart.to(...p, turn)].slice(0, 2)).sort((a, b) => a[1] - b[1]);
-  function slant(y) {
-    if (!grain) return 0;
-    const i = clamp(grain.findLastIndex(p => p[1] <= y), 0, grain.length - 2), [a, b] = [grain[i], grain[i + 1]];
-    return lerp(a[0], b[0], clamp((y - a[1]) / (b[1] - a[1]), 0, 1)) - grain[grain.length >> 1][0];
-  }
-  if (grain) box.left = max(box.left, grain[grain.length >> 1][0]);
-  const askew = max(0, ...(grain ?? []).map(p => abs(slant(p[1])))), all = { ...box, left: box.left - askew, right: box.right + askew };
-  const shell = shellMap(shells, chart, all), [behind, front] = cutNet(box, step, line, slant);
+  const grain = pocket.grain && lineDown(pocket.grain, chart), upright = grain?.(pocket.grain[pocket.grain.length >> 1][1]);
+  const slant = y => grain ? grain(y) - upright : 0;
+  if (grain) box.left = max(box.left, upright);
+  const seams = (pocket.seams ?? []).map(points => lineDown(points, chart)).sort((a, b) => a(middle[1]) - b(middle[1]));
+  const askew = max(0, ...(pocket.grain ?? []).map(p => abs(slant(p[1])))), all = { ...box, left: box.left - askew, right: box.right + askew };
+  const shell = shellMap(shells, chart, all), [behind, front] = cutNet(box, step, line, slant, seams);
 
   // The blend of joints that carries a place on the shell.
   function blendOf({ ids, shares }) {
