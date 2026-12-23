@@ -331,7 +331,9 @@ export function evaluateHandrail(skeleton, plan, seconds) {
   const u = before ? clamp((time - now.from) / now.move + 1) : 1, s = now.line ? read(now.line, time / STEP) : before ? before.s + (now.s - before.s) * smooth(u) : now.s;
   // From 0 on the rail to 1 back in the swinging arm.
   const away = before && u < 1 ? 0 : Math.max(clamp((now.from - time) / now.move), holds[i + 1] ? 0 : clamp((time - now.until) / OUT));
-  const lifted = Math.min(u, 1 - u), risen = smooth((lifted - .06) / .3), open = Math.max(now.line ? LOOSE : 0, smooth(Math.max(lifted / .25, away / .25)));
+  // However slowly it returns, it comes off the rail at once.
+  const off = time > now.until ? away * OUT / .85 : away;
+  const lifted = Math.min(u, 1 - u), risen = smooth((lifted - .06) / .3), open = Math.max(now.line ? LOOSE : 0, smooth(Math.max(lifted / .25, off / .25)));
   const mix = (a, b) => a + (b - a) * smooth(u);
   const way = now.way ? now.way(clamp(time, now.from, now.until)) : before ? { slant: mix(before.slant, now.slant), roll: mix(before.roll, now.roll), wing: mix(before.wing, now.wing) } : now;
   const target = grip(plan, s, from, way);
@@ -358,7 +360,7 @@ export function evaluateHandrail(skeleton, plan, seconds) {
     const turn = frame(target.fingerDir, target.palmNormal).slerp(beside, inward).slerp(frame(point, face), down);
     const shift = target.out.clone().multiplyScalar((way.dot(target.out) - aside) * inward)
       .addScaledVector(target.run, way.dot(target.run) * smooth(away)).addScaledVector(target.up, way.dot(target.up) * down);
-    target.wrist.add(shift).addScaledVector(target.up, (LIFT * smooth(away / .3) + rise) * (1 - down));
+    target.wrist.add(shift).addScaledVector(target.up, (LIFT * smooth(off / .3) + rise) * (1 - down));
     target.fingerDir.set(1, 0, 0).applyQuaternion(turn); target.palmNormal.set(0, 1, 0).applyQuaternion(turn);
   }
   let result = hold(skeleton, plan, target, way.wing);
