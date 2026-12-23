@@ -489,10 +489,12 @@ test('cloth goes on swinging when the clock is set back, and in a clip of two fr
   human.dispose();
 });
 
-test('a figure that joins before the first picture sends what is large in the second, while it is far away', () => {
-  const sent = [], drawn = [], renderer = { shadowMap: {}, getRenderTarget: () => null, setRenderTarget() {}, render: object => drawn.push(object), initTexture: texture => sent.push(texture) };
+test('a figure that joins before the first picture goes to the GPU while it is far away', () => {
+  const sent = [], renderer = { shadowMap: {}, getRenderTarget: () => null, setRenderTarget() {}, render() {}, compile: () => [], initTexture: texture => sent.push(texture), properties: { get: () => ({}) } };
   const human = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] }), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [0, 0, -60] });
-  crowd.promote(member, human, { clips: { nod } });
+  let poses = 0;
+  crowd.promote(member, human, { clips: { nod: { ...nod, pose(h, t) { poses++; nod.pose(h, t); } } } });
+  poses = 0;
   crowd.update(camera, 0, { height: 1080 });
   assert.equal(sent.length, 0);
   // The first picture tells the crowd what it is drawn with.
@@ -503,6 +505,18 @@ test('a figure that joins before the first picture sends what is large in the se
   const { length } = sent;
   crowd.update(camera, .04, { height: 1080 });
   assert.equal(sent.length, length, 'once is enough');
+  // The rest goes a little per picture, out of sight and without a pose.
+  const { seat } = member.hero, head = new Vector3();
+  let f = 3;
+  for (; !member.hero.sent; f++) {
+    assert.ok(f < 200);
+    crowd.update(camera, f / 60, { height: 1080 });
+    if (seat.visible) assert.ok(human.bones.head.getWorldPosition(head).distanceTo({ x: 0, y: people[0].height / 2, z: -60 }) < .003);
+  }
+  assert.ok(f > 5 && poses === 0 && !seat.visible, `${f} pictures, ${poses} poses`);
+  member.position.set(0, 0, -2.5);
+  for (const from = f; f < from + 5; f++) crowd.update(camera, f / 60, { height: 1080 });
+  assert.ok(poses > 0 && member.hero.shown, 'close by nothing is left to send');
   crowd.dispose();
   human.dispose();
 });

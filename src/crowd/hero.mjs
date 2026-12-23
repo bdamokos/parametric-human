@@ -202,6 +202,15 @@ export function createHero(root, member, human, { clips, read, things, height, b
       room &&= all;
       seat.visible = hero.waits = false;
       if (!near || !able) ran = cover = 0;
+      if (!near && inView && stage && send && !sent && !wait) {
+        // Everything goes to the GPU while the figure is far away, from inside
+        // the hips of its double and too small to see.
+        seat.matrix.makeScale(.001, .001, .001).setPosition(member.position.x, member.position.y + .5 * member.person.height, member.position.z);
+        seat.updateWorldMatrix(false, true, true);
+        sent = sender.next(stage);
+        cast(seat.visible = !sent);
+        return 0;
+      }
       if (!near || !able || !inView || wait && !target) return 0;
       const gap = seconds - last, dt = gap >= 0 && gap < 1 ? gap : 0;
       last = seconds;
