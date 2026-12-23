@@ -5,6 +5,7 @@ import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { createBodyEnvelope } from '../shared/body-envelope.mjs';
 import { handModel, namedAngles } from '../shared/hand-model.mjs';
 import { restingHand } from '../shared/hand-contact.mjs';
+import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { planArmMotion } from './arm-motion.mjs';
 import { planWrap, preparedWrap } from './handshapes.mjs';
 import { rotation as turn, X } from './locomotion-rig.mjs';
@@ -17,7 +18,7 @@ const ease = x => { const u = Math.min(1, Math.max(0, x)); return u * u * u * (1
 
 // Reads the arms of a posed skeleton as the controls of the pose bridge.
 export function createArmReader(skeleton) {
-  const bone = name => skeleton.getBoneByName(name), rest = {};
+  const bone = name => skeleton.getBoneByName(name), rest = {}, girdle = shoulderGirdle(skeleton);
   skeleton.bones.forEach((b, i) => {
     const p = v(), q = new Quaternion();
     skeleton.boneInverses[i].clone().invert().decompose(p, q, v());
@@ -29,7 +30,26 @@ export function createArmReader(skeleton) {
     const { x, y, z } = new Euler().setFromQuaternion(q, 'ZXY');
     return { raise: -x * degrees, abduct: z * degrees * sign, twist: y * degrees * sign };
   };
-  return (s, hint = 0) => {
+  // What the shoulder does beyond the rhythm of an arm like this, when it
+  // stretches after the hand: lift and protraction that put it where it is.
+  function collar(s, arm) {
+    const joints = ['clavicle_', 'scapula_'].map(name => bone(name + s)), now = joints.map(b => b.quaternion.clone()), { lift = 0, protract = 0, ...controls } = girdle.controls[s];
+    const place = (up, ahead) => {
+      girdle.set(s, girdle.rhythm(s, arm, { ...controls, lift: lift + up, protract: protract + ahead }));
+      return worldPoint(bone('upperarm_' + s));
+    };
+    const goal = worldPoint(bone('upperarm_' + s)), found = [0, 0];
+    for (let pass = 0; pass < 3; pass++) {
+      const from = place(...found), off = goal.clone().sub(from), a = place(found[0] + 1, found[1]).sub(from), b = place(found[0], found[1] + 1).sub(from);
+      const aa = a.lengthSq(), ab = a.dot(b), bb = b.lengthSq(), det = aa * bb - ab * ab + 1e-12;
+      found[0] = clamp(found[0] + (bb * a.dot(off) - ab * b.dot(off)) / det, -20, 20);
+      found[1] = clamp(found[1] + (aa * b.dot(off) - ab * a.dot(off)) / det, -20, 20);
+    }
+    joints.forEach((b, i) => b.quaternion.copy(now[i]));
+    joints[0].updateMatrixWorld(true);
+    return { lift: found[0], protract: found[1] };
+  }
+  return s => {
     const sign = s === 'l' ? 1 : -1, chest = worldRotation(bone('spine_03')).multiply(rest.spine_03.q.clone().invert());
     const upper = worldRotation(bone('upperarm_' + s)).multiply(ends[s].upper), lower = worldRotation(bone('lowerarm_' + s)).multiply(ends[s].lower), hand = worldRotation(bone('hand_' + s)).multiply(ends[s].hand);
     const a = DOWN.clone().applyQuaternion(upper), b = DOWN.clone().applyQuaternion(lower), hinge = b.clone().cross(a), bend = hinge.length();
@@ -37,9 +57,9 @@ export function createArmReader(skeleton) {
     const x = bend > .05 ? hinge.divideScalar(bend) : X.clone().applyQuaternion(upper), y = a.clone().negate();
     x.addScaledVector(y, -x.dot(y)).normalize();
     const frame = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, x.clone().cross(y)));
-    const flex = Math.atan2(b.clone().cross(a).dot(x), a.dot(b)), shoulder = angles(chest.clone().invert().multiply(frame), sign);
+    const flex = Math.atan2(b.clone().cross(a).dot(x), a.dot(b)), turned = chest.clone().invert().multiply(frame), shoulder = angles(turned, sign);
     const wrist = angles(frame.clone().multiply(turn(X, -flex)).invert().multiply(hand), sign);
-    return { ['shoulder_' + s]: shoulder, ['elbow_' + s]: { flex: flex * degrees }, ['wrist_' + s]: { flex: wrist.raise, abduct: wrist.abduct, twist: wrist.twist } };
+    return { ['clavicle_' + s]: collar(s, turned), ['shoulder_' + s]: shoulder, ['elbow_' + s]: { flex: flex * degrees }, ['wrist_' + s]: { flex: wrist.raise, abduct: wrist.abduct, twist: wrist.twist } };
   };
 }
 
@@ -161,15 +181,18 @@ export function planHandUse(human, use, { side = 'right', pose, seconds = 1.5, s
   if (!plan) throw new RangeError(`Unknown use of the hands ${use}. Expected ${Object.keys(HAND_USES).join(', ')}`);
   const { skeleton } = human, flip = side === 'left' ? mirror : x => x, other = side === 'left' ? 'right' : 'left', o = other[0], s = side[0];
   const bone = name => skeleton.getBoneByName(name), read = createArmReader(skeleton);
-  // Clothes take their time to pose, so go back to a pose instead of asking for it twice.
-  const known = new Map(), joints = [...skeleton.bones], root = joints[0].parent;
+  // Clothes take their time to pose, so go back to a pose instead of asking for
+  // it twice. The shoulders go back to what that pose asked of them as well.
+  const known = new Map(), joints = [...skeleton.bones], root = joints[0].parent, { controls } = shoulderGirdle(skeleton);
   for (let above = root; above; above = above.parent) joints.push(above);
   function posed(load) {
     const saved = known.get(load);
-    if (saved) joints.forEach((b, i) => { b.position.copy(saved[i].p); b.quaternion.copy(saved[i].q); });
-    else {
+    if (saved) {
+      joints.forEach((b, i) => { b.position.copy(saved.at[i].p); b.quaternion.copy(saved.at[i].q); });
+      Object.assign(controls, saved.controls);
+    } else {
       pose(load);
-      known.set(load, joints.map(b => ({ p: b.position.clone(), q: b.quaternion.clone() })));
+      known.set(load, { at: joints.map(b => ({ p: b.position.clone(), q: b.quaternion.clone() })), controls: { ...controls } });
     }
     root.updateWorldMatrix(true, true);
   }
@@ -184,7 +207,7 @@ export function planHandUse(human, use, { side = 'right', pose, seconds = 1.5, s
   const goals = {};
   if (under) {
     goals[other] = seated(under);
-    planArmMotion(skeleton, () => ({ [other]: goals[other] }), { to: .1, pose: start }).solve(.1);
+    planArmMotion(skeleton, () => ({ [other]: goals[other] }), { to: .1, pose: start, spine: false }).solve(.1);
     bone('pelvis').updateWorldMatrix(true, true);
   }
   const arm = { shoulder: point('upperarm_' + o), elbow: point('lowerarm_' + o), hand: point('hand_' + o) };
@@ -198,7 +221,7 @@ export function planHandUse(human, use, { side = 'right', pose, seconds = 1.5, s
   const fingers = u => namedAngles(model, loose.map((x, i) => x + ease((u - .45) / .5) * (held[i] - x)));
   // Once the hands are there, the weight goes to one leg and then to the other.
   const there = seconds + .3, end = there + 1, load = t => -Math.sin(Math.PI / 2 * clamp((t - seconds) / .3, 0, 1)) + 2 * clamp(t - there, 0, 1);
-  const motion = planArmMotion(skeleton, targets, { to: end, step: 1 / 20, pose: t => posed(load(t)) });
+  const motion = planArmMotion(skeleton, targets, { to: end, step: 1 / 20, spine: false, pose: t => posed(load(t)) });
   let result;
   const at = t => {
     posed(load(t));
@@ -207,9 +230,9 @@ export function planHandUse(human, use, { side = 'right', pose, seconds = 1.5, s
     return { ...read(s), ...under && read(o) };
   };
   const path = smooth(unwind(Array.from({ length: count + 1 }, (_, i) => at(seconds * i / count)))), { bodyClearance, armClearance } = result;
-  const sweep = unwind([path[count], ...Array.from({ length: 9 }, (_, i) => at(there + i / 8))]).slice(1), middle = sweep[4];
+  const sweep = unwind([path[count], ...Array.from({ length: 9 }, (_, i) => at(there + i / 8))]).slice(1);
   const keys = path.map((joints, i) => ({ joints, fingers: { [side]: fingers(i / count), ...under && { [other]: {} } } }));
-  return { use, sides: under ? [side, other] : [side], seconds, keys, shifts: sweep.map(joints => blend([joints, middle], [1, -1])), clearance: { body: bodyClearance, arms: armClearance } };
+  return { use, sides: under ? [side, other] : [side], seconds, keys, shifts: sweep.map(joints => blend([joints, path[count]], [1, -1])), clearance: { body: bodyClearance, arms: armClearance } };
 }
 
 // Angles run on past half a turn.

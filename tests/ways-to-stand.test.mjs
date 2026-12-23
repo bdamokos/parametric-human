@@ -90,17 +90,17 @@ else for (const [file, uses, recipe] of [
   ['female', ['wrist', 'strap'], { wardrobe: ['blazer', 'oxford_shirt', 'trousers', 'derby'], accessories: ['messenger_bag'] }],
   ['male', ['crossed', 'pocket'], { build: 'broad', wardrobe: ['hoodie', 'jeans', 'court_sneaker'] }],
 ]) test(`${file} in ${recipe.wardrobe[0]}: ${uses.join(' and ')} hold while the weight moves, and come and go smoothly`, async t => {
-  const human = assembleHuman(await loadHuman(join(bases, file + '_base.glb')), { level: 'live', ...recipe });
+  const human = assembleHuman(await loadHuman(join(bases, file + '_base.glb')), { level: 'crowd', ...recipe });
   t.after(() => human.dispose());
   const standing = planStanding(human, { seed: 5, uses });
   uses.forEach((use, k) => {
     const idle = createIdleLife({ seed: 5, standing, way: k + 1 }), [side, other] = standing.ways[k + 1].sides, on = use === 'wrist' ? 'hand_' + other[0] : use === 'pocket' ? 'pelvis' : 'spine_03', places = [];
-    for (let s = 0; s < 60; s += 7.5) {
+    for (let s = 0; s < 60; s += 10) {
       show(human, idle.sample(s, { pose: { surfaceY: 0 } }).pose);
       places.push(human.bones[on].worldToLocal(at(human, 'hand_' + side[0])));
     }
     const middle = places.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(places.length), off = Math.max(...places.map(p => p.distanceTo(middle)));
-    assert.ok(off < .015, `${use}: the hand slips ${1000 * off} mm on ${on}`);
+    assert.ok(off < .008, `${use}: the hand slips ${1000 * off} mm on ${on}`);
   });
   const idle = createIdleLife({ seed: 5, standing }), names = ['hand_l', 'hand_r', 'lowerarm_l', 'lowerarm_r'], start = 1.5 * standing.every + standing.ways[1].seconds - .4;
   let before = null, speed = null, jolt = 0;
