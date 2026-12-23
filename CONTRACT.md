@@ -150,7 +150,7 @@ Pass `library` or `registry` in the options to override the default parts or fam
 | `build`, `age`, `stature` | Optional names from [the preset tables](#families). Omission preserves the base defaults. |
 | `heightScale` | Positive uniform multiplier applied after the stature preset. Without a preset, use `metres / nativeHeight` for a nominal height in metres. |
 | `morphs` | Identity and resting expression weights |
-| `skinHex`, `irisHex` | `#rrggbb`. Textured bases retain the underlying variation. A `skinHex` that no measured face has [moves to the nearest one that people have](docs/skin.md#traits-of-a-person), and `figure.skinHex` tells which |
+| `skinHex`, `irisHex` | `#rrggbb`. Textured bases retain the underlying variation. A `skinHex` that no measured face has [moves to the nearest one that people have](docs/skin.md#traits-of-a-person), and a lighter swatch always gives a lighter person. `figure.skinHex` tells which colour is drawn. Pass your own `skinHex`, not that one, to make the same person again |
 | `pupilSize` | [Resting share of the iris that the pupil fills](#head-aim-and-eye-gaze) |
 | `level` | A name or a budget, see [Levels](#levels). Default `live` |
 | `proportions` | Size of each [body segment](docs/anthropometry.md#segment-proportions) as a factor of the base, from 0.5 to 1.6: `{ thigh: { length: 1.06 }, hand: .95 }` |
