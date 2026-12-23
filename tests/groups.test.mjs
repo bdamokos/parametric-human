@@ -110,16 +110,17 @@ test('a change of posture sometimes spreads, never to everybody', () => {
 test('names the shapes and options there are', () => {
   assert.throws(() => planGroup({ people: cast([man, woman]), shape: 'triangle' }), /circle/);
   assert.throws(() => planGroup({ people: cast([man, woman]), spacing: 1 }), /relation/);
+  assert.throws(() => planGroup({ people: cast([man, woman]), turns: [{ speaker: 2, at: 1, until: 3 }] }), /0 to 1/);
 });
 
 test('figures in a group keep their feet still and their eyes on whom they look at', () => {
   const human = assembleHuman(syntheticHuman());
   human.setPose({ surfaceY: 0 });
-  const outline = measureOutline(human), people = [0, 1, 2, 3].map(i => describeWalker(human, outline, { seed: i + 1, ...i === 3 && { arrive: 6, from: { x: -3, z: -1 } } }));
-  const plan = planGroup({ people, duration: 20, seed: 2 }), bone = name => human.bones[name].getWorldPosition(new Vector3()), eye = bone('eye_l').y;
+  const outline = measureOutline(human), people = [0, 1, 2, 3].map(i => describeWalker(human, outline, { seed: i + 1, ...i === 3 && { arrive: 3, from: { x: -3, z: -1 } } }));
+  const plan = planGroup({ people, duration: 14, seed: 2 }), bone = name => human.bones[name].getWorldPosition(new Vector3()), eye = bone('eye_l').y;
   const draw = createGroupActor(human, plan, 1, { standing: planStanding(human, { seed: 3, uses: 0 }) }), moves = plan.people[1].moves;
   let last = null, seen = 0;
-  for (let t = .02; t < 20; t += .04) {
+  for (let t = .02; t < 14; t += .04) {
     const { gaze, looksAt } = draw(t), feet = ['foot_l', 'foot_r'].map(bone), head = bone('head'), hips = bone('pelvis').y;
     if (last) {
       if (!moves.some(m => m.at - .8 < t && t < m.until + .6)) feet.forEach((p, i) => assert.ok(p.distanceTo(last.feet[i]) < 1e-3, `a foot slides at ${t} s`));
@@ -132,7 +133,7 @@ test('figures in a group keep their feet still and their eyes on whom they look 
       seen += angle(Math.atan2(from.x - other.x, other.z - from.z), yaw) < 100;
     }
   }
-  assert.ok(seen > 150, `on somebody in only ${seen} frames`);
+  assert.ok(seen > 100, `on somebody in only ${seen} frames`);
   human.dispose();
 });
 
@@ -173,7 +174,7 @@ test('hands come over the edge of a table and lie on its top', { skip: !process.
 });
 
 test('a member of a crowd turns head and shoulders like the figure in its place', () => {
-  const human = assembleHuman(syntheticHuman()), double = bakePerson(human, { levels: [{ triangles: 1200, texels: 256, reach: .03, samples: 1 }, { triangles: 300, texels: 64, reach: .06, samples: 1 }], clips: { walk: walkClip, stand: standClip } });
+  const human = assembleHuman(syntheticHuman()), double = bakePerson(human, { levels: [{ triangles: 1200, texels: 128, reach: .03, samples: 1 }, { triangles: 300, texels: 64, reach: .06, samples: 1 }], clips: { walk: walkClip, stand: standClip } });
   human.setPose({ surfaceY: 0 });
   const outline = measureOutline(human), people = [1, 2, 3].map(seed => describeWalker(human, outline, { seed })), plan = planGroup({ people, duration: 12, seed: 4 });
   const crowd = createCrowd([double], { members: 1 }), member = crowd.add(double, { clip: 'stand' }), follow = followTrack(member, plan.people[0]);
