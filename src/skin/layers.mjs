@@ -1,0 +1,184 @@
+// What belongs to one body alone: its veins and marks. Each is painted on the
+// fitted skin in metres, so it keeps its size on every build and crosses the
+// seams of the UV map without a break. Only the parts of the map that carry
+// something get a picture, in one array texture with two layers for each part.
+import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, Matrix4, RGBAFormat, Vector3 } from 'three';
+import { fittedPositions } from '../garment.mjs';
+import { raster } from './raster.mjs';
+import { BLOOD } from './tone.mjs';
+
+const { exp, floor, hypot, max, min, round } = Math;
+export const PARTS = 12;    // most parts of the map that one figure can use
+export const PIGMENT = 3;  // most melanin that a texel adds or takes away
+export const SLOPE = .8;    // metres of height to one unit of UV, at full scale
+
+/** The fitted skin in its bind pose: points, smooth normals, joints and what each bone holds. */
+export function skinSurface(mesh, skeleton) {
+  const { index, attributes: { position, uv, skinIndex, skinWeight } } = mesh.geometry, points = fittedPositions(mesh), n = position.count;
+  const weld = new Map(), same = Int32Array.from({ length: n }, (_, i) => {
+    const key = [0, 1, 2].map(k => round(1e6 * position.getComponent(i, k))).join();
+    if (!weld.has(key)) weld.set(key, i);
+    return weld.get(key);
+  });
+  const normals = new Float32Array(3 * n), [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+  for (let f = 0; f < index.count; f += 3) {
+    const t = [0, 1, 2].map(k => index.getX(f + k));
+    a.fromArray(points, 3 * t[0]);
+    b.fromArray(points, 3 * t[1]).sub(a);
+    c.fromArray(points, 3 * t[2]).sub(a);
+    b.cross(c);
+    for (const i of t) for (let k = 0; k < 3; k++) normals[3 * same[i] + k] += b.getComponent(k);
+  }
+  for (let i = 0; i < n; i++) (same[i] === i ? a.fromArray(normals, 3 * i).normalize() : a.fromArray(normals, 3 * same[i])).toArray(normals, 3 * i);
+  const toMesh = mesh.bindMatrix.clone().invert(), joints = new Map(skeleton.bones.map((bone, i) =>
+    [bone.name, new Vector3().setFromMatrixPosition(new Matrix4().copy(skeleton.boneInverses[i]).invert().premultiply(toMesh))]));
+  const names = skeleton.bones.map(bone => bone.name);
+  /** Triangles that hang mostly on the bones a pattern names. */
+  const held = pattern => {
+    const own = names.map(name => pattern.test(name)), out = [];
+    const share = i => [0, 1, 2, 3].reduce((sum, k) => sum + (own[skinIndex.getComponent(i, k)] ? skinWeight.getComponent(i, k) : 0), 0);
+    const inside = Float32Array.from({ length: n }, (_, i) => share(i));
+    for (let f = 0; f < index.count; f += 3) if (inside[index.getX(f)] + inside[index.getX(f + 1)] + inside[index.getX(f + 2)] > 1) out.push(f);
+    return out;
+  };
+  return { points, normals, joints, held, uv, index };
+}
+
+/** Where a ray from inside the body leaves it through one of the triangles, or null. */
+export function exit({ points, index }, faces, from, way) {
+  let best = Infinity;
+  const e = new Float64Array(6);
+  for (const f of faces) {
+    const a = 3 * index.getX(f), b = 3 * index.getX(f + 1), c = 3 * index.getX(f + 2);
+    for (let k = 0; k < 3; k++) {
+      e[k] = points[b + k] - points[a + k];
+      e[3 + k] = points[c + k] - points[a + k];
+    }
+    const px = way.y * e[5] - way.z * e[4], py = way.z * e[3] - way.x * e[5], pz = way.x * e[4] - way.y * e[3], det = e[0] * px + e[1] * py + e[2] * pz;
+    // Only faces seen from behind: the ray comes from the flesh.
+    if (det > -1e-14) continue;
+    const x = from.x - points[a], y = from.y - points[a + 1], z = from.z - points[a + 2], u = (x * px + y * py + z * pz) / det;
+    if (u < 0 || u > 1) continue;
+    const qx = y * e[2] - z * e[1], qy = z * e[0] - x * e[2], qz = x * e[1] - y * e[0], v = (way.x * qx + way.y * qy + way.z * qz) / det;
+    if (v < 0 || u + v > 1) continue;
+    const t = (e[3] * qx + e[4] * qy + e[5] * qz) / det;
+    if (t > 0 && t < best) best = t;
+  }
+  return best < Infinity ? from.clone().addScaledVector(way, best) : null;
+}
+
+/**
+ * Collect paint for a surface. Each item has `spots`, a list of `[x, y, z, reach]`
+ * that cover it, and `paint(p, n, out, near)`, which adds to `out`: melanin, blood,
+ * vein, height in metres, gloss and lost pores. `near` lists the spots close to `p`.
+ */
+export function skinLayers(surface, items) {
+  if (!items.length) return null;
+  const { points, normals, uv, index } = surface, cell = .02, grid = new Map(), id = (x, y, z) => (x * 73856093 ^ y * 19349663 ^ z * 83492791) >>> 0;
+  items.forEach((item, k) => item.spots.forEach(([x, y, z, reach], spot) => {
+    const r = reach + .004;
+    for (let i = floor((x - r) / cell); i <= floor((x + r) / cell); i++) for (let j = floor((y - r) / cell); j <= floor((y + r) / cell); j++) for (let l = floor((z - r) / cell); l <= floor((z + r) / cell); l++) {
+      const key = id(i, j, l);
+      if (!grid.has(key)) grid.set(key, new Map());
+      const cell = grid.get(key);
+      if (!cell.has(k)) cell.set(k, []);
+      if (cell.get(k).at(-1) !== spot) cell.get(k).push(spot);
+    }
+  }));
+  const at = (x, y, z) => grid.get(id(floor(x / cell), floor(y / cell), floor(z / cell)));
+  // Triangles with something on them, joined where they share a vertex.
+  const faces = [], parent = new Map(), root = i => {
+    while (parent.get(i) !== i) i = parent.get(i);
+    return i;
+  };
+  for (let f = 0; f < index.count; f += 3) {
+    const t = [index.getX(f), index.getX(f + 1), index.getX(f + 2)], p = t.map(i => points.subarray(3 * i, 3 * i + 3));
+    if (!p.some(q => at(...q)) && !at(...[0, 1, 2].map(k => (p[0][k] + p[1][k] + p[2][k]) / 3))) continue;
+    faces.push(...t);
+    t.forEach(i => parent.has(i) || parent.set(i, i));
+    for (const i of t.slice(1)) parent.set(root(i), root(t[0]));
+  }
+  const boxes = new Map();
+  for (const i of parent.keys()) {
+    const key = root(i), u = uv.getX(i), v = uv.getY(i), box = boxes.get(key) ?? [1, 1, 0, 0];
+    boxes.set(key, [min(box[0], u), min(box[1], v), max(box[2], u), max(box[3], v)]);
+  }
+  // Join what overlaps, then what grows least, until the shader can hold them.
+  const parts = [...boxes.values()], both = (a, b) => [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])];
+  const area = ([a, b, c, d]) => max(c - a, d - b) ** 2;
+  for (;;) {
+    let least = Infinity, pair;
+    for (let i = 0; i < parts.length; i++) for (let j = 0; j < i; j++) {
+      const grown = area(both(parts[i], parts[j])) - area(parts[i]) - area(parts[j]);
+      if (grown < least) [least, pair] = [grown, [i, j]];
+    }
+    if (!pair || (least > 0 && parts.length <= PARTS)) break;
+    parts[pair[1]] = both(parts[pair[0]], parts[pair[1]]);
+    parts.splice(pair[0], 1);
+  }
+  const windows = parts.map(([a, b, c, d]) => {
+    const size = max(c - a, d - b) * 1.03 + 2e-3;
+    return { u: .5 * (a + c - size), v: .5 * (b + d - size), size };
+  });
+  const p = new Float64Array(3), n = new Float64Array(3), out = new Float64Array(6);
+  /** Call `visit(texel, out)` for each texel of a window that carries something. */
+  const scan = (window, width, visit) => raster(uv, faces, window, width, (texel, t, w) => {
+    for (let k = 0; k < 3; k++) {
+      p[k] = w[0] * points[3 * t[0] + k] + w[1] * points[3 * t[1] + k] + w[2] * points[3 * t[2] + k];
+      n[k] = w[0] * normals[3 * t[0] + k] + w[1] * normals[3 * t[1] + k] + w[2] * normals[3 * t[2] + k];
+    }
+    out.fill(0);
+    const near = at(p[0], p[1], p[2]);
+    if (near) for (const [item, spots] of near) items[item].paint(p, n, out, spots);
+    visit(texel, out);
+  });
+  return { windows, scan };
+}
+
+/** The colour factor of the paint at every vertex, for a body too coarse for pictures of its own. */
+export function vertexPaint({ points, normals }, items, colour, tint, filter) {
+  const out = new Float64Array(6);
+  for (const { spots, paint } of items) for (const [x, y, z, reach] of spots) for (let i = 0; i < points.length; i += 3) {
+    if ((points[i] - x) ** 2 + (points[i + 1] - y) ** 2 + (points[i + 2] - z) ** 2 > reach * reach) continue;
+    out.fill(0);
+    paint(points.subarray(i, i + 3), normals.subarray(i, i + 3), out);
+    for (let c = 0; c < 3; c++) colour[i + c] *= exp(-out[0] * filter[c] - out[1] * BLOOD[c] - out[2] * tint[c]);
+  }
+}
+
+const code = (x, span) => round(127.5 + 127.5 * max(-1, min(1, x / span)));
+
+/** The picture for the shader: colour and gloss in the even layers, slopes and lost pores in the odd ones. */
+export function layerTexture({ windows, scan }, width) {
+  const texels = width * width, data = new Uint8Array(8 * texels * windows.length), height = new Float32Array(texels), seen = new Uint8Array(texels);
+  windows.forEach((window, part) => {
+    const first = 8 * texels * part, second = first + 4 * texels, span = 2 * window.size / width * SLOPE;
+    for (let i = 0; i < texels; i++) {
+      data.set([128, 128, 0, 128], first + 4 * i);
+      data.set([128, 128, 0, 0], second + 4 * i);
+    }
+    height.fill(0);
+    seen.fill(0);
+    scan(window, width, (i, [melanin, blood, vein, rise, gloss, smooth]) => {
+      data.set([code(melanin, PIGMENT), code(blood, 1), round(255 * max(0, min(1, vein))), code(gloss, 1)], first + 4 * i);
+      data[second + 4 * i + 2] = round(255 * max(0, min(1, smooth)));
+      height[i] = rise;
+      seen[i] = 1;
+    });
+    for (let j = 0; j < width; j++) for (let i = 0; i < width; i++) {
+      const o = j * width + i;
+      if (!seen[o]) continue;
+      const read = to => seen[to] ? height[to] : height[o];
+      data[second + 4 * o] = code(read(i < width - 1 ? o + 1 : o) - read(i ? o - 1 : o), span);
+      data[second + 4 * o + 1] = code(read(j < width - 1 ? o + width : o) - read(j ? o - width : o), span);
+    }
+  });
+  const texture = new DataArrayTexture(data, width, width, 2 * windows.length);
+  texture.format = RGBAFormat;
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
+}

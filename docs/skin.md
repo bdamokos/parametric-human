@@ -1,6 +1,6 @@
 # Living skin
 
-At `standard` and `studio` the skin folds with the expression, differs from region to region and changes colour with the blood in it. The shader and the film exporter read the same description, so a live figure and an offline render show the same person.
+From the level `live` upwards the skin folds with the expression, differs from region to region and changes colour with the blood in it. The shader and the film exporter read the same description, so a live figure and an offline render show the same person.
 
 ## Traits of a person
 
@@ -19,7 +19,11 @@ const human = assembleHuman(base, {
 | `oil` | 0–1 | 0.4 | Shine, strongest on the forehead, nose and chin |
 | `fuzz` | 0–1 | 0.5 | Down on the jaw, cheeks and forearms |
 | `creases` | 0–2 | 1 | Depth of all folds |
-| `seed` | integer | from the person | Places the freckles, moles and broad patches of uneven tone. By default it follows from family, variant, skin colour and identity, so a person keeps them |
+| `veins` | 0–1 | 0 | How much the [veins](#veins) show |
+| `tan_lines` | 0–1 | 0 | Tan on the head, neck and arms, up to the edge of a T-shirt |
+| `acne`, `acne_scars`, `rosacea`, `eczema`, `psoriasis`, `vitiligo`, `age_spots`, `stretch_marks` | 0–1 | 0 | [Conditions](#marks-and-conditions), from mild to strong |
+| `marks` | list | none | [Marks](#marks-and-conditions) at places you choose |
+| `seed` | integer | from the person | Places the freckles, moles, veins, conditions and broad patches of uneven tone. By default it follows from family, variant, skin colour and identity, so a person keeps them |
 
 `human.skin.traits` holds the completed traits.
 
@@ -59,9 +63,65 @@ A pose accepts `blood: { blush, heat, pallor }`, each from 0 to 1. Without it th
 
 Each colour is taken apart into melanin and blood, and every local change adds or removes one of the two. The same blush is plain on fair skin and subtle on dark skin. Knuckles and elbows darken with the melanin of the person, palms, soles and nail beds keep little of it on any skin.
 
-## Quality
+## Veins
 
-| | `low` | `standard` | `studio` | Film |
+`veins` sets the colour and the height of the veins together, along the same lines. At 0.3 the largest ones show faintly, at 1 a branching net stands out on the hands and forearms. Lean, muscular and older bodies raise their veins more, soft ones less.
+
+The large veins follow the usual anatomy: one on each side of the forearm, a bridge at the inner elbow, an arch over the back of the hand and another over the foot. How they branch and wind follows from `seed`. The left side differs from the right.
+
+A vein takes red out of the light that returns through the skin. On fair skin it looks blue-green. Under more melanin the colour fades and the relief remains.
+
+## Marks and conditions
+
+Most people carry some of these marks. They are as ordinary as freckles.
+
+```js
+const human = assembleHuman(base, {
+  skin: {
+    vitiligo: .6,
+    marks: [
+      { id: 'port_wine_stain', at: 'cheek_l', size: 55 },
+      { id: 'surgical_scar', at: 'knee_r', size: 90, months: 6 },
+      { id: 'raised_mole', at: 'chin', shift: [8, 4] },
+    ],
+  },
+});
+```
+
+| `id` | Size | What it is |
+| --- | --- | --- |
+| `port_wine_stain` | 60 mm | Flat red birthmark with a ragged border |
+| `cafe_au_lait` | 28 mm | Flat brown birthmark, smooth and oval |
+| `raised_mole` | 5 mm | Dome with pigment |
+| `surgical_scar` | 70 mm | Thin line of a closed cut, sometimes with the dots of its stitches |
+| `wide_scar` | 34 mm | Wound that healed open: broad, thin and shiny |
+| `burn_scar` | 80 mm | Mottled, tight skin with ridges |
+| `keloid` | 24 mm | Raised scar tissue that grew past the wound |
+| `bruise` | 46 mm | Red, then blue and purple, then green and yellow |
+| `scrape` | 26 mm | Fresh graze |
+| `plaster` | 72 mm | Sticking plaster, in the `color` you give |
+| `healed_self_harm_scars` | 50 mm | Old, pale, flat lines. For adult figures whose recipe names them. Nothing else ever adds them |
+
+| Field | Meaning |
+| --- | --- |
+| `at` | A place from `skinPlaces`, such as `forehead`, `cheek_l`, `back_of_hand_r` or `lower_back`. Without it the mark sits where it is common |
+| `shift` | `[right, up]` in millimetres from there, as somebody facing that spot sees it |
+| `turn` | Degrees anticlockwise |
+| `size` | Longest side in millimetres |
+| `strength` | 0–1, 0.8 by default |
+| `months` | Age of a scar. It begins red and raised and is pale and flat after about two years. 48 by default |
+| `days` | Age of a bruise, 3 by default |
+| `seed` | Another shape of the same mark |
+
+Conditions spread over the places where they are common, much the same on both sides. `acne` and `acne_scars` lie on the face, `rosacea` on cheeks, nose, chin and forehead, `eczema` in the bends of elbows and knees, `psoriasis` on elbows, knees and lower back, `vitiligo` round the eyes and mouth and on hands, elbows and knees, `age_spots` on hands, forearms and face, `stretch_marks` on hips, thighs, flanks and upper arms.
+
+All of them add or remove melanin and blood. Inflamed skin is therefore red on fair people and brown to purple on dark skin. A mark belongs to the skin: it bends and stretches with it, and clothes cover it. Brows, beard and down don't grow through scars.
+
+People sampled with [`appearanceOf`](anthropometry.md) carry veins, conditions, scars and birthmarks as often as surveys of their age, sex and skin tone find them, and the same person keeps the same marks. `src/population/marks.mjs` lists the rates with their sources. Bruises, scrapes, plasters and tan lines are left to recipes.
+
+## Levels
+
+| | `crowd` | `live` | `preview`, `still` | `film` |
 | --- | --- | --- | --- | --- |
 | Regional tone, palms, nails | – | yes | yes | yes |
 | Folds | – | 0.27 mm map | 0.14 mm map | 0.07 mm height map that moves the surface |
@@ -69,8 +129,9 @@ Each colour is taken apart into melanin and blood, and every local change adds o
 | Pores and furrows | – | – | 0.05 mm, where a pixel covers less than 0.45 mm | [renderer's own](studio.md) |
 | Down | – | – | sheen | hairs |
 | Light in the skin | – | – | wrapped by region | path traced |
+| Veins, marks | large marks, in the vertex colours | 1.5 mm picture of the parts that have some | 0.8 mm | colour map, and a height map of 0.3 mm that moves the surface |
 
-LOD1 carries only the regional tone. `mesh.userData.film` on the LOD0 body provides `displacement`, `surface` and `strands` for the posed face. They are made when an exporter reads them.
+LOD1 carries the regional tone and the large marks. `mesh.userData.film` on the LOD0 body provides `displacement`, `surface` and `strands` for the posed face. They are made when an exporter reads them.
 
 ## Sources
 

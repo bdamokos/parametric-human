@@ -9,6 +9,7 @@ import { BLOOD, MELANIN } from './tone.mjs';
 import { DEEP } from './creases.mjs';
 import { COLUMNS } from './strain.mjs';
 import { WINDOW } from './chart.mjs';
+import { PIGMENT, SLOPE } from './layers.mjs';
 import { GRAIN, MARKS, RELIEF } from './patterns.mjs';
 
 const f = x => Number(x).toFixed(6), v3 = list => 'vec3(' + list.map(f).join() + ')';
@@ -89,6 +90,25 @@ vec3 skinTurn(vec3 at, vec3 n, vec2 rise, float side) {
 }
 `;
 
+// Veins and marks of this person alone. 'SKIN_OWN' counts the parts of the map that have a picture.
+const own = `
+#ifdef SKIN_OWN
+uniform sampler2DArray skinOwn; uniform vec3 skinParts[SKIN_OWN]; uniform vec3 skinVein, skinFilter;
+vec4 ownColour = vec4(0.0), ownShape = vec4(0.0);
+void readOwn(vec2 at, vec2 gx, vec2 gy) {
+  for (int i = 0; i < SKIN_OWN; i++) {
+    vec3 part = skinParts[i];
+    vec2 q = (at - part.xy) * part.z;
+    if (min(q.x, q.y) > 0.0 && max(q.x, q.y) < 1.0) {
+      ownColour = textureGrad(skinOwn, vec3(q, float(2 * i)), gx * part.z, gy * part.z) * vec4(${f(2 * PIGMENT)}, 2.0, 1.0, 2.0) - vec4(${f(1.00392 * PIGMENT)}, 1.00392, 0.0, 1.00392);
+      ownShape = textureGrad(skinOwn, vec3(q, float(2 * i + 1)), gx * part.z, gy * part.z) * vec4(2.0, 2.0, 1.0, 1.0) - vec4(1.00392, 1.00392, 0.0, 0.0);
+      return;
+    }
+  }
+}
+#endif
+`;
+
 const pigment = `
 {
   float blood = skinBlood.x * vSkinFlow.x + skinBlood.y * vSkinFlow.y - skinBlood.z * (0.55 + 0.45 * vSkinFlow.y);
@@ -100,6 +120,11 @@ const pigment = `
   float melanin = seen.x * skinLook.x + seen.y * skinLook.y + (marks.z - 0.5) * skinLook.z;
   blood += (marks.w - 0.5) * skinLook.w;
   skinPatch = marks.z + marks.w - 1.0;
+  #ifdef SKIN_OWN
+    readOwn(vMapUv, dFdx(vMapUv), dFdy(vMapUv));
+    blood += ownColour.y;
+    diffuseColor.rgb *= exp(-ownColour.z * skinVein - ownColour.x * skinFilter);
+  #endif
   diffuseColor.rgb *= exp(-melanin * ${v3(MELANIN)} - blood * ${v3(BLOOD)});
 }
 `;
@@ -119,6 +144,10 @@ const relief = `
     float deep = max(0.0, -${f(DEEP)} * (low.x + low.y));
     skinCavity = min(1.0, 0.35 * deep + 0.55 * deep * deep);
   }
+  #ifdef SKIN_OWN
+    vec2 bump = vec2(dot(ownShape.xy, gx), dot(ownShape.xy, gy)) * ${f(SLOPE)};
+    normal = skinTurn(-vViewPosition, normal, bump, faceDirection);
+  #endif
   #ifdef SKIN_FINE
     skinSmooth = skinTurn(-vViewPosition, normal, 0.55 * rise, faceDirection);
     vec3 px = dFdx(vSkinPlace), py = dFdy(vSkinPlace);
@@ -126,6 +155,9 @@ const relief = `
     SkinSides sides = skinSides(${f(GRAIN)}, skinSeed.yzx);
     // Pressed skin deepens its furrows, stretched skin loses them.
     vec2 amount = vec2(vSkinZone.x * skinOil.x, vSkinZone.y * skinWet.z * (1.0 - 0.85 * skinCavity) * clamp(1.0 - 2.6 * vSkinCrease.z, 0.25, 1.3));
+    #ifdef SKIN_OWN
+      amount *= 1.0 - ownShape.z;
+    #endif
     if (lost < 1.0) {
       vec4 a = (textureGrad(skinGrain, sides.a, sides.ax, sides.ay) * 2.0 - 1.004) * sides.share.x;
       vec2 slope = (a.xy * amount.x + a.zw * amount.y) * ${f(GRAIN * RELIEF)}, pit = textureGrad(skinPits, sides.a, sides.ax, sides.ay).xy * sides.share.x;
@@ -151,6 +183,9 @@ const relief = `
 const gloss = `
 {
   float oil = clamp(vSkinZone.z * skinOil.y + skinOil.y * 0.25 - 0.25 + 0.7 * skinPatch, -1.0, 1.6);
+  #ifdef SKIN_OWN
+    oil += 2.0 * ownColour.w;
+  #endif
   roughnessFactor = clamp(roughnessFactor - 0.17 * oil + 0.1 * skinCavityNow, 0.2, 1.0);
 }
 `;
@@ -177,6 +212,7 @@ const lit = `
 const shadowOf = /directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\(.+?\)|getPointShadow\(.+?\)|getSunShadow\(.+?\)) : 1\.0;/g;
 
 export function skinShader(shader, uniforms, fine) {
+  const parts = uniforms.skinParts?.value.length ?? 0;
   Object.assign(shader.uniforms, uniforms);
   const swap = (source, chunk, text) => {
     if (!source.includes(chunk)) throw new Error('The skin shader does not fit this version of three.js: ' + chunk);
@@ -185,7 +221,7 @@ export function skinShader(shader, uniforms, fine) {
   let vertex = shader.vertexShader, fragment = shader.fragmentShader;
   vertex = swap(vertex, '#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + opening + vertexHead);
   vertex = swap(vertex, '#include <begin_vertex>', '#include <begin_vertex>\n' + vertexBody);
-  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + fragmentHead + 'uniform vec3 skinWet; float skinCavityNow = 0.0;\n');
+  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + fragmentHead + own + 'uniform vec3 skinWet; float skinCavityNow = 0.0;\n');
   fragment = swap(fragment, '#include <color_fragment>', '#include <color_fragment>\n' + pigment);
   // Height comes before gloss, because creases and lost relief change it.
   fragment = swap(fragment, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nskinOil = skinWet.xy;\n' + relief + 'skinCavityNow = skinCavity;\n' + gloss);

@@ -211,7 +211,7 @@ function groom(point, normal, female, random, { grow, reach = 124, natural = tru
   };
 }
 
-function scatter(body, { eyes, family }, profile, { density, shape }) {
+function scatter(body, { eyes, family }, profile, { density, shape }, bald) {
   const { index, attributes: { position } } = body.geometry;
   const centre = new Vector3().fromArray(eyes.l).lerp(new Vector3().fromArray(eyes.r), .5);
   const face = new Triangle(), p = new Vector3(), normal = new Vector3();
@@ -234,7 +234,8 @@ function scatter(body, { eyes, family }, profile, { density, shape }) {
       const t = Math.sqrt(random()), u = 1 - t, v = random() * t, w = t - v;
       p.copy(face.a).multiplyScalar(u).addScaledVector(face.b, v).addScaledVector(face.c, w);
       const strand = groom(p, normal, family === 'female', random, profile, fine);
-      if (!strand) continue;
+      // No hair grows through a scar.
+      if (!strand || bald?.(p.multiplyScalar(.001).add(centre), true)) continue;
       strands.push({ u, v, w, ...strand });
     }
     if (strands.length) patches.push({ a: corner(a), b: corner(b), c: corner(c), strands });
@@ -242,9 +243,9 @@ function scatter(body, { eyes, family }, profile, { density, shape }) {
   return { corners, patches };
 }
 
-function bindHair(mesh, body, meta, profile, lod) {
+function bindHair(mesh, body, meta, profile, lod, bald) {
   const { shape, radius } = profile.lods[lod], { points, faces } = shapes[shape];
-  const { corners, patches } = scatter(body, meta, profile, profile.lods[lod]);
+  const { corners, patches } = scatter(body, meta, profile, profile.lods[lod], bald);
   const { geometry } = mesh, colors = [], indices = [], uv = [];
   for (const { strands } of patches) for (const { tone, warm, width, lane, slice, flip } of strands) {
     const first = colors.length / 3;
@@ -316,7 +317,7 @@ function attach({ figure, meta, own, addMesh }, material, profile, lod) {
   // triangles, then reuse the same roots for the rest of the animation.
   let update;
   return () => {
-    update ??= bindHair(mesh, body, meta, profile, lod);
+    update ??= bindHair(mesh, body, meta, profile, lod, figure.skin?.bald);
     update();
   };
 }

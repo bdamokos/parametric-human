@@ -53,6 +53,13 @@ export function living(rgb) {
 /** Factor on the skin colour for more or less of either pigment. */
 export const shift = (melanin, blood, channel, filter = MELANIN) => exp(-melanin * filter[channel] - blood * BLOOD[channel]);
 
+// A vein takes away red light, which reaches deep, and hardly any blue, so the
+// skin over it turns towards blue and green (Kienle et al. 1996, Appl Opt
+// 35:1151). Melanin above it hides the difference.
+const VEIN = [.52, .2, .06];
+/** What a full vein absorbs per channel on skin with this much melanin. */
+export const veinTint = melanin => VEIN.map(x => x * exp(-.45 * melanin));
+
 // Mucosa has a colour of its own, with only a little of the skin's pigment. The
 // texture tints the skin by TINT where the mouth is lined.
 const MUCOSA = [.44, .13, .125], TINT = [.98, .43, .42];

@@ -1,0 +1,363 @@
+// Marks that skin carries: birthmarks, scars, conditions and the traces of
+// everyday life. A mark is paint on a flat frame at one place of the body, in
+// millimetres: `x` to the right and `y` up as an onlooker sees it. It adds to
+// the two pigments of the skin (blood, melanin), so the same redness turns
+// brown or purple on dark skin, and it can have height, shine and lost pores.
+import { random, smooth } from './chart.mjs';
+import { face, frameAt, skinPlaces } from './places.mjs';
+
+const { abs, cos, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math;
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// Smooth noise around zero, without a grid to store.
+const hash = (x, y, seed) => {
+  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 1274126177);
+  h = Math.imul(h ^ h >>> 13, 1103515245);
+  return ((h ^ h >>> 16) >>> 0) / 2147483648 - 1;
+};
+function noise(x, y, seed) {
+  const a = floor(x), b = floor(y), u = smooth(0, 1, x - a), v = smooth(0, 1, y - b);
+  return lerp(lerp(hash(a, b, seed), hash(a + 1, b, seed), u), lerp(hash(a, b + 1, seed), hash(a + 1, b + 1, seed), u), v);
+}
+const rough = (x, y, seed) => .57 * noise(x, y, seed) + .28 * noise(2.1 * x + 7, 2.1 * y, seed + 1) + .15 * noise(4.3 * x, 4.3 * y + 3, seed + 2);
+
+// `out` holds melanin, blood, vein, height in metres, gloss and lost pores.
+const put = (out, share, { melanin = 0, blood = 0, vein = 0, height = 0, gloss = 0, plain = 0 }) => {
+  out[0] += share * melanin;
+  out[1] += share * blood;
+  out[2] = max(out[2], share * vein);
+  out[3] += .001 * share * height;
+  out[4] += share * gloss;
+  out[5] = max(out[5], share * plain);
+};
+
+// Inflamed skin is red where it is fair. Under much melanin, which it stirs up further, it looks brown to purple.
+const flush = (amount, { melanin }) => {
+  const dark = melanin / (1 + melanin);
+  return { blood: amount * (1 - .6 * dark), melanin: .45 * amount * dark };
+};
+
+// Redness fades over months, first quickly. Old scars end up pale, on dark skin with a darker rim.
+const redness = months => exp(-months / 9), paleness = months => smooth(3, 24, months);
+
+/**
+ * Each kind: its usual size in millimetres, the places where it is common, one of
+ * which it takes when the recipe names none, and
+ * `make`, which returns how far it reaches and how it paints. `skin` holds the
+ * melanin and blood of the person.
+ */
+const KINDS = {
+  // Widened capillaries, flat, with a border like a coastline (Higueros et al. 2021, StatPearls: nevus flammeus).
+  port_wine_stain: { size: 60, at: ['cheek_l', 'cheek_r', 'temple_l', 'neck_r', 'forearm_l', 'shoulder_r'], make: ({ size, strength, seed, skin }) => ({
+    reach: .85 * size,
+    paint(x, y, out) {
+      const r = hypot(x, y * 1.2) / (.5 * size) + .75 * rough(x / (.34 * size), y / (.34 * size), seed) + .16 * noise(x / 3.5, y / 3.5, seed + 5);
+      put(out, strength * smooth(1.05, .93, r) * (.86 + .28 * rough(x / 9, y / 9, seed + 9)), { blood: .85, vein: .35, melanin: .06 + .12 * skin.melanin });
+    },
+  }) },
+  cafe_au_lait: { size: 28, at: ['flank_l', 'thigh_r', 'upper_arm_l', 'shoulder_blade_r', 'forearm_r', 'neck_l'], make: ({ size, strength, seed, skin }) => ({
+    reach: .75 * size,
+    paint(x, y, out) {
+      const r = hypot(x / 1.18, y) / (.46 * size) + .3 * rough(x / (.4 * size), y / (.4 * size), seed) + .05 * noise(x / 2, y / 2, seed + 5);
+      put(out, strength * smooth(1.05, .96, r), { melanin: .34 + .2 * skin.melanin });
+    },
+  }) },
+  raised_mole: { size: 5, at: ['cheek_r', 'jaw_l', 'neck_l', 'upper_back', 'chin', 'chest_r'], make: ({ size, strength, seed, skin }) => ({
+    reach: .8 * size,
+    paint(x, y, out) {
+      const r = hypot(x, 1.12 * y) / (.5 * size) + .1 * noise(x / (.4 * size), y / (.4 * size), seed), in_ = smooth(1.12, .82, r);
+      put(out, in_, { melanin: strength * (.55 + .35 * skin.melanin) * (1 + .25 * noise(x, y, seed + 3)), gloss: .08, plain: 1, height: sqrt(max(0, 1 - min(1, r) ** 2)) * min(1.6, .24 * size) * (1 + .1 * noise(x / .7, y / .7, seed + 4)) });
+    },
+  }) },
+  // A closed cut: a thin line, sometimes with the dots of its stitches.
+  surgical_scar: { size: 70, at: ['forearm_l', 'knee_r', 'belly', 'shin_l', 'wrist_r', 'neck_r'], make: ({ size, strength, seed, skin, months }) => {
+    const wide = 1.1 + .012 * size, red = redness(months), pale = paleness(months), stitches = hash(1, 2, seed) > 0;
+    return {
+      reach: .5 * size + 8,
+      paint(x, y, out) {
+        const bend = .015 * size * noise(y / (.4 * size), 3, seed) + .35 * noise(y / 5, 9, seed), along = smooth(.5 * size + 1, .5 * size - 5, abs(y));
+        const w = wide * (.75 + .35 * noise(y / 11, 1, seed + 2)) * sqrt(along), d = abs(x - bend) / max(.3, w);
+        const core = strength * along * smooth(1.05, .7, d), rim = strength * along * smooth(2.8, 1.2, d) * (1 - core);
+        put(out, core, { blood: .7 * red, melanin: -(.18 + .32 * skin.melanin) * pale, gloss: .35, plain: 1, height: .45 * red - .14 * pale + .06 * noise(y / 2.5, x, seed + 3) });
+        put(out, rim, { blood: .3 * red, melanin: .1 * skin.melanin });
+        if (!stitches) return;
+        const step = 7, k = floor(y / step), v = y - (k + .5) * step;
+        if (abs((k + .5) * step) < .46 * size) put(out, .7 * strength * smooth(1, .5, hypot(abs(x - bend) - 3.4 - wide, v) / .7), { blood: .5 * red, melanin: -.25 * skin.melanin * pale, plain: 1, height: -.1 });
+      },
+    };
+  } },
+  // A wound that healed open: broad, thin and shiny, with fine wrinkles.
+  wide_scar: { size: 34, at: ['knee_l', 'shin_r', 'elbow_r', 'forearm_r', 'chin'], make: ({ size, strength, seed, skin, months }) => {
+    const red = redness(months), pale = paleness(months);
+    return { reach: .75 * size, paint(x, y, out) {
+      const r = hypot(x * 1.9, y) / (.5 * size) + .36 * rough(x / (.3 * size), y / (.3 * size), seed), core = strength * smooth(1.04, .86, r), rim = strength * smooth(1.4, 1, r) * (1 - core);
+      put(out, core, { blood: .75 * red + .06, melanin: -(.2 + .5 * skin.melanin) * pale * (.8 + .4 * noise(x / 4, y / 4, seed + 4)), gloss: .4, plain: 1, height: .35 * red - .28 * pale + .09 * noise(x / 1.1, y / 4, seed + 5) });
+      put(out, rim, { melanin: .08 + .2 * skin.melanin, blood: .2 * red });
+    } };
+  } },
+  // Mottled, tight and ridged skin.
+  burn_scar: { size: 80, at: ['forearm_r', 'back_of_hand_l', 'neck_l', 'shoulder_l', 'calf_l'], make: ({ size, strength, seed, skin, months }) => {
+    const red = redness(.6 * months), pale = paleness(months);
+    return { reach: .85 * size, paint(x, y, out) {
+      const r = hypot(x * 1.25, y) / (.5 * size) + .7 * rough(x / (.36 * size), y / (.36 * size), seed), core = strength * smooth(1.04, .9, r), patch = rough(x / 11, y / 11, seed + 6);
+      const ridge = 1 - abs(noise(x / 6 + 1.5 * noise(y / 9, x / 9, seed), y / 9, seed + 7)) * 2;
+      put(out, core, { blood: .6 * red + .16 + .25 * patch, melanin: skin.melanin * (pale * (-.32 - .7 * patch) + .12) - .1 * pale, gloss: .45, plain: 1, height: .55 * max(-.3, ridge) - .1 });
+      put(out, strength * smooth(1.18, 1, r) * (1 - core), { melanin: .15 * skin.melanin + .05 });
+    } };
+  } },
+  // Scar tissue that grows past the wound (Andrews et al. 2016, Matrix Biol 51:37).
+  keloid: { size: 24, at: ['shoulder_l', 'breastbone', 'shoulder_r', 'upper_back', 'jaw_l'], make: ({ size, strength, seed, skin }) => ({
+    reach: .8 * size,
+    paint(x, y, out) {
+      const r = hypot(x * 1.5, y) / (.5 * size) + .3 * rough(x / (.4 * size), y / (.4 * size), seed), core = smooth(1.03, .8, r), dome = (1 - min(1, r) ** 2) ** .8;
+      put(out, core, { blood: .42, melanin: .06 + .16 * skin.melanin, gloss: .42, plain: 1, height: strength * min(4, .13 * size) * dome * (1 + .16 * noise(x / 5, y / 5, seed + 3)) });
+    },
+  }) },
+  // Colours of a bruise by day: red, then blue and purple, then green and yellow (Langlois and Gresham 1991, Forensic Sci Int 50:227).
+  bruise: { size: 46, at: ['shin_l', 'thigh_r', 'forearm_l', 'upper_arm_r', 'knee_r'], days: 3, make: ({ size, strength, seed, days }) => {
+    const blue = smooth(0, 1.5, days) * smooth(10, 4, days), yellow = smooth(3, 7, days), fade = smooth(18, 9, days), fresh = smooth(3, 0, days);
+    return { reach: .95 * size, paint(x, y, out) {
+      const r = hypot(x, y * 1.15) / (.5 * size) + .4 * rough(x / (.4 * size), y / (.4 * size), seed), all = strength * fade * smooth(1.35, .35, r), rim = smooth(.35, .95, r), dots = .85 + .3 * noise(x / 4, y / 4, seed + 4);
+      put(out, all * dots, { blood: .8 * fresh + .75 * blue * (1 - .7 * rim) + .06, vein: blue * (1 - .4 * rim), melanin: .3 * blue + .42 * yellow * (.4 + .6 * rim) });
+    } };
+  } },
+  scrape: { size: 26, at: ['knee_l', 'elbow_l', 'forearm_r', 'shin_r', 'palm_r'], make: ({ size, strength, seed }) => ({
+    reach: .8 * size,
+    paint(x, y, out) {
+      const r = hypot(x * 1.3, y) / (.5 * size) + .45 * rough(x / (.4 * size), y / (.4 * size), seed), streak = smooth(-.1, .5, noise(x / 1.1, y / 14, seed + 3) + .4 * noise(x / 3, y / 5, seed + 4)), all = strength * smooth(1.05, .75, r);
+      put(out, all, { blood: .3 + .65 * streak, melanin: .22 * streak, height: .16 * streak - .06, gloss: .28 * streak, plain: .8 });
+      put(out, strength * smooth(1.6, .9, r) * (1 - all), { blood: .22 });
+    },
+  }) },
+  // Cloth on the skin, made by plaster.mjs.
+  plaster: { size: 72, at: ['forearm_l', 'knee_r', 'wrist_l', 'shin_l'] },
+  // Old lines that have long healed: pale, thin and flat. Only a recipe that names them gets them.
+  healed_self_harm_scars: { size: 50, at: ['inner_forearm_l'], make: ({ size, strength, seed, skin }) => {
+    const next = random(seed), lines = Array.from({ length: 7 }, (_, i) => ({ y: (i - 3) * size / 8 + 3 * (next() - .5), long: size * (.28 + .2 * next()), x: 8 * (next() - .5), tilt: .16 * (next() - .5), wide: .55 + .4 * next(), clear: .5 + .4 * next() }));
+    return { reach: .75 * size, paint(x, y, out) {
+      for (const line of lines) {
+        const u = x - line.x, d = abs(y - line.y - line.tilt * u - .4 * noise(u / 9, line.y, seed)), end = smooth(.5 * line.long, .38 * line.long, abs(u));
+        put(out, strength * line.clear * end * smooth(1.3, .5, d / line.wide), { melanin: -(.12 + .26 * skin.melanin), blood: -.03, gloss: .14, plain: .7, height: -.03 });
+      }
+    } };
+  } },
+};
+
+/** Kinds of marks that a recipe can place. */
+export const skinMarkIds = Object.freeze(Object.keys(KINDS));
+const RANGE = { size: [1, 200], strength: [0, 1], turn: [-360, 360], months: [0, 1200], days: [0, 30], seed: [0, 2 ** 32] };
+/** Complete one entry of `skin.marks`. */
+export function skinMark(given, number) {
+  const name = 'skin.marks[' + number + ']';
+  if (given === null || typeof given !== 'object' || Array.isArray(given)) throw new TypeError('Expected ' + name + ' as an object');
+  if (!Object.hasOwn(KINDS, given.id)) throw new RangeError('Unknown skin mark ' + given.id);
+  const kind = KINDS[given.id], mark = { id: given.id, at: null, size: kind.size, strength: .8, turn: 0, shift: [0, 0], months: 48, days: 3 };
+  if (mark.id === 'plaster') mark.color = '#c99a76';
+  for (const [key, value] of Object.entries(given)) {
+    if (key === 'id') continue;
+    if (key === 'at') {
+      if (!skinPlaces.includes(value)) throw new RangeError('Unknown place on the skin ' + value);
+    } else if (key === 'shift') {
+      if (!Array.isArray(value) || value.length !== 2 || !value.every(x => Number.isFinite(x) && abs(x) <= 200)) throw new RangeError('Expected ' + name + '.shift as two distances in millimetres');
+    } else if (key === 'color' && mark.id === 'plaster') {
+      if (!/^#[0-9a-f]{6}$/i.test(value)) throw new TypeError('Expected ' + name + '.color as #rrggbb');
+    } else if (!Object.hasOwn(RANGE, key)) throw new RangeError('Unknown field ' + key + ' in ' + name);
+    else if (!Number.isFinite(value) || value < RANGE[key][0] || value > RANGE[key][1]) throw new RangeError('Expected ' + name + '.' + key + ' from ' + RANGE[key].join(' to '));
+    mark[key] = value;
+  }
+  return mark;
+}
+
+/**
+ * Millimetres from the middle of a frame over the skin, to the right and up, or
+ * null beyond `reach` and on another side of the limb.
+ */
+export function flatten({ point, n, x, y }, p, normal, facing, reach) {
+  const a = p[0] - point.x, b = p[1] - point.y, c = p[2] - point.z, far = 1000 * hypot(a, b, c);
+  if (far > reach || normal[0] * n.x + normal[1] * n.y + normal[2] * n.z < facing) return null;
+  const u = a * x.x + b * x.y + c * x.z, v = a * y.x + b * y.y + c * y.z;
+  // Around a curve the way over the skin counts.
+  const k = min(1600, far / max(hypot(u, v), 1e-9));
+  return [k * u, k * v];
+}
+
+const item = (frame, { reach, paint }) => ({
+  point: frame.point, n: frame.n,
+  spots: [[frame.point.x, frame.point.y, frame.point.z, .001 * reach]],
+  paint(p, normal, out) {
+    // The other side of a finger or an arm is another place.
+    const flat = flatten(frame, p, normal, reach < 30 ? .15 : -.3, 1.05 * reach);
+    if (flat) paint(flat[0], flat[1], out);
+  },
+});
+
+/**
+ * Tells whether hair stays away from a point, because a scar lies there, or
+ * null without scars. `raw` points are where the base has them, before the
+ * figure's own proportions.
+ */
+export function baldness({ points }, items, position) {
+  const scars = items.filter(item => item.bald).map(({ point, n, paint }) => {
+    let best = Infinity, at = 0;
+    for (let i = 0; i < position.count; i++) {
+      const d = (points[3 * i] - point.x) ** 2 + (points[3 * i + 1] - point.y) ** 2 + (points[3 * i + 2] - point.z) ** 2;
+      if (d < best) [best, at] = [d, i];
+    }
+    return { normal: n.toArray(), paint, move: [0, 1, 2].map(k => points[3 * at + k] - position.getComponent(at, k)) };
+  });
+  const p = [0, 0, 0], out = new Float64Array(6);
+  return scars.length ? ({ x, y, z }, raw = false) => scars.some(({ normal, paint, move }) => {
+    [x, y, z].forEach((value, k) => { p[k] = value + (raw ? move[k] : 0); });
+    out.fill(0);
+    paint(p, normal, out);
+    return out[5] > .4;
+  }) : null;
+}
+
+// The seed of a mark and the frame that it lies in.
+function settle(surface, mark, i, seed) {
+  const { at } = KINDS[mark.id], own = (mark.seed ?? seed + 7919 * (i + 1)) >>> 0;
+  return { own, frame: frameAt(surface, mark.at ?? at[floor(random(own)() * at.length)], mark) };
+}
+
+/** Plasters with the frame that each one lies in. */
+export const plasters = (surface, marks, seed) => marks.map((mark, i) => mark.id === 'plaster' && { mark, frame: settle(surface, mark, i, seed).frame }).filter(entry => entry?.frame);
+
+/** One item of paint per mark, for `skinLayers`. */
+export function paintMarks(surface, marks, { seed, skin }) {
+  return marks.map((mark, i) => {
+    const kind = KINDS[mark.id], { own, frame } = kind.make ? settle(surface, mark, i, seed) : {};
+    return frame && Object.assign(item(frame, kind.make({ ...mark, seed: own, skin })), { large: mark.size >= LARGE, bald: /_scar$|keloid/.test(mark.id) });
+  }).filter(Boolean);
+}
+
+// Conditions spread over their usual sites. Each returns a list of `[place, reach, paint]`,
+// where a place is a name, a point of the face map or a frame of its own.
+const sides = name => [name + '_l', name + '_r'];
+const SPREAD = {
+  // Papules, pustules and blackheads, and the spots they leave: red on fair skin, dark on dark skin.
+  acne(strength, next, skin) {
+    const list = [], { melanin } = skin, dark = melanin / (1 + melanin);
+    const spot = kind => {
+      const [s, y, a, b] = [[0, .69, .1, .06], [.15, .52, .07, .11], [-.15, .52, .07, .11], [0, .2, .17, .06], [.2, .64, .07, .08], [-.2, .64, .07, .08]][floor(6 * next())];
+      const at = [s + a * (next() + next() - 1), y + b * (next() + next() - 1)], size = kind === 2 ? .45 + .3 * next() : 1 + 1.5 * next() ** 1.5, tall = .5 + .5 * next(), white = next() < .28;
+      list.push([at, 3.2 * size + 1, (x, z, out) => {
+        const r = hypot(x, z) / size;
+        if (kind === 0) {
+          put(out, smooth(1.1, .3, r), { ...flush(.55, skin), height: .42 * size * tall, gloss: .16, plain: .8 });
+          put(out, smooth(3, .8, r), flush(.36, skin));
+          if (white) put(out, smooth(.5, .3, r), { blood: -.75, melanin: -.12 - .6 * melanin, gloss: .2, height: .12 });
+        } else if (kind === 1) put(out, smooth(1.5, .5, r), { blood: .38 * (1 - .7 * dark), melanin: .5 * dark });
+        else put(out, smooth(1.1, .6, r), { melanin: .9, height: -.06 });
+      }]);
+    };
+    for (let i = 0, n = 4 + 44 * strength ** 1.4; i < n; i++) spot(0);
+    for (let i = 0, n = 8 + 70 * strength; i < n; i++) spot(1);
+    for (let i = 0, n = 6 + 40 * strength; i < n; i++) spot(2);
+    return list;
+  },
+  // Pits with steep walls and shallow hollows.
+  acne_scars(strength, next, { melanin }) {
+    return Array.from({ length: round(12 + 90 * strength) }, () => {
+      const way = next() < .5 ? -1 : 1, at = [way * (.14 + .08 * (next() + next() - 1)), .5 + .13 * (next() + next() - 1)], broad = next() < .3, size = broad ? 2.2 + 2 * next() : .5 + .9 * next(), deep = (broad ? .16 : .2) + .16 * next(), long = 1 + .6 * next(), turn = PI * next();
+      return [at, 2 * size, (x, y, out) => put(out, smooth(broad ? 1.5 : 1.15, broad ? 0 : .5, hypot(x * cos(turn) + y * sin(turn), long * (y * cos(turn) - x * sin(turn))) / size), { height: -deep * (.5 + .5 * strength), melanin: .04 + .05 * melanin, plain: broad ? .2 : .9 })];
+    });
+  },
+  // Lasting redness of the middle of the face with fine visible vessels, later with papules.
+  rosacea(strength, next, skin) {
+    const seed = floor(1e6 * next()), list = [[[.12, .45], 34], [[-.12, .45], 34], [[0, .435], 20], [[0, .69], 15], [[0, .2], 22]].map(([at, size], i) => [at, 1.5 * size, (x, y, out) => {
+      const r = hypot(x, y) / size + .5 * rough(x / 16, y / 16, seed + i), all = strength * smooth(1.35, .25, r) * (i > 2 ? .6 : 1);
+      put(out, all * (.85 + .4 * rough(x / 5, y / 5, seed + 20 + i)), flush(.75, skin));
+      const line = abs(noise(x / 5 + .6 * noise(x / 3, y / 3, seed + 31), y / 8, seed + 40 + i));
+      if (i < 3) put(out, strength * smooth(1.1, .5, r) * smooth(.07, .015, line) * smooth(-.1, .4, noise(x / 7, y / 7, seed + 50 + i)), { blood: .5 });
+    }]);
+    if (strength > .5) for (let i = 0; i < 60 * (strength - .5); i++) {
+      const way = next() < .5 ? -1 : 1, size = .8 + 1.1 * next();
+      list.push([[way * (.06 + .12 * next()), .4 + .12 * next()], 3 * size, (x, y, out) => put(out, smooth(1.6, .3, hypot(x, y) / size), { blood: .45, height: .32 * size, gloss: .1, plain: .6 })]);
+    }
+    return list;
+  },
+  // Dry, ill-defined patches in the bends of the limbs. On dark skin they look brown or grey.
+  eczema(strength, next, { melanin }) {
+    const seed = floor(1e6 * next()), dusk = melanin / (1 + melanin);
+    return [...sides('elbow_fold'), ...sides('knee_fold'), ...sides('inner_wrist'), ...sides('neck'), ...sides('back_of_hand')].filter((_, i) => i < 4 || next() < .25 + .6 * strength).map((at, i) => {
+      const size = (22 + 26 * strength) * (.75 + .5 * next());
+      return [at, 1.3 * size, (x, y, out) => {
+        const r = hypot(x, 1.2 * y) / size + .9 * rough(x / (.5 * size), y / (.5 * size), seed + i), all = strength * smooth(1.1, .2, r), dry = smooth(0, .7, noise(x / 1.7, y / 1.7, seed + 30 + i));
+        put(out, all, { blood: .62 + .25 * noise(x / 4, y / 4, seed + 50), melanin: .34 * dusk - .14 * dry * (1 + melanin), gloss: -.3 - .1 * dry, height: .07 * noise(x / 1.3, y / .8, seed + 60) + .05 * dry });
+        put(out, all * smooth(.62, .8, noise(x / 1.4, y / 1.4, seed + 70)), { blood: .5, melanin: .2 });
+      }];
+    });
+  },
+  // Raised plaques with a sharp edge under silvery scale (Armstrong and Read 2020, JAMA 323:1945).
+  psoriasis(strength, next, { melanin }) {
+    const seed = floor(1e6 * next()), dusk = melanin / (1 + melanin), list = [];
+    for (const [name, size, chance] of [['elbow', 30, 1], ['knee', 36, .9], ['shin', 26, .6], ['forearm', 18, .5], ['flank', 30, .4], ['thigh', 24, .35]]) for (const at of sides(name)) if (next() < chance * (.4 + strength)) list.push([at, size]);
+    if (next() < .3 + .7 * strength) list.push(['lower_back', 46]);
+    return list.map(([at, wide], i) => {
+      const size = wide * (.45 + .75 * strength) * (.8 + .4 * next());
+      return [at, 1.4 * size, (x, y, out) => {
+        const r = hypot(x, y) / size + .55 * rough(x / (.55 * size), y / (.55 * size), seed + i), all = smooth(1.03, .95, r), crack = abs(noise(x / 3.2, y / 3.2, seed + 40 + i)), scale = smooth(1, .7, r) * smooth(-.35, .35, noise(x / 6, y / 6, seed + 60 + i)) * smooth(.02, .16, crack);
+        put(out, all * (.55 + .45 * strength), { blood: .8 * (1 - .75 * scale), melanin: .3 * dusk - scale * (.3 + .62 * melanin), gloss: -.3, plain: .9, height: .35 + .3 * scale });
+      }];
+    });
+  },
+  // Skin without pigment, much the same on both sides (Ezzedine et al. 2012, Pigment Cell Melanoma Res 25:E1).
+  vitiligo(strength, next, { melanin }) {
+    const list = [], spots = [['back_of_hand', 30], ['eye', 19], ['mouth', 17], ['wrist', 20], ['elbow', 26], ['knee', 32], ['foot', 30], ['index_finger', 13], ['ring_finger', 13], ['neck', 24], ['shin', 26], ['forearm', 22]];
+    for (const [name, wide] of spots) {
+      if (next() > .3 + .9 * strength) continue;
+      const share = .35 + .9 * strength * (.6 + .6 * next());
+      ['l', 'r'].forEach((side, i) => {
+        const way = i ? -1 : 1, at = name === 'eye' ? [way * .105, .345] : name === 'mouth' ? [way * .055, .6] : name + '_' + side, size = wide * share * (.85 + .3 * next()), seed = floor(1e6 * next());
+        list.push([at, 1.7 * size, (x, y, out) => {
+          // Rounded lobes that eat into the darker skin, with islands of colour round the hairs.
+          const r = hypot(x, y) / size + .55 * noise(x / (.75 * size), y / (.75 * size), seed) + .12 * noise(x / 4, y / 4, seed + 3), isle = smooth(.72, .8, noise(x / 2.6, y / 2.6, seed + 6)) * smooth(.5, .9, r);
+          const all = smooth(1.03, .97, r) * (1 - isle);
+          out[0] = lerp(out[0], .06 - melanin, all);
+          out[1] += .05 * all;
+        }]);
+      });
+    }
+    return list;
+  },
+  age_spots(strength, next, { melanin }) {
+    const list = [], many = 8 + 60 * strength, soft = 1 / (1 + .8 * melanin);
+    for (let i = 0; i < many; i++) {
+      const size = 1.3 + 4.6 * next() ** 2.2 * (.5 + .5 * strength), seed = floor(1e6 * next()), side = next() < .5 ? 'l' : 'r', where = next(), way = side === 'l' ? 1 : -1;
+      const at = where < .4 ? { on: 'back_of_hand_' + side, shift: [70 * (next() - .5), 80 * (next() - .5)] } : where < .65 ? { on: 'forearm_' + side, shift: [70 * (next() - .5), 170 * (next() - .5)] } : [way * (.08 + .24 * next()), .14 + .4 * next()];
+      list.push([at, 1.6 * size, (x, y, out) => put(out, smooth(1.1, .8, hypot(x, y) / size + .5 * rough(x / size, y / size, seed)), { melanin: (.3 + .25 * strength) * soft * (.8 + .4 * noise(x, y, seed + 2)) })]);
+    }
+    return list;
+  },
+  // Fine tears in the deep skin that run across the pull. Old ones are pale and thin.
+  stretch_marks(strength, next, { melanin }) {
+    const list = [];
+    for (const [name, turn, chance] of [['hip', 25, 1], ['thigh', 90, .7], ['flank', 60, .6], ['upper_arm', 20, .35], ['chest', 30, .35], ['calf', 90, .3]]) {
+      if (next() > chance * (.35 + strength)) continue;
+      for (const side of ['l', 'r']) {
+        const seed = floor(1e6 * next());
+        list.push([{ on: name + '_' + side, turn: side === 'l' ? turn : -turn }, 58, (x, y, out) => {
+          const lane = x / 9 + .35 * noise(x / 20, y / 30, seed), k = floor(lane), here = hash(k, 0, seed), length = 16 + 26 * abs(hash(k, 1, seed)), from = 14 * hash(k, 2, seed);
+          const end = smooth(1, .4, abs(y - from) / length) * smooth(58, 40, hypot(x, y)), d = abs(lane - k - .5 - .1 * noise(y / 9, k, seed + 1)) * 9 / (.5 + 1.5 * end);
+          if (here > -.4 + 1.2 * (1 - strength)) return;
+          put(out, end * smooth(1.1, .5, d) * (.5 + .5 * strength), { melanin: -(.1 + .24 * melanin), blood: .1, gloss: .22, plain: .8, height: -.12 + .05 * noise(x, y / 1.4, seed + 2) });
+        }]);
+      }
+    }
+    return list;
+  },
+};
+export const skinConditions = Object.freeze(Object.keys(SPREAD));
+
+const LARGE = 35;
+/** Whether any mark is large enough to see on somebody far away. */
+export const visibleFar = traits => traits.marks.some(({ size }) => size >= LARGE) || ['rosacea', 'eczema', 'psoriasis', 'vitiligo'].some(name => traits[name] > .3);
+
+/** Items of paint for conditions with a strength above zero. */
+export function paintConditions(surface, traits, { seed, skin }) {
+  return Object.entries(SPREAD).flatMap(([name, make], k) => !traits[name] ? [] : make(traits[name], random((seed ^ 0x51a7 * (k + 1)) >>> 0), skin).map(([at, reach, paint]) => {
+    const frame = Array.isArray(at) ? frameAt(surface, face(surface)(at)) : typeof at === 'string' ? frameAt(surface, at) : frameAt(surface, at.on, at);
+    return frame && Object.assign(item(frame, { reach, paint }), { large: reach >= 30 });
+  }).filter(Boolean));
+}

@@ -9,17 +9,23 @@ import { finite } from './math.mjs';
 import { random } from './skin/chart.mjs';
 import { creaseMaps, lasting } from './skin/creases.mjs';
 import { grainTile, marksTile } from './skin/patterns.mjs';
-import { foldRelief, openings, paintedSkin, vellus } from './skin/film.mjs';
+import { foldRelief, layerRelief, openings, paintedSkin, vellus } from './skin/film.mjs';
 import { regionFields } from './skin/regions.mjs';
 import { skinShader } from './skin/shader.mjs';
 import { strainTable, strainTexture, sumStrain } from './skin/strain.mjs';
-import { pigments } from './skin/tone.mjs';
+import { pigments, veinTint } from './skin/tone.mjs';
+import { layerTexture, skinLayers, skinSurface, vertexPaint } from './skin/layers.mjs';
+import { baldness, paintConditions, paintMarks, plasters, skinConditions, skinMark, visibleFar } from './skin/marks.mjs';
+import { plaster } from './skin/plaster.mjs';
+import { tan } from './skin/tan.mjs';
+import { paintVeins } from './skin/veins.mjs';
 import { chartAt, onHead } from './skin/chart.mjs';
 
 const { asset, targets } = contract;
 
 /** Traits of the skin and what a recipe leaves unsaid. */
-export const skinDefaults = Object.freeze({ freckles: 0, moles: .3, pores: 1, oil: .4, fuzz: .5, creases: 1 });
+export const skinDefaults = Object.freeze({ freckles: 0, moles: .3, pores: 1, oil: .4, fuzz: .5, creases: 1, veins: 0, tan_lines: 0,
+  ...Object.fromEntries(skinConditions.map(name => [name, 0])), marks: Object.freeze([]) });
 
 /**
  * Complete the traits of a recipe. Without a `seed`, freckles and moles follow
@@ -31,6 +37,11 @@ export function skinTraits(given = {}, person = '') {
   for (const letter of JSON.stringify(person)) traits.seed = Math.imul(traits.seed ^ letter.charCodeAt(0), 16777619) >>> 0;
   for (const [name, value] of Object.entries(given)) {
     if (!Object.hasOwn(traits, name)) throw new RangeError('Unknown skin trait ' + name);
+    if (name === 'marks') {
+      if (!Array.isArray(value)) throw new TypeError('Expected skin.marks as a list');
+      traits.marks = value.map(skinMark);
+      continue;
+    }
     const top = name === 'seed' ? 2 ** 32 : ['pores', 'creases'].includes(name) ? 2 : 1;
     if (finite(value, 'skin.' + name) < 0 || value > top) throw new RangeError('Expected skin.' + name + ' from 0 to ' + top);
     traits[name] = value;
@@ -55,12 +66,56 @@ export function bloodFlow(given = {}) {
  * each region in their vertex colours.
  */
 export function installSkin(figure, { traits, identity }) {
+  if (figure.meta.stage !== 'adult' && traits.marks.some(({ id }) => id === 'healed_self_harm_scars')) throw new RangeError('healed_self_harm_scars are for adult figures');
   const { meta, skeleton, lod, detail } = figure, cleanup = [], fine = reaches(detail, 'skin', 'layered');
-  if (!reaches(detail, 'skin', 'mapped')) return null;
+  const mapped = reaches(detail, 'skin', 'mapped'), marked = traits.marks.length || skinConditions.some(name => traits[name]);
+  const covers = traits.marks.some(({ id }) => id === 'plaster');
+  if (!mapped && !visibleFar(traits) && !traits.tan_lines && !covers) return null;
   const reference = meta.appearance?.albedoReference ?? 1, age = Math.max(0, Math.min(1, identity.adult_age ?? 0));
-  const bodies = [...new Set(lod.flat())].filter(mesh => mesh.material.name === asset.materials.skin && mesh.material.map && mesh.geometry.attributes.uv);
+  const bodies = [...new Set(lod.flat())].filter(mesh => mesh.material.name === asset.materials.skin && (mesh.material.map || !mapped) && mesh.geometry.attributes.uv);
   if (!bodies.length) return null;
-  const tone = pigments(bodies[0].material.color.clone().multiplyScalar(reference).toArray());
+  const tone = pigments(bodies[0].material.color.clone().multiplyScalar(bodies[0].material.map ? reference : 1).toArray()), tint = veinTint(tone.melanin);
+  const itemsOn = surface => [...paintMarks(surface, traits.marks, { seed: traits.seed, skin: tone }), ...paintConditions(surface, traits, { seed: traits.seed, skin: tone })];
+  // A body without pictures of its own takes the large marks into its vertex colours.
+  const stain = (mesh, colour) => {
+    const surface = skinSurface(mesh, skeleton);
+    vertexPaint(surface, itemsOn(surface).filter(item => item.large), colour, tint, tone.filter);
+  };
+  const recolour = (mesh, colour) => {
+    const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source);
+    geometry.setAttribute('color', new BufferAttribute(colour, 3));
+    mesh.material.vertexColors = true;
+    cleanup.push(() => {
+      mesh.geometry = source;
+      releaseShared(geometry, source);
+    });
+    return geometry;
+  };
+  // Plasters copy the finished body, so they wait for the first pose.
+  const strips = covers ? bodies.map(mesh => ({ mesh, rest: [...mesh.morphTargetInfluences ?? []], list: plasters(skinSurface(mesh, skeleton), traits.marks, traits.seed) })) : [];
+  const cover = () => {
+    for (const { mesh, rest, list } of strips.splice(0)) lod.forEach((level, k) => level.includes(mesh) && list.forEach(({ mark, frame }) => {
+      const strip = plaster(mesh, frame, mark, rest, k ? .0014 : .0007);
+      if (!strip) return;
+      level.push(strip);
+      cleanup.push(() => {
+        strip.geometry.dispose();
+        strip.material.dispose();
+      });
+    }));
+  };
+  if (!mapped) {
+    for (const mesh of bodies) {
+      const { position, color } = mesh.geometry.attributes, colour = color ? Float32Array.from({ length: 3 * position.count }, (_, i) => color.getComponent(i / 3 | 0, i % 3)) : new Float32Array(3 * position.count).fill(1);
+      if (traits.tan_lines) tan(mesh, skeleton, traits.tan_lines, tone, colour);
+      if (visibleFar(traits)) stain(mesh, colour);
+      recolour(mesh, colour);
+    }
+    return { traits, tone, uniforms: {}, strain: () => [], update(entry) {
+      bloodFlow(entry.blood);
+      cover();
+    }, dispose: () => cleanup.reverse().forEach(release => release()) };
+  }
   const next = random(traits.seed);
   const uniforms = {
     // Where folding begins, where it is complete, and how deep it goes. Older skin gives way sooner.
@@ -78,15 +133,13 @@ export function installSkin(figure, { traits, identity }) {
     skinStrain: { value: null }, skinTargets: { value: new Vector2() }, skinGradient: { value: 1 },
   };
   const rich = [];
+  let bald = null;
   for (const mesh of bodies) {
-    const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source), { position, uv } = source.attributes;
+    const { position, uv } = mesh.geometry.attributes;
     const fields = regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed });
-    geometry.setAttribute('color', new BufferAttribute(fields.tone, 3));
-    mesh.material.vertexColors = true;
-    cleanup.push(() => {
-      mesh.geometry = source;
-      releaseShared(geometry, source);
-    });
+    if (traits.tan_lines) tan(mesh, skeleton, traits.tan_lines, tone, fields.tone, i => fields.marks[3 * i + 1]);
+    if (!lod[0].includes(mesh) && visibleFar(traits)) stain(mesh, fields.tone);
+    const geometry = recolour(mesh, fields.tone);
     if (!lod[0].includes(mesh)) continue;
     const table = strainTable(mesh, targets.expression), fold = new Float32Array(4 * position.count);
     for (let i = 0; i < position.count; i++) {
@@ -105,19 +158,31 @@ export function installSkin(figure, { traits, identity }) {
     const own = { ...uniforms, skinStrain: { value: strainTexture(table) }, skinTargets: { value: [table.first, table.width] },
       skinSlopes: { value: maps.slopes }, skinHeights: { value: maps.heights }, skinMarks: { value: marksTile() },
       skinGrain: { value: fine ? grainTile().slopes : null }, skinPits: { value: fine ? grainTile().pits : null }, skinGradient: { value: maps.gradient } };
-    const { material } = mesh;
+    const { material } = mesh, body = marked || traits.veins ? skinSurface(mesh, skeleton) : null, items = body ? itemsOn(body) : [];
+    const layers = body && skinLayers(body, [...items, ...veins(body, traits, identity)]);
+    bald ??= body && baldness(body, items, position);
+    if (layers) {
+      const picture = { value: null }, size = fine ? 512 : 256;
+      // Painted when the figure is first drawn.
+      Object.assign(own, { skinVein: { value: new Vector3(...tint) }, skinFilter: { value: new Vector3(...tone.filter) }, skinParts: { value: layers.windows.map(({ u, v, size }) => new Vector3(u, v, 1 / size)) },
+        skinOwn: { get value() { return picture.value ??= layerTexture(layers, size); } } });
+      cleanup.push(() => picture.value?.dispose());
+    }
     material.onBeforeCompile = shader => skinShader(shader, own, fine);
-    material.customProgramCacheKey = () => fine ? 'skin-fine' : 'skin';
+    material.customProgramCacheKey = () => (fine ? 'skin-fine' : 'skin') + (layers ? '-' + layers.windows.length : '');
     material.userData.skin = { ...traits, melanin: tone.melanin, blood: tone.blood };
     rich.push({ mesh, table });
-    if (fine) cleanup.push(richerSkin(mesh, table, uniforms, { ...traits, amount: traits.fuzz, melanin: tone.melanin }));
+    if (fine) cleanup.push(richerSkin(mesh, table, uniforms, layers, { ...traits, amount: traits.fuzz, melanin: tone.melanin, tone, bald }));
   }
   const flow = { blush: 0, heat: 0, pallor: 0 };
   return {
     traits, tone, uniforms,
+    /** Whether a scar keeps hair away from a point, or null without scars. */
+    bald,
     /** Strain per vertex of the finest body: pressure across the two layers of creases, and the change of area. */
     strain: () => rich.map(({ mesh, table }) => sumStrain(table, mesh.morphTargetInfluences)),
     update(entry) {
+      cover();
       Object.assign(flow, bloodFlow(entry.blood));
       uniforms.skinBlood.value.set(.42 * flow.blush, .4 * flow.heat, .25 * flow.pallor, 1);
       // Heat brings sweat, which gathers where the skin is oily.
@@ -127,8 +192,15 @@ export function installSkin(figure, { traits, identity }) {
   };
 }
 
+// Veins stand out on lean, muscular and older bodies. Fat hides them.
+function veins(surface, { veins: amount, seed }, { weight = 0, muscle = 0, muscle_upper = 0, body_fat_soft = 0, adult_age = 0 }) {
+  if (!amount) return [];
+  const lean = Math.max(.15, Math.min(1.5, 1 - .8 * weight - .5 * body_fat_soft + .35 * Math.max(muscle, muscle_upper) + .35 * adult_age));
+  return paintVeins(surface, { amount, seed, raise: .95 * amount * lean });
+}
+
 // What only a path tracer can use, made when an exporter asks for it.
-function richerSkin(mesh, table, uniforms, traits) {
+function richerSkin(mesh, table, uniforms, layers, traits) {
   const film = mesh.userData.film ??= {}, had = Object.getOwnPropertyDescriptors(film);
   const forearms = mesh.skeleton.bones.map(bone => /^lowerarm/.test(bone.name));
   const arms = i => {
@@ -137,7 +209,7 @@ function richerSkin(mesh, table, uniforms, traits) {
     for (let j = 0; j < skinWeight.itemSize; j++) if (forearms[skinIndex.getComponent(i, j)]) sum += skinWeight.getComponent(i, j);
     return sum;
   };
-  let folds, paint, colour;
+  let folds, paint, colour, own;
   Object.defineProperties(film, {
     displacement: { configurable: true, enumerable: true, get() {
       const links = mesh.geometry.attributes.skinFold, rows = new Int32Array(2 * links.count);
@@ -145,8 +217,10 @@ function richerSkin(mesh, table, uniforms, traits) {
       folds?.dispose();
       const relief = foldRelief(mesh, openings(sumStrain(table, mesh.morphTargetInfluences, rows), links, uniforms.skinGive.value), traits.melanin);
       folds = relief.map;
+      own ??= layers ? layerRelief(layers) : [];
       const other = had.displacement?.get ? had.displacement.get.call(film) : had.displacement?.value;
-      return other ? [other, relief].flat() : relief;
+      const all = [other, relief, own].flat().filter(Boolean);
+      return all.length > 1 ? all : relief;
     } },
     surface: { configurable: true, enumerable: true, get() {
       const blood = uniforms.skinBlood.value;
@@ -154,7 +228,7 @@ function richerSkin(mesh, table, uniforms, traits) {
       if (!paint || !blood.equals(colour)) {
         paint?.base_color.map.dispose();
         colour = blood.clone();
-        paint = { base_color: { map: paintedSkin(mesh, uniforms), value: mesh.material.color.toArray() },
+        paint = { base_color: { map: paintedSkin(mesh, uniforms, layers, traits.tone), value: mesh.material.color.toArray() },
           subsurface_radius: .0015 / (1 + .38 * traits.melanin), coat_weight: .06 + .2 * traits.oil, coat_roughness: .36 };
       }
       return paint;
@@ -163,6 +237,7 @@ function richerSkin(mesh, table, uniforms, traits) {
   });
   return () => {
     folds?.dispose();
+    own?.forEach(({ map }) => map.dispose());
     paint?.base_color.map.dispose();
     for (const name of ['displacement', 'surface', 'strands']) delete film[name];
     Object.defineProperties(film, had);
