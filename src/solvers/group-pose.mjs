@@ -105,7 +105,7 @@ export function createGroupActor(human, plan, i, { conversation, ...options } = 
     const { head, trunk, free, ahead, eyes: look, looksAt } = turned, { yaw } = at;
     // Hands on wheels keep the shoulders where they are.
     const round = outline.rides || track.person.support || outline.grips ? 0 : trunk;
-    const hold = round && holdHands(human, frame.handUse);
+    const hold = round ? holdHands(human, frame.handUse) : null;
     for (const name of spine) turn(bones[name], up, round / spine.length);
     hold?.();
     // What the walk has the face do gives way to whoever is looked at.
