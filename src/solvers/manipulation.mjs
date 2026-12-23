@@ -53,11 +53,14 @@ function comfort(arm) {
 // finger fit. Choose one purchase for the whole motion. A wrist at its limit
 // can still reach the requested point while rolling the thumb into the rail.
 function choosePurchase(human, fits, checkpoints, prepare) {
-  const candidates = fits.map(({ spec, wrist, turn, retreat, side }) => {
+  const candidates = fits.map(({ spec, wrist, turn, retreat, side, held }) => {
     const { part } = spec;
     const axis = part.horizontal ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
     const centre = spec.orientVessel ? new Vector3() : vec(part.center ?? [0, 0, 0]);
-    const angles = spec.orientVessel || (spec.pour || spec.liftToFace) && spec.style === 'wrap'
+    // A pinch on a narrow cap can approach from either side of the
+    // neck. A large hand may need that freedom to finish a left turn.
+    const pinch = spec.style === 'cap' && held.length === 2;
+    const angles = pinch || spec.orientVessel || (spec.pour || spec.liftToFace) && spec.style === 'wrap'
       ? Array.from({ length: 23 }, (_, i) => (i - 11) * .14)
       : spec.utensil ? Array.from({ length: 16 }, (_, i) => (i - 8) * Math.PI / 8)
       : spec.style === 'scoop' ? [0, Math.PI] // Either broad face of the flat handle.

@@ -128,6 +128,7 @@ const actions = cover({
   family: ['male', 'female'], hand: ['left', 'right'], size: [.93, 1.08],
 }, { fixed: [
   { name: 'jam', family: 'female', hand: 'left', size: .93, build: 'soft' },
+  { name: 'waterBottle', family: 'female', hand: 'left', size: 1.08, build: 'lean' },
   { name: 'pen', family: 'female', hand: 'left', size: 1.08, build: 'athletic' },
 ] });
 
