@@ -1,4 +1,4 @@
-import { finiteTime, lastAt, turnTiming, unit } from './conversation-timing.mjs';
+import { conversationEase, finiteTime, lastAt, turnTiming, unit } from './conversation-timing.mjs';
 
 const KINDS = new Set(['beat', 'present', 'point', 'count', 'shrug']);
 const REPLIES = new Set(['agree', 'disagree', 'neutral', 'none']);
@@ -17,12 +17,6 @@ function randomOf(...keys) {
     n ^= n + Math.imul(n ^ n >>> 7, 61 | n);
     return ((n ^ n >>> 14) >>> 0) / 4294967296;
   };
-}
-
-export function conversationEase(u) {
-  if (u <= 0) return 0;
-  if (u >= 1) return 1;
-  return u * u * u * (10 + u * (6 * u - 15));
 }
 
 const rise = (t, from, peak) => conversationEase((t - from) / (peak - from));
@@ -318,7 +312,7 @@ function sampleGesture(person, t) {
   return { ...g, active, extension: stroke * (1 - rise(t, g.release, g.to)), count };
 }
 
-export function sampleConversationTrack(person, t) {
+function sampleConversationTrack(person, t) {
   let pitch = 0, yaw = 0, tilt = 0, brow = 0, furrow = 0, lids = 0;
   let lean = 0, twist = 0, side = 0, x = 0, z = 0;
   for (let i = lastAt(person.emphasis, t); i >= 0; i--) {

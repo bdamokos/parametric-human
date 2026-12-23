@@ -1,6 +1,12 @@
 // Inputs are seconds relative to the turn's placement on the scene timeline.
 const PAUSE = .18;
 
+export function conversationEase(u) {
+  if (u <= 0) return 0;
+  if (u >= 1) return 1;
+  return u * u * u * (10 + u * (6 * u - 15));
+}
+
 export function finiteTime(value) {
   if (!Number.isFinite(value)) throw new TypeError('Expected finite conversation time');
   return value;

@@ -1,10 +1,10 @@
 import { Quaternion, Vector3 } from 'three';
-import { DEG, Y, Z, worldPoint, worldRotation } from '../math.mjs';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
-import { conversationEase, sampleConversationTrack } from './conversation.mjs';
-import { lastAt } from './conversation-timing.mjs';
+import { sampleConversation } from './conversation.mjs';
+import { conversationEase, lastAt } from './conversation-timing.mjs';
 
 const sides = ['l', 'r'];
+const DEG = Math.PI / 180, Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const starts = {
   thumb: ['thumb', 'index', 'middle', 'ring', 'pinky'],
   index: ['index', 'middle', 'ring', 'pinky', 'thumb'],
@@ -13,11 +13,12 @@ const starts = {
 const lerp = (a, b, weight) => a + weight * (b - a);
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const vector = values => new Vector3().fromArray(values);
+const worldPoint = object => object.getWorldPosition(new Vector3());
 
 /** Measure a figure after posing it on the support where it will talk. */
 export function measureConversationRig(figure) {
   const { bones, root } = figure;
-  const forward = Z.clone().applyQuaternion(worldRotation(root));
+  const forward = Z.clone().applyQuaternion(root.getWorldQuaternion(new Quaternion()));
   forward.y = 0;
   if (forward.lengthSq() < 1e-8) forward.copy(Z);
   forward.normalize();
@@ -114,8 +115,7 @@ function aimAt(look, eye, eyes) {
   return ray.add(vector(eye)).toArray();
 }
 
-function bodyFrame(person, t, rig) {
-  const { head, brows, lids, breath, gesture, trunk } = sampleConversationTrack(person, t);
+function bodyFrame(person, t, rig, { head, brows, lids, breath, gesture, trunk }) {
   const joints = { head }, morphs = { ...brows, ...lids };
   let { lean, twist, side } = trunk, shrug = 0;
   lean -= 1.35 * breath;
@@ -160,11 +160,12 @@ function bodyFrame(person, t, rig) {
 export function claimConversation(mixer, plan, id, { rig, eyes = {}, priority = 1, name = 'conversation' } = {}) {
   if (!Object.hasOwn(plan.participants, id)) throw new RangeError('Unknown participant ' + id);
   const person = plan.participants[id];
+  const sample = t => sampleConversation(plan, id, t);
   const body = name + ':body', hands = name + ':hands', gaze = name + ':look';
   const layers = {
-    [body]: t => bodyFrame(person, t, rig),
+    [body]: t => bodyFrame(person, t, rig, sample(t)),
     [hands]: t => {
-      const { gesture } = sampleConversationTrack(person, t);
+      const { gesture } = sample(t);
       if (!gesture?.hand || !rig) return {};
       const targets = { ['hand_' + gesture.hand]: wrist(gesture, person, rig) };
       if (gesture.support) {
