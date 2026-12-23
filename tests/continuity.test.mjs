@@ -21,7 +21,7 @@ import { syntheticHuman } from './support/synthetic.mjs';
 const covered = new Set();
 const {
   createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateLocomotionPose,
-  evaluateSitToStandPose, planFacialExpression, planFootsteps, planGazeShifts, planSitToStand, sampleBreathing, sampleEyeLife,
+  evaluateSitToStandPose, planArmMotion, planFacialExpression, planFootsteps, planGazeShifts, planSitToStand, sampleBreathing, sampleEyeLife,
   sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePupil, sampleStance,
 } = new Proxy(solvers, { get: (all, name) => (covered.add(name), all[name]) });
 
@@ -74,6 +74,14 @@ for (const direction of ['rise', 'sit']) test('to ' + direction + ' is continuou
     const plan = planSitToStand({ skeleton, direction, assistance });
     smooth(direction + ' ' + assistance, posed(t => evaluateSitToStandPose(skeleton, plan, t)), { to: plan.duration, ...touching });
   }
+});
+
+test('arms that fold are continuous', () => {
+  human.setPose({});
+  const { x, y, z } = body().hand_l, weight = (t, late) => Math.sin(Math.PI * Math.min(1, Math.max(0, (t - late) / 1.4))) ** 2;
+  const fold = (side, high, far) => ({ position: new Vector3(side * .1, y + .3 + high, z + far), palmNormal: new Vector3(0, 0, -1), fingerDir: new Vector3(side, .2, -.2) });
+  const plan = planArmMotion(skeleton, t => ({ left: { ...fold(-Math.sign(x), .03, .3), weight: weight(t, 0) }, right: { ...fold(Math.sign(x), 0, .23), weight: weight(t, .1) } }), { to: 1.6, pose: () => human.setPose({}) });
+  smooth('folding', posed(t => (human.setPose({}), plan.solve(t))), { to: 1.6, ...daily });
 });
 
 const gestures = [{ mode: 'scroll' }, { mode: 'read' }, { mode: 'tap' }, { mode: 'open' },
@@ -164,7 +172,7 @@ test('a dressed figure shows the same pose after any other, ready to draw', () =
 
 test('every solver that samples time is in this file', () => {
   // Those that build on the frame before have their own tests, and the others are not functions of time.
-  const stepped = ['createChainSolver', 'createClothSim', 'createGarmentMotion', 'createHairPhysics', 'createOcularGaze', 'createFacialExpressionEngine', 'createTissueMotion'];
+  const stepped = ['createChainSolver', 'createClothSim', 'createGarmentMotion', 'createHairPhysics', 'createArmMotion', 'createOcularGaze', 'createFacialExpressionEngine', 'createTissueMotion'];
   const timeless = ['sampleBloodFlow', 'sampleGait', 'sampleSoftTissue', 'createChannelMixer'];
   for (const name of Object.keys(solvers).filter(name => /^(sample|evaluate|create)[A-Z]/.test(name))) {
     assert.ok(covered.has(name) || stepped.includes(name) || timeless.includes(name), name + ' needs a line in this file');

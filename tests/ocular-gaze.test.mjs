@@ -831,6 +831,22 @@ for (const file of folder ? await readdir(folder) : []) {
   });
 }
 
+test('a glance between opposite low targets goes round the neck, not overhead', () => {
+  // Leaning a little, with both targets behind: the shortest way is over the top.
+  for (const pitch of [-5, 0, 5]) for (const [from, to] of [[-100, 75], [100, -78], [-88, 88]]) {
+    const g = createOcularGaze({ ...quiet, start: ahead(from, 0, 4), root: { pitch } });
+    let high = 0;
+    g.look(ahead(to, 3, 4));
+    const { last } = continuity(240, 1.5, () => {
+      const f = g.step(1 / 240);
+      high = Math.max(high, Math.abs(f.gaze.pitch));
+      return f;
+    });
+    assert.ok(high < 12, 'gaze climbs to ' + high + '° on the way from ' + from + '° to ' + to + '°, leaning ' + pitch + '°');
+    assert.ok(Math.abs(last.gaze.pitch) < 12);
+  }
+});
+
 test('a rear glance through the zenith keeps its arc until the corrective saccade', () => {
   for (const hz of [60, 480]) for (const yaw of [180, 179, -179]) {
     const g = createOcularGaze({ ...quiet, start: ahead(0, 0, 5) });

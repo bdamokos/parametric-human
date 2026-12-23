@@ -20,7 +20,7 @@ const ease = x => {
 // still: a smile needs the better part of a second to come back.
 export const CHANNEL_REGIONS = Object.freeze({
   mouth: .16, brows: .2, eyelids: .12, nose: .16, throat: .24, gaze: .16, head: .36,
-  spine: .6, pelvis: .6, arm_l: .7, arm_r: .7, legs: .6, root: .6, hand_l: .7, hand_r: .7, controls: .3, other: .3,
+  spine: .6, pelvis: 1, arm_l: .7, arm_r: .7, legs: 1, root: 1, hand_l: .7, hand_r: .7, controls: .3, other: .3,
 });
 const returning = { mouth: .9, brows: .8, eyelids: .5, nose: .8, throat: .6 };
 const letGo = region => returning[region] ?? 2 * CHANNEL_REGIONS[region];
@@ -149,11 +149,14 @@ function mixHand(below, above, w) {
   const top = { ...above, weight: above.weight ?? 1 };
   if (!below) return { ...top, weight: top.weight * w };
   const weight = mixShare(below.weight, top.weight, w), u = weight > 0 ? Math.min(1, w * top.weight / weight) : 1;
+  // Only the arm solver knows how two joints stand to each other.
+  if (below.over || (below.frame ?? null) !== (top.frame ?? null)) return u === 1 ? { ...top, weight } : u ? { ...top, weight, share: u, over: below } : { ...below, weight };
   const out = { ...(u < .5 ? below : top), weight, position: mixPoints(list(below.position), list(top.position), u) };
   if (below.quaternion && top.quaternion) out.quaternion = mixTurns(list(below.quaternion), list(top.quaternion), u);
   for (const key of ['palmNormal', 'fingerDir', 'elbowPole']) {
     if (below[key] && top[key]) out[key] = mixPoints(list(below[key]), list(top[key]), u);
   }
+  if (below.contact !== undefined || top.contact !== undefined) out.contact = mix(below.contact ?? 0, top.contact ?? 0, u);
   return out;
 }
 
@@ -353,7 +356,7 @@ function timeline(order) {
   };
 }
 
-// layers: { name: { priority, mode: 'replace' | 'add', undertone, frames } }.
+// layers: { name: { priority, mode: 'replace' | 'add', undertone, wander, frames } }.
 // `regions` places expression targets and plugin controls whose names say
 // nothing: { my_target: 'mouth' }. `log` restores a session saved from
 // mixer.log. With `live`, nothing can change a moment that was already drawn:
@@ -369,14 +372,14 @@ export function createChannelMixer({ layers = {}, regions = {}, log = [], live =
   let drawn = -Infinity;
 
   // Declare a layer, or change one. Claims already made keep their priority.
-  function layer(name, { priority = 0, mode = 'replace', undertone = 0, frames = [] } = {}) {
+  function layer(name, { priority = 0, mode = 'replace', undertone = 0, wander = 0, frames = [] } = {}) {
     finite(priority, 'priority');
     if (mode !== 'replace' && mode !== 'add') throw new RangeError('Unknown mode ' + mode);
     for (const source of [name, ...frames]) {
       if ((sources.get(source) ?? name) !== name) throw new RangeError('Frame ' + source + ' already belongs to ' + sources.get(source));
     }
     for (const source of [name, ...frames]) sources.set(source, name);
-    known.set(name, { priority, mode, undertone: share(undertone, 'undertone') });
+    known.set(name, { priority, mode, undertone: share(undertone, 'undertone'), wander: share(wander, 'wander') });
   }
   for (const [name, options] of Object.entries(layers)) layer(name, options);
   function layerOf(name) {
@@ -399,7 +402,7 @@ export function createChannelMixer({ layers = {}, regions = {}, log = [], live =
       } };
   }
 
-  function claim(name, { channels, at, until = Infinity, fadeIn, fadeOut, weight = 1, priority, undertone, frame, mode } = {}) {
+  function claim(name, { channels, at, until = Infinity, fadeIn, fadeOut, weight = 1, priority, undertone, wander, frame, mode } = {}) {
     const chosen = selector(channels ?? [], regions), own = layerOf(name);
     finite(at, 'claim time');
     if (until === null) until = Infinity;
@@ -410,7 +413,7 @@ export function createChannelMixer({ layers = {}, regions = {}, log = [], live =
       until = Math.max(at, until);
     }
     const record = { id: claims.length, layer: name, at, until, fadeIn: duration(fadeIn, 'fade'), fadeOut: duration(fadeOut, 'fade'),
-      weight: share(weight, 'weight'), channels: chosen.list, frame, undertone: share(undertone ?? own.undertone, 'undertone'),
+      weight: share(weight, 'weight'), channels: chosen.list, frame, undertone: share(undertone ?? own.undertone, 'undertone'), wander: share(wander ?? own.wander, 'wander'),
       priority: finite(priority ?? own.priority, 'priority'), mode: mode ?? own.mode, covers: chosen.covers };
     claims.push(record);
     place(record);
@@ -438,6 +441,15 @@ export function createChannelMixer({ layers = {}, regions = {}, log = [], live =
     let free = 1;
     for (const c of index.at(t)) if (c.mode === 'replace' && c.covers(name, region)) free *= 1 - strength(c, t, region);
     return 1 - free;
+  }
+
+  // How much of its natural unsteadiness a channel keeps, 0 to 1. All of it
+  // when nobody owns the channel.
+  function wander(name, t) {
+    const region = regionOf(name);
+    let left = 1;
+    for (const c of index.at(t)) if (c.mode === 'replace' && c.covers(name, region)) left = mixShare(left, c.wander, strength(c, t, region));
+    return left;
   }
 
   // Shares of every layer in a channel. What is missing from 1 is ambient.
@@ -484,7 +496,7 @@ export function createChannelMixer({ layers = {}, regions = {}, log = [], live =
     return composeChannels(pose, steps, { regions });
   }
 
-  return { layer, claim, owned, owners, mix,
+  return { layer, claim, owned, owners, wander, mix,
     // Handles of the claims nobody has released yet, also after a restore.
     open: () => claims.filter(c => c.until === Infinity).map(handle),
     // Plain data in the order the claims were made.
