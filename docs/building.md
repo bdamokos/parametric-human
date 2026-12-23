@@ -7,7 +7,7 @@ For textured builds, point `MPFB_ASSETS_DIR` at the extracted [MakeHuman system 
 ```bash
 npm run build:bases                  # female and male into build/
 npm run verify:bases                 # checks in Blender
-npm run test:all -- --bases build    # checks through the runtime
+npm run test:all -- --bases build    # all checks through the runtime, hours of computing
 ```
 
 For a separate MPFB profile, set `BLENDER_USER_EXTENSIONS` and the corresponding Blender profile variables. `--factory-startup` disables MPFB.
@@ -28,6 +28,13 @@ blender --background --python-exit-code 1 --python blender/build_base.py -- \
 | `--extension` | A Python file with builder hooks. May be repeated. |
 
 Each GLB contains both body LODs and occupies about 24 MiB at `low`, 37 MiB at `standard` or 55 MiB at `studio`. Use separate `--out` directories to keep several tiers. The [level](levels.md) of a figure selects the displayed LOD and materials.
+
+| Triangles in the file | Body | Both eyes | Together |
+| --- | ---: | ---: | ---: |
+| LOD0 | 26,756 | 1,664 | 28,420 |
+| LOD1 | 14,448 | 512 | 14,960 |
+
+Textured bases add 17,960 triangles at LOD0 for brows, lashes, teeth, gums, tongue and throat. From `live` up, the figure divides the triangles further where the body curves. Contact measurements always use LOD0.
 
 ## How it works
 

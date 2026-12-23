@@ -66,13 +66,14 @@ test('every example parses, imports what exists and says where its names come fr
   assert.deepEqual(wrong, []);
 });
 
-test('every link leads to a file, and to a heading in it', async () => {
-  const wrong = [], anchors = text => new Set([...text.replace(/^```[\s\S]*?^```/gm, '').matchAll(/^#+ (.*)$/gm)].map(([, title]) =>
+test('every link leads to a file and a heading in it, and the README links every guide', async () => {
+  const wrong = [], linked = await read('README.md'), anchors = text => new Set([...text.replace(/^```[\s\S]*?^```/gm, '').matchAll(/^#+ (.*)$/gm)].map(([, title]) =>
     title.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s/g, '-')));
   for (const page of [...pages, 'CHANGELOG.md', 'LICENSE-ASSETS.md']) for (const [, link] of (await read(page)).matchAll(/\]\((?!\w+:)([^)\s]+)\)/g)) {
     const [path, anchor] = link.split('#'), target = path ? posix.join(posix.dirname(page), path) : page;
     if (!fs.existsSync(new URL(target, root)) || anchor && target.endsWith('.md') && !anchors(await read(target)).has(anchor)) wrong.push(page + ' → ' + link);
   }
+  for (const page of pages.slice(1)) if (!linked.includes('](' + page)) wrong.push('README.md has no link to ' + page);
   assert.deepEqual(wrong, []);
 });
 
