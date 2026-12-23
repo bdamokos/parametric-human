@@ -127,8 +127,9 @@ export function gather(figure, meshes = figure.lod[0], things = []) {
   const p = new Vector3(), n = new Vector3(), tint = new Color(), normal3 = new Matrix3(), joint = new Matrix4(), place = new Matrix4();
   let v0 = 0, c0 = 0;
   pieces.forEach((piece, id) => {
-    // What a shader paints can't be read from the mesh, so `colorAt` tells it.
-    const { mesh, copy, m, from, to } = piece, { geometry, skeleton: rig, userData: { colorAt } } = mesh, { position, normal, color, skinIndex, skinWeight } = geometry.attributes;
+    // What a shader paints can't be read from the mesh. `colorAt` tells it per
+    // vertex, `wholeColour` as a map that also holds every other colour.
+    const { mesh, copy, m, from, to } = piece, { geometry, skeleton: rig, userData: { colorAt, wholeColour } } = mesh, { position, normal, color, skinIndex, skinWeight } = geometry.attributes;
     // The set of coordinates that the colours are laid out by.
     const uv = geometry.attributes[m.map?.channel ? 'uv' + m.map.channel : 'uv'];
     const rigid = mesh.isSkinnedMesh ? null : jointOf.get(host(mesh)) ?? 0;
@@ -159,7 +160,7 @@ export function gather(figure, meshes = figure.lod[0], things = []) {
         soup.uv[2 * v + 1] = uv.getY(i);
       }
       if (colorAt) colorAt(i).toArray(soup.color, 3 * v);
-      else if (color && m.vertexColors) tint.fromBufferAttribute(color, i).toArray(soup.color, 3 * v);
+      else if (color && m.vertexColors && !wholeColour) tint.fromBufferAttribute(color, i).toArray(soup.color, 3 * v);
     }
     const count = to - from, ids = geometry.index?.array;
     for (let k = 0; k < count; k++) soup.index[c0 + k] = v0 + (ids ? ids[from + k] : from + k);
@@ -167,7 +168,7 @@ export function gather(figure, meshes = figure.lod[0], things = []) {
     if (mesh.instanceColor) mesh.getColorAt(copy, tint);
     else tint.set(1, 1, 1);
     soup.parts.push({
-      mesh, copy, start: v0, name: m.name, color: (colorAt ? tint : tint.multiply(m.color ?? white)).toArray(), map: pixels(m.map), rough: m.roughness ?? .8, roughMap: pixels(m.roughnessMap, 4), metal: m.metalness ?? 0, metalMap: pixels(m.metalnessMap, 4), opacity: m.opacity,
+      mesh, copy, start: v0, name: m.name, color: (colorAt || wholeColour ? tint : tint.multiply(m.color ?? white)).toArray(), map: pixels(wholeColour?.(1024) ?? m.map), rough: m.roughness ?? .8, roughMap: pixels(m.roughnessMap, 4), metal: m.metalness ?? 0, metalMap: pixels(m.metalnessMap, 4), opacity: m.opacity,
       shine: Math.min(1, (m.specularIntensity ?? 1) + (m.clearcoatMap ? 0 : m.clearcoat ?? 0)), fuzz: m.sheen ? m.sheenColor.toArray().map(v => v * m.sheen * sheenAlbedo(m.sheenRoughness) / 4) : [0, 0, 0],
       cutoff: m.alphaTest, soft: m.transparent, double: m.side === 2, cards: Boolean(m.map && m.alphaTest && !m.transparent && m.side === 2),
     });
