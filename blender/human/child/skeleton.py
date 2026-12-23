@@ -59,9 +59,9 @@ def body(d):
     # The upper arm reaches from the joint to the widest point of the shoulders.
     wide = .5*d['shoulderBreadth']-1.05*d['upperArmCircumference']/(2*np.pi)
     # The survey measures from the acromion and from behind the bent elbow. The
-    # joints lie inside, by the shares of the adult segments of de Leva (1996)
-    # less 4%, with which the reach agrees with the survey.
-    upper, lower = .83*d['acromionRadialeLength'], .91*(d['elbowHandLength']-d['handLength'])
+    # joints lie inside, by the shares of the adult segments of de Leva
+    # (1996).
+    upper, lower = .867*d['acromionRadialeLength'], .949*(d['elbowHandLength']-d['handLength'])
     broad = .304*d['hipBreadth']
     for side, s in (('l', 1), ('r', -1)):
         flip = np.array([s, 1, 1])
