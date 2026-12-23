@@ -16,7 +16,7 @@ const UP = { base: 0, lift: .41, late: 0, full: .23, surge: .014 }, DOWN = { bas
 const sides = ['left', 'right'], up = new Vector3(0, 1, 0);
 
 // Height, lean and gaze of the body between two double supports.
-export function trend({ knots }, time) {
+export function trend({ knots, apa }, time) {
   let i = 0;
   while (i + 2 < knots.length && knots[i + 1].time < time) ++i;
   const a = knots[i], b = knots[i + 1] ?? a, dt = b.time - a.time, t = dt ? clamp((time - a.time) / dt) : 0;
@@ -28,7 +28,7 @@ export function trend({ knots }, time) {
   const bob = (g, v) => v / (1 + v / g.full) * (g.base + g.lift * Math.sin(Math.PI * t - g.late) ** 2), wave = bob(UP, up) + bob(DOWN, down);
   const surge = 5 * (UP.surge * up * Math.sin(turn - .3) + DOWN.surge * down * Math.sin(turn + .8));
   return { level: mix('level') + dt * t * (1 - t) * ((1 - t) * (a.climb ?? 0) - t * (b.climb ?? 0)) + wave,
-    dip: mix('dip'), lean: mix('lean'), look: mix('look'), edge, ahead: mix('ahead') + surge };
+    dip: mix('dip'), lean: mix('lean'), look: mix('look') * (apa ? smooth(time / .6) : 1), edge, ahead: mix('ahead') + surge };
 }
 // From the frame of a level foot to the resting plane, at yaw.
 function lay(rest, yaw, [x, y, z], origin, height, out) {
@@ -109,11 +109,12 @@ function sample(e, x) {
 
 // How far a foot has travelled at a moment `t` of its swing, `s` along the way
 // and `fall` from one height to the other. A foot sets off at once. Going up it
-// rises first. Going down it passes over the edge early, then comes down.
+// rises first. Going down it passes over the edge early and comes down at a
+// steady pace, still sinking with the hips as it lands.
 export function travel(step, t, delay = 1) {
   const { down = 0, up = 0 } = step;
-  const s = smooth(Math.min(1, t / (1 - .24 * down)) ** (delay * (.85 + .15 * up)));
-  return { s, fall: mix(s, smooth(t), down) };
+  const s = smooth(Math.min(1, t / (1 - .29 * down)) ** (delay * (.85 + .15 * up)));
+  return { s, fall: mix(s, smooth(t ** .8) - .35 * t * t * (1 - t), down) };
 }
 
 function carryFoot(foot, step, ends, extra) {
@@ -132,12 +133,13 @@ function carryFoot(foot, step, ends, extra) {
 // One swing. Where something is in the way the foot rises first and travels
 // after. Try a few timings and keep the one that asks for the calmest lift.
 function planSwing(rig, plan, step, prev, frame) {
+  const { side, down = 0 } = step;
   // The first edge up gets a generous lift. After two of them the feet know.
-  const fresh = step.edge * (1 - (step.down ?? 0)) * (1 - Math.min(prev?.edge ?? 0, plan.steps[plan.steps.indexOf(step) - 2]?.edge ?? 0));
-  const { side } = step, leg = rig[side], { ground } = plan, scale = rig.legLength / .82, cache = rig.contacts.get(step) ?? {}, { points } = draftSole(leg.under);
+  const fresh = step.edge * (1 - down) * (1 - Math.min(prev?.edge ?? 0, plan.steps[plan.steps.indexOf(step) - 2]?.edge ?? 0));
+  const leg = rig[side], { ground } = plan, scale = rig.legLength / .82, cache = rig.contacts.get(step) ?? {}, { points } = draftSole(leg.under);
   rig.contacts.set(step, cache);
   const settle = time => plantFoot(leg, plan, frame(time).feet[side], step, prev, time).offset;
-  const ends = [settle(step.lift), settle(step.land)], clear = (.013 + .02 * step.edge + .075 * fresh) * scale, wide = .018 * scale;
+  const ends = [settle(step.lift), settle(step.land)], clear = (.013 + (.02 - .012 * down) * step.edge + .075 * fresh) * scale, wide = (.018 - .012 * down) * scale;
   const deep = Math.max(step.from.rest.sink, step.to.rest.sink), p = new Vector3();
   const swings = Array.from({ length: PARTS + 1 }, (_, i) => i && i < PARTS ? frame(mix(step.lift, step.land, i / PARTS)).feet[side] : null);
   const heel = foot => foot.ankle.clone().sub(foot.plant.position);
@@ -160,7 +162,7 @@ function planSwing(rig, plan, step, prev, frame) {
       }
       return lift;
     });
-    const lifts = above(need, 1e-3, { still: true });
+    const lifts = above(need, mix(1e-3, .05, down), { still: true });
     let effort = .002 * (delay - 1) ** 2, clearance = Infinity;
     if (lifts) for (let i = 1; i < PARTS; i++) effort += (lifts[i - 1] - 2 * lifts[i] + lifts[i + 1]) ** 2 + 2e-3 * lifts[i] ** 2;
     need.forEach((v, i) => { if (i > .22 * PARTS && i < .78 * PARTS) clearance = Math.min(clearance, clear + (lifts?.[i] ?? 0) - v); });

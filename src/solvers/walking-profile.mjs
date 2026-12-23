@@ -33,9 +33,9 @@ export function walkingProfile(length, speed, { caution = 0, profile = 'adult' }
     pace,
     // Peak angles in degrees. The ankle value is the absolute foot
     // inclination to the floor, not the angle relative to the tibia.
-    heelStrike: (13 + 6 * pace) * (1 - .7 * caution),
+    heelStrike: (12 + 5.5 * pace) * (1 - .7 * caution),
     toeOff: (42 + 19 * pace) * pushScale * (1 - .2 * caution),
-    loading: 16.5 + 11 * (pace - 1) + 4 * caution,
+    loading: 17.5 + 11 * (pace - 1) + 4 * caution,
     preSwing: 37 + 9 * (pace - 1) - 4 * caution,
     swing: 60 + 9 * (pace - 1) + 3 * caution,
     obliquity: (3.6 + 1.8 * (pace - 1)) * (1 - .7 * caution),
