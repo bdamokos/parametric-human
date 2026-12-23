@@ -1,9 +1,13 @@
-import { MathUtils, Vector3 } from 'three';
+import { Color, MathUtils, Vector3 } from 'three';
 
 const { PI, sin, cos, acos } = Math;
 const { lerp, smoothstep } = MathUtils;
 const tau = PI * 2;
 const shade = (dye, value) => dye.clone().multiplyScalar(value);
+// What touches the ground has walked: scuffed and dusty, it is paler than the
+// sides. Fresh black rubber would flash like a hole with every step.
+const dust = new Color('#9a9087');
+export const trodden = dye => dye.clone().lerp(dust, .22);
 
 // Close the underside across the width of the sole at each longitudinal
 // station. A fan from the centre would flatten the shank and toe spring.
@@ -34,7 +38,7 @@ function stackedHeel(ctx, pattern, { rubber, sole, welt }) {
     shape.push({ theta: i < 5 ? a.theta : b.theta, p });
   }
   const base = ground + .0013, edge = shade(rubber, .58);
-  const layers = [[0, cut - .026, rubber], [.07, cut, rubber], [.24, cut, rubber], [.26, cut - .009, edge]];
+  const layers = [[0, cut - .026, trodden(rubber)], [.07, cut, rubber], [.24, cut, rubber], [.26, cut - .009, edge]];
   const count = Math.round((high - base) / .004);
   for (let i = 0; i < count; i++) {
     const height = .71 / count, t = .26 + i * height, width = lerp(cut, 1, i / count);
@@ -51,7 +55,7 @@ function stackedHeel(ctx, pattern, { rubber, sole, welt }) {
     });
     if (previous) strip(previous, loop, true);
     else {
-      const centre = vertex(mid.clone().setY(base), rubber, [PI, 0]);
+      const centre = vertex(mid.clone().setY(base), trodden(rubber), [PI, 0]);
       loop.forEach((v, i) => face(centre, loop[(i + 1) % loop.length], v));
     }
     previous = loop;
@@ -64,7 +68,7 @@ function stackedHeel(ctx, pattern, { rubber, sole, welt }) {
       const q = mid.clone().lerp(last.outline(angle), cut - .056).setY(ground);
       points.push({ q, angle });
     }
-    pad(ctx, points, rubber, .0013);
+    pad(ctx, points, trodden(rubber), .0013);
   }
 }
 
@@ -90,7 +94,7 @@ function tread(ctx, { depth, lug = .0013, style, heel }, { rubber, sole }) {
   for (let i = 0; i < count; i++) for (const side of [-1, 1]) {
     const v = (heel ? .095 : -.89) + (i + .5) * pitch;
     if (running && i === 5) continue;
-    const color = (running && (i === 0 || i > 9)) || (trail && i === 7) ? sole : rubber;
+    const color = (running && (i === 0 || i > 9)) || (trail && i === 7) ? trodden(sole) : trodden(rubber);
     const points = corners.map(([s, t]) => {
       const slant = (s - .5) * (trail ? .31 : .53) * (v < 0 ? 1 : -1);
       const angle = acos(v + pitch * ((t - .5) * .74 + slant));
@@ -188,8 +192,8 @@ export function outsole(ctx, pattern, colors) {
     return { p, bottom, angle, v };
   });
   let previous;
-  for (const [t, d, color] of sections(style, colors)) {
-    const loop = profile.map(({ p, bottom, angle, v }) => {
+  for (const [t, d, dye] of sections(style, colors)) {
+    const color = previous ? dye : trodden(dye), loop = profile.map(({ p, bottom, angle, v }) => {
       const q = p.clone();
       // Flare the foam below the heel and scoop it away over the arch.
       const offset = style === 'running' ? d * (1 - .4 * v) : d;
