@@ -425,6 +425,17 @@ def cover(ctx, x, h):
     return out
 
 
+def clear(ctx, room=2.4):
+    """Keep the lining of the mouth behind the skin of the chin and the cheeks, in mm."""
+    c, frame = ctx.lips, ctx.oral.frame
+    ids, d = c.ids[c.inside], c.d[c.inside]
+    x, a, h = frame.inverse(ctx.rest[ids]).T
+    share = smooth(-6, -12, d)*smooth(40, 34, abs(x))
+    move = np.maximum(0, cover(ctx, x, h)+room-a)*share
+    ctx.rest[ids] = frame(np.column_stack((x, a+move, h)))
+    return move.max()
+
+
 def line(ctx):
     """Fit the lining of the lips and cheeks around the teeth and gums, and let
     its lower half follow the jaw instead of staying behind."""
