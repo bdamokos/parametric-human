@@ -45,7 +45,7 @@ class Tailor:
         waist = half('waist'), section_depth(half('waist'), d['waistCircumference'])
         chest = half('chest'), chest_depth(d)
         shoulder, neck = self.j['upperarm_l'], d['neckCircumference']/(2*np.pi)
-        line = shoulder[2]+.017*self.size
+        line = h['tip']+.017*self.size
         rows = [(h['crotch'], hips[0]*.99, hips[1]*.96, -.004),
                 (h['hip'], *hips, .000),
                 (h['waist'], *waist, -.010),
@@ -66,7 +66,7 @@ class Tailor:
         return Trunk(rows)
 
     def collar_height(self):
-        return self.j['upperarm_l'][2]+.050*self.size
+        return self.h['tip']+.050*self.size
 
     def neck_section(self, z):
         """Middle, half width and half depth of the neck at one height."""
@@ -88,6 +88,15 @@ class Tailor:
                 out[i] = np.sin(t)*(wide+gap), y-np.cos(t)*(deep+gap), height
             return out
         return ring
+
+    def yoke(self, side, ease):
+        """The slope from the neck to the point of the shoulder, over the end of the collarbone."""
+        k, sign = self.size, 1 if side == 'l' else -1
+        y, wide, _ = self.neck_section(self.collar_height())
+        point = .5*self.d['biacromialBreadth']-.036*k
+        near = np.array([sign*(wide+.012*k), .7*y+.004*k, self.h['tip']+.021*k])
+        far = np.array([sign*point, self.j['upperarm_l'][1]+.002*k, self.h['tip']-.010*k])
+        return Tube([near, far], [(0, .020*k+ease, .024*k+ease), (1, .026*k+ease, .034*k+ease)])
 
     def sleeve(self, side, ease, end=.0, root=1.):
         """Bent tube from inside the shoulder to the wrist."""
@@ -168,10 +177,10 @@ class Tailor:
         trunk = self.sections(scaled, flare and (hem-.004*k, *(k*v for v in flare)))
         tubes = {x: self.sleeve(x, tuple(k*v for v in sleeve), end=-.012*k) for x in 'lr'}
         shape = dict(trunk=trunk, sleeves=tubes, hem=hem, armpit=self.h['armpit']-.010*k,
-                     tip=self.j['upperarm_l'][2]+.010*k, neck=self.neckline(gap*k, .016*k, .006*k))
+                     tip=self.h['tip']+.010*k, neck=self.neckline(gap*k, .016*k, .006*k))
         s = shirt(shape, rows=rows)
         s.fixed = set(s.rings['neck'])
-        s.settle(join([trunk, tubes['l'], tubes['r']], .015*k), 46)
+        s.settle(join([join([trunk, self.yoke('l', k*sleeve[0]), self.yoke('r', k*sleeve[0])], .030*k), tubes['l'], tubes['r']], .026*k), 46)
         # Next to the seam of the collar the cloth runs smoothly from the shoulder up to it.
         s.relax(s.field('v') > 1-5.5/sum(rows))
         p = np.array(s.p)
