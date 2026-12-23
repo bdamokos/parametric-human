@@ -15,6 +15,7 @@ const COLUMNS = 17, ROWS = [-14, -11, -8.5, -6.5, -5, -3.5, -2.2, -1, 0, 1, 2.2,
 const K = ROWS.length, REACH = 60, SPAN = 60;
 export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
 const SKIN = .25;   // Clearance to the teeth.
+const LAP = 3;      // How far the upper lip lies in front of the lower one.
 const PRESS = [.25, 1.2]; // Closed lips overlap by this much at each level of detail.
 const FIRM = .7;   // A sealing lip presses this much harder.
 const CLING = 1.1;  // Moist lips part only beyond this gap.
@@ -111,12 +112,13 @@ export function prepareLips(mesh, positions, names, toMouth, lod) {
   const level = {
     mesh, chart, rest, deltas, place, top, n, base: position.array.slice(),
     points: new Float64Array(3 * n), shift: new Float64Array(3 * n), smiling: smileOf(chart), smiled: new Float64Array(3 * n), profile: new Float64Array(3 * 2 * COLUMNS * K),
-    fit: null, open: new Float64Array(COLUMNS), x: new Float64Array(COLUMNS), height: new Float64Array(COLUMNS),
+    fit: null, hidden: new Float64Array(COLUMNS), open: new Float64Array(COLUMNS), x: new Float64Array(COLUMNS), height: new Float64Array(COLUMNS),
   };
   // The fitted face at rest decides how far its lips are from meeting.
   pointsOf(level, {});
   sections(level);
   level.fit = Float64Array.from({ length: COLUMNS }, (_, j) => -gapAt(level, j) - press);
+  level.hidden = level.hidden.map((_, j) => overlapAt(level, j));
   return level;
 }
 
@@ -137,6 +139,13 @@ function sections({ chart: { samples, shares }, points, profile }) {
 }
 
 const slot = (side, j, k) => 3 * ((side * COLUMNS + j) * K + k);
+
+// Where the line between the lips climbs to a corner, a look from the side
+// passes under the upper lip unless the lower one stands this much higher.
+function overlapAt({ profile }, j) {
+  const a = slot(0, max(0, j - 1), SEAM), b = slot(0, min(COLUMNS - 1, j + 1), SEAM), lap = profile[slot(1, j, SEAM) + 1] - profile[slot(0, j, SEAM) + 1];
+  return min(2, .7 * max(0, lap) * abs((profile[b + 2] - profile[a + 2]) / max(1, abs(profile[b] - profile[a]))));
+}
 
 // Smallest vertical distance between the two lips in one column. Around the
 // corners the skin itself closes the ring, so only the red counts there.
@@ -226,6 +235,12 @@ export function solveLips(level, weights, jaw, maps) {
       if (lower && lower.forward < 6) forward[side][j] = max(forward[side][j], lower.forward);
     }
   }
+  // Gums hold the upper lip off, most beside the corners of a smile. The lower
+  // lip goes along where the two meet, or one could look in between them.
+  for (let j = 0; j < COLUMNS; j++) {
+    const upper = slot(0, j, SEAM) + 1, lower = slot(1, j, SEAM) + 1, ahead = profile[lower] - forward[1][j] - profile[upper] + forward[0][j];
+    forward[1][j] += (1 - min(1, tuck)) * max(0, ahead - LAP) * smooth(3, .5, gapAt(level, j) + level.fit[j]);
+  }
   for (const side of [0, 1]) {
     forward[side] = even(forward[side]);
     if (side && tuck) forward[1] = forward[1].map((v, j) => v - back[j]);
@@ -249,7 +264,7 @@ export function solveLips(level, weights, jaw, maps) {
     let left = gap < 0 ? 0 : gap * smooth(.25 * CLING, CLING, gap);
     // The opening shrinks evenly with the weight, or lips would snap shut.
     if (seal) left = max(left - seal * STRETCH, min(left, apart[j] * (1 - seal)));
-    close[j] = gap - left;
+    close[j] = gap - left + max(0, overlapAt(level, j) - level.hidden[j]) * smooth(CLING, .25 * CLING, gap);
     open[j] = left;
   }
   const calm = close.map((v, j) => max(v, .25 * (close[j - 1] ?? v) + .5 * v + .25 * (close[j + 1] ?? v)));

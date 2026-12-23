@@ -19,7 +19,7 @@ BEHIND = 1.8  # Millimetres from the front of the lower lip back to where the li
 # against the teeth, how much of their height and thickness the lips lose, and by
 # what share of its width the mouth grows beside the source shape.
 LIFT = (3., 4.)
-LEAN = (2.4, 2.4)
+LEAN = (3.6, 3.2)
 THIN = (.4, .3)
 FLAT = (.35, .25)
 WIDE = {'smile': .28, 'expr_smile_duchenne': .36, 'expr_smile_social_l': .2, 'expr_smile_social_r': .2}
@@ -306,7 +306,7 @@ def targets(ctx):
     near = lip.near(14, 30)
     # Beside the front teeth the arch curves back, and tight lips follow it.
     side = smooth(.2, .75, abs(c.across))
-    lean = lip.near(30, 30)*(-(LEAN[0]+(6.4-LEAN[0])*side)*lip.top-(LEAN[1]+(6.2-LEAN[1])*side)*lip.low)
+    lean = lip.near(30, 30)*(-(LEAN[0]+(6.4-LEAN[0])*side)*lip.top-(LEAN[1]+(5.6-LEAN[1])*side)*lip.low)
     for s, part, flat in ((1, lip.top, FLAT[0]), (-1, lip.low, FLAT[1])):
         ahead = ((p-lip.column(p, s))*lip.out).sum(axis=1)/k
         lean = lean-flat*part*lip.near(14, 24)*soft*np.clip(ahead, -5, 8)
@@ -332,9 +332,6 @@ def targets(ctx):
         move = lip.meet(move)
         move += lip.push(slide*share, wide=wide)+lip.push(near*share, up=along)+lip.push(share, up=thin)
         move += lip.push(share, forward=lean)
-        # The two lips close together over the whole width.
-        start = ctx.expression[name][c.ids]
-        move = lip.meet(start+move)-start
         ctx.expression[name] += lip.full(move)
         ctx.expression[name][c.ids, 1] -= 1.3*k*ease*share
         ctx.expression[name][c.ids] = c.even(ctx.expression[name][c.ids], pinch)
