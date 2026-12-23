@@ -122,13 +122,13 @@ What a member shows depends on the camera and the time only, so any frame can be
 
 | | 100 people | 300 people |
 | --- | --- | --- |
-| Graphics time per frame | 2 ms | 4 to 5 ms |
+| Graphics time per frame | 2 ms | 4 ms |
 | `crowd.update` | 0.5 ms | 2 ms |
 | Draw calls, shadows included | 6 to 8 | 6 to 8 |
 | Triangles on screen | 0.2 million | 0.6 million |
 | Graphics memory for 300 different people | 84 MB | 84 MB |
 
-Time depends more on how much of the picture people fill than on how many there are. A person takes 0.6 MB in the file and needs 5 to 25 seconds to bake on one processor core.
+Time depends more on how much of the picture people fill than on how many there are. A person takes 0.6 MB in the file and needs 20 to 40 seconds to bake on one processor core.
 
 ## Walk up to somebody
 
@@ -148,7 +148,9 @@ The figure gets ready while the member still walks up, from three quarters of th
 
 Once a clip has gone round, the figure shows the cloth of that round again, which takes a fraction of a millisecond. A new clip, a sharp turn or a sudden stop swings the cloth anew. Hair is worked out all the time.
 
-You can promote as many members as you like. Their cloth takes turns, and the nearest become full figures until together they take 50 ms per frame by the estimate of their [levels](levels.md), which is about six at `live` and a third to a half of that on the clock. Everybody else keeps the double and fades in when there is room. Set your own limit with `createCrowd(people, { full: 30 })`.
+You can promote as many members as you like. Their cloth takes turns, and the nearest become full figures until together they take 50 ms per frame by the estimate of their [levels](levels.md), which is about six at `live`. Everybody else keeps the double and fades in when there is room. Set your own limit with `createCrowd(people, { full: 30 })`.
+
+On the laptop above, one full figure among 300 people keeps 60 frames a second, through the hand-over and every change of clip. Five add 14 ms of graphics time and 7 ms of processor time, so some frames take two turns of the screen.
 
 To drive the figure yourself, keep `read` from the bake. The member then copies the pose of the figure, whatever moved it:
 
@@ -157,4 +159,4 @@ const { read } = bakePerson(human);
 crowd.promote(member, human, { read });
 ```
 
-`release()` hands the member back to the crowd. Assembling a dressed figure takes a few seconds and `promote` up to one more, to solve the poses of the clips. The page waits for both, so do it before the walk begins.
+`release()` hands the member back to the crowd. Assembling a dressed figure takes a few seconds and `promote` one or two more, to solve the poses of the clips. The page waits for both, so do it before the walk begins.
