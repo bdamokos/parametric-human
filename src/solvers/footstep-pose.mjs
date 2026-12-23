@@ -455,7 +455,9 @@ function body(rig, plan, frame) {
 function poseUpper(skeleton, rig, plan, p, orient) {
   // Counter-lean: the ribcage tips back over the midline as the pelvis leaves it.
   const lean = -.30 * p.drop - (.015 + p.gait.limp) * (p.over ?? 0);
-  const chestYaw = p.facing.chest + p.gait.thorax * degree * (p.chest ?? p.twist);
+  // On a stair the steps are short, but shoulders and arms still go with the legs.
+  const free = 1 + .7 * (p.ground?.edge ?? 0), turn = free * (p.chest ?? p.twist);
+  const chestYaw = p.facing.chest + p.gait.thorax * degree * turn;
   const carry = p.carry ?? 0, bow = carry + (p.brace ?? 0);
   const chest = face(chestYaw).multiply(rotation(Z, lean))
     .multiply(rotation(X, degree * (1.5 * p.drive + 1.2 * p.twist ** 2) * p.gait.pace + bow + degree * (p.gait.lean + (p.ground?.lean ?? 0))));
@@ -465,7 +467,7 @@ function poseUpper(skeleton, rig, plan, p, orient) {
     // The eyes stay on the way ahead while the trunk works underneath: a
     // small nod against the bounce, a trace of the turn and the lean.
     const nod = p.drive * (.9 * (1 - 2 * p.twist ** 2) + .3) * degree;
-    const head = face(p.facing.head + 1.3 * degree * (p.chest ?? 0) * p.drive).multiply(rotation(Z, .22 * p.drop)).multiply(rotation(X, nod)).multiply(rotation(X, .3 * bow + degree * (p.ground?.look ?? 0)));
+    const head = face(p.facing.head + 1.3 * degree * (p.chest === undefined ? 0 : turn) * p.drive).multiply(rotation(Z, .22 * p.drop)).multiply(rotation(X, nod)).multiply(rotation(X, .3 * bow + degree * (p.ground?.look ?? 0)));
     setWorld(rig.neck, chest.clone().slerp(head, .45));
     setWorld(rig.head, head);
   }
@@ -473,7 +475,7 @@ function poseUpper(skeleton, rig, plan, p, orient) {
     if (plan.armSwing === false || plan.armSwing[side] === false) continue;
     const arm = rig[side], dir = sign(side);
     // Braking throws both arms a little forward.
-    const angle = dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * degree + 1.8 * carry;
+    const angle = dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * Math.sqrt(free) * degree + 1.8 * carry;
     const frame = chest.clone().multiply(rotation(Z, dir * (hang.abduct + .17 * p.gait.guard))).multiply(rotation(X, hang.back - angle))
       .multiply(rotation(Y, -dir * hang.roll));
     carryArm(skeleton, side, arm.arm, frame);

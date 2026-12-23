@@ -16,7 +16,7 @@ const UP = { base: 0, lift: .41, late: 0, full: .23, surge: .014 }, DOWN = { bas
 const sides = ['left', 'right'], up = new Vector3(0, 1, 0);
 
 // Height, lean and gaze of the body between two double supports.
-export function trend({ knots }, time) {
+export function trend({ knots, apa }, time) {
   let i = 0;
   while (i + 2 < knots.length && knots[i + 1].time < time) ++i;
   const a = knots[i], b = knots[i + 1] ?? a, dt = b.time - a.time, t = dt ? clamp((time - a.time) / dt) : 0;
@@ -28,7 +28,7 @@ export function trend({ knots }, time) {
   const bob = (g, v) => v / (1 + v / g.full) * (g.base + g.lift * Math.sin(Math.PI * t - g.late) ** 2), wave = bob(UP, up) + bob(DOWN, down);
   const surge = 5 * (UP.surge * up * Math.sin(turn - .3) + DOWN.surge * down * Math.sin(turn + .8));
   return { level: mix('level') + dt * t * (1 - t) * ((1 - t) * (a.climb ?? 0) - t * (b.climb ?? 0)) + wave,
-    dip: mix('dip'), lean: mix('lean'), look: mix('look'), edge, ahead: mix('ahead') + surge };
+    dip: mix('dip'), lean: mix('lean'), look: mix('look') * (apa ? smooth(time / .6) : 1), edge, ahead: mix('ahead') + surge };
 }
 // From the frame of a level foot to the resting plane, at yaw.
 function lay(rest, yaw, [x, y, z], origin, height, out) {
