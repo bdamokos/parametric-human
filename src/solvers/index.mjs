@@ -43,3 +43,13 @@ export { createPhoneInteraction, samplePhoneGesture } from './phone-interaction.
 export { gripTarget } from './hand-ik.mjs';
 export { motionPath, pointAt, directionAt, partVertices, movingGeometry } from './rigid-motion.mjs';
 export { assessLoad, gripStrength, strengthReferences, frictionPresets, hardwarePresets } from './load.mjs';
+export { planPush, planKerb, evaluatePush, samplePushedThing, chestTarget, assessPush, assessKerb, attendantPush } from './push.mjs';
+export { assessCorner } from './push-corner.mjs';
+export { fitRider, planRide, rideAlong, rideMotion, ridePose, carryRider, evaluateRide, rideHands } from './ride.mjs';
+export { pushCycle, handPoint, MANUAL_RIM, PUSH_DEFAULTS, RECOVERY } from './push-cycle.mjs';
+export { planPropel, samplePropelled, propelPose, evaluatePropel } from './propel.mjs';
+export { fitAid, planAided, evaluateAided } from './aided.mjs';
+export { vehicles, vehicleMotion } from './vehicle-motion.mjs';
+export { planPassenger, evaluatePassenger } from './passenger.mjs';
+export { standHold } from './hand-holds.mjs';
+export { steadyCycle } from './steady-cycle.mjs';

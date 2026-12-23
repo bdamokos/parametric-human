@@ -87,13 +87,14 @@ function rig(skeleton) {
 }
 
 function request(arm, target) {
-  const { position, quaternion, palmNormal, fingerDir, grasp, elbowPole, elbowFixed = false, swivelBias = 0 } = target;
+  const { position, quaternion, palmNormal, fingerDir, grasp, elbowPole, elbowFixed = false, swivelBias = 0, shrug = 0 } = target;
   if (!position?.isVector3 || !Number.isFinite(position.lengthSq()))
     throw new TypeError('Expected finite Vector3 target.position');
   if (elbowPole != null && (!elbowPole.isVector3 || !Number.isFinite(elbowPole.lengthSq())))
     throw new TypeError('Expected finite world-space Vector3 elbowPole');
   if (!Number.isFinite(swivelBias) || (elbowPole && swivelBias !== 0))
     throw new TypeError('Use either elbowPole or a finite swivelBias in radians');
+  if (!Number.isFinite(shrug)) throw new TypeError('Expected a finite shrug in radians');
   let dir, normal, desired;
   if (quaternion) {
     if (!quaternion.isQuaternion || !(quaternion.lengthSq() > 0) || !Number.isFinite(quaternion.lengthSq()))
@@ -108,7 +109,7 @@ function request(arm, target) {
       throw new TypeError('Expected nonparallel palmNormal and fingerDir');
     desired = frame(dir, normal).multiply(arm.palmOffset);
   }
-  return { arm, position: position.clone(), desired, dir, normal, elbowPole, elbowFixed: elbowFixed && Boolean(elbowPole), swivelBias,
+  return { arm, position: position.clone(), desired, dir, normal, elbowPole, elbowFixed: elbowFixed && Boolean(elbowPole), swivelBias, shrug,
     grasp: grasp == null ? null : shape(grasp) };
 }
 
@@ -194,7 +195,7 @@ function collar(g, axes, measured) {
   // The collar is only one part of scapular movement. Ease into the
   // rhythm above 30°, with a hard stop on the clavicle's own travel.
   const raised = Math.max(0, elevation - 30 * rad);
-  g.lift = Math.min(34 * rad, raised * .32 * smoothstep(raised, 0, 20 * rad));
+  g.lift = Math.min(34 * rad, raised * .32 * smoothstep(raised, 0, 20 * rad) + g.shrug);
   const across = smoothstep(-sign * reach.dot(x) / length, .22, .85);
   g.glide = clamp((.46 + .25 * across) * reach.dot(z) / length, -.32, .48);
   const rot = turn(y, -sign * g.glide).multiply(turn(z, sign * g.lift));
@@ -305,6 +306,7 @@ function swivel(g, c, axes, body, estimate = false) {
   const pole = v(), elbow = v(), u = v(), f = v(), h = v(), reference = v();
   const swing = q(), n = v(), temp = v();
   const best = { cost: Infinity, u: v(), f: v(), h: v() };
+  let last;
   // A point on the axis gives no preference. The tangent reverses across
   // mirrored arms, so choose the uphill sense for positive scalar offsets.
   let preferred;
@@ -346,6 +348,7 @@ function swivel(g, c, axes, body, estimate = false) {
       best.w = w;
       best.blocked = blocked;
     }
+    last = cost;
     return w.excess;
   }
   const count = estimate ? 12 : 24, step = 2 * Math.PI / count;
@@ -353,13 +356,21 @@ function swivel(g, c, axes, body, estimate = false) {
     for (let i = 0; i < count; i++) sample(i * step);
     // Refine between the samples. A damped least-squares step on the
     // unachievable swing/roll residual helps narrow wrist cones at their edges.
-    for (let size = step / 2; size > (estimate ? .035 : .0008); size *= .5) {
-      const angle = best.angle, excess = best.w.excess;
-      const left = sample(angle - size), right = sample(angle + size);
+    // The step halves only where neither side is better, so the search also
+    // slides all the way to an edge that it first met from afar.
+    for (let size = step / 2; size > (estimate ? .035 : .0008);) {
+      const { angle, cost } = best, { excess } = best.w;
+      const left = sample(angle - size), below = last, right = sample(angle + size), above = last;
       if (excess > 0) {
         const j = (right - left) / (2 * size);
         sample(angle + clamp(-j * excess / (j*j + .0001), -size, size));
       }
+      if (best.cost < cost) continue;
+      size *= .5;
+      // The bottom of the parabola through the last three samples, so that the
+      // elbow follows a moving hand without small steps.
+      const curve = below + above - 2 * cost;
+      if (size <= (estimate ? .035 : .0008) && curve > 0) sample(angle + size * (below - above) / curve);
     }
   }
   // The best angle of one frame can lie far from that of the next. A caller

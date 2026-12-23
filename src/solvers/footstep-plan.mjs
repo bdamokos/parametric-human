@@ -90,7 +90,9 @@ function cappedStrides(distance, preferred, load, pace) {
 // A straight stroke suffices for most swings. If the chord enters the
 // opposite ankle's exclusion disc, take the shorter polar arc around it.
 // A radial interpolation stays outside the disc even through a half-turn.
-function swingPath(from, to, support, side, passingWidth) {
+// `close` keeps the foot near the chord, for steps beside something it could
+// kick: only as far out as the other ankle needs.
+function swingPath(from, to, support, side, passingWidth, close) {
   const a = from.position.clone().sub(support.position);
   const b = to.position.clone().sub(support.position);
   const line = b.clone().sub(a);
@@ -114,7 +116,12 @@ function swingPath(from, to, support, side, passingWidth) {
     };
   }
   if (nearest.length() > .135) return straight;
-  const angle = direction(a);
+  const angle = direction(a), across = new Vector3(line.z, 0, -line.x).normalize(), room = .15;
+  if (across.dot(left(support.yaw)) * sign(side) < 0) across.negate();
+  if (close && nearest.dot(across) > .02) return t => {
+    const p = a.clone().lerp(b, t), r = p.length();
+    return support.position.clone().addScaledVector(p, 1 + Math.max(0, room - r) / r * Math.min(1, 8 * t * (1 - t)));
+  };
   let turn = delta(direction(b) - angle);
   if (Math.abs(Math.abs(turn) - Math.PI) < 1e-6) turn = -sign(side) * Math.PI;
   return t => {
@@ -369,7 +376,7 @@ export function buildPlan({
   // Geometry first. Timing needs the whole route.
   const place = (to, kind, advance = 0, roll = 0, vary = null) => {
     const from = feet[side], support = feet[other(side)];
-    const arc = swingPath(from, to, support, side, passingWidth);
+    const arc = swingPath(from, to, support, side, passingWidth, load);
     const duration = .36 + .14 * Math.min(1, from.position.distanceTo(to.position) / preferred)
       + .08 * Math.abs(to.yaw - from.yaw);
     feet[side] = to;

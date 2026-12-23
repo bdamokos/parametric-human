@@ -505,10 +505,25 @@ export function sampleWalk(plan, t, breadth = .6) {
     swing: { left: arm(1), right: arm(-1) }, bend: { left: elbow(1), right: elbow(-1) } };
 }
 
-// Where the hips travel, without posing anything.
-export function sampleHips(skeleton, plan, t) {
-  const rig = walkingRig(skeleton, plan), time = clamp(t, 0, plan.duration), frame = frameAt(rig, plan, time);
-  body(rig, plan, frame);
+// The body over its feet at one moment, on the ground that the plan walks on.
+function settle(rig, plan, time) {
+  const at = t => {
+    const f = frameAt(rig, plan, t);
+    body(rig, plan, f);
+    return f;
+  };
+  // The swings of the whole route come first: they shape every frame.
+  if (plan.ground) readyGround(rig, plan, at);
+  const frame = at(time);
+  if (plan.ground) groundFeet(rig, plan, frame);
+  return frame;
+}
+
+// Where the hips travel, without posing anything. `settled` also takes them to
+// the height that uneven or sloping ground asks for.
+export function sampleHips(skeleton, plan, t, settled = false) {
+  const rig = walkingRig(skeleton, plan), time = clamp(t, 0, plan.duration), frame = settled ? settle(rig, plan, time) : frameAt(rig, plan, time);
+  if (!settled) body(rig, plan, frame);
   return { position: frame.center, yaw: frame.p.yaw };
 }
 
@@ -517,16 +532,7 @@ export function evaluateLocomotionPose(skeleton, plan, t) {
   giveBack(skeleton);
   const rig = walkingRig(skeleton, plan);
   const time = clamp(t, 0, plan.duration);
-  const settled = at => {
-    const f = frameAt(rig, plan, at);
-    body(rig, plan, f);
-    return f;
-  };
-  // The swings of the whole route come first: they shape every frame.
-  if (plan.ground) readyGround(rig, plan, settled);
-  const frame = settled(time);
-  const { p, center, orient, pelvisYaw, feet } = frame;
-  if (plan.ground) groundFeet(rig, plan, frame);
+  const frame = settle(rig, plan, time), { p, center, orient, pelvisYaw, feet } = frame;
   for (const side of sides) feet[side].hip.add(center);
   const pelvis = rig.pelvis.b;
   pelvis.position.copy(center).applyMatrix4(new Matrix4().copy(pelvis.parent.matrixWorld).invert());

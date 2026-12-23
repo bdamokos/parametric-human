@@ -851,7 +851,42 @@ export default {
       "createChannelMixer",
       "channelMask",
       "composeChannels",
-      "createEmotionTimeline"
+      "createEmotionTimeline",
+      "planPush",
+      "planKerb",
+      "evaluatePush",
+      "samplePushedThing",
+      "chestTarget",
+      "assessPush",
+      "assessKerb",
+      "attendantPush",
+      "assessCorner",
+      "fitRider",
+      "planRide",
+      "rideAlong",
+      "rideMotion",
+      "ridePose",
+      "carryRider",
+      "rideHands",
+      "evaluateRide",
+      "pushCycle",
+      "handPoint",
+      "MANUAL_RIM",
+      "PUSH_DEFAULTS",
+      "RECOVERY",
+      "planPropel",
+      "samplePropelled",
+      "propelPose",
+      "evaluatePropel",
+      "fitAid",
+      "standHold",
+      "planPassenger",
+      "evaluatePassenger",
+      "vehicles",
+      "vehicleMotion",
+      "planAided",
+      "evaluateAided",
+      "steadyCycle"
     ],
     "./node": [
       "parseGLB",
@@ -905,6 +940,16 @@ export default {
     "./props/phones": [
       "PHONE_MODELS",
       "createPhone"
+    ],
+    "./props/aids": [
+      "aids",
+      "readAid",
+      "createAid",
+      "moveAid"
+    ],
+    "./props/holds": [
+      "createHold",
+      "moveHold"
     ],
     "./solvers/sit-to-stand": [
       "planSitToStand",
