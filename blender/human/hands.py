@@ -92,15 +92,13 @@ class Hand:
         return joints
 
     def nail(self, digit):
-        """Outward normal of the nail."""
-        source = self.source
-        nails = source.groups['fingernails']
+        """Outward normal of the nail and the vertices of its plate."""
+        ids = self.source.groups['fingernails']
         tip, base = self.marks[digit][3], self.marks[digit][2]
-        points = self.rest[nails]
-        points = points[np.linalg.norm(points-.5*(tip+base), axis=1) < .11*self.H]
-        centre = points.mean(axis=0)
-        normal = np.linalg.svd(points-centre, full_matrices=False)[2][2]
-        return self.axes.T @ (normal*np.sign(normal @ (centre-.5*(tip+base))))
+        ids = ids[np.linalg.norm(self.rest[ids]-.5*(tip+base), axis=1) < .11*self.H]
+        centre = self.rest[ids].mean(axis=0)
+        normal = np.linalg.svd(self.rest[ids]-centre, full_matrices=False)[2][2]
+        return self.axes.T @ (normal*np.sign(normal @ (centre-.5*(tip+base)))), ids
 
     def flexion(self):
         """For each digit, the direction its pad faces. Fingers bend in the plane
@@ -109,15 +107,15 @@ class Hand:
         for digit in DIGITS:
             along = self.joints[digit+'_tip']-self.joints[digit+('_02' if digit == 'thumb' else '_01')]
             along /= np.linalg.norm(along)
-            pad = -self.nail(digit) if digit == 'thumb' else np.array([0., 1, 0])
+            pad = -self.nail(digit)[0] if digit == 'thumb' else np.array([0., 1, 0])
             pad -= (pad @ along)*along
             result[digit] = pad/np.linalg.norm(pad)
         return result
 
 
 def sculpt(source, rest):
-    """Shape the pads of the palm and round the corner between the thumb and
-    the wrist. Heights are in reference mm along the skin normal."""
+    """Shape the pads of the palm and the folds round the nails, and round the
+    corner between the thumb and the wrist. Heights are in reference mm along the skin normal."""
     skin = rest[source.body]
     triangles = np.array([(face[0], a, b) for face in source.faces for a, b in zip(face[1:], face[2:])])
     a, b, c = skin[triangles].transpose(1, 0, 2)
@@ -176,6 +174,50 @@ def sculpt(source, rest):
             np.add.at(delta, a, skin[b]-skin[a])
             skin = skin+delta*((.6 if step % 2 == 0 else -.42)*corner/degree)[:, None]
         rest[source.body] = skin
+    nail_folds(source, rest)
+
+
+def nail_folds(source, rest):
+    """The plates of the source lie in deep sockets. Bring each nail bed level
+    with the back of the finger, and end the skin in a low, round fold nearly a
+    millimetre above it. Heights are in reference mm."""
+    for side in 'lr':
+        hand = Hand(source, rest, side)
+        size = hand.H/187.6
+        for digit in DIGITS:
+            normal, plate = hand.nail(digit)
+            tip, base = hand.marks[digit][3], hand.marks[digit][2]
+            y = (tip-base)/np.linalg.norm(tip-base)
+            z = hand.axes @ normal
+            z -= (z @ y)*y
+            z /= np.linalg.norm(z)
+            p = (rest[source.body]-base) @ np.stack([np.cross(y, z), y, z], axis=1)/size
+            nail = np.isin(source.body, plate)
+            centre, half = .5*(p[nail, 0].min()+p[nail, 0].max()), .5*np.ptp(p[nail, 0])
+            root, long = p[nail, 1].min(), np.ptp(p[nail, 1])
+            u, v = (p[:, 0]-centre)/half, (p[:, 1]-root)/long
+            back = (np.linalg.norm(p-[centre, root, 0], axis=1) < 26) & (p[:, 2] > 0)
+            # One smooth surface through the back of the finger and the front of the plate.
+            reach = 9 if digit == 'thumb' else 6
+            sound = back & (abs(u) < 1.3) & np.where(nail, v > .3, (p[:, 1] < root-reach) & (p[:, 1] > root-reach-9))
+            power = lambda u, v: np.stack([np.ones_like(u), u, v, u*u, u*v, v*v, u*u*v, v**3], axis=1)
+            A = power(u[sound], v[sound])
+            level = power(u, v) @ np.linalg.solve(A.T @ A+1e-2*np.eye(8), A.T @ p[sound, 2])
+            # Distance outside the outline of the plate, which is oval at the root.
+            line = root+.35*half*np.clip(abs(u), 0, 1)**2
+            behind, beside = np.maximum(0, line-p[:, 1]), np.maximum(0, abs(u)-1)*half
+            out = np.hypot(behind, beside)
+            fold = (1-.4*smooth(0, .5, v))*(1-smooth(.5, 1, v))*(1-smooth(1, 6, out))
+            share = (1-smooth(reach, reach+4, behind))*(1-smooth(1.5, 4, beside))*(1-smooth(.85, 1.05, v))
+            share = np.where(nail, 1-smooth(.35, .8, v), share)*back
+            rise = np.where(nail, level-.7*(1-smooth(0, .7, v)), level+.2*fold)-p[:, 2]
+            rest[source.body] += np.outer(rise*share*size, z)
+            # The wall behind the root leans over the plate in places. Set it back.
+            rim = np.flatnonzero(nail & (v < .3))
+            rim = rim[np.argsort(p[rim, 0])]
+            clear = np.interp(p[:, 0], p[rim, 0], p[rim, 1])-p[:, 1]
+            lean = np.where(back & ~nail & (abs(u) < 1.05) & (clear > -1.2) & (v < .4), np.maximum(0, .5-clear), 0)
+            rest[source.body] -= np.outer(lean*size, y)
 
 
 def joints(source, rest, result):

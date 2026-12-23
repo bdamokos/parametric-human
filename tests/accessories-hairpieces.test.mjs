@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Box3, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { accessorySuite, identities, poses } from './support/catalog.mjs';
@@ -65,8 +65,10 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       human.setLOD(0);
       // Nothing floats: the nearest skin is a few millimetres away, or the
       // thickness of the pressed hair.
-      const skin = [];
-      eachFace(named(human, 0, new RegExp('^' + contract.asset.materials.skin + '$'))[0], ([p]) => { skin.push(p); });
+      const skin = [], reach = new Box3();
+      for (const mesh of pieces) reach.expandByObject(mesh, true);
+      reach.expandByScalar(.03);
+      eachFace(named(human, 0, new RegExp('^' + contract.asset.materials.skin + '$'))[0], ([p]) => { if (reach.containsPoint(p)) skin.push(p); });
       for (const mesh of pieces) {
         // Sewn along the free corners of the bandana, which stand clear.
         if (mesh.material.name.endsWith('_stitching')) continue;

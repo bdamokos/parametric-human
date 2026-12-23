@@ -6,6 +6,8 @@ armpit. The lengths come from contract.json, docs/anthropometry.md has the sourc
 import numpy as np
 from mathutils.bvhtree import BVHTree
 
+from .source import smooth
+
 # The MakeHuman slider for each length, from the fingers to the shoulder: a
 # slider also carries everything beyond its own segment.
 SLIDERS = {'hand': 'hands/{s}-hand-scale', 'lowerarm': 'arms/measure-lowerarm-length', 'upperarm': 'arms/measure-upperarm-length'}
@@ -47,3 +49,30 @@ def apply(source, proportions):
             middle = .5*(low+high)
             low, high = (middle, high) if length(source, source.rest+middle*offset, segment) < target else (low, middle)
         source.rest = source.rest+high*offset
+    if 'cheekWidth' in proportions:
+        face(source, proportions['cheekWidth'], proportions['jawWidth'])
+
+
+def face(source, cheeks, jaw):
+    """Bring the face to its measured width over the cheekbones and at the angles
+    of the jaw. The eyes, the nose and the mouth keep their size, the ears move along."""
+    mm = .001
+    eye = np.mean([source.rest[source.groups[f'helper-{s}-eye']].mean(axis=0)*[1 if s == 'l' else -1, 1, 1] for s in 'lr'], axis=0)
+    skin = np.setdiff1d(source.body, source.groups['ears'])
+    lips = source.rest[source.groups['lips'], 2].mean()
+
+    def width(low, high):
+        x, y, z = source.rest[skin].T
+        return 2*x[(z > low) & (z < high) & (y < eye[1]+65*mm)].max()
+
+    x, y, z = source.rest.T
+    side = abs(x)/mm
+    depth = smooth(150, 95, (y-eye[1])/mm)
+    level = np.interp(z, (lips-14*mm, eye[2]-22*mm), (0, 1))
+    outer = (1-level)*smooth(24, 56, side)+level*smooth(44, 68, side)
+    above = smooth(75, 5, (z-eye[2])/mm)
+    below = smooth(-75, -30, (z-lips)/mm)
+    step = {'cheeks': level*above*outer*depth, 'jaw': (1-level)*below*outer*depth}
+    for _ in range(6):
+        for name, goal, low, high in (('cheeks', cheeks, eye[2]-32*mm, eye[2]-12*mm), ('jaw', jaw, lips-14*mm, lips-4*mm)):
+            source.rest[:, 0] += np.sign(x)*step[name]*.5*(goal-width(low, high))

@@ -8,6 +8,8 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | --- | --- |
 | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine` | [22 facial channels](facial-expression.md), emotion blends, appraisal, masking and distance-dependent detail |
 | `sampleBloodFlow`, `stepBloodFlow` | [Blush, heat and pallor](skin.md#blood) from emotion, exertion, embarrassment and cold |
+| `readSpeech`, `hearSpeech`, `planSpeech`, `sampleViseme`, `claimSpeech`, `sampleEmphasis` | [Lip-sync](speech.md) from speech engines, aligners, text and recordings, in any language written in IPA |
+| `articulate`, `poseSound` | Still [mouth shapes](mouth.md#speech) by viseme or IPA sound |
 | `createIdleLife`, `createPortraitAttention`, `sampleEyeLife` | [Shifts in stance, blinks, gaze and viewer response](life.md) |
 | `samplePosturalSway`, `sampleStance`, `sampleHandTremor`, `sampleGait`, `sampleMotorNoise` | [Seeded human variability](life.md#natural-variability) |
 | `planGazeShifts`, `planReading`, `planInspection`, `sampleOcularGaze`, `createOcularGaze`, `pupilDiameter` | [Saccades with eye–head coordination, causal smooth pursuit with catch-up saccades, VOR across walking and non-upright frames, reading/inspection scans, gaze-evoked blinks and the pupil light response](ocular-gaze.md) |
@@ -26,8 +28,10 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `motionPath`, `assessLoad`, `gripStrength` | Move a rigid body and compare force or torque with the contact capacity |
 | `solveWholeBodyReach(skeleton, { left, right }, { plantedFeet })` | Bends the spine, hips and knees only when the arms fall short. Throws if the centre of mass would leave the support polygon. |
 | `planFootsteps(options)` and `evaluateLocomotionPose(skeleton, plan, t)` | A footstep plan and a seekable [walking pose](#walking). The floor is Y = 0. |
+| `planHandInHand(options)`, `evaluateHandInHand(plan, t)` and `claspHands` | [Two people walk hand in hand](children.md#hand-in-hand), whatever their heights. From `parametric-human/solvers/hand-holding` |
 | `planSitToStand(options)` and `evaluateSitToStandPose(skeleton, plan, t)` | [Stand up or sit down](#chair-transfers) with optional hand support. |
-| `scapulohumeralRhythm`, `rhythmFromDirection`, `clavicleDelta`, `scapulaDelta` | Shoulder rhythm from bone-pin measurements. Also available without imports as `parametric-human/solvers/scapulohumeral`. |
+| `shoulderGirdle(skeleton)` | Collarbone, blade and arm as [one mechanism](shoulder.md), for solvers that turn an arm themselves |
+| `shoulderRhythm`, `armPlane`, `clavicleDelta`, `scapulaDelta` | The shoulder rhythm behind it. Also available without imports as `parametric-human/solvers/scapulohumeral`. |
 
 Create a [helper driver](../CONTRACT.md#rig) once per figure and call it after the last solver that rotates a limb. It reads the skeleton’s inverse binds. On custom rigs without inverse binds, create it in the bind pose.
 
@@ -35,7 +39,7 @@ Create a [helper driver](../CONTRACT.md#rig) once per figure and call it after t
 
 On an assembled figure, `human.setPose({})` lets the arms hang under their own weight, with the forearms near plumb, the elbows slightly bent and the fingers relaxed. Standing poses, including poses from `createIdleLife`, rest each arm against the body and the clothes as that pose drapes them. Every level gives the same arms.
 
-To pose an arm yourself, supply a shoulder, elbow or wrist control on that side. Even `shoulder_l: { abduct: 0 }` keeps the left arm straight down. Seated, floor-sitting and kneeling poses keep their own arm positions. Walking adjusts the free arms through the swing. Set `armSwing: { right: false }` in the plan to reserve the right arm for a gesture or grip. In a chair transfer, a released hand returns to this hang; sleeves and hands can still touch clothing while resting on or leaving the lap or armrests.
+To pose an arm yourself, supply a shoulder, elbow or wrist control on that side. Even `shoulder_l: { abduct: 0 }` keeps the left arm straight down. With `seat: true`, free arms bring the hands to rest on the thighs, palms and fingers down on the clothes. A breath or a turn of the head leaves them where they lie, and `armOffset` lifts them off for a gesture. On a high perch, where the thighs slope steeply, the arms hang down instead. Floor-sitting and kneeling poses keep their own arm positions. Walking adjusts the free arms through the swing. Set `armSwing: { right: false }` in the plan to reserve the right arm for a gesture or grip. In a chair transfer, a released hand returns to this hang; sleeves and hands can still touch clothing while resting on or leaving the lap or armrests.
 
 For custom animation, call `solveArmClearance(human.skeleton, { right: false })` once after sampling the arm rotations and before hand IK and the helper driver. Both sides default to enabled. Pass a number from 0 to 1 for a side to ease contact in, `swing: 1` for a full walking swing, and `up` when the whole figure is tilted. The result gives the added shoulder angles in radians as `{ left, right }`. The solver uses the fitted skin and garment shapes, before secondary cloth motion. It fades out for raised arms and returns zero on standalone skeletons without fitted surfaces.
 
@@ -71,7 +75,7 @@ function draw(seconds) {
 - **Cost.** Each second of motion takes 0.3 to 0.5 s to plan on a bare figure or in light clothes and 1 to 2 s in a coat with a backpack, most of it for `pose`. `planArmMotion` blocks for that long. Playback takes 0.1 to 0.5 ms a frame. Plan again when the targets change.
 - **Between frames.** `await prepareArmMotion(skeleton, targets, options)` makes the same plan in slices of `budget` milliseconds (default 5) while the page keeps drawing. One slice holds at least one `pose`, which can take 50 ms in heavy clothes. Pose the figure anew in every frame meanwhile, as planning leaves its clothes in another pose. Stop it with an `AbortSignal` in `signal`; it then resolves to `null`.
 
-`createArmMotion(skeleton)` returns `{ solve(targets, dt), reset() }` for a hand that follows a pointer or a tracker. The elbow chases the best answer with limited speed. It sees only the present, so where two arms run into each other the hand waits at the other arm or slides round it, `positionError` says how far it is behind, and it catches up when the way is free. A hand whose target sits on a joint of the other arm comes down on it from the side of its palm. An arm that starts inside the body, such as one left hanging into the thighs of a seated figure, passes through after 0.3 s if there is no other way. Start seated figures with the hands on the lap. When a target goes missing, the arm holds the last one for a fifth of a second and then lets go over half a second. Call `reset()` after a cut.
+`createArmMotion(skeleton)` returns `{ solve(targets, dt), reset() }` for a hand that follows a pointer or a tracker. The elbow chases the best answer with limited speed. It sees only the present, so where two arms run into each other the hand waits at the other arm or slides round it, `positionError` says how far it is behind, and it catches up when the way is free. A hand whose target sits on a joint of the other arm comes down on it from the side of its palm. An arm that starts inside the body passes through after 0.3 s if there is no other way, so start from a clear pose: free arms are clear of the body in every standing pose and lie on the lap with `seat: true`. When a target goes missing, the arm holds the last one for a fifth of a second and then lets go over half a second. Call `reset()` after a cut.
 
 ## Walking
 
@@ -92,7 +96,7 @@ function walk(seconds) {
 ```
 
 - `speed` is the desired cruise speed in m/s. Short routes and tight bends slow the figure down. The default is `sqrt(0.22 × 9.81 × L)`, where `L` is the measured hip-to-ankle length. Pass `legLength` in place of `skeleton` to plan offline. Replan after a scale change.
-- `profile` defaults to `'adult'`. Select `'older_adult'` to reduce pelvic rotation and list, ease the foot angle at toe-off and increase knee flexion slightly. Speed, step timing and stride length stay under the same controls.
+- `profile` defaults to `'adult'`. `'child'` takes longer steps for the legs, for [child figures](children.md#movement). Select `'older_adult'` to reduce pelvic rotation and list, ease the foot angle at toe-off and increase knee flexion slightly. Speed, step timing and stride length stay under the same controls.
 - `variability: 1` with a `seed` gives every step [its own length, width, timing and arm swing](life.md#natural-variability), as in healthy walking. The default 0 keeps them even.
 - `startPos`, `waypoints` and `targetPos` use floor coordinates `{ x, z }`. Set `startYaw` and `targetYaw` in radians. A change of facing at the same position produces a pivot.
 - `stepWidth` separates the walking tracks. `stanceWidth` sets the standing width and, when explicitly supplied, the default walking width. Distances are in metres.
@@ -228,7 +232,7 @@ Compare `required` with `direct` (normal force alone) and `available` (including
 
 ## Sources and limits
 
-- **Shoulder rhythm.** Ludewig et al. 2009, J Bone Joint Surg Am 91:378 (12 adults, measured to 120°), checked against McClure et al. 2001, J Shoulder Elbow Surg 10:269. Values above 120° are extrapolated for animation.
+- **Shoulder rhythm.** Ludewig et al. 2009, J Bone Joint Surg Am 91:378 (12 adults, measured to 120°). [Shoulders](shoulder.md) lists what sets the values beyond.
 - **Walking.** Default walking speed scales with the square root of leg length. See the [footstep model](../src/solvers/footstep-plan.mjs).
 - **Whole-body reach** is quasi-static. It uses adult segment masses and does not model strength or fatigue.
 

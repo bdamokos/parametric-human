@@ -214,6 +214,54 @@ export function syncHelpers(hinges) {
   }
 }
 
+// Point every phalanx along a direction in palm coordinates, given the
+// hand's own `dir` to the fingers and palm `normal`. Each segment carries its
+// axial roll on from the one before it. The thumb turns about its own axis
+// until it bends in the plane of the directions.
+export function pointDigits(model, { dir, normal }, directions, strength = 1) {
+  const cross = (a, b) => new Vector3().crossVectors(a, b), about = (axis, angle) => new Quaternion().setFromAxisAngle(axis, angle);
+  const across = cross(dir, normal);
+  for (const [i, name] of DIGITS.entries()) {
+    const chain = model.digits[name];
+    if (!chain) continue;
+    let parent = new Quaternion();
+    const links = chain.filter(h => !h.name.endsWith('_metacarpal'));
+    const wanted = links.map((_, j) => {
+      const [x, y, z] = directions[3 * i + j];
+      return across.clone().multiplyScalar(x).addScaledVector(normal, -y).addScaledVector(dir, z).normalize();
+    });
+    for (const hinge of chain) {
+      const j = links.indexOf(hinge), local = hinge.rest.clone();
+      const inHand = parent.clone().multiply(hinge.rest);
+      if (j >= 0) {
+        inHand.premultiply(turnTo(Y.clone().applyQuaternion(inHand), wanted[j], normal));
+        if (name === 'thumb' && !j) {
+          const axis = cross(wanted[0], wanted[1]);
+          if (axis.length() < .05) axis.crossVectors(wanted[1], wanted[2]);
+          if (axis.length() > .05) {
+            const own = X.clone().applyQuaternion(inHand), angle = Math.atan2(cross(own, axis).dot(wanted[0]), own.dot(axis));
+            const eased = Math.abs(angle) > Math.PI / 2 ? angle - Math.sign(angle) * Math.PI : angle;
+            const { low, high, sense } = model.find['thumb.roll'];
+            inHand.premultiply(about(wanted[0], sense * Math.min(high, Math.max(low, sense * eased))));
+          }
+        }
+        local.copy(parent).invert().multiply(inHand);
+      }
+      hinge.bone.quaternion.copy(hinge.rest).slerp(local, strength);
+      parent = inHand;
+    }
+  }
+  syncHelpers(model.hinges);
+}
+
+// The shortest turn, except that a finger curls through the palm side when it
+// points nearly backwards.
+function turnTo(from, to, palm) {
+  if (from.dot(to) > -.98) return new Quaternion().setFromUnitVectors(from, to);
+  const side = palm.clone().addScaledVector(from, -from.dot(palm)).normalize();
+  return new Quaternion().setFromUnitVectors(side, to).multiply(new Quaternion().setFromUnitVectors(from, side));
+}
+
 // Angles by name in degrees, for example { index: { mcp: 40 }, thumb: { roll: 20 } }.
 export function anglesOf(model, shape, base = model.rest) {
   const values = Float64Array.from(base);

@@ -802,7 +802,7 @@ function necklace(id, make, socket = 'chest') {
           const turn = smoothstep(Math.abs(facing(bones.head).angleTo(facing(bones.spine_03)) - rest), .15, .6);
           const raise = ['l', 'r'].map(side => {
             const arm = worldPoint(bones['lowerarm_' + side]).sub(worldPoint(bones['upperarm_' + side])).normalize();
-            return Math.max(4 * smoothstep(up.dot(arm), -.2, .6), 2.2 * turn);
+            return Math.max(4 * smoothstep(up.dot(arm), -.2, .6), 2.8 * turn);
           });
           for (const mesh of meshes) mesh.morphTargetInfluences.splice(0, 2, ...raise);
         },
