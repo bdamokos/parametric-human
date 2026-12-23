@@ -94,10 +94,13 @@ function segments(a, b) {
 }
 
 const press = .0012;        // how far skin gives where two hands touch
-const thumbs = [{ abduct: 30, flex: -14, roll: 6, mcp: 0, ip: 4 }, { abduct: 4, flex: -16, roll: 0, mcp: 0, ip: 4 }, { abduct: -28, flex: -18, roll: 0, mcp: 0, ip: 4 }];
 const together = angles => Object.fromEntries(Object.entries(angles).map(([digit, a]) => [digit, 'spread' in a ? { ...a, spread: .3 * a.spread } : a]));
-const start = { ...together(HANDSHAPES.open.angles), thumb: thumbs[0] };
-const closed = { ...together(HANDSHAPES.fist.angles), thumb: { abduct: 24, flex: 18, roll: 12, mcp: 22, ip: 26 } };
+const open = together(HANDSHAPES.open.angles), fist = together(HANDSHAPES.fist.angles);
+// The thumb of the larger hand stands off its palm and comes down over the back
+// of the fingers in between. The other thumb lies along the palm it rests on.
+const over = [{ abduct: 44, flex: -20, roll: 0, mcp: 0, ip: 0 }, { abduct: 6, flex: 30, roll: 24, mcp: 40, ip: 50 }];
+const along = [{ abduct: -28, flex: -18, roll: 0, mcp: 0, ip: 4 }, { abduct: 10, flex: 10, roll: 12, mcp: 22, ip: 26 }];
+const shut = { thumb: [['abduct', 'flex', 'roll'], ['mcp', 'ip'], ['ip']], finger: [['mcp', 'pip', 'dip'], ['pip', 'dip'], ['dip']] };
 
 // Close one hand around the other. All joints of a digit bend together until
 // it touches, then the ones past the contact go on.
@@ -109,16 +112,8 @@ function close(hand, values, others, end) {
     }
     return least;
   };
-  // The thumb starts on whichever side of the other hand has room for it.
-  let room = -Infinity, best;
-  for (const thumb of thumbs) {
-    values.set(anglesOf(hand.model, { thumb }, values));
-    const free = Math.min(gap('thumb'), .004);
-    if (free > room + .0005) [room, best] = [free, thumb];
-  }
-  values.set(anglesOf(hand.model, { thumb: best }, values));
   for (const digit of [...FINGERS, 'thumb']) {
-    for (const [first, controls] of (digit === 'thumb' ? [['flex', 'roll', 'mcp', 'ip'], ['mcp', 'ip'], ['ip']] : [['mcp', 'pip', 'dip'], ['pip', 'dip'], ['dip']]).entries()) {
+    for (const [first, controls] of (shut[digit] ?? shut.finger).entries()) {
       const list = controls.map(c => hand.model.find[digit + '.' + c].index), from = list.map(i => values[i]);
       const set = t => list.forEach((i, k) => { values[i] = lerp(from[k], end[i], t); });
       // Only the bones past this joint move. Never press deeper than they lie now.
@@ -145,22 +140,51 @@ function close(hand, values, others, end) {
 // fingers. Returns the place of hand B in the frame of hand A and the joint
 // angles of both.
 export function claspHands(a, sideA, b, sideB, { cross = 70 * Math.PI / 180 } = {}) {
-  const A = solid(a, sideA), B = solid(b, sideB);
-  // A small hand lies further out, in the fingers of the larger one.
-  const out = hand => .62 + .22 * clamp(1 - Math.min(A.size, B.size) / hand.size, 0, .6) * 2;
+  const A = solid(a, sideA), B = solid(b, sideB), swap = A.size < B.size;
+  // The smaller hand goes in below the thumb of the larger one. Try how far
+  // out it lies and how far it reaches across, and keep the firmest hold.
+  let best;
+  for (const out of [.85, .95, 1.05, 1.15, 1.25]) for (const across of [.3, .45, .6, .75]) {
+    const next = swap ? hold(B, A, cross, out, across) : hold(A, B, cross, out, across);
+    if (globalThis.GRIPS) GRIPS.push({ out, across, grip: next.grip, deep: next.deep });
+    if (!best || next.grip > best.grip) best = next;
+  }
+  const { place, back, angles: [large, small], grip } = best;
+  const move = matrix => link => ({ ...link, a: link.a.clone().applyMatrix4(matrix), b: link.b.clone().applyMatrix4(matrix) });
+  const seat = swap ? { place: back, back: place, angles: [small, large] } : { place, back, angles: [large, small] };
+  return { ...seat, grip, hands: [A, B], links: () => [A.shape(seat.angles[0]), B.shape(seat.angles[1]).map(move(seat.place))] };
+}
+
+// Lay the smaller hand B in the larger hand A and close both. `out` and
+// `across` say how far from the wrists the palms meet, as shares of each palm.
+function hold(A, B, cross, out, across) {
   const palm = (hand, share) => hand.along.clone().multiplyScalar(share * hand.size).addScaledVector(hand.normal, hand.front);
   const turnOf = (along, normal) => new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(v().crossVectors(along, normal), along, normal));
   // B faces A, with its fingers turned towards the side of A's thumb.
   const facing = A.normal.clone().negate(), way = A.model.palm.radial;
   const fingers = A.along.clone().multiplyScalar(Math.cos(cross)).addScaledVector(way, Math.sin(cross)).normalize();
   const q = turnOf(fingers, facing).multiply(turnOf(B.along, B.normal).invert());
-  const p = palm(A, out(A)).sub(palm(B, out(B)).applyQuaternion(q)).addScaledVector(A.normal, -press);
+  const p = palm(A, out).sub(palm(B, across).applyQuaternion(q)).addScaledVector(A.normal, -press);
   const place = new Matrix4().compose(p, q, v(1, 1, 1)), back = place.clone().invert();
   const move = (list, matrix) => list.map(link => ({ ...link, a: link.a.clone().applyMatrix4(matrix), b: link.b.clone().applyMatrix4(matrix) }));
-  const values = [A, B].map(hand => anglesOf(hand.model, start)), ends = [A, B].map(hand => anglesOf(hand.model, closed));
-  close(A, values[0], move(B.shape(values[1]), place), ends[0]);
-  close(B, values[1], move(A.shape(values[0]), back), ends[1]);
-  return { place, back, angles: values, hands: [A, B], links: () => [A.shape(values[0]), move(B.shape(values[1]), place)] };
+  const angles = [anglesOf(A.model, { ...open, thumb: over[0] }), anglesOf(B.model, { ...open, thumb: along[0] })];
+  // First the small fingers round the edge of the large hand, then the large ones round both.
+  close(B, angles[1], move(A.shape(angles[0]), back), anglesOf(B.model, { ...fist, thumb: along[1] }));
+  close(A, angles[0], move(B.shape(angles[1]), place), anglesOf(A.model, { ...fist, thumb: over[1] }));
+  // How far the fingers bend round the other hand, in right angles, less a
+  // point for every centimetre that a fingertip stands off and for every
+  // millimetre that a finger lies too deep.
+  let grip = 0, deep = 0;
+  for (const [hand, values, others] of [[A, angles[0], move(B.shape(angles[1]), place)], [B, angles[1], move(A.shape(angles[0]), back)]]) {
+    const links = hand.shape(values);
+    for (const link of links) if (link.digit !== 'palm') for (const other of others) deep = Math.max(deep, -segments(link, other));
+    for (const digit of hand === A ? DIGITS : FINGERS) {
+      if (digit !== 'thumb') for (const joint of ['mcp', 'pip', 'dip']) grip += values[hand.model.find[digit + '.' + joint].index] / (Math.PI / 2);
+      const tip = links.findLast(link => link.digit === digit);
+      grip -= 100 * clamp(Math.min(...others.map(other => segments(tip, other))), 0, .03);
+    }
+  }
+  return { place, back, angles, deep, grip: grip - 1000 * Math.max(0, deep - .002) };
 }
 
 // --- The walk ----------------------------------------------------------------
