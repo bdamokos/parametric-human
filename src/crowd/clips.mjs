@@ -32,10 +32,10 @@ function flowing(human, pose, before, rate = 60) {
 }
 
 // One stride at a steady pace. `speed` in m/s defaults to the figure's own.
-export function walkClip(human, { speed, profile } = {}) {
+export function walkClip(human, { speed, walker } = {}) {
   human.setPose({ surfaceY: 0 });
   human.root.updateMatrixWorld(true);
-  const { skeleton } = human, helpers = createHelperDriver(human), plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 14 }, ...speed && { speed }, ...profile && { profile } });
+  const { skeleton } = human, helpers = createHelperDriver(human), plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 14 }, variability: 0, ...speed && { speed }, ...walker && { walker } });
   // Two steps of the same foot from the middle of the route.
   const lands = plan.steps.filter(step => step.side === plan.steps[0].side).map(step => step.land), middle = Math.floor(lands.length / 2), start = lands[middle];
   const motion = flowing(human, t => { evaluateLocomotionPose(skeleton, plan, t); helpers(); }, 1);

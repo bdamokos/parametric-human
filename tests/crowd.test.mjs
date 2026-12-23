@@ -50,6 +50,20 @@ test('a bake takes whatever the figure wears and survives packing', () => {
   hatted.dispose();
 });
 
+// Two unlike steps at the ends of the loop would make every round hitch.
+test('the last pose of a stride is its first', () => {
+  const human = assembleHuman(syntheticHuman()), { bones } = human, clip = walkClip(human, { walker: { age: 70 } });
+  const ends = [0, clip.duration].map(t => {
+    clip.pose(human, t);
+    human.root.updateMatrixWorld(true);
+    const hips = bones.pelvis.getWorldPosition(new Vector3());
+    return ['head', 'hand_l', 'hand_r', 'calf_l', 'foot_l', 'foot_r'].map(name => bones[name].getWorldPosition(new Vector3()).sub(hips));
+  });
+  ends[0].forEach((p, i) => assert.ok(p.distanceTo(ends[1][i]) < 1e-3, 'point ' + i + ' is off by ' + p.distanceTo(ends[1][i])));
+  clip.dispose?.();
+  human.dispose();
+});
+
 test('things that move on their own keep up with the clip and come away unharmed', () => {
   const human = assembleHuman(syntheticHuman()), scene = new Group(), paint = new MeshStandardMaterial({ name: 'Cart', color: '#ff2000' });
   // One stands in a scene, the other hangs from the hand.
