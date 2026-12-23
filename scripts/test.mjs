@@ -9,15 +9,17 @@
 //                        on the same commit. Exit code 75 says that it could not start.
 //     --jobs <n>         processes at a time; memory may allow fewer
 //     --record           all: update tests/timings.json; fast: choose its tests again
+//     looks              only the last part of `changed`: which items of the library differ from main
 //     audit              rerun what would be skipped, with every function throwing that
 //                        the earlier pass did not enter: proof that nothing was missed
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { availableParallelism, homedir, tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { differences } from './test/looks.mjs';
 import { Code, cut, digest } from './test/parts.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url)), here = file => join(root, file);
@@ -186,6 +188,39 @@ function untested(uses) {
   });
 }
 
+// Everything the library draws, here and at the commit this branch left main.
+async function compareLooks() {
+  const from = base(), changed = git('diff', '--name-only', from, '--', 'src', 'examples', 'contract.json') + git('ls-files', '--others', '--exclude-standard', 'src');
+  if (!changed) return null;
+  const script = 'scripts/test/looks.mjs', kept = join(store, 'looks', digest([from, process.version, readFileSync(here(script))].join()) + '.gz');
+  const jobs = Math.max(2, availableParallelism() >> 1);
+  const draw = async folder => Object.fromEntries((await Promise.all(Array.from({ length: jobs }, (_, k) => new Promise((done, fail) => {
+    const child = spawn(process.execPath, [join(folder, script), k, jobs], { cwd: folder, stdio: ['ignore', 'pipe', 'inherit'] }), out = [];
+    child.stdout.on('data', data => out.push(data));
+    child.on('close', status => status ? fail(new Error('looks.mjs stopped with ' + status)) : done(Buffer.concat(out).toString().split('\n').filter(Boolean).map(line => JSON.parse(line))));
+  })))).flat());
+  if (!existsSync(kept)) {
+    const folder = join(work, 'before');
+    mkdirSync(folder);
+    execFileSync('tar', ['-x', '-C', folder], { input: execFileSync('git', ['archive', from], { cwd: root, maxBuffer: 2 ** 30 }) });
+    symlinkSync(realpathSync(here('node_modules')), join(folder, 'node_modules'), 'junction');
+    mkdirSync(join(folder, 'scripts/test'), { recursive: true });
+    copyFileSync(here(script), join(folder, script));
+    const before = await draw(folder);
+    mkdirSync(join(store, 'looks'), { recursive: true });
+    writeFileSync(kept, gzipSync(JSON.stringify(before)));
+  }
+  return differences(JSON.parse(gunzipSync(readFileSync(kept))), await draw(root));
+}
+function tellLooks(list) {
+  if (!list) return;
+  if (!list.length) return console.log('\nEverything in the library looks as it does on main.');
+  const alike = new Map();
+  for (const [item, what] of list) alike.set(what, [...alike.get(what) ?? [], item]);
+  const lines = [...alike].sort((a, b) => b[1].length - a[1].length).map(([what, all]) => `${all.slice(0, 8).join(', ')}${all.length > 8 ? ` and ${all.length - 8} more` : ''}: ${what}`);
+  console.log(`\n${plural(list.length, 'item')} of the library differ from main. Is that what you meant?\n  ${lines.slice(0, 25).join('\n  ')}${lines.length > 25 ? `\n  and ${lines.length - 25} more kinds of change` : ''}`);
+}
+
 // Every module must at least load: a broken one can break a user before any test meets it.
 function loads() {
   const files = [...new Set(Object.values(code.manifest.exports).filter(file => file.endsWith('.mjs')))];
@@ -238,7 +273,8 @@ mkdirSync(store, { recursive: true });
 work = mkdtempSync(join(tmpdir(), 'human-tests-'));
 process.on('exit', () => rmSync(work, { recursive: true, force: true }));
 
-if (mode === 'run') {
+if (mode === 'looks') tellLooks(await compareLooks());
+else if (mode === 'run') {
   // One shard: run the units of <folder>/plan.json and leave <folder>/results.gz.
   const folder = resolve(words[0]), { results } = await runAll(JSON.parse(readFileSync(join(folder, 'plan.json'), 'utf8')), { tell: ({ unit, seconds, failed }) => console.log(failed.length ? '✖' : '✔', idOf(unit), minutes(seconds)) });
   writeFileSync(join(folder, 'results.gz'), gzipSync(JSON.stringify(results)));
@@ -292,6 +328,7 @@ if (mode === 'run') {
   if (mode === 'changed') {
     const unseen = untested([...results.map(({ pass }) => pass?.used ?? {}), ...same.map(unit => found.get(unit).used)]);
     if (unseen.length) console.log(`\nChanged code that no test here entered:\n  ${unseen.slice(0, 20).join('\n  ')}${unseen.length > 20 ? `\n  and ${unseen.length - 20} more` : ''}`);
+    tellLooks(await compareLooks());
     if (left.length) console.log(`\nAffected but not run within ${flags.minutes} minutes (${minutes(left.reduce((sum, unit) => sum + expected(unit), 0))} of work):\n  ${left.slice(0, 12).map(idOf).join('\n  ')}${left.length > 12 ? `\n  and ${left.length - 12} more` : ''}`);
   }
   // Growth is watched here: what costs clearly more than tests/timings.json says, and what slows `npm test`.
@@ -313,6 +350,6 @@ if (mode === 'run') {
   console.log(`\n${failures.length ? '✖ ' + plural(failures.length, 'failure') : '✔ no failures'}: ${plural(count(results), 'test')} passed now, ${count(same.map(unit => found.get(unit)))} earlier on the same code, in ${minutes((Date.now() - began) / 1000)}.`);
   process.exitCode = failures.length ? 1 : 0;
 } else {
-  console.error('usage: node scripts/test.mjs fast|changed|all|audit');
+  console.error('usage: node scripts/test.mjs fast|changed|all|looks|audit');
   process.exitCode = 2;
 }
