@@ -711,7 +711,7 @@ export function defineStyle(id, build, {
           });
         });
         for (const part of spare) unbury(part);
-        if (aged) parts.forEach(aged.apply);
+        if (aged) for (const part of parts) aged.apply(part, lengths.triangles.length > 0);
         // Guide chains in the space of the skinned lengths, in metres.
         const guides = lengths.guides.map(({ points, count }) => points.map(p => {
           p.divideScalar(count);
@@ -739,7 +739,7 @@ export function defineStyle(id, build, {
           if (part.cards?.triangles.length) mount(part.cards, skin, fibres);
         }
         mount(crown, false);
-        if (lengths.triangles.length) mount(lengths, true);
+        if (lengths.triangles.length || lengths.cards?.triangles.length) mount(lengths, true);
       }
       generated.set(figure, meshes);
       if (!detailed && meshes.length) return;

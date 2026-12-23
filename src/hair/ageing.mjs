@@ -45,6 +45,40 @@ function pieces({ positions, triangles }) {
   return parent.map((_, i) => find(i));
 }
 
+// Cut the solid backing along the edges of bare patches. Its triangles are far
+// wider than the edge of a patch, so dropping whole ones would leave corners.
+function cutAlong(part, lost) {
+  const { positions, triangles } = part, sizes = Object.entries({ positions: 3, colors: 3, normals: 3, strand: 4, bind: 2 }).filter(([key]) => part[key]?.length);
+  const all = Object.fromEntries(sizes.map(([key]) => [key, Array.from(part[key])])), p = new Vector3(), a = new Vector3(), b = new Vector3();
+  const share = Array.from({ length: positions.length / 3 }, (_, i) => lost(p.fromArray(positions, 3 * i))), cuts = new Map(), out = [];
+  const cut = (i, j) => {
+    const key = min(i, j) + ' ' + max(i, j);
+    if (cuts.has(key)) return cuts.get(key);
+    let from = 0, to = 1;
+    a.fromArray(all.positions, 3 * i);
+    b.fromArray(all.positions, 3 * j);
+    for (let k = 0; k < 7; k++) {
+      const t = (from + to) / 2;
+      if (lost(p.copy(a).lerp(b, t)) < .5) from = t;
+      else to = t;
+    }
+    for (const [name, size] of sizes) for (let k = 0; k < size; k++) all[name].push(name === 'bind' ? all.bind[size * i + k] : MathUtils.lerp(all[name][size * i + k], all[name][size * j + k], from));
+    cuts.set(key, share.length);
+    return share.push(.5) - 1;
+  };
+  for (let k = 0; k < triangles.length; k += 3) {
+    const ring = [];
+    for (let j = 0; j < 3; j++) {
+      const i = triangles[k + j], next = triangles[k + (j + 1) % 3], stays = share[i] < .5;
+      if (stays) ring.push(i);
+      if (stays !== share[next] < .5) ring.push(stays ? cut(i, next) : cut(next, i));
+    }
+    for (let j = 2; j < ring.length; j++) out.push(ring[0], ring[j - 1], ring[j]);
+  }
+  for (const [name] of sizes) part[name] = Array.isArray(part[name]) ? all[name] : new part[name].constructor(all[name]);
+  part.triangles = out;
+}
+
 /**
  * Bleach and thin the parts of a style. `tint` is the colour of its material,
  * `cover` its roots in the skin. `gone(d)` is the share lost for another reason
@@ -57,13 +91,18 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
   const at = (p, d) => d.copy(p).sub(fit.centre).divide(fit.radii).normalize();
   const whiteAt = d => clamp(grey * (1 + .9 * (1 - grey) * (bell(abs(atan2(d.x, d.z)) - 1.35, .5) * (1 - smoothstep(d.y, .25, .75)) - smoothstep(-d.z, .2, .8) * (1 - smoothstep(d.y, 0, .5)))), 0, 1);
   const p = new Vector3(), d = new Vector3(), beside = new Vector3();
-  function apply(part) {
-    const { positions, triangles, colors, uv, strand, guides } = part, random = generator(5077 + 613 * seed), group = pieces(part), own = new Map();
-    const count = positions.length / 3, lost = new Float32Array(count), thin = new Float32Array(count), aged = part.aged = new Float32Array(2 * count);
+  function apply(part, long = false) {
+    const solid = !part.uv && !part.guides?.length;
+    const cut = solid && gone?.roots;
+    // Long hair is combed over the patches further in, so its backing stays there.
+    if (cut) cutAlong(part, q => gone(at(q, d)) * (long ? 1 - smoothstep(d.y - hairline(atan2(d.x, d.z)), .12, .3) : 1));
+    const { positions, triangles, colors, uv, strand } = part, random = generator(5077 + 613 * seed), group = pieces(part), own = new Map();
+    const count = positions.length / 3, lost = new Float32Array(count), whole = cut ? new Float32Array(count) : lost, thin = new Float32Array(count), aged = part.aged = new Float32Array(2 * count);
     for (let i = 0; i < count; i++) {
       at(p.fromArray(positions, 3 * i), d);
       const byRoot = gone?.roots && uv;
       lost[i] = lostOn(d, byRoot);
+      if (cut) whole[i] = lostOn(d, true);
       // The hair beside a bald place gets lower towards it.
       thin[i] = bare ? max(lost[i], .9 * lostAt(beside.copy(d).lerp(top, .22).normalize(), thinning, male, hairline)) : 0;
       const share = seen(whiteAt(d));
@@ -80,13 +119,16 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
     // What is left lies flatter, all layers alike, or they would cut through
     // each other. The edge of the backing lies just above the skin. Locks that
     // hang keep their shape.
-    const backing = !uv && !guides?.length;
-    if (uv || backing) for (let i = 0; i < count; i++) {
+    if (uv || solid) for (let i = 0; i < count; i++) {
       p.fromArray(positions, 3 * i).sub(fit.centre);
       const r = d.copy(p).divide(fit.radii).length();
       if (r > 1.4) continue;
       const above = r - (skin?.(d)?.reach ?? r), mm = r / p.length();
-      const down = uv ? (.75 + .2 * smoothstep(thin[i], .45, .85)) * smoothstep(thin[i], .05, .6) * max(0, above - mm) : smoothstep(lost[i], 0, .1) * max(0, above - .5 * mm);
+      // Hair that hangs beside the face stays where it hangs.
+      d.normalize();
+      const hangs = uv ? smoothstep(r, 1.25, 1.4) + smoothstep(hairline(atan2(d.x, d.z)) - d.y, .02, .3) : 0;
+      if (hangs >= 1) continue;
+      const down = uv ? (.75 + .2 * smoothstep(thin[i], .45, .85)) * smoothstep(thin[i], .05, .6) * (1 - hangs) * max(0, above - mm) : smoothstep(lost[i], 0, .1) * max(0, above - .5 * mm);
       if (down > 0) p.multiplyScalar(1 - down / r).add(fit.centre).toArray(positions, 3 * i);
     }
     // Light reaches further into thin hair.
@@ -97,7 +139,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
     if (uv) for (let i = 0; i < count; i++) aged[2 * i + 1] = max(own.get(group[i]).root, .8 * lost[i]) ** .6;
     const keep = k => {
       // Sparse hair shows the scalp instead of a backing.
-      if (backing) return max(lost[triangles[k]], lost[triangles[k + 1]], lost[triangles[k + 2]]) < .1;
+      if (solid) return max(whole[triangles[k]], whole[triangles[k + 1]], whole[triangles[k + 2]]) < .1;
       const { root, stay } = own.get(group[triangles[k]]);
       // The solid body of a lock would show as a ribbon among sparse hairs.
       if (!uv && root > .25) return false;
