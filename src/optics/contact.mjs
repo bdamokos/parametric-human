@@ -20,6 +20,7 @@ const SHUT = .0024;
 const LIFT = .0006;                 // most a pose raises a margin off the eye
 const RISE = .54;                   // most the lower lid climbs, as a share of the opening
 const EDGE = .004;                  // angle between two margins in contact
+const LEVEL = .8;                   // how far shut lids meet up the way from the lower margin to a straight line
 // The wide flat faces of a coarser skin cut below the back of the lid, and its
 // margins are not the same curve. Shut, its back sinks and the lids overlap.
 const SINK = .0018, LAP = .08;
@@ -412,6 +413,10 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
       const up = lower[c] - margin.lower[c], most = RISE * max(0, margin.upper[c] - margin.lower[c]), free = .5 * most;
       rise[c] = up > free ? free + (most - free) * (1 - exp((free - up) / max(1e-6, most - free))) : up;
     }
+    // A smile lifts the middle of the lower lid. Shut lids press it down again and
+    // meet on a line that is almost straight from corner to corner.
+    const press = smoothstep(eye.closed, .3, 1), corner = margin.lower[0], slope = (margin.lower[COLUMNS - 1] - corner) / (COLUMNS - 1);
+    if (press) for (let c = 0; c < COLUMNS; c++) rise[c] -= press * max(0, rise[c] - LEVEL * max(0, corner + slope * c - margin.lower[c]));
     // The corners give way less than the middle. Spread the step between them.
     for (let pass = 0; pass < 6; pass++) for (let c = 1 + pass % 2; c < COLUMNS - 1; c += 2) rise[c] = .5 * rise[c] + .25 * (rise[c - 1] + rise[c + 1]);
     for (let c = 0; c < COLUMNS; c++) {
