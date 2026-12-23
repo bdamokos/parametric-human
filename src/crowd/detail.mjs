@@ -1,8 +1,8 @@
 // Draws a figure with no more triangles than its size on screen can show.
 // Nothing about the figure changes: each mesh borrows a shorter list of
 // triangles over the same vertices for as long as it is being drawn.
-import { BufferAttribute, DoubleSide, FrontSide, MathUtils } from 'three';
-import { comb, thin } from './thin.mjs';
+import { BufferAttribute, DoubleSide, FrontSide, MathUtils, Matrix4, Vector3 } from 'three';
+import { comb, hourOf, prepare } from './thin.mjs';
 
 // How far a surface may move, in metres, and how much of a pixel that may be.
 const errors = [.0004, .0008, .0013, .002, .0032], blur = .5;
@@ -18,7 +18,7 @@ const inside = /^Human_(teeth|gums|tongue|throat)$/, none = new BufferAttribute(
 const asked = new Map();
 let worker = null, broken = false, id = 0;
 function shorten(mesh) {
-  if (typeof Worker === 'undefined') return Promise.resolve(thin(mesh, errors));
+  if (typeof Worker === 'undefined') return Promise.resolve(prepare(mesh, errors));
   if (broken) return Promise.resolve(null);
   if (!worker) {
     const answer = (id, lists) => {
@@ -39,13 +39,26 @@ function shorten(mesh) {
 }
 
 const plain = a => !a.isInterleavedBufferAttribute && !a.normalized;
-function shorter({ geometry: { index, attributes: { position, normal, uv, color, skinIndex, skinWeight }, groups, userData: { strands } } }) {
-  if (strands) return Promise.resolve(comb({ position: position.array, ...strands }, errors).map(list => new BufferAttribute(list, 1)));
+const wrap = ({ list, ...clock }) => ({ index: new BufferAttribute(list, 1), ...clock });
+function shorter({ material, geometry: { index, attributes: { position, normal, uv, color, skinIndex, skinWeight }, groups, userData: { strands } } }) {
+  if (strands) return Promise.resolve(comb({ position: position.array, ...strands }, errors).map(list => wrap({ list })));
   if (!index || groups.length > 1 || ![position, normal, uv].every(a => !a || plain(a)) || color?.isInterleavedBufferAttribute) return Promise.resolve(null);
   return shorten({
-    position: position.array, normal: normal?.array, uv: uv?.array, joints: skinIndex?.array, weights: skinWeight?.array, index: index.array,
+    position: position.array, normal: normal?.array, uv: uv?.array, joints: skinIndex?.array, weights: skinWeight?.array, index: index.array, both: !!normal && material.side === DoubleSide,
     color: color && (color.normalized ? Float32Array.from(color.array, v => MathUtils.denormalize(v, color.array)) : color.array),
-  }).then(lists => lists?.map(list => new BufferAttribute(list, 1)) ?? null);
+  }).then(lists => lists?.map(wrap) ?? null);
+}
+
+// The hour at which the camera stands on the clock of a mesh, whichever way the
+// figure has turned since it was made.
+const way = new Matrix4(), eye = new Vector3();
+function watch(mesh) {
+  const { skeleton, material } = mesh, name = material.name?.startsWith('Hair_') ? 'head' : 'pelvis', i = skeleton ? skeleton.bones.findIndex(bone => bone.name === name) : -1;
+  return camera => {
+    if (i < 0) way.copy(mesh.matrixWorld); else way.multiplyMatrices(skeleton.bones[i].matrixWorld, skeleton.boneInverses[i]);
+    eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(way.invert());
+    return hourOf(eye.x, eye.z);
+  };
 }
 
 // `mouth` tells how far the lips of a figure stand apart, in millimetres.
@@ -62,19 +75,29 @@ export function createDetail(roots, mouth) {
     undo.push(() => turn(material, DoubleSide));
   }
   for (const mesh of meshes) {
-    const { geometry } = mesh, { index } = geometry, hides = inside.test(mesh.material.name);
+    const { geometry } = mesh, { index } = geometry, hides = inside.test(mesh.material.name), hour = watch(mesh);
     if (!known.has(index)) known.set(index, shorter(mesh));
     let lists = null;
     waits.push(known.get(index).then(got => { lists = got; }));
     const hook = (name, act) => {
       const had = Object.hasOwn(mesh, name), own = mesh[name];
-      mesh[name] = function (...given) { own.apply(this, given); act(); };
+      mesh[name] = function (...given) { own.apply(this, given); act(...given); };
       undo.push(() => { had ? mesh[name] = own : delete mesh[name]; });
     };
     // Whoever gave the mesh another list since has a reason to.
-    const borrow = at => { if (geometry.index === index) geometry.index = hides && mouth?.opening <= 1000 * seen ? none : lists?.[at] ?? index; };
-    const give = () => { if (geometry.index === none || lists?.includes(geometry.index)) geometry.index = index; };
-    hook('onBeforeRender', () => borrow(level));
+    const borrow = (at, camera) => {
+      if (geometry.index !== index) return;
+      const list = hides && mouth?.opening <= 1000 * seen ? { index: none } : lists?.[at];
+      if (!list) return;
+      geometry.index = list.index;
+      if (list.from) geometry.setDrawRange(camera ? list.from[hour(camera)] : 0, list.count);
+    };
+    const give = () => {
+      if (geometry.index !== none && !lists?.some(list => list.index === geometry.index)) return;
+      geometry.index = index;
+      geometry.setDrawRange(0, Infinity);
+    };
+    hook('onBeforeRender', (renderer, scene, camera) => borrow(level, camera));
     hook('onBeforeShadow', () => borrow(Math.max(level, shade)));
     hook('onAfterRender', give);
     hook('onAfterShadow', give);

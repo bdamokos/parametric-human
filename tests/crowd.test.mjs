@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AdditiveBlending, Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Line3, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Quaternion, Raycaster, SphereGeometry, TorusGeometry, Triangle, Vector3 } from 'three';
+import { AdditiveBlending, Bone, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Line3, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Quaternion, Raycaster, Skeleton, SkinnedMesh, SphereGeometry, TorusGeometry, Triangle, Vector3 } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, glance, packPeople, standClip, towards, unpackPeople, walkClip } from 'parametric-human/crowd';
@@ -855,6 +855,41 @@ test('meshes borrow a shorter list of triangles while they are drawn, and shadow
   first.dispose();
   second.dispose();
   assert.ok(a.onBeforeRender === own && seen.length === 1 && !Object.hasOwn(b, 'onBeforeRender') && !Object.hasOwn(a, 'onAfterShadow'));
+});
+
+// Otherwise the inside of a coat's far side is shaded first and then covered.
+test('the near side of clothes is drawn first, whichever way the figure and the camera turn', async () => {
+  const geometry = new SphereGeometry(.2, 96, 64).translate(0, 1, 0), { index, attributes: { position } } = geometry, hip = new Bone(), body = new SkinnedMesh(geometry, new MeshStandardMaterial({ side: DoubleSide }));
+  geometry.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(4 * position.count), 4));
+  geometry.setAttribute('skinWeight', new BufferAttribute(new Float32Array(4 * position.count).map((_, i) => +!(i % 4)), 4));
+  hip.name = 'pelvis';
+  body.add(hip).bind(new Skeleton([hip]));
+  const detail = createDetail([body]), eye = new PerspectiveCamera(), at = new Vector3(), centre = new Vector3(0, 1, 0);
+  await detail.ready;
+  detail.fit(.0009);
+  // The run of triangles that is drawn, each by its corners.
+  const run = (pass, ...given) => {
+    body['onBefore' + pass](...given);
+    const { drawRange: { start, count }, index: { array } } = geometry, list = Array.from(array.slice(start, start + count));
+    body['onAfter' + pass]();
+    assert.ok(geometry.index === index && !geometry.drawRange.start && geometry.drawRange.count === Infinity, 'and the mesh has its own list back');
+    return Array.from({ length: list.length / 3 }, (_, k) => list.slice(3 * k, 3 * k + 3));
+  };
+  let whole = null;
+  for (const [turn, from] of [[0, 0], [0, 2.5], [1.3, 0], [-2, 4]]) {
+    hip.rotation.y = turn;
+    eye.position.set(3 * Math.sin(from), 1.6, 3 * Math.cos(from));
+    for (const each of [body, eye]) each.updateMatrixWorld(true);
+    const drawn = run('Render', null, null, eye), nearer = triangle => triangle.reduce((sum, v) => sum + body.getVertexPosition(v, at).sub(centre).dot(eye.position), 0) > 0, half = drawn.length / 2;
+    const [first, last] = [drawn.slice(0, half), drawn.slice(half)].map(part => part.filter(nearer).length / part.length);
+    assert.ok(first > .75 && last < .25, `figure at ${turn}, camera at ${from}: ${first} of the first half and ${last} of the last lie on the near side`);
+    const names = drawn.map(String).sort();
+    assert.deepEqual(names, whole ??= names, 'the same triangles from every side');
+    assert.equal(new Set(names).size, names.length, 'each of them once');
+  }
+  const shade = run('Shadow').map(String);
+  assert.ok(shade.length < whole.length && new Set(shade).size === shade.length, 'shadows take each triangle once as well');
+  detail.dispose();
 });
 
 test('lashes lose rings before their curl shows, and each still reaches from its root to its tip', () => {

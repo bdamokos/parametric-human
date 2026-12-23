@@ -86,6 +86,42 @@ function tour(list, n) {
   return result;
 }
 
+// Cloth and hair are drawn from both sides. The far side of a coat would be
+// shaded from within and then covered by the near one, so the near one has to
+// come first, wherever the camera stands. Handfuls of triangles lie in the order
+// of the way they face, like the hours on a clock, and go round twice: the run
+// of `count` from `from[h]` on begins a quarter of a round before hour h.
+export const hours = 24;
+export const hourOf = (x, z) => Math.floor((Math.atan2(x, z) / (2 * Math.PI) + 1) * hours) % hours;
+export function clock(list, normal) {
+  const hand = 192, many = Math.ceil(list.length / hand), hour = new Uint8Array(many), from = new Uint32Array(hours + 1), result = new list.constructor(2 * list.length);
+  for (let i = 0; i < many; i++) {
+    let x = 0, z = 0;
+    for (const v of list.subarray(hand * i, hand * (i + 1))) x += normal[3 * v], z += normal[3 * v + 2];
+    hour[i] = hourOf(x, z);
+  }
+  let to = 0;
+  for (let h = 0; h < hours; h++) {
+    from[h] = to;
+    for (let i = 0; i < many; i++) if (hour[i] === h) {
+      const some = list.subarray(hand * i, hand * (i + 1));
+      result.set(some, to);
+      to += some.length;
+    }
+  }
+  result.copyWithin(to, 0, to);
+  return { list: result, count: to, from: Array.from({ length: hours }, (_, h) => from[(h + .75 * hours) % hours]) };
+}
+
+// What `thin` leaves of a mesh, on a clock if both of its sides are drawn.
+export function prepare(mesh, errors) {
+  const made = new Map();
+  return thin(mesh, errors).map(list => {
+    if (!made.has(list)) made.set(list, mesh.both ? clock(list, mesh.normal) : { list });
+    return made.get(list);
+  });
+}
+
 // `errors` are distances in the units of `position`, growing. Returns one index
 // for each, or the last one again where nothing more can go.
 export function thin({ position, normal, uv, color, joints, weights, index }, errors) {
