@@ -9,8 +9,10 @@ const shaftAxis = new Vector3(0, 1, 0);
 export function mealBearings(style, side) {
   const sign = side === 'right' ? -1 : 1;
   const choices = [];
+  // The pinning fork must stay aligned with the knife at the plate.
+  // A hand near its flexion limit can turn it a little farther on the lift.
   for (const dish of (style === 'cutting' ? [0] : [0, .38, .76]))
-    for (const lips of [0, .15, .29])
+    for (const lips of (style === 'cutting' ? [0, .15, .29, .43] : [0, .15, .29]))
       choices.push({ dish: sign * dish, lips: sign * lips });
   return choices;
 }
