@@ -101,7 +101,7 @@ test('the comparison with main names what changed on an item', () => {
 });
 
 // Each of these once passed for a good run.
-test('a full run fails for a killed test and a missing figure, says what it skipped and lets go of figures', () => {
+test('a full run fails for a killed test, a hung one and a missing figure, says what it skipped and lets go of figures', () => {
   const root = mkdtempSync(join(tmpdir(), 'human-runner-')), at = name => join(root, name), repo = name => fileURLToPath(new URL('../' + name, import.meta.url));
   try {
     for (const folder of ['bases', 'tests', 'src/children']) mkdirSync(at(folder), { recursive: true });
@@ -118,8 +118,8 @@ test('a full run fails for a killed test and a missing figure, says what it skip
         test('is let go', async () => { await new Promise(setImmediate); setFlagsFromString('--expose-gc'); runInNewContext('gc')(); if (figure.deref()) throw new Error('still there'); });`,
       'tests/timings.json': '{ "tests/skips.test.mjs": { "seconds": 1, "memory": 100, "slow": { "lost": 0.6 }, "clock": [] } }',
     })) writeFileSync(at(name), text);
-    const run = () => {
-      const { HUMAN_KNOWN, HUMAN_TRACE, ...env } = process.env, { status, stdout } = spawnSync(process.execPath, [at('scripts/test.mjs'), 'all', '--bases', at('bases')], { env: { ...env, HUMAN_TEST_CACHE: at('cache') }, encoding: 'utf8' });
+    const run = more => {
+      const { HUMAN_KNOWN, HUMAN_TRACE, ...env } = process.env, { status, stdout } = spawnSync(process.execPath, [at('scripts/test.mjs'), 'all', '--bases', at('bases')], { env: { ...env, HUMAN_TEST_CACHE: at('cache'), ...more }, encoding: 'utf8', timeout: 150e3 });
       return { status, stdout };
     };
     const short = run();
@@ -131,5 +131,12 @@ test('a full run fails for a killed test and a missing figure, says what it skip
     const killed = run();
     assert.equal(killed.status, 1, killed.stdout);
     assert.match(killed.stdout, /1 failure/);
+    // It waits for a program that never ends and holds on to the output. Both are stopped.
+    writeFileSync(at('tests/dies.test.mjs'), test + `import { spawnSync } from 'node:child_process';
+      test('passes', () => {});
+      test('waits', async () => { await new Promise(done => setTimeout(done, 200)); spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 200e3)'], { stdio: ['ignore', 'ignore', 'inherit'] }); });`);
+    const hung = run({ HUMAN_PATIENCE: '1' });
+    assert.equal(hung.status, 1, hung.stdout);
+    assert.match(hung.stdout, /hung: stopped after .* The last one reported before: passes/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

@@ -12,7 +12,7 @@ The last two also check the built figures: [build the bases](building.md) and ad
 
 Each test file runs with a small recorder. It notes the functions that ran, the constants and imports they lead to, and the files they read, bases included. The runner keeps this with the pass and skips the test while all of it is the same. An edit to one collar reruns the figures that wear it. An edit to a comment, or a new function nobody calls yet, reruns nothing.
 
-- A pass counts only for the same Node version, processor type, packages and `HUMAN_*` settings.
+- A pass counts only for the same Node version, processor type, packages, recorder and `HUMAN_*` settings.
 - Failures are never kept. Neither are tests that start another process or import a module by a computed name.
 - All exported modules are loaded first, so a broken one stops the run.
 - `--fresh` ignores earlier passes. Use it for a release.
@@ -35,6 +35,8 @@ It compares with the commit where your branch left `main`, or the branch named w
 `test:changed` and `test:all` name what they skipped and why, such as `3 skipped: Set BLENDER to the Blender executable`. Give every `skip` its reason as text.
 
 A test that runs once for each figure in the folder does not exist when the figure is missing. So the runner knows what a build makes, two adults and five children, and says which are not there. `test:all` then ends with an error, even if nothing failed. It also lists slow tests that `tests/timings.json` knows and the run did not meet: renamed, removed, or lost by accident.
+
+A test process that hangs is stopped together with the programs it started, named, and counted as failed; the rest goes on. It counts as hung when no test finishes for three times the expected time of its part and for at least five minutes, longer on a busy machine. `HUMAN_PATIENCE` sets another minimum in seconds. Tests start Blender through `runBlender` in `tests/support/blender.mjs`, which closes its input and gives it a time limit.
 
 ## Splitting a full run
 

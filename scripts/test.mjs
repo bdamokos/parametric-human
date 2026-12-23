@@ -15,7 +15,7 @@
 //                        the earlier pass did not enter: proof that nothing was missed
 import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { availableParallelism, homedir, tmpdir } from 'node:os';
+import { availableParallelism, homedir, loadavg, tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -31,13 +31,13 @@ const bases = mode === 'fast' ? '' : resolve(flags.bases ?? process.env.HUMAN_BA
 const store = process.env.HUMAN_TEST_CACHE ?? join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'parametric-human-tests');
 const code = new Code(root), timings = existsSync(here('tests/timings.json')) ? JSON.parse(readFileSync(here('tests/timings.json'), 'utf8')) : {};
 // Seconds on a free core. From QUICK on, `npm test` leaves a test out; from LONG on, it gets a process of its own.
-const QUICK = .5, EXTRA = 30, LONG = 15, SHARD = 40 * 60;
+const QUICK = .5, EXTRA = 30, LONG = 15, SHARD = 40 * 60, PATIENCE = Number(process.env.HUMAN_PATIENCE ?? 5 * 60);
 // Tests that hold one rule for everything of a kind. `npm test` runs them whatever they take, `changed` starts with their files.
 const RULES = [/^tests\/continuity/, / attach (to|at live)/], isRule = (file, name = '') => RULES.some(rule => rule.test(file + ' › ' + name));
 
 // Passes only count on the same kind of machine, packages and settings.
 const { HUMAN_BASES, HUMAN_TEST_CACHE, ...settings } = Object.fromEntries(Object.entries(process.env).filter(([name]) => /^(HUMAN_|WARDROBE_|VRM_|BLENDER$)/.test(name)));
-const setting = [process.version.split('.')[0], process.arch, digest(readFileSync(here('package-lock.json'))), JSON.stringify(settings), bases ? 'bases' : ''].join(' ');
+const setting = [process.version.split('.')[0], process.arch, digest(['package-lock.json', 'scripts/test/trace.mjs', 'scripts/test/report.mjs'].map(name => readFileSync(here(name), 'utf8')).join()), JSON.stringify(settings), bases ? 'bases' : ''].join(' ');
 
 // A unit is what one process runs: a file, or a long test of it, or the file without those.
 const quoted = names => '^(?:' + names.map(name => name.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')).join('|') + ')$';
@@ -108,6 +108,15 @@ function lookUp({ file, only, skip }) {
 }
 
 let work;
+// Each test process leads a group of its own, so that what it started ends with it.
+const groups = new Set(), end = child => { try { if (process.platform === 'win32') child.kill('SIGKILL'); else process.kill(-child.pid, 'SIGKILL'); } catch { /* it has just ended */ } };
+process.on('exit', () => groups.forEach(end));
+for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) process.on(signal, () => process.exit(code));
+
+// Seconds without a finished test after which a unit counts as hung. An unknown
+// file may take longer, and so may everything on a busy machine.
+const patience = unit => Math.max(PATIENCE, 3 * (timings[unit.file] ? expected(unit) : PATIENCE)) * Math.max(1, loadavg()[0] / availableParallelism());
+
 function run(unit) {
   const out = join(work, digest(idOf(unit))), { file, only, skip } = unit;
   const args = ['--import', here('scripts/test/trace.mjs'), '--test-reporter=' + here('scripts/test/report.mjs'), '--test-reporter-destination=' + out + '.lines'];
@@ -119,13 +128,23 @@ function run(unit) {
   delete env.NODE_TEST_CONTEXT; // set inside `node --test`, where results would go to that run instead
   const from = Date.now();
   return new Promise(done => {
-    const child = spawn(process.execPath, [...args, here(file)], { cwd: root, env, stdio: ['ignore', 'ignore', 'pipe'], timeout: 40 * 60e3 });
-    let errors = '';
+    const child = spawn(process.execPath, [...args, here(file)], { cwd: root, env, stdio: ['ignore', 'ignore', 'pipe'], detached: true });
+    let errors = '', waited = 0, finished = 0, hung = false;
+    groups.add(child);
+    // Counted in ticks: a machine that slept has not waited.
+    const watch = setInterval(() => {
+      const size = existsSync(out + '.lines') ? statSync(out + '.lines').size : 0;
+      if (size > finished) [finished, waited] = [size, 0];
+      if (++waited > patience(unit)) { hung = true; end(child); }
+    }, 1000);
     child.stderr.on('data', data => errors = (errors + data).slice(-3000));
     child.on('close', (status, signal) => {
+      clearInterval(watch);
+      groups.delete(child);
       const lines = existsSync(out + '.lines') ? readFileSync(out + '.lines', 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
-      const failed = lines.filter(line => line.failed), result = { unit, seconds: (Date.now() - from) / 1000, tests: lines.filter(line => !line.nesting).map(({ name, seconds, skipped, failed }) => ({ name, seconds, skipped, failed })), failed };
-      if (status !== 0 && !failed.length) failed.push({ name: file, message: `stopped with ${signal ?? 'status ' + status}\n` + errors });
+      const failed = lines.filter(line => line.failed), result = { unit, hung, seconds: (Date.now() - from) / 1000, tests: lines.filter(line => !line.nesting).map(({ name, seconds, skipped, failed }) => ({ name, seconds, skipped, failed })), failed };
+      if (hung) failed.push({ name: only ?? file, message: `hung: stopped after ${minutes(waited)} in which no test finished. ${lines.length ? 'The last one reported before: ' + lines.at(-1).name : 'None was reported before'}` });
+      else if (status !== 0 && !failed.length) failed.push({ name: file, message: `stopped with ${signal ?? 'status ' + status}\n` + errors });
       if (existsSync(out + '.trace')) Object.assign(result, traced(unit, JSON.parse(readFileSync(out + '.trace', 'utf8')), result));
       for (const kind of ['.lines', '.trace', '.known']) rmSync(out + kind, { force: true });
       done(result);
@@ -152,10 +171,10 @@ async function runAll(units, { until = Infinity, tell = () => {} } = {}) {
   // The memory in the timings is that with built figures, the synthetic one takes less than half.
   const need = unit => (timings[unit.file]?.memory ?? 700) / (fast ? 2 : 1), fits = unit => Date.now() + expected(unit) * slowness * 1000 <= until;
   const start = unit => running.set(unit, run(unit).then(async result => {
-    if (result.failed.length && alone(unit)) { const again = await run(unit); if (!again.failed.length) result = { ...again, second: true }; }
+    if (result.failed.length && !result.hung && alone(unit)) { const again = await run(unit); if (!again.failed.length) result = { ...again, second: true }; }
     running.delete(unit);
     if (!result.failed.length && result.lasting && !unit.known) keep(unit, result.pass);
-    spent += result.seconds; hoped += expected(unit);
+    if (!result.hung) { spent += result.seconds; hoped += expected(unit); }
     if (hoped > 20) slowness = Math.max(.3, spent / hoped);
     results.push(result);
     tell(result, results.length);
@@ -208,9 +227,9 @@ async function compareLooks() {
   const script = 'scripts/test/looks.mjs', kept = join(store, 'looks', digest([from, process.version, readFileSync(here(script)), bases && ['female_base', 'male_base', 'child_07'].map(name => content(`bases:${name}.glb`))].join()) + '.gz');
   const jobs = Math.max(1, Math.min(availableParallelism() >> 1, Math.floor(memory() / 700)));
   const draw = async folder => Object.fromEntries((await Promise.all(Array.from({ length: jobs }, (_, k) => new Promise((done, fail) => {
-    const child = spawn(process.execPath, [join(folder, script), k, jobs], { cwd: folder, stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, HUMAN_BASES: bases } }), out = [];
+    const child = spawn(process.execPath, [join(folder, script), k, jobs], { cwd: folder, stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, HUMAN_BASES: bases }, timeout: 30 * 60e3 }), out = [];
     child.stdout.on('data', data => out.push(data));
-    child.on('close', status => status ? fail(new Error('looks.mjs stopped with ' + status)) : done(Buffer.concat(out).toString().split('\n').filter(Boolean).map(line => JSON.parse(line))));
+    child.on('close', (status, signal) => status !== 0 ? fail(new Error('looks.mjs stopped with ' + (signal ?? 'status ' + status))) : done(Buffer.concat(out).toString().split('\n').filter(Boolean).map(line => JSON.parse(line))));
   })))).flat());
   if (!existsSync(kept)) {
     const folder = join(work, 'before');
@@ -221,7 +240,7 @@ async function compareLooks() {
     copyFileSync(here(script), join(folder, script));
     let before;
     try { before = await draw(folder); }
-    catch { return console.log(`\nThe library is not compared: ${flags.since} does not work with these bases. Name a branch that does with --since.`); }
+    catch (error) { return console.log(`\nThe library is not compared: ${flags.since} does not work with these bases (${error.message}). Name a branch that does with --since.`); }
     mkdirSync(join(store, 'looks'), { recursive: true });
     writeFileSync(kept, gzipSync(JSON.stringify(before)));
   }
