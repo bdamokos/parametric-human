@@ -97,7 +97,7 @@ test('prams, wheelchairs and sticks touch nobody, and stay inside the outline of
     return list;
   };
   const plans = {
-    corridor: planPassing({ people: people.map((person, i) => ({ ...person, from: i % 2 ? 'start' : 'end', enter: i })), path: [{ x: 0, z: 0 }, { x: 0, z: 10 }], width: 1.8, duration: 20 }),
+    corridor: planPassing({ people: people.map((person, i) => ({ ...person, from: i % 2 ? 'start' : 'end', enter: i })), path: [{ x: 0, z: 0 }, { x: 0, z: 10 }], width: 1.6, duration: 20 }),
     queue: planQueue({ people: people.toReversed(), path: [{ x: 0, z: 0 }, { x: 0, z: -8 }], exit: [{ x: -1.4, z: .2 }, { x: -6, z: -1 }], service: 4, duration: 30 }),
   };
   for (const [name, plan] of Object.entries(plans)) {

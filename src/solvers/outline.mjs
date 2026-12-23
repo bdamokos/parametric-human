@@ -157,7 +157,7 @@ export function placeOutline(o, state) {
   return o.rides ? things : [...placeBody(o, state), ...things];
 }
 
-function placeBody(o, { x, z, yaw, pelvis = yaw, chest = yaw, head = chest, feet, swing = {}, bend = {}, lean = 0 }) {
+function placeBody(o, { x, z, yaw, pelvis = yaw, chest = yaw, head = chest, feet, swing = {}, bend = {}, lean = 0, hold = {} }) {
   const at = (angle, a, b, [ox, oz] = [x, z]) => [ox + a * Math.cos(angle) - b * Math.sin(angle), oz + a * Math.sin(angle) + b * Math.cos(angle)];
   const { trunk, hips, arm, forearm, leg, foot } = o, tip = height => (height - leg.high) * Math.sin(lean);
   const bar = (angle, { half, z: ahead, r, low, high }, by, from) => [...at(angle, -half, ahead + by, from), ...at(angle, half, ahead + by, from), r, low, high];
@@ -176,7 +176,8 @@ function placeBody(o, { x, z, yaw, pelvis = yaw, chest = yaw, head = chest, feet
       // The hips stay behind when the shoulders turn, and the hand in front of
       // them goes round.
       const round = .15 * Math.max(0, s * (chest - pelvis) - .05);
-      parts.push([...joint, ...at(chest, s * (arm.x + arm.out + forearm.out + round), hand), forearm.r, forearm.low, arm.low + .1]);
+      const [out, ahead] = hold[side] ?? [0, 0], w = hold[side] ? hold.weight : 0, x = s * (arm.x + arm.out + forearm.out + round);
+      parts.push([...joint, ...at(chest, x + w * (out - x), hand + w * (ahead - hand)), forearm.r, forearm.low, w && hold.high ? hold.high : arm.low + .1]);
     }
     // The knee of a leg bends as it trails and most early in its swing.
     const hip = at(pelvis, s * leg.x, leg.z), swung = sole.swing ?? 0, phase = Math.PI * swung, trail = (sole.x - hip[0]) * Math.sin(pelvis) - (sole.z - hip[1]) * Math.cos(pelvis);

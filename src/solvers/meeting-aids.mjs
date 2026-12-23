@@ -92,12 +92,17 @@ function motionOf(track, end) {
 // The last second at which anything still moves.
 const ending = track => Math.max(0, ...track.walks.map(({ start, plan, late }) => start === -Infinity ? 0 : start + plan.duration + (late?.(Infinity) ?? 0))) + 60;
 
-// The seconds at which somebody or a wall is too close for elbows that push.
+// The seconds at which the hands leave the rims: where the chair stands for a
+// while, and where somebody or a wall is too close for elbows that push.
 function glidesOf(track, people, { from, until }) {
   const { outline } = track.person, close = [];
-  for (let k = Math.ceil(from / TICK); k <= Math.min(until, ending(track) - 60) / TICK; k++) {
-    const { x, z, yaw } = trackAt(track, k * TICK), own = placeBars(outline.elbows, x, z, yaw);
-    if (track.meets?.some(({ time, most }) => most < .45 && Math.abs(time - k * TICK) < .8) || people.some(other => {
+  let rests = 0;
+  for (let k = Math.ceil(from / TICK); k <= until / TICK; k++) {
+    const { x, z, yaw } = trackAt(track, k * TICK), next = trackAt(track, (k + 8) * TICK) ?? { x, z };
+    // They notice soon that the line stands, and are back in time.
+    rests = Math.hypot(next.x - x, next.z - z) < .01 ? rests + 1 : 0;
+    const own = placeBars(outline.elbows, x, z, yaw);
+    if (rests > 14 || track.meets?.some(({ time, most }) => most < .45 && Math.abs(time - k * TICK) < .8) || people.some(other => {
       const at = other !== track && outlineAt(other, k);
       return at && Math.hypot(at.x - x, at.z - z) < 2.2 && outlineGap(own, at, .1) < .05;
     })) close.push(k * TICK);

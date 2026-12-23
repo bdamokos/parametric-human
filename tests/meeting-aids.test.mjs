@@ -89,6 +89,22 @@ test('someone who is pushed sits in the chair, and a stick stands still while th
   assert.ok(last.position.distanceTo(first) > .3, 'it comes along to the counter');
 });
 
+test('hands meet while people wait, and part before they walk away', () => {
+  const { people: [track] } = planQueue({ people: [walker({ seed: 1, waits: ['clasp', 'behind'] })], path: [{ x: 0, z: 0 }, { x: 0, z: -2 }], exit: [{ x: -1.2, z: .2 }, { x: -4, z: -2 }], service: 12, duration: 20 });
+  const act = createMeetingActor(human, track), apart = t => {
+    act(t);
+    return human.bones.middle_01_l.getWorldPosition(new Vector3()).distanceTo(human.bones.middle_01_r.getWorldPosition(new Vector3()));
+  };
+  const [{ from, until }] = track.waits, near = apart(Math.min(until, 12) - 2);
+  assert.ok(near < .1, `the hands are ${near.toFixed(2)} m apart`);
+  assert.ok(apart(track.moves.at(-1).start + 1) > .3, 'arms swing on the way out');
+  for (let t = Math.max(0, from) + .1, last = apart(t - .05); t < until; t += .05) {
+    const now = apart(t);
+    assert.ok(Math.abs(now - last) < .1, `the hands jump at ${t.toFixed(2)} s`);
+    last = now;
+  }
+});
+
 test('the clip of someone with a pram or in a chair closes, thing and all', () => {
   for (const person of [walker({ pushes: 'pram' }), describeRider(human, lowChair)]) {
     let thing;

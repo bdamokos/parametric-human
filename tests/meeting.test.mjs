@@ -47,6 +47,12 @@ test('a queue moves up without touching, in order, with a wheelchair, a pram, lu
   }
   const served = plan.people.filter(p => p.served).map(p => p.served[0]);
   assert.ok(served.length > 3 && served.every((t, i) => !i || t >= served[i - 1]), `served at ${served}`);
+  // They wait in different ways, with free hands only, and nobody reaches into the next one.
+  const free = plan.people.filter((_, i) => !['chair', 'pram', 'case'].includes(names[i])), kinds = free.map(p => p.waits.map(w => w.kind).join());
+  assert.ok(new Set(kinds).size > 2, `they all wait alike: ${kinds}`);
+  assert.ok(plan.people.every(p => free.includes(p) || !p.waits.length));
+  const still = planQueue({ people: cast(['man', 'man'], i => ({ room: .1, ...i && { waits: ['phone'] } })), path: [{ x: 0, z: 0 }, { x: 0, z: -3 }], apart: 0, duration: 20 });
+  assert.deepEqual(still.people[1].waits, [], 'no room for a phone');
 });
 
 test('people share a corridor as published widths say', () => {

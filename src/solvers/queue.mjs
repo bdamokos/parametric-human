@@ -4,6 +4,7 @@
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { depth, halfWidth } from './outline.mjs';
 import { append, closest, createTrack, planOnward, TICK } from './track.mjs';
+import { planWaits } from './waiting.mjs';
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
@@ -173,6 +174,7 @@ export function planQueue({ people, path, exit, entrance, service = 30, apart = 
     else last = track;
     track.mate = mate;
   });
+  planWaits(tracks, duration);
   return { kind: 'queue', people: tracks, duration, served };
 }
 

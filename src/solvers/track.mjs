@@ -4,6 +4,7 @@ import { sampleWalk } from './footstep-pose.mjs';
 import { buildPlan } from './footstep-plan.mjs';
 import { outlineGap, placeOutline } from './outline.mjs';
 import { planRide } from './seated-route.mjs';
+import { handsOf, waitAt } from './waiting.mjs';
 
 // `walks` are { start, plan }, in order of time. Before the first one the
 // person stands where it begins.
@@ -45,7 +46,8 @@ export function trackAt(track, t) {
     state.head = state.chest - (look?.(time) ?? 0);
     state.chest += twist(time);
   }
-  const { things } = track.person.outline;
+  const { things } = track.person.outline, wait = waitAt(track, t);
+  if (wait) state.hold = { ...handsOf(wait.kind, wait.side, track.person.outline), weight: wait.weight };
   if (things?.some(({ trail }) => trail)) state.trails = things.map((thing, i) => thing.trail && trailAt(track, track.walks.indexOf(walk), thing, i, time));
   return state;
 }

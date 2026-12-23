@@ -7,6 +7,8 @@ import { createIdleLife } from './idle-life.mjs';
 import { evaluateAided, standAided } from './aided.mjs';
 import { createRiderActor, holdOn, leaning, pulling, pushing, supportsOf } from './meeting-aids.mjs';
 import { timeInto, trackAt, walkAt } from './track.mjs';
+import { createWaitingHands } from './waiting-pose.mjs';
+import { lookAround, waitAt } from './waiting.mjs';
 
 const up = new Vector3(0, 1, 0), q = new Quaternion(), p = new Quaternion();
 const spine = ['spine_01', 'spine_02', 'spine_03'], upright = {
@@ -50,16 +52,26 @@ function glance(track, people, t) {
   return best;
 }
 
+// Eyes on the phone, or on something around for a moment.
+function wander({ head: { high } }, { x, z, yaw }, phone, wait, look, surfaceY) {
+  if (!phone && !look) return {};
+  const weight = phone ? Math.max(wait.weight, look?.weight ?? 0) : look.weight, eyes = .94 * high, angle = look?.yaw ?? 0, point = new Vector3(-3 * Math.sin(angle), eyes + 3 * (look?.pitch ?? 0), 3 * Math.cos(angle));
+  if (phone) point.lerp(phone, look ? 1 - look.weight : 1);
+  const target = point.applyAxisAngle(up, yaw).add(new Vector3(x, surfaceY, z)).toArray();
+  return { gaze: { target, weight, headWeight: weight, headShare: phone ? .65 : .6 } };
+}
+
 /**
  * Draw `human` as the person `track` of a plan. `people`, all tracks of the
  * plan, lets them look at whom they meet. What they ride or push comes back as
- * `thing` and a stick as `aids.left` or `aids.right`, for `moveAid`.
+ * `thing` and a stick as `aids.left` or `aids.right`, for `moveAid`. With a
+ * `phone` from `createPhone`, they read it while they wait in a queue.
  */
-export function createMeetingActor(human, track, { seed = track.person.seed ?? 0, surfaceY = 0, pose = {}, habit, people = [] } = {}) {
+export function createMeetingActor(human, track, { seed = track.person.seed ?? 0, surfaceY = 0, pose = {}, habit, people = [], phone } = {}) {
   const idle = createIdleLife({ seed, legs: measureLegs(human.skeleton), seekable: true, ...habit !== undefined && { habit } });
   const { aid, outline, support } = track.person, held = support && supportsOf(human, track);
   if (outline.rides) return createRiderActor(human, track, { seed, life: idle, people });
-  const mixer = createChannelMixer({ layers: { walk: { priority: 1 } } });
+  const mixer = createChannelMixer({ layers: { walk: { priority: 1 } } }), hands = createWaitingHands(human, outline, track.waits ?? [], { phone, seed });
   for (const { start, plan, late } of track.walks) if (start > -Infinity) {
     // Both feet carry again before the first step.
     const at = Math.max(0, start - .7), fadeIn = Math.max(0, start - at), until = start + plan.duration + (late?.(Infinity) ?? 0);
@@ -70,8 +82,8 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
     const walk = walkAt(track, t), { start, plan, twist, look: ahead } = walk, time = timeInto(walk, t), walking = start > -Infinity && time < plan.duration;
     const place = walking && time < .5 * plan.duration ? plan.apa.rest.center : plan.targetPos;
     const root = { x: place.x, z: place.z, yaw: MathUtils.radToDeg(-(walking ? plan.apa.rest.yaw : plan.targetYaw)) };
-    const seen = walking && glance(track, people, t);
-    let look = {};
+    const seen = walking && glance(track, people, t), wait = waitAt(track, t);
+    let look = track.waits && !walking ? wander(outline, root, hands.phoneAt(wait), wait, lookAround(track, t), surfaceY) : {};
     if (seen) {
       // The bridge aims from where the figure stands before the walk is posed.
       const { x, z, yaw } = trackAt(track, t), angle = MathUtils.degToRad(-root.yaw) - yaw, dx = seen.other.x - x, dz = seen.other.z - z;
@@ -98,6 +110,7 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
         turn(human.bones.head, -.14 * seen.nod, new Vector3(Math.cos(yaw), 0, Math.sin(yaw)));
       }
     }
+    hands.pose(wait);
     return { ...frame, walking, ...aid && holdOn(human, track, t), ...aided && { aids: aided.aids, hands: aided.hands } };
   };
 }

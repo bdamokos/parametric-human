@@ -89,6 +89,14 @@ const plan = planQueue({
 
 Someone with `arrive: seconds` walks in along `entrance` and joins the end. Everybody steps up when the gap ahead is worth a step to them, so a start at the counter runs down the line, and small gaps close further back. `room`, `patience` and `notice` set the distance, the gap that is worth a step in metres and the delay in seconds for one person. `plan.people[i].served` holds the seconds at which a person reaches and leaves the counter.
 
+While they wait, people hold their hands together in front or behind their back, look at a phone, or let their arms hang, each in ways of their own. They look around now and then, and keep the stance when the line moves by a step. `plan.people[i].waits` lists what they do and when. A stance that would touch the next one isn't taken. `waits: ['clasp', 'belly', 'behind', 'phone']` on a person limits the choice, and `waits: []` leaves the arms alone. Give the actor a phone to read:
+
+```js
+import { createPhone } from 'parametric-human/props/phones';
+
+const actor = createMeetingActor(human, plan.people[i], { people: plan.people, phone: createPhone('smartphone') });
+```
+
 ## Corridors and doors
 
 `width` is a number or a function of the metres along `path`, so a door is a narrow stretch:
