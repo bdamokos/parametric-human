@@ -118,6 +118,13 @@ export function elbowDrape({ bones }, arm, profile, fabric) {
       }
       return shell;
     },
+    // Where the two limbs meet at some bend: the height above the middle of the
+    // crook, by the distance out of it.
+    divide(degrees) {
+      const k = clamp(bends.findLastIndex(b => b <= degrees), 1, bends.length - 2), share = clamp((degrees - bends[k]) / (bends[k + 1] - bends[k]), 0, 1);
+      const [below, above] = [k, k + 1].map(k => this.shell(bends[k]).divide);
+      return out => lerp(below(out), above(out), share);
+    },
     // How far the elbow is closed, in degrees. Rounded, so that a turned or
     // translated figure folds its sleeve exactly like one at the origin.
     bend() {
@@ -159,7 +166,7 @@ export function elbowFit({ mesh, data }, drapes, level) {
   function fit(arm) {
     const drape = drapes[arm.side], reach = arm.upperLength + .03;
     const stem = ['upperarm_', 'lowerarm_'].map(name => bones.findIndex(b => b.name === name + arm.side));
-    let patch, pressed = null;
+    let patch, pressed = null, raised = 0;
     const share = i => {
       let w = 0;
       for (let j = 4 * i; j < 4 * i + 4; j++) if (skinIndex.array[j] === stem[1]) w += skinWeight.array[j];
@@ -175,7 +182,7 @@ export function elbowFit({ mesh, data }, drapes, level) {
       for (let k = 0; k < index.length; k += 3) if (inner[index[k]] || inner[index[k + 1]] || inner[index[k + 2]]) faces.push(index[k], index[k + 1], index[k + 2]);
       patch = { ids, points, faces, mixed: points.findIndex(v => other(v) > 1e-4), other: Float32Array.from(points, other),
         near: Array.from(new Set(faces), i => [i, share(i)]), site: points.map(locate), cloth: new Float32Array(3 * n), light: new Float32Array(3 * n),
-        blend: new Float32Array(6 * n) };
+        cap: Float32Array.from(points, ({ t }) => 1 - smoothstep(t / arm.upperLength, -.6, -.2)), blend: new Float32Array(6 * n) };
       if (patch.mixed < 0) patch.mixed = n;
       const slack = new Map(patch.site.flatMap(({ hold }, j) => {
         const { i, t, q, influence } = points[j], w = t < -.1 ? .7 * (1 - smoothstep(hold, 0, .6)) * smoothstep(influence, .2, .4) : .25 * smoothstep(sin(q), 0, .5) * (1 - smoothstep(abs(t), .05, .07));
@@ -355,7 +362,7 @@ export function elbowFit({ mesh, data }, drapes, level) {
     // Put the drape for the present bend on the cloth as the shoulder left it.
     // Returns that bend, unless the cloth already takes it.
     function press() {
-      const { grid, blend, ids } = region(), degrees = ids.length ? max(drape.bend(), bends[0]) : bends[0];
+      const { grid, blend, ids, cap } = region(), degrees = ids.length ? max(drape.bend(), bends[0]) : bends[0];
       if (degrees === pressed) return pressed;
       if (degrees > bends[0]) {
         m.multiplyMatrices(bones[stem[0]].matrixWorld, boneInverses[stem[0]]).invert();
@@ -364,6 +371,9 @@ export function elbowFit({ mesh, data }, drapes, level) {
         for (const k of ['x', 'y', 'z', 'w']) spin[k] = Math.round(spin[k] * 1e5) / 1e5;
         const roll = drape.roll(degrees, spin);
         grid.blend([degrees + drape.closer(degrees, spin)], blend);
+        // On a raised arm the shoulder has laid the upper sleeve anew, and
+        // makes room for the forearm itself.
+        if (raised) for (let j = 0; j < cap.length; j++) if (cap[j]) for (let k = 6 * j; k < 6 * j + 6; k++) blend[k] *= 1 - raised * cap[j];
         if (roll) unwind(blend, roll);
         carry(blend);
       } else restore();
@@ -383,7 +393,8 @@ export function elbowFit({ mesh, data }, drapes, level) {
       // A skeleton driver can change the bend without calling setPose. Motion
       // undoes this before the next pose, so the fitted bend stays on record.
       press() { if (pressed !== null) press(); },
-      hang() {
+      hang(lift) {
+        raised = lift;
         const { ids, cloth, light } = region(), a = position.array, b = normal.array;
         for (let j = 0, e = 0; j < ids.length; j++, e += 3) {
           const k = 3 * ids[j];
@@ -397,6 +408,8 @@ export function elbowFit({ mesh, data }, drapes, level) {
         if (pressed !== null) restore();
         pressed = null;
       },
+      // Where the limbs meet in the present bend.
+      divide: () => drape?.divide(drape.bend()),
       // Solve every bend before an arm comes to it, one at a time.
       *ahead() { yield* region().grid.ahead([drape.bend()]); },
       get contact() { return region().ids; },

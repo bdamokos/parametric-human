@@ -1,4 +1,4 @@
-import { MathUtils, Matrix4, Triangle, Vector3 } from 'three';
+import { MathUtils, Matrix3, Matrix4, Triangle, Vector3 } from 'three';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { poseGrid, unsolved } from '../shared/pose-grid.mjs';
 import { shoulderPose } from './shoulder-pose.mjs';
@@ -484,13 +484,15 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
         const plain = source.frames(source.turn(at));
         parts[level].forEach((part, i) => part.hang(near.map(([shape, weight]) => [shape[i], weight]), plain));
       },
+      clear(level, wall) { for (const part of parts[level]) part.clear(wall); },
       release(level) { for (const part of parts[level] ?? []) part.release(); },
     };
   }
 
   // The turn of each joint against the chest in the present pose.
   const spins = new Float64Array(12 * skeleton.bones.length), fresh = new Uint8Array(skeleton.bones.length);
-  const chest = skeleton.bones.indexOf(bones.spine_03), still = new Matrix4(), m = new Matrix4();
+  const chest = skeleton.bones.indexOf(bones.spine_03), still = new Matrix4(), m = new Matrix4(), undo = new Matrix3();
+  const limb = skeleton.bones.map(b => /^upperarm/.test(b.name));
   function spin(b) {
     if (!fresh[b]) {
       fresh[b] = 1;
@@ -515,6 +517,8 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     });
     const link = Uint16Array.from(links), share = Float64Array.from(shares), used = [...new Set(links)].map(b => b / 12);
     const D = new Float64Array(row * ids.length);
+    // How much of each vertex goes with the arm above the elbow.
+    const upper = Float32Array.from(ids, i => smoothstep([0, 1, 2, 3].reduce((sum, j) => sum + (limb[joints[4 * i + j]] ? weights[4 * i + j] : 0), 0), .2, .6));
     function copy(from, to, back) {
       for (let n = 0, k = 0; n < ids.length; n++, k += 3) {
         const i = 3 * ids[n];
@@ -565,6 +569,28 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
         position.needsUpdate = true;
         if (shaded) normal.needsUpdate = true;
       },
+      // Move what lies past the middle of a closed elbow back to it.
+      clear({ at, over, out, divide, closed }) {
+        const a = position.array;
+        for (let n = 0; n < ids.length; n++) if (upper[n]) {
+          const o = 3 * ids[n], p = a[o], q = a[o + 1], r = a[o + 2], c = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+          let x = -at.x, y = -at.y, z = -at.z;
+          for (let j = starts[n]; j < starts[n + 1]; j++) {
+            const w = share[j], s = link[j];
+            for (let k = 0; k < 9; k++) c[k] += w * spins[s + k];
+            x += w * spins[s + 9]; y += w * spins[s + 10]; z += w * spins[s + 11];
+          }
+          x += c[0] * p + c[3] * q + c[6] * r; y += c[1] * p + c[4] * q + c[7] * r; z += c[2] * p + c[5] * q + c[8] * r;
+          const far = x * out.x + y * out.y + z * out.z, gap = divide(far) - x * over.x - y * over.y - z * over.z;
+          if (far < .01 || gap > .015) continue;
+          // However far it is pushed, the cloth keeps its order.
+          const push = (gap - .0015 - hypot(gap - .0015, .004)) / 2 * closed * upper[n] * smoothstep(far, .01, .06);
+          undo.fromArray(c).invert();
+          const { elements: e } = undo, u = push * over.x, v = push * over.y, t = push * over.z;
+          a[o] += e[0] * u + e[3] * v + e[6] * t; a[o + 1] += e[1] * u + e[4] * v + e[7] * t; a[o + 2] += e[2] * u + e[5] * v + e[8] * t;
+        }
+        position.needsUpdate = true;
+      },
       release() {
         copy(saved, position.array, true);
         position.needsUpdate = true;
@@ -600,7 +626,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       }
     },
     release(level) {
-      for (const arm of active[level].reverse()) arm.release(level);
+      for (const [arm] of active[level].reverse()) arm.release(level);
       active[level] = [];
     },
     hang(level) {
@@ -618,7 +644,17 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
         if (!arm) continue;
         raised[i][level].length = 0;
         arm.hang(level, lift);
-        active[level].push(arm);
+        active[level].push([arm, side, lift]);
+      }
+    },
+    raised: (level, side) => active[level].find(([, s]) => s === side)?.[2] ?? 0,
+    // A closed elbow brings the forearm to where the shoulder has moved the
+    // upper sleeve, which gives way to it. divide tells where the two meet.
+    clear(level, divide) {
+      for (const [arm, side] of active[level]) {
+        const at = point(new Vector3(), 'lowerarm_' + side).applyMatrix4(still), ends = ['upperarm_', 'hand_'].map(name => point(new Vector3(), name + side).applyMatrix4(still).sub(at).normalize());
+        const closed = smoothstep(ends[0].dot(ends[1]), 0, .3), meet = closed && divide(side);
+        if (meet) arm.clear(level, { at, over: ends[1].clone().sub(ends[0]).normalize(), out: ends[1].clone().add(ends[0]).normalize(), divide: meet, closed });
       }
     },
   };
