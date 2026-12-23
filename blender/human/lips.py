@@ -333,8 +333,13 @@ def targets(ctx):
     level = line[np.argmin(abs(c.across)+abs(c.d)/9)]-line
     move = lip.push(near, forward=6.4*(.45+.55*soft))
     move += lip.push(wide, wide=-.49)+lip.push(near, up=1.7*level-1.5)
-    move = lip.roll(move, -10, 1, near*soft)
-    move = lip.roll(move, -12, -1, near*soft)
+    # What the mouth loses in width the red gains in height, but only in the
+    # middle: seen from the front it is a lens that tapers to the corners.
+    red = smooth(0, 8, c.d)*smooth(26, 9, c.d)
+    side = smooth(.25, .75, abs(c.across))*smooth(1, .85, abs(c.across))
+    move += lip.push(red*(lip.body(2)-.75*side), up=2.4*lip.top-lip.low, forward=.8*lip.top)
+    move = lip.roll(move, -13, 1, near*soft)
+    move = lip.roll(move, -10, -1, near*soft)
     ctx.expression['expr_lip_pucker'] = lip.full(lip.meet(move))
 
     # Undo what the jaw does to the lips. The runtime scales it to the opening.
