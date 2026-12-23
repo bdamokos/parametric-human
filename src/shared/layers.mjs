@@ -21,7 +21,7 @@ const swing = .005;
 const lie = .0015;
 const chord = .008;
 // Room between a skirt and the coat that lies on it.
-const spare = .003;
+const spare = .007;
 // On the lap what is up to the thin measure behind the face keeps its spacing,
 // and the rest is pressed flat. An upper front clears the one beneath by the
 // tight measure.
