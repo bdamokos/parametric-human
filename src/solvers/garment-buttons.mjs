@@ -99,7 +99,7 @@ function jacket(panel, tail, surface) {
     }
     for (let j = 0; j < lips.length; j += 3) {
       const id = lips[j];
-p.setY(id, p.getY(id) + .0027 * pass * lips[j + 1] - shut * lips[j + 2]);
+      p.setY(id, p.getY(id) + .0027 * pass * lips[j + 1] - shut * lips[j + 2]);
       p.setZ(id, p.getZ(id) - .0007 * pass * Math.abs(lips[j + 1]));
     }
     for (let j = 0; j < cotton.length; j += 4) {
