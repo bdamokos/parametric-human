@@ -66,7 +66,7 @@ export function scalpLoss(loss, hairline) {
   if (kind.scalp) {
     const all = strength * (1 - back(loss.months));
     // Before all of it is gone, hair thins out unevenly.
-    return all > .01 ? d => all >= .97 ? 1 : clamp(all * (1 + .35 * (1 - all) * sin(7 * d.x + 3 * d.z) * sin(6 * d.y - 4 * d.z)), 0, 1) : null;
+    return all > .01 ? Object.assign(d => all >= .97 ? 1 : clamp(all * (1 + .35 * (1 - all) * sin(7 * d.x + 3 * d.z) * sin(6 * d.y - 4 * d.z)), 0, 1), { even: all }) : null;
   }
   if (kind.line) return Object.assign(d => {
     const side = abs(atan2(d.x, d.z)), above = d.y - hairline(side);

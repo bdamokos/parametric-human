@@ -88,7 +88,8 @@ function cutAlong(part, lost) {
  * hair from beside a bare patch falls over it. In a `tied` style each hair is
  * missing only where the patch is, because hair from behind it lies beside.
  * With `gone.edge` the backing is cut where the share times this number is a
- * half. Returns the cover that is left.
+ * half. A loss of `gone.even` all over takes the backing whole or not at all.
+ * Returns the cover that is left.
  */
 export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null }, { fit, hairline, tint, skin }) {
   const bare = thinning > .01 || gone, lostOn = (d, roots = false) => gone && !roots ? max(lostAt(d, thinning, male, hairline), gone(d)) : lostAt(d, thinning, male, hairline);
@@ -98,16 +99,16 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
   const p = new Vector3(), d = new Vector3(), beside = new Vector3();
   function apply(part, long = false, tied = false) {
     const solid = !part.uv && !part.guides?.length;
-    const cut = solid && gone?.edge;
+    const cut = solid && gone?.edge, even = solid ? gone?.even ?? 0 : 0;
     // Long hair is combed over the patches further in, so its backing stays there.
     if (cut) cutAlong(part, q => gone.edge * gone(at(q, d)) * (long && !tied ? 1 - smoothstep(d.y - hairline(atan2(d.x, d.z)), .12, .3) : 1));
     const { positions, triangles, colors, uv, strand } = part, random = generator(5077 + 613 * seed), group = pieces(part), own = new Map();
-    const count = positions.length / 3, lost = new Float32Array(count), whole = cut ? new Float32Array(count) : lost, thin = new Float32Array(count), aged = part.aged = new Float32Array(3 * count);
+    const count = positions.length / 3, lost = new Float32Array(count), whole = cut || even ? new Float32Array(count) : lost, thin = new Float32Array(count), aged = part.aged = new Float32Array(3 * count);
     for (let i = 0; i < count; i++) {
       at(p.fromArray(positions, 3 * i), d);
       const byRoot = gone?.roots && uv;
       lost[i] = lostOn(d, byRoot);
-      if (cut) whole[i] = lostOn(d, true);
+      if (whole !== lost) whole[i] = max(even, lostOn(d, true));
       thin[i] = lost[i];
       // The hair beside a bald place gets lower towards it, further in or further out.
       if (thinning > .01) {
