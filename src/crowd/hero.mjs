@@ -4,6 +4,7 @@
 // shown again for as long as the figure keeps going the same way.
 import { Group, Matrix4, Quaternion, Vector3 } from 'three';
 import { sendAhead } from './ahead.mjs';
+import { createDetail } from './detail.mjs';
 import { createFlow } from './flow.mjs';
 import { createTapes } from './tape.mjs';
 import { createVeil } from './veil.mjs';
@@ -132,7 +133,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
   // Cloth and hair move where the figure moves: across the scene. The solver
   // works on the meshes that show, so the light ones have tapes of their own.
   const light = () => +!!human.lod[1]?.some(mesh => mesh.visible && !human.lod[0].includes(mesh));
-  const flow = settles ? createFlow(human, put) : null, sender = sendAhead([human.root, ...things, veil.mesh]), racks = flow && human.lod.map(meshes => Object.assign(createTapes(meshes.filter(mesh => mesh.isMesh)), { of: {} }));
+  const flow = settles ? createFlow(human, put) : null, detail = createDetail([human.root, ...things]), sender = sendAhead([human.root, ...things, veil.mesh]), racks = flow && human.lod.map(meshes => Object.assign(createTapes(meshes.filter(mesh => mesh.isMesh)), { of: {} }));
   let wardrobe = racks?.[light()];
   if (known) sender.load(known);
   flow?.prepare();
@@ -254,12 +255,14 @@ export function createHero(root, member, human, { clips, read, things, height, b
       if (ran >= settles - 1e-6) cover = wait ? target : Math.min(1, cover + (room && target ? dt : -dt) / (all ? fade : change));
       if (cover < 0) cover = 0;
       seat.visible = cover > 0;
+      detail.fit(member.person.height / pixels);
       cast(cover >= .5);
       veil.draw(1 - cover, seat, human.skeleton, pixels / member.person.height);
       return cover;
     },
     release() {
       sender.finish();
+      detail.dispose();
       wardrobe?.restore();
       flow?.dispose();
       for (const clip of Object.values(clips)) clip.dispose?.();

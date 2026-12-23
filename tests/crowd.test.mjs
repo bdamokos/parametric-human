@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Raycaster, SphereGeometry, TorusGeometry, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Raycaster, SphereGeometry, TorusGeometry, Vector3 } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, packPeople, standClip, unpackPeople, walkClip } from 'parametric-human/crowd';
@@ -17,6 +17,8 @@ import { shell } from '../src/crowd/shell.mjs';
 import { simplify } from '../src/crowd/simplify.mjs';
 import { gather } from '../src/crowd/soup.mjs';
 import { createTapes } from '../src/crowd/tape.mjs';
+import { createDetail } from '../src/crowd/detail.mjs';
+import { thin } from '../src/crowd/thin.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const small = [{ triangles: 1200, texels: 256, reach: .03, samples: 1 }, { triangles: 300, texels: 64, reach: .06, samples: 1 }];
@@ -654,6 +656,59 @@ test('figures that share a geometry get ready without taking it from each other'
   second.finish();
   assert.equal(both(), '96 96 96 96');
   assert.ok(!Object.hasOwn(a, 'onBeforeRender') && shared.drawRange.count === Infinity);
+});
+
+test('a figure keeps its shape, its seams and its rims with fewer triangles', () => {
+  // A cup, open at the top, with a seam in its texture down one side.
+  const { attributes: { position, normal, uv }, index } = new SphereGeometry(.1, 96, 64, 0, 2 * Math.PI, .8, Math.PI - .8), errors = [.0005, .002], lists = thin({ position: position.array, normal: normal.array, uv: uv.array, index: index.array }, errors);
+  assert.ok(lists[0].length < .4 * index.count && lists[1].length < .4 * lists[0].length, lists.map(list => list.length / 3).join(' '));
+  const rays = new Raycaster(), way = new Vector3();
+  lists.forEach((list, l) => {
+    const mesh = new Mesh(new BufferGeometry().setAttribute('position', position).setAttribute('uv', uv).setIndex([...list]), new MeshStandardMaterial({ side: DoubleSide }));
+    let far = 0, print = 0, open = 0;
+    // All round, down from just under the rim, whose corners have been cut.
+    for (let i = 0; i < 2000; i++) {
+      const u = i * .618034 % 1, y = .66 - 1.66 * (i + .5) / 2000, r = Math.sqrt(1 - y * y);
+      rays.set(new Vector3(), way.set(-r * Math.cos(2 * Math.PI * u), y, r * Math.sin(2 * Math.PI * u)));
+      const [hit] = rays.intersectObject(mesh);
+      if (!hit) { open++; continue; }
+      far = Math.max(far, Math.abs(hit.distance - .1));
+      print = Math.max(print, Math.abs(hit.uv.x - u) * r);
+    }
+    assert.ok(!open && far < 3 * errors[l] && print < 8 * errors[l], `level ${l}: ${open} holes, ${far} m off, texture ${print} off`);
+  });
+});
+
+test('a waistband painted from vertex to vertex keeps its edge with fewer triangles', () => {
+  const { attributes: { position, normal, uv }, index } = new PlaneGeometry(1, 1, 60, 60), color = Float32Array.from({ length: 3 * position.count }, (_, i) => +(position.getX(Math.floor(i / 3)) > .001));
+  const [list] = thin({ position: position.array, normal: normal.array, uv: uv.array.map(() => 0), color, index: index.array }, [.002]);
+  let mixed = 0;
+  for (let k = 0; k < list.length; k += 3) {
+    const corners = [...list.subarray(k, k + 3)], x = corners.map(v => position.getX(v)), y = corners.map(v => position.getY(v));
+    if (new Set(corners.map(v => color[3 * v])).size > 1) mixed += Math.abs((x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0])) / 2;
+  }
+  assert.ok(list.length < .1 * index.count && mixed < 1.2 / 60, `${list.length / 3} triangles, ${mixed} of the area between the colours`);
+});
+
+test('meshes borrow a shorter list of triangles while they are drawn, and shadows a shorter one still', async () => {
+  const geometry = new SphereGeometry(.1, 96, 64), { index } = geometry, seen = [], [a, b] = [1, 2].map(() => new Mesh(geometry, new MeshStandardMaterial()));
+  a.onBeforeRender = () => seen.push('own');
+  const own = a.onBeforeRender, [first, second] = [a, b].map(mesh => createDetail([mesh])), draw = (mesh, pass) => {
+    mesh['onBefore' + pass]();
+    const { count } = geometry.index;
+    mesh['onAfter' + pass]();
+    assert.equal(geometry.index, index);
+    return count;
+  };
+  await Promise.all([first.ready, second.ready]);
+  first.fit(.0002);
+  second.fit(.003);
+  assert.equal(draw(a, 'Render'), index.count, 'close by it has them all');
+  const [far, shade] = [draw(b, 'Render'), draw(a, 'Shadow')];
+  assert.ok(far < .5 * index.count && shade < far, `${index.count / 3}, ${far / 3} and ${shade / 3} triangles`);
+  first.dispose();
+  second.dispose();
+  assert.ok(a.onBeforeRender === own && seen.length === 1 && !Object.hasOwn(b, 'onBeforeRender') && !Object.hasOwn(a, 'onAfterShadow'));
 });
 
 test('the nearest become full figures as far as time allows, and make way when somebody else comes nearer', () => {
