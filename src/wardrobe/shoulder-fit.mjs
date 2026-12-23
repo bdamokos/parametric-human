@@ -154,10 +154,12 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       const x = side * P[3 * i], y = P[3 * i + 1];
       return y > pit ? 0 : (1 - sleeved(i)) * smoothstep(x, .02, .13) * (foot + (1 - foot) * min(1, max(0, y - belt) / (pit - .03 - belt)));
     });
+    // Trousers or a skirt lie under it from the waist down.
+    const worn = Float64Array.from(sheet.ids, i => .03 * (1 - smoothstep(P[3 * i + 1] - belt, .04, .10)));
     const flesh = skin.points, body = half({ position: flesh, index: skin.index }, i => side * flesh[3 * i] > -.05 && flesh[3 * i + 1] > belt - .04
       && !share(skin.attributes, i, /^(hand|head)/) && !(side * flesh[3 * i] > abs(joint.x) && p.fromArray(flesh, 3 * i).sub(joint).dot(along) > .32));
     const carry = skinned(attributes, sheet.ids);
-    const solve = shoulderShell({ points, index: sheet.index, skin: carry, hold, collar, lift, fabric,
+    const solve = shoulderShell({ points, index: sheet.index, skin: carry, hold, collar, lift, worn, fabric,
       body: { points: pick(flesh, body.ids), normals: pick(skin.normals, body.ids), index: body.index, skin: skinned(skin.attributes, body.ids) } });
     const frame = frames(points, sheet.index), beside = around(sheet.index, hold.length), cells = new Map(), cell = v => floor(v / .05) + 512;
     for (let v = 0; v < hold.length; v++) {
@@ -330,7 +332,8 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
         for (let c = 0; drop[v] && c < 3; c++) {
           let shift = 0;
           for (let e = starts[v]; e < starts[v + 1]; e++) shift += w[e] * (solved.shape[ties[e] + c] - plain.shape[ties[e] + c]);
-          out[2 * k + c] += drop[v] * (m * shift - out[2 * k + c]);
+          // It hung as low as it can already.
+          out[2 * k + c] += drop[v] * (m * (c === 1 ? max(0, shift) : shift) - out[2 * k + c]);
         }
         continue;
       }
@@ -439,8 +442,8 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
   // vertex how far it goes and, on a shaded part, how its normal changes.
   // On an arm closed at the elbow the forearm presses the side of the upper
   // sleeve that it lies on, and the cloth there gives way to it by half.
-  function part(mesh, ids, shaded, { joint, along }, slips, points) {
-    const { geometry } = mesh;
+  function part(mesh, ids, shaded, { side, joint, along }, slips, points) {
+    const { geometry } = mesh, still = skeleton.bones.map(b => !b.name.endsWith('_' + side));
     const { position, normal, skinIndex: { array: joints }, skinWeight: { array: weights } } = geometry.attributes;
     const saved = new Float32Array(3 * ids.length), light = shaded && new Float32Array(saved.length), row = shaded ? 6 : 3;
     // Four joints at most, and most of the cloth by the chest needs fewer.
@@ -475,18 +478,20 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
           let x = D[k], y = D[k + 1], z = D[k + 2];
           const keep = 1 - closed * pressed[n];
           if (!keep || !x && !y && !z) continue;
-          let c0 = 0, c1 = 0, c2 = 0, c3 = 0, c4 = 0, c5 = 0, c6 = 0, c7 = 0, c8 = 0, tx = 0, ty = 0, tz = 0;
+          const slip = all * slips[n], q = 3 * n;
+          let c0 = 0, c1 = 0, c2 = 0, c3 = 0, c4 = 0, c5 = 0, c6 = 0, c7 = 0, c8 = 0;
           for (let j = starts[n]; j < starts[n + 1]; j++) {
             const w = share[j], s = link[j];
             c0 += w * spins[s]; c1 += w * spins[s + 1]; c2 += w * spins[s + 2];
             c3 += w * spins[s + 3]; c4 += w * spins[s + 4]; c5 += w * spins[s + 5];
             c6 += w * spins[s + 6]; c7 += w * spins[s + 7]; c8 += w * spins[s + 8];
-            tx += w * spins[s + 9]; ty += w * spins[s + 10]; tz += w * spins[s + 11];
-          }
-          const slip = all * slips[n];
-          if (slip) {
-            const q = 3 * n, X = points[q], Y = points[q + 1], Z = points[q + 2];
-            x -= slip * (c0 * X + c3 * Y + c6 * Z + tx); y -= slip * (c1 * X + c4 * Y + c7 * Z + ty); z -= slip * (c2 * X + c5 * Y + c8 * Z + tz);
+            if (!slip) continue;
+            // The trunk and the other arm still take it along.
+            const X = points[q], Y = points[q + 1], Z = points[q + 2], g = slip * w;
+            if (still[s / 12]) { x -= g * X; y -= g * Y; z -= g * Z; continue; }
+            x -= g * (spins[s] * X + spins[s + 3] * Y + spins[s + 6] * Z + spins[s + 9]);
+            y -= g * (spins[s + 1] * X + spins[s + 4] * Y + spins[s + 7] * Z + spins[s + 10]);
+            z -= g * (spins[s + 2] * X + spins[s + 5] * Y + spins[s + 8] * Z + spins[s + 11]);
           }
           const A = c4 * c8 - c5 * c7, B = c5 * c6 - c3 * c8, C = c3 * c7 - c4 * c6;
           const det = c0 * A + c1 * B + c2 * C, s = keep / (abs(det) < .004 ? .004 * (sign(det) || 1) : det);

@@ -112,9 +112,9 @@ function weave(points, index, free, { give, squash, fold, firm, spring }) {
 
 // points are the cut in the chest's axes, hold how firmly each stitch stays
 // where skinning alone would put it, collar how near it is to the neckline,
-// body the skin it was cut over, and lift how much of the rise of the armpit
-// each stitch of the side panel shares.
-export function shoulderShell({ points, index, skin, hold, collar, lift, body, fabric }) {
+// body the skin it was cut over, lift how much of the rise of the armpit each
+// stitch of the side panel shares, and worn the room for what is under it.
+export function shoulderShell({ points, index, skin, hold, collar, lift, worn, body, fabric }) {
   // A stitch that is held yields less to its neighbours.
   const count = points.length, size = count / 3, free = Float64Array.from(hold, h => h > .999 ? 0 : 1 - .96 * h);
   const { edges, ends, limits } = weave(points, index, free, fabric), near = around(body.index, body.points.length / 3), beside = around(index, size);
@@ -130,7 +130,7 @@ export function shoulderShell({ points, index, skin, hold, collar, lift, body, f
     const b = 3 * under[n];
     let d = 0;
     for (let c = 0; c < 3; c++) d += (points[3 * n + c] - body.points[b + c]) * body.normals[b + c];
-    room[n] = clamp(.9 * d, .002, fabric.thick);
+    room[n] = clamp(.9 * d, .002, max(fabric.thick, worn[n]));
   }
   // Skinning bunches the neckline where a collarbone rises. A collar is one
   // band, so let its stitches share their moves with those beside them.

@@ -41,7 +41,7 @@ export function shoulderPose({ bones, skeleton }, side) {
   }
 
   return {
-    joint, along,
+    side, joint, along,
     // Where the arm of the pattern lies, and where it is now.
     start: place(new Quaternion(), [0, 0, 0]),
     read: out => place(turn.setFromRotationMatrix(n.extractRotation(deform(chest, m).invert().multiply(deform(arm, n)))), out),
