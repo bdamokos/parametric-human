@@ -14,7 +14,7 @@ test('a return stroke frees the hand without winding the cap backwards', () => {
   for (let i = 1; i <= 240; i++) {
     const next = path.at(path.duration * i / 240);
     assert.ok(next.angle >= prev.angle);
-    if (prev.open < .9 && next.open >= .9) resets++;
+    if (prev.open < .45 && next.open >= .45) resets++;
     if (next.open > 0 && prev.open > 0) assert.equal(next.angle, prev.angle);
     prev = next;
   }

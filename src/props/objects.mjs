@@ -3,15 +3,35 @@
 import { BoxGeometry, CircleGeometry, CylinderGeometry, LatheGeometry, RingGeometry, Vector2, Group, Mesh, MeshStandardMaterial } from 'three';
 
 export const OBJECTS = {
+  key: {
+    massKg: .026,
+    parts: [
+      { id: 'bow', half: [.012, .0026, .013], color: '#334053' },
+      { id: 'blade', half: [.004, .0013, .019], center: [0, 0, .031], color: '#e4c590', metalness: .8 },
+      { id: 'lock', half: [.032, .034, .012], center: [0, 0, .048], fixed: true, color: '#beab8e', metalness: .74 },
+    ],
+    handles: [{ part: 'bow', style: 'lateral' }],
+    motion: { type: 'turn', axis: [0, 0, 1], angleDeg: 74, torqueNm: .18 },
+  },
+  lever: {
+    massKg: .32,
+    parts: [
+      { id: 'rail', type: 'cylinder', radius: .014, height: .155, horizontal: true, center: [.075, 0, 0], color: '#b5a078', metalness: .8 },
+      { id: 'stem', half: [.014, .014, .045], center: [0, 0, .045], color: '#b5a078', metalness: .8 },
+      { id: 'rose', half: [.033, .045, .007], center: [0, 0, .088], fixed: true, color: '#a18f70', metalness: .8 },
+    ],
+    handles: [{ part: 'rail', style: 'wrap' }],
+    motion: { type: 'turn', axis: [0, 0, 1], angleDeg: -28, torqueNm: .5 },
+  },
   jar: {
     massKg: .58,
     parts: [
-      { id: 'lid', type: 'cylinder', radius: .036, height: .075, color: '#933e2d', flutes: true, marker: '#f5cb80', bands: [[-.034, .002, '#edbb71']] },
-      { id: 'neck', type: 'cylinder', radius: .030, height: .026, center: [0, -.0505, 0], fixed: true, color: '#866449', thickness: .003 },
-      { id: 'body', type: 'cylinder', radius: .038, height: .134, center: [0, -.1305, 0], fixed: true, color: '#d5a25e', bands: [[-.055, .004, '#703123'], [.057, .001, '#703123']] },
+      { id: 'lid', type: 'cylinder', radius: .038, height: .075, color: '#933e2d', flutes: true, marker: '#f5cb80', bands: [[-.034, .002, '#edbb71']] },
+      { id: 'neck', type: 'cylinder', radius: .030, height: .012, center: [0, -.032, 0], fixed: true, color: '#866449', thickness: .003 },
+      { id: 'body', type: 'cylinder', radius: .036, height: .134, center: [0, -.105, 0], fixed: true, color: '#d5a25e', bands: [[-.055, .004, '#703123'], [.057, .001, '#703123']] },
     ],
     handles: [{ part: 'lid', style: 'wrap' }, { part: 'body', style: 'wrap' }],
-    motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 135, strokeDeg: 45, torqueNm: 1.24, rise: .105 },
+    motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 135, strokeDeg: 45, torqueNm: 1.24, rise: .079, carry: [0, .032, -.047] },
   },
 };
 

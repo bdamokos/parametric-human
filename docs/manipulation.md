@@ -57,3 +57,11 @@ The planner calls `human.setPose`, then poses the arms and fingers. Run the help
 For your own meshes use `frame.moving` and `frame.fixed` directly. Each gives a world `position` and a unit `rotation` in xyzw order. `plan.contact` and `plan.release` are seconds at the beginning and end of the task. For a lid that lifts away, the active hand keeps the lid. In `frame.hands`, `open` is 0 for a closed grasp and 1 for full release. Inspect `frame.arms[side].positionError` in metres and `orientationError` in radians when fitting an object into a scene.
 
 For a small handle with opposed sides, use `style: 'grip'` or `'pinch'` with the local `point` and outward `normal` of [solveGrip](solvers.md#contact-geometry). A `wrap` can set `yaw` in radians to turn the fingers from straight ahead towards the body's midline. The solver rejects a missing part, a cylinder wider than the hand can wrap or a handle that cannot be pinched.
+
+## Handles and effort
+
+A lever has a horizontal rail offset from its pivot. Use a `wrap` on the rail and turn around Z. For a key, put its bow at the origin and the blade along +Z. Use `style: 'lateral'` and give the bow box half extents with the thin dimension along Y. The thumb and the side of the folded index finger oppose one another. The active hand keeps its purchase on the bow through the turn.
+
+For a movable object set `motion.carry` to a translation, for example `[0, .03, -.05]` to raise it 30 mm and bring it 50 mm closer. Both parts travel together before the turn and return together afterwards. `fixed` then means fixed relative to the supporting hand. A larger `massKg` slows pickup and increases trunk involvement. `torqueNm` lengthens the first hold and the first turn. These are animation cues, not strength estimates.
+
+The planner compares wrist bend and forearm roll at the ends of each stroke and along the path. Measurements include the posed shoulder and the distance between the fitted wrist and the target. A `RangeError` with “No reachable grip” names the hand and part if the planner cannot keep the selected hold.

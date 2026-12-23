@@ -28,7 +28,8 @@ export function readObject({ massKg, parts, handles, motion }) {
   if (grips[0].part.fixed) throw RangeError('First handle must move');
   const weight = clamp(massKg / 2, 0, 1);
   const path = motion.type === 'turn' ? turns(motion, grips) : route(motion, weight);
-  return { grips, weight, ...path };
+  const carry = vec(triple(motion.carry ?? zero, 'carry'));
+  return { grips, weight, carry, ...path };
 }
 
 function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0 }, grips) {
@@ -44,15 +45,17 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0 }, grips) {
   if (finite(torqueNm, 'torqueNm') < 0 || finite(rise, 'rise') < 0) throw RangeError('Negative resistance or lift');
   const effort = clamp(torqueNm / 1.5, 0, 1);
   const step = travel / count, drive = .26 + Math.abs(step) * .35 + effort * .15;
-  const reset = .61, period = drive + reset, start = .12 + .25 * effort;
-  const end = count * period - reset, duration = start + end + (rise ? .5 : 0);
+  const reset = .55, period = drive + reset, start = .12 + .38 * effort;
+  const resistance = .16 * effort;
+  const end = count * period - reset + resistance, duration = start + end + (rise ? .5 : 0);
   return {
-    duration, effort, step, checkpoints: [0, start, start + drive, duration],
+    duration, effort, step, checkpoints: [0, start, start + drive + resistance, duration],
     at(t) {
       const elapsed = clamp(t - start, 0, end);
-      const i = Math.min(count - 1, Math.floor(elapsed / period)), u = elapsed - i * period;
-      const wind = ease(u / drive), back = (u - drive) / reset;
-      const open = ease(back / .32) * ease((1 - back) / .32);
+      const i = Math.min(count - 1, Math.floor(Math.max(0, elapsed - resistance) / period));
+      const length = i ? drive : drive + resistance, u = elapsed - i * period - (i ? resistance : 0);
+      const wind = ease(u / length), back = (u - length) / reset;
+      const open = .53 * ease(back / .32) * ease((1 - back) / .32);
       const stroke = wind - ease((back - .25) / .5);
       const offset = up.clone().multiplyScalar(rise * ease((t - start - end) / .5));
       const angle = (i + wind) * step;
