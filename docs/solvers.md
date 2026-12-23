@@ -23,7 +23,6 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `solveWholeBodyReach(skeleton, { left, right }, { plantedFeet })` | Bends the spine, hips and knees only when the arms fall short. Throws if the centre of mass would leave the support polygon. |
 | `planFootsteps(options)` and `evaluateLocomotionPose(skeleton, plan, t)` | A footstep plan and a seekable [walking pose](#walking). The floor is Y = 0. |
 | `planHandInHand(options)`, `evaluateHandInHand(plan, t)` and `claspHands` | [Two people walk hand in hand](children.md#hand-in-hand), whatever their heights. From `parametric-human/solvers/hand-holding` |
-| `planQueue(options)` and `evaluateQueue(plan, t)` | [People wait in line](children.md#waiting-in-line) and move up. From `parametric-human/solvers/queue` |
 | `planSitToStand(options)` and `evaluateSitToStandPose(skeleton, plan, t)` | [Stand up or sit down](#chair-transfers) with optional hand support. |
 | `shoulderGirdle(skeleton)` | Collarbone, blade and arm as [one mechanism](shoulder.md), for solvers that turn an arm themselves |
 | `shoulderRhythm`, `armPlane`, `clavicleDelta`, `scapulaDelta` | The shoulder rhythm behind it. Also available without imports as `parametric-human/solvers/scapulohumeral`. |

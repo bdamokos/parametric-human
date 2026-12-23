@@ -1,8 +1,8 @@
-// People who wait in line and move up when it is their turn. World metres, +Y
+// The line of people in children-scenes.mjs. World metres, +Y
 // up, seconds. The figures can be of any height.
-import { createChannelMixer } from './channel-mixer.mjs';
-import { evaluateLocomotionPose, measureLegs, planFootsteps } from './footstep-pose.mjs';
-import { createIdleLife } from './idle-life.mjs';
+import { createChannelMixer } from '../../src/solvers/channel-mixer.mjs';
+import { evaluateLocomotionPose, measureLegs, planFootsteps } from '../../src/solvers/footstep-pose.mjs';
+import { createIdleLife } from '../../src/solvers/idle-life.mjs';
 
 const soft = {
   hip_l: { raise: 5.7 }, hip_r: { raise: 5.7 }, knee_l: { flex: 11.5 }, knee_r: { flex: 11.5 },
