@@ -111,7 +111,8 @@ export function createPoseBridge(figure, options = {}) {
   const collars = sides.map(([s, sign]) => ({
     side: s, sign, axis: bind['upperarm_' + s].p.clone().sub(bind['clavicle_' + s].p).normalize(),
   }));
-  const armBones = sides.flatMap(([s]) => ['upperarm_', 'upperarm_half_', 'lowerarm_', 'hand_'].map(n => bones[n + s])).filter(Boolean);
+  const armBones = sides.flatMap(([s], i) =>
+    [...['clavicle_', 'upperarm_', 'upperarm_half_', 'lowerarm_', 'hand_'].map(n => bones[n + s]), ...hands[i].map(([bone]) => bone)]).filter(Boolean);
   let world = new Quaternion(), hanging = null;
 
   function place(name, frame) {

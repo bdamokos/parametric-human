@@ -78,13 +78,13 @@ test('hands on a phone are continuous', { skip: !process.env.HUMAN_BASES }, asyn
   figure.dispose();
 });
 
-// One hand goes from the temple to the chest, the other lies on it.
+// One hand holds the collar, the other lies on its arm.
 test('hands on the body are continuous', { skip: !process.env.HUMAN_BASES }, async () => {
-  const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')), { wardrobe: ['basic_top', 'jeans'] });
+  const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')), { build: 'lean', wardrobe: ['oxford_shirt', 'peacoat', 'chinos'] });
   const plan = createTouch(figure).plan([
-    { place: 'temple', using: 'index', path: [[0, -.006], [0, .008]], cycles: 1 },
-    { place: 'sternum', using: 'palm', start: 2, hold: 1.4 },
-    { hand: 'left', place: 'wrist', using: 'palm', start: 2.4 },
+    // A coat settles again under a raised arm, and the hanging arm on it.
+    { place: 'collar', using: 'pinch', hold: .8 },
+    { hand: 'left', place: 'forearm', using: 'palm', start: .3, hold: .5 },
   ]);
   const hands = joints.filter(name => /hand|index|thumb|lowerarm|head/.test(name));
   smooth('touches', t => (figure.setPose(plan.pose(t)), figure.root.updateMatrixWorld(true),
