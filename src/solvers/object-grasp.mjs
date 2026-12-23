@@ -39,6 +39,18 @@ function gaps(skin, distance, scale) {
   return near;
 }
 
+// Check the whole closed hand against the trim. An index can be perfectly
+// seated on a bar while its tip is on the other side of a drawer front.
+export function obstruction({ model, values }, parts, wrist, turn) {
+  if (!parts.length) return;
+  const skin = handSkin(model.skeleton, model.side), scale = model.hand.getWorldScale(new Vector3()).x;
+  poseSkin(skin, values);
+  for (const part of parts) {
+    const near = gaps(skin, surface([part], wrist, turn, scale), scale);
+    if (Math.min(...near) < -.001) return part.id;
+  }
+}
+
 // Lay the palm across the lid and flex around its edge. Measure the palm
 // clearance again after curling because the knuckle pads move with it.
 function cap({ skin, scale, size, spec, side }) {
@@ -105,7 +117,7 @@ function wrap({ skin, scale, size, side, spec }) {
   // again on this diagonal through the palm, keeping the cylinder upright.
   if (!horizontal) along.addScaledVector(radial, -Math.tan(spec.pitch ?? 0)).normalize();
   const turn = handFrame(model, along, normal);
-  const centre = vec(center).addScaledVector(radial, offset * (horizontal ? model.sign : 1));
+  const centre = vec(center).addScaledVector(radial, offset * (horizontal ? -model.sign : 1));
   const wrist = centre.addScaledVector(along, -.9 * size).addScaledVector(normal, -radius - .23 * size);
   solveFingerGrasp(model.skeleton, side, { type: 'cylinder', radius });
   const values = model.measure();
@@ -420,13 +432,14 @@ function centreGrip(ctx, fit, distance, wish, contact) {
   const flat = ['cutting', 'scoop'].includes(spec.style);
   const along = flat ? new Vector3(1, 0, 0) : skin.model.palm.along.clone().applyQuaternion(turn);
   const across = flat ? new Vector3(0, 0, 1) : skin.model.palm.normal.clone().applyQuaternion(turn);
+  if (spec.style === 'cap') across.cross(along);
   const score = gaps => Math.max(-Math.min(...gaps), ...held.map(i => gaps[i]));
   const original = wrist.clone(), start = fit.wish ? values.slice() : wish;
   let best = { contact, wrist: original, values: values.slice() };
   // A low-resolution thumb can lose its single closest vertex. Check
   // the pad on a large wrap as well as the tip.
   const broad = spec.style === 'wrap' && spec.part.radius > .035 && contact[0] > -.0001;
-  const offsets = spec.style === 'cap' ? [[.003, 0], [-.003, 0], [.006, 0], [-.006, 0]]
+  const offsets = spec.style === 'cap' ? [[0, .003], [0, -.003], [0, .006], [0, -.006]]
     : spec.writing || ['tripod', 'cutting', 'scoop'].includes(spec.style) ? [[0, .003], [0, -.003], [.004, 0], [-.004, 0]]
     : [[.003, 0], [-.003, 0]];
   // With the index extended a large correction can lift the thumb
@@ -503,6 +516,8 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
     // the index a little and seat the handle closer to the thumb.
     if (!fitted && (spec.style === 'scoop' || spec.style === 'cutting' && spec.serving))
       return fitHandle(human, side, spec, solids, true);
+    const blocked = obstruction({ model, values }, parts.filter(p => p.id !== spec.part.id), wrist, turn);
+    if (blocked) throw RangeError(blocked + ' is in the way. Leave more space around ' + spec.part.id);
     throw RangeError('No supporting grip for ' + side + ' hand on ' + spec.part.id);
   }
   const clearance = spec.style === 'wrap' && spec.part.fixed ? solids : parts;

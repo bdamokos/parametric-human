@@ -45,6 +45,16 @@ test('a quarter turn puts the rendered rail and the contact axis along Z', () =>
   prop.dispose();
 });
 
+test('switching hands on one long rail keeps the right hand on the negative X side', () => {
+  const rail = structuredClone(OBJECTS.lever);
+  rail.parts[0].height = .46;
+  rail.handles = [-.15, .15].map(offset => ({ part: 'rail', style: 'wrap', offset }));
+  for (const hand of ['right', 'left']) {
+    const [active, support] = readObject(rail, hand).grips;
+    assert.equal(active.offset < support.offset, hand === 'right');
+  }
+});
+
 test('a threaded cap opens counterclockwise and stops rising while the fingers regrip', () => {
   for (const [object, hand] of [[OBJECTS.jar, 'right'], [OBJECTS.waterBottle, 'left']]) {
     const path = readObject(object, hand);
@@ -132,7 +142,8 @@ if (folder) for (const [family, hand] of [['male', 'left'], ['female', 'right']]
       level: { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],
     });
     t.after(() => human.dispose());
-    const plan = planManipulation(human, OBJECTS.jar, { hand });
+    const pose = { joints: { spine: { twist: 0 } } };
+    const plan = planManipulation(human, OBJECTS.jar, { hand, pose });
     checkGripTransitions(human, plan);
     const rest = plan.sample(0);
     const body = OBJECTS.jar.parts.find(p => p.id === 'body');
@@ -164,6 +175,7 @@ if (folder) for (const [family, hand] of [['male', 'left'], ['female', 'right']]
     check(plan.release);
     check((plan.contact + plan.release) / 2);
     check(plan.contact - .22);
+    pose.joints.spine.twist = 30;
     assert.ok(check(plan.contact).equals(contact));
   });
 }

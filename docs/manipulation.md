@@ -23,13 +23,36 @@ A two-piece pepper mill can be described entirely in JSON.
 }
 ```
 
-All parts share one local coordinate system. Its origin is the pivot. Place it with `position`, or let the planner put it at working height in front of the chest. Each part has a unique string `id`, a `center` (defaults to the origin) and [grip geometry](solvers.md#contact-geometry). Mark the parts that stay put with `fixed: true`.
+All parts share one local coordinate system. Its origin is the pivot. Place it with `position`, or use the default placement. The key pivot is at 1.00 m and the switch and door lever are at 1.05 m. Vessels and paper rest on a 0.90 m worktop. For the tumbler, the origin is its centre, so a worktop at 0.90 m puts the origin at 0.962 m. Each part has a unique string `id`, a `center` (defaults to the origin) and [grip geometry](solvers.md#contact-geometry). Mark the parts that stay put with `fixed: true`.
 
 Give one handle to the active hand and optionally a second to the opposite hand. A handle names a part and describes the contact. A `wrap` takes a cylinder. Its `offset` in metres moves the palm along the cylinder from its centre. A horizontal cylinder runs along X. Allow about 90 mm of clear length and a diameter below the hand’s span.
 
 A `turn` moves the unfixed parts around a unit `axis` by `angleDeg` (right-hand rule). Read the accumulated turn in degrees from `frame.angleDeg`. Positive rotation about +Y is counterclockwise from above, with either hand. For a coaxial round handle the fingers lift and reset between strokes no larger than `strokeDeg`. Use `torqueNm` for starting resistance. Set `pitch` in metres per revolution to move along the thread while turning. The lid stays where it is during each regrip. Optional `rise` in metres lifts it clear after the last turn.
 
 For a general path use `{ "type": "path", "poses": [{ "offset": [0, 0.14, 0] }, { "offset": [0, 0, 0] }] }`. The first movement begins at rest. Each destination gives the translation from rest and an optional xyzw `rotation` about the origin. Set `seconds` on a destination to change the travel time.
+
+## Description fields
+
+Lengths and positions use metres, time uses seconds and angles use degrees. A rotation quaternion is an array in xyzw order. Field names are case-sensitive. Unknown fields raise an error.
+
+| Where | Fields | Meaning |
+| --- | --- | --- |
+| Object | `massKg`, `parts`, `handles`, `motion` | Positive mass in kg, a list of solids, one or two grips, and one motion |
+| Part | `id`, `type`, `center`, `yaw`, `fixed` | Unique name, shape, local position, turn about Y, whether this part stays with the support |
+| Box | `half` | Half extents along X, Y and Z. Box is the default shape |
+| Cylinder or prism | `radius`, `height`, `sides`, `horizontal` | Extrusion along Y or, for a horizontal rail, X. A prism defaults to three sides |
+| Appearance | `color`, `metalness`, `opacity`, `bands`, `marker`, `flutes`, `thickness`, `liquid` | The mesh can carry bands of [height, width, colour], a lid mark, ridges or a vessel wall. A liquid has `color` and `fill` |
+| Shaped mesh | `sections`, `roundness`, `morsel` | A profile or a rounded bite for [dining](dining.md). The contact shape still comes from the box or cylinder |
+| Handle | `part`, `style` | Part ID and one of `wrap`, `cap`, `lateral`, `press`, `pinch`, `grip`, `loop`, `tripod`, `quadrupod`, `cutting`, `scoop` |
+| Grip placement | `offset`, `yawDeg`, `point`, `normal`, `thumbRest` | Signed distance along the handle, approach angle, contact point and outward normal for opposed grips, or upper rail ID for a loop |
+| Motion | `type`, `held`, `carry` | One of `turn`, `path`, `sip`, `cut`, `bite`. Start in the hand with `held`. A carry vector lifts the assembly before the action |
+| Turn | `axis`, `angleDeg`, `strokeDeg`, `torqueNm`, `pitch`, `rise`, `returnSeconds` | Axis, total rotation, largest rotation per grip, resistance in N·m, thread travel per revolution, final lift, spring return time |
+| Path | `start`, `poses`, `mirror`, `ink`, `paperDeg` | Starting translation, destinations, mirror for the left hand, line colour and sheet angle by hand (`left`, `right`). A quadrupod needs a held writing path with ink |
+| Path destination | `offset`, `rotation`, `seconds`, `fill`, `pour` | Translation and orientation from rest, time to arrive, liquid fraction at arrival and whether to pour |
+| Sip | `rim`, `seconds`, `tiltDeg`, `after` | Part ID, time at the lips, peak tilt and remaining liquid fraction |
+| Cut or bite | `course`, `seconds`, `handheld` | A course has `servings`, `width`, `bowl` and `sliced`. Set the cutting time or use `handheld` for a bite taken by hand |
+
+Positive `offset` runs along +Y on an upright cylinder and +X on a horizontal one. For a rolling pin, give both handles the same part ID with offsets on either side of the centre. The right hand takes the smaller X, whichever hand leads.
 
 ## Place the prop in a scene
 
@@ -56,7 +79,7 @@ The planner calls `human.setPose`, then poses the arms and fingers. It uses [arm
 
 For your own meshes use `frame.moving` and `frame.fixed` directly. Each gives a world `position` and a unit `rotation` in xyzw order. `plan.contact` and `plan.release` are seconds at the beginning and end of the task. For a lid that lifts away, the active hand keeps the lid. In `frame.hands`, `open` is 0 for a closed grasp and 1 for full release. Inspect `frame.arms[side].positionError` in metres and `orientationError` in radians when fitting an object into a scene.
 
-For a small handle with opposed sides, use `style: 'grip'` or `'pinch'` with the local `point` and outward `normal` of [solveGrip](solvers.md#contact-geometry). A `wrap` can set `yawDeg` in degrees to turn the fingers from straight ahead towards the body's midline. The solver rejects a missing part, a cylinder wider than the hand can wrap or a handle that cannot be pinched.
+For a handle with opposed sides, allow roughly 68 mm of clear length for a fingertip pinch or 100 mm for a whole-hand grip. The fingers need room behind the handle too. Use `style: 'grip'` or `'pinch'` with the local `point` and outward `normal` of [solveGrip](solvers.md#contact-geometry). A `wrap` can set `yawDeg` in degrees to turn the fingers from straight ahead towards the body's midline. The solver rejects a missing part, a cylinder wider than the hand can wrap or a handle that cannot be pinched.
 
 ## Choose a lid
 

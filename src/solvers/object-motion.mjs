@@ -31,6 +31,13 @@ export function readObject(object, hand = 'right') {
     ids.set(part.id, part);
   }
   const grips = handles.map(({ part, ...spec }) => ({ ...spec, part: ids.get(part) }));
+  // Two hands on the same rail use the same local X axis. Changing the
+  // working hand swaps the purchases without crossing the forearms.
+  if (grips[0].part.horizontal && grips[0].part === grips[1]?.part) {
+    const [a, b] = grips.map(g => finite(g.offset ?? 0, 'offset'));
+    if (a === b) throw RangeError('Give the two handles on the rail different offsets');
+    if (hand === 'right' ? a > b : a < b) grips.reverse();
+  }
   if (grips[0].part.fixed) throw RangeError('First handle must move');
   const weight = clamp(massKg / 2, 0, 1);
   const path = motion.type === 'turn' ? turns(motion, grips)

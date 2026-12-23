@@ -57,7 +57,9 @@ function cutlery(name) {
   parts.push(box('bite', food ? [.016, .012, .015] : bowl ? [.011, .012, .0045] : [.012, .012, .009],
     food ? [0, .126, 0] : [0, .013, bowl ? -.002 : 0],
     { color: food ? '#d28a3f' : bowl ? '#dc812b' : '#d27a4b', morsel: true, fixed: knife }));
-  return { parts, handles, massKg: .074, motion: { type: knife ? 'cut' : 'bite', held: true, handheld: food, seconds: knife ? 2.4 : undefined, course } };
+  const motion = knife ? { type: 'cut', held: true, seconds: 2.4, course }
+    : { type: 'bite', held: true, handheld: food, course };
+  return { parts, handles, massKg: .074, motion };
 }
 
 export function diningObject(name, hand = 'right') {

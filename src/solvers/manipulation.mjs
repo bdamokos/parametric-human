@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { fitHandle } from './object-grasp.mjs';
+import { fitHandle, obstruction } from './object-grasp.mjs';
 import { eating, mealBearings, mealRotation, meetBite } from './meal-motion.mjs';
 import { evaluateLocomotionPose } from './footstep-pose.mjs';
 import { lipReader, meetRim, sipping } from './rim.mjs';
@@ -22,7 +22,11 @@ function place(human, side, { grips, baseY }) {
   const spine = point(bones.spine_03), sign = side === 'right' ? -1 : 1;
   const { part, style, pour } = grips[0];
   const at = (x, y, z) => new Vector3(spine.x + sign * x * reach, y, spine.z + z * reach);
-  if (part.horizontal) return at(.37, 1.05, .83).sub(vec(part.center ?? [0, 0, 0]));
+  if (part.horizontal) {
+    const paired = part === grips[1]?.part;
+    const [x, , z] = part.center ?? [0, 0, 0];
+    return at(paired ? 0 : .37, paired ? .90 - baseY : 1.05, paired ? .68 : .83).sub(new Vector3(x, 0, z));
+  }
   if (style === 'press') return at(.27, 1.05, .94);
   if (style === 'lateral') return at(.22, 1, .80);
   if (style === 'tripod' || style === 'quadrupod') return at(.06, .90 - baseY, .78);
@@ -69,7 +73,7 @@ function comfort(arm) {
 // On a round rail the hand can move around the axis without changing the
 // finger fit. Choose one purchase for the whole motion. A wrist at its limit
 // can still reach the requested point while rolling the thumb into the rail.
-function choosePurchase(human, fits, checkpoints, prepare) {
+function choosePurchase(human, fits, checkpoints, prepare, parts) {
   const candidates = fits.map(({ spec, wrist, turn, retreat, side, held }) => {
     const { part } = spec;
     const axis = part.horizontal ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
@@ -89,8 +93,10 @@ function choosePurchase(human, fits, checkpoints, prepare) {
         turn: q.clone().multiply(turn), retreat: retreat.clone().applyQuaternion(q) }));
     });
   });
+  const frames = [];
   for (const t of checkpoints) {
     const { origin, move, p } = prepare(t);
+    frames.push({ origin, move, p });
     fits.forEach(({ side, spec }, i) => {
       const base = spec.part.fixed ? move.support?.rotation ?? new Quaternion() : move.handRotation ?? move.rotation;
       const elbowPole = elbowHint(human, side, spec);
@@ -114,7 +120,28 @@ function choosePurchase(human, fits, checkpoints, prepare) {
   for (const [i, fit] of fits.entries()) {
     const score = v => v.cost + 2 * v.work + (fit.spec.liftToFace || fit.spec.pour ? .16 : 1.6) * v.a ** 2
       + (fit.spec.style === 'cutting' ? 1 : 14) * (v.bearing?.lips ?? 0) ** 2 + 10000 * v.residual;
-    const best = candidates[i].filter(v => v.residual <= .001).sort((a, b) => score(a) - score(b))[0];
+    const fixed = !!fit.spec.part.fixed;
+    const adjacent = parts.filter(part => !!part.fixed === fixed && part !== fit.spec.part);
+    const other = parts.filter(part => !!part.fixed !== fixed);
+    let blocked;
+    const best = candidates[i].filter(v => v.residual <= .001).sort((a, b) => score(a) - score(b)).find(option => {
+      // A mug can turn as a whole. Its handle stays fixed to the cup.
+      const { wrist, turn } = fit.spec.orientVessel ? fit : option;
+      blocked = obstruction(fit, adjacent, wrist, turn);
+      if (blocked || !other.length) return !blocked;
+      for (const { origin, move, p } of frames) {
+        const base = move.support?.rotation ?? new Quaternion();
+        const active = move.handRotation ?? move.rotation;
+        const held = mealRotation(fixed ? base : active, move.approach, option.bearing);
+        const inverse = (fixed ? move.rotation : base).clone().invert();
+        const local = wrist.clone().applyQuaternion(held).add(fixed ? origin : p).sub(fixed ? p : origin).applyQuaternion(inverse);
+        const rotation = inverse.multiply(held).multiply(turn);
+        blocked = obstruction(fit, other, local, rotation);
+        if (blocked) return false;
+      }
+      return true;
+    });
+    if (!best && blocked) throw RangeError(blocked + ' is in the way. Leave more space around ' + fit.spec.part.id);
     if (!best) throw RangeError('No reachable grip for ' + fit.side + ' hand on ' + fit.spec.part.id);
     // The fingers stay on the post. Rotate the whole vessel about its
     // centre line, preserving the position of its round rim at the lip.
@@ -209,7 +236,7 @@ export function planManipulation(human, object, options = {}) {
     return { origin, move, p, entry, walking, t };
   }
   const checks = writing ? [reach, end / 2, end] : [reach, ...path.checkpoints.map(t => t + work), end];
-  const facing = choosePurchase(human, fits.flatMap(f => f.loose ? [f, f.loose] : [f]), checks, prepare);
+  const facing = choosePurchase(human, fits.flatMap(f => f.loose ? [f, f.loose] : [f]), checks, prepare, path.parts);
   function aim(seconds) {
     const { origin, move, p, entry, walking, t } = prepare(seconds);
     if (facing) move.rotation.multiply(facing);
