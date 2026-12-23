@@ -94,7 +94,6 @@ function sampler(surface) {
     const k = joints[d][0].p, r = k.dot(radial), a = k.dot(along);
     return curve([[r * .34 + 1, 14], [r * .62, .55 * a], [r, a - 3]]);
   });
-  const veins = [curve([[-20, 12], [-17, 30], [-23, 48], [-15, 68]]), curve([[-17, 30], [-6, 47], [-9, 66]]), curve([[12, 16], [15, 36], [8, 50], [12, 68]])];
   return (px, py, pz, nx, ny, nz, fine, out) => {
     p.set(px, py, pz);
     n.set(nx, ny, nz).normalize();
@@ -173,10 +172,6 @@ function sampler(surface) {
       for (const cord of cords) {
         const hit = cord(r, a);
         if (hit) steady += .5 * exp(-((hit[0] / 1.7) ** 2)) * smooth(0, .3, hit[1]) * smooth(0, .12, 1 - hit[1]) * back;
-      }
-      for (const vein of veins) {
-        const hit = vein(r + 1.5 * (noise(.1 * a, 1.3) - .5), a);
-        if (hit) steady += .22 * exp(-((hit[0] / 1.3) ** 2)) * smooth(0, .2, hit[1]) * smooth(0, .2, 1 - hit[1]) * back;
       }
       for (const chainOf of chains.slice(1)) red += .4 * back * exp(-(q.copy(p).sub(chainOf[0].p).addScaledVector(normal, -q.dot(normal)).lengthSq() / 60));
     }
