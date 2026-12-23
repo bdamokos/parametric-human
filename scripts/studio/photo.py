@@ -132,6 +132,9 @@ def surround(scene, seen, focus, ground=0):
     scene.cycles.film_exposure = math.pi/level*2**(bright-scene.view_settings.exposure)
     lens = camera.data.dof
     lens.use_dof, lens.focus_distance = True, ahead.length
+    # A sharp panorama can show more of itself. The blur only has to hide its pixels.
+    enough = camera.data.lens/1000/ahead.length*seen.image.size[0]/(4*math.pi)
+    lens.aperture_fstop = max(lens.aperture_fstop, min(4, enough))
     print('Place', seen.image.name, 'turn', round(math.degrees(look)), 'light', round(level, 2), 'white', *white.round(2), flush=True)
 
 
@@ -210,8 +213,9 @@ def respond(light, seed=0, grain=1):
     # A sharp lens still spreads a point, and a little light strays all over.
     light = blur(np.maximum(light, 0).astype(np.float64), .4*unit)
     light = .97*light+.018*blur(light, 6*unit)+.012*blur(light, 60*unit)
-    # Bright light goes through the film, comes back off its base and leaves a red rim.
-    light = light+blur(np.maximum(light-1, 0), 3.2*unit)*np.array([.10, .028, .004])
+    # Bright light goes through the film, comes back off its base and leaves a
+    # red rim. A glint of the sun on metal fills the film and does no more.
+    light = light+blur(np.clip(light-1, 0, 9), 3.2*unit)*np.array([.06, .018, .003])
     y, x = np.mgrid[0:h, 0:w]
     corner = ((x/w-.5)**2*(w/h)**2+(y/h-.5)**2)/(.25*(1+(w/h)**2))
     light = light*(1-.16*corner**1.2)[..., None]

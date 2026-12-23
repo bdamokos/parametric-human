@@ -989,7 +989,7 @@ views = {
 }
 
 
-# How far the lens is opened in a real place: sharp from the nose to the ears
+# How far the lens may open in a real place: sharp from the nose to the ears
 # up close, and the whole figure from further away.
 lenses = {'portrait': 4, 'bust': 2.8, 'waist': 2.4, 'full': 2}
 

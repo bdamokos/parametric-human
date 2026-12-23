@@ -48,7 +48,7 @@ Set `PLATE_DEVICE` to `OPTIX`, `ONEAPI`, `HIP` or `METAL` to render on a graphic
 
 ## Stand in a real place
 
-`--place` puts the figure into a panorama of measured light. It lights the figure, fills the background and gives the ground its picture. The camera meters the light on the face, balances its colour and keeps the eyes in focus with a wide open lens.
+`--place` puts the figure into a panorama of measured light. It lights the figure, fills the background and gives the ground its picture. The camera meters the light on the face, balances its colour and keeps the eyes in focus. The lens opens as far as it takes to hide the pixels of the panorama, so a sharper file shows more of the place: 4K does for a figure in full.
 
 | Place | Light |
 | --- | --- |
