@@ -85,6 +85,19 @@ export function limbLength({ bones }, from, to, share) {
   };
 }
 
+// Metres from the middle of the limb.
+export function limbRadius({ bones }, from, to) {
+  const limbs = ['l', 'r'].map(s => {
+    const start = worldPoint(bones[from + s]);
+    return { start, along: worldPoint(bones[to + s]).sub(start).normalize() };
+  });
+  const p = new Vector3();
+  return point => {
+    const { start, along } = limbs[point.x > 0 ? 0 : 1];
+    return p.subVectors(point, start).cross(along).length();
+  };
+}
+
 // A belt seam or covered sleeve depends on what else is in the outfit,
 // including pieces installed later. Classify just the built-in patterns.
 const tops = [], coats = [];
