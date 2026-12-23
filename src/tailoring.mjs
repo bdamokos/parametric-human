@@ -179,17 +179,18 @@ function joinPanels(points, triangles) {
     }
     if (!cuts.length) return false;
     for (const [, id] of cuts.sort((x, y) => x[0] - y[0])) {
-      out.push(a, id, c);
+      stitchAll(a, id, c);
       a = id;
     }
-    out.push(a, b, c);
+    stitchAll(a, b, c);
     return true;
   }
+  // A triangle can need it on more than one side. The new edges are closed.
   const out = [];
-  for (let k = 0; k < triangles.length; k += 3) {
-    const a = triangles[k], b = triangles[k + 1], c = triangles[k + 2];
+  function stitchAll(a, b, c) {
     if (!stitch(a, b, c) && !stitch(b, c, a) && !stitch(c, a, b)) out.push(a, b, c);
   }
+  for (let k = 0; k < triangles.length; k += 3) stitchAll(triangles[k], triangles[k + 1], triangles[k + 2]);
   return out;
 }
 
@@ -280,8 +281,9 @@ export function tailor(figure, geometry, inset, level, slot, main, trim, full, f
       // Below the shoulder the seam runs along the fold of the armpit, which
       // opens several times its width under a raised arm. Taper the thread out there.
       const drop = v => v.p.y - shoulder.y + .06, [under, above] = split(ring, drop);
-      if (under.length > 2) stripes(under, seam, [[0, 0]], sleeve);
-      if (above.length > 2) stripes(above, v => seam(v) / MathUtils.clamp(drop(v) / .04, .04, 1), thread, sleeve);
+      // The same cuts on both sides of the line leave no gap between them.
+      if (under.length > 2) stripes(under, v => seam(v) / .1, [[-.002, 0], [.001, 5], [.004, 5]], sleeve);
+      if (above.length > 2) stripes(above, v => seam(v) / MathUtils.clamp(drop(v) / .04, .5, 1), thread, sleeve);
     } else {
       // Slanted pocket welts on the front and an outseam down each leg.
       const pocket = v => Math.abs(v.p.x) + .43 * (v.p.y - belt) - .096;
