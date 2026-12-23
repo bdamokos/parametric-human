@@ -376,7 +376,8 @@ function panel(ctx, style, extras) {
       mouth: pocket.mouth.map(place),
     });
   }
-  hangOver(figure, { level, mesh: cloth, faces: shellFaces, belt, length, centre: fit.hip.z, open: Boolean(pattern.vents?.some(v => !v.a)), quarters });
+  const parting = pattern.vents?.find(v => !v.a);
+  hangOver(figure, { level, mesh: cloth, faces: shellFaces, belt, length, centre: fit.hip.z, open: Boolean(parting), joined: parting && !opens ? parting.start * length : 0, quarters });
   // Contact is measured before the fabric is arranged over the lap.
   cloth.userData.contact = false;
   const legs = followLegs(ctx, cloth, fit, stitches);

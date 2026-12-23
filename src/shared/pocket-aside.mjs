@@ -12,8 +12,9 @@ const bell = x => Math.exp(-x * x);
 
 // A garment that hangs below the waist: level, mesh, faces (how many entries of
 // the index belong to the outer cloth), belt, length, centre (the depth of the
-// middle of the body), open (whether the front parts below the waist) and
-// quarters, the stitches of the two fronts as pairs of index and side.
+// middle of the body), open (whether the front parts below the waist), joined
+// (how far down it is closed in the middle) and quarters, the stitches of the
+// two fronts: four numbers each, first the index and the way it opens.
 export function hangOver(figure, cover) {
   if (!hung.has(figure)) hung.set(figure, []);
   hung.get(figure).push(cover);
@@ -31,7 +32,7 @@ export const reachable = (figure, pocket) => coversOf(figure, pocket)
   .every(({ open, belt, length }) => open || lowest(pocket) + .05 - (belt - length) < most);
 
 const tau = 2 * PI, columns = 180, rowsPer = .01;
-export function asideCloth({ mesh, faces, belt, length, centre, open, quarters }, way, { origin, points }, cut) {
+export function asideCloth({ mesh, faces, belt, length, centre, open, joined, quarters }, way, { origin, points }, cut) {
   const { position, normal } = mesh.geometry.attributes, base = cut.get(mesh), { array: index } = mesh.geometry.userData.sewnIndex ?? mesh.geometry.index;
   const count = position.count, angle = new Float32Array(count), radius = new Float32Array(count), front = new Int8Array(count);
   for (let i = 0; i < count; i++) {
@@ -40,7 +41,7 @@ export function asideCloth({ mesh, faces, belt, length, centre, open, quarters }
     radius[i] = hypot(x, z);
     front[i] = angle[i] > 0 ? 1 : -1;
   }
-  for (let k = 0; k < (quarters?.length ?? 0); k += 2) if (quarters[k + 1]) front[quarters[k]] = way * sign(quarters[k + 1]);
+  for (let k = 0; k < (quarters?.length ?? 0); k += 4) if (quarters[k + 1]) front[quarters[k]] = way * sign(quarters[k + 1]);
   // The outer face of the garment as a radius over the angle and the height.
   const rows = Math.ceil((length + .06) / rowsPer), skin = new Float32Array(columns * rows);
   const cell = (a, y) => [clamp((a / tau + .5) * columns, 0, columns - 1.001), clamp((belt + .03 - y) / rowsPer, 0, rows - 1.001)];
@@ -79,13 +80,15 @@ export function asideCloth({ mesh, faces, belt, length, centre, open, quarters }
   wrist = near ? .4 * wrist / near + .6 * rear : 0;
 
   // How much of the way each stitch goes along with the wrist, not the leg.
-  const held = new Float32Array(count), moved = base.slice(), hook = origin.y + .012, drop = max(.03, belt - hook), last = min(PI - .1, rear + 1.75);
+  const held = new Float32Array(count), moved = base.slice(), hook = origin.y + .012, last = min(PI - .1, rear + 1.75);
   // The edge starts where the fronts part.
   const sweep = max(0, rear - .10);
   function swept(i) {
-    const a = angle[i], y = base[3 * i + 1], d = belt - y;
+    const a = angle[i], y = base[3 * i + 1], u = clamp(a / last, 0, 1);
+    // Below the last button in the middle, from the waist at the side.
+    const top = belt - joined * (1 - u) ** 3, d = top - y, drop = max(.03, top - hook);
     if (front[i] < 0 || a > last || d <= 0) return;
-    const u = clamp(a / last, 0, 1), far = sweep * (1 - u) ** 1.5, travel = .16 * far, stretch = hypot(1, travel / drop);
+    const far = sweep * (1 - u) ** 1.5, travel = .16 * far, stretch = hypot(1, travel / drop);
     // The way to the wrist and down again is longer than straight down.
     const h = d < stretch * drop ? d / stretch : d - (stretch - 1) * drop, t = min(1, h / drop), s = sin(PI / 2 * t ** 1.45);
     const to = a + far * s, tight = 1 - s * sweep * 1.5 * sqrt(1 - u) / last;
@@ -94,7 +97,7 @@ export function asideCloth({ mesh, faces, belt, length, centre, open, quarters }
     held[i] = s * min(1, 1.6 * (1 - u));
     // Room for the edge of the pocket beneath.
     const fold = full * (.5 - .5 * cos(tau * a / .34)) + .006 * s * bell((to - rear) / .5);
-    return [to, belt - h, radius[i] - face(a, y) + fold];
+    return [to, top - h, radius[i] - face(a, y) + fold];
   }
   function hitched(i) {
     const a = angle[i], y = base[3 * i + 1], v = clamp((belt - y) / length, 0, 1);
