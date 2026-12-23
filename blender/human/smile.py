@@ -20,6 +20,8 @@ ROUND = 6      # how far it comes forward under the eye
 APPLE = 5.5    # how far the cheek stands out beside the smile fold
 DENT = 1.4     # and how deep the skin of the lip lies along it
 DIMPLE = 1.3   # depth of the pit beside the corner of the mouth
+NOOK = 1.4     # depth of the hollow that the corner itself lies in
+PRESS = 1.2    # and height of the roll of cheek that presses on it
 TAUT = 3.5     # how far the skin over the upper lip flattens
 WING = .8      # the wings of the nose spread, as a share of the flare
 LID = 4        # lift of the middle of the lower lid
@@ -172,6 +174,10 @@ def lift(source, rest, eyes, chart, expression, gums):
     dent = np.exp(-.5*((beside+2.5)/3)**2)*np.interp(along, (0, .1, .5, .9, 1), (.2, .7, 1, .3, 0))
     pit = np.exp(-.5*(np.hypot(d-cx-10, z-cz-1)/4.2)**2)
     shape = (APPLE*swell-DENT*dent-DIMPLE*pit)*face*smooth(-9, -17, z)
+    # The mouth ends in a hollow with a roll of cheek beside it, skin and lining alike.
+    reach = np.hypot(d-cx, z-cz)
+    nook = NOOK*np.exp(-.5*(reach/2.8)**2)-PRESS*np.exp(-.5*((reach-6)/2.2)**2)*smooth(-1, 4, d-cx)
+    nook *= smooth(14, 8, abs(skin[:, 1]-corner[1])/MM)
     for name, (cheek, ring) in SHARE.items():
         half = {'l': smooth(-8, 8, x), 'r': smooth(8, -8, x)}.get(name[-2:].strip('_') if name[-2] == '_' else '', 1.)
         old = expression[name][source.body]/MM
@@ -185,6 +191,7 @@ def lift(source, rest, eyes, chart, expression, gums):
         new += (cheek*half*shape*smooth(3, 9, away))[:, None]*out
         new[:, 1] += cheek*half*TAUT*taut
         new[close] += hold[:, None]*(expression[name][chart.ring[nearest]]/MM-new[close])
+        new[:, 1] += cheek*half*nook
         new += WING*cheek*np.reshape(half, (-1, 1))*expression['expr_nostril_flare'][source.body]/MM
         # The ring round the eye draws both lids together, the lower one most.
         new[:, 2] += ring*(LID*lid-HOOD*hood)*face
