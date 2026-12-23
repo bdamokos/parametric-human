@@ -43,8 +43,8 @@ function stance(human, pose, start, grip, wall, held) {
   const low = elbow - height;
   const { joints = {} } = pose;
   if (pose.seat || held || pose.base || joints.hip_l || joints.hip_r) return { pose, low, lean: 0 };
-  const lean = clamp(low * 86 - (joints.spine?.lean ?? 0), 0, 25);
-  const drop = clamp(low - (wall ? .15 : .075), 0, .185);
+  const lean = clamp(low * 125 - (joints.spine?.lean ?? 0), 0, 32);
+  const drop = clamp(low - (wall ? .15 : .16), 0, .185);
   if (!drop) return { pose, low, lean };
   const leg = point(human.bones.thigh_r).distanceTo(point(human.bones.foot_r));
   const bend = Math.acos(1 - drop / leg) / DEG;
@@ -186,8 +186,8 @@ export function planManipulation(human, object, options = {}) {
     const orientVessel = sip && spec.style === 'loop' && grips.length === 1;
     const utensil = spec.style === 'tripod' && ['cut', 'bite'].includes(object.motion.type);
     const pitch = ['press', 'lateral'].includes(spec.style) ? (low > .09 ? 38 : low > -.03 ? 27 : 15) * DEG
-      : spec.liftToFace ? (low > .03 && !held ? 0 : -Math.atan(.39))
-      : spec.style === 'wrap' && !spec.part.horizontal && low > .03 ? 12 * DEG : 0;
+      : spec.liftToFace && (low <= .03 || held) ? -Math.atan(.39)
+      : spec.style === 'wrap' && !spec.part.horizontal && low > .03 && (!keepLid || i) ? 12 * DEG : 0;
     const handle = { ...spec, yaw, pitch, orientVessel, utensil, writing: pen };
     const fit = fitHandle(human, side, { ...handle, brace: !spec.part.fixed && path.regrip }, path.parts);
     if (fit.braced) fit.loose = fitHandle(human, side, handle, path.parts);

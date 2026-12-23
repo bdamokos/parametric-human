@@ -73,7 +73,12 @@ export function sipping(entry, move) {
   entry.eyes = { yaw: 0, pitch: ready * (19 + 6 * tip) };
   entry.joints.head = { ...entry.joints.head, pitch: ready * (4 - tip * 17) };
   entry.joints.spine.lean -= 5 * tip;
-  entry.morphs = { ...entry.morphs, jaw_open: .075 * ready, expr_lip_funnel: .14 * ready, expr_lip_pucker: .34 * ready };
+  // Round the lips before the rim arrives, then close around it. Keep
+  // a narrow opening for the sip. Lower the lids with the downward gaze.
+  const seal = ready * move.approach;
+  entry.morphs = { ...entry.morphs, blink: .48 * ready + .37 * tip,
+    jaw_open: .042 * ready, expr_lip_funnel: .12 * ready, expr_lip_pucker: .62 * ready,
+    expr_lip_seal: .70 * seal, expr_lip_press: .17 * seal };
 }
 
 // Pivot about the low edge throughout the sip, even while the head moves.

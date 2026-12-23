@@ -135,7 +135,7 @@ export const OBJECTS = {
       { id: 'neck', type: 'cylinder', radius: .030, height: .012, center: [0, -.032, 0], fixed: true, color: '#866449', thickness: .003 },
       { id: 'body', type: 'cylinder', radius: .036, height: .134, center: [0, -.105, 0], fixed: true, color: '#d5a25e', bands: [[-.055, .004, '#703123'], [.057, .001, '#703123']] },
     ],
-    handles: [{ part: 'lid', style: 'wrap' }, { part: 'body', style: 'wrap' }],
+    handles: [{ part: 'lid', style: 'wrap', offset: .009 }, { part: 'body', style: 'wrap' }],
     motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 135, strokeDeg: 45, torqueNm: 1.24, pitch: .012, rise: .079, carry: [0, .032, -.047] },
   },
 };

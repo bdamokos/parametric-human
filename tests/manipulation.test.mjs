@@ -376,6 +376,8 @@ if (folder) for (const { name, family, hand, build, size, grip } of actions) {
         nearest = Math.min(nearest, skin.getVertexPosition(i, p).applyMatrix4(skin.matrixWorld).distanceTo(rim));
       }
       assert.ok(nearest < .002, 'rim clear of the lower lip by ' + nearest);
+      assert.ok(human.mouth.opening < 2, 'mouth stays open behind the glass');
+      assert.ok(frame.pose.morphs.blink > .5, 'lids stay raised during the sip');
       assert.ok(fill < object.parts[0].liquid.fill && fill > object.motion.after);
     }
     if (name === 'key') {
