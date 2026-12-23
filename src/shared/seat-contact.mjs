@@ -4,8 +4,8 @@ import { Box3, Matrix4, Mesh, Vector3 } from 'three';
 import { wornLevels } from './cloth.mjs';
 
 const cache = new WeakMap(), morphed = new Vector3(), blend = new Matrix4();
-const lapBone = /^(pelvis|thigh(_half)?_[lr])$/, digitBone = /^(thumb|index|middle|ring|pinky)_0[123]_[lr]$/;
-const armBone = /^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/;
+const lapBone = /^(pelvis|thigh(_half)?_[lr])$/, digitBone = /^(thumb|index|middle|ring|pinky)_0([123]|2_half|1_pad)_[lr]$/;
+const armBone = /^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/;
 
 // Skin a fixed list of vertices to world space through the bones they use.
 function skinner(mesh, ids) {
@@ -67,9 +67,9 @@ function regions(skeleton, level = 0) {
 function sort(skeleton, meshes, cut) {
   const { bones } = skeleton, result = { body: [], seat: [], patches: new Map(), sleeves: { l: [], r: [] } };
   const label = bones.map(({ name }) => lapBone.test(name) ? 'lap' : /^hand_[lr]$/.test(name) ? name.at(-1)
-    : digitBone.test(name) ? name : null);
+    : digitBone.test(name) ? name.replace(/_(half|pad)_/, '_') : null);
   const arm = bones.map(b => armBone.test(b.name));
-  const fore = bones.map(b => /^(upperarm_half|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name) ? b.name.at(-1) : null);
+  const fore = bones.map(b => /^(lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name) ? b.name.at(-1) : null);
   let skin, every, skirt = false;
   for (const mesh of meshes) {
     const name = mesh.material.name, tails = mesh.userData.contact === false;
@@ -85,27 +85,26 @@ function sort(skeleton, meshes, cut) {
       for (let k = 0; k < 4; k++) if (on(skinIndex.getComponent(id, k))) sum += skinWeight.getComponent(id, k);
       return sum;
     };
-    const { yields = [] } = mesh.userData;
     const corners = index?.array ?? Uint32Array.from({ length: position.count }, (_, i) => i);
-    const kind = new Map(), map = new Map(), faces = [], own = new Map(), sleeves = { l: [], r: [] };
+    const kind = new Map(), pieces = [false, true].map(gives => ({ gives, map: new Map(), faces: [] })), own = new Map(), sleeves = { l: [], r: [] };
+    const { yields = [] } = mesh.userData, pieceOf = id => pieces[+yields.some(([from, to]) => id >= from && id < to)];
     for (const id of new Set(corners)) {
       const part = major(id);
       kind.set(id, part);
-      if (yields.some(([from, to]) => id >= from && id < to)) continue;
-      if (share(id, b => arm[b]) < .2) map.set(id, map.size);
+      if (share(id, b => arm[b]) < .2) pieceOf(id).map.set(id, pieceOf(id).map.size);
       else for (const s of ['l', 'r']) if (share(id, b => fore[b] === s) > .85) sleeves[s].push(id);
       if (!part || part === 'lap' || tails) continue;
       if (!own.has(part)) own.set(part, []);
       own.get(part).push(id);
     }
     for (let i = 0; i < corners.length; i += 3) {
-      const face = [corners[i], corners[i + 1], corners[i + 2]];
+      const face = [corners[i], corners[i + 1], corners[i + 2]], { map, faces } = pieceOf(face[0]);
       if (!face.every(id => map.has(id))) continue;
       faces.push(...face.map(id => map.get(id)));
     }
-    if (faces.length) {
+    for (const { gives, map, faces } of pieces) if (faces.length) {
       const array = cut?.get(mesh) ?? position.array, pattern = Float32Array.from([...map.keys()].flatMap(id => [array[3 * id], array[3 * id + 1], array[3 * id + 2]]));
-      result.body.push({ ...skinner(mesh, [...map.keys()]), faces: Uint32Array.from(faces), pattern });
+      result.body.push({ ...skinner(mesh, [...map.keys()]), faces: Uint32Array.from(faces), pattern, gives });
     }
     for (const s of ['l', 'r']) if (sleeves[s].length) result.sleeves[s].push({ ...skinner(mesh, sleeves[s]), cloth: name?.startsWith('Garment_') });
     for (const [key, ids] of own) {
@@ -149,7 +148,7 @@ export function seatBottom(skeleton, seat, forward, length) {
 const pitch = .005, wide = 2 * Math.ceil(.52 / pitch), outside = -1e3, far = .3, apart = .005;
 function spotsOf(body) {
   const taken = new Set(), a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3(), cell = v => Math.floor(v / apart) & 1023;
-  return body.map(({ points, faces, pattern }) => {
+  return body.map(({ points, faces, pattern, gives }) => {
     const corners = [], shares = [];
     for (let t = 0; t < faces.length; t += 3) {
       const ids = [3 * faces[t], 3 * faces[t + 1], 3 * faces[t + 2]];
@@ -168,7 +167,7 @@ function spotsOf(body) {
         shares.push(u, v, w);
       }
     }
-    return { points, corners: Uint32Array.from(corners), shares: Float64Array.from(shares), at: new Float64Array(2 * corners.length) };
+    return { points, gives, corners: Uint32Array.from(corners), shares: Float64Array.from(shares), at: new Float64Array(2 * corners.length) };
   });
 }
 // Where they are now, and which way the cloth faces there.
@@ -224,7 +223,7 @@ export function clothedBody(skeleton, level) {
     part.pose();
     part.flat ??= new Float64Array(part.points.length);
   }
-  let reliefs;
+  let reliefs, firm;
   return {
     // Orthographically project the nearby triangles into a grid in the
     // thigh plane. Each fingertip query needs only a 2D barycentric lookup.
@@ -310,6 +309,7 @@ export function clothedBody(skeleton, level) {
     // How deep a point near the arms lies in the clothes, by the shortest of
     // some ways out: to either side, up and to the front, and between them. It
     // changes as smoothly as the clothes move, which a search along rays does not.
+    // What is `firm` leaves out the loose ends that give way to an elbow.
     depth(across, forward) {
       if (!reliefs) {
         const middle = new Vector3(), up = new Vector3().crossVectors(forward, across).normalize();
@@ -317,18 +317,21 @@ export function clothedBody(skeleton, level) {
         middle.multiplyScalar(.25);
         const beside = new Float32Array(wide * wide);
         placeSpots(region.spots ??= spotsOf(body));
-        reliefs = ways.map(([x, y, z]) => {
+        const build = spots => ways.map(([x, y, z]) => {
           const way = new Vector3().addScaledVector(across, x).addScaledVector(up, y).addScaledVector(forward, z).normalize();
           const u = new Vector3().crossVectors(z > .9 ? up : forward, way).normalize();
-          return { x, depth: reliefOf(region.spots, middle, [way, u, new Vector3().crossVectors(way, u)], beside) };
+          return { x, depth: reliefOf(spots, middle, [way, u, new Vector3().crossVectors(way, u)], beside) };
         });
+        reliefs = build(region.spots);
+        firm = region.spots.some(({ gives }) => gives) ? build(region.spots.filter(({ gives }) => !gives)) : null;
       }
-      return (p, sign) => {
+      const within = reliefs => (p, sign) => {
         let least = deepest;
         // The far side of the body is no way out for this arm.
         for (const { x, depth } of reliefs) if (sign * x > -.6) least = Math.min(least, least && depth(p));
         return least;
       };
+      return { depth: within(reliefs), firm: firm && within(firm) };
     },
   };
 }

@@ -2,7 +2,7 @@
 // both ways and stop part way, bone by bone, so taking an arm over or letting
 // it go never jumps. Costs a second pass while a share is in between.
 const names = ['shoulder_', 'elbow_', 'wrist_'];
-const part = /^(?:clavicle|upperarm|upperarm_half|lowerarm|hand|(?:thumb|index|middle|ring|pinky)_0[123])_([lr])$/;
+const part = /^(?:clavicle|scapula|upperarm|upperarm_half|upperarm_twist_0[12]|lowerarm|hand|(?:thumb|index|middle|ring|pinky)_0[123])_([lr])$/;
 
 export function shareArms(bones, apply, settleArms) {
   const limb = { left: [], right: [] };

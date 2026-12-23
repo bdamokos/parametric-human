@@ -9,6 +9,7 @@ import { createGarmentMotion, evaluateLocomotionPose, planFootsteps } from 'para
 import { motionPanels } from '../src/shared/cloth.mjs';
 import { crossings, crossingTest, firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { digitDepth } from './support/digits.mjs';
 import { release } from './support/release.mjs';
 
 const panel = (figure, kind) => motionPanels(figure).find(p => p.kind === kind && p.mesh.visible);
@@ -121,6 +122,10 @@ for (const file of folder ? await readdir(folder) : []) {
         for (const [i, tip] of hands.entries()) {
           const steady = hand === (i ? -1 : 1);
           assert.ok(at(tip).distanceTo(steady ? eye : horn) < (steady ? .08 : .05), 'hand lost its target');
+        }
+        if (!level && [.29, .40, .55, .73].includes(time)) for (const side of ['left', 'right']) {
+          const { depth, pair } = digitDepth(figure.skeleton, side);
+          assert.ok(depth < .0005, `${side} ${pair} by ${depth} at ${time}`);
         }
       }
       // Half open and open, they come no further apart.

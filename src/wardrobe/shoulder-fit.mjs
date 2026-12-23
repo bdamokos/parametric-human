@@ -26,29 +26,18 @@ function reachable([x, y, twist], left) {
 // blend between the two. Let the helper that takes half of the turn carry
 // what they share. For a small turn it is the same as their average.
 function ease({ skinIndex, skinWeight }, joints) {
-  const near = joints.map(b => /^(spine|clavicle|scapula)_/.test(b.name)), sides = ['l', 'r'].map(side => ({
-    half: joints.findIndex(b => b.name === 'upperarm_half_' + side),
-    // The arm and the helpers that share out its roll.
-    arm: joints.map(b => b.name === 'upperarm_' + side || /^upperarm_twist_/.test(b.name) && b.name.endsWith('_' + side)),
-  }));
-  const slots = [0, 1, 2, 3], total = (w, test) => slots.reduce((sum, j) => sum + (test(j) ? w[j] : 0), 0);
-  for (let i = 0; i < skinIndex.count; i++) for (const { arm, half } of sides) {
-    const id = slots.map(j => skinIndex.getComponent(i, j)), w = slots.map(j => skinWeight.getComponent(i, j)), arms = slots.filter(j => w[j] && arm[id[j]]);
-    if (half < 0 || !arms.length) continue;
+  const near = joints.map(b => /^(spine|clavicle|scapula)_/.test(b.name)), sides = ['l', 'r'].flatMap(side =>
+    ['upperarm_twist_01_', 'upperarm_twist_02_', 'upperarm_'].map(arm => [arm, 'upperarm_half_'].map(name => joints.findIndex(b => b.name === name + side))));
+  for (let i = 0; i < skinIndex.count; i++) for (const [arm, half] of sides) {
+    const id = [0, 1, 2, 3].map(j => skinIndex.getComponent(i, j)), w = [0, 1, 2, 3].map(j => skinWeight.getComponent(i, j));
+    const a = id.findIndex((b, j) => b === arm && w[j]);
     let h = id.findIndex((b, j) => b === half && w[j]);
     if (h < 0) h = w.indexOf(0);
-    if (h < 0 && arms.length > 1) {
-      // Four joints at most: two of the arm go together.
-      arms.sort((a, b) => w[b] - w[a]);
-      h = arms.pop();
-      w[arms[0]] += w[h];
-      w[h] = 0;
-    }
-    if (h < 0) continue;
-    const held = total(w, j => near[id[j]]), turned = total(w, j => arms.includes(j)), share = min(held, turned), given = share - share / (1 + share / .2);
+    if (half < 0 || a < 0 || h < 0) continue;
+    const held = w.reduce((sum, v, j) => sum + (near[id[j]] ? v : 0), 0), share = min(held, w[a]), given = share - share / (1 + share / .2);
     if (!given) continue;
-    for (const j of slots) if (near[id[j]]) w[j] *= 1 - given / held;
-    for (const j of arms) w[j] *= 1 - given / turned;
+    for (let j = 0; j < 4; j++) if (near[id[j]]) w[j] *= 1 - given / held;
+    w[a] -= given;
     w[h] += 2 * given;
     skinIndex.setComponent(i, h, half);
     skinWeight.setXYZW(i, ...w);

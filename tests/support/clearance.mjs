@@ -1,11 +1,12 @@
 // Final world-space triangles, including every morph and skin deformation.
 import { Box3, Ray, Triangle, Vector3 } from 'three';
 
+const pointsOf = mesh => Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) =>
+  mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
+
 // With `passing`, each face and its box are only good during the visit.
-export function eachFace(mesh, visit, passing) {
-  const { attributes, index } = mesh.geometry;
-  const points = Array.from({ length: attributes.position.count }, (_, i) =>
-    mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
+export function eachFace(mesh, visit, passing, points = pointsOf(mesh)) {
+  const { index } = mesh.geometry;
   let ids = [], face = [], box = new Box3();
   for (let k = 0; k < index.count; k += 3) {
     if (!passing) ids = [], face = [], box = new Box3();
@@ -26,8 +27,15 @@ function eachCell({ min, max }, visit) {
 
 // A small triangle of skin can pass right through the middle of a large
 // triangle of fabric. Check the edges of both faces, after pruning distant pairs.
-export function crossingTest(meshesA, includeA) {
-  const cells = new Map(), ray = new Ray(), point = new Vector3();
+// With `within`, faces outside that box are left out.
+export function crossingTest(meshesA, includeA, within) {
+  const cells = new Map(), ray = new Ray(), point = new Vector3(), side = new Vector3(), normal = new Vector3();
+  // Nearly all neighbours lie on one side of each other.
+  function apart([a, b, c], face) {
+    normal.subVectors(b, a).cross(side.subVectors(c, a));
+    const [p, q, r] = face.map(corner => side.subVectors(corner, a).dot(normal));
+    return p > 1e-15 && q > 1e-15 && r > 1e-15 || p < -1e-15 && q < -1e-15 && r < -1e-15;
+  }
   function crosses(edges, face) {
     return edges.some((start, i) => {
       const end = edges[(i + 1) % 3];
@@ -38,15 +46,15 @@ export function crossingTest(meshesA, includeA) {
   }
   for (const meshA of meshesA) {
     eachFace(meshA, (face, bounds, ids) => {
-      if (includeA && !includeA(meshA, ids, face)) return;
-      const triangle = { meshA, face, bounds, ids };
+      if (within && !within.intersectsBox(bounds) || includeA && !includeA(meshA, ids, face)) return;
+      const triangle = { meshA, face: [...face], bounds: bounds.clone(), ids: [...ids] };
       eachCell(bounds, key => {
         if (!cells.has(key)) cells.set(key, []);
         cells.get(key).push(triangle);
       });
-    });
+    }, true);
   }
-  return (meshesB, includeB) => {
+  return (meshesB, includeB, placed) => {
     for (const meshB of meshesB) {
       let hit;
       eachFace(meshB, (b, box, indices) => {
@@ -58,13 +66,13 @@ export function crossingTest(meshesA, includeA) {
             // adjacent faces even when they have separate texture indices.
             if (meshA === meshB && (indices.some(i => ids.includes(i)) ||
                 b.some(p => a.some(q => p.equals(q))))) continue;
-            if (crosses(a, b) || crosses(b, a)) {
+            if (!apart(a, b) && !apart(b, a) && (crosses(a, b) || crosses(b, a))) {
               hit = { meshA, meshB, point: point.clone() };
               return true;
             }
           }
         });
-      }, true);
+      }, true, placed?.get(meshB));
       if (hit) return hit;
     }
     return null;
@@ -72,7 +80,9 @@ export function crossingTest(meshesA, includeA) {
 }
 
 export function firstCrossing(meshesA, meshesB, { includeA, includeB } = {}) {
-  return crossingTest(meshesA, includeA)(meshesB, includeB);
+  const placed = new Map(meshesB.map(mesh => [mesh, pointsOf(mesh)])), within = new Box3();
+  for (const points of placed.values()) for (const point of points) within.expandByPoint(point);
+  return crossingTest(meshesA, includeA, within)(meshesB, includeB, placed);
 }
 
 // Every place where a mesh of one group passes through one of the other, with

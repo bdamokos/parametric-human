@@ -60,7 +60,7 @@ function bind(mesh) {
       ids.push(i);
       if (m.vertexColors && color) {
         dye.fromBufferAttribute(color, i).multiply(m.color);
-        colors.push(dye.r, dye.g, dye.b, 1);
+        colors.push(dye.r, dye.g, dye.b, m.transparent && color.itemSize > 3 ? color.getW(i) : 1);
       }
       if (m.map) uv.push(coords.getX(i), coords.getY(i));
     }

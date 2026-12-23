@@ -2,7 +2,7 @@ import { Quaternion, Vector3 } from 'three';
 import { X, Y, Z, rotation, setWorld } from '../shared/limb-rig.mjs';
 import { clamp } from './footstep-plan.mjs';
 
-export { X, Y, Z, sides, rotation, rigFor, setWorld } from '../shared/limb-rig.mjs';
+export { X, Y, Z, sides, rotation, rigFor, setWorld, carryArm } from '../shared/limb-rig.mjs';
 export const face = yaw => rotation(Y, -yaw);
 const down = new Vector3(0, -1, 0);
 

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { PNG } from 'pngjs';
-import { BoxGeometry, Color, DataTexture, Mesh, MeshPhysicalMaterial, SRGBColorSpace, Vector3 } from 'three';
+import { BoxGeometry, Color, DataTexture, Mesh, MeshPhysicalMaterial, SRGBColorSpace, Texture, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { describeFigure } from 'parametric-human/export';
 import { loadHuman, writeFigure } from 'parametric-human/node';
@@ -137,6 +137,13 @@ test('strands arrive as given in world space and follow the skin from the bind p
   assert.ok(skin.distanceTo(new Vector3().fromArray(position.array, 3 * root)) > .02, 'the pose moves this vertex');
   assert.ok(skin.distanceTo(new Vector3().fromArray(weighted.points)) < 1e-6);
   assert.ok(skin.distanceTo(new Vector3().fromArray(riding.points)) < .002);
+});
+
+test('a texture that never loaded is reported with the mesh that wears it', () => {
+  const human = assembleHuman(syntheticHuman()), badge = new Mesh(new BoxGeometry(.05, .05, .01), new MeshPhysicalMaterial({ name: 'Enamel', map: new Texture() }));
+  badge.name = 'badge';
+  human.bones.head.add(badge);
+  assert.throws(() => describeFigure(human), /has no image yet, on mesh badge with material Enamel/);
 });
 
 test('the frames of an animation share all that stays the same', async () => {

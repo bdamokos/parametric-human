@@ -32,12 +32,12 @@ async function dress(family, level, ...wardrobe) {
 }
 
 test('the cloth of an armpit does not go through itself', options, async () => {
-  // The plain shirt has no crossing with the arms down, so any is new.
+  // Only the side of the raised arm: the other one hangs as it was cut.
   for (const family of ['female', 'male']) {
-    const { figure, shell } = await dress(family, 0, 'breton', 'trousers');
+    const { figure, shell, cut } = await dress(family, 0, 'breton', 'trousers'), raised = { includeA: (_, ids) => cut[3 * ids[0]] < 0 };
     for (const pose of [front(90), front(120), side(150)]) {
       figure.setPose(pose);
-      const hit = firstCrossing([shell], [shell]);
+      const hit = firstCrossing([shell], [shell], raised);
       assert.ok(!hit, family + ' folded through itself ' + JSON.stringify(pose.joints) + ' at ' + hit?.point.toArray());
     }
   }

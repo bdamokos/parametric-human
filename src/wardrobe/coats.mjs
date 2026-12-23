@@ -19,6 +19,8 @@ const brass = new Color(0xc29b62), nickel = new Color(0xc3c7c8);
 export function coat({ cut, decorate, padding = 0, ...spec }) {
   return upper({
     slot: 'outerwear', long: true, sleeve: .82, ...spec,
+    // Canvas or padding inside holds the trunk of a coat in shape.
+    structured: padding > 0 || ['hopsack', 'melton', 'leather'].includes(spec.weave),
     shape({ figure, geometry, inset, shoulder, neck, belt, spec }) {
       const { position, normal } = geometry.attributes, p = new Vector3(), n = new Vector3();
       const onArm = padding && armTest(figure, { geometry });

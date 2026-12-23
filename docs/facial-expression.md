@@ -60,6 +60,15 @@ Exasperation fills the cheeks with air and lets it go with a sigh. Holding back 
 
 Two [morph blends](../blender/human/shapes.py) combine several actions. `expr_lip_pout_bite` adds protrusion, eversion and compression. `expr_jaw_clench` adds compression, retraction, neck tension and chin definition.
 
+For a still picture of a laugh, set the pose directly. A quieter laugh opens the jaw to .15 and lowers the three lip weights to .3:
+
+```js
+figure.setPose({ morphs: {
+  expr_smile_duchenne: 1, jaw_open: .35, expr_lower_lip_depress: .75,
+  expr_upper_lip_raise_l: .4, expr_upper_lip_raise_r: .4,
+} });
+```
+
 ## What the solver drives
 
 - `expressions` maps 26 FACS-inspired `FACIAL_EXPRESSION_KEYS` to weights from 0 to 1. Pass it as `morphs` at either LOD. The rig also accepts `blink`, `blink_l`, `blink_r`, `smile`, `jaw_open` and the [speech shapes of the mouth](mouth.md) independently. To speak with an expression, pass the weights through `articulate`.

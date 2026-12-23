@@ -1,5 +1,6 @@
 // Limb frames, lengths and sole heights of any skeleton with the contract's joint names.
 import { Quaternion, Vector3 } from 'three';
+import { shoulderGirdle } from './shoulder-girdle.mjs';
 import { soleProfile } from './sole-profile.mjs';
 
 export const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
@@ -82,4 +83,13 @@ export function setWorld(link, frame) {
       Y.clone().applyQuaternion(b.quaternion));
     half.quaternion.identity().slerp(swing, .5).multiply(link.halfRest);
   }
+}
+
+// Turn an upper arm like setWorld, on the collarbone and blade that belong to
+// it. The pose before then leaves no trace in the shoulder.
+export function carryArm(skeleton, side, link, frame) {
+  const girdle = shoulderGirdle(skeleton), s = side[0];
+  link.b.parent.parent.parent.updateWorldMatrix(true, false);
+  girdle.pose(s, girdle.read(s, frame.clone().multiply(link.q)), girdle.controls[s]);
+  girdle.drive(s);
 }
