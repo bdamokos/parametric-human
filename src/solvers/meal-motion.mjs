@@ -12,12 +12,20 @@ export function mealBearings(style, side, tripod) {
   // The pinning fork must stay aligned with the knife at the plate.
   // A hand near its flexion limit can turn it a little farther on the lift.
   const pin = style === 'cutting';
-  const atDish = pin ? [0] : [0, .38, .76];
+  if (pin) {
+    // Keep the purchase from the cut. Lift with the forearm and let
+    // the thumb come round as the fork approaches from the side.
+    for (const yaw of [.22, .45, .68])
+      for (const roll of [-.85, -.45, 0, .45, .85])
+        choices.push({ dish: 0, lips: sign * yaw, roll: sign * roll });
+    return choices;
+  }
+  const atDish = [0, .38, .76];
   // With the shaft on three pads the handle may have to point straight
   // back at the chest to avoid bending the wrist sideways.
-  if (!pin && tripod) atDish.push(1.33);
+  if (tripod) atDish.push(1.33);
   for (const dish of atDish)
-    for (const lips of (pin ? [0, .15, .29, .43] : [0, .15, .29]))
+    for (const lips of [0, .15, .29])
       choices.push({ dish: sign * dish, lips: sign * lips });
   return choices;
 }
@@ -25,7 +33,9 @@ export function mealBearings(style, side, tripod) {
 export function mealRotation(rotation, approach, bearing) {
   if (!bearing) return rotation;
   const yaw = bearing.dish + (bearing.lips - bearing.dish) * approach;
-  return new Quaternion().setFromAxisAngle(shaftAxis, yaw).multiply(rotation);
+  const q = new Quaternion().setFromAxisAngle(shaftAxis, yaw).multiply(rotation);
+  if (bearing.roll) q.multiply(new Quaternion().setFromAxisAngle(shaftAxis, bearing.roll * approach));
+  return q;
 }
 
 // Y points back along the handle from the working end. Keep the bowl
@@ -34,6 +44,14 @@ function utensil(x, y, z) {
   const shaft = new Vector3(x, y, z).normalize();
   const across = shaft.clone().cross(down).normalize();
   return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(across, shaft, across.clone().cross(shaft)));
+}
+
+// Level the handle early in the lift. Turning in the horizontal plane
+// while the handle still points up would pull the elbow above the wrist.
+function pinningFork(side, travel) {
+  const yaw = 2.34 - 2.03 * travel;
+  const pitch = .357 - .868 * (travel + .83 * travel * (1 - travel));
+  return utensil(side * Math.sin(yaw), Math.tan(pitch), Math.cos(yaw));
 }
 
 function slice(t, duration, side, x, ease) {
@@ -63,9 +81,18 @@ export function mealPath(motion, hand, ease) {
   // The last piece is loose. Take it straight to the mouth.
   const tail = cut && course ? sawing : 0;
   const duration = cycle * count - tail;
-  const start = handheld ? new Quaternion() : cut ? utensil(serving * .69, .43, -.59) : utensil(s * .75, .51, -.18);
+  const start = handheld ? new Quaternion() : cut ? pinningFork(serving, 0) : utensil(s * .75, .51, -.18);
   const end = handheld ? new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -1.02)
-    : utensil(serving * .29, cut ? -.31 : -.36, .90);
+    : utensil(serving * .29, -.36, .90);
+  // The portion stays flat against the plate until it separates. Record
+  // its transform on the embedded tines at that instant, before lifting.
+  const pierce = new Vector3(serving * .001, .0105, 0);
+  const inverse = start.clone().invert();
+  const pin = cut && course && {
+    rotation: inverse.toArray(),
+    position: new Vector3(0, .016, 0).sub(pierce).applyQuaternion(inverse).toArray(),
+  };
+  const arc = new Vector3(serving * .016, pin ? .023 : .076, pin ? -.078 : -.025);
   const checks = cut ? [0, ...[1, 3, 5, 6, 7, 9, 11].map(i => sawing * i / 12), sawing] : [0];
   if (!cut || course) checks.push(...[0, .35, .68, .94, lift, lift + bite, lift + bite + .35, lift + bite + .7].map(t => t + lead));
   const bites = cut && !course ? [] : Array.from({ length: count }, (_, i) =>
@@ -88,7 +115,7 @@ export function mealPath(motion, hand, ease) {
       const swallow = Math.sin(Math.PI * ease((cycles - .76) / .22)) ** 2;
       const seal = eaten * (1 - ease((cycles - .90) / .10));
       const glance = ease((cycles - .18) / .15) * ease((.84 - cycles) / .20);
-      const rotation = start.clone().slerp(end, travel);
+      const rotation = cut ? pinningFork(serving, travel) : start.clone().slerp(end, travel);
       if (handheld) rotation.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -.55 * s * travel));
       // Pick up with the bowl level, then roll towards the near corner
       // of the mouth instead of asking the forearm for a full half turn.
@@ -100,19 +127,20 @@ export function mealPath(motion, hand, ease) {
       const x = spoon ? 0 : serving * ((count - 1) / 2 - index) * width;
       const load = ease((t - (cut ? .02 : .12)) / .32) * (1 - ease(time / .3));
       const split = cut && !last ? ease((t - .81 * sawing) / (.19 * sawing + .31)) : 0;
-      const take = ease((time + .16) / .26);
+      const take = ease((time + .16) / (pin ? .16 : .26));
       const place = course && !spoon ? x + serving * (.012 * split * (1 - reset) - (last ? 0 : width * reset)) : 0;
       const height = handheld ? .176 : spoon ? .082 - (.04 + .036 * index / count) * load : .054 - .042 * load;
       const offset = new Vector3(course ? place : s * .035, height, spoon ? -.024 + .047 * load : 0);
-      if (course && !spoon) {
+      if (pin) {
+        offset.x += pierce.x;
+        offset.y = .054 + (pierce.y - .054) * load;
+      } else if (course && !spoon) {
         const centre = new Vector3(0, .013, 0).applyQuaternion(start);
         offset.x -= centre.x;
         offset.z -= centre.z;
       }
-      offset.multiplyScalar(1 - travel);
-      const arc = 4 * travel * (1 - travel);
-      offset.add(new Vector3(serving * .016 * arc, .076 * arc, -.025 * arc));
-      const meal = course && { index, x, step: -serving * width, shift: serving * .012 * split, take, remaining: count - index - take, swallow };
+      offset.multiplyScalar(1 - travel).addScaledVector(arc, 4 * travel * (1 - travel));
+      const meal = course && { index, x, step: -serving * width, shift: serving * .012 * split, take, remaining: count - index - take, swallow, pin };
       const face = { approach: travel, ready, openJaw, pulse, swallow, seal, glance, eaten, handheld, meal };
       if (!cut) return { ...face, rotation, offset };
       // The fork stays with the portion. Park the blade clear of the
@@ -142,6 +170,6 @@ export function meetBite(p, move, lips) {
   const point = lower.lerp(upper, .5);
   const tool = move.support ?? move;
   if (move.handheld) point.sub(new Vector3(0, .133, 0).applyQuaternion(tool.rotation));
-  point.z -= move.handheld ? .003 : .015;
+  point.z -= move.handheld ? .003 : move.meal?.pin ? .006 : .015;
   p.sub(tool.offset).lerp(point, move.approach).add(tool.offset);
 }

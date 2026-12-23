@@ -37,7 +37,7 @@ The `hand` option defaults to `right`. Use the same hand when creating the objec
 
 Leave space beside a drink for the lifting hand to rest on the table. The hand rises, closes around the vessel and returns to the same spot after setting it down.
 
-The dish starts in front of the centre of the chest. The actor leans over it to meet the food. The planner checks the handle angle at the dish and at the lips, keeping the utensil as close to a frontal approach as the wrist allows. To place the dish on your own table, set `position` to its centre at tabletop height.
+The dish starts in front of the centre of the chest. The actor leans over it to meet the food. The planner checks the handle angle at the dish, through the lift and at the lips. To place the dish on your own table, set `position` to its centre at tabletop height.
 
 ## Choose an action
 
@@ -49,7 +49,9 @@ The dish starts in front of the centre of the chest. The actor leans over it to 
 | `snack` | Bring a small roll to the mouth. The hand keeps the remaining portion. |
 | `cut` | Pin the food, cut off a piece, then lift it with the same fork. Eat the last piece without cutting again. |
 
-A tool or snack begins in the hand. In a cut, `frame.moving` drives the knife and `frame.fixed` drives the fork. The `cutting` grip extends the forefinger along the tool. A `scoop` grip supports the utensil between the thumb and first two fingers. The flatware is described by cross sections along the handle and working end. Pass `segments` to `createObjectProp` to change the number of vertices around each section.
+A tool or snack begins in the hand. In a cut, `frame.moving` drives the knife and `frame.fixed` drives the fork. The actor keeps a [Continental grip](https://www.candacesmithetiquette.com/continental-dining.html) throughout the bite. The index finger presses along the back of the fork, the middle and ring fingers curl around the handle, and the tines curve down into the food. The fork lifts the piece from where it was pierced and approaches the mouth from the side.
+
+A `scoop` grip supports a single utensil between the thumb and first two fingers. The flatware is described by cross sections along the handle and working end. Pass `segments` to `createObjectProp` to change the number of vertices around each section.
 
 ## Replay a meal
 

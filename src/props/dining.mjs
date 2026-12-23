@@ -46,8 +46,12 @@ function cutlery(name) {
     handles.push({ part: 'shaft', style: knife ? 'cutting' : 'scoop' });
   }
   if (knife) {
-    const fork = cutlery('fork');
-    for (const p of fork.parts) if (!p.morsel) parts.push({ ...p, fixed: true, id: 'pin_' + p.id });
+    // The index finger presses the back of the fork. Turn the curved
+    // tines down without turning the hand over into a scooping grip.
+    for (const p of flatware('fork')) {
+      const [x, y, z] = p.center;
+      parts.push({ ...p, fixed: true, id: 'pin_' + p.id, center: [-x, y, -z], yaw: Math.PI });
+    }
     handles.push({ part: 'pin_shaft', style: 'cutting' });
   }
   const bowl = name === 'spoon';

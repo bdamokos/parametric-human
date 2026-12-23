@@ -39,6 +39,25 @@ test('a meal empties its dish and a backwards seek restores the cut and soup lev
     if (name === 'cut') {
       const cut = sample(object.motion.seconds + .34);
       assert.ok(cut.bite && cut.x > full.x && cut.remaining === full.remaining);
+      // The points curve down into the portion, clear of the plate.
+      const tine = prop.fixed.getObjectByName('pin_tine1');
+      const vertices = tine.geometry.attributes.position;
+      tine.updateMatrix();
+      const tip = new Vector3().fromBufferAttribute(vertices, 0).applyMatrix4(tine.matrix);
+      const height = prop.fixed.localToWorld(tip).y;
+      assert.ok(height < prop.fixed.position.y, 'tines curl away from the food');
+      assert.ok(height > .007, 'fork pierces the plate');
+      // Cutting leaves the grill marks flat. From the moment the fork
+      // rises they keep the same orientation relative to its handle.
+      const relative = () => prop.fixed.quaternion.clone().invert().multiply(bite.quaternion);
+      const pierced = relative();
+      const centre = prop.fixed.worldToLocal(bite.getWorldPosition(new Vector3()));
+      sample(object.motion.seconds + .55);
+      assert.ok(bite.quaternion.angleTo(new Quaternion()) < .01, 'portion turns on the plate');
+      sample(first);
+      assert.ok(relative().angleTo(pierced) < .01, 'portion turns on the tines');
+      assert.ok(prop.fixed.localToWorld(centre).distanceTo(bite.getWorldPosition(new Vector3())) < .001,
+        'portion slides on the tines');
     }
     assert.ok(sample(first).bite);
     assert.deepEqual(sample(second), next);
@@ -78,7 +97,8 @@ if (folder) for (const { name, family, hand, mode } of cases) {
           for (const [d, gap] of Object.entries(digits))
             assert.ok(gap > -.001, `${side} ${d} in ${id} by ${-gap} at ${time}`);
         }
-        if (!open) for (const d of ['thumb', 'index'])
+        const carrying = part === 'pin_shaft' ? ['thumb', 'index', 'middle', 'ring'] : ['thumb', 'index'];
+        if (!open) for (const d of carrying)
           assert.ok(Math.abs(gaps[part][d]) < .001, `${side} ${d} off ${part}`);
       }
       return frame;
@@ -100,6 +120,12 @@ if (folder) for (const { name, family, hand, mode } of cases) {
       assert.ok(chewing.eaten === 1 && human.mouth.jaw !== 0);
       const raised = sample(arrival + .03);
       assert.ok(piece.visible && human.mouth.opening > 8);
+      if (name === 'cut') {
+        const side = hand === 'left' ? 'right' : 'left';
+        const { position, elbow, quaternion } = raised.arms[side];
+        const palm = handSkin(human.skeleton, side).model.palm.along.clone().applyQuaternion(quaternion);
+        assert.ok(position.clone().sub(elbow).angleTo(palm) < Math.PI / 3, 'wrist folded back at the mouth');
+      }
       // The centre of a roll is well outside the mouth. The bite itself
       // should be between the lips before it disappears.
       const { upper, lower } = lipReader(human)();

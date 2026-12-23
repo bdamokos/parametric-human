@@ -78,7 +78,10 @@ function choosePurchase(human, fits, checkpoints, prepare) {
           quaternion: q.clone().multiply(option.turn), elbowPole };
         const arm = solveHandChain(human.skeleton, side, target, { spine: false });
         option.residual = Math.max(option.residual, arm.positionError + .16 * arm.orientationError);
-        const cost = elbowPole ? comfort(arm) : arm.wristFlex ** 2 + 5 * arm.wristDeviation ** 2 + .4 * arm.pronation ** 2;
+        let cost = elbowPole ? comfort(arm) : arm.wristFlex ** 2 + 5 * arm.wristDeviation ** 2 + .4 * arm.pronation ** 2;
+        // The pinning grip cannot turn in the hand. Favour a side
+        // approach when coming straight in would fold the wrist back.
+        if (spec.serving && spec.style === 'cutting') cost += 5 * (arm.wristFlex ** 2 + arm.wristDeviation ** 2);
         option.cost = Math.max(option.cost, cost);
         if (elbowPole && (move.approach === 1 || move.stream > 0 || Math.abs(q.z) > .4))
           option.work = Math.max(option.work, cost);
@@ -87,7 +90,7 @@ function choosePurchase(human, fits, checkpoints, prepare) {
   }
   for (const [i, fit] of fits.entries()) {
     const score = v => v.cost + 2 * v.work + (fit.spec.liftToFace || fit.spec.pour ? .16 : 1.6) * v.a ** 2
-      + 14 * (v.bearing?.lips ?? 0) ** 2 + 10000 * v.residual;
+      + (fit.spec.style === 'cutting' ? 1 : 14) * (v.bearing?.lips ?? 0) ** 2 + 10000 * v.residual;
     const best = candidates[i].filter(v => v.residual <= .001).sort((a, b) => score(a) - score(b))[0];
     if (!best) throw RangeError('No reachable grip for ' + fit.side + ' hand on ' + fit.spec.part.id);
     // The fingers stay on the post. Rotate the whole vessel about its

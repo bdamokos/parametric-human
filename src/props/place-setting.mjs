@@ -74,7 +74,7 @@ export function placeSetting(course, bite, segments) {
     table,
     apply({ meal, eaten }) {
       table.position.fromArray(meal.table);
-      const { x, shift, take, remaining, step } = meal;
+      const { x, shift, take, remaining, step, pin } = meal;
       if (bowl) {
         const height = .007 + .040 * remaining / servings;
         const radius = height < .027 ? .055 + (height - .007) * 1.35 : .082 + (height - .027) * .5;
@@ -90,10 +90,16 @@ export function placeSetting(course, bite, segments) {
       }
       // A slice rotates with the tines after it comes free. A spoonful
       // emerges from below the surface and falls away as the lips close.
-      point.copy(anchor).applyQuaternion(holder.quaternion).add(holder.position).sub(table.position);
+      if (pin) {
+        point.fromArray(pin.position);
+        pose.fromArray(pin.rotation).premultiply(holder.quaternion);
+      } else {
+        point.copy(anchor);
+        pose.copy(holder.quaternion);
+        if (!bowl) pose.multiply(flat);
+      }
+      point.applyQuaternion(holder.quaternion).add(holder.position).sub(table.position);
       lifted.position.set(x + shift, .016, 0).lerp(point, take);
-      pose.copy(holder.quaternion);
-      if (!bowl) pose.multiply(flat);
       lifted.quaternion.identity().slerp(pose, take);
       const amount = (bowl ? take : 1) * (1 - eaten);
       lifted.visible = amount > 0;
