@@ -100,13 +100,22 @@ export function planQueue(plan) {
     };
     // Whoever stands right before this one, with everybody at their side.
     const company = mate ? mate.company : near.filter(track => { for (let t = track; t; t = t.mate) if (t === ahead) return true; return false; });
-    const stays = ({ moves }) => moves.at(-1).leaves ? moves.at(-1).start : Infinity;
+    // Whether somebody comes too close to one who stands from tick `a` to `b`.
+    // Others may still come round a corner. Those who leave are left out after
+    // `soon`, when this one has moved up as well.
+    const crowded = (still, others, air, a, b, soon = a, known = new Map()) => {
+      for (let k = a; k <= b; k++) {
+        const key = 2 * k + (k <= soon);
+        if (!known.has(key)) known.set(key, closest(still, others.filter(({ moves }) => k <= soon || !moves.at(-1).leaves || moves.at(-1).start > k * TICK), k, k).gap < air);
+        if (known.get(key)) return true;
+      }
+      return false;
+    };
     // Whether there is room to stand from the second `from` on, also for those
     // ahead to walk away.
     const roomy = (spot, from, who = person) => {
-      const trial = createTrack(who, spot), soon = Math.ceil(from / TICK), later = soon + 120, until = others => Math.min(later, ...others.map(track => stays(track) / TICK));
-      return closest(trial, company, soon, soon).gap >= CLEAR + room / 3 && closest(trial, company, soon, until(company)).gap >= AIR && closest(trial, near, later, later).gap >= AIR
-        && !(mate && closest(trial, [mate], soon, until([mate])).gap < BRUSH);
+      const still = createTrack(who, spot), a = Math.ceil(from / TICK), b = a + 300;
+      return !crowded(still, company, CLEAR + room / 3, a, a) && !crowded(still, near, AIR, a, b) && !(mate && crowded(still, [mate], BRUSH, a, b));
     };
     // Whoever stands next to this one needs room as well.
     const both = (s, from) => roomy(place(s), from) && (!pair || roomy(place(s, 0, 0, towards * (halfWidth(person.outline) + halfWidth(people[i + 1].outline) + AIR + .01)), from, people[i + 1]));
@@ -121,23 +130,12 @@ export function planQueue(plan) {
     // Walk as soon as nobody is in the way, from `earliest` on.
     const go = (move, earliest, options, soon = duration) => {
       const { plan } = planOnward(track, 0, options);
-      const { targetPos, targetYaw } = plan, still = createTrack(person, { ...targetPos, yaw: targetYaw }), clashes = new Map();
-      // Whoever stands there from tick `a` to `b` with somebody too close.
-      const taken = (others, air, a, b) => {
-        for (let k = a; k <= b && others.length; k++) {
-          const key = k * 3 + (others === near ? 0 : others === company ? 1 : 2);
-          if (!clashes.has(key)) clashes.set(key, closest(still, others, k, k).gap < air);
-          if (clashes.get(key)) return true;
-        }
-        return false;
-      };
-      const mates = mate ? [mate] : [];
+      const { targetPos, targetYaw } = plan, still = createTrack(person, { ...targetPos, yaw: targetYaw }), mates = mate ? [mate] : [], known = [new Map(), new Map()];
       for (let start = Math.max(earliest, free); start < duration; start += TICK) {
         const walk = { start, plan }, end = start + plan.duration, from = Math.ceil(start / TICK), there = Math.ceil(end / TICK) + 1;
-        const until = others => Math.ceil(Math.min(end + 20, ...others.map(stays)) / TICK);
-        // Those right ahead may still come round a corner while this one stands,
-        // and those who belong together may brush each other's sleeves.
-        if (!move.leaves && (taken(near, AIR, there, Math.ceil(Math.min(soon, end + 20) / TICK)) || taken(company, AIR, there, until(company)) || taken(mates, BRUSH, there, until(mates)))) continue;
+        // Those who belong together may brush each other's sleeves.
+        const last = Math.ceil((end + 20) / TICK), next = Math.min(last, Math.ceil(soon / TICK));
+        if (!move.leaves && (crowded(still, near, AIR, there, last, next, known[0]) || crowded(still, mates, BRUSH, there, last, there, known[1]))) continue;
         const trial = { ...track, walks: [...track.walks, walk], placed: new Map() };
         if (closest(trial, near, from, there).gap < AIR || mate && closest(trial, mates, from, there).gap < BRUSH) continue;
         append(track, walk);

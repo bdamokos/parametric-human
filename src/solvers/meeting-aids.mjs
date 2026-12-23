@@ -5,7 +5,7 @@ import { readAid } from '../shared/aids.mjs';
 import { fitAid } from './aid-fit.mjs';
 import { bendTrunk, holdAlong } from './aided.mjs';
 import { clamp, degree } from './footstep-plan.mjs';
-import { solveHandChain, solveTwoHandTargets } from './hand-ik.mjs';
+import { solveFingerGrasp, solveHandChain, solveTwoHandTargets } from './hand-ik.mjs';
 import { rigFor } from './locomotion-rig.mjs';
 import { outlineGap, placeBars, pushedThing, riderOutline, withThings } from './outline.mjs';
 import { leanOver, READY, rimReach, rimTargets } from './propel.mjs';
@@ -117,7 +117,18 @@ function glidesOf(track, people, { from, until }) {
 
 // Between two targets for a hand, over the wheel and the armrest.
 const reachOver = (a, b, w) => ({ position: a.position.clone().lerp(b.position, w).add(new Vector3(0, .1 * Math.sin(Math.PI * w) ** 2, 0)), palmNormal: a.palmNormal.clone().lerp(b.palmNormal, w).normalize(),
-  fingerDir: a.fingerDir.clone().lerp(b.fingerDir, w).normalize(), elbowPole: a.elbowPole.clone().lerp(b.elbowPole, w), grasp: w < .5 ? a.grasp : b.grasp });
+  fingerDir: a.fingerDir.clone().lerp(b.fingerDir, w).normalize(), elbowPole: a.elbowPole.clone().lerp(b.elbowPole, w), grasp: b.grasp });
+
+// Fingers on their way from one grasp to another.
+function loosen(human, side, from, to, w) {
+  const fingers = [];
+  human.bones['hand_' + side[0]].traverse(bone => { if (bone.isBone) fingers.push(bone); });
+  solveFingerGrasp(human.skeleton, side, from);
+  const held = fingers.map(bone => bone.quaternion.clone());
+  solveFingerGrasp(human.skeleton, side, to);
+  fingers.forEach((bone, i) => bone.quaternion.slerp(held[i], 1 - w));
+  fingers[0].updateWorldMatrix(false, true);
+}
 
 /**
  * Draw `human` as somebody who sits in what the person of `track` rides or
@@ -144,10 +155,12 @@ export function createRiderActor(human, track, { seed = track.person.seed ?? 0, 
   return Object.assign(t => {
     const thing = thingAt(track, t), { busy, push } = strokes.effort(t), u = clamp(t - way.from, 0, way.duration);
     const lean = busy * (READY - reach.rest) / degree + 5 * push, yaw = clamp((way.yaw(u + .55) - way.yaw(u)) / degree, -55, 55), pose = leanOver(fit, lean, yaw), state = strokes.sample(t), away = strokes.lap(t);
+    let rims;
     carryRider(human, fit, life ? life.sample(t, { pose, stance: false }).pose : pose, thing, posed => {
-      const rims = rimTargets(aid, arms, state)(posed);
+      rims = rimTargets(aid, arms, state)(posed);
       return away ? Object.fromEntries(Object.entries(rims).map(([side, rim]) => [side, reachOver(rim, fit.rests[side].lap, away)])) : rims;
     });
+    if (away > 0 && away < 1) for (const side of ['left', 'right']) loosen(human, side, rims[side].grasp, fit.rests[side].lap.grasp, away);
     return { thing };
   }, { beats: strokes.beats });
 }
