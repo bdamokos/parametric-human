@@ -152,6 +152,7 @@ export function createGarmentMotion(figure) {
   let pieces = [], stitches = new Map(), panelCount = 0;
   const active = [], still = state.layers, layers = still.again();
   let button, progress = 0, moved = false;
+  const quiet = work => (...values) => state ? state.quietly(() => work(...values)) : work(...values);
 
   function restore() {
     if (!moved) return false;
@@ -230,5 +231,5 @@ export function createGarmentMotion(figure) {
     return step(0);
   }
   state.owner = { restore, redraw: () => step(0), dispose };
-  return { step, settle, unbutton: t => dressing(t, false), fasten: t => dressing(t, true), reset, dispose };
+  return { step: quiet(step), settle: quiet(settle), unbutton: quiet(t => dressing(t, false)), fasten: quiet(t => dressing(t, true)), reset: quiet(reset), dispose: quiet(dispose) };
 }

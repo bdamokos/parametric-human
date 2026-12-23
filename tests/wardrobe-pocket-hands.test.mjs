@@ -11,7 +11,7 @@ import { release } from './support/release.mjs';
 const folder = process.env.HUMAN_BASES;
 const base = family => loadHuman(join(folder, family + '_base.glb'));
 const dress = async (family, ...wardrobe) => {
-  const figure = assembleHuman(await base(family), { family, quality: 'standard', wardrobe: [...wardrobe, 'court_sneaker'] });
+  const figure = assembleHuman(await base(family), { family, level: 'live', wardrobe: [...wardrobe, 'court_sneaker'] });
   release(figure);
   return figure;
 };

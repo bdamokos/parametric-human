@@ -16,11 +16,11 @@ const skin = meshes => meshes.find(mesh => mesh.material.name === contract.asset
 // seen by clothes fitted later, even while both figures are on screen.
 test('only the dressed copy of the foot follows the pitch of the pump', () => {
   const source = syntheticHuman();
-  const bare = assembleHuman(source, { quality: 'low' });
+  const bare = assembleHuman(source, { level: 'crowd' });
   release(bare);
   const shared = bare.lod.map(meshes => skin(meshes).geometry);
   const original = shared.map(g => [g.attributes.position.array.slice(), g.attributes.normal.array.slice()]);
-  const shod = assembleHuman(source, { quality: 'low', wardrobe: ['evening_pump'] });
+  const shod = assembleHuman(source, { level: 'crowd', wardrobe: ['evening_pump'] });
   release(shod);
   for (const [level, meshes] of shod.lod.entries()) {
     const body = skin(meshes), { position } = body.geometry.attributes;
@@ -71,7 +71,7 @@ for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   test(file + ' evening pumps support heel and forefoot and expose the instep', async () => {
     const figure = assembleHuman(await loadHuman(join(folder, file)), {
-      wardrobe: ['evening_pump'], quality: 'standard', build: 'athletic', pose: { surfaceY: 0 },
+      wardrobe: ['evening_pump'], level: 'live', build: 'athletic', pose: { surfaceY: 0 },
     });
     release(figure);
     const shoe = figure.lod[0].find(mesh => mesh.material.name === 'Garment_feet');

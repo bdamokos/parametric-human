@@ -46,14 +46,15 @@ const ink = '#1d2636', sneakers = { id: 'shoes', color: '#eae2d0', trim: ink };
 export const outfits = {
   tee: [{ id: 'basic_top', color: '#d9d3c6' }, { id: 'basic_shorts', color: ink }, sneakers],
   long: [{ id: 'long_sleeve', color: '#3b3d42', trim: '#26282c' }, { id: 'trousers', color: '#2b3340' }, sneakers],
+  shirt: [{ id: 'western_shirt', color: '#8fa3b8' }, { id: 'jeans' }, sneakers],
   jacket: [{ id: 'jacket', color: '#565a44', trim: '#2e3026' }, { id: 'trousers', color: '#2b3340' }, sneakers],
 };
 const skins = ['#d7aa83', '#c28e72', '#8a5a3f', '#e3c0a0', '#a9744f', '#5e3d2c'];
 let sitter = 0;
 
 function capture(name, family, recipe, { pose = 'standing', at = 'eyes', offset = [0, 0, 0], plugins, ...camera }) {
-  const h = assembleHuman(family, { quality: 'studio', irisHex: '#70958a', ...recipe, pose: poses[pose] ?? pose }, { plugins });
-  h.setLOD(camera.lod ?? h.detail.lod);
+  const h = assembleHuman(family, { level: 'preview', irisHex: '#70958a', ...recipe, pose: poses[pose] ?? pose }, { plugins });
+  if (camera.lod !== undefined) h.setLOD(camera.lod);
   h.refinePaused();
   h.root.updateMatrixWorld(true);
   const world = bone => h.bones[bone].getWorldPosition(new Vector3());
@@ -81,7 +82,7 @@ function capture(name, family, recipe, { pose = 'standing', at = 'eyes', offset 
     }
     meshes.push(surface);
   });
-  const frame = { centre: anchor.add(new Vector3(...offset)).toArray(), meshes, quality: h.quality, az: 0, el: 3,
+  const frame = { centre: anchor.add(new Vector3(...offset)).toArray(), meshes, az: 0, el: 3,
     height: .5, width: 640, pixels: 720, ...camera };
   writeFileSync(join(out, name + '.json'), JSON.stringify(frame));
   h.dispose();

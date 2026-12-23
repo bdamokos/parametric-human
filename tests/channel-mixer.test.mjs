@@ -382,7 +382,7 @@ const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(f => f.endsWith('_base.glb')) : [];
 for (const file of files) for (const wardrobe of [['basic_top', 'basic_shorts'], ['jacket', 'trousers']]) {
   test(file + ' in ' + wardrobe + ' hands its gaze and arms over smoothly', async t => {
-    const human = assembleHuman(await loadHuman(join(folder, file)), { quality: 'standard', wardrobe });
+    const human = assembleHuman(await loadHuman(join(folder, file)), { level: 'live', wardrobe });
     t.after(() => human.dispose());
     followsTheFigure(human, file);
     ridesAlong(human, file);

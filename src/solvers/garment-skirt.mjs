@@ -2,6 +2,7 @@
 // a whole and constrain a coarse grid on the posed fabric against the legs.
 // Interpolate displacements, so pleats and turned edges keep their depth.
 import { MathUtils, Matrix3, Matrix4, Vector3 } from 'three';
+import { lapOnset } from '../shared/seated.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const { abs, sin, cos, sqrt, min, max, PI } = Math;
@@ -177,7 +178,7 @@ function leg(figure, side, fit) {
   // Skinning can carry the bridge right through the opposite shin during
   // a turn. Find the capsule's support plane from a point outside the
   // pattern, then measure the actual stitch against that same plane.
-  function project(p, delta, start, axis, upper, margin, give, guide, lap) {
+  function project(p, delta, start, axis, upper, margin, give, guide, laid) {
     normal.subVectors(p, start).add(guide);
     const along = normal.dot(axis), length2 = axis.lengthSq();
     const t = clamp(along / length2, 0, 1);
@@ -185,7 +186,7 @@ function leg(figure, side, fit) {
     const distance = normal.length();
     normal.divideScalar(max(1e-6, distance));
     const gap = distance - normal.dot(guide), travel = normal.dot(delta);
-    const cushion = .025 * (1 - lap) + 1e-6;
+    const cushion = .025 * (1 - laid) + 1e-6;
     if (gap + travel >= .15 + margin + cushion) return;
     const end = clamp((along - guide.dot(axis) + delta.dot(axis)) / length2, 0, 1);
     // Both capsules share the knee cap. The quads sit ahead of the
@@ -196,7 +197,7 @@ function leg(figure, side, fit) {
     const shift = upper ? .021 * belly / fit.thigh : (-.026 * belly + .015 * taper) / fit.shin;
     let support = r + margin + shift * (normal.y * axis.z - normal.z * axis.y);
     // Cloth at rest over a lap already lies where it should.
-    support = lerp(support, min(support, gap), lap);
+    support = lerp(support, min(support, gap), laid);
     // Ease into contact with a quadratic ramp tangent to the hard stop.
     // Limit separation at rest, where the fitted pattern is more precise.
     const error = support - gap - travel;
@@ -214,9 +215,9 @@ function leg(figure, side, fit) {
       thigh.subVectors(knee, hip);
       shin.subVectors(ankle, knee);
     },
-    collide(p, delta, margin, give, guide, lap) {
-      project(p, delta, hip, thigh, true, margin, give, guide, lap);
-      project(p, delta, knee, shin, false, margin, give, guide, lap);
+    collide(p, delta, margin, give, guide, laid) {
+      project(p, delta, hip, thigh, true, margin, give, guide, laid);
+      project(p, delta, knee, shin, false, margin, give, guide, laid);
     },
   };
 }
@@ -279,13 +280,15 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
     // Seated fabric rests on the lap. Keep motion below the knees and
     // fade out the release from separate legs as both thighs lift.
     const lap = smoothstep(min(left.thigh.z, right.thigh.z) / thigh, .45, .94);
+    // Over a leg that rises by itself, too, the cloth lies as it was solved.
+    const laid = max(...[left, right].map(leg => smoothstep(MathUtils.radToDeg(Math.atan2(leg.thigh.z, -leg.thigh.y)), ...lapOnset)));
     // Combine knee and ankle separation continuously. The feet can pass
     // each other while one is lifted and the knees are still apart.
     const split2 = frame.stride ** 2 + (left.ankle.z - right.ankle.z) ** 2 + (left.ankle.y - right.ankle.y) ** 2;
-    const walking = split2 / (.11 ** 2 + split2) * (1 - lap);
+    const walking = split2 / (.11 ** 2 + split2) * (1 - laid);
     const strideLength = Math.sqrt(split2);
-    const drape = flared ? smoothstep(strideLength, .02, .54) * (1 - lap) : 0;
-    const bridge = (.38 + .38 * freedom) * walking;
+    const drape = flared ? smoothstep(strideLength, .02, .54) * (1 - laid) : 0;
+    const partway = .6 * drape * (1 - smoothstep(laid, 0, .3)), bridge = (.38 + .38 * freedom) * walking;
     const lag = stride(frame, frame.stride) - frame.stride;
     const dx = lateral(frame, clamp((gravity.x - acceleration.x) * .014, -.079, .079));
     const dz = forward(frame, clamp((gravity.z - acceleration.z) * .013, -.071, .071));
@@ -341,15 +344,16 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
       const sweep = reach * walking;
       const margin = depth + .014 * smoothstep(delta.lengthSq() + (sweep * front) ** 2, 0, .025);
       const give = max(sweep, .04 * lap * release, .19 * drape * release);
-      guide.set(.5 * side, 0, front).multiplyScalar(.5 * (d - top) * (1 - lap));
+      guide.set(.5 * side, 0, front).multiplyScalar(.5 * (d - top) * (1 - laid));
       // Pick the contact normal partway to the hanging position so it
       // keeps the fabric on the original side of each moving leg.
+      // Solved cloth is on that side already.
       if (drape) {
-        p.addScaledVector(delta, .6 * drape);
-        delta.multiplyScalar(1 - .6 * drape);
+        p.addScaledVector(delta, partway);
+        delta.multiplyScalar(1 - partway);
       }
-      left.collide(p, delta, margin, give, guide, lap);
-      right.collide(p, delta, margin, give, guide, lap);
+      left.collide(p, delta, margin, give, guide, laid);
+      right.collide(p, delta, margin, give, guide, laid);
       if (!lap) for (const hand of hands) hand.collide(p, delta, side, front, depth);
       if (drape) {
         delta.add(p);

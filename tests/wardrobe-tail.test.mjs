@@ -16,7 +16,7 @@ const tail = (figure, level) => motionPanels(figure)
   .find(p => p.kind === 'tails' && figure.lod[level].includes(p.mesh)).mesh;
 
 function outfit(...wardrobe) {
-  const figure = assembleHuman(syntheticHuman(), { wardrobe, quality: 'standard' });
+  const figure = assembleHuman(syntheticHuman(), { wardrobe, level: 'live' });
   release(figure);
   return figure;
 }
@@ -113,7 +113,7 @@ test('the cardigan opens below its button band and covers the sides of the hips'
 // strip or a reversed facing would put the step on the wrong side.
 test('the blazer crosses the button line on opposite sides for the two cuts', () => {
   for (const family of ['male', 'female']) {
-    const figure = assembleHuman(syntheticHuman({ family }), { wardrobe: ['blazer'], quality: 'low' });
+    const figure = assembleHuman(syntheticHuman({ family }), { wardrobe: ['blazer'], level: 'crowd' });
     release(figure);
     const origin = figure.bones.spine_01.getWorldPosition(new Vector3());
     origin.y += .005;
@@ -202,12 +202,11 @@ for (const bottom of ['trousers', 'pleated_skirt']) {
       for (const joints of [standing, step, bending, seated]) {
         figure.setPose({ joints });
         motion.step(1 / 30);
-        // What the seat presses together under the thighs stays out of sight. A
-        // few pleats still poke at the coat beside a raised knee.
+        // What the seat presses together under the thighs stays out of sight.
         const raised = joints === bending || joints === seated;
         const lowest = raised ? figure.bones.thigh_l.getWorldPosition(new Vector3()).y - .07 : -Infinity;
         const hits = crossings(layer, [mesh]).filter(({ point }) => point.y > lowest);
-        assert.ok(hits.length <= (raised && bottom === 'pleated_skirt' ? 150 : 0), hits.length + ' layer crossings at ' + hits[0]?.point.toArray());
+        assert.ok(!hits.length, hits.length + ' layer crossings at ' + hits[0]?.point.toArray());
         if (joints === seated) checkLining(figure, mesh, figure.lod[level].filter(m => m !== mesh && m.material.name.startsWith('Garment_')));
       }
       figure.setPose({ joints: standing });

@@ -119,7 +119,8 @@ function halfPlanes(surfaces, count, { low, high, reach }) {
     for (let k = 0; k < index.length; k += 3) {
       const face = [vertices[index[k]], vertices[index[k + 1]], vertices[index[k + 2]]];
       const y = face.map(p => p.y);
-      if (max(...y) < low || min(...y) > high || min(...face.map(p => Math.hypot(p.x, p.z))) > reach) continue;
+      // A full chest reaches further forward than a shoulder may count sideways.
+      if (max(...y) < low || min(...y) > high || min(...face.map(p => Math.hypot(p.x, p.z > 0 ? .62 * p.z : p.z))) > reach) continue;
       for (let i = 0; i < count; i++) {
         const s = sin(tau * i / count), c = cos(tau * i / count), cut = [];
         const side = face.map(p => p.x * c - p.z * s);
@@ -151,6 +152,18 @@ const shelfAt = (layers, r, top) => layers.flat().reduce((y, [a, b, c, d]) => {
   const h = lerp(b, d, (r - a) / (c - a));
   return h < top ? max(y, h) : y;
 }, -Infinity);
+
+// How far to raise a ring that starts at `level(i)`, so that it goes around the
+// neck and not around the shoulders. On a short, stout neck clothes stand
+// higher up than it would sit.
+function climb(stations, level, top, room = 30) {
+  const lifts = stations.map((layers, i) => {
+    const from = level(i), heights = Array.from({ length: Math.floor((top - from) / 3) + 1 }, (_, k) => from + 3 * k);
+    const radii = heights.map(y => reachAt(layers, y) || Infinity), neck = min(...radii);
+    return 3 * max(0, radii.findIndex(r => r < neck + room));
+  });
+  return lifts.some(Boolean) ? blurRing(lifts, 4) : lifts;
+}
 
 // Move a point of a cross-section out of every layer, along the shortest way.
 function press(layers, p, gap) {
@@ -448,6 +461,7 @@ function softParts({ figure, frame, addMesh, own, socket }, id) {
             }
           }
         }
+        if (!index.length) continue;
         const geometry = own(new BufferGeometry().setIndex(index));
         for (const [key, values] of Object.entries(data)) if (values.length) geometry.setAttribute(key, new Float32BufferAttribute(values, key === 'uv' ? 2 : 3));
         geometry.setAttribute('skinIndex', new Uint16BufferAttribute(bound, 4));
@@ -574,7 +588,8 @@ function knitScarf(context) {
     return { r, rest: ground + sit * b, floor, a, b, front };
   };
   function settle(layered, plan) {
-    const seats = layered.map((layers, i) => seat(layers, i, plan));
+    const lift = climb(stations, () => plan.front, 10, plan.room);
+    const seats = layered.map((layers, i) => seat(layers, i, { ...plan, front: plan.front + lift[i] }));
     const r = blurRing(seats.map(s => s.r), 6);
     const y = blurRing(seats.map((s, i) => max(s.floor, lerp(s.rest, s.front, smoothstep(facing(i), -.1, .92)))), 8);
     const sag = drift(random, 4), full = drift(random, 5), spread = drift(random, 4);
@@ -589,7 +604,7 @@ function knitScarf(context) {
   const scale = (u, v, across) => [u * across * 2 / ribs, v / (stitches * stitch)];
   const chin = chinHeight(surfaces);
   const inner = roll(stations, 30, settle(stations, {
-    radius: layers => min(reachAt(layers, -18), reachAt(layers, -36) + 4) + 14, a: 9, b: 18.5, front: chin - 38, sit: 1.1, least: 1, tilt: 4, lean: -.1, droop: .1,
+    radius: layers => min(reachAt(layers, -18), reachAt(layers, -36) + 4) + 14, a: 9, b: 18.5, front: chin - 38, room: 34, sit: 1.1, least: 1, tilt: 4, lean: -.1, droop: .1,
   }), {
     gap: room(surfaces, count, 9), scale: (u, v) => scale(u, v, 15),
     folds: gathers(random, [[2.2, .26, .34], [3.5, .34, .3], [4.5, .2, .4]]),
@@ -600,7 +615,7 @@ function knitScarf(context) {
     return [...layers, inner.segments[i], [[r, y, r, y - 90]]];
   });
   const outer = roll(over, 38, settle(over, {
-    radius: (_, i) => inner.profiles[i].centre[0] + 16 + 5 * facing(i), a: 14.5, b: 34, front: chin - 74, sit: .5, tilt: -6, lean: -.3, droop: .3,
+    radius: (_, i) => inner.profiles[i].centre[0] + 16 + 5 * facing(i), a: 14.5, b: 34, front: chin - 74, room: 50, sit: .5, tilt: -6, lean: -.3, droop: .3,
   }), {
     gap: room(surfaces, count, 9), sag: bareSkin(surfaces) ? .3 : .6, least: i => inner.profiles[i].centre[0], scale: (u, v) => scale(u, v, 19),
     folds: gathers(random, [[1.75, .22, .3], [2.65, .38, .26], [3.75, .3, .34], [4.75, .24, .28]]),
@@ -651,7 +666,7 @@ function knitScarf(context) {
       }
     }
   }
-  const plain = !figure.detail.textures;
+  const plain = !figure.atLeast('trim', 'fitted');
   const map = plain ? null : knitTile(), twist = plain ? null : yarnTile();
   cloth.finish({
     knit: { color, kind: 'knit', roughness: .95, ...map && { map, bumpMap: map, bumpScale: .0012 } },
@@ -693,7 +708,8 @@ function neckerchief(context) {
   // Worn like a collar: high at the nape and lower over the collarbones.
   const chin = chinHeight(surfaces), random = generator(2207);
   const wander = drift(random, 4), puff = drift(random, 6), slip = drift(random, 3);
-  const level = i => lerp(chin - 32, -7, (1 - cos(tau * i / count)) / 2) + 1.8 * slip(tau * i / count);
+  const usual = i => lerp(chin - 32, -7, (1 - cos(tau * i / count)) / 2) + 1.8 * slip(tau * i / count);
+  const lift = climb(stations, usual, 20), level = i => usual(i) + lift[i];
   const radii = blurRing(stations.map((layers, i) => reachAt(layers, level(i))), 5);
   const band = roll(stations, 50, i => ({
     r: radii[i] + 6, y: level(i), a: 3.8 + 1.4 * near(i), b: lerp(16, 10, near(i)), lean: -.28,
@@ -765,7 +781,7 @@ function neckerchief(context) {
       cloth.add('hem', cord(edge, .65), anchors, k => [Math.floor(k / 7) / (rows - 1), j / across]);
     }
   }
-  const map = figure.detail.textures ? foulardTile(color, '#d8d0bd') : null;
+  const map = figure.atLeast('trim', 'fitted') ? foulardTile(color, '#d8d0bd') : null;
   cloth.finish({
     silk: { color: map ? '#ffffff' : color, kind: 'fabric', roughness: .42, ...map && { map }, bumpScale: .00004 },
     hem: { color, kind: 'fabric', roughness: .5 },
@@ -776,13 +792,21 @@ function neckerchief(context) {
 
 function belt(context) {
   const { surfaces, figure, options: { color = '#4a2c1c' } } = context, soft = softParts(context, 'belt');
+  // Trousers and skirts carry the belt. What hangs over their waistband hides it.
+  const lower = ({ material }) => material === 'Garment_bottom', under = surfaces.some(lower) ? surfaces.filter(s => s.material === skin || lower(s)) : surfaces;
+  const over = surfaces.filter(s => !under.includes(s));
   const half = 16.5, thick = 3.4, middle = -3, gap = 4.5, count = 128;
   const edges = [middle - half - 1, middle + half + 1];
   const span = PI * 160, limit = 290;
-  const girth = relief(surfaces, p => {
+  const outline = surfaces => relief(surfaces, p => {
     const r = Math.hypot(p.x, p.z);
     return r < limit && abs(p.y) < 90 ? [Math.atan2(p.x, p.z) * 160, p.y, r] : null;
-  }, [-span - 12, span + 12, -30, 24], 3, 2 * span);
+  }, [-span - 12, span + 12, -36, 30], 3, 2 * span);
+  const girth = outline(under), cloak = outline(over);
+  const hidden = p => {
+    const a = Math.atan2(p.x, p.z) * 160;
+    return [-8, 0, 8].every(up => cloak(a, p.y + up) > girth(a, p.y + up) - .5);
+  };
   // A straight wall against the body at each angle, then a taut outline.
   const walls = Array.from({ length: count }, (_, i) => {
     const a = (tau * i / count > PI ? tau * i / count - tau : tau * i / count) * 160, heights = [];
@@ -831,6 +855,10 @@ function belt(context) {
       position.setXYZ(i, ...foot.clone().addScaledVector(up, p.y).addScaledVector(out, p.z).toArray());
       normal.setXYZ(i, ...along.clone().multiplyScalar(n.x).addScaledVector(up, n.y).addScaledVector(out, n.z).normalize().toArray());
     }
+    if (over.length) {
+      const covered = Array.from({ length: position.count }, (_, i) => hidden(p.fromBufferAttribute(position, i))), index = shape.index.array;
+      shape.setIndex([...index].filter((_, k) => [0, 1, 2].some(c => !covered[index[k - k % 3 + c]])));
+    }
     soft.add(name, shape, ring, i => places[i]);
   };
 
@@ -858,7 +886,7 @@ function belt(context) {
   const taper = s => half * (s < tip - 19 ? 1 : sqrt(max(0, 1 - ((s - tip + 19) / 19) ** 2)) * .72 + .28 * max(0, 1 - (s - tip + 19) / 19));
   const loop = Array.from({ length: 169 }, (_, i) => around * i / 168);
   const tail = [...Array.from({ length: 44 }, (_, i) => -16 + i * (tip + 16 - 19) / 43), ...[.3, .55, .75, .88, .96, .995, 1].map(t => tip - 19 + 19 * t)];
-  const textured = figure.detail.textures, grain = textured ? leatherTile() : null;
+  const textured = figure.atLeast('trim', 'fitted'), grain = textured ? leatherTile() : null;
   fit('strap', strap(loop, () => half, () => 0));
   fit('strap', strap(tail, taper, rise));
 
@@ -1102,7 +1130,7 @@ export const catalog = [
   { id: 'neckerchief', label: 'Silk neckerchief', group: 'wraps', family: 'female',
     shots: [{ at: 'neck_01', offset: [0, -.02, .04], az: 22, height: .28 }, { at: 'neck_01', offset: [0, -.02, .04], az: 22, height: .3, outfit: 'jacket' }, { at: 'neck_01', offset: [0, 0, 0], az: 130, height: .26 }] },
   { id: 'belt', label: 'Leather belt', group: 'waist', family: 'male',
-    shots: [{ at: 'waist', offset: [0, 0, .09], az: 12, height: .3, outfit: 'long' }, { at: 'waist', offset: [.02, 0, .12], az: 18, height: .15, outfit: 'long' }, { at: 'waist', az: 120, height: .36, outfit: 'tee' }] },
+    shots: [{ at: 'waist', offset: [0, 0, .09], az: 12, height: .3, outfit: 'shirt' }, { at: 'waist', offset: [.02, 0, .12], az: 18, height: .15, outfit: 'shirt' }, { at: 'waist', az: 120, height: .36, outfit: 'tee' }] },
   { id: 'brooch', label: 'Oval brooch', group: 'pins', family: 'female',
     shots: [{ at: 'chest', offset: [.064, .025, .177], az: 24, height: .09, outfit: 'long' }, { at: 'chest', offset: [.064, .025, .177], az: 12, height: .052, outfit: 'long' }] },
   { id: 'lapel_pin', label: 'Enamel sprig pin', group: 'pins', family: 'male',

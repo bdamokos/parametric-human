@@ -7,7 +7,7 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createIdleLife, measureLegs } from 'parametric-human/solvers';
-import { accessorySuite, identities, poses } from './support/catalog.mjs';
+import { accessorySuite, poses, tried } from './support/catalog.mjs';
 import { crossingTest } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -68,6 +68,18 @@ function largestStep(human, frames) {
   return most;
 }
 
+test('a bag stays where it is when the level changes', () => {
+  for (const id of ['crossbody_bag', 'messenger_bag']) {
+    const human = assembleHuman(syntheticHuman(), { wardrobe: ['breton', 'maxi_skirt'], accessories: [id], pose: poses.seated });
+    const near = positions(human);
+    human.setLOD(1);
+    human.setPose(poses.seated);
+    const most = Math.max(...positions(human).map((array, i) => array.reduce((far, v, k) => Math.max(far, Math.abs(v - near[i][k])), 0)));
+    assert.ok(most < .005, id + ' moves ' + most);
+    human.dispose();
+  }
+});
+
 test('a bag makes room for an arm little by little', () => {
   for (const id of ['crossbody_bag', 'messenger_bag', 'document_bag']) {
     const human = assembleHuman(syntheticHuman(), { wardrobe: ['basic_top', 'trousers'], accessories: [id] });
@@ -83,7 +95,7 @@ const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
 for (const file of files) test(file + ' bag straps stay outside the trunk', async () => {
   const base = await loadHuman(join(folder, file));
-  for (const identity of identities.slice(0, process.env.HUMAN_SWEEP ? 6 : 3)) for (const wardrobe of [[], ['long_sleeve', 'trousers'], ['jacket', 'trousers']]) {
+  for (const identity of tried) for (const wardrobe of [[], ['long_sleeve', 'trousers'], ['jacket', 'trousers']]) {
     const human = assembleHuman(base, { wardrobe, accessories: bags, ...identity });
     const arms = human.skeleton.bones.map(bone => /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(bone.name));
     const onTrunk = ({ geometry: { attributes: { skinIndex, skinWeight } } }, ids) => ids.every(i =>

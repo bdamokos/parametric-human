@@ -378,7 +378,7 @@ export function createPocketHands(figure, options = {}) {
       return api;
     },
     // Call after every pose or step of a walk.
-    apply() {
+    apply: () => state.quietly(() => {
       restoreBones();
       figure.root.updateMatrixWorld(true);
       const used = sides.filter(side => wanted[side]?.depth > 0), bones = used.flatMap(side => [...armBones(side), ...digitBones(side)]);
@@ -394,7 +394,7 @@ export function createPocketHands(figure, options = {}) {
       written = bones.map((b, i) => [b, b.quaternion.clone(), before[i]]);
       if (active.length || state.pockets === hold) state.pocket(active.length ? hold : null);
       return api;
-    },
+    }),
     pockets: side => pocketsOf(figure).filter(p => on(p, side) && !p.level && reachable(figure, p)).map(p => p.name),
     dispose() {
       restoreBones();

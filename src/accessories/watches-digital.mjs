@@ -560,7 +560,7 @@ function folded(path, tier, { half = 9, thick = 2.2 } = {}) {
 
 // ------------------------------------------------------------------ slim watches
 
-const steel = '#b9bec4', tiers = { low: 0, standard: 1, studio: 2 };
+const steel = '#b9bec4', tiers = { simple: 0, fitted: 1, fine: 2 };
 const lens = { kind: 'lens', transparent: true, opacity: .1, depthWrite: false };
 const printed = { colors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
 const black = '#0c0d0f', pale = '#d6d9d6';
@@ -784,7 +784,7 @@ function rugged({ side, options, tier, wrist, finish }) {
 
 const worn = (id, make) => part(id, ['wrist_l', 'wrist_r'], ({ surfaces, side, options, finish, figure }) => {
   const turn = new Matrix4().makeBasis(point(0, side, 0), point(0, 0, -1), point(-side, 0, 0));
-  make({ side, options, tier: tiers[figure.quality] ?? 1, wrist: measure(surfaces, side),
+  make({ side, options, tier: tiers[figure.detail.trim] ?? 1, wrist: measure(surfaces, side),
     finish: (name, color, shapes, ...rest) => finish(name, color, shapes.map(shape => shape.applyMatrix4(turn)), ...rest) });
 }, { measure: dressedSurfaces });
 

@@ -146,7 +146,7 @@ export function finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
         // A pressed flap hangs from a narrow welt. Its outer end sits
         // slightly lower, with a small turn at each bottom corner.
         const fitted = ctx.figure.meta.family === 'female';
-        const welt = (u, d, h) => front(sign * sx * (fitted ? .064 + .092 * u : .061 + .107 * u),
+        const welt = (u, d, h) => front(sign * sx * (fitted ? .064 + .092 * u : .076 + .100 * u),
           belt - sy * ((fitted ? .009 + .019 * u : .017 + .010 * u) + d), h);
         grid(20, 3, (u, v) => welt(u, .0027 * v, .0009 + .00065 * sin(PI * v)),
           (_, v) => shade(main, v > .66 ? .46 : 1.035), { mirrored: sign < 0 });

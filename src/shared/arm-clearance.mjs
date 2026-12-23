@@ -119,9 +119,8 @@ function calibrate(skeleton, surfaces) {
       at(i, p);
       landmark(i);
     }
-    // A refined mesh lists the edges it split, each under its new midpoint.
-    const edges = userData.sourceEdges?.filter((_, k) => used[count + k])
-      ?? Array.from(index?.array ?? [], (i, k) => [i, index.array[k % 3 === 2 ? k - 2 : k + 1]]);
+    // A refined mesh keeps the triangles it was made from.
+    const { array = [] } = userData.sourceIndex ?? index ?? {}, edges = Array.from(array, (i, k) => [i, array[k % 3 === 2 ? k - 2 : k + 1]]);
     for (const [a, b] of edges) {
       const i = Math.min(a, b), end = Math.max(a, b);
       const pieces = Math.ceil(at(i, from).distanceTo(at(end, to)) / strip);

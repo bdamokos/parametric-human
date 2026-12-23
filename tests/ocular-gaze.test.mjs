@@ -398,7 +398,7 @@ for (const file of folder ? await readdir(folder) : []) {
   // pose bridge: the rendered eyes would look past the target.
   test(file + ' eyes land on a large gaze target and on every reading fixation', async () => {
     const base = await loadHuman(join(folder, file));
-    const h = assembleHuman(base, { quality: 'standard' });
+    const h = assembleHuman(base, { level: 'live' });
     h.setPose({});
     const anatomy = gazeAnatomyOf(h);
     const target = [1.1, 1.75, 1.3];
@@ -528,7 +528,7 @@ for (const file of folder ? await readdir(folder) : []) {
   // Compare predictions against independent forward kinematics in the rig.
   // Just checking gaze would miss a wrong eye origin: setPose re-aims it.
   test(file + ' inclined, side-bent and walking trunk tracks a moving world point with both eyes', async () => {
-    const h = assembleHuman(await loadHuman(join(folder, file)), { quality: 'standard' });
+    const h = assembleHuman(await loadHuman(join(folder, file)), { level: 'live' });
     h.setPose({});
     const anatomy = gazeAnatomyOf(h);
     for (const pitch of [-79, -25, 16]) {
@@ -587,7 +587,7 @@ test('a lateral walk recruits the head before a stationary target leaves eye ran
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   test(file + ' layers pursuit on a walking skeleton without resetting the stride', async () => {
-    const h = assembleHuman(await loadHuman(join(folder, file)), { quality: 'standard' });
+    const h = assembleHuman(await loadHuman(join(folder, file)), { level: 'live' });
     h.setPose({});
     const gaze = createOcularGaze({ ...quiet, figure: h, eyeDriver: createGazeDriver(h), luminance: 100 });
     const path = planFootsteps({ skeleton: h.skeleton, targetPos: new Vector3(.35, 0, 2.5) });
@@ -615,7 +615,7 @@ for (const file of folder ? await readdir(folder) : []) {
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   test(file + ' live blink carries studio lashes and waterlines with the lids', async () => {
-    const h = assembleHuman(await loadHuman(join(folder, file)), { quality: 'studio' });
+    const h = assembleHuman(await loadHuman(join(folder, file)), { level: 'preview' });
     h.setPose({});
     const gaze = createOcularGaze({ ...quiet, figure: h, eyeDriver: createGazeDriver(h), blinkThreshold: -1000, luminance: 500 });
     const read = () => ['waterline', 'lash_fibres'].map(name => close(h, name).geometry.attributes.position.array.slice());
@@ -702,7 +702,7 @@ test('root vibration passes through vestibular gain and latency', () => {
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   test(file + ' a new fixation follows the current facing after a turning walk', async () => {
-    const h = assembleHuman(await loadHuman(join(folder, file)), { quality: 'standard' });
+    const h = assembleHuman(await loadHuman(join(folder, file)), { level: 'live' });
     for (const yaw of [90, 120, 180]) {
       h.setPose({});
       const gaze = createOcularGaze({ ...quiet, figure: h, eyeDriver: createGazeDriver(h) });
@@ -808,7 +808,7 @@ for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   test(file + ' walking through a turn preserves head and eye continuity during fixation, shifts and pursuit', async () => {
     const base = await loadHuman(join(folder, file));
-    const h = assembleHuman(base, { quality: 'low' });
+    const h = assembleHuman(base, { level: 'crowd' });
     for (const hz of [60, 480]) for (const yaw of [90, 150, 180]) {
       const forward = new Vector3(-Math.sin(yaw * DEG), 0, Math.cos(yaw * DEG));
       const path = planFootsteps({ skeleton: h.skeleton, targetPos: forward.clone().multiplyScalar(3), targetYaw: yaw * DEG });

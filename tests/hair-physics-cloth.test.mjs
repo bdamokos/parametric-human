@@ -116,7 +116,7 @@ for (const file of files) {
     for (const [hair, look, pattern] of surfaces) {
       await t.test(hair + ' over ' + look, () => {
         const outfit = outfits[look] ?? { wardrobe: ['field_jacket', 'cargo_pants', 'hiking_boot'] };
-        const human = assembleHuman(base, { hair, ...outfit, quality: 'standard' });
+        const human = assembleHuman(base, { hair, ...outfit, level: 'live' });
         human.setPose({});
         const meshes = [...new Set(human.lod[0])];
         const worn = meshes.filter(m => pattern.test(m.material.name));
@@ -181,7 +181,7 @@ for (const file of files) {
     const base = await baseOf(file);
     for (const look of ['blazer', 'hoodie', 'implant']) {
       await t.test(look, () => {
-        const human = assembleHuman(base, { hair: 'long', ...outfits[look], quality: 'standard' });
+        const human = assembleHuman(base, { hair: 'long', ...outfits[look], level: 'live' });
         const physics = createHairPhysics(human);
         try {
           for (const angle of [60, 65, 70, 75]) for (const yaw of [angle, -angle]) {
@@ -200,7 +200,7 @@ for (const file of files) {
   test(file + ' long hair clears the refitted backpack while the spine moves', async t => {
     const base = await baseOf(file);
     for (const hair of ['long', 'long_straight']) {
-      const recipe = { hair, ...outfits.backpack, quality: 'standard' };
+      const recipe = { hair, ...outfits.backpack, level: 'live' };
       await t.test(hair + ' attaches clear of a backpack in a twisted seated pose', () => {
         const human = assembleHuman(base, { ...recipe, pose: backpackPose(true, 20, -10) });
         const physics = createHairPhysics(human);

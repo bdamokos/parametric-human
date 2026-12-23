@@ -6,6 +6,7 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { hairSuite, identities } from './support/catalog.mjs';
+import { cover } from './support/cover.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const ids = ['french_bob', 'wavy_bob', 'lob', 'shag', 'shoulder_layers', 'curtain_bangs'];
@@ -42,7 +43,10 @@ const folder = process.env.HUMAN_BASES;
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
   test(file + ' medium styles end between the jaw and the shoulders they were cut for', async () => {
     const base = await loadHuman(join(folder, file));
-    for (const id of ids) for (const identity of identities) {
+    // The jaw styles and the shoulder styles each have their own landmark.
+    const atJaw = id => ['french_bob', 'wavy_bob'].includes(id);
+    const figures = [true, false].flatMap(short => cover({ id: ids.filter(id => atJaw(id) === short), identity: identities }));
+    for (const { id, identity } of figures) {
       const human = assembleHuman(base, { hair: id, ...identity });
       const height = name => human.bones[name].getWorldPosition(new Vector3()).y, p = new Vector3();
       let hem = Infinity;
@@ -53,7 +57,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       }
       // The hem as a share of the way from the head joint down to the shoulder joints.
       const share = (height('head') - hem) / (height('head') - height('upperarm_l'));
-      const [least, most] = ['french_bob', 'wavy_bob'].includes(id) ? [.25, .55] : [.5, .92];
+      const [least, most] = atJaw(id) ? [.25, .55] : [.5, .92];
       assert.ok(share > least && share < most, [id, JSON.stringify(identity), 'hem at', share.toFixed(2)].join(' '));
       human.dispose();
     }

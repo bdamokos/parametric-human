@@ -316,7 +316,7 @@ for (const family of ['male', 'female']) {
   test(family + ' sleeve clearance during sitting, standing and reaching', async t => {
     const base = await loadHuman(file);
     for (const top of ['peacoat', 'puffer_jacket']) await t.test(top + ' batting and inner folds', () => {
-      const figure = assembleHuman(base, { quality: 'standard', wardrobe: [top, 'trousers'] });
+      const figure = assembleHuman(base, { level: 'live', wardrobe: [top, 'trousers'] });
       release(figure);
       const cloth = createGarmentMotion(figure);
       for (const level of [0, 1]) {
@@ -337,7 +337,7 @@ for (const family of ['male', 'female']) {
     });
     for (const top of ['oxford_shirt', 'blazer', 'cable_sweater']) await t.test(top, () => {
       const wardrobe = top === 'blazer' ? [top, 'oxford_shirt'] : [top];
-      const figure = assembleHuman(base, { quality: 'standard', wardrobe: [...wardrobe, 'trousers'] });
+      const figure = assembleHuman(base, { level: 'live', wardrobe: [...wardrobe, 'trousers'] });
       release(figure);
       const cloth = createGarmentMotion(figure), { skeleton } = figure;
       const plan = planSitToStand({ skeleton, direction: 'sit', assistance: 'unassisted', seatHeight: .455 });

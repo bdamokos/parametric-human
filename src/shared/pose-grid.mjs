@@ -1,3 +1,5 @@
+let wanted = null;
+
 // Cloth solved at fixed poses and blended between them. A shell is simulated
 // at the corners of a grid over the few angles that shape it, each corner the
 // first time a pose comes near. The corners depend on the grid alone, so the
@@ -32,8 +34,15 @@ export function poseGrid(axes, solve, { period = [], simplex = false, snap = 0 }
   }
   function corner(at) {
     const key = keyOf(at);
-    if (!corners.has(key)) for (const _ of work(key, at));
+    if (!corners.has(key)) {
+      if (wanted) return void (wanted.has(solve) ? wanted.get(solve) : wanted.set(solve, new Map()).get(solve)).set(key, work(key, Int32Array.from(at)));
+      for (const _ of work(key, at));
+    }
     return corners.get(key);
+  }
+  function show(at, weight, visit) {
+    const shape = corner(at);
+    if (shape) visit(shape, weight);
   }
   // Every corner still to solve, the nearest to a pose first, handing back
   // after each short step.
@@ -63,7 +72,7 @@ export function poseGrid(axes, solve, { period = [], simplex = false, snap = 0 }
       at.set(cell);
       for (let n = 0, held = 1; n <= axes.length; n++) {
         const rest = n < axes.length ? part[order[n]] : 0;
-        if (held > rest) visit(corner(at), held - rest);
+        if (held > rest) show(at, held - rest, visit);
         held = rest;
         if (n < axes.length) step(order[n]);
       }
@@ -77,7 +86,7 @@ export function poseGrid(axes, solve, { period = [], simplex = false, snap = 0 }
         weight *= far ? part[a] : 1 - part[a];
         if (far) step(a);
       }
-      if (weight) visit(corner(at), weight);
+      if (weight) show(at, weight, visit);
     }
   }
   return {
@@ -89,4 +98,16 @@ export function poseGrid(axes, solve, { period = [], simplex = false, snap = 0 }
     },
     get solved() { return corners.size; },
   };
+}
+
+// The shapes that come up for the first time in what `run` does, each as a
+// solver in short steps. Until then they are left out.
+export function unsolved(run) {
+  wanted = new Map();
+  try {
+    run();
+    return [...wanted.values()].flatMap(jobs => [...jobs.values()]);
+  } finally {
+    wanted = null;
+  }
 }

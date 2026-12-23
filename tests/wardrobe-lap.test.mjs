@@ -67,6 +67,25 @@ test('sitting straight down and sitting by way of other poses leave the same lap
   assert.deepEqual(copy(direct), copy(wandering));
 });
 
+// A crowd bake or a hand that feels for the clothes may read the level that is
+// not on display. It found the cloth of the standing figure there.
+test('a level that is not on display reads as it would lie on display', () => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['breton', 'a_line_skirt', 'derby'], level: 'live' });
+  const read = level => figure.lod[level].filter(m => m.material.name.startsWith('Garment_')).map(m => m.geometry.attributes.position.array.slice());
+  for (const shown of [0, 1]) {
+    figure.setLOD(1 - shown);
+    figure.setPose(sit());
+    const wanted = read(1 - shown);
+    figure.setPose({});
+    figure.setLOD(shown);
+    figure.setPose(sit());
+    const before = read(shown), hidden = read(1 - shown);
+    assert.ok(hidden.every((array, i) => array.every((v, j) => Math.abs(v - wanted[i][j]) < .002)), 'LOD' + (1 - shown) + ' lies elsewhere while hidden');
+    assert.ok(read(shown).every((array, i) => array.every((v, j) => v === before[i][j])), 'reading LOD' + (1 - shown) + ' moved LOD' + shown);
+  }
+  figure.dispose();
+});
+
 test('clothes prepared between frames fall as they do when the pose asks for them', async () => {
   const [prepared, plain] = [0, 1].map(() => {
     const figure = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] });
@@ -87,6 +106,16 @@ test('clothes prepared between frames fall as they do when the pose asks for the
   const solving = performance.now() - start - ready;
   assert.deepEqual(copy(prepared), copy(plain));
   assert.ok(ready < .5 * solving, 'still ' + ready + ' ms of ' + solving);
+  // Named poses are ready after a small part of that work.
+  const [all, named] = [frames, assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] })];
+  release(named);
+  frames = 100;
+  await prepareClothes(named, { budget: 20, wait, poses: [sit(77, 101)] });
+  assert.ok(frames - 100 < .5 * all, 'one pose takes ' + (frames - 100) + ' of ' + all + ' slices');
+  const asked = performance.now();
+  named.setPose(sit(77, 101));
+  assert.ok(performance.now() - asked < .5 * solving, 'a named pose still has folds to solve');
+  assert.deepEqual(copy(named), copy(plain));
   const stopped = new AbortController();
   stopped.abort();
   assert.equal(await prepareClothes(plain, { signal: stopped.signal, wait }), false);
@@ -146,7 +175,7 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
   });
 
   // What the wearer sits on is pressed flat out of sight. All the rest of a
-  // skirt lies beneath the coat, short of a few stitches in a pleat.
+  // skirt lies beneath the coat.
   test(file + ' a coat lies over a skirt on the lap', () => {
     for (const [coat, skirt] of [['blazer', 'a_line_skirt'], ['peacoat', 'pencil_skirt'], ['peacoat', 'pleated_skirt']]) {
       const figure = wear('athletic', coat, skirt);
@@ -155,9 +184,29 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
         figure.setPose(pose);
         const under = joint(figure, 'thigh_l').y - .07;
         const through = crossings(slot(figure, level, 'Garment_bottom'), slot(figure, level, 'Garment_outerwear')).filter(({ point }) => point.y > under);
-        assert.ok(through.length <= (skirt === 'pleated_skirt' ? 150 : 0), `${skirt} through ${coat} level ${level}: ${through.length} at ${through[0]?.point.toArray()}`);
+        assert.ok(!through.length, `${skirt} through ${coat} level ${level}: ${through.length} at ${through[0]?.point.toArray()}`);
       }
       figure.setLOD(0);
+    }
+  });
+
+  // A skirt goes round both legs. Solved for each leg on its own, the cloth over
+  // a raised knee was torn open by it, or slid off behind it.
+  test(file + ' one raised knee stays under the skirt', () => {
+    for (const [skirt, top] of [['pleated_skirt', 'cable_sweater'], ['pencil_skirt', 'henley']]) {
+      const figure = assembleHuman(base, { wardrobe: [skirt, top] });
+      release(figure);
+      for (const [level, side, raise, flex] of [[0, 'l', 75, 90], [0, 'l', 90, 90], [1, 'r', 105, 100]]) {
+        figure.setLOD(level);
+        figure.setPose({ joints: { ['hip_' + side]: { raise, abduct: 3 }, ['knee_' + side]: { flex } } });
+        const cloth = slot(figure, level, 'Garment_bottom'), bare = showing(figure, level, cloth), at = joint(figure, 'calf_' + side), faces = [];
+        assert.ok(bare.length <= 2, `${skirt} shows ${bare.length} stitches of skin with ${side} at ${raise}`);
+        for (const mesh of cloth) eachFace(mesh, face => { faces.push(face.map(p => p.clone())); });
+        for (const way of [[0, 1, 0], [0, 1, 1], [0, 0, 1]]) {
+          const ray = new Ray(at, new Vector3(...way).normalize()), far = Math.min(...faces.map(face => ray.intersectTriangle(...face, false, new Vector3())?.distanceTo(at) ?? Infinity));
+          assert.ok(far < .16, `${skirt} is ${far} from the knee along ${way} with ${side} at ${raise}`);
+        }
+      }
     }
   });
 

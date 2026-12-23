@@ -98,7 +98,7 @@ for (const [id, gap, ...pockets] of [
   ['field_jacket', .009, [.080, .316, .088, .115], [.092, -.034, .110, .137]],
 ]) {
   test(id + ' admits a bead through the mouth and closes both sides and the foot', () => {
-    const figure = assembleHuman(syntheticHuman(), { wardrobe: [id], quality: 'standard' });
+    const figure = assembleHuman(syntheticHuman(), { wardrobe: [id], level: 'live' });
     release(figure);
     for (const [level, meshes] of figure.lod.entries()) {
       figure.setLOD(level);
