@@ -3,7 +3,7 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Vector3 } from 'three';
-import { assembleHuman, contract, createHelperDriver } from 'parametric-human';
+import { assembleHuman, contract, createHelperDriver, fittedPositions } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion, createIdleLife, evaluateLocomotionPose, evaluateSitToStandPose, planFootsteps, planSitToStand,
   solveArmClearance } from 'parametric-human/solvers';
@@ -15,7 +15,8 @@ const down = new Vector3(0, -1, 0);
 const opening = ({ bones }, s) => at(bones['lowerarm_' + s]).sub(at(bones['upperarm_' + s])).angleTo(down);
 
 // Check the actual posed triangles including coat tails, cuffs and fingers.
-// Exclude the continuous transition between the armhole and the chest.
+// Exclude the armpit, where arm and chest rest against each other: the
+// continuous transition and the first part of the arm below the shoulder.
 function surfaces(human, level = 0) {
   const shells = human.lod[level].filter(m => m.skeleton === human.skeleton &&
     (m.material.name === 'Human_skin' || m.material.name.startsWith('Garment_')));
@@ -24,7 +25,9 @@ function surfaces(human, level = 0) {
     human.bones['upperarm_' + s].traverse(b => arms.add(b));
     arms.add(human.bones['upperarm_half_' + s]);
   }
-  const weights = new Map();
+  const { bones, boneInverses } = human.skeleton, origin = name => new Vector3().setFromMatrixPosition(boneInverses[bones.indexOf(human.bones[name])].clone().invert());
+  const shoulder = origin('upperarm_l'), length = shoulder.distanceTo(origin('lowerarm_l')), p = new Vector3();
+  const weights = new Map(), free = new Map();
   for (const mesh of shells) {
     const { skinIndex, skinWeight } = mesh.geometry.attributes;
     weights.set(mesh, Array.from({ length: skinIndex.count }, (_, i) => {
@@ -35,9 +38,15 @@ function surfaces(human, level = 0) {
       }
       return w;
     }));
+    const rest = fittedPositions(mesh);
+    free.set(mesh, Array.from({ length: skinIndex.count }, (_, i) => {
+      p.fromArray(rest, 3 * i);
+      p.x = Math.abs(p.x);
+      return p.distanceTo(shoulder) > .6 * length;
+    }));
   }
   return () => firstCrossing(shells, shells, {
-    includeA: (m, ids) => ids.every(i => weights.get(m)[i] > .8),
+    includeA: (m, ids) => ids.every(i => weights.get(m)[i] > .8 && free.get(m)[i]),
     includeB: (m, ids) => ids.every(i => weights.get(m)[i] < .2),
   });
 }
@@ -147,6 +156,16 @@ function checkPoses(name, base) {
       last = left;
     }
   });
+  test(name + ' rests its arms on a hoodie instead of holding them away', () => {
+    const [bare, dressed] = [[], ['hoodie', 'trousers']].map(wardrobe => {
+      const h = assembleHuman(base, { wardrobe });
+      h.setPose({});
+      const out = ['l', 'r'].map(s => Math.abs(at(h.bones['hand_' + s]).x));
+      h.dispose();
+      return out;
+    });
+    dressed.forEach((x, i) => assert.ok(x - bare[i] < .03, 'the hand hangs ' + (1000 * (x - bare[i])).toFixed(0) + ' mm further out'));
+  });
   test(name + ' walks and stands up the same after any pose', t => {
     const h = assembleHuman(base, { wardrobe: ['peacoat', 'jeans'], level: 'crowd' });
     t.after(() => h.dispose());
@@ -203,8 +222,11 @@ for (const file of folder ? await readdir(folder) : []) {
         return Math.atan2(s === 'l' ? d.x : -d.x, -d.y);
       };
       // Bulk under the arm carries the elbow out. The forearm still hangs.
+      const bare = assembleHuman(base, { build });
+      const free = Math.atan2(at(bare.bones.hand_l).x - at(bare.bones.lowerarm_l).x, at(bare.bones.lowerarm_l).y - at(bare.bones.hand_l).y);
+      bare.dispose();
       const upper = lean('l', 'upperarm', 'lowerarm'), fore = lean('l', 'lowerarm', 'hand');
-      assert.ok(upper > .15 && fore > -.05 && fore < .6 * upper, 'forearm leans ' + fore + ' under ' + upper);
+      assert.ok(upper > .15 && fore > -.05 && fore < Math.max(free, .6 * upper), 'forearm leans ' + fore + ' under ' + upper + ', bare ' + free);
       assert.ok(Math.abs(lean('r', 'upperarm', 'lowerarm') - upper) < .035);
       const rest = at(bones.hand_l).sub(at(bones.pelvis));
       for (const spine of [{ lean: 30 }, { lean: -20 }, { side: 25 }, { side: -25 }, { twist: 35 }]) {

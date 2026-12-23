@@ -1,31 +1,37 @@
-import { MathUtils, Matrix4, Vector3 } from 'three';
+import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { around, radius, sleeveShell } from './sleeve-shell.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
 const { sin, cos, abs, min, max, hypot, atan2, floor, PI, sqrt } = Math;
+
+// The part of the lag in roll, from the top of the arm to the elbow, that the
+// cloth on each joint keeps.
+const late = { upperarm_half: 1, upperarm_twist_01: 1, upperarm_twist_02: .5 };
 
 // Read the cut sleeve in its own coordinates: t from the elbow along the
 // limb, q around it, and the share of the turn each section has made.
 function unroll(mesh, cut, { side, elbow, frame }, least = .5) {
   const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
   const { bones } = mesh.skeleton;
-  const limb = bones.map(b => b.name.endsWith('_' + side) && /^(clavicle|upperarm|lowerarm)_/.test(b.name));
+  const limb = bones.map(b => b.name.endsWith('_' + side) && /^(clavicle|scapula|upperarm|lowerarm)_/.test(b.name));
   const lower = bones.findIndex(b => b.name === 'lowerarm_' + side);
+  const behind = bones.map(b => b.name.endsWith('_' + side) && late[b.name.slice(0, -2)] || 0);
   const p = new Vector3(), along = new Vector3(), across = new Vector3(), front = new Vector3();
   const out = [];
   for (let i = 0; i < position.count; i++) {
     p.fromArray(cut, 3 * i).sub(elbow);
     if (p.lengthSq() > .36 ** 2) continue;
-    let turn = 0, influence = 0;
+    let turn = 0, influence = 0, lag = 0;
     for (let j = 0; j < 4; j++) {
       const bone = skinIndex.getComponent(i, j), weight = skinWeight.getComponent(i, j);
       if (bone === lower) turn += weight;
       if (limb[bone]) influence += weight;
+      lag += behind[bone] * weight;
     }
     if (influence < least) continue;
     frame(turn, along, across, front);
     const t = p.dot(along), x = p.dot(across), z = p.dot(front);
-    out.push({ i, t, turn, r: hypot(x, z), q: atan2(z, x), influence });
+    out.push({ i, t, turn, r: hypot(x, z), q: atan2(z, x), influence, lag });
   }
   return out;
 }
@@ -88,6 +94,7 @@ export function elbowDrape({ bones }, arm, profile) {
   const a = new Vector3(), b = new Vector3(), hinge = new Vector3(), into = new Vector3();
   const along = new Vector3(), across = new Vector3(), front = new Vector3();
   const solve = sleeveShell(profile, { cuff, length: upperLength, seed: sign });
+  const turned = new Quaternion(), held = new Quaternion(), rotation = new Matrix4();
   let key, shell;
   return {
     fill: profile.fill,
@@ -108,6 +115,17 @@ export function elbowDrape({ bones }, arm, profile) {
         const limb = turn ? b : a, inner = into.clone().addScaledVector(limb, -into.dot(limb)).normalize();
         return atan2(across.dot(inner), across.dot(hinge));
       });
+      // The upper sleeve rolls less than the bone. Turn from the shoulder's
+      // end of the arm to the bone, about the limb.
+      const slow = bones['upperarm_twist_01_' + side];
+      let lag = 0;
+      if (slow) {
+        turned.setFromRotationMatrix(rotation.extractRotation(bind(upper)));
+        held.setFromRotationMatrix(rotation.extractRotation(bind(slow))).invert();
+        turned.multiply(held);
+        lag = 2 * atan2(turned.x * a.x + turned.y * a.y + turned.z * a.z, turned.w);
+        lag = Math.round((lag - 2 * PI * Math.round(lag / (2 * PI))) * 1e5) / 1e5;
+      }
       // Round off the bend, so that a turned or translated figure folds
       // its sleeve exactly like one at the origin.
       const next = [half, ...roll].map(x => Math.round(x * 1e5) / 1e5);
@@ -115,7 +133,7 @@ export function elbowDrape({ bones }, arm, profile) {
         key = next;
         shell = solve(key[0], key.slice(1));
       }
-      return { shell, blend, joint, axes: [into.clone(), v, hinge.clone()], half };
+      return { shell, blend, joint, axes: [into.clone(), v, hinge.clone()], half, lag, top: a };
     },
   };
 }
@@ -135,6 +153,8 @@ export function elbowFit({ mesh, data }, surface, drapes) {
     const matrix = i => new Matrix4().multiplyMatrices(bones[i].matrixWorld, mesh.skeleton.boneInverses[i])
       .premultiply(mesh.bindMatrixInverse).multiply(mesh.bindMatrix);
     let patch, pressed = false, held = false;
+    arm.frame(0, along, across, front);
+    const sense = Math.sign(p.crossVectors(across, front).dot(along));
     const region = () => patch ??= hang();
     function hang() {
       const points = drape ? unroll(mesh, cut, arm, .01).filter(({ t, r }) => r < .15 && t > -reach - .03 && t < arm.cuff + .03) : [];
@@ -150,7 +170,7 @@ export function elbowFit({ mesh, data }, surface, drapes) {
       arm.frame(turn, along, across, front);
       const t = p.dot(along), x = p.dot(across), z = p.dot(front), angle = atan2(z, x), proud = hypot(x, z) - drape.radius(t, angle);
       const f = clamp((t - from) / step, 1, rows - 2), g = (angle / (2 * PI) + 1) * around, j0 = min(rows - 3, floor(f));
-      site[o] = t; site[o + 1] = j0; site[o + 2] = floor(g); site[o + 3] = t - from - f * step;
+      site[o] = t; site[o + 1] = j0; site[o + 2] = g; site[o + 3] = t - from - f * step;
       cubic(f - j0, site, o + 7);
       cubic(g - floor(g), site, o + 11);
       // Folds pressed into the cut flatten where the shell folds instead,
@@ -174,13 +194,16 @@ export function elbowFit({ mesh, data }, surface, drapes) {
       pressed = true;
       held ||= save;
       surface.refresh();
-      const { shell, blend, joint, axes: [A, B, H] } = state, a = position.array;
+      const { shell, blend, joint, axes: [A, B, H], lag, top } = state, a = position.array;
       const { P, N, limbs, divide } = shell;
       for (let n = 0; n < points.length; n++) {
-        const { i, t: t0 } = points[n], k = 3 * i, o = 16 * n;
+        const point = points[n], { i, t: t0 } = point, k = 3 * i, o = 16 * n;
         if (save) for (let c = 0; c < 3; c++) saved[3 * n + c] = a[k + c];
         if (a[k] !== last[3 * n] || a[k + 1] !== last[3 * n + 1] || a[k + 2] !== last[3 * n + 2]) locate(n, shell);
-        const t = site[o], tau = abs(t), j0 = site[o + 1] | 0, i0 = site[o + 2] | 0, beyond = site[o + 3];
+        const t = site[o], tau = abs(t), j0 = site[o + 1] | 0, beyond = site[o + 3], slow = point.lag * lag;
+        // Cloth that rolls less than the bone lies further round the tube.
+        const g = site[o + 2] + (1 + sense * slow / (2 * PI)) * around, i0 = floor(g);
+        if (point.lag) cubic(g - i0, site, o + 11);
         const lift = site[o + 4], hold = blend * site[o + 5], near = site[o + 6];
         let u = 0, v = 0, s = 0, nx = 0, ny = 0, nz = 0;
         for (let j = 0; j < 4; j++) {
@@ -198,6 +221,10 @@ export function elbowFit({ mesh, data }, surface, drapes) {
         s += out * nz;
         surface.read(i, base, 0);
         surface.follow(stem[t > 0 ? 1 : 0], a[k], a[k + 1], a[k + 2], rigid);
+        if (slow) {
+          // Keep what the cap adds to the bone. The roll is in the tube already.
+          p.fromArray(rigid).sub(joint).applyAxisAngle(top, -slow).add(joint).toArray(rigid);
+        }
         const x = base[0] - joint.x, y = base[1] - joint.y, z = base[2] - joint.z;
         const dx = near * (base[0] - rigid[0]), dy = near * (base[1] - rigid[1]), dz = near * (base[2] - rigid[2]);
         u = lerp(x * A.x + y * A.y + z * A.z, u + dx * A.x + dy * A.y + dz * A.z, hold);

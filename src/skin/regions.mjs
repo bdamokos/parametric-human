@@ -5,6 +5,13 @@
 // Dermatol 8:85) for visible pores, Youn et al. 2002 (Skin Res Technol 8:168)
 // for sebum in the T-zone, Otberg et al. 2004 (J Invest Dermatol 122:14) for
 // vellus hairs. Values run from 0 to 1.
+//
+// Colour by region: Xiao et al. 2017 (Skin Res Technol 23:21) measured 960
+// people. Forehead and cheek are equally red. The forehead is 0 to 4 L* darker.
+// The back of the hand has an a* about 3 lower, the inner arm 5 lower. On African
+// skin (Coetzee and Perrett 2014, J Biomed Opt 19:025004) the forehead is 5 L*
+// darker, the outer arm 1 lower in a* and the inner arm 3. Lips, nose, ears,
+// lids, chin, jaw and neck are set by eye.
 import { Vector3 } from 'three';
 import { bell, chartAt, onHead, random, smooth } from './chart.mjs';
 import { lining, palmar, shift } from './tone.mjs';
@@ -12,7 +19,7 @@ import { lining, palmar, shift } from './tone.mjs';
 const { abs, hypot, max, min } = Math;
 const lerp = (a, b, t) => a + (b - a) * t;
 
-function face(s, y, out) {
+function face(s, y, light, melanin, out) {
   const d = abs(s);
   const lids = smooth(1.15, .75, hypot((d - .111) / .042, (y - .342) / (y < .342 ? .034 : .026)));
   const lips = smooth(1.12, .94, hypot(d / .066, (y - .582) / .037));
@@ -37,8 +44,8 @@ function face(s, y, out) {
     mole: open * (1 - .8 * nose) * smooth(1.15, 1.6, hypot(d / .066, (y - .582) / .04)),
     blush: min(1.2, .16 + 1.05 * cheek + .5 * medial + .75 * ear + .35 * tip + .2 * forehead + .25 * chin + .15 * below),
     heat: min(1.1, .5 + .5 * cheek + .3 * forehead + .3 * nose + .5 * ear + .1 * below) * (1 - .7 * upperLip * (1 - lips)) * (1 - .4 * lids),
-    melanin: .055 * under + .05 * corner + .035 * lids + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) + .025 * bell(y, .6, .06) * bell(d, .08, .03) - .012 * cheek,
-    blood: .2 * tip + .22 * wing + .22 * cheek + .13 * medial + .22 * lips + .15 * ear + .1 * chin + .08 * under + .12 * corner + .07 * lids - .04 * forehead - .05 * upperLip + .04 * below,
+    melanin: .055 * under + .05 * corner + .035 * lids + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) + .025 * bell(y, .6, .06) * bell(d, .08, .03) - .012 * cheek + .04 * melanin * forehead,
+    blood: .1 * tip + .12 * wing + .01 * cheek + .02 * medial + .03 * forehead + (.24 + .14 * light) * lips + .1 * ear + .03 * chin + .05 * under + .1 * corner + .06 * lids + .03 * light * min(1, jaw + side) * (1 - below) - .02 * below,
     // Where the sun has fallen for years: temples, cheeks, the top of the forehead.
     sun: open * smooth(.04, .12, y) * min(1, .2 + .9 * smooth(.12, .22, d) * smooth(.62, .5, y) + .5 * forehead) * (1 - .9 * below) * (1 - .6 * nose),
     palm: 0,
@@ -46,13 +53,14 @@ function face(s, y, out) {
 }
 
 // The nails on the UV map: centre, half width, half length and the way they
-// point. The other hand is a mirror image.
+// point. The other hand is a mirror image. Where a plate covers the bed, only
+// its middle is `bare` of pigment, or the light bed would show beside the plate.
 const NAILS = [[.5009, .9827, .0026, .0045, -.251, -.968], [.4452, .9848, .0025, .004, .488, -.873], [.4131, .9547, .0024, .0042, -.779, .627],
   [.4078, .918, .002, .0022, -.85, -.527], [.537, .943, .0033, .004, -.695, -.719]];
-const onNail = (u, v) => {
+const onNail = (u, v, bare) => {
   if (v < .9) return false;
   if (u > .5622) u = 1.1244 - u;
-  return NAILS.some(([a, b, wide, long, x, y]) => hypot((x * (v - b) - y * (u - a)) / wide, (x * (u - a) + y * (v - b)) / long) < 1.12);
+  return NAILS.some(([a, b, wide, long, x, y]) => hypot((x * (v - b) - y * (u - a)) / wide, (x * (u - a) + y * (v - b)) / long) < bare);
 };
 
 // How deep each vertex sits in a hollow narrower than about a centimetre, such
@@ -135,8 +143,8 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed }) {
     while (k < 2 && w > places[k + 1]) k++;
     return [k + (w - places[k]) / (places[k + 1] - places[k]), v, share];
   }
-  // On fair skin nothing hides the blood below.
-  const pale = max(0, 1 - 1.5 * melanin), fair = 1 + 1.1 * pale;
+  // Little melanin lets the blood below show.
+  const light = smooth(1.2, .5, melanin);
   const next = random(seed), tan = patches(next), flush = patches(next);
   const p = new Vector3(), q = new Vector3(), m = new Vector3(), r = {};
   // The lining of the mouth is an island of its own that begins between the lips.
@@ -167,8 +175,7 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed }) {
     const side = p.x > 0 ? 'l' : 'r';
     if (head + neck > .5 && uv && onHead(u, v)) {
       const [s, y] = chartAt(u, v);
-      face(s, y, r);
-      r.blood += .05 * pale;
+      face(s, y, light, melanin, r);
       // Where the lips meet, the brightest skin already has the colour of the lining.
       r.inside = .7 * max(0, 1 - melanin) * bell(y, .582, .011) * smooth(.066, .056, abs(s));
     } else if (head > .5 && uv && head > neck) {
@@ -177,6 +184,7 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed }) {
       r.inside = far < Infinity ? smooth(0, .004, far) : 0;
       Object.assign(r, { pores: 0, lines: 0, oil: 0, fuzz: 0, freckle: 0, mole: 0 });
     } else {
+      r.blood = -.03 - .05 * light;
       r.lines = .4 + .25 * neck;
       r.fuzz = .25 + .45 * fore + .3 * neck + .15 * upper;
       r.freckle = .12 + .4 * fore + .45 * upper + .3 * chest + .1 * neck;
@@ -220,7 +228,9 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed }) {
         r.lines = min(1, r.lines + .6 * point);
         r.oil -= .45 * point;
         // Inner arms see less sun.
-        r.melanin -= .04 * melanin * (fore + upper) * (1 - isHand) * smooth(0, .6, inner);
+        const shade = (fore + upper) * (1 - isHand) * smooth(0, .6, inner);
+        r.melanin -= (.03 + .06 * melanin) * shade;
+        r.blood -= .05 * shade;
       }
       if (foot > .3) {
         r.palm = foot * smooth(.35, .8, -m.y) * smooth(.045, .02, p.y);
@@ -234,8 +244,8 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed }) {
       }
     }
     r.melanin += (.025 + .04 * melanin) * tan(p) * (1 - r.palm);
-    r.blood += .07 * flush(p) * (1 - .5 * r.palm);
-    if (uv && hand + finger > .5 && onNail(u, v)) {
+    r.blood += .014 * flush(p) * (1 - .5 * r.palm);
+    if (uv && hand + finger > .5 && onNail(u, v, rich ? .7 : 1.12)) {
       // A smooth plate over a bed that has as little pigment as the palm.
       Object.assign(r, { pores: 0, lines: 0, oil: .5, fuzz: 0, freckle: 0, mole: 0, melanin: 0, blood: .06, palm: 0 });
       r.melanin = .8 * (palmar(melanin) - melanin);
@@ -245,7 +255,7 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed }) {
     flow.set([r.blush, r.heat, r.thin, r.freckle], 4 * i);
     marks.set([r.mole, r.palm, hollow(i)], 3 * i);
     back[4 * i + 3] = r.sun;
-    for (let c = 0; c < 3; c++) tone[3 * i + c] = lerp(shift(r.melanin, r.blood * (r.blood > 0 ? fair : 1), c, filter), lining(pigment, c), r.inside);
+    for (let c = 0; c < 3; c++) tone[3 * i + c] = lerp(shift(r.melanin, r.blood, c, filter), lining(pigment, c), r.inside);
   }
   return { zone, flow, tone, marks, back };
 }

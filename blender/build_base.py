@@ -17,7 +17,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from human import brows, export, eyes, frown, hands, lids, lips, mesh, oral, proportions, relief, rig, shapes, smile
+from human import brows, export, eyes, features, frown, hands, lids, lips, mesh, oral, proportions, relief, rig, shapes, skin, smile
 from human.source import Source, smooth, to_gltf
 
 CONTRACT = json.loads((HERE.parent/'contract.json').read_text())
@@ -77,6 +77,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     ctx.expression = {k: ctx.neutral(v) for k, v in shapes.expression_targets(
         source, [name for name in CONTRACT['targets']['expression'] if name not in lips.TARGETS]).items()}
     relief.apply(source, ctx.rest, ctx.identity)
+    hands.sculpt(source, ctx.rest)
     oral.prepare(ctx)
     ctx.signed = list(CONTRACT['targets']['signed'])
     hook('shape')
@@ -106,15 +107,12 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     offsets = {name: delta[source.body] for name, delta in {**ctx.identity, **ctx.expression}.items()}
     body = mesh.create('LOD0_body', ctx.rest[source.body], source.faces)
     body.data.materials.append(surface)
-    appearance = dict(quality=quality, resolution=0, assetIds=[], albedoReference=1)
+    appearance = skin.apply(source, body, surface, assets, quality, ctx.lips)
     if quality != 'low':
-        from human import features, skin
-        appearance = skin.apply(source, body, surface, assets, quality, ctx.lips)
         appearance['assetIds'].extend(['bluegreen', *features.asset_ids(ctx)])
     chart = ctx.lips.plane(len(ctx.rest))[source.body]
     lips.write(body, chart)
-    if quality != 'low':
-        body.data.uv_layers.active = body.data.uv_layers['UVMap']
+    body.data.uv_layers.active = body.data.uv_layers['UVMap']
     rig.skin(body, *rig.weights(source, ctx.rest, joints))
     balls = [eyes.build(ctx.eyes, 'LOD0_eyes', 32), eyes.build(ctx.eyes, 'LOD1_eyes', 16)]
     if quality != 'low':

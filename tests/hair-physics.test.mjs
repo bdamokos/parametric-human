@@ -8,9 +8,8 @@ import { loadHuman } from 'parametric-human/node';
 import { HAIR_STRUCTURES, createChainSolver, createHairPhysics, extractHairColliders } from 'parametric-human/solvers';
 import { hairCatalog } from '../src/hair.mjs';
 import { firstCrossing } from './support/clearance.mjs';
-import { paced } from './support/pace.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
-import { spent } from './support/work.mjs';
+import { slowness, spent } from './support/work.mjs';
 
 const free = ['bob', 'ponytail', 'braid', 'long'];
 // A few more shapes for the real bases: sleek, curled, layered and plaited.
@@ -362,7 +361,8 @@ test('a step stays within the frame budget', () => {
     }
     return (spent() - start - 2 * posing) / poses.length;
   };
-  const cost = paced(time);
+  time();
+  const cost = Math.min(...[1, 2, 3].map(() => time() / slowness()));
   assert.ok(cost < 1, cost.toFixed(3) + ' ms a step');
   physics.dispose();
   human.dispose();

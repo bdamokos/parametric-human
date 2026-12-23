@@ -16,7 +16,7 @@ function jointPositions() {
   const fingers = { thumb: [.02, .04], index: [0, .03], middle: [0, .01], ring: [0, -.01], pinky: [0, -.03] };
   for (const [s, k] of [['l', 1], ['r', -1]]) {
     Object.assign(at, {
-      ['clavicle_' + s]: [.03 * k, 1.42, 0], ['upperarm_' + s]: [.17 * k, 1.4, -.02], ['lowerarm_' + s]: [.37 * k, 1.22, -.02],
+      ['clavicle_' + s]: [.03 * k, 1.41, .04], ['scapula_' + s]: [.16 * k, 1.427, -.01], ['upperarm_' + s]: [.17 * k, 1.4, -.02], ['lowerarm_' + s]: [.37 * k, 1.22, -.02],
       ['hand_' + s]: [.54 * k, 1.06, .04], ['thigh_' + s]: [.09 * k, .91, 0], ['calf_' + s]: [.12 * k, .5, .01],
       ['foot_' + s]: [.14 * k, .08, -.03], ['ball_' + s]: [.15 * k, .02, .09], ['eye_' + s]: [.032 * k, 1.63, .1],
     });
@@ -29,13 +29,13 @@ function jointPositions() {
   return Object.fromEntries(Object.entries(at).map(([name, p]) => [name, new Vector3(...p)]));
 }
 
-// Give every limb an arbitrary roll, as real rigs do.
+// Give every limb an arbitrary roll, as real rigs do, mirrored on the right.
 function jointRotation(name, at) {
   if (gazePivots[name]) return new Quaternion().setFromUnitVectors(up, new Vector3(0, 0, 1));
   const source = helpers[name]?.follows ?? name;
   const next = Object.keys(parents).find(key => parents[key] === source);
   const axis = next ? at[next].clone().sub(at[source]).normalize() : up;
-  const roll = new Quaternion().setFromAxisAngle(up, [...source].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 7);
+  const roll = new Quaternion().setFromAxisAngle(up, (/_r$/.test(source) ? -1 : 1) * ([...source.replace(/_[lr]$/, '')].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 7));
   return new Quaternion().setFromUnitVectors(up, axis).multiply(roll);
 }
 
