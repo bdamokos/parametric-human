@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
-import { shoulderGirdle, shoulderRhythm, shoulderYield, solveHandChain, SHOULDER_REST } from 'parametric-human/solvers';
+import { armPlane, shoulderGirdle, shoulderRhythm, shoulderYield, solveHandChain, SHOULDER_REST } from 'parametric-human/solvers';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const base = syntheticHuman(), DEG = Math.PI / 180;
@@ -47,6 +47,48 @@ test('both shoulders move alike and without jumps over the whole reach', () => {
       if (last) now.forEach((q, i) => assert.ok(q.angleTo(last[i]) < 6 * DEG, `${names[i]} jumped at ${elevation}° in plane ${plane}°, roll ${roll}°`));
       last = now;
     }
+  }
+  human.dispose();
+});
+
+// Behind the back and across the chest have rules of their own. Halfway round
+// through the body one must turn into the other, also close to the vertical.
+test('collarbone and blade have no seam behind the body', () => {
+  for (const elevation of [8, 20, 45, 60, 100, 170]) {
+    let last = null;
+    for (let plane = 0; plane <= 360; plane += 2) {
+      const { clavicle, scapula } = shoulderRhythm({ ...armPlane(along(elevation, plane), 'l') }), now = [...Object.values(clavicle), ...Object.values(scapula)];
+      if (last) now.forEach((angle, i) => near(angle, last[i], 3, `angle ${i} at ${elevation}°, plane ${plane}°`));
+      last = now;
+    }
+  }
+});
+
+test('an arm that something else has turned keeps its direction', () => {
+  const human = assembleHuman(base), girdle = shoulderGirdle(human.skeleton), { upperarm_l: arm, scapula_l: blade } = human.bones;
+  human.setPose({});
+  const before = blade.quaternion.clone();
+  arm.quaternion.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 1));
+  const asked = arm.getWorldQuaternion(new Quaternion()), local = arm.quaternion.clone();
+  human.setPose({});
+  arm.quaternion.copy(local);
+  girdle.settle('l');
+  near(arm.getWorldQuaternion(new Quaternion()).angleTo(asked), 0, 1e-4, 'the arm in the world');
+  assert.ok(blade.quaternion.angleTo(before) > 5 * DEG, 'the blade follows');
+  human.dispose();
+});
+
+// The torso leans first and the shoulder stretches for what is left, so a
+// further target never bends the elbow more.
+test('reaching further straightens the elbow', () => {
+  const human = assembleHuman(base), { bones } = human, length = at(bones.upperarm_l).distanceTo(at(bones.lowerarm_l)) + at(bones.lowerarm_l).distanceTo(at(bones.hand_l));
+  let last = Infinity;
+  for (const share of [.8, .9, 1, 1.1]) {
+    human.setPose({});
+    solveHandChain(human.skeleton, 'left', { position: at(bones.upperarm_l).add(new Vector3(0, 0, share * length)) });
+    const [a, b, c] = ['upperarm_l', 'lowerarm_l', 'hand_l'].map(name => at(bones[name])), bend = b.clone().sub(a).angleTo(c.sub(b)) / DEG;
+    assert.ok(bend < last + 1, `${bend.toFixed(0)}° at ${share} arm lengths, ${last.toFixed(0)}° before`);
+    last = bend;
   }
   human.dispose();
 });
