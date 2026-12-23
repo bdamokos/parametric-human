@@ -25,7 +25,7 @@ function place(human, side, grips) {
   if (style === 'lateral') return spine.add(new Vector3(sign * .22, .21, .94).multiplyScalar(reach));
   if (style === 'tripod' || style === 'quadrupod') return spine.add(new Vector3(sign * .12, -.29, .80).multiplyScalar(reach));
   if (grips[0].pour) return spine.add(new Vector3(sign * .30, -.21, .71).multiplyScalar(reach));
-  return spine.add(new Vector3(pair ? 0 : (side === 'right' ? -.15 : .15), pair ? .085 : .01, .82).multiplyScalar(reach));
+  return spine.add(new Vector3(pair ? 0 : (side === 'right' ? -.15 : .15), pair ? .04 : .01, .82).multiplyScalar(reach));
 }
 
 // For a raised vessel, leave the elbow forward and hanging below the
@@ -273,10 +273,10 @@ export function planManipulation(human, object, options = {}) {
     const { origin, move, p, entry, walking, t, hands, targets } = frame;
     const arms = motion.solve(t);
     // Keep the planned elbow path even at a wrist limit. In free space
-    // the vessel or loose lid follows the actual grip. At the table its
+    // the tool, vessel or loose lid follows the grip. At the table its
     // position belongs to the surface again.
     const carry = sip ? held ? 1 : ease(Math.min(t - work, end - t) / .1)
-      : keepLid ? move.lifted : 0;
+      : keepLid ? move.lifted : object.motion.type === 'bite' && !move.handheld ? move.approach : 0;
     if (carry) {
       const actual = arms[hand], target = targets[hand];
       const delta = actual.quaternion.clone().multiply(target.quaternion.clone().invert());
