@@ -4,6 +4,23 @@ import { clamp, positive } from './vectors.mjs';
 const down = new Vector3(0, -1, 0);
 const shaftAxis = new Vector3(0, 1, 0);
 
+// Turn an implement about its working end. At the dish the handle can
+// point back towards the elbow. Near the mouth keep the approach frontal.
+export function mealBearings(style, side) {
+  const sign = side === 'right' ? -1 : 1;
+  const choices = [];
+  for (const dish of (style === 'cutting' ? [0] : [0, .38, .76]))
+    for (const lips of [0, .15, .29])
+      choices.push({ dish: sign * dish, lips: sign * lips });
+  return choices;
+}
+
+export function mealRotation(rotation, approach, bearing) {
+  if (!bearing) return rotation;
+  const yaw = bearing.dish + (bearing.lips - bearing.dish) * approach;
+  return new Quaternion().setFromAxisAngle(shaftAxis, yaw).multiply(rotation);
+}
+
 // Y points back along the handle from the working end. Keep the bowl
 // facing up as the hand moves in from the side.
 function utensil(x, y, z) {
@@ -41,7 +58,7 @@ export function mealPath(motion, hand, ease) {
   const duration = cycle * count - tail;
   const start = handheld ? new Quaternion() : cut ? utensil(serving * .69, .43, -.59) : utensil(s * .75, .51, -.18);
   const end = handheld ? new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -1.02)
-    : cut ? utensil(serving * .58, -.32, .8) : utensil(serving * .60, -.38, .77);
+    : utensil(serving * .29, cut ? -.31 : -.36, .90);
   const checks = cut ? [0, ...[1, 3, 5, 6, 7, 9, 11].map(i => sawing * i / 12), sawing] : [0];
   if (!cut || course) checks.push(...[0, .35, .68, .94, lift, lift + bite, lift + bite + .35, lift + bite + .7].map(t => t + lead));
   const bites = cut && !course ? [] : Array.from({ length: count }, (_, i) =>
@@ -63,6 +80,7 @@ export function mealPath(motion, hand, ease) {
       const pulse = Math.sin(4 * Math.PI * Math.min(1, cycles / .78)) ** 2 * (1 - .45 * cycles);
       const swallow = Math.sin(Math.PI * ease((cycles - .76) / .22)) ** 2;
       const seal = eaten * (1 - ease((cycles - .90) / .10));
+      const glance = ease((cycles - .18) / .15) * ease((.84 - cycles) / .20);
       const rotation = start.clone().slerp(end, travel);
       if (handheld) rotation.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -.55 * s * travel));
       // Pick up with the bowl level, then roll towards the near corner
@@ -86,9 +104,9 @@ export function mealPath(motion, hand, ease) {
       }
       offset.multiplyScalar(1 - travel);
       const arc = 4 * travel * (1 - travel);
-      offset.add(new Vector3(serving * .049 * arc, .081 * arc, .046 * arc));
+      offset.add(new Vector3(serving * .016 * arc, .076 * arc, -.025 * arc));
       const meal = course && { index, x, step: -serving * width, shift: serving * .012 * split, take, remaining: count - index - take, swallow };
-      const face = { approach: travel, ready, openJaw, pulse, swallow, seal, eaten, handheld, meal };
+      const face = { approach: travel, ready, openJaw, pulse, swallow, seal, glance, eaten, handheld, meal };
       if (!cut) return { ...face, rotation, offset };
       // The fork stays with the portion. Park the blade clear of the
       // fingers during the bite and return over the next cut on the exhale.
@@ -100,11 +118,13 @@ export function mealPath(motion, hand, ease) {
 }
 
 export function eating(entry, move) {
-  const { openJaw, ready, pulse, swallow } = move;
-  entry.gaze.headWeight *= 1 - ready;
-  entry.gaze.weight *= 1 - ready;
-  entry.joints.spine.lean += 6 * ready;
-  entry.joints.head = { ...entry.joints.head, pitch: ready * 9 + pulse * 1.6 - swallow * 3 };
+  const { openJaw, ready, pulse, swallow, glance, meal } = move;
+  const tracking = (1 - ready) * (1 - glance);
+  entry.gaze.headWeight *= tracking;
+  entry.gaze.weight *= tracking;
+  entry.eyes = { yaw: 0, pitch: 19 * ready - 4 * glance };
+  entry.joints.spine.lean += (meal ? 14 : 6) * ready;
+  entry.joints.head = { ...entry.joints.head, pitch: ready * (meal ? 15 : 9) + pulse * 1.6 - swallow * 3 };
   entry.morphs = { ...entry.morphs, jaw_open: .61 * openJaw + .20 * pulse,
     expr_lip_seal: move.seal, expr_lip_part: .25 * openJaw, expr_cheek_puff_l: .18 * pulse,
     expr_lip_pucker: .22 * swallow };

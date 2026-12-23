@@ -27,9 +27,12 @@ export function planDining(human, object, { hand = 'right', mode = 'standing', s
       ...walk, armSwing: { [hand]: false }, headLead: false });
     object = { ...object, motion: { ...motion, held: true } };
   }
-  const x = motion.type === 'cut' ? 0 : motion.type === 'sip' ? .26 : .09;
+  const x = motion.course || motion.type === 'cut' ? 0 : motion.type === 'sip' ? .26 : .09;
+  // Set a dish on the midline, leaving space between the near rim
+  // and the table edge. Drinks can sit on the side of the lifting hand.
+  const distance = walking ? .67 : motion.course ? (seated ? .87 : .79) : seated ? .76 : .70;
   const origin = position ?? [chest.x + sign * x * reach, walking ? chest.y - .066 : table,
-    chest.z + (walking ? .67 : seated ? .76 : .70) * reach];
+    chest.z + distance * reach];
   const supportPoint = seated && object.handles.length === 1
     ? new Vector3(chest.x - sign * .32 * reach, table, chest.z + .7 * reach) : undefined;
   const plan = planManipulation(human, object, { hand, position: origin, pose, route, supportPoint });

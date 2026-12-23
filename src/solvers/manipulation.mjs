@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { fitHandle } from './object-grasp.mjs';
-import { eating, meetBite } from './meal-motion.mjs';
+import { eating, mealBearings, mealRotation, meetBite } from './meal-motion.mjs';
 import { evaluateLocomotionPose } from './footstep-pose.mjs';
 import { lipReader, meetRim, sipping } from './rim.mjs';
 import { ease, readObject, vec } from './object-motion.mjs';
@@ -53,26 +53,30 @@ function comfort(arm) {
 // finger fit. Choose one purchase for the whole motion. A wrist at its limit
 // can still reach the requested point while rolling the thumb into the rail.
 function choosePurchase(human, fits, checkpoints, prepare) {
-  const candidates = fits.map(({ spec, wrist, turn, retreat }) => {
+  const candidates = fits.map(({ spec, wrist, turn, retreat, side }) => {
     const { part } = spec;
     const axis = part.horizontal ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
     const centre = spec.orientVessel ? new Vector3() : vec(part.center ?? [0, 0, 0]);
     const angles = spec.orientVessel || (spec.pour || spec.liftToFace) && spec.style === 'wrap'
       ? Array.from({ length: 23 }, (_, i) => (i - 11) * .14)
       : spec.utensil ? Array.from({ length: 16 }, (_, i) => (i - 8) * Math.PI / 8)
+      : spec.style === 'scoop' ? [0, Math.PI] // Either broad face of the flat handle.
       : ['wrap', 'cap'].includes(spec.style) && !part.yaw ? [0, .22, -.22, .44, -.44, .66, -.66] : [0];
-    return angles.map(a => {
+    const bearings = spec.serving ? mealBearings(spec.style, side) : [null];
+    return angles.flatMap(a => {
       const q = new Quaternion().setFromAxisAngle(axis, a);
-      return { cost: 0, work: 0, residual: 0, a, wrist: wrist.clone().sub(centre).applyQuaternion(q).add(centre),
-        turn: q.clone().multiply(turn), retreat: retreat.clone().applyQuaternion(q) };
+      return bearings.map(bearing => ({ cost: 0, work: 0, residual: 0, a, bearing, wrist: wrist.clone().sub(centre).applyQuaternion(q).add(centre),
+        turn: q.clone().multiply(turn), retreat: retreat.clone().applyQuaternion(q) }));
     });
   });
   for (const t of checkpoints) {
     const { origin, move, p } = prepare(t);
     fits.forEach(({ side, spec }, i) => {
-      const q = spec.part.fixed ? move.support?.rotation ?? new Quaternion() : move.handRotation ?? move.rotation;
+      const base = spec.part.fixed ? move.support?.rotation ?? new Quaternion() : move.handRotation ?? move.rotation;
       const elbowPole = elbowHint(human, side, spec);
       for (const option of candidates[i]) {
+        if (option.residual > .001) continue;
+        const q = mealRotation(base, move.approach, option.bearing);
         const target = { position: option.wrist.clone().applyQuaternion(q).add(spec.part.fixed ? origin : p),
           quaternion: q.clone().multiply(option.turn), elbowPole };
         const arm = solveHandChain(human.skeleton, side, target, { spine: false });
@@ -85,13 +89,14 @@ function choosePurchase(human, fits, checkpoints, prepare) {
     });
   }
   for (const [i, fit] of fits.entries()) {
-    const score = v => v.cost + 2 * v.work + (fit.spec.liftToFace || fit.spec.pour ? .16 : 1.6) * v.a ** 2 + 10000 * v.residual;
-    const best = candidates[i].sort((a, b) => score(a) - score(b))[0];
-    if (best.residual > .001) throw RangeError('No reachable grip for ' + fit.side + ' hand on ' + fit.spec.part.id);
+    const score = v => v.cost + 2 * v.work + (fit.spec.liftToFace || fit.spec.pour ? .16 : 1.6) * v.a ** 2
+      + 14 * (v.bearing?.lips ?? 0) ** 2 + 10000 * v.residual;
+    const best = candidates[i].filter(v => v.residual <= .001).sort((a, b) => score(a) - score(b))[0];
+    if (!best) throw RangeError('No reachable grip for ' + fit.side + ' hand on ' + fit.spec.part.id);
     // The fingers stay on the post. Rotate the whole vessel about its
     // centre line, preserving the position of its round rim at the lip.
     if (fit.spec.orientVessel) return new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), best.a);
-    Object.assign(fit, { wrist: best.wrist, turn: best.turn, retreat: best.retreat });
+    Object.assign(fit, { wrist: best.wrist, turn: best.turn, retreat: best.retreat, bearing: best.bearing });
   }
 }
 
@@ -101,7 +106,9 @@ export function planManipulation(human, object, { hand = 'right', position, pose
   const { grips, weight, effort = 0 } = path;
   grips[0].pour = object.motion.poses?.some(p => p.pour);
   grips[0].liftToFace = object.motion.type === 'sip' || (object.motion.type === 'bite' && !object.motion.handheld);
-  const feedsWithFork = object.motion.type === 'cut' && object.motion.course;
+  const feedsWithFork = object.motion.type === 'cut' && !!object.motion.course;
+  const servingHand = feedsWithFork ? 1 : 0;
+  if (object.motion.course) grips[servingHand].serving = true;
   if (feedsWithFork) grips[1].liftToFace = true;
   human.setPose(pose);
   const chest = point(human.bones.spine_03);
@@ -157,6 +164,10 @@ export function planManipulation(human, object, { hand = 'right', position, pose
   function sample(seconds) {
     const { origin, move, p, entry, walking, t } = prepare(seconds);
     if (facing) move.rotation.multiply(facing);
+    if (move.meal) {
+      const tool = move.support ?? move;
+      tool.rotation = mealRotation(tool.rotation, move.approach, fits[servingHand].bearing);
+    }
     const targets = {}, hands = {};
     const stroke = writing?.at(move.offset);
     for (const { side, model, wrist, turn, retreat, spec, rest, fingers } of fits) {

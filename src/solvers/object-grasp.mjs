@@ -121,10 +121,16 @@ function press({ skin, scale, spec }) {
 }
 
 function tripod({ skin, scale, side, spec }, fitted = false) {
-  const { model } = skin, { part, offset = 0 } = spec;
-  if (part.type !== 'cylinder' || part.radius > .012 || Math.abs(offset) > part.height / 2)
+  const { model } = skin, { part } = spec;
+  // A broad hand can straddle the flat handle in the initial scoop
+  // pose. Start with room for its full width between the three pads,
+  // then seat them against the actual rectangular section.
+  const flat = spec.style === 'scoop';
+  const radius = flat ? part.half[0] : part.radius;
+  const offset = flat ? .037 - part.half[1] : spec.offset ?? 0;
+  if (!flat && (part.type !== 'cylinder' || radius > .012 || Math.abs(offset) > part.height / 2))
     throw RangeError('Tripod requires a slender shaft');
-  const gap = 2 * part.radius / scale;
+  const gap = 2 * radius / scale;
   const goals = ['index.pad', 'middle.pad'].map(b => ({ a: 'thumb.pad', b, slide: .2, face: .4, gap }));
   const shape = fitted ? { ...readHandshape('tripod'), contacts: goals } : 'tripod';
   const { values } = planHandshape(model.skeleton, side, shape, { tries: fitted ? 2 : 1 });
@@ -305,7 +311,7 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
   const ctx = { skin, scale, size: skin.size * scale, spec, side, parts };
   const make = { __proto__: null, cap, wrap, loop, lateral, tripod, press, cutting: flatware, scoop: flatware, grip: opposed, pinch: opposed }[spec.style];
   if (!make) throw RangeError('Unknown handle style ' + spec.style);
-  const fit = make(ctx, fitted);
+  const fit = fitted && spec.style === 'scoop' ? tripod(ctx, true) : make(ctx, fitted);
   const { wrist, turn, normal, values, held } = fit;
   const distance = surface(parts, wrist, turn, scale);
   const spots = spec.style === 'cap' ? held.map(i => ({ place: DIGITS[i] + '.pad',
@@ -323,8 +329,10 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
     return fitHandle(human, side, spec, solids, true);
   if (['tripod', 'wrap', 'cutting', 'scoop'].includes(spec.style)) contact = centreGrip(ctx, fit, distance, wish, contact);
   const load = spec.style === 'lateral' ? [0, 1] : spec.style === 'wrap' ? [0, 1, 2] : held;
-  if (load.some(d => contact[d] > .001) || Math.min(...contact) < -.001)
+  if (load.some(d => contact[d] > .001) || Math.min(...contact) < -.001) {
+    if (spec.style === 'scoop' && !fitted) return fitHandle(human, side, spec, solids, true);
     throw RangeError('No supporting grip for ' + side + ' hand on ' + spec.part.id);
+  }
   const clearance = spec.style === 'wrap' && spec.part.fixed ? solids : parts;
   const fingers = opening(ctx, fit, clearance);
   const rest = restingHand(model);

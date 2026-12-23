@@ -35,6 +35,8 @@ Use a figure facing +Z with ordinary world axes. Supply the chair and tabletop. 
 
 The `hand` option defaults to `right`. Use the same hand when creating the object so that a mug handle faces the intended side. The knife uses this hand during a cut. The fork uses the opposite hand.
 
+The dish starts in front of the centre of the chest. The actor leans over it to meet the food. The planner checks the handle angle at the dish and at the lips, keeping the utensil as close to a frontal approach as the wrist allows. To place the dish on your own table, set `position` to its centre at tabletop height.
+
 ## Choose an action
 
 | Object | Action |
@@ -49,7 +51,7 @@ A tool or snack begins in the hand. In a cut, `frame.moving` drives the knife an
 
 ## Replay a meal
 
-Set `object.motion.course.servings` before planning to change the number of portions on a fork, spoon or cutting plan. Sample `plan.bites[0]` for the first arrival at the mouth, or jump straight to the last one with `plan.bites.at(-1)`. The pose and contents depend on the sampled time, including on a backwards seek.
+Set `object.motion.course.servings` before planning to change the number of portions on a fork, spoon or cutting plan. The fork starts with separate pieces (`course.sliced`). Sample `plan.bites[0]` for the first arrival at the mouth, or jump straight to the last one with `plan.bites.at(-1)`. The pose and contents depend on the sampled time, including on a backwards seek.
 
 `frame.meal.index` counts portions from zero. `frame.meal.remaining` measures what is still in the dish, in servings. `frame.eaten` goes from 0 to 1 during each bite. The food leaves the tool, the lips close, the jaw cycles and `frame.meal.swallow` rises and falls with the final head movement.
 
