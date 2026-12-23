@@ -27,7 +27,7 @@ function coloured(data, width, height, name) {
 
 // The large drawing of the stroma takes a second, and every iris uses it.
 let drawing;
-function irisMaps(tone) {
+function irisMaps(tone, arcus) {
   const { width, height, light, brown, relief } = drawing ??= stroma(4096, 1024);
   const brownTone = pigmentTone(tone), size = width * height;
   const color = new Uint8ClampedArray(4 * size), normal = new Uint8ClampedArray(4 * size), rise = new Uint8ClampedArray(4 * size);
@@ -35,11 +35,13 @@ function irisMaps(tone) {
   const step = 4;
   for (let y = 0, i = 0; y < height; y++) {
     const row = y * width, above = min(height - 1, y + step) * width, below = max(0, y - step) * width;
+    // The pale ring of age lies in the cornea above the outer iris.
+    const ring = arcus * smooth(y / height, .55, .75) * (1 - .6 * smooth(y / height, .88, .97));
     for (let x = 0; x < width; x++, i++) {
       const b = min(1, max(0, brown[i])), l = light[i] * 2.35;
-      color[4 * i] = encode((tone.r + b * (brownTone.r - tone.r)) * l);
-      color[4 * i + 1] = encode((tone.g + b * (brownTone.g - tone.g)) * l);
-      color[4 * i + 2] = encode((tone.b + b * (brownTone.b - tone.b)) * l);
+      color[4 * i] = encode((tone.r + b * (brownTone.r - tone.r)) * l * (1 - .8 * ring) + .8 * ring * .3);
+      color[4 * i + 1] = encode((tone.g + b * (brownTone.g - tone.g)) * l * (1 - .8 * ring) + .8 * ring * .3);
+      color[4 * i + 2] = encode((tone.b + b * (brownTone.b - tone.b)) * l * (1 - .8 * ring) + .8 * ring * .3);
       const out = .55 * (relief[above + x] - relief[below + x]), round = .75 * (relief[row + (x + step) % width] - relief[row + (x + width - step) % width]);
       const n = 1 / hypot(out, round, 1);
       normal[4 * i] = 127.5 - 127.5 * round * n;
@@ -57,13 +59,13 @@ function irisMaps(tone) {
   return maps;
 }
 
-function whiteMap(shape) {
+function whiteMap(shape, yellow) {
   const source = scleraMap(), { data, width } = source.image, out = new Uint8ClampedArray(data.length), limit = shape.irisAngle;
   for (let j = 0, k = 0; j < width; j++) for (let i = 0; i < width; i++, k += 4) {
     const angle = SPAN * hypot(2 * (i + .5) / width - 1, 2 * (j + .5) / width - 1);
     const limbus = .55 * (1 - smooth(angle, limit, limit + .16)), red = data[k] / 255, flush = data[k + 1] / 255;
     [[.62, .48, .10, .05], [.562, .468, .85, .30], [.505, .452, .75, .30]].forEach(([far, near, vessel, spread], c) => {
-      out[k + c] = encode((far + limbus * (near - far)) * Math.exp(-red * vessel - flush * spread));
+      out[k + c] = encode((far + limbus * (near - far)) * Math.exp(-red * vessel - flush * spread) * (1 - yellow * [.05, .12, .27][c]));
     });
     // The white thins out over the edge of the cornea.
     out[k + 3] = 255 * smooth(angle, limit - .034, limit + .034);
@@ -118,7 +120,7 @@ export function filmEye(figure, mesh, shape, live) {
   let fixed;
   function build() {
     const surface = depth => angle => [(reach(cos(angle)) - depth) * sin(angle), (reach(cos(angle)) - depth) * cos(angle)];
-    const { map, normalMap, rise } = irisMaps(live.userData.eye.eyeTone);
+    const { map, normalMap, rise } = irisMaps(live.userData.eye.eyeTone, live.userData.eye.eyeAge.x);
     const material = (name, settings) => keep(new MeshPhysicalMaterial({ name, ...settings }));
     [map, normalMap, rise].forEach(keep);
     const cornea = keep(lathe([...range(.02, .42, 14), ...range(.43, .60, 18), ...range(.63, 1.75, 20)], 128, surface(0), null, null, shape.apex));
@@ -129,7 +131,7 @@ export function filmEye(figure, mesh, shape, live) {
     return {
       rise, cornea, white, materials: {
         cornea: material(NAMES.cornea, { transmission: 1, ior: IOR, roughness: 0, thickness: 0, attenuationDistance: Infinity }),
-        white: material(NAMES.white, { map: keep(whiteMap(shape)), transparent: true, roughness: .5, specularIntensity: 0 }),
+        white: material(NAMES.white, { map: keep(whiteMap(shape, live.userData.eye.eyeAge.y)), transparent: true, roughness: .5, specularIntensity: 0 }),
         iris: material(NAMES.iris, { map, normalMap, vertexColors: true, roughness: .8, specularIntensity: .1, normalScale: new Vector2(1, -1) }),
         pupil: material(NAMES.pupil, { color: new Color(0, 0, 0), roughness: 1, specularIntensity: 0 }),
       },

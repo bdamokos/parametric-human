@@ -156,7 +156,7 @@ for (const file of folder ? await readdir(folder) : []) {
   test(file + ' tattoos follow the fitted skin through elbow and wrist movement', async () => {
     const source = await loadHuman(join(folder, file));
     checkPoses(source, { level: 'preview', wardrobe: ['basic_top', 'trousers'], accessories: ['watch'] }, 'left');
-    checkPoses(source, { build: 'muscular', stature: 'tall', age: 'older_adult' }, 'right');
+    checkPoses(source, { build: 'muscular', stature: 'tall', age: 75 }, 'right');
     if (process.env.HUMAN_SWEEP) for (const build of Object.keys(contract.presets.build)) {
       for (const side of ['left', 'right']) checkPoses(source, { build, stature: 'short' }, side);
     }

@@ -134,7 +134,7 @@ for (const file of folder ? await readdir(folder) : []) {
   test(file + ' hair clears the posed head, ears and shoulders at both LODs', async () => {
     const base = await loadHuman(join(folder, file));
     const turn = { build: 'soft', morphs: { height_delta: 1, face_soft: 1 }, pose: { joints: { head: { yaw: 45 } } } };
-    const down = { age: 'older_adult', morphs: { height_delta: -1, face_narrow: 1 }, pose: { joints: { head: { pitch: 25 } } } };
+    const down = { age: 75, morphs: { height_delta: -1, face_narrow: 1 }, pose: { joints: { head: { pitch: 25 } } } };
     // Denser roots near the ear, the plait and long tips can clip in
     // poses that are clear with fewer cards.
     const portraits = { bun: turn, braid: down, long: down };

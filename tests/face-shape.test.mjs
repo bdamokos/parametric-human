@@ -2,15 +2,13 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Box3, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { appearanceOf } from 'parametric-human/population/bodies';
 import { samplePeople } from 'parametric-human/population';
-import { articulate } from 'parametric-human/solvers';
-import { crossingTest } from './support/clearance.mjs';
-import { frontView } from './support/front.mjs';
-import { band, body, depth, named, seen, surface, through } from './support/mouth.mjs';
+import { carries, lids, lips } from './support/face.mjs';
+import { body } from './support/mouth.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const { traits } = contract.face, sides = ['nose_side', 'chin_side', 'mouth_tilt', 'brow_tilt'];
@@ -69,52 +67,4 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       }
     });
   });
-}
-
-// Lips meet for P, B and M, stay off the teeth and hide what lies behind them.
-function lips(human, { face }) {
-  const label = JSON.stringify(face);
-  for (const [k, pose] of [articulate({ PP: 1 }), {}, articulate({ PP: 1 }, { expr_smile_duchenne: .7, jaw_open: .15 }), { morphs: { expr_lip_press: 1 } }].entries()) {
-    human.setPose(pose);
-    for (const level of k ? [0] : [0, 1]) assert.deepEqual(seen(human, level), ['skin'], JSON.stringify([level, pose]) + label);
-  }
-  for (const pose of [{}, articulate({ FF: 1 }), articulate({ I: 1 }), { morphs: { smile: 1 } }]) {
-    human.setPose(pose);
-    const deep = depth(band(human, -20, 12), surface(named(human, 'LOD0_teeth')));
-    assert.ok(deep < .5, deep + ' mm into the teeth in ' + JSON.stringify(pose) + label);
-    assert.equal(through(human), 0, 'gums or lining show in ' + JSON.stringify(pose) + label);
-  }
-}
-
-// A blink covers the eyeball, also under raised brows and in a smile.
-function lids(human, { face }) {
-  for (const level of [0, 1]) for (const stack of [{}, { expr_brow_raise: 1, expr_upper_lid_raise: 1 }, { expr_smile_duchenne: 1 }]) {
-    human.setLOD(level);
-    human.setPose({ morphs: { ...stack, blink: 1 } });
-    for (const side of ['l', 'r']) {
-      const { eyeball, backs } = frontView(human, level, side), label = JSON.stringify([level, side, stack, face]);
-      assert.ok(eyeball <= (level ? 1 : .5), eyeball.toFixed(1) + ' mm2 of eyeball at ' + label);
-      assert.ok(backs <= 3, backs.toFixed(1) + ' mm2 of lid backs at ' + label);
-    }
-  }
-}
-
-// Glasses rest on the nose without cutting the face, each lens before its eye.
-function carries(human, id, { face }) {
-  const label = id + ' ' + JSON.stringify(face);
-  human.root.updateMatrixWorld(true);
-  const worn = (finish = '') => human.lod[0].filter(m => m.material.name.startsWith('Accessory_' + id + '_' + finish)), skin = human.lod[0].filter(m => m.material.name === 'Human_skin');
-  const hit = crossingTest(skin)(worn());
-  if (hit) assert.fail(hit.meshB.name + ' cuts the face, ' + label);
-  const lens = new Box3(), p = new Vector3(), socket = human.socket('head'), { position } = worn('lenses')[0].geometry.attributes, eye = socket.worldToLocal(human.bones.eye_l.getWorldPosition(new Vector3()));
-  for (let i = 0; i < position.count; i++) if (position.getX(i) > 0) lens.expandByPoint(p.fromBufferAttribute(position, i));
-  assert.ok(lens.containsPoint(p.copy(eye).setZ((lens.min.z + lens.max.z) / 2)), 'the pupil is behind its lens, ' + label);
-  assert.ok(lens.min.z - eye.z > .012 && lens.min.z - eye.z < .034, 'lens at ' + (lens.min.z - eye.z) + ', ' + label);
-  // Moved 1.5 mm towards the face, they touch the nose.
-  const pads = worn('pads').length ? worn('pads') : worn('frame');
-  for (const m of pads) {
-    m.position.z -= .0015;
-    m.updateMatrixWorld(true);
-  }
-  assert.ok(crossingTest(skin)(pads), 'floats, ' + label);
 }

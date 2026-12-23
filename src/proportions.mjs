@@ -111,18 +111,25 @@ function jointMaps(bones, factors, tilt, at) {
 // been rebound. Returns the metadata with one more identity target, whose
 // weight is one, or null for a figure with neutral proportions. `asymmetry`
 // raises one shoulder and lowers the other.
-export function applyProportions({ root, bones, meshes }, meta, identity, value, asymmetry, own) {
+export function applyProportions(parts, meta, identity, value, asymmetry, own) {
   const factors = value && readProportions(value), tilt = HIGHER * (asymmetry?.shoulders ?? 0);
   if (!factors && !tilt) return null;
+  return applyJointMaps(parts, meta, identity, PROPORTIONS, at => jointMaps(parts.bones, factors ?? {}, tilt, at), own);
+}
+
+// Move joints and the skin they carry as the identity target `target`.
+// `build` gets the place of a joint by name and returns one map for every
+// joint, `{ matrix, shift }` for x -> matrix * x + shift.
+export function applyJointMaps({ root, bones, meshes }, meta, identity, target, build, own) {
   root.updateMatrixWorld(true);
   const place = {};
   for (const [name, bone] of Object.entries(bones)) {
     const p = place[name] = new Vector3().setFromMatrixPosition(bone.matrixWorld);
-    for (const [target, offsets] of Object.entries(meta.jointOffsets)) {
-      if (identity[target] && offsets[name]) p.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]);
+    for (const [known, offsets] of Object.entries(meta.jointOffsets)) {
+      if (identity[known] && offsets[name]) p.addScaledVector(new Vector3().fromArray(offsets[name]), identity[known]);
     }
   }
-  const maps = jointMaps(bones, factors ?? {}, tilt, name => place[name].clone());
+  const maps = build(name => place[name].clone());
 
   const p = new Vector3(), n = new Vector3(), q = new Vector3(), blend = new Matrix3(), shift = new Vector3();
   const floor = [Infinity, Infinity];
@@ -181,7 +188,7 @@ export function applyProportions({ root, bones, meshes }, meta, identity, value,
   const lift = floor[0] - floor[1];
   for (const { mesh, move, tilt } of moved) {
     for (let i = 1; i < move.length; i += 3) move[i] += lift;
-    addIdentity(mesh, PROPORTIONS, new Float32BufferAttribute(move, 3), new Float32BufferAttribute(tilt, 3), own);
+    addIdentity(mesh, target, new Float32BufferAttribute(move, 3), new Float32BufferAttribute(tilt, 3), own);
   }
 
   const offsets = {}, change = (joint, point) => {
@@ -190,12 +197,12 @@ export function applyProportions({ root, bones, meshes }, meta, identity, value,
   };
   for (const name of Object.keys(bones)) if (bones[name].parent?.isBone) offsets[name] = change(name, place[name]).toArray();
   const landmarks = Object.fromEntries(Object.entries(meta.landmarks ?? {}).map(([name, landmark]) => [name, {
-    ...landmark, offsets: { ...landmark.offsets, [PROPORTIONS]: offsets.head },
+    ...landmark, offsets: { ...landmark.offsets, [target]: offsets.head },
   }]));
   return {
     ...meta, landmarks,
-    targets: { ...meta.targets, identity: [...meta.targets.identity, PROPORTIONS] },
-    jointOffsets: { ...meta.jointOffsets, [PROPORTIONS]: offsets },
-    statureOffsets: { ...meta.statureOffsets, [PROPORTIONS]: offsets.head[1] },
+    targets: { ...meta.targets, identity: [...meta.targets.identity, target] },
+    jointOffsets: { ...meta.jointOffsets, [target]: offsets },
+    statureOffsets: { ...meta.statureOffsets, [target]: offsets.head[1] },
   };
 }

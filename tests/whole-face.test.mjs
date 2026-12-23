@@ -15,7 +15,7 @@ const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : [];
 const people = [
   { heightScale: .9 }, { heightScale: 1.12, morphs: { face_narrow: 1 } }, { morphs: { face_soft: 1, body_fat_soft: 1, height_delta: -1 } },
-  { heightScale: 1.05, morphs: { face_narrow: .5, height_delta: 1, adult_age: 1 } },
+  { age: 75, heightScale: 1.05, morphs: { face_narrow: .5, height_delta: 1 } },
 ];
 const { expressions: laugh } = sampleFacialExpression(planFacialExpression('belly_laugh', 1), 1.6);
 const smile = { expr_smile_duchenne: 1 };

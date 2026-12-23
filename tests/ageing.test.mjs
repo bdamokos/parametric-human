@@ -1,0 +1,104 @@
+// Figures of a given age: what changes, by how much, and that a changed face
+// still closes, speaks and carries glasses.
+import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { ageAmounts, ageingTraits, assembleHuman, contract } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { carries, lids, lips } from './support/face.mjs';
+import { band, body } from './support/mouth.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const { max, min, abs } = Math, leaves = (value, path = '') => typeof value === 'number' ? [[path, value]] : Object.entries(value).flatMap(([name, v]) => leaves(v, path + '.' + name));
+
+test('a wrong age or trait is refused by name', () => {
+  const base = syntheticHuman(), make = recipe => () => assembleHuman(base, recipe).dispose();
+  assert.throws(make({ age: 12 }), /age from 18/);
+  assert.throws(make({ age: 120 }), /to 95/);
+  assert.throws(make({ age: 70, ageing: { wrinkles: 1 } }), /wrinkles/);
+  assert.throws(make({ age: 70, ageing: { sag: 2 } }), /ageing\.sag/);
+});
+
+test('people change steadily with the years, and each trait changes only its own part', () => {
+  for (const sex of ['female', 'male']) {
+    // The young differ in nothing but their size.
+    for (const [path, v] of leaves(ageAmounts({ age: 24, sex }))) assert.ok(abs(v) < 1e-9, path + ' at 24');
+    for (let age = 25, last = leaves(ageAmounts({ age, sex })); age < 95; age += 1) {
+      const next = leaves(ageAmounts({ age: age + 1, sex }));
+      next.forEach(([path, v], i) => {
+        const step = abs(v) - abs(last[i][1]), whole = abs(leaves(ageAmounts({ age: 95, sex }))[i][1]);
+        assert.ok(step >= -1e-9 && step < .09 * whole + 1e-9, `${sex} ${path} jumps by ${step} at ${age}`);
+      });
+      last = next;
+    }
+    const plain = new Map(leaves(ageAmounts({ age: 72, sex }))), changed = ageingTraits.map(name =>
+      leaves(ageAmounts({ age: 72, sex, ageing: { [name]: .7 } })).filter(([path, v]) => abs(v - plain.get(path)) > 1e-9).map(([path]) => path));
+    assert.ok(changed.every(list => list.length));
+    assert.equal(new Set(changed.flat()).size, changed.flat().length, 'two traits move one amount');
+  }
+});
+
+const folder = process.env.HUMAN_BASES, all = v => Object.fromEntries(ageingTraits.map(name => [name, v]));
+const { traits } = contract.face, ends = (k, far) => Object.fromEntries(traits.map((name, i) => [name, (i * (2 * k + 3) + (k >> 1)) % (k + 2) % 2 ? far : -far]));
+for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
+  const base = await loadHuman(join(folder, file)), male = file.startsWith('male');
+
+  test(file + ' at 75 differs from 25 by what studies measured', () => {
+    const [young, old] = [25, 75].map(age => assembleHuman(base, { age, hair: 'short' }));
+    const points = [young, old].map(human => {
+      const mesh = body(human), eyes = ['l', 'r'].map(side => human.bones['eye_' + side].getWorldPosition(new Vector3())), eye = eyes[0].add(eyes[1]).multiplyScalar(.5);
+      return Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld).sub(eye).multiplyScalar(1000));
+    });
+    const kept = keep => points.map(list => points[0].flatMap((p, i) => keep(p) ? [list[i].y] : [])), height = keep => kept(keep).map(at => max(...at) - min(...at));
+    const within = (name, change, low, high) => assert.ok(change > low && change < high, `${name}: ${change.toFixed(2)} outside ${low} to ${high}`);
+    // Skomina 2022: 8.1 to 5.2 and 9 to 6.2 mm in women, 8.8 to 5.2 and 8.7 to 6.5 in men.
+    const seam = band(young, -.7, .7).filter(p => abs(p.x) < .004), y = seam.reduce((sum, p) => sum + p.y, 0) / seam.length;
+    const eye = young.bones.eye_l.getWorldPosition(new Vector3()).y, mouth = 1000 * (y - eye);
+    for (const [name, side, left] of [['upper lip', 1, male ? .59 : .64], ['lower lip', -1, male ? .75 : .69]]) {
+      const [a, b] = height(p => abs(p.x) < 1.5 && p.z > 20 && side * (p.y - mouth) > -.5 && side * (p.y - mouth) < 7);
+      within(name + ' left', b / a, left - .13, left + .13);
+    }
+    // Heathcote 1995: .22 mm a year. The whole ear, by its vertices beside the head.
+    const [a, b] = height(p => p.x > 73 && p.z < -78 && p.z > -125 && p.y > -60 && p.y < 45);
+    within('ear', b - a, 5, 12);
+    // Zappala 2021: 7 degrees more between the ends of the chest. The rest is posture of the neck.
+    const lean = human => {
+      const [low, high] = ['spine_02', 'neck_01'].map(name => human.bones[name].getWorldPosition(new Vector3()));
+      return Math.atan2(high.z - low.z, high.y - low.y) * 180 / Math.PI;
+    };
+    within('upper back', lean(old) - lean(young), 2, 9);
+    // Sorkin 1999: about 4 cm for men and 5 for women by 75, part of it in the legs.
+    within('stature in mm', 1000 * (old.nativeHeight - young.nativeHeight), male ? -45 : -55, male ? -18 : -25);
+    // The eyes look ahead and the feet stay below.
+    const ahead = human => new Vector3(0, 0, 1).transformDirection(human.socket('head').matrixWorld);
+    assert.ok(ahead(old).distanceTo(ahead(young)) < 1e-3, 'the head tips');
+    [young, old].forEach(human => human.dispose());
+  });
+
+  // What presses hardest on teeth and lids: thin lips over a receding chin in
+  // a woman, and most traits near an end in a man.
+  test(file + ' closes its lips and lids and carries glasses in old age', () => {
+    const recipe = { age: 88, ageing: all(1), face: male ? ends(1, .8) : { lips: -1, mouth_width: 1, chin_projection: -1, chin_width: -1 } };
+    const id = male ? 'bold_acetate' : 'aviator', human = assembleHuman(base, { ...recipe, accessories: [id] });
+    carries(human, id, recipe);
+    lips(human, recipe, { deep: 12, limit: .7 });
+    lids(human, recipe);
+    human.dispose();
+  });
+
+  test(file + ' turns grey and thins without gaps or bare cards', () => {
+    const hairs = human => human.lod.flat().filter(m => m.material.name.startsWith('Hair_')), counts = [], whites = [];
+    for (const recipe of [{ age: 25 }, { age: 70 }, { age: 88, ageing: { grey: 1, thinning: 1 } }]) {
+      const human = assembleHuman(base, { ...recipe, hair: 'short' }), list = hairs(human);
+      for (const { geometry, name } of list) for (const [key, { array }] of Object.entries(geometry.attributes)) assert.ok(array.every(Number.isFinite), name + ' ' + key);
+      counts.push(list.reduce((sum, m) => sum + m.geometry.index.count, 0));
+      const tint = list.map(m => m.geometry.attributes.white).filter(Boolean).flatMap(({ array }) => [array.reduce((sum, v) => sum + v, 0) / array.length]);
+      whites.push(tint.length ? max(...tint) : 0);
+      human.dispose();
+    }
+    assert.ok(whites[0] === 0 && whites[1] > .25 && whites[1] < .9 && whites[2] > .9, 'white share ' + whites);
+    assert.ok(counts[2] < counts[0] && counts[1] <= counts[0], 'hair left ' + counts);
+  });
+}

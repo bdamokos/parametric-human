@@ -382,7 +382,6 @@ export default {
       "muscle_lower",
       "body_fat_soft",
       "abdomen_tone",
-      "adult_age",
       "shoulder_width"
     ],
     "signed": [
@@ -446,7 +445,6 @@ export default {
         "muscle_lower",
         "body_fat_soft",
         "abdomen_tone",
-        "adult_age",
         "shoulder_width"
       ],
       "variants": {
@@ -493,7 +491,6 @@ export default {
         "muscle_lower",
         "body_fat_soft",
         "abdomen_tone",
-        "adult_age",
         "shoulder_width"
       ],
       "variants": {
@@ -708,10 +705,11 @@ export default {
     "accessories",
     "build",
     "age",
+    "ageing",
     "stature",
-    "skin",
     "proportions",
     "face",
+    "skin",
     "asymmetry"
   ],
   "poseEntry": [
@@ -736,6 +734,8 @@ export default {
       "createPoseBridge",
       "groundPose",
       "hairStrands",
+      "ageAmounts",
+      "ageingTraits",
       "supportHeights",
       "restingHeight",
       "rebind",
@@ -759,6 +759,8 @@ export default {
       "planLevel"
     ],
     "./solvers": [
+      "sampleBloodFlow",
+      "stepBloodFlow",
       "solveArmClearance",
       "solveHandChain",
       "solveTwoHandTargets",
@@ -798,10 +800,8 @@ export default {
       "FACIAL_EXPRESSION_KEYS",
       "articulate",
       "VISEMES",
-      "sampleBloodFlow",
       "sampleBreathing",
       "stepBreathing",
-      "stepBloodFlow",
       "SOFT_TISSUE_REGIONS",
       "sampleSoftTissue",
       "compressSoftTissue",
@@ -898,6 +898,10 @@ export default {
     "./props/phones": [
       "PHONE_MODELS",
       "createPhone"
+    ],
+    "./solvers/blood-flow": [
+      "sampleBloodFlow",
+      "stepBloodFlow"
     ],
     "./solvers/sit-to-stand": [
       "planSitToStand",
@@ -1015,10 +1019,6 @@ export default {
       "fitPerson",
       "prepareFit",
       "appearanceOf"
-    ],
-    "./solvers/blood-flow": [
-      "sampleBloodFlow",
-      "stepBloodFlow"
     ]
   },
   "presets": {
@@ -1053,17 +1053,6 @@ export default {
         "weight": 0.47,
         "muscle_upper": 0.36,
         "curvy": -0.48
-      }
-    },
-    "age": {
-      "young_adult": {
-        "adult_age": 0
-      },
-      "middle_age": {
-        "adult_age": 0.5
-      },
-      "older_adult": {
-        "adult_age": 1
       }
     },
     "stature": {
@@ -1220,6 +1209,26 @@ export default {
         "axes": []
       }
     }
+  },
+  "ageing": {
+    "age": [
+      18,
+      95
+    ],
+    "range": [
+      -1,
+      1
+    ],
+    "traits": [
+      "volume",
+      "sag",
+      "lines",
+      "sun",
+      "grey",
+      "thinning",
+      "stoop",
+      "hands"
+    ]
   },
   "face": {
     "range": [

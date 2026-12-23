@@ -9,13 +9,13 @@ import { syntheticHuman } from './support/synthetic.mjs';
 
 test('named identity fits once, accepts explicit overrides and survives reassembly', () => {
   const base = syntheticHuman();
-  const recipe = { build: 'muscular', age: 'older_adult', stature: 'tall', heightScale: .98,
+  const recipe = { build: 'muscular', age: 75, stature: 'tall', heightScale: .98,
     morphs: { weight: -.42, height_delta: 1, muscle: 0 } };
   const h = assembleHuman(base, recipe);
   const target = contract.presets.stature.tall * recipe.heightScale;
   assert.ok(Math.abs(h.state.height - target) < 1e-6);
   assert.equal(h.recipe.morphs.muscle, 0);
-  assert.ok(h.recipe.morphs.muscle_lower > 0 && h.recipe.morphs.adult_age > 0);
+  assert.ok(h.recipe.morphs.muscle_lower > 0);
   assert.notEqual(h.recipe.morphs, recipe.morphs);
   const copy = assembleHuman(base, h.recipe);
   assert.deepEqual(fittedPositions(copy.lod[0][0]), fittedPositions(h.lod[0][0]));
