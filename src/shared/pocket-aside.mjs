@@ -46,7 +46,8 @@ export function asideCloth({ mesh, faces, belt, length, centre, open, quarters }
   const cell = (a, y) => [clamp((a / tau + .5) * columns, 0, columns - 1.001), clamp((belt + .03 - y) / rowsPer, 0, rows - 1.001)];
   for (let k = 0; k < faces; k += 3) {
     const [a, b, c] = [index[k], index[k + 1], index[k + 2]];
-    if (abs(angle[a] - angle[b]) > 1 || abs(angle[a] - angle[c]) > 1) continue;
+    // What is sewn in above the waist does not count.
+    if (abs(angle[a] - angle[b]) > 1 || abs(angle[a] - angle[c]) > 1 || max(base[3 * a + 1], base[3 * b + 1], base[3 * c + 1]) > belt + 1e-3) continue;
     for (let u = 0; u <= 6; u++) for (let v = 0; v <= 6 - u; v++) {
       const s = u / 6, t = v / 6, w = 1 - s - t, [i, j] = cell(s * angle[a] + t * angle[b] + w * angle[c], s * base[3 * a + 1] + t * base[3 * b + 1] + w * base[3 * c + 1]);
       const n = (i | 0) * rows + (j | 0);
@@ -55,6 +56,7 @@ export function asideCloth({ mesh, faces, belt, length, centre, open, quarters }
   }
   // Fill what the triangles missed, then take the steps off.
   for (let i = 0; i < columns; i++) for (let j = 1; j < rows; j++) skin[i * rows + j] ||= skin[i * rows + j - 1];
+  for (let i = 0; i < columns; i++) for (let j = rows - 2; j >= 0; j--) skin[i * rows + j] ||= skin[i * rows + j + 1];
   for (let j = 0; j < rows; j++) for (let i = 1; i < columns; i++) skin[i * rows + j] ||= skin[(i - 1) * rows + j];
   for (let pass = 0; pass < 3; pass++) {
     const old = skin.slice(), at = (i, j) => old[clamp(i, 0, columns - 1) * rows + clamp(j, 0, rows - 1)];
