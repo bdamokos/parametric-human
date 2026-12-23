@@ -50,7 +50,7 @@ function face(s, y, light, melanin, out) {
     sun: open * smooth(.04, .12, y) * min(1, .2 + .9 * smooth(.12, .22, d) * smooth(.62, .5, y) + .5 * forehead) * (1 - .9 * below) * (1 - .6 * nose),
     palm: 0,
     // Small vessels widen with the years, on the wings of the nose first. The lips pale.
-    vessels: .8 * tip + wing + .5 * medial + .3 * cheek + .25 * chin + .5 * under - 2.1 * lips, shade: under + .6 * corner,
+    vessels: .8 * tip + wing + .5 * medial + .3 * cheek + .25 * chin + .5 * under - 3.2 * lips, shade: under + .6 * corner,
   });
 }
 

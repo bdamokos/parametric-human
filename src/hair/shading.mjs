@@ -97,11 +97,11 @@ function compile(shader) {
         float lanes = vMapUv.x * exp2( floor( - log2( 1.3 * max( fwidth( vMapUv.x ), 1e-5 ) ) ) );
         vec2 lane = vec2( floor( lanes ), floor( 997.0 * vAged.z + .5 ) );
         float turn = hairHash( lane ), pale = hairHash( lane + 31.0 );
-        float white = mix( smoothstep( rank - .12, rank + .12, vAged.x * 1.24 - .12 ), mix( vAged.x, smoothstep( pale - .1, pale + .1, vAged.x * 1.2 - .1 ), .5 ), blend );
+        float white = mix( smoothstep( rank - .12, rank + .12, vAged.x * 1.24 - .12 ), mix( vAged.x, smoothstep( pale - .1, pale + .1, vAged.x * 1.2 - .1 ), .3 ), blend );
         diffuseColor.rgb *= mix( vec3( 1.0 ), hairWhite, white ) / mix( vec3( 1.0 ), hairWhite, vAged.x );
         // A strand that stays gets finer as its neighbours go.
         float left = diffuseColor.a * ( 1.0 - vAged.y ), beside = 2.0 * abs( fract( lanes ) - .5 ), wide = mix( .65, 1.35, left );
-        float strands = smoothstep( turn - .05, turn + .05, left ) * ( 1.0 - smoothstep( wide - .3, wide + .1, beside ) );
+        float strands = smoothstep( turn - .12, turn + .12, left * 1.24 - .12 ) * ( 1.0 - smoothstep( wide - .3, wide + .1, beside ) );
         diffuseColor.a = mix( diffuseColor.a * ( 1.0 - smoothstep( -.12, .12, rank - 1.12 + 1.24 * vAged.y ) ), mix( left, strands, smoothstep( .03, .15, vAged.y ) ), blend );
       }`);
   }
