@@ -17,8 +17,8 @@ import { syntheticHuman } from './support/synthetic.mjs';
 // Taking a solver from here counts as checking it.
 const covered = new Set();
 const {
-  createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateLocomotionPose,
-  evaluateSitToStandPose, planArmMotion, planFacialExpression, planFootsteps, planGazeShifts, planSitToStand, planSpeech, sampleBreathing, sampleEmphasis, sampleEyeLife,
+  createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateHandInHand, evaluateLocomotionPose,
+  evaluateSitToStandPose, planArmMotion, planFacialExpression, planFootsteps, planGazeShifts, planHandInHand, planSitToStand, planSpeech, sampleBreathing, sampleEmphasis, sampleEyeLife,
   sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePupil, sampleStance, sampleViseme,
 } = new Proxy(solvers, { get: (all, name) => (covered.add(name), all[name]) });
 
@@ -47,6 +47,14 @@ for (const [name, options] of Object.entries({
 })) test(name + ' is continuous', () => {
   const plan = planFootsteps({ skeleton, ...options });
   smooth(name, posed(t => evaluateLocomotionPose(skeleton, plan, t)), { to: plan.duration, ...walking });
+});
+
+test('two people hand in hand walk continuously', () => {
+  const partner = assembleHuman(syntheticHuman(), { stature: 'short' });
+  const plan = planHandInHand({ left: human, right: partner, points: [{ x: 0, z: 0 }, { x: 0, z: 1 }, { x: .5, z: 2 }] });
+  // Hands that hold find each other's skin in a few rounds.
+  smooth('hand in hand', posed(t => evaluateHandInHand(plan, t)), { to: plan.duration, ...walking, jump: 5e-4 });
+  partner.dispose();
 });
 
 for (const direction of ['rise', 'sit']) test('to ' + direction + ' is continuous with every support', () => {
