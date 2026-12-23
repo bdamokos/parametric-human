@@ -10,8 +10,8 @@ import { release } from './support/release.mjs';
 
 const folder = process.env.HUMAN_BASES;
 const base = family => loadHuman(join(folder, family + '_base.glb'));
-const dress = async (family, ...wardrobe) => {
-  const figure = assembleHuman(await base(family), { family, level: 'live', wardrobe: [...wardrobe, 'court_sneaker'] });
+const dress = async (family, wardrobe, level = 'live') => {
+  const figure = assembleHuman(await base(family), { family, level, wardrobe: [...wardrobe, 'court_sneaker'] });
   release(figure);
   return figure;
 };
@@ -71,7 +71,7 @@ test('hands stay under the cloth of their pockets, standing and at the ends of a
   // Close denim over a walking thigh, and one pouch for two hands across the
   // seam at the waist.
   for (const [family, ...wardrobe] of [['female', 'western_shirt', 'jeans'], ['male', 'hoodie', 'jeans']]) {
-    const figure = await dress(family, ...wardrobe), hands = createPocketHands(figure, { left: 'auto', right: 'auto' });
+    const figure = await dress(family, wardrobe), hands = createPocketHands(figure, { left: 'auto', right: 'auto' });
     const plan = planFootsteps({ skeleton: figure.skeleton, targetPos: { x: 0, z: 4 } });
     for (const level of [0, 1]) {
       figure.setLOD(level);
@@ -90,7 +90,7 @@ test('hands stay under the cloth of their pockets, standing and at the ends of a
 });
 
 test('taking the hands out leaves the clothes as they were, and a pose looks the same however it was reached', { skip: !folder }, async () => {
-  const figure = await dress('male', 'western_shirt', 'blazer', 'jeans'), motion = createGarmentMotion(figure);
+  const figure = await dress('male', ['western_shirt', 'blazer', 'jeans']), motion = createGarmentMotion(figure);
   figure.setPose({});
   const still = cast(figure), pose = { joints: { hip_l: { flex: 24 }, knee_l: { flex: 12 } } };
   const hands = createPocketHands(figure, { left: 'front', right: 'side' });
@@ -114,10 +114,10 @@ test('taking the hands out leaves the clothes as they were, and a pose looks the
 });
 
 test('clothes without a pocket in reach say so', { skip: !folder }, async () => {
-  const track = await dress('female', 'breton', 'track_shorts');
+  const track = await dress('female', ['breton', 'track_shorts'], 'crowd');
   assert.throws(() => createPocketHands(track, { left: 'auto' }), /no pocket for the left hand/);
   // Nobody gets under a buttoned coat to the trousers.
-  const coat = await dress('male', 'western_shirt', 'peacoat', 'jeans'), hands = createPocketHands(coat);
+  const coat = await dress('male', ['western_shirt', 'peacoat', 'jeans'], 'crowd'), hands = createPocketHands(coat);
   assert.throws(() => hands.set({ right: 'front' }), /No pocket front on the right.*side/);
   assert.throws(() => hands.set({ right: { depth: 1.2 } }), /depth from 0 to 1/);
 });

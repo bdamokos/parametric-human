@@ -127,7 +127,7 @@ export function createPocketHands(figure, options = {}) {
   const state = motionStates.get(figure), { skeleton } = figure;
   if (!state) throw new TypeError('Expected an assembled figure');
   const { cut } = state.layers;
-  const wanted = { left: null, right: null }, asides = new Map(), cloths = new Map(), plans = new Map(), rig = rigFor(skeleton);
+  const wanted = { left: null, right: null }, onWay = {}, asides = new Map(), cloths = new Map(), plans = new Map(), rig = rigFor(skeleton);
   let written = null;
 
   // The pockets of one side that a hand can go in, the outermost clothes first.
@@ -152,13 +152,14 @@ export function createPocketHands(figure, options = {}) {
   function place(side, { pocket, thumb, depth }) {
     const plan = settled(side, pocket, thumb);
     if (depth === 1) return plan;
-    const key = [plan.key, depth.toFixed(3)].join();
-    if (!plans.has(key)) {
+    const key = [plan.key, depth].join();
+    // Only the last one, or a hand going in would fill the memory.
+    if (onWay[side]?.key !== key) {
       const shift = plan.direction.clone().multiplyScalar(plan.travel * (depth - 1)).addScaledVector(plan.normal, (1 - depth) * ((pocket.sink ?? usualSink) + .012));
       const moved = list => list.map((v, i) => v + shift.getComponent(i % 3));
-      plans.set(key, { ...plan, key, origin: plan.origin.clone().add(shift), points: moved(plan.points), arm: moved(plan.arm) });
+      onWay[side] = { ...plan, key, origin: plan.origin.clone().add(shift), points: moved(plan.points), arm: moved(plan.arm) };
     }
-    return plans.get(key);
+    return onWay[side];
   }
 
   // Lay the hand on the wearer all the way in, in the pattern of the garment.
