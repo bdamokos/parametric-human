@@ -27,7 +27,7 @@ const files = folder ? (await readdir(folder)).filter(name => name.endsWith('_ba
 
 const faces = [
   {}, { build: 'soft' }, { age: 'middle_age' }, { morphs: { face_narrow: 1 } },
-  { morphs: { face_narrow: .5, height_delta: -1, adult_age: .8 } },
+  { morphs: { face_narrow: .5, height_delta: -1, adult_age: .8 }, proportions: { thigh: 1.1 } },
 ];
 
 for (const file of files) {
