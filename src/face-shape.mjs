@@ -211,7 +211,7 @@ export function applyShape({ root, bones, meshes }, meta, identity, name, build,
   const shape = build(known, eye, { ...skin, chart: uv1, landmark });
   const { globe = () => 0, level = () => 0, arch = () => 0, lining = () => 1, sunk = 0, jut = 0, move, coarse = move, lay } = shape;
 
-  const d = new Vector3(), n = new Vector3(), step = .0001, slope = [new Vector3(), new Vector3(), new Vector3()], b = new Vector3(), turned = new Vector3();
+  const d = new Vector3(), n = new Vector3(), step = .0001, along = new Vector3(), across = new Vector3(), ahead = new Vector3(), b = new Vector3(), turned = new Vector3();
   for (const { mesh, points, active, globe: rigid, inner } of shaped) {
     const field = /^LOD1_/.test(mesh.name) || /^LOD1_/.test(mesh.parent?.name ?? '') ? coarse : move;
     const { normal } = mesh.geometry.attributes, count = points.length, moved = new Float32Array(3 * count), tilt = new Float32Array(3 * count);
@@ -231,15 +231,16 @@ export function applyShape({ root, bones, meshes }, meta, identity, name, build,
         const t = mesh.geometry.morphAttributes.normal?.[k];
         if (t) n.set(n.x + w * t.getX(i), n.y + w * t.getY(i), n.z + w * t.getZ(i));
       }
-      // Three directions through the point follow the field. The normal stays
-      // square to the skin between them, also where it folds.
+      // Two directions along the skin follow the field. The normal stays square
+      // to both of them, also where the skin folds.
       const long = n.length();
-      field(x + step, y, z, slope[0]);
-      field(x, y + step, z, slope[1]);
-      field(x, y, z + step, slope[2]);
-      slope.forEach((s, axis) => s.sub(b).multiplyScalar(share / step).setComponent(axis, s.getComponent(axis) + 1));
-      turned.set(0, 0, 0);
-      slope.forEach((s, axis) => turned.addScaledVector(b.crossVectors(slope[(axis + 1) % 3], slope[(axis + 2) % 3]), n.getComponent(axis)));
+      along.set(...Math.abs(n.y) < .7 * long ? [n.z, 0, -n.x] : [0, -n.z, n.y]).normalize();
+      across.crossVectors(n, along).divideScalar(long);
+      for (const way of [along, across]) {
+        field(x + step * way.x, y + step * way.y, z + step * way.z, ahead).sub(b).multiplyScalar(share / step);
+        way.add(ahead);
+      }
+      turned.crossVectors(along, across);
       turned.setLength(long).sub(n).toArray(tilt, 3 * i);
     });
     addIdentity(mesh, name, new Float32BufferAttribute(moved, 3), new Float32BufferAttribute(tilt, 3), own);
