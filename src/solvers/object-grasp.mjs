@@ -136,11 +136,6 @@ function loop({ skin, scale, side, spec }) {
   const x = model.palm.radial.clone().cross(z).normalize();
   const turn = basis(x, z.clone().cross(x)).invert();
   const mid = patchPoint(skin, first).lerp(patchPoint(skin, second), .5);
-  // The pads can rotate freely on the two flat faces. Bring the wrist
-  // level with the pinch so the heel of the hand clears the tabletop.
-  const toPost = mid.clone().applyQuaternion(turn);
-  const roll = Math.atan2(toPost.y, Math.abs(toPost.x)) * model.sign;
-  turn.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), roll));
   const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(mid.applyQuaternion(turn), -scale);
   const open = anglesOf(model, { thumb: { abduct: 21, flex: -5, mcp: 2, ip: 3 },
     index: { mcp: 42, pip: 48, dip: 20 } }, values);
