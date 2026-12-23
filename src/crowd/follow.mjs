@@ -114,7 +114,7 @@ export function followTrack(member, track, { walk = 'walk', stand = 'stand', lea
     member.visible = seconds >= track.from && seconds <= track.until;
     if (!member.visible) return;
     const walk = walkAt(track, seconds), { start, plan, twist, look } = walk, time = max(0, min(plan.duration, timeInto(walk, seconds)));
-    const { table, count } = courseOf(plan, lead, go.speed * go.duration || 1), at = min(count - 1.001, time / TICK), i = 6 * floor(at), k = at - floor(at), of = c => table[i + c] + k * ((table[i + 6 + c] ?? table[i + c]) - table[i + c]);
+    const { table, count } = courseOf(plan, lead, go.speed * go.duration || 1), at = max(0, min(count - 1.001, time / TICK)), i = 6 * floor(at), k = at - floor(at), of = c => table[i + c] + k * ((table[i + 6 + c] ?? table[i + c]) - table[i + c]);
     member.position.x = of(0) - on * sin(of(2));
     member.position.z = of(1) + on * cos(of(2));
     // Short steps are a share of the long ones, down to standing.

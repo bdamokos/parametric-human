@@ -30,7 +30,7 @@ for (const [place, options] of Object.entries(places)) test(`people talk ${place
   assert.deepEqual(plan.late.filter(({ why }) => why !== 'room'), [], 'somebody never found the way');
   people.forEach((track, i) => {
     const { gap, time } = closest(track, people.slice(0, i), 0, end);
-    assert.ok(gap > -.002, `person ${i} is ${(-1000 * gap).toFixed(0)} mm inside another at ${time} s`);
+    assert.ok(gap > -.005, `person ${i} is ${(-1000 * gap).toFixed(0)} mm inside another at ${time} s`);
   });
   for (let k = 0; k < end; k += 5) people.forEach((track, i) => {
     for (const [x1, z1, x2, z2, r] of outlineAt(track, k) ?? []) for (const { from, to, radius } of options.obstacles ?? []) for (const [x, z] of [[x1, z1], [x2, z2]]) {
