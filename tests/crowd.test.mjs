@@ -500,9 +500,10 @@ test('a head turns to what its member looks at, on the double and on the full fi
   const image = crowd.root.children.find(mesh => mesh.name === 'Crowd_0').material, shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
   image.onBeforeCompile(shader);
   const { data } = shader.uniforms.crowdJoints.value.image, front = [0, .05, .12], ahead = new Matrix4();
-  // The face, 12 cm before the head joint, and the left hand.
+  // The face, 12 cm before the head joint, and the left hand, at a frame of the
+  // clip: between two of them a double takes the short way.
   const places = () => {
-    look(crowd, .2);
+    look(crowd, .25);
     human.root.updateWorldMatrix(true, true);
     ahead.makeRotationY(member.heading).setPosition(member.position);
     return ['head', 'hand_l'].map((name, i) => {
@@ -515,7 +516,7 @@ test('a head turns to what its member looks at, on the double and on the full fi
   for (const aim of [new Vector3(1.5, 1.2, -.5), new Vector3(-2, 2.2, 0)]) {
     member.look = near.look = towards(member, aim);
     const [head, hand] = places(), eyes = member.position.clone().setY(.93 * person.height), way = head.double.clone().sub(before[0].double);
-    assert.ok(head.double.distanceTo(head.full) < .01, `double and full figure ${head.double.distanceTo(head.full)} m apart`);
+    assert.ok(head.double.distanceTo(head.full) < .005, `double and full figure ${head.double.distanceTo(head.full)} m apart`);
     assert.ok(way.length() > .03 && way.dot(aim.clone().sub(eyes)) > 0, 'the face comes round to what it looks at');
     assert.ok(hand.double.distanceTo(before[1].double) < 1e-9, 'and the hand stays');
   }

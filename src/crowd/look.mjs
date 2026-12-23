@@ -50,16 +50,17 @@ export function turnDouble(looks, look, out, o) {
   }
 }
 
-const own = new Quaternion(), turned = new Quaternion();
-// The same for the full figure, after its clip has posed it.
+const bend = new Quaternion(), swing = new Quaternion(), own = new Quaternion();
+// The same for the full figure, after its clip has posed it. A double keeps no
+// joint for the neck, so there all of the turn comes before what the clip does
+// to the head. On the figure the head makes up for the difference.
 export function turnFigure({ neck_01: neck, head }, looks, look) {
   if (!looks || !look[0] && !look[1]) return;
-  const [turn, nod] = within(look);
-  for (const [bone, { turn: rest }, part] of [[neck, looks.neck, byNeck], [head, looks.head, 1 - byNeck]]) {
-    own.fromArray(rest);
-    turned.setFromEuler(euler.set(part * nod, part * turn, 0));
-    bone.quaternion.multiply(turned.premultiply(own.clone().invert()).multiply(own));
-  }
+  const [turn, nod] = within(look), at = (rest, part, out) => out.setFromEuler(euler.set(part * nod, part * turn, 0)).multiply(own.fromArray(rest.turn)).premultiply(own.invert());
+  // Both parts as seen from the neck, and the neck's again as seen from the head.
+  at(looks.neck, byNeck, bend);
+  neck.quaternion.multiply(bend);
+  head.quaternion.premultiply(bend.invert()).multiply(at(looks.head, byNeck, swing)).multiply(at(looks.head, 1 - byNeck, swing));
 }
 
 // What turns a member's eyes to a point in the crowd's own space, as far as a
