@@ -65,14 +65,19 @@ function triangleGrid(points, index, size) {
 // The four strongest joints of a weighted mix of vertices, as [joint, weight].
 export function skinBlender({ skinIndex, skinWeight }) {
   return parts => {
-    const sum = new Map();
+    const sum = [];
     for (const [vertex, share] of parts) for (let j = 0; j < 4; j++) {
       const w = skinWeight.getComponent(vertex, j) * share, joint = skinIndex.getComponent(vertex, j);
-      if (w > 0) sum.set(joint, (sum.get(joint) ?? 0) + w);
+      if (!(w > 0)) continue;
+      const known = sum.find(entry => entry[0] === joint);
+      if (known) known[1] += w; else sum.push([joint, w]);
     }
-    const top = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4);
-    const total = top.reduce((t, [, w]) => t + w, 0);
-    return top.map(([joint, w]) => [joint, w / total]);
+    if (sum.length > 1) sum.sort((a, b) => b[1] - a[1]);
+    if (sum.length > 4) sum.length = 4;
+    let total = 0;
+    for (const entry of sum) total += entry[1];
+    for (const entry of sum) entry[1] /= total;
+    return sum;
   };
 }
 
