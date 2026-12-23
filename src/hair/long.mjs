@@ -4,7 +4,8 @@
 import { CatmullRomCurve3, MathUtils } from 'three';
 import { generator } from '../strands.mjs';
 import { lift, measure, trace } from './drape.mjs';
-import { cap, defineStyle, fringeBands, hairlineHeight, lock, meander, temple, v } from './kit.mjs';
+import { cap, defineStyle, fringeBands, hairlineHeight, lock, meander, openParting, partedCover, temple, v } from './kit.mjs';
+import { hairlineCover } from './scalp.mjs';
 import { bends } from './thin.mjs';
 
 const { sin, cos, abs, sqrt, max, min, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
@@ -29,7 +30,7 @@ const direction = (x, z) => v(x, sqrt(max(0, 1 - x * x - z * z)), z);
 // front or the back of it as `way` is 1 or -1, and straight again where the
 // surface turns away below it. It is as long as a fall to the height `hem`.
 // A `tip` instead ends a short lock at that point in front of the face.
-function strand(body, fit, { root, end, arch = .1, lifts, hem, way = 1, tip, gap = 12, wave }) {
+function strand(body, fit, { root, end, arch = .1, lifts, hem, way = 1, tip, gap = 12, wave, fan }) {
   let [low, high, leave] = lifts;
   // Only a lock that crosses the ear has to stand off the head to clear it.
   const over = smoothstep(abs(end.x), .88, .97);
@@ -51,7 +52,7 @@ function strand(body, fit, { root, end, arch = .1, lifts, hem, way = 1, tip, gap
     const last = tip(from);
     hang.push(beside(from.clone().lerp(last, .5)), beside(last));
   } else {
-    const fall = trace(body, fit, from, from.clone().sub(points[5]), { hem, way, gap, beside });
+    const fall = trace(body, fit, from, from.clone().sub(points[5]), { hem, way, gap, beside, fan });
     const count = max(2, Math.round((from.y - hem) / 21));
     for (let j = 1; j <= count; j++) hang.push(fall[Math.round(j / count * (fall.length - 1))]);
   }
@@ -223,6 +224,20 @@ function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, 
   return guide;
 }
 
+// The line of a parting: a direction for `u` from the hairline at 0 to the crown
+// at 1, and how far a direction lies off that line.
+function partingOf({ part = 0, fringe, seed }) {
+  // It starts at the hairline, and wanders a little on its way back.
+  const edge = fringe ? .6 : sqrt(max(.5, 1 - part * part - (hairlineHeight(part) + .04) ** 2)), drift = meander(seed + 101);
+  return {
+    edge, drift, rootAt: u => direction(part + drift(u), lerp(edge, -.3, u)),
+    beside(d) {
+      const u = (edge - d.z) / (edge + .3);
+      return d.y < .2 ? 1 : abs(d.x - part - drift(min(1, max(0, u)))) + max(0, u - .85) + (fringe ? 2 * max(0, .03 - u) : 0);
+    },
+  };
+}
+
 // The loose lengths. Locks combed down both sides from the parting, a fan
 // from the crown over the back of the head, and two longer layers rooted
 // under them. `look` holds the cut: `part` is the sideways shift of the
@@ -241,7 +256,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
   const rest = (least, more = 13) => least + more * random();
   // Lengths that fall to the front of the shoulder and those that fall behind
   // it. The innermost at the front frame the face.
-  const ahead = (side, rank) => ({ way: 1, hem: -front * (1 - layered * (.8 - .16 * rank + jitter(.05))) + jitter(12), gap: rest(10, 6), wave: waved(side * (60 + 10 * rank)) });
+  const ahead = (side, rank) => ({ way: 1, hem: -front * (1 - layered * (.8 - .16 * rank + jitter(.05))) + jitter(12), gap: rest(10, 6), fan: side * lerp(-4, 24, min(1, rank / 4.7)), wave: waved(side * (60 + 10 * rank)) });
   const behind = (x, cut) => ({ way: -1, hem: drop(x, cut), gap: rest(wave ? 13 : 11), wave: waved(x) });
   const top = { width: 17, thickness: 4 }, lower = { width: 19, thickness: 4.6 };
   // No head of hair is mirrored. One side sits a little fuller.
@@ -249,11 +264,8 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
   const sized = ({ width, thickness }, side = 0) => ({ width: width * full(side) + jitter(2.5), thickness: thickness * full(side) + jitter(.7) });
 
   if (!tied) {
-    // The parting starts at the hairline.
-    const edge = fringe ? .6 : sqrt(max(.5, 1 - part * part - (hairlineHeight(part) + .04) ** 2));
-    // It wanders a little on its way back over the crown.
-    const drift = meander(look.seed + 101);
-    const rootAt = u => direction(part + drift(u), lerp(edge, -.3, u));
+    const { edge, drift, rootAt, beside } = partingOf(look);
+    if (crown.cards && !low) openParting(crown, fit, beside);
     crown.parting = Array.from({ length: 25 }, (_, i) => fit.offset(rootAt(i / 24), 0));
     // Lay the short undercoat in the same fan as the lengths. A radial
     // comb from the centre of the crown would cut across the parting.
@@ -370,7 +382,7 @@ function mane({ crown, lengths, fit, low, studio }, body, look) {
   if (fringe) for (let i = 0; i < 13; i++) {
     const s = 1.25 * (i / 6 - 1) + jitter(.07), x = .5 * s + .03 * fuller, low = .08 + .1 * s * s + jitter(.05);
     locks.push({ ...sized({ width: 8, thickness: 2.4 }), key: 'fringe', wispy: true, core: false, steps: 14,
-      spec: { root: direction(.8 * x, .68 - .12 * s * s + jitter(.02)), end: v(1.25 * x + jitter(.03), low, 1).normalize(), arch: .12,
+      spec: { root: direction(.62 * x, .75 - .07 * abs(s) + jitter(.015)), end: v(1.25 * x + jitter(.03), low, 1).normalize(), arch: .12,
         lifts: [3, 7, 7 + jitter(1)], tip: from => v(from.x * 1.04, from.y - 28 - 24 * s * s + jitter(4), from.z + 5) } });
   }
   for (const { spec, scalp, steps = scalp ? 20 : spec.wave ? 52 : 36, ...shape } of locks) {
@@ -418,7 +430,7 @@ function style(id, look = looks[id]) {
     // The sides of a wide lock may dip where the body swells beside it.
     lift(body, build.lengths, build.detailed ? 4.5 : 7, build.detailed ? chin : body.top - 100);
     if (!build.detailed) for (const part of [build.crown, build.lengths]) seat(part, build.fit, build.low ? 5 : 3.5);
-  }, { weight, structure: look.wave ? 'wavy' : 'straight' });
+  }, { weight, structure: look.wave ? 'wavy' : 'straight', ...(!look.tied && { follicles: () => partedCover(hairlineCover(hairlineHeight), partingOf(look).beside) }) });
 }
 
 export const styles = Object.fromEntries(Object.keys(looks).map(id => [id, style(id)]));

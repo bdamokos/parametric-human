@@ -390,6 +390,17 @@ export function meander(seed, amount = .032) {
     .14 * sin(21.3 * s + phases[2]) + .07 * sin(43 * s + phases[3]));
 }
 
+// Cuts the closed layer under the cards open along a parting, so that the scalp
+// shows between the roots. `beside(d)` is how far a direction lies off the line.
+export function openParting({ positions, triangles }, { centre, radii }, beside, half = .03) {
+  const d = v(), bare = Array.from({ length: positions.length / 3 }, (_, i) =>
+    beside(d.fromArray(positions, 3 * i).sub(centre).divide(radii).normalize()) < half);
+  const faces = triangles.splice(0);
+  for (let i = 0; i < faces.length; i += 3) if (!bare[faces[i]] && !bare[faces[i + 1]] && !bare[faces[i + 2]]) triangles.push(faces[i], faces[i + 1], faces[i + 2]);
+}
+// The follicles of a hairline `cover`, sparser along that line.
+export const partedCover = (cover, beside) => Object.assign(d => cover(d) * (.4 + .6 * smoothstep(beside(d), .008, .03)), cover);
+
 // Where the hair meets the skin it thins out into fine, short baby hairs
 // instead of ending at the edge of the cap: along the brow and temples, down
 // the front of each sideburn, back along the edge above the ears and at the
