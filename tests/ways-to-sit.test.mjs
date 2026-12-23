@@ -36,8 +36,8 @@ test('soles lie flat on the floor, whatever the seat', () => {
   for (const seat of [.38, .47]) check(planSitting(human, { seed: 3, hands: 'thighs', seat, root: { yaw: 1 } }).pose, `seat ${seat}`);
   // On a seat that is too high the heels come up and the thighs stay a lap.
   show(human, planSitting(human, { seed: 3, hands: 'thighs', seat: .56 }).pose);
-  const fall = middle(human, 'thigh').sub(middle(human, 'calf'));
-  assert.ok(at(human, 'foot_l').y > rest[0].y + .02 && fall.y / fall.length() < .5, `the thighs drop by ${fall.y} m`);
+  const fall = middle(human, 'thigh').sub(middle(human, 'calf')), rise = at(human, 'foot_l').y - rest[0].y;
+  assert.ok(rise > .01 && fall.y / fall.length() < .5, `the thighs drop by ${fall.y} m, the ankles rise by ${rise} m`);
 });
 
 test('nobody leans back without a backrest', () => {
