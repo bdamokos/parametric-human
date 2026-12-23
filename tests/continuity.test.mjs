@@ -146,6 +146,11 @@ test('a dressed figure shows the same pose after any other, ready to draw', () =
     return bones.map(bone => bone.matrixWorld.elements.slice());
   };
   const first = names.map(show);
+  // Free arms rest on the clothes, they are not held away from them.
+  const hand = ({ bones }) => 1000 * Math.abs(bones.hand_l.getWorldPosition(new Vector3()).x);
+  figure.setPose({});
+  human.setPose({});
+  assert.ok(hand(figure) - hand(human) < 30, 'over a hoodie the hand hangs ' + (hand(figure) - hand(human)).toFixed(0) + ' mm further out');
   // Whatever a solver left on the bones is gone. The jaw and tongue belong to the face.
   for (const [i, name] of [...names.entries()].reverse()) {
     for (const bone of bones) if (!/jaw|tongue/.test(bone.name)) bone.rotateX(.3);

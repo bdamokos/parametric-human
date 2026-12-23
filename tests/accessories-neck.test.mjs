@@ -38,9 +38,10 @@ for (const file of bases) test(file + ' necklaces rest on the body instead of fl
       const points = Array.from({ length: body.geometry.attributes.position.count }, (_, i) => place(body, i)), index = body.geometry.index.array;
       for (let k = 0; k < index.length; k += 3) {
         const face = new Triangle(points[index[k]], points[index[k + 1]], points[index[k + 2]]);
-        if (face.a.distanceTo(neck) < .26) faces.push(face);
+        if (face.a.distanceTo(neck) < .26) faces.push({ face, centre: face.getMidpoint(new Vector3()), size: 0 });
       }
     }
+    for (const entry of faces) entry.size = Math.max(...['a', 'b', 'c'].map(k => entry.centre.distanceTo(entry.face[k])));
     for (const id of ids) {
       const meshes = necklace(human).filter(m => m.material.name.startsWith('Accessory_' + id + '_'));
       assert.ok(meshes.reduce((sum, m) => sum + m.geometry.index.count / 3, 0) < 30000, id + ' triangle budget');
@@ -52,7 +53,9 @@ for (const file of bases) test(file + ' necklaces rest on the body instead of fl
         let least = Infinity;
         for (let i = 0; i < 12; i++) {
           const p = place(mesh, Math.floor((part + i / 12) / 40 * count));
-          for (const face of faces) least = Math.min(least, face.closestPointToPoint(p, near).distanceToSquared(p));
+          for (const { face, centre, size } of faces) {
+            if (centre.distanceToSquared(p) < (Math.sqrt(least) + size) ** 2) least = Math.min(least, face.closestPointToPoint(p, near).distanceToSquared(p));
+          }
         }
         return Math.sqrt(least) * 1000;
       }).sort((a, b) => a - b);
