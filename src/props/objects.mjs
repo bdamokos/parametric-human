@@ -64,7 +64,7 @@ export const OBJECTS = {
         roundness: 1, sections: [[-.004, .00015, .00015], [-.003, .0005, .0005], [.003, .0018, .0018], [.004, .0018, .0018]] },
     ],
     handles: [{ part: 'barrel', offset: -.036, style: 'tripod' }],
-    motion: { type: 'path', held: true, ink: '#173c6b', start: [0, .009, .003], poses: greeting() },
+    motion: { type: 'path', held: true, ink: '#173c6b', paperDeg: { right: 12, left: -28 }, start: [0, .009, .003], poses: greeting() },
   },
   glass: {
     massKg: .41,

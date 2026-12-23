@@ -120,6 +120,37 @@ function press({ skin, scale, spec }) {
   return { wrist, turn, values, held: [1], open: values, retreat: new Vector3(0, 0, -.048) };
 }
 
+// A writing grip bears on the thumb-side edge of a curled finger. The
+// index steers from above, joined by the middle finger for a quadrupod.
+function pen({ skin, scale, spec }) {
+  const { model } = skin, { part, offset = 0 } = spec;
+  if (part.type !== 'cylinder' || part.radius > .012 || Math.abs(offset) > part.height / 2)
+    throw RangeError('Writing requires a slender shaft');
+  const four = spec.style === 'quadrupod';
+  const bearing = four ? 'ring.radial' : 'middle.radial';
+  const values = anglesOf(model, {
+    thumb: { abduct: 30, flex: 16, roll: 48, mcp: 16, ip: 12 },
+    index: { mcp: 48, pip: 52, dip: 15, spread: 4 },
+    middle: four ? { mcp: 53, pip: 55, dip: 20, spread: 2 } : { mcp: 48, pip: 77, dip: 40, spread: 1 },
+    ring: { mcp: 54, pip: 85, dip: 50, spread: -1, cup: 4 },
+    pinky: { mcp: 60, pip: 85, dip: 50, spread: -2, cup: 11 },
+  });
+  const gap = 2 * part.radius / scale;
+  relax(skin, values, values.slice(), [{ a: 'thumb.pad', b: bearing, gap, slide: .3, face: .1 }],
+    { steps: 20, loose: 2, stride: .055 });
+  const support = patchPoint(skin, patch(skin, bearing));
+  const mid = support.lerp(patchPoint(skin, patch(skin, 'thumb.pad')), .5);
+  const { normal, radial, along } = model.palm;
+  // The ring finger sits farther across the palm. Aim farther towards
+  // the thumb to come out through the same web, clear of the palm.
+  const y = radial.clone().multiplyScalar(four ? .80 : .74)
+    .addScaledVector(normal, four ? -.48 : -.56).addScaledVector(along, -.35).normalize();
+  const turn = basis(y.clone().cross(along).normalize(), y).invert();
+  const wrist = vec(part.center).addScaledVector(mid.applyQuaternion(turn), -scale);
+  wrist.y += offset;
+  return { wrist, turn, values, held: four ? [0, 1, 2, 3] : [0, 1, 2], retreat: new Vector3() };
+}
+
 function tripod({ skin, scale, side, spec }, fitted = false) {
   const { model } = skin, { part } = spec;
   // A broad hand can straddle the flat handle in the initial scoop
@@ -280,7 +311,7 @@ function centreGrip(ctx, fit, distance, wish, contact) {
   // A low-resolution thumb can lose its single closest vertex. Check
   // the pad on a large wrap as well as the tip.
   const broad = spec.style === 'wrap' && spec.part.radius > .035 && contact[0] > -.0001;
-  const offsets = ['tripod', 'cutting', 'scoop'].includes(spec.style) ? [[0, .003], [0, -.003], [.004, 0], [-.004, 0]]
+  const offsets = spec.writing || ['tripod', 'cutting', 'scoop'].includes(spec.style) ? [[0, .003], [0, -.003], [.004, 0], [-.004, 0]]
     : [[.003, 0], [-.003, 0]];
   for (const [a, b] of offsets) {
     if (score(best.contact) <= .0006 && (!broad || best.contact[0] < -.0001)) break;
@@ -309,7 +340,7 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
     parts[parts.indexOf(part)] = { ...part, center: center.toArray(), height: part.height + .10 };
   }
   const ctx = { skin, scale, size: skin.size * scale, spec, side, parts };
-  const make = { __proto__: null, cap, wrap, loop, lateral, tripod, press, cutting: flatware, scoop: flatware, grip: opposed, pinch: opposed }[spec.style];
+  const make = spec.writing ? pen : { __proto__: null, cap, wrap, loop, lateral, tripod, press, cutting: flatware, scoop: flatware, grip: opposed, pinch: opposed }[spec.style];
   if (!make) throw RangeError('Unknown handle style ' + spec.style);
   const fit = fitted && spec.style === 'scoop' ? tripod(ctx, true) : make(ctx, fitted);
   const { wrist, turn, normal, values, held } = fit;
@@ -325,9 +356,9 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
     relax(skin, values, wish, [], { steps: 24, loose: 1.6, stride: .08, object: { distance, held, spots } });
   }
   let contact = gaps(skin, surface([spec.part], wrist, turn, scale), scale);
-  if (spec.style === 'tripod' && !fitted && held.some(d => Math.abs(contact[d]) > .001))
+  if (spec.style === 'tripod' && !spec.writing && !fitted && held.some(d => Math.abs(contact[d]) > .001))
     return fitHandle(human, side, spec, solids, true);
-  if (['tripod', 'wrap', 'cutting', 'scoop'].includes(spec.style)) contact = centreGrip(ctx, fit, distance, wish, contact);
+  if (spec.writing || ['tripod', 'wrap', 'cutting', 'scoop'].includes(spec.style)) contact = centreGrip(ctx, fit, distance, wish, contact);
   const load = spec.style === 'lateral' ? [0, 1] : spec.style === 'wrap' ? [0, 1, 2] : held;
   if (load.some(d => contact[d] > .001) || Math.min(...contact) < -.001) {
     if (spec.style === 'scoop' && !fitted) return fitHandle(human, side, spec, solids, true);

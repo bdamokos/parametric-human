@@ -52,7 +52,7 @@ function draw(t) {
 }
 ```
 
-The planner calls `human.setPose`, then poses the arms and fingers. Run the helper driver after sampling. Supply the underlying pose with the `pose` option. Place the prop under an identity scene root. Call `prop.dispose()` to detach it and release its materials and geometry.
+The planner calls `human.setPose`, then poses the arms and fingers. It uses [arm motion](solvers.md#arms-in-motion) to plan both elbow paths across the action. The hands approach in a loose version of the grip. Once they take the load, the solver keeps the pads on the object using the planned elbow as a guide. Plan once and reuse the result. Run the helper driver after sampling. Supply the underlying pose with the `pose` option. Place the prop under an identity scene root. Call `prop.dispose()` to detach it and release its materials and geometry.
 
 For your own meshes use `frame.moving` and `frame.fixed` directly. Each gives a world `position` and a unit `rotation` in xyzw order. `plan.contact` and `plan.release` are seconds at the beginning and end of the task. For a lid that lifts away, the active hand keeps the lid. In `frame.hands`, `open` is 0 for a closed grasp and 1 for full release. Inspect `frame.arms[side].positionError` in metres and `orientationError` in radians when fitting an object into a scene.
 
@@ -83,9 +83,20 @@ Set `motion.held` to start and end with the hand on the tool. A path can begin a
 
 ## Write on a sheet
 
-Place the origin of `OBJECTS.pen` on the paper. The nib traces “hello” towards −X, from left to right as seen by the writer. Both hands use the same lettering. To change it, replace `motion.poses` with offsets in metres and give each stroke a duration in seconds. Use +Z for the tops of the letters. Segments with both ends at Y = 0 leave a line in the `ink` colour. Lift the tip above zero between separate marks.
+Place the origin of `OBJECTS.pen` on the paper. The default `tripod` rests the shaft on the thumb side of the curled middle finger. With a `quadrupod`, the middle finger joins the index on the barrel and the ring finger supports it. Both are [mature writing grips](https://pmc.ncbi.nlm.nih.gov/articles/PMC3722657/). Grip and handedness are independent.
 
-On a held tripod pen the solver chooses the shaft angle and places the little-finger edge against the sheet. The wrist follows the line while the fingers trace small strokes. The other hand holds the paper. The pose follows the [Royal United Hospitals Bath handwriting guide](https://www.ruh.nhs.uk/patients/services/childrens_therapies/documents/activities_for_home/Handwriting.pdf).
+```js
+const pen = structuredClone(OBJECTS.pen);
+pen.handles[0].style = 'quadrupod';
+const writing = planManipulation(human, pen, { hand: 'left' });
+const prop = createObjectProp(pen);
+prop.fixed.add(sheet); // top surface at local Y = 0
+prop.apply(writing.sample(1.5));
+```
+
+The nib traces “hello” from left to right in either hand. In sheet coordinates, −X goes along the line and +Z points towards the tops of the letters. The example uses `motion.paperDeg` to turn the sheet 12° counterclockwise for the right hand and 28° clockwise for the left. Omit it for a straight sheet. The [left-handed posture](https://children.nhslothian.scot/wp-content/uploads/2021/03/Left-Handers.pdf) keeps the wrist below the letters. The other hand steadies the opposite side of the sheet. Both the ink and the sheet follow `frame.fixed`.
+
+To change the word, replace `motion.poses` with offsets in metres and give each stroke a duration in seconds. Segments with both ends at Y = 0 leave a line in the `ink` colour. Lift the tip above zero between separate marks.
 
 A cylindrical vessel can have a wall `thickness` and `liquid: { color, fill }` with a volume fraction between zero and one. Supply a lower `fill` on a path destination and `pour: true` to drain near the end of the tilt. The liquid mesh keeps a horizontal surface, limited by the low rim. The caller chooses how much leaves the vessel and draws the stream and receiver using `frame.stream` (0 to 1) and `frame.fill`. The built-in glass shows the dimensions and tilt. Set `segments` on `createObjectProp` for the tessellation of the round parts.
 

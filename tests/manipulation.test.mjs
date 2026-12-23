@@ -132,13 +132,17 @@ const actions = cover({
   { name: 'pen', family: 'female', hand: 'left', size: 1.08, build: 'athletic' },
 ] });
 
-if (folder) for (const { name, family, hand, build, size } of actions) {
-  test(name + ' holds its load on the posed skin without piercing adjacent parts', async t => {
+// A four-finger grip can put the back of the pen through the thumb web
+// even with all four contacts on the barrel.
+actions.push({ name: 'pen', grip: 'quadrupod', family: 'female', hand: 'right', size: 1, build: 'lean' });
+if (folder) for (const { name, family, hand, build, size, grip } of actions) {
+  test((grip ? grip + ' ' : '') + name + ' holds its load on the posed skin without piercing adjacent parts', async t => {
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
       build, proportions: { hand: size }, level: name === 'pen' ? 'live' : { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],
     });
     t.after(() => human.dispose());
-    const object = OBJECTS[name];
+    const object = structuredClone(OBJECTS[name]);
+    if (grip) object.handles[0].style = grip;
     const plan = planManipulation(human, object, { hand });
     const check = time => {
       const frame = plan.sample(time);
@@ -151,6 +155,7 @@ if (folder) for (const { name, family, hand, build, size } of actions) {
         if (!open) {
           const loaded = name === 'switch' ? ['index'] : name === 'key' || part === 'cap'
             ? ['thumb', 'index'] : ['thumb', 'index', 'middle'];
+          if (grip === 'quadrupod') loaded.push('ring');
           for (const d of loaded) assert.ok(gaps[part][d] < .001, `${d} off ${part} by ${gaps[part][d]}`);
         }
       }
@@ -163,6 +168,15 @@ if (folder) for (const { name, family, hand, build, size } of actions) {
     check(plan.contact);
     assert.deepEqual(check(middle).moving, frame.moving);
     if (name === 'pen') {
+      const sheet = new Quaternion().fromArray(frame.fixed.rotation);
+      const right = new Vector3(-1, 0, 0).applyQuaternion(sheet);
+      const upPage = new Vector3(0, 0, 1).applyQuaternion(sheet);
+      const pointOnSheet = new Vector3().fromArray(frame.moving.position);
+      assert.ok(hand === 'left' ? right.z < 0 : right.z > 0, 'page tilted toward the wrong hand');
+      assert.ok(frame.arms[hand].position.clone().sub(pointOnSheet).dot(upPage) < 0, 'wrist crosses the line');
+      const stroke = readObject(object, hand).at(middle).offset.applyQuaternion(sheet);
+      const origin = new Vector3().fromArray(frame.fixed.position);
+      assert.ok(stroke.x < 0 && pointOnSheet.distanceTo(origin.add(stroke)) < 1e-6, 'nib left the ink path');
       const axis = new Vector3(0, 1, 0).applyQuaternion(new Quaternion().fromArray(frame.moving.rotation));
       assert.ok(axis.z < 0 && axis.y > Math.sin(Math.PI / 4) && axis.y < Math.sin(Math.PI / 3), 'pen misses the thumb web');
       const prop = createObjectProp(object);
@@ -178,15 +192,22 @@ if (folder) for (const { name, family, hand, build, size } of actions) {
       for (const side of ['left', 'right']) {
         const { mesh, sources, region } = handSkin(human.skeleton, side);
         const p = new Vector3();
-        let support = Infinity;
+        const bearing = grip === 'quadrupod' ? 3 : 2;
+        let support = Infinity, underneath = false;
         for (const [i, id] of sources.entries()) {
           mesh.getVertexPosition(id, p).applyMatrix4(mesh.matrixWorld);
           const height = p.y - frame.fixed.position[1];
           assert.ok(height > -.001, 'hand through the paper');
           const bears = side === hand ? region[i] === 4 || region[i] === 3 : region[i] < 5;
           if (bears) support = Math.min(support, height);
+          if (side === hand && region[i] === bearing) {
+            p.sub(pointOnSheet);
+            p.addScaledVector(axis, -p.dot(axis));
+            if (p.y < 0 && p.length() < object.parts[0].radius + .001) underneath = true;
+          }
         }
         assert.ok(support < .001, side + ' hand hovering above the paper');
+        if (side === hand) assert.ok(underneath, 'the supporting finger is above the barrel');
       }
     }
     if (name === 'tumbler') {

@@ -3,7 +3,7 @@ import { handSkin, poseSkin, relax } from '../shared/hand-contact.mjs';
 import { anglesOf } from '../shared/hand-model.mjs';
 import { handFrame, surface } from './object-grasp.mjs';
 import { solveHandChain } from './hand-ik.mjs';
-import { clamp, DEG } from './vectors.mjs';
+import { clamp, DEG, finite } from './vectors.mjs';
 
 const up = new Vector3(0, 1, 0);
 
@@ -12,15 +12,16 @@ const up = new Vector3(0, 1, 0);
 function floor(skin, turn, scale) {
   const local = up.clone().applyQuaternion(turn.clone().invert()).multiplyScalar(scale);
   const p = new Vector3();
-  let y = Infinity, region;
+  let y = Infinity, palm = Infinity, region;
   for (let i = 0; i < skin.count; i++) {
     const height = p.fromArray(skin.posed, i * 3).dot(local);
+    if (skin.region[i] === 5) palm = Math.min(palm, height);
     if (height < y) {
       y = height;
       region = skin.region[i];
     }
   }
-  return { y, region };
+  return { y, palm, region };
 }
 
 export function restOnTable(human, side, at) {
@@ -41,8 +42,11 @@ export function restOnTable(human, side, at) {
 
 // The origin is the nib. Roll the hand about the shaft and slide the
 // purchase along it until the little-finger edge lies on the paper.
-export function fitWriting(human, fit, start, end) {
+export function fitWriting(human, fit, start, last, paperDeg = 0) {
   const { side, model, values, held, spec } = fit;
+  const paper = new Quaternion().setFromAxisAngle(up, finite(paperDeg, 'paperDeg') * DEG);
+  const end = last.clone().applyQuaternion(paper).add(start);
+  const below = new Vector3(0, 0, -1).applyQuaternion(paper);
   const skin = handSkin(human.skeleton, side), scale = model.hand.getWorldScale(new Vector3()).x;
   poseSkin(skin, values);
   let best;
@@ -61,8 +65,10 @@ export function fitWriting(human, fit, start, end) {
         const height = spec.part.center[1] + (spec.offset ?? 0) + slide;
         if (height < .013 || height > .07) continue;
         wrist.addScaledVector(axis, slide);
-        const cost = Math.abs(height - .029) + 1.8 * Math.abs(wrist.y - .024)
-          + .35 * Math.abs(wrist.x - model.sign * .083) + .4 * Math.abs(wrist.z + .068)
+        if (side === 'left' && wrist.dot(below) < .035) continue;
+        const cost = Math.abs(height - (side === 'left' ? .036 : .029)) + 1.8 * Math.abs(wrist.y - .024)
+          + 3 * (edge.palm - edge.y)
+          + .35 * Math.abs(wrist.x - model.sign * .083) + .4 * Math.abs(wrist.dot(below) - .068)
           + (edge.region < 3 ? .15 : 0) + .0005 * Math.abs(elevation - 52);
         if (best && cost >= best.cost) continue;
         let strain = 0;
@@ -77,7 +83,7 @@ export function fitWriting(human, fit, start, end) {
   }
   if (!best) throw RangeError('No writing grip reaches the paper');
   fit.wrist.y += best.slide;
-  const { rotation } = best, back = rotation.clone().invert();
+  const { rotation } = best, back = rotation.clone().invert().multiply(paper);
   // The wrist follows the line. The three writing fingers flex to reach
   // the top and bottom of the letters while the outer fingers keep still.
   const span = .004;
@@ -87,12 +93,13 @@ export function fitWriting(human, fit, start, end) {
     if (dz) {
       const distance = surface([spec.part], wrist, fit.turn, scale);
       relax(skin, key, values, [], { steps: 14, loose: 2, object: { distance, held } });
-      for (const a of model.angles) if (a.digit === 'ring' || a.digit === 'pinky') key[a.index] = values[a.index];
+      for (const a of model.angles)
+        if (a.digit === 'pinky' || a.digit === 'ring' && !held.includes(3)) key[a.index] = values[a.index];
     }
     return { wrist, key };
   });
   return {
-    rotation,
+    rotation, paper,
     at(offset) {
       const v = clamp((.006 - offset.z) * .54 / span, -1, 1), edge = poses[v < 0 ? 0 : 2];
       const k = Math.abs(v);
