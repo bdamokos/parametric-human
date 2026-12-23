@@ -13,7 +13,7 @@ import { createMouth } from './mouth.mjs';
 import { installOptics } from './optics.mjs';
 import { installNails, nailEdges, seatNails } from './hands/nails.mjs';
 import { installHandRelief, refineHandRelief } from './hands/relief.mjs';
-import { roundHands } from './hands/round.mjs';
+import { knuckleEdges, roundHands } from './hands/round.mjs';
 import { onHand } from './shared/fingertips.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
 import { resolveTargets } from './plugins.mjs';
@@ -245,7 +245,12 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
       // The resting base decides where the skin is divided, so that every
       // recipe has the same vertices.
       const base = { geometry: skin.geometry, bindMatrix: skin.bindMatrix, skeleton: joints };
-      if (reaches(detail, 'body', 'round')) installed.push(refinement = refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(base), also: nails.seats && nailEdges(base) }));
+      const asked = [knuckleEdges(base), ...nails.seats ? [nailEdges(base)] : []];
+      const also = attributes => {
+        const each = asked.map(ask => ask(attributes));
+        return (a, b) => each.some(ask => ask(a, b));
+      };
+      if (reaches(detail, 'body', 'round')) installed.push(refinement = refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(base), also }));
       else if (nails.seats) ownPoints(skin, release => cleanup.push(release));
       refineHandRelief(skin.geometry);
       seatNails(skin, nails.seats);

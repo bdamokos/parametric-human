@@ -183,6 +183,7 @@ function gather(skin, way) {
 
 // Moves the posed points of the skin out of each other and returns how far, or
 // null when nothing presses. `skin.posed` then holds the squeezed hand.
+const reach = .003;
 export function squeeze(skin, eased = null, passes = 4) {
   const { members, surfaces, posed, count, faces, region, outer, model, link } = skin;
   const root = skin.root ??= link.map((k, i) => region[i] && k >= 0 && /_01$/.test(model.hinges[k].name));
@@ -204,9 +205,24 @@ export function squeeze(skin, eased = null, passes = 4) {
     push[3 * i + 1] = by * ny;
     push[3 * i + 2] = by * nz;
   };
+  // The first look finds the points that lie close, the next ones go by those.
+  const close = new Map();
+  const look = (a, b) => {
+    const key = 8 * a + b, known = close.get(key);
+    if (known) {
+      if (known.length) probe(skin, known, surfaces[b], 0, press);
+      return;
+    }
+    const list = [];
+    close.set(key, list);
+    probe(skin, a === PALM || b !== PALM ? members[a] : outer[a], surfaces[b], reach, (i, ...rest) => {
+      list.push(i);
+      press(i, ...rest);
+    });
+  };
   const both = (a, b) => {
-    probe(skin, a === PALM ? members[PALM] : b === PALM ? outer[a] : members[a], surfaces[b], 0, press);
-    probe(skin, b === PALM ? members[PALM] : a === PALM ? outer[b] : members[b], surfaces[a], 0, press);
+    look(a, b);
+    look(b, a);
   };
   let any = false;
   const round = () => {

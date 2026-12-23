@@ -58,7 +58,7 @@ Rig in degrees, measured mean in brackets. The palm fold adds 2° to the ring fi
 
 ## Handshapes
 
-A handshape names rough joint angles, the places that touch and the digits that move first. The solver bends the joints within their limits until those places meet on the figure's own skin. Two digits never sink more than 0.5 mm into each other.
+A handshape names rough joint angles, the places that touch and the digits that move first. The solver bends the joints within their limits until those places meet on the figure's own skin. As drawn, two digits never sink more than 0.5 mm into each other.
 
 ```js
 import { solveHandshape, planHandTransition } from 'parametric-human/solvers';
@@ -78,7 +78,7 @@ solveHandshape(human.skeleton, 'left', {
 });
 ```
 
-A place is `<digit>.<link>.<face>` with links `proximal`, `middle` and `distal` and faces `pad`, `back`, `radial`, `ulnar` and `tip`. The link may be left out for the last one. Add `gap` in metres to keep two places apart, as round a card or a button. `solveHandshape` returns the angles, the gap and angle between each pair of places, and the deepest overlap. `planHandshape` returns the same without posing the hand.
+A place is `<digit>.<link>.<face>` with links `proximal`, `middle` and `distal` and faces `pad`, `back`, `radial`, `ulnar` and `tip`. The link may be left out for the last one. Add `gap` in metres to keep two places apart, as round a card or a button. A clenched hand squeezes its flesh: `press: { digits: .0022, palm: .0035, angles }` lets fingers lean into each other and into the palm by that many metres on the way to tighter `angles`, and the skin gives way as it is drawn. `solveHandshape` returns the angles, the gap and angle between each pair of places, and the deepest overlap. `planHandshape` returns the same without posing the hand.
 
 `planHandTransition` returns the way from one handshape to another. `at(u)` gives the joint angles for `u` from 0 to 1 and `apply(u)` poses the hand. Any moment can be asked for, in any order. Digits that close last leave first, so a thumb across a fist lifts off and goes round the fingers. The hand opens no further than the two shapes require. Planning takes 0.5 to 8 seconds, so plan before the moment you need it. Posing takes 0.02 ms.
 
@@ -99,6 +99,8 @@ The palm has raised pads at the root of the thumb, along the little finger and b
 The folds follow the joints, whether a pose, a handshape, a grip or your own code turned them. The creases of the palm and the insides of the joints deepen as the hand closes. The oval folds over a knuckle are pulled smooth, and the tendons sink between the rising knuckles.
 
 From `body: 'round'` up, the skin over a bent joint follows a curve, not the straight line between two points of the base. It is brought up to date with the matrices of the scene, whoever turned the joints, and only when a joint of the hand has moved. A finger keeps its full thickness at its root when it bends.
+
+Flesh gives where a hand presses on itself. Fingers that lean on each other flatten, a fingertip sinks into the palm, and the skin beside it swells. Pads and palm give most, the back of a finger little and a nail not at all. The skin over a bent knuckle runs round the head of the bone and stands 1.2 mm higher there, and the outer palm rises 3.5 mm beside a clenched little finger. The light follows the new shape. This happens at every `body` step and needs no call.
 
 | Part and step | Adds | Smallest feature |
 | --- | --- | --- |
