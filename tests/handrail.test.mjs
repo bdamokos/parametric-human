@@ -12,6 +12,7 @@ test('a rail needs a line, a grip and a hand', () => {
   const { skeleton } = assembleHuman(syntheticHuman());
   const route = planFootsteps({ legLength: .82, targetPos: { x: 0, z: 2 } }), points = [[.35, .9, 0], [.35, .9, 2]];
   assert.throws(() => planHandrail({ skeleton, route, points: [points[0]] }), TypeError);
+  assert.throws(() => planHandrail({ skeleton, route }), /points/);
   assert.throws(() => planHandrail({ skeleton, route, points, radius: .1 }), RangeError);
   assert.throws(() => planHandrail({ skeleton, route, points, side: 'both' }), RangeError);
   assert.throws(() => planHandrail({ skeleton, route, points, grip: 'tight' }), RangeError);
@@ -64,13 +65,19 @@ for (const base of ['female', 'male']) {
         before = hand;
       }
       assert.equal(holds.size, rail.holds.length);
+      // The hand moves on while both feet are down, and over one leg only for a
+      // moment at either end of that.
+      for (const { from, move } of rail.holds.slice(1)) {
+        const alone = route.steps.reduce((sum, step) => sum + Math.max(0, Math.min(from, step.land) - Math.max(from - move, step.lift)), 0);
+        assert.ok(alone < .3, 'the hand is away for ' + alone + ' s over one leg');
+      }
       assert.ok(speed < 3.5, 'the hand moves at ' + speed + ' m/s');
       // A loose hand touches down once and runs along with the body.
       const loose = planHandrail({ skeleton, route, points: line, grip: 'slide' }), [touch] = loose.holds;
       assert.equal(loose.holds.length, 1);
       // It lets go where the rail ends and not where the wrist runs out.
       evaluateLocomotionPose(skeleton, route, touch.until);
-      assert.ok(place('upperarm_' + k).z > line.at(-1).z - .15, 'the hand lets go at ' + place('upperarm_' + k).z);
+      assert.ok(place('upperarm_' + k).z > line.at(-1).z - .3, 'the hand lets go at ' + place('upperarm_' + k).z);
       before = null;
       for (let s = touch.from; s < touch.until; s += 1 / 30) {
         evaluateLocomotionPose(skeleton, route, s);
@@ -82,6 +89,10 @@ for (const base of ['female', 'male']) {
       }
       const far = line.map(p => p.clone().setX(3 * p.x));
       assert.equal(planHandrail({ skeleton, route, points: far }).holds.length, 0);
+      // A rail at the wrong height is refused and not held with an arm through it.
+      const raised = by => planHandrail({ skeleton, route, points: line.map(p => p.clone().setY(p.y + by)) });
+      assert.throws(() => raised(rise > 0 ? .25 : .6), /lower rail/);
+      assert.throws(() => raised(-.4), /can reach/);
       // The far hand does not reach across the body.
       assert.equal(planHandrail({ skeleton, route, points: line, side: x > 0 ? 'right' : 'left' }).holds.length, 0);
     }

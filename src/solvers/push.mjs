@@ -1,6 +1,7 @@
 // Poses a person who moves a thing on wheels, at any time of a push plan.
 // Metres, newtons, seconds, radians. Method and sources: docs/pushing.md.
 import { Quaternion, Vector3 } from 'three';
+import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { evaluateLocomotionPose } from './footstep-pose.mjs';
 import { solveHandChain, solveTwoHandTargets } from './hand-ik.mjs';
@@ -65,8 +66,8 @@ function reachingLean({ arms, thing: { handles }, grip, holding }, { pelvis, pel
   const least = Math.max(...holding.map(side => {
     const k = sign(side), hand = new Vector3(k * (handles.x + (handles.type === 'bar' ? 0 : .04)), handles.y + grip.up, handles.z - grip.back).applyQuaternion(object.quaternion).add(object.position)
       .sub(pelvis).applyQuaternion(turned);
-    // The collarbone brings the shoulder forward as the hand goes out.
-    const short = a => { const { y, z } = shouldersAt(arms, a, crouch), on = hand.z - z; return Math.hypot(hand.x - k * arms.half, hand.y - y + .006, on - arms.collar * Math.sin(clamp(.46 * on / length, -.32, .48))) - STRAIGHT * length; };
+    // The shoulder moves with the arm.
+    const short = a => { const { y, z } = shouldersAt(arms, a, crouch), up = hand.y - y, on = hand.z - z, own = arms.shift({ x: 0, y: up, z: on }); return Math.hypot(hand.x - k * arms.half, up - own.y + .006, on - own.z) - STRAIGHT * length; };
     let [a, b] = [low, .6];
     if (short(a) <= 0) return a;
     for (let i = 0; i < 16; i++) { const mid = (a + b) / 2; if (short(mid) > 0) a = mid; else b = mid; }
@@ -78,20 +79,16 @@ function reachingLean({ arms, thing: { handles }, grip, holding }, { pelvis, pel
 
 // The rest of that lean, from the shoulders as they are: sway and a turn of the
 // chest take one of them back.
-function missingLean(skeleton, rig, { thing, holding, arms }, object, chest) {
-  relaxCollars(skeleton);
-  const back = object.quaternion.clone().invert(), length = arms.upper + arms.fore;
-  const tilt = chest + object.pitch, ahead = new Vector3(0, -Math.sin(tilt), Math.cos(tilt)), down = new Vector3(0, -Math.cos(tilt), -Math.sin(tilt));
+function missingLean(skeleton, rig, { thing, holding, arms }, object) {
+  restShoulders(skeleton);
+  const back = object.quaternion.clone().invert(), length = arms.upper + arms.fore, girdle = shoulderGirdle(skeleton), chest = girdle.chestTurn(new Quaternion()).invert().multiply(object.quaternion);
   const over = Math.max(...holding.map(side => {
-    const shoulder = at(rig[side].arm.b).sub(object.position).applyQuaternion(back), k = sign(side);
+    const joint = () => at(rig[side].arm.b).sub(object.position).applyQuaternion(back), shoulder = joint(), k = sign(side);
     let hand = gripFrame(thing, holding, side, new Vector3(0, -.5, 1), arms.palm);
     hand = gripFrame(thing, holding, side, forearmTo(shoulder, hand.wrist, arms, k), arms.palm).wrist;
-    // The collarbone brings the shoulder forward and up with the arm.
-    const way = hand.clone().sub(shoulder), raised = Math.max(0, way.angleTo(down) - 30 * degree);
-    const glide = clamp(.46 * way.dot(ahead) / length, -.32, .48);
-    shoulder.addScaledVector(ahead, arms.collar * Math.sin(glide)).x -= sign(side) * arms.collar * (1 - Math.cos(glide));
-    shoulder.addScaledVector(down, -arms.collar * Math.sin(Math.min(34 * degree, .32 * raised * smooth(raised / (20 * degree)))));
-    return hand.distanceTo(shoulder);
+    // The shoulder moves with the arm.
+    girdle.set(side, girdle.rhythm(side, girdle.aim(side, hand.clone().sub(shoulder).normalize().applyQuaternion(chest)), girdle.controls[side[0]]));
+    return hand.distanceTo(joint());
   })) - STRAIGHT * length, w = .006;
   return w * Math.log1p(Math.exp(clamp(over / w, -30, 30))) / (.9 * arms.trunk);
 }
@@ -141,17 +138,12 @@ function poseTrunk(rig, body, object, lean, look, crouch) {
   return chestYaw;
 }
 
-// The arms start from collarbones at rest, whatever the frame before did.
-const collars = new WeakMap();
-export function relaxCollars(skeleton) {
-  if (!collars.has(skeleton)) {
-    const turned = b => new Quaternion().setFromRotationMatrix(skeleton.boneInverses[skeleton.bones.indexOf(b)].clone().invert());
-    collars.set(skeleton, ['clavicle_l', 'clavicle_r'].map(name => {
-      const b = skeleton.getBoneByName(name);
-      return { b, rest: turned(b.parent).invert().multiply(turned(b)) };
-    }));
-  }
-  for (const { b, rest } of collars.get(skeleton)) { b.quaternion.copy(rest); b.updateWorldMatrix(false, true); }
+// The arms start from shoulders at rest, whatever the frame before did.
+// `controls` for each side are those of `shoulderGirdle`.
+const hanging = new Vector3(0, -1, 0);
+export function restShoulders(skeleton, controls = {}) {
+  const girdle = shoulderGirdle(skeleton);
+  for (const side of sides) girdle.set(side, girdle.rhythm(side, girdle.aim(side, hanging), { ...girdle.controls[side[0]], ...controls[side] }));
 }
 
 // Targets for the hands on the handles, for shoulders as they are.
@@ -172,7 +164,7 @@ export function handleTargets(rig, { thing, holding, arms }, object, squeeze = 0
 }
 
 function holdHandles(skeleton, rig, part, object, squeeze) {
-  relaxCollars(skeleton);
+  restShoulders(skeleton);
   const { holding } = part, targets = handleTargets(rig, part, object, squeeze), options = { spine: false };
   if (holding.length === 2) return solveTwoHandTargets(skeleton, targets.left, targets.right, options);
   return { [holding[0]]: solveHandChain(skeleton, holding[0], targets[holding[0]], options) };
@@ -209,7 +201,7 @@ export function evaluatePush(skeleton, plan, t, { look } = {}) {
   let lean = reachingLean(part, body, object, (1 - .7 * tipped) * pushPosture(effort, thing.handles.y, part.reach, thing, pusher).lean, crouch);
   const { b } = rig.pelvis, hips = b.quaternion.clone();
   poseTrunk(rig, body, object, lean, look, crouch);
-  lean += missingLean(skeleton, rig, part, object, tuck(lean, crouch).chest);
+  lean += missingLean(skeleton, rig, part, object);
   b.quaternion.copy(hips);
   b.updateWorldMatrix(true, true);
   const chestYaw = poseTrunk(rig, body, object, lean, look, crouch), squeeze = thing.brake ? clamp(-effort / 10, 0, 1) : 0, hands = holdHandles(skeleton, rig, part, object, squeeze);

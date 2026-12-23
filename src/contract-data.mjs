@@ -2,7 +2,7 @@
 export default {
   "name": "parametric-human",
   "version": "0.1.0",
-  "schema": 2,
+  "schema": 3,
   "parts": {
     "body": {
       "coarse": 20,
@@ -123,7 +123,8 @@ export default {
       "neck_01": "spine_03",
       "head": "neck_01",
       "clavicle_l": "spine_03",
-      "upperarm_l": "clavicle_l",
+      "scapula_l": "clavicle_l",
+      "upperarm_l": "scapula_l",
       "lowerarm_l": "upperarm_l",
       "hand_l": "lowerarm_l",
       "thumb_01_l": "hand_l",
@@ -148,7 +149,8 @@ export default {
       "foot_l": "calf_l",
       "ball_l": "foot_l",
       "clavicle_r": "spine_03",
-      "upperarm_r": "clavicle_r",
+      "scapula_r": "clavicle_r",
+      "upperarm_r": "scapula_r",
       "lowerarm_r": "upperarm_r",
       "hand_r": "lowerarm_r",
       "thumb_01_r": "hand_r",
@@ -195,16 +197,36 @@ export default {
         "share": 0.5
       },
       "upperarm_half_l": {
-        "parent": "clavicle_l",
+        "parent": "scapula_l",
         "follows": "upperarm_l",
         "share": 0.5,
-        "includeTwist": true
+        "roll": 0.25
+      },
+      "upperarm_twist_01_l": {
+        "parent": "upperarm_l",
+        "follows": "upperarm_l",
+        "roll": 0.25
+      },
+      "upperarm_twist_02_l": {
+        "parent": "upperarm_l",
+        "follows": "upperarm_l",
+        "roll": 0.62
       },
       "upperarm_half_r": {
-        "parent": "clavicle_r",
+        "parent": "scapula_r",
         "follows": "upperarm_r",
         "share": 0.5,
-        "includeTwist": true
+        "roll": 0.25
+      },
+      "upperarm_twist_01_r": {
+        "parent": "upperarm_r",
+        "follows": "upperarm_r",
+        "roll": 0.25
+      },
+      "upperarm_twist_02_r": {
+        "parent": "upperarm_r",
+        "follows": "upperarm_r",
+        "roll": 0.62
       },
       "index_01_half_l": {
         "parent": "hand_l",
@@ -301,6 +323,46 @@ export default {
         "follows": "pinky_02_r",
         "share": 0.5,
         "includeTwist": true
+      },
+      "index_01_pad_l": {
+        "parent": "index_01_l",
+        "follows": "index_02_l",
+        "share": 0
+      },
+      "index_01_pad_r": {
+        "parent": "index_01_r",
+        "follows": "index_02_r",
+        "share": 0
+      },
+      "middle_01_pad_l": {
+        "parent": "middle_01_l",
+        "follows": "middle_02_l",
+        "share": 0
+      },
+      "middle_01_pad_r": {
+        "parent": "middle_01_r",
+        "follows": "middle_02_r",
+        "share": 0
+      },
+      "ring_01_pad_l": {
+        "parent": "ring_01_l",
+        "follows": "ring_02_l",
+        "share": 0
+      },
+      "ring_01_pad_r": {
+        "parent": "ring_01_r",
+        "follows": "ring_02_r",
+        "share": 0
+      },
+      "pinky_01_pad_l": {
+        "parent": "pinky_01_l",
+        "follows": "pinky_02_l",
+        "share": 0
+      },
+      "pinky_01_pad_r": {
+        "parent": "pinky_01_r",
+        "follows": "pinky_02_r",
+        "share": 0
       }
     },
     "gazePivots": {
@@ -330,7 +392,7 @@ export default {
         "parent": "tongue_03"
       }
     },
-    "count": 86,
+    "count": 100,
     "maxInfluences": 4
   },
   "pose": {
@@ -355,20 +417,7 @@ export default {
       "up": 25,
       "down": 30
     },
-    "kappa": 4.5,
-    "clavicle": {
-      "start": 60,
-      "share": 0.3333333333333333,
-      "max": 30,
-      "behind": [
-        0.2,
-        0.6
-      ],
-      "high": [
-        100,
-        140
-      ]
-    }
+    "kappa": 4.5
   },
   "targets": {
     "identity": [
@@ -464,7 +513,16 @@ export default {
             "shoulderDepth": 0.0339,
             "upperarm": 0.2767,
             "lowerarm": 0.2658,
-            "hand": 0.1876
+            "hand": 0.1876,
+            "cheekWidth": 0.137,
+            "jawWidth": 0.1105
+          },
+          "features": {
+            "chin/chin-height-decr": 0.4,
+            "chin/chin-jaw-drop-decr": 0.4,
+            "mouth/mouth-angles-up": 0.3,
+            "eyebrows/eyebrows-trans-up": 0.3,
+            "eyebrows/eyebrows-trans-backward": 0.5
           }
         }
       }
@@ -502,7 +560,13 @@ export default {
             "shoulderDepth": 0.0346,
             "upperarm": 0.2823,
             "lowerarm": 0.2695,
-            "hand": 0.1889
+            "hand": 0.1889,
+            "cheekWidth": 0.1435,
+            "jawWidth": 0.12
+          },
+          "features": {
+            "mouth/mouth-angles-up": 0.35,
+            "eyebrows/eyebrows-trans-up": 0.12
           }
         }
       }
@@ -657,16 +721,10 @@ export default {
       "bone": "spine_01"
     },
     "shoulder_l": {
-      "bone": "clavicle_l",
-      "from": "clavicle_l",
-      "to": "upperarm_l",
-      "share": 0.7
+      "bone": "scapula_l"
     },
     "shoulder_r": {
-      "bone": "clavicle_r",
-      "from": "clavicle_r",
-      "to": "upperarm_r",
-      "share": 0.7
+      "bone": "scapula_r"
     }
   },
   "library": {
@@ -695,6 +753,7 @@ export default {
     "build",
     "age",
     "stature",
+    "nails",
     "skin",
     "proportions",
     "face",
@@ -721,6 +780,7 @@ export default {
       "assembleHuman",
       "createPoseBridge",
       "groundPose",
+      "hairStrands",
       "supportHeights",
       "restingHeight",
       "rebind",
@@ -745,13 +805,20 @@ export default {
     ],
     "./solvers": [
       "solveArmClearance",
+      "planArmMotion",
+      "prepareArmMotion",
+      "createArmMotion",
+      "shoulderGirdle",
       "solveHandChain",
       "solveTwoHandTargets",
       "solveFingerGrasp",
       "solveGrip",
+      "solveHandshape",
       "createPhoneInteraction",
       "samplePhoneGesture",
       "gripTarget",
+      "planHandTransition",
+      "planHandshape",
       "motionPath",
       "pointAt",
       "directionAt",
@@ -783,11 +850,14 @@ export default {
       "measureLegLength",
       "measureLegs",
       "evaluateLocomotionPose",
-      "scapulohumeralRhythm",
-      "rhythmFromDirection",
+      "shoulderRhythm",
+      "armPlane",
       "clavicleDelta",
       "scapulaDelta",
-      "BONE_PIN",
+      "shoulderYield",
+      "SHOULDER_STRETCH",
+      "SHOULDER_REST",
+      "SHOULDER_RAISED",
       "walkDuration",
       "groundStairs",
       "groundSlope",
@@ -809,6 +879,17 @@ export default {
       "articulate",
       "VISEMES",
       "sampleBloodFlow",
+      "planSpeech",
+      "sampleViseme",
+      "poseSound",
+      "sampleEmphasis",
+      "claimSpeech",
+      "SPEECH_EFFORTS",
+      "readSpeech",
+      "SPEECH_FORMATS",
+      "hearSpeech",
+      "spell",
+      "SPELLED_LANGUAGES",
       "sampleBreathing",
       "stepBreathing",
       "stepBloodFlow",
@@ -821,6 +902,7 @@ export default {
       "HAIR_STRUCTURES",
       "createChainSolver",
       "createHairPhysics",
+      "createHairSurface",
       "extractHairColliders",
       "extractWornColliders",
       "sampleMotorNoise",
@@ -894,6 +976,7 @@ export default {
     "./node": [
       "parseGLB",
       "loadHuman",
+      "loadChild",
       "verifyAsset",
       "writeFigure"
     ],
@@ -949,6 +1032,7 @@ export default {
       "aids",
       "readAid",
       "createAid",
+      "wearAid",
       "moveAid"
     ],
     "./props/luggage": [
@@ -969,9 +1053,12 @@ export default {
       "samplePhoneGesture"
     ],
     "./solvers/scapulohumeral": [
-      "BONE_PIN",
-      "scapulohumeralRhythm",
-      "rhythmFromDirection",
+      "shoulderYield",
+      "SHOULDER_STRETCH",
+      "SHOULDER_REST",
+      "SHOULDER_RAISED",
+      "shoulderRhythm",
+      "armPlane",
       "clavicleDelta",
       "scapulaDelta"
     ],
@@ -999,6 +1086,7 @@ export default {
       "HAIR_STRUCTURES",
       "createChainSolver",
       "createHairPhysics",
+      "createHairSurface",
       "extractHairColliders",
       "extractWornColliders"
     ],
@@ -1050,6 +1138,11 @@ export default {
       "sampleHandTremor",
       "sampleGait"
     ],
+    "./solvers/arm-motion": [
+      "planArmMotion",
+      "prepareArmMotion",
+      "createArmMotion"
+    ],
     "./solvers/emotion-timeline": [
       "createEmotionTimeline"
     ],
@@ -1076,9 +1169,58 @@ export default {
       "prepareFit",
       "appearanceOf"
     ],
+    "./children": [
+      "survey",
+      "statureRegions",
+      "childAges",
+      "childOutfits",
+      "childHair",
+      "childStature",
+      "childGait",
+      "assembleChild",
+      "measureChild",
+      "pressButton",
+      "childBase",
+      "childRecipe",
+      "childRegion",
+      "drawChild"
+    ],
+    "./children/sample": [
+      "childAges",
+      "childBase",
+      "childRecipe",
+      "childRegion",
+      "childStature",
+      "drawChild",
+      "statureRegions"
+    ],
+    "./solvers/hand-holding": [
+      "claspHands",
+      "planHandInHand",
+      "evaluateHandInHand"
+    ],
     "./solvers/blood-flow": [
       "sampleBloodFlow",
       "stepBloodFlow"
+    ],
+    "./solvers/speech": [
+      "planSpeech",
+      "sampleViseme",
+      "poseSound",
+      "sampleEmphasis",
+      "claimSpeech",
+      "SPEECH_EFFORTS"
+    ],
+    "./solvers/speech-input": [
+      "readSpeech",
+      "SPEECH_FORMATS"
+    ],
+    "./solvers/speech-audio": [
+      "hearSpeech"
+    ],
+    "./solvers/spelling": [
+      "spell",
+      "SPELLED_LANGUAGES"
     ]
   },
   "presets": {

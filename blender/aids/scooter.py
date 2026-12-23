@@ -89,9 +89,9 @@ def _single_fork(g, y):
     # The front mudguard is a curved, rolled shell, open around the tyre.
     def arc(x, radius, a):
         return x, y+sin(a)*radius, r+cos(a)*radius
-    path = [-.88+1.98*j/30 for j in range(31)]
-    section = [(-51, 112), (-53, 114), (-52, 118), (-47, 122), (-32, 127),
-               (-14, 129), (0, 130), (14, 129), (32, 127), (47, 122), (52, 118),
+    path = [-.88+1.98*j/60 for j in range(61)]
+    section = [(-51, 112), (-53, 114), (-52, 118), (-47, 122), (-40, 125), (-32, 127),
+               (-23, 128.3), (-14, 129.2), (0, 130), (14, 129.2), (23, 128.3), (32, 127), (40, 125), (47, 122), (52, 118),
                (53, 114), (51, 112), (42, 113), (24, 118), (0, 121), (-24, 118), (-42, 113)]
     p._skin('burgundy', [[arc(x, d, a) for x, d in section] for a in path])
     for s, _ in SIDES:
@@ -114,7 +114,7 @@ def _anti_tip(g, tour):
         for dx in (-17, 17):
             guard.bend('dark_metal', [(s*x, y-78, r+gap+6), (s*x+dx, y-39, r+gap),
                                       (s*x+dx, y+3, r+gap)], 6, 8, 10)
-        roller.rod('tyre', add(c, (-13, 0, 0)), add(c, (13, 0, 0)), r, 36, 4)
+        roller.rod('caster_tyre', add(c, (-13, 0, 0)), add(c, (13, 0, 0)), r, 36, 4)
         roller.rod('plastic', add(c, (-22, 0, 0)), add(c, (22, 0, 0)), r*.40, 20, 1)
         guard.bolt(add(c, (s*22, 0, 0)), (s, 0, 0), 6, 'alloy')
 
@@ -200,7 +200,7 @@ def _deck(g, spec, tour):
             inner = px-d if tour or y >= -424 else 125-(y+466)*.45
             mid = max(px, inner+15)
             rib = [(s*inner, y+9, z-2), (s*mid, y, z-2), (s*(px+d), y+5, z-2)]
-            p.tube('tread', rib, 2, 8)
+            p.tube('rubber', rib, 2, 8)
         for i in (-1, 1):
             p.bolt((s*(px+span+3), py+i*(105 if tour else 90), z-3), UP, 3.7, 'dark_metal')
         p.bend('seam', [(s*(px-span-5), py-(105 if tour else 72), z-3), (s*(px-span-5), py+110, z-3),
@@ -208,7 +208,7 @@ def _deck(g, spec, tour):
                         (s*(px+span+5), py+110, z-3), (s*(px+span+5), py-101, z-3)],
                1.6, 12, 6, 4)
     for x in (-19, 0, 19):
-        p.rod('tread', (x, py+133, z-2), (x, py-81, z-2), 1.9, 8)
+        p.rod('rubber', (x, py+133, z-2), (x, py-81, z-2), 1.9, 8)
 
 
 def build(g, spec):

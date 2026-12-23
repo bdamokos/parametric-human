@@ -5,7 +5,7 @@
 // It reports demand. It does not say that a stair is safe.
 import { Vector3 } from 'three';
 import { degree, other } from './footstep-plan.mjs';
-import { evaluateLocomotionPose } from './footstep-pose.mjs';
+import { poseWalk } from './footstep-pose.mjs';
 import { legOf } from './walker.mjs';
 
 // Segment masses as shares of the body and where along each their centre lies
@@ -27,7 +27,7 @@ export function assessRoute(skeleton, plan, { load = 0, mass = 70, references } 
   const saved = skeleton.bones.map(b => [b, b.position.clone(), b.quaternion.clone()]);
   const root = skeleton.bones[0], v = new Vector3(), w = new Vector3(), dt = .02, n = Math.ceil(plan.duration / dt) + 1;
   const frames = Array.from({ length: n }, (_, i) => {
-    const time = Math.min(plan.duration, i * dt), pose = evaluateLocomotionPose(skeleton, plan, time), centre = new Vector3();
+    const time = Math.min(plan.duration, i * dt), pose = poseWalk(skeleton, plan, time, { arms: false }), centre = new Vector3();
     for (const [a, b, share, along] of SEGMENTS) {
       if (!bones[a] || !bones[b]) continue;
       bones[a].getWorldPosition(v).lerp(bones[b].getWorldPosition(w), along);

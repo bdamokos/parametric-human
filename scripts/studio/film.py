@@ -74,7 +74,10 @@ class Folder:
         return flat if size is None else flat.reshape(-1, size)
 
     def frame(self, index):
-        return self.data['frames'][index]
+        frames = self.data['frames']
+        if not 0 <= index < len(frames):
+            raise ValueError(f'{self.path.name} has frames 0 to {len(frames)-1}, not {index}')
+        return frames[index]
 
 
 def upright(xyz):
@@ -938,11 +941,13 @@ def studio(scene, target, axes, span=.46):
     lamp = tools['softbox']
     # Step back for a tall picture, or the head would be brighter than the feet.
     far = min(1.55, max(1, span))
-    for name, at, watts, size, tone in (('Key', front*1.5-right*1.6+up*1.3, 270, 1.3, (1, .975, .94)),
-                                        ('Fill', front*1.9+right*1.9+up*.35, 62, 2.4, (.94, .97, 1)),
-                                        ('Rim', -front*1.5+right*1.15+up*1.2, 120, .8, (1, .99, .97))):
-        lamp(name, target, at*far, watts*far*far, size*far, tone)
-    lamp('Backdrop', target-front*2.6-up*.2, front*1.1-right*.8+up*1.1, 70, 1.8, (1, .98, .95))
+    # White lamps, as if the camera were balanced to them.
+    white = (1, 1, 1)
+    for name, at, watts, size in (('Key', front*1.5-right*1.6+up*1.3, 270, 1.3),
+                                  ('Fill', front*1.9+right*1.9+up*.35, 62, 2.4),
+                                  ('Rim', -front*1.5+right*1.15+up*1.2, 120, .8)):
+        lamp(name, target, at*far, watts*far*far, size*far, white)
+    lamp('Backdrop', target-front*2.6-up*.2, front*1.1-right*.8+up*1.1, 70, 1.8, white)
     for light in scene.objects:
         if light.type == 'LIGHT':
             light.data.cycles.is_caustics_light = light.name == 'Key'
@@ -1018,8 +1023,10 @@ def settings(scene, level, samples=None, device=None, grain=None):
     # other backends are up to three times as fast with ribbons.
     scene.cycles_curves.shape = 'THICK' if device == 'OPTIX' else 'RIBBONS'
     scene.cycles_curves.subdivisions = 2 if level == 'preview' else 3
-    # The ACES film rendering keeps skin its own colour in the shadows.
-    scene.view_settings.view_transform = 'ACES 2.0'
+    # Lit skin and cloth keep the strength of their colour. Film curves such as
+    # ACES take half of it from a fair cheek, which then looks painted.
+    scene.view_settings.view_transform = 'Khronos PBR Neutral'
+    scene.view_settings.exposure = -1.15
     scene.render.image_settings.file_format, scene.render.image_settings.color_mode = 'PNG', 'RGB'
 
 

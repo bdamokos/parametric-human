@@ -7,13 +7,19 @@ const X = v(1, 0, 0), both = [1, -1];
 
 // A cushion or a panel with rounded edges. `half` is its half width, thickness
 // and length; `tilt` leans it back about X.
-function slab(b, material, centre, half, { tilt = 0, power = 4, count = 28 } = {}) {
-  const turn = new Quaternion().setFromAxisAngle(X, tilt), c = v(...centre), [w, h, l] = half, edge = Math.min(h, .03);
+export function slab(b, material, centre, half, { tilt = 0, power = 4, count = 28 } = {}) {
+  const turn = new Quaternion().setFromAxisAngle(X, tilt), c = v(...centre), [w, h, l] = half, edge = Math.min(h, .03, .9 * w, .9 * l);
   b.loft(material, [[-1, 0], [-1, -edge], [-.6, -.25 * edge], [0, 0], [.6, -.25 * edge], [1, -edge], [1, 0]].map(([y, inset], i) => {
     const end = i === 0 || i === 6;
     return outline(count, end ? .001 : w + inset, end ? .001 : l + inset, power, (x, z) => v(x, y * h, z).applyQuaternion(turn).add(c));
   }));
+  // Piping where the cover of a cushion is sewn together.
+  if (material === 'fabric' && w > .1 && b.detail.close) for (const y of h > .025 ? [-.6, .6] : [0])
+    b.cord('fabric', outline(count, w - .25 * edge * Math.abs(y / .6), l - .25 * edge * Math.abs(y / .6), power, (x, z) => v(x, y * h, z).applyQuaternion(turn).add(c)), .0024, { closed: true });
 }
+
+// A flat plate that stands along the chair, with rounded corners.
+const plate = (b, material, [x, y, z], [w, h, l]) => b.loft(material, [[-1, .01], [-1, 1], [1, 1], [1, .01]].map(([side, k]) => outline(40, l * k, h * k, 9, (c, a) => v(x + side * w, y + a, z + c))));
 
 // Upright bodywork: [height, half width, half length, middle] from the bottom up.
 const shell = (b, material, rows, power = 4) => b.loft(material, [[rows[0][0], .001, .001, rows[0][3]], ...rows, [rows.at(-1)[0], .001, .001, rows.at(-1)[3]]]
@@ -31,6 +37,24 @@ function guard(b, material, x, [y, z], r, w, from, to) {
 
 const lean = ([, seat], [, y, z], height) => ({ tilt: .1, at: up => [0, seat + up, z - .1 * (seat + up - y)], height });
 
+// What holds the armrest, the guard and the leg support, and the parking brake.
+function joints(b, k, { contacts: { seat, feet: { left: foot } }, seat: { arms }, wheels: { fixed } }, { rail, rear, front, x }) {
+  const s = seat[1], at = (px, y, z) => [k * px, y, z];
+  b.rod('plastic', at(x, s + .02, rear), at(arms.x + .004, s + .02, rear + .01), .014);
+  b.rod('plastic', at(x, rail, front - .1), at(arms.x - .01, rail + .02, front - .1), .014);
+  for (const [y, z] of [[s + .035, -.375], [s + .035, -.2], [arms.y - .06, -.375], [arms.y - .06, -.2]]) b.ball('metal', v(...at(arms.x - .013, y, front + z)), .0055, [.4, 1, 1]);
+  const top = [x, rail, front + .09], end = [x * .95, foot[1], foot[2] + .012], down = t => at(...top.map((p, i) => p + t * (end[i] - p)));
+  b.rod('plastic', down(.72), down(.9), .0148);
+  b.ball('metal', v(...down(.8)).add(v(k * .014, 0, 0)), .007, [.6, 1, 1]);
+  b.rod('plastic', at(x, rail, front + .012), at(x, rail, front + .045), .0165);
+  // The shoe stands just off the tyre while the brake is released.
+  const y = rail + .032, z = fixed.z + Math.sqrt((fixed.r + .018) ** 2 - (y - fixed.r) ** 2);
+  b.rod('plastic', at(x - .015, rail, z + .02), at(x + .022, rail, z + .02), .018);
+  b.tube('metal', [at(x + .02, rail + .004, z + .024), at(x + .024, y, z), at(fixed.x + .016, y, z)], .0055, { fillet: .012 });
+  b.tube('metal', [at(x + .022, rail, z + .02), at(x + .026, rail + .05, z + .05), at(x + .03, rail + .115, z + .06)], .005, { fillet: .03 });
+  b.rod('tyre', at(x + .03, rail + .1, z + .058), at(x + .032, rail + .15, z + .066), .0095, .011);
+}
+
 function wheelchair(b, thing) {
   const { contacts: { seat, back, feet }, seat: { width, arms }, handles, wheels: { fixed, casters } } = thing, w = width / 2, s = seat[1];
   const x = handles.x, rail = s - .07, low = .24, rear = back[2] + .005, front = .206, top = back[2] - .1 * (handles.y - back[1]) - .01, foot = feet.left;
@@ -45,7 +69,7 @@ function wheelchair(b, thing) {
     // Armrest with a clothes guard.
     b.tube('frame', [[k * arms.x, s + .02, rear + .01], [k * arms.x, arms.y - .035, rear + .03], [k * arms.x, arms.y - .035, front - .17], [k * (arms.x - .015), rail + .02, front - .1]], .0085);
     slab(b, 'fabric', [k * arms.x, arms.y - .014, arms.z - .13], [.026, .014, .135]);
-    slab(b, 'plastic', [k * (x + .022), (s + arms.y) / 2 - .015, arms.z - .13], [.003, (arms.y - s) / 2 - .02, .145]);
+    plate(b, 'plastic', [k * (arms.x - .011), (s + arms.y) / 2 - .015, front - .285], [.002, (arms.y - s) / 2 - .03, .105]);
     b.rod('plastic', [k * x, fixed.r, fixed.z], [k * (fixed.x - .02), fixed.r, fixed.z], .015);
     b.rod('plastic', [k * x, s - .19, fixed.z], [k * x, fixed.r - .02, fixed.z], .02);
     b.rod('plastic', [k * casters.x, low - .05, casters.z], [k * casters.x, low + .02, casters.z], .017);
@@ -53,6 +77,7 @@ function wheelchair(b, thing) {
     if (thing.lever) b.rod('tyre', [k * thing.lever.x, thing.lever.y - .012, rear - .03], [k * thing.lever.x, thing.lever.y - .012, thing.lever.z - .02], .0145);
     b.rod('frame', [k * x, low, .02 * k], [-k * x, rail, .02 * k], .012);
     b.rod('metal', [k * x, rail + .03, rear + .015], [k * x, rail + .03, front - .005], .0115);
+    if (b.detail.close) joints(b, k, thing, { rail, rear, front, x });
   }
   slab(b, 'fabric', [0, s - .02, 0], [w, .02, .21], { power: 7 });
   const { tilt, at } = lean(seat, back), h = handles.y - .05 - s;

@@ -12,7 +12,7 @@ Both bases carry the same joint layout in each hand. Every finger has a knuckle 
 | Middle and end joint | `<digit>_02`, `<digit>_03` | `pip`, `dip` |
 | Outer metacarpals | `ring_metacarpal`, `pinky_metacarpal` | `cup` |
 
-In every digit bone, +Y runs along the bone, a positive turn about +X is flexion and +Z faces the pad side. `<digit>_01_half` and `<digit>_02_half` take half of the rotation of their joint. They keep 3 to 4 mm of flesh that a plain blend loses at a clenched knuckle. They follow whenever the scene updates, also when you write a finger bone yourself.
+In every digit bone, +Y runs along the bone, a positive turn about +X is flexion and +Z faces the pad side. `<digit>_01_half` and `<digit>_02_half` take half of the rotation of their joint. They keep 3 to 4 mm of flesh that a plain blend loses at a clenched knuckle. As a finger folds, its knuckle also rises 3.6 mm out of the back of the hand. `<digit>_01_pad` carries the flesh on the palm side of the first link, which bulges by up to 7.5 mm as the middle link folds onto it. These joints follow whenever the scene updates, also when you write a finger bone yourself.
 
 ## Range of motion
 
@@ -25,9 +25,9 @@ Angles are in degrees. 0 is a finger straight in the plane of the palm, or the t
 | End joint | −8 to 80 | 82 to 85 flexion, 6 to 8 extension (Mohamed Ibrahim et al.); 66 to 70 flexion (Lee and Jung 2015) |
 | Finger spread | index and ring ±20, middle ±14, little −28 to 22 | Set on the bases: a full fan, and fingers crossing sideways |
 | Palm fold | ring 0 to 10, little 0 to 25 | Set on the bases: lifts the little knuckle by more than 15 mm |
-| Thumb base | `abduct` −32 to 44, `flex` −24 to 40, `roll` −12 to 34 | 42 abduction, 53 flexion, 17 rotation (Cooney et al.). The wider range reaches from a flat hand to the little finger |
+| Thumb base | `abduct` −32 to 44, `flex` −24 to 40, `roll` −12 to 55 | 42 abduction, 53 flexion, 17 rotation (Cooney et al.). The wider range reaches from a flat hand to the little finger. `roll` covers two joints: 40 to 50 at the thumb base in opposition (review in BioMed Res. Int.) and 34 at the thumb knuckle (Hamann et al.) |
 | Thumb knuckle | −8 to 60 | 61 ± 14 (Lee and Jung 2015) |
-| Thumb end | −18 to 82 | 81 ± 1 flexion (Lee and Jung 2015) |
+| Thumb end | −15 to 82 | 81 ± 1 flexion (Lee and Jung 2015) |
 
 ## Proportions
 
@@ -45,29 +45,98 @@ The knuckles lie within 3 mm of [`handAnatomy`](../src/solvers/grip-hand.mjs) in
 
 `human.setPose({})` hangs each hand in a cascade: every finger bends a little more than the one before it, and the thumb lies beside the index finger. `solveFingerGrasp(skeleton, side, 'relaxed')` gives the same hand in any pose.
 
-The angles follow the mean of a hanging arm in Lee and Jung (2014). The rig stays within 5° of each mean. It spreads the difference so that the curl rises from finger to finger and rings clear their neighbours.
+The angles follow the mean of a hanging arm in Lee and Jung (2014). The rig stays within 5° of each mean and uses the difference to let the curl rise from finger to finger. The fingers lie side by side, as close as the skin of each base allows. Fingers beside a ring move apart to make room for it.
 
 | Finger | Knuckle | Middle joint | End joint |
 | --- | --- | --- | --- |
-| Index | 26 (27) | 25 (26) | 9 (10) |
-| Middle | 29 (32) | 27 (27) | 10 (10) |
-| Ring | 29 (24) | 31 (32) | 9 (8) |
-| Little | 28 (29) | 34 (34) | 12 (12) |
+| Index | 23 (27) | 23 (26) | 8 (10) |
+| Middle | 28 (32) | 27 (27) | 10 (10) |
+| Ring | 28 (24) | 34 (32) | 12 (8) |
+| Little | 32 (29) | 38 (34) | 15 (12) |
 
-Rig in degrees, measured mean in brackets. The palm fold adds 1° to the ring finger and 3° to the little finger.
+Rig in degrees, measured mean in brackets. The palm fold adds 2° to the ring finger and 5° to the little finger.
+
+## Handshapes
+
+A handshape names rough joint angles, the places that touch and the digits that move first. The solver bends the joints within their limits until those places meet on the figure's own skin. Two digits never sink more than 0.5 mm into each other.
+
+```js
+import { solveHandshape, planHandTransition } from 'parametric-human/solvers';
+
+solveHandshape(human.skeleton, 'right', 'tripod');
+
+const move = planHandTransition(human.skeleton, 'right', 'fist', 'pad_pinch');
+move.apply(.4);
+```
+
+The library in [`hand-library.mjs`](../src/shared/hand-library.mjs) holds `relaxed`, `flat`, `open`, `spread`, `fist`, `pad_pinch`, `tip_pinch`, `tripod`, `key_pinch`, four pinches round the edge of a cloth or a button (`edge_pinch`, `edge_open`, `hook_pinch`, `hook_open`) and the letters `A`, `F`, `M`, `N`, `O`, `S` and `T`. You can also pass your own:
+
+```js
+solveHandshape(human.skeleton, 'left', {
+  angles: { index: { mcp: 50, pip: 40, dip: 10 }, thumb: { abduct: 26, flex: 12, roll: 46, mcp: 14, ip: 10 } },
+  contacts: [{ a: 'thumb.pad', b: 'index.pad' }],
+});
+```
+
+A place is `<digit>.<link>.<face>` with links `proximal`, `middle` and `distal` and faces `pad`, `back`, `radial`, `ulnar` and `tip`. The link may be left out for the last one. Add `gap` in metres to keep two places apart, as round a card or a button. `solveHandshape` returns the angles, the gap and angle between each pair of places, and the deepest overlap. `planHandshape` returns the same without posing the hand.
+
+`planHandTransition` returns the way from one handshape to another. `at(u)` gives the joint angles for `u` from 0 to 1 and `apply(u)` poses the hand. Any moment can be asked for, in any order. Digits that close last leave first, so a thumb across a fist lifts off and goes round the fingers. The hand opens no further than the two shapes require. Planning takes 0.5 to 8 seconds, so plan before the moment you need it. Posing takes 0.02 ms.
 
 ## Prepared handshapes
 
-Digits that touch are fitted to the skin of the two bases, and their angles are stored in `src/shared/handshape-angles.mjs`. A `pinch` therefore poses at once. A figure with other finger lengths takes the angles of the more similar base. After changing the hands of a base, or a handshape, run:
+The angles of the library, the resting hand and bars of 12 to 84 mm are fitted to the skin of the two bases and stored in `src/shared/handshape-angles.mjs`. A named handshape, a `pinch` or a `cylinder` therefore poses at once. A body with other finger lengths or more flesh starts from the more similar base, and its fingers move until its own skin has room and the pads of a pinch meet. That takes about 0.2 s for each hand, once. Fingers that touch nothing also give way to rings. After changing the hands of a base, or a handshape, run:
 
 ```sh
 npm run handshapes
 ```
 
+A solved grip closes on the object the first time it is used, in 30 to 80 ms. Each digit then rests its skin on the surface, and the answer stays with the grip as the object moves.
+
+## Skin
+
+The palm has raised pads at the root of the thumb, along the little finger and between the knuckles, with a hollow in the middle. The three main creases, the folds where fingers leave the palm, the folds on both sides of every joint, tendons and veins are drawn on the hand itself, in millimetres from its joints, so they fit both bases.
+
+The folds follow the joints, whether a pose, a handshape, a grip or your own code turned them. The creases of the palm and the insides of the joints deepen as the hand closes. The oval folds over a knuckle are pulled smooth, and the tendons sink between the rising knuckles.
+
+From `body: 'round'` up, the skin over a bent joint follows a curve, not the straight line between two points of the base. It is brought up to date with the matrices of the scene, whoever turned the joints, and only when a joint of the hand has moved. A finger keeps its full thickness at its root when it bends.
+
+| Part and step | Adds | Smallest feature |
+| --- | --- | --- |
+| `skin: 'plain'` | Skin colour only | 5 mm |
+| `skin: 'mapped'` | Folds, creases, tendons, nail plates, shade between digits | 0.4 mm |
+| `skin: 'layered'` | Ridges of the finger pads | 0.25 mm |
+| `body: 'round'` | A finer mesh over the hand | |
+| `body: 'smooth'` | Finer nail plates | |
+
+[Levels](levels.md) picks the steps. The folds and creases are drawn once for each base and size, when a figure first needs them. That takes about 1 s for `mapped` and 3 s for `layered`. A close-up of one hand at 1080² then costs the graphics card about 4 ms more a frame with `mapped` skin and 5 ms with `layered` skin, measured on an Intel Arc of a Core Ultra 9 185H.
+
+No two folds of a hand have the same reach, slant or depth, and the lines of the palm branch, swell and fade out. The fingers and the palm also shade each other. Every link counts as a capsule on its bone, so the inside of a fist is dark at any pose and under any light, without a bake.
+
+One texture of 1024² or 2048² texels over the hand's part of the skin serves both hands and every figure of a base.
+
+## Nails
+
+Ten curved plates lie on the nail beds and move with the end joints. The back of the finger runs level into a low, round fold that lies on the root of the plate. The folds at the sides fade towards the tip, where the plate stands free. The moon is large on the thumb and mostly hidden on the little finger. The free edge follows the round of the fingertip and is 0.4 mm thick. Plates take their colour from `skinHex`.
+
+```js
+assembleHuman(base, { nails: { length: 4, color: '#7d1f2d' } });
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `length` | `0` | Free edge past the fingertip in millimetres, 0 to 12 |
+| `gloss` | `0.4`, or `1` with a colour | 0 is matt, 0.4 a bare nail, 1 polish |
+| `color` | none | Polish as `#rrggbb` |
+
+The mesh is `LOD0_nails` with the material `Human_nails`.
+
 ## Sources
 
+- J. Jimenez et al. (2016), *Practical Real-Time Strategies for Accurate Indirect Occlusion*, SIGGRAPH course. Coloured light between shaded skin.
 - L. Cao et al. (2021), *Applied Sciences* 11(13), 5857, [doi:10.3390/app11135857](https://doi.org/10.3390/app11135857). Joint centres from computed tomography of 15 men.
 - W. P. Cooney et al. (1981), *J. Bone and Joint Surgery* 63-A(9), 1371–1381. Motion of the thumb base: 53° of flexion, 42° of abduction and 17° of rotation.
+- J. Hamann et al. (2014), *J. Hand Surgery Am.* 39(11), 2161–2167, [doi:10.1016/j.jhsa.2014.08.012](https://doi.org/10.1016/j.jhsa.2014.08.012). Turning of the thumb knuckle about its own axis.
+- *BioMed Research International* (2014), 157295, [doi:10.1155/2014/157295](https://doi.org/10.1155/2014/157295). Rotation of the thumb base in opposition.
 - K.-S. Lee and M.-C. Jung (2014), *Int. J. Occupational Safety and Ergonomics* 20(1), 91–101, [doi:10.1080/10803548.2014.11077038](https://doi.org/10.1080/10803548.2014.11077038). Resting angles of the fingers.
 - K.-S. Lee and M.-C. Jung (2015), *Safety and Health at Work* 6(1), 9–17, [doi:10.1016/j.shaw.2014.09.002](https://doi.org/10.1016/j.shaw.2014.09.002). Ranges of motion from seven studies.
 - B. K. Mohamed Ibrahim et al. (2024), *Indian J. Plastic Surgery* 57(4), 248–255, [doi:10.1055/s-0044-1788593](https://doi.org/10.1055/s-0044-1788593). Active range of motion of the fingers in 195 people.

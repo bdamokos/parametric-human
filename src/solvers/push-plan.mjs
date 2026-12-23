@@ -3,6 +3,7 @@
 // seconds, radians. Method and sources: docs/pushing.md.
 import { Quaternion, Vector3 } from 'three';
 import { readAid } from '../shared/aids.mjs';
+import { armPlane, clavicleDelta, scapulaDelta, shoulderRhythm, shoulderYield } from '../shared/scapulohumeral.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { planFootsteps, sampleHips } from './footstep-pose.mjs';
 import { readGround } from './ground.mjs';
@@ -23,13 +24,18 @@ const TURN = { rate: .8, step: .36 };
 // hips. Read from the joints themselves, so the current pose does not matter.
 export function measureArms(skeleton, rig) {
   const bone = name => skeleton.getBoneByName(name), length = b => b.position.length() * rig.scale;
-  const turned = b => new Quaternion().setFromRotationMatrix(skeleton.boneInverses[skeleton.bones.indexOf(b)].clone().invert());
-  const { left } = rig, chest = rig.spine[2].b, collar = left.arm.b.parent, middle = bone('middle_01_l');
-  const shoulder = collar.position.clone().applyQuaternion(turned(chest)).add(left.arm.b.position.clone().applyQuaternion(turned(collar))).multiplyScalar(rig.scale);
-  // The spine as links from the hips up to the shoulders, seen from the side.
   const place = b => new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(b)].clone().invert()).multiplyScalar(rig.scale);
-  const joints = [rig.pelvis.b, ...rig.spine.map(l => l.b), left.arm.b].map(place), links = joints.slice(1).map((p, i) => [p.y - joints[i].y, p.z - joints[i].z]);
-  return { links, collar: Math.abs(left.arm.b.position.length()) * rig.scale, half: Math.abs(shoulder.x), upper: length(left.forearm.b), fore: length(left.hand.b), palm: middle ? length(middle) : .08,
+  const { left } = rig, middle = bone('middle_01_l'), [chest, inner, outer, joint] = [rig.spine[2].b, bone('clavicle_l'), bone('scapula_l'), left.arm.b].map(place);
+  // Where collarbone and blade hold the shoulder for an arm along { x, y, z } and
+  // newtons that push up on its hand.
+  const held = (way, up) => {
+    const angles = shoulderRhythm({ ...armPlane(way, 'left'), ...shoulderYield({ up }) });
+    return outer.clone().sub(inner).applyQuaternion(new Quaternion().copy(clavicleDelta(angles, 'left'))).add(joint.clone().sub(outer).applyQuaternion(new Quaternion().copy(scapulaDelta(angles, 'left')))).add(inner);
+  };
+  const hanging = { x: 0, y: -1, z: 0 }, rest = held(hanging, 0), shoulder = rest.clone().sub(chest), shift = (way = hanging, up = 0) => held(way, up).sub(rest);
+  // The spine as links from the hips up to the shoulders, seen from the side.
+  const joints = [...[rig.pelvis.b, ...rig.spine.map(l => l.b)].map(place), rest], links = joints.slice(1).map((p, i) => [p.y - joints[i].y, p.z - joints[i].z]);
+  return { links, shift, half: Math.abs(shoulder.x), upper: length(left.forearm.b), fore: length(left.hand.b), palm: middle ? length(middle) : .08,
     trunk: rig.spine.reduce((sum, { b }) => sum + length(b), Math.hypot(shoulder.y, shoulder.z)) };
 }
 
@@ -123,17 +129,18 @@ function standBehind({ thing, load, arms, pusher, shoulder, legLength: L }) {
   if (missing > 0) throw RangeError(`Expected handles within reach: at ${handles.y.toFixed(2)} m they are ${Math.ceil(missing * 100)} cm too ${drop > 0 ? 'low' : 'high'} for these arms`);
   // The trunk already leans a little when the thing rolls along on the level.
   const { lean } = pushPosture(rollingForce(thing, load), handles.y, .35, thing, pusher), rest = grip.back + arms.trunk * Math.sin(lean + 1.5 * degree);
-  // The collarbones bring the shoulders forward with the hands.
-  const ahead = flat => flat + arms.collar * Math.sin(clamp(.46 * flat / (arms.upper + arms.fore), 0, .48));
+  // The shoulders move with the arms.
+  const ahead = (flat, down) => flat + arms.shift({ x: 0, y: -down, z: flat }).z;
   // Hips to handles with nearly straight arms, for a lean of the trunk and a
   // rise of the ground from the thing to the feet.
   const far = (lean, straight, crouch = 0, rise = 0) => {
     const { y, z } = shouldersAt(arms, lean, crouch), length = arms.upper + arms.fore, down = shoulder - arms.trunk + y - handles.y - grip.up + rise;
     const flat = Math.sqrt(Math.max(.001, (straight * length) ** 2 - down * down - (arms.half - handles.x - .03) ** 2));
-    return z + ahead(flat) + grip.back;
+    return z + ahead(flat, down) + grip.back;
   };
-  const level = d => Math.sqrt(Math.max(.001, span * span - d * d - aside * aside));
-  let reach = ahead(level(drop)) + rest;
+  // The shoulders sway from step to step, and the far arm still reaches.
+  const level = d => Math.sqrt(Math.max(.001, span * span - d * d - (aside + .025 * L) ** 2));
+  let reach = ahead(level(drop), drop) + rest;
   // Toes keep behind everything near the ground. Inside a rollator people walk
   // between the wheels.
   let stop = Infinity;

@@ -9,7 +9,7 @@ import { solveFingerGrasp, solveHandChain, solveTwoHandTargets } from './hand-ik
 import { rigFor } from './locomotion-rig.mjs';
 import { outlineGap, placeBars, pushedThing, riderOutline, withThings } from './outline.mjs';
 import { leanOver, READY, rimReach, rimTargets } from './propel.mjs';
-import { handleTargets, relaxCollars } from './push.mjs';
+import { handleTargets, restShoulders } from './push.mjs';
 import { measureArms, takeHold } from './push-plan.mjs';
 import { carryRider, evaluateRide, fitRider, planRide } from './ride.mjs';
 import { planStrokes } from './rim-strokes.mjs';
@@ -169,8 +169,8 @@ export function createRiderActor(human, track, { seed = track.person.seed ?? 0, 
 // one hand on the grip of what they pull.
 export function holdOn(human, track, t) {
   const thing = thingAt(track, t), { skeleton } = human, rig = rigFor(skeleton), { aid, hand } = track.person;
-  relaxCollars(skeleton);
   if (aid.pull) {
+    restShoulders(skeleton);
     const k = hand === 'left' ? 1 : -1, world = (x, y, z) => new Vector3(x, y, z).applyQuaternion(thing.quaternion), shoulder = human.bones['upperarm_' + hand[0]].getWorldPosition(new Vector3());
     const grip = world(0, aid.pull.length, aid.pull.z).add(thing.position), { palm } = measureArms(skeleton, rig);
     // The fingers come down over the bar and hook round it from the front.
@@ -180,6 +180,7 @@ export function holdOn(human, track, t) {
     return { thing, hands: { [hand]: solveHandChain(skeleton, hand, { position, palmNormal: normal, fingerDir: dir, grasp: { type: 'cylinder', radius: aid.pull.radius }, elbowPole }, { spine: false }) } };
   }
   bendTrunk(rig, thing.yaw, LEAN);
+  restShoulders(skeleton);
   const { left, right } = handleTargets(rig, { thing: track.person.aid, holding: ['left', 'right'], arms: measureArms(skeleton, rig) }, thing);
   return { thing, hands: solveTwoHandTargets(skeleton, left, right, { spine: false }) };
 }

@@ -4,7 +4,6 @@ import { createHelperDriver } from '../helpers.mjs';
 import { createRiderActor } from '../solvers/meeting-aids.mjs';
 import { createMeetingActor } from '../solvers/meeting-pose.mjs';
 import { append, createTrack, planOnward, sampleAt, timeInto, walkAt } from '../solvers/track.mjs';
-import { flowing } from './clips.mjs';
 
 const { cos, floor, hypot, max, min, sin } = Math;
 const TICK = .05, HIPS = .09;
@@ -75,11 +74,8 @@ export function personClips(human, person, { move = () => {}, sits = false } = {
   const draw = (sits ? createRiderActor : createMeetingActor)(human, track), { plan } = track.walks[1];
   // One loop from the middle: two steps of the same foot, a stroke, or a while.
   const lands = plan.steps?.filter(({ side }) => side === plan.steps[0].side).map(({ land }) => begin + land) ?? draw.beats ?? [0, 2, 4].map(t => begin + plan.duration / 2 + t), i = Math.floor(lands.length / 2);
-  const clip = (duration, frames, start, before) => () => {
-    const motion = flowing(human, t => { move(draw(t)); helpers(); }, before, before < 1 ? 30 : 60);
-    return { duration, frames, pose: (_, t) => motion.pose(_, start + t), dispose: motion.dispose };
-  };
-  return { walk: clip(lands[i + 1] - lands[i], 24, lands[i], 1), stand: clip(4, 32, 1, .5) };
+  const clip = (duration, frames, start, more) => ({ duration, frames, ...more, pose: (_, t) => { move(draw(start + t)); helpers(); } });
+  return { walk: clip(lands[i + 1] - lands[i], 24, lands[i], { settle: 1 }), stand: clip(4, 32, 1, { settle: .5, steps: 10 }) };
 }
 
 /**

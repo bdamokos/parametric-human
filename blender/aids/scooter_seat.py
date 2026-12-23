@@ -22,8 +22,8 @@ def _pad(p, width, length, thickness, origin, rise, *, back=False, slope=0,
             return ox+x, oy+y*tangent-height, oz+y
         return ox+x, oy+y, oz+height
 
-    n = 32 if head else 64
-    m = 28 if head else 52
+    n = 32 if head else 48
+    m = 28 if head else 40
     uvalues = [2*i/n-1 for i in range(n+1)]
     vvalues = [2*i/m-1 for i in range(m+1)]
     if not head:

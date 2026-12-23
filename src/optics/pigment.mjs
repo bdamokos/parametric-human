@@ -7,8 +7,10 @@ function randomSource(seed) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
 
-// Every eye reads the same two maps. The last figure to let go frees them.
-const held = new Map();
+// Every eye reads the same two maps. The last figure to let go frees them on
+// the graphics card. The pixels of the last few wait for the next figure, since
+// drawing them takes longer than fitting the eyes.
+const held = new Map(), KEPT = 4;
 export function holdTexture(build) {
   const entry = held.get(build) ?? held.set(build, { texture: build(), users: 0 }).get(build);
   entry.users++;
@@ -18,6 +20,9 @@ export function holdTexture(build) {
       if (--entry.users) return;
       entry.texture.dispose();
       held.delete(build);
+      held.set(build, entry);
+      const idle = [...held].filter(([, { users }]) => !users);
+      for (const [old] of idle.slice(0, -KEPT)) held.delete(old);
     },
   };
 }

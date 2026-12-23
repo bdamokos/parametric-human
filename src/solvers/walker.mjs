@@ -4,7 +4,7 @@
 import { sampleMotorNoise } from './motor-variability.mjs';
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
-export const naturalSpeed = length => Math.sqrt(.22 * 9.81 * length);
+export const naturalSpeed = (length, profile) => Math.sqrt((profile === 'child' ? .245 : .22) * 9.81 * length);
 
 // Peak knee extension at 60°/s. From 50 on a survey of US adults, below that
 // extended towards young adults.
@@ -15,12 +15,15 @@ function strengthAt(age, sex) {
   return sex ? of(EXTENSION[sex]) : (of(EXTENSION.female) + of(EXTENSION.male)) / 2;
 }
 
+const FIELDS = ['speed', 'strength', 'ankle', 'knee', 'balance', 'weaker'];
 // speed: comfortable level walking, m/s. strength: peak knee extension, N·m
 // per kg of body mass. ankle: how far the shin leans over a flat foot
 // with the knee bent, degrees. knee: how far it bends under load in comfort, degrees. balance: 1
 // is steady. weaker: { side, strength, ankle, knee }, strength as a share of
 // the other leg.
 export function typicalWalker({ age = 30, sex, legLength = .82, spread = 0, seed = 0, ...given } = {}) {
+  const other = [...Object.keys(given).filter(key => !FIELDS.includes(key)), ...Object.keys(given.weaker ?? {}).filter(key => !['side', 'strength', 'ankle', 'knee'].includes(key)).map(key => 'weaker.' + key)][0];
+  if (other) throw new TypeError(`Unknown walker field "${other}". Expected age, sex, spread, ${FIELDS.join(', ')}`);
   if (!(age >= 16 && age <= 110)) throw RangeError('Expected an age from 16 to 110');
   if (sex !== undefined && !EXTENSION[sex]) throw RangeError('Expected sex female or male');
   if (!(spread >= 0 && spread <= 3)) throw RangeError('Expected spread from 0 to 3');

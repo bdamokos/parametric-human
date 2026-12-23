@@ -68,7 +68,7 @@ planAided({ human, aid: folding, route });
 
 ## Models
 
-`createAid(aid, { side, level, colors })` builds a light model, for a [`level`](levels.md): `'live'` (the default), `'crowd'`, or `'preview'` and above for close views. Give it `plan.aid` or `plan.thing`, which have the size that the plan found for its person. The geometry is CC0, and the materials are named `Thing_frame`, `Thing_grip`, `Thing_tyre` and so on.
+`createAid(aid, { side, level, colors, wear, seed })` builds a light model, for a [`level`](levels.md): `'live'` (the default), `'crowd'`, or `'preview'` and above for close views. Give it `plan.aid` or `plan.thing`, which have the size that the plan found for its person. The geometry is CC0, and the materials are named `Thing_frame`, `Thing_grip`, `Thing_tyre` and so on.
 
 `moveAid(model, state)` puts it where a solver says and turns its parts. It works for a model of your own too, when these parts have these names:
 
@@ -82,12 +82,27 @@ planAided({ human, aid: folding, route });
 
 A model has its origin where the record has it. Parts that are missing stay still.
 
+### Close views
+
+From the `preview` level up, light models have their small parts too: seams and piping, straps, harness, hinges and parking brakes. Tyres have ribs on their walls and cut blocks on the tread. Plastic, powder coat and cloth have their own grain, and the model shows light wear: dust low down and in the grooves, rubbed tread, and scratches on hubs and footplates. `wear` runs from 0, for a showroom, to 1, for years in the street, and `seed` picks another set of marks. The default is 0.35.
+
+`wearAid(model, { wear, seed })` does the same for a [built model](#built-models), or changes the wear of a light one:
+
+```js
+import { wearAid } from 'parametric-human/props/aids';
+
+wearAid(chair, { wear: .6, seed: 4 });
+```
+
+`moveAid` presses the tyres of these models flat where they stand, and their walls bulge beside the contact. A pneumatic tyre gives way by about 7% of its width and the solid tyre of a caster by 2%. The floor is the one of the model, so a wheel in the air is flat too. `live` and `crowd` models keep plain colours and round tyres.
+
 ### Built models
 
-For close-ups and offline renders, `npm run build:aids` [draws](building.md#models-of-aids) the wheelchair, the power chair and both scooters with Blender, from the same sizes as their records. Each is a GLB of 230,000 to 400,000 triangles, such as `build/aids/wheelchair.glb`:
+For close-ups and offline renders, `npm run build:aids` [draws](building.md#models-of-aids) the wheelchair, the power chair and both scooters with Blender, from the same sizes as their records. Each is a GLB of 250,000 to 400,000 triangles, such as `build/aids/wheelchair.glb`:
 
 ```js
 const { scene: chair } = await new GLTFLoader().loadAsync('/build/aids/wheelchair.glb');
+wearAid(chair);
 moveAid(chair, evaluatePropel(human, plan, seconds).thing);
 ```
 

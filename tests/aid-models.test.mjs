@@ -5,9 +5,9 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Quaternion, Triangle, Vector3 } from 'three';
+import { DoubleSide, Quaternion, Raycaster, Triangle, Vector3 } from 'three';
 import { parseGLB } from 'parametric-human/node';
-import { aids, createAid, moveAid } from 'parametric-human/props/aids';
+import { aids, createAid, moveAid, wearAid } from 'parametric-human/props/aids';
 
 const V = a => new Vector3(...a), at = o => o.getWorldPosition(new Vector3());
 const close = (a, b, tolerance, what) => assert.ok(a.distanceTo(b) < tolerance, `${what} is at ${a.toArray().map(x => x.toFixed(4))} and not at ${b.toArray()}`);
@@ -70,12 +70,89 @@ function check(root, record, tolerance) {
 }
 
 for (const [id, record] of Object.entries(aids)) if (record.wheels) test(`the light ${id} matches its record`, () => {
-  const [high, low] = ['live', 'crowd'].map(level => {
+  // Close by, both kinds of tyre have ribs and blocks of their own.
+  const close = ['pram', 'wheelchair'].includes(id) ? ['still'] : [], [low, high] = ['crowd', 'live', ...close].map(level => {
     const model = createAid(id, { level }), triangles = check(model, record, .03);
     model.userData.dispose();
     return triangles;
   });
   assert.ok(low < .6 * high);
+});
+
+const still = { position: new Vector3(), quaternion: new Quaternion() }, wheelsOf = root => ['fixed_left', 'caster_right'].map(name => root.getObjectByName(name));
+// The points of a wheel near the floor: how far below it, and how long the flat patch is.
+function contact(wheel) {
+  let low = 0, front = -Infinity, back = Infinity;
+  const p = new Vector3();
+  wheel.updateWorldMatrix(true, true);
+  wheel.traverse(o => {
+    if (o.isMesh) for (let i = 0; i < o.geometry.attributes.position.count; i++) {
+      p.fromBufferAttribute(o.geometry.attributes.position, i).applyMatrix4(o.matrixWorld);
+      low = Math.min(low, p.y);
+      if (p.y < .0002) { front = Math.max(front, p.z); back = Math.min(back, p.z); }
+    }
+  });
+  return { low, length: front - back };
+}
+function loaded(root, least) {
+  const shapes = [];
+  for (const spin of [0, 1, 2.5, 0]) {
+    moveAid(root, { ...still, wheels: { fixed_left: { spin }, caster_right: { spin: -spin, steer: .6 } } });
+    for (const [i, wheel] of wheelsOf(root).entries()) {
+      const { low, length } = contact(wheel);
+      assert.ok(low > -1e-5, `${wheel.name} sinks ${-low * 1000} mm into the floor after ${spin} rad`);
+      assert.ok(length > least[i], `${wheel.name} touches the floor over ${(length * 1000).toFixed(1)} mm after ${spin} rad`);
+    }
+    shapes.push(meshes(wheelsOf(root)[0]).map(m => m.geometry.attributes.position.array.slice()));
+  }
+  // A dent that stays behind would still show after the wheel has turned back.
+  assert.ok(shapes[0].every((list, i) => list.every((x, k) => Math.abs(x - shapes[3][i][k]) < 1e-6)), 'the tyre keeps a dent');
+}
+
+// WebGL leaves out what is wound inside out, and no count or bound shows it.
+test('close light models show the outside of every surface', () => {
+  for (const id of ['pram', 'pushchair', 'wheelchair']) {
+    const aid = createAid(id, { level: 'preview' }), list = meshes(aid), ray = new Raycaster(), inside = new Set();
+    for (const m of list) {
+      // Triangles without an area leave black specks and files that viewers refuse.
+      const { normal } = m.geometry.attributes, n = new Vector3();
+      for (let i = 0; i < normal.count; i++) assert.ok(n.fromBufferAttribute(normal, i).length() > .99, `${m.name} has a normal without a length`);
+      m.material = m.material.clone(); m.material.side = DoubleSide;
+    }
+    aid.updateMatrixWorld(true);
+    for (let i = 0; i < 240; i++) {
+      // Golden angles around it, at points low down in turn.
+      const turn = i * 2.39996, rise = .5 * (i * .618 % 1), way = new Vector3(Math.sin(turn) * Math.cos(rise), Math.sin(rise), Math.cos(turn) * Math.cos(rise));
+      ray.set(new Vector3(.6 * (i * .755 % 1) - .3, .75 * (i * .57 % 1), .8 * (i * .43 % 1) - .4).addScaledVector(way, 3), way.clone().negate());
+      const [hit] = ray.intersectObjects(list, false);
+      if (hit?.face.normal.clone().transformDirection(hit.object.matrixWorld).dot(way) < 0) inside.add(hit.object.name);
+    }
+    assert.deepEqual([...inside], []);
+    aid.userData.dispose();
+  }
+});
+
+test('a tyre is flat where it stands, also after it has turned', () => {
+  const pram = createAid('pram', { level: 'preview' });
+  loaded(pram, [.03, .02]);
+  pram.userData.dispose();
+});
+
+test('live models keep their round tyres and plain colours', () => {
+  const pram = createAid('pram'), before = meshes(pram).map(m => m.geometry);
+  moveAid(pram, still);
+  assert.ok(meshes(pram).every((m, i) => m.geometry === before[i] && !m.geometry.attributes.color));
+});
+
+test('wear follows its seed, and none leaves the model as it was made', () => {
+  const pram = createAid('pram', { level: 'preview', wear: 0 }), made = meshes(pram).map(m => [m.geometry, m.material]);
+  const colors = seed => meshes(wearAid(pram, { seed })).map(m => m.geometry.attributes.color.array);
+  const [one, other, again] = [colors(1), colors(2), colors(1)];
+  assert.deepEqual(one[0].slice(0, 300), again[0].slice(0, 300));
+  assert.ok(one.some((list, i) => list.some((v, k) => Math.abs(v - other[i][k]) > .05)), 'two seeds look the same');
+  wearAid(pram, { wear: 0 });
+  assert.ok(meshes(pram).every((m, i) => m.geometry === made[i][0] && m.material === made[i][1]), 'the showroom model is not clean');
+  assert.throws(() => wearAid(pram, { wear: 35 }), /from 0 to 1/);
 });
 
 const folder = join(process.env.HUMAN_BASES ?? '', 'aids');
@@ -84,5 +161,6 @@ for (const id of process.env.HUMAN_BASES ? ['wheelchair', 'power_chair', 'scoote
   test(`the built ${id} matches its record`, { skip: !existsSync(file) }, async () => {
     const { scene } = await parseGLB(await readFile(file));
     assert.ok(check(scene, aids[id], .004) < 4e5);
+    if (aids[id].wheels.casters) loaded(wearAid(scene), [.02, .008]);
   });
 }
