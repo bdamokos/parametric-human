@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Raycaster, SphereGeometry, TorusGeometry, Vector3 } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, packPeople, standClip, unpackPeople, walkClip } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
 import { sendAhead } from '../src/crowd/ahead.mjs';
 import { compress, decodeBlocks } from '../src/crowd/atlas.mjs';
+import { openPose } from '../src/crowd/bake.mjs';
 import { follow, shareAnew } from '../src/crowd/motion.mjs';
 import { createRays } from '../src/crowd/rays.mjs';
 import { shell } from '../src/crowd/shell.mjs';
@@ -46,9 +47,8 @@ test('a bake takes whatever the figure wears and survives packing', () => {
     assert.ok(clips.nod.miss[1] <= clips.nod.miss[0] + 1e-6 && clips.nod.data.length === 12 * joints.length * 4);
     assert.ok(clips.nod.data.every(Number.isFinite) && Math.max(...fine.joints) < joints.length);
   }
-  const [again] = unpackPeople(packPeople([b])), { read, ...stored } = b;
-  assert.equal(typeof read, 'function');
-  assert.deepEqual(again, stored);
+  // Data alone: a function in there would keep the whole figure in memory.
+  assert.deepEqual(unpackPeople(packPeople([b])), [b]);
   assert.throws(() => unpackPeople(new Uint8Array(40)), /packPeople/);
   plain.dispose();
   hatted.dispose();
@@ -101,6 +101,53 @@ test('things that move on their own keep up with the clip and come away unharmed
   assert.ok(member.hero.seat.visible && cart.getWorldPosition(new Vector3()).distanceTo(apart) < 1e-5);
   release();
   assert.ok(cart.parent === scene && bag.parent === human.bones.hand_l);
+  crowd.dispose();
+  human.dispose();
+});
+
+test('a clip that throws leaves the figure and its things where they were', () => {
+  const human = assembleHuman(syntheticHuman()), cart = new Group().add(new Mesh(new BoxGeometry(.5, .6, .4), new MeshStandardMaterial()));
+  cart.position.set(.5, .1, .4);
+  human.setPose({ surfaceY: 0, joints: { elbow_l: { flex: 40 } } });
+  human.root.updateMatrixWorld(true);
+  const hand = human.bones.hand_l.getWorldPosition(new Vector3());
+  let over = 0;
+  const falls = { duration: 1, frames: 4, dispose: () => over++, pose(h, t) { nod.pose(h, t); cart.position.x = t; if (t > .4) throw new Error('fell over'); } };
+  assert.throws(() => bakePerson(human, { levels: small, clips: { falls }, things: [cart] }), /fell over/);
+  human.root.updateMatrixWorld(true);
+  assert.deepEqual([...cart.position.toArray(), over], [.5, .1, .4, 1]);
+  assert.ok(human.bones.hand_l.getWorldPosition(new Vector3()).distanceTo(hand) < 1e-6);
+  human.dispose();
+});
+
+test('a figure that is moved by hand stands where its member does, and the member copies its pose', () => {
+  const human = assembleHuman(syntheticHuman());
+  human.setPose(openPose);
+  const rest = human.bones.lowerarm_l.getWorldPosition(new Vector3()), baked = bakePerson(human, { levels: small, live: true }), crowd = createCrowd([baked], options), member = crowd.add(baked, { position: [1, 0, -3], heading: .7 });
+  let flex = 0;
+  // Whoever moves it has it somewhere else.
+  crowd.promote(member, human, { read: () => { human.setPose({ surfaceY: 0, root: { x: 4, z: 2, yaw: 80 }, joints: { elbow_l: { flex } } }); return baked.read(); } });
+  const arm = baked.joints.indexOf('lowerarm_l'), place = new Matrix4().makeRotationY(member.heading).setPosition(member.position), copies = [0, 90].map(angle => {
+    flex = angle;
+    look(crowd);
+    const elbow = human.bones.lowerarm_l.getWorldPosition(new Vector3()), [a, b, c, x, d, e, f, y, g, h, i, z] = member.pose.slice(12 * arm);
+    // The same joint of the double, from where it was in the bake.
+    const double = rest.clone().applyMatrix4(new Matrix4().set(a, b, c, x, d, e, f, y, g, h, i, z, 0, 0, 0, 1)).applyMatrix4(place);
+    assert.ok(member.hero.seat.visible && double.distanceTo(elbow) < .02, `${double.distanceTo(elbow)} m apart`);
+    return [a, b, c, d, e, f, g, h, i];
+  });
+  assert.ok(Math.hypot(...copies[0].map((v, i) => v - copies[1][i])) > .8, 'the forearm turned');
+  // Posed in its place in the crowd it finds the ground elsewhere every time.
+  member.hero.release();
+  member.hero = null;
+  crowd.root.position.y = .3;
+  crowd.root.scale.setScalar(1.2);
+  crowd.promote(member, human, { read: baked.read });
+  for (let f = 0; f < 30; f++) {
+    human.setPose({ surfaceY: 0 });
+    crowd.update(camera, f / 60, { height: 1080, wait: true });
+  }
+  assert.ok(Math.abs(human.root.position.y) < 1, `the figure drifted to ${human.root.position.y} m`);
   crowd.dispose();
   human.dispose();
 });
@@ -180,6 +227,44 @@ test('hair finer than a texel comes out as its average, so it never glitters', (
   assert.ok(reds.length > 1000 && light - dark < 40, `${reds.length} texels from ${dark} to ${light}`);
 });
 
+test('hair that lies on the back comes away from it when the head bows', () => {
+  // A curtain of hair a few millimetres behind the back.
+  const curtain = definePlugin({
+    id: 'curtain',
+    install({ addMesh, own }) {
+      addMesh(new Mesh(own(new BoxGeometry(.12, .4, .01, 6, 20, 1).translate(0, 1.48, -.138)), own(new MeshStandardMaterial({ name: 'Hair_curtain', color: '#ff2000' }))), { bone: 'head', space: 'template' });
+    },
+  });
+  const human = assembleHuman(syntheticHuman(), {}, { plugins: [curtain] }), bow = { duration: 1, frames: 2, pose: (figure, t) => figure.setPose({ surfaceY: 0, joints: { head: { pitch: t ? 40 : 0 } } }) };
+  const { levels: [{ position, index, joints, weights }], clips } = bakePerson(human, { levels: small, clips: { bow } }), size = clips.bow.data.length / 2;
+  const at = (frame, v) => [0, 1, 2].map(row => [0, 1, 2, 3].reduce((sum, k) => sum + weights[4 * v + k] / 255 * [0, 1, 2, 3].reduce((all, c) => all + clips.bow.data[frame * size + 12 * joints[4 * v + k] + 4 * row + c] * (c < 3 ? position[3 * v + c] : 1), 0), 0));
+  const long = (frame, a, b) => Math.hypot(...at(frame, a).map((x, k) => x - at(frame, b)[k]));
+  let most = 0, swung = 0;
+  for (let k = 0; k < index.length; k++) {
+    const [a, b] = [index[k], index[k % 3 === 2 ? k - 2 : k + 1]];
+    // The neck does stretch.
+    if (Math.max(position[3 * a + 1], position[3 * b + 1]) < 1.42) most = Math.max(most, long(1, a, b) - long(0, a, b));
+  }
+  for (let v = 0; v < position.length / 3; v++) if (position[3 * v + 2] < -.13) swung = Math.max(swung, Math.hypot(...at(1, v).map((x, k) => x - at(0, v)[k])));
+  assert.ok(swung > .1, `the hair swings ${swung} m`);
+  assert.ok(most < .01, `and stretches what it lay on by ${most} m`);
+  human.dispose();
+});
+
+test('a back stays whole behind the hair that covers it', () => {
+  // From the side one sees in between once the hair swings.
+  const back = new BoxGeometry(.3, .5, .1).translate(0, .5, 0), curtain = new BoxGeometry(.24, .4, .01).translate(0, .5, -.06), position = [], index = [];
+  for (const g of [back, curtain]) { const from = position.length / 3; position.push(...g.attributes.position.array); index.push(...Array.from(g.index.array, v => v + from)); }
+  const soup = { position: Float32Array.from(position), index: Uint32Array.from(index), part: Uint8Array.from({ length: index.length / 3 }, (_, t) => +(t >= back.index.count / 3)), parts: [{ layer: 0 }, { layer: 1 }] };
+  const mesh = shell(soup, createRays(soup), () => true, { size: .006 }), { position: p, layer } = mesh;
+  let area = 0;
+  for (let k = 0; k < mesh.index.length; k += 3) {
+    const [a, b, c] = mesh.index.subarray(k, k + 3);
+    if (!layer[a] && p[3 * a + 2] < -.04) area += Math.abs((p[3 * b] - p[3 * a]) * (p[3 * c + 1] - p[3 * a + 1]) - (p[3 * c] - p[3 * a]) * (p[3 * b + 1] - p[3 * a + 1])) / 2;
+  }
+  assert.ok(area > .95 * .3 * .5, `${area} of .15 square metres`);
+});
+
 test('dark colours keep their tone in the atlas', () => {
   const size = 16, count = size * size, linear = v => (v / 255 <= .04045 ? v / 255 / 12.92 : ((v / 255 + .055) / 1.055) ** 2.4);
   for (const tone of [[35, 39, 46], [22, 26, 24], [58, 40, 36], [124, 138, 74]]) {
@@ -189,23 +274,33 @@ test('dark colours keep their tone in the atlas', () => {
 });
 
 test('what lies behind shows through soft things as much as they are clear', () => {
-  const pane = opacity => definePlugin({
+  // The same clearness for all of it, or from vertex to vertex as in the roots
+  // of hair, with a blend of both for tools that can't mix.
+  const pane = (opacity, thins) => definePlugin({
     id: 'pane_' + 100 * opacity,
     install({ addMesh, own }) {
       const box = own(new BoxGeometry(.4, .4, .4));
       addMesh(new Mesh(box, own(new MeshStandardMaterial({ name: 'Crate', color: '#ff2000' }))), { bone: 'head', space: 'template' });
-      addMesh(new Mesh(own(new BoxGeometry(.404, .404, .404)), own(new MeshStandardMaterial({ name: 'Pane', color: '#000000', opacity, transparent: true }))), { bone: 'head', space: 'template' });
+      const cover = own(new BoxGeometry(.404, .404, .404)), layer = new Mesh(cover, own(new MeshStandardMaterial({ name: 'Pane', color: '#000000', opacity: thins ? 1 : opacity, transparent: true, vertexColors: thins })));
+      if (thins) {
+        cover.setAttribute('color', new Float32BufferAttribute(Array.from({ length: cover.attributes.position.count }, () => [1, 1, 1, opacity]).flat(), 4));
+        layer.userData.colorAt = () => new Color('#ff2000').multiplyScalar(1 - opacity);
+      }
+      addMesh(layer, { bone: 'head', space: 'template' });
     },
   });
-  const mean = opacity => {
-    const human = assembleHuman(syntheticHuman(), {}, { plugins: [pane(opacity)] }), { levels: [level] } = bakePerson(human, { levels: small });
+  const mean = (opacity, thins) => {
+    const human = assembleHuman(syntheticHuman(), {}, { plugins: [pane(opacity, thins)] }), { levels: [level] } = bakePerson(human, { levels: small });
     human.dispose();
     const rgba = texels(level), reds = [];
     for (let i = 0; i < rgba.length; i += 4) if (rgba[i] > 60 && rgba[i + 1] < .5 * rgba[i]) reds.push((rgba[i] / 255) ** 2.2);
     return reds.reduce((sum, v) => sum + v, 0) / reds.length;
   };
   // As on a page, which mixes display values.
-  for (const opacity of [.5, .25]) assert.ok(Math.abs(mean(opacity) - (1 - opacity) ** 2.2) < .1, `${opacity}: ${mean(opacity)}`);
+  for (const [opacity, thins] of [[.5, false], [.25, false], [.5, true], [.25, true]]) {
+    const seen = mean(opacity, thins);
+    assert.ok(Math.abs(seen - (1 - opacity) ** 2.2) < .1, `${opacity} ${thins}: ${seen}`);
+  }
 });
 
 test('meshes full of holes still come down to size', () => {
@@ -214,6 +309,32 @@ test('meshes full of holes still come down to size', () => {
   const light = simplify({ position: plane.attributes.position.array, index: Uint32Array.from(index) }, 120);
   assert.ok(light.index.length / 3 <= 120 && light.index.length / 3 > 60, light.index.length / 3 + ' triangles');
   assert.ok(light.into.every(v => v < light.position.length / 3));
+});
+
+test('a pocket that sinks into the coat it is sewn to leaves no hole there', () => {
+  // A wall of 8 by 8 with a panel 2 cm before it, sewn on at the top and sides.
+  const position = [], index = [], id = (i, j) => 9 * j + i, front = new Map();
+  for (let j = 0; j < 9; j++) for (let i = 0; i < 9; i++) position.push(i / 8, j / 8, 0);
+  const panel = (i, j) => {
+    if (i === 3 || i === 5 || j === 5) return id(i, j);
+    if (!front.has(id(i, j))) {
+      front.set(id(i, j), position.length / 3);
+      position.push(i / 8, j / 8, .02);
+    }
+    return front.get(id(i, j));
+  }, square = (at, i, j) => index.push(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j), at(i + 1, j + 1), at(i, j + 1));
+  for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
+    square(id, i, j);
+    if (i > 2 && i < 5 && j > 2 && j < 5) square(panel, i, j);
+  }
+  const light = simplify({ position: Float32Array.from(position), index: Uint32Array.from(index) }, 6), mesh = new Mesh(new PlaneGeometry(1, 1), new MeshStandardMaterial());
+  mesh.geometry.setAttribute('position', new Float32BufferAttribute(light.position, 3)).setIndex([...light.index]).computeBoundingSphere();
+  const rays = new Raycaster(), gaps = [];
+  for (let y = .05; y < 1; y += .1) for (let x = .06; x < 1; x += .1) {
+    rays.set(new Vector3(x, y, 1), new Vector3(0, 0, -1));
+    if (!rays.intersectObject(mesh).length) gaps.push(`${x.toFixed(2)} ${y.toFixed(2)}`);
+  }
+  assert.deepEqual(gaps, [], light.index.length / 3 + ' triangles');
 });
 
 test('rings and spokes of a wheel give up their triangles before the person beside them does', () => {
@@ -342,6 +463,48 @@ test('changing the rate or the clip an hour in does not make anybody jump', () =
   human.dispose();
 });
 
+test('while a figure takes over it is hidden in the part of a pixel that its double keeps, and nowhere else', () => {
+  const human = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] }), crowd = createCrowd(people, { ...options, slots: [3, 3] }), member = crowd.add(people[0], { position: [0, 0, -3], heading: 1 }), groups = [];
+  const release = crowd.promote(member, human, { clips: { nod }, at: 420 }), { seat } = member.hero, veil = seat.children.find(({ name }) => name === 'Crowd_veil'), { uniforms, fragmentShader } = veil.material;
+  human.root.traverse(o => { if (o.isGroup) groups.push([o, o.renderOrder]); });
+  const image = crowd.root.children.find(({ name }) => name === 'Crowd_0_fading').material, shader = { uniforms: {}, vertexShader: '', fragmentShader: '#include <clipping_planes_pars_fragment>\n#include <opaque_fragment>' };
+  image.onBeforeCompile(shader);
+  const order = /float partOfPixel[^}]*}/, share = () => Math.abs(shader.uniforms.crowdMembers.value.image.data[4 * member.id + 2]);
+  assert.equal(shader.fragmentShader.match(order)[0], fragmentShader.match(order)[0], 'both go by the same order of pixels');
+  // The GPU makes the same coverage only of the same alpha.
+  assert.ok(image.alphaToCoverage && veil.material.alphaToCoverage && /gl_FragColor\.a = crowdPart;/.test(shader.fragmentShader));
+  for (const [antialias, samples, target] of [[true, 4, null], [false, 1, null], [true, 1, { samples: 0 }], [false, 8, { samples: 8 }]]) {
+    veil.onBeforeRender({ getRenderTarget: () => target, getContextAttributes: () => ({ antialias }) }, null, camera);
+    assert.equal(uniforms.samplesOfPixel.value, samples);
+  }
+  // It stops as soon as the figure is a little larger than it has to be.
+  member.position.set(0, 0, -member.person.height * camera.projectionMatrix.elements[5] * 540 / 425);
+  const shares = [], point = new Vector3();
+  for (let f = 0; f < 90; f++) {
+    crowd.update(camera, f / 60, { height: 1080 });
+    if (!seat.visible) continue;
+    shares.push(crowd.stats.shown[0] ? uniforms.share.value : 0);
+    if (!crowd.stats.shown[0]) continue;
+    assert.ok(veil.visible && share() === uniforms.share.value || Math.abs(share() - uniforms.share.value) < 1e-6);
+    assert.ok(groups.every(([group]) => group.renderOrder > veil.renderOrder && group.renderOrder === seat.renderOrder && group.renderOrder > 0), 'it comes after everything that stands before the veil');
+    if (f % 20) continue;
+    const { low, high } = uniforms;
+    for (const mesh of human.lod[0]) for (let v = 0; v < mesh.geometry.attributes.position.count; v += 97) {
+      mesh.getVertexPosition(v, point).applyMatrix4(mesh.matrixWorld);
+      assert.ok(point.clone().clamp(low.value, high.value).equals(point), `${mesh.name} reaches out of the veil`);
+    }
+  }
+  assert.ok(shares[0] > .95 && shares.slice(1).every((v, i) => shares[i] - v < .03) && shares.at(-1) === 0, shares.map(v => v.toFixed(2)).join(' '));
+  assert.ok(!veil.visible && groups.every(([group, before]) => group.renderOrder === before));
+  // A picture on its own may fall in the middle of it.
+  crowd.update(camera, 2, { height: 1080, wait: true });
+  assert.ok(veil.visible);
+  release();
+  assert.ok(groups.every(([group, before]) => group.renderOrder === before));
+  crowd.dispose();
+  human.dispose();
+});
+
 test('a figure gets ready behind its double, one step a picture, and keeps moving when the clip starts over', () => {
   const human = assembleHuman(syntheticHuman()), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [0, 0, -2.5] });
   let steps = 0;
@@ -353,12 +516,15 @@ test('a figure gets ready behind its double, one step a picture, and keeps movin
     assert.ok(seat.visible || crowd.stats.shown[0] === 1, 'nobody is missing');
     seen.push(seat.visible ? 1 - crowd.stats.shown[0] : -1);
   }
-  // Not before it swings as its double does, then a short fade.
-  assert.ok(seen.indexOf(0) > 58 && seen.indexOf(0) < 64 && seen.indexOf(1) - seen.indexOf(0) > 10 && seen.slice(80).every(v => v === 1), seen.join(' '));
+  // Not before it swings as its double does, then a second of both.
+  assert.ok(seen.indexOf(0) > 58 && seen.indexOf(0) < 64 && seen.indexOf(1) - seen.indexOf(0) > 50 && seen.slice(125).every(v => v === 1), seen.join(' '));
+  // Longer steps would throw cloth and hair further, so it takes two of them.
+  const count = [1 / 30, 1 / 20, 1 / 12].map(later => { steps = 0; crowd.update(camera, 199 / 60 + later, { height: 1080 }); return steps; });
+  assert.deepEqual(count, [2, 1, 2]);
   // Out of view nothing is worked out, and back in view the figure is there.
   member.position.set(0, 0, 3);
   steps = 0;
-  for (let f = 200; f < 260; f++) crowd.update(camera, f / 60, { height: 1080 });
+  for (let f = 205; f < 260; f++) crowd.update(camera, f / 60, { height: 1080 });
   assert.ok(steps === 0 && !seat.visible);
   member.position.set(0, 0, -2.5);
   crowd.update(camera, 5, { height: 1080 });
@@ -403,8 +569,80 @@ test('a tape shows between its samples what the solver wrote, late starters incl
   assert.equal(other.geometry.attributes.position.version, 0, 'what stays still is not sent again');
 });
 
+test('the light meshes of a full figure keep swinging once their cloth is shown again', () => {
+  const human = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] }), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [0, 0, -2.5] });
+  const stride = { ...nod, settle: .2, pose: (h, t) => h.setPose({ surfaceY: 0, joints: { hip_l: { raise: 30 * Math.sin(2 * Math.PI * t) }, hip_r: { raise: -30 * Math.sin(2 * Math.PI * t) } } }) };
+  crowd.promote(member, human, { clips: { nod: stride } });
+  const run = (from, to) => { for (let f = from; f < to; f++) crowd.update(camera, f / 60, { height: 1080 }); };
+  const moved = level => {
+    const { position } = human.lod[level].find(mesh => /^Garment_/.test(mesh.material.name)).geometry.attributes, before = position.array.slice();
+    return () => position.array.reduce((most, v, i) => Math.max(most, Math.abs(v - before[i])), 0);
+  };
+  for (const [level, start] of [[0, 0], [1, 200]]) {
+    human.setLOD(level);
+    run(start, start + 180);
+    assert.ok(!member.hero.waits, 'one round of it is known');
+    const far = moved(level);
+    run(start + 180, start + 200);
+    assert.ok(far() > .01, `level ${level}: the skirt moves ${far()} m in a third of a round`);
+  }
+  crowd.dispose();
+  human.dispose();
+});
+
+test('cloth goes on swinging when the clock is set back, and in a clip of two frames', () => {
+  const human = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] }), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [0, 0, -2.5] });
+  const stride = { ...nod, frames: 2, settle: .2, pose: (h, t) => h.setPose({ surfaceY: 0, joints: { hip_l: { raise: 30 * Math.sin(2 * Math.PI * t) }, hip_r: { raise: -30 * Math.sin(2 * Math.PI * t) } } }) };
+  crowd.promote(member, human, { clips: { nod: stride } });
+  const { position } = human.lod[0].find(mesh => /^Garment_/.test(mesh.material.name)).geometry.attributes;
+  const swing = (from, to) => {
+    const before = position.array.slice();
+    for (let f = from; f < to; f++) crowd.update(camera, f / 60, { height: 1080 });
+    return position.array.reduce((most, v, i) => Math.max(most, Math.abs(v - before[i])), 0);
+  };
+  swing(600, 630);
+  swing(0, 5);
+  assert.ok(swing(5, 25) > .01, 'from ten seconds back to none');
+  swing(25, 200);
+  assert.ok(!member.hero.waits && swing(200, 220) > .01, 'once one round of it is known');
+  crowd.dispose();
+  human.dispose();
+});
+
+test('a figure that joins before the first picture goes to the GPU while it is far away', () => {
+  const sent = [], renderer = { shadowMap: {}, getRenderTarget: () => null, setRenderTarget() {}, render() {}, compile: () => [], initTexture: texture => sent.push(texture), properties: { get: () => ({}) } };
+  const human = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] }), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [0, 0, -60] });
+  let poses = 0;
+  crowd.promote(member, human, { clips: { nod: { ...nod, pose(h, t) { poses++; nod.pose(h, t); } } } });
+  poses = 0;
+  crowd.update(camera, 0, { height: 1080 });
+  assert.equal(sent.length, 0);
+  // The first picture tells the crowd what it is drawn with.
+  const [{ geometry, material, onBeforeRender }] = crowd.root.children;
+  onBeforeRender.call(crowd.root.children[0], renderer, null, camera, geometry, material);
+  crowd.update(camera, .02, { height: 1080 });
+  assert.ok(sent.length && !member.hero.shown && !member.hero.large, sent.length + ' textures');
+  const { length } = sent;
+  crowd.update(camera, .04, { height: 1080 });
+  assert.equal(sent.length, length, 'once is enough');
+  // The rest goes a little per picture, out of sight and without a pose.
+  const { seat } = member.hero, head = new Vector3();
+  let f = 3;
+  for (; !member.hero.sent; f++) {
+    assert.ok(f < 200);
+    crowd.update(camera, f / 60, { height: 1080 });
+    if (seat.visible) assert.ok(human.bones.head.getWorldPosition(head).distanceTo({ x: 0, y: people[0].height / 2, z: -60 }) < .003);
+  }
+  assert.ok(f > 5 && poses === 0 && !seat.visible, `${f} pictures, ${poses} poses`);
+  member.position.set(0, 0, -2.5);
+  for (const from = f; f < from + 5; f++) crowd.update(camera, f / 60, { height: 1080 });
+  assert.ok(poses > 0 && member.hero.shown, 'close by nothing is left to send');
+  crowd.dispose();
+  human.dispose();
+});
+
 test('figures that share a geometry get ready without taking it from each other', () => {
-  const renderer = { getRenderTarget: () => null, setRenderTarget() {}, compile: () => [], initTexture() {}, properties: { get: () => ({}) } }, drawn = [];
+  const renderer = { shadowMap: {}, getRenderTarget: () => null, setRenderTarget() {}, render() {}, compile: () => [], initTexture() {}, properties: { get: () => ({}) } }, drawn = [];
   const shared = new PlaneGeometry(1, 1, 4, 4), stage = { renderer, scene: null, camera: null, target: null }, [a, b] = [1, 2].map(() => new Mesh(shared, new MeshStandardMaterial()));
   // As the renderer goes about it, for the picture and for shadows.
   const draw = mesh => { for (const pass of ['Render', 'Shadow']) if (mesh.layers.mask) {
@@ -428,20 +666,37 @@ test('the nearest become full figures as far as time allows, and make way when s
     crowd.update(camera, f / 60, { height: 1080 });
     covers.push(members.map(member => member.level));
   } };
-  run(0, 40);
+  run(0, 80);
   assert.deepEqual(members.map(({ hero }) => hero.shown), [true, false, false]);
   members[2].position.z = -2.45;
-  run(40, 60);
+  run(80, 100);
   assert.ok(members[0].hero.shown, 'a little nearer is not enough');
   members[2].position.z = -1.8;
-  run(60, 100);
+  run(100, 240);
   assert.deepEqual(members.map(({ hero }) => hero.shown), [false, false, true]);
-  assert.ok(covers.slice(41).every((now, i) => now.every((level, k) => Math.abs(level - covers[40 + i][k]) < .1)), 'both fade');
+  assert.ok(covers.slice(81).every((now, i) => now.every((level, k) => Math.abs(level - covers[80 + i][k]) < .03)), 'both fade');
   // For a picture on its own, everybody who is close enough.
-  crowd.update(camera, 2, { height: 1080, wait: true });
+  crowd.update(camera, 4, { height: 1080, wait: true });
   assert.ok(members.every(({ hero }) => hero.shown));
   crowd.dispose();
   for (const human of humans) human.dispose();
+});
+
+test('a full figure fades out when its member goes on with a clip it lacks, and `full: 0` keeps it out', () => {
+  const human = assembleHuman(syntheticHuman()), both = { ...people[0], clips: { ...people[0].clips, wave: people[0].clips.nod } }, crowd = createCrowd([both], options), member = crowd.add(both, { position: [0, 0, -2.5], clip: 'nod' });
+  crowd.promote(member, human, { clips: { nod } });
+  const run = (from, to) => Array.from({ length: to - from }, (_, i) => { crowd.update(camera, (from + i) / 60, { height: 1080 }); return member.level; });
+  assert.equal(run(0, 80).at(-1), -1);
+  member.clip = 'wave';
+  const fade = run(80, 110);
+  assert.ok(fade[0] > -1 && fade[0] < -.8 && fade.at(-1) === 0 && fade.every((v, i) => !i || v >= fade[i - 1] && v - fade[i - 1] < .1), fade.map(v => v.toFixed(2)).join(' '));
+  crowd.dispose();
+  const none = createCrowd([both], { ...options, full: 0 }), alone = none.add(both, { position: [0, 0, -2.5], clip: 'nod' });
+  none.promote(alone, human, { clips: { nod } });
+  for (let f = 0; f < 60; f++) none.update(camera, f / 60, { height: 1080 });
+  assert.equal(alone.level, 0);
+  none.dispose();
+  human.dispose();
 });
 
 test('a full figure changes clip along with its member', () => {
@@ -485,6 +740,7 @@ test('a crowd says what is wrong', () => {
   const human = assembleHuman(syntheticHuman()), crowd = createCrowd(people, options), member = crowd.add(people[0]), [person] = people;
   assert.throws(() => createCrowd([]), /at least one person/);
   assert.throws(() => createCrowd([person, { ...person, name: 'far', levels: person.levels.slice(1) }]), /far was baked with other levels than a/);
+  for (const full of [-1, NaN, 'many']) assert.throws(() => createCrowd(people, { ...options, full }), /full/);
   assert.throws(() => crowd.add(person, { clip: 'run' }), /has no clip named run/);
   assert.throws(() => crowd.update(camera, 0), /height/);
   assert.throws(() => crowd.promote(member, human, {}), /clips/);
@@ -529,6 +785,29 @@ test('a skirt that hangs lower on one side stays open at its edge, with a lid we
     if (edge.has(v) && above < .05) { hem++; assert.ok(Math.abs(above) < .012, `open at ${[x, y, z]}`); }
   });
   assert.ok(hem > 100 && mesh.under.includes(1));
+});
+
+test('the inside of a skirt never comes before its outside, not even below a coat', () => {
+  // What a coat hangs over is drawn farther away than it is. An inside right
+  // behind it that stayed would show through.
+  const skirt = definePlugin({
+    id: 'skirt',
+    install({ addMesh, own }) {
+      const hang = (name, color, r, top, low) => addMesh(new Mesh(own(new CylinderGeometry(.8 * r, r, top - low, 48, 12, true).translate(0, (top + low) / 2, 0)), own(new MeshStandardMaterial({ name, color, side: DoubleSide }))), { bone: 'pelvis', space: 'template' });
+      hang('Skirt', '#ff2000', .3, 1, .4);
+      hang('Coat', '#2040ff', .34, 1, .7);
+    },
+  });
+  const human = assembleHuman(syntheticHuman(), {}, { plugins: [skirt] }), { levels: [{ position, normal, surface }] } = bakePerson(human, { levels: [{ ...small[0], texels: 64, size: .016 }] }), first = new Map(), seen = [];
+  human.dispose();
+  // Insides are the same triangles facing the other way, after all the others.
+  for (let v = 0; v < position.length / 3; v++) {
+    const key = position.subarray(3 * v, 3 * v + 3).join(), other = first.get(key);
+    if (other === undefined) first.set(key, v);
+    else if ([0, 1, 2].every(k => normal[3 * v + k] === -normal[3 * other + k])) seen.push([surface[4 * v + 3], surface[4 * other + 3]]);
+  }
+  assert.ok(seen.filter(([, outside]) => outside === 255).length > 20 && seen.some(([, outside]) => outside === 0), `${seen.length} pairs`);
+  assert.ok(seen.every(([inside]) => inside === 255), `${seen.filter(([inside]) => inside < 255).length} of ${seen.length} insides stay`);
 });
 
 test('a leg counts as covered where a jacket hangs over it, and only there', () => {

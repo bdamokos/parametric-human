@@ -402,20 +402,19 @@ def _headlamp(p, s):
         centre = x, -188, z
         p.lathe('black', centre, FORWARD,
                 [(-33, 0), (-33, r*.52), (-28, r*.83), (-12, r),
-                 (6, r), (9, .92*r), (10, .79*r), (3, 0)], n=32)
+                 (6, r), (9, .92*r), (10, .79*r), (-7, .5*r), (-9, 0)], n=32)
         p.ring('chrome', (x, -197, z), FORWARD, r*.82, 2.1, n=36, sides=8)
-        p.oval('alloy', (x, -196, z), (r*.77, 5, r*.77), n=40, rings=14)
+        # A dark bowl behind the lens, with one bright source in the middle.
+        p.lathe('dark_metal', centre, FORWARD,
+                [(9.6, .78*r), (4, .66*r), (-2, .47*r), (-5.4, .27*r), (-6, 0)], n=40)
         p.lathe('optic_lens' if finish == 'lamp' else 'amber_lens', centre, FORWARD,
                 [(14.7, 0), (12.2, r*.59), (8, r*.76), (8, r*.8), (11, r*.78),
                  (16, r*.55), (18.2, r*.26), (18.7, 0)], n=40)
-        p.rod(finish, (x, -200, z), (x, -203, z),
-              r*.28, n=16, bevel=1)
-        p.ring('chrome', (x, -201, z), FORWARD, r*.28, .75, n=24, sides=6)
-        for j in range(6):
-            a = tau*j/6
-            c = x+r*.49*cos(a), -200, z+r*.49*sin(a)
-            p.rod(finish, add(c, BACK), sub(c, BACK),
-                  r*.13, n=10)
+        p.rod(finish, (x, -181, z), (x, -186.5, z), r*.24, n=20, bevel=1.2)
+        p.ring('chrome', (x, -183.5, z), FORWARD, r*.29, .8, n=24, sides=6)
+        for j in range(12):
+            a = tau*(j+.5)/12
+            p.tube('alloy', [(x+q*r*cos(a), -188-d, z+q*r*sin(a)) for q, d in ((.34, -4.2), (.49, -1), (.72, 7))], .45, 5)
 
 
 def _chassis(g):
