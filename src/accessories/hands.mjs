@@ -5,6 +5,7 @@ import {
   BufferGeometry, CatmullRomCurve3, Color, CubicBezierCurve3, Float32BufferAttribute, MathUtils, Matrix4,
   SphereGeometry, TubeGeometry,
 } from 'three';
+import { wearRing } from '../shared/hand-library.mjs';
 import { count, gold, part, point, section, silver, tau } from './kit.mjs';
 
 const { cos, sin, abs, sqrt, PI } = Math, { lerp, smoothstep } = MathUtils;
@@ -361,16 +362,20 @@ function plainBand({ color = gold, finish, ...fit }) {
 
 const fingers = first => [first, ...['ring', 'index', 'middle', 'pinky', 'thumb'].filter(f => f !== first)]
   .flatMap(f => ['finger_' + f + '_l', 'finger_' + f + '_r']);
+const ring = (id, first, make) => part(id, fingers(first), context => {
+  wearRing(context.figure.skeleton, context.socket);
+  make(context);
+});
 export const parts = {
-  signet_ring: part('signet_ring', fingers('pinky'), signetRing),
-  solitaire_ring: part('solitaire_ring', fingers('ring'), solitaireRing),
-  eternity_band: part('eternity_band', fingers('ring'), eternityBand),
-  cocktail_ring: part('cocktail_ring', fingers('middle'), cocktailRing),
-  dome_ring: part('dome_ring', fingers('index'), domeRing),
+  signet_ring: ring('signet_ring', 'pinky', signetRing),
+  solitaire_ring: ring('solitaire_ring', 'ring', solitaireRing),
+  eternity_band: ring('eternity_band', 'ring', eternityBand),
+  cocktail_ring: ring('cocktail_ring', 'middle', cocktailRing),
+  dome_ring: ring('dome_ring', 'index', domeRing),
 };
 
 // The ring of the original six parts, under its own id.
-export const classics = { ring: part('ring', fingers('ring'), plainBand) };
+export const classics = { ring: ring('ring', 'ring', plainBand) };
 
 // Each ring on the back of the hand, then closer at three quarters. Rings
 // face an azimuth of about 73 degrees. `along` moves the first view towards

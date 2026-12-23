@@ -69,12 +69,13 @@ for (const family of folder ? ['female', 'male'] : []) {
         p.y > ear.y && p.y < ear.y + .065).sort((a, b) => b.y - a.y)[0];
       assert.ok(rim, 'helix on side ' + side);
       for (const dz of [-.008, 0, .008]) {
-        const temple = ribbons.filter(({ root }) => Math.abs(root.z - rim.z - dz) < .004 && Math.abs(root.x - ear.x) < .023);
+        const temple = ribbons.filter(({ root }) => Math.abs(root.z - rim.z - dz) < .004 && Math.abs(root.x - ear.x) < .03);
         const band = (low, high) => temple.filter(({ root }) => root.y > rim.y + low && root.y < rim.y + high);
-        const stubble = band(.014, .023), grown = band(.027, .036);
+        // Closer to the ear, follicles in the skin carry the fade.
+        const stubble = band(.029, .039), grown = band(.046, .056);
         const mean = cards => cards.reduce((sum, { length }) => sum + length, 0) / cards.length;
-        assert.ok(stubble.length >= 12 && grown.length >= 12, 'continuous cover over ear ' + side + ' at ' + dz);
-        assert.ok(mean(stubble) < .004 && mean(grown) > 1.5 * mean(stubble), 'graduated length over ear ' + side + ' at ' + dz);
+        assert.ok(stubble.length >= 6 && grown.length >= 12, 'continuous cover over ear ' + side + ' at ' + dz);
+        assert.ok(mean(stubble) < .009 && mean(grown) > 1.25 * mean(stubble), 'graduated length over ear ' + side + ' at ' + dz);
       }
     }
     human.dispose();

@@ -4,7 +4,7 @@
 import { sampleMotorNoise } from './motor-variability.mjs';
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
-export const naturalSpeed = length => Math.sqrt(.22 * 9.81 * length);
+export const naturalSpeed = (length, profile) => Math.sqrt((profile === 'child' ? .245 : .22) * 9.81 * length);
 
 // Peak knee extension at 60°/s. From 50 on a survey of US adults, below that
 // extended towards young adults.

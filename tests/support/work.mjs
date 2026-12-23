@@ -20,3 +20,14 @@ export const spent = () => {
   const { user, system } = process.threadCpuUsage();
   return (user + system) / 1000;
 };
+
+// How much slower than a quiet desktop core the present one is, at least 1. A
+// laptop has cores of several speeds, and which one a test gets is chance.
+// Divide a time by it, measured right after.
+const numbers = Float64Array.from({ length: 4096 }, (_, i) => i + 1);
+export function slowness() {
+  const start = spent();
+  let sum = 0;
+  for (let round = 0; round < 2000; round++) for (let i = 1; i < numbers.length; i++) sum += Math.sqrt(numbers[i] * numbers[i - 1] + round);
+  return sum && Math.max(1, (spent() - start) / 17.5);
+}

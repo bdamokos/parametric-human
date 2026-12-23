@@ -63,10 +63,11 @@ function read(list, x) {
   return list[i] + ((list[i + 1] ?? list[i]) - list[i]) * (at - i);
 }
 
-// Everything the rail poses, from the collarbone to the fingertips.
+// Everything the rail poses: collarbone, upper arm, forearm and hand, then all
+// other joints that hang on them, from the blade to the fingertips.
 const linksOf = (skeleton, key) => {
   const links = arm(skeleton, key);
-  links[3].traverse(b => { if (b.isBone && b !== links[3]) links.push(b); });
+  links[0].traverse(b => { if (b.isBone && !links.includes(b)) links.push(b); });
   return links;
 };
 const arm = (skeleton, side) => ['clavicle', 'upperarm', 'lowerarm', 'hand'].map(n => skeleton.getBoneByName(n + '_' + side));
@@ -459,7 +460,7 @@ export function evaluateHandrail(skeleton, plan, seconds) {
   }
   // Away from the rail the fingers hang as loosely as in the swing.
   const calm = smooth((away - .22) / .4);
-  if (calm > 0) links.forEach((b, j) => { if (j > 3) b.quaternion.slerp(free[j], calm); });
+  if (calm > 0) links[3].traverse(b => { if (b.isBone && b !== links[3]) b.quaternion.slerp(free[links.indexOf(b)], calm); });
   if (weight < 1 / 3) links.forEach((b, j) => { const held = b.quaternion.clone(); b.quaternion.copy(free[j]).slerp(held, smooth(3 * weight)); });
   lend(skeleton, links, free);
   links[0].updateWorldMatrix(false, true);

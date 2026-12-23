@@ -4,10 +4,21 @@ import { naturalSpeed } from './walker.mjs';
 
 export { naturalSpeed };
 
+// Children walk a little faster than adults for their legs, with longer steps.
+// Leg length stands for age: [leg, step / leg] at comfortable pace for ages
+// 5-6, 7-8, 9-10 and 11-13, from Voss et al. (2020), table 2.
+const childSteps = [[.503, .984], [.583, .943], [.663, .905], [.752, .878]];
+function childStep(length) {
+  const k = Math.max(1, childSteps.findIndex(([leg], i) => leg >= length || i === childSteps.length - 1));
+  const [[a, low], [b, high]] = [childSteps[k - 1], childSteps[k]];
+  return low + (high - low) * Math.min(1, Math.max(0, (length - a) / (b - a)));
+}
+
 // `caution` from 0 to 1 is the careful walk of ice, darkness or poor balance:
 // shorter steps, a flatter foot, longer on both feet.
-export function walkingProfile(length, speed, { caution = 0 } = {}) {
-  const ratio = speed / naturalSpeed(length);
+export function walkingProfile(length, speed, { caution = 0, profile = 'adult' } = {}) {
+  if (profile !== 'adult' && profile !== 'child') throw RangeError("Expected the profile 'adult' or 'child'");
+  const ratio = speed / naturalSpeed(length, profile);
   const pace = Math.min(1.4, Math.max(.35, ratio));
   const stepScale = Math.min(1.14, Math.max(.52, Math.sqrt(ratio)));
   const pushScale = Math.min(1, stepScale) ** .4;
@@ -15,7 +26,7 @@ export function walkingProfile(length, speed, { caution = 0 } = {}) {
     // Share of a step on each side of the double-support midpoint: longer
     // on both feet the slower the walk.
     transfer: .13 + .08 * (1 - pace) + .04 * caution,
-    stepLength: .78 * length * stepScale,
+    stepLength: (profile === 'child' ? childStep(length) : .78) * length * stepScale,
     stepScale,
     // Short steps delay heel rise and need less push at toe-off.
     pushExponent: 2.4 / stepScale ** .8 * (1 - .25 * caution),

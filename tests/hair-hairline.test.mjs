@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Triangle, Vector3 } from 'three';
+import { Mesh, Raycaster, Triangle, Vector3 } from 'three';
 import { assembleHuman, contract, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { fringeBands, hairlineHeight, scalp } from '../src/hair/kit.mjs';
@@ -13,16 +13,22 @@ import { syntheticHuman } from './support/synthetic.mjs';
 const folder = process.env.HUMAN_BASES;
 const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
 
-const fringed = library.hair.ids();
-const clipped = ['short', 'buzz', 'textured_crop', 'fade', 'side_part', 'pixie'];
+// The follicles in the skin alone draw the edge of these.
+const drawn = ['buzz', 'fade', 'locs'];
+const fringed = library.hair.ids().filter(id => !drawn.includes(id));
+const clipped = ['short', 'textured_crop', 'side_part', 'pixie'];
 // Loose lengths that cover the ears and the nape, and the medium cuts that
 // also cover the forehead with a fringe, leave those bands out.
 const loose = ['bob', 'french_bob', 'wavy_bob', 'lob', 'shag', 'shoulder_layers', 'curtain_bangs',
   'long', 'long_straight', 'long_waves', 'long_layers', 'long_fringe', 'curly_bob', 'long_curls'];
 const covered = {
   ear: loose,
+  // The nap round the ears brings these their sideburns.
+  sideburn: ['afro', 'short_curls', 'twist_out'],
   nape: ['bob', 'french_bob', 'wavy_bob', 'lob', 'shag', 'shoulder_layers', 'curtain_bangs',
-    'long', 'long_straight', 'long_waves', 'long_layers', 'long_fringe', 'curly_bob', 'long_curls'],
+    'long', 'long_straight', 'long_waves', 'long_layers', 'long_fringe', 'curly_bob', 'long_curls',
+    // Clipped down to stubble, which the follicles draw.
+    'textured_crop'],
   brow: ['french_bob', 'shag', 'curtain_bangs'],
 };
 // Partings laid out along a straight course, which the wander bends.
@@ -274,7 +280,7 @@ test('loose cuts split the front locks into moving temple wisps', () => {
       assert.ok(Math.max(...tips) - Math.min(...tips) > .015, id + ' wisps form a straight hem');
       assert.ok(Math.max(...angles) - Math.min(...angles) > .06, id + ' has parallel wisps');
     }
-    assert.equal(sides.size, id === 'curtain_bangs' ? 1 : 2, id);
+    assert.equal(sides.size, 2, id);
     human.dispose();
   }
 });
@@ -296,5 +302,49 @@ test('half-up hair gathers the crown and leaves the temples loose', () => {
     }
     assert.equal(sides.size, 2);
     human.dispose();
+  }
+});
+
+// A clipped or gathered hairline follows the rim of the ear a few millimetres
+// off it. A wide bare arc round the ear looks like a mistake of the barber.
+for (const file of bases) test(file + ' hair grows up to the ears', async () => {
+  const base = await loadHuman(join(folder, file));
+  for (const id of ['short', 'buzz', 'textured_crop', 'side_part', 'pixie', 'afro', 'short_curls', 'twist_out', 'ponytail', 'low_ponytail', 'bun', 'chignon',
+    'pigtails', 'twin_braids', 'side_braid', 'braid']) {
+    const human = assembleHuman(base, { hair: id });
+    human.root.updateMatrixWorld(true);
+    const points = name => human.lod[0].filter(mesh => name.test(mesh.material.name)).flatMap(mesh =>
+      Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => world(mesh, i)));
+    const head = human.bones.head.getWorldPosition(new Vector3()), skin = points(/^Human_skin$/).filter(p => p.y > head.y), hair = points(/^Hair_/);
+    for (const side of [-1, 1]) {
+      const out = p => side * (p.x - head.x), widest = Math.max(...skin.map(out)), ear = skin.filter(p => out(p) > widest - .012);
+      const top = Math.max(...ear.map(p => p.y)), low = Math.min(...ear.map(p => p.y)), beside = hair.filter(p => out(p) > .03);
+      // Seen from the side, from points spread over the upper third of the ear.
+      const gaps = ear.filter(p => p.y > top - .35 * (top - low)).map(p => Math.min(...beside.map(q => Math.hypot(q.y - p.y, q.z - p.z)))).sort((a, b) => a - b);
+      const typical = gaps[gaps.length >> 1];
+      assert.ok(typical < .018, id + ' leaves ' + (1000 * typical).toFixed(0) + ' mm bare round an ear');
+    }
+    human.dispose();
+  }
+});
+
+// The dark layer under the cards, or the skin, in a jagged gap down the back
+// of the head. The hair starts at the line itself and lies away from it.
+for (const file of bases) test('a parting between two ties is a clean line on ' + file, async () => {
+  const base = await loadHuman(join(folder, file)), ray = new Raycaster();
+  for (const id of ['pigtails', 'twin_braids']) {
+    const human = assembleHuman(base, { hair: id }), head = human.socket('head');
+    const [crown, cards] = ['parting', 'fine'].map(key => human.lod[0].find(m => m.userData[key]));
+    const still = [crown, cards].map(m => Object.assign(new Mesh(m.geometry), { matrixWorld: m.matrixWorld }));
+    const line = crown.userData.parting.map(p => head.localToWorld(new Vector3(...p).applyMatrix4(crown.matrix)));
+    const middle = head.localToWorld(scalp(human).centre.clone().divideScalar(1000));
+    let seen = 0, bare = 0;
+    for (let i = 2; i < line.length - 2; i++) for (const step of [0, .5]) for (const across of [-9, -7, -5, -3.5, 3.5, 5, 7, 9]) {
+      const p = line[i].clone().lerp(line[i + 1], step).setX(line[i].x + across / 1000), out = p.clone().sub(middle).normalize();
+      ray.set(p.addScaledVector(out, .03), out.clone().negate());
+      seen++;
+      if (ray.intersectObjects(still, false)[0]?.object !== still[1]) bare++;
+    }
+    assert.ok(bare < .03 * seen, id + ' shows no hair in ' + bare + ' of ' + seen + ' places beside its parting');
   }
 });

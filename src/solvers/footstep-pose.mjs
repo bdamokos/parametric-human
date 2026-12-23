@@ -8,7 +8,7 @@ import { mixGait } from './walking-profile.mjs';
 import { toesUnder } from './sole-profile.mjs';
 import { groundFeet, readyGround, travel, trend } from './footstep-ground.mjs';
 import { settleArms, settleChest, settleHips, trunkBrace, trunkCarry } from './walk-arrival.mjs';
-import { X, Y, Z, sides, rotation, face, rigFor, setWorld, poseLeg } from './locomotion-rig.mjs';
+import { X, Y, Z, sides, rotation, face, rigFor, setWorld, carryArm, poseLeg } from './locomotion-rig.mjs';
 
 const blend = (a, b, t) => a + (b - a) * t;
 // When in its swing a foot points down the most, and a knee bends the most.
@@ -30,7 +30,7 @@ export function measureLegs(skeleton) {
 }
 
 const OPTIONS = ['skeleton', 'legLength', 'targetPos', 'targetYaw', 'startPos', 'startYaw', 'leftFoot', 'rightFoot', 'waypoints', 'weightBias', 'armSwing',
-  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'variability', 'seed', 'ground', 'load'];
+  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'variability', 'seed', 'ground', 'load', 'profile'];
 export function planFootsteps(options = {}) {
   const other = Object.keys(options).find(key => !OPTIONS.includes(key));
   if (other) throw new TypeError(`Unknown walk option "${other}". Expected one of: ` + OPTIONS.join(', '));
@@ -448,7 +448,7 @@ function body(rig, plan, frame) {
   }
 }
 
-function poseUpper(rig, plan, p, orient) {
+function poseUpper(skeleton, rig, plan, p, orient) {
   // Counter-lean: the ribcage tips back over the midline as the pelvis leaves it.
   const lean = -.30 * p.drop - (.015 + p.gait.limp) * (p.over ?? 0);
   const chestYaw = p.facing.chest + p.gait.thorax * degree * (p.chest ?? p.twist);
@@ -472,7 +472,7 @@ function poseUpper(rig, plan, p, orient) {
     const angle = dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * degree + 1.8 * carry;
     const frame = chest.clone().multiply(rotation(Z, dir * (hang.abduct + .17 * p.gait.guard))).multiply(rotation(X, hang.back - angle))
       .multiply(rotation(Y, -dir * hang.roll));
-    setWorld(arm.arm, frame);
+    carryArm(skeleton, side, arm.arm, frame);
     // The elbow gives a little more on the forward swing. The hand trails.
     frame.multiply(rotation(X, -hang.flex - .35 * p.gait.guard - (13 * p.drive + 11 * dir * p.swing) * degree * p.gait.pace)).multiply(rotation(Y, dir * hang.supinate));
     setWorld(arm.forearm, frame);
@@ -513,7 +513,7 @@ export function poseWalk(skeleton, plan, t, { arms = true } = {}) {
   pelvis.position.copy(center).applyMatrix4(new Matrix4().copy(pelvis.parent.matrixWorld).invert());
   setWorld(rig.pelvis, orient);
   for (const side of sides) poseLeg(rig[side], feet[side], p.yaw);
-  const chestYaw = poseUpper(rig, plan, p, orient);
+  const chestYaw = poseUpper(skeleton, rig, plan, p, orient);
   if (arms && plan.armSwing !== false) solveArmClearance(skeleton, { ...plan.armSwing, swing: smooth(p.drive) });
   pelvis.updateWorldMatrix(true, true);
   return { time, feet, pelvis: center, yaw: p.yaw, pelvisYaw, chestYaw,
