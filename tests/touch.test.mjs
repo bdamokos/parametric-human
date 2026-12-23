@@ -81,7 +81,7 @@ function drawn(human, side, out) {
       if (open[0] && z < 1e-3 || open[1] && x < 1e-3 || open[2] && y < 1e-3) sign += 1;
       else sign += a.copy(p).sub(q).dot(n.copy(b.copy(j).sub(i)).cross(c.copy(k).sub(i)).normalize());
     }
-    const ray = new Ray(p, new Vector3(...out).normalize()), over = ([i, j, k]) => ray.intersectTriangle(k, j, i, true, q)?.distanceTo(p) < .02;
+    const ray = new Ray(p, new Vector3(...out).normalize()), over = ([i, j, k, , name]) => name === into && ray.intersectTriangle(k, j, i, true, q)?.distanceTo(p) < .02;
     if (sign < 0 && least > worst.sink && faces.some(over)) Object.assign(worst, { sink: least, into });
     worst.gap = Math.min(worst.gap, least);
   }
