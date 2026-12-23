@@ -56,8 +56,10 @@ export function featureFields(value, marks, centre) {
     const crease = v('lid_crease'), hood = v('lid_hood'), fold = 3.6 - 1.2 * hood;
     out[2] += crease * front * along * (1.5 * bell(t - fold - 2.7, 1.8) - 2.1 * bell(t - fold, 1.1));
     const hang = smoothstep(t, 1.8, 4.6) * (1 - smoothstep(t, 7.5, 17)) * front * smoothstep(a, -16, -7) * (1 - smoothstep(a, 15, 26)) * (1 + .025 * a);
-    out[1] -= (hood > 0 ? 3.1 : 1.9) * hood * hang;
-    out[2] += (hood > 0 ? 1.7 : .9) * hood * hang;
+    // The fold slides down round the eyeball, never into it.
+    const down = (hood > 0 ? 3.1 : 1.9) * hood * hang;
+    out[1] -= down;
+    out[2] += down * max(.5, .75 * b / max(c, 6)) + .2 * max(0, down);
     out[2] -= 2 * v('eye_depth') * bell(t - 7.5, 3.4) * front * along;
 
     const inner = v('inner_fold') * bell(a + 15.5, 4.2) * bell(b - 1.5, 5);

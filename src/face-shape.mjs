@@ -14,6 +14,7 @@ import { lidLine } from './optics/lidline.mjs';
 
 export const FACE = 'face';
 const mm = .001, rad = Math.PI / 180, { traits, range } = contract.face;
+const plainLids = { lid_crease: 0, lid_hood: 0, inner_fold: 0, eye_opening: 0, eye_width: 0 };
 const interior = /_(teeth|tongue|throat|gums|mouth)$/, globes = contract.asset.materials.eyes;
 
 // { nose_width: .5 } checked, or null for the face of the base.
@@ -104,7 +105,7 @@ function fields(value, uneven, marks, eye) {
     dz += 2.4 * v('cheeks') * k;
 
     k = near([19, 9, 11], x, y, z, parting[1], parting[2] + .004);
-    dy += 380 * (y - parting[1]) * v('lips') * k;
+    dy += (v('lips') < 0 ? 480 : 300) * (y - parting[1]) * v('lips') * k;
     // Thin lips lie flat on the teeth, they don't sink into them.
     dz += (v('lips') < 0 ? .4 : 1.5) * v('lips') * k;
     k = near([1e3, 9, 18], 0, y, z, parting[1], parting[2] - .004);
@@ -172,10 +173,13 @@ export function applyFace({ root, bones, meshes }, meta, identity, value, asymme
   const skin = shaped.find(({ mesh }) => mesh.material.name === contract.asset.materials.skin);
   const { uv1 } = skin.mesh.geometry.attributes, ear = name => new Vector3(...meta.landmarks[name].position).add(shift({ ...Object.fromEntries(Object.entries(meta.landmarks[name].offsets).map(([target, by]) => [target, { [name]: by }])) }, name)).toArray();
   const marks = { ...landmarksOf(skin.points, eye, uv1), ...wanted && featuresOf(skin, meta, eye, ear, uv1) };
-  const { globe, level, sunk, jut, arch, move } = fields(wanted ?? {}, uneven, marks, eye);
+  const full = fields(wanted ?? {}, uneven, marks, eye), { globe, level, sunk, jut, arch } = full;
+  // A coarse lid closes by its shape alone, so it keeps the outline of the base.
+  const coarse = wanted ? fields({ ...wanted, ...plainLids }, uneven, marks, eye) : full;
 
   const d = new Vector3(), n = new Vector3(), step = .0004, slope = [new Vector3(), new Vector3(), new Vector3()], b = new Vector3(), turned = new Vector3();
   for (const { mesh, points, active, globe: rigid, inner } of shaped) {
+    const { move } = /^LOD1_/.test(mesh.name) || /^LOD1_/.test(mesh.parent?.name ?? '') ? coarse : full;
     const { normal } = mesh.geometry.attributes, count = points.length, moved = new Float32Array(3 * count), tilt = new Float32Array(3 * count);
     const laid = /_brows$/.test(mesh.name) && wanted ? shapeBrows(wanted, points, skin.points, skin.mesh.geometry.index, eye) : points;
     laid.forEach(([x, y, z], i) => {
@@ -205,7 +209,7 @@ export function applyFace({ root, bones, meshes }, meta, identity, value, asymme
 
   const landmarks = Object.fromEntries(Object.entries(meta.landmarks ?? {}).map(([name, landmark]) => {
     const at = Object.entries(landmark.offsets).reduce((p, [target, offset]) => identity[target] ? p.addScaledVector(new Vector3().fromArray(offset), identity[target]) : p, new Vector3().fromArray(landmark.position));
-    return [name, { ...landmark, offsets: { ...landmark.offsets, [FACE]: move(at.x, at.y, at.z, new Vector3()).toArray() } }];
+    return [name, { ...landmark, offsets: { ...landmark.offsets, [FACE]: full.move(at.x, at.y, at.z, new Vector3()).toArray() } }];
   }));
   return {
     ...meta, landmarks,
