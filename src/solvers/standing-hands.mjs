@@ -3,7 +3,7 @@
 // as joint controls relative to the chest. Playback is a look-up.
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { DOWN, turn, worldPoint, worldRotation, X } from '../math.mjs';
-import { createBodyEnvelope } from './body-envelope.mjs';
+import { createBodyEnvelope } from '../shared/body-envelope.mjs';
 import { handModel, namedAngles } from '../shared/hand-model.mjs';
 import { restingHand } from '../shared/hand-contact.mjs';
 import { planArmMotion } from './arm-motion.mjs';
@@ -190,8 +190,9 @@ export function planHandUse(human, use, { side = 'right', pose, seconds = 1.5, s
   if (under) Object.assign(arm, { palm: flip(under).palmNormal, fingers: flip(under).fingerDir });
   const { on, ...over } = plan.over(body, arm), goal = under ? flip(over) : settle(outline, plan.flat, flip(over), scale);
   goals[side] = on && under ? local(goal, bone(on + '_' + o), on + '_' + o) : seated(goal);
+  // The lower hand goes first and the other one comes down on it.
   const weight = t => ease(t / seconds), count = Math.round(seconds * 20);
-  const targets = t => Object.fromEntries(Object.entries(goals).map(([name, g]) => [name, { ...g, weight: name === side && under ? ease((t - .1 * seconds) / (.9 * seconds)) : weight(t) }]));
+  const targets = t => Object.fromEntries(Object.entries(goals).map(([name, g]) => [name, { ...g, weight: !under ? weight(t) : name === side ? weight((t - .22 * seconds) / .78) : weight(t / .85) }]));
   const model = handModel(skeleton, side), loose = restingHand(model), held = plan.grip ? preparedWrap(model, plan.grip * scale) ?? planWrap(skeleton, side, plan.grip * scale) : loose;
   const fingers = u => namedAngles(model, loose.map((x, i) => x + ease((u - .45) / .5) * (held[i] - x)));
   // Once the hands are there, the weight goes to one leg and then to the other.

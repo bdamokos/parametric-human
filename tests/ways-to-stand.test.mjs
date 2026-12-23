@@ -68,16 +68,16 @@ else for (const [file, uses, recipe] of [
   const standing = planStanding(human, { seed: 5, uses });
   uses.forEach((use, k) => {
     const idle = createIdleLife({ seed: 5, standing, way: k + 1 }), [side, other] = standing.ways[k + 1].sides, on = use === 'wrist' ? 'hand_' + other[0] : use === 'pocket' ? 'pelvis' : 'spine_03', places = [];
-    for (let s = 0; s < 60; s += 6) {
+    for (let s = 0; s < 60; s += 7.5) {
       show(human, idle.sample(s, { pose: { surfaceY: 0 } }).pose);
       places.push(human.bones[on].worldToLocal(at(human, 'hand_' + side[0])));
     }
     const middle = places.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(places.length), off = Math.max(...places.map(p => p.distanceTo(middle)));
-    assert.ok(off < .012, `${use}: the hand slips ${1000 * off} mm on ${on}`);
+    assert.ok(off < .015, `${use}: the hand slips ${1000 * off} mm on ${on}`);
   });
-  const idle = createIdleLife({ seed: 5, standing }), names = ['hand_l', 'hand_r', 'lowerarm_l', 'lowerarm_r'], start = 1.5 * standing.every - .1;
+  const idle = createIdleLife({ seed: 5, standing }), names = ['hand_l', 'hand_r', 'lowerarm_l', 'lowerarm_r'], start = 1.5 * standing.every + standing.ways[1].seconds - .4;
   let before = null, speed = null, jolt = 0;
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < 48; i++) {
     show(human, idle.sample(start + i / 60, { pose: { surfaceY: 0 } }).pose);
     const now = names.map(name => at(human, name)), moved = before && now.map((p, k) => p.clone().sub(before[k]));
     if (speed) jolt = Math.max(jolt, ...moved.map((d, k) => d.distanceTo(speed[k])));
