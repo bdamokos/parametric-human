@@ -74,7 +74,10 @@ class Folder:
         return flat if size is None else flat.reshape(-1, size)
 
     def frame(self, index):
-        return self.data['frames'][index]
+        frames = self.data['frames']
+        if not 0 <= index < len(frames):
+            raise ValueError(f'{self.path.name} has frames 0 to {len(frames)-1}, not {index}')
+        return frames[index]
 
 
 def upright(xyz):

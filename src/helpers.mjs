@@ -1,7 +1,7 @@
 import { Matrix4, Quaternion } from 'three';
 import { contract } from './contract.mjs';
 import { Y } from './math.mjs';
-import { halfTurn } from './shared/hand-model.mjs';
+import { followKnuckle } from './shared/hand-model.mjs';
 import { shoulderGirdle } from './shared/shoulder-girdle.mjs';
 
 // Local rest rotation from the inverse binds, so the figure may already be posed.
@@ -22,7 +22,7 @@ function follow(helper, limb, rest) {
   live.add(helper);
   const { updateMatrix } = helper;
   helper.updateMatrix = function () {
-    halfTurn(this.quaternion, rest, limb.quaternion);
+    followKnuckle(this, rest, limb);
     updateMatrix.call(this);
   };
 }

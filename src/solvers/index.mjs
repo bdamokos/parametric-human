@@ -12,6 +12,10 @@ export {
   createFacialExpressionEngine, planFacialExpression, sampleFacialExpression, FACIAL_EMOTIONS, FACIAL_EXPRESSION_KEYS,
 } from './facial-expression.mjs';
 export { articulate, VISEMES } from './articulation.mjs';
+export { claimSpeech, planSpeech, poseSound, sampleEmphasis, sampleViseme, SPEECH_EFFORTS } from './speech.mjs';
+export { readSpeech, SPEECH_FORMATS } from './speech-input.mjs';
+export { hearSpeech } from './speech-audio.mjs';
+export { spell, SPELLED_LANGUAGES } from './spelling.mjs';
 export { sampleBreathing, stepBreathing } from './breathing.mjs';
 export { sampleBloodFlow, stepBloodFlow } from './blood-flow.mjs';
 export {
@@ -33,5 +37,7 @@ export { createGarmentMotion } from './garment-motion.mjs';
 export { solveGrip } from './grip.mjs';
 export { createPhoneInteraction, samplePhoneGesture } from './phone-interaction.mjs';
 export { gripTarget } from './hand-ik.mjs';
+export { planHandshape, solveHandshape } from './handshapes.mjs';
+export { planHandTransition } from './hand-transition.mjs';
 export { motionPath, pointAt, directionAt, partVertices, movingGeometry } from './rigid-motion.mjs';
 export { assessLoad, gripStrength, strengthReferences, frictionPresets, hardwarePresets } from './load.mjs';

@@ -5,7 +5,9 @@
 **Rebuild the bases for this version.** The rig, the mouth and the eyes have changed, and the assembler stops with a clear message on bases from 0.1.0.
 
 - Hands have adult proportions, a thumb that opposes from its base, a palm that folds and natural resting curls. Grips and typing press on the surface without sinking in
+- Fists, grips and seated hands keep their fingers apart on every build, with rings on. Knuckles, creases and tendons follow each finger, and nails have a moon, a bed and a free edge
 - Lips, cheeks, teeth, gums and a jointed tongue form speech sounds, blend with emotion and close on the teeth of each face
+- Lip-sync: figures speak any language written in IPA, from the timings of common speech engines and aligners, from text, or from a recording. Lips close for every p, b and m whose time is known
 - Eyes have adult size, a refracting cornea, a fibrous iris, a tear film and single lashes, and take less GPU time in portraits
 - Blinks close, and lids slide on the eye without clipping through any mix of blink, squint, smile and gaze, at every level
 - Brows sit level at rest, stay at LOD1 and move the forehead. The Duchenne smile lifts the cheeks and narrows the eyes
@@ -19,7 +21,7 @@
 - The same seed gives different idle motion and different varied walks than in 0.1.0
 - Posing dressed figures is up to five times faster
 - **Levels.** `level` replaces `quality` and `detail`: a name, or a budget in milliseconds that buys the best steps for every part of a figure. `figure.level` says what it bought, what it takes and what it left out.
-- **Crowds.** `parametric-human/crowd` bakes any dressed figure, plugins included, into a light double with its own atlas and motion, and draws hundreds in a few draw calls. A closer level holds up to 900 pixels, and full figures take over without a jump beyond that. `things` keeps a stick, pram or trolley moving with the person who uses it.
+- **Crowds.** `parametric-human/crowd` bakes any dressed figure, plugins included, into a light double with its own atlas and motion, and draws hundreds in a few draw calls. A closer level holds up to 900 pixels, and full figures take over without a jump beyond that. `things` keeps a stick, pram or trolley moving with the person who uses it. Cloth and hair of a full figure keep swinging without a frozen frame: the cloth of a repeating clip is solved once and shown again, several figures take turns, and `createCrowd(people, { full })` says how many milliseconds a frame full figures may take together.
 - **Offline rendering.** `parametric-human/export` and `scripts/studio/film.py` render any figure in Cycles, with strands, pores, woven yarns and refracting eyes.
 - Heads have a smooth outline at the default level.
 - Fitting supports and bags takes a third to a half of the time per pose.
@@ -35,6 +37,7 @@
 - Knit scarves and neckerchiefs lie over a full chest and climb a short neck. On existing figures knit scarves move by up to 50 mm and neckerchiefs by up to 12 mm
 - Skin no longer shadows itself in rings under shadow-casting lights
 - [Skin](docs/skin.md) folds with the expression, blushes and pales, and has pores, oil, down, freckles and moles through `recipe.skin`
+- `skinHex` draws the nearest colour that measured faces have, and `human.skinHex` tells which. Light behind an ear shines red through it
 - Exported figures keep their iris and pupil at every level, and GLB, VRM and USDZ files carry skin tone, freckles and moles in one colour map
 
 Breaking:
@@ -42,7 +45,7 @@ Breaking:
 - The rig has 86 joints: metacarpals and half-rotation helpers in the hands, a jaw and four tongue joints
 - `gaze` and `eyes` aim the line of sight instead of the pupil’s axis, which stands 4.5° further towards the temple. Figures no longer seem slightly cross-eyed when they look into the camera
 - `pupilSize` is the pupil’s share of the iris as seen through the cornea. For the earlier look multiply by 1.12
-- `skinHex` is the colour of the skin itself. Values lighter than L* 66 are toned down, and none passes L* 75
+- `skinHex` is the colour of the skin itself. Values lighter than L* 60 are drawn darker, up to L* 72 for white
 - [`level`](docs/levels.md) replaces `quality` and `detail`. The builder's `--quality` only sizes the maps of a base
 
 ## 0.1.0

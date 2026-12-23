@@ -8,6 +8,8 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | --- | --- |
 | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine` | [22 facial channels](facial-expression.md), emotion blends, appraisal, masking and distance-dependent detail |
 | `sampleBloodFlow`, `stepBloodFlow` | [Blush, heat and pallor](skin.md#blood) from emotion, exertion, embarrassment and cold |
+| `readSpeech`, `hearSpeech`, `planSpeech`, `sampleViseme`, `claimSpeech`, `sampleEmphasis` | [Lip-sync](speech.md) from speech engines, aligners, text and recordings, in any language written in IPA |
+| `articulate`, `poseSound` | Still [mouth shapes](mouth.md#speech) by viseme or IPA sound |
 | `createIdleLife`, `createPortraitAttention`, `sampleEyeLife` | [Shifts in stance, blinks, gaze and viewer response](life.md) |
 | `samplePosturalSway`, `sampleStance`, `sampleHandTremor`, `sampleGait`, `sampleMotorNoise` | [Seeded human variability](life.md#natural-variability) |
 | `planGazeShifts`, `planReading`, `planInspection`, `sampleOcularGaze`, `createOcularGaze`, `pupilDiameter` | [Saccades with eye–head coordination, causal smooth pursuit with catch-up saccades, VOR across walking and non-upright frames, reading/inspection scans, gaze-evoked blinks and the pupil light response](ocular-gaze.md) |
@@ -21,6 +23,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `createArmMotion(skeleton, options)` | The same for targets that arrive live |
 | `solveTwoHandTargets(skeleton, left, right, options)` | Both wrists with one shared spine correction |
 | `solveFingerGrasp(skeleton, side, grasp)` | Shapes the fingers in the hand's own space |
+| `solveHandshape(skeleton, side, shape)`, `planHandshape`, `planHandTransition(skeleton, side, from, to)` | [Handshapes](hands.md#handshapes) whose digits meet on the figure's skin, and the clear way from one to another |
 | `solveGrip`, `gripTarget` | [Fit the fingers and thumb to opposing surfaces](#grips-and-loads) and pose the hand |
 | `motionPath`, `assessLoad`, `gripStrength` | Move a rigid body and compare force or torque with the contact capacity |
 | `solveWholeBodyReach(skeleton, { left, right }, { plantedFeet })` | Bends the spine, hips and knees only when the arms fall short. Throws if the centre of mass would leave the support polygon. |
@@ -186,7 +189,7 @@ Rails and prisms run along Y, or X with `horizontal: true`. `partVertices(part)`
 | `limits` | `maxApertureM: 0.115`, `minExtensionBendDeg: 0`, `maxFingerBendDeg: 105` | Joint reach can restrict the opening further. For the default hand, a 54 mm diameter rail fits and a 60 mm rail exceeds reach. |
 | `trim` | `[]` | Additional parts that obstruct individual fingers |
 
-An infeasible fit returns `null`. A fit includes the wrist, palm frame, joint angles in radians, 15 links and contact pads with points and outward normals. `gripTarget` converts it to a Three.js wrist target and grasp. It transfers link directions while retaining the rig’s bone lengths, so different hand proportions can shift the pads.
+An infeasible fit returns `null`. A fit includes the wrist, palm frame, joint angles in radians, 15 links and contact pads with points and outward normals. `gripTarget` converts it to a Three.js wrist target and grasp. On a built base, `solveHandChain` then rests the skin of every digit on the parts, whatever the proportions of the hand. A figure without hand skin takes the link directions as they are.
 
 ### Paths and effort
 

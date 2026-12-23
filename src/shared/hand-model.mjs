@@ -11,7 +11,7 @@ export const DIGITS = ['thumb', ...FINGERS];
 // Active range of healthy adults in degrees. docs/hands.md lists the sources.
 const finger = { spread: [-20, 20], mcp: [-25, 90], pip: [0, 108], dip: [-8, 80] };
 export const HAND_LIMITS = {
-  thumb: { abduct: [-32, 44], flex: [-24, 40], roll: [-12, 34], mcp: [-8, 60], ip: [-18, 82] },
+  thumb: { abduct: [-32, 44], flex: [-24, 40], roll: [-12, 55], mcp: [-8, 60], ip: [-15, 82] },
   index: finger, middle: { ...finger, spread: [-14, 14] }, ring: { ...finger, cup: [0, 10] },
   pinky: { ...finger, spread: [-28, 22], mcp: [-25, 94], cup: [0, 25] },
 };
@@ -78,6 +78,7 @@ function build(skeleton, s) {
         offset: p.clone().sub(up ? up.bindP : new Vector3()).applyQuaternion(from.clone().invert()),
         p: new Vector3(), q: new Quaternion(), local: new Quaternion(),
         helper: bones[name + '_half_' + s], helperIndex: at[name + '_half_' + s], half: new Quaternion(),
+        pad: bones[name + '_pad_' + s], padIndex: at[name + '_pad_' + s],
       };
       hinge.pre = new Quaternion();
       hinge.post = new Quaternion();
@@ -180,8 +181,37 @@ export function halfTurn(helper, rest, limb) {
   return helper.set(rest.x + s * limb.x, rest.y + s * limb.y, rest.z + s * limb.z, rest.w + s * limb.w).normalize();
 }
 
+// The round head of the metacarpal pushes the skin up as a finger folds over
+// it. The helper of the knuckle moves out by this much, in metres.
+export function knuckleRise(rest, limb) {
+  const angle = 2 * Math.acos(Math.min(1, Math.abs(rest.dot(limb)))), t = Math.min(1, Math.max(0, (angle - .2) / 1.1));
+  return .0036 * t * t * (3 - 2 * t);
+}
+
+// Flesh on the palm side of the first link of a finger bulges by this much, in
+// metres, as the middle link folds onto it.
+export function fleshRise(rest, limb) {
+  const angle = 2 * Math.acos(Math.min(1, Math.abs(rest.dot(limb)))), t = Math.min(1, Math.max(0, (angle - .5) / 1.25));
+  return .0075 * t * t * (3 - 2 * t);
+}
+
+const outward = new Vector3();
+export function followKnuckle(helper, rest, limb) {
+  if (helper.name.includes('_pad_')) {
+    helper.position.copy(limb.position);
+    helper.position.z += fleshRise(rest, limb.quaternion);
+    return;
+  }
+  halfTurn(helper.quaternion, rest, limb.quaternion);
+  if (!/^(index|middle|ring|pinky)_01_/.test(helper.name)) return;
+  helper.position.copy(limb.position).addScaledVector(outward.set(0, 0, -1).applyQuaternion(helper.quaternion), knuckleRise(rest, limb.quaternion));
+}
+
 export function syncHelpers(hinges) {
-  for (const { helper, rest, bone } of hinges) if (helper) halfTurn(helper.quaternion, rest, bone.quaternion);
+  for (const { helper, rest, bone, parent } of hinges) {
+    if (helper) followKnuckle(helper, rest, bone);
+    if (hinges[parent]?.pad) followKnuckle(hinges[parent].pad, rest, bone);
+  }
 }
 
 // Angles by name in degrees, for example { index: { mcp: 40 }, thumb: { roll: 20 } }.

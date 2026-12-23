@@ -5,11 +5,16 @@ import { contract } from './contract.mjs';
 import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail.mjs';
 import { FACE, applyFace } from './face-shape.mjs';
 import { families } from './families.mjs';
+import { ownPoints } from './geometry.mjs';
 import { costOf, reaches, replan } from './ladder.mjs';
 import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
 import { createMouth } from './mouth.mjs';
 import { installOptics } from './optics.mjs';
+import { installNails, seatNails } from './hands/nails.mjs';
+import { installHandRelief, refineHandRelief } from './hands/relief.mjs';
+import { roundHands } from './hands/round.mjs';
+import { onHand } from './shared/fingertips.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
 import { resolveTargets } from './plugins.mjs';
 import { createPoseBridge } from './pose-bridge.mjs';
@@ -83,6 +88,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
   const skin = r.skinHex && new Color().fromArray(living(color(r.skinHex, 'skinHex').toArray()));
   if (r.irisHex) color(r.irisHex, 'irisHex');
 
+  let drawn;
   const root = scene.clone(), bones = {}, meshes = [], lod = [[], []], cleanup = [], remove = [];
   root.name = r.name ?? meta.family;
   root.traverse(object => {
@@ -113,6 +119,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       const reference = meta.appearance?.albedoReference ?? 1;
       if (skin) material.color.copy(skin).multiplyScalar(material.map ? 1 / reference : 1);
       else if (!material.map) material.color.multiplyScalar(reference);
+      drawn ??= '#' + material.color.clone().multiplyScalar(material.map ? reference : 1).getHexString();
     }
   });
   for (const object of remove) object.removeFromParent();
@@ -127,7 +134,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
 
   const stature = Object.entries(identity).reduce((sum, [name, w]) => sum + w * (meta.statureOffsets[name] ?? 0), meta.nativeHeight);
   const scale = requestedHeight ? requestedHeight / stature : 1;
-  const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, nativeHeight: stature, plugins: new Map(), state: null, get disposed() { return disposed; } };
+  const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, skinHex: drawn, nativeHeight: stature, plugins: new Map(), state: null, get disposed() { return disposed; } };
   const motion = registerMotion(figure);
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
@@ -211,10 +218,11 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       installed.push(surface);
     }
     const optics = installOptics(figure, r);
-    installed.push(optics);
+    const nails = installNails(figure, r.nails);
+    installed.push(optics, nails);
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
     // from absolute expressions so repeated downward gaze cannot stack.
-    figure.updateOptics = (entry, gaze) => {
+    figure.updateOptics = (entry, gaze = pose.look(entry).gaze) => {
       const frame = shapeMouth(entry);
       const state = optics.update(entry);
       setWeights(meshes, frame);
@@ -222,11 +230,17 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       return state;
     };
     // Hair and accessories sit on the finished skin, clothes on the plain one.
+    const skin = lod[0].find(object => object.material.name === asset.materials.skin);
+    let finished = false;
     const finish = () => {
-      if (refinement || !reaches(detail, 'body', 'round')) return;
-      const body = lod[0].find(object => object.material.name === asset.materials.skin);
+      if (finished) return;
+      finished = true;
+      installed.push(installHandRelief(figure));
       optics.restore();
-      installed.push(refinement = refineSkin(body, meta.eyes, { all: reaches(detail, 'body', 'smooth') }));
+      if (reaches(detail, 'body', 'round')) installed.push(refinement = refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(skin) }));
+      else if (nails.seats) ownPoints(skin, release => cleanup.push(release));
+      refineHandRelief(skin.geometry);
+      seatNails(skin, nails.seats);
     };
     for (const plugin of all) {
       if (/^(hair|accessories)\//.test(plugin.id)) finish();
@@ -249,6 +263,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
       figure.mouth = mouth.state;
       installed.push({ dispose: mouth.dispose });
     }
+    roundHands(figure, skin);
     show(0);
     // Longer legs lift the hips of an ungrounded figure instead of sinking its feet.
     const hipHeight = shaped && contract.pose.referenceHipHeight * (stature - meta.statureOffsets[PROPORTIONS]) / contract.pose.referenceHeight
