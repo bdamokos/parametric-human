@@ -365,7 +365,7 @@ const shaved = {
   build() {},
   follicles({ options: { length = 1 } }) {
     if (!(length >= 0 && length <= 3)) throw new RangeError('Expected the length of shaved hair from 0 to 3 mm');
-    return Object.assign(hairlineCover(hairlineHeight, { depth: .2 + .55 * (1 - exp(-length / 1.4)), soft: .13 }), { stroke: .5 + .6 * length, reach: .3 * length });
+    return Object.assign(hairlineCover(hairlineHeight, { depth: .2 + .55 * (1 - exp(-length / 1.4)), soft: .2 }), { stroke: .5 + .6 * length, reach: .3 * length });
   },
 };
 

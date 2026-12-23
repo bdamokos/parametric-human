@@ -90,7 +90,9 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
       if (r > 1.4) continue;
       const above = r - (skin?.(d)?.reach ?? r), mm = r / p.length() * (1 + span[i] ** 2 / 600);
       const down = uv ? (.75 + .2 * smoothstep(thin[i], .45, .85)) * smoothstep(thin[i], .05, .6) * max(0, above - mm) : smoothstep(lost[i], 0, .1) * max(0, above - .5 * mm);
-      if (down > 0) p.multiplyScalar(1 - down / r).add(fit.centre).toArray(positions, 3 * i);
+      // Where the temple has emptied, a card that starts on the skin beside it stays out of it.
+      const up = uv && above > -.6 * mm ? max(0, .4 * mm - above) : 0;
+      if (down > 0 || up) p.multiplyScalar(1 + (up - max(0, down)) / r).add(fit.centre).toArray(positions, 3 * i);
     }
     // Light reaches further into thin hair.
     for (let i = 0; i < count; i++) strand[4 * i + 3] = max(strand[4 * i + 3], .7 * smoothstep(max(thin[i], .8 * own.get(group[i]).most * (uv ? 1 : 0)), .02, .3));

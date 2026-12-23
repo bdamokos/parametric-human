@@ -2,7 +2,7 @@
 // Work on the left (+X out, +Z forward) and mirror the finished parts.
 import { MathUtils, Matrix4, Triangle } from 'three';
 import { classicHousing, earmould } from './hearing-classic.mjs';
-import { earPath } from './hearing-path.mjs';
+import { earPath, restBehindEar } from './hearing-path.mjs';
 import { hairCatalog } from '../hair/index.mjs';
 import { generatedHair } from '../hair/kit.mjs';
 import {
@@ -28,14 +28,14 @@ function measureEar({ surfaces, side }) {
   const top = rim.length ? max(...rim.map(p => p.y)) : 53;
   const back = rim.length ? min(...rim.map(p => p.z)) : -24;
   const across = columns(surfaces, ['y', 'z', 'x'], p => side * p.x > -70 && p.y > -20 && p.y < 155);
-  const skin = (y, z) => max(-50, ...across(y, z).map(x => side * x));
-  return { top, back, skin };
+  const layers = (y, z) => across(y, z).map(x => side * x), skin = (y, z) => max(-50, ...layers(y, z));
+  return { top, back, skin, layers };
 }
 
 // An oval shell tapering into the ear hook at the top. Each station gives
 // the centre, half width and half depth. The temples of a pair of glasses
 // pass on the skull side of the upper curve.
-function housing({ top, back }, implant, count, studio, textures, shell, draw) {
+function housing({ top, back, layers }, implant, count, studio, textures, shell, draw) {
   const d = implant ? 1 : 0, tail = top - (implant ? 34 : 26);
   back += implant ? 1.35 : 1.75;
   const path = spline([
@@ -50,9 +50,9 @@ function housing({ top, back }, implant, count, studio, textures, shell, draw) {
     [6, top - 4.2, back - .8, 1.8, 2],
     [6, top - 3.4, back, 0, 0],
   ]);
-  const centre = t => v(...path(t));
+  const rest = restBehindEar(path, layers), centre = t => rest(t, v(...path(t)));
   function surface(t, angle) {
-    const [x, y, z, width, depth] = path(t);
+    const [,,, width, depth] = path(t), { x, y, z } = centre(t);
     const tangent = centre(t + .002).sub(centre(t - .002)).normalize();
     const rear = out.clone().cross(tangent).normalize().negate(), lateral = tangent.cross(rear).negate();
     return v(x, y, z).addScaledVector(lateral, width * cos(angle)).addScaledVector(rear, depth * sin(angle));

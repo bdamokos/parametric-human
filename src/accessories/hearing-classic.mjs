@@ -1,13 +1,14 @@
 // A full-size behind-the-ear aid with a hinged battery compartment and a
 // thumbwheel. The left earlobe is the origin. All dimensions in millimetres.
 import { cloth, concha, decal, lathe, relief, sampled, spline, stand } from './audio.mjs';
+import { restBehindEar } from './hearing-path.mjs';
 import { point as v, tau } from './kit.mjs';
 
 const { cos, sin } = Math;
 const out = v(1, 0, 0);
 const umber = '#684631', bronze = '#b18668';
 
-export function classicHousing({ top, back }, count, studio, textures, shell, draw) {
+export function classicHousing({ top, back, layers }, count, studio, textures, shell, draw) {
   // Stations along the crescent, tail to hook. The last three columns are
   // the lateral and fore-aft radii and the tilt of each oval section. Roll
   // the ends more slowly than the spine to keep the inside curve smooth.
@@ -23,13 +24,17 @@ export function classicHousing({ top, back }, count, studio, textures, shell, dr
     [6, -4.2, .95, 2.35, 2.55, .81],
     [6, -3, 2.35, 0, 0, .91],
   ]);
+  const rest = restBehindEar(t => {
+    const [x, y, z, ...section] = path(t);
+    return [x, top + y, back + z, ...section];
+  }, layers);
   const centre = t => {
     const [x, y, z] = path(t);
-    return v(x, top + y, back + z);
+    return rest(t, v(x, top + y, back + z));
   };
   function surface(t, angle) {
-    const [x, y, z, width, depth, tilt] = path(t), r = depth * sin(angle);
-    return v(x + width * cos(angle), top + y + r * sin(tilt), back + z - r * cos(tilt));
+    const [,,, width, depth, tilt] = path(t), r = depth * sin(angle), p = centre(t);
+    return p.set(p.x + width * cos(angle), p.y + r * sin(tilt), p.z - r * cos(tilt));
   }
   // Mill a circular seat into the outer cheek. Concentrate the profile
   // samples around the lip so it stays round even on the low tier.
