@@ -87,12 +87,36 @@ function survey({ figure, frame, surfaces }) {
   return { centre, radii, skin, hair, ear, normal, direction, locks };
 }
 
+// The contact in the direction closest to `d`, within about 37 degrees. Neighbours
+// on a piece follow each other, so whole runs of them are ruled out at once.
+function closest(contacts) {
+  const runs = [];
+  for (let k = 0; k < contacts.length; k += 24) {
+    const run = contacts.slice(k, k + 24), centre = run.reduce((sum, { d }) => sum.add(d), v()).normalize();
+    const wide = Math.acos(max(-1, min(...run.map(({ d }) => centre.dot(d)), 1)));
+    runs.push({ run, centre, c: cos(wide), s: sin(wide) });
+  }
+  let last;
+  return d => {
+    let near, best = max(.8, last ? last.d.dot(d) - 1e-9 : 0);
+    for (const { run, centre, c, s } of runs) {
+      if (centre.dot(d) < best * c - sqrt(max(0, 1 - best * best)) * s - 1e-6) continue;
+      for (const contact of run) {
+        const dot = contact.d.dot(d);
+        if (dot > best) [near, best] = [contact, dot];
+      }
+    }
+    last = near ?? last;
+    return [near, best];
+  };
+}
+
 // Press the hair below a piece. Each contact holds the underside of the piece
 // as a direction, a radius and the height it leaves over the skin. Parts of a clip reach
 // `deep` below that, into the strands. With `under`, only the close layer
 // gives way and loose locks fall over the piece.
 function press({ skin, locks }, contacts, { reach = 9, spacing = 4, deep = 0 } = {}) {
-  const d = v();
+  const d = v(), find = closest(contacts);
   for (const { mesh, points, back } of locks) {
     const { position } = mesh.geometry.attributes, solid = !mesh.material.map;
     let moved = false;
@@ -108,11 +132,7 @@ function press({ skin, locks }, contacts, { reach = 9, spacing = 4, deep = 0 } =
       const length = p.length();
       if (length > 190) return;
       d.copy(p).divideScalar(length);
-      let near, best = .8;
-      for (const contact of contacts) {
-        const dot = contact.d.dot(d);
-        if (dot > best) [near, best] = [contact, dot];
-      }
+      const [near, best] = find(d);
       if (!near) return;
       const aside = Math.acos(min(best, 1)) * length;
       if (aside > span[i] + reach + 35) return;
