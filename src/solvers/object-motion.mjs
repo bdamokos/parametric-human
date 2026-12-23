@@ -78,15 +78,16 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
   });
   const duration = start + end + (rise ? .5 : 0) + (returnSeconds ? .14 + positive(returnSeconds, 'returnSeconds') : 0);
   if (returnSeconds && (rise || count > 1)) throw RangeError('Spring return requires a single turn');
+  const spread = threaded ? .76 : .53;
   return {
-    duration, effort, step, regrip: threaded && count > 1 && effort > 0,
+    duration, effort, step, spread, regrip: threaded && count > 1 && effort > 0,
     checkpoints: [0, start, start + drive + resistance, duration],
     at(t) {
       const elapsed = clamp(t - start, 0, end);
       const i = strokes.findLastIndex(s => s.begin <= elapsed);
       const { begin, length, load } = strokes[i], u = elapsed - begin;
       const wind = ease(u / length), back = (u - length) / reset;
-      const open = i === count - 1 ? 0 : (threaded ? .76 : .53) * ease(back / .32) * ease((1 - back) / .32);
+      const open = i === count - 1 ? 0 : spread * ease(back / .32) * ease((1 - back) / .32);
       const spring = returnSeconds ? ease((t - duration + returnSeconds) / returnSeconds) : 0;
       const stroke = wind - ease((back - .25) / .5) - spring;
       const angle = (i + wind - spring) * step;

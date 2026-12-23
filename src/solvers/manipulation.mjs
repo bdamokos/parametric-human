@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { fitHandle, GripError, obstruction } from './object-grasp.mjs';
+import { changePinch, fitHandle, GripError, obstruction } from './object-grasp.mjs';
 import { eating, mealBearings, mealRotation, meetBite } from './meal-motion.mjs';
 import { evaluateLocomotionPose } from './footstep-pose.mjs';
 import { lipReader, meetRim, sipping } from './rim.mjs';
@@ -309,6 +309,8 @@ export function planManipulation(human, object, options = {}) {
     if (next.done) throw RangeError('No reachable grip for ' + failed.side + ' hand on ' + failed.spec.part.id + '. ' + reason);
     fits[i] = next.value;
   }
+  const capSpread = .48;
+  for (const fit of fits) if (fit.loose) fit.transition = changePinch(fit, path.spread * capSpread);
   function aim(seconds) {
     const { origin, move, p, entry, walking, t, stroke } = prepare(seconds);
     if (facing) move.rotation.multiply(facing);
@@ -335,23 +337,14 @@ export function planManipulation(human, object, options = {}) {
       const reset = base ? 0 : move.open ?? 0;
       // During a reset the pads slide just clear of the skirt. The hand
       // stays curled around the lid, ready for the next purchase.
-      const open = 1 - closed * (1 - reset * (spec.style === 'cap' ? .48 : 1));
+      const open = 1 - closed * (1 - reset * (spec.style === 'cap' ? capSpread : 1));
       const q = base ? move.support?.rotation ?? identity : move.handRotation ?? move.rotation;
       // Separate the two sides of the pinch before backing off the key.
       const withdraw = spec.style === 'lateral' && leaving ? ease((open - .32) / .68) : open * open;
-      const position = (stroke?.wrist ?? wrist).clone().addScaledVector(retreat, withdraw);
-      const quaternion = turn.clone();
-      const digits = stroke?.values ?? fingers(open);
-      if (u > 0 && u < 1) {
-        const { loose } = fit;
-        position.lerp(loose.wrist.clone().addScaledVector(loose.retreat, open * open), u);
-        // A curling finger sweeps below both endpoint poses. Clear the
-        // top of the lid as the thumb moves to the fingertip grip.
-        position.y += 4 * u * (1 - u) * spec.part.height * .55;
-        quaternion.slerp(loose.turn, u);
-        const light = loose.fingers(open);
-        for (let i = 0; i < digits.length; i++) digits[i] += (light[i] - digits[i]) * u;
-      }
+      const { position, quaternion, digits } = u > 0 && u < 1 ? fit.transition(u, open) : {
+        position: (stroke?.wrist ?? wrist).clone().addScaledVector(retreat, withdraw),
+        quaternion: turn.clone(), digits: stroke?.values ?? fingers(open),
+      };
       position.applyQuaternion(q).add(base ? origin : p);
       quaternion.premultiply(q);
       const restPose = pickup[side];

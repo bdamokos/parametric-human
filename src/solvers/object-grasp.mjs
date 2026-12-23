@@ -420,6 +420,37 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
   };
 }
 
+// Changing from the side of the folded index to its fingertip sweeps the
+// knuckle across the neck. Fit that arc just as we do the closing hand.
+// The cap is round so the changing turn about its axis cancels out.
+export function changePinch(fit, spread) {
+  const { model, loose, spec: { part } } = fit;
+  const skin = handSkin(model.skeleton, model.side), scale = model.hand.getWorldScale(new Vector3()).x;
+  const neck = { ...part, center: vec(part.center ?? [0, 0, 0]).add(new Vector3(0, -.05, 0)).toArray(),
+    height: part.height + .10 };
+  const shape = (u, open) => {
+    const wrist = grip => grip.wrist.clone().addScaledVector(grip.retreat, open * open);
+    const position = wrist(fit).lerp(wrist(loose), u);
+    position.y += 4 * u * (1 - u) * part.height * .55;
+    return { position, quaternion: fit.turn.clone().slerp(loose.turn, u),
+      digits: mix(fit.fingers(open), loose.fingers(open), u) };
+  };
+  const steps = 16;
+  const corrections = Array.from({ length: steps + 1 }, (_, i) => {
+    if (!i || i === steps) return fit.values.map(() => 0);
+    const { position, quaternion, digits } = shape(i / steps, spread);
+    const distance = surface([neck], position, quaternion, scale), wish = digits.slice();
+    relax(skin, digits, wish, [], { steps: 12, stride: .09, object: { distance } });
+    return digits.map((v, j) => v - wish[j]);
+  });
+  return (u, open) => {
+    const grasp = shape(u, open), k = u * steps, i = Math.min(steps - 1, Math.floor(k));
+    const delta = mix(corrections[i], corrections[i + 1], k - i);
+    grasp.digits = grasp.digits.map((v, j) => v + delta[j]);
+    return grasp;
+  };
+}
+
 // A pad may stop against a neighbouring digit before it reaches a thin
 // shaft. Move the shaft within the grip, then refit all three digits. For
 // a wrap only slide along the hand, preserving palm depth.
