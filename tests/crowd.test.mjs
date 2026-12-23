@@ -470,6 +470,25 @@ test('the light meshes of a full figure keep swinging once their cloth is shown 
   human.dispose();
 });
 
+test('cloth goes on swinging when the clock is set back, and in a clip of two frames', () => {
+  const human = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] }), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [0, 0, -2.5] });
+  const stride = { ...nod, frames: 2, settle: .2, pose: (h, t) => h.setPose({ surfaceY: 0, joints: { hip_l: { raise: 30 * Math.sin(2 * Math.PI * t) }, hip_r: { raise: -30 * Math.sin(2 * Math.PI * t) } } }) };
+  crowd.promote(member, human, { clips: { nod: stride } });
+  const { position } = human.lod[0].find(mesh => /^Garment_/.test(mesh.material.name)).geometry.attributes;
+  const swing = (from, to) => {
+    const before = position.array.slice();
+    for (let f = from; f < to; f++) crowd.update(camera, f / 60, { height: 1080 });
+    return position.array.reduce((most, v, i) => Math.max(most, Math.abs(v - before[i])), 0);
+  };
+  swing(600, 630);
+  swing(0, 5);
+  assert.ok(swing(5, 25) > .01, 'from ten seconds back to none');
+  swing(25, 200);
+  assert.ok(!member.hero.waits && swing(200, 220) > .01, 'once one round of it is known');
+  crowd.dispose();
+  human.dispose();
+});
+
 test('a figure that joins before the first picture sends what is large in the second, while it is far away', () => {
   const sent = [], drawn = [], renderer = { shadowMap: {}, getRenderTarget: () => null, setRenderTarget() {}, render: object => drawn.push(object), initTexture: texture => sent.push(texture) };
   const human = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] }), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [0, 0, -60] });
