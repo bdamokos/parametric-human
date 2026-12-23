@@ -69,6 +69,21 @@ test('nothing sewn to a shirt is left behind by a raised arm', options, async ()
   });
 });
 
+test('the crease under the arm opens to a smooth cloth', options, async () => {
+  const { figure, shell, cut, shoulder, place } = await dress('male', 0, 'blazer', 'trousers');
+  figure.setPose(front(150));
+  const now = place(shell), { array } = shell.geometry.index, beside = now.map(() => new Set()), middle = new Vector3();
+  for (let k = 0; k < array.length; k++) beside[array[k]].add(array[k - k % 3 + (k + 1) % 3]).add(array[k - k % 3 + (k + 2) % 3]);
+  // How far a stitch stands out from the middle of those round it.
+  const ids = beside.keys().filter(i => Math.abs(cut[3 * i] - shoulder.x) < .03 && Math.abs(cut[3 * i + 1] - shoulder.y + .13) < .06 && beside[i].size > 4).toArray();
+  assert.ok(ids.length > 40);
+  for (const i of ids) {
+    middle.set(0, 0, 0);
+    for (const j of beside[i]) middle.addScaledVector(now[j], 1 / beside[i].size);
+    assert.ok(middle.distanceTo(now[i]) < .013, 'a flap of ' + middle.distanceTo(now[i]) + ' at ' + cut.slice(3 * i, 3 * i + 3));
+  }
+});
+
 test('the hem of a short sleeve stays round a raised arm', options, async () => {
   const { figure, shell, cut, shoulder, place } = await dress('male', 0, 'athletic_jersey', 'trousers');
   const arm = figure.bones.upperarm_r, held = () => {
