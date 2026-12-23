@@ -373,7 +373,7 @@ def build(ctx, quality):
 
 def tooth_tint(arch):
     """Shade of each tooth. Canines are the most saturated, and little light
-    reaches the gaps between neighbours."""
+    reaches the gaps between neighbours and between the cusps."""
     tint = np.ones((len(arch['points']), 3))
     for k, tooth in enumerate(arch['teeth']):
         part = slice(tooth['start'], tooth['start']+tooth['count'])
@@ -383,6 +383,7 @@ def tooth_tint(arch):
         t = arch['share'][part]
         side = np.abs(np.cos(turn))**5*smooth(.06, .4, t)
         tint[part] = colour*(1-.40*side)[:, None]*(1-.25*smooth(.75, 1.05, t))[:, None]
+        tint[part] *= 1-np.outer(arch['pits'][part], (.34, .42, .52))
     return tint
 
 
