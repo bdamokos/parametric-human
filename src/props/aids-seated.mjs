@@ -103,7 +103,7 @@ function powerChair(b, thing) {
   captain(b, thing, { height: .53, head: true });
   // The box that carries the stick, at the end of the armrest.
   const [jx, jy, jz] = joystick.at;
-  shell(b, 'plastic', [[jy - .075, .026, .036, jz], [jy - .04, .036, .048, jz], [jy - .02, .036, .048, jz]]);
+  slab(b, 'plastic', [jx, jy - .046, jz], [.036, .026, .048]);
 }
 
 function scooter(b, thing) {
