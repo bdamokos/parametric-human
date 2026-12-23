@@ -4,7 +4,6 @@
 // World metres, seconds and radians.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { createBodyEnvelope, pressed, thickness } from './body-envelope.mjs';
-import { mixShoulders } from './channel-mixer.mjs';
 import { armChain } from './hand-ik.mjs';
 
 const { clamp, smoothstep } = MathUtils;
@@ -243,7 +242,7 @@ function createCrew(skeleton, options) {
     if (over) {
       const a = placed(over), b = placed(target), out = { ...b, position: a.position.lerp(b.position, share), contact: MathUtils.lerp(a.contact ?? 0, b.contact ?? 0, share) };
       if (a.force || b.force) out.force = (a.force ?? v()).clone().lerp(b.force ?? v(), share);
-      if (a.shoulder || b.shoulder) out.shoulder = mixShoulders(a.shoulder, b.shoulder, share);
+      if (a.shoulder || b.shoulder) out.shoulder = Object.fromEntries(['lift', 'protract'].map(key => [key, MathUtils.lerp(a.shoulder?.[key] ?? 0, b.shoulder?.[key] ?? 0, share)]));
       if (a.quaternion && b.quaternion) out.quaternion = a.quaternion.slerp(b.quaternion, share);
       for (const key of ['palmNormal', 'fingerDir', 'elbowPole']) if (a[key] && b[key]) out[key] = a[key].lerp(b[key], share);
       return out;

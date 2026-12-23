@@ -143,7 +143,7 @@ function writeAims(pose, { eye, head }, eyes, steady, line) {
 }
 
 // What two hand targets ask of a shoulder beyond its rhythm.
-export const mixShoulders = (a, b, u) => ({ lift: mix(a?.lift ?? 0, b?.lift ?? 0, u), protract: mix(a?.protract ?? 0, b?.protract ?? 0, u) });
+const mixShoulders = (a, b, u) => ({ lift: mix(a?.lift ?? 0, b?.lift ?? 0, u), protract: mix(a?.protract ?? 0, b?.protract ?? 0, u) });
 
 // A wrist target fades in over whatever the arm was doing, so it carries its
 // own weight. Two targets blend with each other first.
