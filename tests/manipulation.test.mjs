@@ -239,6 +239,13 @@ function checkWritingGrip(human, hand, frame, nib, shaft) {
   const distal = joint.sub(point('index.tip')).normalize();
   const angle = degrees * distal.angleTo(shaft);
   assert.ok(angle > 18 && angle < 55, `distal index crosses pen at ${angle}°`);
+  // A plausible 3-D inclination can still look like a finger pointing
+  // straight across the pen from the front or over the writer's head.
+  for (const [view, k] of [['overhead', 1], ['front', 2]]) {
+    const project = v => v.clone().setComponent(k, 0);
+    const projected = degrees * project(distal).angleTo(project(shaft));
+    assert.ok(projected < 55, `${view} index crosses pen at ${projected}°`);
+  }
   const pip = degrees * values[model.find['index.pip'].index];
   const dip = degrees * values[model.find['index.dip'].index];
   assert.ok(pip > 30 && pip < 75 && dip < 28, `index bends ${pip}° at PIP and ${dip}° at DIP`);
@@ -280,6 +287,9 @@ const actions = cover({
 // A four-finger grip can put the back of the pen through the thumb web
 // even with all four contacts on the barrel.
 actions.push({ name: 'pen', grip: 'quadrupod', family: 'female', hand: 'right', size: 1, build: 'lean' });
+// A broader supporting finger can force the index well up the shaft
+// even while all four contacts are within a millimetre.
+actions.push({ name: 'pen', grip: 'quadrupod', family: 'male', hand: 'right', size: 1, build: 'athletic' });
 // After lifting the loose cap a straightening torso can take the wrist to its limit.
 actions.push({ name: 'waterBottle', family: 'female', hand: 'right', size: 1, build: 'lean' });
 if (folder) for (const { name, family, hand, build, size, grip } of actions) {

@@ -171,13 +171,17 @@ function pen({ skin, scale, spec }) {
   const { normal, radial, along } = model.palm;
   const distal = model.digits.index.at(-1).p.clone().sub(patchPoint(skin, patch(skin, 'index.tip'))).normalize();
   const y = normal.clone().negate().addScaledVector(radial, four ? .62 : .4).addScaledVector(along, four ? -.20 : -.34);
-  const angle = (four ? 39 : 34) * DEG;
+  const angle = (four ? 44 : 34) * DEG;
   y.addScaledVector(distal, -y.dot(distal)).normalize().multiplyScalar(Math.sin(angle)).addScaledVector(distal, Math.cos(angle));
   const pad = patch(skin, 'index.pad');
   const inward = patchNormal(skin, pad).addScaledVector(radial, four ? -.58 : -.5);
   inward.addScaledVector(y, -inward.dot(y)).normalize();
   const mid = patchPoint(skin, pad);
-  if (four) mid.lerp(patchPoint(skin, patch(skin, 'middle.pad')), .5);
+  if (four) {
+    // Both steering fingers lie above the barrel. Shift it about
+    // half a finger's width towards the supporting ring finger.
+    mid.lerp(patchPoint(skin, patch(skin, 'middle.pad')), .5).addScaledVector(radial, -.09 * skin.size);
+  }
   mid.addScaledVector(inward, part.radius / scale);
   const turn = basis(y.clone().cross(along).normalize(), y).invert();
   const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(mid.applyQuaternion(turn), -scale);
@@ -479,9 +483,10 @@ function centreGrip(ctx, fit, distance, wish, contact) {
   const offsets = spec.style === 'cap' ? [[0, .003], [0, -.003], [0, .006], [0, -.006]]
     : spec.writing || ['tripod', 'cutting', 'scoop'].includes(spec.style) ? [[0, .003], [0, -.003], [.004, 0], [-.004, 0]]
     : [[.003, 0], [-.003, 0]];
-  // With the index extended a large correction can lift the thumb
-  // or ring finger off the other side of a thin, flat handle.
-  if (spec.style === 'cutting') offsets.push([0, .0015], [0, -.0015], [.002, 0], [-.002, 0]);
+  // With four points of contact a large correction can lift the thumb
+  // or ring finger off the other side of a slender handle.
+  if (spec.style === 'cutting' || spec.style === 'quadrupod')
+    offsets.push([0, .0015], [0, -.0015], [.002, 0], [-.002, 0]);
   for (const [a, b] of offsets) {
     if (score(best.contact) <= .0006 && (!broad || best.contact[0] < -.0001)) break;
     wrist.copy(original).addScaledVector(along, a).addScaledVector(across, b);

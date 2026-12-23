@@ -72,7 +72,7 @@ export function fitWriting(human, fit, start, path, paperDeg = 0) {
     const turn = new Quaternion().setFromAxisAngle(up, yaw).multiply(rotation);
     if (offset.y) {
       const pivot = anchor.clone().applyQuaternion(paper).setY(0);
-      const pitch = .5 * Math.atan2(offset.y, pivot.length());
+      const pitch = Math.atan2(offset.y, pivot.length());
       turn.premultiply(new Quaternion().setFromAxisAngle(up.clone().cross(pivot).normalize(), pitch));
     }
     return { flex, rotation: turn };
@@ -150,7 +150,15 @@ export function fitWriting(human, fit, start, path, paperDeg = 0) {
     const table = v.fromArray(points, i).dot(gravity) + seat / scale;
     return table < near.gap ? { gap: table, normal: gravity.toArray() } : near;
   };
-  relax(skin, values, values.slice(), [], { steps: 22, loose: 1.6, stride: .075, object: { distance, held } });
+  // Keep the steering pads together near the nib while the outer edge
+  // settles. Let each slide around the barrel to meet the other fingers.
+  const inverse = fit.turn.clone().invert();
+  const spots = ['index', 'thumb'].map(digit => ({
+    place: digit + '.pad', normal: up.clone().applyQuaternion(inverse), slide: 1e4,
+    point: new Vector3(0, digit === 'index' ? .024 : .027, 0)
+      .sub(fit.wrist).applyQuaternion(inverse).divideScalar(scale),
+  }));
+  relax(skin, values, values.slice(), [], { steps: 22, loose: 1.6, stride: .075, object: { distance, held, spots } });
   const edge = floor(skin, hand, scale);
   fit.wrist.y -= (edge.y + seat) / up.clone().applyQuaternion(rotation).y;
   // The outer edge slides along the line. Split each upstroke between
@@ -171,8 +179,16 @@ export function fitWriting(human, fit, start, path, paperDeg = 0) {
     at(offset) {
       const { flex, rotation: turn } = steer(rotation, anchor, offset);
       const amount = Math.abs(flex), pose = poses[Number(flex >= 0)];
-      return { rotation: turn, wrist: fit.wrist.clone().lerp(pose.wrist, amount),
-        values: values.map((x, i) => x + (pose.key[i] - x) * amount) };
+      const wrist = fit.wrist.clone().lerp(pose.wrist, amount);
+      const digits = values.map((x, i) => x + (pose.key[i] - x) * amount);
+      // When the nib lifts the bearing point can shift from the pinky
+      // to the ring finger. Seat that point on the sheet by sliding
+      // along the shaft, preserving every finger's radial contact.
+      poseSkin(skin, digits);
+      const low = floor(skin, turn.clone().multiply(fit.turn), scale).y;
+      const height = low + wrist.clone().applyQuaternion(turn).y + offset.y;
+      wrist.y -= height / up.clone().applyQuaternion(turn).y;
+      return { rotation: turn, wrist, values: digits };
     },
   };
 }
