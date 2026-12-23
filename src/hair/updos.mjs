@@ -421,10 +421,15 @@ function card(cards, curve, rest, steps, lane, half, lift, drift, edge, roll = 0
       rest(seated, slack);
       short = Math.max(short, seated.distanceTo(edge));
     }
-    p.addScaledVector(up, lift(t) + short + .5 * abs(roll) * w);
+    p.addScaledVector(up, lift(t) + short + abs(roll) * w);
     if (cut) side.addScaledVector(way, cut);
     side.addScaledVector(up, roll);
-    return u => p.clone().addScaledVector(side, u * w);
+    return u => {
+      const q = p.clone().addScaledVector(side, u * w);
+      // The corners of a slanted root reach far over the skin.
+      if (cut) rest(q, slack);
+      return q;
+    };
   });
 }
 
@@ -571,7 +576,7 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
       const turn = lerp(.5, 3.6, ((j >> 1) + .3 + .4 * random()) / along), root = parted(turn), away = j % 2 ? -1 : 1, phase = tau * random();
       const edge = parted(turn + .02).sub(parted(turn - .02)).multiply(radii).normalize();
       root.setX(root.x + away * (.007 + .004 * random())).normalize();
-      const [curve, rest] = grow(root, away > 0 ? ties[0] : ties[1], .75 + .22 * random(), 1.2, 16, -.2 + .5 * random()), half = (low ? 11 : studio ? 3.6 : 5.6) * (.85 + .3 * random());
+      const [curve, rest] = grow(root, away > 0 ? ties[0] : ties[1], .75 + .22 * random(), 2 + .8 * nape(root), 16, -.2 + .5 * random()), half = (low ? 11 : studio ? 3.6 : 5.6) * (.85 + .3 * random());
       card(hair.cards, curve, rest, low ? 6 : 13, j % 5 ? 0 : 1, t => half * (1 - .92 * smoothstep(t, .4, 1)), t => .8 * sin(PI * t), t => .7 * sin(phase + 4 * t) * smoothstep(t, 0, .3), edge, slant());
     }
   }
@@ -580,7 +585,7 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
     const tie = tieOf(root);
     if (root.dot(tie) > .95 || beside(root) < .045) continue;
     // Each lies in a layer of its own, so that no two cut through one another.
-    const [curve, rest] = grow(root, tie, far, 2.6, 18, (i < sheet ? -.3 : .5) + 1.2 * random());
+    const [curve, rest] = grow(root, tie, far, 2.6 + .8 * nape(root), 18, (i < sheet ? -.3 : .5) + 1.2 * random());
     if (i < sheet) {
       card(hair.cards, curve, rest, low ? 6 : 13, 0, t => 5.2 * (.12 + .88 * smoothstep(t, 0, .3)) * (1 - .92 * smoothstep(t, .55, 1)), () => 0, t => .8 * sin(phase + 4 * t), undefined, slant());
       continue;
