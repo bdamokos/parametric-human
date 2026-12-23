@@ -18,15 +18,17 @@ const OWN = ['nose_tilt', 'lips', 'brow_height', 'eye_tilt'], UNEVEN = ['nose_si
 // two bases have. Set so that sampled people have the face length, jaw, nose
 // and mouth widths of the NIOSH survey.
 const SEX = {
-  female: { nose_length: -.4, nose_width: -.1, nose_projection: -.3, lips: .4, jaw_width: -.1, chin_width: -.2, mouth_width: .45, eye_distance: .45, brow_height: .4, brow_ridge: -.4 },
-  male: { nose_width: .1, jaw_width: .2, chin_width: .2, chin_height: .4, cheekbones: .35, mouth_width: .5, brow_ridge: .1 },
+  female: { nose_length: -.4, nose_width: -.1, nose_projection: -.3, lips: .4, jaw_width: .1, chin_width: -.25, mouth_width: .45, eye_distance: .45, brow_height: .45, brow_ridge: -.6 },
+  male: { nose_width: .1, jaw_width: -.25, chin_width: .25, chin_height: .4, cheekbones: .35, mouth_width: .5, brow_height: -.2, brow_ridge: .35 },
 };
 // One standard deviation in units of a trait.
 const SPREAD = { lips: .65, mouth_width: .4, usual: .5 };
-// `face_narrow` by sex: mean and spread.
-const NARROW = { female: [.35, .2], male: [.05, .15] };
+// `face_narrow` by sex: mean at a body mass index of 25, change with every
+// point of it, and spread. Cheeks and jaw widen with body mass as they do in
+// ANSUR II and in the NIOSH survey.
+const NARROW = { female: [.3, -.03, .2], male: [.25, -.045, .15] };
 
-export function faceOf(sex, age, random) {
+export function faceOf(sex, age, random, bmi = 25) {
   const normal = normalOf(random), old = between(age, 40, 85);
   const sum = Object.fromEntries(OWN.map(name => [name, 0])), known = { ...sum };
   for (const traits of Object.values(SHARED)) {
@@ -40,8 +42,8 @@ export function faceOf(sex, age, random) {
     set(name, (SEX[sex][name] ?? 0) + (SPREAD[name] ?? SPREAD.usual) * (sum[name] + Math.sqrt(1 - known[name]) * normal()) + (drift[name] ?? 0) * old);
   }
   for (const name of UNEVEN) set(name, .4 * normal());
-  const [mean, spread] = NARROW[sex];
-  return { morphs: { face_narrow: +Math.min(Math.max(mean + spread * normal(), 0), 1).toFixed(2) }, face };
+  const [mean, slope, spread] = NARROW[sex];
+  return { morphs: { face_narrow: +Math.min(Math.max(mean + slope * (bmi - 25) + spread * normal(), 0), 1).toFixed(2), face_soft: +Math.min(Math.max(.022 * (bmi - 25), 0), .5).toFixed(2) }, face };
 }
 
 // Faces grow more uneven with age, and men's a little more than women's
