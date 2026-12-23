@@ -84,14 +84,14 @@ export const HAND_USES = {
   clasp: {
     flat: true,
     elbows: [[.3, -.93, .12], [.3, -.93, .12]],
-    under: ({ hip, k }) => lie([.07 * k, hip.y + .01 * k, hip.z + .17 * k], [-.1, -.1, -1], [-.75, -.65, .1]),
+    under: ({ hip, k, height }) => lie([.07 * k, hip.y + (.01 + .1 * height) * k, hip.z + .17 * k], [-.1, -.1, -1], [-.75, -.65, .1]),
     over: ({ k }, { hand, palm, fingers }) => ({ on: 'hand', ...mirror({ position: hand, palmNormal: palm, fingerDir: fingers }), position: hand.clone().setX(-hand.x - .02 * k).addScaledVector(palm, -.034 * k), contact: 1 }),
   },
   // The right hand holds the left wrist in front of the lap.
   wrist: {
     flat: true,
     elbows: [[.3, -.93, .12], [.3, -.93, .12]],
-    under: ({ hip, k }) => lie([.045 * k, hip.y + .0 * k, hip.z + .185 * k], [-.35, -.1, -1], [-.45, -.9, .12]),
+    under: ({ hip, k, height }) => lie([.045 * k, hip.y + .1 * height * k, hip.z + .185 * k], [-.35, -.1, -1], [-.45, -.9, .12]),
     over: ({ k }, { hand, elbow }) => ({ on: 'hand', ...round(hand.clone().lerp(elbow, .06), hand.clone().sub(elbow), v(-.25, .1, 1), v(1, -.2, 0), { thick: .046 * k, reach: .075 * k }) }),
     grip: .029,
   },
@@ -196,11 +196,12 @@ function settle(from, flat, { position, palmNormal, fingerDir, ...rest }, k) {
 // Plan a use. `pose(load, body)` poses the figure as it stands without it, with
 // its weight from the right leg (-1) to the left (1) and what `body` adds to
 // its joints. `side` is the hand that acts, `manner` one of several ways to do
-// it and `pace` how much time it takes, against the usual.
+// it, `height` goes from low in front of the lap (0) to the belt (1) and `pace`
+// is how much time it takes, against the usual.
 // Returns arm controls and finger angles from 0, hanging, to 1, the same for
 // the way back, and what the arms do so that the hands stay in place while the
 // weight moves. For somebody `seated` it returns the end alone.
-export function planHandUse(human, use, { side = 'right', manner, pose, pace = 1, scale = 1, seated = false } = {}) {
+export function planHandUse(human, use, { side = 'right', manner, height = 0, pose, pace = 1, scale = 1, seated = false } = {}) {
   const plan = HAND_USES[use], legal = Object.keys(HAND_USES).filter(name => seated || !HAND_USES[name].seated);
   if (!legal.includes(use)) throw new RangeError(`Unknown use of the hands ${use}. Expected ${legal.join(', ')}`);
   const manners = Object.keys(plan.manners ?? {});
@@ -232,7 +233,7 @@ export function planHandUse(human, use, { side = 'right', manner, pose, pace = 1
   const start = () => posed(0, 1);
   const sign = side === 'left' ? -1 : 1, point = name => { const p = worldPoint(bone(name)); return p.setX(sign * p.x); };
   start();
-  const body = { chest: point('spine_03'), hip: point('thigh_l').lerp(point('thigh_r'), .5), knee: point('calf_l').lerp(point('calf_r'), .5), k: scale };
+  const body = { chest: point('spine_03'), hip: point('thigh_l').lerp(point('thigh_r'), .5), knee: point('calf_l').lerp(point('calf_r'), .5), k: scale, height };
   const ways = plan.manners?.[manner ?? manners[0]], grip = i => ways ? ways[i] : i ? 'hold' : undefined;
   // Elbows stay at the sides, each a little ahead of its shoulder.
   const long = point('upperarm_' + s).distanceTo(point('lowerarm_' + s)), lower = point('lowerarm_' + s).distanceTo(point('hand_' + s));

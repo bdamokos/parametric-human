@@ -19,7 +19,7 @@ const trousers = /jeans|chinos|trousers|joggers|cargo_pants|bermuda_shorts/;
 function choices({ recipe }) {
   const ids = [...recipe.wardrobe ?? [], ...recipe.accessories ?? []].map(item => item.id ?? item), has = test => ids.some(id => test.test(id));
   const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/), front = has(/^crossbody_bag$/);
-  return { crossed: 3, clasp: front ? 0 : 2, wrist: front ? 0 : 2, hip: 1, behind: bag ? 0 : 1.5, pocket: has(trousers) && !coat ? 3.5 : 0, strap: bag ? 4 : 0 };
+  return { crossed: 3, clasp: front ? 0 : 1.5, wrist: front ? 0 : 1, hip: 1, behind: bag ? 0 : 1.5, pocket: has(trousers) && !coat ? 3.5 : 0, strap: bag ? 4 : 0 };
 }
 
 // One of the ways to do it. Two thirds of all people take the first.
@@ -49,7 +49,7 @@ export function planStanding(human, { seed = 0, habit, uses = 2, ...place } = {}
   // Quite still, with the weight where it is wanted.
   const pose = (load, body) => human.setPose(createIdleLife({ seed, standing: stance, restlessness: 0, lean: () => ({ x: (load - usual) * stride.x }) }).sample(0, { pose: { surfaceY: 0, joints: joinBody({}, body, 1) } }).pose);
   const plan = (use, k) => planHandUse(human, use, { side: (use === 'strap' ? strapSide(human) : null) ?? (chance(10 + k) < .3 ? 'left' : 'right'),
-    manner: mannerOf(use, chance(30 + k)), pace: .8 + .5 * chance(40 + k), pose, scale });
+    manner: mannerOf(use, chance(30 + k)), height: chance(50 + k), pace: .8 + .5 * chance(40 + k), pose, scale });
   const ways = Array.isArray(uses) ? uses.map(plan) : [], left = choices(human);
   while (ways.length < count) {
     const k = ways.length, total = Object.values(left).reduce((a, b) => a + b, 0);
