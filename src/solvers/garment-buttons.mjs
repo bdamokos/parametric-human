@@ -7,9 +7,29 @@ import { planHandshape } from './handshapes.mjs';
 const { clamp, smoothstep, smootherstep } = MathUtils;
 const v = (x, y, z) => new Vector3(x, y, z);
 
+// How far the shirt turns in at the waist to end behind the waistband of what
+// is worn below.
+function tuckedIn(figure, { mesh, data: { belt, closure: { cotton } } }, shirt) {
+  const level = figure.lod.find(meshes => meshes.includes(mesh));
+  let top = -Infinity, band = 0, front = 0, near = Infinity;
+  for (const { material, geometry: { attributes: { position: p } } } of level) {
+    if (material.name !== 'Garment_bottom') continue;
+    for (let i = 0; i < p.count; i++) {
+      if (Math.abs(p.getX(i)) > .03 || p.getZ(i) < .05 || p.getY(i) <= top) continue;
+      top = p.getY(i);
+      band = p.getZ(i);
+    }
+  }
+  for (let j = 0; j < cotton.length; j += 4) {
+    const i = cotton[j], away = Math.abs(shirt.getX(i)) + Math.abs(shirt.getY(i) - belt);
+    if (away < near) { near = away; front = shirt.getZ(i) + cotton[j + 1]; }
+  }
+  return band ? Math.max(0, front - band + .004) : .02;
+}
+
 // Work in pattern coordinates until the last step. The hands need the
 // *skinned* button and eye, including torso lean, scale and root heading.
-function jacket(panel, tail, surface) {
+function jacket(figure, panel, tail, surface) {
   const { mesh, data: { layers, forepart, closure: { buttons, hand, wool, cotton, lips, facing } } } = panel;
   const { quarters, seam } = tail.data, button = buttons.at(-1);
   function patch(object, stride, list, hardware = []) {
@@ -20,8 +40,8 @@ function jacket(panel, tail, surface) {
     return { position, ...surface(geometry, mask) };
   }
   const front = patch(mesh, 4, wool, buttons), shirt = patch(layers[0], 4, cotton);
-  const skirt = patch(tail.mesh, 2, quarters);
-  const pieces = [front, shirt, skirt];
+  const skirt = patch(tail.mesh, 4, quarters);
+  const pieces = [front, shirt, skirt], into = tuckedIn(figure, panel, shirt.position);
   const world = i => mesh.localToWorld(mesh.getVertexPosition(i, v()));
   // One pad presses on the wool just inside its free edge, the other comes
   // round the edge to the back.
@@ -70,23 +90,24 @@ function jacket(panel, tail, surface) {
     }
     for (let j = 0; j < cotton.length; j += 4) {
       const id = cotton[j];
-      const stretch = cotton[j + 2], lift = Math.max(0, shirt.position.getY(id) - panel.data.belt);
+      const turn = cotton[j + 2] * Math.PI / 2;
       // Keep the side allowances caught under the moving edges. The
       // centre placket only flattens once there is room between them.
       const gap = cotton[j + 3], x = hand * shirt.position.getX(id);
       const width = x > 0 ? Math.max(.15, open - (1 - open) * .032 / gap) : .06 + .94 * open;
       shirt.position.setX(id, hand * x * width);
       shirt.position.setZ(id, shirt.position.getZ(id) + cotton[j + 1] * smoothstep(t, .526, .607)
-        - stretch * (.050 * stretch ** 2 - .038 * lift) * open);
-      if (stretch) shirt.position.setY(id, shirt.position.getY(id) - stretch * (lift + .023) * open);
+        - into * (1 - Math.cos(turn)) * open);
+      if (turn) shirt.position.setY(id, shirt.position.getY(id) - .014 * Math.sin(turn) * open);
     }
     // The quarters hang from the waist, so the hem trails the hands and
     // swings a little past its place before it settles.
     const rest = clamp((t - .74) / .26, 0, 1), sway = .16 * Math.sin(2 * Math.PI * rest) * (1 - rest) ** 2;
-    for (let j = 0; j < quarters.length; j += 2) {
+    for (let j = 0; j < quarters.length; j += 4) {
       const id = quarters[j], low = smoothstep(panel.data.belt - skirt.position.getY(id), 0, .22);
       const late = smoothstep(t, .50 + .07 * low, .76 + .07 * low) + low * sway;
       skirt.position.setX(id, skirt.position.getX(id) + quarters[j + 1] * late);
+      skirt.position.setZ(id, skirt.position.getZ(id) + quarters[j + 2] * late + .024 * grip * quarters[j + 3]);
     }
     // Ease the seam allowance behind the shirt where the two lower
     // quarters part, keeping thigh movement in the original lap frame.
@@ -252,7 +273,7 @@ export function buttonAction(figure, panels, surface) {
       if (!panel) return;
       if (!cache.has(panel)) {
         const tail = panels.find(p => p.kind === 'tails' && p.mesh.visible && p.data.quarters.length);
-        cache.set(panel, jacket(panel, tail, surface));
+        cache.set(panel, jacket(figure, panel, tail, surface));
       }
       active = cache.get(panel);
       const pose = active.apply(t);

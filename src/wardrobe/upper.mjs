@@ -8,9 +8,11 @@ import { armTest, headTest, coversTop, limbLength, waist } from './patterns.mjs'
 import { bodice } from './bodice.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
+import { cuffRest } from './cuff-rest.mjs';
 import { elbowDrape, elbowFit, sleeveProfile } from './elbow-fit.mjs';
-import { posedLayer, posedPatch } from './posed-patch.mjs';
+import { sleeveFabric } from './sleeve-fabric.mjs';
 import { shoulderFit } from './shoulder-fit.mjs';
+import { trunkFit } from './trunk-fit.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
 import { sew } from './notions.mjs';
 import { textile } from './textiles.mjs';
@@ -38,9 +40,9 @@ export function upper(spec) {
       const height = neck.y + .012 * figure.nativeHeight + (spec.neck ?? 0);
       const length = long ? limbLength(figure, 'lowerarm_', 'hand_', sleeve)
         : limbLength(figure, 'upperarm_', 'lowerarm_', sleeve);
-      const restore = [], fits = [], motion = sleeveData(figure, spec);
-      const firstPanel = motionPanels(figure).length, levels = [], layers = new Map(), arms = [];
-      let web;
+      const restore = [], fits = [[], []], motion = sleeveData(figure, spec);
+      const firstPanel = motionPanels(figure).length, levels = [], arms = [[], []], cuffs = [[], []];
+      let web, trunk;
       const watches = new Set((recipe.accessories ?? []).filter(a => /watch$|^fitness_band$/.test(a.id ?? a))
         .map(a => a.socket ?? 'wrist_l'));
       for (const level of [0, 1]) {
@@ -66,10 +68,11 @@ export function upper(spec) {
         // Cut the placket separately for each pattern, omitting the fixed
         // centre zip used by the foundation jacket.
         const yoke = spec.yoke && (p => spec.yoke(p, ctx));
-        const interior = tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend) });
+        const interior = tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend || spec.tucked) });
         const mesh = bindGarment(figure, geometry, material, { lod: level });
-        if (spec.extend) fits.push(spec.extend({ ...ctx, mesh, inset: interior }));
-        const details = spec.decorate && sew({ ...ctx, mesh, inset: interior }, spec.decorate);
+        const tail = spec.extend?.({ ...ctx, mesh, inset: interior });
+        if (tail) fits[level].push(tail);
+        const details = spec.decorate && sew({ ...ctx, mesh, inset: interior, tail: tail?.mesh }, spec.decorate);
         if (details) spec.finishDetails?.(details, ctx);
         garmentGrain(figure, mesh, 'bodice');
         if (motion.length) {
@@ -85,51 +88,70 @@ export function upper(spec) {
           tuck: i => Math.min(depth[i] * .5, level && long && arm(i) ? .028 : .015),
         }));
       }
-      let sleeves = motionPanels(figure).slice(firstPanel).filter(p => p.kind === 'sleeve');
-      let draped = false;
-      const release = () => {
-        for (const arm of arms) arm.release();
-        web.release();
-        for (const layer of layers.values()) layer.release();
+      if (spec.structured) for (const mesh of figure.lod.flat()) if (mesh.material.name === material.name) mesh.userData.structured = true;
+      let panels = motionPanels(figure).slice(firstPanel).filter(p => p.kind === 'sleeve');
+      const sleeves = {
+        hang(level) {
+          // Again in the same pose, they start from the cloth as cut.
+          sleeves.release(level);
+          web.hang(level);
+          for (const arm of arms[level]) arm.hang();
+          for (const cuff of cuffs[level]) cuff.hang();
+        },
+        release(level) {
+          for (const cuff of cuffs[level]) cuff.release();
+          for (const arm of arms[level]) arm.release();
+          web.release(level);
+        },
+        *ahead(level) {
+          for (const arm of arms[level]) yield* arm.ahead();
+          yield* web.ahead();
+        },
       };
       return {
         update() {
-          if (sleeves) {
-            if (sleeves.length && watches.size) fitCuffs(figure, sleeves);
-            const layer = mesh => {
-              if (!layers.has(mesh)) layers.set(mesh, { fits: [], ...posedLayer(mesh, posedPatch(mesh)) });
-              return layers.get(mesh);
-            };
-            const [fine, coarse] = levels, { geometry } = coarse.body, on = mesh => mesh && { mesh, surface: layer(mesh).surface };
-            web = shoulderFit(figure, { ...on(coarse.mesh), trim: on(coarse.details), fine: { ...on(fine.mesh), trim: on(fine.details) },
-              skin: { points: coarse.skin, normals: geometry.attributes.normal.array, attributes: geometry.attributes, surface: posedPatch(coarse.body) } });
+          if (panels) {
+            if (panels.length && watches.size) fitCuffs(figure, panels);
+            const [fine, coarse] = levels, { attributes } = coarse.body.geometry;
+            web = shoulderFit(figure, { mesh: coarse.mesh, trim: coarse.details, fine: { mesh: fine.mesh, trim: fine.details },
+              skin: { points: coarse.skin, normals: attributes.normal.array, attributes } });
             // The shell of the first level sets one drape for all layers.
             const drapes = {};
             for (const arm of motion) {
               const { mesh } = levels[0], profile = sleeveProfile(mesh, mesh.geometry.attributes.position.array, arm);
-              if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile);
+              if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile, sleeveFabric(spec));
             }
-            for (const panel of sleeves) {
-              const { fits, surface } = layer(panel.mesh);
-              panel.data = elbowFit(panel, surface, drapes);
-              arms.push(...panel.data);
-              fits.push(...panel.data);
+            for (const panel of panels) {
+              const level = Number(!figure.lod[0].includes(panel.mesh));
+              panel.data = elbowFit(panel, drapes, level);
+              arms[level].push(...panel.data);
             }
-            sleeves = null;
+            for (const [level, { body, skin }] of long ? levels.entries() : []) {
+              const layers = panels.filter(panel => figure.lod[level].includes(panel.mesh));
+              if (layers.length) cuffs[level] = cuffRest(figure, layers, { points: skin, geometry: body.geometry });
+            }
+            panels = null;
+            // The trunk bends below the seam of a dress, in its skirt.
+            const outer = slot === 'outerwear';
+            if (!spec.waistRise && (outer || !coversTop(recipe))) {
+              const own = figure.lod.map(level => level.filter(m => m.material.name === material.name));
+              trunk = trunkFit(figure, own, {
+                belt, top: belt + .23, grips: spec.weave === 'cashmere' ? .045 : spec.extend ? 0 : .012,
+                stiff: outer ? .3 : spec.weave === 'oxford' ? .06 : .12, calmed: outer ? 0 : .5, heavy: outer ? 3 : 0, shares: Object.values(contract.pose.trunkShares),
+                beneath: figure.lod[0].filter(m => ['Human_skin', 'Garment_bottom', outer && 'Garment_top'].includes(m.material.name)),
+              });
+            }
           }
-          release();
-          draped = false;
-          for (const fit of fits) fit.update();
+          for (const level of [0, 1]) trunk?.release(level);
+          for (const fit of fits.flat()) fit.update();
         },
-        afterPose(state) {
-          // Run again in the same pose, the hook starts from the cloth as cut.
-          if (draped) release();
-          draped = true;
-          for (const fit of fits) fit.afterPose(state);
-          web.hang();
-          for (const arm of arms) arm.press(true);
-          for (const [mesh, { fits, shade }] of layers) shade([...web.moved(mesh), ...fits.flatMap(arm => arm.moved ?? [])]);
+        drape(state, level) {
+          trunk?.release(level);
+          for (const fit of fits[level]) fit.afterPose(state);
+          trunk?.hang(level);
         },
+        sleeves,
+        ahead: level => trunk?.ahead(level) ?? [],
         dispose() { for (const undo of restore.reverse()) undo(); },
       };
     },

@@ -89,11 +89,11 @@ function pintucks(ctx) {
 
 export const shirts = {
   contrast_v_neck: upper({
-    color: '#e5d7ba', trim: '#234d44', weave: 'knit', sleeve: .59, ease: .010, neck: -.020, vee: .070,
+    color: '#e5d7ba', trim: '#234d44', weave: 'knit', sleeve: .59, ease: .010, neck: -.020, vee: .070, extend: tails('jersey'),
     decorate(ctx) { binding(ctx, neckline(ctx), .020, ctx.main); },
   }),
   henley: upper({
-    color: '#874837', trim: '#58332e', weave: 'rib', long: true, sleeve: .78, ease: .008, neck: -.018,
+    color: '#874837', trim: '#58332e', weave: 'rib', long: true, ribbed: true, sleeve: .78, ease: .008, neck: -.018, extend: tails('jersey'),
     decorate(ctx) {
       const at = neckline(ctx);
       binding(ctx, at, .018);
@@ -102,6 +102,7 @@ export const shirts = {
   }),
   pique_polo: upper({
     color: '#245958', trim: '#102d34', weave: 'pique', sleeve: .67, ease: .011, neck: -.014, vee: .026,
+    extend: tails('jersey'),
     decorate(ctx) {
       const at = neckline(ctx);
       placket(ctx, { dye: ctx.main, count: 2, length: .116 });
@@ -134,7 +135,7 @@ export const shirts = {
     finishDetails(mesh, ctx) { fitStand(ctx, mesh); },
   }),
   pintuck_blouse: upper({
-    color: '#994f69', trim: '#75384e', weave: 'satin', long: true, sleeve: .64, ease: .016, neck: -.023, vee: .015,
+    color: '#994f69', trim: '#75384e', weave: 'satin', long: true, sleeve: .64, ease: .016, neck: -.023, vee: .015, tucked: true,
     shape: gather, decorate: pintucks,
   }),
   camp_shirt: upper({
@@ -148,7 +149,7 @@ export const shirts = {
     },
   }),
   western_shirt: upper({
-    color: '#355375', trim: '#243d5c', weave: 'denim', long: true, sleeve: .81, ease: .009, neck: -.012, vee: .012,
+    color: '#355375', trim: '#243d5c', weave: 'denim', long: true, sleeve: .81, ease: .009, neck: -.012, vee: .012, tucked: true,
     decorate(ctx) {
       const at = neckline(ctx);
       placket(ctx, { dye: ctx.trim, count: 7, width: .032, buttons: null });
@@ -158,7 +159,7 @@ export const shirts = {
     },
   }),
   breton: upper({
-    color: '#f3eddb', trim: '#152e50', weave: 'knit', long: true, sleeve: .50, ease: .014, neck: -.025,
+    color: '#f3eddb', trim: '#152e50', weave: 'knit', long: true, sleeve: .50, ease: .014, neck: -.025, extend: tails('jersey'),
     decorate: breton,
   }),
 };
