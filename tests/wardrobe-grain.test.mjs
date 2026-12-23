@@ -261,3 +261,14 @@ test('Every side of the cloth starts its shadow test off the side that is seen',
     for (const resource of owned) resource.dispose();
   }
 });
+
+test('every cloth has a colour, a relief and a sheen of its own', () => {
+  for (const name of Object.keys(fabrics)) {
+    const cloth = textile('body', resource => resource, false, name);
+    for (const kind of ['map', 'normalMap', 'roughnessMap', 'bumpMap']) {
+      const { data } = cloth[kind]?.image ?? {};
+      assert.ok(data?.some(value => value !== data[0]), name + ' has an empty ' + kind);
+    }
+    cloth.dispose();
+  }
+});

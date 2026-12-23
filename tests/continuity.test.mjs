@@ -9,6 +9,7 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createPhone } from 'parametric-human/props/phones';
 import * as solvers from 'parametric-human/solvers';
+import { poses } from './support/catalog.mjs';
 import { smooth } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -21,9 +22,19 @@ const {
 } = new Proxy(solvers, { get: (all, name) => (covered.add(name), all[name]) });
 
 const human = assembleHuman(syntheticHuman()), { skeleton, bones } = human;
-const joints = ['pelvis', 'head', ...['l', 'r'].flatMap(s => ['upperarm_', 'lowerarm_', 'hand_', 'index_03_', 'thumb_03_', 'calf_', 'foot_', 'ball_'].map(name => name + s))];
+const joints = ['pelvis', 'head', ...['l', 'r'].flatMap(s => ['upperarm_', 'lowerarm_', 'hand_', 'middle_01_', 'index_03_', 'thumb_03_', 'thigh_', 'calf_', 'foot_', 'ball_'].map(name => name + s))];
 const body = () => Object.fromEntries(joints.map(name => [name, bones[name].getWorldPosition(new Vector3())]));
-const posed = place => t => (place(t), human.root.updateMatrixWorld(true), body());
+// How far limbs bend against each other, in degrees. A wrist that carries weight goes the furthest.
+const bends = [['upperarm_', 'lowerarm_', 'hand_', 150], ['lowerarm_', 'hand_', 'middle_01_', 95], ['thigh_', 'calf_', 'foot_', 155], ['calf_', 'foot_', 'ball_', 100]];
+function bendable(places) {
+  for (const side of ['l', 'r']) for (const [from, joint, to, most] of bends) {
+    const [p, q, r] = [from, joint, to].map(name => places[name + side]);
+    const angle = q.clone().sub(p).angleTo(r.clone().sub(q)) * 180 / Math.PI;
+    assert.ok(angle <= most, joint + side + ' bends ' + angle.toFixed(0) + ' degrees');
+  }
+  return places;
+}
+const posed = place => t => (place(t), human.root.updateMatrixWorld(true), bendable(body()));
 // Metres a second. A foot swings at 4 to 5, a hand in daily life stays below 3.
 // A hand on a thigh, a rail or a phone feels its way to the surface in a few
 // rounds, which leaves steps of up to two millimetres, less than it moves in a frame.
@@ -120,10 +131,37 @@ test('breath, sway and tremor are continuous', () => {
   smooth('noise', t => { const { value, velocity } = sampleMotorNoise(t, { seed: 1 }); return { value, velocity }; }, { to: 10 });
 });
 
+test('a dressed figure shows the same pose after any other, ready to draw', () => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['hoodie', 'trousers'], hair: 'long', accessories: ['glasses', 'watch'] });
+  // Arms without an angle of their own hang, and rest on the clothes.
+  const shown = { ...poses, hanging: {}, leaning: { joints: { spine: { lean: 12, twist: 10 } } } };
+  const names = Object.keys(shown), bones = figure.skeleton.bones, all = [];
+  figure.root.traverse(node => all.push(node));
+  const show = name => {
+    figure.setPose(shown[name]);
+    // Whoever reads a place right after the pose must not get the one before.
+    const read = all.map(node => node.matrixWorld.elements.slice());
+    figure.root.updateMatrixWorld(true);
+    const late = all.find((node, i) => node.matrixWorld.elements.some((x, k) => !(Math.abs(x - read[i][k]) < 1e-6)));
+    assert.ok(!late, name + ' leaves ' + late?.name + ' behind');
+    return bones.map(bone => bone.matrixWorld.elements.slice());
+  };
+  const first = names.map(show);
+  // Whatever a solver left on the bones is gone. The jaw and tongue belong to the face.
+  for (const [i, name] of [...names.entries()].reverse()) {
+    for (const bone of bones) if (!/jaw|tongue/.test(bone.name)) bone.rotateX(.3);
+    show(name).forEach((matrix, b) => {
+      const off = Math.max(...matrix.map((x, k) => Math.abs(x - first[i][b][k])));
+      assert.ok(off < 1e-6, name + ': ' + bones[b].name + ' is ' + off.toPrecision(2) + ' off after another pose');
+    });
+  }
+  figure.dispose();
+});
+
 test('every solver that samples time is in this file', () => {
   // Those that build on the frame before have their own tests, and the others are not functions of time.
   const stepped = ['createChainSolver', 'createClothSim', 'createGarmentMotion', 'createHairPhysics', 'createOcularGaze', 'createFacialExpressionEngine', 'createTissueMotion'];
-  const timeless = ['sampleGait', 'sampleSoftTissue', 'createChannelMixer'];
+  const timeless = ['sampleBloodFlow', 'sampleGait', 'sampleSoftTissue', 'createChannelMixer'];
   for (const name of Object.keys(solvers).filter(name => /^(sample|evaluate|create)[A-Z]/.test(name))) {
     assert.ok(covered.has(name) || stepped.includes(name) || timeless.includes(name), name + ' needs a line in this file');
   }
