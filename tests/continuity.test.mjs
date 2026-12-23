@@ -17,12 +17,13 @@ import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 // Taking a solver from here counts as checking it.
 const covered = new Set();
 const {
-  createEmotionTimeline, createIdleLife, createMeetingActor, createPhoneInteraction, createPortraitAttention, createRiderActor, describeRider, describeWalker,
-  evaluateAided, evaluateDrive, evaluateHandrail, evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide,
-  evaluateSitToStandPose, fitDriver, fitRider, measureOutline, planAided, planArmMotion, planDrive, planFacialExpression, planFootsteps, planGazeShifts,
-  planHandrail, planPassenger, planPropel, planPush, planQueue, planSitToStand, planSpeech, rideAlong, sampleBreathing, sampleDrive, sampleEmphasis,
-  sampleEyeLife, sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePropelled,
-  samplePupil, samplePushedThing, sampleStance, sampleViseme, vehicleMotion,
+  createEmotionTimeline, createIdleLife, createMeetingActor, createPhoneInteraction, createPortraitAttention, createRiderActor, describeRider,
+  describeWalker, evaluateAided, evaluateDrive, evaluateHandrail, evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush,
+  evaluateRide, evaluateSitToStandPose, fitDriver, fitRider, measureOutline, planAided, planArmMotion, planConversation, planDrive,
+  planFacialExpression, planFootsteps, planGazeShifts, planHandrail, planPassenger, planPropel, planPush, planQueue, planSitToStand, planSpeech,
+  rideAlong, sampleBreathing, sampleConversation, sampleDrive, sampleEmphasis, sampleEyeLife, sampleFacialExpression, sampleHandTremor,
+  sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePropelled, samplePupil, samplePushedThing, sampleStance,
+  sampleViseme, vehicleMotion,
 } = new Proxy(solvers, { get: (all, name) => (covered.add(name), all[name]) });
 
 const human = assembleHuman(syntheticHuman()), { skeleton, bones } = human;
@@ -206,6 +207,25 @@ test('breath, sway and tremor are continuous', () => {
   smooth('stance', t => sampleStance(t, { seed: 2, restlessness: 8 }), { to: 30, fastest: 5 });
   smooth('tremor', t => sampleHandTremor(t, { load: 2 }), { to: 5, fastest: .5 });
   smooth('noise', t => { const { value, velocity } = sampleMotorNoise(t, { seed: 1 }); return { value, velocity }; }, { to: 10 });
+});
+
+test('conversation passes the floor without a jump in the head, torso or balance', () => {
+  const plan = planConversation({
+    seed: 33, participants: [{ id: 'a', mark: { x: -.6, z: 0 } }, { id: 'b', mark: { x: .6, z: 0 } }],
+    turns: [{ speaker: 'a', at: .75, reactions: { b: 'disagree' }, words: [
+      { word: 'That', start: 0, end: .33, stress: .8 },
+      { word: 'one.', start: .35, end: .67, stress: 1 },
+      { word: 'There.', start: .99, end: 1.32, stress: 1 },
+    ] }, { speaker: 'b', at: 3.17, words: [{ word: 'Okay.', start: 0, end: .44, stress: 1 }] }],
+  });
+  for (const id of ['a', 'b']) smooth('conversation ' + id, t => {
+    const { head, trunk, balance, brows, face, breath, rest, gesture } = sampleConversation(plan, id, t);
+    return {
+      head: Object.values(head), torso: Object.values(trunk), shift: [balance.x, balance.z],
+      brows: Object.values(brows), face: [face.expr_smile_duchenne ?? 0, face.expr_lip_press ?? 0], breath, rest,
+      reach: gesture?.active ?? 0, stroke: (gesture?.active ?? 0) * (gesture?.extension ?? 0),
+    };
+  }, { to: plan.to + .2, fastest: { head: 300, torso: 75, shift: .3, brows: 40, face: 40, rest: 3, breath: 12, reach: 30, stroke: 30 } });
 });
 
 test('a dressed figure shows the same pose after any other, ready to draw', () => {
