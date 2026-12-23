@@ -10,7 +10,8 @@ const order = (a, b) => a.from - b.from;
 const claspLead = .65, claspReturn = .74;
 export const conversationLookahead = 1.42;
 
-function randomOf(...keys) {
+// Numbers from 0 to 1 that only the keys decide.
+export function randomOf(...keys) {
   let state = 2166136261;
   for (const char of JSON.stringify(keys)) state = Math.imul(state ^ char.charCodeAt(0), 16777619);
   return () => {

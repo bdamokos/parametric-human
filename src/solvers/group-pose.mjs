@@ -1,6 +1,5 @@
 // Pose a figure as one of the people of a group, at any second in any order.
 import { Quaternion, Vector3 } from 'three';
-import { createGazeDriver } from '../gaze.mjs';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { claimConversation, measureConversationRig } from './conversation-rig.mjs';
 import { sampleConversation } from './conversation.mjs';
@@ -90,9 +89,7 @@ function otherLeg(track, shifts, { seed = track.person.seed ?? 0, standing, habi
  * returns also says who `speaks` and whom they look at.
  */
 export function createGroupActor(human, plan, i, { conversation, ...options } = {}) {
-  // The driver has to see the eyes at rest.
-  human.setPose({});
-  const eyes = createGazeDriver(human), track = plan.people[i], said = conversation && talk(human, track, conversation);
+  const track = plan.people[i], said = conversation && talk(human, track, conversation);
   const load = otherLeg(track, plan.shifts[i], options), lean = t => ({ ...said?.lean(t), load: load(t) });
   const draw = createMeetingActor(human, track, { people: plan.people, ...said && { claims: said.claims }, lean, ...options }), { bones } = human;
   const { outline } = track.person, middle = new Vector3(), side = new Vector3();
@@ -116,12 +113,12 @@ export function createGroupActor(human, plan, i, { conversation, ...options } = 
       turn(bones[name], side, share * head[1]);
     }
     if (round && frame.walking) solveArmClearance(human.skeleton, { swing: 1 });
-    if (eyes && free > 0) {
+    if (bones.eye_l && free > 0) {
       const there = looksAt !== null && trackAt(plan.people[looksAt], t);
       bones.eye_l.getWorldPosition(middle).add(bones.eye_r.getWorldPosition(new Vector3())).multiplyScalar(.5);
       const far = there ? Math.hypot(there.x - middle.x, there.z - middle.z) : 2, angle = yaw - look[0] * DEG;
       const target = new Vector3(middle.x - far * sin(angle), middle.y - far * tan(look[1] * DEG), middle.z + far * cos(angle));
-      frame.gaze = eyes.lookAt(target, { angles: frame.pose?.eyes, weight: free });
+      frame.gaze = human.setPose.look({ eyes: frame.pose?.eyes, gaze: { target, weight: free, headWeight: 0 } }).gaze;
       human.updateOptics?.(human.state?.pose ?? frame.pose ?? {}, frame.gaze);
     }
     return { ...frame, ...turned, speaks: plan.turns.some(({ speaker, at, until }) => speaker === i && at <= t && t < until) };

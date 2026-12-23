@@ -2,7 +2,7 @@
 // somebody joins, closes the ring when somebody goes, and looks at whom.
 // Planned once from the outlines and a seed. Every question about a second is
 // answered from the plan, in any order.
-import { random as source } from '../skin/chart.mjs';
+import { randomOf } from './conversation.mjs';
 import { EYES, follow, HEAD, HEAD_SHARE, LAG, planGlances, planShifts, planTurns, trunkFor } from './group-attention.mjs';
 import { gapFor, onRing, outOf, RELATIONS, ringRadius, settle, wrap } from './group-shape.mjs';
 import { depth, halfWidth } from './outline.mjs';
@@ -37,7 +37,7 @@ export function planGroup(plan) {
   const { people, middle = { x: 0, z: 0 }, shape = 'circle', facing = 0, relation = 'friends', noise = 60, obstacles = [], clear = [], passers = [], duration = 60, seed = 0 } = plan;
   if (!SHAPES[shape]) throw RangeError(`Unknown shape "${shape}". There are ${Object.keys(SHAPES).join(', ')}.`);
   if (!RELATIONS[relation]) throw RangeError(`Unknown relation "${relation}". There are ${Object.keys(RELATIONS).join(', ')}.`);
-  const { arc: part = 360, wider = 1 } = SHAPES[shape], arc = part * DEG, open = facing * DEG, random = source(7919 * seed + 11);
+  const { arc: part = 360, wider = 1 } = SHAPES[shape], arc = part * DEG, open = facing * DEG, random = randomOf(seed, 'places');
   const table = obstacles.find(({ table }) => table), fixed = !!table && hypot(table.x - middle.x, table.z - middle.z) < .3;
   // How somebody stands in a group, drawn once.
   const bell = () => (random() + random() + random() - 1.5) / 1.5;

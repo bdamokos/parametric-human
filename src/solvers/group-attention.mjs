@@ -1,7 +1,7 @@
 // Who talks, and where everybody looks meanwhile. Planned once from a seed as a
 // list of glances for each person, so any second can be asked for in any order.
 // The shares and delays come from measurements: docs/groups.md.
-import { random as source } from '../skin/chart.mjs';
+import { randomOf } from './conversation.mjs';
 import { smoothstep } from './vectors.mjs';
 
 /**
@@ -10,7 +10,7 @@ import { smoothstep } from './vectors.mjs';
  * everybody.
  */
 export function planTurns({ present, duration, seed = 0 }) {
-  const random = source(7919 * seed + 1), turns = [];
+  const random = randomOf(seed, 'turns'), turns = [];
   let t = -.6 - 2 * random(), last = null, before = null;
   while (t < duration) {
     const there = present(Math.max(0, t)), others = there.filter(i => i !== last);
@@ -38,7 +38,7 @@ const aside = random => ({ yaw: (random() < .5 ? -1 : 1) * (14 + 26 * random()),
  * index of somebody, `away` a direction beside the faces.
  */
 export function planGlances(i, turns, { present, duration, seed = 0, notes = [] }) {
-  const random = source(7919 * seed + 40 + i), list = [], look = (at, to) => list.push(typeof to === 'number' ? { at, to } : { at, away: to });
+  const random = randomOf(seed, 'glances', i), list = [], look = (at, to) => list.push(typeof to === 'number' ? { at, to } : { at, away: to });
   turns.forEach((turn, k) => {
     const { speaker, at, until = at + 3, addressee } = turn, end = turns[k + 1]?.at ?? until, before = turns[k - 1], there = present(Math.max(0, at)).filter(j => j !== i);
     if (!there.length || !present(Math.max(0, at)).includes(i)) return;
@@ -97,7 +97,7 @@ export function planGlances(i, turns, { present, duration, seed = 0, notes = [] 
 // For each person a list of [{ at, until }] on the other leg.
 const SHIFT = { chance: .27, long: 2.5, spreads: .4 };
 export function planShifts(turns, { count, present, duration, seed = 0 }) {
-  const random = source(7919 * seed + 5), shifts = Array.from({ length: count }, () => []);
+  const random = randomOf(seed, 'shifts'), shifts = Array.from({ length: count }, () => []);
   const change = (i, at) => at < duration && (shifts[i].at(-1)?.until ?? -Infinity) + SHIFT.long < at && shifts[i].push({ at, until: at + 9 + 12 * random() });
   for (const { speaker, at } of turns) {
     if (at < 0 || random() > SHIFT.chance || !change(speaker, at - .5 + random()) || random() > SHIFT.spreads) continue;
