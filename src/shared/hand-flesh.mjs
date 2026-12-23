@@ -38,12 +38,13 @@ function neighbours({ faces, count }) {
 
 // The flesh of one hand of a figure, by its joints as they stand. `update`
 // returns the way each point of the skin gives, in the frame of the bind pose
-// of the hand, or null while the fingers stay as they were.
+// of the hand, or null while no finger turned by more than `limit`, a share of a
+// half turn. `pressing` tells whether anything gives.
 export function handFlesh(skeleton, side) {
   const shared = handSkin(skeleton, side);
   if (!shared?.members.every(list => list.length)) return null;
   // Solvers pose the shared skin, so this one has points of its own.
-  const skin = { ...shared, posed: new Float64Array(3 * shared.count), matrices: shared.matrices.map(m => m.slice()), pose: 0,
+  const skin = { ...shared, posed: new Float64Array(3 * shared.count), matrices: shared.matrices.map(m => m.slice()), pose: 0, found: undefined,
     surfaces: shared.surfaces.map(s => ({ ...s, boxes: s.boxes.slice(), whole: s.whole.slice(), pose: -1, last: new Int32Array(shared.count).fill(-1) })) };
   const { model, matrices, slot, weight, count } = skin, n = model.hinges.length, bones = [];
   model.hinges.forEach(({ bone, helper, pad }, i) => {
@@ -53,11 +54,12 @@ export function handFlesh(skeleton, side) {
   });
   const fromHand = model.toHand.clone().invert(), binds = bones.map(([, bone]) => skeleton.boneInverses[skeleton.bones.indexOf(bone)].clone().multiply(fromHand));
   const before = new Float64Array(7 * bones.length).fill(NaN), given = new Float64Array(3 * count), m = new Matrix4(), local = new Matrix4(), M = new Float64Array(9);
-  function update() {
+  let pressed = false;
+  function update(limit = .0015) {
     let still = true;
     bones.forEach(([, { quaternion: q, position: p }], b) => {
       const now = [q.x, q.y, q.z, q.w, 10 * p.x, 10 * p.y, 10 * p.z];
-      for (let k = 0; k < 7; k++) if (!(Math.abs(now[k] - before[7 * b + k]) < .0015)) still = false;
+      for (let k = 0; k < 7; k++) if (!(Math.abs(now[k] - before[7 * b + k]) < limit)) still = false;
     });
     if (still) return null;
     bones.forEach(([at, bone], b) => {
@@ -71,6 +73,7 @@ export function handFlesh(skeleton, side) {
     placeSkin(skin);
     given.fill(0);
     const eased = gather(skin, ease(skin)), moved = squeeze(skin, eased);
+    pressed = !!moved;
     if (moved) for (let i = 0; i < count; i++) {
       const x = moved[3 * i], y = moved[3 * i + 1], z = moved[3 * i + 2];
       if (!x && !y && !z) continue;
@@ -85,7 +88,7 @@ export function handFlesh(skeleton, side) {
     }
     return given;
   }
-  return { skin, update };
+  return { skin, update, pressing: () => pressed };
 }
 
 // Blended joints pull the skin of a sharp bend into spikes and corners. Spread
@@ -95,10 +98,13 @@ export function handFlesh(skeleton, side) {
 const rounds = 5;
 function ease(skin) {
   const { model, rest, posed, count, matrices, slot, weight } = skin, next = skin.next ??= neighbours(skin);
-  const bends = model.hinges.map(({ rest: r, bone }) => smooth(.6, 1.3, 2 * Math.acos(Math.min(1, Math.abs(r.dot(bone.quaternion))))));
-  if (!bends.some(b => b > 0)) return null;
+  const bends = model.hinges.map(({ rest: r, bone }) => smooth(.75, 1.35, 2 * Math.acos(Math.min(1, Math.abs(r.dot(bone.quaternion))))));
+  if (!bends.some(b => b > 0)) {
+    skin.folded?.fill(0);
+    return null;
+  }
   // The share of every point in the bends beside it.
-  const near = skin.near ??= nearness(skin), amount = new Float64Array(count);
+  const near = skin.near ??= nearness(skin), amount = (skin.folded ??= new Float64Array(count)).fill(0);
   near.forEach((list, i) => { for (const [h, w] of list) amount[i] = Math.max(amount[i], w * bends[h]); });
   const blur = source => {
     let from = Float64Array.from(source);
@@ -184,7 +190,7 @@ function gather(skin, way) {
 // How deep the hand presses into itself. Most hands don't, and most of their
 // points are further from the next digit than they moved since the last look,
 // so only the others are looked at.
-const least = [.0002, .0007];
+const least = [.0002, .0007], reach = .005;
 function deepest(skin) {
   const { members, surfaces, posed, count, outer, region, root, faces } = skin;
   const seen = skin.seen ??= { posed: new Float64Array(3 * count).fill(NaN), room: new Map() }, travelled = new Float64Array(PALM + 1);
@@ -218,7 +224,6 @@ function deepest(skin) {
 
 // Moves the posed points of the skin out of each other and returns how far, or
 // null when nothing presses. `skin.posed` then holds the squeezed hand.
-const reach = .003;
 export function squeeze(skin, eased = null, passes = 4) {
   const { members, surfaces, posed, count, faces, region, outer, model, link } = skin;
   const root = skin.root ??= link.map((k, i) => region[i] && k >= 0 && /_01$/.test(model.hinges[k].name));
@@ -228,47 +233,58 @@ export function squeeze(skin, eased = null, passes = 4) {
   else moved.fill(0);
   const strength = smooth(...least, deepest(skin));
   if (!strength) return eased;
+  // Skin that lies in a fold has nowhere to go and leaves it to the other side.
+  const bent = DIGITS.map(digit => model.hinges.find(h => h.digit === digit && /_01$/.test(h.name))).map(h => smooth(.5, 1.3, 2 * Math.acos(Math.min(1, Math.abs(h.rest.dot(h.bone.quaternion))))));
+  const yields = soft.map((s, i) => s * (1 - Math.max(.85 * (skin.folded?.[i] ?? 0), root[i] ? .95 * bent[region[i]] : 0)));
+  // A point between two others gives way to the deeper one.
+  const give = (i, by, x, y, z) => {
+    if (by <= deep[i]) return;
+    deep[i] = by;
+    push[3 * i] = by * x;
+    push[3 * i + 1] = by * y;
+    push[3 * i + 2] = by * z;
+  };
   const press = (i, face, u, v, w, nx, ny, nz, gap) => {
     if (gap >= 0) return;
     const [a, b, c] = faces[face];
     // The root of a finger folds onto the palm, that is one skin.
     if (region[i] === PALM && [a, b, c].some(k => root[k])) return;
-    const other = u * soft[a] + v * soft[b] + w * soft[c], own = soft[i];
-    const by = -strength * gap * own / (own + other || 1);
-    // A point between two others gives way to the deeper one.
-    if (by <= deep[i]) return;
-    deep[i] = by;
-    push[3 * i] = by * nx;
-    push[3 * i + 1] = by * ny;
-    push[3 * i + 2] = by * nz;
+    // Each side gives by its softness. What a point takes from a triangle, the
+    // corners of the triangle share, so a hard nail sinks between them.
+    const other = u * yields[a] + v * yields[b] + w * yields[c], all = yields[i] + other || 1, whole = -strength * gap, theirs = whole * other / all / (u * u + v * v + w * w);
+    give(i, whole * yields[i] / all, nx, ny, nz);
+    give(a, u * theirs, -nx, -ny, -nz);
+    give(b, v * theirs, -nx, -ny, -nz);
+    give(c, w * theirs, -nx, -ny, -nz);
   };
-  // The first look finds the points that lie close, the next ones go by those.
-  const close = new Map(), both = (a, b) => {
-    look(a, b);
-    look(b, a);
-  };
+  // How far the skin of each digit went at most so far. Only a point with less
+  // room than that needs another look.
+  const gone = new Float64Array(PALM + 1), room = new Map();
   const look = (a, b) => {
-    const key = 8 * a + b, known = close.get(key);
-    if (known) {
-      if (known.length) probe(skin, known, surfaces[b], 0, press);
-      return;
-    }
-    const list = [];
-    close.set(key, list);
-    probe(skin, a === PALM || b !== PALM ? members[a] : outer[a], surfaces[b], reach, (i, ...rest) => {
-      list.push(i);
-      press(i, ...rest);
-    });
+    const key = 8 * a + b, by = gone[a] + gone[b];
+    if (!room.has(key)) room.set(key, skin.seen.room.get(key).slice());
+    const left = room.get(key), list = (a === PALM || b !== PALM ? members[a] : outer[a]).filter(i => left[i] <= by);
+    for (const i of list) left[i] = by + .0003;
+    if (list.length) probe(skin, list, surfaces[b], reach, (i, face, u, v, w, nx, ny, nz, gap) => {
+      left[i] = by + Math.max(0, gap);
+      press(i, face, u, v, w, nx, ny, nz, gap);
+    }, (i, free) => { left[i] = by + free; });
+  };
+  const furthest = () => {
+    const most = new Float64Array(PALM + 1);
+    for (let i = 0; i < count; i++) if (deep[i] > most[region[i]]) most[region[i]] = deep[i];
+    most.forEach((d, r) => { gone[r] += d; });
+    return Math.max(...most);
   };
   let any = false;
   const round = () => {
     push.fill(0);
     deep.fill(0);
-    for (const [a, b] of pairs) both(a, b);
-    for (let d = 0; d < PALM; d++) both(d, PALM);
-    let most = 0;
-    for (let i = 0; i < count; i++) most = Math.max(most, deep[i]);
-    if (most < 2e-5) return false;
+    for (const [a, b] of [...pairs, ...DIGITS.map((_, d) => [d, PALM])]) {
+      look(a, b);
+      look(b, a);
+    }
+    if (furthest() < 1e-4) return false;
     for (let i = 0; i < 3 * count; i++) {
       moved[i] += push[i];
       posed[i] += push[i];
@@ -278,10 +294,34 @@ export function squeeze(skin, eased = null, passes = 4) {
   };
   for (let pass = 0; pass < passes && round(); pass++);
   if (!any) return eased;
+  const before = posed.slice();
   swell(skin, next, eased ? moved.map((v, i) => v - eased[i]) : moved, moved);
+  level(skin, next, eased, moved);
+  for (let i = 0; i < count; i++) deep[i] = Math.hypot(posed[3 * i] - before[3 * i], posed[3 * i + 1] - before[3 * i + 1], posed[3 * i + 2] - before[3 * i + 2]);
+  furthest();
   skin.pose++;
-  round();
+  for (let pass = 0; pass < 2 * passes && round(); pass++);
   return moved;
+}
+
+// The thick skin of the palm bends in wide curves, so a dent draws in the skin
+// around it.
+function level({ posed, region, members }, next, eased, moved) {
+  let from = Float64Array.from(moved, (v, i) => region[i / 3 | 0] === PALM ? v - (eased?.[i] ?? 0) : 0);
+  const start = from;
+  for (let pass = 0; pass < 3; pass++) {
+    const to = from.slice();
+    for (const i of members[PALM]) for (let k = 0; k < 3 && next[i].length; k++) {
+      let sum = 0;
+      for (const j of next[i]) sum += from[3 * j + k];
+      to[3 * i + k] = .5 * from[3 * i + k] + .5 * sum / next[i].length;
+    }
+    from = to;
+  }
+  for (const i of members[PALM]) for (let k = 3 * i; k < 3 * i + 3; k++) {
+    moved[k] += from[k] - start[k];
+    posed[k] += from[k] - start[k];
+  }
 }
 
 // Flesh does not vanish: what is pressed in comes up beside it.
