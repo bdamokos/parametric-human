@@ -1,11 +1,10 @@
-"""Relaxed brows, the two muscles that raise them, and the cheeks of a true smile.
+"""Relaxed brows and the two muscles that raise them.
 
 The brow cards slope down towards the nose, which reads as a frown on a face at
 rest. Level them. The source brow units bend the cards but hold the forehead
 still, so move the skin itself: the inner half of the frontalis (FACS AU1)
 lifts the inner ends, the outer half (AU2) the arch and the tail, and both
-slide the forehead over the skull. Under the eye the orbicularis (AU6) lifts
-the cheek against the lower lid.
+slide the forehead over the skull.
 
 All fields are in millimetres from the midline and from the height of the eye.
 """
@@ -78,7 +77,7 @@ def raised(front, x, z, share, fold):
 
 
 def expressions(source, rest, eyes, expression):
-    """Fill in the brow units and lift the cheeks of the full smile."""
+    """Fill in the brow units."""
     centre = eyes['l'][0]
     front = Front(source, rest, centre[2])
     x, z = rest[:, 0]/MM, (rest[:, 2]-centre[2])/MM
@@ -91,18 +90,6 @@ def expressions(source, rest, eyes, expression):
     for name, share, fold in (('expr_inner_brow_raise', inner, smooth(36, 14, d)),
                               ('expr_brow_raise', outer, .3+.7*smooth(8, 30, d)*smooth(66, 46, d))):
         expression[name] = expression[name]+raised(front, x, z, share, fold)*near[:, None]
-
-    # The cheek rises and rounds. A band of it runs up to the lower lid.
-    eye = centre[0]/MM
-    apart = np.hypot((d-1.17*eye)/25, (z+24)/np.where(z > -24, 25, 19))
-    apple = np.clip(1-apart**2, 0, 1)**2
-    lid = np.clip(1-((d-1.05*eye)/19)**2, 0, 1)**2*smooth(-16, -6, z)*smooth(1, -3, z)
-    corner = np.clip(1-np.hypot((d-eye-18)/12, (z+3)/15)**2, 0, 1)**2
-    cheek = np.zeros_like(rest)
-    cheek[:, 2] = (6*apple+3*lid+.8*corner)*MM
-    cheek[:, 1] = -(5.6*apple+1.2*lid)*MM
-    cheek[:, 0] = side*(1.2*apple-1.2*corner)*MM
-    expression['expr_smile_duchenne'] = expression['expr_smile_duchenne']+cheek*near[:, None]
 
 
 def refine(xyz, quads, uv):

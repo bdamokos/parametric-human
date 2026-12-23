@@ -72,12 +72,21 @@ export function fitTissue(lids, shape, tone, { add, own }) {
   const tears = new MeshPhysicalMaterial({
     name: 'Human_tear', color: 0x000000, transparent: true, blending: AdditiveBlending, depthWrite: false, roughness: .09, ior: 1.336,
   });
+  // Files hold eyes that turn, and a turned cornea would dip under the middle
+  // of the sheet. They get the rolled edges and the corners. The glint of the
+  // tears lives on additive blending, which files don't have.
+  const buried = i => {
+    const u = Math.floor(i / rows) % columns / (columns - 1), v = ROWS[i % rows - 1];
+    return u >= .21 && u <= .9 && v >= .09 && v <= .91;
+  };
+  const { array: whole } = sheet.index, rolled = whole.filter((_, k) => ![0, 1, 2].every(j => buried(whole[k - k % 3 + j])));
   // Before the lashes, and before glass that may stand in front.
   for (const [geometry, material, order] of [[sheet, lining, -3], [film, tears, -2]]) {
     const part = add(geometry, material, 'head');
     part.castShadow = false;
     part.renderOrder = order;
     part.userData.film = { hidden: true, meshes: () => [filmPart(part)] };
+    part.userData.plain = geometry === sheet ? () => ({ index: rolled }) : () => null;
   }
   // Behind a clear cornea the sheet would hide the iris, so film keeps only
   // what rises out of the eye. The tears there are water, not a glint.

@@ -13,6 +13,7 @@ export {
 } from './facial-expression.mjs';
 export { articulate, VISEMES } from './articulation.mjs';
 export { sampleBreathing, stepBreathing } from './breathing.mjs';
+export { sampleBloodFlow, stepBloodFlow } from './blood-flow.mjs';
 export {
   SOFT_TISSUE_REGIONS, sampleSoftTissue, compressSoftTissue, pressureForIndentation, solveSoftTissue, createTissueMotion,
 } from './soft-tissue.mjs';
