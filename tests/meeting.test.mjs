@@ -72,6 +72,12 @@ test('a couple goes round a corner with room for those ahead and behind', () => 
   assert.ok(new Set(turned.map(yaw => yaw.toFixed(2))).size === turned.length && apart < -.4, `they face ${turned}`);
 });
 
+test('a parent keeps to the pace of the child', () => {
+  const { people } = planQueue({ people: cast(['man', 'child'], i => i && { beside: 0, side: 'left' }), path: [{ x: 0, z: 0 }, { x: 0, z: -3 }], exit: [{ x: -1, z: 0 }, { x: -14, z: 0 }], service: 2, duration: 18 });
+  const away = Math.max(...Array.from({ length: 180 }, (_, k) => k / 10).filter(t => people.every(p => t < p.until)).map(t => { const [a, b] = people.map(p => trackAt(p, t)); return Math.hypot(a.x - b.x, a.z - b.z); }));
+  assert.ok(people.every(p => p.until > 8) && away < 1.2, `${away.toFixed(2)} m from each other on the way out`);
+});
+
 test('people share a corridor as published widths say', () => {
   // 1991 ADA Standards, A4.2.1(3): someone on foot has to twist to pass a
   // wheelchair in 1.22 m, and two wheelchairs need 1.525 m.
