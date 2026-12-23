@@ -522,7 +522,7 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
   // The comb at the hairline, each card towards the tie on its own side.
   // Dense cards root well inside the edge, thinner ones at it and wisps
   // outside it, and finer baby hairs cross it.
-  const random = generator(seed), roll = generator(seed + 57), slant = () => .6 * (roll() - .5), edge = low ? 64 : studio ? 190 : 114;
+  const random = generator(seed), roll = generator(seed + 57), slant = () => .4 * (roll() - .5), edge = low ? 64 : studio ? 190 : 114;
   for (let i = 0; i < edge; i++) {
     // Neither the roots nor the widths of neighbouring cards line up.
     const angle = tau * (i + random()) / edge, root = aim(angle, Math.max(line(angle), hairlineHeight(angle)) + .03 * random() ** 2), tie = tieOf(root);
