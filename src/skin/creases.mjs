@@ -67,7 +67,7 @@ function anatomy() {
   // One soft bracket gathers outside it.
   line(down, 1.05, 3, [[.052, .441], [.063, .462], [.074, .498], [.086, .538], [.096, .578], [.099, .608]], { ends: [.12, .5], wander: .25, swell: .1, soft: .45 });
   line(down, .15, 2.4, [[.118, .515], [.131, .55], [.133, .592], [.125, .625]], { ends: [.4, .45], swell: .15 });
-  line(down, .95, 2.8, [[.078, .598], [.084, .626], [.087, .66], [.09, .7]], { ends: [.15, .5], swell: .12, wander: .3, soft: .45 });
+  line(down, .8, 2.8, [[.078, .598], [.084, .626], [.087, .66], [.09, .7]], { ends: [.15, .5], swell: .12, wander: .3, soft: .45 });
   // Thin cheeks fall into long shallow lines, from below the ear to the jaw.
   for (const [s, top, bottom, depth] of [[.128, .52, .66, .34], [.152, .47, .67, .42], [.172, .5, .62, .26], [.19, .44, .64, .38], [.212, .47, .6, .26]]) {
     line(down, depth, 1.6, [[s + .012, top], [s + .004, (2 * top + bottom) / 3], [s - .006, (top + 2 * bottom) / 3], [s - .022, bottom]], { ends: [.35, .4], broken: .35, wander: 1.2, soft: .6 });

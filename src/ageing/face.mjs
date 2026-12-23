@@ -67,7 +67,7 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ]) {
     dz += 2.4 * k;
     // Two bands stand out on either side of the windpipe.
     k = bell(w - 13 - .1 * (chinY - y), 4.5) * smoothstep(chinY - y, 8, 26) * (1 - smoothstep(-y, 140, 172)) * smoothstep(z, chinZ - 75, chinZ - 45) * min(sag, 1.4);
-    dz += 2.6 * k;
+    dz += 3.8 * k;
 
     // Lips: the red gets lower and rolls in, the skin above it longer.
     const wide = bell(w, 21), upper = y > mouthY, red = upper ? 7.5 : -8.5, share = upper ? a.upperRed : a.lowerRed;
