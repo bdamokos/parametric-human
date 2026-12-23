@@ -60,7 +60,7 @@ export const PLACES = {
   ...lower,
   throat: { bone: 'neck_01', ...throat },
   nape: { bone: 'neck_01', ...nape },
-  shoulder: limb('upperarm', 'lowerarm', .06, [1, .45, .15]),
+  shoulder: limb('upperarm', 'lowerarm', .06, [1, .45, .15], other),
   upperarm: limb('upperarm', 'lowerarm', .5, [1, 0, .3], other),
   biceps: limb('upperarm', 'lowerarm', .68, [.25, 0, 1], other),
   elbow: limb('lowerarm', 'hand', 0, [.3, 0, -1], other),

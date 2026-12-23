@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { Ray, Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { createChannelMixer, createTouch, TOUCH_PLACES } from 'parametric-human/solvers';
+import { createChannelMixer, createTissueMotion, createTouch, TOUCH_GRIPS, TOUCH_PLACES } from 'parametric-human/solvers';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 test('places that a figure does not have are refused', () => {
@@ -38,7 +38,7 @@ test('the mixer hands a touch over joint by joint, and strokes in place', () => 
 // surface also lies over it towards `out`: beside a lapel there is air behind
 // the lining.
 function drawn(human, side, out) {
-  const own = new RegExp(`^(?!clavicle|scapula).*_${side}$`), hands = [], faces = [], a = new Vector3(), b = new Vector3(), c = new Vector3();
+  const own = new RegExp(`^(?!clavicle|scapula|thigh|calf|foot|ball).*_${side}$`), hands = [], faces = [], a = new Vector3(), b = new Vector3(), c = new Vector3();
   human.root.updateMatrixWorld(true);
   const wrist = human.bones['hand_' + side].getWorldPosition(new Vector3());
   for (const mesh of human.lod[0]) {
@@ -89,8 +89,8 @@ function drawn(human, side, out) {
 }
 
 const folder = process.env.HUMAN_BASES;
-const layered = { build: 'lean', hair: 'short', wardrobe: ['oxford_shirt', 'peacoat', 'chinos'], accessories: ['glasses', 'hearing_aid'] };
 const front = { before: 'sternum', distance: .11, at: [0, .06], facing: [1, 0, 0] };
+const layered = { build: 'lean', hair: 'short', wardrobe: ['oxford_shirt', 'peacoat', 'chinos'], accessories: ['glasses', 'hearing_aid'] };
 // The hard pairs: a place under two coats, a place beside glasses, a head that
 // moves with the hand, two hands on each other.
 for (const [family, recipe, touches] of folder ? [
@@ -149,9 +149,30 @@ test('every place finds skin on a real body', { skip: !folder }, async t => {
     for (const [other, p] of seen) assert.ok(at.distanceTo(p) > .012, `${place} is the same spot as ${other}`);
     seen.set(place, at);
   }
+  // Two touches on one hand: that hand stays until the second one has gone.
+  const both = touch.plan([{ hand: 'left', place: front, using: 'flat' }, { place: 'palm', using: 'flat', start: .5, hold: 2 }, { place: 'palm', using: 'flat', start: 3.2, hold: 2 }], { rounds: 1 }).tracks;
+  assert.ok(both[0].release >= both[2].release, 'the hand below leaves while the other one rests on it');
   // The next touch of a hand takes over on the way back from the one before.
   const plan = touch.plan([{ place: 'cheek', hold: .8 }, { place: 'sternum', using: 'palm', start: 1.9 }]), at = t => { human.setPose(plan.pose(t)); return human.bones.hand_r.getWorldPosition(new Vector3()); };
   assert.ok(at(1.899).distanceTo(at(1.901)) < .004, 'the hand jumps where one touch takes over from another');
   assert.equal(createTouch(human), touch);
+  // A touch without a pose of its own goes on top of the one on show.
+  human.setPose({ joints: { head: { yaw: 40 } } });
+  const ahead = () => human.bones.head.getWorldDirection(new Vector3()), turned = ahead(), grips = JSON.stringify(TOUCH_GRIPS);
+  const held = touch.hold({ place: 'cheek', nod: false }, { rounds: 1 });
+  human.setPose(held.pose);
+  assert.ok(ahead().angleTo(turned) < .01, 'a touch forgets the pose it is made in');
+  // What one hand knows of its own skin is wrong for the other.
+  assert.equal(JSON.stringify(TOUCH_GRIPS), grips, 'a touch writes to the ways to touch that all figures share');
+  // The touch gave the skin buffers of its own. The breath has to leave those too.
+  const skin = human.lod[0].find(mesh => mesh.material.name === 'Human_skin'), points = () => Float32Array.from(skin.geometry.attributes.position.array);
+  const breath = createTissueMotion([skin]);
+  human.setPose({});
+  const plain = points();
+  human.setPose(held.pose);
+  breath.apply({ abdomen: .01, chest: .006, lift: .004 });
+  breath.dispose();
+  human.setPose({});
+  assert.ok(points().every((x, i) => Math.abs(x - plain[i]) < 1e-6), 'the skin stays breathed in');
   assert.ok(seen.get('nose').z > seen.get('cheek').z && seen.get('crown').y > seen.get('forehead').y && seen.get('chin').y < seen.get('lips').y);
 });

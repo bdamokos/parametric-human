@@ -25,7 +25,7 @@ const p = new Vector3(), n = new Vector3(), a = new Vector3(), b = new Vector3()
 // visit(part, gap, normal, point, hand, vertex) with the normal pointing out of
 // the surface and `hand` as [vertex, weight] pairs. `vertex` is the point of the
 // surface, or -1 where a point of the hand meets the face in `found`.
-export function meet(skin, parts, at, reach, visit, { hidden = false } = {}) {
+export function meet(skin, parts, at, reach, visit) {
   const P = skin.posed, { q, p: o } = at, box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   const W = skin.placed ??= new Float64Array(3 * skin.count);
   for (let i = 0; i < skin.count; i++) {
@@ -64,7 +64,6 @@ export function meet(skin, parts, at, reach, visit, { hidden = false } = {}) {
       n.set(found.nx, found.ny, found.nz);
       visit(part, found.gap, n, p.set(x, y, z), [[i, 1]], -1);
     }
-    if (hidden) continue;
     // Points of the surface inside the hand: a rim, an ear, a nose.
     surfaceInHand(skin, W, part, box, Math.min(reach, .003), visit);
   }
@@ -257,7 +256,7 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
     };
     for (const goal of goals) target(goal.own ??= contactPatch(skin, goal.patch), goal.point, goal.normal, goal.gap ?? 0, (goal.weight ?? 1) / .0008 ** 2, goal.slide ?? .5, goal.face ?? .3);
     for (const item of lie) {
-      const own = item.own ??= patch(skin, item.patch);
+      const own = patch(skin, item.patch);
       patchPoint(skin, own, pa).applyQuaternion(at.q).add(at.p);
       let best = null;
       for (const part of parts) if (part.kind === 'skin' || part.kind === 'cloth') if (nearest(part, pa.x, pa.y, pa.z, .03) && (!best || found.gap < best.gap)) best = { gap: found.gap, point: new Vector3(found.x, found.y, found.z), normal: new Vector3(found.nx, found.ny, found.nz) };

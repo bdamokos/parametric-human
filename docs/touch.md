@@ -32,11 +32,11 @@ human.setPose(scratch.pose(t)); // any second, in any order
 | `press` | Metres that the contact presses in |
 | `nod` | Degrees `{ pitch, tilt }` that the head comes towards the hand, or `false` |
 
-The second argument takes `{ pose }`, the pose underneath. It can be a function of time, so a touch can run over [idle life](life.md) or a seated pose. Plan again after a change of clothes, or when the pose underneath changes a lot.
+The second argument takes `{ pose }`, the pose underneath, by default the one on show. It can be a function of time, so a touch can run over [idle life](life.md) or a seated pose. Plan again after a change of clothes, or when the pose underneath changes a lot.
 
 `touch.hold(touchOptions, { pose })` solves one contact without a course. Its `pose` is the pose entry for a still.
 
-`plan.tracks` lists for each touch `start`, `contact`, `release` and `end` in seconds and `reached`. `reached: false` says that the arm cannot get there or that something worn covers the place, such as a hand on the knee without leaning forward.
+`plan.tracks` lists for each touch `start`, `contact`, `release` and `end` in seconds and `reached`. `reached: false` says that the arm cannot get there or that something worn covers the place, such as a hand on the knee of someone who stands upright.
 
 ### Places
 
@@ -47,9 +47,9 @@ The second argument takes `{ pose }`, the pose underneath. It can be a function 
 - **Limbs:** `shoulder`, `upperarm`, `biceps`, `elbow`, `forearm`, `wrist`, `thigh`, `knee`
 - **The other hand:** `palm`, or a part of a digit such as `index.tip`, `thumb.distal.pad` or `ring.middle.back`
 
-Add `_l` or `_r` for a side. Without one, a paired place is on the side of the hand that touches it, and a place on the arm is on the other arm.
+Add `_l` or `_r` for a side. Without one, a paired place is on the side of the hand that touches it, and a shoulder or a place on the arm is the other one.
 
-Bend the other arm before you reach for its elbow, forearm or wrist. The nape is in reach of the fingers, not of the whole palm.
+Bend the other arm before you reach for its elbow, forearm or wrist. Lean the trunk forward to reach the thighs and knees. The nape is in reach of the fingers (`pads`), not of the whole palm.
 
 Each place is a ray through the figure’s own joints and eyes, so it lands on the same anatomy on every build and face. The hand follows the skin there: it rises with a smile and moves with a breath.
 
@@ -64,9 +64,10 @@ Each place is a ray through the figure’s own joints and eyes, so it lands on t
 | `index` | One fingertip, the others closed further |
 | `fingers` | The pads of the index and middle finger |
 | `palm` | The whole hand laid flat |
+| `pads` | Only the fingers laid flat, for a place where the palm has no room, such as the nape |
 | `flat` | A straight, closed hand for another hand to meet |
 | `pinch` | Thumb and index finger on an edge |
-| `clasp` | Fingers laid round an arm |
+| `clasp` | Bent fingers over an arm |
 | `knuckles` | A loose fist, its first finger links on top |
 
 ## Two hands
@@ -101,7 +102,7 @@ Hands apply after the head, gaze, clothes and supports of the same `setPose`, so
 
 Measured on the drawn meshes, every point of the hand against every surface around it, on both bases in the plain shape and all five builds:
 
-- 23 places on head, trunk and arm, each once in light clothes and once in a shirt and coat with glasses and a hearing aid;
+- 23 places: all on the head but `nose_bridge` and `eye`, all on the trunk but `collarbone`, `ribs` and `hip`, the shoulder, upper arm and wrist, and three on the other hand, each once in light clothes and once in a shirt and coat with glasses and a hearing aid;
 - eight whole gestures: chin on the fist, temple beside glasses, eye, heart over a coat, folded arms, praying hands, rubbing hands and a collar held with both hands.
 
 | At rest on the place | Typical | Worst case |

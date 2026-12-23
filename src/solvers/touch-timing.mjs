@@ -36,7 +36,7 @@ export function timing({ path, start = 0, reach = 1.1, hold, leave = 1, cycles =
     return loop ? cycles * jerk(u / cycles) % 1 : .5 - .5 * Math.cos(2 * Math.PI * u);
   };
   return {
-    start, reach, contact, release, end: release + leave,
+    start, reach, contact, release, hold: still, end: release + leave,
     sample({ keys, up, open, lift, detour }, t) {
       if (t < start || t === start && reach || t >= release + leave) return null;
       const out = t < contact ? (t - start) / reach : t > release ? 1 - (t - release) / leave : 1;

@@ -131,7 +131,7 @@ function flatten({ posed, faces, count }, { points, vertices }, { p, q }, out, b
 export function createDents(figure) {
   const meshes = figure.lod[0], states = new Map(), plans = new WeakMap(), owned = [];
   const m = new Matrix4(), n = new Matrix4(), rings = new WeakMap();
-  let quiet = false, shown = null;
+  let quiet = false, shown = figure.state?.pose ?? figure.recipe?.pose ?? {};
 
   // The skin and hair from a plugin may share their buffers with other figures
   // until something is written.
@@ -271,7 +271,7 @@ export function createDents(figure) {
 
   function press() {
     for (const state of states.values()) state.rows.length = 0;
-    if (!quiet) for (const hand of Object.values(shown?.hands ?? {})) mark(hand, 1);
+    if (!quiet) for (const hand of Object.values(shown.hands ?? {})) mark(hand, 1);
   }
 
   function lift() {
@@ -296,7 +296,7 @@ export function createDents(figure) {
   figure.setPose = entry => {
     const state = setPose(entry);
     if (!quiet) {
-      shown = entry;
+      shown = entry ?? {};
       press();
     }
     return state;
@@ -311,7 +311,7 @@ export function createDents(figure) {
     quiet = true;
     try { return run(); } finally {
       quiet = false;
-      figure.setPose(shown ?? figure.recipe?.pose ?? {});
+      figure.setPose(shown);
     }
   } };
 }

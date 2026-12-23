@@ -177,6 +177,14 @@ function surface(mesh) {
     },
     dispose() {
       if (mesh.geometry === geometry) mesh.geometry = source;
+      else {
+        // A touch has given the mesh a buffer of its own. Put the points back there.
+        dents.get(mesh)?.lift();
+        const { position: moved } = mesh.geometry.attributes;
+        for (const { i } of points) moved.setXYZ(i, position.getX(i), position.getY(i), position.getZ(i));
+        upload(moved);
+        dents.get(mesh)?.press();
+      }
       geometry.index = null;
       geometry.attributes = { position: moved };
       geometry.morphAttributes = {};
