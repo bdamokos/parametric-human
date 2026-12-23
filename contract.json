@@ -738,7 +738,9 @@
     "skin",
     "proportions",
     "face",
-    "asymmetry"
+    "asymmetry",
+    "level",
+    "pupilSize"
   ],
   "poseEntry": [
     "root",
@@ -754,7 +756,9 @@
     "morphs",
     "tongue",
     "controls",
-    "blood"
+    "blood",
+    "pupilSize",
+    "hands"
   ],
   "exports": {
     ".": [
@@ -838,6 +842,7 @@
       "hearSpeech",
       "spell",
       "SPELLED_LANGUAGES",
+      "breathingRate",
       "sampleBreathing",
       "stepBreathing",
       "stepBloodFlow",
@@ -1052,6 +1057,10 @@
       "fitPerson",
       "prepareFit",
       "appearanceOf"
+    ],
+    "./solvers/articulation": [
+      "VISEMES",
+      "articulate"
     ],
     "./solvers/blood-flow": [
       "sampleBloodFlow",
