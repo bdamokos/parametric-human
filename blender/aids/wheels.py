@@ -1,70 +1,11 @@
-"""Tyres with lugs, swept alloy spokes and motor covers for the powered aids.
+"""Swept alloy spokes and motor covers for the powered aids.
 
-The axle is local X. The tyre, hub and valve fit in the rolling radius and width.
+The axle is local X. Hub and valve fit in the rolling radius and width.
 """
 from math import cos, sin, tau
 
+from .tyres import tyre
 from .workshop import add, mul
-
-
-def _rubber(p, centre, radius, width, seat, style):
-    x, y, z = centre
-    half = width/2
-    compact = style == 'compact'
-    grooves = 2.4 if compact else 4.2
-    shoulder = min(.19*radius, .51*half)
-    wall = radius - grooves - shoulder
-    crown = radius - grooves
-    side = [(0, seat-2), (.64*half, seat-2), (.74*half, seat+1),
-            (.77*half, seat+3), (.84*half, seat+4),
-            (.93*half, seat+(wall-seat)*.32), (.988*half, seat+(wall-seat)*.54),
-            (half, seat+(wall-seat)*.74), (.98*half, seat+(wall-seat)*.90),
-            (.97*half, wall), (.93*half, wall+.40*shoulder),
-            (.86*half, wall+.68*shoulder), (.75*half, wall+.87*shoulder),
-            (.58*half, crown-.045*shoulder), (.40*half, crown-.018*shoulder),
-            (.19*half, crown)]
-    profile = side + [(-dx, r) for dx, r in reversed(side[1:])]
-    p.lathe('tyre', centre, (1, 0, 0), profile, 112)
-    count = {'compact': 40, 'sport': 52, 'tour': 48}[style]
-    pitch = tau/count
-
-    def lug(a, edge, points):
-        # Wrap the chevrons around the crown. Two small insets give the
-        # leading and trailing edges a demoulding taper and an eased lip.
-        mx = sum(u for u, _ in points)/len(points)
-        my = sum(v for _, v in points)/len(points)
-        layers = []
-        for lift, scale in ((-1.6, 1.05), (grooves-.65, 1.), (grooves, .92)):
-            ring = []
-            for u, v in points:
-                q = mx+(u-mx)*scale
-                theta = a+(my+(v-my)*scale)*pitch
-                radius_here = crown+lift-shoulder*(.086*q*q+.69*q**8)
-                ring.append((x+edge*half*q, y+sin(theta)*radius_here, z-cos(theta)*radius_here))
-            layers.append(ring)
-        p._skin('tread', layers)
-
-    # Stagger the outer shoulder against the central chevrons.
-    for j in range(count):
-        a = j*pitch
-        if compact:
-            lug(a, 1, [(-.45, -.46), (0, -.33), (.45, -.46),
-                       (.45, .27), (0, .4), (-.45, .27)])
-        else:
-            lug(a, 1, [(-.28, -.41), (.28, -.26), (.28, .38), (-.28, .23)])
-        for s in (-1, 1):
-            if compact:
-                lug(a+.38*pitch, s, [(.51, -.29), (.9, -.45), (.96, .29), (.51, .42)])
-            else:
-                lug(a+.55*pitch, s, [(.33, -.44), (.66, -.25), (.66, .40), (.33, .29)])
-                lug(a, s, [(.72, -.23), (.91, -.39), (.961, -.29),
-                           (.954, .26), (.72, .46)])
-
-    # The central land is uninterrupted within a 4 mm rib. Its groove-edge
-    # strips catch the rim light even in an orthographic elevation.
-    p.lathe('tread', centre, (1, 0, 0),
-            [(-1.9, crown-1), (-1.9, radius-.6), (-1.45, radius),
-             (1.45, radius), (1.9, radius-.6), (1.9, crown-1)], 160)
 
 
 def _spoke(p, centre, side, t, radius, half, compact):
@@ -147,13 +88,13 @@ def roadwheel(p, centre, radius, width, side, style='tour'):
     sport = style == 'sport'
     compact = style == 'compact'
     seat = radius*{'sport': .692, 'tour': .608, 'compact': .583}[style]
-    _rubber(p, centre, radius, width, seat, style)
+    tyre(p, centre, side, radius, width, seat, style)
     p.lathe('dark_metal' if sport else 'black', centre, outside,
             [(x*h, y*seat) for x, y in [(-.76, .92), (-.76, 1.02), (-.7, 1.055),
               (-.55, 1.015), (.57, 1.015), (.71, 1.05), (.78, 1.02), (.78, .96),
               (.74, .90), (.55, .88), (.27, .86), (-.48, .87)]], 96)
     at = lambda f: add(centre, mul(outside, f*h))
-    p.ring('dark_metal' if sport else 'alloy', at(.74), outside, seat*.99,
+    p.ring('alloy', at(.74), outside, seat*.99,
            2.25 if compact else 2.8, 96, 8)
     p.ring('black', at(-.73), outside, seat*1.01, 1.7, 72, 6)
     if sport:

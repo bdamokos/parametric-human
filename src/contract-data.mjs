@@ -1016,6 +1016,7 @@ export default {
       "aids",
       "readAid",
       "createAid",
+      "wearAid",
       "moveAid"
     ],
     "./props/holds": [
