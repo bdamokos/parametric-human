@@ -15,7 +15,9 @@ const across = (d, size) => d / size * exp(.5 * (1 - (d / size) ** 2));
 // Works in millimetres: `w` from the midline, `y` and `z` from the eye.
 function fields(a, { tip, base, lower, parting, chin }, eye) {
   const from = p => [(p[1] - eye.y) / mm, (p[2] - eye.z) / mm], ex = eye.x / mm;
-  const [tipY, tipZ] = from(tip), [baseY, baseZ] = from(base), [mouthY, mouthZ] = from(parting), [chinY] = from(chin), [, lipZ] = from(lower);
+  const [tipY, tipZ] = from(tip), [baseY, baseZ] = from(base), [mouthY] = from(parting), [chinY] = from(chin), [, lipZ] = from(lower);
+  // The depth of the corners of the mouth, wherever the lips meet.
+  const mouthZ = lipZ - 8;
   // The smile fold, from the wing of the nose to beside the mouth.
   const fold = { x: 19, y: baseY + 4, dx: 15, dy: mouthY - 3 - baseY - 4 }, size = hypot(fold.dx, fold.dy);
   const { hollow, sag, clock, hood, bags } = a;
