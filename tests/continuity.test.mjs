@@ -13,7 +13,7 @@ import { loadHuman } from 'parametric-human/node';
 import { createPhone } from 'parametric-human/props/phones';
 import {
   FACIAL_EMOTIONS, appendInspection, appendReading, createEmotionTimeline, createIdleLife, createPhoneInteraction, createPortraitAttention, evaluateAided, evaluateHandrail,
-  evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose, fitRider, groundStairs, planAided, planArmMotion,
+  evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose, fitRider, groundCobbles, groundStairs, planAided, planArmMotion,
   planFacialExpression, planFootsteps, planGazeShifts, planHandrail, planKerb, planInspection, planPassenger, planPropel, planPush, planReading, planSitToStand, planSpeech, rideAlong,
   sampleBreathing, sampleEmphasis, sampleEyeLife, sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway,
   samplePropelled, samplePupil, samplePushedThing, sampleStance, sampleViseme, vehicleMotion,
