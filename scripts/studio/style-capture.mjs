@@ -11,6 +11,7 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { accessoryCatalog } from '../../src/accessories.mjs';
+import { facialHairCatalog } from '../../src/facial-hair.mjs';
 import { hairCatalog } from '../../src/hair.mjs';
 import { freeze } from './freeze.mjs';
 import { heroes } from './style-heroes.mjs';
@@ -84,14 +85,13 @@ for (const entry of accessoryCatalog) {
   }
 }
 
-// Two views of each facial hair style of the example plugin.
-const beards = await import('parametric-human/examples/facial-hair');
-for (const { id, color } of beards.styles ?? []) {
-  const recipe = { skinHex: skins[sitter++ % skins.length], hair: { id: 'short', color: color ?? '#382321' }, wardrobe: outfits.tee };
+// Two views of each facial hair style.
+for (const { id, color } of facialHairCatalog) {
+  const recipe = { skinHex: skins[sitter++ % skins.length], hair: { id: 'short', color }, facialHair: id, wardrobe: outfits.tee };
   for (const [view, az] of [['front', 20], ['side', 78]]) {
     const name = 'beard-' + id + '-' + view;
     if (select.test(name)) capture(name, await base('male'), recipe,
-      { plugins: [beards.facialHair({ style: id, color })], az, el: 0, height: .34, offset: [0, -.035, -.03] });
+      { az, el: 0, height: .34, offset: [0, -.035, -.03] });
   }
 }
 

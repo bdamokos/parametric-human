@@ -10,7 +10,7 @@ const human = assembleHuman(base, {
 });
 ```
 
-Give the hair the colour it had in youth. Its strands turn white one by one, so a person of 50 is grey at the temples and dark at the nape.
+Give the hair the colour it had in youth. Its strands turn white one by one, so a person of 50 is grey at the temples and dark at the nape. A [beard](facial-hair.md) turns some years earlier, and the brows some years later.
 
 ## Individuals
 

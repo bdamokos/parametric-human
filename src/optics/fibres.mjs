@@ -315,9 +315,11 @@ function browChart(mesh, sign, anchor, root) {
 // The hairs of one brow. At its head they stand up, further out the lower ones
 // sweep up and the upper ones down until they meet, and the tail thins out hair
 // by hair.
-export function brows(mesh, family, sign, anchor, root, random, count) {
-  // Fewer hairs are thicker, so that the brow keeps its weight.
-  const { sample, width, tall } = browChart(mesh, sign, anchor, root), thick = sqrt(420 / count), [low, high] = family === 'male' ? PATCH.male : PATCH.female;
+export function brows(mesh, family, sign, anchor, root, random, usual, density) {
+  // Where fewer hairs are drawn they are thicker, so that the brow keeps its
+  // weight. `density` makes it fuller or thinner than usual.
+  const count = Math.round(usual * density);
+  const { sample, width, tall } = browChart(mesh, sign, anchor, root), thick = sqrt(420 / usual), [low, high] = family === 'male' ? PATCH.male : PATCH.female;
   // Hair is as dense all over, but for a loose head and a sparse tail.
   const share = u => (.3 + .7 * smoothstep(u, .01, .16)) * (1 - .72 * smoothstep(u, .6, .95)) * (along(high, u) - along(low, u)) * along(tall, u);
   const sums = [0];

@@ -3,9 +3,9 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Triangle, Vector3 } from 'three';
-import { assembleHuman, contract } from 'parametric-human';
+import { assembleHuman, contract, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { facialHair, styles } from 'parametric-human/examples/facial-hair';
+import { facialHairCatalog as styles } from '../src/facial-hair.mjs';
 import { eachFace } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -13,12 +13,13 @@ const skin = level => level.find(m => m.material.name === contract.asset.materia
 const beard = level => level.find(m => m.material.name === 'Facial_hair');
 const world = (mesh, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld);
 
-test('a reusable facial hair plugin keeps tint, geometry and disposal local to each figure', () => {
-  assert.throws(() => facialHair({ color: 'brown' }), /color/);
-  const base = syntheticHuman(), plain = assembleHuman(base), plugin = facialHair({ color: '#765538' });
+test('facial hair keeps tint, geometry and disposal local to each figure', () => {
+  const base = syntheticHuman(), plain = assembleHuman(base), facialHair = { id: 'trim', color: '#765538' };
+  assert.throws(() => assembleHuman(base, { facialHair: { id: 'trim', color: 'brown' } }), /color/);
+  assert.throws(() => assembleHuman(base, { facialHair: { id: 'trim', style: 'goatee' } }), /style/);
   const clean = plain.lod.map(level => skin(level).geometry.attributes.position.array.slice());
-  const human = assembleHuman(base, { skinHex: '#bb9966' }, { plugins: [plugin] });
-  const other = assembleHuman(base, {}, { plugins: [plugin] });
+  const human = assembleHuman(base, { skinHex: '#bb9966', facialHair });
+  const other = assembleHuman(base, { facialHair });
   const owned = new Set();
   for (const [lod, level] of human.lod.entries()) {
     assert.equal(beard(plain.lod[lod]), undefined);
@@ -48,23 +49,18 @@ test('a reusable facial hair plugin keeps tint, geometry and disposal local to e
   plain.dispose();
 });
 
-test('every listed style builds, and the trim is the default', () => {
-  assert.throws(() => facialHair({ style: 'mullet' }), /style/);
-  assert.throws(() => facialHair({ style: 'toString' }), /style/);
-  assert.equal(new Set(styles.map(({ id }) => id)).size, styles.length);
+test('every style of the library is listed, builds and takes the colour of the hair', () => {
   const base = syntheticHuman();
-  const build = options => {
-    const human = assembleHuman(base, {}, { plugins: [facialHair(options)] });
-    const shape = human.lod.map(level => beard(level).geometry.attributes.position.array.slice());
-    human.dispose();
-    return shape;
-  };
-  const standard = build();
+  assert.throws(() => assembleHuman(base, { facialHair: 'mullet' }), /mullet/);
+  assert.deepEqual(styles.map(({ id }) => id).sort(), library.facialHair.ids().sort());
   for (const { id, label, color } of styles) {
     assert.ok(label && /^[a-z][a-z0-9_]*$/.test(id));
-    const shape = build({ style: id, color });
-    for (const positions of shape) assert.ok(positions.every(Number.isFinite), id);
-    if (id === 'trim') assert.deepEqual(shape, standard);
+    const human = assembleHuman(base, { hair: { id: 'short', color }, facialHair: id });
+    for (const level of human.lod) {
+      assert.ok(beard(level).geometry.attributes.position.array.every(Number.isFinite), id);
+      assert.equal('#' + beard(level).material.color.getHexString(), color);
+    }
+    human.dispose();
   }
 });
 
@@ -114,8 +110,8 @@ for (const file of folder ? await readdir(folder) : []) {
   test(file + ' trim follows the fitted jaw, lips and cheeks through poses and LOD changes', async () => {
     const base = await loadHuman(join(folder, file));
     const human = assembleHuman(base, {
-      age: 75, morphs: { face_soft: .3, height_delta: .7 }, hair: 'short',
-    }, { plugins: [facialHair()] });
+      age: 75, morphs: { face_soft: .3, height_delta: .7 }, hair: 'short', facialHair: 'trim',
+    });
     const check = [attachments(human, 0), attachments(human, 1)];
     for (const pose of [
       { joints: { head: { yaw: 41, pitch: -18 } }, root: { yaw: .45, x: .73 }, scale: .88, morphs: { jaw_open: 1 } },
@@ -130,9 +126,9 @@ for (const file of folder ? await readdir(folder) : []) {
     }
     human.dispose();
 
-    // Skin subdivision runs after plugin installation. An earlier binding
+    // Skin subdivision runs after the hair is installed. An earlier binding
     // would leave roots on the old, flat cheek triangles.
-    const studio = assembleHuman(base, { level: 'preview' }, { plugins: [facialHair()] });
+    const studio = assembleHuman(base, { level: 'preview', facialHair: 'trim' });
     const follow = attachments(studio, 0);
     studio.setPose({ morphs: { expr_smile_duchenne: .8, jaw_open: .5 } });
     follow();
@@ -157,7 +153,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name === 'mal
   test('each style grows in its own region, within budget and rooted in the posed skin', async () => {
     const base = await loadHuman(join(folder, file));
     for (const { id } of styles) {
-      const human = assembleHuman(base, {}, { plugins: [facialHair({ style: id })] });
+      const human = assembleHuman(base, { facialHair: id });
       const eyes = human.bones.eye_l.getWorldPosition(new Vector3()).lerp(human.bones.eye_r.getWorldPosition(new Vector3()), .5);
       const triangles = human.lod.map(level => beard(level).geometry.index.count / 3);
       assert.ok(triangles[0] < 60000 && triangles[1] < triangles[0] / 2, id + ' is too heavy: ' + triangles);

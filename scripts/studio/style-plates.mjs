@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { library } from 'parametric-human';
 import { accessoryCatalog } from '../../src/accessories.mjs';
+import { facialHairCatalog } from '../../src/facial-hair.mjs';
 import { hairCatalog } from '../../src/hair.mjs';
 import { heroes } from './style-heroes.mjs';
 
@@ -21,7 +22,6 @@ const text = (value, size, color, x, font = 'DejaVu-Sans', gravity = 'West', y =
 ];
 const width = path => Number(execFileSync('magick', ['identify', '-format', '%w', path], { encoding: 'utf8' }));
 
-const beards = await import('parametric-human/examples/facial-hair');
 const group = (catalog, ...groups) => catalog.filter(e => groups.includes(e.group));
 const watch = e => e.group === 'wrist' && /watch|fitness_band/.test(e.id);
 // [file, title, widest row in pixels, entries]
@@ -32,7 +32,7 @@ const sheets = [
   ['hair-long', 'Hair  /  Long', 4000, group(hairCatalog, 'long')],
   ['hair-curly', 'Hair  /  Curls, coils and locs', 4000, group(hairCatalog, 'curls', 'coils', 'locs')],
   ['hair-updos', 'Hair  /  Updos, tails and braids', 4000, group(hairCatalog, 'updo', 'braids')],
-  ['facial-hair', 'Facial hair', 4000, (beards.styles ?? []).map(e => ({ ...e, group: 'facial-hair', beard: true }))],
+  ['facial-hair', 'Facial hair', 4000, facialHairCatalog.map(e => ({ ...e, group: 'facial-hair', beard: true }))],
   ['eyewear', 'Eyewear', 4000, group(accessoryCatalog, 'eyewear')],
   ['headwear', 'Hats and hair accessories', 4000, group(accessoryCatalog, 'headwear', 'hair')],
   ['earrings', 'Earrings', 4000, group(accessoryCatalog, 'ears')],

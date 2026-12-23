@@ -750,6 +750,8 @@ export default {
     "name",
     "wardrobe",
     "hair",
+    "facialHair",
+    "brows",
     "accessories",
     "build",
     "age",
@@ -956,10 +958,6 @@ export default {
     ],
     "./examples/tattoo": [
       "tattoo"
-    ],
-    "./examples/facial-hair": [
-      "facialHair",
-      "styles"
     ],
     "./props/phone-screen": [
       "PHONE_APPS",

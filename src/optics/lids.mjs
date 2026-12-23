@@ -2,6 +2,7 @@ import { Color, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
 import { releaseShared, shareGeometry } from '../geometry.mjs';
 import { worldPoint, worldRotation } from '../math.mjs';
 import { createLidContact } from './contact.mjs';
+import { paintBrows, readBrows } from '../brows.mjs';
 import { brows, hairMaterial, lashes, plant, randomSource, rootOnSkin, sweep, whiten } from './fibres.mjs';
 import { lidLine, rimLines } from './lidline.mjs';
 import { fitTissue } from './tissue.mjs';
@@ -162,11 +163,11 @@ function surface(mesh) {
   return { anchor, refresh };
 }
 
-function fitBrows(card, body, family, tint, dense, { add }, grey = 0) {
+function fitBrows(card, body, family, { tint, density, grey }, dense, { add }) {
   const skin = surface(body), brow = surface(card), random = randomSource(3301);
   const root = rootOnSkin(card, body, skin.anchor);
   card.renderOrder = -4;
-  const strands = [1, -1].flatMap(sign => brows(card, family, sign, brow.anchor, root, random, dense ? 460 : 280));
+  const strands = [1, -1].flatMap(sign => brows(card, family, sign, brow.anchor, root, random, dense ? 460 : 280, density));
   const trace = sweep(add, hairMaterial('Human_brow_fibres', tint), whiten(strands, tint, grey, 7027), dense ? 5 : 3, dense ? 4 : 3);
   return shifted => {
     const moved = skin.refresh(shifted);
@@ -204,12 +205,14 @@ export function fitLids(figure, shape, uniforms, tools) {
   const posed = lod.flat().filter(mesh => /^LOD[01]_(body|lashes|brows)$/.test(mesh.name));
   const lids = { contact, trace, rims, eyes, forward }, parts = [];
   let arch, shown = 0, card = () => {};
+  const given = readBrows(figure.recipe.brows);
   if (figure.atLeast('eyes', 'layered')) {
     const tone = body.material.color.clone().multiplyScalar(meta.appearance?.albedoReference ?? 1), { recipe } = figure;
     const hair = /^#[0-9a-f]{6}$/i.test(recipe.hair?.color) && new Color(recipe.hair.color), dense = figure.atLeast('eyes', 'fine');
     // Brows turn grey some years after the hair of the head, and lashes last.
     const grey = (figure.years?.grey ?? 0) ** 1.2 * .92;
     const shade = (hex, share) => hair ? new Color(hex).lerp(hair, share) : new Color(hex);
+    const brow = { ...given, tint: given.color ?? shade(0x39251d, .36), grey };
     const tissue = fitTissue(lids, shape, tone, tools);
     if (tissue) parts.push(tissue);
     parts.push(fitLashes(lids, hairMaterial('Human_lash_fibres', shade(0x1d1310, .3)), dense, tools, grey).trace);
@@ -225,30 +228,14 @@ export function fitLids(figure, shape, uniforms, tools) {
       });
     }
     if (find('brows')) {
-      arch = fitBrows(find('brows'), body, meta.family, shade(0x39251d, .36), dense, tools, grey);
+      arch = fitBrows(find('brows'), body, meta.family, brow, dense, tools);
       // Far away the card is the brow. The coarser skin may rise through it.
       lod[1].push(find('brows'));
       Object.assign(find('brows').material, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 });
     }
     // Close up the hairs carry the brow and the card is the down between them.
     // Smaller copies of the card's map thin out the tail, so lift it far away.
-    const down = find('brows')?.material, curve = { value: 1 }, ink = { value: 0 };
-    card = level => {
-      if (!down) return;
-      down.opacity = level ? .6 : .17;
-      curve.value = level ? .55 : 1.5;
-      ink.value = level ? 0 : .8;
-    };
-    if (down) {
-      down.onBeforeCompile = shader => {
-        Object.assign(shader.uniforms, { browCurve: curve, browInk: ink, browTint: { value: shade(0x39251d, .36) }, browGrey: { value: .85 * grey } });
-        shader.fragmentShader = 'uniform float browCurve, browInk, browGrey;\nuniform vec3 browTint;\n' + shader.fragmentShader
-          .replace('#include <map_fragment>', `#include <map_fragment>
-  diffuseColor.a = opacity * pow( diffuseColor.a / opacity, browCurve );
-  diffuseColor.rgb = mix( mix( diffuseColor.rgb, browTint, browInk ), vec3( .46, .44, .41 ), browGrey );`);
-      };
-      down.customProgramCacheKey = () => 'human-brow';
-    }
+    if (find('brows')) card = paintBrows(find('brows').material, brow);
     card(0);
   }
   // Bring everything that only the finest level shows up to its lids.
