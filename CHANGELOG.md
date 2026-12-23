@@ -17,14 +17,14 @@
 - Raised brows and smiles read as intended, and a smile can last through speech
 - Standing figures sway like people on a force plate, rest on one hip, breathe visibly and hang their arms loosely
 - Walks can vary from step to step and end in a living stance, and hands holding a phone tremble slightly
-- Bags at the hip follow a loose arm smoothly
-- The same seed gives different idle motion and different varied walks than in 0.1.0
+- The same seed gives different idle motion than in 0.1.0
 - Posing dressed figures is up to five times faster
+- 55 garments and shoes, 33 hairstyles and 78 accessories, up from 18 in all. Loose hair and clothes can swing
+- Four phones with working screens, and hands that hold, tap, type and film with them
 - **Levels.** `level` replaces `quality` and `detail`: a name, or a budget in milliseconds that buys the best steps for every part of a figure. `figure.level` says what it bought, what it takes and what it left out.
 - **Crowds.** `parametric-human/crowd` bakes any dressed figure, plugins included, into a light double with its own atlas and motion, and draws hundreds in a few draw calls. A closer level holds up to 900 pixels, and full figures take over without a jump beyond that. `things` keeps a stick, pram or trolley moving with the person who uses it. Cloth and hair of a full figure keep swinging without a frozen frame: the cloth of a repeating clip is solved once and shown again, several figures take turns, and `createCrowd(people, { full })` says how many milliseconds a frame full figures may take together.
 - **Offline rendering.** `parametric-human/export` and `scripts/studio/film.py` render any figure in Cycles, with strands, pores, woven yarns and refracting eyes.
 - Heads have a smooth outline at the default level.
-- Fitting supports and bags takes a third to a half of the time per pose.
 - Groups of people with measured, correlated body dimensions, for 199 countries, by age and percentile, and bodies that have them
 - `proportions` sizes each body segment, with clothes, shoes, hair and solvers following
 - `face` shapes the face with 21 traits, and sampled people get faces, skin and hair of their own
@@ -34,7 +34,7 @@
 - Dressed, posed figures and their motion clips export as GLB, VRM 1.0, VRM animation, USDZ and BVH
 - Exported clips carry the lids along with the gaze and through a blink
 - Hairstyles take `mirror: true`, and `createIdleLife` takes `habit` for a favourite leg
-- Knit scarves and neckerchiefs lie over a full chest and climb a short neck. On existing figures knit scarves move by up to 50 mm and neckerchiefs by up to 12 mm
+- Knit scarves and neckerchiefs lie over a full chest and climb a short neck
 - Skin no longer shadows itself in rings under shadow-casting lights
 - [Skin](docs/skin.md) folds with the expression, blushes and pales, and has pores, oil, down, freckles and moles through `recipe.skin`
 - `skinHex` draws the nearest colour that measured faces have, and `human.skinHex` tells which. Light behind an ear shines red through it

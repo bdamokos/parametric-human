@@ -24,7 +24,7 @@ The same code runs in a browser. It needs only Three.js.
 | OpenUSD (`.usdz`) | `writeUSDZ` | Figure, expressions, all clips. One of them plays | Film and visualization pipelines, AR viewers |
 | BVH (`.bvh`) | `writeBVH` | One clip on a plain skeleton | Motion tools and retargeting |
 
-All of them start from the same rig, so they agree on joints, surfaces and timing. For a still image in a renderer, or for your own file format, use [`describeFigure`](studio.md) instead.
+All of them start from the same rig, so they agree on joints, surfaces and timing. For a still image in a renderer, or for your own file format, use [`describeFigure`](offline.md#export-a-figure) instead.
 
 What the files leave out:
 

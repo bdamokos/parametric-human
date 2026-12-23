@@ -5,7 +5,7 @@ import { Quaternion, Vector3 } from 'three';
 import { planFacialExpression, sampleFacialExpression } from '../solvers/facial-expression.mjs';
 import { checkClips } from './clips.mjs';
 import { writeGLB } from './glb.mjs';
-import { tPose, worldPose } from './walk.mjs';
+import { tPose, worldPose } from './rig.mjs';
 
 const fingers = { index: 'Index', middle: 'Middle', ring: 'Ring', pinky: 'Little' };
 const limbs = { clavicle: 'Shoulder', upperarm: 'UpperArm', lowerarm: 'LowerArm', hand: 'Hand', thigh: 'UpperLeg', calf: 'LowerLeg', foot: 'Foot', ball: 'Toes', eye: 'Eye',
