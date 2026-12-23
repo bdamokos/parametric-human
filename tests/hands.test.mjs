@@ -10,7 +10,7 @@ import { gripTarget, planHandTransition, planHandshape, solveFingerGrasp, solveG
 import { FINGERS, anglesOf, handModel, namedAngles } from '../src/shared/hand-model.mjs';
 import { HANDSHAPES, LETTERS, preparedHandshape } from '../src/shared/hand-library.mjs';
 import { handAnatomy } from '../src/solvers/grip-hand.mjs';
-import { handSkin, overlap } from '../src/solvers/hand-contact.mjs';
+import { handSkin, overlap } from '../src/shared/hand-contact.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const near = (a, b, tolerance, message) => assert.ok(Math.abs(a - b) <= tolerance, `${message}: ${a} against ${b}`);

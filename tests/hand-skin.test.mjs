@@ -10,7 +10,7 @@ import { createPhone } from 'parametric-human/props/phones';
 import { createPhoneInteraction, evaluateSitToStandPose, planHandTransition, planSitToStand, solveFingerGrasp, solveHandshape } from 'parametric-human/solvers';
 import { nailOptions } from '../src/hands/nails.mjs';
 import { handSurface, nailBeds } from '../src/hands/landmarks.mjs';
-import { handSkin, patch, patchPoint } from '../src/solvers/hand-contact.mjs';
+import { handSkin, patch, patchPoint } from '../src/shared/hand-contact.mjs';
 import { digitDepth } from './support/digits.mjs';
 
 const skinOf = human => human.lod[0].find(mesh => mesh.material.name === 'Human_skin');

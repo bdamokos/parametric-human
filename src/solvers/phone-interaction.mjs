@@ -34,9 +34,9 @@ function pads(figure) {
     let j = 0;
     for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, j)) j = k;
     const name = mesh.skeleton.bones[skinIndex.getComponent(i, j)].name;
-    const root = /^(?:hand|index_01(?:_half|_pad)?)_([lr])$/.exec(name);
-    if (!root && !/^(thumb|index|middle|ring|pinky)_03_/.test(name)) continue;
-    const key = root ? 'root_' + root[1] : name;
+    const root = /^(?:hand|index_01(?:_half|_pad)?)_([lr])$/.exec(name), rest = /^pinky_02(?:_half|_pad)?_([lr])$/.exec(name);
+    if (!root && !rest && !/^(thumb|index|middle|ring|pinky)_03_/.test(name)) continue;
+    const key = root ? 'root_' + root[1] : rest ? 'rest_' + rest[1] : name;
     if (!byBone.has(key)) byBone.set(key, []);
     byBone.get(key).push(i);
   }
@@ -56,10 +56,11 @@ function pads(figure) {
     if (!Number.isFinite(distance)) throw RangeError('Missing distal skin for ' + name);
     return best;
   }
-  // Every point of the skin round the root of an index finger.
-  support.root = (suffix, visit) => {
+  // Every point of the skin round the `root` of an index finger, or of the
+  // middle link of a little finger, on which a phone can `rest`.
+  support.each = (part, suffix, visit) => {
     const p = V();
-    for (const i of byBone.get('root' + suffix) ?? []) visit(mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld));
+    for (const i of byBone.get(part + suffix) ?? []) visit(mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld));
   };
   skinCache.set(mesh, support);
   return support;
@@ -334,7 +335,7 @@ function cameraGrip(ctx, side, goal) {
     grip = holdCamera(ctx, side, goal, clear);
     const { centre, axis, half, phone, support } = ctx, out = axis(signOf(side), 0, 0), up = axis(0, 1, 0), near = axis(0, 0, 1);
     let sunk = 0;
-    support.root('_' + side[0], p => {
+    support.each('root', '_' + side[0], p => {
       p.sub(centre);
       if (Math.abs(p.dot(up)) < phone.width / 2 && Math.abs(p.dot(near)) < phone.depth / 2 + 0.0004) sunk = Math.max(sunk, half - p.dot(out));
     });
@@ -409,7 +410,7 @@ function holdCamera(ctx, side, goal, clear) {
       wrap.push(axis(-s, spread, 0.05), axis(-s, spread + 0.13, 0.34), axis(-s, spread + 0.18, 0.41));
     }
   }
-  let pad;
+  let pad, sunk = 0;
   for (let i = 0; i < 5; i++) {
     const directions = [
       ...opposition(thumb, ip, filming ? axis(s, -0.18, 1) : axis(s, -1, 0.3), ta, tb),
@@ -429,7 +430,11 @@ function holdCamera(ctx, side, goal, clear) {
       // Correct the bearing and height together so the last joint follows
       // the corner without folding the nail back toward the palm.
       const pinky = support('pinky_03' + suffix, down);
-      const adjust = clamp((pinky.sub(centre).dot(down) - phone.width / 2 - 0.0006) / 0.05, -0.3, 0.3);
+      support.each('rest', suffix, p => {
+        p.sub(centre);
+        if (Math.abs(p.dot(axis(0, 0, 1))) < phone.depth / 2 + 0.0004) sunk = Math.max(sunk, phone.width / 2 + 0.0001 - p.dot(down));
+      });
+      const adjust = clamp((pinky.sub(centre).dot(down) - phone.width / 2 - 0.0006 - sunk) / 0.05, -0.3, 0.3);
       const yaw = clamp(
         (-0.0095 -
           joint('pinky_03')

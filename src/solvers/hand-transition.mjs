@@ -4,7 +4,7 @@
 // whole way is planned before it is used, so any moment can be asked for, in
 // any order.
 import { handModel, namedAngles } from '../shared/hand-model.mjs';
-import { buried, handSkin, overlap, relax } from './hand-contact.mjs';
+import { buried, handSkin, overlap, relax } from '../shared/hand-contact.mjs';
 import { planHandshape, readHandshape } from './handshapes.mjs';
 
 const DEG = Math.PI / 180, { max, min } = Math;
