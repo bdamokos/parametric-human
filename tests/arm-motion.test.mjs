@@ -292,6 +292,39 @@ test('arms rise from beside a chair without a jump, planned in one go or in slic
   assert.equal(await prepareArmMotion(skeleton, targets, { to: 1, pose, signal: AbortSignal.abort() }), null);
 });
 
+// Both hands come, go from place to place and leave while the arms cross. Each
+// stop is a position, a palm and a finger direction.
+const errands = [
+  // The elbows shot past each other in the middle.
+  { late: [.143, .015], left: [[[.301, 1.343, .213], [-1, 0, 0], [0, .2, 1]], [[.098, 1.132, .363], [-1, 0, 0], [0, .2, 1]], [[-.076, 1.558, .442], [0, -1, 0], [0, 0, 1]]],
+    right: [[[-.185, .991, .29], [0, -1, 0], [0, 0, 1]], [[-.141, 1.574, .44], [0, -1, 0], [0, 0, 1]], [[.078, 1.252, .436], [1, 0, 0], [0, .2, 1]]] },
+  // The left hand waited behind the right arm under the chin and whipped down.
+  { late: [.004, .175], left: [[[.211, 1.023, .421], [0, 0, -1], [-1, .2, 0]], [[-.02, 1.289, .311], [-1, 0, 0], [0, .2, 1]], [[-.096, 1.585, .239], [0, 0, -1], [-1, .2, 0]]],
+    right: [[[-.167, 1.305, .391], [1, 0, 0], [0, .2, 1]], [[-.139, 1.133, .36], [0, -1, 0], [0, 0, 1]], [[-.15, 1.489, .451], [0, -1, 0], [0, 0, 1]]] },
+];
+function hurries(human, { late, ...stops }) {
+  const target = (list, late, t) => {
+    const u = Math.min(1.9999, Math.max(0, (t - .6 - late) / .9)), i = Math.floor(u), [position, palmNormal, fingerDir] = list[i].map((from, k) => v(...from).lerp(v(...list[i + 1][k]), ease(u - i)));
+    return { position, palmNormal: palmNormal.normalize(), fingerDir: fingerDir.normalize(), weight: ease((t - late) / .8) * (1 - ease((t - late - 2.2) / .8)) };
+  };
+  const pose = () => human.setPose({ surfaceY: 0 }), plan = planArmMotion(human.skeleton, t => ({ left: target(stops.left, late[0], t), right: target(stops.right, late[1], t) }), { to: 3.4, pose });
+  let before = null, most = 0;
+  for (let i = 0; i <= 204; i++) {
+    pose();
+    plan.solve(i / 60);
+    const now = ['l', 'r'].map(s => at(human.bones['middle_03_' + s]));
+    if (before) most = Math.max(most, ...now.map((p, k) => 60 * p.distanceTo(before[k])));
+    before = now;
+  }
+  assert.ok(most < 3, 'a hand goes at ' + most + ' m/s');
+}
+
+test('a hand that waited for the other arm does not whip', t => {
+  const human = assembleHuman(syntheticHuman());
+  t.after(() => human.dispose());
+  hurries(human, errands[0]);
+});
+
 test('nonsense is refused', t => {
   const human = assembleHuman(syntheticHuman());
   t.after(() => human.dispose());
@@ -310,6 +343,7 @@ for (const file of files) test(file + ' reaches the face and across without jump
   const female = file.startsWith('female');
   reaches(human, { live: female, ways: female ? [['chin', 'fade'], ['cross', 'turned']] : [['cheek', 'fade'], ['cross', 'fade'], ['chin', 'held']] });
   if (female) crosses(human, [['shoulder', .1, 0]], { live: true });
+  hurries(human, errands[1]);
 });
 
 // The male base has the shorter way from sleeve to face.
