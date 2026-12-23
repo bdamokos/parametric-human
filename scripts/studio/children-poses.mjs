@@ -42,10 +42,31 @@ export function lookTo(figure, target, share = .8) {
   }
 }
 
-// Stand with the weight on one leg, as people do while they wait.
-export function wait(figure, { seed = 1, t = 9, habit = 0, ...pose }) {
-  const idle = createIdleLife({ seed, legs: measureLegs(figure.skeleton), habit, restlessness: 3 });
-  figure.setPose(idle.sample(t, { pose: { surfaceY: 0, ...pose } }).pose);
+// The controls of legs that carry the weight on one side. `shift` is how far
+// the hips lie over that leg, `foot` how far out and ahead the other foot
+// stands, in metres, and `turn` how far it points outwards.
+function restOn(legs, { on, shift = .035, foot = [.03, .08], turn = 14, drop = 4 }) {
+  const lead = on === 'left' ? 1 : -1, joints = { pelvis: { side: -lead * drop } }, tilt = drop * Math.PI / 180, long = legs.thigh + legs.shank;
+  const top = Math.sqrt((.998 * long) ** 2 - shift ** 2);
+  for (const [s, sign] of [['l', 1], ['r', -1]]) {
+    const free = sign !== lead, half = Math.abs(legs.hips[s][0]), out = free ? foot[0] : 0, ahead = free ? foot[1] : 0;
+    // From the hip to its ankle, outwards, down and forward.
+    const x = sign * -lead * shift + out, y = top - (free ? 2 * half * Math.sin(tilt) : 0), z = ahead, span = Math.min(Math.hypot(x, y, z), .9995 * long);
+    const bend = Math.acos((span ** 2 - legs.thigh ** 2 - legs.shank ** 2) / (2 * legs.thigh * legs.shank));
+    const swing = Math.atan2(z, Math.hypot(x, y)) + Math.atan2(legs.shank * Math.sin(bend), legs.thigh + legs.shank * Math.cos(bend)), degrees = 180 / Math.PI;
+    const open = Math.atan2(x, y) * degrees;
+    joints['hip_' + s] = { abduct: open, raise: swing * degrees, twist: free ? turn : 5 };
+    joints['knee_' + s] = { flex: bend * degrees };
+    joints['ankle_' + s] = { flex: (swing - bend) * degrees, invert: open };
+  }
+  return joints;
+}
+
+// Stand and wait. `stance` puts the weight on one leg, or leaves it to the idle motion.
+export function wait(figure, { seed = 1, t = 9, stance, joints, ...pose }) {
+  const legs = measureLegs(figure.skeleton), idle = createIdleLife({ seed, legs, habit: figure.recipe.asymmetry?.stance ?? 0, restlessness: 3 });
+  if (stance) joints = { spine: { side: (stance.on === 'left' ? 1 : -1) * .7 * (stance.drop ?? 4) }, ...restOn(legs, stance), ...joints };
+  figure.setPose(idle.sample(t, { pose: { surfaceY: 0, joints, ...pose } }).pose);
   createHelperDriver(figure)();
 }
 

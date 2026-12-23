@@ -26,7 +26,7 @@ const waiting = list => figures => {
     const eyes = figures.map(eyesOf);
     figures.forEach((figure, i) => {
       const { at: [x, z = 0, yaw = 0], look, share = .85, shapes = {}, ...pose } = list[i], target = typeof look === 'number' ? eyes[look] : look;
-      wait(figure, { seed: 5 + 11 * i, t: 8 + 3 * i, habit: figure.recipe.asymmetry?.stance ?? 0, root: { x, z, yaw }, ...pose, ...pass && target && { gaze: { target, headShare: share } } });
+      wait(figure, { seed: 5 + 11 * i, t: 8 + 3 * i, root: { x, z, yaw }, ...pose, ...pass && target && { gaze: { target, headShare: share } } });
       for (const [side, shape] of Object.entries(shapes)) shapeHand(figure, side, shape);
       figure.root.updateMatrixWorld(true);
     });
@@ -34,7 +34,7 @@ const waiting = list => figures => {
 };
 const arm = (s, raise, flex, abduct = 0) => ({ ['shoulder_' + s]: { raise, abduct }, ['elbow_' + s]: { flex } });
 // Hands behind the back, one holding the other.
-const behind = { shoulder_l: { raise: -24, abduct: 7, twist: 40 }, elbow_l: { flex: 44 }, shoulder_r: { raise: -26, abduct: 7, twist: 44 }, elbow_r: { flex: 52 } };
+const behind = { shoulder_l: { raise: -39, abduct: 5, twist: -60 }, elbow_l: { flex: 40 }, shoulder_r: { raise: -34, abduct: 4, twist: -58 }, elbow_r: { flex: 34 } };
 const smiling = { expr_smile_duchenne: .55, expr_lip_part: .2 }, amused = { expr_smile_social_r: .6, expr_brow_raise: .4 };
 const thinking = { expr_lip_press: .3, expr_inner_brow_raise: .15 }, asking = { expr_brow_furrow: .2, expr_lip_part: .35, expr_brow_raise: .2 };
 
@@ -45,29 +45,29 @@ const lineup = base => ({ people: ['sweatshirt', 'hoodie', 'dress', 'jacket'].ma
   skinHex: ['#cf9d7e', '#6f4733', '#dba888', '#b07c58'][i], irisHex: ['#5f6a55', '#2c2019', '#5d7f95', '#3a2a1e'][i], hair: [{ id: 'textured_crop', color: '#6b4a32' }, { id: 'afro', color: '#1f1613' },
     { id: 'bob', color: '#b98b55' }, { id: 'side_part', color: '#241a16' }][i] })),
 centre: [0, .7, 0], height: 1.6, width: 2000, pixels: 1200, prepare: waiting([
-  { at: [-.95, 0, .25], look: 1, morphs: smiling, shapes: { right: 'fist' }, armOffset: { right: arm('r', 10, 26) } },
-  { at: [-.31, .05, -.35], look: 0, morphs: amused, armOffset: { left: arm('l', -8, 4), right: arm('r', 5, 12) } },
+  { at: [-.95, 0, .25], look: 1, stance: { on: 'right', foot: [.04, .10], turn: 20 }, morphs: smiling, armOffset: { right: arm('r', 10, 26) } },
+  { at: [-.31, .05, -.35], look: 0, stance: { on: 'left', foot: [.05, .03], turn: 24, shift: .045, drop: 6 }, morphs: amused, armOffset: { left: arm('l', -8, 4), right: arm('r', 5, 12) } },
   { at: [.33, -.05, .1], look: new Vector3(-.4, 1.0, 3), morphs: thinking, joints: behind },
-  { at: [.96, .04, -.3], look: 2, morphs: asking, shapes: { left: 'fist' }, armOffset: { left: arm('l', 6, 16) } },
+  { at: [.96, .04, -.3], look: 2, stance: { on: 'left', foot: [-.01, .13], turn: 8 }, morphs: asking, armOffset: { left: arm('l', 6, 16) } },
 ]) });
 
 export const scenes = {
   'outfits-7': lineup('7'),
   'outfits-10': lineup('10'),
   'beside-adult': { people: [child(1), adult, child(2)], centre: [0, .86, 0], height: 1.95, width: 1300, pixels: 1300, prepare: waiting([
-    { at: [-.58, .1, .2], look: 1, morphs: smiling, armOffset: { left: arm('l', 8, 20) } },
-    { at: [0], look: 0, morphs: { expr_smile_duchenne: .35 }, armOffset: { right: arm('r', 8, 14) } },
+    { at: [-.58, .1, .2], look: 1, stance: { on: 'right', foot: [.05, .06], turn: 22 }, morphs: smiling, armOffset: { left: arm('l', 8, 20) } },
+    { at: [0], look: 0, stance: { on: 'left', foot: [.05, .08], turn: 18, shift: .05 }, morphs: { expr_smile_duchenne: .35 }, armOffset: { right: arm('r', 8, 14) } },
     { at: [.62, .05, -.2], look: new Vector3(1.2, 1.2, 4), morphs: amused, joints: behind },
   ]) },
   'face-7': portrait(child(1)),
   'face-10': portrait(child(2)),
   'face-adult': portrait(adult),
   ages: { people: [...looks, adult], centre: [0, .88, 0], height: 2, width: 2000, pixels: 1300, prepare: waiting([
-    { at: [-1.14, .04, .2], look: 1, morphs: smiling, shapes: { left: 'fist' }, armOffset: { left: arm('l', 14, 38), right: arm('r', -4, 6) } },
-    { at: [-.62, 0, -.3], look: 0, morphs: asking, armOffset: { right: arm('r', 12, 30) } },
+    { at: [-1.14, .04, .2], look: 1, stance: { on: 'left', foot: [-.02, .07], turn: -12, shift: .02, drop: 2 }, morphs: smiling, armOffset: { left: arm('l', 14, 38), right: arm('r', -4, 6) } },
+    { at: [-.62, 0, -.3], look: 0, stance: { on: 'right', foot: [.05, .06], turn: 22 }, morphs: asking, armOffset: { right: arm('r', 12, 30) } },
     { at: [-.06, .02, .1], look: new Vector3(.3, 1.3, 3), morphs: amused, joints: behind },
-    { at: [.54, -.03, .25], look: 4, morphs: thinking, shapes: { right: 'fist' }, armOffset: { left: arm('l', -6, 4), right: arm('r', 4, 18) } },
-    { at: [1.18, 0, -.3], look: 3, morphs: { expr_smile_duchenne: .4, jaw_open: .08 }, armOffset: { left: arm('l', 10, 32) } },
+    { at: [.54, -.03, .25], look: 4, stance: { on: 'left', foot: [.04, .12], turn: 16, shift: .05, drop: 6 }, morphs: thinking, armOffset: { left: arm('l', -6, 4), right: arm('r', 4, 18) } },
+    { at: [1.18, 0, -.3], look: 3, stance: { on: 'right', foot: [.05, .08], turn: 18, shift: .05 }, morphs: { expr_smile_duchenne: .4, jaw_open: .08 }, armOffset: { left: arm('l', 10, 32) } },
   ]) },
 };
 const moments = [
@@ -84,12 +84,18 @@ const part = (geometry, hex, at, roughness = .6, metalness = 0) => {
   return mesh;
 };
 
+// One foot a step ahead of the other, with the weight on it.
+const reaching = (on, ahead) => ({ joints: on === 'left' ? { hip_l: { raise: 9 }, knee_l: { flex: 5 }, ankle_l: { flex: -4 }, hip_r: { raise: -12 }, knee_r: { flex: 12 }, ankle_r: { flex: 26 } } : {},
+  armOffset: { left: on === 'left' ? arm('l', -14, 18, 10) : arm('l', 6 + 100 * ahead, 34) } });
+
 // A lift panel with its lowest button at 0.90 m and its highest at 1.20 m.
 scenes.button = { people: [child(1), child(2)], az: 128, centre: [0, .78, .1], height: 1.75, width: 1500, pixels: 1200,
   prepare([seven, ten], props) {
     const face = .42;
     props.push(part(new BoxGeometry(1.9, 1.7, .04), '#c9c4ba', [0, .85, face + .034], .8));
-    for (const [x, figure, height] of [[-.42, seven, 1.2], [.42, ten, 1.1]]) {
+    // The boy stretches for the top button on his way, the girl turns to him while she presses hers.
+    const ways = [{ morphs: { expr_lip_part: .3, expr_brow_raise: .3 }, ...reaching('left', .12) }, { morphs: smiling, ...reaching('right', .04) }];
+    for (const [x, figure, height, way] of [[-.42, seven, 1.2, ways[0]], [.42, ten, 1.1, ways[1]]]) {
       props.push(part(new BoxGeometry(.11, .46, .012), '#8d9296', [x, 1.05, face + .010], .35, .9));
       for (const y of [.9, 1.0, 1.1, 1.2]) {
         const button = part(new CylinderGeometry(.017, .017, .012, 40), y === height ? '#e8a13a' : '#e9e7e1', [x, y, face], .4);
@@ -97,9 +103,12 @@ scenes.button = { people: [child(1), child(2)], az: 128, centre: [0, .78, .1], h
         props.push(button);
       }
       const target = new Vector3(x, height, face - .006);
-      const result = pressButton(figure, { target, normal: new Vector3(0, 0, -1), side: 'right', pose: { root: { x: x + .12 } } });
+      const result = pressButton(figure, { target, normal: new Vector3(0, 0, -1), side: 'right', lean: figure === seven, pose: { ...way, root: { x: x + (figure === seven ? .12 : .16), yaw: figure === seven ? 0 : .25 } } });
       console.log('  button at', height, result.reached, result.gap.toFixed(4));
     }
+    lookTo(ten, eyesOf(seven), .75);
+    shapeHand(seven, 'left', 'open');
+    for (const figure of [seven, ten]) createHelperDriver(figure)();
   } };
 
 // Four friends on a bench of 45 cm, too high for the feet of two of them.
