@@ -69,7 +69,7 @@ export function planWrap(skeleton, side, radius, thinner) {
 // be applied, blended or stored. It depends on the shape and the figure alone.
 // More `tries` start from neighbouring thumbs and keep the best meeting.
 export function planHandshape(skeleton, side, shape, { tries = 1 } = {}) {
-  const { angles = {}, contacts: wanted = [], lead } = readHandshape(shape), model = handModel(skeleton, side), skin = handSkin(skeleton, side);
+  const { angles = {}, contacts: wanted = [], lead, press } = readHandshape(shape), model = handModel(skeleton, side), skin = handSkin(skeleton, side);
   const wish = anglesOf(model, angles, neutral(model));
   if (!skin) return { model, values: wish, contacts: [], overlap: null };
   const stored = preparedHandshape(model, shape);
@@ -84,11 +84,11 @@ export function planHandshape(skeleton, side, shape, { tries = 1 } = {}) {
       const a = model.find['thumb.' + name];
       from[a.index] = Math.max(a.low, Math.min(a.high, wish[a.index] + by * DEG));
     }
-    const { values, goals } = close(skin, from, wanted, lead);
+    const { values, goals } = close(skin, from, wanted, lead, press);
     roomFor(model, values, wanted);
     const plan = { model, values, ...report(skin, values, goals) };
     // Millimetres off the place, tens of degrees off the asked angles.
-    let miss = 200 * Math.max(0, plan.overlap.digits - .00045) * 1e3 + 200 * Math.max(0, plan.overlap.palm - .0012) * 1e3;
+    let miss = 200 * Math.max(0, plan.overlap.digits - (press?.digits ?? 0) - .00045) * 1e3 + 200 * Math.max(0, plan.overlap.palm - (press?.palm ?? 0) - .0012) * 1e3;
     plan.contacts.forEach(({ distance, gap, facing }, i) => {
       const { slide = 1, face = 1, weight = 1 } = wanted[i];
       miss += Math.max(weight, .5) * (6 * Math.max(0, Math.abs(gap - (wanted[i].gap ?? 0)) * 1e3 - .3) + slide * (distance - (wanted[i].gap ?? 0)) * 1e3 + face * facing / 20);
@@ -115,7 +115,7 @@ function report(skin, values, goals) {
   return { contacts, overlap: overlap(skin) };
 }
 
-function close(skin, wish, wanted, lead) {
+function close(skin, wish, wanted, lead, press) {
   const { model } = skin, { angles } = model, goals = wanted.map(goal => ({ ...goal }));
   const first = lead ?? DIGITS, open = Float64Array.from(wish), start = Float64Array.from(wish);
   // Begin with every digit clear of the others: fingers half open, thumb out.
@@ -150,6 +150,11 @@ function close(skin, wish, wanted, lead) {
   if (goals.length) for (const [height, loose] of [[.022, 1.2], [.010, 1.5], [.002, 1.8]])
     relax(skin, values, wish, goals.map(goal => ({ ...goal, gap: Math.max(height, goal.gap ?? 0) })), { steps: 30, loose });
   relax(skin, values, wish, goals, { steps: 40, loose: goals.length ? 1.8 : 1 });
+  // A clenched hand squeezes its flesh.
+  if (press) {
+    const tight = anglesOf(model, press.angles ?? {}, wish);
+    for (const soft of [.5, 1]) relax(skin, values, tight, goals, { steps: 40, loose: goals.length ? 1.8 : 1, press: { digits: soft * press.digits, palm: soft * press.palm } });
+  }
   return { values, goals };
 }
 

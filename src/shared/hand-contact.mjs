@@ -235,9 +235,8 @@ function store(target, matrix) {
 }
 const identity = new Matrix4(), knuckle = new Vector3(), dorsal = new Vector3();
 export function poseSkin(skin, values) {
-  const { model, matrices, inverse, posed, rest, slot, weight, count } = skin, n = model.hinges.length;
+  const { model, matrices, inverse } = skin, n = model.hinges.length;
   model.solve(values);
-  skin.pose++;
   store(matrices[0], identity);
   model.hinges.forEach((h, i) => {
     store(matrices[1 + i], work.compose(h.p, h.q, one).multiply(inverse[i]));
@@ -254,6 +253,13 @@ export function poseSkin(skin, values) {
     if (h.name.endsWith('_01')) knuckle.addScaledVector(dorsal.set(0, 0, -1).applyQuaternion(half), knuckleRise(r, local));
     store(matrices[1 + n + i], work.compose(knuckle, half, one).multiply(inverse[i]));
   });
+  return placeSkin(skin);
+}
+
+// Carry the skin along with its joints.
+export function placeSkin(skin) {
+  const { matrices, posed, rest, slot, weight, count } = skin;
+  skin.pose++;
   for (let i = 0; i < count; i++) {
     const x = rest[3 * i], y = rest[3 * i + 1], z = rest[3 * i + 2];
     let a = 0, b = 0, c = 0;
@@ -385,7 +391,7 @@ function cornerAngle(P, face, k) {
 
 // Every sample of one surface that lies closer than `reach` to the other, with
 // the signed gap (negative inside), the normal and the triangle it belongs to.
-function probe(skin, samples, surface, reach, visit) {
+export function probe(skin, samples, surface, reach, visit) {
   const P = skin.posed, { rings, fans, faces, region, kin, count } = skin;
   const { chunks, whole, last } = surface, own = region[surface.list[0]], boxes = bounds(skin, surface);
   // The nearest corner is at most .58 of an edge from the nearest point.
@@ -720,7 +726,7 @@ const give = { spread: 6, mcp: 13, pip: 13, dip: 13, cup: 7, abduct: 14, flex: 1
 // everywhere else. Starts from `values`, so the way in decides who is on top.
 // Flesh gives a little: how far two digits, or a digit and the palm, may sink in.
 const allowed = { digits: .00045, palm: .0012, object: .0005 }, target = { digits: -.0002, palm: -.0008, object: -.0003 };
-export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, palm = true, stiff, stride = .03, reach = .005, object } = {}) {
+export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, palm = true, stiff, stride = .03, reach = .005, object, press: { digits = 0, palm: flesh = 0 } = {} } = {}) {
   const { model, region, faces, members, link } = skin, { angles, hinges } = model, n = angles.length;
   const chains = skin.chains ??= hinges.map((_, i) => {
     const chain = [];
@@ -743,7 +749,7 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
     if (object) onObject(skin, object.distance, ({ gap }) => { deep = Math.max(deep, -gap); });
     return deep;
   };
-  const past = at => Math.max(buried(skin) - .0002, at.digits - allowed.digits, palm ? at.palm - allowed.palm : 0, sunk() - allowed.object);
+  const past = at => Math.max(buried(skin) - .0002, at.digits - digits - allowed.digits, palm ? at.palm - flesh - allowed.palm : 0, sunk() - allowed.object);
   let largest = 0, depth = past(start);
   for (let step = 0; step < steps; step++) {
     A.fill(0);
@@ -868,7 +874,7 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
         line[j] = J[3 * j] * nx + J[3 * j + 1] * ny + J[3 * j + 2] * nz;
         if (from) travelled += line[j] * from[j];
       }
-      near.push({ line, need: Math.min((region[i] === PALM || faces[face].some(f => region[f] === PALM) ? target.palm : target.digits) - gap, .004) + travelled });
+      near.push({ line, need: Math.min((region[i] === PALM || faces[face].some(f => region[f] === PALM) ? target.palm - flesh : target.digits - digits) - gap, .004) + travelled });
     }, { palm });
     crossCores(skin, .01, (i, a, j, b, normal, gap) => {
       const line = new Float64Array(n);
