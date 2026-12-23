@@ -98,6 +98,20 @@ def shrink(ctx, factor):
 FACE_DROP = .062   # from the eye to the corner of the mouth of the adult bases
 CALM_LIDS = .09    # share of a blink in the open eye
 LIP_RED = .55, .9  # of an adult's, at 2 and at 13 years
+# A small round face needs less of an adult's smile, or its cheeks bulge beside
+# the mouth. Shares at 2, 13 and 18 years.
+SMILE = .4, .75, 1
+
+
+def soften(age):
+    """Fit the amounts of the smile to a face of this age."""
+    share = float(np.interp(age, (2, 13, 18), SMILE))
+    for name in ('LEAN', 'THIN', 'FLAT'):
+        setattr(lips, name, tuple(share*v for v in getattr(lips, name)))
+    for name in ('ROUND', 'APPLE', 'DENT', 'DIMPLE', 'TAUT'):
+        setattr(smile, name, share*getattr(smile, name))
+    skin.LIPS = float(np.interp(age, (2, 13), LIP_RED))
+    smile.CALM = .45
 
 
 def scaled(value, factor):
@@ -117,6 +131,7 @@ def build(age, out, *, assets, quality, outfits):
     work = 1/source.shrink
     family = 'child_'+age
     face.register(family, float(age), source.shrink)
+    soften(float(age))
     ctx = SimpleNamespace(source=source, family=family, variant='standard', identity={}, signed=[], brow='eyebrow010')
     joints = {name: {**j, 'head': j['head']*work, 'tail': j['tail']*work} for name, j in body.items()}
     source.place(joints['head']['head'], heights['chin']*work, {s: joints['hand_'+s]['head'] for s in 'lr'})
@@ -129,13 +144,12 @@ def build(age, out, *, assets, quality, outfits):
     # The folds of a smile and a frown are measured on an adult's longer face.
     drop = ctx.eyes['l'][0][2]-ctx.rest[ctx.lips.ring][np.argmax(ctx.rest[ctx.lips.ring, 0]), 2]
     frown.MM = smile.MM = .001*drop/FACE_DROP
-    smile.CALM = .45
     print('face scale', round(drop/FACE_DROP, 3))
     frown.draw(source, ctx.rest, ctx.eyes, ctx.expression)
     smile.lift(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression)
+    face.spread(source, ctx.rest, ctx.lips, ctx.expression, smile.SHARE, float(np.interp(float(age), (2, 7, 16), (1, .8, 0))))
     ctx.rest = lids.rest(smile.calm(ctx.rest, ctx.expression), ctx.expression, CALM_LIDS)
     print('lining moved back', round(lips.clear(ctx), 2), 'mm')
-    skin.LIPS = float(np.interp(float(age), (2, 13), LIP_RED))
     hands.joints(source, ctx.rest, joints)
     skeleton.helpers(joints)
     for side in 'lr':
