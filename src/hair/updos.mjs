@@ -508,16 +508,26 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
     return ties.reduce((y, tie) => Math.min(y, tie.y - .05 + .85 * abs(MathUtils.euclideanModulo(angle - Math.atan2(tie.x, tie.z) + PI, tau) - PI)), high + lerp(.23, .1, smoothstep(-cos(angle), .3, .5)));
   };
   // The parting between two ties wanders a little on its way to the nape. The
-  // layer dips under the skin there, so that the parting shows the scalp.
+  // layer sinks towards it and is cut open there, so that it shows the scalp.
   const drift = meander(seed + 101), partLine = turn => parting + drift(MathUtils.clamp((turn - .53) / 2.97, 0, 1));
   const parted = turn => {
     const x = partLine(turn), flat = Math.sqrt(1 - x * x);
     return v(x, flat * sin(turn), flat * cos(turn));
   };
   const beside = d => ties.length > 1 ? abs(d.x - partLine(MathUtils.euclideanModulo(Math.atan2(d.y, d.z) + 1, tau) - 1)) : 1;
-  const rows = low ? 13 : 26, ring = low ? 48 : 96, under = d => lie(d, lerp(low ? 3.4 : -spare - 1.5, 3.4 + nape(d), smoothstep(beside(d), .03, .08 + .03 * nape(d))));
+  const rows = low ? 13 : 26, ring = low ? 48 : 96, bare = [], from = hair.positions.length / 3;
+  const under = d => {
+    const off = beside(d);
+    bare.push(!low && off < .04);
+    return lie(d, lerp(low ? 3.4 : 1.5, 3.4 + nape(d), smoothstep(off, .03, .08 + .03 * nape(d))));
+  };
   hair.row(1, () => under(v(0, 1, 0)), true);
-  for (let k = 1; k <= rows; k++) hair.row(ring, angle => under(aim(tau - angle, cos(k / rows * Math.acos(Math.min(.95, shy(tau - angle)))))));
+  for (let k = 1; k <= rows; k++) hair.row(ring, angle => under(aim(tau - angle, cos(k / rows * Math.acos(Math.min(.95, shy(tau - angle)))))), false, () => .77 + .5 * smoothstep(k / rows, .7, 1));
+  const open = hair.triangles.splice(0);
+  for (let i = 0; i < open.length; i += 3) {
+    const face = open.slice(i, i + 3);
+    if (!face.some(k => bare[k - from])) hair.triangles.push(...face);
+  }
 
   // The comb at the hairline, each card towards the tie on its own side.
   // Dense cards root well inside the edge, thinner ones at it and wisps
@@ -625,8 +635,8 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
   }
   // Fine short hairs start on the skin outside the hairline and run in over
   // its edge, so the hairline dissolves instead of ending in a cut line.
-  for (let i = 0; i < 260; i++) {
-    const angle = tau * (i + random()) / 260, root = aim(angle, hairlineHeight(angle)), tie = tieOf(root);
+  for (let i = 0; i < 200; i++) {
+    const angle = tau * (i + random()) / 200, root = aim(angle, hairlineHeight(angle)), tie = tieOf(root);
     // Stay off the ears, and stand a little off the nape.
     const side = abs(Math.atan2(root.x, root.z)), ear = smoothstep(side, 1.05, 1.22) * (1 - smoothstep(side, 1.9, 2.05));
     if (side < .95 && random() < .6) continue;

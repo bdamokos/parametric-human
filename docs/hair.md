@@ -61,7 +61,7 @@ Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switche
 | `long_straight` | Long and sleek | `straight` | 34,800 | 171,400 | 15,900 | 39,600 | 16,600 |
 | `long_waves` | Long loose waves | `wavy` | 43,800 | 234,800 | 21,300 | 54,700 | 22,600 |
 | `long_layers` | Long layers, side part | `straight` | 30,200 | 171,100 | 15,800 | 39,600 | 16,600 |
-| `half_up` | Half up, half down | `straight` | 33,100 | 185,500 | 15,800 | 41,400 | 17,200 |
+| `half_up` | Half up, half down | `straight` | 34,400 | 192,300 | 15,800 | 41,400 | 17,200 |
 | `long_fringe` | Long with a soft fringe | `straight` | 34,300 | 170,900 | 16,300 | 41,600 | 17,300 |
 
 ### Curls, coils and locs
@@ -79,14 +79,14 @@ Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switche
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `ponytail` | High ponytail | `tail` | 28,600 | 138,100 | 7,000 | 30,500 | 13,100 |
-| `braid` | Low braid | `braid` | 30,700 | 101,000 | 6,300 | 27,800 | 11,100 |
-| `bun` | High bun | – | 29,700 | 132,900 | 7,100 | 31,100 | 13,300 |
-| `low_ponytail` | Low ponytail | `tail` | 28,700 | 137,200 | 7,000 | 30,500 | 13,100 |
-| `chignon` | Chignon | – | 28,900 | 132,300 | 7,100 | 31,100 | 13,300 |
-| `pigtails` | Pigtails | `tail` | 32,200 | 178,500 | 9,400 | 35,500 | 15,200 |
-| `twin_braids` | Twin braids | `braid` | 39,000 | 152,000 | 11,200 | 35,800 | 13,300 |
-| `side_braid` | Side braid | `braid` | 30,300 | 101,000 | 6,400 | 27,800 | 11,100 |
+| `ponytail` | High ponytail | `tail` | 29,600 | 143,500 | 7,000 | 30,500 | 13,100 |
+| `braid` | Low braid | `braid` | 31,800 | 106,400 | 6,300 | 27,800 | 11,100 |
+| `bun` | High bun | – | 31,100 | 138,500 | 7,100 | 31,100 | 13,300 |
+| `low_ponytail` | Low ponytail | `tail` | 29,700 | 142,500 | 7,000 | 30,500 | 13,100 |
+| `chignon` | Chignon | – | 30,200 | 137,700 | 7,100 | 31,100 | 13,300 |
+| `pigtails` | Pigtails | `tail` | 32,700 | 183,500 | 9,400 | 35,500 | 15,200 |
+| `twin_braids` | Twin braids | `braid` | 39,400 | 156,800 | 11,200 | 35,800 | 13,300 |
+| `side_braid` | Side braid | `braid` | 31,300 | 106,300 | 6,400 | 27,800 | 11,100 |
 
 The last five columns are triangle counts on the female base, rounded to the nearest hundred. They include the backing, not the [follicle layer](#follicles), and precede alpha testing. Both card presets share the same LOD1 topology.
 
