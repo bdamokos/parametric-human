@@ -147,6 +147,16 @@ function checkPoses(name, base) {
       last = left;
     }
   });
+  test(name + ' rests its arms on a hoodie instead of holding them away', () => {
+    const [bare, dressed] = [[], ['hoodie', 'trousers']].map(wardrobe => {
+      const h = assembleHuman(base, { wardrobe });
+      h.setPose({});
+      const out = ['l', 'r'].map(s => Math.abs(at(h.bones['hand_' + s]).x));
+      h.dispose();
+      return out;
+    });
+    dressed.forEach((x, i) => assert.ok(x - bare[i] < .03, 'the hand hangs ' + (1000 * (x - bare[i])).toFixed(0) + ' mm further out'));
+  });
   test(name + ' walks and stands up the same after any pose', t => {
     const h = assembleHuman(base, { wardrobe: ['peacoat', 'jeans'], level: 'crowd' });
     t.after(() => h.dispose());
