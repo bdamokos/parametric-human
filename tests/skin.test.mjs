@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { Color, ShaderLib } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { rigFigure } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
 import { sampleBloodFlow, stepBloodFlow } from 'parametric-human/solvers/blood-flow';
-import { bloodFlow, skinTraits } from '../src/skin.mjs';
+import { bloodFlow, personOf, skinTraits } from '../src/skin.mjs';
 import { chartAt, onHead } from '../src/skin/chart.mjs';
+import { readTexture } from '../src/shared/read.mjs';
 import { skinShader } from '../src/skin/shader.mjs';
 import { living, pigments, shift } from '../src/skin/tone.mjs';
 
@@ -21,9 +23,13 @@ test('skin traits and blood reject what they cannot draw', () => {
 });
 
 test('freckles and moles belong to the person, unless a seed says otherwise', () => {
-  const one = skinTraits({}, ['female', '#c79071', {}]).seed;
-  assert.equal(skinTraits({ oil: 1 }, ['female', '#c79071', {}]).seed, one);
-  assert.notEqual(skinTraits({}, ['female', '#c79071', { face_soft: .1 }]).seed, one);
+  const recipe = { family: 'adult', variant: 'female', skinHex: '#e8b99c', morphs: { curvy: .2, height_delta: -.1 }, face: { nose_width: .5, eye_size: .1 } };
+  const seed = change => skinTraits({}, personOf({ ...recipe, ...change })).seed, one = seed();
+  assert.equal(skinTraits({ oil: 1 }, personOf(recipe)).seed, one);
+  // The same person written another way, older, heavier or trained.
+  for (const same of [{ skinHex: '#E8B99C' }, { morphs: { height_delta: -.1, muscle: 0, curvy: .2, shoulder_width: 0 } }, { face: { eye_size: .1, nose_width: .5, jaw_width: 0 } },
+    { morphs: { ...recipe.morphs, adult_age: .31, weight: .4, muscle: .3, body_fat_soft: .2 } }, { build: 'soft', age: 'older_adult' }]) assert.equal(seed(same), one, JSON.stringify(same));
+  for (const other of [{ skinHex: '#e8b99d' }, { variant: 'male' }, { face: { nose_width: .4 } }, { morphs: { curvy: .3 } }, { asymmetry: { seed: 4 } }]) assert.notEqual(seed(other), one, JSON.stringify(other));
   assert.equal(skinTraits({ seed: 7 }, 'anyone').seed, 7);
 });
 
@@ -148,6 +154,44 @@ if (folder) test('living skin on a real base', async t => {
     assert.deepEqual(a, again);
     const apart = a.reduce((sum, x, i) => sum + Math.abs(x - b[i]), 0) / a.length;
     assert.ok(apart > .015 && apart < .12, 'patches differ by ' + apart);
+  });
+
+  await t.test('a file for other programs has the tone of every region in its colour map', () => {
+    const h = make({ level: 'live', skinHex: '#5c3a2a' }), body = bodyOf(h), { material, geometry: { attributes: { color, uv } } } = body, { materials, parts, textures } = rigFigure(h, { expressions: false });
+    const part = parts.find(({ material: id }) => materials[id].name === 'Human_skin'), { base_color: colour } = materials[part.material].surface, { data, width } = textures[colour.texture];
+    assert.ok(!part.color && !materials[part.material].vertex_color);
+    const plain = readTexture(material.map), linear = v => (v / 255 <= .04045 ? v / 3294.6 : ((v / 255 + .055) / 1.055) ** 2.4), ratios = [];
+    const red = (pixels, side, size, i) => linear(pixels[size * (Math.floor(uv.getY(i) * side) * side + Math.floor(uv.getX(i) * side))]);
+    for (let i = 0; i < color.count; i += 7) ratios.push(red(data, width, 4, i) / (red(plain.data, plain.width, plain.channels.length, i) * material.color.r * color.getX(i)));
+    ratios.sort((a, b) => a - b);
+    // Marks and uneven pigment move single points.
+    assert.ok(Math.abs(ratios[ratios.length >> 1] - 1) < .03, 'colour is off by ' + ratios[ratios.length >> 1]);
+    assert.ok(ratios[Math.floor(.1 * ratios.length)] > .85 && ratios[Math.floor(.9 * ratios.length)] < 1.15);
+    h.dispose();
+  });
+
+  await t.test('people leave no textures behind', () => {
+    const alive = new Set(), uniformsOf = ({ material }) => {
+      const shader = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
+      material.onBeforeCompile(shader);
+      return Object.values(shader.uniforms).map(({ value }) => value).filter(value => value?.isTexture);
+    };
+    const draw = h => uniformsOf(bodyOf(h)).forEach(texture => {
+      alive.add(texture);
+      texture.addEventListener('dispose', () => alive.delete(texture));
+    });
+    const visit = face => {
+      const h = make({ level: 'live', face });
+      draw(h);
+      return h;
+    };
+    const twins = [visit(), visit()], count = alive.size;
+    twins[0].dispose();
+    assert.equal(alive.size, count, 'the twin still needs its texture');
+    twins[1].dispose();
+    assert.equal(alive.size, count - 1);
+    for (const nose_width of [-.4, .2, .8]) visit({ nose_width }).dispose();
+    assert.equal(alive.size, count - 1);
   });
 
   await t.test('blood moves the uniforms of one figure and rests by default', () => {

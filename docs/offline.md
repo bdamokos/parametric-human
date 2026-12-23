@@ -109,6 +109,16 @@ writeFigure('figures/wave', function* () {
 
 `--frame 20` and `load_figure(folder, frame=20)` open any frame without reading the others.
 
+## Show what your shader paints
+
+A file can hold colours and pictures, but not your shader. When a plugin paints in `onBeforeCompile`, tell what other programs should show instead. `film: false` and the [exchange formats](exports.md) use it.
+
+```js
+mesh.userData.plain = () => ({ material, uv, index });
+```
+
+Return only what differs from the mesh: a standard material with the picture in `map`, two texture coordinates per vertex, or the triangles to keep. Return `null` to leave the mesh out. The eyes use this for the iris.
+
 ## Add detail that WebGL can’t draw
 
 Attach it to the mesh it belongs to, in a plugin or in your own code. The exporter knows nothing about the mesh and copies what you give it.
