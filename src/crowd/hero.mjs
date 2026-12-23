@@ -1,14 +1,19 @@
 // The full figure that takes over from a member of a crowd. It gets ready out of
 // sight, one step of cloth and hair per picture, and fades in when it moves as
-// its double does.
+// its double does. Once its clip has gone round, the cloth of that round is
+// shown again for as long as the figure keeps going the same way.
 import { Group, Matrix4, Quaternion, Vector3 } from 'three';
 import { sendAhead } from './ahead.mjs';
 import { createFlow } from './flow.mjs';
+import { createTapes } from './tape.mjs';
 
 const up = new Vector3(0, 1, 0), whole = new Vector3(1, 1, 1);
 // Seconds of the fade when the member is close already, and how far from the
 // size at which it starts the figure begins to get ready.
 const fadeIn = .25, early = .75, fastest = 12;
+// Cloth hangs otherwise when the figure's speed in m/s or its heading runs this
+// far ahead of what they were on average lately.
+const sudden = .3, lately = .3;
 
 // `moments(seconds)` lists what the member plays: { clip, at, share }, the
 // newest first. `stage` is what the crowd was last drawn with, if it was.
@@ -90,19 +95,85 @@ export function createHero(root, member, human, { clips, read, things, height, b
       thing.updateMatrixWorld(true);
     }
   }
-  let sent = false;
-  // Cloth and hair move where the figure moves: across the scene.
-  const flow = settles ? createFlow(human, put) : null, ahead = sendAhead([human.root, ...things], known);
-  flow?.prepare();
+  // How far the speed and the heading are ahead of what they were lately.
+  const speed = new Vector3(), usual = new Vector3();
+  let ahead = 0, facing = NaN;
+  function steady(dt, anew) {
+    if (anew) {
+      facing = NaN;
+      ahead = 0;
+      speed.copy(usual);
+    } else if (dt > 0) {
+      spot.subVectors(member.position, was).divideScalar(dt);
+      if (Number.isNaN(facing)) {
+        speed.copy(spot);
+        usual.copy(spot);
+      } else {
+        const turned = member.heading - facing;
+        ahead = (ahead + Math.atan2(Math.sin(turned), Math.cos(turned))) * Math.exp(-dt / lately);
+      }
+      speed.lerp(spot, -Math.expm1(-dt / .1));
+      usual.lerp(spot, -Math.expm1(-dt / lately));
+      facing = member.heading;
+    }
+    return speed.distanceTo(usual) < sudden && Math.abs(ahead) < sudden;
+  }
 
-  return {
+  // Cloth and hair move where the figure moves: across the scene.
+  const wardrobe = settles ? createTapes(human.lod[0].filter(mesh => mesh.isMesh)) : null, tapes = {}, flow = settles ? createFlow(human, put) : null, sender = sendAhead([human.root, ...things], known);
+  flow?.prepare();
+  let sent = false;
+  // How much of the cloth comes from tapes, and for how long it has been
+  // solved while nothing changed.
+  let taped = 0, since = 0;
+  function dress(seconds, dt, calm, { wait, turn }) {
+    if (wait) {
+      flow.reach(seconds, settles, rate);
+      ran = settles;
+      taped = since = 0;
+      return;
+    }
+    const list = moments(seconds).map(({ clip, at, share }) => {
+      const { duration, frames, loop } = member.person.clips[clip];
+      return { clip, tape: tapes[clip] ??= wardrobe.tape(frames), at: at / duration, share, loop };
+    }), full = list.filter(({ tape }) => tape.full);
+    const have = full.reduce((sum, { share }) => sum + share, 0), want = calm ? have : 0;
+    taped = Math.min(have, cover ? taped + Math.max(-dt / fadeIn, Math.min(dt / fadeIn, want - taped)) : want);
+    // Cloth that hangs still needs no more than its clip asks for.
+    const solve = taped < 1 - 1e-6, idle = since >= settles && seconds - hero.solved < 1 / (clips[list[0].clip].steps ?? 60) - 1e-3;
+    hero.waits = solve && !idle;
+    if (!solve) {
+      flow.step(seconds, false);
+      ran = settles;
+      since = 0;
+    } else if (turn && !idle) {
+      const begin = performance.now(), swung = flow.step(seconds), took = performance.now() - begin;
+      hero.cost = hero.cost ? hero.cost + .2 * (took - hero.cost) : took;
+      hero.solved = seconds;
+      ran = swung || cover ? ran + swung : 0;
+      since = calm && swung && list.length === 1 && !taped ? since + swung : 0;
+      if (since >= settles && list[0].loop) list[0].tape.record(list[0].at);
+    } else {
+      if (cover) flow.step(seconds, false);
+      return;
+    }
+    if (taped) wardrobe.play(full.map(({ tape, at, share }) => ({ tape, at, share: taped * share / have })));
+  }
+
+  const hero = {
     human, seat,
+    // For the crowd: whether the cloth has to be solved, how many milliseconds
+    // that takes, when it was last done, and whether the GPU has everything.
+    waits: false, cost: 0, solved: -Infinity,
+    get sent() { return sent; },
+    get shown() { return cover > 0; },
     // Bring the figure to a moment and return how much of it is seen. `wait`
-    // gets it ready at once, however long that takes.
-    follow(seconds, { pixels, inView, wait, stage }) {
+    // gets it ready at once, however long that takes. Otherwise it only solves
+    // its cloth in its `turn`, and only sends to the GPU when it may.
+    follow(seconds, { pixels, inView, wait, stage, turn = true, send = true }) {
       const target = Math.max(0, Math.min(1, (pixels / height - 1 + band / 2) / band)), near = pixels > early * height * (1 - band / 2);
       const able = read || moments(seconds).every(({ clip }) => clips[clip]);
-      seat.visible = false;
+      seat.visible = hero.waits = false;
       if (!near || !able) ran = cover = 0;
       if (!near || !able || !inView || wait && !target) return 0;
       const gap = seconds - last, dt = gap >= 0 && gap < 1 ? gap : 0;
@@ -110,21 +181,16 @@ export function createHero(root, member, human, { clips, read, things, height, b
       if (read) member.pose = read();
       else if (flow) {
         // Somebody set down elsewhere doesn't sweep there.
-        if (was.distanceTo(member.position) > fastest * dt + .1 || wait && ran < settles) flow.restart();
+        const anew = was.distanceTo(member.position) > fastest * dt + .1, calm = steady(dt, anew);
+        if (anew || wait && ran < settles) flow.restart();
         start = flow.follows(seconds) ? end : NaN;
         end = seconds;
-        if (wait) {
-          flow.reach(seconds, settles, rate);
-          ran = settles;
-        } else {
-          flow.step(seconds);
-          ran += dt;
-        }
+        dress(seconds, dt, calm, { wait, turn });
         was.copy(member.position);
       } else put(seconds);
       if (wait || !stage && ran >= settles) sent = true;
-      if (sent) ahead.finish();
-      else sent = !!stage && ahead.next(stage);
+      if (sent) sender.finish();
+      else sent = !!stage && send && sender.next(stage);
       if (!sent) {
         cast(seat.visible = !!stage);
         return 0;
@@ -135,7 +201,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
       return cover;
     },
     release() {
-      ahead.finish();
+      sender.finish();
       flow?.dispose();
       for (const clip of Object.values(clips)) clip.dispose?.();
       cast(true);
@@ -145,4 +211,5 @@ export function createHero(root, member, human, { clips, read, things, height, b
       if (read) member.pose = null;
     },
   };
+  return hero;
 }

@@ -349,6 +349,28 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     });
   }
 
+  // Solving cloth takes longer than anything else. So only a few full figures
+  // do it in one picture, whoever has waited longest first. Nobody new starts
+  // while the others would come round too seldom to swing well.
+  const solving = 8, seldom = .12;
+  function turns(seconds, dt) {
+    const due = [], turn = new Set();
+    let left = solving, load = 0;
+    for (const { hero } of members) if (hero?.waits && (hero.shown || seconds - hero.solved < seldom)) {
+      due.push(hero);
+      load += hero.cost;
+    }
+    for (const { hero } of members) if (hero?.waits && !due.includes(hero) && (!due.length || (load + (hero.cost || solving)) / solving * dt <= seldom)) {
+      due.push(hero);
+      load += hero.cost || solving;
+    }
+    for (const hero of due.sort((a, b) => a.solved - b.solved)) if (!turn.size || hero.cost <= left) {
+      turn.add(hero);
+      left -= hero.cost;
+    }
+    return turn;
+  }
+
   const stats = { members: 0, triangles: 0, shown: [], bytes: batches.reduce((sum, b) => sum + b.bytes, data.byteLength + (shade ? shade.bytes : 0)) };
   // Set everybody up for a camera and a time in seconds. `height` is the
   // height of the picture in pixels. With `wait` nothing is left for a later
@@ -357,6 +379,8 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     if (!(height > 0)) throw new TypeError('Expected { height }, the height of the picture in pixels');
     if (!Number.isFinite(seconds)) throw new TypeError('Expected a time in seconds');
     tick++;
+    const turn = turns(seconds, Math.abs(seconds - clock) || 0);
+    let send = true;
     clock = seconds;
     root.updateWorldMatrix(true, false);
     camera.updateMatrixWorld();
@@ -397,7 +421,8 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
       for (const mesh of meshes) mesh.setVisibleAt(id, false);
       member.level = l - t;
       // A full figure is solid behind the light one, which fades to reveal it.
-      const taken = member.hero?.follow(seconds, { pixels, inView: member.inView, wait, stage }) ?? 0;
+      const { hero } = member, taken = hero?.follow(seconds, { pixels, inView: member.inView, wait, stage, send, turn: turn.has(hero) }) ?? 0;
+      if (hero && !hero.sent) send = false;
       if (taken) wanted.splice(0, 2, ...taken < 1 ? [[0, 1 - taken, 1]] : []);
       member.level -= taken;
       if (!member.visible || taken === 1) continue;

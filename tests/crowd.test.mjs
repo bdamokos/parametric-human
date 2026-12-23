@@ -14,6 +14,7 @@ import { createRays } from '../src/crowd/rays.mjs';
 import { shell } from '../src/crowd/shell.mjs';
 import { simplify } from '../src/crowd/simplify.mjs';
 import { gather } from '../src/crowd/soup.mjs';
+import { createTapes } from '../src/crowd/tape.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const small = [{ triangles: 1200, texels: 256, reach: .03, samples: 1 }, { triangles: 300, texels: 64, reach: .06, samples: 1 }];
@@ -338,6 +339,34 @@ test('a figure gets ready behind its double, one step a picture, and keeps movin
   human.dispose();
 });
 
+test('a tape shows between its samples what the solver wrote, late starters included', () => {
+  const mesh = new Mesh(new PlaneGeometry(1, 1)), other = new Mesh(new PlaneGeometry(1, 1)), { position } = mesh.geometry.attributes, rest = position.array.slice(), tapes = createTapes([mesh, other]), tape = tapes.tape(8);
+  const solve = at => {
+    position.array.set(rest);
+    position.array[0] += Math.sin(2 * Math.PI * at);
+    if (at > .5) position.array[10] -= Math.sin(2 * Math.PI * at);
+    position.needsUpdate = true;
+  };
+  for (let i = 0; !tape.full; i++) {
+    assert.ok(i < 30);
+    solve(i * .13 % 1);
+    tape.record(i * .13 % 1);
+  }
+  for (const at of [.02, .3, .77, .99]) {
+    solve(at);
+    const want = position.array.slice(), near = (share, to) => position.array.every((v, i) => Math.abs(v - to(want[i], i)) < .1 * share + 1e-6);
+    position.array.fill(9);
+    for (let i = 0; i < rest.length; i++) if (i > 2 && (i < 9 || i > 11)) position.array[i] = rest[i];
+    tapes.play([{ tape, at, share: 1 }]);
+    assert.ok(near(1, v => v), `at ${at}`);
+    // Half of it, over cloth that is solved.
+    position.array.set(rest);
+    tapes.play([{ tape, at, share: .5 }]);
+    assert.ok(near(.5, (v, i) => (v + rest[i]) / 2));
+  }
+  assert.equal(other.geometry.attributes.position.version, 0, 'what stays still is not sent again');
+});
+
 test('figures that share a geometry get ready without taking it from each other', () => {
   const renderer = { getRenderTarget: () => null, setRenderTarget() {}, compile: () => [], initTexture() {}, properties: { get: () => ({}) } }, drawn = [];
   const shared = new PlaneGeometry(1, 1, 4, 4), stage = { renderer, scene: null, camera: null, target: null }, [a, b] = [1, 2].map(() => new Mesh(shared, new MeshStandardMaterial()));
@@ -491,6 +520,23 @@ for (const file of folder ? await readdir(folder) : []) {
     assert.ok(Math.abs(person.height - top) < .01, `${person.height} m against ${top} m`);
     const crowd = createCrowd([person]);
     assert.ok(crowd.stats.bytes < 1.5e6);
+    // Cloth is solved until the clip has gone round once more, and then shown
+    // again, as long as nothing jolts it.
+    const member = crowd.add(person, { position: [0, 0, -2.5], clip: 'walk' }), skirt = human.lod[0].find(mesh => mesh.material.name === 'Garment_bottom').geometry.attributes.position;
+    crowd.promote(member, human, { clips: { walk: walkClip } });
+    const show = (from, to, wait) => { for (let f = from; f < to; f++) crowd.update(camera, f / 60, { height: 1080, wait }); return skirt.array.slice(); };
+    show(0, 60);
+    assert.ok(member.hero.waits);
+    const [before, taped] = [show(60, 199), show(199, 200)], { solved } = member.hero;
+    assert.ok(!member.hero.waits && solved < 3, `solved until ${solved} s`);
+    const far = (a, b) => a.reduce((most, v, i) => Math.max(most, Math.abs(v - b[i])), 0), exact = show(199, 200, true);
+    assert.ok(far(taped, exact) < .02 && far(before, taped) > .001, `${far(taped, exact)} m from the solved cloth, ${far(before, taped)} m in one picture`);
+    show(200, 260);
+    for (let f = 260; f < 275; f++) {
+      member.heading += .1;
+      show(f, f + 1);
+    }
+    assert.ok(member.hero.waits, 'a turn swings the skirt');
     crowd.dispose();
     human.dispose();
   });
