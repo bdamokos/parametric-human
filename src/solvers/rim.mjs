@@ -37,6 +37,12 @@ export function sipPath(motion, parts, weight, ease) {
   const duration = 2 * lift + drink;
   const tilt = DEG * finite(motion.tiltDeg ?? 53, 'tiltDeg');
   if (tilt <= 0 || tilt >= Math.PI / 2) throw RangeError('Expected a tilt between 0 and 90 degrees');
+  // For an open cylinder, bring the liquid to the low lip as the glass
+  // arrives. Holding it upright until then can exhaust wrist deviation.
+  const wall = rim.thickness ?? 0;
+  const arrival = rim.liquid
+    ? Math.min(tilt, Math.atan2((1 - fill) * (rim.height - wall), rim.radius - wall))
+    : .44 * tilt;
   const edge = new Vector3().fromArray(rim.center ?? [0, 0, 0]);
   edge.y += rim.height / 2;
   edge.z -= rim.radius;
@@ -47,7 +53,7 @@ export function sipPath(motion, parts, weight, ease) {
       const u = clamp((t - lift) / drink, 0, 1);
       const tip = ease(u / .42) * ease((1 - u) / .32);
       const ready = ease(t / (lift * .82)) * ease((duration - t) / (lift * .82));
-      const pitch = -tilt * (.44 * approach + .56 * tip);
+      const pitch = -arrival * approach - (tilt - arrival) * tip;
       const rotation = new Quaternion().setFromAxisAngle(X, pitch);
       return {
         approach, ready, tip, rotation, edge,

@@ -253,21 +253,16 @@ export function planManipulation(human, object, options = {}) {
     frame = aim(seconds);
     const { origin, move, p, entry, walking, t, hands, targets } = frame;
     const arms = motion.solve(t);
-    // The arm planner may trade wrist rotation for a gentler elbow path.
-    // A few degrees at the wrist are millimetres at the fingertips. Keep
-    // its chosen elbow as the pole when seating a loaded hand precisely.
-    for (const [side, target] of Object.entries(targets)) {
-      const { elbow, positionError, orientationError } = arms[side];
-      if (target.contact === 1 && positionError + .16 * orientationError > .0005)
-        arms[side] = solveHandChain(human.skeleton, side, { ...target, elbowPole: elbow }, { spine: false });
-    }
-    // Once clear of the threads, the lid travels with the actual hand.
-    // As the torso straightens the wrist may no longer be able to hold
-    // the requested pose. Rotate about the wrist to preserve the pinch.
-    if (keepLid && t >= end) {
+    // Keep the planned elbow path even at a wrist limit. In free space
+    // the vessel or loose lid follows the actual grip. At the table its
+    // position belongs to the surface again.
+    const carry = sip ? held ? 1 : ease(Math.min(t - work, end - t) / .1)
+      : keepLid && t >= end ? 1 : 0;
+    if (carry) {
       const actual = arms[hand], target = targets[hand];
       const delta = actual.quaternion.clone().multiply(target.quaternion.clone().invert());
-      p.sub(target.position).applyQuaternion(delta).add(actual.position);
+      if (carry < 1) delta.slerp(identity, 1 - carry);
+      p.sub(target.position).applyQuaternion(delta).add(target.position.clone().lerp(actual.position, carry));
       move.rotation.premultiply(delta);
     }
     return { pose: entry, hands, arms, walking, eaten: move.eaten, meal: move.meal && { ...move.meal, table: start.toArray() },

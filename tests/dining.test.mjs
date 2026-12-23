@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { checkGripTransitions } from './support/arm-speed.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { Quaternion, Vector3 } from 'three';
@@ -90,6 +91,7 @@ if (folder) for (const { name, family, hand, mode } of cases) {
     // A mug described handle first still stands on its base.
     if (name === 'mug') object.parts.reverse();
     const plan = planDining(human, object, { hand, mode });
+    checkGripTransitions(plan);
     const prop = createObjectProp(object);
     t.after(() => prop.dispose());
     const sample = time => {
