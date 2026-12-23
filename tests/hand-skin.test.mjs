@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { PerspectiveCamera, ShaderLib, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createPhone } from 'parametric-human/props/phones';
@@ -121,7 +121,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     });
     assert.equal(strays, 0);
     const shader = figure => {
-      const made = { uniforms: {}, vertexShader: '#include <begin_vertex>', fragmentShader: '#include <map_fragment>#include <normal_fragment_maps>' };
+      const made = { ...ShaderLib.physical, uniforms: {} };
       skinOf(figure).material.onBeforeCompile(made);
       return made.uniforms.handRelief.value;
     };
@@ -149,7 +149,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
   test(file + ' draws the folds that every solver leaves and seats the hands with room between the fingers', async t => {
     const human = assembleHuman(await loadHuman(join(folder, file)));
     t.after(() => human.dispose());
-    const { material } = skinOf(human), made = { uniforms: {}, vertexShader: '', fragmentShader: '' }, camera = new PerspectiveCamera();
+    const { material } = skinOf(human), made = { ...ShaderLib.physical, uniforms: {} }, camera = new PerspectiveCamera();
     material.onBeforeCompile(made);
     const drawn = () => {
       material.onBeforeRender(null, null, camera);

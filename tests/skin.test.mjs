@@ -206,7 +206,8 @@ if (folder) test('living skin on a real base', async t => {
 
   await t.test('a path tracer gets the folds of the pose, the blood of the moment and down that lies on the skin', () => {
     const h = make({ level: 'preview' }), body = bodyOf(h), { film } = body.userData;
-    const depth = () => film.displacement.map.image.data.reduce((least, v) => Math.min(least, v), 0);
+    const folds = () => [film.displacement].flat().find(({ map }) => map.name === 'Skin_folds').map;
+    const depth = () => folds().image.data.reduce((least, v) => Math.min(least, v), 0);
     h.setPose({});
     const rest = depth();
     h.setPose({ morphs: { expr_smile_duchenne: 1 } });
