@@ -38,7 +38,7 @@ function wordsToTiming(values, pauses) {
   function finish() {
     if (!open.length) return;
     const phrase = phrases.length, start = open[0].start, end = open.at(-1).end;
-    const stresses = open.filter(word => word.stress > 0);
+    const stresses = open.filter(word => word.stress > 0 || word.accent !== undefined && word.stress !== 0);
     // Without stress markup, prefer the final substantial word to short
     // function words. This also works for text without spaces inside words.
     const chosen = stresses.length ? stresses
@@ -80,23 +80,29 @@ function prosodyToTiming(values) {
     const phrase = phrases.length;
     const step = frames[to + 1]?.t - frames[to].t || frames[to].t - (frames[to - 1]?.t ?? frames[to].t - .02);
     phrases.push({ start: frames[from].t, end: frames[to].t + Math.min(.035, step) });
-    let best, first = accents.length;
+    let best, first = accents.length, windowStart = -Infinity;
+    const scores = [];
     for (let i = from; i <= to; i++) {
       const f = frames[i], past = Math.max(from, lastAt(frames, f.t - .18, 't'));
       const before = frames[past];
       const lift = f.pitch === null || before.pitch === null ? 0 : Math.min(.32, Math.max(0, f.pitch - before.pitch) * .076);
       const strength = Math.min(1, .77 * f.loudness + lift);
-      if (!best || strength > best.strength) best = { t: f.t, strength, phrase };
-      const previous = frames[i - 1]?.loudness ?? 0, next = frames[i + 1]?.loudness ?? 0;
-      if (strength < .26 || f.loudness < previous || f.loudness <= next) continue;
-      const accent = { t: f.t, strength, phrase };
-      if (accents.length === first || f.t - accents.at(-1).t >= .21) accents.push(accent);
-      else if (strength > accents.at(-1).strength) accents[accents.length - 1] = accent;
+      scores.push({ t: f.t, strength, phrase });
+    }
+    for (let i = 0; i < scores.length; i++) {
+      const accent = scores[i], { t, strength } = accent;
+      if (!best || strength >= best.strength) best = accent;
+      const previous = scores[i - 1]?.strength ?? strength, next = scores[i + 1]?.strength ?? strength;
+      if (strength < .26 || strength < previous || strength <= next) continue;
+      if (t - windowStart >= .21) {
+        accents.push(accent);
+        windowStart = t;
+      } else if (strength > accents.at(-1).strength) accents[accents.length - 1] = accent;
     }
     if (accents.length === first) accents.push(best);
     // A phrase ending creates a listener opportunity even if its loudest
     // syllable was earlier in the phrase.
-    accents.at(-1).nuclear = true;
+    accents.at(-1).nuclear = frames[to].t - accents.at(-1).t < .25;
   }
   for (let i = 0; i < frames.length; i++) {
     if (frames[i].loudness < .08) continue;

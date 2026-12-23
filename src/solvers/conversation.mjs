@@ -111,7 +111,7 @@ function gesturesFor(person, turn, seed) {
     const random = randomOf(seed, person.id, cue.t, cue.automatic ? 'accent' : cue.kind);
     const { automatic, t, strength } = cue;
     if (automatic && (!person.rate || !person.size || t < next ||
-        turn.cues.some(intent => Math.abs(intent.t - t) < .68))) continue;
+        turn.cues.some(intent => intent.t >= t - .68 && intent.t <= t + .26))) continue;
     if (automatic && strength < .4 && random() > .36) continue;
 
     const type = automatic ? { ...cue, kind: person.size > 0 && cue.nuclear && random() < .22 ? 'present' : 'beat',
@@ -128,13 +128,24 @@ function gesturesFor(person, turn, seed) {
 
     if (last && last.to > gesture.from) {
       if (automatic) continue;
-      if (gesture.stroke - last.apex < .14) throw new RangeError('Give consecutive gesture cues more time');
+      const apex = last.echo?.apex ?? last.counts?.at(-1).at ?? last.apex;
+      if (gesture.stroke - apex < .14) throw new RangeError('Give consecutive gesture cues more time');
       // Release the previous cue before preparing the next. Both keep their
       // stroke times. The wrist crosses its rest pose once in this interval.
-      const join = last.apex + (gesture.stroke - last.apex) * .55;
-      last.release = Math.min(last.release, last.apex + (join - last.apex) * .3);
+      const join = apex + (gesture.stroke - apex) * .55;
+      last.release = Math.min(last.release, apex + (join - apex) * .3);
       last.to = join;
       gesture.from = Math.max(gesture.from, join);
+    }
+    if (automatic && gesture.kind === 'beat' && random() < .46) {
+      const accent = turn.accents.find(beat => beat.phrase === cue.phrase &&
+        beat.t >= t + .29 && beat.t < t + .65 && beat.strength >= .60);
+      if (accent && !turn.cues.some(intent => Math.abs(intent.t - accent.t) < .57)) {
+        const apex = accent.t - .015 - .017 * random(), stroke = apex - .10 - .03 * random();
+        gesture.echo = { from: gesture.apex + .065, stroke, apex, accent: accent.t };
+        gesture.to += apex - gesture.apex;
+        gesture.release += apex - gesture.apex;
+      }
     }
     person.gestures.push(gesture);
     last = gesture;
@@ -257,7 +268,10 @@ function sampleGesture(person, t) {
   const g = person.gestures[lastAt(person.gestures, t)];
   if (!g || t >= g.to) return null;
   const active = t < g.stroke ? rise(t, g.from, g.stroke) : 1 - rise(t, g.release, g.to);
-  const stroke = rise(t, g.stroke, g.apex);
+  let stroke = rise(t, g.stroke, g.apex);
+  if (g.echo && t >= g.echo.from) {
+    stroke -= .63 * (rise(t, g.echo.from, g.echo.stroke) - rise(t, g.echo.stroke, g.echo.apex));
+  }
   let count;
   if (g.counts) {
     const n = Math.max(0, lastAt(g.counts, t + .13, 'at'));

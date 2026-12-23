@@ -35,7 +35,7 @@ function shapeBetween(a, b, weightOf) {
   return Object.fromEntries(Object.keys(a).map(digit => {
     const weight = weightOf(digit);
     return [digit, Object.fromEntries(Object.keys(a[digit]).map(control =>
-      [control, lerp(a[digit][control], b[digit][control] ?? a[digit][control], weight)]))];
+      [control, lerp(a[digit][control], b[digit][control] ?? 0, weight)]))];
   }));
 }
 

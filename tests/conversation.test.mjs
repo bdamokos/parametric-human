@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { assembleHuman } from '../src/assemble.mjs';
+import { createChannelMixer } from '../src/solvers/channel-mixer.mjs';
+import { createIdleLife } from '../src/solvers/idle-life.mjs';
+import { planConversation, sampleConversation } from '../src/solvers/conversation.mjs';
+import { claimConversation, measureConversationRig } from '../src/solvers/conversation-rig.mjs';
+import { solveHandChain } from '../src/solvers/hand-ik.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const words = [
+  { word: 'Take', start: 0, end: .26 },
+  { word: 'that', start: .28, end: .54, accent: .43, stress: 1 },
+  { word: 'one.', start: .58, end: .86 },
+  { word: 'Then', start: 1.24, end: 1.58 },
+  { word: 'wait.', start: 1.62, end: 1.96, accent: 1.83, stress: .72 },
+];
+const participants = [
+  { id: 'a', eye: [-.54, 1.56, 0], hand: 'r', size: 1, occupied: ['r'] },
+  { id: 'b', eye: [.54, 1.59, 0], responsive: 1 },
+];
+const script = [{
+  speaker: 'a', at: 1, words, cues: [{ kind: 'point', t: .43, target: [-.89, 1.37, 1.6] }],
+  reactions: { b: 'disagree' },
+}, {
+  speaker: 'b', at: 4.3, words,
+}];
+
+test('a scene offset moves a speech plan and its gestures together, including preparation', () => {
+  const speech = { phrases: [{ start: .13, end: 1.03, final: true }], beats: [{ t: .61, strength: 1, phrase: 0 }] };
+  const make = at => planConversation({ participants, turns: [{ speaker: 'a', at, speech }] });
+  const a = make(0), b = make(4);
+  for (const [plan, offset] of [[a, 0], [b, 4]]) {
+    const { gestures: [gesture], breaths: [breath] } = plan.participants.a;
+    assert.ok(gesture.accent - gesture.apex > 0 && gesture.accent - gesture.apex < .045);
+    assert.ok(gesture.from < gesture.stroke && gesture.stroke < gesture.apex);
+    assert.ok(breath.from < offset + .13 && breath.peak < offset + .13);
+    assert.equal(sampleConversation(plan, 'a', offset + .12).speaking, false);
+    assert.equal(sampleConversation(plan, 'a', offset + .14).speaking, true);
+    assert.ok(Math.abs(gesture.accent - offset - .61) < 1e-12);
+  }
+});
+
+test('phoneme-free prosody finds accents and a pause, even across a change of voice register', () => {
+  function make(register) {
+    return planConversation({ participants, turns: [{
+      speaker: 'a', at: .5,
+      prosody: Array.from({ length: 111 }, (_, i) => {
+        const t = i / 50;
+        const peak = Math.max(0, 1 - Math.abs(t - .48) / .16, .82 - Math.abs(t - 1.56) / .18);
+        return { t, loudness: peak, pitch: peak > 0 ? register * (1 + .21 * peak) : null };
+      }),
+    }] });
+  }
+  const plan = make(115), high = make(230);
+  const { phrases, accents } = plan.turns[0];
+  assert.equal(phrases.length, 2);
+  assert.ok(phrases[1].from - phrases[0].to > .6);
+  assert.deepEqual(accents.map(a => a.t), [.98, 2.06]);
+  const offset = high.turns[0].accents.map(a => a.t);
+  assert.deepEqual(offset, accents.map(a => a.t));
+  assert.ok(plan.participants.a.gestures.length > 0);
+});
+
+test('a listener answers in a gap and the same frame can be reconstructed after a seek', () => {
+  const plan = planConversation({ participants, turns: script, seed: 33 });
+  const { gestures: [point], looks } = plan.participants.a;
+  const gaze = looks.find(look => look.target === point.target);
+  assert.equal(point.hand, 'l');
+  assert.ok(gaze.from < point.bodyFrom && point.bodyFrom < point.from && point.from < point.apex);
+  const reaction = plan.participants.b.responses.find(r => r.kind === 'disagree');
+  assert.ok(reaction.from > plan.turns[0].to && reaction.to < plan.turns[1].from);
+  assert.ok(Math.abs(sampleConversation(plan, 'b', reaction.from + .2).head.yaw) > 3);
+  assert.equal(sampleConversation(plan, 'b', reaction.from - .001).head.yaw, 0);
+  const restored = JSON.parse(JSON.stringify(plan));
+  for (const t of [4.8, 3.2, 1.43, 6, 2.55, .4]) {
+    const { gesture, ...frame } = sampleConversation(restored, 'a', t);
+    const original = sampleConversation(plan, 'a', t);
+    assert.deepEqual(frame, { speaking: original.speaking, head: original.head, brows: original.brows, breath: original.breath });
+    assert.equal(gesture?.extension, original.gesture?.extension);
+  }
+});
+
+test('conversation layers preserve the seated support, mouth and reserved hand over idle motion', t => {
+  const human = assembleHuman(syntheticHuman(), { level: 'live' });
+  t.after(() => human.dispose());
+  const pose = { seat: true, joints: { hip_l: { raise: 70 }, hip_r: { raise: 70 } }, morphs: { jaw_open: .38 } };
+  human.setPose(pose);
+  const rig = measureConversationRig(human);
+  const plan = planConversation({ participants, turns: script, seed: 33 });
+  const mixer = createChannelMixer({ layers: { prop: { priority: 3 } } }), idle = createIdleLife({ seed: 5 });
+  mixer.claim('prop', { channels: ['hand_r'], at: 0, until: 7, fadeIn: 0, fadeOut: 0 });
+  const held = { position: [-.18, 1.1, .31], grasp: 'cylinder' };
+  const layers = { ...claimConversation(mixer, plan, 'a', { rig }), prop: { hands: { hand_r: held } } };
+  const frame = t => idle.sample(t, { pose, mixer, layers }).pose;
+  const g = plan.participants.a.gestures[0], peak = frame(g.apex), almost = frame(g.from + .00001), after = frame(g.to + .001);
+  assert.equal(peak.seat, true);
+  assert.equal(peak.joints.hip_l.raise, 70);
+  assert.equal(peak.morphs.jaw_open, .38);
+  assert.deepEqual(peak.hands.hand_r, after.hands.hand_r);
+  assert.deepEqual(peak.hands.hand_r.position, held.position);
+  assert.equal(peak.hands.hand_l.weight, 1);
+  assert.ok(almost.hands.hand_l.weight < 1e-8);
+  assert.equal(after.hands.hand_l, undefined);
+  assert.deepEqual(frame(g.apex), peak);
+  human.setPose(peak);
+  const goal = peak.hands.hand_l, vec = x => new Vector3().fromArray(x);
+  const wrist = solveHandChain(human.skeleton, 'l', {
+    ...goal, position: vec(goal.position), palmNormal: vec(goal.palmNormal), fingerDir: vec(goal.fingerDir),
+  });
+  assert.ok(Number.isFinite(wrist.positionError));
+});
+
+test('finger counting changes the intended digit and blends the next count in on the beat', () => {
+  function frame(countFrom) {
+    const plan = planConversation({ participants: [{ ...participants[0], countFrom }], turns: [{
+      speaker: 'a', words, at: 1,
+      cues: [{ kind: 'count', count: 1, t: .43 }, { kind: 'count', count: 2, t: .78 }],
+    }] });
+    const trace = plan.participants.a.gestures[0], mixer = createChannelMixer();
+    const rig = { eye: participants[0].eye, arms: { l: { length: .55, shoulder: [-.4, 1.34, 0] } }, left: [1, 0, 0], forward: [0, 0, 1] };
+    const layers = claimConversation(mixer, plan, 'a', { rig });
+    return trace.counts.map(({ at }) => mixer.mix(at, {}, layers).hands.hand_l.grasp.angles);
+  }
+  const [one, two] = frame('thumb'), [other] = frame('index');
+  assert.ok(one.thumb.flex < 0 && one.index.mcp > 55);
+  assert.ok(two.index.mcp < 5 && two.middle.mcp > 55);
+  assert.ok(other.index.mcp < 5 && other.thumb.flex > 16);
+});
+
+test('a minute of phrased speech leaves visible rest between varied strokes', () => {
+  const starts = Array.from({ length: 28 }, (_, i) => i * 2.12 + (i % 3) * .17);
+  const words = starts.flatMap(t => [
+    { word: 'Maybe', start: t, end: t + .33, stress: .7 },
+    { word: 'another', start: t + .38, end: t + .77, stress: .65 },
+    { word: 'time.', start: t + .80, end: t + 1.28, stress: 1 },
+  ]);
+  const plan = planConversation({ seed: 33, participants: [{ id: 'a', rate: 17 }], turns: [{ speaker: 'a', words }] });
+  const { gestures } = plan.participants.a, active = gestures.reduce((sum, g) => sum + g.to - g.from, 0);
+  assert.ok(gestures.length >= 10 && gestures.length <= 27, 'keep manual strokes sparser than vocal accents');
+  assert.ok(active < 34, 'leave at least 26 seconds out of gesture in a minute');
+  assert.ok(new Set(gestures.map(g => Math.round((g.apex - g.from) * 100))).size >= 6);
+  assert.ok(gestures.every((g, i) => !i || g.from >= gestures[i - 1].to));
+});
