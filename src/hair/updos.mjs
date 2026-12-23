@@ -407,7 +407,7 @@ function loft(d, volume) {
 // cards of nearly one height cross at a slant along the hair. Flat ones would
 // come up through one another square across it.
 function card(cards, curve, rest, steps, lane, half, lift, drift, edge, roll = 0) {
-  const slack = Math.min(2, (curve.getLength() / steps / 12) ** 2);
+  const slack = Math.min(2, (curve.getLength() / steps / 12) ** 2), { colors, uv } = cards, start = colors.length;
   cards.ribbon(steps, lane, t => {
     const s = t ** 1.4, p = curve.getPointAt(s), way = curve.getTangentAt(s), side = way.clone().cross(rest(p, slack)).normalize(), w = half(t);
     const cut = edge ? MathUtils.clamp(edge.dot(way) / (edge.dot(side) || 1e-6), -2.5, 2.5) * (1 - smoothstep(t, 0, .35)) : 0;
@@ -431,6 +431,12 @@ function card(cards, curve, rest, steps, lane, half, lift, drift, edge, roll = 0
       return q;
     };
   });
+  // Combed hair lies in one smooth surface, and light reaches its roots. Cards
+  // that differ in tone, or start dark, would show in it as patches.
+  let mean = 0;
+  for (let c = start; c < colors.length; c++) mean += colors[c] / (colors.length - start);
+  for (let c = start; c < colors.length; c++) colors[c] = lerp(colors[c], mean, .6) * lerp(1, 1.35 / mean, .8);
+  for (let c = 2 * start / 3 + 1; c < uv.length; c += 2) uv[c] = lerp(.1, 1, uv[c]);
 }
 
 // The whole head combed into one tie, or into a tie behind each ear.
