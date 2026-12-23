@@ -109,8 +109,8 @@ const KINDS = {
   keloid: { size: 24, at: ['shoulder_l', 'breastbone', 'shoulder_r', 'upper_back', 'jaw_l'], make: ({ size, strength, seed, skin }) => ({
     reach: .8 * size,
     paint(x, y, out) {
-      const r = hypot(x * 1.5, y) / (.5 * size) + .3 * rough(x / (.4 * size), y / (.4 * size), seed), core = smooth(1.03, .8, r), dome = (1 - min(1, r) ** 2) ** .8;
-      put(out, core, { blood: .42, melanin: .06 + .16 * skin.melanin, gloss: .42, plain: 1, height: strength * min(4, .13 * size) * dome * (1 + .16 * noise(x / 5, y / 5, seed + 3)) });
+      const r = hypot(x * 1.5, y) / (.5 * size) + .3 * rough(x / (.4 * size), y / (.4 * size), seed), core = smooth(1.03, .8, r), dome = (1 - min(1, r) ** 2) ** 1.4;
+      put(out, core, { blood: .42, melanin: .06 + .16 * skin.melanin, gloss: .42, plain: 1, height: strength * min(3.5, .12 * size) * dome * (1 + .16 * noise(x / 5, y / 5, seed + 3)) });
     },
   }) },
   // Colours of a bruise by day: red, then blue and purple, then green and yellow (Langlois and Gresham 1991, Forensic Sci Int 50:227).
