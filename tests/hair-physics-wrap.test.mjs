@@ -12,6 +12,7 @@ import { syntheticHuman } from './support/synthetic.mjs';
 import { cover } from './support/cover.mjs';
 import { paced } from './support/pace.mjs';
 import { head, outfits } from './support/worn.mjs';
+import { spent } from './support/work.mjs';
 
 // The colliders of each outfit, beyond the body. The surface holds the rest.
 const expected = { jacket: [], blazer: [], hoodie: [], scarf: [], backpack: [], crossbody: [], headphones: ['band'], implant: ['coil', 'processor'] };
@@ -274,9 +275,9 @@ test('a step with every worn collider stays within the frame budget', () => {
     let elapsed = 0;
     for (const [dt, pose] of poses) {
       human.setPose(pose);
-      const start = performance.now();
+      const start = spent();
       physics.step(dt);
-      elapsed += performance.now() - start;
+      elapsed += spent() - start;
     }
     return elapsed / poses.length;
   };
