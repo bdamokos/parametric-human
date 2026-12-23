@@ -138,12 +138,16 @@ export const motionStates = new WeakMap();
 // Skeleton-only solvers can measure the worn surfaces on an assembled
 // character. Keep the LOD0 list by reference as patterns are installed.
 export const contactSurfaces = new WeakMap();
+// The simple meshes, which are the same at every level from live up and stay
+// as they were fitted while the detailed ones drape.
+export const simpleSurfaces = new WeakMap();
 
 export function registerMotion(figure) {
   const panels = [];
   const state = { panels, controls: {}, owner: null, layers: layerContact(figure, panels) };
   motionStates.set(figure, state);
   contactSurfaces.set(figure.skeleton, figure.lod[0]);
+  simpleSurfaces.set(figure.skeleton, figure.lod[1]);
   return {
     restore() {
       state.owner?.restore();
@@ -175,6 +179,7 @@ export function registerMotion(figure) {
       state.panels.length = 0;
       motionStates.delete(figure);
       contactSurfaces.delete(figure.skeleton);
+      simpleSurfaces.delete(figure.skeleton);
     },
   };
 }

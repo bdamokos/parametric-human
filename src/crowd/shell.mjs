@@ -246,26 +246,26 @@ function pieces(faces, index, n) {
 
 // Leave the inner faces of walls out, unless they are a patch too small for an
 // opening, with the crumbs that come off them. `wall` marks the vertices of
-// the outer faces, which are seen from both sides, `lid` those of nothing but
-// the lid.
+// the outer faces, which are seen from both sides, and `under` those of nothing
+// but a lid.
 function openUp({ position, index, kinds }, size) {
   const n = position.length / 3, inner = kinds.flatMap((kind, t) => (kind === 2 ? t : [])), sizes = pieces(inner, index, n);
   inner.forEach((t, i) => { if (sizes[i] * size * size / 2 < .0032) kinds[t] = 0; });
-  const kept = kinds.flatMap((kind, t) => (kind === 2 ? [] : t)), whole = pieces(kept, index, n), map = new Int32Array(n).fill(-1), points = [], faces = [], wall = [], lid = [];
+  const kept = kinds.flatMap((kind, t) => (kind === 2 ? [] : t)), whole = pieces(kept, index, n), map = new Int32Array(n).fill(-1), points = [], faces = [], wall = [], under = [];
   kept.forEach((t, i) => {
     if (whole[i] < .004 * kept.length) return;
     for (const v of index.subarray(3 * t, 3 * t + 3)) {
       if (map[v] < 0) {
         map[v] = wall.push(0) - 1;
-        lid.push(1);
+        under.push(1);
         points.push(position[3 * v], position[3 * v + 1], position[3 * v + 2]);
       }
       if (kinds[t] === 1) wall[map[v]] = 1;
-      if (kinds[t] !== 3) lid[map[v]] = 0;
+      if (kinds[t] !== 3) under[map[v]] = 0;
       faces.push(map[v]);
     }
   });
-  return { position: Float32Array.from(points), index: Uint32Array.from(faces), wall: Uint8Array.from(wall), lid: Uint8Array.from(lid) };
+  return { position: Float32Array.from(points), index: Uint32Array.from(faces), wall: Uint8Array.from(wall), under: Float32Array.from(under) };
 }
 
 export function vertexNormals({ position, index }) {
@@ -298,6 +298,26 @@ function smooth({ position, index }, passes, share) {
   }
 }
 
+// Mark what a garment hangs over, such as the thighs behind a long jacket: a
+// line outwards meets the back of a thin layer. An arm beside the body or the
+// other leg shows its front first and is thicker than `thin`.
+function cover(mesh, soup, rays, accept, { reach = .09, thin = .02 } = {}) {
+  const { position, under } = mesh, normal = vertexNormals(mesh), { position: P, index, part, parts } = soup;
+  let x, y, z, side;
+  const faces = (t, u, v) => {
+    if (parts[part[t]].cards || parts[part[t]].soft) return false;
+    const [a, b, c] = [3 * index[3 * t], 3 * index[3 * t + 1], 3 * index[3 * t + 2]];
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+    return side * (x * (uy * vz - uz * vy) + y * (uz * vx - ux * vz) + z * (ux * vy - uy * vx)) > 0 && accept(t, u, v);
+  };
+  for (let i = 0; i < position.length; i += 3) {
+    [x, y, z] = [normal[i], normal[i + 1], normal[i + 2]];
+    const meet = (way, far) => { side = way; return rays.cast(position[i] + .006 * x, position[i + 1] + .006 * y, position[i + 2] + .006 * z, x, y, z, far, faces)?.t; };
+    const back = meet(1, reach);
+    if (back !== undefined && !(meet(-1, back) < back - thin)) under[i / 3] = 1;
+  }
+}
+
 // A dense mesh lying on the outermost surface of the soup, open at the hems.
 export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3 } = {}) {
   const grid = voxelise(soup, size), exposure = even(expose(grid, lines), grid.solid, grid.dims), inside = new Uint8Array(grid.solid.length);
@@ -321,5 +341,7 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3 } 
     position[i] += move * x; position[i + 1] += move * y; position[i + 2] += move * z;
   }
   smooth(mesh, 1, .35);
-  return openUp(mesh, size);
+  const open = openUp(mesh, size);
+  cover(open, soup, rays, accept);
+  return open;
 }

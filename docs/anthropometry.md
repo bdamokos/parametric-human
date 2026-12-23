@@ -205,7 +205,7 @@ definePopulation({ ...countries.BEL, look: { tones: [4, 4, 2, 1, 1], fair: .5 } 
 
 The shares are our own rough estimates for thirteen parts of the world, so that a group looks at home where it is set. Every population is mixed. They say nothing about any person and are no basis for research. Set your own when you know the group.
 
-Faces differ from person to person and do not depend on colouring or population. `face` in a recipe holds up to 21 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. For sampled people, the averages and spreads of women and men follow the [NIOSH face survey](#where-the-numbers-come-from): men have longer faces, wider jaws and wider mouths. The traits:
+Faces differ from person to person and do not depend on colouring or population. `face` in a recipe holds up to 21 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. The traits:
 
 | Part | Traits |
 | --- | --- |
@@ -381,5 +381,5 @@ The pupils stand 61.7 mm apart on the female base and 63.6 mm on the male. The s
 
 ### Known differences
 
-- The male base’s span exceeds the survey mean by 2.9% of stature. The rig omits shoulder blade retraction during arm extension.
+- The male base’s span exceeds the survey mean by 2.9% of stature.
 - The female thigh is closer to the survey mean than to de Leva’s 368.5 mm. The male lower leg measures 439 mm, close to de Leva’s 441 mm at this stature and 1.9 standard deviations above the survey mean.

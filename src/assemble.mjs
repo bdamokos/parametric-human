@@ -222,7 +222,7 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     installed.push(optics, nails);
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
     // from absolute expressions so repeated downward gaze cannot stack.
-    figure.updateOptics = (entry, gaze) => {
+    figure.updateOptics = (entry, gaze = pose.look(entry).gaze) => {
       const frame = shapeMouth(entry);
       const state = optics.update(entry);
       setWeights(meshes, frame);
