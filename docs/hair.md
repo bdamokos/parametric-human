@@ -19,7 +19,7 @@ human.setPose({ joints: { head: { yaw: 35 } } });
 A [level](levels.md) picks one of these steps:
 
 - `solid`: locks without a hair texture.
-- `cards`: curved strand cards with 1024 × 1024 textures. The `live` level uses it. Cards are broad inside the volume and fine at the hairline, the parting and the tips. They bend only where the hair does, and those that the hair over them hides are left out, so most styles take 25,000 to 46,000 triangles.
+- `cards`: curved strand cards with 1024 × 1024 textures. The `live` level uses it. Cards are broad inside the volume and fine at the hairline, the parting and the tips. They bend only where the hair does, and those that the hair over them hides are left out, so a style takes 20,000 to 46,000 triangles.
 - `dense`: 2048 × 2048 textures, up to six times as many triangles and more [transition hairs](#hairline-and-partings) at LOD0.
 
 Each style is one groom with three ways to draw it: solid locks, strand cards, and [individual strands](#strands-for-film) for offline renders. They share the same roots, partings and outline, so a figure looks the same up close in a film frame and live at the edge of a scene.
@@ -34,12 +34,12 @@ Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switche
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `short` | Side-part crop | – | 46,400 | 199,900 | 5,200 | 5,100 | 2,100 |
+| `short` | Side-part crop | – | 32,300 | 199,900 | 5,200 | 5,100 | 2,100 |
 | `buzz` | Buzz cut | – | 26,700 | 130,800 | 6,200 | 5,100 | 2,100 |
-| `textured_crop` | Textured crop | – | 38,700 | 167,800 | 4,900 | 5,100 | 2,100 |
-| `fade` | Taper fade | – | 41,200 | 176,100 | 7,100 | 5,100 | 2,100 |
-| `side_part` | Tapered side part | – | 51,100 | 245,500 | 5,700 | 5,100 | 2,100 |
-| `pixie` | Pixie crop | `straight` | 46,200 | 210,500 | 5,500 | 7,800 | 3,100 |
+| `textured_crop` | Textured crop | – | 27,100 | 167,800 | 4,900 | 5,100 | 2,100 |
+| `fade` | Taper fade | – | 32,800 | 176,100 | 7,100 | 5,100 | 2,100 |
+| `side_part` | Tapered side part | – | 33,100 | 245,500 | 5,700 | 5,100 | 2,100 |
+| `pixie` | Pixie crop | `straight` | 29,800 | 210,500 | 5,500 | 7,800 | 3,100 |
 
 ### Medium
 
