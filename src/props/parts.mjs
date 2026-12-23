@@ -37,6 +37,14 @@ export function builder(detail) {
       put(material, new TubeGeometry(curve, Math.max(2, path.length * 2), r, detail.tube, closed));
       if (!closed) for (const p of [path[0], path.at(-1)]) d.ball(material, p, r);
     },
+    // A thin cord, such as piping, through many points, with the `slack` of its cloth.
+    cord(material, points, r, { closed = false, slack = 0 } = {}) {
+      put(material, new TubeGeometry(new CatmullRomCurve3(points.map(p => waves(p).multiplyScalar(slack).add(p)), closed), 2 * points.length, r, 6, closed));
+    },
+    // A flat band through points, `side` from its middle to its edge.
+    strap(material, points, side) {
+      d.loft(material, points.map(p => [p.clone().sub(side), p.clone().add(side)]), { close: false, both: true });
+    },
     rod(material, a, b, r, r2 = r) {
       const from = v(...a), to = v(...b), g = new CylinderGeometry(r2, r, from.distanceTo(to), detail.tube);
       g.applyQuaternion(new Quaternion().setFromUnitVectors(Y, to.clone().sub(from).normalize()));
@@ -53,9 +61,11 @@ export function builder(detail) {
       put(material, g.translate(...centre));
     },
     // Skin over rings of equal length. Faces look outwards when the rings run
-    // anticlockwise seen from the end.
-    loft(material, rows, { close = true, both = false } = {}) {
-      const rings = detail.close ? finer(rows, close) : rows, p = [], n = rings[0].length, last = close ? n : n - 1;
+    // anticlockwise seen from the end. Close by, loose cloth waves by `slack` metres.
+    loft(material, rows, { close = true, both = false, slack = 0 } = {}) {
+      const rings = detail.close ? finer(rows, close) : rows;
+      if (detail.close && slack) for (const q of rings.flat()) q.addScaledVector(waves(q), slack);
+      const p = [], n = rings[0].length, last = close ? n : n - 1;
       for (let i = 1; i < rings.length; i++) for (let j = 0; j < last; j++) {
         const k = (j + 1) % n, quad = [rings[i - 1][j], rings[i - 1][k], rings[i][k], rings[i][j]];
         for (const [a, b, c] of [[0, 1, 2], [0, 2, 3]].map(face => face.map(m => quad[m]))) {
@@ -108,6 +118,9 @@ function finer(rows, close) {
   const columns = rows[0].map((_, j) => curve(rows.map(row => row[j]), false));
   return columns[0].map((_, i) => curve(columns.map(column => column[i]), close));
 }
+
+// Soft folds, 6 to 15 cm apart, that never repeat.
+const waves = ({ x, y, z }) => v(Math.sin(71 * z + 38 * y + 2 * Math.sin(29 * x)), Math.sin(44 * x - 57 * z), Math.sin(66 * x + 31 * y + 2 * Math.sin(37 * z))).multiplyScalar(.6);
 
 // The other side of a cloth that is `thick` metres thick.
 function inside(g, thick) {
