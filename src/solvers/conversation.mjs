@@ -238,6 +238,7 @@ function planSpeaker(person, turn, seed) {
 
 function listen(person, turn, seed) {
   const { speaker, from, to, phrases, reactions } = turn, reply = reactions[person.id];
+  const scriptedStance = reply === 'agree' || reply === 'disagree';
   const random = randomOf(seed, person.id, from, speaker, 'listen');
   const own = person.turns;
   // Split attention at competing turns, so an outgoing listener look
@@ -253,13 +254,15 @@ function listen(person, turn, seed) {
   let last = person.responses.at(-1)?.to ?? -Infinity;
   for (let i = 0; i < phrases.length; i++) {
     const phrase = phrases[i], final = i === phrases.length - 1;
+    const acknowledgment = scriptedStance && !final;
     const gap = final ? Infinity : phrases[i + 1].from - phrase.to;
     const directed = turn.addressee === person.id;
     if (!final && gap < .16) continue;
     if ((!reply || !final) && random() > person.responsive * (directed ? 1 : .65)) continue;
     const from = phrase.to + .028 + .074 * random();
-    const kind = final && reply ? reply : random() < .68 ? 'agree' : 'neutral';
-    const duration = kind === 'disagree' ? .61 + .22 * random() : .35 + .21 * random();
+    const kind = final && reply ? reply : random() < .68 && !acknowledgment ? 'agree' : 'neutral';
+    const duration = acknowledgment ? .48 + .16 * random()
+      : kind === 'disagree' ? .61 + .22 * random() : .35 + .21 * random();
     const to = from + duration;
     // Leave room for an authored answer, even if an earlier clause also
     // offered a natural place for an acknowledgment.
@@ -268,14 +271,18 @@ function listen(person, turn, seed) {
     if (from - last < .68 || from < turn.from + .38 || before?.to > from || after?.from < to + .08) continue;
     const direction = random() < .5 ? -1 : 1;
     const emotion = kind === 'agree' ? 'warm_affection' : kind === 'disagree' ? 'skeptical_scrutiny' : 'curious_quirk';
-    const expression = planFacialExpression({ emotion, intensity: kind === 'agree' ? .61 : .67 }, seed + ':' + person.id + ':' + from);
+    const intensity = acknowledgment ? .38 : kind === 'agree' ? .61 : .67;
+    const expression = planFacialExpression({ emotion, intensity }, seed + ':' + person.id + ':' + from);
     const { expressions } = sampleFacialExpression(expression, 2.4);
+    const channels = acknowledgment ? /brow_raise|lid/ : /brow|lid|smile|lip_press|dimpler/;
     const face = Object.fromEntries(Object.entries(expressions).filter(([key, weight]) =>
-      weight > 0 && /brow|lid|smile|lip_press|dimpler/.test(key)));
+      weight > 0 && channels.test(key)));
     person.responses.push({ from, to, kind, direction, size: .82 + .36 * random(),
-      double: kind === 'agree' && random() < .28, face });
+      double: kind === 'agree' && random() < .28, face, ...acknowledgment && { acknowledgment } });
     last = to;
-    if (kind === 'neutral' || kind === 'disagree' && random() < .45) {
+    if (final && scriptedStance) {
+      person.looks.push({ from, to: to + .09, person: speaker, priority: 1 });
+    } else if (kind === 'neutral' && !acknowledgment) {
       person.looks.push({ from: from + .10, to: to + .11, person: speaker,
         aside: direction * (10 + 9 * random()), down: 5 + 6 * random(), priority: 1 });
     }
@@ -401,7 +408,10 @@ function sampleConversationTrack(person, t) {
     const u = (t - r.from) / (r.to - r.from);
     const reaction = pulse(u, 0, .56, 1);
     for (const [key, weight] of Object.entries(r.face)) face[key] = reaction * weight;
-    if (r.kind === 'agree') {
+    if (r.acknowledgment) {
+      pitch += 2.1 * r.size * reaction;
+      brow += .13 * reaction;
+    } else if (r.kind === 'agree') {
       pitch += r.size * (10.4 * pulse(u, 0, r.double ? .33 : .43, r.double ? .63 : 1)
         + (r.double ? 5.5 * pulse(u, .55, .74, 1) : 0));
       const acknowledge = pulse(u, 0, .52, 1);

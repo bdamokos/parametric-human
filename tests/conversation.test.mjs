@@ -140,6 +140,30 @@ test('a late acknowledgment cannot displace an authored disagreement', () => {
   }
 });
 
+test('a scripted stance stays clear of early nods and glances away', () => {
+  const timing = [
+    { word: 'Start,', start: 0, end: .58, stress: 1 },
+    { word: 'when', start: 1.1, end: 1.38 },
+    { word: 'ready.', start: 1.43, end: 2.27, stress: 1 },
+  ];
+  for (const kind of ['agree', 'disagree']) {
+    for (let seed = 0; seed < 4; seed++) {
+      const plan = planConversation({ seed, participants, turns: [{ speaker: 'a', words: timing, reactions: { b: kind } }] });
+      const { responses: [early, closing], looks } = plan.participants.b;
+      assert.equal(early?.kind, 'neutral');
+      assert.ok(early.to < plan.turns[0].to);
+      const { head } = sampleConversation(plan, 'b', (early.from + early.to) / 2);
+      assert.ok(early.to - early.from >= .48);
+      assert.ok(head.pitch > 0 && head.pitch < 3);
+      assert.equal(head.yaw, 0);
+      assert.equal(closing?.kind, kind);
+      assert.ok(closing.from > plan.turns[0].to);
+      assert.ok(looks.every(look => !look.aside));
+      assert.ok(looks.some(look => look.person === 'a' && look.from <= closing.from && look.to >= closing.to));
+    }
+  }
+});
+
 test('a rest change takes place after the turn and fades the two postures together', () => {
   const turns = Array.from({ length: 10 }, (_, i) => ({ speaker: i % 2 ? 'b' : 'a', words, at: i * 3 }));
   const relaxed = { ...participants[0], rest: 'hanging', occupied: [], rate: 0 };
