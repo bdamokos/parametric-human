@@ -91,9 +91,9 @@ test('every socket sits on its joint and follows it', () => {
 });
 
 test('the built-in clothes cover the trunk, follow it and come off', () => {
-  const bare = assembleHuman(base), full = trunk(bare).geometry.index.count, sizes = [];
+  const level = { name: 'live', body: 'full' }, bare = assembleHuman(base, { level }), full = trunk(bare).geometry.index.count, sizes = [];
   for (const wardrobe of [['basic_top', 'basic_shorts'], ['basic_shorts', 'basic_top']]) {
-    const human = assembleHuman(base, { wardrobe, morphs: { weight: .5 } }), body = trunk(human);
+    const human = assembleHuman(base, { level, wardrobe, morphs: { weight: .5 } }), body = trunk(human);
     assert.ok(body.geometry.index.count < full);
     for (const level of [0, 1]) assert.equal(human.lod[level].filter(mesh => mesh.material.name.startsWith('Garment_')).length, 2);
     for (const mesh of human.lod[0].filter(m => m.material.name.startsWith('Garment_'))) {

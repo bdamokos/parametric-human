@@ -133,7 +133,7 @@ function checkMotion(h) {
 
 function checkPoses(name, base) {
   test(name + ' turns its arms with the chest through a deep lean', t => {
-    const h = assembleHuman(base, { quality: 'low' });
+    const h = assembleHuman(base, { level: 'crowd' });
     t.after(() => h.dispose());
     const reach = (lean, s) => {
       h.setPose({ joints: { spine: { lean } } });
@@ -148,7 +148,7 @@ function checkPoses(name, base) {
     }
   });
   test(name + ' walks and stands up the same after any pose', t => {
-    const h = assembleHuman(base, { wardrobe: ['peacoat', 'jeans'], quality: 'low' });
+    const h = assembleHuman(base, { wardrobe: ['peacoat', 'jeans'], level: 'crowd' });
     t.after(() => h.dispose());
     const { skeleton, bones } = h, seated = { hip_l: { raise: 88 }, hip_r: { raise: 88 }, knee_l: { flex: 90 }, knee_r: { flex: 90 } };
     const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 5 }, speed: 1.35 }), rise = planSitToStand({ skeleton });
@@ -174,14 +174,14 @@ for (const file of folder ? await readdir(folder) : []) {
   checkPoses(file, base);
   for (const build of Object.keys(contract.presets.build)) {
     test(file + ' ' + build + ' clears the body and fitted peacoat throughout a stride', () => {
-      const bare = assembleHuman(base, { build, quality: 'low' });
+      const bare = assembleHuman(base, { build, level: 'crowd' });
       const angles = ['l', 'r'].map(s => opening(bare, s));
       try {
         checkMotion(bare);
       } finally {
         bare.dispose();
       }
-      const coat = assembleHuman(base, { build, wardrobe: ['peacoat', 'trousers'], quality: 'low' });
+      const coat = assembleHuman(base, { build, wardrobe: ['peacoat', 'trousers'], level: 'crowd' });
       try {
         for (const [i, side] of ['l', 'r'].entries()) {
           const angle = opening(coat, side);
@@ -220,7 +220,7 @@ for (const file of folder ? await readdir(folder) : []) {
       assert.ok(at(bones.hand_l).sub(at(bones.pelvis)).distanceTo(rest) < .04, 'hand moved ' + at(bones.hand_l).sub(at(bones.pelvis)).distanceTo(rest));
     });
     test(file + ' ' + build + ' clears ' + wardrobe.join(' and '), t => {
-      const h = assembleHuman(base, { build, wardrobe, quality: 'standard' });
+      const h = assembleHuman(base, { build, wardrobe, level: 'live' });
       t.after(() => h.dispose());
       assert.ok(!surfaces(h, 1)(), 'coarse mesh crossing');
       checkMotion(h);

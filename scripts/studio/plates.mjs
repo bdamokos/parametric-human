@@ -87,8 +87,6 @@ for (const [key, label] of [['surprise', 'Surprise'], ['smirk', 'Amused smirk'],
 plate('expressions', Array.from({ length: Math.ceil(tiles.length / 7) }, (_, i) =>
   tiles.slice(i * 7, i * 7 + 7)), { footer: 78 });
 
-plate('quality', [[tile('tier-low', 'Low   /   LOD1', 50), tile('tier-standard', 'Standard   /   2K', 50),
-  tile('tier-studio', 'Studio   /   4K', 50)]], { footer: 124 });
 plate('plugins', [[tile('clean', 'Base', 49), tile('trim', 'Facial hair', 49), tile('ink', 'Forearm ink', 49)]],
   { footer: 118 });
 plate('optics', [[22, 45, 72].map(size => tile('iris-' + size, 'Pupil / iris    ' + size + '%', 46))], { footer: 116 });

@@ -149,12 +149,12 @@ test('transition hairs are shorter and finer than the combed cards around them',
 // between builds of the same recipe.
 test('the hairline and its flyaways are the same for the same recipe, and few', () => {
   const base = syntheticHuman();
-  for (const quality of ['standard', 'studio']) for (const id of ['long', 'ponytail', 'wavy_bob']) {
-    const [a, b] = [0, 1].map(() => cardsOf(assembleHuman(base, { hair: id, quality })));
+  for (const quality of ['live', 'preview']) for (const id of ['long', 'ponytail', 'wavy_bob']) {
+    const [a, b] = [0, 1].map(() => cardsOf(assembleHuman(base, { hair: id, level: quality })));
     assert.deepEqual(a.userData.fine, b.userData.fine);
     assert.ok(a.geometry.attributes.position.array.every((x, i) => x === b.geometry.attributes.position.array[i]), id);
     const { strays, end } = a.userData.fine, count = ribbons(a, strays, end).length;
-    assert.ok(count >= 3 && count <= (quality === 'studio' ? 16 : 8), id + ' has ' + count + ' flyaways at ' + quality);
+    assert.ok(count >= 3 && count <= (quality === 'preview' ? 16 : 8), id + ' has ' + count + ' flyaways at ' + quality);
   }
 });
 
@@ -209,8 +209,8 @@ test('strand cards are darker at the root than along their lengths', () => {
 for (const file of bases) {
   test(file + ' transition hairs lie on the skin, clear of the ears and eyes', async () => {
     const base = await loadHuman(join(folder, file));
-    for (const quality of ['standard', 'studio']) for (const id of fringed) {
-      const human = assembleHuman(base, { hair: id, quality });
+    for (const quality of ['live', 'preview']) for (const id of fringed) {
+      const human = assembleHuman(base, { hair: id, level: quality });
       const cards = cardsOf(human), { start, strays, end } = cards.userData.fine;
       const gap = skinProbe(human), where = frame(human);
       // The moving neck needs clearance, but a short coil cannot span it.
@@ -282,8 +282,8 @@ test('loose cuts split the front locks into moving temple wisps', () => {
 // Gathering hair from the sideburn draws it diagonally through the loose
 // layer. The long ribbons that reach the tie must start above the temples.
 test('half-up hair gathers the crown and leaves the temples loose', () => {
-  for (const quality of ['standard', 'studio']) {
-    const human = assembleHuman(syntheticHuman(), { quality, hair: 'half_up' });
+  for (const quality of ['live', 'preview']) {
+    const human = assembleHuman(syntheticHuman(), { level: quality, hair: 'half_up' });
     const crown = cardsOf(human), where = frame(human);
     const locks = ribbons(crown, crown.userData.fine.end, crown.geometry.attributes.position.count);
     const sides = new Set();

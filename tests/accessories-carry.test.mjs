@@ -7,7 +7,7 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createIdleLife, measureLegs } from 'parametric-human/solvers';
-import { accessorySuite, identities, poses } from './support/catalog.mjs';
+import { accessorySuite, poses, tried } from './support/catalog.mjs';
 import { crossingTest } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -83,7 +83,7 @@ const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
 for (const file of files) test(file + ' bag straps stay outside the trunk', async () => {
   const base = await loadHuman(join(folder, file));
-  for (const identity of identities.slice(0, process.env.HUMAN_SWEEP ? 6 : 3)) for (const wardrobe of [[], ['long_sleeve', 'trousers'], ['jacket', 'trousers']]) {
+  for (const identity of tried) for (const wardrobe of [[], ['long_sleeve', 'trousers'], ['jacket', 'trousers']]) {
     const human = assembleHuman(base, { wardrobe, accessories: bags, ...identity });
     const arms = human.skeleton.bones.map(bone => /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(bone.name));
     const onTrunk = ({ geometry: { attributes: { skinIndex, skinWeight } } }, ids) => ids.every(i =>

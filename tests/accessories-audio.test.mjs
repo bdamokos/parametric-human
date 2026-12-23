@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { accessorySuite, identities } from './support/catalog.mjs';
+import { accessorySuite, tried } from './support/catalog.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const buds = ['earbuds_stem', 'earbuds_pro', 'earbuds_pebble'];
@@ -32,9 +32,9 @@ const nearest = (from, to) => from.reduce((least, p) => to.reduce((d, q) => Math
 test('lower quality tiers of the audio parts drop detail', () => {
   const base = syntheticHuman();
   for (const id of [...buds, ...pairs]) {
-    const [low, standard, studio] = ['low', 'standard', 'studio'].map(quality => {
-      const human = assembleHuman(base, { quality, accessories: [id] }), count = triangles(draws(human, id));
-      assert.equal(draws(human, id).some(mesh => mesh.material.map), quality !== 'low', id + ' maps at ' + quality);
+    const [low, standard, studio] = ['crowd', 'live', 'preview'].map(quality => {
+      const human = assembleHuman(base, { level: quality, accessories: [id] }), count = triangles(draws(human, id));
+      assert.equal(draws(human, id).some(mesh => mesh.material.map), quality !== 'crowd', id + ' maps at ' + quality);
       human.dispose();
       return count;
     });
@@ -46,7 +46,7 @@ test('lower quality tiers of the audio parts drop detail', () => {
 
 for (const file of bases) test(file + ' earbuds rest in the bowl of each ear', async () => {
   const base = await loadHuman(join(folder, file));
-  for (const identity of identities.slice(0, process.env.HUMAN_SWEEP ? 6 : 3)) for (const id of buds) {
+  for (const identity of tried) for (const id of buds) {
     const human = assembleHuman(base, { accessories: ['ear_l', 'ear_r'].map(socket => ({ id, socket })), ...identity });
     human.root.updateMatrixWorld(true);
     const skin = human.lod[0].find(mesh => mesh.material.name === 'Human_skin');

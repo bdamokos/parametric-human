@@ -617,7 +617,7 @@ const polish = [1, .1], satin = [1, .3];
 // receives `set` to place case shapes, `draw` to add a finish, the `path` maker
 // for its band and `hands` to add the hands that tell the time.
 const worn = (id, y0, backRadius, make, lift = 0) => part(id, ['wrist_l', 'wrist_r'], ({ surfaces, side, color, options, finish, figure }) => {
-  const detail = { low: 0, studio: 2 }[figure.quality] ?? 1, wrist = fitWrist(surfaces, side, y0), seat = seatCase(wrist, backRadius, .5 + lift);
+  const detail = { simple: 0, fine: 2 }[figure.detail.trim] ?? 1, wrist = fitWrist(surfaces, side, y0), seat = seatCase(wrist, backRadius, .5 + lift);
   const toSocket = new Matrix4().makeBasis(point(0, side, 0), point(0, 0, -1), point(-side, 0, 0)).setPosition(0, y0, 0);
   const draw = (name, tint, shapes, ...rest) => finish(name, tint, shapes.map(shape => shape.applyMatrix4(toSocket)), ...rest);
   const set = shapes => shapes.map(shape => shape.applyMatrix4(seat.matrix));

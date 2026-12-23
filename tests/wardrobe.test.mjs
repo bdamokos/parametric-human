@@ -18,7 +18,7 @@ const seated = {
 };
 
 test('wardrobe fit, occlusion and disposal do not depend on recipe order', () => {
-  const base = syntheticHuman(), bare = assembleHuman(base), original = skin(bare.lod[0]).geometry;
+  const base = syntheticHuman(), bare = assembleHuman(base), original = base.scene.getObjectByName('LOD0_body').geometry;
   const wardrobe = ['long_sleeve', 'jacket', 'trousers', 'shoes'];
   const first = assembleHuman(base, { wardrobe });
   const other = assembleHuman(base, { wardrobe: wardrobe.toReversed() });
@@ -42,8 +42,8 @@ test('wardrobe fit, occlusion and disposal do not depend on recipe order', () =>
     }
   }
   first.dispose();
-  assert.equal(skin(first.lod[0]).geometry, original);
-  assert.notEqual(skin(other.lod[0]).geometry, original);
+  assert.ok(skin(first.lod[0]).geometry === original);
+  assert.ok(skin(other.lod[0]).geometry !== original);
   other.dispose();
   bare.dispose();
 });
@@ -121,7 +121,7 @@ for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   const base = await loadHuman(join(folder, file));
   test(file + ' the raised sleeve bridges the shoulder crease and relaxes on lowering', () => {
-    const h = assembleHuman(base, { quality: 'standard', build: 'athletic', wardrobe: ['basic_top', 'basic_shorts'] });
+    const h = assembleHuman(base, { level: 'live', build: 'athletic', wardrobe: ['basic_top', 'basic_shorts'] });
     const top = h.lod.map(meshes => meshes.find(m => m.material.name === 'Garment_top'));
     const rest = top.map(m => m.geometry.attributes.position.array.slice());
     const high = { surfaceY: 0, joints: { shoulder_l: { raise: 170 }, shoulder_r: { abduct: 12 } } };

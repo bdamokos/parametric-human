@@ -9,6 +9,7 @@ import { compress, coverFor } from '../src/hair/cover.mjs';
 import { scalp } from '../src/hair/kit.mjs';
 import { accessorySuite, hairSuite, identities } from './support/catalog.mjs';
 import { firstCrossing } from './support/clearance.mjs';
+import { cover } from './support/cover.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const hats = ['beanie', 'baseball_cap', 'fedora', 'sun_hat', 'bucket_hat', 'flat_cap'];
@@ -61,12 +62,14 @@ function envelope() {
 }
 
 // The hat is built over the same envelope that the cover presses the hair
-// against. No hair above the rim may reach as far out as the hat over it.
+// against. No hair above the rim may reach as far out as the hat over it. The
+// suite above looks for crossings under every hat with every style, so each
+// hat and each style comes once here.
 const hairStyles = ['short', 'bob', 'long', 'ponytail', 'bun'];
 for (const file of bases) test(file + ' headwear encloses the pressed hair', async () => {
   const base = await loadHuman(join(folder, file));
-  for (const id of hats) for (const [n, hair] of hairStyles.entries()) {
-    const human = assembleHuman(base, { hair, accessories: [id, 'headwear_fit'], ...identities[n % 3] });
+  for (const { id, hair, identity } of cover({ id: hats, hair: hairStyles, identity: identities.slice(0, 3) })) {
+    const human = assembleHuman(base, { hair, accessories: [id, 'headwear_fit'], ...identity });
     const cover = coverFor(human.recipe), measure = envelope();
     // The outermost hat surface in each direction from the centre of the fit.
     const shell = new Float32Array(49 * 97);

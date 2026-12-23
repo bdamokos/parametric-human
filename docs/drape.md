@@ -2,13 +2,13 @@
 
 ## Dress a figure
 
-At `studio` quality with woven cloth, `setPose` settles loose panels of `basic_top`, `long_sleeve` and `trousers` at both LODs.
+From the [`preview` level](levels.md) up (`cloth: 'draped'`), `setPose` settles loose panels of `basic_top`, `long_sleeve` and `trousers` at both LODs.
 
 ```js
 import { assembleHuman } from 'parametric-human';
 
 const figure = assembleHuman(base, {
-  quality: 'studio',
+  level: 'preview',
   wardrobe: ['long_sleeve', 'trousers', 'shoes'],
 });
 figure.setPose({
@@ -19,13 +19,13 @@ figure.setPose({
 
 Each pose starts from the skinned cut and runs five steps of extended position-based dynamics (XPBD). Edge constraints resist stretch and hinge constraints preserve folds. Gravity moves loose fabric up to 6 mm in figure space. The solver smooths neighbouring corrections and transfers them back through the skin weights, preserving seams and UVs.
 
-Cuffs, belt and neckline stay fixed. Deep bends retain the original cut at the hip crease and behind the knee. A closed jacket skips the hidden shirt. Other garments, simple cloth and lower quality tiers keep their fitted shape.
+Cuffs, belt and neckline stay fixed. Deep bends retain the original cut at the hip crease and behind the knee. A closed jacket skips the hidden shirt. Other garments and lower levels keep their fitted shape.
 
 The solve carries no velocity between poses, so seeking is repeatable. It ignores collisions with hands, props and other garments. Folds can overlap at the waist, hip and knee.
 
 ## Fitted clothing in a pose
 
-`setPose` also drapes the [wardrobe patterns](wardrobe.md) at every quality tier. The result depends on the pose alone, so jumping to a frame gives the same folds as playing up to it.
+`setPose` also drapes the [wardrobe patterns](wardrobe.md) wherever `motion` is `settled`, which includes the `live` level. The result depends on the pose alone, so jumping to a frame gives the same folds as playing up to it.
 
 - Long sleeves fold over a closing elbow as a small shell of cloth. The crook closes first, and soft rolls fan out from it onto both sides of the sleeve. Quilted sleeves form fewer, fatter rolls. Under a raised arm the cloth hangs between the ribs and the sleeve.
 - Hanging tops and coats settle over the clothes beneath them. Over a raised thigh the front lies on the lap at its cut length. An undone blazer hangs from two free edges.
@@ -39,7 +39,7 @@ import { assembleHuman } from 'parametric-human';
 import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 
 const figure = assembleHuman(base, {
-  quality: 'standard',
+  level: 'live',
   wardrobe: ['hoodie', 'jeans', 'court_sneaker'],
 });
 const cloth = createGarmentMotion(figure);

@@ -6,6 +6,8 @@ import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping } f
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { contract } from '../contract.mjs';
 
+export { writeFigure } from './export.mjs';
+
 function chunks(bytes) {
   const buffer = Buffer.from(bytes.buffer ?? bytes, bytes.byteOffset ?? 0, bytes.byteLength);
   if (buffer.length < 20 || buffer.toString('latin1', 0, 4) !== 'glTF') throw new TypeError('Expected a GLB file');
@@ -67,7 +69,7 @@ export function verifyAsset(bytes, { extensions = false } = {}) {
   }
   const meshes = json.nodes.filter(node => node.mesh != null);
   const { quality = 'low' } = meta.appearance ?? {};
-  check(Object.hasOwn(contract.quality, quality), 'Unknown build quality');
+  check(contract.asset.qualities.includes(quality), 'Unknown build quality');
   const features = quality === 'low' ? [] : contract.asset.features;
   check(matches(meshes.map(node => node.name), [...contract.asset.meshes, ...features.map(id => 'LOD0_' + id)]), 'Unexpected meshes');
   const family = contract.families[meta.family];

@@ -588,7 +588,7 @@ function sportWatch(id) {
   // The underside: a sensor window, the caseback, then the flare and the lugs.
   const feet = (x, y) => hypot(x, y) < 10 ? -.9 : hypot(x, y) < R - 2.6 ? 0 : abs(x) < R && abs(y) < bar[0] + 5 ? .9 : null;
   return ({ surfaces, side, options, finish, figure }) => {
-    const level = ['low', 'standard', 'studio'].indexOf(figure.quality), around = [40, 80, 224][level], fine = [8, 16, 40][level];
+    const level = ['simple', 'fitted', 'fine'].indexOf(figure.detail.trim), around = [40, 80, 224][level], fine = [8, 16, 40][level];
     const tones = { ...design.colours };
     for (const [tone, key] of [['strap', 'color'], ['metal', 'metal'], ['accent', 'accent']]) if (options[key]) tones[tone] = options[key];
     const toSocket = new Matrix4().makeBasis(point(0, side, 0), point(0, 0, -1), point(-side, 0, 0)).setPosition(0, design.centre, 0);

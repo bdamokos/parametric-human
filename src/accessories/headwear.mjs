@@ -427,7 +427,7 @@ const baseballCap = hat('baseball_cap', a => .02 + .23 * cos(a) - .05 * cos(2 * 
   finish('bill', color, [bill], 0, .9, { kind: 'fabric', ...cloth('stitched', .0009) });
 
   // A cloth strap across the opening, drawn through a metal slide.
-  const strapRows = [[7, 1.6], [-7, 1.6], [-7, .4], [7, .4], [7, 1.6]];
+  const strapRows = [[7, 2], [-7, 2], [-7, .8], [7, .8], [7, 2]];
   const strapAt = (turn, drop, distance, target) => {
     over(turn, edge(turn) * .985, distance, target);
     target.y += drop;
@@ -435,8 +435,8 @@ const baseballCap = hat('baseball_cap', a => .02 + .23 * cos(a) - .05 * cos(2 * 
   };
   const strap = sheet(24, 4, (s, k, target) => strapAt(PI + (gapWidth + .1) * (2 * s - 1), ...strapRows[k], target), { tiles: 10, pitch: 13, loop: false });
   finish('strap', color, [strap], 0, .9, { kind: 'fabric', ...cloth('twill', .0005) });
-  const slide = [[-.05, -9], [-.05, 9], [.05, 9], [.05, -9]].map(([turn, drop]) => strapAt(PI + turn, drop, 2.3, v()));
-  finish('slide', steel, [cord(slide, 1, { closed: true, sides: 6 }), cord([strapAt(PI, -9, 2.3, v()), strapAt(PI, 9, 2.3, v())], .9, { sides: 6 })], .9, .28);
+  const slide = [[-.05, -9], [-.05, 9], [.05, 9], [.05, -9]].map(([turn, drop]) => strapAt(PI + turn, drop, 2.7, v()));
+  finish('slide', steel, [cord(slide, 1, { closed: true, sides: 6 }), cord([strapAt(PI, -9, 2.7, v()), strapAt(PI, 9, 2.7, v())], .9, { sides: 6 })], .9, .28);
 });
 
 // The frame of a blocked hat: where the crown leaves the brim all round, the

@@ -14,7 +14,7 @@ import { evening } from './wardrobe/evening.mjs';
 import { pants } from './wardrobe/pants.mjs';
 import { shirts } from './wardrobe/shirts.mjs';
 import { knits } from './wardrobe/knits.mjs';
-import { ankleShare, armTest, coversTop, drapeFront, hasTop, includePatterns, limbLength, waist } from './wardrobe/patterns.mjs';
+import { ankleShare, armTest, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, waist } from './wardrobe/patterns.mjs';
 
 function garment(slot, color, pattern, trim) {
   return {
@@ -27,7 +27,7 @@ function garment(slot, color, pattern, trim) {
         return;
       }
       const main = new Color(options.color ?? color);
-      const simple = figure.detail.cloth === 'simple';
+      const simple = !figure.atLeast('cloth', 'woven');
       const material = fabric(slot, own, simple, simple ? main : 0xffffff);
       const edging = trim ? new Color(options.trim ?? trim) : main.clone().multiplyScalar(.84);
       const restore = [], fits = [];
@@ -40,7 +40,7 @@ function garment(slot, color, pattern, trim) {
         const interior = simple ? inset : tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim));
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
         if (slot !== 'bottom' && !simple) fits.push(sleeveFit(figure, mesh, interior));
-        if (!simple && settle && figure.quality === 'studio') fits.push(panelFit(figure, mesh, interior, slot));
+        if (!simple && settle && figure.atLeast('cloth', 'draped')) fits.push(panelFit(figure, mesh, interior, slot));
         const covered = i => (depth[i] > 0 && !atCollar?.[i]) || underBelt?.[i];
         restore.push(hideCovered(body, covered, {
           tuck: i => Math.max(0, Math.min(depth[i] * .5, .015)),
@@ -85,7 +85,7 @@ function bottom(full) {
 
 function top(full, jacket = false) {
   return (figure, body, { sleeve }) => {
-    const onArm = armTest(figure, body);
+    const onArm = armTest(figure, body), chin = headTest(figure, body);
     const length = full ? limbLength(figure, 'lowerarm_', 'hand_', .83)
       : limbLength(figure, 'upperarm_', 'lowerarm_', share(sleeve, .74));
     const hem = waist(figure), neck = worldPoint(figure.bones.neck_01);
@@ -100,7 +100,8 @@ function top(full, jacket = false) {
     const atCollar = new Uint8Array(body.geometry.attributes.position.count);
     function cover(p, i) {
       if (onArm(i)) return length(p);
-      const depth = collar(p);
+      let depth = collar(p);
+      if (depth > 0 && chin(i)) depth = -depth;
       atCollar[i] = depth <= .006;
       return Math.min(p.y - hem, depth);
     }

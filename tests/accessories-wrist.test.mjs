@@ -12,7 +12,8 @@ import { firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const ids = ['tennis_bracelet', 'chain_bracelet', 'cuff_bracelet', 'beaded_bracelet', 'dress_watch'];
-for (const id of ids) accessorySuite([{ id }]);
+accessorySuite(ids.slice(0, 4).map(id => ({ id })));
+accessorySuite([{ id: 'dress_watch' }]);
 
 const folder = process.env.HUMAN_BASES;
 const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];

@@ -15,7 +15,7 @@ const tail = (figure, level) => motionPanels(figure)
   .find(p => p.kind === 'tails' && figure.lod[level].includes(p.mesh)).mesh;
 
 function outfit(t, ...wardrobe) {
-  const figure = assembleHuman(syntheticHuman(), { wardrobe, quality: 'standard' });
+  const figure = assembleHuman(syntheticHuman(), { wardrobe, level: 'live' });
   t.after(() => figure.dispose());
   return figure;
 }
@@ -92,7 +92,7 @@ test('the cardigan opens below its button band and covers the sides of the hips'
 // strip or a reversed facing would put the step on the wrong side.
 test('the blazer crosses the button line on opposite sides for the two cuts', t => {
   for (const family of ['male', 'female']) {
-    const figure = assembleHuman(syntheticHuman({ family }), { wardrobe: ['blazer'], quality: 'low' });
+    const figure = assembleHuman(syntheticHuman({ family }), { wardrobe: ['blazer'], level: 'crowd' });
     t.after(() => figure.dispose());
     const origin = figure.bones.spine_01.getWorldPosition(new Vector3());
     origin.y += .005;

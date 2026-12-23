@@ -93,11 +93,12 @@ const rail = planHandrail({
 evaluateHandrail(human.skeleton, rail, seconds);
 ```
 
-The hand reaches ahead for the rail, stays fixed on it while the body passes, lets go beside the hip and takes the next hold. The fingers close until they touch the rail. At the end the hand goes back to its swing. The feet, trunk and other arm are untouched.
+Someone sure of foot lets a loose hand run along the rail, a little ahead of the body. Someone who needs the rail holds on: the hand stays fixed while the body passes, lets go beside the hip and takes the next hold. The fingers close until they touch the rail. To let go they open, the hand lifts off, comes in beside the rail and goes back to its swing. The feet, trunk and other arm are untouched.
 
+- `grip` is `'slide'` or `'hold'`. By default the walker of the route decides: a weaker leg, `strength` below 1.1 or `balance` below 0.7 holds on.
 - `points` are two or more corners of the centre line. Plan the walk 0.35 to 0.5 m beside it. Any closer and the arm has to fold up to pass. `radius` runs from 0.01 to 0.04 m.
 - `side` picks `'left'` or `'right'`. By default the hand nearer the rail takes it.
-- `rail.holds` lists each hold with `s`, metres along the rail, and `from` and `until` in seconds. It is empty when the rail is out of reach.
+- `rail.holds` lists each hold with `s`, metres along the rail where it begins, and `from` and `until` in seconds. A sliding hand has one. It is empty when the rail is out of reach.
 - `evaluateHandrail` returns `hold`, the number of the current hold or `null` while the hand moves, and `miss`, the distance in metres between wrist and target.
 
 The rail does not change the steps, and `assessRoute` takes no weight off the legs for it.
