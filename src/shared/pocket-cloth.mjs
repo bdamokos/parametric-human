@@ -868,7 +868,8 @@ export function pocketCloth(figure, pocket, cut) {
       piece.attributes.position.needsUpdate = piece.attributes.normal.needsUpdate = true;
       if (shownNow) return;
       shownNow = true;
-      patch.visible = true;
+      // Whoever reads the level that is not on display leaves it out of sight.
+      patch.visible = figure.lod[level].some(mesh => mesh.visible && !figure.lod[1 - level].includes(mesh));
       figure.lod[level].push(patch);
       shells.forEach(({ mesh }, m) => { if (covered[m].length) leaveOut(mesh, covered[m], true); });
     },

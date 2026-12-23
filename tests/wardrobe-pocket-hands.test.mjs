@@ -97,6 +97,8 @@ test('taking the hands out leaves the clothes as they were, and a pose looks the
   figure.setPose(pose);
   hands.apply();
   const inside = cast(figure), arm = figure.bones.upperarm_l.quaternion.toArray();
+  // That read both levels, and only one is on display.
+  assert.deepEqual(figure.lod.map(level => level.filter(mesh => mesh.visible && mesh.name.startsWith('Pocket_')).length), [2, 0], 'pieces of both levels show');
   assert.ok(inside.some((array, i) => array?.some((v, k) => Math.abs(v - still[i][k]) > .03)), 'the front of the jacket has not moved');
   figure.setPose({});
   same(figure, still, 'after setPose');
