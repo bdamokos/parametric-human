@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3 } from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, packPeople, standClip, unpackPeople, walkClip } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
@@ -199,6 +200,24 @@ test('meshes full of holes still come down to size', () => {
   const light = simplify({ position: plane.attributes.position.array, index: Uint32Array.from(index) }, 120);
   assert.ok(light.index.length / 3 <= 120 && light.index.length / 3 > 60, light.index.length / 3 + ' triangles');
   assert.ok(light.into.every(v => v < light.position.length / 3));
+});
+
+test('rings and spokes of a wheel give up their triangles before the person beside them does', () => {
+  const position = [], index = [], add = geometry => {
+    const { attributes, index: { array } } = mergeVertices(geometry.deleteAttribute('normal').deleteAttribute('uv'), 1e-5), first = position.length / 3;
+    position.push(...attributes.position.array);
+    index.push(...Array.from(array, v => first + v));
+  };
+  add(new SphereGeometry(.5, 32, 24));
+  const body = position.length / 3;
+  for (let k = 0; k < 40; k++) add(new TorusGeometry(.3, .004, 6, 20).translate(1.5, 0, .02 * k));
+  const light = simplify({ position: Float32Array.from(position), index: Uint32Array.from(index) }, 300), kept = new Set(light.into.slice(0, body).filter(v => v >= 0));
+  let volume = 0;
+  for (let k = 0; k < light.index.length; k += 3) if (light.index.slice(k, k + 3).every(v => kept.has(v))) {
+    const [a, b, c] = [0, 1, 2].map(j => new Vector3().fromArray(light.position, 3 * light.index[k + j]));
+    volume += a.dot(b.cross(c)) / 6;
+  }
+  assert.ok(light.index.length / 3 <= 300 && volume > .9 * Math.PI / 6, `${light.index.length / 3} triangles, volume ${volume}`);
 });
 
 const people = (() => {
