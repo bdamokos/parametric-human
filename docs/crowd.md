@@ -2,7 +2,7 @@
 
 Turn any dressed figure into a light double and draw hundreds of them at once. Everybody keeps their own body, clothes, hair and accessories, and a full figure can take over when somebody comes close.
 
-![Three hundred different people on a square, near ones with folds in their clothes and far ones a few pixels tall](media/crowd.webp)
+![Three hundred different people cross a square, somebody with a pram in front, others with rollators and a wheelchair further back](media/crowd.webp)
 
 ## Bake people
 
