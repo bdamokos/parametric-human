@@ -401,7 +401,11 @@ export function samplePeople({
     const [random, steps, needs, paint] = [0, 1, 2, 3].map(stream => createRandom(mixSeed(mixSeed(seed, stream), id)));
     if (young) {
       const child = createRandom(mixSeed(mixSeed(seed, 4), id));
-      if (child() < young) return { id, ...drawChild(child, { region: table.id, ...childhood, look: drawLook(shares, child(), child(), child()) }) };
+      if (child() < young) {
+        // The clothes of the adults don't depend on who else is a child.
+        dealt[pick(evenly(seed, id, who)).sex]++;
+        return { id, ...drawChild(child, { region: table.id, ...childhood, look: drawLook(shares, child(), child(), child()) }) };
+      }
     }
     let chosen;
     for (let attempt = 0; ; attempt++) {
