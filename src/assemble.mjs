@@ -15,9 +15,10 @@ import { resolveTargets } from './plugins.mjs';
 import { createPoseBridge } from './pose-bridge.mjs';
 import { PROPORTIONS, applyProportions } from './proportions.mjs';
 import { rebind } from './rebind.mjs';
+import { installSkin, skinTraits } from './skin.mjs';
+import { living } from './skin/tone.mjs';
 import { registerMotion } from './shared/cloth.mjs';
 import { createSockets } from './sockets.mjs';
-import { tintSkin } from './studio.mjs';
 
 const { asset } = contract;
 
@@ -77,7 +78,8 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
     else if (allowed.expression.has(name)) resting[name] = weight(name, value);
     else throw new RangeError('Unknown morph ' + name + ' for ' + meta.family);
   }
-  const skin = r.skinHex && color(r.skinHex, 'skinHex');
+  const traits = skinTraits(r.skin, [r.family, r.variant, r.skinHex, identity]);
+  const skin = r.skinHex && new Color().fromArray(living(color(r.skinHex, 'skinHex').toArray()));
   if (r.irisHex) color(r.irisHex, 'irisHex');
 
   const root = scene.clone(), bones = {}, meshes = [], lod = [[], []], cleanup = [], remove = [];
@@ -202,10 +204,10 @@ export function assembleHuman(source, recipe = {}, { plugins = [], registry = fa
   };
 
   try {
-    for (const body of meshes) {
-      if (body.material.name === asset.materials.skin && body.material.isMeshPhysicalMaterial && meta.landmarks) {
-        cleanup.push(tintSkin(body, meta));
-      }
+    const surface = installSkin(figure, { traits, identity });
+    if (surface) {
+      figure.skin = surface;
+      installed.push(surface);
     }
     const optics = installOptics(figure, r);
     installed.push(optics);

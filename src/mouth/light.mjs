@@ -51,7 +51,7 @@ export function lightMouth(figure, toMouth, levels) {
             ${lining ? 'seen = mix(1.0, sqrt(seen), smoothstep(-1.0, -5.0, vMouth.w));' : ''}
             float direct = pow(seen, 0.8);
             // What the walls throw back is red.
-            vec3 around = vec3(seen) + (1.0 - seen) * (seen * vec3(0.55, 0.12, 0.09) + vec3(0.08, 0.02, 0.016));
+            vec3 around = vec3(seen) + (1.0 - seen) * (seen * vec3(0.55, 0.12, 0.09) + vec3(0.32, 0.09, 0.075));
             reflectedLight.directDiffuse *= direct;
             reflectedLight.directSpecular *= direct * ${lining ? 'mix(1.0, 0.1, smoothstep(5.0, -1.0, vMouth.w))' : 'seen'};
             reflectedLight.indirectDiffuse *= around;

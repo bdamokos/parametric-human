@@ -57,7 +57,7 @@ for (const file of files) {
         const { uv1 } = body(human).geometry.attributes, near = i => Math.hypot(4 * uv1.getX(i) - 2, 2 - 4 * uv1.getY(i)) < 1.2;
         const skin = surface(body(human), near), edges = teeth.points.filter(p => Math.abs(p.x) < .009);
         const gap = Math.min(...incisors.map(p => distance(p, teeth)), ...edges.map(p => distance(p, skin)));
-        assert.ok(gap < .5, gap + ' mm apart: ' + label);
+        assert.ok(gap < .1, gap + ' mm apart: ' + label);
         assert.ok(depth(band(human, -20, 12), teeth) < .5, 'through the teeth: ' + label);
       }
       human.dispose();

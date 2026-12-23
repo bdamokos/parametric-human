@@ -106,7 +106,7 @@ test('breath, sway and tremor are continuous', () => {
 test('every solver that samples time is in this file', () => {
   // Those that build on the frame before have their own tests, and the others are not functions of time.
   const stepped = ['createChainSolver', 'createClothSim', 'createGarmentMotion', 'createHairPhysics', 'createOcularGaze', 'createFacialExpressionEngine', 'createTissueMotion'];
-  const timeless = ['createHairSurface', 'sampleGait', 'sampleSoftTissue', 'createChannelMixer'];
+  const timeless = ['createHairSurface', 'sampleBloodFlow', 'sampleGait', 'sampleSoftTissue', 'createChannelMixer'];
   for (const name of Object.keys(solvers).filter(name => /^(sample|evaluate|create)[A-Z]/.test(name))) {
     assert.ok(covered.has(name) || stepped.includes(name) || timeless.includes(name), name + ' needs a line in this file');
   }

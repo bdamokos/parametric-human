@@ -464,7 +464,16 @@ export default {
             "shoulderDepth": 0.0339,
             "upperarm": 0.2767,
             "lowerarm": 0.2658,
-            "hand": 0.1876
+            "hand": 0.1876,
+            "cheekWidth": 0.137,
+            "jawWidth": 0.1105
+          },
+          "features": {
+            "chin/chin-height-decr": 0.4,
+            "chin/chin-jaw-drop-decr": 0.4,
+            "mouth/mouth-angles-up": 0.3,
+            "eyebrows/eyebrows-trans-up": 0.2,
+            "eyebrows/eyebrows-trans-backward": 0.5
           }
         }
       }
@@ -502,7 +511,12 @@ export default {
             "shoulderDepth": 0.0346,
             "upperarm": 0.2823,
             "lowerarm": 0.2695,
-            "hand": 0.1889
+            "hand": 0.1889,
+            "cheekWidth": 0.1435,
+            "jawWidth": 0.12
+          },
+          "features": {
+            "mouth/mouth-angles-up": 0.35
           }
         }
       }
@@ -695,6 +709,7 @@ export default {
     "build",
     "age",
     "stature",
+    "skin",
     "proportions",
     "face",
     "asymmetry"
@@ -712,7 +727,8 @@ export default {
     "eyes",
     "morphs",
     "tongue",
-    "controls"
+    "controls",
+    "blood"
   ],
   "exports": {
     ".": [
@@ -782,8 +798,10 @@ export default {
       "FACIAL_EXPRESSION_KEYS",
       "articulate",
       "VISEMES",
+      "sampleBloodFlow",
       "sampleBreathing",
       "stepBreathing",
+      "stepBloodFlow",
       "SOFT_TISSUE_REGIONS",
       "sampleSoftTissue",
       "compressSoftTissue",
@@ -997,6 +1015,10 @@ export default {
       "fitPerson",
       "prepareFit",
       "appearanceOf"
+    ],
+    "./solvers/blood-flow": [
+      "sampleBloodFlow",
+      "stepBloodFlow"
     ]
   },
   "presets": {
