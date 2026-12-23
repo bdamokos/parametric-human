@@ -43,12 +43,13 @@ const mix = (from, to, share) => from.map((x, i) => x + (to[i] - x) * share);
 function vowelShape([open, back, round], careful) {
   const spread = (1 - round) * (1 - .8 * back) * (1 - open);
   return {
-    // Rounded lips close in over the jaw. In running speech they come forward
-    // little at the back, and more at the front, where lips alone part y from i.
+    // Rounded lips close in over the jaw, less so the lower it is: ɒ stays open. In
+    // running speech they come forward little at the back, and more at the front,
+    // where lips alone part y from i.
     jaw: [.05 + .33 * open + .03 * round + .07 * spread],
     lips: [.8 * spread, .2 + .1 * spread - .15 * round, .06 + .3 * spread - .06 * round, 0],
     // A careful speaker rounds them fully: small and far forward in u, open in ɒ.
-    round: mix([(.7 - .3 * back) * (1 - .5 * open), .02 + .1 * open, .1 + .4 * open], [.9 - .25 * open, .4 + .1 * open, .3 - .3 * open], careful).map(x => x * round),
+    round: mix([(.7 - .3 * back) * (1 - .5 * open), .02 + .3 * open, .1 + .15 * open], [.9 - .25 * open, .4 + .1 * open, .3 - .3 * open], careful).map(x => x * round),
     body: [ease((open - .3) / .7), back * (1 - .55 * open), (1 - back) * (1 - open) ** 2],
   };
 }
@@ -312,22 +313,22 @@ export function sampleViseme(timeline, t) {
   const { seal = 0, bite = 0 } = contacts(gestures.lips, t), { teeth = 0 } = contacts(gestures.teeth, t), tongue = contacts(gestures.tongue, t);
   const { drop = 0, left = 0, right = 0 } = contacts(gestures.clicks, t);
   const free = (1 - seal) * (1 - bite), flat = 1 - min(1, pucker + funnel);
-  const raise = upper * free * flat;
+  // The upper lip rises a little off a bitten lower lip, so that the teeth show in f and v.
+  const raise = upper * free * flat + .1 * bite;
   // The jaw closes with a contact too. These let the opening fall evenly with both.
   const shut = even(seal, .25), bitten = even(bite, .2);
   const morphs = own ? {
     // Curves of a performer, with the contacts of the sounds.
     ...own.morphs, jaw_open: (own.morphs.jaw_open ?? 0) * (1 - .8 * teeth) * (1 - .5 * seal) * (1 - .6 * bite) * (1 - drop) + drop,
-    expr_lip_seal: 1 - (1 - shut) * (1 - (own.morphs.expr_lip_seal ?? 0)), expr_lip_tuck: bitten, expr_lip_press: max(own.morphs.expr_lip_press ?? 0, .35 * seal ** 3),
+    expr_lip_seal: 1 - (1 - shut) * (1 - (own.morphs.expr_lip_seal ?? 0) * (1 - .8 * bite)), expr_lip_tuck: bitten, expr_lip_press: max(own.morphs.expr_lip_press ?? 0, .35 * seal ** 3),
     expr_lower_lip_depress: (own.morphs.expr_lower_lip_depress ?? 0) * free,
     expr_upper_lip_raise_l: (own.morphs.expr_upper_lip_raise_l ?? 0) * free, expr_upper_lip_raise_r: (own.morphs.expr_upper_lip_raise_r ?? 0) * free,
   } : {
     jaw_open: jaw * (1 - .93 * teeth) * (1 - .5 * seal) * (1 - .6 * bite) * (1 - drop) + drop,
-    // A bitten lip rises until little more than the edge of the teeth shows.
-    expr_lip_seal: 1 - (1 - shut) * (1 - narrow) * (1 - .1 * bite), expr_lip_press: .35 * seal ** 3, expr_lip_roll: .3 * seal ** 3 * flat, expr_lip_tuck: bitten,
+    expr_lip_seal: 1 - (1 - shut) * (1 - narrow * (1 - .8 * bite)), expr_lip_press: .35 * seal ** 3, expr_lip_roll: .3 * seal ** 3 * flat, expr_lip_tuck: bitten,
     expr_lip_stretch: stretch * flat * (1 - .4 * seal), expr_lip_part: part * free, expr_lower_lip_depress: lower * free * flat,
     expr_upper_lip_raise_l: raise, expr_upper_lip_raise_r: raise,
-    expr_lip_pucker: pucker * (1 - .35 * bite), expr_lip_funnel: funnel * (1 - .6 * bite) * (1 - .3 * seal),
+    expr_lip_pucker: pucker * (1 - .7 * bite), expr_lip_funnel: funnel * (1 - .6 * bite) * (1 - .3 * seal),
   };
   if (left) morphs.expr_dimpler_smirk_l = left;
   if (right) morphs.expr_dimpler_smirk_r = right;
