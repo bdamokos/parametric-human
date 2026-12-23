@@ -160,9 +160,9 @@ function pen({ skin, scale, spec }) {
   const four = spec.style === 'quadrupod';
   const values = anglesOf(model, {
     thumb: { abduct: 14, flex: 7, roll: 23, mcp: 13, ip: 7 },
-    index: four ? { mcp: 47, pip: 46, dip: 5, spread: -2 } : { mcp: 49, pip: 44, dip: 5, spread: 2 },
-    middle: four ? { mcp: 51, pip: 52, dip: 8, spread: 0 } : { mcp: 52, pip: 67, dip: 25, spread: 3 },
-    ring: four ? { mcp: 51, pip: 75, dip: 31, spread: 1, cup: 5 } : { mcp: 54, pip: 85, dip: 50, spread: -1, cup: 4 },
+    index: four ? { mcp: 47, pip: 46, dip: 6, spread: -2 } : { mcp: 49, pip: 44, dip: 5, spread: 2 },
+    middle: four ? { mcp: 52, pip: 50, dip: 10, spread: 1 } : { mcp: 52, pip: 67, dip: 25, spread: 3 },
+    ring: four ? { mcp: 62, pip: 84, dip: 36, spread: 2, cup: 5 } : { mcp: 54, pip: 85, dip: 50, spread: -1, cup: 4 },
     pinky: { mcp: 58, pip: 96, dip: 55, spread: 0, cup: 14 },
   });
   poseSkin(skin, values);
@@ -170,19 +170,19 @@ function pen({ skin, scale, spec }) {
   // angle of the shaft to the last link before seating the other pads.
   const { normal, radial, along } = model.palm;
   const distal = model.digits.index.at(-1).p.clone().sub(patchPoint(skin, patch(skin, 'index.tip'))).normalize();
-  const y = normal.clone().negate().addScaledVector(radial, four ? .56 : .4).addScaledVector(along, four ? -.26 : -.34);
-  const angle = (four ? 36 : 34) * DEG;
+  const y = normal.clone().negate().addScaledVector(radial, four ? .62 : .4).addScaledVector(along, four ? -.20 : -.34);
+  const angle = (four ? 39 : 34) * DEG;
   y.addScaledVector(distal, -y.dot(distal)).normalize().multiplyScalar(Math.sin(angle)).addScaledVector(distal, Math.cos(angle));
   const pad = patch(skin, 'index.pad');
   const inward = patchNormal(skin, pad).addScaledVector(radial, four ? -.58 : -.5);
   inward.addScaledVector(y, -inward.dot(y)).normalize();
   const mid = patchPoint(skin, pad);
-  if (four) mid.lerp(patchPoint(skin, patch(skin, 'middle.pad')), .4);
+  if (four) mid.lerp(patchPoint(skin, patch(skin, 'middle.pad')), .5);
   mid.addScaledVector(inward, part.radius / scale);
   const turn = basis(y.clone().cross(along).normalize(), y).invert();
   const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(mid.applyQuaternion(turn), -scale);
   wrist.y += offset;
-  const point = new Vector3(0, (part.center?.[1] ?? 0) + offset - .002, 0);
+  const point = new Vector3(0, (part.center?.[1] ?? 0) + offset - (four ? .002 : .005), 0);
   const spots = [{ place: 'thumb.pad', point, normal: new Vector3(0, 1, 0), slide: .29 }];
   return { wrist, turn, values, spots, held: four ? [0, 1, 2, 3] : [0, 1, 2], retreat: new Vector3() };
 }
@@ -275,7 +275,8 @@ function hook({ skin, size, spec, parts }) {
   const rail = parts.find(p => p.id === spec.thumbRest);
   if (!rail) throw RangeError('Unknown thumb rest ' + spec.thumbRest + '. Choose from ' + parts.map(p => p.id).join(', '));
   if (!rail.half || !part.half) throw RangeError('Expected a box post and upper rail');
-  const normal = new Vector3(-model.sign, 0, 0), along = new Vector3(0, 0, 1);
+  const normal = new Vector3(-model.sign, 0, 0);
+  const along = new Vector3(0, -Math.sin(spec.pitch), Math.cos(spec.pitch));
   const turn = handFrame(model, along, normal);
   const wrist = vec(part.center).addScaledVector(along, -.99 * size).addScaledVector(normal, -part.half[0] - .35 * size);
   wrist.y += .003;
@@ -437,7 +438,9 @@ export function changePinch(fit, spread) {
   const shape = (u, open) => {
     const wrist = grip => grip.wrist.clone().addScaledVector(grip.retreat, open * open);
     const position = wrist(fit).lerp(wrist(loose), u);
-    position.y += 4 * u * (1 - u) * part.height * .55;
+    // At halfway the index crosses over the top. Give it one radius
+    // of rise to match its sideways travel from the skirt to the axis.
+    position.y += 4 * u * (1 - u) * part.radius;
     return { position, quaternion: fit.turn.clone().slerp(loose.turn, u),
       digits: mix(fit.fingers(open), loose.fingers(open), u) };
   };
@@ -536,7 +539,7 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
     relax(skin, values, wish, [], { steps: 10, loose: 1.6, stride: .06, object: { ...object, held } });
     const rail = gaps(skin, surface([fit.rail], wrist, turn, scale), scale);
     if (rail[0] > .001 || Math.min(...gaps(skin, distance, scale)) < -.001)
-      throw RangeError('No supporting grip on ' + fit.rail.id);
+      throw new GripError('No supporting grip on ' + fit.rail.id + '. Leave room for the thumb above the loop.');
   }
   let contact = gaps(skin, handle, scale);
   if (spec.style === 'tripod' && !spec.writing && !fitted && held.some(d => Math.abs(contact[d]) > .001))

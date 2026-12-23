@@ -90,6 +90,7 @@ function reachLimit(arm, target) {
 // closing on a different diagonal before giving up on the placement.
 function* purchases(human, side, handle, parts) {
   const tips = ['press', 'lateral'].includes(handle.style) ? [15, 30, 45, 0]
+    : handle.style === 'loop' && handle.thumbRest ? [10, 20, 30]
     : handle.style === 'wrap' && !handle.part.horizontal && !handle.utensil ? [0, 12, -12] : [];
   let failure;
   for (const pitch of new Set([handle.pitch, ...tips.map(degrees => degrees * DEG)])) {
@@ -270,7 +271,7 @@ export function planManipulation(human, object, options = {}) {
       // by the prescribed angle relative to the neck.
       const load = move.effort * carry;
       const counter = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -Math.sign(path.step) * .085 * load);
-      origin.z -= .045 * carry + .012 * load;
+      origin.z -= .015 * carry + .012 * load;
       origin.x += sign * .009 * load;
       move.support = { rotation: counter, offset: new Vector3() };
       move.rotation.premultiply(counter);
@@ -353,7 +354,10 @@ export function planManipulation(human, object, options = {}) {
         position.x += (side === 'left' ? 1 : -1) * (arriving ? .27 : .17) * progress * (1 - progress);
         if (spec.part.horizontal) position.z -= (arriving ? .45 : .31) * progress * (1 - progress);
         if (restPose) {
-          position.y += (arriving ? .34 : .26) * progress * (1 - progress);
+          // A hand leaving a vertical loop still has hooked fingertips
+          // until it has rolled palm down beside the mug.
+          const height = arriving ? .34 : spec.style === 'loop' ? .32 : .26;
+          position.y += height * progress * (1 - progress);
         } else if (spec.style === 'cap' || spec.style === 'loop' || spec.style === 'wrap' && !spec.part.horizontal) {
           const arc = progress * (1 - progress);
           position.y += .62 * arc;
