@@ -54,6 +54,12 @@ Lengths and positions use metres, time uses seconds and angles use degrees. A ro
 
 Positive `offset` runs along +Y on an upright cylinder and +X on a horizontal one. For a rolling pin, give both handles the same part ID with offsets on either side of the centre. The right hand takes the smaller X, whichever hand leads.
 
+## Place a handle within reach
+
+The planner copies `pose` when you call it. For a low work surface it leans the torso forward and bends the knees, keeping both feet on the floor. When the figure is seated, supply the seat height and leg pose in `pose`. The planner preserves those leg positions. For a wall fitting, place its pivot in front of the working shoulder. It can help to move the figure a little closer or turn it towards the fitting.
+
+The fingers can point down towards a low button or key. A hand around a cylinder can turn to another side or take a diagonal grip. If the motion would carry the wrist past a joint limit, the error names the hand, part and a change to try. Include neighbouring solids such as a drawer front in `parts` so their clearance counts when choosing a grip. If a part blocks the hand, increase the space between it and the handle.
+
 ## Place the prop in a scene
 
 ```js
@@ -119,7 +125,7 @@ prop.fixed.add(sheet); // top surface at local Y = 0
 prop.apply(writing.sample(1.5));
 ```
 
-The nib traces “hello” from left to right in either hand. In sheet coordinates, −X goes along the line and +Z points towards the tops of the letters. The example uses `motion.paperDeg` to turn the sheet 12° counterclockwise for the right hand and 28° clockwise for the left. Omit it for a straight sheet. The [left-handed posture](https://children.nhslothian.scot/wp-content/uploads/2021/03/Left-Handers.pdf) keeps the wrist below the letters. The other hand steadies the opposite side of the sheet. Both the ink and the sheet follow `frame.fixed`.
+The nib traces “hello” from left to right in either hand. The index and wrist steer each stroke while the outer edge of the hand slides along the line. In sheet coordinates, −X goes along the line and +Z points towards the tops of the letters. The example uses `motion.paperDeg` to turn the sheet 12° counterclockwise for the right hand and 28° clockwise for the left. Omit it for a straight sheet. The [left-handed posture](https://children.nhslothian.scot/wp-content/uploads/2021/03/Left-Handers.pdf) keeps the wrist below the letters. The other hand steadies the opposite side of the sheet. Both the ink and the sheet follow `frame.fixed`.
 
 To change the word, replace `motion.poses` with offsets in metres and give each stroke a duration in seconds. Segments with both ends at Y = 0 leave a line in the `ink` colour. Lift the tip above zero between separate marks.
 
