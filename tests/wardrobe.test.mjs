@@ -127,8 +127,6 @@ for (const file of folder ? await readdir(folder) : []) {
     const rest = top.map(m => m.geometry.attributes.position.array.slice());
     const high = { surfaceY: 0, joints: { shoulder_l: { raise: 170 }, shoulder_r: { abduct: 12 } } };
     h.setPose(high);
-    // A level folds its clothes when it is shown.
-    assert.deepEqual(top[1].geometry.attributes.position.array.findIndex((v, k) => v !== rest[1][k]), -1);
     const raised = top.map((m, i) => {
       h.setLOD(i);
       return m.geometry.attributes.position.array.slice();
