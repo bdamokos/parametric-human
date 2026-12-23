@@ -131,10 +131,11 @@ function traced(unit, trace, { tests, seconds }) {
 
 // Runs units side by side as memory allows, then those that watch the clock one by one.
 async function runAll(units, { until = Infinity, tell = () => {} } = {}) {
-  const jobs = Number(flags.jobs) || Math.max(2, Math.floor(availableParallelism() / 3)), room = Math.min(process.availableMemory(), process.constrainedMemory() || Infinity) / 2 ** 20 * .85;
+  const fast = mode === 'fast', jobs = Number(flags.jobs) || Math.max(2, Math.floor(availableParallelism() / (fast ? 2 : 3))), room = Math.min(process.availableMemory(), process.constrainedMemory() || Infinity) / 2 ** 20 * .85;
   const waiting = units.filter(unit => !alone(unit)), last = units.filter(alone), results = [], left = [], running = new Map();
   let slowness = 1, spent = 0, hoped = 0;
-  const need = unit => timings[unit.file]?.memory ?? 700, fits = unit => Date.now() + expected(unit) * slowness * 1000 <= until;
+  // The memory in the timings is that with built figures, the synthetic one takes less than half.
+  const need = unit => (timings[unit.file]?.memory ?? 700) / (fast ? 2 : 1), fits = unit => Date.now() + expected(unit) * slowness * 1000 <= until;
   const start = unit => running.set(unit, run(unit).then(async result => {
     if (result.failed.length && alone(unit)) { const again = await run(unit); if (!again.failed.length) result = { ...again, second: true }; }
     running.delete(unit);
@@ -251,7 +252,9 @@ if (mode === 'run') {
   loads();
   const files = readdirSync(here('tests')).filter(name => name.endsWith('.test.mjs') && (!words.length || words.some(word => ('tests/' + name).includes(word)))).map(name => 'tests/' + name);
   const units = files.flatMap(unitsOf), found = new Map(units.map(unit => [unit, flags.fresh ? null : lookUp(unit)]));
-  const same = units.filter(unit => found.get(unit)?.whole), todo = byRisk(units.filter(unit => !same.includes(unit)), found);
+  const same = units.filter(unit => found.get(unit)?.whole), open = units.filter(unit => !same.includes(unit));
+  // All of them run in the end, except with `changed`: then the longest go first, so that none is left alone at the end.
+  const todo = mode === 'changed' ? byRisk(open, found) : open.sort((a, b) => expected(b) - expected(a));
   if (mode !== 'fast' && !bases) console.log('No bases given (--bases or HUMAN_BASES): tests on the built figures are left out.');
   console.log(`${plural(units.length, 'part')} of ${plural(files.length, 'test file')}: ${same.length} passed before on the same code, ${todo.length} to run, about ${minutes(todo.reduce((sum, unit) => sum + expected(unit), 0))} of work.`);
 
