@@ -5,9 +5,9 @@ import { claimConversation, measureConversationRig } from './conversation-rig.mj
 import { sampleConversation } from './conversation.mjs';
 import { shifted } from './group-attention.mjs';
 import { createTableHands } from './group-table.mjs';
-import { restlessnessOf } from './idle-life.mjs';
 import { createMeetingActor } from './meeting-pose.mjs';
 import { sampleStance } from './motor-variability.mjs';
+import { restlessnessOf } from './standing.mjs';
 import { trackAt } from './track.mjs';
 import { DEG, smoothstep } from './vectors.mjs';
 

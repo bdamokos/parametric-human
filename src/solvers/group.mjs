@@ -48,7 +48,7 @@ export function planGroup(plan) {
     return { i, person, half: (outline.rides ? 1 : .92) * halfWidth(outline), front, behind, eyes: .935 * outline.head.high, loose: 1 + .28 * min(1, 4 / people.length) * bell(), wide: 1 + .5 * bell(), off: 25 * DEG * bell(), slow: .5 + .5 * random(), wheels: !!outline.rides };
   });
   // Some groups stand closer than others.
-  const close = 1 + .22 * bell();
+  const close = max(.9, 1 + .22 * bell());
   const anchored = m => ({ ...m, stays: m.wheels && !!m.home && !m.arrives });
   // Wide enough for everybody's shoulders, with a hand's breadth between them.
   const ring = list => {

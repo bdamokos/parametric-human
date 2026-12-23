@@ -4,7 +4,7 @@ import { cos, sin } from './exact-math.mjs';
 import { sampleMotorNoise, samplePosturalSway, sampleStance } from './motor-variability.mjs';
 import { createPortraitAttention, sampleEyeLife } from './portrait-attention.mjs';
 import { throughHead } from './sightline.mjs';
-import { sampleWays, solveStanding, strideOf } from './standing.mjs';
+import { restlessnessOf, sampleWays, solveStanding, strideOf } from './standing.mjs';
 
 const degrees = 180 / Math.PI;
 function finite(x) {
@@ -113,9 +113,6 @@ function heldArm(joints, side, vary, share) {
   add('elbow_', { flex: drift(3, .9, .16, 1.5) });
   add('wrist_', { flex: drift(4, 1.4, .2, 2), abduct: drift(5, .8, .2, 2) });
 }
-
-// Whoever stands in a way of their own changes legs less often.
-export const restlessnessOf = standing => standing ? 1.2 : 1.8;
 
 export function createIdleLife({ seed = 0, standing, legLength = .82, legs = standing?.legs ?? legLength, restlessness = restlessnessOf(standing), habit = standing?.habit ?? 0, unsteadiness = 1, fastest = Infinity, lean: asked, way, seekable = false } = {}) {
   const length = typeof legs === 'object' ? legs.thigh + legs.shank : legs;

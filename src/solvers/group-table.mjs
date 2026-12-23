@@ -89,7 +89,7 @@ export function createTableHands(human, rests) {
       list.forEach((bone, k) => bone.quaternion.copy(own[k]));
       bones['clavicle_' + s].updateWorldMatrix(false, true);
       // The hand rises first, then comes in over the edge and opens.
-      const hand = bones['hand_' + s], rises = smoothstep(part / .6), nears = smoothstep((part - .3) / .7);
+      const hand = bones['hand_' + s], rises = smoothstep(part / .6), nears = smoothstep((part - .38) / .62);
       hand.getWorldPosition(wrist);
       hand.getWorldQuaternion(was);
       aim(side, rest, sit);

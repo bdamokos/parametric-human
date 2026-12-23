@@ -113,3 +113,6 @@ export function sampleWays({ ways, first, every }, t, { way, load, free = 1 } = 
   if (before && since < before.seconds) return sampleHandUse(before, free * (1 - since / before.seconds), load);
   return now && sampleHandUse(now, free * clamp((since - (before?.seconds ?? 0)) / now.seconds, 0, 1), load);
 }
+
+// Whoever stands in a way of their own changes legs less often.
+export const restlessnessOf = standing => standing ? 1.2 : 1.8;
