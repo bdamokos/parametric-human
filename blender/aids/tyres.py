@@ -100,7 +100,8 @@ def tyre(p, centre, side, radius, width, seat, style):
     flanks = [[(k*a, r) for a, r in [(.66*half, seat-2), (.76*half, seat-.5), *flank, *arch[::-1]]] for k, flank in ((side, outside), (-side, plain))]
     p.lathe('tyre', centre, (1, 0, 0), flanks[0]+flanks[1][-2::-1], 96)
 
-    edge, pitch = .55, tau/count
+    # The sides of a block spread out towards its root.
+    edge, pitch, root = .55, tau/count, 1.5
     for i in range(count):
         for s in (-1, 1):
             # Each side starts half a repeat after the other.
@@ -117,8 +118,8 @@ def tyre(p, centre, side, radius, width, seat, style):
                     reach = top(d)[1]
                     a, b = (turn+(q+sweep*t)*pitch for q in (front, back))
                     row = []
-                    for angle, h in ((a-.5/reach, -1.5), (a+low/reach, lift-edge), (a+(low+edge)/reach, lift-low),
-                                     (b-(low+edge)/reach, lift-low), (b-low/reach, lift-edge), (b+.5/reach, -1.5)):
+                    for angle, h in ((a-root/reach, -.35), (a+low/reach, lift-edge), (a+(low+edge)/reach, lift-low),
+                                     (b-(low+edge)/reach, lift-low), (b-low/reach, lift-edge), (b+root/reach, -.35)):
                         axial, r = top(d, h)
                         row.append((x+s*axial, y+r*sin(angle), z+r*cos(angle)))
                     rows.append(row)
