@@ -84,7 +84,9 @@ export function appearanceOf({ id = 0, sex, age, look, dimensions }, { seed = 1,
   // Men who lose their hair often shave what is left. Most keep a shadow of it.
   const ageing = ageingOf(years), { thinning } = ageAmounts({ age, sex, ageing });
   const shaved = sex === 'male' && random() < .03 + .4 * thinning, length = +(3 * years() ** 2).toFixed(1), bare = shaved && years() < .15;
-  const hair = { id: pick(styles, random), color: pick(colours.hair, random) };
+  // A full round afro needs a hairline that is still there.
+  const worn = sex === 'male' && thinning > .2 ? styles.filter(id => id !== 'afro') : styles;
+  const hair = { id: pick(worn, random), color: pick(colours.hair, random) };
   if (shaved) Object.assign(hair, { id: 'shaved', length });
   const wardrobe = weigh(outfits[sex], random).map(make => typeof make === 'function' ? make(random) : make);
   const accessories = [];
