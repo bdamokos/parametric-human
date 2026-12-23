@@ -68,11 +68,11 @@ Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switche
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `afro` | Rounded afro | – | 39,600 | 118,100 | 14,400 | 16,000 | 5,600 |
-| `short_curls` | Short tapered curls | – | 41,900 | 124,300 | 14,800 | 15,700 | 5,500 |
-| `twist_out` | Twist-out | – | 37,700 | 115,800 | 10,700 | 16,000 | 5,600 |
-| `curly_bob` | Curly bob | `curly` | 24,500 | 64,600 | 10,000 | 24,700 | 11,900 |
-| `long_curls` | Long ringlets | `curly` | 46,100 | 119,100 | 16,200 | 51,300 | 21,000 |
+| `afro` | Rounded afro | – | 41,100 | 118,100 | 14,400 | 16,000 | 5,600 |
+| `short_curls` | Short tapered curls | – | 43,600 | 124,300 | 14,800 | 15,700 | 5,500 |
+| `twist_out` | Twist-out | – | 39,300 | 115,800 | 10,700 | 16,000 | 5,600 |
+| `curly_bob` | Curly bob | `curly` | 24,500 | 64,600 | 10,000 | 31,800 | 11,900 |
+| `long_curls` | Long ringlets | `curly` | 46,100 | 119,100 | 16,200 | 66,900 | 21,000 |
 | `locs` | Shoulder-length locs | `coily` | 33,900 | 108,200 | 15,500 | 21,700 | 9,400 |
 
 ### Updos, tails and braids

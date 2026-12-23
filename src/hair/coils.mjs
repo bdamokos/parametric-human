@@ -82,7 +82,7 @@ function ringlet(hair, low, random, path, { length, radius, pitch, band, key, fa
   // Space the frames evenly around the coil instead of along the lock.
   const samples = 40, wound = [0];
   for (let i = 1; i <= samples; i++) wound.push(wound[i - 1] + open((i - .5) / samples) / samples);
-  const turns = length / pitch * wound[samples], n = max(4, Math.ceil(turns * (solid ? 4 : low ? 5 : plain(hair) ? min(facets, 6) - Number(trail) : facets)));
+  const turns = length / pitch * wound[samples], n = max(4, Math.ceil(turns * (solid ? low ? 4 : 5 : low ? 5 : plain(hair) ? min(facets, 6) - Number(trail) : facets)));
   const stops = [], hand = random() < .5 ? -1 : 1, start = stretch ? 0 : tau * random();
   for (let i = 0; i <= n; i++) {
     const target = wound[samples] * i / n;
@@ -416,7 +416,7 @@ function behindEars(hair, fit, body, low, random) {
 // Ringlets from rows of roots, to chin length or past the shoulders. Every
 // third root adds a thinner stray spiral that lifts off the mass.
 function ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, radius, sparse = 2.4 }) {
-  const scale = low ? 1.3 : plain(hair) ? 1.1 : hair.cards ? 1 : 1.2, fewer = low ? sparse : plain(hair) ? 1.15 : hair.cards ? 1 : 1.7;
+  const scale = low ? 1.3 : plain(hair) ? 1.1 : hair.cards ? 1 : 1.2, fewer = low ? sparse : plain(hair) ? 1.15 : hair.cards ? 1 : 1.5;
   let index = 0;
   for (const { turn, t, fall, sector, under } of roots(random, rings.map(([at, count]) => [at, Math.ceil(count / fewer)]))) {
     for (const stray of index++ % 3 || low || under ? [0] : [0, 1]) {
@@ -630,11 +630,12 @@ function earNap(hair, fit, low, { top = 19, count: full = 400 } = {}) {
   const vertices = Array.from({ length: points.length / 3 }, (_, i) => local(v().fromArray(points, 3 * i)));
   const across = columns([{ vertices, index }], ['y', 'z', 'x'], p => abs(p.x) > 30 && abs(p.y) < 70 && abs(p.z) < 80);
   for (const side of [-1, 1]) {
-    const count = low ? .15 * full : cards.studio ? 1.6 * full : .55 * full;
+    // Fewer curls crowd towards the hairline, which they have to hide.
+    const dense = low || cards.studio, count = (low ? .15 : cards.studio ? 1.6 : .75) * full;
     for (let i = 0; i < count; i++) {
       const z = lerp(-65, 44, (i + random()) / count), angle = Math.atan2(1, z / radii.z);
       const edge = line(side * angle) * radii.y - 2.8 + .6 * sin(1.3 * z), rear = smoothstep(-z, 35, 65);
-      const depth = ((i % 5) + random()) / 5, y = lerp(edge, top, depth);
+      const depth = (((i % 5) + random()) / 5) ** (dense ? 1 : 1.9), y = lerp(edge, top, depth);
       const x = max(...across(y, z).map(a => side * a));
       if (!Number.isFinite(x)) continue;
       const scale = (.5 + .5 * depth) * (.8 + .4 * random()) * (1 - .27 * rear);
