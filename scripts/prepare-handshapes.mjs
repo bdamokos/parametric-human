@@ -3,7 +3,8 @@
 // handshape without solving it. Run it after a change to the hands of the
 // bases, to the library or to the contact solver:
 //   node scripts/prepare-handshapes.mjs build
-// Names after the folder solve only those shapes and keep the rest.
+// Names after the folder solve only those shapes and keep the rest; `grips`
+// stands for the grips round a bar.
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { assembleHuman } from '../src/index.mjs';
@@ -16,7 +17,7 @@ import { planHandshape, planWrap } from '../src/solvers/handshapes.mjs';
 const target = new URL('../src/shared/handshape-angles.mjs', import.meta.url);
 const round = (list, digits) => Array.from(list, x => +x.toFixed(digits));
 // Radii of the stored grips round a bar, in metres.
-const radii = [.006, .007, .0075, .008, .009, .01, .011, .012, .0125, .013, .0135, .014, .016, .02, .025, .03, .036, .042];
+const radii = [.006, .0065, .007, .0075, .008, .0085, .009, .0095, .01, .0105, .011, .0115, .012, .0125, .013, .0135, .014, .016, .02, .025, .03, .036, .042];
 const library = { ...HANDSHAPES, ...LETTERS };
 
 export async function prepare(folder, only = []) {
@@ -31,7 +32,7 @@ export async function prepare(folder, only = []) {
     // Grow the bar in small steps.
     const wraps = [];
     let values;
-    if (stored) wraps.push(...stored.wraps);
+    if (stored && !only.includes('grips')) wraps.push(...stored.wraps);
     else for (let r = 12; r <= 84; r++) {
       const radius = r / 2000;
       ({ values } = planWrap(human.skeleton, 'left', radius, values));

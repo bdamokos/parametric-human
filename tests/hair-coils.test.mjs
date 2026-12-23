@@ -44,7 +44,7 @@ test('curl cards carry coiled fibres and stay within the standard budgets', () =
   for (const id of [...compact, ...hanging]) {
     const human = assembleHuman(base, { hair: id });
     const count = level => meshes(human, level).reduce((sum, m) => sum + m.geometry.index.count / 3, 0);
-    assert.ok(count(0) < 110000 && count(1) < 15000, id + ' uses ' + count(0) + ' and ' + count(1) + ' triangles');
+    assert.ok(count(0) < 50000 && count(1) < 15000, id + ' uses ' + count(0) + ' and ' + count(1) + ' triangles');
     const { data, width, height } = meshes(human, 0).find(m => m.material.map).material.map.image;
     const centre = row => {
       let sum = 0, weight = 0;

@@ -75,7 +75,8 @@ function kindred(count, faces, rest) {
 function* triangles(mesh) {
   const { userData, index } = mesh.geometry, { array } = userData.fullIndex ?? userData.sourceIndex ?? index, n = userData.sourceVertexCount;
   const tip = userData.sourceEdges && onFingertip(mesh), between = new Map();
-  userData.sourceEdges?.forEach(([a, b], k) => { if (tip(a) && tip(b)) between.set(Math.min(a, b) * n + Math.max(a, b), n + k); });
+  // Later edges end on added points and only follow the nails.
+  userData.sourceEdges?.forEach(([a, b], k) => { if (a < n && b < n && tip(a) && tip(b)) between.set(Math.min(a, b) * n + Math.max(a, b), n + k); });
   const middle = (a, b) => between.get(Math.min(a, b) * n + Math.max(a, b)) ?? -1;
   for (let k = 0; k < array.length; k += 3) yield* split(array[k], array[k + 1], array[k + 2], middle);
 }

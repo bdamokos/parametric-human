@@ -135,7 +135,7 @@ The lips enter the teeth by at most 0.37 mm, in a wide *ee* at the corners. The 
 | Part | Size | Source |
 | --- | --- | --- |
 | 28 teeth | Crowns 5–11 mm wide and 7–11 mm tall, each tooth at its own size | Nelson, *Wheeler's Dental Anatomy, Physiology and Occlusion* |
-| Dental arches | 53 mm upper and 47.5 mm lower between the second molars, along a beta curve | Braun et al., 1998, *Angle Orthodontist* 68:29–36 |
+| Dental arches | 59.6 mm upper and 53.5 mm lower across the buccal cusps of the second molars, along a beta curve | Braun et al., 1998, *Angle Orthodontist* 68:29–36 |
 | Bite | Upper incisors 3.1 mm in front of the lower ones and overlapping by 0.8 mm at rest | Set for a slightly relaxed jaw |
 | Palate | 20 mm deep at the first molars, with a midline seam and folds behind the incisors | Chosen to fit the arch |
 | Tongue | 41 mm wide and 23 mm thick at the body, 55 mm from the first joint to the tip | Chosen to fill the lower arch |

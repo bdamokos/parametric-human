@@ -137,8 +137,7 @@ def build(age, out, *, assets, quality, outfits):
     appearance = dict(quality=quality, resolution=0, assetIds=[], albedoReference=1)
     if quality != 'low':
         appearance = skin.apply(source, figure, surface, assets, quality, ctx.lips)
-        appearance['assetIds'].extend(['bluegreen', *features.asset_ids(ctx), 'long01'])
-        appearance['hairSample'] = features.hair_sample(assets)
+        appearance['assetIds'].extend(['bluegreen', *features.asset_ids(ctx)])
     chart = ctx.lips.plane(len(ctx.rest))[source.body]
     lips.write(figure, chart)
     if quality != 'low':
