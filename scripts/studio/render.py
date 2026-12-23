@@ -188,6 +188,21 @@ def smooth_seams(data, part):
     data.normals_split_custom_set_from_vertices(normal[group].tolist())
 
 
+def daylight(scene):
+    """A low sun and a bright sky for scenes that bring their own ground. They take the place of the studio."""
+    for obj in list(bpy.data.objects):
+        if obj.type != 'CAMERA':
+            bpy.data.objects.remove(obj, do_unlink=True)
+    scene.world = scene.world or bpy.data.worlds.new('Sky')
+    scene.world.use_nodes = True
+    sky = scene.world.node_tree.nodes['Background']
+    sky.inputs['Color'].default_value = (.62, .76, 1, 1)
+    sky.inputs['Strength'].default_value = .75
+    sun = bpy.data.lights.new('Sun', 'SUN')
+    sun.energy, sun.angle, sun.color = 3.6, math.radians(2.5), (1, .91, .78)
+    add(sun).rotation_euler = (math.radians(52), 0, math.radians(-38))
+
+
 def render(path):
     for obj in list(bpy.data.objects):
         bpy.data.objects.remove(obj, do_unlink=True)
@@ -254,6 +269,8 @@ def render(path):
         # A low eyelight slips below the upper lid even at macro scale.
         softbox('Catchlight', target, view*1.4+right*(.38 if gaze else -.68)+up*.22, 6, .22, (1, .96, .91))
     softbox('Sweep light', target-view*2.3-right*.65-up*.45, view*.85, 24, 1.6, (.65, .82, 1))
+    if frame.get('outdoor'):
+        daylight(s)
     if frame.get('seat'):
         bpy.ops.mesh.primitive_cube_add(size=1, location=(0, .04, frame['seat']/2))
         block = bpy.context.object

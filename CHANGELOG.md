@@ -23,6 +23,8 @@
 - Posing dressed figures is up to five times faster
 - **Levels.** `level` replaces `quality` and `detail`: a name, or a budget in milliseconds that buys the best steps for every part of a figure. `figure.level` says what it bought, what it takes and what it left out.
 - **Crowds.** `parametric-human/crowd` bakes any dressed figure, plugins included, into a light double with its own atlas and motion, and draws hundreds in a few draw calls. A closer level holds up to 900 pixels, and full figures take over without a jump beyond that. `things` keeps a stick, pram or trolley moving with the person who uses it. Cloth and hair of a full figure keep swinging without a frozen frame: the cloth of a repeating clip is solved once and shown again, several figures take turns, and `createCrowd(people, { full })` says how many milliseconds a frame full figures may take together.
+- Dressed child figures of about 2, 4, 7, 10 and 13 years for street scenes and for studies of reach and sightlines, with statures by age and region. They load separately and are off by default. `samplePeople({ children: .15 })` draws them into a group
+- Two people of any height walk hand in hand
 - **Offline rendering.** `parametric-human/export` and `scripts/studio/film.py` render any figure in Cycles, with strands, pores, woven yarns and refracting eyes.
 - Heads have a smooth outline at the default level.
 - Fitting supports and bags takes a third to a half of the time per pose.

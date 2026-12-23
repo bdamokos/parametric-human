@@ -6,7 +6,7 @@ Build, dress and pose adult figures in Three.js. Generate the `female` and `male
 
 [Quickstart](#quickstart) · [API contract](CONTRACT.md) · [Solvers](docs/solvers.md) · [Rendering the gallery](docs/studio.md) · [Licences](#licences)
 
-Both bases share an 86-joint rig, 12 body and face controls, 36 expression targets and 20 attachment sockets. The assembler fits clothes and accessories to each body shape.
+Both bases share a 100-joint rig, 12 body and face controls, 36 expression targets and 20 attachment sockets. The assembler fits clothes and accessories to each body shape.
 
 ## Quickstart
 
@@ -151,6 +151,10 @@ const recipes = people.map(person => fitPerson(bases[person.sex], person, { reci
 ```
 
 Nobody is the same on both sides: `asymmetry` gives a figure its own uneven face, a higher shoulder, a tilted head, a crooked smile and a favourite leg.
+
+**[Children](docs/children.md)**, dressed, of about 2, 4, 7, 10 and 13 years, for street scenes and for studies of reach and sightlines. They have bases of their own and are off until you load one.
+
+![Children and adults on a pavement: walking hand in hand, riding in a pushchair, waiting and pressing a button](docs/media/children.webp)
 
 ## Exports
 

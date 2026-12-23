@@ -32,6 +32,9 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose` |
 | `parametric-human/solvers/phone-interaction` | `createPhoneInteraction`, `samplePhoneGesture` |
 | `parametric-human/crowd` | `bakePerson`, `packPeople`, `unpackPeople`, `createCrowd`, `walkClip`, `standClip`, `crowdLevels`, `closeLevel`. See [Crowds](docs/crowd.md) |
+| `parametric-human/children` | `assembleChild`, `childOutfits`, `childHair`, `childGait`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `pressButton`, `measureChild`. See [Children](docs/children.md) |
+| `parametric-human/children/sample` | The sampler and the statures without Three.js |
+| `parametric-human/solvers/hand-holding` | `planHandInHand`, `evaluateHandInHand`, `claspHands`. See [Hand in hand](docs/children.md#hand-in-hand) |
 | `parametric-human/population` | `samplePeople`, `typicalPerson`, `percentile`, `percentileOf`, `populations`, `definePopulation`, `DIMENSIONS`, `AIDS`, `aidTables`, `aidShares`. Pure data, no Three.js |
 | `parametric-human/population/countries` | `countries`: 199 populations by ISO code |
 | `parametric-human/population/bodies` | `fitPerson`, `prepareFit`, `measureHuman`, `TOLERANCE`, `appearanceOf`, `sitOnChair` |
@@ -230,6 +233,8 @@ Read asset metadata from `scene.userData.parametricHuman`.
 | `dataHash` | SHA-256 of the GLB binary chunk |
 
 See [build verification](docs/building.md#verification) for skin, material and pigment checks.
+
+Child bases (`child_02.glb` to `child_13.glb`) carry `kind: 'child'`, `age`, `outfits`, `survey` and `back`. `loadChild` and `assembleChild` read them, `loadHuman` and `assembleHuman` refuse them.
 
 ## Families
 
