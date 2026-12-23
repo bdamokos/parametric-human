@@ -814,6 +814,7 @@ export function pocketCloth(figure, pocket, cut) {
     if (patch.parent) return;
     figure.root.add(patch);
     patch.bind(figure.skeleton, new Matrix4());
+    patch.updateMatrixWorld(true);
   }
   return {
     pocket, patch, chart, line, shape, front: grain && box.left, over, find: shell.find, blendOf,

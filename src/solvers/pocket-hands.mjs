@@ -322,11 +322,16 @@ export function createPocketHands(figure, options = {}) {
 
   // What the hands do to the clothes, for as long as the pose lasts.
   let active = [];
+  // In the order they were laid: two pieces can hold the same stitch.
+  const laid = [];
   const hold = {
     lay(level) {
       const within = new Map();
       for (const { side, spec } of active) {
-        for (const cloth of asideFor(side, spec, level)) cloth.lay(strayed(place(side, spec)), smoothstep(spec.depth, 0, .15));
+        for (const cloth of asideFor(side, spec, level)) {
+          cloth.lay(strayed(place(side, spec)), smoothstep(spec.depth, 0, .15));
+          laid.push(cloth);
+        }
         const cloth = clothFor(spec.pocket, level);
         within.set(cloth, [...within.get(cloth) ?? [], place(side, spec)]);
       }
@@ -334,6 +339,7 @@ export function createPocketHands(figure, options = {}) {
         const holds = plans.map(plan => plan.key).join(' ');
         if (cloth.holds !== holds) { cloth.shape(plans); cloth.holds = holds; }
         cloth.lay();
+        laid.push(cloth);
       }
     },
     // The pattern of what hangs over the pockets, with its fronts parted.
@@ -353,10 +359,7 @@ export function createPocketHands(figure, options = {}) {
     },
     show(level) { for (const { spec } of active) clothFor(spec.pocket, level).show(); },
     hide() { for (const cloth of cloths.values()) cloth.hide(); },
-    lift() {
-      for (const cloth of [...cloths.values()].reverse()) cloth.lift();
-      for (const cloth of [...asides.values()].flat().reverse()) cloth.lift();
-    },
+    lift() { while (laid.length) laid.pop().lift(); },
   };
 
   function restoreBones() {
