@@ -112,7 +112,7 @@ Measured on the drawn meshes, every point of the hand against every surface arou
 
 On the way there and back no gesture cuts in by more than 3 mm.
 
-`reached` is `false` where the arm is too short or the body in the way: the knee on the female base, the thigh of some builds at that lean, and the hanging upper arm of a lean, broad or muscular figure from under a coat.
+`reached` is `false` where the arm is too short or the body in the way. In a coat that is the thigh of about half the figures at that lean, and the hanging upper arm (`biceps`) of a third.
 
 Straps, ears and hoods give up to 2 mm. The palm is hollow, so its middle stays clear while its rim rests.
 
