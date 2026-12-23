@@ -18,7 +18,7 @@ const TOUCH = .0001, SKIN = .0018;  // least height of the back of a lid and of 
 const BACK = .0006;                 // most that a pose lifts the back of a lid
 const SHUT = .0024;
 const LIFT = .0006;                 // most a pose raises a margin off the eye
-const RISE = .42;                   // most the lower lid climbs, as a share of the opening
+const RISE = .54;                   // most the lower lid climbs, as a share of the opening
 const EDGE = .004;                  // angle between two margins in contact
 // The wide flat faces of a coarser skin cut below the back of the lid, and its
 // margins are not the same curve. Shut, its back sinks and the lids overlap.
@@ -382,7 +382,7 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
     const eye = part.eyes[e], { margin, weight, open, full, line, drop, share, seam, shift, bare } = eye, { blend: p, shut, posed, from } = part;
     profile(part, p, e, 0, open);
     const lower = profile(part, p, e, 1, eye.lower), rise = eye.upper;
-    // Cheek and squint targets add up. The lower lid rises by less than half
+    // Cheek and squint targets add up. The lower lid rises by about half
     // of the opening, however hard both pull.
     for (let c = 0; c < COLUMNS; c++) {
       const up = lower[c] - margin.lower[c], most = RISE * max(0, margin.upper[c] - margin.lower[c]), free = .5 * most;
