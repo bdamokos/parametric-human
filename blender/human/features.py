@@ -9,7 +9,7 @@ from .source import smooth
 
 
 def parts(ctx):
-    brow = 'eyebrow012' if ctx.family == 'male' else 'eyebrow008'
+    brow = getattr(ctx, 'brow', 'eyebrow012' if ctx.family == 'male' else 'eyebrow008')
     return [
         ('brows', 'eyebrows', brow, brow+'.png', .76),
         ('lashes', 'eyelashes', 'eyelashes01', 'eyelashes01.png', .65),

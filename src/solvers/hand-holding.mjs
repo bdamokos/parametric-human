@@ -1,0 +1,326 @@
+// Two people walk hand in hand. They can differ in height by any amount: a
+// child and a parent, or two adults. World metres, +Y up, seconds.
+//
+// The two walks share one pace and one progress along the way. The held hands
+// swing between the two natural arm swings, weighted by the mass of the arms,
+// and hang as low as both arms allow. The clasp itself is rigid: palm on palm,
+// with the fingers of each hand closed around the other until they touch.
+import { CatmullRomCurve3, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { HANDSHAPES } from '../shared/hand-library.mjs';
+import { DIGITS, FINGERS, anglesOf, handModel } from '../shared/hand-model.mjs';
+import { evaluateLocomotionPose, measureLegLength, planFootsteps } from './footstep-pose.mjs';
+import { solveHandChain } from './hand-ik.mjs';
+import { naturalSpeed } from './walking-profile.mjs';
+
+const { clamp, lerp, smoothstep } = MathUtils;
+const v = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
+const at = bone => v().setFromMatrixPosition(bone.matrixWorld);
+const Y = v(0, 1, 0);
+
+// --- The clasp ---------------------------------------------------------------
+
+// Capsules around the bones of one hand, in the frame of its hand joint and at
+// world scale. Radii come from the skin that follows each bone.
+function solid(figure, side) {
+  const { skeleton } = figure, model = handModel(skeleton, side), s = side[0];
+  const bones = new Map(skeleton.bones.map((bone, i) => [i, bone.name])), scale = model.hand.matrixWorld.getMaxScaleOnAxis();
+  const { along, normal, radial } = model.palm, size = model.bind.middle_01.p.length();
+  const links = {}, spread = [];
+  for (const digit of DIGITS) model.digits[digit].forEach(({ name, bone }, i, chain) => {
+    const next = chain[i + 1]?.bindP;
+    links[name + '_' + s] = { from: model.bind[name].p, to: next ?? null, bone, reach: 0, radii: [] };
+  });
+  const p = v(), q = v();
+  for (const mesh of figure.lod[0]) {
+    if (mesh.material.name !== 'Human_skin') continue;
+    const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      let main = 0;
+      for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, main)) main = j;
+      const name = bones.get(skinIndex.getComponent(i, main))?.replace('_half_', '_');
+      const link = links[name];
+      if (!link && name !== 'hand_' + s) continue;
+      p.fromBufferAttribute(position, i).applyMatrix4(mesh.bindMatrix).applyMatrix4(model.toHand);
+      const far = p.dot(along);
+      if (far > .35 * size && far < .8 * size && Math.abs(p.dot(radial)) < .25 * size) spread.push(p.dot(normal));
+      if (!link || /metacarpal/.test(name)) continue;
+      const line = q.copy(link.to ?? p).sub(link.from), length = line.length();
+      const t = clamp(v().subVectors(p, link.from).dot(line) / length ** 2, 0, 1);
+      if (link.to) link.radii.push(v().subVectors(p, link.from).addScaledVector(line, -t).length());
+      else link.reach = Math.max(link.reach, length);
+    }
+  }
+  if (!spread.length) throw new Error('This figure has no skin on its ' + side + ' hand');
+  spread.sort((a, b) => a - b);
+  const back = spread[0], front = spread.at(-1);
+  const middle = list => list.sort((a, b) => a - b)[list.length >> 1];
+  for (const digit of DIGITS) {
+    let last = .008;
+    for (const { name } of model.digits[digit]) {
+      const link = links[name + '_' + s];
+      last = link.radius = link.radii.length ? middle(link.radii) : .92 * last;
+    }
+  }
+  // Finger and palm capsules for a set of joint angles.
+  function shape(values) {
+    model.solve(values);
+    const list = [];
+    for (const digit of DIGITS) model.digits[digit].forEach((hinge, i, chain) => {
+      if (/metacarpal/.test(hinge.name)) return;
+      const { radius, reach } = links[hinge.name + '_' + s], next = chain[i + 1];
+      const end = next ? next.p.clone() : hinge.p.clone().add(v(0, Math.max(.004, reach - radius), 0).applyQuaternion(hinge.q));
+      list.push({ digit, index: i, a: hinge.p.clone().multiplyScalar(scale), b: end.multiplyScalar(scale), r: radius * scale });
+    });
+    const depth = .5 * (front - back), lift = normal.clone().multiplyScalar(.5 * (front + back));
+    for (const finger of FINGERS) {
+      const knuckle = model.bind[finger + '_01'].p;
+      list.push({ digit: 'palm', a: knuckle.clone().multiplyScalar(.25).add(lift).multiplyScalar(scale),
+        b: knuckle.clone().addScaledVector(normal, -knuckle.dot(normal)).add(lift).multiplyScalar(scale), r: depth * scale });
+    }
+    return list;
+  }
+  return { model, scale, along, normal, size: size * scale, front: front * scale, shape };
+}
+
+function segments(a, b) {
+  const d = v().subVectors(a.b, a.a), f = v().subVectors(b.b, b.a), r = v().subVectors(a.a, b.a);
+  const dd = d.lengthSq(), ff = f.lengthSq(), df = d.dot(f), dr = d.dot(r), fr = f.dot(r), den = dd * ff - df * df;
+  let s = den > 1e-14 ? clamp((df * fr - dr * ff) / den, 0, 1) : 0, t = ff ? (df * s + fr) / ff : 0;
+  if (t < 0 || t > 1) {
+    t = clamp(t, 0, 1);
+    s = dd ? clamp((df * t - dr) / dd, 0, 1) : 0;
+  }
+  return r.addScaledVector(d, s).addScaledVector(f, -t).length() - a.r - b.r;
+}
+
+const press = .0012;        // how far skin gives where two hands touch
+const thumbs = [{ abduct: 30, flex: -14, roll: 6, mcp: 0, ip: 4 }, { abduct: 4, flex: -16, roll: 0, mcp: 0, ip: 4 }, { abduct: -28, flex: -18, roll: 0, mcp: 0, ip: 4 }];
+const together = angles => Object.fromEntries(Object.entries(angles).map(([digit, a]) => [digit, 'spread' in a ? { ...a, spread: .3 * a.spread } : a]));
+const start = { ...together(HANDSHAPES.open.angles), thumb: thumbs[0] };
+const closed = { ...together(HANDSHAPES.fist.angles), thumb: { abduct: 24, flex: 18, roll: 12, mcp: 22, ip: 26 } };
+
+// Close one hand around the other. All joints of a digit bend together until
+// it touches, then the ones past the contact go on.
+function close(hand, values, others, end) {
+  const gap = (digit, first = 0) => {
+    let least = Infinity;
+    for (const link of hand.shape(values)) if (link.digit === digit && link.index >= first) {
+      for (const other of others) least = Math.min(least, segments(link, other));
+    }
+    return least;
+  };
+  // The thumb starts on whichever side of the other hand has room for it.
+  let room = -Infinity, best;
+  for (const thumb of thumbs) {
+    values.set(anglesOf(hand.model, { thumb }, values));
+    const free = Math.min(gap('thumb'), .004);
+    if (free > room + .0005) [room, best] = [free, thumb];
+  }
+  values.set(anglesOf(hand.model, { thumb: best }, values));
+  for (const digit of [...FINGERS, 'thumb']) {
+    for (const [first, controls] of (digit === 'thumb' ? [['flex', 'roll', 'mcp', 'ip'], ['mcp', 'ip'], ['ip']] : [['mcp', 'pip', 'dip'], ['pip', 'dip'], ['dip']]).entries()) {
+      const list = controls.map(c => hand.model.find[digit + '.' + c].index), from = list.map(i => values[i]);
+      const set = t => list.forEach((i, k) => { values[i] = lerp(from[k], end[i], t); });
+      // Only the bones past this joint move. Never press deeper than they lie now.
+      const least = Math.min(-press, gap(digit, first) - .0003), free = () => gap(digit, first) >= least;
+      let lo = 0, hi = 0;
+      // Find the first contact on the way, not a free pose behind the other hand.
+      while (hi < 1) {
+        hi = Math.min(1, hi + .05);
+        set(hi);
+        if (!free()) break;
+        lo = hi;
+      }
+      for (let k = 0; k < 6 && lo < hi; k++) {
+        const mid = (lo + hi) / 2;
+        set(mid);
+        if (free()) lo = mid; else hi = mid;
+      }
+      set(lo);
+    }
+  }
+}
+
+// Hold hand B in hand A. `cross` is the angle between the two directions of the
+// fingers. Returns the place of hand B in the frame of hand A and the joint
+// angles of both.
+export function claspHands(a, sideA, b, sideB, { cross = 70 * Math.PI / 180 } = {}) {
+  const A = solid(a, sideA), B = solid(b, sideB);
+  // A small hand lies further out, in the fingers of the larger one.
+  const out = hand => .62 + .22 * clamp(1 - Math.min(A.size, B.size) / hand.size, 0, .6) * 2;
+  const palm = (hand, share) => hand.along.clone().multiplyScalar(share * hand.size).addScaledVector(hand.normal, hand.front);
+  const turnOf = (along, normal) => new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(v().crossVectors(along, normal), along, normal));
+  // B faces A, with its fingers turned towards the side of A's thumb.
+  const facing = A.normal.clone().negate(), way = A.model.palm.radial;
+  const fingers = A.along.clone().multiplyScalar(Math.cos(cross)).addScaledVector(way, Math.sin(cross)).normalize();
+  const q = turnOf(fingers, facing).multiply(turnOf(B.along, B.normal).invert());
+  const p = palm(A, out(A)).sub(palm(B, out(B)).applyQuaternion(q)).addScaledVector(A.normal, -press);
+  const place = new Matrix4().compose(p, q, v(1, 1, 1)), back = place.clone().invert();
+  const move = (list, matrix) => list.map(link => ({ ...link, a: link.a.clone().applyMatrix4(matrix), b: link.b.clone().applyMatrix4(matrix) }));
+  const values = [A, B].map(hand => anglesOf(hand.model, start)), ends = [A, B].map(hand => anglesOf(hand.model, closed));
+  close(A, values[0], move(B.shape(values[1]), place), ends[0]);
+  close(B, values[1], move(A.shape(values[0]), back), ends[1]);
+  return { place, back, angles: values, hands: [A, B], links: () => [A.shape(values[0]), move(B.shape(values[1]), place)] };
+}
+
+// --- The walk ----------------------------------------------------------------
+
+const profileOf = figure => figure.meta?.kind === 'child' ? { profile: 'child' } : {};
+const opposite = { left: 'right', right: 'left' };
+
+function person(figure, side) {
+  const { skeleton } = figure, bone = name => skeleton.getBoneByName(name + '_' + side[0]);
+  figure.root.updateMatrixWorld(true);
+  const shoulder = bone('upperarm'), elbow = bone('lowerarm'), hand = bone('hand');
+  const upper = at(shoulder).distanceTo(at(elbow)), length = upper + at(elbow).distanceTo(at(hand));
+  const reach = length + .7 * at(hand).distanceTo(at(bone('middle_01')));
+  const wide = .5 * at(skeleton.getBoneByName('upperarm_l')).distanceTo(at(skeleton.getBoneByName('upperarm_r')));
+  const collar = bone('clavicle');
+  return { figure, side, shoulder, hand, collar, relaxed: collar.quaternion.clone(), upper, length, reach, wide, height: at(shoulder).y, leg: measureLegLength(skeleton) };
+}
+
+// Plan a walk for two along the middle of the pair. `left` and `right` are
+// assembled figures standing on the floor, named from their own point of view.
+// `points` are { x, z } on the floor.
+export function planHandInHand({ left, right, points, speed, apart, swing = 1, cross, seed = 0, variability = {} }) {
+  if (!Array.isArray(points) || points.length < 2) throw new TypeError('Expected at least two points { x, z }');
+  if (!left?.skeleton || !right?.skeleton || left === right) throw new TypeError('Expected two different figures');
+  const pair = { left: person(left, 'right'), right: person(right, 'left') };
+  const { left: L, right: R } = pair, sum = L.length + R.length;
+  // The longer legs shorten their step. The shorter ones hurry a little.
+  const own = side => naturalSpeed(pair[side].leg, profileOf(pair[side].figure).profile), slow = Math.min(own('left'), own('right'));
+  speed ??= lerp(slow, Math.max(own('left'), own('right')), .12);
+  // Where the hold hangs. The one whose hand hangs higher keeps a nearly straight
+  // arm. The other bends the elbow, or lifts the arm to the side once the hold
+  // is near the height of the shoulder.
+  const lateral = { left: .05 + .065 * sum, right: .05 + .065 * sum }, between = apart && apart - L.wide - R.wide;
+  if (apart !== undefined && !(between > .05 * sum && between < .9 * sum)) throw new RangeError('These hands cannot meet across ' + apart + ' m');
+  let low;
+  for (let pass = 0; pass < 8; pass++) {
+    low = Math.max(...['left', 'right'].map(side => pair[side].height - Math.sqrt((.975 * pair[side].reach) ** 2 - Math.min(lateral[side], .5 * pair[side].reach) ** 2)));
+    for (const side of ['left', 'right']) {
+      const { height, reach } = pair[side];
+      lateral[side] = Math.max(.05 + .065 * sum, Math.sqrt(Math.max(0, (.64 * reach) ** 2 - Math.max(0, height - low) ** 2)));
+    }
+    const scale = between ? between / (lateral.left + lateral.right) : 1;
+    lateral.left *= scale;
+    lateral.right *= scale;
+  }
+  apart = L.wide + R.wide + lateral.left + lateral.right;
+
+  const middle = new CatmullRomCurve3(points.map(p => v(p.x, 0, p.z)));
+  const across = u => { const t = middle.getTangentAt(u); return v(t.z, 0, -t.x); };       // to the walkers' left
+  const length = middle.getLength(), straight = points.length === 2, stations = straight ? [0, 1] : [0];
+  if (!straight) for (let i = 1, n = Math.max(4, Math.ceil(length / .8)); i <= n; i++) stations.push(i / n);
+  const yaw = u => { const t = middle.getTangentAt(u); return Math.atan2(-t.x, t.z); };
+  const plans = {}, tables = {};
+  for (const [side, sign] of [['left', 1], ['right', -1]]) {
+    const shift = sign * apart * (sign > 0 ? R.wide + lateral.right : L.wide + lateral.left) / apart;
+    const way = stations.map(u => middle.getPointAt(u).addScaledVector(across(u), shift));
+    const plan = plans[side] = planFootsteps({ skeleton: pair[side].figure.skeleton, ...profileOf(pair[side].figure), startPos: way[0], waypoints: way.slice(1, -1),
+      targetPos: way.at(-1), startYaw: yaw(0), targetYaw: yaw(1), speed, seed: seed + (sign > 0 ? 0 : 1), variability: variability[side] ?? 0 });
+    // Time against progress along the middle of the way.
+    const rows = [[0, 0]];
+    let from = 0;
+    for (const knot of plan.knots) {
+      let best = from, gap = Infinity;
+      for (let u = from; u <= Math.min(1, from + .25 + 1.5 / length); u += .02 / length) {
+        const d = middle.getPointAt(Math.min(1, u)).distanceToSquared(knot.center);
+        if (d < gap) [gap, best] = [d, u];
+      }
+      from = best;
+      if (best > rows.at(-1)[1] + 1e-4 && knot.time > rows.at(-1)[0]) rows.push([knot.time, best]);
+    }
+    rows.at(-1)[1] = 1;
+    if (rows.at(-1)[0] < plan.duration) rows.push([plan.duration, 1 + 1e-6]);
+    tables[side] = rows;
+  }
+  const timeAt = (rows, s) => {
+    let i = 1;
+    while (i < rows.length - 1 && rows[i][1] < s) i++;
+    const [[t0, a], [t1, b]] = [rows[i - 1], rows[i]];
+    return lerp(t0, t1, clamp((s - a) / (b - a), 0, 1));
+  };
+  // One clock for both: the mean of the two at the same progress.
+  const clock = [];
+  for (let i = 0, n = Math.ceil(length / .1); i <= n; i++) {
+    const s = i / n * (1 + 1e-6), tl = timeAt(tables.left, s), tr = timeAt(tables.right, s);
+    clock.push([(tl + tr) / 2, tl, tr]);
+  }
+  const duration = clock.at(-1)[0];
+  const weight = L.length ** 3 / (L.length ** 3 + R.length ** 3);
+  // The hands cross at the angle of the two forearms. The elbow points down.
+  const forearm = side => {
+    const who = pair[side], room = lateral[side], down = who.height - low, far = Math.min(.999 * who.reach, Math.hypot(room, down)), b = who.reach - who.upper;
+    const along = Math.acos(clamp((b * b + far * far - who.upper ** 2) / (2 * b * far), -1, 1));
+    return Math.atan2(room, down) + along;            // from straight down, towards the other
+  };
+  cross ??= clamp(forearm('left') + forearm('right'), .5, 2);
+  const clasp = claspHands(left, 'right', right, 'left', { cross });
+  return { pair, plans, clock, duration, clasp, speed, apart, lateral, weight, low, swing, length };
+}
+
+function times(plan, t) {
+  const { clock } = plan;
+  let i = 1;
+  while (i < clock.length - 1 && clock[i][0] < t) i++;
+  const [a, b] = [clock[i - 1], clock[i]], u = clamp((t - a[0]) / Math.max(1e-9, b[0] - a[0]), 0, 1);
+  return { left: lerp(a[1], b[1], u), right: lerp(a[2], b[2], u) };
+}
+
+// Pose both figures at one moment. Any moment can be asked for in any order.
+// Run the helper driver of each figure afterwards.
+export function evaluateHandInHand(plan, t) {
+  const { pair, plans, clasp, lateral, weight, low, swing } = plan, when = times(plan, t), state = {}, shoulder = {}, ahead = {};
+  for (const side of ['left', 'right']) {
+    const who = pair[side];
+    who.collar.quaternion.copy(who.relaxed);          // a walk leaves the collarbones alone
+    state[side] = evaluateLocomotionPose(who.figure.skeleton, plans[side], when[side]);
+    who.figure.root.updateMatrixWorld(true);
+    shoulder[side] = at(who.shoulder);
+    ahead[side] = at(who.hand).sub(shoulder[side]);
+  }
+  // Axes of the pair: to its left and ahead.
+  const span = shoulder.left.clone().sub(shoulder.right).setY(0), turn = lerp(state.left.yaw, state.right.yaw, .5);
+  const front = v(-Math.sin(turn), 0, Math.cos(turn)), side = v().crossVectors(Y, front);
+  const sway = clamp(swing * (weight * ahead.left.dot(front) + (1 - weight) * ahead.right.dot(front)) * .75, -.3, .3);
+  const { left: L, right: R } = pair;
+  const bounce = weight * (shoulder.left.y - L.height) + (1 - weight) * (shoulder.right.y - R.height);
+  const hold = shoulder.right.clone().addScaledVector(span, lateral.right / (lateral.left + lateral.right)).addScaledVector(front, sway);
+  hold.y = low + bounce + sway * sway / (2 * Math.min(L.length, R.length));
+
+  // The palm of the larger hand faces back and towards the smaller figure.
+  const [A, B] = clasp.hands, lead = L.height >= R.height, sign = lead ? 1 : -1;
+  const facing = front.clone().multiplyScalar(-.86).addScaledVector(side, -sign * .5).normalize();
+  const along = (from, normal) => hold.clone().sub(from).projectOnPlane(normal).normalize();
+  const basis = (hand, dir, normal) => new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(v().crossVectors(dir, normal), dir, normal))
+    .multiply(new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(v().crossVectors(hand.along, hand.normal), hand.along, hand.normal)).invert());
+  const own = lead ? A : B, dir = along(lead ? shoulder.left : shoulder.right, facing);
+  const turned = basis(own, dir, facing), error = {}, goals = {};
+  // Wrists have limits. Turn the clasp about the palms until both arms accept it.
+  for (let pass = 0; ; pass++) {
+    const wrist = hold.clone().sub(own.along.clone().multiplyScalar(.75 * own.size).addScaledVector(own.normal, own.front).applyQuaternion(turned));
+    const first = new Matrix4().compose(wrist, turned, v(1, 1, 1)), second = first.clone().multiply(lead ? clasp.place : clasp.back);
+    Object.assign(goals, lead ? { left: first, right: second } : { left: second, right: first });
+    const fix = v();
+    for (const name of ['left', 'right']) {
+      const who = pair[name], position = v(), quaternion = new Quaternion();
+      goals[name].decompose(position, quaternion, v());
+      const solved = solveHandChain(who.figure.skeleton, who.side, { position, quaternion }, { spine: false });
+      error[name] = { position: solved.positionError, turn: solved.orientationError };
+      const rest = solved.quaternion.clone().multiply(quaternion.invert());
+      if (rest.w < 0) rest.set(-rest.x, -rest.y, -rest.z, -rest.w);
+      const half = Math.sqrt(Math.max(0, 1 - rest.w * rest.w));
+      if (half > 1e-6) fix.add(v(rest.x, rest.y, rest.z).multiplyScalar(2 * Math.atan2(half, rest.w) / half));
+    }
+    const angle = fix.length();
+    if (pass === 6 || angle < .004) break;
+    turned.premultiply(new Quaternion().setFromAxisAngle(fix.normalize(), .8 * angle));
+  }
+  for (const [i, name] of ['left', 'right'].entries()) {
+    const who = pair[name];
+    clasp.hands[i].model.apply(clasp.angles[i]);
+    who.figure.root.updateMatrixWorld(true);
+  }
+  return { ...state, hold, sway, error, time: when };
+}

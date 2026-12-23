@@ -21,9 +21,11 @@ import { tintSkin } from './studio.mjs';
 
 const { asset } = contract;
 
-function readAsset(source) {
+function readAsset(source, kind) {
   const scene = source?.scene ?? source, meta = scene?.userData?.[asset.userDataKey];
-  if (!scene?.isObject3D || meta?.kind !== 'body') throw new TypeError('Expected a decoded parametric human base');
+  if (!scene?.isObject3D || meta?.kind !== kind) {
+    throw new TypeError(kind === 'body' ? 'Expected a decoded parametric human base' : 'Expected a decoded base of kind ' + kind);
+  }
   if (meta.schema !== contract.schema) throw new RangeError('Unsupported base schema ' + meta.schema + '. Rebuild with the current builder.');
   return { scene, meta };
 }
@@ -52,8 +54,11 @@ function setWeights(meshes, weights) {
   }
 }
 
-export function assembleHuman(source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
-  const { scene, meta: native } = readAsset(source);
+export const assembleHuman = (source, recipe, options) => assembleFigure('body', source, recipe, options);
+
+// The same assembly for any kind of base. src/children passes its own registry and library.
+export function assembleFigure(kind, source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
+  const { scene, meta: native } = readAsset(source, kind);
   let meta = native;
   resolveTargets(meta, plugins);
   let r = { family: meta.family, variant: meta.variant, heightScale: 1, morphs: {}, ...recipe };
