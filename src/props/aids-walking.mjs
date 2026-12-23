@@ -73,8 +73,8 @@ function walker(b, { length: L, shaft: r, grip }, { r: tip, at: stand }) {
   const x = grip.x, z = stand.map(p => p[2]), legs = { x: stand[0][0], front: Math.max(...z), rear: Math.min(...z) };
   for (const k of [-1, 1]) {
     const feet = [[k * legs.x, .003, legs.rear], [k * legs.x * .97, .004, legs.front]], top = [[k * x, L, -.088], [k * x, L, .088]];
-    b.tube('metal', [feet[0], top[0], top[1], feet[1]].map(([a, y, z]) => [a, Math.max(y, .02), z]), r, { fillet: .05 });
     const on = (i, t) => feet[i].map((q, j) => q + (top[i][j] - q) * t);
+    b.tube('metal', [on(0, .02 / L), top[0], top[1], on(1, .02 / L)], r, { fillet: .05 });
     for (const i of [0, 1]) { ferrule(b, feet[i], top[i], tip, r); b.rod('frame', on(i, .04), on(i, .17), r * .84); b.ball('plastic', v(...on(i, .2)).add(v(k * r, 0, 0)), r * .4); }
     b.rod('metal', on(0, .42), on(1, .42), r * .8);
     b.rod('grip', [k * x, L, -.066], [k * x, L, .066], grip.radius);
