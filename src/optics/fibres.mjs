@@ -271,9 +271,10 @@ function browChart(mesh, sign, anchor, root) {
   };
 }
 
-export function brows(mesh, sign, anchor, root, random, count) {
-  // Fewer hairs are thicker, so that the brow keeps its weight.
-  const sample = browChart(mesh, sign, anchor, root), thick = Math.sqrt(360 / count);
+export function brows(mesh, sign, anchor, root, random, usual, density) {
+  // Where fewer hairs are drawn they are thicker, so that the brow keeps its
+  // weight. `density` makes it fuller or thinner than usual.
+  const sample = browChart(mesh, sign, anchor, root), thick = Math.sqrt(360 / usual), count = Math.round(usual * density);
   return Array.from({ length: count }, (_, i) => {
     const u = .04 + .87 * (i + random()) / count, arch = smoothstep(u, .12, .53);
     const width = .56 - .24 * smoothstep(u, .5, .96);

@@ -20,6 +20,14 @@ Both eyes share `pupilSize` but aim independently. Dilation compresses the pigme
 
 `irisHex` sets the hue. Its lightness and purity are brought into the range of living irises, so a vivid swatch still gives a believable eye. Dark irises keep their fibres, and light ones get a brown ring round the pupil.
 
+## Brows
+
+`brows: { color, density }` sets the colour of the brows and how full they are, from 0.4 to 1.6. The default density is 1. Without a `color`, the hairs are dark brown with a third of the hair colour.
+
+```js
+assembleHuman(base, { hair: { id: 'short', color: '#cfccc6' }, brows: { color: '#8f857d', density: 1.2 } });
+```
+
 ## What an eye looks at
 
 People do not look along the axis of the pupil. The line of sight runs from it towards the nose by angle kappa, on average 5.0 ± 1.4° in [977 adults](https://pmc.ncbi.nlm.nih.gov/articles/PMC4341357). Both eyes here use 4.5° (`contract.pose.kappa`), so someone who looks into the camera has pupils that point slightly past it on either side.
