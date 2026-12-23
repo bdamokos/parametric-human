@@ -87,7 +87,7 @@ touch.plan([
 ]);
 ```
 
-When both hands go to the far side, the arms fold: the first in the list lies below, the second sets out later and opens first.
+When both hands go to the far side, the arms fold: the first in the list lies below, the second sets out later, and both open together.
 
 ## With other motion
 

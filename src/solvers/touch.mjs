@@ -458,14 +458,15 @@ export function createTouch(figure) {
     return { position: p.toArray(), quaternion: q.toArray() };
   }
 
-  // Whether the arm gets there and the hand rests on the place.
-  function reaches({ grip, at, side, p, q, values, depth }, arm) {
+  // Whether the arm gets there and the hand rests on the place. On its way over
+  // an edge a stroke may lift off a little more.
+  function reaches({ grip, at, side, p, q, values, depth }, arm, off = .003) {
     if (arm.positionError > .003 || at.blocked) return false;
     if (at.kind === 'air') return true;
     poseSkin(skins[side], values);
     // The hollow of a palm stays clear of a round shoulder while its rim rests.
     const gaps = [grip, ...grip.lie ?? []].map(({ patch }) => (clearanceOf(skins[side], at.parts, { p, q }, patch)?.gap ?? 1) - at.lift);
-    return gaps[0] < (grip.patch === 'palm' ? .02 : .012) && (depth > 1e-5 || Math.min(...gaps) < .003);
+    return gaps[0] < (grip.patch === 'palm' ? .02 : .012) && (depth > 1e-5 || Math.min(...gaps) < off);
   }
 
   // Pose the figure, solve, pose it again with the raised arm, because clothes
@@ -527,10 +528,10 @@ export function createTouch(figure) {
       const wait = one.time.contact - .3 * two.time.reach - two.time.start;
       if (wait > 0) two.time = timing({ ...two.touch, start: two.time.start + wait });
     }));
-    // The hand below stays until the one on it has gone, or is well on its way from over it.
+    // The hand below stays until the one on it has gone. Folded arms open together.
     for (const one of asked) for (const two of asked) {
       if (one === two || !meets(one, two) || !(onHand(two) || folds(one, two) && asked.indexOf(two) > asked.indexOf(one))) continue;
-      const late = two.time.release + (onHand(two) ? 0 : .4) - one.time.release;
+      const late = two.time.release - one.time.release;
       if (late > 0) one.time = timing({ ...one.touch, hold: (one.touch.hold ?? (one.path ? 0 : 1)) + late });
     }
     // Two arms move each other's clothes. Crossed arms also make room for each
@@ -560,7 +561,7 @@ export function createTouch(figure) {
         // Round again without a step.
         if (loop) keys[keys.length - 1] = keys[0];
       }
-      const track = { ...time, name: 'hand_' + side, keys, up: middle.way.toArray(), open: Array.from(middle.shape), lift: grip.approach ?? .045, solved, reached: solved.every(key => key.reached ?? reaches(key, middle.arm)), touch: one.touch };
+      const track = { ...time, name: 'hand_' + side, keys, up: middle.way.toArray(), open: Array.from(middle.shape), lift: grip.approach ?? .045, solved, reached: solved.every(key => key.reached ?? reaches(key, middle.arm, .005)), touch: one.touch };
       track.at = t => time.sample(track, t);
       track.pose = (t, entry) => {
         const spec = track.at(t), before = entry.hands?.[track.name];
