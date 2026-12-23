@@ -47,10 +47,7 @@
    "accessories hoop_large, huggie, pearl_drop, ear_climber, ear_cuff attach to their sockets and dispose": 3,
    "earrings for the right ear mirror the left and stay within budget": 1.1
   },
-  "clock": [],
-  "quick": [
-   "earrings for the right ear mirror the left and stay within budget"
-  ]
+  "clock": []
  },
  "tests/accessories-eyewear.test.mjs": {
   "seconds": 603,
@@ -70,11 +67,7 @@
    "female_base.glb refined classic glasses clear the face in every pose": 26,
    "female_base.glb accessories round_wire, rectangle_acetate, cat_eye, aviator, browline, bold_acetate, rimless clear skin and clothes in every pose": 42
   },
-  "clock": [],
-  "quick": [
-   "accessories glasses_chain attach to their sockets and dispose",
-   "accessories round_wire, rectangle_acetate, cat_eye, aviator, browline, bold_acetate, rimless attach to their sockets and dispose"
-  ]
+  "clock": []
  },
  "tests/accessories-hairpieces.test.mjs": {
   "seconds": 619,
@@ -87,10 +80,7 @@
    "female_base.glb hairpieces rest on the pressed hair and close to the head": 145,
    "male_base.glb hairpieces rest on the pressed hair and close to the head": 118
   },
-  "clock": [],
-  "quick": [
-   "a clip presses the hair below it and leaves the rest alone"
-  ]
+  "clock": []
  },
  "tests/accessories-hands.test.mjs": {
   "seconds": 455,
@@ -134,10 +124,7 @@
    "male_base.glb headwear encloses the pressed hair": 43,
    "male_base.glb glasses fit under the cap and the fedora": 41
   },
-  "clock": [],
-  "quick": [
-   "accessories beanie, baseball_cap, fedora, sun_hat, bucket_hat, flat_cap attach to their sockets and dispose"
-  ]
+  "clock": []
  },
  "tests/accessories-hearing.test.mjs": {
   "seconds": 254,
@@ -159,10 +146,7 @@
    "male_base.glb classic earmould seats in either ear and the case clears glasses and hair": 5.3,
    "male_base.glb hair cover changes the view of the processor without lifting the coil off the scalp": 17
   },
-  "clock": [],
-  "quick": [
-   "fitting a hearing device leaves shared custom hairstyles intact"
-  ]
+  "clock": []
  },
  "tests/accessories-neck.test.mjs": {
   "seconds": 317,
@@ -175,10 +159,7 @@
    "a raised arm lifts only its own side, and lowering it restores the fit": 0.9,
    "male_base.glb necklaces rest on the body instead of floating around it": 38
   },
-  "clock": [],
-  "quick": [
-   "a raised arm lifts only its own side, and lowering it restores the fit"
-  ]
+  "clock": []
  },
  "tests/accessories-watches-digital.test.mjs": {
   "seconds": 180,
@@ -199,12 +180,7 @@
    "male_base.glb digital watches rest on the wrist": 19,
    "female_base.glb accessories digital_watch, steel_digital_watch, rugged_digital_watch clear skin and clothes in every pose": 34
   },
-  "clock": [],
-  "quick": [
-   "rugged_digital_watch shows the time it is given and takes a new one",
-   "steel_digital_watch shows the time it is given and takes a new one",
-   "digital_watch spends its detail by quality tier"
-  ]
+  "clock": []
  },
  "tests/accessories-watches-smart.test.mjs": {
   "seconds": 472,
@@ -241,10 +217,7 @@
    "male_base.glb sport watch straps lie on the wrist of every build": 62,
    "female_base.glb sport watch straps lie on the wrist of every build": 82
   },
-  "clock": [],
-  "quick": [
-   "accessories running_watch attach to their sockets and dispose"
-  ]
+  "clock": []
  },
  "tests/accessories-watches.test.mjs": {
   "seconds": 101,
@@ -277,10 +250,7 @@
    "male_base.glb belt clears the waist and hips": 93,
    "female_base.glb belt clears the waist and hips": 81
   },
-  "clock": [],
-  "quick": [
-   "accessories knit_scarf, neckerchief, belt, brooch, lapel_pin attach to their sockets and dispose"
-  ]
+  "clock": []
  },
  "tests/accessories-wrist.test.mjs": {
   "seconds": 298,
@@ -299,10 +269,7 @@
    "male_base.glb accessories tennis_bracelet, chain_bracelet, cuff_bracelet, beaded_bracelet clear skin and clothes in every pose": 46,
    "female_base.glb accessories tennis_bracelet, chain_bracelet, cuff_bracelet, beaded_bracelet clear skin and clothes in every pose": 49
   },
-  "clock": [],
-  "quick": [
-   "the case of the watch leaves the dial in view"
-  ]
+  "clock": []
  },
  "tests/accessories.test.mjs": {
   "seconds": 70,
@@ -313,10 +280,7 @@
    "every measured socket has a built-in part that follows it at both LODs": 3.1,
    "the ring defaults to the left ring finger and accepts a custom metal colour": 0.9
   },
-  "clock": [],
-  "quick": [
-   "every measured socket has a built-in part that follows it at both LODs"
-  ]
+  "clock": []
  },
  "tests/arm-clearance.test.mjs": {
   "seconds": 124,
@@ -476,7 +440,10 @@
    "male_base.glb keeps outline, colours and stride when it is baked": 62,
    "what lies behind shows through soft things as much as they are clear": 25
   },
-  "clock": []
+  "clock": [],
+  "quick": [
+   "a picture laid out by a second set of coordinates is read by that set"
+  ]
  },
  "tests/export-catalogue.test.mjs": {
   "seconds": 356,
@@ -516,7 +483,10 @@
    "exports twin_braids, wide_leg_trousers, pendant, crossbody_bag": 9.3,
    "exports side_braid, joggers, locket, messenger_bag": 5.7
   },
-  "clock": []
+  "clock": [],
+  "quick": [
+   "exports curly_bob, field_jacket, hoop_large, dome_ring"
+  ]
  },
  "tests/export-formats.test.mjs": {
   "seconds": 192,
@@ -531,7 +501,10 @@
    "an avatar follows VRM 1.0": 35,
    "a dressed male walks and stands up the same after a round trip": 42
   },
-  "clock": []
+  "clock": [],
+  "quick": [
+   "a necklace gives way to a raised arm in the file too"
+  ]
  },
  "tests/export.test.mjs": {
   "seconds": 26,
@@ -612,10 +585,7 @@
    "female afro tapers to both ears and leaves room for frames and processors": 30,
    "male_base.glb hair curly_bob, long_curls, locs clears the posed skin at both LODs": 59
   },
-  "clock": [],
-  "quick": [
-   "hanging curls and locs follow a few shared guide chains"
-  ]
+  "clock": []
  },
  "tests/hair-groom.test.mjs": {
   "seconds": 1,
@@ -637,10 +607,7 @@
    "half-up hair gathers the crown and leaves the temples loose": 1.8,
    "female_base.glb transition hairs lie on the skin, clear of the ears and eyes": 270
   },
-  "clock": [],
-  "quick": [
-   "strand cards are darker at the root than along their lengths"
-  ]
+  "clock": []
  },
  "tests/hair-long.test.mjs": {
   "seconds": 217,
@@ -699,7 +666,7 @@
   },
   "clock": [],
   "quick": [
-   "the same steps give the same wrapped hair, and settling forgets the past"
+   "the headband and coil colliders turn with the head and the straps stay on the shoulders"
   ]
  },
  "tests/hair-physics.test.mjs": {
@@ -720,8 +687,7 @@
   },
   "clock": [],
   "quick": [
-   "colliders are measured on the body and follow its joints",
-   "the classic styles record guides for all their free hair"
+   "colliders are measured on the body and follow its joints"
   ]
  },
  "tests/hair-short.test.mjs": {
@@ -926,9 +892,13 @@
   "slow": {
    "pupil dilation is absolute per frame, bounded and isolated per figure": 0.8,
    "female_base.glb draws the same pupil at every level and tracks the moving lids": 10.4,
-   "male_base.glb draws the same pupil at every level and tracks the moving lids": 6.4
+   "male_base.glb draws the same pupil at every level and tracks the moving lids": 6.4,
+   "the eye shader finds every part of the physical shader it replaces": 0.5
   },
-  "clock": []
+  "clock": [],
+  "quick": [
+   "the eye shader finds every part of the physical shader it replaces"
+  ]
  },
  "tests/package.test.mjs": {
   "seconds": 1,
@@ -936,7 +906,10 @@
   "slow": {
    "the published exports match the contract": 0.6
   },
-  "clock": []
+  "clock": [],
+  "quick": [
+   "the published exports match the contract"
+  ]
  },
  "tests/phone-interaction.test.mjs": {
   "seconds": 70,
@@ -1166,7 +1139,6 @@
   },
   "clock": [],
   "quick": [
-   "free hiking laces stay clear of tongue, crossings and speed hooks during braking",
    "derby bow reacts to its own ankle without pulling either knot or the fixed crossings"
   ]
  },
@@ -1177,10 +1149,7 @@
    "male dinner jacket keeps a rolled shawl, tied bow and one fastening at both LODs": 4.5,
    "female dinner jacket keeps a rolled shawl, tied bow and one fastening at both LODs": 3.4
   },
-  "clock": [],
-  "quick": [
-   "female dinner jacket keeps a rolled shawl, tied bow and one fastening at both LODs"
-  ]
+  "clock": []
  },
  "tests/wardrobe-elbow.test.mjs": {
   "seconds": 260,
@@ -1197,10 +1166,7 @@
    "direct elbow motion releases without drift at shoulder raise 175": 2.4,
    "first closing the elbow while seated does not leave a raised coat when standing": 4.6
   },
-  "clock": [],
-  "quick": [
-   "direct elbow motion releases without drift at shoulder raise 86"
-  ]
+  "clock": []
  },
  "tests/wardrobe-foundation.test.mjs": {
   "seconds": 1,
@@ -1283,7 +1249,7 @@
   "clock": [],
   "quick": [
    "a slow frame at constant speed adds no impulse to a skirt or shoelace",
-   "changing LOD leaves no displacement on the hidden clothing"
+   "jogger cords have the same rest lengths when motion starts seated"
   ]
  },
  "tests/wardrobe-pocket-trousers.test.mjs": {
@@ -1295,10 +1261,7 @@
    "cargo_pants pockets are open at the mouth and sewn on three sides through a bend": 1.1,
    "jeans pockets are open at the mouth and sewn on three sides through a bend": 2
   },
-  "clock": [],
-  "quick": [
-   "cargo_pants pockets are open at the mouth and sewn on three sides through a bend"
-  ]
+  "clock": []
  },
  "tests/wardrobe-pockets.test.mjs": {
   "seconds": 14,
@@ -1321,7 +1284,10 @@
    "female_base.glb evening pumps support heel and forefoot and expose the instep": 5.7,
    "male_base.glb evening pumps support heel and forefoot and expose the instep": 5.2
   },
-  "clock": []
+  "clock": [],
+  "quick": [
+   "only the dressed copy of the foot follows the pitch of the pump"
+  ]
  },
  "tests/wardrobe-settle.test.mjs": {
   "seconds": 1,
@@ -1366,7 +1332,7 @@
   },
   "clock": [],
   "quick": [
-   "a turning crossover keeps the wrap hem clear without snapping between shins",
+   "the satin beside the curved overlap has no diagonal ridges",
    "pencil_skirt clears moving thighs, knees and calves through a turning stride and sit"
   ]
  },
@@ -1408,10 +1374,7 @@
    "the peacoat clears trousers through a stride and a seat": 5.4,
    "the peacoat clears pleated_skirt through a stride and a seat": 5.2
   },
-  "clock": [],
-  "quick": [
-   "the coat lags a turn at the hem, leaves the waist fixed and sheds all motion on reset"
-  ]
+  "clock": []
  },
  "tests/wardrobe-trousers.test.mjs": {
   "seconds": 8,
