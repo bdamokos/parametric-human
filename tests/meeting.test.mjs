@@ -102,6 +102,20 @@ test('people stand before a narrow door until a wheelchair is through', () => {
   inside(plan, .9, z => Math.abs(z - 5) < .15);
 });
 
+test('a case goes through a door behind its owner, straight after a wheelchair', () => {
+  const plan = planPassing({ people: cast(['chair', 'case'], i => ({ from: i ? 'start' : 'end', enter: .6 * i })), path: hall(14), width: s => Math.abs(s - 6) < .15 ? 1 : 2.4, duration: 18 });
+  assert.ok(plan.people.every(p => p.delay < .5), `they wait for ${plan.people.map(p => p.delay)} s`);
+  assert.ok(closestPair(plan).gap > 0);
+  inside(plan, 1, z => Math.abs(z - 6) < .15);
+});
+
+test('a child comes through a door with the parent, after a wheelchair', () => {
+  const people = cast(['chair', 'man', 'child'], i => [{ from: 'end' }, { enter: 1 }, { beside: 1 }][i]).map((p, i) => ({ ...p, seed: 8 + i }));
+  const plan = planPassing({ people, path: hall(14), width: s => Math.abs(s - 6) < .15 ? 1 : 2.4, duration: 22 }), [, man, child] = plan.people;
+  assert.ok(child.from - man.from < 1.5, `the child comes ${child.from - man.from} s later`);
+  assert.ok(closestPair(plan).gap > 0);
+});
+
 test('live neighbours are given way to by the same rule', () => {
   const { man, woman, chair } = passersby, at = { x: 0, z: 0, yaw: 0, speed: 1.3 }, towards = z => ({ x: 0, z, yaw: Math.PI, speed: 1.3 });
   const narrow = { left: .5, right: .5 }, ask = (self, other, z, corridor = narrow) => yieldTo({ self: { ...at, outline: self.outline }, neighbours: [{ ...towards(z), outline: other.outline }], corridor });
