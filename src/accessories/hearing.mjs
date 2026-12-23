@@ -3,6 +3,7 @@
 import { MathUtils, Matrix4, Triangle } from 'three';
 import { classicHousing, earmould } from './hearing-classic.mjs';
 import { earPath, restBehindEar } from './hearing-path.mjs';
+import { catalog as eyewear } from './eyewear.mjs';
 import { hairCatalog } from '../hair/index.mjs';
 import { generatedHair } from '../hair/kit.mjs';
 import {
@@ -20,7 +21,7 @@ const palette = {
 const shade = value => typeof value === 'string' && Object.hasOwn(palette, value) ? palette[value] : value;
 const charcoal = '#333439', nickel = '#c9c4bb';
 
-function measureEar({ surfaces, side }) {
+function measureEar({ surfaces, side, figure }) {
   // The ear projects beyond the temple. Take the union of both levels so
   // switching the body mesh never moves the hook or the receiver.
   const rim = surfaces.flatMap(({ vertices }) => vertices.filter(p =>
@@ -29,13 +30,21 @@ function measureEar({ surfaces, side }) {
   const back = rim.length ? min(...rim.map(p => p.z)) : -24;
   const across = columns(surfaces, ['y', 'z', 'x'], p => side * p.x > -70 && p.y > -20 && p.y < 155);
   const layers = (y, z) => across(y, z).map(x => side * x), skin = (y, z) => max(-50, ...layers(y, z));
-  return { top, back, skin, layers };
+  // The temple of a pair of glasses lies on the skull above and behind the
+  // ear. Where a narrow face meets a broad skull, it needs the device to give way.
+  const glasses = figure.recipe.accessories?.some(a => eyewear.some(({ id }) => id === (a.id ?? a)));
+  const beside = (y, z) => {
+    if (!glasses || y < top - 15) return -Infinity;
+    const skull = [-4, 0, 4].flatMap(dy => [-6, 0, 6].map(dz => min(...layers(y + dy, z + dz).filter(x => x > -40)))).filter(Number.isFinite);
+    return max(...skull) + 4.6;
+  };
+  return { top, back, skin, layers, beside };
 }
 
 // An oval shell tapering into the ear hook at the top. Each station gives
 // the centre, half width and half depth. The temples of a pair of glasses
 // pass on the skull side of the upper curve.
-function housing({ top, back, layers }, implant, count, studio, textures, shell, draw) {
+function housing({ top, back, layers, beside }, implant, count, studio, textures, shell, draw) {
   const d = implant ? 1 : 0, tail = top - (implant ? 34 : 26);
   back += implant ? 1.35 : 1.75;
   const path = spline([
@@ -50,7 +59,7 @@ function housing({ top, back, layers }, implant, count, studio, textures, shell,
     [6, top - 4.2, back - .8, 1.8, 2],
     [6, top - 3.4, back, 0, 0],
   ]);
-  const rest = restBehindEar(path, layers), centre = t => rest(t, v(...path(t)));
+  const rest = restBehindEar(path, layers, beside), centre = t => rest(t, v(...path(t)));
   function surface(t, angle) {
     const [,,, width, depth] = path(t), { x, y, z } = centre(t);
     const tangent = centre(t + .002).sub(centre(t - .002)).normalize();

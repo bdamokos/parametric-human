@@ -109,6 +109,9 @@ if (folder) test('living skin on a real base', async t => {
       // The pressure that one vertex in twenty exceeds.
       const pressed = morphs => {
         h.setPose({ morphs });
+        // Lids at ease are a little closed, which is not up to the expression.
+        const { morphTargetInfluences, morphTargetDictionary } = bodyOf(h);
+        for (const blink of ['blink_l', 'blink_r']) morphTargetInfluences[morphTargetDictionary[blink]] = 0;
         const [strain] = h.skin.strain();
         return Object.fromEntries(Object.entries(places).map(([name, [layer, [s0, s1], [y0, y1]]]) => {
           const found = [];

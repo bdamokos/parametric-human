@@ -8,7 +8,7 @@ const { cos, sin } = Math;
 const out = v(1, 0, 0);
 const umber = '#684631', bronze = '#b18668';
 
-export function classicHousing({ top, back, layers }, count, studio, textures, shell, draw) {
+export function classicHousing({ top, back, layers, beside }, count, studio, textures, shell, draw) {
   // Stations along the crescent, tail to hook. The last three columns are
   // the lateral and fore-aft radii and the tilt of each oval section. Roll
   // the ends more slowly than the spine to keep the inside curve smooth.
@@ -27,7 +27,7 @@ export function classicHousing({ top, back, layers }, count, studio, textures, s
   const rest = restBehindEar(t => {
     const [x, y, z, ...section] = path(t);
     return [x, top + y, back + z, ...section];
-  }, layers);
+  }, layers, beside);
   const centre = t => {
     const [x, y, z] = path(t);
     return rest(t, v(x, top + y, back + z));

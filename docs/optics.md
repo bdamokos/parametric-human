@@ -1,6 +1,6 @@
 # Eyes, lids and brows
 
-`pupilSize` is the share of the visible iris that the pupil fills, as seen from the front. Both the recipe and pose accept 0.15–0.85 inclusive. A pose overrides the recipe (default 0.45) for one frame. Read `figure.state.pupilSize` for the current ratio.
+`pupilSize` is the share of the visible iris that the pupil fills, as seen from the front. Both the recipe and pose accept 0.15–0.85 inclusive. A pose overrides the recipe (default 0.36, as in a lit room) for one frame. Read `figure.state.pupilSize` for the current ratio.
 
 ```js
 import { assembleHuman } from 'parametric-human';

@@ -1,4 +1,5 @@
 import { AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, MathUtils, Mesh, MeshPhysicalMaterial, Vector3 } from 'three';
+import { softShadow } from '../soft-shadow.mjs';
 import { IOR } from './anatomy.mjs';
 import { decay, sine } from './series.mjs';
 
@@ -69,6 +70,9 @@ export function fitTissue(lids, shape, tone, { add, own }) {
   const lining = new MeshPhysicalMaterial({
     name: 'Human_waterline', vertexColors: true, transparent: true, roughness: .5, ior: 1.38,
     clearcoat: .5, clearcoatRoughness: .2,
+    onBeforeCompile: shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', softShadow);
+    },
   });
   const tears = new MeshPhysicalMaterial({
     name: 'Human_tear', color: 0x000000, transparent: true, blending: AdditiveBlending, depthWrite: false, roughness: .09, ior: 1.336,

@@ -144,7 +144,7 @@ function tapered(root, tone) {
 // kept in the frame of its root, so a pose only turns it with the lid.
 const LID = .028;                   // length of a margin, near enough to space the roots
 export function lashes(upper, random, density) {
-  const strands = [], count = Math.round((upper ? 116 : 50) * density), from = upper ? .11 : .17, step = (.98 - from) / count;
+  const strands = [], count = Math.round((upper ? 134 : 50) * density), from = upper ? .11 : .17, step = (.98 - from) / count;
   for (let i = 0; i < count;) {
     const members = min(count - i, upper ? 2 + Math.floor(7 * random() ** 1.3) : 1 + Math.floor(4 * random() ** 1.4)), at = from + step * (i + .5 * members);
     const envelope = (.42 + .58 * smoothstep(at, .05, .6)) * (1 - .25 * smoothstep(at, .84, 1));
@@ -160,7 +160,7 @@ export function lashes(upper, random, density) {
       strands.push({
         // Share of the way along the lid, set by the caller from `spread` metres.
         at, spread, depth: (random() - .5) * .00045,
-        tone: .6 + .75 * random(), root: (upper ? .000047 : .000031) * (.75 + .45 * random()),
+        tone: .6 + .75 * random(), root: (upper ? .000052 : .000031) * (.75 + .45 * random()),
         path(t, p) {
           // Closed form of a curve whose rise turns steadily from root to tip.
           // It sets out sideways first and turns up later, which bends it as
