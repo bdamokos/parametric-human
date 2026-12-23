@@ -128,7 +128,7 @@ People never hold quite still and never repeat a movement exactly. These sampler
 | --- | --- |
 | `samplePosturalSway(seconds, { seed, amount })` | Sway of the centre of mass, `x` to the left and `z` forward, and of the `pressure` point under the feet, in metres |
 | `sampleStance(seconds, { seed, restlessness, habit })` | `load` from −1 (right leg) to 1 (left leg), and `moving` from 0 to 1 while it changes |
-| `sampleHandTremor(seconds, { seed, side, load, support })` | Offsets of a hand held in the air: `position` in metres and `rotation` in radians, three axes each. `load` is what it holds in kilograms. `support` from 0 to 1 steadies it. |
+| `sampleHandTremor(seconds, { seed, side, load, support })` | Offsets of a hand held in the air: `position` in metres and `rotation` in radians, three axes each. `side` is `'left'` or `'right'`, and `load` is what it holds in kilograms. `support` from 0 to 1 steadies it. |
 | `sampleGait(step, { seed })` | Fractions by which one step differs in `duration`, `length`, `width` and arm `swing`, and `yaw` of the foot in degrees |
 | `sampleMotorNoise(seconds, { seed, channel, slowest, fastest, fall })` | 1/f noise of unit variance with its `velocity` and `acceleration`, for anything else |
 
@@ -138,7 +138,7 @@ Add a hand offset to the target of an arm that holds a phone, a cup or a pointer
 import { sampleHandTremor } from 'parametric-human/solvers';
 
 function steadyTarget(seconds, [x, y, z]) {
-  const { position } = sampleHandTremor(seconds, { seed: 12, side: 'r', load: .3 });
+  const { position } = sampleHandTremor(seconds, { seed: 12, side: 'right', load: .3 });
   return [x + position[0], y + position[1], z + position[2]];
 }
 ```
