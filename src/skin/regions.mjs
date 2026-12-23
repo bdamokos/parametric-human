@@ -112,9 +112,10 @@ function patches(next) {
  * Regions of every vertex, as attributes for the shader and a colour
  * factor for the tone at rest. `pigment` holds the pigments of the figure's skin,
  * and `seed` places its patches. `uneven` is the share of older skin in them.
- * Only `rich` meshes shade their hollows.
+ * Only `rich` meshes shade their hollows. `folds` is how far the folds of the
+ * throat stand open.
  */
-export function regionFields({ mesh, skeleton, pigment, rich, seed, uneven = 0 }) {
+export function regionFields({ mesh, skeleton, pigment, rich, seed, uneven = 0, folds = 0 }) {
   const { melanin, filter } = pigment;
   const { position, normal, uv, skinIndex, skinWeight } = mesh.geometry.attributes, n = position.count;
   const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), back = new Float32Array(4 * n), hollow = rich ? hollows(mesh.geometry) : () => 0;
@@ -144,6 +145,13 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed, uneven = 0 }
     let k = 0;
     while (k < 2 && w > places[k + 1]) k++;
     return [k + (w - places[k]) / (places[k + 1] - places[k]), v, share];
+  }
+  // Places on the throat: the angle round the neck, how far below its last joint
+  // in lengths of the neck, and how much, less than nothing to tell it from a hand.
+  const nape = at.get('neck_01'), rise = at.get('head').clone().sub(nape);
+  function onThroat(p) {
+    const down = (nape.y - p.y) / rise.y, turn = Math.atan2(p.x - nape.x, p.z - nape.z + down * rise.z);
+    return [turn, down, -folds * smooth(1.9, 1.1, abs(turn)) * smooth(-.2, -.06, down) * smooth(.68, .5, down)];
   }
   // Little melanin lets the blood below show.
   const light = smooth(1.2, .5, melanin);
@@ -245,6 +253,7 @@ export function regionFields({ mesh, skeleton, pigment, rich, seed, uneven = 0 }
         r.lines = min(1, r.lines + .4 * point);
       }
     }
+    if (folds && head + neck + chest > .5) back.set(onThroat(p), 4 * i);
     r.melanin += (.025 + .04 * melanin) * (1 + .35 * uneven) * tan(p) * (1 - r.palm);
     r.blood += .014 * (1 + 2 * uneven) * flush(p) * (1 - .5 * r.palm);
     r.blood += uneven * (.1 * r.vessels * (1 + .35 * flush(p)) + .05 * r.shade);

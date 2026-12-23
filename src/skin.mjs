@@ -92,7 +92,7 @@ export function installSkin(figure, { traits, years }) {
   const rich = [];
   for (const mesh of bodies) {
     const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source), { position, uv } = source.attributes;
-    const fields = regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, uneven: years?.uneven });
+    const fields = regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, uneven: years?.uneven, folds: years?.lines.neck });
     geometry.setAttribute('color', new BufferAttribute(fields.tone, 3));
     mesh.material.vertexColors = true;
     cleanup.push(() => {
