@@ -60,7 +60,9 @@
       "properties": {
         "width": { "$ref": "#/$defs/length" },
         "facing": { "type": "number", "description": "180 when the person looks backwards" },
-        "arms": { "$ref": "#/$defs/spot", "description": "the front end of the top of an armrest" }
+        "arms": { "type": "object", "description": "the front end of the top of an armrest", "required": ["x", "y", "z"], "additionalProperties": false,
+          "properties": { "x": { "$ref": "#/$defs/place" }, "y": { "$ref": "#/$defs/place" }, "z": { "$ref": "#/$defs/place" },
+            "range": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/length" }, "description": "the lowest and highest y of an adjustable armrest" } } }
       }
     },
     "rims": {

@@ -34,6 +34,11 @@ function turnPart(root, name, axis, angle) {
   part.quaternion.copy(resting.get(part)).multiply(turn.setFromAxisAngle(axis, angle));
 }
 
+function raise(part, by) {
+  if (!places.has(part)) places.set(part, part.position.y);
+  part.position.y = places.get(part) + by;
+}
+
 // Moves a sprung wheel up by `lift`: its arm swings about the hinge until the
 // hub is there. Without an arm the fork slides.
 function liftWheel(root, name, lift) {
@@ -41,8 +46,7 @@ function liftWheel(root, name, lift) {
   if (!wheel) return;
   if (!arm) {
     const part = root.getObjectByName(name + '_fork') ?? wheel;
-    if (!places.has(part)) places.set(part, part.position.y);
-    part.position.y = places.get(part) + lift;
+    raise(part, lift);
     return;
   }
   turnPart(root, name + '_arm', X, 0);
@@ -54,9 +58,10 @@ function liftWheel(root, name, lift) {
 
 // Puts a model where a solver says, `aids.left` or `thing`, and turns its parts:
 // the wheels, which `lift` where they are sprung, the brake levers by `squeeze`
-// from 0 to 1, and in `parts` any other by an { axis, angle }. Works for any
-// object whose parts have the names in docs/aids.md.
-export function moveAid(root, { position, quaternion, wheels = {}, parts = {}, squeeze }) {
+// from 0 to 1, and in `parts` any other by an { axis, angle }. `armrests` says how
+// far both stand above their height in the record. Works for any object whose
+// parts have the names in docs/aids.md.
+export function moveAid(root, { position, quaternion, wheels = {}, parts = {}, squeeze, armrests }) {
   root.position.copy(position);
   root.quaternion.copy(quaternion);
   for (const [name, { spin, steer, lift }] of Object.entries(wheels)) {
@@ -66,4 +71,5 @@ export function moveAid(root, { position, quaternion, wheels = {}, parts = {}, s
   }
   for (const [name, { axis, angle }] of Object.entries(parts)) turnPart(root, name, line.fromArray(axis), angle);
   if (squeeze !== undefined) for (const side of ['left', 'right']) turnPart(root, 'brake_' + side, X, .13 * squeeze);
+  if (armrests !== undefined) for (const side of ['left', 'right']) { const part = root.getObjectByName('armrest_' + side); if (part) raise(part, armrests); }
 }

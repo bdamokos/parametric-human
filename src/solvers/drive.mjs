@@ -12,7 +12,7 @@ const degree = Math.PI / 180, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), 
 const smooth = x => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
 const SIDES = [['left', 1], ['right', -1]];
 // Seconds that a hand takes to a control and back to its rest.
-const REACH = { first: .5, take: .85, before: .3, after: .45, release: .95, rest: .4, apart: .12 };
+const REACH = { first: .5, take: .95, before: .3, after: .45, release: .95, rest: .4, apart: .12 };
 // A pause this long is worth taking the hands off for.
 const LONG = 4;
 // Seconds of a finger on the way to a switch, on it, and between leaving a
@@ -40,7 +40,7 @@ function piecesThrough(points, { startYaw, finalYaw, radius, tightest, pivots })
   for (let i = 1; i < points.length; i++) {
     const [a, b] = [points[i - 1], points[i]], length = Math.hypot(b.x - a.x, b.z - a.z), way = b.reverse ? -1 : 1;
     if (!(length > .03)) throw RangeError('Expected route points at least 3 cm apart');
-    legs.push({ length, way, yaw: Math.atan2(way * (a.x - b.x), way * (b.z - a.z)), wait: b.press && i < points.length - 1 ? Math.max(b.wait ?? 0, pressTime + REACH.take + REACH.release) : b.wait, press: b.press, speed: b.speed, cut: [0, 0] });
+    legs.push({ length, way, yaw: Math.atan2(way * (a.x - b.x), way * (b.z - a.z)), wait: b.press && i < points.length - 1 ? Math.max(b.wait ?? 0, pressTime + 1.25 * (REACH.take + REACH.release)) : b.wait, press: b.press, speed: b.speed, cut: [0, 0] });
   }
   const pivot = turn => {
     if (!pivots) throw RangeError('This vehicle cannot turn on the spot. Pass `start` and `goal` to have a way found');
@@ -128,14 +128,14 @@ export function planDrive({ vehicle: given, route, startYaw, finalYaw, start, go
     const [x, y, z] = source.joystick.at;
     if (x > 0 !== (side === 'left')) source = { ...source, joystick: { ...source.joystick, at: [-x, y, z] } };
   }
-  const vehicle = readVehicle(source), { aid, base, tightest, sweep, machine } = vehicle, roles = assign(aid, hands, grip);
+  const vehicle = readVehicle(source), { aid, base, tightest, sweep, machine } = vehicle, roles = assign(aid, hands, grip), reach = reachOf(seed);
   if (!(speed >= .1 && speed <= 5)) throw RangeError('Expected a speed from 0.1 to 5 m/s');
   if (!(steadiness >= 0 && steadiness <= 4)) throw RangeError('Expected a steadiness from 0, no corrections at all, to 4');
   for (const [name, value] of Object.entries({ begin, end })) if (!['resting', 'holding'].includes(value)) throw RangeError(`Expected ${name} to be resting or holding`);
   // Both hands keep hold of a bar up to about this angle.
   const easy = Math.max(1.12 * tightest, base / Math.tan(33 * degree)), radius = turnRadius ?? (base ? easy : .5), pivots = !base, cruise = Math.min(speed, machine.top);
   if (!(radius >= (base ? tightest - 1e-9 : 0))) throw RangeError(`${aid.label} cannot turn tighter than ${tightest.toFixed(2)} m`);
-  const ground = surface && readGround(surface), first = begin === 'resting' ? REACH.first + REACH.take + REACH.before : REACH.rest;
+  const ground = surface && readGround(surface), first = begin === 'resting' ? reach.first + reach.take + reach.before : reach.rest;
   const motion = (pieces, from, calm = 1) => planMotion({ pieces: overRamps(pieces, from, ground, cruise), begin: from, machine, cruise, seed, steadiness: steadiness * calm, start: first + MACHINE.delay });
   // The path that is checked is the one that is driven, corrections and all.
   const fits = (m, ask) => {
@@ -191,22 +191,24 @@ export function planDrive({ vehicle: given, route, startYaw, finalYaw, start, go
   plan.moving = { from: first + MACHINE.delay, to: driven.duration };
   // The hands leave the control after the drive, and in a long pause.
   const busy = press => press && roles[press.side].role !== 'rests', presses = driven.stops.flatMap(({ from, press }) => press ? [{ ...press, from: from + PRESS.first + (busy(press) ? .1 : 0) }] : []);
-  const holds = [{ from: begin === 'resting' ? REACH.first + REACH.take : -Infinity, to: Infinity }];
+  const holds = [{ from: begin === 'resting' ? reach.first + reach.take : -Infinity, to: Infinity }];
   for (const stop of driven.stops) if (stop.wait >= LONG && !stop.press || busy(stop.press)) {
-    holds.at(-1).to = stop.from + (stop.press ? .15 : REACH.after);
-    holds.push({ from: stop.to - REACH.before - MACHINE.delay, to: Infinity });
+    holds.at(-1).to = stop.from + (stop.press ? .15 : reach.after);
+    holds.push({ from: stop.to - reach.before - MACHINE.delay, to: Infinity });
   }
   const last = route ? route.at(-1).press : [goal].flat().find(g => g.x === way.goal.x && g.z === way.goal.z && g.yaw === way.goal.yaw)?.press;
   for (const { side: which, point } of [...presses, ...last ? [last] : []]) if (!roles[which] || point?.length !== 3 || !point.every(Number.isFinite)) throw TypeError("Expected press: { side: 'left' or 'right', point: [x, y, z] }");
   if (last) presses.push({ ...last, from: driven.duration + PRESS.first });
-  if (end === 'resting' || busy(last)) holds.at(-1).to = driven.duration + (busy(last) ? .15 : REACH.after);
-  Object.assign(plan, { holds, presses });
-  plan.duration = driven.duration + Math.max(end === 'resting' ? REACH.after + REACH.release + REACH.apart + REACH.rest : REACH.rest, last ? pressTime + REACH.rest : 0);
+  if (end === 'resting' || busy(last)) holds.at(-1).to = driven.duration + (busy(last) ? .15 : reach.after);
+  Object.assign(plan, { holds, presses, reach });
+  plan.duration = driven.duration + Math.max(end === 'resting' ? reach.after + reach.release + reach.apart + reach.rest : reach.rest, last ? pressTime + reach.rest : 0);
   plan.look = planLook(plan, seed);
   return plan;
 }
 
 const noise = (i, seed) => { const x = Math.sin((i + 1) * 127.1 + seed * 311.7) * 43758.5453; return x - Math.floor(x); };
+// Everyone takes their own time to look, reach and let go.
+const reachOf = seed => { const own = (i, least, most) => least + (most - least) * noise(i, seed + 5); return { ...REACH, first: REACH.first * own(0, .7, 1.9), take: REACH.take * own(1, .9, 1.25), before: REACH.before * own(2, .7, 1.8), after: REACH.after * own(3, .7, 1.8), release: REACH.release * own(4, .9, 1.25), apart: REACH.apart * own(5, .4, 2.2), glance: own(6, .1, .45) }; };
 
 // A hand that leaves for a switch: how far it is on its way at time t.
 function pressAt(presses, t) {
@@ -220,15 +222,15 @@ function pressAt(presses, t) {
 // Where the driver looks: a chain of fixations on the way ahead, a glance at
 // the control before the hand goes there, and over a shoulder to reverse. The
 // eyes jump, and `yaw` and `pitch` are where head and trunk follow them to.
-function planLook({ motion, holds, presses, duration, aid, ground }, seed) {
-  const { marks, at } = motion, points = [], reversing = marks.filter(m => m.way < 0).map(m => { const halt = motion.stops.findLast(s => s.to <= m.from + .01); return { from: Math.max(halt ? halt.from - .15 : 0, m.from - DRIVER.look - (aid.tiller ? .7 : -.1)), to: m.to - .3, right: m.turn <= 0 }; }), floor = (x, z) => ground ? ground.height(x, z) : 0, place = (p, ahead, y) => { const x = p.x - ahead * Math.sin(p.yaw), z = p.z + ahead * Math.cos(p.yaw); return { x, y: y + floor(x, z), z }; };
+function planLook({ motion, holds, presses, duration, aid, ground, reach, moving }, seed) {
+  const early = reach.take + reach.glance, { marks, at } = motion, points = [], reversing = marks.filter(m => m.way < 0).map(m => { const halt = motion.stops.findLast(s => s.to <= m.from + .01); return { from: Math.max(halt ? halt.from - .15 : 0, m.from - DRIVER.look - (aid.tiller ? .7 : -.1)), to: m.to - .3, right: m.turn <= 0 }; }), floor = (x, z) => ground ? ground.height(x, z) : 0, place = (p, ahead, y) => { const x = p.x - ahead * Math.sin(p.yaw), z = p.z + ahead * Math.cos(p.yaw); return { x, y: y + floor(x, z), z }; };
   // Pieces that are driven backwards after each other are one look round.
   for (let i = reversing.length - 1; i > 0; i--) if (reversing[i].from < reversing[i - 1].to + .5) { const { to } = reversing.splice(i, 1)[0]; reversing[i - 1].to = to; }
-  const back = t => reversing.find(r => t >= r.from && t < r.to), [cx, cy, cz] = aid.joystick ? aid.joystick.at : [0, aid.tiller.grips.y, aid.tiller.grips.z];
+  const back = t => reversing.find(r => t >= r.from && t < r.to), arrive = moving.to - 1.2, [cx, cy, cz] = aid.joystick ? aid.joystick.at : [0, aid.tiller.grips.y, aid.tiller.grips.z];
   for (let t = 0, i = 0; t < duration; i++) {
-    const now = at(t), round = back(t), first = holds[0].from, glance = first > 0 && t < first && t + .2 >= first - REACH.take - .25;
-    const press = presses.find(q => t >= q.from - .3 && t < q.from + PRESS.go + PRESS.hold - .1), next = [presses.find(q => q.from - .3 > t)?.from - .3, press && press.from + PRESS.go + PRESS.hold - .1, reversing.find(r => r.from > t)?.from, round?.to, first > 0 && t < first - REACH.take - .25 ? first - REACH.take - .25 : undefined].filter(v => v > t), length = glance ? .5 : .5 + .6 * noise(i, seed);
-    const c = Math.cos(now.yaw), s = Math.sin(now.yaw), side = press || glance ? 0 : .9 * (noise(i + 40, seed) - .5), high = noise(i + 80, seed);
+    const now = at(t), round = back(t), first = holds[0].from, glance = first > 0 && t < first && t + .2 >= first - early;
+    const press = presses.find(q => t >= q.from - .3 && t < q.from + PRESS.go + PRESS.hold - .1), next = [presses.find(q => q.from - .3 > t)?.from - .3, press && press.from + PRESS.go + PRESS.hold - .1, reversing.find(r => r.from > t)?.from, round?.to, first > 0 && t < first - early ? first - early : undefined, t < arrive ? arrive : undefined].filter(v => v > t), length = glance ? .5 : .5 + .6 * noise(i, seed);
+    const c = Math.cos(now.yaw), s = Math.sin(now.yaw), side = press || glance ? 0 : (t >= arrive ? .4 : .9) * (noise(i + 40, seed) - .5), high = t >= arrive ? .5 : noise(i + 80, seed);
     const spot = press ? { x: press.point[0], y: press.point[1], z: press.point[2] } : glance ? { x: now.x + cx * c - (cz - aid.wheels.fixed.z) * s, y: cy + floor(now.x, now.z), z: now.z + cx * s + (cz - aid.wheels.fixed.z) * c }
       : round ? place(at(Math.min(t + 1.5, round.to)), -2.4, .5) : place(at(t + 1.5), high < .3 ? 1.6 : 2.6, high < .3 ? .1 : .5 + .6 * high);
     points.push({ t, side: round ? round.right ? 1 : -1 : 0, x: spot.x + side * c, y: spot.y, z: spot.z + side * s });
@@ -346,16 +348,16 @@ function standOn({ vehicle: { aid }, rolls, ground }, { x, z, yaw }, t) {
 
 // How far each hand is on its control at time t, from 0 at rest to 1, and what
 // is going on.
-function handsAt({ holds, roles, moving, motion, duration }, t) {
+function handsAt({ holds, roles, moving, motion, duration, reach }, t) {
   const held = {};
   let phase = 'resting';
   SIDES.forEach(([side]) => {
     if (roles[side].role === 'rests') { held[side] = 0; return; }
     // One hand goes a moment before the other.
-    const late = roles.left.role !== 'rests' && roles.right.role !== 'rests' && side === 'left' ? REACH.apart : 0;
+    const late = roles.left.role !== 'rests' && roles.right.role !== 'rests' && side === 'left' ? reach.apart : 0;
     held[side] = 0;
     for (const { from, to } of holds) {
-      const take = clamp((t - from + REACH.take + late) / REACH.take, 0, 1), leave = clamp((t - to - late) / REACH.release, 0, 1), u = Math.min(take, 1 - leave);
+      const take = clamp((t - from + reach.take + late) / reach.take, 0, 1), leave = clamp((t - to - late) / reach.release, 0, 1), u = Math.min(take, 1 - leave);
       if (u > held[side]) { held[side] = u; if (u < 1) phase = take < 1 ? 'taking' : 'releasing'; }
     }
   });

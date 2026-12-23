@@ -74,7 +74,7 @@ export const aids = freeze({
     wheels: { fixed: { x: .287, z: -.04, r: .1775 }, casters: { x: .272, z: .3, r: .076, trail: .04 }, rear: { x: .176, z: -.454, r: .076, trail: .04 }, rolling: .02 },
     contacts: { seat: [0, .525, 0], back: [0, .675, -.22], hands: sides([.263, .76, .119], [.263, .825, .247]), feet: sides([.082, .112, .465]) },
     solid: [[[-.325, 0, -.57], [.325, .42, .34]]],
-    seat: { width: .46, arms: { x: .263, y: .76, z: .17 } }, joystick: { at: [-.263, .7765, .247], height: .0485, radius: .012, tilt: 14 },
+    seat: { width: .46, arms: { x: .263, y: .76, z: .17, range: [.7, .86] } }, joystick: { at: [-.263, .7765, .247], height: .0485, radius: .012, tilt: 14 },
     drive: { speed: 1.79, acceleration: .8, braking: 1.2 }, model: 'power_chair',
   },
   scooter: {

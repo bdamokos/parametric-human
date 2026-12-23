@@ -16,8 +16,8 @@ function slab(b, material, centre, half, { tilt = 0, power = 4, count = 28 } = {
 }
 
 // Upright bodywork: [height, half width, half length, middle] from the bottom up.
-const shell = (b, material, rows, power = 4) => b.loft(material, [[rows[0][0], .001, .001, rows[0][3]], ...rows, [rows.at(-1)[0], .001, .001, rows.at(-1)[3]]]
-  .map(([y, w, l, z]) => outline(32, w, l, power, (x, e) => v(x, y, z + e))));
+const shell = (b, material, rows, power = 4, middle = 0) => b.loft(material, [[rows[0][0], .001, .001, rows[0][3]], ...rows, [rows.at(-1)[0], .001, .001, rows.at(-1)[3]]]
+  .map(([y, w, l, z]) => outline(32, w, l, power, (x, e) => v(middle + x, y, z + e))));
 
 // A mudguard over a wheel, from one angle to another with 0 at the top.
 function guard(b, material, x, [y, z], r, w, from, to) {
@@ -83,7 +83,7 @@ function armrest(b, k, x, y, z, length, foot) {
 }
 
 function powerChair(b, thing) {
-  const { contacts: { seat, feet }, seat: { arms }, wheels: { fixed, casters, rear }, joystick } = thing, foot = feet.left, s = seat[1];
+  const { contacts: { seat, feet }, wheels: { fixed, casters, rear } } = thing, foot = feet.left, s = seat[1];
   shell(b, 'plastic', [[.07, .13, .22, -.045], [.11, .15, .26, -.045], [.3, .16, .29, -.045]]);
   shell(b, 'paint', [[.3, .18, .3, -.045], [.33, .2, .305, -.045], [.36, .2, .285, -.045], [.37, .18, .26, -.045]]);
   shell(b, 'plastic', [[.37, .12, .13, -.02], [s - .09, .1, .11, 0]]);
@@ -93,7 +93,6 @@ function powerChair(b, thing) {
     b.tube('plastic', [[k * .13, .2, fixed.z - .15], [k * rear.x, .2, rear.z]], .02);
     b.rod('plastic', [k * .1, fixed.r, fixed.z], [k * (fixed.x - .03), fixed.r, fixed.z], .045);
     for (const [w, d] of [[casters, 1], [rear, 1]]) b.rod('plastic', [k * w.x, .18 * d, w.z], [k * w.x, .25, w.z], .024);
-    armrest(b, k, arms.x, arms.y, arms.z - .12, .34, s - .06);
     slab(b, 'plastic', [k * foot[0], foot[1] - .009, foot[2]], [.072, .009, .12]);
     slab(b, 'fabric', [k * .1, .33, .305], [.06, .02, .08], { tilt: Math.PI / 2 + .25 });
   }
@@ -101,9 +100,6 @@ function powerChair(b, thing) {
   b.rod('plastic', [-foot[0], foot[1] - .012, foot[2] - .11], [foot[0], foot[1] - .012, foot[2] - .11], .011);
   slab(b, 'plastic', [0, s - .1, 0], [.21, .012, .2]);
   captain(b, thing, { height: .53, head: true });
-  // The box that carries the stick, at the end of the armrest.
-  const [jx, jy, jz] = joystick.at;
-  shell(b, 'plastic', [[jy - .075, .026, .036, jz], [jy - .04, .036, .048, jz], [jy - .02, .036, .048, jz]]);
 }
 
 function scooter(b, thing) {
@@ -160,6 +156,19 @@ function tillerOf(thing, detail, materials) {
   return group;
 }
 
+// Armrests that move up and down, one with the box that carries the stick.
+function armrestsOf(thing, detail, materials) {
+  const { seat: { arms }, contacts: { seat }, joystick } = thing;
+  return both.map(k => {
+    const b = builder(detail), side = k > 0 ? 'left' : 'right', stick = joystick?.at[0] * k > 0;
+    armrest(b, k, arms.x, arms.y, arms.z - .12, .34, seat[1] - .06);
+    if (stick) { const [x, y, z] = joystick.at; shell(b, 'plastic', [[y - .075, .026, .036, z], [y - .04, .036, .048, z], [y - .02, .036, .048, z]], 4, x); }
+    const group = b.group(materials, 'armrest_' + side);
+    if (stick) group.add(stickOf(thing, detail, materials));
+    return group;
+  });
+}
+
 function stickOf({ joystick: { at, height } }, detail, materials) {
   const b = builder(detail);
   b.ball('tyre', v(0, -.004, 0), .02, [1, .7, 1]);
@@ -173,5 +182,5 @@ function stickOf({ joystick: { at, height } }, detail, materials) {
 export const bodies = { wheelchair, power_chair: powerChair, scooter };
 
 export function controls(thing, detail, materials) {
-  return [thing.tiller && tillerOf(thing, detail, materials), thing.joystick && stickOf(thing, detail, materials)].filter(Boolean);
+  return [thing.tiller && tillerOf(thing, detail, materials), ...thing.seat?.arms?.range ? armrestsOf(thing, detail, materials) : [thing.joystick && stickOf(thing, detail, materials)]].filter(Boolean);
 }

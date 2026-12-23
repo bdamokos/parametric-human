@@ -196,12 +196,32 @@ const STICK = {
     touches: [['thumb.pad', [-.75, -.1, -.6]], ['index.pad', [.45, .35, .8]]] },
   finger: { fingers: [-.12, .12, 1], palm: [-.15, -1, 0], wrist: [.022, .032, -.142], shape: { index: { mcp: 26, pip: 34, dip: 12 }, middle: { mcp: 40, pip: 48, dip: 22 }, ring: { mcp: 46, pip: 56, dip: 26, spread: -4 }, pinky: { mcp: 46, pip: 54, dip: 24, spread: -9 }, thumb: { abduct: 0, flex: 2, roll: 6, mcp: 8, ip: 16 } },
     touches: [['index.pad', [0, .92, -.4]]] },
-  palm: { fingers: [-.12, -.04, 1], palm: [-.06, -1, -.04], wrist: [.012, .03, -.058], shape: { index: { mcp: 40, pip: 50, dip: 22, spread: 3 }, middle: { mcp: 42, pip: 52, dip: 24 }, ring: { mcp: 42, pip: 50, dip: 22, spread: -4 }, pinky: { mcp: 40, pip: 46, dip: 20, spread: -9 }, thumb: { abduct: -8, flex: 0, roll: 6, mcp: 8, ip: 14 } },
-    touches: [['palm', [0, 1, 0]]], loose: true },
+  palm: { fingers: [-.12, .3, 1], palm: [-.06, -1, .3], wrist: [.012, .022, -.062], shape: { index: { mcp: 62, pip: 80, dip: 42, spread: 3 }, middle: { mcp: 64, pip: 82, dip: 44 }, ring: { mcp: 64, pip: 82, dip: 42, spread: -4 }, pinky: { mcp: 62, pip: 76, dip: 40, spread: -9 }, thumb: { abduct: -8, flex: 0, roll: 6, mcp: 8, ip: 14 } },
+    touches: [['palm', [0, 1, 0]]], loose: true,
+    over: { index: { mcp: 24, pip: 28, dip: 12 }, middle: { mcp: 26, pip: 30, dip: 12 }, ring: { mcp: 26, pip: 30, dip: 12 }, pinky: { mcp: 24, pip: 28, dip: 12 } } },
 };
 // Many controls have a display ahead of the stick, tipped up towards the driver.
-const DISPLAY = behind([0, -.02, .039], [0, Math.cos(55 * degree), -Math.sin(55 * degree)]);
+const DISPLAY = behind([0, -.02, .038], [0, Math.cos(55 * degree), -Math.sin(55 * degree)]);
+// What a hand opens by before it comes down on a control and after it lets go.
+// A thumb has a few ways to stay clear of a lever.
+const OPEN = { mcp: 14, pip: 16, dip: 6 }, OPEN_THUMBS = [{ abduct: 12, flex: -12, mcp: -12, ip: -12 }, { abduct: 24, flex: -20, mcp: -16, ip: -20 }, { abduct: 0, flex: -26, mcp: -20, ip: -20 }, { abduct: 30, flex: 0, mcp: -10, ip: -10 }, { abduct: -14, flex: -20, mcp: -20, ip: -20 }];
+const opened = ({ angles }, values, fingers) => OPEN_THUMBS.map(thumb => Float64Array.from(values, (v, i) => { const { digit, control, low, high } = angles[i]; return digit !== 'thumb' && fingers ? fingers[i] : clamp(v + (digit === 'thumb' ? thumb[control] ?? 0 : -(OPEN[control] ?? 0)) * degree, low, high); }));
 const mirrored = ([x, y, z], k) => new Vector3(k * x, y, z);
+
+// The knob leans ahead and to the right.
+const tipped = (forward, right, tilt) => spin(new Vector3(forward, 0, right).normalize(), Math.hypot(forward, right) * tilt);
+// A hand that puts its weight on one side of the knob: it rolls round it by a
+// few degrees, so that the pads stay on it, and the fingers that hold nothing
+// curl on that side and give on the other.
+const PUSH = { pitch: 8, roll: 13, curl: 12, fan: 13 };
+function pushing({ angles, sign }, hand, knob, push, holding) {
+  // Even a light push shows, and a full one hardly more.
+  const [forward, right] = [push.forward, push.right].map(v => 1.3 * v / (.3 + Math.abs(v))), turn = spin(new Vector3(0, 0, 1), right * PUSH.roll * degree).multiply(spin(new Vector3(1, 0, 0), forward * PUSH.pitch * degree)), fan = { index: 1, middle: .4, ring: -.5, pinky: -1 };
+  return { position: hand.position.clone().sub(knob).applyQuaternion(turn).add(knob), turn: turn.multiply(hand.turn), values: Float64Array.from(hand.values, (v, i) => {
+    const { digit, control, low, high } = angles[i];
+    return digit in fan && !holding.has(digit) && (control === 'mcp' || control === 'pip') ? clamp(v + (forward * -PUSH.curl + sign * right * fan[digit] * PUSH.fan) * degree, low, high) : v;
+  }) };
+}
 
 // The hand on a joystick, for any tilt of it, in the frame of its pivot. The
 // skin that touches the knob stays on the same spot of it while the fingers
@@ -224,9 +244,13 @@ export function gripStick(skin, { height, radius = .012, tilt }, kind, scale = 1
     const a = i * Math.PI / 4, q = spin(new Vector3(Math.cos(a), 0, Math.sin(a)), tilt * degree);
     return change(still, closeHand(skin, { ...still, touches: still.contacts.map(({ patch, point }) => ({ patch, pin: point.clone().applyQuaternion(q) })), solids: around(q), hold: recipe.loose ? { shift: .02, turn: .12 } : { shift: .008, turn: .14 }, scale }));
   });
+  const free = new Set(recipe.touches.map(([patch]) => patch.split('.')[0]));
   const sum = f => mix(extremes, extremes.map((_, i) => f(i * Math.PI / 4) / 4));
   const parts = [sum(Math.cos), sum(Math.sin), sum(() => .5), sum(a => Math.cos(2 * a)), sum(a => Math.sin(2 * a))];
-  return { kind, still, at: ({ forward: f, right: r }) => moved(still, mix(parts, [f, r, f * f + r * r, f * f - r * r, 2 * f * r])) };
+  return { kind, still, opens: opened(model, still.values, recipe.over && anglesOf(model, recipe.over, still.values)), solids: solids.slice(0, 4), at: ({ forward: f, right: r }, push) => {
+    const hand = moved(still, mix(parts, [f, r, f * f + r * r, f * f - r * r, 2 * f * r]));
+    return push ? pushing(model, hand, knob.clone().applyQuaternion(tipped(f, r, tilt * degree)), push, free) : hand;
+  } };
 }
 
 // Curls the fingers from `open` towards `shut` until they meet something. A
@@ -317,7 +341,7 @@ export function gripBar(skin, { radius }, lever, scale = 1) {
     return [-1, 1].map(way => change(still, [.34, .67, 1].reduce((from, share) => go(from, way * share), still)));
   });
   const between = u => [u * (u - 1) / 2, u * (u + 1) / 2];
-  return { kind: 'bar', still: middle, holds, at({ lever: push = 0 }, angle = 0) {
+  return { kind: 'bar', still: middle, opens: opened(model, middle.values, open), solids, holds, at({ lever: push = 0 }, angle = 0) {
     const u = clamp(2 * k * angle / (SWIVEL * degree), 0, 2), w = [(u - 1) * (u - 2) / 2, u * (2 - u), u * (u - 1) / 2], held = moved(middle, mix(aside, w));
     return lever ? moved(held, mix(pushed.map(g => mix(g, between(push))), w)) : held;
   } };
