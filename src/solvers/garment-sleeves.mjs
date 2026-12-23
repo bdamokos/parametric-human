@@ -45,7 +45,7 @@ export function sleeveMotion({ bones }, mesh, data, moving) {
       at(lower, hand).sub(at(p, elbow)).normalize();
       const reach = smoothstep(up.dot(upper), -.87, .92);
       // The cut allows for the slight bend of a hanging arm.
-      const pull = share * (.008 * reach + .009 * smoothstep(-upper.dot(lower), -.90, .55));
+      const pull = share * (arm.climb * reach + .009 * smoothstep(-upper.dot(lower), -.90, .55));
       arm.press();
       const a = position.array, n = normal.array;
       if (pull) for (let j = 0; j < offsets.length; j++) {

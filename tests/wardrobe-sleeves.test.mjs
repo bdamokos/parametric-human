@@ -154,7 +154,7 @@ test('the shirt edge and blazer fastenings travel with the jacket cuff', () => {
     motion.settle();
     const shift = ({ position, i, p }) => new Vector3().fromBufferAttribute(position, i).sub(p);
     const travel = shift(edge[0]);
-    assert.ok(travel.dot(axis) < -.005);
+    assert.ok(travel.dot(axis) < -.025, 'a raised arm leaves the cuff at the wrist');
     for (const point of edge) assert.ok(shift(point).distanceTo(travel) < 1e-6, 'cuff layers separated');
     motion.reset();
   }
