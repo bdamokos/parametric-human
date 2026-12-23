@@ -99,7 +99,7 @@ The picture uses the `Khronos PBR Neutral` view, which keeps the colours of lit 
 | Cloth | normal map and fuzz | hangs in folds of its own | the same, and yarns move the surface in close-ups |
 | Eyes | refracting cornea, wet lid margin | the same, with separate lashes and brow hairs | the cornea also focuses light onto the iris |
 | Outlines | edges within 0.3 pixel of the curve | 0.15 pixel | 0.08 pixel |
-| Light | 5 bounces, denoised | 10 bounces, 30% of the picture kept as sampled | 24 bounces, no denoiser |
+| Light | 5 bounces, denoised | 10 bounces, 30% of the picture kept as sampled | 24 bounces, 20% of the picture kept as sampled |
 
 Detail follows the camera. Skin and clothes are divided for the size of a pixel, and hair outside the picture is not grown.
 

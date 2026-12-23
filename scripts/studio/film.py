@@ -57,7 +57,7 @@ import photo
 levels = {
     'preview': dict(seconds=4, samples=16, sag=.3, hairs=0, relief='map', hang=False, bounces=5, caustics=False, grain=0, clamp=4),
     'still': dict(seconds=300, samples=400, sag=.15, hairs=70000, relief='shade', hang=True, bounces=10, caustics=False, grain=.3, clamp=12),
-    'film': dict(seconds=3600, samples=2400, sag=.08, hairs=140000, relief='move', hang=True, bounces=24, caustics=True, grain=1, clamp=40),
+    'film': dict(seconds=3600, samples=2400, sag=.08, hairs=140000, relief='move', hang=True, bounces=24, caustics=True, grain=.2, clamp=40),
 }
 
 
@@ -1097,11 +1097,11 @@ def settings(scene, level, samples=None, device=None, grain=None):
     cycles.caustics_reflective, cycles.caustics_refractive = False, True
     cycles.blur_glossy = .6
     cycles.use_light_tree = False
-    cycles.use_denoising = grain < .95
+    cycles.use_denoising = True
     cycles.denoiser = 'OPENIMAGEDENOISE'
     cycles.denoising_input_passes, cycles.denoising_prefilter = 'RGB_ALBEDO_NORMAL', 'ACCURATE'
     cycles.denoising_use_gpu = device != 'CPU'
-    if 0 < grain < .95:
+    if grain:
         keep_grain(scene, grain)
     # Two ways to draw the same hair. OptiX has round curves built in, the
     # other backends are up to three times as fast with ribbons.

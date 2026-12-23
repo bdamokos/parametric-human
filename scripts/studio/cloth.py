@@ -207,35 +207,31 @@ def keep(part, worn, before, after, faces, loose, gap=.0015, reach=.04):
     part['position'] = now.astype(np.float32)
 
 
-def neighbours(faces, count):
-    """A function that takes the mean of each vertex's neighbours."""
-    edges = np.unique(np.sort(np.concatenate((faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]])), 1), axis=0)
-    share = 1/np.bincount(edges.ravel(), minlength=count)[:, None].clip(1)
-
-    def mean(values):
-        near = np.zeros_like(values)
-        np.add.at(near, edges[:, 0], values[edges[:, 1]])
-        np.add.at(near, edges[:, 1], values[edges[:, 0]])
-        return near*share
-
-    return mean
-
-
-def evened(moves, mean, rounds):
+def evened(moves, faces, rounds):
     """Movement of vertices without what differs from one to the next: a solver
     leaves ripples as small as its triangles, and no cloth folds that sharp."""
+    edges = np.unique(np.sort(np.concatenate((faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]])), 1), axis=0)
+    count = np.bincount(edges.ravel(), minlength=len(moves))[:, None].clip(1)
     # A step towards the neighbours and a slightly longer one back keep the size of real folds.
     for step in (.5, -.53)*rounds:
-        moves = moves+step*(mean(moves)-moves)
+        near = np.zeros_like(moves)
+        np.add.at(near, edges[:, 0], moves[edges[:, 1]])
+        np.add.at(near, edges[:, 1], moves[edges[:, 0]])
+        moves = moves+step*(near/count-moves)
     return moves
 
 
-def sloped(lift, mean, rounds=12):
-    """A lift that runs out over the cloth around it, as over the rim of a boot."""
-    for _ in range(rounds):
-        near = mean(lift)
-        lift = np.where(np.linalg.norm(near, axis=1) > np.linalg.norm(lift, axis=1), near.T, lift.T).T
-    return lift
+def against(xyz, solids, near=.012, far=.035):
+    """How closely cloth lies on something upright, such as the shaft of a boot,
+    from 0 at `far` to 1 at `near`."""
+    out = np.zeros(len(xyz))
+    for at, faces in solids:
+        faces = faces[np.abs(frames(at[faces].astype(np.float64))[:, 2, 2]) < .5]
+        if len(faces):
+            tree = BVHTree.FromPolygons(at.tolist(), faces.tolist())
+            gaps = [tree.find_nearest(p, far)[3] for p in xyz.tolist()]
+            out = np.maximum(out, [0 if gap is None else min(1, (far-gap)/(far-near)) for gap in gaps])
+    return out
 
 
 def simulate(sheet, hold, tight, ties, fabric, steps, options):
@@ -308,16 +304,12 @@ def hang(parts, body, solids=(), shoes=(), straps=(), floor=None, steps=40, **op
         begun, made = time.time(), garments[name]
         xyz, normal, faces = made['sheet']
         fabric = {**fabrics.get(made['textile'], fabrics['cotton']), **options.get('fabric', {}).get(name, {})}
-        gap, mean = options.get('gap', .003), neighbours(faces, len(xyz))
-        start = clear(xyz, normal, beneath, gap+.0015)
-        # A narrow leg would pull itself over the rim of a boot and into it, so
-        # cloth stays where a shoe lifts it.
-        lift = sloped(clear(start, normal, shoes, gap+.0015)-start, mean)
-        start += lift
+        start = clear(xyz, normal, [*beneath, *shoes], options.get('gap', .003)+.0015)
         start += made['still'][:, None]*(xyz-start)
-        hold = np.maximum(made['hold'], np.clip(np.linalg.norm(lift, axis=1)/.01, 0, 1))
+        # A narrow leg would pull itself over the rim of a boot and into it.
+        hold = np.maximum(made['hold'], against(start, shoes))
         hung = simulate((start, made['cut'], faces), hold, made['still'] == 1, made['ties'], fabric, steps, options)
-        hung = xyz+evened(hung-xyz, mean, options.get('even', 10))
+        hung = xyz+evened(hung-xyz, faces, options.get('even', 10))
         made['lay'](hung)
         waiting.remove(name)
         for part, at in zip(parts, worn):

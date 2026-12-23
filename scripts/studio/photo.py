@@ -217,21 +217,24 @@ def respond(light, seed=0, grain=1):
     light = light*(1-.16*corner**1.2)[..., None]
     noise = blur(np.random.default_rng(seed).normal(0, 1, (h, w, 4)), .62*unit)
     noise /= noise.std()
-    # Mostly shared by the three layers of the film, and strongest in the shadows.
-    noise = .75*noise[..., 3:]+.66*noise[..., :3]
+    # Mostly shared by the three layers of the film: coloured specks look digital.
+    noise = .93*noise[..., 3:]+.37*noise[..., :3]
     light = np.maximum(light, 0)
     level = light @ luma
-    # Film has more contrast around grey than the place itself, and less further up.
+    # Film has more contrast around grey than the place itself, and holds back
+    # what is much brighter than a face, such as a sunlit road.
     curve = (np.maximum(level, 1e-5)/.18)**.15
     curve = np.where(level > .18, 1+(curve-1)*np.exp((.18-level)/.35), curve)
+    curve *= (1+(level/.9)**2)**-.2
     light, level = light*curve[..., None], level*curve
     # The view takes the first 4% of light for glare off a surface. Film sees
     # into the shadows instead, so there it gets back most of what the view will take.
     least = light.min(2)
     taken = np.where(least < .04, (least.clip(0)/6.25)**.5-least, .04)
     light = light+.65*(taken*np.clip((.3-level)/.24, 0, 1))[..., None]
-    amount = .034*grain*(1+.9*np.exp(-level/.10))/(1+.7*np.maximum(level-.3, 0))
-    return (light*2**(noise*amount[..., None])+.0003*grain*noise).astype(np.float32)
+    # As strong to the eye on dark cloth as on a bright road.
+    amount = grain*(.032+.014*np.exp(-level/.06))
+    return (light*2**(noise*amount[..., None])).astype(np.float32)
 
 
 def read(path):
