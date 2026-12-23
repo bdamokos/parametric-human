@@ -166,6 +166,7 @@ test('every export is checked for continuity or has a reason not to be', async (
   const reasons = {
     'goes on from the frame before, with tests of its own': 'createArmMotion createChainSolver createClothSim createCrowd createFacialExpressionEngine createGarmentMotion createHairPhysics createOcularGaze createTissueMotion stepBloodFlow stepBreathing',
     'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands gripTarget planHandshape pressButton solveArmClearance solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach',
+    'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
     'makes the plan of a checked function another way': 'phoneUse prepareArmMotion',
     'mixes or cuts movements, channel-mixer.test.mjs and speech.test.mjs check the seams': 'channelMask channelRegion claimSpeech composeChannels createChannelMixer',
     'a relation between two quantities, or a measurement': `armPlane articulate assessLoad breathingRate childGait clavicleDelta compressSoftTissue directionAt gazeAnatomyOf gripStrength measureChild measureLegLength measureLegs motionPath movingGeometry partVertices

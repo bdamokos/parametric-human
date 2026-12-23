@@ -113,8 +113,10 @@ Heads turn on their own. `member.look = [turn, nod]` holds two angles in radians
 ```js
 import { glance, towards } from 'parametric-human/crowd';
 
-const eyes = friend.position.clone().setY(1.6);
-crowd.members.forEach((member, i) => { member.look = member === me ? towards(me, eyes) : glance(i, seconds); });
+// In your loop, before `crowd.update`.
+const [anna, ben] = members;
+members.forEach((member, i) => { member.look = glance(i, performance.now() / 1000); });
+anna.look = towards(anna, ben.position.clone().setY(1.6));
 ```
 
 `crowd.root` can stand anywhere in the scene, at any scale.
