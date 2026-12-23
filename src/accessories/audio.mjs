@@ -504,7 +504,7 @@ function arch(points) {
 // middle of the cup's back, and `skin(u, t)` the `w` of the head or the hair
 // below it. The band is a line of stations { p, n, d } from the mount of the
 // right cup over the crown to the left one, `gap` clear of skin and hair.
-function fitHead({ surfaces, figure, frame }, { cup: [a, b], thickness, mount, reach = 20, gap = 1.5 }) {
+function fitHead({ surfaces, figure, frame }, { cup: [a, b], thickness, mount, reach = 20, gap = 1.8 }) {
   const all = [...surfaces];
   for (const hair of new Set(figure.lod.flat())) {
     if (!hair.material.name.startsWith('Hair_')) continue;

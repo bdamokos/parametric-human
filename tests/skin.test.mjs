@@ -112,7 +112,8 @@ if (folder) test('living skin on a real base', async t => {
         const [strain] = h.skin.strain();
         return Object.fromEntries(Object.entries(places).map(([name, [layer, [s0, s1], [y0, y1]]]) => {
           const found = [];
-          for (let i = 0; i < uv.count; i++) {
+          // Corners that subdivision adds come last and have no strain of their own.
+          for (let i = 0; 3 * i < strain.length; i++) {
             if (!onHead(uv.getX(i), uv.getY(i))) continue;
             const [s, y] = chartAt(uv.getX(i), uv.getY(i));
             if (Math.abs(s) >= s0 && Math.abs(s) <= s1 && y >= y0 && y <= y1) found.push(strain[3 * i + layer]);

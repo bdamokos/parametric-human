@@ -228,14 +228,16 @@ export function createLidContact(meshes, eyes, shape, lines, expression) {
   }
 
   // The crease of a coarse skin has slivers as long as the eye. One that would
-  // turn its back as the lid shuts keeps its middle on the right side.
+  // turn its back as the lid shuts keeps its middle on the right side. The
+  // margins stay where they meet.
   function unturned(part, way) {
     const { seat } = part, faces = part.faces.flatMap(list => [...list]), at = (k, i, share) => seat[3 * k + i] + share * way[3 * k + i];
     const area = (a, b, c, share) => (at(b, 0, share) - at(a, 0, share)) * (at(c, 1, share) - at(a, 1, share)) - (at(c, 0, share) - at(a, 0, share)) * (at(b, 1, share) - at(a, 1, share));
+    const margin = new Set(part.curves.flat().flatMap(({ slot }) => Array.from(slot, i => part.weld[i / 3])));
     for (let pass = 0; pass < 4; pass++) for (let j = 0; j < faces.length; j += 3) {
       const ids = faces.slice(j, j + 3), far = i => hypot(...[0, 1].map(k => at(ids[(i + 1) % 3], k, 1) - at(ids[(i + 2) % 3], k, 1)));
       const apex = [0, 1, 2].reduce((most, i) => far(i) > far(most) ? i : most, 0), long = far(apex);
-      if (long < .006 || area(...ids, 0) < 0) continue;
+      if (long < .006 || area(...ids, 0) < 0 || margin.has(part.weld[ids[apex]])) continue;
       const short = .0003 - area(...ids, 1) / long;
       if (short <= 0) continue;
       const [a, b, c] = [ids[apex], ids[(apex + 1) % 3], ids[(apex + 2) % 3]], by = min(short, .0008) / long;
