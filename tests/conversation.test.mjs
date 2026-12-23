@@ -78,6 +78,19 @@ test('bare word times use an annotated pause and fall back to a substantial word
   assert.ok(accents[0].t >= .28 && accents[0].t <= .55);
 });
 
+test('a phrase marked with zero stress has no fallback stroke', () => {
+  const plan = planConversation({ participants, turns: [{
+    speaker: 'a', words: [
+      { word: 'Take', start: 0, end: .26, stress: 0 },
+      { word: 'a', start: .28, end: .43, stress: 0 },
+      { word: 'breath.', start: .47, end: .86, stress: 0 },
+    ],
+  }] });
+  assert.equal(plan.turns[0].accents.length, 0);
+  assert.equal(plan.participants.a.gestures.length, 0);
+  assert.equal(sampleConversation(plan, 'a', .63).speaking, true);
+});
+
 test('a listener answers in a gap and the same frame can be reconstructed after a seek', () => {
   const plan = planConversation({ participants, turns: script, seed: 33 });
   const { gestures: [point], looks } = plan.participants.a;

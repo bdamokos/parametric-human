@@ -47,8 +47,10 @@ function wordsToTiming(values, pauses) {
     const stresses = open.filter(word => word.stress > 0 || word.accent !== undefined && word.stress !== 0);
     // Without stress markup, prefer the final substantial word to short
     // function words. This also works for text without spaces inside words.
-    const chosen = stresses.length ? stresses
-      : [open.findLast(word => Array.from(word.word.replace(/[^\p{L}\p{N}]/gu, '')).length >= 4) ?? open.at(-1)];
+    const unmarked = open.filter(word => word.stress === undefined && word.accent === undefined);
+    const fallback = unmarked.findLast(word => Array.from(word.word.replace(/[^\p{L}\p{N}]/gu, '')).length >= 4)
+      ?? unmarked.at(-1);
+    const chosen = stresses.length ? stresses : fallback ? [fallback] : [];
     chosen.forEach((word, i) => {
       const t = finiteTime(word.accent ?? word.start + (word.end - word.start) * .44);
       if (t < word.start || t > word.end) throw new RangeError('Accent falls outside the word');
