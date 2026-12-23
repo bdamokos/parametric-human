@@ -1,6 +1,6 @@
 # Children
 
-Dressed child figures of about 4, 7, 10 and 13 years and a toddler of two and a half for street scenes, crowds, and studies of reach and sightlines: can a seven-year-old press this button, see over this counter, keep up at this crossing?
+Dressed child figures of about 2, 4, 7, 10 and 13 years for street scenes, crowds, and studies of reach and sightlines: can a seven-year-old press this button, see over this counter, keep up at this crossing?
 
 ![Children on a pavement: a toddler in a pushchair, a boy of seven and a girl of four each holding an adult’s hand, a boy of thirteen waiting and a girl of ten pressing the button of a crossing](media/children.webp)
 
@@ -95,7 +95,7 @@ const { measured, survey, residual } = measureChild(child);
 
 The eyes are at `child.bones.eye_l` and `eye_r`, for a camera or a ray.
 
-`measureChild` stands, seats and stretches the figure as in the survey and compares. In metres, at today’s stature:
+`measureChild` stands, seats and stretches the figure as in the survey and compares. In metres, at today’s stature, with the youngest measured as a child of 2.5 years:
 
 | | 2 | 4 | 7 | 10 | 13 | Difference from the survey |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -144,17 +144,6 @@ function draw(seconds) {
 ```
 
 `left` and `right` are named as the pair sees itself. The longer legs shorten their step and the shorter ones hurry a little, so both keep the same pace. The held hands swing between the two natural arm swings. The taller one keeps a nearly straight arm and the smaller one bends or lifts theirs. The smaller hand lies below the thumb of the larger one, and the fingers of both close around the other hand until they touch it. Making the plan takes up to a second, so do it before the walk starts. `apart` sets the distance between the two and `speed` the pace. `variability: { left: 1, right: 2.5 }` gives each their own unevenness. A pose for both takes about 7 ms.
-
-### Waiting in line
-
-```js
-import { evaluateQueue, planQueue } from 'parametric-human/solvers/queue';
-
-const line = planQueue({ figures: [adult, child, other], front: { x: 0, z: 0 }, moves: [6, 15] });
-evaluateQueue(line, seconds); // then run the helper driver of each figure
-```
-
-At each of the `moves` the line goes one place forward. The first in line starts, and the others notice one after another. In between, everybody stands with [idle motion](life.md) of their own, and children shift their weight more often. `gap` is the distance between two people, or a list with one for each figure.
 
 ### Sitting
 

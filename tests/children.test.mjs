@@ -5,14 +5,13 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
-import { assembleHuman, createHelperDriver } from 'parametric-human';
+import { assembleHuman } from 'parametric-human';
 import { assembleChild, childAges, childGait, childOutfits, childRecipe, childStature, drawChild, measureChild, pressButton } from 'parametric-human/children';
 import { loadChild, loadHuman } from 'parametric-human/node';
 import { samplePeople } from 'parametric-human/population';
 import { fitPerson } from 'parametric-human/population/bodies';
 import { createGarmentMotion, evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
 import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers/hand-holding';
-import { evaluateQueue, planQueue } from 'parametric-human/solvers/queue';
 
 const folder = process.env.HUMAN_BASES;
 const file = age => join(folder, 'child_' + String(age).padStart(2, '0') + '.glb');
@@ -140,21 +139,6 @@ test('a child and an adult walk hand in hand', { skip: !(ages.includes(7)) }, as
       before = now;
     }
     ten.dispose();
-  }
-
-  // And wait in line: nobody jumps when a step starts or ends, and feet that
-  // stand stay where they are.
-  const line = planQueue({ figures: [left, right], moves: [2], seed: 4 }), helpers = [left, right].map(createHelperDriver);
-  let last;
-  for (let t = 1.5; t < line.duration + .8; t += 1 / 20) {
-    const now = evaluateQueue(line, t);
-    helpers.forEach(run => run());
-    const points = [left, right].map(({ bones, root }) => (root.updateMatrixWorld(true), [bones.head, bones.foot_l, bones.foot_r].map(at)));
-    if (last) points.forEach((p, i) => {
-      assert.ok(p[0].distanceTo(last.points[i][0]) < .07, 'head jumps at ' + t);
-      if (!now[i].walking && !last.now[i].walking) for (const k of [1, 2]) assert.ok(p[k].distanceTo(last.points[i][k]) < .003, 'foot slides at ' + t);
-    });
-    last = { points, now };
   }
   left.dispose();
   right.dispose();

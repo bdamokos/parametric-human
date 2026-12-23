@@ -3,7 +3,7 @@ import { BoxGeometry, CylinderGeometry, Mesh, MeshStandardMaterial, Vector3 } fr
 import { createHelperDriver } from '../../src/index.mjs';
 import { pressButton } from '../../src/children/reach.mjs';
 import { evaluateHandInHand, planHandInHand } from '../../src/solvers/hand-holding.mjs';
-import { evaluateQueue, planQueue } from '../../src/solvers/queue.mjs';
+import { evaluateQueue, planQueue } from './children-queue.mjs';
 
 const eyes = f => f.bones.eye_l.getWorldPosition(new Vector3()).lerp(f.bones.eye_r.getWorldPosition(new Vector3()), .5);
 const stand = (x, extra = {}) => ({ surfaceY: 0, morphs: { smile: .22 }, root: { x, ...extra.root }, ...extra.pose });

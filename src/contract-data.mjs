@@ -1030,10 +1030,6 @@ export default {
       "planHandInHand",
       "evaluateHandInHand"
     ],
-    "./solvers/queue": [
-      "planQueue",
-      "evaluateQueue"
-    ],
     "./solvers/blood-flow": [
       "sampleBloodFlow",
       "stepBloodFlow"
