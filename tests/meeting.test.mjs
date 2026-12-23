@@ -94,7 +94,7 @@ test('people share a corridor as published widths say', () => {
 });
 
 test('people stand before a narrow door until a wheelchair is through', () => {
-  const plan = planPassing({ people: cast(['chair', 'man', 'woman'], i => ({ from: i === 1 ? 'end' : 'start', enter: [0, .3, 2][i] })), path: hall(10), width: s => Math.abs(s - 5) < .15 ? .9 : 2.6, duration: 16 });
+  const plan = planPassing({ people: cast(['chair', 'man', 'woman'], i => ({ seed: 30 + i, from: i === 1 ? 'end' : 'start', enter: [0, .3, 2][i] })), path: hall(10), width: s => Math.abs(s - 5) < .15 ? .9 : 2.6, duration: 16 });
   check(plan, .1);
   const { gap, pair, time } = closestPair(plan);
   assert.ok(gap > 0, `${pair} are ${gap} m apart at ${time} s`);
