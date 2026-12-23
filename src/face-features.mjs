@@ -48,9 +48,9 @@ export function featureFields(value, marks, centre) {
     const rho = hypot(a, b, c), high = over(a), low = under(a), t = b - high, middle = .5 * (high + low);
     if (rho > 34) return;
     out[2] += sunk * (1 - smoothstep(rho + max(0, -c - 4) * smoothstep(rho, 13, 16), 17, 32));
-    if (c < -4) return;
-    // The skin in front, not the lining behind it.
-    const front = smoothstep(rho, 13.4, 15.2) * smoothstep(c, -3, 3);
+    // The skin in front and beside the eye, not the lining behind the lids.
+    const face = max(smoothstep(c, -8, -2), smoothstep(rho, 14, 17)), near = 1 - smoothstep(rho, 24, 33);
+    const front = smoothstep(rho, 13.4, 15.2) * smoothstep(c, -3, 3) * near;
     const along = smoothstep(a, -17, -10) * (1 - smoothstep(a, 11, 21));
 
     const crease = v('lid_crease'), hood = v('lid_hood'), fold = 3.6 - 1.2 * hood;
@@ -62,7 +62,7 @@ export function featureFields(value, marks, centre) {
     out[2] += down * max(.5, .75 * b / max(c, 6)) + .2 * max(0, down);
     out[2] -= 2 * v('eye_depth') * bell(t - 7.5, 3.4) * front * along;
 
-    const inner = v('inner_fold') * bell(a + 15.5, 4.2) * bell(b - 1.5, 5);
+    const inner = v('inner_fold') * bell(a + 15.5, 4.2) * bell(b - 1.5, 5) * near * face;
     out[0] += 4 * inner;
     out[1] -= 2.2 * inner;
     out[2] += 2.4 * inner;
@@ -72,7 +72,7 @@ export function featureFields(value, marks, centre) {
     const slide = open * lerp(-.85 * (1 - smoothstep(low - b, 0, 8)), 1.35 * (1 - smoothstep(t, 0, 9)), top);
     out[1] += slide;
     out[2] -= slide * b / max(c, 6);
-    const long = (v('eye_width') < 0 ? .5 : 1) * v('eye_width') * (smoothstep(a, 0, 13) * 2.5 - smoothstep(-a, 2, 15) * 1.1) * (1 - smoothstep(rho, 16, 28));
+    const long = (v('eye_width') < 0 ? .5 : 1) * v('eye_width') * (smoothstep(a, 0, 13) * 2.5 - smoothstep(-a, 2, 15) * 1.1) * (1 - smoothstep(rho, 16, 28)) * face;
     out[0] += long;
     out[2] -= .45 * abs(long);
   }
@@ -89,7 +89,7 @@ export function featureFields(value, marks, centre) {
 
     const rim = bell(wide - 11.5, 4) * bell(y - base[1] - 1, 3.4) * bell(z - tip[2] + 12, 7), column = bell(x, 3) * bell(y - base[1], 4) * bell(z - tip[2] + 10, 7);
     out[1] += v('nostrils') * (2.8 * rim - 1.8 * column);
-    out[0] += side * 1.2 * v('nostrils') * rim;
+    out[0] += side * 1.2 * v('nostrils') * rim * smoothstep(wide, 0, 4);
 
     out[2] += 3.3 * v('nose_hump') * bell(x, 6.5) * (bell(y - half - 3.5, 5) - .35 * bell(y - tip[1], 5)) * bell(z - deep, 16);
     out[2] += (v('nose_root') < 0 ? 3 : 4.2) * v('nose_root') * bell(x, 6.5) * bell(y - root[1] - 1, 8.5) * bell(z - root[2], 12);
@@ -120,7 +120,7 @@ export function featureFields(value, marks, centre) {
   function outer(x, wide, y, z, out) {
     const side = sign(x);
     if (ears && wide > min(skull, lobe[0] - 10.5) && y > lobe[1] - 19) {
-      const high = eye[1] + 9, mid = [.45 * lobe[1] + .55 * high, lobe[2] - 8], up = smoothstep(y, lobe[1], mid[1]), start = lerp(lobe[0] - 10.5, skull, up);
+      const high = eye[1] + 9, mid = [.45 * lobe[1] + .55 * high, lobe[2] - 8], up = smoothstep(y, lobe[1], mid[0]), start = lerp(lobe[0] - 10.5, skull, up);
       const own = smoothstep(wide, start, start + 4 + 3 * up) * smoothstep(y, lobe[1] - 19, lobe[1] - 11) * (1 - smoothstep(y, high + 1, high + 9)) * bell(max(0, abs(z - mid[1]) - 26), 8) * (1 - (1 - up) * smoothstep(z - lobe[2], 3, 9));
       const out2 = v('ear_angle'), size = v('ear_size');
       out[0] += side * (out2 > 0 ? 6.5 : 3.6) * out2 * own * (.2 + .15 * up + .65 * smoothstep(mid[1] + 14 - z, 0, 30));

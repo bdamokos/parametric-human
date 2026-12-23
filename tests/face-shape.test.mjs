@@ -8,6 +8,7 @@ import { loadHuman } from 'parametric-human/node';
 import { appearanceOf } from 'parametric-human/population/bodies';
 import { samplePeople } from 'parametric-human/population';
 import { articulate } from 'parametric-human/solvers';
+import { featureFields, fine } from '../src/face-features.mjs';
 import { crossingTest } from './support/clearance.mjs';
 import { frontView } from './support/front.mjs';
 import { band, body, depth, named, seen, surface, through } from './support/mouth.mjs';
@@ -23,6 +24,31 @@ test('a face takes known traits from -1 to 1', () => {
   assert.throws(make([1]), /object of traits/);
   assert.throws(make({ jaw_width: 1 }), /no face to shape/);
   make({ jaw_width: 0 })();
+});
+
+// The smallest step in a field turns the normals beside it, which shows as a
+// ring or a row of dots on shiny skin.
+test('no trait ends in a step', () => {
+  const rim = [[-15.5, -1.5], [-8, 2.3], [0, 3.5], [7, 2.8], [12, .9]], at = (y, z) => [0, y / 1000, z / 1000];
+  const eye = new Vector3(.0315, 1.606, .1286), marks = {
+    tip: at(1594, 169), base: at(1582, 152), root: at(1634, 149), upper: at(1572, 162), parting: at(1563, 156), chin: at(1518, 136),
+    lids: { upper: rim, lower: rim.map(([a, b]) => [a, -b]) }, ear: { lobe: [.077, 1.575, .045], skull: .0735, corner: .0255 },
+  };
+  const skin = (x, y) => [x, y, 153 - 120 * (x / 78) ** 2 - 60 * ((y - 1600) / 110) ** 2];
+  const apart = (p, q) => Math.hypot(...p.map((v, i) => v - q[i]));
+  for (const name of fine.filter(name => !name.startsWith('brow'))) for (const value of [-1, 1]) {
+    const { add } = featureFields({ [name]: value }, marks, eye), field = p => add(...p, [0, 0, 0]);
+    const along = Array.from({ length: 45 }, (_, i) => 1.7 * i), lines = [...along.map(i => t => skin(i, 1505 + 180 * t)), ...along.map(i => t => skin(78 * t, 1508 + 2.3 * i))];
+    for (const line of lines) for (let k = 0, last = field(line(0)); k < 240; k++) {
+      let [low, high] = [k / 240, (k + 1) / 240], [from, to] = [last, last = field(line(high))];
+      // Halve the way towards the larger change: a slope vanishes, a step stays.
+      for (let n = 0; n < 12 && apart(from, to) > .002; n++) {
+        const middle = (low + high) / 2, half = field(line(middle));
+        if (apart(from, half) > apart(half, to)) [high, to] = [middle, half]; else [low, from] = [middle, half];
+      }
+      assert.ok(apart(from, to) < .002, `${name} ${value} jumps by ${apart(from, to).toFixed(3)} mm at ${line(high).map(Math.round)}`);
+    }
+  }
 });
 
 const folder = process.env.HUMAN_BASES;
