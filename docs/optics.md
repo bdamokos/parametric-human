@@ -53,7 +53,7 @@ Only the level on display is solved. The first pose after `setLOD(0)` brings the
 | Eyeball in view at a full blink | 0.5 mm² | 1 mm² |
 | Back of a lid in view, from half a blink | 3 mm² | 3 mm² |
 
-`figure.updateOptics(entry, binocular)` moves lids, lashes and pupils for a face that is driven outside `setPose`.
+`figure.updateOptics(entry, binocular)` moves lids, lashes and pupils for a face that is driven outside `setPose`. Leave `binocular` out and the eyes turn as the entry says.
 
 ## Brows and cheeks
 
@@ -64,7 +64,7 @@ Only the level on display is solved. The first pose after `setLOD(0)` brings the
 | `expr_brow_furrow` | Corrugator (AU4) | Brows down and together |
 | `expr_smile_duchenne` | Zygomaticus and orbicularis (AU12 + AU6) | Corners of the mouth, cheeks and lower lids |
 
-Use both raises together for surprise or interest. The inner raise alone looks sad or worried, and the outer raise alone sceptical. Skin slides over the forehead as the brows rise.
+Use both raises together for surprise or interest. The inner raise alone looks sad or worried, and the outer raise alone sceptical. Skin slides over the forehead as the brows rise. In a full smile the lower lid straightens and rises over the edge of the iris, and the upper lid comes down a little. However many targets pull at it, the lower lid closes at most 54% of the opening.
 
 ## Rendering offline
 

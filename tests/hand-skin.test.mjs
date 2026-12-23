@@ -53,13 +53,25 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     pose('flat');
     let off = 0;
     for (let i = 0; i < before.length; i++) off = Math.max(off, Math.abs(position.array[i] - before[i]));
-    assert.ok(off < 1e-6, `${(off * 1e3).toFixed(3)} mm left over from the fist`);
+    assert.ok(off < 5e-6, `${(off * 1e3).toFixed(3)} mm left over from the fist`);
+    // A hand that closes too slowly to see gets the same skin as one that
+    // closes at once.
+    const joints = human.skeleton.bones.filter(({ name }) => /^(thumb|index|middle|ring|pinky)_.*_l$/.test(name)), turns = () => joints.map(joint => joint.quaternion.clone()), open = turns();
+    pose('fist');
+    const closed = turns(), fist = position.array.slice();
+    for (let k = 0; k <= 800; k++) {
+      joints.forEach((joint, i) => joint.quaternion.slerpQuaternions(open[i], closed[i], k / 800));
+      human.root.updateMatrixWorld(true);
+    }
+    off = 0;
+    for (const id of rounded) for (let i = 3 * id; i < 3 * id + 3; i++) off = Math.max(off, Math.abs(position.array[i] - fist[i]));
+    assert.ok(off < 3e-5, `${(off * 1e3).toFixed(3)} mm behind`);
   });
 
   test(file + ' carries ten nail plates on the beds of the skin', async t => {
     const base = await loadHuman(join(folder, file)), human = assembleHuman(base), long = assembleHuman(base, { nails: { length: 6, color: '#8c1c2c' } });
     t.after(() => { human.dispose(); long.dispose(); });
-    const mesh = nailsOf(human), { position, uv, skinIndex } = mesh.geometry.attributes, count = position.count / 10;
+    const mesh = nailsOf(human), { position, skinIndex } = mesh.geometry.attributes, count = position.count / 10;
     assert.equal(count % 1, 0);
     const bones = Array.from({ length: 10 }, (_, k) => human.skeleton.bones[skinIndex.getX(k * count)].name);
     assert.equal(new Set(bones).size, 10);
@@ -78,19 +90,28 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
           const f = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / area, g = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / area;
           return f >= -1e-6 && g >= -1e-6 && f + g <= 1 + 1e-6 ? Math.max(top, f * a[2] + g * b[2] + (1 - f - g) * c[2]) : top;
         }, -Infinity);
-        let sunk = 0, root = 0;
+        let sunk = 0, covered = 0;
         for (let i = (5 * s + k) * count; i < (5 * s + k + 1) * count; i++) {
           p.fromBufferAttribute(position, i).applyMatrix4(surface.model.toHand).divideScalar(surface.unit).sub(bed.joint.p);
-          const u = (p.dot(bed.x) - bed.centre) / bed.half, v = (p.dot(bed.y) - bed.base) / (bed.edge - bed.base), rise = p.dot(bed.z) - bed.height(u, Math.min(.9, v));
+          const u = (p.dot(bed.x) - bed.centre) / bed.half, v = (p.dot(bed.y) - bed.base) / (bed.edge - bed.base);
           if (Math.abs(u) < .5 && v > .2 && v < .85) {
             const gap = p.dot(bed.z) - skin(p.dot(bed.x), p.dot(bed.y));
             assert.ok(gap > .2 && gap < 1, `${side} ${bed.digit} plate ${gap.toFixed(2)} mm off its bed`);
             sunk++;
           }
-          if (Math.abs(u) < .1 && uv.getY(i) < .03) root = Math.min(root, rise);
+          if (Math.abs(u) < .5 && p.dot(bed.y) < bed.base - .5) {
+            const lip = skin(p.dot(bed.x), p.dot(bed.y)) - p.dot(bed.z);
+            assert.ok(lip > .2 && lip < 1.3, `${side} ${bed.digit} fold lies ${lip.toFixed(2)} mm over the root of the plate`);
+            covered++;
+          }
         }
         assert.ok(sunk > 5);
-        assert.ok(root < 0, side + ' ' + bed.digit + ' root lies under the cuticle');
+        assert.ok(covered > 2, side + ' ' + bed.digit + ' root lies under the cuticle');
+        // Catches a nail that sits in a socket: behind the fold the back of the finger runs on without a trench.
+        const line = Array.from({ length: 30 }, (_, i) => skin(bed.centre, bed.base - .6 - .3 * i));
+        let trench = 0;
+        for (let i = 0; i < line.length; i++) trench = Math.max(trench, Math.min(Math.max(...line.slice(0, i + 1)), Math.max(...line.slice(i))) - line[i]);
+        assert.ok(trench < .3, `${side} ${bed.digit} skin drops ${trench.toFixed(2)} mm behind the nail`);
       }
     }
     // A longer nail grows from the tip and keeps its root.

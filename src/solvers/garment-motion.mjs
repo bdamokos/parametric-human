@@ -84,7 +84,7 @@ function surface({ index, attributes: { position, normal } }, moving) {
     if (shaded[a] || shaded[b] || shaded[c]) offsets.push(3 * a, 3 * b, 3 * c);
   }
   const faces = Uint32Array.from(offsets), p = position.array, n = normal.array;
-  const sums = new Float32Array(n.length), patches = [];
+  const sums = new Float32Array(n.length), touched = new Uint8Array(shaded.length), patches = [];
   for (let i = 0; i < shaded.length; i++) {
     if (!shaded[i]) continue;
     const start = 3 * i;
@@ -107,10 +107,21 @@ function surface({ index, attributes: { position, normal } }, moving) {
       }
       position.needsUpdate = normal.needsUpdate = true;
     },
+    // Shade only where something moved. Cloth that another fit has posed keeps
+    // its shading, which the shape of the pattern says nothing about.
     update() {
       sums.fill(0);
+      touched.fill(0);
+      for (const { start, points, base } of patches) for (let i = 0; i < points.length; i += 3) {
+        if (points[i] !== base[i] || points[i + 1] !== base[i + 1] || points[i + 2] !== base[i + 2]) touched[(start + i) / 3] = 1;
+      }
+      for (let i = 0; i < faces.length; i += 3) {
+        const a = faces[i] / 3, b = faces[i + 1] / 3, c = faces[i + 2] / 3;
+        if (touched[a] & 1 || touched[b] & 1 || touched[c] & 1) { touched[a] |= 2; touched[b] |= 2; touched[c] |= 2; }
+      }
       for (let i = 0; i < faces.length; i += 3) {
         const a = faces[i], b = faces[i + 1], c = faces[i + 2];
+        if (!touched[a / 3] && !touched[b / 3] && !touched[c / 3]) continue;
         const ax = p[a] - p[b], ay = p[a + 1] - p[b + 1], az = p[a + 2] - p[b + 2];
         const cx = p[c] - p[b], cy = p[c + 1] - p[b + 1], cz = p[c + 2] - p[b + 2];
         const x = cy * az - cz * ay, y = cz * ax - cx * az, z = cx * ay - cy * ax;
@@ -119,6 +130,7 @@ function surface({ index, attributes: { position, normal } }, moving) {
         sums[c] += x; sums[c + 1] += y; sums[c + 2] += z;
       }
       for (const { start, end } of patches) for (let i = start; i < end; i += 3) {
+        if (!touched[i / 3]) continue;
         const x = sums[i], y = sums[i + 1], z = sums[i + 2];
         const scale = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
         n[i] = x * scale; n[i + 1] = y * scale; n[i + 2] = z * scale;

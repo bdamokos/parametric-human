@@ -75,7 +75,8 @@ function kindred(count, faces, rest) {
 function* triangles(mesh) {
   const { userData, index } = mesh.geometry, { array } = userData.fullIndex ?? userData.sourceIndex ?? index, n = userData.sourceVertexCount;
   const tip = userData.sourceEdges && onFingertip(mesh), between = new Map();
-  userData.sourceEdges?.forEach(([a, b], k) => { if (tip(a) && tip(b)) between.set(Math.min(a, b) * n + Math.max(a, b), n + k); });
+  // Later edges end on added points and only follow the nails.
+  userData.sourceEdges?.forEach(([a, b], k) => { if (a < n && b < n && tip(a) && tip(b)) between.set(Math.min(a, b) * n + Math.max(a, b), n + k); });
   const middle = (a, b) => between.get(Math.min(a, b) * n + Math.max(a, b)) ?? -1;
   for (let k = 0; k < array.length; k += 3) yield* split(array[k], array[k + 1], array[k + 2], middle);
 }
@@ -234,9 +235,8 @@ function store(target, matrix) {
 }
 const identity = new Matrix4(), knuckle = new Vector3(), dorsal = new Vector3();
 export function poseSkin(skin, values) {
-  const { model, matrices, inverse, posed, rest, slot, weight, count } = skin, n = model.hinges.length;
+  const { model, matrices, inverse } = skin, n = model.hinges.length;
   model.solve(values);
-  skin.pose++;
   store(matrices[0], identity);
   model.hinges.forEach((h, i) => {
     store(matrices[1 + i], work.compose(h.p, h.q, one).multiply(inverse[i]));
@@ -253,6 +253,13 @@ export function poseSkin(skin, values) {
     if (h.name.endsWith('_01')) knuckle.addScaledVector(dorsal.set(0, 0, -1).applyQuaternion(half), knuckleRise(r, local));
     store(matrices[1 + n + i], work.compose(knuckle, half, one).multiply(inverse[i]));
   });
+  return placeSkin(skin);
+}
+
+// Carry the skin along with its joints.
+export function placeSkin(skin) {
+  const { matrices, posed, rest, slot, weight, count } = skin;
+  skin.pose++;
   for (let i = 0; i < count; i++) {
     const x = rest[3 * i], y = rest[3 * i + 1], z = rest[3 * i + 2];
     let a = 0, b = 0, c = 0;
@@ -384,7 +391,8 @@ function cornerAngle(P, face, k) {
 
 // Every sample of one surface that lies closer than `reach` to the other, with
 // the signed gap (negative inside), the normal and the triangle it belongs to.
-function probe(skin, samples, surface, reach, visit) {
+// `far` hears of the samples with nothing in reach, and how far that is.
+export function probe(skin, samples, surface, reach, visit, far) {
   const P = skin.posed, { rings, fans, faces, region, kin, count } = skin;
   const { chunks, whole, last } = surface, own = region[surface.list[0]], boxes = bounds(skin, surface);
   // The nearest corner is at most .58 of an edge from the nearest point.
@@ -402,7 +410,10 @@ function probe(skin, samples, surface, reach, visit) {
   };
   for (const i of samples) {
     const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
-    if (x < whole[0] - reach || y < whole[1] - reach || z < whole[2] - reach || x > whole[3] + reach || y > whole[4] + reach || z > whole[5] + reach) continue;
+    if (x < whole[0] - reach || y < whole[1] - reach || z < whole[2] - reach || x > whole[3] + reach || y > whole[4] + reach || z > whole[5] + reach) {
+      far?.(i, reach);
+      continue;
+    }
     let best = limit, near = -1;
     // Start from the corner that was nearest before: most groups drop out at once.
     const before = last[i];
@@ -424,7 +435,10 @@ function probe(skin, samples, surface, reach, visit) {
         }
       }
     }
-    if (near < 0) continue;
+    if (near < 0) {
+      far?.(i, .004);
+      continue;
+    }
     last[i] = near;
     if (kin[i * count + near]) continue;
     let least = Infinity, face = -1, u = 0, v = 0, w = 0, nx = 0, ny = 0, nz = 0;
@@ -471,6 +485,7 @@ function probe(skin, samples, surface, reach, visit) {
     // than one step can reach.
     if (gap < -.004 || gap < -.0004 && outward(skin, i, nx, ny, nz) > 0) continue;
     if (gap < reach) visit(i, face, u, v, w, nx, ny, nz, gap);
+    else far?.(i, reach);
   }
 }
 
@@ -719,7 +734,7 @@ const give = { spread: 6, mcp: 13, pip: 13, dip: 13, cup: 7, abduct: 14, flex: 1
 // everywhere else. Starts from `values`, so the way in decides who is on top.
 // Flesh gives a little: how far two digits, or a digit and the palm, may sink in.
 const allowed = { digits: .00045, palm: .0012, object: .0005 }, target = { digits: -.0002, palm: -.0008, object: -.0003 };
-export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, palm = true, stiff, stride = .03, reach = .005, object } = {}) {
+export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, palm = true, stiff, stride = .03, reach = .005, object, press: { digits = 0, palm: flesh = 0 } = {} } = {}) {
   const { model, region, faces, members, link } = skin, { angles, hinges } = model, n = angles.length;
   const chains = skin.chains ??= hinges.map((_, i) => {
     const chain = [];
@@ -742,7 +757,7 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
     if (object) onObject(skin, object.distance, ({ gap }) => { deep = Math.max(deep, -gap); });
     return deep;
   };
-  const past = at => Math.max(buried(skin) - .0002, at.digits - allowed.digits, palm ? at.palm - allowed.palm : 0, sunk() - allowed.object);
+  const past = at => Math.max(buried(skin) - .0002, at.digits - digits - allowed.digits, palm ? at.palm - flesh - allowed.palm : 0, sunk() - allowed.object);
   let largest = 0, depth = past(start);
   for (let step = 0; step < steps; step++) {
     A.fill(0);
@@ -867,7 +882,7 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
         line[j] = J[3 * j] * nx + J[3 * j + 1] * ny + J[3 * j + 2] * nz;
         if (from) travelled += line[j] * from[j];
       }
-      near.push({ line, need: Math.min((region[i] === PALM || faces[face].some(f => region[f] === PALM) ? target.palm : target.digits) - gap, .004) + travelled });
+      near.push({ line, need: Math.min((region[i] === PALM || faces[face].some(f => region[f] === PALM) ? target.palm - flesh : target.digits - digits) - gap, .004) + travelled });
     }, { palm });
     crossCores(skin, .01, (i, a, j, b, normal, gap) => {
       const line = new Float64Array(n);

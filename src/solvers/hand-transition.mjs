@@ -9,19 +9,23 @@ import { planHandshape, readHandshape } from './handshapes.mjs';
 
 const DEG = Math.PI / 180, { max, min } = Math;
 const samples = 96;
+// A pose on the way holds the angles, then how far digits and the palm may be
+// pressed in there. A clenched hand lets go of that as it opens.
+const pressed = (values, { digits = 0, palm = 0 } = {}, share = 1) => Float64Array.of(...values, share * digits, share * palm);
 // Every digit clear of the others and of the palm, but for a slight press.
-const clear = (skin, values) => {
-  const { digits, palm } = overlap(skin, values);
-  return digits < .0005 && palm < .0014 && buried(skin) < .0003;
+const clear = (skin, pose) => {
+  const { digits, palm } = overlap(skin, pose), [softDigits, softPalm] = pose.slice(-2);
+  return digits < .0005 + softDigits && palm < .0014 + softPalm && buried(skin) < .0003;
 };
 const mix = (a, b, t) => a.map((value, i) => value + (b[i] - value) * t);
 const span = (a, b) => a.reduce((most, value, i) => Math.max(most, Math.abs(value - b[i])), 0);
 
 // From a finished handshape to one with every digit free, by steps that never
 // pass through each other.
-function opening(skin, closed, lead) {
-  const { model } = skin, way = [closed], values = Float64Array.from(closed);
+function opening(skin, closed, { lead, press }) {
+  const { model } = skin, way = [pressed(closed, press)], values = Float64Array.from(closed);
   const go = (change, count) => {
+    const tight = way.length === 1;
     const from = way.at(-1), to = Float64Array.from(from);
     for (const a of model.angles) {
       const value = change(a, from[a.index]);
@@ -29,9 +33,10 @@ function opening(skin, closed, lead) {
     }
     // One short step at a time, so that the way between two of them is free too.
     for (let k = 1; k < 90; k++) {
-      relax(skin, values, mix(from, to, Math.min(1, k / count)), [], { steps: 1, loose: .6, stride: .03 });
-      const step = span(values, way.at(-1));
-      way.push(Float64Array.from(values));
+      const share = tight ? Math.max(0, 1 - 2 * k / count) : 0, soft = press && { digits: share * press.digits, palm: share * press.palm };
+      relax(skin, values, mix(from, to, Math.min(1, k / count)), [], { steps: 1, loose: .6, stride: .03, press: soft });
+      const pose = pressed(values, soft), step = span(pose, way.at(-1));
+      way.push(pose);
       if (k >= count && step < .004) break;
     }
   };
@@ -53,11 +58,11 @@ function opening(skin, closed, lead) {
 
 const known = new WeakMap();
 function wayOut(skeleton, side, shape) {
-  const model = handModel(skeleton, side), skin = handSkin(skeleton, side), { lead } = readHandshape(shape);
-  if (typeof shape !== 'string') return opening(skin, planHandshape(skeleton, side, shape).values, lead);
+  const model = handModel(skeleton, side), skin = handSkin(skeleton, side), wanted = readHandshape(shape);
+  if (typeof shape !== 'string') return opening(skin, planHandshape(skeleton, side, shape).values, wanted);
   if (!known.has(model)) known.set(model, new Map());
   const ways = known.get(model);
-  if (!ways.has(shape)) ways.set(shape, opening(skin, planHandshape(skeleton, side, shape).values, lead));
+  if (!ways.has(shape)) ways.set(shape, opening(skin, planHandshape(skeleton, side, shape).values, wanted));
   return ways.get(shape);
 }
 
@@ -66,7 +71,7 @@ function wayOut(skeleton, side, shape) {
 export function planHandTransition(skeleton, side, from, to) {
   const model = handModel(skeleton, side), skin = handSkin(skeleton, side);
   let way;
-  if (!skin) way = [from, to].map(shape => planHandshape(skeleton, side, shape).values);
+  if (!skin) way = [from, to].map(shape => pressed(planHandshape(skeleton, side, shape).values));
   else {
     const ways = [from, to].map(shape => wayOut(skeleton, side, shape)), parts = 12;
     const part = (list, share) => list.slice(0, 1 + Math.round(share * (list.length - 1)));
@@ -104,19 +109,20 @@ export function planHandTransition(skeleton, side, from, to) {
   const curve = (i, f) => {
     const [a, b, c, d] = [-1, 0, 1, 2].map(k => sampleAt(i + k));
     return b.map((v, j) => {
+      const { low = 0, high = 1 } = model.angles[j] ?? {};
       const value = v + .5 * f * (c[j] - a[j] + f * (2 * a[j] - 5 * v + 4 * c[j] - d[j] + f * (3 * (v - c[j]) + d[j] - a[j])));
-      return max(model.angles[j].low, min(model.angles[j].high, value));
+      return max(low, min(high, value));
     });
   };
   // Part any two digits that still press into each other, there or halfway to
   // the next sample.
-  const depths = [[], []], deep = (half, i) => depths[half][i] ??= overlap(skin, half ? curve(i, .5) : path[i]).digits;
+  const depths = [[], []], deep = (half, i) => depths[half][i] ??= (pose => overlap(skin, pose).digits - pose.at(-2))(half ? curve(i, .5) : path[i]);
   if (skin) for (let round = 0; round < 3; round++) {
     const tight = path.map((p, i) => i > 0 && i < samples && deep(0, i) > .0003);
     for (let i = 0; i < samples; i++) if (deep(1, i) > .0004) tight[i] = tight[i + 1] = true;
     tight[0] = tight[samples] = false;
     if (!tight.some(Boolean)) break;
-    path = path.map((p, i) => tight[i] ? relax(skin, Float64Array.from(p), p, [], { steps: 4 }) : p);
+    path = path.map((p, i) => tight[i] ? relax(skin, Float64Array.from(p), p, [], { steps: 4, press: { digits: p.at(-2), palm: p.at(-1) } }) : p);
     // Only what moved, and the curve beside it, needs another look.
     tight.forEach((moved, i) => {
       if (!moved) return;
@@ -126,7 +132,7 @@ export function planHandTransition(skeleton, side, from, to) {
   }
   function at(u) {
     const t = max(0, min(1, u)), s = samples * t * t * t * (t * (6 * t - 15) + 10), i = min(samples - 1, Math.floor(s));
-    return curve(i, s - i);
+    return curve(i, s - i).slice(0, -2);
   }
   return { model, at, angles: u => namedAngles(model, at(u)), apply(u) { model.apply(at(u)); } };
 }

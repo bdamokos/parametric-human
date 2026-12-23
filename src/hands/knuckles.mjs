@@ -1,0 +1,66 @@
+// The knuckles of a closed hand. The skin at the back of a bent finger runs
+// round the head of the bone behind it. Blended joints cut across that curve,
+// so this lays the skin on it, by the angle between the two bones alone.
+import { Matrix4, Quaternion, Vector3 } from 'three';
+
+const { atan2, exp, max, min, sin, PI } = Math;
+const smooth = (a, b, x) => {
+  const t = max(0, min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+// Metres that the head of the bone lifts the tight skin of a full bend.
+const lift = .0012;
+
+// `points` are the drawn points of one hand as { id, at }, in the bind pose.
+// Returns the knuckles with the points round each, or none for a hand without
+// four fingers.
+export function knucklesOf({ bones, boneInverses }, bindMatrix, side, points) {
+  const find = name => bones.findIndex(bone => bone.name === name + '_' + side), place = k => boneInverses[k].clone().multiply(bindMatrix).invert();
+  const fingers = ['index', 'middle', 'ring', 'pinky'], hinges = fingers.map(name => [find(name + '_01'), find(name + '_02')]);
+  if (hinges.flat().some(k => k < 0)) return [];
+  const heads = hinges.map(([k]) => new Vector3().setFromMatrixPosition(place(k))), p = new Vector3();
+  return hinges.map(([k, next], f) => {
+    const m = place(k), centre = heads[f], x = new Vector3(), along = new Vector3(), pad = new Vector3();
+    m.extractBasis(x, along, pad);
+    for (const axis of [x, along, pad]) axis.normalize();
+    const half = .5 * min(...[f - 1, f + 1].filter(o => heads[o]).map(o => heads[o].distanceTo(centre)));
+    const reach = .58 * new Vector3().setFromMatrixPosition(place(next)).distanceTo(centre), own = [];
+    for (const { id, at } of points) {
+      p.subVectors(at, centre);
+      const out = p.dot(x), y = p.dot(along), back = -p.dot(pad);
+      const share = (1 - smooth(.3, 1.3, Math.abs(out) / half)) * (1 - smooth(.45, 1, Math.abs(y) / reach)) * smooth(.05, .5, back / half);
+      if (share > .002) own.push({ id, out, y, back, share, crown: exp(-((out / (.55 * half)) ** 2)) });
+    }
+    return { bone: k, parent: bones.indexOf(bones[k].parent), centre, x, along, pad, reach, points: own };
+  });
+}
+
+const from = new Quaternion(), to = new Quaternion(), between = new Quaternion(), turned = new Vector3(), centre = new Vector3(), at = new Vector3();
+const m = new Matrix4();
+const read = (frames, slot, q) => {
+  const f = 12 * slot;
+  m.set(frames[f], frames[f + 1], frames[f + 2], 0, frames[f + 4], frames[f + 5], frames[f + 6], 0, frames[f + 8], frames[f + 9], frames[f + 10], 0, 0, 0, 0, 1);
+  return q.setFromRotationMatrix(m);
+};
+
+// Visits every point of a bent knuckle with its place on the curve and how far
+// it follows it. `frames` holds the way of each bone from the bind pose.
+export function bendKnuckle(knuckle, frames, bone, parent, visit) {
+  read(frames, parent, from);
+  read(frames, bone, to);
+  const { along, pad, x, reach } = knuckle;
+  turned.copy(along).applyQuaternion(to).applyQuaternion(between.copy(from).invert());
+  const bend = atan2(turned.dot(pad), turned.dot(along)), strength = smooth(.35, 1.15, bend);
+  if (!strength) return;
+  const f = 12 * bone, c = knuckle.centre;
+  centre.set(...[0, 4, 8].map(r => frames[f + r] * c.x + frames[f + r + 1] * c.y + frames[f + r + 2] * c.z + frames[f + r + 3]));
+  for (const point of knuckle.points) {
+    // The part of the skin that lies on the curve is as long as the curve.
+    const size = Math.abs(point.y), arc = min(.5 * point.back * bend, .45 * reach), t = max(0, min(1, .5 + .5 * point.y / arc));
+    const straight = size <= arc ? 0 : Math.sign(point.y) * reach * (size - arc) / (reach - arc);
+    between.copy(from).slerp(to, t);
+    const back = point.back + lift * strength * point.crown * sin(PI * t);
+    at.copy(along).multiplyScalar(straight).addScaledVector(pad, -back).addScaledVector(x, point.out).applyQuaternion(between).add(centre);
+    visit(point, at, strength * point.share);
+  }
+}

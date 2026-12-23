@@ -3,8 +3,9 @@
 import { Matrix4, Quaternion, Vector3, MathUtils } from 'three';
 
 import { HANDSHAPES, known, makeRoom, preparedHandshape } from '../shared/hand-library.mjs';
-import { DIGITS, anglesOf, handModel, syncHelpers } from '../shared/hand-model.mjs';
+import { DIGITS, anglesOf, handModel, pointDigits } from '../shared/hand-model.mjs';
 import { fitDigits, handSkin, relax, restingHand } from '../shared/hand-contact.mjs';
+import { shoulderGirdle, stretchFor } from '../shared/shoulder-girdle.mjs';
 import { preparedWrap } from './handshapes.mjs';
 import { partDistance } from './part-distance.mjs';
 import { directionAt, pointAt } from './rigid-motion.mjs';
@@ -60,14 +61,13 @@ function rig(skeleton) {
   const left = delta(need('clavicle_l'), need('clavicle_r'));
   const up = unit(project(delta(need('neck_01'), pelvis), left), Y);
   const rest = frame(left, up);
-  const base = { bones, spine, pelvis, chest, bind, rest,
+  const base = { bones, spine, pelvis, chest, bind, rest, girdle: shoulderGirdle(skeleton),
     layers: spine.map(b => ({ b, initial: q(), last: null })) };
   for (const side of ['l', 'r']) {
     const sign = side === 'l' ? 1 : -1;
-    const [clavicle, upper, lower, hand] =
-      ['clavicle', 'upperarm', 'lowerarm', 'hand'].map(name => need(name + '_' + side));
-    if (lower.parent !== upper || hand.parent !== lower || upper.parent !== clavicle || clavicle.parent !== chest)
-      throw new Error('Expected direct clavicle → upperarm → lowerarm → hand chain');
+    const [clavicle, scapula, upper, lower, hand] =
+      ['clavicle', 'scapula', 'upperarm', 'lowerarm', 'hand'].map(name => need(name + '_' + side));
+    if (lower.parent !== upper || hand.parent !== lower) throw new Error('Expected direct upperarm → lowerarm → hand chain');
     if (!lower.position.lengthSq() || !hand.position.lengthSq()) throw new RangeError('Zero length arm segment');
     const a = delta(lower, upper), b = delta(hand, lower);
     const hinge = unit(cross(a, b), unit(project(left.clone().multiplyScalar(-1), a), up));
@@ -80,7 +80,7 @@ function rig(skeleton) {
     const palm = unit(cross(direction, radial).multiplyScalar(sign), hinge);
     const local = bind.get(hand).r.clone().invert();
     const dir = direction.applyQuaternion(local), normal = palm.applyQuaternion(local);
-    base[side] = { sign, clavicle, upper, lower, hand, dir, normal,
+    base[side] = { side, sign, clavicle, scapula, upper, lower, hand, dir, normal,
       palmOffset: frame(dir, normal).invert(), upperOffset: offset(a, upper),
       lowerOffset: offset(b, lower), model: handModel(skeleton, side) };
   }
@@ -89,13 +89,14 @@ function rig(skeleton) {
 }
 
 function request(arm, target) {
-  const { position, quaternion, palmNormal, fingerDir, grasp, elbowPole, swivelBias = 0 } = target;
+  const { position, quaternion, palmNormal, fingerDir, grasp, elbowPole, swivelBias = 0, weight = 1, shoulder, force } = target;
   if (!position?.isVector3 || !Number.isFinite(position.lengthSq()))
     throw new TypeError('Expected finite Vector3 target.position');
   if (elbowPole != null && (!elbowPole.isVector3 || !Number.isFinite(elbowPole.lengthSq())))
     throw new TypeError('Expected finite world-space Vector3 elbowPole');
   if (!Number.isFinite(swivelBias) || (elbowPole && swivelBias !== 0))
     throw new TypeError('Use either elbowPole or a finite swivelBias in radians');
+  if (force != null && (!force.isVector3 || !Number.isFinite(force.lengthSq()))) throw new TypeError('Expected a finite world-space Vector3 force');
   let dir, normal, desired;
   if (quaternion) {
     if (!quaternion.isQuaternion || !(quaternion.lengthSq() > 0) || !Number.isFinite(quaternion.lengthSq()))
@@ -110,7 +111,7 @@ function request(arm, target) {
       throw new TypeError('Expected nonparallel palmNormal and fingerDir');
     desired = frame(dir, normal).multiply(arm.palmOffset);
   }
-  return { arm, position: position.clone(), desired, dir, normal, elbowPole, swivelBias,
+  return { arm, position: position.clone(), desired, dir, normal, elbowPole, swivelBias, weight, shoulderControls: shoulder, force,
     grasp: grasp == null ? null : shape(grasp) };
 }
 
@@ -132,15 +133,15 @@ function setup(r, goals, spine, spineWeight = 1) {
   r.pelvis.updateWorldMatrix(true, true);
   const scale = v().setFromMatrixScale(r.chest.matrixWorld).x;
   for (const g of goals) {
-    const { upper, lower, hand, clavicle } = g.arm;
-    clavicle.quaternion.copy(r.bind.get(r.chest).r).invert().multiply(r.bind.get(clavicle).r);
-    clavicle.updateWorldMatrix(false, false);
-    upper.updateWorldMatrix(false, false);
+    const { lower, hand } = g.arm;
+    g.girdle = r.girdle;
     g.a = lower.position.length() * scale;
     g.b = hand.position.length() * scale;
     g.length = g.a + g.b;
-    g.origin = point(upper);
-    g.base = clavicle.quaternion.clone();
+    g.controls = { ...r.girdle.controls[g.arm.side], ...g.shoulderControls };
+    if (g.force) g.controls.force = g.force.clone().applyQuaternion(r.girdle.chestTurn(q()).invert());
+    girdleFor(g, q(), 0);
+    g.origin = g.shoulder.clone();
   }
   if (!spine) return;
   const axes = bodyAxes(r), { x, y, z } = axes;
@@ -148,14 +149,17 @@ function setup(r, goals, spine, spineWeight = 1) {
   const weights = [.22, .34, .44];
   r.spine.forEach((b, i) => pivot.addScaledVector(point(b), weights[i]));
   const bias = v();
+  // A goal that is only partly taken up moves the spine by that share.
+  const share = goals.length > 1 ? 1 / (1 + goals[0].weight * goals[1].weight) : 1;
   for (const g of goals) {
+    const part = g.weight * share;
     const d = sub(g.position, g.origin).divideScalar(g.length);
     const across = smoothstep(-g.arm.sign * d.dot(x), .28, .96);
     const far = smoothstep(d.length(), .73, 1.15);
     const front = clamp(d.dot(z) * 2.4, -1, 1);
-    bias.addScaledVector(y, -g.arm.sign * front * (.26 * across + .12 * far) / goals.length);
-    bias.addScaledVector(x, .12 * far * front / goals.length);
-    bias.addScaledVector(z, -.10 * far * clamp(d.dot(x), -1, 1) / goals.length);
+    bias.addScaledVector(y, -g.arm.sign * front * (.26 * across + .12 * far) * part);
+    bias.addScaledVector(x, .12 * far * front * part);
+    bias.addScaledVector(z, -.10 * far * clamp(d.dot(x), -1, 1) * part);
   }
   // Weighted pivot linearises all three spine joints together. For each
   // arm the reach Jacobian is (shoulder-pivot) × unit(shoulder→goal).
@@ -164,8 +168,8 @@ function setup(r, goals, spine, spineWeight = 1) {
     // Count the collar's travel before asking the torso for more reach.
     collar(g, axes);
     const d = sub(g.position, g.shoulder);
-    g.row = cross(sub(g.shoulder, pivot), d.clone().normalize()).divideScalar(g.length);
-    g.error = Math.max(0, Math.min(.38, d.length() / g.length - .96) - g.row.dot(bias));
+    g.row = cross(sub(g.shoulder, pivot), d.clone().normalize()).multiplyScalar(g.weight / g.length);
+    g.error = Math.max(0, g.weight * Math.min(.38, d.length() / g.length - .96) - g.row.dot(bias));
   }
   const [a, b] = goals;
   const aa = a.row.lengthSq() + .085, ab = b ? a.row.dot(b.row) : 0;
@@ -183,26 +187,28 @@ function setup(r, goals, spine, spineWeight = 1) {
     layer.last = joint.quaternion.clone();
   }
   r.chest.updateWorldMatrix(false, true);
+  // The torso has brought the shoulders closer. They stretch for what is left.
+  for (const g of goals) {
+    girdleFor(g, q(), 0);
+    g.origin = g.shoulder.clone();
+  }
 }
 
-function collar(g, axes, measured) {
-  const { arm, position, length } = g, { upper, sign, clavicle } = arm;
-  const { x, y, z } = axes;
-  clavicle.quaternion.copy(g.base);
-  clavicle.updateWorldMatrix(false, false);
-  upper.updateWorldMatrix(false, false);
-  const reach = sub(position, point(upper));
-  const elevation = Math.acos(clamp(-(measured ?? unit(reach.clone(), z)).dot(y), -1, 1));
-  // The collar is only one part of scapular movement. Ease into the
-  // rhythm above 30°, with a hard stop on the clavicle's own travel.
-  const raised = Math.max(0, elevation - 30 * rad);
-  g.lift = Math.min(34 * rad, raised * .32 * smoothstep(raised, 0, 20 * rad));
-  const across = smoothstep(-sign * reach.dot(x) / length, .22, .85);
-  g.glide = clamp((.46 + .25 * across) * reach.dot(z) / length, -.32, .48);
-  const rot = turn(y, -sign * g.glide).multiply(turn(z, sign * g.lift));
-  orient(clavicle, rot.multiply(rotation(clavicle)));
-  upper.updateWorldMatrix(false, false);
-  g.shoulder = point(upper);
+// Collarbone and blade follow the arm by the rhythm shared with every other
+// solver, and stretch after a target the elbow alone can hardly reach.
+function girdleFor(g, turn, stretch) {
+  g.angles = g.girdle.pose(g.arm.side, turn, { ...g.controls, stretch });
+  g.shoulder = point(g.arm.upper);
+}
+function collar(g, axes, arm) {
+  const { position, length } = g;
+  if (!arm) {
+    // Before the elbow is known, aim the upper arm at the target.
+    const u = unit(sub(position, g.origin), axes.z), hinge = unit(cross(u, axes.y).negate(), axes.x.clone().negate());
+    arm = { u, h: hinge };
+  }
+  g.stretch = stretchFor(position.distanceTo(g.origin) / length);
+  girdleFor(g, g.girdle.read(g.arm.side, frame(arm.u, arm.h).multiply(g.arm.upperOffset)), g.stretch);
 }
 
 // A capsule is a closed line segment dilated by radius. Store its direction
@@ -259,7 +265,7 @@ function clearance(elbow, wrist, body, radius, d = v()) {
 // Factor an arbitrary hand frame into forearm roll and a two-dimensional
 // wrist bend. The log of the swing resolves into flexion and radial deviation
 // in the *unbent*, rolled palm frame. This avoids Euler singularities.
-function wristAngles(g, fore, hinge, n, tangent, swing) {
+function wristAngles(g, fore, hinge, n, tangent, swing, moving) {
   if (!g.desired) return { roll: 0, flex: 0, deviation: 0, excess: 0 };
   n.copy(g.normal).applyQuaternion(swing.setFromUnitVectors(g.dir, fore));
   const sign = g.arm.sign;
@@ -273,7 +279,11 @@ function wristAngles(g, fore, hinge, n, tangent, swing) {
   const deviation = -sign * bend * tangent.cross(fore).dot(n);
   const cone = Math.hypot(flex / ((flex < 0 ? 72 : 80) * rad), deviation / ((deviation < 0 ? 38 : 24) * rad));
   const scale = 1 / Math.max(1, cone), limit = 100 * rad;
-  return { roll: clamp(roll, -limit, limit), flex: flex * scale, deviation: deviation * scale,
+  // A single instant stops at the limit, as near the target as it gets. A
+  // moving forearm gives back past it, so half a turn too far is no turn at
+  // all and the hand never flips from one stop to the other.
+  const past = moving ? Math.max(0, Math.abs(roll) - limit) / (Math.PI - limit) : 0;
+  return { roll: clamp(roll, -limit, limit) * (1 - smoothstep(past, 0, 1)), flex: flex * scale, deviation: deviation * scale,
     excess: Math.max(0, Math.abs(roll) - limit) + bend * (1 - scale) };
 }
 
@@ -298,14 +308,37 @@ function circle(g, target, axes) {
     elbowFlex: Math.acos(clamp((d*d - a*a - b*b) / (2*a*b), Math.cos(flexMax), 1)) };
 }
 
-function swivel(g, c, axes, body, estimate = false) {
+// Everything about the arm at one swivel angle. The result is reused from call to call.
+function bender(g, c, axes, moving = false) {
   const { x, y, z } = axes, { wrist, axis, centre, radius, p, tangent } = c;
   const ref = sub(z, y).normalize(), minusX = x.clone().negate();
+  const reference = v(), swing = q(), n = v(), temp = v();
+  const s = { pole: v(), elbow: v(), u: v(), f: v(), h: v() };
+  return function at(angle) {
+    const { pole, elbow, u, f, h } = s;
+    pole.copy(p).multiplyScalar(Math.cos(angle)).addScaledVector(tangent, Math.sin(angle));
+    elbow.copy(centre).addScaledVector(pole, radius);
+    u.subVectors(elbow, g.shoulder).normalize();
+    f.subVectors(wrist, elbow).normalize();
+    h.crossVectors(pole, axis);
+    const front = u.dot(z), out = g.arm.sign * u.dot(x), up = u.dot(y);
+    reference.copy(minusX).applyQuaternion(swing.setFromUnitVectors(ref, u));
+    s.axial = Math.acos(clamp(h.dot(reference), -1, 1));
+    // Oblique shoulder envelope. Adduction is freer in front of the chest.
+    s.strain = Math.max(0, -.89 - front, -.41 - .62 * Math.max(0, front) - out,
+      up - .999, s.axial - 118 * rad);
+    const w = s.w = wristAngles(g, f, h, n, temp, swing, moving);
+    s.effort = 1 - Math.cos(angle) + .28 * s.axial**2 + .12 * w.roll**2
+      + .36 * w.flex**2 + 1.9 * w.deviation**2;
+    return s;
+  };
+}
+
+function swivel(g, c, axes, body, estimate = false) {
+  const { wrist, centre, p, tangent } = c, at = bender(g, c, axes), temp = v();
   // Search only the one redundant DOF. All samples preserve both link lengths
   // and the elbow hinge, including at the extension singularity.
   // Scratch belongs to this search. Only the winning frame escapes.
-  const pole = v(), elbow = v(), u = v(), f = v(), h = v(), reference = v();
-  const swing = q(), n = v(), temp = v();
   const best = { cost: Infinity, u: v(), f: v(), h: v() };
   // A point on the axis gives no preference. The tangent reverses across
   // mirrored arms, so choose the uphill sense for positive scalar offsets.
@@ -316,23 +349,10 @@ function swivel(g, c, axes, body, estimate = false) {
     if (a*a + b*b > 1e-14) preferred = Math.atan2(b, a);
   }
   function sample(angle) {
-    pole.copy(p).multiplyScalar(Math.cos(angle)).addScaledVector(tangent, Math.sin(angle));
-    elbow.copy(centre).addScaledVector(pole, radius);
-    u.subVectors(elbow, g.shoulder).normalize();
-    f.subVectors(wrist, elbow).normalize();
-    h.crossVectors(pole, axis);
-    const front = u.dot(z), out = g.arm.sign * u.dot(x), up = u.dot(y);
-    reference.copy(minusX).applyQuaternion(swing.setFromUnitVectors(ref, u));
-    const axial = Math.acos(clamp(h.dot(reference), -1, 1));
-    // Oblique shoulder envelope. Adduction is freer in front of the chest.
-    const shoulder = Math.max(0, -.89 - front, -.41 - .62 * Math.max(0, front) - out,
-      up - .999, axial - 118 * rad);
+    const { elbow, u, f, h, axial, strain, w, effort: ease } = at(angle);
     const gap = clearance(elbow, wrist, body, g.radius, temp);
-    const blocked = Math.max(0, (contactMargin - gap) / g.length) + shoulder;
-    const w = wristAngles(g, f, h, n, temp, swing);
-    const effort = 1 - Math.cos(angle) + .28 * axial**2 + .12 * w.roll**2
-      + .36 * w.flex**2 + 1.9 * w.deviation**2
-      + 220 * Math.max(0, .046 - gap / g.length)**2;
+    const blocked = Math.max(0, (contactMargin - gap) / g.length) + strain;
+    const effort = ease + 220 * Math.max(0, .046 - gap / g.length)**2;
     // Rank clear, feasible orientations ahead of any clamped ones. Never
     // trade penetration against a large angular residual.
     const preference = preferred == null ? effort : .02 * effort + 1 - Math.cos(angle - preferred);
@@ -414,12 +434,14 @@ function choose(g, axes, body) {
 
 function applyArm(g, axes, body) {
   collar(g, axes);
-  const { arm, desired } = g;
   // Correct the estimate with actual humeral elevation. A cup near the
   // mouth leaves the upper arm much lower than a high shelf reach.
-  const estimate = swivel(g, circle(g, g.position, axes), axes, body, true);
-  collar(g, axes, estimate.u);
-  const { u, f, h, w, angle, elbowFlex, axial } = choose(g, axes, body);
+  for (let pass = 0; pass < 2; pass++) collar(g, axes, swivel(g, circle(g, g.position, axes), axes, body, true));
+  return place(g, choose(g, axes, body), body);
+}
+
+function place(g, { u, f, h, w, angle, elbowFlex, axial }, body) {
+  const { arm, desired } = g;
   orient(arm.upper, frame(u, h).multiply(arm.upperOffset));
   // MPFB and core have one forearm segment. Put most of the twist in
   // that segment and reserve a small residual for the carpal joint.
@@ -438,7 +460,7 @@ function applyArm(g, axes, body) {
     palmNormal: arm.normal.clone().applyQuaternion(world), fingerDir: arm.dir.clone().applyQuaternion(world),
     positionError, orientationError, reached: positionError <= .001 && orientationError < 1e-5,
     clearance: clearance(elbow, wrist, body, g.radius), capsules: body, forearmRadius: g.radius,
-    clavicleLift: g.lift, clavicleGlide: g.glide, elbowFlex, shoulderRoll: axial,
+    girdle: g.angles, elbowFlex, shoulderRoll: axial,
     swivel: Math.atan2(Math.sin(angle), Math.cos(angle)), pronation: w.roll,
     wristFlex: w.flex, wristDeviation: w.deviation };
 }
@@ -462,14 +484,22 @@ function solve(r, goals, options) {
   });
 }
 
+// For arm-motion.mjs, which follows the same arm through time.
+export const armChain = { rig, request, setup, bodyAxes, collar, circle, bender, place, obstacles, poseDigits, orient };
+
+function inRoom(target) {
+  if (target.frame || target.over) throw new TypeError('A target on a joint needs planArmMotion or createArmMotion');
+  return target;
+}
+
 export function solveHandChain(skeleton, side, target, opts = {}) {
   const r = rig(skeleton);
-  return solve(r, [request(r[sideKey(side)], target)], opts)[0];
+  return solve(r, [request(r[sideKey(side)], inRoom(target))], opts)[0];
 }
 
 export function solveTwoHandTargets(skeleton, leftTarget, rightTarget, opts = {}) {
   const r = rig(skeleton);
-  const [left, right] = solve(r, [request(r.l, leftTarget), request(r.r, rightTarget)], opts);
+  const [left, right] = solve(r, [request(r.l, inRoom(leftTarget)), request(r.r, inRoom(rightTarget))], opts);
   return { left, right };
 }
 
@@ -507,7 +537,12 @@ const presets = { flat_palm: HANDSHAPES.flat, open_support: HANDSHAPES.open };
 
 function poseDigits(arm, grasp) {
   const { model } = arm, { type, strength } = grasp;
-  if (type === 'opposed') return hold(arm, grasp) ?? followDirections(arm, grasp);
+  if (type === 'opposed') {
+    const held = hold(arm, grasp);
+    if (held !== null) return held;
+    pointDigits(model, arm, grasp.directions, strength);
+    return driven(model);
+  }
   let values;
   if (type === 'pinch') values = pinch(model);
   else if (type === 'cylinder') {
@@ -555,7 +590,7 @@ function hold(arm, grasp) {
   if (!fits) settled.set(grip, fits = new Map());
   let fit = fits.get(model);
   if (fit?.scale !== scale) {
-    followDirections(arm, { ...grasp, strength: 1 });
+    pointDigits(model, arm, grasp.directions);
     const across = cross(dir, normal), { palmAxisX, palmAxisY, palmAxisZ } = grip.frame, outside = partDistance(grip.solids);
     const axes = [0, 1, 2].map(i => across.clone().multiplyScalar(palmAxisX[i]).addScaledVector(normal, -palmAxisY[i]).addScaledVector(dir, palmAxisZ[i]));
     const distance = (P, at) => {
@@ -569,53 +604,6 @@ function hold(arm, grasp) {
   }
   model.apply(fit.values.map((value, i) => MathUtils.lerp(model.rest[i], value, strength)));
   return driven(model);
-}
-
-// Point every phalanx along a direction in palm coordinates. Each segment
-// carries its axial roll on from the one before it. The thumb turns about its
-// own axis until it bends in the plane of the directions.
-function followDirections({ model, dir, normal }, { directions, strength }) {
-  const across = cross(dir, normal), names = ['thumb', 'index', 'middle', 'ring', 'pinky'];
-  for (const [i, name] of names.entries()) {
-    const chain = model.digits[name];
-    if (!chain) continue;
-    let parent = q();
-    const links = chain.filter(h => !h.name.endsWith('_metacarpal'));
-    const wanted = links.map((_, j) => {
-      const [x, y, z] = directions[3 * i + j];
-      return across.clone().multiplyScalar(x).addScaledVector(normal, -y).addScaledVector(dir, z).normalize();
-    });
-    for (const hinge of chain) {
-      const j = links.indexOf(hinge), local = hinge.rest.clone();
-      const inHand = parent.clone().multiply(hinge.rest);
-      if (j >= 0) {
-        inHand.premultiply(turnTo(Y.clone().applyQuaternion(inHand), wanted[j], normal));
-        if (name === 'thumb' && !j) {
-          const axis = cross(wanted[0], wanted[1]);
-          if (axis.length() < .05) axis.crossVectors(wanted[1], wanted[2]);
-          if (axis.length() > .05) {
-            const own = X.clone().applyQuaternion(inHand), angle = Math.atan2(cross(own, axis).dot(wanted[0]), own.dot(axis));
-            const eased = Math.abs(angle) > Math.PI / 2 ? angle - Math.sign(angle) * Math.PI : angle;
-            const { low, high, sense } = model.find['thumb.roll'];
-            inHand.premultiply(turn(wanted[0], sense * clamp(sense * eased, low, high)));
-          }
-        }
-        local.copy(parent).invert().multiply(inHand);
-      }
-      hinge.bone.quaternion.copy(hinge.rest).slerp(local, strength);
-      parent = inHand;
-    }
-  }
-  syncHelpers(model.hinges);
-  return driven(model);
-}
-
-// The shortest turn, except that a finger curls through the palm side when it
-// points nearly backwards.
-function turnTo(from, to, palm) {
-  if (from.dot(to) > -.98) return q().setFromUnitVectors(from, to);
-  const side = project(palm, from).normalize();
-  return q().setFromUnitVectors(side, to).multiply(q().setFromUnitVectors(from, side));
 }
 
 export function solveFingerGrasp(skeleton, side, grasp = 'relaxed') {

@@ -25,7 +25,7 @@ export function createStudioLights({ shadows = true } = {}) {
   // A lamp of some size: the shadow of the nose or the jaw ends in a few
   // millimetres of half light, not in a line across the cheek.
   key.shadow.radius = 3;
-  light('Fill', 0xd4eafa, 1.1, 2, .6, 1.6);
+  light('Fill', 0xf3ece6, 1.1, 2, .6, 1.6);
   light('Rim', 0xe7f5ff, 2.15, 1.1, 1.35, -1.4);
   rig.add(new HemisphereLight(0xfff9f4, 0x726459, .83));
   rig.dispose = () => {

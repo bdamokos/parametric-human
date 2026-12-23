@@ -14,3 +14,4 @@ export { createStudioLights } from './studio.mjs';
 export { definePart, plan as planLevel } from './ladder.mjs';
 export { measureDevice } from './device.mjs';
 export { nailTemplate } from './hands/nails.mjs';
+export { hairStrands } from './hair/strands.mjs';
