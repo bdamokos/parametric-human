@@ -5,9 +5,11 @@ solvers move both. Lengths come from the survey. Where a survey landmark is not
 the joint itself, the step between them is that of the adult bases, scaled.
 Blender axes: x to the figure's left, y backwards, z up. Metres.
 """
+from types import SimpleNamespace
+
 import numpy as np
 
-from .. import rig
+from .. import rig, shoulder as girdle
 
 # Rest directions of the adult limbs.
 UPPER_ARM = np.array([.6534, -.0144, -.7569])
@@ -57,8 +59,9 @@ def body(d):
     # The upper arm reaches from the joint to the widest point of the shoulders.
     wide = .5*d['shoulderBreadth']-1.05*d['upperArmCircumference']/(2*np.pi)
     # The survey measures from the acromion and from behind the bent elbow. The
-    # joints lie inside, by the shares of the adult segments of de Leva (1996).
-    upper, lower = .87*d['acromionRadialeLength'], .95*(d['elbowHandLength']-d['handLength'])
+    # joints lie inside, by the shares of the adult segments of de Leva (1996)
+    # less 2%, with which the reach agrees with the survey.
+    upper, lower = .85*d['acromionRadialeLength'], .93*(d['elbowHandLength']-d['handLength'])
     broad = .304*d['hipBreadth']
     for side, s in (('l', 1), ('r', -1)):
         flip = np.array([s, 1, 1])
@@ -78,6 +81,7 @@ def body(d):
         add('calf_'+side, knee*flip, ankle*flip, -.0921*s, 'thigh_'+side)
         add('foot_'+side, ankle*flip, ball*flip, -.0871*s, 'calf_'+side)
         add('ball_'+side, ball*flip, (ball+[-.02*foot, -.25*foot, 0])*flip, -1.8022*s, 'foot_'+side)
+    girdle.joints(SimpleNamespace(height=stature), joints)
     return joints, h
 
 
