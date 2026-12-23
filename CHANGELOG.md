@@ -7,7 +7,7 @@
 - Hands have adult proportions, a thumb that opposes from its base, a palm that folds and natural resting curls. Grips and typing press on the surface without sinking in
 - Lips, cheeks, teeth, gums and a jointed tongue form speech sounds, blend with emotion and close on the teeth of each face
 - Eyes have adult size, a refracting cornea, a fibrous iris, a tear film and single lashes, and take less GPU time in portraits
-- Blinks close, and lids slide on the eye without clipping through any mix of blink, squint, smile and gaze, at every quality
+- Blinks close, and lids slide on the eye without clipping through any mix of blink, squint, smile and gaze, at every level
 - Brows sit level at rest, stay at LOD1 and move the forehead. The Duchenne smile lifts the cheeks and narrows the eyes
 - Offline renderers get glass, iris and tear layers through `mesh.userData.film`
 - Soft shadow edges in the studio lights
@@ -40,11 +40,7 @@ Breaking:
 - The rig has 86 joints: metacarpals and half-rotation helpers in the hands, a jaw and four tongue joints
 - `gaze` and `eyes` aim the line of sight instead of the pupil’s axis, which stands 4.5° further towards the temple. Figures no longer seem slightly cross-eyed when they look into the camera
 - `pupilSize` is the pupil’s share of the iris as seen through the cornea. For the earlier look multiply by 1.12
-- `quality: 'low' | 'standard' | 'studio'` → `level: 'crowd' | 'live' | 'preview'`.
-- `detail: { … }` → steps in `level`: `lod: 1` → `body: 'coarse'`, `lod: 0` → `body: 'full'`, `subdivision` → `body: 'smooth'`, `textures: false` → `skin: 'plain', eyes: 'painted'`, `microSkin` → `skin: 'layered'`, `cloth: 'simple'` → `cloth: 'plain'`.
-- `figure.quality` → `figure.level.name`. `figure.detail` now holds steps: `figure.detail.lod` → `figure.detail.body`.
-- The builder's `--quality` no longer picks the runtime level. Pass `level`.
-- `contract.quality` → `contract.levels` and `contract.parts`. Build qualities are in `contract.asset.qualities`.
+- [`level`](docs/levels.md) replaces `quality` and `detail`. The builder's `--quality` only sizes the maps of a base
 
 ## 0.1.0
 

@@ -90,26 +90,11 @@ function readDevice(device) {
   return device;
 }
 
-// Settings that other libraries and habits suggest. Without this they would do
-// nothing and nobody would notice.
-const stepsFor = {
-  quality: { low: "'crowd'", medium: "'live'", standard: "'live'", high: "'preview'", studio: "'preview'", ultra: "'film'" },
-  lod: { 0: "body: 'full'", 1: "body: 'coarse'" }, textures: { false: "skin: 'plain', eyes: 'painted'", true: "skin: 'mapped', eyes: 'layered'" },
-  microSkin: { false: "skin: 'mapped'", true: "skin: 'layered'" }, subdivision: { false: "body: 'full'", true: "body: 'smooth'" }, cloth: { simple: "cloth: 'plain'" },
-};
-function checkRecipe({ quality, detail } = {}) {
-  if (quality !== undefined) throw new RangeError(`A recipe has no quality. Write level: ${stepsFor.quality[quality] ?? "'live'"}`);
-  if (detail === undefined) return;
-  const pins = Object.entries(Object(detail)).map(([name, value]) => stepsFor[name]?.[value] ?? (parts.has(name) ? `${name}: '${value}'` : null)).filter(Boolean);
-  throw new RangeError(`A recipe has no detail. Write level: { ${["name: 'live'", ...pins].join(', ')} }`);
-}
-
 // Settle a level into a step for every part. The result follows from its
 // arguments alone. Only a `device` measured by the caller brings in the speed
 // of a machine. `ceiling` limits parts to steps that exist, with the reason.
 // `only` names the parts to settle, by default all.
 export function plan(level = 'live', { recipe, device = costs.device, ceiling = {}, only, work = expected(recipe) } = {}) {
-  checkRecipe(recipe);
   const asked = readLevel(level), { levels } = contract;
   const { name = asked.seconds === undefined ? 'live' : asked.seconds < 60 ? 'preview' : asked.seconds < 1800 ? 'still' : 'film', ms, seconds, pixels, device: own, ...pins } = asked;
   // A budget alone may buy anything that WebGL draws.

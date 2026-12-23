@@ -53,10 +53,9 @@ test('pins hold, limits explain themselves and mistakes are named', () => {
   assert.ok(!('nails' in planLevel('live').parts));
 });
 
-test('settings that would do nothing say what to write instead', () => {
+test('a level that cannot be one says what to write instead', () => {
   const base = syntheticHuman();
   for (const [recipe, words] of [
-    [{ quality: 'studio' }, /level: 'preview'/], [{ quality: 'low' }, /level: 'crowd'/], [{ detail: { textures: false, hair: 'solid' } }, /skin: 'plain', eyes: 'painted', hair: 'solid'/],
     [{ level: 8 }, /\{ ms: 8 \}/], [{ level: null }, /'live'/], [{ level: { ms: 8, device: Promise.resolve({}) } }, /await/], [{ level: { ms: 8, device: { draw: .01 } } }, /vertex/],
   ]) assert.throws(() => assembleHuman(base, recipe), words, JSON.stringify(recipe));
 });
@@ -77,10 +76,9 @@ test('the source asks for steps that exist', async () => {
     if (!file.endsWith('.mjs') || ['ladder.mjs', 'contract-data.mjs'].includes(file)) continue;
     for (const [i, line] of (await readFile(new URL(file, src), 'utf8')).split('\n').entries()) {
       const code = line.replace(/(^|\s)\/\/.*|^\s*\/?\*.*/, '');
-      // A step that no part has never matches, and `quality` is undefined on a figure. Bases have one of their own.
+      // A step that no part has never matches.
       const named = [...code.matchAll(/(?:atLeast\(|reaches\([^,()]+, *)'(\w+)', *'(\w+)'|\bdetail\??\.(\w+) *[!=]==? *'(\w+)'/g)].some(([, part, step, own = part, value = step]) => !Object.hasOwn(contract.parts[own] ?? {}, value));
-      const old = /\bdetail\??\.(lod|textures|microSkin|subdivision)\b|\{[^}]*\b(textures|microSkin|subdivision)\b[^}]*\} *=[^=].*detail/.test(code) || /\bquality\b/.test(code) && !/appearance/.test(code) && file !== join('node', 'index.mjs');
-      if (named || old) wrong.push(`src/${file}:${i + 1} ${line.trim().slice(0, 120)}`);
+      if (named) wrong.push(`src/${file}:${i + 1} ${line.trim().slice(0, 120)}`);
     }
   }
   assert.deepEqual(wrong, []);
