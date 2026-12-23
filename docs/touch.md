@@ -102,13 +102,17 @@ Hands apply after the head, gaze, clothes and supports of the same `setPose`, so
 
 Measured on the drawn meshes, every point of the hand against every surface around it, on both bases in the plain shape and all five builds:
 
-- 23 places: all on the head but `nose_bridge` and `eye`, all on the trunk but `collarbone`, `ribs` and `hip`, the shoulder, upper arm and wrist, and three on the other hand, each once in light clothes and once in a shirt and coat with glasses and a hearing aid;
+- 34 places on head, trunk, arms, legs and the other hand, each once in light clothes and once in a shirt and coat with glasses and a hearing aid (the thigh with the trunk leaning 50°, the knee 85°);
 - eight whole gestures: chin on the fist, temple beside glasses, eye, heart over a coat, folded arms, praying hands, rubbing hands and a collar held with both hands.
 
 | At rest on the place | Typical | Worst case |
 | --- | --- | --- |
-| Depth of the hand under skin, cloth or glasses | up to 1 mm | 2 mm, on the nape and under the chin against a coat collar |
+| Depth of the hand under skin, cloth or glasses | up to 1 mm | 2.4 mm, on the edge of a coat over the thigh |
 | Distance between the hand and what it touches | 0 mm | 0.4 mm |
+
+On the way there and back no gesture cuts in by more than 3 mm.
+
+`reached` is `false` where the arm is too short or the body in the way: the knee on the female base, the thigh of some builds at that lean, and the hanging upper arm of a lean, broad or muscular figure from under a coat.
 
 Straps, ears and hoods give up to 2 mm. The palm is hollow, so its middle stays clear while its rim rests.
 
