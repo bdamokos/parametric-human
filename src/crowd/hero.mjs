@@ -128,6 +128,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
   let taped = 0, since = 0;
   function dress(seconds, dt, calm, { wait, turn }) {
     if (wait) {
+      wardrobe.restore();
       flow.reach(seconds, settles, rate);
       ran = settles;
       taped = since = 0;
@@ -147,7 +148,9 @@ export function createHero(root, member, human, { clips, read, things, height, b
       ran = settles;
       since = 0;
     } else if (turn && !idle) {
-      const begin = performance.now(), swung = flow.step(seconds), took = performance.now() - begin;
+      const begin = performance.now();
+      wardrobe.restore();
+      const swung = flow.step(seconds), took = performance.now() - begin;
       hero.cost = hero.cost ? hero.cost + .2 * (took - hero.cost) : took;
       hero.solved = seconds;
       ran = swung || cover ? ran + swung : 0;
@@ -206,6 +209,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
     },
     release() {
       sender.finish();
+      wardrobe?.restore();
       flow?.dispose();
       for (const clip of Object.values(clips)) clip.dispose?.();
       cast(true);

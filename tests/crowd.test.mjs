@@ -376,12 +376,15 @@ test('a tape shows between its samples what the solver wrote, late starters incl
     const want = position.array.slice(), near = (share, to) => position.array.every((v, i) => Math.abs(v - to(want[i], i)) < .1 * share + 1e-6);
     position.array.fill(9);
     for (let i = 0; i < rest.length; i++) if (i > 2 && (i < 9 || i > 11)) position.array[i] = rest[i];
+    const own = position.array.slice();
     tapes.play([{ tape, at, share: 1 }]);
     assert.ok(near(1, v => v), `at ${at}`);
     // Half of it, over cloth that is solved.
     position.array.set(rest);
     tapes.play([{ tape, at, share: .5 }]);
     assert.ok(near(.5, (v, i) => (v + rest[i]) / 2));
+    tapes.restore();
+    assert.deepEqual(position.array, own, 'the solver finds its own cloth again');
   }
   assert.equal(other.geometry.attributes.position.version, 0, 'what stays still is not sent again');
 });

@@ -10,6 +10,8 @@ export function createTapes(meshes) {
     attributes: [position, normal], since: position.version, rest: null, known: new Uint8Array(position.count), at: new Uint32Array(0),
   }));
   for (const part of parts) part.rest = part.attributes.map(({ array }) => array.slice());
+  // What the solver left in the meshes while something else is shown there.
+  let own = null;
 
   function look(part) {
     const { attributes: [{ array: p, version }, { array: n }], rest: [r, m], known } = part, found = [];
@@ -66,6 +68,7 @@ export function createTapes(meshes) {
       const shows = list.map(({ tape, at, share }) => [...tape.around(at), share]);
       let left = Math.max(0, 1 - list.reduce((sum, { share }) => sum + share, 0));
       if (left < 1e-6) left = 0;
+      own ??= parts.map(part => read(part, part.attributes.map(({ array }) => array)));
       parts.forEach(({ attributes, at }, p) => {
         if (at.length) attributes.forEach((attribute, s) => {
           const { array } = attribute;
@@ -79,6 +82,15 @@ export function createTapes(meshes) {
           attribute.needsUpdate = true;
         });
       });
+    },
+    // The solver goes on from its own cloth. Call this before every step.
+    restore() {
+      own?.forEach((values, p) => values.forEach((from, s) => {
+        const { attributes, at } = parts[p], { array } = attributes[s];
+        for (let k = 0; k < at.length; k++) array[at[k]] = from[k];
+        if (at.length) attributes[s].needsUpdate = true;
+      }));
+      own = null;
     },
   };
 }
