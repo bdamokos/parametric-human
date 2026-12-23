@@ -470,7 +470,7 @@ export default {
             "chin/chin-height-decr": 0.4,
             "chin/chin-jaw-drop-decr": 0.4,
             "mouth/mouth-angles-up": 0.3,
-            "eyebrows/eyebrows-trans-up": 0.2,
+            "eyebrows/eyebrows-trans-up": 0.3,
             "eyebrows/eyebrows-trans-backward": 0.5
           }
         }
@@ -513,7 +513,8 @@ export default {
             "jawWidth": 0.12
           },
           "features": {
-            "mouth/mouth-angles-up": 0.35
+            "mouth/mouth-angles-up": 0.35,
+            "eyebrows/eyebrows-trans-up": 0.12
           }
         }
       }

@@ -13,6 +13,7 @@ import numpy as np
 from .source import smooth
 
 SPAN = 60.  # Millimetres of skin per unit of radius in the exported chart.
+BEHIND = 1.8  # Millimetres from the front of the lower lip back to where the lips meet.
 # Order matters: contract.json appends these to the expression targets.
 TARGETS = ('expr_lip_seal', 'expr_lip_tuck', 'expr_lip_roll', 'expr_lip_funnel', 'expr_lower_lip_depress',
            'expr_cheek_puff_l', 'expr_cheek_puff_r', 'expr_cheek_suck')
@@ -253,6 +254,26 @@ class Lips:
         return moved+.5*near*gap*(self.low-self.top)[:, None]
 
 
+def close(source, rest):
+    """Let resting lips meet close behind the front of the lower one, as relaxed
+    lips do. Further back, the shade under the upper lip looks like an open mouth."""
+    c, k = Chart(source, rest), source.height/1745
+    p = rest[c.ids]
+    outer = np.where(~c.inside & (c.upper < -.05) & (c.d < 16))[0]
+    out = rest.copy()
+    for side in (1, -1):
+        ring = np.searchsorted(c.ids, c.ring[c.upper[np.searchsorted(c.ids, c.ring)]*side >= -1e-6])
+        ring = ring[np.argsort(c.across[ring])]
+        front = np.array([p[outer[abs(c.across[outer]-a) < .12], 1].min() for a in c.across[ring]])
+        a = c.across[ring]
+        # An even curve along the lip, down to nothing before the corners.
+        even = np.vander(a**2, 3)
+        ahead = np.maximum(0, even @ np.linalg.lstsq(even, p[ring, 1]-front-BEHIND*k, rcond=None)[0])*smooth(.75, .3, abs(a))
+        near = smooth(9, .5, c.d)*smooth(-10, -2, c.d)*smooth(-.1, .1, c.upper*side+.1*(c.d == 0))
+        out[c.ids, 1] -= near*np.interp(c.across, a, ahead)
+    return out
+
+
 def targets(ctx):
     """The new mouth shapes, added to ctx.expression in contract order."""
     lip = Lips(ctx)
@@ -275,7 +296,7 @@ def targets(ctx):
     near = lip.near(14, 30)
     # Beside the front teeth the arch curves back, and tight lips follow it.
     side = smooth(.2, .75, abs(c.across))
-    lean = lip.near(30, 30)*(-.6*lip.top-.6*lip.low-(5.4*lip.top+5.6*lip.low)*side)
+    lean = lip.near(30, 30)*(-.6*lip.top-.6*lip.low-(5.8*lip.top+5.6*lip.low)*side)
     # At full strength they also slide a good four millimetres out along the arch.
     # The cheek beside them gives way far out, the nose and the chin hold still.
     seam = p[lip.ring[-1]].mean(axis=0)
