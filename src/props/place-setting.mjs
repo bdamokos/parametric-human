@@ -45,17 +45,25 @@ function portion(width, color, segments) {
 // portion being lifted. A backward seek can put it straight back on the plate.
 export function placeSetting(course, bite, segments) {
   const { servings, width, bowl } = course;
+  if (!Number.isInteger(servings) || servings < 1 || servings > 32) throw RangeError('Expected 1 to 32 servings');
   const table = new Group();
   table.add(dish(bowl, segments));
   const food = bowl
     ? new Mesh(new CylinderGeometry(1, 1, 1, segments), new MeshStandardMaterial({ color: bite.material.color, roughness: .21 }))
-    : portion(width, bite.material.color, segments);
+    : new Group();
   food.name = 'remaining';
   table.add(food);
-  const lifted = bowl ? bite : portion(width, bite.material.color, segments);
+  const lifted = bowl ? bite : portion(width * (course.sliced ? .86 : 1), bite.material.color, segments);
   lifted.name = bite.name;
   const holder = bite.parent, anchor = bite.position.clone();
   if (!bowl) {
+    // Keep every grill mark in place as the next piece becomes the one
+    // on the fork. Only pre-sliced portions start with a visible gap.
+    for (let i = 1; i < servings; i++) {
+      const piece = lifted.clone();
+      piece.name = '';
+      food.add(piece);
+    }
     bite.geometry.dispose();
     bite.material.dispose();
     bite.removeFromParent();
@@ -74,10 +82,11 @@ export function placeSetting(course, bite, segments) {
         food.position.y = height;
         food.visible = remaining > 0;
       } else {
-        const rest = servings - meal.index - 1;
-        food.visible = rest > 0;
-        food.scale.x = rest;
-        food.position.set(x + (1 + rest) * step / 2, .016, 0);
+        food.visible = meal.index < servings - 1;
+        food.children.forEach((piece, i) => {
+          piece.visible = i >= meal.index;
+          piece.position.set(x + (i + 1 - meal.index) * step, .016, 0);
+        });
       }
       // A slice rotates with the tines after it comes free. A spoonful
       // emerges from below the surface and falls away as the lips close.

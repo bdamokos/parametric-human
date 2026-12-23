@@ -107,7 +107,7 @@ export const OBJECTS = {
       { id: 'neck', type: 'cylinder', radius: .028, height: .022, center: [0, -.006, 0], fixed: true,
         color: '#a69768', thickness: .003, bands: [[-.005, .002, '#c2b98d']] },
       { id: 'body', type: 'cylinder', radius: .0335, height: .115, center: [0, -.073, 0], fixed: true,
-        color: '#ac6031', bands: [[0, .064, '#e8dabe'], [.026, .004, '#973c30'], [-.026, .004, '#973c30']] },
+        color: '#ac6031', bands: [[0, .048, '#e8dabe'], [.026, .004, '#973c30'], [-.026, .004, '#973c30']] },
     ],
     handles: [{ part: 'lid', style: 'cap' }, { part: 'body', style: 'wrap', offset: -.007 }],
     motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 135, strokeDeg: 45, torqueNm: 1.24, pitch: .012, rise: .068, carry: [0, .032, -.047] },
@@ -120,7 +120,7 @@ export const OBJECTS = {
         color: '#92b2c3', thickness: .0018, bands: [[.006, .003, '#27688a']] },
       { id: 'shoulder', type: 'cylinder', radius: .023, height: .018, center: [0, -.044, 0], color: '#bdd8df', fixed: true },
       { id: 'body', type: 'cylinder', radius: .031, height: .147, center: [0, -.1265, 0], fixed: true,
-        color: '#a1c6d3', bands: [[0, .063, '#f4f4ec'], [-.023, .017, '#176989']] },
+        color: '#a1c6d3', bands: [[.0085, .046, '#f4f4ec'], [-.023, .017, '#176989']] },
     ],
     handles: [{ part: 'cap', style: 'cap' }, { part: 'body', style: 'wrap' }],
     motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 180, strokeDeg: 45, torqueNm: .48, pitch: .011, rise: .053, carry: [0, .03, -.036] },
@@ -193,16 +193,7 @@ export function createObjectProp(object, { segments = 48 } = {}) {
 function shell(part, segments) {
   if (part.sections) return loft(part, segments);
   const { radius: r, height, thickness } = part;
-  if (part.bowl || part.morsel) {
-    const [x, y, z] = part.half;
-    const geometry = new SphereGeometry(1, segments, Math.ceil(segments / 2));
-    if (part.bowl) {
-      const p = geometry.attributes.position;
-      for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) * .3 + (1 - p.getX(i) ** 2 - p.getY(i) ** 2));
-      geometry.computeVertexNormals();
-    }
-    return geometry.scale(x, y, z);
-  }
+  if (part.morsel) return new SphereGeometry(1, segments, Math.ceil(segments / 2)).scale(...part.half);
   if (part.half) return new BoxGeometry(...part.half.map(v => v * 2));
   if (part.type === 'prism') return new CylinderGeometry(r, r, height, part.sides ?? 3).rotateY(Math.PI);
   const h = height / 2, round = Math.min(.001, r / 8, h / 8, (thickness ?? .002) / 2);

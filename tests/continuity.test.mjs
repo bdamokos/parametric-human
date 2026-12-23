@@ -8,7 +8,11 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createPhone } from 'parametric-human/props/phones';
+import { diningObject } from 'parametric-human/props/dining';
+import { OBJECTS } from 'parametric-human/props/objects';
 import * as solvers from 'parametric-human/solvers';
+import { eating } from '../src/solvers/meal-motion.mjs';
+import { readObject } from '../src/solvers/object-motion.mjs';
 import { poses } from './support/catalog.mjs';
 import { smooth } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -39,6 +43,23 @@ const posed = place => t => (place(t), human.root.updateMatrixWorld(true), benda
 // A hand on a thigh, a rail or a phone feels its way to the surface in a few
 // rounds, which leaves steps of up to two millimetres, less than it moves in a frame.
 const walking = { fastest: 6 }, daily = { fastest: 3 }, touching = { ...daily, jump: 2e-3 };
+
+test('the wrist releases a lid and regrips without a jump', () => {
+  const path = readObject(OBJECTS.jar);
+  smooth('jar', t => {
+    const { handRotation, open, offset } = path.at(t);
+    return { turn: new Vector3(0, 0, 1).applyQuaternion(handRotation), open, offset };
+  }, { to: path.duration, fastest: { turn: 8, open: 12, offset: 3 } });
+});
+
+test('the knife, fork and lips move continuously across bites', () => {
+  const path = readObject(diningObject('cut'));
+  smooth('meal', t => {
+    const move = path.at(t), pose = { joints: { spine: {} }, gaze: { weight: 1, headWeight: 1 } };
+    eating(pose, move);
+    return { knife: move.offset, fork: move.support.offset, lips: pose.morphs.expr_lip_seal };
+  }, { to: path.duration, fastest: { knife: 3, fork: 3, lips: 40 } });
+});
 
 for (const [name, options] of Object.entries({
   'a walk': { targetPos: { x: 1, z: 3 }, targetYaw: 1.4 }, 'a side step': { targetPos: { x: .2, z: .08 } },

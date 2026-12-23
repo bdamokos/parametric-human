@@ -51,7 +51,7 @@ function cutlery(name) {
     handles.push({ part: 'pin_shaft', style: 'cutting' });
   }
   const bowl = name === 'spoon';
-  const course = food ? undefined : { bowl, servings: 3, width: .024 };
+  const course = food ? undefined : { bowl, sliced: name === 'fork', servings: 3, width: .024 };
   parts.push(box('bite', food ? [.016, .012, .015] : bowl ? [.011, .012, .0045] : [.012, .012, .009],
     food ? [0, .126, 0] : [0, .013, bowl ? -.002 : 0],
     { color: food ? '#d28a3f' : bowl ? '#dc812b' : '#d27a4b', morsel: true, fixed: knife }));

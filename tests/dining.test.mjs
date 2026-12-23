@@ -16,7 +16,7 @@ import { cover } from './support/cover.mjs';
 const folder = process.env.HUMAN_BASES;
 
 test('a meal empties its dish and a backwards seek restores the cut and soup level', t => {
-  for (const name of ['cut', 'spoon']) {
+  for (const name of ['cut', 'fork', 'spoon']) {
     const object = diningObject(name), path = readObject(object);
     const prop = createObjectProp(object, { segments: 12 });
     t.after(() => prop.dispose());
@@ -25,14 +25,14 @@ test('a meal empties its dish and a backwards seek restores the cut and soup lev
     const sample = seconds => {
       const move = path.at(seconds);
       prop.apply({ moving: pose(move), fixed: pose(move.support ?? move), meal: { ...move.meal, table: [0, 0, 0] }, eaten: move.eaten });
-      return { rest: rest.visible, bite: bite.visible, height: rest.position.y, width: rest.scale.x,
+      return { rest: rest.visible, bite: bite.visible, height: rest.position.y, pieces: rest.children.filter(p => p.visible).length,
         x: bite.position.x, remaining: move.meal.remaining };
     };
     const full = sample(0);
     const [first, second] = path.bites;
     const next = sample(second);
     assert.ok(next.bite && next.rest && next.remaining < full.remaining);
-    assert.ok(name === 'spoon' ? next.height < full.height : next.width < full.width);
+    assert.ok(name === 'spoon' ? next.height < full.height : next.pieces < full.pieces);
     const empty = sample(path.duration);
     assert.ok(!empty.rest && !empty.bite && empty.remaining === 0);
     assert.deepEqual(sample(0), full);
