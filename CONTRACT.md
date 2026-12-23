@@ -130,7 +130,7 @@ All fields are optional. `setPose` takes a complete pose each frame.
 | `armShare: { left, right }` | Share (0–1) of the arm controls over a free hang |
 | `armOffset: { left, right }` | Shoulder, elbow and wrist controls on top of the free hang, or on top of the arms’ rest when seated, kneeling or on the floor |
 | `joints.wrist_l/r` | `flex`, `abduct`, `twist` |
-| `surfaceY`, `seat` | Align the lowest measured LOD0 surface with `surfaceY`. With `seat: true`, measure the pelvis and thighs within the support footprint. `seatBox` sets a custom footprint. |
+| `surfaceY`, `seat` | Align the lowest measured LOD0 surface with `surfaceY`. With `seat: true`, measure the pelvis and thighs within the support footprint. `seatBox` sets a custom footprint. Free arms rest their hands on the thighs. |
 | `base` | With `fitSupports` enabled, `'kneel'` adjusts knee contact and `'floor_sit'` adjusts heel contact. |
 | `gaze`, `eyes`, `pupilSize` | [Head aim and eye gaze](#head-aim-and-eye-gaze) |
 | `tongue` | [Named places](docs/mouth.md#tongue) with weights from 0 to 1, such as `{ alveolar: 1 }` |
