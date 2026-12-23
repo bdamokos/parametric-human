@@ -65,7 +65,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
       if (!piece) own.set(group[i], piece = { turn: random(), stay: random(), root: lost[i], most: 0 });
       piece.most = max(piece.most, lost[i]);
       // Locks differ a little. The material picks the hairs of a card that are white.
-      const w = aged[2 * i] = clamp(share + 1.2 * share * (1 - share) * (piece.turn - .5), 0, 1);
+      const w = aged[2 * i] = clamp(share + .4 * share * (1 - share) * (piece.turn - .5), 0, 1);
       for (let c = 0; c < 3; c++) colors[3 * i + c] *= 1 + w * (white[c] - 1);
     }
     if (!(thinning > .01)) return;

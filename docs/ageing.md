@@ -23,7 +23,7 @@ Two people of 70 do not age alike. `ageing` says how somebody differs from other
 | `lines` | Lines in the face, neck and hands, as if up to 14 years older |
 | `sun` | More sun spots, most on fair skin |
 | `grey` | Hair that turned white up to 12 years earlier |
-| `thinning` | Less hair: from the temples and crown in men, along the parting in women |
+| `thinning` | Less hair: from the temples and crown in men, along the parting in women. At 1 a man of 30 has lost as much as others at 80, and one of 75 keeps a ring round the sides and back |
 | `stoop` | A rounder upper back, a head further forward, less height |
 | `hands` | Plainer tendons, veins and knuckles |
 
@@ -64,6 +64,6 @@ ageAmounts({ age: 75, sex: 'male' }).stoop; // degrees more than at 25
 - **Stance.** The stance belongs to the figure at rest. Gaits, seats, sticks and frames start from it, and `nativeHeight` is the height of the person as they stand.
 - **Proportions.** [`fitPerson`](anthropometry.md) counts the shorter spine in, so a sampled person of 80 has the measured stature, sitting height and reach.
 - **Expressions and speech.** Lids still close, and lips still meet and rest on the teeth. Lines deepen with the [expression](skin.md#folds).
-- **Hair.** Any style can turn grey and thin. Hats, glasses and hearing aids sit on the changed head.
+- **Hair.** Any style can turn grey and thin, hair by hair. `hair: { id: 'shaved', length: 1 }` is a shaved head with the same receding outline, up to 3 mm long. Without `hair` the head is bare. Hats, glasses and hearing aids sit on the changed head.
 - **Film.** The [strands](hair.md) and skin maps for offline renders carry the same age.
 - **`quality: 'low'`** has the shape, the stance and one mixed hair colour, without lines and spots.
