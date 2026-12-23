@@ -11,7 +11,7 @@ const { smoothstep, clamp, lerp } = MathUtils;
 const pitch = .019, cell = .022;
 // Cloth thickness between the two faces, the room an allowance out of sight
 // needs, and the deepest crossing to resolve.
-const gap = .0045, hidden = .001, reach = .1;
+const gap = .0055, hidden = .001, reach = .1;
 // Room around the middle of a patch of cloth that keeps all of it clear.
 const clear = .012;
 // The turned back of a hem meets the creases of the trousers before its face
