@@ -125,7 +125,7 @@ export function shirtExtension(ctx, cut, dye, trim) {
   const folds = new Map();
   ctx.grid(20, 8, (u, v) => {
     folds.set(ctx.vertexCount(), 1 - v);
-    const p = surface((2 * u - 1) * (.058 + .033 * (1 - v)), .0005);
+    const p = surface((2 * u - 1) * (.058 + .007 * (1 - v)), .0005);
     p.y -= .008 * (1 - v);
     return p;
   }, u => shade(dye, .8 + .20 * smoothstep(Math.min(u, 1 - u), 0, .1)));
@@ -143,9 +143,7 @@ export function shirtExtension(ctx, cut, dye, trim) {
   for (let i = top; i < ctx.vertexCount(); i++) {
     const p = ctx.vertexAt(i), y = (p.y - belt) / sy;
     const tuck = smoothstep(y, throat, end) * (1 - smoothstep(abs(p.x) - sx * opening((y - start) / (gorge - start)), 0, .006));
-    // Beside the opening the tail of the shirt stays behind the quarters.
-    const aside = folds.has(i) ? smoothstep(abs(p.x), .056, .064) : 0;
-    cotton.push(i, .026 - .009 * tuck - .014 * aside, folds.get(i) ?? 0, gap(y));
+    cotton.push(i, .026 - .009 * tuck, folds.get(i) ?? 0, gap(y));
     ctx.lower(i, .026);
   }
   closure.cotton = Float32Array.from(cotton);
