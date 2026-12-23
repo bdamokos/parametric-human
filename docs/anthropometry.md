@@ -240,7 +240,7 @@ assembleHuman(base, { face: { nose_length: .6, jaw_width: -.4, lips: .3 } });
 
 Brows, lashes, lids and eyewear follow the face, and the row of teeth is as wide as the mouth. The range is set by eye, up to 9 mm at the chin and 2 to 6 mm elsewhere. The skull gets up to 10 mm wider over the ears and 14 mm longer at the back. The ears stay in place, so `fitPerson` gives each head its own length and breadth.
 
-`appearanceOf` also gives everyone a slight expression at rest. Most look calm or friendly, with a hint of a smile, raised brows or open eyes. Some draw their brows together, narrow their eyes or press their lips. These are weights of up to .3 in `morphs`, and a played expression goes on top of them. `skin.lips` sets how red the lips are.
+`appearanceOf` also gives everyone a slight expression at rest. Most look calm or friendly, with a hint of a smile, brows raised as a whole or at their inner ends, or open eyes. Some draw their brows together, narrow their eyes or press their lips. These are weights of up to .3 in `morphs`, and a played expression goes on top of them. `skin.lips` sets how red the lips are.
 
 ### Uneven sides
 

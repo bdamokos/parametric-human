@@ -81,10 +81,11 @@ const KIND_MEAN = {
 const KIND_SPREAD = { brow_arch: .8, mouth_corners: .7, lip_seam: .8, lip_balance: .8, inner_fold: .35, chin_fat: .35, jowls: .35, usual: .62 };
 // Expressions a face has at rest: the two ends of a pair, how strong each of
 // them gets, and the mean between them. A face at rest looks calm, not cross, so a
-// hint of a smile and open eyes are more frequent than their opposites.
+// hint of a smile, raised inner brows and open eyes are more frequent than their opposites.
 const REST = [
   [['expr_smile_social_l', 'expr_smile_social_r'], .24, [], 0, .5],
   [['expr_brow_raise'], .3, ['expr_brow_furrow'], .1, .5],
+  [['expr_inner_brow_raise'], .3, [], 0, .4],
   [['expr_upper_lid_raise'], .3, ['expr_lid_tighten'], .2, .25],
   [['expr_lip_pucker'], .08, ['expr_lip_press'], .16, 0],
 ];
