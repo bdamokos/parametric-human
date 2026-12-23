@@ -91,6 +91,7 @@ function prosodyToTiming(values) {
     }
     for (let i = 0; i < scores.length; i++) {
       const accent = scores[i], { t, strength } = accent;
+      if (frames[from + i].loudness < .08) continue;
       if (!best || strength >= best.strength) best = accent;
       const previous = scores[i - 1]?.strength ?? strength, next = scores[i + 1]?.strength ?? strength;
       if (strength < .26 || strength < previous || strength <= next) continue;

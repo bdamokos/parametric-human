@@ -77,9 +77,21 @@ test('a listener answers in a gap and the same frame can be reconstructed after 
   for (const t of [4.8, 3.2, 1.43, 6, 2.55, .4]) {
     const { gesture, ...frame } = sampleConversation(restored, 'a', t);
     const original = sampleConversation(plan, 'a', t);
-    assert.deepEqual(frame, { speaking: original.speaking, head: original.head, brows: original.brows, breath: original.breath });
-    assert.equal(gesture?.extension, original.gesture?.extension);
+    const { gesture: originalGesture, ...originalFrame } = original;
+    assert.deepEqual(frame, originalFrame);
+    assert.equal(gesture?.extension, originalGesture?.extension);
   }
+});
+
+test('stage marks turn the body toward the partner and lean transfers with the floor', () => {
+  const posed = participants.map((person, i) => ({ ...person, mark: { x: i ? .6 : -.6, z: 0 } }));
+  const plan = planConversation({ participants: posed, turns: script, opening: 110 });
+  const [a, b] = [plan.participants.a, plan.participants.b];
+  assert.ok(Math.abs((a.root.yaw - b.root.yaw) * 180 / Math.PI - 110) < 1e-10);
+  assert.ok(a.root.yaw > 0 && b.root.yaw < 0);
+  assert.equal(sampleConversation(plan, 'a', 0).balance.z, 0);
+  assert.ok(sampleConversation(plan, 'a', 1.8).balance.z > .012);
+  assert.ok(sampleConversation(plan, 'b', 4.94).balance.x < 0);
 });
 
 test('conversation layers preserve the seated support, mouth and reserved hand over idle motion', t => {

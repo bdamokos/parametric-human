@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { DEG, Y, Z, worldPoint, worldRotation } from '../math.mjs';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { conversationEase, sampleConversationTrack } from './conversation.mjs';
@@ -67,13 +67,16 @@ function wrist(g, person, rig) {
     const target = vector(g.target), ray = target.clone().sub(origin);
     if (ray.lengthSq() < 1e-8) ray.copy(forward);
     const stop = origin.clone().addScaledVector(ray.clone().normalize(), Math.min(ray.length() * .83, length * (.72 + .18 * power)));
-    reach.lerp(stop, extension);
+    // Transport the arm during preparation. The accented stroke is the
+    // short final extension, even for a target on the far side of the body.
+    reach.lerp(stop, .79 + .21 * extension);
     fingerDir = target.sub(reach);
     if (fingerDir.lengthSq() < 1e-8) fingerDir.copy(forward);
     fingerDir.normalize();
-    palmNormal = outward.clone().negate().addScaledVector(Y, g.style === 'open' ? .86 : -.34);
-    if (Math.abs(fingerDir.dot(palmNormal.clone().normalize())) > .94) palmNormal.copy(forward);
-    if (Math.abs(fingerDir.dot(palmNormal.clone().normalize())) > .94) palmNormal.copy(Y);
+    // Transport the palm with the pointing axis so changing elevation
+    // doesn't switch between two wrist orientations.
+    palmNormal = outward.clone().multiplyScalar(-.55).addScaledVector(Y, g.style === 'open' ? .88 : -.88);
+    palmNormal.applyQuaternion(new Quaternion().setFromUnitVectors(forward, fingerDir));
   } else if (g.kind === 'count') {
     reach.y += length * (.075 + .20 * extension);
     reach.addScaledVector(forward, -.06 * length);
@@ -87,8 +90,8 @@ function wrist(g, person, rig) {
     fingerDir = forward.clone().addScaledVector(outward, .45 + .40 * g.sweep);
   } else {
     // Lift to prepare, then move down and out on the accented vowel.
-    reach.y += length * power * (.22 - .52 * extension);
-    reach.addScaledVector(forward, length * power * .27 * extension);
+    reach.y += length * power * (.18 - .32 * extension);
+    reach.addScaledVector(forward, length * power * .21 * extension);
     reach.addScaledVector(outward, length * power * g.sweep * .34 * extension);
     fingerDir = forward.clone().addScaledVector(outward, .15 + g.sweep * .45);
     fingerDir.y = .14 - .44 * extension;
@@ -110,9 +113,10 @@ function aimAt(look, eye, eyes) {
 }
 
 function bodyFrame(person, t, rig) {
-  const { head, brows, breath, gesture } = sampleConversationTrack(person, t);
-  const joints = { head }, morphs = { ...brows };
-  let lean = -1.35 * breath, twist = 0, side = 0, shrug = 0;
+  const { head, brows, lids, breath, gesture, trunk } = sampleConversationTrack(person, t);
+  const joints = { head }, morphs = { ...brows, ...lids };
+  let { lean, twist, side } = trunk, shrug = 0;
+  lean -= 1.35 * breath;
   if (breath) morphs.expr_nostril_flare = .11 * breath;
 
   if (gesture && gesture.kind !== 'point') {
@@ -124,9 +128,9 @@ function bodyFrame(person, t, rig) {
       head.pitch -= 3 * stroke;
       morphs.expr_brow_raise = Math.max(morphs.expr_brow_raise, .43 * stroke);
     } else {
-      lean += 2.3 * stroke;
-      twist += 4.0 * sign * stroke;
-      side -= sign * (1.1 * active + stroke);
+      lean += 3.3 * stroke - .9 * active;
+      twist += 6.8 * sign * stroke;
+      side -= sign * (1.25 * active + 1.9 * stroke);
     }
   }
 
@@ -159,16 +163,30 @@ export function claimConversation(mixer, plan, id, { rig, eyes = {}, priority = 
     [body]: t => bodyFrame(person, t, rig),
     [hands]: t => {
       const { gesture } = sampleConversationTrack(person, t);
-      return gesture?.hand && rig ? { hands: { ['hand_' + gesture.hand]: wrist(gesture, person, rig) } } : {};
+      if (!gesture?.hand || !rig) return {};
+      const targets = { ['hand_' + gesture.hand]: wrist(gesture, person, rig) };
+      if (gesture.support) {
+        const { hand, size } = gesture.support;
+        const support = { ...gesture, hand, size, extension: gesture.extension * .57,
+          sweep: gesture.sweep * -.56, height: gesture.height - .85 };
+        targets['hand_' + hand] = wrist(support, person, rig);
+      }
+      return { hands: targets };
     },
   };
   mixer.layer(body, { mode: 'add', priority: priority + .5 });
-  mixer.claim(body, { channels: ['head', 'spine', 'clavicle_l', 'clavicle_r', 'expr_brow_raise', 'expr_brow_furrow', 'expr_nostril_flare'],
+  mixer.claim(body, { channels: ['head', 'spine', 'clavicle_l', 'clavicle_r', 'expr_brow_raise', 'expr_brow_furrow',
+    'expr_nostril_flare', 'expr_upper_lid_raise', 'expr_lid_tighten'],
     at: plan.from, until: plan.to, fadeIn: 0, fadeOut: 0 });
   mixer.layer(hands, { priority });
   if (rig) for (const g of person.gestures) if (g.hand) {
     mixer.claim(hands, { channels: ['hand_' + g.hand], at: g.from, until: g.release,
       fadeIn: g.stroke - g.from, fadeOut: g.to - g.release });
+    if (g.support) {
+      const lag = .075;
+      mixer.claim(hands, { channels: ['hand_' + g.support.hand], at: g.from + lag, until: g.release,
+        fadeIn: g.stroke - g.from + lag, fadeOut: .80 * (g.to - g.release) });
+    }
   }
 
   const targets = Object.fromEntries(Object.values(plan.participants).map(p => [p.id, p.eye]));

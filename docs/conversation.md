@@ -26,6 +26,8 @@ Each turn names a `speaker`, a scene offset `at` in seconds and one of these tim
 | Count | `{ kind: 'count', count: 1 }`. Give each number from 1 through 5 its own time. Counts close together share one hand lift. |
 | Shrug | `{ kind: 'shrug' }` |
 
+Pointing form varies with context and local convention. Index-finger and whole-hand pointing are both documented in Naples and among Arrernte speakers. Select the form for the scene. [Kita, §2.3](https://pure-oai.bham.ac.uk/ws/portalfiles/portal/12607038/2009_Kita_Culture_and_gestuture_1_.pdf#page=7).
+
 Choose `hand: 'l'` or `'r'` on a cue or as the participant's preference. `occupied: ['r']` sends gestures to the left hand. If both are occupied, head and brow emphasis continue. `rate` sets the approximate number of spontaneous strokes per minute, `size` scales their amplitude from 0 to 1.5, and `responsive` controls how often a listener reacts, from 0 to 1. `countFrom` selects `'thumb'`, `'index'` or `'pinky'`. The thumb-first default follows a pattern recorded across much of Europe. [Bender and Beller, Fig. 1](https://doi.org/10.1016/j.cognition.2012.05.005).
 
 ## Move the figure
@@ -64,6 +66,8 @@ Build two layers of hand targets by giving a held object its own higher-priority
 
 For a pair, measure both figures, pass their `eye` points into `participants`, and call `claimConversation` separately for each figure's mixer. Gaze is stage-directed, with the eyes leading the head. You can omit `rig` when only the face and upper body need animation. The solver leaves the mouth available for lip-sync and the legs available for support, locomotion or seating.
 
+Give the pair `mark: { x, z }` values to plan their orientation before measuring the rigs. Apply each planned participant's `root` to their base pose, then measure the eyes and pass the measured positions to `claimConversation` as `eyes: { mira: [x, y, z], sam: [x, y, z] }`. The default `opening: 110` degrees keeps each body angled toward the other while leaving a shared space between them. `front` is the direction that space opens toward, in radians. An explicit `mark.yaw` sets the person's facing. The `balance` sample describes their proposed weight shift in metres in the body's frame, with +X left and +Z forward. Feed it to a planted-foot solver to move the hips over their support. [Cristani and colleagues](https://doi.org/10.1371/journal.pone.0123783).
+
 Use the same score and arm plan at each figure level. For distant doubles, pass the completed draw function to the [crowd clip baker](crowd.md#bake-people). The bake samples the fitted body motion before mesh simplification, so the torso and larger beats stay timed to the same accents.
 
 ## Timing and sources
@@ -72,4 +76,4 @@ Use the same score and arm plan at each figure level. For distant doubles, pass 
 - Quiet gaps leave room for feedback. Late-utterance low pitch is one of several documented listener cues. Pause-based animation is a timing heuristic. The look back at the addressee and preparation breath use patterns reported in dyadic conversation. [Ward and Tsukahara](https://doi.org/10.1016/S0378-2166(99)00109-5), [Ho, Foulsham and Kingstone](https://doi.org/10.1371/journal.pone.0136905), [Torreira and colleagues](https://doi.org/10.3389/fpsyg.2015.00284).
 - The default gesture rate varies around the mean of 15.8 strokes per speaking minute in SaGA direction-giving conversations. A word-explanation study counted gestural units, including holds, over about 55–57% of task time. These tasks give reference points for the pacing. Short beats leave more time at rest than long demonstrations or holds. [Bergmann, §4.2.1](https://files01.core.ac.uk/download/15971673.pdf#page=86), [kinematic study presentation, slide 6](https://www.researchgate.net/publication/344725708_Measuring_nonverbal_strategies_of_Foreigner_Talk_a_kinematic_analysis_of_gestures_in_native-non-native_interactions/download).
 
-Plan whole lines when available. `conversationLookahead` is 0.75 seconds, covering the score's gesture preparation and early looks when the upcoming turn and its accents are known. With words or prosody alone, finish observing a phrase or pause before relying on its fallback stress and closing cues. Arm clearance is planned separately on the fitted figure. The pose sampler does not depend on frame order or playback rate.
+Plan whole lines when available. `conversationLookahead` is 0.84 seconds, covering the score's gesture preparation and early looks when the upcoming turn and its accents are known. With words or prosody alone, finish observing a phrase or pause before relying on its fallback stress and closing cues. Arm clearance is planned separately on the fitted figure. The pose sampler does not depend on frame order or playback rate.
