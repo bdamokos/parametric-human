@@ -864,8 +864,6 @@
       "hearSpeech",
       "spell",
       "SPELLED_LANGUAGES",
-      "planCapture",
-      "readCapture",
       "sampleBreathing",
       "stepBreathing",
       "stepBloodFlow",
@@ -1144,11 +1142,6 @@
     "./solvers/spelling": [
       "spell",
       "SPELLED_LANGUAGES"
-    ],
-    "./solvers/face-capture": [
-      "planCapture",
-      "readCapture",
-      "sampleCapture"
     ]
   },
   "presets": {

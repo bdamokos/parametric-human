@@ -865,8 +865,6 @@ export default {
       "hearSpeech",
       "spell",
       "SPELLED_LANGUAGES",
-      "planCapture",
-      "readCapture",
       "sampleBreathing",
       "stepBreathing",
       "stepBloodFlow",
@@ -1145,11 +1143,6 @@ export default {
     "./solvers/spelling": [
       "spell",
       "SPELLED_LANGUAGES"
-    ],
-    "./solvers/face-capture": [
-      "planCapture",
-      "readCapture",
-      "sampleCapture"
     ]
   },
   "presets": {

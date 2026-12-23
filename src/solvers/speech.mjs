@@ -2,7 +2,6 @@
 // overlap, so they fall short of their shape when speech is fast. Closed lips,
 // a lip on the teeth and a tongue against the palate are gestures of their own:
 // they always arrive, and stay long enough for a film frame to show them.
-import { sampleCapture } from './face-capture.mjs';
 import { parseIpa, toIpa } from './phonemes.mjs';
 
 const { abs, max, min } = Math;
@@ -306,8 +305,7 @@ function contacts({ kind, depth, from, at, until, to }, t) {
 // The mouth at second t as the `morphs` and `tongue` of a pose.
 export function sampleViseme(timeline, t) {
   if (!Number.isFinite(t)) throw new TypeError('Expected finite time');
-  const { tracks, gestures } = timeline, own = timeline.capture && sampleCapture(timeline, t);
-  if (!gestures) return own;
+  const { tracks, gestures } = timeline;
   const [jaw] = average(tracks.jaw, t), [stretch, part, lower, upper] = average(tracks.lips, t);
   const [pucker, funnel, narrow] = average(tracks.round, t), [low, back, palatal] = average(tracks.body, t);
   const { seal = 0, bite = 0 } = contacts(gestures.lips, t), { teeth = 0 } = contacts(gestures.teeth, t), tongue = contacts(gestures.tongue, t);
@@ -319,13 +317,7 @@ export function sampleViseme(timeline, t) {
   const raise = upper * free * flat + .1 * bite;
   // The jaw closes with a contact too. These let the opening fall evenly with both.
   const shut = even(seal, .25), bitten = even(bite, .2);
-  const morphs = own ? {
-    // Curves of a performer, with the contacts of the sounds.
-    ...own.morphs, jaw_open: (own.morphs.jaw_open ?? 0) * (1 - .8 * teeth) * (1 - .5 * seal) * (1 - .6 * bite) * (1 - drop) + drop,
-    expr_lip_seal: 1 - (1 - shut) * (1 - (own.morphs.expr_lip_seal ?? 0) * (1 - .8 * bite)), expr_lip_tuck: bitten, expr_lip_press: max(own.morphs.expr_lip_press ?? 0, .35 * seal ** 3),
-    expr_lower_lip_depress: (own.morphs.expr_lower_lip_depress ?? 0) * free,
-    expr_upper_lip_raise_l: (own.morphs.expr_upper_lip_raise_l ?? 0) * free, expr_upper_lip_raise_r: (own.morphs.expr_upper_lip_raise_r ?? 0) * free,
-  } : {
+  const morphs = {
     jaw_open: jaw * (1 - .93 * teeth) * (1 - .5 * seal) * (1 - .6 * bite) * (1 - drop) + drop,
     expr_lip_seal: 1 - (1 - shut) * (1 - narrow * (1 - .8 * bite)), expr_lip_press: .35 * seal ** 3, expr_lip_roll: .3 * seal ** 3 * flat, expr_lip_tuck: bitten,
     expr_lip_stretch: stretch * flat * (1 - .4 * seal), expr_lip_part: part * free, expr_lower_lip_depress: lower * free * flat,
@@ -340,7 +332,6 @@ export function sampleViseme(timeline, t) {
     const value = w * (1 - .9 * busy);
     if (value > 0) tongue[name] = max(tongue[name] ?? 0, 0) + value;
   }
-  if (own?.tongue.out) tongue.out = own.tongue.out;
   for (const group of [morphs, tongue]) for (const name in group) group[name] = min(1, max(0, group[name]));
   return { morphs, tongue };
 }

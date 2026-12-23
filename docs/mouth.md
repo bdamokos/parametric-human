@@ -89,7 +89,7 @@ figure.setPose(mixer.mix(seconds, emotion, { speech: articulate({ TH: 1 }) }));
 
 The weights are in [`articulation.mjs`](../src/solvers/articulation.mjs). For whole sentences, [lip-sync](speech.md) plans the mouth from timed sounds in any language.
 
-For tools that send face-capture weights instead, these names correspond. `readCapture(weights)` converts a frame.
+For tools that send face-capture weights instead, these names correspond.
 
 | Face capture | Here |
 | --- | --- |

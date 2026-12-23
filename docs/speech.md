@@ -66,22 +66,6 @@ Half of the sounds land within 0.02 s of the voice and nine in ten within 0.07 s
 
 Leave out `ipa` and it judges by loudness and colour alone. The mouth opens, spreads and rounds with the voice and rests in pauses. It never closes the lips on purpose or puts them to the teeth, since *p* cannot be told from *t* this way. That is enough for a figure in the background. For a face in view, let a speech recogniser write the text first.
 
-### From face capture
-
-A phone, or a model such as [Audio2Face-3D](https://github.com/NVIDIA/Audio2Face-3D-SDK), sends 52 weights with the ARKit names for each frame. `planCapture` turns them into a plan that keeps the performer’s own movement.
-
-```js
-const speech = planSpeech(hearSpeech(samples, { sampleRate, ipa }));
-const plan = planCapture(frames, { speech }); // frames: [{ t: 0, weights: { jawOpen: .1, … } }, …]
-human.setPose(sampleViseme(plan, seconds));
-```
-
-`speech` is a plan of the same recording. It adds what a camera sees badly: every *p*, *b* and *m* closes, every *f* and *v* reaches the teeth, and the tongue moves. It also gives the capture its place in time. A phone reports the lips 0.10 to 0.17 s late, and `planCapture` finds this delay by comparing the lips with the sounds. On 20 s of speech by 30 people in [BEAT](https://arxiv.org/abs/2203.05297), it was right to 0.02 s in the median and 0.07 s at worst. In a clip of a few seconds it can be off by 0.2 s, so pass the `offset` of a longer take from the same device: `plan.capture.offset` holds it.
-
-Without `speech`, the lips meet where the performer’s pressed together. In the same recordings, on which this rule was set, that closes 97 % of *p*, *b* and *m*, and also about one vowel in eight. Give the `offset` yourself then: it is how many seconds the capture runs behind its sound, and 0 if you leave it out.
-
-`readCapture(weights)` converts a single frame.
-
 ## Sounds
 
 A vowel is a point on the vowel chart: how open, how far back and how rounded. Jaw, lips and tongue follow from these three numbers, so Hungarian *ü* and *ö*, French *u* and Vietnamese *ư* and *ơ* each have a shape of their own. A consonant is its place and manner: which part of the lips or [tongue](mouth.md#tongue) has to touch what, how close the teeth come and how rounded it is.
