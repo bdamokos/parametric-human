@@ -92,7 +92,7 @@ function reaches(human, { live = true, ways } = {}) {
 // Each hand to the opposite shoulder and past the opposite side. The forearms
 // turn from hanging to pointing up while they cross, and the crossing wanders
 // from forearm to upper arm. On both ways the arms must pass round each other.
-function crosses(human, runs, { live = false, give = .02 } = {}) {
+function crosses(human, runs, { live = false, give = .012 } = {}) {
   const { goals: { cross } } = goalsOf(human), chest = at(human.bones.spine_03), pose = () => human.setPose({});
   const shoulder = { position: v(-.15, chest.y + .2, chest.z + .2), palmNormal: v(0, 0, -1), fingerDir: v(-.4, .9, 0) };
   const { position, palmNormal, fingerDir } = cross;
@@ -103,8 +103,7 @@ function crosses(human, runs, { live = false, give = .02 } = {}) {
     const targets = t => ({ left: { ...left, weight: weight(t, 0, 0) }, right: { ...right, weight: weight(t, late, back) } });
     const label = name + ', right arm ' + late + ' and ' + back + ' s behind';
     const plan = planArmMotion(human.skeleton, targets, { to: 2.2, pose }), { arms } = strides(human, 60, 2.2, t => plan.solve(t));
-    // The last to come and the last to go is in front on one way and behind on the other.
-    assert.ok(arms > (back ? -.02 - 2 * give : -give), label + ': one arm enters the other by ' + -arms);
+    assert.ok(arms > -give, label + ': one arm enters the other by ' + -arms);
     human.setPose({});
     plan.solve(1.1);
     human.root.updateMatrixWorld(true);
@@ -112,7 +111,7 @@ function crosses(human, runs, { live = false, give = .02 } = {}) {
     assert.ok(face > .12, label + ': an elbow hides the face, ' + face + ' below the eyes');
     if (!live || !late || back) continue;
     const arm = createArmMotion(human.skeleton), now = strides(human, 60, 2.2, (t, dt) => arm.solve(targets(t), dt));
-    assert.ok(now.arms > -.03, label + ', live: one arm enters the other by ' + -now.arms);
+    assert.ok(now.arms > -.005, label + ', live: one arm enters the other by ' + -now.arms);
   }
 }
 
@@ -316,5 +315,5 @@ for (const file of files) test(file + ' reaches the face and across without jump
 for (const file of files.filter(f => f.startsWith('male'))) test(file + ' crosses the padded sleeves of a jacket', async t => {
   const human = assembleHuman(await parseGLB(await readFile(join(folder, file))), { wardrobe: ['jacket', 'trousers'] });
   t.after(() => human.dispose());
-  crosses(human, [['shoulder', 0, 0], ['across', .1, .1]], { give: .035 });
+  crosses(human, [['shoulder', 0, 0], ['across', .1, .1]], { give: .015 });
 });
