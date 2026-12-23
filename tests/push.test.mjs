@@ -206,7 +206,7 @@ test('mistakes are named', () => {
   assert.throws(() => readAid('sledge'), /Unknown aid sledge/);
   const { wheelchair } = aids, wheels = { ...wheelchair.wheels, fixed: { x: .27, z: -.17, r: 0 } };
   assert.throws(() => readAid({ ...wheelchair, wheels }), /Manual wheelchair: wheels\.fixed\.r should be above 0, the radius in metres; it is 0/);
-  const centimetres = JSON.parse(JSON.stringify(wheelchair, (key, v) => typeof v === 'number' && key !== 'schema' ? v * 100 : v));
+  const centimetres = JSON.parse(JSON.stringify(wheelchair, (key, v) => typeof v === 'number' && !['schema', 'mass'].includes(key) ? v * 100 : v));
   assert.throws(() => readAid(centimetres), /at most 3, in metres/);
   assert.throws(() => plan('wheelchair', { handleHeight: .55 }), /handles within reach: at 0\.55 m they are \d+ cm too low/);
   assert.throws(() => readAid({ ...wheelchair, wheels: undefined }), /wheels/);

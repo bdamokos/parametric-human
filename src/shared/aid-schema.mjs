@@ -499,6 +499,10 @@ export default {
             "ahead": {
               "type": "number",
               "description": "ahead of the ankles"
+            },
+            "splay": {
+              "type": "number",
+              "description": "how far outwards the elbow points, in degrees, set by `fitAid`"
             }
           }
         },
@@ -542,6 +546,10 @@ export default {
             "height": {
               "$ref": "#/$defs/length",
               "description": "above the tip, set by `fitAid`"
+            },
+            "out": {
+              "type": "number",
+              "description": "outwards from the armpit, where the ribs or the clothes are wider, set by `fitAid`"
             }
           }
         },

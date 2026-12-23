@@ -179,7 +179,8 @@
           "additionalProperties": false,
           "properties": {
             "out": { "type": "number", "description": "outwards from below the shoulder" },
-            "ahead": { "type": "number", "description": "ahead of the ankles" }
+            "ahead": { "type": "number", "description": "ahead of the ankles" },
+            "splay": { "type": "number", "description": "how far outwards the elbow points, in degrees, set by `fitAid`" }
           }
         },
         "cuff": {
@@ -199,7 +200,8 @@
           "additionalProperties": false,
           "properties": {
             "below": { "type": "number", "description": "from the armpit down to the pad" },
-            "height": { "$ref": "#/$defs/length", "description": "above the tip, set by `fitAid`" }
+            "height": { "$ref": "#/$defs/length", "description": "above the tip, set by `fitAid`" },
+            "out": { "type": "number", "description": "outwards from the armpit, where the ribs or the clothes are wider, set by `fitAid`" }
           }
         },
         "patterns": {

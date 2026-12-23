@@ -44,7 +44,7 @@ function placeThing({ thing, route, read, lie, trails, tip }, t, from = 0, tippe
 // palm, more so the lower it is. A bar leaves the angle round it free, so the
 // hand goes where the wrist suits the forearm that arrives.
 export function gripFrame({ handles }, hold, side, forearm, palm) {
-  const k = sign(side), dip = Math.atan2(-forearm.y, forearm.z), slant = clamp(24 * degree + .5 * dip, .3, 1.1);
+  const k = sign(side), dip = Math.atan2(-forearm.y, forearm.z), slant = clamp(Math.max(24 * degree + .5 * dip, dip - 19 * degree), .3, 1.45);
   const dir = new Vector3(-.10 * k, -Math.sin(slant), Math.cos(slant)), normal = new Vector3(-.94 * k, -.34, 0);
   if (handles.type === 'bar') {
     // Wrist extended by 18°, palm on top of the bar and behind it.

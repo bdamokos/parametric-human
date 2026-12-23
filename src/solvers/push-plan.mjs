@@ -69,6 +69,11 @@ export function blur(list, width) {
   return list.map((_, i) => kernel.reduce((sum, w, k) => sum + w * list[clamp(i + k - 2 * width, 0, list.length - 1)], 0) / total);
 }
 
+// A smooth curve that nowhere falls below the list, and one that never rises
+// above it.
+export const above = (list, width) => blur(list.map((_, i) => Math.max(...list.slice(Math.max(0, i - 2 * width), i + 2 * width + 1))), width);
+export const beneath = (list, width) => above(list.map(v => -v), width).map(v => -v);
+
 const tabulate = (length, step, f) => {
   const n = Math.max(2, Math.ceil(length / step)), d = length / n;
   return { d, list: Array.from({ length: n + 1 }, (_, i) => f(i * d)) };
