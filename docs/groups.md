@@ -1,0 +1,101 @@
+# Groups in conversation
+
+`planGroup` plans two to eight people who stand and talk. It gives each a place, makes room for whoever joins, closes the ring when somebody goes and says who looks at whom. `createGroupActor` draws a figure as one of them.
+
+```js
+import { assembleHuman } from 'parametric-human';
+import { createGroupActor, describeWalker, measureOutline, planGroup, planStanding } from 'parametric-human/solvers';
+
+const humans = [anna, ben, carla].map(({ base, recipe }) => assembleHuman(base, recipe));
+const people = humans.map((human, i) => {
+  human.setPose({ surfaceY: 0 });
+  return describeWalker(human, measureOutline(human), { seed: i });
+});
+Object.assign(people[2], { arrive: 12, from: { x: 4, z: 2 } });   // walks up and joins
+const plan = planGroup({ people, relation: 'friends', duration: 60, seed: 3 });
+const actors = humans.map((human, i) => createGroupActor(human, plan, i, { standing: planStanding(human, { seed: i }) }));
+
+// In your render loop
+humans.forEach((human, i) => {
+  const { from, until } = plan.people[i];
+  human.root.visible = seconds >= from && seconds <= until;
+  if (human.root.visible) actors[i](seconds);
+});
+```
+
+Plan once, then ask for any second in any order. The same people and seed give the same plan. Lengths are metres, `x` and `z` lie on the floor.
+
+## The group
+
+| Option | Meaning |
+| --- | --- |
+| `people` | From `describeWalker` or `describeRider`, so [prams, sticks, rollators and wheelchairs](meeting.md#with-a-pram-a-case-a-stick-or-a-wheelchair) belong to the ring like everybody else. Children do too. |
+| `shape` | `'circle'`, or for two `'facing'`, `'corner'` (at a right angle) and `'side'` (side by side). `'half'` is a half circle before a view or a wall. |
+| `facing` | The side to which `corner`, `side` and `half` are open, in degrees to the left |
+| `middle` | The middle of the space they share, `{ x, z }` |
+| `relation` | `'close'`, `'friends'`, `'acquaintances'` or `'strangers'`, from near to far |
+| `noise` | Level around them in decibels. Above 60 they stand closer. |
+| `obstacles` | Walls `{ from, to }` with the room on their left, and tables `{ x, z, radius }` or `{ x, z, size: [w, d], yaw }`. Add `table: true` where people stand close to it. A table at the `middle` stays there and the group stands around it. |
+| `clear` | Ways that stay free, `{ from, to, wide }`, such as the way through a door |
+| `passers` | People who walk past, `{ person, at, from, to }`. They go round the group. |
+| `turns` | Who speaks when: `{ speaker, at, until, addressee }`. A turn without an `addressee` is for everybody. Leave `turns` out and the seed decides. |
+
+A person with `arrive` and `from` walks up from there at that second. One with `leave` and `to` takes leave.
+
+Shoulders decide where there is little room: a ring is never so small that people touch. It widens on the side of a chair or a pram until the heads lie on one curve. Somebody much shorter gets a little more distance to the tallest, so that neither has to look up steeply.
+
+## Coming and going
+
+The others see somebody come and step aside one after the other, with real steps, before the newcomer arrives. Some look up. Where the ring is full, everybody first steps back. Now and then somebody stops behind the others for a few seconds and steps in once there is room.
+
+Whoever leaves says so with the body first: half a step back and a turn away, the face still with the others. The ring closes a few seconds later.
+
+`plan.people[i].moves` lists the steps, `{ at, until, why }`, and `plan.late` whoever found no way in or out. In a narrow place, check `late` and take another seed or more room.
+
+## Who looks where
+
+`sampleGroup(plan, i, seconds)` answers without a figure:
+
+| Field | Meaning |
+| --- | --- |
+| `x`, `z`, `yaw` | Place and turn on the floor, the turn in radians to the right |
+| `speaks`, `addressed` | Whether they talk, and whether they are talked to |
+| `looksAt` | The index of the person they look at, or `null` |
+| `eyes`, `head` | How far the look and the head turn against the feet, `[yaw, pitch]` in degrees to the left and down |
+| `trunk` | How far the shoulders follow, in degrees to the left |
+
+Eyes go first, then the head, then, for a look far to the side, the shoulders. The feet stay until somebody has to move anyway. Heads and shoulders keep following the talk during small steps.
+
+## Words and gestures
+
+Give the group and the [conversation](conversation.md) the same turns. Mouths come from the [speech](speech.md) plan.
+
+```js
+const talk = planConversation({ participants: [{ id: 'anna' }, { id: 'ben' }], turns: [{ speaker: 'anna', at: 1, speech }] });
+const plan = planGroup({ people, turns: [{ speaker: 0, at: 1, until: 5 }] });
+const draw = createGroupActor(human, plan, 0, { conversation: { plan: talk, id: 'anna' } });
+
+draw(seconds, { face: { expressions: sampleViseme(speech, seconds - 1).morphs } });
+```
+
+The group decides where they look, the conversation adds gestures and nods. Gestures that would fall into a step are left out.
+
+## A crowd of them
+
+`plan.people` are tracks like those of a queue, so [`followTrack`](meeting.md#draw-hundreds-of-them) moves members of a crowd along them.
+
+## Sources
+
+People who talk together keep a space between them that each can reach and look into, and turn their lower bodies towards it. Adam Kendon called this an F-formation in *Conducting Interaction* (1990).
+
+| What | Value | From |
+| --- | --- | --- |
+| From the middle to the hips | 0.44, 0.44, 0.54, 0.61, 0.66, 0.67 and 0.93 m for 1 to 7 people, as friends | [Hedayati et al. 2020](https://arxiv.org/abs/2008.07668), from the SALSA recordings. 1 m for eight is chosen. |
+| Noise | 1 cm less radius, so 2 cm less between two, for each decibel | [Miles et al. 2023](https://doi.org/10.1038/s41598-023-47396-y). The start at 60 dB is chosen. |
+| Relation | Friends stand closer than strangers | [Willis 1966](https://doi.org/10.3758/BF03328362) for the order. The factors 0.85, 1, 1.12 and 1.25 are chosen. |
+| Listeners look over to the next speaker | Six in ten before the turn ends | [Holler and Kendrick 2015](https://doi.org/10.3389/fpsyg.2015.00098) |
+| Listeners look at the speaker, speakers at the one they talk to | In a group about 65% and 48% of the time, in a pair 80% and 56% | [Vertegaal et al. 2001](https://doi.org/10.1145/365024.365119) measured 62% and 40% in groups. The shares for a pair are chosen. |
+| Head starts after the eyes | 55 ms | [Eye–head coordination](ocular-gaze.md) |
+| Head takes this part of a look aside | 69% | [Stiefelhagen and Zhu 2002](https://doi.org/10.1145/506443.506634) |
+| Shoulders follow | From 30° on, a quarter of a second later | Chosen |
+| Somebody who comes is noticed | 1.2 m from the ring | The end of personal distance in Hall 1966 |
