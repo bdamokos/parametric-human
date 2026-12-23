@@ -59,7 +59,10 @@ function cap({ skin, scale, size, spec, side }) {
     const forward = model.palm.along.clone().addScaledVector(up, -model.palm.along.dot(up)).normalize();
     const turn = basis(up.clone().cross(forward), up).invert();
     const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(thumb.lerp(index, .5).applyQuaternion(turn), -scale);
-    return { wrist, turn, values, held: [0, 1], retreat: new Vector3(0, .078, -.036) };
+    // Keep the pads opposed through a short lift. A full spread would
+    // pull both fingertips far past the sides of a narrow neck.
+    const open = mix(values, restingHand(model), .24);
+    return { wrist, turn, values, open, held: [0, 1], retreat: new Vector3(0, .039, -.012) };
   }
   const normal = new Vector3(0, -1, 0);
   const along = new Vector3(0, 0, 1).applyAxisAngle(normal, model.sign * yaw);
