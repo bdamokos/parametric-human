@@ -30,13 +30,15 @@ const levelled = x => x / (1 + x ** 4) ** .25;
 // ANSUR II and in the NIOSH survey.
 const NARROW = { female: [.3, -.03, .25], male: [.25, -.045, .25] };
 
-// How the averages move with the look of a person. A fold over the inner corner of the
-// eye often comes with a plain lid and a low root of the nose. People with
-// tightly curled dark hair have a wider nose and fuller lips on average. These are
-// small steps of our own next to a spread of .6 to .8.
+// How the averages move with the look of a person. Tightly curled dark hair takes
+// about half of what direct measurements found between Kenyans or African Americans
+// and white North Americans (Virdi 2019): a nose 8 to 9 mm wider and 3 to 4 mm
+// shorter, lips 4 to 6 mm higher each, eyes 3 mm longer. Eyes with a fold often have
+// a plain lid, and the nose is broader and flatter than in white North Americans
+// (Jayaratne 2014, Farkas 2005). The spread stays as wide as everybody's.
 const LOOK = {
-  folded: { inner_fold: 1.25, lid_crease: -.55, lid_hood: .3, nose_root: -.5, nose_projection: -.3, brow_ridge: -.3, cheekbones: .25 },
-  coiled: { nose_width: .45, lips: .45, nose_root: -.3, nose_wings: .3, mouth_projection: .3 },
+  folded: { inner_fold: 1.25, lid_crease: -.55, lid_hood: .3, nose_root: -.5, nose_projection: -.35, nose_width: .35, brow_ridge: -.3, cheekbones: .25 },
+  coiled: { nose_width: .8, nose_length: -.5, nose_root: -.3, nose_wings: .3, lips: .8, lip_balance: .3, mouth_projection: .3, eye_width: .4 },
 };
 function meansOf(own, { folded, coiled }, weight) {
   const mean = { ...own };
