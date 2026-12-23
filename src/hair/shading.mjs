@@ -81,15 +81,17 @@ function compile(shader) {
   if (white) {
     // The vertex colour holds the average of white hairs and hairs with
     // pigment. Up close each hair is one or the other: its warmth, the same
-    // along its length, ranks it.
+    // along its length, ranks it. The other end of the ranks falls out first.
     shader.uniforms.hairWhite = { value: white };
-    shader.vertexShader = 'attribute float white;\nvarying float vWhite;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWhite = white;');
-    shader.fragmentShader = 'varying float vWhite;\nuniform vec3 hairWhite;\n' + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    shader.vertexShader = 'attribute vec2 aged;\nvarying vec2 vAged;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAged = aged;');
+    shader.fragmentShader = 'varying vec2 vAged;\nuniform vec3 hairWhite;\n' + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       {
         float rank = ( sampledDiffuseColor.r / max( sampledDiffuseColor.g, .01 ) - ${WARMTH[0]} ) / ${(WARMTH[1] - WARMTH[0]).toFixed(2)};
         vec2 texel = fwidth( vMapUv ) * vec2( textureSize( map, 0 ) );
-        float white = mix( smoothstep( rank - .12, rank + .12, vWhite * 1.24 - .12 ), vWhite, smoothstep( 1.0, 4.0, max( texel.x, .1 * texel.y ) ) );
-        diffuseColor.rgb *= mix( vec3( 1.0 ), hairWhite, white ) / mix( vec3( 1.0 ), hairWhite, vWhite );
+        float blend = smoothstep( 1.0, 4.0, max( texel.x, .1 * texel.y ) );
+        float white = mix( smoothstep( rank - .12, rank + .12, vAged.x * 1.24 - .12 ), vAged.x, blend );
+        diffuseColor.rgb *= mix( vec3( 1.0 ), hairWhite, white ) / mix( vec3( 1.0 ), hairWhite, vAged.x );
+        diffuseColor.a *= 1.0 - mix( smoothstep( -.12, .12, rank - 1.12 + 1.24 * vAged.y ), vAged.y, blend );
       }`);
   }
   if (motion) {

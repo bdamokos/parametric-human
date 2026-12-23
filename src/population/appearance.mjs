@@ -2,6 +2,7 @@
 // these: they are plausible choices, made anew for every id and seed.
 import { asymmetryOf, faceOf } from './faces.mjs';
 import { drawLook, lookOf } from './looks.mjs';
+import { ageAmounts } from '../ageing/amounts.mjs';
 import { createRandom, normalPoint } from './math.mjs';
 
 const pick = (list, random) => list[Math.floor(random() * list.length)];
@@ -80,9 +81,11 @@ export function appearanceOf({ id = 0, sex, age, look }, { seed = 1, outfits = O
   const { tone, fair, coiled } = look ?? drawLook(lookOf('europe'), random(), random(), random());
   const colours = { ...COLOURING[tone - 1], ...fair && FAIR };
   const styles = STYLES[sex][coiled ? 'coiled' : age < 55 ? 'young' : 'old'];
-  // Some men shave what is left.
-  const shaved = sex === 'male' && random() < .14 * between(age, 35, 60);
+  // Men who lose their hair often shave what is left. Most keep a shadow of it.
+  const ageing = ageingOf(years), { thinning } = ageAmounts({ age, sex, ageing });
+  const shaved = sex === 'male' && random() < .03 + .4 * thinning, length = +(3 * years() ** 2).toFixed(1), bare = shaved && years() < .15;
   const hair = { id: pick(styles, random), color: pick(colours.hair, random) };
+  if (shaved) Object.assign(hair, { id: 'shaved', length });
   const wardrobe = weigh(outfits[sex], random).map(make => typeof make === 'function' ? make(random) : make);
   const accessories = [];
   if (random() < .25 + .5 * between(age, 40, 70)) accessories.push(pick(['round_wire', 'rectangle_acetate', 'browline', 'rimless'], random));
@@ -92,5 +95,5 @@ export function appearanceOf({ id = 0, sex, age, look }, { seed = 1, outfits = O
   random(); // held the width of the face
   const { morphs, face } = faceOf(sex, features), uneven = asymmetryOf(sex, age, features);
   if (features() < PARTED_RIGHT) hair.mirror = true;
-  return { morphs, face, asymmetry: uneven, ageing: ageingOf(years), skinHex: pick(colours.skin, random), irisHex: pick(colours.eyes, random), ...!shaved && { hair }, wardrobe, accessories };
+  return { morphs, face, asymmetry: uneven, ageing, skinHex: pick(colours.skin, random), irisHex: pick(colours.eyes, random), ...!bare && { hair }, wardrobe, accessories };
 }

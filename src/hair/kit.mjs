@@ -238,7 +238,7 @@ export const carriers = ['spine_03', 'neck_01'];
 // Millimetres in the head frame become metres in the head socket, or, with a
 // weight rule, a skin shared between the head and the carriers. `normals` and
 // `strand` come from the shading of the whole groom.
-export function geometry({ positions, triangles, colors, uv, bind, normals = new Float32Array(positions.length), strand = new Float32Array(positions.length / 3 * 4), white }, figure, fit, weight) {
+export function geometry({ positions, triangles, colors, uv, bind, normals = new Float32Array(positions.length), strand = new Float32Array(positions.length / 3 * 4), aged }, figure, fit, weight) {
   const g = new BufferGeometry().setIndex(triangles), n = positions.length / 3, at = new Float32Array(3 * n);
   const indices = weight && new Uint16Array(4 * n), weights = weight && new Float32Array(4 * n);
   const head = figure.skeleton.bones.indexOf(figure.bones.head), { x: ox, y: oy, z: oz } = weight ? fit.origin : { x: 0, y: 0, z: 0 };
@@ -267,7 +267,7 @@ export function geometry({ positions, triangles, colors, uv, bind, normals = new
     g.setAttribute('skinWeight', new BufferAttribute(weights, 4));
   }
   if (uv) g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  if (uv && white) g.setAttribute('white', new Float32BufferAttribute(white, 1));
+  if (uv && aged) g.setAttribute('aged', new BufferAttribute(aged, 2));
   // Not a vertex attribute. A motion solver reads which guide each vertex of
   // the free lengths follows, and how far along it.
   if (weight && bind) {
@@ -648,7 +648,8 @@ function mirror(part) {
 // that it has guide chains for motion. `structure` tells a motion solver how
 // the free hair behaves: straight, wavy, curly, coily, tail or braid.
 // `follicles` returns the share of the scalp that roots and stubble cover in a
-// direction, which draws the hairline, the partings and a fade on the skin.
+// direction, which draws the hairline, the partings and a fade on the skin. A
+// style can consist of that alone: then `build` adds nothing.
 export function defineStyle(id, build, {
   families = ['female', 'male'], tint = '#4d3025', roughness = .86,
   weight = backWeight, cards = strandCards, strands = strandMaterial, structure = 'straight',
@@ -661,11 +662,11 @@ export function defineStyle(id, build, {
       const color = options.color ?? tint, studio = figure.atLeast('hair', 'dense');
       const detailed = figure.atLeast('hair', 'cards');
       const material = bodyMaterial(id, color, own, roughness, detailed);
-      const fibres = detailed && strands(id, color, studio, own);
+      const fibres = detailed && strands && strands(id, color, studio, own);
       const cover = coverFor(figure.recipe);
       const groom = { structure, centre: fit.centre.clone().multiplyScalar(.001).add(fit.origin), radii: fit.radii.clone().multiplyScalar(.001) };
       const { grey, thinning } = figure.years ?? {}, male = figure.meta.family === 'male';
-      const aged = (grey > .01 || thinning > .01) && ageHair({ grey, thinning, male }, { fit, tint: color, hairline: hairlineHeight });
+      const aged = (grey > .01 || thinning > .01) && ageHair({ grey, thinning, male }, { fit, tint: color, hairline: hairlineHeight, skin: skinReach(fit) });
       const light = lightness(new Color(aged ? aged.root : color));
       material.userData.hair.light = light;
       if (fibres) Object.assign(fibres.userData.hair, { light }, aged && { white: aged.white });
@@ -675,6 +676,7 @@ export function defineStyle(id, build, {
         const crown = create(), lengths = create();
         build({ id, crown, lengths, fit, low, detailed, studio, options, figure });
         const parts = [crown, crown.cards, lengths, lengths.cards].filter(part => part?.triangles.length);
+        if (!parts.length) continue;
         const spare = detailed && !studio && !low ? parts.filter(part => part.uv) : [];
         for (const part of spare) simplify(part);
         if (options.mirror) for (const part of [crown, lengths]) mirror(part);
@@ -739,7 +741,7 @@ export function defineStyle(id, build, {
         if (lengths.triangles.length) mount(lengths, true);
       }
       generated.set(figure, meshes);
-      if (!detailed) return;
+      if (!detailed && meshes.length) return;
       const roots = follicles({ fit, figure, options }), drawn = aged ? aged.roots(roots) : roots, other = new Vector3();
       const seen = options.mirror ? Object.assign(d => drawn(other.set(-d.x, d.y, d.z)), drawn) : drawn;
       return follicleLayer({ figure, own }, fit, { color: aged ? aged.root : color, cover: seen });

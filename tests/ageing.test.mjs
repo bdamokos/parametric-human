@@ -40,6 +40,12 @@ test('people change steadily with the years, and each trait changes only its own
   }
 });
 
+test('a man can have lost most of his hair at 28, and one of 75 less than his peers', () => {
+  const lost = (age, thinning) => ageAmounts({ age, sex: 'male', ageing: { thinning } }).thinning;
+  assert.ok(lost(28, 1) > .55 && lost(28, .5) < .15 && lost(28, 0) < .02);
+  assert.ok(lost(75, 1) > .7 && lost(75, -1) < .75 * lost(75, 0));
+});
+
 const folder = process.env.HUMAN_BASES, all = v => Object.fromEntries(ageingTraits.map(name => [name, v]));
 const { traits } = contract.face, ends = (k, far) => Object.fromEntries(traits.map((name, i) => [name, (i * (2 * k + 3) + (k >> 1)) % (k + 2) % 2 ? far : -far]));
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
@@ -97,7 +103,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       const human = assembleHuman(base, { ...recipe, hair: 'short' }), list = hairs(human);
       for (const { geometry, name } of list) for (const [key, { array }] of Object.entries(geometry.attributes)) assert.ok(array.every(Number.isFinite), name + ' ' + key);
       counts.push(list.reduce((sum, m) => sum + m.geometry.index.count, 0));
-      const tint = list.map(m => m.geometry.attributes.white).filter(Boolean).flatMap(({ array }) => [array.reduce((sum, v) => sum + v, 0) / array.length]);
+      const tint = list.map(m => m.geometry.attributes.aged).filter(Boolean).map(aged => Array.from({ length: aged.count }, (_, i) => aged.getX(i)).reduce((sum, v) => sum + v, 0) / aged.count);
       whites.push(tint.length ? max(...tint) : 0);
       human.dispose();
     }

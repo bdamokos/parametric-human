@@ -356,6 +356,17 @@ const buzz = cut({
   lane: (d, rim, i, studio) => rim < .06 ? 3 : rim < .11 ? 2 + i % 2 : studio || rim < .17 ? 1 + i % 2 : i % 3 ? 0 : 1,
 });
 
+// Shorter than any strand can show: a shadow in the skin, which keeps the whole
+// outline of the hair. `length` is in millimetres. Right after a shave the roots
+// still darken the skin.
+const shaved = {
+  build() {},
+  follicles({ options: { length = 1 } }) {
+    if (!(length >= 0 && length <= 3)) throw new RangeError('Expected the length of shaved hair from 0 to 3 mm');
+    return Object.assign(hairlineCover(hairlineHeight, { depth: .2 + .55 * (1 - exp(-length / 1.4)), soft: .13 }), { stroke: .5 + .6 * length, reach: .3 * length });
+  },
+};
+
 // Stubble that thins out to bare skin over the ears and nape and grades up
 // into the short sides, under a longer top brushed forward.
 // The clippers follow the ear arch and round off at the cheek. Everything
@@ -503,6 +514,7 @@ const pixie = cut({
 
 export const styles = {
   buzz: style('buzz', buzz, { tint: '#4f3d30' }),
+  shaved: style('shaved', shaved, { tint: '#3a2c24', strands: null }),
   textured_crop: style('textured_crop', texturedCrop, { tint: '#3a2a20' }),
   fade: style('fade', fade, { tint: '#1f1a18' }),
   side_part: style('side_part', sidePart, { tint: '#5a3d28' }),
@@ -512,6 +524,7 @@ export const styles = {
 export const classics = { short: style('short', crop, { tint: '#382321' }) };
 export const catalog = [
   { id: 'buzz', label: 'Buzz cut', group: 'short', family: 'male', color: '#5a4636' },
+  { id: 'shaved', label: 'Shaved head', group: 'short', family: 'male', color: '#3a2c24' },
   { id: 'textured_crop', label: 'Textured crop', group: 'short', family: 'male', color: '#3b2a20' },
   { id: 'fade', label: 'Taper fade', group: 'short', family: 'male', color: '#1d1917' },
   { id: 'side_part', label: 'Tapered side part', group: 'short', family: 'male', color: '#7a5a3a' },

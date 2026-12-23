@@ -46,7 +46,9 @@ export function ageAmounts({ age, sex = 'female', ageing } = {}) {
   // A trait of one is as far as ten to fifteen years ahead of the others.
   const more = (name, by = .45) => 1 + by * own[name], years = (name, by) => age + by * own[name];
   const loss = clock * more('volume'), sag = clock ** 1.25 * more('sag');
-  const lines = years('lines', 14), sun = years('sun', 14), grey = years('grey', 12), thin = years('thinning', 14);
+  const lines = years('lines', 14), sun = years('sun', 14), grey = years('grey', 12);
+  // Hair loss runs in families. A few men have lost most of it at 30.
+  const thin = years('thinning', 14) + 40 * max(0, own.thinning) ** 3;
   return {
     clock,
     // Skomina et al. 2022: 3D scans of 120 faces, about 24 against 76 years.
