@@ -483,10 +483,7 @@
    "exports twin_braids, wide_leg_trousers, pendant, crossbody_bag": 9.3,
    "exports side_braid, joggers, locket, messenger_bag": 5.7
   },
-  "clock": [],
-  "quick": [
-   "exports curly_bob, field_jacket, hoop_large, dome_ring"
-  ]
+  "clock": []
  },
  "tests/export-formats.test.mjs": {
   "seconds": 192,
@@ -499,11 +496,13 @@
    "a phone goes along with the hand that uses it": 29,
    "a dressed female walks and stands up the same after a round trip": 52,
    "an avatar follows VRM 1.0": 35,
-   "a dressed male walks and stands up the same after a round trip": 42
+   "a dressed male walks and stands up the same after a round trip": 42,
+   "eyes keep their pupil, iris and white in the files, from the lightest level to the richest": 2.7
   },
   "clock": [],
   "quick": [
-   "a necklace gives way to a raised arm in the file too"
+   "a necklace gives way to a raised arm in the file too",
+   "eyes keep their pupil, iris and white in the files, from the lightest level to the richest"
   ]
  },
  "tests/export.test.mjs": {
@@ -514,9 +513,14 @@
    "a mesh nobody here knows keeps its material, textures and film details": 3.3,
    "film meshes stand in for the live ones, once, where their owner put them": 2.1,
    "strands arrive as given in world space and follow the skin from the bind pose": 1.7,
-   "a dressed figure on a real base comes through whole": 17
+   "a dressed figure on a real base comes through whole": 17,
+   "the frames of an animation share all that stays the same": 0.6
   },
-  "clock": []
+  "clock": [],
+  "quick": [
+   "strands arrive as given in world space and follow the skin from the bind pose",
+   "the frames of an animation share all that stays the same"
+  ]
  },
  "tests/face-shape.test.mjs": {
   "seconds": 216,
@@ -528,7 +532,10 @@
    "female_base.glb keeps its face without traits, and both halves alike with them": 6.1,
    "male_base.glb keeps its face without traits, and both halves alike with them": 5.7
   },
-  "clock": []
+  "clock": [],
+  "quick": [
+   "a face takes known traits from -1 to 1"
+  ]
  },
  "tests/facial-expression.test.mjs": {
   "seconds": 1,
@@ -685,10 +692,7 @@
    "the classic styles record guides for all their free hair": 2.8,
    "a step stays within the frame budget": 2.8
   },
-  "clock": [],
-  "quick": [
-   "colliders are measured on the body and follow its joints"
-  ]
+  "clock": []
  },
  "tests/hair-short.test.mjs": {
   "seconds": 413,
@@ -895,10 +899,7 @@
    "male_base.glb draws the same pupil at every level and tracks the moving lids": 6.4,
    "the eye shader finds every part of the physical shader it replaces": 0.5
   },
-  "clock": [],
-  "quick": [
-   "the eye shader finds every part of the physical shader it replaces"
-  ]
+  "clock": []
  },
  "tests/package.test.mjs": {
   "seconds": 1,
@@ -906,10 +907,7 @@
   "slow": {
    "the published exports match the contract": 0.6
   },
-  "clock": [],
-  "quick": [
-   "the published exports match the contract"
-  ]
+  "clock": []
  },
  "tests/phone-interaction.test.mjs": {
   "seconds": 70,
@@ -1054,7 +1052,10 @@
    "a held load gives the same spring response across irregular steps, with no shared history": 0.6,
    "surface motion is reversible, isolated across clones and matching on both detail levels": 0.8
   },
-  "clock": []
+  "clock": [],
+  "quick": [
+   "surface motion is reversible, isolated across clones and matching on both detail levels"
+  ]
  },
  "tests/studio.test.mjs": {
   "seconds": 19,
@@ -1115,7 +1116,10 @@
    "female_base.glb catalog fit and disposal": 10.2,
    "male_base.glb catalog fit and disposal": 9.1
   },
-  "clock": []
+  "clock": [],
+  "quick": [
+   "layering uses the selected installers in an independent wardrobe"
+  ]
  },
  "tests/wardrobe-coat-lapel.test.mjs": {
   "seconds": 22,
@@ -1139,7 +1143,8 @@
   },
   "clock": [],
   "quick": [
-   "derby bow reacts to its own ankle without pulling either knot or the fixed crossings"
+   "derby bow reacts to its own ankle without pulling either knot or the fixed crossings",
+   "free hiking laces stay clear of tongue, crossings and speed hooks during braking"
   ]
  },
  "tests/wardrobe-dinner.test.mjs": {
@@ -1166,7 +1171,10 @@
    "direct elbow motion releases without drift at shoulder raise 175": 2.4,
    "first closing the elbow while seated does not leave a raised coat when standing": 4.6
   },
-  "clock": []
+  "clock": [],
+  "quick": [
+   "direct elbow motion releases without drift at shoulder raise 175"
+  ]
  },
  "tests/wardrobe-foundation.test.mjs": {
   "seconds": 1,
@@ -1226,10 +1234,7 @@
    "male_base.glb the hem of a walking coat rides over the creases of wide trousers": 4.3,
    "male_base.glb a seated coat depends on the pose alone": 7.6
   },
-  "clock": [],
-  "quick": [
-   "a raised shirt front lifts the rolled lapels without moving the fastening"
-  ]
+  "clock": []
  },
  "tests/wardrobe-motion.test.mjs": {
   "seconds": 19,
@@ -1248,7 +1253,6 @@
   },
   "clock": [],
   "quick": [
-   "a slow frame at constant speed adds no impulse to a skirt or shoelace",
    "jogger cords have the same rest lengths when motion starts seated"
   ]
  },
@@ -1332,7 +1336,8 @@
   },
   "clock": [],
   "quick": [
-   "the satin beside the curved overlap has no diagonal ridges",
+   "a change of stride alone produces hem lag on opposite sides",
+   "a turning crossover keeps the wrap hem clear without snapping between shins",
    "pencil_skirt clears moving thighs, knees and calves through a turning stride and sit"
   ]
  },
