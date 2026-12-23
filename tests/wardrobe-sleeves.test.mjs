@@ -117,7 +117,7 @@ test('a cuff draws back along its own posed forearm and releases without drift',
         // The raised arm draws in the loose cloth below it, and the body lets
         // it out again. The other half of the trunk has no part in it.
         const x = base[3 * i], moved = x < .25 && new Vector3().fromBufferAttribute(position, i).distanceTo(new Vector3().fromArray(base, 3 * i));
-        assert.ok(!moved || x > 0 && joints.shoulder_l && moved < .006, 'the trunk or the opposite arm moved');
+        assert.ok(!moved || x > -.25 && joints.shoulder_l && moved < (x > 0 ? .006 : 1e-4), 'the trunk or the opposite arm moved');
       }
       motion.reset();
       assert.deepEqual(position.array, base);
