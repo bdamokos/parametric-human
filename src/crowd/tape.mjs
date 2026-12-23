@@ -7,16 +7,16 @@ const gap = 2;
 export function createTapes(meshes) {
   // `at` lists where in the arrays something moves, in the order it was found.
   const parts = meshes.map(({ geometry: { attributes: { position, normal } } }) => ({
-    attributes: [position, normal], since: position.version, rest: null, known: new Uint8Array(position.count), at: new Uint32Array(0),
+    attributes: [position, normal].filter(Boolean), since: position.version, rest: null, known: new Uint8Array(position.count), at: new Uint32Array(0),
   }));
   for (const part of parts) part.rest = part.attributes.map(({ array }) => array.slice());
   // What the solver left in the meshes while something else is shown there.
   let own = null;
 
   function look(part) {
-    const { attributes: [{ array: p, version }, { array: n }], rest: [r, m], known } = part, found = [];
+    const { attributes: [{ array: p, version }, normals], rest: [r, m], known } = part, n = normals?.array, found = [];
     if (version === part.since) return;
-    for (let i = 0, o = 0; i < known.length; i++, o += 3) if (!known[i] && (p[o] !== r[o] || p[o + 1] !== r[o + 1] || p[o + 2] !== r[o + 2] || n[o] !== m[o] || n[o + 1] !== m[o + 1])) {
+    for (let i = 0, o = 0; i < known.length; i++, o += 3) if (!known[i] && (p[o] !== r[o] || p[o + 1] !== r[o + 1] || p[o + 2] !== r[o + 2] || n && (n[o] !== m[o] || n[o + 1] !== m[o + 1]))) {
       known[i] = 1;
       found.push(o, o + 1, o + 2);
     }
@@ -42,6 +42,7 @@ export function createTapes(meshes) {
     get bytes() { return parts.reduce((sum, { at }) => sum + 8 * at.length, 0); },
     // A tape for a clip of so many frames. Moments on it run from 0 to 1.
     tape(frames) {
+      frames = Math.max(8, Math.ceil(frames));
       const cells = [];
       let taken = [];
       return {
