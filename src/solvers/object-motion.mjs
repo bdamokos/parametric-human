@@ -11,7 +11,7 @@ export const ease = x => {
 };
 const zero = [0, 0, 0];
 
-export function readObject({ massKg, parts, handles, motion }) {
+export function readObject({ massKg, parts, handles, motion }, hand = 'right') {
   positive(massKg, 'massKg');
   if (!Array.isArray(parts) || !parts.length) throw TypeError('Expected object parts');
   const ids = new Map();
@@ -27,19 +27,19 @@ export function readObject({ massKg, parts, handles, motion }) {
   });
   if (grips[0].part.fixed) throw RangeError('First handle must move');
   const weight = clamp(massKg / 2, 0, 1);
-  const path = motion.type === 'turn' ? turns(motion, grips) : route(motion, weight);
+  const path = motion.type === 'turn' ? turns(motion, grips) : route(motion, weight, hand, parts.find(p => p.liquid)?.liquid.fill);
   const carry = vec(triple(motion.carry ?? zero, 'carry'));
   return { grips, weight, carry, ...path };
 }
 
-function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0 }, grips) {
+function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, returnSeconds = 0 }, grips) {
   const up = vec(unit(triple(axis, 'turn axis')));
   const travel = finite(angleDeg, 'angleDeg') * DEG;
   const count = Math.ceil(positive(Math.abs(angleDeg), 'angular travel') / positive(strokeDeg ?? Math.abs(angleDeg), 'strokeDeg'));
   if (count > 64) throw RangeError('Too many return strokes');
   if (count > 1) for (const { part, style } of grips) {
     if (part.fixed) continue;
-    if (style !== 'wrap' || part.horizontal || Math.abs(up.y) < .999999 || vec(part.center ?? zero).cross(up).length() > .00001)
+    if (!['wrap', 'cap'].includes(style) || part.horizontal || Math.abs(up.y) < .999999 || vec(part.center ?? zero).cross(up).length() > .00001)
       throw RangeError('Return strokes require a coaxial round handle');
   }
   if (finite(torqueNm, 'torqueNm') < 0 || finite(rise, 'rise') < 0) throw RangeError('Negative resistance or lift');
@@ -47,7 +47,9 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0 }, grips) {
   const step = travel / count, drive = .26 + Math.abs(step) * .35 + effort * .15;
   const reset = .55, period = drive + reset, start = .12 + .38 * effort;
   const resistance = .16 * effort;
-  const end = count * period - reset + resistance, duration = start + end + (rise ? .5 : 0);
+  const end = count * period - reset + resistance;
+  const duration = start + end + (rise ? .5 : 0) + (returnSeconds ? .14 + positive(returnSeconds, 'returnSeconds') : 0);
+  if (returnSeconds && (rise || count > 1)) throw RangeError('Spring return requires a single turn');
   return {
     duration, effort, step, checkpoints: [0, start, start + drive + resistance, duration],
     at(t) {
@@ -56,9 +58,10 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0 }, grips) {
       const length = i ? drive : drive + resistance, u = elapsed - i * period - (i ? resistance : 0);
       const wind = ease(u / length), back = (u - length) / reset;
       const open = .53 * ease(back / .32) * ease((1 - back) / .32);
-      const stroke = wind - ease((back - .25) / .5);
+      const spring = returnSeconds ? ease((t - duration + returnSeconds) / returnSeconds) : 0;
+      const stroke = wind - ease((back - .25) / .5) - spring;
       const offset = up.clone().multiplyScalar(rise * ease((t - start - end) / .5));
-      const angle = (i + wind) * step;
+      const angle = (i + wind - spring) * step;
       return { offset, rotation: new Quaternion().setFromAxisAngle(up, angle), angle,
         handRotation: new Quaternion().setFromAxisAngle(up, stroke * step), open, stroke,
         effort: effort * ease((t + .08) / start) * (1 - ease(elapsed / drive)) };
@@ -66,27 +69,38 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0 }, grips) {
   };
 }
 
-function route({ type, poses }, weight) {
+function route({ type, poses, mirror, start: initial = zero }, weight, hand, fill) {
   if (type !== 'path' || !Array.isArray(poses) || !poses.length) throw TypeError('Expected turn or path with poses');
   let duration = 0;
-  let offset = new Vector3(), rotation = new Quaternion();
-  const segments = poses.map(key => {
-    const start = duration, from = offset, before = rotation;
+  let offset = vec(triple(initial, 'initial offset')), rotation = new Quaternion();
+  if (mirror && hand === 'left') offset.x *= -1;
+  const segments = poses.map((key, index) => {
+    const start = duration, from = offset, before = rotation, filled = fill;
     offset = vec(triple(key.offset ?? zero, 'offset'));
     const r = key.rotation ?? [0, 0, 0, 1];
     if (!Array.isArray(r) || r.length !== 4 || ![...r].every(Number.isFinite) || !(Math.hypot(...r) > 1e-8))
       throw RangeError('Expected a nonzero xyzw rotation');
     rotation = new Quaternion().fromArray(r).normalize();
+    if (mirror && hand === 'left') {
+      offset.x *= -1;
+      rotation.y *= -1;
+      rotation.z *= -1;
+    }
+    fill = key.fill ?? filled;
+    if (fill !== undefined && (!(fill >= 0 && fill <= 1) || !Number.isFinite(filled))) throw RangeError('Expected fill between 0 and 1');
     const seconds = positive(key.seconds ?? (.22 + from.distanceTo(offset) * 1.7 + before.angleTo(rotation) * .28) * (1 + .6 * weight), 'seconds');
     duration += seconds;
-    return { start, seconds, from, before, offset, rotation };
+    return { start, seconds, from, before, offset, rotation, filled, fill, pour: key.pour, index };
   });
   return {
     duration, checkpoints: [0, ...segments.flatMap(s => [s.start + s.seconds / 2, s.start + s.seconds])],
     at(t) {
       const s = segments.find(s => t < s.start + s.seconds) ?? segments.at(-1);
       const u = ease((t - s.start) / s.seconds);
-      return { offset: s.from.clone().lerp(s.offset, u), rotation: s.before.clone().slerp(s.rotation, u) };
+      const draining = s.pour ? ease(((t - s.start) / s.seconds - .55) / .45) : u;
+      return { fill: s.fill == null ? undefined : s.filled + (s.fill - s.filled) * draining,
+        stream: s.pour ? 4 * draining * (1 - draining) : 0, segment: s.index, progress: u,
+        offset: s.from.clone().lerp(s.offset, u), rotation: s.before.clone().slerp(s.rotation, u) };
     },
   };
 }

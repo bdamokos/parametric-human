@@ -1,8 +1,63 @@
 // Nominal dimensions of the example props, in metres. The same parts
 // describe the visible solids and the surfaces the fingers encounter.
 import { BoxGeometry, CircleGeometry, CylinderGeometry, LatheGeometry, RingGeometry, Vector2, Group, Mesh, MeshStandardMaterial } from 'three';
+import { vesselLiquid } from './liquid.mjs';
 
 export const OBJECTS = {
+  jam: {
+    massKg: .43,
+    parts: [
+      { id: 'lid', type: 'cylinder', radius: .043, height: .023, color: '#b09760', metalness: .6, flutes: true, marker: '#4d3021' },
+      { id: 'rim', type: 'cylinder', radius: .035, height: .012, center: [0, -.006, 0], fixed: true, color: '#7f3b2b', thickness: .003 },
+      { id: 'body', type: 'cylinder', radius: .0385, height: .128, center: [0, -.076, 0], fixed: true, color: '#922c32',
+        bands: [[-.046, .003, '#f5cb80'], [0, .051, '#ede2ca'], [.046, .003, '#f5cb80']] },
+    ],
+    handles: [{ part: 'lid', style: 'cap' }, { part: 'body', style: 'wrap', offset: -.004 }],
+    motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 68, strokeDeg: 34, torqueNm: 1.36, rise: .089, carry: [0, .039, -.056] },
+  },
+  switch: {
+    massKg: .018,
+    parts: [
+      { id: 'button', half: [.021, .021, .008], color: '#e5e4d8' },
+      { id: 'surround', half: [.046, .046, .009], center: [0, 0, .017], fixed: true, color: '#414952' },
+    ],
+    handles: [{ part: 'button', style: 'press' }],
+    motion: { type: 'path', poses: [
+      { offset: [0, 0, .006], seconds: .14 }, { offset: [0, 0, .006], seconds: .19 },
+      { offset: [0, 0, 0], seconds: .13 },
+    ] },
+  },
+  pen: {
+    massKg: .017,
+    parts: [
+      { id: 'barrel', type: 'cylinder', radius: .0056, height: .136, center: [0, .076, 0],
+        color: '#28313c', bands: [[-.044, .003, '#b19149'], [.064, .003, '#b19149']] },
+      { id: 'nib', type: 'cylinder', radius: .0018, height: .008, center: [0, .004, 0], color: '#b19149', metalness: .8 },
+    ],
+    handles: [{ part: 'barrel', offset: -.036, style: 'tripod' }],
+    motion: { type: 'path', held: true, ink: '#27456a', start: [0, .024, 0], poses: [
+      { offset: [0, 0, 0], seconds: .34 },
+      { offset: [.01, 0, .016], seconds: .18 }, { offset: [.007, 0, -.003], seconds: .17 },
+      { offset: [.016, 0, .007], seconds: .13 }, { offset: [.023, 0, -.002], seconds: .12 },
+      { offset: [.028, 0, .009], seconds: .13 }, { offset: [.026, 0, 0], seconds: .12 },
+      { offset: [.047, 0, .006], seconds: .18 }, { offset: [.051, .009, .008], seconds: .16 },
+    ] },
+  },
+  glass: {
+    massKg: .41,
+    parts: [
+      { id: 'glass', type: 'cylinder', radius: .033, height: .124, thickness: .002,
+        color: '#b3deda', opacity: .31, liquid: { color: '#e78421', fill: .76 } },
+    ],
+    handles: [{ part: 'glass', style: 'wrap' }],
+    motion: { type: 'path', mirror: true, poses: [
+      { offset: [.02, .157, .025], seconds: .64 },
+      { offset: [.06, .20, .04], rotation: [0, 0, -.54, .84167], seconds: .93, pour: true, fill: .45 },
+      { offset: [.06, .20, .04], rotation: [0, 0, -.54, .84167], seconds: .25 },
+      { offset: [.024, .128, .02], seconds: .73 },
+      { offset: [0, 0, 0], seconds: .6 },
+    ] },
+  },
   key: {
     massKg: .026,
     parts: [
@@ -21,7 +76,7 @@ export const OBJECTS = {
       { id: 'rose', half: [.033, .045, .007], center: [0, 0, .088], fixed: true, color: '#a18f70', metalness: .8 },
     ],
     handles: [{ part: 'rail', style: 'wrap' }],
-    motion: { type: 'turn', axis: [0, 0, 1], angleDeg: -28, torqueNm: .5 },
+    motion: { type: 'turn', axis: [0, 0, 1], angleDeg: -28, torqueNm: .5, returnSeconds: .28 },
   },
   jar: {
     massKg: .58,
@@ -38,11 +93,23 @@ export const OBJECTS = {
 export function createObjectProp(object, { segments = 48 } = {}) {
   const root = new Group(), moving = new Group(), fixed = new Group();
   root.add(moving, fixed);
+  const liquids = [];
+  const draw = object.motion?.ink && trace(object.motion, fixed);
   for (const part of object.parts) {
     const { center = [0, 0, 0], color = '#b1bac1' } = part;
     const geometry = shell(part, segments);
     const mesh = new Mesh(geometry, new MeshStandardMaterial({ color, roughness: .36, metalness: part.metalness ?? 0 }));
     mesh.name = part.id;
+    if (part.opacity !== undefined) {
+      mesh.material.transparent = true;
+      mesh.material.opacity = part.opacity;
+      mesh.material.depthWrite = false;
+    }
+    if (part.liquid) {
+      const liquid = vesselLiquid(part, segments);
+      liquids.push(liquid);
+      mesh.add(liquid.mesh);
+    }
     decorate(mesh, part, segments);
     if (part.horizontal) mesh.rotation.z = -Math.PI / 2;
     mesh.position.fromArray(center);
@@ -57,6 +124,8 @@ export function createObjectProp(object, { segments = 48 } = {}) {
         group.position.fromArray(pose.position);
         group.quaternion.fromArray(pose.rotation);
       }
+      for (const liquid of liquids) liquid.update(moving.quaternion, frame.fill);
+      if (draw) draw(frame);
     },
     dispose() {
       root.removeFromParent();
@@ -102,4 +171,28 @@ function decorate(mesh, part, segments) {
     accent(new RingGeometry(.70 * radius, .73 * radius, segments).rotateX(-Math.PI / 2), marker, 0, height / 2 + .00006, 0);
     accent(new CircleGeometry(.13 * radius, 24).rotateX(-Math.PI / 2), marker, 0, height / 2 + .00006, radius * .44);
   }
+}
+
+// A tool can leave a line only while both ends of a stroke are on the
+// plane. A seek rebuilds the visible length from the same path keys.
+function trace({ poses, start, ink }, fixed) {
+  const segments = [];
+  for (const [i, key] of poses.entries()) {
+    const a = i ? poses[i - 1].offset : start, b = key.offset;
+    if (a[1] || b[1]) continue;
+    const dx = b[0] - a[0], dz = b[2] - a[2], length = Math.hypot(dx, dz);
+    if (!length) continue;
+    const line = new Mesh(new BoxGeometry(length, .0002, .00094).translate(length / 2, 0, 0),
+      new MeshStandardMaterial({ color: ink }));
+    line.position.fromArray(a);
+    line.rotation.y = -Math.atan2(dz, dx);
+    fixed.add(line);
+    segments.push({ line, i });
+  }
+  return frame => {
+    for (const { line, i } of segments) {
+      line.scale.x = i < frame.segment ? 1 : i === frame.segment ? frame.progress : 0;
+      line.visible = line.scale.x > 0;
+    }
+  };
 }

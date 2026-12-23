@@ -38,6 +38,25 @@ function gaps(skin, distance, scale) {
   return near;
 }
 
+// Lay the palm across the lid and flex around its edge. Measure the palm
+// clearance again after curling because the knuckle pads move with it.
+function cap({ skin, scale, size, spec }) {
+  const { model } = skin, { part, yaw } = spec;
+  if (part.type !== 'cylinder' || part.horizontal || part.radius > .7 * size)
+    throw RangeError('Cap requires a round lid within hand span');
+  const normal = new Vector3(0, -1, 0);
+  const along = new Vector3(0, 0, 1).applyAxisAngle(normal, model.sign * yaw);
+  const turn = handFrame(model, along, normal);
+  const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(along, -1.02 * size)
+    .addScaledVector(normal, -part.height / 2 - .23 * size);
+  const values = anglesOf(model, {
+    thumb: { abduct: 42, flex: 21, roll: 35, mcp: 25, ip: 19 },
+    index: { mcp: 17, pip: 52, dip: 27, spread: 5 }, middle: { mcp: 17, pip: 45, dip: 24 },
+    ring: { mcp: 19, pip: 52, dip: 27, spread: -5 }, pinky: { mcp: 27, pip: 58, dip: 29, spread: -9 },
+  });
+  return { wrist, turn, values, normal, held: [0, 1, 2, 3, 4], retreat: new Vector3(0, .09, -.037) };
+}
+
 function wrap({ skin, scale, size, side, spec }) {
   const { model } = skin, { part, offset = 0, yaw = 0 } = spec;
   const { radius, height, center = [0, 0, 0], horizontal } = part;
@@ -56,9 +75,52 @@ function wrap({ skin, scale, size, side, spec }) {
   return { wrist, turn, values, normal, held, retreat: normal.clone().multiplyScalar(-.042).addScaledVector(along, -.077) };
 }
 
-// Lay a thin bow between the thumb pad and the side of the folded index.
-// Find both axes on the bent hand. Using the plane of a flat palm here
-// would place the near edge in the first knuckle.
+function press({ skin, scale, spec }) {
+  const { model } = skin, { part } = spec;
+  if (!part.half) throw TypeError('Press requires a button face');
+  const values = anglesOf(model, {
+    thumb: { abduct: 4, flex: 7, roll: 14, mcp: 15, ip: 18 },
+    index: { mcp: 3, pip: 9, dip: 3, spread: 3 }, middle: { mcp: 45, pip: 60, dip: 26 },
+    ring: { mcp: 56, pip: 69, dip: 36 }, pinky: { mcp: 62, pip: 72, dip: 44 },
+  });
+  const dir = new Vector3(0, .22, 1).normalize();
+  const normal = new Vector3(-model.sign, -.45, .099).normalize();
+  const turn = handFrame(model, dir, normal);
+  relax(skin, values, values.slice(), [], { steps: 14 });
+  const tip = new Vector3(0, 0, -Infinity), v = new Vector3();
+  for (const i of skin.members[1]) {
+    v.fromArray(skin.posed, i * 3).applyQuaternion(turn);
+    if (v.z > tip.z) tip.copy(v);
+  }
+  const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(tip, -scale);
+  wrist.z -= part.half[2] - .00018;
+  return { wrist, turn, values, held: [1], open: values, retreat: new Vector3(0, 0, -.048) };
+}
+
+function tripod({ skin, scale, side, spec }) {
+  const { model } = skin, { part, offset = 0 } = spec;
+  if (part.type !== 'cylinder' || part.radius > .012 || Math.abs(offset) > part.height / 2)
+    throw RangeError('Tripod requires a slender shaft');
+  const { values } = planHandshape(model.skeleton, side, 'tripod');
+  const gap = 2 * part.radius / scale;
+  const goals = ['index.pad', 'middle.pad'].map(b => ({ a: 'thumb.pad', b, slide: .2, face: .4, gap }));
+  relax(skin, values, values.slice(), goals, { steps: 24, loose: 2, stride: .055 });
+  const point = name => patchPoint(skin, patch(skin, name));
+  const mid = point('thumb.pad').lerp(point('index.pad').lerp(point('middle.pad'), .5), .5);
+  // From the pads towards the web of the thumb. The shaft continues past
+  // the pinch in both directions, so the palm and tucked fingers count too.
+  const { normal, radial, along } = model.palm;
+  const y = radial.clone().multiplyScalar(.69).addScaledVector(normal, -.68).addScaledVector(along, -.28).normalize();
+  const z = along.clone().addScaledVector(y, -along.dot(y)).normalize();
+  const turn = basis(y.clone().cross(z), y).invert();
+  const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(mid.applyQuaternion(turn), -scale);
+  wrist.y += offset;
+  const open = anglesOf(model, { thumb: { abduct: 33, flex: 2, mcp: 2, ip: 0 },
+    index: { mcp: 35, pip: 22 }, middle: { mcp: 37, pip: 24 } }, values);
+  return { wrist, turn, values, held: [0, 1, 2], open, retreat: new Vector3(.045 * model.sign, .024, -.052) };
+}
+
+// The bent index and thumb pad define the plane of the key bow.
 function lateral({ skin, scale, side, spec }) {
   const { model } = skin, { part } = spec;
   if (!part.half || part.half[1] > .009) throw RangeError('Lateral pinch requires a thin box across Y');
@@ -122,20 +184,31 @@ export function fitHandle(human, side, spec, solids) {
   if (!skin) throw TypeError('Manipulation requires fitted hand skin');
   const { model } = skin;
   const scale = model.hand.getWorldScale(new Vector3()).x;
+  // A low lid has no free underside while it is seated. Let the fingers
+  // slide on its side without hooking under it and into the vessel.
   const parts = solids.filter(p => !!p.fixed === !!spec.part.fixed);
+  if (spec.style === 'cap') {
+    const { part } = spec, center = vec(part.center ?? [0, 0, 0]);
+    center.y -= .05;
+    parts[parts.indexOf(part)] = { ...part, center: center.toArray(), height: part.height + .10 };
+  }
   const ctx = { skin, scale, size: skin.size * scale, spec, side, parts };
-  const make = { wrap, lateral, grip: opposed, pinch: opposed }[spec.style];
+  const make = { __proto__: null, cap, wrap, lateral, tripod, press, grip: opposed, pinch: opposed }[spec.style];
   if (!make) throw RangeError('Unknown handle style ' + spec.style);
   const fit = make(ctx);
   const { wrist, turn, normal, values, held } = fit;
   const distance = surface(parts, wrist, turn, scale);
+  const spots = spec.style === 'cap' ? DIGITS.map(d => ({ place: d + '.pad',
+    point: vec(spec.part.center ?? [0, 0, 0]).sub(wrist).applyQuaternion(turn.clone().invert()).divideScalar(scale),
+    normal: model.palm.normal, slide: 1e4,
+  })) : [];
   const wish = values.slice();
   poseSkin(skin, values);
   for (let i = 0; i < (normal ? 2 : 1); i++) {
     if (normal) seatPalm(skin, distance, scale, wrist, normal);
-    relax(skin, values, wish, [], { steps: 24, loose: 1.6, stride: .08, object: { distance, held } });
+    relax(skin, values, wish, [], { steps: 24, loose: 1.6, stride: .08, object: { distance, held, spots } });
   }
-  const contact = gaps(skin, distance, scale);
+  const contact = gaps(skin, surface([spec.part], wrist, turn, scale), scale);
   const fingers = opening(ctx, fit, parts);
   const rest = restingHand(model);
   return { ...fit, side, spec, model, contact, rest, fingers };

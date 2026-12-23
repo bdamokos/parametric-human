@@ -22,7 +22,9 @@ function place(human, side, grips) {
   const pair = grips.length === 2, { part, style } = grips[0];
   const sign = side === 'right' ? -1 : 1;
   if (part.horizontal) return spine.add(new Vector3(sign * .37, .1, .97).multiplyScalar(reach)).sub(vec(part.center ?? [0, 0, 0]));
+  if (style === 'press') return spine.add(new Vector3(sign * .27, .32, 1.08).multiplyScalar(reach));
   if (style === 'lateral') return spine.add(new Vector3(sign * .22, .21, .94).multiplyScalar(reach));
+  if (style === 'tripod') return spine.add(new Vector3(sign * .27, -.29, .83).multiplyScalar(reach));
   return spine.add(new Vector3(pair ? 0 : (side === 'right' ? -.15 : .15), pair ? .085 : .01, .82).multiplyScalar(reach));
 }
 
@@ -34,7 +36,7 @@ function choosePurchase(human, fits, checkpoints, prepare) {
     const { part } = spec;
     const axis = part.horizontal ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
     const centre = vec(part.center ?? [0, 0, 0]);
-    const angles = spec.style === 'wrap' && !part.yaw ? [0, .22, -.22, .44, -.44, .66, -.66] : [0];
+    const angles = ['wrap', 'cap'].includes(spec.style) && !part.yaw ? [0, .22, -.22, .44, -.44, .66, -.66] : [0];
     return angles.map(a => {
       const q = new Quaternion().setFromAxisAngle(axis, a);
       return { cost: 0, residual: 0, a, wrist: wrist.clone().sub(centre).applyQuaternion(q).add(centre),
@@ -64,14 +66,15 @@ function choosePurchase(human, fits, checkpoints, prepare) {
 
 export function planManipulation(human, object, { hand = 'right', position, pose = {} } = {}) {
   handSide(hand);
-  const path = readObject(object);
+  const path = readObject(object, hand);
   const { grips, weight, effort = 0 } = path;
   human.setPose(pose);
   const start = position ? vec(triple(position, 'position')) : place(human, hand, grips);
   const identity = new Quaternion();
   const lift = path.carry.length() ? .46 + .25 * weight : 0;
-  const reach = 1 + .14 * weight, work = reach + lift;
-  const end = work + path.duration + lift, duration = end + .95;
+  const held = object.motion.held === true;
+  const reach = held ? 0 : 1 + .14 * weight, work = reach + lift;
+  const end = work + path.duration + lift, duration = end + (held ? .25 : .95);
   const fits = grips.map((spec, i) => {
     const side = i ? opposite(hand) : hand;
     const yaw = spec.part.horizontal ? .1 : spec.part.fixed ? .29 : .49 - (path.step ?? 0) * (side === 'left' ? -1 : 1) / 2;
@@ -99,8 +102,8 @@ export function planManipulation(human, object, { hand = 'right', position, pose
     for (const { side, model, wrist, turn, retreat, spec, rest, fingers } of fits) {
       const base = spec.part.fixed, shift = base ? .12 : 0;
       const keep = !base && object.motion.rise > 0;
-      const progress = ease((t - .09 + shift) / (reach - .42)) * (keep ? 1 : ease((duration - t - shift) / .53));
-      const closed = ease((t + shift - reach + .35) / .35) * (keep ? 1 : ease((end + .34 + shift - t) / .34));
+      const progress = held ? 1 : ease((t - .09 + shift) / (reach - .42)) * (keep ? 1 : ease((duration - t - shift) / .53));
+      const closed = held ? 1 : ease((t + shift - reach + .35) / .35) * (keep ? 1 : ease((end + .34 + shift - t) / .34));
       const open = 1 - closed * (1 - (base ? 0 : move.open ?? 0));
       const q = base ? identity : move.handRotation ?? move.rotation;
       const position = wrist.clone().addScaledVector(retreat, open * open).applyQuaternion(q).add(base ? origin : p);
@@ -109,6 +112,11 @@ export function planManipulation(human, object, { hand = 'right', position, pose
         position.lerp(point(model.hand), 1 - progress);
         position.x += (side === 'left' ? 1 : -1) * .32 * progress * (1 - progress);
         if (spec.part.horizontal) position.z -= .5 * progress * (1 - progress);
+        if (spec.style === 'cap' || spec.style === 'wrap' && !spec.part.horizontal) {
+          const arc = progress * (1 - progress);
+          position.y += .62 * arc;
+          position.z -= .51 * arc;
+        }
         quaternion.slerp(model.hand.getWorldQuaternion(new Quaternion()), 1 - progress);
       }
       const values = fingers(open).map((v, i) => rest[i] + progress * (v - rest[i]));
@@ -117,7 +125,8 @@ export function planManipulation(human, object, { hand = 'right', position, pose
     }
     const arms = solveArms(human, targets);
     for (const { side, model } of fits) model.apply(hands[side].values);
-    return { pose: entry, hands, arms, fixed: rigid(origin, identity), moving: rigid(p, move.rotation), angle: move.angle };
+    return { pose: entry, hands, arms, fixed: rigid(origin, identity), moving: rigid(p, move.rotation), angle: move.angle,
+      fill: move.fill, stream: move.stream, segment: move.segment, progress: move.progress };
   }
   return { sample, duration, contact: reach, release: end, fits };
 }
