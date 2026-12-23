@@ -308,15 +308,16 @@ def hang(parts, body, solids=(), shoes=(), straps=(), floor=None, steps=40, **op
         begun, made = time.time(), garments[name]
         xyz, normal, faces = made['sheet']
         fabric = {**fabrics.get(made['textile'], fabrics['cotton']), **options.get('fabric', {}).get(name, {})}
-        start = clear(xyz, normal, [*beneath, *shoes], options.get('gap', .003)+.0015)
+        gap, mean = options.get('gap', .003), neighbours(faces, len(xyz))
+        start = clear(xyz, normal, beneath, gap+.0015)
+        # A narrow leg would pull itself over the rim of a boot and into it, so
+        # cloth stays where a shoe lifts it.
+        lift = sloped(clear(start, normal, shoes, gap+.0015)-start, mean)
+        start += lift
         start += made['still'][:, None]*(xyz-start)
-        hung = simulate((start, made['cut'], faces), made['hold'], made['still'] == 1, made['ties'], fabric, steps, options)
-        mean = neighbours(faces, len(xyz))
+        hold = np.maximum(made['hold'], np.clip(np.linalg.norm(lift, axis=1)/.01, 0, 1))
+        hung = simulate((start, made['cut'], faces), hold, made['still'] == 1, made['ties'], fabric, steps, options)
         hung = xyz+evened(hung-xyz, mean, options.get('even', 10))
-        # A narrow leg pulls itself into a boot, and there the boot wins.
-        lift = clear(hung, normal, shoes, options.get('gap', .003))-hung
-        if lift.any():
-            hung += (1-made['still'])[:, None]*sloped(lift, mean)
         made['lay'](hung)
         waiting.remove(name)
         for part, at in zip(parts, worn):

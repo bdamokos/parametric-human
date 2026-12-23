@@ -27,7 +27,7 @@ def part(garment, textile, shape, longer=1):
     return dict(garment=garment, textile=textile, position=xyz.astype(np.float32), normal=normal, faces=faces, cut=xyz*(1, 1, longer), limb=np.ones(len(xyz)))
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-pillar, boot = tube(.15, 0, 1), tube(.187, 0, .15)
+pillar, boot = tube(.15, 0, 1), tube(.2, 0, .15)
 coat, patch = part('coat', 'linen', tube(.18, .02, .9), 1.08), part('shirt', 'cotton', tube(.178, .4, .6, -.4, .8))
 # As uneven as anything worn. An exact cylinder has no side to fold to.
 at = coat['position']
@@ -35,6 +35,7 @@ at[:, :2] *= 1+.01*np.sin(3*np.arctan2(at[:, :1], -at[:, 1:2])+40*at[:, 2:])
 cloth.hang([coat, patch], (pillar[0], pillar[2]), shoes=[(boot[0], boot[2])], floor=0)
 x, f = coat['position'].astype(float), coat['faces']
 f = f[:len(f)//2]  # The half of the triangles whose second edge runs down the coat.
+f = f[(x[f, 2] > .3).all(1)]  # Clear of the boot, where it stays as it was put on.
 length = lambda at: np.linalg.norm(at[f[:, 1]]-at[f[:, 2]], axis=1)
 sheet = cloth.BVHTree.FromPolygons(x.tolist(), coat['faces'].tolist())
 covered = [sheet.ray_cast(p.tolist(), (p*(1, 1, 0)).tolist())[0] is not None for p in patch['position'].astype(float)]
@@ -53,8 +54,8 @@ test('cloth keeps its cut, folds, rests on the body and covers boots and what it
   assert.ok(Math.abs(stretch - 1) < .02, 'lengths are ' + stretch + ' of the cut');
   assert.ok(folds > .008, 'spare length shows as folds: ' + folds + ' m');
   assert.ok(inside > .147, 'cloth sinks into the body, to ' + inside + ' m from its axis');
-  // The coat is cut narrower than the boot and pulls itself in there.
-  assert.ok(boot > .187, 'the boot shows through the coat, which is only ' + boot + ' m from its axis');
+  // The coat is cut narrower than the boot. Unless held there, it pulls itself in over the rim.
+  assert.ok(boot > .2, 'the boot shows through the coat, which is only ' + boot + ' m from its axis');
   // Without keep() the patch comes out through the coat as it settles.
   assert.ok(covered > .98, 'only ' + covered + ' of the patch is still under the coat');
   assert.equal(left, 0, 'nothing of the simulation stays in the scene');
