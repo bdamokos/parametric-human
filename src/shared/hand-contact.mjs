@@ -160,7 +160,7 @@ function build(model, mesh) {
       split(part.slice(part.length >> 1));
     };
     if (list.length) split([...list]);
-    return { list, chunks, boxes: new Float64Array(6 * chunks.length), whole: new Float64Array(6), pose: -1 };
+    return { list, chunks, boxes: new Float64Array(6 * chunks.length), whole: new Float64Array(6), pose: -1, last: new Int32Array(count).fill(-1) };
   });
   const chunk = new Uint16Array(count);
   for (const { chunks } of surfaces) chunks.forEach((list, c) => { for (const i of list) chunk[i] = c; });
@@ -386,7 +386,7 @@ function cornerAngle(P, face, k) {
 // the signed gap (negative inside), the normal and the triangle it belongs to.
 function probe(skin, samples, surface, reach, visit) {
   const P = skin.posed, { rings, fans, faces, region, kin, count } = skin;
-  const { chunks, whole } = surface, own = region[surface.list[0]], boxes = bounds(skin, surface);
+  const { chunks, whole, last } = surface, own = region[surface.list[0]], boxes = bounds(skin, surface);
   // The nearest corner is at most .58 of an edge from the nearest point.
   const limit = Math.max(reach, .004) ** 2 + .0062 ** 2;
   // Only a few groups of the surface lie near a group of samples.
@@ -404,6 +404,15 @@ function probe(skin, samples, surface, reach, visit) {
     const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
     if (x < whole[0] - reach || y < whole[1] - reach || z < whole[2] - reach || x > whole[3] + reach || y > whole[4] + reach || z > whole[5] + reach) continue;
     let best = limit, near = -1;
+    // Start from the corner that was nearest before: most groups drop out at once.
+    const before = last[i];
+    if (before >= 0) {
+      const d = (P[3 * before] - x) ** 2 + (P[3 * before + 1] - y) ** 2 + (P[3 * before + 2] - z) ** 2;
+      if (d < best) {
+        best = d;
+        near = before;
+      }
+    }
     for (const c of beside[skin.chunk[i]] ??= nearby(skin.chunk[i])) {
       const k = 6 * c, ex = Math.max(boxes[k] - x, x - boxes[k + 3], 0), ey = Math.max(boxes[k + 1] - y, y - boxes[k + 4], 0), ez = Math.max(boxes[k + 2] - z, z - boxes[k + 5], 0);
       if (ex * ex + ey * ey + ez * ez >= best) continue;
@@ -416,6 +425,7 @@ function probe(skin, samples, surface, reach, visit) {
       }
     }
     if (near < 0) continue;
+    last[i] = near;
     if (kin[i * count + near]) continue;
     let least = Infinity, face = -1, u = 0, v = 0, w = 0, nx = 0, ny = 0, nz = 0;
     const search = list => { for (const f of list) {
@@ -464,17 +474,46 @@ function probe(skin, samples, surface, reach, visit) {
   }
 }
 
-// Visit all near contacts of the posed hand. `reach` is the gap to report.
+// Visit all near contacts of the posed hand. `reach` is the gap to report. A
+// survey is kept until the hand moves, and answers any shorter reach as well.
 export function contacts(skin, reach, visit, { palm = true } = {}) {
-  const { members, outer, surfaces } = skin, P = skin.posed;
-  const boxes = members.map(list => box(P, list, new Float64Array(6)));
-  const apart = (a, b) => { for (let k = 0; k < 3; k++) if (boxes[a][k] - reach > boxes[b][3 + k] || boxes[b][k] - reach > boxes[a][3 + k]) return true; return false; };
+  const found = skin.found ??= { pose: -1, reach: 0, count: 0, digits: 0, at: new Uint32Array(2048), values: new Float64Array(7 * 1024) };
+  if (found.pose !== skin.pose || found.reach < reach) survey(skin, reach, found);
+  const { at, values } = found;
+  for (let k = 0, end = palm ? found.count : found.digits; k < end; k++) {
+    const v = 7 * k;
+    if (values[v + 6] < reach) visit(at[2 * k], at[2 * k + 1], values[v], values[v + 1], values[v + 2], values[v + 3], values[v + 4], values[v + 5], values[v + 6]);
+  }
+}
+
+function survey(skin, reach, found) {
+  const { members, outer, surfaces } = skin;
+  Object.assign(found, { pose: skin.pose, reach, count: 0 });
+  const keep = (i, face, ...rest) => {
+    const k = found.count++;
+    if (7 * k + 7 > found.values.length) for (const [key, Type] of [['at', Uint32Array], ['values', Float64Array]]) {
+      const more = new Type(2 * found[key].length);
+      more.set(found[key]);
+      found[key] = more;
+    }
+    found.at[2 * k] = i;
+    found.at[2 * k + 1] = face;
+    for (let j = 0; j < 7; j++) found.values[7 * k + j] = rest[j];
+  };
+  const apart = (a, b) => {
+    bounds(skin, surfaces[a]);
+    bounds(skin, surfaces[b]);
+    const { whole: p } = surfaces[a], { whole: q } = surfaces[b];
+    for (let k = 0; k < 3; k++) if (p[k] - reach > q[3 + k] || q[k] - reach > p[3 + k]) return true;
+    return false;
+  };
   for (const [a, b] of pairs) {
     if (apart(a, b)) continue;
-    probe(skin, members[a], surfaces[b], reach, visit);
-    probe(skin, members[b], surfaces[a], reach, visit);
+    probe(skin, members[a], surfaces[b], reach, keep);
+    probe(skin, members[b], surfaces[a], reach, keep);
   }
-  if (palm) for (let d = 0; d < PALM; d++) if (!apart(d, PALM)) probe(skin, outer[d], surfaces[PALM], reach, visit);
+  found.digits = found.count;
+  for (let d = 0; d < PALM; d++) if (!apart(d, PALM)) probe(skin, outer[d], surfaces[PALM], reach, keep);
 }
 
 // Deepest overlap between two digits, and between a digit and the palm. The
@@ -846,6 +885,8 @@ export function relax(skin, values, wish, goals = [], { steps = 10, loose = 1, p
       if (trial > 4) scale *= .5;
       for (let i = 0; i < n; i++) next[i] = values[i] + scale * x[i];
       poseSkin(skin, next);
+      // The next step starts from here and looks as far as `reach`.
+      contacts(skin, reach, () => {});
       reached = past(overlap(skin));
       if (reached <= Math.max(depth, 0)) break;
       if (trial < 4) {
