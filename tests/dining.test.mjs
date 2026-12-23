@@ -64,6 +64,8 @@ if (folder) for (const { name, family, hand, mode } of cases) {
     });
     t.after(() => human.dispose());
     const object = diningObject(name, hand);
+    // A mug described handle first still stands on its base.
+    if (name === 'mug') object.parts.reverse();
     const plan = planDining(human, object, { hand, mode });
     const prop = createObjectProp(object);
     t.after(() => prop.dispose());
@@ -135,9 +137,15 @@ if (folder) for (const { name, family, hand, mode } of cases) {
         assert.deepEqual(finish.moving.position, start.moving.position);
         assert.equal(finish.moving.position[1], plan.tableY);
         const { mesh, sources } = handSkin(human.skeleton, hand), p = new Vector3();
-        for (const i of sources) {
-          mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
-          assert.ok(p.y >= plan.tableY - .001, 'hand through the tabletop');
+        for (const time of [plan.release, 0, .4 * plan.contact, plan.duration]) {
+          sample(time);
+          let height = Infinity;
+          for (const i of sources) {
+            mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+            height = Math.min(height, p.y - plan.tableY);
+          }
+          assert.ok(height >= -.001, 'hand through the tabletop');
+          if (time === 0 || time === plan.duration) assert.ok(height < .001, 'hand above the table at rest');
         }
       }
     }

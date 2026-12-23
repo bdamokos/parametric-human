@@ -17,9 +17,12 @@ export function readObject({ massKg, parts, handles, motion }, hand = 'right') {
   positive(massKg, 'massKg');
   if (!Array.isArray(parts) || !parts.length) throw TypeError('Expected object parts');
   const ids = new Map();
+  let baseY = Infinity;
   for (const part of parts) {
     if (typeof part.id !== 'string' || !part.id || ids.has(part.id)) throw RangeError('Expected unique part ids');
-    partVertices(part);
+    const vertices = partVertices(part);
+    if (!part.fixed)
+      for (const [, y] of vertices) baseY = Math.min(baseY, y);
     ids.set(part.id, part);
   }
   if (!Array.isArray(handles) || ![1, 2].includes(handles.length)) throw RangeError('Expected one or two handles');
@@ -34,7 +37,7 @@ export function readObject({ massKg, parts, handles, motion }, hand = 'right') {
     : ['cut', 'bite'].includes(motion.type) ? mealPath(motion, hand, ease)
     : route(motion, weight, hand, parts.find(p => p.liquid)?.liquid.fill);
   const carry = vec(triple(motion.carry ?? zero, 'carry'));
-  return { grips, weight, carry, ...path };
+  return { grips, weight, carry, baseY, ...path };
 }
 
 function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, returnSeconds = 0 }, grips) {

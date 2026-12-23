@@ -134,9 +134,7 @@ export function planManipulation(human, object, { hand = 'right', position, pose
   let pickup;
   if (sip && !held) {
     const rim = object.parts.find(part => part.id === object.motion.rim);
-    const base = object.parts[0];
-    const y = (base.center?.[1] ?? 0) - base.height / 2;
-    pickup = restOnTable(human, hand, start.clone().add(new Vector3(sign * (.12 + rim.radius), y, -.015)));
+    pickup = restOnTable(human, hand, start.clone().add(new Vector3(sign * (.12 + rim.radius), path.baseY, -.015)));
   }
   function prepare(seconds) {
     const t = finite(seconds, 'seconds'), move = path.at(t - work);
@@ -185,25 +183,31 @@ export function planManipulation(human, object, { hand = 'right', position, pose
       const q = base ? move.support?.rotation ?? identity : move.handRotation ?? move.rotation;
       const position = (stroke?.wrist ?? wrist).clone().addScaledVector(retreat, open * open).applyQuaternion(q).add(base ? origin : p);
       const quaternion = q.clone().multiply(turn);
+      const restPose = side === hand ? pickup : undefined;
       if (progress < 1) {
-        position.lerp(pickup?.target.position ?? point(model.hand), 1 - progress);
+        position.lerp(restPose?.target.position ?? point(model.hand), 1 - progress);
         position.x += (side === 'left' ? 1 : -1) * .32 * progress * (1 - progress);
         if (spec.part.horizontal) position.z -= .5 * progress * (1 - progress);
-        if (pickup) {
+        if (restPose) {
           position.y += .26 * progress * (1 - progress);
         } else if (spec.style === 'cap' || spec.style === 'loop' || spec.style === 'wrap' && !spec.part.horizontal) {
           const arc = progress * (1 - progress);
           position.y += .62 * arc;
           position.z -= .51 * arc;
         }
-        quaternion.slerp(pickup?.target.quaternion ?? model.hand.getWorldQuaternion(new Quaternion()), 1 - progress);
+        quaternion.slerp(restPose?.target.quaternion ?? model.hand.getWorldQuaternion(new Quaternion()), 1 - progress);
       }
-      const startValues = pickup?.values ?? rest;
+      const startValues = restPose?.values ?? rest;
       const values = stroke?.values ?? fingers(open).map((v, i) => startValues[i] + progress * (v - startValues[i]));
+      // Arm clearance uses the actual fingertips, including a curled grip.
+      model.apply(values);
       targets[side] = { position, quaternion, elbowPole: elbowHint(human, side, spec), contact: progress };
       hands[side] = { open, values, part: spec.part.id };
     }
-    if (support) targets[support.side] = { ...support.target, contact: 1 };
+    if (support) {
+      support.model.apply(support.values);
+      targets[support.side] = { ...support.target, contact: 1 };
+    }
     return { origin, move, p, entry, walking, t, hands, targets };
   }
   // The target function reads the pose set for this exact instant, both
@@ -224,8 +228,6 @@ export function planManipulation(human, object, { hand = 'right', position, pose
       if (target.contact === 1 && positionError + .16 * orientationError > .0005)
         arms[side] = solveHandChain(human.skeleton, side, { ...target, elbowPole: elbow }, { spine: false });
     }
-    if (support) support.model.apply(support.values);
-    for (const { side, model } of fits) model.apply(hands[side].values);
     return { pose: entry, hands, arms, walking, eaten: move.eaten, meal: move.meal && { ...move.meal, table: start.toArray() },
       fixed: rigid(origin, writing?.paper ?? move.support?.rotation ?? identity), moving: rigid(p, move.rotation), angle: move.angle, approach: move.approach,
       fill: move.fill, stream: move.stream, segment: move.segment, progress: move.progress };
