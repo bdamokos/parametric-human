@@ -1,12 +1,46 @@
 // MIT code · CC0 1.0 procedural geometry. Light models of everything on wheels,
 // drawn from its record, with wheels and forks that turn. Metres.
-import { Group, LatheGeometry, Vector2 } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Group, LatheGeometry, Vector2 } from 'three';
 import { bodies, controls } from './aids-seated.mjs';
 import { builder, dress, outline, v } from './parts.mjs';
 
+// A tyre from the rim up to its crown: [part of half the width, depth below the
+// crown as a part of the width]. Close by it has a bead, ribs and cut blocks.
+function tyre(b, r, width, line) {
+  const w = width / 2, { close } = b.detail;
+  if (!close) return b.lathe('tyre', [...line.map(([x, d]) => [-w * x, r - d * width]), ...line.map(([x, d]) => [w * x, r - d * width]).reverse()]);
+  const cut = Math.min(.004, .055 * width), at = t => {
+    const i = Math.min(line.length - 2, Math.floor(t)), k = t - i;
+    return [0, 1].map(j => line[i][j] + k * (line[i + 1][j] - line[i][j]));
+  };
+  // Points along the wall, rounded, with thin raised rings.
+  const last = line.length - 1, wall = [];
+  for (let i = 0; i <= 40; i++) {
+    const t = last * i / 40, [a, c, d] = [at(Math.max(0, t - .3)), at(t), at(Math.min(last, t + .3))], ring = [.12, .42, .52, 1.35, 1.45].some(q => Math.abs(t - q) < .03) ? .0006 : 0;
+    const x = (a[0] + 2 * c[0] + d[0]) / 4, y = (a[1] + 2 * c[1] + d[1]) / 4;
+    wall.push([w * x + ring, r - y * width - (t > 1.6 ? cut * Math.min(1, (t - 1.6) / .3) : 0)]);
+  }
+  b.lathe('tyre', [...wall.map(([x, q]) => [-x, q]), ...wall.slice().reverse()]);
+  // Two rows of blocks on each side, each half a block after the next.
+  const count = Math.round(2 * Math.PI * r / Math.max(.010, .32 * width)), step = 2 * Math.PI / count, points = [];
+  const top = x => { const edge = line.at(-1)[0], [a, c] = line.at(-2); return x < edge ? 0 : c * width * ((x - edge) / (a - edge)) ** 2; };
+  for (let i = 0; i < count; i++) for (const s of [-1, 1]) for (const [from, to, late, lean] of [[.05, .40, 0, .3], [.50, .86, .5, .2]]) {
+    const ring = (inset, sunk) => [[from, 0], [to, lean], [to, lean + .72], [from, .72]].map(([x, a], k) => {
+      const u = x + (k === 0 || k === 3 ? inset : -inset) / w, angle = (i + late + a + (s > 0 ? .5 : 0)) * step + (k < 2 ? inset : -inset) / r, q = r - top(u) - sunk;
+      return [s * u * w, q * Math.cos(angle), q * Math.sin(angle)];
+    });
+    const rings = [ring(0, cut * 1.6), ring(0, .0004), ring(.0004, 0)], quad = (...c) => { for (const k of s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) points.push(...c[k]); };
+    for (let n = 1; n < 3; n++) for (let k = 0; k < 4; k++) quad(rings[n - 1][k], rings[n - 1][(k + 1) % 4], rings[n][(k + 1) % 4], rings[n][k]);
+    quad(...rings[2]);
+  }
+  const g = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(points, 3));
+  g.computeVertexNormals();
+  b.put('tyre', g);
+}
+
 function wheel(detail, r, width, materials, name) {
   const b = builder(detail), w = width / 2, hub = Math.min(.028, .2 * r);
-  b.lathe('tyre', [[-w * .7, r - .9 * width], [-w, r - .5 * width], [-w * .8, r - .14 * width], [-w * .3, r], [w * .3, r], [w * .8, r - .14 * width], [w, r - .5 * width], [w * .7, r - .9 * width]]);
+  tyre(b, r, width, [[.7, .9], [1, .5], [.8, .14], [.3, 0]]);
   b.lathe('plastic', [[-w * .7, r - .9 * width], [-w * .75, r - 1.3 * width], [w * .75, r - 1.3 * width], [w * .7, r - .9 * width]]);
   b.lathe('plastic', [[-w * 1.15, 0], [-w * 1.15, hub * .8], [-w * .9, hub], [w * .9, hub], [w * 1.15, hub * .8], [w * 1.15, 0]]);
   const arms = detail.spokes ? 5 : 3, rim = r - 1.2 * width;
@@ -144,7 +178,7 @@ function brakeLever(detail, materials, name) {
 // A tall wheel on wire spokes, with a rim for the hand.
 function spokedWheel(detail, r, side, thing, materials, name) {
   const b = builder(detail), { x, r: hand, tube } = thing.rims, out = side * (x - thing.wheels.fixed.x), wires = detail.spokes ? 24 : 8;
-  b.lathe('tyre', [[-.012, r - .034], [-.0175, r - .02], [-.011, r - .005], [0, r], [.011, r - .005], [.0175, r - .02], [.012, r - .034]]);
+  tyre(b, r, .035, [[.69, .97], [1, .57], [.63, .14], [0, 0]]);
   b.lathe('metal', [[-.012, r - .034], [-.008, r - .05], [.008, r - .05], [.012, r - .034]]);
   b.lathe('plastic', [[-.028, 0], [-.028, .018], [-.02, .024], [.02, .024], [.028, .018], [.028, 0]]);
   for (let i = 0; i < wires; i++) {

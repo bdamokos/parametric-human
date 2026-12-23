@@ -3,9 +3,11 @@
 import { BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, Float32BufferAttribute, Group, LatheGeometry,
   Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, TubeGeometry, Vector2, Vector3 } from 'three';
 
+import { GRAIN } from './aid-grain.mjs';
+
 export const v = (x, y, z) => new Vector3(x, y, z);
 const Y = v(0, 1, 0);
-const fine = { round: 24, tube: 14, bend: 10, spokes: true };
+const fine = { round: 24, tube: 14, bend: 10, spokes: true, close: true };
 // By the names in docs/levels.md.
 export const DETAIL = { film: fine, still: fine, preview: fine, live: { round: 18, tube: 10, bend: 7, spokes: true }, crowd: { round: 9, tube: 6, bend: 4, spokes: false } };
 
@@ -46,7 +48,7 @@ export function builder(detail) {
       put(material, g.translate(p.x, p.y, p.z));
     },
     // Turned about the X axis: [distance from the middle plane, radius] pairs.
-    lathe(material, profile, centre = [0, 0, 0], round = 2 * detail.round) {
+    lathe(material, profile, centre = [0, 0, 0], round = (detail.close ? 4 : 2) * detail.round) {
       const g = new LatheGeometry(profile.map(([x, r]) => new Vector2(r, x)), round).rotateZ(-Math.PI / 2);
       put(material, g.translate(...centre));
     },
@@ -57,11 +59,12 @@ export function builder(detail) {
       for (let i = 1; i < rings.length; i++) for (let j = 0; j < last; j++) {
         const k = (j + 1) % n, quad = [rings[i - 1][j], rings[i - 1][k], rings[i][k], rings[i][j]];
         for (const m of [0, 1, 2, 0, 2, 3]) p.push(quad[m].x, quad[m].y, quad[m].z);
-        if (both) for (const m of [0, 2, 1, 0, 3, 2]) p.push(quad[m].x, quad[m].y, quad[m].z);
+        if (both && !detail.close) for (const m of [0, 2, 1, 0, 3, 2]) p.push(quad[m].x, quad[m].y, quad[m].z);
       }
       const g = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(p, 3));
       smoothNormals(g);
       put(material, g);
+      if (both && detail.close) put(material, inside(g, .0012));
     },
     group(materials, name) {
       const group = new Group();
@@ -75,6 +78,7 @@ export function builder(detail) {
           g.setAttribute(key, new Float32BufferAttribute(data, 3));
         }
         list.forEach(part => part.dispose());
+        if (detail.close) boxUVs(g);
         const mesh = new Mesh(g, materials[key]);
         mesh.name = name + '_' + key;
         mesh.castShadow = mesh.receiveShadow = true;
@@ -86,15 +90,40 @@ export function builder(detail) {
   return d;
 }
 
-// Average the normals of coincident corners that turn by less than 50°.
+// The other side of a cloth that is `thick` metres thick.
+function inside(g, thick) {
+  const { position, normal } = g.attributes, p = [], n = [];
+  for (let i = 0; i < position.count; i += 3) for (const k of [i, i + 2, i + 1]) for (let j = 0; j < 3; j++) {
+    p.push(position.getComponent(k, j) - thick * normal.getComponent(k, j));
+    n.push(-normal.getComponent(k, j));
+  }
+  return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(p, 3)).setAttribute('normal', new Float32BufferAttribute(n, 3));
+}
+
+// Each triangle takes its UVs along the plane that it is nearest to.
+function boxUVs(g) {
+  const p = g.attributes.position, uv = new Float32Array(2 * p.count), a = v(), b = v(), c = v();
+  for (let i = 0; i < p.count; i += 3) {
+    a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); c.fromBufferAttribute(p, i + 2).sub(a);
+    const [x, y, z] = b.cross(c).toArray().map(Math.abs), axes = x > y && x > z ? [2, 1] : y > z ? [0, 2] : [0, 1];
+    for (let k = i; k < i + 3; k++) axes.forEach((axis, j) => { uv[2 * k + j] = p.getComponent(k, axis) / GRAIN; });
+  }
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+}
+
+// Average the normals of coincident corners that turn by less than 50°, by the size of their triangles.
 function smoothNormals(g) {
   g.computeVertexNormals();
   const p = g.attributes.position, n = g.attributes.normal, seen = new Map(), key = i => [p.getX(i), p.getY(i), p.getZ(i)].map(x => Math.round(x * 1e4)).join();
-  for (let i = 0; i < p.count; i++) { const k = key(i); if (!seen.has(k)) seen.set(k, []); seen.get(k).push(v().fromBufferAttribute(n, i)); }
-  const own = v(), sum = v();
+  for (let i = 0; i < p.count; i++) { const k = key(i); if (!seen.has(k)) seen.set(k, []); seen.get(k).push([v().fromBufferAttribute(n, i), i]); }
+  const own = v(), sum = v(), a = v(), b = v();
+  const size = Float32Array.from({ length: p.count / 3 }, (_, i) => {
+    own.fromBufferAttribute(p, 3 * i);
+    return a.fromBufferAttribute(p, 3 * i + 1).sub(own).cross(b.fromBufferAttribute(p, 3 * i + 2).sub(own)).length();
+  });
   for (let i = 0; i < p.count; i++) {
     own.fromBufferAttribute(n, i); sum.set(0, 0, 0);
-    for (const m of seen.get(key(i))) if (m.dot(own) > .64) sum.add(m);
+    for (const [m, k] of seen.get(key(i))) if (m.dot(own) > .64) sum.addScaledVector(m, size[Math.floor(k / 3)]);
     sum.normalize(); n.setXYZ(i, sum.x, sum.y, sum.z);
   }
 }
