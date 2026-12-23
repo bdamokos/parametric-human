@@ -332,8 +332,10 @@ function sampleGesture(person, t) {
   let count;
   if (g.counts) {
     const n = Math.max(0, lastAt(g.counts, t + .13, 'at'));
-    const beat = g.counts[n];
-    count = { from: g.counts[n - 1]?.count ?? 0, to: beat.count, weight: rise(t, beat.at - .13, beat.at) };
+    const next = g.counts[n], previous = g.counts[n - 1];
+    const lift = ({ at }) => pulse(t, at - .115, at, at + .145);
+    count = { from: previous?.count ?? 0, to: next.count, weight: rise(t, next.at - .13, next.at),
+      beat: Math.max(lift(next), previous ? lift(previous) : 0) };
   }
   return { ...g, active, extension: stroke * (1 - rise(t, g.release, g.to)), count };
 }

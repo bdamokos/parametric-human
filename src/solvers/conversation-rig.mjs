@@ -72,10 +72,10 @@ function wrist(g, person, rig) {
   if (g.kind === 'point') {
     const target = vector(g.target), ray = target.clone().sub(origin);
     if (ray.lengthSq() < 1e-8) ray.copy(forward);
-    const stop = origin.clone().addScaledVector(ray.clone().normalize(), Math.min(ray.length() * .83, length * (.72 + .18 * power)));
+    const stop = origin.clone().addScaledVector(ray.clone().normalize(), Math.min(ray.length() * .83, length * (.87 + .07 * power)));
     // Transport the arm during preparation. The accented stroke is the
     // short final extension, even for a target on the far side of the body.
-    reach.lerp(stop, .79 + .21 * extension);
+    reach.lerp(stop, .83 + .17 * extension);
     fingerDir = target.sub(reach);
     if (fingerDir.lengthSq() < 1e-8) fingerDir.copy(forward);
     fingerDir.normalize();
@@ -84,7 +84,7 @@ function wrist(g, person, rig) {
     palmNormal = outward.clone().multiplyScalar(-.55).addScaledVector(Y, g.style === 'open' ? .88 : -.88);
     palmNormal.applyQuaternion(new Quaternion().setFromUnitVectors(forward, fingerDir));
   } else if (g.kind === 'count') {
-    reach.y += length * (.075 + .20 * extension);
+    reach.y += length * (.075 + .20 * extension + .045 * (g.count?.beat ?? 0));
     reach.addScaledVector(forward, -.06 * length);
     fingerDir = Y.clone().addScaledVector(outward, .24 + g.swivel * .27).addScaledVector(forward, .18);
     palmNormal = forward;
