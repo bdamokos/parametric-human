@@ -12,18 +12,18 @@ import { crossingTest } from './support/clearance.mjs';
 
 const bases = process.env.HUMAN_BASES, wear = { female: { hair: 'bob', wardrobe: ['pintuck_blouse', 'jeans', 'court_sneaker'] }, male: { hair: 'short', wardrobe: ['oxford_shirt', 'pleated_trousers', 'derby'] } };
 
-// Two women and two men, assembled once.
-let cast = null;
-const figures = () => cast ??= Promise.all(['female', 'male', 'female', 'male'].map(async sex => {
+// A woman, a man, a woman and a man, each assembled when first asked for.
+const cast = [], figure = i => cast[i] ??= (async sex => {
   const human = assembleHuman(await loadHuman(join(bases, `${sex}_base.glb`)), { ...wear[sex], level: 'live' });
   human.setPose({ surfaceY: 0 });
   return human;
-}));
-after(async () => (await cast)?.forEach(human => human.dispose()));
+})(i % 2 ? 'male' : 'female');
+const figures = count => Promise.all(Array.from({ length: count }, (_, i) => figure(i)));
+after(async () => (await Promise.all(cast)).forEach(human => human.dispose()));
 const options = { skip: !bases && 'HUMAN_BASES is not set' };
 
 test('people who turn past each other stay inside their outlines', options, async () => {
-  const humans = (await figures()).slice(0, 2), point = new Vector3();
+  const humans = await figures(2), point = new Vector3();
   const people = humans.map((human, i) => describeWalker(human, measureOutline(human), { seed: 9 + i, from: i ? 'end' : 'start', enter: .3 * i }));
   const plan = planPassing({ people, path: [{ x: 0, z: 0 }, { x: 0, z: 8 }], width: 1, duration: 14 }), actors = humans.map((human, i) => createMeetingActor(human, plan.people[i], { people: plan.people }));
   const { gap, time } = closestPair(plan);
@@ -49,7 +49,7 @@ test('people who turn past each other stay inside their outlines', options, asyn
 });
 
 test('sixty people in a queue and sixty in a corridor never touch', options, async () => {
-  const humans = await figures();
+  const humans = await figures(4);
   for (const human of humans) human.setPose({ surfaceY: 0, root: { x: 0, z: 0, yaw: 0 } });
   const looks = humans.slice(0, 2).map(human => describeWalker(human, measureOutline(human)));
   const crowd = more => Array.from({ length: 60 }, (_, i) => ({ ...looks[i % 2], seed: 10 + i, ...more(i) }));

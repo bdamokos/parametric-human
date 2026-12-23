@@ -1,6 +1,6 @@
 // Members of a crowd who walk the plans of queues and corridors, at the same
 // places and in the same step as full figures would.
-import { sampleAt, walkAt } from '../solvers/track.mjs';
+import { sampleAt, timeInto, walkAt } from '../solvers/track.mjs';
 
 const { cos, floor, hypot, max, min, sin } = Math;
 const TICK = .05;
@@ -87,7 +87,7 @@ export function followTrack(member, track, { walk = 'walk', stand = 'stand', lea
   return function draw(seconds) {
     member.visible = seconds >= track.from && seconds <= track.until;
     if (!member.visible) return;
-    const { start, plan, twist, look } = walkAt(track, seconds), time = start === -Infinity ? 0 : max(0, min(plan.duration, seconds - start));
+    const walk = walkAt(track, seconds), { start, plan, twist, look } = walk, time = max(0, min(plan.duration, timeInto(walk, seconds)));
     const { table, count } = courseOf(plan, lead, go.speed * go.duration || 1), at = min(count - 1.001, time / TICK), i = 6 * floor(at), k = at - floor(at), of = c => table[i + c] + k * ((table[i + 6 + c] ?? table[i + c]) - table[i + c]);
     member.position.x = of(0);
     member.position.z = of(1);

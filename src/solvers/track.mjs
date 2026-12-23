@@ -26,11 +26,15 @@ export function walkAt({ walks }, t) {
   return walks[i];
 }
 
+// Seconds into the plan of a walk. A walk with `late` runs a little faster or
+// slower than planned: planted feet stay planted, only the steps change pace.
+export const timeInto = ({ start, late }, t) => (start === -Infinity ? 0 : t - start - (late?.(t) ?? 0));
+
 // Position, turn and feet of the person at `t`, as from `sampleWalk`, or null
 // when they aren't there.
 export function trackAt(track, t) {
   if (t < track.from || t > track.until) return null;
-  const walk = walkAt(track, t), { start, plan, twist, look } = walk, time = start === -Infinity ? 0 : t - start, state = sampleAt(plan, time);
+  const walk = walkAt(track, t), { plan, twist, look } = walk, time = timeInto(walk, t), state = sampleAt(plan, time);
   // Shoulders turned against the hips, while the eyes stay on the way.
   if (twist) {
     state.head = state.chest - (look?.(time) ?? 0);

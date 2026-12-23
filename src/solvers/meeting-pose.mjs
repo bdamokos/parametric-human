@@ -4,7 +4,7 @@ import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { createChannelMixer } from './channel-mixer.mjs';
 import { evaluateLocomotionPose, measureLegs } from './footstep-pose.mjs';
 import { createIdleLife } from './idle-life.mjs';
-import { trackAt, walkAt } from './track.mjs';
+import { timeInto, trackAt, walkAt } from './track.mjs';
 
 const up = new Vector3(0, 1, 0), q = new Quaternion(), p = new Quaternion();
 const spine = ['spine_01', 'spine_02', 'spine_03'], upright = {
@@ -52,14 +52,14 @@ function glance(track, people, t) {
 export function createMeetingActor(human, track, { seed = track.person.seed ?? 0, surfaceY = 0, pose = {}, habit, people = [] } = {}) {
   const idle = createIdleLife({ seed, legs: measureLegs(human.skeleton), seekable: true, ...habit !== undefined && { habit } });
   const mixer = createChannelMixer({ layers: { walk: { priority: 1 } } });
-  for (const { start, plan } of track.walks) if (start > -Infinity) {
+  for (const { start, plan, late } of track.walks) if (start > -Infinity) {
     // Both feet carry again before the first step.
-    const at = Math.max(0, start - .7), fadeIn = Math.max(0, start - at);
-    mixer.claim('walk', { channels: ['root', 'torso', 'head'], at, fadeIn, until: start + plan.duration });
-    mixer.claim('walk', { channels: ['legs'], at, fadeIn, until: start + plan.duration, fadeOut: .4 });
+    const at = Math.max(0, start - .7), fadeIn = Math.max(0, start - at), until = start + plan.duration + (late?.(Infinity) ?? 0);
+    mixer.claim('walk', { channels: ['root', 'torso', 'head'], at, fadeIn, until });
+    mixer.claim('walk', { channels: ['legs'], at, fadeIn, until, fadeOut: .4 });
   }
   return function draw(t, state = {}) {
-    const { start, plan, twist, look: ahead } = walkAt(track, t), time = t - start, walking = start > -Infinity && time < plan.duration;
+    const walk = walkAt(track, t), { start, plan, twist, look: ahead } = walk, time = timeInto(walk, t), walking = start > -Infinity && time < plan.duration;
     const place = walking && time < .5 * plan.duration ? plan.apa.rest.center : plan.targetPos;
     const root = { x: place.x, z: place.z, yaw: MathUtils.radToDeg(-(walking ? plan.apa.rest.yaw : plan.targetYaw)) };
     const seen = walking && glance(track, people, t);
