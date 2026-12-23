@@ -16,8 +16,10 @@ const lowered = { abduct: 12 }, raised = [{ abduct: 90 }, { raise: 120 }, { rais
 // The cloth itself, without the pieces sewn on it.
 function dress(base, garment, level = 0) {
   const figure = assembleHuman(base, { level: 'still', wardrobe: [garment] });
-  const [mesh] = figure.lod[level].filter(m => m.isSkinnedMesh && /^Garment/.test(m.material.name))
-    .sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count);
+  // The one with the armholes: the fronts of a coat can have more stitches.
+  const arms = figure.skeleton.bones.map(b => /^upperarm/.test(b.name));
+  const reach = ({ geometry: { attributes: { skinIndex, skinWeight } } }) => skinIndex.array.reduce((n, b, k) => n + (arms[b] && skinWeight.array[k] > 0), 0);
+  const [mesh] = figure.lod[level].filter(m => m.isSkinnedMesh && /^Garment/.test(m.material.name)).sort((a, b) => reach(b) - reach(a));
   const cut = mesh.geometry.attributes.position.array.slice(), joint = figure.bones.upperarm_l.getWorldPosition(new Vector3());
   return {
     trims: figure.lod[level].filter(m => m !== mesh && m.isSkinnedMesh && /^Garment/.test(m.material.name)),

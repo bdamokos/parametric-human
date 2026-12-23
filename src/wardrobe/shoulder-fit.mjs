@@ -34,7 +34,7 @@ function ease({ skinIndex, skinWeight }, joints) {
     if (half >= 0) for (let i = 0; i < skinIndex.count; i++) {
       const id = slots.map(j => skinIndex.getComponent(i, j)), w = slots.map(j => skinWeight.getComponent(i, j));
       const of = kind => w.reduce((sum, v, j) => sum + (kind[id[j]] ? v : 0), 0), held = of(near), own = of(arm);
-      const share = min(held, own), given = share - share / (1 + share / .2);
+      const share = min(held, own), given = share - share / (1 + share / .4);
       if (!given) continue;
       let free = id.findIndex((b, j) => b === half && w[j]);
       if (free < 0) free = w.indexOf(0);
@@ -167,6 +167,9 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     const worn = Float64Array.from(sheet.ids, i => .03 * (1 - smoothstep(P[3 * i + 1] - belt, .04, .10)));
     const flesh = skin.points, body = half({ position: flesh, index: skin.index }, i => side * flesh[3 * i] > -.05 && flesh[3 * i + 1] > belt - .04
       && !share(skin.attributes, i, /^(hand|head)/) && !(p.fromArray(flesh, 3 * i).sub(joint).dot(along) > .32 && share(skin.attributes, i, limb) > .3));
+    // The skin round the neck, which a collar keeps clear of.
+    const bare = body.ids.filter(i => flesh[3 * i + 1] > joint.y - .1 && side * flesh[3 * i] < abs(joint.x));
+    const nape = { points: pick(flesh, bare), normals: pick(skin.normals, bare), carry: skinned(skin.attributes, bare) };
     const carry = skinned(attributes, sheet.ids);
     const frame = frames(points, sheet.index), beside = around(sheet.index, hold.length), cells = new Map(), cell = v => floor(v / .05) + 512;
     for (let v = 0; v < hold.length; v++) {
@@ -194,18 +197,35 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     }
     const solve = shoulderShell({ points, index: sheet.index, skin: carry, hold, collar, lift, worn, high, sleeve: Uint8Array.from(sheet.ids, i => sleeved(i) > .5), fabric,
       body: { points: pick(flesh, body.ids), normals: pick(skin.normals, body.ids), index: body.index, skin: skinned(skin.attributes, body.ids) } });
-    return { points, index: sheet.index, pit: { x: joint.x, y: joint.y - .13 }, beside, cells, hold, slip, carry, solve, low, frame, side, deep, tight, slope: frame.slope(deep) };
+    return { points, index: sheet.index, nape, pit: { x: joint.x, y: joint.y - .13 }, beside, cells, hold, slip, carry, solve, low, frame, side, deep, tight, slope: frame.slope(deep) };
   }
 
   const none = [];
+  // How far a point stands off the skin beside it, which faces the way out.
+  function standing(p, { points: P, normals: L }, out) {
+    const reach = .03 ** 2;
+    let sum = 1e-12, off = 0;
+    out.set(0, 0, 0);
+    for (let k = 0; k < P.length; k += 3) {
+      const x = p.x - P[k], y = p.y - P[k + 1], z = p.z - P[k + 2], d = x * x + y * y + z * z;
+      if (d >= reach) continue;
+      const w = (1 - d / reach) ** 4;
+      sum += w;
+      off += w * (x * L[k] + y * L[k + 1] + z * L[k + 2]);
+      out.x += w * L[k]; out.y += w * L[k + 1]; out.z += w * L[k + 2];
+    }
+    out.normalize();
+    return off / sum;
+  }
   // Tie points of the cut to the net round them, given their normals.
-  function* tie(P, lit, { points, index, pit, beside, cells, hold, slip, low, side, deep, tight, slope, frame: { normal, first, second } }) {
+  function* tie(P, lit, { points, index, nape, pit, beside, cells, hold, slip, low, side, deep, tight, slope, frame: { normal, first, second } }) {
     const size = hold.length, step = new Int32Array(size).fill(-1), reach = .05, cell = v => floor(v / reach) + 512;
     const apart = new Float64Array(size), found = new Int32Array(size), reached = new Int32Array(size), ring = new Int32Array(size);
     const faces = beside.map(() => []), wall = new Triangle(), spot = new Vector3(), foot = new Vector3(), best = new Vector3(), flat = new Vector3(), out = new Vector3(), lean = new Vector3();
     for (let k = 0; k < index.length; k++) faces[index[k]].push(k - k % 3);
     const load = k => wall.set(...[wall.a, wall.b, wall.c].map((v, j) => v.fromArray(points, 3 * index[k + j])));
-    const ids = [], starts = [0], near = [], w = [], place = [], held = [], fade = [], drop = [], band = [], shade = [], inner = [], slips = [];
+    const ids = [], starts = [0], near = [], w = [], place = [], held = [], fade = [], drop = [], band = [], shade = [], inner = [], slips = [], room = [];
+    let rise = 0;
     for (let i = 0; i < P.length / 3; i++) {
       if (i % 1000 === 999) yield;
       const x = P[3 * i], y = max(low, P[3 * i + 1]), z = P[3 * i + 2];
@@ -304,12 +324,15 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       // What is sewn to the neckline or lies thick on the back, as a hood
       // does, moves along but does not tilt. A band that stands up from the
       // neckline goes with the neck.
+      if (y > low + .2) rise = max(rise, -inside);
       const worn = y > low + .2 ? smoothstep(inside, -.01, .04) * (1 - smoothstep(abs(off), .02, .045)) * (1 - smoothstep(loose, 0, .3)) : 1;
       ids.push(i); starts.push(w.length); held.push(h / total); fade.push(P[3 * i + 1] < low ? -keep : keep * worn); drop.push(smoothstep(low - P[3 * i + 1], 0, .03));
-      band.push((1 - worn) * smoothstep(inside, -.09, -.03) * smoothstep(side * x, 0, .04)); shade.push(lx * long, ly * long, lz * long); inner.push(lz < 0 && inside < .09); slips.push(P[3 * i + 1] < low ? 0 : keep * worn * free);
+      band.push((1 - worn) * smoothstep(inside, -.09, -.03) * smoothstep(side * x, 0, .04));
+      room.push(band.at(-1) ? standing(spot.set(x, y, z), nape, out) : 0);
+      shade.push(lx * long, ly * long, lz * long); inner.push(lz < 0 && inside < .09); slips.push(P[3 * i + 1] < low ? 0 : keep * worn * free);
     }
     return { ids: Uint32Array.from(ids), starts: Uint32Array.from(starts), near: Uint32Array.from(near), w: Float64Array.from(w), place: Float64Array.from(place),
-      held: Float64Array.from(held), fade: Float64Array.from(fade), drop: Float64Array.from(drop), band: Float64Array.from(band), shade: Float64Array.from(shade), inner: Uint8Array.from(inner), slips: Float64Array.from(slips), points: pick(P, ids), light: pick(lit, ids) };
+      held: Float64Array.from(held), fade: Float64Array.from(fade), drop: Float64Array.from(drop), band: Float64Array.from(band), shade: Float64Array.from(shade), inner: Uint8Array.from(inner), slips: Float64Array.from(slips), room: Float64Array.from(room), rise, points: pick(P, ids), light: pick(lit, ids) };
   }
   // All meshes of a level tied to the net. The faces of the shell cut across
   // its curves, so what is sewn to the shell follows those faces.
@@ -322,6 +345,9 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     const [shell] = parts;
     // An edge that is turned in is sewn to the outside of the shell.
     if (shell.ids.length) for (const part of parts) part.foot = yield* feet(part, shell, work);
+    // Only a collar stands by itself. A flat neckline goes with the skin.
+    const stands = smoothstep(max(...parts.map(part => part.rise)), .02, .035);
+    for (const { band, foot } of parts) for (const list of [band, foot?.band ?? []]) for (let n = 0; n < list.length; n++) list[n] *= stands;
     return parts.filter(part => part.ids.length);
   }
   function* feet(part, shell, work) {
@@ -381,11 +407,11 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
     return out;
   }
   // How far each stitch goes from its skinned place, and how its normal turns.
-  function bake(part, solved, plain, joints, points, skins) {
-    const { ids, starts, near: ties, w, held, fade, drop, band, shade } = part, size = 3 * ids.length, out = new Float32Array(2 * size);
+  function bake(part, solved, plain, joints, points, nape, skins) {
+    const { ids, starts, near: ties, w, held, fade, drop, band, room, shade } = part, size = 3 * ids.length, out = new Float32Array(2 * size);
     const now = lay(part, solved, new Float64Array(size)), then = lay(part, plain, new Float64Array(size));
     const own = skins ?? part.carry(joints, part.points, new Float64Array(size)), light = skins ? part.light : part.carry(joints, part.light, new Float64Array(size), true);
-    const { A, N } = solved, n = new Vector3();
+    const { A, N } = solved, n = new Vector3(), away = new Vector3();
     for (let v = 0, k = 0; v < ids.length; v++, k += 3) {
       const h = held[v], m = abs(fade[v]), below = fade[v] < 0, near = smoothstep(h, .75, 1);
       for (let c = 0; c < 3; c++) out[2 * k + c] = m * (now[k + c] - (below ? then[k + c] : own[k + c] + near * (then[k + c] - own[k + c])));
@@ -403,6 +429,13 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
         let shift = part.points[k + c] - own[k + c];
         for (let e = starts[v]; e < starts[v + 1]; e++) shift += w[e] * (solved.shape[ties[e] + c] - points[ties[e] + c]);
         out[2 * k + c] += band[v] * shift;
+      }
+      // The skin of the neck rises with the shoulder too.
+      if (band[v]) for (let pass = 0; pass < 6; pass++) {
+        n.set(own[k] + out[2 * k], own[k + 1] + out[2 * k + 1], own[k + 2] + out[2 * k + 2]);
+        const lack = smoothstep(band[v], 0, .3) * (.01 * (1 - Math.exp(-room[v] / .01)) - standing(n, nape, away));
+        if (!(lack > 0)) break;
+        for (let c = 0; c < 3; c++) out[2 * k + c] += lack * away.getComponent(c);
       }
       n.set(0, 0, 0);
       for (let e = starts[v]; e < starts[v + 1]; e++) {
@@ -462,7 +495,8 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       const { shape, part: far } = yield* work.solve(part => source.frames(way(part)));
       const turn = way(far);
       const joints = source.frames(turn), solved = work.frame.of(shape), plain = work.frame.of(work.carry(joints, work.points, new Float64Array(shape.length))), moved = [];
-      const read = level => moved[level] ??= bakeAll(tied[level], solved, plain, joints, work.points);
+      const { nape } = work, posed = (from, turn) => nape.carry(joints, from, new Float64Array(from.length), turn), neck = { points: posed(nape.points), normals: posed(nape.normals, true) };
+      const read = level => moved[level] ??= bakeAll(tied[level], solved, plain, joints, work.points, neck);
       read(wanted);
       return read;
     }, { period: [0, 0, 360], simplex: true });
@@ -570,7 +604,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
         if (shaded) normal.needsUpdate = true;
       },
       // Move what lies past the middle of a closed elbow back to it.
-      clear({ at, over, out, divide, closed }) {
+      clear({ at, over, out, across, divide, closed, forearm }) {
         const a = position.array;
         for (let n = 0; n < ids.length; n++) if (upper[n]) {
           const o = 3 * ids[n], p = a[o], q = a[o + 1], r = a[o + 2], c = [0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -581,10 +615,12 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
             x += w * spins[s + 9]; y += w * spins[s + 10]; z += w * spins[s + 11];
           }
           x += c[0] * p + c[3] * q + c[6] * r; y += c[1] * p + c[4] * q + c[7] * r; z += c[2] * p + c[5] * q + c[8] * r;
-          const far = x * out.x + y * out.y + z * out.z, gap = divide(far) - x * over.x - y * over.y - z * over.z;
-          if (far < .01 || gap > .015) continue;
-          // However far it is pushed, the cloth keeps its order.
-          const push = (gap - .0015 - hypot(gap - .0015, .004)) / 2 * closed * upper[n] * smoothstep(far, .01, .06);
+          const far = x * out.x + y * out.y + z * out.z, gap = min(divide(far), forearm(far, x * across.x + y * across.y + z * across.z)) - x * over.x - y * over.y - z * over.z;
+          if (far < .01 || gap > .02) continue;
+          // However far it is pushed, the cloth keeps its order. In the crook it
+          // comes back up to the forearm.
+          const crook = max(0, gap) * (1 - max(0, gap) / .02) ** 2 * .5 * smoothstep(far, .02, .05) * (1 - smoothstep(far, .10, .13));
+          const push = ((gap - .0015 - hypot(gap - .0015, .004)) / 2 * smoothstep(far, .01, .06) + crook) * closed * upper[n];
           undo.fromArray(c).invert();
           const { elements: e } = undo, u = push * over.x, v = push * over.y, t = push * over.z;
           a[o] += e[0] * u + e[3] * v + e[6] * t; a[o + 1] += e[1] * u + e[4] * v + e[7] * t; a[o + 2] += e[2] * u + e[5] * v + e[8] * t;
@@ -598,6 +634,46 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
         copy(light, normal.array, true);
         normal.needsUpdate = true;
       },
+    };
+  }
+
+  // The stitches that go with a forearm.
+  const lower = [{}, {}];
+  function sleeve(level, side) {
+    const own = skeleton.bones.map(b => new RegExp(`^(lowerarm|hand)_.*${side}$`).test(b.name));
+    return lower[level][side] = levels[level].map(({ geometry: { attributes: { position, skinIndex: { array: joints }, skinWeight: { array: weights } } } }) => {
+      const ids = [];
+      for (let i = 0; i < position.count; i++) if ([0, 1, 2, 3].reduce((sum, j) => sum + (own[joints[4 * i + j]] ? weights[4 * i + j] : 0), 0) > .5) ids.push(i);
+      return { position, joints, weights, ids };
+    });
+  }
+  // How near it comes to the upper arm, by the place along both: a cell takes
+  // the least of those beside it. In motion the sleeve slides up a little more.
+  function relief(sheets, { at, over, out, across, slope }, divide) {
+    const cell = .01, long = 34, wide = 24, least = new Float64Array(long * wide).fill(1), field = new Float64Array(long * wide);
+    for (const { position: { array: a }, joints, weights, ids } of sheets) for (const i of ids) {
+      const p = a[3 * i], q = a[3 * i + 1], r = a[3 * i + 2];
+      let x = -at.x, y = -at.y, z = -at.z;
+      for (let j = 4 * i; j < 4 * i + 4; j++) {
+        const w = weights[j];
+        if (!w) continue;
+        const s = spin(joints[j]);
+        x += w * (spins[s] * p + spins[s + 3] * q + spins[s + 6] * r + spins[s + 9]);
+        y += w * (spins[s + 1] * p + spins[s + 4] * q + spins[s + 7] * r + spins[s + 10]);
+        z += w * (spins[s + 2] * p + spins[s + 5] * q + spins[s + 8] * r + spins[s + 11]);
+      }
+      const u = round((x * out.x + y * out.y + z * out.z) / cell), v = round((x * across.x + y * across.y + z * across.z) / cell) + wide / 2, h = x * over.x + y * over.y + z * over.z;
+      if (u >= 0 && u < long && v >= 0 && v < wide && h < least[u * wide + v]) least[u * wide + v] = h;
+    }
+    for (let u = 0; u < long; u++) for (let v = 0; v < wide; v++) {
+      let low = divide(u * cell) + .02;
+      const slide = smoothstep(u * cell, .08, .14) * cell * slope;
+      for (let i = max(0, u - 1); i <= min(long - 1, u + 2); i++) for (let j = max(0, v - 1); j <= min(wide - 1, v + 1); j++) low = min(low, least[i * wide + j] - max(0, i - u) * slide);
+      field[u * wide + v] = low;
+    }
+    return (far, beside) => {
+      const u = clamp(far / cell, 0, long - 1.001), v = clamp(beside / cell + wide / 2, 0, wide - 1.001), i = floor(u), j = floor(v), f = u - i, g = v - j, k = i * wide + j;
+      return (1 - f) * ((1 - g) * field[k] + g * field[k + 1]) + f * ((1 - g) * field[k + wide] + g * field[k + wide + 1]);
     };
   }
 
@@ -644,7 +720,7 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
         if (!arm) continue;
         raised[i][level].length = 0;
         arm.hang(level, lift);
-        active[level].push([arm, side, lift]);
+        active[level].push([arm, side, smoothstep(rise, -.12, .12)]);
       }
     },
     raised: (level, side) => active[level].find(([, s]) => s === side)?.[2] ?? 0,
@@ -654,7 +730,9 @@ export function shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) 
       for (const [arm, side] of active[level]) {
         const at = point(new Vector3(), 'lowerarm_' + side).applyMatrix4(still), ends = ['upperarm_', 'hand_'].map(name => point(new Vector3(), name + side).applyMatrix4(still).sub(at).normalize());
         const closed = smoothstep(ends[0].dot(ends[1]), 0, .3), meet = closed && divide(side);
-        if (meet) arm.clear(level, { at, over: ends[1].clone().sub(ends[0]).normalize(), out: ends[1].clone().add(ends[0]).normalize(), divide: meet, closed });
+        if (!meet) continue;
+        const over = ends[1].clone().sub(ends[0]).normalize(), out = ends[1].clone().add(ends[0]).normalize(), across = out.clone().cross(over), frame = { at, over, out, across, slope: ends[1].dot(over) / ends[1].dot(out) };
+        arm.clear(level, { ...frame, divide: meet, closed, forearm: relief(lower[level]?.[side] ?? sleeve(level, side), frame, meet) });
       }
     },
   };
