@@ -1027,6 +1027,17 @@ test('a face blinks by the clock of the crowd, and its eyes run ahead of the hea
   assert.deepEqual(first, again);
   face(250, [0, 0], { gaze: [0, 1.6, 3], morphs: { blink: 1 } });
   assert.deepEqual(shown, { gaze: [0, 1.6, 3], morphs: { blink: 1 } }, 'a pose that moves eyes and lids has its way');
+  // Lids take long to shape. While the eyes rest on something they stay as they
+  // are, and the eyes go back to where they were: every clip poses them anew.
+  const ball = new Group(), aim = new Quaternion();
+  let shaped = 0;
+  const resting = liveFace({ bones: { eye_l: ball }, updateOptics({ eyes: { yaw } }) { shaped++; ball.quaternion.copy(aim.setFromAxisAngle(new Vector3(0, 1, 0), yaw / 57)); } }, 'Ada');
+  for (let f = 0; f < 600; f++) {
+    ball.quaternion.identity();
+    resting(f / 60, [0, 0], null);
+    assert.ok(ball.quaternion.equals(aim), `picture ${f}`);
+  }
+  assert.ok(shaped > 20 && shaped < 240, `shaped in ${shaped} of 600 pictures`);
 });
 
 const folder = process.env.HUMAN_BASES;

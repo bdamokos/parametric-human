@@ -186,14 +186,14 @@ function setAside(human, things) {
 export function bakePerson(human, { reference = openPose, things = [], ...options } = {}) {
   const before = human.state?.pose;
   human.setPose(reference);
-  const { side, restore } = setAside(human, things);
-  try { return derive(human, things, side, options); } finally {
-    restore();
+  const aside = setAside(human, things);
+  try { return derive(human, things, aside, options); } finally {
+    aside.restore();
     human.setPose(before ?? {});
   }
 }
 
-function derive(human, things, side, { levels = crowdLevels, clips = {}, size = levels[0].size ?? .008, extra = 8, meshes = human.lod[0], loose = ({ name }) => /^Hair_/.test(name), name = human.root.name, live = false }) {
+function derive(human, things, { side, restore }, { levels = crowdLevels, clips = {}, size = levels[0].size ?? .008, extra = 8, meshes = human.lod[0], loose = ({ name }) => /^Hair_/.test(name), name = human.root.name, live = false }) {
   const point = new Vector3(), soup = gather(human, [...meshes, ...things.flatMap(meshesOf)], things, loose), rays = createRays(soup), accept = stopper(soup), bones = [...human.skeleton.bones, ...things];
   const { kept, stand } = reduceJoints(bones, things.length, soup, .012), own = kept.length, limit = own + extra;
   soup.base = baseOf(soup, bones);
@@ -242,6 +242,8 @@ function derive(human, things, side, { levels = crowdLevels, clips = {}, size = 
 
   // Watch the full figure move, then fit joints and weights to it.
   const base = kept.map(j => bones[j]), track = follow(soup, source, vertexNormals(source), rays), rest = track(), inverse = base.map(bone => bone.matrixWorld.clone().invert()), looks = restOf(human.bones);
+  // What a clip doesn't move stays where it was, like a bag in the hand.
+  restore();
   const watched = Object.entries(clips).map(([name, clip]) => [name, watch(human, clip, things, base, inverse, track)]), frames = watched.flatMap(([, w]) => w.frames);
   const all = Uint32Array.from({ length: label.length }, (_, i) => i), leads = [], prior = (joints, count) => Float32Array.from({ length: 12 * count }, (_, i) => { let j = Math.floor(i / 12); while (j >= own) j = leads[j - own]; return joints[12 * j + i % 12]; });
   const solve = count => {
