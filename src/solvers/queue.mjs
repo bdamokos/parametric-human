@@ -95,7 +95,7 @@ export function planQueue(plan) {
     const { room, patience, notice } = habits(person), body = depth(person.outline), mate = tracks[person.beside], ahead = mate ? null : last;
     if (person.beside !== undefined && !mate) throw RangeError('`beside` is the index of someone earlier in the line');
     const near = tracks.slice(Math.max(0, i - 12), i).filter(track => track !== mate), usual = paces.get(head(i)), speed = person.pace ?? Math.min(usual ?? 1.2, 1.1);
-    const space = ahead ? body.front + ahead.behind + room : 0, side = mate ? mate.side ?? roomier(person) : 1, off = mate ? mate.off + side * (mate.half + halfWidth(person.outline) + AIR + .01) : 0;
+    const space = ahead ? body.front + ahead.behind + room : 0, side = mate ? mate.side ?? roomier(person) : 1, off = mate ? mate.off + side * (mate.half + halfWidth(person.outline) + AIR + .04) : 0;
     const pair = people[i + 1]?.beside === i, towards = mate ? -side : pair ? roomier(people[i + 1]) : 0;
     const place = (s, share = 0, k = 0, beside = 0) => {
       const { x, z, yaw } = at(s), { aside, turn } = share ? stray(person, k, towards) : { aside: 0, turn: 0 }, out = off + beside + share * aside;
@@ -121,7 +121,7 @@ export function planQueue(plan) {
       return !crowded(still, company, CLEAR + room / 3, a, a) && !crowded(still, near, AIR, a, b) && !(mate && crowded(still, [mate], BRUSH, a, b));
     };
     // Whoever stands next to this one needs room as well.
-    const both = (s, from) => roomy(place(s), from) && (!pair || roomy(place(s, 0, 0, towards * (halfWidth(person.outline) + halfWidth(people[i + 1].outline) + AIR + .01)), from, people[i + 1]));
+    const both = (s, from) => roomy(place(s), from) && (!pair || roomy(place(s, 0, 0, towards * (halfWidth(person.outline) + halfWidth(people[i + 1].outline) + AIR + .04)), from, people[i + 1]));
     // As much out of line as that leaves room for.
     const settled = (s, from) => (s ? [1, .6, .3] : []).map(share => place(s, share, track?.moves.length)).find(spot => roomy(spot, from)) ?? place(s);
     // Where this one stands once the one ahead stands at `s`.
