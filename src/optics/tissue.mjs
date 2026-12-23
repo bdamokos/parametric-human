@@ -77,7 +77,7 @@ export function fitTissue(lids, shape, tone, { add, own }) {
   // tears lives on additive blending, which files don't have.
   const buried = i => {
     const u = Math.floor(i / rows) % columns / (columns - 1), v = ROWS[i % rows - 1];
-    return u >= .21 && u <= .9 && v >= .15 && v <= .85;
+    return u >= .21 && u <= .9 && v >= .09 && v <= .91;
   };
   const { array: whole } = sheet.index, rolled = whole.filter((_, k) => ![0, 1, 2].every(j => buried(whole[k - k % 3 + j])));
   // Before the lashes, and before glass that may stand in front.
