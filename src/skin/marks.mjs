@@ -217,6 +217,11 @@ export function baldness({ points }, items, position) {
   }) : null;
 }
 
+/** Places of the face where a round patch of beard or brow is missing. They leave no colour. */
+export const bareSpots = (surface, spots) => spots.map(([at, size, shift]) => Object.assign(item(frameAt(surface, at, { shift }), {
+  reach: 1.2 * size, paint: (x, y, out) => put(out, smooth(1.05, .95, hypot(x, y) / size), { plain: .5 }),
+}), { bald: true }));
+
 // The seed of a mark and the frame that it lies in.
 function settle(surface, mark, i, seed) {
   const own = (mark.seed ?? seed + 7919 * (i + 1)) >>> 0, next = random(own), common = KINDS[mark.id].at.filter(name => !mark.side || pairedPlaces.includes(name));

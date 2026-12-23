@@ -11,6 +11,7 @@ import { fittedPositions } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { generator, strandCards } from '../strands.mjs';
 import { ageHair } from './ageing.mjs';
+import { scalpLoss } from './loss.mjs';
 import { compress, coverFor } from './cover.mjs';
 import { follicleLayer, hairlineCover } from './scalp.mjs';
 import { meshStrands } from './strands.mjs';
@@ -665,8 +666,8 @@ export function defineStyle(id, build, {
       const fibres = detailed && strands && strands(id, color, studio, own);
       const cover = coverFor(figure.recipe);
       const groom = { structure, centre: fit.centre.clone().multiplyScalar(.001).add(fit.origin), radii: fit.radii.clone().multiplyScalar(.001) };
-      const { grey, thinning } = figure.years ?? {}, male = figure.meta.family === 'male';
-      const aged = (grey > .01 || thinning > .01) && ageHair({ grey, thinning, male }, { fit, tint: color, hairline: hairlineHeight, skin: skinReach(fit) });
+      const { grey, thinning } = figure.years ?? {}, male = figure.meta.family === 'male', gone = options.wig ? null : scalpLoss(figure.hairLoss, hairlineHeight);
+      const aged = !options.wig && (grey > .01 || thinning > .01 || gone) && ageHair({ grey, thinning, male, gone }, { fit, tint: color, hairline: hairlineHeight, skin: skinReach(fit) });
       const light = lightness(new Color(aged ? aged.root : color));
       material.userData.hair.light = light;
       if (fibres) Object.assign(fibres.userData.hair, { light }, aged && { white: aged.white });

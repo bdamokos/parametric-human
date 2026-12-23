@@ -746,6 +746,7 @@ export default {
     "name",
     "wardrobe",
     "hair",
+    "hairLoss",
     "accessories",
     "build",
     "age",

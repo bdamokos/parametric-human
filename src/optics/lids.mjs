@@ -35,10 +35,10 @@ function follow(mesh, pitch) {
 
 // The lashes stand on the solved rim. `at` runs from the inner to the outer
 // corner and the frame leans with the lid, so they point down once it closes.
-function fitLashes({ eyes, contact, rims }, material, dense, { add }, grey = 0) {
-  const random = randomSource(8149), strands = [], rows = rims.flatMap((rim, e) => [[e, rim.upper], [e, rim.lower]]);
+function fitLashes({ eyes, contact, rims }, material, dense, { add }, grey = 0, lost = 0) {
+  const random = randomSource(8149), fallen = randomSource(4517), strands = [], rows = rims.flatMap((rim, e) => [[e, rim.upper], [e, rim.lower]]);
   for (const [row, [e]] of rows.entries()) for (const lash of lashes(row % 2 === 0, random, dense ? 1 : .8)) {
-    strands.push({ ...lash, row, e, sign: e ? -1 : 1 });
+    if (!lost || fallen() >= lost) strands.push({ ...lash, row, e, sign: e ? -1 : 1 });
   }
   whiten(strands, material.color, .3 * grey, 6011);
   const lines = contact.track(rows.map(([, samples]) => samples)), lengths = rows.map(() => 0), count = rows[0][1].length;
@@ -162,14 +162,15 @@ function surface(mesh) {
   return { anchor, refresh };
 }
 
-function fitBrows(card, body, tint, dense, bald, { add }, grey = 0) {
-  const skin = surface(body), brow = surface(card), random = randomSource(3301);
+function fitBrows(card, body, tint, dense, bald, { add }, grey = 0, lost = 0) {
+  const skin = surface(body), brow = surface(card), random = randomSource(3301), fallen = randomSource(4519);
   const root = rootOnSkin(card, body, skin.anchor);
   card.renderOrder = -4;
   let hairs = [1, -1].flatMap(sign => brows(card, sign, brow.anchor, root, random, dense ? 360 : 150)), fresh = false;
+  if (bald || lost) for (const hair of hairs) for (const knot of hair.knots) knot.strand = hair;
+  if (lost) hairs = hairs.filter(() => fallen() >= lost);
   if (bald) {
     // None grow through a scar. The roots are known once the knots have a place.
-    for (const hair of hairs) for (const knot of hair.knots) knot.strand = hair;
     skin.refresh(true);
     fresh = brow.refresh(true);
     hairs = hairs.filter(({ knots }) => !bald(knots[0]));
@@ -220,7 +221,8 @@ export function fitLids(figure, shape, uniforms, tools) {
     const shade = (hex, share) => hair ? new Color(hex).lerp(hair, share) : new Color(hex);
     const tissue = fitTissue(lids, shape, tone, tools);
     if (tissue) parts.push(tissue);
-    parts.push(fitLashes(lids, hairMaterial('Human_lash_fibres', shade(0x1d1310, .3)), dense, tools, grey).trace);
+    const { brows: bare = 0, lashes: fallen = 0 } = figure.hairLoss?.lost ?? {};
+    if (fallen < .97) parts.push(fitLashes(lids, hairMaterial('Human_lash_fibres', shade(0x1d1310, .3)), dense, tools, grey, fallen).trace);
     const find = name => lod[0].find(mesh => mesh.name === 'LOD0_' + name), strip = find('lashes');
     if (strip) {
       // The fibres take the place of the imported strip.
@@ -233,7 +235,7 @@ export function fitLids(figure, shape, uniforms, tools) {
       });
     }
     if (find('brows')) {
-      arch = fitBrows(find('brows'), body, shade(0x39251d, .36), dense, figure.skin?.bald, tools, grey);
+      arch = fitBrows(find('brows'), body, shade(0x39251d, .36), dense, figure.skin?.bald, tools, grey, bare);
       // Far away the card is the brow. The coarser skin may rise through it.
       lod[1].push(find('brows'));
       Object.assign(find('brows').material, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 });
@@ -243,7 +245,7 @@ export function fitLids(figure, shape, uniforms, tools) {
     const down = find('brows')?.material, curve = { value: 1 };
     card = level => {
       if (!down) return;
-      down.opacity = level ? .6 : .36;
+      down.opacity = (level ? .6 : .36) * (1 - bare);
       curve.value = level ? .55 : 1;
     };
     if (down) {

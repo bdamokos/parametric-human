@@ -139,7 +139,7 @@ In the middle of the body: `forehead`, `nose`, `chin`, `breastbone`, `belly`, `u
 
 Conditions spread over the places where they are common, much the same on both sides. `acne` and `acne_scars` lie on the face, `rosacea` on cheeks, nose, chin and forehead, `eczema` in the bends of elbows and knees, `psoriasis` on elbows, knees and lower back, `vitiligo` round the eyes and mouth and on hands, elbows and knees, `stretch_marks` on hips, thighs, flanks and upper arms.
 
-All of them add or remove melanin and blood. Inflamed skin is therefore red on fair people and brown to purple on dark skin. A mark belongs to the skin: it bends and stretches with it, and clothes cover it. Brows, beard and down don't grow through scars.
+All of them add or remove melanin and blood. Inflamed skin is therefore red on fair people and brown to purple on dark skin. A mark belongs to the skin: it bends and stretches with it, and clothes cover it. Brows, beard and down don't grow through scars. [Hair loss](hair.md#hair-loss) has its own field in the recipe.
 
 People sampled with [`appearanceOf`](anthropometry.md) carry veins, conditions, scars and birthmarks as often as surveys of their age, sex and skin tone find them, and the same person keeps the same marks. `src/population/marks.mjs` lists the rates with their sources. Bruises, scrapes, plasters and tan lines are left to recipes.
 

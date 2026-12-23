@@ -180,6 +180,30 @@ Cards darken towards the roots. A seeded generator gives the same recipe the sam
 
 For tools that inspect a hairstyle, `userData.fine` on the crown cards gives the vertex ranges `[start, strays)` for baby hairs and `[strays, end)` for crown flyaways. On the cards of loose lengths, `userData.temples` lists the `[start, end)` ranges of the temple wisps. Where present, `userData.parting` gives the line of the parting in crown mesh coordinates.
 
+## Hair loss
+
+`hairLoss` takes away hair as an illness, a treatment or a tight style does, whatever style the figure wears and at every level. Thinning with the years belongs to [age](ageing.md).
+
+```js
+assembleHuman(base, { hair: 'bob', hairLoss: { id: 'alopecia_areata', strength: .4, seed: 7 } });
+assembleHuman(base, { hair: 'long', hairLoss: 'alopecia_universalis' });
+assembleHuman(base, { hair: 'bob', hairLoss: { id: 'chemotherapy', months: 2 } });
+```
+
+| `id` | What it takes | Default `strength` |
+| --- | --- | ---: |
+| `alopecia_areata` | One to eight round patches of 2 to 5 cm on the scalp. From 0.6 also a patch of the beard and a part of one brow | 0.5 |
+| `alopecia_totalis` | The scalp. Brows, lashes and beard stay | 1 |
+| `alopecia_universalis` | Scalp, brows, lashes, beard and down | 1 |
+| `chemotherapy` | The scalp first, most of the beard and down, and four fifths of the brows and lashes | 1 |
+| `traction_alopecia` | A band along the front and the temples, behind a thin fringe | 0.5 |
+
+`strength` runs from 0 to 1. Below 1 hair gets thinner before it is gone. `seed` places the patches. Hair from beside a patch falls over it, so long styles hide what a crop shows.
+
+`months` counts from the last chemotherapy. Brows and lashes return within three months. Hair starts after a month and grows a centimetre each month. Up to the fourth the figure wears that length, stubble and then a buzz cut, in the colour of the style it names. From then on choose a style that is short enough.
+
+`hair: { id: 'bob', wig: true }` wears the style as a wig, which no loss or age touches. Hats and headbands sit on bare skin as they do on hair.
+
 ## Cycles portraits
 
 [The style renderer](../scripts/studio/style-render.py) renders the strands of `hairStrands` with a hair shader. From the `preview` level up it also uses the posed brow and lash meshes as guides. Brow hairs cross as they follow the arch. The upper and lower lashes fan out from the visible lid margins, including during a blink. The renderer checks each brow and lash curve and its radius against the skin, waterlines, eyes and accessories before adding it. Set `PLATE_FIBRES=0` to render the original meshes.

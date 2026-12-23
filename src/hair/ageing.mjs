@@ -47,9 +47,12 @@ function pieces({ positions, triangles }) {
 
 /**
  * Bleach and thin the parts of a style. `tint` is the colour of its material,
- * `cover` its roots in the skin. Returns the cover that is left.
+ * `cover` its roots in the skin. `gone(d)` is the share lost for another reason
+ * than age. With `gone.roots` a lock goes or stays by the place of its root, and
+ * hair from beside a bare patch falls over it. Returns the cover that is left.
  */
-export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairline, tint, skin }) {
+export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null }, { fit, hairline, tint, skin }) {
+  const bare = thinning > .01 || gone, lostOn = (d, roots = false) => gone && !roots ? max(lostAt(d, thinning, male, hairline), gone(d)) : lostAt(d, thinning, male, hairline);
   const base = new Color(tint), white = ['r', 'g', 'b'].map(c => WHITE[c] / max(base[c], .004));
   const at = (p, d) => d.copy(p).sub(fit.centre).divide(fit.radii).normalize();
   const whiteAt = d => clamp(grey * (1 + .9 * (1 - grey) * (bell(abs(atan2(d.x, d.z)) - 1.35, .5) * (1 - smoothstep(d.y, .25, .75)) - smoothstep(-d.z, .2, .8) * (1 - smoothstep(d.y, 0, .5)))), 0, 1);
@@ -59,18 +62,21 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
     const count = positions.length / 3, lost = new Float32Array(count), thin = new Float32Array(count), aged = part.aged = new Float32Array(2 * count);
     for (let i = 0; i < count; i++) {
       at(p.fromArray(positions, 3 * i), d);
-      lost[i] = lostAt(d, thinning, male, hairline);
+      const byRoot = gone?.roots && uv;
+      lost[i] = lostOn(d, byRoot);
       // The hair beside a bald place gets lower towards it.
-      thin[i] = thinning > .01 ? max(lost[i], .9 * lostAt(beside.copy(d).lerp(top, .22).normalize(), thinning, male, hairline)) : 0;
+      thin[i] = bare ? max(lost[i], .9 * lostAt(beside.copy(d).lerp(top, .22).normalize(), thinning, male, hairline)) : 0;
       const share = seen(whiteAt(d));
       let piece = own.get(group[i]);
-      if (!piece) own.set(group[i], piece = { turn: random(), stay: random(), root: lost[i], most: 0 });
+      if (!piece) own.set(group[i], piece = { turn: random(), stay: random(), root: lost[i], most: 0, gone: byRoot ? gone(d) : 0 });
+      if (byRoot) lost[i] = max(lost[i], piece.gone > .5 ? 1 : .6 * piece.gone);
+      piece.root = max(piece.root, piece.gone);
       piece.most = max(piece.most, lost[i]);
       // Locks differ a little. The material picks the hairs of a card that are white.
       const w = aged[2 * i] = clamp(share + .4 * share * (1 - share) * (piece.turn - .5), 0, 1);
       for (let c = 0; c < 3; c++) colors[3 * i + c] *= 1 + w * (white[c] - 1);
     }
-    if (!(thinning > .01)) return;
+    if (!bare) return;
     // What is left lies flatter, all layers alike, or they would cut through
     // each other. The edge of the backing lies just above the skin. Locks that
     // hang keep their shape.
@@ -105,7 +111,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1 }, { fit, hairl
   // Between the hairs that are left, short and fine ones still cover some skin,
   // dark ones more plainly than white ones.
   const roots = cover => Object.assign(d => {
-    const lost = lostAt(d, thinning, male, hairline), share = cover(d);
+    const lost = lostOn(d), share = cover(d);
     return (lost > .02 ? min(share, 1) : share) * (1 - lost) ** (.5 + .9 * smoothstep(lost, .3, .8)) * (1 - .6 * grey * smoothstep(lost, .02, .4));
   }, cover);
   return { apply, roots, white: new Vector3(...white), root: '#' + root.getHexString() };

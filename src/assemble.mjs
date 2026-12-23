@@ -21,6 +21,7 @@ import { resolveTargets } from './plugins.mjs';
 import { createPoseBridge } from './pose-bridge.mjs';
 import { PROPORTIONS, applyProportions } from './proportions.mjs';
 import { rebind } from './rebind.mjs';
+import { hairAfter, readHairLoss } from './hair/loss.mjs';
 import { installSkin, personOf, skinTraits } from './skin.mjs';
 import { living } from './skin/tone.mjs';
 import { registerMotion } from './shared/cloth.mjs';
@@ -74,6 +75,8 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   const person = personOf(r);
   // Explicit weights override the named identity. Resolve stature after fitting.
   r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
+  const loss = readHairLoss(r.hairLoss);
+  if (loss) r.hair = hairAfter(r.hair, loss);
   const years = r.age === undefined ? null : ageAmounts({ age: r.age, sex: meta.family, ageing: r.ageing });
   const requestedHeight = preset('stature', r.stature);
   // Library parts are plugins too. They go on after the caller's own plugins.
@@ -91,7 +94,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
     else if (allowed.expression.has(name)) resting[name] = weight(name, value);
     else throw new RangeError('Unknown morph ' + name + ' for ' + meta.family);
   }
-  const traits = skinTraits(r.skin, person);
+  const traits = skinTraits(r.skin, person), lost = loss?.lost ?? {};
   const skin = r.skinHex && new Color().fromArray(living(color(r.skinHex, 'skinHex').toArray()));
   if (r.irisHex) color(r.irisHex, 'irisHex');
 
@@ -106,6 +109,11 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
       remove.push(object);
       return;
     }
+    const bare = lost[/_(brows|lashes)$/.exec(object.name)?.[1]] ?? 0;
+    if (bare > .97) {
+      remove.push(object);
+      return;
+    }
     const level = /^LOD([01])_/.exec(object.name) ?? /^LOD([01])_/.exec(object.parent.name);
     if (!level) throw new Error('Mesh ' + object.name + ' has no LOD');
     meshes.push(object);
@@ -115,6 +123,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
     const body = object.material.name === asset.materials.skin;
     const material = object.material = body ? skinMaterial(object.material, detail) : faceMaterial(object.material, detail);
     cleanup.push(() => material.dispose());
+    if (bare) material.opacity *= 1 - bare;
     object.castShadow = object.receiveShadow = true;
     object.frustumCulled = false;
     if (material.transparent && material.map) material.alphaTest = .08;
@@ -145,7 +154,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
 
   const stature = Object.entries(identity).reduce((sum, [name, w]) => sum + w * (meta.statureOffsets[name] ?? 0), meta.nativeHeight);
   const scale = requestedHeight ? requestedHeight / stature : 1;
-  const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, skinHex: drawn, years, nativeHeight: stature, plugins: new Map(), state: null, get disposed() { return disposed; } };
+  const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, skinHex: drawn, years, hairLoss: loss, nativeHeight: stature, plugins: new Map(), state: null, get disposed() { return disposed; } };
   const motion = registerMotion(figure);
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
@@ -223,7 +232,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   };
 
   try {
-    const surface = installSkin(figure, { traits, years });
+    const surface = installSkin(figure, { traits, identity, years });
     if (surface) {
       figure.skin = surface;
       installed.push(surface);
