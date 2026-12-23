@@ -30,6 +30,7 @@ What the files leave out:
 
 - Hair, skirts and coats don't swing. They follow the joints, and clothes take the shapes they settle into. VRM avatars have no spring bones.
 - Hair looks slightly darker than in the live figure, because its fine sheen has no counterpart in the formats.
+- Skin has its colour, freckles, moles and the blood of the pose painted into a map of its own. Pores, oil, down and the [folds of an expression](skin.md#folds) stay behind.
 - In a VRM the lids don't follow the gaze up or down, so they cover more of the iris when the avatar looks far up.
 
 ## The rig

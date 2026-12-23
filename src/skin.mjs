@@ -21,6 +21,15 @@ const { asset, targets } = contract;
 /** Traits of the skin and what a recipe leaves unsaid. */
 export const skinDefaults = Object.freeze({ freckles: 0, moles: .3, pores: 1, oil: .4, fuzz: .5, creases: 1 });
 
+// What a person keeps for life. Weight, muscle, age and a build named in the
+// recipe change over the years, and freckles stay where they were.
+const kept = ['curvy', 'height_delta', 'shoulder_width', 'face_narrow'];
+/** What tells one person from another, however the recipe was written. */
+export function personOf({ family, variant, skinHex, morphs = {}, face, asymmetry }) {
+  const shape = (values, names) => names.filter(name => Math.round(1e3 * values?.[name])).sort().map(name => [name, Math.round(1e3 * values[name])]);
+  return [family, variant, skinHex?.toLowerCase?.(), shape(morphs, kept), shape(face, Object.keys(face ?? {})), asymmetry?.seed ?? 0];
+}
+
 /**
  * Complete the traits of a recipe. Without a `seed`, freckles and moles follow
  * from `person`, so each figure has its own and keeps them.
@@ -102,7 +111,9 @@ export function installSkin(figure, { traits, identity }) {
     // The lips and lids move in `position`. Pores stay where they were.
     geometry.setAttribute('skinPlace', new BufferAttribute(position.array.slice(), 3));
     const maps = creaseMaps(fine ? 2048 : 1024);
-    const own = { ...uniforms, skinStrain: { value: strainTexture(table) }, skinTargets: { value: [table.first, table.width] },
+    const strain = strainTexture(table);
+    cleanup.push(strain.release);
+    const own = { ...uniforms, skinStrain: { value: strain.texture }, skinTargets: { value: [table.first, table.width] },
       skinSlopes: { value: maps.slopes }, skinHeights: { value: maps.heights }, skinMarks: { value: marksTile() },
       skinGrain: { value: fine ? grainTile().slopes : null }, skinPits: { value: fine ? grainTile().pits : null }, skinGradient: { value: maps.gradient } };
     const { material } = mesh;
@@ -111,6 +122,16 @@ export function installSkin(figure, { traits, identity }) {
     material.userData.skin = { ...traits, melanin: tone.melanin, blood: tone.blood };
     rich.push({ mesh, table });
     if (fine) cleanup.push(richerSkin(mesh, table, uniforms, { ...traits, amount: traits.fuzz, melanin: tone.melanin }));
+  }
+  // Every level has the same UVs, so the copy of any of them shows what the finest has.
+  const finest = rich[0]?.mesh, whole = {};
+  for (const mesh of finest ? bodies : []) {
+    mesh.userData.wholeColour = width => {
+      const blood = uniforms.skinBlood.value;
+      if (whole.width !== width || !blood.equals(whole.blood)) Object.assign(whole, { width, blood: blood.clone(), map: paintedSkin(finest, uniforms, { width, whole: true }) });
+      return whole.map;
+    };
+    cleanup.push(() => delete mesh.userData.wholeColour);
   }
   const flow = { blush: 0, heat: 0, pallor: 0 };
   return {
