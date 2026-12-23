@@ -146,6 +146,10 @@ Pass `things: [trolley]` as well when the person was baked with them. They then 
 
 The figure gets ready while the member still walks up, from three quarters of that height on. Behind the double its shaders, textures and buffers go to the graphics card a little per frame, and cloth and hair swing in for a second at the cost of one step per frame. Out of view a full figure costs nothing.
 
+Once a clip has gone round, the figure shows the cloth of that round again, which takes a fraction of a millisecond. A new clip, a sharp turn or a sudden stop swings the cloth anew. Hair is worked out all the time.
+
+You can promote as many members as you like. Their cloth takes turns, and the nearest become full figures until together they take 50 ms per frame by the estimate of their [levels](levels.md), which is about six at `live` and a third to a half of that on the clock. Everybody else keeps the double and fades in when there is room. Set your own limit with `createCrowd(people, { full: 30 })`.
+
 To drive the figure yourself, keep `read` from the bake. The member then copies the pose of the figure, whatever moved it:
 
 ```js
@@ -153,4 +157,4 @@ const { read } = bakePerson(human);
 crowd.promote(member, human, { read });
 ```
 
-`release()` hands the member back to the crowd. Assembling a dressed figure takes a few seconds, and the page waits for it, so do it before the walk begins.
+`release()` hands the member back to the crowd. Assembling a dressed figure takes a few seconds and `promote` up to one more, to solve the poses of the clips. The page waits for both, so do it before the walk begins.

@@ -393,7 +393,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     if (!Number.isFinite(seconds)) throw new TypeError('Expected a time in seconds');
     tick++;
     const turn = turns(seconds, Math.abs(seconds - clock) || 0);
-    let send = true;
+    let send = true, free = !turn.size;
     clock = seconds;
     root.updateWorldMatrix(true, false);
     camera.updateMatrixWorld();
@@ -435,8 +435,9 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
       for (const mesh of meshes) mesh.setVisibleAt(id, false);
       member.level = l - t;
       // A full figure is solid behind the light one, which fades to reveal it.
-      const { hero } = member, taken = hero?.follow(seconds, { pixels, inView: member.inView, wait, stage, send, turn: turn.has(hero), room: wait || seen.has(hero) }) ?? 0;
+      const { hero } = member, taken = hero?.follow(seconds, { pixels, inView: member.inView, wait, stage, send, turn: free || turn.has(hero), room: wait || seen.has(hero) }) ?? 0;
       if (hero && !hero.sent) send = false;
+      if (hero?.solved === seconds) free = false;
       if (taken) wanted.splice(0, 2, ...taken < 1 ? [[0, 1 - taken, 1]] : []);
       member.level -= taken;
       if (!member.visible || taken === 1) continue;
