@@ -64,6 +64,30 @@ test('speed is continuous and stays within the motor, with no wheel sliding side
   }
 });
 
+test('every wheel stands on its own floor on ramps, kerbs and cross slopes', () => {
+  const kerb = (x, z) => z > 1.5 ? .05 : 0, sharp = (x, z) => Math.min(.3, Math.max(0, (z - 1) / 12)), across = (x, z) => .04 * Math.sin(1.7 * z) * Math.sin(2 * x + z);
+  for (const [vehicle, ground] of [['power_chair', sharp], ['power_chair', kerb], ['power_chair', across], ['scooter', kerb], ['scooter', across], ['scooter_3w', sharp]]) {
+    const plan = planDrive({ vehicle, ground, route: [[0, 0], [0, 2.2], [1.2, 3.4]] }), root = createAid(vehicle), hub = new Vector3(), axis = new Vector3();
+    const hubs = Object.keys(plan.rolls).map(name => ({ name, r: plan.aid.wheels[{ caster: 'casters' }[name.split('_')[0]] ?? name.split('_')[0]].r }));
+    for (let t = plan.moving.from; t < plan.moving.to; t += .04) {
+      moveAid(root, sampleDrive(plan, t));
+      for (const { name, r } of hubs) {
+        const wheel = root.getObjectByName(name);
+        wheel.updateWorldMatrix(true, false);
+        hub.setFromMatrixPosition(wheel.matrixWorld);
+        axis.setFromMatrixColumn(wheel.matrixWorld, 0);
+        // The nearest that the rim comes to the floor, below zero inside it.
+        const ahead = new Vector3(-axis.z, 0, axis.x).normalize(), up = ahead.clone().cross(axis).normalize();
+        if (up.y < 0) up.negate();
+        let gap = Infinity;
+        for (let a = -1.5; a <= 1.5; a += .01) { const p = hub.clone().addScaledVector(ahead, r * Math.sin(a)).addScaledVector(up, -r * Math.cos(a)); gap = Math.min(gap, p.y - ground(p.x, p.z)); }
+        assert.ok(Math.abs(gap) < .002, `${vehicle}: ${name} is ${(gap * 1e3).toFixed(1)} mm off the floor at ${t.toFixed(2)}`);
+      }
+    }
+    root.userData.dispose();
+  }
+});
+
 test('the hand always moves before the vehicle', () => {
   for (const [name, plan] of Object.entries(plans)) {
     const push = t => { const { control } = sampleDrive(plan, t); return plan.aid.joystick ? Math.hypot(control.forward, control.right) : Math.abs(control.lever); };

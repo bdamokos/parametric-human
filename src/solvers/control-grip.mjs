@@ -31,6 +31,9 @@ export function block(low, high, round = 0) {
   };
 }
 
+// Everything behind a face through `point`.
+const behind = (point, out) => { const o = vector(point), line = vector(out).clone().normalize(); return (p, normal) => { const gap = normal.copy(p).sub(o).dot(line); normal.copy(line); return gap; }; };
+
 // The rotation that takes the hand's fingers and palm to these directions.
 export function handTurn(model, fingers, palm) {
   const basis = (y, z) => { const a = vector(y).clone().normalize(), b = vector(z).clone(); b.addScaledVector(a, -b.dot(a)).normalize(); return new Matrix4().makeBasis(a, b, a.clone().cross(b)); };
@@ -196,6 +199,8 @@ const STICK = {
   palm: { fingers: [-.12, -.04, 1], palm: [-.06, -1, -.04], wrist: [.012, .03, -.058], shape: { index: { mcp: 40, pip: 50, dip: 22, spread: 3 }, middle: { mcp: 42, pip: 52, dip: 24 }, ring: { mcp: 42, pip: 50, dip: 22, spread: -4 }, pinky: { mcp: 40, pip: 46, dip: 20, spread: -9 }, thumb: { abduct: -8, flex: 0, roll: 6, mcp: 8, ip: 14 } },
     touches: [['palm', [0, 1, 0]]], loose: true },
 };
+// Many controls have a display ahead of the stick, tipped up towards the driver.
+const DISPLAY = behind([0, -.02, .039], [0, Math.cos(55 * degree), -Math.sin(55 * degree)]);
 const mirrored = ([x, y, z], k) => new Vector3(k * x, y, z);
 
 // The hand on a joystick, for any tilt of it, in the frame of its pivot. The
@@ -204,7 +209,7 @@ const mirrored = ([x, y, z], k) => new Vector3(k * x, y, z);
 export function gripStick(skin, { height, radius = .012, tilt }, kind, scale = 1) {
   const { model } = skin, k = model.sign, recipe = STICK[kind], knob = new Vector3(0, height - radius, 0), rest = new Quaternion();
   const around = q => { const on = (x, y, z) => new Vector3(x, y, z).applyQuaternion(q), c = on(0, height - radius, 0);
-    return [rod(c, c, radius), rod(c, on(0, .38 * height, 0), .72 * radius, .85 * radius), rod([0, 0, 0], on(0, .34 * height, 0), 1.6 * radius, .85 * radius), block([-.04, -.05, -.045], [.04, 0, .045], .006)]; };
+    return [rod(c, c, radius), rod(c, on(0, .38 * height, 0), .72 * radius, .85 * radius), rod([0, 0, 0], on(0, .34 * height, 0), 1.6 * radius, .85 * radius), block([-.04, -.05, -.045], [.04, 0, .045], .006), DISPLAY]; };
   const solids = around(rest), touches = recipe.touches.map(([patch, at]) => ({ patch, solid: solids[0], at: mirrored(at, k).normalize().multiplyScalar(radius).add(knob), slide: .004 }));
   const turn = handTurn(model, mirrored(recipe.fingers, k), mirrored(recipe.palm, k)), values = anglesOf(model, recipe.shape), open = recipe.open ? anglesOf(model, recipe.open, values) : values;
   let position = recipe.wrist && mirrored(recipe.wrist, k).multiplyScalar(scale).add(new Vector3(0, height, 0));

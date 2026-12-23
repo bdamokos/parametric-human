@@ -292,6 +292,58 @@ function rollWheels({ aid, base }, { path, step, speed, turning, steering }, gro
   return { rolls: tables };
 }
 
+// How high a wheel stands whose hub is over (x, z) and which rolls towards
+// (ax, az): the first point of its tyre that meets the ground carries it.
+function tyreOn(ground, x, z, ax, az, r) {
+  const n = 9, at = i => r * Math.sin(1.55 * i / n), height = u => ground.height(x + ax * u, z + az * u), over = (u, h) => h + Math.sqrt(r * r - u * u) - r;
+  let most = -Infinity, before = 0;
+  for (let i = -n; i <= n; i++) {
+    const u = at(i), h = height(u);
+    most = Math.max(most, over(u, h));
+    // The edge of a kerb lies between two points.
+    if (i > -n && Math.abs(h - before) > .35 * (u - at(i - 1))) {
+      let [low, high] = h > before ? [at(i - 1), u] : [u, at(i - 1)], top = Math.max(h, before);
+      for (let k = 0; k < 10; k++) { const m = (low + high) / 2, y = height(m); if (y > (h + before) / 2) { high = m; top = y; } else low = m; }
+      most = Math.max(most, over(high, top));
+    }
+    before = h;
+  }
+  return most;
+}
+
+// Where the vehicle stands with the middle of its driven wheels over (x, z).
+// Every wheel stands on its own ground: the driven wheels carry the vehicle, the
+// others are sprung. It settles between those ahead and those behind, and each
+// of them moves up or down by what is left.
+function standOn({ vehicle: { aid }, rolls, ground }, { x, z, yaw }, t) {
+  const { fixed, casters, rear, steered } = aid.wheels, lifts = {};
+  const place = (y, pitch, roll) => {
+    const quaternion = product(product(about('y', -yaw), about('x', -pitch)), about('z', roll)), [ax, ay, az] = turned(quaternion, [0, fixed.r, fixed.z]);
+    return { position: { x: x - ax, y: y + fixed.r - ay, z: z - az }, quaternion, yaw, pitch, roll, lifts };
+  };
+  if (!ground) return place(0, 0, 0);
+  const on = (dx, dz, angle, r) => tyreOn(ground, x + dx, z + dz, -Math.sin(yaw + angle), Math.cos(yaw + angle), r), c = Math.cos(yaw), s = Math.sin(yaw);
+  const left = on(fixed.x * c, fixed.x * s, 0, fixed.r), right = on(-fixed.x * c, -fixed.x * s, 0, fixed.r), y = (left + right) / 2, list = [];
+  let turn = 0, arms = 0;
+  for (const [wheel, kind] of [[casters, 'caster'], [rear, 'rear'], [steered, 'steered']]) if (wheel) for (const [side, k] of wheel.x ? SIDES : [['', 0]]) {
+    const name = kind + (side && '_' + side), angle = rolls[name].steer(t), { r, trail = 0 } = wheel, a = (k * wheel.x || 0) + trail * Math.sin(angle), b = wheel.z - fixed.z - trail * Math.cos(angle);
+    list.push({ name, a, b, r, angle });
+    turn += b * (on(a * c - b * s, a * s + b * c, angle, r) - y); arms += b * b;
+  }
+  const stand = place(y, Math.atan(turn / arms), Math.atan2(left - right, 2 * fixed.x));
+  // A tilted vehicle holds a hub a little ahead of or behind where it is on the
+  // level, which counts at a kerb.
+  for (const { name, a, b, r, angle } of list) {
+    let lift = 0;
+    for (let i = 0, more = 1; i < 8 && Math.abs(more) > 1e-4; i++) {
+      const [dx, dy, dz] = turned(stand.quaternion, [a, r - fixed.r + lift, b]);
+      lift += more = on(dx, dz, angle, r) + r - y - fixed.r - dy;
+    }
+    lifts[name] = lift;
+  }
+  return stand;
+}
+
 // How far each hand is on its control at time t, from 0 at rest to 1, and what
 // is going on.
 function handsAt({ holds, roles, moving, motion, duration }, t) {
@@ -315,17 +367,6 @@ const product = (a, b) => ({ x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, y
 const about = (axis, angle) => ({ x: 0, y: 0, z: 0, w: Math.cos(angle / 2), [axis]: Math.sin(angle / 2) });
 const turned = (q, [x, y, z]) => { const r = product(product(q, { x, y, z, w: 0 }), { x: -q.x, y: -q.y, z: -q.z, w: q.w }); return [r.x, r.y, r.z]; };
 
-// Where a vehicle stands on the ground with the middle of its driven wheels
-// over (x, z).
-export function standOn({ aid }, ground, { x, z, yaw }) {
-  const { fixed, casters, steered } = aid.wheels, front = steered ?? casters, arm = front ? front.z - fixed.z : 1, c = Math.cos(yaw), s = Math.sin(yaw);
-  const under = (a, b) => ground ? ground.height(x + a * c - b * s, z + a * s + b * c) : 0;
-  const l = under(fixed.x, 0), r = under(-fixed.x, 0), ahead = front ? (under(front.x, arm) + under(-front.x, arm)) / 2 : (l + r) / 2;
-  const pitch = Math.atan2(ahead - (l + r) / 2, arm), roll = Math.atan2(l - r, 2 * fixed.x);
-  const quaternion = product(product(about('y', -yaw), about('x', -pitch)), about('z', roll)), [ax, ay, az] = turned(quaternion, [0, fixed.r, fixed.z]);
-  return { position: { x: x - ax, y: (l + r) / 2 + fixed.r - ay, z: z - az }, quaternion, yaw, pitch, roll };
-}
-
 // How the parts of a control turn for a position of it: radians about their own
 // axes. A tiller steers about its Y axis, which leans back by its rake.
 export function controlParts({ joystick, tiller }, control) {
@@ -340,10 +381,10 @@ export function controlParts({ joystick, tiller }, control) {
 // Everything but the body at time t. The result moves a model with `moveAid`.
 export function sampleDrive(plan, time) {
   if (!Number.isFinite(time)) throw TypeError('Expected time in seconds');
-  const { motion, aid, vehicle, rolls, ground } = plan, t = clamp(time, 0, plan.duration), at = motion.at(t), control = motion.control(t);
+  const { motion, aid, rolls } = plan, t = clamp(time, 0, plan.duration), at = motion.at(t), control = motion.control(t), { lifts, ...stand } = standOn(plan, at, t);
   const wheels = {};
-  for (const name in rolls) wheels[name] = { spin: rolls[name].spin(t), ...rolls[name].steer && { steer: rolls[name].steer(t) } };
-  return { time: t, ...standOn(vehicle, ground, at), axle: { x: at.x, z: at.z }, distance: at.distance, speed: motion.speed(t), turning: motion.turning(t), wheels, control, parts: controlParts(aid, control), ...handsAt(plan, t), press: pressAt(plan.presses, t),
+  for (const name in rolls) wheels[name] = { spin: rolls[name].spin(t), ...rolls[name].steer && { steer: rolls[name].steer(t) }, ...name in lifts && { lift: lifts[name] } };
+  return { time: t, ...stand, axle: { x: at.x, z: at.z }, distance: at.distance, speed: motion.speed(t), turning: motion.turning(t), wheels, control, parts: controlParts(aid, control), ...handsAt(plan, t), press: pressAt(plan.presses, t),
     look: { point: plan.look.point(t), yaw: plan.look.yaw(t), pitch: plan.look.pitch(t) } };
 }
 

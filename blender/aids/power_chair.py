@@ -249,7 +249,7 @@ def _head_support(g, back):
     ], lambda x, z, d: (x, -d, z), centre='head_pad', spread=10)
 
 
-def _caster(g, side, label, front):
+def _caster(g, side, label, front, arm):
     """Single-sided trailing fork and grooved non-marking polyurethane tyre."""
     x = (272 if front else 176) * side
     y = -260 if front else 494
@@ -257,7 +257,7 @@ def _caster(g, side, label, front):
     axis = side, 0, 0
     name = ('caster_' if front else 'rear_')+label
     py = y - 40
-    fork = g.part(name+'_fork', (x, py, 0))
+    fork = g.part(name+'_fork', (x, py, 0), arm.name)
     p = g.part(name, centre, fork.name)
     profile = [(0, 47), (17, 47), (19, 51), (21, 54),
                (21.5, 54.5), (21.1, 55), (21.7, 55.5), (22, 56), (23, 62),
@@ -313,9 +313,10 @@ def _spring(p, a, b):
 
 
 def _suspension(g, s, label):
-    fx, fy = _caster(g, s, label, True)
-    rx, ry = _caster(g, s, label, False)
-    p = g.part('front_rocker_'+label)
+    front = p = g.part(f'caster_{label}_arm', (s*211, -70, 215))
+    rear = g.part(f'rear_{label}_arm', (s*176, 257, 94))
+    fx, fy = _caster(g, s, label, True, front)
+    rx, ry = _caster(g, s, label, False, rear)
     p.rod('plastic', (fx, fy, 186), (fx, fy, 261), 26, n=32, bevel=4)
     p.rod('dark_metal', (fx, fy, 257), (fx, fy, 265), 23.5, n=32, bevel=2)
     p.bolt((fx, fy, 265), UP, 8, 'black')
@@ -334,7 +335,7 @@ def _suspension(g, s, label):
     for inside, y, z in ((151, -119, 315), (203, -163, 191)):
         p.rod('dark_metal', (s*inside, y, z), (s*233, y, z), 15, n=16, bevel=2)
         p.bolt((s*233, y, z), (s, 0, 0), 7, 'black')
-    p = g.part('rear_rocker_'+label)
+    p = rear
     p.rod('dark_metal', (s*119, 257, 94), (s*236, 257, 94), 18, n=20, bevel=1.5)
     p.bolt((s*236, 257, 94), (s, 0, 0), 9, 'black')
     p.rod('plastic', (rx, ry, 184), (rx, ry, 253), 24, n=32, bevel=4)
