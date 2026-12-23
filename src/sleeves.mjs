@@ -3,13 +3,27 @@
 import { MathUtils, Vector3 } from 'three';
 import { posedWriter } from './garment.mjs';
 import { worldPoint } from './math.mjs';
+import { posedPatch } from './wardrobe/posed-patch.mjs';
 
 export function sleeveFit(figure, mesh, depth, passes = 24) {
   const { bones } = figure, { geometry } = mesh;
   const { position } = geometry.attributes;
   const anchors = ['l', 'r'].map(s => worldPoint(bones['upperarm_' + s]));
   const original = position.array.slice(), normals = geometry.attributes.normal.array.slice();
+  const surface = posedPatch(mesh);
   let active = false, patch;
+  // The cloth around each shoulder is lit in its posed shape: the blend of
+  // chest and raised arm there turns the normals of the pattern astray.
+  function shading(side) {
+    const ids = [], share = [];
+    for (let i = 0; i < position.count; i++) {
+      if (original[3 * i] > 0 !== !side) continue;
+      const k = 3 * i, { x, y, z } = anchors[side];
+      const near = 1 - MathUtils.smoothstep(Math.hypot(original[k] - x, original[k + 1] - y, original[k + 2] - z), .2, .26);
+      if (near) { ids.push(i); share.push(near); }
+    }
+    return surface.around(ids, share);
+  }
   function prepare() {
     const p = new Vector3(), points = new Map(), index = geometry.index.array;
     for (let i = 0; i < position.count; i++) {
@@ -29,7 +43,7 @@ export function sleeveFit(figure, mesh, depth, passes = 24) {
         current.neighbours.add(points.get(id)?.p ?? border.get(id));
       }
     }
-    return { points: [...points.values()], border };
+    return { points: [...points.values()], border, light: [0, 1].map(shading) };
   }
   const axis = new Vector3();
   return {
@@ -49,7 +63,7 @@ export function sleeveFit(figure, mesh, depth, passes = 24) {
       if (!lift[0] && !lift[1]) return;
       active = true;
       patch ??= prepare();
-      const { points, border } = patch;
+      const { points, border, light } = patch;
       for (const [i, p] of border) mesh.getVertexPosition(i, p);
       for (const { i, p } of points) mesh.getVertexPosition(i, p);
       // A stretched panel bridges the crease between the deltoid and
@@ -66,7 +80,8 @@ export function sleeveFit(figure, mesh, depth, passes = 24) {
       const write = posedWriter(mesh);
       for (const { i, p, side } of points) if (lift[side]) write(i, p, .04);
       position.needsUpdate = true;
-      geometry.computeVertexNormals();
+      surface.refresh();
+      for (const side of [0, 1]) if (lift[side]) surface.shade(light[side], lift[side]);
     },
   };
 }
