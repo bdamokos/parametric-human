@@ -15,27 +15,32 @@ import bpy
 import numpy as np
 from mathutils.bvhtree import BVHTree
 
-# Weight in kg/m2 and stiffness against bending, in Blender's units. What is
-# `cut` to a shape, with a canvas or padding inside, keeps it on the trunk and
-# hangs only along the arms and legs.
+# Weight in kg/m2 and stiffness against bending, in Blender's units. A fabric
+# that `gives` takes up slack by itself, as loops of yarn do, before it folds.
+# What is `cut` to a shape, with a canvas or padding inside, keeps it on the
+# trunk and hangs only along the arms and legs.
 fabrics = {
     'cotton': dict(mass=.15, bend=.8),
+    'poplin': dict(mass=.12, bend=.6),
     'oxford': dict(mass=.14, bend=.7),
     'linen': dict(mass=.24, bend=3),
     'twill': dict(mass=.28, bend=3.5),
     'denim': dict(mass=.4, bend=8),
     'canvas': dict(mass=.35, bend=8),
-    'pique': dict(mass=.2, bend=1),
-    'knit': dict(mass=.3, bend=1.2),
-    'rib': dict(mass=.25, bend=1),
-    'cashmere': dict(mass=.3, bend=1.2),
+    'pique': dict(mass=.2, bend=1.5, gives=.4),
+    'knit': dict(mass=.3, bend=2.5, gives=.8),
+    'rib': dict(mass=.25, bend=2, gives=.9),
+    'cashmere': dict(mass=.3, bend=2, gives=.8),
+    'fleece': dict(mass=.32, bend=4, gives=.6),
     'crepe': dict(mass=.16, bend=.5),
     'satin': dict(mass=.12, bend=.4),
     'nylon': dict(mass=.1, bend=1.5, cut=True),
     'wool': dict(mass=.32, bend=4, cut=True),
     'hopsack': dict(mass=.38, bend=6, cut=True),
+    'tweed': dict(mass=.45, bend=8, cut=True),
     'melton': dict(mass=.6, bend=12, cut=True),
     'leather': dict(mass=.8, bend=15, cut=True),
+    'calfskin': dict(mass=.7, bend=12, cut=True),
     'suede': dict(mass=.7, bend=12, cut=True),
 }
 least = .15  # m2, the smallest sheet that hangs by itself
@@ -219,7 +224,8 @@ def simulate(sheet, hold, ties, fabric, steps, options):
     modifier = obj.modifiers.new('Cloth', 'CLOTH')
     cloth, touch = modifier.settings, modifier.collision_settings
     cloth.quality, cloth.mass, cloth.air_damping = options.get('quality', 10), fabric['mass'], 2
-    cloth.tension_stiffness = cloth.compression_stiffness = options.get('stretch', 40)
+    cloth.tension_stiffness = options.get('stretch', 40)
+    cloth.compression_stiffness = cloth.tension_stiffness*(1-fabric.get('gives', 0))
     cloth.shear_stiffness, cloth.bending_stiffness = options.get('shear', 8), fabric['bend']
     cloth.tension_damping = cloth.compression_damping = 15
     cloth.shear_damping, cloth.bending_damping = 10, options.get('settle', 2)
@@ -236,19 +242,19 @@ def simulate(sheet, hold, ties, fabric, steps, options):
     return out.reshape(-1, 3).astype(np.float64)
 
 
-def hang(parts, body, solids=(), floor=None, straps=None, steps=40, **options):
+def hang(parts, body, solids=(), floor=None, straps=(), steps=40, **options):
     """Move the clothes in `parts` to where they hang.
 
     Each part has a `garment` it belongs to, a `textile`, `position`, `normal`,
     `faces`, `cut`, the same vertices on the figure before any joint turned,
     and `limb`, how far each follows an arm or a leg. `body` is the skin under
     the clothes as (positions, faces) and `solids` more of the same, such as
-    shoes or a chair. `straps` are points of what is worn on top, such as a bag
-    or a belt, and cloth stays put below them. Positions change in place."""
+    shoes or a chair. `straps` are more still, of what is worn on top, such as
+    a bag or a belt. Cloth stays put below them. Positions change in place."""
     scene, before = bpy.context.scene, set(bpy.data.objects)
     scene.frame_start, scene.frame_end = 1, steps+1
     beneath, worn = [body], [part['position'] for part in parts]
-    for xyz, faces in (body, *solids):
+    for xyz, faces in (body, *solids, *straps):
         solid(object_of('Solid', xyz, faces))
     if floor is not None:
         solid(object_of('Floor', np.array([(-4., -4, floor), (4, -4, floor), (4, 4, floor), (-4, 4, floor)]), np.array([(0, 1, 2), (0, 2, 3)])), .001)
@@ -310,8 +316,8 @@ def garment(parts, body, straps, options):
         hold = np.maximum(hold, options.get('double', 1)*np.clip(1.4-distance(x[ids], x[ids][twice])/options.get('fade', .05), 0, 1))
     if fabrics.get(textile, {}).get('cut'):
         hold = np.maximum(hold, np.clip(1.3-1.6*limb[first][ids], 0, 1))
-    if straps is not None and len(straps):
-        hold = np.maximum(hold, np.clip(1.5-distance(x[ids], straps)/.016, 0, 1))
+    if straps:
+        hold = np.maximum(hold, np.clip(1.5-distance(x[ids], np.concatenate([at for at, _ in straps]))/.016, 0, 1))
 
     def lay(hung):
         moved = follow(x, x[ids], hung, used)

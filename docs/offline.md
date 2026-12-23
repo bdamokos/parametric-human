@@ -70,7 +70,7 @@ Without `--turn` the script looks for a direction with the main light from the s
 
 ## Folds in clothes
 
-At `still` and `film` the clothes hang as cloth. Each sheet keeps the lengths it was cut with, so a bent elbow or knee pushes it into folds. Trousers, shirts, knitwear and skirts hang freely below waistband and collar. Tailored cloth (`hopsack`, `wool`, `melton`, `nylon`, leather) keeps its shape on the trunk and folds along the arms and legs. Lapels, pockets, collars and plackets stay flat.
+At `still` and `film` the clothes hang as cloth. Each sheet keeps the lengths it was cut with, so a bent elbow or knee pushes it into folds. Trousers, shirts, knitwear and skirts hang freely below waistband and collar. Tailored cloth (`hopsack`, `wool`, `melton`, `nylon`, leather) keeps its shape on the trunk and folds along the arms and legs. Lapels, pockets, collars and plackets stay flat, and cloth stays put below straps, belts and bags.
 
 This takes one to three minutes per figure. The result is kept as `hung-….npz` in the figure folder, and the next picture of the same figure starts without it.
 

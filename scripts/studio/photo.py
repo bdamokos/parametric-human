@@ -171,7 +171,8 @@ def floor(scene, seen, eye, feet, spin, white, radius=14):
     link(colour, pins['Base Color'])
     link(node('ShaderNodeVectorMath', shown, explained, operation='SUBTRACT'), pins['Emission Color'])
     pins['Emission Strength'].default_value = 1
-    pins['Roughness'].default_value, pins['Specular IOR Level'].default_value = .85, .2
+    # The picture already holds the sheen of this ground.
+    pins['Specular IOR Level'].default_value = 0
     bump = tree.nodes.new('ShaderNodeBump')
     bump.inputs['Distance'].default_value = .002
     link(grit, bump.inputs['Height'])

@@ -824,7 +824,7 @@ def hang(parts, folder):
                              position=shape['position'], normal=shape['normal'], faces=shape['faces'], cut=shape['layers']['rest'], limb=shape['layers']['limb'][:, 0]))
         elif spec['name'].startswith('Accessory_'):
             seen.update(shape['position'].tobytes())
-            straps.append(shape['position'])
+            straps.append((shape['position'], shape['faces']))
         elif 'covered' in mesh:
             body = shape['position'], np.concatenate((shape['faces'], shape['covered']))
     if not worn or body is None:
@@ -834,8 +834,7 @@ def hang(parts, folder):
         for piece, xyz in zip(worn, np.load(kept).values()):
             piece['position'] = xyz
     else:
-        cloth.hang(worn, body, solids, min(shape['position'][:, 2].min() for _, _, shape, _ in parts),
-                   np.concatenate(straps) if straps else None)
+        cloth.hang(worn, body, solids, min(shape['position'][:, 2].min() for _, _, shape, _ in parts), straps)
         np.savez_compressed(kept, *(piece['position'] for piece in worn))
     for piece in worn:
         piece['shape']['position'] = piece['position']
