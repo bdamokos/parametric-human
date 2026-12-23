@@ -75,10 +75,9 @@ export const OBJECTS = {
     ],
     handles: [{ part: 'glass', style: 'wrap' }],
     motion: { type: 'path', mirror: true, poses: [
-      { offset: [.02, .121, .01], seconds: .64 },
-      { offset: [.06, .144, .018], rotation: [0, 0, -.54, .84167], seconds: .93, pour: true, fill: .45 },
-      { offset: [.06, .144, .018], rotation: [0, 0, -.54, .84167], seconds: .25 },
-      { offset: [.024, .117, .008], seconds: .73 },
+      { offset: [.02, .086, .01], seconds: .58 },
+      { offset: [.06, .081, .018], rotation: [0, 0, -.54, .84167], seconds: 1.12, pour: true, fill: .45 },
+      { offset: [.024, .084, .008], seconds: .73 },
       { offset: [0, 0, 0], seconds: .6 },
     ] },
   },
@@ -143,7 +142,7 @@ export const OBJECTS = {
 export function createObjectProp(object, options = {}) {
   const unknown = Object.keys(options).find(key => key !== 'segments');
   if (unknown !== undefined) throw RangeError('Unknown option ' + unknown + '. Expected segments');
-  checkObjectFields(object);
+  checkObjectFields(object, { meshOnly: true });
   const { segments = 48 } = options;
   const root = new Group(), moving = new Group(), fixed = new Group();
   root.add(moving, fixed);

@@ -387,7 +387,7 @@ export function planManipulation(human, object, options = {}) {
   const motion = planArmMotion(human.skeleton, () => frame.targets, {
     to: duration, step: 1 / 15, spine: false, pose(t) {
       frame = aim(t);
-      if (!writing && !keepLid && !(sip && !held)) return;
+      if (!writing && !keepLid && !(sip && !held) && !grips[0].pour) return;
       // Guide the whole path through grasps that leave some wrist travel.
       // A feasible elbow at one instant supplies a preference only. The
       // planner smooths it along with the reach and the other arm.
@@ -408,6 +408,7 @@ export function planManipulation(human, object, options = {}) {
     // the tool, vessel or loose lid follows the grip. At the table its
     // position belongs to the surface again.
     const carry = sip ? held ? 1 : ease(Math.min(t - work, end - t) / .1)
+      : grips[0].pour ? ease(move.offset.y / .015)
       : keepLid ? move.lifted : object.motion.type === 'bite' && !move.handheld ? move.approach : 0;
     if (carry) {
       const actual = arms[hand], target = targets[hand];
