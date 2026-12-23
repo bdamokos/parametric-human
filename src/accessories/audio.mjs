@@ -504,7 +504,7 @@ function arch(points) {
 // middle of the cup's back, and `skin(u, t)` the `w` of the head or the hair
 // below it. The band is a line of stations { p, n, d } from the mount of the
 // right cup over the crown to the left one, `gap` clear of skin and hair.
-function fitHead({ surfaces, figure, frame }, { cup: [a, b], thickness, mount, reach = 20, gap = 1.8 }) {
+function fitHead({ surfaces, figure, frame }, { cup: [a, b], thickness, mount, reach = 20, gap = 1.5 }) {
   const all = [...surfaces];
   for (const hair of new Set(figure.lod.flat())) {
     if (!hair.material.name.startsWith('Hair_')) continue;
@@ -916,7 +916,7 @@ export const parts = {
   earbuds_pebble: bud('earbuds_pebble', pebbleBud),
   headphones_aluminum: headphones('headphones_aluminum', { cup: [40, 48], thickness: 21, mount: [-12, 15], reach: 20 }, aluminium),
   headphones_vintage: headphones('headphones_vintage', { cup: [37, 44], thickness: 19, mount: [3, 12], reach: 14 }, vintage),
-  headphones_travel: headphones('headphones_travel', { cup: [35, 45], thickness: 24, mount: [6, 9], reach: 15 }, plastic(true)),
+  headphones_travel: headphones('headphones_travel', { cup: [35, 45], thickness: 24, mount: [6, 9], reach: 15, gap: 1.9 }, plastic(true)),
   headphones_everyday: headphones('headphones_everyday', { cup: [40, 40], thickness: 18, mount: [6.5, 7], reach: 13 }, plastic(false)),
 };
 

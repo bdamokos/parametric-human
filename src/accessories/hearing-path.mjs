@@ -9,12 +9,18 @@ const { max, min, sin, cos, sqrt } = Math, { lerp, smoothstep, degToRad, clamp }
  * How far a case has to give way behind the ear. Heads differ in the bone below
  * its tail and in the curve of the ear before it. `path(t)` is the middle, half
  * width, half depth and tilt of a section, tail first, and `layers` all skin at
- * a height and depth. Returns a function that moves a point of the section.
+ * a height and depth. `beside(y, z)` is where the temple of a pair of glasses
+ * ends there. Returns a function that moves a point of the section.
  */
-export function restBehindEar(path, layers) {
+export function restBehindEar(path, layers, beside) {
   const stations = Array.from({ length: 13 }, (_, i) => .02 + .055 * i), across = [-1, -.75, -.5, -.25, 0, .25, .5, .75, 1];
+  const wave = (list, t) => list.reduce((most, [at, by]) => max(most, by * Math.exp(-(((t - at) / .16) ** 2))), 0);
+  const asides = stations.map(t => {
+    const [x, y, z, width] = path(t);
+    return [t, clamp(beside(y, z) - x + width, 0, 4)];
+  }).filter(([, by]) => by);
   const touched = (t, s, back) => {
-    const [x, y, z, width, depth, tilt = 0] = path(t), half = max(.4, width * sqrt(1 - s * s));
+    const [x0, y, z, width, depth, tilt = 0] = path(t), x = x0 + wave(asides, t), half = max(.4, width * sqrt(1 - s * s));
     return { x, half, skins: layers(y + depth * s * sin(tilt), z - depth * s * cos(tilt) - back) };
   };
   const inEar = back => stations.some(t => across.some(s => {
@@ -27,15 +33,15 @@ export function restBehindEar(path, layers) {
     const { x, half, skins } = touched(t, s, back);
     return max(-Infinity, ...skins.filter(at => at < x)) + .5 - x + half;
   })), 0, 4)]).filter(([, by]) => by);
-  // The hook stays, so the push fades towards it.
+  // The hook stays, so the push of the skin fades towards it. Glasses push both.
   return (t, p) => {
-    p.x += pushes.reduce((most, [at, by]) => max(most, by * Math.exp(-(((t - at) / .16) ** 2))), 0) * (1 - smoothstep(t, .62, .84));
+    p.x += wave(asides, t) + wave(pushes, t) * (1 - smoothstep(t, .62, .84));
     p.z -= back;
     return p;
   };
 }
 
-export function earPath({ surfaces, side }, { top, skin }, start, end, kind) {
+export function earPath({ surfaces, side }, { top, skin, beside }, start, end, kind) {
   const classic = kind === 'hearing_aid_classic', implant = kind === 'cochlear_implant';
   const rim = surfaces.flatMap(({ vertices }) => vertices.filter(p =>
     side * p.x > 2 && p.y >= top - 14 && p.y <= top && p.z > -34 && p.z < 10));
@@ -53,8 +59,8 @@ export function earPath({ surfaces, side }, { top, skin }, start, end, kind) {
   // Stay outside the spectacle temple at the crest and curl inward at
   // the root of the helix where the hook meets the front of the ear.
   const path = [start], bend = Math.atan2(start.z - cz, start.y - cy);
-  const x = clamp(side * crest.x - 1.8, 3.75, 4.95);
   const gauge = classic ? 1.15 : implant ? 1.05 : .78;
+  const x = max(clamp(side * crest.x - 1.8, 3.75, 4.95), beside(top, crest.z) + gauge);
   for (let i = 1; i <= 9; i++) {
     const angle = lerp(bend, degToRad(72), i / 9), y = cos(angle), z = sin(angle);
     const gap = gauge + .61 + .13 * (1 - smoothstep(i, 1, 4));
