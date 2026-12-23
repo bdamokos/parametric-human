@@ -6,13 +6,18 @@ const shaftAxis = new Vector3(0, 1, 0);
 
 // Turn an implement about its working end. At the dish the handle can
 // point back towards the elbow. Near the mouth keep the approach frontal.
-export function mealBearings(style, side) {
+export function mealBearings(style, side, tripod) {
   const sign = side === 'right' ? -1 : 1;
   const choices = [];
   // The pinning fork must stay aligned with the knife at the plate.
   // A hand near its flexion limit can turn it a little farther on the lift.
-  for (const dish of (style === 'cutting' ? [0] : [0, .38, .76]))
-    for (const lips of (style === 'cutting' ? [0, .15, .29, .43] : [0, .15, .29]))
+  const pin = style === 'cutting';
+  const atDish = pin ? [0] : [0, .38, .76];
+  // With the shaft on three pads the handle may have to point straight
+  // back at the chest to avoid bending the wrist sideways.
+  if (!pin && tripod) atDish.push(1.33);
+  for (const dish of atDish)
+    for (const lips of (pin ? [0, .15, .29, .43] : [0, .15, .29]))
       choices.push({ dish: sign * dish, lips: sign * lips });
   return choices;
 }

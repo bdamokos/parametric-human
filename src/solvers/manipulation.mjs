@@ -65,7 +65,7 @@ function choosePurchase(human, fits, checkpoints, prepare) {
       : spec.utensil ? Array.from({ length: 16 }, (_, i) => (i - 8) * Math.PI / 8)
       : spec.style === 'scoop' ? [0, Math.PI] // Either broad face of the flat handle.
       : ['wrap', 'cap'].includes(spec.style) && !part.yaw ? [0, .22, -.22, .44, -.44, .66, -.66] : [0];
-    const bearings = spec.serving ? mealBearings(spec.style, side) : [null];
+    const bearings = spec.serving ? mealBearings(spec.style, side, held.length === 3) : [null];
     return angles.flatMap(a => {
       const q = new Quaternion().setFromAxisAngle(axis, a);
       return bearings.map(bearing => ({ cost: 0, work: 0, residual: 0, a, bearing, wrist: wrist.clone().sub(centre).applyQuaternion(q).add(centre),
