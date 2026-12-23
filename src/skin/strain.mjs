@@ -9,8 +9,10 @@
 import { DataTexture, DataUtils, HalfFloatType, NearestFilter, RGBAFormat } from 'three';
 import { openingAt } from './creases.mjs';
 import { onHead } from './chart.mjs';
+import { contract } from '../contract.mjs';
 
 export const COLUMNS = 32; // vertices per row of the table
+export const TARGETS = contract.targets.expression.length;
 const cache = new WeakMap();
 
 /**
@@ -103,7 +105,7 @@ export function strainTable(mesh, names) {
       for (let j = 0; j < 3; j++) values[o + j] = sum[3 * at + j] / area[at];
     });
   }
-  const table = { first, width, rows, values, count: used.length, texture: null };
+  const table = { first, width, targets, rows, values, count: used.length, texture: null };
   cache.set(deltas, table);
   return table;
 }
@@ -129,6 +131,16 @@ export function strainTexture(table) {
   texture.needsUpdate = true;
   table.texture = texture;
   return { texture, release };
+}
+
+/** The targets at work as pairs of column and weight for the shader, which stops at the first weight of 0. */
+export function atWork({ first, targets }, influences, out) {
+  let at = 0;
+  for (const t of targets) if (influences[t]) {
+    out[at++] = t - first;
+    out[at++] = influences[t];
+  }
+  return out.fill(0, at);
 }
 
 /** Strain on every vertex for the current weights: the sum the shader makes. */
