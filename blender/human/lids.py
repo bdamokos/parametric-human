@@ -242,3 +242,12 @@ def seat(source, rest, targets, family):
         moved[name] = change*side
     eyes = {'l': (centre, RADIUS), 'r': (centre*mirror, RADIUS)}
     return shaped*side, moved, eyes
+
+
+def rest(shape, targets, share):
+    """Let the lids of the open eye hang a little. Every blink ends where it did before."""
+    drop = share*targets['blink']
+    for name in ('blink', 'blink_l', 'blink_r'):
+        if name in targets:
+            targets[name] = (1-share)*targets[name]
+    return shape+drop
