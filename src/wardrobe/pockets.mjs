@@ -141,7 +141,7 @@ export function pouchPocket({ grid, front, belt, shoulder, main, level, simple, 
     return sx * pouchMouth(t)[0];
   };
   // The bodice carries the part above the waist, the hem piece the rest.
-  const [high, low] = length ? [.004, seam - length + .004] : [pouchTop, .0024], mirrored = !length;
+  const [high, low] = length ? [.004, seam - length + .004] : [pouchTop, .0024];
   const rows = fine ? 18 : 9, across = fine ? 44 : 22, cols = across + 6;
   // Two close columns at each side and rows at the top roll the edges down.
   const at = u => {
@@ -156,12 +156,12 @@ export function pouchPocket({ grid, front, belt, shoulder, main, level, simple, 
   grid(cols, rows + 2, (u, v) => {
     const { x, rim } = at(u), row = down(v);
     return sheet(x, row.y, rim || row.rim ? .0004 : .0031);
-  }, (u, v) => at(u).rim || down(v).rim ? edge : main, { mirrored });
+  }, (u, v) => at(u).rim || down(v).rim ? edge : main);
   // Twin needle lines along the free edges and the top.
   const line = (path, steps) => grid(2, steps, (u, v) => {
     const [x, y] = path(v, .0011 * (u - .5));
     return front(x, belt + y, .0032 + .0007 * sin(PI * u));
-  }, thread, { mirrored });
+  }, thread);
   const steps = fine ? 40 : 14;
   for (const side of [-1, 1]) for (const inset of [.007, .0125]) {
     const [a, b] = length ? [high, low] : [pouchTop - .006, .0024];

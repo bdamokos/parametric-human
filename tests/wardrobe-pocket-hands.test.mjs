@@ -105,7 +105,7 @@ test('hands stay under the cloth of their pockets, standing and at the ends of a
 test('taking the hands out leaves the clothes as they were, and a pose looks the same however it was reached', { skip: !folder }, async () => {
   const figure = await dress('male', ['western_shirt', 'blazer', 'jeans']), motion = createGarmentMotion(figure);
   figure.setPose({});
-  const still = cast(figure), pose = { joints: { hip_l: { flex: 24 }, knee_l: { flex: 12 } } };
+  const still = cast(figure), pose = { joints: { hip_l: { raise: 24 }, knee_l: { flex: 12 } } };
   const hands = createPocketHands(figure, { left: 'front', right: 'side' });
   figure.setPose(pose);
   hands.apply();

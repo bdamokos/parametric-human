@@ -51,7 +51,7 @@ function palmFrame(link, direction, normal) {
 
 // Where one point of the skin of the hand is in the present pose.
 function liveSkin(side, { rest, slot, weight, inverse }, { hand, hinges }) {
-  const n = hinges.length, bones = [hand, ...hinges.map(h => h.bone), ...hinges.map(h => h.helper)], p = new Vector3();
+  const n = hinges.length, bones = [hand, ...hinges.map(h => h.bone), ...hinges.map(h => h.helper), ...hinges.map(h => h.pad)], p = new Vector3();
   return (i, v) => {
     v.set(0, 0, 0);
     for (let k = 4 * i; k < 4 * i + 4; k++) {
@@ -367,8 +367,16 @@ export function createPocketHands(figure, options = {}) {
 
   function restoreBones() {
     if (!written) return;
-    for (const [bone, own, before] of written) if (bone.quaternion.equals(own)) bone.quaternion.copy(before);
+    let back = false;
+    for (const [bone, own, before] of written) if (bone.quaternion.equals(own)) {
+      bone.quaternion.copy(before);
+      back = true;
+    }
     written = null;
+    if (back) for (const side of sides) {
+      syncHelpers(handModel(skeleton, side).hinges);
+      shoulderGirdle(skeleton).drive(side);
+    }
   }
 
   const api = {
