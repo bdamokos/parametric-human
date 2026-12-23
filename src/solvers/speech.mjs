@@ -314,7 +314,7 @@ export function sampleViseme(timeline, t) {
   const free = (1 - seal) * (1 - bite), flat = 1 - min(1, pucker + funnel);
   const raise = upper * free * flat;
   // The jaw closes with a contact too. These let the opening fall evenly with both.
-  const shut = even(seal, .45), bitten = even(bite, .5);
+  const shut = even(seal, .45), bitten = even(bite, .3);
   const morphs = own ? {
     // Curves of a performer, with the contacts of the sounds.
     ...own.morphs, jaw_open: (own.morphs.jaw_open ?? 0) * (1 - .8 * teeth) * (1 - .5 * seal) * (1 - .6 * bite) * (1 - drop) + drop,

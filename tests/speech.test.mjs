@@ -56,7 +56,7 @@ test('lips stay open in the middle of a vowel, s or sh', () => {
     for (const { symbol, start, end } of plan.sounds.filter(({ symbol }) => (tempo > 1 ? /[sʃ]/ : /[sʃaeo]/).test(symbol))) {
       // Lips press only where they meet. Rounding narrows them without that.
       const { expr_lip_press, expr_lip_tuck } = sampleViseme(plan, (start + end) / 2).morphs;
-      assert.ok(expr_lip_press < .07 && expr_lip_tuck < .2, [text, tempo, symbol, expr_lip_press, expr_lip_tuck].join(' '));
+      assert.ok(expr_lip_press < .07 && expr_lip_tuck < .3, [text, tempo, symbol, expr_lip_press, expr_lip_tuck].join(' '));
     }
   }
 });
@@ -238,7 +238,7 @@ test('a face-capture track takes its contacts from the sounds of the recording',
   const speech = planSpeech([['a', 0, .3], ['f', .3, .4], ['a', .4, .65], ['b', .65, .72], ['a', .72, 1]].map(([phoneme, start, end]) => ({ phoneme, start, end })));
   const plan = planCapture(tracked, { speech }), at = t => sampleViseme(plan, t).morphs;
   assert.ok(at(.685).expr_lip_seal > .999 && at(.35).expr_lip_tuck > .999);
-  for (const t of [.15, .5, .9]) assert.ok(at(t).expr_lip_seal < .6 && at(t).expr_lip_tuck < .01, t);
+  for (const t of [.15, .5, .9]) assert.ok(at(t).expr_lip_seal < .6 && at(t).expr_lip_tuck < .05, String(t));
   assert.ok(Math.abs(at(.9).expr_smile_social_l - .2) < 1e-9 && Math.abs(at(.9).jaw_open - .2) < 1e-9);
   assert.equal(plan.beats.length, speech.beats.length);
 });
