@@ -6,11 +6,13 @@ import { Group, Matrix4, Quaternion, Vector3 } from 'three';
 import { sendAhead } from './ahead.mjs';
 import { createFlow } from './flow.mjs';
 import { createTapes } from './tape.mjs';
+import { createVeil } from './veil.mjs';
 
 const up = new Vector3(0, 1, 0), whole = new Vector3(1, 1, 1);
-// Seconds of the fade when the member is close already, and how far from the
-// size at which it starts the figure begins to get ready.
-const fadeIn = .25, early = .75, fastest = 12;
+// Seconds in which one figure takes over from the other, at the soonest, and in
+// which cloth goes from one way of moving to another. A figure begins to get
+// ready at `early` of the size at which it takes over.
+const fade = 1, change = .25, early = .75, fastest = 12;
 // Cloth hangs otherwise when the figure's speed in m/s or its heading runs this
 // far ahead of what they were on average lately.
 const sudden = .3, lately = .3;
@@ -18,13 +20,14 @@ const sudden = .3, lately = .3;
 // `moments(seconds)` lists what the member plays: { clip, at, share }, the
 // newest first. `stage` is what the crowd was last drawn with, if it was.
 export function createHero(root, member, human, { clips, read, things, height, band, moments, stage: known }) {
-  const seat = new Group(), inner = new Matrix4(), spot = new Vector3(), turn = new Quaternion(), casters = [], { bones } = human.skeleton;
+  const seat = new Group(), inner = new Matrix4(), spot = new Vector3(), turn = new Quaternion(), casters = [], veil = createVeil(), { bones } = human.skeleton;
   const settles = Math.max(0, ...Object.values(clips).map(clip => clip.settle ?? 0)), rate = Math.max(...Object.values(clips).map(clip => clip.steps ?? 60));
+  const left = { position: human.root.position.clone(), turn: human.root.quaternion.clone() };
   let last = NaN, start = NaN, end = NaN, ran = 0, cover = 0;
   seat.name = 'Crowd_figure';
   seat.matrixAutoUpdate = false;
   seat.visible = false;
-  seat.add(human.root);
+  seat.add(human.root, veil.mesh);
   root.add(seat);
   // Things that a clip moves on its own keep the space they stand in.
   const holders = things.filter(thing => { let o = thing; while (o && o !== human.root) o = o.parent; return !o; }).map(thing => {
@@ -129,7 +132,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
   // Cloth and hair move where the figure moves: across the scene. The solver
   // works on the meshes that show, so the light ones have tapes of their own.
   const light = () => +!!human.lod[1]?.some(mesh => mesh.visible && !human.lod[0].includes(mesh));
-  const flow = settles ? createFlow(human, put) : null, sender = sendAhead([human.root, ...things]), racks = flow && human.lod.map(meshes => Object.assign(createTapes(meshes.filter(mesh => mesh.isMesh)), { of: {} }));
+  const flow = settles ? createFlow(human, put) : null, sender = sendAhead([human.root, ...things, veil.mesh]), racks = flow && human.lod.map(meshes => Object.assign(createTapes(meshes.filter(mesh => mesh.isMesh)), { of: {} }));
   let wardrobe = racks?.[light()];
   if (known) sender.load(known);
   flow?.prepare();
@@ -155,9 +158,9 @@ export function createHero(root, member, human, { clips, read, things, height, b
       return { clip, tape: wardrobe.of[clip] ??= wardrobe.tape(Math.max(frames, 8 * duration)), at: at / duration, share, loop };
     }), full = list.filter(({ tape }) => tape.full);
     const have = full.reduce((sum, { share }) => sum + share, 0), want = calm ? have : 0;
-    taped = Math.min(have, cover ? taped + Math.max(-dt / fadeIn, Math.min(dt / fadeIn, want - taped)) : want);
+    taped = Math.min(have, cover ? taped + Math.max(-dt / change, Math.min(dt / change, want - taped)) : want);
     // Cloth that hangs still needs no more than its clip asks for.
-    const solve = taped < 1 - 1e-6, idle = since >= settles && seconds - hero.solved < 1 / (clips[list[0].clip].steps ?? 60) - 1e-3;
+    const solve = taped < 1 - 1e-6, pace = clips[list[0].clip].steps ?? 60, idle = since >= settles && seconds - hero.solved < 1 / pace - 1e-3;
     hero.waits = solve && !idle;
     if (!solve) {
       flow.step(seconds, false);
@@ -166,7 +169,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
     } else if (turn && !idle) {
       const begin = performance.now();
       wardrobe.restore();
-      const swung = flow.step(seconds), took = performance.now() - begin;
+      const swung = flow.step(seconds, true, pace), took = performance.now() - begin;
       hero.cost = hero.cost ? hero.cost + .2 * (took - hero.cost) : took;
       hero.solved = seconds;
       ran = swung || cover ? ran + swung : 0;
@@ -196,7 +199,10 @@ export function createHero(root, member, human, { clips, read, things, height, b
     // its cloth in its `turn`, only sends to the GPU when it may, and fades out
     // again when there is no `room` for it.
     follow(seconds, { pixels, inView, wait, stage, turn = true, send = true, room = true }) {
-      const target = Math.max(0, Math.min(1, (pixels / height - 1 + band / 2) / band)), near = pixels > early * height * (1 - band / 2) && (room || cover > 0);
+      const share = Math.max(0, Math.min(1, (pixels / height - 1 + band / 2) / band)), near = pixels > early * height * (1 - band / 2) && (room || cover > 0);
+      // Once it has begun to take over it goes through with it, wherever the
+      // member stops, and gives way again further off.
+      const target = wait ? share : +(share > (cover ? 0 : .5));
       const all = !!read || moments(seconds).every(has), able = all || cover > 0 && held.length && !wait;
       if (hero.solved > seconds) hero.solved = -Infinity;
       room &&= all;
@@ -217,9 +223,15 @@ export function createHero(root, member, human, { clips, read, things, height, b
       if (read) {
         // Whoever moves the figure may move it about, too, and on its own: poses
         // are made in world space. The crowd says where it stands.
+        // Whatever posed it in its seat, outside `read`, has shifted its root
+        // against that place, and would again with every picture.
         human.root.removeFromParent();
+        human.root.position.copy(left.position);
+        human.root.quaternion.copy(left.turn);
         human.root.updateMatrixWorld(true);
         member.pose = read();
+        left.position.copy(human.root.position);
+        left.turn.copy(human.root.quaternion);
         seat.add(human.root);
         seat.matrix.compose(human.root.position, human.root.quaternion, whole).invert().premultiply(inner.makeRotationY(member.heading).setPosition(member.position));
         seat.updateWorldMatrix(false, true, true);
@@ -239,10 +251,11 @@ export function createHero(root, member, human, { clips, read, things, height, b
         cast(seat.visible = !!stage);
         return 0;
       }
-      if (ran >= settles - 1e-6) cover = wait ? target : Math.min(target, cover + (room ? dt : -dt) / fadeIn);
+      if (ran >= settles - 1e-6) cover = wait ? target : Math.min(1, cover + (room && target ? dt : -dt) / (all ? fade : change));
       if (cover < 0) cover = 0;
       seat.visible = cover > 0;
       cast(cover >= .5);
+      veil.draw(1 - cover, seat, human.skeleton, pixels / member.person.height);
       return cover;
     },
     release() {
@@ -251,6 +264,8 @@ export function createHero(root, member, human, { clips, read, things, height, b
       flow?.dispose();
       for (const clip of Object.values(clips)) clip.dispose?.();
       cast(true);
+      veil.draw(0, seat, human.skeleton);
+      veil.dispose();
       seat.remove(human.root);
       for (const { thing, parent } of holders) parent ? parent.add(thing) : thing.removeFromParent();
       seat.removeFromParent();

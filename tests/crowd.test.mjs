@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Raycaster, SphereGeometry, TorusGeometry, Vector3 } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, packPeople, standClip, unpackPeople, walkClip } from 'parametric-human/crowd';
@@ -123,6 +123,17 @@ test('a figure that is moved by hand stands where its member does, and the membe
     return [a, b, c, d, e, f, g, h, i];
   });
   assert.ok(Math.hypot(...copies[0].map((v, i) => v - copies[1][i])) > .8, 'the forearm turned');
+  // Posed in its place in the crowd it finds the ground elsewhere every time.
+  member.hero.release();
+  member.hero = null;
+  crowd.root.position.y = .3;
+  crowd.root.scale.setScalar(1.2);
+  crowd.promote(member, human, { read: baked.read });
+  for (let f = 0; f < 30; f++) {
+    human.setPose({ surfaceY: 0 });
+    crowd.update(camera, f / 60, { height: 1080, wait: true });
+  }
+  assert.ok(Math.abs(human.root.position.y) < 1, `the figure drifted to ${human.root.position.y} m`);
   crowd.dispose();
   human.dispose();
 });
@@ -286,6 +297,32 @@ test('meshes full of holes still come down to size', () => {
   assert.ok(light.into.every(v => v < light.position.length / 3));
 });
 
+test('a pocket that sinks into the coat it is sewn to leaves no hole there', () => {
+  // A wall of 8 by 8 with a panel 2 cm before it, sewn on at the top and sides.
+  const position = [], index = [], id = (i, j) => 9 * j + i, front = new Map();
+  for (let j = 0; j < 9; j++) for (let i = 0; i < 9; i++) position.push(i / 8, j / 8, 0);
+  const panel = (i, j) => {
+    if (i === 3 || i === 5 || j === 5) return id(i, j);
+    if (!front.has(id(i, j))) {
+      front.set(id(i, j), position.length / 3);
+      position.push(i / 8, j / 8, .02);
+    }
+    return front.get(id(i, j));
+  }, square = (at, i, j) => index.push(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j), at(i + 1, j + 1), at(i, j + 1));
+  for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
+    square(id, i, j);
+    if (i > 2 && i < 5 && j > 2 && j < 5) square(panel, i, j);
+  }
+  const light = simplify({ position: Float32Array.from(position), index: Uint32Array.from(index) }, 6), mesh = new Mesh(new PlaneGeometry(1, 1), new MeshStandardMaterial());
+  mesh.geometry.setAttribute('position', new Float32BufferAttribute(light.position, 3)).setIndex([...light.index]).computeBoundingSphere();
+  const rays = new Raycaster(), gaps = [];
+  for (let y = .05; y < 1; y += .1) for (let x = .06; x < 1; x += .1) {
+    rays.set(new Vector3(x, y, 1), new Vector3(0, 0, -1));
+    if (!rays.intersectObject(mesh).length) gaps.push(`${x.toFixed(2)} ${y.toFixed(2)}`);
+  }
+  assert.deepEqual(gaps, [], light.index.length / 3 + ' triangles');
+});
+
 test('rings and spokes of a wheel give up their triangles before the person beside them does', () => {
   const position = [], index = [], add = geometry => {
     const { attributes, index: { array } } = mergeVertices(geometry.deleteAttribute('normal').deleteAttribute('uv'), 1e-5), first = position.length / 3;
@@ -412,6 +449,42 @@ test('changing the rate or the clip an hour in does not make anybody jump', () =
   human.dispose();
 });
 
+test('while a figure takes over it is hidden in the pixels that its double keeps, and nowhere else', () => {
+  const human = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] }), crowd = createCrowd(people, { ...options, slots: [3, 3] }), member = crowd.add(people[0], { position: [0, 0, -3], heading: 1 }), groups = [];
+  const release = crowd.promote(member, human, { clips: { nod }, at: 420 }), { seat } = member.hero, veil = seat.children.find(({ name }) => name === 'Crowd_veil'), { uniforms, fragmentShader } = veil.material;
+  human.root.traverse(o => { if (o.isGroup) groups.push([o, o.renderOrder]); });
+  const image = crowd.root.children.find(({ name }) => name === 'Crowd_0_fading').material, shader = { uniforms: {}, vertexShader: '', fragmentShader: '#include <clipping_planes_fragment>' };
+  image.onBeforeCompile(shader);
+  const order = /fract.*(?= >= )/, share = () => Math.abs(shader.uniforms.crowdMembers.value.image.data[4 * member.id + 2]);
+  assert.equal(shader.fragmentShader.match(order)[0], fragmentShader.match(order)[0], 'both go by the same order of pixels');
+  // It stops as soon as the figure is a little larger than it has to be.
+  member.position.set(0, 0, -member.person.height * camera.projectionMatrix.elements[5] * 540 / 425);
+  const shares = [], point = new Vector3();
+  for (let f = 0; f < 90; f++) {
+    crowd.update(camera, f / 60, { height: 1080 });
+    if (!seat.visible) continue;
+    shares.push(crowd.stats.shown[0] ? uniforms.share.value : 0);
+    if (!crowd.stats.shown[0]) continue;
+    assert.ok(veil.visible && share() === uniforms.share.value || Math.abs(share() - uniforms.share.value) < 1e-6);
+    assert.ok(groups.every(([group]) => group.renderOrder > veil.renderOrder && group.renderOrder === seat.renderOrder && group.renderOrder > 0), 'it comes after everything that stands before the veil');
+    if (f % 20) continue;
+    const { low, high } = uniforms;
+    for (const mesh of human.lod[0]) for (let v = 0; v < mesh.geometry.attributes.position.count; v += 97) {
+      mesh.getVertexPosition(v, point).applyMatrix4(mesh.matrixWorld);
+      assert.ok(point.clone().clamp(low.value, high.value).equals(point), `${mesh.name} reaches out of the veil`);
+    }
+  }
+  assert.ok(shares[0] > .95 && shares.slice(1).every((v, i) => shares[i] - v < .03) && shares.at(-1) === 0, shares.map(v => v.toFixed(2)).join(' '));
+  assert.ok(!veil.visible && groups.every(([group, before]) => group.renderOrder === before));
+  // A picture on its own may fall in the middle of it.
+  crowd.update(camera, 2, { height: 1080, wait: true });
+  assert.ok(veil.visible);
+  release();
+  assert.ok(groups.every(([group, before]) => group.renderOrder === before));
+  crowd.dispose();
+  human.dispose();
+});
+
 test('a figure gets ready behind its double, one step a picture, and keeps moving when the clip starts over', () => {
   const human = assembleHuman(syntheticHuman()), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [0, 0, -2.5] });
   let steps = 0;
@@ -423,12 +496,15 @@ test('a figure gets ready behind its double, one step a picture, and keeps movin
     assert.ok(seat.visible || crowd.stats.shown[0] === 1, 'nobody is missing');
     seen.push(seat.visible ? 1 - crowd.stats.shown[0] : -1);
   }
-  // Not before it swings as its double does, then a short fade.
-  assert.ok(seen.indexOf(0) > 58 && seen.indexOf(0) < 64 && seen.indexOf(1) - seen.indexOf(0) > 10 && seen.slice(80).every(v => v === 1), seen.join(' '));
+  // Not before it swings as its double does, then a second of both.
+  assert.ok(seen.indexOf(0) > 58 && seen.indexOf(0) < 64 && seen.indexOf(1) - seen.indexOf(0) > 50 && seen.slice(125).every(v => v === 1), seen.join(' '));
+  // Longer steps would throw cloth and hair further, so it takes two of them.
+  const count = [1 / 30, 1 / 20, 1 / 12].map(later => { steps = 0; crowd.update(camera, 199 / 60 + later, { height: 1080 }); return steps; });
+  assert.deepEqual(count, [2, 1, 2]);
   // Out of view nothing is worked out, and back in view the figure is there.
   member.position.set(0, 0, 3);
   steps = 0;
-  for (let f = 200; f < 260; f++) crowd.update(camera, f / 60, { height: 1080 });
+  for (let f = 205; f < 260; f++) crowd.update(camera, f / 60, { height: 1080 });
   assert.ok(steps === 0 && !seat.visible);
   member.position.set(0, 0, -2.5);
   crowd.update(camera, 5, { height: 1080 });
@@ -570,17 +646,17 @@ test('the nearest become full figures as far as time allows, and make way when s
     crowd.update(camera, f / 60, { height: 1080 });
     covers.push(members.map(member => member.level));
   } };
-  run(0, 40);
+  run(0, 80);
   assert.deepEqual(members.map(({ hero }) => hero.shown), [true, false, false]);
   members[2].position.z = -2.45;
-  run(40, 60);
+  run(80, 100);
   assert.ok(members[0].hero.shown, 'a little nearer is not enough');
   members[2].position.z = -1.8;
-  run(60, 100);
+  run(100, 240);
   assert.deepEqual(members.map(({ hero }) => hero.shown), [false, false, true]);
-  assert.ok(covers.slice(41).every((now, i) => now.every((level, k) => Math.abs(level - covers[40 + i][k]) < .1)), 'both fade');
+  assert.ok(covers.slice(81).every((now, i) => now.every((level, k) => Math.abs(level - covers[80 + i][k]) < .03)), 'both fade');
   // For a picture on its own, everybody who is close enough.
-  crowd.update(camera, 2, { height: 1080, wait: true });
+  crowd.update(camera, 4, { height: 1080, wait: true });
   assert.ok(members.every(({ hero }) => hero.shown));
   crowd.dispose();
   for (const human of humans) human.dispose();
@@ -590,9 +666,9 @@ test('a full figure fades out when its member goes on with a clip it lacks, and 
   const human = assembleHuman(syntheticHuman()), both = { ...people[0], clips: { ...people[0].clips, wave: people[0].clips.nod } }, crowd = createCrowd([both], options), member = crowd.add(both, { position: [0, 0, -2.5], clip: 'nod' });
   crowd.promote(member, human, { clips: { nod } });
   const run = (from, to) => Array.from({ length: to - from }, (_, i) => { crowd.update(camera, (from + i) / 60, { height: 1080 }); return member.level; });
-  assert.equal(run(0, 40).at(-1), -1);
+  assert.equal(run(0, 80).at(-1), -1);
   member.clip = 'wave';
-  const fade = run(40, 70);
+  const fade = run(80, 110);
   assert.ok(fade[0] > -1 && fade[0] < -.8 && fade.at(-1) === 0 && fade.every((v, i) => !i || v >= fade[i - 1] && v - fade[i - 1] < .1), fade.map(v => v.toFixed(2)).join(' '));
   crowd.dispose();
   const none = createCrowd([both], { ...options, full: 0 }), alone = none.add(both, { position: [0, 0, -2.5], clip: 'nod' });

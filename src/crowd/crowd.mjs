@@ -8,6 +8,7 @@ import {
 } from 'three';
 import { decodeBlocks } from './atlas.mjs';
 import { createHero } from './hero.mjs';
+import { turnOfPixel } from './veil.mjs';
 
 // A row of the joint texture holds 341 matrices of three texels.
 const jointTexels = 1023;
@@ -39,9 +40,8 @@ if (crowdPull != 0.) {
   gl_Position.z = crowdNear.z / crowdNear.w * gl_Position.w;
 }
 `;
-// Interleaved gradient noise (Jimenez 2014) as the order in which pixels fade.
 const fade = /* glsl */`
-if (vCrowd.y < 1. && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) >= vCrowd.y) discard;
+if (vCrowd.y < 1. && ${turnOfPixel} >= vCrowd.y) discard;
 `;
 
 function patch(material, uniforms, { shadow, fades } = {}) {
@@ -325,7 +325,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
   // `at` pixels. `clips` are those the person was baked with. Without them, pose
   // the figure yourself: `read` from bakePerson then keeps the member in the
   // same pose.
-  function promote(member, human, { clips = {}, read, things = [], at: height = depth > 3 ? 900 : 420, overlap: band = overlap } = {}) {
+  function promote(member, human, { clips = {}, read, things = [], at: height = depth > 3 ? 700 : 420, overlap: band = overlap } = {}) {
     if (!members.includes(member)) throw new TypeError('Expected a member of this crowd');
     if (member.hero) throw new Error(`${member.person.name} already has a full figure. Release it first`);
     if (!read && !Object.keys(clips).length) throw new TypeError('Expected `clips` that the person was baked with, or `read` from the bake');
@@ -437,11 +437,11 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
       if (t > 0) wanted.push([l - 1, Math.min(1, 2 * t), 1]);
       for (const mesh of meshes) mesh.setVisibleAt(id, false);
       member.level = l - t;
-      // A full figure is solid behind the light one, which fades to reveal it.
+      // A full figure is drawn in the pixels that its double leaves out.
       const { hero } = member, taken = hero?.follow(seconds, { pixels, inView: member.inView, wait, stage, send, turn: free || turn.has(hero), room: wait || seen.has(hero) }) ?? 0;
       if (hero && !hero.sent && member.inView) send = false;
       if (hero?.solved === seconds) free = false;
-      if (taken) wanted.splice(0, 2, ...taken < 1 ? [[0, 1 - taken, 1]] : []);
+      if (taken) wanted.splice(0, 2, ...taken < 1 ? [[0, 1 - taken, 0]] : []);
       member.level -= taken;
       if (!member.visible || taken === 1) continue;
       let drawn = !member.inView;
