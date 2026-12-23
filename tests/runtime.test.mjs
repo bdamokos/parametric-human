@@ -88,17 +88,6 @@ test('helpers take half of the swing, also after another system poses the limb',
   close(thigh_half_l.quaternion.angleTo(expected), 0, 1e-3);
 });
 
-test('collarbones rise only for a high arm in front of the chest', () => {
-  const human = assembleHuman(base), turn = {};
-  for (const [name, shoulder] of Object.entries({ rest: {}, low: { abduct: 55 }, high: { abduct: 120 }, back: { raise: -80 } })) {
-    human.setPose({ joints: { shoulder_l: shoulder } });
-    turn[name] = human.bones.clavicle_l.quaternion.clone();
-  }
-  close(turn.rest.angleTo(turn.low), 0);
-  close(turn.rest.angleTo(turn.high) * degrees, 20, 1e-3);
-  close(turn.rest.angleTo(turn.back), 0, 1e-6);
-});
-
 test('a near gaze target is met by head and eyes together', () => {
   const human = assembleHuman(base);
   for (const point of [[0, 1.63, .5], [.7, 1.2, .8], [-2, 2.5, 3]]) {

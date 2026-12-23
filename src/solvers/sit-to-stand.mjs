@@ -3,7 +3,8 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { hang, solveArmClearance } from '../shared/arm-clearance.mjs';
 import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
-import { X, Y, Z, sides, rotation, face, rigFor, setWorld, poseLeg } from './locomotion-rig.mjs';
+import { X, Y, Z, sides, rotation, face, rigFor, setWorld, carryArm, poseLeg } from './locomotion-rig.mjs';
+import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { solveFingerGrasp } from './hand-ik.mjs';
 import { seatBottom, thighSurface, patchGap } from './seat-contact.mjs';
 
@@ -109,7 +110,7 @@ function palmFrame(link, direction, normal) {
 
 // Aim each segment from its free-swing rotation. The forearm shares
 // pronation with the hand instead of putting the full twist at the wrist.
-function reach({ arm, shoulder, across, dir, a, b, free, forearm }, target, palm, release) {
+function reach({ skeleton, side, arm, shoulder, across, dir, a, b, free, forearm }, target, palm, release) {
   const axis = target.clone().sub(shoulder);
   const d = clamp(axis.length(), Math.abs(a - b) + 1e-6, a + b - 1e-6);
   axis.normalize();
@@ -125,6 +126,7 @@ function reach({ arm, shoulder, across, dir, a, b, free, forearm }, target, palm
   const aim = (frame, from, to) => new Quaternion().setFromUnitVectors(
     down.clone().applyQuaternion(frame), to.clone().sub(from).normalize()).multiply(frame);
   setWorld(arm.arm, aim(free, shoulder, elbow));
+  shoulderGirdle(skeleton).drive(side);
   const lower = aim(forearm, elbow, wrist);
   setWorld(arm.forearm, lower.slerp(aim(palm, elbow, wrist), .72 * (1 - release)));
   setWorld(arm.hand, palm);
@@ -187,7 +189,6 @@ function supportHand(skeleton, rig, side, plan, motion, body) {
   const { feet, facing, forward } = body;
   const arm = rig[side], { hip, knee } = feet[side], dir = sign(side);
   if (!arm.hand.normal) throw new Error('Palm contact requires index, middle and pinky joints');
-  const shoulder = at(arm.arm.b);
   const a = rig.scale * arm.forearm.b.position.length(), b = rig.scale * arm.hand.b.position.length();
   const across = X.clone().applyQuaternion(facing).multiplyScalar(dir);
   const rest = assistance === 'armrest_push' ? ramp(t, .045, .235) : 0;
@@ -199,21 +200,25 @@ function supportHand(skeleton, rig, side, plan, motion, body) {
   const excursion = settling ? .32 : assistance === 'unassisted' ? .67 : .24;
   const sweep = settling ? ramp(t, .18, .52) * (1 - ramp(t, .53, .88))
     : ramp(t, .06, .36) * (1 - ramp(t, .42, .88));
-  const free = facing.clone().multiply(rotation(Z, dir * (hang.abduct + .1 * sweep)))
-    .multiply(rotation(X, hang.back - excursion * sweep)).multiply(rotation(Y, -dir * hang.roll));
+  const swung = share => facing.clone().multiply(rotation(Z, dir * (hang.abduct + .1 * share)))
+    .multiply(rotation(X, hang.back - excursion * share)).multiply(rotation(Y, -dir * hang.roll));
+  const free = swung(sweep);
+  // A hand on a support holds the arm back, so the shoulder joins the swing
+  // as the hand lets go.
+  carryArm(skeleton, side, arm.arm, swung(sweep * release));
+  const shoulder = at(arm.arm.b);
   const freeWrist = shoulder.clone().addScaledVector(down.clone().applyQuaternion(free), a);
   const forearm = free.clone().multiply(rotation(X, -hang.flex - .21 * sweep)).multiply(rotation(Y, dir * hang.supinate));
   freeWrist.addScaledVector(down.clone().applyQuaternion(forearm), b);
   const freeHand = forearm.clone().multiply(rotation(X, hang.wrist)).multiply(rotation(Y, dir * hang.hand));
   if (release === 1) {
-    setWorld(arm.arm, free);
     setWorld(arm.forearm, forearm);
     setWorld(arm.hand, freeHand);
     solveFingerGrasp(skeleton, side, 'relaxed');
     return { position: at(arm.hand.b), contact: null, gap: null, release };
   }
 
-  const chain = { arm, shoulder, across, dir, a, b, free, forearm };
+  const chain = { skeleton, side, arm, shoulder, across, dir, a, b, free, forearm };
   function support(rail) {
     const tangent = rail ? forward : knee.clone().sub(hip).normalize();
     const normal = Y.clone().projectOnPlane(tangent).normalize();

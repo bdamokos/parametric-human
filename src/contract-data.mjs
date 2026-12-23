@@ -2,7 +2,7 @@
 export default {
   "name": "parametric-human",
   "version": "0.1.0",
-  "schema": 2,
+  "schema": 3,
   "parts": {
     "body": {
       "coarse": 20,
@@ -123,7 +123,8 @@ export default {
       "neck_01": "spine_03",
       "head": "neck_01",
       "clavicle_l": "spine_03",
-      "upperarm_l": "clavicle_l",
+      "scapula_l": "clavicle_l",
+      "upperarm_l": "scapula_l",
       "lowerarm_l": "upperarm_l",
       "hand_l": "lowerarm_l",
       "thumb_01_l": "hand_l",
@@ -148,7 +149,8 @@ export default {
       "foot_l": "calf_l",
       "ball_l": "foot_l",
       "clavicle_r": "spine_03",
-      "upperarm_r": "clavicle_r",
+      "scapula_r": "clavicle_r",
+      "upperarm_r": "scapula_r",
       "lowerarm_r": "upperarm_r",
       "hand_r": "lowerarm_r",
       "thumb_01_r": "hand_r",
@@ -195,16 +197,36 @@ export default {
         "share": 0.5
       },
       "upperarm_half_l": {
-        "parent": "clavicle_l",
+        "parent": "scapula_l",
         "follows": "upperarm_l",
         "share": 0.5,
-        "includeTwist": true
+        "roll": 0.25
+      },
+      "upperarm_twist_01_l": {
+        "parent": "upperarm_l",
+        "follows": "upperarm_l",
+        "roll": 0.25
+      },
+      "upperarm_twist_02_l": {
+        "parent": "upperarm_l",
+        "follows": "upperarm_l",
+        "roll": 0.62
       },
       "upperarm_half_r": {
-        "parent": "clavicle_r",
+        "parent": "scapula_r",
         "follows": "upperarm_r",
         "share": 0.5,
-        "includeTwist": true
+        "roll": 0.25
+      },
+      "upperarm_twist_01_r": {
+        "parent": "upperarm_r",
+        "follows": "upperarm_r",
+        "roll": 0.25
+      },
+      "upperarm_twist_02_r": {
+        "parent": "upperarm_r",
+        "follows": "upperarm_r",
+        "roll": 0.62
       },
       "index_01_half_l": {
         "parent": "hand_l",
@@ -330,7 +352,7 @@ export default {
         "parent": "tongue_03"
       }
     },
-    "count": 86,
+    "count": 92,
     "maxInfluences": 4
   },
   "pose": {
@@ -355,20 +377,7 @@ export default {
       "up": 25,
       "down": 30
     },
-    "kappa": 4.5,
-    "clavicle": {
-      "start": 60,
-      "share": 0.3333333333333333,
-      "max": 30,
-      "behind": [
-        0.2,
-        0.6
-      ],
-      "high": [
-        100,
-        140
-      ]
-    }
+    "kappa": 4.5
   },
   "targets": {
     "identity": [
@@ -657,16 +666,10 @@ export default {
       "bone": "spine_01"
     },
     "shoulder_l": {
-      "bone": "clavicle_l",
-      "from": "clavicle_l",
-      "to": "upperarm_l",
-      "share": 0.7
+      "bone": "scapula_l"
     },
     "shoulder_r": {
-      "bone": "clavicle_r",
-      "from": "clavicle_r",
-      "to": "upperarm_r",
-      "share": 0.7
+      "bone": "scapula_r"
     }
   },
   "library": {
@@ -748,6 +751,7 @@ export default {
       "planArmMotion",
       "prepareArmMotion",
       "createArmMotion",
+      "shoulderGirdle",
       "solveHandChain",
       "solveTwoHandTargets",
       "solveFingerGrasp",
@@ -772,11 +776,14 @@ export default {
       "measureLegLength",
       "measureLegs",
       "evaluateLocomotionPose",
-      "scapulohumeralRhythm",
-      "rhythmFromDirection",
+      "shoulderRhythm",
+      "armPlane",
       "clavicleDelta",
       "scapulaDelta",
-      "BONE_PIN",
+      "shoulderYield",
+      "SHOULDER_STRETCH",
+      "SHOULDER_REST",
+      "SHOULDER_RAISED",
       "walkDuration",
       "plateauSpeed",
       "planFacialExpression",
@@ -895,9 +902,12 @@ export default {
       "samplePhoneGesture"
     ],
     "./solvers/scapulohumeral": [
-      "BONE_PIN",
-      "scapulohumeralRhythm",
-      "rhythmFromDirection",
+      "shoulderYield",
+      "SHOULDER_STRETCH",
+      "SHOULDER_REST",
+      "SHOULDER_RAISED",
+      "shoulderRhythm",
+      "armPlane",
       "clavicleDelta",
       "scapulaDelta"
     ],

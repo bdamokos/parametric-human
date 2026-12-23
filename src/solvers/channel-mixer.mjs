@@ -142,6 +142,9 @@ function writeAims(pose, { eye, head }, eyes, steady, line) {
   if (eyes && eye.weight < 1) pose.eyes = eyes;
 }
 
+// What two hand targets ask of a shoulder beyond its rhythm.
+export const mixShoulders = (a, b, u) => ({ lift: mix(a?.lift ?? 0, b?.lift ?? 0, u), protract: mix(a?.protract ?? 0, b?.protract ?? 0, u) });
+
 // A wrist target fades in over whatever the arm was doing, so it carries its
 // own weight. Two targets blend with each other first.
 function mixHand(below, above, w) {
@@ -156,6 +159,8 @@ function mixHand(below, above, w) {
   for (const key of ['palmNormal', 'fingerDir', 'elbowPole']) {
     if (below[key] && top[key]) out[key] = mixPoints(list(below[key]), list(top[key]), u);
   }
+  if (below.force || top.force) out.force = mixPoints(list(below.force ?? [0, 0, 0]), list(top.force ?? [0, 0, 0]), u);
+  if (below.shoulder || top.shoulder) out.shoulder = mixShoulders(below.shoulder, top.shoulder, u);
   if (below.contact !== undefined || top.contact !== undefined) out.contact = mix(below.contact ?? 0, top.contact ?? 0, u);
   return out;
 }

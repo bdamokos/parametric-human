@@ -4,6 +4,7 @@
 // World metres, seconds and radians.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { createBodyEnvelope, pressed, thickness } from './body-envelope.mjs';
+import { mixShoulders } from './channel-mixer.mjs';
 import { armChain } from './hand-ik.mjs';
 
 const { clamp, smoothstep } = MathUtils;
@@ -60,7 +61,7 @@ function targetsOf(value) {
 // over and over. `over` holds the target below while the owner changes.
 function copied(target) {
   const goal = { ...target };
-  for (const key of ['position', 'palmNormal', 'fingerDir', 'elbowPole', 'quaternion']) {
+  for (const key of ['position', 'palmNormal', 'fingerDir', 'elbowPole', 'force', 'quaternion']) {
     if (Array.isArray(goal[key])) goal[key] = (key === 'quaternion' ? q() : v()).fromArray(goal[key]);
     else if (goal[key]?.clone) goal[key] = goal[key].clone();
   }
@@ -74,8 +75,8 @@ const onJoint = target => Boolean(target?.frame || target?.over);
 function createLimbs(r) {
   return sides.map(side => {
     const arm = r[side[0]], { hinges } = arm.model, digits = hinges.flatMap(h => [h.bone, h.helper]).filter(Boolean);
-    return { side, arm, joints: Object.fromEntries(hinges.map(h => [h.name, h.bone])), bones: [arm.clavicle, arm.upper, arm.lower, arm.hand], digits,
-      layers: [arm.clavicle, arm.upper, arm.lower, arm.hand, ...digits].map(b => ({ b, base: q(), last: null })) };
+    return { side, arm, joints: Object.fromEntries(hinges.map(h => [h.name, h.bone])), digits,
+      layers: [arm.clavicle, arm.scapula, arm.upper, arm.lower, arm.hand, ...digits].map(b => ({ b, base: q(), last: null })) };
   });
 }
 
@@ -241,6 +242,8 @@ function createCrew(skeleton, options) {
   function placed({ over, share = 1, ...target }) {
     if (over) {
       const a = placed(over), b = placed(target), out = { ...b, position: a.position.lerp(b.position, share), contact: MathUtils.lerp(a.contact ?? 0, b.contact ?? 0, share) };
+      if (a.force || b.force) out.force = (a.force ?? v()).clone().lerp(b.force ?? v(), share);
+      if (a.shoulder || b.shoulder) out.shoulder = mixShoulders(a.shoulder, b.shoulder, share);
       if (a.quaternion && b.quaternion) out.quaternion = a.quaternion.slerp(b.quaternion, share);
       for (const key of ['palmNormal', 'fingerDir', 'elbowPole']) if (a[key] && b[key]) out[key] = a[key].lerp(b[key], share);
       return out;
@@ -259,7 +262,7 @@ function createCrew(skeleton, options) {
   function carrier(name) {
     if (!r.bones[name]) throw new RangeError('Unknown joint ' + name);
     for (const l of limbs) for (let b = r.bones[name]; b; b = b.parent) {
-      const part = ['clavicle', 'upper', 'lower', 'hand'].find(key => l.arm[key] === b);
+      const part = ['clavicle', 'scapula', 'upper', 'lower', 'hand'].find(key => l.arm[key] === b);
       if (part) return { side: l.side, part };
     }
     return null;
@@ -309,12 +312,12 @@ function createCrew(skeleton, options) {
     for (const g of goals) {
       const angle = angles[g.side], { arm, layers } = g.limb;
       if (g.carried) aim(g, axes);
-      collar(g, axes, bender(g, g.circle, axes, true)(angle).u);
+      collar(g, axes, bender(g, g.circle, axes, true)(angle));
       const c = circle(g, g.position, axes), s = bender(g, c, axes, true)(angle);
       g.result = place(g, { u: s.u, f: s.f, h: s.h, w: s.w, axial: s.axial, angle, elbowFlex: c.elbowFlex }, []);
       const turns = [];
       layers.forEach(({ b, base: from }, i) => {
-        if (i > 3 && !g.grasp) return;
+        if (i > 4 && !g.grasp) return;
         const to = b.quaternion.clone(), turn = from.clone().invert().multiply(to), before = last?.[g.side]?.[i];
         if (before ? turn.dot(before) < 0 : turn.w < 0) turn.set(-turn.x, -turn.y, -turn.z, -turn.w);
         turns.push(turn.clone());
@@ -353,7 +356,7 @@ function createCrew(skeleton, options) {
     // Where along the other arm the target of a carried hand lies.
     const lever = (g, { side, part }) => {
       const { arm } = limbs.find(l => l.side === side), [a, b] = part === 'upper' ? [arm.upper, arm.lower] : [arm.lower, arm.hand];
-      if (part === 'clavicle') return [0, 0];
+      if (part === 'clavicle' || part === 'scapula') return [0, 0];
       if (part === 'hand') return [0, 1];
       const from = point(a), along = point(b).sub(from), t = clamp(g.position.clone().sub(from).dot(along) / along.lengthSq(), 0, 1);
       return part === 'upper' ? [t, 0] : [1 - t, t];

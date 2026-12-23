@@ -4,7 +4,7 @@ import { Matrix4, Vector3 } from 'three';
 import { hang, solveArmClearance } from '../shared/arm-clearance.mjs';
 import { buildPlan, clamp, degree, left, sign, smooth } from './footstep-plan.mjs';
 import { walkingProfile } from './walking-profile.mjs';
-import { X, Y, Z, sides, rotation, face, rigFor, setWorld, poseLeg } from './locomotion-rig.mjs';
+import { X, Y, Z, sides, rotation, face, rigFor, setWorld, carryArm, poseLeg } from './locomotion-rig.mjs';
 
 const blend = (a, b, t) => a + (b - a) * t;
 const minimumJerk = value => {
@@ -354,7 +354,7 @@ function body(rig, plan, frame) {
   }
 }
 
-function poseUpper(rig, plan, p, orient) {
+function poseUpper(skeleton, rig, plan, p, orient) {
   // Counter-lean: the ribcage tips back over the midline as the pelvis leaves it.
   const lean = -.30 * p.drop;
   const chestYaw = p.facing.chest + p.gait.thorax * degree * p.twist;
@@ -373,7 +373,7 @@ function poseUpper(rig, plan, p, orient) {
     const angle = dir * p.swing * p.gait.shoulder * degree;
     const frame = chest.clone().multiply(rotation(Z, dir * hang.abduct)).multiply(rotation(X, hang.back - angle))
       .multiply(rotation(Y, -dir * hang.roll));
-    setWorld(arm.arm, frame);
+    carryArm(skeleton, side, arm.arm, frame);
     // The elbow gives a little more on the forward swing. The hand trails.
     frame.multiply(rotation(X, -hang.flex - (3 * p.drive + 5 * dir * p.twist) * degree)).multiply(rotation(Y, dir * hang.supinate));
     setWorld(arm.forearm, frame);
@@ -394,7 +394,7 @@ export function evaluateLocomotionPose(skeleton, plan, t) {
   pelvis.position.copy(center).applyMatrix4(new Matrix4().copy(pelvis.parent.matrixWorld).invert());
   setWorld(rig.pelvis, orient);
   for (const side of sides) poseLeg(rig[side], feet[side], p.yaw);
-  const chestYaw = poseUpper(rig, plan, p, orient);
+  const chestYaw = poseUpper(skeleton, rig, plan, p, orient);
   if (plan.armSwing !== false) solveArmClearance(skeleton, { ...plan.armSwing, swing: smooth(p.drive) });
   pelvis.updateWorldMatrix(true, true);
   return { time, feet, pelvis: center, yaw: p.yaw, pelvisYaw, chestYaw,

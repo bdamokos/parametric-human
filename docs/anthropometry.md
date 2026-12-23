@@ -381,5 +381,5 @@ The pupils stand 61.7 mm apart on the female base and 63.6 mm on the male. The s
 
 ### Known differences
 
-- The male base’s span exceeds the survey mean by 2.9% of stature. The rig omits shoulder blade retraction during arm extension.
+- The male base’s span exceeds the survey mean by 2.9% of stature.
 - The female thigh is closer to the survey mean than to de Leva’s 368.5 mm. The male lower leg measures 439 mm, close to de Leva’s 441 mm at this stature and 1.9 standard deviations above the survey mean.
