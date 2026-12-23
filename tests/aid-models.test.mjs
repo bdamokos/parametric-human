@@ -28,9 +28,10 @@ function meshes(root) {
 
 function check(root, record, tolerance) {
   const { size, wheels, contacts, tiller, joystick, rims, handles } = record, touched = new Map(), triangle = new Triangle(), p = new Vector3();
-  const put = (name, point) => point && touched.set(name, { point: V(point), gap: Infinity });
+  const put = (name, point, slack = tolerance) => point && touched.set(name, { point: V(point), gap: Infinity, slack });
   put('seat', contacts?.seat); put('back', contacts?.back);
   for (const side of ['left', 'right']) { put(side + ' foot', contacts?.feet?.[side]); if (rims || tiller || joystick) put(side + ' hand', contacts.hands[side]); }
+  if (joystick) put('box under the joystick', [joystick.at[0], joystick.at[1] - .072, joystick.at[2]], .02);
   let low = Infinity, high = -Infinity, wide = 0, front = -Infinity, back = Infinity, triangles = 0;
   for (const corners of faces(root)) {
     triangles++;
@@ -43,7 +44,7 @@ function check(root, record, tolerance) {
   }
   assert.ok(Math.abs(low) < Math.min(tolerance, .003), 'it floats or sinks by ' + low);
   for (const [i, value] of [2 * wide, Math.max(high, handles?.y ?? 0), front - back].entries()) assert.ok(Math.abs(value - size[i]) < 2 * tolerance, `size[${i}] is ${value} and not ${size[i]}`);
-  for (const [name, { gap }] of touched) assert.ok(gap < tolerance, `the surface is ${(gap * 1000).toFixed(1)} mm from the ${name}`);
+  for (const [name, { gap, slack }] of touched) assert.ok(gap < slack, `the surface is ${(gap * 1000).toFixed(1)} mm from the ${name}`);
 
   const state = {};
   for (const [part, wheel] of Object.entries({ fixed: wheels.fixed, caster: wheels.casters, rear: wheels.rear, steered: wheels.steered })) if (wheel) {

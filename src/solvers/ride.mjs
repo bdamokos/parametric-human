@@ -3,6 +3,7 @@
 // Metres, seconds, degrees in pose entries. Method: docs/pushing.md.
 import { Quaternion, Vector3 } from 'three';
 import { readAid } from '../shared/aids.mjs';
+import { contactSurfaces } from '../shared/cloth.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { solveHandChain, solveTwoHandTargets } from './hand-ik.mjs';
 import { rigFor } from './locomotion-rig.mjs';
@@ -103,12 +104,29 @@ function lowestSkin({ root, bones }, scale) {
   return low;
 }
 
+// The thighs with what lies on them: skin, clothes and the skirt of a coat.
+function lapOf({ skeleton, bones }, scale) {
+  const arm = skeleton.bones.map(b => /^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name)), middle = at(bones.thigh_l).add(at(bones.thigh_r)).add(at(bones.calf_l)).add(at(bones.calf_r)).divideScalar(4), points = [], p = new Vector3();
+  for (const mesh of contactSurfaces.get(skeleton) ?? []) {
+    const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+    if (mesh.skeleton === skeleton && skinIndex) for (let i = 0; i < position.count; i++) {
+      if ([0, 1, 2, 3].some(j => arm[skinIndex.getComponent(i, j)] && skinWeight.getComponent(i, j) > .1)) continue;
+      if (mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).distanceTo(middle) < .4 * scale) points.push(p.clone());
+    }
+  }
+  // How far a wrist has to come up so that it and the palm ahead of it lie on top.
+  return ({ position, fingerDir }, up) => [0, .05, .1].reduce((lift, ahead) => {
+    const c = position.clone().addScaledVector(fingerDir, ahead * scale), q = new Vector3();
+    return points.reduce((most, point) => { const y = q.subVectors(point, c).dot(up); return y > most && y < .2 && q.addScaledVector(up, -y).lengthSq() < .0009 ? y : most; }, lift);
+  }, 0);
+}
+
 // Fit a figure to the seat once. The result turns any later pose entry into a
 // seated one in the frame of the thing. `slouch` runs from 0, upright, to 1.
 // `hands` rest on the 'lap', the 'armrests' or 'folded', or for each side
 // { left, right } on the lap, on an armrest or 'free' for you to place.
 export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
-  const { seat, contacts } = readAid(thing, 'seat'), [, seatY, seatZ] = contacts.seat, turned = (seat.facing ?? 0) * degree;
+  const { seat, contacts, joystick } = readAid(thing, 'seat'), [, seatY, seatZ] = contacts.seat, turned = (seat.facing ?? 0) * degree;
   const pose = { seat: true, surfaceY: seatY, root: { x: 0, y: 0, z: 0 }, joints: {
     spine: { lean: 5 * slouch - back }, pelvis: { lean: -back - 4 - 14 * slouch },
     ...Object.fromEntries(sides.flatMap(([s]) => [['hip_' + s, { raise: 84, abduct: 3 }], ['knee_' + s, { flex: 78 }], ['ankle_' + s, { flex: 0 }],
@@ -141,6 +159,7 @@ export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
   const rests = { left: {}, right: {} }, hold = { left: hands, right: hands };
   if (hands === undefined) Object.assign(hold, { left: seat.arms ? 'armrests' : 'lap', right: 'lap' });
   else if (typeof hands === 'object') Object.assign(hold, { left: 'lap', right: 'lap' }, hands);
+  const lap = lapOf(human, scale);
   for (const [s, name, k] of sides) {
     const h = at(bones['thigh_' + s]), knee = at(bones['calf_' + s]), along = knee.clone().sub(h).normalize(), up = new Vector3(0, 1, 0).projectOnPlane(along).normalize();
     const place = (across, share, above, palm, fingers) => ({ position: h.clone().lerp(knee, share).setX(k * across).addScaledVector(up, above * scale),
@@ -149,14 +168,20 @@ export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
     rests[name].lap = place(Math.abs(h.x) * .54 + Math.abs(knee.x) * .46 + .012, .46, .098, -.18, -.22);
     // One hand over the other, between the thighs.
     rests[name].folded = place(.085, .38, k > 0 ? .088 : .116, -.35, -1.5);
+    rests[name].lap.position.addScaledVector(up, lap(rests[name].lap, up));
     if (seat.arms) {
-      const { x, y, z } = seat.arms;
+      const { x, y } = seat.arms;
+      // The fingertips end behind a joystick.
+      const z = joystick && k * joystick.at[0] > 0 ? Math.min(seat.arms.z, joystick.at[2] - .15 * scale) : seat.arms.z;
       rests[name].armrests = { position: new Vector3(k * (x + .004), y + .034 * scale, z - .055 * scale), palmNormal: new Vector3(-.12 * k, -1, -.1).normalize(), fingerDir: new Vector3(-.12 * k, -.14, 1).normalize(), grasp: { type: 'cylinder', radius: .045 },
         elbowPole: new Vector3(k * (x + .12), y - .25, -.45) };
     }
     if (hold[name] === 'armrests' && !seat.arms) throw RangeError('This seat has no armrests');
     if (hold[name] !== 'free' && !rests[name][hold[name]]) throw RangeError('Unknown place for the hands: ' + hold[name]);
   }
+  // The left hand lies below the right one.
+  const lift = Math.max(0, lap(rests.left.folded, new Vector3(0, 1, 0)) - .02);
+  for (const [, name] of sides) rests[name].folded.position.y += lift;
   return { pose, rests, hold, turned, scale };
 }
 
