@@ -14,7 +14,8 @@ const indoors = [[], ['basic_top', 'basic_shorts'], ['long_sleeve', 'trousers']]
 // The belt has its own checks below. Over the jacket, the neckerchief leaves out
 // the raised arm: the shoulder cloth of the jacket then rises into the band.
 accessorySuite([
-  { id: 'knit_scarf' }, { id: 'neckerchief', wardrobes: indoors }, { id: 'belt', inPoses: ['raised'] }, { id: 'brooch' }, { id: 'lapel_pin' },
+  { id: 'knit_scarf' }, { id: 'neckerchief', wardrobes: indoors }, { id: 'belt', inPoses: ['raised'] }, { id: 'brooch', options: { side: 'l' } },
+  { id: 'lapel_pin', options: { side: 'r' } },
 ]);
 accessorySuite([{ id: 'neckerchief', wardrobes: [jacket] }], { inPoses: ['neutral', 'turn', 'seated'] });
 

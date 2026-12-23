@@ -192,7 +192,7 @@ export function rigFigure(human, { include = mesh => mesh.visible, expressions =
   eyes?.aim(0);
   face?.();
   const { materials, textures, name, skipped } = describeFigure(human, {
-    film, strands: false, include, each: (part, mesh) => sources.push([part, mesh]),
+    film, strands: false, whole: true, include, each: (part, mesh) => sources.push([part, mesh]),
   });
   const posed = worldPose(joints, readPose(human, joints));
   const grow = new Matrix4().makeScale(scale, scale, scale);
