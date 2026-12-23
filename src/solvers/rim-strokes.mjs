@@ -4,6 +4,7 @@
 import { clamp } from './footstep-plan.mjs';
 import { handPoint } from './push-cycle.mjs';
 import { blur } from './push-plan.mjs';
+import { smoothstep as smooth } from './vectors.mjs';
 
 const HZ = 50;
 // Seconds for the way back, and how far out the hands go on it.
@@ -11,7 +12,7 @@ const BACK = .5, OUT = .045;
 // Seconds in which a hand gets from the rim to the lap, and soon keeps pace
 // with the rim no more.
 const AWAY = .65, SLOW = .12;
-const bump = x => Math.sin(Math.PI * clamp(x)) ** 2, smooth = x => { const u = clamp(x); return u * u * (3 - 2 * u); };
+const bump = x => Math.sin(Math.PI * clamp(x)) ** 2;
 
 // From one angle to another with the speed of the rim at both ends.
 function hermite(a, va, b, vb, x, span) {

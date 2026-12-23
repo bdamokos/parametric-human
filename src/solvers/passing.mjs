@@ -7,12 +7,8 @@ import { canTurn, depth, halfWidth, outlineGap, placeBars } from './outline.mjs'
 import { polyline } from './queue.mjs';
 import { planRide } from './seated-route.mjs';
 import { burden, closest, outlineAt, sampleAt, TICK, trackAt } from './track.mjs';
+import { clamp, known, smoothstep as smooth } from './vectors.mjs';
 
-const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
-const smooth = x => {
-  const t = clamp(x, 0, 1);
-  return t * t * (3 - 2 * t);
-};
 const { PI, cos, sin, hypot, sqrt, abs } = Math;
 
 // The room people keep round themselves in passing: 2.5 cm beside the
@@ -149,7 +145,10 @@ export function yieldTo({ self, neighbours = [], corridor: { left = Infinity, ri
   return out;
 }
 
-export function planPassing({ people, path, width = 2, duration = 60, side = 'right', rounds = 3 }) {
+export function planPassing(plan) {
+  known(plan, ['people', 'path', 'width', 'duration', 'side', 'rounds'], 'planPassing');
+  const { people, path, width = 2, duration = 60, side = 'right', rounds = 3 } = plan;
+  if (side !== 'left' && side !== 'right') throw RangeError('People keep to the "left" or the "right"');
   const line = polyline(path), { length } = line, room = typeof width === 'function' ? width : () => width, hand = side === 'right' ? -1 : 1;
   const walkers = people.map((person, i) => {
     const draw = channel => clamp(sampleMotorNoise(0, { seed: person.seed ?? 0, channel }).value, -2, 2);

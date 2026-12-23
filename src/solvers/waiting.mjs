@@ -2,8 +2,8 @@
 // once, from the outlines, so nobody reaches into the one ahead.
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { closest, TICK } from './track.mjs';
+import { known, smoothstep as ease } from './vectors.mjs';
 
-const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x)), ease = x => { const u = clamp(x, 0, 1); return u * u * (3 - 2 * u); };
 // Even numbers from 0 to 1 for a seed and a place in the list.
 const draw = (seed, channel, at = 0) => (1 + Math.tanh(1.1 * sampleMotorNoise(37.7 * at, { seed, channel }).value)) / 2;
 
@@ -48,6 +48,7 @@ export function planWaits(tracks, duration) {
   tracks.forEach((track, i) => {
     const { person } = track, { outline, seed = i, hand, support, waits: allowed } = person;
     track.waits = [];
+    if (allowed) known(Object.fromEntries(allowed.map(kind => [kind])), Object.keys(COMMON), '`waits`');
     if (outline.rides || outline.grips || hand || support || outline.things?.some(({ trail }) => trail) || allowed && !allowed.length) return;
     const { trunk, hips } = outline, back = trunk.z - trunk.r < hips.z - hips.r - .06 || outline.things?.some(({ boxes }) => boxes.some(([low]) => low[2] < -.2)), side = draw(seed, 211) < .12 ? 'left' : 'right';
     // Everybody has a few habits of their own.

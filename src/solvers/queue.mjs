@@ -5,8 +5,8 @@ import { sampleMotorNoise } from './motor-variability.mjs';
 import { depth, halfWidth } from './outline.mjs';
 import { append, closest, createTrack, planOnward, TICK } from './track.mjs';
 import { planWaits } from './waiting.mjs';
+import { clamp, known } from './vectors.mjs';
 
-const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
 // A line of straight pieces through `points`, by the distance from its start.
 export function polyline(points) {
@@ -57,7 +57,9 @@ const AIR = .06, BRUSH = -.03, CLEAR = .05;
  * stands at the counter, in seconds, and `apart` the extra room the next one
  * leaves behind whoever is served.
  */
-export function planQueue({ people, path, exit, entrance, service = 30, apart = .35, duration = 120 }) {
+export function planQueue(plan) {
+  known(plan, ['people', 'path', 'exit', 'entrance', 'service', 'apart', 'duration'], 'planQueue');
+  const { people, path, exit, entrance, service = 30, apart = .35, duration = 120 } = plan;
   const line = polyline(path), serve = typeof service === 'function' ? service : () => service, tracks = [];
   const at = s => ({ ...line.point(s), yaw: line.back(s) }), { cos, sin } = Math;
   // Companions stand on the side that is further from the rest of the line.
