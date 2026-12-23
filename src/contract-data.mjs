@@ -695,6 +695,7 @@ export default {
     "build",
     "age",
     "stature",
+    "skin",
     "proportions",
     "face",
     "asymmetry"
@@ -712,7 +713,8 @@ export default {
     "eyes",
     "morphs",
     "tongue",
-    "controls"
+    "controls",
+    "blood"
   ],
   "exports": {
     ".": [
@@ -803,8 +805,10 @@ export default {
       "FACIAL_EXPRESSION_KEYS",
       "articulate",
       "VISEMES",
+      "sampleBloodFlow",
       "sampleBreathing",
       "stepBreathing",
+      "stepBloodFlow",
       "SOFT_TISSUE_REGIONS",
       "sampleSoftTissue",
       "compressSoftTissue",
@@ -1017,6 +1021,10 @@ export default {
       "fitPerson",
       "prepareFit",
       "appearanceOf"
+    ],
+    "./solvers/blood-flow": [
+      "sampleBloodFlow",
+      "stepBloodFlow"
     ]
   },
   "presets": {
