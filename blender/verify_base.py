@@ -80,9 +80,6 @@ def check_appearance(meta, armature):
     expected = set(ASSET['meshes'])
     if size:
         expected.update('LOD0_'+part for part in ASSET['features'])
-        swatch = appearance.get('hairSample', [])
-        check(len(swatch) == 96*64 and np.ptp(swatch) > 40 and min(swatch) >= 0 and max(swatch) <= 255,
-              'Missing or flat hair swatch')
     actual = {obj.name for obj in bpy.context.scene.objects if obj.type == 'MESH'}
     check(expected <= actual, 'Missing surfaces '+str(expected-actual))
     for name in expected:

@@ -3,14 +3,18 @@
 // Patterns use millimetres in the fitted head socket. Only the free ends that
 // reach the shoulders need a skin.
 import {
-  BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, MathUtils, Mesh,
-  MeshStandardMaterial, SkinnedMesh, Uint16BufferAttribute, Vector3,
+  BufferAttribute, BufferGeometry, Color, Float32BufferAttribute, MathUtils, Mesh,
+  SkinnedMesh, Vector3,
 } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
-import { generator, strandCards, strandMaterial } from '../strands.mjs';
+import { generator, strandCards } from '../strands.mjs';
 import { compress, coverFor } from './cover.mjs';
+import { follicleLayer, hairlineCover } from './scalp.mjs';
+import { meshStrands } from './strands.mjs';
+import { bodyMaterial, lightness, shade as depthShade, strandMaterial } from './shading.mjs';
+import { bends, simplify, unbury } from './thin.mjs';
 
 const { sin, cos, abs, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
 export const v = (x, y, z) => new Vector3(x, y, z);
@@ -36,11 +40,6 @@ export function scalp(figure) {
     crown.push(p);
   }
   for (const p of [...crown, ...sides]) p.divide(radii);
-  const reach = d => {
-    let support = 0;
-    for (const p of crown) support = Math.max(support, d.dot(p));
-    return support;
-  };
   // A support plane stands off the skin wherever the head is flatter than
   // the ball, by a centimetre above some foreheads. Measure that gap on a
   // map of directions around the crown and keep the least of each
@@ -56,6 +55,29 @@ export function scalp(figure) {
     const values = [];
     for (let a = -reach; a <= reach; a++) for (let b = -reach; b <= reach; b++) values.push(at(k % size + a, floor(k / size) + b));
     return values;
+  };
+  // Only the few vertices that stand out furthest around a direction can carry
+  // its support plane.
+  const flat = Float64Array.from(crown.flatMap(p => p.toArray())), furthest = Array.from(gaps, (_, k) => {
+    const x = (k % size + .5) / size - .5, z = (floor(k / size) + .5) / size - .5, r = Math.min(.5, Math.hypot(x, z)), a = Math.atan2(x, z);
+    const dx = sin(tau * r) * sin(a), dy = cos(tau * r), dz = sin(tau * r) * cos(a);
+    let best = 0, support = -Infinity;
+    for (let i = 0; i < flat.length; i += 3) {
+      const reach = dx * flat[i] + dy * flat[i + 1] + dz * flat[i + 2];
+      if (reach > support) { support = reach; best = i; }
+    }
+    return best;
+  });
+  const near = furthest.map((_, k) => {
+    const found = new Set();
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) found.add(furthest[MathUtils.clamp(k % size + a, 0, size - 1) + size * MathUtils.clamp(floor(k / size) + b, 0, size - 1)]);
+    return [...found];
+  });
+  const reach = d => {
+    const [i, j] = cell(d);
+    let support = 0;
+    for (const at of near[MathUtils.clamp(Math.round(i), 0, size - 1) + size * MathUtils.clamp(Math.round(j), 0, size - 1)]) support = Math.max(support, d.x * flat[at] + d.y * flat[at + 1] + d.z * flat[at + 2]);
+    return support;
   };
   for (const p of [...crown, ...sides]) {
     const length = p.length(), d = p.clone().divideScalar(length), [i, j] = cell(d).map(Math.round);
@@ -84,40 +106,52 @@ export function scalp(figure) {
   return { origin, centre, radii, offset, figure };
 }
 
+// Visits points spread over the skin of the head, at most `spacing`
+// millimetres apart, in the unit space of the envelope: down to `below`, and
+// `aside` and `away` from its centre in millimetres. `free` is the share of
+// the skin there that does not turn with the head: the neck, the jaw.
+export function sampleSkin(figure, body, { origin, centre, radii }, { spacing, below, aside, away }, visit) {
+  const points = fittedPositions(body), index = (body.geometry.userData.fullIndex ?? body.geometry.index).array, count = points.length / 3;
+  const head = figure.skeleton.bones.indexOf(figure.bones.head), { skinIndex, skinWeight } = body.geometry.attributes;
+  const at = new Float64Array(points.length), out = new Uint8Array(count), free = new Float32Array(count).fill(-1);
+  for (let i = 0; i < count; i++) {
+    const x = at[3 * i] = (points[3 * i] - origin.x) * 1000 - centre.x, y = at[3 * i + 1] = (points[3 * i + 1] - origin.y) * 1000 - centre.y, z = at[3 * i + 2] = (points[3 * i + 2] - origin.z) * 1000 - centre.z;
+    out[i] = y < -below || abs(x) > aside || abs(z) > away ? 1 : 0;
+  }
+  const loose = i => {
+    if (free[i] >= 0) return free[i];
+    let held = 0;
+    for (let k = 0; k < 4; k++) if (skinIndex.getComponent(i, k) === head) held += skinWeight.getComponent(i, k);
+    return free[i] = 1 - held;
+  };
+  const span = (a, b) => Math.sqrt((at[a] - at[b]) ** 2 + (at[a + 1] - at[b + 1]) ** 2 + (at[a + 2] - at[b + 2]) ** 2);
+  for (let k = 0; k < index.length; k += 3) {
+    if (out[index[k]] || out[index[k + 1]] || out[index[k + 2]]) continue;
+    const a = 3 * index[k], b = 3 * index[k + 1], c = 3 * index[k + 2], share = Math.max(loose(index[k]), loose(index[k + 1]), loose(index[k + 2]));
+    const n = Math.ceil(Math.max(span(a, b), span(b, c), span(c, a)) / spacing);
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
+      const u = i / n, w = j / n, r = (n - i - j) / n;
+      visit((u * at[a] + w * at[b] + r * at[c]) / radii.x, (u * at[a + 1] + w * at[b + 1] + r * at[c + 1]) / radii.y, (u * at[a + 2] + w * at[b + 2] + r * at[c + 2]) / radii.z, share);
+    }
+  }
+}
+
 // How far the skin reaches from the centre of the fit, by direction in the
 // unit space of the envelope. The envelope bridges the hollow of the temples
 // and the nape. Hair that lies on the skin itself measures from here.
 const reaches = new WeakMap(), bands = 90, sectors = 180;
 export function skinReach(fit) {
   if (reaches.has(fit)) return reaches.get(fit);
-  const { figure, origin, centre, radii } = fit, table = new Float32Array(bands * sectors), slack = new Float32Array(bands * sectors);
+  const { figure } = fit, table = new Float32Array(bands * sectors), slack = new Float32Array(bands * sectors);
   const body = figure?.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);
   if (!body) return null;
-  const points = fittedPositions(body), index = (body.geometry.userData.fullIndex ?? body.geometry.index).array;
-  // The share of a vertex that does not turn with the head: the neck, the
-  // jaw. There the skin moves under hair that rides on the head.
-  const head = figure.skeleton.bones.indexOf(figure.bones.head), { skinIndex, skinWeight } = body.geometry.attributes;
-  const loose = i => {
-    let held = 0;
-    for (let k = 0; k < 4; k++) if (skinIndex.getComponent(i, k) === head) held += skinWeight.getComponent(i, k);
-    return 1 - held;
-  };
-  const corner = i => v().fromArray(points, 3 * i).sub(origin).multiplyScalar(1000).sub(centre);
-  const cell = d => Math.min(bands - 1, floor(Math.acos(MathUtils.clamp(d.y, -1, 1)) / PI * bands)) * sectors +
-    floor(MathUtils.euclideanModulo(Math.atan2(d.x, d.z), tau) / tau * sectors) % sectors;
-  const q = v(0, 0, 0);
-  for (let k = 0; k < index.length; k += 3) {
-    const [a, b, c] = [index[k], index[k + 1], index[k + 2]].map(corner);
-    if ([a, b, c].some(p => p.y < -110 || abs(p.x) > 140 || abs(p.z) > 150)) continue;
-    const free = Math.max(loose(index[k]), loose(index[k + 1]), loose(index[k + 2]));
-    const n = Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 1.5);
-    for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
-      q.copy(a).multiplyScalar(i / n).addScaledVector(b, j / n).addScaledVector(c, (n - i - j) / n).divide(radii);
-      const reach = q.length(), at = cell(q.divideScalar(reach));
-      table[at] = Math.max(table[at], reach);
-      slack[at] = Math.max(slack[at], free);
-    }
-  }
+  const cell = (x, y, z) => Math.min(bands - 1, floor(Math.acos(MathUtils.clamp(y, -1, 1)) / PI * bands)) * sectors +
+    floor((Math.atan2(x, z) + tau) % tau / tau * sectors) % sectors;
+  sampleSkin(figure, body, fit, { spacing: figure.detail.hair === 'solid' ? 2.4 : 1.5, below: 110, aside: 140, away: 150 }, (x, y, z, free) => {
+    const reach = Math.sqrt(x * x + y * y + z * z), at = cell(x / reach, y / reach, z / reach);
+    if (reach > table[at]) table[at] = reach;
+    if (free > slack[at]) slack[at] = free;
+  });
   // The highest of the neighbouring cells, so that a point between samples
   // never dips under the skin, and the most that skin there moves on its own.
   function sample(d) {
@@ -140,6 +174,8 @@ export function skinReach(fit) {
 export const guideSamples = 9;
 export function surface(cards) {
   const positions = [], triangles = [], colors = [], bind = [], guides = [], keys = new Map();
+  // The neighbours of each vertex towards the root and the tip.
+  const grain = [];
   let previous, current = -1, along = 0;
   function row(count, point, first = false, shade = () => .77) {
     const start = positions.length / 3;
@@ -148,9 +184,12 @@ export function surface(cards) {
       point(angle).toArray(positions, positions.length);
       colors.push(value, value, value);
       bind.push(current, along);
+      grain.push(start + i, start + i);
     }
     if (!first) {
       const n = start - previous;
+      for (let i = 0; i < count; i++) grain[2 * (start + i)] = previous + Math.round(i * n / count) % n;
+      for (let i = 0; i < n; i++) grain[2 * (previous + i) + 1] = start + Math.round(i * count / n) % count;
       for (let i = 0; i < Math.max(n, count); i++) {
         const a = previous + i % n, b = previous + (i + 1) % n;
         const c = start + i % count, d = start + (i + 1) % count;
@@ -178,7 +217,7 @@ export function surface(cards) {
     current = index;
     along = t;
   }
-  return { row, positions, triangles, colors, cards, bind, guides, guide, follow };
+  return { row, positions, triangles, colors, cards, bind, grain, guides, guide, follow };
 }
 
 
@@ -191,39 +230,47 @@ export function backWeight(x, y, z) {
   return smoothstep(-y, 38 - backShare * 38, 169 - backShare * 18);
 }
 
+// The joints that carry hair where it lies on the body. A weight rule returns
+// the share of the first, or a share for each. The head keeps the rest.
+export const carriers = ['spine_03', 'neck_01'];
+
 // Millimetres in the head frame become metres in the head socket, or, with a
-// weight rule, a skin shared between the head and the upper spine. Headwear
-// in the recipe presses the hair under it against the scalp first.
-export function geometry({ positions, triangles, colors, uv, bind }, figure, fit, weight, cover) {
-  const g = new BufferGeometry().setIndex(triangles);
-  const indices = [], weights = [];
-  const head = figure.skeleton.bones.indexOf(figure.bones.head);
-  const back = figure.skeleton.bones.indexOf(figure.bones.spine_03);
-  for (let i = 0; i < positions.length; i += 3) {
-    const p = v().fromArray(positions, i);
-    if (cover) compress(p, fit, cover);
+// weight rule, a skin shared between the head and the carriers. `normals` and
+// `strand` come from the shading of the whole groom.
+export function geometry({ positions, triangles, colors, uv, bind, normals = new Float32Array(positions.length), strand = new Float32Array(positions.length / 3 * 4) }, figure, fit, weight) {
+  const g = new BufferGeometry().setIndex(triangles), n = positions.length / 3, at = new Float32Array(3 * n);
+  const indices = weight && new Uint16Array(4 * n), weights = weight && new Float32Array(4 * n);
+  const head = figure.skeleton.bones.indexOf(figure.bones.head), { x: ox, y: oy, z: oz } = weight ? fit.origin : { x: 0, y: 0, z: 0 };
+  const bones = carriers.map(name => figure.skeleton.bones.indexOf(figure.bones[name])), back = bones[0];
+  for (let i = 0; i < n; i++) {
+    const x = positions[3 * i], y = positions[3 * i + 1], z = positions[3 * i + 2];
     if (weight) {
-      const w = weight(p.x, p.y, p.z);
-      indices.push(head, back, 0, 0);
-      weights.push(1 - w, w, 0, 0);
+      const w = weight(x, y, z), own = typeof w === 'number', spine = own ? w : w[0], neck = own ? 0 : w[1];
+      indices[4 * i] = head;
+      indices[4 * i + 1] = back;
+      indices[4 * i + 2] = neck ? bones[1] : 0;
+      weights[4 * i] = 1 - spine - neck;
+      weights[4 * i + 1] = spine;
+      weights[4 * i + 2] = neck;
     }
-    p.multiplyScalar(.001);
-    if (weight) p.add(fit.origin);
-    p.toArray(positions, i);
+    at[3 * i] = .001 * x + ox;
+    at[3 * i + 1] = .001 * y + oy;
+    at[3 * i + 2] = .001 * z + oz;
   }
-  g.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  g.setAttribute('position', new BufferAttribute(at, 3));
+  g.setAttribute('normal', new BufferAttribute(normals, 3));
+  g.setAttribute('strand', new BufferAttribute(strand, 4));
   g.setAttribute('color', new Float32BufferAttribute(colors, 3));
   if (weight) {
-    g.setAttribute('skinIndex', new Uint16BufferAttribute(indices, 4));
-    g.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4));
+    g.setAttribute('skinIndex', new BufferAttribute(indices, 4));
+    g.setAttribute('skinWeight', new BufferAttribute(weights, 4));
   }
   if (uv) g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   // Not a vertex attribute. A motion solver reads which guide each vertex of
   // the free lengths follows, and how far along it.
   if (weight && bind) {
-    g.userData.guide = { index: Int16Array.from(bind.filter((_, i) => i % 2 === 0)), along: Float32Array.from(bind.filter((_, i) => i % 2)) };
+    g.userData.guide = { index: Int16Array.from({ length: n }, (_, i) => bind[2 * i]), along: Float32Array.from({ length: n }, (_, i) => bind[2 * i + 1]) };
   }
-  g.computeVertexNormals();
   return g;
 }
 
@@ -231,8 +278,8 @@ export function geometry({ positions, triangles, colors, uv, bind }, figure, fit
 export const outline = [
   [0, .45], [.44, .51], [.68, .47], [.88, .30], [1.01, .21],
   [1.10, -.21], [1.16, -.22], [1.25, .02], [1.47, .05],
-  [1.66, .05], [1.87, -.04], [2, -.24], [2.13, -.48],
-  [2.37, -.60], [2.71, -.54], [PI, -.44],
+  [1.66, .04], [1.86, -.1], [1.97, -.38], [2.1, -.58],
+  [2.37, -.65], [2.71, -.59], [PI, -.49],
 ];
 export function elevation(angle) {
   const a = Math.min(angle, tau - angle);
@@ -244,24 +291,29 @@ export function elevation(angle) {
 
 // Average neighbouring samples around the corners of the sideburns.
 // Adjacent cards can then fan out over the ear without folding back.
-export function hairlineHeight(angle) {
-  const at = delta => elevation(MathUtils.euclideanModulo(angle + delta, tau));
+const heights = Float64Array.from({ length: 4097 }, (_, k) => {
+  const at = delta => elevation(MathUtils.euclideanModulo(tau * k / 4096 + delta, tau));
   return .4 * at(0) + .2 * (at(-.05) + at(.05)) + .1 * (at(-.10) + at(.10));
+});
+export function hairlineHeight(angle) {
+  const at = MathUtils.euclideanModulo(angle, tau) / tau * 4096, k = Math.min(4095, floor(at));
+  return lerp(heights[k], heights[k + 1], at - k);
 }
 
 // The close layer over the scalp, from the crown to the hairline, and the
 // comb of fine cards that breaks up its edge. `axis` is the height of the
 // point the flow lines converge on, `crest` lifts a swept front, `parted`
-// combs down from a parting and `tied` combs towards the axis.
-export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = false, tied = false, radial = true, edge: transition = {}, undercoat = false } = {}, low) {
+// combs down from a parting and `tied` combs towards the axis. Without
+// `sideburns` the layer ends level at the temples.
+export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = false, tied = false, radial = true, edge: transition = {}, undercoat = false, sideburns = true } = {}, low) {
   const { centre, offset } = fit;
   const short = crest;
   const depth = Math.sqrt(1 - axis * axis);
-  const count = low ? 80 : cards ? 96 : 192, rows = low ? 20 : cards ? 25 : 54;
+  const count = low ? 80 : cards && !cards.studio ? 80 : 96, rows = low ? 20 : cards ? cards.studio ? 25 : 20 : 27;
   // Flow lines converge on the tie. Vary their spacing and phase along a
   // lock so that the surface doesn't read as concentric lathe rings.
   function point(angle, t, edge = 1) {
-    const end = cards ? hairlineHeight(angle) : elevation(angle) + .012 * sin(13 * angle) + .008 * sin(25 * angle);
+    const end = cards ? sideburns ? hairlineHeight(angle) : Math.max(hairlineHeight(angle), .06 - smoothstep(Math.min(angle, tau - angle), 1.4, 1.8)) : elevation(angle) + .012 * sin(13 * angle) + .008 * sin(25 * angle);
     const base = 1.48 - .47 * cos(angle);
     const arc = t * base + smoothstep(t, .57, 1) * (Math.acos(end) - base);
     const d = v(sin(arc) * sin(angle), cos(arc), sin(arc) * cos(angle));
@@ -269,7 +321,7 @@ export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = f
     const a = Math.atan2(x, y) + .11 * d.z + .025 * sin(5 * d.y + 2 * d.x);
     const wave = 27 * a + .8 * sin(7 * a) + .33 * sin(11 * a - d.z);
     const ridges = smoothstep(x * x + y * y, .02, .30) * (1 - .7 * smoothstep(abs(d.x), .76, .93)) *
-      (.98 * cos(wave) + .58 * cos(15 * a + 1.5 * d.x) - (low ? 0 : .39 * cos(2 * wave)));
+      (.98 * cos(wave) + .58 * cos(15 * a + 1.5 * d.x) - (low || !cards ? 0 : .39 * cos(2 * wave)));
     const lift = short ? 12 * smoothstep(d.y, .35, .9) * smoothstep(d.z, -.5, .4) : 0;
     const volume = 6 + 4 * d.y + lift + (cards ? .34 : 1) * ridges;
     const nape = smoothstep(-d.z, .63, .85) * smoothstep(-d.y, .16, .40);
@@ -282,10 +334,13 @@ export function cap({ row, cards }, fit, { axis = .62, crest = false, parted = f
   // forehead where the first few rows of the comb are still translucent.
   // The comb that follows a loose part is flatter than the radial
   // undercoat. Keep its backing below even the shortest root hairs.
-  const edge = cards ? (undercoat && !tied ? .955 : .86) : 1, loft = cards ? (radial && !undercoat ? .19 : .025) : 1;
+  const edge = cards ? (undercoat && !tied ? .9 : .74) : 1, loft = cards ? (radial && !undercoat ? .19 : .025) : 1;
+  // Behind the temples it reaches nearly to the hairline, under the seams of
+  // the falls.
+  const reach = angle => cards && parted && !undercoat ? lerp(edge, .93, smoothstep(Math.min(angle, tau - angle), 1.15, 1.75)) : edge;
   row(1, () => point(0, 0, loft), true);
-  for (let k = 1; k <= rows; k++) row(count, angle => point(tau - angle, edge * k / rows, loft));
-  row(count, angle => point(tau - angle, edge, 0));
+  for (let k = 1; k <= rows; k++) row(count, angle => point(tau - angle, reach(angle) * k / rows, loft));
+  row(count, angle => point(tau - angle, reach(angle), 0));
   if (!cards) return;
   // Continue the comb from the nape into the tie. Avoid laying a vertical
   // strip across the locks sweeping back from the temples.
@@ -392,7 +447,7 @@ export function fringe(hair, fit, low, {
   const down = v(0, -1, 0), back = v(0, 0, -1);
   for (const [band, [from, to]] of Object.entries(bands)) {
     // Coils cover more skin each, so fewer of them make the edge.
-    const span = to - from, count = Math.round(span * (studio ? 150 : 96) * (band === 'sideburn' ? 1.6 : band === 'brow' ? 1.25 : 1) * (coiled ? .55 : 1));
+    const span = to - from, count = Math.round(span * (studio ? 150 : 96) * (band === 'sideburn' ? 1.6 : 1) * (coiled ? .55 : tied ? 1.7 : 1));
     for (let i = 0; i < count; i++) {
       const side = i % 2 ? 1 : -1, a = side * (from + span * (i + random()) / count);
       // Most roots sit just inside the hairline and thin out across it.
@@ -417,19 +472,19 @@ export function fringe(hair, fit, low, {
       const sideways = v(side * cos(a), 0, -side * sin(a));
       // Above the ear the hair runs back along the edge of the cut-out.
       let heading = along(root, band === 'ear' ? sideways.clone().addScaledVector(down, .15) : down.clone().addScaledVector(sideways, sweep));
-      const escape = tied && band !== 'ear' && random() < (band === 'sideburn' ? .05 : .16);
+      const escape = tied && band !== 'ear' && random() < (band === 'sideburn' ? .03 : .07);
       if (tied && !escape) heading = along(root, v(0, 1, 0).addScaledVector(back, .8)).lerp(heading, .1).normalize();
       // The brow carries the longest and broadest; elsewhere they stay short
       // of the ear and the jaw.
       const brow = band === 'brow';
       const base = clip ? Math.min(clip.length(root, inside, band) * .85, 3 + 7 * random() ** 1.4) :
-        coiled ? 2.5 + 3 * random() : tied && !escape ? 6 + 9 * random() : brow ? 4 + 8 * random() ** 1.3 : 3 + 7 * random() ** 1.4;
-      const length = base * (band === 'sideburn' ? .7 : band === 'ear' ? .6 : 1) * (escape ? 1.9 : 1) * (1 - .45 * outer);
-      const half = clip ? .42 + .36 * random() : coiled ? .9 : brow ? .7 + .4 * random() : .55 + .35 * random();
+        coiled ? 2.5 + 3 * random() : tied ? 4 + 8 * random() ** 1.4 : brow ? 7 + 13 * random() ** 1.3 : 3 + 7 * random() ** 1.4;
+      const length = base * (band === 'sideburn' ? .7 : band === 'ear' ? .6 : 1) * (escape ? 1.5 : 1) * (1 - .45 * outer);
+      const half = clip ? .8 + .5 * random() : coiled ? 1.1 : brow ? 1.2 + .7 * random() : 1 + .5 * random();
       strand(root, heading, {
         length, half: half * (1 - .3 * outer), lift: coiled ? 1.1 : .55 + .5 * random(),
         rise: escape ? 1.4 + 1.6 * random() : coiled ? 1 : .35 * random(), bend: (random() - .5) * (escape ? 1.6 : .7),
-        lane: clip || outer > .5 || escape || random() < .6 ? 3 : 2, curl: coiled ? .35 + .35 * random() : 0, steps: coiled ? 6 : undefined,
+        lane: 3, curl: coiled ? .35 + .35 * random() : 0, steps: coiled || escape ? 6 : undefined,
       });
     }
   }
@@ -451,10 +506,15 @@ export function fringe(hair, fit, low, {
 
 // Sweep a fluted elliptical section along a centreline. The radial vector
 // points away from the head, keeping a broad ribbon flat against the scalp.
-export function lock(hair, low, path, steps, radial, size, sides = 18, feather = 0, key) {
+// The body of a lock that starts among others is `sink` millimetres deeper at
+// its root, so that its blunt end does not show between them.
+export function lock(hair, low, path, steps, radial, size, sides = 18, feather = 0, key, sink = 0) {
   const { row, cards } = hair, guide = hair.guide(key, path);
-  const count = cards ? (low ? 5 : 7) : low ? 8 : sides;
+  const plain = !low && !cards?.studio, count = cards ? (low ? 5 : plain ? 6 : 7) : low ? 8 : Math.min(sides, 10);
   const n = low ? Math.ceil(steps / 2) : steps, frames = [];
+  // Under cards the body stops short, so that the lock ends in strands.
+  const last = cards ? Math.round(.82 * n) : n;
+  const shown = plain && new Set(bends(Array.from({ length: last + 1 }, (_, i) => path(i / n))));
   // Subtle differences between neighbouring locks and darker fine grooves.
   const tone = .96 + .09 * cos(.37 * path(.4).x);
   let previous;
@@ -468,14 +528,15 @@ export function lock(hair, low, path, steps, radial, size, sides = 18, feather =
     if (cards) {
       // Carry the translucent ends beyond their backing, so a lock
       // separates into strands at the bottom instead of a solid spike.
-      const centre = feather ? p.clone().addScaledVector(tangent, feather * smoothstep(t, .76, 1)) : p;
+      const centre = feather || sink ? p.clone().addScaledVector(tangent, feather * smoothstep(t, .76, 1)) : p;
       frames.push({ p: centre, side, out, width, thickness, t });
-      if (i % 2 && i !== n) continue;
+      if (i > last || (shown ? !shown.has(i) : i % 2 && i !== last)) continue;
     }
     hair.follow(guide, t);
-    row(i === 0 || i === n ? 1 : count, angle => {
-      if (i === 0 || i === n) return p;
-      const relief = cards ? .73 * (1 - smoothstep(t, .81, 1)) : low ? 1 : 1 + .064 * cos(11 * sin(angle) + t * 1.6);
+    if (sink) p.addScaledVector(out, -sink * (1 - smoothstep(t, 0, .2)));
+    row(i === 0 || i === last ? 1 : count, angle => {
+      if (i === 0 || i === last) return p;
+      const relief = cards ? .73 * (1 - .6 * smoothstep(t, .5, .82)) : 1;
       return p.clone().addScaledVector(side, width * sin(angle) * (cards ? relief : 1)).addScaledVector(out, thickness * cos(angle) * relief);
     }, i === 0, angle => tone + .13 * cos(11 * sin(angle) + t * 1.6) - .21 * (1 - smoothstep(t, 0, .23)));
   }
@@ -561,30 +622,6 @@ export function temple(cards, fit, path, guide, side, width, seed) {
   (cards.temples ??= []).push([start, cards.positions.length / 3]);
 }
 
-// Separate ribbons comb the loose edges into the knot or tie.
-export function gather(hair, { centre, offset }, low, axis) {
-  const tie = v(0, axis, -Math.sqrt(1 - axis * axis));
-  const reach = hair.cards ? 14 : 10;
-  for (let i = -reach; i <= reach; i++) {
-    const angle = i * .225;
-    const h = hair.cards ? hairlineHeight(angle) + .045 : Math.max(.12, elevation(abs(angle)) + .025);
-    const root = v(sin(angle) * Math.sqrt(1 - h * h), h, cos(angle) * Math.sqrt(1 - h * h));
-    const curve = [];
-    for (let j = 0; j <= 10; j++) {
-      const t = j / 10;
-      const d = root.clone().lerp(tie, t);
-      d.y += (.38 - .012 * abs(i)) * sin(PI * t) * (hair.cards ? smoothstep(cos(angle), -.55, .28) : 1);
-      d.x += (.12 * sin(angle) + .04 * cos(angle)) * sin(PI * t);
-      d.normalize();
-      const clearance = hair.cards ? 5.3 + smoothstep(-d.y, .03, .42) * 4 : 4.3;
-      curve.push(offset(d, clearance + smoothstep(t, 0, .22) * (1.7 + 4 * d.y) + (4 + 1.5 * sin(i * 3.6)) * sin(PI * t)));
-    }
-    const path = new CatmullRomCurve3(curve);
-    lock(hair, low, t => path.getPoint(t), 28, p => p.clone().sub(centre),
-      t => [1 + (4 + 6 * smoothstep(t, 0, .15)) * (1 - t ** 3), 1.5 + 3.5 * sin(PI * t)], 12);
-  }
-}
-
 // Only these meshes belong to a single figure and may be reshaped by
 // fitted accessories. Custom hairstyles can share geometry across figures.
 const generated = new WeakMap();
@@ -608,9 +645,12 @@ function mirror(part) {
 // Build everything that hangs or lifts free with lock() into `lengths`, so
 // that it has guide chains for motion. `structure` tells a motion solver how
 // the free hair behaves: straight, wavy, curly, coily, tail or braid.
+// `follicles` returns the share of the scalp that roots and stubble cover in a
+// direction, which draws the hairline, the partings and a fade on the skin.
 export function defineStyle(id, build, {
   families = ['female', 'male'], tint = '#4d3025', roughness = .86,
   weight = backWeight, cards = strandCards, strands = strandMaterial, structure = 'straight',
+  follicles = () => hairlineCover(hairlineHeight),
 } = {}) {
   return {
     families,
@@ -618,42 +658,84 @@ export function defineStyle(id, build, {
       const fit = scalp(figure), meshes = [];
       const color = options.color ?? tint, studio = figure.atLeast('hair', 'dense');
       const detailed = figure.atLeast('hair', 'cards');
-      const material = own(new MeshStandardMaterial({ name: 'Hair_' + id, color, vertexColors: true, roughness }));
-      const fibres = detailed && strands(id, color, studio, own, figure.meta.appearance?.hairSample);
+      const light = lightness(new Color(color));
+      const material = bodyMaterial(id, color, own, roughness, detailed);
+      const fibres = detailed && strands(id, color, studio, own);
       const cover = coverFor(figure.recipe);
+      const groom = { structure, centre: fit.centre.clone().multiplyScalar(.001).add(fit.origin), radii: fit.radii.clone().multiplyScalar(.001) };
       for (const lod of [0, 1]) {
         const low = lod === 1;
         const create = () => surface(detailed ? cards(studio, low) : null);
         const crown = create(), lengths = create();
         build({ id, crown, lengths, fit, low, detailed, studio, options, figure });
-        // Guide chains in the space of the skinned lengths, in metres.
+        const parts = [crown, crown.cards, lengths, lengths.cards].filter(part => part?.triangles.length);
+        const spare = detailed && !studio && !low ? parts.filter(part => part.uv) : [];
+        for (const part of spare) simplify(part);
         if (options.mirror) for (const part of [crown, lengths]) mirror(part);
+        // Headwear in the recipe presses the hair under it to the scalp first.
+        // Where all of it lies flat, the backing keeps below the strands.
+        const p = v(), pressed = cover && parts.map(({ positions, uv }) => {
+          const slack = (low ? 1.2 : 0) - (detailed && !uv && !cover.rim ? 2.2 : 0), moved = new Float32Array(positions.length / 3), from = v();
+          for (let i = 0; i < moved.length; i++) {
+            moved[i] = from.copy(compress(p.fromArray(positions, 3 * i), fit, cover, slack)).distanceTo(p.fromArray(positions, 3 * i));
+            from.toArray(positions, 3 * i);
+          }
+          return moved;
+        });
+        depthShade(parts, fit, detailed ? light : 0);
+        // Flattened hair has all its layers at the surface, in the light. They
+        // lie within a millimetre and cut through each other, so they take the
+        // tone and the slope of the surface, or the cuts show as patches.
+        pressed?.forEach((moved, k) => {
+          const { strand, colors, normals, positions, uv } = parts[k], out = v(), n = v();
+          let tone = 0;
+          for (const value of colors) tone += value / colors.length;
+          moved.forEach((d, i) => {
+            const flat = smoothstep(d, 1, 7), at = 3 * i;
+            if (!flat) return;
+            strand[4 * i + 3] = Math.max(strand[4 * i + 3], .6 * flat);
+            if (!uv) return;
+            const own = (colors[at] + colors[at + 1] + colors[at + 2]) / 3, even = lerp(1, tone / Math.max(own, .05), .75 * flat);
+            for (let j = at; j < at + 3; j++) colors[j] *= even;
+            out.fromArray(positions, at).sub(fit.centre).divide(fit.radii).divide(fit.radii).normalize();
+            n.fromArray(normals, at).lerp(out, .8 * flat).normalize().toArray(normals, at);
+          });
+        });
+        for (const part of spare) unbury(part);
+        // Guide chains in the space of the skinned lengths, in metres.
         const guides = lengths.guides.map(({ points, count }) => points.map(p => {
           p.divideScalar(count);
           if (cover) compress(p, fit, cover);
           return p.multiplyScalar(.001).add(fit.origin).toArray();
         }));
         function mount(part, skin, mat = material) {
-          const g = own(geometry(part, figure, fit, skin && weight, cover));
+          const g = own(geometry(part, figure, fit, skin && weight));
           const mesh = skin ? new SkinnedMesh(g, mat) : new Mesh(g, mat);
           mesh.name = 'LOD' + lod + '_hair_' + id + (skin ? '_lengths' : '') + (part.uv ? '_cards' : '');
           mesh.castShadow = mesh.receiveShadow = true;
           mesh.frustumCulled = false;
           mesh.userData.contact = false;
+          // The scalp under it, in metres in the bind pose, and how it moves.
+          mesh.userData.groom = groom;
           if (skin) mesh.userData.hair = { style: id, structure, guides };
           meshes.push(mesh);
           addMesh(mesh, skin ? { lod } : { socket: 'head', lod });
           // Vertex ranges of the fine transition hairs and the line of a
           // parting, in the space of the mesh, for tools that inspect them.
+          if (part.uv) mesh.userData.film = { strands: human => meshStrands(mesh, { human }) };
           if (part.temples) mesh.userData.temples = part.temples;
           if (part.fine) mesh.userData.fine = { ...part.fine };
           if (part.parting) mesh.userData.parting = part.parting.map(p => p.clone().multiplyScalar(.001).toArray());
-          if (part.cards) mount(part.cards, skin, fibres);
+          if (part.cards?.triangles.length) mount(part.cards, skin, fibres);
         }
         mount(crown, false);
         if (lengths.triangles.length) mount(lengths, true);
       }
       generated.set(figure, meshes);
+      if (!detailed) return;
+      const drawn = follicles({ fit, figure, options }), other = new Vector3();
+      const seen = options.mirror ? Object.assign(d => drawn(other.set(-d.x, d.y, d.z)), drawn) : drawn;
+      return follicleLayer({ figure, own }, fit, { color, cover: seen });
     },
   };
 }

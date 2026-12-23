@@ -109,8 +109,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     body.data.materials.append(surface)
     appearance = skin.apply(source, body, surface, assets, quality, ctx.lips)
     if quality != 'low':
-        appearance['assetIds'].extend(['bluegreen', *features.asset_ids(ctx), 'long01'])
-        appearance['hairSample'] = features.hair_sample(assets)
+        appearance['assetIds'].extend(['bluegreen', *features.asset_ids(ctx)])
     chart = ctx.lips.plane(len(ctx.rest))[source.body]
     lips.write(body, chart)
     body.data.uv_layers.active = body.data.uv_layers['UVMap']

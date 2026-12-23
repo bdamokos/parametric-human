@@ -30,7 +30,7 @@ export function onFingertip(mesh) {
 // Whether a vertex belongs to the hand or its wrist. The surface is drawn finer
 // there, so that knuckles and joints stay round as they bend.
 export function onHand(mesh) {
-  const { position, skinIndex, skinWeight } = mesh.geometry.attributes, { bones, boneInverses } = mesh.skeleton, own = new Set();
+  const { attributes: { position, skinIndex, skinWeight }, userData: { fullPosition = position } } = mesh.geometry, { bones, boneInverses } = mesh.skeleton, own = new Set();
   bones.forEach((bone, i) => {
     if (/^(hand|thumb|index|middle|ring|pinky)_/.test(bone.name)) own.add(i);
   });
@@ -43,7 +43,7 @@ export function onHand(mesh) {
     let share = 0;
     for (let k = 0; k < 4; k++) if (own.has(skinIndex.getComponent(i, k))) share += skinWeight.getComponent(i, k);
     if (share > .04) return true;
-    p.fromBufferAttribute(position, i);
+    p.fromBufferAttribute(fullPosition, i);
     return wrists.some(({ at, reach }) => p.distanceTo(at) < reach);
   };
 }

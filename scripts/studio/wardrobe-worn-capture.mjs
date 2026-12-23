@@ -50,7 +50,7 @@ function freeze(mesh) {
       positions.push(p.x, -p.z, p.y);
       if (m.vertexColors && color) {
         dye.fromBufferAttribute(color, i).multiply(m.color);
-        colors.push(dye.r, dye.g, dye.b, 1);
+        colors.push(dye.r, dye.g, dye.b, m.transparent && color.itemSize > 3 ? color.getW(i) : 1);
       }
       if (map) uv.push(coords.getX(i), coords.getY(i));
     }

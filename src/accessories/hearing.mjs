@@ -241,6 +241,8 @@ function fitHair({ figure, frame, side }, earFit, earpiece, coil, preference) {
     // The finer strands span shorter edges than the underlying cap.
     // Extend their lift past the cap's edge to keep the surface covered.
     const strands = cover === 'over' && !loose && mesh.geometry.attributes.uv;
+    // The coarse cards run straight for up to 30 mm.
+    const wide = strands && figure.lod[1].includes(mesh) ? 13 : 0;
     let moved = false;
     if (cover === 'over' && !loose) {
       // Draw the hairline and the backing below it over the lead.
@@ -269,7 +271,7 @@ function fitHair({ figure, frame, side }, earFit, earpiece, coil, preference) {
       for (const q of contacts) {
         const d = (p.y - q.y) ** 2 + (p.z - q.z) ** 2;
         distance = min(distance, d);
-        if (hangs) above = max(above, q.x + (strands ? 10.5 : 8) - (coil && !loose && cover !== 'over' ? .018 : .010) * d);
+        if (hangs) above = max(above, q.x + (strands ? 10.5 : 8) - (wide ? .004 : coil && !loose && cover !== 'over' ? .018 : .010) * d);
       }
       if (distance > 56 ** 2) continue;
       // Tuck the lock against the head beside the case. During a quick
@@ -285,7 +287,7 @@ function fitHair({ figure, frame, side }, earFit, earpiece, coil, preference) {
         const x = skin(p.y, p.z);
         target[i] = min(0, x + room - p.x);
       }
-      blend[i] = strands ? 1 - smoothstep(Math.sqrt(distance), 16, 29)
+      blend[i] = strands ? 1 - smoothstep(Math.sqrt(distance), 16 + wide, 29 + wide)
         : 1 - smoothstep(Math.sqrt(distance), hangs ? 7 : 12, hangs ? 19 : 28);
     }
     // A single card may span the entire transmitter. If it crosses the
