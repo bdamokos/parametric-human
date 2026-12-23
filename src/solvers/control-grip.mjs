@@ -316,8 +316,8 @@ export function gripBar(skin, { radius }, lever, scale = 1) {
   const solids = around(0), open = anglesOf(model, BAR.open), shut = anglesOf(model, BAR.shut, open), palmar = skin.members.at(-1);
   const [yaw, dip, roll] = [BAR.yaw, BAR.dip, BAR.roll].map(a => a * degree), forward = mirrored([-Math.sin(yaw) * Math.cos(dip), -Math.sin(dip), Math.cos(yaw) * Math.cos(dip)], k), out = mirrored([Math.sin(roll), Math.cos(roll), 0], k);
   const touch = { patch: 'thumb.pad' }, thumbed = lever && { ...touch, solid: solids[1], at: pad.clone().add(new Vector3(0, .5, -.85).multiplyScalar(thumb)), slide: .003 };
-  // The whole hand settles by a few millimetres.
-  const settle = ({ position, turn, values }) => closeHand(skin, { position, turn, values, solids, scale, hold: { shift: .006, turn: .05 }, touches: [...lever ? [thumbed] : [], { patch: 'palm', solid: bar, weight: .01, face: 0 }, ...['middle', 'ring', 'pinky'].map(d => ({ patch: d + '.pad', solid: bar, weight: .005, face: 0 }))] });
+  // The whole hand settles by up to about a centimetre, so that the thumb keeps its lever.
+  const settle = ({ position, turn, values }) => closeHand(skin, { position, turn, values, solids, scale, hold: { shift: .012, turn: .05 }, touches: [...lever ? [thumbed] : [], { patch: 'palm', solid: bar, weight: .01, face: 0 }, ...['middle', 'ring', 'pinky'].map(d => ({ patch: d + '.pad', solid: bar, weight: .005, face: 0 }))] });
 
   // Come down until the palm meets the bar.
   const turn = handTurn(model, forward, out.clone().negate()), position = new Vector3(), at = new Vector3(), normal = new Vector3();
