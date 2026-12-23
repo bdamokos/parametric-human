@@ -236,14 +236,15 @@ def simulate(sheet, hold, ties, fabric, steps, options):
     return out.reshape(-1, 3).astype(np.float64)
 
 
-def hang(parts, body, solids=(), floor=None, steps=40, **options):
+def hang(parts, body, solids=(), floor=None, straps=None, steps=40, **options):
     """Move the clothes in `parts` to where they hang.
 
     Each part has a `garment` it belongs to, a `textile`, `position`, `normal`,
     `faces`, `cut`, the same vertices on the figure before any joint turned,
     and `limb`, how far each follows an arm or a leg. `body` is the skin under
     the clothes as (positions, faces) and `solids` more of the same, such as
-    shoes or a chair. Positions change in place."""
+    shoes or a chair. `straps` are points of what is worn on top, such as a bag
+    or a belt, and cloth stays put below them. Positions change in place."""
     scene, before = bpy.context.scene, set(bpy.data.objects)
     scene.frame_start, scene.frame_end = 1, steps+1
     beneath, worn = [body], [part['position'] for part in parts]
@@ -251,7 +252,7 @@ def hang(parts, body, solids=(), floor=None, steps=40, **options):
         solid(object_of('Solid', xyz, faces))
     if floor is not None:
         solid(object_of('Floor', np.array([(-4., -4, floor), (4, -4, floor), (4, 4, floor), (-4, 4, floor)]), np.array([(0, 1, 2), (0, 2, 3)])), .001)
-    garments = {name: garment([part for part in parts if part['garment'] == name], body, options) for name in dict.fromkeys(part['garment'] for part in parts)}
+    garments = {name: garment([part for part in parts if part['garment'] == name], body, straps, options) for name in dict.fromkeys(part['garment'] for part in parts)}
     garments = {name: made for name, made in garments.items() if made}
     order = outwards({name: made['sheet'] for name, made in garments.items()})
     waiting = list(order)
@@ -275,7 +276,7 @@ def hang(parts, body, solids=(), floor=None, steps=40, **options):
         bpy.data.objects.remove(obj)
 
 
-def garment(parts, body, options):
+def garment(parts, body, straps, options):
     """The sheets of one garment that hang by themselves, and a way to lay
     everything that is sewn to them along."""
     sizes = np.cumsum([0]+[len(part['position']) for part in parts])
@@ -309,6 +310,8 @@ def garment(parts, body, options):
         hold = np.maximum(hold, options.get('double', 1)*np.clip(1.4-distance(x[ids], x[ids][twice])/options.get('fade', .05), 0, 1))
     if fabrics.get(textile, {}).get('cut'):
         hold = np.maximum(hold, np.clip(1.3-1.6*limb[first][ids], 0, 1))
+    if straps is not None and len(straps):
+        hold = np.maximum(hold, np.clip(1.5-distance(x[ids], straps)/.016, 0, 1))
 
     def lay(hung):
         moved = follow(x, x[ids], hung, used)
