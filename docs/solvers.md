@@ -24,7 +24,8 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `planHandInHand(options)`, `evaluateHandInHand(plan, t)` and `claspHands` | [Two people walk hand in hand](children.md#hand-in-hand), whatever their heights. From `parametric-human/solvers/hand-holding` |
 | `planQueue(options)` and `evaluateQueue(plan, t)` | [People wait in line](children.md#waiting-in-line) and move up. From `parametric-human/solvers/queue` |
 | `planSitToStand(options)` and `evaluateSitToStandPose(skeleton, plan, t)` | [Stand up or sit down](#chair-transfers) with optional hand support. |
-| `scapulohumeralRhythm`, `rhythmFromDirection`, `clavicleDelta`, `scapulaDelta` | Shoulder rhythm from bone-pin measurements. Also available without imports as `parametric-human/solvers/scapulohumeral`. |
+| `shoulderGirdle(skeleton)` | Collarbone, blade and arm as [one mechanism](shoulder.md), for solvers that turn an arm themselves |
+| `shoulderRhythm`, `armPlane`, `clavicleDelta`, `scapulaDelta` | The shoulder rhythm behind it. Also available without imports as `parametric-human/solvers/scapulohumeral`. |
 
 Create a [helper driver](../CONTRACT.md#rig) once per figure and call it after the last solver that rotates a limb. It reads the skeleton’s inverse binds. On custom rigs without inverse binds, create it in the bind pose.
 
@@ -191,7 +192,7 @@ Compare `required` with `direct` (normal force alone) and `available` (including
 
 ## Sources and limits
 
-- **Shoulder rhythm.** Ludewig et al. 2009, J Bone Joint Surg Am 91:378 (12 adults, measured to 120°), checked against McClure et al. 2001, J Shoulder Elbow Surg 10:269. Values above 120° are extrapolated for animation.
+- **Shoulder rhythm.** Ludewig et al. 2009, J Bone Joint Surg Am 91:378 (12 adults, measured to 120°). [Shoulders](shoulder.md) lists what sets the values beyond.
 - **Walking.** Default walking speed scales with the square root of leg length. See the [footstep model](../src/solvers/footstep-plan.mjs).
 - **Whole-body reach** is quasi-static. It uses adult segment masses and does not model strength or fatigue.
 

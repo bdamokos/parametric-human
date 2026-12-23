@@ -30,7 +30,7 @@ const DENSITY = 1000;
 // solver's hip and thigh under 10 kPa.
 export const SEAT = { hip: .032, thigh: .022 };
 
-const GROUPS = [['head', /^head$/], ['neck', /^neck/], ['trunk', /^(pelvis|spine|clavicle)/], ['upperarm', /^upperarm/], ['forearm', /^lowerarm/],
+const GROUPS = [['head', /^head$/], ['neck', /^neck/], ['trunk', /^(pelvis|spine|clavicle|scapula)/], ['upperarm', /^upperarm/], ['forearm', /^lowerarm/],
   ['hand', /^(hand|index|middle|ring|pinky)/], ['thumb', /^thumb/], ['thigh', /^thigh/], ['shin', /^calf/], ['foot', /^(foot|ball)/]];
 
 // Which body part each vertex mostly belongs to, and on which side.
