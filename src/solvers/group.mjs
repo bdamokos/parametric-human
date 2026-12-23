@@ -242,7 +242,7 @@ export function planGroup(plan) {
     const { at, m, joins, passer, tries = 0 } = events.shift();
     shuffle(at - 3);
     // Whoever is about to move for this has no other step to finish first.
-    for (const o of members) o.next = max(o.next, at + 9 + 6 * random());
+    for (const o of members) o.next = max(o.next, at + 7 + 8 * random());
     const list = members.filter(o => here.has(o.i) && !(joins && o === m));
     if (joins) join(list, m, at, tries);
     else if (m) goes(list, m, at, tries);
@@ -284,6 +284,8 @@ export function planGroup(plan) {
       else late.push({ person: m.i, at, why: 'join' });
     }
     Object.assign(m, place, { home: place, arrives: false });
+    // Whoever has just come soon finds a better footing.
+    if (there !== null) m.next = there + .8 + 3 * random();
     if (!tries) track.from = at;
     // Whoever waits behind the others belongs to them once in the ring.
     const waits = m.edge && place.x === m.edge.x && place.z === m.edge.z;
