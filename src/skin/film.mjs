@@ -132,7 +132,7 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
     project(first, share);
     if (share < 1) project(mid, 1 - share);
     const freckle = 1 - show.x * q[8], mole = 1 - show.y * q[9];
-    const melanin = (show.x ? step(freckle, freckle + .42, tile[0]) * look.x : 0) + (show.y ? step(mole, mole + .14, tile[1]) * look.y : 0) + (tile[2] - .5) * look.z;
+    const melanin = (show.x ? step(freckle, freckle + .42, tile[0]) * look.x : 0) + (show.y ? step(mole, mole + .4, tile[1]) * look.y : 0) + (tile[2] - .5) * look.z;
     const red = blood.x * q[6] + blood.y * q[7] - blood.z * (.55 + .45 * q[7]) + (tile[3] - .5) * look.w;
     for (let c = 0, k = from(at); c < 3; c++) data[4 * at + c] = encode(linear[source.data[k + c]] * exp(-melanin * MELANIN[c] - red * BLOOD[c]) * own[c] * (whole ? q[10 + c] : 1));
   });

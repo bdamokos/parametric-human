@@ -118,7 +118,7 @@ const pigment = `
   blood -= clamp(0.22 * vSkinCrease.z, -0.04, 0.07) * skinBlood.w;
   SkinSides sides = skinSides(${f(MARKS)}, skinSeed);
   vec4 marks = skinTile(skinMarks, sides);
-  vec2 edge = 1.0 - skinShow * vec2(vSkinFlow.w, vSkinMark.x), seen = smoothstep(edge, edge + vec2(0.42, 0.14), marks.xy) * step(0.001, skinShow);
+  vec2 edge = 1.0 - skinShow * vec2(vSkinFlow.w, vSkinMark.x), seen = smoothstep(edge, edge + vec2(0.42, 0.4), marks.xy) * step(0.001, skinShow);
   float melanin = seen.x * skinLook.x + seen.y * skinLook.y + (marks.z - 0.5) * skinLook.z;
   blood += (marks.w - 0.5) * skinLook.w;
   skinPatch = marks.z + marks.w - 1.0;
@@ -175,7 +175,7 @@ const relief = `
       skinPit = min(1.0, dot(pit, amount * vec2(1.0, 0.45)));
     }
     // Relief too small for a pixel spreads the highlight instead.
-    float spread = lost * dot(amount * amount, vec2(0.0062, 0.0202));
+    float spread = lost * dot(amount * amount, vec2(0.0041, 0.0260));
     roughnessFactor = sqrt(clamp(roughnessFactor * roughnessFactor + 1.2 * spread, 0.0, 1.0));
   #endif
   normal = skinTurn(-vViewPosition, normal, rise, faceDirection);
