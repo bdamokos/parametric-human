@@ -225,10 +225,14 @@ function strandSet(mesh, set, surface, index) {
 /**
  * Describe an assembled, posed figure, or any other three.js object.
  * `film: false` leaves out what `userData.film` adds and gives the plain
- * WebGL figure. `strands: false` skips only the curves. `include(mesh)`
- * selects meshes and `each(part, mesh)` sees every part next to its source.
+ * WebGL figure, with `userData.plain()` in place of what a shader paints.
+ * `strands: false` skips only the curves. `whole: true` puts the colour of a
+ * mesh into its map where the owner offers `userData.wholeColour`, a function
+ * of the width in pixels, for formats without vertex colours or shaders.
+ * `include(mesh)` selects meshes and `each(part, mesh)` sees every part next
+ * to its source.
  */
-export function describeFigure(human, { film: detailed = true, strands = detailed, include = () => true, each } = {}) {
+export function describeFigure(human, { film: detailed = true, strands = detailed, whole = false, include = () => true, each } = {}) {
   const root = human.root ?? human;
   root.updateWorldMatrix(true, false);
   root.updateMatrixWorld(true);
@@ -259,8 +263,8 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     return { ...texture(map, channels, scale), mid };
   }
 
-  function describeMaterial(m, extra) {
-    const id = known.get(m)?.find(entry => entry.extra === extra);
+  function describeMaterial(m, extra, picture) {
+    const id = known.get(m)?.find(entry => entry.extra === extra && entry.picture === picture);
     if (id) return id.index;
     const surface = {}, { finish, role = roles[m.name] ?? null, ...data } = m.userData;
     for (const [name, value, map, channels] of factors) surface[name] = m[map] ? texture(m[map], channels, value(m)) : value(m);
@@ -292,7 +296,8 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
       }
       for (const [name, value] of Object.entries(extra ?? {})) surface[name] = given(name, value);
     }
-    const material = { name: m.name || m.type, surface, vertex_color: Boolean(m.vertexColors), double_sided: m.side === DoubleSide,
+    if (picture) surface.base_color = given('base_color', picture);
+    const material = { name: m.name || m.type, surface, vertex_color: Boolean(m.vertexColors && !picture), double_sided: m.side === DoubleSide,
       alpha: { mode: m.transparent ? 'blend' : seeThrough ? 'mask' : 'opaque', cutoff: m.alphaTest ?? 0 } };
     if (role) material.role = role;
     if (finish) material.finish = finish;
@@ -305,7 +310,7 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     }
     const plain = Object.entries(data).filter(([, v]) => ['number', 'string', 'boolean'].includes(typeof v));
     if (plain.length) material.extras = Object.fromEntries(plain);
-    known.set(m, [...known.get(m) ?? [], { extra, index: materials.length }]);
+    known.set(m, [...known.get(m) ?? [], { extra, picture, index: materials.length }]);
     return materials.push(material) - 1;
   }
 
@@ -319,7 +324,7 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     return out;
   }
 
-  function describePart(mesh, material, triangles, film, name, first) {
+  function describePart(mesh, material, triangles, film, name, first, uv) {
     const { geometry: g, matrixWorld } = mesh, { attributes } = g;
     if (!triangles.length) return;
     const place = matrixWorld.clone(), flipped = (place.determinant() < 0) !== (material.side === BackSide);
@@ -330,7 +335,8 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     const { sourceIndex, sourceVertexCount } = g.userData, modelled = detailed && sourceIndex && sourceVertexCount;
     const index = Uint32Array.from(modelled ? shownFaces(sourceIndex, triangles) : triangles);
     if (flipped) for (let k = 0; k < index.length; k += 3) [index[k + 1], index[k + 2]] = [index[k + 2], index[k + 1]];
-    const part = { name, material: describeMaterial(material, film?.surface), index, position: surface.position, normal: surface.normal };
+    const picture = whole && mesh.userData.wholeColour?.(detailed ? 4096 : 2048);
+    const part = { name, material: describeMaterial(material, film?.surface, picture), index, position: surface.position, normal: surface.normal };
     if (material.side === BackSide) part.normal.forEach((v, i, a) => { a[i] = -v; });
     // Where a vertex sits on the unposed surface. Procedural detail that is
     // placed by it stays on the skin while the figure moves.
@@ -342,9 +348,10 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
       const values = floats(attribute);
       if (/^uv\d?$/.test(key)) part.uv[key === 'uv' ? 0 : key.slice(2)] = values;
       else if (key === 'color') {
-        if (material.vertexColors) part.color = { size: attribute.itemSize, data: values };
+        if (material.vertexColors && !picture) part.color = { size: attribute.itemSize, data: values };
       } else part.attributes[key] = { size: attribute.itemSize, data: values };
     }
+    if (uv) part.uv[0] = uv;
     // Clear parts that opt out of shadows let light through to what is behind
     // them. Anything solid shades the figure, whatever WebGL could afford.
     if (!mesh.castShadow && (material.transparent || material.transmission)) part.casts_shadow = false;
@@ -383,13 +390,18 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
   }
 
   function describeMesh(mesh) {
-    const { geometry: g, material, userData: { film } } = mesh, name = mesh.name || [material].flat()[0].name;
-    const all = g.index?.array ?? Uint32Array.from({ length: g.attributes.position.count }, (_, i) => i);
+    const { geometry: g, userData: { film, plain } } = mesh;
+    // What a shader paints can't be read from the material, so its owner gives
+    // a picture of it, or null for what only the shader can show.
+    const stand = plain ? plain() : {};
+    if (!stand) return;
+    const { material = mesh.material, uv } = stand, name = mesh.name || [material].flat()[0].name;
+    const all = stand.index ?? g.index?.array ?? Uint32Array.from({ length: g.attributes.position.count }, (_, i) => i);
     const { start, count } = g.drawRange, end = Math.min(all.length, start + count);
     const groups = Array.isArray(material) ? g.groups.map(group => [material[group.materialIndex], Math.max(start, group.start), Math.min(end, group.start + group.count)])
       : [[material, start, end]];
     for (const [k, [own, from, to]] of groups.entries()) {
-      if (own?.visible) describePart(mesh, own, all.subarray(from, to - (to - from) % 3), film, groups.length > 1 ? name + '/' + k : name, !k);
+      if (own?.visible) describePart(mesh, own, all.subarray(from, to - (to - from) % 3), film, groups.length > 1 ? name + '/' + k : name, !k, uv);
     }
   }
 

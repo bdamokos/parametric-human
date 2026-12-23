@@ -35,7 +35,7 @@ It takes the changed functions and constants, rarest first, and runs the cheapes
 
 `npm run test:all -- --record` updates `tests/timings.json`, which holds the seconds and memory of each file and its slow tests. It decides the split. The full run also lists files that have grown by more than 30 seconds and by half.
 
-`npm test` has the tests under half a second and, of the others, those that enter the most new functions for their time. `npm test -- --fresh --record` chooses them again. A new test belongs to `npm test` until timings say it is slow.
+`npm test` has the tests under half a second and, of the others, those that enter the most new functions for their time. It always has those that match `RULES` in `scripts/test.mjs`: tests that hold one rule for everything of a kind, such as `continuity` or the attach test of each catalogue. `npm test -- --fresh --record` chooses them again. A new test belongs to `npm test` until timings say it is slow.
 
 ## Writing a test
 
@@ -60,6 +60,8 @@ Every value and every declared pair appears; the other factors take turns. The l
 **Compare with a rule, not a snapshot.** Good rules hold for every item: the same second gives the same pose in any order, a small step in time moves nothing far, left mirrors right, a level of detail keeps the outline.
 
 **Give every movement the same check.** `smooth` from `tests/support/continuity.mjs` takes any function of time and finds seconds that depend on what was shown before, jumps of any size within a frame, and speeds no body reaches. `tests/continuity.test.mjs` has a line per solver and fails until a new one has its own.
+
+**Limit work by counting it.** Seconds depend on the machine, so `workOf` from `tests/support/work.mjs` counts the vector and triangle operations a call makes. The attach test of every hairstyle and accessory has a limit on them. A search that visits every triangle for every vertex exceeds it several times over. Where a budget has to be in milliseconds, `spent` from the same file reads the processor time of the test, which a busy machine hardly changes.
 
 **Put it on together.** Accessories that ignore one another go on one figure: seven necklaces, one assembly.
 

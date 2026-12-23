@@ -1,9 +1,6 @@
 // A small lighting rig for a figure facing +Z. Position and rotate the group
 // as one object. No renderer, environment texture or global scene is needed.
-import {
-  BufferAttribute, DirectionalLight, Group, HemisphereLight, MathUtils, ShaderChunk, Vector3,
-} from 'three';
-import { releaseShared, shareGeometry } from './geometry.mjs';
+import { DirectionalLight, Group, HemisphereLight, MathUtils, Vector3 } from 'three';
 import { posedWriter } from './garment.mjs';
 import { upload } from './shared/upload.mjs';
 
@@ -36,51 +33,6 @@ export function createStudioLights({ shadows = true } = {}) {
     for (const child of rig.children) child.shadow?.dispose();
   };
   return rig;
-}
-
-// A direct-light transmission approximation for WebGL. Use the same
-// shadowed incident light as the physical material. The standard chunks
-// still supply reflections, normal mapping and the diffuse light response.
-export function backlight(shader) {
-  shader.vertexShader = 'attribute float thinSkin; varying float vThinSkin;\n' +
-    shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvThinSkin = thinSkin;');
-  const end = 'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );';
-  const direct = ShaderChunk.lights_physical_pars_fragment.replace(end, end + `
-    float wrap = max(0.0, -dot(geometryNormal, directLight.direction));
-    float glow = max(0.0, -dot(geometryViewDir, directLight.direction));
-    reflectedLight.directDiffuse += vThinSkin * wrap * (0.25 + 0.75 * glow * glow)
-      * directLight.color * material.diffuseColor * vec3(0.15, 0.030, 0.015);
-  `);
-  shader.fragmentShader = 'varying float vThinSkin;\n' +
-    shader.fragmentShader.replace('#include <lights_physical_pars_fragment>', direct);
-}
-
-// Interpolate the thin areas with the skinned mesh rather than gating on
-// world position. Tint the fingertips and ears, retaining the chosen tone.
-export function tintSkin(mesh, meta) {
-  const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source);
-  const { position, skinIndex, skinWeight } = source.attributes;
-  const thin = new BufferAttribute(new Float32Array(position.count), 1);
-  const colors = new BufferAttribute(new Float32Array(3 * position.count), 3);
-  const fingers = mesh.skeleton.bones.map(b => /^(thumb|index|middle|ring|pinky)_/.test(b.name));
-  const ears = ['l', 'r'].map(side => new Vector3(...meta.landmarks['ear_' + side].position).add(new Vector3(0, .021, 0)));
-  const p = new Vector3();
-  for (let i = 0; i < position.count; i++) {
-    p.fromBufferAttribute(position, i);
-    let finger = 0;
-    for (let j = 0; j < skinWeight.itemSize; j++) if (fingers[skinIndex.getComponent(i, j)]) finger += skinWeight.getComponent(i, j);
-    const ear = 1 - MathUtils.smoothstep(p.distanceTo(ears[p.x > 0 ? 0 : 1]), .018, .044);
-    thin.setX(i, .04 + .94 * ear + .56 * finger);
-    colors.setXYZ(i, 1 + .07 * finger, 1 - .06 * finger - .03 * ear, 1 - .035 * finger);
-  }
-  geometry.setAttribute('thinSkin', thin);
-  geometry.setAttribute('color', colors);
-  mesh.material.vertexColors = true;
-  mesh.material.onBeforeCompile = backlight;
-  return () => {
-    mesh.geometry = source;
-    releaseShared(geometry, source);
-  };
 }
 
 // A posed midpoint need not land halfway between the posed endpoints when
