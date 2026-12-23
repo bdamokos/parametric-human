@@ -64,10 +64,12 @@ export function turnFigure({ neck_01: neck, head }, looks, look) {
 }
 
 // What turns a member's eyes to a point in the crowd's own space, as far as a
-// neck goes: `member.look = towards(member, point)`.
+// neck goes: `member.look = towards(member, point)`. Whoever goes by and on
+// behind the back is let go, and the head comes round to the front again.
 export function towards({ position, heading, person }, { x, y, z }) {
-  const [dx, dy, dz] = [x - position.x, y - position.y - .93 * person.height, z - position.z], turn = Math.atan2(dx, dz) - heading;
-  return within([Math.atan2(Math.sin(turn), Math.cos(turn)), -Math.atan2(dy, Math.hypot(dx, dz))]);
+  const [dx, dy, dz] = [x - position.x, y - position.y - .93 * person.height, z - position.z], turn = Math.atan2(dx, dz) - heading, side = Math.atan2(Math.sin(turn), Math.cos(turn));
+  const share = 1 - smooth((Math.abs(side) - 1.7) / 1.1);
+  return within([side, -Math.atan2(dy, Math.hypot(dx, dz))]).map(angle => share * angle);
 }
 
 // Where somebody on their own way looks at a moment: ahead and a little down,

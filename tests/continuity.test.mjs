@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { glance, towards } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
 import { createPhone } from 'parametric-human/props/phones';
 import {
@@ -116,6 +117,13 @@ test('breath, sway and tremor are continuous', () => {
   smooth('stance', t => sampleStance(t, { seed: 2, restlessness: 8 }), { to: 30, fastest: 5 });
   smooth('tremor', t => sampleHandTremor(t, { load: 2 }), { to: 5, fastest: .5 });
   smooth('noise', t => { const { value, velocity } = sampleMotorNoise(t, { seed: 1 }); return { value, velocity }; }, { to: 10 });
+});
+
+test('heads in a crowd turn continuously, also after somebody who goes by', () => {
+  for (const seed of [0, 1, 2]) smooth('glance ' + seed, t => ({ look: glance(seed, t) }), { to: 60, fastest: 4 });
+  // Past the shoulder and round the back, once on each side, at a walk.
+  const member = { position: new Vector3(0, 0, 0), heading: .4, person: { height: 1.7 } };
+  for (const radius of [1, -1]) smooth('towards', t => ({ look: towards(member, new Vector3(radius * Math.sin(1.4 * t), 1.6, Math.cos(1.4 * t))) }), { to: 5, fastest: 4 });
 });
 
 test('a dressed figure shows the same pose after any other, ready to draw', () => {
