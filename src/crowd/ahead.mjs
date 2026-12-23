@@ -53,6 +53,8 @@ export function sendAhead(roots, stage) {
   for (const root of roots) root.traverseVisible(object => {
     if (!plain(object) || !object.material) return;
     list.push({ object, mask: object.layers.mask, whole: trim(object) });
+    // The renderer sorts by it and would find it in the first picture.
+    if (object.isSkinnedMesh && !object.boundingSphere) object.computeBoundingSphere();
     for (const material of [object.material].flat()) for (const value of Object.values(material)) {
       if (value?.isTexture && value.version > 0 && !value.isRenderTargetTexture) textures.add(value);
     }

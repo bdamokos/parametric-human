@@ -20,7 +20,11 @@ export function createTapes(meshes) {
     }
     if (found.length) part.at = Uint32Array.from([...part.at, ...found]);
   }
-  const read = (part, from) => part.attributes.map((_, s) => Float32Array.from(part.at, o => from[s][o]));
+  const read = ({ at }, from) => from.map(array => {
+    const values = new Float32Array(at.length);
+    for (let k = 0; k < at.length; k++) values[k] = array[at[k]];
+    return values;
+  });
   // What was found later was at rest in the samples from before.
   function fill(values, part) {
     const have = values[0].length;
