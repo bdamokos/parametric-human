@@ -663,6 +663,8 @@ export function defineStyle(id, build, {
       const fibres = detailed && strands(id, color, studio, own);
       const cover = coverFor(figure.recipe);
       const groom = { structure, centre: fit.centre.clone().multiplyScalar(.001).add(fit.origin), radii: fit.radii.clone().multiplyScalar(.001) };
+      // A hat holds the hair above its rim.
+      if (cover?.rim) groom.cover = cover;
       for (const lod of [0, 1]) {
         const low = lod === 1;
         const create = () => surface(detailed ? cards(studio, low) : null);

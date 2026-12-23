@@ -279,6 +279,17 @@ function sagOf({ index, attributes: { position } }) {
   return edge.map(d => Math.min(.004, d / (8 * .04)));
 }
 
+// How firmly a hat holds the hair at a point of the bind pose, from 0 to 1. It
+// lets go below its rim.
+const holding = ({ centre, radii, cover }) => {
+  if (!cover) return null;
+  const d = new Vector3();
+  return p => {
+    d.copy(p).sub(centre).divide(radii).normalize();
+    return ramp(d.y - cover.rim(Math.atan2(d.x, d.z)), -4 * cover.blend, -cover.blend);
+  };
+};
+
 // Hair physics for an assembled figure. The hair on the head sways, and the
 // free lengths hang from guide chains, on both levels of detail, until
 // dispose() hands them back to the figure's skeleton. Call step(dt) after
@@ -292,9 +303,9 @@ export function createHairPhysics(figure, {
   if (structure && !Object.hasOwn(HAIR_STRUCTURES, structure)) throw RangeError('Unknown hair structure ' + structure);
   if (!(finite(particles) >= 8)) throw RangeError('Expected at least 8 particles');
   if (!all.length) return idle;
-  const { skeleton } = figure, surface = given ?? createHairSurface(figure), kind = structure ?? all[0].userData.groom.structure;
+  const { skeleton } = figure, held = holding(all[0].userData.groom), surface = given ?? createHairSurface(figure), kind = structure ?? all[0].userData.groom.structure;
   const chains = hanging.length ? hang(figure, hanging, surface, HAIR_STRUCTURES[kind] ?? HAIR_STRUCTURES.straight,
-    { gravity, stiffness, damping, bend, anchor, reach, particles, colliders, substep, maxSubsteps }) : null;
+    { gravity, stiffness, damping, bend, anchor, reach, particles, colliders, substep, maxSubsteps, held }) : null;
 
   // Each vertex gets its room off the surface and its share of the sway, which
   // grows with the height over the scalp and gives way to the chains.
@@ -318,9 +329,11 @@ export function createHairPhysics(figure, {
         r.fromBufferAttribute(hairCore, i).applyMatrix4(place);
         move[3 * i + 2] = Math.min(.004, surface.clearance(r.x, r.y, r.z));
       }
+      const hat = held?.(p) ?? 0;
+      if (hat > .5) move[3 * i] = -1;
       p.sub(centre);
       const length = p.length(), high = length - length / (Math.hypot(p.x / radii.x, p.y / radii.y, p.z / radii.z) || 1);
-      move[3 * i + 1] = clamp((high - .002) / .04, 0, 1) ** .8 * (1 - (freedom?.[i] ?? 0)) * (1 + .22 * Math.sin(61 * p.x + 3) * Math.sin(47 * p.z + 71 * p.y));
+      move[3 * i + 1] = clamp((high - .002) / .04, 0, 1) ** .8 * (1 - (freedom?.[i] ?? 0)) * (1 - hat) * (1 + .22 * Math.sin(61 * p.x + 3) * Math.sin(47 * p.z + 71 * p.y));
     }
     geometry.setAttribute('hairMove', new Float32BufferAttribute(move, 3));
     detach.push(motion.attach(mesh), () => geometry.deleteAttribute('hairMove'));
@@ -461,7 +474,7 @@ function pairing({ userData: { guide: { index, along } }, attributes: { position
 }
 
 // The chains of the free lengths and the skeleton that carries their cards.
-function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, bend, anchor, reach, particles, colliders, substep, maxSubsteps }) {
+function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, bend, anchor, reach, particles, colliders, substep, maxSubsteps, held: hat }) {
   // Both levels of detail move on the chains of the finer one.
   const sets = [...new Set(meshes.map(mesh => mesh.userData.hair.guides))], [primary] = sets;
   const count = Math.min(primary.length, Math.floor(particles / 6));
@@ -478,10 +491,10 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
   // leaves the head, or some way down from its root: hair that falls past the
   // ears lifts off them in a turn. Worn things are not the scalp.
   const scalp = colliders.filter(collider => collider.bone === 'head' && collider.name !== 'jaw' && !collider.kind);
-  const mobility = rests.map(points => {
+  const at = new Vector3(), mobility = rests.map(points => {
     let freedom = 0, run = 0;
     return points.map((point, j) => {
-      if (!j) return 0;
+      if (!j || hat?.(at.fromArray(point)) > .5) return 0;
       run += toSegment(point, points[j - 1], points[j - 1]);
       const clearance = Math.min(...scalp.map(({ a, b, radius }) => toSegment(point, a, b) - radius));
       return freedom = Math.max(freedom, scalp.length ? ramp(clearance, .012, .04) : 1, .8 * ramp(run, .1, .2));
@@ -490,7 +503,7 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
 
   // Rebind every vertex that follows a guide to the two nearest chain bones.
   // Note which joints the styled skin blends there, and how thick the lock is.
-  const { skeleton } = figure, frames = new Map();
+  const { skeleton } = figure, headIndex = skeleton.bones.indexOf(figure.bones.head), frames = new Map();
   const frame = index => {
     if (!frames.has(index)) {
       frames.set(index, { slot: count * links + frames.size, bone: skeleton.bones[index], inverse: skeleton.boneInverses[index].clone(),
@@ -530,10 +543,15 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
         continue;
       }
       const c = owner[g], x = clamp(along[i], 0, 1) * (links - 1), j = Math.min(links - 2, Math.floor(x)), f = x - j;
-      const [c1, c2, part, middles] = share(i);
+      const [c1, c2, shared, middles] = share(i);
       p.fromBufferAttribute(position, i).applyMatrix4(mesh.bindMatrix);
+      const fast = hat?.(p) ?? 0, part = fast ? 0 : shared;
       ids.set([c1 * links + j, c1 * links + j + 1, c2 * links + j, c2 * links + j + 1], 4 * i);
       weights.set([(1 - part) * (1 - f), (1 - part) * f, part * (1 - f), part * f], 4 * i);
+      if (fast) {
+        ids[4 * i + 2] = frame(headIndex).slot;
+        weights.set([(1 - fast) * (1 - f), (1 - fast) * f, fast], 4 * i);
+      }
       if (middles) for (let k = 3 * i; k < 3 * i + 3; k++) core[k] = middles[k];
       loose[i] = (1 - part) * ((1 - f) * mobility[c1][j] + f * mobility[c1][j + 1]) + part * ((1 - f) * mobility[c2][j] + f * mobility[c2][j + 1]);
       // Fine temple wisps ride the lock but contribute negligible mass.
@@ -561,7 +579,7 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
     bound.push({ mesh, source, geometry });
   }
 
-  const head = skeleton.bones.indexOf(figure.bones.head), held = clamp(finite(anchor ?? profile.anchor), 0, 1);
+  const head = headIndex, held = clamp(finite(anchor ?? profile.anchor), 0, 1);
   const blends = [], chains = rests.map((points, c) => {
     const filled = j => tally[c].reduce((best, entry, k) =>
       entry.shares.size && (best < 0 || Math.abs(k - j) < Math.abs(best - j)) ? k : best, -1);
