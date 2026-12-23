@@ -194,6 +194,23 @@ test('finger counting changes the intended digit and blends the next count in on
   assert.ok(other.index.mcp < 5 && other.thumb.flex > 16);
 });
 
+test('a shrug lifts both shoulders while both hands stay with their props', () => {
+  const plan = planConversation({
+    participants: [{ ...participants[0], occupied: ['l', 'r'] }],
+    turns: [{ speaker: 'a', words, at: 1, cues: [{ kind: 'shrug', t: .43 }] }],
+  });
+  const [gesture] = plan.participants.a.gestures;
+  const mixer = createChannelMixer();
+  const layers = claimConversation(mixer, plan, 'a');
+  const pose = { hands: { hand_l: { position: [.2, 1, .2] }, hand_r: { position: [-.2, 1, .2] } } };
+  const peak = mixer.mix(gesture.apex, pose, layers);
+  assert.ok(peak.joints.clavicle_l.lift > 7 && peak.joints.clavicle_r.lift > peak.joints.clavicle_l.lift);
+  assert.ok(peak.joints.clavicle_l.protract > 0);
+  assert.equal(gesture.hand, null);
+  assert.deepEqual(peak.hands.hand_l.position, pose.hands.hand_l.position);
+  assert.deepEqual(peak.hands.hand_r.position, pose.hands.hand_r.position);
+});
+
 test('a minute of phrased speech leaves visible rest between varied strokes', () => {
   const starts = Array.from({ length: 28 }, (_, i) => i * 2.12 + (i % 3) * .17);
   const words = starts.flatMap(t => [
