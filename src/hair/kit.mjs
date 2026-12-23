@@ -722,7 +722,8 @@ export function defineStyle(id, build, {
           const g = own(geometry(part, figure, fit, skin && weight));
           const mesh = skin ? new SkinnedMesh(g, mat) : new Mesh(g, mat);
           mesh.name = 'LOD' + lod + '_hair_' + id + (skin ? '_lengths' : '') + (part.uv ? '_cards' : '');
-          mesh.castShadow = mesh.receiveShadow = true;
+          mesh.castShadow = !part.sparse;
+          mesh.receiveShadow = true;
           mesh.frustumCulled = false;
           mesh.userData.contact = false;
           // The scalp under it, in metres in the bind pose, and how it moves.

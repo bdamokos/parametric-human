@@ -140,6 +140,8 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
     // hair that still grows also covers some of the bare skin beside it. Cards lie
     // over each other, so each one misses more than the hair as a whole.
     if (uv) for (let i = 0; i < count; i++) aged[3 * i + 1] = max(own.get(group[i]).root, .8 * lost[i]) ** .6;
+    // The shadow map draws whole cards, too much for the few hairs that are left.
+    part.sparse = uv && aged.reduce((sum, share, i) => sum + (i % 3 === 1 ? share : 0), 0) > .7 * count;
     const keep = k => {
       // Sparse hair shows the scalp instead of a backing.
       if (solid) return max(whole[triangles[k]], whole[triangles[k + 1]], whole[triangles[k + 2]]) < .1;

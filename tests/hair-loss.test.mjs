@@ -68,3 +68,18 @@ if (folder) test('all hair goes at every level, and a wig hides it', async () =>
     assert.equal(hairs({ hairLoss: 'alopecia_totalis', hair: { id: 'short', wig: true } }).drawn, full.drawn);
   }
 });
+
+if (folder) test('long hair thins out and stays long', async () => {
+  const base = await loadHuman(join(folder, 'female_base.glb')), point = new Vector3();
+  const tips = recipe => {
+    const human = assembleHuman(base, { level: 'live', hair: 'bob', ...recipe });
+    let low = Infinity;
+    for (const mesh of human.lod[0]) if (/_hair_.*_lengths/.test(mesh.name)) {
+      const { index, attributes: { position } } = mesh.geometry;
+      for (let k = 0; k < index.count; k++) low = Math.min(low, point.fromBufferAttribute(position, index.getX(k)).y);
+    }
+    human.dispose();
+    return low;
+  };
+  assert.ok(Math.abs(tips({ hairLoss: { id: 'chemotherapy', strength: .4 } }) - tips({})) < .03);
+});
