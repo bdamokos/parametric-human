@@ -73,7 +73,7 @@ scenes.bench = { people: [0, 1, 2, 3].map(i => ({ ...child(i), pose: sit([-.78, 
   } };
 
 // A parent and a child on the pavement, and the clasp from close by.
-const together = (small, at, view) => ({ people: [{ ...adult, pose: { surfaceY: 0 } }, { ...small, pose: { surfaceY: 0 } }], ...view,
+const together = (small, at, view) => ({ people: [{ ...adult, pose: stand(0) }, { ...small, pose: stand(0) }], ...view,
   prepare([left, right]) {
     const plan = planHandInHand({ left, right, points: [{ x: 0, z: -3 }, { x: 0, z: 3 }] });
     scenes.hold = evaluateHandInHand(plan, at * plan.duration).hold;
